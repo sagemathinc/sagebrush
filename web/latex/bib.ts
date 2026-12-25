@@ -151,11 +151,11 @@ export { nameParts, titleCase };
 
 /** Strip TeX comments: "%" to the line's end, not "\%". */
 const uncomment = (s: string) => s.replace(/(^|[^\\])%.*$/gm, "$1");
-/** The keys a document cites (\cite, \citep, \nocite, ... in its own and its included texts), in order, and whether it
+/** The keys a document cites (\cite, \citep, \nocite, REVTeX's \onlinecite, ... in its own and its included texts), in order, and whether it
  * has \nocite{*}. */
 export function citedKeys(texts: string[]): Cited {
   const keys: string[] = []; let all = false, allAt: number | undefined;
-  for (const t of texts) for (const m of uncomment(t).matchAll(/\\(?:no)?cite[a-zA-Z]*\*?\s*(?:\[[^\]]*\]\s*){0,2}\{([^}]*)\}/g))
+  for (const t of texts) for (const m of uncomment(t).matchAll(/\\(?:no|online|text)?cite(?!style)[a-zA-Z]*\*?\s*(?:\[[^\]]*\]\s*){0,2}\{([^}]*)\}/g))
     for (const k of m[1].split(",").map((x) => x.trim()).filter(Boolean)) { if (k === "*") { all = true; allAt ??= keys.length; } else keys.push(k); }
   return allAt !== undefined ? { all, keys, allAt } : { all, keys };
 }
@@ -175,7 +175,7 @@ export function bibNames(texts: string[]): string[] {
 /** natbib's part in a .bbl, as far as the texts show it: null without natbib, else the style their \bibliographystyle names
  * and whether natbib is to cite by number (its options, the class's, the class). Only the first render's: what that render
  * found (Cited's `nat`: the commands that ran, macros included) is used after it, inputs.ts renderInputs. */
-export function natGuess(texts: string[]): { style: string; numbers: boolean } | null {
+export function natGuess(texts: string[]): NonNullable<Cited["nat"]> | null {
   let style = "", nat = false, opt = "";
   // (each pattern's gaps bounded: this runs on whatever text is there)
   for (const t of texts.map((x) => uncomment(x).replace(/\\verb\*?([^A-Za-z\s*])[^\n]{0,300}?\1/g, ""))) {
@@ -186,16 +186,10 @@ export function natGuess(texts: string[]): { style: string; numbers: boolean } |
     if (c === "elsarticle" && !/\bnonatbib\b/.test(co)) { nat = true; opt += ",numbers"; }
     if (/^revtex4-[12]$/.test(c) && !/\brmp\b/.test(co)) opt += ",numbers";
     opt += "," + co;
+    if (/\\setcitestyle\s{0,20}\{[^{}]{0,200}\b(?:numbers|super)\b/.test(t)) opt += ",numbers";
   }
   const has = (o: string) => opt.split(",").some((x) => x.trim() === o);
   return nat ? { style, numbers: !has("authoryear") && (has("numbers") || has("super")) } : null;
-}
-
-/** Whether the texts ask natbib for numbers in a way the preview doesn't follow (\setcitestyle{numbers}, \bibpunct's "n",
- * \citestyle): their list is plain's then, whose labels aren't shown as authors. */
-export function numberedElsewhere(texts: string[]): boolean {
-  return texts.map((x) => uncomment(x).replace(/\\verb\*?([^A-Za-z\s*])[^\n]{0,300}?\1/g, "")).some((t) => [...t.matchAll(/\\setcitestyle\s{0,20}\{((?:[^{}]|\{[^{}]{0,50}\}){0,1000})\}/g)].some((m) => m[1].split(",").some((x) => /^\s*(?:numbers|super)\s*$/.test(x)))
-    || /\\citestyle\s{0,20}\{/.test(t) || /\\bibpunct\s{0,20}(?:\[[^\[\]]{0,100}\]\s{0,20})?(?:\{[^{}]{0,20}\}\s{0,20}){3}\{\s?[ns]\s?\}/.test(t));
 }
 
 /** The thebibliography for `bibs` (the .bib texts, in \bibliography's order) and the keys cited: the entries BibTeX
@@ -241,7 +235,7 @@ export function bibToBbl(bibs: string[], cited: Cited, style?: LabelStyle, numbe
 // (allAt: with all (\\nocite{*}), how many of keys come before it; none, all of them)
 // (bst: the \bibliographystyle, its first, as BibTeX takes it; "" for none; undefined where the render didn't say, a
 //  worker from before it)
-export type Cited = { all: boolean; keys: string[]; over?: boolean; allAt?: number; bst?: string; nat?: { style: string; numbers: boolean } | null };
+export type Cited = { all: boolean; keys: string[]; over?: boolean; allAt?: number; bst?: string; nat?: { style: string; numbers: boolean; whole?: boolean } | null };
 /** `cited`: the keys a render cited (render.mjs's cites, \cite's through macros included), the style and natbib's part there, else those the texts show. */
 export function bblFor(texts: string[], read: (name: string) => string | { text: string; crlfEnd?: boolean } | undefined, cited?: Cited): { bbl: string; cited: Cited } | null {
   // (a final CRLF put back: BibTeX reads the LF after the last CR as a line of its own, so the CR's line isn't the last;
@@ -249,6 +243,7 @@ export function bblFor(texts: string[], read: (name: string) => string | { text:
   const bibs = bibNames(texts).map(read).filter((k) => k !== undefined).map((k) => typeof k === "string" ? k : k.crlfEnd ? k.text.replace(/\n$/, "\r\n") : k.text);
   // (natbib's part: the render's, not known before its chunk is there)
   const nat = cited?.nat !== undefined ? cited.nat : natGuess(texts), c = { ...(cited ?? citedKeys(texts)), bst: cited?.bst ?? bibStyle(texts), nat };
-  const style = nat && !numberedElsewhere(texts) ? labelStyle(nat.style.replace(/\.bst$/, "")) : undefined;
+  // (by number the labels are for \citet's names, whatever a \citestyle says; REVTeX's whole years, and rmp's list then by full first names)
+  const base = nat ? labelStyle(nat.style.replace(/\.bst$/, "")) : undefined, style = base?.rev && nat?.whole ? { ...base, year4: undefined, first: "full" as const } : base;
   return bibs.length ? { bbl: bibToBbl(bibs, c, style, nat?.numbers), cited: c } : null;
 }

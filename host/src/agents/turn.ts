@@ -3,7 +3,19 @@
 // artifact, turn_error, turn_finished); a running turn can be steered (one more user message into it) or interrupted;
 // and the subscription it runs on is an Account (its own config folder, its own sign-in).
 
+import { chmodSync, copyFileSync, renameSync, statSync, utimesSync } from "node:fs";
+
 export type Emit = (event: Record<string, unknown>) => void;
+
+/** An agent's own record of a conversation, copied whole (never half of it under its name) and as old as it is: of two,
+ *  the one written in last is the newer, not the one copied last. */
+export function copyRecord(from: string, to: string, mode?: number) {
+  const s = statSync(from), tmp = `${to}.${process.pid}.part`; // (its time first: what's written in it meanwhile makes it newer)
+  copyFileSync(from, tmp);
+  if (mode !== undefined) chmodSync(tmp, mode);
+  try { utimesSync(tmp, s.atimeMs / 1000, s.mtimeMs / 1000); } catch {}
+  renameSync(tmp, to);
+}
 
 /** A running turn. `done` resolves with its outcome: "completed", "interrupted" or "error". `limited`: the
  *  subscription said it's out (a rate limit), so the pool can move the conversation to another account. `canSteer`:
@@ -67,6 +79,8 @@ export function steerReads() {
     step() { next.push(...given); given = []; },
     next() { if (!next.length) next.push(...given.splice(0, 1)); },
     request() { now.push(...next); next = []; },
+    /** some that the agent isn't known to have yet */
+    waits: () => given.length + next.length + now.length > 0,
     work() { const r = now; now = []; for (const e of early) e.worked = true; for (const x of r) x.read(); },
   };
 }

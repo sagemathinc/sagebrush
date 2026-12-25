@@ -10492,6 +10492,8 @@ def _factorization(n):
                     consts.append((abs(g), e))  # over Z: the content's primes
                 continue
             if g.degree() == 0:
+                if R._base is _sp.ZZ:
+                    consts.append((int(g[0]), e))
                 continue
             if R._base is _sp.ZZ and g.leading_coefficient() < 0:
                 g = -g  # (a positive leading coefficient, as Magma's factors over Z)
@@ -13488,7 +13490,10 @@ def GF(q, n=None):
     try:
         if pn[1] > 1:
             # (the cold search's work bounded by CONWAY_WORK, before GF(q)
-            # is made; a cache hit is free)
+            # is made; a cache hit is free); past 10^7 no search, Magma's
+            # own quadratic fields or a refusal (below)
+            if q > 10 ** 7:
+                raise NotImplementedError
             _sff._conway(pn[0], pn[1])
         K = _sff.GF(q)
     except _sff.ConwayBudgetExceeded:

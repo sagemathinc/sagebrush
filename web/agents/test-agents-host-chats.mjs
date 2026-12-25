@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=26 runner=bun chrome
+// ci: web-hosts.1 order=56 runner=bun chrome
 // A person's hosts under Agents, in the Agents page's next UI (page/host-agents.ts), in headless Chromium against the
 // assembled host (host/src/main.ts) with stand-ins for its agents: no section with no host; paired from the host's link,
 // without any switch, a section for it with a new chat open; that chat's first message shown at once and answered, the
@@ -126,7 +126,7 @@ try {
 
   // ---- the host's page; the chat's agent and model
   await click("#threads .thost .thost-name");
-  ok("HC-page", await seen(`/connected/.test(${text("dialog.host-page-dlg[open]")}) && document.querySelector("dialog.host-page-dlg[open] dl").innerText.includes(${JSON.stringify(ID)})`), "the host's name opens its page: its state and id", await ev(text("dialog.host-page-dlg")));
+  ok("HC-page", await seen(`/connected/.test(${text("dialog.host-page-dlg[open]")}) && document.querySelector("dialog.host-page-dlg[open] dl").textContent.includes(${JSON.stringify(ID)})`), "the host's name opens its page: its state and id", await ev(text("dialog.host-page-dlg")));
   await ev(`(document.querySelector("dialog.host-page-dlg").close(), true)`);
   await click("#who");
   ok("HC-choice", await seen(`document.querySelectorAll("dialog.host-chat-dlg[open] select").length >= 2`), "the header opens the chat's agent and model", await ev(text("dialog.host-chat-dlg")));
@@ -136,7 +136,7 @@ try {
 
   // ---- ＋ New chat asks where; a chat in this browser, and back
   await click("#new");
-  ok("HC-menu", await seen(`/On lab box[^]*In this browser[^]*Add a computer/.test(${text(".new-menu")})`), "＋ New chat asks where", await ev(text(".new-menu")));
+  ok("HC-menu", await seen(`/On lab box[^]*In this browser[^]*Add a host/.test(${text(".new-menu")})`), "＋ New chat asks where", await ev(text(".new-menu")));
   await ev(`([...document.querySelectorAll(".new-menu button")].find((b) => /In this browser/.test(b.textContent)).click(), true)`);
   ok("HC-browser", await seen(`!/lab box/.test(${who}) && !/hello host/.test(${log})`), "a chat in this browser is its own", await ev(who));
   await click(`#threads .thread[data-thread="${id}"]`);
@@ -241,6 +241,15 @@ try {
   await until(`!!document.querySelector("#threads .thost .conn.on") && /on lab box/.test(${who})`, 15000);
   await say("private words");
   await until(turns(1), 20000);
+  // (a file the agent wrote, open beside the chat, in a folder the Files list hasn't shown: written again, its new text)
+  {
+    const pane = `(document.querySelector("#artifacts")?.innerText ?? "")`, at = join(home, "work", "deep", "report.md");
+    await say("tool deep/report.md");
+    const first = await seen(`/written by the stub: deep.report\\.md/.test(${pane})`, 15000);
+    writeFileSync(at, "Revised report 42\n");
+    ok("HC-file-again", first && await seen(`/Revised report 42/.test(${pane})`, 6000), "a file the agent wrote, open beside its chat, written again with other text: the pane shows the new text, without a reload", { first, pane: await ev(pane) });
+    await until(turns(2), 20000);
+  }
   const copies = `(async () => { const names = (await indexedDB.databases()).map((d) => d.name); if (!names.includes("sagebrush-host-chats-v1")) return 0; const db = await new Promise((r) => { const q = indexedDB.open("sagebrush-host-chats-v1"); q.onsuccess = () => r(q.result); }); const n = await new Promise((r) => { const q = db.transaction("chats").objectStore("chats").count(); q.onsuccess = () => r(q.result); }); db.close(); return n; })()`;
   await (async () => { for (let i = 0; i < 50 && !(await ev(copies)); i++) await sleep(100); })();
   const had = await ev(copies);

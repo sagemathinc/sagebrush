@@ -153,6 +153,62 @@ test("exact answers where Sage 10.10 gives none, or one that is not right", () =
   assert.deepEqual(sagebrush.flatMap((l, i) => (l === sage[i] ? [i] : [])), [3]);
 });
 
+test("series whose coefficients are series keep O(s^n), and exp and log over Zmod(n) (Sage 10.10 drops it, or refuses)", () => {
+  const src = [
+    "def show(f):",
+    "    try: print(f())",
+    "    except Exception as e: print(type(e).__name__)",
+    "S.<s> = QQ[[]]; R.<y> = PowerSeriesRing(S); f = R([1, O(s^3)], 4)",
+    "Z.<m> = PowerSeriesRing(Zmod(8)); U.<v> = PowerSeriesRing(ZZ['u']); T = PowerSeriesRing(ZZ[['s']], 'y')",
+    "D = PowerSeriesRing(R, 'd'); L.<w> = LaurentSeriesRing(S); c = ZZ[['s']].0",
+    "show(lambda: f)",
+    "show(lambda: f - f)",
+    "show(lambda: R([O(s^3), 1], 4)^2)",
+    "show(lambda: R([s + O(s^3), 1]) == R([s, 1]))",
+    "show(lambda: 1/R([O(s^3), 1], 4))",
+    "show(lambda: D([y, 1], 4)(s))",
+    "show(lambda: (1/w + O(w^2))(s))",
+    "show(lambda: L([O(s^4), 1], 0, 1).sqrt())",
+    "show(lambda: (1 + 4*m).log(4))",
+    "show(lambda: (2*m).exp(3))",
+    "show(lambda: 1/R([s, 1], 2))",
+    "show(lambda: s/R([s, 1], 2))",
+    "show(lambda: (1/w)(R([s, 1], 2)))",
+    "show(lambda: (1/w)(R([0, s])))",
+    "show(lambda: R([s^2, 1], 2).sqrt())",
+    "show(lambda: T([0, 1]).integral())",
+    "show(lambda: T([0, c]).exp(3))",
+    "show(lambda: T([1, c]).log(3))",
+    "show(lambda: (1 + s + O(s^3))(T.0))",
+    "show(lambda: (v + O(v^3)).exp())",
+  ].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
+  assert.deepEqual(out.trimEnd().split("\n"), [
+    "1 + O(s^3)*y + O(y^4)",
+    "O(s^3)*y + O(y^4)",
+    "O(s^6) + O(s^3)*y + y^2 + O(y^4)",
+    "True",
+    "ZeroDivisionError",
+    "TypeError",
+    "s^-1 + O(s^2)",
+    "TypeError",
+    "4*m + O(m^4)",
+    "1 + 2*m + 2*m^2 + O(m^3)",
+    "s^-1 + (-s^-2)*y + O(y^2)",
+    "1 + (-s^-1)*y + O(y^2)",
+    "s^-1 + (-s^-2)*y + O(y^2)",
+    "(s^-1)*y^-1",
+    "s + (1/2*s^-1)*y + O(y^2)",
+    "1/2*y^2",
+    "1 + s*y + 1/2*s^2*y^2 + O(y^3)",
+    "s*y - 1/2*s^2*y^2 + O(y^3)",
+    "1 + y + O(y^3)",
+    "1 + v + 1/2*v^2 + O(v^3)",
+  ]);
+  // Sage 10.10: 1 + O(y^4); O(y^4); O(s^3)*y + y^2 + O(y^5); False; y^-1 + O(y^2); s + O(s^4) + y; s^-1 + O(w^3);
+  // O(w^1); ZeroDivisionError twice; ValueError three times; TypeError; ValueError; TypeError five times.
+});
+
 test("integrals at assumed values, bounds by keyword, and N past a singular end and a narrow peak", () => {
   const src = [
     "var('a b')",
@@ -182,6 +238,21 @@ test("sys.exit(3) in a .sage file exits with status 3 (Sage 10.10 prints 3 and e
     }
   } finally {
     rmSync(dir, { recursive: true });
+  }
+});
+
+test("strings are read as Python reads them: t-strings, a word that ends in f, a field two format specs deep, a carriage return", () => {
+  // [source, Sage 10.10's preparse(source), Sagebrush's] (Sage's integers are left to the runtime here)
+  for (const [src, sage, sagebrush] of [
+    [`t"{d["1.5"]}"`, `t"{d["1.gen(5)"]}"`, `t"{d["1.5"]}"`],
+    [`t"{1.5r} 2.5"`, `t"{1.5r} 2.5"`, `t"{1.5} 2.5"`],
+    [`0r if"{1.5}"else 1r`, `0 if"{RealNumber('1.5')}"else 1`, `0 if"{1.5}"else 1`],
+    [`f"{x:{x:{1.5r}}}"`, `f"{x:{x:{1.5r}}}"`, `f"{x:{x:{1.5}}}"`],
+    [`f"{x:{1.5}{{1.5}}}"`, `f"{x:{RealNumber('1.5')}{{RealNumber('1.5')}}}"`, `f"{x:{RealNumber('1.5')}{{1.5}}}"`],
+    ["f(t)=t\rprint(f(2))", `__tmp__=var("t"); f = symbolic_expression(t\rprint(f(Integer(2)))).function(t)`, `__tmp__=var("t"); f = symbolic_expression(t).function(t)\rprint(f(2))`],
+  ]) {
+    assert.equal(preparse(src), sagebrush);
+    assert.notEqual(preparse(src), sage);
   }
 });
 
@@ -219,6 +290,44 @@ test("characteristic 2, codes, and predicates Sage 10.10 doesn't decide", () => 
   const sagebrush = ["0.549306144334055 + 1.57079632679490*I", "a", "1", "True", "False", "True", "False", "Finite Field in a of size 2^2", "(1, 6369051672525773, -52)", "b + 1"];
   assert.deepEqual(out, [...sagebrush, "True 7 6", "8", "True"]);
   assert.ok(sagebrush.every((l, i) => l !== sage[i]));
+});
+
+test("partial fractions over ZZ add up to the fraction (Sage 10.10's don't beside a square of 2*z - 3)", () => {
+  const src = [
+    "Z.<z> = ZZ[]; R.<x> = QQ[]; A.<u> = AA[]",
+    "for f in (z^3/((z - 1)*(2*z - 3)^2), z^4/((z - 1)*(2*z - 3)^2)):",
+    "    q, p = f.partial_fraction_decomposition(); print(q, q + sum(p) == f)",
+    "print(R(2).content(), inverse_mod(u, 3), power_mod(u, -1, 3), (x - 2).resultant(AA['x'](0)))",
+    "try: inverse_mod(x, [1, 0, 1])",
+    "except TypeError: print('TypeError')",
+  ].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
+  // (Sage 10.10: 1 and z + 3 with the same fractions; an AttributeError, two times a NotImplementedError and a ValueError; 0)
+  assert.equal(out, "0 True\n0 True\n1 0 0 0\nTypeError\n");
+});
+
+test("a complex number with a NaN part is neither below nor above another (Sage 10.10: both)", () => {
+  const src = [
+    "n = CC(RR('NaN'))",
+    "def show(f):",
+    "    try: print(f())",
+    "    except Exception as e: print(type(e).__name__)",
+    "show(lambda: (n < 0, 0 < n))",
+    "show(lambda: (n > 0, n <= n))",
+  ].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" }).trim().split("\n");
+  // Sage 10.10's answers: (True, True), (False, True)
+  assert.deepEqual(out, ["(False, False)", "(False, False)"]);
+});
+
+test("a symbolic range whose length needs simplifying is counted (Sage 10.10: TypeError); one that depends on a variable is refused", () => {
+  const src = [
+    "print(len(srange(x*(x + 1), 4*x^2 + 4*x, x^2 + x)))",
+    "try: srange(0, x)",
+    "except TypeError as e: print(e)",
+  ].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" }).trim().split("\n");
+  assert.deepEqual(out, ["3", "unable to simplify to float approximation"]);
 });
 
 test("radicals and logarithms by the principal branch under assumptions (Sage 10.10: by the one for x > 0)", () => {

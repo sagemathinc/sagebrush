@@ -33,6 +33,82 @@ the `r` suffixes.
 Ruling: December 15, 2026 (Sage's text is invalid Python, so Sagebrush keeps the result that runs).  Pinned by
 `test/sage-deviations.test.ts`, and the Sagebrush text by `test/sagepre-statements.test.ts`.
 
+## The dimension of a principal ideal in a local term order
+
+In a local term order (`neglex`, `negdeglex`, `negdegrevlex`) the ring is the localization of the polynomial ring at
+the origin, where a polynomial $f$ with $f(0) \ne 0$ is a unit. The ideal it generates is then the whole ring, whose
+quotient is the zero ring, of dimension $-1$. Sage 10.10 gives the dimension of the hypersurface $f = 0$ instead when
+the ideal has one generator, and $-1$ for the same ideal written with a second, zero generator.
+
+| Input, in `PolynomialRing(QQ, 'x,y', order='neglex')` | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `R.ideal((x - 1)*(y - 1)).dimension()` | `1` | `-1` |
+| `R.ideal((x - 1)*(y - 1), 0).dimension()` | `-1` | `-1` |
+| `R.ideal(R(1)).dimension()` | `-1` | `-1` |
+
+`variety()` checks the dimension first, so it follows: `R.ideal((x - 1)*(y - 1)).variety()` is `[]` here, the variety
+of the whole ring, and `ValueError` (dimension 1) in Sage 10.10, which gives `[]` for the two generators.
+
+Pinned by the doctest of `MPolynomialIdeal.dimension` in `lib/_sage_mpoly.py`.
+
+## The reduced standard basis of a zero-dimensional ideal in a local term order
+
+When the quotient by an ideal is finite-dimensional at the origin, the ideal has exactly one minimal standard basis
+that is monic and has no term, besides the leading ones, divisible by a leading monomial. `groebner_basis()` gives that
+one, and `reduce()` the remainder with no such term. Sage 10.10 mostly gives the same, but in the order `neglex` it
+sometimes leaves such a term, so that equal ideals have different bases.
+
+| Input, in `PolynomialRing(QQ, 'x,y', order='neglex')` | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `R.ideal(y^3 + x^2, x*y - y^3).groebner_basis()` | `[y^3 - x*y, x*y + x^2, x^3]` | `[y^3 + x^2, x*y + x^2, x^3]` |
+| `R.ideal(y^3 + x^2, x*y + x^2, x^3).groebner_basis()` | `[y^3 + x^2, x*y + x^2, x^3]` | `[y^3 + x^2, x*y + x^2, x^3]` |
+
+Pinned by the doctest of `MPolynomialIdeal.groebner_basis` in `lib/_sage_mpoly.py`.
+
+## Elimination in a local term order
+
+In a local term order `I.elimination_ideal(v)` is the set of polynomials without `v` in the ideal that `I` generates in
+the localization at the origin. A factor that does not vanish at the origin is a unit there, and a component that
+misses the origin does not count. Sage 10.10 follows this for `(x - 1)*y`, but for other generators it eliminates in
+the polynomial ring and leaves the unit factor in, or gives a smaller ideal.
+
+| Input, in `PolynomialRing(QQ, 'x,y,z', order='neglex')` | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `R.ideal((x - 1)*y).elimination_ideal(x).gens()` | `[y]` | `[y]` |
+| `R.ideal((x - 1)*(y - z)).elimination_ideal(x).gens()` | `[0]` | `[z - y]` |
+| `R.ideal(x*y - z, (z - 1)*(x^2 + y^2), x*y + x + y).elimination_ideal(y).gens()` | `[x^2, z + x*z + x^2]` | `[x^2, z]` |
+
+In the second row `x - 1` is a unit, so `y - z` is in the ideal. In the third, `z*(1 + x)` is in the ideal Sage gives,
+since `x^2` is, and `1 + x` is a unit. Sagebrush refuses an ideal for which it does not find the components through the
+origin.
+
+Pinned by the doctest of `MPolynomialIdeal.elimination_ideal` in `lib/_sage_mpoly.py`.
+
+## Strings are read as Python 3.14 reads them, t-strings too
+
+Sagebrush's preparser finds the strings of a source as CPython's tokenizer does (PEP 701 and PEP 750). Sage 10.10 does
+the same for f-strings that reuse the quotes around them, but differs in the places below, where it changes the text of a
+string, leaves Sage syntax in code or misses the end of a line. Each row below is Sage 10.10's own output.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `t"{d["1.5"]}"` | `t"{d["1.gen(5)"]}"` | `t"{d["1.5"]}"` |
+| `t"{1.5r} 2.5"` | `t"{1.5r} 2.5"`, a `SyntaxError` | `t"{1.5} 2.5"` |
+| `0r if"{1.5}"else 1r` | `0 if"{RealNumber('1.5')}"else 1` | `0 if"{1.5}"else 1` |
+| `f"{x:{x:{1.5r}}}"` | `f"{x:{x:{1.5r}}}"`, a `SyntaxError` | `f"{x:{x:{1.5}}}"` |
+| `f"{x:{1.5}{{1.5}}}"` | `f"{x:{RealNumber('1.5')}{{RealNumber('1.5')}}}"` | `f"{x:{RealNumber('1.5')}{{1.5}}}"` |
+| `f(t)=t`, a carriage return, `print(f(2))` | one definition with the `print` inside it, a `SyntaxError` | two lines: `2` |
+
+Sage does not know the prefix `t`, so the text and the fields of a t-string change places when a field reuses the
+quotes. In Sagebrush a t-string's fields are Sage code, as an f-string's are: `t"{1.5}"` holds a real number of Sage,
+where Sage 10.10 leaves a Python float, and the interpolation's `expression` is the preparsed text,
+`RealNumber('1.5')`. The `f` that ends the word `if` is no prefix, so the string after it is plain text. A field may be
+nested two format specs deep, and is code there too. After a field of a format spec has ended, `{{` in that spec is
+text, as in CPython. A carriage return alone ends a line, as it does for CPython.
+
+Pinned by `test/sage-deviations.test.ts`, and for both preparsers by `test/sagepre-strings.test.ts`, which also compares
+random nested f-strings with CPython.
+
 ## Certified numerical approximations
 
 On December 13, 2026, the ruling for `N()`, `n()` and `numerical_approx()` was to
@@ -713,8 +789,10 @@ Sage's outputs was found. There Sagebrush returns the least root and Sage often 
 gives more than $2^{12}$ combinations of roots modulo its prime powers, Sagebrush doesn't search them for the least:
 it combines the least root modulo each prime power and returns the lesser of that and its negative.
 
-For a nonsquare, `sqrt(all=True)` raises Sage's `NotImplementedError` (roots in extensions) modulo $p^e \ge 10^4$ with
-$e > 1$, as Sage does. Modulo a prime or a composite Sage raises for some moduli and returns `[]` for others;
+For a nonsquare, `sqrt(all=True)` raises Sage's `NotImplementedError` (roots in extensions) where Sage does: modulo a
+prime power $p^e \ge 10^4$ ($e = 1$ included), modulo a prime $p > 100$ with $p \equiv 3 \pmod 4$, and modulo every
+$n \ge 46341$. This agrees with Sage 10.10 on all 2,790 prime-power rows compared and on all 797 composite rows outside
+$10^4 \le n < 46341$. For composite $n$ in that range Sage raises for some rows and returns `[]` for others;
 Sagebrush returns `[]`. `sqrt(all=True)` refuses to list more than $2^{22}$ roots. `is_square()` agrees with Sage.
 
 | Input | Sage 10.10 | Sagebrush |
@@ -725,6 +803,16 @@ Sagebrush returns `[]`. `sqrt(all=True)` refuses to list more than $2^{22}$ root
 
 The guarantee is $r^2 \equiv a \pmod n$, and the tests check it. Ruling: December 22, 2026 (match Sage's choice where
 its rule is determinable from its outputs, else record it here). Pinned by `test/sqrt-mod-pe.test.ts`.
+
+## The nth root modulo n
+
+`Mod(a, n).nth_root(k, all=True)` lists the same roots as Sage 10.10, in the same order, on all 53,178 rows compared: every
+residue modulo each $n \le 129$, and residues modulo prime powers and composites up to 2401, $|k| \le 147$.
+When $a$ has several roots, `nth_root(k)` gives one of them, and Sage's own choice is not fixed: `Mod(1, 7).nth_root(3)` is `4`
+in the first call of a session and `2` in later ones, and `Mod(1, 7^30).nth_root(3)` gave two different roots in two runs.
+Sagebrush always gives the same one, which differed from Sage's in 16 of those rows.
+
+The guarantee is $r^k \equiv a \pmod n$. Pinned by `sage-tests/test_zmod_nth_root_large`.
 
 ## Exact answers where Sage 10.10 gives none, or one that is not right
 
@@ -813,6 +901,41 @@ In one more case both answers are right: over `GF(9, 'a')` with modulus $x^2 + 1
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer). Pinned by
 `test/sage-deviations.test.ts`.
 
+## Orders that contradict themselves
+
+An order says at most one of $a < b$, $a = b$ and $a > b$. Sage 10.10 says $a < b$ and $b < a$ of a complex
+number with a NaN part and another number, so a sorted list depends on how it was given:
+
+- **A complex number with a NaN part.** Sagebrush gives `False` for all four when that part is reached, as both give for a
+  real NaN. (Sage calls `CC(0, RR('NaN')) <= CC(0)` and its reverse `True`.)
+
+Elements of a number field without a real embedding, and polynomials with such coefficients, follow Sage: two that differ
+by more than a rational number are each greater than the other. A coefficient that differs by a rational number decides by
+that number, as for the elements, where Sage calls the two polynomials each greater than the other as well.
+
+Here `n` is `CC(RR('NaN'))`.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `n < 0, 0 < n` | `(True, True)` | `(False, False)` |
+
+Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer). Pinned by
+`test/sage-deviations.test.ts`.
+
+## Symbolic ranges whose length has to be simplified
+
+`srange` and `[a..b]` count their steps first: (stop - start)/step, rounded up. With a symbolic end Sage 10.10 takes the float
+of that quotient as it stands, and stops if a variable is still in it. Sagebrush simplifies the quotient first, as a rational
+function, so a range of three steps isn't refused for the way its ends are written. A length that does depend on a variable is
+a `TypeError` in both.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `len(srange(x*(x + 1), 4*x^2 + 4*x, x^2 + x))` | `TypeError` | `3` |
+| `srange(0, x)` | `TypeError` | `TypeError` |
+
+Pinned by `test/sage-deviations.test.ts`.
+
 ## The denominator of a symbolic matrix is least
 
 `matrix(SR, rows).denominator()` in Sage depends on how each entry is written, and on the order in which one run
@@ -852,6 +975,73 @@ $v=\cos(\pi/4)$ and $u=v+\frac12$ in `CyclotomicField(8)` both `v > u` and `u > 
 their value under the field's embedding, $\zeta_n=e^{2\pi i/n}$, and the others by real part, then imaginary part, as `QQbar`
 does. Pinned by `sage-tests/test_nf_embeddings_order.sage`, whose deviations file lists the rows.
 
+## Series whose coefficients are series
+
+`S.<s> = QQ[[]]; R.<y> = PowerSeriesRing(S)`. A coefficient O(s^3) stands for every series in $s^3\mathbb{Q}[[s]]$, and an
+answer is right when it holds for each of them.
+
+| Input | Sage 10.10 | Sagebrush | Why Sage's answer is wrong |
+|---|---|---|---|
+| `f = R([1, O(s^3)], 4)` | `1 + O(y^4)` | `1 + O(s^3)*y + O(y^4)` | $1 + s^3 y$ is one of the series meant, and its coefficient of $y$ is not 0 |
+| `f - f` | `O(y^4)` | `O(s^3)*y + O(y^4)` | Two series that `f` stands for can differ by $s^3 y$ |
+| `R([O(s^3), 1], 4)^2` | `O(s^3)*y + y^2 + O(y^5)` | `O(s^6) + O(s^3)*y + y^2 + O(y^4)` | $(s^3 + y)^2$ has the constant term $s^6$; and $(s^3 + y + y^4)^2$ has the term $2s^3y^4$, which $(s^3 + y)^2$ lacks |
+| `1/R([O(s^3), 1], 4)` | `y^-1 + O(y^2)` | `ZeroDivisionError` | $1/(s^3 + y) = s^{-3} - s^{-6}y + \cdots$ has no term $y^{-1}$; no expansion holds for both $s^3 + y$ and $y$ |
+| `D([y, 1], 4)(s)`, `D = PowerSeriesRing(R, 'd')` | `s + O(s^4) + y` | `TypeError` | $y + d + y d^4$ is one of the series meant; at $d = s$ its coefficient of $y$ is $1 + s^4$, not 1. No series in $y$ writes an error $s^4$ in every coefficient |
+| `(1/w + O(w^2))(s)`, `L.<w> = LaurentSeriesRing(S)` | `s^-1 + O(w^3)` | `s^-1 + O(s^2)` | $1/w + w^2$ is one of the series meant, and its value $s^{-1} + s^2$ has a term $s^2$, below any $w^3$ |
+| `L([O(s^4), 1], 0, 1).sqrt()` | `O(w)` | `TypeError` | $s^4 + O(w)$ is one of the series meant; its roots start with $\pm s^2$, a term $w^0$ |
+
+Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).
+
+`R([s + O(s^3), 1]) == R([s, 1])` is `True` in Sagebrush and `False` in Sage 10.10. Both systems compare series to their
+common precision, `s + O(s^3) == s` is `True` in both, and the two series agree in each coefficient by that comparison.
+
+## Series that Sage refuses and Sagebrush answers
+
+With `R` as above, `T = PowerSeriesRing(ZZ[['s']], 'y')`, `Z.<m> = PowerSeriesRing(Zmod(8))` and
+`U.<v> = PowerSeriesRing(ZZ['u'])`. Sage 10.10 gives no answer here, so none of its answers is contradicted; each of
+Sagebrush's is proved below.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `(1 + 4*m).log(4)` | `ZeroDivisionError` | `4*m + O(m^4)` |
+| `(2*m).exp(3)` | `ZeroDivisionError` | `1 + 2*m + 2*m^2 + O(m^3)` |
+| `1/R([s, 1], 2)` | `ValueError` | `s^-1 + (-s^-2)*y + O(y^2)` |
+| `s/R([s, 1], 2)` | `ValueError` | `1 + (-s^-1)*y + O(y^2)` |
+| `(1/w)(R([s, 1], 2))` | `ValueError` | `s^-1 + (-s^-2)*y + O(y^2)` |
+| `(1/w)(R([0, s]))` | `TypeError` | `(s^-1)*y^-1` |
+| `R([s^2, 1], 2).sqrt()` | `ValueError` | `s + (1/2*s^-1)*y + O(y^2)` |
+| `T([0, 1]).integral()` | `TypeError` | `1/2*y^2` |
+| `T([0, c]).exp(3)`, `c = ZZ[['s']].0` | `TypeError` | `1 + s*y + 1/2*s^2*y^2 + O(y^3)` |
+| `T([1, c]).log(3)` | `TypeError` | `s*y - 1/2*s^2*y^2 + O(y^3)` |
+| `(1 + s + O(s^3))(T.0)` | `TypeError` | `1 + y + O(y^3)` |
+| `(v + O(v^3)).exp()` | `TypeError` | `1 + v + 1/2*v^2 + O(v^3)` |
+
+*Logarithm and exponential over $\mathbb{Z}/n$.* The series is lifted to $\mathbb{Z}$, with constant term 1 for log and 0
+for exp; its log or exp is computed over $\mathbb{Q}$ and reduced modulo $n$, when every denominator is prime to $n$
+(otherwise Sage's `ZeroDivisionError`). The result doesn't depend on the lift. Two lifts are $f$ and $f + ng$, $g$ over
+$\mathbb{Z}$ with constant term 0, and
+
+$$\log(f + ng) - \log f = \sum_{k \ge 1} \frac{(-1)^{k+1} n^k}{k} \left(\frac{g}{f}\right)^k, \qquad
+\exp(f + ng) = \exp(f) \sum_{k \ge 0} \frac{n^k}{k!}\, g^k .$$
+
+Here $g/f$ is over $\mathbb{Z}$, since $f$ has constant term 1. Let $p^a$, $a \ge 1$, be the power of the prime $p$ in $n$. By
+Legendre's formula $v_p(k) \le v_p(k!) \le (k-1)/(p-1) \le k - 1$ for $k \ge 1$, so $v_p(n^k/k!) \ge ka - (k-1) \ge a$, and
+likewise for $n^k/k$. Every term with $k \ge 1$ is therefore 0 modulo $n$, and so are its products with $\exp(f)$, whose
+denominators are prime to $n$. For the first row, $4^k/k$ is divisible by 8 for $k \ge 2$, which leaves $4m$; for the second,
+$\exp(2m) = 1 + 2m + 2m^2 + \cdots$ over $\mathbb{Q}$.
+
+*Inverse and square root.* Over the Laurent series in $s$, a field, $(s + y)(s^{-1} - s^{-2}y) = 1 - s^{-2}y^2 = 1 + O(y^2)$;
+times $s$, this is the next row, and it is the value of $1/w$ at $s + y$. Also $(s\,y)(s^{-1}y^{-1}) = 1$, and
+$(s + \tfrac12 s^{-1}y)^2 = s^2 + y + O(y^2)$.
+
+*Integral and exponential.* The values are over $\mathbb{Q}[[s]]$ and $\mathbb{Q}[u]$, which are the coefficient rings of
+their parents. The derivative of $y^2/2$ is $y$, with constant term 0; and $e^x = 1 + x + x^2/2 + \cdots$ and
+$\log(1 + x) = x - x^2/2 + \cdots$ at $x = v$ and $x = sy$, whose powers start at $v^k$ and $y^k$.
+
+*Value at a series over $\mathbb{Z}[[s]]$.* The generator `T.0` is $y$ in $\mathbb{Q}[[s]][[y]]$ too, and there Sage's answer is
+the same: `(1 + s + O(s^3))(y)` is `1 + y + O(y^3)`.
+
+Both sections are pinned by `test/sage-deviations.test.ts`.
 
 ## Radicals and logarithms under assumptions
 

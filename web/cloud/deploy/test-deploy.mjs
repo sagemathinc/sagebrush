@@ -529,7 +529,7 @@ test("gates: a new, changed or removed migration stops", () => {
   assert.match(go({ migrations: [] }).reason, /D1/);
 });
 test("gates: drift in doc.ts, charge.ts, the probe, migrations, config, manifests or the credentialed surface stops", () => {
-  for (const f of ["web/cloud/sync/doc.ts", "web/cloud/sync/charge.ts", "web/cloud/sync/dev-probe.ts", "web/cloud/sync/dev-purge-canary.mjs", "web/share/migrations/0006.sql", "web/cloud/site/cloudflare.config.ts", "web/cloud/site/package-lock.json", "package-lock.json", "pnpm-lock.yaml", ".github/workflows/cloud-dev.yml", ".github/workflows/cloud-prod.yml", ".github/CODEOWNERS", "web/cloud/deploy/s3.mjs", "web/cloud/deploy/auto-dev.config.json", "web/cloud/auto-dev/plan.mjs"]) {
+  for (const f of ["web/cloud/sync/doc.ts", "web/cloud/sync/charge.ts", "web/cloud/sync/dev-probe.ts", "web/cloud/sync/dev-purge-canary.mjs", "web/cloud/sync/dev-delete-probe.ts", "web/cloud/sync/dev-delete-probe.mjs", "web/cloud/sync/dev-volume-check.mjs", "web/share/migrations/0006.sql", "web/cloud/site/cloudflare.config.ts", "web/cloud/site/package-lock.json", "package-lock.json", "pnpm-lock.yaml", ".github/workflows/cloud-dev.yml", ".github/workflows/cloud-prod.yml", ".github/CODEOWNERS", "web/cloud/deploy/s3.mjs", "web/cloud/deploy/auto-dev.config.json", "web/cloud/auto-dev/plan.mjs"]) {
     assert.equal(go({ drift: [f] }).action, "stop", f);
   }
   assert.equal(go({ drift: ["web/share/server.ts", "README.md", "web/cloud/sync/server.ts", ".github/workflows/ci.yml"] }).action, "deploy");
@@ -1180,6 +1180,20 @@ test("REMOTE_ACCOUNTS: the DEV config's list, dev-output.expected.json's and the
   assert.deepEqual(find(JSON.parse(readFileSync(join(FIX, "v0/workers/default/worker.config.json"), "utf8"))), { type: "text", value: bound[0] });
   const ids = bound[0].split(",").map((x) => x.trim()).filter(Boolean);
   assert.ok(ids.length >= 1 && new Set(ids).size === ids.length && ids.every((x) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x)), bound[0]);
+});
+
+test("HOST_RELAY_ACCOUNTS: the DEV config's list, dev-output.expected.json's and the fixture's are the same, and exactly REMOTE_ACCOUNTS'", () => {
+  const root = fileURLToPath(new URL("../../..", import.meta.url));
+  const cfg = readFileSync(join(root, "web/cloud/site/cloudflare.config.ts"), "utf8");
+  const envDev = cfg.indexOf("...(dev\n          ? {"), envEnd = cfg.indexOf("\n          : {", envDev);
+  assert.ok(envDev > 0 && envEnd > envDev);
+  const bound = [...cfg.matchAll(/HOST_RELAY_ACCOUNTS: bindings\.text\("([^"]*)"\)/g)].filter((m) => m.index > envDev && m.index < envEnd).map((m) => m[1]);
+  assert.equal(bound.length, 1);
+  const fixture = JSON.parse(readFileSync(join(FIX, "v0/workers/default/worker.config.json"), "utf8"));
+  for (const env of [expected.worker.env, fixture.env]) {
+    assert.deepEqual(env.HOST_RELAY_ACCOUNTS, { type: "text", value: bound[0] });
+    assert.deepEqual(env.HOST_RELAY_ACCOUNTS, env.REMOTE_ACCOUNTS);
+  }
 });
 
 test("RELAY_EMAIL_DOMAIN: the DEV config's domain, dev-output.expected.json's and the fixture's are the same, exactly sagemath.com, DEV only", () => {

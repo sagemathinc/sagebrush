@@ -12,7 +12,7 @@ const STAY = [
   "\\r(?=\\n)",
 ];
 // (as the other windows count them: agents/window/window.ts)
-const HIDDEN = "[\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\p{Cf}\\u{E0000}-\\u{E007F}\\ufe00-\\ufe0f\\u{E0100}-\\u{E01EF}\\u180b-\\u180f\\u034f\\u115f\\u1160\\u3164\\uffa0\\u2800\\u2028\\u2029]";
+export const HIDDEN = "[\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\p{Cf}\\u{E0000}-\\u{E007F}\\ufe00-\\ufe0f\\u{E0100}-\\u{E01EF}\\u180b-\\u180f\\u034f\\u115f\\u1160\\u3164\\uffa0\\u2800\\u2028\\u2029]";
 const PARTS = new RegExp(`${STAY.join("|")}|(${HIDDEN})`, "gu");
 const RTL = /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u;
 

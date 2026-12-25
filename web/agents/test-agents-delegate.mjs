@@ -14,11 +14,13 @@
 // renderer (a remote picture click-to-load), As proposed and Before.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-delegate.mjs
 import { spawn } from "node:child_process";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startServe } from "../test-port.mjs";
 import { browser } from "./a14-cases.mjs";
 import { delegateHost } from "./test-delegate-host.mjs";
+import { startHost } from "../../host/src/main.ts";
 
 const here = new URL(".", import.meta.url).pathname;
 let failures = 0;
@@ -46,6 +48,8 @@ try {
   // (SHOTS=<dir>: a picture of the page at each step, for a person to look at)
   const shot = async (name) => { if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, name + ".png"), Buffer.from((await P.send("Page.captureScreenshot", { format: "png" })).data, "base64")); };
   const ui = () => P.ev(`(() => { const q = (s) => document.querySelector(s); const vis = (s) => !!q(s) && !q(s).hidden && !!q(s).offsetParent; return { sw: vis('#delegate-switch') ? q('#delegate-switch').textContent : null, btn: vis('#delegate'), btnOff: q('#delegate')?.getAttribute('aria-disabled') ?? null, tasks: vis('#tasks') ? [...document.querySelectorAll('#tasks .task')].map((b) => b.querySelector('.t').textContent + ' · ' + b.querySelector('.chip').textContent) : null, view: vis('#task-view'), log: vis('#log'), dialogs: [...document.querySelectorAll('dialog[open]')].map((d) => d.querySelector('h3')?.textContent ?? d.className) }; })()`);
+
+  const wantedKeys = () => P.ev(`Object.keys(localStorage).filter((k) => k.startsWith('sb-delegate-wanted'))`);
 
   // ---- paired: the switch shown, off; nothing of the tasks
   await P.navigate(`${site}/agents/?pair=123-456&port=${H.port}`);
@@ -81,7 +85,7 @@ try {
   await P.until(`document.querySelectorAll('#tasks .task').length === 2`);
   u = await ui();
   ok(H.grant.delegate === true && u.sw === "Tasks: on", "Turn on: the host told (delegate: true), the switch on", u.sw);
-  ok((await P.ev(`localStorage.getItem('sb-delegate-wanted-v1:claude-code:Claude Code')`)) === "1", "Turn on: this browser keeps the choice, for the next pairing's Allow dialog");
+  ok((await wantedKeys()).length === 0, "Turn on: no choice kept, under the agent's name or otherwise");
   await shot("2-tasks");
   ok(u.tasks?.join() === "Plot it · Working,Factor the polynomial · Proposal ready", "the Tasks list, newest first, each with its chip", u.tasks);
 
@@ -307,20 +311,24 @@ try {
   await P.draft("   ");
   ok(await available(false), "whitespace keeps Task disabled");
   await P.ev(`document.querySelector('#threads .thread:not(.on)').click()`);
-  await P.until(`document.querySelectorAll('#threads .thread')[1].classList.contains('on')`);
+  // (an empty new chat may leave the list once left)
+  await P.until(`document.querySelector('#threads .thread.on')?.textContent.includes('First paragraph')`);
   ok((await P.composer()) === "Draft for first chat" && await available(true), "restored draft: Task enabled and hint updated without hover or focus");
   await P.ev(`document.querySelector('#note').click()`);
   ok((await P.composer()) === "" && await available(false), "Note clears the composer and disables Task immediately");
   await P.ev(`document.querySelector('#delegate').click()`);
   await sleep(200);
   ok((await P.ev(`document.querySelector('#delegate').textContent`)) === "Task…" && !(await P.ev(`!!document.querySelector('dialog.sheet[open]')`)) && /Type the task in the message box first/.test(await P.ev(`document.body.textContent`)), "Task… with an empty message box: no dialog, says to type the task first");
-  await P.draft("Tidy these notes\nand number the sections.");
+  await P.draft("    Tidy these notes\nand number the sections.");
   await P.ev(`document.querySelector('#delegate').click()`);
   await P.until(`!!document.querySelector('dialog.sheet[open]')`);
   await shot("5-sheet");
+  const buttons = await P.ev(`[...document.querySelectorAll('dialog.sheet[open] menu button')].map((b) => getComputedStyle(b).borderRadius + ' ' + getComputedStyle(b).borderStyle)`);
+  ok(buttons.join() === "8px solid,8px solid", "the dialog's buttons: the page's own look", buttons);
   const sheet = await P.ev(`(() => { const d = document.querySelector('dialog.sheet[open]'), r = d.querySelector('#delegate-run'); return { editors: d.querySelectorAll('textarea').length, title: d.querySelector('h3').textContent, about: d.querySelector('.about').textContent, task: d.querySelector('#delegate-task').textContent, folded: !d.querySelector('details.options').open, runOff: r.disabled && !r.checked, runNote: r.closest('.field').querySelector('small').textContent, threadRuns: !!document.querySelector('.sbag-bar .chip')?.title.includes('may run code'), where: d.textContent.includes('This computer'), submit: d.querySelector('button[type=submit]').textContent }; })()`);
-  ok(sheet.editors === 0 && sheet.title === "Run this as a task?" && /in the background/.test(sheet.about) && /Your files don't change until you merge/.test(sheet.about) && sheet.task === "Tidy these notes" && sheet.submit === "Run in background", "the dialog: no editor, says it runs in the background and comes back as a proposal, names the task by its first line; Run in background", sheet);
+  ok(sheet.editors === 0 && sheet.title === "Run this as a task?" && /in the background/.test(sheet.about) && /Your files don't change until you merge/.test(sheet.about) && sheet.task === "    Tidy these notes\nand number the sections." && sheet.submit === "Run in background", "the dialog: no editor, says it runs in the background and comes back as a proposal, shows the whole task; Run in background", sheet);
   ok(sheet.folded && sheet.where && sheet.threadRuns && sheet.runOff && sheet.runNote === "Running code in a delegated task isn't available yet.", "the options folded: Where (this computer) and May run code, off and disabled while running code in a task isn't available (#1612)", sheet);
+  ok((await P.ev(`!document.querySelector('dialog.sheet[open] .runs-here') && !document.querySelector('dialog.sheet[open]').textContent.includes('It may run code')`)), "an agent that can't run a task's code: nothing says it may");
   await P.ev(`document.querySelector('dialog.sheet[open] button[type=submit]').click()`);
   await sleep(200);
   ok(/No documents/.test(await P.ev(`document.querySelector('dialog.sheet[open] .msg').textContent`)) && !H.got.some((m) => m.method === "tasks.start"), "Run with no documents: says so, nothing sent");
@@ -333,9 +341,14 @@ try {
   await P.ev(`(() => { const i = document.querySelector('#delegate-add'); i.value = 'work/notes.txt'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); document.querySelector('dialog.sheet[open] button[type=submit]').click(); })()`);
   await hostUntil(() => H.got.some((m) => m.method === "tasks.start"));
   const start = H.got.find((m) => m.method === "tasks.start")?.params;
-  ok(start && start.title === "Tidy these notes" && start.prompt === "Tidy these notes\nand number the sections." && start.target === "local" && start.run === false && start.docs.length === 1 && start.docs[0].path === "work/notes.txt" && start.docs[0].kind === "file" && start.docs[0].content === "alpha\n", "Run in background: tasks.start with the message box's text as the task, its first line as the title, its document's text from the workspace, target local, May run code off", start);
+  ok(start && start.title === "Tidy these notes" && start.prompt === "    Tidy these notes\nand number the sections." && start.target === "local" && start.run === false && start.docs.length === 1 && start.docs[0].path === "work/notes.txt" && start.docs[0].kind === "file" && start.docs[0].content === "alpha\n", "Run in background: tasks.start with the message box's text as the task, its first line as the title, its document's text from the workspace, target local, May run code off", start);
   await P.until(`!document.querySelector('dialog.sheet[open]') && !!document.querySelector('#task-view')?.offsetParent`);
   ok((await P.ev(`document.querySelector('#task-view h2').textContent`)) === "Tidy these notes" && (await P.composer()) === "", "started: the new task's view shown, the composer emptied");
+  const askedNow = () => P.ev(`[...document.querySelectorAll('#task-view > .asked, #task-view > .turn')].map((e) => e.matches('.asked') ? e.textContent : 'TURN')`);
+  ok(JSON.stringify(await askedNow()) === JSON.stringify(["    Tidy these notes\nand number the sections."]), "started: the whole request in the task's view, as typed", await askedNow());
+  // (its buttons are the page's, in the column with the rest)
+  const look = await P.ev(`(() => { const b = document.querySelector('#delegate-steer'), s = getComputedStyle(b), x = (e) => Math.round(e.getBoundingClientRect().x); return { radius: s.borderRadius, border: s.borderStyle, x: x(b), head: x(document.querySelector('#task-view .task-head')) }; })()`);
+  ok(look.radius === "8px" && look.border === "solid" && look.x === look.head, "a working task's button: the page's own look, in line with the heading", look);
 
   // ---- Stop and tell Claude… (a working task): Stop, then Resume with the person's note (tasks.stop, tasks.resume
   //      {task, note}); an empty note is said and nothing sent; an agent that refuses notes (before 0.8.13) is said so,
@@ -362,6 +375,10 @@ try {
   await P.until(`document.querySelector('#task-view .task-head .chip')?.textContent === 'Working' && document.querySelector('#task-view .steer-form').hidden`, 10000).catch(() => {});
   const sOrder = H.got.slice(s0).filter((m) => m.method === "tasks.stop" || m.method === "tasks.resume").map((m) => m.method + (m.params.note !== undefined ? ":" + m.params.note : ""));
   ok(JSON.stringify(sOrder) === JSON.stringify(["tasks.stop", "tasks.resume:Use the second dataset instead."]) && H.resumes[0].note === "Use the second dataset instead.", "Stop and send: the task stopped, then resumed with the note as typed; working again, the box closed", { order: sOrder, sv: await steerUi() });
+  H.emit(tid, { type: "turn_started" });
+  await P.until(`document.querySelectorAll('#task-view > .turn').length === 2`, 5000).catch(() => {});
+  ok(JSON.stringify(await askedNow()) === JSON.stringify(["    Tidy these notes\nand number the sections.", "TURN", "Use the second dataset instead.", "TURN"]), "the note sent is in the task's view too, after the turn it stopped", await askedNow());
+  await shot("3b-asked");
   // (an agent before 0.8.13: the note refused, said, and the task, stopped, resumed without it)
   H.noNotes = true;
   await P.ev(`document.querySelector('#delegate-steer').click()`);
@@ -378,6 +395,31 @@ try {
   await P.until(`document.querySelector('#task-view .task-head .chip')?.textContent === 'Working'`, 10000).catch(() => {});
   ok(H.resumes[1].note === undefined && (await steerUi()).chip === "Working", "Resume: tasks.resume without a note; working again", H.resumes[1]);
   H.noNotes = false;
+  // (the same before the task's earlier turns have been read: the note is still after the turn it stopped)
+  {
+    const F = await H.addTask({ title: "Read slowly" });
+    H.emit(F.task, { type: "turn_started" });
+    H.emit(F.task, { type: "message_revised", message: "f1", revision: 1 });
+    H.emit(F.task, { type: "text_delta", message: "f1", revision: 1, text: "Using A." });
+    await P.until(`!!document.querySelector('#tasks .task[data-task="${F.task}"]')`, 10000);
+    H.hold.add("tasks.get");
+    await P.ev(`document.querySelector('#tasks .task[data-task="${F.task}"]').click()`);
+    await P.until(`document.querySelector('#task-view h2')?.textContent === 'Read slowly' && !document.querySelector('#delegate-steer').hidden`, 5000);
+    const unread = await askedNow(), nr = H.resumes.length;
+    await P.ev(`document.querySelector('#delegate-steer').click()`);
+    await P.ev(`(() => { const t = document.querySelector('#delegate-steer-note'); t.value = 'Use B instead.'; t.dispatchEvent(new Event('input')); document.querySelector('#task-view .steer-form .primary').click(); })()`);
+    await hostUntil(() => H.resumes.length === nr + 1);
+    await P.until(`!!document.querySelector('#task-view > .asked')`, 5000);
+    H.hold.clear();
+    H.release();
+    H.emit(F.task, { type: "turn_started" });
+    await P.until(`document.querySelectorAll('#task-view > .turn').length === 2`, 5000).catch(() => {});
+    ok(unread.length === 0 && (await askedNow()).join("|") === "TURN|Use B instead.|TURN", "a note sent before the task's history was read: after the turn it stopped, before the next", { unread, now: await askedNow() });
+    H.emit(F.task, { type: "turn_finished", outcome: "completed" });
+    H.emit(F.task, { type: "task_status", status: "interrupted", reason: "stopped by the person", code: "stopped" });
+    await P.until(`document.querySelector('#task-view .task-head .chip')?.textContent !== 'Working'`, 5000);
+    await P.ev(`document.querySelector('#task-view .task-head .link').click()`);
+  }
 
   // ---- #1621: a task the agent left interrupted says why on its chip (its code), never "Interrupted" unless it was,
   //      its reason a quiet line; a turn that ended with an error shows Claude's own words as a message, and only the
@@ -412,6 +454,10 @@ try {
   await P.until(`document.querySelectorAll('#tasks .task').length === ${before?.length ?? -1}`, 10000).catch(() => {});
   u = await ui();
   ok(H.grant?.delegate === true && H.changes.length > n0 && H.changes.slice(n0).every((g) => g?.delegate === true) && u.sw === "Tasks: on" && same(u.tasks, before) && u.dialogs.length === 0, "#1622: a reload of the page reconnects with Delegate on again (no confirmation, never off in between, so no task is stopped), and its tasks are listed as before", { changes: H.changes.slice(n0).map((g) => g?.delegate ?? null), before, after: u.tasks, sw: u.sw, delegate: H.grant?.delegate });
+  await P.ev(`document.querySelector('#tasks .task[data-task="${tid}"]').click()`);
+  await P.until(`document.querySelectorAll('#task-view > .turn').length === 2`, 5000).catch(() => {});
+  ok((await askedNow()).join("|") === "    Tidy these notes\nand number the sections.|TURN|Use the second dataset instead.|TURN", "after a reload: what was asked is still in the task's view", await askedNow());
+  await P.ev(`document.querySelector('#task-view .task-head .link').click()`);
   await P.ev(`(localStorage.setItem('__sbnoretry', '1'), true)`);
   H.sock.close(1011, "gone");
   await P.until(`document.querySelector('#connect').textContent !== 'Connected'`, 10000);
@@ -423,13 +469,13 @@ try {
   await P.until(`document.querySelector('#connect').textContent === 'Connected' && document.querySelectorAll('#tasks button.task').length === ${before?.length ?? -1}`, 20000);
   ok(!(await P.ev(`document.querySelector('#tasks').classList.contains('away')`)), "#1622: connected again: the list is the agent's own again, its tasks open");
 
-  // ---- the next UI: the same switch, Task… and tasks (the list without its heading); a task opened from Home, where
+  // ---- the next UI: the same switch, Task… and tasks (the list under its heading); a task opened from Home, where
   //      the chat isn't shown: its view in the chat's place
   await P.navigate(`${site}/agents/?ui=next&chat`);
   await P.until(`document.querySelector('#connect').textContent === 'Connected' && document.querySelectorAll('#tasks button.task').length === ${before?.length ?? -1}`, 20000).catch(() => {});
   u = await ui();
   const heading = () => P.ev(`(() => { const h = document.querySelector('#tasks .tasks-h'); return !!h && h.offsetParent !== null; })()`);
-  ok(u.sw === "Tasks: on" && u.btn && same(u.tasks, before) && !(await heading()), "the next UI: the Tasks switch, Task… and the tasks are shown, with no Tasks heading", { u, before });
+  ok(u.sw === "Tasks: on" && u.btn && same(u.tasks, before) && (await heading()), "the next UI: the Tasks switch, Task… and the tasks are shown, under their heading", { u, before });
   await P.ev(`document.querySelector('#brand').click()`);
   await P.until(`document.body.classList.contains('file-main')`, 10000).catch(() => {});
   await P.ev(`document.querySelector('#tasks .task[data-task="${A.task}"]').click()`);
@@ -480,10 +526,219 @@ try {
   await toChat(two);
   await P.ev(`document.querySelector('#editor .mb-block')?.click()`); // (as it's written, not as it's drawn: its lines are)
   ok((await P.composer()) === code && await available(true), "the next UI: the other chat's draft is back when it is shown", await P.composer());
+  // (Back and Forward: a task's view is a step of its own, over the chat it was opened over; going back adds none)
+  const step = async (n, what) => { await P.ev(`(history.go(${n}), true)`); const t = Date.now(); let at = await placeAt(); while (at.what !== what && Date.now() - t < 5000) { await sleep(50); at = await placeAt(); } await sleep(500); return placeAt(); };
+  const placeAt = async () => { const x = await P.ev(`(() => { const q = new URLSearchParams(location.search), v = document.querySelector('#task-view'); return { n: history.length, home: document.body.classList.contains('file-main'), task: v.hidden ? null : v.querySelector('h2').textContent, chat: document.querySelector('#threads .thread.on')?.dataset.thread ?? null, url: q.has('home') ? 'home' : q.has('task') ? 'task ' + q.get('task') : 'chat ' + q.get('chat'), over: q.get('chat') }; })()`); const what = x.home ? "home" : x.task ? "task" : x.chat === one ? "one" : x.chat === two ? "two" : "?"; return { n: x.n, what, url: x.url === `task ${A.task}` ? (x.over === x.chat && x.chat === two ? "task" : "task over another chat") : x.url === `chat ${one}` ? "one" : x.url === `chat ${two}` ? "two" : x.url }; };
+  const openA = `document.querySelector('#tasks .task[data-task="${A.task}"]').click()`;
+  await P.ev(`document.querySelector('#brand').click()`);
+  await P.until(`document.body.classList.contains('file-main')`);
+  await toChat(one);
+  await toChat(two);
+  const len = (await placeAt()).n;
+  await P.ev(openA);
+  const path = [await placeAt()];
+  for (const [n, what] of [[-1, "two"], [-1, "one"], [-1, "home"], [1, "one"], [1, "two"], [1, "task"], [-2, "one"], [2, "task"]]) path.push(await step(n, what));
+  ok(path.every((x) => x.n === len + 1 && x.what === x.url) && path.map((x) => x.what).join() === "task,two,one,home,one,two,task,one,task", "the next UI: Back from a task goes to the chat it was opened over, then the places before, and Forward to it again, the history as long as it was", { len, path });
+  await toChat(one);
+  await sleep(500);
+  const on = await placeAt(), backTo = await step(-1, "task");
+  await P.ev(`document.querySelector('#task-view .task-head .link').click()`);
+  await sleep(500);
+  const closed = await placeAt();
+  ok(on.n === len + 2 && on.url === "one" && backTo.what === "task" && closed.what === closed.url && closed.n === len + 2, "the next UI: a chat clicked from a task is one step, Back is the task, and Back to chats a step of its own", { len, on, backTo, closed });
+  // (two tasks, one after the other, Back to chats, and the browser's Back at once: the last of them)
+  {
+    const other = await P.ev(`[...document.querySelectorAll('#tasks button.task')].find((b) => b.dataset.task !== "${A.task}").dataset.task`);
+    await P.ev(openA); await sleep(500);
+    await P.ev(`document.querySelector('#tasks .task[data-task="${other}"]').click()`); await sleep(500);
+    await P.ev(`document.querySelector('#task-view .task-head .link').click()`); await sleep(60);
+    const quick = await step(-1, "task"), at = await P.ev(`new URLSearchParams(location.search).get('task')`), shows = await P.ev(`document.querySelector('#tasks button.task.on')?.dataset.task`);
+    ok(quick.what === "task" && at === other && shows === other, "the next UI: Back at once after Back to chats: the task just closed, not the one before it", { quick, at, shows, other });
+    await toChat(two); await sleep(500);
+  }
+  // (the agent away: its last tasks can't be opened, and a click on one leaves the board as it is)
+  {
+    await P.ev(`(localStorage.setItem('__sbnoretry', '1'), true)`);
+    H.sock.close(1011, "gone");
+    await P.until(`!!document.querySelector('#tasks .task.away')`, 10000);
+    await P.ev(`document.querySelector('#side-board').click()`);
+    await P.until(`document.body.classList.contains('board-on')`); await sleep(300);
+    await P.ev(`document.querySelector('#tasks .task.away').click()`); await sleep(400);
+    const at = await P.ev(`({ board: document.body.classList.contains('board-on'), url: location.search })`);
+    ok(at.board && /[?&]board/.test(at.url), "the next UI: the agent away, one of its tasks clicked over the board: the board stays, as the address says", at);
+    await P.ev(`(localStorage.removeItem('__sbnoretry'), true)`);
+    await P.ev(`document.querySelector('#conn-act')?.click()`);
+    await P.until(`document.querySelector('#connect').textContent === 'Connected' && !!document.querySelector('#tasks button.task')`, 20000);
+    await toChat(two); await sleep(500);
+  }
+  await P.ev(`document.querySelector('#editor .mb-block')?.click()`); // (as it's written, not as it's drawn: its lines are)
+  ok(closed.what === "two" && (await P.composer()) === code, "the next UI: …and it's the chat the task was opened over, with its draft", closed);
+  // (the board, and the chat under it clicked, with a task over that chat and without: Back is the board, at once or later,
+  //  then what was there before it)
+  for (const [over, wait] of [["task", 800], ["task", 0], ["two", 800], ["two", 0]]) {
+    await toChat(one); await toChat(two); if (over === "task") await P.ev(openA); await sleep(500);
+    const n0 = (await placeAt()).n;
+    await P.ev(`document.querySelector('#side-board').click()`);
+    await P.until(`document.body.classList.contains('board-on')`); await sleep(300);
+    const atBoard = await P.ev(`location.search`);
+    await P.ev(`document.querySelector('#threads .thread[data-thread="${two}"]').click()`);
+    await P.until(`!document.body.classList.contains('board-on')`); await sleep(wait);
+    const chat = wait ? await placeAt() : null;
+    await P.ev(`(history.back(), true)`);
+    const board = await P.until(`document.body.classList.contains('board-on') && /[?&]board/.test(location.search)`, 5000).then(() => true, () => false);
+    const before = await step(-1, over);
+    ok(/[?&]board/.test(atBoard) && (!chat || (chat.what === "two" && chat.url === "two" && chat.n === n0 + 2)) && board && before.url === over, `the next UI: ${over === "task" ? "a task" : "a chat"}, the board, and the chat under it clicked: Back ${wait ? "" : "at once "}is the board, then ${over === "task" ? "the task" : "the chat"}`, { n0, atBoard, chat, board, before });
+    await step(2, "two");
+  }
+  // (a page loaded there, by a reload or Back from another page: the task again, once the agent has listed it)
+  {
+  await P.ev(openA);
+  await P.until(`/[?&]task=/.test(location.search)`);
+  const listed = () => P.until(`document.querySelector('#connect').textContent === 'Connected' && document.querySelectorAll('#tasks button.task').length > 0`, 20000);
+  const n1 = (await placeAt()).n;
+  await P.reload();
+  await listed(); await sleep(600);
+  const reloaded = await placeAt();
+  await P.send("Page.navigate", { url: `${site}/agents/connect.html` }); await sleep(600);
+  await P.ev(`(history.back(), true)`).catch(() => {});
+  await sleep(500); await listed(); await sleep(600);
+  const cameBack = await placeAt();
+  ok(reloaded.n === n1 && [reloaded, cameBack].every((x) => x.what === "task" && x.url === "task"), "the next UI: a page loaded at a task's address shows it over its chat once the agent has listed it", { n1, reloaded, cameBack });
+  // (Tasks turned off, and Back to the task's entry: its chat, and the task once they're on again; written in meanwhile, the chat stays)
+  const works = [...H.tasks.values()].filter((t) => t.status === "working");
+  const turn = async (on) => { await P.ev(`document.querySelector('#delegate-switch').click()`); await P.until(`!!document.querySelector('dialog.delegate-dlg[open]')`); await P.ev(`[...document.querySelectorAll('dialog.delegate-dlg[open] button')].find((b) => b.textContent === ${JSON.stringify(on ? "Turn on" : "Turn off")}).click()`); await P.until(`document.querySelector('#delegate-switch').textContent === ${JSON.stringify(on ? "Tasks: on" : "Tasks: off")}`); await sleep(600); };
+  for (const wrote of [false, true]) {
+    await turn(false);
+    const off = await placeAt(), at = await step(-1, "two");
+    if (wrote) { await P.draft(" "); await sleep(200); }
+    const then = await placeAt();
+    await turn(true); await listed(); await sleep(300);
+    const on = await placeAt();
+    ok(off.what === "two" && off.url === "two" && at.what === "two" && on.n === at.n && (wrote ? then.url === "two" && on.what === "two" && on.url === "two" : on.what === "task" && on.url === "task"), wrote ? "the next UI: …written in the chat meanwhile: it stays shown, at its own address" : "the next UI: Tasks off, then Back to a task: its chat, and the task when they're on again", { off, at, then, on });
+    if (wrote) { await P.ev(openA); await P.until(`/[?&]task=/.test(location.search)`); const again = await placeAt(); ok(again.n === on.n + 1 || again.url === "task", "the next UI: the task opened again is a step", { on, again }); }
+  }
+  // (a chat clicked from a task, the chat under it left only once its file is saved, which takes its time: one step still)
+  await toChat(two);
+  await H.call("workspace.create", { path: "/slow.txt", content: { text: "slow\n" } });
+  const row = `document.querySelector('#side-files-body .ft-row[data-place="browser"][data-path="/slow.txt"]')`, field = `document.querySelector('#artifacts .file-body textarea')`;
+  await P.until(`!!${row}`, 10000); await P.ev(`${row}.click()`); await P.until(`!!${field} || !![...document.querySelectorAll('#artifacts .mode-toggle')].find((b) => /Edit/.test(b.textContent))`, 10000);
+  await P.ev(`(${field} || [...document.querySelectorAll('#artifacts .mode-toggle')].find((b) => /Edit/.test(b.textContent)).click(), true)`); await P.until(`!!${field}`, 10000);
+  await P.ev(openA); await P.until(`/[?&]task=/.test(location.search)`);
+  await P.ev(`(navigator.locks.request("sagebrush-workspace", { mode: "exclusive" }, () => new Promise((r) => (window.__release = r))), true)`);
+  await P.until(`typeof window.__release === "function"`);
+  await P.ev(`(() => { const t = ${field}; t.focus(); t.setSelectionRange(0, 0); document.execCommand("insertText", false, "edited "); })()`);
+  const n3 = (await placeAt()).n;
+  await P.ev(`document.querySelector('#threads .thread[data-thread="${one}"]').click()`);
+  await sleep(900);
+  const waits = await placeAt();
+  await P.ev(`(window.__release(), true)`);
+  await P.until(`document.querySelector('#threads .thread.on')?.dataset.thread === ${JSON.stringify(one)}`); await sleep(500);
+  const left = await placeAt(), backThere = await step(-1, "task");
+  ok(waits.n === n3 && left.n === n3 + 1 && left.url === "one" && backThere.what === "task" && backThere.url === "task", "the next UI: a chat clicked from a task and shown only later is one step, and Back is the task", { n3, waits, left, backThere });
+  await P.ev(`document.querySelector('#task-view .task-head .link').click()`); await sleep(500);
+  // (…and with another chat, or Home, chosen from the board over a task: that alone is the step after the board)
+  for (const [to, sel] of [["one", `#threads .thread[data-thread="${one}"]`], ["home", "#brand"]]) for (const wait of [800, 0]) {
+    await toChat(one); await toChat(two); await P.ev(openA); await sleep(500);
+    await P.ev(`document.querySelector('#side-board').click()`);
+    await P.until(`document.body.classList.contains('board-on')`); await sleep(300);
+    await P.ev(`document.querySelector('${sel}').click()`);
+    await P.until(to === "home" ? `location.search.includes('home')` : `new URLSearchParams(location.search).get('chat') === '${one}'`, 5000).catch(() => {}); await sleep(wait);
+    const there = await P.ev(`location.search`);
+    await P.ev(`(history.back(), true)`);
+    const board = await P.until(`document.body.classList.contains('board-on') && /[?&]board/.test(location.search)`, 5000).then(() => true, () => false);
+    await sleep(500); const still = await P.ev(`location.search`);
+    const before = await step(-1, "task");
+    ok(board && /[?&]board/.test(still) && before.url === "task", `the next UI: a task, the board, and ${to === "home" ? "Home" : "another chat"} chosen: Back ${wait ? "" : "at once "}is the board, then the task, no step between`, { there, board, still, before });
+    await toChat(two);
+  }
+  for (const t of works) H.emit(t.task, { type: "task_status", status: "working" });
+  }
+  // (the same over a chat on one of the person's hosts: a task over it, the board, and that chat from the list)
+  {
+  const home = mkdtempSync(join(tmpdir(), "sb-delegate-host-")), stub = (n) => new URL(`../../host/test/stubs/${n}`, import.meta.url).pathname;
+  const lab = startHost({ port: 0, dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [site], site, given: { claude: stub("claude"), codex: stub("codex") }, log: () => {} });
+  try {
+    await P.ev(`(location.hash = ${JSON.stringify(lab.transport.pairing().query)}, true)`);
+    await P.until(`!!document.querySelector('dialog[open] .sb-yes')`, 10000); await P.ev(`document.querySelector('dialog[open] .sb-yes').click()`);
+    await P.until(`/on lab box/.test(document.querySelector('#who').innerText)`, 15000); await sleep(300);
+    await P.draft("hello lab"); await P.ev(`document.querySelector('#send').click()`);
+    const its = await (async () => { for (let i = 0; i < 200; i++) { const c = await P.ev(`new URLSearchParams(location.search).get('chat')`); if (/^[a-z2-7]{16}$/.test(c ?? "")) return c; await sleep(50); } return null; })();
+    await P.until(`document.querySelector('#stop').hidden && /hello lab/.test(document.querySelector('#log .turn')?.innerText ?? '')`, 20000);
+    for (const wait of [800, 0]) {
+      await toChat(two); await toChat(its); await P.ev(openA); await P.until(`/[?&]task=/.test(location.search)`); await sleep(500);
+      await P.ev(`document.querySelector('#side-board').click()`);
+      await P.until(`document.body.classList.contains('board-on')`); await sleep(300);
+      await P.ev(`document.querySelector('#threads .thread[data-thread="${its}"]').click()`);
+      await P.until(`!document.body.classList.contains('board-on')`); await sleep(wait);
+      await P.ev(`(history.back(), true)`);
+      const board = await P.until(`document.body.classList.contains('board-on') && /[?&]board/.test(location.search)`, 3000).then(() => true, () => false);
+      const before = { ...(await step(-1, "task")), at: await P.ev(`location.search`) };
+      ok(!!its && board && before.what === "task" && before.at.includes(`chat=${its}`) && /[?&]task=/.test(before.at), `the next UI: a task over a host's chat, the board, and that chat: Back ${wait ? "" : "at once "}is the board, then the task`, { its, board, before });
+    }
+    await toChat(two);
+    await P.ev(`(localStorage.removeItem('sb-hosts-v1'), dispatchEvent(new Event('sb-hosts-forgotten')), true)`);
+    await P.until(`!document.querySelector('#threads .thost')`, 10000);
+  } finally { await lab.stop(); rmSync(home, { recursive: true, force: true }); }
+  }
+  await toChat(two);
   H.tasks.delete([...H.tasks.values()].find((t) => t.title === "Plot the zeros").task);
   await P.navigate(`${site}/agents/?ui=classic`);
   await P.until(`document.querySelector('#connect').textContent === 'Connected' && document.querySelectorAll('#tasks button.task').length === ${before?.length ?? -1}`, 20000);
   ok(await heading(), "the classic page: the tasks under their heading, as before");
+
+  // ---- many finished tasks: the chats keep their room; the finished behind a line, the rest under a heading that folds
+  await P.navigate(`${site}/agents/?ui=next&chat`);
+  await P.until(`document.querySelector('#connect').textContent === 'Connected' && document.querySelectorAll('#tasks button.task').length === ${before?.length ?? -1}`, 20000);
+  const old = [];
+  for (let i = 1; i <= 14; i++) old.push(await H.addTask({ title: `Old task ${i}`, status: i % 2 ? "merged" : "closed" }));
+  await P.until(`document.querySelectorAll('#tasks button.task').length === ${(before?.length ?? 0) + 14}`, 10000).catch(() => {});
+  await P.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 717, deviceScaleFactor: 1, mobile: false });
+  const room = () => P.ev(`(() => { const r = (q) => { const e = document.querySelector(q); return e ? Math.round(e.getBoundingClientRect().height) : null; }; const t = document.querySelector('#threads .thread.on').getBoundingClientRect(); const at = document.elementFromPoint(t.x + 20, t.y + t.height / 2); return { threads: r('#threads'), tasks: r('#tasks'), section: r('#side-agents'), chat: !!at?.closest('#threads .thread.on'), rows: [...document.querySelectorAll('#tasks button.task')].filter((b) => b.checkVisibility()).length, line: document.querySelector('#tasks summary')?.textContent, head: document.querySelector('#tasks .tasks-h').textContent }; })()`);
+  const over = [...H.tasks.values()].filter((t) => t.status === "merged" || t.status === "closed").length;
+  const shut = await room();
+  await shot("7-many");
+  await P.ev(`document.querySelector('#tasks summary')?.click()`);
+  const opened1 = await room();
+  await shot("7-many-open");
+  ok(shut.chat && opened1.chat && opened1.threads >= 60 && opened1.tasks >= 100 && shut.line === `${over} finished` && shut.rows === H.tasks.size - over && opened1.rows === H.tasks.size, "many finished tasks: behind a line that opens, and the chats keep their room either way", { shut, opened1, over });
+  await P.ev(`document.querySelector('#tasks .tasks-h').click()`);
+  const foldedNow = await room();
+  await P.reload();
+  await P.until(`document.querySelector('#connect').textContent === 'Connected' && document.querySelectorAll('#tasks button.task').length === ${(before?.length ?? 0) + 14}`, 20000);
+  const foldedStill = await room();
+  await P.ev(`document.querySelector('#tasks .tasks-h').click()`);
+  ok(foldedNow.rows === 0 && foldedNow.head === `Tasks (${H.tasks.size})` && foldedStill.rows === 0 && (await room()).head === "Tasks", "the Tasks heading folds its list to a line with their number, also after a reload, and opens it again", { foldedNow, foldedStill });
+  // (an open file beside the chat, the agent working: Send on the row's one line, at its right end; Task… an icon)
+  for (const path of ["/work", "/work/notes.txt"]) {
+    const q = `#side-files .ft-row[data-place="browser"][data-path="${path}"]`;
+    await P.until(`!!document.querySelector(${JSON.stringify(q)})`, 10000).catch(() => {});
+    if (!(await P.ev(`!!document.querySelector('#side-files .ft-row[data-path="/work/notes.txt"]')`)) || path !== "/work") await P.ev(`document.querySelector(${JSON.stringify(q)})?.click()`);
+  }
+  await P.until(`document.body.classList.contains('has-artifact')`, 10000).catch(() => {});
+  const rowNow = (queued = "") => P.ev(`(() => { const qd = document.querySelector('#queued'); qd.textContent = ${JSON.stringify(queued)}; document.body.style.setProperty('--sb-side-w', '272px'); document.body.style.setProperty('--sb-pane-w', '588px'); const s = document.querySelector('#stop'); s.hidden = false; const m = document.querySelector('#send-mode'), was = m.textContent; m.textContent = 'Send now'; const r = (q) => document.querySelector(q).getBoundingClientRect(), row = r('.composer .row'), send = r('#send'), d = document.querySelector('#delegate'); const out = { width: Math.round(r('.composer').width), oneLine: Math.abs((r('#stop').y + r('#stop').height / 2) - (send.y + send.height / 2)) < 3, right: Math.round(row.right - send.right), task: Math.round(r('#delegate').width), name: d.ariaLabel, queued: qd.scrollWidth <= qd.clientWidth }; return out; })()`);
+  const rowAt = await rowNow();
+  await shot("8-row");
+  ok(rowAt.width < 400 && rowAt.oneLine && rowAt.right === 0 && rowAt.task === 34 && rowAt.name === "Task…", "a file open and the agent working: Stop, Task… (its icon, still named) and Send on one line, Send at its right end", rowAt);
+  const rowQ = await rowNow("1 queued");
+  await shot("8-queued");
+  ok(rowQ.width < 400 && rowQ.oneLine && rowQ.right === 0 && rowQ.queued, "…and with a message queued: the same line, its number in full", rowQ);
+  for (const t of old) H.tasks.delete(t.task);
+  // (the Agents section made small by its handle, one finished task: the chats stay in sight)
+  const others = [...H.tasks];
+  H.tasks.clear();
+  await H.addTask({ title: "Only one", status: "closed" });
+  await P.reload();
+  await P.until(`document.querySelector('#connect').textContent === 'Connected' && document.querySelectorAll('#tasks button.task').length === 1`, 20000);
+  await P.ev(`(() => { const h = document.querySelector('#side-split'); for (let i = 0; i < 20 && document.querySelector('#side-agents').getBoundingClientRect().height > 194; i++) h.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true })); })()`);
+  const small = await P.ev(`(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), t = document.querySelector('#threads .thread').getBoundingClientRect(), s = r('#threads'); return { section: r('#side-agents').height, threads: s.height, tasks: r('#tasks').height, chat: !!document.elementFromPoint(t.x + 20, Math.min(t.y + t.height / 2, s.bottom - 2))?.closest('#threads') }; })()`);
+  await shot("7-small");
+  ok(small.section <= 194 && small.threads >= 37 && small.chat && small.tasks < 104, "a small Agents section with one finished task: the chats keep their room, the finished line takes only its own", small);
+  await P.ev(`(localStorage.removeItem('sb-side-agents-h'), true)`);
+  H.tasks.clear();
+  for (const [k, t] of others) H.tasks.set(k, t);
+  await P.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  await P.navigate(`${site}/agents/?ui=classic`);
+  await P.until(`document.querySelector('#connect').textContent === 'Connected' && document.querySelectorAll('#tasks button.task').length === ${before?.length ?? -1}`, 20000);
 
   // ---- the switch off: the running tasks closed first (ticked), Delegate… disabled while it turns off, then the host told
   await P.ev(`document.querySelector('#delegate-switch').click()`);
@@ -503,19 +758,19 @@ try {
   await P.until(`document.querySelector('#delegate-switch').textContent === 'Tasks: off'`);
   u = await ui();
   const order = H.got.filter((m) => m.method === "tasks.revoke" || m.method === "grant.changed").map((m) => m.method === "grant.changed" ? (m.params.delegate ? "on" : "off") : "revoke").slice(-3);
+  ok((await P.ev(`document.querySelector('#tasks').getBoundingClientRect().height`)) === 0, "off: no room kept beside the chats for the tasks not shown");
   ok(order.join() === "revoke,revoke,off" && u.tasks === null && !u.view && u.log, "off: the chosen tasks closed, then the host told (no delegate); no tasks shown, back to the chats", { order, u });
   ok([...H.tasks.values()].filter((t) => running.includes(t.title)).every((t) => t.status === "closed"), "the ticked tasks are closed at the host");
   // ---- an agent that runs a task's code (delegate.run, 0.8.13 on Linux): May run code offered, and ticked by default
   //      where the thread may run code (#1612's ruling)
   H.features = [...H.features, "delegate.run"];
-  ok((await P.ev(`localStorage.getItem('sb-delegate-wanted-v1:claude-code:Claude Code')`)) === null, "turned off: the kept choice forgotten");
-  // (a choice kept on: the next pairing's Allow dialog opens with Tasks ticked)
+  // (a choice kept by an earlier version under this agent's claimed client and name: never used, and deleted)
   await P.ev(`localStorage.setItem('sb-delegate-wanted-v1:claude-code:Claude Code', '1')`);
   await P.navigate(`${site}/agents/?pair=123-456&port=${H.port}`);
   await P.until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Connect')`, 30000);
   await P.ev(`[...document.querySelectorAll('.sbag-dlg button')].find((b) => b.textContent === 'Connect').click()`);
   await P.until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Allow')`, 30000);
-  ok((await P.ev(`[...[...document.querySelectorAll('.sbag-dlg')].at(-1).querySelectorAll('label')].find((l) => l.textContent === 'Tasks')?.querySelector('input').checked`)) === true, "a choice kept on: the next pairing's Allow dialog has Tasks ticked");
+  ok((await P.ev(`[...[...document.querySelectorAll('.sbag-dlg')].at(-1).querySelectorAll('label')].find((l) => l.textContent === 'Tasks')?.querySelector('input').checked`)) === false && (await wantedKeys()).length === 0, "a new pairing with the same name and client: Tasks unticked in the Allow dialog, the old choice deleted");
   await P.ev(`(() => { const d = [...document.querySelectorAll('.sbag-dlg')].at(-1); const all = [...d.querySelectorAll('label')].find((l) => l.textContent.startsWith('Everything')).querySelector('input'); all.checked = true; all.dispatchEvent(new Event('change')); [...d.querySelectorAll('label')].filter((l) => l.textContent === 'Tasks').forEach((l) => { l.querySelector('input').checked = false; }); [...d.querySelectorAll('button')].find((b) => b.textContent === 'Allow').click(); })()`);
   await P.until(`document.querySelector('#connect').textContent === 'Connected' && !!document.querySelector('#delegate-switch')?.offsetParent`);
   await P.ev(`document.querySelector('#delegate-switch').click()`);
@@ -529,6 +784,42 @@ try {
   await P.until(`!!document.querySelector('dialog.sheet[open]')`);
   const runs = await P.ev(`(() => { const r = document.querySelector('dialog.sheet[open] #delegate-run'); return { disabled: r.disabled, checked: r.checked, note: r.closest('.field').querySelector('small').textContent, threadRuns: !!document.querySelector('.sbag-bar .chip')?.title.includes('may run code') }; })()`);
   ok(runs.threadRuns && !runs.disabled && runs.checked && runs.note === "Fixed for this task once it starts.", "an agent that offers delegate.run: May run code can be chosen, and starts ticked as the thread may run code", runs);
+  // (and said outside Options while ticked: seen with Options folded, at a desktop's and a phone's size, following the
+  //  box as a person clicks it, and in the accessibility tree: a status, and the focused button's description)
+  const LINE = "It may run code on this computer.";
+  const line = () => P.ev(`(() => { const d = document.querySelector('dialog.sheet[open]'), e = d.querySelector('.runs-here'), r = e.getBoundingClientRect(), b = d.getBoundingClientRect(), s = d.querySelector('button[type=submit]').getBoundingClientRect(); const at = r.height ? document.elementFromPoint(r.x + 5, r.y + r.height / 2) : null; return { text: e.textContent, inOptions: !!e.closest('details'), folded: !d.querySelector('details.options').open, seen: at === e && r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth && b.right <= innerWidth, startSeen: s.top >= 0 && s.bottom <= innerHeight, wide: d.scrollWidth <= d.clientWidth, w: innerWidth, h: innerHeight }; })()`);
+  const ax = async () => {
+    const { nodes } = await P.send("Accessibility.getFullAXTree");
+    const live = nodes.filter((n) => n.role?.value === "status" && !n.ignored);
+    const kids = (n) => (n.childIds ?? []).flatMap((id) => { const c = nodes.find((x) => x.nodeId === id); return c ? [c.name?.value ?? "", ...kids(c)] : []; });
+    const start = nodes.find((n) => n.role?.value === "button" && n.name?.value === "Run in background");
+    return { status: live.some((n) => kids(n).includes(LINE)), described: start?.description?.value ?? "" };
+  };
+  // (the browser brings its accessibility tree up to date a moment after the page: waited for, at most 5 s)
+  const axIs = async (f) => { const t = Date.now(); let a = await ax(); while (!f(a) && Date.now() - t < 5000) { await sleep(50); a = await ax(); } return a; };
+  const press = async (sel) => {
+    const at = await P.ev(`(() => { const e = document.querySelector('dialog.sheet[open] ${sel}'); e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) await P.send("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount: 1 });
+  };
+  await P.send("Accessibility.enable");
+  for (const [name, size] of [["desktop", null], ["phone", { width: 390, height: 844 }], ["small phone", { width: 320, height: 568 }]]) {
+    if (size) await P.send("Emulation.setDeviceMetricsOverride", { ...size, deviceScaleFactor: 2, mobile: true });
+    if (size) { await P.ev(`document.querySelector('dialog.sheet[open] button[value=cancel]').click()`); await P.ev(`document.querySelector('#delegate').click()`); await P.until(`!!document.querySelector('dialog.sheet[open]')`); }
+    const shut = await line();
+    ok(shut.text === LINE && !shut.inOptions && shut.folded && shut.seen && shut.startSeen && shut.wide && (!size || shut.w === size.width), name + ": May run code ticked, Options folded: the dialog says so in view, above the button", shut);
+    await shot("runs-here-" + name.replace(" ", "-"));
+    const tree = await axIs((a) => a.status && a.described === LINE);
+    ok(tree.status && tree.described === LINE && await P.ev(`document.activeElement?.textContent === 'Run in background'`), name + ": a status for a screen reader, and the focused button's description", tree);
+    await press("details.options summary");
+    await press("#delegate-run");
+    const off = await line(), offTree = await axIs((a) => !a.status && !a.described);
+    ok(off.text === "" && !(await P.ev(`document.querySelector('#delegate-run').checked`)) && !offTree.status && !offTree.described, name + ": unticked: the line goes", { off, offTree });
+    await press("#delegate-run");
+    const on = await line();
+    ok(on.text === LINE && (await axIs((a) => a.status)).status && await P.ev(`document.querySelector('#delegate-run').checked`), name + ": ticked again: the line is back", on);
+  }
+  await P.send("Emulation.clearDeviceMetricsOverride");
+  await P.send("Accessibility.disable");
   ok(await P.ev(`document.querySelector('dialog.sheet[open] #delegate-task').textContent`) === prompt, "the dialog shows all 80 code points from the composer");
   await P.ev(`(() => {
     document.querySelector('#delegate-add').value = 'work/notes.txt';
@@ -539,34 +830,232 @@ try {
   const opened = await P.ev(`document.querySelector('#task-view')?.offsetParent && document.querySelector('#task-view h2')?.textContent`);
   const sent = H.got.findLast((m) => m.method === "tasks.start")?.params;
   ok(sent?.prompt === prompt && sent.title === prompt && listed === prompt && opened === prompt, "emoji at the boundary: full prompt and title sent, listed and opened", { listed, opened });
-  // A late start after Cancel must leave the person's next draft alone, even identical text in another chat.
-  for (const other of [false, true]) {
-    await P.ev(`document.querySelector('#task-view .task-head .link').click()`);
-    if (other) await P.ev(`document.querySelector('#note').click()`);
-    await P.draft("Original task");
-    H.hold.add("tasks.start");
+  // ---- Cancel while the task starts: none is left running, and the person's place and next draft stay as they are
+  await P.ev(`document.querySelector('#task-view .task-head .link').click()`);
+  const starts = () => H.got.filter((m) => m.method === "tasks.start").length;
+  const revoked = () => H.got.filter((m) => m.method === "tasks.revoke").map((m) => m.params.task);
+  const toastSays = () => P.ev(`document.querySelector('#toast').hidden ? '' : document.querySelector('#toast').textContent`);
+  const saidIs = async (re, ms = 5000) => { const t = Date.now(); let x = await toastSays(); while (!re.test(x) && Date.now() - t < ms) { await sleep(25); x = await toastSays(); } return x; };
+  const run = async (then = "") => {
     await P.ev(`document.querySelector('#delegate').click()`);
     await P.until(`!!document.querySelector('dialog.sheet[open]')`);
-    await P.ev(`(() => {
-      const d = document.querySelector('dialog.sheet[open]');
-      d.querySelector('#delegate-add').value = 'work/notes.txt';
-      d.querySelector('button[type=submit]').click();
-    })()`);
+    await P.ev(`(() => { const d = document.querySelector('dialog.sheet[open]'); d.querySelector('#delegate-add').value = 'work/notes.txt'; d.querySelector('button[type=submit]').click(); ${then} })()`);
+  };
+  const cancelIt = `document.querySelector('dialog.sheet[open] button[value=cancel]').click();`;
+  const placeNow = () => P.ev(`({ view: !document.querySelector('#task-view').hidden, chat: document.querySelector('#threads .thread.on')?.dataset.thread })`);
+  // (the message box's text, in place of what is there)
+  const write = async (text) => { await P.draft(""); await P.ev(`document.querySelector('#editor textarea').select()`); await P.draft(text); };
+  await write("Original task");
+  const n1 = starts();
+  await run(cancelIt);
+  await sleep(500);
+  ok(starts() === n1 && !(await placeNow()).view && (await P.composer()) === "Original task", "Cancel before the documents were read: nothing sent, the draft kept", { n1, now: starts() });
+  for (const other of [false, true]) {
+    await write("Original task");
+    H.hold.add("tasks.start");
+    await run();
     ok(await hostUntil(() => H.held.some((m) => m.method === "tasks.start")), "start is pending before Cancel");
-    await P.ev(`document.querySelector('dialog.sheet[open] button[value=cancel]').click()`);
+    if (other) await P.ev(cancelIt);
+    else for (const type of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    const saidThen = await saidIs(/^Cancelling/);
     if (other) {
       await P.ev(`document.querySelector('#new').click()`);
       await P.until(`!!document.querySelector('#editor textarea') && !document.querySelector('#editor textarea').value`);
-    } else {
-      await P.draft("");
-      await P.ev(`document.querySelector('#editor textarea').select()`);
     }
     const next = other ? "Original task" : "Unrelated unsent draft";
-    await P.draft(next);
+    await write(next);
+    const place = await placeNow(), id = H.held.find((m) => m.method === "tasks.start").id, r0 = revoked().length;
     H.hold.delete("tasks.start");
     H.release();
-    await P.until(`document.querySelector('#task-view h2')?.textContent === 'Original task'`);
-    ok((await P.composer()) === next, "late start preserves the draft after Cancel in " + (other ? "another chat" : "this chat"));
+    await hostUntil(() => revoked().length > r0, 5000);
+    // (the agent's answer once more: an answer to nothing now)
+    const task = [...H.tasks.values()].findLast((t) => t.title === "Original task");
+    H.sock.send(JSON.stringify({ jsonrpc: "2.0", id, result: { task: task.task, base: task.base, seq: 0 } }));
+    const saidAfter = await saidIs(/^Cancelled/);
+    await sleep(300);
+    const at = await placeNow(), name = (other ? "Cancel, then another chat" : "Escape, then this chat") + ": a late start ";
+    ok(revoked().slice(r0).join() === task.task && task.status === "closed", name + "is closed at the agent, once", { status: task.status, revoked: revoked().slice(r0) });
+    ok(saidThen === "Cancelling “Original task”…" && saidAfter === "Cancelled. “Original task” had already reached the agent: it's stopped there.", name + "is said in words", { saidThen, saidAfter });
+    ok((await P.composer()) === next && !at.view && at.chat === place.chat, name + "leaves the person's draft and place alone", { place, at });
+  }
+  // (the same task run again while the cancelled one is still unanswered: only the first is closed)
+  H.hold.add("tasks.start");
+  await run();
+  await hostUntil(() => H.held.length === 1);
+  await P.ev(cancelIt);
+  await run();
+  await hostUntil(() => H.held.length === 2);
+  const r1 = revoked().length;
+  H.hold.delete("tasks.start");
+  H.release();
+  await P.until(`!document.querySelector('dialog.sheet[open]') && !document.querySelector('#task-view').hidden`, 5000).catch(() => {});
+  await hostUntil(() => revoked().length > r1, 5000);
+  await sleep(300);
+  const pair = [...H.tasks.values()].filter((t) => t.title === "Original task").slice(-2);
+  ok(pair.map((t) => t.status).join() === "closed,working" && (await P.ev(`document.querySelector('#tasks .task.on')?.dataset.task`)) === pair[1].task && (await P.composer()) === "", "cancelled and run again meanwhile: the first closed, the second running and shown", pair.map((t) => t.status));
+  await P.ev(`document.querySelector('#task-view .task-head .link')?.click()`);
+  // (the agent can't close it: said, with what stops it)
+  await write("Original task");
+  H.hold.add("tasks.start");
+  H.fail.set("tasks.revoke", "busy");
+  await run();
+  await hostUntil(() => H.held.length === 1);
+  await P.ev(cancelIt);
+  H.hold.delete("tasks.start");
+  H.release();
+  const saidNot = await saidIs(/couldn't be stopped/);
+  ok(/^“Original task” had already reached the agent, and couldn't be stopped: busy\. Turning Tasks off stops it\.$/.test(saidNot), "a cancelled task the agent didn't close: said, with what stops it", saidNot);
+  H.fail.clear();
+  // (the connection ended before any answer: whether it started isn't known, and that is what's said, cancelled or not)
+  for (const cancelled of [true, false]) {
+    H.hold.add("tasks.start");
+    await run();
+    await hostUntil(() => H.held.length === 1);
+    if (cancelled) await P.ev(cancelIt);
+    await P.ev(`(localStorage.setItem('__sbnoretry', '1'), true)`);
+    H.sock.close(1011, "gone");
+    const words = cancelled ? await saidIs(/may have started/) : await P.until(`/may have started/.test(document.querySelector('dialog.sheet[open] .msg')?.textContent ?? '')`, 5000).then(() => P.ev(`document.querySelector('dialog.sheet[open] .msg').textContent`), () => null);
+    ok(words === (cancelled ? "The agent didn't answer, so “Original task” may have started before you cancelled. If it's listed under the chats, turning Tasks off stops it." : "The agent didn't answer, so the task may have started all the same. Look for it under the chats before you run it again."), (cancelled ? "cancelled, and " : "") + "never answered: said that it may have started", words);
+    ok((await P.composer()) === "Original task", "never answered: the draft kept");
+    if (!cancelled) await P.ev(cancelIt);
+    H.hold.clear();
+    H.held.length = 0;
+    await P.ev(`(localStorage.removeItem('__sbnoretry'), true)`);
+    await P.ev(`document.querySelector('#conn-act')?.click()`);
+    await P.until(`document.querySelector('#connect').textContent === 'Connected' && document.querySelector('#delegate-switch')?.textContent === 'Tasks: on'`, 20000);
+  }
+  // The page hook supplies context to Pair, while the person's bubble stays as typed.
+  await P.ev(`document.querySelector('#send').click()`);
+  await hostUntil(() => H.got.some(m => m.method === "chat.message"));
+  const message = H.got.findLast(m => m.method === "chat.message")?.params;
+  const disclosure = await P.ev(`document.querySelector('#log .user details.told pre')?.textContent`);
+  ok(disclosure?.includes('Task "Original task" started.') && message?.text === disclosure + "\n\nOriginal task" &&
+    await P.ev(`document.querySelector('#log .user .bubble')?.textContent.trim() === 'Original task'`), "Pair receives the folded task updates separately from the typed bubble");
+
+  // ---- saved task updates go with their grant, in two tabs with a grant each
+  const news = (T) => T.ev(`(() => { const ids = (s) => Object.keys(s).filter((k) => k.startsWith('sb-delegate-tasks-v1:') && k.includes(':news:')).map((k) => k.split(':news:')[1]); return { tab: ids(sessionStorage), browser: ids(localStorage), choices: Object.keys(localStorage).filter((k) => k.startsWith('sb-delegate-wanted')) }; })()`);
+  const newsIs = async (T, f, ms = 10000) => { const t = Date.now(); let n = await news(T); while (!f(n) && Date.now() - t < ms) { await sleep(50); n = await news(T); } return n; };
+  const startTask = async (T, text) => {
+    await T.draft(text);
+    await T.ev(`document.querySelector('#delegate').click()`);
+    await T.until(`!!document.querySelector('dialog.sheet[open]')`);
+    await T.ev(`(() => { document.querySelector('#delegate-add').value = 'work/notes.txt'; document.querySelector('dialog.sheet[open] button[type=submit]').click(); })()`);
+    await T.until(`!document.querySelector('dialog.sheet[open]') && document.querySelector('#task-view h2')?.textContent === ${JSON.stringify(text)}`);
+  };
+  const connected = (T) => T.until(`document.querySelector('#connect').textContent === 'Connected' && !!document.querySelector('#delegate-switch')?.offsetParent`, 30000);
+  const revoke = (T) => T.ev(`(() => { document.querySelector('.sbag-bar .chip').click(); document.querySelector('.sbag-bar .menu button.danger').click(); })()`);
+  await startTask(P, "Secret in the first tab");
+  const mine = await newsIs(P, (n) => n.tab.length === 1);
+  ok(mine.tab.length === 1 && !mine.browser.length, "a grant not remembered: its saved updates in its tab's storage only", mine);
+
+  const H2 = delegateHost({ version: "0.8.13", session: "T".repeat(43) });
+  const Q = await Br.tab();
+  await Q.navigate(`${site}/agents/?pair=123-456&port=${H2.port}`);
+  await Q.until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Connect')`, 30000);
+  await Q.ev(`[...document.querySelectorAll('.sbag-dlg button')].find((b) => b.textContent === 'Connect').click()`);
+  await Q.until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Allow')`, 30000);
+  await Q.ev(`(() => { const d = [...document.querySelectorAll('.sbag-dlg')].at(-1), box = (t) => [...d.querySelectorAll('label')].find((l) => l.textContent.startsWith(t)).querySelector('input'); for (const t of ['Tasks', 'Remember this agent']) if (!box(t).checked) box(t).click(); [...d.querySelectorAll('button')].find((b) => b.textContent === 'Allow').click(); })()`);
+  await connected(Q);
+  await Q.until(`document.querySelector('#delegate-switch').textContent === 'Tasks: on'`);
+  await startTask(Q, "Secret in the second tab");
+  const theirs = await newsIs(Q, (n) => n.browser.length === 1);
+  ok(theirs.browser.length === 1 && !theirs.tab.length && !theirs.choices.length, "a second tab, its grant remembered: its updates in this browser's storage, and no choice of Tasks kept", theirs);
+
+  // (each reloads: both grants come back, so both keep theirs; one no grant is left for is removed at page start)
+  await P.ev(`(() => { const k = Object.keys(localStorage).find((k) => k.includes(':news:')); localStorage.setItem(k.split(':news:')[0] + ':news:' + 'e'.repeat(32), localStorage.getItem(k)); sessionStorage.setItem(k.split(':news:')[0] + ':news:' + 'f'.repeat(32), localStorage.getItem(k)); })()`);
+  await P.navigate(`${site}/agents/`);
+  await connected(P);
+  const p1 = await newsIs(P, (n) => n.browser.length === 1 && n.tab.length === 1);
+  ok(p1.tab.join() === mine.tab.join() && p1.browser.join() === theirs.browser.join() && H.grant?.delegate === true, "back on the page: this tab's grant and the other tab's keep their updates; updates no grant is left for are removed", p1);
+  await Q.navigate(`${site}/agents/`);
+  await connected(Q);
+  const q1 = await news(Q);
+  ok(q1.browser.join() === theirs.browser.join() && (await Q.ev(`document.querySelector('#delegate-switch').textContent`)) === "Tasks: off" && !H2.grant?.delegate && !(await Q.ev(`!!document.querySelector('.sbag-dlg')`)), "the remembered agent back: its updates kept, no dialog, and Tasks off until the person turns it on", q1);
+
+  // (gone into the back/forward cache, a page removes nothing, as its connection ends or later: what this tab may restore
+  //  is the next page's to say, which does, shown again and loaded afresh)
+  await P.ev(`(() => { const k = Object.keys(sessionStorage).find((k) => k.includes(':news:')); sessionStorage.setItem(k.split(':news:')[0] + ':news:' + 'f'.repeat(32), '{}'); window.__left = true; dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })); })()`);
+  await sleep(500);
+  const cached = await news(P);
+  ok(cached.tab.length === 2 && cached.tab.includes(mine.tab[0]) && cached.browser.join() === theirs.browser.join() && await P.ev(`window.__left === true`), "a page that is over: every saved update kept", cached);
+  await P.ev(`(dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })), true)`);
+  await P.until(`!window.__left && document.readyState === 'complete'`, 30000);
+  await connected(P);
+  const anew = await newsIs(P, (n) => n.tab.length === 1);
+  ok(anew.tab.join() === mine.tab.join() && anew.browser.join() === theirs.browser.join(), "...and the page loaded afresh removes the one no grant is left for", anew);
+
+  await revoke(P);
+  const p2 = await newsIs(P, (n) => !n.tab.length);
+  ok(!p2.tab.length && p2.browser.join() === theirs.browser.join(), "revoked in the first tab: its updates gone, the second tab's kept", p2);
+  await P.navigate(`${site}/agents/?again`);
+  await P.until(`!!document.querySelector('#connect')`);
+  await sleep(500);
+  ok((await news(P)).browser.join() === theirs.browser.join(), "the first tab opened again with no grant: the second tab's still kept");
+  await revoke(Q);
+  const q2 = await newsIs(Q, (n) => !n.browser.length);
+  ok(!q2.browser.length && !q2.choices.length, "revoked in the second tab: its updates gone", q2);
+  const left = await P.ev(`JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)].flat().filter(([k]) => k.includes(':news:')))`);
+  ok(left === "[]", "no saved update is left in either storage", left);
+  ok(Q.errors.length === 0, "no page errors in the second tab", Q.errors);
+  H2.stop();
+
+  // ---- a page loaded, and left open, with its agent out of reach: the updates go at the grant's own end (each in a
+  //      fresh browser, on the test's clock: timers of a minute and more fire only as it moves)
+  for (const name of ["not remembered", "remembered", "lost before the reload"]) {
+    const remember = name === "remembered", B3 = await browser(), H3 = delegateHost({ version: "0.8.13", session: "U".repeat(43) }), H4 = delegateHost();
+    const toAllow = async (T) => {
+      await T.until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Connect')`, 30000);
+      await T.ev(`[...document.querySelectorAll('.sbag-dlg button')].find((b) => b.textContent === 'Connect').click()`);
+      await T.until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Allow')`, 30000);
+    };
+    try {
+      const T0 = 1_800_000_000_000, R = await B3.tab({ clock: true });
+      await R.navigate(`${site}/agents/`);
+      await R.ev(`localStorage.setItem('__sbclock', '${T0}')`);
+      await R.navigate(`${site}/agents/?pair=123-456&port=${H3.port}`);
+      await toAllow(R);
+      await R.ev(`(() => { const d = [...document.querySelectorAll('.sbag-dlg')].at(-1), box = (t) => [...d.querySelectorAll('label')].find((l) => l.textContent.startsWith(t)).querySelector('input'); box('Tasks').click(); if (${remember}) box('Remember this agent').click(); [...d.querySelectorAll('button')].find((b) => b.textContent === 'Allow').click(); })()`);
+      await connected(R);
+      await H3.call("workspace.create", { path: "/work/notes.txt", content: { text: "alpha\n" } });
+      await startTask(R, "Secret of an hour");
+      const where = remember ? "browser" : "tab", end = H3.grant.expires;
+      const one = await newsIs(R, (n) => n[where].length === 1);
+      ok(one[where].length === 1 && end === T0 + 3600_000, name + ": saved, its grant for an hour", { one, end });
+      if (name === "lost before the reload") {
+        // (stopped under the page: the connection is lost first, and a reload then has no record to come back by)
+        H3.stop();
+        await R.until(`document.querySelector('#conn-act')?.checkVisibility() && document.querySelector('#conn-act').textContent === 'Reconnect'`, 20000);
+        ok((await news(R)).tab.join() === one.tab.join(), name + ": Reconnect offered, the page still open: kept");
+        await R.navigate(`${site}/agents/`);
+        const gone = await newsIs(R, (n) => !n.tab.length);
+        ok(!gone.tab.length, name + ": nothing can restore the grant now: removed at page start", gone);
+        continue;
+      }
+      // (else the agent stops while the person is on another page)
+      await R.send("Page.navigate", { url: `${site}/agents/connect/` });
+      await R.until(`location.pathname === '/agents/connect/' && document.readyState === 'complete'`, 20000);
+      H3.stop();
+      await R.navigate(`${site}/agents/`);
+      if (remember) await sleep(3000); else await R.until(`document.querySelector('#conn-act')?.checkVisibility() && document.querySelector('#conn-act').textContent === 'Reconnect'`, 20000);
+      await R.ev(`window.__sbAdvance(${end - 1})`);
+      await sleep(300);
+      const before = await news(R);
+      ok(before[where].join() === one[where].join() && (await R.ev(`document.querySelector('#connect').textContent`)) !== "Connected", name + ": the page loaded with the agent out of reach, a moment before the end: kept", before);
+      const saved = await R.ev(`JSON.stringify([...Object.entries(sessionStorage), ...Object.entries(localStorage)].find(([k]) => k.includes(':news:')))`);
+      await R.ev(`window.__sbAdvance(${end})`);
+      const after = await newsIs(R, (n) => !n[where].length, 3000);
+      ok(!after[where].length, name + ": the end reached with the page open and nothing connected: removed", after);
+      if (!remember) {
+        // (put back, as if no timer had fired: the next change of the connection finds the grant over by its record)
+        await R.ev(`(() => { const e = ${saved}; sessionStorage.setItem(e[0], e[1]); document.querySelector('#connect').click(); })()`);
+        await R.until(`!!document.querySelector('.sbag-dlg input[type=text]')`);
+        await R.ev(`document.querySelector('.sbag-dlg input[type=text]').value = '${site}/agents/?pair=123-456&port=${H4.port}'`);
+        await toAllow(R);
+        const over = await newsIs(R, (n) => !n.tab.length, 3000);
+        ok(!over.tab.length, name + ": past its end, Reconnect still offered: removed as the connection next changes", over);
+      }
+      ok(R.errors.length === 0, name + ": no page errors", R.errors);
+    } finally { await B3.close(); H3.stop(); H4.stop(); }
   }
   ok(P.errors.length === 0, "no page errors", P.errors);
 } catch (e) {

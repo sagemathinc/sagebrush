@@ -11,6 +11,9 @@
 //   to compare, confirmed here only by the person's own "The codes match" (never automatically, SEC A C1/N1);
 // - a chain, and this browser's device: "Approve a new device…" (the approving side): the new browser's setup code,
 //   the six-digit code and the new browser's name to compare, and Approve only on the person's tap;
+// - the same browser, where the site offers it: "Add a command-line device…": a one-time code to paste there, then the
+//   six-digit code and the name the device gave itself, and it is added only on the person's click; and the account's
+//   command-line devices, each with its own Remove;
 // - a setup from another device past its last step but not on the chain yet: "Finishing setup…", and "Start over…";
 // - a chain this browser can't use: the owner's reason, and for a refused chain (forked, another account's), "Reset
 //   this device…", whose confirm says plainly what is lost.
@@ -56,7 +59,7 @@ export const RESET_CONFIRM = "Reset this device?\n\nThis browser's encryption ke
 export const USED_LINE = "To encrypt this account's sync end to end, first delete your synced data (above), then turn on encrypted sync.";
 export const UNCONFIRMED_LINE = "This browser's recovery code may never have been saved. Keep this browser until you know you have a saved recovery code. If you lose both, your encrypted files can't be recovered.";
 export const ON_LINE = "End-to-end encryption is on for your account, in this browser.";
-export const START_OVER_CONFIRM = "Start over?\n\nThis browser's setup is waiting for your other device to finish adding it. If you start over, this browser forgets that setup. If your other device adds it anyway, remove that extra device from your other device's list.";
+export const START_OVER_CONFIRM = "Start over?\n\nThis browser's setup is waiting for your other device to finish adding it. If you start over, this browser forgets that setup. If your other device adds it anyway, your account keeps an extra device that nobody can use: a browser can't be removed from the account here yet.";
 export const SETUP_INTRO = "On a device where your encrypted sync is already set up, open the Sync panel, choose Approve a new device, and enter this setup code:";
 export const COMPARE_HERE = "Check that your other device shows this same code:";
 export const COMPARE_THERE = "Check that the new browser shows this same code:";
@@ -83,9 +86,22 @@ const addedLine = (name: string) => `Added ${name}. It syncs your encrypted file
 export const LAPSED_LINE = "The device wasn't added: your approval is too old, or your account's devices changed since. Start again.";
 /** "Don't add it" chosen for a device that was added after all (an earlier Finish whose answer was lost), and when that
  * can't be told. */
-export const TOO_LATE_LINE = "This device was already added. If you don't want it, remove it from your account's devices.";
+export const TOO_LATE_LINE = "This browser was already added to your account, so nothing changed. A browser can't be removed from the account here yet.";
+export const CLI_TOO_LATE_LINE = "This device was already added. If you don't want it, choose Remove beside its name in the list.";
 export const UNTOLD_LINE = "Couldn't check whether the device was already added, so nothing changed. Try again when you're online.";
-const UNCERTAIN_LINE = "The new browser's add couldn't be confirmed yet. Keep this page open, or reload it later, to finish.";
+/** Adding a command-line device: what to do with its code, and what to compare. */
+export const CLI_INTRO = "On the other computer, run this command, and paste the code when it asks:";
+export const CLI_COMMAND = "sb cloud login";
+export const CLI_CARE = "The code works once, for 10 minutes. Paste it only on your own computer, and don't send it to anyone.";
+export const cliAsks = (name: string) => `A device that calls itself “${name}” used the code. It chose that name itself, so go by the numbers, not the name. Check that your terminal shows:`;
+export const CLI_ONLY_IF = "Add it only if your terminal shows the same numbers. It will be able to read and change your account's encrypted files.";
+export const cliHeldLine = (name: string) => `You approved the command-line device “${name}”. To add it, confirm that it's you by signing in again (this opens a new tab), then finish here while its terminal is still waiting: the code ends 10 minutes after you made it. If you didn't approve it, choose Don't add it.`;
+export const CLI_NOT_ENDED = "The code couldn't be ended, so it may still work until 10 minutes after you made it. No device is added unless you approve it here.";
+export const CLI_SIGN_IN = "To add a command-line device, first confirm that it's you by signing in again (this opens a new tab). Then choose Add a command-line device again.";
+const cliAdded = (name: string) => `Added the command-line device “${name}”.`;
+export const CLI_LIST = "Command-line devices. They stay signed in until you remove them:";
+export const cliRemoveConfirm = (name: string) => `Remove the command-line device “${name}”?\n\nIt won't be able to open or change your account's encrypted files any more. Files already on that computer stay there. To use it again, add it with a new code.`;
+const UNCERTAIN_LINE = "The new device's add couldn't be confirmed yet. Keep this page open, or reload it later, to finish.";
 /** A six-digit code as shown: two groups of three. */
 const showCode = (c: string) => `${c.slice(0, 3)} ${c.slice(3)}`;
 /** Words for an enrollment step that failed, by its code: the person's words, never an internal message. */
@@ -215,7 +231,8 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
     clearTimeout(pendingTimer);
     pendingTimer = setTimeout(() => { if (disposed) return; if (working) armPending(); else void refresh(); }, PENDING_POLL_MS);
   };
-  const line = (text: string, cls = "note") => h("p", { className: cls, textContent: text });
+  // (a device's name, which it chose itself, may be one long word: broken anywhere rather than running out of a narrow page)
+  const line = (text: string, cls = "note") => { const p = h("p", { className: cls, textContent: text }); p.style.overflowWrap = "anywhere"; return p; };
   const fail = (text: string) => { into.append(line(text, "note error")); };
 
   async function turnOn() {
@@ -374,6 +391,101 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
     if (outcome) into.append(line(outcome.text, outcome.cls));
   }
 
+  const reauth = () => h("a", { className: "btn", href: "/auth/login?reauth=1&return=" + encodeURIComponent(location.pathname), target: "_blank", rel: "noopener", textContent: "Confirm it's you" });
+
+  /** "Add a command-line device…": a one-time code for it, then the comparison, as for a new browser. The code is only
+   * in the open dialog: closed or cancelled, it is ended at the server too. */
+  async function addCli() {
+    if (working) return;
+    working = true;
+    const stop = new AbortController();
+    let d: ReturnType<typeof stepDialog> | null = null;
+    type Keys = NonNullable<Awaited<ReturnType<E2EChunk["DeviceKeys"]["load"]>>>;
+    let invite: Awaited<ReturnType<Keys["inviteCli"]>> | null = null, ap: Awaited<ReturnType<Keys["approveEnrollment"]>> | null = null;
+    let starting: Promise<{ cancel(): Promise<void> }> | null = null, unended = false;
+    // (a cancel is answered at once, whatever request is under way)
+    const orStop = <T>(p: Promise<T>) => new Promise<T>((ok, no) => {
+      const end = () => no(Object.assign(new Error("setup was cancelled"), { code: "cancelled" }));
+      if (stop.signal.aborted) end(); else stop.signal.addEventListener("abort", end, { once: true });
+      p.then(ok, no);
+    });
+    let sent = false, signIn = false, outcome: { text: string; cls: string } | null = null;
+    try {
+      const hash = await deps.hash();
+      if (!hash) throw new Error("the signed-in account isn't known yet");
+      const keys = await (await deps.chunk()).DeviceKeys.load(e2eAccountOf(hash));
+      if (!keys) throw Object.assign(new Error("no device here"), { code: "no_device" });
+      invite = await keys.inviteCli();
+      if (disposed) throw Object.assign(new Error("the panel closed"), { code: "cancelled" });
+      const text = invite.code;
+      d = stepDialog(modal(), "Add a command-line device", () => stop.abort());
+      const cancel = () => h("p", {}, btn("Cancel", () => stop.abort()));
+      const copied = h("span", { className: "note" });
+      const copy = btn("Copy the code", () => void navigator.clipboard?.writeText(text).then(() => { copied.textContent = " Copied"; }, () => { copied.textContent = " Couldn't copy: select the code instead"; }));
+      const shown = big(text);
+      // (one long word: broken anywhere rather than running out of a narrow dialog; copied, it is still one line)
+      shown.style.whiteSpace = "pre-wrap";
+      shown.style.overflowWrap = "anywhere";
+      d.show(line(CLI_INTRO), big(CLI_COMMAND), shown, h("p", {}, copy, copied), line(CLI_CARE), line("Waiting for the other computer…"), cancel());
+      const approval = (starting = invite.approval({ signal: stop.signal }));
+      ap = await orStop(approval as ReturnType<typeof invite.approval>);
+      const a = ap;
+      // (used now, and worth nothing more: gone from the page)
+      d.show(line("Checking the other computer…"), cancel());
+      const code = await orStop(a.code({ signal: stop.signal }));
+      await ask(d, stop, [line(cliAsks(a.device.name)), big(showCode(code)), line(CLI_ONLY_IF)], "They match: add this device", () => {});
+      d.show(line("Sending your approval…"));
+      await orStop(a.approve());
+      d.show(line("Waiting for the other computer to finish…"), cancel());
+      const dd = d;
+      // (from the commit on no Cancel is shown: it wouldn't undo the add, which only Remove, in the list, does)
+      await a.complete({ signal: stop.signal, onCommit: () => { sent = true; dd.show(line("Adding the device…")); } });
+      outcome = { text: cliAdded(a.device.name), cls: "note" };
+    } catch (e) {
+      const code = (e as { code?: string })?.code, message = (e as Error)?.message ?? "";
+      if ((stop.signal.aborted || disposed) && code === "cancelled") outcome = null;
+      // (before a code was made: confirm the sign-in first. After the approval: kept, and the section asks)
+      else if (code === "sign_in") signIn = !invite;
+      else if (code === "server" && /retried/.test(message)) outcome = { text: UNCERTAIN_LINE, cls: "note" };
+      // (not added, whatever was sent: the code is ended below)
+      else { sent = false; outcome = { text: enrollWords(e), cls: "note error" }; }
+    } finally {
+      d?.close();
+      if (!sent) {
+        // (one that was still starting is let go of when it has)
+        if (ap) await ap.cancel().catch(() => {}); else starting?.then((x) => x.cancel()).catch(() => {});
+        if (invite) unended = !(await invite.cancel().catch(() => false));
+      }
+      working = false;
+    }
+    await refresh();
+    if (signIn) into.append(line(CLI_SIGN_IN, "note warn"), h("p", {}, reauth()));
+    if (outcome) into.append(line(outcome.text, outcome.cls));
+    if (unended) into.append(line(CLI_NOT_ENDED, "note warn"));
+  }
+
+  /** Remove a command-line device from the account: its access ends, and what is written after is sealed without it. */
+  async function removeCli(id: string, name: string) {
+    if (working || !deps.confirm(cliRemoveConfirm(name))) return;
+    working = true;
+    let failed = false;
+    try {
+      const hash = await deps.hash();
+      if (!hash) throw new Error("the signed-in account isn't known yet");
+      const k = await (await deps.chunk()).DeviceKeys.load(e2eAccountOf(hash));
+      if (!k) throw Object.assign(new Error("no device here"), { code: "no_device" });
+      await k.removeDevice(id);
+    } catch (e) {
+      // (gone already, by another of the person's devices: what was asked for)
+      failed = (e as { code?: string })?.code !== "device_unknown";
+    } finally {
+      working = false;
+    }
+    await refresh();
+    if (failed) fail(`“${name}” couldn't be removed. Check your connection and try again.`);
+    else into.append(line(`Removed “${name}”.`));
+  }
+
   /** Finish, or drop, an add that waited for a recent sign-in: only at the person's click, never by itself. */
   async function settleHeld(x: HeldAdd, add: boolean) {
     if (working) return;
@@ -387,10 +499,14 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
       if (!add) {
         const r = await k.dropEnrollment(x);
         known = r !== "pending";
-        if (r !== "dropped") outcome = { text: r === "done" ? TOO_LATE_LINE : UNTOLD_LINE, cls: "note warn" };
+        // (its terminal, still waiting, is told)
+        if (r === "dropped" && x.cli && !(await k.endCode(x.session))) outcome = { text: CLI_NOT_ENDED, cls: "note warn" };
+        if (r !== "dropped") outcome = { text: r === "done" ? (x.cli ? CLI_TOO_LATE_LINE : TOO_LATE_LINE) : UNTOLD_LINE, cls: "note warn" };
       } else {
         const r = await k.finishEnrollment(x);
         known = r !== "pending";
+        // (it won't be added: its terminal, still waiting, is told)
+        if (x.cli && (r === "stale" || r === "refused")) await k.endCode(x.session);
         outcome = r === "done" ? { text: addedLine(x.name), cls: "note" }
           : r === "sign_in" ? { text: STILL_HELD, cls: "note warn" }
           : r === "pending" ? { text: UNCERTAIN_LINE, cls: "note" }
@@ -480,13 +596,17 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
         // (this device's approvals whose append answer was lost: finished here too, sync on or off, SEC H2)
         const mineKeys = k as { resumeEnrollments?: () => Promise<{ session: string; outcome: string }[]>; heldEnrollments?: () => Promise<HeldAdd[]> };
         const heldNow = async () => (await mineKeys.heldEnrollments?.().catch(() => [])) ?? [];
-        const stored = await heldNow();
+        // (listed also where none can be added now: a device that is there can always be removed)
+        const forCli = k as { cliAccount?: () => Promise<string | null>; devices?: (o: { asLoaded: boolean }) => Promise<{ device: { id: string; name: string; kind: string } }[]> };
+        const [stored, clis] = await Promise.all([heldNow(),
+          (forCli.devices?.({ asLoaded: true }).catch(() => []) ?? Promise.resolve([])).then((l) => l.filter((x) => x.device.kind === "cli"))]);
         const waiting = [...stored, ...unsettled.filter((u) => u.hash === loadedFor && !stored.some((x) => x.session === u.x.session)).map((u) => u.x)];
         // (what is asked about below may change by it: one the server now wants a recent sign-in for, or one that turns
         //  out to be on the chain, or another page's work. Then the section is drawn again)
         const which = (l: { session: string }[]) => l.map((x) => x.session).sort().join();
         void mineKeys.resumeEnrollments?.().then(async (settled) => {
-          if (which(await heldNow()) === which(stored) || mine !== gen || working || disposed) return;
+          // (one that was added just now changes the list of devices too)
+          if ((which(await heldNow()) === which(stored) && !settled.some((o) => o.outcome === "done")) || mine !== gen || working || disposed) return;
           await refresh();
           // (one asked about here that was settled by this load: said, not just gone)
           for (const x of stored) {
@@ -509,10 +629,14 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
         if (k.recoveryUnconfirmed) out.push(line(UNCONFIRMED_LINE, "note warn"));
         if (reason) out.push(line(reason));
         for (const x of waiting)
-          out.push(line(heldLine(x.name), "note warn"), h("p", {},
-            h("a", { className: "btn", href: "/auth/login?reauth=1&return=" + encodeURIComponent(location.pathname), target: "_blank", rel: "noopener", textContent: "Confirm it's you" }), " ",
+          out.push(line((x.cli ? cliHeldLine : heldLine)(x.name), "note warn"), h("p", {},
+            reauth(), " ",
             btn("Finish adding it", () => void settleHeld(x, true)), " ", btn("Don't add it", () => void settleHeld(x, false))));
-        out.push(h("p", {}, btn("Approve a new device…", () => void approveNew())));
+        const adds = h("p", {}, btn("Approve a new device…", () => void approveNew()));
+        out.push(adds);
+        // (the site is asked whether it offers this while the rest is shown)
+        void forCli.cliAccount?.().then((id) => { if (id && mine === gen && !disposed) adds.append(" ", btn("Add a command-line device…", () => void addCli())); }, () => {});
+        if (clis.length) out.push(line(CLI_LIST), h("ul", {}, ...clis.map(({ device: c }) => { const li = h("li", {}, `${c.name} `, btn("Remove…", () => void removeCli(c.id, c.name))); li.style.overflowWrap = "anywhere"; return li; })));
       } else if (code === null) out.push(line(NO_DEVICE), h("p", {}, btn("Set up this browser from another device…", () => void setUp())));
       // (a device record here that the chain no longer lists: removed from another device. Setting up again needs a reset)
       else if (code === "no_device") out.push(line(REMOVED_LINE), resetBtn());

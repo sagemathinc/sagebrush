@@ -447,6 +447,8 @@ window.run = async () => {
     await nb.run(nb.cells()[4]);
     await sleep(800);
     o.otherRun = shot();
+    // (the record is read once the run is saved: on a slow machine that took longer than the wait above)
+    await nb.saved();
     o.record = at(await st.loadRecord());
     // (another notebook shown, with its own interpreter, then this one again, and a cell run)
     const stB = new Kit.JournalStore(w.main, hdb, crypto.randomUUID(), { name: "open-errors-b", mode: "python", cells: [{ id: "z", code: "1" }] }, H);
@@ -459,7 +461,9 @@ window.run = async () => {
     o.back = shot();
     await nb.run(nb.cells()[4]);
     await sleep(800);
-    o.backRun = { ...shot(), record: at(await st.loadRecord()) };
+    o.backRun = shot();
+    await nb.saved();
+    o.backRun.record = at(await st.loadRecord());
     await stB.release();
     // (the cell itself run: its saved output goes, its error is its output; said once when another cell is run)
     await nb.run(nb.cells().find((c) => c.id === "bad")).catch(() => {});
