@@ -1645,6 +1645,25 @@ check("selftest-latex-desktop-rows", deskRows.length === 4 && deskRows.every((r,
   check("numexpr", nx.every(([, v], k) => got[k] === String(v)), got);
   const more = out("\\setcounter{x}{-\\numexpr3+4\\relax}\\arabic{x}: \\ifnum\\numexpr1+1\\relax=2 yes\\else no\\fi: \\number\\numexpr2+3 x");
   check("numexpr-around", txt(more) === "-7: yes: 5x" && !more.problems.some((x) => x.name === "numexpr"), [txt(more), more.problems]);
+  // (its end by \relax's meaning, the primitive by any name, parentheses to any depth, a note's number, what TeX has as errors said, in math and the preamble too)
+  const said = (r) => r.problems.filter((x) => x.kind === "expansion").map((x) => x.name.slice(10)).join(";"), deep = "(".repeat(5000) + "42" + ")".repeat(5000), over = "arithmetic overflow, read as 0";
+  for (const [id, b, want, err = ""] of [
+    ["relax-alias", "\\let\\endnum=\\relax\\ifnum\\numexpr2+3\\endnum=5 YES\\else NO\\fi", "YES"],
+    ["constructed", "\\number\\numexpr\\csname numexpr\\endcsname2+3\\relax*4\\relax", "20"],
+    ["alias", "\\let\\nx\\numexpr\\number\\numexpr\\nx2+3\\relax*4\\relax", "20"],
+    ["defined", "\\ifdefined\\numexpr Y\\else N\\fi", "Y"],
+    ["deep", "\\number\\numexpr" + deep + "\\relax", "42"],
+    ["product-in-parentheses", "\\number\\numexpr7-(100000*(1+99999)/(2*25000)-1)*2/3\\relax", "-133326"],
+    ["footnote", "A\\footnote[\\numexpr2+3]{Hello}B tail.", "A5B tail.5 Hello"],
+    ["footnote-relax", "A\\footnote[\\numexpr2+3\\relax]{Hello}B tail.", "A5B tail.5 Hello"],
+    ["footnotemark", "A\\footnotemark[\\numexpr2+3]B\\footnotetext[\\numexpr2*3]{Hi}C tail.", "A5BC tail.6 Hi"],
+    ["by-0", "a\\number\\numexpr1/0\\relax b", "a0b", over],
+    ["too-big", "\\number\\numexpr(2147483647+1)*0\\relax", "0", over],
+    ["unclosed", "\\number\\numexpr((1+2 x", "3x", "a ) is missing"],
+    ["in-math", "$x_{\\number\\numexpr1/0\\relax}$", null, over],
+  ]) { const r = out(b); check("numexpr-" + id, (want === null || txt(r).replace(/\s+/g, " ") === want) && said(r) === err, [txt(r).slice(0, 200), r.problems.slice(0, 5)]); }
+  const pre = new Engine().update("\\documentclass{article}\\newcounter{x}\\setcounter{x}{\\numexpr1/0\\relax}\\begin{document}\\arabic{x}\\end{document}", { cold: true });
+  check("numexpr-in-preamble", txt(pre) === "0" && said(pre) === over, [txt(pre), pre.problems]);
 }
 check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.stringify(judgeNames) === JSON.stringify(LATEX_CHECKS), judgeNames);
 
@@ -3356,6 +3375,10 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       ["ieeetran-section-at-any-depth", "IEEEtran", "\\setcounter{tocdepth}{-2}", "\\tableofcontents A \\cite{a}\\addcontentsline{toc}{part}{Q \\cite{b}}\\addcontentsline{toc}{section}{S \\cite{d}}\\addcontentsline{toc}{subsubsection}{T \\cite{c}}\n\\bibliographystyle{unsrt}", "b,d,a"],
       ["revtex-sections-at-any-depth", "revtex4-2", "\\setcounter{tocdepth}{-2}", "\\tableofcontents A \\cite{a}\\addcontentsline{toc}{part}{Q \\cite{b}}\\addcontentsline{toc}{section}{S \\cite{d}}\\addcontentsline{toc}{subsubsection}{T \\cite{c}}\n\\bibliographystyle{unsrt}", "b,d,c,a"],
       ["llncs-chapter-at-any-depth", "llncs", "\\setcounter{tocdepth}{-1}", "\\tableofcontents A \\cite{a}\\addcontentsline{toc}{chapter}{C \\cite{c}}\\addcontentsline{toc}{section}{S \\cite{b}}\n\\bibliographystyle{unsrt}", "c,a"],
+      ["revtex-short-title", "revtex4-2", "", "\\tableofcontents A \\cite{a}\\section[Short \\cite{b}]{Long \\cite{c}} X\n\\bibliographystyle{unsrt}", "c,a"],
+      ["revtex-short-title-any-depth", "revtex4-1", "\\setcounter{tocdepth}{-2}", "\\tableofcontents A \\cite{a}\\subsubsection[Short \\cite{b}]{Long \\cite{c}} X\n\\bibliographystyle{unsrt}", "c,a"],
+      ["revtex-short-title-plain-long", "revtex4", "\\setcounter{tocdepth}{-2}", "\\tableofcontents A \\cite{a}\\section[Short \\cite{b}]{Long} X\n\\bibliographystyle{unsrt}", "a"],
+      ["revtex-part-short-title", "revtex4-2", "\\setcounter{tocdepth}{-2}", "\\tableofcontents A \\cite{a}\\part[Short \\cite{b}]{Long \\cite{c}} X\n\\bibliographystyle{unsrt}", "b,a,c"],
       ["revtex-paragraph-not-listed", "revtex4-2", "", "\\setcounter{tocdepth}{2}\\tableofcontents A \\cite{a}\\addcontentsline{toc}{subsubsection}{C \\cite{c}}\\addcontentsline{toc}{paragraph}{S \\cite{b}}\n\\bibliographystyle{unsrt}", "c,a"],
       ["no-stepped-depth", "article", "", "\\tableofcontents A \\cite{a}\\addcontentsline{toc}{paragraph}{L \\cite{c}}\n\\bibliographystyle{unsrt}", "a"],
       ["llncs-part", "llncs", "", "\\tableofcontents A \\cite{a} \\part[S \\cite{d}]{L \\cite{c}} B \\cite{b}\n\\bibliographystyle{unsrt}", "d,a,c,b"],

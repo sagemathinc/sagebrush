@@ -487,24 +487,30 @@ export class Machine {
 
   // ---------------- numbers
   // (e-TeX's \numexpr where a number is read: + - * / and parentheses, a quotient rounded to the nearest, a half away
-  //  from 0, x*y/z with the whole product; a \relax after it is part of it. Past TeX's numbers, or /0: said, and 0)
-  numExpr(depth) {
+  //  from 0, x*y/z with the whole product; a \relax after it is part of it. Past TeX's numbers, or /0: said, and 0.
+  //  f: an open parenthesis's sum, the sign and the term to come, its * or /, and x*y until it is known if /z follows)
+  numExpr() {
     const op = () => { let t; do t = this.nextX(); while (t === SPACE_TOK); return t; }, is = (t, c) => t === mkChar(CAT.OTHER, c);
     const fit = (v) => { if (v >= -2147483647n && v <= 2147483647n) return v; bad = true; return 0n; };
     const div = (a, b) => { if (!b) { bad = true; return 0n; } const n = a < 0n ? -a : a, d = b < 0n ? -b : b, q = (2n * n + d) / (2n * d); return fit(a < 0n === b < 0n ? q : -q); };
-    const factor = () => { const t = op(); if (is(t, 40) && depth < 200) { const v = this.numExpr(depth + 1); bad ||= v === null; return BigInt(v ?? 0); } if (t !== null) this.back(t); return BigInt(this.scanInt()); };
-    let bad = false, sum = 0n, neg = false, t;
-    do {
-      let v = factor();
-      for (t = op(); is(t, 42) || is(t, 47);) {
-        const f = factor(), times = is(t, 42); t = op();
-        if (times && is(t, 47)) { v = div(v * f, factor()); t = op(); } else v = times ? fit(v * f) : div(v, f);
+    const open = [], frame = () => ({ sum: 0n, neg: false, v: 0n, op: 0, xy: null });
+    let bad = false, short = false, f = frame(), t, x;
+    for (;;) {
+      t = op(); if (is(t, 40)) { open.push(f); f = frame(); continue; }
+      if (t !== null) this.back(t);
+      x = BigInt(this.scanInt());
+      for (;;) {   // (x: a number, or a parenthesis closed; what follows it says what to do with it)
+        t = op();
+        if (f.xy !== null) { f.v = div(f.xy, x); f.xy = null; } else if (f.op === 42) { if (is(t, 47)) f.xy = f.v * x; else f.v = fit(f.v * x); } else f.v = f.op ? div(f.v, x) : x;
+        if (is(t, 42) || is(t, 47)) { f.op = codeOf(t); break; }
+        f.sum = fit(f.neg ? f.sum - f.v : f.sum + f.v); f.op = 0;
+        if (is(t, 43) || is(t, 45)) { f.neg = is(t, 45); break; }
+        const m = t !== null && isCs(t) ? this.mean(t) : null;
+        if (open.length ? !is(t, 41) : !(m?.type === "prim" && m.name === "relax")) { if (t !== null) this.back(t); if (open.length && !short) { short = true; this.exprBad?.("a ) is missing"); } }
+        if (!open.length) { if (bad) { this.d("E-NUMBER-TOO-BIG"); this.exprBad?.("arithmetic overflow, read as 0"); } return bad ? 0 : Number(f.sum); }
+        x = f.sum; f = open.pop();
       }
-      sum = fit(neg ? sum - v : sum + v); neg = is(t, 45);
-    } while (neg || is(t, 43));
-    if (depth ? !is(t, 41) : !(t !== null && isCs(t) && this.intern.name(t) === "relax")) { if (depth) this.d("E-MISSING-NUMBER"); if (t !== null) this.back(t); }
-    if (bad && !depth) this.d("E-NUMBER-TOO-BIG");
-    return bad ? (depth ? null : 0) : Number(sum);
+    }
   }
   scanInt() {
     let sign = 1, t;
@@ -519,7 +525,7 @@ export class Machine {
       // (\spacefactor read: TeX sets it after every character, which the preview doesn't follow, so a read (\ifnum
       //  \spacefactor>\@m, \number\spacefactor) is said where it is, never a silently chosen branch)
       if (m && m.type === "prim" && m.name === "spacefactor") { this.emit(t); return sign * INT_PAR_DEFAULT.spacefactor; }
-      if (!m && this.intern.name(t) === "numexpr") return sign * this.numExpr(0);
+      if (m && m.type === "prim" && m.name === "numexpr") return sign * this.numExpr();
       this.d("E-MISSING-NUMBER"); this.back(t); return 0;
     }
     const c = codeOf(t);
@@ -838,6 +844,7 @@ export class Machine {
     P.xprim("fi", function () { if (!this.conds.length) { this.d("E-EXTRA-FI"); return; } this.conds.pop(); this.condPopped?.(); });
     // --- unexpandable
     P.prim("relax", function () {});
+    P.prim("numexpr", function (t) { this.emit(t); });   // (where no number is read: left as written, and so said)
     P.prim("par", function (t) { this.emit(t); });
     P.prim("global", function () { this.prefix |= 1; });
     P.prim("long", function () { this.prefix |= 2; });
