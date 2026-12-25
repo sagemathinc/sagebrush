@@ -230,6 +230,9 @@ for e in (RecursionError, MemoryError, ValueError, KeyError):
 for t in ("f4", "f8", "c16", "?"):
     for v in (Big(2 ** 53 + 1), Big(-2 ** 62 - 5), Big(2 ** 63 - 1)):
         show(("full past 2**53", int(v), t), lambda: (np.full(2, v, t).tolist(), np.full_like([1, 2], v, dtype=t).tolist()))
+for t in ("O", "U20", "U5", "i4", "u1", ">i4"):
+    for v in (Big(2 ** 53 + 1), Big(-2 ** 62 - 5), Big(2 ** 63 - 1)):
+        show(("full past 2**53, exact", int(v), t), lambda: (np.full(2, v, t).tolist(), np.full((), v, t).tolist(), np.full(0, v, t).shape))
 
 
 class Objects:
@@ -249,8 +252,8 @@ for t in ("i8", "u8", "i4", "f8"):
     show(("text deeper", t), lambda: put(np.zeros((2, 2), t), slice(None), [[1, 2], [3, "4"]]).tolist())
     show(("text in arrays", t), lambda: put(np.zeros(2, t), slice(None), [np.array("1"), np.array("2")]).tolist())
 for v in ([[1, [2, 3]], [4, [5, 6]]], [deque([1, 2]), [3, 4]], [Objects(1, 2), [3, 4]], [[1, 2], 3]):
-    for n in (0, 1, 2, 3):
-        show(("ndmax", n, len(str(v)) if "Objects" not in str(v) else "objects"), lambda: (lambda a: (a.shape, a.dtype))(np.array(v, object, ndmax=n)))
+    for depth in (0, 1, 2, 3):
+        show(("ndmax", depth, len(str(v)) if "Objects" not in str(v) else "objects"), lambda: (lambda a: (a.shape, a.dtype))(np.array(v, object, ndmax=depth)))
 
 class Holds:
     def __init__(self, a):
