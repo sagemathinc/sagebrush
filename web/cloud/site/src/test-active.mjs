@@ -34,7 +34,7 @@ const ymd = (s) => new Date(s * 1000).toISOString().slice(0, 10);
 // ---- the sources a run builds, copied so a control can change them
 // (I, J: core's web/share/identity, which cloud/share/server.ts imports for WorkOS sessions and sealed refresh tokens)
 // (G, C: the grant and class routes (sagebrush#2345, #4142), which cloud/share/server.ts imports)
-const FILES = { G: "cloud/share/grants.ts", C: "cloud/share/classes.ts", A: "cloud/site/src/active.ts", E: "cloud/site/src/test-active-entry.ts", H: "cloud/share/server.ts", P: "cloud/share/periods.ts", S: "cloud/site/src/admin/server.ts", Q: "cloud/site/src/admin/queries.ts", R: "cloud/site/src/admin/render.ts", V: "cloud/site/src/admin/activity.ts", M: "cloud/share/migrations/0008_activity.sql", X: "cloud/remote/server.ts", Y: "cloud/remote/relay-caps.ts", I: "share/identity/workos.ts", J: "share/identity/seal.ts" };
+const FILES = { G: "cloud/share/grants.ts", C: "cloud/share/classes.ts", A: "cloud/site/src/active.ts", E: "cloud/site/src/test-active-entry.ts", H: "cloud/share/server.ts", P: "cloud/share/periods.ts", S: "cloud/site/src/admin/server.ts", Q: "cloud/site/src/admin/queries.ts", R: "cloud/site/src/admin/render.ts", V: "cloud/site/src/admin/activity.ts", M: "cloud/share/migrations/0008_activity.sql", X: "cloud/remote/server.ts", I: "share/identity/workos.ts", J: "share/identity/seal.ts" };
 // (site/src/relay-token.ts: the admin page's labels import its inDomain)
 // (share/signer.ts and keys/allow.ts: the signer origin's share pieces, which cloud/share/server.ts imports, and the
 // route table they read)

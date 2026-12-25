@@ -16,7 +16,7 @@ setServed((BUILD_ID as { RELEASE?: unknown }).RELEASE);
 import { handleGhPage, handleSharePage } from "./preview.ts";
 import { handleAdmin, type AdminEnv } from "./admin/server.ts";
 import { handleActive, type ActiveEnv } from "./active.ts";
-import { handleRemote, type RemoteEnv } from "../../remote/server.ts";
+import { handleRemote } from "../../remote/server.ts";
 import { handleHostRelay, type HostRelayServerEnv } from "../../hostrelay/server.ts";
 import { handleFleet, type FleetEnv } from "../../fleet/server.ts";
 import { shareSession } from "../../fleet/person.ts";
@@ -55,8 +55,8 @@ export default {
     if (active) return active;
     const shared = await handleShare(request, env as ShareEnv, ctx);
     if (shared) return shared;
-    // (remotes, web/remote: enrollment (b1); inert, 404, until its bindings are set)
-    const remote = await handleRemote(request, env as RemoteEnv, ctx);
+    // (the older way to one's own computer, web/cloud/remote: its routes have ended)
+    const remote = handleRemote(request);
     if (remote) return remote;
     // (the hosted relay for Sagebrush hosts, web/cloud/hostrelay: /relay/v1/* and /api/relay/v1/*; inert, 404, until
     // its bindings are set)
