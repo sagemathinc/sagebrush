@@ -7,10 +7,10 @@
 //   bun web/latex/test-latex-counters.mjs
 import katex from "katex";
 import { Engine } from "./engine/pipeline.mjs";
-import { setKatex, installBeamer, installLists, installRefNames } from "./engine/render.mjs";
+import { setKatex, installBeamer, installLists, installRefNames, installInternals } from "./engine/render.mjs";
 
 setKatex(katex.renderToString, katex.__renderToHTMLTree);
-installBeamer(await import("./engine/beamer.mjs")); installLists(await import("./engine/lists.mjs")); installRefNames(await import("./engine/refnames.mjs"));
+installBeamer(await import("./engine/beamer.mjs")); installLists(await import("./engine/lists.mjs")); installInternals(await import("./engine/internals.mjs")); installRefNames(await import("./engine/refnames.mjs"));
 const run = (cls, pre, body) => new Engine().update("\\documentclass{" + cls + "}\n" + pre + "\n\\begin{document}\n" + body + "\n\\end{document}\n", { cold: true });
 const text = (r) => r.chunks.join("").replace(/<math[\s\S]*?<\/math>/g, "").replace(/<[^>]+>/g, "").replace(/&nbsp;|\s+/g, "");
 const ROWS = [

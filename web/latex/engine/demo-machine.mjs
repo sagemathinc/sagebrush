@@ -128,8 +128,8 @@ const PKG_CMDS = [];
 //  API is what brings the table, so a chunk can't register without it; this one refuses before the table is there)
 export function registerPackageCommands(spec) {
   if (!IMPLIED) throw new Error("packageCommands: import it from ./implied.mjs (the implied-loads table isn't installed)");
-  // (each command guarded as the machine's own are: an unfinished argument drops the command, never the text after it)
-  PKG_CMDS.push({ ...spec, commands: Object.fromEntries(Object.entries(spec.commands || {}).map(([cs, fn]) => [cs, guardRunaway(cs, fn)])) });
+  // (each command guarded as the machine's own are: an unfinished argument drops the command, never the text after it; x: expandable)
+  PKG_CMDS.push({ ...spec, commands: Object.fromEntries(Object.entries(spec.commands || {}).map(([cs, fn]) => [cs, Object.assign(guardRunaway(cs, fn), { x: fn.x })])) });
 }
 // (the packages a class or package loads itself, so their registered commands are defined with it: implied.mjs, from
 //  pdfLaTeX's own file list for each (scripts/latex-implied-loads.mjs), each list already whole;
@@ -252,9 +252,9 @@ const NOT_YET = new Set(["relax", "protect"]);   // (what may stand between \glo
 //  through render.mjs installDocNames; null until a document needs it)
 // (LaTeX's own programming commands, engine/internals.mjs's, a chunk of their own: here their names, and one run before the chunk
 //  is there asks for it)
-export const INTERNALS = "@setfontsize @setsize markoverwith ULon ProvidesPackage ProvidesFile NeedsTeXFormat DeclareOption ExecuteOptions AtEndOfPackage OptionNotUsed ProcessOptions @startsection MakeLinkTarget g@addto@macro @for MakeShortVerb DefineShortVerb DeleteShortVerb UndefineShortVerb".split(" ");
+export const INTERNALS = "@setfontsize @setsize markoverwith ULon ProvidesPackage ProvidesFile NeedsTeXFormat DeclareOption ExecuteOptions AtEndOfPackage OptionNotUsed ProcessOptions @startsection MakeLinkTarget g@addto@macro @for MakeShortVerb DefineShortVerb DeleteShortVerb UndefineShortVerb counterwithin counterwithout @addtoreset".split(" ");
 let internals = null;
-export function installInternals(m) { internals = m.install({ CAT, mkChar, isCs, catOf, isB, isE, meaning, strip, commaParts, BoundError, LEVELS, SHORTVERB_CLASSES }); }
+export function installInternals(m) { internals = m.install({ CAT, mkChar, isCs, catOf, isB, isE, meaning, strip, commaParts, BoundError, LEVELS, SHORTVERB_CLASSES, lineCounted: (c) => c === LAZY_COUNTER || !!LINE_COUNTERS[c] }); }
 export const hasInternals = () => !!internals;
 let DOC_NAMES = null;
 export function setDocNames(x) { DOC_NAMES = x; }
@@ -271,6 +271,7 @@ export class Machine extends CoreMachine {
     this.mathToks = new Map([["(", "open"], ["[", "open"], [")", "close"], ["]", "close"], ["par", "close"], ["arraybackslash", "rows"],
       ..."centering raggedright raggedleft Centering RaggedRight RaggedLeft".split(" ").map((n) => [n, "lines"]), ..."left right middle".split(" ").map((n) => [n, n])].map(([n, k]) => [this.csTok(n), k]));
     this.installDemoPrimitives(); this.nwTok = this.csTok("numberwithin"); this.slTok = this.csTok("setlist"); this.valTok = this.csTok("value"); this.nxTok = this.csTok("numexpr");
+    this.extraPrims?.(this);   // (engine/programming.mjs's, once installed)
   }
   // Counter-dependent table templates cannot be replayed from already-expanded text. Retain one marker per
   // nested table group; ordinary documents and ungrouped row commands emit no additional events.
@@ -537,9 +538,9 @@ export class Machine extends CoreMachine {
     //  AMS classes' \numberwithin under nomath too)
     const own = kind === "cls" && IMPLIED ? new Set((IMPLIED["cmd:" + name] || "").split(" ")) : null;
     // (defined in the group it is loaded in, as LaTeX's \newcommand and \def do: only "loaded" itself is global)
-    // (named by the registration too: two packages' commands of one name are different ones to \ifx)
+    // (named by the registration too: two packages' commands of one name are different ones to \ifx; fn.x: expandable)
     PKG_CMDS.forEach((spec, i) => { for (const [cs, fn] of Object.entries(spec.commands)) if (owns(spec, kind, name) || own?.has(cs))
-      if (this.unset(cs)) this.setS("m:" + cs, meaning("prim", { name: i + ":" + cs, fn, pkg: true }), false); });
+      if (this.unset(cs)) this.setS("m:" + cs, meaning(fn.x ? "xprim" : "prim", { name: i + ":" + cs, fn, pkg: true }), false); });
   }
   // (a name a package's command may take: one without a meaning, or \relax, as \csname leaves it)
   unset(cs) { const m = this.getS("m:" + cs); return m === undefined || (m.type === "prim" && m.name === "relax"); }
@@ -1532,13 +1533,6 @@ export class Machine extends CoreMachine {
       this.pushList([...g(a, B, E), ...g(sh, L, R), ...g(title, B, E), ...g(w, L, R)]);
     });
     P.prim("sb@numberwithin", function () { const f = this.readOptRaw(), c = this.expName(this.readArgRaw()), p = this.expName(this.readArgRaw()); if ((c === LAZY_COUNTER || LINE_COUNTERS[c])) this.mark({ k: "own", kind: "command", name: "numberwithin" }); else this.formatWithin(f, c, p); });
-    // (one a lazy renderer counts, an algorithm's: not numbered within another yet, and said)
-    for (const nm of ["counterwithin", "counterwithout", "@addtoreset"]) P.prim(nm, function () {
-      const s = this.skipSpacesRaw(), star = s === mkChar(CAT.OTHER, 42); if (!star && s !== null) this.back(s);
-      const f = this.readOptRaw(), c = this.readCounterName(), p = this.readCounterName(), off = nm === "counterwithout";
-      if ((c === LAZY_COUNTER || LINE_COUNTERS[c])) { this.mark({ k: "own", kind: "command", name: nm }); return; }
-      if (star || nm[0] === "@") this.resetWithin(c, p, off); else this.formatWithin(f, c, p, off);
-    });
     P.prim("sb@setlist", function () {
       const o = this.readOptRaw(), a = this.readArgRaw(), c = (n) => mkChar(CAT.OTHER, n);
       this.put(this.slTok);
@@ -1692,28 +1686,6 @@ export class Machine extends CoreMachine {
       if (!o) this.stepCounterRef("footnote");
       this.emit(this.csTok("footnotemark")); if (o) this.pushList([mkChar(CAT.OTHER, 91), ...(INT.test(n) ? this.str2toks(n) : o), mkChar(CAT.OTHER, 93)]);
     });
-    // (the matter switches, \sb@frontmatter...: \frontmatter and the others defined as them by the classes that have them
-    //  only (documentclass), so a document's own \frontmatter elsewhere is its own. scrbook's sections have no chapter's
-    //  number outside the main matter; memoir's front and back matter number no heading (secnumdepth -10), its main matter
-    //  to \maxsecnumdepth, and its \backmatter counts figures and tables from 1)
-    ["mainmatter", "frontmatter", "backmatter"].forEach((nm, v) => P.prim("sb@" + nm, function () {
-      const cls = this.getS("sb:cls");
-      this.setS("sb:matter", v, true); this.mark({ k: "ctr", name: "sb@matter", v });
-      if (cls === "scrbook") this.defThe("sbpre", v ? "" : "\\thechapter.");
-      if (cls === "memoir") {
-        if (v < 2) { const s = this.skipSpacesRaw(); if (s !== mkChar(CAT.OTHER, 42) && s !== null) this.back(s); }
-        this.setDepth(v ? -10 : this.getS("sb:maxnum") ?? 1);
-        for (const c of ["figure", "table"]) { const d = this.getS("fmtbase:the" + c); if (d) { this.setS("m:the" + c, d, true); this.mark({ k: "fmt", name: "the" + c, tpl: null }); } }
-        if (v > 1) this.pushList(this.tokenizeString("\\setcounter{figure}{0}\\setcounter{table}{0}"));
-      }
-    }));
-    // memoir's \setsecnumdepth{subsection} and \maxsecnumdepth: secnumdepth now, and (the first in the preamble only) what
-    //  \mainmatter sets it to
-    for (const nm of ["setsecnumdepth", "maxsecnumdepth"]) P.prim("sb@" + nm, function () {
-      const a = this.readArgString().trim(), d = a === "all" ? 5 : LEVELS.indexOf(a) - 1;
-      if (nm[0] === "m" || !this.getS("sb:indoc")) this.setS("sb:maxnum", d, true);
-      this.setDepth(d);
-    });
     // \@plus and \@minus, the kernel's words for glue (0pt \@plus 1pt), and \z@, its zero register: 0 and a marker,
     // \sb@zpt, that ends a number there (\ifnum\z@>1 is 0 > 1, \number\z@ 0) and that the renderer reads as pt after
     // a number (\kern\z@, \z@\@plus 1pt) and shows as nothing
@@ -1835,7 +1807,7 @@ export class Machine extends CoreMachine {
     });
     // (engine/internals.mjs's, asked for: a package's declarations, its options, \@startsection, \@for, short verbatim)
     this.verbPrim = core("verb");
-    for (const nm of [...INTERNALS, "sb@nextopt", "sb@shortverb", "sb@svclass"]) P.prim(nm, function (t) { if (internals) internals[nm].call(this, t); else this.mark({ k: "internals" }); });
+    for (const nm of [...INTERNALS, ..."nextopt shortverb svclass mainmatter frontmatter backmatter setsecnumdepth maxsecnumdepth".split(" ").map((x) => "sb@" + x)]) P.prim(nm, function (t) { if (internals) internals[nm].call(this, t); else this.mark({ k: "internals" }); });
     // \index and \glossary read their argument with the short verbatim characters as other characters, as LaTeX's
     // \@sanitize does (makeindex's "|" in \index{x|(}, amsldoc's first index entry, was a \verb to the end of the line
     // that took the closing brace); then the command and its argument go on as before (render.mjs GOBBLE drops them)

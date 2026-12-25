@@ -29,6 +29,7 @@ export const LATEX_LAZY = {
   INTERNALS: "dist/sagebrush-latex-internals.js",
   DOCNAMES: "dist/sagebrush-latex-docnames.js",
   NATBIB: "dist/sagebrush-latex-natbib.js",
+  PROGRAMMING: "dist/sagebrush-latex-programming.js",
   REFNAMES: "dist/sagebrush-latex-refnames.js",
   SAGESHOW: "dist/sagebrush-latex-sageshow.js",
   PYTHONTEX: "dist/sagebrush-latex-pythontex.js",
@@ -232,7 +233,8 @@ export const LATEX_LAZY_CAPS = {
   //  Dec 23: a box says how wide it is, for the lengths inside (14,785 / 6,162 measured + 64)
   //  Dec 24, a row of columns' overlay and width, with the document's own lengths (17,523 / 7,482 measured, + 64 each)
   //  Dec 25, templates with the counters of the document (20,202 / 8,524 measured + 64)
-  BEAMER: { label: "the LaTeX beamer chunk", raw: 20266, gzip: 8588 },
+  //  Dec 25, with its columns, moved out of the main group (21,592 / 8,987 measured + 64)
+  BEAMER: { label: "the LaTeX beamer chunk", raw: 21656, gzip: 9051 },
   // (The exam class, fetched on first use. Measured 5,823 raw, 2,718 gzip, plus 64 bytes each.)
   EXAM: { label: "the LaTeX exam chunk", raw: 5887, gzip: 2782 },
   // (TikZ's drawing: engine/figures.mjs with tikz.mjs and tikz-plot.mjs, the worker's, fetched when a document has a
@@ -335,7 +337,8 @@ export const LATEX_LAZY_CAPS = {
   LISTS: { label: "the LaTeX lists chunk", raw: 12494, gzip: 5404 },
   // (LaTeX's own programming commands, engine/internals.mjs, the worker's: \@startsection, \@for, a package's options, short
   //  verbatim characters; moved out of the main group Dec 25 2026: 7,843 / 3,004 measured + 64)
-  INTERNALS: { label: "the LaTeX programming commands chunk", raw: 7907, gzip: 3068 },
+  //  Dec 25, with \@addtoreset, \counterwithin and a book's \mainmatter, moved too (9,069 / 3,454 measured + 64)
+  INTERNALS: { label: "the LaTeX programming commands chunk", raw: 9133, gzip: 3518 },
   // (natbib's citations: engine/natbib.mjs, the worker's, fetched when a document loads natbib (#22269, its numeric ones
   //  moved out of the main group). Dec 24 2026: 12,616 B / 5,478 B (Node v26's zlib,
   //  level 9) measured + 64)
@@ -352,6 +355,10 @@ export const LATEX_LAZY_CAPS = {
   // (lengths: engine/lengths.mjs, the worker's, fetched when a document has lengths of its own, expressions or \kern's:
   //  Dec 24 2026: 8,444 / 4,008 measured + 64, with a heading's afterskip by a length)
   LENGTHS: { label: "the LaTeX lengths chunk", raw: 8508, gzip: 4072 },
+  // (TeX programming: engine/programming.mjs, the worker's, fetched when a document has \newcount, \loop, \ifmmode, \uppercase or
+  //  \MakeUppercase, or loads ifthen or etoolbox. Dec 23 2026: measured + 64)
+  //  18,576 / 7,116: Dec 23, \ifmmode and \ensuremath, read off the machine's groups (18,512 / 7,052 measured + 64)
+  PROGRAMMING: { label: "the LaTeX programming chunk", raw: 18576, gzip: 7116 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)

@@ -340,6 +340,13 @@ export class Machine {
     if (!isCs(t) && catOf(t) === CAT.BGROUP) return this.readGroupRaw();
     return [t];
   }
+  // (a token register's value: a group, what is before its brace expanded, or another register's)
+  readToks() {
+    const t = this.skipSpacesX(), m = t !== null && isCs(t) ? this.mean(t) : undefined, n = m?.type === "toksdef" ? m.n : m?.type === "prim" && m.name === "toks" ? this.scanInt() : undefined;
+    if (n !== undefined) return this.getS("t:" + n)?.data ?? [];
+    if (t !== null) this.back(t);
+    return t !== null && !isCs(t) && catOf(t) === CAT.BGROUP ? this.readArgRaw() : [];
+  }
   readArgShortRaw() { return this.readArgRaw(); }   // (one that isn't \long: the engine's stops at a blank line)
   // (a counter's name, expanded as \csname reads it: \setcounter{\target}{5})
   readCounterName(raw = this.readArgShortRaw()) {
@@ -684,6 +691,7 @@ export class Machine {
       case "prim": m.fn.call(this, t); return;
       case "char": this.stepChar(m.tok); return;
       case "count": this.skipEquals(); { const v = this.scanInt(); this.regSet(m.n, v, this.prefix & 1); } this.finishAssignment(); return;
+      case "toksdef": this.skipEquals(); this.setS("t:" + m.n, meaning("data", { data: this.readToks() }), this.prefix & 1); this.finishAssignment(); return;
       case "chardef": this.emit(mkChar(CAT.OTHER, m.n & 0x1fffff)); return;
       // (the kernel's numbers (\@m, 1000), a \mathchardef each: used as numbers by LaTeX, nothing in text. A document's own
       //  \mathchardef is a math symbol: it goes on to the renderer, said as before, never silently gone)
@@ -884,7 +892,7 @@ export class Machine {
     P.prim("chardef", function () { const cs = this.nextRaw(); this.skipEquals(); const n = this.scanInt(); this.setS("m:" + this.intern.name(cs), meaning("chardef", { n }), this.prefix & 1); this.finishAssignment(); });
     P.prim("toksdef", function () { const cs = this.nextRaw(); this.skipEquals(); const n = this.scanInt(); this.setS("m:" + this.intern.name(cs), meaning("toksdef", { n }), this.prefix & 1); this.finishAssignment(); });
     P.prim("count", function () { const n = this.scanInt(); this.skipEquals(); const v = this.scanInt(); this.regSet(n, v, this.prefix & 1); this.finishAssignment(); });
-    P.prim("toks", function () { const n = this.scanInt(); this.skipEquals(); const g = this.readArgRaw(); this.setS("t:" + n, meaning("data", { data: g }), this.prefix & 1); this.finishAssignment(); });
+    P.prim("toks", function () { const n = this.scanInt(); this.skipEquals(); const g = this.readToks(); this.setS("t:" + n, meaning("data", { data: g }), this.prefix & 1); this.finishAssignment(); });
     const arith = (name, op) => P.prim(name, function () {   // op(a, b, machine)
       const t = this.skipSpacesX(); let reg = -1;
       const m = t !== null && isCs(t) ? this.mean(t) : undefined;
