@@ -36,10 +36,10 @@ KNOTS = {
     9: (Fraction(3, 8), Fraction(1, 4)),
 }
 PICKING_TYPES = (1, 3)
-MEETING_TYPES = (4, 5, 6, 8, 9)
+CALCULATING_TYPES = (4, 5, 6, 7, 8, 9)
 
 STEP = Fraction(sys.float_info.epsilon)         # 2^-52
-SURELY_ROUNDING = 2 * STEP                      # [167] times the whole number
+SURELY_ROUNDING = 2 * STEP                      # [167] [169] times the whole number
 PERHAPS_ROUNDING = 6 * STEP                     # [167]
 ALMOST_EQUAL = Fraction(1, 2**40)               # [161]
 OUTSIDE_ALLOWED = 100 * sys.float_info.epsilon  # [81]
@@ -67,15 +67,16 @@ def _place(n, p, type):
         return _Place(_shares_if_whole(near, n, type), None, type, p, n)
     between = _shares_if_not(exact, math.floor(position), n, type)
     away, above = abs(exact - near), position > near
-    if type == 7 or away > PERHAPS_ROUNDING * near or above and type in (1, 2):
-        return _Place(between, None, type, p, n)  # [157] [160] [167]
+    zone = SURELY_ROUNDING if type == 7 else PERHAPS_ROUNDING  # [169]
+    if away > zone * near or above and type in (1, 2):
+        return _Place(between, None, type, p, n)  # [160] [167] [169]
     if type == 3 and near % 2 == 0:  # the answer is x[k] or x[k+1] [158] [167]
         picked, other = (_shares(k, Fraction(0), n) for k in (near, near + 1))
         return _Place(picked, None if picked == other else other, type, p, n)  # [168]
     whole = _shares_if_whole(near, n, type)
-    if away <= SURELY_ROUNDING * near and not (above and type == 3):
+    if type != 7 and away <= SURELY_ROUNDING * near and not (above and type == 3):
         return _Place(whole, None, type, p, n)  # [160] [167]
-    return _Place(between, None if whole == between else whole, type, p, n)  # [161]
+    return _Place(between, None if whole == between else whole, type, p, n)  # [161] [169]
 
 
 def _shares_if_whole(k, n, type):
@@ -101,7 +102,7 @@ def _shares(rank, upper, n):
 
 
 def _unsettled(place):
-    """The refusal where rounding decides and the two answers differ. [158] [161] [167]"""
+    """The refusal where rounding decides and the two answers differ. [158] [161] [167] [169]"""
     return NotSupported(
         f"quantile() of type {place.type} for the probability {place.p!r} and {place.n} "
         "observations (whether it meets an observation's own probability depends on "
@@ -118,11 +119,13 @@ def _mean_at(ordered, shares):
 
 
 def _agree(one, other, type):
-    """Whether two answers, as _mean_at() gives them, count as the same. [161]"""
+    """Whether two answers, as _mean_at() gives them, count as the same. [161] [169] [172]"""
     if float(one) == float(other):
         return True
-    return (type in MEETING_TYPES and isinstance(one, Fraction) and isinstance(other, Fraction)
-            and abs(one - other) <= ALMOST_EQUAL * min(abs(one), abs(other)))
+    if type not in CALCULATING_TYPES or not (isinstance(one, Fraction) and isinstance(other, Fraction)):
+        return False
+    smaller = min(abs(one), abs(other))
+    return smaller == 0 or abs(one - other) <= ALMOST_EQUAL * smaller  # 0 has no size [172]
 
 
 def _exact_at(ordered, place):
@@ -210,7 +213,7 @@ def _percent_names(probs, given, call, sess):
     else:
         texts = [_percent_text(percent, digits) for percent in percents]
     penalty = sess.options["scipen"]
-    if texts and (penalty < 0 or penalty > 0 and any("e" in text for text in texts)):  # [169]
+    if texts and (penalty < 0 or penalty > 0 and any("e" in text for text in texts)):  # [173]
         raise NotSupported(f"names for quantile() under options(scipen = {penalty}) (names = FALSE leaves them out)")
     texts = iter(texts)
     return ["" if _missing(p) else next(texts) + "%" for p in probs]  # [27]

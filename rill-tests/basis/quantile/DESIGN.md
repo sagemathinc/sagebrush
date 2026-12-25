@@ -30,15 +30,16 @@ IQR takes the difference of the two exact quartiles and rounds once, at the end.
 
 ## When t counts as a whole number
 
-Rewritten in rounds 18 and 19; ANSWERS.md, "Repairs for the pull request", point 1, and "After round 18"; rows 157, 158, 160 to 162, 167, 168. r is the double nearest to t, k the whole number nearest to r, d the exact distance of t from k, e = 2^-52.
+Rewritten in rounds 18 to 21; ANSWERS.md, "Repairs for the pull request", point 1, "After round 18", "After round 19", point 1, and "After round 20"; rows 157, 158, 160 to 162, 167 to 169, 171, 172. r is the double nearest to t, k the whole number nearest to r, d the exact distance of t from k, e = 2^-52.
 
-- r = k: whole. Type 7: nothing else is.
-- A position worked out in doubles carries up to 2 e k of rounding; with the page's fuzz of 4 e on top, up to 6 e k can count as whole. So d up to 2 e k is whole, d above 6 e k isn't, and between them it is open.
+- r = k: whole, for every type.
+- Type 7: the page gives it a fuzz of 0, so only the 2 e k of rounding count. d up to 2 e k is open, above and below k; beyond that it is not whole (row 169).
+- The other types: a position worked out in doubles carries up to 2 e k of rounding; with the page's fuzz of 4 e on top, up to 6 e k can count as whole. So d up to 2 e k is whole, d above 6 e k isn't, and between them it is open.
 - Above k types 1 to 3 are never whole: the page protects the floor, and that is k already.
 
 - Type 3 at an even k that r isn't, d up to 6 e k, from above or from below: the two candidates are x[k] and x[k+1]; refused unless they are equal (rows 158, 167, 168). No source says which one it is.
 
-`_place()` says this without the data. Where it is open it hands on both answers, the second as `rival`; `_exact_at()` looks both up and gives the first if they agree (row 161), or refuses. The first is the one for "not whole"; for type 3 at an even k it is x[k], and x[k+1] is the rival.
+`_place()` says this without the data. Where it is open it hands on both answers, the second as `rival`; `_exact_at()` looks both up and gives the first if they agree (row 161), or refuses. For types 4 to 9 two finite answers agree if they differ by at most 2^-40 of the smaller one, or if one of them is exactly 0: 0 has no size to measure against, and the interpolation beside it is at most 6 e k of the neighbour, rounding on the data's own scale (row 172). The first is the one for "not whole"; for type 3 at an even k it is x[k], and x[k+1] is the rival.
 
 ## Ends
 
@@ -70,4 +71,4 @@ What neither page, cases nor R's answers settle raises NotSupported (list in DIF
 - **The input list** isn't changed; the function sorts a copy.
 - **Memory beside the input:** at most 12 bytes for each value (8 for the sorted copy, which shares the floats, and up to 4 while sorting), 32 bytes for each probability for the result, and a few kilobytes. Measured with CPython: 12.0 bytes per value for random order, 8.0 for sorted input. If the values are first converted to a new list of floats, that list is the caller's and comes on top.
 - **The type:** quantile_type(value, call) turns the R value a user gave into the int that quantile_values() wants, with the errors and refusals of quantile(). If the user gave none, the caller passes 7.
-- **Refusals:** new in round 18: quantile_values() raises NotSupported where rounding decides and the two answers differ (rows 158, 161, 167). Never for type 7 and never for the probabilities 1/4, 1/2 and 3/4, so summary(), lm() and IQR() don't meet it (row 162). RError for a type that isn't 1 to 9. Neither carries a call.
+- **Refusals:** new in round 18: quantile_values() raises NotSupported where rounding decides and the two answers differ (rows 158, 161, 167), since round 20 for type 7 too (row 169). Never for the probabilities 1/4, 1/2 and 3/4, so summary(), lm() and IQR() don't meet it (row 171 has the distances type by type). RError for a type that isn't 1 to 9. Neither carries a call.

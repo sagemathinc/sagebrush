@@ -70,3 +70,15 @@ Do I remember how R itself implements quantile(), its percent names and IQR()? "
 Written 2026-12-25 09:16 UTC, by a fresh author, after reading TASK.md, the notes, check/report.md and out/, before any change to the code.
 
 Do I remember how R itself implements quantile(), its percent names and IQR()? "details" (from training; no R source was shown in this session). So the one point of this round is written from ANSWERS.md, "After round 18", alone, and R isn't asked about it.
+
+## Before starting round 20
+
+Written 2026-12-25 11:13 UTC, by a fresh author, after reading TASK.md, the notes, check/report.md and out/, before any change to the code.
+
+Do I remember how R itself implements quantile(), its percent names and IQR()? "details" (from training; no R source was shown in this session). So the points of this round are written from ANSWERS.md, "After round 19, second repair for the pull request", and the help page alone, and R isn't asked.
+
+## Before starting round 21
+
+Written 2026-12-25 11:30 UTC, by a fresh author, after reading TASK.md, the notes, check/report.md and out/, before any change to the code.
+
+Do I remember how R itself implements quantile(), its percent names and IQR()? "details" (from training; no R source was shown in this session). So the one point of this round is written from ANSWERS.md, "After round 20", alone, and R isn't asked.

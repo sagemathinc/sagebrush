@@ -265,7 +265,9 @@ def _reserve_spread(args, always=False):
 # sort of them, 50 bytes a number at most, within a double's 64; a sample of up to 8,000 sorted beside them.  Strings
 # are all sorted by their keys, every key alive at once: 32 bytes a string beside the keys (rill-tests/basis/median/DESIGN.md,
 # Round 15), within a string's 136; complex numbers by pairs of numbers; the elements of a list (versions, a POSIXlt) by a key
-# and their place in x, each a tuple.
+# and their place in x, each a tuple.  Beside them every call holds its frames and its result, or the error it ends in with
+# its text and its call: 760 to 2,150 bytes measured.
+MEDIAN_CALL_BYTES = 4096
 MEDIAN_SAMPLE_BYTES = 20 * 8000
 MEDIAN_SHORT = 4000
 MEDIAN_COMPLEX_BYTES = 320
@@ -275,7 +277,7 @@ MEDIAN_LIST_BYTES = 448
 def _reserve_median(args):
     x = _arg(args, "x")
     n = _cells(x)
-    extra = MEDIAN_SAMPLE_BYTES if n > MEDIAN_SHORT else 0
+    extra = MEDIAN_CALL_BYTES + (MEDIAN_SAMPLE_BYTES if n > MEDIAN_SHORT else 0)
     if isinstance(x, RVector) and x.type == "character":
         from .collate import key_bytes
         return mem.reserve(1, "character", (n, "character"), extra_bytes=extra + key_bytes(x.data))

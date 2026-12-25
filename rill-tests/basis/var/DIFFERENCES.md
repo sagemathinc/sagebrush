@@ -5,6 +5,8 @@ All are wanted. "Point n" is a number in ANSWERS.md, "After round 15"; "row n" i
 |---|---|---|---|
 | Exact arithmetic (rows 24, 25, 31, 81): products that leave the range of doubles in R | `x <- c(1e-200, 2e-200); cor(x, x)` | NaN | 1 |
 | | `cor(cbind(c(1e-200, 2e-200), c(1, 3)))` | NA and the warning | 1, no warning |
+| Exact arithmetic: sd() where squares leave the range of doubles. The root is taken of the exact variance, so sd() is given although var() of the same numbers is Inf or 0 here | `sd(c(0.3, 1e300))` | Inf | 7.071068e+299 |
+| | `sd(c(1e-200, 2e-200))` | 0 | 7.071068e-201 |
 | Nearly equal numbers, and last digits everywhere | `cor(1e10 + c(0, 0, 1e-5), 1:3)` | 0.8574929 (c-F2) | 0.8660254, the exact result for the numbers as stored |
 | Warning about a zero deviation, 1 (point 1, row 156): never more than one | `d <- data.frame(b = c(3, 1, 2, 7)); d$a <- c(TRUE, NA, TRUE, TRUE); cor(d, use = "pairwise", method = "spearman")` | two warnings (kept for the same column with class difftime, bulk-classes) | one |
 | Warning about a zero deviation, 2 (point 1, row 156): never without a constant column | `cor(airquality, method = "kendall")` | the warning, though no column is constant (seen in an earlier round, the answer isn't kept) | none |
