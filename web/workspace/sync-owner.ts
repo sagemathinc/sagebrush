@@ -27,14 +27,14 @@
 //   a time, the next read scheduled by the last (setTimeout 0) until the end; until then the count is "this many
 //   or more".
 import type { Workspace } from "./api";
-import { req } from "./db";
+import { inTx, req } from "./db";
 import { SyncClient, realClock, type ClientOptions, type SyncStatus } from "./sync-client";
 import { confirmedIndex } from "./sync-confirmed";
 import { keptNow, watchKept } from "./sync-kept";
 import { accountHash } from "../sync-protocol/protocol";
 import { detectOldSync, OLD_SYNC_REASON, UNREADABLE_REASON, type OldSync } from "./sync-old";
 import { BLOCKED_LINE, resetSyncHere, type SyncBlocked } from "./sync-reset";
-import { e2eStart, CONTENT_SEALED, UNREADABLE as E2E_UNREADABLE, type E2EStart } from "./sync-e2e";
+import { e2eStart, CONTENT_SEALED, SETUP_NEEDED, SYNC_E2E_HOOK, UNREADABLE as E2E_UNREADABLE, type E2EStart } from "./sync-e2e";
 
 /** The owner's options: the client's, and how it decides whether sync runs end to end (sync-e2e.ts; tests give theirs). */
 export type OwnerOptions = ClientOptions & { e2eStart?: () => Promise<E2EStart> };
@@ -59,8 +59,10 @@ export const OWNER = {
 };
 
 /** The production client: always with the confirmed index (step 4's onIndex), so a namespace's first sync adopts
- * the local tree and other devices' changes are applied (CORR-STEP5-4). */
-export function startSync(w: Workspace, opts: ClientOptions = {}): SyncClient {
+ * the local tree and other devices' changes are applied (CORR-STEP5-4), and always with the account's keys: without
+ * them there is no sync. */
+export function startSync(w: Workspace, opts: ClientOptions): SyncClient {
+  if (!opts.e2e) throw new Error("sync: no client without the account's keys");
   // (never an end-to-end client while it would send file contents and notebooks' patches as they are: sync-e2e.ts)
   if (opts.e2e && !CONTENT_SEALED) throw new Error("sync: end-to-end sync of file contents isn't built yet");
   return new SyncClient(w, { onIndex: confirmedIndex(w), ...opts });
@@ -291,7 +293,7 @@ export class SyncOwner {
   e2eKeys(): NonNullable<ClientOptions["e2e"]>["keys"] | null {
     return this.started?.keys ?? this.opts.e2e?.keys ?? null;
   }
-  // (the sealing module and key provider of the client started sealed, kept from its start; null for a plain one)
+  // (the sealing module and key provider of the client started, kept from its start; null with none)
   private started: NonNullable<ClientOptions["e2e"]> | null = null;
   /** (sync 2c-3, DEV's switch: web/workspace/doc-sync-switch.ts) notebooks' contents on this page's connection:
    * every client made from now on carries `docs`, and one running now is made again with it (its new connection's
@@ -388,7 +390,8 @@ export class SyncOwner {
    * found old, sync is off here and stays off, said in the snapshot (reconciled). */
   async checkOld(): Promise<OldSync> {
     const o = await this.detectOld();
-    if (o.old) void this.reconcile();
+    // (either way: an `unsealed` one just cleared leaves nothing old, and the view may still say the lease it had)
+    if (o.old || o.unsealed) void this.reconcile();
     return o;
   }
   /** Why sync can't be turned on in this browser, or null when it can: old sync state here (a reset offered), or its
@@ -414,9 +417,44 @@ export class SyncOwner {
   }
   // (an answer kept, except one from a read that failed (old, failing closed): read again next time)
   private async detectOld(): Promise<OldSync> {
-    const o = await detectOldSync(this.w);
+    let o = await detectOldSync(this.w);
+    if (o.unsealed) o = await this.clearUnsealed();
     this.old = o.unreadable ? null : o;
     return o;
+  }
+  /** What a sync from before end-to-end encryption left here, cleared by itself (sync-reset.ts: every file stays, nothing
+   * is asked of the server), so this browser is as one that never synced. One tab at a time, and only if it is still
+   * there by then: another tab may have cleared it, and sync been turned on since. One that fails leaves the state
+   * old: no client, and the panel's own reset offered; tried again at the next look. */
+  private async clearUnsealed(): Promise<OldSync> {
+    const clear = async (): Promise<OldSync> => {
+      const now = await detectOldSync(this.w);
+      if (!now.unsealed) return now;
+      await this.stopClient();
+      await this.applyRead();
+      await resetSyncHere(this.w);
+      try { this.lifeCh?.postMessage({ kind: "off" }); } catch {}
+      return { ...(await detectOldSync(this.w)), unsealed: true };
+    };
+    const locks = globalThis.navigator?.locks;
+    try {
+      return await (locks ? locks.request("sagebrush-sync-reset:" + this.w.ws.name, clear) : clear());
+    } catch (e) {
+      console.warn("sync owner: an earlier sync's state couldn't be cleared:", e);
+      return { old: true, why: "unsealed" };
+    }
+  }
+  /** What this browser had read of the synced log and not finished applying (a large folder's move, its move to Trash or its
+   * deletion, applied in steps) finished before its index is forgotten: else what another device deleted would be live
+   * here still, and sent as this browser's own. One that can't be finished is left as it is. */
+  private async applyRead(): Promise<void> {
+    const cur = await inTx(this.w.ws, "meta", "readonly", (tx) => req(tx.objectStore("meta").get("sync:current"))) as { ns?: unknown } | undefined;
+    if (typeof cur?.ns !== "string") return;
+    try {
+      await confirmedIndex(this.w)({ ns: cur.ns, ops: [] });
+    } catch (e) {
+      console.warn("sync owner: a change read before couldn't be applied:", e);
+    }
   }
   private async reconcileOnce() {
     if (this.suspended) return;
@@ -462,8 +500,8 @@ export class SyncOwner {
       return;
     }
     const l = d;
-    // (end to end or not, decided before the client starts: an account whose index is sealed never gets a plain client,
-    // and one this browser can't sync (no device here, a refused chain, the keys unreadable) shows why, with no client)
+    // (the account's keys, before the client starts: one this browser can't sync (not set up, no device here, a refused
+    // chain, the keys unreadable) shows why, with no client: none is ever started without them)
     const { e2eStart: decide, ...clientOpts } = this.opts;
     const start = await this.decideStart(l, decide);
     if (this.suspended || this.life !== l) return;
@@ -474,10 +512,17 @@ export class SyncOwner {
       if (start.retry) this.later();
       return;
     }
-    this.started = start.kind === "sealed" ? start.e2e : null;
-    const c = startSync(this.w, {
+    // (not set up for the account: no client; the Sync panel sets it up)
+    if (start.kind === "setup") {
+      this.started = null;
+      this.own = { ...(await this.offView()), reason: SETUP_NEEDED };
+      this.changed();
+      return;
+    }
+    this.started = start.e2e;
+    const c = (SYNC_E2E_HOOK.client ?? startSync)(this.w, {
       ...clientOpts,
-      ...(start.kind === "sealed" ? { e2e: start.e2e } : {}),
+      e2e: start.e2e,
       lifecycle: { ns: l.ns, epoch: l.epoch, fence: () => this.holds(l) },
       onLease: (lease) => this.becameHolder(l, lease.gen),
       onRelease: () => this.demote(),
@@ -510,6 +555,7 @@ export class SyncOwner {
    * after OWNER.askMs as unreadable, so tried again later. */
   private async decideStart(l: Life, decide?: () => Promise<E2EStart>): Promise<E2EStart> {
     const f = this.opts.fetch ?? globalThis.fetch.bind(globalThis), origin = this.opts.origin ?? location.origin;
+    if (SYNC_E2E_HOOK.client && !decide) return { kind: "sealed", e2e: this.opts.e2e!, recoveryUnconfirmed: false };
     let cancel = () => {};
     const late = new Promise<E2EStart>((res) => { cancel = (this.opts.clock ?? realClock).after(OWNER.askMs, () => res({ kind: "blocked", reason: E2E_UNREADABLE, retry: true })); });
     try {

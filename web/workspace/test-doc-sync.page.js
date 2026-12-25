@@ -3,6 +3,9 @@
 // DocSync on a minimal account socket to the reference server (hello, welcome, then the document requests).  The
 // harness drives two of these, as two devices of one account.
 import { W, N, H, DS, P, NB, ST, E, DK } from "./all.js";
+// (case 14's owners send files and patches as they are, with no keys: what it tests is whose connection it is, and that
+// client goes with the readable sync's code. A page never makes one: test-sync-owner-e2e.mjs)
+W.SYNC_E2E_HOOK.client = (w, opts) => new W.SyncClient(w, { onIndex: W.confirmedIndex(w), ...opts });
 
 const J = JSON.stringify;
 const T = { stores: new Map(), pending: new Map(), req: 0, log: [], warns: [] };

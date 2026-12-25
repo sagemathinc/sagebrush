@@ -43,22 +43,22 @@ const hereOf = (have = [], fail = false) => ({ sealed: async (h) => { if (fail) 
 const run = (srv, ch, here = hereOf(), contentSealed = true) => S.e2eStart({ hash: H, get: srv.get, chunk: ch.load, here, contentSealed });
 const entries = { account: ACC, entries: ["genesis"] };
 
-// ---- plain: the routes off, or no chain; the chunk never fetched
-for (const [what, srv] of [["the E2E routes off (404)", server(404, {})], ["an empty chain", server(200, { account: ACC, entries: [] })]]) {
+// ---- no sync without keys: the routes off (not available on this site), or no chain yet (to be set up); the chunk never fetched
+for (const [what, srv, want] of [["the E2E routes off (404)", server(404, {}), { kind: "blocked", reason: S.NOT_HERE, retry: false }], ["an empty chain", server(200, { account: ACC, entries: [] }), { kind: "setup" }]]) {
   const ch = chunk({ keys: {} });
   const r = await run(srv, ch);
-  ok(r.kind === "plain" && ch.loads === 0 && srv.asked[0] === "/api/sync/v1/e2e/chain?from=0", `${what}: plain sync, and the E2E chunk isn't fetched`, { r, loads: ch.loads });
+  ok(JSON.stringify(r) === JSON.stringify(want) && ch.loads === 0 && srv.asked[0] === "/api/sync/v1/e2e/chain?from=0", `${what}: ${want.kind === "setup" ? "sync to be set up" : "no sync, not available on this site"}, and the E2E chunk isn't fetched`, { r, loads: ch.loads });
 }
 
-// ---- E2E state for the account in this browser (genesis or a load wrote a device or a pin): the server saying there's no chain is never plain (a downgrade), and the chunk isn't needed
-for (const [what, srv] of [["the E2E routes off (404)", server(404, {})], ["an empty chain", server(200, { account: ACC, entries: [] })]]) {
+// ---- E2E state for the account in this browser (genesis or a load wrote a device or a pin): the server saying there's no chain is a downgrade, never a setup, and the chunk isn't needed
+for (const [what, srv, reason] of [["the E2E routes off (404)", server(404, {}), S.NOT_HERE], ["an empty chain", server(200, { account: ACC, entries: [] }), S.DOWNGRADED]]) {
   const ch = chunk({ keys: {} });
   const r = await run(srv, ch, hereOf([H]));
-  ok(r.kind === "blocked" && r.reason === S.DOWNGRADED && r.retry === false && ch.loads === 0, `this browser's device or pin for the account, and ${what}: no sync, with the reason, never plain`, r);
+  ok(r.kind === "blocked" && r.reason === reason && r.retry === false && ch.loads === 0, `this browser's device or pin for the account, and ${what}: no sync, with the reason, never set up again`, r);
 }
 {
-  const other = await run(server(404, {}), chunk(), hereOf(["another account"]));
-  ok(other.kind === "plain", "another account's E2E state doesn't block this one: plain on a 404", other);
+  const other = await run(server(200, { account: ACC, entries: [] }), chunk(), hereOf(["another account"]));
+  ok(other.kind === "setup", "another account's E2E state doesn't block this one: to be set up", other);
   const keys = { account: "a", device: { id: "d" }, recoveryUnconfirmed: false };
   const r = await run(server(200, entries), chunk({ keys }), hereOf([H]));
   ok(r.kind === "sealed" && r.e2e.keys === keys, "E2E state here, and a chain with this browser's device: sealed sync, as without the mark", r);

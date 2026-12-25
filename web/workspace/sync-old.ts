@@ -2,16 +2,20 @@
 // with a build before the cutover keeps that sync state (nothing deletes it); it is detected, sync stays off there, and
 // the page says to clear the site's data by hand.  Read-only: it never writes, deletes or makes a database.
 //
-// "Old" is sync state without the new build's marker (`sync:proto` === 2, written only in the lease transaction of the
-// new build's first enable, switchToIf): any `sync:` meta key; any of the sync-only stores non-empty; any sync-only row
+// "Old" is sync state without this build's marker (`sync:proto` === PROTO, written only in the lease transaction of
+// this build's first enable, switchToIf): any `sync:` meta key; any of the sync-only stores non-empty; any sync-only row
 // family in either history database (the journal-local families, written by every journaled save, are not signals).
+// The marker 2 is a build's that synced files as they are, before sync was end-to-end encrypted only: its state is old,
+// and `unsealed` says so, for the owner to clear it by itself (sync-reset.ts), with nothing asked of the person.
 import type { Workspace } from "./api";
 import { req } from "./db";
 import { FAMILIES, SYNC_NB } from "../notebook/sync-rows.js";
 
 /** The new build's marker in the workspace's meta: its value is exactly the number PROTO. */
 export const PROTO_KEY = "sync:proto";
-export const PROTO = 2;
+export const PROTO = 3;
+/** The marker of the builds whose sync wasn't end-to-end encrypted. */
+export const PROTO_UNSEALED = 2;
 /** The workspace's stores that only sync writes. */
 export const SYNC_ONLY_STORES = ["outbox", "syncIndex", "adoptJournal", "pins", "pending", "syncLedger"] as const;
 /** The history databases' row families (sync-rows.js FAMILIES, by letter): those only sync writes (signals), and the
@@ -40,8 +44,8 @@ export const UNREADABLE_REASON = "couldn't read this browser's sync data";
 export const UNREADABLE_MESSAGE = "Sync is off here: couldn't read this browser's sync data; reload and try again.";
 
 /** The detector's answer: `old` with the first signal found (`why`), or clean; `unreadable` when it is old only
- * because something couldn't be read (R-DET-1). */
-export type OldSync = { old: boolean; why?: string; unreadable?: boolean };
+ * because something couldn't be read (R-DET-1); `unsealed` when it is a sync from before end-to-end encryption. */
+export type OldSync = { old: boolean; why?: string; unreadable?: boolean; unsealed?: boolean };
 /** The detector refused an enable: this browser holds old sync state, or its sync data couldn't be read. */
 export class OldSyncError extends Error {
   constructor(readonly why: string, readonly unreadable = false) { super(unreadable ? UNREADABLE_MESSAGE : OLD_SYNC_MESSAGE); this.name = "OldSyncError"; }
@@ -60,7 +64,9 @@ export async function detectOldSync(w: Workspace): Promise<OldSync> {
     const ws = w.ws;
     OLD_SYNC_HOOK.fault?.("meta");
     const tx = ws.transaction(["meta", ...SYNC_ONLY_STORES], "readonly"), meta = tx.objectStore("meta");
-    if ((await req(meta.get(PROTO_KEY))) === PROTO) return { old: false };
+    const proto = await req(meta.get(PROTO_KEY));
+    if (proto === PROTO) return { old: false };
+    if (proto === PROTO_UNSEALED) return { old: true, why: "unsealed", unsealed: true };
     if (((await req(meta.count(IDBKeyRange.bound("sync:", "sync;", false, true)))) as number) > 0) return { old: true, why: "meta" };
     for (const s of SYNC_ONLY_STORES) {
       OLD_SYNC_HOOK.fault?.("store:" + s);

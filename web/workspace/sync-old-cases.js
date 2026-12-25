@@ -3,6 +3,9 @@
 // where there are any (the journal's t1Write and askMerge, keepBundle, switchTo, syncOffIf), else with sync-rows' own
 // key builders.  Each case starts with both history databases deleted (they are the origin's, not the workspace's).
 import * as W from "./ws.js";
+// (the owner's client in these cases sends files as they are, with no keys: what they test isn't the keys, and that client
+// goes with the readable sync's code. A page never makes one: test-sync-owner-e2e.mjs)
+W.SYNC_E2E_HOOK.client = (w, opts) => new W.SyncClient(w, { onIndex: W.confirmedIndex(w), ...opts });
 
 const results = [];
 const check = (ok, what) => results.push([!!ok, what]);
@@ -225,7 +228,7 @@ async function old3() {
   await syncedSave("nb", ID(30));
   await W.syncOffIf(w);
   const d = await W.detectOldSync(w), v = await shown(w);
-  check((await meta(w, W.PROTO_KEY)) === 2 && !d.old && v.line === "Sync off" && isClean(v), `OLD3: this build's own state, off: not flagged (${J(d)}): ${brief(v)}`);
+  check((await meta(w, W.PROTO_KEY)) === W.PROTO && !d.old && v.line === "Sync off" && isClean(v), `OLD3: this build's own state, off: not flagged (${J(d)}): ${brief(v)}`);
 }
 
 /** OLD4: nothing deleted or changed: every store of the workspace and both history databases, compared before and after
@@ -368,7 +371,7 @@ async function falsePositive() {
 /** OLD10: the marker's edges.  Malformed markers; a failed lease transaction; a stale one; an enable that committed and
  * failed after; a refused enable writes neither; the marker with old rows (the accepted risk) pinned as not flagged. */
 async function old10() {
-  for (const bad of ["2", 1, 3, null, { v: 2 }, [2], 2.5]) {
+  for (const bad of ["3", 1, 4, null, { v: 3 }, [3], 3.5, "2"]) {
     await dropHistory();
     const w = await fresh();
     await putMeta(w, W.PROTO_KEY, bad);
@@ -388,7 +391,7 @@ async function old10() {
   try { await W.switchToIf(w, NS(w)); } catch (x) { threw = x; } finally { W.OLD_SYNC_HOOK.fault = undefined; }
   const after = [await meta(w, W.PROTO_KEY), await meta(w, "sync:current")];
   const again = await W.switchToIf(w, NS(w));
-  check(/injected lease/.test(threw?.message) && J(after) === J([null, null].map(() => undefined)) && again?.gen === 1 && (await meta(w, W.PROTO_KEY)) === 2, `OLD10 aborted lease transaction: nothing kept (${J(after)}), then on: ${J(again)}`);
+  check(/injected lease/.test(threw?.message) && J(after) === J([null, null].map(() => undefined)) && again?.gen === 1 && (await meta(w, W.PROTO_KEY)) === W.PROTO, `OLD10 aborted lease transaction: nothing kept (${J(after)}), then on: ${J(again)}`);
   // (a stale compare-and-set: nothing written)
   await dropHistory();
   w = await fresh();
@@ -843,7 +846,68 @@ async function reset10() {
   }
 }
 
-const CASES = { union, old1, old2, asked, old3, old4, old5, old6, old7, old8, old9, schema, falsePositive, old10, large, reset1, reset2, reset3, reset4, reset5, reset6, reset7, reset8, reset9, reset10 };
+// (a browser whose sync, from before end-to-end encryption, is on: a lease, saves pinned, its outbox, its index)
+async function usedUnsealed(w, live = true) {
+  await usedThenOld(w);
+  for (const s of ["outbox", "syncIndex"]) await putStore(w, s, STORE_ROW[s]);
+  await syncedSave("nb", ID(140));
+  await putMeta(w, W.PROTO_KEY, W.PROTO_UNSEALED);
+  if (!live) await W.syncOffIf(w);
+}
+/** UNSEALED1: a sync from before end-to-end encryption, on or turned off here: cleared by itself as the owner starts,
+ * nothing asked of the person or posted to the server, every file, version and history row as it was, no client; the
+ * panel then offers Turn on as in a browser that never synced, and turning on is a new lease with this build's marker. */
+async function unsealed1() {
+  for (const live of [true, false]) {
+    await dropHistory();
+    const w = await fresh(), srv = fakeServer({ available: true, state: "active", generation: 1 });
+    await usedUnsealed(w, live);
+    const read = async (p) => { const x = await w.read(p); return typeof x.content === "string" ? x.content : new TextDecoder().decode(x.content); };
+    const before = { files: (await w.list("/")).map((e) => e.path).sort(), text: await read("/p.txt"), nb: J(await inHist("nb", (st) => rq(st.getAll()))) };
+    const d0 = await W.detectOldSync(w), pins0 = await count(w, "pins");
+    const v = await shown(w, srv);
+    const after = { files: (await w.list("/")).map((e) => e.path).sort(), text: await read("/p.txt"), nb: J(await inHist("nb", (st) => rq(st.getAll()))) };
+    check(d0.unsealed === true && (!live || pins0 > 0) && isClean(v) && !v.client && (await isForgotten(w)) && (await count(w, "pins")) === 0 && srv.posts.length === 0, `UNSEALED1 ${live ? "on" : "off"} here: cleared by itself (${J(d0)}, ${pins0} pins), nothing posted: ${brief(v)}`);
+    check(J(before) === J(after) && after.text === "three", `UNSEALED1 ${live ? "on" : "off"} here: the files, their text and the notebooks' histories stay (${J(after.files)})`);
+    const e = await enableVia(w, fakeServer({ available: true, state: "off" }));
+    check(e.lease && !e.lease.off && e.proto === W.PROTO && (await W.detectOldSync(w)).old === false, `UNSEALED1 ${live ? "on" : "off"} here: then turned on, a new lease under this build's marker (${J(e.lease)})`);
+  }
+}
+/** UNSEALED2: a clearing that fails leaves it old: no client, the panel's own reset offered; the next look clears it. */
+async function unsealed2() {
+  await dropHistory();
+  const w = await fresh(), srv = fakeServer({ available: true, state: "off" });
+  await usedUnsealed(w);
+  W.SYNC_RESET_HOOK.fault = (s) => { if (s === "clean") throw new Error("injected"); };
+  const v = await shown(w, srv), b = await v.owner.blocked();
+  W.SYNC_RESET_HOOK.fault = undefined;
+  check(isOld(v) && b?.canReset === true && (await meta(w, W.PROTO_KEY)) === W.PROTO_UNSEALED, `UNSEALED2 a clearing that fails: no client, the reset offered (${brief(v)})`);
+  const o = await v.owner.checkOld(), v2 = await shown(w, srv);
+  check(!o.old && isClean(v2) && (await isForgotten(w)), `UNSEALED2 looked at again: cleared (${J(o)}, ${brief(v2)})`);
+}
+/** UNSEALED3: another tab cleared it and turned sync on while this one waited its turn: the new lease stays. */
+async function unsealed3() {
+  await dropHistory();
+  const w = await fresh(), srv = fakeServer({ available: true, state: "off" });
+  await usedUnsealed(w);
+  const o = ownerOf(w, srv), ns = NS(w, "c");
+  let free, looking;
+  const held = new Promise((r) => { free = r; });
+  let has;
+  const got = new Promise((r) => { has = r; });
+  const other = navigator.locks.request("sagebrush-sync-reset:" + w.ws.name, async () => { has(); await held; });
+  await got;
+  looking = o.checkOld();
+  const waits = await until(async () => (await navigator.locks.query()).pending.some((l) => l.name === "sagebrush-sync-reset:" + w.ws.name), 3000);
+  await W.resetSyncHere(w);
+  const lease = await W.switchToIf(w, ns);
+  free();
+  await other;
+  const d = await looking, now = await meta(w, "sync:current");
+  check(waits && !d.old && J(now) === J(lease) && !now.off, `UNSEALED3 cleared and turned on in another tab meanwhile: left as it is (${J(now)})`);
+}
+
+const CASES = { unsealed1, unsealed2, unsealed3, union, old1, old2, asked, old3, old4, old5, old6, old7, old8, old9, schema, falsePositive, old10, large, reset1, reset2, reset3, reset4, reset5, reset6, reset7, reset8, reset9, reset10 };
 export async function run(only = "") {
   const pick = only ? only.split(",").filter(Boolean) : Object.keys(CASES);
   for (const name of pick) {
