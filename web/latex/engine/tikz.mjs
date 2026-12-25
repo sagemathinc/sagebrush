@@ -1693,7 +1693,7 @@ function outside(text, spans) {
   return out;
 }
 /** A \foreach list's items, its "..." ranges expanded (tikz-plot.mjs's expandForeach): at most `limit` items. */
-function expandList(text, limit = TIKZ_LIMITS.EXPAND, what = "a \\foreach list") {
+export function expandList(text, limit = TIKZ_LIMITS.EXPAND, what = "a \\foreach list") {
   return expandForeach(splitOptions(text).map(unbrace), { num: (t) => evalMath(t).v, fail, limit, what });
 }
 /** Rewrite sampled expressions for evalMath. In fn-at-sum-radians*, r ends the base of a following
