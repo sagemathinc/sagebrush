@@ -469,3 +469,93 @@ Multivariate Polynomial Ring in x, y over Number Field in w with defining polyno
 Multivariate Polynomial Ring in x, y over Number Field in w with defining polynomial x^2 - 5 with w = 2.236067977499790? 5*x^2 + (10*w)*x + 25 -> True True (True, True) (True, True)
 a relation -> an error
 a relation, root -> an error
+I False (False, None)
+I + 1 False (False, None)
+2*I True (True, I + 1)
+-2*I True (True, -I + 1)
+-1 True (True, I)
+-1 True (True, I)
+2 False (False, None)
+4 True (True, 2)
+-4 True (True, 2*I)
+0 True (True, 0)
+4*I + 3 True (True, I + 2)
+1/2*I True (True, 1/2*I + 1/2)
+I + 3/4 True (True, 1/2*I + 1)
+2*I True (True, I + 1)
+I False (False, None)
+-I False (False, None)
+I True (True, sqrt(I))
+I + 1 True (True, sqrt(I + 1))
+2*I True (True, sqrt(2*I))
+4*I + 3 True (True, sqrt(4*I + 3))
+I True (True, sqrt(I))
+2*I True (True, sqrt(2*I))
+I*sqrt(2) True (True, sqrt(I*sqrt(2)))
+sqrt(2) + I True (True, sqrt(sqrt(2) + I))
+-1 True (True, I)
+1/2 True (True, sqrt(1/2))
+refused
+refused
+refused
+refused
+7*I - 1/3 False None False True 
+-20*I - 39/4 True -4*I + 5/2 True True True
+-5*I + 12 False None False True 
+9/2*I + 8 False None False True 
+-12*I + 665/36 True -4/3*I + 9/2 True True True
+-8*I + 15 True -I + 4 True True True
+-5*I + 5/2 False None False True 
+27/2*I + 18 True 3/2*I + 9/2 True True True
+16/3*I - 55/9 True 8/3*I + 1 True True True
+-3/4*I - 3/2 False None False True 
+-1/4 True 1/2*I True True True
+8*I + 6 False None False True 
+9*I False None False True 
+1 True 1 True True True
+-1/4*I False None False True 
+-8/3*I + 3 False None False True 
+-18*I True -3*I + 3 True True True
+-8*I - 15 True -4*I + 1 True True True
+-4*I - 9/4 False None False True 
+3*I + 35/4 True 1/2*I + 3 True True True
+16/25*I False None False True 
+3*I + 5 False None False True 
+-16 True 4*I True True True
+-28/5*I - 48/25 False None False True 
+-1/5*I - 5/3 False None False True 
+-14/9*I + 16/3 True -1/3*I + 7/3 True True True
+119/9*I - 40/3 False None False True 
+-7/5*I - 4 False None False True 
+-16*I - 12 True -4*I + 2 True True True
+-5/3*I + 161/144 True -2/3*I + 5/4 True True True
+2*I - 8 False None False True 
+-27/2*I - 18 True -9/2*I + 3/2 True True True
+-16*I + 30 False None False True 
+4/3*I - 5 False None False True 
+2*I + 369/400 True 4/5*I + 5/4 True True True
+5/4*I + 3 False None False True 
+3/2*I False None False True 
+-12*I - 55/4 True -4*I + 3/2 True True True
+-12*I + 16 False None False True 
+8/5*I - 1/5 False None False True 
+8/5*I + 96/25 True 2/5*I + 2 True True True
+-96/5*I + 1564/25 True -6/5*I + 8 True True True
+-1/3*I - 1/4 False None False True 
+9*I - 323/4 True 9*I + 1/2 True True True
+-36/5*I + 299/25 True -I + 18/5 True True True
+-1/4 True 1/2*I True True True
+-4/9*I + 1/3 True -1/3*I + 2/3 True True True
+-16/3*I + 14/9 False None False True 
+-I + 1/5 False None False True 
+-2*I + 15/4 True -1/2*I + 2 True True True
+16 True 4 True True True
+4/3*I + 9/5 False None False True 
+-24*I - 473/36 True -9/2*I + 8/3 True True True
+-72/5*I - 81/25 True -3*I + 12/5 True True True
+-4*I - 2 False None False True 
+-24*I - 7 True -4*I + 3 True True True
+99/4*I + 5 False None False True 
+-2*I - 3/5 False None False True 
+2*I + 544/225 True 3/5*I + 5/3 True True True
+189/5*I - 261/100 True 9/2*I + 21/5 True True True

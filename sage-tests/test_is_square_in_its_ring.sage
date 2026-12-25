@@ -51,3 +51,20 @@ for B in (C, D, CyclotomicField(5), CyclotomicField(12), QuadraticField(5, 'w'))
             u('%s %s' % (R, f), f)
 t('a relation', lambda: is_square(SR(1) == SR(2)))
 t('a relation, root', lambda: is_square(SR(1) == SR(2), root=True))
+
+# I as typed is in QQ(I), where I and 1 + I are no squares; SR(I) is in SR; an infinity is refused
+from sage.all import I, i
+for z in [I, 1+I, 2*I, -2*I, I^2, I*I, 2+0*I, 4+0*I, -4+0*I, 0*I, 3+4*I, I/2, 3/4+I, (1+I)^2, i, -I, SR(I), SR(1+I), SR(2*I), SR(3+4*I), sqrt(-1), sqrt(-4), sqrt(2)*I, sqrt(2)+I, SR(-1), SR(1/2)]:
+    print(z, is_square(z), is_square(z, root=True))
+for z in [oo, -oo]:
+    for root in [False, True]:
+        try: print(is_square(z, root=root))
+        except NotImplementedError: print('refused')
+import random; rng = random.Random(int(5)); randrange = lambda *a: rng.randrange(*map(int, a))
+def q(): return QQ(randrange(-9,10))/randrange(1,6)
+for k in range(60):
+    z = q() + q()*I
+    if k % 3: z = z^2
+    if k % 3 == 2: z = z*[1,-1,2,I,-4,9,2*I][randrange(7)]
+    ok, r = is_square(z, root=True)
+    print(z, ok, r, is_square(z), r is None or bool(r^2 == z), bool(parent(r) == parent(z)) if ok else '')

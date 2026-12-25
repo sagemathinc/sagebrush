@@ -74,6 +74,19 @@ def _square_root_by_terms(f):
         g[t] = c
     return True, R(g)
 
+def gaussian_square_root(a, b):
+    """The rational numbers (x, y) with (x + y*I)^2 = a + b*I and x > 0, or x = 0 <= y; None if there are none.
+
+    x^2 + y^2 is the root c of the norm a^2 + b^2, and x^2 - y^2 = a.
+    """
+    from sage_all import is_square
+    ok, c = is_square(a*a + b*b, root=True)
+    if not ok:
+        return None
+    (ok, x), (ko, y) = is_square((c + a)/2, root=True), is_square((c - a)/2, root=True)
+    return (x, -y if b < 0 else y) if ok and ko else None
+
+
 def polynomial_is_square(f, root=False):
     """Whether the polynomial f is a square in its ring; with root=True also a root, or None.
 

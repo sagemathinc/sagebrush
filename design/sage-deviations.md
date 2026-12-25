@@ -964,6 +964,7 @@ where Sage 10.10 raises an error for the type alone. A conversion is exact, or i
 | `factor(Mod(4, 7))` after `GF(7)` or `Zmod(7).is_field()` | `4` (a `TypeError` in a new session) | `TypeError` | The answer doesn't depend on what the session did before. `factor(GF(7)(4))` is `4` in both. `is_squarefree(Mod(4, 7))`, a `TypeError` in a new session of Sage, is `True` always: 4 is a unit. |
 | `is_square(-s^2*t^2)`, `s` and `t` in `GF(5)['s,t']` (also over `GF(13)`, `GF(17)`) | `False` | `True` | It is `(2*s*t)^2`. Sage gives `True` for `-s^2` and `-s^4`. |
 | `is_square(-(x + 1)^4)`, `x` in `RR['x']` | `True`, with the root `0` | `TypeError` | Rounding would decide. Over an inexact ring only a constant is decided. |
+| `is_square(SR(oo))` | `True` | `NotImplementedError` | Sagebrush has one `oo`, which is `SR(oo)` too, and Sage refuses `is_square(oo)`. |
 
 Pinned by `test/sage-exponents-residues.test.ts`.
 

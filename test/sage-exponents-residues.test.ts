@@ -137,4 +137,11 @@ True (True, 2.0*I)
 `);
   // (first in a session: nothing has loaded CDF before)
   assert.equal(sage("print(is_square(complex(-4), root=True))"), "(True, 2.0*I)\n");
+  // I as typed is in QQ(I), as in Sage; the infinities are refused, also in SR, where Sage says True
+  assert.equal(sage(`
+print(is_square(I), is_square(1 + I), is_square(2*I, root=True), is_square(SR(1 + I)))
+for z in (oo, -oo, SR(oo), gamma(-1)):
+    try: print(is_square(z))
+    except NotImplementedError: print("refused")
+`), "False False (True, I + 1) True\nrefused\nrefused\nrefused\nrefused\n");
 });

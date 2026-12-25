@@ -4149,6 +4149,8 @@ def is_square(n, root=False):
         ((True, s + t), False, True)
         sage: is_square(SR(2), root=True), is_square(CC(-4))
         ((True, sqrt(2)), True)
+        sage: is_square(I), is_square(2*I, root=True), is_square(SR(I))
+        (False, (True, I + 1), True)
     """
     if n is None or isinstance(n, str):
         raise TypeError("is_square takes a number or an element of a ring, not %r" % (n,))
@@ -4163,6 +4165,12 @@ def is_square(n, root=False):
         # (a constant of SR and a complex number have a square root there)
         if type(n).__name__ == "Expression" and (n.variables() or n.is_relational()):
             raise NotImplementedError("whether %s is a square in the Symbolic Ring is not decided for an expression with variables or a relation" % n)
+        if type(n).__name__ == "Expression" and n._s in ("c+", "c-", "cu"):
+            raise NotImplementedError("whether %s is a square is not decided" % n)
+        if getattr(n, "_gaussian", False):
+            # (I as typed, and what is made of it with rational numbers, is in QQ(I), as in Sage; SR(I) is not)
+            r = _residues().gaussian_square_root(_QQ(n.real()), _QQ(n.imag()))
+            return (r is not None, None if r is None else r[0] + r[1]*I) if root else r is not None
         if isinstance(n, complex) and not hasattr(n, "parent"):
             from _sage_rdf import CDF
             n = CDF(n)
