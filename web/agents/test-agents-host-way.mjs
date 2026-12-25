@@ -4,17 +4,18 @@
 // page learns the port and goes over to it while a chat runs; the host's window says the way and the round trip; that way
 // cut in the middle of the chat, the relay takes over with nothing lost or doubled, and the page never says the host is
 // away; a host that doesn't take this page on its own port stays on the relay, and says so.
-// A terminal that is open goes on over a change, too, and one that is just being opened.
+// A terminal that is open goes on over a change, too, and one that is just being opened, or ended.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-way.mjs
 import { VerbTable } from "../../host/src/verbs.ts";
 import { hostPage } from "./host-page-kit.mjs";
 import { slowWay } from "./slow-way.mjs";
 
 // (the host's own port is reached through one that can be cut: its hello says that one)
-let near = null, slowOpen = 0;
+let near = null, slowOpen = 0, slowEnd = 0;
 const register = VerbTable.prototype.register;
 VerbTable.prototype.register = function (v) {
   if (v.name === "term.open") return register.call(this, { ...v, handler: async (p, c) => { const r = await v.handler(p, c); await new Promise((ok) => setTimeout(ok, slowOpen)); return r; } });
+  if (v.name === "term.end") return register.call(this, { ...v, handler: async (p, c) => { await new Promise((ok) => setTimeout(ok, slowEnd)); return v.handler(p, c); } });
   if (v.name !== "hello") return register.call(this, v);
   register.call(this, { ...v, handler: async (p, c) => { const r = await v.handler(p, c); return near && r.host.name === "lab box" ? { ...r, loopback: { ...r.loopback, port: near.port } } : r; } });
 };
@@ -103,5 +104,28 @@ await hostPage("host-way page", { ms: 100 }, async (K) => {
   await seen(`/\\[got [^\\]]*\\]/.test(${rows})`, 20000);
   const drawn = await ev(rows), numbers = [...drawn.matchAll(/n(\d+)/g)].map((m) => Number(m[1])), got = drawn.match(/\[got ([^\]]*)\]/g);
   ok("HW-term", shell && relayed && back && numbers.join() === Array.from({ length: 120 }, (_, i) => i + 1).join() && got?.join() === "[got typed as it broke]", "a terminal's output goes on over both changes, none of it lost or doubled, and what was typed as the way broke went in once", { shell, relayed, back, got, drawn: drawn.slice(0, 300), numbers: numbers.length });
+
+  // ---- End pressed just before the page goes over to the port: answered on the way it was asked on, the shell there or not
+  const D = `document.querySelector("#host-term")`, said = `(${D}.querySelector(".ht-say")?.textContent ?? "")`, main = () => [...H.terms.terms.values()].some((t) => t.id === "main" && !t.over);
+  const btn = (words) => `[...${D}.querySelectorAll("button")].find((b) => b.textContent.trim() === ${JSON.stringify(words)} && b.offsetParent !== null)`;
+  const press = async (words) => { await seen(`!!${btn(words)}`, 3000); await ev(`(${btn(words)}.click(), true)`); };
+  const end = async () => { await ev(`(${D}.querySelector(".ht-more").click(), true)`); await press("End this shell"); };
+  const goesOver = async () => { near.hold(false); await online(); const r = await over(true, 5000); await sleep(800); return r; };
+  const toRelay = async () => { near.hold(true); near.cut(); return await over(false) && (await way()).text.startsWith("through the relay"); };
+  const far1 = await toRelay();
+  await sleep(1500);
+  slowEnd = 5000;
+  await end();
+  const over1 = await goesOver(), during1 = [main(), await ev(said)], ended1 = await seen(`${said} === "Ended."`, 10000);
+  ok("HW-term-end", far1 && over1 && during1[0] && during1[1] === "ending…" && ended1 && !main(), "End pressed as the way changes: it waits for the host's answer, and says that the shell ended", { far1, over1, during1, said: await ev(said), main: main() });
+  slowEnd = 0;
+  const far2 = await toRelay();
+  slowOpen = 5000;
+  await press("New shell");
+  await sleep(300);
+  await end();
+  const over2 = await goesOver(), during2 = [main(), await ev(said)], ended2 = await seen(`${said} === "Ended."`, 10000);
+  ok("HW-term-end-opening", far2 && over2 && during2[0] && during2[1] === "ending…" && ended2 && !main(), "…and pressed before the shell was there: it ends once it is", { far2, over2, during2, said: await ev(said), main: main() });
+  slowOpen = 0;
   near.stop();
 });
