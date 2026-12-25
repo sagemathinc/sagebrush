@@ -201,6 +201,24 @@ export class ConversationLog {
     if (failed) throw failed;
   }
 
+  /** The events of these numbers (each once, going up): only their lines are parsed. `lines`: the chunks' lines read
+   *  before, for a caller that asks again and again. Throws where one isn't there, or can't be read. */
+  pick(seqs: readonly number[], lines = new Map<string, string[]>()): LogEvent[] {
+    let k = 0;
+    return seqs.map((n) => {
+      while (k < this.chunks.length && this.chunks[k].b < n) k++;
+      const c = this.chunks[k];
+      let e: LogEvent | undefined;
+      if (c && c.a <= n) {
+        let ls = lines.get(c.file);
+        if (!ls) lines.set(c.file, (ls = readFileSync(c.file, "utf8").split("\n").filter((l) => l.trim())));
+        e = JSON.parse(ls[n - c.a] ?? "null");
+      } else e = this.live[n - (this.live[0]?.seq ?? 0)];
+      if (e?.seq !== n) throw new Error(`event ${n} isn't in its log`);
+      return e;
+    });
+  }
+
   /** Events after `n`, in order, at most `max` of them and about `maxBytes` of JSON (always at least one): the rest
    *  is had by asking again after the last one given. */
   after(n: number, max = 2000, maxBytes = Infinity): LogEvent[] {

@@ -2,8 +2,8 @@
 // with sharing's sign-in for sessions, and the two object classes.  It alone
 // turns the test seams on (web/sync/env.ts testMode); no deployed entry does.
 (globalThis as { __SAGEBRUSH_SYNC_TEST__?: boolean }).__SAGEBRUSH_SYNC_TEST__ = true;
-import { disableAccount, handleShare, onAccountPurge, scheduled as shareScheduled, setPlanSeam } from "../share/server.ts";
-import { handleSync, handleSyncFiles, register, stallCancels, syncAccountPurge, syncScheduled, verifyIO, type Env } from "./server.ts";
+import { disableAccount, handleShare, onAccountPurge, onAccountPurgeWaits, scheduled as shareScheduled, setPlanSeam } from "../share/server.ts";
+import { handleSync, handleSyncFiles, register, stallCancels, syncAccountPurge, syncScheduled, verifyIO, volumesLeft, type Env } from "./server.ts";
 import { handleCloud, type CloudEnv } from "./cloud-route.ts";
 export { SyncVolume } from "./volume.ts";
 import { accountHash } from "../../sync-protocol/protocol.ts";
@@ -144,6 +144,7 @@ export class SyncDoc extends BaseDoc {
   }
 }
 import { SyncDocProbe as Probe, handleSizeProbe, PROBE_PATH, type ProbeEnv } from "./dev-probe.ts";
+import { handleDeleteProbe, DELETE_PROBE_PATH, type DeleteProbeEnv } from "./dev-delete-probe.ts";
 import { DEVICE, OWNER } from "./size-fixture.mts";
 import { FINALIZE_SQL, RAISE_SQL, floorStats, setTestRegistry, setTestServed, testAdvance, testLateNext, testSlowNext, testStaleChecks } from "./floors.ts";
 import { wireStats } from "./wire.ts";
@@ -203,6 +204,7 @@ export default {
     const url = new URL(req.url);
     // (the DEV probe's route, as dev.ts mounts it: before sync's)
     if (url.pathname === PROBE_PATH) return (await handleSizeProbe(req, env as unknown as ProbeEnv))!;
+    if (url.pathname === DELETE_PROBE_PATH) return (await handleDeleteProbe(req, env as unknown as DeleteProbeEnv))!;
     // (tests only: run the inventory and answer its stats)
     if (url.pathname === "/__test/inventory") {
       const d = url.searchParams.get("deadline_ms");
@@ -293,6 +295,7 @@ export default {
       if (mode !== null) {
         purgeHook.calls = 0;
         purgeHook.fail = mode === "fail-once";
+        onAccountPurgeWaits(mode === "off" ? null : volumesLeft);
         onAccountPurge(mode === "off" ? null : async (shareEnv, account, rid) => {
           purgeHook.calls++;
           if (purgeHook.fail) {

@@ -32,7 +32,7 @@ __all__ = ["norm", "t", "f", "chi2", "cauchy", "levy", "binom",
            "rv_continuous", "rv_discrete", "rv_frozen", "levy_stable", "genextreme", "genpareto",
            "skew", "kurtosis", "pearsonr", "spearmanr", "linregress", "rankdata", "ttest_ind", "levene", "bartlett",
            "fligner", "fisher_exact", "jarque_bera", "describe", "zscore", "iqr", "sem", "kendalltau", "bootstrap", "BootstrapResult",
-           "DegenerateDataWarning", "skewtest", "kurtosistest", "normaltest", "shapiro", "anderson",
+           "DegenerateDataWarning", "ortho_group", "skewtest", "kurtosistest", "normaltest", "shapiro", "anderson",
            "ks_1samp", "ks_2samp", "kstest", "kstwo", "kstwobign", "multiscale_graphcorr",
            "gaussian_kde"]
 
@@ -2988,6 +2988,21 @@ ks_1samp = _py("ks_1samp")
 ks_2samp = _py("ks_2samp")
 kstest = _py("kstest")
 multiscale_graphcorr = _py("multiscale_graphcorr")
+
+
+class _OrthoGroup:
+    """Haar orthogonal samples by QR with a positive diagonal in R."""
+
+    def rvs(self, dim, size=1, random_state=None):
+        rng = np.random if random_state is None else random_state
+        if isinstance(rng, (int, np.integer)):
+            rng = np.random.RandomState(rng)
+        shape = ((size,) if size > 1 else ()) + (dim, dim)
+        q, r = np.linalg.qr(rng.standard_normal(shape))
+        return q * np.sign(np.diagonal(r, axis1=-2, axis2=-1))[..., None, :]
+
+
+ortho_group = _OrthoGroup()
 
 
 def __getattr__(name):

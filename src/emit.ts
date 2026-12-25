@@ -1,6 +1,7 @@
 // Python AST -> JavaScript.  See PLAN.md for the value representation and
 // the shapes of generated code.
 
+import { worthWatching } from "./jit/watch";
 import * as A from "./ast";
 import { Scope, resolve, Resolution, SyntaxErr, implicitClassDict, USE, annotationOnly, closureNames, sortedNames } from "./scope";
 
@@ -98,6 +99,8 @@ class Fn {
 // One level of the generated code's indentation: none, since every byte of the precompiled library is downloaded
 // and nothing reads JS columns (tracebacks map by line, the lineMap).  "  " makes the output readable when debugging.
 const PAD = "";
+// The hoisted constants of a module's own code that are JS constants; the rest are elements of $KA (hoist)
+const MODULE_SITES = 4096;
 
 export interface Compiled {
   code: string;
@@ -109,6 +112,7 @@ export class Emitter {
   indent = 0;
   line = 1;
   hoisted: string[] = [];
+  private moduleSites = 0;
   // (whether a class body reads a global through $M)
   private usesM = false;
   private counter = 0;
@@ -117,7 +121,9 @@ export class Emitter {
   constructor(
     private top: Scope,
     private builtinNames: Set<string>,
-    private moduleName: string
+    private moduleName: string,
+    /** Functions with loops may be compiled without a marker (src/jit/auto.ts). */
+    private auto = false
   ) {}
 
   // ------------------------------------------------------------ output
@@ -136,7 +142,15 @@ export class Emitter {
     this.fn.inUse.push(t);
     return t;
   }
+  // (the module's own code is one JS function, and an engine gives each constant only that function uses a slot of its
+  // stack frame: V8 refused to enter a script of about 700 long lines, whose 120,000 call sites filled the stack. The
+  // ones past a bound are in an array)
   hoist(expr: string): string {
+    if (this.fn.parent === null && ++this.moduleSites > MODULE_SITES) {
+      const name = `$KA[${this.moduleSites - MODULE_SITES - 1}]`;
+      this.hoisted.push(`${this.moduleSites === MODULE_SITES + 1 ? "const $KA = []; " : ""}${name} = ${expr};`);
+      return name;
+    }
     const name = "$K" + this.hoisted.length;
     this.hoisted.push(`const ${name} = ${expr};`);
     return name;
@@ -1545,12 +1559,16 @@ export class Emitter {
     for (const l of pro) this.w(l);
     if (locals.length + decls.length) this.w(`let ${[...locals, ...decls].join(", ")};`);
     if (live) this.w("const $live = R.frameEnter(); try {");
+    const hot = this.auto && !live && scope.qualname === st.name && worthWatching(st);
+    if (hot) this.w(`const $h = ${self}.$hot, $t = $h !== undefined && $h.on ? $h.enter([${p.args.map((a) => js(a.name)).join(", ")}]) : null; if ($t !== null && $t !== true) return $t.value; try {`);
     this.indent--;
     this.splice(lines);
     this.line = st.line;
     if (live) this.w("} finally { R.frameLeave($live); }");
+    if (hot) this.w("} finally { if ($t === true) $h.leave(); }");
     this.w(`}${scope.isAsync ? ")" : ""}, ${q(st.name)}, ${q(scope.qualname)}, $G.__name__, ${defaults}, ${kwdefaults}, ${sig}, ${doc}, $g);`);
     this.w(`${f}.$line = ${st.line};`);
+    if (hot) this.w(`R.hot(${f});`);
     // (the class cell its body, or a function in it, reads for __class__ or super(): CPython's free __class__, which
     // dataclasses' slots=True points at the class it makes again; sys._sagebrush_class_cell)
     const cell = usesClass ? this.classCellOf(scope) : null;

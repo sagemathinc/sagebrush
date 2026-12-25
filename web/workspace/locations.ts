@@ -37,6 +37,11 @@ export type WriteResult = { ok: true; version: string; sha256: string; late?: st
  *  the versions it keeps around the change say so. */
 export type ChangeBy = { author: Author };
 
+/** What isn't in a download of a folder: how many links, how many others, and the first of those others, each with why. */
+export type LeftOut = { links: number; others: number; first: { path: string; why: string }[] };
+/** A folder's files and folders (each before what's in it), and what was left out. */
+export type FolderWalk = { files: { path: string; size: number; mtime_ms: number }[]; folders: string[]; bytes: number; left: LeftOut };
+
 export type LocationStatus = "online" | "offline" | "locked";
 
 /** The optional abilities a location may have; the browser offers each only where it's true. history: it keeps a
@@ -68,13 +73,19 @@ export interface FileLocation {
   readonly place?: { name: string; dir?: string };
   writable(): boolean;
   status(): LocationStatus;
-  /** Told when anything shown may have changed (its files, its status, a pending state); returns the unsubscribe. */
-  onChange(cb: () => void): () => void;
+  /** Told when anything shown may have changed (its files, its status, a pending state); returns the unsubscribe.
+   *  `path`: the file that's open, for a place that tells only of folders it has been asked about. */
+  onChange(cb: () => void, path?: string): () => void;
 
   list(dir: string): Promise<LocationEntry[]>;
   read(path: string): Promise<{ bytes: Uint8Array; version: string; sha256: string }>;
   /** caps.range: bytes [start, end) of a file, without reading the rest */
   readRange?(path: string, start: number, end: number): Promise<Uint8Array>;
+  /** a file of any size for a download: its bytes in order, a part at a time, with the size of the whole; rejects if it
+   *  changed meanwhile */
+  readInParts?(path: string, part: (bytes: Uint8Array, size: number) => void, o?: { signal?: AbortSignal }): Promise<void>;
+  /** what's in a folder, all the way down, for a download (hidden files too, links not); rejects past `max` */
+  walk?(dir: string, max: { files: number; folders: number; bytes: number }, o?: { signal?: AbortSignal; found?: (files: number) => void }): Promise<FolderWalk>;
   /** each path's version now, or missing */
   versions(paths: string[]): Promise<({ path: string; version: string } | { path: string; missing: true })[]>;
   writeIfUnchanged(path: string, bytes: Uint8Array, baseSha: string, by?: ChangeBy): Promise<WriteResult>;

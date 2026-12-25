@@ -1773,6 +1773,18 @@ def _is_number_beside(x):
     return _inexact_number(x) or _is_expression(x) or _is_algebraic(x)
 
 
+def _is_polynomial(x):
+    """Whether x is a polynomial in one variable over the rationals or a number field."""
+    m = _sys.modules.get("_sage_poly")
+    return _is_nf_polynomial(x) or m is not None and isinstance(x, m.Polynomial)
+
+
+def _real_order(K):
+    """Whether the elements of the absolute field K have the order of real numbers: a real quadratic field, or
+    one with a real embedding chosen."""
+    return bool(K._f[1] ** 2 > 4 * K._f[0] if K._n == 2 else K._n == 1 or K._real_embedding())
+
+
 def _nf_embedded(K):
     """Whether K comes with an embedding in the complex numbers, as Sage's QuadraticField(D), QQ[sqrt(2)] and
     CyclotomicField(n) (Magma mode's fields, subclasses, do not)."""
@@ -2063,21 +2075,29 @@ class NumberFieldElement(_RationalValue):
     def __lt__(self, other):
         if _is_number_beside(other):
             return self._order(other, "<")
+        if _is_polynomial(other):
+            return NotImplemented  # (its class compares them)
         return self._compare(other) < 0
 
     def __le__(self, other):
         if _is_number_beside(other):
             return self._order(other, "<=")
+        if _is_polynomial(other):
+            return NotImplemented  # (its class compares them)
         return self._compare(other) <= 0
 
     def __gt__(self, other):
         if _is_number_beside(other):
             return self._order(other, ">")
+        if _is_polynomial(other):
+            return NotImplemented  # (its class compares them)
         return self._compare(other) > 0
 
     def __ge__(self, other):
         if _is_number_beside(other):
             return self._order(other, ">=")
+        if _is_polynomial(other):
+            return NotImplemented  # (its class compares them)
         return self._compare(other) >= 0
 
     def __ne__(self, other):
@@ -2458,6 +2478,42 @@ class NumberFieldElement(_RationalValue):
             raise NotImplementedError("norm to an intermediate field is unavailable")
         m = self._matrix_rows()
         return _q(_det(m))
+
+    def conjugate(self):
+        """Complex conjugation fixes a totally real field.
+
+        EXAMPLES::
+
+            sage: K.<j> = QuadraticField(-2)
+            sage: (j + 2).conjugate()
+            -j + 2
+            sage: h = QuadraticField(3, 'h').gen()
+            sage: h.conjugate() == h
+            True
+            sage: z = CyclotomicField(5).gen()
+            sage: z.conjugate() * z
+            1
+        """
+        K = self._K
+        if not any(self._c[1:]):
+            return self  # (a rational number, in any field)
+        if _cyclo_order(K) is not None:
+            # Complex conjugation sends a root of unity to its inverse.
+            z = K.gen() ** (_cyclo_order(K) - 1)
+            value = K(0)
+            for c in reversed(self._c):
+                value = value*z + c
+            return value
+        if K.degree() == 2:
+            if K._f[1]**2 > 4*K._f[0]:
+                return self
+        elif K.is_totally_real():
+            return self
+        elif K.signature()[0]:
+            raise ValueError("Complex conjugation is only well-defined for fields contained in CM fields.")
+        else:
+            raise NotImplementedError("conjugate requires a quadratic number field")
+        return self._K(self.trace()) - self
 
     def absolute_norm(self):
         """The norm to QQ."""

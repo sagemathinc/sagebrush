@@ -29,6 +29,10 @@ export function codexMcpOverrides(server: ServerCommand): string[] {
   return [
     `mcp_servers.${SERVER_NAME}.command=${JSON.stringify(server.command)}`,
     `mcp_servers.${SERVER_NAME}.args=${JSON.stringify(server.args)}`,
+    // (how long, in seconds, it waits for the server to start and for a tool's answer: on a busy machine they're late,
+    //  not missing)
+    `mcp_servers.${SERVER_NAME}.startup_timeout_sec=300`,
+    `mcp_servers.${SERVER_NAME}.tool_timeout_sec=600`,
     `mcp_servers.${SERVER_NAME}.env_vars=${JSON.stringify([ENV_URL, ENV_TOKEN])}`,
   ].flatMap((kv) => ["-c", kv]);
 }

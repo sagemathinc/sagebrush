@@ -39,6 +39,31 @@ Each generated case checks both the result and the expected execution path.
 what compiles. `test/njit-coverage.test.ts` runs the same functions and fails if a result differs, if one that
 compiled no longer does, or if a marked function is slower than the unmarked one beyond the noise.
 
+`_njit.report()` (`numba._sagebrush_report()` with the package) lists each marked function: its compiled calls, the calls
+run as ordinary Python, and for each signature the line that was refused and why.
+
+`bench/njit/array_ops.py` does the same for single operations on whole arrays, on rows of 3, 100 and 10,000 elements:
+[array_ops.md](array_ops.md). The same test runs it.
+
+Operations on whole arrays that use each other's results are merged into one loop with no arrays in between:
+`(a[:-2] + a[1:-1] + a[2:]) / 3` reads each element once. A result that is not finite, or an integer past `2**53`, rolls
+the call back, as NumPy can warn there. Stores into slices, rows, columns and masks keep what a rollback needs: nothing
+if no later instruction can roll back, else the part stored over or a copy of the array. A function that only does
+single array operations is as fast interpreted, so its calls go there: all of them if it has no loop, else those with
+more than 1,000 elements in a row. The report says so.
+
+What the lowering takes beyond plain loops: `enumerate`, `zip`, `reversed`, `a.flat`, loops over a tuple or list written
+out (the body is repeated for each item), `assert`, default and keyword arguments, global arrays, `max`, `min`, `argmax`,
+`any`, `std` and other reductions of a whole array, arrays made by `zeros_like`, `full`, `arange`, `linspace`, `eye` or
+`np.array([x, y])`, and draws from NumPy's normal, uniform and exponential distributions. A variable that some path leaves
+without a value carries a flag, and the call is rolled back if it is read then. If a global or a called function is
+rebound, the signature is compiled again.
+
+Arrays and numbers of float32 and int32 keep their type, as in NumPy: a Python number beside a float32 becomes one, an
+int32 beside a float32 gives a float64, and each float32 result is rounded once. A result past float32's or int32's
+range rolls the call back, as NumPy warns, raises or wraps there. Refused: `//` and `%` of float32, and a number that
+is Python's on one path and NumPy's on another beside an array of these types.
+
 What a compiled function promises is equal values of the same types. It does not promise that two equal numbers, or
 tuples, are one object: `y = x + 1.0; return y, y` can give two equal floats, and `return x` a float equal to the
 argument. Only `is` and `id()` show this, and an `np.float64` NaN, which is found by `in` only as the same object:

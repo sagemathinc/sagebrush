@@ -14,8 +14,9 @@
 //                                                             a conversation's `mode` is absent on its default)
 //                                                             (folder: where one on another mode works, unless its own
 //                                                             `folder` says; null: nowhere will do, and none can be used)
-//   chat.send {conversation, id, text, steer?, context?}   -> {state: started|delivered|queued|duplicate}  (context:
-//                                                             what's open beside the chat, xchat/context-note.ts)
+//   chat.send {conversation, id, text, steer?, turn?, context?} -> {state: started|delivered|queued|duplicate}  (context:
+//                                                             what's open beside the chat, xchat/context-note.ts;
+//                                                             turn: the one a steer is for: refused if another runs, or none)
 //   chat.questions {conversation}                         -> {questions: [{id, text, title?, options?, multiple?, at,
 //                                                             turn?}]}   (its agent's open questions, whole, in the
 //                                                             order asked; chat.list has them in short, `questions`)
@@ -30,6 +31,17 @@
 //                                                             was allowed; "chat": what its `chat` says, again too)
 //   chat.events {conversation, after, max?}                -> {events, last}   (in order, a page at most max events and
 //                                                             about 4 MiB; ask again after the last one given)
+//   chat.search {query, matchCase?, wholeWord?, conversation?, max?}
+//                                                          -> {hits, more, cut, reading?, unread?}   (every conversation's
+//                                                             messages and tool calls, chats/search-index.ts. hits:
+//                                                             [{conversation, seq, t, entry, kind, field, key?, piece?, n,
+//                                                             more?, snippet?}], the newest first, messages before tool
+//                                                             calls, a snippet plain text with its match's place; at most
+//                                                             300. With conversation: that one's only, in its order,
+//                                                             without snippets, at most 2,000. cut: the conversations
+//                                                             with more; reading: {done, total}, while the index is still
+//                                                             being made; unread: the conversations whose logs can't be
+//                                                             read to their end)
 //   chat.interrupt {conversation}                          -> {interrupted}
 //   chat.folder {folder}                                    -> {folder}   (a folder an agent that may not do everything
 //                                                             could work in, "~/proj": its whole path, or why not)
@@ -50,7 +62,8 @@ import { CHAT_AGENTS, type ChatAgent } from "../agents/programs.ts";
 import { ERR } from "../protocol.ts";
 import { AccountError } from "../agents/accounts.ts";
 import { int, obj, str, VerbError, type VerbTable } from "../verbs.ts";
-import { MAX_MESSAGE } from "../chats/chats.ts";
+import { MAX_MESSAGE, TurnOver } from "../chats/chats.ts";
+import { CHAT_ALL, QUERY_MAX, type ChatIndex } from "../chats/search-index.ts";
 import type { Models } from "../agents/models.ts";
 import { validateContext } from "../xchat/context-note.ts";
 
@@ -66,11 +79,15 @@ const convOf = (o: Record<string, unknown>) => {
   if (!CHAT_ID_RE.test(c)) throw new VerbError(ERR.BAD_PARAMS, "conversation: a conversation's id");
   return c;
 };
+const idOf = (o: Record<string, unknown>) => {
+  const id = str(o, "id", { max: 64 });
+  if (!MSG_ID_RE.test(id)) throw new VerbError(ERR.BAD_PARAMS, "id: the message's own id (letters, digits, _ and -, at most 64)");
+  return id;
+};
 /** A message's own id, its text, and what's open beside the chat (P6): the context is checked here, given to the agent as
  *  a note after the message, and never logged. */
 const messageOf = (o: Record<string, unknown>) => {
-  const id = str(o, "id", { max: 64 });
-  if (!MSG_ID_RE.test(id)) throw new VerbError(ERR.BAD_PARAMS, "id: the message's own id (letters, digits, _ and -, at most 64)");
+  const id = idOf(o);
   const text = str(o, "text", { max: MAX_MESSAGE });
   if (!text.trim()) throw new VerbError(ERR.BAD_PARAMS, "text: a message");
   if (o.context === undefined) return { id, text };
@@ -90,7 +107,7 @@ const keyOf = (o: Record<string, unknown>) => {
 };
 const plain = (f: () => unknown) => { try { return f(); } catch (e) { if (e instanceof VerbError) throw e; throw new VerbError(ERR.BAD_PARAMS, (e as Error).message); } };
 
-export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): Promise<Models> }, where: { home: string; work: string | null } = { home: "", work: "/" }) {
+export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): Promise<Models> }, where: { home: string; work: string | null } = { home: "", work: "/" }, index?: () => ChatIndex | null) {
   const known = (c: string) => { const l = chats.get(c); if (!l) throw new VerbError(ERR.BAD_PARAMS, "no such conversation on this host"); return l; };
 
   t.register({
@@ -104,15 +121,21 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
     params: (raw) => {
       const o = obj(raw);
       if (o.steer !== undefined && typeof o.steer !== "boolean") throw new VerbError(ERR.BAD_PARAMS, "steer: true or false");
-      return { conversation: convOf(o), steer: o.steer === true, m: messageOf(o) };
+      return { conversation: convOf(o), steer: o.steer === true, turn: o.turn === undefined ? undefined : str(o, "turn", { max: 64 }), m: messageOf(o) };
     },
     handler: (p) => {
       known(p.conversation);
       if (chats.paused) throw new VerbError(ERR.NOT_ALLOWED, chats.paused);
-      try { return { state: chats.send(p.conversation, { ...p.m, steer: p.steer }) }; }
-      // (the sign-in it would run on is on its way out: the message wasn't taken, and can be sent again)
-      catch (e) { if (e instanceof AccountError) throw new VerbError(ERR.NOT_ALLOWED, e.message); throw e; }
+      try { return { state: chats.send(p.conversation, { ...p.m, steer: p.steer, turn: p.turn }) }; }
+      // (AccountError: the sign-in it would run on is on its way out: the message wasn't taken, and can be sent again)
+      catch (e) { if (e instanceof TurnOver || e instanceof AccountError) throw new VerbError(ERR.NOT_ALLOWED, e.message); throw e; }
     },
+  });
+  // (taken back: it never runs, or it's said that it has begun; also one that hasn't come yet)
+  t.register({
+    name: "chat.cancel",
+    params: (raw) => { const o = obj(raw); return { conversation: convOf(o), id: idOf(o) }; },
+    handler: (p) => { known(p.conversation); return { state: chats.withdraw(p.conversation, p.id) }; },
   });
   t.register({
     name: "chat.questions",
@@ -155,6 +178,22 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
     params: (raw) => { const o = obj(raw); return { conversation: convOf(o), after: int(o, "after", { def: 0 }), max: int(o, "max", { min: 1, max: 2000, def: 500 }) }; },
     // (a page fits the channel: at most max events and about EVENTS_BYTES of them; ask again after the last one given)
     handler: (p) => { const l = known(p.conversation); return { events: l.after(p.after, p.max, EVENTS_BYTES), last: l.last }; },
+  });
+  t.register({
+    name: "chat.search",
+    params: (raw) => {
+      const o = obj(raw), query = str(o, "query", { max: QUERY_MAX });
+      if (!query.trim()) throw new VerbError(ERR.BAD_PARAMS, "query: what to look for");
+      for (const k of ["matchCase", "wholeWord"]) if (o[k] !== undefined && typeof o[k] !== "boolean") throw new VerbError(ERR.BAD_PARAMS, `${k}: true or false`);
+      return { query, matchCase: o.matchCase === true, wholeWord: o.wholeWord === true, max: int(o, "max", { min: 1, max: CHAT_ALL, def: CHAT_ALL }), ...(o.conversation === undefined ? {} : { conversation: convOf(o) }) };
+    },
+    // (one search at a time for each connection, of all and of one: a newer one ends the last)
+    handler: async (p, ctx) => {
+      if (p.conversation) known(p.conversation);
+      const i = index?.();
+      if (!i || i.problem) throw new VerbError(ERR.NOT_ALLOWED, `this host can't search its chats now${i?.problem ? `: ${i.problem}` : ""}`);
+      return i.search(p, ctx.conn?.id ?? "");
+    },
   });
   t.register({
     name: "chat.interrupt",

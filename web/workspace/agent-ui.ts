@@ -49,6 +49,7 @@ export function readConnect(text: string, port = ""): { code: string; port: numb
   const t = text.trim();
   if (!t) return { error: "Paste the link your agent gave." };
   let code = "", p = "";
+  if (/[#&]host=/.test(t) && /[#&]key=/.test(t)) return { error: "That's a host's pairing link: open it in a new tab to pair this browser with the host." };
   const q = /[?&]pair=([^&#\s]*)/.exec(t);
   if (q) {
     // (a malformed %-escape is a link that isn't the agent's, said as any other)
@@ -188,7 +189,7 @@ async function again(deadline: number, mine: () => boolean): Promise<boolean> {
 /** The page's pairing: a dialog to connect, a bar while connected.  Returns the button's handler. `reload` (A14) turns on
  * the reload record: its scope, and a callback for the restore's states; `quietLoss` leaves an involuntary loss to the
  * page's own bar (no dialog). */
-export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => string | null; button?: HTMLElement | null; onPairing?: (p: AgentPairing) => void; egressTurn?: boolean; notebookEdit?: (edit: NotebookEdit, may: () => boolean, hold?: () => Promise<() => void>, turnId?: string) => Promise<unknown>; branches?: { gitBranch: typeof gitBranch; gitBranchParams: typeof gitBranchParams; gitBranchProblem: typeof gitBranchProblem; watchBranches: typeof watchBranches; gitServe?: typeof gitServe }; reload?: { scope: ReloadScope; storage?: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null; onState?: (s: RestoreState) => void; onRemembered?: (g: Kept["grant"]) => void }; quietLoss?: boolean; program?: string; runVerbs?: RunVerbs; extra?: (close: () => void) => HTMLElement; open?: (c: Created) => void; onCreated?: (c: Created, p: AgentPairing) => void; grantExtra?: (p: AgentPairing) => { nodes: Node[]; grant(): { delegate?: true }; allowed(on: boolean): void } | null } = {}) {
+export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => string | null; button?: HTMLElement | null; onPairing?: (p: AgentPairing) => void; egressTurn?: boolean; notebookEdit?: (edit: NotebookEdit, may: () => boolean, hold?: () => Promise<() => void>, turnId?: string) => Promise<unknown>; branches?: { gitBranch: typeof gitBranch; gitBranchParams: typeof gitBranchParams; gitBranchProblem: typeof gitBranchProblem; watchBranches: typeof watchBranches; gitServe?: typeof gitServe }; reload?: { scope: ReloadScope; storage?: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null; onState?: (s: RestoreState) => void; onRemembered?: (g: Kept["grant"]) => void }; quietLoss?: boolean; program?: string; runVerbs?: RunVerbs; hostLink?: (text: string, close: () => void) => boolean; extra?: (close: () => void) => HTMLElement; open?: (c: Created) => void; onCreated?: (c: Created, p: AgentPairing) => void; grantExtra?: (p: AgentPairing) => { nodes: Node[]; grant(): { delegate?: true }; allowed(on: boolean): void } | null } = {}) {
   style();
   // `program`: the page's own program (the Agents page: sagebrush-agent) named in the dialog instead of sagebrush-mcp
   const named = (s: string) => o.program ? s.replace(/(the agent's |your agent's )?sagebrush-mcp/g, o.program) : s;
@@ -522,6 +523,8 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
       cancel.onclick = close;
       go.onclick = async () => {
         err.textContent = "";
+        // (a host's pairing link: another thing, which the page may know what to do with)
+        if (o.hostLink?.(c.value, close)) return;
         const r = readConnect(c.value, c.value.trim() === code ? port : "");
         if ("error" in r) { err.textContent = r.error; return; }
         const n = r.port;

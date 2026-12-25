@@ -9,6 +9,7 @@ import { mountCopyCode } from "../copy-code";
 import { leftWords, tabsOfClone } from "../om/folder";
 import type { OMThread } from "../om/label";
 import { toast } from "./dom";
+import { mountFoldCode } from "./fold-code";
 import { chooseOpenModel, hasOpenModel } from "./open-models";
 import { lastOpen, mayLeaveThread } from "./pane";
 import { renderAll } from "./render";
@@ -18,9 +19,10 @@ import { copyPlaces } from "./may-use";
 import { LINUX_PROTO, editor, linuxClaude, linuxOf, pageAgent, setOpenArtifact } from "./state";
 import { uiNext } from "./ui-flag";
 
-/** Once, as the page starts (the next UI): the copy button over code blocks. */
+/** Once, as the page starts (the next UI): the copy button over code blocks, and long ones folded. */
 export function mountChatPolish() {
   if (uiNext()) mountCopyCode((s) => toast(s, 4000));
+  mountFoldCode();
 }
 
 // ---- Retry (a failed or interrupted turn): the person's message it answered, sent again as a new turn below
