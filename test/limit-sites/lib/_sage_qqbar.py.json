@@ -38,5 +38,15 @@
   "class": "3",
   "owner": "algebraic numbers",
   "row": "inv-18"
+ },
+ "lib/_sage_qqbar.py :: _isolate_pair :: if width**2 < threshold: #0": {
+  "class": "none",
+  "owner": "Sage polynomials",
+  "reason": "A display precision decision for isolated roots. No operation is refused."
+ },
+ "lib/_sage_qqbar.py :: _isolate_pair :: threshold = width * roundoff #0": {
+  "class": "none",
+  "owner": "Sage polynomials",
+  "reason": "A display precision decision for isolated roots. No operation is refused."
  }
 }

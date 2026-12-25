@@ -196,6 +196,7 @@ def _ring_exponent_error(e):
     return TypeError("exponent in %s is not a well-defined integer; use an integer exponent, e.g. a^ZZ(e) or a^e.lift()" % name)
 
 
+import _parents
 from _parents import FactorizationOrder as _FactorizationOrder
 from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
 class IntegerModRing_(_ParentMethods):
@@ -3303,6 +3304,34 @@ class FiniteFieldElement:
             return K.one()
         return K._make(_ppowmod(_ptrim(list(self._c)), e, K._f, K._p))
 
+    def _order(self, b, op):
+        """self op b: by to_integer(), so by the coefficients from the highest power of the generator down.
+        For odd q from 2^16 on (Sage's PARI fields) two elements of the same degree in the generator compare from
+        the constant term up instead.  Finite fields have no order of their own: this one is for sorting.
+
+        EXAMPLES::
+
+            sage: k.<a> = GF(9); a > 2, a < a + 1, sorted(k)
+            (True, True, [0, 1, 2, a, a + 1, a + 2, 2*a, 2*a + 1, 2*a + 2])
+        """
+        if type(b) is FiniteFieldElement:
+            if b._parent is not self._parent:
+                self, b = _ff_pair(self, b, _parents.SIGNS[op])
+        elif isinstance(b, IntegerMod):
+            if b._parent._n % self._parent._p:
+                _no_coercion(_parents.SIGNS[op], self, b)
+            b = self._parent._make([b._v % self._parent._p])
+        elif issubclass(type(b), int):
+            b = self._coerce(b, _parents.SIGNS[op])
+        else:
+            return NotImplemented
+        a, b = _ptrim(list(self._c)), _ptrim(list(b._c))
+        if len(a) == len(b) and not (self._parent._p > 2 and self._parent._q >= 1 << 16):
+            a, b = a[::-1], b[::-1]
+        return op((len(a), a), (len(b), b))
+
+    __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
+
     def __eq__(self, b):
         if getattr(b, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: a == A as A == a)
@@ -4704,7 +4733,7 @@ class PolynomialRing_ff_(_ParentMethods):
     def __hash__(self):
         return hash((self._name, repr(self._base)))
 
-    def random_element(self, degree=2):
+    def random_element(self, degree=(-1, 2), monic=False, *args, **kwds):
         """A random polynomial of the given degree.
 
         EXAMPLES::
@@ -4712,7 +4741,47 @@ class PolynomialRing_ff_(_ParentMethods):
             sage: R.<x> = GF(5)[]; R.random_element(3).degree() <= 3
             True
         """
-        return Polynomial_ff(self, [self._base.random_element() for _ in range(int(degree) + 1)])
+        from _sage_poly import _random_polynomial
+        return _random_polynomial(self, degree, monic, args, kwds)
+
+    def polynomials(self, of_degree=None, max_degree=None):
+        """Enumerate by degree and then by coefficients, constant fastest.
+
+        EXAMPLES::
+
+            sage: list(GF(2)['v'].polynomials(max_degree=1))
+            [0, 1, v, v + 1]
+        """
+        if (of_degree is None) == (max_degree is None):
+            raise ValueError("you should pass exactly one of of_degree and max_degree")
+        from _sage_poly import _degree_index
+        if max_degree is not None:
+            return self._polynomials(range(_degree_index(max_degree) + 1), True)
+        return self._polynomials((max(0, _degree_index(of_degree)),), False)
+
+    def _polynomials(self, degrees, include_zero):
+        from _sage_poly import _admit_terms
+        if include_zero:
+            yield self(0)
+        for d in degrees:
+            _admit_terms(d + 1, "Enumerating polynomials of degree %d" % d)
+            for lead in self._base:
+                if not lead:
+                    continue
+                # Carry in field iteration order, without listing the field.
+                digits = [iter(self._base) for _ in range(d)]
+                c = [next(it) for it in digits] + [lead]
+                while True:
+                    yield Polynomial_ff(self, c)
+                    for i, it in enumerate(digits):
+                        v = next(it, None)
+                        if v is not None:
+                            c[i] = v
+                            break
+                        digits[i] = iter(self._base)
+                        c[i] = next(digits[i])
+                    else:
+                        break
 
     def irreducible_element(self, n, algorithm=None):
         """An irreducible polynomial of degree n (the Conway polynomial over a
@@ -4797,6 +4866,9 @@ class PolynomialRing_ff_(_ParentMethods):
                 t //= q
             yield Polynomial_ff(self, c + [self._base.one()])
 
+    def __iter__(self):
+        raise NotImplementedError("object does not support iteration")
+
     def __getitem__(self, names):
         """The polynomial ring over this ring, and with double brackets the power series ring.
 
@@ -4826,6 +4898,12 @@ def PolynomialRing_ff(base, name="x"):
 
 def _is_ff_base(base):
     return isinstance(base, (IntegerModRing_, FiniteField_ext))
+
+
+def _both_algebraic(f, g):
+    """Whether f and g are polynomials in one variable over AA and QQbar, one each."""
+    return f._ring is not g._ring and f._ring._name == g._ring._name and {
+        type(f._ring.base_ring()).__name__, type(g._ring.base_ring()).__name__} <= {"_AlgebraicField", "_AlgebraicRealField"}
 
 
 def _foreign_series(s, name):
@@ -5033,10 +5111,19 @@ class Polynomial_ff:
         """
         return iter(self.list())
 
+    def variables(self):
+        """The generator if it occurs."""
+        return (self._ring.gen(),) if self.degree() > 0 else ()
+
+    def items(self):
+        """Pairs of exponents and nonzero coefficients."""
+        return {i: c for i, c in enumerate(self._c) if c}.items()
+
     def __getitem__(self, i):
         if isinstance(i, slice):
             from _sage_poly import _polynomial_slice
             return _polynomial_slice(self, i)
+        i = _parents.coefficient_index(i)
         return self._c[i] if 0 <= i < len(self._c) else self._ring._base.zero()
 
     def variable_name(self):
@@ -5599,6 +5686,33 @@ class Polynomial_ff:
             return NotImplemented
         return b._fraction(self)
 
+    def _order(self, b, op):
+        """self op b: by degree, then by the coefficients from the leading one down.
+
+        EXAMPLES::
+
+            sage: R.<t> = GF(5)[]; t < t + 1, t^2 > 4*t, sorted([t^2, 3*t, t, R(2)])
+            (True, True, [2, t, 3*t, t^2])
+        """
+        R = self._ring
+        if type(b) is Polynomial_ff:
+            if b._ring is not R and b._ring != R and not _both_algebraic(self, b):
+                if not (_is_ff_base(R._base) and _is_ff_base(b._ring._base)):
+                    return NotImplemented
+                self, b = self._pair(b, _parents.SIGNS[op])
+        elif _is_ff_base(R._base):
+            import _sage_poly
+            if not (isinstance(b, (IntegerMod, FiniteFieldElement)) or _parents.is_exact_number(b) or type(b) is _sage_poly.Polynomial):
+                return NotImplemented
+            self, b = self._pair(b, _parents.SIGNS[op])
+        elif _parents.is_exact_number(b) and R._base.characteristic() == 0 or _parents.parent_of(b) is R._base:
+            b = Polynomial_ff(R, [R._base(b)])
+        else:
+            return NotImplemented
+        return NotImplemented if b is None else _parents.polynomial_order(self._c, b._c, op)
+
+    __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
+
     def __eq__(self, b):
         if type(b) in (float, complex) and _is_ff_base(self._ring._base):
             # (a Python float or complex is in no ring with these polynomials: only the zeros are equal, as in Sage)
@@ -5607,9 +5721,7 @@ class Polynomial_ff:
             return refuse_inexact(self, b, "==")
         if isinstance(b, Polynomial_ff) and b._ring._name != self._ring._name:
             return False
-        if (isinstance(b, Polynomial_ff) and b._ring is not self._ring
-                and {type(self._ring.base_ring()).__name__, type(b._ring.base_ring()).__name__}
-                <= {"_AlgebraicField", "_AlgebraicRealField"}):
+        if isinstance(b, Polynomial_ff) and _both_algebraic(self, b):
             # (AA[t] and QQbar[t]: one coerces into the other, so compare coefficients, as Sage's)
             return len(self._c) == len(b._c) and all(x == y for x, y in zip(self._c, b._c))
         if _is_ff_base(self._ring._base) and (type(b).__name__ == "Expression" or _foreign_series(b, self._ring._name)):
@@ -5623,7 +5735,7 @@ class Polynomial_ff:
         r = self.__eq__(b)
         return r if r is NotImplemented else not r
 
-    def __call__(self, x):
+    def __call__(self, *args, **kwds):
         """Evaluate at x.
 
         EXAMPLES::
@@ -5637,6 +5749,9 @@ class Polynomial_ff:
             ...
             TypeError: no common canonical parent for objects with parents: 'Finite Field of size 7' and 'Rational Field'
         """
+        if not args:
+            return self(kwds[self._ring._name]) if self._ring._name in kwds else self
+        x, = args
         if x is None:
             # (Sage: f(None) is f, a constant or not)
             return self
@@ -6652,6 +6767,23 @@ class Polynomial_ff:
             return self * self._coerce(other) if n < 0 else Polynomial_ff(self._ring, [])
         return (self.truncate(n) * self._coerce(other).truncate(n)).truncate(n)
 
+    def root_field(self, names=...):
+        """The field obtained by adjoining a root of this polynomial.
+
+        EXAMPLES::
+
+            sage: v = GF(5)['v'].gen()
+            sage: (v^2 + 2).root_field('a').gen()^2
+            3
+        """
+        if names is ...:
+            raise TypeError("root_field() takes at least 1 positional argument (0 given)")
+        if not self.is_irreducible():
+            raise ValueError("polynomial must be irreducible")
+        if self.degree() == 1:
+            return self.base_ring()
+        return self._ring.quo(self.monic(), names)
+
     def is_irreducible(self):
         """Whether irreducible (Ben-Or / Rabin test over GF(q)).
 
@@ -6880,17 +7012,18 @@ class Polynomial_ff:
         S.charge(budget, S.degree_cost(_ff_degree(B), p, ln, set()), refuse)
         return L, FiniteFieldHomomorphism(B, L, S.image(B, L))
 
-    def subs(self, x=None, **kwds):
+    def subs(self, *args, **kwds):
         """Substitute for the variable.
 
         EXAMPLES::
 
             sage: R.<x> = GF(7)[]; (x^2 + 1).subs(x=2), (x^2 + 1).subs(3)
             (5, 3)
+            sage: (x+1).subs({x:ZZ['z'].gen()}).base_ring()
+            Finite Field of size 7
         """
-        if kwds:
-            x = kwds.get(self._ring._name, x)
-        return self(x)
+        from _sage_poly import _univariate_subs
+        return _univariate_subs(self, args, kwds, strict=True)
 
     substitute = subs
 
