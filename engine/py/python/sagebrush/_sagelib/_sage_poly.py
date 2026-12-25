@@ -182,7 +182,7 @@ def _takes_no_base(x):
 
 
 _RING_ELEMENTS = frozenset(("IntegerMod", "IntegerMod_int", "IntegerMod_int64", "IntegerMod_gmp", "FiniteFieldElement", "Polynomial_ff", "PolynomialInexact",
-                            "MPolynomial", "FractionFieldElement"))
+                            "MPolynomial", "FractionFieldElement", "MFraction"))
 
 
 class _Ring:
@@ -1164,6 +1164,8 @@ class PolynomialRing_(_ParentMethods):
                 import _memguard
                 raise _memguard.memory_guard("Converting this polynomial of degree %d to a dense one" % max(cs),
                                              (max(cs) + 1) * 8, _MAX_DENSE_COEFFS * 8, "this conversion", fixed=True)
+            if self._base is QQ and any(type(c).__name__ == "FiniteFieldElement" for c in cs.values()):
+                raise TypeError("unable to convert %s to a polynomial over the rationals" % (x,))
             return Polynomial(self, [_ring_coefficient(self._base, cs.get(i, 0)) for i in range(max(cs) + 1)] if cs else [])
         if type(x).__name__ == "FractionFieldElement" and isinstance(x._den, Polynomial):
             # a quotient with denominator 1 (its normal form), as Sage:
@@ -1266,6 +1268,9 @@ def _ring_coefficient(B, c):
         c = _constant_value(B, c, True)
     elif type(c).__name__ == "Expression" and c._s.startswith("f"):
         c = c.pyobject()  # (a decimal by its exact value: SR(0.1) is 1/10 in QQ)
+    elif type(c).__module__ in ("_sage_padic", "_sage_padic_ext"):
+        # (its integer in Sage; a fraction's operators rely on the refusal: 1/x + Zp(5)(2) is over Zp(5))
+        raise TypeError("%s is not a coefficient over %s" % (c, B))
     return B(c)
 
 
@@ -2261,6 +2266,9 @@ class Polynomial:
             return self if p % 2 else Polynomial(self._ring, [1])
         from _sage_frac_more import _polynomial_root
         r = _polynomial_root(self, q)
+        if p < 0 and r.degree() == 0:
+            # (a constant's is one of the ring, as Sage; TypeError where 1/2 isn't in ZZ)
+            return self._ring(_sa().QQ(r[0]) ** p)
         return r ** p if p > 0 else r._ring.fraction_field()(r) ** p
 
     def _order(self, other, op):

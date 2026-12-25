@@ -100,5 +100,9 @@
   "class": "none",
   "owner": "sage",
   "reason": "a type Sage refuses with TypeError too; not a limit"
+ },
+ "lib/_sage_nt_more.py :: residue_gcd :: raise NotImplementedError(\"the gcd of polynomials over %r is available only where the leading coefficients are units\" % (R.base_ring(),)) from None #0": {
+  "class": "coverage",
+  "owner": "number theory"
  }
 }

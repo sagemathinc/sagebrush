@@ -2005,7 +2005,9 @@ class Rational(_Fraction):
             sage: (3/4).gcd(6), (9/4).gcd(6), (-8/2).gcd(6)
             (3/4, 3/4, 2)
         """
-        _no_real_polynomials((other,))
+        if type(other).__name__ == "MPolynomial":
+            return other.gcd(self)
+        _no_other_ring((other,))
         o = QQ(other)
         return _intdiv(_math.gcd(self._numerator, o._numerator), _math.lcm(self._denominator, o._denominator))
 
@@ -2017,7 +2019,9 @@ class Rational(_Fraction):
             sage: (3/4).lcm(6), (9/4).lcm(6), (-8/2).lcm(6)
             (6, 18, 12)
         """
-        _no_real_polynomials((other,))
+        if type(other).__name__ == "MPolynomial":
+            return other.lcm(self)
+        _no_other_ring((other,))
         o = QQ(other)
         return _intdiv(_math.lcm(self._numerator, o._numerator), _math.gcd(self._denominator, o._denominator))
 
@@ -2030,7 +2034,7 @@ class Rational(_Fraction):
             sage: (9/4).xgcd(6), (3/4).xgcd(6), (-8/2).xgcd(6)
             ((3/4, 1, -1/4), (3/4, 1, 0), (2, 1, 1))
         """
-        _no_real_polynomials((other,))
+        _no_other_ring((other,))
         o = QQ(other)
         a, b, c, d = self._numerator, self._denominator, o._numerator, o._denominator
         L = _math.lcm(b, d)
@@ -3919,6 +3923,9 @@ def divisors(n):
         return [n.parent()(1)]
     elif isinstance(n, int) and n == 0:
         raise ValueError("n must be nonzero")
+    elif _other_ring(n):
+        # (3 is a unit of GF(7)[x], not the integer 3)
+        raise TypeError("the divisors of %s in %s are not available in sagebrush" % (n, n.parent()))
     ds = [1]
     for p, e in factor(abs(_int_arg(n))):
         ds = [d * p ** k for d in ds for k in range(e + 1)]
@@ -4039,6 +4046,11 @@ def euler_phi(n):
         if double:
             raise PariError("overflow in dbltor [NaN or Infinity]")
         raise ValueError("cannot convert NaN or infinity to Pari float")
+    if _residue(n) or _other_ring(n):
+        if not n:
+            return Integer(0)
+        from _sage_numfun import PariError
+        raise PariError("incorrect type in eulerphi (%s)" % (n.parent(),))
     n = _int_arg(n)
     if n < 1:
         return 0
@@ -4162,6 +4174,8 @@ def is_square(n, root=False):
     if not isinstance(n, int) and hasattr(n, "is_square"):
         ok = n.is_square()
         return (ok, n.sqrt() if ok else None) if root else ok
+    if type(n).__name__ == "PolynomialInexact":
+        raise TypeError("whether %s is a square in %s is not available in sagebrush" % (n, n.parent()))
     n = ZZ(n)
     r = _math.isqrt(n) if n >= 0 else None
     ok = r is not None and r*r == n
@@ -4321,10 +4335,18 @@ def _of_residues(args):
     return any(_residue(a) for a in args) and not any(type(a).__name__ == "MPolynomial" for a in args)
 
 
-def _no_real_polynomials(args):
-    # (a constant one would convert to the rational it holds)
-    if any(type(a).__name__ == "PolynomialInexact" for a in args):
-        raise TypeError("polynomials over inexact fields are not available here in sagebrush yet")
+def _other_ring(a):
+    # a polynomial over another ring than ZZ and QQ or in several variables, a fraction of polynomials or a p-adic
+    # number: ZZ(a) and QQ(a) may take it, but its divisors, gcd, ... are its own ring's
+    t = type(a)
+    return (t.__name__ in ("Polynomial_ff", "Polynomial_nf", "PolynomialInexact", "MPolynomial", "FractionFieldElement", "MFraction")
+            or t.__module__ in ("_sage_padic", "_sage_padic_ext"))
+
+
+def _no_other_ring(args):
+    for a in args:
+        if _other_ring(a):
+            raise TypeError("%s, an element of %s, beside ZZ or QQ is not available here in sagebrush" % (a, a.parent()))
 
 
 def _residues():
@@ -4394,10 +4416,14 @@ def gcd(*args):
         args = tuple(args[0])
         if len(args) == 1 and _residue(args[0]):
             return _residues().residue_gcd(args[0], args[0].parent()(0))
-    if len(args) > 1 and _of_residues(args):
+    if len(args) == 2 and _of_residues(args):
+        return _residues().residue_gcd(*args)
+    if len(args) > 2 and _of_residues(args):
+        # (all in their common ring first: 6 and 10 are units modulo 7)
+        args = _residues().residue_universe(args)
         r = args[0]
         for a in args[1:]:
-            r = _residues().residue_gcd(r, a) if _of_residues((r, a)) else gcd(r, a)
+            r = gcd(r, a)
         return r
     if any(_poly_like(a) for a in args):
         if len(args) != 2 or type(args[0]) is not _Polynomial and isinstance(args[0], _Fraction):
@@ -4410,7 +4436,7 @@ def gcd(*args):
     if nf is not None:
         return nf
     if any(isinstance(a, _Fraction) for a in args):
-        _no_real_polynomials(args)
+        _no_other_ring(args)
         r = _Fraction(0)
         for a in args:
             a = _Fraction(a)
@@ -4449,13 +4475,10 @@ def lcm(*args):
         args = tuple(args[0])
         if len(args) == 1 and _residue(args[0]):
             return _residues().residue_lcm(args[0].parent()(1), args[0])
-        if len(args) > 1 and _of_residues(args):
-            args = _residues().residue_universe(args)
-    if len(args) > 1 and _of_residues(args):
-        r = args[0]
-        for a in args[1:]:
-            r = _residues().residue_lcm(r, a) if _of_residues((r, a)) else lcm(r, a)
-        return r
+    if (listed or len(args) > 2) and _of_residues(args):
+        return _residues().residue_lcm_list(args)
+    if len(args) == 2 and _of_residues(args):
+        return _residues().residue_lcm(*args)
     if any(_poly_like(a) for a in args):
         if len(args) != 2 or type(args[0]) is not _Polynomial and isinstance(args[0], _Fraction):
             args = _polynomial_first(args, 1)
@@ -4467,7 +4490,7 @@ def lcm(*args):
     if nf is not None:
         return nf
     if any(isinstance(a, _Fraction) for a in args):
-        _no_real_polynomials(args)
+        _no_other_ring(args)
         r = QQ(args[0])
         for a in args[1:]:
             r = QQ(r).lcm(a)
@@ -4586,6 +4609,8 @@ def xgcd(a, b=None):
             raise ValueError("xgcd of an empty list")
         if len(v) == 1 and _residue(v[0]):
             return _residues().residue_xgcd(v[0], v[0].parent()(0))[:2]
+        if _of_residues(v):
+            v = _residues().residue_universe(v)
         g, cs = v[0], [1]
         for x in v[1:]:
             g, u, w = xgcd(g, x)
@@ -4598,6 +4623,10 @@ def xgcd(a, b=None):
     if hasattr(a, "_is_rational") or hasattr(b, "_is_rational"):
         return a.xgcd(b) if hasattr(a, "_is_rational") else b.parent()(a).xgcd(b)
     if _poly_like(a) or _poly_like(b):
+        for c, d in ((a, b), (b, a)):
+            if isinstance(c, _Polynomial) and _other_ring(d) and not (_poly_like(d) or type(d).__name__ == "FractionFieldElement" and not d.parent().characteristic()):
+                # (6.0, 2 + O(5^20) and the fraction 3 over GF(7) are units of their rings, not the integers 6, 2 and 3)
+                _no_other_ring((d,))
         if not _poly_like(a):
             R = b.parent()
             if isinstance(a, _Fraction):
@@ -4609,7 +4638,7 @@ def xgcd(a, b=None):
             a, b = R(a), R(b)
         return a.xgcd(b)
     if isinstance(a, _Fraction) or isinstance(b, _Fraction):
-        _no_real_polynomials((a, b))
+        _no_other_ring((a, b))
         # QQ is not Euclidean under // and %: Rational.xgcd scales the
         # numerators' xgcd (xgcd(1/3, 2) is (1/3, 1, 0))
         return QQ(a).xgcd(b)
@@ -5193,6 +5222,9 @@ def crt(a, b, m=None, n=None):
         if not isinstance(a, list):
             raise TypeError("expected a list of residues")
         return CRT_list(a, b)
+    v = (a, b, m, n)
+    if any(isinstance(x, _Polynomial) for x in v) and any(_residue(x) or _other_ring(x) for x in v):
+        raise TypeError("crt of polynomials over ZZ or QQ and elements of another ring is not available in sagebrush")
     return _crt_pair(a, b, m, n)[0]
 
 

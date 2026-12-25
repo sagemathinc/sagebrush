@@ -954,10 +954,14 @@ where Sage 10.10 raises an error for the type alone. A conversion is exact, or i
 | `ZZ['x']([1, 2])/Mod(5, 6)` | `TypeError` | `4*x + 5` over Z/6Z | `5*5 = 1` in Z/6Z, and Sage's `ZZ['x']([1, 2])*Mod(5, 6)^-1` is `4*x + 5`. |
 | `QQ(Decimal('1.5'))` | `TypeError` | `3/2` | `15/10 = 3/2` exactly. `ZZ(Decimal('1.5'))` is refused, as in Sage. |
 | `xgcd(Mod(3, 17), 20)` | `AttributeError` | `(1, 6, 0)` in Z/17Z | `6*3 + 0*20 = 18 = 1`. |
-| `lcm([Mod(2, 6), Mod(3, 6)])` | `AttributeError` | `6` | Sage's `lcm(Mod(2, 6), Mod(3, 6))` is `6`. |
+| `lcm([Mod(3, 10), Mod(4, 10), Mod(7, 10)])` | `AttributeError` | `84` | Sage's `lcm` of two elements of Z/nZ is that of the integers from 0 to n - 1 that represent them, an integer: `lcm(Mod(3, 10), Mod(4, 10))` is `12`. A list's is that of all its representatives, in any order. |
+| `lcm(4r, GF(7)(3))` | `12` | `1` | Sagebrush doesn't tell a Python `int` from an `Integer`, and Sage's `lcm(4, GF(7)(3))` is `1`. |
 | `valuation(Mod(6, 12), Mod(2, 4))` | `TypeError` | `1` | `6 = 2*3`. Sage gives `1` for `Mod(2, 6)` and `Mod(2, 24)`. |
-| `valuation(Mod(6, 12), Mod(6, 18))` | `+Infinity` | `1` | `I = {0, 6}`, the ideal of `Z/12Z` that 6 generates, contains 6, and `I^2 = {0}` does not. Sage gives `1` for the same question at `Mod(2, 4)` and `Mod(2, 6)`. |
+| `valuation(Mod(6, 12), 6)`, and with `Mod(6, 18)` in place of 6 | `+Infinity` | `1` | `I = {0, 6}`, the ideal of `Z/12Z` that 6 generates, contains 6, and `I^2 = {0}` does not. Sage gives `1` for the same question at `Mod(2, 4)` and `Mod(2, 6)`. |
 | `valuation(Mod(3, 9), Mod(3, 6))` | no answer: it doesn't return | `1` | The same: 3 is in `(3)`, and `(3)^2 = (0)` in `Z/9Z`. |
+| `valuation(Mod(4, 8), Mod(2, 8))` | `TypeError` | `2` | `4 = 2^2` is in `(2)^2` and not in `(2)^3 = (0)`. Sage gives `2` for `valuation(Mod(4, 8), 2)`. |
+| `gcd(x + 1, Mod(2, 6))`, `x` in `ZZ['x']` | `1` | `NotImplementedError` | `3*x + 1` divides both over Z/6Z, `(3*x + 1)*2 = 2` and `(3*x + 1)*(4*x + 1) = x + 1`, and it is no unit: modulo 2 it is `x + 1`. |
+| `factor(Mod(4, 7))` after `GF(7)` or `Zmod(7).is_field()` | `4` (a `TypeError` in a new session) | `TypeError` | The answer doesn't depend on what the session did before. `factor(GF(7)(4))` is `4` in both. |
 
 Pinned by `test/sage-exponents-residues.test.ts`.
 

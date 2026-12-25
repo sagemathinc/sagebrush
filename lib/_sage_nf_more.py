@@ -343,8 +343,8 @@ def _in_cyclotomic(e, K):
 
 
 def _from_expression(e, K):
-    """The constant e of SR in the field K, by its embedding (sqrt(2) in QuadraticField(2) is the generator, as
-    Sage); None when e has no exact algebraic value here, TypeError when e is not in K."""
+    """The constant e of SR in the quadratic or cyclotomic field K, by its embedding (sqrt(2) in QuadraticField(2)
+    is the generator, as Sage); None when e has no value by this route, TypeError when e is not in K."""
     if e._s.startswith("n"):
         return K(e.pyobject())
     n = _cyclo_order(K)
@@ -356,6 +356,8 @@ def _from_expression(e, K):
         if y is None:
             raise TypeError("unable to convert %r to %r" % (e, K))
         return y
+    if K._n != 2:
+        return None
     from _sage_qqbar import QQbar
     try:
         z = QQbar(e)
@@ -364,12 +366,6 @@ def _from_expression(e, K):
     m = z.minpoly()
     if m.degree() == 1:
         return K(-_F(m[0]))
-    if K._n != 2:
-        # (the root of e's minimal polynomial in K that is e)
-        for y in m.roots(K, multiplicities=False) if K._n % m.degree() == 0 else ():
-            if QQbar(y) == z:
-                return y
-        raise TypeError("unable to convert %r to %r" % (e, K))
     g = K.gen()
     D = _quadratic_parts(g)[2]
     if m.degree() == 2:

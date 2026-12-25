@@ -44,6 +44,8 @@ def carmichael_lambda(n):
         sage: carmichael_lambda(16), carmichael_lambda(45)
         (4, 12)
     """
+    if type(n).__name__ == "FractionFieldElement":
+        raise TypeError("unable to convert %s to an integer" % (n,))
     n = ZZ(n)
     if n <= 0:
         raise ValueError("Input n must be a positive integer.")
@@ -79,12 +81,14 @@ def radical(n, *args, **kwds):
         sage: radical(-72), radical(1)
         (6, 1)
     """
+    if type(n).__name__ in _RESIDUES:
+        if n or not n.parent().is_field():
+            residue_factor(n)
+            return Integer(1)
+        return n
     if not n:
         return Integer(0) if isinstance(n, int) else n
     if _real_kind(n):
-        return Integer(1)
-    if type(n).__name__ in _RESIDUES:
-        residue_factor(n)
         return Integer(1)
     if kwds.get("algorithm") not in (None, "pari", "flint", "qsieve", "kash", "magma", "ecm"):
         raise ValueError("algorithm is not known")
@@ -1518,7 +1522,12 @@ def residue_gcd(a, b):
     if R is None:
         raise _no_common_parent(a, b)
     if hasattr(x, "gcd"):
-        return x.gcd(y)
+        try:
+            return x.gcd(y)
+        except ZeroDivisionError:
+            # (Sage has 1 for x + 1 and 2 modulo 6, but 3*x + 1, no unit, divides both: (3*x + 1)*2 = 2 and
+            # (3*x + 1)*(4*x + 1) = x + 1)
+            raise NotImplementedError("the gcd of polynomials over %r is available only where the leading coefficients are units" % (R.base_ring(),)) from None
     if R.is_field():
         return R(1 if x or y else 0)
     return R(_math.gcd(x.lift(), y.lift(), R._n))
@@ -1543,8 +1552,10 @@ def residue_lcm(a, b):
     ZZ = _sa.ZZ
     try:
         # (Z/nZ's own elements have no lcm in Sage, which then takes the
-        # integers that represent the two)
-        R, x, y = (None, a, b) if _in_z_mod_n(a) else _residue_meet(a, b)
+        # integers that represent the two; a polynomial over the field Z/pZ
+        # keeps its own)
+        alone = _in_z_mod_n(a) and not (_sa._poly_like(b) and a.parent().is_field())
+        R, x, y = (None, a, b) if alone else _residue_meet(a, b)
     except TypeError:
         R = None
     if R is not None:
@@ -1554,12 +1565,34 @@ def residue_lcm(a, b):
             return R(1 if x and y else 0)
         a, b = x, y
     try:
-        if _Fraction in (type(a), type(b)):
+        if any(x is None or type(x) is _Fraction or type(x).__name__ in ("FractionFieldElement", "MFraction") for x in (a, b)):
             raise TypeError
         x, y = ZZ(a), ZZ(b)
     except TypeError:
         raise TypeError("unable to find lcm of %s and %s" % (a, repr(b) if isinstance(b, str) else b)) from None
     return Integer(_math.lcm(x, y))
+
+
+def residue_lcm_list(args):
+    """lcm of a list with residues among its elements: in their common ring;
+    when that is Z/nZ, whose elements have no lcm in Sage, the integers' that
+    represent the elements, all at once.  (Two at a time, the lcm so far,
+    an integer, was reduced modulo n again: 14 for 3, 4, 7 modulo 10.)
+
+    EXAMPLES::
+
+        sage: lcm([12, GF(7)(3), 11])
+        1
+        sage: lcm([Mod(3, 10), Mod(4, 10), Mod(7, 10)]), lcm([13, Mod(4, 12), Mod(6, 12)])  # sagebrush only
+        (84, 156)
+    """
+    u = residue_universe(args)
+    if _in_z_mod_n(u[0]):
+        return Integer(_math.lcm(*(_sa.ZZ(a) for a in args)))
+    r = u[0]
+    for a in u[1:]:
+        r = lcm(r, a)
+    return r
 
 
 def residue_xgcd(a, b):
@@ -1571,6 +1604,8 @@ def residue_xgcd(a, b):
         sage: xgcd(GF(7)(3), 12), xgcd(7, GF(7)(3)), xgcd(GF(7)(0), 0)
         ((1, 5, 0), (1, 0, 5), (0, 0, 0))
     """
+    if _in_z_mod_n(a) and not a.parent().is_field():
+        raise AttributeError("%r object has no attribute 'xgcd'" % type(a).__name__)
     R, x, y = _residue_meet(a, b)
     if R is None:
         raise _no_common_parent(a, b)
@@ -1585,8 +1620,9 @@ def residue_xgcd(a, b):
 
 def residue_valuation(n, p):
     """valuation(n, p) for n in GF(q) or Z/nZ: the largest k with n in the
-    ideal of p^k (+Infinity when n is in all of them), as Sage's wherever
-    that answers.  A unit p has no valuation.
+    ideal of p^k (+Infinity when n is in all of them).  That is Sage's answer
+    but where p^k is 0 in Z/nZ and p isn't: 6 is in (6) and not in (6)^2 = (0)
+    modulo 12, where Sage has +Infinity.  A unit p has no valuation.
 
     EXAMPLES::
 
@@ -1597,6 +1633,8 @@ def residue_valuation(n, p):
         ...
         ValueError: Valuation with respect to a unit is not defined.
     """
+    if _sa._other_ring(p) or isinstance(p, _Polynomial):
+        raise TypeError("unable to convert %s to an integer" % (p,))
     if _real_kind(p):
         # (Sage's answers are those for both in ZZ)
         return valuation(_sa.ZZ(n), p)

@@ -1984,8 +1984,8 @@ class QuotientElement:
 
     def __pow__(self, n, mod=None):
         if type(n) is not int:
-            if n is None:
-                raise TypeError("unsupported operand type(s) for ** or pow(): '%s' and 'NoneType'" % type(self).__name__)
+            if n is None or isinstance(n, str) or type(n).__module__ == "_sage_padic":
+                raise TypeError("unsupported operand type(s) for ** or pow(): '%s' and '%s'" % (type(self).__name__, type(n).__name__))
             try:
                 # (an integral value of any kind; int(n) truncated 1/2 to 0)
                 n = int(_sa().Integer(n))

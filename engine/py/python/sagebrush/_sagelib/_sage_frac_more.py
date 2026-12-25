@@ -647,13 +647,16 @@ def _polynomial_root(f, q):
     low = next(i for i, x in enumerate(c) if x)
     if (len(c) - 1) % q or low % q:
         raise _not_a_power(q)
+    a = QQ(c[low])
+    if abs(a) != 1 and q > max(abs(a.numerator()), a.denominator()).bit_length():
+        raise _not_a_power(q)
     try:
-        root = QQ(c[low]).nth_root(q)
+        root = a.nth_root(q)
     except ValueError:
         raise _not_a_power(q) from None
     g = f.parent().change_ring(QQ)(1)
     if f.degree() > 0:
-        for p, e in f.change_ring(QQ).factor():
+        for p, e in f.change_ring(QQ).squarefree_decomposition():
             if e % q:
                 raise _not_a_power(q)
             g *= p ** (e // q)
@@ -675,19 +678,20 @@ def _constant_value(R, x, lift=False):
             raise TypeError("unable to convert %s to a rational" % (x,))
         return int(x._v)
     if name == "FiniteFieldElement":
-        if R._field:
+        if R._field and not lift:
             raise TypeError("unable to convert %s to a rational" % (x,))
         c = list(x._c)
         if any(c[1:]):
             raise TypeError("not in prime subfield")
         return int(c[0]) if c else 0
-    if name == "FractionFieldElement":
+    if name in ("FractionFieldElement", "MFraction"):
         n, d = x._num, x._den
         for f in (d, n):
             if (f.degree() if not hasattr(f, "is_constant") else 0 if f.is_constant() else 1) > 0:
                 raise TypeError("%s is not a constant polynomial" % (f,))
-        n, d = _sa().QQ(n), _sa().QQ(d)
-        return n if d == 1 else n / d
+        n, d = (f.constant_coefficient() if hasattr(f, "is_constant") else f[0] for f in (n, d))
+        c = n / d if type(d).__name__ in _RING_ELEMENTS else _sa().QQ(n) / _sa().QQ(d)
+        return _constant_value(R, c, lift and name == "MFraction") if type(c).__name__ in _RING_ELEMENTS else c
     if name == "MPolynomial":
         if not x.is_constant():
             raise TypeError("%s is not a constant polynomial" % (x,))

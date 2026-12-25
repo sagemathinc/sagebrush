@@ -61,6 +61,12 @@ def _whole(n):
         return _Integer(n)
     except TypeError:
         if isinstance(n, _sa()._Expr) and not n.variables():
+            try:
+                v = n.pyobject()
+            except TypeError:
+                v = None
+            if _inexact(v):
+                return _Integer(v)  # (a decimal by its exact value: SR(2.0000000000001) is no integer)
             from _sage_constants import _from_double
             k = _from_double(n)
             if k is not None and abs(float(n) - k) <= 2.0 ** -40 * max(1, abs(k)):
@@ -248,11 +254,11 @@ def _ring_exponent_error(e):
 def _exponent(e):
     """The exponent e as an int, as Sage's Integer(e) reads one: an integral
     rational or real number (2.0) is its integer, any other is a TypeError
-    (int(e) truncated it: a^(1/2) was a^0 and a^1.5 was a), and so is a
+    (int(e) truncated it: a^(1/2) was a^0 and a^1.5 was a), and so are None and a
     Python Fraction, integral or not."""
     if type(e) is int:
         return e
-    if type(e) is _F:
+    if e is None or type(e) is _F:
         raise TypeError("unable to coerce %s to an integer" % type(e))
     return int(_whole(e))
 
@@ -935,6 +941,8 @@ class UnitGroupElement_:
         return self._group._el([a + b for a, b in zip(self._e, other._e)])
 
     def __pow__(self, k):
+        if k is None or isinstance(k, str):
+            raise TypeError("argument n (= %s) must be an integer." % (k,))
         k = _exponent(k)
         return self._group._el([a * k for a in self._e])
 
@@ -1247,7 +1255,7 @@ class IntegerMod:
         """
         if isinstance(e, (IntegerMod, FiniteFieldElement, RingExtensionElement_ff)):
             raise _ring_exponent_error(e)
-        e = _exponent(e)
+        e = 0 if e is None else _exponent(e)
         n = self._parent._n
         if e < 0:
             return _elt(self._parent, pow(self._inverse_value(self._v, n), -e, n))
@@ -3437,7 +3445,8 @@ class FiniteFieldElement:
     def __pow__(self, e, mod=None):
         if isinstance(e, (IntegerMod, FiniteFieldElement, RingExtensionElement_ff)):
             raise _ring_exponent_error(e)
-        if e is None or (isinstance(e, str) and e.strip().lstrip("+-").isdigit()):
+        if e is None or isinstance(e, str):
+            _Integer(e)  # (a TypeError for no integer)
             raise ValueError("exponent must be an integer")
         e = _exponent(e)
         K = self._parent
@@ -5640,7 +5649,7 @@ class Polynomial_ff:
         if binary and isinstance(e, str):
             raise TypeError("an integer is required")
         try:
-            e = _exponent(e)
+            e = 0 if e is None else _exponent(e)
         except TypeError:
             if binary:
                 raise TypeError("Only integral powers defined.") from None

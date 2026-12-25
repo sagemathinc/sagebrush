@@ -546,17 +546,25 @@ class NumberField_absolute(_ParentMethods):
             TypeError: unable to convert sqrt(2) to Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
         """
         q = _rational(x)
+        if q is None and _is_expression(x) and x._op()[0] not in ("add", "mul", "pow"):
+            # (a real decimal is the rational that QQ takes it for, as Sage)
+            try:
+                q = x.pyobject()
+                q = _sa().QQ(q) if _sa()._real_kind(q) else None
+            except (TypeError, ValueError, OverflowError):
+                q = None
         if q is not None:
             return self(q)
         if _is_expression(x) and x._names():
             raise TypeError("unable to convert %s to %r" % (x, self))
         no = TypeError("unable to convert %s to %r" % (x, self))
         embedded = _nf_embedded(self)
-        if embedded and self._n == 2 and _is_expression(x):
+        if embedded and _is_expression(x) and (self._n == 2 or _cyclo_order(self)):
             y = _more()._from_expression(x, self)
-            if y is None:
+            if y is not None:
+                return y
+            if self._n == 2:
                 raise no
-            return y
         try:
             v = _sa().QQbar(x)
         except (TypeError, ValueError):
