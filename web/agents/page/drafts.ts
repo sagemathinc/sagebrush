@@ -5,7 +5,7 @@ import { chatStore, current, state } from "./session";
 import { over } from "./left";
 import { STORE, dictation, draftOf, editor, hostAgents, setDraftOf } from "./state";
 import { INDEX_KEY } from "../../workspace/agent-chat/thread-store";
-import { DRAFTS_KEY, HOST_CHAT_LISTS, HOST_EARLY, isHostChat, isNewHostChat, ownerNow } from "../../workspace/hostlink/sign-out";
+import { DRAFTS_KEY, HOST_CHAT_LISTS, HOST_EARLY, HOST_NEW, isHostChat, isNewHostChat, ownerNow } from "../../workspace/hostlink/sign-out";
 
 // The composer's draft, by chat, in this browser (as CoCalc keeps one, #1615): kept as it is typed, back when its chat is
 // shown again (after another chat, Files or a reload), gone once sent. One localStorage record; each chat's draft is
@@ -85,10 +85,10 @@ function sayUnkept() {
 const size = (d: Record<string, string>, l: Early[]) => JSON.stringify(d).length + (l.length ? JSON.stringify(l).length : 0);
 /** Whether a chat that isn't this browser's is on a host: this tab's hosts have it, or the lists kept of them say so (a
  *  page that shows no hosts, or hasn't heard from them yet), or it's a new chat for one, in this tab or another, begun
- *  in the last week. */
+ *  in the last week or still kept (HOST_NEW). */
 export function onHosts(): (id: string) => boolean {
   let ids: Set<string> | null = null;
-  const kept = () => { const s = new Set<string>(); try { for (const l of Object.values(JSON.parse(localStorage.getItem(HOST_CHAT_LISTS) ?? "{}"))) if (Array.isArray(l)) for (const c of l) s.add(c?.id); } catch {} return s; };
+  const kept = () => { const s = new Set<string>(); try { for (const l of Object.values(JSON.parse(localStorage.getItem(HOST_CHAT_LISTS) ?? "{}"))) if (Array.isArray(l)) for (const c of l) s.add(c?.id); } catch {} try { for (const c of JSON.parse(localStorage.getItem(HOST_NEW) ?? "[]")) s.add(c?.id); } catch {} return s; };
   return (id) => !!hostAgents?.has(id) || (isNewHostChat(id) && Date.now() - parseInt(id.split("-")[1], 36) < 7 * 86_400_000) || (ids ??= kept()).has(id);
 }
 export function flushDrafts() {
@@ -210,9 +210,11 @@ export function draftChanged(value: string, byPage: boolean) {
  *  the hosts were of as this page came up, for that account alone (HOST_EARLY). */
 let early = "";
 const waits = (id: string) => !!hostAgents?.opening(id);
+/** This page's name, beside what it keeps for itself in the storage all tabs share. */
+export const page = Math.random().toString(36).slice(2);
 type Early = { /** "": typed for a new chat, before there was one */ chat: string; /** the page they were typed in */ page: string; of: string; at: number; text: string; /** no locks here: when that page was last known to be open */ on?: number };
 const ofHost = (id: string) => isNewHostChat(id) || isHostChat(id);
-const EARLY_DAYS = 30, page = Math.random().toString(36).slice(2), of = typeof localStorage === "undefined" ? "" : ownerNow() ?? "";
+const EARLY_DAYS = 30, of = typeof localStorage === "undefined" ? "" : ownerNow() ?? "";
 const readEarly = (): Early[] => {
   // (this browser's own chats' words wait as long as their drafts do)
   try { const v = JSON.parse(localStorage.getItem(HOST_EARLY) ?? "[]"); return Array.isArray(v) ? v.filter((e) => e && [e.chat, e.page, e.of, e.text].every((x) => typeof x === "string") && ((!!e.chat && !ofHost(e.chat)) || e.at > Date.now() - EARLY_DAYS * 86_400_000)) : []; } catch { return []; }
@@ -233,8 +235,9 @@ function keepApart(l: Early[], id: string, text: string): Early[] {
 }
 /** `l` without this page's words for a chat, and without those of closed pages its box has taken in. */
 function letGo(l: Early[], id: string): Early[] { const its = taken.get(id) ?? []; return l.filter((e) => !own(e, id) && !its.some((x) => same(x, e))); }
-const doneApart = () => { if (!readEarly().some((e) => e.page === page)) letOwnGo(); };
-/** This page says it's open, from its first such words until they're in the draft: they are its own to put there. */
+const doneApart = () => { if (!newHere && !readEarly().some((e) => e.page === page)) letOwnGo(); };
+/** This page says it's open, from its first such words until they're in the draft: they are its own to put there; and while
+ *  it has new chats for hosts (holdNew): no other page takes them. */
 let unlock: (() => void) | null = null;
 const LOCK = "sb-early-";
 function hold() {
@@ -243,19 +246,25 @@ function hold() {
   navigator.locks.request(LOCK + page, () => new Promise<void>((r) => { unlock = r; })).catch(() => {});
 }
 function letOwnGo() { unlock?.(); unlock = null; }
-/** The page this tab showed before (loaded again, say): closed for certain, so its words are ours at once. */
-let before = "";
-try { const k = "sb-early-page"; before = sessionStorage.getItem(k) ?? ""; sessionStorage.setItem(k, page); } catch {}
+let newHere = false;
+export function holdNew(on: boolean) { newHere = on; if (on) hold(); else doneApart(); }
+/** The pages this tab showed before (loaded again, say): closed for certain, so what they kept is ours at once. Each says
+ *  so itself as it goes: a copy of a tab has the tab's storage too, and the page in that is open still. */
+export const before = new Set<string>();
+const LEFT = "sb-early-page", leftHere = (): string[] => { try { const v = JSON.parse(sessionStorage.getItem(LEFT) ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; } };
+for (const p of typeof sessionStorage === "undefined" ? [] : leftHere()) before.add(p);
+try { sessionStorage.removeItem(LEFT); } catch {}
+if (typeof window !== "undefined") window.addEventListener("pagehide", () => { try { sessionStorage.setItem(LEFT, JSON.stringify([...new Set([page, ...leftHere(), ...before])].slice(0, 20))); } catch {} });
 // (no locks, as at a plain http address of one's own server: a page with such words says it's open by the time beside
 //  them, each 20 seconds (a hidden tab's timers run once a minute); three minutes without, and it's taken for closed)
 const OPEN_MS = 180_000, locks = () => (typeof navigator === "undefined" ? undefined : navigator.locks);
 if (typeof window !== "undefined" && !locks()) window.setInterval(() => { const l = readEarly(); if (l.some((e) => e.page === page)) writeEarly(l.map((e) => (e.page === page ? { ...e, on: Date.now() } : e))); }, 20_000);
 const later = new Set<string>();
-/** Which words are nobody's to put away but ours: this page's, and those of pages closed since. */
-async function left(): Promise<(e: Early) => boolean> {
+/** Which words (or new chats) are nobody's to put away but ours: this page's, and those of pages closed since. */
+export async function left(): Promise<(e: { page: string; at: number; on?: number }) => boolean> {
   let open: Set<string> | null = null;
   try { if (locks()) open = new Set((await navigator.locks.query()).held?.map((l) => l.name ?? "")); } catch {}
-  return (e) => e.page === page || (open ? !open.has(LOCK + e.page) : e.page === before || (e.on ?? e.at) < Date.now() - OPEN_MS);
+  return (e) => e.page === page || (open ? !open.has(LOCK + e.page) : before.has(e.page) || (e.on ?? e.at) < Date.now() - OPEN_MS);
 }
 /** `all` with these below it, each once (another tab may have put them there already). */
 function below(all: string, texts: string[]): string {
@@ -325,6 +334,13 @@ export async function takeNew(id: string) {
   const mine = readEarly().filter((e) => its(e) && e.page !== page && free(e)).sort((a, b) => a.at - b.at);
   if (mine.length) drafted(id, below("", mine.map((e) => e.text)), "", mine);
 }
+/** Which chats have words kept, as their draft or typed beside it (not those typed now in one still opening). */
+export function wordsKept(): (id: string) => boolean {
+  const d = readDrafts(), l = new Set(readEarly().filter((e) => ours(e) && !(e.page === page && waits(e.chat))).map((e) => e.chat));
+  return (id) => !!(draftsPending.get(id) ?? d[id])?.trim() || l.has(id);
+}
+/** When this page's person last typed in a chat (0: not here). */
+export const typedAt = (id: string) => when.get(id) ?? 0;
 /** The same for every other chat that's known here (`known`) and isn't the one being written in. */
 export function earlyDrafts(known: (id: string) => boolean) {
   for (const id of new Set(readEarly().filter(ours).map((e) => e.chat))) if (id !== draftOf && known(id)) void take(id);
@@ -353,6 +369,10 @@ export function putDraft(id: string, text: string, now = false) {
   asks();
   clearTimeout(draftTimer);
   draftTimer = window.setTimeout(flushDrafts, 300);
+}
+/** A chat that is deleted: its words go, whichever tab wrote them (or this one before it was loaded again). */
+export function dropDraft(id: string) {
+  kept(id); putDraft(id, "", true); forgetEarly(id);
 }
 /** What's typed in a chat and not sent: in the box, if it's the one shown there, else its draft. */
 export const unsentIn = (id: string): string => (draftOf === id ? editor.value : waits(id) ? early : draftsPending.get(id) ?? readDrafts()[id] ?? "");
