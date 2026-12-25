@@ -617,6 +617,8 @@ class Picture {
         if (k >= hi) fail("a scope without its \\end{scope}");
         try { this.run(toks, inner, depth, j, k, sdepth + 1); } finally { this.styles = saved; this.ownStyles = own; this.colors = savedColors; }
         i = k + 2;
+      } else if ((name === "label" || name === "nocite") && toks[i]?.t === "g") {
+        this.opts.label?.("\\" + name + "{" + toks[i++].v + "}");
       } else if (name === "tikzset") {
         if (toks[i]?.t !== "g") fail("\\tikzset without its {...}");
         this.options(toks[i].v, st); i++;
@@ -1129,6 +1131,7 @@ class Picture {
       if ((this.nodeText += nb) > TIKZ_LIMITS.NODE_TEXT) fail("node text past " + TIKZ_LIMITS.NODE_TEXT / 1024 + " KiB in a picture");
       if (!this.opts.label) fail("a node's text needs the preview's renderer");
       const r = this.opts.label(ln, { family: st.family });
+      if ((this.nodeText += r.more ?? 0) > TIKZ_LIMITS.NODE_TEXT) fail("node text past " + TIKZ_LIMITS.NODE_TEXT / 1024 + " KiB in a picture");
       // (its HTML metered as it is made, before it is kept: the total never past LABEL_HTML)
       if ((this.labelHtml += utf8Len(r.html)) > TIKZ_LIMITS.LABEL_HTML) fail("node text past " + TIKZ_LIMITS.LABEL_HTML / 2 ** 20 + " MiB of HTML in a picture");
       if (this.trace) this.trace.labelPeak = Math.max(this.trace.labelPeak || 0, this.labelHtml);
@@ -1277,14 +1280,15 @@ class Picture {
       if (!tip) continue;
       const E = start ? tail[0][1] : tail.at(-1).at(-1), at = tail[1] && tangent(tail, start), up = at ? 0 : start && tail.length === 2 && st.arrows.end ? -1 : 1;
       tips.push({ name, start, E, up });
-      // (the line stops at a turned tip's point, inside it: a straight one long enough, or the picture isn't drawn; at a
-      //  see-through one, inside it too where it is straight)
+      // (the line stops inside a turned tip and a see-through one: its end is moved back along its direction there, a curve's
+      //  control points staying, however short it is, as pdflatex's; a turned one isn't drawn where the path has no direction, or where the other
+      //  end's tip has moved the line's end past this one)
       const see = tip !== "bar" && Math.min(st.fop ?? 1, st.dop ?? 1) < 1;
       if (rev || see) {
-        const { back } = tipSize(tip, st.lw), s = SHAFT[tip + (meta ? "" : "0")], b = s[rev ? 2 : 0] + s[rev ? 3 : 1] * st.lw, seg = start ? tail[1] : tail.at(-1), S = start ? seg?.[1] : tail.at(-2)?.at(-1);
-        const short = !at || seg[0] !== "L" || Math.hypot(E[0] - S[0], E[1] - S[1]) < 2 * Math.max(back, b);
-        if (rev && short) fail("a reversed arrow tip (>- or -<) on a curved or very short end isn't drawn by the preview yet");
-        if (!short) ends[start ? Math.max(0, last) : page.length - 1] = [start ? "M" : "L", [E[0] - at[0] * b, E[1] - at[1] * b]];
+        const o = ends.at(-1).at(-1), past = start && at && tail.length === 2 && tail[1][0] === "L" && (o[0] - E[0]) * at[0] + (o[1] - E[1]) * at[1] >= 0;
+        if (rev && (!at || past)) fail("a reversed arrow tip (>- or -<) on a path with no direction or too short for its tips isn't drawn by the preview yet");
+        const s = SHAFT[tip + (meta ? "" : "0")], b = s[rev ? 2 : 0] + s[rev ? 3 : 1] * st.lw, k = start ? Math.max(0, last) : page.length - 1;
+        if (at && !past) ends[k] = Object.assign([...ends[k].slice(0, -1), [E[0] - at[0] * b, E[1] - at[1] * b]], { smooth: ends[k].smooth });
       }
       if (!meta) continue;
       const [ux, uy] = at || [0, up], len = tipGap(tip, meta, st.lw), h = tipSize(tip, st.lw).hw + st.lw / 2;

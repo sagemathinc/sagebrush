@@ -245,7 +245,8 @@ export const LATEX_LAZY_CAPS = {
   //  71,293 / 26,959: Dec 23, turned and stretched nodes, where pos= lies on a path, xcolor's cmyk olive; a node's text
   //  measured and LaTeX's picture environment, moved here from the main group (71,229 / 26,895 measured + 64)
   //  Dec 23: rounded corners, styles with their own tips, labels (75,975 / 29,207 measured + 64)
-  FIGURES: { label: "the LaTeX figures chunk", raw: 76039, gzip: 29271 },
+  //  76,982 / 29,672: Dec 24, \cite, \ref and \label in a picture; reversed tips on curves (76,918 / 29,608 measured + 64)
+  FIGURES: { label: "the LaTeX figures chunk", raw: 76982, gzip: 29672 },
   // (journal classes' front matter: engine/frontmatter.mjs, the worker's, fetched when a document's class is revtex,
   //  aastex or elsarticle; lazy: an article never pays for it. 8,972 / 3,498: Dec 18 2026, the review's third round:
   //  8,908 / 3,434 measured with bun 1.4.4 + 64 (the review's measurements have equalled these))

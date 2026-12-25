@@ -43,8 +43,9 @@ Object.assign(R, {
     if (m === undefined) {
       const t0 = this.nameTaint ?? 0;
       seen.add(key);
+      // (a formula in it: what is shown, not its MathML too)
       let text = "", cycle = false, cut = false;
-      for (const part of L.name.replace(/<[^>]*>/g, "").split(/(\u0001R\d+\u0002)/)) {
+      for (const part of L.name.replace(/<math\b[^]*?<\/math>|<[^>]*>/g, "").split(/(\u0001R\d+\u0002)/)) {
         const k = /^\u0001R(\d+)\u0002$/.exec(part), q = k && this.refs[+k[1]];
         const t = !q ? unesc(part) : q.cmd === "nameref" ? this.nameText(q.key, true, seen) : this.resolveRef(q, true);
         if (t === null) { cycle = true; break; }
