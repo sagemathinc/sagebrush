@@ -1994,7 +1994,14 @@ class QuotientElement:
         return self.__mul__(o)
 
     def __pow__(self, n, mod=None):
-        n = int(n)
+        if type(n) is not int:
+            if n is None or isinstance(n, str) or type(n).__module__ == "_sage_padic":
+                raise TypeError("unsupported operand type(s) for ** or pow(): '%s' and '%s'" % (type(self).__name__, type(n).__name__))
+            try:
+                # (an integral value of any kind; int(n) truncated 1/2 to 0)
+                n = int(_sa().Integer(n))
+            except ValueError:
+                raise TypeError("the exponent %s is not an integer" % (n,)) from None
         if n < 0:
             return (~self) ** (-n)
         f = self._S._f

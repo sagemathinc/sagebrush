@@ -256,7 +256,7 @@ def _refused_exponent(n):
     """True if Sage refuses n as the exponent of a polynomial ("non-integral exponents
     not supported"), False if it takes n (an integer value of another type)."""
     if isinstance(n, _F):
-        return n.denominator != 1
+        return type(n) is _F or n.denominator != 1
     if type(n) is complex:
         return True
     s = _scalar(n)
@@ -1064,7 +1064,7 @@ class PolynomialInexact:
             sage: (1.1*t + 1)^3
             1.3310000000000004*t^3 + 3.630000000000001*t^2 + 3.3000000000000003*t + 1.0
         """
-        if type(n).__name__ == "Expression" or not (isinstance(n, int) or type(n).__name__ == "Integer" or (isinstance(n, _F) and n.denominator == 1)):
+        if type(n).__name__ == "Expression" or not (isinstance(n, int) or type(n).__name__ == "Integer" or (isinstance(n, _F) and type(n) is not _F and n.denominator == 1)):
             if _refused_exponent(n):
                 raise TypeError("non-integral exponents not supported")
             # (Sage takes an integer value of another type: RR(2), SR(2), Mod(2, 5))
