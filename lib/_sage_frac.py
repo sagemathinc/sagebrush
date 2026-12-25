@@ -482,6 +482,8 @@ def _fraction_polynomial(R, x):
         5*s
         sage: g = RR['s'].fraction_field().gen(); QQ['s'](g/2), GF(5)['s'](2*g + 1)
         (1/2*s, 2*s + 1)
+        sage: F = g.parent(); QQ['s'](F(1, 2)), ZZ['s'](F(4*g + 6)/F(2))
+        (1/2, 2*s + 3)
         sage: GF(5)['s'](g/2)
         Traceback (most recent call last):
         ...
@@ -506,6 +508,8 @@ def _fraction_polynomial(R, x):
         if whole and num.degree() <= 0:
             return R(num[0].lift())
         raise ValueError("%r is not a constant" % (x,)) if B is _sa().ZZ or B is A else refused
+    if not whole and den.degree() == 0 and type(A).__name__ in ("_RealField", "RealField_"):
+        num, whole = num * (A(1) / den[0]), True
     if not whole:
         raise refused
     kind = type(num).__name__

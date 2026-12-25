@@ -1,0 +1,56 @@
+Power Series Ring in s over Rational Field | 0
+    ['0 in Univariate Polynomial Ring in s over Integer Ring', '0 in Univariate Polynomial Ring in s over Rational Field', '0 in Univariate Polynomial Ring in s over Finite Field of size 7', '0 in Univariate Polynomial Ring in s over Ring of integers modulo 8', '0 in Univariate Polynomial Ring in s over Finite Field in b of size 5^2', '0 in Univariate Polynomial Ring in s over Number Field in a with defining polynomial x^2 + 5']
+Power Series Ring in s over Rational Field | 3
+    ['3 in Univariate Polynomial Ring in s over Integer Ring', '3 in Univariate Polynomial Ring in s over Rational Field', '3 in Univariate Polynomial Ring in s over Finite Field of size 7', '3 in Univariate Polynomial Ring in s over Ring of integers modulo 8', '3 in Univariate Polynomial Ring in s over Finite Field in b of size 5^2', '3 in Univariate Polynomial Ring in s over Number Field in a with defining polynomial x^2 + 5']
+Power Series Ring in s over Rational Field | s
+    ['s in Univariate Polynomial Ring in s over Integer Ring', 's in Univariate Polynomial Ring in s over Rational Field', 's in Univariate Polynomial Ring in s over Finite Field of size 7', 's in Univariate Polynomial Ring in s over Ring of integers modulo 8', 's in Univariate Polynomial Ring in s over Finite Field in b of size 5^2', 's in Univariate Polynomial Ring in s over Number Field in a with defining polynomial x^2 + 5']
+Power Series Ring in s over Rational Field | 1 + s^2
+    ['s^2 + 1 in Univariate Polynomial Ring in s over Integer Ring', 's^2 + 1 in Univariate Polynomial Ring in s over Rational Field', 's^2 + 1 in Univariate Polynomial Ring in s over Finite Field of size 7', 's^2 + 1 in Univariate Polynomial Ring in s over Ring of integers modulo 8', 's^2 + 1 in Univariate Polynomial Ring in s over Finite Field in b of size 5^2', 's^2 + 1 in Univariate Polynomial Ring in s over Number Field in a with defining polynomial x^2 + 5']
+Power Series Ring in s over Rational Field | 3 + s + O(s^4)
+    ['s + 3 in Univariate Polynomial Ring in s over Integer Ring', 's + 3 in Univariate Polynomial Ring in s over Rational Field', 's + 3 in Univariate Polynomial Ring in s over Finite Field of size 7', 's + 3 in Univariate Polynomial Ring in s over Ring of integers modulo 8', 's + 3 in Univariate Polynomial Ring in s over Finite Field in b of size 5^2', 's + 3 in Univariate Polynomial Ring in s over Number Field in a with defining polynomial x^2 + 5']
+Power Series Ring in t over Finite Field of size 7 | 0
+    ['0 in Univariate Polynomial Ring in s over Integer Ring', '0 in Univariate Polynomial Ring in s over Rational Field', '0 in Univariate Polynomial Ring in s over Finite Field of size 7', '0 in Univariate Polynomial Ring in s over Ring of integers modulo 8', '0 in Univariate Polynomial Ring in s over Finite Field in b of size 5^2', '0 in Univariate Polynomial Ring in s over Number Field in a with defining polynomial x^2 + 5']
+Power Series Ring in t over Finite Field of size 7 | 3
+    ['3 in Univariate Polynomial Ring in s over Integer Ring', '3 in Univariate Polynomial Ring in s over Rational Field', '3 in Univariate Polynomial Ring in s over Finite Field of size 7', '3 in Univariate Polynomial Ring in s over Ring of integers modulo 8', 'TypeError', '3 in Univariate Polynomial Ring in s over Number Field in a with defining polynomial x^2 + 5']
+Power Series Ring in t over Finite Field of size 7 | t
+    ['s in Univariate Polynomial Ring in s over Integer Ring', 's in Univariate Polynomial Ring in s over Rational Field', 's in Univariate Polynomial Ring in s over Finite Field of size 7', 's in Univariate Polynomial Ring in s over Ring of integers modulo 8', 'TypeError', 's in Univariate Polynomial Ring in s over Number Field in a with defining polynomial x^2 + 5']
+Power Series Ring in t over Finite Field of size 7 | 1 + t^2
+    ['s^2 + 1 in Univariate Polynomial Ring in s over Integer Ring', 's^2 + 1 in Univariate Polynomial Ring in s over Rational Field', 's^2 + 1 in Univariate Polynomial Ring in s over Finite Field of size 7', 's^2 + 1 in Univariate Polynomial Ring in s over Ring of integers modulo 8', 'TypeError', 's^2 + 1 in Univariate Polynomial Ring in s over Number Field in a with defining polynomial x^2 + 5']
+Power Series Ring in t over Finite Field of size 7 | 3 + t + O(t^4)
+    ['s + 3 in Univariate Polynomial Ring in s over Integer Ring', 's + 3 in Univariate Polynomial Ring in s over Rational Field', 's + 3 in Univariate Polynomial Ring in s over Finite Field of size 7', 's + 3 in Univariate Polynomial Ring in s over Ring of integers modulo 8', 'TypeError', 's + 3 in Univariate Polynomial Ring in s over Number Field in a with defining polynomial x^2 + 5']
+Laurent Series Ring in s over Rational Field | 0
+    ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+Laurent Series Ring in s over Rational Field | 3
+    ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+Laurent Series Ring in s over Rational Field | s
+    ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+Laurent Series Ring in s over Rational Field | 1 + s^2
+    ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+Laurent Series Ring in s over Rational Field | 3 + s + O(s^4)
+    ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+Laurent Series Ring in t over Finite Field of size 7 | 0
+    ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+Laurent Series Ring in t over Finite Field of size 7 | 3
+    ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+Laurent Series Ring in t over Finite Field of size 7 | t
+    ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+Laurent Series Ring in t over Finite Field of size 7 | 1 + t^2
+    ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+Laurent Series Ring in t over Finite Field of size 7 | 3 + t + O(t^4)
+    ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+Integer Ring | ['2*s in Laurent Series Ring in s over Rational Field', 's^2 in Laurent Series Ring in s over Rational Field', '0 in Laurent Series Ring in s over Rational Field', '1 in Integer Ring']
+Integer Ring | ['2*s in Power Series Ring in s over Rational Field', 's^2 in Power Series Ring in s over Rational Field', '0 in Power Series Ring in s over Rational Field', '1 in Integer Ring']
+Rational Field | ['2*s in Laurent Series Ring in s over Rational Field', 's^2 in Laurent Series Ring in s over Rational Field', '0 in Laurent Series Ring in s over Rational Field', '1 in Integer Ring']
+Rational Field | ['2*s in Power Series Ring in s over Rational Field', 's^2 in Power Series Ring in s over Rational Field', '0 in Power Series Ring in s over Rational Field', '1 in Integer Ring']
+Finite Field of size 7 | ['TypeError', 'TypeError', 'TypeError', '0 in Integer Ring']
+Finite Field of size 7 | ['TypeError', 'TypeError', 'TypeError', '0 in Integer Ring']
+Number Field in a with defining polynomial x^2 + 5 | ['2*s in Laurent Series Ring in s over Number Field in a with defining polynomial x^2 + 5', 's^2 in Laurent Series Ring in s over Number Field in a with defining polynomial x^2 + 5', '0 in Laurent Series Ring in s over Number Field in a with defining polynomial x^2 + 5', '1 in Integer Ring']
+Number Field in a with defining polynomial x^2 + 5 | ['2*s in Power Series Ring in s over Number Field in a with defining polynomial x^2 + 5', 's^2 in Power Series Ring in s over Number Field in a with defining polynomial x^2 + 5', '0 in Power Series Ring in s over Number Field in a with defining polynomial x^2 + 5', '1 in Integer Ring']
+Real Field with 53 bits of precision | ['TypeError', '1/2 in Univariate Polynomial Ring in s over Rational Field', 'TypeError', 'TypeError', 'TypeError', '1/2 in Univariate Polynomial Ring in s over Number Field in a with defining polynomial x^2 + 5']
+Real Field with 53 bits of precision | ['2*s + 3 in Univariate Polynomial Ring in s over Integer Ring', '2*s + 3 in Univariate Polynomial Ring in s over Rational Field', '2*s + 3 in Univariate Polynomial Ring in s over Finite Field of size 7', '2*s + 3 in Univariate Polynomial Ring in s over Ring of integers modulo 8', 'TypeError', '2*s + 3 in Univariate Polynomial Ring in s over Number Field in a with defining polynomial x^2 + 5']
+Real Field with 53 bits of precision | ['2*s^2 - 2 in Univariate Polynomial Ring in s over Integer Ring', '2*s^2 - 2 in Univariate Polynomial Ring in s over Rational Field', '2*s^2 + 5 in Univariate Polynomial Ring in s over Finite Field of size 7', '2*s^2 + 6 in Univariate Polynomial Ring in s over Ring of integers modulo 8', 'TypeError', '2*s^2 - 2 in Univariate Polynomial Ring in s over Number Field in a with defining polynomial x^2 + 5']
+Real Field with 53 bits of precision | ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+Real Field with 100 bits of precision | ['TypeError', '1/2 in Univariate Polynomial Ring in s over Rational Field', 'TypeError', 'TypeError', 'TypeError', '1/2 in Univariate Polynomial Ring in s over Number Field in a with defining polynomial x^2 + 5']
+Real Field with 100 bits of precision | ['2*s + 3 in Univariate Polynomial Ring in s over Integer Ring', '2*s + 3 in Univariate Polynomial Ring in s over Rational Field', '2*s + 3 in Univariate Polynomial Ring in s over Finite Field of size 7', '2*s + 3 in Univariate Polynomial Ring in s over Ring of integers modulo 8', 'TypeError', '2*s + 3 in Univariate Polynomial Ring in s over Number Field in a with defining polynomial x^2 + 5']
+Real Field with 100 bits of precision | ['2*s^2 - 2 in Univariate Polynomial Ring in s over Integer Ring', '2*s^2 - 2 in Univariate Polynomial Ring in s over Rational Field', '2*s^2 + 5 in Univariate Polynomial Ring in s over Finite Field of size 7', '2*s^2 + 6 in Univariate Polynomial Ring in s over Ring of integers modulo 8', 'TypeError', '2*s^2 - 2 in Univariate Polynomial Ring in s over Number Field in a with defining polynomial x^2 + 5']
+Real Field with 100 bits of precision | ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
