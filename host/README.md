@@ -89,6 +89,7 @@ conversations themselves, and their verbs, are in `src/chats/` and `src/verbs/ch
 | `src/tools/` | the agents' tools over MCP: the table, the loopback endpoint (a conversation's own token), the MCP server the agents start, how each program is told, `ask_person` ([docs/tools.md](docs/tools.md)) |
 | `src/agents/accounts.ts` | which subscription a turn runs on: the pool (`src/pool.ts`), sticky per conversation, a limited one left for another; adding, signing out and removing sign-ins |
 | `src/verbs/accounts.ts` | `accounts.list`, `accounts.add`, `accounts.signout`, `accounts.remove`, and the `accounts.changed` notification: never a credential, a folder or a program's output |
+| `src/drive/`, `src/verbs/drive.ts` | the host's folder saved to the person's cloud, encrypted, off until they turn it on ([docs/drive.md](docs/drive.md)) |
 | `src/main.ts` | `sagebrush host` assembled: transport, verbs, conversations, tools; the pairing link (in the fragment) in its own terminal |
 | `test/stubs/` | stand-in programs (no model) for the suites |
 
