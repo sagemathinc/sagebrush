@@ -1,0 +1,37 @@
+{
+ "lib/_sage_sumrange.py ::  :: MAX_ALL_BITS = 10**8 # all terms together [107] #0": {
+  "class": "none",
+  "owner": "Sage-mode symbolic sums",
+  "reason": "how many terms, or how many bits, are added one by one; past it the sum goes to its closed form or stays a sum, so nothing is refused"
+ },
+ "lib/_sage_sumrange.py ::  :: MAX_BITS = 10**7 # one number [107] #0": {
+  "class": "none",
+  "owner": "Sage-mode symbolic sums",
+  "reason": "how many terms, or how many bits, are added one by one; past it the sum goes to its closed form or stays a sum, so nothing is refused"
+ },
+ "lib/_sage_sumrange.py ::  :: MAX_POINTS = 10000 # [106] #0": {
+  "class": "none",
+  "owner": "Sage-mode symbolic sums",
+  "reason": "how many terms, or how many bits, are added one by one; past it the sum goes to its closed form or stays a sum, so nothing is refused"
+ },
+ "lib/_sage_sumrange.py ::  :: _NOT_KNOWN = (TypeError, ValueError, ArithmeticError, NotImplementedError) #0": {
+  "class": "none",
+  "owner": "Sage-mode symbolic sums",
+  "reason": "the exceptions read as 'no answer from this way'; the next way is tried"
+ },
+ "lib/_sage_sumrange.py :: _add_up :: if bits > MAX_ALL_BITS: #0": {
+  "class": "none",
+  "owner": "Sage-mode symbolic sums",
+  "reason": "how many terms, or how many bits, are added one by one; past it the sum goes to its closed form or stays a sum, so nothing is refused"
+ },
+ "lib/_sage_sumrange.py :: _guard :: if size > MAX_BITS: #0": {
+  "class": "none",
+  "owner": "Sage-mode symbolic sums",
+  "reason": "how many terms, or how many bits, are added one by one; past it the sum goes to its closed form or stays a sum, so nothing is refused"
+ },
+ "lib/_sage_sumrange.py :: sum_range :: if count <= MAX_POINTS: #0": {
+  "class": "none",
+  "owner": "Sage-mode symbolic sums",
+  "reason": "how many terms, or how many bits, are added one by one; past it the sum goes to its closed form or stays a sum, so nothing is refused"
+ }
+}

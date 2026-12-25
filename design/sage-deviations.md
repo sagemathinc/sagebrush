@@ -1277,3 +1277,23 @@ and not in others: with `assume(x < 0)` it has `sqrt(x^2)` right, `-x`, and `sqr
 An expression that nothing is assumed of counts as positive in both: `sqrt(x^2)` is `x`.
 
 Pinned by `test/sage-deviations.test.ts`.
+
+## The range of a symbolic sum
+
+`sum(f, k, a, b)` and `symbolic_sum` add `f` at $k = a, a+1, \ldots$ up to $b$, and an empty range gives 0. Sage 10.10
+does the same for almost every range. In the cases below it stops with an internal message of its computer algebra system or
+asks for an assumption, and Sagebrush gives the value, or names the reason.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `sum(k^k, k, 0, 3)` | `RuntimeError` (`0^0`) | `33`: `0^0` is 1, as `SR(0)^0` is in Sage |
+| `sum(2^k, k, -oo, 0)` | `ValueError`, asks for an assumption | `2` |
+| `sum(1/k^2, k, -oo, -1)` | `ValueError`, asks for an assumption | `1/6*pi^2` |
+| `sum(k, k, 1, (sqrt(2)+1)*(sqrt(2)-1))` | `RuntimeError`: the lower bound is greater than the upper | `1`: the upper end is 1 |
+| `sum(1/k, k, -1, 1)` | `RuntimeError` | `ValueError: the summand has no value at k = 0, which lies in the range` |
+| `sum(k, k, 1, I)` | `RuntimeError` | `ValueError: the distance between the ends of the sum must be real` |
+| `sum(I, k, 1, oo)` | `RuntimeError` | `ValueError: Sum is divergent.` |
+| `sum(n, k, 1, oo)` | `ValueError`, asks for an assumption | `ValueError: the sign of n must be known for a sum without end; use assume()` |
+
+A sum of a few fractions is left as they are added: `sum(1/k, k, n, n + 2)` is `1/(n + 2) + 1/(n + 1) + 1/n`, where Sage
+puts them over one denominator. The values are equal. Pinned in `test/sage-sum-range.test.ts`.
