@@ -175,7 +175,7 @@ export function bibNames(texts: string[]): string[] {
 /** natbib's part in a .bbl, as far as the texts show it: null without natbib, else the style their \bibliographystyle names
  * and whether natbib is to cite by number (its options, the class's, the class). Only the first render's: what that render
  * found (Cited's `nat`: the commands that ran, macros included) is used after it, inputs.ts renderInputs. */
-export function natGuess(texts: string[]): { style: string; numbers: boolean } | null {
+export function natGuess(texts: string[]): NonNullable<Cited["nat"]> | null {
   let style = "", nat = false, opt = "";
   // (each pattern's gaps bounded: this runs on whatever text is there)
   for (const t of texts.map((x) => uncomment(x).replace(/\\verb\*?([^A-Za-z\s*])[^\n]{0,300}?\1/g, ""))) {

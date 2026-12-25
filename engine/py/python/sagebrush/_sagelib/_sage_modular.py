@@ -1,12 +1,13 @@
 """Sage's modular forms and elliptic curves over Sagebrush's engines.
 
-ModularSymbols, CuspForms, ModularForms, Gamma0, DirichletGroup and
+ModularSymbols, CuspForms, ModularForms, Gamma0 and
 EllipticCurve, with Sage's names and printed forms, computed by the Rust
 engines (sagebrush.modsym, .mf, .ap; WebAssembly in the browser).  Hecke
 polynomials are exact and proven (the engine checks a coefficient bound).
 """
 
 import re as _re
+import sys as _sys
 from _sagebrush_lib import mf as _mf, ap as _ap
 from _sagebrush_lib._engine import call as _call
 from _sage_poly import _poly_repr
@@ -23,9 +24,9 @@ def _lcm(a, b):
 
 
 def _factor(n):
-    if n >> 34:  # (trial division would take seconds, then years)
-        from sage_all import factor
-        return [(int(p), int(e)) for p, e in factor(n)]
+    if n > 10 ** 6:  # (trial division would take seconds, then years)
+        from _sage_ff import _factor_int
+        return _factor_int(n)
     f, p = [], 2
     while p * p <= n:
         if n % p == 0:
@@ -48,6 +49,13 @@ def _phi(n):
 
 
 # ------------------------------------------------------------------ printing
+
+def _check_list(n, count, what):
+    """_sage_ff._check_residue_list, not loaded for a list of a few pages."""
+    if count > 4096:
+        from _sage_ff import _check_residue_list
+        _check_residue_list(n, count, what)
+
 
 def _cyclotomic(m):
     """The coefficients of the m-th cyclotomic polynomial (constant first)."""
@@ -298,6 +306,13 @@ def _ring_key(R):
     return (repr(R), names)
 
 
+def _char_key(chi):
+    """A character's values, for the equality of its spaces and forms: Sage's
+    spaces of one character with values given in Q(zeta_4) and in Q(zeta_6)
+    are equal, though the characters have no common parent."""
+    return chi and chi._embedded_phases()
+
+
 def _field_order(chi):
     """The cyclotomic field of a character's spaces, as Sage's
     minimize_base_ring picks it: the group's Q(zeta_lambda) if that is
@@ -306,14 +321,14 @@ def _field_order(chi):
     m = chi.order() if chi is not None else 1
     if m <= 2:
         return 1
-    lam = chi.parent()._zeta_order()
-    return lam if _phi(lam) == _phi(m) else m
+    n = chi.parent()._field()
+    return n if _phi(n) == _phi(m) else m
 
 
 def _character_ring(chi):
     m = _field_order(chi)
-    if m > 2 and (chi._G._custom_field() or m == chi._G._field):
-        return chi._G.base_ring()
+    if m > 2 and (chi.parent()._custom_field() or m == chi.parent()._field()):
+        return chi.parent().base_ring()
     return _space_base_ring(m)
 
 
@@ -656,6 +671,7 @@ class _Gamma1:
                 return 0
             raise NotImplementedError("Gamma1 cusp forms of weight one")
         if self._N <= 4:
+            from _sage_dirichlet import DirichletGroup
             return sum(_dims(self._N, k, c)["cusp"] for c in DirichletGroup(self._N))
         # Riemann-Roch, all cusps regular for N >= 5.
         return (k - 1) * (self.genus() - 1) + (k - 2) * self.ncusps() // 2
@@ -854,551 +870,6 @@ def _unit_gens(N):
     return gens
 
 
-def _orbit_exponents(m, lam):
-    """Units modulo m, in the integer set traversal order seen in Sage 10.10.
-
-    The JS runtime visits sets in insertion order. For these small positive
-    hashes use CPython's set slots, including its linear and perturbed probes.
-    """
-    from _sage_modsym import _Charge, _reserve
-    count = _phi(m)
-    _reserve(_Charge("Dirichlet character orbit"), count * 8, m.bit_length())
-    # Reduce the group's automorphisms modulo the character order.
-    # The first lift of a residue need not be the residue itself.
-    mask, slots, seen = 7, {}, set()
-
-    def insert(a):
-        i, h = a & mask, a
-        while i in slots:
-            if i + 9 <= mask:
-                free = next((j for j in range(i + 1, i + 10) if j not in slots), None)
-                if free is not None:
-                    i = free
-                    break
-            h >>= 5
-            i = (5 * i + 1 + h) & mask
-        slots[i] = a
-
-    for u in range(1, lam + 1):
-        a = u % m
-        if a in seen or _gcd(u, lam) != 1:
-            continue
-        seen.add(a)
-        insert(a)
-        if len(slots) * 5 >= mask * 3:
-            # Reinsert in slot order on growth, as for a CPython set.
-            old, slots = slots, {}
-            mask = (4 if len(old) <= 50000 else 2) * (mask + 1) - 1
-            for i in sorted(old):
-                insert(old[i])
-        if len(seen) == count:
-            break
-    return [slots[i] for i in sorted(slots)]
-
-
-class DirichletCharacter:
-    """A Dirichlet character mod N, by its values zeta_lambda^e_i on Sage's
-    generators of (Z/N)^* (lambda the exponent of the group).
-
-    EXAMPLES::
-
-        sage: chi = DirichletGroup(7).gen(); chi
-        Dirichlet character modulo 7 of conductor 7 mapping 3 |--> zeta6
-        sage: chi.order(), chi.conductor(), chi.is_odd()
-        (6, 7, True)
-    """
-
-    def __init__(self, group, exps):
-        self._G = group
-        self._e = tuple(int(x) % group._lam for x in exps)
-
-    def parent(self):
-        """The Dirichlet group of the character.
-
-        EXAMPLES::
-
-            sage: DirichletGroup(7).gen().parent()
-            Group of Dirichlet characters modulo 7 with values in Cyclotomic Field of order 6 and degree 2
-        """
-        return self._G
-
-    def modulus(self):
-        """The modulus.
-
-        EXAMPLES::
-
-            sage: DirichletGroup(7).gen().modulus()
-            7
-        """
-        return self._G._N
-
-    def _sagebrush_chi(self):
-        return [self._G._lam, [g for g, _ in self._G._gens], list(self._e)]
-
-    def order(self):
-        """The order of the character.
-
-        EXAMPLES::
-
-            sage: [chi.order() for chi in DirichletGroup(7)]
-            [1, 6, 3, 2, 3, 6]
-        """
-        lam = self._G._lam
-        g = lam
-        for e in self._e:
-            g = _gcd(g, e)
-        return lam // g
-
-    def conductor(self):
-        """The conductor: the least modulus the character is induced from.
-
-        EXAMPLES::
-
-            sage: [chi.conductor() for chi in DirichletGroup(12)]
-            [1, 4, 3, 12]
-        """
-        if self.order() == 1:
-            return 1
-        return _mf.dims(self._G._N, 2, self)["conductor"]
-
-    def is_trivial(self):
-        """Whether the character is trivial.
-
-        EXAMPLES::
-
-            sage: [chi.is_trivial() for chi in DirichletGroup(5)]
-            [True, False, False, False]
-        """
-        return self.order() == 1
-
-    def _log(self, a):
-        """The exponents of a in the generators."""
-        N = self._G._N
-        a %= N
-        if _gcd(a, N) != 1:
-            return None
-        out = []
-        for (g, order), (p, e) in zip(self._G._gens, self._G._gen_primes):
-            q = p ** e
-            # the component of a at the prime power q of this generator
-            if p == 2 and e >= 3 and g % q == q - 1:
-                out.append(0 if a % 4 == 1 else 1)
-                continue
-            target = a % q
-            if p == 2 and e >= 3:
-                target = target if target % 4 == 1 else (-target) % q
-            x, k = 1, 0
-            gq = g % q
-            while x != target:
-                x = x * gq % q
-                k += 1
-                if k > order:
-                    raise ValueError("discrete log failed")
-            out.append(k)
-        return out
-
-    def __call__(self, a):
-        """The value chi(a) in the base ring (0 if gcd(a, N) > 1).
-
-        EXAMPLES::
-
-            sage: chi = DirichletGroup(5).gen()
-            sage: [chi(a) for a in range(5)]
-            [0, 1, zeta4, -zeta4, -1]
-        """
-        j = self._exponent(a)
-        return self._G.base_ring()(0) if j is None else self._G._power(j)
-
-    def _exponent(self, a):
-        k = self._log(int(a))
-        if k is not None:
-            return sum(e * t for e, t in zip(self._e, k)) % self._G._lam
-        return None
-
-    def _space_root(self):
-        """Image of the engine's primitive root of order self.order()."""
-        m = self.order()
-        if self._G._custom_field() or _field_order(self) == self._G._field:
-            return self._G._power(self._G._lam // m)
-        return _character_ring(self).gen()
-
-    def _space_value(self, a):
-        """Evaluate in the space's possibly smaller coefficient field."""
-        j = self._exponent(a)
-        if j is None:
-            return 0
-        if self.order() <= 2:
-            return 1 if j == 0 else -1
-        return self._space_root() ** (j * self.order() // self._G._lam)
-
-    def values(self):
-        """The values chi(0), ..., chi(N - 1).
-
-        EXAMPLES::
-
-            sage: DirichletGroup(5).gen().values()
-            [0, 1, zeta4, -zeta4, -1]
-        """
-        return [self(a) for a in range(self.modulus())]
-
-    def is_even(self):
-        """Whether chi(-1) = 1.
-
-        EXAMPLES::
-
-            sage: [chi.is_even() for chi in DirichletGroup(5)]
-            [True, False, True, False]
-        """
-        return self._exponent(-1) == 0
-
-    def is_odd(self):
-        """Whether chi(-1) = -1.
-
-        EXAMPLES::
-
-            sage: [chi.is_odd() for chi in DirichletGroup(5)]
-            [False, True, False, True]
-        """
-        return not self.is_even()
-
-    def __mul__(self, other):
-        if not isinstance(other, DirichletCharacter):
-            return NotImplemented
-        if self.modulus() != other.modulus():
-            raise NotImplementedError("multiplying characters of different moduli")
-        # Exponents are relative to the canonical root, independent of
-        # the chosen generator. Use a parent containing both images.
-        for G in (self._G, other._G):
-            if G._order % self.order() == G._order % other.order() == 0:
-                if self._G._compatible(other._G):
-                    return DirichletCharacter(G, [a + b for a, b in zip(self._e, other._e)])
-        raise NotImplementedError("no common character value group")
-
-    def __pow__(self, n):
-        return DirichletCharacter(self._G, [a * int(n) for a in self._e])
-
-    def __invert__(self):
-        return self ** -1
-
-    def __eq__(self, other):
-        # The generator exponents use the unit group exponent even when
-        # decomposition retains a larger field of values.
-        return (isinstance(other, DirichletCharacter) and other.modulus() == self.modulus()
-                and other._e == self._e and (self.order() <= 2 or self._G._compatible(other._G)))
-
-    def __hash__(self):
-        return hash(("chi", self._G._N, self._e))
-
-    def galois_orbit(self, sort=True):
-        """Conjugates under the units modulo the character order."""
-        m = self.order()
-        orbit = [self ** a for a in _orbit_exponents(m, self._G._order)]
-        if sort:
-            orbit.sort(key=self._G._orbit_key)
-        return orbit
-
-    def _values_repr(self, m=None):
-        """The values on the generators, in Q(zeta_m) (the group's field
-        by default)."""
-        lam = self._G._lam
-        if m is None or (m > 2 and (self._G._custom_field() or m == self._G._field)):
-            return [repr(self._G._power(e)) for e in self._e]
-        return [repr(_Cyc.zeta_power(m, e * m // lam)) if m > 2 else repr((-1) ** (e * 2 // lam) if lam > 1 else 1)
-                for e in self._e]
-
-    def __repr__(self):
-        vals = self._values_repr()
-        maps = ", ".join("%d |--> %s" % (g, v) for (g, _), v in zip(self._G._gens, vals))
-        if not maps:  # (modulus 1 or 2: no generators, and Sage says no "mapping")
-            return "Dirichlet character modulo %d of conductor %d" % (self._G._N, self.conductor())
-        return "Dirichlet character modulo %d of conductor %d mapping %s" % (self._G._N, self.conductor(), maps)
-
-
-def _dirichlet_root(K, w):
-    """A generator of the w roots of unity in K, in Sage's orientation."""
-    n = getattr(K, "_cyclotomic_order", None)
-    a = K.gen()
-    if n:
-        return a if n == w else -a ** ((n + 1) // 2)
-    # A cyclotomic defining polynomial can have an arbitrary generator
-    # name. For the trace-zero quadratic model of Q(sqrt(-3)), Sage
-    # chooses the sixth root with negative generator coefficient.
-    if a ** w == 1 and all(a ** (w // p) != 1 for p, _ in _factor(w)):
-        return a
-    if w == 6 and K.degree() == 2:
-        if a ** 2 + a + 1 == 0:
-            return a + 1
-        roots = K["t"](_cyclotomic(w)).roots(multiplicities=False)
-        return min(roots, key=lambda r: r.list()[1])
-    raise NotImplementedError("choice of a primitive root of unity in %r" % K)
-
-
-class DirichletGroup:
-    """The Dirichlet characters mod N with values in a specified field.
-
-    EXAMPLES::
-
-        sage: G = DirichletGroup(12); G
-        Group of Dirichlet characters modulo 12 with values in Cyclotomic Field of order 2 and degree 1
-        sage: G.order(), G.ngens()
-        (4, 2)
-    """
-
-    def __init__(self, N, base_ring=None, zeta=None):
-        from sage_all import ZZ, QQ, Infinity
-        self._N = N = int(ZZ(N))
-        if N <= 0:
-            raise ValueError("modulus should be positive")
-        self._gens = _unit_gens(N) if N > 2 else []
-        self._gen_primes = []
-        for p, e in _factor(N):
-            k = 0 if (p == 2 and e == 1) else (1 if (p != 2 or e == 2) else 2)
-            self._gen_primes += [(p, e)] * k
-        lam = 1
-        for _, o in self._gens:
-            lam = _lcm(lam, o)
-        # Keep the engine's exponent denominator even when the field
-        # restricts the image or the supplied root has a larger order.
-        self._lam = lam
-        self._base = base_ring
-        self._explicit = zeta is not None
-        self._field = lam
-        self._order = lam
-        self._step = 1
-        if base_ring is None:
-            if self._explicit:
-                raise ValueError("specify a base ring with zeta")
-        else:
-            from _sage_nf import NumberField_absolute
-            K = base_ring
-            if K is QQ:
-                w = 2
-            elif isinstance(K, NumberField_absolute):
-                n = getattr(K, "_cyclotomic_order", None)
-                w = _lcm(2, n) if n else K.number_of_roots_of_unity()
-                self._field = n or w
-            else:
-                raise NotImplementedError("Dirichlet characters over %r" % K)
-            h = _gcd(lam, w)
-            self._order = h
-            self._root = K(1 if h == 1 else -1) if h <= 2 else _dirichlet_root(K, w) ** (w // h)
-            self._image_order = h
-            if self._explicit:
-                z = K(zeta)
-                self._zeta = z
-                if K is QQ:
-                    self._order = 1 if z == 1 else 2 if z == -1 else Infinity
-                else:
-                    self._order = z.multiplicative_order()
-                if self._order is Infinity:
-                    # Sage allows the parent but cannot enumerate characters.
-                    self._orders = None
-                    return
-                # Express the root on the accessible subgroup in canonical
-                # coordinates, so products and Hecke operators see its sign.
-                d = _gcd(lam, self._order)
-                t = z ** (self._order // d)
-                self._step = next(j for j in range(1, d + 1) if self._root ** (j * (h // d)) == t)
-        self._orders = [_gcd(o, self._order) for _, o in self._gens]
-
-    def _image_orders(self):
-        if self._orders is None:
-            raise TypeError("unable to coerce <class 'sage.rings.infinity.PlusInfinity'> to an integer")
-        return self._orders
-
-    def base_ring(self):
-        """Field of the character values."""
-        if self._base is None:
-            from sage_all import CyclotomicField
-            from _sage_modsym import _Charge, _reserve
-            _reserve(_Charge("Dirichlet group root of unity"), 4 * self._field, self._field.bit_length(), False)
-            self._base = CyclotomicField(self._field)
-            self._root = self._base.gen()
-            self._image_order = self._lam
-        return self._base
-
-    def _custom_field(self):
-        from sage_all import QQ
-        return self._base is not None and self._base is not QQ and not hasattr(self._base, "_cyclotomic_order")
-
-    def _compatible(self, other):
-        return (not self._custom_field() and not other._custom_field()) or self._base == other._base
-
-    def _power(self, e):
-        K = self.base_ring()
-        e %= self._lam
-        # In a cyclotomic power basis reduce the monomial directly.
-        n = getattr(K, "_cyclotomic_order", None)
-        if n and n % self._image_order == 0:
-            return K(_Cyc.zeta_power(n, e * n // self._lam).c)
-        return self._root ** (e * self._image_order // self._lam)
-
-    def _zeta_order(self):
-        return self._field
-
-    def unit_gens(self):
-        """The generators of the units modulo N used to specify characters."""
-        from sage_all import Mod
-        return tuple(Mod(g, self._N) for g, _ in self._gens)
-
-    def zeta_order(self):
-        """The order of the chosen generator of character values."""
-        return self._order
-
-    def zeta(self):
-        """The chosen primitive root of unity for character values."""
-        if self._explicit:
-            return self._zeta
-        self.base_ring()
-        return self._root
-
-    def decomposition(self):
-        """Prime-power factors, retaining the original field of values."""
-        return _Basis(DirichletGroup(p ** e, self.base_ring()) for p, e in _factor(self._N))
-
-    def __repr__(self):
-        field = ("Cyclotomic Field of order %d and degree %d" % (self._field, _phi(self._field))
-                 if self._base is None else repr(self._base))
-        if self._explicit:
-            field = "the group of order %s generated by %s in %s" % (self._order, self._zeta, field)
-        return "Group of Dirichlet characters modulo %d with values in %s" % (self._N, field)
-
-    def __eq__(self, other):
-        return (isinstance(other, DirichletGroup) and self._N == other._N
-                and self._explicit == other._explicit and self.base_ring() == other.base_ring()
-                and (not self._explicit or self._zeta == other._zeta))
-
-    def __hash__(self):
-        return hash(("DirichletGroup", self._N))
-
-    def modulus(self):
-        """The modulus N.
-
-        EXAMPLES::
-
-            sage: DirichletGroup(35).modulus()
-            35
-        """
-        return self._N
-
-    def order(self):
-        """The number of characters mod N.
-
-        EXAMPLES::
-
-            sage: DirichletGroup(35).order()
-            24
-        """
-        size = 1
-        for o in self._image_orders():
-            size *= o
-        return size
-
-    def __len__(self):
-        return self.order()
-
-    def ngens(self):
-        """The number of generators.
-
-        EXAMPLES::
-
-            sage: DirichletGroup(35).ngens()
-            2
-        """
-        return len(self._gens)
-
-    def gen(self, i=0):
-        """The i-th generator (Sage's choice: one per cyclic factor of (Z/N)^*).
-
-        EXAMPLES::
-
-            sage: DirichletGroup(35).gen(0)
-            Dirichlet character modulo 35 of conductor 5 mapping 22 |--> zeta12^3, 31 |--> 1
-            sage: DirichletGroup(35).gen(1)
-            Dirichlet character modulo 35 of conductor 7 mapping 22 |--> 1, 31 |--> zeta12^2
-        """
-        e = [0] * len(self._gens)
-        e[i] = self._step * (self._lam // self._image_orders()[i])
-        return DirichletCharacter(self, e)
-
-    def gens(self):
-        """The generators.
-
-        EXAMPLES::
-
-            sage: DirichletGroup(12).gens()
-            (Dirichlet character modulo 12 of conductor 4 mapping 7 |--> -1, 5 |--> 1, Dirichlet character modulo 12 of conductor 3 mapping 7 |--> 1, 5 |--> -1)
-        """
-        return tuple(self.gen(i) for i in range(len(self._gens)))
-
-    def __iter__(self):
-        # the first generator varies fastest, as Sage lists them
-        orders = self._image_orders()
-        idx = [0] * len(orders)
-        while True:
-            yield DirichletCharacter(self, [i * self._step * (self._lam // o) for i, o in zip(idx, orders)])
-            d = 0
-            while d < len(idx):
-                idx[d] += 1
-                if idx[d] < orders[d]:
-                    break
-                idx[d] = 0
-                d += 1
-            if d == len(idx):
-                return
-
-    def list(self):
-        """All the characters, in Sage's order.
-
-        EXAMPLES::
-
-            sage: DirichletGroup(5).list()
-            [Dirichlet character modulo 5 of conductor 1 mapping 2 |--> 1, Dirichlet character modulo 5 of conductor 5 mapping 2 |--> zeta4, Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1, Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -zeta4]
-        """
-        return list(self)
-
-    def __getitem__(self, i):
-        return self.list()[i]
-
-    def _orbit_key(self, chi):
-        # Comparison by generator images in QQ and quadratic fields.
-        # Real parts increase with distance from -1, then imaginary
-        # parts break ties. Higher degrees retain the traversal order.
-        from sage_all import QQ
-        if self._base is QQ:
-            return tuple(0 if e else 1 for e in chi._e)
-        degree = _phi(self._field) if self._base is None else self._base.degree()
-        if degree != 2:
-            return ()
-        sign = -1 if self._custom_field() and self._root.list()[1] < 0 else 1
-        return tuple((abs(2 * e - self._lam), -sign * e) for e in chi._e)
-
-    def galois_orbits(self, reps_only=False):
-        """Orbits under Galois conjugation (chi -> chi^a, a prime to the
-        order), ordered by generator images when comparable.
-
-        EXAMPLES::
-
-            sage: [len(o) for o in DirichletGroup(13).galois_orbits()]
-            [1, 4, 2, 2, 2, 1]
-            sage: sorted(len(o) for o in DirichletGroup(7).galois_orbits())
-            [1, 1, 2, 2]
-        """
-        seen, out = set(), []
-        for chi in self:
-            if chi._e in seen:
-                continue
-            orbit = chi.galois_orbit()
-            for c in orbit:
-                seen.add(c._e)
-            out.append(chi if reps_only else orbit)
-        if not reps_only:
-            for orbit in out:
-                orbit.sort(key=self._orbit_key)
-        out.sort(key=self._orbit_key if reps_only else lambda o: self._orbit_key(o[0]))
-        return out
-
-
 # ------------------------------------------------------------------ spaces
 
 def _positive_level(N):
@@ -1413,7 +884,8 @@ def _positive_level(N):
 def _group_and_char(group):
     if isinstance(group, _Gamma1):
         raise NotImplementedError("Gamma1 modular forms outside modular symbols")
-    if isinstance(group, DirichletCharacter):
+    m = _sys.modules.get("_sage_dirichlet")
+    if m is not None and isinstance(group, m.DirichletCharacter):
         return group.modulus(), group
     if isinstance(group, Gamma0):
         return group.level(), None
@@ -1506,7 +978,10 @@ class ModularSymbols:
         """
         if self._gamma1:
             return None
-        return self._chi if self._chi is not None else DirichletGroup(self.level())[0]
+        if self._chi is not None:
+            return self._chi
+        from _sage_dirichlet import DirichletGroup
+        return DirichletGroup(self.level())[0]
 
     def _m(self):
         return self._chi.order() if self._chi is not None else 1
@@ -1680,7 +1155,7 @@ class ModularSymbols:
     def _key(self):
         # (the coefficient field too: equal characters with values in different cyclotomic fields give distinct
         # spaces, as Sage's)
-        return (self._N, self._chi, self._k, self._sign, self._sagemath_basis, self._gamma1, _ring_key(self.base_ring()))
+        return (self._N, _char_key(self._chi), self._k, self._sign, self._sagemath_basis, self._gamma1, _ring_key(self.base_ring()))
 
     def __eq__(self, other):
         if not isinstance(other, ModularSymbols):
@@ -2898,6 +2373,7 @@ class ModularForms(_QSpace):
                     # Half the regular cusps (one irregular cusp at level 4).
                     eis = self._gamma1.ncusps() // 2
                 elif self._N <= 4:
+                    from _sage_dirichlet import DirichletGroup
                     eis = sum(_dims(self._N, self._k, c)["eisenstein"] for c in DirichletGroup(self._N))
                 else:
                     eis = self._gamma1.ncusps() - (self._k == 2)
@@ -2959,7 +2435,10 @@ class ModularForms(_QSpace):
         """
         if self._gamma1:
             return None
-        return self._chi if self._chi is not None else DirichletGroup(self.level())[0]
+        if self._chi is not None:
+            return self._chi
+        from _sage_dirichlet import DirichletGroup
+        return DirichletGroup(self.level())[0]
 
     def dimension(self):
         """The dimension of the space.
@@ -3081,7 +2560,7 @@ class ModularForms(_QSpace):
 
     def _key(self):
         # (the coefficient ring too: equal characters with values in different fields give distinct spaces)
-        return (self._N, self._chi, self._k, self._gamma1, _ring_key(self.base_ring()))
+        return (self._N, _char_key(self._chi), self._k, self._gamma1, _ring_key(self.base_ring()))
 
     def _ambient_repr(self):
         if self._chi is None:
@@ -6423,7 +5902,7 @@ class Newform:
         return QQ(self._o._known(n)[n - 1])
 
     def _key(self):
-        return (self._o._N, self._o._k, self._o._chi, self._o._letter)
+        return (self._o._N, self._o._k, _char_key(self._o._chi), self._o._letter)
 
     def __eq__(self, other):
         # (the same newform, however made: Newforms(11)[0] == Newforms(Gamma0(11))[0])
@@ -6506,3 +5985,11 @@ def Newforms(group, weight=2, base_ring=None, names=None):
     if any(o.dimension() != 1 for o in orbits):
         raise NotImplementedError("newforms with non-rational coefficients: sagebrush describes them by newform_orbits(%s, %s) (label, dimension, trace form)" % (group, weight))
     return [Newform(o) for o in orbits]
+
+
+def __getattr__(name):
+    # (characters were defined here: pickles made then name this module)
+    if name in ("DirichletCharacter", "DirichletGroup"):
+        import _sage_dirichlet
+        return getattr(_sage_dirichlet, name)
+    raise AttributeError("module '_sage_modular' has no attribute '%s'" % name)

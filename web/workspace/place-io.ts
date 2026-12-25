@@ -10,6 +10,7 @@
 //   exists, versions        versions
 //   trash → undo            trash → restore (where the location can put back)
 //   rename, mkdir           rename, mkdir
+//   download                readInParts, walk (place-download.ts)
 //   trashList               list(trashDir), each put back by restore
 //   address                 address.ts's addressOf
 //
@@ -23,6 +24,7 @@
 import { addressOf } from "./address";
 import type { ChangeBy, FileLocation, LocationEntry } from "./locations";
 import type { Entry, PlaceIO, TrashItem } from "./files-tree";
+import { download } from "./place-download";
 
 const nameOf = (p: string) => p.slice(p.lastIndexOf("/") + 1);
 const parentOf = (p: string) => p.slice(0, Math.max(1, p.lastIndexOf("/")));
@@ -74,6 +76,7 @@ export function placeIOOf(loc: FileLocation, o: PlaceIOOptions = {}): PlaceIO {
       return { bytes: r.bytes, etag: r.sha256 };
     },
     ...(loc.readOut ? { readOut: (path: string) => loc.readOut!(path) } : {}),
+    ...(loc.readInParts && loc.walk ? { download: (path: string, folder: boolean, x) => download(loc, path, folder, x) } : {}),
     async write(path, bytes, w = {}) {
       gate(path);
       if (w.create) {
@@ -127,7 +130,7 @@ export function placeIOOf(loc: FileLocation, o: PlaceIOOptions = {}): PlaceIO {
           name: nameOf(e.path),
           path: e.path,
           // (where it was isn't said by every location: its folder in the Trash, when that's a path)
-          from: e.path.startsWith(trashDir + "/") && parentOf(e.path) !== trashDir ? parentOf(e.path).slice(trashDir.length) : "",
+          from: loc.trashedFrom ? loc.trashedFrom(e.path) : e.path.startsWith(trashDir + "/") && parentOf(e.path) !== trashDir ? parentOf(e.path).slice(trashDir.length) : "",
           time: e.mtime_ms,
           size: async () => (e.kind === "folder" ? "folder" : sizeText(e.size)),
           restore: can ? async () => { const back = await loc.restore!(e.path, e.id !== undefined ? { id: e.id } : undefined); return `Put back ${nameOf(e.path)}${nameOf(back.path) !== nameOf(e.path) ? ` as ${nameOf(back.path)}` : ""}`; } : null,

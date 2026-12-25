@@ -9,6 +9,31 @@ use crate::num::{Num, Q};
 use num_traits::{One, Signed, ToPrimitive, Zero};
 use sagebrush_bigint::BigInt;
 
+/// Between a formal function's name, its number of arguments and its own LaTeX
+/// in the name a `Fun::User` or `Fun::Deriv` carries: "f", "f<mark>2" for
+/// function('f', nargs=2), "f<mark>0<mark>F" for function('f', latex_name='F').
+/// Functions that differ in any of them are different, as in Sage.
+pub const MARK: char = '\u{1d}';
+
+/// The name a formal function carries: its own, or with an @ in front where
+/// the plain name would mean a built-in (function('sin') is a function of
+/// its own, printed sin, and never evaluated), or start with one.
+pub fn formal_name(n: &str) -> String {
+    let builtin = matches!(n, "exp" | "sqrt" | "diff" | "derivative" | "integrate" | "limit") || Fun::from_name(n).is_some();
+    if builtin || n.starts_with('@') { format!("@{n}") } else { n.to_string() }
+}
+
+/// The printed name of a formal function.
+pub fn shown_name(n: &str) -> &str {
+    let n = n.split(MARK).next().unwrap_or(n);
+    n.strip_prefix('@').unwrap_or(n)
+}
+
+/// A formal function's own LaTeX (an empty one makes it another function, but is not used).
+pub fn own_latex(n: &str) -> Option<&str> {
+    n.splitn(3, MARK).nth(2).filter(|l| !l.is_empty())
+}
+
 impl Fun {
     /// Sage's name (as printed).
     pub fn name(&self) -> String {
@@ -69,8 +94,7 @@ impl Fun {
             Fun::LambertW => "lambert_w",
             Fun::EllipticKc => "elliptic_kc",
             Fun::EllipticEc => "elliptic_ec",
-            Fun::User(n) => return n.to_string(),
-            Fun::Deriv(n, _) => return n.to_string(),
+            Fun::User(n) | Fun::Deriv(n, _) => return shown_name(n).to_string(),
             Fun::Integral => "integrate",
             Fun::Limit => "limit",
         }
@@ -214,9 +238,22 @@ pub fn eval(f: Fun, args: Vec<Expr>) -> Expr {
         }
         // (a real-valued function is over the real parent: abs(SR(CDF(3, 4))) is RDF's 5.0)
         let k = if matches!(f, Fun::Abs | Fun::RealPart | Fun::ImagPart | Fun::Arg) { k.to_real() } else { k };
-        if let Some((re, im)) = float_eval(&f, &v) {
+        // (Sage's symbolic values at a numeric zero are the exact ones, and at an infinity or a pole undefined)
+        if let (Fun::Asinh | Fun::Acosh | Fun::Atanh, (x, y)) = (&f, v[0]) {
+            if x == 0.0 && y == 0.0 {
+                return if f == Fun::Acosh { mul2(&i(), &pi_times(qq(1, 2))) } else { zero() };
+            }
+            let far = !(x.is_finite() && y.is_finite());
+            if f != Fun::Asinh && far && !(f == Fun::Atanh && x == 0.0 && y.is_infinite()) || f == Fun::Atanh && y == 0.0 && x.abs() == 1.0 {
+                return num(Num::fl(f64::NAN, f64::NAN, k.to_complex()));
+            }
+        }
+        if let Some((re, im)) = field_eval(&f, &v) {
             let r = Num::fl(re, im, k);
-            check_float_value(&f, &v, &r);
+            // (a real part below the normal doubles that is one of them all the same: arctanh(2^1023))
+            if !(f == Fun::Atanh && re != 0.0 && re.abs() < f64::MIN_POSITIVE && re / FAR == atanh_far(v[0])) {
+                check_float_value(&f, &v, &r);
+            }
             return num(r);
         }
     }
@@ -409,6 +446,17 @@ fn exact(f: &Fun, a: &[Expr]) -> Option<Expr> {
             Some(pi_times(atan_table(x)?))
         }
         Fun::Acot if x.is_zero() => Some(pi_times(qq(1, 2))),
+        // the inverse hyperbolic functions at the infinities and at arctanh's
+        // poles, as Sage: arctanh(+-oo) is -+I pi/2, the value of
+        // (log(1 + x) - log(1 - x))/2 on the cuts, and arccosh is +oo at
+        // every infinity
+        Fun::Acot if x.is_infinite() => Some(zero()),
+        Fun::Asinh if x.is_infinite() => Some(x.clone()),
+        Fun::Acosh if x.is_infinite() => Some(infinity()),
+        Fun::Atanh if x.is_one() => Some(infinity()),
+        Fun::Atanh if x.is_minus_one() => Some(constant(Const::MinusInfinity)),
+        Fun::Atanh if x.is_const(Const::Infinity) => Some(mul2(&i(), &pi_times(qq(-1, 2)))),
+        Fun::Atanh if x.is_const(Const::MinusInfinity) => Some(mul2(&i(), &pi_times(qq(1, 2)))),
         Fun::Acot => {
             // arccot(x) = arctan(1/x): pi/2 - arctan(x) for x > 0, -pi/2 - arctan(x) for x < 0
             let t = atan_table(x)?;
@@ -444,7 +492,8 @@ fn exact(f: &Fun, a: &[Expr]) -> Option<Expr> {
             if x.is_const(Const::E) {
                 return Some(one());
             }
-            if x.is_const(Const::Infinity) {
+            // (as Sage, at -oo and unsigned infinity too)
+            if x.is_infinite() || crate::infarith::directed(x).is_some() {
                 return Some(infinity());
             }
             if x.is_minus_one() {
@@ -628,7 +677,7 @@ fn exact(f: &Fun, a: &[Expr]) -> Option<Expr> {
             Some(big(r))
         }
         Fun::Conjugate => {
-            let n = x.as_num()?;
+            let Some(n) = x.as_num() else { return crate::infarith::part(f, x) };
             Some(num(match n {
                 Num::Exact(a, b) => Num::Exact(a.clone(), -b.clone()),
                 // (a float is float_eval's, which eval runs first)
@@ -641,7 +690,7 @@ fn exact(f: &Fun, a: &[Expr]) -> Option<Expr> {
             }))
         }
         Fun::RealPart => {
-            let n = x.as_num()?;
+            let Some(n) = x.as_num() else { return crate::infarith::part(f, x) };
             Some(num(match n {
                 Num::Exact(a, _) => Num::rat(a.clone()),
                 Num::Float(a, _, k) => Num::Float(*a, 0.0, k.to_real()),
@@ -653,7 +702,7 @@ fn exact(f: &Fun, a: &[Expr]) -> Option<Expr> {
             }))
         }
         Fun::ImagPart => {
-            let n = x.as_num()?;
+            let Some(n) = x.as_num() else { return crate::infarith::part(f, x) };
             Some(num(match n {
                 Num::Exact(_, b) => Num::rat(b.clone()),
                 Num::Float(_, b, k) => Num::Float(*b, 0.0, k.to_real()),
@@ -913,13 +962,28 @@ fn casinh(z: C) -> C {
 // log1p of 4x/|1 - z|^2 where that quotient is small (far from +-1, where the
 // two logs would cancel), else as the difference of the two logs by hypot
 // (near +-1, where the quotient rounds to -1 or blows up)
+const FAR: f64 = 1.0 / ((1u64 << 60) as f64 * (1u64 << 60) as f64 * (1u64 << 60) as f64 * (1u64 << 60) as f64 * (1u64 << 60) as f64);
+// the real part x/|z|^2 of arctanh z for a huge z, over FAR = 2^-300: a normal
+// number where the part itself is below them
+fn atanh_far((x, y): C) -> f64 {
+    let (a, b) = (x * FAR, y * FAR);
+    let m = a.abs().max(b.abs());
+    let (a, b) = (a / m, b / m);
+    a / (a * a + b * b) / m
+}
+// atanh of a real number by that of |x|: std's is ln_1p(2x/(1 - x))/2, which
+// cancels near -1 (atanh(-1 + 2^-53) came out as -18.37, not -18.71)
+fn atanh_real(x: f64) -> f64 {
+    x.abs().atanh().copysign(x)
+}
 fn catanh(z: C) -> C {
     let (x, y) = z;
     if x.abs() > 1e10 || y.abs() > 1e10 {
         // (1/z + sign(y) i pi/2: the O(z^-3) rest is below precision here, and
         // 2y and |1 - z|^2 below would overflow near the top of the range)
         let r = crecip(z);
-        return (r.0, std::f64::consts::FRAC_PI_2.copysign(y) + r.1);
+        let re = if x.abs().max(y.abs()) > 1e150 { atanh_far(z) * FAR } else { r.0 };
+        return (re, std::f64::consts::FRAC_PI_2.copysign(y) + r.1);
     }
     let d = (1.0 - x) * (1.0 - x) + y * y;
     let q = 4.0 * x / d;
@@ -933,10 +997,10 @@ fn catan(z: C) -> C {
     if z.0 == 0.0 {
         let y = z.1;
         if y.abs() < 1.0 {
-            return (0.0, y.atanh());
+            return (0.0, atanh_real(y));
         }
         if y.abs() > 1.0 {
-            return (std::f64::consts::FRAC_PI_2.copysign(y), (1.0 / y).atanh());
+            return (std::f64::consts::FRAC_PI_2.copysign(y), atanh_real(1.0 / y));
         }
         let iz = cmul(I, z);
         return cmul((0.0, 0.5), csub(clog(csub(ONE, iz)), clog(cadd(ONE, iz))));
@@ -992,9 +1056,9 @@ fn check_float_value(f: &Fun, v: &[C], r: &Num) {
                 real || (x == 0.0 && matches!(n, "cos" | "cosh" | "sec" | "sech")) || special
             } else {
                 special
-                    || (x == 0.0 && matches!(n, "sin" | "tan" | "sinh" | "tanh" | "cot" | "csc" | "coth" | "csch" | "arcsin"))
+                    || (x == 0.0 && matches!(n, "sin" | "tan" | "sinh" | "tanh" | "cot" | "csc" | "coth" | "csch" | "arcsin" | "arctanh"))
                     || (x == 0.0 && n == "arctan" && y.abs() < 1.0)
-                    || (x == 0.0 && matches!(n, "arcsinh" | "arctanh") && y.abs() <= 1.0)
+                    || (x == 0.0 && n == "arcsinh" && y.abs() <= 1.0)
                     || (real && n == "arccos" && x >= 1.0)
                     || (real && n == "arccosh" && x.abs() <= 1.0)
                     || (n == "log" && x == 0.0 && y.abs() == 1.0)
@@ -1008,7 +1072,27 @@ fn check_float_value(f: &Fun, v: &[C], r: &Num) {
     crate::num::check_float_value(&f.name(), v, r, special, zero_ok);
 }
 
-/// f at complex floats (real arguments in the real domain stay real).
+/// f at float arguments, the value Sage's fields and symbolic ring give
+/// (arctanh(CC(2)), arctanh(SR(2.0))): float_eval's, but on the cuts of
+/// arctanh and arccosh the principal logarithms' values, whatever the sign
+/// of the zero imaginary part: (log(1 + x) - log(1 - x))/2, of imaginary part
+/// -sign(x) pi/2, and log(x + sqrt(x + 1) sqrt(x - 1)) = arccosh(-x) + I pi.
+/// (The n() of an exact constant, arctanh(2).n(), has float_eval's branch,
+/// also as in Sage.)
+pub fn field_eval(f: &Fun, v: &[C]) -> Option<C> {
+    let (x, y) = v[0];
+    match f {
+        // (arctanh(1/x) by the exact |x| - 1: 1/x next to 1 has lost its digits)
+        Fun::Atanh if y == 0.0 && x.abs() > 1.0 && !huge(v[0]) => Some(((2.0 / (x.abs() - 1.0)).ln_1p().copysign(x) / 2.0, -std::f64::consts::FRAC_PI_2.copysign(x))),
+        Fun::Atanh if x == 0.0 && y.is_infinite() => Some((0.0, std::f64::consts::FRAC_PI_2.copysign(y))),
+        Fun::Atanh if y == 0.0 && x.abs() > 1.0 => Some((1.0 / x, -std::f64::consts::FRAC_PI_2.copysign(x))),
+        Fun::Acosh if y == 0.0 && x < -1.0 => Some(((-x).acosh(), std::f64::consts::PI)),
+        _ => float_eval(f, v),
+    }
+}
+
+/// f at complex floats (real arguments in the real domain stay real), on the
+/// cuts of arctanh and arccosh the branch of Sage's n() of an exact constant.
 pub fn float_eval(f: &Fun, v: &[C]) -> Option<C> {
     let z = v[0];
     let real = z.1 == 0.0;
@@ -1045,8 +1129,8 @@ pub fn float_eval(f: &Fun, v: &[C]) -> Option<C> {
         // |x| <= 1, and I*pi - arccosh(-x) for x < -1)
         Fun::Acosh => if !real { Some(cacosh(z)) } else if x >= 1.0 { r(x.acosh()) } else if x < -1.0 { Some((-(-x).acosh(), std::f64::consts::PI)) } else { Some((0.0, x.acos())) },
         // (on the real axis past +-1, Sage's branch: arctanh(1/x) + sign(x) I*pi/2)
-        Fun::Atanh => if !real { Some(catanh(z)) } else if x.abs() < 1.0 { r(x.atanh()) } else if x.abs() > 1.0 { Some(((1.0 / x).atanh(), std::f64::consts::FRAC_PI_2.copysign(x))) } else { Some(cmul((0.5, 0.0), csub(clog(cadd(ONE, z)), clog(csub(ONE, z))))) },
-        Fun::Acoth => if real && x.abs() > 1.0 { r((1.0 / x).atanh()) } else { None },
+        Fun::Atanh => if !real { Some(catanh(z)) } else if x.abs() < 1.0 { r(atanh_real(x)) } else if x.abs() > 1.0 { Some((atanh_real(1.0 / x), std::f64::consts::FRAC_PI_2.copysign(x))) } else { Some(cmul((0.5, 0.0), csub(clog(cadd(ONE, z)), clog(csub(ONE, z))))) },
+        Fun::Acoth => if real && x.abs() > 1.0 { r(atanh_real(1.0 / x)) } else { None },
         Fun::Asech => if real && x > 0.0 && x <= 1.0 { r((1.0 / x).acosh()) } else { None },
         Fun::Acsch => if real { r((1.0 / x).asinh()) } else { None },
         Fun::Log => if real && x > 0.0 { r(x.ln()) } else { Some(clog(z)) },
@@ -1178,4 +1262,124 @@ fn atan2_float_angle(v: &[(f64, f64)], k: crate::num::Fk) -> Option<Expr> {
         return None;
     };
     Some(pi_times(q))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const INF: f64 = f64::INFINITY;
+
+    /// (log(1 + z) - log(1 - z))/2 and log(z + sqrt(z + 1) sqrt(z - 1)) with
+    /// principal logarithms and roots (a zero imaginary part counts as +0),
+    /// computed apart from field_eval's forms.
+    fn by_logs(f: &Fun, z: C) -> C {
+        let plus = |z: C| (z.0, if z.1 == 0.0 { 0.0 } else { z.1 });
+        let log = |z: C| clog(plus(z));
+        let root = |z: C| {
+            let l = log(z);
+            let m = (l.0 / 2.0).exp();
+            (m * (l.1 / 2.0).cos(), m * (l.1 / 2.0).sin())
+        };
+        if *f == Fun::Atanh {
+            return cmul((0.5, 0.0), csub(log(cadd(ONE, z)), log(csub(ONE, z))));
+        }
+        log(cadd(z, cmul(root(cadd(z, ONE)), root(csub(z, ONE)))))
+    }
+
+    #[test]
+    fn field_values_are_the_principal_logarithms() {
+        let xs = [-1e8, -3.0, -2.0, -1.0 - 1e-9, -0.5, 0.0, 0.5, 1.0 + 1e-9, 2.0, 3.0, 1e8];
+        let ys = [0.0, -0.0, 1e-3, -1e-3, 0.5, -0.5, 1.0, -1.0, 7.0, -7.0];
+        for f in [Fun::Atanh, Fun::Acosh] {
+            for x in xs {
+                for y in ys {
+                    let (a, b) = (field_eval(&f, &[(x, y)]).unwrap(), by_logs(&f, (x, y)));
+                    // (the logarithms cancel: absolute agreement only)
+                    assert!((a.0 - b.0).abs() < 1e-6 && (a.1 - b.1).abs() < 1e-6, "{f:?} at {x} {y}: {a:?} {b:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn cut_values_and_their_two_sides() {
+        let h = std::f64::consts::FRAC_PI_2;
+        for x in [1.5, 2.0, 1e10, 1e200, INF] {
+            // on the cut, for both zeros: arctanh continuous from below for
+            // x > 1 and from above for x < -1, arccosh from above for x < -1
+            for zero in [0.0, -0.0] {
+                let w = field_eval(&Fun::Atanh, &[(x, zero)]).unwrap();
+                assert!((w.0 - (1.0 / x).atanh()).abs() <= 1e-15 * w.0 && w.1 == -h, "{x}: {w:?}");
+                assert_eq!(field_eval(&Fun::Atanh, &[(-x, zero)]).unwrap(), (-w.0, h));
+                assert_eq!(field_eval(&Fun::Acosh, &[(-x, zero)]).unwrap(), (x.acosh(), 2.0 * h));
+                // (the branch of an exact constant's n())
+                assert_eq!(float_eval(&Fun::Atanh, &[(x, zero)]).unwrap().1, h);
+            }
+        }
+        for y in [1e-12, -1e-12] {
+            assert!((field_eval(&Fun::Atanh, &[(2.0, y)]).unwrap().1 - h.copysign(y)).abs() < 1e-11);
+            assert!((field_eval(&Fun::Atanh, &[(-2.0, y)]).unwrap().1 - h.copysign(y)).abs() < 1e-11);
+            let w = field_eval(&Fun::Acosh, &[(-2.0, y)]).unwrap();
+            assert!((w.0 - 2f64.acosh()).abs() < 1e-11 && (w.1 - (2.0 * h).copysign(y)).abs() < 1e-11);
+        }
+        // odd to the last bit, near -1 as near 1
+        for x in [0.5, 0.999, 1.0 - 1e-9, 1.0 - f64::EPSILON / 2.0] {
+            assert_eq!(field_eval(&Fun::Atanh, &[(-x, 0.0)]).unwrap().0, -x.atanh());
+        }
+        assert!((field_eval(&Fun::Atanh, &[(-1.0 + f64::EPSILON / 2.0, 0.0)]).unwrap().0 + 18.714973875118524).abs() < 1e-14);
+        // inside the domain nothing changes, and the branch points are finite for arccosh
+        assert_eq!(field_eval(&Fun::Atanh, &[(0.5, 0.0)]).unwrap(), (0.5f64.atanh(), 0.0));
+        assert_eq!(field_eval(&Fun::Acosh, &[(1.0, 0.0)]).unwrap(), (0.0, 0.0));
+        assert_eq!(field_eval(&Fun::Acosh, &[(-1.0, 0.0)]).unwrap(), (0.0, 2.0 * h));
+    }
+
+    #[test]
+    fn arctanh_is_imaginary_on_the_whole_imaginary_axis() {
+        // (its exact 0 real part was refused for |y| > 1 as an underflow)
+        for y in [0.5, 1.0, 2.0, -7.0, 1e200] {
+            let v = eval(Fun::Atanh, vec![num(Num::fl(0.0, y, crate::num::Fk::CC))]);
+            let (re, im) = v.as_num().unwrap().to_c64();
+            assert!(re == 0.0 && (im - y.atan()).abs() < 1e-15, "{y}: {re} {im}");
+        }
+    }
+
+    #[test]
+    fn exact_values_at_infinities_and_poles() {
+        let s = |t: &str| crate::to_string(&crate::parse::parse(t));
+        for (t, v) in [
+            ("arctanh(oo)", "-1/2*I*pi"), ("arctanh(-oo)", "1/2*I*pi"), ("arctanh(1)", "+Infinity"), ("arctanh(-1)", "-Infinity"),
+            ("arccosh(oo)", "+Infinity"), ("arccosh(-oo)", "+Infinity"),
+            ("arcsinh(oo)", "+Infinity"), ("arcsinh(-oo)", "-Infinity"), ("arccot(oo)", "0"), ("arccot(-oo)", "0"),
+            ("log(-oo)", "+Infinity"), ("arctanh(2)", "arctanh(2)"), ("arccosh(-2)", "arccosh(-2)"),
+        ] {
+            assert_eq!(s(t), v, "{t}");
+        }
+    }
+
+    #[test]
+    fn formal_functions_named_as_built_ins() {
+        assert_eq!((formal_name("sin"), formal_name("f"), formal_name("@f")), ("@sin".into(), "f".into(), "@@f".into()));
+        let f = |n: &str, a: Expr| crate::parse::call(&formal_name(n), vec![a]);
+        for n in ["sin", "exp", "sqrt", "log", "gamma", "floor", "integrate", "f"] {
+            assert_eq!(crate::to_string(&f(n, zero())), format!("{n}(0)"));
+        }
+        let x = sym("x");
+        assert_ne!(f("sin", x.clone()), fun1(Fun::Sin, &x));
+        // (its derivative is formal, and floor's own formal one is another)
+        let (d, e) = (crate::diff::diff(&f("floor", x.clone()), "x"), crate::diff::diff(&fun1(Fun::Floor, &x), "x"));
+        assert_eq!(crate::to_string(&d), "diff(floor(x), x)");
+        assert_eq!(crate::to_string(&e), "diff(floor(x), x)");
+        assert!(!sub(&d, &e).is_zero());
+        // LaTeX: function('f', latex_name='F'), a function other than f
+        let g = crate::parse::call(&format!("f{MARK}0{MARK}F"), vec![x.clone(), sym("y")]);
+        assert_ne!(g, crate::parse::call("f", vec![x.clone(), sym("y")]));
+        let dg = crate::diff::diff(&crate::diff::diff_n(&g, "x", 2), "y");
+        assert_eq!(crate::to_string(&dg), "diff(f(x, y), x, x, y)");
+        assert_eq!(crate::to_latex(&dg), "\\frac{\\partial^{3}}{(\\partial x)^{2}\\partial y}F\\left(x, y\\right)");
+        for (n, l) in [("f", "f"), ("alpha", "\\alpha"), ("foo", "{\\rm foo}"), ("f1", "f_{1}"), ("foo_bar3", "{\\rm foo}_{{\\rm bar}_{3}}"), ("sin", "{\\rm sin}")] {
+            assert_eq!(crate::to_latex(&f(n, x.clone())), format!("{l}\\left(x\\right)"));
+        }
+        assert_eq!(crate::api::decode(&crate::api::encode(&d)), d);
+    }
 }

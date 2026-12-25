@@ -1339,7 +1339,6 @@ test("polynomials over a finite field refuse what Magma refuses, in its words, a
     ["IsSquare([[[[[[[[[[x]]]]]]]]]]);", "IsSquare of a polynomial over a finite field (or its ring) is not supported yet"],
     ["RF := recformat<v>; r := rec<RF | v := x>; IsSquare(r);", "IsSquare of a polynomial over a finite field (or its ring) is not supported yet"],
     ["Gcd([[], [x]]);", "Gcd of a polynomial over a finite field (or its ring) is not supported yet"],
-    ["IsZero([x]);", "IsZero of a polynomial over a finite field (or its ring) is not supported yet"],
     ["d := x; for i in [1..40] do d := [d]; end for; IsSquare(d);", "IsSquare of a value too large or too deep for Sagebrush to check"],
     ["Evaluate(x, d);", "Evaluate of a value too large or too deep for Sagebrush to check"],
     ["Gcd(x, d);", "Gcd of a value too large or too deep for Sagebrush to check"],
@@ -1410,7 +1409,6 @@ test("matrices over a finite field refuse what Magma refuses, in its words, and 
     ["<A, 1>;", "printing a tuple or record holding a matrix over a finite field is not supported yet"],
     ["RF := recformat<v>; r := rec<RF | v := A>; r;", "printing a tuple or record holding a matrix over a finite field is not supported yet"],
     ["IsSquare([[], [A]]);", "IsSquare of a matrix or vector over a finite field is not supported yet"],
-    ["IsZero([A]);", "IsZero of a matrix or vector over a finite field is not supported yet"],
   ];
   const src = "F := GF(5); A := Matrix(F, 2, 2, [1, 2, 3, 4]); B := Matrix(F, 2, 3, [1, 2, 3, 4, 5, 6]); S := Matrix(F, 2, 2, [1, 2, 2, 4]);\n" +
     [...cases.map((c) => c[0]), ...own.map((c) => c[0])].join("\n") + "\nA;\n\"end\";\n";
@@ -2241,6 +2239,8 @@ test("BaseRing, CoefficientRing, CyclotomicField and a number field's Basis, as 
     const o = run(e).replace(/\s+/g, " ");
     assert.ok(o.includes(m) && o.endsWith("end ") && !/Traceback|TypeError|ZeroDivision/.test(o), e + " => " + o);
   }
+  // (equal elements of two cyclotomic fields are one element of a set; Magma 2.18)
+  assert.equal(run("a := CyclotomicField(3).1; b := CyclotomicField(6).1; {a} eq {b^2};"), "true\nend\n");
   // (class number 1 by Masley and Montgomery's theorem, without a search:
   // orders 17, 19 and 60, of degree 16, 18 and 16, and the largest, 84, of degree 24)
   assert.equal(run("[ClassNumber(CyclotomicField(n)) : n in [17, 19, 60, 84]]; #ClassGroup(CyclotomicField(17));"), "[ 1, 1, 1, 1 ]\n1\nend\n");
