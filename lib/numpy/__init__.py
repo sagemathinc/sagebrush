@@ -1337,12 +1337,10 @@ def _keeps_matrix(f, wrap=lambda r, args, kw: _as_matrix(r), first=False, nested
     name = f.__code__.co_varnames[0]
 
     def g(*args, **kw):
-        if not _np._holds_matrix(args, nested is not False) and not (
-                kw and _np._holds_matrix(list(kw.values()), nested is not False)):
-            return f(*args, **kw)
         return _load_matrix().call(f, name, wrap, first, nested, args, kw)
     g.__name__, g.__qualname__, g.__doc__, g.__module__, g.__wrapped__ = f.__name__, f.__qualname__, f.__doc__, f.__module__, f
-    return _stands_for_c(g, None)  # (NumPy has no such frame: a warning's stacklevel doesn't count it)
+    # (without a matrix the runtime calls f itself; NumPy has no frame for g: a warning's stacklevel doesn't count it)
+    return _np._matrix_or(_stands_for_c(g, None), f, nested is not False)
 
 
 def _no_matrix(what):
@@ -6628,18 +6626,46 @@ def atleast_3d(*arys):
     return res[0] if len(res) == 1 else tuple(res)
 
 
-def concatenate(arrays, axis=0, out=None, dtype=None):
+def concatenate(arrays, axis=0, out=None, dtype=None, *, casting="same_kind"):
     arrays = list(arrays)
-    # Convert each operand to object before joining. A common Unicode
-    # intermediate would already have replaced the numbers with strings.
-    if dtype is not None:
-        dtype = _np_dtype(dtype)
-    if dtype is not None and dtype.kind == "O":
-        arrays = [asarray(a).astype(object, copy=False) for a in arrays]
-        dtype = None
-    r = _np.concatenate(arrays, _axis_arg(axis))
-    if dtype is not None:
-        r = r.astype(dtype)
+    if out is None and dtype is None and casting == "same_kind":
+        return _np.concatenate(arrays, _axis_arg(axis))
+    return _concatenate_to(arrays, _axis_arg(axis), out, dtype, casting)
+
+
+def _concatenate_to(arrays, axis, out, dtype, casting):
+    can_cast(bool_, bool_, casting)  # (its errors for the mode)
+    if out is not None:
+        if dtype is not None:
+            raise TypeError("concatenate() only takes `out` or `dtype` as an argument, but both were provided.")
+        if not isinstance(out, ndarray):
+            raise TypeError("'out' must be an array")
+    arrays = [asarray(a) for a in arrays]
+    if out is None and dtype is None:
+        r = _np.concatenate(arrays, axis)
+        to = r.dtype
+    else:
+        # (the shapes are checked first, then out, then the casts)
+        shape = _np.concatenate([broadcast_to(False, a.shape) for a in arrays], axis).shape
+        if out is not None:
+            if axis is None and out.ndim != 1:
+                raise ValueError("Output array must be 1D")
+            if out.ndim != len(shape):
+                raise ValueError("Output array has wrong dimensionality")
+            if out.shape != shape:
+                raise ValueError("Output array is the wrong " + ("size" if axis is None else "shape"))
+        r, to = None, _np_dtype(dtype) if out is None else out.dtype
+    for a in arrays:
+        if a.dtype.kind == "O" and to.kind == "U" and not to.itemsize:
+            raise TypeError("cannot cast dtype object to <class 'numpy.dtypes.StrDType'>.")
+        if not can_cast(a.dtype, to, casting):
+            raise TypeError("Cannot cast array data from %r to %r according to the rule %r" % (a.dtype, to, casting))
+    if r is None:
+        # (each operand by itself: a common type would have made the ints beside floats 1.0 before they are strings)
+        native = to if to.isnative else to.newbyteorder("=")
+        r = _np.concatenate([a.astype(native, copy=False) for a in arrays], axis)
+        if native is not to:
+            r = r.astype(to)
     return _out(r, out)
 
 
@@ -7138,7 +7164,7 @@ mgrid = _Grid(False)
 ogrid = _Grid(True)
 
 
-def stack(arrays, axis=0, out=None):
+def stack(arrays, axis=0, out=None, *, dtype=None, casting="same_kind"):
     arrs = [asarray(a) for a in arrays]
     if not arrs:
         raise ValueError("need at least one array to stack")
@@ -7146,30 +7172,30 @@ def stack(arrays, axis=0, out=None):
         if a.shape != arrs[0].shape:
             raise ValueError("all input arrays must have the same shape")
     ax = _normalize_axis_index(axis, arrs[0].ndim + 1)
-    return concatenate([expand_dims(a, ax) for a in arrs], axis=ax)
+    return concatenate([expand_dims(a, ax) for a in arrs], axis=ax, out=out, dtype=dtype, casting=casting)
 
 
-def vstack(tup, *, dtype=None):
-    if dtype is None:
+def vstack(tup, *, dtype=None, casting="same_kind"):
+    if dtype is None and casting == "same_kind":
         # (float64 arrays and lists of floats: the same concatenation in one runtime call, #12139)
         r = _np._stack_f64(tup, True)
         if r is not None:
             return r
-    return concatenate([atleast_2d(a) for a in tup], axis=0, dtype=dtype)
+    return concatenate([atleast_2d(a) for a in tup], axis=0, dtype=dtype, casting=casting)
 
 
 row_stack = _removed_alias(vstack, "row_stack", "np.vstack")
 
 
-def hstack(tup, *, dtype=None):
-    if dtype is None:
+def hstack(tup, *, dtype=None, casting="same_kind"):
+    if dtype is None and casting == "same_kind":
         # (1-d float64 arrays and lists of floats: the same concatenation in one runtime call, #12139)
         r = _np._stack_f64(tup, False)
         if r is not None:
             return r
     arrs = [atleast_1d(a) for a in tup]
     # (no arrays: concatenate's own ValueError, as NumPy's)
-    return concatenate(arrs, axis=0 if arrs and arrs[0].ndim == 1 else 1, dtype=dtype)
+    return concatenate(arrs, axis=0 if arrs and arrs[0].ndim == 1 else 1, dtype=dtype, casting=casting)
 
 
 def dstack(tup):
