@@ -292,6 +292,30 @@ test("characteristic 2, codes, and predicates Sage 10.10 doesn't decide", () => 
   assert.ok(sagebrush.every((l, i) => l !== sage[i]));
 });
 
+test("a complex number with a NaN part is neither below nor above another (Sage 10.10: both)", () => {
+  const src = [
+    "n = CC(RR('NaN'))",
+    "def show(f):",
+    "    try: print(f())",
+    "    except Exception as e: print(type(e).__name__)",
+    "show(lambda: (n < 0, 0 < n))",
+    "show(lambda: (n > 0, n <= n))",
+  ].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" }).trim().split("\n");
+  // Sage 10.10's answers: (True, True), (False, True)
+  assert.deepEqual(out, ["(False, False)", "(False, False)"]);
+});
+
+test("a symbolic range whose length needs simplifying is counted (Sage 10.10: TypeError); one that depends on a variable is refused", () => {
+  const src = [
+    "print(len(srange(x*(x + 1), 4*x^2 + 4*x, x^2 + x)))",
+    "try: srange(0, x)",
+    "except TypeError as e: print(e)",
+  ].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" }).trim().split("\n");
+  assert.deepEqual(out, ["3", "unable to simplify to float approximation"]);
+});
+
 test("radicals and logarithms by the principal branch under assumptions (Sage 10.10: by the one for x > 0)", () => {
   const rows: [string, string, string, string][] = [
     ["x < 0", "log(x^2)", "2*log(x)", "2*log(-x)"],

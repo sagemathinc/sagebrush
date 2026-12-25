@@ -196,6 +196,7 @@ def _ring_exponent_error(e):
     return TypeError("exponent in %s is not a well-defined integer; use an integer exponent, e.g. a^ZZ(e) or a^e.lift()" % name)
 
 
+import _parents
 from _parents import FactorizationOrder as _FactorizationOrder
 from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
 class IntegerModRing_(_ParentMethods):
@@ -3303,6 +3304,34 @@ class FiniteFieldElement:
             return K.one()
         return K._make(_ppowmod(_ptrim(list(self._c)), e, K._f, K._p))
 
+    def _order(self, b, op):
+        """self op b: by to_integer(), so by the coefficients from the highest power of the generator down.
+        For odd q from 2^16 on (Sage's PARI fields) two elements of the same degree in the generator compare from
+        the constant term up instead.  Finite fields have no order of their own: this one is for sorting.
+
+        EXAMPLES::
+
+            sage: k.<a> = GF(9); a > 2, a < a + 1, sorted(k)
+            (True, True, [0, 1, 2, a, a + 1, a + 2, 2*a, 2*a + 1, 2*a + 2])
+        """
+        if type(b) is FiniteFieldElement:
+            if b._parent is not self._parent:
+                self, b = _ff_pair(self, b, _parents.SIGNS[op])
+        elif isinstance(b, IntegerMod):
+            if b._parent._n % self._parent._p:
+                _no_coercion(_parents.SIGNS[op], self, b)
+            b = self._parent._make([b._v % self._parent._p])
+        elif issubclass(type(b), int):
+            b = self._coerce(b, _parents.SIGNS[op])
+        else:
+            return NotImplemented
+        a, b = _ptrim(list(self._c)), _ptrim(list(b._c))
+        if len(a) == len(b) and not (self._parent._p > 2 and self._parent._q >= 1 << 16):
+            a, b = a[::-1], b[::-1]
+        return op((len(a), a), (len(b), b))
+
+    __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
+
     def __eq__(self, b):
         if getattr(b, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: a == A as A == a)
@@ -4828,6 +4857,12 @@ def _is_ff_base(base):
     return isinstance(base, (IntegerModRing_, FiniteField_ext))
 
 
+def _both_algebraic(f, g):
+    """Whether f and g are polynomials in one variable over AA and QQbar, one each."""
+    return f._ring is not g._ring and f._ring._name == g._ring._name and {
+        type(f._ring.base_ring()).__name__, type(g._ring.base_ring()).__name__} <= {"_AlgebraicField", "_AlgebraicRealField"}
+
+
 def _foreign_series(s, name):
     """Whether s is a series in a variable other than name whose coefficients
     are numbers, residues or p-adic numbers: it meets no polynomial in name,
@@ -5037,6 +5072,7 @@ class Polynomial_ff:
         if isinstance(i, slice):
             from _sage_poly import _polynomial_slice
             return _polynomial_slice(self, i)
+        i = _parents.coefficient_index(i)
         return self._c[i] if 0 <= i < len(self._c) else self._ring._base.zero()
 
     def variable_name(self):
@@ -5599,6 +5635,33 @@ class Polynomial_ff:
             return NotImplemented
         return b._fraction(self)
 
+    def _order(self, b, op):
+        """self op b: by degree, then by the coefficients from the leading one down.
+
+        EXAMPLES::
+
+            sage: R.<t> = GF(5)[]; t < t + 1, t^2 > 4*t, sorted([t^2, 3*t, t, R(2)])
+            (True, True, [2, t, 3*t, t^2])
+        """
+        R = self._ring
+        if type(b) is Polynomial_ff:
+            if b._ring is not R and b._ring != R and not _both_algebraic(self, b):
+                if not (_is_ff_base(R._base) and _is_ff_base(b._ring._base)):
+                    return NotImplemented
+                self, b = self._pair(b, _parents.SIGNS[op])
+        elif _is_ff_base(R._base):
+            import _sage_poly
+            if not (isinstance(b, (IntegerMod, FiniteFieldElement)) or _parents.is_exact_number(b) or type(b) is _sage_poly.Polynomial):
+                return NotImplemented
+            self, b = self._pair(b, _parents.SIGNS[op])
+        elif _parents.is_exact_number(b) and R._base.characteristic() == 0 or _parents.parent_of(b) is R._base:
+            b = Polynomial_ff(R, [R._base(b)])
+        else:
+            return NotImplemented
+        return NotImplemented if b is None else _parents.polynomial_order(self._c, b._c, op)
+
+    __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
+
     def __eq__(self, b):
         if type(b) in (float, complex) and _is_ff_base(self._ring._base):
             # (a Python float or complex is in no ring with these polynomials: only the zeros are equal, as in Sage)
@@ -5607,9 +5670,7 @@ class Polynomial_ff:
             return refuse_inexact(self, b, "==")
         if isinstance(b, Polynomial_ff) and b._ring._name != self._ring._name:
             return False
-        if (isinstance(b, Polynomial_ff) and b._ring is not self._ring
-                and {type(self._ring.base_ring()).__name__, type(b._ring.base_ring()).__name__}
-                <= {"_AlgebraicField", "_AlgebraicRealField"}):
+        if isinstance(b, Polynomial_ff) and _both_algebraic(self, b):
             # (AA[t] and QQbar[t]: one coerces into the other, so compare coefficients, as Sage's)
             return len(self._c) == len(b._c) and all(x == y for x, y in zip(self._c, b._c))
         if _is_ff_base(self._ring._base) and (type(b).__name__ == "Expression" or _foreign_series(b, self._ring._name)):

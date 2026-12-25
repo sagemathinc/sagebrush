@@ -1244,6 +1244,7 @@ def RealField(prec=53, sci_not=False, rnd="RNDN"):
     return _FIELDS[key]
 
 
+import _parents
 from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
 class RealField_(_ParentMethods):
     """A real field with a given precision and rounding mode.
@@ -4901,6 +4902,64 @@ def _clog_cr(z):
     return ComplexNumberMP(C, _log_abs_cr(a, b, R), _atan2_cr(b, a))
 
 
+def _complex_compare(z, o, op):
+    """z op o for an element z of CC, CDF or ComplexField(p): both in the field they meet in, then by the real
+    parts, then by the imaginary parts.  NotImplemented unless o is a number that field takes by coercion.
+
+    EXAMPLES::
+
+        sage: CC(0) < ComplexField(100)(2)^2000, CC(1, 1) > RealField(20)(1), CC(0) < 1/2^2000, 2 > CDF(1, 9)
+        (True, True, True, True)
+    """
+    kind, name = type(z).__name__, type(o).__name__
+    if name == "Expression" or not (
+            _parents.is_exact_number(o) or issubclass(type(o), (float, complex, RealNumberMP, ComplexNumberMP))
+            or name in ("ComplexDoubleElement", "RealDoubleElement", "AlgebraicNumber", "AlgebraicReal")):
+        return NotImplemented
+    if type(o) is complex and kind == "ComplexNumberMP" and z._C._prec > 53:
+        return NotImplemented  # (Sage has no common parent for these two)
+    prec = o.prec() if isinstance(o, (RealNumberMP, ComplexNumberMP)) else 53
+    if "ComplexDoubleElement" in (kind, name) and prec >= 53 and (kind != "ComplexNumberMP" or z._C._prec >= 53):
+        # (in CDF: a number past the doubles is an infinity or 0 there)
+        a, b = _cdf_parts(z), _cdf_parts(o)
+    else:
+        C = _cc_mp()
+        t = (z if kind == "ComplexNumberMP" else C(z))._pair(
+            o if _parents.is_exact_number(o) or isinstance(o, (RealNumberMP, ComplexNumberMP))
+            # (an algebraic number at z's own precision; a float or an element of RDF or CC has 53 bits)
+            else z._C(o) if kind == "ComplexNumberMP" and name in ("AlgebraicNumber", "AlgebraicReal") else C(o))
+        if t is None:
+            return NotImplemented
+        a, b = ((x._re, x._im) for x in t)
+    return _parents.complex_order(a, b, op)
+
+
+def _cdf_parts(z):
+    """The real and the imaginary part of a number as doubles."""
+    if issubclass(type(z), complex):
+        z = complex(z)
+        return z.real, z.imag
+    if type(z).__name__ == "ComplexDoubleElement":
+        return z._z.real, z._z.imag
+    if isinstance(z, ComplexNumberMP):
+        return _to_double(z._re), _to_double(z._im)
+    if type(z).__name__ == "AlgebraicNumber":  # (real or not: float refuses one that is not)
+        try:
+            z = complex(z)
+            return z.real, z.imag
+        except OverflowError:
+            return _to_double(z.real()), _to_double(z.imag())
+    return _to_double(z), 0.0
+
+
+def _to_double(x):
+    """x rounded to a double, an infinity or a zero past them."""
+    try:
+        return float(x)
+    except OverflowError:
+        return math.inf if x > 0 else -math.inf
+
+
 def _complex_order(z):
     """Recognize the four exact Gaussian units. Near the unit circle
     the approximate coordinates alone cannot certify an order."""
@@ -5201,6 +5260,18 @@ class ComplexNumberMP:
         a, b = self._re, self._im
         n = a * a + b * b
         return ComplexNumberMP(self._C, a / n, (-b) / n)
+
+    def _order(self, o, op):
+        """self op o: by the real parts, then by the imaginary parts (no order of the field).
+
+        EXAMPLES::
+
+            sage: C = ComplexField(100); C(1, 2) < C(1, 3), C(1, 2) > 1, C(1/3) <= CC(1/3)
+            (True, True, True)
+        """
+        return _complex_compare(self, o, op)
+
+    __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, o):
         if getattr(o, "_is_ffmatrix", False):

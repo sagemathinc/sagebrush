@@ -7,6 +7,7 @@
 """
 
 import math as _m
+import sys as _sys
 from fractions import Fraction as _Fraction
 
 
@@ -110,6 +111,124 @@ def _steps(start, end, step, tolerance):
     return n, abs(q - n) <= tolerance
 
 
+_COUNTED = frozenset((
+    "ComplexNumber", "ComplexNumberMP", "ComplexDoubleElement", "FiniteFieldElement", "Polynomial", "Polynomial_ff",
+    "Polynomial_nf", "Polynomial_padic", "PolynomialInexact", "_TowerPolynomial", "MPolynomial"))
+
+
+def _counted(vals):
+    """vals in their common parent if a complex number, an element of a finite field or of a number field without
+    a real order, a polynomial or a symbolic expression with a variable is among them, else None.  These have an
+    order that isn't the real line's: counting up until an end is passed may never stop, so the number of steps
+    is found first, as in Sage."""
+    nf = [v for v in vals if _unordered_nf(v)]
+    if not nf and not any(type(v).__name__ in _COUNTED or type(v).__name__ == "Expression" and v.variables() for v in vals):
+        return None
+    fields = [v.parent() for v in vals if type(v).__name__.startswith("Complex")]
+    if any(type(v).__name__ == "Expression" for v in vals):
+        # (a + b*I with rational a and b is symbolic here, but in Sage a number that a complex field beside it takes;
+        # anything else symbolic makes the range symbolic, so that pi stays pi)
+        from sage_all import SR
+        if not fields or not all(_is_gaussian(v) for v in vals if type(v).__name__ == "Expression"):
+            return [SR(v) for v in vals]
+        C = min(fields, key=lambda F: F.precision())
+        vals = [C(v) if type(v).__name__ == "Expression" else v for v in vals]
+    if fields:
+        low = min((v.parent() for v in vals if type(v).__name__ in ("RealNumber", "RealNumberMP")),
+                  key=lambda F: F.precision(), default=None)
+        if low is not None and low.precision() < min(F.precision() for F in fields):
+            from sage_all import ComplexField
+            C = ComplexField(low.precision())
+            vals = [C(v) for v in vals]
+    zero = sum((v * 0 for v in vals[1:]), vals[0] * 0)
+    if nf and type(zero).__name__ in ("RealNumber", "RealNumberMP", "RealDoubleElement"):
+        return None  # (rational elements beside real numbers: a range of real numbers)
+    return [v + zero for v in vals]
+
+
+def _unordered_nf(x):
+    """Whether x is an element of a number field without a real order (see _sage_nf._real_order)."""
+    nf = _sys.modules.get("_sage_nf")
+    return nf is not None and issubclass(type(x), nf.NumberFieldElement) and not nf._real_order(x._K)
+
+
+def _is_gaussian(x):
+    """Whether the symbolic x is a + b*I with rational a and b."""
+    from sage_all import QQ
+    try:
+        QQ(x.real()), QQ(x.imag())
+        return True
+    except (TypeError, ValueError, ArithmeticError, RuntimeError):
+        return False
+
+
+def _count(start, stop, step, tolerance=1e-5):
+    """(n, hit): (stop - start)/step rounded up, for elements of one parent as _counted gives them, and whether
+    start + n*step is stop (up to tolerance steps for complex and symbolic numbers, as in Sage)."""
+    if not step:
+        raise ValueError("step argument must not be zero")
+    name = type(start).__name__
+    if name == "Expression":
+        q = _symbolic_float((stop - start) / step)
+        n = _m.ceil(q - float(tolerance))
+        return n, abs(q - n) <= tolerance
+    if name.startswith("Complex"):
+        q = (stop - start) / step
+        re, im = q.real(), q.imag()
+        if re != re or im != im or abs(re) == _m.inf:
+            raise ValueError("cannot convert %r, the length of the range, to an integer" % (q,))
+        if im != 0:
+            raise TypeError("unable to convert %r to float; use abs() or real_part() as desired" % (q,))
+        tolerance = _Fraction(float(tolerance))
+        n = -int((tolerance - _exact(re)) // 1)
+        return n, abs(_exact(re) - n) <= tolerance
+    R = start.parent()
+    if _unordered_nf(start):
+        from sage_all import QQ
+        q = (stop - start) / step
+        if q not in QQ:
+            raise (ValueError if start._K.degree() == 2 else TypeError)("cannot convert %r, the length of the range, to an integer" % (q,))
+        q = QQ(q)
+        n = _m.ceil(q)
+        return n, q == n
+    if name not in _COUNTED or name in ("FiniteFieldElement", "PolynomialInexact", "Polynomial_padic") or (
+            name == "Polynomial_ff" and not R.base_ring().is_field()):
+        raise TypeError("a range over %r has no length" % (R,))
+    n = -((start - stop) // step)
+    if n.degree() > 0:
+        raise TypeError("cannot convert nonconstant polynomial")
+    from sage_all import ZZ
+    n = n.constant_coefficient()
+    if type(n).__name__ == "FiniteFieldElement":
+        n = _prime_int(n)
+    n = int(ZZ(n))
+    return n, start + n * step == stop
+
+
+def _symbolic_float(q):
+    """The float of a symbolic number of steps: a TypeError if it isn't a real number, as for t in srange(0, t, pi)."""
+    try:
+        q = float(q)
+    except TypeError:
+        q = float(q.simplify_rational())
+    if abs(q) == _m.inf:
+        raise OverflowError("cannot convert float infinity to integer")
+    return q
+
+
+def _prime_int(x):
+    """The least integer n >= 0 that x is in its finite field."""
+    c = x.polynomial().list() if x.parent().degree() > 1 else [x]
+    if len(c) > 1:
+        raise TypeError("not in prime subfield")
+    return int(c[0]) if c else 0
+
+
+def _exact(x):
+    """The rational number that a real number is."""
+    return _Fraction(x.exact_rational()) if hasattr(x, "exact_rational") else _Fraction(float(x))
+
+
 class _Room:
     """What a list being made may still take: refused before its elements are made, each about 40 bytes (8 for a small
     int), by a quarter of the heap; 2^27 elements at most."""
@@ -133,7 +252,19 @@ class _Room:
 def progression(start, end, step, endpoint, room, tolerance=1e-5):
     """start, start + step, ... before end, to iterate over; with endpoint, end too if it is hit.  room: that of the
     list the caller makes of it, or None.  The steps are counted first (_steps), so the sum always ends: a sum of real
-    numbers may pass or never reach end."""
+    numbers may pass or never reach end.  Values without a real order meet in one parent (_counted).
+
+    EXAMPLES::
+
+        sage: t = ZZ['t'].gen(); srange(0, 3*t, t), srange(CC(0), CC(0, 2), I)
+        ([0, t, 2*t], [0.000000000000000, 1.00000000000000*I])
+        sage: srange(0, pi*t, t), srange(CC(0), pi, pi/2), [x, 2*x..4*x]
+        ([0, t, 2*t, 3*t], [0.000000000000000, 1/2*pi], [x, 2*x, 3*x, 4*x])
+        sage: srange(t)
+        Traceback (most recent call last):
+        ...
+        TypeError: cannot convert nonconstant polynomial
+    """
     if not step:
         raise ValueError("step argument must not be zero")
     if isinstance(start, int) and isinstance(end, int) and isinstance(step, int):
@@ -146,7 +277,10 @@ def progression(start, end, step, endpoint, room, tolerance=1e-5):
             return r
         # (srange(False, True, True) is [False])
     else:
-        n, hit = _steps(start, end, step, tolerance)
+        counted = _counted((start, end, step))
+        if counted is not None:
+            start, end, step = counted
+        n, hit = _steps(start, end, step, tolerance) if counted is None else _count(start, end, step, tolerance)
         last = [end] if endpoint and hit and n >= 0 else []
     if room is not None and n > 0:
         room.take(n + len(last), start)
@@ -171,9 +305,19 @@ def _ellipsis(args, step, infinite):
     nothing.  The values, one at a time."""
     cur = 1 if step is None else step
     typed = args  # (as written: b - a is taken before the numbers get one type, 10^16 + 1 - 10^16 with a real end)
-    convert = _common([a for a in args if a is not Ellipsis] + [cur])
-    args = [a if a is Ellipsis else convert(a) for a in args]
-    cur = convert(cur)
+    vals = [a for a in args if a is not Ellipsis] + [cur]
+    counted = _counted(vals)
+    if counted is None:
+        convert = _common(vals)
+        args = [a if a is Ellipsis else convert(a) for a in args]
+        cur = convert(cur)
+    else:
+        cur = counted.pop()
+        vals = iter(counted)
+        typed = args = [a if a is Ellipsis else next(vals) for a in args]
+
+        def convert(v):
+            return v
     room = None if infinite else _Room()
     n = len(args)
     hit = False

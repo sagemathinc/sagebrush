@@ -840,6 +840,41 @@ In one more case both answers are right: over `GF(9, 'a')` with modulus $x^2 + 1
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer). Pinned by
 `test/sage-deviations.test.ts`.
 
+## Orders that contradict themselves
+
+An order says at most one of $a < b$, $a = b$ and $a > b$. Sage 10.10 says $a < b$ and $b < a$ of a complex
+number with a NaN part and another number, so a sorted list depends on how it was given:
+
+- **A complex number with a NaN part.** Sagebrush gives `False` for all four when that part is reached, as both give for a
+  real NaN. (Sage calls `CC(0, RR('NaN')) <= CC(0)` and its reverse `True`.)
+
+Elements of a number field without a real embedding, and polynomials with such coefficients, follow Sage: two that differ
+by more than a rational number are each greater than the other. A coefficient that differs by a rational number decides by
+that number, as for the elements, where Sage calls the two polynomials each greater than the other as well.
+
+Here `n` is `CC(RR('NaN'))`.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `n < 0, 0 < n` | `(True, True)` | `(False, False)` |
+
+Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer). Pinned by
+`test/sage-deviations.test.ts`.
+
+## Symbolic ranges whose length has to be simplified
+
+`srange` and `[a..b]` count their steps first: (stop - start)/step, rounded up. With a symbolic end Sage 10.10 takes the float
+of that quotient as it stands, and stops if a variable is still in it. Sagebrush simplifies the quotient first, as a rational
+function, so a range of three steps isn't refused for the way its ends are written. A length that does depend on a variable is
+a `TypeError` in both.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `len(srange(x*(x + 1), 4*x^2 + 4*x, x^2 + x))` | `TypeError` | `3` |
+| `srange(0, x)` | `TypeError` | `TypeError` |
+
+Pinned by `test/sage-deviations.test.ts`.
+
 ## The denominator of a symbolic matrix is least
 
 `matrix(SR, rows).denominator()` in Sage depends on how each entry is written, and on the order in which one run

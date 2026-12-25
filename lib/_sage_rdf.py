@@ -65,6 +65,7 @@ def _ipow(x, n):
 
 # ------------------------------------------------------------------ RDF
 
+import _parents
 from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
 class RealDoubleField_(_ParentMethods):
     """RDF: real numbers as machine doubles.
@@ -1091,6 +1092,19 @@ class ComplexDoubleElement:
     def __rpow__(self, b):
         return CDF(b) ** self
 
+    def _order(self, o, op):
+        """self op o: by the real parts, then by the imaginary parts (no order of the field).
+
+        EXAMPLES::
+
+            sage: CDF(1, 2) < CDF(1, 3), CDF(1, 2) > 1, CDF(0, 9) < CDF(1, -9)
+            (True, True, True)
+        """
+        import _sage_real
+        return _sage_real._complex_compare(self, o, op)
+
+    __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
+
     def __eq__(self, o):
         if type(o).__name__ == "ndarray":
             return NotImplemented  # (the array answers for each of its values)
@@ -1878,6 +1892,7 @@ def _numpy(M, dtype=None):
 
 
 def _is_symmetric(M, tol=0):
+    tol = float(tol)
     return M.is_square() and all(abs(complex(M._rows[i][j]) - complex(M._rows[j][i])) <= tol for i in range(M.nrows()) for j in range(M.ncols()))
 
 
