@@ -248,7 +248,7 @@ async function cases() {
     if (back) check(text(disk, "/gone.txt") === "here again" && left.length === 0, "(the control) a file away for a moment: written once it is there, nothing left out");
     else check(!disk.files.has("/gone.txt") && left.length === 1 && left[0].length === 1 && left[0][0][0] === "/gone.txt" && reads === 4, "a file gone: tried again three times, then left out and said, once " + JSON.stringify([left, reads]));
     if (!back) {
-      // (left out while a quit or a page left waits: named there, once; and no longer named once it is saved)
+      // (left out while a quit or a page left waits: named there, each time, until it is saved)
       // (the retries held until the quit waits, so the file is always left out during it)
       let go;
       hold = new Promise((r) => (go = r));
@@ -258,7 +258,7 @@ async function cases() {
       go();
       const quit = await quitting, again = await W.keepAll(m, undefined, 5000);
       check(quit.count === 1 && quit.not.length === 1 && quit.not[0].startsWith("/gone.txt: "), "a file gone while a quit waits: the quit names it " + JSON.stringify(quit));
-      check(again.count === 0 && again.not.length === 0, "...and the next try goes through " + JSON.stringify(again));
+      check(again.count === 1 && again.not.length === 1, "...and names it again while it is unsaved " + JSON.stringify(again));
       away = 0;
       await ws.write("/gone.txt", enc("back"));
       await m.drain(5000);
@@ -279,6 +279,98 @@ async function cases() {
     await m.drain(5000);
     check(text(disk, "/kept.txt") === "after" && left.length === 0 && reads === 13, `a read failing twelve times (${why}): never left out, written once it is read ` + JSON.stringify([left, reads]));
     m.close();
+  }
+
+  // ---- 4e. a change left out is unsaved until it is saved or dismissed: a quit's Wait asks again, a notebook's queued save
+  // that finds nothing doesn't clear it, a page change refused hides no other line, and its retries have their own waits
+  {
+    const buttons = () => [...document.querySelectorAll("#sb-quitting button")];
+    const asked = async () => { for (let i = 0; i < 500 && !buttons().length; i++) await tick(10); return document.querySelector("#sb-quitting")?.textContent ?? ""; };
+    // (`ws` with the reads of the paths in `slow` held until go(): the file forgotten meanwhile, so each read finds none)
+    const slowly = (ws) => {
+      const slow = new Set();
+      let go, gate, held = 0;
+      const arm = () => { gate = new Promise((r) => (go = r)); };
+      arm();
+      return { slow, arm, go: () => go(), held: () => held, ws: new Proxy(ws, { get: (o, k) => (k === "read" ? async (p) => { if (slow.has(p)) { held++; await gate; } return o.read(p); } : typeof o[k] === "function" ? o[k].bind(o) : o[k]) }) };
+    };
+    for (const both of [true, false]) {
+      // (`both`: the workspace's write and the notebook's save, two tasks; else the save alone)
+      const what = both ? "a notebook forgotten before its save is read, its second save queued" : "a notebook forgotten before its only save is read";
+      const ws = await launch(), disk = memDisk(), s = slowly(ws), m = mirror(s.ws, disk), calls = [], listeners = new Map();
+      const entry = await ws.create("/draft.ipynb", { content: NB("old") });
+      await m.drain(5000);
+      s.slow.add("/draft.ipynb");
+      if (both) await ws.write("/draft.ipynb", NB("new"));
+      m.docSaved(entry.ref);
+      // (docSaved's own read begun before the notebook goes: the read is counted as it reaches the gate)
+      for (let i = 0; i < 500 && s.held() < (both ? 2 : 1); i++) await tick(1);
+      await ws.forget("/draft.ipynb");
+      await ws.create("/later.txt", { content: enc("later") });
+      W.drainOnQuit({ mirror: () => m, invoke: async (c) => { calls.push(c); }, listen: (ev, f) => listeners.set(ev, f), freeze: () => {}, timeoutMs: 5000 });
+      const done = listeners.get("sb-quit")();
+      s.go();
+      const first = await asked();
+      check(/Not saved yet \(1\): \/draft\.ipynb: /.test(first) && text(disk, "/later.txt") === "later", what + ": the quit names it, the file after it on disk (" + first.slice(0, 120) + ")");
+      check(m.left.has("/draft.ipynb") && nbSource(text(disk, "/draft.ipynb")) === "old", "...a save that found nothing doesn't count as saved");
+      const wait = buttons().find((b) => b.textContent === "Wait");
+      wait?.click();
+      // (the question answered is taken away first: the next one is another)
+      for (let i = 0; i < 500 && wait?.isConnected; i++) await tick(1);
+      const second = await asked();
+      check(/Not saved yet \(1\): \/draft\.ipynb: /.test(second) && !calls.includes("app_quit_now"), "...Wait: asked again, not quit (" + second.slice(0, 120) + ")");
+      buttons().find((b) => b.textContent.startsWith("Quit and lose 1 "))?.click();
+      await Promise.race([done, tick(5000)]);
+      check(calls.at(-1) === "app_quit_now", "...quit only when the person chooses to lose it");
+      document.getElementById("sb-quitting")?.remove();
+      m.close();
+    }
+    {
+      // (four storage errors, then the file gone: its waits are 1, 2 and 5 s, not the ones the errors had reached)
+      const ws = await launch(), disk = memDisk(), waits = [];
+      await ws.create("/w.txt", { content: enc("w") });
+      let reads = 0;
+      const seen = new Proxy(ws, { get: (o, k) => (k === "stat" ? async () => undefined : k === "read" ? async () => { throw Object.assign(new Error("not read"), { code: ++reads <= 4 ? "storage" : "missing" }); } : typeof o[k] === "function" ? o[k].bind(o) : o[k]) });
+      const m = new W.DiskMirror(seen, disk, new Map(), {}, async (ms) => { waits.push(ms); await tick(); }).start();
+      await ws.write("/w.txt", enc("w2"));
+      await m.drain(5000);
+      check(waits.join() === "1000,2000,5000,10000,1000,2000,5000" && m.left.size === 1, "a file gone after other failures: its own three waits " + waits.join());
+      m.close();
+    }
+    {
+      // (the app's own page, diskWorkspace: its banner, a page change refused, and Dismiss)
+      const wsX = await launch(), s = slowly(wsX), files = new Map();
+      sessionStorage.clear();
+      const invoke = async (cmd, args, opts) => {
+        if (cmd === "disk_list") return [];
+        if (cmd === "disk_stat") return null;
+        if (cmd === "disk_write") { const p = decodeURIComponent(opts.headers["Sagebrush-Path"]); files.set(p, dec(args)); return { path: p, dir: false, size: args.length, mtime: 1, sha256: await W.sha256Hex(args) }; }
+      };
+      const m = await W.diskWorkspace(s.ws, invoke, () => {});
+      m.sleep = fast;
+      const gone = async (p) => { s.slow.add(p); await wsX.create(p, { content: enc("x") }); await wsX.forget(p); };
+      const said = () => document.getElementById("sb-disk-banner")?.textContent ?? "", rows = () => [...document.querySelectorAll("#sb-disk-banner [data-kind=gone] button")];
+      for (const p of ["/g1.txt", "/g2.txt", "/g3.txt", "/g4.txt"]) await gone(p);
+      s.go();
+      await m.drain(5000);
+      check(["/g1.txt", "/g2.txt", "/g3.txt", "/g4.txt"].every((p) => said().includes(p)), "four files gone: the banner names each (" + said().slice(0, 200) + ")");
+      const stay = await W.beforeLeave(m, undefined, 5000);
+      check(!stay && /this page stays open/.test(said()) && rows().length === 1, "a page change with them unsaved: refused, their own line and its Dismiss still there");
+      rows()[0]?.click();
+      check(m.left.size === 0 && said() === "", "...dismissed: both lines gone (" + said().slice(0, 120) + ")");
+      // (and saved after all, not dismissed: both lines gone too)
+      s.arm();
+      await gone("/g5.txt");
+      s.go();
+      await m.drain(5000);
+      const named = !(await W.beforeLeave(m, undefined, 5000)) && said().includes("/g5.txt");
+      await wsX.create("/g5.txt", { content: enc("again") });
+      await m.drain(5000);
+      check(named && files.get("/g5.txt") === "again" && said() === "", "...left out, a page change refused, then saved after all: no line left (" + said().slice(0, 120) + ")");
+      check(await W.beforeLeave(m, undefined, 5000), "...and the page change goes through");
+      m.close();
+      sessionStorage.clear();
+    }
   }
 
   // ---- 5. order: a write still waiting (an IPC call in flight), then a create and a rename: the file is there
@@ -447,7 +539,7 @@ async function cases() {
     const left = await W.beforeLeave(m, editor ?? undefined, 200);
     check(!left && /Not saved yet/.test(document.getElementById("sb-disk-banner")?.textContent ?? ""), `leaving the page with ${what}: refused, said on the banner`);
     if (grants) check(/the file permissions: /.test(box), `...the quit names the file permissions: ${box.slice(0, 160)}`);
-    W.diskBanner().set("error", null);
+    W.diskBanner().set("leave", null);
     window.__sbSettingsFlush = was;
     window.__sbGrantsFlush = wasGrants;
     m.close();
