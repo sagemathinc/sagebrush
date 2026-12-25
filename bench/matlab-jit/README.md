@@ -28,6 +28,12 @@ last column is the interpreted time over the second compiled call's.
 | fib | 40 ms | 2.0 ms | 0.3 ms | 122 |
 | simpson | 7287 ms | 144.0 ms | 128.1 ms | 57 |
 
+## What may differ from the interpreter
+
+Only the bits of a NaN, which `typecast` and `num2hex` show: its sign, its payload, and whether a signalling NaN (one
+`typecast` made) has become a quiet one. JavaScript defines none of them, and the interpreter's own answer varies from
+run to run.
+
 ## The numbl corpus
 
 `SAGEBRUSH_MATLAB_JIT=force node scripts/test-numbl-corpus.mjs` runs the corpus (`upstream/numbl`) with every

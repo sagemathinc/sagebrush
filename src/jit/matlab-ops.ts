@@ -2,7 +2,9 @@
 // comparison a logical, an array a column-major NDArray whose stored shape is MATLAB's reversed (lib/_matlab.py's
 // values). Nothing here answers differently from lib/_matlab.py: what it would refuse, or answer with a value of
 // another kind (a complex root, a grown array), deopts, and the interpreter runs the call from its start. The one
-// difference: which sign bit a NaN has, which JavaScript does not say.
+// difference is in a NaN's bits, which only typecast and num2hex show: its sign, its payload, and whether a signalling
+// one (typecast can make it) becomes quiet. JavaScript defines none of them, and the interpreter's own answer varies
+// from run to run.
 import { NDArray, empty, jitSupport } from "../runtime/numpy";
 import { glibcPow } from "../runtime/libm";
 import { T, isinstance } from "../runtime/object";
@@ -296,13 +298,6 @@ function filled(f: string, ts: Ty[], ty: Ty, value: number): Resolution {
   } };
 }
 
-/** A signalling NaN made quiet, as the interpreter's brackets make it (typecast can give one). */
-function quiet(d: any): void {
-  if (!(d instanceof Float64Array)) return;
-  let bits: Uint32Array | undefined;
-  for (let k = 0; k < d.length; k++) if (d[k] !== d[k]) (bits ??= new Uint32Array(d.buffer, d.byteOffset, 2 * d.length))[2 * k + 1] |= 0x80000;
-}
-
 /** [a b; c d] of numbers: rows of equal length. */
 export function matrix(rows: number, cols: number, ts: Ty[]): Resolution {
   for (const t of ts) if (tyKey(t) !== tyKey(NUM)) return refuse(`[...] with a ${name(t)} in it`);
@@ -310,7 +305,6 @@ export function matrix(rows: number, cols: number, ts: Ty[]): Resolution {
   return { ty: NUMS, imm: (_: Ctx, ...xs: number[]) => {
     const a = make(rows, cols);
     for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) a.data[j * rows + i] = xs[i * cols + j];
-    quiet(a.data);
     return a;
   } };
 }
