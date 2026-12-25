@@ -207,3 +207,30 @@ row("mixed-reverse", lambda: (G == R, R.subgraph(edges=[(0, "root")], edge_prope
 row("mixed-implicit", lambda: G.subgraph(edge_property=lambda e: e[0] == 0).size())
 G = Graph([("root", 0), ("root", 1), (0, 1)])
 row("mixed-mst", lambda: G.min_spanning_tree(weight_function=lambda e: 10 if e[0] == "root" else (2 if e[:2] == (0, 1) else 1)))
+
+# Colourings that a search over renamed colours never finishes: bipartite graphs, regular graphs
+# of odd order (one colour more than the degree), and graphs where only a search can tell.
+def colouring(g):
+    groups = edge_coloring(g)
+    found = [frozenset(e[:2]) for group in groups for e in group]
+    return (len(groups), len(found) == len(set(found)) == g.size(), all(g.has_edge(*e) for e in found),
+            all(len(set(v for e in group for v in e[:2])) == 2 * len(group) for group in groups))
+
+row("bipartite-edges", lambda: [colouring(graphs.CompleteBipartiteGraph(a, b)) for a, b in [(5, 7), (6, 8), (10, 12), (12, 12)]])
+row("odd-edges", lambda: [colouring(g) for g in [K(9), graphs.KneserGraph(7, 2), graphs.KneserGraph(7, 3), graphs.CycleGraph(31)]])
+row("even-edges", lambda: [colouring(g) for g in [K(20), graphs.CubeGraph(5), graphs.KneserGraph(6, 2), graphs.CompleteGraph(3).disjoint_union(K(4))]])
+row("snark-edges", lambda: colouring(Graph([(i, (i + 1) % 5) for i in range(5)] + [(i, i + 5) for i in range(5)] + [(i + 5, (i + 2) % 5 + 5) for i in range(5)])))
+
+def residues(n, p, s):
+    return Graph([(i, j) for i in range(n) for j in range(i) if (i * i * j + i * j * j + 3 * i * j + i + j) % p < s])
+
+def classes(g):
+    groups = g.coloring()
+    return (len(groups) == g.chromatic_number(), sorted(v for c in groups for v in c) == sorted(g), all(g.subgraph(c).size() == 0 for c in groups))
+
+row("search-colours", lambda: [(g.order(), g.size(), g.chromatic_number(), classes(g)) for g in [residues(50, 101, 20), residues(40, 97, 30)]])
+# One graph at a time: a loop may stop at the first.
+row("unlabelled-order", lambda: [g.edges(sort=True, labels=False) for g in graphs(4)])
+row("unlabelled-first", lambda: [next(graphs(n)).size() for n in [8, 9, 12]])
+row("unlabelled-loop", lambda: sorted(next(g for g in graphs(8) if g.size() == 3).degree()))
+row("unlabelled-count", lambda: len(list(graphs(7))))

@@ -1,5 +1,5 @@
 # Generated from ../test_graph_search.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_0 = Integer(0); _sage_const_5 = Integer(5); _sage_const_3 = Integer(3); _sage_const_2 = Integer(2); _sage_const_7 = Integer(7); _sage_const_1 = Integer(1); _sage_const_4 = Integer(4); _sage_const_6 = Integer(6); _sage_const_100 = Integer(100); _sage_const_9 = Integer(9); _sage_const_8 = Integer(8); _sage_const_12 = Integer(12); _sage_const_10 = Integer(10); _sage_const_1p5 = RealNumber('1.5'); _sage_const_1p0 = RealNumber('1.0'); _sage_const_11 = Integer(11); _sage_const_41 = Integer(41); _sage_const_50 = Integer(50)# Sage 10.10. Check certificates when there can be several optimal solutions.
+_sage_const_0 = Integer(0); _sage_const_5 = Integer(5); _sage_const_3 = Integer(3); _sage_const_2 = Integer(2); _sage_const_7 = Integer(7); _sage_const_1 = Integer(1); _sage_const_4 = Integer(4); _sage_const_6 = Integer(6); _sage_const_100 = Integer(100); _sage_const_9 = Integer(9); _sage_const_8 = Integer(8); _sage_const_12 = Integer(12); _sage_const_10 = Integer(10); _sage_const_1p5 = RealNumber('1.5'); _sage_const_1p0 = RealNumber('1.0'); _sage_const_11 = Integer(11); _sage_const_41 = Integer(41); _sage_const_50 = Integer(50); _sage_const_31 = Integer(31); _sage_const_20 = Integer(20); _sage_const_101 = Integer(101); _sage_const_40 = Integer(40); _sage_const_97 = Integer(97); _sage_const_30 = Integer(30)# Sage 10.10. Check certificates when there can be several optimal solutions.
 import sys
 sys.tracebacklimit = int(_sage_const_0 )
 try:
@@ -208,3 +208,30 @@ row("mixed-reverse", lambda: (G == R, R.subgraph(edges=[(_sage_const_0 , "root")
 row("mixed-implicit", lambda: G.subgraph(edge_property=lambda e: e[_sage_const_0 ] == _sage_const_0 ).size())
 G = Graph([("root", _sage_const_0 ), ("root", _sage_const_1 ), (_sage_const_0 , _sage_const_1 )])
 row("mixed-mst", lambda: G.min_spanning_tree(weight_function=lambda e: _sage_const_10  if e[_sage_const_0 ] == "root" else (_sage_const_2  if e[:_sage_const_2 ] == (_sage_const_0 , _sage_const_1 ) else _sage_const_1 )))
+
+# Colourings that a search over renamed colours never finishes: bipartite graphs, regular graphs
+# of odd order (one colour more than the degree), and graphs where only a search can tell.
+def colouring(g):
+    groups = edge_coloring(g)
+    found = [frozenset(e[:_sage_const_2 ]) for group in groups for e in group]
+    return (len(groups), len(found) == len(set(found)) == g.size(), all(g.has_edge(*e) for e in found),
+            all(len(set(v for e in group for v in e[:_sage_const_2 ])) == _sage_const_2  * len(group) for group in groups))
+
+row("bipartite-edges", lambda: [colouring(graphs.CompleteBipartiteGraph(a, b)) for a, b in [(_sage_const_5 , _sage_const_7 ), (_sage_const_6 , _sage_const_8 ), (_sage_const_10 , _sage_const_12 ), (_sage_const_12 , _sage_const_12 )]])
+row("odd-edges", lambda: [colouring(g) for g in [K(_sage_const_9 ), graphs.KneserGraph(_sage_const_7 , _sage_const_2 ), graphs.KneserGraph(_sage_const_7 , _sage_const_3 ), graphs.CycleGraph(_sage_const_31 )]])
+row("even-edges", lambda: [colouring(g) for g in [K(_sage_const_20 ), graphs.CubeGraph(_sage_const_5 ), graphs.KneserGraph(_sage_const_6 , _sage_const_2 ), graphs.CompleteGraph(_sage_const_3 ).disjoint_union(K(_sage_const_4 ))]])
+row("snark-edges", lambda: colouring(Graph([(i, (i + _sage_const_1 ) % _sage_const_5 ) for i in range(_sage_const_5 )] + [(i, i + _sage_const_5 ) for i in range(_sage_const_5 )] + [(i + _sage_const_5 , (i + _sage_const_2 ) % _sage_const_5  + _sage_const_5 ) for i in range(_sage_const_5 )])))
+
+def residues(n, p, s):
+    return Graph([(i, j) for i in range(n) for j in range(i) if (i * i * j + i * j * j + _sage_const_3  * i * j + i + j) % p < s])
+
+def classes(g):
+    groups = g.coloring()
+    return (len(groups) == g.chromatic_number(), sorted(v for c in groups for v in c) == sorted(g), all(g.subgraph(c).size() == _sage_const_0  for c in groups))
+
+row("search-colours", lambda: [(g.order(), g.size(), g.chromatic_number(), classes(g)) for g in [residues(_sage_const_50 , _sage_const_101 , _sage_const_20 ), residues(_sage_const_40 , _sage_const_97 , _sage_const_30 )]])
+# One graph at a time: a loop may stop at the first.
+row("unlabelled-order", lambda: [g.edges(sort=True, labels=False) for g in graphs(_sage_const_4 )])
+row("unlabelled-first", lambda: [next(graphs(n)).size() for n in [_sage_const_8 , _sage_const_9 , _sage_const_12 ]])
+row("unlabelled-loop", lambda: sorted(next(g for g in graphs(_sage_const_8 ) if g.size() == _sage_const_3 ).degree()))
+row("unlabelled-count", lambda: len(list(graphs(_sage_const_7 ))))
