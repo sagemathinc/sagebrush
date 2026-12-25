@@ -639,9 +639,5 @@
   },
   "explained": true,
   "owner": "sage"
- },
- "lib/_sage_ff.py :: _ring_contains :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
-  "class": "none",
-  "owner": "Sage kernel"
  }
 }
