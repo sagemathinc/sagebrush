@@ -141,11 +141,12 @@ def _point(name, turn):
 class _Entries:
     """Entries in SR.  is_zero(e) is False when e has a nonzero value at a
     point, certified by an enclosure, so that e isn't zero identically; with
-    roots, logarithms, absolute values and the like at points with every
-    choice of signs, as sqrt(x^2) - x is 0 on one side only.  An undefined
-    function u(x) stands for a number of its own.  A function without an
-    enclosure (erf, zeta) is taken by its decimal value, unless the terms
-    of a sum nearly cancel.
+    roots, logarithms, absolute values and the like at points near 0 with
+    every choice of signs, as sqrt(x^2) - x is 0 on one side only (further
+    away e may still vanish, as abs(x - 5) - x + 5 does for x > 5).  An
+    undefined function u(x) stands for a number of its own.  A function
+    without an enclosure (erf, zeta) is taken by its decimal value, where
+    rounding can't have decided it (_decimal).
 
     EXAMPLES::
 
@@ -278,13 +279,42 @@ class _Entries:
             name += "_"
         return e.subs({c: _sa().SR.var("%s%d" % (name, i)) for i, c in enumerate(calls.values())})
 
-    def _by_decimals(self, e):
+    def _by_decimals(self, e, bits=256):
+        """Whether e isn't zero, where a function in it has no enclosure: by
+        its decimal value, if that can be trusted (_decimal)."""
         kind = e._op()[0]
         if kind in ("mul", "pow"):
-            return all(self._by_decimals(t) for t in (e.operands() if kind == "mul" else e.operands()[:1]))
-        v = abs(complex(e.n()))
-        least = 1e-9 * max(abs(complex(t.n())) for t in e.operands()) if kind == "add" else 0
-        return least < v < float("inf")
+            return all(self._by_decimals(t, bits) for t in (e.operands() if kind == "mul" else e.operands()[:1]))
+        b = self.x._ball(e, bits)
+        if b != "base":
+            return b is not None and any(lo[0] > 0 or hi[0] < 0 for lo, hi in b)
+        return bool(self._decimal(e, bits, {}))
+
+    def _decimal(self, e, bits, known, depth=0):
+        """The value of the constant e as a complex double, None if rounding
+        may have decided it: a part with an enclosure has to agree with it; a
+        sum must not nearly cancel; the value of a function without an
+        enclosure, at arguments that pass, must not be tiny beside them (it
+        may be zero there)."""
+        if e._s in known:
+            return known[e._s]
+        v, b, known[e._s] = complex(e.n()), self.x._ball(e, bits), None
+        if not abs(v) < float("inf") or b is None or depth > 50:
+            return None
+        if b != "base":
+            w = complex(*(float(_F(lo[0]) * _F(2) ** lo[1] + _F(hi[0]) * _F(2) ** hi[1]) / 2 for lo, hi in b))
+            near = max(float((_F(hi[0]) * _F(2) ** hi[1]) - _F(lo[0]) * _F(2) ** lo[1]) for lo, hi in b) + abs(v - w)
+            if near > 1e-9 * abs(w):
+                return None
+        else:
+            parts = [self._decimal(t, bits, known, depth + 1) for t in e.operands()]
+            if None in parts:
+                return None
+            most, kind = max(map(abs, parts), default=1), e._op()[0]
+            if kind not in ("mul", "pow") and abs(v) <= 1e-9 * (most if kind == "add" else min(1, most)):
+                return None
+        known[e._s] = v
+        return v
 
 
 class _RingEntries:

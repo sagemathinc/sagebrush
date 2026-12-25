@@ -91,12 +91,21 @@ def raising(exc, f):
 print(raising(S._memory_error('a spy', 2, 1), lambda: matrix([[sin(x)*cos(x)]]).rank()))
 print(raising(KeyboardInterrupt(), lambda: matrix([[sin(x)*cos(x)]]).rank()))
 # what the zero test decides: False, True or None
+def val(f):
+    try:
+        return str(f())
+    except Exception as e:
+        return type(e).__name__
 var('a b y t')
 def zero(e):
     return S._Entries([e]).is_zero(e)
 u, v = function('u'), function('v')
 print('not zero:', [zero(e) for e in [x, x - 1, sin(x)*cos(x), sqrt(x) - 1, abs(x) + 1, sqrt(x^2) + 1, sin(0.1*x)*cos(x), x^a - x^b, erf(x) - x, zeta(x) - 1, factorial(x) - x, u(x), u(x) - v(x), u(x) - u(x + 1), diff(u(x), x) - u(x), log(2) + sqrt(3) - pi, function('F3:sin1{')(x), function('ééé')(sin(x))]])
 print('zero:', [zero(e) for e in [(x + 1)^2 - x^2 - 2*x - 1, sin(x)^2 + cos(x)^2 - 1, sin(2*x) - 2*sin(x)*cos(x), sqrt(2)*sqrt(3) - sqrt(6), exp(x)*exp(-x) - 1, u(x)*(x + 1) - x*u(x) - u(x), u(x) - u(x + sin(x)^2 + cos(x)^2 - 1)]])
+O = (sqrt(2) + sqrt(3))^2 - 5 - 2*sqrt(6)   # (0, and rounding noise in decimals)
+print('not zero, a function without an enclosure:', [zero(e) for e in [erf(x), erf(10^-12*x), erf(x) + 1, x*erf(x)^2, erf(sqrt(2) - 1), zeta(x + sin(x)), zeta(erf(x) + 3) + x, erf(10^20*x), gamma(I + x)]])
+print('undecided, noise inside one:', [zero(e) for e in [erf(10^20*O), erf(10^20*(sin(x)^2 + cos(x)^2 - 1) + O), x*erf(10^20*O), erf(erf(10^20*O)), zeta(O - 2), erf(x + O) - erf(x), 1 - erf(x) - 1 + erf(x + O), erf(x) + erf(-x), erf(10^20*sin(10^20*pi + O))]])
+print(val(lambda: matrix(SR, [[erf(10^20*O)]]).rank()), val(lambda: ~matrix(SR, [[erf(10^20*O), 1], [0, 1]])))
 print('undecided:', [zero(e) for e in [sqrt(x^2) - x, abs(x) - x, sqrt(x^2) + x, abs(x) + x, abs(a*b) - a*b, sqrt((a - b)^2) - a + b, 4^x - 2^(2*x), log(x*y) - log(x) - log(y), arctan(x) + arctan(1/x) - pi/2, SR(oo)]])
 # jacobian and gradient read their inputs bounded and check the size before any derivative (audit B1409, the first review's #3, #4):
 # with an allowance of 16 entries, a callable vector of 4 components in 3 variables is refused with no derivative taken, a gradient

@@ -8,8 +8,8 @@ section 2.
 
 Everything that depends on the kind of entry is asked of a context: zero,
 one, expand(e), size(e), grew(total), inexact(e), value(e) and is_zero(e).
-is_zero answers True or False only with a proof (False also says that e is no
-zero divisor), else None.  A pivot is an entry known not to be zero; where no
+is_zero answers True, or False (e isn't zero near the points the context
+tried), or None where it can't tell.  A pivot is an entry known not to be zero; where no
 entry is known and one is undecided, the work stops with NotImplementedError.  The
 inputs are never changed.
 """
