@@ -412,6 +412,23 @@ try {
   id = await begin(Q);
   await press(Q, "o", 0, "KeyO", 79); await type(Q, "ffline"); await sleep(600);
   ok(!(await shown(Q)) && (await draft(Q, id)) === "offline", "its file can't be fetched: the plain box goes on, nothing lost", await draft(Q, id));
+  // ---- in the next UI it's the box without asking for it in the address, in the plain box's place to the pixel
+  const D = await B.tab();
+  await D.navigate(`${site}/agents/?ui=next&speed=20`); await D.ev(`(localStorage.removeItem("sagebrush-md-editor"), true)`);
+  id = await begin(D, "?ui=next&speed=20");
+  const spot = () => D.ev(`(() => { const c = document.querySelector("#editor .me-c"), t = document.querySelector("#editor textarea"), b = document.querySelector(".composer").getBoundingClientRect(); let y; if (c) { const r = document.createRange(); r.selectNodeContents(c.querySelector("p")); y = r.getClientRects()[0].bottom; } else { const s = getComputedStyle(t); y = t.getBoundingClientRect().top + parseFloat(s.paddingTop) + (parseFloat(s.lineHeight) + parseFloat(s.fontSize) * 1.2) / 2; } return { box: [b.top, b.height], y }; })()`);
+  await D.ev(`(document.querySelector("#editor .mb-block")?.click(), document.querySelector("#editor textarea").focus(), true)`); await type(D, "one"); const s0 = await spot();
+  await press(D, "End"); ok(await until(D, `!!document.querySelector("#editor .me")`), "the next UI: the editor is the message box, with nothing in the address");
+  await sleep(200); const s1 = await spot();
+  ok(JS(s0.box) === JS(s1.box) && Math.abs(s0.y - s1.y) < 3, "…the box is as high as before, its words where they were", { s0, s1 });
+  const md = () => D.ev(`({ on: document.querySelector("#md-plain").getAttribute("aria-pressed"), text: document.querySelector("#editor .me textarea")?.value ?? null, focus: document.querySelector("#editor").contains(document.activeElement), box: document.querySelector(".composer").getBoundingClientRect().height })`);
+  await click(D, "#md-plain"); const m1 = await md(); await click(D, "#md-plain"); const m2 = await md();
+  ok(m1.on === "true" && m1.text === "one" && m1.focus && m2.on === "false" && m2.text === null && m2.focus && m1.box === s0.box[1] && m2.box === s0.box[1], "Markdown: one click to the plain text, one back; the box keeps its height", { m1, m2 });
+  await click(D, "#md-plain"); id = await begin(D, "?ui=next&speed=20");
+  ok((await md()).on === "true", "…and it's kept: a page opened again says so before the editor is there");
+  await press(D, "x", 0, "KeyX", 88); ok(await until(D, `!!document.querySelector("#editor .me textarea")`), "…and has the plain text at the first key");
+  await D.ev(`(localStorage.removeItem("sagebrush-md-source"), localStorage.setItem("sagebrush-md-editor", "1"), true)`);
+
   const R = await B.tab();
   await R.send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const m = window.matchMedia.bind(window); window.matchMedia = (q) => (/pointer: coarse/.test(q) ? { matches: true, media: q, addEventListener() {}, removeEventListener() {} } : m(q)); }` });
   id = await begin(R);

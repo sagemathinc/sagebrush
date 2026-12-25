@@ -66,7 +66,7 @@ VerbTable.prototype.call = async function (name, raw, ctx) { return (await at[na
 release("0.1.3");
 boot();
 
-const B = await browser({ args: ["--window-size=1280,900"] });
+const B = await browser({ plain: true, args: ["--window-size=1280,900"] });
 try {
   const P = await B.tab();
   // (every text the page shows of the host as it goes, for what it must never say)

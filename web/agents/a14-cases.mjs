@@ -8,6 +8,7 @@
 import { randomBytes } from "node:crypto";
 import { devtoolsPort, launchChrome } from "../test-port.mjs";
 import { deadline, waitFor, WAIT_MS } from "../test-deadline.mjs";
+import { plainBox } from "./plain-box.mjs";
 
 const KEY = "sb-agent-reload-v1";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -214,7 +215,8 @@ const RECORD_KEYS = "agent,grant,leftAt,page,pairingId,port,session,v,workspace"
 
 // ---- a browser: one Chrome, its CDP over the browser socket, pages attached in flat sessions
 // (Chrome ended on every way out, a signal included: launchChrome, web/test-port.mjs)
-export async function browser({ args = [] } = {}) {
+/** `plain`: the message box is the plain one (plain-box.mjs). */
+export async function browser({ args = [], plain = false } = {}) {
   const { chrome, profile, close } = launchChrome("sb-a14-", ["--headless", "--no-sandbox", "--disable-gpu", "--password-store=basic", "--remote-debugging-port=0", "--window-size=1280,900", ...args, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
   let ws;
   try {
@@ -229,7 +231,7 @@ export async function browser({ args = [] } = {}) {
       if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); }
       else for (const h of handlers) h(m);
     };
-    const B = { inputs: 0, handlers };
+    const B = { inputs: 0, handlers, plain };
     B.send = (method, params = {}, sessionId, ms = WAIT_MS) => {
       const id = ++n;
       return deadline("A14.send", `${method} ${params.expression ?? params.url ?? ""}`, () => new Promise((r) => {
@@ -259,6 +261,7 @@ async function attach(B, targetId, { clock = false, retry = false } = {}) {
   });
   P.send = (method, params = {}, ms) => { if (/^Input\./.test(method)) B.inputs++; return B.send(method, params, sessionId, ms); };
   await P.send("Page.enable");
+  if (B.plain) await plainBox(P.send);
   await P.send("Runtime.enable");
   await P.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
   if (clock) await P.send("Page.addScriptToEvaluateOnNewDocument", { source: CLOCK });
@@ -389,7 +392,7 @@ export async function runA14({ site, ok, want = () => true }) {
     let B = null, A = null;
     try {
       A = fakeAgent();
-      B = await browser();
+      B = await browser({ plain: true });
       await body(B, A);
     } catch (e) {
       ok(false, `${id}: the case ran to its end: ${String(e?.stack ?? e).slice(0, 900)}`);

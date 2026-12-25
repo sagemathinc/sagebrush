@@ -17,6 +17,8 @@ const PAGE_CSS = `
 #editor:has(> .me) { padding-inline: 5px; margin-inline: -5px; } /* (a picture's outline and grip) */
 #editor .me, .me.doc { max-height: none; overflow: visible; --fg: var(--ink); --dim: var(--muted); --dim2: var(--muted); --line2: #d5d1c4; --shade: #0002; --mono: ui-monospace, Menlo, Consolas, monospace; --sans: inherit;
   --hk: #7a3e9d; --hb: #1f5fa8; --hs: #3b7a3a; --hn: #a8571f; --hc: #7d7a70; --hd: #1f5fa8; --hf: #1f5fa8; }
+/* (as high as the plain box, and its words where they were in it, so nothing moves as it takes over) */
+#editor .me { padding-block: .375px; min-height: 28px; box-sizing: border-box; }
 #editor .me-c code.me-addr { background: #e1eaf8; box-shadow: 0 0 0 1px #c9d7ee; }
 /* (a file: every block has the size and the room it has where it's read, so nothing moves as Edit is pressed) */
 .me.doc .me-c { line-height: inherit; } .me.doc .me-c > :is(p, ul, ol, .me-cb, .me-raw) { margin: 1em 0; }

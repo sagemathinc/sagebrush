@@ -3,20 +3,12 @@
 // the mouse in it; then the editor's file is fetched and takes over its text, caret and focus. If it can't be fetched,
 // the plain box goes on.
 import type { mountComposer } from "../../workspace/agent-chat/composer";
+import { keepSource, mdSource, mdWanted as mdOn } from "../../mdedit/option";
 import { uiNext } from "./ui-flag";
 
-const KEY = "sagebrush-md-editor", SOURCE = "sagebrush-md-source";
-/** On with ?editor=new, kept for this browser; ?editor=plain turns it off again. */
-export const mdWanted = (): boolean => (wanted ??= asked());
+/** Whether it's the box in this page (mdedit/option.ts: on in the next UI, off with ?editor=plain, kept for this browser). */
+export const mdWanted = (): boolean => (wanted ??= uiNext() && mdOn());
 let wanted: boolean | undefined;
-function asked(): boolean {
-  if (!uiNext() || matchMedia("(pointer: coarse)").matches) return false;
-  try {
-    const q = new URLSearchParams(location.search).get("editor");
-    if (q === "new") localStorage.setItem(KEY, "1"); else if (q === "plain") localStorage.removeItem(KEY);
-    return localStorage.getItem(KEY) === "1";
-  } catch { return false; }
-}
 type Box = ReturnType<typeof mountComposer>;
 export type MdHost = Pick<import("../md-editor").Parts, "chat" | "nowId" | "picture" | "typeset" | "address" | "asFile"> & {
   /** saves a file for that chat: the text for it, or null (said why) */
@@ -36,8 +28,6 @@ export const filesOnWay = (chat: string, nowId: (c: string) => string) => onWay.
 /** The editor in the box's place from the person's first press or key on. Gives `open`: that at once, done when it's there
  *  (or can't be: then the plain box goes on). */
 export function mountMd(box: Box, at: HTMLElement, h: MdHost): { open(): Promise<void> } {
-  const kept = (k: string) => { try { return localStorage.getItem(k) === "1"; } catch { return false; } };
-  const keep = (k: string, on: boolean) => { try { if (on) localStorage.setItem(k, "1"); else localStorage.removeItem(k); } catch {} };
   let composing = false, down = false, asked = false, then: (() => void) | null = null;
   let ed: ReturnType<typeof import("../md-editor").open> | null = null;
   const comp = (e: Event) => { composing = e.type === "compositionstart"; if (!composing) setTimeout(() => then?.(), 0); };
@@ -49,7 +39,17 @@ export function mountMd(box: Box, at: HTMLElement, h: MdHost): { open(): Promise
   // (the one button for everything about how the text looks, beside +: there from the start)
   const button = Object.assign(document.createElement("button"), { type: "button", id: "md-format", className: "icon", textContent: "…", title: "Formatting" });
   button.setAttribute("aria-label", "Formatting"); button.setAttribute("aria-haspopup", "menu"); button.setAttribute("aria-expanded", "false");
-  document.querySelector("#attach-add")?.after(button);
+  // (…and the Markdown itself, one click either way: Markdown in every editor of the page is as the person last had it)
+  const plain = Object.assign(document.createElement("button"), { type: "button", id: "md-plain", textContent: "Markdown" });
+  plain.onmousedown = (e) => e.preventDefault();
+  const shown = () => { const on = mdSource(); plain.setAttribute("aria-pressed", String(on)); plain.title = on ? "Show it as it looks" : "Show the Markdown"; };
+  plain.onclick = () => {
+    if (ed) return void ed.source(!ed.source());
+    // (before the editor is there: it opens that way)
+    keepSource(!mdSource()); shown(); box.focus(); start();
+  };
+  shown();
+  document.querySelector("#attach-add")?.after(button, plain);
   // (the caret stays in the box)
   button.onmousedown = (e) => e.preventDefault();
   let pressed: boolean | null = null; // (the menu asked for before the editor is there: by a key, or not)
@@ -90,8 +90,8 @@ export function mountMd(box: Box, at: HTMLElement, h: MdHost): { open(): Promise
       for (const t of UPS) removeEventListener(t, up, true);
       for (const t of STARTS) at.removeEventListener(t, start, true);
       // (one that fails to open leaves the plain box as it was, for good)
-      try { box.swap((p) => (ed = c.open(at, { ...p, ...h, ...files, source: kept(SOURCE), onSource: (on) => keep(SOURCE, on) }))); }
-      catch (e) { ed = null; for (const x of at.querySelectorAll(".me, .me-bar")) x.remove(); button.remove(); console.error(e); }
+      try { box.swap((p) => (ed = c.open(at, { ...p, ...h, ...files, source: mdSource(), onSource: (on) => { keepSource(on); shown(); } }))); shown(); }
+      catch (e) { ed = null; for (const x of at.querySelectorAll(".me, .me-bar")) x.remove(); button.remove(); plain.remove(); console.error(e); }
       if (pressed !== null) (ed as any)?.menu(button, pressed);
     }, () => { asked = false; });
   };

@@ -11,6 +11,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
+import { plainBox } from "./plain-box.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -87,7 +88,7 @@ try {
       for (let i = 0; i < 100; i++, await sleep(50)) { const n = (await (await fetch(`${cdp}/json`)).json()).find((x) => x.type === "page" && !had.has(x.id)); if (n) { const C = await attach(n); await C.up(); return C; } }
       throw new Error("no copy of the tab");
     };
-    await send("Runtime.enable"); await send("Page.enable"); await send("Inspector.enable");
+    await send("Runtime.enable"); await send("Page.enable"); await plainBox(send); await send("Inspector.enable");
     await send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false });
     tabs.add(T);
     return T;
