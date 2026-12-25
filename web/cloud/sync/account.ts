@@ -960,7 +960,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       this.sessionHeld(att);
       // (an account's index log is either plaintext or sealed, never both: once it has a key chain (which a sync-data
       // purge keeps), no plaintext op is taken, decided in this transaction, as genesis decides the converse in the chain's)
-      if (this.encrypted()) throw new SyncError("conflict", "this account's sync is end-to-end encrypted: changes in the clear aren't taken", { reason: "sealed_account" });
+      if (this.sealedHere()) throw new SyncError("conflict", "this account's sync is end-to-end encrypted: changes in the clear aren't taken", { reason: "sealed_account" });
       let next = Number(this.one("SELECT next_dseq FROM devices WHERE device = ?", device)!.next_dseq);
       const out: ({ dseq: number; seq: number } | { dseq: number; code: string })[] = [];
       const refusedCount = () => Number(this.one("SELECT COUNT(*) AS n FROM refused WHERE device = ?", device)!.n);
@@ -1404,7 +1404,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
    * inline, of a sealed slice's form. A plain one is refused whole, before anything is held or forwarded. This is for
    * every patch a notebook takes: a batch's, and a clear's root. */
   private sealedOnly(b: Batch): void {
-    if (!this.encrypted()) return;
+    if (!this.sealedHere()) return;
     let at = 0;
     for (const p of b.patches) {
       const slice = b.body.subarray(at, at + p.size);
@@ -3174,7 +3174,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     // (no storage, no sync: refused before anything reads a table, CORR-00F-1)
     if (!this.exists()) return { error: { code: "forbidden", message: "turn on sync first" } };
     // (an end-to-end account's blobs are named by keyed addresses only: a bare SHA-256 could never be referenced there)
-    if (this.encrypted() && !isKeyedAddress(a.sha256)) return { error: { code: "conflict", message: "this account's sync is end-to-end encrypted: a blob is named by its keyed address", detail: { reason: "sealed_account" } } };
+    if (this.sealedHere() && !isKeyedAddress(a.sha256)) return { error: { code: "conflict", message: "this account's sync is end-to-end encrypted: a blob is named by its keyed address", detail: { reason: "sealed_account" } } };
     const b = attempt(() => this.bound(a.bind?.account, a.bind?.generation));
     if ("error" in b) return b;
     const l = await this.limits();
@@ -3195,7 +3195,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       this.bound(a.bind?.account, a.bind?.generation);
       // (and the sealed-account rule again: a key chain may have begun during the awaits; a bare address is refused
       // then, even one held meanwhile, never answered "have")
-      if (this.encrypted() && !isKeyedAddress(a.sha256)) throw new SyncError("conflict", "this account's sync is end-to-end encrypted: a blob is named by its keyed address", { reason: "sealed_account" });
+      if (this.sealedHere() && !isKeyedAddress(a.sha256)) throw new SyncError("conflict", "this account's sync is end-to-end encrypted: a blob is named by its keyed address", { reason: "sealed_account" });
       // (held already: "have" only for exactly these bytes, this hash and size; anything else at this address is a
       // conflict naming what is held, never adopted or replaced)
       const h = this.held(a.sha256);
@@ -3336,7 +3336,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     return attempt(() => {
       this.admit(a.account, false);
       this.bound(a.bind?.account, a.bind?.generation);
-      if (this.encrypted() && !a.blobs.every((x) => isKeyedAddress(x.address))) throw new SyncError("conflict", "this account's sync is end-to-end encrypted: a blob is named by its keyed address", { reason: "sealed_account" });
+      if (this.sealedHere() && !a.blobs.every((x) => isKeyedAddress(x.address))) throw new SyncError("conflict", "this account's sync is end-to-end encrypted: a blob is named by its keyed address", { reason: "sealed_account" });
       // (with chunked files on, a whole file's hash is answered too, design/tiered-files.md §4.1 "First, is the whole
       // file already there?": held as a verified manifest, or being verified, which the client then drives)
       const files = tieredOn(this.env) && this.hasFiles();
@@ -3431,7 +3431,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     if (!this.exists()) return { error: { code: "forbidden", message: "turn on sync first" } };
     // (an end-to-end account has no chunked files: a manifest lists its chunks' hashes in the clear, and its client
     // never sends one; refused before the manifest is read)
-    if (this.encrypted()) return { error: { code: "conflict", message: "this account's sync is end-to-end encrypted: chunked files aren't taken", detail: { reason: "sealed_account" } } };
+    if (this.sealedHere()) return { error: { code: "conflict", message: "this account's sync is end-to-end encrypted: chunked files aren't taken", detail: { reason: "sealed_account" } } };
     const l = await this.limits();
     const pre = attempt(() => {
       this.admit(a.account, true);
@@ -3462,7 +3462,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       this.admit(a.account, true);
       this.bound(a.bind?.account, a.bind?.generation);
       // (the sealed-account rule again, after the awaits: a key chain begun meanwhile takes no manifest, new or renewed)
-      if (this.encrypted()) throw new SyncError("conflict", "this account's sync is end-to-end encrypted: chunked files aren't taken", { reason: "sealed_account" });
+      if (this.sealedHere()) throw new SyncError("conflict", "this account's sync is end-to-end encrypted: chunked files aren't taken", { reason: "sealed_account" });
       this.ensureFiles();
       const now = Date.now();
       const had = this.one("SELECT mdigest, state, position FROM files WHERE sha256 = ?", m.sha256);
@@ -4403,8 +4403,9 @@ export class SyncAccount extends DurableObject<SyncEnv> {
 
   /** Tests only: shift or freeze the E2E clock (freeze: true holds it at this moment, false lets it run), and count the
    * E2E rows. */
-  async testE2E(a: { plant?: "reservation" | "manifest"; dropBare?: boolean; sealedCap?: number; sealedHold?: number; shareRefs?: { sha256: string; n: number }; shift?: number; freeze?: boolean; failCommit?: boolean; hold?: number; bounds?: { entries?: number; reserve?: number; pageBytes?: number; volumeKeys?: number }; corrupt?: "state_hash" | "hash"; keyrings?: "drop-last" | "swap-last" | "stray-first" }): Promise<Record<string, number> | null> {
+  async testE2E(a: { plain?: boolean; plant?: "reservation" | "manifest"; dropBare?: boolean; sealedCap?: number; sealedHold?: number; shareRefs?: { sha256: string; n: number }; shift?: number; freeze?: boolean; failCommit?: boolean; hold?: number; bounds?: { entries?: number; reserve?: number; pageBytes?: number; volumeKeys?: number }; corrupt?: "state_hash" | "hash"; keyrings?: "drop-last" | "swap-last" | "stray-first" }): Promise<Record<string, number> | null> {
     if (!testMode(this.env)) return null;
+    if (a.plain !== undefined) this.plainForTests = a.plain;
     if (a.sealedCap !== undefined) this.sealedCap = a.sealedCap;
     if (a.sealedHold !== undefined) this.sealedHold = a.sealedHold;
     // (files in the clear as an upload in progress or a registered chunked file leaves them, one row each; and the bare
@@ -4882,6 +4883,13 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   private encrypted(): boolean {
     return !!this.one("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'e2e_head'") && !!this.one("SELECT 1 AS x FROM e2e_head WHERE id = 1");
   }
+  /** Whether nothing in the clear is taken from this account: it is encrypted, or this site's sync is (web/sync/env.ts
+   * e2eOn), where an account that has no key chain yet starts with one. What it synced in the clear before stays as it is. */
+  private sealedHere(): boolean {
+    return this.encrypted() || (e2eOn(this.env) && !this.plainForTests);
+  }
+  /** Tests only (testE2E): changes in the clear taken as before sync was encrypted here, to start from. */
+  private plainForTests = false;
   /** The last entry of what an end-to-end account's log took in the clear, before its key chain: 0 for none. */
   private plainSeq(): number {
     return Number(this.get("plain_seq") ?? 0);

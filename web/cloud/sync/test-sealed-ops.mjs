@@ -67,6 +67,7 @@ const BM = "5ea1ed00-0011-4e2e-8e2e-e2e2e2e2e211"; // a chunked file's manifest,
 const RR = "5ea1ed00-0012-4e2e-8e2e-e2e2e2e2e212"; // a bare upload held past its first check while genesis lands
 const MR = "5ea1ed00-0013-4e2e-8e2e-e2e2e2e2e213"; // a manifest held past its first check while genesis lands
 const ND = "5ea1ed00-0016-4e2e-8e2e-e2e2e2e2e216"; // notebooks in the clear, some deleted, then genesis
+const NC = "5ea1ed00-0017-4e2e-8e2e-e2e2e2e2e217"; // sync encrypted here, and no key chain yet
 const BF = "5ea1ed00-0015-4e2e-8e2e-e2e2e2e2e215"; // an upload that ends after genesis
 const SITE = "https://sagebrush.test";
 const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8", maxBuffer: 64 << 20 });
@@ -76,7 +77,7 @@ const shareBindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOK
 const plan = { storage_bytes: 1 << 30, max_file_bytes: 1 << 20, sync: { enabled: true, version_bytes: 1 << 20, read_bytes_per_day: 1 << 30 } };
 const objects = { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } };
 const ratelimits = (id) => ({ SYNC_PREAUTH: { namespace_id: id, simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "8" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "9" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_AGENT_FAIL: { namespace_id: id + "9", simple: { limit: 1_000_000, period: 60 } } });
-const listed = [A, N, R, P, S, X, Y, Z, K, L, F, FS, G, D, NB, BH, BR, BM, RR, MR, BF, ND].join(",");
+const listed = [A, N, R, P, S, X, Y, Z, K, L, F, FS, G, D, NB, BH, BR, BM, RR, MR, BF, ND, NC].join(",");
 const mf = new Miniflare(convertV4MiniflareOptions({
   workers: [
     { ...base, name: "on", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_E2E: "1", SYNC_TIERED: "1", SYNC_AGENT: "1", GRANT_TAG_KEY: "grant-tag-key", SYNC_TEST_PIN_MS: "1000", SYNC_TEST_RECHECK_MS: "1000", SYNC_TEST_LEASE_MS: "60000" }, durableObjects: objects, routes: ["sagebrush.test/*"], ratelimits: ratelimits("4101") },
@@ -98,10 +99,12 @@ const hdr = (s, id, origin, extra = {}) => ({ cookie: s, origin, "x-sync-account
 const post = (s, id, path, body, origin = SITE, extra = {}) => at(origin, path, { method: "POST", headers: { ...hdr(s, id, origin, extra), "content-type": "application/json" }, body: JSON.stringify(body) });
 const get = (s, id, path, origin = SITE, extra = {}) => at(origin, path, { headers: hdr(s, id, origin, extra) });
 const answer = async (r) => ({ status: r.status, ...(await r.json().catch(() => ({}))) });
-async function enabled(id, origin = SITE) {
+async function enabled(id, origin = SITE, plain = true) {
   const s = await signIn(id, origin);
   const e = await at(origin, "/api/sync/v1/enable", { method: "POST", headers: { cookie: s, origin, "content-type": "application/json" }, body: "{}" });
   ok(e.status === 200, `enable ${id.slice(-2)} on ${origin}: ${e.status}`);
+  // (taking changes in the clear, as an account did before sync was encrypted here: what most of these start from)
+  if (plain) await seamAll(id, { plain: true });
   return s;
 }
 const objectOf = async (id) => {
@@ -848,6 +851,37 @@ await section("an end-to-end account's notebooks take sealed patches only, and i
   const nmb = await nm.json().catch(() => ({}));
   ok(nmb.reason !== "sealed_account" && nm.status !== 409, "…and its manifest is read as before (this empty one invalid, not refused as sealed): " + J({ status: nm.status, body: nmb }));
   wn.ws.close();
+});
+
+await section("sync is encrypted here: an account with no key chain yet has nothing in the clear taken, and what it had stays", async () => {
+  const pid = (t, c) => t.toString(36).padStart(11, "0") + "_" + c, body = Buffer.from('{"patch":"plain"}');
+  const batch = (doc, client, t) => ({ t: "batch", doc, epoch: 1, patches: [{ cseq: t, id: pid(t, client), parents: [], size: body.length }], body: body.toString("base64"), fgen: { [client]: 0 }, kind: "board" });
+  const mkdir = (n, path, fid) => ({ t: "ops", ops: [{ dseq: n, t: Date.now(), by: "person", op: "mkdir", path, kind: "folder", fid }] });
+  const sealed = (r) => r?.t === "error" && r.code === "conflict" && r.detail?.reason === "sealed_account";
+  // (from before: a folder and a board)
+  const s = await enabled(NC), acct = await objectOf(NC);
+  let ws = await socket(s);
+  const n = (await hello(ws, "sealed-dev-nc01")).next_dseq, doc = "d0c0d0c0d0c7", client = "clientNC01";
+  ok(Number.isInteger((await ws.ask(mkdir(n, "/before", "0000000000000e01")))?.ops?.[0]?.seq), "(a folder in the clear, from before)");
+  await ws.ask({ t: "doc_claim", doc, epoch: 1, client });
+  ok((await ws.ask(batch(doc, client, 1)))?.t === "ack", "(and a board's first change)");
+  const had = J(await acct.testOps());
+  await seamAll(NC, { plain: false });
+  const op = await ws.ask(mkdir(n + 1, "/after", "0000000000000e02"));
+  ok(sealed(op) && J(await acct.testOps()) === had, "a change to the index: refused (conflict, sealed_account), nothing added or removed", op);
+  const more = await ws.ask({ ...batch(doc, client, 2), patches: [{ cseq: 2, id: pid(2, client), parents: [pid(1, client)], size: body.length }] });
+  ok(sealed(more), "a board's next change: refused", more);
+  const bytes = Buffer.from("NC's file"), put = await putBlob(s, bytes, sha(bytes));
+  ok(put.status === 409 && (await put.json().catch(() => ({}))).reason === "sealed_account", "a file at its bare SHA-256: refused (409)");
+  const chk = await post(s, NC, "/api/sync/v1/blobs/check", { blobs: [{ address: sha(bytes), ct_sha256: sha(bytes), size: bytes.length }] });
+  ok(chk.status === 409, "asked whether it is there: refused too");
+  const mf = await post(s, NC, "/api/sync/v1/manifest", { manifest: {} });
+  ok(mf.status === 409 && (await mf.json().catch(() => ({}))).reason === "sealed_account", "a chunked file's manifest: refused");
+  // (its key chain begins, and it goes on encrypted)
+  const W = account(NC), g = await W.genesis();
+  ok((await post(s, NC, "/api/sync/v1/e2e/chain", g.body)).status === 201, "its key chain begins");
+  ok((await ws.ask({ t: "sops", ops: [await signed(W, g.d, g.next, "sealed-dev-nc01", n + 1)] }))?.ops?.[0]?.seq !== undefined && J(await acct.testOps()).includes("/before"), "then a sealed change is taken at the same place, and what it had is stored as it was");
+  ws.ws.close();
 });
 
 await section("a notebook synced in the clear, then a key chain: it stays stored, and is neither served nor written again", async () => {
