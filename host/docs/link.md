@@ -10,8 +10,9 @@ what it may do. Nothing under the channel is trusted, on any way.
 
 A page starts with the relay, or with the port where the browser lets it without asking. The host says in its answer to
 `hello` which port it listens on and whether it takes that page there, and over the relay whether it takes direct
-connections. The page then tries the better ways, goes over to one that works, and back to the relay when it breaks. The
-page's rules are in `web/agents/page/host-way.ts` and `host-live.ts`.
+connections. The page then tries the better ways, goes over to one that works, and back to the relay when it breaks. One
+that only doesn't answer keeps its calls for up to 10 seconds, with the relay opened beside it meanwhile: the host may be
+standing still. The page's rules are in `web/agents/page/host-way.ts` and `host-live.ts`.
 
 If the host refuses the page on its own port, its log says so once, with the `--origin` options that would allow it.
 

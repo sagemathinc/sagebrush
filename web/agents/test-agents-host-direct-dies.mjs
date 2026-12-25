@@ -110,6 +110,6 @@ await hostPage("host-direct-dies page", { ms: 100 }, async (K) => {
     await K.say("good morning");
     await third;
     const three = await K.heard("three", 50);
-    ok("HDD-all", three.ok && (await wait(() => said(H, id).includes("good morning"), 10000)) && said(H, id).filter((x) => x === "good morning").length === 1, "…all of it, once; and what's sent then goes", three.got);
+    ok("HDD-all", three.ok && (await wait(() => said(H, id).includes("good morning"), 10000)) && said(H, id).filter((x) => x === "good morning").length === 1, "…all of it, once; and what's sent then goes", { got: three.got, there: said(H, id).slice(-4), box: await ev(`document.querySelector("#editor").innerText`) });
   }
 });

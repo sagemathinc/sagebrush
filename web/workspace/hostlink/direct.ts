@@ -14,9 +14,9 @@ import { linkEpoch, trackLink } from "./sign-out";
 
 /** Finding out this device's addresses; the host's answer; then the channel, open. */
 const GATHER_MS = 1500, ANSWER_MS = 8000, OPEN_MS = 8000;
-/** Nothing heard for so long after something was sent, then no answer to a ping either: on to the relay, which is there. A
- *  lost packet is sent again well within that. */
-const QUIET_MS = 1000, PING_MS = 1500;
+/** Nothing heard for so long after something was sent: whoever holds the connection asks the host (host-live.ts). A lost
+ *  packet is sent again well within that. */
+const QUIET_MS = 1000;
 /** Given to the browser at once (it refuses more than 16 MB waiting); the rest waits here. */
 const AT_ONCE = 1 << 20;
 /** How much slower than the relay it may be and still be taken, in ms: about what a measurement is off. */
@@ -151,6 +151,6 @@ export async function openDirect(r: HostRecord, over: HostClient, mode: DirectMo
   const ask = async (x: HostClient) => { for (let i = 0; i < 3; i++) await x.call("ping", {}, 3000); };
   await Promise.all([ask(client), ask(over)]);
   if (!client.trip || (over.trip && client.trip.ms > over.trip.ms + SLOWER_MS)) return no("no faster");
-  socket.onquiet = () => void client.alive(PING_MS).then((yes) => { if (!yes) client.close(4408, "it stopped answering"); });
+  socket.onquiet = () => o.onSilent?.();
   return { client, hello: said };
 }

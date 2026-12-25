@@ -36,6 +36,8 @@ export type ConnectOptions = {
   onClose?: (c: { code: number; reason: string }) => void;
   /** a call got no answer in its time: the connection may have frozen (alive()) */
   onTimeout?: () => void;
+  /** a direct connection (direct.ts): something was sent, and nothing at all came back for a moment */
+  onSilent?: () => void;
   /** how long the way in may take to open (the relay's sign-in, the socket and the handshake): then it fails, and the
    *  next way is tried; a relay that takes the socket but never answers can't hold anything up */
   handshakeMs?: number;

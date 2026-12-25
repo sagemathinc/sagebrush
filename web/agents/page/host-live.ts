@@ -5,7 +5,9 @@
 // It can move to a better way in while it's open (host-way.ts): the new connection is ready before the old one is let go,
 // and its users are told as of an opening (`gen`), never that it was closed. The old one stays until its calls are
 // answered, and says nothing here any more. A better way that breaks is followed by the relay again: for a moment calls
-// wait for that, and only if it takes longer is anybody told that the host isn't connected.
+// wait for that, and only if it takes longer is anybody told that the host isn't connected. One that only doesn't answer
+// may be a host that stands still for a while (its disk is busy, say), so its calls are given as long as the relay's: the
+// relay is opened beside it, and whichever the host answers on first is the link's.
 // A connection can freeze without closing (a laptop asleep, a network gone), so while the page is looked at the host is
 // asked whether it's there once nothing was heard from it for BEAT_MS, and at once when a call gets no answer, the
 // network is back or the page is looked at again. One that doesn't answer within seconds is shown so (`quiet`), till it
@@ -137,9 +139,10 @@ export function connection(L: HostLink) {
       each(L.state);
     },
     onTimeout: () => { if (mine && L.client === mine) { L.missed = true; void check(L); } },
+    onSilent: () => { if (mine && L.client === mine) void check(L, undefined, SILENT_MS); },
     /** It's the link's from now on. */
     take(c: HostClient, way: WayIn, hello: Reply) {
-      const was = L.client;
+      const was = L.client, quiet = L.quiet;
       mine = c; since = performance.now();
       L.client = c; L.way = way; L.down = undefined; L.gen++; L.since = Date.now(); L.refused = L.missed = L.quiet = false; clearTimeout(L.timer);
       L.port = portOf(hello);
@@ -147,6 +150,7 @@ export function connection(L: HostLink) {
       // (one that works is kept as it is: it may be a tunnel's)
       if (L.port && !L.port.refused && way !== "near") keepPort(L.record.id, L.record.key, L.port.port);
       if (was) leave(L, was);
+      if (quiet) { each(L.tried); each(onQuiet); }
       each(L.state);
       each(openings, L);
     },
@@ -154,13 +158,20 @@ export function connection(L: HostLink) {
 }
 function leave(L: HostLink, c: HostClient) {
   L.left.add(c);
+  let lost = false;
   const t0 = performance.now(), t = setInterval(() => {
     if (c.waiting && performance.now() - t0 < LEFT_MAX_MS) return;
     clearInterval(t);
     L.left.delete(c);
+    lost = c.waiting > 0;
     c.close(1000, "moved");
   }, LEAVE_MS);
-  void c.closed.then(() => { clearInterval(t); L.left.delete(c); });
+  void c.closed.then((r) => {
+    clearInterval(t); L.left.delete(c);
+    if (r.reason === "moved" && !lost) return;
+    // (calls may have ended with it unanswered, after its users had caught up: they do so again, once they know)
+    setTimeout(() => { if (L.client && !L.dropped) { L.gen++; each(L.state); } });
+  });
 }
 /** A better way broke: the relay is dialed at once. Until then the link is held by a stand-in, whose calls wait. */
 function quietly(L: HostLink, why: string) {
@@ -237,23 +248,53 @@ export function whyAway(name: string, down = ""): string {
 }
 
 const BEAT_MS = 5000, TICK_MS = 2000, STEADY_MS = 30_000, BETTER_MS = 3000;
+/** An open connection that doesn't answer for so long is closed; a better way than the relay that doesn't for BETTER_MS (and
+ *  SILENT_MS, once something sent on it brought nothing back) has the relay opened beside it; and once the relay is there,
+ *  the host answers, and that way gets so long still. It's said that the host doesn't answer once the relay can't be had, or
+ *  isn't there after SAY_MS. */
+const GONE_MS = 10_000, SILENT_MS = 1500, AFTER_MS = 3000, SAY_MS = 1500;
 /** the first wait before another try, and the longest: while the page is looked at (the longest a person waits once the
  *  host is back), and in the background */
 const LOOKED_MS = [1000, 15_000], BEHIND_MS = [30_000, 300_000];
 const looked = () => typeof document === "undefined" || document.visibilityState !== "hidden";
-/** Whether the host still answers; if not, the connection is closed (and opened again). One question at a time. */
-function check(L: HostLink, ms?: number): Promise<void> {
+/** Whether the host still answers; if not, the connection is closed (and opened again). One question at a time. (`soon`: for
+ *  a better way than the relay, till that is tried beside it.) */
+function check(L: HostLink, ms = GONE_MS, soon = BETTER_MS): Promise<void> {
   const c = L.client;
   if (!c) return Promise.resolve();
   const quiet = (on: boolean) => { if (L.client !== c || L.quiet === on) return; L.quiet = on; each(L.tried); each(onQuiet); };
-  // (a better way than the relay isn't waited for: it's left for the relay, and nothing need be said)
   const better = L.way !== "relay" && !!L.record.relay;
-  return (L.asked ??= c.alive(better ? BETTER_MS : ms, () => { if (!better) quiet(true); }).then((yes) => {
+  return (L.asked ??= (better ? eitherWay(L, c, soon, () => quiet(true)) : c.alive(ms, () => quiet(true))).then((yes) => {
     if (L.client !== c) return;
     if (!yes) { c.close(4408, "it stopped answering"); return; }
     quiet(false);
     if (L.missed) { L.missed = false; each(L.answers); }
   }).finally(() => { L.asked = null; }));
+}
+/** Whether the host answers on `c`, a better way than the relay; the relay is opened beside it meanwhile, and if the host
+ *  answers there first, the link moves to it. */
+async function eitherWay(L: HostLink, c: HostClient, soon: number, say: () => void): Promise<boolean> {
+  if (await c.alive(soon)) return true;
+  if (L.client !== c) return true;
+  const t0 = performance.now(), stop = new AbortController(), { take, ...on } = connection(L);
+  const heard = () => c.silent() < performance.now() - t0, slow = () => { if (!stop.signal.aborted && !heard()) say(); }, saying = setTimeout(slow, SAY_MS);
+  const still = c.alive(GONE_MS - soon);
+  const record = hostRecords().find((r) => r.id === L.record.id && r.key === L.record.key) ?? L.record;
+  const relay = openHost({ ...record, port: undefined }, { relays: async () => { const l = await relaysFor(record.relay); return L.dropped ? [] : l; }, token: hostLinkAuth.token, quiet: true, signal: stop.signal, ...on })
+    .then((h) => {
+      if ("failed" in h) { slow(); return false; }
+      // (it answered on `c` after all, or that one closed, or was left)
+      if (stop.signal.aborted || L.client !== c || heard()) { h.client.close(1000, "not needed"); return false; }
+      each(breaks, L, Date.now() - L.since);
+      take(h.client, "relay", h.hello);
+      // (its calls may still be answered there)
+      void c.alive(AFTER_MS).then((yes) => { if (!yes) c.close(4408, "it stopped answering"); });
+      return true;
+    }, () => { slow(); return false; });
+  const yes = await Promise.race([still, relay.then((moved) => moved || still)]);
+  clearTimeout(saying);
+  stop.abort();
+  return yes;
 }
 /** Told when a host that's connected stops answering, or answers again; and which are so. */
 export const onQuiet = new Set<() => void>();
