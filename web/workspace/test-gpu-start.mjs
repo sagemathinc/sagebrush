@@ -3,7 +3,7 @@
 // auto-adds the first matching key; anything else is the approval card or a warning; a refused start spends the
 // intent; token_used withdraws the notice; without E2E it just starts.
 //   bun web/workspace/test-gpu-start.mjs
-import { CONSENT, GpuRefused, GpuStart, SECOND_KEY, UNSAFE_KEY, WHY_WORDS } from "./gpu-start.ts";
+import { REMOVE_LEFT, CONSENT, GpuRefused, GpuStart, SECOND_KEY, UNSAFE_KEY, WHY_WORDS } from "./gpu-start.ts";
 
 let failures = 0;
 const ok = (c, msg) => { console.log((c ? "ok   " : "FAIL ") + msg); if (!c) failures++; };
@@ -51,7 +51,9 @@ function fakeKeys() {
       devices.push({ id, name: p.name, kind: "provisioned", fingerprint: p.fingerprint, current: false, provisioned,
         get addedAtStart() { return this.provisioned?.approved === "start"; }, get reservation() { return this.provisioned?.reservation ?? null; } });
     },
-    async removeDevice(id, opts) { k.removed.push({ id, ...opts }); },
+    async removeDevice(id, opts) { if (k.old) throw Object.assign(new Error("x"), { code: "sign_in" }); k.removed.push({ id, ...opts }); return k.left; },
+    old: false, left: null,
+    async finishRemoval() { return k.left; },
     onTokenUsed(cb) { usedCbs.add(cb); return () => usedCbs.delete(cb); },
     deliver(p) { for (const cb of pendingCbs) cb(p); },
     tokenUsed(w) { for (const cb of usedCbs) cb(w); },
@@ -193,6 +195,27 @@ const api = (answer = { machineId: "m1", reservation: "res1" }) => {
   k2.tokenUsed({ reservation: "res1", removed: "dev-s1", text: "Another machine used this machine's setup first." });
   ok(g3.state.phase === "warning" && g3.state.text.startsWith("Another machine"), "token_used: the warning replaces the notice");
   g2.dispose();
+}
+{ // Remove without a recent sign-in, and one that isn't finished
+  const keys = fakeKeys(), g = new GpuStart(keys, api());
+  await g.start("A40");
+  keys.deliver(pend());
+  await tick();
+  keys.old = true;
+  await g.remove();
+  ok(g.state.phase === "ready" && g.state.added !== null && g.state.left === "sign_in" && keys.removed.length === 0 && /confirm that it's you/.test(REMOVE_LEFT.sign_in), "Remove without a recent sign-in: the machine is still there, and what to do is said");
+  keys.old = false; keys.left = "failed";
+  await g.finish();
+  ok(g.state.added === null && g.state.left === "failed" && keys.removed.length === 1, "then removed, its last step not done: not finished");
+  keys.left = null;
+  await g.finish();
+  ok(g.state.added === null && g.state.left === undefined && keys.removed.length === 1, "tried again: finished, nothing removed twice");
+  keys.tokenUsed({ reservation: "res1", removed: null, text: "still there", left: "sign_in" });
+  ok(g.state.phase === "warning" && g.state.left === "sign_in", "a warning whose removal waits for the sign-in says so");
+  const again = [];
+  keys.tokenUsed = async (r) => { again.push(r); };
+  await g.finish();
+  ok(again.join() === "res1", "and goes on with the same report");
 }
 { // without E2E
   const a = api(), g = new GpuStart(null, a);
