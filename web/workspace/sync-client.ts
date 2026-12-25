@@ -31,7 +31,7 @@
 //   or state, or the person's resume().
 import { COPIES, LEGACY_MAX, type Workspace } from "./api";
 import { inTx, req } from "./db";
-import { Outbox, Fenced, switchTo, renewLease, sender, obligate, rebuildKey, wireOf, ownedSeq, SealedMismatch, type Lease, type OutboxRecord, type ReleaseResend, type WireOp } from "./sync-outbox";
+import { Outbox, Fenced, switchTo, renewLease, sender, obligate, noteRefused, REFUSALS_KEPT, rebuildKey, wireOf, ownedSeq, SealedMismatch, type Lease, type OutboxRecord, type ReleaseResend, type WireOp } from "./sync-outbox";
 import type * as SealMod from "./sync-seal";
 import { seedLedger, hubOf, driveObsolete, ledgerKeys } from "./sync-ledger";
 import { bytesFor } from "./sync-pins";
@@ -82,7 +82,7 @@ export const CLIENT = {
    * long each time there is still none */
   roomMs: 60_000,
   /** refusals kept for the Sync panel */
-  refusalsKept: 100,
+  refusalsKept: REFUSALS_KEPT,
   /** index pages read at most in one slice of a connection (each at most 1,000 ops and 1 MiB: LIMIT-PR58-3);
    * then a rest of `replayRestMs`, and the next slice, until the target is reached */
   replayPages: 64,
@@ -178,9 +178,7 @@ type DkWait = { k: string; ns: string; decl: KeyDeclaration; dseq?: number; p: P
 /** (`docKeys`: each sealed declaration's verdict, as verifying its row found it (sync-dockeys.ts), never stored) */
 /** (`after`: the place in the log this page goes on from) */
 export type IndexPage = { ns: string; ops: IndexOp[]; after: number; more: boolean; sealed?: ReadonlyMap<number, unknown>; docKeys?: ReadonlyMap<number, DocKeyVerdict> };
-/** A refusal kept for the Sync panel; `n` counts them, 1, 2, 3, … in the order they came (the panel's "seen" mark is
- * an n: neither a clock nor a dseq, which a rebuild may start again).  Older entries have none. */
-export type Refusal = { dseq: number; code: string; path: string; at: number; n?: number };
+export type { Refusal } from "./sync-outbox";
 
 export type ClientOptions = {
   /** the site's origin (the page's) */
@@ -764,6 +762,8 @@ export class SyncClient {
     this.opts.onLease?.(lease);
     const ob = new Outbox(this.w, lease);
     ob.sealing = !!this.opts.e2e;
+    // (a sealed file goes in one PUT, its frame a little larger than the file: never in pieces (plan rule 7))
+    if (this.opts.e2e) ob.over = (n) => (this.opts.e2e!.kit.sealedSize(n) > CLIENT.maxPut ? CLIENT.maxPut : undefined);
     ob.behind = () => { const c = this.conn; return !!c && (!!c.reading || this.cursor < c.target); };
     if (this.aheadNs === ns || (await this.metaGet(key(ns, "ahead"))) !== undefined) return this.aheadStop(ns, ob);
     // (with the confirmed index: the first sync's adoption captured (the tree as of W1) before the socket opens (C3);
@@ -1414,8 +1414,17 @@ export class SyncClient {
     // (the server decides in dseq order with no gaps: its decided prefix, D6's server_next, follows each ack, so a
     // rebuild starting now, as one a mismatch below begins, knows which records it has decided; an undecided op isn't)
     for (const d of results) if (isNat(d?.dseq) && !("undecided" in d)) c.serverNext = Math.max(c.serverNext ?? 1, d.dseq + 1);
+    // (a sealed file op refused for its blob, which couldn't be sent (sealedBlobsFor): its version stays here, not sent
+    // again as it is.  Its bytes, if they were gone, looked for again when the file is next saved)
+    const unsent = new Map<number, "large" | "gone">(), lost = this.opts.e2e ? results.flatMap((d) => ("code" in d && d.code === "missing" ? [d.dseq] : [])) : [];
+    if (lost.length) for (const [dseq, s] of await c.ob.sealed(lost)) if (s.adds.length === 1) {
+      unsent.set(dseq, c.final.has(s.adds[0]) ? "large" : "gone");
+      c.gone.delete(s.adds[0]);
+      c.have.delete(s.adds[0]);
+    }
+    let stay: Set<number>;
     try {
-      await c.ob.acked(results);
+      stay = await c.ob.acked(results, unsent);
     } catch (e) {
       if (!(e instanceof SealedMismatch)) throw e;
       await this.halt(c, "diverged", e.message);
@@ -1428,12 +1437,13 @@ export class SyncClient {
     const refused = results.filter((d): d is { dseq: number; code: string } => "code" in d);
     if (refused.length) {
       // (a refusal is final: the record is gone; the index is rebuilt from the server's log and what is queued, step 4)
-      const now = this.clock.now();
-      const list = (await this.metaGet<Refusal[]>(key(c.ns, "refused"))) ?? [];
-      // (numbered on from the newest kept: the list is cut to its last refusalsKept, which keeps the newest n)
-      let n = list.reduce((m, r) => (Number.isSafeInteger(r?.n) && r.n! > m ? r.n! : m), 0);
-      for (const d of refused) list.push({ dseq: d.dseq, code: String(d.code).slice(0, 64), path: byDseq.get(d.dseq)?.op.path ?? "", at: now, n: ++n });
-      await this.metaPut(key(c.ns, "refused"), list.slice(-CLIENT.refusalsKept));
+      const at = this.clock.now();
+      // (an earlier version's bytes gone, a newer one going up: nothing for the person to do)
+      const add = refused.filter((d) => !unsent.has(d.dseq) || stay.has(d.dseq)).map((d) => {
+        const r = byDseq.get(d.dseq), why = unsent.get(d.dseq), limit = c.ob.over(r?.op.size ?? 0);
+        return { dseq: d.dseq, path: r?.op.path ?? "", at, ...(why && r ? { id: r.id, ...(why === "large" ? { code: "too_large", ...(limit !== undefined ? { limit } : {}) } : { code: "not_sent" }) } : { code: String(d.code).slice(0, 64) }) };
+      });
+      await inTx(this.w.ws, "meta", "readwrite", (tx) => noteRefused(tx.objectStore("meta"), c.ns, add));
       // (the rebuild's obligation was recorded with the refusal itself, in Outbox.acked's transaction: D7)
     }
     // (accepted ones wait for their echo: the log is read on, to the newest of them, and no further)

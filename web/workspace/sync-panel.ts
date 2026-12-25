@@ -384,7 +384,7 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
         const shown = refused.slice(-CLIENT.refusalsKept);
         const what = `${refused.length} change${refused.length === 1 ? "" : "s"} the server refused (${shown.length} shown of ${refused.length} kept`;
         const summary = h("summary", { textContent: what + (unseen ? `, ${unseen} new)` : ")") });
-        const rows = h("div", { className: "sync-refused-rows" }, ...shown.map((r) => h("div", { textContent: `${r.path || "(no path)"}: ${r.code}` })));
+        const rows = h("div", { className: "sync-refused-rows" }, ...shown.map((r) => h("div", { textContent: `${r.path || "(no path)"}: ${refusalWords(r)}` })));
         rows.style.maxHeight = "12em";
         rows.style.overflowY = "auto";
         const list = h("details", { className: "sync-refused" }, summary, rows);
@@ -705,6 +705,12 @@ export function raiseSeen(db: IDBDatabase, ns: string, n: number): Promise<void>
     tx.oncomplete = () => ok();
     tx.onerror = tx.onabort = () => no(tx.error);
   });
+}
+/** Why a change didn't sync, in the panel's list: a file's version that stays in this browser said in words. */
+function refusalWords(r: Refusal): string {
+  if (r.id !== undefined && r.code === "too_large") return `too large to sync yet${r.limit ? ` (files of up to ${fmt(r.limit)} sync)` : ""}. It stays in this browser; your other devices keep the version before it, if there was one`;
+  if (r.id !== undefined && r.code === "not_sent") return "this version's contents couldn't be read here to be sent. Save the file again to sync it; your other devices keep the version before it, if there was one";
+  return r.code;
 }
 /** How many of `refused` came after the seen mark `seen` (the n of the newest shown when the list was last opened).
  * An entry without a number (kept before refusals were numbered) isn't counted as new. */

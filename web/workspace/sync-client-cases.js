@@ -8592,6 +8592,252 @@ async function sealedRebuildPlainBefore() {
   }
 }
 
+// ---- a file that can't go up: held back or refused, it never stops the rest
+
+const BYTES = async (w, p) => { const r = (await w.read(p).catch(() => null))?.content; return r instanceof Uint8Array ? r : typeof r === "string" ? new TextEncoder().encode(r) : null; };
+const shaOf = async (b) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", b)), (x) => x.toString(16).padStart(2, "0")).join("");
+const isBytes = async (w, p, want) => { const g = await BYTES(w, p); return !!g && g.length === want.length && g.every((x, i) => x === want[i]); };
+/** What the Storage panel says of the changes that didn't sync, in `w`. */
+async function refusalsSaid(w, ns, want = /./) {
+  const owner = W.SyncOwner.of(w), view = owner.view, el = document.body.appendChild(document.createElement("div"));
+  owner.view = () => ({ from: "own", s: { state: "synced" } });
+  const srv = fakeServer({ available: true, state: "active", generation: 2 });
+  const s = W.syncSection(w, el, hostOf(w), { fetch: srv.fetch });
+  try {
+    await until(() => want.test(text(el)), 3000);
+    return { foot: el.querySelector(".sync-foot")?.textContent ?? "", list: el.querySelector("details.sync-refused > summary")?.textContent ?? "", rows: [...el.querySelectorAll(".sync-refused-rows > div")].map((x) => x.textContent) };
+  } finally {
+    s.dispose();
+    el.remove();
+    owner.view = view;
+  }
+}
+
+async function sealedTooLarge() {
+  // (files over the largest PUT, one new and one that had synced: neither is sent, both say so here, and the device
+  // goes on, both ways, across a rebuild and a reload; the other device keeps the version it had; one made smaller syncs)
+  const id = await account(), f = await sealedFixture(id), pb = await f.device(), wa = await fresh(), wb = await fresh(), keep = { ...W.CLIENT };
+  await ctl("set", { set: { serverNotices: true } });
+  let a = viewClient(wa, sealedWith(f));
+  const b = viewClient(wb, sealedWith(f, pb)), t = "sealed too large";
+  try {
+    check(await until(async () => (await settled(wa, a)) && (await settled(wb, b))), `${t}: both synced`);
+    W.CLIENT.maxPut = 6000;
+    const small = bytes(3000, 5), grown = bytes(5990, 6), big = bytes(9000, 7), ns = nsOf(a);
+    await wa.create("/grow.bin", { content: small });
+    check(await until(() => isBytes(wb, "/grow.bin", small)), `${t}: (a file synced)`);
+    const grow = (await wa.stat("/grow.bin")).ident;
+    await wa.write("/grow.bin", grown);
+    await wa.create("/big.bin", { content: big });
+    const bigSeq = await wa.lastSeq(), bigId = (await wa.stat("/big.bin")).ident;
+    await wa.create("/after.txt", { content: "after" });
+    const passes = () => a.stats.rebuildPasses;
+    check(await until(async () => (await contentOf(wb, "/after.txt")) === "after", 15_000), `${t}: a later change of another file goes up: ` + J([a.status, a.debug().halted]));
+    await wb.create("/from-b.txt", { content: "from B" });
+    check(await until(async () => (await contentOf(wa, "/from-b.txt")) === "from B", 15_000), `${t}: a change of the other device's comes`);
+    check(passes() === 0 && !(await metaGet(wa.ws, `sync:${ns}:rebuild`)), `${t}: no rebuild for it: ` + passes());
+    check(await isBytes(wb, "/grow.bin", small) && !(await wb.stat("/big.bin")), `${t}: the other device keeps the version that synced, and has nothing of the new one`);
+    const marks = async () => { const r = await W.rowIcons(wa, [grow, bigId], []); return [r.tooLarge.has(grow), r.tooLarge.has(bigId), r.up.size]; };
+    check(await until(async () => J(await marks()) === "[true,true,0]", 3000), `${t}: both marked too large on the device that has them, not waiting: ` + J(await marks()));
+    const said = await refusalsSaid(wa, ns, /big\.bin/);
+    check(/2 changes couldn't sync/.test(said.foot) && said.rows.length === 2 && /^\/grow\.bin: too large to sync yet/.test(said.rows[0]) && /^\/big\.bin: too large to sync yet/.test(said.rows[1]) && said.rows.every((r) => /\(files of up to 5\.9 KB sync\)/.test(r) && !/missing/.test(r)), `${t}: the panel names both, with the limit: ` + J(said));
+    const row = (await all(wa.ws, "syncLedger")).find((r) => r.lseq === bigSeq);
+    check(row?.s === "refused" && row.d === 1 && row.code === "too_large", `${t}: who waits for that change to sync is told it was refused: ` + J(row));
+    // (saved again, still too large: no second line)
+    await wa.write("/big.bin", bytes(9000, 8));
+    const big2 = bytes(9001, 9);
+    await wa.write("/big.bin", big2);
+    await wa.mkdir("/dir");
+    // (moved here, and by the other device: its bytes here stay)
+    await wa.rename("/big.bin", "/dir/big.bin");
+    check(await until(async () => !!(await wb.stat("/dir")) && (await settled(wa, a)) && (await settled(wb, b))), `${t}: (moved)`);
+    await wb.rename("/grow.bin", "/grown.bin");
+    check(await until(async () => !!(await wa.stat("/grown.bin"))), `${t}: a move by the other device is made here: ` + J([a.status, b.status, a.debug().halted]));
+    check((await isBytes(wa, "/grown.bin", grown)) && (await isBytes(wa, "/dir/big.bin", big2)) && (await isBytes(wb, "/grown.bin", small)) && !(await wb.stat("/dir/big.bin")), `${t}: the bytes here stay as they are, moved here or there`);
+    check(J((await metaGet(wa.ws, `sync:${ns}:refused`)).map((r) => r.path)) === '["/grow.bin","/dir/big.bin"]' && passes() === 0, `${t}: one line a file, however often it is saved, by its name now; none of its moves refused: ` + J([passes(), await metaGet(wa.ws, `sync:${ns}:refused`)]));
+    // (a rebuild for another reason, with one of them changed while it is offline, then two reloads)
+    await stop(a);
+    const grown2 = bytes(5991, 11);
+    await wa.write("/grown.bin", grown2);
+    await wa.create("/dir/new.bin", { content: big });
+    await wa.create("/off.txt", { content: "offline" });
+    await obligeRebuild(wa, ns);
+    for (const n of [1, 0, 0]) {
+      await ctl("log", { reset: true });
+      a = viewClient(wa, sealedWith(f));
+      check(await until(async () => passes() >= n && (await settled(wa, a)), 20_000) && passes() === n, `${t}: ${n ? "one rebuild" : "a reload, no rebuild"}, and synced: ` + J([passes(), a.status, a.debug().halted]));
+      await senderTurn(a);
+      check(passes() === n && (await isBytes(wa, "/grown.bin", grown2)) && (await isBytes(wa, "/dir/big.bin", big2)) && (await isBytes(wa, "/dir/new.bin", big)), `${t}: …the large bytes still here, not sent and rebuilt again: ` + J(passes()));
+      check(J(await marks()) === "[true,true,0]", `${t}: …still marked: ` + J(await marks()));
+      await stop(a);
+    }
+    a = viewClient(wa, sealedWith(f));
+    check(await until(async () => (await contentOf(wb, "/off.txt")) === "offline", 15_000), `${t}: what was made with it while offline is up`);
+    // (made smaller: they sync, on the version the other device has, no copy made)
+    const s1 = bytes(2000, 12), s2 = bytes(2100, 13);
+    await wa.write("/grown.bin", s1);
+    await wa.write("/dir/big.bin", s2);
+    check(await until(async () => (await isBytes(wb, "/grown.bin", s1)) && (await isBytes(wb, "/dir/big.bin", s2)), 20_000), `${t}: made smaller, both sync: ` + J([a.status, (await wb.list("/", { recursive: true }).catch(() => [])).map((e) => e.path)]));
+    check(await until(async () => J(await marks()) === "[false,false,0]", 5000), `${t}: …and are no longer marked: ` + J(await marks()));
+    check(J((await metaGet(wa.ws, `sync:${ns}:refused`)).map((r) => r.path)) === '["/dir/new.bin"]', `${t}: …nor in the panel's list: ` + J(await metaGet(wa.ws, `sync:${ns}:refused`)));
+    const names = async (w) => J((await w.list("/", { recursive: true })).map((e) => e.path).filter((p) => p !== "/dir/new.bin").sort());
+    check((await names(wa)) === (await names(wb)), `${t}: no conflict copy: ` + J([await names(wa), await names(wb)]));
+    // (saved small and at once too large: the first goes up, and one made smaller after is made from it)
+    const quick = async (want) => (await isBytes(wa, "/quick.bin", want)) && J((await metaGet(wa.ws, `sync:${ns}:refused`)).map((r) => r.path)) === '["/dir/new.bin","/quick.bin"]';
+    await wa.create("/quick.bin", { content: small });
+    await wa.write("/quick.bin", big);
+    check(await until(async () => (await isBytes(wb, "/quick.bin", small)) && (await settled(wa, a)) && (await quick(big)), 15_000), `${t}: saved small, then too large: the first goes up, the second stays here: ` + J(await metaGet(wa.ws, `sync:${ns}:refused`)));
+    await wa.write("/quick.bin", s1);
+    check(await until(() => isBytes(wb, "/quick.bin", s1), 15_000) && (await names(wa)) === (await names(wb)), `${t}: …and made smaller, it goes up, no conflict copy: ` + J([await names(wa), await names(wb)]));
+    // (put in Trash and deleted for good by the other device while it is too large here: the version here, which nobody else
+    // has, stays in Trash here; brought back and made smaller, it syncs)
+    await wa.write("/quick.bin", big2);
+    check(await until(() => quick(big2), 5000), `${t}: (too large again)`);
+    await wb.remove("/quick.bin");
+    await wb.emptyTrash();
+    check(await until(async () => (await settled(wb, b)) && b.debug().cursor === a.debug().cursor && (await settled(wa, a)), 15_000), `${t}: (deleted for good on the other device)`);
+    await senderTurn(a);
+    check((await isBytes(wa, "/Trash/quick.bin", big2)) && !a.debug().halted, `${t}: deleted for good there, the version here is in Trash here: ` + J([(await wa.list("/Trash")).map((e) => e.path), a.debug().halted]));
+    await wa.restore("/Trash/quick.bin");
+    check(await until(async () => (await settled(wa, a)) && (await isBytes(wa, "/quick.bin", big2)), 15_000) && !a.debug().halted, `${t}: …and can be brought back: ` + J([a.status, a.stats.rebuildPasses]));
+    await wa.write("/quick.bin", s2);
+    // (as any write of a file deleted for good meanwhile: under a name of its own)
+    const back = async (w) => { const p = (await w.list("/")).find((e) => /^\/quick/.test(e.path))?.path; return !!p && isBytes(w, p, s2); };
+    check(await until(async () => (await back(wa)) && (await back(wb)) && (await names(wa)) === (await names(wb)), 15_000), `${t}: …and is there again, once made smaller: ` + J([await names(wa), await names(wb), a.status, a.debug().halted]));
+    // (moved while too large, the answer lost, changed again, and the log read back: the move is in it; the version here,
+    // still on the one it was made from, isn't sent by the rebuild either)
+    await ctl("log", { reset: true });
+    await wa.write("/grown.bin", grown);
+    check(await until(async () => J(await marks()) === "[true,false,0]", 5000), `${t}: (too large again)`);
+    await ctl("set", { set: { dropAcks: 1, closeAfterDrop: true, dropIndex: 1 } });
+    await wa.rename("/grown.bin", "/moved.bin");
+    check(await until(async () => (await ctl("log")).got.some((g) => g.dropped && g.t === "ack")), `${t}: (its move's answer lost)`);
+    await stop(a);
+    await ctl("set", { set: { dropAcks: 0, closeAfterDrop: false, dropIndex: 0 } });
+    // (no page before the rebuild has begun: the record would be confirmed by it)
+    class Later extends WebSocket {
+      set onmessage(g) { super.onmessage = async (e) => { if (typeof e.data === "string" && JSON.parse(e.data).t === "index") await until(() => a.conn?.rebuilding || passes() > 0); g(e); }; }
+    }
+    const again = async (n, what) => {
+      check((await outbox(wa)) > 0, `${t}: (its record still waits)`);
+      await obligeRebuild(wa, ns);
+      a = viewClient(wa, { ...sealedWith(f), WebSocket: Later });
+      check(await until(async () => passes() >= 1 && (await settled(wa, a)), 20_000), `${t}: ${what}: ` + J([passes(), a.status]));
+      await senderTurn(a);
+      check(passes() === 1 && (await isBytes(wa, "/moved.bin", n)), `${t}: …once, the version here as it was: ` + passes());
+    };
+    await again(grown, "its move answered by the log");
+    await wa.write("/moved.bin", s2);
+    check(await until(() => isBytes(wb, "/moved.bin", s2), 15_000) && (await names(wa)) === (await names(wb)), `${t}: …made smaller, it goes up, no conflict copy: ` + J([await names(wa), await names(wb)]));
+    await ctl("log", { reset: true });
+    await ctl("set", { set: { dropAcks: 1, closeAfterDrop: true, dropIndex: 1 } });
+    await wa.rename("/moved.bin", "/moved2.bin");
+    await wa.rename("/moved2.bin", "/moved.bin");
+    check(await until(async () => (await ctl("log")).got.some((g) => g.dropped && g.t === "ack")), `${t}: (another answer lost)`);
+    await stop(a);
+    await ctl("set", { set: { dropAcks: 0, closeAfterDrop: false, dropIndex: 0 } });
+    await wa.write("/moved.bin", grown2);
+    await again(grown2, "too large only since: not sent by the rebuild");
+    // (one in Trash and deleted for good: as any)
+    await wa.remove("/moved.bin");
+    check(await until(async () => !(await wb.stat("/moved.bin")) && (await settled(wa, a)), 15_000), `${t}: one moved to Trash goes there on the other device: ` + J([a.status, passes(), (await metaGet(wa.ws, `sync:${ns}:refused`)), await outbox(wa), !!(await wb.stat("/grown.bin"))]));
+    await wa.emptyTrash();
+    check(await until(async () => (await settled(wa, a)) && J((await metaGet(wa.ws, `sync:${ns}:refused`)).map((r) => r.path)) === '["/dir/new.bin"]', 5000), `${t}: …and one deleted for good is no longer listed: ` + J(await metaGet(wa.ws, `sync:${ns}:refused`)));
+    await sameLog(t, wa, a, wb, b);
+    check(passes() === 1, `${t}: never rebuilt again`);
+  } finally {
+    Object.assign(W.CLIENT, keep);
+    await ctl("set", { set: { serverNotices: false } });
+    await stop(a);
+    await stop(b);
+  }
+}
+
+async function sealedBytesGone() {
+  // (a version whose bytes this browser no longer has when they are to be sent: refused once, and the device goes on.  Of a
+  // file saved again since, the newer goes up; else the file stays as it is here, named in the panel, not sent again on a
+  // rebuild or a reload, until it is saved again, the same bytes or others)
+  const id = await account(), f = await sealedFixture(id), pb = await f.device(), wa = await fresh(), wb = await fresh(), cap = W.PINS.capBytes, keep = { ...W.CLIENT };
+  await ctl("set", { set: { serverNotices: true } });
+  let a = viewClient(wa, sealedWith(f));
+  const b = viewClient(wb, sealedWith(f, pb)), t = "sealed bytes gone";
+  try {
+    check(await until(async () => (await settled(wa, a)) && (await settled(wb, b))), `${t}: both synced`);
+    const ns = nsOf(a), one = bytes(3000, 1), two = bytes(3000, 2), three = bytes(3100, 3), lost = bytes(3000, 4), lost2 = bytes(3000, 16);
+    for (const p of ["/twice.bin", "/lost.bin", "/again.bin", "/grew.bin"]) await wa.create(p, { content: one });
+    check(await until(async () => (await isBytes(wb, "/twice.bin", one)) && (await isBytes(wb, "/lost.bin", one)) && (await isBytes(wb, "/again.bin", one)) && (await isBytes(wb, "/grew.bin", one))), `${t}: (four files synced)`);
+    // (one the server finds too large when it is sent: as one this device knows to be, once it has been refused)
+    await wa.create("/early.bin", { content: one });
+    check(await until(() => isBytes(wb, "/early.bin", one)), `${t}: (another)`);
+    await ctl("set", { set: { fakeHttp: [{ method: "PUT", path: "/api/sync/v1/blob/", status: 413, body: { error: "too_large" }, times: 1 }] } });
+    const early = bytes(3300, 9), ident = (await wa.stat("/early.bin")).ident;
+    await wa.write("/early.bin", early);
+    check(await until(async () => a.stats.rebuildPasses === 1 && (await settled(wa, a)), 20_000), `${t}: refused as too large, rebuilt: ` + J([a.stats.rebuildPasses, a.status]));
+    await wa.write("/early.bin", early);
+    await obligeRebuild(wa, ns);
+    a.kick();
+    check(await until(async () => a.stats.rebuildPasses === 2 && (await settled(wa, a)), 20_000), `${t}: (another rebuild)`);
+    await senderTurn(a);
+    check(a.stats.rebuildPasses === 2 && (await isBytes(wa, "/early.bin", early)) && (await isBytes(wb, "/early.bin", one)) && (await W.rowIcons(wa, [ident], [])).tooLarge.has(ident) && /^\/early\.bin: too large to sync yet\. It stays/.test((await refusalsSaid(wa, ns, /early\.bin/)).rows[0]), `${t}: …kept here and marked, not sent again as it is: ` + J([a.stats.rebuildPasses, await metaGet(wa.ws, `sync:${ns}:refused`)]));
+    const fits = bytes(3000, 14);
+    await wa.write("/early.bin", fits);
+    check(await until(async () => (await isBytes(wb, "/early.bin", fits)) && !(await W.rowIcons(wa, [ident], [])).tooLarge.size, 15_000), `${t}: …until it is changed`);
+    // (their next versions have their records, and wait: no upload is taken; then the bytes of each go)
+    await ctl("set", { set: { fakeHttp: [{ method: "PUT", path: "/api/sync/v1/blob/", status: 503, body: { error: "unavailable" }, times: 1000 }] } });
+    W.PINS.capBytes = 0;
+    await wa.write("/twice.bin", two);
+    await wa.write("/lost.bin", lost);
+    await wa.write("/again.bin", lost2);
+    await wa.write("/grew.bin", bytes(3000, 15));
+    check(await until(async () => (await outbox(wa)) === 4 && (await metaGet(wa.ws, `sync:${ns}:scanned`)) >= (await wa.lastSeq()), 10_000), `${t}: (four records wait): ` + (await outbox(wa)));
+    await stop(a);
+    await wa.write("/twice.bin", three);
+    // (a newer version while the older one's record waits: held for its answer)
+    W.CLIENT.maxPut = 6000;
+    const grew = bytes(7000, 8);
+    await wa.write("/grew.bin", grew);
+    const grewSeq = await wa.lastSeq();
+    const wreck = async (p) => { const e = await wa.stat(p); await rawPut(wa.ws, "fileBytes", bytes(3000, 99), e.fid); };
+    await wreck("/lost.bin");
+    await wreck("/again.bin");
+    await wa.create("/later.txt", { content: "later" });
+    await ctl("set", { set: { fakeHttp: [] } });
+    a = viewClient(wa, sealedWith(f));
+    check(await until(async () => (await isBytes(wb, "/twice.bin", three)) && (await contentOf(wb, "/later.txt")) === "later", 40_000), `${t}: the newer version goes up, and what was made after: ` + J([a.status, a.debug().halted, a.stats.rebuildPasses, await outbox(wa)]));
+    check(await until(() => settled(wa, a), 20_000) && a.stats.rebuildPasses >= 1, `${t}: refused, rebuilt, synced: ` + J([a.stats.rebuildPasses, a.status]));
+    await wb.create("/from-b.txt", { content: "from B" });
+    check(await until(async () => (await contentOf(wa, "/from-b.txt")) === "from B", 15_000), `${t}: a change of the other device's comes`);
+    check((await isBytes(wa, "/twice.bin", three)) && (await wa.stat("/lost.bin")).sha256 === (await shaOf(lost)) && (await isBytes(wb, "/lost.bin", one)), `${t}: the file stays as it is here, and the version before it there`);
+    const said = await refusalsSaid(wa, ns, /lost\.bin/);
+    check((await isBytes(wa, "/grew.bin", grew)) && (await isBytes(wb, "/grew.bin", one)) && said.rows.filter((r) => /^\/grew\.bin: too large to sync yet/.test(r)).length === 1, `${t}: one whose newer version is too large stays, said so: ` + J([(await BYTES(wa, "/grew.bin"))?.slice(0, 2), (await BYTES(wb, "/grew.bin"))?.slice(0, 2), (await wa.stat("/grew.bin")).size, (await wa.list("/")).map((e) => e.path), said.rows]));
+    check(said.rows.filter((r) => /^\/(lost|again)\.bin: this version's contents couldn't be read here/.test(r)).length === 2 && !said.rows.some((r) => /^\/(lost|again)\.bin: missing/.test(r)), `${t}: the panel says so of both: ` + J(said.rows));
+    const row = (await all(wa.ws, "syncLedger")).find((r) => r.lseq === grewSeq);
+    check(row?.s === "refused" && row.code === "too_large", `${t}: …never sent itself: ` + J(row));
+    await wa.write("/again.bin", lost2);
+    check(await until(() => isBytes(wb, "/again.bin", lost2), 20_000), `${t}: saved again with the same bytes, it goes up: ` + J([a.status, await metaGet(wa.ws, `sync:${ns}:refused`)]));
+    await stop(a);
+    await obligeRebuild(wa, ns);
+    for (const n of [1, 0]) {
+      a = viewClient(wa, sealedWith(f));
+      check(await until(async () => a.stats.rebuildPasses >= n && (await settled(wa, a)), 20_000), `${t}: ${n ? "a rebuild" : "a reload"}: ` + J([a.stats.rebuildPasses, a.status]));
+      await senderTurn(a);
+      check(a.stats.rebuildPasses === n && (await wa.stat("/lost.bin")).sha256 === (await shaOf(lost)), `${t}: …not sent and refused again, the file as it was here: ` + a.stats.rebuildPasses);
+      if (n) await stop(a);
+    }
+    const four = bytes(3200, 5);
+    await wa.write("/lost.bin", four);
+    check(await until(() => isBytes(wb, "/lost.bin", four), 20_000), `${t}: saved again, it syncs: ` + J([a.status, await outbox(wa), a.stats.rebuildPasses]));
+    check(a.stats.rebuildPasses === 0 && J((await metaGet(wa.ws, `sync:${ns}:refused`)).filter((r) => r.id).map((r) => r.path)) === '["/grew.bin"]' && (await until(async () => J((await wa.list("/")).map((e) => e.path)) === J((await wb.list("/")).map((e) => e.path)), 5000)), `${t}: …no copy made, nothing of them left in the panel: ` + J([a.stats.rebuildPasses, await metaGet(wa.ws, `sync:${ns}:refused`), (await wa.list("/")).map((e) => e.path)]));
+    await sameLog(t, wa, a, wb, b);
+  } finally {
+    W.PINS.capBytes = cap;
+    Object.assign(W.CLIENT, keep);
+    await ctl("set", { set: { serverNotices: false, fakeHttp: [] } });
+    await stop(a);
+    await stop(b);
+  }
+}
+
 async function sealedRebuildInvalid() {
   // (the server asks for a rebuild: the undecided record goes up after it, once, sealed again)
   const f = await sealedFixture(await account()), pb = await f.device(), wa = await fresh(), wb = await fresh();
@@ -9639,6 +9885,8 @@ const CASES = {
   sealedRebuildChain,
   sealedRebuildVersions,
   sealedRebuildPlainBefore,
+  sealedTooLarge,
+  sealedBytesGone,
 };
 
 // ---- step 4: the rebuild at its maxima (D6 r6: the timed fixture), run only when named (minutes)
