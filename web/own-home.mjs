@@ -8,17 +8,36 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+const env = process.env, remove = (home) => { if (env.KEEP !== "1") rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); };
+
 // (one that a suite with such a home starts keeps that home)
-if (!process.env.SB_TEST_OWN_HOME || process.env.HOME !== process.env.SB_TEST_OWN_HOME) {
-  const home = mkdtempSync(join(tmpdir(), "sb-test-home-")), env = { ...process.env, HOME: home, SB_TEST_OWN_HOME: home };
-  delete env.CLAUDE_CONFIG_DIR; delete env.CODEX_HOME;
-  const run = spawnSync(process.execPath, [...process.execArgv, ...process.argv.slice(1)], { stdio: "inherit", env });
-  if (process.env.KEEP !== "1") rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+if (!env.SB_TEST_OWN_HOME || env.HOME !== env.SB_TEST_OWN_HOME) {
+  // (in /tmp, however long $TMPDIR is: a host may keep a socket in its home, whose path has at most 103 bytes)
+  const home = mkdtempSync(join(process.platform === "win32" ? tmpdir() : "/tmp", "sb-home-"));
+  const run = spawnSync(process.execPath, [...process.execArgv, ...process.argv.slice(1)], { stdio: "inherit", env: { ...env, HOME: home, SB_TEST_OWN_HOME: home, SB_TEST_OWN_HOME_FOR: String(process.pid) } });
+  remove(home);
   if (run.error) console.error(`FAIL: the suite could not be run again with a home of its own: ${run.error.message}`);
   process.exit(run.status ?? 1);
-} else {
-  // (whoever stops the suite stops the first process, which can't pass that on while it waits: this one looks whether it
-  //  is still there, and ends as it would have been ended itself)
-  const parent = process.ppid;
-  setInterval(() => { if (process.ppid !== parent) process.kill(process.pid, "SIGTERM"); }, 500).unref();
+}
+// (here and not in the environment it is given, as Bun reads a .env file anew at each start)
+delete env.CLAUDE_CONFIG_DIR; delete env.CODEX_HOME;
+const first = Number(env.SB_TEST_OWN_HOME_FOR);
+delete env.SB_TEST_OWN_HOME_FOR;
+if (first) {
+  // (whoever stops the suite stops the first process, which can't pass that on, or remove the home, while it waits: this
+  //  one looks whether it is still there, ends as it would have been ended itself, and removes the home whatever ends it)
+  const home = env.HOME;
+  process.on("exit", () => remove(home));
+  for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+    const end = () => {
+      if (process.listenerCount(sig) > 1) return; // (the suite's own: it exits)
+      remove(home);
+      process.off(sig, end);
+      process.kill(process.pid, sig);
+    };
+    process.on(sig, end);
+  }
+  const look = () => { if (process.ppid !== first) process.kill(process.pid, "SIGTERM"); };
+  look();
+  setInterval(look, 500).unref();
 }
