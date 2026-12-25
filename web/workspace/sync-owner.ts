@@ -311,6 +311,8 @@ export class SyncOwner {
     const s = (this.opts.docs as { stopped?: ReadonlyMap<string, unknown> } | undefined)?.stopped;
     return s instanceof Map ? [...s.keys()] : [];
   }
+  /** Of its notebooks with edits waiting, those the server had no room for (doc-sync.ts `full`). */
+  fullDocs(): string[] { return [...((this.opts.docs as { full?: ReadonlySet<string> } | undefined)?.full ?? [])]; }
   /** Where this page's notebooks sync (doc-sync.ts DocLink.place: this namespace), while it has document sync, sealed. */
   docPlace(): string | undefined { return this.opts.docs?.sealed ? this.life?.ns : undefined; }
   /** The notebooks kept off sync here (sync-kept.ts): nothing of theirs waits to be sent. */

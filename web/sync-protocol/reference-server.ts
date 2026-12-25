@@ -538,12 +538,12 @@ export class ReferenceServer {
     a.plain = { seq, docs: new Map([...a.docs.keys()].map((d) => [d, ix.gone.has(d) && !ix.byId.has(d)])) };
   }
   /** A document synced in the clear before the key chain is refused for good: as a deleted one if it was, else for its
-   * notebook to sync on as a new document (`plain_doc`). */
+   * notebook to sync on as a new document (`plain_doc`), with how far it goes: its last seq, 0 for one only listed. */
   private notPlain(a: Account, doc: unknown) {
     const gone = a.plain?.docs.get(String(doc));
     if (gone === undefined) return;
     if (gone) throw new SyncError("unknown_doc", "this document was deleted");
-    throw new SyncError("unknown_doc", "this document was synced before the account was end-to-end encrypted: sync it as a new one", { reason: "plain_doc" });
+    throw new SyncError("unknown_doc", "this document was synced before the account was end-to-end encrypted: sync it as a new one", { reason: "plain_doc", head: a.docs.get(String(doc))?.head ?? 0 });
   }
 
   /** An account that takes writes and reads: active, not being deleted. */

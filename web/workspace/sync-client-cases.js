@@ -5559,6 +5559,10 @@ async function s5SidebarLine() {
   const line = W.sidebarLine({ state: "offline", waiting: 2 }, now, { waiting: 3, stopped: 1 });
   check(line === "Offline: 2 changes and edits in 3 notebooks wait · 1 notebook can't sync" && W.sidebarLine({ state: "off", used: true }, now, { waiting: 3, stopped: 1 }) === "Sync off", "sidebar line: the notebooks' words while on, none when off: " + J(line));
   let state = "offline", reads = 0, answer = { ids: ["n1", "n2", "n3"], over: false };
+  const nbLine = (nb) => W.sidebarLine({ state: "synced", lastSynced: now }, now, nb), at = { waiting: 0, stopped: 0 };
+  const words = [nbLine({ ...at, waiting: 3, full: 1 }), nbLine({ ...at, behind: 1 }), nbLine({ ...at, behind: 2, unsure: 1 }), nbLine({ ...at, unsure: 1 }), nbLine({ ...at, waiting: 1, behind: 1 }), nbLine({ ...at, stopped: 1 })];
+  check(J(words) === J(["Storage full: edits in 3 notebooks wait", "Edits made on another device before encryption aren't here yet. Open Sagebrush there once.", "Edits made on another device before encryption aren't here yet (2 notebooks). Open Sagebrush there once.", "Edits made on another device before encryption may not be here yet. Open Sagebrush there once.", "Syncing edits in 1 notebook…", "Synced · just now · 1 notebook can't sync"]), "sidebar line: notebooks the server has no room for, and those that lack, or may lack, another device's edits: never Synced alone: " + J(words));
+  check(W.sidebarTitle({ state: "synced" }, { ...at, behind: 1 }).startsWith(words[1]) && /storage is full/.test(W.sidebarTitle({ state: "synced" }, { ...at, waiting: 1, full: 1 })) && W.sidebarTitle({ state: "synced" }, at) === undefined, "sidebar line: its tooltip has the whole of it, as the line is cut short there");
   const fake = { view: () => ({ s: { state } }), stoppedDocs: () => ["n3"] };
   const read = async () => { reads++; if (answer === "fail") throw new Error("x"); return answer; };
   const r = {};

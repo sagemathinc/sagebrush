@@ -524,7 +524,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     const o = SyncOwner.of(ws), v = o.view().s, gen = ++syncGen;
     const draw = (nb: Notebooks | undefined) => {
       syncEl.textContent = sidebarLine(v, Date.now(), nb);
-      syncEl.title = sidebarTitle(v) ?? "Sync: opens the Storage panel";
+      syncEl.title = sidebarTitle(v, nb) ?? "Sync: opens the Storage panel";
       syncEl.hidden = !syncEl.textContent;
     };
     draw(sideNb?.state === v.state ? sideNb.nb : undefined);
@@ -533,8 +533,9 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       if (gen !== syncGen) return;
       sideNb = { state: v.state, nb };
       draw(nb);
-      // (notebooks still going up once Files is synced: read again, as nothing else says when they are done)
-      if (v.state === "synced" && nb?.waiting) setTimeout(() => { if (gen === syncGen && syncEl.isConnected) showSync(); }, NB_AGAIN_MS);
+      // (notebooks still going up once Files is synced, or lacking what another device has: read again, as nothing else
+      // says when that is over)
+      if (v.state === "synced" && (nb?.waiting || nb?.behind || nb?.unsure)) setTimeout(() => { if (gen === syncGen && syncEl.isConnected) showSync(); }, NB_AGAIN_MS);
     }, () => {});
   }
   // (the rows drawn by the last render, and that render's icons: an older read never paints a newer render's rows)

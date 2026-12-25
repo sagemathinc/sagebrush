@@ -2191,7 +2191,7 @@ async function goesAgain() {
     await jtx((s) => N.acked(s, id, { gen: s0.slot.gen, client: s0.slot.client, upTo: 2, epoch: 1, req: 7 }));
     const s1 = await jState(hdb, id), d1 = await N.readDebt(hdb), W = "wire-" + id, C = "c".repeat(16);
     const n = await jtx((s) => N.goesAs(s, id, { place: "p:1", doc: W, client: C })), s2 = await jState(hdb, id), d2 = await N.readDebt(hdb);
-    check(all.length === 3 && s1.lrows === 1 && n === 2 && s2.lrows === 3 && J(s2.wire) === J({ place: "p:1", doc: W, client: C, last: null }) && s2.cursor === null && s2.slot.again === 2 && J(s2.slot.debt) === J(s1.slot.debt) && d2.count === d1.count && d2.bytes === d1.bytes && d2.n > (d1.n ?? 0), "goes again: every version queued, the two synced before at no debt, its client and slot as they were: " + J({ n, lrows: s2.lrows, again: s2.slot.again }));
+    check(all.length === 3 && s1.lrows === 1 && n === 2 && s2.lrows === 3 && J({ ...s2.wire, had: undefined }) === J({ place: "p:1", doc: W, client: C, last: null }) && s2.cursor === null && s2.slot.again === 2 && J(s2.slot.debt) === J(s1.slot.debt) && d2.count === d1.count && d2.bytes === d1.bytes && d2.n > (d1.n ?? 0), "goes again: every version queued, the two synced before at no debt, its client and slot as they were: " + J({ n, lrows: s2.lrows, again: s2.slot.again }));
     check((await jtx((s) => N.goesAs(s, id, { place: "p:1", doc: W, client: "d".repeat(16) }))) === 0 && (await jState(hdb, id)).wire.client === C, "goes again: asked twice, nothing more");
     check(J((await N.unsent(hdb, id)).map((r) => r.time)) === J(all.map((r) => r.time)), "goes again: in its history's order");
     check((await N.unackedDocs(hdb)).ids.includes(id), "goes again: counted as waiting");
@@ -2202,7 +2202,10 @@ async function goesAgain() {
     const got = await page({}), s3 = await jState(hdb, id);
     check(got.applied === 0 && got.own === false && s3.lrows === 2 && s3.slot.again === 1, "goes again: one the document has already isn't sent: " + J({ got, lrows: s3.lrows }));
     check((await jtx((s) => N.carrier(s, id, { place: "p:1", client: C, last: "x" }))) === true && (await jtx((s) => N.carrier(s, id, { place: "p:2", client: C, last: "y" }))) === false && (await jState(hdb, id)).wire.last === "x", "goes again: its last id kept, only for the place it goes to");
-    const left = await N.unsent(hdb, id), own = await jtx((s) => N.carried(s, id, left)), more = await jtx((s) => N.carried(s, id, left)), s4 = await jState(hdb, id), d4 = await N.readDebt(hdb);
+    const left = await N.unsent(hdb, id), to = { place: "p:1", doc: W, client: C };
+    const [late, late2] = [await jtx((s) => N.carried(s, id, left, { ...to, place: "p:0" })), await jtx((s) => N.carried(s, id, left, { ...to, client: "d".repeat(16) }))];
+    check(late === false && late2 === false && (await jState(hdb, id)).lrows === left.length && left.length > 0, "goes again: a late answer, of another place or client: nothing of it taken");
+    const own = await jtx((s) => N.carried(s, id, left, to)), more = await jtx((s) => N.carried(s, id, left, to)), s4 = await jState(hdb, id), d4 = await N.readDebt(hdb);
     check(own === true && more === false && s4.lrows === 0 && s4.slot.again === 0 && s4.slot.debt.count === 0 && d4.count === d1.count - s1.slot.debt.count && !(await N.unackedDocs(hdb, { place: "p:1" })).ids.includes(id), "goes again: acknowledged, twice: its one unsent edit's debt released once, nothing waits: " + J({ slot: s4.slot, d1, d4 }));
     check((await N.unackedDocs(hdb, { place: "p:2" })).ids.includes(id), "goes again: for another place, where no server has answered for it, it waits");
     await close(st);

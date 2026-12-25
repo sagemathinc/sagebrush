@@ -22,8 +22,12 @@
 // - The server sees the carrying patches alone, which name no parent: a patch comes after its parents since each
 //   device sends in the order its history has.
 // - The same is done, under the notebook's own id, when the account's synced data was deleted and sync begins again
-//   (another generation): what the server has now is not what this device had read.
-import { applyPage, acked, carried, carrier, goesAs, markSent, notePlace, readCursor, readJournal, recordClaim, syncedKey, unsent } from "../notebook/journal-rows.js";
+//   (another generation): what the server has now is not what this device had read.  One synced before places were noted
+//   may be of any generation: it goes again too, before its cursor is used, which an empty answer could seem to confirm.
+//   And so does one the server has less of than this device read or sent there (it went back to older data).
+// - What only another device has (it synced in the clear after this one last read) can't be had here until that device
+//   comes: said (`behind`, rows.js goesAs), never passed over.
+import { applyPage, acked, behindOf, carried, carrier, goesAs, markSent, notePlace, readCursor, readJournal, recordClaim, syncedKey, unsent } from "../notebook/journal-rows.js";
 import { IdbPatchStore, openHistoryDb, tellHistory, tellAcked } from "../notebook/stores.js";
 // @ts-expect-error patchflow 0.16.0 is an ES module whose index.d.ts re-exports "./client-id" without an extension, which nodenext resolution does not follow (the JS export is there)
 import { makeClientId } from "patchflow";
@@ -41,7 +45,8 @@ export interface DocLink {
   reserve(): number;
   /** send `m` as request `req`; resolves its answer (`ack`, `batches` or `error`) */
   ask(req: number, m: Record<string, unknown>): Promise<Record<string, unknown>>;
-  /** whether `id` is kept off sync (sync-kept.ts): nothing asked or sent for it; kicked again once it isn't */
+  /** whether `id` is kept off sync, or deleted for good (sync-kept.ts offAccount): nothing asked or sent for it; one kept is
+   * kicked again once it isn't */
   kept?(id: string): Promise<boolean>;
 }
 /** Why a notebook stopped syncing on this device (DEV: until 2c-4), and when. */
@@ -74,9 +79,32 @@ export function notebookOf(doc: string): string {
   return m ? m[1] + (parseInt(m[2], 16) & 7).toString(16) + m[3] : doc;
 }
 const placeOf = (link: DocLink) => link.place ?? link.owner;
-/** The times a carrying client's place in the document is asked again without one of its patches going through. */
+/** The times a client's place in the document is asked again without one of its patches going through. */
 const CARRY_TRIES = 5;
-type Wire = { place: string; doc: string; client: string; last: string | null };
+type Wire = { place: string; doc: string; client: string; last: string | null; had?: number; behind?: number };
+/** The last seq of the document `a` refuses, from a server that says it. */
+function headOf(a: Record<string, unknown>): number | undefined {
+  const h = (a.detail as { head?: unknown } | null | undefined)?.head;
+  return Number.isSafeInteger(h) ? (h as number) : undefined;
+}
+/** A patch is carried as the bytes of its JSON; one longer than PIECE, which sealed could be over the server's limit for a
+ * patch, in as many pieces as it takes: each in a carrying patch of its own, all in one batch, in order, after a head of
+ * three bytes, 0 (no JSON begins so), its place and how many there are.  A batch is stored and pulled whole. */
+export const PIECE = 250_000;
+function piecesOf(b: Uint8Array): Uint8Array[] {
+  const n = Math.ceil(b.length / PIECE), out: Uint8Array[] = [];
+  if (n <= 1) return [b];
+  for (let i = 0; i < n; i++) {
+    const p = b.subarray(i * PIECE, (i + 1) * PIECE), x = new Uint8Array(3 + p.length);
+    x.set([0, i, n]);
+    x.set(p, 3);
+    out.push(x);
+  }
+  return out;
+}
+/** The notebooks worked on at once: the server answers `busy` to more than 8 requests unanswered on a socket (LIMITS.inflight),
+ * which the list of files shares, and a notebook refused so waits for half a minute. */
+export const AT_ONCE = 4;
 
 /** How long a document request waits for its answer before it is taken as a transient `busy` (sent again later): a
  * request lost on a socket gone dead is retried this soon, while the account socket's liveness check replaces the
@@ -87,6 +115,9 @@ export class DocSync {
   private link: DocLink | null = null;
   private hdb: IDBDatabase | null = null;
   private flights = new Map<string, Promise<void>>();
+  // (of them, how many are under way, and those that wait their turn, in order)
+  private going = 0;
+  private queue: { id: string; go: () => void }[] = [];
   private again = new Set<string>();
   // (each connect and disconnect raises it: a flight's requests belong to the connection it began on, and nothing it
   // learns after that connection is gone (a `busy` for the drop) holds or stops a notebook)
@@ -99,6 +130,10 @@ export class DocSync {
    * or whose kept list wasn't read, is pulled when it is asked again, or at the account's next connection */
   private pulls = new Set<string>();
   private pullsOf = "";
+  // (those asked on this connection whether this device is behind the document refused, by a server that didn't say)
+  private asked = new Set<string>();
+  /** the notebooks the server had no room for when last asked: nothing of them is lost, and they go once there is room */
+  readonly full = new Set<string>();
   /** the notebooks stopped here, and why (the Sync panel's per-document state) */
   readonly stopped = new Map<string, Stopped>();
   /** the notebooks asked for that aren't here, and that no device has sent since the account was encrypted: what the
@@ -146,13 +181,21 @@ export class DocSync {
     this.link = link;
     this.conn++;
     this.held.clear();
+    this.full.clear();
+    this.asked.clear();
     await this.kickStarted();
   }
   /** Every notebook whose synced history has started here kicked: a connect does it, and so does a page holding the
    * connection when another page says it turned the switch on (a notebook's synced history may have started there
    * since this connected, its start told to no one: doc-sync-switch.ts followDocSync, #266 r5's case 14). */
   async kickStarted() {
-    for (const id of new Set([...this.pulls, ...(await this.started())])) this.kick(id);
+    for (const id of new Set([...this.pulls, ...(await this.started())])) this.kick(id, false, true);
+  }
+  /** The account's list was read further: a notebook stopped here that it says is deleted for good isn't one that can't
+   * sync any more. */
+  async listRead() {
+    const link = this.link;
+    for (const id of this.stopped.keys()) if (await link?.kept?.(id).catch(() => false)) this.stopped.delete(id);
   }
   disconnected() { this.link = null; this.conn++; }
   /** Another device changed `doc` (`changed {owner, doc, head}`): pulled (and started here if it wasn't). */
@@ -160,11 +203,19 @@ export class DocSync {
     if (!this.link || m.owner !== this.link.owner || typeof m.doc !== "string") return;
     this.kick(this.sealed ? notebookOf(m.doc) : m.doc, true);
   }
-  /** A notebook's local patches or the server's head moved: one flight for it, run again if asked meanwhile. */
-  kick(id: string, startHere = false) {
+  /** A notebook's local patches or the server's head moved: one flight for it, run again if asked meanwhile, and AT_ONCE
+   * of them at a time: the last one asked for next, before those that go only because the connection is new (`later`). */
+  kick(id: string, startHere = false, later = false) {
     if (startHere) this.pulls.add(id);
-    if (this.flights.has(id)) { this.again.add(id); return; }
+    if (this.flights.has(id)) {
+      this.again.add(id);
+      const i = later ? -1 : this.queue.findIndex((q) => q.id === id);
+      if (i > 0) this.queue.unshift(...this.queue.splice(i, 1));
+      return;
+    }
     const run = (async () => {
+      if (this.going < AT_ONCE) this.going++;
+      else await new Promise<void>((go) => { this.queue[later ? "push" : "unshift"]({ id, go }); });
       do {
         this.again.delete(id);
         const link = this.link, conn = this.conn;
@@ -185,13 +236,21 @@ export class DocSync {
           let pulled = false;
           try { pulled = await this.pull(id, start, link, conn); } finally { if (start && !pulled && link.owner === this.pullsOf) this.pulls.add(id); }
           if (pulled) await this.send(id, link, conn);
+          if (!this.held.has(id)) this.full.delete(id);
         } catch (e) {
+          // (deleted for good meanwhile, its rows here with it: nothing of it to stop)
+          if (await link.kept?.(id).catch(() => false)) continue;
           // (a failure of a flight whose connection is gone (a write that failed after a reconnect) is that flight's: the
           // newer connection's flight is not stopped by it (the correctness review's r2 CORR-2C3-1))
           this.stop(id, "invalid", (e as Error)?.message ?? String(e), conn);
         }
       } while (this.again.has(id));
-    })().finally(() => this.flights.delete(id));
+    })().finally(() => {
+      this.flights.delete(id);
+      const next = this.queue.shift();
+      if (next) next.go();
+      else this.going--;
+    });
     this.flights.set(id, run);
   }
   // (a request of a flight may go: its connection still the live one, its notebook neither held nor stopped)
@@ -227,6 +286,7 @@ export class DocSync {
   // ---- sending
 
   private async send(id: string, link: DocLink, conn: number) {
+    let stuck = 0;
     for (let round = 0; round < 64; round++) {
       const js = await readJournal(await this.db(), id);
       if (!js.start || !js.slot) return;
@@ -292,16 +352,26 @@ export class DocSync {
         // (debt released: the writer's history, paused for want of room, resumes (the correctness review's CORR-2C3-3))
         if (n) tellAcked(key);
         this.events.push({ t: "ack", doc: id, patch: envs[envs.length - 1].id, seq: (a.batch as any)?.seq, n });
+        stuck = 0;
         continue;
       }
       const code = String(a.code ?? "");
       const detail = (a.detail && typeof a.detail === "object" ? a.detail : {}) as { next_cseq?: number; client?: string };
       if (code === "order" && Number.isSafeInteger(detail.next_cseq)) {
         // (the rows of this request below next_cseq were accepted: acknowledged, and the rest resent from it)
-        if (detail.next_cseq! > 1 && (await this.tx(id, js.start.n, (st) => acked(st, id, { gen: slot.gen, client: slot.client, upTo: detail.next_cseq! - 1, epoch, req })))) tellAcked(key);
-        continue;
+        if (detail.next_cseq! > 1 && (await this.tx(id, js.start.n, (st) => acked(st, id, { gen: slot.gen, client: slot.client, upTo: detail.next_cseq! - 1, epoch, req })))) {
+          tellAcked(key);
+          stuck = 0;
+          continue;
+        }
+        // (none was, and it wants patches from before these, which it had taken once, or the same ones again and again: it
+        // never settles by sending these.  All of the notebook goes again, or it stops, said)
+        if (detail.next_cseq! >= (envs[0].cseq as number) && ++stuck < CARRY_TRIES) continue;
+        if (this.sealed && this.live(id, conn)) { await this.goAs(id, placeOf(link), id); this.again.add(id); }
+        else if (!this.sealed) this.refused(id, a, conn, envs[0].id as string);
+        return;
       }
-      if (code === "unknown_client") {
+      if (code === "unknown_client" && ++stuck < CARRY_TRIES) {
         // (the claim forgotten (no epoch), so the next round claims again; idempotent on the server)
         await this.tx(id, js.start.n, (st) => recordClaim(st, id, { gen: slot.gen, client: slot.client, epoch: null, fgen: slot.fgen }));
         continue;
@@ -320,73 +390,86 @@ export class DocSync {
     // (another tab of this browser made it go so while this one asked)
     if (was?.place === place && was.doc !== asked) return true;
     if (!doc || doc === asked) this.stop(id, PLAIN_DOC, "this notebook can't be sent again as a new document", conn);
-    else await this.goAs(id, place, doc);
+    else await this.goAs(id, place, doc, { refused: true, head: headOf(a) });
     return true;
   }
-  private async goAs(id: string, place: string, doc: string, whole = true) {
+  private async goAs(id: string, place: string, doc: string, o: { whole?: boolean; refused?: boolean; head?: number; past?: unknown } = {}) {
     const { start } = await this.read(id);
-    const n = await this.tx(id, start?.n ?? 1, (st) => goesAs(st, id, { place, doc, client: makeClientId(), whole }));
+    const n = await this.tx(id, start?.n ?? 1, (st) => goesAs(st, id, { place, doc, client: makeClientId(), ...o }));
     this.events.push({ t: "goes as", doc: id, as: doc, place, n });
   }
   /** Sends what waits of a notebook that goes as another document (above): each patch whole inside a carrying one. */
   private async carry(id: string, link: DocLink, conn: number) {
-    let at: { epoch: number; fgen: number; next: number } | null = null;
+    let at: { doc: string; client: string; epoch: number; fgen: number; next: number } | null = null;
     for (let tries = 0; ;) {
       const { cursor, start, wire } = await this.read(id), hdb = await this.db();
       if (!start || !wire || wire.place !== placeOf(link)) return;
-      const rows = await unsent(hdb, id, { max: LIMITS.batchPatches, maxBytes: LIMITS.batchBytes }) as { j: number; time: string }[];
+      const rows = await unsent(hdb, id, { max: LIMITS.batchPatches, maxBytes: LIMITS.batchBytes }) as { j: number; time: string; again?: 1; sent?: object }[];
       if (!rows.length || !this.live(id, conn)) return;
-      const epoch = cursor?.epoch ?? 1, place = wire.place, client = wire.client;
+      const epoch = cursor?.epoch ?? 1, { place, doc, client } = wire;
       // (what the server has of the carrying client, asked at each flight's start and after every answer that isn't an
       // ack, and kept nowhere)
-      if (at?.epoch !== epoch) {
-        const a = await this.ask(link, link.reserve(), { t: "doc_claim", owner: link.owner, doc: wire.doc, epoch, client });
+      if (at?.epoch !== epoch || at.doc !== doc || at.client !== client) {
+        const a = await this.ask(link, link.reserve(), { t: "doc_claim", owner: link.owner, doc, epoch, client });
         if (a.t === "error") {
           // (another device's, as after this browser became a new one: another client, which carries as well)
           if (a.code === "forbidden" && tries++ < CARRY_TRIES && conn === this.conn && (await this.tx(id, start.n, (st) => carrier(st, id, { place, client, next: makeClientId() })))) continue;
-          if (await this.asAnother(id, wire.doc, a, link, conn)) this.again.add(id);
+          if (await this.asAnother(id, doc, a, link, conn)) this.again.add(id);
           else this.refused(id, a, conn);
           return;
         }
         const c = a.claim as { client?: string; fgen?: number; next_cseq?: number } | undefined;
         if (!c || c.client !== client || !Number.isSafeInteger(c.fgen) || !Number.isSafeInteger(c.next_cseq)) return void this.stop(id, "invalid", "a claim's answer", conn);
-        at = { epoch, fgen: c.fgen!, next: c.next_cseq! };
+        at = { doc, client, epoch, fgen: c.fgen!, next: c.next_cseq! };
       }
       const key = syncedKey(id, start.n), stored = await new Promise<any[]>((ok, no) => {
         const st = hdb.transaction("history").objectStore("history"), out: any[] = [];
         rows.forEach((r, i) => { const g = st.get([key, r.time]); g.onsuccess = () => { out[i] = g.result; }; g.onerror = () => no(g.error); });
         st.transaction.oncomplete = () => ok(out);
       });
-      const parts: Uint8Array[] = [], envs: Record<string, unknown>[] = [];
+      const parts: Uint8Array[] = [], envs: Record<string, unknown>[] = [], sent: typeof rows = [];
       // (its ids: after every one it had, and no earlier than now)
-      let bytes = 0, ms = Math.max(Date.now(), wire.last ? parseInt(wire.last.slice(0, 11), 36) + 1 : 0);
+      const ms = Math.max(Date.now(), wire.last ? parseInt(wire.last.slice(0, 11), 36) + 1 : 0);
+      let bytes = 0;
       for (const [i, r] of rows.entries()) {
         const env = stored[i]?.env;
         if (!env) return void this.stop(id, "invalid", "an unsent patch isn't stored", conn);
-        const w = { cseq: at.next + i, id: `${(ms + i).toString(36).padStart(11, "0")}_${client}`, parents: [] as string[] };
-        let b: Uint8Array;
-        try {
-          b = await sealSlice(this.opts.keys!, { doc: wire.doc, epoch, client, ...w }, enc.encode(JSON.stringify({ ...env, time: r.time, parents: env.parents ?? [] })));
-        } catch (e) {
-          return void this.stop(id, (e as { code?: string })?.code === "limit" ? "limit" : "e2e", (e as Error)?.message ?? String(e), conn);
+        // (`old`: sent before, so it may be one a device that was away then waits for: rows.js applyPage)
+        const pieces = piecesOf(enc.encode(JSON.stringify({ ...env, time: r.time, parents: env.parents ?? [], ...(r.again || r.sent ? { old: 1 } : {}) }))), ws: Record<string, unknown>[] = [], bs: Uint8Array[] = [];
+        // (as many as a batch takes: a patch in pieces never over two, and never cut)
+        if (envs.length && envs.length + pieces.length > LIMITS.batchPatches) break;
+        const least = pieces.reduce((n, p) => n + p.length, 0);
+        if (envs.length && bytes + least > LIMITS.batchBytes) break;
+        if (least > LIMITS.batchBytes) return void this.stop(id, "limit", "a patch over 1 MiB (blobs are 2c-4's)", conn);
+        for (const p of pieces) {
+          const k = envs.length + ws.length, w = { cseq: at.next + k, id: `${(ms + k).toString(36).padStart(11, "0")}_${client}`, parents: [] as string[] };
+          try {
+            const b = await sealSlice(this.opts.keys!, { doc, epoch, client, ...w }, p);
+            ws.push({ ...w, size: b.length });
+            bs.push(b);
+          } catch (e) {
+            return void this.stop(id, (e as { code?: string })?.code === "limit" ? "limit" : "e2e", (e as Error)?.message ?? String(e), conn);
+          }
         }
-        if (bytes + b.length > LIMITS.batchBytes && envs.length) break;
-        if (b.length > LIMITS.batchBytes) return void this.stop(id, "limit", "a patch over 1 MiB (blobs are 2c-4's)", conn);
-        bytes += b.length;
-        parts.push(b);
-        envs.push({ ...w, size: b.length });
+        const size = bs.reduce((n, b) => n + b.length, 0);
+        if (envs.length && bytes + size > LIMITS.batchBytes) break;
+        if (size > LIMITS.batchBytes) return void this.stop(id, "limit", "a patch over 1 MiB (blobs are 2c-4's)", conn);
+        bytes += size;
+        parts.push(...bs);
+        envs.push(...ws);
+        sent.push(r);
       }
       const body = new Uint8Array(bytes);
       for (let i = 0, to = 0; i < parts.length; to += parts[i++].length) body.set(parts[i], to);
       if (!this.live(id, conn)) return;
-      const last = envs[envs.length - 1].id as string, sent = rows.slice(0, envs.length);
+      const last = envs[envs.length - 1].id as string;
       // (the last id kept before it is sent; not this client's any more: another tab changed it)
       if (!(await this.tx(id, start.n, (st) => carrier(st, id, { place, client, last })))) { this.again.add(id); return; }
       if (!this.live(id, conn)) return;
-      const a = await this.ask(link, link.reserve(), { t: "batch", owner: link.owner, doc: wire.doc, epoch, kind: "notebook", patches: envs, body: toB64(body), fgen: { [client]: at.fgen } });
+      const a = await this.ask(link, link.reserve(), { t: "batch", owner: link.owner, doc, epoch, kind: "notebook", patches: envs, body: toB64(body), fgen: { [client]: at.fgen } });
       if (a.t === "ack") {
-        if (await this.tx(id, start.n, (st) => carried(st, id, sent))) tellAcked(key);
-        this.events.push({ t: "ack", doc: id, as: wire.doc, patch: sent[sent.length - 1].time, seq: (a.batch as any)?.seq, n: sent.length });
+        if (await this.tx(id, start.n, (st) => carried(st, id, sent, { place, doc, client }))) tellAcked(key);
+        this.events.push({ t: "ack", doc: id, as: doc, patch: sent[sent.length - 1].time, seq: (a.batch as any)?.seq, n: sent.length });
         at.next += envs.length;
         tries = 0;
         continue;
@@ -398,7 +481,7 @@ export class DocSync {
         if (!(await this.pull(id, false, link, conn))) return;
         continue;
       }
-      if (await this.asAnother(id, wire.doc, a, link, conn)) this.again.add(id);
+      if (await this.asAnother(id, doc, a, link, conn)) this.again.add(id);
       else this.refused(id, a, conn, last);
       return;
     }
@@ -411,9 +494,12 @@ export class DocSync {
     this.events.push({ t: "refused", doc: id, patch, code });
     if (conn !== this.conn) return;
     if (TRANSIENT.has(code)) {
-      const token = ++this.holds;
+      const token = ++this.holds, after = (a.detail as { retry_after?: unknown } | undefined)?.retry_after, most = this.opts.retryMs ?? 30_000;
       this.held.set(id, token);
-      if (code !== "readonly") setTimeout(() => { if (this.held.get(id) !== token) return; this.held.delete(id); this.kick(id); }, this.opts.retryMs ?? 30_000);
+      if (code === "storage_full") this.full.add(id);
+      // (too many batches a second: as long as the server says, which is short)
+      const wait = code === "rate" && typeof after === "number" && after > 0 ? Math.min(most, Math.max(1000, after)) : most;
+      if (code !== "readonly") setTimeout(() => { if (this.held.get(id) !== token) return; this.held.delete(id); this.kick(id, false, true); }, wait);
       return;
     }
     this.stop(id, plainDoc(a) ? PLAIN_DOC : code, JSON.stringify(a.detail ?? {}).slice(0, 200));
@@ -424,13 +510,22 @@ export class DocSync {
   // (true: the flight goes on to send; false: the notebook was held or stopped, or the connection is gone)
   private async pull(id: string, startHere: boolean, link: DocLink, conn: number): Promise<boolean> {
     for (let page = 0; page < 1000; page++) {
-      const { cursor, start, wire } = await this.read(id), place = placeOf(link);
+      const { cursor, start, claimed, wire } = await this.read(id), place = placeOf(link);
       if (!start && !startHere) return true;
       if (!this.live(id, conn) || (wire && !this.sealed)) return false;
       // (what it had read and sent was of another generation of the account's synced data, or another account's)
+      // (or, synced before places were noted, may have been: never confirmed by what the server answers to its cursor)
       const known = wire?.place ?? start?.place;
-      if (this.sealed && known !== undefined && known !== place) { await this.goAs(id, place, id); continue; }
+      if (this.sealed && (known !== undefined ? known !== place : start && (cursor || claimed))) { await this.goAs(id, place, id); continue; }
       const doc = wire?.doc ?? id;
+      // (whether another device had more of the document refused isn't known: asked once more a connection, as the server
+      // may say it by now)
+      if (wire?.behind && wire.had !== undefined && doc !== id && !this.asked.has(id)) {
+        this.asked.add(id);
+        const old = await this.ask(link, link.reserve(), { t: "pull", owner: link.owner, doc: id, epoch: 1, after: 0, limit: 1 }), head = plainDoc(old) ? headOf(old) : undefined;
+        if (!this.live(id, conn)) return false;
+        if (head !== undefined) await this.tx(id, start?.n ?? 1, (st) => behindOf(st, id, { place, head }));
+      }
       let epoch = cursor?.epoch ?? 1;
       const after = cursor?.after ?? 0;
       let a = await this.ask(link, link.reserve(), { t: "pull", owner: link.owner, doc, epoch, after, limit: 100 });
@@ -447,13 +542,8 @@ export class DocSync {
         if (await this.asAnother(id, doc, a, link, conn)) { if (!this.live(id, conn)) return false; continue; }
         // (not on the server yet (its first claim makes it): nothing to pull)
         if (a.code === "unknown_doc" && !plainDoc(a)) {
-          // (synced before places were noted, and none of it here: the account's synced data was deleted since, and it goes
-          // again whole, under its own id; or this notebook was, and then its claim is refused, and it stops)
-          if (this.sealed && start && !wire && start.place === undefined && (cursor || (await readJournal(await this.db(), id)).slot?.claimed)) {
-            if (!this.live(id, conn)) return false;
-            await this.goAs(id, place, id);
-            continue;
-          }
+          // (nor any more, though it had been: all of it goes again, or, deleted for good, its claim is refused, and it stops)
+          if (this.sealed && start && (cursor || (claimed && !wire)) && this.live(id, conn)) { await this.goAs(id, place, doc, cursor ? { past: cursor } : {}); continue; }
           return this.answered(id, start, place, conn, !!wire);
         }
         this.refused(id, a, conn);
@@ -463,6 +553,15 @@ export class DocSync {
       // (a snapshot: keeping the local root, debt and mark across one needs 2c-4: stopped here on DEV (the correctness review's A5))
       if (a.snapshot) return this.stop(id, "snapshot", "a snapshot start is 2c-4's", conn);
       const items = a.items as Record<string, unknown>[];
+      // (the document ends before what this device read of it: the server went back to older data.  What it has now is read
+      // from its start, and what it hasn't goes again)
+      const head = (a.head as { seq?: unknown } | undefined)?.seq;
+      if (cursor && Number.isSafeInteger(head) && (head as number) < cursor.after) {
+        if (!this.sealed) return this.stop(id, "chain", "the server has less of this notebook than this browser read from it", conn);
+        if (!this.live(id, conn)) return false;
+        await this.goAs(id, place, doc, { past: cursor });
+        continue;
+      }
       if (!items.length) return this.answered(id, start, place, conn);
       // (with no cursor, the chain from the epoch's seed at the seq its first batch has: a cleared document's epoch
       // begins at its root's seq, not at 1. The chain is consistency, not authentication: it is unkeyed, over values the
@@ -477,10 +576,10 @@ export class DocSync {
       if (v.ok === false) return this.stop(id, "chain", `${v.why} at seq ${v.at}`, conn);
       // (each patch: its envelope and its payload slice, the stored patch again; one that carries its own time or
       // parents is refused, as sync-server §5.2 says)
-      const rows: { time: string; env: Record<string, unknown> }[] = [];
+      const rows: { time: string; env: Record<string, unknown>; old?: boolean }[] = [];
       let whole = false;
       for (let i = 0; i < items.length; i++) {
-        let at = 0;
+        let at = 0, got: Uint8Array[] = [];
         for (const e of items[i].patches as { id: string; cseq: number; parents: string[]; size: number }[]) {
           let bytes = page[i].body.subarray(at, at + e.size);
           at += e.size;
@@ -493,21 +592,33 @@ export class DocSync {
               return this.stop(id, "e2e", (err as Error)?.message ?? String(err), conn);
             }
           }
+          // (a piece of a carried patch: all of them in this batch, one after another)
+          const cut = this.sealed && bytes[0] === 0 && bytes.length > 3;
+          if (cut ? bytes[1] !== got.length || bytes[2] <= bytes[1] : got.length) return this.stop(id, "invalid", "the pieces of a patch aren't all there, in order", conn);
+          if (cut) {
+            got.push(bytes.subarray(3));
+            if (got.length < bytes[2]) continue;
+            bytes = new Uint8Array(got.reduce((n, p) => n + p.length, 0));
+            for (let k = 0, to = 0; k < got.length; to += got[k++].length) bytes.set(got[k], to);
+            got = [];
+          }
           const payload = JSON.parse(dec.decode(bytes));
           // (sealed: a patch carried by this one, as its device made it)
           if (this.sealed && payload && isPatchId(payload.time) && Array.isArray(payload.parents) && payload.parents.every(isPatchId)) {
             whole = true;
-            rows.push({ time: payload.time, env: payload });
+            const { old, ...env } = payload;
+            rows.push({ time: payload.time, env, old: old === 1 });
             continue;
           }
           if (payload && ("time" in payload || "parents" in payload)) return this.stop(id, "invalid", "a payload with its own time or parents", conn);
           rows.push({ time: e.id, env: { ...payload, time: e.id, parents: e.parents } });
         }
+        if (got.length) return this.stop(id, "invalid", "the pieces of a patch aren't all there, in order", conn);
       }
       const next = { epoch, after: v.state.seq, recv: v.state.recv, chain: hex(v.state.chain) };
       // (its patches are carried here, whoever began it: this device's are too from now on, as the server knows none of
       // them by its own id)
-      if (whole && !wire) { await this.goAs(id, place, doc, false); continue; }
+      if (whole && !wire) { await this.goAs(id, place, doc, { whole: false }); continue; }
       let out: any;
       try { out = await this.tx(id, start?.n ?? 1, (st) => applyPage(st, id, { expect: cursor, next, rows, start: start ? undefined : { client: makeClientId() }, place: this.sealed ? place : undefined, wire: this.sealed ? wire?.doc ?? null : undefined })); } catch (e) {
         // (another tab of this browser, whose connection this one takes over or gives up, applied it: read again from there)
@@ -534,7 +645,7 @@ export class DocSync {
     if (this.sealed && start && start.place !== place && conn === this.conn) await this.tx(id, start.n, (st) => notePlace(st, id, place)).catch(() => {});
     return true;
   }
-  private async read(id: string): Promise<{ cursor: { epoch: number; after: number; recv: number; chain: string } | null; start: { n: number; place?: string } | null; wire: Wire | null }> {
+  private async read(id: string): Promise<{ cursor: { epoch: number; after: number; recv: number; chain: string } | null; start: { n: number; place?: string } | null; claimed: boolean; wire: Wire | null }> {
     const hdb = await this.db();
     return new Promise((ok, no) => {
       const tx = hdb.transaction("history", "readonly");

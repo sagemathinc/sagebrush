@@ -17,8 +17,14 @@ T.going = async (id) => { const js = await N.readJournal(T.hdb, id); return { wi
 T.waiting = async (place) => (await W.unackedDocs(T.hdb, { place })).ids.sort();
 T.line = async (place) => {
   const s = { state: "synced", lastSynced: Date.now() }, stopped = [...T.ds.stopped.keys()];
-  return W.sidebarLine(s, Date.now(), await W.readNotebooks({ view: () => ({ s }), stoppedDocs: () => stopped, docPlace: () => place }));
+  return W.sidebarLine(s, Date.now(), await W.readNotebooks({ view: () => ({ s }), stoppedDocs: () => stopped, fullDocs: () => [...T.ds.full], docPlace: () => place }));
 };
+/** A save of one cell of `n` characters, no two such alike. */
+T.editBig = (id, n, seed) => { let x = seed >>> 0, s = ""; while (s.length < n) { x = (Math.imul(x, 1103515245) + 12345) >>> 0; s += x.toString(36); } return T.edit(id, [["a", s.slice(0, n)]]); };
+/** The cells' texts of notebook `id`, by their lengths and a digest: a large one compared without being passed around. */
+T.digest = async (id) => { const { codes } = await T.record(id), h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(codes)); return [codes.length, [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("")].join(":"); };
+/** The last seq the server's document `doc` has. */
+T.head = async (account, doc) => (await T.raw({ t: "pull", owner: await P.accountHash(account), doc, epoch: 1, after: 0, limit: 1 })).head?.seq ?? null;
 /** Every document this page asked the server about, and what it asked. */
 T.docsAsked = () => [...new Set(T.asked.map(([d]) => d))];
 T.kinds = (doc) => T.asked.filter(([d]) => d === doc).map(([, t]) => t);

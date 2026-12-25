@@ -88,7 +88,7 @@ T.useDocKeys = async (account, fills) => {
 /** The chain this device last verified moved: its head, and the account's current epoch at it. */
 T.setChain = (head, currentEpoch) => { T.chain = { head, currentEpoch }; return true; };
 /** The account socket (the front adds this device's session), hello, welcome, then DocSync connected on it. */
-T.connect = async (dev, account) => {
+T.connect = async (dev, account, device = `device-${dev}-0000`) => {
   const owner = await P.accountHash(account);
   const ws = new WebSocket(`ws://${location.host}/api/sync/v1/account?dev=${dev}`);
   T.ws = ws;
@@ -104,7 +104,7 @@ T.connect = async (dev, account) => {
     ws.onclose = () => { for (const [, f] of T.pending) f({ t: "error", code: "busy" }); T.pending.clear(); T.ds.disconnected(); };
   });
   await new Promise((ok) => { ws.onopen = ok; });
-  ws.send(J({ t: "hello", v: 3, device: `device-${dev}-0000`, name: dev, index_after: 0 }));
+  ws.send(J({ t: "hello", v: 3, device, name: dev, index_after: 0 }));
   await Promise.race([welcome, new Promise((_, no) => setTimeout(() => no(new Error("no welcome: " + J(T.log))), 10_000))]);
   await T.ds.connected({
     owner,

@@ -33,13 +33,24 @@ const CONTROLS = {
   "refused-as-before": ["doc-sync.ts", "if (!this.sealed || !plainDoc(a)) return false;", "return false;"],
   "any-unknown": ["doc-sync.ts", "if (!this.sealed || !plainDoc(a)) return false;", 'if (a.code !== "unknown_doc") return false;'],
   "own-id-each": ["doc-sync.ts", "const doc = docOf(id), place = placeOf(link), was", 'const doc = crypto.randomUUID().replace(/^(.{14})./, "$1c"), place = placeOf(link), was'],
-  "new-history-each": ["doc-sync.ts", "rows.push({ time: payload.time, env: payload });", "rows.push({ time: e.id, env: { ...payload, time: e.id, parents: e.parents } });"],
+  "new-history-each": ["doc-sync.ts", "rows.push({ time: payload.time, env, old: old === 1 });", "rows.push({ time: e.id, env: { ...payload, time: e.id, parents: e.parents } });"],
   "not-pulled-first": ["journal/rows.js", "const own = here.length ? await arrived(st, reg, here, changes) : 0;", "const own = 0;"],
-  "edits-only": ["doc-sync.ts", "client: makeClientId(), whole }));", "client: makeClientId(), whole: false }));"],
+  "edits-only": ["doc-sync.ts", "client: makeClientId(), ...o }));", "client: makeClientId(), ...o, whole: false }));"],
   "said-synced": ["journal/rows.js", "|| (v?.again ?? 0) > 0) { out.ids.push(id); return; }", ") { out.ids.push(id); return; }\n          return;"],
   "one-client": ["doc-sync.ts", 'if (a.code === "forbidden" && tries++', "if (false && tries++"],
-  "same-place": ["doc-sync.ts", "known !== undefined && known !== place", "false"],
+  "same-place": ["doc-sync.ts", "known !== undefined ? known !== place :", "known !== undefined ? false :"],
   "stops-if-moved": ["doc-sync.ts", "if ((e as { moved?: boolean })?.moved && this.live(id, conn)) continue;", ""],
+  "old-cursor": ["doc-sync.ts", ": start && (cursor || claimed))) {", ": false)) {"],
+  "past-the-head": ["doc-sync.ts", "(head as number) < cursor.after) {", "false) {"],
+  "gone-from-there": ["doc-sync.ts", "if (this.sealed && start && (cursor || (claimed && !wire))", "if (false"],
+  "never-settles": ["doc-sync.ts", "if (this.sealed && this.live(id, conn)) { await this.goAs(id, placeOf(link), id); this.again.add(id); }", "if (this.sealed) continue;"],
+  "says-nothing-missing": ["journal/rows.js", "refused && had !== undefined && !(head <= had)", "false"],
+  "unknown-is-synced": ["journal/rows.js", "!(head <= had)", "head > had"],
+  "own-taken-for-others": ["journal/rows.js", "+ Math.max(own, mine)", ""],
+  "any-news-will-do": ["journal/rows.js", "fresh.some((r) => r.old)", "fresh.length"],
+  "late-answer": ["journal/rows.js", "if (!w || w.place !== place || w.doc !== doc || w.client !== client) return false;", "if (!w) return false;"],
+  "all-at-once": ["doc-sync.ts", "AT_ONCE = 4;", "AT_ONCE = 400;"],
+  "in-one-piece": ["doc-sync.ts", "PIECE = 250_000;", "PIECE = 250_000_000;"],
   "stops-at-order": ["doc-sync.ts", '["order", "conflict", "fenced", "unknown_client"].includes(String(a.code))', "false"],
 };
 if (CONTROL && !CONTROLS[CONTROL]) throw new Error(`no control ${CONTROL}`);
@@ -66,7 +77,7 @@ copyFileSync(join(here, "test-notebook-new-doc.page.js"), join(site, "more.js"))
 writeFileSync(join(site, "index.html"), `<!doctype html><meta charset="utf-8"><title>notebook as a new document</title><script type="module" src="./device.js"></script><script type="module" src="./more.js"></script>`);
 
 // ---- the server (an account for each case), its key chain, and the front
-const NAMES = ["whole", "reasons", "reasons2", "stops", "tabs", "equal", "edits", "between", "offline", "client", "trash", "reader", "place", "place2", "open", "listed", "board"];
+const NAMES = ["whole", "reasons", "reasons2", "stops", "tabs", "equal", "edits", "between", "offline", "client", "trash", "reader", "place", "place2", "open", "listed", "board", "again", "back", "behind", "gone", "late", "late2", "many", "full", "big"];
 const accounts = Object.fromEntries(NAMES.map((n, i) => [n, `d6d6d6d6-0000-4d6d-8d6d-${i.toString(16).padStart(12, "0")}`]));
 const AUD = "https://dev.sagebrush.space";
 let ref = null, cloud = null, chains = null;
@@ -97,6 +108,14 @@ async function encrypt(account) {
   const r = await api(account, "/api/sync/v1/e2e/chain", { entry: text(entry), keyring: null, wrappers });
   if (r.status !== 201) throw new Error("the key chain wasn't taken: " + r.status + " " + (await r.text()));
 }
+/** The account's synced data deleted, as "Delete my synced data" does it, and sync on again. */
+async function deleted(account) {
+  const { generation } = await (await api(account, "/api/sync/v1/enable", {})).json();
+  const r = await api(account, "/api/sync/v1/delete", { confirm: "delete", generation });
+  if (r.status !== 202) throw new Error("not deleted: " + r.status + " " + (await r.text()));
+  let now;
+  if (!(await until(async () => (now = await (await api(account, "/api/sync/v1/enable", {})).json()).state === "active" && now.generation > generation, 30_000))) throw new Error("sync isn't on again: " + J(now));
+}
 const cloudSocket = (cookie) => new Promise((ok) => {
   const w = new WebSocket(cloud.url.replace(/^http/, "ws") + "/api/sync/v1/account", { headers: { cookie, origin: cloud.url } });
   const s = { send: (m) => w.send(m), close: () => w.close(), onmessage: null, onclose: null };
@@ -106,14 +125,21 @@ const cloudSocket = (cookie) => new Promise((ok) => {
   w.onerror = () => ok({});
 });
 // (what the front does with one message of device `dev`: the `n`th that `is` one is `lost` (it never reaches the server),
-// its answer is `lost` after the server did it, `held` until told, or answered with `error`; resolves when it happened)
+// its answer is `lost` after the server did it, `held` until told, or answered with `error` (each one until told, with
+// `keep`); resolves when it happened)
 const rules = new Map();
-function rule(dev, is, how, { n = 1, error } = {}) {
-  const r = { is, how, n, error }, hit = new Promise((ok) => { r.hit = ok; });
+// (the last seq of each document an account synced, as its acks said it: in the refusal of one synced in the clear, as the
+// server says it, or checked against what it says; not for a device in `unsaid`, as from a server that doesn't)
+const heads = new Map(), unsaid = new Set(), wrong = [];
+let said = 0;
+// (by device: its requests unanswered, the most there were, its answers each `slow` ms late, and the documents its batches were of, in order)
+const loads = new Map();
+function rule(dev, is, how, { n = 1, error, keep = false } = {}) {
+  const r = { is, how, n, error, keep }, hit = new Promise((ok) => { r.hit = ok; });
   const free = new Promise((ok) => { r.free = ok; });
   r.freed = free;
   rules.set(dev, [...(rules.get(dev) ?? []), r]);
-  return { hit, free: r.free };
+  return { hit, free: r.free, off: () => { const l = rules.get(dev) ?? []; if (l.includes(r)) l.splice(l.indexOf(r), 1); } };
 }
 const front = Bun.serve({
   port: 0, hostname: "127.0.0.1",
@@ -141,7 +167,15 @@ const front = Bun.serve({
       if (!s.send) return ws.close(4401, "no session");
       ws.data.lost = new Map();
       s.onmessage = async (text) => {
-        const m = JSON.parse(text), r = Number.isSafeInteger(m.req) && ws.data.lost.get(m.req);
+        const m = JSON.parse(text), r = Number.isSafeInteger(m.req) && ws.data.lost.get(m.req), load = loads.get(dev), of = ws.data.docs?.get(m.req);
+        if (m.t === "ack" && of && Number.isSafeInteger(m.batch?.seq)) heads.set(of, Math.max(heads.get(of) ?? 0, m.batch.seq));
+        if (load && Number.isSafeInteger(m.req)) { await sleep(load.slow); load.now--; if (m.code === "busy") load.busy++; }
+        if (m.detail?.reason === "plain_doc" && of) {
+          if (m.detail.head !== undefined) said++;
+          if (m.detail.head !== undefined && m.detail.head !== (heads.get(of) ?? 0)) wrong.push([of, m.detail.head, heads.get(of) ?? 0]);
+          const { head: _h, ...rest } = m.detail;
+          text = J({ ...m, detail: unsaid.has(dev) ? rest : { ...rest, head: heads.get(of) ?? 0 } });
+        }
         if (r) { ws.data.lost.delete(m.req); r.hit(); if (r.how !== "held") return; await r.freed; }
         try { ws.send(text); } catch {}
       };
@@ -152,9 +186,11 @@ const front = Bun.serve({
     },
     message(ws, raw) {
       ws.data.pass ??= (text) => {
-        const m = JSON.parse(text), mine = rules.get(ws.data.dev) ?? [], r = mine.find((x) => x.is(m));
+        const m = JSON.parse(text), mine = rules.get(ws.data.dev) ?? [], r = mine.find((x) => x.is(m)), load = loads.get(ws.data.dev);
+        if (m.doc) (ws.data.docs ??= new Map()).set(m.req, `${fronts.get(ws.data.dev)} ${m.doc}`);
+        if (load && Number.isSafeInteger(m.req)) { load.most = Math.max(load.most, ++load.now); if (m.t === "batch") load.docs.push(m.doc); }
         if (!r || --r.n > 0) return ws.data.s.send(text);
-        mine.splice(mine.indexOf(r), 1);
+        if (!r.keep) mine.splice(mine.indexOf(r), 1);
         if (r.how === "lost") return r.hit();
         if (r.how === "error") { ws.send(J({ t: "error", req: m.req, ...r.error })); return r.hit(); }
         ws.data.lost.set(m.req, r);
@@ -200,7 +236,7 @@ async function browser(dev, account) {
     const p = { dev, ev, call: (f, ...args) => { at = `${dev}.${f}`; return ev(`T.${f}(${args.map((a) => J(a)).join(", ")})`); }, close: () => send("Target.closeTarget", { targetId }) };
     await p.call("init", dev);
     if (B.sealed) await p.call("useDocKeys", "e2eaccount", { 1: 0x61 });
-    p.connect = (as = B.dev) => p.call("connect", as, fronts.get(as));
+    p.connect = (as = B.dev, ...device) => p.call("connect", as, fronts.get(as), ...device);
     return p;
   };
   B.seal = async (p) => { B.sealed = true; if (p) await p.call("useDocKeys", "e2eaccount", { 1: 0x61 }); };
@@ -248,6 +284,8 @@ const cases = {
     await plain(p, X, ["ONE", "TWO", "THREE", "FOUR"], 2);
     const [t0, v0, r0] = [await p.call("times", X), await p.call("versions", X), await p.call("record", X)];
     check((await p.call("journal", X)).lrows === 2 && t0.length === 4, "whole: two versions on the server in the clear, two more not sent");
+    const h = await p.connect().then(() => p.call("head", account, X));
+    await p.call("disconnect");
     await encrypt(account);
     await B.seal(p);
     await p.connect();
@@ -260,7 +298,7 @@ const cases = {
     check(J(asked.filter((d) => d !== X)) === J([W]), "whole: one new id, whatever was asked: " + J(asked));
     check(J(await p.call("times", X)) === J(t0) && J(await p.call("versions", X)) === J(v0) && (await p.call("record", X)).codes === r0.codes, "whole: here its text, its history and each of its versions are what they were: " + J(v0));
     check(!/^Synced/.test(line), "whole: the sync line doesn't say Synced while it hasn't gone: " + line);
-    check(/^Synced/.test(await p.call("line", place)), "whole: and says it once it has: " + (await p.call("line", place)));
+    check(h === 2 && /^Synced/.test(await p.call("line", place)), "whole: and says it once it has, nothing missing where the old document's last seq is this device's own: " + J([h, await p.call("line", place)]));
     const f = await fresh("AF", account, X);
     check(f.codes === J([["a", "FOUR"]]) && J(f.times) === J(t0) && J(f.versions) === J(v0), "whole: another device gets its text and the same history: " + J(f));
     await p.call("edit", X, [["a", "FIVE"]]);
@@ -385,6 +423,8 @@ const cases = {
     await settle(one, two);
     const g = await one.call("going", X), sv = await one.call("served", account, W), f = await fresh("TF", account, X);
     check(J([...new Set([...(await one.call("docsAsked")), ...(await two.call("docsAsked"))])].filter((d) => d !== X)) === J([W]), "tabs: two tabs starting at once: one new id");
+    // (one tab may read what waits just before the other's answer takes it off: sent twice then, and stored once here, below)
+    check(sv.patches >= 4 && sv.patches <= 6, "tabs: and what the server has is its four versions, hardly one of them twice: " + J(sv));
     check(g.lrows === 0 && !(await one.call("stopped"))[X] && !(await two.call("stopped"))[X] && f.codes === J([["a", "FOUR"]]) && J(f.times) === J(await one.call("times", X)), "tabs: neither stops, and it is there whole, each version once in its history: " + J({ stopped: [await one.call("stopped"), await two.call("stopped")], g, sv, f }));
     // (another device's edit, told to both: one tab's answer comes when the other has stored the same page)
     const C = await browser("TC", account);
@@ -462,6 +502,7 @@ const cases = {
     for (const h of held) h.free();
     await settle(a, c);
     const f = await fresh("DF", account, X), got = [(await a.call("record", X)).codes, (await c.call("record", X)).codes, f.codes], want = J([["a", "A-UNSENT"], ["b", "C-SECOND"], ["c", "C-UNSENT"]]);
+    check(J([await a.call("stopped"), await c.call("stopped")]) === "[{},{}]", "edits: neither device stops: " + J([await a.call("stopped"), await c.call("stopped")]));
     check(got.every((g) => g === want), "edits: both devices' unsent edits are in the one text, on both and on a third: " + J(got));
     check(all.every((t) => f.times.includes(t)) && [...va, ...vc].every((v) => f.versions.includes(v)), "edits: and every version either had is in the history: " + J({ had: all.length, has: f.times.length }));
     await Promise.all([a.close(), c.close()]);
@@ -491,7 +532,7 @@ const cases = {
     mid.free();
     await settle(a, c);
     const f = await fresh("BF", account, X), got = [(await a.call("record", X)).codes, (await c.call("record", X)).codes, f.codes];
-    check(got.every((g) => g === want) && J(f.times) === J(await c.call("times", X)) && !(await a.call("stopped"))[X], "between: the first goes on, and all have one text and one history: " + J(got));
+    check(got.every((g) => g === want) && J(f.times) === J(await c.call("times", X)) && J([await a.call("stopped"), await c.call("stopped")]) === "[{},{}]", "between: the first goes on, and all have one text and one history: " + J(got));
     await Promise.all([a.close(), c.close()]);
   },
   /** One device offline for long: the other has gone on, and edited since. */
@@ -677,6 +718,262 @@ const cases = {
     check(fy.codes === J([["a", "Y-TWO"]]) && fy.times.length === 2 && gy.wire?.doc === Y && !(await p.call("stopped"))[Y], "place: and so does one synced in the clear there: " + J({ fy, wire: gy.wire, st: await p.call("stopped") }));
     await p.close();
   },
+  /** Synced in the clear on two devices by an earlier build (no place noted), the second's edit never read by the first;
+   * the account's synced data deleted, a key chain begun, sync on again; the first comes back first. */
+  async again(account) {
+    const { X } = ids(0xe00), place = await placeOf(account), [A, C] = [await browser("NA", account), await browser("NC", account)], [a, c] = [await A.page(), await C.page()];
+    await a.connect(); await c.connect();
+    await a.call("open", X, [["a", "ONE"], ["b", "B"]]);
+    await a.call("kick", X); await a.call("idle");
+    await settle(a, c);
+    await c.call("open", X);
+    await settle(a, c);
+    await a.call("disconnect");
+    await c.call("edit", X, [["a", "ONE"], ["b", "C-SYNCED"]]);
+    await settle(c);
+    const gc = await c.call("going", X);
+    await c.call("disconnect");
+    await deleted(account);
+    await encrypt(account);
+    await A.seal(a); await C.seal(c);
+    await a.connect();
+    await settled(a, place);
+    const h = await a.call("head", account, X), line = await c.call("line", place);
+    // (its cursor is where the new document ends, so an answer to it is empty, as if it had read all there is)
+    check(gc.lrows === 0 && gc.start.place === undefined && gc.cursor.after === h, "again: (the second device had sent all it had, and read as far as the first's new document goes): " + J({ gc, h }));
+    await c.connect();
+    await settle(a, c);
+    const want = J([["a", "ONE"], ["b", "C-SYNCED"]]), f = await fresh("NF", account, X), got = [(await a.call("record", X)).codes, (await c.call("record", X)).codes, f.codes];
+    check(!/^Synced/.test(line) && got.every((x) => x === want) && f.times.length === 2 && J(f.times) === J(await c.call("times", X)), "again: the second goes again too: what only it had is there, on the first and on a third: " + J({ line, got, n: f.times.length }));
+    check(J([await a.call("stopped"), await c.call("stopped")]) === "[{},{}]" && /^Synced/.test(await c.call("line", place)), "again: neither stops, and it says Synced then: " + (await c.call("line", place)));
+    await c.call("docsAsked");
+    const n0 = (await c.call("kinds", X)).length;
+    await c.call("edit", X, [["a", "ONE"], ["b", "LATER"]]);
+    await settle(a, c);
+    const n1 = (await c.call("kinds", X)).length;
+    check((await a.call("record", X)).codes === J([["a", "ONE"], ["b", "LATER"]]) && n1 - n0 <= 8, "again: its later edits go, in a few requests: " + J([n1 - n0, (await a.call("record", X)).codes]));
+    await Promise.all([a.close(), c.close()]);
+  },
+  /** The server has less of a document than this device had read or sent there, its place the same: gone back to older data. */
+  async back(account) {
+    const [X, Y, Z] = [ids(0xf00).X, ids(0xf01).X, ids(0xf02).X], place = await placeOf(account), [A, C] = [await browser("QA", account), await browser("QC", account)];
+    await encrypt(account);
+    await A.seal(); await C.seal();
+    const [a, c] = [await A.page(), await C.page()];
+    await a.connect();
+    for (const n of [X, Y, Z]) {
+      await a.call("open", n, [["a", "ONE"], ["b", "B"]]);
+      await a.call("kick", n); await a.call("idle");
+    }
+    await c.connect();
+    for (const n of [X, Y, Z]) await c.call("kick", n, true);
+    await settle(c);
+    for (const n of [X, Y, Z]) await c.call("open", n);
+    await a.call("disconnect");
+    // (X: read further than the server will have; Y: sent, then a new edit; Z: read, and the server will have none of it)
+    await c.call("edit", X, [["a", "ONE"], ["b", "TWO"]]); await settle(c);
+    await c.call("edit", X, [["a", "ONE"], ["b", "THREE"]]); await settle(c);
+    await c.call("edit", Y, [["a", "ONE"], ["b", "TWO"]]); await settle(c);
+    const [gx, gy] = [await c.call("going", X), await c.call("going", Y)];
+    await c.call("disconnect");
+    await c.call("edit", Y, [["a", "ONE"], ["b", "THREE"]]);
+    await deleted(account);
+    const D = await browser("QD", account);
+    await D.seal();
+    const d = await D.page();
+    // (what the server has now: the first version of X and of Y, from a device that has only that)
+    await a.close();
+    const a2 = await A.page();
+    rule("QA", (m) => m.doc === Z, "lost", { keep: true });
+    await a2.connect();
+    for (const n of [X, Y]) await a2.call("kick", n);
+    await settle(a2);
+    check((await a2.call("head", account, X)) === 1 && (await a2.call("head", account, Y)) === 1 && gx.cursor.after === 2 && gy.cursor.after === 1, "back: (the server has the first version alone, less than the other device had read of one and sent of the other): " + J([gx.cursor, gy.cursor, await a2.call("stopped")]));
+    await a2.close();
+    await c.connect();
+    await settled(c, place);
+    const [fx, fy, fz] = [await fresh("QX", account, X), await fresh("QY", account, Y), await fresh("QZ", account, Z)], st = await c.call("stopped");
+    check(!st[X] && fx.codes === J([["a", "ONE"], ["b", "THREE"]]) && fx.times.length === 3, "back: its cursor is past the document's end: it goes again whole: " + J({ st: st[X], fx }));
+    check(!st[Y] && fy.codes === J([["a", "ONE"], ["b", "THREE"]]) && fy.times.length === 3, "back: patches the server had taken are asked for again: it goes again whole: " + J({ st: st[Y], fy }));
+    check(!st[Z] && fz.codes === J([["a", "ONE"], ["b", "B"]]) && fz.times.length === 1, "back: none of the document is there: it goes again whole: " + J({ st: st[Z], fz }));
+    const n = [X, Y, Z].map(() => 0);
+    for (const [i, doc] of [X, Y, Z].entries()) n[i] = (await c.call("kinds", doc)).length;
+    check(n.every((k) => k <= 24) && /^Synced/.test(await c.call("line", place)), "back: in a few requests each: " + J([n, await c.call("line", place)]));
+    await Promise.all([c.close(), d.close()]);
+  },
+  /** Edits another device synced in the clear, never read here, and that device doesn't come back: until it does. */
+  async behind(account) {
+    const { X, W } = ids(0x1000), Y = ids(0x1001).X, place = await placeOf(account), [A, C, D] = [await browser("HA", account), await browser("HC", account), await browser("HD", account)], [a, c, d] = [await A.page(), await C.page(), await D.page()];
+    await a.connect(); await c.connect(); await d.connect();
+    for (const n of [X, Y]) { await a.call("open", n, [["a", "ONE"], ["b", "B"]]); await a.call("kick", n); await a.call("idle"); }
+    await settle(a, c, d);
+    await d.call("open", X);
+    await settle(d);
+    await d.call("disconnect");
+    for (const n of [X, Y]) await c.call("open", n);
+    await settle(a, c);
+    // (Y: the second device's own edits, sent, the last never read back)
+    for (const t of ["C-ONE", "C-TWO"]) { await c.call("edit", Y, [["a", "ONE"], ["b", t]]); await settle(c); }
+    await settle(a, c);
+    await c.call("disconnect");
+    for (const t of ["TWO", "THREE"]) { await a.call("edit", X, [["a", t], ["b", "B"]]); await a.call("idle"); }
+    const h = [await a.call("head", account, X), await a.call("head", account, Y)], cur = [(await c.call("going", X)).cursor.after, (await c.call("going", Y)).cursor.after];
+    await a.call("disconnect");
+    await encrypt(account);
+    await A.seal(a); await C.seal(c); await D.seal(d);
+    // (a third device, as far behind, comes first and writes: its new edit isn't what the second lacks)
+    await d.connect();
+    await settled(d, place);
+    await d.call("edit", X, [["a", "ONE"], ["b", "FROM D FIRST"]]);
+    await settle(d);
+    await d.call("disconnect");
+    // (from a server that doesn't say where the old document ended: not known, so never said to be synced; then from one that does)
+    unsaid.add("HC");
+    await c.connect();
+    await settled(c, place);
+    const unsure = await c.call("line", place);
+    await c.call("disconnect");
+    unsaid.delete("HC");
+    await c.connect();
+    await settled(c, place);
+    check(unsure === "Edits made on another device before encryption may not be here yet (2 notebooks). Open Sagebrush there once.", "behind: a server that doesn't say where the old documents ended: that it isn't known: " + unsure);
+    const line = await c.call("line", place), g = await c.call("going", X), gy = await c.call("going", Y), MISSING = "Edits made on another device before encryption aren't here yet. Open Sagebrush there once.";
+    check(J([h, cur]) === J([[3, 3], [1, 2]]) && (await c.call("record", X)).codes === J([["a", "ONE"], ["b", "FROM D FIRST"]]) && g.wire?.doc === W && g.lrows === 0 && !(await c.call("stopped"))[X], "behind: it goes on with what it has, never stopped: " + J({ h, cur, wire: g.wire }));
+    check(line === MISSING && !gy.wire.behind, "behind: and says that edits made on another device aren't here, of that notebook alone: " + J([line, gy.wire]));
+    await c.call("edit", X, [["a", "ONE"], ["b", "FROM C"]]);
+    const f = await fresh("HF", account, X);
+    await d.connect();
+    await settle(d);
+    await d.call("edit", X, [["a", "ONE"], ["b", "FROM D"]]);
+    await settle(c, d);
+    check(f.codes === J([["a", "ONE"], ["b", "FROM C"]]) && (await c.call("record", X)).codes === J([["a", "ONE"], ["b", "FROM D"]]) && (await c.call("line", place)) === MISSING, "behind: it syncs on, and what a third device writes since isn't what is missing: " + J([f.codes, (await c.call("record", X)).codes, await c.call("line", place)]));
+    await a.connect();
+    await settle(a, c, d);
+    const got = [];
+    for (const q of [a, c, d]) got.push((await q.call("record", X)).codes);
+    check(got.every((x) => x === J([["a", "THREE"], ["b", "FROM D"]])) && /^Synced/.test(await c.call("line", place)) && /^Synced/.test(await a.call("line", place)), "behind: opened there once, it is all here, and nothing more is said: " + J([got, await c.call("line", place), await a.call("line", place)]));
+    await Promise.all([a.close(), c.close(), d.close()]);
+  },
+  /** Deleted for good in the account while it synced in the clear, by its list; a device that has it comes back after. */
+  async gone(account) {
+    const { X, W } = ids(0x1100), Y = ids(0x1101), [A, C] = [await browser("UA", account), await browser("UC", account)], [a, c] = [await A.page(), await C.page()];
+    // (a device's id as the page makes it: the account's list is read by it)
+    await a.connect("UA", "aaaa0000aaaa0000"); await c.connect();
+    for (const n of [X, Y.X]) { await a.call("open", n, [["a", "ONE"]]); await a.call("kick", n); await a.call("idle"); }
+    await settle(a, c);
+    for (const n of [X, Y.X]) await c.call("open", n);
+    await settle(c);
+    await c.call("disconnect");
+    for (const n of [X, Y.X]) await c.call("edit", n, [["a", "C-UNSENT"]]);
+    const op = (dseq, o) => ({ dseq, t: 1, by: "person", kind: "notebook", ...o });
+    const ack = await a.call("raw", { t: "ops", ops: [op(1, { op: "create", path: "/x.ipynb", ref: X }), op(2, { op: "create", path: "/y.ipynb", ref: Y.X }), op(3, { op: "remove", ref: X, path: "/x.ipynb", to: "/Trash/x.ipynb" }), op(4, { op: "remove", ref: Y.X, path: "/y.ipynb", to: "/Trash/y.ipynb" }), op(5, { op: "forget", ref: X, path: "/Trash/x.ipynb" })] });
+    await a.close();
+    await encrypt(account);
+    await C.seal(c);
+    await c.connect();
+    await settle(c);
+    const st = await c.call("stopped"), sv = [await c.call("served", account, X), await c.call("served", account, W)];
+    check(ack.ops?.length === 5 && ack.ops.every((o) => Number.isInteger(o.seq)) && st[X]?.code === "unknown_doc" && J(sv) === J([{ code: "unknown_doc", reason: null }, { code: "unknown_doc", reason: null }]) && !(await c.call("docsAsked")).slice(0, -1).includes(W) && (await c.call("record", X)).codes === J([["a", "C-UNSENT"]]), "gone: deleted for good before the account was encrypted: never made anew, stopped, kept in this browser: " + J({ ack, st, sv }));
+    check(!st[Y.X] && (await c.call("going", Y.X)).wire?.doc === Y.W && (await fresh("UF", account, Y.X)).codes === J([["a", "C-UNSENT"]]), "gone: the one that was only in Trash goes on");
+    await c.close();
+  },
+  /** One tab's batch is acknowledged late, after another tab moved the notebook on to another place. */
+  async late(account) {
+    const { X } = ids(0x1200), other = accounts.late2, B = await browser("VA", account);
+    let p = await B.page();
+    await plain(p, X, ["ONE", "TWO", "THREE"]);
+    await p.close();
+    await encrypt(account); await encrypt(other);
+    await B.seal();
+    const [one, two] = [await B.page(), await B.page()], slow = rule("VA", (m) => m.t === "batch", "held");
+    await one.connect();
+    await slow.hit;
+    fronts.set("VB", other);
+    const claim = rule("VB", (m) => m.t === "doc_claim", "held");
+    void two.connect("VB");
+    await claim.hit;
+    slow.free();
+    await sleep(500);
+    const g = await two.call("going", X);
+    claim.free();
+    await settle(one, two);
+    const f = await fresh("VF", other, X);
+    check(g.lrows === 3 && f.codes === J([["a", "THREE"]]) && f.times.length === 3, "late: an answer from where the notebook went before takes nothing from what is to go now: " + J({ lrows: g.lrows, f }));
+    await Promise.all([one.close(), two.close()]);
+  },
+  /** Many notebooks at once, over a connection whose answers take a while. */
+  async many(account) {
+    const n = Number(process.env.MANY) || 48, place = await placeOf(account), B = await browser("ZA", account), xs = Array.from({ length: n }, (_, i) => ids(0x2000 + i));
+    let p = await B.page();
+    await p.connect();
+    for (const { X } of xs) { await p.call("open", X, [["a", "ONE"]]); await p.call("kick", X); }
+    await settled(p, place);
+    await p.call("disconnect");
+    await p.close();
+    await encrypt(account);
+    await B.seal();
+    p = await B.page();
+    const load = { slow: 40, now: 0, most: 0, busy: 0, docs: [] }, last = xs[n - 1];
+    loads.set("ZA", load);
+    await p.call("open", last.X);
+    const t = Date.now();
+    void p.connect();
+    await until(async () => load.docs.length >= 4, 20_000);
+    await p.call("edit", last.X, [["a", "TYPED"]]);
+    await until(async () => load.docs.includes(last.W), 30_000);
+    const before = load.docs.indexOf(last.W);
+    const done = await until(async () => (await p.call("waiting", place)).length === 0, 120_000), took = Date.now() - t;
+    await settle(p);
+    let there = 0;
+    for (const { W } of xs) if ((await p.call("served", account, W)).patches >= 1) there++;
+    check(done && there === n && load.most <= 8 && load.busy === 0 && J(await p.call("stopped")) === "{}", `many: ${n} notebooks at once all go, never over the server's requests at a time, none refused as too many: ` + J({ there, most: load.most, busy: load.busy, ms: took }));
+    check(before < n / 2, "many: the one just edited doesn't wait for all the others: " + J(before));
+    await p.close();
+  },
+  /** The account has no room for it, as its earlier, readable copy is still counted; then it has. */
+  async full(account) {
+    const { X, W } = ids(0x1300), place = await placeOf(account), B = await browser("JA", account), p = await B.page();
+    await plain(p, X, ["ONE", "TWO"]);
+    await encrypt(account);
+    await B.seal(p);
+    const none = rule("JA", (m) => m.t === "batch" && m.doc === W, "error", { keep: true, error: { code: "storage_full", detail: { message: "no room" } } });
+    await p.connect();
+    await none.hit;
+    await settle(p);
+    const line = await p.call("line", place);
+    await sleep(600);
+    const later = await p.call("line", place), kept = (await p.call("record", X)).codes;
+    none.off();
+    await settled(p, place);
+    check(line === "Storage full: edits in 1 notebook wait" && later === line && kept === J([["a", "TWO"]]) && !(await p.call("stopped"))[X], "full: no room for it: said, nothing lost or stopped: " + J([line, later]));
+    check((await fresh("JF", account, X)).codes === J([["a", "TWO"]]) && /^Synced/.test(await p.call("line", place)), "full: once there is room it goes, with nothing asked: " + (await p.call("line", place)));
+    await p.close();
+  },
+  /** Patches about as large as the server takes: carried, they are larger than it takes. */
+  async big(account) {
+    const { X, W } = ids(0x1400), place = await placeOf(account), B = await browser("MA", account), p = await B.page();
+    await p.connect();
+    await p.call("open", X, [["a", "ONE"]]);
+    await p.call("kick", X); await p.call("idle");
+    // (each save replaces the cell's text: about its length in the patch, and what it takes out)
+    for (const [i, n] of [261_800, 10, 249_900, 20, 130_900].entries()) { await p.call("editBig", X, n, 7 + i); await p.call("idle"); }
+    await settled(p, place);
+    const g0 = await p.call("going", X), st0 = await p.call("stopped"), d = await p.call("digest", X), t0 = await p.call("times", X);
+    await p.call("disconnect");
+    await encrypt(account);
+    await B.seal(p);
+    await p.connect();
+    await settled(p, place);
+    const g = await p.call("going", X), st = await p.call("stopped"), s = await p.call("served", account, W), F = await browser("MF", account);
+    await F.seal();
+    const q = await F.page();
+    await q.connect();
+    await q.call("kick", X, true);
+    await settle(q);
+    const got = (await q.call("journal", X)).start ? (await q.call("open", X), await settle(q), await q.call("digest", X)) : null;
+    check(g0.lrows === 0 && !st0[X] && !st[X] && g.lrows === 0 && s.patches > t0.length && got === d && J(await q.call("times", X)) === J(t0), "big: each patch the server took goes again, in pieces where it has to, and another device has them all: " + J({ st0, st, before: g0.lrows, left: g.lrows, history: t0.length, server: s.patches, same: got === d }));
+    await Promise.all([p.close(), q.close()]);
+  },
 };
 try {
   const port = await devtoolsPort(profile), version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
@@ -699,6 +996,7 @@ try {
 } catch (e) {
   check(false, `at ${at}: ${e?.stack ?? e}`);
 }
+check(!wrong.length, `the refused documents' last seqs, where the server says them (${said} times), are those it acknowledged: ` + J(wrong.slice(0, 3)));
 clearTimeout(deadline);
 const bad = results.filter((r) => !r.ok);
 if (errors.length) console.log("page errors:", errors.slice(0, 5).join("\n"));
