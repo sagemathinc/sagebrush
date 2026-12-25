@@ -35,7 +35,7 @@ import { Outbox, Fenced, switchTo, renewLease, sender, obligate, REFUSALS_KEPT, 
 import type * as SealMod from "./sync-seal";
 import { seedLedger, hubOf, driveObsolete, ledgerKeys } from "./sync-ledger";
 import { bytesFor } from "./sync-pins";
-import { cursorOf, applyOps, genPrefix, genKey, idbStore, drainConfirmed, sealedPullKey, sealedPage, addrKey } from "./sync-confirmed";
+import { cursorOf, applyOps, genPrefix, genKey, idbStore, drainConfirmed, sealedPullKey, sealedPage, addrKey, emptiedEnd, goneSince, placeAgain } from "./sync-confirmed";
 import { unplaced } from "./sync-view";
 import { capture as captureAdoption } from "./sync-adopt";
 import { makeNoCopies } from "./sync-nocopy";
@@ -2630,15 +2630,18 @@ export class SyncClient {
     try {
       if (ops.length) await applyOps(this.w, c.ns, ops as unknown as SyncOp[], {
         after: this.cursor, still: readsLog(c.ns, p.gen), prefix: genPrefix(c.ns, p.gen), cursorAt: `sync:${c.ns}:pass:cursor`,
+        // (a page of another device's deletions for good by itself, as the pull has it: what each deleted is judged as it was)
+        over: true, end: (at) => emptiedEnd(ops as unknown as SyncOp[], at, this.w.device),
         // (sealed: the references, declarations and blob addresses of the pass's own generation, and how far it verified,
         // with its rows and its cursor; put in place with its index, or cleaned with it)
-        ...(v ? {
-          onPage: async (tx: IDBTransaction, _changed: string[], gen: string, _large?: unknown, taken: SyncOp[] = [], outcomes: Outcome[] = []) => {
+        onPage: async (tx: IDBTransaction, _changed: string[], gen: string, _large?: unknown, taken: SyncOp[] = [], outcomes: Outcome[] = []) => {
+          await goneSince(tx, gen, this.w.device, taken, outcomes);
+          if (v) {
             await sealedPage(tx, gen, taken, outcomes, { sealed: v.states, docKeys: v.docKeys, stateAt: passSealedKey(c.ns) });
             taken.forEach((o, i) => { if (o.device === this.w.device && outcomes[i]?.holder !== undefined) held.push(o.dseq); });
             for (const [sha, at] of addressesOf(taken)) tx.objectStore(META).put(at, addrKey(gen, sha));
-          },
-        } : {}),
+          }
+        },
       });
       await stageHeld(this.w, c.ns, p, held);
     } catch (e) {
@@ -2678,7 +2681,12 @@ export class SyncClient {
       c.halted = undefined;
       c.resync = true;
       c.next = undefined;
-      if (this.opts.onIndex) c.unplaced = await this.placesLeft(c.ns);
+      // (what this rebuild's view couldn't place or take away: now, for no page need come.  A local large move under way: at
+      // the end of the pull that follows, then)
+      if (this.opts.onIndex) {
+        await placeAgain(this.w, c.ns).catch((e) => { if ((e as { code?: string })?.code !== "busy") throw e; c.discover = true; });
+        c.unplaced = await this.placesLeft(c.ns);
+      }
       // (the index goes on from where the rebuild's own reading ended: a pass taken up again on this connection read none
       // of it here, the pages that came meanwhile were left, and the live index it replaced may have read further)
       const at = await cursorOf(this.w, c.ns), was = this.cursor;
@@ -2700,6 +2708,8 @@ export class SyncClient {
       this.pull(c);
       // (the view's debts, if any, replayed now: no page need arrive for them (D11 r4 §4))
       this.largeKick(c);
+      // (nor for the bytes of what the rebuild's view placed)
+      this.fetchKick(c);
       this.kick();
     } else this.rebuildRun(c);
   }

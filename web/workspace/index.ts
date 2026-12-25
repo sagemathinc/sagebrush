@@ -26,7 +26,7 @@ export { ADOPT, adoptPrefix, capture as captureAdoption } from "./sync-adopt";
 // (D11: large moves in chunks, for tests)
 export { D11, D11_CEILING, configureD11, RW, MAPS, STAGE, FENCE_READ, entriesOf, rewriting, MapSet, type ERecord, type Mapping } from "./sync-rewrite";
 export { REPLAY, PLAN_STATE, runReplay, replayOf, markerKey, lateKey, SENDER_HOLD, ReplayHalted, type Marker } from "./sync-replay";
-export { crecordKey, setConfirmedCut, drainConfirmed, LARGE_LOG, type CRecord } from "./sync-confirmed";
+export { emptiedEnd, goneSince, crecordKey, setConfirmedCut, drainConfirmed, LARGE_LOG, type CRecord } from "./sync-confirmed";
 export { reduceAll, SyncIndex } from "./sync-reduce";
 export { SyncOwner, startSync, STATUS_PUB, OWNER, statusMessage, type Snapshot, type StatusMsg } from "./sync-owner";
 export { syncReady, readyOf, readyToken, SYNC_READY, type Ready, type ReadyOwner } from "./sync-ready";

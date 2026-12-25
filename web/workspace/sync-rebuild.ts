@@ -28,7 +28,7 @@ import { entriesOf, D11, RW, MAPS, queueKey, FENCE_READ, type EntriesView, type 
 import { markerKey, type Marker } from "./sync-replay";
 import { TRASH, nameOf, parentOf } from "./paths";
 import { genKey, genPrefix, cursorKey, idbStore, crecordKey, ledgerNs, againNs, sealedPullKey, keepOvertaken } from "./sync-confirmed";
-import { VIEW_STORES, applyView, withBase, type JournalRecord, type ListedWhy } from "./sync-view";
+import { VIEW_STORES, applyView, withBase, laterGone, type JournalRecord, type ListedWhy } from "./sync-view";
 import { rebuildKey, wireOf, recordBytes, chargeOf, ownedSeq, isRelease, isDocKey, rechain, releaseAgain, releaseGone, type Obligation, type OutboxRecord, type ReleaseRefused, type SealedPrev } from "./sync-outbox";
 import { historyUnder } from "./sync-refs";
 import { RELEASE_STORES, release, pendingOf, stateOf, putPending, sameAgain, capNow, afterReleases, type NsState, type Pin } from "./sync-pins";
@@ -43,6 +43,9 @@ const RELAXED: IDBTransactionOptions = { durability: "relaxed" };
 export const REBUILD = {
   /** records or identities a capture, view or retire transaction takes at most */
   page: 100,
+  /** what was deleted for good there that a view transaction takes away here at most, and the entries it looks through */
+  gonePage: 30,
+  goneLook: 500,
   /** ops a closing replay transaction reads at most */
   replayPage: 500,
   /** keys a cleanup transaction deletes at most */
@@ -597,7 +600,7 @@ export async function done(w: Workspace, ns: string, gen: number): Promise<"comm
     rechain(meta, ns, verified?.devices?.[ns.split(":")[2]]);
     await releaseAgain(meta, ns, ((await req(meta.get(passReleasesKey(ns)))) as ReleaseRefused[] | undefined) ?? []);
     meta.delete(passReleasesKey(ns));
-    const next: Pass = { ...p, phase: "view", at: { key: "" } };
+    const next: Pass = { ...p, phase: "view", at: { step: "gone", key: "" } };
     if (p.captured) {
       // (the local ops past the old watermark go up through this journal, not as records of their own: their ledger
       // answer is the rebuild's, task #14 delta 1 r2)
@@ -625,15 +628,65 @@ async function nextIds(tx: IDBTransaction, gp: string, at: string, n: number): P
   return all.slice(0, n);
 }
 
-/** One view page (D6 r4): at most REBUILD.page identities of the union, the view recomputed against the now-active
- * index and applied, as a page's is: what the log says was deleted for good goes, but for what has something of this device's
- * still to go up (the journal has it), and what was in place there as it was deleted, which is made again (#22856); the
- * position in the same transaction.  Returns whether the walk is done. */
+/** What the log says was deleted for good, gone here too, before anything is placed (one deleted there may have the name of one
+ * made since): by an ordinary page's rules (sync-confirmed.ts keepOvertaken), from what its gone row says.
+ * - One in the rebuild's journal stays, and goes up.  What is in such a folder is made again with it, as with one the person
+ *   here took back from Trash.
+ * - One deleted though in place (`over`) is made again, if it is in place here too with the text it had then.
+ * - One of a large deletion of something in place (`unsure`) stays, listed, as nothing says which of those it was.
+ * - Any other goes; a folder that still holds something is looked at again at the end (placeAgain).
+ * One page: at most REBUILD.gonePage of them.  Returns what went. */
+async function goneStep(w: Workspace, tx: IDBTransaction, ns: string, p: Pass, cap: number): Promise<{ ops: Op[]; gone: Entry[] }> {
+  const meta = tx.objectStore(META), gp = genPrefix(ns, p.gen), jp = journalPrefix(ns, p.gen), at = p.at?.key ?? "", ev = await entriesOf(tx);
+  const ents = (await req(tx.objectStore("entries").index("byIdent").getAll(IDBKeyRange.lowerBound(at, true), REBUILD.goneLook))) as Entry[];
+  if (!ents.length) { meta.put({ ...p, at: { key: "" } }, passKey(ns)); return { ops: [], gone: [] }; }
+  const lastId = ents[ents.length - 1].ident!;
+  type Gone = { id: string; gone?: true; over?: string; unsure?: true; back?: true };
+  const index = tx.objectStore("syncIndex"), rows = (await req(index.getAll(IDBKeyRange.bound([gp, at], [gp, lastId], true), 4 * REBUILD.goneLook))) as Gone[];
+  // (as far as both were read)
+  const to = rows.length === 4 * REBUILD.goneLook && rows[rows.length - 1].id < lastId ? rows[rows.length - 1].id : lastId;
+  const here = new Map(ents.map((e) => [e.ident!, e])), all = rows.filter((r) => r.gone && here.has(r.id)), page = all.slice(0, REBUILD.gonePage);
+  const j = tx.objectStore("adoptJournal"), look = new Map<string, Gone>(), back = new Set<string>(), dirs = new Set<string>();
+  const journaled = page.length > 0 && ((await req(j.count(IDBKeyRange.bound([jp, ""], [jp, "\uffff"])))) as number) > 0;
+  const mine = async (id: string) => (journaled ? ((await req(j.get([jp, id]))) as JournalRecord | undefined) : undefined);
+  for (const r of page) {
+    if (r.back) back.add(r.id);
+    // (the folders it is in here that are gone there too, but brought back here: in the log, or by the journal)
+    for (let d = parentOf(here.get(r.id)!.path); d !== "/" && !dirs.has(d); d = parentOf(d)) {
+      dirs.add(d);
+      const id = (await ev.get(d))?.ident, there = id ? ((await req(index.get([gp, id]))) as Gone | undefined) : undefined;
+      if (!there?.gone) continue;
+      const m = there.back ? undefined : await mine(id!);
+      if (there.back || (m && !m.gone && !m.trashed)) back.add(id!);
+    }
+    if (!r.unsure && !(await mine(r.id))) look.set(r.id, r);
+  }
+  const ids = [...look.keys()], store = idbStore(tx, gp);
+  await keepOvertaken(tx, ns, store, ids, [...back].map((fid) => ({ op: "restore", fid })), (_was, id) => {
+    const { over } = look.get(id)!, e = here.get(id)!;
+    return over !== undefined && (e.kind !== "file" || e.sha256 === over) ? true : "goes";
+  });
+  // (what is made again, or has something of its own still to go, is left by the view, which looks for that)
+  const v = ids.length ? await applyView({ w, tx, ns, store, journalNs: jp, cap, replacedBelow: p.serverNext, notEmpty: (id) => laterGone(meta, ns, id) }, ids) : { ops: [], gone: [] as Entry[] };
+  const next = page.length < all.length ? page[page.length - 1].id : to;
+  meta.put({ ...p, at: { step: "gone", key: next } }, passKey(ns));
+  return { ops: v.ops, gone: v.gone };
+}
+
+/** One view page (D6 r4): first those of goneStep; then at most REBUILD.page identities of the union, the view recomputed
+ * against the now-active index and applied, never deleting; the position in the same transaction.  Returns whether the walk
+ * is done. */
 export async function viewStep(w: Workspace, ns: string, gen: number): Promise<{ done: boolean; ops: Op[]; listed: [string, ListedWhy][] }> {
   const cap = await capNow();
   const r = await w.locked(() => inTx(w.ws, [...new Set([...VIEW_STORES, "syncIndex", META])], "readwrite", async (tx) => {
     const meta = tx.objectStore(META), p = await passIn(meta, ns, gen, "view");
     if (!p) return { done: true, ops: [], listed: [], gone: [] };
+    if (p.at?.step === "gone") {
+      bump(p, "view");
+      const g = await goneStep(w, tx, ns, p, cap);
+      cut("view");
+      return { done: false, ops: g.ops, listed: [], gone: g.gone };
+    }
     const gp = genPrefix(ns, p.gen);
     // (one past the page, to know whether this page is the last: so the walk takes exactly ⌈union / page⌉ pages)
     const peek = await nextIds(tx, gp, p.at?.key ?? "", REBUILD.page + 1);
@@ -648,11 +701,7 @@ export async function viewStep(w: Workspace, ns: string, gen: number): Promise<{
       if (r?.key && inDeferred(r.key)) skip.add(id);
     }
     const debts: string[] = [];
-    if (ids.length) {
-      const own = new Set(((await req(tx.objectStore("adoptJournal").getAllKeys(IDBKeyRange.bound([journalPrefix(ns, p.gen), ids[0]], [journalPrefix(ns, p.gen), ids[ids.length - 1]])))) as [string, string][]).map((k) => k[1]));
-      await keepOvertaken(tx, ns, idbStore(tx, gp), ids.filter((id) => !own.has(id) && !skip.has(id)), []);
-    }
-    const v = ids.length ? await applyView({ w, tx, ns, store: idbStore(tx, gp), journalNs: journalPrefix(ns, p.gen), cap, range: { lo: ids[0], hi: ids[ids.length - 1], prefix: gp }, replacedBelow: p.serverNext, large: { chunk: D11.chunk, debt: (it) => debts.push(it.id), deferred: (id) => skip.has(id) } }, ids) : { ops: [], gone: [] as Entry[], listed: [] };
+    const v = ids.length ? await applyView({ w, tx, ns, store: idbStore(tx, gp), journalNs: journalPrefix(ns, p.gen), cap, keepGone: true, range: { lo: ids[0], hi: ids[ids.length - 1], prefix: gp }, replacedBelow: p.serverNext, large: { chunk: D11.chunk, debt: (it) => debts.push(it.id), deferred: (id) => skip.has(id) } }, ids) : { ops: [], gone: [] as Entry[], listed: [] };
     if (debts.length) {
       let nd = (await req(meta.count(IDBKeyRange.bound(`sync:${ns}:debt:`, `sync:${ns}:debt;`, false, true)))) as number;
       for (const id of debts) {

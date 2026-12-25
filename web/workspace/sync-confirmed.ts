@@ -30,7 +30,7 @@ export const genPrefix = (ns: string, gen: number) => `${ns}#${gen}`;
 export const cursorKey = (ns: string) => `sync:${ns}:cursor`;
 export const genKey = (ns: string) => `sync:${ns}:indexGen`;
 
-type Row = SyncEntry & { ns: string; key: string; parentKey: string } | { ns: string; id: string; gone: true; lastPath: string };
+type Row = SyncEntry & { ns: string; key: string; parentKey: string } | { ns: string; id: string; gone: true; lastPath: string; over?: string; unsure?: true; back?: true };
 const entryOf = (r: Row): SyncEntry | undefined => {
   if ("gone" in r) return undefined;
   const { ns: _ns, key: _k, parentKey: _p, ...e } = r;
@@ -243,7 +243,8 @@ export async function drainConfirmed(w: Workspace, gen: string): Promise<"none" 
           if (rec.forget) {
             // (N6: each row made gone, with its ledger row, in this transaction)
             for (const row of rows) {
-              st.put({ ns: gen, id: row.id, gone: true, lastPath: row.path });
+              // (in place as it was deleted, by whom isn't known here: a rebuild's view keeps it (goneStep))
+              st.put({ ns: gen, id: row.id, gone: true, lastPath: row.path, ...(within(maps[0].from, TRASH) ? {} : { unsure: true as const }) });
               st.put({ ns: ledgerNs(gen), id: ledgerId(row.path, row.id) });
               await breathe();
             }
@@ -318,10 +319,10 @@ export const breather = (tx: IDBTransaction) => {
 };
 
 /** A page's rows written to one generation (in the page's transaction). */
-async function writeRows(tx: IDBTransaction, prefix: string, put: SyncEntry[], gone: [string, string][], drop: string[]) {
+async function writeRows(tx: IDBTransaction, prefix: string, put: SyncEntry[], gone: [string, string][], drop: string[], over?: ReadonlyMap<string, string>) {
   const st = tx.objectStore("syncIndex"), breathe = breather(tx);
   for (const e of put) { st.put({ ...e, ns: prefix, key: keyOf(e.path), parentKey: keyOf(parentOf(e.path)) }); await breathe(); }
-  for (const [id, lastPath] of gone) { st.put({ ns: prefix, id, gone: true, lastPath }); await breathe(); }
+  for (const [id, lastPath] of gone) { st.put({ ns: prefix, id, gone: true, lastPath, ...(over?.has(id) ? { over: over.get(id)! } : {}) }); await breathe(); }
   for (const id of drop) { st.delete([prefix, id]); await breathe(); }
 }
 
@@ -341,7 +342,7 @@ export async function applyOps(
   w: Workspace,
   ns: string,
   ops: SyncOp[],
-  opts: { after?: number; still?: (meta: IDBObjectStore) => Promise<boolean>; prefix?: string; cursorAt?: string; stores?: string[]; end?: (at: number) => number; onPage?: (tx: IDBTransaction, changed: string[], prefix: string, large?: LargeApplied, taken?: SyncOp[], outcomes?: Outcome[]) => Promise<void>; locked?: <T>(f: () => Promise<T>) => Promise<T>; afterLarge?: (gen: string) => Promise<void> } = {},
+  opts: { after?: number; over?: true; still?: (meta: IDBObjectStore) => Promise<boolean>; prefix?: string; cursorAt?: string; stores?: string[]; end?: (at: number) => number; onPage?: (tx: IDBTransaction, changed: string[], prefix: string, large?: LargeApplied, taken?: SyncOp[], outcomes?: Outcome[]) => Promise<void>; locked?: <T>(f: () => Promise<T>) => Promise<T>; afterLarge?: (gen: string) => Promise<void> } = {},
 ): Promise<Applied> {
   const stores = [...new Set(["syncIndex", META, ...(opts.stores ?? [])])];
   let at = 0, pages = 0, carry = 0, cursor = 0;
@@ -379,8 +380,8 @@ export async function applyOps(
         return "preflight" as const;
       }
       const { put, gone, drop } = rowsOf(page.base, page.changed);
-      await writeRows(tx, prefix, put, gone, drop);
       const taken = page.taken;
+      await writeRows(tx, prefix, put, gone, drop, opts.over && gone.length ? await overOf(idbStore(tx, prefix), w.device, ops.slice(at, at + taken), gone) : undefined);
       cursor = ops[at + taken - 1].seq;
       meta.put(cursor, ck);
       let large: LargeApplied | undefined;
@@ -395,6 +396,7 @@ export async function applyOps(
         tx.objectStore("syncIndex").put({ ns: ledgerNs(prefix), id: ledgerId(h.fromPath, h.id) });
         const pub: CRecord = { ...rec!, published: true, forget: true, maps: [{ i: 0, from: h.fromPath, to: h.fromPath, top: h.id }] };
         meta.put(pub, crecordKey(prefix));
+        if (!within(h.fromPath, TRASH)) tx.objectStore("syncIndex").put({ ns: prefix, id: h.id, gone: true, lastPath: h.fromPath, unsure: true });
         large = { rec: pub, maps: pub.maps!, replay: [h.id], forget: true, op: ops[at] };
       } else if (page.large?.ran) {
         // (published: its mappings, in this transaction with its rows and the cursor; skipped: its record dropped)
@@ -562,7 +564,7 @@ export async function placeAgain(w: Workspace, ns: string): Promise<void> {
         // (a large move under way places what it holds itself)
         if (!keys.length || (await req(meta.get(crecordKey(gen)))) !== undefined || (await req(meta.get(markerKey(ns)))) !== undefined) return null;
         for (const k of keys) meta.delete(k);
-        const r = await applyView({ w, tx, ns, store: idbStore(tx, gen), cap }, keys.map((k) => k.slice(all.lower.length)));
+        const r = await applyView({ w, tx, ns, store: idbStore(tx, gen), cap, relook: true }, keys.map((k) => k.slice(all.lower.length)));
         const left = (await req(meta.getAllKeys(IDBKeyRange.bound(keys[0], keys[keys.length - 1])))) as string[];
         return { ...r, last: keys[keys.length - 1], went: left.length < keys.length };
       }));
@@ -624,6 +626,31 @@ export function emptiedEnd(ops: SyncOp[], at: number, device: string): number {
   while (to < ops.length && emptied(ops[to], device) === first) to++;
   return to;
 }
+/** (#22856) A rebuild reads the whole log before its view: what a page of such deletions (`ops`) deletes though it was in place
+ * is said by its gone row (`over`: the text it had, "" for what isn't a data file), as overtaken finds it in an ordinary
+ * page.  Asked before the page's rows are written. */
+async function overOf(store: Store, device: string, ops: SyncOp[], gone: [string, string][]): Promise<Map<string, string>> {
+  const out = new Map<string, string>(), was = new Map(gone);
+  if (!ops.length || !emptied(ops[0], device)) return out;
+  const tops = ops.filter((o) => emptied(o, device) && within(o.path, TRASH)).flatMap((o) => { const p = was.get((o.fid ?? o.ref) as string); return p !== undefined && !within(p, TRASH) ? [p] : []; });
+  if (tops.length) for (const [id, p] of gone) if (tops.some((t) => within(p, t))) out.set(id, (await store.byId(id))?.sha256 ?? "");
+  return out;
+}
+/** …and what was done to one after that, in the log too: a write from the text it had came back as a copy of its own
+ * (writtenSince), so it isn't made again; `device`'s own restore came too late to bring it back there: that is made again
+ * (restoredHere's `coming`). */
+export async function goneSince(tx: IDBTransaction, prefix: string, device: string, taken: SyncOp[], outcomes: Outcome[]) {
+  const st = tx.objectStore("syncIndex");
+  for (const [i, o] of taken.entries()) {
+    if (o.op === "restore" && o.device === device && (o.fid ?? o.ref)) {
+      const r = (await req(st.get([prefix, o.fid ?? o.ref!]))) as Row | undefined;
+      if (r && "gone" in r) st.put({ ...r, back: true });
+    }
+    if (o.op !== "write" || !o.fid || outcomes[i]?.skipped !== undefined) continue;
+    const r = (await req(st.get([prefix, o.fid]))) as Row | undefined;
+    if (r && "gone" in r && r.over && (r.over === o.sha256 || r.over === o.base)) { const { over: _o, ...row } = r; st.put(row); }
+  }
+}
 /** (#22856) What a page of such deletions deletes though it was in place: another device emptied its Trash, not having read
  * that it was brought back.  The index says so: a deleted identity keeps the path it last had.  What is in place here too,
  * with the bytes it had, stays and is made again (Outbox.scanPage), noted before the view of the page, which would drop it.
@@ -647,7 +674,7 @@ async function unscannedOps(tx: IDBTransaction, ns: string): Promise<Op[]> {
 }
 /** (#22856) What the person here brought back from Trash by an op the server hasn't had yet, or had too late (`coming`): the
  * identities restored.  That counts like a write of each, and of what was in Trash with it. */
-async function restoredHere(tx: IDBTransaction, ns: string, coming: SyncOp[]): Promise<string[]> {
+async function restoredHere(tx: IDBTransaction, ns: string, coming: Pick<SyncOp, "op" | "fid" | "ref">[]): Promise<string[]> {
   const out = new Set(coming.filter((o) => o.op === "restore").map((o) => (o.fid ?? o.ref)!));
   for (const r of (await req(tx.objectStore("outbox").getAll(IDBKeyRange.bound([ns, -Infinity], [ns, Infinity])))) as (Out & { id: string })[]) if (r.op.op === "restore") out.add(r.id);
   for (const o of await unscannedOps(tx, ns)) if (o.op === "restore") out.add((o.fid ?? o.ref)!);
@@ -660,14 +687,19 @@ const WRITES: ReadonlySet<string> = new Set(["create", "write", "adopt"]);
  * That is what was deleted though in place (`inPlace`, by the path it had), and of what was in Trash, what the person here
  * brought back (`restoredHere`): each such one, what was in it there, wherever it is here by now and whatever was done to it
  * since (only a write that goes up speaks for itself: it comes back as its copy), and what is in it here.  Any other goes, a
- * move of this device's own still to go or not: at once, or once that is echoed (`goes`), for a move brings nothing back. */
-export async function keepOvertaken(tx: IDBTransaction, ns: string, store: Store, all: Iterable<string>, coming: SyncOp[], inPlace: (was: string) => boolean = () => true) {
-  const ids: string[] = [], inTrash = new Map<string, string>();
+ * move of this device's own still to go or not: at once, or once that is echoed (`goes`), for a move brings nothing back.
+ * (A rebuild's, sync-rebuild.ts: "goes" for one that was in place, but goes too.) */
+export async function keepOvertaken(tx: IDBTransaction, ns: string, store: Store, all: Iterable<string>, coming: Pick<SyncOp, "op" | "fid" | "ref">[], inPlace: (was: string, id: string) => boolean | "goes" = () => true) {
+  const ids: string[] = [], inTrash = new Map<string, string>(), goes = new Set<string>();
   for (const id of all) {
     const was = await store.gone(id);
     if (was === undefined) continue;
     if (within(was, TRASH)) inTrash.set(id, was);
-    else if (inPlace(was)) ids.push(id);
+    else {
+      const y = inPlace(was, id);
+      if (y) ids.push(id);
+      if (y === "goes") goes.add(id);
+    }
   }
   if (!ids.length && !inTrash.size) return;
   const restored = inTrash.size ? await restoredHere(tx, ns, coming) : [];
@@ -690,7 +722,7 @@ export async function keepOvertaken(tx: IDBTransaction, ns: string, store: Store
     const mine = ((await req(out.getAll([ns, id]))) as Out[]), live = !within(e.path, TRASH);
     // (one with a write still to be decided comes back as that write's copy)
     if (e.kind === "file" && (unsent.get(id) || mine.some((r) => WRITES.has(r.op.op)))) continue;
-    if (live && (was === undefined || tops.some((t) => within(was, t)) || (await folderBack(e.path)))) {
+    if (live && !goes.has(id) && (was === undefined || tops.some((t) => within(was, t)) || (await folderBack(e.path)))) {
       // (one whose bytes aren't here can't be sent: a device that has them makes it again)
       if (e.kind !== "file" || (!e.remote && e.migrated && e.sha256)) keep.push(id);
     } else if (mine.length || unsent.has(id)) {
@@ -761,7 +793,7 @@ async function madeAgain(tx: IDBTransaction, ns: string, store: Store, changed: 
   if (left.length !== list.length) meta.put(left, k);
 }
 const againKey = (ns: string) => `sync:${ns}:again`;
-async function noteAgain(tx: IDBTransaction, ns: string, ids: string[]) {
+export async function noteAgain(tx: IDBTransaction, ns: string, ids: string[]) {
   if (!ids.length) return;
   for (const id of ids) {
     const p = await pendingOf(tx, id);

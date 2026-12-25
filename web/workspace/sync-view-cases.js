@@ -173,7 +173,7 @@ async function pass(w, ns, serverNext, log, opts = {}) {
   const recs = await all(w.ws, "outbox");
   const echoes = log.filter((o) => o.device === w.device && recs.some((r) => r.dseq === o.dseq && r.op.op === o.op && r.op.path === o.path)).map((o) => ({ dseq: o.dseq, seq: o.seq }));
   await W.stageEchoes(w, ns, p, echoes);
-  await W.applyOps(w, ns, log, { prefix: W.genPrefix(ns, p.gen), cursorAt: `sync:${ns}:pass:cursor` });
+  await W.applyOps(w, ns, log, { prefix: W.genPrefix(ns, p.gen), cursorAt: `sync:${ns}:pass:cursor`, over: true, end: (at) => W.emptiedEnd(log, at, w.device), onPage: (tx, _c, gen, _l, taken = [], outcomes = []) => W.goneSince(tx, gen, w.device, taken, outcomes) });
   await W.logDone(w, ns, (await W.passOf(w, ns)).gen);
   while (!(await W.captureStep(w, ns, p.gen)));
   if (opts.beforeDone) await opts.beforeDone(await W.passOf(w, ns));
@@ -973,7 +973,7 @@ async function rebuildBases() {
 }
 
 const shaOf = async (s) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join("");
-/** (#22836) A file another device deleted for good, kept here by a rebuild: what the person then does with it, or with its
+/** (#22836) A file another device deleted for good with its Trash though it was in place, kept here by a rebuild: what the person then does with it, or with its
  * folder (a rename, Trash, and back), has an echo, which doesn't delete it here.  The folder deleted too, or still there. */
 async function keptThenMoved() {
   for (const at of ["alone", "its folder gone too", "its folder still there"]) for (const how of ["renamed", "in Trash", "in Trash and back"]) {
@@ -982,8 +982,8 @@ async function keptThenMoved() {
     const inside = at !== "alone", folder = inside ? await w.mkdir("/d") : undefined, path = inside ? "/d/f.txt" : "/f.txt";
     const f = await w.create(path, { content: "X" });
     await go();
-    if (at === "its folder gone too") t.op({ op: "forget", path: "/d", kind: "folder", fid: folder.fid });
-    else t.op({ op: "forget", path, kind: "file", fid: f.fid });
+    if (at === "its folder gone too") t.op({ op: "forget", path: "/Trash/d", kind: "folder", fid: folder.fid });
+    else t.op({ op: "forget", path: "/Trash/f.txt", kind: "file", fid: f.fid });
     await obligateNow(w, ns);
     const next = (await ob.status()).nextDseq, d = await pass(w, ns, next, t.log.slice()), a = await W.rebuiltAcked(w, ns, (await W.passOf(w, ns)).gen, next);
     check(d === "committed" && a === "resumed" && (await ident(w, f.fid))?.path === path, `#22836: a file deleted elsewhere (${at}) is kept by a rebuild (${J([d, a])})`);
@@ -1000,6 +1000,65 @@ async function keptThenMoved() {
     else check(sent.length > 0 && e?.path === want && e.sha256 === (await shaOf("X")) && (await w.contents(e)) !== undefined, `#22836: …(${at}) and still here once ${inside ? "that folder is " : ""}${how} (${J([sent, e?.path, want])})`);
     w.close();
   }
+}
+/** (#22856) A folder another device deleted for good from Trash, which the rebuild's own journal brings back (nothing of it in
+ * the outbox): what is in it goes with it.  Without a change of this device's, all of it goes. */
+async function journalBringsBack() {
+  for (const how of ["taken back", "nothing done"]) {
+    const t = await setup(), { w, ns, ob } = t;
+    const folder = await w.mkdir("/d"), f = await w.create("/d/f.txt", { content: "X" });
+    const go = async () => { await ob.scan(); const rs = await ob.records(), ops = rs.map((r) => t.echo(r)); await ob.confirmed(rs.map((r) => r.dseq)); await t.apply(ops); };
+    await go();
+    await w.remove("/d");
+    await go();
+    t.op({ op: "forget", path: "/Trash/d", kind: "folder", fid: folder.fid });
+    // (a record the rebuild replaces: then what came after it goes up by the journal)
+    const z = await w.create("/z.txt", { content: "Z" });
+    await ob.scan();
+    if (how === "taken back") await w.restore("/Trash/d");
+    await obligateNow(w, ns);
+    const next = (await ob.status()).nextDseq;
+    let journal;
+    const d = await pass(w, ns, next, t.log.slice(), { beforeView: async () => { journal = (await all(w.ws, "adoptJournal")).map((r) => r.id); } });
+    const e = await ident(w, f.fid), top = await ident(w, folder.fid);
+    if (how === "taken back") check(d === "committed" && J(journal.sort()) === J([folder.fid, z.fid].sort()) && top?.path === "/d" && e?.path === "/d/f.txt" && (await w.contents(e)) !== undefined, `a folder deleted for good there, brought back by the rebuild's journal: what is in it stays too: ${J([d, journal, top?.path, e?.path])}`);
+    else check(d === "committed" && J(journal) === J([z.fid]) && !e && !top, `a folder deleted for good there, in Trash here: gone by the rebuild: ${J([d, journal, top?.path, e?.path])}`);
+    w.close();
+  }
+}
+/** (#22856) A file taken back here from Trash too late for the server, which has answered that: made again, though the rebuild is
+ * the first to read it. */
+async function backTooLate() {
+  const t = await setup(), { w, ns, ob } = t, f = await w.create("/f.txt", { content: "X" });
+  const go = async (apply) => { await ob.scan(); const rs = await ob.records(), ops = rs.map((r) => t.echo(r)); await ob.confirmed(rs.map((r) => r.dseq)); if (apply) await t.apply(ops); };
+  await go(true);
+  await w.remove("/f.txt");
+  await go(true);
+  t.op({ op: "forget", path: "/Trash/f.txt", kind: "file", fid: f.fid });
+  await w.restore("/Trash/f.txt");
+  await go(false);
+  await obligateNow(w, ns);
+  const d = await pass(w, ns, (await ob.status()).nextDseq, t.log.slice()), e = await ident(w, f.fid);
+  check(d === "committed" && !(await ob.records()).length && e?.path === "/f.txt" && e.sha256 === f.sha256 && (await all(w.ws, "pending")).some((q) => J(q).includes('"again":true')), `a file taken back too late, the rebuild the first to read that: made again: ${J([d, e?.path, await all(w.ws, "pending")])}`);
+  w.close();
+}
+/** (#22856) An older text here of a file deleted for good there though in place, renamed here, that not up yet: it isn't made
+ * again, and goes once the server has answered the rename. */
+async function olderTextRenamed() {
+  const t = await setup(), { w, ns, ob } = t, f = await w.create("/f.txt", { content: "X" });
+  const sent = async () => { const rs = await ob.records(), ops = rs.map((r) => t.echo(r)); await ob.confirmed(rs.map((r) => r.dseq)); await t.apply(ops); return ops.map((o) => o.op); };
+  await ob.scan();
+  await sent();
+  t.op({ op: "write", path: "/f.txt", kind: "file", fid: f.fid, base: f.sha256, sha256: await shaOf("Y"), size: 1 });
+  t.op({ op: "forget", path: "/Trash/f.txt", kind: "file", fid: f.fid });
+  await w.rename("/f.txt", "/g.txt");
+  await ob.scan();
+  await obligateNow(w, ns);
+  const next = (await ob.status()).nextDseq - 1, d = await pass(w, ns, next, t.log.slice()), e = await ident(w, f.fid);
+  check(d === "committed" && e?.path === "/g.txt", `an older text of a file deleted there, renamed here: here until the rename is answered: ${J([d, e?.path])}`);
+  const a = await W.rebuiltAcked(w, ns, (await W.passOf(w, ns)).gen, next), ops = await sent();
+  check(J(ops) === J(["rename"]) && !(await ident(w, f.fid)), `…then gone: ${J([a, ops, (await ident(w, f.fid))?.path, t.log.map((o) => o.op)])}`);
+  w.close();
 }
 /** Every record of `store`, rewritten by `f`. */
 const rewrite = (db, store, f) => new Promise((ok, no) => { const tx = db.transaction(store, "readwrite"), c = tx.objectStore(store).openCursor(); c.onsuccess = () => { if (c.result) { c.result.update(f(c.result.value)); c.result.continue(); } }; tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
@@ -1202,7 +1261,7 @@ export async function run(wide = "") {
     try { await bigForget(wide === "forget-wide"); } catch (e) { check(false, `bigForget: threw ${e?.stack ?? e}`); }
     return results;
   }
-  for (const t of [remoteCreate, remoteMoves, collisions, theirRenameNotOurs, intentsKept, keptNotDeleted, traceA4, strayPosition, strayPass, lateEchoes, resetGenerations, traceA3, nCasRestartPins, drainOrder, journalCursorReplaced, writeBases, writeBasesMore, rebuildBases, heldRebuilds, doubtKept, keptThenMoved, modelRuns, () => bigMove(wide)]) {
+  for (const t of [remoteCreate, remoteMoves, collisions, theirRenameNotOurs, intentsKept, keptNotDeleted, traceA4, strayPosition, strayPass, lateEchoes, resetGenerations, traceA3, nCasRestartPins, drainOrder, journalCursorReplaced, writeBases, writeBasesMore, rebuildBases, heldRebuilds, doubtKept, keptThenMoved, journalBringsBack, backTooLate, olderTextRenamed, modelRuns, () => bigMove(wide)]) {
     try { await t(); } catch (e) { check(false, `${t.name}: threw ${e?.stack ?? e}`); }
   }
   return results;

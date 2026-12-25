@@ -11290,6 +11290,106 @@ async function rebuildDeletes() {
     check(await until(async () => cb.status.state === "synced" && (await contentOf(x.b, "/q/n/e.txt")) === "e", 10_000), `${t}: at its place once that is there, then synced: ` + J([cb.status, await tree(x.b)]));
     await stop(x.ca); await stop(cb);
   }
+  // One device rebuilds while `there` happens elsewhere, then `here` on it: so its rebuild is the first to read that.
+  const during = (ns, f, late) => {
+    let ran = false, last = !late;
+    W.REBUILD.before = async (phase, at) => {
+      if (at !== ns) return;
+      if (!ran) { ran = true; await f(); }
+      if (!last && phase === "capture") { last = true; await late(); }
+    };
+  };
+  const away = async (t, there, here, want, opts = {}) => {
+    const x = await pair(t), was = { ...W.REBUILD }, chunk = W.D11.chunk;
+    if (opts.before) await opts.before(x);
+    check(await until(() => x.both(), 6000), `${t}: (synced before)`);
+    await stop(x.cb);
+    if (opts.first) await opts.first(x);
+    await obligeRebuild(x.b, nsAt(x.cb));
+    during(nsAt(x.cb), async () => {
+      await there(x);
+      check(await until(() => settled(x.a, x.ca), 10_000), `${t}: (done there)`);
+      await here?.(x);
+    }, opts.late && (() => opts.late(x)));
+    if (opts.small) Object.assign(W.REBUILD, { gonePage: 3, goneLook: 7 });
+    if (opts.chunk) W.D11.chunk = opts.chunk;
+    const cb = viewClient(x.b);
+    try {
+      await alike(x, cb, t, want);
+      check(cb.stats.rebuildPasses === 1, `${t}: (rebuilt) ` + cb.stats.rebuildPasses);
+      await opts.after?.(x, cb, t);
+    } finally {
+      Object.assign(W.REBUILD, was);
+      W.D11.chunk = chunk;
+      await stop(x.ca); await stop(cb);
+    }
+  };
+  const names2 = (s) => JSON.parse(s).map(([p]) => p);
+  // (by then: its record waits; or it is in the rebuild's journal, the log being read to its end)
+  for (const when of ["before it", "as it starts", "once it has read the log"]) await away(`a rebuild, a folder in Trash taken back here ${when}, deleted for good there`,
+    ({ a }) => a.emptyTrash(), when === "as it starts" ? ({ b }) => b.restore("/Trash/m") : null,
+    (s) => ["/m/i.txt", "/m/n/e.txt"].every((p) => s.includes(J([p, p.at(-5)]))) && !s.includes("(2)"),
+    { first: when === "before it" && (({ b }) => b.restore("/Trash/m")), late: when.startsWith("once") && (({ b }) => b.restore("/Trash/m")), before: async (x) => { await x.b.remove("/m"); await until(async () => (await x.both()) && !(await x.a.stat("/m")), 6000); } });
+  // (a move brings nothing back, as in an ordinary page: it goes, once the server has answered the move)
+  for (const when of ["before it", "as it starts", "once it has read the log"]) await away(`a rebuild, a folder renamed here ${when}, deleted for good there`,
+    async ({ a }) => { await a.remove("/m"); await a.emptyTrash(); }, when === "as it starts" ? ({ b }) => b.rename("/m", "/q") : null,
+    (s) => J(names2(s)) === J(["/o.txt"]),
+    { first: when === "before it" && (({ b }) => b.rename("/m", "/q")), late: when.startsWith("once") && (({ b }) => b.rename("/m", "/q")) });
+  await away("a rebuild, a file deleted for good there and a new one of its name",
+    async ({ a }) => { await a.remove("/o.txt"); await a.emptyTrash(); await a.create("/o.txt", { content: "another" }); }, null,
+    (s) => s.includes(J(["/o.txt", "another"])) && !s.includes("o (2)"),
+    { after: async ({ b }, cb, t) => {
+      const renames = (await all(b.ws, "ops")).filter((o) => o.op === "rename" && o.path === "/o.txt");
+      check(!renames.length, `${t}: never beside it under another name: ` + J(renames.map((o) => [o.path, o.to])));
+    } });
+  await away("a rebuild, many files and folders deleted for good there, a few at a time",
+    async ({ a }) => { for (const d of ["/p", "/m"]) await a.remove(d); await a.emptyTrash(); }, null,
+    (s) => J(names2(s)) === J(["/o.txt"]),
+    { small: true, before: async ({ a }) => { await a.mkdir("/p"); for (let i = 0; i < 20; i++) { if (i % 5 === 0) await a.mkdir(`/p/d${i}`); await a.create(`/p/d${i - (i % 5)}/${i}.txt`, { content: "p" + i }); } } });
+  {
+    // (a third device holds an older text of a file that was in place there as it was deleted: that isn't made again)
+    const t = "a rebuild, an older text of what was deleted for good though in place", x = await pair(t), c = await fresh(), cc = viewClient(c);
+    check(await until(async () => (await settled(c, cc)) && (await contentOf(c, "/m/i.txt")) === "i", 10_000), `${t}: (on a third device)`);
+    await stop(cc);
+    await obligeRebuild(c, nsAt(cc));
+    let ca;
+    during(nsAt(cc), async () => {
+      await x.a.remove("/m");
+      check(await until(async () => (await x.both()) && !(await x.b.stat("/m")), 6000), `${t}: (in Trash on both)`);
+      await stop(x.ca);
+      await x.a.emptyTrash();
+      await x.b.restore("/Trash/m");
+      await x.b.write("/m/i.txt", "newer");
+      check(await until(() => settled(x.b, x.cb), 6000), `${t}: (taken back and changed)`);
+      await stop(x.cb);
+      ca = viewClient(x.a);
+      check(await until(() => settled(x.a, ca), 6000), `${t}: (deleted by one that hadn't read that)`);
+    });
+    const cc2 = viewClient(c);
+    check(await until(() => ca, 20_000), `${t}: (it rebuilds)`);
+    check(await until(async () => (await settled(c, cc2)) && cc2.debug().cursor === ca.debug().cursor, 10_000), `${t}: (the third rebuilt)`);
+    const cb = viewClient(x.b);
+    const done = async () => (await settled(x.a, ca)) && (await settled(x.b, cb)) && (await settled(c, cc2)) && ca.debug().cursor === cb.debug().cursor && cc2.debug().cursor === cb.debug().cursor
+      && (await tree(x.a)) === (await tree(x.b)) && (await tree(c)) === (await tree(x.b));
+    check(await until(done, 15_000), `${t}: the same on all three: ` + J([await tree(x.a), await tree(x.b), await tree(c)]));
+    const got = await tree(x.b);
+    check(got.includes(J(["/m/i.txt", "newer"])) && got.includes(J(["/m/n/e.txt", "e"])) && !got.includes(J("i")) && !/\(/.test(got), `${t}: the newer text, once: ` + got);
+    W.REBUILD.before = null;
+    await stop(ca); await stop(cb); await stop(cc2);
+  }
+  {
+    // (what waits for its place is listed once, however many pulls look at it again)
+    const t = "a file waiting for its folder, many pulls", x = await pair(t), ns = nsAt(x.cb), e = await x.b.stat("/m/n/e.txt");
+    await stop(x.cb);
+    await rows(x.b, (st, meta) => { for (const p of ["/m", "/m/i.txt", "/m/n", "/m/n/e.txt"]) st.delete(p); meta.put(1, `sync:${ns}:unplaced:${e.fid}`); });
+    const cb = viewClient(x.b), listed = async () => (await metaGet(x.b.ws, `sync:${ns}:listed`))?.count ?? 0;
+    const level = () => until(async () => cb.debug().cursor === x.ca.debug().cursor && x.ca.status.state === "synced", 6000);
+    await level();
+    const was = await listed();
+    for (let i = 0; i < 25; i++) { await x.a.write("/o.txt", "o" + i); await until(() => settled(x.a, x.ca), 6000); await level(); }
+    check((await contentOf(x.b, "/o.txt")) === "o24" && (await listed()) === was, `${t}: listed no more often: ` + J([was, await listed()]));
+    await stop(x.ca); await stop(cb);
+  }
   await ctl("set", { set: { serverNotices: false } });
 }
 
