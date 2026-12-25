@@ -39,12 +39,12 @@ import { fitCells, fromNbformat, kernelMode, withCellIds } from "../notebook/nbf
 import { reserve, tryReserve, type Release } from "./reserve";
 import { keptIn, putKept } from "./sync-kept-list";
 import { lowestWatermark, syncState as ledgerState, waitSync as ledgerWait, type SyncAnswer, type SyncLevel, type WaitResult } from "./sync-ledger";
-import { entriesOf, fenceCheck, physicalOf, busyError, dropView, rewriting, under, D11, RW, FENCE_READ, STAGE, type ERecord, type EntriesView } from "./sync-rewrite";
+import { entriesOf, fenceCheck, physicalOf, busyError, dropView, rewriting, under, D11, RW, FENCE_READ, STAGE, type ERecord } from "./sync-rewrite";
 import { noteToken, chainOf, HIST_STORES, type Chain } from "../history/tokens";
 import { authorOf, type Author, type Step } from "./author";
 import { BLOB_STORES, BlobError, blobPresent, inBlobReset, readBlob } from "./blobs";
 import type { NoRooms } from "./sync-fetch";
-import { VDUE, VOVER, PINS, SYNC_STORES, RELEASE_STORES, noteChange, unsentOf, pinOfCurrent, charge, release, collapse, scheduleClean, capNow, liveLease, pinTotal, epochOf, finishBackfillFor, afterReleases, GONE, filePage, type Pin } from "./sync-pins";
+import { VDUE, VOVER, PINS, SYNC_STORES, RELEASE_STORES, noteChange, unsentOf, pendingOf, pinOfCurrent, charge, release, collapse, scheduleClean, capNow, liveLease, pinTotal, epochOf, finishBackfillFor, afterReleases, GONE, filePage, type Pin } from "./sync-pins";
 
 export type Entry = {
   path: string;
@@ -135,16 +135,6 @@ export type Op = {
 /** An entry's identity (design/sync-client.md §3): a data file's or folder's fid, a document's ref; undefined
  * where it has none yet (a folder or file from before ids were kept, until the migrator gives it one). */
 export const identOf = (e: Pick<Entry, "kind" | "fid" | "ref">): string | undefined => ((e.kind === "file" || e.kind === "folder" ? e.fid : e.ref) ?? undefined);
-/** The identity of the folder that was at `path`, now in Trash (itself, or in a folder put there), the last put there of
- * several; null if none is. */
-async function removedFolder(ev: EntriesView, path: string): Promise<string | null> {
-  const tops = (await ev.list(TRASH)).filter((e) => e.kind === "folder" && e.trashed && within(path, e.trashed.from)).sort((a, b) => b.trashed!.at - a.trashed!.at);
-  for (const t of tops) {
-    const f = await ev.get(t.path + path.slice(t.trashed!.from.length));
-    if (f?.kind === "folder" && f.fid) return f.fid;
-  }
-  return null;
-}
 /** Whether `e` is a data file whose bytes are beside the index but whose SHA-256 isn't kept (written before it
  * was: design/sync-client.md §3): the migrator hashes it (Workspace.fillHash). */
 export const needsHash = (e: Entry): boolean => e.kind === "file" && !!e.migrated && !!e.fid && !e.sha256;
@@ -4440,11 +4430,12 @@ export class Workspace {
     let parent: string | null = null;
     if (!e.trashed && folder !== "/" && folder !== TRASH && parentHint !== undefined) parent = parentHint;
     else if (!e.trashed && folder !== "/" && folder !== TRASH) {
-      const ev = await entriesOf(st.transaction), f: Entry | undefined = await ev.get(folder);
+      const f: Entry | undefined = await (await entriesOf(st.transaction)).get(folder);
       if (!f?.fid && op !== "write") return undefined;
-      // (its folder in Trash, moved there by another device while an edit of the file waits here (sync-view.ts leaves the
-      // file at its place): that folder's identity, which brings it back with the text.  Else the server goes by the path)
-      parent = f ? f.fid ?? null : await removedFolder(ev, folder);
+      // (its folder gone, moved to Trash by another device while an edit of the file waits here (sync-view.ts leaves the file
+      // at its place): the folder this file's last change was in, by its identity, never one found by the path.  Else the
+      // server goes by the file's own identity, or its path)
+      parent = f ? f.fid ?? null : (await pendingOf(st.transaction, id)).latest?.after?.parent ?? null;
     }
     return { id, parent, name: nameOf(e.path), kind: e.kind, ...(e.kind === "file" ? { ...(e.sha256 ? { sha256: e.sha256 } : {}), ...(e.size !== undefined ? { size: e.size } : {}) } : {}), trashed: !!e.trashed };
   }
