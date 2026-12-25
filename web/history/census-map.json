@@ -193,7 +193,7 @@
    "class": "TOKEN",
    "why": "a rebuild's view page: applyView, each change with logServer()"
   },
-  "workspace/sync-rebuild.ts|1|const r = await inTx(w.ws, [\"outbox\", \"adoptJournal\", \"syncLedger\", ...RELEASE_STORES], \"readwrite\", async (tx) => {": {
+  "workspace/sync-rebuild.ts|1|const r = await inTx(w.ws, [\"outbox\", \"adoptJournal\", \"syncLedger\", \"syncIndex\", ...RELEASE_STORES], \"readwrite\", async (tx) => {": {
    "class": "EXEMPT",
    "why": "RELEASE_STORES: pins released; only orphaned bytes (no entry names them) deleted"
   },

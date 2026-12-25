@@ -18,7 +18,7 @@ import { PartialIndex, entryIn, runOp, Halt, type Store } from "./sync-overlay";
 import { breather } from "./sync-confirmed";
 import { entriesOf, fenceCheck, busyError, type EntriesView } from "./sync-rewrite";
 import type { SyncEntry, SyncOp } from "./sync-reduce";
-import { obligate, unnoteRefused, type OutboxRecord } from "./sync-outbox";
+import { unnoteRefused, type OutboxRecord } from "./sync-outbox";
 import type { Pending } from "./sync-pins";
 import { pinOfCurrent, charge, liveLease } from "./sync-pins";
 import { GONE, pendingOf, putPending, stateOf } from "./sync-pins";
@@ -37,23 +37,6 @@ export async function noteListed(meta: IDBObjectStore, ns: string, listed: [stri
   const was = ((await req(meta.get(listedKey(ns)))) as Listed | undefined) ?? { count: 0, paths: [] };
   const renamed = (was.renamed ?? 0) + listed.filter(([, why]) => why === "renamed").length;
   meta.put({ count: was.count + listed.length, renamed, paths: [...listed, ...was.paths].slice(0, LISTED_MAX) }, listedKey(ns));
-}
-/** What a view couldn't put at its place, or take away, by identity, till one can (sync-confirmed.ts placeAgain): 1, its
- * folder isn't here yet; 2, a folder gone there that still holds something here. */
-export const unplacedKeys = (ns: string) => IDBKeyRange.bound(`sync:${ns}:unplaced:`, `sync:${ns}:unplaced;`, false, true);
-const unplacedKey = (ns: string, id: string) => `sync:${ns}:unplaced:${id}`;
-export const noFolderYet = (meta: IDBObjectStore, ns: string, id: string) => meta.put(1, unplacedKey(ns, id));
-/** What is left of them: 0, nothing; 1, one of the first, so this device hasn't all the account has; 2, only the second.
- * A build before this one kept no such list, only the panel's: with one there, this device may be apart from the others for
- * good, so it rebuilds, once, which looks at all it has again. */
-export async function unplaced(meta: IDBObjectStore, ns: string): Promise<0 | 1 | 2> {
-  if ((await req(meta.get(`sync:${ns}:unplacedKept`))) === undefined) {
-    meta.put(1, `sync:${ns}:unplacedKept`);
-    const was = (await req(meta.get(listedKey(ns)))) as Listed | undefined;
-    if (was?.paths.some(([, why]) => why === "no-folder" || why === "kept" || why === "not-empty")) await obligate(meta, ns, "diverged", "something of the account wasn't put at its place here");
-  }
-  const all = (await req(meta.getAll(unplacedKeys(ns)))) as number[];
-  return all.includes(1) ? 1 : all.length ? 2 : 0;
 }
 /** The Sync panel's list as kept in meta: `count` every one listed, `renamed` how many of those were renamed by the
  * server's index (said apart from those kept aside, sync-docs' N-AD-2). */
@@ -178,6 +161,8 @@ export type ViewContext = {
   coming?: SyncOp[];
   /** the pins' cap, read before the transaction (capNow) */
   cap: number;
+  /** a rebuild's view (D6 r4): nothing is deleted, an entry the view names gone is kept and listed too */
+  keepGone?: boolean;
   /** the identities given are every one in [lo, hi] of the union (the rebuild's walk): read by range, `prefix` the
    * confirmed index's generation */
   range?: { lo: string; hi: string; prefix: string };
@@ -496,7 +481,6 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
     if (folder !== "/" && folder !== TRASH && !(await folderAt(folder))) {
       if (old) putBack(old);
       list(old ?? to, "no-folder");
-      noFolderYet(meta, ns, item.id);
       continue;
     }
     guard(to);
@@ -637,11 +621,11 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
         st.put(n);
         await w.logServer(tx, ops, { op: "write", path: n.path, kind: n.kind }, n);
       }
-    } else if (it.v.kind === "gone") {
+    } else if (it.v.kind === "gone" && c.keepGone) list(cur.path, "kept");
+    else if (it.v.kind === "gone") {
       if (cur.kind === "folder" && ((await req(st.count(subtree(cur.path)))) as number) > 0) {
         if (c.notEmpty) { c.notEmpty(it.id); continue; }
         list(cur.path, "not-empty");
-        meta.put(2, unplacedKey(ns, it.id));
         continue;
       }
       guard(cur.path);

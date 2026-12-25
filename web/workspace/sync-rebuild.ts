@@ -27,7 +27,7 @@ import { inTx, req, hex } from "./db";
 import { entriesOf, D11, RW, MAPS, queueKey, FENCE_READ, type EntriesView, type ERecord } from "./sync-rewrite";
 import { markerKey, type Marker } from "./sync-replay";
 import { TRASH, nameOf, parentOf } from "./paths";
-import { genKey, genPrefix, cursorKey, idbStore, crecordKey, ledgerNs, againNs, sealedPullKey, keepOvertaken } from "./sync-confirmed";
+import { genKey, genPrefix, cursorKey, idbStore, crecordKey, ledgerNs, againNs, sealedPullKey } from "./sync-confirmed";
 import { VIEW_STORES, applyView, withBase, type JournalRecord, type ListedWhy } from "./sync-view";
 import { rebuildKey, wireOf, recordBytes, chargeOf, ownedSeq, isRelease, isDocKey, rechain, releaseAgain, releaseGone, type Obligation, type OutboxRecord, type ReleaseRefused, type SealedPrev } from "./sync-outbox";
 import { historyUnder } from "./sync-refs";
@@ -626,14 +626,12 @@ async function nextIds(tx: IDBTransaction, gp: string, at: string, n: number): P
 }
 
 /** One view page (D6 r4): at most REBUILD.page identities of the union, the view recomputed against the now-active
- * index and applied, as a page's is: what the log says was deleted for good goes, but for what has something of this device's
- * still to go up (the journal has it), and what was in place there as it was deleted, which is made again (#22856); the
- * position in the same transaction.  Returns whether the walk is done. */
+ * index and applied, never deleting; the position in the same transaction.  Returns whether the walk is done. */
 export async function viewStep(w: Workspace, ns: string, gen: number): Promise<{ done: boolean; ops: Op[]; listed: [string, ListedWhy][] }> {
   const cap = await capNow();
-  const r = await w.locked(() => inTx(w.ws, [...new Set([...VIEW_STORES, "syncIndex", META])], "readwrite", async (tx) => {
+  return w.locked(() => inTx(w.ws, [...new Set([...VIEW_STORES, "syncIndex", META])], "readwrite", async (tx) => {
     const meta = tx.objectStore(META), p = await passIn(meta, ns, gen, "view");
-    if (!p) return { done: true, ops: [], listed: [], gone: [] };
+    if (!p) return { done: true, ops: [], listed: [] };
     const gp = genPrefix(ns, p.gen);
     // (one past the page, to know whether this page is the last: so the walk takes exactly ⌈union / page⌉ pages)
     const peek = await nextIds(tx, gp, p.at?.key ?? "", REBUILD.page + 1);
@@ -648,11 +646,7 @@ export async function viewStep(w: Workspace, ns: string, gen: number): Promise<{
       if (r?.key && inDeferred(r.key)) skip.add(id);
     }
     const debts: string[] = [];
-    if (ids.length) {
-      const own = new Set(((await req(tx.objectStore("adoptJournal").getAllKeys(IDBKeyRange.bound([journalPrefix(ns, p.gen), ids[0]], [journalPrefix(ns, p.gen), ids[ids.length - 1]])))) as [string, string][]).map((k) => k[1]));
-      await keepOvertaken(tx, ns, idbStore(tx, gp), ids.filter((id) => !own.has(id) && !skip.has(id)), []);
-    }
-    const v = ids.length ? await applyView({ w, tx, ns, store: idbStore(tx, gp), journalNs: journalPrefix(ns, p.gen), cap, range: { lo: ids[0], hi: ids[ids.length - 1], prefix: gp }, replacedBelow: p.serverNext, large: { chunk: D11.chunk, debt: (it) => debts.push(it.id), deferred: (id) => skip.has(id) } }, ids) : { ops: [], gone: [] as Entry[], listed: [] };
+    const v = ids.length ? await applyView({ w, tx, ns, store: idbStore(tx, gp), journalNs: journalPrefix(ns, p.gen), cap, keepGone: true, range: { lo: ids[0], hi: ids[ids.length - 1], prefix: gp }, replacedBelow: p.serverNext, large: { chunk: D11.chunk, debt: (it) => debts.push(it.id), deferred: (id) => skip.has(id) } }, ids) : { ops: [], gone: [], listed: [] };
     if (debts.length) {
       let nd = (await req(meta.count(IDBKeyRange.bound(`sync:${ns}:debt:`, `sync:${ns}:debt;`, false, true)))) as number;
       for (const id of debts) {
@@ -669,10 +663,8 @@ export async function viewStep(w: Workspace, ns: string, gen: number): Promise<{
     cut("view");
     const fin = peek.length <= REBUILD.page;
     meta.put(fin ? { ...p, phase: "retire", at: { step: "echoes", key: "" } } : { ...p, at: { key: ids[ids.length - 1] } }, passKey(ns));
-    return { done: fin, ops: v.ops, listed: v.listed, gone: v.gone };
+    return { done: fin, ops: v.ops, listed: v.listed };
   }, RELAXED));
-  if (r.gone.length) await w.dropContents(r.gone).catch((err) => console.warn("sync: dropping forgotten contents:", err));
-  return r;
 }
 
 // ---- retire
@@ -687,7 +679,7 @@ export async function viewStep(w: Workspace, ns: string, gen: number): Promise<{
  */
 const TEXTS = new Set(["create", "write", "adopt"]);
 export async function retireStep(w: Workspace, ns: string, gen: number): Promise<boolean> {
-  const r = await inTx(w.ws, ["outbox", "adoptJournal", "syncLedger", ...RELEASE_STORES], "readwrite", async (tx) => {
+  const r = await inTx(w.ws, ["outbox", "adoptJournal", "syncLedger", "syncIndex", ...RELEASE_STORES], "readwrite", async (tx) => {
     const meta = tx.objectStore(META), out = tx.objectStore("outbox"), j = tx.objectStore("adoptJournal"), pins = tx.objectStore("pins");
     const p = await passIn(meta, ns, gen, "retire");
     if (!p) return true;
@@ -779,7 +771,9 @@ export async function retireStep(w: Workspace, ns: string, gen: number): Promise
           // this one was made from, then, or it would be taken for another device's, and kept beside the file)
           if (rec.op.sha256 && TEXTS.has(rec.op.op)) {
             const next = ((await req(out.index("byIdent").getAll([ns, rec.id]))) as OutboxRecord[]).filter((r) => r.dseq > rec.dseq && r.op.sha256 && TEXTS.has(r.op.op)).sort((a, b) => a.dseq - b.dseq)[0];
-            if (next?.op.op === "write" && next.op.base === rec.op.sha256) {
+            // (unless the server has that very text by now, from another device: then it was made from that, as it says)
+            const there = next?.op.op === "write" && next.op.base === rec.op.sha256 ? ((await req(tx.objectStore("syncIndex").get([genPrefix(ns, p.gen), rec.id]))) as { sha256?: string } | undefined)?.sha256 : undefined;
+            if (next?.op.op === "write" && next.op.base === rec.op.sha256 && there !== rec.op.sha256) {
               // (the page's own object of it, if it goes too)
               const r = recs.find((x) => x.dseq === next.dseq) ?? next, was = [recordBytes(r), chargeOf(r)], { base: _b, ...op } = r.op;
               r.op = rec.op.base === undefined ? op : { ...op, base: rec.op.base };
