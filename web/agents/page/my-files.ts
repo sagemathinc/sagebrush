@@ -32,6 +32,8 @@ const subs = new Set<() => void>();
 
 /** My files' view while it's on here (null: not offered here, the tree shows This browser as before). */
 export const myFilesView = (): MyFilesView | null => view;
+/** What Files calls this browser's files now. */
+export const hereName = () => (view ? "My files" : "This browser");
 /** My files itself, once started (the notice's actions). */
 export const myFiles = (): MyFiles | null => mf;
 /** What My files' keys wait for, said at the top of Files (null: nothing). */

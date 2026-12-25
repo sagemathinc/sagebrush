@@ -87,6 +87,15 @@ try {
   const a = await tab(0);
   await put(a, "/before.txt", "here before My files");
   ok((await line(a)).label === "This browser", "a: not signed in: this browser's files, as before");
+  // (where a file open beside the chat says it is)
+  const where = async (P, name) => {
+    const row = `[...document.querySelectorAll("#side-files-body .ft-row")].find((r) => r.querySelector(".ft-name")?.textContent === ${J(name)})`;
+    await P.until(`!!${row}`, 20000);
+    await P.ev(`(${row}.click(), true)`);
+    await P.until(`!!document.querySelector(".place-head .place-where")`, 20000);
+    return P.ev(`document.querySelector(".place-head .place-where").textContent.trim()`);
+  };
+  const w0 = await where(a, "before.txt");
   origins[0].session(session);
   await a.send("Page.reload");
   await asks(a, "Your recovery sheet");
@@ -101,6 +110,9 @@ try {
   await a.ev(`[...document.querySelectorAll("#side-files-body .ft-notice button")].find((b) => b.textContent === "Move them to Cloud").click()`);
   await a.until(`!document.querySelector("#side-files-body .ft-notice") && (${PLACE}).line === "saved"`, 30000);
   ok((await a.ev(`document.querySelector("#toast")?.textContent ?? ""`)).startsWith("Moved 1 file into My files"), "a: moved: the notice gone, said, the line back to saved");
+
+  const w1 = await where(a, "before.txt");
+  ok(w0 === "· This browser · /" && w1 === "· My files · /", "a: a file open beside the chat is where Files says it is: This browser, and My files once it's on", { w0, w1 });
 
   // ---- offline, a new file; back online it goes up by itself
   await offline(a, true);
@@ -262,6 +274,8 @@ try {
     await b.until(`${W}.stat("/stale.txt").then((e) => !!e)`, 30000);
     await a.until(`!!${ROW("stale.txt")}`, 10000);
     await a.ev(`(${ROW("stale.txt")}.click(), true)`);
+    // (its own head: the file opened earlier has a button and a "Saved" too)
+    await a.until(`[...document.querySelectorAll('#artifacts .place-head')].some((h) => h.offsetParent !== null && h.textContent.startsWith("stale.txt"))`, 20000);
     await a.until(`[...document.querySelectorAll('#artifacts .mode-toggle')].some((t) => !t.hidden && t.offsetParent !== null) && [...document.querySelectorAll('#artifacts .saved')].some((s) => s.textContent === "Saved")`, 20000);
     await a.ev(`(() => { const t = [...document.querySelectorAll('#artifacts .mode-toggle')].find((x) => !x.hidden && x.offsetParent !== null); if (t.textContent !== "View") t.click(); return true; })()`);
     await a.until(`!!document.querySelector('#artifacts textarea.code-edit')`);

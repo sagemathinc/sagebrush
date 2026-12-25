@@ -13,18 +13,28 @@ import { askFrame, mountFile, mountTexFrame } from "./files";
 import { pinTab, threadOfKey } from "./tabs";
 import { hooks } from "./hooks";
 import { offerLeft } from "./location-file";
+import { hereName, onMyFiles } from "./my-files";
 import { type Host, kernelChanged, ranOrStopped, renderBar, shownHost } from "./pane";
 import { md, typeset } from "./render";
 import { agentName } from "./session";
 import { FILES } from "./home";
 
-/** The next UI: a file of this browser's, its head as every place's file has it (its name, This browser and its folder,
+/** The next UI: a file of this browser's, its head as every place's file has it (its name, This browser, or My files where
+ *  it's on, as Files says, and its folder,
  *  how it is, Copy address: page/place-views.ts), in place of the path line. Null in the classic UI. */
 function browserHead(path: string) {
   if (!uiNext()) return null;
   const loc = locations().find((l) => l.id === "browser");
-  return placeHead({ name: path.split("/").pop() || path, place: loc?.label ?? "This browser", path, address: loc ? placeAddress(loc, path) : null });
+  const made = placeHead({ name: path.split("/").pop() || path, place: hereName(), path, address: loc ? placeAddress(loc, path) : null });
+  made.head.dataset.here = "";
+  return made;
 }
+// (a file open as My files comes on, or goes)
+let called = hereName();
+onMyFiles(() => {
+  if (called === (called = hereName())) return;
+  for (const w of document.querySelectorAll(".place-head[data-here] .place-where")) w.textContent = w.textContent!.replace(/^ · [^·]* · /, ` · ${called} · `);
+});
 import { agentCellsByPath, hosts, pairing, workspace } from "./state";
 
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
@@ -61,7 +71,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     const path = a.path, ws = workspace;
     const extras: NotebookExtras = bh ? {
       reactive: true,
-      chrome: (o) => (chrome = notebookChrome({ ...o, path, where: () => "Runs in this browser", whereTitle: () => o.notice, savedIn: "This browser", address: placeAddress(locations().find((l) => l.id === "browser")!, path), workspace: async () => ws, toast, history: null })),
+      chrome: (o) => (chrome = notebookChrome({ ...o, path, where: () => "Runs in this browser", whereTitle: () => o.notice, savedIn: hereName(), address: placeAddress(locations().find((l) => l.id === "browser")!, path), workspace: async () => ws, toast, history: null })),
     } : {};
     const ui: NotebookUi = {
       saved: (t) => (chrome ? chrome.saved(t) : (saved.textContent = t)),
