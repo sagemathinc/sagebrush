@@ -13,7 +13,7 @@ import math
 
 from .args import DOTS, Closure, Primitive, check_required, match
 from .eval import (UNFORCED, Callback, EnvFrame, LazyArg, NotSupported, RError, _alias_frames, _AliasCall, _as_method,
-                   _Literal, _named, _Promise, force_arg)
+                   _ErrorCondition, _Literal, _named, _Promise, force_arg)
 from .mem import reserve
 from .statjoin import as_double, has_class, sort_strings
 from .parts import FUNCTIONS, PARTS
@@ -588,6 +588,61 @@ def _builtin(name, args, call=None):
         raise NotSupported("%s()" % name)
     result = seen.builtins[name](seen.rill, call or mine, args)
     return settled(seen.rill, result) if isinstance(result, Callback) else result
+
+
+# ---------------------------------------------------------------- the kind and the length of any value
+
+# what R 4.5.3's typeof() says of its functions, asked of each by name: "special" of these, "builtin" of the other
+# primitives (withdata.PRIMITIVES and these), "closure" of the rest.  Not known: those R wasn't asked about
+_SPECIAL = frozenset("""$ $<- && <- <<- = @ @<- UseMethod [ [<- [[ [[<- break call expression for function if
+log missing next on.exit quote rep repeat return round signif substitute switch while { || ~""".split())
+_BUILTIN = frozenset("""Arg Conj Mod acos acosh anyNA as.call as.environment asin asinh atan atanh attr<-
+attributes attributes<- baseenv class<- cos cosh cospi digamma dim<- dimnames<- emptyenv enc2native enc2utf8
+environment<- gamma globalenv interactive is.array is.call is.environment is.expression is.function is.language
+is.matrix is.name is.object is.pairlist is.raw is.symbol isS4 levels<- lgamma nargs nzchar oldClass oldClass<-
+proc.time seq.int sign sin sinh sinpi standardGeneric storage.mode<- tan tanh tanpi trigamma unCfillPOSIXlt
+unclass xtfrm""".split())
+_UNASKED = frozenset("""? R.home body<- demo example getMethod help help.search help.start selectMethod
+unlockBinding""".split())
+
+
+def _function_kind(name):
+    from .withdata import PRIMITIVES
+    if name in _SPECIAL:
+        return "special"
+    if name in PRIMITIVES or name in _BUILTIN:
+        return "builtin"
+    if name in _UNASKED or name in FUNCTIONS and isinstance(spec(FUNCTIONS[name]).signature, Primitive):
+        raise NotSupported("the type of %s()" % name)
+    return "closure"
+
+
+def type_of(v):
+    """What typeof() says of any value, a string.  A Promise has none: force it first."""
+    from .base import typeof_
+    if isinstance(v, RBuiltin):
+        return _function_kind(v.name)
+    if v is MISSING:
+        return "symbol"
+    if isinstance(v, Formals):
+        return "pairlist" if v.items else "NULL"
+    if isinstance(v, _ErrorCondition):
+        return "list"
+    return typeof_(None, None, [(None, v)]).data[0]
+
+
+def length_of(v):
+    """What length() says of any value, a whole number."""
+    from .access import length_
+    if is_function(v) or v is MISSING:
+        return 1
+    if isinstance(v, Formals):
+        return len(v.items)
+    if _is_function_expression(v) and len(v.args) == 2:
+        # (R's has a fourth element, for the source, also where it keeps none; Rill's has three)
+        return 4
+    sess = _here()[0].rill if isinstance(v, REnv) else None
+    return length_(sess, None, [(None, v)]).data[0]
 
 
 # ---------------------------------------------------------------- vectors and their classes

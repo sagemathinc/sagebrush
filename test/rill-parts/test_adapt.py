@@ -1,4 +1,5 @@
 """The helpers lib/_rill/adapt.py gives Rill's parts, each on small values: python3 or the engine, from any folder."""
+import json
 import sys
 
 if not any(p.endswith("lib") for p in sys.path):
@@ -7,7 +8,7 @@ if not any(p.endswith("lib") for p in sys.path):
 import _rill
 from _rill import adapt as A
 from _rill.eval import Session
-from _rill.values import MISSING, NULL, RList, RVector
+from _rill.values import MISSING, NULL, RBuiltin, RList, RVector
 
 heard = []
 sess = Session(heard.append, heard.append)
@@ -145,6 +146,37 @@ view.out("kept")
 check("divert", lambda: heard, ["kept"])
 check("options", lambda: (view.option("digits"), view.width, view.option("no.such")), (7, 80, None))
 check("the session's own names", lambda: setattr(view, "globals", {}), "NotSupported: setting the session's globals")
+
+# the kind and the length of any value: what R 4.5.3 printed for typeof(x) and length(x)
+for src, kind, length in (
+        ("TRUE", "logical", 1), ("1:3", "integer", 3), ("c(1.5, 2)", "double", 2), ("1i", "complex", 1),
+        ("c('a', 'b')", "character", 2), ("NULL", "NULL", 0), ("list()", "list", 0), ("list(1, 'a', NULL)", "list", 3),
+        ("data.frame(a = 1:3, b = 4:6)", "list", 2), ("factor(c('a', 'b', 'a'))", "integer", 3),
+        ("matrix(1:6, 2)", "integer", 6), ("as.Date('2024-01-01')", "double", 1),
+        ("as.Date('2024-01-03') - as.Date('2024-01-01')", "double", 1), ("table(c(1, 1, 2))", "integer", 2),
+        ("quote(x)", "symbol", 1), ("quote(f(x, y))", "language", 3), ("quote(f())", "language", 1),
+        ("quote((x))", "language", 2), ("quote({a; b})", "language", 3), ("quote(x[1, ])", "language", 4),
+        ("y ~ x + z", "language", 3), ("~x", "language", 2), ("quote(function(x) x)", "language", 4),
+        ("function(x, y) x", "closure", 1), ("sum", "builtin", 1), ("`[`", "special", 1), ("mean", "closure", 1),
+        ("local({a <- 1; .b <- 2; environment()})", "environment", 2), ("new.env()", "environment", 0),
+        ("seq(0, 1, 0.25)", "double", 5)):
+    value = sess.evaluate(A.parse(src)[0])
+    check("type_of, length_of: " + src, lambda: (A.type_of(value), A.length_of(value)), (kind, length))
+# (every function of Rill's and the parts' R was asked about, by name; `if` is no value in Rill, its name is known)
+with open(__file__.rsplit("/", 1)[0] + "/typeof.json") as f:
+    for kind, names in json.load(f).items():
+        check("type_of: each " + kind, lambda: [n for n in names.split() if A.type_of(RBuiltin(n)) != kind], [])
+check("type_of: a function R wasn't asked about", lambda: A.type_of(RBuiltin("help")), "NotSupported: the type of help()")
+check("the empty argument", lambda: (A.type_of(MISSING), A.length_of(MISSING)), ("symbol", 1))
+formals = [A.parse(src)[0].args[0][1] for src in ("function(x, y = 2) x", "function() 1")]
+check("formal arguments", lambda: [(A.type_of(v), A.length_of(v)) for v in formals], [("pairlist", 2), ("NULL", 0)])
+caught = sess.evaluate(A.parse("tryCatch(stop('x'), error = function(e) e)")[0])
+check("a condition's type", lambda: A.type_of(caught), "list")
+check("a condition's length", lambda: A.length_of(caught), "NotSupported: length() of this kind of value")
+check("base's environment", lambda: A.type_of(A.BASE_ENV), "environment")
+check("the length of base's environment", lambda: A.length_of(A.BASE_ENV), "NotSupported: length() of base's environment")
+check("an argument not evaluated", lambda: A.type_of(A._promised(sess, A.LazyArg(A.Name("q")))),
+      "NotSupported: typeof() of this kind of value")
 
 # what refuses
 check("a helper of a part not joined", lambda: A._Later("minimize", "no-such-part")(1), "NotSupported: this call, which needs minimize of the part no-such-part")

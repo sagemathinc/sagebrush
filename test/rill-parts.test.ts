@@ -86,6 +86,15 @@ test("a part's functions, replacement functions, methods and values behave as Ri
   });
 });
 
+test("type_of() a part's function is closure", { timeout: 240000 }, () => {
+  beside((run) => {
+    assert.equal(run(`from _rill import adapt as A
+from _rill.values import RBuiltin
+print([(A.type_of(RBuiltin(n)), A.length_of(RBuiltin(n))) for n in ("clamp", "mark<-", "written")])
+`), "[('closure', 1), ('closure', 1), ('closure', 1)]\n");
+  });
+});
+
 test("args(), formals() and match.fun() take a part's function as they take any other", { timeout: 240000 }, () => {
   beside((run) => {
     for (const f of ["args(%)", "formals(%)", "match.fun(\"%\")", "%"]) {
