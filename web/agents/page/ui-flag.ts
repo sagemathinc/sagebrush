@@ -1,14 +1,23 @@
 // Which Agents page this is: the new one, for everybody, or the one before it, for a while still, where a person asks for
 // it. `?ui=old` (or `?ui=classic`, its name until now) asks for the old page and is remembered in this browser
-// (localStorage sb-ui=classic); `?ui=next` (or `?ui=new`) goes back to the new one. The new page's body has the class
-// `ui-next`: its CSS and code apply only under it (index.html's shell block; uiNext() in code).
-// The same rule is in chats-early.js and first-paint.js, which run before any module, and in workspace/ui-next-read.ts.
+// (localStorage sb-ui=classic); `?ui=next` (or `?ui=new`) goes back to the new one, and so does a host's pairing link, whole
+// and with its code, since a paired host is shown only there. The new page's body has the class `ui-next`: its CSS and code
+// apply only under it (index.html's shell block; uiNext() in code).
+// The same rule is in chats-early.js, which runs before any module and says it to first-paint.js; workspace/ui-next-read.ts
+// has it for the pages that take no pairing link.
+import { readPairing } from "../../workspace/hostlink/pair-url";
+
 const KEY = "sb-ui";
 
 function decide(): boolean {
   let q: string | null = null;
-  try { q = new URLSearchParams(location.search).get("ui"); } catch {}
-  const old = q === "old" || q === "classic", now = q === "next" || q === "new";
+  let link = false;
+  try {
+    q = new URLSearchParams(location.search).get("ui");
+    const f = readPairing(location.href);
+    link = "pairing" in f && !!f.pairing.code;
+  } catch {}
+  const old = q === "old" || q === "classic", now = !old && (link || q === "next" || q === "new");
   try {
     if (old) localStorage.setItem(KEY, "classic");
     else if (now) localStorage.removeItem(KEY);
@@ -27,6 +36,9 @@ document.body.classList.toggle("ui-classic", !on);
 
 /** Whether this is the new page (decided once, as the page loads). */
 export const uiNext = (): boolean => on;
+
+/** The new page from this browser's next load on; this page stays what it is. */
+export function chooseNext() { try { localStorage.removeItem(KEY); } catch {} }
 
 /** Whether the scripted stand-in for an agent may answer a chat that has none: on the old page, as always; on the new one
  *  only for the tests, on this device's own address and asked for there (`?speed=`, its pace, or localStorage

@@ -13,15 +13,17 @@ import { askNote } from "../../workspace/hostlink/loopback";
 import { cantPair, forgetHost, hostRecords, pairFromLink, type HostRecord } from "../../workspace/hostlink/hosts";
 import { allowedRelay, ownRelay, pageRelays, readPairing, scrubbed, siteServesRelay, type Pairing } from "../../workspace/hostlink/pair-url";
 import { installLine } from "../../workspace/hostlink/install-line";
-import { forgetKept, HOSTS_FORGOTTEN, linkEpoch, ownerAsked, ownerLeft, ownerSettled, type Whose } from "../../workspace/hostlink/sign-out";
+import { asYou } from "../../workspace/hostlink/deployment";
+import { forgetKept, HOSTS_FORGOTTEN, HOSTS_KEY, linkEpoch, ownerAsked, ownerLeft, ownerSettled, type Whose } from "../../workspace/hostlink/sign-out";
 import { keepOnlyHosts } from "../../workspace/hostlink/chat-cache";
 import { esc, toast } from "./dom";
 import { hooks } from "./hooks";
 import { commandLine, RELEASE, tokenRoom } from "./host-install";
 import { linkOf } from "./host-live";
 import { versionLine } from "./host-update";
-import { uiNext } from "./ui-flag";
+import { chooseNext, uiNext } from "./ui-flag";
 import { hostAgents } from "./state";
+import { leftSaid } from "./kept-files";
 
 declare const __SB_RELAYS__: string[] | undefined;
 declare const __SB_RELAY_SELF_HOSTS__: string[] | undefined;
@@ -89,7 +91,7 @@ function hostsList(d: HTMLDialogElement) {
     const known = knowOwner();
     if (ownerAsked()) {
       box.textContent = "Looking…";
-      void known.then((w) => { if (!d.isConnected) return; if (w === "unsure") box.textContent = UNSURE; else hostsList(d); });
+      void known.then((w) => { if (!d.isConnected) return; if (w === "unsure" && hostRecords().length) box.textContent = UNSURE; else hostsList(d); });
       return;
     }
   }
@@ -106,15 +108,30 @@ function hostsList(d: HTMLDialogElement) {
     b.onclick = async () => {
       const id = (b.closest("[data-id]") as HTMLElement).dataset.id!;
       const h = list.find((x) => x.id === id) as HostRecord;
+      // (text typed in its files that isn't there yet would go too: asked first)
+      const left = leftSaid(id);
+      if (left && !confirm(`Forget ${h.name} in this browser?${left}`)) return;
       b.disabled = true; b.textContent = "Forgetting…";
       if (await forget(h)) hostsList(d);
     };
   }
 }
 
-// (a sign-out, in this tab or another, forgot every host: an open Hosts list shows that)
+/** Another tab changed the hosts: those it forgot go from the list, the others' rows stay as they are (a Forget under
+ *  way, the focus, a version line). One added there shows when the list is opened again, or at once if this one is empty. */
+function dropGone(d: HTMLDialogElement) {
+  const box = d.querySelector(".sb-hosts-list") as HTMLElement | null, here = new Set(hostRecords().map((h) => h.id));
+  for (const row of box?.querySelectorAll<HTMLElement>("[data-id]") ?? []) if (!here.has(row.dataset.id!)) row.remove();
+  // (being asked whose they are: drawn when that's answered)
+  if (box && !box.querySelector("[data-id]") && !(here.size && ownerAsked())) hostsList(d);
+}
+
+// (a sign-out, in this tab or another, forgot every host: an open Hosts list shows that. And when another tab changed the
+//  hosts: this tab may hear of its sign-out before its own view of the storage has it, and have drawn the old list)
 if (typeof window !== "undefined") {
-  window.addEventListener(HOSTS_FORGOTTEN, () => { for (const d of document.querySelectorAll<HTMLDialogElement>("dialog.sb-hosts-dlg")) hostsList(d); });
+  const each = (f: (d: HTMLDialogElement) => void) => { for (const d of document.querySelectorAll<HTMLDialogElement>("dialog.sb-hosts-dlg")) f(d); };
+  window.addEventListener(HOSTS_FORGOTTEN, () => each(hostsList));
+  window.addEventListener("storage", (e) => { if (e.key === null || e.key === HOSTS_KEY) each(dropGone); });
 }
 
 /** The relay a host added here is to be reached through: the one on this page's own origin, where the build or the site
@@ -136,7 +153,8 @@ async function howToAdd(box: HTMLElement, none: boolean, stop: AbortSignal, left
   const already = () => p("sb-hosts-already", tag("b", "Is it a host already?"), " Each browser is paired by itself. Run ", tag("code", "~/.sagebrush-host/bin/current pair"), " on the host, and open the link it shows in this browser.");
   const parts = (relay: string | undefined, t: { make: HTMLElement; list: HTMLElement } | null) => !RELEASE
     ? [p("", "Hosts can't be added from this site yet: it doesn't offer their installer."), already(), ...(t ? [t.make, t.list] : [])]
-    : [p("", tag("b", none ? "On that machine" : "To add another, on that machine"), ", run this in a terminal:"), commandLine(installLine(RELEASE, { site: location.origin, relay, askToken: !!t })), ...(t ? [t.make] : []),
+    // (before the line: what a host installed by it lets its agents do)
+    : [p("sb-hosts-reach", ...asYou("there").flatMap((x, i) => (i ? [tag("br", ""), x] : [x]))), p("", tag("b", none ? "On that machine" : "To add another, on that machine"), ", run this in a terminal:"), commandLine(installLine(RELEASE, { site: location.origin, relay, askToken: !!t })), ...(t ? [t.make] : []),
       p("muted small", relay
         ? `It installs the Sagebrush agent host there (Linux or a Mac) and shows a pairing link: open that link in this browser.${t ? "" : " The relay between them asks for a relay token of yours: put it in SB_RELAY_TOKEN in that terminal first."}`
         : "It installs the Sagebrush agent host there (Linux or a Mac) and shows a pairing link: open that link in a browser on that same machine."), already(), ...(t ? [t.list] : [])];
@@ -268,10 +286,34 @@ function askToPair(link: Pairing) {
     if (dropped || stop.signal.aborted) return;
     if (r.ok === false) { msg.textContent = r.message; yes.disabled = false; yes.textContent = "Try again"; return; }
     d.close();
+    if (!uiNext() && !preview()) return pairedInClassic(r.record.name);
     toast(`Paired with ${r.record.name}.`, 2500);
     // (the next UI: on to a new chat there, under the host's own heading)
     hostAgents?.create(r.record.id);
   };
+  d.showModal();
+}
+
+/** Paired in a tab that has the classic page, which shows no host: the next UI from the next load on, and now in a tab of
+ *  its own. This one stays, with all that's open and running in it. */
+function pairedInClassic(host: string) {
+  chooseNext();
+  const d = dialog();
+  d.setAttribute("aria-labelledby", "sb-paired-t");
+  const h = Object.assign(document.createElement("h3"), { id: "sb-paired-t", textContent: `Paired with ${host}` });
+  const p = Object.assign(document.createElement("p"), { textContent: "Hosts are in the new Agents page. This tab stays as it is until you load it again." });
+  const button = (className: string, textContent: string, onclick: () => void) => Object.assign(document.createElement("button"), { type: "button", className, textContent, onclick });
+  const stay = button("sb-stay", "Stay here", () => d.close());
+  const next = button("sb-next primary", "Open the new page", () => { d.close(); window.open(`${location.pathname}?ui=next`, "_blank", "noopener"); });
+  next.autofocus = true;
+  const row = Object.assign(document.createElement("div"), { className: "row" });
+  row.append(stay, " ", next);
+  d.append(h, p, row);
+  // (the hosts here forgotten, by a sign-out in any tab or for somebody else signed in: the name goes at once, not left to
+  //  a close event, which a tab in the background gets late)
+  const gone = () => { window.removeEventListener(HOSTS_FORGOTTEN, gone); d.close(); d.remove(); };
+  window.addEventListener(HOSTS_FORGOTTEN, gone);
+  d.addEventListener("close", () => window.removeEventListener(HOSTS_FORGOTTEN, gone));
   d.showModal();
 }
 

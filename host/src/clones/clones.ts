@@ -1,6 +1,6 @@
 // Cloning an agent on this host: a new conversation with the source's agent, model, thinking level and tags, an empty
-// log and a handle of its own. Not carried: the log, the agent's session, watches, open questions. OFF unless the host
-// is started with it on (main.ts HostOptions.clone): then the verbs refuse and no agent has the tool.
+// log and a handle of its own. Not carried: the log, the agent's session, watches, open questions. On unless the host
+// is started with it off (main.ts HostOptions.clone): then the verbs refuse and no agent has the tool.
 //
 // Two ways in:
 //   - the person clones one of their conversations (make): they are the authority;
@@ -15,7 +15,8 @@
 //     Approving works them out again: anything different (a tag, the model, a switch, a conversation gone, the handle
 //     taken) and the request is void, and the agent asks again;
 //   - the person can only narrow it: fewer tags, no summary, no sensors. What reaches beyond the agent that asked goes in
-//     only when the approval names it: a tag that agent hasn't, a summary of another agent's conversation;
+//     only when the approval names it: a tag that agent hasn't, a summary of another agent's conversation, and that the
+//     clone may do more than that agent may (`freer`: an agent held back can't get itself one that isn't by asking);
 //   - it's decided once: "approving" is on disk before the clone is made, so neither a second approval nor a restart
 //     makes another. A clone counts once its end is on disk too: one that isn't there yet is removed, now or at the
 //     next start (it's known by the key it was made with), and so nobody is told of one that doesn't last;
@@ -26,7 +27,8 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import type { ChatAgent } from "../agents/programs.ts";
+import { mayDoMore, type May } from "../agents/modes.ts";
+import { CHAT_AGENTS, type ChatAgent } from "../agents/programs.ts";
 import type { Chats } from "../chats/chats.ts";
 import { CHAT_ID_RE, type ChatMeta, type LogEvent } from "../chats/log.ts";
 import { WORK } from "../chats/questions.ts";
@@ -46,8 +48,13 @@ const KEY_RE = /^clone-[0-9a-f]{24}$/;
 const BRIEF_RE = /^brief-([a-z2-7]{16})\.txt$/, BRIEF_PART_RE = /^\.brief-[a-z2-7]{16}\.txt\.[0-9a-f]{12}\.tmp$/;
 
 export type Facts = {
-  requester: Party;
-  source: Party & { agent: ChatAgent; model: string | null; effort: string | null; /** its mode (agents/modes.ts), if not the default: the clone gets it too */ mode?: string; folder: string; open: Record<string, unknown> | null };
+  /** (with its mode, if not the default, whether it's held back on an agent without modes, and its folder: agents/modes.ts;
+   *  while its turn runs, those the turn has: that's the agent that asks) */
+  requester: Party & May;
+  /** the clone gets these too */
+  source: Party & May & { model: string | null; effort: string | null; open: Record<string, unknown> | null };
+  /** the source, and so the clone, may do more than the agent that asks */
+  freer: boolean;
   /** the clone's: its handle (null: none, and then no tags) and its tags; whether a summary of the source and copies of
    *  its sensors (each by its spec's sha256; null: not asked) are asked for */
   handle: string | null; tags: string[]; summary: boolean; sensors: { title: string; kind: string; sha: string }[] | null;
@@ -66,8 +73,11 @@ const isObj = (x: unknown): x is Record<string, any> => !!x && typeof x === "obj
 const isTags = (x: unknown): x is string[] => Array.isArray(x) && x.length <= MAX_TAGS && x.every((t) => typeof t === "string" && TAG_RE.test(t)) && new Set(x).size === x.length;
 const isHandle = (x: unknown) => x === null || (typeof x === "string" && HANDLE_RE.test(x));
 const isParty = (x: any) => isObj(x) && typeof x.conversation === "string" && CHAT_ID_RE.test(x.conversation) && typeof x.title === "string" && isHandle(x.handle) && isTags(x.tags);
-const isFacts = (f: any): f is Facts => isObj(f) && isParty(f.requester) && isParty(f.source) && typeof f.source.agent === "string" && [f.source.model, f.source.effort].every((x) => x === null || typeof x === "string") && (f.source.mode === undefined || typeof f.source.mode === "string")
-  && typeof f.source.folder === "string" && (f.source.open === null || isObj(f.source.open)) && isHandle(f.handle) && isTags(f.tags) && typeof f.summary === "boolean"
+const isMay = (x: any) => CHAT_AGENTS.includes(x.agent) && (x.mode === undefined || typeof x.mode === "string") && (x.held === undefined || x.held === true) && typeof x.folder === "string";
+/** a request from before it said what the agent that asks may do (settle: such a one still waiting is void) */
+const isOld = (f: any) => f.freer === undefined && f.requester.agent === undefined;
+const isFacts = (f: any): f is Facts => isObj(f) && isParty(f.requester) && isParty(f.source) && isMay(f.source) && [f.source.model, f.source.effort].every((x) => x === null || typeof x === "string") && (isOld(f) || (isMay(f.requester) && typeof f.freer === "boolean"))
+  && (f.source.open === null || isObj(f.source.open)) && isHandle(f.handle) && isTags(f.tags) && typeof f.summary === "boolean"
   && (f.sensors === null || (Array.isArray(f.sensors) && f.sensors.every((x: any) => isObj(x) && [x.title, x.kind, x.sha].every((y) => typeof y === "string"))));
 const isKept = (r: any): r is Kept => isObj(r) && typeof r.id === "string" && CLONE_ID_RE.test(r.id) && Number.isFinite(r.at) && typeof r.reason === "string" && isFacts(r.facts) && STATES.includes(r.state)
   && (r.decided === undefined || Number.isFinite(r.decided)) && (r.why === undefined || typeof r.why === "string") && (r.conversation === undefined || (typeof r.conversation === "string" && CHAT_ID_RE.test(r.conversation)))
@@ -102,7 +112,7 @@ function hadIt(events: readonly LogEvent[]): boolean {
 
 export type ClonesOptions = {
   dir: string;
-  chats: Pick<Chats, "create" | "remove" | "set" | "get" | "exists" | "list" | "notice" | "openModelsOf" | "paused">;
+  chats: Pick<Chats, "create" | "remove" | "set" | "get" | "asRuns" | "exists" | "list" | "notice" | "openModelsOf" | "paused">;
   messages: Pick<Messages, "handleOf" | "tagsOf" | "directory" | "reachable" | "handleFree" | "setAgent">;
   sensors: Pick<Sensors, "specs" | "propose">;
   xchat: Pick<Xchat, "digest">;
@@ -149,15 +159,17 @@ export function openClones(o: ClonesOptions) {
   /** The same for every text of a value. */
   const said = <T>(x: T): T => (typeof x === "string" ? cleanText(x, o.known?.() ?? []) : Array.isArray(x) ? x.map(said) : isObj(x) ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, said(v)])) : x) as T;
   const party = (conversation: string): Party => ({ conversation, title: titleOf(conversation), handle: o.messages.handleOf(conversation) ?? null, tags: [...o.messages.tagsOf(conversation)].sort() });
+  const mayOf = (m: ChatMeta, folder: string): May => ({ agent: m.agent, ...(m.mode ? { mode: m.mode } : {}), ...(m.held ? { held: true as const } : {}), folder });
   type Asked = Pick<Facts, "handle" | "tags" | "summary"> & { sensors: boolean };
   function factsNow(requester: string, source: string, a: Asked): Outcome<{ facts: Facts }> {
-    if (!metaOf(requester)) return { ok: false, why: "the conversation that asked is gone" };
+    const by = metaOf(requester) && o.chats.asRuns(requester);
+    if (!by) return { ok: false, why: "the conversation that asked is gone" };
     // (an open model must not ask for a wider agent than itself: nor may one that was something else as it asked)
     if (o.chats.openModelsOf(requester) !== null) return { ok: false, why: "an open model can't ask for a clone" };
     const m = metaOf(source);
     if (!m) return { ok: false, why: "the conversation to clone is gone" };
-    const model = m.model ?? null;
-    return { ok: true, facts: { requester: party(requester), source: { ...party(source), agent: m.agent, model, effort: m.effort ?? null, ...(m.mode ? { mode: m.mode } : {}), ...said(o.reach(m.agent, model, m)) }, handle: a.handle, tags: [...a.tags].sort(), summary: a.summary, sensors: a.sensors ? o.sensors.specs(source).map((x) => ({ title: oneLine(x.title, 200), kind: x.kind, sha: shaOf(x) })) : null } };
+    const model = m.model ?? null, reach = o.reach(m.agent, model, m), theirs = mayOf(by, o.reach(by.agent, by.model ?? null, by).folder), its = mayOf(m, reach.folder);
+    return { ok: true, facts: { requester: { ...party(requester), ...said(theirs) }, source: { ...party(source), ...said({ ...its, open: reach.open }), model, effort: m.effort ?? null }, freer: mayDoMore(its, theirs), handle: a.handle, tags: [...a.tags].sort(), summary: a.summary, sensors: a.sensors ? o.sensors.specs(source).map((x) => ({ title: oneLine(x.title, 200), kind: x.kind, sha: shaOf(x) })) : null } };
   }
   /** The next free handle after `handle`: lite-test, then lite-test-2. Never one another request waits for. */
   function nextHandle(handle: string): string | null {
@@ -172,10 +184,11 @@ export function openClones(o: ClonesOptions) {
     if (r.state !== "waiting") return r;
     let why = "";
     if (now() - r.at > CLONE_LIMITS.ttlMs) why = "nobody decided it within a day";
+    else if (isOld(r.facts)) why = "this host was upgraded since it was asked";
     else {
       const f = factsNow(r.facts.requester.conversation, r.facts.source.conversation, { ...r.facts, sensors: r.facts.sensors !== null });
       if (!f.ok) why = f.why;
-      else if (text(f.facts) !== text(r.facts)) why = "something it says (a title, a handle, a tag, the model, what it may reach, a sensor) changed since it was asked";
+      else if (text(f.facts) !== text(r.facts)) why = "something it says (a title, a handle, a tag, the model, what it or the agent that asked may do, a sensor) changed since it was asked";
       else if (r.facts.handle && !o.messages.handleFree(r.facts.handle)) why = `@${r.facts.handle} was taken since`;
     }
     return why ? decide(r.id, "void", why) : r;
@@ -319,14 +332,15 @@ export function openClones(o: ClonesOptions) {
     get(id: string) { const r = byId(id); if (!r) return null; const s = settle(r); return { ...view(s), ...(s.state === "waiting" ? { sha: shaOfRequest(s), reaches: reaches(s.facts) } : {}) }; },
 
     /** The person approves what they saw (its sha), whole or narrowed. The summary of another agent's conversation goes in
-     *  only when they say so. */
-    approve(id: string, sha: string, n: { tags?: string[]; summary?: boolean; sensors?: boolean } = {}): Outcome<{ made: Made }> {
+     *  only when they say so, and a clone that may do more than the agent that asked is made only when they say that. */
+    approve(id: string, sha: string, n: { tags?: string[]; summary?: boolean; sensors?: boolean; freer?: boolean } = {}): Outcome<{ made: Made }> {
       const had = byId(id);
       if (!had) return { ok: false, why: "no such request" };
       const r = settle(had), f = r.facts;
       if (r.state !== "waiting") return { ok: false, why: `it's decided already: ${r.why ?? r.state}` };
       if (shaOfRequest(r) !== sha) return { ok: false, why: "that isn't the request waiting now: look again" };
       if (o.chats.paused) return { ok: false, why: o.chats.paused };
+      if (f.freer && n.freer !== true) return { ok: false, why: "the clone may do more than the agent that asks for it: the approval has to say so" };
       const odd = (n.tags ?? []).filter((t) => !f.tags.includes(t));
       if (odd.length) return { ok: false, why: `the agent didn't ask for the tag ${odd.join(", ").slice(0, 100)}: an approval can only narrow` };
       if (n.summary && !f.summary) return { ok: false, why: "the agent didn't ask for a summary: an approval can only narrow" };

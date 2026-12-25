@@ -87,7 +87,7 @@ async function logOf(C, signers, plan) {
     const P = C.provider(s);
     const [sealed] = await K.sealOps(P, SYNC_GEN, syncDev, [step.op ? { ...step.op, dseq: d } : opOf(d, i, step.file)], last.get(syncDev) ?? null);
     last.set(syncDev, sealed.envHash);
-    rows.push({ seq: ++seq, device: syncDev, dseq: d, env: sealed.env, head: sealed.head, chain_gen: sealed.chainGen, adds: sealed.adds, releases: sealed.releases, signer: sealed.signer, sig: sealed.sig, _op: opOf(d, i, step.file) });
+    rows.push({ seq: ++seq, device: syncDev, dseq: d, env: sealed.env, head: sealed.head, chain_gen: sealed.chainGen, adds: sealed.adds, releases: sealed.releases, signer: sealed.signer, sig: sealed.sig, after: sealed.after, _op: opOf(d, i, step.file) });
   }
   return rows;
 }
@@ -172,6 +172,9 @@ const haltOf = async (P, rows, k, change) => {
     "a release added": [2, (r) => ({ ...r, releases: [{ address: "0".repeat(64), add: 1 }] }), /signature/],
     "another dseq": [2, (r) => ({ ...r, dseq: r.dseq + 1 }), /signature/],
     "another sync device": [2, (r) => ({ ...r, device: "sync-dev-z" }), /signature/],
+    "the envelope it follows changed": [2, (r) => ({ ...r, after: flip(r.after) }), /signature/],
+    "the envelope it follows left out": [2, (r) => ({ ...r, after: undefined }), /no after/],
+    "the envelope it follows not one": [2, (r) => ({ ...r, after: "x" }), /to follow that isn't one/],
     "no signature": [2, (r) => ({ ...r, sig: undefined }), /no sig/],
     "an add named twice": [2, (r) => ({ ...r, adds: [...r.adds, ...r.adds, "1".repeat(64), "1".repeat(64)] }), /twice/],
     "a release named twice": [2, (r) => ({ ...r, releases: [{ address: "2".repeat(64), add: 1 }, { address: "2".repeat(64), add: 1 }] }), /twice/],
@@ -196,7 +199,7 @@ const haltOf = async (P, rows, k, change) => {
   // (a row dropped from the middle: the next of that device names it as the envelope before it, so it doesn't open)
   const dropped = rows.filter((_, i) => i !== 0).map((r, i) => ({ ...r, seq: i + 1 }));
   const rd = await read(P, dropped);
-  ok(rd.verdict === "halt" && rd.seq === 2 && /doesn't open/.test(rd.why), "V2: a device's op withheld from the middle: its next op doesn't open (it names the withheld one)", rd.why);
+  ok(rd.verdict === "halt" && rd.seq === 2 && /named after another/.test(rd.why), "V2: a device's op withheld from the middle: its next op halts (it names the withheld one)", rd.why);
 }
 
 // ---- V3: the floor, and a removal: R-1, R, R+1
@@ -229,7 +232,7 @@ const haltOf = async (P, rows, k, change) => {
   // (b seals and signs honestly, but with a view of the chain from before its addition: its op authorized at h0)
   const P0 = C.provider(b, 1);
   const [early] = await K.sealOps(P0, SYNC_GEN, "sync-dev-b", [opOf(1, 0)], null);
-  const row = { seq: 1, device: "sync-dev-b", dseq: 1, env: early.env, head: early.head, chain_gen: early.chainGen, adds: early.adds, releases: early.releases, signer: early.signer, sig: early.sig };
+  const row = { seq: 1, device: "sync-dev-b", dseq: 1, env: early.env, head: early.head, chain_gen: early.chainGen, adds: early.adds, releases: early.releases, signer: early.signer, sig: early.sig, after: early.after };
   const r = await read(C.provider(a), [row]);
   ok(early.head === h0 && r.verdict === "halt" && /wasn't a current device/.test(r.why), "V3b: an op signed at a head from before its signer was added (a current device now): halted, not a current device there", r.why);
 }
@@ -258,9 +261,18 @@ const haltOf = async (P, rows, k, change) => {
   // (the second sealed as a first (prev null), signed honestly: it doesn't open where a previous envelope is known)
   const P = C.provider(a);
   const [lone] = await K.sealOps(P, SYNC_GEN, "sync-dev-a", [opOf(3, 9)], null);
-  const forged = [rows[0], { ...rows[1], env: lone.env, sig: lone.sig, adds: lone.adds, releases: lone.releases }];
+  const forged = [rows[0], { ...rows[1], env: lone.env, sig: lone.sig, adds: lone.adds, releases: lone.releases, after: lone.after }];
   const rf = await read(P, forged);
-  ok(rf.verdict === "halt" && rf.seq === 2 && /doesn't open/.test(rf.why), "V5: a second null genesis (after the device's first): halted, it doesn't open", rf.why);
+  ok(rf.verdict === "halt" && rf.seq === 2 && /named after another/.test(rf.why), "V5: a second null genesis (after the device's first): halted, it follows another envelope", rf.why);
+  // (one that names the right envelope in the clear and seals another, signed honestly: the two must be the same)
+  const op = opOf(3, 9), envX = await sealIndexOp(C.keys[1], { device: "sync-dev-a", dseq: 3 }, op, { prev: null, adds: [], releases: [] });
+  const ctx = { account: C.account, syncGeneration: SYNC_GEN, chainGeneration: C.generation, head: rows[1].head, device: "sync-dev-a", dseq: 3, adds: [], releases: [], signer: a.id };
+  const rx = await read(P, [rows[0], { ...rows[1], env: Buffer.from(envX).toString("base64"), sig: await signIndexOp(a, { ...ctx, after: rows[1].after }, envX) }]);
+  ok(rx.verdict === "halt" && rx.seq === 2 && /doesn't open/.test(rx.why), "V5: one that names the right envelope in the clear and seals another: halted, it doesn't open", rx.why);
+  for (const none of [undefined, null, 7]) {
+    const rb = await read(P, [{ ...rows[0], after: none }, rows[1]]);
+    ok(rb.verdict === "halt" && rb.seq === 1 && /no after/.test(rb.why), `V5: a row that names no envelope (${none}): halted`, rb.why);
+  }
 }
 
 // ---- V6: the epoch: sealed under another epoch than its head's; and visible references that aren't the op's
@@ -272,7 +284,7 @@ const haltOf = async (P, rows, k, change) => {
   // (sealed under epoch 2's keys while the chain says epoch 1 at that head; signed honestly)
   const op = opOf(1, 0, true);
   const env2 = await sealIndexOp(C.keys[2], { device: "sync-dev-a", dseq: 1 }, op, { prev: null, adds: rows[0].adds, releases: [] });
-  const ctx = { account: C.account, syncGeneration: SYNC_GEN, chainGeneration: C.generation, head: rows[0].head, device: "sync-dev-a", dseq: 1, adds: rows[0].adds, releases: [], signer: a.id };
+  const ctx = { account: C.account, syncGeneration: SYNC_GEN, chainGeneration: C.generation, head: rows[0].head, device: "sync-dev-a", dseq: 1, adds: rows[0].adds, releases: [], signer: a.id, after: "" };
   const sig2 = await signIndexOp(a, ctx, env2);
   const re = await read(P, [{ ...rows[0], env: Buffer.from(env2).toString("base64"), sig: sig2 }]);
   ok(re.verdict === "halt" && /another epoch/.test(re.why), "V6: an op sealed under another epoch than its head's: halted", re.why);

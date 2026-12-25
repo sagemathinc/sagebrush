@@ -309,14 +309,15 @@
   "owner": "sage kernel",
   "reason": "a TypeError for a number and a matrix or vector that do not meet (a non-square matrix, a vector), Sage's coercion message; refuses nothing for size"
  },
- "lib/_sage_matrix.py :: _EigenSpace.__call__ :: raise NotImplementedError(\"coercion into this eigenspace is not implemented\") #0": {
-  "class": "coverage",
-  "owner": "Sage kernel"
- },
  "lib/_sage_matrix.py :: Vector.dot_product :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), type(other))) #0": {
   "class": "none",
   "owner": "Sage-mode vectors (operands that are no vectors)",
   "reason": "Sage's TypeError for a list or tuple as a vector operand: not a limit"
+ },
+ "lib/_sage_matrix.py :: _EigenSpace._module :: raise NotImplementedError(\"this method of an eigenspace over %s is not available in sagebrush yet\" % (self._base_name,)) #0": {
+  "class": "coverage",
+  "owner": "Sage linear algebra",
+  "reason": "Membership and conversion in an eigenspace over a field other than QQ: a missing feature, not a size."
  },
  "lib/_sage_matrix.py :: _FixedLength :: NotImplementedError: Subscript deletion not supported by Vector #0": {
   "class": "none",
@@ -614,10 +615,10 @@
   "owner": "Sage kernel",
   "reason": "An algebraic number that SR doesn't take stays an entry as it is."
  },
- "lib/_sage_matrix.py :: matrix :: raise NotImplementedError(\"matrix(..., %s=...) is not available in sagebrush yet\" % sorted(set(kwds) - {\"sparse\"})[0]) #0": {
+ "lib/_sage_matrix.py :: _vector_inputs :: raise NotImplementedError(\"infinite set\") #0": {
   "class": "coverage",
   "owner": "Sage kernel",
-  "reason": "matrix() keywords and nrows=/ncols= forms not modelled: an unsupported feature, not a cap"
+  "reason": "An infinite family cannot supply the entries of a finite vector."
  },
  "lib/_sage_matrix.py :: block_matrix :: ....: except NotImplementedError: #0": {
   "class": "coverage",
@@ -628,5 +629,10 @@
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "a doctest's lines for the refusal of blocks over a polynomial ring, not a cap"
+ },
+ "lib/_sage_matrix.py :: matrix :: raise NotImplementedError(\"matrix(..., %s=...) is not available in sagebrush yet\" % sorted(set(kwds) - {\"sparse\"})[0]) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "matrix() keywords and nrows=/ncols= forms not modelled: an unsupported feature, not a cap"
  }
 }

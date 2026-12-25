@@ -7,6 +7,7 @@
 // while a host's is shown. Also: the agents' folder is not the home folder (an attachment's and an agent's file's place);
 // a rename the host doesn't take; the keyboard's place in the list as it's drawn anew; what a Forget and a sign-out leave.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-typed.mjs
+import "../own-home.mjs";
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -225,7 +226,7 @@ try {
       if (agent) {
         await T.ev(`(document.querySelector("#who").click(), true)`);
         await T.until(`!!document.querySelector("dialog.host-chat-dlg[open] select")`);
-        await T.ev(`(() => { const s = document.querySelector("dialog.host-chat-dlg select"); s.value = ${JSON.stringify(agent)}; s.dispatchEvent(new Event("change")); [...document.querySelectorAll("dialog.host-chat-dlg button")].find((b) => b.textContent === "Done").click(); return true; })()`);
+        await T.ev(`(() => { const s = document.querySelector("dialog.host-chat-dlg select"); s.value = ${JSON.stringify(agent)}; s.dispatchEvent(new Event("change")); [...document.querySelectorAll("dialog.host-chat-dlg button")].find((b) => b.textContent === "Save").click(); return true; })()`);
       }
       await T.ev(`(() => { const e = document.querySelector("#editor"); (e.querySelector("textarea") ?? (e.querySelector(".mb-block").click(), e.querySelector("textarea"))).focus(); return true; })()`);
       await T.send("Input.insertText", { text: words });
