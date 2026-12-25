@@ -9849,6 +9849,157 @@ async function sealedFollowsNewest() {
   }
 }
 
+/** A page's socket whose `index` answers `edit` may change (its ops; null: as they are), and whose sends `sent` sees: true, not sent on. */
+const editedSocket = (o) => class extends WebSocket {
+  set onmessage(g) {
+    this.g = g;
+    super.onmessage = (e) => {
+      const m = typeof e.data === "string" ? JSON.parse(e.data) : {};
+      const ops = o.edit && m.t === "index" ? o.edit(m.ops, m) : null;
+      g(ops ? { data: JSON.stringify({ ...m, ops }) } : e);
+    };
+  }
+  send(x) { if (!o.sent?.(JSON.parse(x), (m) => setTimeout(() => this.g({ data: JSON.stringify(m) }), 5))) super.send(x); }
+};
+
+async function sealedGoesOnFromAll() {
+  // (a change of this device's the server accepted has to be in the log before the next goes after it: when the server doesn't
+  // decide the next one, and the log, read to its end, lacks an accepted one, this device stops, says so and sends nothing
+  // more; the log whole again, it goes on, and both devices have both)
+  const f = await sealedFixture(await account()), pb = await f.device(), wa = await fresh(), wb = await fresh(), t = "sealed, goes on only from all of its own";
+  await f.provider.chain(true);
+  await ctl("set", { set: { serverNotices: true } });
+  let without = null, none = 0, sends = 0;
+  const edit = (ops) => (without ? ops.filter((o) => !(o.device === wa.device && o.dseq === without)) : null);
+  const sent = (m, answer) => {
+    if (m.t !== "sops") return false;
+    sends++;
+    if (none-- <= 0) return false;
+    answer({ t: "ack", req: m.req, ops: m.ops.map((o) => ({ dseq: o.dseq, undecided: true })) });
+    return true;
+  };
+  const a = viewClient(wa, { ...sealedWith(f), WebSocket: editedSocket({ edit, sent }) }), b = viewClient(wb, { ...sealedWith(f, pb), WebSocket: editedSocket({ edit }) });
+  try {
+    await wa.create("/one.txt", { content: "one" });
+    check(await until(async () => (await settled(wa, a)) && (await contentOf(wb, "/one.txt")) === "one", 15_000), `${t}: (both synced)`);
+    const ns = nsOf(a), prev = `sync:${ns}:sealedPrev`;
+    without = await metaGet(wa.ws, `sync:${ns}:dseq`);
+    await wa.mkdir("/left");
+    check(await until(async () => (await metaGet(wa.ws, prev))?.dseq === without, 10_000), `${t}: (one accepted, not in the log it reads)`);
+    const kept = await metaGet(wa.ws, prev);
+    none = 1; sends = 0;
+    await wa.mkdir("/next");
+    check(await until(() => a.debug().halted === "sealed-halt", 10_000) && /lacks this device's change \d+, which it had accepted/.test(a.stats.sealedHalt) && a.status.state === "paused", `${t}: stopped, said: ` + J([a.status, a.debug().halted, a.stats.sealedHalt]));
+    check(sends === 1 && J(await metaGet(wa.ws, prev)) === J(kept) && !!(await wa.stat("/left")) && !!(await wa.stat("/next")), `${t}: …nothing sent after it, what is here kept: ` + J([sends, await metaGet(wa.ws, prev), kept]));
+    // (another connection, the same log: the same, before anything is sent)
+    const n = a.stats.connects;
+    await ctl("closeAll");
+    check(await until(() => a.stats.connects > n && a.debug().halted === "sealed-halt", 15_000) && sends === 1 && !(await wb.stat("/next")), `${t}: …the same on the next connection: ` + J([sends, a.status, a.debug().halted]));
+    without = null;
+    await ctl("closeAll");
+    check(await until(async () => (await settled(wa, a)) && (await outbox(wa)) === 0 && !!(await wb.stat("/left")) && !!(await wb.stat("/next")), 20_000) && !a.debug().halted && !b.debug().halted, `${t}: the log whole again: both go on, with both: ` + J([a.status, a.debug().halted, b.status, b.debug().halted, b.stats.sealedHalt]));
+    await sameLog(t, wa, a, wb, b);
+  } finally {
+    await ctl("set", { set: { serverNotices: false } });
+    await stop(a);
+    await stop(b);
+  }
+}
+
+async function sealedOnlySealed() {
+  // (every op of an encrypted account's log is sealed: one that isn't is never applied, nor anything of its page, in the pull
+  // and in a rebuild's reading back; the device stops there, says so, and goes on once the log is as it should be)
+  const f = await sealedFixture(await account()), pb = await f.device(), wa = await fresh(), wb = await fresh(), t = "sealed, only sealed ops";
+  await f.provider.chain(true);
+  await ctl("set", { set: { serverNotices: true } });
+  let put = null;
+  const a = viewClient(wa, sealedWith(f)), open = () => viewClient(wb, { ...sealedWith(f, pb), WebSocket: editedSocket({ edit: (ops) => (put ? put(ops) : null) }) });
+  let b = open(), i = 0;
+  try {
+    await wa.create("/keep.txt", { content: "kept" });
+    check(await until(async () => (await settled(wa, a)) && (await contentOf(wb, "/keep.txt")) === "kept", 15_000), `${t}: (both synced)`);
+    const ns = nsOf(b), id = (await wb.stat("/keep.txt")).fid, by = e2eId(), other = crypto.randomUUID();
+    const plain = {
+      "a removal": { op: "remove", path: "/keep.txt", kind: "file", fid: id, to: "/Trash/keep.txt" },
+      "a deletion for good": { op: "forget", path: "/keep.txt", kind: "file", fid: id },
+      "a folder": { op: "mkdir", path: "/plain", kind: "folder", fid: other },
+      "one said to be this device's": { op: "mkdir", path: "/plain", kind: "folder", fid: other, device: wb.device },
+    };
+    const live = async () => J([await metaGet(wb.ws, `sync:${ns}:indexGen`), await metaGet(wb.ws, `sync:${ns}:cursor`), await metaGet(wb.ws, `sync:${ns}:sealedPull`)]);
+    for (const [what, op] of Object.entries(plain)) for (const how of ["pull", "rebuild"]) for (const place of ["last", "alone"]) {
+      const tag = `${t}, ${what}, ${how}, ${place}`, row = (seq) => ({ dseq: 1, t: 1, by: "person", device: by, ...op, seq });
+      await stop(b);
+      const was = await live();
+      await wa.mkdir(`/more${++i}`);
+      check(await until(async () => (await outbox(wa)) === 0 && (await settled(wa, a)), 10_000), `${tag}: (one more sealed one)`);
+      const head = a.debug().cursor;
+      // (alone: in the place of a page's first; last: a page's own ops, then it)
+      put = (ops) => (!ops.length ? null : place === "alone" ? [row(ops[0].seq)] : ops.at(-1).seq === head ? [...ops, row(head + 1)] : null);
+      if (how === "rebuild") await obligeRebuild(wb, ns);
+      b = open();
+      check(await until(() => b.debug().halted === "sealed-halt", 10_000) && /isn't sealed/.test(b.stats.sealedHalt) && b.status.state === "paused", `${tag}: stopped, said: ` + J([b.status, b.debug().halted, b.stats.sealedHalt]));
+      await senderTurn(b);
+      check((await contentOf(wb, "/keep.txt")) === "kept" && !(await wb.stat("/plain")) && !(await wb.stat(`/more${i}`)) && (await live()) === was, `${tag}: …nothing of its page applied: ` + J([(await wb.list("/")).map((e) => e.path), was, await live()]));
+      put = null;
+      await ctl("closeAll");
+      check(await until(async () => (await settled(wb, b)) && !!(await wb.stat(`/more${i}`)) && !(await metaGet(wb.ws, `sync:${ns}:rebuild`)), 20_000) && (await contentOf(wb, "/keep.txt")) === "kept", `${tag}: …and goes on after: ` + J([b.status, b.debug().halted, b.stats.sealedHalt]));
+    }
+    await sameLog(t, wa, a, wb, b);
+  } finally {
+    put = null;
+    await ctl("set", { set: { serverNotices: false } });
+    await stop(a);
+    await stop(b);
+  }
+}
+
+async function sealedOneCopy() {
+  // (an edit that another device's overtook is in the log as a copy beside the file.  A change made after it refused, the
+  // device goes on from the log, and doesn't send that edit once more: one copy, on both, the file as the other device has it;
+  // the refused file stays here)
+  const was = W.CLIENT.backoff;
+  W.CLIENT.backoff = [50, 100, 200];
+  try {
+    for (const after of [1, 2]) {
+      const f = await sealedFixture(await account()), pb = await f.device(), wa = await fresh(), wb = await fresh(), t = `sealed, one copy, the change ${after} after it refused`;
+      await f.provider.chain(true);
+      await ctl("set", { set: { serverNotices: true } });
+      const a = viewClient(wa, sealedWith(f));
+      let b = viewClient(wb, sealedWith(f, pb));
+      try {
+        await wa.create("/f.txt", { content: "first" });
+        check(await until(async () => (await settled(wa, a)) && (await settled(wb, b)) && (await contentOf(wb, "/f.txt")) === "first", 15_000), `${t}: (both synced)`);
+        const d0 = await metaGet(wb.ws, `sync:${nsOf(b)}:dseq`);
+        await stop(b);
+        await wb.write("/f.txt", "B's");
+        await wb.create("/g.txt", { content: "g" });
+        await wb.create("/h.txt", { content: "h" });
+        await wa.write("/f.txt", "A's");
+        check(await until(async () => (await settled(wa, a)) && (await outbox(wa)) === 0, 10_000), `${t}: (the other's edit is first)`);
+        await ctl("refuseSealed", { dseq: d0 + after, code: "invalid" });
+        b = viewClient(wb, sealedWith(f, pb));
+        const texts = (o) => J(Object.values(o).sort()), all4 = J(["A's", "B's", "g", "h"]), sent3 = J(["A's", "B's", after === 1 ? "h" : "g"]);
+        let fa = {}, fb = {};
+        const each = async () => { fa = await filesOf(wa); fb = await filesOf(wb); return texts(fa) === sent3 && texts(fb) === all4 && fa["/f.txt"] === "A's" && fb["/f.txt"] === "A's"; };
+        check(await until(async () => b.stats.rebuildPasses >= 1 && (await outbox(wb)) === 0 && (await settled(wa, a)) && (await settled(wb, b)) && (await each()), 15_000), `${t}: rebuilt, each text once on both: ` + J([b.stats.rebuildPasses, b.debug().halted, fa, fb]));
+        await sleep(300);
+        check(await each(), `${t}: …and it stays so: ` + J([fa, fb]));
+        // (and an edit made after that goes up on the file as it now is)
+        await wb.write("/f.txt", "B's, later");
+        check(await until(async () => (await contentOf(wa, "/f.txt")) === "B's, later" && Object.keys(await filesOf(wa)).length === 3, 15_000), `${t}: a later edit goes up: ` + J(await filesOf(wa)));
+        await sameLog(t, wa, a, wb, b);
+      } finally {
+        await ctl("refuseSealed", { dseq: -1, code: "invalid" });
+        await ctl("set", { set: { serverNotices: false } });
+        await stop(a);
+        await stop(b);
+      }
+    }
+  } finally {
+    W.CLIENT.backoff = was;
+  }
+}
+
 async function sealedNothingDecided() {
   // (a first change the server doesn't decide: the log is read to its end, this device's newest change there is the one the
   // next follows, and all of it goes once more; the same again: sync stops, says so, keeps what isn't sent, and tries again
@@ -9875,18 +10026,28 @@ async function sealedNothingDecided() {
   try {
     check(await until(() => settled(w, c)), `${t}: synced`);
     for (const p of ["/one.txt", "/two.txt"]) { await w.create(p, { content: p }); await until(async () => (await settled(w, c)) && (await outbox(w)) === 0); }
-    const ns = nsOf(c), k = `sync:${ns}:sealedPrev`, right = await metaGet(w.ws, k);
-    for (const [how, wrong] of [["another envelope", { dseq: right.dseq, hash: "A".repeat(43) }], ["none", undefined]]) {
-      if (wrong) await metaPutRaw(w.ws, k, wrong);
-      else await rawTx(w.ws, ["meta"], (tx) => { tx.objectStore("meta").delete(k); });
+    const ns = nsOf(c), k = `sync:${ns}:sealedPrev`;
+    const forget = () => rawTx(w.ws, ["meta"], (tx) => { tx.objectStore("meta").delete(k); });
+    for (const how of ["as it is", "none"]) {
+      if (how === "none") await forget();
       none = 1; sends = 0; pulls = [];
       await w.mkdir("/" + how);
       check(await until(async () => (await settled(w, c)) && (await outbox(w)) === 0, 10_000) && sends === 2 && !c.debug().halted && c.stats.rebuildPasses === 0, `${t}, its newest change taken to be ${how}: sent again, once: ` + J([sends, c.status, c.debug().halted, c.stats.rebuildPasses]));
       check(pulls.includes(1), `${t}, ${how}: …the log read on before that: ` + J(pulls));
       await sameLog(`${t}, ${how}`, w, c, wb, b);
     }
+    // (the log has another change in the place of the one the server accepted: stopped, said, nothing sent after it)
+    const last = await metaGet(w.ws, k), other = { dseq: last.dseq, hash: "A".repeat(43) };
+    await metaPutRaw(w.ws, k, other);
+    none = 1; sends = 0;
+    await w.mkdir("/another");
+    check(await until(() => c.debug().halted === "sealed-halt", 10_000) && /another change of this device's than the one it accepted/.test(c.stats.sealedHalt) && sends === 1 && (await outbox(w)) === 1 && J(await metaGet(w.ws, k)) === J(other), `${t}, another change in its newest's place: stopped, nothing more sent, the change kept: ` + J([sends, c.status, c.stats.sealedHalt, await outbox(w)]));
+    await metaPutRaw(w.ws, k, last);
+    await ctl("closeAll");
+    check(await until(async () => (await settled(w, c)) && (await outbox(w)) === 0, 15_000) && sends === 2 && !c.debug().halted, `${t}, …the right one there, on the next connection: sent, once: ` + J([sends, c.status, c.debug().halted]));
+    await sameLog(`${t}, another`, w, c, wb, b);
     // (the connection ends before the log is read on: read on the next one, before anything is sent)
-    await metaPutRaw(w.ws, k, { ...(await metaGet(w.ws, k)), hash: "A".repeat(43) });
+    await forget();
     none = 1; sends = 0; pulls = []; drop = true;
     await w.mkdir("/dropped");
     check(await until(async () => (await settled(w, c)) && (await outbox(w)) === 0, 15_000) && sends === 2 && !drop, `${t}, the connection ending then: sent again, once: ` + J([sends, drop, c.status, c.debug().halted]));
@@ -10660,7 +10821,7 @@ const CASES = {
   sealedPutAnswers, sealedRefusedEach, sealedRefusedEachNew, sealedAgainBefore,
   sealedOtherAnswers,
   sealedFollowsNewest,
-  sealedNothingDecided,
+  sealedNothingDecided, sealedGoesOnFromAll, sealedOnlySealed, sealedOneCopy,
 };
 
 // ---- step 4: the rebuild at its maxima (D6 r6: the timed fixture), run only when named (minutes)
