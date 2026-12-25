@@ -236,5 +236,37 @@ const { updatesOf } = await import("./page/host-update.ts");
     void far; dropLink(l.record.id);
   }
 }
+// ---- a connection that has closed already
+{
+  const l = linkOf({ ...record, id: "p".repeat(26) }), good = stand("relay"), dead = stand("direct");
+  connection(l).take(good, "relay", hello);
+  dead.close(1006, "the direct connection broke");
+  const gen = l.gen, took = connection(l).take(dead, "direct", hello);
+  ok(took === false && l.client === good && l.way === "relay" && l.gen === gen && !good.ended, "a way that closed before the page went over to it isn't taken: the relay stays", [took, l.way]);
+  // (one that closed without telling the page: noticed as soon as it's asked, and the relay takes over)
+  const silent = stand("direct"), way = connection(l), next = stand("relay again");
+  way.take(silent, "direct", hello);
+  silent.alive = async () => !silent.ended; silent.close(1006, "");
+  let dials = 0; dial = async (r) => { dials++; await sleep(300); return { client: next, hello, way: { relay: r.relay } }; };
+  const t = performance.now(); way.onSilent();
+  while (l.client !== next && performance.now() - t < 5000) await sleep(20);
+  ok(l.client === next && l.way === "relay" && dials === 1 && performance.now() - t < 1500, "one found closed though nobody told the page: the relay takes its place at once", { way: l.way, dials, ms: performance.now() - t });
+  dial = null; dropLink(l.record.id);
+}
+// ---- the port broke, and answers again only half: the relay is dialed beside it, not after it
+{
+  const l = linkOf({ ...record, id: "q".repeat(26), port: 4321 }), way = connection(l), relay = stand("relay"), late = stand("port"), dialed = [];
+  way.take(stand("near"), "near", hello);
+  dial = async (r, o) => {
+    dialed.push(r.relay ? "relay" : "port");
+    if (r.relay) { await sleep(200); return { client: relay, hello, way: { relay: r.relay } }; }
+    await sleep(5200); void o; return { client: late, hello, way: { port: r.port } };
+  };
+  const t = performance.now(); way.onClose({ code: 1006, reason: "" });
+  const a = await callerOf(l).call("chat.list", {}), ms = performance.now() - t;
+  ok(a.result === "relay chat.list" && ms < 1000 && dialed.sort().join() === "port,relay" && l.way === "relay", "a port that broke and then takes its time: the relay is dialed at the same moment, and what waited goes there", { a, ms, dialed, way: l.way });
+  await sleep(5300);
+  ok(late.ended?.reason === "not needed" && l.client === relay && !relay.ended, "…and the port, once it does answer, is let go", [late.ended, l.way]);
+  dial = null; dropLink(l.record.id);
 ok(three.ended?.[1] === "forgotten" && four.ended?.[1] === "forgotten", "a host forgotten: its connection is closed, and one moved from that still waits", [three.ended, four.ended]);
 done();

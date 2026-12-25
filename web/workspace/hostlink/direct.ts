@@ -152,5 +152,7 @@ export async function openDirect(r: HostRecord, over: HostClient, mode: DirectMo
   await Promise.all([ask(client), ask(over)]);
   if (!client.trip || (over.trip && client.trip.ms > over.trip.ms + SLOWER_MS)) return no("no faster");
   socket.onquiet = () => o.onSilent?.();
+  // (closed while it was compared: nobody would be told of that any more)
+  if (client.ended) return null;
   return { client, hello: said };
 }

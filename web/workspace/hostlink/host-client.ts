@@ -82,6 +82,8 @@ export type HostClient = {
   silent(): number;
   close(code?: number, reason?: string): void;
   readonly closed: Promise<{ code: number; reason: string }>;
+  /** …and that it is, as soon as it is */
+  readonly ended: { code: number; reason: string } | null;
 };
 
 /** Calls a host answers at once, so the time to the answer is the way there and back. (A host that doesn't know one says so
@@ -216,6 +218,7 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
   const anew = (ms: number) => (asking ??= client.call("ping", {}, ms).finally(() => { asking = null; }));
   const client: HostClient = {
     closed,
+    get ended() { return ended; },
     get waiting() { return waiting.size; },
     get trip() { return trips.length ? { ms: [...trips].sort((a, b) => a - b)[trips.length >> 1], at: tripAt } : undefined; },
     get dated() { return !!beat; },

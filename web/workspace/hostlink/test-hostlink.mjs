@@ -326,6 +326,12 @@ const rec = hostRecords(storage)[0];
   const l = await openDirect(rec, relay(yes), "local", { device: opts.device });
   ok(!!l && made.at(-1).config.iceServers.length === 0, "…\"local\": nobody else is asked for an address");
   l?.client.close();
+  // (closed by the other side while the relay is still being asked how long it takes)
+  {
+    const r = relay(yes), { call } = r; let asked = 0;
+    r.call = async (m, p) => { if (m === "ping" && ++asked === 2) { await new Promise((f) => setTimeout(f, 400)); made.at(-1).dc.onclose(); await new Promise((f) => setTimeout(f, 50)); } return call(m, p); };
+    ok((await openDirect(rec, r, "on", { device: opts.device })) === null && asked === 3, "…one that closed while it was compared with the relay isn't used", asked);
+  }
   fake.delay = 300;
   ok((await openDirect(rec, relay(yes), "on", { device: opts.device })) === null && made.at(-1).closed, "…one that's slower than the relay isn't used");
   fake.delay = 0;

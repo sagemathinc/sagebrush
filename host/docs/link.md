@@ -12,7 +12,10 @@ A page starts with the relay, or with the port where the browser lets it without
 `hello` which port it listens on and whether it takes that page there, and over the relay whether it takes direct
 connections. The page then tries the better ways, goes over to one that works, and back to the relay when it breaks. One
 that only doesn't answer keeps its calls for up to 10 seconds, with the relay opened beside it meanwhile: the host may be
-standing still. The page's rules are in `web/agents/page/host-way.ts` and `host-live.ts`.
+standing still. One that breaks is replaced by whichever answers first, the relay or the host's port; what was asked
+meanwhile waits for it. Two calls whose order counts (messages to a chat, changes to the same file or notebook) keep it while
+the page goes over: the later one waits until the earlier has been answered on the way it went, or is known to be lost.
+The page's rules are in `web/agents/page/host-way.ts` and `host-live.ts`.
 
 If the host refuses the page on its own port, its log says so once, with the `--origin` options that would allow it.
 
