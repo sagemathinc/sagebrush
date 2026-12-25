@@ -752,12 +752,12 @@ export function execIn(src: any, globals: any, locals: any, g: any, callerLocals
   return null;
 }
 // (the namespace, its checks and __builtins__ first, then the source, as CPython's builtin_eval_impl; a code object
-// compiled to exec runs as exec would, None its value)
+// compiled to exec or single runs as exec would, None its value)
 export function evalIn(src: any, globals: any, locals: any, g: any, callerLocals: any, bl?: any, future = false): any {
   const ns = execNamespace(globals, locals, g, callerLocals, bl, undefined, "eval");
   const [text, filename] = sourceOf(src, "eval");
   const sage = src instanceof CodeObject && src.sage;
-  if (src instanceof CodeObject && (src.mode === "exec" || src.mode === "cell")) {
+  if (src instanceof CodeObject && src.mode !== "eval") {
     M.loader.exec(text, ns, src.mode, filename, { sage, ...compiledAs(src, future) });
     return null;
   }
@@ -902,10 +902,10 @@ B.builtins.open = Obj.builtin((...a: any[]) => Obj.callObj(Obj.getattr(M.importM
 B.builtins.open.$kw = (pos: any[], names: string[], values: any[]) => Obj.callKw(Obj.getattr(M.importModule("_pyjs_open"), "open"), pos, names, values);
 // (open(F, M).write(S) with plain operands checks open by this identity: file-once.ts)
 FO.setCanonicalOpen(B.builtins.open);
-// (an open(F, "w").write(S) site's truncation, counted by _pyjs_open once that module is loaded: before, no writer exists)
-FO.setTruncated((f: string): void => {
+// (an open(F, M).write(S) site, told to _pyjs_open once that module is loaded: before, no writer exists)
+FO.setStatement((f: string, append: boolean): void => {
   const m = Obj.dictGet(M.sysModules, "_pyjs_open");
-  if (m !== undefined && m !== null) Obj.callObj(Obj.getattr(m, "_truncated"), [f]);
+  if (m !== undefined && m !== null) Obj.callObj(Obj.getattr(m, "_statement"), [f, append]);
 });
 // help(obj), and obj? / obj?? in interactive input: lib/_pyjs_help.py
 B.builtins.help = Obj.builtin((...a: any[]) => Obj.callObj(Obj.getattr(M.importModule("_pyjs_help"), "help"), a), "help");
@@ -1886,6 +1886,7 @@ M.sysExtras._getframemodulename = getframemodulename;
 // In a module whose C functions are written over its own helpers (M.cHelperModules: lib/numpy's scalar methods call
 // its helpers, as NumPy's C code calls its own C), from a frame standing for C inward, frames of that module's own
 // code are dropped as well, up to the first frame of other code (a user's __index__, called back, has its frame).
+// A wrapper's frame (M.wrapperFunctions) is dropped alone.
 const ownModule = (f: Frame): any => {
   const ns = f.info.module ? f.info.globals?.deref() : undefined;
   return ns === undefined ? undefined : M.ownNamespace(ns);
@@ -1900,7 +1901,7 @@ M.sysExtras._sagebrush_warning_frame = Obj.builtin(() => {
     if (ns !== undefined && f.first !== undefined && M.cFunctions.get(ns)?.has(f.first) === true) {
       if (M.cHelperModules.has(ns)) inside.add(ns);
       keep[i] = false;
-    } else if (ns !== undefined && inside.has(ns)) {
+    } else if (ns !== undefined && (inside.has(ns) || (f.first !== undefined && M.wrapperFunctions.get(ns)?.has(f.first) === true))) {
       keep[i] = false;
     } else {
       keep[i] = true;

@@ -153,6 +153,78 @@ test("exact answers where Sage 10.10 gives none, or one that is not right", () =
   assert.deepEqual(sagebrush.flatMap((l, i) => (l === sage[i] ? [i] : [])), [3]);
 });
 
+test("series whose coefficients are series keep O(s^n), and exp and log over Zmod(n) (Sage 10.10 drops it, or refuses)", () => {
+  const src = [
+    "def show(f):",
+    "    try: print(f())",
+    "    except Exception as e: print(type(e).__name__)",
+    "S.<s> = QQ[[]]; R.<y> = PowerSeriesRing(S); f = R([1, O(s^3)], 4)",
+    "Z.<m> = PowerSeriesRing(Zmod(8)); U.<v> = PowerSeriesRing(ZZ['u']); T = PowerSeriesRing(ZZ[['s']], 'y')",
+    "D = PowerSeriesRing(R, 'd'); L.<w> = LaurentSeriesRing(S); c = ZZ[['s']].0",
+    "show(lambda: f)",
+    "show(lambda: f - f)",
+    "show(lambda: R([O(s^3), 1], 4)^2)",
+    "show(lambda: R([s + O(s^3), 1]) == R([s, 1]))",
+    "show(lambda: 1/R([O(s^3), 1], 4))",
+    "show(lambda: D([y, 1], 4)(s))",
+    "show(lambda: (1/w + O(w^2))(s))",
+    "show(lambda: L([O(s^4), 1], 0, 1).sqrt())",
+    "show(lambda: (1 + 4*m).log(4))",
+    "show(lambda: (2*m).exp(3))",
+    "show(lambda: 1/R([s, 1], 2))",
+    "show(lambda: s/R([s, 1], 2))",
+    "show(lambda: (1/w)(R([s, 1], 2)))",
+    "show(lambda: (1/w)(R([0, s])))",
+    "show(lambda: R([s^2, 1], 2).sqrt())",
+    "show(lambda: T([0, 1]).integral())",
+    "show(lambda: T([0, c]).exp(3))",
+    "show(lambda: T([1, c]).log(3))",
+    "show(lambda: (1 + s + O(s^3))(T.0))",
+    "show(lambda: (v + O(v^3)).exp())",
+  ].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
+  assert.deepEqual(out.trimEnd().split("\n"), [
+    "1 + O(s^3)*y + O(y^4)",
+    "O(s^3)*y + O(y^4)",
+    "O(s^6) + O(s^3)*y + y^2 + O(y^4)",
+    "True",
+    "ZeroDivisionError",
+    "TypeError",
+    "s^-1 + O(s^2)",
+    "TypeError",
+    "4*m + O(m^4)",
+    "1 + 2*m + 2*m^2 + O(m^3)",
+    "s^-1 + (-s^-2)*y + O(y^2)",
+    "1 + (-s^-1)*y + O(y^2)",
+    "s^-1 + (-s^-2)*y + O(y^2)",
+    "(s^-1)*y^-1",
+    "s + (1/2*s^-1)*y + O(y^2)",
+    "1/2*y^2",
+    "1 + s*y + 1/2*s^2*y^2 + O(y^3)",
+    "s*y - 1/2*s^2*y^2 + O(y^3)",
+    "1 + y + O(y^3)",
+    "1 + v + 1/2*v^2 + O(v^3)",
+  ]);
+  // Sage 10.10: 1 + O(y^4); O(y^4); O(s^3)*y + y^2 + O(y^5); False; y^-1 + O(y^2); s + O(s^4) + y; s^-1 + O(w^3);
+  // O(w^1); ZeroDivisionError twice; ValueError three times; TypeError; ValueError; TypeError five times.
+});
+
+test("integrals at assumed values, bounds by keyword, and N past a singular end and a narrow peak", () => {
+  const src = [
+    "var('a b')",
+    "assume(a == 0); print(integral(exp(a*x), x), integral(cos(a*x), x)); forget()",
+    "assume(a == b); print(integral(1/((x - a)*(x - b)), x)); forget()",
+    "f(x) = x^2; print(f.integral(x, a=0, b=1))",
+    "print(integral(1/x, x, 0, 1, 'sympy', True))",
+    "print('%.12g' % N(integral(1/sqrt(sin(x)), x, 0, 1)))",
+    "print('%.8g' % N(integral(1/(1 + (x - 1000)^4)/(1 + log(x)), x, 1, oo)))",
+    "print('%.12g' % N(integrate(exp(-x^2)*log(x), x, 4, oo)))",
+  ].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" }).trim().split("\n");
+  // Sage 10.10: e^(a*x)/a sin(a*x)/a; log(-a + x)/(a - b) - log(-b + x)/(a - b); TypeError; +Infinity; 2.03480529787; 2.2344166e-09; 1.93338823835e-08
+  assert.deepEqual(out, ["x x", "1/(b - x)", "1/3", "integrate(1/x, x, 0, 1)", "2.03480531921", "0.28091937", "1.93338823006e-08"]);
+});
+
 test("sys.exit(3) in a .sage file exits with status 3 (Sage 10.10 prints 3 and exits with 1)", () => {
   const dir = mkdtempSync(join(tmpdir(), "sage-exit-"));
   try {
@@ -166,6 +238,21 @@ test("sys.exit(3) in a .sage file exits with status 3 (Sage 10.10 prints 3 and e
     }
   } finally {
     rmSync(dir, { recursive: true });
+  }
+});
+
+test("strings are read as Python reads them: t-strings, a word that ends in f, a field two format specs deep, a carriage return", () => {
+  // [source, Sage 10.10's preparse(source), Sagebrush's] (Sage's integers are left to the runtime here)
+  for (const [src, sage, sagebrush] of [
+    [`t"{d["1.5"]}"`, `t"{d["1.gen(5)"]}"`, `t"{d["1.5"]}"`],
+    [`t"{1.5r} 2.5"`, `t"{1.5r} 2.5"`, `t"{1.5} 2.5"`],
+    [`0r if"{1.5}"else 1r`, `0 if"{RealNumber('1.5')}"else 1`, `0 if"{1.5}"else 1`],
+    [`f"{x:{x:{1.5r}}}"`, `f"{x:{x:{1.5r}}}"`, `f"{x:{x:{1.5}}}"`],
+    [`f"{x:{1.5}{{1.5}}}"`, `f"{x:{RealNumber('1.5')}{{RealNumber('1.5')}}}"`, `f"{x:{RealNumber('1.5')}{{1.5}}}"`],
+    ["f(t)=t\rprint(f(2))", `__tmp__=var("t"); f = symbolic_expression(t\rprint(f(Integer(2)))).function(t)`, `__tmp__=var("t"); f = symbolic_expression(t).function(t)\rprint(f(2))`],
+  ]) {
+    assert.equal(preparse(src), sagebrush);
+    assert.notEqual(preparse(src), sage);
   }
 });
 
@@ -203,6 +290,24 @@ test("characteristic 2, codes, and predicates Sage 10.10 doesn't decide", () => 
   const sagebrush = ["0.549306144334055 + 1.57079632679490*I", "a", "1", "True", "False", "True", "False", "Finite Field in a of size 2^2", "(1, 6369051672525773, -52)", "b + 1"];
   assert.deepEqual(out, [...sagebrush, "True 7 6", "8", "True"]);
   assert.ok(sagebrush.every((l, i) => l !== sage[i]));
+});
+
+test("radicals and logarithms by the principal branch under assumptions (Sage 10.10: by the one for x > 0)", () => {
+  const rows: [string, string, string, string][] = [
+    ["x < 0", "log(x^2)", "2*log(x)", "2*log(-x)"],
+    ["x < 0", "sqrt(x^2 - 2*x + 1)", "x - 1", "-x + 1"],
+    ["x < 0", "(x^2)^(1/4)", "sqrt(x)", "sqrt(-x)"],
+    ["x < 0", "sqrt(-x^2)", "I*x", "-I*x"],
+    ["x < 1", "sqrt(4 - 4*x)", "2*I*sqrt(x - 1)", "2*sqrt(-x + 1)"],
+  ];
+  const src = [
+    "def value(e): return CC(e.subs(x=-1))",
+    ...rows.map(([a, e]) => `assume(${a}); f = ${e}; g = f.canonicalize_radical(); forget(); print(g, abs(value(f) - value(g)) < 1e-9)`),
+    // (Sage's forms differ from the input at x = -1)
+    ...rows.map(([, e, s]) => `print(abs(value(${e}) - value(${s})) > 1/2)`),
+  ].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" }).trim().split("\n");
+  assert.deepEqual(out, [...rows.map((r) => `${r[3]} True`), ...rows.map(() => "True")]);
 });
 
 test("arctanh and arccosh off the real domain, where Sage 10.10 gives NaN or drops a component", () => {
@@ -249,6 +354,16 @@ test("infinities in symbolic expressions: directions, and SignError is a Runtime
     "RuntimeError indeterminate expression: infinity * f(x) encountered.",
     "RuntimeError indeterminate expression: infinity - infinity encountered.",
   ]);
+});
+
+test("algebraic numbers: I as an exponent, exact quotients of polynomials, and an order beside pi + I", () => {
+  const src = [
+    "print(AA(2)^I, QQbar(2)^I)", // Sage 10.10: TypeErrors, though AA(2)^SR(I) is 2^I there
+    "print((RR['t'].gen()/AA(1/49))[1] == 49, (RealField(5)['t'].gen()/AA(1/11))[1])", // False 10.
+    "print(bool(QQbar(2).sqrt() < pi + I), bool(pi + I > QQbar(2).sqrt()))", // False False
+  ].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
+  assert.equal(out, "2^I 2^I\nTrue 11.\nTrue True\n");
 });
 
 test("real and imaginary parts of constants, written out or as good doubles", () => {

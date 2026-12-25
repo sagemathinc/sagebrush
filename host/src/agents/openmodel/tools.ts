@@ -14,12 +14,14 @@
 //     dotfiles), and there's no run. Strict mode (or separate users, later) is the boundary.
 // A notebook (.ipynb) is read and written as MyST Markdown text (notebook-text.ts), never its JSON: LaTeX in a
 // Markdown string inside the notebook's JSON inside a tool call's JSON is two levels of escaping, which models get wrong.
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { homedir } from "node:os";
 import { createHash } from "node:crypto";
 import type { ToolTable } from "../../tools/table.ts";
+import { noMemory, placeFor } from "../../share.ts";
+import { wasKilled } from "../tools.ts";
 import { agentEnv } from "../turn.ts";
 import { editKeepsCells, looksLikeJson, notebookFromText, notebookText, readOnlyRanges, roundTrips } from "./notebook-text.ts";
 import type { ToolOut, ToolSpec, Tools } from "./pi.ts";
@@ -254,7 +256,10 @@ function run(command: string, o: OpenToolsOptions, signal: AbortSignal): Promise
     // (the first HEAD_OUT characters and the last TAIL_OUT, however long it runs: a long output keeps its end)
     let head = "", tail = "", total = 0, settled = false;
     let out = "";
-    const p = spawn("bash", ["-c", command], { cwd: o.cwd, env, stdio: ["ignore", "pipe", "pipe"], detached: true });
+    const place = placeFor(["bash", "-c", command], env, o.cwd);
+    let p: ChildProcess, why: string | undefined;
+    try { p = spawn(place.argv[0], place.argv.slice(1), { cwd: o.cwd, env, stdio: ["ignore", "pipe", "pipe"], detached: true }); }
+    catch (e) { place.over(); return done({ text: errText(e), isError: true }); }
     const add = (b: Buffer) => {
       const t = b.toString();
       total += t.length;
@@ -267,15 +272,16 @@ function run(command: string, o: OpenToolsOptions, signal: AbortSignal): Promise
     const timer = setTimeout(() => { out += `\n[stopped: the ${RUN_MS / 1000} s limit]`; kill(); }, RUN_MS);
     const onAbort = () => { out += "\n[stopped]"; kill(); };
     signal.addEventListener("abort", onAbort, { once: true });
-    const finish = (r: ToolOut) => { if (settled) return; settled = true; clearTimeout(timer); signal.removeEventListener("abort", onAbort); done(r); };
+    const finish = (r: ToolOut) => { if (settled) return; settled = true; clearTimeout(timer); signal.removeEventListener("abort", onAbort); place.over(); done(r); };
     p.on("error", (e) => finish({ text: errText(e), isError: true }));
     // (on exit, not on close: a child that left the process group can hold the pipes open for ever; what comes within
     //  a moment after is kept, then the pipes are let go)
     p.on("exit", (code, sig) => setTimeout(() => {
       try { p.stdout?.destroy(); p.stderr?.destroy(); } catch {}
       const cut = total - head.length - tail.length;
+      if (!out && (sig === "SIGKILL" || code === 137 || wasKilled(tail || head)) && place.outOfMemory()) { why = noMemory("it"); out = `\n[${why}]`; }
       const text = head + (cut > 0 ? `\n[... ${cut} characters cut ...]\n` : "") + tail + out;
-      finish({ text: `${text.trim() || "(no output)"}\n[exit ${code ?? sig ?? "killed"}]`, ...(code !== 0 ? { isError: true } : {}) });
+      finish({ text: `${text.trim() || "(no output)"}\n[exit ${code ?? sig ?? "killed"}]`, ...(code !== 0 ? { isError: true } : {}), ...(why ? { why } : {}) });
     }, 200));
   });
 }
