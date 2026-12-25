@@ -48,7 +48,7 @@ try {
     };
     const T = { id: t.id, send };
     T.ev = async (expression, more) => (await Promise.race([send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true, ...more }), sleep(15000).then(() => ({}))])).result?.value;
-    T.seen = async (expr, ms = 8000) => { for (const t0 = Date.now(); Date.now() - t0 < ms; await sleep(50)) if (await T.ev(expr)) return true; return false; };
+    T.seen = async (expr, ms = 8000) => { for (const t0 = Date.now(); Date.now() - t0 < ms; await sleep(50)) if (await Promise.race([T.ev(expr), sleep(2000)])) return true; return false; }; // (a tab that just crashed may never answer: asked again)
     T.until = async (expr, ms = 15000) => { if (!(await T.seen(expr, ms))) throw new Error("never: " + expr); };
     T.up = async () => { await T.until(`document.readyState === "complete" && !!document.querySelector("#editor .mb") && !!document.querySelector("#threads .thost .conn.on")`); await sleep(300); };
     T.go = async (q = "") => { await send("Page.navigate", { url: `${origin}/agents/?speed=20${q}` }); await sleep(300); await T.up(); };
