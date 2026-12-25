@@ -2,7 +2,8 @@
 // The Agents page's shell (the next UI) at its edges. The chats read as the page's HTML is parsed (chats-early.js): one
 // deleted in another tab before the page's bundle arrived stays deleted, and a database another page holds shut doesn't
 // keep the page from starting. The page's messages (page/dom.ts toast): inside a phone's window beside its open side
-// panel, and said to a screen reader. The account's place is no box where the site has no accounts; a newer build's
+// panel, above the chat's box however tall that is, and said to a screen reader. The messages' column stays in line with
+// the box as its scrollbar comes; a dialog's main button is of one colour in all of them. The account's place is no box where the site has no accounts; a newer build's
 // Reload fits a side panel at its narrowest, and its tooltip is on a side-panel toggle drawn later.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-shell.mjs
 import { spawn } from "node:child_process";
@@ -150,6 +151,27 @@ try {
     const o = await A.send("Runtime.evaluate", { expression: "document.getElementById('toast')" });
     const ax = (await A.send("Accessibility.getPartialAXTree", { objectId: o.result.objectId, fetchRelatives: false })).nodes?.[0];
     ok("SH-toast-said", ax?.role?.value === "status" && ax.properties?.some((p) => p.name === "live" && p.value.value === "polite"), "a deleted file's message: a status a screen reader says", { role: ax?.role?.value, live: ax?.properties?.find((p) => p.name === "live")?.value });
+  }
+
+  // ---- the chat's column, its box and what lies over them
+  {
+    const over = `(() => { const t = document.getElementById('toast'), r = t.getBoundingClientRect(), b = document.querySelector('.composer-wrap .composer').getBoundingClientRect(); return { text: t.hidden ? '' : t.textContent, toast: [r.left, r.top, r.right, r.bottom].map(Math.round), box: [b.left, b.top, b.right, b.bottom].map(Math.round), clear: !t.hidden && (r.bottom <= b.top || r.right <= b.left || r.left >= b.right) }; })()`;
+    const m = await A.ev(over);
+    ok("SH-toast-box", /Trash/.test(m.text) && m.clear, "a message of the page isn't over the chat's box", m);
+    await A.ev(`(document.querySelector('.composer-wrap .composer').style.minHeight = '260px', true)`);
+    await sleep(200);
+    const tall = await A.ev(over);
+    ok("SH-toast-box-tall", tall.clear && tall.box[1] < m.box[1], "…nor as the box grows under it", tall);
+    await A.ev(`(document.querySelector('.composer-wrap .composer').style.minHeight = '', true)`);
+    const column = `(() => { const l = document.getElementById('log'), x = l.querySelector('.probe').getBoundingClientRect(), b = document.querySelector('.composer-wrap .composer').getBoundingClientRect(); return { off: Math.round(x.left + x.right - b.left - b.right), left: Math.round(x.left), bar: l.offsetWidth - l.clientWidth, scrolls: l.scrollHeight > l.clientHeight }; })()`;
+    await A.ev(`(document.getElementById('log').append(Object.assign(document.createElement('div'), { className: 'probe', textContent: 'x' })), true)`);
+    const short = await A.ev(column);
+    await A.ev(`(document.querySelector('#log .probe').style.height = '3000px', true)`);
+    const long = await A.ev(column);
+    ok("SH-column", !short.scrolls && long.scrolls && long.bar > 0 && short.left === long.left && !short.off && !long.off, "the messages' column is in line with the box, and doesn't move as its scrollbar comes", { short, long });
+    await A.ev(`(document.querySelector('#log .probe').remove(), true)`);
+    const colours = await A.ev(`["host-page-dlg", "host-chat-dlg", "sb-hosts-dlg", "sb-drive-dlg", "nb-ask", "delegate-dlg", "arts-dlg", "use-dlg"].map((c) => { const d = document.createElement('dialog'); d.className = c; d.innerHTML = '<div class="row proposal-actions"><button class="primary">OK</button></div>'; document.body.append(d); const s = getComputedStyle(d.querySelector('button')), r = s.backgroundColor + ' ' + s.color; d.remove(); return [c, r]; })`);
+    ok("SH-dialog-colour", new Set(colours.map((x) => x[1])).size === 1, "a dialog's main button: one colour in all of them", colours);
   }
 
   // ---- the account's place, on a site without accounts

@@ -53,7 +53,7 @@ function style() {
   .cl-box .cl-err { color: #a33; font-size: 13px; min-height: 1em; margin: 6px 0 0; }
   .cl-foot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
   .cl-foot button { padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line, #ccc); background: var(--card, #fff); color: inherit; font: inherit; cursor: pointer; }
-  .cl-foot button.primary { background: var(--accent, #2a6df4); border-color: var(--accent, #2a6df4); color: #fff; }
+  .cl-foot button.primary { background: var(--accent2, #4a6b49); border-color: var(--accent2, #4a6b49); color: #fff; }
   ` }));
 }
 

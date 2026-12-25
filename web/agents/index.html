@@ -290,6 +290,8 @@
   }
   .demo.live { color: var(--ok); border-color: #b9d7b5; }
   #log { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 24px 16px 8px; }
+  /* (in line with the box under it, and where it was as its scrollbar comes) */
+  body.ui-next #log { scrollbar-gutter: stable both-edges; }
   .msg, .doc { overflow-wrap: anywhere; }
   .msg table { display: block; overflow-x: auto; max-width: 100%; }
   #log > * { max-width: 760px; margin-left: auto; margin-right: auto; }
@@ -379,6 +381,8 @@
   @media (max-width: 480px) { .att-actions.three { flex-direction: column; align-items: stretch; } .att-actions.three .att-deny { margin: 8px 0 0; } }
   .att-actions button, .composer button { border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 5px 12px; cursor: pointer; }
   button.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+  /* (a dialog's main button: one colour in all of them) */
+  body dialog button.primary, body dialog:is(.host-page-dlg, .host-chat-dlg, .sb-hosts-dlg, .sb-drive-dlg) .row button.primary { background: var(--accent2); border-color: var(--accent2); color: #fff; }
   .att-state { font-size: 13px; color: var(--muted); margin-top: 6px; }
 
   .artifact-card { display: flex; align-items: center; gap: 12px; width: 100%; max-width: 420px; text-align: left; border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 10px 12px; margin: 8px 0; cursor: pointer; }
@@ -1020,9 +1024,9 @@
   .tab-wrap.drop-before { box-shadow: inset 2px 0 0 #4a6b49 !important; }
   .tab-wrap.drop-after { box-shadow: inset -2px 0 0 #4a6b49 !important; }
   /* (a notebook's toolbar: the notebook page's, web/notebook-bar.ts's styles; kept in view as the notebook scrolls) */
-  .hnb-bar.sbnb-bar { padding: 6px 2px; margin: 0; z-index: 5; }
+  .hnb-bar.sbnb-bar { padding: 6px 18px; margin: 0; z-index: 5; }
   /* (under it: where it runs, the kernel's state, saved or not) */
-  .hnb-line { display: flex; gap: 8px; align-items: center; padding: 0 2px 6px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
+  .hnb-line { display: flex; gap: 8px; align-items: center; padding: 0 18px 6px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
   /* (one line, whatever it says: the cells under it stay where they are) */
   .hnb-where, .hnb-link, .hnb-saved { flex: 0 1 auto; min-width: 0; color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .hnb-saved { margin-left: auto; } .hnb-where { flex-shrink: 0; max-width: 60%; }
   .hnb .hnb-b { font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 7px; border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; }

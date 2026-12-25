@@ -7,7 +7,17 @@ export const setText = (el: HTMLElement, t: string) => { if (el.textContent !== 
 
 /** The least room beside the side panel a message is put in (the panel lies over a phone's page, with less than this). */
 const TOAST_ROOM = 260;
-let toastTimer = 0;
+let toastTimer = 0, boxSeen: ResizeObserver | undefined;
+/** The message shown, above the chat's box and what else is under the messages, if it would lie over them; again as they
+ *  grow or shrink (the next UI). */
+function clearOfBox() {
+  const t = $("#toast"), log = document.querySelector("#log"), box = document.querySelector(".composer-wrap .composer");
+  if (!uiNext() || t.hidden || !log || !box) return;
+  if (!boxSeen) (boxSeen = new ResizeObserver(clearOfBox)).observe(log);
+  t.style.bottom = "";
+  const end = log.getBoundingClientRect(), b = box.getBoundingClientRect(), r = t.getBoundingClientRect();
+  if (end.height && b.width && r.bottom > end.bottom - 8 && r.right > b.left && r.left < b.right) t.style.bottom = `${Math.round(innerHeight - end.bottom + 8)}px`;
+}
 /** A line for a moment at the foot of the page; with `action`, a button of its own (Undo); `near`: beside the side
  *  panel's foot, out of the document's way, with its ✕ (the prototype's toast). */
 export function toast(text: string, ms = 1500, action?: { label: string; run: () => unknown }, near = false) {
@@ -24,6 +34,7 @@ export function toast(text: string, ms = 1500, action?: { label: string; run: ()
   if (near) { const x = Object.assign(document.createElement("button"), { type: "button", className: "toast-x", textContent: "✕", title: "Close" }); x.setAttribute("aria-label", "Close"); x.onclick = () => { t.hidden = true; }; t.append(x); }
   if (action) { const b = Object.assign(document.createElement("button"), { type: "button", className: "toast-act", textContent: action.label }); b.onclick = () => { t.hidden = true; void action.run(); }; t.append(b); }
   t.hidden = false;
+  clearOfBox();
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => (t.hidden = true), ms);
 }

@@ -260,6 +260,10 @@ try {
   const inset = await ev(`(() => { const h = ${shown}, bar = h.querySelector('.hnb-bar'), hnb = h.querySelector('.hnb'); return { pad: hnb ? getComputedStyle(hnb).paddingLeft : null, dx: bar ? Math.round(bar.getBoundingClientRect().left - h.getBoundingClientRect().left) : null }; })()`);
   ok("FV-nb-flush", inset.pad === "0px" && inset.dx === 0, "This browser's notebook beside a chat: its toolbar flush with the pane's left edge", inset);
 
+  // (what's in it starts where the file's name does, and ends where the head's buttons do)
+  const edges = await ev(`(() => { const h = ${shown}, l = (s) => Math.round(h.querySelector(s).getBoundingClientRect().left), bar = h.querySelector('.hnb-bar').getBoundingClientRect(), last = [...h.querySelectorAll('.hnb-bar > *')].filter((e) => e.offsetParent).at(-1).getBoundingClientRect(); return { name: l('.place-name'), run: Math.min(l('[data-nb=runall]')), where: l('.hnb-where'), right: Math.round(bar.right - last.right) }; })()`);
+  ok("FV-nb-edges", Math.abs(edges.run - edges.name) <= 1 && Math.abs(edges.where - edges.name) <= 1 && edges.right >= 17, "…and what's in it in line with the file's name", edges);
+
   // (This browser's files from the tree, as another place's: a single click a preview tab (in italics) that the next
   //  single click replaces, a double click or an edit keeps it; a tab closed beside the chat (its artifact kept with the
   //  chat, #1792) and its file clicked again: a preview again, in the preview tab's place, not a kept tab beside it)
