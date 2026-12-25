@@ -1089,13 +1089,18 @@ export class SyncClient {
 
   /** The sealed ops among `ops`, verified and opened in the log's order after `from` (none: the log's start), with the
    * state after each and each declaration's verdict; one that doesn't verify halts, said, and nothing is returned.  Those
-   * at or before `from`'s last op are passed over: verified already. */
+   * at or before `from`'s last op are passed over: verified already.  Every op of an encrypted account's log is sealed: one that
+   * isn't is nobody's this device can know, and halts too. */
   private async verified(c: Conn, ops: IndexOp[], from: unknown) {
     const { keys, kit } = this.opts.e2e!;
     const states = new Map<number, unknown>(), opened = new Map<number, WireOp>(), docKeys = new Map<number, DocKeyVerdict>();
     let state = (from ?? kit.PULL_START) as SealMod.PullState;
     for (const o of ops) {
-      if (!sealedRow(o) || o.seq <= state.seq) continue;
+      if (!sealedRow(o)) {
+        await this.sealedHalt(c, `the server's op ${o.seq} isn't sealed`);
+        return null;
+      }
+      if (o.seq <= state.seq) continue;
       try {
         const r = await kit.verifyRow(keys, c.generation, o as unknown as Record<string, unknown>, state);
         // (whose it is, beside it: with the devices' newest envelopes, that says which op is at this place)
@@ -1172,7 +1177,7 @@ export class SyncClient {
     // it was, so every device reading this log against the same verified chain stops at the same op)
     let pullAfter: unknown = this.pullState;
     const pageStates = new Map<number, unknown>(), opened = new Map<number, WireOp>(), docKeys = new Map<number, DocKeyVerdict>();
-    if (ops.some(sealedRow)) {
+    if (this.opts.e2e ? ops.length : ops.some(sealedRow)) {
       if (!this.opts.e2e) {
         c.halted = "sealed-unverified";
         this.showWaiting(c, (await c.ob.status()).count);
@@ -1311,10 +1316,12 @@ export class SyncClient {
     if (!m.more && c.target > last) c.target = last;
     // (nor is there more to wait for, whatever head the welcome named)
     if (!m.more) c.unread = undefined;
-    // (what this device's next change follows, asked for after the server didn't place one)
+    // (what this device's next change follows, asked for after the server didn't place one.  A log without a change of this
+    // device's that the server accepted is no log to go on from: halted, as a rebuild is, and nothing goes up after a gap)
     if (!m.more && c.follow !== undefined && this.opts.e2e) {
       if ((asked?.kind === "index" ? asked.n ?? 0 : 0) > c.follow) {
-        await c.ob.follow((pullAfter as SealMod.PullState | undefined)?.devices[this.w.device]);
+        const broken = await c.ob.follow((pullAfter as SealMod.PullState | undefined)?.devices[this.w.device]);
+        if (broken) return this.sealedHalt(c, broken, true);
         c.follow = undefined;
       } else c.discover = true;
     }
@@ -2549,7 +2556,7 @@ export class SyncClient {
     this.stats.pages++;
     // (sealed: every op verified and opened from the log's start, by the pass's own state, as the pull does by its own; one
     // that doesn't verify halts here as there, nothing of its page kept and the live index as it was)
-    const sealed = ops.some(sealedRow);
+    const sealed = this.opts.e2e ? ops.length > 0 : ops.some(sealedRow);
     if (sealed && !this.opts.e2e) {
       c.halted = "sealed-unverified";
       c.logMode = undefined;

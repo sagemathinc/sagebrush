@@ -148,16 +148,22 @@ export async function pairFromLink(p: Pairing, o: PairOptions): Promise<PairResu
 const NOES = new Set([-32001, -32003, -32602, -32601]);
 /** Connect to a remembered host and say hello (this browser's device key, no code): the client, or why not (`blocked`:
  *  the browser says it blocks this device, the host's only way in). */
-export async function openHost(r: HostRecord, o: Omit<PairOptions, "storage" | "name">): Promise<{ client: HostClient; hello: Reply } | { failed: string; blocked?: boolean; /** the host answered, and said no */ refused?: true }> {
+export async function openHost(r: HostRecord, o: Omit<PairOptions, "storage" | "name"> & { /** nobody asked for it now: no way in is tried that the browser would ask the person about */ quiet?: boolean }): Promise<{ client: HostClient; hello: Reply } | { failed: string; blocked?: boolean; /** the host answered, and said no */ refused?: true; /** `quiet`: a way in was left out */ skipped?: true }> {
   // (a sign-out at any point ends it (sign-out.ts): no other way in is tried, and no connection given back)
   const epoch = linkEpoch(), signedOut = { failed: "signed out" };
   let device: DeviceKey;
   try { device = o.device ?? (await deviceKey()); } catch (e) { return { failed: (e as Error).message }; }
-  let last = "the host couldn't be reached";
+  let last = "the host couldn't be reached", skipped = false;
   const fails: Failure[] = [];
   for (const a of addressesOf(r)) {
     if (linkEpoch() !== epoch) return signedOut;
     if ("relay" in a.way && !allowedRelay(a.way.relay, o.relays)) continue;
+    if (o.quiet && onThisDevice(a.way)) {
+      const may = await (o.loopback ?? loopbackState)();
+      if (linkEpoch() !== epoch) return signedOut;
+      if (may === "prompt") { skipped = true; continue; }
+    }
+    if (o.signal?.aborted) return { failed: "stopped" };
     const c = await dial(a, { ...o, device });
     if ("failed" in c) { last = c.failed.reason || `closed (${c.failed.code})`; fails.push({ way: a.way, ...c.failed }); continue; }
     const h = await hello(c.client);
@@ -170,7 +176,8 @@ export async function openHost(r: HostRecord, o: Omit<PairOptions, "storage" | "
     return { client: c.client, hello: h };
   }
   if (linkEpoch() !== epoch) return signedOut;
-  return { failed: last, blocked: await blockedHere(fails, o.loopback) };
+  if (skipped && !fails.length) last = "your browser would ask first whether this site may reach this device";
+  return { failed: last, blocked: await blockedHere(fails, o.loopback), ...(skipped ? { skipped } : {}) };
 }
 
 /** Forget a host: this browser asks the host to drop its device key (when it can reach it), then forgets the record. */

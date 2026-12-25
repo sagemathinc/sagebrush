@@ -1,12 +1,14 @@
 // The Agents page (web/agents/page.ts): the chat list.
 import { putMarker, type Thread, type UserEntry } from "../../workspace/agent-chat/events";
 import { $, toast } from "./dom";
+import { dropDraft } from "./drafts";
 import { blankAsks, blankHosts, blankRows } from "./first-paint";
 import { hooks } from "./hooks";
 import { lastOpen, mayEndThread, mayLeaveThread, renderArtifacts } from "./pane";
 import { fileMode, showChat } from "./home";
 import { renderAll, scrollToEnd } from "./render";
 import { current, isRunning, save, session, state } from "./session";
+import { forgetPlacesOf } from "./may-use";
 import { LINUX_PROTO, artifactsPending, delegateUi, hostAgents, linuxClaude, linuxOf, setArtifactsPending, setOpenArtifact } from "./state";
 import { clearContext, clearable, cloneChat } from "./chat-polish";
 import { uiNext } from "./ui-flag";
@@ -101,7 +103,9 @@ async function deleteThread(t: Thread) {
   if (!(await mayEndThread(t.id))) return;
   if (t.id === state.current && !fileMode && !(await mayLeaveThread())) return;
   session.remove(t);
+  dropDraft(t.id);
   try { localStorage.removeItem(`lp-chat-${t.id}`); } catch {}
+  forgetPlacesOf(t.id);
   // (the only chat deleted: a fresh empty chat in its place, saved, so the deleted one doesn't come back on a reload)
   // (a host's chat shown while it was deleted stays shown)
   if (!state.threads.length) {
@@ -189,7 +193,7 @@ export function renderSidebar() {
       add.setAttribute("aria-label", add.title);
       add.onclick = s.add;
       // (an update of the host's own is there: a small word, till it's installed)
-      const upd = s.update ? Object.assign(document.createElement("button"), { type: "button", className: "thost-upd", textContent: "update", title: `${s.name2}: ${s.update} is ready. Click for this host's page.`, onclick: s.open }) : null;
+      const upd = s.update ? Object.assign(document.createElement("button"), { type: "button", className: "thost-upd", textContent: "update", title: `${s.name2}: ${s.update} is ready. Click to see it.`, onclick: () => hostAgents!.panel(s.key.slice("host:".length), "updates") }) : null;
       upd?.setAttribute("aria-label", upd.title);
       // (what else waits for the person on that computer, and the way to it: its memory's notes)
       const id = s.key.startsWith("host:") ? s.key.slice(5) : "", waits = hooks.hostPanel.flatMap((x) => {

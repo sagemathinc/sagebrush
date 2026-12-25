@@ -1417,15 +1417,22 @@ export class Outbox {
       await this.unseal(tx, from);
     });
   }
-  /** This device's newest op in the log, read to its end and verified: the one the next envelope follows, whatever was taken
-   * to be it, and what isn't accepted yet is sealed again after it. */
-  async follow(last: SealedPrev | undefined): Promise<void> {
-    await inTx(this.w.ws, ["outbox", "meta"], "readwrite", async (tx) => {
+  /** This device's newest op in the log, read to its end and verified: the one the next envelope follows, and what isn't
+   * accepted yet is sealed again after it.  Unless the log lacks a change of this device's the server had accepted, or has
+   * another in its place: what is wrong is returned, and all stays as it was. */
+  async follow(last: SealedPrev | undefined): Promise<string | undefined> {
+    return inTx(this.w.ws, ["outbox", "meta"], "readwrite", async (tx) => {
       const meta = tx.objectStore("meta"), k = key(this.ns, "sealedPrev");
       await fence(meta, this.lease);
+      const prev = (await req(meta.get(k))) as SealedPrev | undefined, end = last?.dseq ?? 0;
+      if (prev && prev.dseq === end && prev.hash !== last!.hash) return `the server's log has another change of this device's than the one it accepted, ${end}`;
+      const after = (await req(tx.objectStore("outbox").getAll(IDBKeyRange.bound([this.ns, end + 1], [this.ns, Number.MAX_SAFE_INTEGER])))) as OutboxRecord[];
+      const lost = prev && prev.dseq > end ? prev.dseq : after.find((r) => r.accepted !== undefined)?.dseq;
+      if (lost !== undefined) return `the server's log lacks this device's change ${lost}, which it had accepted`;
       if (last) meta.put({ dseq: last.dseq, hash: last.hash } satisfies SealedPrev, k);
       else meta.delete(k);
       await this.unseal(tx, 1);
+      return undefined;
     });
   }
   private async unseal(tx: IDBTransaction, from: number) {

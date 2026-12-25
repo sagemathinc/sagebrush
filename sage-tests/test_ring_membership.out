@@ -1,0 +1,42 @@
+GF2 ['neg', 'big', '2', '7', 'int3', 'GF2(1)', 'Zmod6', 'Zmod4', 'Zmod10', 'polyZ', 'poly2', 'mpoly2', 'True']
+GF5 ['neg', 'big', '2', '7', 'int3', 'GF5(1)', 'Zmod10', 'polyZ', 'poly5', 'True']
+GF4 ['neg', 'big', '2', '7', 'int3', 'a', 'GF2(1)', 'Zmod6', 'Zmod4', 'Zmod10', 'polyZ', 'poly2', 'polyF', 'mpoly2', 'True']
+GF9 ['neg', 'big', '2', '7', 'int3', 'b', 'GF3(1)', 'Zmod6', 'polyZ', 'polyG', 'True']
+GF16 ['neg', 'big', '2', '7', 'int3', 'GF16', 'GF16^5', 'GF2(1)', 'Zmod6', 'Zmod4', 'Zmod10', 'polyZ', 'poly2', 'mpoly2', 'True']
+GF2^17 ['neg', 'big', '2', '7', 'int3', 'c', 'GF2(1)', 'Zmod6', 'Zmod4', 'Zmod10', 'polyZ', 'poly2', 'mpoly2', 'True']
+GF5^10 ['neg', 'big', '2', '7', 'int3', 'GF5(1)', 'Zmod10', 'polyZ', 'poly5', 'True']
+Z6 ['neg', 'big', '2', '7', 'int3', 'GF2(1)', 'GF3(1)', 'Zmod6', 'Zmod4', 'Zmod10', 'polyZ', 'poly2', 'mpoly2', 'True']
+Z4 ['neg', 'big', '2', '7', 'int3', 'GF2(1)', 'Zmod6', 'Zmod4', 'Zmod10', 'polyZ', 'poly2', 'mpoly2', 'True']
+Zbig ['neg', 'big', '2', '7', 'int3', 'GF2(1)', 'GF5(1)', 'Zmod6', 'Zmod4', 'Zmod10', 'polyZ', 'poly2', 'poly5', 'mpoly2', 'True']
+GF5x ['neg', 'big', '2', '7', 'int3', 'GF5(1)', 'Zmod10', 'polyZ', 'polyZx', 'poly5', 'True']
+GF4x ['neg', 'big', '2', '7', 'int3', 'a', 'GF2(1)', 'Zmod6', 'Zmod4', 'Zmod10', 'polyZ', 'polyZx', 'poly2', 'polyF', 'mpoly2', 'True']
+ZZx ['neg', 'big', 'polyQx', 'polyRR', 'mQx', '2', '7', 'int3', '1.0', 'float2', 'RDF1', 'GF2(1)', 'GF3(1)', 'GF5(1)', 'Zmod6', 'Zmod4', 'Zmod10', 'polyZ', 'polyZx', 'poly2', 'poly5', 'mpoly2', 'SR1', 'QQbar1', 'AA1', 'N1', 'True', 'Qp5', 'Zp5']
+QQx ['neg', 'big', 'Nhalf', 'polyQ', 'polyQx', 'polyRR', 'mQx', 'mQ1', 'half', 'third', '2', '7', 'int3', '1.0', 'float2', 'RDF1', '1.5', 'polyZ', 'polyZx', 'SR1', 'SRh', 'QQbar1', 'AA1', 'N1', 'True', 'Qp5', 'Zp5']
+RRx ['neg', 'big', 'sqrt2', 'polyQ', 'polyQx', 'polyRR', 'mQx', 'mQ1', 'half', 'third', '2', '7', 'int3', '1.0', 'float2', 'RDF1', 'CC1', '1.5', 'polyZ', 'polyZx', 'SR1', 'SRh', 'pi', 'QQbar1', 'AA1', 'True', 'inf']
+Nx ['neg', 'big', 'Nhalf', 'polyQ', 'polyQx', 'polyN', 'mQx', 'mQ1', 'half', 'third', '2', '7', 'int3', 'polyZ', 'polyZx', 'N1', 'Ns', 'True']
+ZZ ['neg', 'big', '2', '7', 'int3', '1.0', 'float2', 'RDF1', 'GF2(1)', 'GF3(1)', 'GF5(1)', 'Zmod6', 'Zmod4', 'Zmod10', 'polyZ', 'poly2', 'poly5', 'mpoly2', 'SR1', 'QQbar1', 'AA1', 'N1', 'True', 'Qp5', 'Zp5']
+QQ ['neg', 'big', 'Nhalf', 'polyQ', 'mQ1', 'half', 'third', '2', '7', 'int3', '1.0', 'float2', 'RDF1', '1.5', 'polyZ', 'SR1', 'SRh', 'QQbar1', 'AA1', 'N1', 'True', 'Qp5', 'Zp5']
+N ['neg', 'big', 'Nhalf', 'polyQ', 'polyN', 'mQ1', 'half', 'third', '2', '7', 'int3', 'polyZ', 'N1', 'Ns', 'True']
+QQxy ['neg', 'big', 'Nhalf', 'polyQ', 'polyQx', 'polyQy', 'polyRR', 'mQx', 'mQ1', 'half', 'third', '2', '7', 'int3', '1.0', 'float2', 'RDF1', '1.5', 'polyZ', 'polyZx', 'SR1', 'SRh', 'QQbar1', 'AA1', 'N1', 'True', 'Qp5', 'Zp5']
+GF5xy ['neg', 'big', '2', '7', 'int3', 'GF5(1)', 'Zmod10', 'polyZ', 'polyZx', 'poly5', 'True']
+Fxy ['neg', 'big', '2', '7', 'int3', 'a', 'GF2(1)', 'Zmod6', 'Zmod4', 'Zmod10', 'polyZ', 'polyZx', 'poly2', 'polyF', 'mpoly2', 'True']
+RR ['neg', 'big', 'sqrt2', 'polyQ', 'mQ1', 'half', 'third', '2', '7', 'int3', '1.0', 'float2', 'RDF1', 'CC1', '1.5', 'polyZ', 'SR1', 'SRh', 'pi', 'QQbar1', 'AA1', 'True', 'inf']
+CC ['neg', 'big', 'nan', 'I', 'sqrt2', 'QQbarI', 'polyQ', 'mQ1', 'half', 'third', '2', '7', 'int3', '1.0', 'float2', 'RDF1', 'CC1', '1.5', 'polyZ', 'SR1', 'SRh', 'pi', 'QQbar1', 'AA1', 'True', 'inf']
+RDF ['neg', 'big', 'sqrt2', 'polyQ', 'mQ1', 'half', 'third', '2', '7', 'int3', '1.0', 'float2', 'RDF1', 'CC1', '1.5', 'polyZ', 'SR1', 'SRh', 'pi', 'QQbar1', 'AA1', 'True', 'inf']
+AA ['neg', 'big', 'sqrt2', 'polyQ', 'mQ1', 'half', 'third', '2', '7', 'int3', 'polyZ', 'SR1', 'SRh', 'QQbar1', 'AA1', 'True']
+QQbar ['neg', 'big', 'I', 'sqrt2', 'QQbarI', 'polyQ', 'mQ1', 'half', 'third', '2', '7', 'int3', 'polyZ', 'SR1', 'SRh', 'QQbar1', 'AA1', 'True']
+SR ['neg', 'big', 'nan', 'I', 'sqrt2', 'QQbarI', 'polyQ', 'polyQx', 'polyQy', 'polyRR', 'mQx', 'mQ1', 'half', 'third', '2', '7', 'int3', '1.0', 'float2', 'RDF1', 'CC1', '1.5', 'polyZ', 'polyZx', 'SR1', 'SRh', 'pi', 'QQbar1', 'AA1', 'True', 'inf']
+QQfx ['neg', 'big', 'Nhalf', 'polyQ', 'polyQx', 'polyRR', 'mQx', 'mQ1', 'half', 'third', '2', '7', 'int3', '1.0', 'float2', 'RDF1', '1.5', 'polyZ', 'polyZx', 'SR1', 'SRh', 'QQbar1', 'AA1', 'N1', 'True', 'Qp5', 'Zp5']
+GF5fx ['neg', 'big', 'half', 'third', '2', '7', 'int3', 'GF5(1)', 'Zmod10', 'polyZ', 'polyZx', 'poly5', 'True']
+M2 ['neg', 'big', 'Nhalf', 'polyQ', 'mQ1', 'half', 'third', '2', '7', 'int3', '1.0', 'float2', 'RDF1', '1.5', 'polyZ', 'SR1', 'SRh', 'QQbar1', 'AA1', 'N1', 'True', 'Qp5', 'Zp5']
+True False True True False False False True False False
+True False True True False False True False
+True True False False True True True False True False
+True True True False False True False False True True False False False
+False True False True True False False True True False False
+True True False True True True True False False False True True True True False False True False False False True True
+False True True False True False True False True True False True False False False True False True True True False False False False False True False False False False
+True True True True True True True True False False False True False True
+True False False True False True True
+True True True True True True True True True False
+False False False False False False True True True False False True False True False False False False

@@ -312,8 +312,10 @@ async function serversOwn(tx: IDBTransaction, ns: string, id: string, st: NsStat
 /** The versions data file `id`'s bytes here were made from (#22836, JournalRecord.bases), from its records not yet
  * confirmed, what of it never went up, and the earlier journal's (`old`) record of it, not yet drained.  Empty ("not
  * edited here": this device's bytes are given up without a word) only when nothing says they were edited AND they are a
- * version the server had (serversOwn); in any doubt undefined, which keeps both. */
-async function basesOf(tx: IDBTransaction, ns: string, old: string | undefined, id: string, n: { requests: number }): Promise<string[] | undefined> {
+ * version the server had (serversOwn); in any doubt undefined, which keeps both.  `now`: the bytes here, and the journal of
+ * the pass that read the log: if its newest edit is in that log, with those bytes, the server has them too: as the file, in a
+ * copy beside it, or written over by a device that had read them.  Sent once more, they would make another copy. */
+async function basesOf(tx: IDBTransaction, ns: string, old: string | undefined, id: string, n: { requests: number }, now?: { sha256?: string; jp: string }): Promise<string[] | undefined> {
   n.requests += old ? 3 : 2;
   const was = old ? ((await req(tx.objectStore("adoptJournal").get([old, id]))) as JournalRecord | undefined) : undefined;
   // (the earlier journal's, `[]` too: shown then to be the server's, and an edit since has a record or an op of its own)
@@ -322,6 +324,11 @@ async function basesOf(tx: IDBTransaction, ns: string, old: string | undefined, 
   const recs = (await req(tx.objectStore("outbox").index("byIdent").getAll([ns, id]))) as OutboxRecord[];
   for (const r of recs.sort((a, b) => a.dseq - b.dseq)) if (editsBytes(r.op)) bases = withBase(withBase(bases, r.op.base), r.op.sha256);
   const st = stateOf(await pendingOf(tx, id), ns), { unsent, held, successor } = st;
+  const edit = recs.filter((r) => editsBytes(r.op)).at(-1);
+  if (now?.sha256 && edit?.op.sha256 === now.sha256 && !held && !successor && (!unsent || unsent.sha256 === now.sha256)) {
+    n.requests++;
+    if ((await req(tx.objectStore("adoptJournal").getKey([now.jp, echoId(edit.dseq)]))) !== undefined) return [];
+  }
   if (unsent) return withBase(bases, unsent.base);
   // (a write an earlier build held: it has no `unsent`, and its records may be gone; made on its successor's base)
   if (held || successor) return withBase(bases, successor?.base);
@@ -343,7 +350,7 @@ async function captureId(tx: IDBTransaction, ns: string, old: string | undefined
     return;
   }
   n.requests++;
-  const rec = await stateRecord(ev, jp, e, n), bases = e.kind === "file" ? await basesOf(tx, ns, old, id, n) : undefined;
+  const rec = await stateRecord(ev, jp, e, n), bases = e.kind === "file" ? await basesOf(tx, ns, old, id, n, { sha256: e.sha256, jp }) : undefined;
   j.put({ ...rec, ...(bases ? { bases } : {}) } satisfies JournalRecord);
   // (its folders, to the root: a folder made or moved here and not yet confirmed is where its entries go)
   if (e.trashed) return;
