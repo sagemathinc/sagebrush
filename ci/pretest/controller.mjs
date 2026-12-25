@@ -68,7 +68,7 @@ export const SPLITS = {
 //  recorded before `since`, for as many runs, and for a timeout no longer than the one here; else the job weighs its
 //  timeout, as any without a median, and the row can go)
 export const ESTIMATES = {
-  "web-hosts": { since: "2026-12-25", timeout_minutes: 20, runs: 1, minutes: 3.5, from: "its five suites, 192 s on 4 CPUs, two at a time, and 1.6 minutes of setup, in web-runner-sync's run of Dec 24" },
+  "web-hosts": { since: "2026-12-25", timeout_minutes: 20, runs: 1, minutes: 9.2, from: "its ten suites, 450 s on 4 CPUs, two at a time (five of them were agents-ui's before), and 1.6 minutes of setup, in web-runner-sync's run of Dec 24" },
 };
 export function estimated(j, { durations = DURATIONS, estimates = ESTIMATES } = {}) {
   const x = Object.hasOwn(estimates, j.name) ? estimates[j.name] : null, last = durations?.window?.last;
