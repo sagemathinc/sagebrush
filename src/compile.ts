@@ -658,7 +658,7 @@ R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: Com
   }
   if (mode === "check" || mode === "check-eval" || mode === "check-single") return null;
   const jsName = `py:<exec-${++execCounter}>`; // no spaces: it may become a //# sourceURL
-  const info: ScriptInfo = { filename, lines: src.split("\n"), lineMap: compiled.lineMap, globals: new WeakRef(ns), sage: copts.sage, stamped: true };
+  const info: ScriptInfo = { filename, lines: src.split("\n"), lineMap: compiled.lineMap, globals: new WeakRef(ns), sage: copts.sage, stamped: true, optimize: copts.optimize, future: copts.future };
   R.scripts.set(jsName, info);
   return pyEntry(runInThisContext(compiled.code, { filename: jsName }), ns, R, frameState, info);
 };

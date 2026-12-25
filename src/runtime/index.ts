@@ -1482,6 +1482,9 @@ export interface ScriptInfo {
   module?: boolean;
   /** Its functions know that they are from it ($src): it is not searched for one that does not. */
   stamped?: boolean;
+  /** what compile() was given: what optimize leaves out of the code (an assert) is no part of its functions */
+  optimize?: number;
+  future?: boolean;
 }
 // (a script registered while a fake-globals run is running, exec/eval code with its globals: one of the run's,
 // fakeScript)

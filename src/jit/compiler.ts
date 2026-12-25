@@ -37,7 +37,7 @@ function definition(f: any) {
     if (!f.$src && (info.stamped || info.globals?.deref() !== f.$globals)) continue;
     let entry = parsed.get(info);
     if (!entry) {
-      const mod = parse(info.lines.join("\n"), info.filename, "exec", { sage: info.sage });
+      const mod = parse(info.lines.join("\n"), info.filename, "exec", { sage: info.sage, optimize: info.optimize, future: info.future });
       entry = { mod, scope: analyze(mod) };
       parsed.set(info, entry);
     }
@@ -53,11 +53,8 @@ function definition(f: any) {
 /** The function's own lines, for a report. */
 export function sourceOf(d: Dispatcher): string | null {
   try {
-    const { def, lines } = definition(d.py), rest = lines.slice(def.line);
-    // (to the next line that is not further in than the `def`)
-    const indent = (l: string) => /^\s*/.exec(l)![0].length, own = indent(lines[def.line - 1]);
-    const end = rest.findIndex(l => /^\s*[^\s#)]/.test(l) && indent(l) <= own);
-    return [lines[def.line - 1], ...(end < 0 ? rest : rest.slice(0, end))].join("\n").trimEnd();
+    const { def, lines } = definition(d.py);
+    return lines.slice(def.line - 1, def.end).join("\n").trimEnd();
   } catch { return null; }
 }
 
@@ -86,7 +83,8 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
   if (old && (holds(old) || (old.again ?? 0) >= 20)) return old;
   const guards: Guard[] = [], spec: Spec = { types, guards, again: old?.code ? (old.again ?? 0) + 1 : old?.again };
   const dependencies: Guard[] = [], used: (() => NDArray)[] = [];
-  const g = d.py.$globals;
+  // (not an exec's own locals, which its functions do not see)
+  const g = Obj.realGlobals(d.py.$globals);
   function resolve(e: Expr, guard: boolean): Binding {
     let get: () => any;
     if (e.k === "Name") {

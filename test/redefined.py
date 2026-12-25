@@ -78,6 +78,33 @@ cell("exec('''" + body(22) + "''')"); show("exec in a cell")
 cell("ns = dict(globals()); exec('''" + body(23) + "''', ns); f = ns['f']"); show("exec with its own globals")
 c = compile(body(24), "<c>", "exec"); exec(c); exec(c); show("one code object, twice")
 cell("\n".join(body(25 + i) for i in range(3))); show("three in one cell")
+# (an exec with its own locals: the functions it defines read the globals, whatever the locals hold)
+MARK = "@njit\n" if mode != "unmarked" else "#\n"
+def ran(name, h, *more):
+    # (as `show`, for a function of another name)
+    if mode == "unmarked": made.append(h)
+    b, was = np.ones(5000), compiled()
+    r = {float(h(b)) / 5000 for k in range(3)}
+    print(name, *more, *sorted(r), b[0], compiled() > was, sep="|")
+n, own = 28, {"n": 5}
+exec(MARK + "def k(a):\n    s = 0\n    for x in a: s += n\n    return s\n", globals(), own); ran("exec with its own locals", own["k"])
+def inside():
+    n = 7
+    ns = dict(locals())
+    exec(MARK + "def k(a):\n    s = 0\n    for x in a: s += n\n    return s\n", globals(), ns)
+    return ns["k"]
+ran("exec with a function's locals", inside())
+cell("\n" + body(29)); own = {"f": f}
+cell("if len(a):\n    " + body(30, "    "))
+exec("if True:\n    " + MARK + "    def k(a):\n        for i in range(1): y = f(a)\n        return y\n", globals(), own); ran("a caller with an earlier one in its locals", own["k"])
+@njit
+def touch(a):
+    a[0] += 1
+    return True
+for level in (0, 1, 2):
+    cell("\n" + body(100))
+    exec(compile("\n" + MARK + "def f(a):\n    assert touch(a)\n    s = 0\n    for x in a: s += 31\n    return s\n", "<cell>", "exec", optimize=level))
+    ran("compile's optimize", f, level)
 def two(n): cell("if len(a):\n    " + body(n, "    ")); return f
 x, y = two(30), two(31); f = x; show("both alive, the first"); f = y; show("both alive, the second")
 with tempfile.TemporaryDirectory() as d:
