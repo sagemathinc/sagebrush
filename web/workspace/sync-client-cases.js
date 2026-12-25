@@ -9238,7 +9238,7 @@ async function sealedRebuildLess() {
     await wa.create("/s.txt", { content: "old" });
     check(await until(async () => (await contentOf(wb, "/s.txt")) === "old", 15_000), `${tag}: (its first contents there)`);
     await wa.write("/s.txt", "new");
-    check(await until(async () => (await settled(wa, a)) && (await contentOf(wb, "/s.txt")) === "new", 15_000), `${tag}: (its newer ones)`);
+    check(await until(async () => (await settled(wa, a)) && (await contentOf(wb, "/s.txt")) === "new" && a.debug().cursor === b.debug().cursor, 15_000), `${tag}: (its newer ones, and both have read them)`);
     const ns = nsOf(a), pull = `sync:${ns}:sealedPull`, prev = `sync:${ns}:sealedPrev`;
     const gen = async () => (await metaGet(wa.ws, `sync:${ns}:indexGen`)) ?? 0;
     const both = async () => (await settled(wa, a)) && (await settled(wb, b)) && a.debug().cursor === b.debug().cursor;
