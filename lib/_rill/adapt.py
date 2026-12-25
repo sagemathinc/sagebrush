@@ -249,12 +249,12 @@ def run_method(joined, sess, call, args):
     return run_matched(joined, sess, call, [(name, v) for (name, _), (_, v) in zip(given, args)])
 
 
-def run_matched(joined, sess, call, args):
+def run_matched(joined, sess, call, args, written=None):
     """The value of a part's function or method for arguments as a call gives them (a replacement's, a method's), which
-    it matches first."""
+    it matches first.  written: the call with an expression for each of args, for what an error says of them."""
     sig = spec(joined).signature
     if sig is not None:
-        plan = match(Lang(call.fn, args), sig, joined.name)
+        plan = match(written or Lang(call.fn, args), sig, joined.name)
         given = {name for name in plan if name is not None}
         for name in getattr(sig, "required", ()):
             if name not in given:

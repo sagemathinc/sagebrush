@@ -1124,10 +1124,9 @@ class Session:
                 what, k = st["cur"]
                 lv, objs = st["levels"][k], st["objs"]
                 if what == "get":
-                    objs[k - 1] = self._replacing(self.function(lv.fn.name, e), lv.fn.name, e,
-                                                  [(None, objs[k])] + st["args"])
+                    objs[k - 1] = self._replacing(self.function(lv.fn.name, e), lv, e, [(None, objs[k])] + st["args"])
                 else:
-                    st["new"] = self._replacing(st["setters"][k], lv.fn.name + "<-", e,
+                    st["new"] = self._replacing(st["setters"][k], lv, e,
                                                 [(None, objs[k])] + st["args"] + [("value", st["new"])])
                 st["cur"] = None
             if not st["steps"]:
@@ -1145,11 +1144,12 @@ class Session:
             st["pending"] = list(range(1, len(st["levels"][k].args)))
             st["args"] = []
 
-    def _replacing(self, f, name, e, args):
-        """One step of a replacement: f, the function `name`, applied to the arguments as they are written."""
+    def _replacing(self, f, target, e, args):
+        """One step of a replacement: f, the function that reads or sets target, applied to the arguments as they are
+        written."""
         if getattr(f, "joined", False) or self.s3_methods:
             from .dispatch import replacing
-            return replacing(self, f, name, e, args)
+            return replacing(self, f, target, e, args)
         return self._apply(f, e, args)
 
     def _repl_next(self, st):

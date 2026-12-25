@@ -53,14 +53,20 @@ def part_method(sess, generic, value):
     return f if getattr(f, "joined", False) else None
 
 
-def replacing(sess, f, name, e, args):
-    """One step of a replacement (eval.Session._replacing): a part's method for it, or f, whose arguments a part's
+def replacing(sess, f, target, e, args):
+    """One step of the replacement e (eval.Session._replacing): a part's method for it, or f, whose arguments a part's
     function matches to its formals itself; else f as any builtin."""
+    setting = len(args) > len(target.args)
+    name = target.fn.name + "<-" * setting
     f = part_method(sess, name, args[0][1]) or f
-    if getattr(f, "joined", False):
-        from .adapt import run_matched
-        return run_matched(f, sess, e, args)
-    return sess._apply(f, e, args)
+    if not getattr(f, "joined", False):
+        return sess._apply(f, e, args)
+    from .adapt import Primitive, run_matched, spec
+    written = None
+    if not isinstance(spec(f).signature, Primitive):
+        # (the call R makes of it, R Language Definition, 3.4.4: `f<-`(`*tmp*`, i, value = 1))
+        e = written = Lang(sym(name), [(None, sym("*tmp*"))] + target.args[1:] + args[-1:] * setting)
+    return run_matched(f, sess, e, args, written)
 
 
 def print_call(sess, call, args):

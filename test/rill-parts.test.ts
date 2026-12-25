@@ -62,6 +62,8 @@ const CASES: [string, string][] = [
   // (a replacement function, and a method of one)
   ["x <- 1:3; mark(x) <- 'a'; mark(x); mark(x)[2] <- 'z'; mark(x)", "[1] \"a\"\n[1] \"a\" \"a\" \"z\"\n"],
   ["f <- function() { y <- 5; mark(y) <- 'in'; y }; f(); `mark<-`(2, 'c')", "<in: 5>\n<c: 2>\n"],
+  ["x <- 1; mark(x, 3) <- 2", "Error in `mark<-`(`*tmp*`, 3, value = 2) : unused argument (3)\n"],
+  ["x <- NULL; mark(x) <- 1", "Error: Sagebrush's R doesn't support mark<- on this kind of value yet\n"],
   // (S3 methods: printing at the top level, print(), a generic of Rill's own; not visible by name)
   ["x <- 1:3; mark(x) <- 'a'; x; print(x); mark(x) <- 'b'; x; summary(x)", "<a: 1 2 3>\n<a: 1 2 3>\n<a, b: 1 2 3>\n[1] \"a marked integer of 3\"\n"],
   ["exists('print.marked')", "[1] FALSE\n"],

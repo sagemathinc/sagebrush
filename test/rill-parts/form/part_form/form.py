@@ -1,6 +1,6 @@
 """form: the code of a small part."""
-from ...adapt import (EMPTY, Eval, Force, NotSupported, RError, Run, RVector, chr_, dbl, deparse, has_class, int_,
-                      invisible, reserve, to_strings)
+from ...adapt import (EMPTY, Eval, Force, NotSupported, RError, Run, RVector, attr, chr_, dbl, deparse, has_class,
+                      int_, invisible, reserve, to_strings)
 
 
 def clamp(sess, call, args):
@@ -8,7 +8,7 @@ def clamp(sess, call, args):
     x = given["x"]
     if has_class(x, "factor"):
         raise NotSupported("clamp() of a factor")
-    if x.type not in ("integer", "double"):
+    if not isinstance(x, RVector) or x.type not in ("integer", "double"):
         raise RError("'x' must be numeric", call)
     lo = given["lo"].data[0] if "lo" in given else float("-inf")
     hi = given["hi"].data[0] if "hi" in given else float("inf")
@@ -38,12 +38,14 @@ def twice(sess, call, args):
 
 
 def mark(sess, call, args):
-    return (args[0][1].attrs or {}).get("mark") or chr_([None])
+    return attr(args[0][1], "mark") or chr_([None])
 
 
 def set_mark(sess, call, args):
     given = dict(args)
     x = given["x"]
+    if not isinstance(x, RVector):
+        raise NotSupported("mark<- on this kind of value")
     return RVector(x.type, x.data, {**(x.attrs or {}), "mark": given["value"], "class": chr_(["marked"])})
 
 
