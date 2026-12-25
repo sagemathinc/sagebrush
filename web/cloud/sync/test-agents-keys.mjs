@@ -226,9 +226,11 @@ try {
   ok(await menu(a, "Browsers and recovery…"), "a: the account's menu has the list of browsers");
   await a.until(`(${DLG}?.querySelectorAll(".mfk-row").length ?? 0) === 2`, 30000);
   const rows = await a.ev(`[...${DLG}.querySelectorAll(".mfk-row")].map((r) => r.innerText.replace(/\\s+/g, " "))`);
-  ok(/this browser/.test(rows[0]) && !/Remove/.test(rows[0]) && /Remove/.test(rows[1]) && rows.every((r) => /added .*20\d\d/.test(r)), "a: both browsers, each with its date; the other can be removed", rows);
+  ok(/this browser/.test(rows[0]) && !/Remove/.test(rows[0]) && /Remove/.test(rows[1]) && rows.every((r) => /added .*20\d\d.*\d:\d\d/.test(r)), "a: both browsers, each with when it was added, to the minute; the other can be removed", rows);
   await press(a, "Remove");
   await a.until(`/^Remove “/.test(${DLG}?.querySelector("h3")?.textContent ?? "")`);
+  const which = (await text(a)).replace(/\s+/g, " "), added = /added (.*\d:\d\d)/.exec(rows[1])?.[1];
+  ok(!!added && which.includes(`Added ${added}`), "a: …and which one it is, again, before it is removed", { which, added });
   await press(a, "Remove");
   await has(a, "Keep this page open until removing the browser is finished", 40000);
   ok(await a.ev(`!window.dispatchEvent(new Event("beforeunload", { cancelable: true }))`), "a: a removal whose last step fails asks to keep the page open, and the browser asks too if it's closed");
@@ -458,6 +460,8 @@ try {
   const back = [await waits(c), await unsaid(c)];
   ok(back[0].cloud && back[0].first === null && /not syncing yet/.test(back[0].place?.text) && back[1] === 1, "c: the page reloaded before it was said, its localStorage full: asked again, nothing opened or sent", back);
   await c.ev(`(Object.keys(localStorage).filter((k) => k.startsWith("full-")).forEach((k) => localStorage.removeItem(k)), true)`);
+  const dated = await c.ev(`[...${DLG}.querySelectorAll(".mfk-tick")].map((x) => x.innerText.replace(/\\s+/g, " "))`);
+  ok(dated.length > 0 && dated.every((x) => /added .*20\d\d.*\d:\d\d/.test(x)) && /This browser stays/.test(await text(c)), "c: each of the others with when it was added, to the minute; and that this browser isn't one of them", dated);
   await c.ev(`(${DLG}.querySelectorAll("input[type=checkbox]").forEach((x) => { x.checked = true; }), true)`);
   origins[2].refuse((method, url) => method === "PUT" && url.includes("/volume-key/"));
   await press(c, "Remove the ticked ones");

@@ -439,8 +439,8 @@ export class KeysUI {
         listed = true;
         if (!others.length) return asked;
         const ticks = others.map((d) => ({ d, box: h("input", { type: "checkbox", checked: picked && !keep.has(d.device.id) }) as HTMLInputElement }));
-        const list = h("div", { className: "mfk-list" }, ...ticks.map(({ d, box }) => h("label", { className: "mfk-tick" }, box, h("span", {}, h("b", { textContent: d.device.name }), " ", h("small", { textContent: when(d.at) })))));
-        const did = await b.ask([p("Remove the ones you lost. They can't open your files any more."), list, ...(waits ? [p(FINISHER, "mfk-bad")] : []), ...(why ? [p(why, "mfk-bad")] : [])], [{ label: "Keep all" }, { label: "Remove the ticked ones", primary: true }], { escape: false });
+        const list = h("div", { className: "mfk-list" }, ...ticks.map(({ d, box }) => h("label", { className: "mfk-tick" }, box, h("span", {}, h("b", { textContent: d.device.name }), " ", h("small", { textContent: about(d) })))));
+        const did = await b.ask([p("Remove the ones you lost. They can't open your files any more. This browser stays."), list, ...(waits ? [p(FINISHER, "mfk-bad")] : []), ...(why ? [p(why, "mfk-bad")] : [])], [{ label: "Keep all" }, { label: "Remove the ticked ones", primary: true }], { escape: false });
         if (did === "Keep all") return asked;
         picked = true;
         for (const t of ticks) if (t.box.checked) keep.delete(t.d.device.id); else keep.add(t.d.device.id);
@@ -638,19 +638,19 @@ export class KeysUI {
         b.name("Your browsers");
         b.say([p("Looking…")], [{ label: "Close", run: () => b.close() }]);
         const all = await d.devices();
-        let pick: { id: string; name: string } | null = null;
+        let pick: { id: string; name: string; about: string } | null = null;
         const next = await new Promise<string>((done, no) => {
           const rows = all.map((x) => h("div", { className: "mfk-row" }, h("b", { textContent: x.device.name }),
-            h("small", { textContent: [x.current ? "this browser" : x.device.kind === "cli" ? "command line" : x.device.kind === "provisioned" ? "machine" : "", when(x.at)].filter(Boolean).join(" · ") }),
-            ...(x.current ? [] : [h("button", { type: "button", textContent: "Remove", ariaLabel: `Remove ${x.device.name}`, onclick: () => { pick = x.device; done("Remove"); } })])));
+            h("small", { textContent: about(x) }),
+            ...(x.current ? [] : [h("button", { type: "button", textContent: "Remove", ariaLabel: `Remove ${x.device.name}, ${about(x)}`, onclick: () => { pick = { id: x.device.id, name: x.device.name, about: about(x) }; done("Remove"); } })])));
           b.ask([p("These can open your files."), h("div", { className: "mfk-list" }, ...rows), ...(said ? [p(said)] : [])], [{ label: "New recovery code" }, { label: "Close", primary: true }]).then(done, no);
         });
         said = "";
         if (next === "Close") return;
         if (next === "New recovery code") return await this.replaceCode(b, d);
-        const x = pick! as { id: string; name: string };
+        const x = pick! as { id: string; name: string; about: string };
         b.name(`Remove “${x.name}”?`);
-        if ((await b.ask([p("It can't open your files any more. If it's opened again, it deletes its copies of what is in Cloud. What somebody took from it before stays theirs."), ...(this.keys.unfinished === "unseen" ? [p("It may be the one that has to finish removing another: without it, your files can only be looked at and copied.", "mfk-bad")] : [])], [{ label: "Keep it" }, { label: "Remove", primary: true }])) === "Keep it") continue;
+        if ((await b.ask([...(x.about ? [p(`${x.about[0].toUpperCase()}${x.about.slice(1)}.`)] : []), p("It can't open your files any more. If it's opened again, it deletes its copies of what is in Cloud. What somebody took from it before stays theirs."), ...(this.keys.unfinished === "unseen" ? [p("It may be the one that has to finish removing another: without it, your files can only be looked at and copied.", "mfk-bad")] : [])], [{ label: "Keep it" }, { label: "Remove", primary: true }])) === "Keep it") continue;
         await b.signedIn("Removing it…", () => this.drop(d, x.id));
         await this.lastStep(b);
         said = this.keys.unfinished ? `Removed “${x.name}”, but it isn't finished yet: a new browser can't open your files until it is. It's tried again by itself.` : `Removed “${x.name}”.`;
@@ -800,7 +800,7 @@ export class KeysUI {
     const all = await Promise.race([d ? d.devices() : null, new Promise<null>((r) => setTimeout(() => r(null), KEYS_UI.listMs))]).catch(() => null);
     const others = all?.filter((x) => !x.current && x.device.kind === "browser");
     const list = others?.length ? [p("Then only your recovery code opens your files, or a browser you approved and didn't forget:"),
-      h("div", { className: "mfk-list" }, ...others.map((x) => h("div", { className: "mfk-row" }, h("b", { textContent: x.device.name }), h("small", { textContent: when(x.at) }))))]
+      h("div", { className: "mfk-list" }, ...others.map((x) => h("div", { className: "mfk-row" }, h("b", { textContent: x.device.name }), h("small", { textContent: about(x) }))))]
       : [p(others ? "No other browser can open your files. Then only your recovery code can." : "Which other browsers can open your files isn't known now. Without one, only your recovery code can.")];
     // (nor is a code taken for saved because nothing here says that it wasn't: one shown in another browser, say)
     const lost = d?.recoverySaved ? [] : [p(`${d?.recoveryUnconfirmed ? "You haven't saved a recovery code." : "This browser doesn't know whether you saved your recovery code."}${others?.length ? "" : " Get a new one here first: without one, nobody could open your files any more."}`, "mfk-bad")];
@@ -832,7 +832,12 @@ function printSheet(s: Sheet) {
 
 /** Some paths, one a line. */
 const names = (paths: string[]) => [h("div", { className: "mfk-list" }, ...paths.map((x) => h("div", { className: "mfk-row", textContent: x.replace(/^\//, "") })))];
-const when = (at: number | null) => (at === null ? "" : "added " + new Date(at).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }));
+/** What tells a device in a list from another of its name (two of one kind on one system are both "Chrome on Linux"): this
+ *  one or not a browser, and when it was added, to the minute. */
+const about = (x: { device: { kind: string }; current: boolean; at: number | null }) => [
+  x.current ? "this browser" : x.device.kind === "cli" ? "command line" : x.device.kind === "provisioned" ? "machine" : "",
+  x.at === null ? "" : "added " + new Date(x.at).toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }),
+].filter(Boolean).join(" · ");
 /** what this tab asked already by itself */
 const ASKED = "sagebrush-myfiles-asked:";
 const OFF = "sagebrush-myfiles-notme";
