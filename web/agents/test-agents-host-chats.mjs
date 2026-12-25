@@ -445,8 +445,12 @@ try {
   // (the host's page open over it: it names the host)
   await ev(`(document.querySelector("#threads .thost .thost-name").click(), true)`);
   ok("HC-page-open", await seen(`!!document.querySelector("dialog.host-page-dlg[open]")`, 3000), "(the host's page, opened)", await ev(`document.querySelector("#threads .thost")?.outerHTML.slice(0, 400)`));
+  // (…and ＋ New chat's menu, which names it too)
+  await ev(`(document.querySelector("#new").click(), true)`);
+  const menuHad = await seen(`/On lab box/.test(${text(".new-menu")})`, 3000);
   await ev(`(localStorage.removeItem("sb-hosts-v1"), new BroadcastChannel("sagebrush-hosts-forget").postMessage("forget"), true)`);
   ok("HC-signed-out", had > 0 && await seen(`!document.querySelector("#threads .thost") && !/private words/.test(${log}) && !/private words/.test(${side})`, 5000), "a sign-out in another tab: the host's section and its chat shown here go", { had, log: await ev(log), side: await ev(side) });
+  ok("HC-menu-gone", menuHad && await seen(`!/lab box/.test(${text(".new-menu")}) && /In this browser/.test(${text(".new-menu")})`, 2000), "…its line in ＋ New chat's menu, open then; the others stay", await ev(text(".new-menu")));
   ok("HC-page-gone", await seen(`!document.querySelector("dialog.host-page-dlg")`, 2000), "…and the host's page, open then");
   await sleep(1500);
   ok("HC-copies-gone", (await ev(copies)) === 0 && (await ev(`localStorage.getItem("sb-host-chat-lists-v1") ?? "{}"`)) === "{}", "…and so do this browser's copies of its chats", { n: await ev(copies), lists: await ev(`localStorage.getItem("sb-host-chat-lists-v1")`) });
