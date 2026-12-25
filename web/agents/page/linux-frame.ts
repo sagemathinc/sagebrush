@@ -26,6 +26,8 @@ export type LinuxAgents = {
   setPreamble(chat: string, log: string): void;
   /** the chats with an in-tab turn running now (the reload guard) */
   running(): string[];
+  /** no longer offered: the frame, its button and its menus go; a turn of its ends */
+  close(): void;
 };
 export type LinuxFrameDeps = {
   /** the Linux origin, exactly */
@@ -296,5 +298,12 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       putChat(id, c);
     },
     running: busy,
+    close() {
+      host?.close(); host = null;
+      panel?.remove(); panel = null;
+      termBtn.remove();
+      const box = document.getElementById("agent-opts");
+      if (box) { box.replaceChildren(); box.hidden = true; }
+    },
   };
 }

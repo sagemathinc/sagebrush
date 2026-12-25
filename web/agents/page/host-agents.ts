@@ -35,7 +35,7 @@ import { current, save, session, state } from "./session";
 import { before, draftsPending, dropDraft, dropOwnEarly, earlyDrafts, holdNew, left as closed, notOpened, openedDraft, page, putDraft, readDrafts, setUnlisted, setUnsent, showDraft, typedAt, unsentIn, wordsKept } from "./drafts";
 import { listPlace, renderSidebar } from "./sidebar";
 import { answersIn, bar, forgetAnswers, mountQuestions, openOf, show as showQuestions, sync as syncQuestions } from "./questions";
-import { delegateUi, draftOf, editor, openArtifact, setHostAgents, setOpenArtifact } from "./state";
+import { LINUX_PROTO, delegateUi, draftOf, editor, openArtifact, setHostAgents, setOpenArtifact } from "./state";
 import { renderHeader } from "./header";
 import { openHostShell } from "./host-term";
 import { uiNext } from "./ui-flag";
@@ -1096,7 +1096,7 @@ export function newChatMenu(anchor: HTMLElement, here: () => void): boolean {
   hosts();
   for (let i = 0; i < unknown; i++) { item("…", "Looking up your computers", () => {}); (menu.lastElementChild as HTMLButtonElement).disabled = true; }
   const none = [...menu.children];
-  item("In this browser", "Claude, Codex or an open model in this tab, while it's open", here);
+  item("In this browser", LINUX_PROTO ? "Claude, Codex or an open model in this tab, while it's open" : "An open model in this tab, while it's open", here);
   item("Add a host…", RELEASE ? "One line to run on it" : "How to pair one", openHostsDialog);
   if (d) { d.append(menu, el("div", { className: "row" }, el("button", { type: "button", textContent: "Cancel", onclick: () => d.close() }))); d.showModal(); }
   else anchor.after(menu);

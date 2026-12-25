@@ -14,6 +14,8 @@
 // RELAY_HMAC base64-decoded: 32 random bytes, a secret set on the Worker by hand from the relay's own copy, never in this
 // repository or a deploy's secrets file. The relay checks it once, when its WebSocket opens.
 //
+// GET /api/relay/token, from this site: {"may": true or false}, whether that rule lets this account have one.
+//
 // Nothing is logged. The answer is never cached.
 //
 // Production (./prod.ts) answers the same route by another rule, and is off until its settings exist:
@@ -115,6 +117,13 @@ export async function handleRelayToken(req: Request, env: RelayTokenEnv, ctx?: C
   } : {};
   if (req.method === "OPTIONS") {
     return linux ? no(204, { ...cors, "access-control-allow-methods": "POST", "access-control-allow-headers": "content-type", "access-control-max-age": "600" }) : no(403);
+  }
+  // (GET, the Agents page's own: may this account use it? No token is made. A browser sends no Origin with it)
+  if (req.method === "GET" && (origin === null || origin === url.origin)) {
+    const from = req.headers.get("sec-fetch-site");
+    if (from !== null && from !== "same-origin") return no(403);
+    const who = await relayAccess(req, env, ctx, deps);
+    return Response.json({ may: typeof who !== "number" && who.id !== "proto" }, { headers: { "cache-control": "no-store" } });
   }
   if (req.method !== "POST") return no(405, { ...cors, allow: "POST" });
   if (!linux && origin !== url.origin) return no(403);

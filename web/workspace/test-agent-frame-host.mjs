@@ -519,14 +519,15 @@ ok(cleanResult({ content: [] }).content[0].text === "no answer" && cleanResult({
 
 // ---- where the frame comes from: a fixed map; the page's frame-src
 {
-  ok(JSON.stringify(LINUX_FRAME_ORIGIN) === JSON.stringify({ "https://dev.sagebrush.space": "https://linux-dev.sagebrush.space" }) && Object.values(LINUX_FRAME_ORIGIN).every((o) => LINUX_FRAME_ORIGINS.includes(o)), "the Linux origin: DEV's app frames DEV's Linux origin, which the Agents page's frame-src names; nothing else");
+  ok(JSON.stringify(LINUX_FRAME_ORIGIN) === JSON.stringify({ "https://dev.sagebrush.space": "https://linux-dev.sagebrush.space", "https://sagebrush.space": "https://linux.sagebrush.space" }) && JSON.stringify(Object.values(LINUX_FRAME_ORIGIN)) === JSON.stringify(LINUX_FRAME_ORIGINS), "the Linux origin: DEV's app frames DEV's, production's frames production's, and the Agents page's frame-src names those two; nothing else");
   const at = (u) => { const x = new URL(u); return { origin: x.origin, hostname: x.hostname }; };
   ok(linuxOriginFor(at("https://dev.sagebrush.space/agents/"), null) === LINUX && linuxOriginFor(at("https://dev.sagebrush.space/agents/"), "http://localhost:9") === LINUX, "DEV: its Linux origin, whatever localStorage says");
-  ok(linuxOriginFor(at("https://sagebrush.space/agents/"), "https://linux-dev.sagebrush.space") === null && linuxOriginFor(at("https://sagebrush.space/agents/"), "http://localhost:9") === null, "PROD (and any other hosted origin): none, whatever localStorage says");
+  ok([null, "https://linux-dev.sagebrush.space", "http://localhost:9"].every((s) => linuxOriginFor(at("https://sagebrush.space/agents/"), s) === "https://linux.sagebrush.space"), "production: its own Linux origin, whatever localStorage says");
+  ok(["https://preview.sagebrush.space", "https://www.sagebrush.space", "http://sagebrush.space", "https://sagebrush.space.evil.example"].every((o) => [null, "https://linux.sagebrush.space", "http://localhost:9"].every((s) => linuxOriginFor(at(o + "/agents/"), s) === null)), "any other hosted origin: none, whatever localStorage says");
   ok(linuxOriginFor(at("http://localhost:5000/agents/"), "http://localhost:5001") === "http://localhost:5001" && linuxOriginFor(at("http://127.0.0.1:5000/agents/"), "http://127.0.0.1:5001") === "http://127.0.0.1:5001", "a loopback page: a loopback Linux origin from localStorage (a developer's server, the tests)");
   ok([["http://localhost:5000/", "https://evil.example"], ["http://localhost:5000/", "http://localhost:5000"], ["http://localhost:5000/", "http://localhost:5001/x"], ["http://localhost:5000/", "*"], ["http://localhost:5000/", "http://evil.localhost:1"]].every(([p, s]) => linuxOriginFor(at(p), s) === null), "  ...never another site, the page's own origin, a path, a wildcard or a subdomain");
   const p = agentsPagePolicy(["'sha256-x'"]);
-  ok(/(^|; )frame-src 'self' https:\/\/linux-dev\.sagebrush\.space(;|$)/.test(p) && p.replace(/frame-src [^;]*/, "") === machinePagePolicy(["'sha256-x'"], "'none'").replace(/frame-src [^;]*/, ""), "the Agents page's policy: frame-src 'self' and the Linux origin exactly; everything else the machine page's, framed by none", p);
+  ok(/(^|; )frame-src 'self' https:\/\/linux-dev\.sagebrush\.space https:\/\/linux\.sagebrush\.space(;|$)/.test(p) && p.replace(/frame-src [^;]*/, "") === machinePagePolicy(["'sha256-x'"], "'none'").replace(/frame-src [^;]*/, ""), "the Agents page's policy: frame-src 'self' and the two Linux origins exactly; everything else the machine page's, framed by none", p);
 }
 
 

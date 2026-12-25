@@ -13,8 +13,8 @@
 // context clear kept across reloads until the frame has it; >_ shows the panel; the reload guard.
 // Pictures: read on a PNG, JPEG, GIF, WebP (drawn for real: scaled, its first frame, a photo's place dropped) and on what
 // can't be one; a message's pictures sent with its turn and its steer to a frame that takes them, and to an older one said.
-// The page's CSP admits only https://linux-dev.sagebrush.space in frame-src (test-agent-frame-host.mjs checks that), so
-// this test bypasses CSP to frame its loopback stand-in.
+// The page's CSP admits only the two deployments' Linux origins in frame-src (test-agent-frame-host.mjs checks that), so
+// this test bypasses CSP to frame its loopback stand-in. Who is offered any of it: test-agents-linux-offer.mjs.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=/usr/bin/chromium bun web/agents/test-agents-linux-frame.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -107,7 +107,7 @@ try {
   const url = `${APP}/agents/?speed=20&ui=next&chat`;
   await send("Page.navigate", { url });
   await until(`location.origin === ${JSON.stringify(APP)} && document.readyState === 'complete'`);
-  await ev(`(async () => { localStorage.clear(); for (const d of (await indexedDB.databases?.()) ?? []) await new Promise((r) => { const q = indexedDB.deleteDatabase(d.name); q.onsuccess = q.onerror = q.onblocked = () => r(); }); localStorage.setItem("lp-proto", "1"); localStorage.setItem("lp-linux-origin", ${JSON.stringify(LINUX)}); })()`);
+  await ev(`(async () => { localStorage.clear(); for (const d of (await indexedDB.databases?.()) ?? []) await new Promise((r) => { const q = indexedDB.deleteDatabase(d.name); q.onsuccess = q.onerror = q.onblocked = () => r(); }); localStorage.setItem("lp-linux-origin", ${JSON.stringify(LINUX)}); })()`);
   await send("Page.navigate", { url });
   await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`, 30000);
   const REG = `globalThis[Symbol.for('sagebrush.file-locations.v1')].registered.get('browser')`;
