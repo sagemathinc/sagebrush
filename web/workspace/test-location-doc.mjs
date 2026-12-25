@@ -1028,5 +1028,37 @@ for (const gone of [false, true]) {
   }
 }
 
+// a file grown too large to be given whole: said so, never as a place that can't be reached; shown again once it's
+// smaller; text that isn't saved stays, and is asked about
+{
+  const grow = (L) => { const read = L.read; L.read = async () => { throw Object.assign(new Error("too large to open here (70 MB)"), { code: "too_large" }); }; return () => { L.read = read; }; };
+  const L = stand({ "/big.txt": "small" });
+  const { d, shown } = open(L, "/big.txt");
+  await until(() => d.state().kind === "clean");
+  let shrink = grow(L);
+  await L.theirs("/big.txt", "larger"); await sleep(20);
+  ok(d.state().kind === "gone" && d.state().large && !d.holds() && !d.unsaved(), "an open file grown too large: said to be too large", d.state());
+  await d.reload(); await d.retry();
+  ok(d.state().kind === "gone" && d.state().large, "\u2026and after Reload too", d.state());
+  shrink(); await L.theirs("/big.txt", "small again");
+  ok(await until(() => d.state().kind === "clean") && shown.at(-1) === "small again", "\u2026smaller again: shown", d.state());
+  d.edit("mine"); shrink = grow(L); L.quiet = true; await L.theirs("/big.txt", "larger"); L.quiet = false;
+  await d.reload();
+  ok(d.state().kind === "gone" && d.state().large && !d.unsaved(), "Reload, the edits dropped by the person's choice: too large", d.state());
+  shrink(); await L.theirs("/big.txt", "small"); await until(() => d.state().kind === "clean");
+  d.edit("mine"); shrink = grow(L); await L.theirs("/big.txt", "larger"); await sleep(20);
+  ok(d.state().kind === "conflict" && d.text() === "mine" && d.fileText() === "mine", "with text that isn't saved: asked, the text kept", { st: d.state(), text: d.text() });
+  await d.keepMine();
+  ok(d.state().kind === "conflict" && d.text() === "mine" && /too large/.test(d.failedChoice ?? "") && L.now("/big.txt") === "larger", "\u2026Keep mine: not written over what can't be read, said why, the text still here", { st: d.state(), why: d.failedChoice });
+  await d.reloadTheirs();
+  ok(d.state().kind === "gone" && d.state().large && !d.unsaved(), "\u2026Reload theirs: too large", d.state());
+  d.dispose();
+  const L2 = stand({ "/k.txt": "larger" }); grow(L2);
+  const { d: d2 } = open(L2, "/k.txt");
+  await d2.restore("kept", "old");
+  ok(d2.state().kind === "conflict" && d2.text() === "kept" && d2.unsaved(), "text kept over a reload of the page, the file too large since: asked, never can't be reached", d2.state());
+  d2.dispose();
+}
+
 console.log(fails ? `${fails} of ${checks} FAILED` : `all ${checks} passed`);
 process.exit(fails ? 1 : 0);
