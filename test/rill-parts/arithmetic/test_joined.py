@@ -1,0 +1,92 @@
+"""The arithmetic part as Rill calls it: one pair of numbers by the shorter way and by the general one, the operators'
+loops beside the element-wise definition, packed operands, and what isn't a vector (test/rill-part-arithmetic.test.ts)."""
+import itertools
+import math
+import random
+
+from _rill import packed
+from _rill.operators import OPERATORS
+from _rill.parts.arithmetic import vector_ops as V
+from _rill.values import PartNA, cplx_of
+from rill_stub import NULL, BUILTINS, NotSupported, RError, RFunction, RList, RVector, REnvironment, Session, dbl, int_, lgl
+
+count, failed = 0, []
+rnd = random.Random(20261225)
+
+
+def ok(good, what):
+    global count
+    count += 1
+    if not good:
+        failed.append(what)
+
+
+def shown(v):
+    return v.type, [(type(x).__name__, repr(x)) for x in v.data], sorted(v.attrs or {})
+
+
+def outcome(f, *args):
+    sess = Session()
+    try:
+        return shown(f(sess, None, [(None, a) for a in args])), sess.warnings
+    except (RError, NotSupported) as e:
+        return type(e).__name__, str(e)
+
+
+numbers = [0.0, -0.0, 1.0, -1.0, 2.0, 0.5, -2.5, 3.0, 1e308, -1e308, 5e-324, math.inf, -math.inf, math.nan, None, 1 / 3, 2.0 ** 70]
+wholes = [0, 1, -1, 2, 7, -7, 2147483647, -2147483647, None]
+ones = [dbl([x]) for x in numbers] + [int_([x]) for x in wholes] + [lgl([x]) for x in (True, False, None)]
+general = {op: V.arithmetic(op) for op in "+-*/^"}
+general.update((op, V.comparison(op)) for op in V.COMPARISON)
+for op, f in general.items():
+    for a, b in itertools.product(ones, ones):
+        ok(outcome(BUILTINS[op], a, b) == outcome(lambda s, c, args: f(s, c, args), a, b), ("one pair", op, a, b))
+
+# the loops of a vector beside a vector, one number, half a vector, with and without a gap
+many = [rnd.choice(numbers[:13]) if rnd.random() < .3 else rnd.gauss(0, 3) for _ in range(120)]
+whole = [rnd.choice((0, 1, 2, 3, -4, 50000)) for _ in range(120)]
+truth = [rnd.random() < .5 for _ in range(120)]
+hole = [None if rnd.random() < .2 else x for x in many]
+for op, f in general.items():
+    for a, b in itertools.product((dbl(many), dbl(hole), int_(whole), lgl(truth), dbl([2.0]), dbl([1.5]), dbl([0.0]), dbl([-math.inf]), dbl([math.nan]), dbl([None]), int_([3]), int_([None]), dbl(many[:60])), repeat=2):
+        n = max(len(a.data), len(b.data))
+        if n == 1:
+            continue
+        got = BUILTINS[op](Session(), None, [(None, a), (None, b)])
+        # (beside NA, NaN's place isn't one element's own: row 13; the two are told apart in test_vector_ops.py)
+        want = [f(Session(), None, [(None, RVector(a.type, [a.data[i % len(a.data)]])), (None, RVector(b.type, [b.data[i % len(b.data)]]))]).data[0] for i in range(n)]
+        both = [(x is None or x != x) and (y is None or y != y) for x, y in ((a.data[i % len(a.data)], b.data[i % len(b.data)]) for i in range(n))]
+        ok(all(z or repr(x) == repr(y) and type(x) is type(y) for x, y, z in zip(got.data, want, both)), ("loop", op, a.type, len(a.data), b.type, len(b.data)))
+
+# packed operands: the values of lists, and a packed result
+for op in general:
+    for a, b in ((dbl(many), dbl(hole)), (int_(whole), dbl([2.0])), (dbl(hole), int_(whole))):
+        got = OPERATORS[op](Session(), None, [(None, packed.pack(a)), (None, b)])
+        ok(shown(RVector(got.type, list(got.data), got.attrs)) == shown(BUILTINS[op](Session(), None, [(None, a), (None, b)])), ("packed", op))
+        ok(hasattr(got.data, "take"), ("packed result", op))
+
+# a complex number with one missing part (row 71)
+z, missing = cplx_of(None, 2.0), lambda v: (type(v) is PartNA, repr(v))
+ok(missing(BUILTINS["+"](Session(), None, [(None, RVector("complex", [z])), (None, dbl([1.0]))]).data[0]) == (True, repr(z)), "part + 1")
+ok(BUILTINS["=="](Session(), None, [(None, RVector("complex", [z])), (None, dbl([1.0]))]).data == [None], "part == 1")
+
+# what is no vector, beside a factor too: an error or a refusal
+factor = RVector("integer", [1, 2], {"levels": RVector("character", ["a", "b"]), "class": RVector("character", ["factor"])})
+day = RVector("double", [19783.0], {"class": RVector("character", ["Date"])})
+frame = RList([dbl([1.0])], {"names": RVector("character", ["a"]), "class": RVector("character", ["data.frame"]), "row.names": int_([1])})
+values = [NULL, RFunction(), REnvironment(), RList([]), RList([dbl([1.0]), NULL]), factor, day, frame, RVector("character", ["a"]), dbl([]), dbl([1.0]), dbl([1.0, 2.0, 3.0])]
+for op in OPERATORS:
+    run = OPERATORS[op]
+    for a, b in itertools.product(values, repeat=2):
+        from _rill.values import Lang, sym
+        args = [(None, a), (None, b)]
+        try:
+            run(Session(), Lang(sym(op), args), args)
+            ok(True, None)
+        except (RError, NotSupported):
+            ok(True, None)
+        except Exception as e:
+            ok(False, (op, a, b, repr(e)))
+for what in failed[:12]:
+    print("FAILED", str(what)[:300])
+print("the join: %d of %d pass" % (count - len(failed), count))
