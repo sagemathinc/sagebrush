@@ -220,6 +220,12 @@ test("the order in which arguments are evaluated is R's", { timeout: 120000 }, (
   IN_ORDER.forEach(([code, want], i) => assert.equal(printed[i], want.trim(), code));
 });
 
+test("a data frame with a list on its diagonal is refused by print(), not a Python exception", { timeout: 120000 }, () => {
+  const r = rill("x <- `diag<-`(data.frame(a = 1:2, b = 3:4), list(1)); length(x$a); x");
+  assert.equal(r.stdout, "[1] 2\n");
+  assert.match(r.stderr, /doesn't support printing a data frame with a column that is a list yet/);
+});
+
 test("a complex number with NA in one part counts as NA", { timeout: 120000 }, () => {
   const r = rill(`z <- complex(real = NA, imaginary = 1); solve(diag(2) + 0i, c(z, 1)); solve(matrix(c(1i, z, 3, 4), 2), 1:2)\n`);
   assert.deepEqual([r.stdout, r.stderr], [`[1] NA NA

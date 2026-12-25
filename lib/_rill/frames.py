@@ -267,6 +267,8 @@ def _cells(col, opts):
     f = _factors()
     if f.is_factor(col):
         return ["<NA>" if s is None else fmt.escape_string(s, "") for s in f.labels_of(col)]
+    if not isinstance(col, RVector):
+        raise NotSupported("printing a data frame with a column that is a list")
     if col.type == "character":
         return ["<NA>" if s is None else fmt.escape_string(s, "") for s in col.data]
     if _is_date_column(col):
