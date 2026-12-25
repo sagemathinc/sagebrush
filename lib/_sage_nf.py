@@ -2599,31 +2599,7 @@ class NumberFieldElement(_RationalValue):
     numerical_approx = N = n
 
     def __abs__(self):
-        K = self._K
-        if K._n == 2:
-            if K._f[1]**2 > 4*K._f[0]:
-                return -self if self < 0 else self
-            # In Q(sqrt(-d)) both embeddings are conjugate, so the modulus is
-            # the positive square root of the rational norm, whether or not an
-            # embedding is chosen: in Q(sqrt(d)) if it lies there, else symbolic.
-            sa = _sa()
-            a = sa.QQ(self.norm())
-            D = -K.discriminant()
-            d = D if D % 4 else D // 4
-            if d != 1:
-                embedded = K._emb is not None or hasattr(K, "_cyclotomic_order") or self.parent() is not K
-                Q = QuadraticField(d, "sqrt%d" % d, embedding=embedded)
-                for b, u in ((a, Q(1)), (a / d, Q.gen())):
-                    if b.is_square():
-                        return b.sqrt() * u
-            return sa.sqrt(a)
-        if K._emb is not None:
-            import _sage_qqbar as q
-            z = q._embed_nf(K._to_user(self._c), K._chosen_root())
-            if K._real_embedding():
-                return -self if z < 0 else self
-            return abs(z.n(53))
-        return abs(K.embeddings(_sa().CC)[0](self))
+        raise NotImplementedError("to be written")
 
     def _totally_real(self):
         if not any(self._c[1:]):
