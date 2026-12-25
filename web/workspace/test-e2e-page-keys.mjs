@@ -8,7 +8,8 @@
 //   - the Start intent: single-use, bound once, 10 minutes; the auto-sign conditions, in their order; a pending
 //     enrollment that didn't arrive over the H1 channel is never signed (not-h1), and approve() throws for it;
 //   - token_used: the device THIS page's replay shows as auto-signed for that reservation is removed with a new
-//     epoch; a card-approved one, or another reservation's, is left alone.
+//     epoch; a card-approved one, or another reservation's, is left alone;
+//   - several asking for epochs' keys at once: the current wrapper read once, and a slow older keyring holds up nobody.
 //   CHROME=google-chrome node web/workspace/test-e2e-page-keys.mjs
 import { readdirSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -341,6 +342,58 @@ try {
       return { raced, removed: w.removed === target, targetGone: view.device(target)?.removed != null, otherGone: view.device(other)?.removed != null, warned: warned.length };
     })`);
     ok(r.ok?.raced && r.ok?.removed && r.ok?.targetGone && r.ok?.otherGone && r.ok?.warned === 1, "a token_used removal that loses its position to another removal rebases and lands: its target removed, the other removal kept, one warning", r);
+  }
+
+  // ---- an older epoch's keys, whose keyring is slow to come, keep nobody waiting; the current wrapper is read and opened once
+  // for all who ask at the same moment; and an epoch begun meanwhile, here or by another device, spoils neither
+  {
+    const r = await P.ev(`code(async () => {
+      const soon = (p) => Promise.race([p.then((x) => !!x), new Promise((r) => setTimeout(r, 4000, "waits"))]);
+      const spare = async () => addMachine(acct, "gpu-s", { reservation: newId(), instance: null, retire_on: null, approved: "card" });
+      const made = (slow) => { const o = { wrappers: 0, held: 0 }; o.gate = new Promise((r) => { o.go = r; }); o.t = async (m, p, b) => {
+        if (p.includes("/wrapper?")) o.wrappers++;
+        const a = await K.sameOrigin(m, p, b);
+        if (p.includes(slow)) { o.held++; await o.gate; }
+        return a;
+      }; return o; };
+      const held = async (o) => { for (let i = 0; !o.held && i < 100; i++) await new Promise((r) => setTimeout(r, 30)); return o.held > 0; };
+      const out = {};
+      // an old epoch's keyring that doesn't come, the current epoch meanwhile, and a removal here
+      const x = await spare(), a = made("/keyring/"), k = await K.DeviceKeys.load(acct, a.t), n = (await k.chain()).currentEpoch;
+      const old = k.epochKeys(n - 1);
+      out.held = await held(a);
+      out.current = await soon(k.epochKeys(n));
+      out.removed = await soon(k.removeDevice(x).then(() => true));
+      out.next = await soon(k.epochKeys(n + 1));
+      a.go();
+      out.old = await soon(old);
+      // five at once: one wrapper read
+      const b = made("nothing"), k2 = await K.DeviceKeys.load(acct, b.t);
+      out.five = (await Promise.all([n + 1, n + 1, n, n + 1, 0].map((e) => k2.epochKeys(e)))).every(Boolean);
+      out.wrappers = b.wrappers;
+      // a wrapper on its way while another object of the account begins the next epoch
+      const y = await spare(), c = made("/wrapper?"), k3 = await K.DeviceKeys.load(acct, c.t);
+      const was = k3.epochKeys(n + 1);
+      out.held3 = await held(c);
+      await (await K.DeviceKeys.load(acct)).removeDevice(y);
+      out.moved = (await k3.chain(true)).currentEpoch === n + 2;
+      c.go();
+      out.was = await soon(was);
+      out.then = await soon(k3.epochKeys(n + 2));
+      // a read that fails is only that one's: the next asks again
+      let fail = true;
+      const k4 = await K.DeviceKeys.load(acct, async (m, p, b) => { if (fail && p.includes("/wrapper?")) { fail = false; return { status: 503, json: {} }; } return K.sameOrigin(m, p, b); });
+      out.failed = await k4.epochKeys(n + 2);
+      out.after = await soon(k4.epochKeys(n + 2));
+      return out;
+    })`);
+    const o = r.ok ?? {};
+    ok(o.held && o.current === true, "an older epoch's keyring that doesn't come: the current epoch's keys are had meanwhile", r);
+    ok(o.removed === true && o.next === true, "and a device can be removed meanwhile", r);
+    ok(o.old === true, "and the older epoch's keys are right once the keyring comes, with a new epoch begun here since", r);
+    ok(o.five && o.wrappers === 1, "five asking at the same moment: all have their keys, from one read of the wrapper", r);
+    ok(o.held3 && o.moved && o.was === true && o.then === true, "a wrapper on its way while another device's removal begins the next epoch: both epochs' keys are had", r);
+    ok(o.failed === null && o.after === true, "a wrapper that couldn't be read: the next who asks has it", r);
   }
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));

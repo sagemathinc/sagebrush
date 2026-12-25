@@ -30,6 +30,7 @@ check bun $P/auth-signup.ts "$out/auth-signup"
 check bun $P/auth-machine.ts "$out/auth-machine"
 check bun $P/auth-e2e.ts "$out/auth-e2e"
 check bun $P/auth-cli.ts "$out/auth-cli"
+check bun $P/account-delete.ts "$out/account-delete"
 # (sign-in in a real browser: its own forms, its own Origin and cookies)
 check env CHROME=google-chrome bun $P/auth-browser.ts "$out/auth-browser"
 # (the whole site on the portable server: ASSETS against the Miniflare asset worker, the site and files listeners, the

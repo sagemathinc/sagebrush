@@ -6,11 +6,13 @@ reduction), as Sage; and what the polynomial rings ask for rarely: inverses
 modulo a polynomial over Z/n, a modulus given by a constant or a list, and the
 common ring of an evaluation's values and of two lists of variables, and the
 order of polynomials in several variables; the ring where the elements of two
-quotients of R[x] meet, and the ideals of a field."""
+quotients of R[x] meet, the ideals of a field, the roots of a polynomial
+for its fractional powers, and the value of a constant polynomial or fraction."""
 
 from fractions import Fraction as _F
 
-from _sage_frac import FractionFieldElement, PrincipalIdeal, QuotientRing_, _over_zz, _inverse_mod
+from _sage_frac import FractionFieldElement, PrincipalIdeal, QuotientRing_, _over_zz, _inverse_mod, _sa
+from _sage_poly import _RING_ELEMENTS
 
 
 def partial_fraction_decomposition(self):
@@ -117,26 +119,31 @@ def mfraction_reduce(num, den):
     sr = R._base is _sa().SR
     if sr and not num._d:
         return num, R.one()
+    own = _nested(R._base)
+    if own and not own[1] and any(_is_fraction(v) for f in (num, den) for v in f._d.values()):
+        # (the x of QQ[t][x] comes with the coefficient 1/1)
+        A, m = R._base, R._base(1)
+        for f in (num, den):
+            for v in f._d.values():
+                if _is_fraction(v):
+                    m = m.lcm(A(v.denominator()))
+
+        def whole(v):
+            v = v * m
+            return A(v.numerator()) // A(v.denominator()) if _is_fraction(v) else A(v)
+        num, den = (MPolynomial(R, {e: whole(v) for e, v in f._d.items()}) for f in (num, den))
     # (over SR nothing is cancelled, as Sage: t/t stays; the remainders of a
     # gcd need to know which expressions are 0, and may never end)
     g = R.one() if sr else _gcd_shown(num, den)
     if (g != 1) if zz else not g.is_constant():
         num, den = _exact_div(num, g), _exact_div(den, g)
-    own = _nested(R._base)
     if own and not own[1]:
         # (over QQ[t], no field: the coefficients' common divisor too, and only a unit moves up)
-        A, cs = R._base, list(den._d.values()) + list(num._d.values())
-        g, m = A(0), A(1)
-        for v in cs:
-            if _is_fraction(v):  # (the division above leaves c/1)
-                m = m.lcm(A(v.denominator()))
-
-        def whole(v):
-            v = v * m
-            return A(v.numerator()) // A(v.denominator()) if _is_fraction(v) else A(v)
-        for v in cs:
-            g = g.gcd(whole(v))
-        num, den = (MPolynomial(R, {e: whole(v) // g for e, v in f._d.items()}) for f in (num, den))
+        g = R._base(0)
+        for f in (den, num):
+            for v in f._d.values():
+                g = g.gcd(v)
+        num, den = (MPolynomial(R, {e: v // g for e, v in f._d.items()}) for f in (num, den))
     if den.is_constant():
         c = den._leading()[1]
         if c == -1 or not zz and (not own or own[1] or c.degree() == 0 and own[0].base_ring().is_field()):
@@ -615,6 +622,87 @@ class FieldIdeal(PrincipalIdeal):
         """
         f = self._R(f)
         return f - f if self._g else f
+
+
+def _not_a_power(q):
+    return ValueError("not a %d%s power" % (q, "th" if q % 100 in (11, 12, 13) else {1: "st", 2: "nd", 3: "rd"}.get(q % 10, "th")))
+
+
+def _polynomial_root(f, q):
+    """The q-th root of a polynomial over ZZ or QQ (its own nth_root over
+    another ring), ValueError when it is not a q-th power.
+
+    EXAMPLES::
+
+        sage: from _sage_frac_more import _polynomial_root  # sagebrush only
+        sage: R.<x> = QQ[]; _polynomial_root(4*x^2 + 8*x + 4, 2)  # sagebrush only
+        2*x + 2
+    """
+    from _sage_poly import Polynomial
+    if not isinstance(f, Polynomial) or not f:
+        return f.nth_root(q) if f else f
+    QQ = _sa().QQ
+    # (cheap refusals first: the degree and the valuation of a q-th power)
+    c = f.list()
+    low = next(i for i, x in enumerate(c) if x)
+    if (len(c) - 1) % q or low % q:
+        raise _not_a_power(q)
+    a = QQ(c[low])
+    if abs(a) != 1 and q > max(abs(a.numerator()), a.denominator()).bit_length():
+        raise _not_a_power(q)
+    try:
+        root = a.nth_root(q)
+    except ValueError:
+        raise _not_a_power(q) from None
+    P = f.parent().change_ring(QQ)
+    g = P(1)
+    if len(c) - 1 > low:
+        # (x^low apart: the decomposition of a high power of x is slow)
+        for p, e in P(c[low:]).squarefree_decomposition():
+            if e % q:
+                raise _not_a_power(q)
+            g *= p ** (e // q)
+    # (f is the unit c/g^q times g^q.  The lowest coefficient of the root is
+    # the root of f's, the positive one of two, as Sage; its q-th power has
+    # f's lowest coefficient, so it is f)
+    return f.parent()([0] * (low // q) + (g * (root / g[0])).list())
+
+
+def _constant_value(R, x, lift=False):
+    """What ZZ(x) or QQ(x) converts in place of x, an element of one of
+    _RING_ELEMENTS: the value of a constant polynomial or fraction, the lift
+    of a residue into ZZ (into QQ only when lift is true, for a coefficient:
+    QQ(GF(5)(4)) is refused by ruling), an element of GF(q) into ZZ only;
+    Sage's TypeError where there is none."""
+    name = type(x).__name__
+    if name.startswith("IntegerMod"):
+        if R._field and not lift:
+            raise TypeError("unable to convert %s to a rational" % (x,))
+        return int(x._v)
+    if name == "FiniteFieldElement":
+        if R._field:
+            raise TypeError("unable to convert %s to a rational" % (x,))
+        c = list(x._c)
+        if any(c[1:]):
+            raise TypeError("not in prime subfield")
+        return int(c[0]) if c else 0
+    if name in ("FractionFieldElement", "MFraction"):
+        n, d = x._num, x._den
+        for f in (d, n):
+            if (f.degree() if not hasattr(f, "is_constant") else 0 if f.is_constant() else 1) > 0:
+                raise TypeError("%s is not a constant polynomial" % (f,))
+        n, d = (f.constant_coefficient() if hasattr(f, "is_constant") else f[0] for f in (n, d))
+        c = n / d if type(d).__name__ in _RING_ELEMENTS else _sa().QQ(n) / _sa().QQ(d)
+        return _constant_value(R, c, lift and name == "MFraction") if type(c).__name__ in _RING_ELEMENTS else c
+    if name == "MPolynomial":
+        if not x.is_constant():
+            raise TypeError("%s is not a constant polynomial" % (x,))
+        c = x.constant_coefficient()
+    elif x.degree() > 0:
+        raise TypeError("%s is not a constant polynomial" % (x,))
+    else:
+        c = x[0]
+    return _constant_value(R, c, lift) if type(c).__name__ in _RING_ELEMENTS else c
 
 
 # ------------------------------------------------------------------ powers and inverses modulo a polynomial

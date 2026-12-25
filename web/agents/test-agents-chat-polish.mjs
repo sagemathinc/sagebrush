@@ -661,6 +661,22 @@ try {
   await until(`!!document.querySelector('#log .turn-error')`, 10000).catch(() => {});
   ok("CL-classic-error", (await ev(`document.querySelector('#log .turn-error')?.textContent`)) === "Error: No provider", "classic: an open model's error said as before", await ev(`document.querySelector('#log .turn-error')?.textContent`));
   ok("CL-classic-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+  // ---- a message's own lines (two spaces at a line's end are Markdown's line break: one, not two)
+  for (const ui of ["next&chat", "classic"]) {
+    const name = ui.split("&")[0], text = "one\ntwo  \nthree $a\n+b$ x\n\n- four\n  fourth\n- filler\n\nseven<br>\neight\n\nnine\nten\n===\n\n| a |\n|---|\n| b |";
+    const pairs = [["one", "two"], ["two", "three"], ["four", "fourth"], ["seven", "eight"], ["nine", "ten"]];
+    await fresh({ query: `&ui=${ui}`, threads: { current: "l", threads: [{ id: "l", title: "L", applied_seq: 3, artifacts: [], entries: [said("u1", text), { ...ended("T1", "u1", "completed"), parts: [{ kind: "message", id: "m1", revision: 1, truncated: false, text: "five\nsix" }] }] }] } });
+    // (how many lines lie between the words of each pair, by their places on the page)
+    const lines = (box, of) => ev(`(() => { const box = document.querySelector(${JSON.stringify(box)}); if (!box) return null; const at = (w) => { const t = document.createTreeWalker(box, NodeFilter.SHOW_TEXT); while (t.nextNode()) { const i = t.currentNode.data.search(new RegExp("\\\\b" + w + "\\\\b")); if (i < 0) continue; const r = document.createRange(); r.setStart(t.currentNode, i); r.setEnd(t.currentNode, i + w.length); return [r.getBoundingClientRect().y, parseFloat(getComputedStyle(t.currentNode.parentElement).lineHeight) || 24]; } return [NaN, 1]; }; return ${JSON.stringify(of)}.map(([a, b]) => { const x = at(a), y = at(b); return Math.round((y[0] - x[0]) / y[1]); }).join(); })()`);
+    await maybe(`/five/.test(document.querySelector('#log').innerText) && !!document.querySelector('#log .user .bubble .katex')`, 10000);
+    const sent = await lines("#log .user .bubble", pairs), answer = await lines("#log .msg", [["five", "six"]]);
+    await field();
+    await send("Input.insertText", { text });
+    await ev(`(document.activeElement.blur(), true)`);
+    await maybe(`!!document.querySelector('#editor .mb-block p')`, 5000);
+    const box = await lines("#editor", pairs);
+    ok(`LB-${name}`, sent === "1,1,1,1,1" && box === "1,1,1,1,1" && answer === "0", "a message's lines are where the person broke them, in the chat and in the box; an answer's Markdown is as it was", { sent, box, answer });
+  }
 
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
   code = fails ? 1 : 0;

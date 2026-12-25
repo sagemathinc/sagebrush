@@ -212,7 +212,7 @@ export type ClientOptions = {
    * page gives yet, and the sealing module itself (sync-seal.ts, the `kit`), passed in rather than imported, so a page
    * without end-to-end encryption carries none of its code. Another device's sealed ops halt the pull until they can
    * be verified (5c-2) */
-  e2e?: { keys: SealMod.OpKeys; kit: Pick<typeof SealMod, "sealOps" | "sopsItem" | "envHashOf" | "verifyRow" | "PULL_START" | "SealedHalt" | "sealFile" | "openFile" | "sealedSize"> };
+  e2e?: { keys: SealMod.OpKeys; kit: Pick<typeof SealMod, "sealOps" | "sopsItem" | "envHashOf" | "verifyRow" | "PULL_START" | "SealedHalt" | "sealFile" | "openFile" | "sealedSize">; docCek?: import("./doc-keys").DocCek };
 };
 
 const key = (ns: string, what: string) => `sync:${ns}:${what}`;
@@ -1503,10 +1503,12 @@ export class SyncClient {
       return;
     }
     if (this.opts.e2e) {
-      // (sealed: the key chain moved (or the server has none yet) for the whole message, so nothing was decided: every
-      // record not yet accepted is sealed again under the chain as it is now, with its dseq)
+      // (sealed: the key chain moved (or the server has none yet) for the whole message, so nothing new was decided: every
+      // record the server hasn't decided is sealed again under the chain as it is now, with its dseq.  Those before the
+      // server's next_dseq it decided earlier (their answers lost): they keep the sealed form it holds, and are sent
+      // again as they were.  A server that doesn't say: all of them)
       if (code === "conflict" && (detail.reason === "stale_head" || detail.reason === "no_chain")) {
-        await c.ob.dropSealed();
+        await c.ob.dropSealed(isNat(detail.next_dseq) ? detail.next_dseq : 1);
         await this.opts.e2e.keys.chain(true);
       }
       // (the sealed log is full: no resend can fit, so it stops and says so, rather than trying again)
