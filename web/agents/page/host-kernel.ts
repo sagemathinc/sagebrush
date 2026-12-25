@@ -21,6 +21,27 @@ export function hostPlace(loc: FileLocation): HostPlace | null {
   return r ? { id: loc.id, label: loc.label, conn: hostConn(r) } : null;
 }
 
+/** `k`, a notebook's kernel, with its Stop as a host far away needs it. The kernel itself starts the interpreter anew two
+ *  seconds after a Stop that stopped nothing. With a host that's asleep, or slow to answer, the Stop hasn't got there by
+ *  then: the restart would reach it right behind, and take the variables for nothing. Here the two seconds count from the
+ *  host's answer, and a restart waits till the host can be reached. `there`: its interpreter on the host, if it has one. */
+export function stopsThere(k: { interrupt(message?: string): void; restart(message?: string): void; pending: Map<number, unknown> }, there: () => HostKernelWorker | null, label: string, say: (text: string) => void) {
+  const interrupt = k.interrupt.bind(k), restart = k.restart.bind(k);
+  let words: string | null | undefined; // (the last Stop's; null: the kernel's own)
+  k.interrupt = (message) => {
+    // (a Stop that can't get there would end in a restart, and the variables there lost, for nothing)
+    if (there()?.reachable === false) return say(`${label} can't be reached now, so nothing was stopped: it goes on there.`);
+    words = message ?? null;
+    interrupt(message);
+  };
+  k.restart = (message) => {
+    const w = there(), runs = [...k.pending.keys()];
+    if (!w || !runs.length || message === undefined || (words !== null && message !== words)) return restart(message);
+    const why = w.overdue(Math.min(...runs), () => { if (there() === w && runs.some((id) => k.pending.has(id))) restart(message); });
+    if (why) say(why === "away" ? `${label} can't be reached now: the cell stops once it's back.` : `${label} hasn't answered yet: the cell stops once it does.`);
+  };
+}
+
 // ---- what this browser keeps of each notebook's kernels, by its place and path
 type Kernel = {
   /** its id there, and the next number for a run on it */
@@ -143,6 +164,9 @@ export async function stopThere(p: HostPlace, id?: string): Promise<void> {
  *  takes 64 calls). */
 const SEND_MAX = 4 << 20, WINDOW = 16;
 const RETRY_MIN = 3000, RETRY_MAX = 30_000, AGAIN_MS = 500;
+/** how long a run that was told to stop may go on, from the host's answer; how often a Stop is said that a connected
+ *  host doesn't answer; and the host's code for a call that came too late, nothing of it done (host/src/protocol.ts) */
+const STOP_MS = 2000, STOP_TRIES = 2, LATE = -32005;
 /** (what no kernel's message number reaches: attached with it, nothing from before is sent) */
 const NOTHING_BEFORE = Number.MAX_SAFE_INTEGER;
 const UNKNOWN_METHOD = -32601;
@@ -215,6 +239,12 @@ export class HostKernelWorker {
   private onHost: number[] | null = null;
   /** (a Stop no answer has come to: said again once it's connected) */
   private stopTo = 0;
+  private stopTries = 0;
+  /** (the Stops it has answered, by the last run each is for, and when) */
+  private stopped: { upTo: number; at: number }[] = [];
+  /** (a run that went on after its Stop, and what ends it) */
+  private late: { run: number; then: () => void } | null = null;
+  private lateTimer: ReturnType<typeof setTimeout> | undefined;
   /** (it has ended, which is told once a cell is there to tell: fail) */
   private toEnd: (() => void) | null = null;
   /** why it ended, as a run that waited for it is told */
@@ -249,10 +279,31 @@ export class HostKernelWorker {
     this.pump();
   }
   /** Stop: the runs up to `upTo`. */
-  interrupt(upTo: number) { if (!this.dead && this.live) { this.stopTo = upTo + this.base; void this.stop(); } }
+  interrupt(upTo: number) { if (!this.dead && this.live) { this.stopTo = upTo + this.base; this.stopTries = 0; void this.stop(); } }
   private async stop() {
     const upTo = this.stopTo, r = await this.o.place.conn.call("kernel.interrupt", { id: this.id, upTo });
-    if (this.stopTo === upTo && (r.result !== undefined || r.error)) this.stopTo = 0;
+    if (this.dead || this.stopTo !== upTo || r.closed) return; // (closed: said again once it's joined)
+    // (a host that's connected and doesn't answer: said once more, and then it counts as answered, so Stop always ends)
+    if ((r.timeout || r.error?.code === LATE) && ++this.stopTries < STOP_TRIES) { setTimeout(() => { if (this.live && this.stopTo === upTo) void this.stop(); }, AGAIN_MS); return; }
+    this.stopTo = 0;
+    this.stopped = [...this.stopped, { upTo, at: performance.now() }].slice(-20);
+    this.look();
+  }
+  /** `then`, once run `run` has gone on for two seconds after the host answered its Stop, and the host can be reached: at
+   *  once if that's so now. What it's waiting for till then, if it's worth saying. */
+  overdue(run: number, then: () => void): "" | "away" | "unanswered" {
+    this.late = { run: run + this.base, then };
+    this.look();
+    return !this.late ? "" : !this.reachable ? "away" : this.stopTo ? "unanswered" : "";
+  }
+  private look() {
+    clearTimeout(this.lateTimer);
+    const l = this.late, at = l && this.stopped.find((s) => s.upTo >= l.run)?.at;
+    if (this.dead || !l || at === null || at === undefined || !this.reachable) return;
+    const left = at + STOP_MS - performance.now();
+    if (left > 0) { this.lateTimer = setTimeout(() => this.look(), left); return; }
+    this.late = null;
+    l.then();
   }
   private waits(cell: string) { for (const b of this.back.values()) if (b.cell === cell && !b.taken) return b; return undefined; }
   /** How many runs go on there that no cell here shows: those of no cell of this page, and those whose cell hasn't come
@@ -423,7 +474,7 @@ export class HostKernelWorker {
     b.held.push({ start: true }, { stream: "stderr", text: `Not run: it never reached ${this.o.place.label}. Run it again.\n` }, { done: true, ms: 0, error: true });
     this.give(b);
   }
-  private joined() { this.live = true; this.wait = RETRY_MIN; this.o.status(""); if (this.stopTo) void this.stop(); this.pump(); }
+  private joined() { this.live = true; this.wait = RETRY_MIN; this.o.status(""); if (this.stopTo) { this.stopTries = 0; void this.stop(); } this.pump(); this.look(); }
   private changed() {
     if (this.dead || !this.id) return;
     if (this.o.place.conn.online()) { if (!this.live && !this.retry) return; clearTimeout(this.retry); this.retry = undefined; if (this.there) void this.join(); else void this.start(); }
@@ -521,7 +572,7 @@ export class HostKernelWorker {
   }
   private finish(gone = true) {
     this.dead = true; this.live = false; this.left.clear();
-    clearTimeout(this.again); clearTimeout(this.retry);
+    clearTimeout(this.again); clearTimeout(this.retry); clearTimeout(this.lateTimer);
     for (const f of this.off) f();
     if (gone) edit(this.key, this.id, () => null);
     this.release?.();

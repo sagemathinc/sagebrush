@@ -13,7 +13,7 @@ import { emptyNotebook } from "../workspace/files-tree";
 import { notebookChrome, notebookModule } from "./notebook-chrome";
 import { type DownloadFile, wholeNotebook } from "./notebook-whole";
 import { analyzer, reactiveHere } from "./nb-analyzer";
-import { HostKernelWorker, installProgram, ranMark, runsHere, sameSent, sameText, setRunsHere, stopThere, takeBack, textMark, type HostPlace, type Run, type Taken } from "./page/host-kernel";
+import { HostKernelWorker, installProgram, ranMark, runsHere, sameSent, sameText, setRunsHere, stopsThere, stopThere, takeBack, textMark, type HostPlace, type Run, type Taken } from "./page/host-kernel";
 
 const SITE = new URL("../", import.meta.url);
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") => Object.assign(document.createElement(tag), { className: cls, textContent: text });
@@ -375,24 +375,15 @@ export function mountPlaceNotebook(o: {
       }
       return execute(code, opts, sink);
     };
-    // (Stop while the host can't be reached: it would end in a restart, and the variables there lost, for nothing)
-    const interrupt = k.interrupt.bind(k);
-    let stopWords: string | undefined;
     const there = () => (k.worker instanceof HostKernelWorker && !k.worker.dead && !k.worker.asleep ? k.worker : null);
+    stopsThere(k, there, host?.label ?? "", (t) => o.toast(t, 5000));
+    const interrupt = k.interrupt.bind(k);
     k.interrupt = (message?: string) => {
       early?.clear();
-      const w = there();
-      if (w && !w.reachable) { o.toast(`${host!.label} can't be reached now, so nothing was stopped: it goes on there.`, 5000); return; }
       // (what runs there is the page before's, and its cell here only waits for it: that alone is stopped)
-      if (w && resumed?.w === w && !k.pending.size) { w.interrupt(0); return; }
-      stopWords = message;
-      return interrupt(message);
-    };
-    // (nor does one end in a restart whose answer can't come, the connection gone meanwhile: it's stopped once that's back)
-    const restart = k.restart.bind(k);
-    k.restart = (message?: string) => {
-      if (message !== undefined && message === stopWords && there()?.reachable === false) { o.toast(`${host!.label} can't be reached now: the cell stops once it's back.`, 5000); return; }
-      return restart(message);
+      const w = there();
+      if (w?.reachable && resumed?.w === w && !k.pending.size) { w.interrupt(0); return; }
+      interrupt(message);
     };
     const store = {
       load: async () => ({ ...structuredClone(d), rev }),
