@@ -44,7 +44,7 @@ import { Halt } from "./sync-overlay";
 import { ReleaseHalt, RELEASE_OP as RELEASE, REFS, addRow, duePairs, heldAs, refusalVerdict, type RefPair } from "./sync-refs";
 import { rewriting } from "./sync-rewrite";
 import { DOC_KEY_OP, DocKeyError, currentDecl, docKeyOp, exactDecl, isDeclaration, type DocDeclarations, type DocKeyVerdict, type KeyDeclaration } from "./sync-dockeys";
-import { REBUILD, passOf, passCursor, cleanStep, stage, stageEchoes, logDone, readsLog, captureStep, done, viewStep, retireStep, acked as rebuiltAcked, announceInvalid, passSealedKey, logBroken, type Verified } from "./sync-rebuild";
+import { REBUILD, passOf, passCursor, cleanStep, stage, stageEchoes, stageHeld, logDone, readsLog, captureStep, done, viewStep, retireStep, acked as rebuiltAcked, announceInvalid, passSealedKey, logBroken, type Verified } from "./sync-rebuild";
 import type { Outcome, SyncOp } from "./sync-reduce";
 import { AWAY, queued, keepUrl, finalize, install, pauseKey, CANONICAL_LENGTH, type FetchItem, noteFetchFailed, makeRoom, NoRoom } from "./sync-fetch";
 import { reserve } from "./reserve";
@@ -2602,6 +2602,7 @@ export class SyncClient {
       const op = v.opened.get(ops[i].seq);
       if (op) ops[i] = { ...op, seq: ops[i].seq, device: ops[i].device, dseq: ops[i].dseq } as unknown as IndexOp;
     }
+    const held: number[] = [];
     try {
       if (ops.length) await applyOps(this.w, c.ns, ops as unknown as SyncOp[], {
         after: this.cursor, still: readsLog(c.ns, p.gen), prefix: genPrefix(c.ns, p.gen), cursorAt: `sync:${c.ns}:pass:cursor`,
@@ -2610,10 +2611,12 @@ export class SyncClient {
         ...(v ? {
           onPage: async (tx: IDBTransaction, _changed: string[], gen: string, _large?: unknown, taken: SyncOp[] = [], outcomes: Outcome[] = []) => {
             await sealedPage(tx, gen, taken, outcomes, { sealed: v.states, docKeys: v.docKeys, stateAt: passSealedKey(c.ns) });
+            taken.forEach((o, i) => { if (o.device === this.w.device && outcomes[i]?.holder !== undefined) held.push(o.dseq); });
             for (const [sha, at] of addressesOf(taken)) tx.objectStore(META).put(at, addrKey(gen, sha));
           },
         } : {}),
       });
+      await stageHeld(this.w, c.ns, p, held);
     } catch (e) {
       if (e instanceof ReleaseHalt) return this.sealedHalt(c, e.message);
       throw e;

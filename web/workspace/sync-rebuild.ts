@@ -255,6 +255,22 @@ export async function stageEchoes(w: Workspace, ns: string, p: Pass, echoes: { d
   });
 }
 
+/** Of the echoes staged, those whose op gave a file its bytes there, the file itself or a copy beside it (Outcome.holder): only
+ * these count as the server's own (basesOf).  An op in the log may have done nothing, as one whose copy's name doesn't fit.
+ * Kept after its page: if the browser closes in between, the bytes only count as this device's, which keeps both. */
+export async function stageHeld(w: Workspace, ns: string, p: Pass, dseqs: number[]) {
+  if (!dseqs.length) return;
+  const jp = journalPrefix(ns, p.gen);
+  await inTx(w.ws, [META, "adoptJournal"], "readwrite", async (tx) => {
+    if (!(await passIn(tx.objectStore(META), ns, p.gen, "log"))) return;
+    const st = tx.objectStore("adoptJournal");
+    for (const d of dseqs) {
+      const e = (await req(st.get([jp, echoId(d)]))) as object | undefined;
+      if (e) st.put({ ...e, held: true });
+    }
+  });
+}
+
 /** The log read to its end: on to `capture`. */
 export async function logDone(w: Workspace, ns: string, gen: number) {
   await setPass(w, ns, (p) => (p.gen === gen && p.phase === "log" ? { ...p, phase: "capture", at: { step: "records", dseq: 0 } } : p));
@@ -313,8 +329,8 @@ async function serversOwn(tx: IDBTransaction, ns: string, id: string, st: NsStat
  * confirmed, what of it never went up, and the earlier journal's (`old`) record of it, not yet drained.  Empty ("not
  * edited here": this device's bytes are given up without a word) only when nothing says they were edited AND they are a
  * version the server had (serversOwn); in any doubt undefined, which keeps both.  `now`: the bytes here, and the journal of
- * the pass that read the log: if its newest edit is in that log, with those bytes, the server has them too: as the file, in a
- * copy beside it, or written over by a device that had read them.  Sent once more, they would make another copy. */
+ * the pass that read the log: if its newest edit gave a file those bytes there (stageHeld), the server has them too: as the file,
+ * in a copy beside it, or written over by a device that had read them.  Sent once more, they would make another copy. */
 async function basesOf(tx: IDBTransaction, ns: string, old: string | undefined, id: string, n: { requests: number }, now?: { sha256?: string; jp: string }): Promise<string[] | undefined> {
   n.requests += old ? 3 : 2;
   const was = old ? ((await req(tx.objectStore("adoptJournal").get([old, id]))) as JournalRecord | undefined) : undefined;
@@ -327,7 +343,7 @@ async function basesOf(tx: IDBTransaction, ns: string, old: string | undefined, 
   const edit = recs.filter((r) => editsBytes(r.op)).at(-1);
   if (now?.sha256 && edit?.op.sha256 === now.sha256 && !held && !successor && (!unsent || unsent.sha256 === now.sha256)) {
     n.requests++;
-    if ((await req(tx.objectStore("adoptJournal").getKey([now.jp, echoId(edit.dseq)]))) !== undefined) return [];
+    if (((await req(tx.objectStore("adoptJournal").get([now.jp, echoId(edit.dseq)]))) as { held?: true } | undefined)?.held) return [];
   }
   if (unsent) return withBase(bases, unsent.base);
   // (a write an earlier build held: it has no `unsent`, and its records may be gone; made on its successor's base)
