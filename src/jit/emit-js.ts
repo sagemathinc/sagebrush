@@ -9,7 +9,7 @@
 import { type Block, type Fn, type Inst, type ScalarTy, type Ty, type Value, rpo, tyKey, verify } from "./ir";
 import { isFloat } from "./contract-python";
 import { type Contract, atLine, plain, refuse } from "./infer";
-import { type Ctx, Deopt, H, INTR, box, newCtx, rollback, unbox, unboxValue, whole } from "./rt";
+import { type Ctx, Deopt, H, INTR, box, genNow, newCtx, rollback, unbox, unboxValue, whole } from "./rt";
 import { structured } from "./structured";
 import { always, type Spec } from "./state";
 import { repeats } from "./wide";
@@ -587,8 +587,7 @@ function holdCall(c: Ctx, given: NDArray[], value: any): Held {
   for (const d of touched) after.set(d, d.slice());
   // (kept before the call is undone: its log can name arrays it made)
   for (const a of arraysIn(value)) if (!touched.has(a.data)) made.set(a, ndCopy(a).data);
-  // (a generator the call replaced is another object in the interpreter's call)
-  const gens = c.undo?.length ? [] : [...(c.gens?.keys() ?? [])].map(g => ({ g, key: Uint32Array.from(g.key), pos: g.pos, hasGauss: g.hasGauss, gauss: g.gauss }));
+  const gens = [...(c.gens ?? [])].map(([g, { spare }]) => ({ g, ...genNow(g, spare) }));
   const list = (a: any, b: any) => {
     for (let i = 0; i < a.length; i++) if (!Object.is(a[i], b[i])) return i;
     return -1;
@@ -618,7 +617,7 @@ function holdCall(c: Ctx, given: NDArray[], value: any): Held {
         if (i >= 0) return `Element ${i} of an array it stores into differs: compiled ${was[i]}, Python ${d[i]}.`;
       }
       for (const s of gens)
-        if (s.pos !== s.g.pos || s.hasGauss !== s.g.hasGauss || !Object.is(s.gauss, s.g.gauss) || list(s.key, s.g.key) >= 0) return "The random numbers it drew differ.";
+        if (s.pos !== s.g.pos || s.hasGauss !== s.spare.hasGauss || !Object.is(s.gauss, s.spare.gauss) || list(s.key, s.g.key) >= 0) return "The random numbers it drew differ.";
       return null;
     },
   };
