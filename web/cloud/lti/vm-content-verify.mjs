@@ -96,6 +96,10 @@ const PROFILES = {
  * the same due time; for a done attempt: finite non-negative timings, due → sent ≤ 135.1 s and due → end ≤ 197.2 s
  * plus its own alarms' firing delays, decision → end ≤ 125.2 s, protected ≤ 64.2 s, exactly one timed transaction
  * for a first attempt and two for a second, each ≤ 1 s; at least one checkpoint per 10 min less one.
+ *
+ * On the ×30 clock a machine's pause of 2.4 s in a wait of 70 ms reads as 72 s (job 160037173738). So there, and only
+ * there, the lateness of the checkpoint's own timers, measured by the gate (timers_late_ms), is taken off each figure
+ * before the same bounds. At real speed the figures stay raw (#18 timing rulings), whatever was recorded.
  */
 export function verifyBarrier(r, profile) {
   const f = [];
@@ -129,10 +133,16 @@ export function verifyBarrier(r, profile) {
     if (a.attempt === 2 && !(prev && prev.outcome === "postponed" && prev.attempt === 1 && prev.due_at === a.due_at)) f.push(`attempt ${i}: a second attempt not paired with its postponed first (same due time)`);
     const fd = (prev?.fire_delay_ms ?? 0) + a.fire_delay_ms;
     for (const k of ["due_to_sent_ms", "due_to_end_ms", "decision_to_end_ms", "protected_ms"]) if (!nonneg(a[k])) f.push(`attempt ${i}: ${k} ${a[k]}`);
-    if (!(a.due_to_sent_ms <= 135_100 + fd)) f.push(`attempt ${i}: due → sent ${a.due_to_sent_ms} ms > 135.1 s + ${fd}`);
-    if (!(a.due_to_end_ms <= 197_200 + fd)) f.push(`attempt ${i}: due → end ${a.due_to_end_ms} ms > 197.2 s + ${fd}`);
-    if (!(a.decision_to_end_ms <= 125_200)) f.push(`attempt ${i}: decision → end ${a.decision_to_end_ms} ms > 125.2 s`);
-    if (!(a.protected_ms <= 64_200)) f.push(`attempt ${i}: protected ${a.protected_ms} ms > 64.2 s`);
+    const late = P.scale === 1 ? { sent: 0, end: 0, decision: 0, protected: 0 } : a.timers_late_ms;
+    if (!(late && ["sent", "end", "decision", "protected"].every((k) => nonneg(late[k])))) {
+      f.push(`attempt ${i}: timers' lateness ${JSON.stringify(late)}`);
+      continue;
+    }
+    const off = (k) => (late[k] ? ` − ${Math.round(late[k])} (its timers' lateness)` : "");
+    if (!(a.due_to_sent_ms - late.sent <= 135_100 + fd)) f.push(`attempt ${i}: due → sent ${a.due_to_sent_ms} ms${off("sent")} > 135.1 s + ${fd}`);
+    if (!(a.due_to_end_ms - late.end <= 197_200 + fd)) f.push(`attempt ${i}: due → end ${a.due_to_end_ms} ms${off("end")} > 197.2 s + ${fd}`);
+    if (!(a.decision_to_end_ms - late.decision <= 125_200)) f.push(`attempt ${i}: decision → end ${a.decision_to_end_ms} ms${off("decision")} > 125.2 s`);
+    if (!(a.protected_ms - late.protected <= 64_200)) f.push(`attempt ${i}: protected ${a.protected_ms} ms${off("protected")} > 64.2 s`);
     const tx = a.txn_ms;
     const want = a.attempt === 2 ? 2 : 1;
     if (!(Array.isArray(tx) && tx.length === want && tx.every((t) => nonneg(t) && t <= 1000))) f.push(`attempt ${i}: transactions ${JSON.stringify(tx)}, want ${want} each ≤ 1,000 ms`);

@@ -1219,7 +1219,7 @@ if (part("2")) {
   }
   // (the VM evidence's own verifier, every attempt inspected: decision → end ≤ 125.2 s, the transaction counts, D4 r3)
   const vb = verifyBarrier({ mode: "barrier", started: barStarted, finished: new Date().toISOString(), probe: { ok: true, R: 29 }, barrier: { minutes: 30, invocation: "test-content.mjs barrier compressed30", started: barStarted, finished: barFinished, duration_s: barS, history: allHist } }, "compressed30");
-  ok(hist.length >= 2 && vb.length === 0 && hist.some((h) => h.revoked > 0), `(the verifier: ${vb.join("; ") || "clean"})` + `staggered uploads held for 30 gate-minutes: ${hist.length} checkpoints, each sent ≤ 135.1 s and ended ≤ 197.2 s after its due time, plus its alarms' firing delays (D4 r3) (${JSON.stringify(hist.map((h) => ({ sent_s: Math.round(h.due_to_sent_ms / 1000), end_s: Math.round(h.due_to_end_ms / 1000), fire_ms: h.fire_delays_ms, revoked: h.revoked })))})`);
+  ok(hist.length >= 2 && vb.length === 0 && hist.some((h) => h.revoked > 0), `(the verifier: ${vb.join("; ") || "clean"})` + `staggered uploads held for 30 gate-minutes: ${hist.length} checkpoints, each sent ≤ 135.1 s and ended ≤ 197.2 s after its due time, plus its alarms' firing delays and its timers' lateness (D4 r3) (${JSON.stringify(hist.map((h) => ({ late: h.timers_late_ms, sent_s: Math.round(h.due_to_sent_ms / 1000), end_s: Math.round(h.due_to_end_ms / 1000), fire_ms: h.fire_delays_ms, revoked: h.revoked })))})`);
 
   // ---- the sustained mixes (shortened in CI; 10 min real time on the VM): at the bucket's rate, with 8 clients
   const mix = async (name, op, seconds = 15) => {
@@ -1381,6 +1381,19 @@ if (part("2")) {
   const barWith = (o, r = {}) => ({ ...goodBar, ...r, barrier: { ...goodBar.barrier, ...o } });
   // (the correctness review's TEST-PRIVATE18-VERIFY-4: a long setup, a short loop, inside outer timestamps spanning 30 min)
   bad("a barrier with a long setup and a 10-min loop", barWith({ started: at(1200), finished: at(1800), duration_s: 600 }), "barrier:30min");
+  // (the ×30 run in CI: the first checkpoint past its bounds in job 160037173738, whose timers were 2.4 s late in real time)
+  const late0 = { sent: 0, end: 0, decision: 0, protected: 0 }, lateCi = { sent: 72_000, end: 72_300, decision: 72_300, protected: 72_300 };
+  const slowCi = { attempt: 2, due_at: 3, txn_ms: [1, 1], due_to_sent_ms: 143_878, due_to_end_ms: 177_000, decision_to_end_ms: 106_680, protected_ms: 106_680 };
+  const bar30 = (o) => barWith({ invocation: "test-content.mjs barrier compressed30", started: at(1), finished: at(61), duration_s: 60, history: [att({ due_at: 1, timers_late_ms: late0 }), { outcome: "postponed", attempt: 1, due_at: 3, fire_delay_ms: 2 }, att({ timers_late_ms: late0, ...o })] }, { finished: at(70) });
+  const v30 = (o) => verifyBarrier(bar30({ ...slowCi, ...o }), "compressed30");
+  ok(v30({ timers_late_ms: lateCi }).length === 0, `verifier: ×30, a pause in the checkpoint's own timers is taken off (${v30({ timers_late_ms: lateCi }).join("; ")})`);
+  ok(v30({}).length === 2, `verifier refuses the same figures at ×30 when its timers were on time (${v30({}).join("; ")})`);
+  for (const [k, field, bound] of [["sent", "due_to_sent_ms", 135_100 + 7], ["end", "due_to_end_ms", 197_200 + 7], ["decision", "decision_to_end_ms", 125_200], ["protected", "protected_ms", 64_200]]) {
+    const at1 = (n) => v30({ due_to_sent_ms: 1, due_to_end_ms: 1, decision_to_end_ms: 1, protected_ms: 1, [field]: bound + 5000 + n, timers_late_ms: { ...late0, [k]: 5000 } });
+    ok(at1(0).length === 0 && at1(1).length === 1, `verifier: ×30, ${field}: its bound plus exactly the measured lateness, not 1 ms more (${JSON.stringify([at1(0), at1(1)])})`);
+  }
+  ok(v30({ timers_late_ms: undefined }).length === 1 && v30({ timers_late_ms: { ...lateCi, protected: -1 } }).length === 1 && v30({ timers_late_ms: { ...lateCi, sent: null } }).length === 1, "verifier refuses a ×30 attempt whose timers' lateness is missing or no number");
+  bad("a real-speed barrier past its bounds, whatever lateness it records", barWith({ history: [att({ due_at: 1 }), att({ due_at: 2 }), { outcome: "postponed", attempt: 1, due_at: 3, fire_delay_ms: 2 }, att({ ...slowCi, timers_late_ms: lateCi })] }), "barrier:30min");
   // (the hardening review's TEST-PRIVATE18-VERIFY-2-R2: six-hour timestamps, but the body's minutes or invocation wrong)
   const t6 = at(21_700);
   const good6 = barWith({ minutes: 360, invocation: "vm-content-runs.mjs barrier 360", started: at(0.5), finished: at(21_600.6), duration_s: 21_600.1, history: Array.from({ length: 36 }, (_, i) => att({ due_at: i + 1 })) }, { finished: t6 });

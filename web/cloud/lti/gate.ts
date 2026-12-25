@@ -770,6 +770,7 @@ export class LtiContentGate extends DurableObject<{ LTI_CONTENT?: D1 }> {
           await gap();
           sent = true;
           sentAt = this.now();
+          this.mark("sent");
           r = await this.call(null, "checkpoint", [{ sql: `SELECT ${D1_NOW} AS now` }], nonce);
           await gap();
           sends_in_protected = this.sends - s0;
@@ -1022,7 +1023,10 @@ export class LtiContentGate extends DurableObject<{ LTI_CONTENT?: D1 }> {
       // (tests: every attempt's record, in storage: an evicted and recreated instance keeps it; the last 500)
       if (testMode()) {
         const h = JSON.parse(this.get("test_ckpt_history") ?? "[]") as unknown[];
-        h.push({ outcome: c.outcome, due_at: c.due_at, late_ms: c.late_ms, revoked: c.revoked, interval_ms: c.interval_ms, attempt: c.attempt, fire_delay_ms: c.fire_delay_ms, due_to_sent_ms: c.due_to_sent_ms, due_to_end_ms: c.due_to_end_ms, decision_to_end_ms: c.decision_to_end_ms, protected_ms: c.protected_ms, txn_ms: c.txn_ms, sent: c.sent, at: this.now() });
+        // (how late the checkpoint's own timers fired, in gate ms: a loaded machine's pauses, on a sped-up clock; #18's accounting)
+        const T = c.timers ?? [], M = c.marks ?? {};
+        const over = (from: string, to: string) => T.reduce((a, t) => a + (M[from] && M[to] && t.sched_mono >= M[from].mono && t.resumed_mono <= M[to].mono ? t.overshoot_gate_ms : 0), 0);
+        h.push({ timers_late_ms: { sent: over("t0", "sent"), end: over("t0", "end"), decision: over("decision", "end"), protected: over("start", "end") }, outcome: c.outcome, due_at: c.due_at, late_ms: c.late_ms, revoked: c.revoked, interval_ms: c.interval_ms, attempt: c.attempt, fire_delay_ms: c.fire_delay_ms, due_to_sent_ms: c.due_to_sent_ms, due_to_end_ms: c.due_to_end_ms, decision_to_end_ms: c.decision_to_end_ms, protected_ms: c.protected_ms, txn_ms: c.txn_ms, sent: c.sent, at: this.now() });
         this.set("test_ckpt_history", JSON.stringify(h.slice(-500)));
       }
     }
