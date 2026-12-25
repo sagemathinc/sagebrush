@@ -72,6 +72,13 @@ ok(C.send(m.id, { id: "m2", text: "slow work" }) === "started");
 await sleep(300);
 ok(C.send(m.id, { id: "m3", text: "steer this", steer: true }) === "delivered", "a steer while the turn runs: delivered into it");
 ok(L.after(0).some((e) => e.method === "chat.receipt" && e.params.id === "m3" && e.params.state === "delivered"), "…with a receipt");
+{
+  // (one that says which turn it's for)
+  const now = L.after(0).findLast((e) => e.params.event?.type === "turn_started").params.turn_id, n = L.after(0).length;
+  let no; try { C.send(m.id, { id: "m3b", text: "for this one", steer: true, turn: "tanother" }); } catch (e) { no = e.message; }
+  ok(no === "the turn it was for has ended" && L.after(0).length === n, "a steer for a turn that isn't the one running: refused, nothing logged", [no, L.after(0).slice(n)]);
+  ok(C.send(m.id, { id: "m3b", text: "for this one", steer: true, turn: now }) === "delivered" && C.send(m.id, { id: "m3b", text: "for this one", steer: true, turn: "tanother" }) === "duplicate", "…for the one running: delivered; and again, whatever it's said to be for: a duplicate");
+}
 ok(C.send(m.id, { id: "m4", text: "after that" }) === "queued" && C.list().find((c) => c.id === m.id).queued === 1, "a plain message while it runs: queued, and the list says so");
 ok(await until(() => finishedTurns(L).length === 3), "the queued message ran as the next turn");
 const texts = L.after(0).filter((e) => e.params.event?.type === "text_delta").map((e) => e.params.event.text);
@@ -193,9 +200,33 @@ const k = C.create("codex", "on codex");
   // (switched to Claude, its Codex model saved: shown and run as Claude's default; switched back, Codex's is as it was)
   C.set(k.id, { model: "gpt-5.5" });
   C.set(k.id, { agent: "claude" });
-  ok(C.get(k.id).meta.model === "gpt-5.5" && C.list().find((c) => c.id === k.id)?.model === "claude-opus-5-6", "switched to Claude with a Codex model saved: shown as claude-opus-5-6 (what runs), the saved one left for Codex");
+  ok(C.get(k.id).meta.model === undefined && C.list().find((c) => c.id === k.id)?.model === "claude-opus-5-6", "switched to Claude with a Codex model saved: shown as claude-opus-5-6 (what runs), the saved one left for Codex");
   C.set(k.id, { agent: "codex" });
   ok(C.list().find((c) => c.id === k.id)?.model === "gpt-5.5", "…switched back to Codex: its model as it was");
+  // (each agent's own model and thinking level: never carried to another, there again when the conversation is back on
+  //  it, a restart included; a choice made with the switch is the new agent's)
+  {
+    const d = C.create("claude", "both"), of = (X = C) => { const { model, effort } = X.optsOf(d.id); return `${model ?? "default"}/${effort ?? "default"}`; };
+    C.set(d.id, { model: "sonnet", effort: "max" });
+    const got = [of()];
+    C.set(d.id, { agent: "codex" }); got.push(of());
+    C.set(d.id, { model: "gpt-5.5", effort: "low" }); got.push(of());
+    C.set(d.id, { agent: "claude" }); got.push(of());
+    const X = make(); got.push(of(X)); X.set(d.id, { agent: "codex" }); got.push(of(X)); X.set(d.id, { agent: "claude" }); X.stopAll();
+    C.set(d.id, { agent: "codex", model: "gpt-6" }); got.push(of());
+    C.set(d.id, { agent: "claude", model: "" }); got.push(of());
+    ok(got.join(" ") === "claude-sonnet-5-6/max default/default gpt-5.5/low claude-sonnet-5-6/max claude-sonnet-5-6/max gpt-5.5/low gpt-6/low claude-opus-5-6/max", "switching agents: each has its own model and thinking level, or its default, never the other's", got);
+    ok(!("others" in C.list().find((c) => c.id === d.id)), "…and what the other had isn't in the list a client gets");
+    C.remove(d.id);
+    // (as an older host saved it: one model for whichever agent, here the other's, left there by a switch)
+    const o = C.create("codex", "old"), ol = C.get(o.id), sw = (agent) => { C.set(o.id, { agent }); return C.optsOf(o.id).model ?? "default"; };
+    ol.saveMeta({ ...ol.meta, model: "claude-sonnet-5-6" });
+    const o1 = [sw("claude"), sw("codex")];
+    ol.saveMeta({ ...ol.meta, agent: "claude", model: "gpt-5.5", others: undefined });
+    const o2 = [C.optsOf(o.id).model, sw("codex"), sw("claude")];
+    ok(o1.join() === "claude-sonnet-5-6,default" && o2.join() === "claude-opus-5-6,gpt-5.5,claude-opus-5-6", "a conversation an older host left with the other agent's model: it goes back to the agent it's one of", [o1, o2]);
+    C.remove(o.id);
+  }
   let r = null; try { C.set(k.id, { agent: "claude", model: "gpt-5.5" }); } catch (x) { r = x; }
   ok(r && /model: one of/.test(r.message) && C.get(k.id).meta.agent === "codex", "switching to Claude with a model naming no Claude line: refused, all of it (still on Codex)", r?.message);
   C.set(k.id, { model: "" });
@@ -760,7 +791,12 @@ C.stopAll();
     const r = await client.call("chat.set", { conversation: id, model: name });
     ok(r.result?.conversation?.model === want, `chat.set with Claude Code's alias "${name}": its line's exact ID, ${want}`, r);
   }
-  ok((await client.call("chat.interrupt", { conversation: id })).result?.interrupted === true, "chat.interrupt");
+  // (its own turn: the one above lasts 1.5 s, and on a busy machine the calls since can take longer)
+  await client.call("chat.interrupt", { conversation: id });
+  const idle = async () => (await client.call("chat.list", {})).result.chats.find((c) => c.id === id)?.running === false;
+  for (let i = 0; i < 200 && !(await idle()); i++) await sleep(50);
+  const own = await client.call("chat.send", { conversation: id, id: "w3", text: "slow two" });
+  ok(own.result?.state === "started" && (await client.call("chat.interrupt", { conversation: id })).result?.interrupted === true, "chat.interrupt", own);
   ok((await client.call("chat.remove", { conversation: id })).result?.removed === true && (await client.call("chat.list", {})).result.chats.length === 0, "chat.remove");
   client.close();
   C2.stopAll();

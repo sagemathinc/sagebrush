@@ -605,6 +605,8 @@ function leftCase({ open = true } = {}) {
       ...(t.local ? { files: t.files ?? f.files, localHistory: t.local } : {}),
       clearLocal: async () => { t.cleared = saved(); await t.clear?.(); } });
   };
+  // (the open notebook's "o" in the project and its recorder done with that save: the file lands before the save ends)
+  t.openSaved = () => saved() === "o" && !t.st.recorder.trying && !t.st.recorder.hasUnsealed();
   t.signOut = () => { const c = { over: false }; c.done = byText(root, "Sign out of Sagebrush").onclick().then(() => { c.over = true; }); return c; };
   t.discardButton = () => byText(root, "Sign out and discard what isn't saved") ?? byText(root, "Click again to discard: changes not saved to CoCalc are lost");
   t.status = () => all(root).find((e) => e.className === "sb-trust-status").textContent;
@@ -626,11 +628,11 @@ for (const open of [true, false]) {
   const t = leftCase(), release = t.hold("a");
   await t.bar();
   const r = await t.leave("a.ipynb", "a"), s = t.signOut();
-  await t.until(() => s.over || (t.begun.includes("a") && t.saved() === "o"));
+  await t.until(() => s.over || (t.begun.includes("a") && t.openSaved()));
   await t.advance(9_999);
   ok(!s.over && t.cleared === null, "a retirement that hangs: sign-out still waits before the retirement's own limit");
-  await t.advance(1); await t.until(() => s.over);
-  ok(t.refused(' of "a.ipynb"') && r.closed && !t.timers.size, "…and is refused when it ends unsaved, nothing cleared, the discard offered");
+  await t.advance(1); await t.until(() => s.over && r.closed && !t.timers.size);
+  ok(s.over && t.refused(' of "a.ipynb"') && r.closed && !t.timers.size, "…and is refused when it ends unsaved, nothing cleared, the discard offered");
   release(); await t.until(() => t.saved() === "a,o");
   await t.signOut().done;
   ok(t.f.signedOut && t.cleared === "a,o" && t.begun.filter((b) => b === "a").length === 1, "…its write landing late: the next sign-out goes on, nothing written twice");
@@ -643,7 +645,7 @@ for (const open of [true, false]) {
   a.inflight = {};
   a.detachHistory();
   const s = t.signOut();
-  await t.until(() => s.over || t.saved() === "o");
+  await t.until(() => s.over || t.openSaved());
   t.hold("a");
   await t.advance(5_000); a.inflight = null; a.emitState();
   await t.until(() => s.over || t.begun.includes("a"));
@@ -701,7 +703,7 @@ for (const open of [true, false]) {
   t.f.lapse("SID_DEAD"); await settle();
   const once = s.over && t.cleared === null && /lapsed while saving\. Nothing was cleared/.test(t.status());
   // (the write under way is refused, the sign-in still lapsed, and the retirement ends before it is back)
-  release(); await t.until(() => r.closed);
+  release(); await t.until(() => r.closed && t.saved() === "o");
   const failed = r.closed && t.saved() === "o";
   t.f.session.reauth().catch(() => {}); t.f.reauthAnswer(true);
   await t.signOut().done;
@@ -792,7 +794,7 @@ for (const hung of [false, true]) {
   a.detachHistory(); await t.until(() => r.closed);
   a.inflight = {}; // (a save of its notebook that never ends: the retry isn't begun)
   const s1 = t.signOut();
-  await t.until(() => s1.over || t.saved() === "o"); await t.advance(10_000); await t.until(() => s1.over);
+  await t.until(() => s1.over || t.openSaved()); await t.advance(10_000); await t.until(() => s1.over);
   const kept = t.refused(' of "a.ipynb" (disk full)') && t.begun.filter((b) => b === "a").length === 1;
   a.inflight = null; t.failing.clear(); t.hold("a");
   const s2 = t.signOut();
@@ -808,7 +810,7 @@ for (const hung of [false, true]) {
   const full = /disk full/.test(r.notice);
   t.failing.clear(); t.hold("a"); a.detachHistory();
   const s = t.signOut(), n = t.begun.length;
-  await t.until(() => s.over || t.begun.length > n); await t.advance(10_000); await t.until(() => s.over);
+  await t.until(() => s.over || (t.begun.slice(n).includes("a") && t.openSaved())); await t.advance(10_000); await t.until(() => s.over);
   ok(full && t.refused(' of "a.ipynb"'), "a full disk while the notebook was open, its last save then timing out: not said to be full");
 }
 // (the open notebook's history while the others are waited for)
@@ -817,7 +819,7 @@ for (const how of ["saved", "fails", "hangs"]) {
   await t.bar();
   await t.leave("a.ipynb", "a");
   const s = t.signOut();
-  await t.until(() => s.over || (t.begun.includes("a") && t.saved() === "o"));
+  await t.until(() => s.over || (t.begun.includes("a") && t.openSaved()));
   await t.advance(9_000);
   t.histories["open.ipynb"].add("o2", how === "saved" ? { meta: { journal: true } } : {});
   if (how === "fails") t.failing.set("o2", "DISK_FULL");
@@ -841,7 +843,7 @@ for (const how of ["saved", "fails", "hangs"]) {
   await t.bar();
   await t.leave("a.ipynb", "a");
   const s = t.signOut();
-  await t.until(() => s.over || (t.begun.includes("a") && t.saved() === "o"));
+  await t.until(() => s.over || (t.begun.includes("a") && t.openSaved()));
   t.st.detachHistory(); t.histories["open.ipynb"].add("o2"); // (left, then its last edit's version)
   await t.until(() => t.begun.includes("o2")); release(); await s.done;
   ok(t.refused(' of "open.ipynb" (disk full)') && t.saved() === "a,o", "a notebook left during the wait: waited for too, and named when it can't be saved");
@@ -1377,7 +1379,7 @@ for (const how of ["fails", "hangs"]) {
   t.local = () => how === "fails" ? Promise.reject(new Error("no")) : new Promise(() => {});
   await t.bar();
   const s = t.signOut();
-  await t.until(() => s.over || t.saved() === "o");
+  await t.until(() => s.over || t.openSaved());
   let waiting = true;
   if (how === "hangs") { await t.advance(2_999); waiting = !s.over; await t.advance(1); }
   await t.until(() => s.over);

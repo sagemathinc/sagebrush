@@ -34,7 +34,9 @@ const key = async (P, text, button, repeats = 0, modifiers = 0) => {
 };
 
 for (const next of [false, true]) for (const [paired, held] of [[false, false], [true, false], [true, true]]) {
-  const B = await browser(), A = fakeAgent({ features: ["chat.resume"], log: "b".repeat(16) }), at = `${next ? "the next UI" : "the classic page"}, ${held ? "a turn asking, Enter held down" : paired ? "connected" : "not connected"}`;
+  // (without Chrome's back/forward cache: a page left here right after its load would stay in it, holding the agent's
+  //  connection, or its database half made, and the next page would wait for it; that isn't what this test is about)
+  const B = await browser({ args: ["--disable-features=BackForwardCache"] }), A = fakeAgent({ features: ["chat.resume"], log: "b".repeat(16) }), at = `${next ? "the next UI" : "the classic page"}, ${held ? "a turn asking, Enter held down" : paired ? "connected" : "not connected"}`;
   try {
     const P = await B.tab({ retry: paired }), url = `${site}/agents/${next ? "?ui=next&chat" : ""}`;
     await P.navigate(url);

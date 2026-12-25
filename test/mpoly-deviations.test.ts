@@ -25,10 +25,10 @@ except NotImplementedError: print("refused")
 x = ZZ['x,z'].gen(0)
 print(Zmod(14)['x,z'].gen(0)/Mod(3, 14), x/Mod(3, 14), (x/Mod(1, 4)).parent())
 try: x/Mod(2, 14)
-except ZeroDivisionError: print("no unit")
+except TypeError as e: print("no unit:", e)
 A = RR['x,z']; B = ZZ['z,x']
 print(A.gen(0) == B.gen(0), A.gen(0) == B.gen(1))
-`), ["refused", "5*x 5*x Multivariate Polynomial Ring in x, z over Ring of integers modulo 4", "no unit", "False True"]);
+`), ["refused", "5*x 5*x Multivariate Polynomial Ring in x, z over Ring of integers modulo 4", "no unit: self must be an integral domain", "False True"]);
 });
 
 // sage-tests/test_mpoly_mixed_rules.deviations.md
@@ -59,7 +59,7 @@ x = PolynomialRing(ZZ, "x,y", order="neglex").gen(); print(x < 1, x < 1/2, x - 1
 `), ["True True True"]);
 });
 
-test("local bases with a leading coefficient that is no unit, or inhomogeneous over ZZ: refused; division by an inexact constant", () => {
+test("local bases with a leading coefficient that is no unit: refused; inhomogeneous ones over ZZ as Sage; division by an inexact constant", () => {
   assert.deepEqual(sage(`
 def T(f):
     try: print(f())
@@ -71,5 +71,5 @@ Z.<x,y> = PolynomialRing(ZZ, order="neglex")
 T(lambda: Z.ideal(x^2 + y^3, x*y).groebner_basis()); T(lambda: x in Z.ideal(2 + x))
 x = QQ["x,y"].gen()
 T(lambda: x.divides(RDF(2))); T(lambda: x.lcm(RDF(2))); T(lambda: x.quo_rem(RDF(2))); T(lambda: x % RDF(2)); T(lambda: x // RR(2))
-`), [...Array(9).fill("ZeroDivisionError"), "NotImplementedError", "NotImplementedError", "False", "2.0*x", "(0.5*x, 0)", "0", "0.500000000000000*x"]);
+`), [...Array(9).fill("ZeroDivisionError"), "[y^3 + x^2, x*y, x^3]", "False", "False", "2.0*x", "(0.5*x, 0)", "0", "0.500000000000000*x"]);
 });

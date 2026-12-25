@@ -230,10 +230,11 @@ def _snan(v):
     # Whether the float or complex array v holds a signaling NaN, read by its bits (a conversion to float64 would quiet it)
     if v.dtype.kind not in "fc" or v.size == 0:
         return False
-    u = _np.frombuffer(v.tobytes(), _np.uint32)
-    if v.dtype in (_F32, _C64):
+    swapped = not v.dtype.isnative
+    u = _np.frombuffer(v.tobytes(), ">u4" if swapped else _np.uint32)
+    if v.dtype.name in ("float32", "complex64"):
         return bool(_np.any(((u & 0x7fc00000) == 0x7f800000) & ((u & 0x003fffff) != 0)))
-    lo, hi = u[0::2], u[1::2]
+    lo, hi = (u[1::2], u[0::2]) if swapped else (u[0::2], u[1::2])
     return bool(_np.any(((hi & 0x7ff80000) == 0x7ff00000) & (((hi & 0x0007ffff) | lo) != 0)))
 
 
@@ -288,7 +289,8 @@ def _transform(a, n, axis, norm, out, inverse=False, real=False, conjugate=False
     # transforms, and only with a norm factor (a float32 one: without one, the double loop is chosen); float16 input
     # is computed in double. A float32, complex64 or float16 input gives a single-precision (complex) result, cast
     # from double where it computes in double, as an irfft of float16 input gives float16.
-    adt = a.dtype
+    # (a byte-swapped input is its native type's)
+    adt = a.dtype if a.dtype.isnative else a.dtype.newbyteorder("=")
     if adt == _F32 or adt == _C64:
         real_type = _F32
     elif adt.name == "float16":

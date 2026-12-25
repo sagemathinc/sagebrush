@@ -17,6 +17,7 @@ a black-box oracle.
 
 from fractions import Fraction as _F
 
+import _parents
 from _padic import Padic as _Padic, _vp as _integer_val_unit
 from _sage_padic import (PrecisionError, _prec_arg, _int_exponent, _exact_number,
                          _prime_power_exponent, _check_padic_memory, pAdicCappedRelativeElement)
@@ -1415,7 +1416,7 @@ def _over_QQ(o):
 def _coerces_to_padic(o, name):
     """Whether o meets a p-adic polynomial in the variable name: a p-adic
     number, an integer, a rational number, a polynomial over ZZ or QQ in that
-    variable or a series in it.  The ring's conversion takes much more: a residue lifted, a
+    variable.  (A series in it does not: the sum is a series.)  The ring's conversion takes much more: a residue lifted, a
     rational algebraic number, a decimal, a list, a string, or a polynomial in
     another variable.
 
@@ -1439,7 +1440,7 @@ def _coerces_to_padic(o, name):
     if not callable(getattr(o, "parent", None)):
         return hasattr(type(o), "__index__")
     P = o.parent()
-    if type(P).__name__ == "PolynomialRing_" or type(o).__name__ == "Series":
+    if type(P).__name__ == "PolynomialRing_":
         return P.variable_name() == name
     sa = _sa()
     return P is sa.ZZ or P is sa.QQ
@@ -1467,6 +1468,17 @@ def PolynomialRing_padic(base, name="x"):
 
 
 class PolynomialRing_padic_:
+    def __getitem__(self, names):
+        """A ring over this one: Zp(5)['t'][['w']], power series in w.
+
+        EXAMPLES::
+
+            sage: Zp(5)['t'][['w']]
+            Power Series Ring in w over Univariate Polynomial Ring in t over 5-adic Ring with capped relative precision 20
+        """
+        import _sage_poly
+        return _sage_poly._bracket_ring(self, names)
+
     def __init__(self, base, name):
         self._base, self._name = base, name
 
@@ -1531,7 +1543,12 @@ class PolynomialRing_padic_:
                 return x
             return Polynomial_padic(self, [None if c is None else self._base(c) for c in x._c])
         if isinstance(x, (list, tuple)):
-            return Polynomial_padic(self, [None if (isinstance(c, int) and c == 0 and not isinstance(c, bool)) else self._base(c) for c in x])
+            from _sage_poly import _numbers
+            return Polynomial_padic(self, [None if (isinstance(c, int) and c == 0 and not isinstance(c, bool)) else self._base(c) for c in _numbers(x, self._base)])
+        from _sage_poly import _symbolic_poly
+        p = _symbolic_poly(x, self)
+        if p is not None:
+            return p
         if hasattr(x, "list") and hasattr(x, "parent") and hasattr(x, "degree"):
             return Polynomial_padic(self, [None if c == 0 else self._base(c) for c in x.list()])
         if isinstance(x, int) and not isinstance(x, bool) and x == 0:
@@ -1553,6 +1570,14 @@ def _lower_hull(points):
     return hull
 
 
+class _NewtonPolygonParent:
+    def __repr__(self):
+        return "Parent for Newton polygons"
+
+
+_NEWTON_PARENT = _NewtonPolygonParent()
+
+
 class _NewtonPolygon:
     """Lower convex hull of the valuations of a p-adic polynomial."""
 
@@ -1562,15 +1587,19 @@ class _NewtonPolygon:
         hull = _lower_hull((_sa().Integer(i), c.valuation()) for i, c in enumerate(f._c)
                            if c is not None and not c._x.is_exact_zero())
         if not hull:
-            raise IndexError("no finite vertex")
-        if any(f._c[i].is_zero() for i, _ in hull):
-            raise PrecisionError("the precision does not determine the lower hull")
+            raise IndexError("list index out of range")  # (Sage's, for the zero polynomial)
+        for i, _ in hull:
+            if f._c[i].is_zero():
+                raise PrecisionError("The coefficient of %s^%d has not enough precision" % (f._R._name, i))
         self._vertices = hull
 
     def __repr__(self):
         n = len(self._vertices)
         return "Finite Newton polygon with %d %s: %s" % (
             n, "vertex" if n == 1 else "vertices", ", ".join(map(str, self._vertices)))
+
+    def parent(self):
+        return _NEWTON_PARENT
 
     def __eq__(self, other):
         return isinstance(other, _NewtonPolygon) and self._vertices == other._vertices
@@ -1696,7 +1725,7 @@ class Polynomial_padic:
             if c[-1] is None:
                 c[-1] = self._R._base(0)
             return Polynomial_padic(self._R, c)
-        c = self._coeff(int(i))
+        c = self._coeff(_parents.coefficient_index(i))
         return self._R._base(0) if c is None else c
 
     def __iter__(self):
@@ -1806,7 +1835,14 @@ class Polynomial_padic:
 
     def _common(self, o):
         """(self, o) in the polynomial ring over the pushout of the bases
-        (as Sage: Zp(3)[x] with 1/3 or with Qp(3) gives Qp(3)[x]), or None."""
+        (as Sage: Zp(3)[x] with 1/3 or with Qp(3) gives Qp(3)[x]), or None.
+
+        A series in the same variable decides itself, and keeps its precision::
+
+            sage: x = Zp(5, 4)['x'].gen(); t = PowerSeriesRing(Zp(5, 4), 'x').gen()
+            sage: x + (1 + t + O(t^3)), x*(1 + O(t^3))
+            (1 + O(5^4) + (2 + O(5^4))*x + O(x^3), (1 + O(5^4))*x + O(x^4))
+        """
         R = self._R
         if isinstance(o, Polynomial_padic):
             S = o._R
@@ -1887,7 +1923,7 @@ class Polynomial_padic:
         if isinstance(o, Polynomial_padic):
             raise NotImplementedError("division of polynomials over p-adic rings is not available in sagebrush yet")
         if not _coerces_to_padic(o, self._R._name):
-            if type(o).__name__ in ("Series", "_TowerPolynomial"):
+            if type(o).__name__ == "_TowerPolynomial" or type(o).__name__ == "Series" and o.parent().variable_name() != self._R._name:
                 # (their reflected division would read self in their own ring)
                 raise TypeError("unsupported operand parent(s) for /: '%r' and '%r'" % (self._R, o.parent()))
             return NotImplemented
@@ -1920,18 +1956,37 @@ class Polynomial_padic:
                 b = b * b
         return r
 
+    def _order(self, o, op):
+        """self op o: by degree, then by the coefficients from the leading one down.
+
+        EXAMPLES::
+
+            sage: R.<t> = Zp(3)[]; t < t^2, t > 5
+            (True, True)
+        """
+        if not (type(o) is Polynomial_padic or isinstance(o, (_Padic, pAdicCappedRelativeElement)) or _parents.is_exact_number(o)):
+            return NotImplemented
+        t = self._common(o)
+        if t is None:
+            return NotImplemented
+        a, b = ([c if c is not None else 0 for c in f._c[:f.degree() + 1]] for f in t)
+        return _parents.polynomial_order(a, b, op)
+
+    __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
+
     def __eq__(self, o):
         try:
             t = self._common(o)
         except TypeError:
             return False
         if t is None:
-            return False
+            return NotImplemented if type(o).__name__ == "Series" else False
         d = t[0] - t[1]
         return all(c is None or c.is_zero() for c in d._c)
 
     def __ne__(self, o):
-        return not self.__eq__(o)
+        r = self.__eq__(o)
+        return r if r is NotImplemented else not r
 
     def __hash__(self):
         # (that of the constant for degree <= 0, so R.zero(), x - x and 0
@@ -1943,6 +1998,41 @@ class Polynomial_padic:
         if d <= 0:
             return hash(self[0])
         return hash(tuple(hash(self[i]) for i in range(d + 1)))
+
+    def valuation(self, val_of_var=None):
+        """The exponent of the lowest term not zero (+Infinity for none);
+        with val_of_var, the variable's valuation, the least of v(c_i) +
+        i val_of_var over the coefficients (an inexact zero O(p^n) counting n).
+
+        EXAMPLES::
+
+            sage: P.<y> = Qp(5)[]
+            sage: f = 25 + 5*y + y^2
+            sage: f.valuation(), f.valuation(5), f.valuation(1/2), (y^3 + 5*y).valuation(), P(0).valuation()
+            (0, 2, 1, 1, +Infinity)
+        """
+        if val_of_var is None:
+            for i, c in enumerate(self._c):
+                if c is not None and not c.is_zero():
+                    return _sa().Integer(i)
+            return _sa().infinity
+        I = _sa().Integer
+        vs = [I(c.valuation()) + I(i) * val_of_var for i, c in enumerate(self._c) if c is not None and not c._x.is_exact_zero()]
+        return min(vs) if vs else _sa().infinity
+
+    def pseudo_quo_rem(self, other):
+        """(Q, R) with d^e self = Q other + R, d the leading coefficient of
+        other and e = deg self - deg other + 1 (over the fraction field when
+        e < 0).
+
+        EXAMPLES::
+
+            sage: P.<t> = Qp(5, 3)[]
+            sage: (t + 1).pseudo_quo_rem(t + 1), t.pseudo_quo_rem(5*t^3 + 1)
+            ((1 + O(5^3), O(5^3)*t + O(5^3)), (0, (5^-1 + O(5^2))*t))
+        """
+        from _sage_polyops import _pseudo_quo_rem
+        return _pseudo_quo_rem(self, other)
 
     def _lift_factors(self, roots_only):
         if self.degree(secure=True) < 0:

@@ -224,7 +224,8 @@ let A;
   ok(new URL(other.url).hostname === "site.localhost", "…a wss: one by its name, which its certificate has to match");
   other.onerror = () => {}; other.close();
   ok(pairingUrl("http://site.localhost:8787", "x=1") === "http://site.localhost:8787/agents/#x=1", "a pairing link for a site at http://site.localhost");
-  for (const u of ["http://math.example.edu", "http://192.168.1.5:8787", "http://site.localhost.example"]) { let no = false; try { pairingUrl(u, "x=1"); } catch { no = true; } ok(no, `…none for ${u}`); }
+  ok(pairingUrl("http://[::1]:8787", "x=1") === "http://[::1]:8787/agents/#x=1", "…and at this computer's IPv6 loopback address, http://[::1]:8787, as a server's own setup allows");
+  for (const u of ["http://[::2]:8787", "http://[::ffff:192.168.1.5]:8787", "http://math.example.edu", "http://192.168.1.5:8787", "http://site.localhost.example"]) { let no = false; try { pairingUrl(u, "x=1"); } catch { no = true; } ok(no, `…none for ${u}`); }
   const { relayLink } = await import("../src/link/relaylink.ts");
   const { loadKeys } = await import("../src/link/keys.ts");
   const full = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (r, s) => (s.upgrade(r) ? undefined : new Response("no", { status: 400 })), websocket: { open(w) { w.close(4429, "this token has 16 hosts already"); }, message() {} } });

@@ -570,3 +570,123 @@ def smith_from_columns(A):
             diag[i], diag[j] = g, u * b
     D = [[diag[i] if i == j else 0 for j in range(n)] for i in range(m)]
     return D, U, list(zip(*Vt))
+
+
+def _kwd_dims(args, nr, nc):
+    """matrix's arguments with nrows=nr and ncols=nc (either may be None)
+    made positional, as Sage reads them: the data after the ring, if any,
+    is the entries (a scalar, rows, or entries filled in by rows), and a
+    dimension the entries do not fill is Sage's ValueError; the dimensions
+    given both ways, Sage's TypeError."""
+    from _sage_matrix import _bounded_list, _dim, _ffmat, _is_ffvector, _is_matrix_row, _is_parent, _is_sr_scalar, _sa
+    data_like = lambda a: isinstance(a, (list, tuple, range, dict, int)) or _is_ffvector(a)
+    sa = _sa()
+    head = args[:1] if args and not data_like(args[0]) and (args[0] is sa.SR or _ffmat()._is_ff(args[0]) or _is_parent(args[0])) else ()
+    rest = args[len(head):]
+    if len(rest) > 1:
+        raise TypeError("too many arguments in matrix constructor")
+    nr, nc = [None if d is None else _dim(d) for d in (nr, nc)]
+    if rest and any(k.__name__ == "GenericGraph" for k in type(rest[0]).__mro__):
+        # (a graph's adjacency matrix, whose dimensions must be the given ones)
+        return head + tuple(d for d in (nr, nc) if d is not None) + rest
+    if not rest or not _is_matrix_row(rest[0]) or _is_sr_scalar(rest[0]) or isinstance(rest[0], dict):
+        if isinstance(rest[0] if rest else None, dict) or nr is None and nc is None:
+            raise NotImplementedError("matrix(..., nrows=, ncols=) with these entries is not available in sagebrush yet")
+        # (a scalar, or none: that multiple of the identity, or zero; a
+        # dimension not given is the other's)
+        nr = nc if nr is None else nr
+        nc = nr if nc is None else nc
+        return head + (nr, nc) + rest
+    data = rest[0]
+    ent = data if isinstance(data, (list, tuple, range)) or _is_ffvector(data) else _bounded_list(data)
+    if len(ent) and _is_matrix_row(ent[0]):
+        # rows: the dimensions must be theirs
+        if (nr is not None and nr != len(ent)) or (nc is not None and any(len(r) != nc for r in ent)):
+            raise ValueError("the entries do not fill a matrix of the given dimensions")
+        return head + (ent,)
+    n = len(ent)
+    if nr is not None and nc is not None:
+        if nr * nc != n:
+            raise ValueError("entries has the wrong length")
+    else:
+        d = nr if nr is not None else nc
+        if d == 0 and n == 0:
+            nr = nc = 0  # (no entries and a dimension 0: 0 x 0, as Sage)
+        elif d == 0 or n % d:
+            raise ValueError("entries has the wrong length")
+        else:
+            nr, nc = (d, n // d) if nr is not None else (n // d, d)
+    return head + (nr, nc, ent)
+
+
+def _sr_entry(x, keep=True):
+    """x as an entry over SR, as Sage converts it. keep (a matrix, or
+    vector(SR, ...)): a Python float or complex stays one (0.1, inf,
+    (1+2j)), one with a nan part is SR's NaN; else (vector(list) over SR): a
+    finite float stays one, another is SR's NaN, +infinity or -infinity, and
+    a complex is SR's complex number (1.0 + 2.0*I). An element of a quadratic
+    field with its standard embedding is c + d*sqrt(D); an element of AA or
+    QQbar is _symbolic_entry's; an element of a number field that SR has no
+    exact form for here is NotImplementedError."""
+    from _sage_matrix import _F, _sa, _symbolic_entry
+    sa = _sa()
+    if type(x) in (float, complex):
+        import _sage_expr
+        if type(x) is complex and not keep:
+            import _sage_rdf
+            return sa.SR(_sage_rdf.CDF(x))
+        if x != x or (not keep and x - x != 0):
+            return sa.SR(x if x == x else float("nan"))
+        return _sage_expr._ObjectExpression(x)
+    import _sage_nf
+    if isinstance(x, _sage_nf.NumberFieldElement):
+        K = x.parent()
+        uf, emb = getattr(K, "_uf", ()), str(getattr(K, "_emb", None) or "")
+        if len(uf) == 3 and uf[1] == 0 and uf[2] == 1 and _F(uf[0]).denominator == 1 and emb and not emb.lstrip().startswith("-"):
+            c = x.list()
+            return sa.SR(c[0]) + sa.SR(c[1]) * sa.SR(-int(uf[0])).sqrt()
+        known = _sage_nf._nf_embedded(K)  # (by the field's embedding: CyclotomicField(5)'s zeta5)
+    else:
+        return _symbolic_entry(x)
+    if known:
+        try:
+            return sa.SR(x)
+        except (TypeError, NotImplementedError):
+            pass
+    raise NotImplementedError("%r in the symbolic ring is not available in sagebrush yet" % (x,))
+
+
+def _sqrt_content(e):
+    """sqrt(e) with the rational content of the sum e taken out
+    (sqrt(9/16*a + 4) = 1/4*sqrt(9*a + 64))."""
+    from _sage_matrix import _F, _sa
+    sa = _sa()
+    from _sage_expr import _expr
+    e = _expr(e).expand()
+    try:
+        ops = e.operands() if e._op()[0] == "add" else [e]
+        dens, nums = [], []
+        for t in ops:
+            c = t
+            for f in (t.operands() if t._op()[0] == "mul" else [t]):
+                if f.is_numeric():
+                    c = f
+                    break
+            else:
+                c = 1
+            q = _F(c._rational_() if hasattr(c, "_rational_") else c)
+            dens.append(q.denominator)
+            nums.append(q.numerator)
+        import math
+        d = 1
+        for x in dens:
+            d = d * x // math.gcd(d, x)
+        g = 0
+        for x, y in zip(nums, dens):
+            g = math.gcd(g, abs(x * d // y))
+        # sqrt(g/d * (d/g e)): take out the square part of g/d
+        c = _F(g, d)
+        sq = sa.sqrt(_expr(c))
+        return sq * sa.sqrt((e / c).expand())
+    except Exception:
+        return sa.sqrt(e)

@@ -42,7 +42,7 @@ const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sand
 const cleanup = async () => {
   chrome.kill("SIGKILL"); server.kill("SIGKILL");
   await sleep(200);
-  rmSync(profile, { recursive: true, force: true }); rmSync(out, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); rmSync(out, { recursive: true, force: true });
 };
 // (Chrome that can't start: a failed run, the server stopped and the temporary directories removed)
 chrome.on("error", async (e) => { ok(false, `starting Chrome: ${e?.message ?? e}`); await cleanup(); process.exit(1); });

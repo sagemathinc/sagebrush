@@ -556,6 +556,105 @@ def _drop_unit(f):
     return f
 
 
+def _combine(u, d, f, v, e, g):
+    """u x^d f + v x^e g, for polynomials as dicts."""
+    out = {}
+    for c, m, h in ((u, d, f), (v, e, g)):
+        for k, a in h.items():
+            k = tuple(i + j for i, j in zip(k, m))
+            t = out.get(k, 0) + c * a
+            if t:
+                out[k] = t
+            else:
+                out.pop(k, None)
+    return out
+
+
+# The most reduction steps of one weak normal form over ZZ in a local term order: past it the basis is refused (some
+# inhomogeneous ideals make the coefficients and degrees grow without end here; a bound, never a wrong answer).
+_LOCAL_INT_STEPS = 2000
+
+
+def _local_int_form(G, f, key):
+    """Mora's weak normal form over ZZ of f (a dict) by the triples (leading exponents, coefficient > 0, dict) in G:
+    an h with u f - h in the ideal of G for some u of leading term 1, h empty or with a leading term that is no
+    multiple of one of G's.  It ends over every Noetherian ring (Greuel and Pfister, A Singular Introduction to
+    Commutative Algebra, 1.7)."""
+    T = [(m, a, g, max(map(sum, g)) - sum(m)) for m, a, g in G]
+    steps = 0
+    while f:
+        steps += 1
+        if steps > _LOCAL_INT_STEPS:
+            raise NotImplementedError("a standard basis over ZZ of this ideal in a local term order is not available in sagebrush yet (its reduction did not end within %d steps)" % _LOCAL_INT_STEPS)
+        n = max(f, key=key)
+        c = f[n]
+        t = min((t for t in T if c % t[1] == 0 and _m._divides_e(t[0], n)), key=lambda t: t[3], default=None)
+        if t is None:
+            return f
+        s = max(map(sum, f)) - sum(n)
+        if t[3] > s:
+            T.append((n, c, f, s))
+        f = _combine(1, (0,) * len(n), f, -(c // t[1]), tuple(j - i for i, j in zip(t[0], n)), t[2])
+    return f
+
+
+def _local_int_basis(F, R):
+    """A minimal strong standard basis over ZZ in a local term order, by decreasing leading monomial: Buchberger's
+    algorithm with S- and G-polynomials as in int_basis, and Mora's normal form.  Tail terms seen to be in the ideal
+    are dropped; unlike in a global order the basis isn't unique."""
+    from math import gcd
+    key, G, pairs = R._key, [], []
+
+    def multiple(m, a, f):
+        return all(c % a == 0 and _m._divides_e(m, k) for k, c in f.items())
+
+    def add(f):
+        m = max(f, key=key)
+        if f[m] < 0:
+            f = {k: -c for k, c in f.items()}
+        if multiple(m, f[m], f):
+            f = {m: f[m]}  # (a unit times its leading term)
+        for i, (n, b, _) in enumerate(G):
+            heapq.heappush(pairs, (sum(_m._lcm_e(m, n)), f[m] * b, i, len(G)))
+        G.append((m, f[m], f))
+
+    for f in sorted(({e: int(c) for e, c in f._d.items()} for f in F), key=len):
+        f = _local_int_form(G, f, key)
+        if f:
+            add(f)
+    while pairs:
+        i, j = heapq.heappop(pairs)[2:]
+        (m, a, f), (n, b, g) = G[i], G[j]
+        l = _m._lcm_e(m, n)
+        d, e = tuple(x - y for x, y in zip(l, m)), tuple(x - y for x, y in zip(l, n))
+        w = gcd(a, b)
+        u = pow(a // w, -1, b // w) if w != a and w != b else 0
+        for h in (_combine(u, d, f, (w - u * a) // b, e, g) if u else {}, _combine(b // w, d, f, -(a // w), e, g)):
+            h = _local_int_form(G, h, key)
+            if h:
+                add(h)
+    M = []
+    for t in sorted(G, key=lambda t: (sum(t[0]), t[1], len(t[2]))):
+        if not any(t[1] % a == 0 and _m._divides_e(m, t[0]) for m, a, _ in M):
+            M.append(t)
+    more = True
+    while more:
+        more, one = False, [(m, a) for m, a, f in M if len(f) == 1]
+        for i, (m, a, f) in enumerate(M):
+            h = {k: c for k, c in f.items() if k == m or not any(c % b == 0 and _m._divides_e(n, k) for n, b in one)}
+            if multiple(m, a, h):
+                h = {m: a}
+            if len(h) < len(f):
+                M[i], more = (m, a, h), True
+    out = [_m.MPolynomial(R, {e: R._dom._conv(c) for e, c in f.items()}) for _, _, f in M]
+    if R._order._name in _DEGREE_FIRST and all(a == 1 for _, a, _ in M) and _high_degree([m for m, _, _ in M], R) is not None:
+        # (leading coefficients 1 and a power of each variable among the leading terms: every monomial of degree D
+        # is in the ideal, by Nakayama's lemma as over a field, so the tails reduce as there)
+        out = _reduce_tails(out, R)
+    out.sort(key=lambda g: key(g._leading()[0]), reverse=True)
+    return out
+
+
 def int_basis(F, R):
     """The reduced strong Groebner basis over ZZ of the ideal of F: the
     leading term of every element of the ideal, coefficient included, is a
@@ -582,7 +681,7 @@ def int_basis(F, R):
             # (the leading term of g f is the product of theirs)
             return [F[0] if F[0]._leading()[1] > 0 else -F[0]]
         if not all(_homogeneous(f) for f in F):
-            raise NotImplementedError("bases over ZZ in a local term order are available in sagebrush only for principal and homogeneous ideals")
+            return _local_int_basis(F, R)
         # (a homogeneous ideal: every step below stays in one degree, with
         # finitely many monomials, so it ends as in a global order)
     key = R._key
@@ -653,15 +752,33 @@ def int_basis(F, R):
     return out
 
 
+def _int_terms(G):
+    out = []
+    for g in G:
+        e, c = g._leading()
+        out.append((e, int(c), {k: int(v) for k, v in g._d.items()}))
+    return out
+
+
+def int_contains(f, G):
+    """Whether f is in the ideal over ZZ with the strong basis G; in a local
+    term order, in the ideal it generates in the localization."""
+    if f._ring._order.is_global() or all(_homogeneous(g) for g in G):
+        return not int_normal_form(f, G)._d
+    return not _local_int_form(_int_terms(G), {e: int(c) for e, c in f._d.items()}, f._ring._key)
+
+
 def int_normal_form(f, G):
     """The normal form of f by the strong Groebner basis G over ZZ: 0 exactly
     when f is in the ideal."""
     R = f._ring
+    T = _int_terms(G)
     if not R._order.is_global() and not all(_homogeneous(g) for g in G):
-        raise NotImplementedError("reduction modulo an inhomogeneous ideal over ZZ in a local term order is not available in sagebrush yet")
-    T = []
-    for g in G:
-        e, c = g._leading()
-        T.append((e, int(c), {k: int(v) for k, v in g._d.items()}))
+        d = {e: int(c) for e, c in f._d.items()}
+        if int_contains(f, G):
+            return R.zero()
+        if any(_m._divides_e(m, k) and not -a < 2 * c <= a for m, a, _ in T for k, c in d.items()):
+            raise NotImplementedError("the normal form over ZZ of an element outside an inhomogeneous ideal, in a local term order, is not available in sagebrush yet")
+        return f  # (no term of it can be reduced)
     d = _int_reduce({e: int(c) for e, c in f._d.items()}, T, R._key)
     return _m.MPolynomial(R, {e: R._dom._conv(c) for e, c in d.items()})

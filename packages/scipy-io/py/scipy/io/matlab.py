@@ -4,7 +4,7 @@ The data in both formats is column-major. Level 5 uses tagged elements
 (including nested matrices for cells and structs), Level 4 a fixed header.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping as _Mapping
 import math
 import struct
 import sys
@@ -492,10 +492,10 @@ class _Writer:
     def matrix(self, name, obj):
         if isinstance(obj, mat_struct):
             obj = {k: getattr(obj, k) for k in obj._fieldnames}
-        elif (not isinstance(obj, (Mapping, np.ndarray, np.generic))
+        elif (not isinstance(obj, (_Mapping, np.ndarray, np.generic))
               and hasattr(obj, "__dict__") and not hasattr(obj, "__array__")):
             obj = {k: v for k, v in vars(obj).items() if not k.startswith("_")}
-        if isinstance(obj, Mapping):
+        if isinstance(obj, _Mapping):
             flags, dims, data = 2, (1, 1), self.fields(obj)
         elif isinstance(obj, bytes):
             # A scalar byte string is already the byte payload of miUTF8.

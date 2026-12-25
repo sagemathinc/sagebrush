@@ -77,10 +77,13 @@ export function itemOfGroup(group: string): string {
   // (a Sage-layer module in a group of its own, such as mod-sage-ffmat or mod-sage-ec-ff (web/lib-chunks.mts groupOf):
   // the Sage item's, so Sage downloaded for offline use has finite-field matrices and curves without "modules")
   if (group.startsWith("mod-sage-")) return "sage";
-  if (group.startsWith("mod-")) return "modules";
+  // (ipywidgets, loaded on its own since it left sci (web/lib-chunks.mts): still the Scientific item's, as it was, so a
+  // browser that kept Scientific Python for offline use keeps the widgets too; a new item would be one it never chose)
+  if (group === "mod-ipywidgets") return "scientific";
   for (const m of MODES) {
     if (m.exact !== undefined ? group === m.exact : group === m.prefix || group.startsWith(m.prefix + "-")) return m.id;
   }
+  if (group.startsWith("mod-")) return "modules";
   throw new Error(`offline inventory: the library group ${JSON.stringify(group)} belongs to no item (web/offline-inventory.mts)`);
 }
 
