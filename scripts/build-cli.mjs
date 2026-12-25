@@ -228,7 +228,7 @@ if (process.argv.includes("--sea")) {
 
 // 3b. Bun single-file executable.
 if (process.argv.includes("--bun")) {
-  run("bun", ["build", join(out, "entry.ts"), "--compile", "--minify", "--bytecode", "--outfile", join(out, "pyjs-bun")]);
+  run("bun", ["build", join(out, "entry.ts"), "--compile", "--no-compile-autoload-bunfig", "--no-compile-autoload-dotenv", "--minify", "--bytecode", "--outfile", join(out, "pyjs-bun")]);
   console.log(`bun executable: ${join(out, "pyjs-bun")} (${(statSync(join(out, "pyjs-bun")).size / 1e6).toFixed(1)} MB)`);
 }
 

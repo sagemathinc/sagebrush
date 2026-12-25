@@ -3123,6 +3123,54 @@ class Series:
         return s
 
 
+def _times_vector(a, v):
+    """a*v for a series a and a vector v, over the ring where the two meet:
+    every entry goes into it first, so that a 0 stays exactly 0; None for a
+    vector whose own arithmetic decides (empty, symbolic or of polynomials).
+
+    EXAMPLES::
+
+        sage: t = PowerSeriesRing(QQ, 't').gen(); v = (t + O(t^3))*vector([1, 0]); v, v[1] + t^4
+        ((t + O(t^3), 0), t^4)
+        sage: v = PowerSeriesRing(GF(5), 't').gen()*vector([1, 2]); v[1] = 5; v
+        (t, 0)
+    """
+    if not len(v):
+        return None
+    if type(v).__name__ != "FFVector" and (v._ring not in (None, _sa().ZZ, _sa().QQ) or any(not isinstance(x, (int, _F, Series)) and type(x).__name__ != "Rational" for x in v)):
+        return None
+    return _sa().vector([a*(x if isinstance(x, Series) else (a + x).parent()(x)) for x in v])
+
+
+Series._times_vector = _times_vector
+
+
+def _beside_vector(name, f):
+    """The method f of a series beside a vector, whose entries are no
+    coefficients (t*vector([1, 2]) was t + 2*t^2): the vector's own
+    arithmetic, or that of its entries in a finite or a number field.
+
+    EXAMPLES::
+
+        sage: t = PowerSeriesRing(GF(5), 't').gen()
+        sage: t*vector([1, 2]), vector(GF(5), [1, 2])*t, t == vector([0, 1])
+        ((t, 2*t), (t, 2*t), False)
+    """
+    def g(self, o):
+        kind = type(o).__name__
+        if kind in ("Vector", "FFVector") and name in ("__mul__", "__rmul__"):
+            w = _times_vector(self, o)
+            return NotImplemented if w is None else w
+        return NotImplemented if kind in ("Vector", "SeriesVector", "FFVector") else f(self, o)
+    g.__name__, g.__doc__, g.__wrapped__ = f.__name__, f.__doc__, f
+    return g
+
+
+for _k in ("__add__", "__radd__", "__sub__", "__rsub__", "__mul__", "__rmul__", "__truediv__", "__rtruediv__", "__eq__", "__ne__"):
+    if _k in Series.__dict__:
+        setattr(Series, _k, _beside_vector(_k, Series.__dict__[_k]))
+
+
 def _point_base(x):
     """The ring of coefficients of the point x of a series: a series', a polynomial's, a number's own
     ring; None for anything else."""
