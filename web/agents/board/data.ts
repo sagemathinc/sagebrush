@@ -48,7 +48,7 @@ export type BoardsOptions = {
   /** this browser's computers, or null while it isn't known whose they are */
   hosts: () => HostRecord[] | null;
   link: (r: HostRecord) => HostLink;
-  open: (r: HostRecord) => Promise<boolean>;
+  open: (r: HostRecord, quiet?: boolean) => Promise<boolean>;
   /** a computer's board changed: a thread's id, or all of it */
   changed: (host: string | null, thread?: string) => void;
 };
@@ -128,6 +128,6 @@ export function openBoards(o: BoardsOptions) {
     }
     o.changed(null);
   }
-  return { sync, call, load, all: () => [...boards.values()], get: (id: string) => boards.get(id), ensure: () => { for (const r of o.hosts() ?? []) if (!o.link(r).client) void o.open(r); }, need: () => [...boards.values()].reduce((n, b) => n + needs(b).size, 0) };
+  return { sync, call, load, all: () => [...boards.values()], get: (id: string) => boards.get(id), ensure: (quiet = false) => { for (const r of o.hosts() ?? []) if (!o.link(r).client) void o.open(r, quiet); }, need: () => [...boards.values()].reduce((n, b) => n + needs(b).size, 0) };
 }
 export type Boards = ReturnType<typeof openBoards>;

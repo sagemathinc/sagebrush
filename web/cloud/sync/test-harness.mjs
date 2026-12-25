@@ -206,6 +206,9 @@ export class SyncAccount extends Account {
 }
 export class SyncVolume extends Volume {
   async testUnhandled() { return unhandled; }
+  /** (when this life of the object began: later, once it has been out of memory) */
+  born = Date.now();
+  async testBorn() { return this.born; }
   async testFailCopy() { this.failCopy = true; }
   // (the next get throws, as a transient bucket failure)
   async testFailGet() { this.failGet = true; }
