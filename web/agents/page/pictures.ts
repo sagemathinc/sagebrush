@@ -7,6 +7,7 @@ import { toast } from "./dom";
 import { imageSizeOf, PixelBudget } from "../../image-size";
 import { IMAGE_NAME, imageType } from "../../workspace/image-store";
 import { HOSTS_FORGOTTEN } from "../../workspace/hostlink/sign-out";
+import type { FileLocation } from "../../workspace/locations";
 import { hostAgents, workspace } from "./state";
 
 export type Shown = { url: string; w: number; h: number };
