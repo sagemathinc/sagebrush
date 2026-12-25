@@ -70,6 +70,10 @@ function chatOf(id: string): Chat {
   if (!isAgent(c.agent)) { let last: string | null = null; try { last = localStorage.getItem(LAST); } catch {} c.agent = isAgent(last) ? last : null; }
   return c;
 }
+/** The agent chosen for a chat, by its short name, whether or not it can be used now (null: none was). */
+export function agentChosen(id: string): string | null {
+  try { const a = okChat(id) ? JSON.parse(localStorage.getItem(`lp-chat-${id}`) ?? "null")?.agent : null; return isAgent(a) ? AGENTS[a].short : null; } catch { return null; }
+}
 function putChat(id: string, c: Chat) { try { if (okChat(id)) localStorage.setItem(`lp-chat-${id}`, JSON.stringify(c)); } catch {} }
 
 const css = `.lp-dlg{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:2000;display:flex;align-items:center;justify-content:center;font:14px system-ui,sans-serif}

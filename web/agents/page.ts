@@ -72,7 +72,7 @@ import { LATEX_URL } from "./page/files";
 import { mountWhoPopover, renderHeader } from "./page/header";
 import { hooks } from "./page/hooks";
 import { offerLinuxClaude } from "./page/linux";
-import { askLinuxMay } from "../workspace/linux-may";
+import { followLinuxMay, onlyAsk } from "./page/linux-may";
 import { type Host, artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts } from "./page/pane";
 import { drawnAt, firstDone, firstDraw } from "./page/first-paint";
 import { copyText, fileLinks, md, mountToEnd, renderAll, renderComposer, scrollToEnd, typeset } from "./page/render";
@@ -98,7 +98,7 @@ import "./page/host-term";
 import { composerHighlight, composerRender } from "./page/addresses";
 import { setNewHere, watchSidebarPress } from "./page/sidebar";
 import { escapeStops, mountChatPolish } from "./page/chat-polish";
-import { LINUX_PROTO, STORE, draftOf, fullscreen, hosts, linuxClaude, linuxOf, openArtifact, pairing, setChatHereSection, setConnectedHere, setConnectingTo, setDelegateTasks, setDelegateUi, setDictation, setDraftOf, setEditor, setFullscreen, setLinuxClaude, setLinuxProto, setOpenArtifact, setPersonIn, setPlaceholderTo, hostAgents, setWaitingFor, setWorkspace, workspace } from "./page/state";
+import { LINUX_PROTO, STORE, draftOf, fullscreen, hosts, linuxOf, openArtifact, pairing, setChatHereSection, setConnectedHere, setConnectingTo, setDelegateTasks, setDelegateUi, setDictation, setDraftOf, setEditor, setFullscreen, setOpenArtifact, setPersonIn, setPlaceholderTo, hostAgents, setWaitingFor, setWorkspace, workspace } from "./page/state";
 
 // (the build this site serves, under the chat list, for whoever tests it: web/version.ts; first, before anything that
 // waits, so it shows even while the workspace opens; nothing where the site doesn't say)
@@ -391,7 +391,6 @@ if (uiNext()) watchPageBuild();
 mountHome();
 mountBoardPlace();
 // (C2, William Dec 14: no example prompts with real agents (they were for the scripted stand-in): only the question)
-const onlyAsk = () => { document.querySelector("#empty .tries")?.remove(); const sub = document.querySelector("#empty > div"); if (sub) sub.textContent = "Ask anything."; };
 if (LINUX_PROTO) onlyAsk();
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-try]")) {
   b.onclick = () => {
@@ -580,10 +579,4 @@ if (!editor.field || document.activeElement !== editor.field) editor.focus();
 void firstDone(offered, () => { renderHeader(); renderComposer(); });
 // (whether this account may use Claude and Codex in the browser, asked anew at each load: drawn already as the last answer
 //  was, so this changes the page only when the answer has changed)
-if (uiNext()) void askLinuxMay().then(async (may) => {
-  if (may === LINUX_PROTO || over) return;
-  setLinuxProto(may);
-  if (may) { onlyAsk(); if (workspace) await offerLinuxClaude(); }
-  else { linuxClaude?.close?.(); setLinuxClaude(null); }
-  renderAll();
-});
+if (uiNext()) void followLinuxMay();

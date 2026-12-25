@@ -2,7 +2,7 @@
 import type { Thread } from "../../workspace/agent-chat/events";
 import { ChatSession } from "../../workspace/agent-chat/session";
 import { startFakeTurn } from "../fake-agent";
-import { NOT_SENT, mayDemo } from "./connection";
+import { NOT_SENT, goneHere, mayDemo } from "./connection";
 import { toast } from "./dom";
 import { renderAll, renderComposer, schedule } from "./render";
 import { speed } from "./send";
@@ -65,7 +65,7 @@ function chatsChanged(ids: string[], removed: string[]) {
 }
 // The paired agent's name, as it says (Claude, Codex, ...): the demo is Claude.
 // (the /linux/ prototype's agent in browser names itself: "Message Codex…", "Stop Codex")
-export const agentName = () => (hostAgents?.label(current().id)?.agent ?? null) || (pageAgent?.label(current().id) ?? null) || (pairing && pairing.state !== "closed" && pairing.hello?.agent.name?.trim().slice(0, 40)) || (LINUX_PROTO ? (linuxOf(current().id) ? (linuxOf(current().id)!.short === "Codex" ? "Codex" : "Claude") : "Claude or Codex") : "Claude");
+export const agentName = () => (hostAgents?.label(current().id)?.agent ?? null) || (pageAgent?.label(current().id) ?? null) || (pairing && pairing.state !== "closed" && pairing.hello?.agent.name?.trim().slice(0, 40)) || (LINUX_PROTO ? (linuxOf(current().id) ? (linuxOf(current().id)!.short === "Codex" ? "Codex" : "Claude") : "Claude or Codex") : goneHere(current()) ?? "Claude");
 
 export const session = new ChatSession({
   preface: (thread) => hooks.preface?.(thread) ?? null,

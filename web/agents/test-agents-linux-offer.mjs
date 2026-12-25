@@ -8,6 +8,8 @@
 //   - one that may not, one signed out, a site without the route: not a word of it; the open models are there;
 //   - a yes taken back: gone at the next load as soon as the site says no, and from its first moment after that;
 //   - a yes given to another account in this browser counts for nothing; an error of the site's changes nothing;
+//   - a chat Claude in the browser was in never goes to the scripted demo once the account may not: nothing is sent, what
+//     waits stays, and it goes on with a yes;
 //   - the classic page neither asks nor offers.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=/usr/bin/chromium bun web/agents/test-agents-linux-offer.mjs
 import { spawn } from "node:child_process";
@@ -68,6 +70,8 @@ try {
     const m = JSON.parse(e.data);
     if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); return; }
     if (m.method === "Fetch.requestPaused") void answer(m.params).catch((err) => console.log("  (request failed:", m.params.request.url, String(err), ")"));
+    // (a turn at work in this tab: the page asks before it is left)
+    else if (m.method === "Page.javascriptDialogOpening") void send("Page.handleJavaScriptDialog", { accept: true });
     else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
   };
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r?.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r?.result?.value; };
@@ -160,6 +164,63 @@ try {
   await open(PROD, { held: true });
   ok("LO-back-stays", !(await ev(BUTTON)), "  ...and at the next load from the start");
   release(); site.hold = null;
+  // ---- a chat such an agent was in, once the account may not: nothing goes to the scripted demo, what waits stays, and it
+  //      goes on with a yes. (The stand-in frame never answers, so a turn there runs until its frame goes)
+  const say = async (text) => {
+    if (!(await ev(`!!document.querySelector("#editor textarea")`))) {
+      const [x, y] = await ev(`(() => { const r = document.querySelector("#editor .mb-block").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+      for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+      await until(`!!document.querySelector("#editor textarea")`, 5000);
+    }
+    await ev(`(document.querySelector("#editor textarea").focus(), true)`);
+    await send("Input.insertText", { text });
+    await sleep(80);
+    await ev(`(document.getElementById("send").click(), true)`);
+    await sleep(400);
+  };
+  const chat = () => ev(`({ who: document.getElementById('who').textContent.trim(), log: document.getElementById('log').innerText, demo: /scripted|canned/i.test(document.getElementById('log').innerText + document.getElementById('who').textContent), box: document.getElementById('editor').innerText.trim(), send: document.getElementById('send').getAttribute('aria-disabled'), hint: document.getElementById('send-hint').hidden ? '' : document.getElementById('send-hint-text').textContent, again: !document.getElementById('send-hint').hidden && !document.getElementById('send-hint-act').hidden ? document.getElementById('send-hint-act').textContent : '', turns: document.querySelectorAll('#log .turn').length, busy: !document.getElementById('stop').hidden })`);
+  let loads = 0;
+  const load = async (query) => { const t = `t=chat${++loads}`; await send("Page.navigate", { url: `${PROD}/agents/?speed=20&${query}&${t}` }); if (!(await until(`location.search.endsWith('${t}') && ${READY}`, 30000))) throw new Error("the page wasn't drawn: " + query); await sleep(1500); };
+  const reopen = (id) => load(`ui=next&chat=${id}`);
+  const NOW = "Claude can't be used here now, so nothing is sent.";
+  site.may = () => ({ may: true });
+  await open(PROD); await until(BUTTON, 5000);
+  await ev(`(localStorage.setItem("lp-agent", "claude"), true)`);
+  site.may = () => ({ may: false }); site.hold = new Promise((r) => (release = r));
+  await ev(`(localStorage.setItem("sb-linux-may", "a"), true)`);
+  await open(PROD, { held: true });
+  await say("first words"); await say("second words");
+  const one = await ev(`document.querySelector("#threads .thread.on")?.dataset.thread`), at0 = await chat();
+  ok("LO-chat", /in your browser/.test(at0.who) && /second words\s+Queued: sent when the current turn ends/.test(at0.log), "a chat with Claude in the browser: one message at work, one waiting", at0);
+  release(); site.hold = null;
+  await until(`/can't be used/.test(document.getElementById('who').textContent)`, 5000); await sleep(3000);
+  const at1 = await chat();
+  ok("LO-chat-no", !at1.demo && /Claude can't be used here now/.test(at1.who) && at1.log.includes("Queued: Claude can't be used here now") && at1.hint === NOW && at1.again === "Try again", "the account may not any more: said, the message still waits, and no scripted answer comes", at1);
+  await say("third words");
+  const at2 = await chat();
+  ok("LO-chat-kept", !at2.demo && at2.send === "true" && at2.box === "third words" && !at2.log.includes("third words") && at2.turns === at1.turns, "  ...what's typed then isn't sent: it stays in the box", at2);
+  site.may = () => 500;
+  await ev(`(document.getElementById('send-hint-act').click(), true)`); await sleep(1000);
+  const at3 = await chat();
+  ok("LO-chat-again-no", !at3.demo && at3.hint === NOW && at3.box === "third words", "  ...asked again, with an error of the site's: as it was", at3);
+  site.may = () => ({ may: true });
+  await ev(`(document.getElementById('send-hint-act').click(), true)`);
+  await until(BUTTON, 5000); await sleep(1500);
+  const at4 = await chat();
+  ok("LO-chat-yes", !at4.demo && /in your browser/.test(at4.who) && !/Queued/.test(at4.log) && at4.box === "third words" && !at1.busy && at4.busy && at4.hint === "" && await ev(`!!document.querySelector('.lp-panel iframe')`), "  ...and with a yes the one that waited goes to Claude, with no reload", at4);
+  await ev(`__sbChatStore.flush()`);
+  for (const [what, may] of [["a no", () => ({ may: false })], ["401", () => 401], ["no such route", () => 404]]) {
+    site.may = () => ({ may: true }); await reopen(one);
+    site.may = may; await reopen(one);
+    const o = await chat();
+    await say(`words after ${what}`);
+    const q = await chat();
+    ok("LO-chat-load", !o.demo && /Claude can't be used here now/.test(o.who) && o.hint === NOW && !q.demo && q.box.includes(`words after ${what}`) && q.turns === o.turns, `the chat opened again, the site's answer ${what}: the same, and nothing is sent`, { o, q });
+  }
+  site.may = () => 500; await ev(`(localStorage.setItem("sb-linux-may", "a"), true)`); await reopen(one);
+  const er = await chat();
+  ok("LO-chat-error", !er.demo && /in your browser/.test(er.who) && er.send !== "true", "...but an error of the site's is no answer: Claude is there as before", er);
+  await ev(`(localStorage.removeItem("lp-agent"), true)`);
   // ---- signed out
   site.may = () => ({ may: true });
   await open(PROD); await until(BUTTON, 5000);

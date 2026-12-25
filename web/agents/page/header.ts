@@ -1,7 +1,8 @@
 // The Agents page (web/agents/page.ts): the header's agent status, and its popover.
 import { stopLabel, stopTitle } from "../../workspace/agent-chat/composer";
 import { ATTACH_COPY } from "../attach";
-import { RUNNER, connBar, inert, otherTabLive } from "./connection";
+import { linuxAsked } from "./linux-may";
+import { RUNNER, connBar, goneHere, inert, otherTabLive } from "./connection";
 import { $, esc } from "./dom";
 import { firstPlaceholder, headerWaits } from "./first-paint";
 import { hooks } from "./hooks";
@@ -54,6 +55,8 @@ export function renderHeader() {
     whoText(who, "wait", agentName(), "waiting: allow it in the dialog");
   } else if (otherTabLive) {
     whoText(who, "", "Claude", "in another tab");
+  } else if (goneHere(current())) {
+    whoText(who, linuxAsked() ? "wait" : "", goneHere(current())!, linuxAsked() ? "in your browser" : "can't be used here now");
   } else if (inert(current())) {
     who.innerHTML = `<span class="conn"></span>Claude <small>not connected</small>`;
   } else if (LINUX_PROTO && linuxOf(current().id)) {
@@ -79,6 +82,8 @@ export function renderHeader() {
     ? "Reconnecting to Claude on your computer…"
     : pairing && pairing.state === "paired" && connectingTo === null
     ? `${esc(agentName())} is waiting for you to allow it in the dialog. ${keptWhere()}`
+    : goneHere(current())
+    ? `${esc(goneHere(current())!)} in your browser can't be used here now, so nothing is sent. ${keptWhere()}`
     : inert(current())
     ? `Claude isn't connected to this page. ${keptWhere()}`
     : uiNext() && hostsOffered()
