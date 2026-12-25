@@ -84,13 +84,15 @@ export class RecoveryCode {
     return this.#kept.alone(async () => {
       const seed = e2eCore().seedOfCode(typed) as Uint8Array;
       try {
-        const r = await this.#kept.get();
-        const ids = await this.#ids(seed);
-        if (!r) {
+        const was = await this.#kept.get(), ids = await this.#ids(seed);
+        if (!was) {
           if (await this.#opens(ids)) return [];
           throw new RecoveryCodeError("none", "this recovery code isn't in use: the one from before it is, or one made since");
         }
-        if (Object.entries(r.ids).some(([what, id]) => id !== "" && what in ids && ids[what] !== id)) throw new RecoveryCodeError("other_code", "that isn't the new recovery code");
+        if (Object.entries(was.ids).some(([what, id]) => id !== "" && what in ids && ids[what] !== id)) throw new RecoveryCodeError("other_code", "that isn't the new recovery code");
+        // (each one's new key is kept before any is asked to take it: also of one that wasn't known here as the code was made)
+        const r: CodeRecord = { ...was, ids: { ...was.ids, ...ids } };
+        await this.#kept.put(r);
         for (const t of this.#takers) if ((await t.now()) !== ids[t.what]) {
           await this.#kept.put({ ...r, sent: true });
           try { await t.take(seed); } catch (e) {
