@@ -386,11 +386,12 @@ def eigvalsh(a, UPLO="L"):
     return eigh(a, UPLO)[0]
 
 
-def _svd1(m, full, uv):
-    m, k = _scaled(m)
+def _svd1(m, full, uv, hermitian=False):
+    # (bool: for the runtime a np.bool_ is an object, so true)
+    m, k, full, hermitian = *_scaled(m), bool(full), bool(hermitian)
     if not uv:
-        return _ldexp(_L.svd(m, False, False), -k)
-    u, s, vh = _L.svd(m, full, True)
+        return _ldexp(_L.svd(m, False, False, hermitian), -k)
+    u, s, vh = _L.svd(m, full, True, hermitian)
     return u, _ldexp(s, -k), vh
 
 
@@ -406,11 +407,11 @@ def _svd(a, full_matrices=True, compute_uv=True, hermitian=False):
         a = _np.tril(a) + _np.swapaxes(_np.tril(a, -1), -1, -2)
     a = _float(a)
     if not compute_uv:
-        return _stacked(lambda m: _svd1(m, False, False), a, empty=lambda m, n, dt: ((min(m, n),), _np.float64))
+        return _stacked(lambda m: _svd1(m, False, False, hermitian), a, empty=lambda m, n, dt: ((min(m, n),), _np.float64))
     def svd_empty(m, n, dt):
         k = min(m, n)
         return [((m, m) if full_matrices else (m, k), dt), ((k,), _np.float64), ((n, n) if full_matrices else (k, n), dt)]
-    u, s, vh = _stacked(lambda m: _svd1(m, full_matrices, True), a, empty=svd_empty)
+    u, s, vh = _stacked(lambda m: _svd1(m, full_matrices, True, hermitian), a, empty=svd_empty)
     return SVDResult(u, s, vh)
 
 
