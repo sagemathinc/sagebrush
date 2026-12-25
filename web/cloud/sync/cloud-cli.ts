@@ -149,6 +149,8 @@ async function join(req: Request, env: CloudEnv): Promise<Response> {
 /** What a join token opens: the exchange's messages, and after the person's approval the chain and whose account it is. */
 async function joining(req: Request, env: CloudEnv, url: URL, p: string): Promise<Response> {
   const over = () => no(410, CLI_ENDED, "this code has ended: make a new one in the browser");
+  // (its address's limit first, as for one with no token: a code that got into other hands reads nothing beyond it)
+  if (!(await env.CLOUD_DEVICE_IP!.limit({ key: req.headers.get("cf-connecting-ip") ?? "unknown" })).success) return no(429, "rate", "too many requests from this address; wait a minute");
   const t = JOIN.exec(req.headers.get("authorization") ?? "");
   if (!t) return no(401, "forbidden", "a join token is required");
   const [, account, session, first, until, mac] = t;

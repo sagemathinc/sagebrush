@@ -114,6 +114,15 @@ export default defineConfig({
               R2_ACCOUNT_ID: bindings.secret(),
               R2_PARENT_ACCESS_KEY_ID: bindings.secret(),
               R2_PARENT_SECRET_ACCESS_KEY: bindings.secret(),
+              // sync is end-to-end encrypted for every account here, with no other form of it (web/sync/env.ts e2eOn); and a
+              // person's command-line devices sign in with their own key and join with a one-time code (sync/cli-on.ts).
+              // Per IP: what they ask before anything is known of them, a joining one's waiting included, 300 a minute
+              // (a code itself is good for 120); and those of it that fail, 10 a minute
+              SYNC_E2E: bindings.text("1"),
+              CLOUD_CLI: bindings.text("1"),
+              CLOUD_CLI_JOIN: bindings.text("1"),
+              CLOUD_DEVICE_IP: bindings.rateLimit({ namespace: "4110", simple: { limit: 300, period: 60 } }),
+              CLOUD_DEVICE_FAIL: bindings.rateLimit({ namespace: "4111", simple: { limit: 10, period: 60 } }),
               CF_VERSION_METADATA: bindings.versionMetadata(),
               // (§2: every sync request's raw ingress per IP, meant to leave room for ordinary classroom traffic behind
               // one address; requests refused before they authenticate, 60 a minute per IP; every authenticated request,
