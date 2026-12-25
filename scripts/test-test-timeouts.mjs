@@ -1,13 +1,15 @@
 // ci: checks.3 order=141
 import assert from "node:assert/strict";
 import { createServer } from "node:net";
+import { createServer as httpServer } from "node:http";
+import { createRequire } from "node:module";
 import { once } from "node:events";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { browserCall, clearDatabases, deadline, runChild, waitFor, WAIT_MS, TestTimeout } from "../web/test-deadline.mjs";
+import { browserCall, clearDatabases, deadline, notYet, runChild, socketOpen, waitFor, WAIT_MS, TestTimeout } from "../web/test-deadline.mjs";
 import { until } from "../web/test-broker-lib.mjs";
 import { waitForPort } from "./wait-for-port.mjs";
 
@@ -40,6 +42,25 @@ assert.equal(await deadline("evaluate", "slow but legitimate", () => new Promise
   await assert.rejects(send("Page.navigate", { url: "http://x/" }), /^TestTimeout: send\(Page\.navigate http:\/\/x\/\) timed out/);
   void send("Page.reload");
   await new Promise(r => setTimeout(r, 60));
+  // (what waits for an answer goes as its call expires, not before; and one that can't be sent fails at once)
+  const waiting = new Map(), kept = (method) => browserCall(method, {}, (r) => { const id = waiting.size + 1; waiting.set(id, r); return () => waiting.delete(id); }, 30);
+  const three = ["a", "b", "c"].map(kept);
+  await new Promise(r => setTimeout(r, 5));
+  assert.equal(waiting.size, 3);
+  for (const x of three) await assert.rejects(x, TestTimeout);
+  assert.equal(waiting.size, 0);
+  await assert.rejects(browserCall("Page.enable", {}, () => { throw new Error("the socket is closed"); }, 5000), /^Error: the socket is closed/);
+  // (a poll goes on after a probe that failed, and ends at one never answered)
+  assert.equal(await Promise.reject(new Error("no such element")).catch(notYet), false);
+  await assert.rejects(send("Runtime.evaluate", { expression: "window.ready" }).catch(notYet), /^TestTimeout: send\(Runtime\.evaluate window\.ready\) timed out/);
+  // (a socket refused, and one never answered)
+  const held = [], web = httpServer((q, a) => { a.statusCode = 404; a.end(); }).on("upgrade", (q, sock) => { held.push(sock); if (q.url === "/no") sock.end("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n"); });
+  web.listen(0, "127.0.0.1"); await once(web, "listening");
+  const at = `ws://127.0.0.1:${web.address().port}`;
+  await assert.rejects(socketOpen(new WebSocket(`${at}/no`), 5000), /^Error: open\(ws:.*\/no\): refused, or closed before it was open/);
+  const never = new WebSocket(`${at}/never`);
+  await assert.rejects(socketOpen(never, 100), /^TestTimeout: open\(ws:.*\/never\) timed out/);
+  never.onerror = null; for (const x of held) x.destroy(); web.close();
   let asked;
   await clearDatabases(async (method, params) => { asked = [method, params]; return {}; }, "http://x");
   assert.deepEqual(asked, ["Storage.clearDataForOrigin", { origin: "http://x", storageTypes: "indexeddb,file_systems" }]);
@@ -48,7 +69,30 @@ assert.equal(await deadline("evaluate", "slow but legitimate", () => new Promise
   const root = fileURLToPath(new URL("..", import.meta.url));
   const suites = execFileSync("git", ["ls-files", "web/*test-*.mjs"], { cwd: root, encoding: "utf8" }).trim().split("\n").map(f => [f, readFileSync(join(root, f), "utf8")]).filter(([, src]) => /\bdeleteDatabase\(|\bclearDatabases\(/.test(src));
   assert(suites.length > 20, `${suites.length} suites`);
-  for (const [f, src] of suites) assert(!/send = \(method[^\n]*?=> new Promise\(\(r\) =>/.test(src), `${f}: its browser calls have no limit (browserCall, web/test-deadline.mjs)`);
+  // (by its syntax: a call sent, `x.send(JSON.stringify({ …method… }))`, in a promise made there, whatever its names and
+  //  line breaks, unless it's one browserCall or deadline waits for, or one with a timer of its own)
+  const acorn = createRequire(import.meta.url)("./vendor/acorn-8.19.0/acorn.js");
+  const unbounded = (src) => {
+    const found = [], named = (n, name) => n?.type === "Identifier" && n.name === name;
+    const isCall = (n) => n.type === "CallExpression" && n.callee.type === "MemberExpression" && named(n.callee.property, "send") && n.arguments[0]?.type === "CallExpression"
+      && n.arguments[0].callee.type === "MemberExpression" && named(n.arguments[0].callee.property, "stringify") && !!n.arguments[0].arguments[0]?.properties?.some((p) => named(p.key, "method"));
+    const timed = (n) => !!n && typeof n === "object" && ((n.type === "CallExpression" && named(n.callee, "setTimeout")) || Object.keys(n).some((k) => k !== "loc" && timed(n[k])));
+    const walk = (n, promised) => {
+      if (!n || typeof n !== "object") return;
+      if (Array.isArray(n)) { for (const x of n) walk(x, promised); return; }
+      if (promised !== null && n.type === "NewExpression" && named(n.callee, "Promise")) promised = timed(n.arguments) ? null : true;
+      if (n.type === "CallExpression" && (named(n.callee, "browserCall") || named(n.callee, "deadline"))) { for (const x of n.arguments) walk(x, null); return; }
+      if (promised && isCall(n)) found.push(n.loc.start.line);
+      for (const k of Object.keys(n)) if (k !== "loc") walk(n[k], promised);
+    };
+    walk(acorn.parse(src, { ecmaVersion: "latest", sourceType: "module", locations: true, allowHashBang: true }), false);
+    return found;
+  };
+  for (const [f, src] of suites) assert.deepEqual(unbounded(src), [], `${f}: a browser call sent there has no limit (browserCall, web/test-deadline.mjs)`);
+  const ask = "{ const id = ++n; waiting.set(id, RESOLVE); cdp.send(JSON.stringify({ id, method, params })); }";
+  for (const bare of [`const send = (method, params = {}) => new Promise((r) => ${ask.replace("RESOLVE", "r")});`, `const send = (method, params = {}) => new Promise((resolve) => ${ask.replace("RESOLVE", "resolve")});`,
+    `function call(method, params) {\n  return new Promise(\n    function (done) ${ask.replace("RESOLVE", "done")},\n  );\n}`]) assert.equal(unbounded(bare).length, 1, bare);
+  assert.deepEqual(unbounded(`const send = (method, params = {}) => browserCall(method, params, (r) => ${ask.replace("RESOLVE", "r")}); cdp.onmessage = () => cdp.send(JSON.stringify({ id: 1, method: "Page.handleJavaScriptDialog" }));`), []);
 }
 
 const server = createServer();

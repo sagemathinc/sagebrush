@@ -19,7 +19,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { browserCall } from "../../test-deadline.mjs";
+import { browserCall, notYet, socketOpen } from "../../test-deadline.mjs";
 import { devtoolsPort } from "../../test-port.mjs";
 import { PAGE_CSS, PAGE_HTML, PAGE_JS } from "./page.gen.ts";
 import { PAGE_CSP } from "./keys.ts";
@@ -196,7 +196,7 @@ const page = async () => {
   const t = await (await fetch(`http://127.0.0.1:${cdp}/json/new?about:blank`, { method: "PUT" })).json();
   tabs.push(t.id);
   const ws = new WebSocket(t.webSocketDebuggerUrl);
-  await new Promise((r) => (ws.onopen = r));
+  await socketOpen(ws);
   let n = 0; const waiting = new Map();
   const P = { loads: 0, errors: [] };
   ws.onmessage = (e) => {
@@ -206,10 +206,10 @@ const page = async () => {
     else if (m.method === "Runtime.exceptionThrown") P.errors.push(String(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text).slice(0, 300));
     else if (m.method === "Network.requestWillBeSent") sent.push((m.params.request.url ?? "") + " " + (m.params.request.postData ?? ""));
   };
-  P.send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
+  P.send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); return () => waiting.delete(id); });
   await P.send("Page.enable"); await P.send("Runtime.enable"); await P.send("Network.enable", { maxPostDataSize: 1 << 20 });
   P.ev = async (expression) => { const r = await P.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r?.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r?.result?.value; };
-  P.until = async (expr, ms = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await P.ev(expr).catch(() => false)) return; await sleep(100); } const st = await P.ev(`document.getElementById("status")?.textContent ?? ""`).catch(() => "?"); throw new Error(`timeout: ${expr} (status: ${st})`); };
+  P.until = async (expr, ms = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await P.ev(expr).catch(notYet)) return; await sleep(100); } const st = await P.ev(`document.getElementById("status")?.textContent ?? ""`).catch(() => "?"); throw new Error(`timeout: ${expr} (status: ${st})`); };
   P.go = async (url) => { const k = P.loads; await P.send("Page.navigate", { url }); for (const t0 = Date.now(); P.loads === k && Date.now() - t0 < 15000; ) await sleep(50); };
   P.reload = async () => { const k = P.loads; await P.send("Page.reload", {}); for (const t0 = Date.now(); P.loads === k && Date.now() - t0 < 15000; ) await sleep(50); };
   P.click = (text) => P.ev(`(() => { const b = [...document.querySelectorAll("button")].find((x) => x.textContent === ${JSON.stringify(text)} && !x.disabled); if (!b) return false; b.click(); return true; })()`);
@@ -431,7 +431,7 @@ try {
       await type(E); await P.click("Find the machine");
       await P.until(`document.getElementById("status").textContent !== ""`, 15000);
       const said = await P.status();
-      await P.until(`[...document.querySelectorAll("button")].filter((b) => b.textContent === "Turn on notebooks and terminals").length > ${before}`, 15000).catch(() => {});
+      await P.until(`[...document.querySelectorAll("button")].filter((b) => b.textContent === "Turn on notebooks and terminals").length > ${before}`, 15000).catch(notYet);
       const after = await turnOns();
       S.code = "abcd2345";
       ok(/No machine is waiting/.test(said) && after === before + 1, "P-36: another tab's lost approval of code E: here, E's lookup says no machine is waiting AND the list is read again, offering E's machine 'Turn on notebooks and terminals'", { said, before, after });
@@ -506,7 +506,7 @@ try {
         const r = await hostsReads();
         gh.open();
         // (the held answer, then the read again)
-        await P.until(`performance.getEntriesByType("resource").filter((e) => e.name.endsWith("/api/fleet/v1/hosts")).length > ${r + 1}`, 15000).catch(() => {});
+        await P.until(`performance.getEntriesByType("resource").filter((e) => e.name.endsWith("/api/fleet/v1/hosts")).length > ${r + 1}`, 15000).catch(notYet);
         await flush();
         const v = await list();
         ok(v.off.every((t) => !t.startsWith(name + ":")) && v.rows === k - 2 && offHosts() === k - 2,

@@ -12,7 +12,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { browserCall, clearDatabases } from "../test-deadline.mjs";
+import { browserCall, clearDatabases, notYet, socketOpen } from "../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -72,12 +72,12 @@ try {
     let t;
     for (let i = 0; i < 100 && !t?.webSocketDebuggerUrl; i++) t = await fetch(`http://127.0.0.1:${cdpPort}/json/new?about:blank`, { method: "PUT" }).then((r) => r.json(), () => sleep(100));
     const ws = new WebSocket(t.webSocketDebuggerUrl), waiting = new Map();
-    await new Promise((r) => (ws.onopen = r));
+    await socketOpen(ws);
     let n = 0;
     ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id)); else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); };
-    const send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
+    const send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); return () => waiting.delete(id); });
     const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
-    const seen = async (expr, ms = 10000) => { const at = Date.now(); while (Date.now() - at < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } return false; };
+    const seen = async (expr, ms = 10000) => { const at = Date.now(); while (Date.now() - at < ms) { if (await ev(expr).catch(notYet)) return true; await sleep(50); } return false; };
     const until = async (expr, ms = 20000) => { if (!(await seen(expr, ms))) throw new Error("timeout: " + expr + "\n" + (await ev(`document.getElementById("log")?.innerText.slice(-1500) + "\\nbox: " + document.getElementById("editor")?.innerText`).catch(() => ""))); };
     await send("Runtime.enable"); await send("Page.enable");
     await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });

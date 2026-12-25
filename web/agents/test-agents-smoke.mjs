@@ -18,7 +18,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { browserCall, clearDatabases } from "../test-deadline.mjs";
+import { browserCall, clearDatabases, notYet, socketOpen } from "../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -43,7 +43,7 @@ try {
   let targets;
   for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
   const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
-  await new Promise((r) => (cdp.onopen = r));
+  await socketOpen(cdp);
   let n = 0;
   const waiting = new Map();
   let exceptions = [];
@@ -60,9 +60,9 @@ try {
       cdp.send(JSON.stringify({ id: ++n, method: "Fetch.fulfillRequest", params: { requestId: m.params.requestId, responseCode: a.responseCode, responseHeaders: [{ name: "content-type", value: a.type ?? "application/json" }], body: Buffer.from(a.body).toString("base64") } }));
     }
   };
-  const send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+  const send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); return () => waiting.delete(id); });
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
-  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
+  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(notYet)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
   const size = (width, height = 900) => send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
   await send("Runtime.enable");
   await send("Page.enable");
@@ -87,7 +87,7 @@ try {
     const loaded = `document.readyState === 'complete' && !!document.querySelector('#editor .mb')`;
     const mounted = `document.getElementById('sep-side').hasAttribute('aria-valuenow')`;
     for (const t = Date.now(); ; await sleep(50)) {
-      if ((await ev(loaded).catch(() => false)) && (exceptions.length > 0 || (await ev(mounted).catch(() => false)))) break;
+      if ((await ev(loaded).catch(notYet)) && (exceptions.length > 0 || (await ev(mounted).catch(notYet)))) break;
       if (Date.now() - t > 20000) throw new Error("timeout: the page's load with the layout's mount (or a page exception) at " + url);
     }
     await sleep(300);
@@ -122,7 +122,7 @@ try {
     await key("f", "KeyF", 70, 2);
     await until(`!document.querySelector('.sb-find').hidden && document.activeElement === document.querySelector('.sb-find input')`, 5000);
     await send("Input.insertText", { text: "Fourier" });
-    await until(`window.__sbFind.state().count >= 1`, 5000).catch(() => {});
+    await until(`window.__sbFind.state().count >= 1`, 5000).catch(notYet);
     await sleep(100);
     const f1 = await findState();
     ok("SM-next-find", f1.shown && f1.count >= 1 && f1.label === `${f1.index + 1} of ${f1.count}` && f1.cur && f1.thread === first, "Ctrl+F: the find bar, its count (\"i of n\"), the current match highlighted", f1);
@@ -156,11 +156,11 @@ try {
     await key("F", "KeyF", 70, 2 | 8);
     await until(`!document.querySelector('.sb-cs').hidden && document.activeElement === document.querySelector('.sb-cs input')`, 5000);
     await send("Input.insertText", { text: "can you do" });
-    await until(`window.__sbFind.search().groups.length > 0`, 5000).catch(() => {});
+    await until(`window.__sbFind.search().groups.length > 0`, 5000).catch(notYet);
     const cs = await ev(`({ ...window.__sbFind.search(), listHidden: document.getElementById('threads').hidden, mark: document.querySelector('.sb-cs-hit mark')?.textContent })`);
     ok("SM-next-search", cs.open && cs.groups.some((g) => g.chat === second && g.source === "browser") && !cs.groups.some((g) => g.chat === first) && cs.listHidden && /^can you do$/i.test(cs.mark ?? "") && cs.sources[0]?.name === "This browser", "Ctrl+Shift+F: Search chats in the Agents section, the chat with the words (and not the other), the match marked, the list hidden", cs);
     await click(`.sb-cs-group[data-chat="${second}"] .sb-cs-hit`);
-    await until(`!!document.querySelector('#threads [data-thread="${second}"].on') && window.__sbFind.state().thread === ${JSON.stringify(second)}`, 5000).catch(() => {});
+    await until(`!!document.querySelector('#threads [data-thread="${second}"].on') && window.__sbFind.state().thread === ${JSON.stringify(second)}`, 5000).catch(notYet);
     await sleep(200);
     const fo = await findState();
     ok("SM-next-search-open", fo.shown && fo.thread === second && fo.query === "can you do" && fo.count >= 1 && fo.current?.kind === "user" && fo.cur, "…a result opens its chat, the find bar at the hit", fo);
@@ -267,7 +267,7 @@ try {
     // (S2: a macro defined in the chat, and a built-in one: rendered in the next UI; the classic page as before, unknown:
     //  KaTeX draws an unknown command in its error colour)
     await say("Notation: $\\newcommand{\\LL}{\\mathcal{L}}$ so $\\LL_p(E)$ over $\\QQ$.", `document.querySelector('#stop').hidden`);
-    await until(`document.querySelectorAll('#log .user .math .katex, #log .user .math .katex-error').length >= 2`, 15000).catch(() => {});
+    await until(`document.querySelectorAll('#log .user .math .katex, #log .user .math .katex-error').length >= 2`, 15000).catch(notYet);
     const m = await ev(`(() => { const u = [...document.querySelectorAll('#log .user')].pop(); return { math: u?.querySelectorAll('.math').length ?? 0, katex: u?.querySelectorAll('.math .katex').length ?? 0, errs: u?.querySelectorAll('.katex-error, .katex [style*="cc0000"], .katex [style*="204, 0, 0"]').length ?? 0, html: u?.innerHTML.slice(0, 300) }; })()`);
     ok(`SM-${ui}-macros`, ui === "next" ? m.katex >= 2 && m.errs === 0 : m.errs > 0, ui === "next" ? "a macro defined in the chat, and \\QQ, render without errors" : "classic: as before, the macros are unknown to the chat's math", m);
     if (ui === "next") await n5(first.id);
@@ -319,10 +319,10 @@ try {
     let t2;
     for (let i = 0; i < 100 && !t2; i++) t2 = await fetch(`http://127.0.0.1:${cdpPort}/json/new?about:blank`, { method: "PUT" }).then((r) => r.json(), () => sleep(100).then(() => undefined));
     const b = new WebSocket(t2.webSocketDebuggerUrl);
-    await new Promise((r) => (b.onopen = r));
+    await socketOpen(b);
     let bn = 0; const bw = new Map();
     b.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && bw.has(m.id)) (bw.get(m.id)(m.result ?? m.error), bw.delete(m.id)); };
-    const bsend = (method, params = {}) => browserCall(method, params, (r) => { const id = ++bn; bw.set(id, r); b.send(JSON.stringify({ id, method, params })); });
+    const bsend = (method, params = {}) => browserCall(method, params, (r) => { const id = ++bn; bw.set(id, r); b.send(JSON.stringify({ id, method, params })); return () => bw.delete(id); });
     await bsend("Page.enable");
     await bsend("Page.navigate", { url: `${origin}/agents/?speed=0.1&ui=next&chat` });
     await send("Page.bringToFront");
@@ -368,11 +368,11 @@ try {
     await until(`document.body.classList.contains('file-main') && /^\\?home/.test(location.search)`, 5000);
     ok("N1-close", true, "the chat's ✕ goes Home, the address ?home");
     await ev(`(history.back(), true)`);
-    await until(`!document.body.classList.contains('file-main') && location.search === ${JSON.stringify(chatUrl)}`, 5000).catch(() => {});
+    await until(`!document.body.classList.contains('file-main') && location.search === ${JSON.stringify(chatUrl)}`, 5000).catch(notYet);
     const back = await place();
     ok("N1-back", !back.home && back.search === chatUrl, "Back: the chat again, its address", back);
     await ev(`(history.forward(), true)`);
-    await until(`document.body.classList.contains('file-main')`, 5000).catch(() => {});
+    await until(`document.body.classList.contains('file-main')`, 5000).catch(notYet);
     const fwd = await place();
     ok("N1-forward", fwd.home && /^\?home/.test(fwd.search), "Forward: Home again", fwd);
     // (Home's New notebook: made in this browser's files, opened in Home at full width, its tab Home's; the address
@@ -383,7 +383,7 @@ try {
     ok("N1-home-file", Math.abs(f.pane - f.room) < 30 && f.main === 0 && f.tabs.length === 1 && /^\/Untitled.*\.ipynb$/.test(f.tabs[0]) && f.search.includes("file=" + encodeURIComponent(f.tabs[0])) && !f.full && f.side, "Home's New notebook: open in Home at full width, its tab Home's, the address naming it; no full screen there", f);
     await send("Page.reload");
     await sleep(500);
-    await until(`document.readyState === 'complete' && document.body.classList.contains('file-main') && !!document.querySelector('#artifacts [data-tab]')`, 20000).catch(() => {});
+    await until(`document.readyState === 'complete' && document.body.classList.contains('file-main') && !!document.querySelector('#artifacts [data-tab]')`, 20000).catch(notYet);
     const kept = await ev(`({ tabs: [...document.querySelectorAll('#artifacts [data-tab]')].map((t) => t.dataset.tab), home: document.body.classList.contains('file-main'), stored: JSON.parse(localStorage.getItem('sb-home-tabs-v1') ?? 'null') })`);
     ok("N1-home-tabs-kept", kept.home && JSON.stringify(kept.tabs) === JSON.stringify(f.tabs) && kept.stored?.open === f.tabs[0], "after a reload: Home, with its tab, kept in this browser", kept);
     // (the sidebar hidden in Home: Home's own corner button in the pane's head shows it again)
@@ -401,9 +401,9 @@ try {
     // (the next UI's Files tree (N3, web/workspace/files-tree.ts): the file's row in This browser's place, once the tree
     //  has listed it after the reload (about 1.5 s: a click before it would land on "Loading…"))
     const rowSel = `#side-files-body .ft-row[data-place="browser"][data-path=${JSON.stringify(f.tabs[0])}]`;
-    await until(`!!document.querySelector(${JSON.stringify(rowSel)})`, 10000).catch(() => {});
+    await until(`!!document.querySelector(${JSON.stringify(rowSel)})`, 10000).catch(notYet);
     await click(rowSel);
-    await until(`document.body.classList.contains('has-artifact') && !!document.querySelector('#artifacts [data-tab]')`, 10000).catch(() => {});
+    await until(`document.body.classList.contains('has-artifact') && !!document.querySelector('#artifacts [data-tab]')`, 10000).catch(notYet);
     const bc = await ev(`({ home: document.body.classList.contains('file-main'), main: document.querySelector('main').getBoundingClientRect().width, pane: document.getElementById('artifacts').getBoundingClientRect().width, search: location.search, toHome: !!document.querySelector('#artifacts #to-home'), x: ${vis("#chat-close")} })`);
     ok("N1-file-beside-chat", !bc.home && bc.main > 400 && bc.pane > 300 && /[?&]chat=/.test(bc.search) && bc.toHome && !bc.x, "from the chat, a file in the sidebar opens beside the chat (with ⇱ to Home), the chat's ✕ giving way to the pane's", bc);
     // (N1b: "☰ Artifacts (n)" follows the file just opened from the tree, without the chat being drawn again)
@@ -416,7 +416,7 @@ try {
     await click("#brand");
     await until(`document.body.classList.contains('file-main') && !!document.querySelector('#artifacts #close')`, 5000);
     await click("#artifacts #close");
-    await until(`document.body.classList.contains('home-empty')`, 10000).catch(() => {});
+    await until(`document.body.classList.contains('home-empty')`, 10000).catch(notYet);
     await ev(`(document.getElementById('sidetoggle').click(), true)`);
     await sleep(200);
     const hs = await ev(`({ empty: document.body.classList.contains('home-empty'), btn: ${vis("#home-side")}, search: location.search })`);
@@ -427,7 +427,7 @@ try {
     await click("#home [data-home=chat]");
     await until(`!document.body.classList.contains('file-main') && /[?&]chat=/.test(location.search)`, 5000);
     await ev(`(history.back(), true)`);
-    await until(`document.body.classList.contains('file-main')`, 5000).catch(() => {});
+    await until(`document.body.classList.contains('file-main')`, 5000).catch(notYet);
     await sleep(500);
     const eb = await place();
     ok("N1-empty-back", eb.home && eb.empty && /^\?home(&|$)/.test(eb.search) && !eb.search.includes("file="), "Back to Home left with its pane closed: no file open, the address ?home", eb);
@@ -482,10 +482,10 @@ try {
     {
       const t2 = await fetch(`http://127.0.0.1:${cdpPort}/json/new?about:blank`, { method: "PUT" }).then((r) => r.json());
       const b = new WebSocket(t2.webSocketDebuggerUrl);
-      await new Promise((r) => (b.onopen = r));
+      await socketOpen(b);
       let bn = 0; const bw = new Map();
       b.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && bw.has(m.id)) (bw.get(m.id)(m.result ?? m.error), bw.delete(m.id)); };
-      const bsend = (method, params = {}) => browserCall(method, params, (r) => { const id = ++bn; bw.set(id, r); b.send(JSON.stringify({ id, method, params })); });
+      const bsend = (method, params = {}) => browserCall(method, params, (r) => { const id = ++bn; bw.set(id, r); b.send(JSON.stringify({ id, method, params })); return () => bw.delete(id); });
       const bev = async (expression) => (await bsend("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })).result?.value;
       await bsend("Page.enable");
       await bsend("Page.navigate", { url: `${origin}/agents/?speed=20&ui=next&home` });
@@ -495,7 +495,7 @@ try {
       await sleep(300);
       await bev(`window.__sbChatStore.flush().then(() => true)`);
       await send("Page.bringToFront");
-      await until(`!document.querySelector('#threads [data-thread="${other}"]')`, 10000).catch(() => {});
+      await until(`!document.querySelector('#threads [data-thread="${other}"]')`, 10000).catch(notYet);
       await sleep(500);
       b.close();
       await fetch(`http://127.0.0.1:${cdpPort}/json/close/${t2.id}`).catch(() => {});
@@ -512,13 +512,13 @@ try {
     await ev(`window.__sbChatStore.flush().then(() => true)`);
     await send("Page.navigate", { url: `${origin}/agents/?speed=20&ui=next&new` });
     await sleep(500);
-    await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb') && /[?&]chat=/.test(location.search)`, 20000).catch(() => {});
+    await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb') && /[?&]chat=/.test(location.search)`, 20000).catch(notYet);
     await sleep(500);
     const nn = await home();
     ok("N1-new-fresh", !nn.home && nn.chat && nn.chat !== said && (await ev(`!document.querySelector('#log .turn')`)), "?new: a new, empty chat, the address its own", nn);
     await ev(`(history.back(), true)`);
     await sleep(500);
-    await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb') && document.body.classList.contains('file-main')`, 8000).catch(() => {});
+    await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb') && document.body.classList.contains('file-main')`, 8000).catch(notYet);
     const nb = await home();
     ok("N1-new-back", nb.home && nb.chat === null, "Back from ?new: Home, where the person came from, not the chat before", nb);
     ok("N1-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
@@ -531,7 +531,7 @@ try {
     const a = await ev(`(() => { const b = document.getElementById('arts-top'); return { shown: !b.hidden && b.getBoundingClientRect().width > 0, text: b.textContent, n: document.querySelectorAll('#artifacts [data-tab]').length, row: !document.getElementById('all-arts-chat').hidden, paneAll: !!document.querySelector('#artifacts #all-arts') }; })()`);
     ok("N1-arts-top", a.shown && a.text === `☰ Artifacts (${a.n})` && !a.row && !a.paneAll, "☰ Artifacts (n) in the header, the count the chat's; no ☰ row in the chat, none in the pane's head", a);
     await ev(`(document.getElementById('arts-top').click(), true)`);
-    await until(`!!document.querySelector('dialog.arts-dlg[open]')`, 5000).catch(() => {});
+    await until(`!!document.querySelector('dialog.arts-dlg[open]')`, 5000).catch(notYet);
     ok("N1-arts-top-opens", await ev(`!!document.querySelector('dialog.arts-dlg[open] .arts-item')`), "☰ Artifacts (n) opens everything the chat has made");
     await ev(`(document.querySelector('dialog.arts-dlg[open]')?.close(), true)`);
     for (const width of [1600, 1100, 960]) {
@@ -580,7 +580,7 @@ try {
     const opened = await until(`!!document.querySelector('[role=dialog][aria-label="All files in the 3D view"]')`, 15000).then(() => true, () => false);
     ok("N1b-place-3d", items[0] === "3D view" && items.includes("New notebook") && opened, "the place menu starts with \"3D view\", which opens the place's files in the 3D view (as Explore in 3D)", { items: items.slice(0, 3), opened });
     await ev(`([...document.querySelectorAll('[role=dialog][aria-label$="in the 3D view"] button')].find((b) => /Close/.test(b.textContent))?.click(), true)`);
-    await until(`!document.querySelector('[role=dialog][aria-label$="in the 3D view"]')`, 5000).catch(() => {});
+    await until(`!document.querySelector('[role=dialog][aria-label$="in the 3D view"]')`, 5000).catch(notYet);
     // (a newer build: this page's id is build.json's; build.json saying another: the toggles' dot, their tooltip, Reload)
     const own = await ev(`fetch('/agents/build.json', { cache: 'no-store' }).then((r) => r.json()).then((j) => ({ page: window.__sbPageBuild, file: j.build }))`);
     await send("Fetch.enable", { patterns: [{ urlPattern: "*/agents/build.json*" }] });
@@ -681,12 +681,12 @@ try {
     await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
     await sleep(800);
     await ev(`(document.getElementById('who').click(), true)`);
-    await until(`!!document.querySelector('.lp-dlg .om-open-opt')`, 10000).catch(() => {});
+    await until(`!!document.querySelector('.lp-dlg .om-open-opt')`, 10000).catch(notYet);
     const card = await ev(`(() => { const b = document.querySelector('.lp-dlg .om-open-opt'); return b && { text: b.textContent, pi: !!b.querySelector('svg.pi-mark'), cards: document.querySelectorAll('.lp-dlg .lp-two .lp-agent').length, note: document.querySelector('.lp-dlg .om-where-note')?.textContent ?? null }; })()`);
     ok("N1-chooser-card", !!card && /Open model/.test(card.text) && /WebLLM/.test(card.text) && card.pi && card.cards === 3 && /run in this browser/.test(card.note ?? ""), "the agent chooser: Claude, Codex and an Open model card with Pi's mark, and the line about where they run", card);
     await ev(`(document.querySelector('.lp-dlg .om-open-opt').click(), true)`);
     const picker = `[...document.querySelectorAll('h2')].find((h) => h.textContent === 'Open model in this browser')`;
-    await until(`!!${picker}`, 20000).catch(() => {});
+    await until(`!!${picker}`, 20000).catch(notYet);
     const pk = await ev(`({ picker: !!${picker}, chooser: !!document.querySelector('.lp-dlg') })`);
     ok("N1-chooser-picker", pk.picker && !pk.chooser, "the Open model card: the chooser closes, the open models' picker opens", pk);
     await ev(`(() => { const h = ${picker}; [...(h?.parentElement?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Cancel')?.click(); return true; })()`);
@@ -696,7 +696,7 @@ try {
     await fresh(1600, { query: "&ui=next&chat" });
     await sleep(500);
     await ev(`(document.getElementById('who').click(), true)`);
-    await until(`!document.getElementById('who-info').hidden`, 10000).catch(() => {});
+    await until(`!document.getElementById('who-info').hidden`, 10000).catch(notYet);
     const pop = await ev(`({ shown: !document.getElementById('who-info').hidden, om: !!document.querySelector('#who-info .om-who-use'), expanded: document.getElementById('who').getAttribute('aria-expanded') })`);
     ok("N1-who-fallback", pop.shown && pop.om && pop.expanded === "true", "Claude and Codex not offered in this browser: the status opens its popover, with the open models' entry", pop);
   }
