@@ -33,19 +33,28 @@ export class RecoveryCode {
   readonly #takers: readonly CodeTaker[];
   readonly #kept: RecoveryCodeStore;
   readonly #done: () => Promise<void>;
-  /** the new keys last seen being put in use, for `drop` once they aren't any more */
+  /** the new keys last read or kept here as being put in use, for `drop` once they aren't any more: what each is for that was
+   * known by then, so it may name only some of what the code opens */
   #seen: Record<string, string> = {};
   constructor(takers: readonly CodeTaker[], kept: RecoveryCodeStore, done: () => Promise<void>) { this.#takers = takers; this.#kept = kept; this.#done = done; }
+
+  /** What is kept of a code being replaced; its new keys are remembered here. */
+  async #get(): Promise<CodeRecord | undefined> {
+    const r = await this.#kept.get();
+    if (r) this.#seen = r.ids;
+    return r;
+  }
+  async #put(r: CodeRecord): Promise<void> { await this.#kept.put(r); this.#seen = r.ids; }
 
   /** A new code, to save before `finish`. What an earlier one was for and isn't known here is still to be done. */
   begin(): Promise<string> {
     return this.#kept.alone(async () => {
       const E = e2eCore(), seed = E.newRecoverySeed();
       try {
-        const ids = (this.#seen = await this.#ids(seed)), was = await this.#kept.get();
+        const ids = await this.#ids(seed), was = await this.#get();
         for (const what of this.#others(was)) ids[what] = "";
         // (an earlier one that a taker may have, or have yet: the old one can't be said to be kept)
-        await this.#kept.put({ role: "K", created: Date.now(), ids, ...(was?.sent ? { sent: true as const } : {}) });
+        await this.#put({ role: "K", created: Date.now(), ids, ...(was?.sent ? { sent: true as const } : {}) });
         return E.showCode(E.codeOfSeed(seed));
       } finally { seed.fill(0); }
     });
@@ -55,10 +64,11 @@ export class RecoveryCode {
     for (const t of this.#takers) out[t.what] = await t.idOf(seed);
     return out;
   }
-  /** Whether everything known here is opened by the keys `ids` now. */
-  async #opens(ids: Record<string, string>): Promise<boolean> {
-    for (const t of this.#takers) if ((await t.now()) !== ids[t.what]) return false;
-    return true;
+  /** What is known here and isn't opened by the keys `ids` now. */
+  async #without(ids: Record<string, string>): Promise<string[]> {
+    const out: string[] = [];
+    for (const t of this.#takers) if (!ids[t.what] || (await t.now()) !== ids[t.what]) out.push(t.what);
+    return out;
   }
   /** What the kept record is for besides what is known here. */
   #others(r: CodeRecord | undefined): string[] { return Object.keys(r?.ids ?? {}).filter((what) => !this.#takers.some((t) => t.what === what)); }
@@ -67,9 +77,8 @@ export class RecoveryCode {
    * replaced. */
   status(): Promise<{ has: string[]; left: string[] } | null> { return this.#kept.alone(() => this.#status()); }
   async #status(): Promise<{ has: string[]; left: string[] } | null> {
-    const r = await this.#kept.get();
+    const r = await this.#get();
     if (!r) return null;
-    this.#seen = r.ids;
     const has: string[] = [], left = this.#others(r);
     for (const t of this.#takers) (r.ids[t.what] !== undefined && (await t.now()) === r.ids[t.what] ? has : left).push(t.what);
     if (left.length) return { has, left };
@@ -78,21 +87,23 @@ export class RecoveryCode {
   }
 
   /** The new code given to everything that hasn't it yet. Returns what is left, which isn't known here; with none, the new code
-   * opens all, and the old one nothing. With nothing being replaced here (another tab finished it, or gave it up): the same if
-   * this code opens everything known here, else `none`: this code isn't in use, and the one from before it is, or one made since. */
+   * opens all, and the old one nothing. With nothing being replaced here (another tab finished it, or gave it up): what this code
+   * doesn't open of what is known here; `none` only if that is all of it: this code isn't in use, and the one from before it is,
+   * or one made since. */
   finish(typed: string): Promise<string[]> {
     return this.#kept.alone(async () => {
       const seed = e2eCore().seedOfCode(typed) as Uint8Array;
       try {
-        const was = await this.#kept.get(), ids = await this.#ids(seed);
+        const was = await this.#get(), ids = await this.#ids(seed);
         if (!was) {
-          if (await this.#opens(ids)) return [];
+          const left = await this.#without(ids);
+          if (left.length < this.#takers.length) return left;
           throw new RecoveryCodeError("none", "this recovery code isn't in use: the one from before it is, or one made since");
         }
         if (Object.entries(was.ids).some(([what, id]) => id !== "" && what in ids && ids[what] !== id)) throw new RecoveryCodeError("other_code", "that isn't the new recovery code");
         // (each one's new key is kept before any is asked to take it: also of one that wasn't known here as the code was made)
         const r: CodeRecord = { ...was, ids: { ...was.ids, ...ids } };
-        await this.#kept.put(r);
+        await this.#put(r);
         for (const t of this.#takers) if ((await t.now()) !== ids[t.what]) {
           await this.#kept.put({ ...r, sent: true });
           try { await t.take(seed); } catch (e) {
@@ -110,13 +121,16 @@ export class RecoveryCode {
   async #end() { await this.#done(); await this.#kept.put(null); }
 
   /** Keep the old code: only while nothing has the new one, or may have it yet (`dropped`). `used`: the new one is in use,
-   * also where another tab finished it since it was begun or its `status` asked for here; `begun`: something has it, or may have
-   * it yet, so it has to be finished; `none`: nothing is being replaced here, or not any more, and the new one seen here, if
-   * any, isn't in use: the one from before it is, or one made since. */
-  drop(): Promise<"dropped" | "used" | "begun" | "none"> {
+   * also where another tab finished it since this one began it, tried it, or read of it: then anything that it opens says so,
+   * since not all it was for need be known here; `begun`: something has it, or may have it yet, so it has to be finished;
+   * `none`: nothing is being replaced here, or not any more, and the new one seen here, if any, opens nothing: the one from
+   * before it is in use, or one made since. */
+  async drop(): Promise<"dropped" | "used" | "begun" | "none"> {
+    // (read before its turn comes too: another tab may be finishing it)
+    await this.#get();
     return this.#kept.alone(async () => {
-      const r = await this.#kept.get();
-      if (!r) return (await this.#opens(this.#seen)) ? "used" : "none";
+      const r = await this.#get();
+      if (!r) return (await this.#without(this.#seen)).length < this.#takers.length ? "used" : "none";
       const s = await this.#status();
       if (!s) return "used";
       if (s.has.length || r.sent) return "begun";

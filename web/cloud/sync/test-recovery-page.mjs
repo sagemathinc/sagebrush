@@ -381,7 +381,7 @@ try {
     await new Promise((r) => setTimeout(r, 500));
     await a.run(`window.go = 1; return 1`);
     r = [await going, await drop, await b.run(`return (await load()).recoveryCode().status()`), await a.run(`return (await stores()).pending.length`)];
-    ok(r[0].ok === 1 && r[1].ok === "none" && J(r[2].ok) === J({ has: [], left: ["files"] }) && r[3].ok === 1, "a new code given up in one tab while the other puts it in use: it is in use, and isn't said to be given up; and one begun next is kept", r);
+    ok(r[0].ok === 1 && r[1].ok === "used" && J(r[2].ok) === J({ has: [], left: ["files"] }) && r[3].ok === 1, "a new code given up in one tab while the other puts it in use: that says that it is in use; and one begun next is kept", r);
   }
 
   {
@@ -561,6 +561,19 @@ try {
     ok(J(r.ok?.gaveUp) === J([{ has: [], left: ["files"] }, "dropped", "none", "none"]), "a new code given up in another tab: finishing it here says that nothing is being replaced, not that it is in use", r);
     ok(J(r.ok?.finished) === J([[], "used", "used", "none", "none"]), "and one that another tab put in use: finishing it here is done, and keeping the old one says that the new one is in use", r);
     ok(J([(await opens(r.ok.code1)).ok, (await opens(r.ok.code2)).ok]) === J([[0, "recovery_failed"], [1, "enough"]]), "as a recovery finds");
+    // (two things, and a code begun for the files only: one tab tries it, or only looks, and another ends it)
+    r = await one.run(`window.down = window.deaf = false; const only = async () => (await load()).recoveryCode(), out = [];
+      { const code1 = await (await only()).begin(), a = await rc(); await a.status(); window.deaf = true; const f = await code(() => a.finish(code1)); window.deaf = false;
+        out.push([f.message, await (await rc()).status(), await a.drop(), await a.finish(code1)]); }
+      { const code1 = await (await only()).begin(), a = await rc(); window.deaf = true; const f = await code(() => a.finish(code1)); window.deaf = false;
+        out.push([f.message, await (await rc()).status(), await a.drop()]); }
+      { const code1 = await (await only()).begin(), b = await rc(); await b.status(); const left = await (await rc()).finish(code1); out.push([left, await b.drop(), await b.finish(code1)]); }
+      { const code1 = await (await only()).begin(), b = await rc(); await b.status(); const left = await (await only()).finish(code1); out.push([left, await b.drop(), await b.finish(code1)]); }
+      { const code1 = await (await only()).begin(), b = await rc(); await b.status(); out.push([await (await only()).drop(), await b.drop(), (await code(() => b.finish(code1))).code]); }
+      return out`);
+    ok(J(r.ok?.slice(0, 2)) === J([["lost", null, "used", []], ["lost", null, "used"]]), "a code tried in one tab, its last answer lost, and found to be in use in another: the first says so too", r);
+    ok(J(r.ok?.[2]) === J([[], "used", []]), "one that a tab only looked at as it was for the files alone, finished for both in another: it says that it is in use", r);
+    ok(J(r.ok?.slice(3)) === J([[[], "used", ["hosts"]], ["dropped", "none", "none"]]), "in use for the files alone: never said to be in use for nothing, and what it doesn't open is said; given up in the other tab: in use for nothing", r);
     // (refused: nothing has it, or will)
     r = await one.run(`const c = (await load(via((m, p) => m === "POST" && p.endsWith("/e2e/chain") ? { status: 401, json: { error: "fresh_auth_required" } } : undefined))).recoveryCode(), f = await code(async () => c.finish(await c.begin())); return [f.code, await c.drop(), await c.drop()]`);
     ok(J(r.ok) === J(["sign_in", "dropped", "none"]), "one that was refused can be given up, once", r);
