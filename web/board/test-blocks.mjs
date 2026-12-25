@@ -64,6 +64,7 @@ const TRICKY = [
   "Para one\nstill one\n  \nPara two",
   "$$\na\n\nb\n$$\nafter",
   "```\nunclosed\n\nfence",
+  "> q\na",
 ];
 const DOC = {
   title: "Blocks",
@@ -101,7 +102,7 @@ try {
   await ev("(() => { window.board.setCamera({ ...window.board.camera, z: 1 }); window.board.render(); return 1; })()");
 
   // nothing changed: the Markdown comes back exactly
-  for (const id of ["r", "t0", "t1", "t2", "t3"]) {
+  for (const id of ["r", ...TRICKY.map((_, i) => "t" + i)]) {
     const before = await text(id);
     check(await open(id), `${id}: being edited`);
     await outside();
