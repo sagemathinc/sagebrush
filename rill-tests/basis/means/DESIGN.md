@@ -87,13 +87,14 @@ The page NA says either may result. mean() and weighted.mean() without w follow 
 | Function | Time | Extra memory |
 |---|---|---|
 | mean, weighted.mean | O(n): fixed number of passes; whole numbers of at most about 2100 bits (products 4200), usual data 60 to 120 bits | O(1) for the sum (streams); O(n) if missing values are dropped |
+| mean of complex numbers | as two means | the real or the imaginary parts, one list at a time, asked for with reserve() |
 | mean with trim, fivenum, summary of numbers | O(n log n), the sort; the sum stays O(n) | one copy, O(n), asked for with reserve(); a logical vector's by the size of integers, since the sort takes a list of its own. The peak measured by test/rill-part-means.test.ts stays below it |
 | summary of logical values | O(n) | O(1) |
 
 ## What the rest of Rill must give
 - RVector, RList, NULL, dbl, has_class, is_factor, is_df, RError, NotSupported, Closure, BUILTINS, FORMALS, reserve, sess.warn, summary_value, summary_counts as TASK.md describes.
 - S3 dispatch before our functions (cases 12, 20-22, 27); we are the default methods.
-- Evaluation: x is evaluated first; trim, w and na.rm when the function reads them, na.rm only when the lengths agree; `...` never (cases 14, 15, 33). `_Given` is the table of arguments that does it.
+- Evaluation (row 55): x is evaluated first; then na.rm and trim in mean(); w, and na.rm when the lengths agree, in weighted.mean(); na.rm of fivenum() only if a value is missing; `...` never (cases 14, 15, 33). `_Given` is the table of arguments that does it.
 - A w that is the caller's own missing argument arrives as "not there" (cases 31, 32; `_weighted_mean` in joined.py).
 - The other summary methods (factor, data frame, matrix, text, complex, NULL) stay with whoever owns them.
 - quantile_value is not used: summary needs nine types and infinite values, one function serves all.

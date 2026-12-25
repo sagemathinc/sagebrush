@@ -5,25 +5,26 @@ By TASK.md and the coordinator's note (ANSWERS.md, "For the round with R"). Coun
 | What | Example | R | Ours | How often |
 |---|---|---|---|---|
 | **Mean of data that cancel** (centred values, residuals, z-scores): both numbers are rounding rubbish around zero, ours is the exact mean (row 3) | `x <- c(1.5, 2.5, 4.5); mean(x - mean(x))` | -1.480659e-16 | -1.480297e-16 | 2,148 of 3,000 means of centred data differ within the 7 digits printed, 88 within the first 3 (reader, round 13); no other sign, at most 5e-20 of the largest value |
+| **The same for complex numbers**: the exact mean of each part (row 56) | `x <- complex(real = c(1.5, 2.5, 4.5), imaginary = c(2, 0.1, 9)); mean(x - mean(x))` | -1.480659e-16-1.480297e-16i | -1.480297e-16-1.480297e-16i | 337 of 500 means of centred data differ within the 7 digits printed; none of 2,700 means of data that don't cancel, 1,700 of them printed with 17 digits. One recorded result: `print(mean(complex(real = 0, imaginary = c(1e16, 1, -1e16))), digits = 17)` is 0+0.33365885416666669i in R, 0+0.33333333333333331i with us |
+| **NaN before NA in the same part of complex numbers** (row 57): NaN | `mean(c(NaN, NA_real_) + 1i)` | NA | NaN+1i | R's own answer depends on how the numbers were made: `mean(complex(real = c(NaN, NA), imaginary = 1))` is NaN+1i, as recorded, and the same numbers after an addition or a product give NA. They print alike, so we can't tell them apart. 9 of 28 ways to make them; none where NA comes first |
 | **`summary(x, digits = )` where a quartile lies at a half in decimals**: signif() gets the double nearest to the exact quartile, R's quartile can be the double beside it (rows 40, 53) | `summary(c(60.3, 18.2, -47.6), digits = 4, quantile.type = 5)` | 3rd Qu. 49.77 | 49.78 | 50 of 5,000 random calls with 1 to 6 digits and all types (type 7: 16 of 1,338) show another last digit somewhere; none of 183 calls with the numeric columns of R's own data sets and 2 to 5 digits, among them `summary(ToothGrowth$len, digits = 4)`. Always the neighbouring digit, and never away from a half, but for a median of exactly 0 with type 8, where R's value can be a rounding rest: `summary(c(3, 2, -4, 4, -3, -4, 2, 5, -5, -2), digits = 4, quantile.type = 8)` had -3.553e-15 there, and prints alike |
 | **NA or NaN from weighted.mean() with a missing weight**: NA if an NA takes part, else NaN (rows 18, 20) | `weighted.mean(c(1, 2, 3), c(1, NaN, 1))`; `weighted.mean(c(NaN, 1), c(1, NA))` | NA; NaN | NaN; NA | 23,629 of the 163,268 values of the grids (asked/grids.py), which are made of missing and infinite values; cases 10 and 18 |
 | **fivenum() of whole numbers above 1073741823**: the exact value, no number is lost (row 33) | `fivenum(c(1L, 1500000000L))` | upper values NA, a warning | 1, 1, 750000000.5, 1500000000, 1500000000 | wherever two middle values add up to more than 2147483647 |
 | **fivenum() of a one-dimensional array**: always one again (row 46) | `fivenum(table(5))` (b:t10) | a plain vector with names | an array of 5 with the same names in its dimnames | only for whole numbers in order already, or if one value is left; else R gives an array too |
-| **fivenum() with an na.rm that can't be read**: always an error (row 34) | `fivenum(1:3, na.rm = NA)` | 1, 1.5, 2, 2.5, 3 | error | only if nothing is missing; otherwise R stops too |
 | **Warnings before an error**: we give the error alone (rows 49, 51) | `fivenum(sum)` | a warning and an error | the error | functions, names, environments; a factor as w; quantile.type a function |
 
 ## Refusals of things a course may use (round 11)
 The ordinary refusals are gone: `summary(x, na.rm = TRUE)`, `trim = 1/3`, na.rm as a number or text, `digits` beside many missing values, `I(x)`, `fivenum(table(x))`.
 Still refused (round 14; the reader's list of common refused inputs is looked through below):
 1. `summary()` of text, factors, data frames, matrices, tables, complex values and NULL: not this part. If the rest of Rill has them, it must send only plain vectors here. Case 72 has three of them.
-2. `mean()` and the others of dates, time differences and complex values: other jobs (cases 43, 44, 60 have complex means).
+2. `mean()` and the others of dates and time differences; `weighted.mean()`, `fivenum()` and `summary()` of complex values: other jobs.
 3. `weighted.mean()` and `fivenum()` of a data frame: R counts column by column, or stops. Mostly a mistake for one column.
 4. `weighted.mean()` with time series, without `na.rm = TRUE` (row 50): two series over different times (R cuts them to the common time, or stops); two over the same times with several columns, unless both are matrices of the same extents; a series beside something with other extents, also a series without extents beside an n by 1 matrix (R often takes the numbers); numbers with a tsp but not of class ts. Two series over the same times, and a series beside a plain vector, work.
    A factor beside a series is refused with any na.rm (row 49; R weights the codes, or gives NA).
 5. `summary(x, digits = )` with more than six digits: R adds numbers without a name.
 6. Objects of class roman, octmode, hexmode, simple.list, numeric_version, integer64: they have rules of their own.
 
-The reader's list of refused common inputs, and why nothing else was added in rounds 12 to 14: summary() of data frames, factors, text, matrices and tables belongs to other parts (ANSWERS.md, 6); dates, time differences and complex values are to be refused (TASK.md, "Not known" 2); data frames in weighted.mean() and fivenum(), two series over different times, more than six digits and the six classes are in no case and in no example of our pages.
+The reader's list of refused common inputs, and why nothing else was added in rounds 12 to 14: summary() of data frames, factors, text, matrices and tables belongs to other parts (ANSWERS.md, 6); dates, time differences and, but for `mean()`, complex values are to be refused (TASK.md, "Not known" 2); data frames in weighted.mean() and fivenum(), two series over different times, more than six digits and the six classes are in no case and in no example of our pages.
 
 ## Known differences
 - **User's own methods**: a class of the user with methods for `[`, `*`, `+` or sum() would be asked by R inside mean(), weighted.mean() or fivenum(); ours takes the numbers.
@@ -77,7 +78,7 @@ These differences are more than last digits. TASK.md asks for the exact value in
 - 12, 20, 27 (first line), 21 and 22 (own methods): method choice is Rill's.
 - 14, 15, 31, 32, 33 in part, 40: when an argument is evaluated, or missing in the caller. test/rill-part-means.test.ts runs them on Rill.
 - 5 in part: with R's datasets; sapply and split are Rill's.
-- 43, 44, 60 (complex means), 72 (text, complex, NULL): refused, see above. 42, 52, 60: median, var, sd, cumsum, order and so on aren't ours.
+- 43, 44, 60 (complex means): test/rill-part-means.test.ts and rill-tests/ run them. 72 (text, complex, NULL): refused, see above. 42, 52, 60: median, var, sd, cumsum, order and so on aren't ours.
 - 68 to 76: the values are checked against each printed number; layout, format(), rev() and assignment are Rill's. In case 74 R prints 1.0e-08 for the value
   1.5e-08; that rounding belongs to print(), the value we hand over is 1.5e-08.
 - 39: the warning comes from as.integer(); our part gives the NA.

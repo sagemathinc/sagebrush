@@ -23,4 +23,8 @@ for kind, x in data.items():
     measure("fivenum " + kind, five, [("x", x)])
     measure("fivenum, names, " + kind, five, [("x", named)])
     measure("summary " + kind, joined.summary_of_numbers, [("object", x)])
+for few in (0, .3):
+    x = V.RVector("complex", [None if rnd.random() < few else complex(rnd.gauss(0, 1), wide()) for _ in range(N)])
+    for flag in (yes, V.RVector("logical", [False])):
+        measure("mean, complex", mean, [("x", x), ("na.rm", flag)])
 done()

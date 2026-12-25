@@ -1,8 +1,7 @@
-"""mean(), weighted.mean(), fivenum() and summary() of numbers and logical values, for Rill.
+"""mean(), weighted.mean(), fivenum() and summary() of numbers and logical values; mean() of complex numbers.
 
-Method: every finite double is a whole number times a power of two. Sums and products are
-formed in Python's whole numbers, which are exact, and rounded once to a double at the end.
-The numbers in brackets, such as [B12], are the rows of BASIS.md.
+Every finite double is a whole number times a power of two: sums and products are exact, in Python's whole numbers,
+and rounded once at the end. [B12] is row 12 of BASIS.md.
 """
 import fractions
 import itertools
@@ -10,6 +9,7 @@ import math
 import operator
 
 from ...adapt import NULL, NotSupported, RError, RList, RVector, dbl, force, is_df, is_factor, listed, reserve
+from ...values import cplx_of, cplx_parts
 from .results import signif, summary_counts, summary_value
 
 Fraction, repeat, mul = fractions.Fraction, itertools.repeat, operator.mul
@@ -126,14 +126,14 @@ def _any_missing(v):
     return None in v.data or (v.type == "double" and any(map(isnan, v.data)))
 
 
-def _refuse_class(v, who):
+def _refuse_class(v, who, complex_too=True):
     """Dates, complex values and classes with other rules of their own; any other class doesn't matter.  [B6, B44]"""
     for c in _attribute(v, "class") or ():
         if c in TIME_CLASSES:
             raise NotSupported("%s of dates and times" % who)
         if c in OTHER_METHODS:
             raise NotSupported("%s of an object of class '%s'" % (who, c))
-    if isinstance(v, RVector) and v.type == "complex":
+    if complex_too and isinstance(v, RVector) and v.type == "complex":
         raise NotSupported("%s of complex numbers" % who)
 
 
@@ -180,6 +180,12 @@ def _split(args, formals):
     return known, len(args) - len(known)
 
 
+def _first(given, name, call):
+    if name not in given:
+        raise RError('argument "%s" is missing, with no default' % name, call)
+    return given[name]
+
+
 # ---- mean ------------------------------------------------------------------------------------
 
 def _trim_share(value, call):
@@ -202,35 +208,56 @@ def _plain_true(flag):
 
 def r_mean(sess, call, args):
     given, _ = _split(args, ("x", "trim", "na.rm"))                         # [B16]
-    if "x" not in given:
-        raise RError('argument "x" is missing, with no default', call)
-    x = given["x"]
-    _refuse_class(x, "mean()")
-    if not _is_numbers(x) or (is_factor(x) and x.type == "integer"):         # [B5]
+    x = _first(given, "x", call)
+    _refuse_class(x, "mean()", complex_too=False)
+    pairs = isinstance(x, RVector) and x.type == "complex"
+    if not (pairs or _is_numbers(x)) or (is_factor(x) and x.type == "integer"):     # [B5]
         sess.warn("mean() needs numbers or logical values, so the result is NA", call)
         return dbl([None])
+    strip = "na.rm" in given and _plain_true(given["na.rm"])                # [B55]
     share = _trim_share(given["trim"], call) if "trim" in given else 0
-
-    data = x.data
-    missing = _any_missing(x)
-    if missing and _plain_true(given.get("na.rm")):
-        data, missing = _present(x), False
+    data = _present(x) if strip else x.data
+    if not data:                                                            # [B14]
+        share = 0
     if share != share:                                                      # [B15]
-        if data:
-            raise RError("'trim' is missing", call)
-        return dbl([nan])
-    if missing:                                                             # [B8, B11]
+        raise RError("'trim' is missing", call)
+    if pairs:
+        return _complex_mean(data, share, call)
+    if not strip and _any_missing(x):                                       # [B8, B11]
         return dbl([None if share or None in data else nan])
     if share:
         return _trimmed(data, x, share)
     return dbl([in_doubles(exact_mean(data, x.type == "double"))])
 
 
+def _complex_mean(data, share, call):
+    """Of the real parts and of the imaginary parts, each by itself.  [B56, B57]"""
+    if share:                                                               # [B58]
+        raise RError("trimmed means are not defined for complex data", call)
+    means = []
+    for part in (0, 1):
+        with reserve(len(data), "double"):
+            means.append(_mean_by_place([cplx_parts(z)[part] for z in data], True))
+    return RVector("complex", [cplx_of(*means)], None)
+
+
+def _mean_by_place(values, doubles):
+    """The mean, or the first of: NA, NaN, the second sign of infinity (NaN).  [B17, B57]"""
+    if None in values or doubles and any(map(isnan, values)):
+        seen = 0
+        for v in values:
+            if v is None:
+                return None
+            if v != v or (isinf(v) and seen == -v):
+                return nan
+            if isinf(v):
+                seen = v
+    return in_doubles(exact_mean(values, doubles))
+
+
 def _trimmed(data, x, share):
     n = len(data)
-    if n == 0:                                                              # [B14]
-        return dbl([nan])
-    with reserve(n, "integer" if x.type == "logical" else x.type):     # (sorting takes a list of its own)
+    with reserve(n, "integer" if x.type == "logical" else x.type):  # (sorting copies)
         ranked = sorted(data)
     if share == 0.5:                                                        # [B13]
         if n % 2:
@@ -256,9 +283,7 @@ def _length(v):
 def r_weighted_mean(sess, call, args):
     who = "weighted.mean()"
     given, _ = _split(args, ("x", "w", "na.rm"))                            # [B32]
-    if "x" not in given:                                                    # [B30]
-        raise RError('argument "x" is missing, with no default', call)
-    x = given["x"]
+    x = _first(given, "x", call)                                            # [B30]
     _refuse_class(x, who)
     if "w" in given:
         w = given["w"]
@@ -333,18 +358,7 @@ def _unweighted(sess, x, strip, call):
     if is_factor(x):                                                        # [B49]
         raise RError("a factor has no sum", call)
     x = _operand(x, "x", call)
-    if not _any_missing(x):
-        return in_doubles(exact_mean(x.data, x.type == "double"))
-    if strip:
-        return in_doubles(exact_mean(_present(x), x.type == "double"))
-    seen = 0                                                                # [B17]
-    for v in x.data:
-        if v is None:
-            return None
-        if v != v or (isinf(v) and seen == -v):
-            return nan
-        if isinf(v):
-            seen = v
+    return _mean_by_place(_present(x) if strip and _any_missing(x) else x.data, x.type == "double")    # [B17]
 
 
 def _weighted(sess, call, x, w, strip):
@@ -447,15 +461,12 @@ def _has_missing(x):
 def r_fivenum(sess, call, args):
     who = "fivenum()"
     given, _ = _split(args, ("x", "na.rm"))
-    if "x" not in given:
-        raise RError('argument "x" is missing, with no default', call)
-    x = given["x"]
+    x = _first(given, "x", call)
     _refuse_class(x, who)
     if is_df(x):
         raise NotSupported("fivenum() of a data frame")
     nothing = RVector("logical", [None] * 5, None)                          # [B34]
-    strip = "na.rm" not in given or _yes(given["na.rm"], call)
-    if x is NULL or (not strip and _has_missing(x)):
+    if x is NULL or ("na.rm" in given and _has_missing(x) and not _yes(given["na.rm"], call)):
         return nothing
     if not isinstance(x, RVector):                                                # [B51]
         raise RError("fivenum() needs numbers or logical values", call)
@@ -530,9 +541,7 @@ def quantile_point(ranked, p, kind):
 
 def r_summary(sess, call, args):
     given, _ = _split(args, ("object", "digits", "quantile.type"))          # [B43, B47]
-    if "object" not in given:
-        raise RError('argument "object" is missing, with no default', call)
-    x = given["object"]
+    x = _first(given, "object", call)
     _refuse_class(x, "summary()")
     if (not _is_numbers(x) or is_factor(x) or len(_attribute(x, "dim") or ()) == 2
             or "table" in (_attribute(x, "class") or ())):

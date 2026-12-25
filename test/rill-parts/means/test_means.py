@@ -10,6 +10,7 @@ import time
 from fractions import Fraction
 
 from _rill.parts.means import rill_means
+from _rill.values import cplx_of, cplx_parts
 from rill_stub import (NULL, NotSupported, RError, RList, RVector, Session, SummaryCounts,
                        SummaryValue, call, chr_, dbl, int_, lgl, signif)
 
@@ -523,12 +524,14 @@ def own_choices():
         (kind, out), warned = run(M, bad)
         note(kind == "value" and out.data == [None] and out.type == "double" and len(warned) == 1, "B5", (out, warned))
     for name in (M, W, FN, S):
-        ends("B6 complex", "refused", name, RVector("complex", [1 + 1j]))
+        if name != M:
+            ends("B6 complex", "refused", name, RVector("complex", [1 + 1j]))
         ends("B6 date", "refused", name, d(1, cls=["Date"]))
         ends("B44 class", "value", name, d(1, cls=["foo"]))
         ends("B44 other methods", "refused", name, d(1, cls=["roman"]))
         ends("B44 ts", "value", name, d(1, 2, cls=["ts"]))
     is_value("B44 table", [2], M, v(1, 3, dim=[2], cls=["table"]))
+    complex_means()
     # B12: the user's 0.3 of 10 is 3; B14, B15
     is_value("B12", [exact([4, 5, 6, 70])], M, d(1, 2, 3, 4, 5, 6, 70, 800, 900, 1000), trim=d(.3))
     trimming()
@@ -542,8 +545,8 @@ def own_choices():
         ends("B29", "error", W, d(1, NA), d(1, 1), na_rm=r)
         ends("B29", "error", W, d(1, 2), na_rm=r)
         ends("B34", "error", FN, d(1, NA), na_rm=r)
-        ends("B34 always read", "error", FN, d(1, 2), na_rm=r)
-        ends("B34 always read", "error", FN, NULL, na_rm=r)
+        is_value("B34 nothing missing, not read", [1, 1, 1.5, 2, 2], FN, d(1, 2), na_rm=r)
+        is_value("B34 nothing missing, not read", [NA] * 5, FN, NULL, na_rm=r)
     for r in (v("TRUE"), v("true"), v("T"), d(2), d(-.5), v(T, cls=["foo"])):
         is_value("B29 yes", [1], W, d(1, NA), d(1, 1), na_rm=r)
         is_value("B29 yes without w", [1], W, d(1, NA), na_rm=r)
@@ -739,6 +742,38 @@ def exactness():
         is_value("exact mean", [exact(xs)], M, d(*xs))
         if sum(map(Fraction, ws)):
             is_value("exact weighted", [exact(xs, ws)], W, d(*xs), d(*ws))
+
+
+def complex_means():
+    """B56 to B58: every sum here is exact in doubles or worked out in fractions; NA and NaN told apart."""
+    z = lambda *parts: RVector("complex", [cplx_of(*p) for p in parts])  # noqa: E731
+
+    def gives(label, want, x, **named):
+        (kind, out), _ = run(M, x, **named)
+        got = cplx_parts(out.data[0]) if kind == "value" and out.type == "complex" and not out.attrs else (kind, out)
+        note(all(a is b is None or None not in (a, b) and (a == b or a != a and b != b) for a, b in zip(got, want)), label, (got, want))
+
+    rng = random.Random(9)
+    for _ in range(400):
+        parts = [(rng.choice([rng.gauss(0, 1), rng.gauss(0, 1e16)]), rng.gauss(5, 100)) for _ in range(rng.randint(1, 9))]
+        gives("B56", [exact([p[k] for p in parts]) for k in (0, 1)], z(*parts))
+    gives("B56 cancelling", [0, 1 / 3], z((0., 1e16), (0., 1.), (0., -1e16)))
+    gives("B56 none", [NaN, NaN], z())
+    gives("B56 attributes", [2, 1], RVector("complex", [1 + 2j, 3 + 0j], {"names": chr_(["a", "b"])}))
+    gives("B56 matrix", [2, 1], RVector("complex", [1 + 2j, 3 + 0j], {"dim": int_([1, 2])}))
+    for first, second, want in ((NA, NaN, NA), (NaN, NA, NaN), (1., NA, NA), (1., NaN, NaN), (Inf, 1., Inf), (Inf, -Inf, NaN), (-Inf, NA, NA)):
+        for k in (0, 1):
+            gives("B57", [want, 2] if k == 0 else [2, want], z(*[(v, 2.) if k == 0 else (2., v) for v in (first, second)]))
+    gives("B57 both parts", [NA, NaN], z((NA, NaN)))
+    gives("B57 third", [NaN, 0], z((Inf, 0.), (-Inf, 0.), (NA, 0.)))
+    for gone in ((NA, 1.), (1., NA), (NaN, 1.), (1., NaN), (NA, NA), (NaN, NA)):
+        gives("B57 na.rm", [1, 2], z((1., 2.), gone), na_rm=v(T))
+        gives("B57 na.rm, none left", [NaN, NaN], z(gone), na_rm=v(T))
+    for t in (d(.1), d(.5), d(7), i(1, 1), d(NaN), d(NA), v(T), v("a"), NULL):
+        ends("B58", "error", M, z((1., 2.), (3., 4.)), trim=t)
+    for t in (d(0), d(-1), d(-Inf)):
+        gives("B58 none", [2, 3], z((1., 2.), (3., 4.)), trim=t)
+    gives("B58 no values", [NaN, NaN], z((NA, 1.)), trim=d(.1), na_rm=v(T))
 
 
 def odd_values():

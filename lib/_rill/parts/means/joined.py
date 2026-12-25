@@ -1,6 +1,5 @@
 """means: mean(), weighted.mean(), fivenum(), and summary() of numbers and logical values, as Rill calls them.
-
-x is evaluated first; the other arguments when the function reads them; what goes to `...` never is (BASIS.md, 16, 32)."""
+x is evaluated first, the others when they are read (BASIS.md, 55), `...` never (16, 32)."""
 from ...adapt import DOTS, Closure, Function, on_lists
 
 JOINED = {
