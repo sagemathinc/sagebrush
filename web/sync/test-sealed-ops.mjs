@@ -702,8 +702,11 @@ await section("an account with the agents' old tables, its index still building:
   r = await o.testOldAgents({});
   ok(r.alarms === ran, "and it doesn't run again and again for the index: " + J({ ran, now: r.alarms }));
   ok(J(r.rows) === J({ grants: 60, access_log: 1, ix_entries: 1, ix_cursors: 1 }) && r.state === "building", "the old rows stay as they were; only the log's past 7 days are gone: " + J(r));
-  for (const [m, path] of [["GET", "/api/sync/v1/grants"], ["POST", "/api/sync/v1/index/rebuild"], ["POST", "/api/agent/v1/stat"]])
+  for (const [m, path] of [["GET", "/api/sync/v1/grants"], ["POST", "/api/sync/v1/index/rebuild"]])
     ok((await at(SITE, path, { method: m, headers: { ...hdr(s, WK, SITE), "content-type": "application/json" }, ...(m === "POST" ? { body: "{}" } : {}) })).status === 404, "no such route: " + path);
+  // (no handler of the server takes the agents' own address: the test's entry answers it, after all of them)
+  const none = await at(SITE, "/api/agent/v1/stat", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+  ok(none.status === 404 && (await none.text()) === "not the API", "nothing answers at /api/agent/v1: " + none.status);
   const { generation } = await (await at(SITE, "/api/sync/v1/status", { headers: hdr(s, WK, SITE) })).json();
   ok((await post(s, WK, "/api/sync/v1/delete", { confirm: "delete", generation })).status === 202, "the person deletes their synced data");
   ok(await until(async () => (r = await (await objectOf(WK)).testOldAgents({})) && J(r.rows) === "{}" && r.state === null, 15_000), "the old tables are gone with it: " + J(r));
