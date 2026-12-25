@@ -133,7 +133,7 @@
    },
    "CLOUD_DEVICE_IP": {
     "type": "rate-limit",
-    "namespace": "4110",
+    "namespace": "4112",
     "simple": {
      "limit": 300,
      "period": 60
@@ -141,7 +141,7 @@
    },
    "CLOUD_DEVICE_FAIL": {
     "type": "rate-limit",
-    "namespace": "4111",
+    "namespace": "4113",
     "simple": {
      "limit": 10,
      "period": 60

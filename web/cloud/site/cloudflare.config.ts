@@ -125,8 +125,8 @@ export default defineConfig({
               SYNC_E2E: bindings.text("1"),
               CLOUD_CLI: bindings.text("1"),
               CLOUD_CLI_JOIN: bindings.text("1"),
-              CLOUD_DEVICE_IP: bindings.rateLimit({ namespace: "4110", simple: { limit: 300, period: 60 } }),
-              CLOUD_DEVICE_FAIL: bindings.rateLimit({ namespace: "4111", simple: { limit: 10, period: 60 } }),
+              CLOUD_DEVICE_IP: bindings.rateLimit({ namespace: "4112", simple: { limit: 300, period: 60 } }),
+              CLOUD_DEVICE_FAIL: bindings.rateLimit({ namespace: "4113", simple: { limit: 10, period: 60 } }),
               CF_VERSION_METADATA: bindings.versionMetadata(),
               // (§2: every sync request's raw ingress per IP, meant to leave room for ordinary classroom traffic behind
               // one address; requests refused before they authenticate, 60 a minute per IP; every authenticated request,
