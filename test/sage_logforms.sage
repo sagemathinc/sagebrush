@@ -285,9 +285,9 @@ try:
 except MemoryError as err:
     assert err.need_bytes > err.limit_bytes
 assert forms.decide(large) is None
-# The large term cancels before the proof of the difference. It cannot
-# give these two unsupported keys a new equality.
-assert not bool(large + zero == large)
+# The large term is out of reach of the certificate, but zero vanishes over
+# the logarithms of 2 and 3: one value and one key (Sage 10.10: False).
+equal_keys(large + zero, large)
 # A cached refusal stays with its key if the allowance later increases.
 blocked = log(3+2*sqrt(2))
 other = 2*log(1+sqrt(2))
