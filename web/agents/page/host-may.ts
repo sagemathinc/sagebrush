@@ -18,6 +18,8 @@ export const bare = (s: string) => s.replace(UNSEEN, (c) => `⟨U+${c.codePointA
 
 /** The choices of each part of a mode ("workspace-write/on-request"), the default where nothing is chosen. */
 const partsOf = (m: Modes, mode: string | undefined) => { const ids = mode?.split("/"); return m.parts.map((p, i) => (ids ? p.choices.find((c) => c.id === ids[i]) ?? null : p.choices[0])); };
+/** The same in words. */
+export const modeWords = (m: Modes, mode: string | undefined) => partsOf(m, mode).map((c, i) => (c ? (i ? `${m.parts[i].label.toLowerCase()} ${c.label.toLowerCase()}` : c.label) : "?")).join(", ");
 /** The folder an agent on another mode than the default works in: the one chosen for the chat, else the host's (null:
  *  none there will do). `set`: null once it's kept ("": the host's again), else why it isn't. */
 export type FolderUse = { now(): string | undefined; usual(): string | null; home: string; set(folder: string): Promise<string | null>; list(): Promise<string[]> };
@@ -32,7 +34,7 @@ export function syncUse() { again?.(); }
 export function useOf(o: { modes: Modes; agent: string; mode(): string | undefined; set(mode: string, from: string): Promise<string | null>; saving(p: Promise<Kept>): void; before(): Promise<unknown> | undefined; folder?: FolderUse }): HostUse {
   const none = o.modes.parts.map((p) => p.choices[0].id).join("/");
   return {
-    words: partsOf(o.modes, o.mode()).map((c, i) => (c ? (i ? `${o.modes.parts[i].label.toLowerCase()} ${c.label.toLowerCase()}` : c.label) : "?")).join(", "),
+    words: modeWords(o.modes, o.mode()),
     draw(into) {
       const said = el("p", { className: "use-note" });
       said.setAttribute("role", "status");

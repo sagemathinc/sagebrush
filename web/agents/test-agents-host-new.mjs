@@ -44,10 +44,11 @@ try {
       const m = JSON.parse(e.data);
       if (m.id) { wait.get(m.id)?.(m.result ?? {}); wait.delete(m.id); }
       if (m.method === "Inspector.targetCrashed") T.crashed?.();
+      if (m.method === "Fetch.requestPaused") T.held.push(m.params.requestId);
       if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
       if (m.method === "Page.javascriptDialogOpening") T.asked.push(m.params.type), void send("Page.handleJavaScriptDialog", { accept: true });
     };
-    const T = { id: t.id, send, asked: [] };
+    const T = { id: t.id, send, asked: [], held: [] };
     T.ev = async (expression, more) => (await Promise.race([send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true, ...more }), sleep(15000).then(() => ({}))])).result?.value;
     T.seen = async (expr, ms = 8000) => { for (const t0 = Date.now(); Date.now() - t0 < ms; await sleep(50)) if (await Promise.race([T.ev(expr), sleep(2000)])) return true; return false; }; // (a tab that just crashed may never answer: asked again)
     T.until = async (expr, ms = 15000) => { if (!(await T.seen(expr, ms))) throw new Error("never: " + expr); };
@@ -206,22 +207,23 @@ try {
   await part("HN-address-full", async () => {
     const A = await tab(), a = await A.fresh("original"); await sleep(700);
     const C = await tab(null); await C.send("Page.navigate", { url: `${origin}/agents/?speed=20&n=1` }); await C.up();
-    await A.ev(`(localStorage.removeItem("sb-first-paint-v1"), true)`); await fill(A, 5);
-    // (typed only after the page has said where that chat is, the text is in a new chat's box and no window is due: once more)
-    const D = `document.querySelector("dialog.host-gone-dlg[open]")`; let there = false;
-    for (let tries = 0; tries < 4 && !there; tries++) {
-      await C.send("Page.navigate", { url: `${origin}/agents/?speed=20&chat=${a}` });
-      await C.until(`new URLSearchParams(location.search).get("chat") === ${JSON.stringify(a)} && !!document.querySelector("#first-box, #editor textarea, #editor .mb-block")`);
-      // (full from here: what the page put away as it opened made room. And typed once: the box may be replaced this moment)
-      const typed = `[...document.querySelectorAll("textarea")].some((x) => x.value.includes("zzz"))`; await fill(C, 5);
-      for (let i = 0; i < 10 && !(await C.ev(typed)); i++) {
-        await C.ev(`(document.querySelector("#first-box") ?? document.querySelector("#editor textarea"))?.focus()`);
-        await C.send("Input.insertText", { text: "z".repeat(10024) }); await sleep(50);
-      }
-      there = await C.seen(`${D}?.querySelector("textarea").value.length >= 10024`, 15000);
-    }
+    // (its first paint, which has the box to type in at once, needs the last page's record)
+    await C.until(`!!localStorage.getItem("sb-first-paint-v1")`);
+    // (the page's program is held back till the words are typed: once it has said where that chat is, they'd be a new chat's)
+    const D = `document.querySelector("dialog.host-gone-dlg[open]")`;
+    // (from the browser's memory it would come past that)
+    await C.send("Network.enable"); await C.send("Network.setCacheDisabled", { cacheDisabled: true });
+    await C.send("Fetch.enable", { patterns: [{ urlPattern: "*/agents/agents*.js*" }] });
+    await C.send("Page.navigate", { url: `${origin}/agents/?speed=20&chat=${a}` });
+    await C.until(`new URLSearchParams(location.search).get("chat") === ${JSON.stringify(a)} && !!document.querySelector("#first-box")`);
+    for (let i = 0; i < 200 && !C.held.length; i++) await sleep(50);
+    const held = C.held.length > 0; await fill(C, 5);
+    await C.ev(`document.querySelector("#first-box").focus()`); await C.send("Input.insertText", { text: "z".repeat(10024) });
+    for (const requestId of C.held.splice(0)) await C.send("Fetch.continueRequest", { requestId });
+    await C.send("Fetch.disable"); await C.send("Network.setCacheDisabled", { cacheDisabled: false });
+    const there = await C.seen(`${D}?.querySelector("textarea").value.length >= 10024`, 15000);
     await sleep(800); C.asked.length = 0; await C.reload();
-    ok("HN-address-full", there && C.asked.includes("beforeunload"), "a text for a chat that isn't here, shown to be copied and stored nowhere: asked before the page goes", { there, asked: C.asked });
+    ok("HN-address-full", held && there && C.asked.includes("beforeunload"), "a text for a chat that isn't here, shown to be copied and stored nowhere: asked before the page goes", { held, there, asked: C.asked });
     await A.ev(`(localStorage.removeItem("x-fill"), true)`);
   });
 
