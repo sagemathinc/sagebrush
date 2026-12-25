@@ -2,8 +2,9 @@
 // when the host may be on this very device, then a direct connection over the network (hostlink/direct.ts), and
 // host-live.ts moves the link over. And, for whoever shows it (the host's window), which way it is and how long the way
 // there and back takes.
-//   - A better way is tried a moment after the relay opened, and again, less and less often, up to every half hour; sooner
-//     when the network is back or the page is looked at again. Never while the page is hidden.
+//   - A better way is tried a moment after the relay opened, and again after 30 seconds, 2, 10 and then every 30 minutes;
+//     from the start again when the network is back, or the page is looked at after more than 30 seconds away. Never while
+//     the page is hidden: a try that came due then is made as it's looked at again, and one that didn't keeps its time.
 //   - One that breaks within a minute counts as one that failed, so a way that comes and goes isn't followed each time.
 //   - The time is that of the answers a host gives at once: a ping's, sent every few seconds, only while someone
 //     watches it and the page is looked at.
@@ -19,9 +20,9 @@ const LASTED_MS = 60_000;
 const CHANGED_MS = 10_000;
 const looked = () => typeof document === "undefined" || document.visibilityState !== "hidden";
 
-type Tries = { failed: number; timer?: ReturnType<typeof setTimeout>; trying: boolean; first: boolean };
+type Tries = { failed: number; timer?: ReturnType<typeof setTimeout>; /** when the next is */ due: number; trying: boolean; first: boolean };
 const all = new WeakMap<HostLink, Tries>(), links = new Set<HostLink>();
-const triesOf = (L: HostLink) => { let t = all.get(L); if (!t) all.set(L, (t = { failed: 0, trying: false, first: true })); return t; };
+const triesOf = (L: HostLink) => { let t = all.get(L); if (!t) all.set(L, (t = { failed: 0, due: Infinity, trying: false, first: true })); return t; };
 
 /** The host's own port on this device: only where the browser needn't ask the person, and where the host takes this page. */
 async function tryNear(L: HostLink, again: boolean): Promise<boolean> {
@@ -60,7 +61,9 @@ async function better(L: HostLink) {
 function soon(L: HostLink, ms = AGAIN_MS[Math.min(triesOf(L).failed, AGAIN_MS.length) - 1] ?? SOON_MS) {
   const t = triesOf(L);
   clearTimeout(t.timer);
-  if (!L.dropped) t.timer = setTimeout(() => void better(L), ms);
+  if (L.dropped) return;
+  t.due = performance.now() + ms;
+  t.timer = setTimeout(() => void better(L), ms);
 }
 openings.add((L) => { links.add(L); if (L.way === "relay") soon(L); else clearTimeout(triesOf(L).timer); });
 breaks.add((L, lived) => { const t = triesOf(L); if (lived < LASTED_MS && performance.now() - changed > CHANGED_MS) t.failed++; else t.failed = 0; t.first = false; });
@@ -70,7 +73,7 @@ let hiddenAt = 0, changed = -Infinity;
  *  told by its opening.) */
 function now() {
   changed = performance.now();
-  for (const L of links) if (L.dropped) links.delete(L); else { triesOf(L).failed = 0; if (canMove(L)) soon(L); }
+  for (const L of links) { triesOf(L).failed = 0; if (canMove(L)) soon(L); }
 }
 
 // ---- the way it is, and the time there and back
@@ -138,9 +141,11 @@ if (typeof window !== "undefined") {
   window.addEventListener("online", now);
   document.addEventListener("visibilitychange", () => {
     if (!looked()) { hiddenAt = performance.now(); return; }
-    // (away for a while: the device may be on another network now. A timer that came meanwhile did nothing)
-    if (performance.now() - hiddenAt > 30_000) now();
-    else for (const L of links) if (canMove(L)) soon(L, 1000);
+    const t = performance.now();
+    // (away for a while: the device may be on another network now)
+    if (t - hiddenAt > 30_000) now();
+    // (a try that came due meanwhile wasn't made)
+    else for (const L of links) if (canMove(L) && !triesOf(L).trying && triesOf(L).due <= t) soon(L, 1000);
     look();
   });
 }

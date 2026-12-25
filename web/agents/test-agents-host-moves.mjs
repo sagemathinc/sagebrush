@@ -269,8 +269,10 @@ const { updatesOf } = await import("./page/host-update.ts");
   ok(late.ended?.reason === "not needed" && l.client === relay && !relay.ended, "…and the port, once it does answer, is let go", [late.ended, l.way]);
   dial = null; dropLink(l.record.id);
 }
+let seen = null;
 // ---- links forgotten aren't kept by what looks for better ways
 {
+  document.addEventListener = (_, f) => { seen = f; };
   await import("./page/host-way.ts");
   const refs = [];
   (() => { for (let i = 0; i < 6; i++) { const l = linkOf({ ...record, id: `r${i}`.padEnd(26, "r") }); connection(l).take(stand("relay"), "relay", hello); refs.push(new WeakRef(l)); dropLink(l.record.id); } })();
@@ -278,5 +280,27 @@ const { updatesOf } = await import("./page/host-update.ts");
   // (the last one's may still be on the stack)
   ok(refs.filter((r) => r.deref()).length <= 1, "hosts that were forgotten: nothing keeps their links", refs.filter((r) => r.deref()).length);
 }
+// ---- the page looked away from and at again: no more tries of a better way than there would be
+{
+  const real = globalThis.setTimeout, had = globalThis.RTCPeerConnection; let made = 0;
+  globalThis.RTCPeerConnection = class { constructor() { made++; throw new Error("none here"); } };
+  // (the 30 seconds after the first failure are 5 here)
+  globalThis.setTimeout = (f, ms, ...a) => real(f, ms === 30_000 ? 5000 : ms, ...a);
+  const look = (on) => { document.visibilityState = on ? "visible" : "hidden"; seen(); }, away = async (ms) => { look(false); await sleep(ms); look(true); };
+  const l = linkOf({ ...record, id: "s".repeat(26) }), counts = [];
+  connection(l).take(stand("relay"), "relay", { result: { ...hello.result, direct: "on" } });
+  // (due while nobody looks)
+  await away(600); counts.push(made);
+  await sleep(1300); counts.push(made);
+  for (let i = 0; i < 3; i++) { await away(100); await sleep(1100); }
+  counts.push(made);
+  await sleep(2200); counts.push(made);
+  ok(counts.join() === "0,1,1,2", "the page looked away from for a moment: a try that came due meanwhile is made then, and one that isn't due keeps its time", counts);
+  globalThis.setTimeout = real; globalThis.RTCPeerConnection = had; dropLink(l.record.id);
+}
+const three = stand("relay"), four = stand("near");
+three.waiting = 1;
+connection(L).take(three, "relay", hello); connection(L).take(four, "near", hello);
+dropLink(record.id);
 ok(three.ended?.[1] === "forgotten" && four.ended?.[1] === "forgotten", "a host forgotten: its connection is closed, and one moved from that still waits", [three.ended, four.ended]);
 done();
