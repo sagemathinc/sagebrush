@@ -2820,6 +2820,26 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   ok(me.usage_breakdown?.sync_documents === t2Documents && me.usage_breakdown.sync_files === 0 && me.usage_breakdown.sharing_files === 0 && me.usage === t2Documents, "the usage breakdown shows each part, sync's documents on their own line, and their sum: " + JSON.stringify({ usage: me.usage, parts: me.usage_breakdown }));
 }
 
+// ---- bodies past their limits: a stream that sends more than the limit and then never ends is answered 413 at once
+{
+  const stalled = (n) => new ReadableStream({ start(c) { c.enqueue(new Uint8Array(n).fill(32)); } });
+  const quick = async (path, n) => {
+    const r = await Promise.race([
+      fetchAt(SITE, path, { method: "POST", headers: { cookie: sa, origin: SITE, "content-type": "application/json" }, body: stalled(n), duplex: "half" }),
+      new Promise((res) => setTimeout(() => res(null), 4000)),
+    ]);
+    return r?.status ?? "no answer";
+  };
+  const got = [await quick("/api/sync/v1/enable", 2048), await quick("/api/sync/v1/delete", 2048), await quick("/api/sync/v1/blobs/check", (128 << 10) + 4096)];
+  ok(got.join() === "413,413,413", "enable's, delete's and blobs/check's bodies past their limits, never ending: refused 413 once the limit is passed: " + got.join());
+  // (a valid delete with a body past the limit is refused, and nothing is deleted)
+  const row = () => db.prepare("SELECT state, generation FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(A)).first();
+  const gen = (await row())?.generation;
+  const big = await fetchAt(SITE, "/api/sync/v1/delete", { method: "POST", headers: { cookie: sa, origin: SITE, "content-type": "application/json" }, body: JSON.stringify({ confirm: "delete", generation: gen, pad: " ".repeat(2000) }) });
+  const st = await row();
+  ok(big.status === 413 && Number.isInteger(gen) && st?.state === "active" && st.generation === gen, `a delete with a 2 KB body is refused 413 before it is read as a delete, and the account's sync stays: ${big.status}, ${st?.state}`);
+}
+
 // ---- after a membership ends (§6.2): read-only, then the purge at sync.retention_days, unless renewed
 {
   // (a membership's end or renewal: the account's plan changed and asked again at once, replan; where it stands, as /me says)
