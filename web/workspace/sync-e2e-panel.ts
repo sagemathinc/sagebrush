@@ -128,7 +128,7 @@ export const REPLACE_HALF = "Your new recovery code isn't in use yet, so the old
 export const REPLACE_SIGN_IN = "Your new recovery code isn't in use yet: first confirm that it's you by signing in again (this opens a new tab). Then choose Finish replacing recovery code and enter the new code.";
 export const REPLACE_UNSURE = "Your new recovery code couldn't be put in use, or it isn't known whether it was. Keep both codes, check your connection, and finish replacing it here.";
 /** Given up or finished in another tab meanwhile, and the code at hand isn't the one in use. */
-export const REPLACE_NOT_USED = "That new recovery code isn't in use, and won't be: in another tab, the old one was kept, or another new one was made. The one you had still works, unless you replaced it there.";
+export const REPLACE_NOT_USED = "That new recovery code isn't in use, and won't be. The one from before is, or one made since, in another tab or on another device.";
 export const REPLACE_ENDED = "Your recovery code isn't being replaced here any more: another tab finished that, or kept the old one.";
 export const REPLACE_BEGUN = "The old recovery code can't be kept any more: the new one may already be in use. Keep both codes, and finish replacing it here.";
 export const REPLACE_NOT_NEW = "That isn't the new recovery code.";
