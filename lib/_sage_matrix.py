@@ -5484,8 +5484,14 @@ def _matrix_data(entries, m, n, admit):
     return [list(entries[i * n:(i + 1) * n]) for i in range(m)]
 
 
+def _vector_ring(R):
+    # A vector itself can be callable and have a base_ring().
+    return callable(R) and (callable(getattr(R, "is_field", None))
+                            or callable(getattr(R, "characteristic", None)))
+
+
 def vector(*args, **kwds):
-    """vector([1, 2, 3]) or vector(QQ, [1/2, 1]).
+    """vector([1, 2, 3]), vector(QQ, [1/2, 1]) or vector([1/2, 1], QQ).
 
     EXAMPLES::
 
@@ -5505,6 +5511,17 @@ def vector(*args, **kwds):
     if set(kwds) - {"sparse"}:
         # (sparse=True gives the same entries, sagebrush's vectors being dense)
         raise TypeError("vector() got an unexpected keyword argument %r" % min(set(kwds) - {"sparse"}))
+    # Put the entries last before handling a degree, a dict or a finite
+    # field. Reading QQ or ZZ as entries would enumerate the whole ring.
+    if len(args) in (2, 3) and _vector_ring(args[1]) and not _vector_ring(args[0]):
+        if type(args[0]) is int:
+            raise TypeError("'sage.rings.integer.Integer' object is not iterable")
+        args = (args[1], *args[2:], args[0])
+    # A lone ring or a ring in the entries slot can also iterate forever,
+    # including by repeated indexing R[0], R[1], ... for polynomial rings.
+    if args and _vector_ring(args[-1]) and (args[-1] is _sa().QQ or args[-1] is _sa().ZZ
+                                             or not hasattr(args[-1], "__iter__")):
+        raise TypeError("a vector needs entries, not %r" % (args[-1],))
     if args and (isinstance(args[-1], dict) or len(args) > 2 or len(args) == 2 and isinstance(args[0], int)):
         # (the nonzero entries by position, never the positions themselves; a degree)
         args = _mp()._vector_arguments(args)
@@ -5606,8 +5623,10 @@ def vector(*args, **kwds):
         # vector([QQ(1), 2]), whose QQ(1) is in QQ, not ZZ)
         v._ring = sa.QQ if any(isinstance(x, _F) or _is_rational(x) for x in entries) else v.base_ring()
     if ring is sa.QQ or ring is sa.ZZ:
-        if ring is sa.ZZ and any(not isinstance(x, int) for x in v):
-            raise TypeError("no conversion of this rational to integer")
+        if ring is sa.ZZ:
+            for x in v:
+                if not isinstance(x, int):
+                    raise TypeError("unable to convert %s to an element of %r" % (x, ring))
         v._ring = ring
     elif ring is sa.SR:
         # (vector(SR, [1, 2]) is over SR, not ZZ by its entries)

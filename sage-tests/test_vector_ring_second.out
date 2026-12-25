@@ -1,0 +1,18 @@
+(1, 2) Vector space of dimension 2 over Rational Field
+(1, 2) Ambient free module of rank 2 over the principal ideal domain Integer Ring
+(1.00000000000000, 2.00000000000000) Vector space of dimension 2 over Real Field with 53 bits of precision
+(1, 2) Vector space of dimension 2 over Finite Field of size 5
+(1.0, 2.0) Vector space of dimension 2 over Real Double Field
+(1, 2) Ambient free module of rank 2 over the principal ideal domain Univariate Polynomial Ring in x over Rational Field
+(1.00000000000000, 2.00000000000000) Vector space of dimension 2 over Complex Field with 53 bits of precision
+(1, 2) Vector space of dimension 2 over Symbolic Ring
+() Vector space of dimension 0 over Rational Field
+(1, 2) Vector space of dimension 2 over Rational Field
+(1, 2) Vector space of dimension 2 over Rational Field
+(1, 2) Vector space of dimension 2 over Rational Field
+(1, 0, 0, 2)
+(1, 2)
+Integer Ring
+True
+TypeError unable to convert 1/2 to an element of Integer Ring
+TypeError 'sage.rings.integer.Integer' object is not iterable
