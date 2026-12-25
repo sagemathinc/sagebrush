@@ -636,10 +636,11 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
    * stops after whatever it was awaiting, its socket dropped, and nothing is given (#1706). */
   async function reconnect(gen?: number): Promise<Kept["grant"] | null> {
     if (pairing?.cleanup) { showBar(); return null; }
-    const kept = (await ws.agentGrants()) as Record<string, Kept>;
-    if (fenced(gen)) return null;
+    // (they can't be read, the page being left as it opens, say: none, as remembered() has it)
+    const kept = (await ws.agentGrants().catch(() => null)) as Record<string, Kept> | null;
+    if (!kept || fenced(gen)) return null;
     for (const [id, k] of Object.entries(kept)) {
-      if (!k?.grant || !k.session || (k.grant.expires !== null && !(Date.now() < k.grant.expires))) { await ws.putAgentGrant(id, null); if (fenced(gen)) return null; continue; }
+      if (!k?.grant || !k.session || (k.grant.expires !== null && !(Date.now() < k.grant.expires))) { await ws.putAgentGrant(id, null).catch(() => {}); if (fenced(gen)) return null; continue; }
       const deadline = Date.now() + BUSY_FOR_MS;
       for (;;) {
         let p: AgentPairing | null = null;

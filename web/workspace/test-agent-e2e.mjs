@@ -46,7 +46,11 @@ const putAgentGrant = ws.putAgentGrant.bind(ws);
 // (and the run verbs, with no sandbox (this page isn't the site's): the pairing's dispatch and the grant's run checked
 //  for real, the run itself refused before anything is read: chat plan PR 4a)
 const runs = { load: async () => runVerbs, host: () => ({ ws, WorkerKernel: class {}, RunnerWorker: class {}, runnerSrc: "runner/", sandbox: "none", docTrees: () => [] }) } as any;
+const unhandled: string[] = (window as any).__unhandled = [];
+addEventListener("unhandledrejection", (e) => unhandled.push(String(e.reason?.message ?? e.reason)));
 const ui = mountAgentPairing(ws as any, { branches: gitBranches, runVerbs: runVerbsFor(runs), ...(new URLSearchParams(location.search).has("r") ? { reload: { scope: { workspace: "e2e", page: "/" } } } : {}) });
+// (?closed=1: the workspace closed before the remembered grants are read, as when the page is left while it opens)
+if (new URLSearchParams(location.search).has("closed")) ws.close();
 // (a second page's attempt, made the same way the dialog makes one)
 const tryPair = async (code: string, port: number) => {
   const p = new AgentPairing(port, { code }, { verbsFor: (a) => ws.forAgent(a) as any, store: ws as any, trashEntry: async () => null, page: { origin: location.origin, path: "/" } });
@@ -784,6 +788,12 @@ try {
     ok(mineZ && at(hz, PORT) === 1 && at(hz, port2) === 0 && keptZ === "zzzzzzzzzzzz", `unusable session (superseded at its cleanup): the adopted connection stays the page's, the stale record forgotten, the second remembered agent never asked (mine ${mineZ}, ${at(hz, PORT)} and ${at(hz, port2)} hellos, kept ${keptZ})`);
     await ev(`(async () => { for (const id of Object.keys(await T.ws.agentGrants())) await T.ws.putAgentGrant(id, null); return true; })()`);
   }
+
+  // ---- the page left as it opens: its workspace is closed before the remembered grants are read
+  ok(await open("?closed=1"), "a page whose workspace closes as it opens");
+  await sleep(500);
+  const shut = await ev(`T.ws.agentGrants().then(() => "read", (e) => e.name).then((read) => ({ read, unhandled: window.__unhandled, bar: !!document.querySelector(".sbag-bar") }))`);
+  ok(shut.read === "InvalidStateError" && !shut.unhandled.length && !shut.bar, `…no grant is remembered then, and nothing is thrown on the page (${JSON.stringify(shut)})`);
 
   // ---- a spent code (A5): the agent refuses it, and the dialog says so, with no local-network advice; Connect shows
   // that it is trying
