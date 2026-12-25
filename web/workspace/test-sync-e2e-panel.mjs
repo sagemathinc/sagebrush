@@ -261,7 +261,8 @@ try {
       T.reason = undefined; T.sync = { on: false, used: false }; const n0 = T.enabled, S = crypto.subtle;
       S.sign = async (...a) => { const out = await SubtleCrypto.prototype.sign.apply(S, a); if (a[0] === "HMAC" || a[0]?.name === "HMAC") new Uint8Array(out)[0] ^= 1; return out; };
       try {
-        await as("ONA");
+        // (an account whose keys this browser never saw: for one it did, that is what is said, below)
+        await as("NEW1");
         const refusing = { ...K, DeviceKeys: { create: (name, expect) => K.DeviceKeys.create(name, expect, async () => ({ status: 200, json: { aud: "https://sagebrush.space", account: expect, entries: [] } })), load: async () => null } };
         await section({ chain: async () => ({ status: 200, entries: [] }), chunk: async () => refusing }).refresh();
         click("Turn on encrypted sync…");
@@ -270,6 +271,15 @@ try {
       } finally { delete S.sign; }
     })()`);
     ok(/Update it or use the desktop app\./.test(r.text) && r.enabled === 0 && !r.dialog, "a browser below the floor: the section says to update it or use the desktop app; no code shown, nothing turned on", r);
+    const gone = await P.ev(`(async () => {
+      const n0 = T.enabled; await as("ONA");
+      const none = { ...K, DeviceKeys: { create: (name, expect) => K.DeviceKeys.create(name, expect, async () => ({ status: 200, json: { aud: "https://sagebrush.space", account: expect, entries: [] } })), load: async () => null } };
+      await section({ chain: async () => ({ status: 200, entries: [] }), chunk: async () => none }).refresh();
+      click("Turn on encrypted sync…");
+      for (let i = 0; i < 100 && !text().includes(Panel.KEYS_GONE); i++) await new Promise((r) => setTimeout(r, 25));
+      return { text: text(), enabled: T.enabled - n0, dialog: !!document.querySelector(".e2e-code-dialog") };
+    })()`);
+    ok(gone.text.includes("are gone from the server") && gone.enabled === 0 && !gone.dialog, "no keys on the server for an account whose keys this browser has seen: said, and no others are made", gone);
   }
 
   // ---- (E2462-1) the section follows the verified account: a key with another account reads that account's chain
@@ -526,6 +536,8 @@ try {
     return true; })()`);
   await P.ev(`(async () => { await as("ENR"); const m = await K.DeviceKeys.create("desk", e2eAccountOf(await accountHash(IDS.ENR))); await m.confirm(); window.current = "ENR"; return true; })()`);
   await Q.ev(`(window.current = "ENR", true)`);
+  // (the digits typed in the approving browser, and its Approve)
+  const typeCode = (code) => P.ev(`(() => { dlg().querySelector("input").value = ${J(code)}; click("Approve"); return true; })()`);
   const MARKUP = `Lena's <img src=x onerror="window.pwned=1"><b>laptop</b>`;
   const enrollRound = async (label) => {
     // (N: the section offers the setup; the setup code shown)
@@ -541,8 +553,8 @@ try {
       const spyK = { ...K, DeviceKeys: { ...K.DeviceKeys, load: async (...a) => { const k = await K.DeviceKeys.load(...a); if (!k) return k; const ae = k.approveEnrollment.bind(k);
         k.approveEnrollment = async (...b) => { const ap = await ae(...b); const c = ap.complete.bind(ap); ap.complete = (o) => c({ ...o, onCommit: () => { o?.onCommit?.(); spyE.atCommit = dlgButtons(); } }); return ap; }; return k; } } };
       await section({ chunk: async () => spyK }).refresh(); const b = buttons(); click("Approve a new device…"); return { buttons: b }; })()`);
-    await Q.until(`dlgButtons().includes("The codes match")`, 20000);
-    await P.until(`dlgButtons().includes("The codes match: approve")`, 20000);
+    await Q.until(`dlgButtons().includes("They match")`, 20000);
+    await P.until(`dlgButtons().includes("Approve")`, 20000);
     const codes = { n: await Q.ev(`bigOf()`), e: await P.ev(`bigOf()`), eText: await P.ev(`dlgText()`), nText: await Q.ev(`dlgText()`), spy: await Q.ev(`({ ...spy, confirm: [...spy.confirm] })`) };
     return { n, e, codes };
   };
@@ -553,22 +565,26 @@ try {
     const r = await enrollRound(MARKUP);
     ok(J(r.n.buttons) === J(["Set up this browser from another device…"]) && r.n.text.includes(E.INTRO) && /^[a-z2-7]{5}( [a-z2-7]{1,5}){5}$/.test(r.n.setup), "a chain and no device here: the section offers setting this browser up; the setup code shown in groups of five", r.n);
     ok(J(r.e.buttons) === J(["Approve a new device…"]), "a browser with a device: the section offers approving a new one", r.e);
-    ok(/^\d{3} \d{3}$/.test(r.codes.n) && r.codes.n === r.codes.e && r.codes.nText.includes(E.HERE) && r.codes.eText.includes(E.THERE) && r.codes.eText.includes(MARKUP), "both browsers show the same six-digit code, and the approving one the new browser's name", r.codes);
+    ok(/^\d{3} \d{3}$/.test(r.codes.n) && r.codes.e === "" && !r.codes.eText.replace(/\s/g, "").includes(r.codes.n.replace(" ", "")) && r.codes.nText.includes(E.HERE) && r.codes.eText.includes(E.THERE) && r.codes.eText.includes(MARKUP), "the new browser shows six digits; the approving one shows none, asks for them, and shows the new browser's name", r.codes);
     // (SEC A C2: the name, which may hold "<", is text on both devices: no element made from it, no handler run)
     const inert = async (T) => T.ev(`({ els: document.querySelectorAll(".e2e-enroll-dialog img, .e2e-enroll-dialog b, #box img, #box b").length, pwned: window.pwned === 1 })`);
     const [iE, iN] = [await inert(P), await inert(Q)];
     ok(iE.els === 0 && !iE.pwned && iN.els === 0 && !iN.pwned, "a name with markup is shown as text on the approving browser, and nothing of it becomes an element on either", { iE, iN });
     // (SEC A C1: the code shown on this browser, and its person hasn't tapped: the page itself confirmed nothing)
     ok(r.codes.spy.confirm.length === 0 && r.codes.spy.approved === 0, "the code shown, no tap yet: the page hasn't called confirmCode or approved()", r.codes.spy);
-    await P.ev(`click("The codes match: approve")`);
-    await P.until(`dlgText().includes("Waiting for the new browser to finish")`, 20000);
+    await typeCode("000 00");
+    await P.until(`dlgText().includes(Panel.NOT_THOSE)`, 5000);
+    await new Promise((r) => setTimeout(r, 1500));
+    ok(await Q.ev(`(async () => { const [p] = await pendingN(); return (await fetch("/api/sync/v1/e2e/enroll/" + p.session + "/4")).status; })()`) === 404, "other digits: asked again, and nothing is approved");
+    await typeCode(r.codes.n);
+    await P.until(`dlgText().includes("choose They match in the new browser")`, 20000);
     // (SEC A C1/N1: E approved, and N still posts no phase 5 and keeps no commit before its own person's tap)
     await new Promise((r) => setTimeout(r, 2500));
     const before = await Q.ev(`(async () => { const s = bigOf(); const p = await pendingN(); const session = p[0]?.session; const m = session ? (await fetch("/api/sync/v1/e2e/enroll/" + session + "/5")).status : null; return { p: p.map((x) => ({ phase: x.phase, commit: !!x.commit })), m, dev: !!(await deviceOf("ENR")) }; })()`);
     ok(before.p.length === 1 && before.p[0].phase === 3 && !before.p[0].commit && before.m === 404 && !before.dev, "approved on the other device only: this browser has posted no last step, recorded no commit and kept no device before its own person says the codes match", before);
     const stillNone = await Q.ev(`({ ...spy, confirm: [...spy.confirm] })`);
     ok(stillNone.confirm.length === 0 && stillNone.approved === 0, "the other device approved: still no confirmCode and no approved() here before this person's tap", stillNone);
-    await Q.ev(`click("The codes match")`);
+    await Q.ev(`click("They match")`);
     const tapped = await Q.ev(`({ ...spy, confirm: [...spy.confirm] })`);
     ok(J(tapped.confirm) === J([r.codes.n.replace(" ", "")]) && tapped.approved === 1, "the tap: confirmCode called once, with the code shown, then approved()", { tapped, shown: r.codes.n });
     // (the section is drawn again once the setup ends: its words read after that)
@@ -582,11 +598,58 @@ try {
     ok(eAfter.includes("Added " + MARKUP) && (await inert(P)).els === 0, "the approving browser says the new one was added, by its name, as text", eAfter);
   }
 
-  // ---- the codes differ: each side's "They're different" ends it; no device, nothing left pending, the words said
+  // ---- turned on without a recent sign-in: asked to confirm it, nothing is on
+  {
+    const o = await P.ev(`(async () => {
+      await as("NEW1"); await fetch("/__old/1"); T.sync = { on: false, used: false }; T.enabled = 0; T.label = null;
+      await section().refresh(); click("Turn on encrypted sync…");
+      for (let i = 0; i < 200 && !text().includes(Panel.TURN_ON_SIGN_IN); i++) await new Promise((r) => setTimeout(r, 25));
+      const out = { asks: text().includes(Panel.TURN_ON_SIGN_IN) && !!document.querySelector("#box a[href^='/auth/login?reauth=1']"), errors: document.querySelectorAll("#box .error").length, enabled: T.enabled, dev: !!(await deviceOf("NEW1")), code: !!document.querySelector("dialog"), buttons: buttons() };
+      await fetch("/__old/0"); await as("ENR"); return out; })()`);
+    ok(o.asks && o.errors === 0 && o.enabled === 0 && !o.dev && !o.code && o.buttons.includes("Turn on encrypted sync…"), "turning on without a recent sign-in: asked to confirm it, and nothing is on", o);
+  }
+
+  // ---- a command-line device removed: a sign-in wanted, and what the removal has left to do, are said
+  {
+    const o = await P.ev(`(async () => {
+      const wait = async (f) => { for (let i = 0; i < 200 && !f(); i++) await new Promise((r) => setTimeout(r, 25)); return f(); };
+      let clis = [{ device: { id: "c1", name: "server", kind: "cli" } }], refuse = true, volumes = [], seal = { left: 1, why: "failed" }, sealed = 0; const out = {};
+      const dev = { device: { id: "d" }, recoveryUnconfirmed: false, resumeEnrollments: async () => [], heldEnrollments: async () => [], devices: async () => clis,
+        removeDevice: async () => { if (refuse) throw Object.assign(new Error("x"), { code: "sign_in" }); clis = []; volumes = ["v"]; } };
+      const chunk = async () => ({ ...K, DeviceKeys: { ...K.DeviceKeys, load: async () => dev }, unfinished: async () => volumes, sealAgain: async () => { sealed++; if (!seal.left) volumes = []; return seal; } });
+      const link = () => !!document.querySelector("#box a[href^='/auth/login?reauth=1']");
+      await section({ chunk }).refresh();
+      out.quiet = sealed === 0 && !text().includes("isn't finished");
+      click("Remove…"); out.signIn = await wait(() => text().includes(Panel.REMOVE_SIGN_IN) && link()) && !text().includes("couldn't be removed");
+      refuse = false; click("Remove…");
+      out.said = await wait(() => text().includes(Panel.UNFINISHED_LINE) && text().includes("Removed “server”"));
+      await section({ chunk }).refresh();
+      out.later = await wait(() => text().includes(Panel.UNFINISHED_LINE)); out.tried = sealed;
+      seal = { left: 1, why: "sign_in" }; click("Finish now");
+      out.confirm = await wait(() => text().includes(Panel.UNFINISHED_SIGN_IN) && link());
+      seal = { left: 0 }; click("Finish now");
+      out.done = await wait(() => text().includes("Removing the device is finished.")) && !buttons().includes("Finish now");
+      await section({ chunk }).refresh(); await new Promise((r) => setTimeout(r, 200));
+      out.after = !text().includes("finished");
+      // (what is left to do can't be read)
+      let down = true; const n = sealed; clis = [{ device: { id: "c2", name: "laptop", kind: "cli" } }]; seal = { left: 0 };
+      const dark = async () => ({ ...(await chunk()), unfinished: async () => { if (down) throw new Error("503"); return volumes; } });
+      await section({ chunk: dark }).refresh(); click("Remove…");
+      out.unread = await wait(() => text().includes(Panel.UNFINISHED_UNREAD) && text().includes("Removed “laptop”") && buttons().includes("Check again")) && sealed === n;
+      down = false; click("Check again");
+      out.read = await wait(() => text().includes("Removing the device is finished.")) && !text().includes(Panel.UNFINISHED_UNREAD) && sealed === n + 1;
+      return out; })()`);
+    ok(o.signIn && o.quiet, "Remove without a recent sign-in: asks to confirm it, with the link", o);
+    ok(o.said && o.later && o.tried === 2, "a removal that isn't finished is said, and tried again when the section opens again", o);
+    ok(o.confirm && o.done && o.after, "Finish now: the sign-in asked for when it is wanted, then finished, and no longer said", o);
+    ok(o.unread && o.read, "what a removal has left to do can't be read: that is said, and Check again finishes it", o);
+  }
+
+  // ---- the codes differ: "They're different" on the new one, three other codes typed in the approving one, end it; no device, nothing left pending, the words said
   {
     await Q.ev(`(async () => { const k = e2eAccountOf(await accountHash(IDS.ENR)); await K.resetDevice(k); return true; })()`);
     const r = await enrollRound("second try");
-    await P.ev(`click("They're different")`);
+    for (let i = 0; i < 3; i++) await typeCode("12345");
     await Q.ev(`click("They're different")`);
     await Q.until(`!dlg() && text().includes(Panel.MISMATCH_LINE)`, 20000);
     await P.until(`!dlg() && text().includes(Panel.MISMATCH_LINE)`, 20000);
@@ -600,8 +663,8 @@ try {
     const oldSignIn = (v) => P.ev(`fetch("/__old/${v}").then((r) => r.text()).then(Number)`);
     await enrollRound(NAME);
     await oldSignIn(1);
-    await P.ev(`click("The codes match: approve")`);
-    await Q.ev(`click("The codes match")`);
+    await typeCode((await Q.ev(`bigOf()`)));
+    await Q.ev(`click("They match")`);
     await P.until(`!dlg() && !sec.busy() && buttons().includes("Finish adding it")`, 30000);
     const look = () => P.ev(`({ text: text(), buttons: buttons(), href: document.querySelector("#box a[href^='/auth/']")?.getAttribute("href"), tab: document.querySelector("#box a[href^='/auth/']")?.target, els: document.querySelectorAll("#box img").length, pwned: window.pwned === 1, errors: document.querySelectorAll("#box .error").length })`);
     const held = await look(), line = await P.ev(`Panel.heldLine(${J(NAME)})`), at0 = await oldSignIn(0);
