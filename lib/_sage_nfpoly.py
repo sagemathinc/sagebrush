@@ -960,6 +960,17 @@ class Polynomial_nf:
             return NotImplemented
         return self.quo_rem(b)[1]
 
+    def __divmod__(self, b):
+        b = None if _inexact_number(b) else self._coerce(b)
+        return NotImplemented if b is None else self.quo_rem(b)
+
+    def __rdivmod__(self, b):
+        from _sage_poly import Polynomial
+        if not isinstance(b, (int, Polynomial)):
+            return NotImplemented
+        b = self._coerce(b)
+        return NotImplemented if b is None else b.quo_rem(self)
+
     def __rmod__(self, b):
         b2 = self._coerce(b)
         if b2 is None:
