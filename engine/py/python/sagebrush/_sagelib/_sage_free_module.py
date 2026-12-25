@@ -4,7 +4,7 @@ from fractions import Fraction as _F
 from _sage_matrix import (
     Matrix, Vector, _BasisVector, _EigenSpace, identity_matrix, vector, _SLOT_BYTES, _admit_plain_vector,
     _allocation_allowance, _bounded_list, _bounded_rows, _dim, _ffmat,
-    _is_ffvector, _norm, _read_rows, _sa, _shape, _sr_rational, _vector_dim,
+    _is_ffvector, _norm, _read_rows, _sa, _shape, _sr_rational, _vector_dim, _vector_ring,
 )
 
 
@@ -981,10 +981,12 @@ class _AmbientOther:
         if repr(self._R) == "Symbolic Ring":
             return "Vector space of dimension %d over Symbolic Ring" % self._n
         several = type(self._R).__name__ == "MPolynomialRing_"
-        if several or type(self._R).__name__ == "PolynomialRingInexact" or _ffmat()._poly_ring(self._R) and not hasattr(self._R, "ring"):
+        if several or type(self._R).__name__ in ("PolynomialRingInexact", "PolynomialRing_padic_") or _ffmat()._poly_ring(self._R) and not hasattr(self._R, "ring"):
             field = getattr(self._R.base_ring(), "is_field", None)
             kind = "integral domain" if several or self._R.base_ring() is _sa().ZZ or not (field is None or field()) else "principal ideal domain"
             return "Ambient free module of rank %d over the %s %r" % (self._n, kind, self._R)
+        if _vector_ring(self._R) and not hasattr(self._R, "is_field"):
+            return "Ambient free module of rank %d over %r" % (self._n, self._R)
         return "Vector space of dimension %d over %r" % (self._n, self._R)
 
     def base_ring(self):

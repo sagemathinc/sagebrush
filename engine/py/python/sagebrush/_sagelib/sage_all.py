@@ -2595,6 +2595,16 @@ def _int_value(x=0, base=0):
     raise TypeError("unable to coerce %s to an integer" % type(x))
 
 
+def _index_value(n):
+    """_int_value(n) for the argument of a discrete function, which may be a
+    symbolic float that is an integer, as in Sage: fibonacci(SR(2.0)) is 1."""
+    if isinstance(n, _Expr) and n._op()[0] == "float":
+        from _sage_expr import _py_number
+        v = _py_number(n._s)
+        n = n if v is None else v  # (None: a complex float, which is refused below)
+    return _int_value(n)
+
+
 def _equals_int(x, v):
     """Whether x == v, for a number x that has no Sage parent."""
     try:
@@ -5789,7 +5799,7 @@ def catalan_number(n):
     # (n converted as Integer(n) converts it: 1/2 and 0.5 are refused, not
     # truncated; binomial(2n, n)/(n + 1) is -1/2 at n = -1 and 0 below, as
     # Sage's, B71-F1/F23)
-    n = _int_value(n)
+    n = _index_value(n)
     if n == -1:
         return QQ(-1) / 2
     if n < 0:
@@ -5836,7 +5846,7 @@ def bernoulli(n):
         sage: bernoulli(100).denominator(), bernoulli(1000).denominator()
         (33330, 342999030)
     """
-    n = int(n)
+    n = _index_value(n)
     if n < 0:
         raise ValueError("n must be nonnegative")
     if n == 1:
@@ -6001,7 +6011,7 @@ def fibonacci(n):
         c = a * (2 * b - a)
         d = a * a + b * b
         return (d, c + d) if k & 1 else (c, d)
-    n = int(n)
+    n = _index_value(n)
     if n < 0:
         # F(-m) = (-1)^(m+1) F(m), by parity (a power of -1 with a negative
         # exponent is a float)

@@ -75,9 +75,10 @@ import { LATEX_URL } from "./page/files";
 import { mountWhoPopover, renderHeader } from "./page/header";
 import { hooks } from "./page/hooks";
 import { offerLinuxClaude } from "./page/linux";
+import { followLinuxMay, leaveLinux, onlyAsk, stayedLinux } from "./page/linux-may";
 import { type Host, artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts } from "./page/pane";
 import { drawnAt, firstDone, firstDraw } from "./page/first-paint";
-import { copyText, fileLinks, md, mountToEnd, renderAll, renderComposer, scrollToEnd, typeset, typesetBox } from "./page/render";
+import { copyText, fileLinks, md, mdMine, mountToEnd, renderAll, renderComposer, scrollToEnd, typeset, typesetBox } from "./page/render";
 import { submit } from "./page/send";
 import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, stopSession, storeFailed, storeWaiting } from "./page/session";
 import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, toFiles } from "./page/side";
@@ -85,7 +86,7 @@ import { bootCloudFromAddress, locationsUnsaved } from "./page/location-file";
 import { loadAfresh, loading, onCalledOff, say, setHold } from "./page/afresh";
 import { over, setOver, started } from "./page/left";
 import { mountPlus } from "./page/plus-menu";
-import { fileMode, goHome, leaveFiles, mountHome, startPlace, syncPlaceUrl, taskListed } from "./page/home";
+import { fileMode, goHome, leaveFiles, mountHome, placeMoves, startPlace, syncPlaceUrl, taskListed } from "./page/home";
 import { mountSideAccount } from "./page/account";
 import { mountBoardPlace } from "./page/board";
 import "./page/activity";
@@ -227,7 +228,7 @@ const editor: ReturnType<typeof mountComposer> = mountComposer({
   // (the chat shown, and how many of its turns have ended: the same from a turn's sending to its end)
   turn: () => { const t = current(); return `${t.id} ${t.entries.filter((e) => e.kind === "turn" && e.outcome).length}`; },
   // (the next UI: an address in what's written is a chip, as in the chat, and marked as it's typed: page/addresses.ts)
-  render: uiNext() ? composerRender : md,
+  render: uiNext() ? composerRender : mdMine,
   ...(uiNext() ? { highlight: composerHighlight } : {}),
   typeset: (el) => typeset(el),
   changed: draftChanged,
@@ -358,10 +359,9 @@ const delegateUi = mountDelegate({
   turnNode: (thread, turn) => viewTurnNode(thread, { ...turn, agent: turn.agent ?? agentName() }, { answer: () => {}, openArtifact: () => {}, md }),
   shown: (on, stays) => {
     document.body.classList.toggle("task-shown", on);
-    if (!on) { renderAll(); if (stays) syncPlaceUrl(true); } // (a step of its own at once)
+    if (on) placeMoves(); else { renderAll(); if (stays) syncPlaceUrl(true); } // (a step of its own at once)
     // (the next UI: a task's view is in the chat's place: Home is left for it, or, if the person stays there, it closes)
-    else if (fileMode) void leaveFiles().then((ok) => { if (ok) renderAll(); else delegateUi.close(); });
-    else syncPlaceUrl();
+    if (on) { if (fileMode) void leaveFiles().then((ok) => { if (ok) renderAll(); else delegateUi.close(); }); else syncPlaceUrl(); }
   },
   site: new URL("../", import.meta.url),
   // (a proposal's .tex rendered under its diff, where this page has the LaTeX editor, as an artifact's .tex is)
@@ -409,7 +409,13 @@ if (uiNext()) {
   // (left for a sign-in or a sign-out, and stayed on after all: the same place again, with its file. Home is left for the
   //  chat on the way, so it is gone back to)
   let home: string | null | undefined;
-  mountSideAccount(async () => { home = fileMode ? openArtifact : undefined; return mayLeaveThread(); }, () => void (home === undefined ? renderAll() : goHome(true, home)));
+  mountSideAccount(async () => {
+    home = fileMode ? openArtifact : undefined;
+    leaveLinux();
+    const go = await mayLeaveThread();
+    if (!go) stayedLinux();
+    return go;
+  }, () => void (stayedLinux(), home === undefined ? renderAll() : goHome(true, home)));
 }
 // (the next UI: a newer build of this page said on the side panel's toggles, with Reload by the brand: page-version.ts)
 if (uiNext()) watchPageBuild();
@@ -417,7 +423,7 @@ if (uiNext()) watchPageBuild();
 mountHome();
 mountBoardPlace();
 // (C2, William Dec 14: no example prompts with real agents (they were for the scripted stand-in): only the question)
-if (LINUX_PROTO) { document.querySelector("#empty .tries")?.remove(); const sub = document.querySelector("#empty > div"); if (sub) sub.textContent = "Ask anything."; }
+if (LINUX_PROTO) onlyAsk();
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-try]")) {
   b.onclick = () => {
     editor.value = b.dataset.try!;
@@ -482,7 +488,7 @@ async function openWorkspace(again = false): Promise<boolean> {
     //  Files locations), so the Files tree beside the chat shows them)
     if (uiNext() && workspace) bootCloudFromAddress(workspace);
     // (the in-browser agents: ready at once, nothing started until a chat's turn needs its agent (B2))
-    if (LINUX_PROTO) offered = offerLinuxClaude().then(() => { renderComposer(); renderHeader(); });
+    if (LINUX_PROTO) offered = offerLinuxClaude().then(() => { for (const t of state.threads) session.strays(t); renderComposer(); renderHeader(); });
   } catch (e) {
     setWorkspace(null);
     why = String((e as Error)?.message ?? e).slice(0, 300);
@@ -601,5 +607,10 @@ mountLayout();
   renderAll();
   if (at !== "kept") scrollToEnd(true); else log.scrollTop = was;
 }
-if (!editor.field || document.activeElement !== editor.field) editor.focus();
+// (the message box, unless the person is somewhere already: a terminal opened as the page started, whose next keys would
+//  come in the message box, and Enter send them)
+if (!document.activeElement || document.activeElement === document.body) editor.focus();
 void firstDone(offered, () => { renderHeader(); renderComposer(); });
+// (whether this account may use Claude and Codex in the browser, asked anew at each load: drawn already as the last answer
+//  was, so this changes the page only when the answer has changed)
+if (uiNext()) void followLinuxMay();

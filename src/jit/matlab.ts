@@ -7,12 +7,12 @@
 // interpreter then raises MATLAB's error. Those flags cost something in a loop, so only the names that need one get
 // it: a read that finds a name dropped at a join notes the name, and the lowering starts over.
 import type { Expr as SourceExpr, FuncDef, LValue, Stmt as SourceStmt } from "../matlab";
-import { Builder, type Block, type Fn, type Inst, type Op, type Ty, type Value, NONE } from "./ir";
+import { Builder, type Block, type Fn, type Inst, type Op, type Ty, type Value, NONE, tyKey } from "./ir";
 import { Refusal, infer, refuse } from "./infer";
 import { H, INTR, newCtx } from "./rt";
 import {
-  BUILTINS, CONSTANTS, INLINE, LOGICAL, MATLAB, NUM, TESTS, type MInst, type Note, type Resolution, builtin, isScalar, lastOf, matrix, name as typeName,
-  own, rangeAt, rangeLast, rangeSteps, resolve, transpose,
+  BUILTINS, CONSTANTS, TEXT, INLINE, LOGICAL, MATLAB, NUM, NUMS, TESTS, make, type MInst, type Note, type Resolution, builtin, isScalar, matrix, name as typeName,
+  lastIn, own, rangeAt, rangeClass, rangeLast, rangeSteps, resolve, transpose,
 } from "./matlab-ops";
 
 type Expr = SourceExpr;
@@ -96,6 +96,9 @@ function lowerOnce(def: Def, types: Ty[], nargout: number, scope: Scope, tracked
 
   for (const p of b.fn.params) env.set(p.name, { v: changed(p.name) ? copy(p) : p, set: null });
 
+  // (a variable only ever assigned through an index starts as [], without a value until then)
+  for (const n of written.indexed) if (!written.set.has(n) && !def.params.includes(n)) env.set(n, { v: call([], () => ({ ty: NUMS, imm: () => make(0, 0) })), set: flag(false) });
+
   function read(n: string): Value {
     const s = env.get(n);
     if (!s) {
@@ -138,7 +141,7 @@ function lowerOnce(def: Def, types: Ty[], nargout: number, scope: Scope, tracked
         return emit("len", [x.a, number(x.k)], {}, { imm: x.n });
       }
       case "un": {
-        if (e.op === "+") return emit("neg", [emit("neg", [expr(e.e)])]);
+        if (e.op === "+") return emit("neg", [expr(e.e)], { fn: "plus" });
         return emit(e.op === "-" ? "neg" : "not", [expr(e.e)]);
       }
       case "post": return call([expr(e.e)], ([t]) => (t.k === "arr" ? { ty: t, imm: transpose } : t.k === "scalar" ? { ty: t, imm: (_, x) => x } : refuse(`the transpose of a ${typeName(t)}`)));
@@ -155,7 +158,8 @@ function lowerOnce(def: Def, types: Ty[], nargout: number, scope: Scope, tracked
         if (!cols) return call([], () => ({ ...builtin("zeros", [NUM, NUM], []), imm: (c2) => builtin("zeros", [NUM, NUM], []).imm!(c2, 0, 0) }));
         return call(e.rows.flat().map(expr), (ts) => matrix(e.rows.length, cols, ts));
       }
-      case "str": return refuse("text");
+      // (a class's name, or an option, of a built-in: any other use refuses it)
+      case "str": return b.const(e.v, TEXT);
       case "range": return refuse("a range outside a for loop");
       case "colon": return refuse("an index of a whole row or column");
       case "anon": case "handle": return refuse("a function handle");
@@ -280,16 +284,19 @@ function lowerOnce(def: Def, types: Ty[], nargout: number, scope: Scope, tracked
     if (s.k === "for") {
       const e = s.e, whole = e.k === "range" ? (e.step ? constant(e.step) : 1) : undefined;
       if (e.k === "range" && whole !== undefined && Number.isInteger(whole) && whole !== 0) {
-        from = expr(e.a);
+        const xs = [expr(e.a), expr(e.b)];
+        from = xs[0];
         const by = number(whole);
-        to = call([from, expr(e.b), by], (ts) => (ts.every(isScalar) ? { ty: NUM, imm: lastOf } : refuse("a range of arrays")));
+        to = call([...xs, by], (ts) => ({ ty: NUM, imm: lastIn(rangeClass(ts.slice(0, 2))) }));
         step = by;
         down = whole < 0;
-        // (from is a double: a logical start counts as one)
-        from = emit("neg", [emit("neg", [from])]);
+        // (the loop counts in doubles; the variable has the range's class)
+        const ends = [from, xs[1]];
+        from = emit("callRuntime", [from], { rule: () => ({ ty: NUM }) });
+        item = (k) => emit("callRuntime", [k, ...ends], { rule: (ts) => ({ ty: rangeClass(ts.slice(1)) }) });
       } else if (e.k === "range") {
         const xs = [expr(e.a), expr(e.step!), expr(e.b)];
-        const part = (imm: any) => call(xs, (ts) => (ts.every(isScalar) ? { ty: NUM, imm } : refuse("a range of arrays")));
+        const part = (imm: any) => call(xs, (ts) => (tyKey(rangeClass(ts)) === tyKey(NUM) ? { ty: NUM, imm } : refuse("a range of integers with this step")));
         to = part(rangeSteps);
         const last = part(rangeLast), n = to;
         from = number(0);
@@ -313,6 +320,7 @@ function lowerOnce(def: Def, types: Ty[], nargout: number, scope: Scope, tracked
     for (const n of [...sets, ...parts]) vars.add(n);
     // (a loop that never runs leaves its variable empty: without a value here, so a read of it deopts)
     if (s.k === "for") { env = new Map(env); env.delete(s.v); }
+    for (const n of assignments(s.body).indexed) if (env.get(n)?.set) sets.add(n);
     const names = [...sets].filter((n) => env.has(n) || tracked.has(n)), flags = names.filter((n) => tracked.has(n) || env.get(n)?.set);
     const args = () => [...names.map((n) => value(env, n)), ...flags.map((n) => isSet(env, n))];
     const enter = args();
@@ -357,9 +365,12 @@ function lowerOnce(def: Def, types: Ty[], nargout: number, scope: Scope, tracked
     }
     const p = lv.path[0];
     if (lv.path.length > 1 || p.k !== "index" || p.brace) return refuse("a structure or a cell array");
-    if (!env.has(lv.name) && !tracked.has(lv.name) && !vars.has(lv.name)) return refuse(`${lv.name}(...) = makes a new variable`);
-    const a = read(lv.name);
-    emit("store", [a, ...subscripts(a, p.args), v], {}, { effect: "store" });
+    const slot = env.get(lv.name), a = slot && !written.set.has(lv.name) && slot.set ? slot.v : read(lv.name);
+    // (the subscripts first: a variable without a value yet has none in them either)
+    const ix = subscripts(a, p.args);
+    vars.add(lv.name);
+    env.set(lv.name, { v: a, set: null });
+    emit("store", [a, ...ix, v], {}, { effect: "store" });
   }
 
   function leave() {
@@ -461,13 +472,14 @@ function lowerOnce(def: Def, types: Ty[], nargout: number, scope: Scope, tracked
     poll();
     const r = resolve(i, ts);
     if (r.imm) i.imm = r.imm;
+    if (r.ty.k !== "none" && !(i as MInst).note?.rule && ts.some((t) => tyKey(t) === tyKey(TEXT))) refuse("text");
     return r.ty;
   } });
-  for (const bl of b.fn.blocks) for (const i of bl.insts) {
-    if (i.ty?.k === "none" && i.op !== "const" && i.op !== "store") refuse("a variable that never has a value");
-  }
   // (returns that give different classes, or a text)
   const unknown = (t: Ty | null): boolean => t?.k === "opaque" || (t?.k === "tuple" && t.els.some(unknown));
   if (unknown(b.fn.ret)) refuse("outputs of more than one class, or text");
+  for (const bl of b.fn.blocks) for (const i of bl.insts) {
+    if (i.ty?.k === "none" && i.op !== "const" && i.op !== "store") refuse("a variable that never has a value");
+  }
   return b.fn;
 }
