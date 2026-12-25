@@ -69,7 +69,8 @@ try {
     ok(id, !!b && b.inside && J(a.box) === J(b.box) && before === after, `${what}: opens with the keyboard in it, and nothing moves, on the page or in it`, { a, b, before, after });
     ok(`${id}-look`, !!b && !b.faint.length && b.main.length === main && b.main.every((c) => c === GREEN) && b.words <= words, `…its main button the one green, its words few and easy to read`, b);
     await P.key("Escape");
-    const gone = await seen(`!${TOP}`, 1500), at = await P.ev(`(document.activeElement?.matches(${J(back)}) || document.activeElement?.outerHTML.slice(0, 120))`);
+    // (a dialog's "close" comes just after it's gone, and gives the keyboard back)
+    const gone = await seen(`!${TOP}`, 1500) && (await seen(`!!document.activeElement?.matches(${J(back)})`, 1500), true), at = await P.ev(`(document.activeElement?.matches(${J(back)}) || document.activeElement?.outerHTML.slice(0, 120))`);
     ok(`${id}-esc`, gone && at === true, `…Escape closes it, back where it was opened`, { gone, at });
     await P.ev(`(document.querySelectorAll("dialog[open]").forEach((d) => d.close()), true)`);
   }
