@@ -4,6 +4,7 @@
 // nothing, after the offering connection closes, after the device is removed, and when the process that holds them dies.
 //   bun host/test/test-direct.mjs
 // ci: checks.1 order=61 runner=bun
+import "../../web/own-home.mjs";
 import { createSocket } from "node:dgram";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";

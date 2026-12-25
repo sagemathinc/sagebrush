@@ -5,6 +5,7 @@
 // they went out on; nothing is said of a lost connection. And one that stands still for longer than a connection is given;
 // and the direct way gone without a word while the host is well: the same three, through the relay.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-still.mjs
+import "../own-home.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { VerbTable } from "../../host/src/verbs.ts";

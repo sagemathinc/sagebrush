@@ -7,6 +7,7 @@
 //     once the relay is back
 //   - the laptop asleep for longer than a connection lasts, with a chat going on all the while
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-direct-dies.mjs
+import "../own-home.mjs";
 import { readdirSync, readFileSync } from "node:fs";
 import { DEFAULTS } from "../../host/src/defaults.ts";
 import { hostPage } from "./host-page-kit.mjs";

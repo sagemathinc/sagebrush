@@ -6,6 +6,7 @@
 // away; a host that doesn't take this page on its own port stays on the relay, and says so.
 // A terminal that is open goes on over a change, too, and one that is just being opened, or ended.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-way.mjs
+import "../own-home.mjs";
 import { VerbTable } from "../../host/src/verbs.ts";
 import { hostPage } from "./host-page-kit.mjs";
 import { slowWay } from "./slow-way.mjs";

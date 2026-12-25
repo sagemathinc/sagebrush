@@ -8,6 +8,7 @@
 //   - where the browser asks for that too (Chromium has it, not turned on: PRIVATE below), it's asked once at most, the
 //     relay goes on, and once it's allowed the page is direct
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-direct-public.mjs [private]
+import "../own-home.mjs";
 import { hostPage } from "./host-page-kit.mjs";
 
 const SITE = "sagebrush.space", PRIVATE = process.argv[2] === "private";

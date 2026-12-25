@@ -5,6 +5,7 @@
 // network under it gone without a word, in the middle of a chat and of a message, the relay takes over with nothing lost or
 // doubled and nothing said; it's tried again, and used again; a device removed is let go at once.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-direct.mjs
+import "../own-home.mjs";
 import { hostPage } from "./host-page-kit.mjs";
 
 await hostPage("host-direct page", { ms: 100 }, async (K) => {
