@@ -308,8 +308,17 @@ impl Repo {
         fetch: &mut impl Fetch,
     ) -> Result<bool> {
         check(path)?;
+        let mut cache = Cache::default();
+        let mut tree = self.dir(id, "", fetch, &mut cache).await?;
         let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
-        let tree = self.dir(id, dir, fetch, &mut Cache::default()).await?;
+        for part in dir.split('/').filter(|part| !part.is_empty()) {
+            match tree.get(part) {
+                Some(n) if n.kind == "dir" => {
+                    tree = self.tree(n.dir_id()?, fetch, &mut cache).await?;
+                }
+                _ => return Ok(false),
+            }
+        }
         let Some(n) = tree.get(name) else {
             return Ok(false);
         };
