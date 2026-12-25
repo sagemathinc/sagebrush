@@ -3276,7 +3276,7 @@ class Parser {
     this.expect(close);
     if (universe !== "None")
       return this.inUniverse(ctor, universe, `[${elems.map((e, k) => `_m._in_ctx(${e}, ${k + 1})`).join(", ")}]`, `[${elems.join(", ")}]`, open, ot, w0, depth, false);
-    const pos = elems.length > 1 ? `, pos=(${ot.line}, ${ot.col})` : "";
+    const pos = open === "{" || elems.length > 1 ? `, pos=(${ot.line}, ${ot.col})` : "";
     return `${ctor}([${elems.join(", ")}], universe=${universe}${pos})`;
   }
 

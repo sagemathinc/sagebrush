@@ -39,6 +39,11 @@
   "owner": "polynomial rings",
   "reason": "unsupported features, not caps: exact polynomials with an inexact operand in xgcd, resultant and pseudo_quo_rem; roots of a polynomial over GF(p^k) in a ring of characteristic 0"
  },
+ "lib/_sage_ff_roots.py :: _algebraic_roots :: raise NotImplementedError(\"roots of a polynomial over %r with irrational coefficients\" % f._ring._base) #0": {
+  "class": "coverage",
+  "owner": "sage",
+  "reason": "The operation needs a supported coefficient ring or isolating interval."
+ },
  "lib/_sage_ff_roots.py :: _ff_nth_root :: S.charge(budget, (work + (d if all else 0)) * S.mn(p, degree), _ff_work(\"nth_root\", x)) #0": {
   "class": "3",
   "disposition": {

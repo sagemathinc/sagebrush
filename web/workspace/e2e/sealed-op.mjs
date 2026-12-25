@@ -10,10 +10,13 @@
 import { canonText, enc, sha256b64 } from "./core/sealed-prims.mjs";
 
 export const SEALED_OP_DOMAIN = "sagebrush.e2e.sealed-op.v1\n";
+/** The second form: it also names, in `after`, the envelope it follows (its SHA-256, which the envelope seals too), or ""
+ * for its device's first. The server takes new ops in this form only; one it accepted in the first stays as it is. */
+export const SEALED_OP_DOMAIN_2 = "sagebrush.e2e.sealed-op.v2\n";
 
 /**
  * @param {{ account: string, syncGeneration: number, chainGeneration: string, head: string, device: string, dseq: number, env: Uint8Array,
- *   adds: string[], releases: { address: string, add: number }[], signer: string }} op
+ *   adds: string[], releases: { address: string, add: number }[], signer: string, after?: string }} op
  * @returns {Promise<Uint8Array>}
  */
 export async function sealedOpMessage(op) {
@@ -21,5 +24,5 @@ export async function sealedOpMessage(op) {
     account: op.account, sync_generation: op.syncGeneration, chain_generation: op.chainGeneration, head: op.head, device: op.device, dseq: op.dseq,
     env: await sha256b64(op.env), adds: [...op.adds], releases: op.releases.map((r) => ({ address: r.address, add: r.add })), signer: op.signer,
   };
-  return enc(SEALED_OP_DOMAIN + canonText(body));
+  return enc(op.after === undefined ? SEALED_OP_DOMAIN + canonText(body) : SEALED_OP_DOMAIN_2 + canonText({ ...body, after: op.after }));
 }

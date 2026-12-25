@@ -394,6 +394,12 @@ def _rel_base(base):
     return rel is not None and isinstance(base, rel.NumberField_relative)
 
 
+def _tower_over(L, K):
+    """Whether K is a base field of L, at any depth."""
+    rel = _sys.modules.get("_sage_nf_relative")
+    return rel is not None and rel._below(L, K)
+
+
 def _nf_ring(base):
     return _nf_base(base) or _rel_base(base)
 
@@ -1528,6 +1534,8 @@ def _scalar_parent(s):
     sa = _sa()
     par = getattr(s, "parent", None)
     if callable(par) and not isinstance(s, type):
+        if type(s).__name__ == "NumberFieldElement":
+            return s._K  # (an element of an order too)
         try:
             return par()
         except Exception:
@@ -2403,7 +2411,7 @@ class FFVector:
     def _in_tower(self, o):
         """This vector over the relative field of o, an extension of its base field, else None."""
         import _sage_nf
-        if not _sage_nf._is_tower_element(o) or o.parent().base_field() is not self._base:
+        if not _sage_nf._is_tower_element(o) or not _tower_over(o.parent(), self._base):
             return None
         T = o.parent()
         return FFVector(T, [T(a) for a in self._e])
@@ -3574,7 +3582,7 @@ class FFMatrix:
                 raise NotImplementedError("non-integral exponents not supported")
             else:
                 e = 0
-        e = int(e)
+        e = 0 if e is None else _ff._exponent(e)
         if not self.is_square():
             raise ArithmeticError("self must be a square matrix")
         if e < 0:
@@ -4778,6 +4786,10 @@ class FFMatrixSpace:
 
     def __init__(self, base, nrows, ncols):
         self._base, self._nrows, self._ncols = base, nrows, ncols
+
+    def __contains__(self, x):
+        from _parents import matrix_member
+        return matrix_member(self, x)
 
     def __repr__(self):
         return "Full MatrixSpace of %d by %d dense matrices over %r" % (self._nrows, self._ncols, self._base)

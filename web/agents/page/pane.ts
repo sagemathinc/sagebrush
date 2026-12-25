@@ -55,6 +55,8 @@ export type Host = {
   download?: () => DownloadFile | null;
   /** Its own bar (a warning, a refusal, with its actions): shown whenever it is the host shown, and only then (ART-C5). */
   bar: Bar;
+  /** What's said there while it has none of its own. */
+  notice?: Bar;
 };
 let paneThread: string | null = null;
 
@@ -249,7 +251,7 @@ async function closePaneOf(threadId: string) {
 export function renderBar(h: Host | undefined) {
   const bar = $("#artifacts .pane-bar");
   if (!bar) return;
-  const b = h?.bar;
+  const b = h?.bar ?? h?.notice;
   // (it may name the file)
   bar.toggleAttribute("data-at-host", !!h?.el.hasAttribute("data-at-host"));
   if (!h || !b) {
@@ -265,7 +267,7 @@ export function renderBar(h: Host | undefined) {
   bar.innerHTML = `<span>${esc(b.text)}</span>` + (b.actions ?? []).map((x, i) => `<button data-act="${i}">${esc(x.label)}</button>`).join("");
   for (const btn of bar.querySelectorAll<HTMLButtonElement>("[data-act]"))
     btn.onclick = () => {
-      if (hosts.get(h.key) !== h || h.bar !== b || shownHost() !== h) return;
+      if (hosts.get(h.key) !== h || (h.bar ?? h.notice) !== b || shownHost() !== h) return;
       b.actions![Number(btn.dataset.act)].run();
     };
 }
@@ -274,6 +276,12 @@ export const shownHost = () => hosts.get(hostKey(paneOf().id, openArtifact ?? ""
 /** Leave the thread shown (another thread, New chat): a running cell is stopped only if the person says so. Resolves
  * to whether it may be left, still the same thread then (ART-C6). */
 export async function mayLeaveThread(): Promise<boolean> {
+  leaving++;
+  try { return await mayLeave(); } finally { leaving--; }
+}
+/** Not 0: the thread is being left, or the person asked whether it may be: where that goes isn't known yet. */
+export let leaving = 0;
+async function mayLeave(): Promise<boolean> {
   // (the next UI: Home shown is left first, its files saved, as a chat's are: page/home.ts)
   if (!(await leaveFiles())) return false;
   const from = current().id;

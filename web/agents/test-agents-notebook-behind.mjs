@@ -6,6 +6,7 @@
 // notebook's notices move nothing in it.
 //   (build web/dist first: SAGEBRUSH_AGENTS=1 bun web/build.ts)
 //   CHROME=google-chrome bun web/agents/test-agents-notebook-behind.mjs      (SHOTS=dir: pictures)
+import "../own-home.mjs";
 import { writeFileSync } from "node:fs";
 import { CODE, file, H, ok, sleep, suite } from "./notebook-behind-rig.mjs";
 

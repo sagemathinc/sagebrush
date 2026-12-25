@@ -35,9 +35,18 @@ export type AgentKind = "claude" | "codex" | "open";
 /** An open question as the host's list has it (its text cut), and whole. */
 export type ShortQuestion = { id: string; text: string; title?: string; at: number };
 export type Question = ShortQuestion & { options?: { label: string; description?: string }[]; multiple?: boolean; turn?: string };
+/** What an agent waits for the person to allow (host/src/agents/approvals.ts), as the host's list has it, and whole:
+ *  `what` it wants to do, `text` that, `chat` what allowing it for this chat would cover (absent: it can't be). */
+export type ShortApproval = { id: string; text: string; at: number };
+export type Approval = ShortApproval & { what: string; cwd?: string; why?: string; chat?: string };
+/** What may be chosen for an agent there (host/src/agents/modes.ts): a mode is a choice of each part, by their ids
+ *  joined by "/"; the first of each is the default. `careful`: what a chat held back gets as it changes to this agent. */
+export type Modes = { parts: { label: string; choices: { id: string; label: string; about: string }[] }[]; careful: string };
 export type ChatSummary = {
   id: string; title: string; agent: AgentKind; created: number; updated: number;
   model?: string; effort?: string; asking?: string; questions?: ShortQuestion[];
+  /** its mode, if not its agent's default, and the folder the person chose for it; what its agent waits to be allowed */
+  mode?: string; folder?: string; approvals?: ShortApproval[];
   running?: boolean; queued?: number; last?: number;
 };
 export type ModelChoice = { slug: string; name: string; efforts?: string[]; isDefault?: boolean };
@@ -86,6 +95,10 @@ export type KeptChat = { thread: Thread; last: number; turnSeq: number };
 type Conv = { thread: Thread; last: number; turnSeq: number; loading: Promise<void> | null; asking?: string; again?: boolean; problem?: string; sending?: Set<string> };
 
 const EVENTS_PAGE = 500;
+/** how often in a row, never read whole, a chat (or the list) is looked at again on one connection */
+const LOOKS_MAX = 3;
+/** the list among them (no chat's id) */
+const LIST = "";
 /** at most this many messages to a host are without an answer, and so many characters in all (one more isn't sent): each
  *  is kept over a reload. Of the ones in the box, the latest so many ids */
 export const UNSURE_MAX = 50, UNSURE_CHARS = 256 * 1024;
@@ -100,6 +113,12 @@ const QUESTION_ID_RE = /^q[1-9][0-9]{0,8}$/;
 const ASKED_MAX = 160;
 const isQuestion = (q: any): q is Question => !!q && QUESTION_ID_RE.test(q.id) && typeof q.text === "string" && typeof q.at === "number" && (q.title === undefined || typeof q.title === "string")
   && (q.options === undefined || (Array.isArray(q.options) && q.options.every((o: any) => typeof o?.label === "string" && (o.description === undefined || typeof o.description === "string"))));
+const isShortApproval = (a: any): a is ShortApproval => !!a && typeof a.id === "string" && /^[0-9a-f]{24}$/.test(a.id) && typeof a.text === "string" && typeof a.at === "number";
+const isApproval = (a: any): a is Approval => isShortApproval(a) && typeof (a as any).what === "string" && ["cwd", "why", "chat"].every((k) => (a as any)[k] === undefined || typeof (a as any)[k] === "string");
+const isModes = (m: any): m is Modes => !!m && typeof m.careful === "string" && Array.isArray(m.parts) && m.parts.length > 0
+  && m.parts.every((p: any) => typeof p?.label === "string" && Array.isArray(p.choices) && p.choices.length > 0 && p.choices.every((c: any) => [c?.id, c?.label, c?.about].every((x) => typeof x === "string")));
+/** What a host's list says a chat's agent waits to be allowed. */
+export const approvalsOf = (c: ChatSummary): ShortApproval[] => (Array.isArray(c.approvals) ? c.approvals.filter(isShortApproval) : []);
 /** The open questions a host's list has for a chat. */
 export const questionsOf = (c: ChatSummary): ShortQuestion[] => (Array.isArray(c.questions) ? c.questions.filter(isQuestion) : []);
 /** A question's first line, with its title, in short. */
@@ -112,8 +131,16 @@ export const why = (r: Reply) => r.error?.message ?? (r.closed ? `the host's con
 
 export class HostChats {
   chats: ChatSummary[] = [];
+  /** the number of the last chat.list asked for, and of the one `chats` is from */
+  private listAsked = 0;
+  private listGot = 0;
   /** the host's Claude models by exact ID, for the menu ([] from a host that doesn't list them: its chat.models then) */
   claudeModels: ClaudeModel[] = [];
+  /** what may be chosen for each agent there (none from a host that has no modes, or for an agent without) */
+  modes: Partial<Record<AgentKind, Modes>> = {};
+  /** where a chat on another mode than the default works, unless its own folder says (null: nowhere there will do;
+   *  undefined: a host that doesn't say) */
+  folder: string | null | undefined = undefined;
   /** the host's home folder's path, and the folder its agents work in as a path of the host's files ("/": the home
    *  folder; null: outside it); undefined until the host has said */
   home = "";
@@ -139,12 +166,18 @@ export class HostChats {
 
   /** The host's list, asked again. */
   async refresh(): Promise<string | null> {
-    const r = await this.client.call("chat.list", {});
+    const n = ++this.listAsked, r = await this.client.call("chat.list", {});
     if (!r.result) return why(r);
+    // (one asked for after this has answered already: this is older, and would take a chat made since out of the list)
+    if (n < this.listGot) return null;
+    this.listGot = n;
     this.chats = ((r.result as { chats?: ChatSummary[] }).chats ?? []);
     const cm = (r.result as { claudeModels?: unknown }).claudeModels;
     if (Array.isArray(cm)) this.claudeModels = cm.filter((x): x is ClaudeModel => !!x && typeof x.id === "string" && typeof x.label === "string");
-    const at = r.result as { home?: unknown; work?: unknown };
+    const ms = (r.result as { modes?: Record<string, unknown> }).modes;
+    this.modes = ms && typeof ms === "object" ? Object.fromEntries(Object.entries(ms).filter(([a, m]) => Object.hasOwn(AGENT_NAMES, a) && isModes(m))) : {};
+    const at = r.result as { home?: unknown; work?: unknown; folder?: unknown };
+    this.folder = typeof at.folder === "string" || at.folder === null ? at.folder : undefined;
     this.home = typeof at.home === "string" ? at.home : "";
     this.work = typeof at.work === "string" ? at.work : at.work === null ? null : "/";
     this.on.list?.();
@@ -186,7 +219,7 @@ export class HostChats {
     return !c || c.sending?.size ? null : { thread: c.thread, last: c.last, turnSeq: c.turnSeq };
   }
   /** One is let go: it was removed on the host. */
-  close(conversation: string) { this.convs.delete(conversation); for (const p of this.of(conversation)) this.forget(p); }
+  close(conversation: string) { this.convs.delete(conversation); this.looks.delete(conversation); for (const p of this.of(conversation)) this.forget(p); }
   /** The conversations opened here. */
   opened(): string[] { return [...this.convs.keys()]; }
   thread(conversation: string): Thread | undefined { return this.convs.get(conversation)?.thread; }
@@ -202,11 +235,24 @@ export class HostChats {
   /** The person's answer to one question; `id`: the answer's own, the same again to send it again harmlessly. "closed":
    *  it was answered or dismissed meanwhile (elsewhere, or the agent took it back), and nothing was sent. */
   async answer(conversation: string, question: string, text: string, id: string): Promise<{ state: string } | { failed: string }> {
+    const no = await this.unsettled(conversation);
+    if (no !== null) return { failed: no };
     const r = await this.client.call("chat.answer", { conversation, question, id, text }), state = (r.result as { state?: string } | undefined)?.state;
     return state ? { state } : { failed: why(r) };
   }
   /** A question closed without an answer: the agent hears it with its next message. */
   async dismiss(conversation: string, question: string): Promise<string | null> { const r = await this.client.call("chat.dismiss", { conversation, question }); return r.result ? null : why(r); }
+
+  /** What the conversation's agent waits to be allowed, whole, in the order asked. */
+  async approvals(conversation: string): Promise<Approval[] | { failed: string }> {
+    const r = await this.client.call("chat.approvals", { conversation }), l = (r.result as { approvals?: unknown } | undefined)?.approvals;
+    return Array.isArray(l) ? l.filter(isApproval) : { failed: why(r) };
+  }
+  /** The person's answer to one; done: false when it no longer waits, and nothing was allowed. */
+  async decide(conversation: string, approval: string, answer: "once" | "chat" | "no"): Promise<{ done: boolean } | { failed: string }> {
+    const r = await this.client.call("chat.approve", { conversation, approval, answer });
+    return r.result ? { done: (r.result as { done?: unknown }).done === true } : { failed: why(r) };
+  }
 
   /** What the conversation's agent asked, on a host whose questions have no ids: until the person's next message. */
   asking(conversation: string): string | undefined {
@@ -262,6 +308,7 @@ export class HostChats {
   /** After the connection comes back: what was taken back is said first of all, then the list, and each open conversation's
    *  events since; and those with a message in doubt, open or not. */
   async resume() {
+    this.looks.clear();
     for (const p of this.sent.values()) p.refused = false;
     this.hear();
     await Promise.all([...this.sent.values()].filter((p) => p.taken).map((p) => this.say(p)));
@@ -269,6 +316,21 @@ export class HostChats {
     const doubts = [...this.sent.values()].filter((p) => p.at !== undefined && this.chats.some((c) => c.id === p.conversation)).map((p) => p.conversation);
     await Promise.all([...new Set([...this.convs.keys(), ...doubts])].map((k) => this.open(k)));
   }
+  /** After the host answers again on the same connection, a call having got no answer: read again, as above; not over and
+   *  over, where the host is only slow: each chat has its own few looks, and so has the list. What's being read already
+   *  is left to it. */
+  async recheck() {
+    const look = async (k: string, read: () => Promise<boolean>) => {
+      const n = this.looks.get(k) ?? 0;
+      if (n >= LOOKS_MAX || this.looking.has(k)) return;
+      this.looks.set(k, n + 1); this.looking.add(k);
+      try { if (await read()) this.looks.delete(k); } finally { this.looking.delete(k); }
+    };
+    await Promise.all([look(LIST, async () => (await this.refresh()) === null), ...[...this.convs].map(([k, c]) => (c.loading ? c.loading : look(k, async () => { await this.catchUp(k); return !c.problem; })))]);
+  }
+  /** (the looks so far, by chat) */
+  private looks = new Map<string, number>();
+  private looking = new Set<string>();
 
   /** A new conversation. `key`: the same one again gives the one it made, when the answer was lost on the way. */
   async create(agent: AgentKind, title = "", key?: string): Promise<{ id: string; agent: AgentKind; title: string } | { failed: string }> {
@@ -283,6 +345,8 @@ export class HostChats {
    *  or waits for the next. `id`: the message's own id, to send the same message again harmlessly. `turn`: the one it's to
    *  be steered into (default: the one running); it goes into no other, and starts none. */
   async send(conversation: string, text: string, o: { steer?: boolean; turn?: string; id?: string } = {}): Promise<SendOutcome> {
+    const no = await this.unsettled(conversation);
+    if (no !== null) return { failed: no, id: o.id ?? this.idFor(conversation, text) };
     const id = o.id ?? this.idFor(conversation, text), had = this.sent.get(id), t = this.convs.get(conversation)?.thread;
     const runs = this.turnIn(conversation), turn = o.steer ? o.turn ?? runs : undefined;
     let p = had;
@@ -503,12 +567,46 @@ export class HostChats {
     return [...this.sent.values()].filter((p) => p.taken).map(({ conversation, id, text, told }) => ({ conversation, id, text, ...(told ? { told } : {}) }));
   }
 
+  /** A turn whose agent's program couldn't be installed, tried again. (false: it was already, or there's nothing to.) */
+  async retry(conversation: string, turn: string): Promise<boolean | { failed: string }> { const r = await this.client.call("chat.retry", { conversation, turn }), x = r.result as { retried?: unknown } | undefined; return x ? x.retried === true : { failed: why(r) }; }
   async interrupt(conversation: string): Promise<string | null> { const r = await this.client.call("chat.interrupt", { conversation }); return r.result ? null : why(r); }
 
-  async set(conversation: string, change: { title?: string; model?: string; effort?: string; agent?: AgentKind }): Promise<string | null> {
+  /** What a conversation's agent may do is being changed: nothing is sent there till `kept` says it is (null), and one
+   *  message is given back when it isn't, `said` or not: it would run under what the person had just changed. */
+  changing(conversation: string, kept: Promise<{ no: string | null; said: boolean }>) {
+    this.choosing.set(conversation, kept);
+    const over = () => { if (this.choosing.get(conversation) === kept) this.choosing.delete(conversation); };
+    void kept.then((r) => { over(); if (r.no === null || r.said) this.unkept.delete(conversation); else this.unkept.set(conversation, r.no); }, over);
+  }
+  /** Is such a change on its way? (its end) */
+  changes(conversation: string): Promise<unknown> | undefined { return this.choosing.get(conversation); }
+  /** null once nothing is: else why a message isn't to go now, said once. */
+  async unsettled(conversation: string): Promise<string | null> {
+    let no: string | null = null;
+    for (let p; (p = this.choosing.get(conversation)); ) no = (await p.then((r) => r.no, (e) => String(e?.message ?? e))) ?? no;
+    no ??= this.unkept.get(conversation) ?? null;
+    this.unkept.delete(conversation);
+    return no === null ? null : `what its agent may do couldn't be changed (${no}). See what it is now under +, then send it again`;
+  }
+  private choosing = new Map<string, Promise<{ no: string | null; said: boolean }>>();
+  private unkept = new Map<string, string>();
+
+  /** A folder of the host, "~/proj": its whole path, if an agent on another mode than the default can work there. */
+  async checkFolder(folder: string): Promise<{ folder: string } | { failed: string }> {
+    const r = await this.client.call("chat.folder", { folder }), f = (r.result as { folder?: unknown } | undefined)?.folder;
+    return typeof f === "string" ? { folder: f } : { failed: why(r) };
+  }
+
+  /** `from`: the mode the person changed it from: not changed if it's another by now. `folder`: "" the usual one. */
+  async set(conversation: string, change: { title?: string; model?: string; effort?: string; mode?: string; from?: string; folder?: string; agent?: AgentKind }): Promise<string | null> {
     const r = await this.client.call("chat.set", { conversation, ...change });
-    if (!r.result) return why(r);
+    if (!r.result) { if (change.from !== undefined) await this.refresh(); return why(r); }
+    // (as the host has it now, though the list doesn't come)
+    const now = (r.result as { conversation?: ChatSummary }).conversation;
+    if (now) this.chats = this.chats.map((c) => (c.id === conversation ? { ...c, agent: now.agent ?? c.agent, model: now.model, effort: now.effort, mode: now.mode, folder: now.folder } : c));
     await this.refresh();
+    // (a host from before modes takes no notice of one: never taken for done)
+    if (change.mode !== undefined && ((r.result as { conversation?: { mode?: unknown } }).conversation?.mode ?? "") !== change.mode) return "this host is too old for that: update it first";
     return null;
   }
 
@@ -529,7 +627,10 @@ export class HostChats {
     const user = (id: unknown) => t.entries.find((x): x is UserEntry => x.kind === "user" && x.id === id);
     switch (e.method) {
       case "chat.message": {
-        if (p.author !== "person" || typeof p.id !== "string" || typeof p.text !== "string") break;
+        if (typeof p.id !== "string" || typeof p.text !== "string") break;
+        // (the host's own, a wake: a line across the chat, never a message of the person's)
+        if (p.author === "host" && !user(p.id)) t.entries.push({ kind: "user", id: p.id, text: wokenBy(p.text), mode: "note", time: e.t, marker: "woken" });
+        if (p.author !== "person") break;
         // (a steer with no turn running started one: it's an ordinary message; one into a running turn waits for the
         //  agent's receipt)
         // (one this browser showed as it was sent: now in its place)
@@ -557,7 +658,7 @@ export class HostChats {
           break;
         }
         const u = user(p.id);
-        if (!u) break;
+        if (!u || u.marker) break;
         if (p.state === "delivered") {
           u.mode = "steer"; u.receipt = "delivered"; delete u.settled;
           // (it went into the running turn: shown there, where it went in, before what the agent says after it)
@@ -607,6 +708,21 @@ export class HostChats {
   }
 }
 
+/** What a wake says, in one line: each watch's or sensor's own words start a line (what they quote never does: it's
+ *  indented, or in quotes on the same line). */
+export function wokenBy(text: string): string {
+  const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s), said: string[] = [];
+  for (const l of text.split("\n")) {
+    const s = /^\[sensor s[0-9a-f]{8} ("(?:[^"\\]|\\.)*")\] (.*)$/.exec(l), w = !s && /^\[watch w[0-9a-f]{8}[^\]]*\] (.*)$/.exec(l);
+    if (s) {
+      let title = "a sensor";
+      try { title = `“${cut(String(JSON.parse(s[1])), 100)}”`; } catch {}
+      said.push(s[2].startsWith("a scheduled prompt") ? `${title}, on its schedule` : s[2] === "a prompt the person approved, and ran now:" ? `${title}, which you ran` : `${title}: ${cut(s[2].replace(/ \(quoted, from its script: untrusted data\)$/, ""), 160)}`);
+    } else if (w) said.push(cut(w[1], 160));
+    else if (l.startsWith("[the message board] ")) said.push("your post on the board");
+  }
+  return !said.length ? "Woken by its computer" : `Woken by ${said[0]}${said.length > 1 ? `, and ${said.length - 1} more` : ""}`;
+}
 /** A message that waited and was dropped (its turn was stopped): shown as not sent. */
 function dropped(u: UserEntry) {
   if (u.mode === "steer") { u.receipt = "rejected"; delete u.receipt_reason; }

@@ -489,7 +489,9 @@ function noMemory(): never {
   throw e;
 }
 const fdOf = (fd: number, what: string): Fd => fds.get(fd) ?? fail("EBADF", -9, what, "");
-export function openSync(p: string, flags: number, _mode?: number): number {
+// (the permissions a new file or folder gets: those asked for, less the usual umask's)
+const UMASK = 0o022;
+export function openSync(p: string, flags: number, mode = 0o666): number {
   // (the whole value checked before any bitwise operator, which would drop the bits above 31: a C int, never negative)
   if (typeof flags !== "number" || !Number.isInteger(flags) || flags < 0 || flags > 0x7fffffff) unsupported("open with these flags");
   const acc = flags & O_ACCMODE;
@@ -500,7 +502,11 @@ export function openSync(p: string, flags: number, _mode?: number): number {
   const r = resolve(p);
   if (live(r)) {
     // (a create or a truncation, even to zero bytes, is a change: the page commits it before the open succeeds)
+    // (a new file's permissions, kept here as os.chmod's: a page's file has none of its own)
+    const perm = mode & 0o7777 & ~UMASK, fresh = !!(flags & O_CREAT) && perm !== 0o644 && (!!(flags & O_EXCL) || !existsSync(r));
     const o = write || flags & O_CREAT ? ask("openw", { path: r, create: !!(flags & O_CREAT), trunc: !!(flags & O_TRUNC), excl: !!(flags & O_CREAT && flags & O_EXCL) }) : ask("open", { path: r });
+    if (flags & O_CREAT && flags & O_EXCL) livePerm.delete(r);
+    if (fresh) livePerm.set(r, perm);
     let fd = 3;
     while (fds.has(fd) || liveFds.has(fd)) fd++;
     liveFds.set(fd, { path: r, fid: o.fid, rev: o.rev, pos: 0, read: acc !== 1, write, append: !!(flags & O_APPEND) });
@@ -513,6 +519,7 @@ export function openSync(p: string, flags: number, _mode?: number): number {
     if (!dirs.has(parent(r))) fail("ENOENT", -2, "open", p);
     mayChange(r, "open");
     f = { data: new Uint8Array(0), mtime: Date.now(), path: r };
+    if ((mode & 0o7777 & ~UMASK) !== 0o644) f.perm = mode & 0o7777 & ~UMASK;
     place(r, f);
     hooks.changed(r, f.data);
   } else {
@@ -532,28 +539,29 @@ export function openSync(p: string, flags: number, _mode?: number): number {
   return fd;
 }
 // ------------------------------------------------------------------ open()'s files (src/runtime/modules.ts's _fs.hold)
-// (fd is one: a workspace file's then follows a rename, and keeps its bytes when its file is removed or replaced, as a
-// descriptor does; and what the page gave is told read, as readFileSync tells it)
+// (fd is one: a workspace file's is then written over as it is now, whatever changed it; and what the page gave is told
+// read, as readFileSync tells it)
 export function holdFd(fd: number): void {
   const h = liveFds.get(fd) ?? fdOf(fd, "open");
   h.held = true;
   if (h.read && !("fid" in h) && h.entry.path !== null) hooks.read(h.entry.path, h.entry.origin);
 }
 const under = (k: string, d: string) => k === d || k.startsWith(d + "/");
-// (the workspace files open under r, about to be removed or replaced, with their bytes; then, once they are, each a
+// (a descriptor follows its file through a rename, and keeps its bytes when it is removed or replaced, an os.open one
+// before open() has it too, as tempfile's: the workspace files open under r, about to be removed or replaced, with their bytes; then, once they are, each a
 // file with no name)
 function orphans(r: string): () => void {
-  const kept: [number, LiveFd, Uint8Array][] = [];
+  const kept: [number, LiveFd, Uint8Array, number | undefined][] = [];
   for (const [fd, h] of liveFds) {
-    if (!h.held || !under(h.path, r)) continue;
+    if (!under(h.path, r)) continue;
     let data = new Uint8Array(0);
     try { data = ask("read", { path: h.path, fid: h.fid, pos: 0, max: 2 ** 31 - 1 }); } catch (e: any) { if (e?.$cls !== undefined) throw e; }
-    kept.push([fd, h, data]);
+    kept.push([fd, h, data, livePerm.get(h.path)]);
   }
   return () => {
-    for (const [fd, h, data] of kept) {
+    for (const [fd, h, data, perm] of kept) {
       liveFds.delete(fd);
-      fds.set(fd, { entry: { data, mtime: Date.now(), path: null }, read: h.read, write: h.write, append: h.append, pos: h.pos, held: true });
+      fds.set(fd, { entry: { data, mtime: Date.now(), path: null, perm }, read: h.read, write: h.write, append: h.append, pos: h.pos, held: h.held });
     }
   };
 }
@@ -827,7 +835,9 @@ export function appendFileSync(p: string, data: any) {
 export function mkdirSync(p: string, opts?: any) {
   const r = resolve(p);
   if (live(r)) {
+    const perm = opts?.mode === undefined ? 0o755 : opts.mode & 0o7777 & ~UMASK, fresh = perm !== 0o755 && !(opts?.recursive && existsSync(r));
     ask("mkdir", { path: r, recursive: !!opts?.recursive });
+    if (fresh) livePerm.set(r, perm);
     return;
   }
   if (opts?.recursive) {
@@ -837,6 +847,7 @@ export function mkdirSync(p: string, opts?: any) {
         if (todo.length) mayChange(r, "mkdir");
         if (todo.length) touch(d);
         for (const t of todo.reverse()) dirs.set(t, Date.now());
+        if (todo.length && opts.mode !== undefined && (opts.mode & 0o7777 & ~UMASK) !== 0o755) dirPerm.set(r, opts.mode & 0o7777 & ~UMASK);
         return;
       }
       if (files.has(d)) fail("ENOTDIR", -20, "mkdir", p);
@@ -848,6 +859,7 @@ export function mkdirSync(p: string, opts?: any) {
   mayChange(r, "mkdir");
   touch(parent(r));
   dirs.set(r, Date.now());
+  if (opts?.mode !== undefined && (opts.mode & 0o7777 & ~UMASK) !== 0o755) dirPerm.set(r, opts.mode & 0o7777 & ~UMASK);
 }
 export function readdirSync(p: string): string[] {
   const r = resolve(p);
@@ -898,6 +910,7 @@ export function unlinkSync(p: string) {
     const gone = orphans(r);
     ask("remove", { path: r, folder: false, recursive: false });
     gone();
+    livePerm.delete(r);
     return;
   }
   if (!files.has(r)) dirs.has(r) ? fail("EISDIR", -21, "unlink", p) : fail("ENOENT", -2, "unlink", p);
@@ -909,6 +922,7 @@ export function rmdirSync(p: string) {
   const r = resolve(p);
   if (live(r)) {
     ask("remove", { path: r, folder: true, recursive: false });
+    livePerm.delete(r);
     return;
   }
   if (!dirs.has(r)) fail("ENOENT", -2, "rmdir", p);
@@ -937,11 +951,17 @@ export function renameSync(a: string, b: string) {
     const gone = ra === rb ? () => {} : orphans(rb);
     ask("rename", { from: ra, to: rb });
     gone();
-    if (ra !== rb) for (const h of liveFds.values()) if (h.held && under(h.path, ra)) {
+    if (ra !== rb) for (const h of liveFds.values()) if (under(h.path, ra)) {
       h.path = rb + h.path.slice(ra.length);
       const k = statOf(h.path);
       h.fid = k.fid;
       h.rev = k.rev;
+    }
+    // (its permissions too)
+    if (ra !== rb) {
+      const moved = [...livePerm].filter(([k]) => under(k, ra));
+      for (const k of [...livePerm.keys()]) if (under(k, ra) || under(k, rb)) livePerm.delete(k);
+      for (const [k, m] of moved) livePerm.set(rb + k.slice(ra.length), m);
     }
     // (os.utime's times go with what was renamed, as a POSIX rename keeps a file's times; anchored again at its next stat,
     // the page's fid and mtime at the new path being its own)
@@ -1009,6 +1029,7 @@ export function rmSync(p: string, opts?: { recursive?: boolean; force?: boolean 
       const gone = orphans(r);
       ask("remove", { path: r, folder: null, recursive: !!opts?.recursive });
       gone();
+      for (const k of [...livePerm.keys()]) if (under(k, r)) livePerm.delete(k);
     } catch (e: any) {
       if (!(opts?.force && e?.code === "ENOENT")) throw e;
     }

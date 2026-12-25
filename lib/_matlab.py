@@ -2976,6 +2976,22 @@ class Function:
         return "<function %s>" % self.name
 
 
+def jit(fun, tree, names, look):
+    """The function fun was marked %#jit: its calls go through the compiler (src/jit/matlab-dispatch.ts), which runs
+    fun.f where it has no code for them. tree: its syntax tree, names: the Python names of its file's functions, both
+    JSON; look(name): the function a name in it is."""
+    import _mjit
+
+    def builtin(name):
+        return look(name) is _B.get(name, _MISS)
+
+    fun.f = _mjit.mark(fun, fun.f, fun.name, tree, names, builtin, _jit_admit)
+
+
+def _jit_admit(need):
+    _admit_bytes(need, "An array")
+
+
 class Anon:
     """An anonymous function @(x) ...: its parameters' count and its text."""
     __slots__ = ("f", "text", "n")
@@ -4373,6 +4389,20 @@ def assign(base, path, v):
     return _asg(base, path, 0, v)
 
 
+def _selected(cur, args):
+    """how many elements x(args) = ... selects (cur None for a new variable, whose colons select one)"""
+    dims = (1, 1) if cur is None else _dims(cur)
+    n = 1
+    for k, a in enumerate(args):
+        if a is COLON:
+            n *= _prod(dims) if len(args) == 1 else _prod(dims[k:]) if k == len(args) - 1 else dims[k] if k < len(dims) else 1
+        elif class_(a) == "logical":
+            n *= int(np.count_nonzero(_arr(a)))
+        else:
+            n *= _numel(a)
+    return n
+
+
 def _new_field(name):
     """a structure field's name, checked where the field is made: a letter, then letters, digits and underscores,
     namelengthmax (2048 since R2025a) characters at most (struct's page)"""
@@ -4424,7 +4454,8 @@ def _asg(cur, path, i, v):
         if new:
             _new_field(arg)
         if not last:
-            v = _asg(None if new or _isempty_double(d[arg]) else d[arg], path, i + 1, v)
+            # (a [] that is there stays one: s.x(:).a = v selects none of its elements, as x(:).a = v)
+            v = _asg(None if new else d[arg], path, i + 1, v)
         if new:
             s.fields.append(arg)
         d[arg] = v
@@ -4436,8 +4467,27 @@ def _asg(cur, path, i, v):
         return set1(cur, arg[0], v)
     if kind == "p":
         if last:
+            if type(cur) is MapObj and len(arg) == 1:
+                # (s.m(k) = v: the map takes the value, every variable holding it sees it)
+                return set1(cur, arg[0], v)
             return _assign_paren(cur, arg, v)
         # x(i).f = v, x(i){...}: the element, changed, put back
+        if type(cur) is MapObj:
+            # (s.m(k).f = v: the map's value, changed; the map itself stays)
+            if len(arg) != 1:
+                raise _err("Only one level of indexing is supported by a containers.Map.", "MATLAB:Containers:Map:OneLevel")
+            kk = cur.key(arg[0])
+            cur.put(arg[0], _asg(cp(cur.d[kk]) if kk in cur.d else None, path, i + 1, v))
+            return cur
+        # (a colon as text, s(':'), is the colon)
+        arg = [COLON if type(a) is Char and a.a.size == 1 and _text(a) == ":" else a for a in arg]
+        if path[i + 1][0] == "f" and (cur is None or type(cur) is Struct or _isempty_double(cur)):
+            n = _selected(cur, arg)
+            if n != 1:
+                raise _err("Assigning to %d elements using a simple assignment statement is not supported. Consider using "
+                           "comma-separated list assignment." % n, "MATLAB:index:expected_one_output_for_assignment")
+            if cur is None:
+                arg = [1.0 if a is COLON else a for a in arg]
         try:
             inner = index(cur, arg) if cur is not None else None
         except MatlabError:
@@ -4494,8 +4544,6 @@ def _asg(cur, path, i, v):
     # (one value only, before anything is changed: a map's elements are shared)
     _one_base(len(inner), "b")
     inner = inner[0] if inner else None
-    if inner is not None and _isempty_double(inner):
-        inner = None
     nv = _asg(inner, path, i + 1, v)
     return _assign_paren(c, arg, Cell([nv], (1, 1)), brace=True)
 
@@ -4790,6 +4838,12 @@ def _assign_paren_any(cur, args, v, brace=False):
     if tc is Cell and tv is Cell and len(v.a) == 1 and len(args) == 1 and type(args[0]) is float and args[0] == len(cur.a) + 1.0 \
             and len(dims) == 2 and (dims[0] == 1 or dims == (0, 0) or dims[1] == 1 and dims[0]):
         # (c{end+1} = x: appended to the list, so that growing a cell array is not quadratic)
+        cur.a.append(v.a[0])
+        cur.shape = (len(cur.a), 1) if dims[1] == 1 and dims[0] != 1 else (1, len(cur.a))
+        return cur
+    if tc is Struct and tv is Struct and len(v.a) == 1 and len(args) == 1 and type(args[0]) is float and args[0] == len(cur.a) + 1.0 \
+            and len(dims) == 2 and (dims[0] == 1 or dims == (0, 0) or dims[1] == 1 and dims[0]) and set(v.fields) == set(cur.fields):
+        # (s(end+1).f = x and s(end+1) = t: appended, as a cell array's)
         cur.a.append(v.a[0])
         cur.shape = (len(cur.a), 1) if dims[1] == 1 and dims[0] != 1 else (1, len(cur.a))
         return cur
@@ -6763,6 +6817,9 @@ def isa_(x, name):
         return _cd().isa(x, n)
     if n == c:
         return True
+    if n == "handle":
+        # (optimoptions' object is a value)
+        return isinstance(x, HandleObj) and not getattr(x, "_value_class", False) or type(x) is HandleArr
     if n == "numeric":
         return c in _INTS or c in ("double", "single")
     if n == "float":
@@ -11814,6 +11871,8 @@ def cell2struct_(c, fields, dim=None):
         raise _err("cell2struct: DIM must be a valid dimension of the cell array.")
     if d[dm - 1] != len(names):
         raise _err("cell2struct: number of FIELDS does not match dimension")
+    if len(set(names)) != len(names):
+        raise _err("cell2struct: the field names must be different.")
     # the cells along dimension dm are one structure's fields; the structure array has
     # the cell array's other dimensions (a single one as a column)
     # (column-major strides: structure j's other subscripts, then field i along dm)
@@ -12269,7 +12328,7 @@ def isvalid_(x):
 @_bs("isobject")
 def isobject_(x):
     # (datetime, duration and calendarDuration are classes, not fundamental types)
-    return type(x) is Obj or type(x) is ObjArr or isinstance(x, ValueObj)
+    return type(x) is Obj or type(x) is ObjArr or type(x) is MException or type(x) is HandleArr or isinstance(x, (ValueObj, HandleObj))
 
 
 @_bs("isprop")
@@ -12331,6 +12390,8 @@ def _error_args(args):
 
 @_bi("error")
 def error_(nargout, *args):
+    if not args:
+        raise _err("Not enough input arguments.", "MATLAB:minrhs")
     ident, msg = _error_args(args)
     if not msg and not ident:
         return NOVAL
@@ -14856,6 +14917,12 @@ _MAP_VALUETYPES = ("any", "char", "logical", "double", "single", "int8", "uint8"
                    "int64", "uint64")
 
 
+# (a map's keys as its dict holds them: text, whole numbers for an integer KeyType, else floats, where -0 and 0 are
+# two keys and NaN is one)
+_KEY_NEGZERO = ("-0",)
+_KEY_NAN = float("nan")
+
+
 class MapObj(HandleObj):
     """containers.Map: a handle object (every variable holding it shares it) from keys, char vectors or real scalars,
     to values; keys(m) and values(m) list them in key order, as MATLAB's containers.Map page says"""
@@ -14876,7 +14943,25 @@ class MapObj(HandleObj):
             return _text(k)
         if _istext(k) or not _isnumlike(k) or _numel(k) != 1 or _arr(k).dtype.kind == "c":
             raise _err("Specified key type does not match the type expected for this container.", "MATLAB:Containers:TypeMismatch")
-        return float(_scalar(k))
+        # (every key has the map's KeyType, its page says: a key is converted before it is looked up)
+        kt = self.keytype
+        if kt in _INTS:
+            _, lo, hi = _INTS[kt]
+            x = k if type(k) is float else _arr(k).reshape(-1)[0]
+            if type(k) is float or _arr(k).dtype.kind not in "iu":
+                x = float(x)
+                if x != x:
+                    return 0
+                if x in (_math.inf, -_math.inf):
+                    return hi if x > 0 else lo
+                # (half away from zero; exact: a whole number's float is itself)
+                t = _math.trunc(x)
+                x = t + _math.trunc(2.0 * (x - t))
+            return min(max(int(x), lo), hi)
+        x = float(_scalar(k if kt == "double" else _convert(k, kt)))
+        if x == 0.0:
+            return _KEY_NEGZERO if _math.copysign(1.0, x) < 0 else 0.0
+        return x if x == x else _KEY_NAN
 
     def get(self, k):
         kk = self.key(k)
@@ -14890,8 +14975,11 @@ class MapObj(HandleObj):
             raise _err("Specified value type does not match the type expected for this container.", "MATLAB:Containers:TypeMismatch")
         if self.valuetype not in ("any", "char") and (not _isnumlike(v) or _istext(v) or _numel(v) != 1):
             raise _err("Specified value type does not match the type expected for this container.", "MATLAB:Containers:TypeMismatch")
-        if self.valuetype == "double":
-            v = float(_scalar(v))
+        if self.valuetype in ("double", "single"):
+            # (a complex value keeps its imaginary part)
+            v = _convert(v, self.valuetype)
+        elif _arr(v).dtype.kind == "c" if self.valuetype not in ("any", "char") else False:
+            raise _err("Specified value type does not match the type expected for this container.", "MATLAB:Containers:TypeMismatch")
         elif self.valuetype == "logical":
             v = bool(_scalar(v))
         elif self.valuetype not in ("any", "char"):
@@ -14899,9 +14987,16 @@ class MapObj(HandleObj):
         self.d[kk] = cp(v)
 
     def ordered(self):
-        return sorted(self.d)
+        if self.keytype not in ("double", "single"):
+            return sorted(self.d)
+        # (NaN last; -0 and 0, which are equal, as they came)
+        return sorted(self.d, key=lambda k: (False, 0.0) if k is _KEY_NEGZERO else (k != k, 0.0 if k != k else k))
 
     def keyval(self, kk):
+        if self.keytype in _INTS:
+            return _int64_exact(np.array([[kk]], dtype=_INTS[self.keytype][0]), self.keytype, True)
+        if kk is _KEY_NEGZERO:
+            kk = -0.0
         return Char(kk) if self.keytype == "char" else (kk if self.keytype == "double" else _finish(np.array([[kk]]), self.keytype))
 
     def mget(self, name):
@@ -14909,11 +15004,19 @@ class MapObj(HandleObj):
             return _B[name].call(1, [self])
         low = name.lower()
         if low == "count":
-            return float(len(self.d))
+            # (uint64, containers.Map's page)
+            return _finish(np.array([[float(len(self.d))]]), "uint64")
         if low == "keytype":
             return Char(self.keytype)
         if low == "valuetype":
             return Char(self.valuetype)
+        # (its methods by the dot: m.keys, m.values, m.length(), m.isKey(k), m.remove(k))
+        if name in ("keys", "values"):
+            return _B[name].call(1, [self])
+        if name == "length":
+            return float(len(self.d))
+        if name in ("isKey", "remove"):
+            return Builtin(lambda nargout, *a: _B[name].call(1, [self, *a]), name)
         raise _err("Unrecognized method, property, or field '%s' for class 'containers.Map'." % name, "MATLAB:noSuchMethodOrField")
 
     def mset(self, name, value):
