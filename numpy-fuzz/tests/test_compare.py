@@ -763,6 +763,35 @@ class NaNSignPerElement(unittest.TestCase):
                 n = [[hex64(x)], ["nan"], ["-nan"], ["-nan"]]
                 self.assert_found(stmts, n, n[:3] + [["nan"]], "s3.result.bits[0]")
 
+    def test_nested_op_that_drops_the_nan_carries_no_taint(self):
+        # Codex at a99eac1a, #14784-1: minimum(cap, maximum(fmax(scores, 0.), -x)). fmax is 0. at
+        # [0,0], where scores is square's NaN, so the sign there is -x's. fmin and isnan alike.
+        x = [math.nan, 1., 2., 3.]
+        base = [("build.C", dict(build("float64", [flit(v) for v in x]), sh=[2, 2])),
+                ("square", call("square", var("v0"))), ("build.C", build("float64", [flit(1.), flit(2.)])),
+                ("negative", call("negative", var("v0")))]
+        n = [["nan", *map(hex64, x[1:])], ["nan", *map(hex64, (1., 4., 9.))],
+             [hex64(1.), hex64(2.)], ["-nan", *map(hex64, (-1., -2., -3.))]]
+        for inner, last in ((call("fmax", var("v1"), flit(0.)), (1., 1., 2.)),
+                            (call("fmax", flit(0.), var("v1")), (1., 1., 2.)),
+                            (call("fmin", var("v1"), flit(0.)), (0., 0., 0.)),
+                            (call("isnan", var("v1")), (0., 0., 0.))):
+            stmts = base + [("minimum", call("minimum", var("v2"), call("maximum", inner, var("v3"))))]
+            rest = [hex64(v) for v in last]
+            with self.subTest(inner=inner):
+                self.assert_found(stmts, n + [["-nan", *rest]], n + [["nan", *rest]], "s4.result.bits[0]")
+
+    def test_nested_fmax_of_two_nans_keeps_the_taint(self):
+        # fmax(square(nan), nan) is a NaN: whose sign it has is not defined, so it stays noise.
+        # So does fmax under where=, which leaves out='s tainted NaN in place.
+        two = call("fmax", var("v1"), var("v0"))
+        masked = call("fmax", var("v1"), flit(0.), out=var("v1"), where=lit("bool", False))
+        for f in ("maximum", "minimum"):
+            for inner in (two, masked):
+                stmts = [self.NAN, self.SQUARED, (f, call(f, inner, flit(1.)))]
+                with self.subTest(f=f, inner=inner):
+                    self.assert_noise(stmts, [["nan"]] * 3, [["nan"], ["nan"], ["-nan"]])
+
     def test_broadcast_taint_follows_the_element(self):
         # Codex round 3, #14763-2 and #14784-1: square(x, out=x, where=[True, False]) taints x[0]
         # only; maximum(a, x) over a 2x2 a takes column 1's -nan from the untouched x[1].
