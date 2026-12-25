@@ -964,7 +964,8 @@ if (typeof window !== "undefined" && uiNext()) {
   mountClones({
     of(id) { const l = drafts.has(id) ? undefined : hostOf(id), s = summaryOf(id); return l && s ? { record: l.record, link: l.link, title: titleOf(s) } : null; },
     model: (host, agent, slug) => { const l = live.get(host); return (l && modelsOf(l, agent).find((m) => m.slug === slug)?.name) ?? ""; },
-    made(host, id) { const l = live.get(host); if (l) void l.chats.refresh().then(() => (session.chat(id) ? show(id) : undefined)); },
+    // (shown once its host has listed it, unless the person has gone elsewhere meanwhile)
+    made(host, id) { const l = live.get(host), from = state.current, home = fileMode; if (l) void l.chats.refresh().then(() => (session.chat(id) && state.current === from && fileMode === home ? show(id) : undefined)); },
     dialog, redraw,
   });
   mountQuestions({

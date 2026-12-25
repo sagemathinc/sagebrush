@@ -278,6 +278,15 @@ try {
   await click(`${dlg} .primary`); await until(`!document.querySelector("${dlg}")`);
   ok("HC-unseen", JSON.stringify(decided()) === JSON.stringify([["clone.make", { from: C, tags: [], summary: false, sensors: false }]]), "given a tag since: none was shown, so none is given", decided());
 
+  // (another chat opened while the host's list, with the clone in it, is on its way: that one stays)
+  await showChat(B); await menuOf(B); await choose(); await until(`!!document.querySelector("${dlg} .primary:not(:disabled)")`, 8000);
+  let lists = 0;
+  at["chat.list"] = async () => { lists++; await sleep(1000); };
+  await click(`${dlg} .primary`); await until(`!document.querySelector("${dlg}")`);
+  for (let i = 0; i < 100 && !lists; i++) await sleep(20);
+  await showChat(A); await sleep(1500); delete at["chat.list"];
+  ok("HC-elsewhere", lists > 0 && await ev(`document.querySelector('#threads .thread.on')?.dataset.thread === "${A}"`), "another chat opened as the clone is made: it stays shown", [lists, await ev(who)]);
+
   // ---- a host with cloning off, and one from before it
   for (const [name, code] of [["off", -32003], ["old", -32601]]) {
     off = null; reqs = [reqOf("c6666ffff")]; changed(); await showChat(A); await until(`!!document.querySelector("${card()}")`);
