@@ -200,6 +200,18 @@ async function syncOn(env: Env, hash: string): Promise<boolean> {
   return !!(await env.SHARE_DB!.prepare("SELECT 1 AS x FROM sync_accounts WHERE account_hash = ?1 AND state <> 'purged'").bind(hash).first());
 }
 
+/** Sessions signed out: their feeds of the cloud drive end too (feed.ts), whether or not sync is on.  Never a reason to
+ * refuse the sign-out: a feed says only that something changed, and asks D1 about its session again by itself. */
+async function endFeeds(env: Env, account: string, hash: string, sessions: { session: string; expires: number }[]): Promise<void> {
+  const { CLOUD_VOLUMES, SYNC_VOLUME } = env as VolumeEnv;
+  if (CLOUD_VOLUMES !== "1" || !SYNC_VOLUME || sessions.length === 0 || !allowed(env, account)) return;
+  try {
+    await SYNC_VOLUME.get(SYNC_VOLUME.idFromName("own:" + hash)).accountFeedEnd({ sessions });
+  } catch {
+    console.log(JSON.stringify({ code: "drive_feed_end_failed" }));
+  }
+}
+
 /**
  * Every session of an account revoked at sync, before sharing deletes them all (a sign-out everywhere, a disable): each
  * revocation lasts as long as its session could, its later end.  A session made while the revocations are awaited would
@@ -252,6 +264,7 @@ onSessionsEnded({
   },
   ended: async (shareEnv, account, sessions, before) => {
     const env = shareEnv as unknown as Env;
+    await endFeeds(env, account, await accountHash(account), sessions.map((s) => ({ session: s.session, expires: s.ends * 1000 })));
     const done = before instanceof Set ? (before as Set<string>) : new Set<string>();
     const left = sessions.filter((s) => !done.has(s.session));
     if (left.length === 0 || !env.SYNC_ACCOUNT || !env.SHARE_DB) return;
@@ -307,6 +320,7 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
           return err(503, "busy", { message: "signing out didn't finish; try again" });
         }
       }
+      if (who) await endFeeds(env, who.id, await accountHash(who.id), [{ session: who.session, expires: who.expires * 1000 }]);
     }
     return null;
   }
@@ -482,7 +496,8 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
       } catch {
         return err(400, "invalid", { message: "send {entry, keyring?, wrappers}" });
       }
-      // (adding a device, of any kind, needs a sign-in confirmed recently: the store says which entry is an add)
+      // (beginning the chain, and changing its devices or its recovery code, needs a sign-in confirmed recently: the store
+      // says which entry does)
       const r = await stub.e2eAppend({ account: who.id, bind, entry: b.entry, keyring: b.keyring, wrappers: b.wrappers, fresh: freshCovers(who.reauthMs) });
       if ("error" in r && r.error.detail?.reason === FRESH_AUTH) return freshRefusal();
       return answer(r, (v) => json(v, 201));
@@ -493,6 +508,7 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
     }
     const kr = p.match(/^\/api\/sync\/v1\/e2e\/keyring\/(\d{1,15})$/);
     if (kr && m === "GET") return answer(await stub.e2eKeyring({ account: who.id, bind, epoch: Number(kr[1]) }), json);
+    if (p === "/api/sync/v1/e2e/volume-key" && m === "GET") return answer(await (stub as unknown as Pick<CloudAccount, "e2eVolumesSealed">).e2eVolumesSealed({ account: who.id, bind }), json);
     // a storage volume's wrapped master keys (volume-key.mjs): stored only with a device's signature, and from a session
     // whose sign-in was confirmed recently (fresh auth); read with the session alone
     const vk = p.match(/^\/api\/sync\/v1\/e2e\/volume-key\/([a-z2-7]{26})$/);
@@ -541,6 +557,8 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
       }
       return answer(await codes.cliOpen({ account: who.id, bind, session: b.session, access: b.access_hash }), (v) => json(v, 201));
     }
+    // the new browsers waiting for one of the account's devices to answer (each finds the other by this, not by a typed id)
+    if (p === "/api/sync/v1/e2e/enroll" && m === "GET") return answer(await (stub as unknown as Pick<CloudAccount, "e2eWaiting">).e2eWaiting({ account: who.id, bind }), json);
     const mb = p.match(/^\/api\/sync\/v1\/e2e\/enroll\/([a-z2-7]{25}[aeimquy4])\/([1-5])$/);
     if (mb && m === "GET") return answer(await stub.e2eMailRead({ account: who.id, bind, session: mb[1], phase: Number(mb[2]) }), json);
     if (mb && m === "POST") {

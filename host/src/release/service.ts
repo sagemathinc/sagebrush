@@ -728,8 +728,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const waitsFor = (s: HostStatus) => (s.draining?.when === "idle" && !s.draining.paused && s.notebooks ? `${s.notebooks} notebook(s) that hold variables` : `${s.draining?.waiting ?? 0} turn(s)`);
 const showStatus = (s: HostStatus) => `sagebrush-host ${s.version} on ${s.dir}: ${s.waiting ? `not up yet: ${s.waiting.why}` : s.status}${s.service ? ", under its service" : ", not under a service"}${s.draining ? `; restarting for ${s.draining.to} (${s.draining.when}, waiting for ${waitsFor(s)})` : ""}${s.note ? `\n${s.note.text}` : ""}`;
 
-const notRunning = (dir: string) => `no sagebrush-host is running on ${dir}${inContainer() ? "" : isInstalled(dir) ? `. To start its service, or see why it isn't up:${lines(command(dir, "install"))}` : ""}`;
-const isOld = (dir: string, o: { pid: number; version: string | null }) => `the host running on ${dir} (process ${o.pid}${o.version ? `, ${o.version}` : ""}) is from before this command could reach it. Installing a newer version over it, with install.sh and --now, makes it one this command reaches`;
+export const notRunning = (dir: string) => `no sagebrush-host is running on ${dir}${inContainer() ? "" : isInstalled(dir) ? `. To start its service, or see why it isn't up:${lines(command(dir, "install"))}` : ""}`;
+export const isOld = (dir: string, o: { pid: number; version: string | null }) => `the host running on ${dir} (process ${o.pid}${o.version ? `, ${o.version}` : ""}) is from before this command could reach it. Installing a newer version over it, with install.sh and --now, makes it one this command reaches`;
 
 /** How long `pair` waits for a host that's just being started. */
 const PAIR_WAIT_MS = 60_000;
