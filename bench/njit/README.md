@@ -39,6 +39,31 @@ Each generated case checks both the result and the expected execution path.
 what compiles. `test/njit-coverage.test.ts` runs the same functions and fails if a result differs, if one that
 compiled no longer does, or if a marked function is slower than the unmarked one beyond the noise.
 
+`_njit.report()` (`numba._sagebrush_report()` with the package) lists each marked function: its compiled calls, the calls
+run as ordinary Python, and for each signature the line that was refused and why.
+
+`bench/njit/array_ops.py` does the same for single operations on whole arrays, on rows of 3, 100 and 10,000 elements:
+[array_ops.md](array_ops.md). The same test runs it.
+
+Operations on whole arrays that use each other's results are merged into one loop with no arrays in between:
+`(a[:-2] + a[1:-1] + a[2:]) / 3` reads each element once. A result that is not finite, or an integer past `2**53`, rolls
+the call back, as NumPy can warn there. Stores into slices, rows, columns and masks keep what a rollback needs: nothing
+if no later instruction can roll back, else the part stored over or a copy of the array. A function that only does
+single array operations is as fast interpreted, so its calls go there: all of them if it has no loop, else those with
+more than 1,000 elements in a row. The report says so.
+
+What the lowering takes beyond plain loops: `enumerate`, `zip`, `reversed`, `a.flat`, loops over a tuple or list written
+out (the body is repeated for each item), `assert`, default and keyword arguments, global arrays, `max`, `min`, `argmax`,
+`any`, `std` and other reductions of a whole array, arrays made by `zeros_like`, `full`, `arange`, `linspace`, `eye` or
+`np.array([x, y])`, and draws from NumPy's normal, uniform and exponential distributions. A variable that some path leaves
+without a value carries a flag, and the call is rolled back if it is read then. If a global or a called function is
+rebound, the signature is compiled again.
+
+Arrays and numbers of float32 and int32 keep their type, as in NumPy: a Python number beside a float32 becomes one, an
+int32 beside a float32 gives a float64, and each float32 result is rounded once. A result past float32's or int32's
+range rolls the call back, as NumPy warns, raises or wraps there. Refused: `//` and `%` of float32, and a number that
+is Python's on one path and NumPy's on another beside an array of these types.
+
 What a compiled function promises is equal values of the same types. It does not promise that two equal numbers, or
 tuples, are one object: `y = x + 1.0; return y, y` can give two equal floats, and `return x` a float equal to the
 argument. Only `is` and `id()` show this, and an `np.float64` NaN, which is found by `in` only as the same object:
@@ -60,6 +85,30 @@ Rules that keep marking free of cost:
   repeats a call that was rolled back, the calls the function makes of itself are interpreted too.
 - `a[i][j]` of a 2-D array is `a[i, j]` when the row has no other use.
 - In `(a * x + c) & mask` and `% 2**k`, up to 32 bits, the inner operations are done in 32-bit arithmetic.
+
+## Sage integers
+
+`node dist/src/cli.js --sage bench/njit/sage_integers.py` times loops over integers as a Sage user writes them. In Sage
+mode `/` of two integers is a Rational. A whole one is compiled, as are the functions and methods of integers listed in
+`src/jit/sage.ts`, and loops over `[a..b]`, `srange`, `prime_range` and `divisors`. A quotient that is not whole rolls
+the call back, and so does a negative power. `test/jit-sage.test.ts` compares both ways on about 8,000 fixed cases and
+600 random programs (20,000 with `JIT_LONG=1`) whose helpers take integers and return tuples.
+
+| function | argument | unmarked, ms | marked, ms | times faster |
+| --- | --- | ---: | ---: | ---: |
+| `sum_of_gcds` | 20000 | 265.473 | 1.142 | 232.4 |
+| `collatz` | 300 | 164.972 | 1.109 | 148.8 |
+| `collatz_floor` | 3000 | 9.129 | 1.214 | 7.5 |
+| `euclid` | 20000 | 5.137 | 1.861 | 2.8 |
+| `triples` | 200 | 9.823 | 0.205 | 47.8 |
+| `twin_primes` | 10000 | 22.970 | 0.658 | 34.9 |
+| `binomial_row` | 50 | 0.843 | 0.006 | 145.2 |
+| `collatz_wide` | $2^{400}-1$ | 1.452 | 1.410 | 1.0 |
+| `power_sum` | 2000 | 0.472 | 0.415 | 1.1 |
+
+The same machine as below. The large factors are Sage's own functions and `/`, which cost microseconds a call in
+ordinary code. A loop of plain `//`, `%` and `*` gains 3 to 8 times. Past $2^{53}$ the time goes into BigInts, and
+marking gains nothing.
 
 ## Paired resampling benchmark
 

@@ -33,12 +33,13 @@ async function graph(entry) {
 const prod = await graph("prod.ts");
 const dev = await graph("dev.ts");
 const reached = (g, f) => g.inputs.some((p) => p.endsWith(f));
-for (const f of ["web/cloud/sync/dev-probe.ts", "web/cloud/sync/size-fixture.mts"]) {
+for (const f of ["web/cloud/sync/dev-probe.ts", "web/cloud/sync/size-fixture.mts", "web/cloud/sync/dev-delete-probe.ts"]) {
   ok(!reached(prod, f), `production's import graph doesn't reach ${f}`);
 }
+ok(reached(dev, "web/cloud/sync/dev-delete-probe.ts"), "(control) the dev entry's graph reaches dev-delete-probe.ts");
 ok(reached(dev, "web/cloud/sync/dev-probe.ts") && reached(dev, "web/cloud/sync/doc.ts"), "(control) the dev entry's graph reaches dev-probe.ts and doc.ts");
 ok(reached(prod, "web/cloud/sync/doc.ts") && reached(prod, "web/cloud/sync/account.ts"), "production's graph reaches sync's doc.ts and account.ts (PROD sync)");
-for (const s of ["size-probe", "SyncDocProbe", "probeRun"]) {
+for (const s of ["size-probe", "SyncDocProbe", "probeRun", "delete-probe"]) {
   ok(!prod.text.includes(s), `production's bundle has no ${JSON.stringify(s)}`);
   ok(dev.text.includes(s), `(control) the dev bundle has ${JSON.stringify(s)}`);
 }
@@ -48,6 +49,12 @@ const cfg = readFileSync(join(here, "cloudflare.config.ts"), "utf8");
 const envDev = cfg.indexOf("...(dev\n          ? {"), envEnd = cfg.indexOf("\n          : {", envDev);
 const expDev = cfg.indexOf("...(dev ? { SyncDocProbe:"), expEnd = cfg.indexOf("\n", expDev);
 ok(envDev > 0 && envEnd > envDev && expDev > 0 && expEnd > expDev, "the config's two dev branches are where this test expects them");
+// (the delete probe: DEV's bucket is the one it names, and none of the probes' files names another site or bucket)
+ok(cfg.slice(envDev, envEnd).includes('CLOUD_BUCKET: bindings.r2({ name: "sagebrush-cloud-dev" })'), "DEV's CLOUD_BUCKET is sagebrush-cloud-dev");
+for (const f of ["dev-delete-probe.ts", "dev-delete-probe.mjs", "dev-volume-check.mjs"]) {
+  const t = readFileSync(join(here, "../sync", f), "utf8").replace(/\\/g, "");
+  ok(t.includes("dev.sagebrush.space") && !/(?<!dev\.)sagebrush\.space|sagebrush-cloud(?!-dev)/.test(t), `${f} names DEV's site and bucket only`);
+}
 for (const name of ["SYNC_DOC_PROBE", "SyncDocProbe", "CF_VERSION_METADATA"]) {
   const at = [...cfg.matchAll(new RegExp(name, "g"))].map((m) => m.index);
   const inside = (i) => (i > envDev && i < envEnd) || (i > expDev && i < expEnd);

@@ -3,18 +3,6 @@
   "class": "coverage",
   "owner": "modular forms and elliptic curves"
  },
- "lib/_sage_modular.py :: DirichletCharacter.__mul__ :: raise NotImplementedError(\"multiplying characters of different moduli\") #0": {
-  "class": "coverage",
-  "owner": "modular forms and elliptic curves"
- },
- "lib/_sage_modular.py :: DirichletCharacter.__mul__ :: raise NotImplementedError(\"no common character value group\") #0": {
-  "class": "coverage",
-  "owner": "modular forms and elliptic curves"
- },
- "lib/_sage_modular.py :: DirichletGroup.__init__ :: raise NotImplementedError(\"Dirichlet characters over %r\" % K) #0": {
-  "class": "coverage",
-  "owner": "modular forms and elliptic curves"
- },
  "lib/_sage_modular.py :: EllipticCurvePoint._multiplier :: raise TypeError(\"unsupported operand parent(s) for *: %s and %s\" % (names if left else names[::-1])) #0": {
   "class": "none",
   "owner": "elliptic curves/modular arithmetic",
@@ -259,10 +247,6 @@
   "class": "coverage",
   "owner": "modular forms (Sage mode)",
   "reason": "weight 1 with a nontrivial character: not available yet (the engine's forms start at weight 2); refused"
- },
- "lib/_sage_modular.py :: _dirichlet_root :: raise NotImplementedError(\"choice of a primitive root of unity in %r\" % K) #0": {
-  "class": "coverage",
-  "owner": "modular forms and elliptic curves"
  },
  "lib/_sage_modular.py :: _group_and_char :: raise NotImplementedError(\"Gamma1 modular forms outside modular symbols\") #0": {
   "class": "coverage",

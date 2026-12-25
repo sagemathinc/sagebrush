@@ -144,12 +144,12 @@ export async function install(w: Workspace, ns: string, it: FetchItem, bytes: Ui
   return w.locked(async () => {
     const was = await w.replacedVersion(it.fid, it.sha256), keep = was && was.v.sha256 !== it.sha256 ? was : null;
     const stores = ["entries", "fileBytes", "meta", "ops", ...HIST_STORES, "versions", "versionBytes", "prunable", "pending"];
-    const put = async (tx: IDBTransaction) => {
+    const put = async (tx: IDBTransaction): Promise<string | undefined> => {
       const v = await fenceCheck(tx, []);
       const st = tx.objectStore("entries");
       const e = (await req(st.index("byIdent").get(it.fid))) as Entry | undefined;
       tx.objectStore("meta").delete(urlKey(ns, it.fid));
-      if (!e || e.kind !== "file" || e.fid !== it.fid || !e.remote || e.sha256 !== it.sha256 || (e.rev ?? 0) !== it.rev) return "stale";
+      if (!e || e.kind !== "file" || e.fid !== it.fid || !e.remote || e.sha256 !== it.sha256 || (e.rev ?? 0) !== it.rev) return undefined;
       if (keep) await w.keepReplaced(tx, keep);
       tx.objectStore("fileBytes").put(bytes, it.fid);
       // (a write that never went up (`unsent`) is no longer what is here: what is written next isn't made from it)
@@ -164,15 +164,18 @@ export async function install(w: Workspace, ns: string, it: FetchItem, bytes: Ui
       // (the bytes now here are a change a version needs (stage A: exports are always hydrated): history's token, in
       // this transaction (web/history/tokens.ts; inert until history is turned on: one read), at the index's generation
       // (A1.1: no op is logged here), its place read through the logical view, as a large move may have its row elsewhere)
+      const at = v.logical(n).path;
       if (await historyActive(tx)) {
-        const at = v.logical(n).path;
         await noteToken(tx, { ident: it.fid, rev: await indexGeneration(tx), kind: "file", chain: () => chainOf(at, !!n.trashed || at === TRASH || at.startsWith(TRASH + "/"), (p) => v.get(p), parentOf) });
       }
-      return "installed" as const;
+      return at;
     };
     // (no room for both: nothing is replaced, for this device's text may be nowhere else (#23025))
-    const out = await (keep ? withRoom(w, stores, put) : inTx(w.ws, stores, "readwrite", put));
+    const installed = await (keep ? withRoom(w, stores, put) : inTx(w.ws, stores, "readwrite", put));
     if (keep) w.versionsLeft();
-    return out;
+    if (!installed) return "stale";
+    // The server op announced the entry before its bytes were here. Tell open pages once they are.
+    w.tell({ ops: [], installed });
+    return "installed";
   });
 }
