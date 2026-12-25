@@ -1407,6 +1407,25 @@ def _qq_operand(o):
     return isinstance(o, _F) or type(o).__name__ == "Rational"
 
 
+def _entry_product(a, b):
+    """The product of two entries: a matrix with series among its entries has their ring's exact 0 for the
+    number 0, so that 0 times O(t) is 0, as in Sage, where the number 0 times O(t) is O(t).
+
+    EXAMPLES::
+
+        sage: R.<t> = QQ[[]]; M = matrix(2, [1 + O(t), 0, 0, t + O(t^5)]); M^2, M*M == M^2
+        (
+        [   1 + O(t)           0]
+        [          0 t^2 + O(t^6)], True
+        )
+    """
+    if type(b).__name__ == "Series" and isinstance(a, (int, _F)) and not a:
+        return b.parent()(0)
+    if type(a).__name__ == "Series" and isinstance(b, (int, _F)) and not b:
+        return a.parent()(0)
+    return a * b
+
+
 def _sr_operand(o):
     # (a vector or matrix over SR; not a matrix of polynomials, whose SR
     # stands for a ring that isn't recorded)
@@ -2898,7 +2917,7 @@ class Matrix:
             if c is not None:
                 return Matrix(self._same(other), c, other.ncols())
             cols = other._raw_columns()
-            return _over_both(self, other, [[sum((a * b for a, b in zip(r, c)), 0) for c in cols] for r in self._rows], other.ncols())
+            return _over_both(self, other, [[sum((_entry_product(a, b) for a, b in zip(r, c)), 0) for c in cols] for r in self._rows], other.ncols())
         if isinstance(other, SeriesVector):
             return other._matvec(self)
         import _sage_ffmat
@@ -2915,7 +2934,7 @@ class Matrix:
             if c is not None:
                 v = Vector(_norm(r[0]) for r in c)
             else:
-                v = Vector(_norm(sum((a * b for a, b in zip(r, ov)), 0)) for r in self._rows)
+                v = Vector(_norm(sum((_entry_product(a, b) for a, b in zip(r, ov)), 0)) for r in self._rows)
             if _sr_operand(self) or _sr_operand(other):
                 v._ring = _sa().SR
                 return v
