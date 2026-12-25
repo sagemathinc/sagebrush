@@ -156,7 +156,7 @@ ok(reason(await A2.call("kernel.start", { id: "m4", path: nb })) === "limit", "a
 const A3 = await page(devA, "browser", false);
 await A3.call("kernel.start", { id: "n0", path: nb });
 ok(reason(await A2.call("kernel.attach", { id: "n0", have: 0 })) === "limit" && (await A2.call("kernel.attach", { id: "m0", have: 0 })).result?.id === "m0", "…taking one back counts too; one it's with already doesn't");
-ok((await A2.call("kernel.stop", { id: "n0" })).result?.stopped === true && H.kernels.count() === 4 && exit(A3, "n0") === "stopped", "a kernel is stopped by another connection of its device");
+ok((await A2.call("kernel.stop", { id: "n0" })).result?.stopped === true && H.kernels.count() === 4 && (await until(() => exit(A3, "n0"))) === "stopped", "a kernel is stopped by another connection of its device"); // (told on its own connection: that may come after the answer)
 A3.close();
 for (let i = 0; i < 2; i++) await B.call("kernel.start", { id: `b${i}`, path: nb });
 ok(reason(await B.call("kernel.start", { id: "b2", path: nb })) === "limit" && H.kernels.count() === 6, "and at most 6 on this host");
