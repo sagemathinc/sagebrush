@@ -64,7 +64,8 @@ writeFileSync(entry, lines.join("\n"));
 mkdirSync(dirname(out), { recursive: true });
 const r = await Bun.build({
   entrypoints: [entry],
-  compile: { outfile: out },
+  // (the program reads no settings from the folder it's started in; test/artifact-offline.ts)
+  compile: { outfile: out, autoloadBunfig: false, autoloadDotenv: false },
   target: "bun",
   plugins: [{
     name: "cloudflare:workers for the compiled server",
