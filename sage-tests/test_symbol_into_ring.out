@@ -1510,3 +1510,53 @@ ZZ: == from the generator -> (True, False)
 ZZ: == over SR -> (False, False, False)
 ZZ: == unequal ones -> (False, False, False)
 ZZ: its ring and sum -> (Laurent Series Ring in t over Integer Ring, (2*t, 2), (3*t, 3), 1 + t^2, True)
+c polynomial and X -> (False, True, False, True)
+c polynomial and T -> (False, True, False, True)
+c polynomial and 1 -> (False, True, False, True)
+c polynomial: order -> refused
+c polynomial: SR -> refused
+c fraction and X -> (False, True, False, True)
+c fraction and T -> (False, True, False, True)
+c fraction and 1 -> (False, True, False, True)
+c fraction: order -> refused
+c fraction: SR -> refused
+c one and X -> (False, True, False, True)
+c one and T -> (False, True, False, True)
+c one and 1 -> (False, True, False, True)
+c one: order -> refused
+c one: SR -> refused
+d polynomial and X -> (False, True, False, True)
+d polynomial and T -> (False, True, False, True)
+d polynomial and 1 -> (False, True, False, True)
+d polynomial: order -> refused
+d polynomial: SR -> refused
+d fraction and X -> (False, True, False, True)
+d fraction and T -> (False, True, False, True)
+d fraction and 1 -> (False, True, False, True)
+d fraction: order -> refused
+d fraction: SR -> refused
+d one and X -> (False, True, False, True)
+d one and T -> (False, True, False, True)
+d one and 1 -> (False, True, False, True)
+d one: order -> refused
+d one: SR -> refused
+Zp and Univariate Polynomial Ring in s over Rational Field -> (True, True, False)
+Zp and Fraction Field of Univariate Polynomial Ring in s over Rational Field -> (True, True, False)
+Zp and Rational Field -> (True, True, False)
+Laurent QQ and Univariate Polynomial Ring in s over Rational Field -> (True, True, False)
+Laurent QQ and Fraction Field of Univariate Polynomial Ring in s over Rational Field -> (True, True, False)
+Laurent QQ and Rational Field -> (True, True, False)
+Laurent QQ and Univariate Polynomial Ring in s over 5-adic Ring with capped relative precision 20 -> (True, True, False)
+Laurent QQ and Symbolic Ring -> (False, False, False)
+Laurent QQ and Multivariate Polynomial Ring in s, u over Rational Field -> (False, False, False)
+Laurent QQ and Univariate Polynomial Ring in s over Univariate Polynomial Ring in v over Rational Field -> (False, False, False)
+Laurent ZZ and Univariate Polynomial Ring in s over Rational Field -> (True, True, False)
+Laurent ZZ and Fraction Field of Univariate Polynomial Ring in s over Rational Field -> (True, True, False)
+Laurent ZZ and Rational Field -> (True, True, False)
+Laurent ZZ and Univariate Polynomial Ring in s over 5-adic Ring with capped relative precision 20 -> (True, True, False)
+Laurent ZZ and Symbolic Ring -> (False, False, False)
+Laurent ZZ and Multivariate Polynomial Ring in s, u over Rational Field -> (False, False, False)
+Laurent ZZ and Univariate Polynomial Ring in s over Univariate Polynomial Ring in v over Rational Field -> (False, False, False)
+Laurent GF and Univariate Polynomial Ring in s over Rational Field -> (False, False, False)
+Laurent GF and Fraction Field of Univariate Polynomial Ring in s over Rational Field -> (False, False, False)
+Laurent GF and Rational Field -> (False, False, False)

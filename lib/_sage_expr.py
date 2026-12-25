@@ -1252,8 +1252,9 @@ class Expression:
                 return NotImplemented  # (no form in radicals: compared as real or algebraic numbers there)
             raise
         except TypeError:
-            # An element of a number field without an embedding is not in SR.
-            if op in ("==", "!=") and hasattr(other, "_K"):
+            # An element of a number field without an embedding is not in SR, nor a polynomial or a
+            # fraction over it.
+            if op in ("==", "!=") and (hasattr(other, "_K") or _is_poly(other) or type(other).__name__ == "FractionFieldElement"):
                 return op == "!="
             raise
         if o is None:

@@ -898,9 +898,10 @@ def _complexified(R):
 
 def _entries_equal(rows, others):
     """Whether two vectors agree entry by entry in the entries' own comparison, a fraction with denominator 1 as
-    its numerator."""
+    its numerator.  A Laurent series takes the other side's entry, whichever side it is on."""
     flat = lambda x: x.numerator() if type(x).__name__ == "FractionFieldElement" and x.denominator() == 1 else x
-    return all(bool(flat(u) == flat(v)) for u, v in zip(_entries(rows), _entries(others)))
+    return all(bool(flat(v) == flat(u) if getattr(v.parent(), "_laurent", False) else flat(u) == flat(v))
+               for u, v in zip(_entries(rows), _entries(others)))
 
 
 def _never_meet(R, S):
@@ -1822,7 +1823,12 @@ def _coerced_eq(x, y):
         if not {type(R).__name__, type(b[1]).__name__} & {"QuotientRing_", "SeriesRing_"} and _degrees_differ(R, b[1], _entries(rows), _entries(b[2])):
             return False
         if kind == "vector" and (getattr(R, "_laurent", False) or getattr(b[1], "_laurent", False)):
-            return _entries_equal(rows, b[2])
+            L, S = (R, b[1]) if getattr(R, "_laurent", False) else (b[1], R)
+            tower = type(S).__name__ == "_TowerRing"
+            if S is _sa().SR or tower and S.variable_name() == L.variable_name():
+                return False  # (no ring takes both)
+            if not tower:
+                return _entries_equal(rows, b[2])
         raise
     if P is None:
         return False

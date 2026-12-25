@@ -756,13 +756,19 @@ class FractionFieldElement:
 
     def _relation(self, o, op):
         """The relation self op o with a symbolic o, as written; None for another o.  No fraction of
-        positive characteristic equals an expression."""
+        positive characteristic, or over a number field without an embedding, equals an expression."""
         if type(o).__name__ != "Expression" or self._num.parent().base_ring() is _sa().SR:
             return None
         if self._num.parent().characteristic():
             return op == "!=" if op in ("==", "!=") else None
         from _sage_expr import _expr
-        return _expr(self)._rel(op, o)
+        try:
+            left = _expr(self)
+        except TypeError:
+            if op in ("==", "!="):
+                return op == "!="
+            raise
+        return left._rel(op, o)
 
     def _order(self, o, op):
         r = self._relation(o, op)

@@ -175,3 +175,17 @@ for n, B in (('QQ', QQ), ('ZZ', ZZ)):
     show(f'{n}: == over SR', lambda: (u == vector([t, 1]), vector([t, 1]) == u, u == vector([t, 2])))
     show(f'{n}: == unequal ones', lambda: (u == vector(F, [t, 2]), u == vector(F, [t + 1, 1]), u == vector(L, [L.gen(), 2])))
     show(f'{n}: its ring and sum', lambda: (u.base_ring(), u + u, 3*u, u*u, u[0].parent() == L))
+# A polynomial or fraction over a number field without an embedding equals no expression and has no symbolic form.
+v = polygen(QQ, 'v'); X = SR.var('X')
+for K in NumberField(v^3 - 2, 'c'), NumberField(v^4 + v + 1, 'd'):
+    T = polygen(K, 'T'); g = K.gen()
+    for n, f in ('polynomial', T + g), ('fraction', g/T), ('one', T/T):
+        for s in X, SR.var('T'), SR(1):
+            show(f'{g} {n} and {s}', lambda: (f == s, f != s, s == f, s != f))
+        show(f'{g} {n}: order', lambda: f < X)
+        show(f'{g} {n}: SR', lambda: SR(f))
+# p-adic polynomials and Laurent series beside other rings, as vectors.
+S = {'Zp': Zp(5)['s'], 'Laurent QQ': LaurentSeriesRing(QQ, 's'), 'Laurent ZZ': LaurentSeriesRing(ZZ, 's'), 'Laurent GF': LaurentSeriesRing(GF(7), 's')}
+for n, A in S.items():
+    for B in [QQ['s'], Frac(QQ['s']), QQ] + ([Zp(5)['s'], SR, QQ['s,u'], QQ['v']['s']] if n in ('Laurent QQ', 'Laurent ZZ') else []):
+        show(f'{n} and {B}', lambda: (vector(A, [1, 0]) == vector(B, [1, 0]), vector(B, [1, 0]) == vector(A, [1, 0]), vector(A, [1, 2]) == vector(B, [1, 3])))
