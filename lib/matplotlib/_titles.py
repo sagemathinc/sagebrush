@@ -38,7 +38,8 @@ def titles(ax, o):
     if len(shown) == 1 and loc == "center" and "\n" not in strings[loc] and (not _own(t) or _usual(ax, t)) \
             and pad is None and y[loc] is None and t._x == 0.5 and (t._ha, t._va) == ("center", "baseline") \
             and not t._rotation and t._size * _PT == o.get("title_size"):
-        o["title"] = strings[loc]
+        # (its own weight: the title set last can be another, not shown)
+        o["title"], o["title_weight"] = strings[loc], "bold" if t._bold() else "normal"
         return None
     # (the panel's room and description by the title set last, or one that shows)
     if opts.get("_title_drawn") not in [k for k, _ in shown]:

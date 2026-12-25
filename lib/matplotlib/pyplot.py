@@ -7676,9 +7676,7 @@ class Axes:
             if any(own.values()):
                 o["own_texts"] = own
                 _titles.add_room(own, o, self._draw_rect()[3] * self.figure._size[1] * 80)
-        if self._title_bold():
-            o["title_weight"] = "bold"
-        o.setdefault("title_weight", "normal")
+        o.setdefault("title_weight", "bold" if self._title_bold() else "normal")
         for a in ("x", "y"):
             if self._label_bold(a):
                 o[a + "label_weight"] = "bold"
