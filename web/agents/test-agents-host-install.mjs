@@ -95,6 +95,8 @@ try {
   ok(w.sizes.length === 1 && w.said.some((x) => x === "Unpacking Claude Code"), "HI-still: the card is the same size from the first of it to unpacking", w);
   await front(Q);
   ok(await seenIn(Q, `/stub reply to: hi/.test(${log})`), "HI-other-runs: …and in the other page");
+  // (the answer's words come before its turn has ended)
+  await seen(`!/Working/.test(${log})`);
   ok(await noError(), "HI-end: no error said anywhere", await P.ev(log));
   await shot(Q, "install-phone-2-answered"); await front(P); await shot(P, "install-wide-2-answered");
 
