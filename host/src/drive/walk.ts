@@ -21,7 +21,8 @@ const CACHEDIR = "Signature: 8a477f597d28d172789f06886806bc55";
 export type Rules = {
   /** save .git too */
   git: boolean;
-  /** the person's own list: a name ("data"), a pattern of names ("*.iso"), or a path from the folder's top ("big/raw", "runs/*/*.tmp") */
+  /** the person's own list: a name ("data"), a pattern of names ("*.iso"), or a path from the folder's top ("big/raw"), which may have
+   *  stars in any of its names */
   skip: string[];
   /** folders never read, by their real paths: the host's own */
   never: string[];
