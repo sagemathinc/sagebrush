@@ -19,14 +19,16 @@ const B = await browser();
 // (a selection in the last message, copied and pasted with the browser's own commands)
 const LAST = `[...document.querySelectorAll('#log .user .bubble')].at(-1)`;
 const command = async (P, c) => { for (const type of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: c[0], commands: type === "keyDown" ? [c] : [] }); await sleep(80); };
+const pasted = async (P) => {
+  await P.ev(`(() => { const d = document.createElement('div'); d.contentEditable = 'true'; d.id = 'x-paste'; d.style.cssText = 'position:fixed;left:0;top:0'; document.body.append(d); d.addEventListener('paste', (e) => { e.preventDefault(); e.stopPropagation(); window.__got = { text: e.clipboardData.getData('text/plain'), html: e.clipboardData.getData('text/html') }; }); window.__got = null; d.focus(); return true; })()`);
+  await command(P, "paste");
+  return P.ev(`(document.getElementById('x-paste').remove(), window.__got)`);
+};
 const copied = async (P, select) => {
   const before = await P.ev(`(() => { const root = ${LAST}, s = getSelection(), $ = (q) => root.querySelector(q); document.activeElement?.blur(); (${select})(root, s, $); window.__sel = [s.anchorNode, s.anchorOffset, s.focusNode, s.focusOffset]; return root.innerHTML; })()`);
   await command(P, "copy");
   const same = await P.ev(`(() => { const s = getSelection(), root = ${LAST}; return JSON.stringify([root.innerHTML === ${JSON.stringify(before)}, [s.anchorNode, s.anchorOffset, s.focusNode, s.focusOffset].every((x, i) => x === window.__sel[i])]); })()`);
-  await P.ev(`(() => { const d = document.createElement('div'); d.contentEditable = 'true'; d.id = 'x-paste'; d.style.cssText = 'position:fixed;left:0;top:0'; document.body.append(d); d.addEventListener('paste', (e) => { e.preventDefault(); e.stopPropagation(); window.__got = { text: e.clipboardData.getData('text/plain'), html: e.clipboardData.getData('text/html') }; }); window.__got = null; d.focus(); return true; })()`);
-  await command(P, "paste");
-  const got = await P.ev(`(document.getElementById('x-paste').remove(), window.__got)`);
-  return { ...got, same };
+  return { ...(await pasted(P)), same };
 };
 const from = (a, i, b, j) => `(root, s, $) => { const [x, y] = [${a}, ${b}]; s.setBaseAndExtent(x, ${i}, y, ${j}); }`;
 const all = `(root, s) => s.selectAllChildren(root)`;
@@ -95,6 +97,20 @@ try {
     await sleep(100);
     const now = await P.ev(drawn), sel = await P.ev(`getSelection().toString() !== "" && !getSelection().isCollapsed`);
     ok(a === b && a.includes("\\(") && now === was && sel, "copied twice at once: the same both times, and the message is drawn as before", { a, b, now: now.slice(0, 300), was: was.slice(0, 300) });
+  }
+
+  // (…the selection made shorter or longer between, also backwards: what is selected then, in the text and the HTML)
+  await said(P, "Take $x+y$ now", 1);
+  for (const [name, sel, way, want] of [
+    ["shorter, its end in the formula", from(`$('p').firstChild`, 0, `$('p').lastChild`, 0), "backward", "Take $x+y$"],
+    ["shorter, its start in the formula", from(`$('p').lastChild`, 4, `$('p').firstChild`, 5), "forward", "$x+y$ now"],
+    ["longer", from(`$('p').firstChild`, 0, `$('p').lastChild`, 0), "forward", "Take $x+y$"],
+  ]) {
+    const was = await P.ev(`${LAST}.innerHTML`);
+    await P.ev(`(() => { const root = ${LAST}, s = getSelection(), $ = (q) => root.querySelector(q); (${sel})(root, s, $); document.execCommand('copy'); s.modify('extend', ${JSON.stringify(way)}, 'character'); document.execCommand('copy'); return true; })()`);
+    await sleep(100);
+    const drawn = await P.ev(`${LAST}.innerHTML`), got = await pasted(P);
+    ok(got.text.replace(/\u00a0/g, " ").trim() === want && got.html.includes("$x+y$") && drawn === was, `copied, the selection made ${name}, and copied again at once: ${want}`, got);
   }
 
   // (dragged with the mouse from or to a place inside an address, either way: all of the address)

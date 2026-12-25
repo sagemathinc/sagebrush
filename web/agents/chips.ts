@@ -196,9 +196,17 @@ function copyDrawn(s: Selection, range: Range, math: HTMLElement[]) {
     if (putBack !== back) return;
     putBack = null;
     const same = s.rangeCount > 0 && s.getRangeAt(0).compareBoundaryPoints(Range.START_TO_START, at) === 0 && s.getRangeAt(0).compareBoundaryPoints(Range.END_TO_END, at) === 0;
+    // (another selection by now, an end of it in one of these: with the whole of it, or without what nothing is selected of)
+    const now = !same && s.rangeCount && !s.isCollapsed ? s.getRangeAt(0) : null, forward = !!now && s.anchorNode === now.startContainer && s.anchorOffset === now.startOffset;
+    const end = (n: Node, i: number, first: boolean): [Node, number] | null => {
+      const e = drawn.find((d) => d.e.contains(n))?.e, all = n.nodeType === Node.TEXT_NODE ? n.textContent!.length : n.childNodes.length;
+      return e?.parentNode ? [e.parentNode, [...e.parentNode.childNodes].indexOf(e) + (first === (first ? i < all : i > 0) ? 0 : 1)] : null;
+    };
+    const a = now && end(s.anchorNode!, s.anchorOffset, forward), f = now && end(s.focusNode!, s.focusOffset, !forward), to = [a ?? [s.anchorNode, s.anchorOffset], f ?? [s.focusNode, s.focusOffset]] as [Node, number][];
     for (const { e, as, was, style } of drawn) if (as.parentNode === e) { e.replaceChildren(...was); if (style === null) e.removeAttribute("style"); else e.setAttribute("style", style); }
     // (the selection as the person made it, unless it's another by now)
     if (same && anchorNode?.isConnected && focusNode?.isConnected) s.setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset);
+    else if (a || f) s.setBaseAndExtent(...to[0]!, ...to[1]!);
   };
   setTimeout(back);
 }
