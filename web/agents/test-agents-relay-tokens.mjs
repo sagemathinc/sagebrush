@@ -23,7 +23,7 @@ const styles = [...readFileSync(join(here, "index.html"), "utf8").matchAll(/<sty
 const page = (entry) => `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">${styles}</head><body><div class="top"><span class="top-actions"></span><span id="acct"></span></div><div id="side-files"><div class="sec-hrow"></div></div><div id="home"><div class="start"></div></div><div id="toast" hidden></div><script type="module" src="${entry}"></script></body></html>`;
 
 // (the site: who is signed in, whom its relay admits, and each account's tokens)
-let who = "acct-1", admits = true, silent = false, slow = null, refuse = 0, held = null, n = 0;
+let who = "acct-1", admits = true, silent = false, slow = null, refuse = 0, held = null, late = null, paged = 0, n = 0;
 const kept = { "acct-1": [], "acct-2": [] }, made = [], posts = [];
 const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: async (r) => {
   const u = new URL(r.url), nostore = { headers: { "cache-control": "no-store" } }, me = who;
@@ -37,10 +37,13 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: async (r) => {
     if (body) posts.push({ path: u.pathname, body, origin: r.headers.get("origin") });
     if (!me) return Response.json({ error: "not signed in" }, { status: 401 });
     if (!admits) return Response.json({ error: "the relay isn't enabled for this account" }, { status: 403 });
-    if (!body) return Response.json({ tokens: [...kept[me]].reverse() }, nostore);
+    // (late: the list as it is now, on its way for a while)
+    if (!body) { const a = Response.json({ tokens: [...kept[me]].reverse() }, nostore); await late; return a; }
     await held;
+    // (a page in the answer's place, whatever its status)
+    if (paged) return new Response("<h1>Welcome</h1>", { status: paged, headers: { "content-type": "text/html" } });
     if (refuse) return Response.json({ error: "no" }, { status: refuse });
-    if (u.pathname.endsWith("/revoke")) { const t = kept[me].find((x) => x.id === body.id); if (t) t.revoked = 5; return Response.json({ ok: true }); }
+    if (u.pathname.endsWith("/revoke")) { const t = kept[me].find((x) => x.id === body.id); if (!t || t.revoked) return Response.json({ error: "no such token" }, { status: 404 }); t.revoked = 5; return Response.json({ ok: true }); }
     const token = "sbr_" + `made${++n}`.padEnd(43, "x"); made.push(token);
     kept[me].push({ id: `rt${n}`.padEnd(18, "a"), label: body.label, created: 1, last_used: null, last_host: null, revoked: null });
     return Response.json({ id: kept[me].at(-1).id, token }, nostore);
@@ -84,11 +87,11 @@ try {
   silent = true;
   await open();
   const quiet = await text(".sb-hosts-add");
-  ok(/install\.sh/.test(quiet) && !/Relay token|not open|Sign in/.test(quiet), "a site that can't say (an error page): the line as it is", quiet);
+  ok(/install\.sh/.test(quiet) && /put it in SB_RELAY_TOKEN in that terminal first/.test(quiet) && !/Relay token: |not open|Sign in/.test(quiet), "a site that can't say (an error page): the line, and where a token goes", quiet);
   silent = false;
   await open();
   const line = await text(".sb-hosts-cmd code");
-  ok(line.startsWith("(printf 'Relay token: '; read -rs SB_RELAY_TOKEN && ") && line.includes(`--relay ${site.replace("http", "ws")}/relay `), "one it admits: the line asks for the token", line);
+  ok(line.startsWith(`bash -c 'printf "Relay token: "; read -rs SB_RELAY_TOKEN && `) && line.includes(`--relay ${site.replace("http", "ws")}/relay `), "one it admits: the line asks for the token", line);
   ok((await text(".sb-relay-row span")) === "It asks for a relay token:" && (await P.ev(`getComputedStyle(${D}.querySelector(".sb-relay-tokens")).visibility`)) === "hidden", "…with a button to make one, and no list while there is none");
   await shot("asks");
   const h0 = await height();
@@ -103,11 +106,15 @@ try {
   ok(copied.got === made[0] && copied.says === "Copied", "…and Copy copies it");
   ok(!(await P.ev(`JSON.stringify([{ ...localStorage }, { ...sessionStorage }, history.state, location.href])`)).includes("sbr_"), "…it's nowhere in the browser's storage or the address");
   ok((await text(".sb-relay-tokens summary")) === "Relay tokens (1)" && !(await P.ev(`${D}.querySelector(".sb-relay-tokens").open`)), "the list says how many, folded");
-  await P.ev(`(${D}.querySelector(".sb-close").click(), true)`);
+  await P.ev(`(window.row = ${D}.querySelector(".sb-relay-row"), ${D}.querySelector(".sb-close").click(), true)`);
   ok(await seen(`!document.documentElement.outerHTML.includes("sbr_")`, 3000), "closed: the token is gone from the page");
+  ok(await seen(`window.row.childNodes.length === 0`, 3000), "…and from the row it was in, wherever that is still held", await P.ev(`window.row.textContent.slice(0, 40)`));
+  await P.ev(`h.forget()`);
+  ok(await P.ev(`window.row.childNodes.length === 0`), "…which hears no sign-out any more");
+  who = "acct-1";
 
   // (while the site is asked, slowly: "…" at once, and the dialog as high as it is with the answer, whatever that is)
-  for (const [what, set, q] of [["a line and a token", () => {}, ""], ["not open to the account", () => { admits = false; }, ""], ["signed out", () => { who = null; }, ""], ["no installer", () => {}, "&bare"]]) for (const width of [1280, 360]) {
+  for (const [what, set, q] of [["a line and a token", () => {}, ""], ["not open to the account", () => { admits = false; }, ""], ["signed out", () => { who = null; }, ""], ["no installer", () => {}, "&bare"], ["an error page", () => { silent = true; }, ""]]) for (const width of [1280, 360]) {
     set();
     await P.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width < 500 });
     let go; slow = new Promise((r) => { go = r; });
@@ -117,7 +124,7 @@ try {
     go(); slow = null; await at;
     const h = await height(), says = await P.ev(`${D}.querySelector(".sb-hosts-add").innerText.trim()`);
     ok(first.wait === "…" && says !== "…" && h === first.h, `waiting, then ${what}, ${width} px wide: "…" at once, and the dialog keeps its height`, { first, h, says });
-    admits = true; who = "acct-1";
+    admits = true; who = "acct-1"; silent = false;
   }
   await P.send("Emulation.clearDeviceMetricsOverride", {});
 
@@ -128,7 +135,7 @@ try {
   await open();
   await P.ev(`(${D}.querySelector(".sb-relay-tokens").open = true)`);
   const listed = await P.ev(`[...${D}.querySelectorAll(".sb-relay-one > span:first-child")].map((x) => x.textContent)`);
-  ok(JSON.stringify(listed) === JSON.stringify(["<b>Dec 1</b> not used yet", "lab box last used Dec 24"]), "the list: live tokens only, by their host's name or their own, and when each was last used", listed);
+  ok(JSON.stringify(listed) === JSON.stringify(["<b>Dec 1</b> not used yet", `lab box last used ${await P.ev(`new Date(1766600000000).toLocaleDateString("en-US", { month: "short", day: "numeric" })`)}`]), "the list: live tokens only, by their host's name or their own, and when each was last used", listed);
   await shot("list");
   const h2 = await height(), before = posts.length;
   await press("Revoke");
@@ -140,7 +147,17 @@ try {
   await press("Revoke"); await press("Revoke it");
   ok(await seen(`/That didn't work/.test(${D}.querySelector(".sb-relay-one").textContent)`) && (await text(".sb-relay-tokens summary")) === "Relay tokens (2)", "a revoke the site refused: said, and the token stays listed");
   refuse = 0;
-  await press("Revoke"); await press("Revoke it");
+  for (const status of [200, 404]) {
+    paged = status;
+    await P.ev(`(${D}.querySelector(".sb-relay-one small").textContent = "", true)`);
+    await press("Revoke"); await press("Revoke it");
+    ok(await seen(`/That didn't work/.test(${D}.querySelector(".sb-relay-one").textContent)`) && (await text(".sb-relay-tokens summary")) === "Relay tokens (2)", `a page in the answer's place (${status}): the token isn't called revoked`);
+  }
+  paged = 0;
+  let send; held = new Promise((r) => { send = r; });
+  await press("Revoke"); await press("Revoke it"); await press("Keep");
+  ok(await P.ev(`(() => { const b = [...${D}.querySelector(".sb-relay-one").querySelectorAll("button")]; return b.length === 2 && b.every((x) => x.disabled); })()`), "Revoke it, on its way: Keep can't be pressed any more", await text(".sb-relay-one"));
+  send(); held = null;
   ok(await seen(`${D}.querySelector(".sb-relay-tokens summary").textContent === "Relay tokens (1)"`) && posts.at(-1).body.id === "rt" + "b".repeat(16), "Revoke it: that token is revoked, and leaves the list", posts.at(-1));
   for (const [status, what] of [[409, /as many tokens/], [401, /signed out/], [503, /didn't work/]]) {
     refuse = status;
@@ -149,13 +166,42 @@ try {
   }
   refuse = 0;
 
+  // (the token just made, revoked while it's still shown; and a list that was asked for before that)
+  const listedNow = () => P.ev(`[...${D}.querySelectorAll(".sb-relay-one b")].map((x) => x.textContent)`);
+  await press("Make a token");
+  await seen(`!!${D}.querySelector(".sb-relay-row code") && ${D}.querySelectorAll(".sb-relay-one").length === 2`);
+  await press("Revoke"); await press("Revoke it");
+  ok(await seen(`!${D}.querySelector(".sb-relay-row code") && [...${D}.querySelectorAll(".sb-relay-row button")].map((b) => b.textContent).join() === "Make a token"`) && !(await P.ev(`document.documentElement.outerHTML.includes("sbr_")`)), "the token just made, revoked: it isn't there to be copied any more, and one can be made");
+  let come; late = new Promise((r) => { come = r; });
+  await press("Make a token");
+  await seen(`!!${D}.querySelector(".sb-relay-row code")`);
+  await press("Revoke"); await press("Revoke it");
+  await seen(`${D}.querySelector(".sb-relay-tokens summary").textContent === "Relay tokens (0)"`);
+  come(); late = null;
+  await seen(`${D}.querySelectorAll(".sb-relay-one").length > 0`);
+  const after = await listedNow();
+  ok(after.length === 1 && after[0] !== "lab box", "a list asked for before a token was revoked: it doesn't bring that one back", after);
+  await open();
+  await press("Make a token");
+  await seen(`${D}.querySelectorAll(".sb-relay-one").length === 2`);
+  const names = await listedNow();
+  ok(new Set(names).size === 2, "two made one after the other: told apart", names);
+
   // (a site that offers no installer: a host that's there already needs a token as well)
   const N = await B.tab();
   await open(N, "&bare");
   ok(/Hosts can't be added/.test(await text(".sb-hosts-add", N)) && /SB_RELAY_TOKEN/.test(await text(".sb-relay-row", N)), "a site with no installer: a token can be made for a host that's there", await text(".sb-hosts-add", N));
+  admits = false;
+  await open(N, "&bare");
+  ok(/Hosts can't be added.*not open to your account yet/.test(await text(".sb-hosts-add", N)), "…not open to the account: that is said there too", await text(".sb-hosts-add", N));
+  admits = true; who = null;
+  await open(N, "&bare");
+  ok(/Hosts can't be added.*Sign in to make a relay token/.test(await text(".sb-hosts-add", N)) && (await N.ev(`!!${D}.querySelector(".sb-hosts-signin button")`)), "…nobody signed in: asked to sign in", await text(".sb-hosts-add", N));
+  who = "acct-1";
   await N.ev(`(${D}.querySelector(".sb-close").click(), true)`);
 
   // (a sign-out while a token is on its way: it isn't shown; and one that is shown goes)
+  await open();
   let go; held = new Promise((r) => { go = r; });
   const count = made.length;
   await press("Make a token");
@@ -170,6 +216,7 @@ try {
   await seen(`!!${D}.querySelector(".sb-relay-row code")`);
   await P.ev(`h.forget()`);
   ok(!(await P.ev(`document.documentElement.outerHTML.includes("sbr_")`)), "signed out with one on the screen: it goes");
+  ok(await seen(`${D}.querySelector(".sb-hosts-add").textContent === "Sign in to add a host. Sign in"`), "…and so does the line that asks for one: the dialog asks to sign in", await text(".sb-hosts-add"));
   // (somebody else signed in, which the page learns as the dialog is open: their tokens, not the last person's)
   await open();
   await press("Make a token");
@@ -178,6 +225,22 @@ try {
   // (as another tab says it, sign-out.ts)
   await P.ev(`(new BroadcastChannel("sagebrush-hosts-forget").postMessage("other 1 "), true)`);
   ok(await seen(`[...${D}.querySelectorAll(".sb-relay-one b")].map((x) => x.textContent).join() === "theirs"`) && !(await P.ev(`document.documentElement.outerHTML.includes("sbr_")`)) && (await P.ev(`!!${D}.querySelector(".sb-relay-row button")`)), "somebody else signed in: their tokens, and no token of the last person's", await text(".sb-hosts-add"));
+
+  // (…and with the last person's token still on its way: it comes to nobody)
+  who = "acct-1";
+  await open();
+  let come2; held = new Promise((r) => { come2 = r; });
+  const had = made.length;
+  await press("Make a token");
+  await P.ev(`(window.was = ${D}.querySelector(".sb-relay-row"), true)`);
+  for (const t = Date.now(); posts.at(-1).path.endsWith("/revoke") && Date.now() - t < 5000; ) await new Promise((r) => setTimeout(r, 20));
+  who = "acct-2";
+  await P.ev(`(new BroadcastChannel("sagebrush-hosts-forget").postMessage("other 2 "), true)`);
+  await seen(`[...${D}.querySelectorAll(".sb-relay-one b")].map((x) => x.textContent).join() === "theirs"`);
+  come2(); held = null;
+  for (const t = Date.now(); made.length === had && Date.now() - t < 5000; ) await new Promise((r) => setTimeout(r, 20));
+  await new Promise((r) => setTimeout(r, 300));
+  ok(made.length === had + 1 && !(await P.ev(`(document.documentElement.outerHTML + window.was.outerHTML).includes("sbr_")`)) && (await P.ev(`!!${D}.querySelector(".sb-relay-row button")`)), "somebody else signed in while one was made: it's shown nowhere", await text(".sb-hosts-add"));
 
   // (a phone: one row, no wider than the dialog)
   await P.send("Emulation.setDeviceMetricsOverride", { width: 360, height: 740, deviceScaleFactor: 2, mobile: true });

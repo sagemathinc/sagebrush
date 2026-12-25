@@ -8,7 +8,6 @@
 //   the shell's history.
 import { TOKEN_ONCE } from "./host-install";
 import { hostRecords } from "../../workspace/hostlink/hosts";
-import { HOSTS_FORGOTTEN, linkEpoch } from "../../workspace/hostlink/sign-out";
 
 type Token = { id: string; label: string; created: number; last_used: number | null; last_host: string | null; revoked: number | null };
 const PATH = "/api/relay/v1/tokens";
@@ -38,30 +37,37 @@ const says = async (r: Response) => r.status === 401 ? "You're signed out. Sign 
 
 /** The two parts for the dialog: `make`, a row that asks for a token and then shows it in the same place, and `list`, the
  *  person's tokens, folded; or why there are none for this person; null when the site doesn't say. `line`: the dialog shows the line that
- *  asks for the token; without it, where a host takes it is said. */
-export async function relayTokens(line: boolean): Promise<{ make: HTMLElement; list: HTMLElement } | NoTokens | null> {
-  // (asked again if who is signed in was settled, or changed, meanwhile: these are to be that person's)
-  let at: number, first: Token[] | NoTokens | null;
-  do { at = linkEpoch(); first = await tokens(); } while (linkEpoch() !== at);
+ *  asks for the token; without it, where a host takes it is said. `close`: for when the dialog closes, or the person signs
+ *  out (./hosts.ts): nothing of either part is kept, and an answer that comes later isn't shown. */
+export async function relayTokens(line: boolean): Promise<{ make: HTMLElement; list: HTMLElement; close: () => void } | NoTokens | null> {
+  const first = await tokens();
   if (!Array.isArray(first)) return first;
-  let all = first;
+  let all = first, closed = false, asked = 0, shown = "";
+  // (revoked here: a list that was asked for before that doesn't bring them back)
+  const ended = new Set<string>(), made = new Map<string, HTMLElement>();
   const row = el("div", "sb-relay-row"), msg = el("p", "sb-relay-msg muted small", TOKEN_ONCE), make = el("div", "sb-relay-make", row, msg);
   msg.setAttribute("role", "status");
-  const asks = () => el("span", "", line ? "It asks for a relay token:" : "A host needs a relay token, in SB_RELAY_TOKEN:");
   const list = el("details", "sb-relay-tokens") as HTMLDetailsElement, count = el("summary", "small"), rows = el("div", "sb-relay-list");
   list.append(count, rows);
-  // (since `was`: a sign-out, somebody else signed in, or the dialog closed: an answer that comes now isn't shown)
-  const gone = (was: number) => linkEpoch() !== was || !make.isConnected;
 
+  const fresh = () => {
+    shown = "";
+    const b: HTMLButtonElement = button("", "Make a token", () => makeOne(b));
+    row.replaceChildren(el("span", "", line ? "It asks for a relay token:" : "A host needs a relay token, in SB_RELAY_TOKEN:"), b);
+    msg.textContent = TOKEN_ONCE;
+  };
   const makeOne = async (b: HTMLButtonElement) => {
-    const was = linkEpoch();
     b.disabled = true;
-    let token = "", why = "";
+    let id = "", token = "", why = "";
+    // (two made in one minute: told apart)
+    const now = nameNow();
+    let label = now;
+    for (let n = 2; all.some((t) => t.label === label); n++) label = `${now} (${n})`;
     try {
-      const r = await ask(PATH, { label: nameNow() });
-      if (r.status === 200) token = String((await r.json()).token ?? ""); else why = await says(r);
-    } catch { why = "That didn't work. Try again in a moment."; }
-    if (gone(was)) return;
+      const r = await ask(PATH, { label });
+      if (r.status === 200) { const a = await r.json(); id = String(a.id ?? ""); token = String(a.token ?? ""); } else why = await says(r);
+    } catch { /* (said below) */ }
+    if (closed) return;
     b.disabled = false;
     if (!token) { msg.textContent = why || "That didn't work. Try again in a moment."; return; }
     const code = el("code", "", token), copy = button("sb-copy", "Copy", async () => {
@@ -69,6 +75,7 @@ export async function relayTokens(line: boolean): Promise<{ make: HTMLElement; l
       catch { getSelection()?.selectAllChildren(code); copy.textContent = "Selected: copy it"; }
     });
     row.replaceChildren(code, copy);
+    shown = id;
     msg.textContent = TOKEN_ONCE;
     copy.focus();
     await again();
@@ -78,40 +85,49 @@ export async function relayTokens(line: boolean): Promise<{ make: HTMLElement; l
     // (its place kept while there are none, so the dialog doesn't grow as the first is made)
     list.style.visibility = all.length ? "" : "hidden";
     if (!all.length) list.open = false;
-    rows.replaceChildren(...all.map(one));
+    // (a token's row stays the one it was: it may be asking, or waiting for the site)
+    const at = document.activeElement;
+    rows.replaceChildren(...all.map((t) => { const e = made.get(t.id) ?? one(t); made.set(t.id, e); return e; }));
+    if (at instanceof HTMLElement && rows.contains(at)) at.focus();
   };
-  const again = async () => { const was = linkEpoch(), now = await tokens(); if (Array.isArray(now) && !gone(was)) { all = now; show(); } };
+  const again = async () => {
+    const n = ++asked, now = await tokens();
+    if (closed || n !== asked || !Array.isArray(now)) return;
+    all = now.filter((t) => !ended.has(t.id));
+    show();
+  };
   const one = (t: Token): HTMLElement => {
     const host = hostRecords().find((h) => h.id === t.last_host)?.name, used = t.last_used ? `last used ${day(t.last_used)}` : "not used yet";
     const about = el("small", "muted", used), acts = el("span", "sb-relay-acts");
     const calm = () => { about.textContent = used; acts.replaceChildren(revoke); };
-    const revoke = button("", "Revoke", () => { about.textContent = "Its connections end now."; const yes = button("", "Revoke it", () => end(yes)); acts.replaceChildren(yes, button("", "Keep", () => { calm(); revoke.focus(); })); yes.focus(); });
-    const end = async (yes: HTMLButtonElement) => {
-      const was = linkEpoch();
-      yes.disabled = true;
+    const revoke = button("", "Revoke", () => {
+      about.textContent = "Its connections end now.";
+      const yes = button("", "Revoke it", () => end(yes, keep)), keep = button("", "Keep", () => { calm(); revoke.focus(); });
+      acts.replaceChildren(yes, keep);
+      yes.focus();
+    });
+    const end = async (...both: HTMLButtonElement[]) => {
+      // (on its way: too late to keep it)
+      for (const b of both) b.disabled = true;
       let ok = false;
-      // (404: revoked already, in another tab)
-      try { ok = [200, 404].includes((await ask(`${PATH}/revoke`, { id: t.id })).status); } catch { /* (said below) */ }
-      if (gone(was)) return;
+      // (only the relay's own word for it, not some page's in its place; "no such token": revoked already, in another tab)
+      try { const r = await ask(`${PATH}/revoke`, { id: t.id }), a = await r.json(); ok = r.status === 200 ? a?.ok === true : r.status === 404 && a?.error === "no such token"; } catch { /* (said below) */ }
+      if (closed) return;
       if (!ok) { calm(); about.textContent = "That didn't work. Try again."; return; }
+      ended.add(t.id); made.delete(t.id);
       all = all.filter((x) => x.id !== t.id);
+      // (the one just made, still shown to be copied: it's no use to anybody now)
+      if (shown === t.id) fresh();
       show();
       if (list.open) count.focus();
     };
     calm();
     return el("div", "sb-relay-one", el("span", "", el("b", "", host ?? t.label), " ", about), acts);
   };
-  const fresh = () => { const b: HTMLButtonElement = button("", "Make a token", () => makeOne(b)); row.replaceChildren(asks(), b); msg.textContent = TOKEN_ONCE; };
   fresh();
   show();
-  const forgotten = (e: Event) => {
-    // (nothing of the last person's stays: a token just made, or their list.  "other": somebody is signed in, and these
-    //  are to be theirs, so they're asked for anew)
-    all = []; fresh(); show();
-    if (make.isConnected && (e as CustomEvent).detail === "other") { void again(); return; }
-    window.removeEventListener(HOSTS_FORGOTTEN, forgotten);
-    make.replaceChildren(); list.replaceChildren();
-  };
-  window.addEventListener(HOSTS_FORGOTTEN, forgotten);
-  return { make, list };
+  return { make, list, close: () => {
+    closed = true; all = []; made.clear();
+    for (const x of [row, rows, make, list]) x.replaceChildren();
+  } };
 }

@@ -41,10 +41,11 @@ export function maySite(origin: string): boolean {
 /** The line; with `site` (this page's origin), the options that make the host one of this page's: the site its pairing
  *  link opens, the origin it lets in over loopback, and the relay both reach. Without: as a host there has them already. `dir`: the folder of the
  *  one meant, on a computer that may have several. `askToken`: the line first asks for a relay token, typed or pasted
- *  unseen, so it's in neither the line nor the shell's history, and gives it to that install alone (the parentheses). In
- *  bash and zsh; a shell whose `read` can't hide what's typed (dash) says so, and the line stops there: nothing runs. */
+ *  unseen, so it's in neither the line nor the shell's history, and gives it to that install alone. Asked
+ *  by a bash of its own, as other shells' `read` can't hide what's typed (dash) or read the line otherwise (fish), so it
+ *  runs from any of them. With none typed, nothing runs. */
 export function installLine(folder: string, o: { site?: string; relay?: string; dir?: string; askToken?: boolean } = {}): string {
   const opts = [...(o.dir ? ["--dir", o.dir] : []), ...(o.site ? [...(o.relay ? ["--relay", o.relay] : []), "--site", o.site, "--origin", o.site] : [])];
   const line = `curl -fsSL ${shellWord(`${folder}/install.sh`)} | sh -s ${[folder, ...opts].map(shellWord).join(" ")}`;
-  return o.askToken ? `(printf 'Relay token: '; read -rs SB_RELAY_TOKEN && export SB_RELAY_TOKEN && echo && ${line})` : line;
+  return o.askToken ? `bash -c ${shellWord(`printf "Relay token: "; read -rs SB_RELAY_TOKEN && echo && [ -n "$SB_RELAY_TOKEN" ] && export SB_RELAY_TOKEN && ${line}`)}` : line;
 }
