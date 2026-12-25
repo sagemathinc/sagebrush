@@ -3,7 +3,9 @@
 // each tells reaches the link's users once and only from the one in use, the one moved from stays until its calls are
 // answered, and calls made as a better way breaks wait for the relay and come back unsent when there is none. A better way
 // that only doesn't answer is given as long as the relay's, and closed after that. An update of the host asked for as the
-// link changes its way (page/host-update.ts) never holds the messages back for good.
+// link changes its way (page/host-update.ts) never holds the messages back for good. Calls whose order counts (a chat's
+// messages, a file's changes: hostlink/in-turn.ts) arrive in it, whichever ways they went. A connection that has closed is
+// never the link's, or not for long; and a link forgotten isn't kept.
 //   bun web/agents/test-agents-host-moves.mjs
 import { check } from "../../host/test/kit.mjs";
 
@@ -13,11 +15,19 @@ globalThis.location = new URL("http://localhost/agents/");
 globalThis.document = { visibilityState: "visible", addEventListener() {}, body: { classList: { toggle() {} } } };
 // (no site and no relay answers)
 globalThis.fetch = async () => { throw new Error("offline"); };
-const { connection, dropLink, linkOf } = await import("./page/host-live.ts");
+// (openHost by `dial`, where a test gives one)
+let dial = null;
+globalThis.dialHost = (r, o) => dial?.(r, o);
+Bun.plugin({ name: "dial", setup: (b) => b.onLoad({ filter: /hostlink\/hosts\.ts$/ }, async (f) => {
+  const was = await Bun.file(f.path).text(), now = was.replace("export async function openHost(", "export const openHost: typeof openHost0 = (r, o) => globalThis.dialHost(r, o) ?? openHost0(r, o);\nasync function openHost0(");
+  if (was === now) throw new Error("openHost isn't where it was");
+  return { contents: now, loader: "ts" };
+}) });
+const { callerOf, connection, dropLink, hostConn, linkOf } = await import("./page/host-live.ts");
 
 const { ok, done } = check("agents-host-moves"), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const record = { id: "a".repeat(26), name: "lab box", key: "A".repeat(43), relay: "wss://relay.example", paired: 1 };
-const stand = (name) => { let end; const c = { name, waiting: 0, ended: null, closed: new Promise((r) => { end = r; }), call: async (m) => ({ result: `${name} ${m}` }), alive: async () => true, silent: () => 0, dated: false, close(code, reason) { c.ended ??= [code, reason]; end({ code, reason }); } }; return c; };
+const stand = (name) => { let end; const c = { name, waiting: 0, ended: null, closed: new Promise((r) => { end = r; }), call: async (m) => ({ result: `${name} ${m}` }), alive: async () => true, silent: () => 0, dated: false, close(code, reason) { c.ended ??= Object.assign([code, reason], { code, reason }); end({ code, reason }); } }; return c; };
 const hello = { result: {} };
 
 const L = linkOf(record), told = [], states = [];
@@ -87,7 +97,7 @@ ok(during && r?.unsent === true && !!r.closed && L.client === null && states.joi
   ok(ever.over > 9000 && ever.over < 11_500 && ever.end?.[0] === 4408, "…one that doesn't answer for 10 seconds is closed", ever);
 }
 // ---- an update asked for as the link changes its way
-globalThis.window = { setTimeout };
+globalThis.window = { setTimeout, addEventListener() {} };
 const { updatesOf } = await import("./page/host-update.ts");
 {
   const now = { version: "0.1.3", ready: "0.1.4", channel: "dev", service: true, turns: 0, notebooks: 0, terminals: 0 };
@@ -130,9 +140,101 @@ const { updatesOf } = await import("./page/host-update.ts");
   ok(await sure === true, "the host asked how it is just before an update, as the way changes: asked again on the other one");
   dropLink(l.record.id);
 }
-const three = stand("relay"), four = stand("near");
-three.waiting = 1;
-connection(L).take(three, "relay", hello); connection(L).take(four, "near", hello);
-dropLink(record.id);
+// ---- calls whose order counts, as the link goes over to a faster way while some are still on their way
+{
+  const { HostChats } = await import("../workspace/hostlink/host-chats.ts");
+  const chat = "abcdefgh22345672";
+  /** a host, `came` what arrived there in the order it did; way(name, ms): a way to it that takes so long each way, `lose`:
+   *  nothing that's still on its way arrives any more */
+  const host = () => {
+    const came = [], log = [];
+    const does = (m, p) => {
+      if (m === "chat.list") return { chats: [{ id: chat, agent: "claude", title: "x", updated: 0 }] };
+      if (m === "chat.events") return { events: log.slice(p.after), last: log.length };
+      came.push(p.text ?? p.data ?? p.to ?? p.m ?? m);
+      if (m === "chat.send") { if (log.some((e) => e.params.id === p.id)) return { state: "duplicate" }; log.push({ seq: log.length + 1, t: 1, method: "chat.message", params: { conversation: chat, id: p.id, text: p.text, author: "person" } }); return { state: "queued" }; }
+      return {};
+    };
+    const way = (name, ms) => {
+      const c = stand(name); let lost = false;
+      Object.assign(c, { ms, dated: true, waiting: 0, lose: () => { lost = true; }, call: async (m, p) => {
+        if (c.ended) return { closed: c.ended, unsent: true };
+        c.waiting++;
+        const r = await Promise.race([sleep(c.ms).then(() => (lost ? new Promise(() => {}) : { result: does(m, p) })).then((r) => sleep(c.ms).then(() => r)), c.closed.then((x) => ({ closed: x }))]);
+        c.waiting--;
+        return r;
+      } });
+      return c;
+    };
+    return { came, way };
+  };
+  let n = 0;
+  const page = async () => {
+    const l = linkOf({ ...record, id: `m${String(++n).padStart(25, "a")}` }), h = host(), back = [], chats = new HostChats(callerOf(l), { back: (_, t) => back.push(t) }); let gen = 0;
+    // (as the page does at every opening: host-agents.ts catchUp)
+    l.state.add(() => { if (l.client && gen !== l.gen) { gen = l.gen; void chats.resume(); } });
+    const far = h.way("relay", 200), near = h.way("near", 1);
+    connection(l).take(far, "relay", hello);
+    await chats.open(chat);
+    return { l, h, far, near, back, chats, over: () => connection(l).take(near, "near", hello), files: hostConn(l.record), send: (t) => chats.send(chat, t).then((x) => x.state ?? x) };
+  };
+  {
+    const { l, h, chats, over, send } = await page(), one = send("first");
+    await sleep(15); over(); await sleep(85);
+    const two = send("second"), three = send("third"), said = await Promise.all([one, two, three]);
+    ok(h.came.join() === "first,second,third" && said.join() === "queued,queued,queued", "messages sent before and after the page goes over to a faster way arrive in the order they were sent", [h.came, said]);
+    const t = performance.now(); l.client.ms = 300;
+    void send("a"); void send("b"); await sleep(350);
+    ok(h.came.slice(3).join() === "a,b" && performance.now() - t < 550, "…on one way none waits for another's answer", [h.came, performance.now() - t]);
+    void chats; dropLink(l.record.id);
+  }
+  {
+    // (the first never arrives: it's known only once the way it went has closed)
+    const { l, h, far, over, send, back, chats } = await page();
+    far.lose();
+    const one = send("first");
+    await sleep(15); over(); await sleep(50);
+    const two = send("second"); await sleep(400);
+    const before = h.came.join();
+    far.close(4408, "it stopped answering");
+    const said = [await one, await two]; await sleep(50);
+    ok(before === "" && h.came.join() === "first,second" && !!said[0].unsure && said[1] === "queued" && !back.length && !chats.unansweredAll().length, "…also when the first is lost on the way that's left: it goes again, and then the second", [before, h.came, said, back]);
+    dropLink(l.record.id);
+  }
+  {
+    // (…or is given back to the person: what came after it isn't sent without it)
+    const { l, h, far, over, send, back, chats } = await page();
+    far.lose();
+    const one = send("first");
+    await sleep(15); over(); await sleep(50);
+    const two = send("second"); await sleep(50);
+    const id = chats.unansweredAll().find((x) => x.text === "first").id;
+    for (const p of chats.sent.values()) if (p.id === id) p.at -= 1e9; // (long ago: it doesn't go by itself any more)
+    far.close(4408, "it stopped answering");
+    const said = [await one, await two]; await sleep(50);
+    ok(h.came.filter((x) => x === "first" || x === "second").length === 0 && back.join() === "first" && /the message before it wasn't sent/.test(said[1].failed), "…and when it's given back, the second doesn't go without it", [h.came, said, back]);
+    dropLink(l.record.id);
+  }
+  {
+    // (taken back while it waits)
+    const { l, h, over, send, chats } = await page(), one = send("first");
+    await sleep(15); over(); await sleep(50);
+    const two = send("second"); await sleep(20);
+    void chats.takeBack(chat, chats.unansweredAll().find((x) => x.text === "second").id);
+    const said = [await one, await two]; await sleep(50);
+    ok(!h.came.includes("second") && said[1] === "withdrawn", "…and one taken back while it waits never goes", [h.came, said]);
+    dropLink(l.record.id);
+  }
+  {
+    const { l, h, far, over, send, chats, files } = await page();
+    void send("message"); void files.call("fs.write", { path: "/a/x", data: "x1" }); void files.call("kernel.send", { id: "k", m: "run 1" });
+    await sleep(15); over(); await sleep(20);
+    void chats.interrupt(chat); void files.call("fs.write", { path: "/b/y", data: "y" }); void files.call("fs.rename", { from: "/a", to: "/c" }); void files.call("kernel.send", { id: "k", m: "run 2" }); void files.call("kernel.send", { id: "other", m: "other" });
+    await sleep(600);
+    const at = (x) => h.came.indexOf(x), all = ["message", "x1", "run 1", "chat.interrupt", "y", "/c", "run 2", "other"].every((x) => at(x) >= 0);
+    ok(all && at("message") < at("chat.interrupt") && at("x1") < at("/c") && at("run 1") < at("run 2") && at("y") < at("x1") && at("other") < at("run 1"), "Stop after a message, a folder moved after a file in it was written, a cell run after another: in their order too; and what has nothing to do with them doesn't wait", h.came);
+    void far; dropLink(l.record.id);
+  }
+}
 ok(three.ended?.[1] === "forgotten" && four.ended?.[1] === "forgotten", "a host forgotten: its connection is closed, and one moved from that still waits", [three.ended, four.ended]);
 done();

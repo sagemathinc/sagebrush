@@ -21,6 +21,7 @@ import { knowOwner } from "../../workspace/account";
 import { HOSTS_FORGOTTEN, HOSTS_KEY, ownerAsked, ownerSettled } from "../../workspace/hostlink/sign-out";
 import { portOf, type HostClient, type Reply } from "../../workspace/hostlink/host-client";
 import type { HostConn } from "../../workspace/hostlink/host-location";
+import { changes, InTurn } from "../../workspace/hostlink/in-turn";
 import { directOf, type DirectMode } from "../../../host/src/link/direct-offer.ts";
 import { hostLinkAuth, relaysFor } from "./hosts";
 
@@ -382,13 +383,17 @@ if (typeof window !== "undefined") {
 export const callerOf = (L: HostLink) => ({
   call: (m: string, p?: unknown, ms?: number): Promise<Reply> => (L.client ? L.client.call(m, p, ms) : Promise.resolve({ closed: { code: 1006, reason: L.down ?? "not connected" }, unsent: true })),
   get dated() { return !!L.client?.dated; },
+  get way() { return L.client; },
 });
+/** What of a host's files and notebooks is being changed, in order: whichever part of the page asks. */
+const orders = new WeakMap<HostLink, InTurn>();
+const orderOf = (L: HostLink) => { let o = orders.get(L); if (!o) orders.set(L, (o = new InTurn(() => L.client, 60_000))); return o; };
 
 /** The link as a Files location needs it (host-location.ts). */
 export function hostConn(record: HostRecord): HostConn {
-  const L = linkOf(record);
+  const L = linkOf(record), { call } = callerOf(L);
   return {
-    call: callerOf(L).call,
+    call: (m, p, ms) => { const about = changes(m, p); return about ? orderOf(L).run(about, () => call(m, p, ms), (): Reply => ({ timeout: true, unsent: true })) : call(m, p, ms); },
     online: () => !!L.client,
     gen: () => L.gen,
     // (this link only: one dropped (the host forgotten) is never opened again from here)

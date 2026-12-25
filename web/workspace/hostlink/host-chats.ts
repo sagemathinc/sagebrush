@@ -29,6 +29,7 @@ import { writtenOut } from "./hidden";
 import { unmarked } from "./unmarked";
 import { apply, newThread, runningTurn, type Thread, type Turn, type UserEntry } from "../agent-chat/events";
 import type { Reply } from "./host-client";
+import { InTurn, type Place } from "./in-turn";
 import type { Fate } from "./sent-record";
 
 export type AgentKind = "claude" | "codex" | "open";
@@ -57,7 +58,7 @@ export type ClaudeModel = { id: string; label: string; line?: string };
 export type LogEvent = { seq: number; t: number; method: string; params: Record<string, unknown> };
 /** `dated`: the host refuses a call that comes after it was waited for (host-client.ts): what got no answer, and isn't in
  *  the host's log, never comes any more */
-type Caller = { call(method: string, params?: unknown, ms?: number): Promise<Reply>; readonly dated?: boolean };
+type Caller = { call(method: string, params?: unknown, ms?: number): Promise<Reply>; readonly dated?: boolean; /** the connection a call made now goes on */ readonly way?: unknown };
 /** A message sent from here, until it's known what became of it; kept over a reload (unansweredAll, takenAll). Its words
  *  are in one place:
  *  - in its conversation (`at`: since when): on its way, or in doubt;
@@ -71,6 +72,10 @@ type Sent = {
   passed?: true;
   /** a call with it is on its way; one got no answer; one was refused on this connection */
   going?: boolean; doubt?: boolean; refused?: boolean;
+  /** its place among the calls that change its conversation, until its fate is known; and it was given back, not taken */
+  place?: Place; gave?: true;
+  /** the page's own number for it, told as it comes back: its place among those that do */
+  mark?: number;
   telling?: Promise<Told>;
   /** it's being found out whether this page gives it back; another page took it back, and has its words; another says that
    *  the host has it */
@@ -148,8 +153,16 @@ export class HostChats {
   private convs = new Map<string, Conv>();
   /** the messages sent from here whose fate isn't known, by id, in the order they were sent */
   private sent = new Map<string, Sent>();
+  /** the calls that change a conversation, in the order they were made, also as the link goes over to another way. (Not
+   *  chat.cancel: what's taken back is said as soon as it can be.) */
+  private order = new InTurn(() => this.client.way);
+  private change(conversation: string, method: string, params: Record<string, unknown>): Promise<Reply> {
+    return this.order.run([conversation], () => this.client.call(method, { conversation, ...params }), () => ({ timeout: true, unsent: true }));
+  }
+  /** Nothing waits for this message any more. */
+  private settled(p: Sent) { if (p.place) this.order.over(p.place); delete p.place; }
 
-  constructor(private client: Caller, public on: { list?: () => void; change?: (conversation: string) => void; landed?: (conversation: string, text: string) => void; /** its words are the person's again, for the box */ back?: (conversation: string, text: string) => void; /** …for it never reached the host, and won't */ unsent?: (conversation: string, text: string) => void; /** one taken back had begun before the host heard of it */ begun?: (conversation: string, text: string, theirs?: boolean) => void; /** …or the host is too old to hear of it (`theirs`: taken back on another page) */ old?: (conversation: string, text: string, theirs?: boolean) => void; shared?: Shared } = {}) {}
+  constructor(private client: Caller, public on: { list?: () => void; change?: (conversation: string) => void; landed?: (conversation: string, text: string) => void; /** its words are the person's again, for the box; `mark`: as it was sent with */ back?: (conversation: string, text: string, mark?: number) => void; /** …for it never reached the host, and won't */ unsent?: (conversation: string, text: string) => void; /** one taken back had begun before the host heard of it */ begun?: (conversation: string, text: string, theirs?: boolean) => void; /** …or the host is too old to hear of it (`theirs`: taken back on another page) */ old?: (conversation: string, text: string, theirs?: boolean) => void; shared?: Shared } = {}) {}
 
   /** A notification from the host (wire it to the connection's onNotify). */
   notify(method: string, params: unknown) {
@@ -237,11 +250,11 @@ export class HostChats {
   async answer(conversation: string, question: string, text: string, id: string): Promise<{ state: string } | { failed: string }> {
     const no = await this.unsettled(conversation);
     if (no !== null) return { failed: no };
-    const r = await this.client.call("chat.answer", { conversation, question, id, text }), state = (r.result as { state?: string } | undefined)?.state;
+    const r = await this.change(conversation, "chat.answer", { question, id, text }), state = (r.result as { state?: string } | undefined)?.state;
     return state ? { state } : { failed: why(r) };
   }
   /** A question closed without an answer: the agent hears it with its next message. */
-  async dismiss(conversation: string, question: string): Promise<string | null> { const r = await this.client.call("chat.dismiss", { conversation, question }); return r.result ? null : why(r); }
+  async dismiss(conversation: string, question: string): Promise<string | null> { const r = await this.change(conversation, "chat.dismiss", { question }); return r.result ? null : why(r); }
 
   /** What the conversation's agent waits to be allowed, whole, in the order asked. */
   async approvals(conversation: string): Promise<Approval[] | { failed: string }> {
@@ -250,7 +263,7 @@ export class HostChats {
   }
   /** The person's answer to one; done: false when it no longer waits, and nothing was allowed. */
   async decide(conversation: string, approval: string, answer: "once" | "chat" | "no"): Promise<{ done: boolean } | { failed: string }> {
-    const r = await this.client.call("chat.approve", { conversation, approval, answer });
+    const r = await this.change(conversation, "chat.approve", { approval, answer });
     return r.result ? { done: (r.result as { done?: unknown }).done === true } : { failed: why(r) };
   }
 
@@ -344,7 +357,7 @@ export class HostChats {
   /** Send the person's message: it starts a turn, is steered into the running one (steer, when the agent takes it),
    *  or waits for the next. `id`: the message's own id, to send the same message again harmlessly. `turn`: the one it's to
    *  be steered into (default: the one running); it goes into no other, and starts none. */
-  async send(conversation: string, text: string, o: { steer?: boolean; turn?: string; id?: string } = {}): Promise<SendOutcome> {
+  async send(conversation: string, text: string, o: { steer?: boolean; turn?: string; id?: string; mark?: number } = {}): Promise<SendOutcome> {
     const no = await this.unsettled(conversation);
     if (no !== null) return { failed: no, id: o.id ?? this.idFor(conversation, text) };
     const id = o.id ?? this.idFor(conversation, text), had = this.sent.get(id), t = this.convs.get(conversation)?.thread;
@@ -355,13 +368,31 @@ export class HostChats {
       const full = this.full(text);
       if (full) return { failed: full, id };
       if (p) this.forget(p);
-      this.sent.set(id, (p = { conversation, id, text, at: Date.now(), ...(o.steer && (turn || !t) ? { steer: true as const } : {}), ...(turn ? { turn } : {}) }));
+      this.sent.set(id, (p = { conversation, id, text, at: Date.now(), ...(o.steer && (turn || !t) ? { steer: true as const } : {}), ...(turn ? { turn } : {}), ...(o.mark === undefined ? {} : { mark: o.mark }) }));
     }
     // (shown at once; its own event from the host then says where it goes)
     if (this.show(p)) this.on.change?.(conversation);
     p.going = true;
-    const r = await this.client.call("chat.send", { conversation, id, text, ...(o.steer ? { steer: true } : {}), ...(p.turn ? { turn: p.turn } : {}) });
+    delete p.gave;
+    // (one that goes again keeps its place: those sent after it wait for it)
+    const place = (p.place ??= this.order.begin([conversation]));
+    place.way = undefined; place.lost = false;
+    let held = "";
+    const wait = this.order.turn(place, true);
+    if (wait) {
+      const first = this.of(conversation).filter((x) => x.place && x.place.n < place.n);
+      if (!(await wait)) held = "the message before it has no answer yet";
+      // (nor does it go without one before it that was given back meanwhile)
+      else if (first.some((x) => x.gave)) held = "the message before it wasn't sent";
+      // (taken back while it waited, or the host had it after all)
+      if (this.sent.get(id) !== p || p.at === undefined) { p.going = false; return { state: this.entry(p) ? "sent" : "withdrawn", id }; }
+    }
+    if (!held) this.order.gone(place);
+    const r: Reply = held ? { closed: { code: 1006, reason: held }, unsent: true }
+      : await this.client.call("chat.send", { conversation, id, text, ...(o.steer ? { steer: true } : {}), ...(p.turn ? { turn: p.turn } : {}) });
     p.going = false;
+    // (whether it's there isn't known: those after it wait till the host's log has been read)
+    if (!(r.result as { state?: string } | undefined)?.state && (p.doubt || !(r.error || r.unsent))) this.order.missed(place); else this.settled(p);
     const state = (r.result as { state?: string } | undefined)?.state;
     // (settled meanwhile: its event came, though its answer may not have; or it was taken back elsewhere)
     if (this.sent.get(id) !== p) return this.entry(p) ? { state: state ?? "sent", id }
@@ -373,7 +404,7 @@ export class HostChats {
       this.forget(p, "back");
       this.unshow(p);
       // (these are words from the box, whose first sending was taken back elsewhere: a message of their own)
-      return had && had !== p ? this.send(conversation, text, { steer: o.steer, turn: o.turn }) : { state, id };
+      return had && had !== p ? this.send(conversation, text, { steer: o.steer, turn: o.turn, mark: o.mark }) : { state, id };
     }
     if (state) {
       this.landed(p);
@@ -386,7 +417,8 @@ export class HostChats {
       delete p.at;
       this.trim((x) => x.at === undefined && !x.taken);
       this.unshow(p);
-      return { failed: why(r), id };
+      if (r.unsent) p.gave = true;
+      return { failed: held || why(r), id };
     }
     // (it went, or may have, now or before: it stays in sight, in doubt, until the host has said)
     if (!r.unsent) p.doubt = true;
@@ -399,7 +431,7 @@ export class HostChats {
     return { unsure: why(r), id, refused: true };
   }
   private of(conversation: string): Sent[] { return [...this.sent.values()].filter((p) => p.conversation === conversation); }
-  private forget(p: Sent, how?: Fate) { this.sent.delete(p.id); if (how) this.on.shared?.share(p, how); }
+  private forget(p: Sent, how?: Fate) { this.sent.delete(p.id); this.settled(p); if (how) this.on.shared?.share(p, how); }
   /** Of some that would otherwise only add up, the latest are kept. */
   private trim(which: (p: Sent) => unknown) { for (const p of [...this.sent.values()].filter(which).slice(0, -UNSURE_MAX)) this.forget(p); }
   /** Why no other message can be sent now, if it can't. */
@@ -450,11 +482,13 @@ export class HostChats {
       // (one after a message that was given back doesn't go without it)
       else if (x === "back" || (x === "again" && back)) { back = true; this.giveBack(p); }
       else if (x === "again") void this.sendAgain(conversation, p.id);
+      // (nothing more will be known by itself: those after it don't wait for that)
+      else if (read && !p.going && !p.giving) this.settled(p);
     }
   }
   /** Its words are the person's again: on one page only, the first to ask (in the order they were sent). */
   private giveBack(p: Sent) {
-    const give = () => { this.take(p); this.on.unsent?.(p.conversation, p.text); void this.say(p); };
+    const give = () => { p.gave = true; this.take(p); this.on.unsent?.(p.conversation, p.text); void this.say(p); };
     if (!this.on.shared) return give();
     p.giving = true;
     this.given = this.given.then(async () => {
@@ -471,8 +505,8 @@ export class HostChats {
     if (!p) return;
     if (how === "back") { this.unshow(p); this.forget(p); }
     // (its event comes, or came: until then it stays in sight, and isn't sent)
-    else if (how === "there") { if (p.at !== undefined && !p.there) { p.there = true; if (this.client.dated) void this.catchUp(p.conversation); } }
-    else if (!p.taken) { delete p.at; p.doubt = false; p.taken = p.theirs = true; this.unshow(p); if (this.client.dated) void this.say(p); }
+    else if (how === "there") { if (p.at !== undefined && !p.there) { p.there = true; this.settled(p); if (this.client.dated) void this.catchUp(p.conversation); } }
+    else if (!p.taken) { delete p.at; p.doubt = false; p.taken = p.theirs = true; this.settled(p); this.unshow(p); if (this.client.dated) void this.say(p); }
   }
   /** …of each, as the browser's record has it now. (One taken back here that isn't in it, for two pages wrote at once, is
    *  written again.) */
@@ -510,7 +544,7 @@ export class HostChats {
     if (was === "old") this.toldOld(p);
     return { was, text: p.text };
   }
-  private take(p: Sent) { delete p.at; p.doubt = false; p.taken = true; this.on.shared?.share(p, "taken"); this.unshow(p); this.on.back?.(p.conversation, p.text); }
+  private take(p: Sent) { this.settled(p); delete p.at; p.doubt = false; p.taken = true; this.on.shared?.share(p, "taken"); this.unshow(p); this.on.back?.(p.conversation, p.text, p.mark); }
   private toldOld(p: Sent) { p.told = true; this.trim((x) => x.told); }
   /** The host is told that one was taken back, and the person if it turns out otherwise than they know. */
   private async say(p: Sent) {
@@ -546,9 +580,9 @@ export class HostChats {
   idFor(conversation: string, text: string): string { this.hear(); return this.of(conversation).find((p) => p.text === text && p.at === undefined && !p.taken)?.id ?? newId(); }
   /** A message whose fate isn't known, from before the page was loaded again, or sent otherwise (an answer to a question):
    *  in doubt since `at`, or in the box. */
-  unanswered(conversation: string, text: string, id: string, at?: number, steer?: boolean, passed?: boolean, turn?: string) {
+  unanswered(conversation: string, text: string, id: string, at?: number, steer?: boolean, passed?: boolean, turn?: string, mark?: number) {
     if (this.sent.has(id)) return;
-    const p: Sent = { conversation, id, text, ...(at === undefined ? {} : { at, doubt: true }), ...(steer ? { steer: true as const } : {}), ...(turn ? { turn } : {}), ...(passed ? { passed: true as const } : {}) };
+    const p: Sent = { conversation, id, text, ...(at === undefined ? {} : { at, doubt: true }), ...(steer ? { steer: true as const } : {}), ...(turn ? { turn } : {}), ...(passed ? { passed: true as const } : {}), ...(mark === undefined ? {} : { mark }) };
     this.sent.set(id, p);
     this.show(p);
   }
@@ -568,9 +602,9 @@ export class HostChats {
   }
 
   /** A turn whose agent's program couldn't be installed, tried again. (false: it was already, or there's nothing to.) */
-  async retry(conversation: string, turn: string): Promise<boolean | { failed: string }> { const r = await this.client.call("chat.retry", { conversation, turn }), x = r.result as { retried?: unknown } | undefined; return x ? x.retried === true : { failed: why(r) }; }
+  async retry(conversation: string, turn: string): Promise<boolean | { failed: string }> { const r = await this.change(conversation, "chat.retry", { turn }), x = r.result as { retried?: unknown } | undefined; return x ? x.retried === true : { failed: why(r) }; }
   /** Stop. `turn`: the one the person saw running as they pressed (a later one goes on); none: whatever runs. */
-  async interrupt(conversation: string, turn?: string): Promise<string | null> { const r = await this.client.call("chat.interrupt", { conversation, ...(turn ? { turn } : {}) }); return r.result ? null : why(r); }
+  async interrupt(conversation: string, turn?: string): Promise<string | null> { const r = await this.change(conversation, "chat.interrupt", turn ? { turn } : {}); return r.result ? null : why(r); }
 
   /** What a conversation's agent may do is being changed: nothing is sent there till `kept` says it is (null), and one
    *  message is given back when it isn't, `said` or not: it would run under what the person had just changed. */
@@ -600,7 +634,7 @@ export class HostChats {
 
   /** `from`: the mode the person changed it from: not changed if it's another by now. `folder`: "" the usual one. */
   async set(conversation: string, change: { title?: string; model?: string; effort?: string; mode?: string; from?: string; folder?: string; agent?: AgentKind }): Promise<string | null> {
-    const r = await this.client.call("chat.set", { conversation, ...change });
+    const r = await this.change(conversation, "chat.set", change);
     if (!r.result) { if (change.from !== undefined) await this.refresh(); return why(r); }
     // (as the host has it now, though the list doesn't come)
     const now = (r.result as { conversation?: ChatSummary }).conversation;
@@ -612,7 +646,7 @@ export class HostChats {
   }
 
   async remove(conversation: string): Promise<string | null> {
-    const r = await this.client.call("chat.remove", { conversation });
+    const r = await this.change(conversation, "chat.remove", {});
     if (!r.result) return why(r);
     this.close(conversation);
     await this.refresh();

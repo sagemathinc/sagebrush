@@ -9,10 +9,15 @@
 //   - the laptop asleep for longer than a connection lasts, with a chat going on all the while
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-direct-dies.mjs
 import "../own-home.mjs";
-import { readdirSync, readFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { DEFAULTS } from "../../host/src/defaults.ts";
 import { hostPage } from "./host-page-kit.mjs";
 
+// (a turn told to hold goes on while this file is there)
+const HOLD = join(mkdtempSync(join(tmpdir(), "sb-dies-")), "hold");
+process.env.STUB_HOLD = HOLD;
 /** a process and all it started (Linux) */
 function tree(pid) {
   const of = new Map();
@@ -38,9 +43,9 @@ await hostPage("host-direct-dies page", { ms: 100 }, async (K) => {
   ok("HDD-direct", await isDirect(), "direct", [T.direct.size, far.size]);
 
   // ---- a message as each way in use dies: on its way already, or sent just after
-  const die = async (how, meanwhile) => {
-    if (how === "relay cut") { takes(false); if (T.direct.pid) process.kill(T.direct.pid, "SIGKILL"); if (!(await byRelay(20000))) return false; }
-    else { await again(); if (!(await isDirect())) return false; }
+  const die = async (how, meanwhile, ms = 20000) => {
+    if (how === "relay cut") { takes(false); if (T.direct.pid) process.kill(T.direct.pid, "SIGKILL"); if (!(await byRelay(ms))) return false; }
+    else { await again(); if (!(await isDirect(ms))) return false; }
     await sleep(500);
     const pid = T.direct.pid, after = await meanwhile();
     if (how === "relay cut" || how === "both") far.cut();
@@ -71,15 +76,39 @@ await hostPage("host-direct-dies page", { ms: 100 }, async (K) => {
   ok("HDD-notes", notes().join() === sent.join() && (await shown()).join() === sent.join(), "each message arrived once, in order, and is in the chat once", { host: notes(), chat: await shown(), back, box: await ev(`document.querySelector("#editor").innerText`), told: await ev(`window.told`) });
   ok("HDD-notes-back", back.every((x) => !x.atHost), "one that came back to the box wasn't at the host", back);
 
+  // ---- guidance for a turn, lost with the way it went, the turn over by then; and a message sent after it, which waits for
+  //      it: both are in the box again, in the order they were sent, and that's said
+  {
+    writeFileSync(HOLD, "hold this"); await again();
+    const up = await isDirect(), pid = T.direct.pid;
+    await K.say("hold this one.");
+    const runs = await wait(() => said(H, id).includes("hold this one."), 10000);
+    await sleep(1500);
+    process.kill(pid, "SIGSTOP");
+    await ev(`(window.told = [], true)`);
+    await K.say("guide a.");
+    rmSync(HOLD);
+    const moved = await wait(() => far.size > 0, 10000);
+    await K.seen(`document.querySelector("#log").innerText.includes("stub reply to: hold this one.")`, 10000);
+    await K.say("then b.");
+    const boxed = await K.seen(`/^guide a\\.\\s+then b\\.$/.test(document.querySelector("#editor").innerText.trim())`, 15000);
+    process.kill(pid, "SIGKILL");
+    ok("HDD-box-order", up && runs && moved && boxed && !said(H, id).some((x) => /guide a|then b/.test(x)) && (await ev(`window.told.length`)) > 0, "guidance lost with the way, and the message after it: both back in the box, in order", { up, moved, box: await ev(`document.querySelector("#editor").innerText`), host: said(H, id).slice(-3), told: await ev(`window.told`) });
+    await K.say("");
+    ok("HDD-box-sent", await wait(() => said(H, id).some((x) => /^guide a\.\s+then b\.$/.test(x)), 10000), "…and they go together", said(H, id).slice(-3));
+    await wait(() => T.direct.size === 0, 10000);
+  }
+
   // ---- messages one after another, faster than anybody writes: what was guidance for a turn that ended as the way died is
   //      in the box again (host-agents.ts), and may go with a later one; every one is somewhere, once
   let typing = true, n = 0;
   const writing = (async () => { while (typing) { await K.say(`fast ${++n}.`); await sleep(100); } })();
   let died = 0;
-  for (const how of ["killed", "silent", "relay cut"]) if (await die(how, async () => {})) died++;
+  for (const how of ["killed", "silent", "relay cut"]) if (await die(how, async () => {}, 60000)) died++;
   await sleep(3000);
   typing = false; await writing;
-  const all = async () => [...said(H, id), await ev(`document.querySelector("#editor").innerText`)].flatMap((x) => [...x.matchAll(/fast (\d+)\./g)].map((m) => Number(m[1])));
+  const numbers = (x) => [...x.matchAll(/fast (\d+)\./g)].map((m) => Number(m[1]));
+  const all = async () => [...said(H, id), await ev(`document.querySelector("#editor").innerText`)].flatMap(numbers);
   // (all there, and still so a second later: what was in the box may just have gone, and is in neither till the host has it)
   let every = [];
   for (const t = Date.now(); Date.now() - t < 30000; ) {
@@ -89,18 +118,11 @@ await hostPage("host-direct-dies page", { ms: 100 }, async (K) => {
     if (there && every.length === n) break;
   }
   ok("HDD-fast", died === 3 && every.join() === Array.from({ length: n }, (_, i) => i + 1).join() && n > 20, "sent as fast as can be while the ways die: none is lost, and none is there twice", { died, n, got: every.length, lost: Array.from({ length: n }, (_, i) => i + 1).filter((x) => !every.includes(x)), twice: every.filter((x, i) => every[i - 1] === x) });
-  // (what is in the box again there would go with a later message: taken out, also when the box isn't being edited)
-  const box = `document.querySelector("#editor").innerText.trim()`;
-  for (let i = 0; i < 20 && (await ev(box)); i++) {
-    if (!(await ev(`!!document.querySelector("#editor textarea")`))) {
-      const [x, y] = await ev(`(() => { const r = document.querySelector("#editor .mb-block").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
-      for (const type of ["mousePressed", "mouseReleased"]) await K.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
-      await K.seen(`!!document.querySelector("#editor textarea")`, 5000);
-    }
-    await ev(`(() => { const t = document.querySelector("#editor textarea"); t?.focus(); t?.select(); document.execCommand("delete"); return true; })()`);
-    await sleep(200);
-  }
-  ok("HDD-box", (await ev(box)) === "", "(the box is empty for what follows)", await ev(box));
+  // (what is in the box again goes now. All as they came, not sorted)
+  const box = `document.querySelector("#editor").innerText.trim()`, came = () => said(H, id).flatMap(numbers), left = numbers(await ev(box)).length;
+  if (left) await K.say("");
+  await wait(() => came().length === n, 20000);
+  ok("HDD-fast-order", came().join() === Array.from({ length: n }, (_, i) => i + 1).join() && (await ev(box)) === "", "…and the host gets them in the order they were sent, what was in the box again too", { left, came: came(), box: await ev(box) });
 
   // ---- the relay gone, the direct way up; then the reverse; then neither
   await again();
