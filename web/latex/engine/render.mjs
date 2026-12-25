@@ -713,7 +713,7 @@ class Renderer {
             if (nm === "par") break;
             if (nm === "nocite") { const [a, j] = this.arg(nodes, i); this.cited(null, this.str(a)); i = j; break; }
             if (/^(?:advance|multiply|divide)$/.test(nm)) { while (this.isSp(nodes[i + 1])) i++; if (this.csName(nodes[i + 1])) i++; break; }   // (a length changed in a formula: no part of it)
-            if (nm === "footnotemark") { const [o, j] = this.opt(nodes, i); s += "{}^{" + (o ? this.mathStr(o) : (this.ctr.footnote = step(this.ctr.footnote))) + "}"; i = j; break; }
+            if (nm === "footnotemark") { const [o, j] = this.opt(nodes, i); s += "\\text{$^{" + (o ? this.mathStr(o) : (this.ctr.footnote = step(this.ctr.footnote))) + "}$}"; i = j; break; }
             if (nm === "\r" || nm === "\t") { s += "\\ "; break; }   // (\<return>, \<tab>: control spaces, as in text)
             if (this.opCites && Object.hasOwn(this.opCites, nm)) for (const k of this.opCites[nm]) this.cited(null, k);
             s += "\\" + nm + (/^[A-Za-z@]+$/.test(nm) ? " " : "");
@@ -725,6 +725,9 @@ class Renderer {
         case "g": s += "{" + this.mathStr(n.kids, row) + "}"; break;
         case "e": {
           if (KATEX_ENVS.has(n.env)) { s += "\\begin{" + n.env + "}" + this.mathStr(n.kids, row) + "\\end{" + n.env + "}"; break; }
+          // (a tabular in a formula: as written, for the math fix-ups' chunk to make an array of text cells (mathfix.mjs);
+          //  without it, KaTeX's error, which asks for the chunk)
+          if (/^tabular[*x]?$/.test(n.env)) { s += "\\begin{" + n.env + "}" + this.mathStr(n.kids) + "\\end{" + n.env + "}"; break; }
           // (an environment from a package the preview doesn't draw, psmatrix's or tikzcd's (not one the document defines
           //  under that name): a mark in the formula's source, so that the formula it is in becomes its placeholder,
           //  math() below, and no other)
