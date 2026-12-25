@@ -22,7 +22,8 @@ const D = DEFAULTS.relay, MiB = 2 ** 20, READS = { reads: 1 };
   ok(ask(k.flow, 5000, L, 0) === null, "one on its way: no other");
   ok(answered(k.flow, k2.text) === null && answered(k.flow, k.text + " ") === null && answered({ read: 0 }, k.text) === null && answered(k.flow, undefined) === null, "only the text it waits for is an answer");
   ok(JSON.stringify(answered(k.flow, k.text)) === '{"read":150}', "the answer: what was sent before the mark is read");
-  ok(dueAt(k.flow, 200, L) === null && dueAt(k.flow, 201, L) === 2500, "given up after stalledMs and the time those bytes take on the slowest line", dueAt(k.flow, 201, L));
+  ok(dueAt(k.flow, 200, L) === null, "no more than stalledBytes unproven: it may stay, though it doesn't answer");
+  ok(dueAt(k.flow, 201, L) === 2500, "more: given up after stalledMs and the time those bytes take on the slowest line", dueAt(k.flow, 201, L));
   ok(dueAt({ read: 500 }, 900, L) === null, "no mark on its way: nothing is due");
 }
 {
@@ -53,7 +54,7 @@ async function hostAt(L) {
     slow: async (rate, client, host) => { const c = await slowLine(L.port, `/v1/connect?host=${id}`, JSON.stringify({ t: "connect", token: "c".repeat(32), ...client }), { rate }); const texts = []; c.onText = (t) => texts.push(t); return { c, texts, hs: await taken(host) }; },
   };
 }
-/** Sends `bytes` in the channel's pieces, never more than the relay said on the way, as an end does; the most it had there */
+/** Sends `bytes` in the channel's pieces, as an end does: no more while what the relay said is on the way (so a frame may go past it); the most it had there */
 async function paced(hs, bytes) {
   let sent = 0, read = 0, max = 0, most = 0;
   while (sent < bytes || read < bytes - D.markBytes) {
@@ -74,7 +75,7 @@ await Promise.all([
     let waited = 0; const look = setInterval(() => { waited = Math.max(waited, L.stats().waiting); }, 20);
     const r = await paced(p.hs, 16 * MiB); clearInterval(look);
     ok(r.sent >= 16 * MiB && await until(() => p.c.bytes === r.sent, 10_000), "a message of 16 MiB, sent within the window, reaches a slow reader whole", { ...r, bytes: p.c.bytes });
-    ok(r.most <= D.windowBytes + 60_000 && waited <= D.windowBytes + 65_536, "…never more than the window on its way", { most: r.most, waited });
+    ok(r.most < D.windowBytes + 60_000 && waited <= D.windowBytes + 65_536, "…never more than the window and a part of a frame on its way", { most: r.most, waited });
     ok(texts[0] === JSON.stringify({ t: "read", n: 0, max: D.windowBytes }), "both are told the window when the pipe opens", texts[0]);
     p.c.end(); H.h.c.close();
   })(),

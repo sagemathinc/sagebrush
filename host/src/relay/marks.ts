@@ -5,8 +5,8 @@
 // on to an end that takes part: so a text frame such an end gets is always the relay's.
 //   relay to an end that reads:  {"t":"mark","v":"<random>"}, and the end's answer: the same text. One at a time.
 //   relay to a sender, when both ends take part:  {"t":"read","n":N,"max":M}: of what it sent since the pipe opened
-//   (after its connect or accept), N bytes are read, and it keeps at most M more on the way. The newest one holds. The
-//   first says N 0, when the pipe opens: without it a sender doesn't pace itself.
+//   (after its connect or accept), N bytes are read, and it sends nothing more while M or more are on the way (so the last
+//   frame may go past M). The newest one holds. The first says N 0, when the pipe opens: without it a sender doesn't pace itself.
 // All the pipes to one host share what a relay holds for it (`total`), so M is a share: half of the total is given out
 // (windowOf), and the other half is room for the least window and one frame more each way of every pipe there may be. So
 // senders that keep to their windows never reach the total, whose limit ends a pipe.
@@ -55,7 +55,8 @@ export function windowOf(others: { f: Flow; sent: number }[], pipes: number, tot
   return Math.floor(Math.max(L.leastWindowBytes, Math.min(share(pipes, total, L), left)));
 }
 
-/** When the end is given up if its answer hasn't come, or null: too little is unproven, and its sender doesn't wait for it.
- *  It has stalledMs, and the time what's before the mark takes on the slowest line there is room for. */
+/** When the end is given up if its answer hasn't come, or null: no more than stalledBytes is unproven, so little that it may
+ *  stay (a laptop that sleeps), as on a socket that says what waits, and its sender doesn't wait for it. It has stalledMs,
+ *  and the time what's before the mark takes on the slowest line there is room for. */
 export const dueAt = (f: Flow, sent: number, L: Limits): number | null =>
   f.mark && (sent - f.read > L.stalledBytes || sent >= (f.may ?? Infinity)) ? f.mark.at + L.stalledMs + ((f.mark.to - f.read) * 1000) / L.slowestBytesPerS : null;
