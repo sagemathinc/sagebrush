@@ -13,6 +13,8 @@
 // other site can show it in a frame and steer its clicks (its Allow, and
 // "Remember this agent").  The pages made to be embedded have policies of
 // their own: framePolicy below, and the cloud's LTI pages.
+import { LINUX_ORIGINS } from "./linux-origins.mts";
+
 /**
  * The secure WebSocket origins a page may open a machine's channel to (Dec 12 GPU path): a machine's ways in are
  * host-signed wss URLs, verified against the host's certificate before use, and the channel is Noise to the host key
@@ -24,11 +26,11 @@ export const MACHINE_WAYS = Object.freeze(["wss://*.proxy.runpod.net", "wss://*.
 /**
  * The Linux origins the Agents page may frame: /linux/frame there runs Claude and Codex in the browser in Linux in a tab
  * (launch gate O1, #16718: never on the app origin; web/agents/page/linux-frame.ts, web/workspace/linux-origin.ts).
- * Exact origins, never a pattern. One build serves DEV and PROD, so PROD's /agents/ policy names it too; PROD's page
- * never makes the frame (linux-origin.ts maps only DEV's origin), and the frame's own frame-ancestors admits only DEV's
- * app origin, so it can't render under any other.
+ * Exact origins, never a pattern. One build serves DEV and PROD, so each one's /agents/ policy names both; a page makes
+ * the frame of its own deployment's only (linux-origin.ts), and each frame's own frame-ancestors admits only its own app
+ * origin, so it can't render under the other.
  */
-export const LINUX_FRAME_ORIGINS = Object.freeze(["https://linux-dev.sagebrush.space"]);
+export const LINUX_FRAME_ORIGINS = Object.freeze([LINUX_ORIGINS.dev.linux, LINUX_ORIGINS.prod.linux]);
 export function machinePagePolicy(scriptHashes: string[] = [], frameAncestors: "'self'" | "'none'" = "'self'"): string {
   return pagePolicy(scriptHashes, frameAncestors).replace(/(^|; )connect-src ([^;]*)/, (_m, at: string, sources: string) => `${at}connect-src ${sources} ${MACHINE_WAYS.join(" ")}`);
 }

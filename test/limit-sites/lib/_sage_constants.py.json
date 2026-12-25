@@ -1,0 +1,112 @@
+{
+ "lib/_sage_constants.py ::  :: \"arctan\", \"arccot\", \"arcsinh\", \"arccsch\", \"erf\", \"erfc\", \"floor\", \"ceil\", \"max\", \"min\", #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ },
+ "lib/_sage_constants.py ::  :: _BASIC = frozenset((\"log\", \"exp\", \"sqrt\", \"abs\", \"max\", \"min\", \"conjugate\", \"real_part\", \"imag_part\", \"arg\", \"arctan2\")) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ },
+ "lib/_sage_constants.py ::  :: _ERRORS = (TypeError, ValueError, ArithmeticError, NotImplementedError, LookupError, AttributeError, RecursionError, ImportError) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ },
+ "lib/_sage_constants.py ::  :: _FUNCTIONS = frozenset((\"log\", \"exp\", \"sqrt\", \"floor\", \"ceil\", \"abs\", \"sgn\", \"sign\", \"heaviside\", \"max\", \"min\", \"conjugate\", #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ },
+ "lib/_sage_constants.py ::  :: _INTEGRAL = frozenset(\"fun:\" + t for t in \"abs max min factorial binomial real_part conjugate\".split()) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ },
+ "lib/_sage_constants.py ::  :: _STEPS = frozenset(\"fun:\" + t for t in (\"floor\", \"ceil\", \"sgn\", \"sign\", \"heaviside\", \"abs\", \"max\", \"min\", \"conjugate\", \"real_part\", \"imag_part\")) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "names of functions; not a limit"
+ },
+ "lib/_sage_constants.py :: _Reader.__init__ :: self.limit = _WORK #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ },
+ "lib/_sage_constants.py :: _Reader._limits :: b, k = self._limits(_fun(\"sech\" if t == \"fun:cosh\" else \"csch\", ops[0].operands()[0]), prec), -k #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ },
+ "lib/_sage_constants.py :: _Reader._limits :: def _limits(self, e, prec): #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ },
+ "lib/_sage_constants.py :: _Reader.bounds :: bounded by their limit, as an open end.\"\"\" #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ },
+ "lib/_sage_constants.py :: _Reader.bounds :: functions that come within 2^-prec of a limit without reaching it are #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ },
+ "lib/_sage_constants.py :: _Reader.bounds :: t = self.limits(e, prec) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ },
+ "lib/_sage_constants.py :: _Reader.bounds :: t = self.limits(e, prec) #1": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ },
+ "lib/_sage_constants.py :: _Reader.limits :: def limits(self, e, prec): #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ },
+ "lib/_sage_constants.py :: _Reader.limits :: key = e._s, prec, \"limits\" #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ },
+ "lib/_sage_constants.py :: _Reader.limits :: self.signs[key] = self._limits(e, prec) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ },
+ "lib/_sage_constants.py :: _Reader.part :: limit, self.limit = self.limit, self.work + (self.limit - self.work) // 4 #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ },
+ "lib/_sage_constants.py :: _Reader.part :: self.limit = limit #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ },
+ "lib/_sage_constants.py :: _Reader.spend :: if self.work > self.limit: #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ },
+ "lib/_sage_constants.py :: _check_ends :: raise ArithmeticError(\"the argument's error is too large\") #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ },
+ "lib/_sage_constants.py :: _check_ends :: raise ArithmeticError(\"the argument's error is too large\") #1": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ },
+ "lib/_sage_constants.py :: _log_ratio_integer :: q = t.limit_denominator(bits(b)) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ }
+}

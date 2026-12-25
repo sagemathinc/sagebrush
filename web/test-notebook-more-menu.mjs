@@ -45,16 +45,14 @@ try {
     await send("Page.navigate", { url: `http://127.0.0.1:${port}/${query}` });
     await until("document.querySelector('#status')?.textContent.startsWith('ready')", 60_000);
   };
-  // (the terminal on your computer offered as the page offers it: the peers answer, here stubbed, says the account can
-  // use it, asked at this first ⋯ open)
   const showEverything = () => ev(`(async () => {
     for (const id of ["installbtn", "moreagent", "termendbtn"]) document.getElementById(id).hidden = false;
-    const f = window.fetch;
-    window.fetch = (u, o) => String(u).includes("/api/remote/v1/peers") ? Promise.resolve(new Response('{"peers":[],"available":true}', { headers: { "content-type": "application/json" } })) : f(u, o);
+    // (End terminal session as an open Terminal offers it: kept shown when the page looks whether one is open)
+    const end = document.getElementById("termendbtn");
+    Object.defineProperty(end, "hidden", { configurable: true, get: () => false, set() {} });
+    dispatchEvent(new Event("sb-term-place"));
     document.getElementById("morebtn").click();
-    for (let i = 0; i < 100 && document.getElementById("rtermbtn").hidden; i++) await new Promise((r) => setTimeout(r, 20));
-    window.fetch = f;
-    return !document.getElementById("moremenu").hidden && !document.getElementById("rtermbtn").hidden;
+    return !document.getElementById("moremenu").hidden;
   })()`);
 
   await send("Page.enable");
@@ -84,8 +82,8 @@ try {
   ok(desktop.top >= 0 && desktop.bottom <= desktop.h && desktop.scroll <= desktop.client + 1, `at 800x600 the complete compact menu fits without scrolling (${JSON.stringify(desktop)})`);
   ok(await ev(`(() => {
     const g = document.querySelector('button[data-group="terminal"]');
-    return !g.hidden && g.textContent === "Terminal ▸" && JSON.stringify([...g.nextElementSibling.children].map((x) => x.id)) === JSON.stringify(["termbtn", "termendbtn", "rtermbtn"]);
-  })()`), "Terminal is a three-row group when another Terminal action is offered");
+    return !g.hidden && g.textContent === "Terminal ▸" && JSON.stringify([...g.nextElementSibling.children].map((x) => x.id)) === JSON.stringify(["termbtn", "termendbtn"]);
+  })()`), "Terminal is a two-row group when End is offered");
 
   // These are real CDP key events.  Right enters a group, Left leaves and
   // closes it, and Escape closes the whole menu and returns to its button.
@@ -141,14 +139,28 @@ try {
   // With no secondary action, the group disappears and Terminal is the plain
   // top-level row again.
   const ungroupedTerminal = await ev(`(() => {
-    const e = document.getElementById("termendbtn"), r = document.getElementById("rtermbtn"), g = document.querySelector('button[data-group="terminal"]');
-    e.hidden = true; r.hidden = false; dispatchEvent(new Event("sb-term-place")); g.click();
-    r.hidden = true; dispatchEvent(new Event("sb-term-place"));
+    const e = document.getElementById("termendbtn"), g = document.querySelector('button[data-group="terminal"]');
+    g.click();
+    delete e.hidden; dispatchEvent(new Event("sb-term-place"));
     return { plain: g.hidden && document.getElementById("termbtn").parentElement.id === "moremenu",
       closed: g.getAttribute("aria-expanded") === "false" && g.nextElementSibling.hidden };
   })()`);
   ok(ungroupedTerminal.plain, "ending the only secondary Terminal action restores its plain row");
   ok(ungroupedTerminal.closed, "ungrouping Terminal leaves its group closed");
+
+  // Where code runs: this browser, and About, which says where one's own computers are.  Loading the page and opening
+  // both menus asks our server nothing about computers, and the older ways to one are gone.
+  await ev(`document.getElementById("runsinbtn").click(), true`);
+  const runs = await ev(`(() => {
+    const m = document.getElementById("runsinmenu");
+    return { open: !m.hidden, rows: [...m.querySelectorAll("button, a, .note")].map((x) => x.textContent) };
+  })()`);
+  ok(runs.open && JSON.stringify(runs.rows) === JSON.stringify(["Browser", "About…"]), `the menu of where code runs: Browser and About (${JSON.stringify(runs)})`);
+  await ev(`document.querySelector("#runsinmenu > button:last-of-type").click(), true`);
+  const about = await ev(`(() => { const d = document.getElementById("runsdlg"), p = document.getElementById("runsdlghosts"); return { open: d.open, text: p.textContent, href: p.querySelector("a").getAttribute("href"), all: d.textContent }; })()`);
+  ok(about.open && about.text === "Your own computers are hosts now: add one, and open its notebooks, on the Agents page ↗." && about.href === "/agents/" && !/sagebrush remote/.test(about.all), `About says where one's own computers are now (${JSON.stringify(about.text)})`);
+  await ev(`document.getElementById("runsdlg").close(), true`);
+  ok(await ev(`document.getElementById("rtermbtn") === null && !performance.getEntriesByType("resource").some((e) => e.name.includes("/api/remote/"))`), "no terminal on a connected computer in the menu, and nothing asked of /api/remote");
 
   // The phone sheet bounds its height; every top-level and child row can be
   // focused and scrolled wholly into the sheet.

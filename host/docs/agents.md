@@ -31,6 +31,23 @@ as the page sees them, the MCP tools and the subscription pool come in the next 
 The host reads `auth status` / `login status` to know whether an account is signed in. A yes is cached for 10
 minutes and a no for 5 seconds, so a fresh sign-in shows at once.
 
+## What an agent may do
+
+Each conversation's agent has a mode, its program's own (`src/agents/modes.ts`): Claude Code's permission modes, or
+Codex's sandbox and approvals. The default does everything without asking. The program is what holds to its mode; the
+host only passes it on, and shows the person what the program asks.
+
+- **On any other mode it works in a folder of its own** (`src/agents/folder.ts`), never the home folder or one that holds
+  the host's files: the one the person chose for the conversation, else the host's `--work` folder if that will do, else
+  `~/sagebrush-agents`. It's looked at anew at each start; one that won't do starts nothing.
+- **Codex's sandbox is as the mode's words say**, whatever `~/.codex/config.toml` adds: no network for its commands, and
+  no other folder to change files in. If Codex says it runs a thread otherwise, nothing is run.
+- **A mode is the program's it was chosen for.** On another program, a conversation held back gets one that asks, also
+  after an open model in between, till the person chooses; back on its own, it has that mode again. A client that makes a
+  new chat on an open model after a mode was chosen for it sets the mode first, on its agent, and then the open model.
+- **A host put back to a version from before modes** leaves such a conversation closed, and its log says to upgrade: its
+  `meta.json` is version 2. The others open as ever.
+
 ## Turns
 
 A driver turns the program's output into the page's turn events (`src/agents/turn.ts`):
@@ -39,7 +56,8 @@ A driver turns the program's output into the page's turn events (`src/agents/tur
 - `thinking_delta`;
 - `tool_call_started` and `tool_call_finished` (`src/agents/tools.ts` puts a call in words);
 - `turn_usage`;
-- `artifact` (a file the agent wrote in its folder, shown beside the chat);
+- `artifact` (a file the agent wrote in its folder, shown beside the chat: `path` in the host's working folder, or `file`,
+  its whole path, in a folder chosen for the conversation that isn't in that one);
 - `turn_error` and `turn_finished`.
 
 **Streaming (Claude Code):** its partial messages are sent in batches as revision 1 of a text block. The whole
@@ -115,7 +133,9 @@ thread, and the turn says why.
 **The host keeps a copy of both** (Claude Code's transcript and Codex's rollout). It puts the copy back where the
 program looks for it when that copy is newer, for example a new account or a new host restoring the conversation. For
 a working folder longer than Claude Code keeps in a project folder's name, that name ends in a hash of Claude Code's
-own; the host notes it beside its copy (`<copy>.project`), so a new account's transcript goes to the same place.
+own; the host notes it beside its copy (`<copy>.project`), so a new account's transcript goes to the same place. Claude
+Code also looks for a session by the folder it runs in, so a conversation that goes on in another folder has its newest
+transcript put there first.
 
 ## What other users can see
 

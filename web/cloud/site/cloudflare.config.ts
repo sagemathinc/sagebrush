@@ -165,7 +165,7 @@ export default defineConfig({
               HOST_RELAY_ACCOUNTS: bindings.text("5e5e5e5e-00d5-4e5e-8e5e-5e5e5e5e5ed5,789c0bf5-f63c-4b9f-981b-5965921775ad"),
               // (who may see /admin (src/admin/server.ts isAdmin): this deployment's own list of Sagebrush account ids,
               // reviewed here, never a secret; no call to any other service.  The owner's account on DEV, as above.
-              // Production binds none yet, so its /admin admits nobody until its own list is added here)
+              // Production has its own list, below)
               ADMIN_ACCOUNTS: bindings.text("789c0bf5-f63c-4b9f-981b-5965921775ad"),
               // the network relay for Linux in a tab (relay-dev.sagebrush.cloud; src/relay-token.ts mints its tokens):
               // RELAY_HMAC, the relay's key, a secret set by hand from the relay's own copy (never in the deploy's
@@ -234,6 +234,8 @@ export default defineConfig({
               REMOTE_PREAUTH: bindings.rateLimit({ namespace: "4206", simple: { limit: 60, period: 60 } }),
               REMOTE_CHAL_KEY: bindings.secret(),
               REMOTE_ACCOUNTS: bindings.text("bbaac085-3804-4b8e-afed-8301b200fd1f"),
+              // (who may see /admin, as DEV's: the owner's account on production, the one above, and nobody else)
+              ADMIN_ACCOUNTS: bindings.text("bbaac085-3804-4b8e-afed-8301b200fd1f"),
               // the hosted relay for Sagebrush hosts (web/cloud/hostrelay): production's own objects, and DEV's two per-IP
               // limits in namespaces of their own (42xx, never DEV's).  Who may use it: the accounts in
               // HOST_RELAY_ACCOUNTS_PRIVATE, comma-separated ids, a secret set by hand, never in a file here (empty: nobody);

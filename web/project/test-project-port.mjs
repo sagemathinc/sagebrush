@@ -340,6 +340,19 @@ function session(opts = {}) {
   ok(t.fs.get("/course/hw1/late.txt") === undefined, "(a write isn't pushed before its idle time)");
   await ck.advance(1);
   ok(dec(t.fs.get("/course/hw1/late.txt") ?? new Uint8Array()) === "later", "a write is pushed after its idle time, without a settle");
+  // (the idle time a page has, its own not given: a second. A file opened, and written only a moment later, isn't in the
+  // project empty meanwhile)
+  const ck1 = fakeClock(), d = session(clocked(ck1, { pushMs: undefined })), slow = "/course/hw1/slow.csv", there = () => (d.fs.get(slow) ? dec(d.fs.get(slow)) : null);
+  d.fs.addFolder("/course/hw1");
+  const o = await d.req("openw", { path: slow, create: true, trunc: true, excl: false });
+  await ck1.advance(304);
+  const opened = there();
+  const w1 = await d.req("write", { path: slow, fid: o.fid, mode: "at", rev: o.rev, pos: 0 }, enc("1,2\n"));
+  await ck1.advance(999);
+  const early = there();
+  await ck1.advance(1);
+  ok(!o.error && !w1.error && opened === null && early === null && there() === "1,2\n" && d.fs.calls.create === 1 && !d.fs.calls.writeIfUnchanged,
+    `by default a second after the last write: a file written 304 ms after it was opened gets there whole, by one create (${JSON.stringify([opened, early, there(), d.fs.calls])})`);
 }
 
 // ---- a change elsewhere is never overwritten

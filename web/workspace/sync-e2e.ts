@@ -24,7 +24,7 @@ export type E2EStart =
 /** What the page's E2E chunk gives (e2e-start.ts). */
 export type E2EChunk = typeof import("./e2e-start");
 
-export const NO_DEVICE = "This account's sync is end-to-end encrypted. To sync here, set up this browser from another of your devices (Sync panel).";
+export const NO_DEVICE = "This account's sync is end-to-end encrypted. To sync here, set up this browser from another of your devices or with your recovery code (Sync panel).";
 export const UPDATE_NEEDED = "This page can't read your account's encryption keys: a newer version of Sagebrush may have changed them. Reload the page, or update Sagebrush, to keep syncing here. If this message stays, tell us.";
 export const FORKED = "This browser was shown a different history of your account's keys than before, so it stopped syncing to keep your files safe. Reset this device to set it up again.";
 export const UNREADABLE = "Sync couldn't check your account's end-to-end keys; it will try again.";
@@ -102,7 +102,7 @@ export async function e2eStart({
     const kit = { sealOps: m.sealOps, sopsItem: m.sopsItem, envHashOf: m.envHashOf, verifyRow: m.verifyRow, PULL_START: m.PULL_START, SealedHalt: m.SealedHalt, sealFile: m.sealFile, openFile: m.openFile, sealedSize: m.sealedSize };
     // (this device's approvals of new browsers that reached their append before a reload: finished in the background)
     void keys.resumeEnrollments?.().catch(() => {});
-    return { kind: "sealed", e2e: { keys, kit }, recoveryUnconfirmed: keys.recoveryUnconfirmed };
+    return { kind: "sealed", e2e: { keys, kit, docCek: { mint: m.mintDocCek, unwrap: m.unwrapDocCek } }, recoveryUnconfirmed: keys.recoveryUnconfirmed };
   } catch (e) {
     const code = (e as { code?: string })?.code;
     if (code === "wrong_account") return { kind: "blocked", reason: WRONG_ACCOUNT, retry: false };
