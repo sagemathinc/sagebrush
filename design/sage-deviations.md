@@ -510,6 +510,35 @@ unchanged answers without a certificate.
 | `log(2)*log(3)` | False | False | Nonlinear product of logs |
 | `log(1+sqrt(2))-10^100*log(1+sqrt(3))` | False | False | Power exceeds the memory budget |
 
+## More zeros than Sage finds, substitution, modular powers and sigma(n, -k)
+
+An expression with a floating-point number is tested with the exact rational that number is, and logarithms of products
+of rationals and their real powers are expanded over the logarithms of pairwise coprime integers, taken as independent
+variables. An identity in the variables holds at the logarithms, so each True is proved. `solve` with
+`explicit_solutions=True` leaves out what stays unsolved; where Sagebrush solves more than Sage, those solutions stay,
+and so does the condition a solution holds under. In relations a number is compared by its exact value: 0.1 is not 1/10 there. A power and its reciprocal are one
+expression here however they are written, so a rule for `x^(1 - y)` also applies to `x^(y - 1)`. `sigma(n, -k)` is exact;
+one whose fraction would take more than 1/256 of the memory figure (16 MB of 4 GB) is refused before it is formed.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `(sin(x^0.5) - sin(sqrt(x))).is_zero()` | False | True |
+| `(log(10)^3 - (log(2) + log(5))^3).is_zero()` | False | True |
+| `solve(sin(x) == cos(x), x, explicit_solutions=True)` | `[]` | `[x == pi*z1 + 1/4*pi]` |
+| `sigma(6, -1)` | AttributeError | 2 |
+| `bool(log(6) <= log(2) + log(3))` | False | True |
+| `(x + y).subs({x: 1}, x=1)`, one value given twice | ValueError | `y + 1` |
+| `solve([x*y == 1, y == z], x, y, explicit_solutions=True)` | `[[x == (1/z), y == z]]` | the same with `z != 0` |
+| `(x == 0.1) == (x == 1/10)` | True | False |
+| `(x^(y - 1)).subs({x^(1 - y): 5})` | `x^(y - 1)` | 1/5 |
+| `SR(oo)^(1 - sqrt(2))` | ValueError | 0 |
+| `euler_phi(7/2)` | PariError | TypeError |
+| `sigma(6, -10^12)` | AttributeError | MemoryError, before any work |
+
+Pinned by the doctests of `is_zero`, `subs`, `solve` and `_side_key` in `lib/_sage_expr.py`, by the Rust
+test `powers_of_infinities` in `engine/sym/src/expr.rs` and by the doctests of `sigma` and
+`euler_phi` in `lib/sage_all.py`.
+
 ## The parent of an empty sum
 
 `parent(sum([]))` is `Integer Ring` in Sagebrush and `<class 'int'>` in Sage 10.10. Python's `sum` starts at its own
@@ -1114,6 +1143,22 @@ In one cyclotomic field Sage 10.10 answers `False` to every `<` and `True` to ev
 $v=\cos(\pi/4)$ and $u=v+\frac12$ in `CyclotomicField(8)` both `v > u` and `u > v` hold. Sagebrush compares real elements by
 their value under the field's embedding, $\zeta_n=e^{2\pi i/n}$, and the others by real part, then imaginary part, as `QQbar`
 does. Pinned by `sage-tests/test_nf_embeddings_order.sage`, whose deviations file lists the rows.
+
+## Ideals of polynomials over a ring of polynomials
+
+`A.<s> = QQ[]; B.<x,y> = A[]`: the coefficients are polynomials in `s`, and `s` is no unit. Sage 10.10 computes no Groebner
+basis over `A`, and its membership test answers `False` where it cannot decide. Sagebrush decides membership and equality in
+`QQ[x, y, s]`, the same ring.
+
+| Input | Sage 10.10 | Sagebrush | Reason |
+| --- | --- | --- | --- |
+| `x in B.ideal(x, y)` | `False` | `True` | `x` is a generator. |
+| `s*x*y in B.ideal(s*x)` | `False` | `True` | It is `y` times the generator. |
+| `x in B.ideal(s*x)` | `False` | `False` | `1/s` is not in `A`. |
+| `B.ideal(x) == B.ideal(2*x)` | `TypeError` | `True` | 2 is a unit. |
+| `B.ideal(x) == B.ideal(s*x)` | `TypeError` | `False` | `s` is not. |
+
+Pinned by `test/sage-deviations.test.ts`.
 
 ## Series whose coefficients are series
 

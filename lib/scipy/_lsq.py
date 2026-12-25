@@ -655,7 +655,7 @@ def project(J, f, m):
         # and at most one in the appended rows, whose RHS is zero.
         if m < n or np.any(J[:n] != np.diag(np.diag(J[:n]))) or np.any(J[n:m]):
             _unsupported("least_squares method='trf' with coupled Jacobian (gesdd)")
-        from numpy.random import _mvn_diagonal
+        from numpy._random_more import _mvn_diagonal
         h, tau = np.linalg.qr(J, mode='raw')
         beta = np.diag(h)
         # Reuse the runtime's dgesdd ordering, including ties.

@@ -23,12 +23,15 @@ export interface AccountEpochs {
   chain(refresh?: boolean): Promise<{ readonly head: string; readonly currentEpoch: number }>;
   epochKeys(n: number): Promise<EpochKeys | null>;
 }
+/** What makes and opens a document's key under an epoch's: the ones of the module that made the epoch's keys, as another
+ * copy of it (the page has one beside the E2E chunk's) doesn't know them as made by deriveEpochKeys. */
+export interface DocCek { mint: typeof mintDocCek; unwrap: typeof unwrapDocCek }
 const NUL = "\u0000";
 /** The most times one sealing resolves a document's generation (a stale declaration, then epochs begun meanwhile). */
 export const RESOLVES = 3;
 
-export function docKeys(src: { epochs: AccountEpochs; declarations: DocDeclarations }): DocKeys {
-  const { epochs, declarations } = src, account = epochs.account;
+export function docKeys(src: { epochs: AccountEpochs; declarations: DocDeclarations; cek?: DocCek }): DocKeys {
+  const { epochs, declarations, cek: { mint, unwrap: open } = { mint: mintDocCek, unwrap: unwrapDocCek } } = src, account = epochs.account;
   const current = new Map<string, { head: string; gen: Promise<KeyGeneration> }>();
   const opened = new Map<string, Promise<CryptoKey>>();
 
@@ -43,7 +46,7 @@ export function docKeys(src: { epochs: AccountEpochs; declarations: DocDeclarati
     const k = d.document + NUL + d.cekId + NUL + d.keyEpoch;
     let p = opened.get(k);
     if (!p) {
-      p = keysOf(d.keyEpoch).then((keys) => unwrapDocCek(keys, place(d), d.wrappedCek));
+      p = keysOf(d.keyEpoch).then((keys) => open(keys, place(d), d.wrappedCek));
       opened.set(k, p);
       p.catch(() => { if (opened.get(k) === p) opened.delete(k); });
     }
@@ -53,7 +56,7 @@ export function docKeys(src: { epochs: AccountEpochs; declarations: DocDeclarati
     const d = await declarations.current(doc, head);
     if (d && d.keyEpoch === epoch) return { cekId: d.cekId, keyEpoch: d.keyEpoch, cek: await unwrap(d) };
     const cekId = hex(globalThis.crypto.getRandomValues(new Uint8Array(16)));
-    const { cek, wrapped } = await mintDocCek(await keysOf(epoch), place({ document: doc, cekId, keyEpoch: epoch }));
+    const { cek, wrapped } = await mint(await keysOf(epoch), place({ document: doc, cekId, keyEpoch: epoch }));
     const won = await declarations.declare({ document: doc, cekId, keyEpoch: epoch, wrappedCek: wrapped, head });
     if (won.cekId === cekId && won.keyEpoch === epoch) return { cekId, keyEpoch: epoch, cek };
     // (another generation is current after the index decided: that one, unless it is of an older epoch than ours)
@@ -107,6 +110,7 @@ export function docKeys(src: { epochs: AccountEpochs; declarations: DocDeclarati
  * account's epochs) when the account syncs end to end, and whose running client answers the key declarations. */
 export interface KeySource {
   e2eKeys(): AccountEpochs | null;
+  docCek?(): DocCek | undefined;
   readonly client: { docDeclarations(): DocDeclarations } | null;
 }
 
@@ -125,6 +129,7 @@ export function pageDocKeys(src: KeySource): DocKeys | undefined {
   };
   const keys = docKeys({
     epochs,
+    cek: src.docCek?.(),
     declarations: {
       current: async (doc, head) => decl().current(doc, head),
       exact: async (doc, cekId, keyEpoch) => decl().exact(doc, cekId, keyEpoch),

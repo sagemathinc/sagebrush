@@ -9,7 +9,7 @@ export function registerCloneTools(t: ToolTable, clones: Clones) {
     name: "clone_agent",
     description: [
       "Ask the person for a clone of an agent on this host (yourself, or another by its handle): a new conversation with the same agent, model and settings, which knows nothing of the old one unless you ask for a summary. Nothing is made until the person approves it in the Agents page; don't wait for it, you're told what they decided.",
-      "authority: the tags the clone gets, which say whom it may write to and which memory groups it reads. shared (the default): the tags you and the source both have. source: the source's. mine: yours. Or a list of tags agents here have. Ask for no more than the work needs: each tag you don't have yourself is marked for the person.",
+      "authority: the tags the clone gets, which say whom it may write to and which memory groups it reads. shared (the default): the tags you and the source both have. source: the source's. mine: yours. Or a list of tags agents here have. Ask for no more than the work needs: each tag you don't have yourself is marked for the person, and so is an agent that may do more than you may.",
       "summary: give it the end of the source's conversation. sensors: propose copies of the source's sensors in it (each still needs the person's approval).",
     ].join(" "),
     inputSchema: {
