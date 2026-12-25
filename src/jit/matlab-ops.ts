@@ -259,7 +259,8 @@ export function power(_: Ctx, x: any, y: any): number {
   if (!Number.isFinite(a) || !Number.isFinite(b)) return bail("a power of Inf or NaN");
   const whole = Number.isInteger(b);
   if (a < 0 && !whole) return bail("a complex power");
-  if (a === 0 && b < 0) return Infinity;
+  // (-0 to a negative odd integer is -Inf)
+  if (a === 0 && b < 0) return Object.is(a, -0) && whole && b % 2 !== 0 ? -Infinity : Infinity;
   const r = glibcPow(a, b);
   return r === 0 && !(whole && b % 2 !== 0) ? 0 : r;
 }
