@@ -89,9 +89,12 @@ double 1x1 Inf+1.5001382836657024e-15i
 double 1x1 0+NaNi
 double 1x1 Inf+NaNi
 double 1x1 Inf+NaNi
-double 1x3 [0+0i NaN+NaNi 2.7182818284590451+0i]
+double 1x3 [0 NaN 2.7182818284590451]
 double 1x1 0+Infi
 double 1x1 Inf
+double 1x1 NaN
+double 1x1 NaN
+double 1x1 NaN+NaNi
 char 1x6 ['single']
 logical 1x1 true
 double 1x1 NaN
