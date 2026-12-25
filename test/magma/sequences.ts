@@ -184,8 +184,42 @@ test("a growing cat:= leaves the heap's last 4 MiB free, where V8 already ends t
   ].join("\n");
   const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: WALL(120000) });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  // (the credit left never counts the reserve: one set of slots for a saved copy)
-  assert.equal(r.stdout, `32769 ${32769 * 8}\nA concatenation of 32769 finite field entries ${need + reserve} ${need + reserve - 1}\n32769 0\n`);
+  // (the credit left: one set of slots for a saved copy, and the reserve, which the next growing cat:= checks again)
+  assert.equal(r.stdout, `32769 ${32769 * 8 + reserve}\nA concatenation of 32769 finite field entries ${need + reserve} ${need + reserve - 1}\n32769 0\n`);
+});
+
+test("a growing cat:= leaves those 4 MiB free after an ordinary cat's reading too, and when its entries are converted", () => {
+  const { spawnSync } = require("node:child_process");
+  // Whole programs, the credit left as each statement leaves it. The heap
+  // has 3 MiB free: enough for an ordinary cat, not for one that grows S.
+  const refused = (n: number) => `A concatenation of ${n} finite field entries ${n * 48 + 4 * 1024 * 1024} 3145824\n32768 0\n`;
+  const cases: [string, string][] = [
+    ["S cat:= [F!i];", refused(32769)],
+    ["if i eq 1 then print #(S cat [F!i]); end if; S cat:= [F!i];", "32769\n" + refused(32769)],
+    ["S cat:= [i];", refused(32769)],
+    ["S cat:= [F!i,F!i];", refused(32770)],
+    ["S := S cat [F!i];", "32792 24\n"],
+  ];
+  const py = [
+    "import sys, _capacity, _magma",
+    "sys._sagebrush_heap_used = lambda: _capacity.heap_figure() - 3145824",
+    // (a statement's error comes back here, where a cell's would end the program)
+    "def again(e, *at):",
+    "    raise e",
+    "_magma._report = again",
+    ...cases.map(([body]) => [
+      "g = {'__name__': '__main__'}",
+      "try:",
+      `    exec(${JSON.stringify(magmaToPython(`F := GF(4); S := [F | F.1 : j in [1..32768]]; history := [* *];
+for i in [1..24] do ${body} history[i] := S; end for;`))}, g)`,
+      "except _magma.MagmaError as e:",
+      "    print(e.what, e.need_bytes, e.limit_bytes)",
+      "print(len(g['S']), len(g['history']))",
+    ].join("\n")),
+  ].join("\n");
+  const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: WALL(120000) });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.stdout, cases.map(([, out]) => out).join(""));
 });
 
 test("growing a finite field sequence with cat:= reads the live heap only logarithmically", () => {

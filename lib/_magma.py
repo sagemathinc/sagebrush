@@ -6819,17 +6819,16 @@ def _admit_field_cat(n, replacing=0):
     # when the need more than doubles or the remaining space runs out.
     # In a growing cat:= the previous result is replaced: keep its peak
     # reserved and charge the new elements, not all the old slots again.
+    reserve = _CAT_RESERVE if replacing else 0
     if _cat_credit is not None:
         twice, left, last, saved = _cat_credit
         growth = replacing and replacing == last and n > last
         charge = (n - last) * _COLLECT_COST if growth else need
-        if need <= twice and charge <= left:
+        if need <= twice and charge + reserve <= left:
             _cat_credit = twice, left - charge, n if replacing else 0, saved if growth else None
             return
-    reserve = _CAT_RESERVE if replacing else 0
     free = _heap_admit(need + reserve, what)
     if free is not None:
-        free -= reserve
         # A replacing cat keeps the result itself. Its peak includes
         # one set of slots for a copy, charged by _own only if saved.
         left = free - need + (n * _FIELD_REF_BYTES if replacing else 0)
@@ -6933,7 +6932,7 @@ def _cat(a, b, pos=None, replacing=False):
                    sum(1 for x in s if x is not _UNDEF and not (_is_ff(x) and x.parent() is U.K))
                    for s in (a, b)) > _COLLECT_MAX:
                 raise _collect_refusal()
-            _admit_field_cat(len(a) + len(b))
+            _admit_field_cat(len(a) + len(b), old)
             # (only the entries made here go through the coercion, put back
             # in place: a cat of U's own elements copies no more than before)
             items = list(a) + list(b)
