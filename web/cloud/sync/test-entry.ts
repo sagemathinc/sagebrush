@@ -87,6 +87,21 @@ export class SyncAccount extends BaseAccount {
   private slowChain: Chain = { tail: Promise.resolve() };
   constructor(ctx: ConstructorParameters<typeof BaseAccount>[0], env: ConstructorParameters<typeof BaseAccount>[1]) {
     super(ctx, slowEnv(env));
+    // (each retry of an owed claim release, as tendClaim stores it: its tries, then its time.  The clock is read at both,
+    // so the wait chosen lies between retryAt - after and retryAt - before, however slow the machine)
+    const self = this as unknown as { set(k: string, v: string | number): void };
+    const set = self.set;
+    let tries = 0, before = 0;
+    self.set = (k, v) => {
+      if (k === "claim_tries") (tries = Number(v)), (before = Date.now());
+      if (k === "claim_retry_at") this.claimRetries.push({ tries, before, after: Date.now(), retryAt: Number(v) });
+      set.call(this, k, v);
+    };
+  }
+  private claimRetries: { tries: number; before: number; after: number; retryAt: number }[] = [];
+  /** The retries of an owed claim release since this object started. */
+  async testClaimRetries(): Promise<{ tries: number; before: number; after: number; retryAt: number }[]> {
+    return this.claimRetries;
   }
   async fetch(req: Request): Promise<Response> {
     const turn = inTurn(this.slowChain, slowOf(this.env));
