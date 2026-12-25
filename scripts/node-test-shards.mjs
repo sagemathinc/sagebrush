@@ -45,15 +45,11 @@ export function nodeTestFiles(root = ROOT, weights = readWeights()) {
   return [...dist, ...target].filter((f) => !skipped(f.split("/").pop())).sort();
 }
 
-const shardLists = new WeakMap();
 // The shard (1..SHARDS) node-tests runs `test` in, or null if it isn't one of `files`.
 export function shardOf(test, files, weights) {
   if (!files.includes(test)) return null;
-  // (every shard's list worked out once for a list of files and its weights, not again for each test asked about)
-  const had = shardLists.get(files), lists = had?.weights === weights ? had.lists : Array.from({ length: SHARDS }, (_, i) => new Set(shardFiles(files, [i + 1, SHARDS], weights, SHARD_SLOTS)));
-  shardLists.set(files, { weights, lists });
-  const k = lists.findIndex((l) => l.has(test));
-  return k < 0 ? null : k + 1;
+  for (let k = 1; k <= SHARDS; k++) if (shardFiles(files, [k, SHARDS], weights, SHARD_SLOTS).includes(test)) return k;
+  return null;
 }
 
 // The shards a change's paths need, among FAST_SHARDS or not: sorted, without duplicates.  A mapped test that isn't in node-tests'

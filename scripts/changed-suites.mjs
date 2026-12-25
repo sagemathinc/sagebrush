@@ -27,6 +27,7 @@ const GROUND = {
   "web-export": {},
   "web-lookalike": {},
   "web-runner-sync.1": {},
+  "web-hosts.1": {},
   "web-sync-ops": {},
   "web-browser/notebook": {},
   "web-browser/preload": {},
