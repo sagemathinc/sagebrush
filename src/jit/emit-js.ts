@@ -15,6 +15,7 @@ import { always, type Spec } from "./state";
 import { repeats } from "./wide";
 import { type Callee, type Shares, exactObjects, sharing } from "./identity";
 import { type Direct, drawPlan, gather, median, reduce32, sample } from "./python-ops";
+import { arrayLocals, deadArrays, matlabInst } from "./emit-matlab";
 import * as Obj from "../runtime/object";
 import { repr } from "../runtime/format";
 import { NDArray, admitWork, copy as ndCopy } from "../runtime/numpy";
@@ -91,6 +92,9 @@ const CMP: Record<string, string> = { lt: "<", le: "<=", eq: "===", ne: "!==", g
  * this backend does not cover) throws a Refusal, as inference's do.
  */
 export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled {
+  const matlab = contract.name === "matlab";
+  // (nested blocks and loops in place of the dispatch loop: with exactInts a second, wide copy follows them)
+  const direct = exactInts || matlab;
   const errs = verify(fn);
   if (errs.length) throw new Error(`emitJs of an IR function that does not verify: ${errs.join("; ")}`);
   const order = rpo(fn);
@@ -98,7 +102,7 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
   // A caller can transfer a disposable contiguous gather to a one-argument
   // helper. Only consume it if the parameter is used exactly once, for a
   // copy in the entry block. Ordinary calls leave the flag undefined.
-  const param = fn.params.length === 1 ? fn.params[0] : null;
+  const param = !matlab && fn.params.length === 1 ? fn.params[0] : null;
   const refs = param && plan.uses.get(param);
   const take = refs?.length === 1 && refs[0]?.op === "copy" && fn.entry.insts.includes(refs[0]) ? refs[0] : null;
   const fname = fn.name.replace(/[^A-Za-z0-9_$]/g, "_");
@@ -213,6 +217,7 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
   let slow = false;
   function inst(i: Inst, b: Block): string[] {
     const a = i.args, v = name(i);
+    if (matlab && i.flavor === "ml") return matlabInst(i, { name, tag, num, konst, isUnion: isU, type: tyOf });
     if (plan.omit.has(i) || (!slow && replaced.has(i))) return [];
     const bits = !slow && lowBits.get(i);
     if (bits) return [`${v} = (${low(bits.of)} & ${bits.mask | 0}) >>> 0;`];
@@ -455,10 +460,12 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
       to.params.forEach((p, k) => {
         out.push(`${name(p)} = ${tmp[k]};`);
         if (isU(p)) out.push(`${tagName(p)} = ${tmp[k]}k;`);
+        // (null: a variable without a value yet)
+        if (matlab && tyOf(args[k]).k === "arr") out.push(`if (${name(p)} !== null) { ${arrayLocals(p, name).set[0]} }`);
       });
       out.push("}");
     }
-    if (!slow && exactInts) out.push(visited.has(to) ? `continue l${to.id};` : `break f${to.id};`);
+    if (!slow && direct) out.push(visited.has(to) ? `continue l${to.id};` : `break f${to.id};`);
     else out.push(`$b = ${to.id + (slow ? offset : 0)}; continue;`);
     return out;
   }
@@ -469,6 +476,7 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
     const t = v.ty!;
     return t.k === "scalar" ? (t.rep === "bool" ? "false" : "0") : t.k === "union" ? (t.members[0].rep === "bool" ? "false" : "0") : "null";
   };
+  if (matlab) for (const v of [...fn.params, ...order.flatMap(b => [...b.params, ...b.insts])]) if (tyOf(v).k === "arr") decl.push(...arrayLocals(v, name).declare);
   for (const b of order) {
     for (const p of b.params) {
       decl.push(`${name(p)} = ${init(p)}`);
@@ -479,6 +487,8 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
       if (isU(i)) decl.push(`${tagName(i)} = ""`);
     }
   }
+  const dead = matlab ? deadArrays(order, fn.params) : null;
+  const free = (vs: Iterable<Value> | undefined) => { for (const v of vs ?? []) lines.push(`${name(v)} = ${name(v)}d = null;`); };
   const visited = new Set<Block>();
   const fast = new Map<Block, string[]>();
   const retU = fn.ret?.k === "union";
@@ -487,12 +497,15 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
     for (const b of order) {
       visited.add(b);
       const from = lines.length;
-      if (slow || !exactInts) lines.push(`case ${b.id + (slow ? offset : 0)}:`);
+      if (slow || !direct) lines.push(`case ${b.id + (slow ? offset : 0)}:`);
       if (b.poll) lines.push("if (INTR[0] & 17) H.intr(c);");
+      if (dead) free(dead.at.get(b));
       for (const i of b.insts) {
         if (slow && checked(i)) lines.push(`case ${resume(i)}:`);
         lines.push(...atLine(i.line, () => inst(i, b)));
-        if (!slow && checked(i) && !lowBits.has(i) && !replaced.has(i)) {
+        if (matlab && tyOf(i).k === "arr") lines.push(...arrayLocals(i, name).set);
+        if (dead) free(dead.after.get(i));
+        if (!matlab && !slow && checked(i) && !lowBits.has(i) && !replaced.has(i)) {
           const guard = isU(i) ? `${tag(i)}.startsWith("int:") && ` : "";
           const jump = exactInts ? `$b = ${resume(i)}; break fast;` : 'H.bail("int past 2**53");';
           lines.push(`if (${guard}Math.abs(${name(i)}) > ${SAFE_LIT}) { ${jump} }`);
@@ -512,7 +525,7 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
           lines.push(`return ${name(t.value)};`);
         }
       } else lines.push(`H.bail(${JSON.stringify(t.reason)});`);
-      if (!slow && exactInts) fast.set(b, lines.splice(from));
+      if (!slow && direct) fast.set(b, lines.splice(from));
     }
   }
   const params = fn.params.map(name);
@@ -521,8 +534,9 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
   const src = [
     `return function ${fname}$jit(c${params.map((p) => `, ${p}`).join("")}) {`,
     ...(decl.length ? [`let ${decl.join(", ")};`] : []),
+    ...(matlab ? fn.params.filter(p => keyOf(p).startsWith("arr")).flatMap(p => arrayLocals(p, name).set) : []),
     `let $b = ${exactInts && large ? `(${large}) ? ${fn.entry.id + offset} : ` : ""}${fn.entry.id};`,
-    ...(exactInts ? [`fast: if ($b === ${fn.entry.id}) {`, ...structured(order, fast), "}"] : []),
+    ...(direct ? [`fast: if ($b === ${fn.entry.id}) {`, ...structured(order, fast), "}"] : []),
     "for (;;) switch ($b) {",
     ...lines,
     `default: H.bail("no block " + $b);`,

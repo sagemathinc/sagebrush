@@ -3,12 +3,13 @@
 // here (host-facts.ts), then corrected in place.
 //   - Its sign-ins (host-accounts.ts) and the version with its updates are shown in its place, as large as it is, with a
 //     way back; what's longer scrolls in there.
-//   - "Details" (its id, how it's reached, the browsers it's paired with, forgetting it) is closed: opened by the person,
+//   - "Details" (its id, how it's reached, the browsers it's paired with (host-browsers.ts), forgetting it) is closed: opened by the person,
 //     it makes the window longer below everything else.
 import type { ChatSummary } from "../../workspace/hostlink/host-chats";
 import { openLink, type HostLink, whyAway } from "./host-live";
 import { signIns } from "./host-accounts";
-import { factsOf, type Device } from "./host-facts";
+import { pairedBrowsers } from "./host-browsers";
+import { factsOf } from "./host-facts";
 import { hooks, saysWaits } from "./hooks";
 import { updatesOf, versionLine } from "./host-update";
 import { watchWay, wayOf } from "./host-way";
@@ -16,15 +17,6 @@ import { watchWay, wayOf } from "./host-way";
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 export type HostView = "main" | "signins" | "updates";
 type Host = { link: HostLink; chats: () => ChatSummary[]; /** "connected", "connecting…", … */ words: () => string; state: () => "on" | "wait" | "off"; create: () => void; terminal: () => void; forget: (d: HTMLDialogElement) => void };
-
-/** The browsers and apps a host is paired with, a line each: this one first, the others by when they last used it. */
-function pairedWith(ds: Device[]): string[] {
-  const l = [...ds].sort((a, b) => Number(b.current) - Number(a.current) || b.lastUsed - a.lastUsed).map((x) => {
-    const name = x.name || "a browser or app without a name";
-    return x.current ? `${name} (this browser)` : x.lastUsed ? `${name}, last used ${new Date(x.lastUsed).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}` : name;
-  });
-  return l.length > 20 ? [...l.slice(0, 20), `and ${l.length - 20} more`] : l;
-}
 
 /** The hosts' windows open now: `draw` is told as their chats change (page/host-agents.ts). */
 export const panels = new Set<() => void>();
@@ -61,7 +53,7 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostView = "m
 
   // (its sign-ins are asked for when they're shown: the host asks each program, which may take it a while)
   const si = signIns({ record: r, client: () => link.client }), signInsNow = () => { if (at === "signins") si.refresh(); }, told = (m: string, p?: unknown) => { if (at === "signins") si.told(m, p); };
-  const id = el("dd", { textContent: r.id }), reached = el("dd"), paired = el("dd", { className: "hp-paired" }), down = el("p", { className: "muted" });
+  const id = el("dd", { textContent: r.id }), reached = el("dd"), paired = pairedBrowsers(link, facts), down = el("p", { className: "muted" });
   // (the way it is now, and how far: asked only while Details is open. Two lines are kept for it, whatever it says)
   reached.style.minHeight = "2lh";
   const drawReached = () => {
@@ -73,7 +65,7 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostView = "m
   let unwatch: (() => void) | undefined;
   const watch = (on: boolean) => { unwatch?.(); unwatch = on ? watchWay(r, drawReached) : undefined; };
   const details = el("details", { className: "hp-details" }, el("summary", { textContent: "Details" }),
-    el("dl", {}, el("dt", { textContent: "Host id" }), id, el("dt", { textContent: "Reached" }), reached, el("dt", { textContent: "Paired with" }), paired),
+    el("dl", {}, el("dt", { textContent: "Host id" }), id, el("dt", { textContent: "Reached" }), reached, el("dt", { textContent: "Paired with" }), paired.el), paired.note,
     el("div", { className: "row" }, button("Forget this host", () => h.forget(d))), down);
 
   views.main = el("section", { className: "hp-main" },
@@ -100,7 +92,7 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostView = "m
     again.classList.toggle("off", !!link.client);
     again.disabled = !!link.client || h.state() === "wait";
     down.textContent = why ? `Not connected: ${why}` : "";
-    paired.textContent = facts.devices ? pairedWith(facts.devices).join("\n") : link.client ? "…" : `shown when ${r.name} is connected`;
+    paired.draw();
     drawVersion(); drawReached();
   }
   link.state.add(draw); link.state.add(signInsNow); link.notify.add(told); link.tried.add(draw); facts.told.add(draw); panels.add(draw);

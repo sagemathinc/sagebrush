@@ -5,6 +5,7 @@ import { chatStore, current, state } from "./session";
 import { over } from "./left";
 import { follow, mend, writeKept } from "./kept-together";
 import { STORE, dictation, draftOf, editor, hostAgents, setDraftOf } from "./state";
+import { fitComposer } from "./composer-size";
 import { INDEX_KEY } from "../../workspace/agent-chat/thread-store";
 import { DRAFTS_KEY, HOST_CHAT_LISTS, HOST_EARLY, HOST_NEW, isHostChat, isNewHostChat, ownerNow } from "../../workspace/hostlink/sign-out";
 
@@ -421,6 +422,7 @@ export function showDraft() {
   setDraftOf(id);
   if (!draftsPending.has(id)) taken.delete(id);
   editor.value = waits(id) ? early : draftsPending.get(id) ?? kept(id);
+  fitComposer();
   sayUnkept();
   // (and what was typed in this chat beside another tab's draft of it, in pages closed since; in a host's, once it's known whose
   //  the hosts are)

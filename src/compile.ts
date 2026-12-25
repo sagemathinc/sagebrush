@@ -24,6 +24,7 @@ import { listingEpoch } from "./runtime/listing-epoch";
 import { classCellReport, endsWithSemicolon } from "./magic-syntax";
 import { sha256Hex } from "./runtime/sha256";
 import { rememberNumpy } from "./jit/dispatch";
+import "./jit/matlab-dispatch";
 import { keep } from "./jit/auto";
 import { auto } from "./jit/state";
 import { intDigits } from "./runtime/format";

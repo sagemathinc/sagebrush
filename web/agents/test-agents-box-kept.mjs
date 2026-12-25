@@ -2,7 +2,7 @@
 // Words the page puts in the message box while a person is writing there (web/board/blocks.ts putBeside, page/host-agents.ts),
 // in headless Chromium: everything typed stays, where it was typed. The field keeps its focus, its caret or selection, its
 // undo and what an input method is composing, however many messages come back between two keys. First the editor by itself,
-// also at random; then the page with an assembled host that holds its answers and refuses ten messages one by one.
+// also at random, and the Markdown editor that may take its place (md-editor.ts); then the page with an assembled host that holds its answers and refuses ten messages one by one.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-box-kept.mjs [rounds] [first seed]
 import { check } from "../../host/test/kit.mjs";
 import { browser } from "./a14-cases.mjs";
@@ -100,6 +100,24 @@ try {
     }
   }
   ok(!bad, `${ROUNDS} times at random: what's typed is all there, in one piece, and the caret in it`, bad);
+
+  // ---- the Markdown editor in its place (web/agents/md-editor.ts), as the page has it
+  const md = await Bun.build({ entrypoints: [new URL("./md-editor.ts", import.meta.url).pathname], format: "esm", target: "browser" });
+  if (!md.success) throw new Error(md.logs.join("\n"));
+  await P.ev(`(window.__md = URL.createObjectURL(new Blob([${J(await md.outputs[0].text())}], { type: "text/javascript" })), true)`);
+  for (const [what, v, from, to, now, side, want] of [
+    ["words before one's own", "my words", 3, 3, "one.\n\nmy words", "before", "one.\n\nmy Xwords"],
+    ["…the caret at its start", "my words", 0, 0, "one.\n\nmy words", "before", "one.\n\nXmy words"],
+    ["…a selection", "my own words", 3, 6, "one.\n\nmy own words", "before", "one.\n\nmy X words"],
+    ["words after one's own", "my words", 8, 8, "my words\n\none.", "after", "my wordsX\n\none."],
+    ["words taken out above", "one.\n\nmine", 8, 8, "mine", "before", "miXne"],
+  ]) {
+    await P.ev(`import(__md).then(({ open }) => { document.querySelector("#editor").replaceChildren(); window.told = []; window.ed = open(document.querySelector("#editor"), { value: ${J(v)}, caret: { a: ${from}, f: ${to} }, placeholder: "", typed: (v) => told.push(v), key: () => false, chat: () => "c", nowId: (c) => c, addFile: async () => null, batch: () => null, asFile: () => false, picture: () => null, typeset() {}, address: () => false, source: false, onSource() {} }); return true; })`);
+    await P.ev(`(ed.putBeside(${J(now)}, ${J(side)}), true)`);
+    const quiet = await P.ev(`told.length`); await H.type("X");
+    const got = await value();
+    ok(quiet === 0 && got === want, `the Markdown editor: ${what}`, { quiet, got, want });
+  }
 } finally { await B.close(); }
 
 // ---- the page: ten messages on their way, and the host refuses each while the person writes the next one

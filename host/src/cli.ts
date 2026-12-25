@@ -1,11 +1,13 @@
 // The sagebrush-host executable: one program for the host and everything around it.
 //   sagebrush-host [run] [host options]       the host (main.ts)
 //   sagebrush-host install | uninstall | adopt | pair | upgrade | rollback ...   (release/service.ts)
+//   sagebrush-host browsers [remove CODE]     the browsers paired with it (release/browsers.ts)
 //   sagebrush-host version                    its version
 //   sagebrush-host tools-server               the agents' MCP server (tools/server.ts), as each agent starts it
 //   sagebrush-host direct-link                the process of the direct connections (link/direct-run.ts), as the host starts it
 //   sagebrush-host drive-saver                one save of the host's folder (drive/saver.ts), as the host starts it
 // `sagebrush host ...` runs this program too: the sagebrush command hands its arguments over (packages/sagebrush).
+import { browsersCli } from "./release/browsers.ts";
 import { adopt, install, pairCli, uninstall, upgradeCli } from "./release/service.ts";
 import { VERSION } from "./release/version.ts";
 
@@ -15,6 +17,8 @@ const HELP = `sagebrush-host ${VERSION}: the Sagebrush agent host
   sagebrush-host install [--dir D] [--name N] [--update-url URL] [--no-start] [--now] [--wait SECONDS]
                          [--allow-downgrade] [--new-path] [host options]
   sagebrush-host pair [--dir D]
+  sagebrush-host browsers [--dir D]
+  sagebrush-host browsers remove CODE... [--dir D]
   sagebrush-host uninstall [--dir D] [--name N]
   sagebrush-host upgrade [--now] [--cancel] [--status] [--check] [--dir D]
   sagebrush-host rollback [--now] [--dir D]
@@ -28,6 +32,7 @@ export async function cli(argv: string[]): Promise<void> {
     case "uninstall": return uninstall(rest);
     case "adopt": return adopt(rest);
     case "pair": return pairCli(rest);
+    case "browsers": return browsersCli(rest);
     case "upgrade": return upgradeCli(rest);
     case "rollback": return upgradeCli(rest, true);
     case "version": case "--version": case "-V": console.log(VERSION); return;

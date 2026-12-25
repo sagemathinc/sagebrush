@@ -74,6 +74,11 @@
   "owner": "sage kernel",
   "reason": "no common ring: decided from the coefficients, else the error is raised again; refuses nothing for size"
  },
+ "lib/_sage_series_coerce.py :: equal_interval :: raise TypeError(\"unsupported operand parent(s) for +: '%s' and '%s'\" % (i.parent(), _s._sa().parent(c.pyobject()))) #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "Sage's TypeError for operands without a common ring: no limit"
+ },
  "lib/_sage_series_coerce.py :: target :: raise NotImplementedError(\"polynomials over %s are not available in sagebrush yet\" % (R,)) #0": {
   "class": "coverage",
   "owner": "series rings",
