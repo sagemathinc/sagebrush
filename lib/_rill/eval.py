@@ -29,8 +29,8 @@ CONTROL_ARITY = {"for": 3, "while": 2, "repeat": 1, "break": 0, "next": 0}
 SYNTAX_CALLS = frozenset(("function", "return", "if", "for", "while", "repeat", "break", "next", "switch", "quote",
                           "~", "<-", "=", "<<-", "(", "{", "&&", "||"))
 # R's function kinds where FORMALS describes argument matching without describing the call context.
-PRIMITIVES_WITH_CLOSURE_MATCHING = {"all", "any", "crossprod", "list", "log", "max", "min", "prod", "range",
-                                    "rep", "round", "signif", "sum", "tcrossprod"}
+PRIMITIVES_WITH_CLOSURE_MATCHING = {"%*%", "all", "any", "crossprod", "is.matrix", "list", "log", "max", "min", "prod",
+                                    "range", "rep", "round", "signif", "sum", "tcrossprod"}
 CLOSURES_WITHOUT_CLOSURE_MATCHING = {"%in%", "%o%", "levels", "raw"}
 # the calls through which a break or next in a for loop's sequence still reaches an enclosing loop (R 4.5.3:
 # for (i in 1:3) for (j in sqrt(break)) 0 leaves i at 1, and for (j in c(break)) 0 finds no loop), with unary

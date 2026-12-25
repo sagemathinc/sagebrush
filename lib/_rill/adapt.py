@@ -530,6 +530,28 @@ def find_function(sess, name, env=None):
     return None
 
 
+def standing_function(sess, name, call):
+    """The function of that name that kronecker() finds: one of base R's, one made at top level, one of an attached
+    package; never one that is local to a caller."""
+    rill = view(sess).rill
+    from .r_names import NAMES
+    own = rill.globals.get(name)
+    if isinstance(own, _Promise):
+        own = rill.evaluate(own)
+    if name in rill.builtins or name in NAMES:
+        if is_function(own) and (name[0].isalpha() or name[0] == "."):
+            # (R looks for the program's between base's and those of stats and the other packages; Rill doesn't know
+            # which of them has this one)
+            raise NotSupported("a function by its name, %s, which both R and this program have" % name)
+        if name not in rill.builtins:
+            raise NotSupported("%s()" % name)
+        return RBuiltin(name)
+    found = own if is_function(own) else rill.attached_function(name)
+    if found is None:
+        raise RError("object '%s' of mode 'function' was not found" % name, call)
+    return found
+
+
 def method_for(sess, generic, value):
     """The S3 method of Rill's packages and parts for generic on value's class, or None: for a generic whose arguments
     aren't evaluated, which asks itself.  m(sess, call, args) gives its value."""
@@ -671,6 +693,21 @@ def convert(value, type):
     if type == "list":
         raise NotSupported("converting to a list here")
     return _builtin("as.vector", [("x", value), ("mode", RVector("character", [type]))])
+
+
+def as_matrix(sess, value):
+    """as.matrix(value), a data frame's."""
+    return listed(_builtin("as.matrix", [("x", value)]))
+
+
+def repeated(sess, value, times=1, each=1):
+    """rep(value, times = times, each = each), by the method of its class if a part has one."""
+    out = view(sess).apply(RBuiltin("rep"), [value, ("times", int_([times])), ("each", int_([each]))])
+    for name in ("POSIXct", "numeric_version", "roman", "person"):
+        # (R's rep() keeps these classes: observed, R 4.5.3)
+        if has_class(value, name) and not has_class(out, name):
+            raise NotSupported("rep() of class %s" % name)
+    return out
 
 
 def to_strings(value):

@@ -1,4 +1,5 @@
 """The parts R knows, one line each, sorted: names/<part>.py has a part's names.  A merge that conflicts here keeps
 both lines."""
 from . import linear
+from . import matrices
 from . import means

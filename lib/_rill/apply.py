@@ -427,7 +427,7 @@ def Filter(sess, call, args):
 
 
 def _apply(sess, call, vals, extra):
-    from .mat import _make, dimnames, dims
+    from .mat import _make, dimnames, dims, title_names
     target = yield from _target(sess, vals["FUN"], call)
     if "simplify" in vals:
         vals["simplify"] = yield from _force(vals["simplify"], call)
@@ -451,6 +451,10 @@ def _apply(sess, call, vals, extra):
         by_rows = margin.data[0] == 1
         n, width = (rows, cols) if by_rows else (cols, rows)
         names, slice_names = (rn, cn) if by_rows else (cn, rn)
+    # (the names of the dimnames go along with both margins; along one, R's rule for the title of the rows isn't known)
+    named = title_names(x)
+    if named is not None and len(margin) == 2:
+        named = {"names": RVector("character", [named.data[int(m) - 1] for m in margin.data])}
     with mem.reserve(n, "list", (width, x.type)):
         out = []
         for i in range(n):
@@ -474,11 +478,14 @@ def _apply(sess, call, vals, extra):
                 nr, nc, dn = (rows, cols, (rn, cn)) if margin.data[0] == 1 else (cols, rows, (cn, rn))
                 attrs = {"dim": RVector("integer", [nr, nc])}
                 if keep or any(v is not None for v in dn):
-                    attrs["dimnames"] = RList([NULL if v is None else v for v in dn])
+                    attrs["dimnames"] = RList([NULL if v is None else v for v in dn], named)
                 return RList(result.data, attrs)
-            if margin.data[0] == 1:
-                return _make(result.type, result.data, rows, cols, rn, cn, keep)
-            return _make(result.type, result.data, cols, rows, cn, rn, keep)
+            made = _make(result.type, result.data, *((rows, cols, rn, cn) if margin.data[0] == 1 else (cols, rows, cn, rn)), keep)
+            if named is not None:
+                made.attrs["dimnames"].attrs = named
+            return made
+        if named is not None and result.attrs and "dim" in result.attrs:
+            raise NotSupported("apply() with more than one value for each row or column, of a matrix whose dimnames have names")
         return result
 
 

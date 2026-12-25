@@ -1713,11 +1713,6 @@ is_array_ = _lazy("arrays", "is.array")
 pretty_ = _lazy("pretty", "pretty")
 dot_pretty_ = _lazy("pretty", ".pretty")
 nclass_sturges_ = _lazy("pretty", "nclass.Sturges")
-matrix_ = _lazy("mat", "matrix")
-t_ = _lazy("mat", "t")
-matprod_ = _lazy("mat", "%*%")
-crossprod_ = _lazy("mat", "crossprod")
-tcrossprod_ = _lazy("mat", "tcrossprod")
 cbind_ = _lazy("mat", "cbind")
 rbind_ = _lazy("mat", "rbind")
 chol_ = _lazy("mat", "chol")
@@ -1978,10 +1973,6 @@ FORMALS = {
     # (R's generic: its method's arguments reach it unevaluated, eval.LAZY_DOTS)
     "aggregate": Closure("x", DOTS),
     "proportions": Closure("x", "margin", required=("x",)),
-    "matrix": Closure("data", "nrow", "ncol", "byrow", "dimnames"),
-    "t": Closure("x", required=("x",)),
-    "crossprod": Closure("x", "y", required=("x",)),
-    "tcrossprod": Closure("x", "y", required=("x",)),
     "cbind": Closure(DOTS, "deparse.level"),
     "rbind": Closure(DOTS, "deparse.level"),
     "chol": Closure("x", DOTS, required=("x",)),
@@ -2197,11 +2188,6 @@ BUILTINS["is.infinite"] = is_infinite
 BUILTINS["is.vector"] = is_vector
 BUILTINS["options"] = options
 # matrices (mat.py)
-BUILTINS["matrix"] = matrix_
-BUILTINS["t"] = t_
-BUILTINS["%*%"] = matprod_
-BUILTINS["crossprod"] = crossprod_
-BUILTINS["tcrossprod"] = tcrossprod_
 BUILTINS["cbind"] = cbind_
 BUILTINS["rbind"] = rbind_
 BUILTINS["chol"] = chol_
