@@ -7,6 +7,7 @@
 //
 //   node web/cloud/sync/test-cloud.mjs
 import { createHash, createHmac } from "node:crypto";
+import http from "node:http";
 import { startCloud } from "./test-harness.mjs";
 
 const A = "c1c1c1c1-0001-4c1c-8c1c-c1c1c1c1c101", B = "c1c1c1c1-0002-4c1c-8c1c-c1c1c1c1c102";
@@ -218,13 +219,24 @@ try {
   const put = (who, bytes, name = sha(bytes), pid = push_id, extra = {}) => who("PUT", `volumes/${vid}/pushes/${pid}/objects/${name}`, { body: bytes, ...extra });
   ok((await put(A1, pack, sha(Buffer.from("other")))).status === 400, "a PUT whose bytes aren't its name: 400");
   // (a body longer or shorter than its declared length can't be sent by this client at all; the Worker's own count is
-  // FixedLengthStream's.  The bound itself, with real bodies: 64 MiB is taken, one byte more is 413)
+  // FixedLengthStream's.  The bound itself: 64 MiB, with its real body, is taken; one byte more is 413.  That refusal
+  // comes from the declared length, before the body is read, and the connection may then close while a client is still
+  // sending: fetch fails with "write ECONNRESET" and its answer is lost.  So that request sends its head and the first
+  // bytes only, and waits for the answer)
   {
-    const at = Buffer.alloc(64 << 20, 0x41), over = Buffer.alloc((64 << 20) + 1, 0x41);
+    const at = Buffer.alloc(64 << 20, 0x41);
     const own = (await (await A1("POST", `volumes/${vid}/pushes`, { json: { base_generation: 0 } })).json()).push_id; // (its own: the commit below names all of its push)
     ok((await put(A1, at, undefined, own)).status === 200, "a PUT of exactly 64 MiB: 200");
-    const r413 = await put(A1, over);
-    ok(r413.status === 413, "a PUT of 64 MiB and one byte: 413: " + r413.status);
+    const over = await new Promise((resolve) => {
+      const req = http.request(`${h.url}/api/cloud/v1/volumes/${vid}/pushes/${push_id}/objects/${sha(pack)}`, {
+        method: "PUT", headers: { cookie: cA1, origin: h.url, authorization: "Bearer " + tA1, "content-length": String((64 << 20) + 1) } });
+      const done = (what) => { clearTimeout(late); resolve(what); req.destroy(); };
+      const late = setTimeout(() => done("no answer in 30 s"), 30_000);
+      req.on("response", (res) => done(res.statusCode));
+      req.on("error", (e) => done(e.message));
+      req.write("A".repeat(1024));
+    });
+    ok(over === 413, "a PUT of 64 MiB and one byte: 413: " + over);
   }
   const chunked = await h.fetchAt(h.url, `/api/cloud/v1/volumes/${vid}/pushes/${push_id}/objects/${sha(pack)}`, {
     method: "PUT", headers: { cookie: cA1, origin: h.url, authorization: "Bearer " + tA1 }, body: new ReadableStream({ start(c) { c.enqueue(pack); c.close(); } }), duplex: "half" });
