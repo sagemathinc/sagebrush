@@ -90,3 +90,4 @@ quadratic 7 [0, 3] 7.9372539331937717715048472609 [True, True, True] True [True,
 4.0
 True 2.4
 TypeError
+sqrt7 2*sqrt7 3*sqrt7 2.64575131106459

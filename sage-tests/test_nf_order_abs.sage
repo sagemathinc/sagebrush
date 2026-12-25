@@ -87,3 +87,5 @@ for f, e in ((x^3 - 2, 1.26), (x^3 - 2, CC(-1, 1)), (x^4 - 2, 1.19), (x^3 - 3*x 
 K.<g> = NumberField(x^3 - 3*x + 1, embedding=1.53); print(K.order(2*g)(1 + 2*g).abs(prec=1))
 K.<r> = QuadraticField(2); print(K(1/3).abs(53) == RR(1/3), (r + 1).abs(5))
 show(lambda: r.abs(prec=bytearray(b'53')))
+# a norm held as Python's int
+J.<j> = NumberField(x^2 + 7); print(abs(j), abs(2*j), abs(3*j), j.abs(i=0))

@@ -921,14 +921,22 @@ class ElementMethods:
         if isinstance(prec, bytearray):
             raise TypeError("an integer is required")
         R = _sa().RealField(53 if prec is None else prec)
-        q = R.precision() + 64
-        # (rounded once, from 64 more bits: within 1/2 + 2^-50 units of the last place)
+        p = R.precision()
+        # (rounded once, from at least 50 more bits: within 1/2 + 2^-49 units of the last place)
         if i is None and _nf_embedded(K):
             from _sage_nf_embed import _interval_approx
-            v = _interval_approx(_algebraic(K(self)), q)
-        else:
-            v = K.embeddings(_sa().ComplexField(q))[0 if i is None else i](self)
-        return R(abs(v))
+            return R(abs(_interval_approx(_algebraic(K(self)), p + 64)))
+        a, q = K(self), p + 64
+        cs = a.list()
+        while True:
+            C = _sa().ComplexField(q)
+            image = K.embeddings(C)[0 if i is None else i]
+            v, z = abs(image(a)), abs(image(K.gen()))
+            # the terms c*g^k, together at most size, have an error below 8*(k + 1)*2^-q of that: they may cancel
+            size = sum(abs(C(c)) * z ** k for k, c in enumerate(cs))
+            if not a or v * _sa().QQ(2) ** (q - p - 50) > 8 * (len(cs) + 1) * size:
+                return R(v)
+            q *= 2
 
     def _symbolic_(self):
         """The element in SR, by the field's embedding (Sage has none without one).

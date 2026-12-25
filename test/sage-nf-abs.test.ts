@@ -36,3 +36,17 @@ for p in (bytearray(b'53'), b'53', '53'):
     except TypeError: print('TypeError')
 `), "sqrt7 2*sqrt7 3\nTypeError\n1.41421356237310\n1.41421356237310\n");
 });
+
+test("number fields: abs(prec, i) where the terms at the embedding cancel", () => {
+  // in degree 4 the product of the four absolute values is the norm; ((1+z)^-90).abs(i=0) is 1.5527887556...e-19
+  assert.equal(sage(`
+R = RealField(300)
+for n, b, k in ((12, 1, 90), (12, 1, 60), (8, 1, 100), (5, 1, 200), (12, 1, 400)):
+    K = CyclotomicField(n); a = (b + K.gen())^k
+    vs = [a.abs(prec=300, i=i) for i in range(4)]
+    print(all(v > 0 for v in vs), abs(vs[0]*vs[1]*vs[2]*vs[3]/R(a.norm()) - 1) < R(2)^-290, all(a.abs(prec=p, i=i) == RealField(p)(vs[i]) for i in range(4) for p in (1, 5, 53, 100)))
+print(CyclotomicField(12)(0).abs(i=1), CyclotomicField(12)(0).abs(prec=20))
+z = CyclotomicField(5).gen(); w = CyclotomicField(12).gen()
+print(((1+z)^-90).abs(prec=1, i=0), ((1+z)^-90).abs(i=0), ((1+z)^90).abs(i=1), RealField(20)(((1+w)^90).abs(i=1)))
+`), "True True True\n".repeat(5) + "0.000000000000000 0.00000\nROW\n");
+});
