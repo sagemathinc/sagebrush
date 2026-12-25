@@ -31,13 +31,20 @@ class Function:
 
     signature: a Closure or Primitive, matched before anything is evaluated; None: the arguments aren't matched.
     evaluated: False: each argument comes as a Promise.  expressions: each comes as the expression that was written.
+    late: names of arguments that come as Promises, as those of `...` then do, while the others are evaluated before
+    the function runs, in the order of the formals.  With no name in it, only those of `...` do.
     empty: an empty argument, as in x[1, ], is passed on as EMPTY; without it a Closure takes it as not given.
-    env: the function gets a fourth argument, the environment of its call."""
-    __slots__ = ("signature", "evaluated", "expressions", "empty", "env")
+    env: the function gets a fourth argument, the environment of its call.
+    check: check(call, plan), run after the matching and before anything is evaluated; it may raise."""
+    __slots__ = ("signature", "evaluated", "expressions", "empty", "env", "late", "check")
 
-    def __init__(self, signature, evaluated=True, expressions=False, empty=False, env=False):
-        self.signature, self.empty, self.env = signature, empty, env
+    def __init__(self, signature, evaluated=True, expressions=False, empty=False, env=False, late=None, check=None):
+        self.signature, self.empty, self.env, self.late, self.check = signature, empty, env, late, check
         self.evaluated, self.expressions = evaluated and not expressions, expressions
+
+    def first(self, name):
+        """Whether the argument matched to this formal (None: one of `...`) is evaluated before the function runs."""
+        return self.late is None or name in self.signature.formals and name not in self.late
 
 
 # ---------------------------------------------------------------- a call of a part's function
@@ -160,6 +167,8 @@ def run(joined, sess, call, args):
         args = [(name, _expression(v)) for name, v in args]
     elif not spec.evaluated:
         args = [(name, _promised(seen.rill, v)) for name, v in args]
+    elif spec.late is not None:
+        args = [(name, force_arg(seen.rill, v) if spec.first(name) else _promised(seen.rill, v)) for name, v in args]
     else:
         args = [(name, force_arg(seen.rill, v)) for name, v in args]
     extra = (_env_of(seen.rill),) if spec.env else ()
@@ -316,6 +325,28 @@ def _expression(value):
 def force(value):
     """The value of an argument, evaluated or not."""
     return value.value() if isinstance(value, Promise) else value
+
+
+def listed(value):
+    """A vector with its data in a list (a long one's may be packed.py's, which are read only), a list with such
+    elements; any other value as it is."""
+    if isinstance(value, RVector):
+        return value if isinstance(value.data, list) else RVector(value.type, list(value.data), value.attrs)
+    if isinstance(value, RList) and any(isinstance(v, RVector) and not isinstance(v.data, list) for v in value.data):
+        return RList([listed(v) for v in value.data], value.attrs)
+    return value
+
+
+def on_lists(function):
+    """function with its arguments listed(), under a reservation for the copies."""
+    def run(sess, call, args):
+        copies = [(len(v.data), v.type) for _, arg in args for v in (arg.data if isinstance(arg, RList) else [arg])
+                  if isinstance(v, RVector) and not isinstance(v.data, list)]
+        if not copies:
+            return function(sess, call, args)
+        with reserve(*copies[0], *copies[1:]):
+            return function(sess, call, [(name, listed(v)) for name, v in args])
+    return run
 
 
 def _asked(step):
@@ -956,15 +987,22 @@ def tail_chisq(x, df):
 
 
 def matmul(a, b):
-    """The product of two matrices, lists of columns."""
+    """The product of two matrices of doubles, lists of columns, in the engine."""
+    import array
+    import _numpy
     rows, inner = len(a[0]) if a else 0, len(a)
     if any(len(c) != inner for c in b):
         raise NotSupported("the product of matrices that don't fit")
-    from .mat import _product
-    x = RVector("double", [v for c in a for v in c])
-    y = RVector("double", [v for c in b for v in c])
-    out = _product(x, (rows, inner), y, (inner, len(b)), _here()[1]).data
-    return [out[j * rows:(j + 1) * rows] for j in range(len(b))]
+    if not (rows and inner and b):
+        return [[0.0] * rows for _ in b]
+    if any(None in c for m in (a, b) for c in m):
+        raise NotSupported("the product of matrices with missing values")
+
+    def held(columns, height):
+        flat = array.array("d", [e for c in columns for e in c])
+        return _numpy.frombuffer(flat.tobytes(), "float64").reshape((len(columns), height))
+    # (rows of the transposes: the product of the columns of b, as rows, and those of a)
+    return _numpy.matmul(held(b, inner), held(a, rows)).tolist()
 
 
 def qr_solve(columns, y):

@@ -1371,6 +1371,8 @@ class Session:
                     plan = [plan[j] for j in given]
             elif not spec.empty and any(v is MISSING for _, v in e.args):
                 raise NotSupported("an empty argument")
+            if spec.check is not None:
+                spec.check(e, plan)
             check_required(e, sig, plan)
         except RError as err:
             _as_method(e, err)
@@ -1381,8 +1383,12 @@ class Session:
         if not spec.evaluated:
             return self._apply_now(f, written, _named([(tag, LazyArg(v)) for tag, v in e.args], plan), konts)
         order = list(range(len(e.args)))
+        if spec.late is not None:
+            order = sorted((j for j in order if spec.first(plan[j])), key=lambda j: sig.formals.index(plan[j]))
+            if not order:
+                return self._apply_now(f, e, self._call_values(name, _in_call_order(e, [], []), plan), konts)
         konts.append(("args", e, f, [], 1, plan, order))
-        return "eval", self._arg(e, 0), None
+        return "eval", self._arg(e, order[0]), None
 
     def _loop_step(self, frame, konts):
         kind, e = frame[:2]
