@@ -160,7 +160,7 @@ export default defineConfig({
               // secrets file or this repository: cf deploy inherits it, and refuses to deploy while it's unset);
               // RELAY_EMAIL_DOMAIN, who may have a token, reviewed here, never a secret: a signed-in WorkOS session whose
               // verified email is at exactly this domain (no subdomains).
-              // Production binds neither (web/cloud/site/test-relay-token.mjs)
+              // Production has a rule and settings of its own, below (web/cloud/site/test-relay-token.mjs)
               RELAY_HMAC: bindings.secret(),
               RELAY_EMAIL_DOMAIN: bindings.text("sagemath.com"),
               // (the Linux Worker alone has the bucket; both know the asset key, set by hand)
@@ -222,6 +222,17 @@ export default defineConfig({
               REMOTE_PREAUTH: bindings.rateLimit({ namespace: "4206", simple: { limit: 60, period: 60 } }),
               REMOTE_CHAL_KEY: bindings.secret(),
               REMOTE_ACCOUNTS: bindings.text("bbaac085-3804-4b8e-afed-8301b200fd1f"),
+              // Linux in a tab: its origin, and its network relay (src/relay-token.ts handleRelayAccounts; web/cloud/wisp).
+              // Secrets set by hand, never in the deploy's secrets file or this repository; cf deploy refuses while one is
+              // unset.  RELAY_HMAC: production's relay's own key, never DEV's.  RELAY_ACCOUNTS: who, by account id,
+              // comma-separated ("," is nobody: the off switch).  LINUX_ASSET_HMAC: the same
+              // bytes as the Linux Worker's, never DEV's.  RELAY_LIMIT: tokens a minute for one account
+              RELAY_URL: bindings.text("wss://relay.sagebrush.space"),
+              RELAY_HMAC: bindings.secret(),
+              RELAY_ACCOUNTS: bindings.secret(),
+              RELAY_LIMIT: bindings.rateLimit({ namespace: "4212", simple: { limit: 10, period: 60 } }),
+              LINUX_ORIGIN: bindings.text("https://linux.sagebrush.space"),
+              LINUX_ASSET_HMAC: bindings.secret(),
             }),
       },
       // (sync's two classes and the remotes' two on both; the probe's and the cloud volumes' on dev only)

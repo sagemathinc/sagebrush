@@ -80,7 +80,7 @@ for (const p of ["./src/index.ts", "./src/prod.ts"]) ok(!/linux/i.test(src(p)), 
 const config = src("./cloudflare.config.ts");
 const prodAt = config.search(/\n\s+: \{\n/);
 ok(prodAt > 0 && config.slice(0, prodAt).includes('LINUX_OLD_CLEANUP: bindings.text("1")') &&
-  !/LINUX_/.test(config.slice(prodAt)) && !/LINUX_ASSETS/.test(config), "cleanup on DEV only, no Linux bucket on the site");
+  !/LINUX_OLD_CLEANUP/.test(config.slice(prodAt)) && !/LINUX_ASSETS/.test(config), "cleanup on DEV only, no Linux bucket on the site");
 
 console.log(failures ? `${failures} of ${count} FAILED` : `all ${count} passed`);
 process.exit(failures ? 1 : 0);
