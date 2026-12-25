@@ -28,7 +28,7 @@ export async function slowLine(port, path, say, { rate = 0, headers = {}, host =
   s.on("data", (b) => { owed -= b.length; take(b); if (!up && owed <= 0) s.pause(); });
   await Promise.race([answered, me.closed]);
   const mask = Buffer.from([1, 2, 3, 4]), body = Buffer.from(say);
-  s.write(Buffer.concat([Buffer.from([0x81, 0x80 | body.length]), mask, Buffer.from(body.map((b, i) => b ^ mask[i % 4]))]));
+  s.write(Buffer.concat([Buffer.from(body.length < 126 ? [0x81, 0x80 | body.length] : [0x81, 0xfe, body.length >> 8, body.length & 255]), mask, Buffer.from(body.map((b, i) => b ^ mask[i % 4]))]));
   // (`rate` a second: paused whenever it has had its share, so nothing piles up on this side)
   const t = setInterval(() => { if (me.gone) clearInterval(t); owed = Math.min(owed + me.rate / 50, me.rate / 5); if (owed > 0) s.resume(); }, 20);
   s.on("end", () => s.destroy());
