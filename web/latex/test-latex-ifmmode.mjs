@@ -105,6 +105,11 @@ export const CASES = [
   ["", "$\\text a\\frac{\\m}{2}$\\m", "a2MT"],
   ["", "$\\text\\m\\m\\text{\\m}$\\m", "=TMTT"],
   ["", "$\\mbox\\RR\\RR$\\m", "=T"],
+  ["", "$\\mbox\\m\\fbox\\m\\m$", "=TTM"],
+  ["", "$\\mbox\\RR\\RR\\m$", "RRM"],
+  ["", "$\\hbox{\\m}\\m$\\fbox\\m\\mbox\\m$\\mathrm\\m$", "=TMTTM"],
+  ["\\usepackage{amsmath}", "\\begin{equation*}1\\tag*{\\m}\\end{equation*}", "1T"],
+  ["\\usepackage{amsmath}", "\\begin{equation}1\\tag{\\m}\\end{equation}\\begin{align*}1\\tag*{\\m}\\\\2\\m\\end{align*}", "=TMT"],
   ["\\usepackage{hyperref}", "\\hyperref[a$b]{c} \\m{} $\\m$", "cTM"],
   ["", "$a}\\m$ \\m", "=MT"],
   ["", "$\\clap{\\m}\\llap{\\m}\\shortstack{\\m\\\\\\m}\\m$\\m", "=TTTTMT"],
@@ -127,6 +132,12 @@ for (const [pre, body, want] of CASES) {
 }
 // (in a formula's box, which KaTeX draws, \ensuremath is given its own $)
 { const h = new Engine({}).update(doc("", "$a\\mbox{\\ensuremath{x_1}}$"), {}).chunks.join(""); check("\\ensuremath in a formula's \\mbox", !h.includes("\\ensuremath"), h.slice(-300)); }
+// (a macro without braces after \\mbox, \\fbox or a brace over the formula: no error, and the brace over all its letters)
+{
+  const h = (b) => new Engine({}).update(doc("\\newcommand\\xx{\\ensuremath{abc}}", b), {}).chunks.join("");
+  check("\\mbox\\RR without braces", !/katex-error|mathcolor|color:#c/.test(h("$\\mbox\\RR\\RR$")), h("$\\mbox\\RR\\RR$").slice(-300));
+  for (const n of ["underbrace", "overbrace", "overrightarrow", "overline"]) { const m = /<m(under|over)[^>]*>(<mrow>)?<mi>a<\/mi><mi>b<\/mi><mi>c<\/mi>/.test(h("$\\" + n + "\\xx$")); check("\\" + n + "\\xx", m, h("$\\" + n + "\\xx$").slice(0, 500)); }
+}
 // (half typed, its } not there yet: the rest of the paragraph and the next one stay)
 { const got = bare(text(new Engine({}).update(doc("", "a \\ensuremath{x+\\m\n\nnext \\m $\\m$"), {}))); check("\\ensuremath half typed", /x\+M/.test(got) && /nextT?M?/.test(got), got); }
 // each edit on the version before it, against the same text read cold: the chunks, and what \m prints after the edit

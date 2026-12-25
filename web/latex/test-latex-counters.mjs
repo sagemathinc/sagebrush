@@ -87,9 +87,9 @@ for (const [n, cls, pre, body, want] of ROWS) {
 }
 // (two counters each reset within the other: LaTeX loops; here each is reset once)
 check(text(run("article", "\\newcounter{a}\\newcounter{b}\\counterwithin{a}{b}\\counterwithin{b}{a}", "\\stepcounter{a}\\stepcounter{b}x")) === "x", "a ring of counters ends");
-// (a test on a value only the renderer has can't be decided where TeX reads it: said, and nothing of it printed)
+// (a test on the number of an item, which the renderer gives: its value followed; the page's isn't known, and said)
 { const r = run("article", "", "\\begin{enumerate}\\item A \\ifnum\\value{enumi}>5 b\\else s\\fi.\\end{enumerate}");
-  check(text(r) === "1.As." && r.problems.some((p) => p.kind === "command" && p.name === "value"), "\\ifnum\\value{enumi} is said", [text(r), r.problems]); }
+  check(text(r) === "1.As." && !r.problems.length, "\\ifnum\\value{enumi} is decided", [text(r), r.problems]); }
 
 { const r = run("article", "", "\\setcounter{page}{3}\\ifodd\\arabic{page} odd\\else even\\fi");
   check(r.problems.some((p) => p.name === "value"), "\\ifodd\\arabic{page} is said (#19690)", r.problems); }

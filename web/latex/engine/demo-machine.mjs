@@ -13,7 +13,7 @@ export { Intern, BoundError, StopError, setCurrentIntern, DEFAULT_LIMITS, CAT, m
 // (the formats LaTeX defines for the numbers the renderer gives (headings, items, equations, floats, footnotes) and for
 //  items' labels, which it fills in: markFormat)
 const FORMAT_LIST = ["thechapter", "thesection", "thesubsection", "thesubsubsection", "theparagraph", "thesubparagraph", "theequation", "thefigure", "thetable", "thefootnote", "thempfootnote", "thepart", "theenumi", "theenumii", "theenumiii", "theenumiv", "labelenumi", "labelenumii", "labelenumiii", "labelenumiv", "labelitemi", "labelitemii", "labelitemiii", "labelitemiv"];
-const FORMAT_NAMES = new RegExp("^(" + FORMAT_LIST.join("|") + ")$");
+const FORMAT_NAMES = new RegExp("^(" + FORMAT_LIST.join("|") + "|p@\\w+)$");
 
 // every name counts as "known": an undefined control sequence is EMITTED (the renderer decides how to show it)
 // instead of being dropped with E-UNDEF-CS
@@ -242,10 +242,10 @@ const THE_ITEM = ["arabic", "alph", "roman", "Alph"];   // (the forms of \theenu
 const RENDER_OWNED = new Set([...SECTIONS, "equation", "parentequation", "figure", "table", "footnote", "mpfootnote", "enumi", "enumii", "enumiii", "enumiv", "page"]);
 const VALUE = meaning("xprim", { name: "value", cond: false, fn: function (t) {
   const a = this.readArgRaw(), name = this.readCounterName(a), left = [t, mkChar(CAT.BGROUP, 123), ...a, mkChar(CAT.EGROUP, 125)];
-  if (!this.rendererCounts(name)) { const c = "c@" + name; this.back(this.csTok(this.counterReg(name) >= 0 ? c : "relax")); return; }
-  if (this.inCalc) { this.valLeft = left; this.pushList(this.str2toks("0")); return; }
-  // (0, and said: \ifnum\value{enumi}>5 can't be decided here)
-  this.noNumber();
+  if (!this.rendererCounts(name) && this.counterReg(name) >= 0) { this.back(this.csTok("c@" + name)); return; }
+  if (this.inCalc && this.ctrNow?.(name) == null) { this.valLeft = left; this.pushList(this.str2toks("0")); return; }
+  // (as engine/lists.mjs has kept it; else 0, and said)
+  this.noNumber(name);
 } });
 const NOT_YET = new Set(["relax", "protect"]);   // (what may stand between \global and its assignment)
 // (the names a document prints, redefined or in another language: docnames.mjs's half of it, installed by the host
@@ -341,6 +341,7 @@ export class Machine extends CoreMachine {
   // (\numberwithin[\format]{c}{p} and LaTeX's \counterwithin: \the<c> is \the<p>.\format{c} from here on, globally, and c
   //  is reset with p; \counterwithout: \arabic{c}, no longer reset with it)
   formatWithin() { this.mark({ k: "lists" }); }
+  advanceOwn() { this.mark({ k: "lists" }); }
   resetWithin(c, p, off) {
     const list = (this.getS("cl:" + p)?.data ?? []).filter((x) => x !== c);
     this.setS("cl:" + p, meaning("data", { data: off ? list : [...list, c] }), true);
@@ -358,7 +359,9 @@ export class Machine extends CoreMachine {
     if (isCs(t)) { const nm = this.intern.name(t); if ((nm === "title" || nm === "date") && this.titleField(t, nm)) return; if (LISTS.has(nm)) this.listDepth(); }
     this.put(t);
   }
-  asNamed(toks, re) { return toks.flatMap((t) => (isCs(t) && re.test(this.intern.name(t)) ? [this.csTok("noexpand"), t] : [t])); }
+  // (engine/lists.mjs's: \setlist's arguments, a list's options)
+  setlArgs() { this.mark({ k: "lists" }); }
+  enumArgs() { this.mark({ k: "lists" }); }
   // (tocdepth as a list of contents, figures or tables reads it, however it was set (\stepcounter, \c@tocdepth=1 in a
   //  group): passed on unless the renderer has it)
   listDepth() { const r = this.counterReg("tocdepth"), v = r < 0 ? 3 : this.regGet(r); if (v !== (this.getS("sb:tocd") ?? 3)) { this.setS("sb:tocd", v, true); this.mark({ k: "ctr", name: "tocdepth", v }); } }
@@ -677,11 +680,8 @@ export class Machine extends CoreMachine {
   //  caption expanded where it stands, the command as it is)
   readDefinition(expand) { const was = this.inEdef; this.inEdef = expand; try { return super.readDefinition(expand); } finally { this.inEdef = was; } }
   snapshot(t, name) {
-    if (!this.inEdef || !this.owned(name)) return false;
-    const id = (this.getS("sb:snap") ?? 0) + 1; this.setS("sb:snap", id, true);
-    this.mark({ k: "snap", id: String(id), text: "\u0001" + this.intern.name(t) + ":@" + name + "\u0002" });
-    this.pushList([this.csTok("sb@snap"), mkChar(CAT.BGROUP, 123), ...this.str2toks(String(id)), mkChar(CAT.EGROUP, 125)], "back", { noexpand: true });
-    return true;
+    if (this.inEdef && this.owned(name)) this.mark({ k: "lists" });
+    return false;
   }
   defThe(c, body) { this.setS("m:the" + c, meaning("macro", { pre: [], delims: [], body: this.tokenizeString(body), long: false, prot: false }), true); }
   setDepth(d) { this.pushList(this.tokenizeString("\\setcounter{secnumdepth}{" + d + "}")); }
@@ -700,11 +700,6 @@ export class Machine extends CoreMachine {
     if (had || !within) return;
     this.setS("in:" + name, meaning("data", { data: [within] }), true);
     if (this.owned(within)) { this.setS("own:" + name, 1, true); this.mirror(name); }
-  }
-  // (a counter reset is 0, whatever it was given)
-  resetSubs(name, seen) {
-    super.resetSubs(name, seen);
-    for (const x of this.getS("cl:" + name)?.data ?? []) if (this.getS("thc:" + x) === "1") this.setS("thc:" + x, "", true);
   }
   // (ref: as \refstepcounter keeps it for \ref, \p@<counter> first. A macro of the document's in it is read through, one
   //  without arguments; what then still isn't text and numbers can't be read)
@@ -741,8 +736,8 @@ export class Machine extends CoreMachine {
   //  stands, where TeX would read an assignment to the counter. One the renderer counts, an item's, a figure's, whose
   //  value here is stale: left as it stands too, and so said)
   numeric(f) { const was = this.inNum; this.inNum = true; try { return f(); } finally { this.inNum = was; } }
-  noNumber() { this.mark({ k: "own", kind: "command", name: "value" }); this.pushList(this.str2toks("0")); }
-  mean(t) { const m = super.mean(t); return m === undefined && this.inNum ? (t === this.valTok ? VALUE : m) : m; }
+  noNumber() { this.mark({ k: "lists" }); this.pushList(this.str2toks("0")); }
+  mean(t) { const m = super.mean(t); return m === undefined && this.inNum ? (t === this.valTok ? VALUE : this.numCs?.(t)) : m; }
   charge(n) { super.charge(n); if (this.sincePoll === 0 && Date.now() > this.deadline) throw new BoundError("E-BOUND-TIME"); }
   beginGroup(kind) { super.beginGroup(kind); if (kind === "brace") { this.top().at = this.ev.length; this.mark({ k: "o" }); } }
   // (a } or \egroup too many, which TeX goes on without: no brace is open, or the last group is \begingroup's. In a
@@ -1123,11 +1118,7 @@ export class Machine extends CoreMachine {
       // (TikZ's own \path in its pictures, not url's)
       if (/^(tikzpicture|circuitikz)$/.test(env)) this.setS("m:path", undefined);
       // (a list's own options: the same for an enclosing list's number, label=\theenumi.\arabic*)
-      if (env.startsWith("enumerate") && this.loaded("pkg", "enumitem")) {
-        // (half typed, no ] before the paragraph's end: given back as it stands, so the items still show)
-        let o; try { o = this.readOptRaw(); } catch (e) { if (!(e instanceof RunawayArg)) throw e; this.pushList(this.tokenizeString(e.text)); }
-        if (o) this.pushList([mkChar(CAT.OTHER, 91), ...this.asNamed(o, /^theenum/), mkChar(CAT.OTHER, 93)]);
-      }
+      if (this.loaded("pkg", "enumitem")) this.enumArgs(env);
       // (amsmath's subequations: \theequation in it is the parent's number, \theparentequation, and a letter)
       if (env === "subequations" && this.getS("m:" + env) === undefined) {
         if (this.counterReg("parentequation") < 0) this.newCounter("parentequation", null);
@@ -1523,7 +1514,7 @@ export class Machine extends CoreMachine {
         const of = (o) => this.csTok("the" + this.toks2str(o).trim()), B = mkChar(CAT.BGROUP, 123), E = mkChar(CAT.EGROUP, 125);
         const m = meaning("macro", { pre: [], delims: [], body: sh ? [of(sh)] : [...(w ? [of(w), mkChar(CAT.OTHER, 46)] : []), this.csTok("arabic"), B, ...this.str2toks(c), E], long: false, prot: false });
         // ([subsection]: the heading's counter steps with the theorem here too, so \thesubsection after it is its own)
-        const s0 = sh && this.toks2str(sh).trim(); if (SECTIONS.has(s0)) this.setS("sb:th:" + c, s0, true);
+        const s0 = sh && this.toks2str(sh).trim(); if (SECTIONS.has(s0)) this.setS("sb:th:" + c, s0, true); else this.thmMade?.(c, s0, w && this.toks2str(w).trim());
         this.setS("thm:" + c, 1, true); this.setS("m:" + n, m, true); this.setS("fmtbase:" + n, m, true);
         for (const o of [sh, w]) if (o) this.mirror(this.toks2str(o).trim());
       }
@@ -1533,11 +1524,7 @@ export class Machine extends CoreMachine {
       this.pushList([...g(a, B, E), ...g(sh, L, R), ...g(title, B, E), ...g(w, L, R)]);
     });
     P.prim("sb@numberwithin", function () { const f = this.readOptRaw(), c = this.expName(this.readArgRaw()), p = this.expName(this.readArgRaw()); if ((c === LAZY_COUNTER || LINE_COUNTERS[c])) this.mark({ k: "own", kind: "command", name: "numberwithin" }); else this.formatWithin(f, c, p); });
-    P.prim("sb@setlist", function () {
-      const o = this.readOptRaw(), a = this.readArgRaw(), c = (n) => mkChar(CAT.OTHER, n);
-      this.put(this.slTok);
-      this.pushList([...(o ? [c(91), ...o, c(93)] : []), mkChar(CAT.BGROUP, 123), ...this.asNamed(a, /^the[A-Za-z]|^(arabic|roman|Roman|alph|Alph)$/), mkChar(CAT.EGROUP, 125)]);
-    });
+    P.prim("sb@setlist", function () { this.put(this.slTok); this.setlArgs(); });
     // (and \def and \let of one, \def\theequation{\thesection.\arabic{equation}}. \let\thefootnote to a character, or to a
     //  command the renderer draws (\dag), is \def's with it as the text; an \edef's \c@footnote keeps the value it has there:
     //  the renderer's, taken at the mark, so named footnote@<n>, the n-th such definition)
@@ -1547,7 +1534,7 @@ export class Machine extends CoreMachine {
       P.prim(nm, function (t) {
         const c = this.nextRaw(); if (c === null) return; this.back(c);
         const n = isCs(c) ? this.intern.name(c) : "";
-        if (!this.isFormat(n)) { f.call(this, t); return; }
+        if (!this.isFormat(n)) { f.call(this, t); this.markFormat(n); return; }
         const before = this.getS("m:" + n), note = /^the(mp)?footnote$|^thepart$/.test(n), glob = nm === "xdef" || this.prefix & 1; let g = f;
         if (nm === "let" && note) {
           this.nextRaw(); let x = this.nextRaw(); while (x === SPACE_TOK) x = this.nextRaw();
@@ -1744,10 +1731,10 @@ export class Machine extends CoreMachine {
       const f = core(nm);
       P.prim(nm, function (t) {
         const v = this.skipSpacesRaw(); if (v === null) return f.call(this, t);
-        if (v !== this.valTok || this.mean(v) !== undefined) { this.back(v); return f.call(this, t); }
-        const c = this.readCounterName(), own = this.counterReg(c) >= 0 && !this.rendererCounts(c);
-        if (!own) this.mark({ k: "own", kind: "command", name: "value" }); else this.back(this.csTok("c@" + c));
-        if (own) return f.call(this, t);
+        const c = v === this.valTok && this.mean(v) === undefined ? this.readCounterName() : /^c@(.+)/.exec(this.nameOf(v))?.[1];
+        if (!c) { this.back(v); return f.call(this, t); }
+        if (this.counterReg(c) < 0 || this.counts(c)) { this.advanceOwn(c, nm); return; }
+        this.back(this.csTok("c@" + c)); f.call(this, t);
       });
     }
     this.C = this.C.set("m:the", this.A.get("m:the"));   // (\the's name is a counter-class key: read from there)
@@ -1776,7 +1763,7 @@ export class Machine extends CoreMachine {
           this.pushList(raw.concat(this.csTok("relax")));
           const v = this.scanInt(); this.mark({ k: "ctr", name, v, add });
           // (a note's number is the machine's too, for \footnotemark[\value{footnote}])
-          if (r >= 0 && /^(mp)?footnote$/.test(name)) this.regSet(r, (this.regGet(r) + v) | 0, true);
+          if (r >= 0 && !this.ctrNow && /^(mp)?footnote$/.test(name)) this.regSet(r, (this.regGet(r) + v) | 0, true);
           return;
         }
         this.pushList([mkChar(CAT.BGROUP, 123), ...raw, mkChar(CAT.EGROUP, 125)]);

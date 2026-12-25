@@ -232,9 +232,10 @@ export const LATEX_LAZY_CAPS = {
   //  its own place (14,713 / 6,135 measured, + 64 each)
   //  Dec 23: a box says how wide it is, for the lengths inside (14,785 / 6,162 measured + 64)
   //  Dec 24, a row of columns' overlay and width, with the document's own lengths (17,523 / 7,482 measured, + 64 each)
-  //  Dec 25, templates with the counters of the document (20,202 / 8,524 measured + 64)
-  //  Dec 25, with its columns, moved out of the main group (21,592 / 8,987 measured + 64)
-  BEAMER: { label: "the LaTeX beamer chunk", raw: 21656, gzip: 9051 },
+  //  Dec 25, templates with the counters of the document (20,202 / 8,524 measured + 64); a [template]'s \theenumi
+  //  (20,273 / 8,550 measured + 64)
+  //  Dec 25, with its columns, moved out of the main group (21,592 / 8,987, then 21,663 / 9,016 measured + 64)
+  BEAMER: { label: "the LaTeX beamer chunk", raw: 21727, gzip: 9080 },
   // (The exam class, fetched on first use. Measured 5,823 raw, 2,718 gzip, plus 64 bytes each.)
   EXAM: { label: "the LaTeX exam chunk", raw: 5887, gzip: 2782 },
   // (TikZ's drawing: engine/figures.mjs with tikz.mjs and tikz-plot.mjs, the worker's, fetched when a document has a
@@ -334,7 +335,8 @@ export const LATEX_LAZY_CAPS = {
   //  series, \setlist and \newlist, and calc's expressions; fetched when a document loads one of them: 5,655 / 2,581
   //  measured + 64 each)
   //  Dec 25, with the classes that number their own way (12,430 / 5,340 measured + 64)
-  LISTS: { label: "the LaTeX lists chunk", raw: 12494, gzip: 5404 },
+  //  and with the counters' values followed, for the numbers TeX reads (24,507 / 9,526 measured + 64; lazy, so not in the main group)
+  LISTS: { label: "the LaTeX lists chunk", raw: 24571, gzip: 9590 },
   // (LaTeX's own programming commands, engine/internals.mjs, the worker's: \@startsection, \@for, a package's options, short
   //  verbatim characters; moved out of the main group Dec 25 2026: 7,843 / 3,004 measured + 64)
   //  Dec 25, with \@addtoreset, \counterwithin and a book's \mainmatter, moved too (9,069 / 3,454 measured + 64)
@@ -358,7 +360,8 @@ export const LATEX_LAZY_CAPS = {
   // (TeX programming: engine/programming.mjs, the worker's, fetched when a document has \newcount, \loop, \ifmmode, \uppercase or
   //  \MakeUppercase, or loads ifthen or etoolbox. Dec 23 2026: measured + 64)
   //  18,576 / 7,116: Dec 23, \ifmmode and \ensuremath, read off the machine's groups (18,512 / 7,052 measured + 64)
-  PROGRAMMING: { label: "the LaTeX programming chunk", raw: 18576, gzip: 7116 },
+  //  30,303 / 11,861: Dec 25, which names LaTeX and each package define, for \ifdef and \isundefined (30,239 / 11,797 measured + 64)
+  PROGRAMMING: { label: "the LaTeX programming chunk", raw: 30303, gzip: 11861 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)

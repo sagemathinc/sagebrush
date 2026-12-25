@@ -70,7 +70,7 @@ export const declaresGeometry = (text) => declaresPkg(text, "geometry");
 export const declaresNatbib = (text) => declaresPkg(text, "natbib", /\\documentclass\s*(?:\[[^\]]*\]\s*)?\{\s*(?:aastex\w*|elsarticle|revtex4(?:-[12])?|acmart)\s*\}/);
 /** The same for the lists' code (engine/lists.mjs): enumitem, enumerate, calc, or mathtools, which loads calc. */
 export const declaresLists = (text) => ["enumitem", "enumerate", "calc", "mathtools"].some((n) => declaresPkg(text, n))
-  || /\\(?:(?:number|counter)within|(?:re)?newcommand\*?\s*\{?\s*\\(?:the|label)|numexpr|value|captionof|addcontentsline)|\{subequations\}/.test(text);
+  || /\\(?:(?:number|counter)within|(?:re)?newcommand\*?\s*\{?\s*\\(?:the|label)|numexpr|value|captionof|addcontentsline|def\\p@)|\{subequations\}/.test(text);
 /** The same for LaTeX's own programming commands (engine/internals.mjs): one of their names in the text. */
 export const declaresInternals = (text) => new RegExp("\\\\(?:mainmatter|frontmatter|" + INTERNALS.join("|") + ")").test(text);
 function declaresPkg(text, name, cls) {
@@ -86,15 +86,16 @@ export const withJournals = async (r, load, again) => (r.needJournals ? withChun
 //  sign, \\% a line break and then a comment.  Only a hint: a picture it misses is needFigures', one render later.
 //  Each line is scanned once, however many pictures it has)
 export const declaresFigures = (text) => has(text, "\\begin{tikzpicture}") || has(text, "\\begin{picture}");
-// (TeX programming, engine/programming.mjs, a lazy chunk: what an undefined name of these, or ifthen or etoolbox loaded, asks for)
-const PROGRAMMING = ["ifmmode", "ensuremath", "newcount", "newtoks", "loop", "uppercase", "lowercase", "MakeUppercase", "MakeLowercase"];
-export const declaresProgramming = (text) => declaresPkg(text, "ifthen") || declaresPkg(text, "etoolbox") || /\\(?:newcount|loop|ifmmode|ensuremath|MakeUppercase|MakeLowercase)(?![A-Za-z])/.test(text);
+// (TeX programming, engine/programming.mjs, a lazy chunk: what ifthen or etoolbox loaded asks for, an undefined name of these,
+//  or LaTeX's scratch counters read anywhere: in a number or a test they leave no trace of their own)
+const SCRATCH = ["@tempcnta", "@tempcntb", "count@"], PROGRAMMING = ["ifmmode", "ensuremath", "newcount", "newtoks", "loop", "uppercase", "lowercase", "MakeUppercase", "MakeLowercase"];
+export const declaresProgramming = (text) => declaresPkg(text, "ifthen") || declaresPkg(text, "etoolbox") || new RegExp("\\\\(?:" + PROGRAMMING.concat(SCRATCH).join("|") + ")(?![A-Za-z])").test(text);
 let programming = false;
 export function installProgramming(m) { m.install(Machine.prototype); programming = true; }
 function wantsProgramming(events, intern) {
   if (programming) return false;
   const toks = new Set(PROGRAMMING.filter((n) => intern.ids.has(n)).map((n) => intern.tok(n)));
-  return events.some((e) => (typeof e === "number" ? toks.has(e) : e.k === "pkg" && e.names.some((n) => /^(ifthen|etoolbox)$/.test(n))));
+  return SCRATCH.some((n) => intern.ids.has(n)) || events.some((e) => (typeof e === "number" ? toks.has(e) : e.k === "pkg" && e.names.some((n) => /^(ifthen|etoolbox)$/.test(n))));
 }
 // (the same for the tables' chunk: a tabular, tabular*, tabularx or longtable written in the document's body, not in a
 //  comment, a \verb or a verbatim listing. A preamble's macro may never be used: a table it makes is needTables', one render later)

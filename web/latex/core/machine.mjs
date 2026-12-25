@@ -984,7 +984,7 @@ export class Machine {
       if (env === "document") { this.beginGroup("env"); this.groups[this.groups.length - 1].env = env; this.inBody = true; this.docLevel = this.groups.length; return; }
       if (VERBATIM.has(env)) { this.skipVerbatim(env); return; }
       this.beginGroup("env"); this.groups[this.groups.length - 1].env = env;
-      const own = EQ_ENVS.has(env) ? "equation" : this.getS("sb:th:" + env);
+      const own = EQ_ENVS.has(env) && !this.ctrNow ? "equation" : this.getS("sb:th:" + env);
       if (own) this.stepCounterRef(own);
       const m = this.getS("m:" + env);
       if (m !== undefined) this.back(this.csTok(env));
@@ -1038,9 +1038,9 @@ export class Machine {
         //  value here is stale; a name that isn't a counter (or names one through a macro); a value LaTeX refuses)
         const text = r >= 0 && !this.rendererCounts?.(name) ? f(this.regGet(r)) : null;
         // (where a number is read, \ifodd\arabic{page}: no number, said by the engine)
-        if (text === null && this.inNum && this.noNumber) { this.noNumber(); return; }
+        if (text === null && this.inNum && this.noNumber) { this.noNumber(name, f); return; }
         // (in an \edef: its number at this point, kept by the engine)
-        if (text === null && this.snapshot?.(t, name)) return;
+        if (text === null && this.snapshot?.(t, name, arg)) return;
         if (text === null) { this.pushList([mkChar(CAT.BGROUP, 123), ...arg, mkChar(CAT.EGROUP, 125)]); this.pushList([t], "back", { noexpand: true }); return; }
         this.pushList(this.str2toks(text));
       });

@@ -582,13 +582,13 @@ class Renderer {
   // (a counter stepped, and every one reset within it, and within those, back to 0)
   stepCtr(c) {
     const L = this.enumOf(c), S = (this.savedCtr ??= Object.create(null));
-    if (L) L.n = step(L.n); else if (/^enum/.test(c)) S[c] = step(S[c] ?? 0); else { c = this.thmKey(c); this.ctr[c] = step(this.ctr[c] || 0); }
+    if (L) L.n = step(L.n); else if (/^enum/.test(c) || c in S) S[c] = step(S[c] ?? 0); else { c = this.thmKey(c); this.ctr[c] = step(this.ctr[c] || 0); }
     this.resets(c);
   }
   resets(c, seen = new Set([c])) {
     const lv = SEC_NAMES.indexOf(c);
     // (each heading's counter the next level's, unless \counterwithout took it out)
-    for (const x of [...(lv < 0 ? [] : SEC_NAMES.slice(lv + 1, lv + 2)), ...(this.subs[c] ?? [])]) if (!seen.has(x) && !this.cut?.[c + ">" + x]) { seen.add(x); if (Object.hasOwn(this.ctr, x)) this.ctr[x] = 0; this.resets(x, seen); }
+    for (const x of [...(lv < 0 ? [] : SEC_NAMES.slice(lv + 1, lv + 2)), ...(this.subs[c] ?? [])]) if (!seen.has(x) && !this.cut?.[c + ">" + x]) { seen.add(x); const L = this.enumOf(x); if (L) L.n = 0; if (Object.hasOwn(this.ctr, x)) this.ctr[x] = 0; else if (this.savedCtr?.[x]) this.savedCtr[x] = 0; this.resets(x, seen); }
   }
   // (the counter a theorem's environment counts by: its own, or the one it shares, a theorem's or \newtheorem{x}[equation]'s)
   thmKey(c) { return (Object.hasOwn(this.thms, c) && this.thms[c].shared) || c; }
@@ -607,7 +607,7 @@ class Renderer {
   // (a counter the renderer numbers: its value now; undefined for any other)
   ctrVal(c) {
     const d = { enumi: 1, enumii: 2, enumiii: 3, enumiv: 4 }[c];
-    return d ? this.enumOf(c)?.n ?? this.savedCtr?.[c] ?? 0 : Object.hasOwn(this.ctr, c) ? this.ctr[c] : Object.hasOwn(this.thms, c) ? this.ctr[this.thmKey(c)] ?? 0 : this.newOf?.(c)?.n;
+    return d ? this.enumOf(c)?.n ?? this.savedCtr?.[c] ?? 0 : Object.hasOwn(this.ctr, c) ? this.ctr[c] : Object.hasOwn(this.thms, c) ? this.ctr[this.thmKey(c)] ?? 0 : this.newOf?.(c)?.n ?? this.savedCtr?.[c];
   }
   // (a counter's \the from the machine: each format's mark filled, its value the machine's or, named with @, the
   //  renderer's own (an item's, a figure's, an equation's))
@@ -957,7 +957,7 @@ class Renderer {
     if (n.name === "sb@matter") this.matter = v;   // (the matter switches of the classes that have them: 0 the main matter, 1 the front, 2 the back)
     const L = this.enumOf(n.name);
     if (this.target.kind === "algline" && /^AL[GC]@line$/.test(n.name)) this.target = { ...this.target, text: String(v) };   // (a pseudocode line's own number: a \label after it has the new one)
-    if (L) L.n = v; else if (/^enum/.test(n.name)) (this.savedCtr ??= Object.create(null))[n.name] = v;
+    if (L) L.n = v; else if (/^enum/.test(n.name) || n.name in (this.savedCtr ?? {})) (this.savedCtr ??= Object.create(null))[n.name] = v;
   }
   // ---- the walk
   // (each walk is a group in TeX's sense, an argument, a cell, an environment, the body: a \refstepcounter's target set
@@ -1331,7 +1331,7 @@ class Renderer {
     // (in a minipage, its own notes: lettered, a, b, from the minipage's counter, no letter at 0, set at its foot; the
     //  page's counter untouched. A number given is printed in the document's own \thefootnote too)
     const c = this.inMini ? "mpfootnote" : "footnote";
-    if (!num && !text) this.ctr[c] = step(this.ctr[c]);
+    if (!num && !text) this.stepCtr(c);
     const v = num ? Math.max(-2147483647, Math.min(2147483647, +opt)) : this.ctr[c], [k, plain, tex] = this.noteMark(v), id = this.nid("fn");
     const save = this.target;
     this.setTarget(plain, id, "footnote"); if (k === "") this.target.empty = true;
@@ -1505,7 +1505,8 @@ class Renderer {
       }
       case "tabular": case "tabular*": case "tabularx": case "longtable": {
         // (a longtable takes a table's number as it begins, with a \caption or without: its captions step nothing)
-        if (env === "longtable") this.stepCtr("table"); return this.tabular(n, c2, flow);
+        if (env === "longtable") { this.stepCtr("table"); this.setTarget(this.ctrText("table"), this.target.id, "table", true); this.target.local = true; }
+        return this.tabular(n, c2, flow);
       }
       case "array": return this.arrayEnv(n, c2, flow);
       case "thebibliography": return this.bibliography(n, c2, flow);
@@ -1646,14 +1647,17 @@ class Renderer {
     for (const r of rows) {
       const row = {};
       let num = null;
-      const empty = r.every((x) => this.isSp(x));
+      // (a row with nothing in it, after a \\ before \end{align}, is numbered too)
+      const empty = rows.length < 2 && r.every((x) => this.isSp(x));
       const before = this.target, had = this.labelKeys.length;
+      const c0 = { ...this.ctr };
       if (numbered && !empty) { num = this.eqNumber(); this.setTarget(num, id, "equation"); }
       this.rowHad = had; let src = this.mathStr(r, row); this.rowHad = undefined;
       if (!empty) this.rowLabels(base, row, num, had, before, start, id);
       if (row.tag) { src = this.tagSrc(src, num); this.tagLabels(src, had, id, before, true); }
       if (base === "eqnarray") src = src.replace(/&/, "&").replace(/&([^&]*)&/, "&$1");
-      if (row.nonum || row.tag) { if (num) this.ctr.equation--; num = null; }
+      // (a row without a number resets nothing; an eqnarray's has stepped its counter all the same)
+      if (row.nonum || row.tag) { if (num) { this.ctr.equation--; if (base !== "eqnarray") for (const c in c0) this.ctr[c] ||= c0[c]; } num = null; }
       parts.push(src + (num ? "\\tag{" + num + "}" : ""));
     }
     const envName = base === "gather" ? "gather*" : base === "alignat" ? "align*" : base === "flalign" ? "align*" : "align*";
@@ -1679,7 +1683,7 @@ class Renderer {
     const env = n.env, e0 = this.listSt, type = this.newLists?.get(env) ?? env;
     const kind = type === "description" ? "desc" : /enum/.test(type) ? "enum" : "item", fam = type === env ? kind : env;
     const depth = this.lists.filter((x) => x.fam === fam).length + 1;
-    const L = { kind, fam, env, depth, n: 0, li: null };
+    const L = { kind, fam, env, depth, n: 0, li: null }, cn = fam + roman(depth);
     this.lists.push(L);
     const b = flow.open(kind === "enum" ? "ol" : "ul", ' class="list ' + kind + " d" + Math.min(depth, 4) + '"');
     const kids = n.kids;
@@ -1708,7 +1712,7 @@ class Renderer {
       let lbl;
       if (o) lbl = this.inline(o, ctx);
       else if (kind === "enum") {
-        L.n = step(L.n);
+        L.n = step(L.n); this.resets(cn);
         const fams = this.lists.filter((x) => x.fam === fam), nums = fams.map((x) => x.n);
         const d = depth;
         lbl = d === 1 ? nums[0] + "." : d === 2 ? "(" + alph(nums[1]) + ")" : d === 3 ? roman(nums[2]) + "." : Alph(nums[3]) + ".";
@@ -1716,10 +1720,9 @@ class Renderer {
         if (L.label) { lbl = this.labelHtml(L.label(), false); }
         // (the document's own \labelenumi or \theenumi, in force here: filled in; else LaTeX's)
         else {
-          const r = ["i", "ii", "iii", "iv"][d - 1];
-          if (r && (Object.hasOwn(this.fmt, "labelenum" + r) || Object.hasOwn(this.fmt, "theenum" + r))) { const s = this.evalFmt("labelenum" + r, this.enumVals()); if (s !== null) lbl = this.labelHtml(s, false); }
+          const r = this.cls !== "beamer" && ["i", "ii", "iii", "iv"][d - 1];   // (beamer's come from its templates)
+          if (r && (Object.hasOwn(this.fmt, "labelenum" + r) || Object.hasOwn(this.fmt, "theenum" + r))) { const s = this.evalFmt("labelenum" + r, this.enumVals(), true); if (s !== null) lbl = this.labelHtml(s, false); }
         }
-        if (fam === "enum") this.resets("enum" + roman(depth));
         // (what \ref gives, as LaTeX composes it, \p@enumN\theenumN: each level's \theenum is enumitem's ref= or
         //  label= filled in, else LaTeX's own (1, a, i, A); the prefix is LaTeX's, from the levels above: none, then
         //  \theenumi, then \theenumi(\theenumii), then that and \theenumiii. So T1) above a default list's (a) above i
@@ -1737,7 +1740,7 @@ class Renderer {
     if (L.li) flow.close(L.li);
     flow.close(b);
     // (its counter keeps its value after the list, for \setcounter{sv}{\value{enumi}})
-    if (fam === "enum") (this.savedCtr ??= Object.create(null))["enum" + roman(depth)] = L.n;
+    if (kind === "enum") (this.savedCtr ??= Object.create(null))[cn] = L.n;
     this.lists.pop();
     this.listSt = e0;
     if (lists) this.listEnd(L);
@@ -1745,9 +1748,9 @@ class Renderer {
   // (an enumerate's item as \ref names it; one of a list with its own label= or ref= is that alone, as enumitem gives it:
   //  Sa), not T1)Sa))
   itemText(L) {
-    const t = this.lists.filter((x) => x.fam === L.fam).map((x) => this.theOf(x)), d = t.length, own = t[d - 1];
+    const t = this.lists.slice(0, this.lists.indexOf(L) + 1).filter((x) => x.fam === L.fam).map((x) => this.theOf(x)), d = t.length, own = t[d - 1];
     if (L.ref && !L.within) return own;
-    if (this.cls === "beamer") return !L.mini?.f ? L.n : L.n < 1 && L.mini.f !== "arabic" ? "" : labelFill("\\" + L.mini.f + "*", L.n);
+    if (this.cls === "beamer") return L.n;
     return (d === 1 ? "" : d === 2 ? t[0] : t[0] + "(" + t[1] + ")" + (d >= 4 ? t[2] : "")) + own;
   }
   // Shared by ordinary proofs and beamer's proof blocks. \qedhere places the symbol once, even in math.
@@ -2507,7 +2510,7 @@ const CMDS = {
   footnotemark: function (nodes, i, ctx, flow) {
     const [o, j] = this.opt(nodes, i), t = o ? this.str(o).trim() : "", tf = this.inTF && !this.fm, num = /^[+-]?\d+$/.test(t);
     if (tf && !o) { this.sec({ cmd: "thanks", kids: [] }, ctx, flow); return j; }
-    const k = !o ? this.noteMark(this.ctr.footnote = step(this.ctr.footnote), false)[0] : num && tf && +t >= 0 ? "\ufdd0" + (-1 - t) + "\ufdd0" : num ? this.noteMark(+t, false)[0] : this.inline(o, ctx);
+    const k = !o ? this.noteMark((this.stepCtr("footnote"), this.ctr.footnote), false)[0] : num && tf && +t >= 0 ? "\ufdd0" + (-1 - t) + "\ufdd0" : num ? this.noteMark(+t, false)[0] : this.inline(o, ctx);
     if (k !== "") flow.html("<sup>" + k + "</sup>", ctx.st); return j;
   },
   centerline: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.block('<div class="center"><div class="p al-c">' + this.inline(a, ctx) + "</div></div>"); return j; },
