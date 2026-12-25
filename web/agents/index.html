@@ -369,6 +369,14 @@
 
   /* the composer */
   .composer-wrap { flex: none; padding: 8px 16px 14px; }
+  /* (the end of the chat isn't in view: a round button back down, with a dot once something new came there) */
+  .to-end-at { flex: none; height: 0; position: relative; }
+  #to-end { position: absolute; left: 50%; bottom: 6px; width: 34px; height: 34px; margin-left: -17px; padding: 0; display: grid; place-items: center; border: 1px solid #d5d1c4; border-radius: 50%; background: var(--card); color: var(--ink); box-shadow: 0 1px 6px #0002; cursor: pointer; z-index: 2; }
+  #to-end[hidden], body.task-shown .to-end-at { display: none; }
+  #to-end:hover { background: #e8e5db; } #to-end:focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; }
+  #to-end.new::after { content: ""; position: absolute; top: 0; right: 0; width: 9px; height: 9px; border-radius: 50%; background: var(--ok); }
+  @media (pointer: coarse) { #to-end { width: 44px; height: 44px; margin-left: -22px; } }
+  main.drop-files .composer { border-color: var(--accent2); box-shadow: 0 0 0 2px var(--accent2); }
   .composer { max-width: 760px; margin: 0 auto; border: 1px solid #d5d1c4; background: var(--card); border-radius: 14px; box-shadow: 0 1px 6px #0000000d; padding: 8px 10px 8px 12px; }
   .composer:focus-within { border-color: #b5b0a0; }
   #editor { max-height: 40vh; overflow-y: auto; min-height: 28px; }
@@ -983,6 +991,7 @@
         </div>
       </div>
     </div>
+    <div class="to-end-at"><button id="to-end" type="button" hidden title="To the latest message" aria-label="To the latest message"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v10M3.5 8.5 8 13l4.5-4.5"/></svg></button></div>
     <div class="composer-wrap">
       <!-- (the agent's bar, where the composer's footer row isn't shown (a task's view): a row above the composer; empty,
            and so of no height, otherwise. The footer's slot is numbered higher, so it wins wherever it shows) -->
