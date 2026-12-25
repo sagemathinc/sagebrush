@@ -22,7 +22,9 @@ self-hosted relay program (`host/src/relay/`, `bun host/src/relay/main.ts`), whi
 - **A browser on the site:** its session (same origin, signed in).
 - **A terminal or app client:** a relay token.
 - **A pipe** only to a host registered by the client's own account; any other gets 4403, and the host isn't told.
-- **Allowed accounts:** `HOST_RELAY_ACCOUNTS`, either `*` or a comma-separated list.
+- **Allowed accounts:** the ids in `HOST_RELAY_ACCOUNTS` (in the config) and `HOST_RELAY_ACCOUNTS_PRIVATE` (a secret),
+  comma-separated; or every signed-in account, with
+  `HOST_RELAY_ADMIT` "all" (bound on neither site).
 - **Revoking a token** (or removing its account from the list) ends the host registration it admitted, and every open
   pipe to that host: at once for the registration that used the token last, and at the next pipe asked for, for any
   other.  A revoke also ends every pipe admitted under the token, whether or not the registration that admitted it is
@@ -97,13 +99,14 @@ Bound in `web/cloud/site/cloudflare.config.ts` on both, each site with its own:
 | `HOST_RELAY` (the objects) | `sagebrush-site-dev` | `sagebrush-site` |
 | `HOST_RELAY_PREAUTH`, sockets a minute from one address | 120, namespace 4110 | 120, namespace 4210 |
 | `HOST_RELAY_REG`, registrations a minute from one address | 30, namespace 4111 | 30, namespace 4211 |
-| `HOST_RELAY_ACCOUNTS`, who may use it | the end-to-end check's account and the owner's | the owner's |
+| `HOST_RELAY_ACCOUNTS`, who may use it | the end-to-end check's account and the owner's | nobody |
+| `HOST_RELAY_ACCOUNTS_PRIVATE`, who else may use it | not bound | a secret, set by hand |
 | `SHARE_DB` (tokens and metering, migration 0023) | `sagebrush-share-dev` | `sagebrush-share` |
 
 - Rate-limit namespaces are account-wide, so each of the four has a number nothing else uses.
 - The class `HostRelay` is exported by both entries (`site/src/dev.ts`, `prod.ts`) with SQLite storage. It's a new
   class, so the first deploy with it makes it on that site.
-- No new secrets, and no new routes: `/relay/*` and `/api/relay/v1/*` are the site Worker's own paths.
+- No new routes: `/relay/*` and `/api/relay/v1/*` are the site Worker's own paths.
 - `web/cloud/site/test-host-relay-accounts.mjs` checks all of this, and runs the relay with each site's list.
 
 **The Agents page** allows the relay on its own origin, on the hosts named by the build's `SAGEBRUSH_RELAY_SELF_HOSTS`
@@ -113,19 +116,25 @@ never uses production's relay, nor the other way round. The CSP needs nothing: t
 in `connect-src`. (`SAGEBRUSH_RELAY_ORIGINS` is for relays on other origins, which a build names exactly; their links then
 need a relay token, "Known gap" above.)
 
+**Production's `HOST_RELAY_ACCOUNTS_PRIVATE` is a secret of the Worker** `sagebrush-site`: account ids, comma-separated, set by
+hand before the first deploy that has it (a deploy is refused while it's unset) and changed the same way, with no deploy.
+It's a secret so that who is on it isn't public, not because an id opens anything. A person finds their own id by
+opening `https://sagebrush.space/api/share/me` in the browser they're signed in with: it's `account_id`. (It's made at
+their first sign-in there; DEV's ids are others.)
+
 **The order, on each site: the migration, then the deploy.** `0023_relay_tokens.sql` only adds three tables, which no
 older code reads, so it can go first by any amount of time (`web/cloud/deploy/d1-migrate.mjs`). Were the deploy first, the
 relay would refuse and nothing else would change: tokens answer 503 "the relay isn't ready on this site yet", no host or
 client is admitted (4408, "try again"), and an account's deletion skips the missing tables. Applying the migration then is enough: no
 second deploy.
 
-**Turning it off:** set `HOST_RELAY_ACCOUNTS` to `""` and deploy: nobody makes a token or connects, and a host's
+**Turning it off:** set the list to `""` (on DEV `HOST_RELAY_ACCOUNTS`, and deploy; on production the secret): nobody makes a token or connects, and a host's
 registration ends at the next pipe asked for. Don't count on rolling back to a version from before the class existed: a
 Worker's versions can't go back past the change that made a Durable Object class.
 
-**Letting more people in:** the list is one line per site (more ids, comma-separated, or `*` for every signed-in account),
-with `dev-output.expected.json`, its fixture and the tests that pin it. Before `*`, settle the open item above ("Not
-bounded on Cloudflare").
+**Letting more people in:** on production, add their ids to the secret. On DEV the list is a line of the config, with
+`dev-output.expected.json`, its fixture and the tests that pin it. For everyone, `HOST_RELAY_ADMIT: bindings.text("all")`,
+a reviewed change; before it, settle the open item above ("Not bounded on Cloudflare").
 
 ### After a deploy: the smoke test
 

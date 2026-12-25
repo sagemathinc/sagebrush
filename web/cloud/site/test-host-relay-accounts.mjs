@@ -1,7 +1,7 @@
 // ci: web-sync.11 order=31
 // Who may use the hosted relay for Sagebrush hosts (web/cloud/hostrelay) on each site, as web/cloud/site/cloudflare.config.ts
 // binds it: the lists, objects and limits of the two sites, read from the config's own text, then the relay itself run in
-// Miniflare with each site's list.  A listed account makes a token and its host registers; an account not listed gets
+// Miniflare with DEV's list, and with one of two accounts, as production's secret has.  A listed account makes a token and its host registers; an account not listed gets
 // nothing: no token, no pipe to a listed account's host by its session, and a token it has from before admits neither a
 // host nor a client.  And the relay bound before migration 0023 is applied refuses plainly: 503 for tokens, 4403 for every
 // socket, and the rest of the site as before.
@@ -40,13 +40,19 @@ for (const site of ["dev", "prod"]) {
   ok(limits.every((l) => l.length === 1) && limits[0][0].slice(1).join() === "120,60" && limits[1][0].slice(1).join() === "30,60", `${site}: both per-IP limits are bound, 120 sockets and 30 registrations a minute`, limits);
   namespaces[site] = limits.map((l) => l[0]?.[0]);
   const bound = all(/\bHOST_RELAY_ACCOUNTS: bindings\.text\("([^"]*)"\)/g), remotes = all(/(?<!\w)REMOTE_ACCOUNTS: bindings\.text\("([^"]*)"\)/g);
+  if (site === "prod") {
+    ok(bound.length === 1 && bound[0][0] === "" && all(/\bHOST_RELAY_ACCOUNTS_PRIVATE: bindings\.(\w+)\(\)/g).join() === "secret", "prod: the list in the config names nobody; HOST_RELAY_ACCOUNTS_PRIVATE is a secret, no value in the config", bound);
+    continue;
+  }
   lists[site] = bound[0]?.[0] ?? "";
   const ids = lists[site].split(",");
   ok(bound.length === 1 && ids.length >= 1 && ids.every((x) => UUID.test(x)) && new Set(ids).size === ids.length, `${site}: HOST_RELAY_ACCOUNTS is a list of distinct account ids, never "*"`, bound);
   ok(remotes.length === 1 && remotes[0][0] === lists[site], `${site}: …the same accounts as REMOTE_ACCOUNTS`, { remotes, list: lists[site] });
 }
-ok(lists.dev.split(",").includes(SYNTHETIC) && !lists.prod.includes(SYNTHETIC) && lists.prod.split(",").length === 1, "DEV's list has the end-to-end check's synthetic account; production's is one account, not that one");
-ok(!lists.prod.split(",").some((x) => lists.dev.includes(x)), "no account is on both lists");
+ok(lists.dev.split(",").includes(SYNTHETIC), "DEV's list has the end-to-end check's synthetic account");
+ok(!config.includes("HOST_RELAY_ADMIT:"), "neither site lets every account in (HOST_RELAY_ADMIT)");
+// (production's, as a person may type it in: two made-up accounts)
+lists.prod = "7e7e7e7e-0001-4e7e-8e7e-7e7e7e7e7e01, 7e7e7e7e-0002-4e7e-8e7e-7e7e7e7e7e02";
 {
   // (rate-limit ids are account-wide: no other binding of the site's config, nor the files' or the support Worker's, has one)
   const others = ["cloudflare.config.ts", "../files/cloudflare.config.ts", "../support/cloudflare.config.ts"].map((f) => readFileSync(join(here, f), "utf8")).join("\n");
@@ -65,10 +71,10 @@ const b64u = (b) => Buffer.from(b).toString("base64url"), B32 = "abcdefghijklmno
 const idOf = (pub) => { const h = createHash("sha256").update("sb-relay/1 id ").update(pub).digest(); let bits = 0, v = 0, out = ""; for (const x of h) { v = ((v << 8) | x) & 0xffff; bits += 8; while (bits >= 5) { out += B32[(v >>> (bits - 5)) & 31]; bits -= 5; } } return out.slice(0, 26); };
 const MIGRATION = "0023_relay_tokens.sql";
 
-async function start(origin, list, { without } = {}) {
+async function start(origin, list, { without, admit, secret } = {}) {
   const mf = new Miniflare(convertV4MiniflareOptions({
     workers: [{ name: "hostrelay", modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"],
-      bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", HOST_RELAY_ACCOUNTS: list },
+      bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", HOST_RELAY_ACCOUNTS: list, ...(secret === undefined ? {} : { HOST_RELAY_ACCOUNTS_PRIVATE: secret }), ...(admit ? { HOST_RELAY_ADMIT: admit } : {}) },
       durableObjects: { HOST_RELAY: { className: "TestHostRelay", useSQLite: true } } }],
   }));
   const db = await mf.getD1Database("SHARE_DB");
@@ -107,10 +113,11 @@ async function start(origin, list, { without } = {}) {
 const rows = async (db, sql, ...a) => (await db.prepare(sql).bind(...a).first()).n;
 
 for (const [site, origin] of [["dev", "https://dev.sagebrush.space"], ["prod", "https://sagebrush.space"]]) {
-  const S = await start(origin, lists[site]);
+  // (each site with its list where it has it: DEV's in the config, production's in the secret)
+  const S = site === "prod" ? await start(origin, "", { secret: lists.prod }) : await start(origin, lists.dev);
   try {
     let mine = null;
-    for (const account of lists[site].split(",")) {
+    for (const account of lists[site].split(",").map((x) => x.trim())) {
       const cookie = await S.session(account), r = await S.post("/api/relay/v1/tokens", { label: "box" }, { cookie }), t = await r.json();
       ok(r.status === 200 && /^sbr_/.test(t.token ?? ""), `${site}: a listed account (${account.slice(0, 8)}…) makes a relay token`, r.status);
       mine = t.token;
@@ -118,7 +125,7 @@ for (const [site, origin] of [["dev", "https://dev.sagebrush.space"], ["prod", "
     const up = await S.register(mine);
     ok(up.said?.t === "ok", `${site}: …and its host registers with it`, up.said ?? up.closed);
     // (every account not on this site's list: a stranger, and each of the other site's)
-    for (const account of [UNLISTED, ...lists[site === "dev" ? "prod" : "dev"].split(",")]) {
+    for (const account of [UNLISTED, ...lists[site === "dev" ? "prod" : "dev"].split(",").map((x) => x.trim())]) {
       const who = `${site}: an account not on the list (${account.slice(0, 8)}…)`, cookie = await S.session(account);
       const got = [(await S.post("/api/relay/v1/tokens", { label: "box" }, { cookie })).status, (await S.ask("/api/relay/v1/tokens", { headers: { cookie } })).status, (await S.post("/api/relay/v1/tokens/revoke", { id: "rt" + "a".repeat(16) }, { cookie })).status];
       ok(got.join() === "403,403,403" && (await rows(S.db, "SELECT COUNT(*) AS n FROM relay_tokens WHERE account_id = ?1", account)) === 0, `${who}: no token made, listed or revoked (403)`, got);
@@ -131,6 +138,18 @@ for (const [site, origin] of [["dev", "https://dev.sagebrush.space"], ["prod", "
       ok(h.closed === 4403 && k.closed === 4403, `${who}: a token from before admits no host and no client (4403)`, { h: h.closed ?? h.said, k: k.closed ?? k.said });
       ok((await rows(S.db, "SELECT COUNT(*) AS n FROM relay_token_hosts WHERE account_id = ?1", account)) === 0 && (await rows(S.db, "SELECT COUNT(*) AS n FROM relay_usage WHERE account_id = ?1", account)) === 0, `${who}: nothing registered or metered for it`);
     }
+  } finally { await S.mf.dispose(); }
+}
+
+// ---- nobody is let in by a value of the list that names no account, and everybody only by the binding for that
+// (missing or malformed, it fails closed: nobody, also not somebody whose id is somewhere in a value that isn't a
+// comma-separated list)
+for (const [secret, admit, status] of [["", undefined, 403], ["*", undefined, 403], ["all", undefined, 403], ["*", "*", 403], ["", "all", 200], [undefined, undefined, 403],
+  [" , ,\n", undefined, 403], [JSON.stringify([UNLISTED]), undefined, 403], [`${UNLISTED};${SYNTHETIC}`, undefined, 403], [`${UNLISTED} ${SYNTHETIC}`, undefined, 403], [`"${UNLISTED}"`, undefined, 403], [UNLISTED.slice(0, -1), undefined, 403], [`${SYNTHETIC},`, undefined, 403]]) {
+  const S = await start("https://sagebrush.space", secret === "*" ? "*" : "", { admit, secret });
+  try {
+    const r = await S.post("/api/relay/v1/tokens", { label: "box" }, { cookie: await S.session(UNLISTED) });
+    ok(r.status === status, `HOST_RELAY_ACCOUNTS_PRIVATE ${secret === undefined ? "not bound" : JSON.stringify(secret)}, HOST_RELAY_ADMIT ${admit ? JSON.stringify(admit) : "not bound"}: an account on no list gets ${status}`, r.status);
   } finally { await S.mf.dispose(); }
 }
 

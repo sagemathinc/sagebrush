@@ -373,7 +373,7 @@ Bun.plugin({ name: "entry-marker", setup(b) {
 } });
 const config = (await import(join(here, "cloudflare.config.ts"))).default;
 // (production has sharing (Oct 25), sync (Nov 1), active users' ACTIVE_LIMIT (phase 1), connected computers and the host relay: exactly these bindings, and none of dev's, the probe's or the tests')
-const PROD_BINDINGS = ["ACTIVE_LIMIT", "ASSETS", "AUTH_ENV", "AUTH_ORIGIN", "AUTH_PROVIDER", "ENGINES", "FILES_ORIGIN", "HOST_RELAY", "HOST_RELAY_ACCOUNTS", "HOST_RELAY_PREAUTH", "HOST_RELAY_REG", "REFRESH_KEYS", "REMOTE_ACCOUNT", "REMOTE_ACCOUNTS", "REMOTE_CHAL_KEY", "REMOTE_PREAUTH", "REMOTE_RELAY", "SESSION_KEY", "SHARE_BUCKET", "SHARE_DB", "SIGNER_ORIGIN", "SITE_ORIGIN", "SYNC_ACCOUNT", "SYNC_ACCOUNTS", "SYNC_ACCOUNT_INGRESS", "SYNC_ADMIT", "SYNC_DOC", "SYNC_EMAILS", "SYNC_INGRESS_IP", "SYNC_PREAUTH", "SYNC_URL_KEY", "WORKOS_API_KEY", "WORKOS_CLIENT_ID", "WORKOS_ISSUER"];
+const PROD_BINDINGS = ["ACTIVE_LIMIT", "ASSETS", "AUTH_ENV", "AUTH_ORIGIN", "AUTH_PROVIDER", "ENGINES", "FILES_ORIGIN", "HOST_RELAY", "HOST_RELAY_ACCOUNTS", "HOST_RELAY_ACCOUNTS_PRIVATE", "HOST_RELAY_PREAUTH", "HOST_RELAY_REG", "REFRESH_KEYS", "REMOTE_ACCOUNT", "REMOTE_ACCOUNTS", "REMOTE_CHAL_KEY", "REMOTE_PREAUTH", "REMOTE_RELAY", "SESSION_KEY", "SHARE_BUCKET", "SHARE_DB", "SIGNER_ORIGIN", "SITE_ORIGIN", "SYNC_ACCOUNT", "SYNC_ACCOUNTS", "SYNC_ACCOUNT_INGRESS", "SYNC_ADMIT", "SYNC_DOC", "SYNC_EMAILS", "SYNC_INGRESS_IP", "SYNC_PREAUTH", "SYNC_URL_KEY", "WORKOS_API_KEY", "WORKOS_CLIENT_ID", "WORKOS_ISSUER"];
 const FORBIDDEN = /^(SYNC_TEST_|SYNC_DOC_PROBE$|SHARE_DEV$|DEV_AUTH_TOKEN$|CF_VERSION_METADATA$|REMOTE_TIERS$|REMOTE_CHAL_DERIVE$)/;
 const DEV_NAMESPACES = ["4101", "4102", "4103", "4104", "4105", "4106", "4107", "4108", "4109", "4110", "4111"];
 const PROD_D1 = "45ab1876-8005-4aeb-a6bb-dce86856eb2f";
@@ -408,10 +408,10 @@ for (const mode of [undefined, "production"]) {
   // comes with a reviewed edit of this constant.  Today: exactly one account, until connected computers are tested.)
   const prodIds = (val(w.env?.REMOTE_ACCOUNTS).match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g) ?? []).sort();
   ok(prodIds.length === 1 && hashOf(prodIds.join(",")) === PROD_ACCOUNTS_SHA256, `production's allow-list is exactly the reviewed one (${prodIds.length} account(s), sha256 ${hashOf(prodIds.join(",")).slice(0, 12)}…)`);
-  // (the host relay: production's own objects and limit namespaces, and exactly connected computers' reviewed account)
+  // (the host relay: production's own objects and limit namespaces; who may use it a secret, like SESSION_KEY)
   ok(val(w.env?.HOST_RELAY).includes('"sagebrush-site"') && !val(w.env?.HOST_RELAY).includes("-dev"), `production's host relay objects are sagebrush-site's (${val(w.env?.HOST_RELAY)})`);
   ok(["HOST_RELAY_PREAUTH", "HOST_RELAY_REG"].every((k) => /"42\d\d"/.test(val(w.env?.[k])) && !DEV_NAMESPACES.some((n) => val(w.env?.[k]).includes(`"${n}"`))), `production's host relay limits are in namespaces of its own (${val(w.env?.HOST_RELAY_PREAUTH)}, ${val(w.env?.HOST_RELAY_REG)})`);
-  ok(val(w.env?.HOST_RELAY_ACCOUNTS) === val(w.env?.REMOTE_ACCOUNTS), `production's host relay is for exactly the account connected computers are (${val(w.env?.HOST_RELAY_ACCOUNTS)})`);
+  ok(val(w.env?.HOST_RELAY_ACCOUNTS_PRIVATE) === val(w.env?.SESSION_KEY) && /"value":""/.test(val(w.env?.HOST_RELAY_ACCOUNTS)) && !("HOST_RELAY_ADMIT" in (w.env ?? {})), "production's list of who may use the host relay is a secret binding, the list in the config names nobody, and nothing lets everyone in");
   ok(JSON.stringify(bound) === JSON.stringify(PROD_BINDINGS), `the config's production worker (mode ${JSON.stringify(mode)}): exactly the reviewed bindings [${bound}]`);
   ok(val(w.env?.FILES_ORIGIN).includes('"https://files.cocalcusercontent.com"') && val(w.env?.SHARE_DB).includes(PROD_D1) && val(w.env?.SHARE_DB).includes('"sagebrush-share"') && val(w.env?.SHARE_BUCKET).includes('"sagebrush-share"'), `production's sharing is production's: files at files.cocalcusercontent.com, D1 and R2 sagebrush-share (${val(w.env?.SHARE_DB)})`);
   ok(!val(w.env?.SHARE_DB).includes("-dev") && !val(w.env?.SHARE_BUCKET).includes("-dev") && !val(w.env?.FILES_ORIGIN).includes(".dev"), "production's storage and files origin are never DEV's");

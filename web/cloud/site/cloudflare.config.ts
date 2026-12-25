@@ -235,12 +235,15 @@ export default defineConfig({
               REMOTE_CHAL_KEY: bindings.secret(),
               REMOTE_ACCOUNTS: bindings.text("bbaac085-3804-4b8e-afed-8301b200fd1f"),
               // the hosted relay for Sagebrush hosts (web/cloud/hostrelay): production's own objects, and DEV's two per-IP
-              // limits in namespaces of their own (42xx, never DEV's).  Who may use it: the one account below, the
-              // owner's, as for connected computers.  Letting everyone in ("*") is a decision of its own, not made here
+              // limits in namespaces of their own (42xx, never DEV's).  Who may use it: the accounts in
+              // HOST_RELAY_ACCOUNTS_PRIVATE, comma-separated ids, a secret set by hand, never in a file here (empty: nobody);
+              // the list in this file names nobody.  Letting everyone in is a reviewed change here (HOST_RELAY_ADMIT "all",
+              // bound on neither site), never a value of that secret
               HOST_RELAY: bindings.durableObject({ worker: "sagebrush-site", exportName: "HostRelay" }),
               HOST_RELAY_PREAUTH: bindings.rateLimit({ namespace: "4210", simple: { limit: 120, period: 60 } }),
               HOST_RELAY_REG: bindings.rateLimit({ namespace: "4211", simple: { limit: 30, period: 60 } }),
-              HOST_RELAY_ACCOUNTS: bindings.text("bbaac085-3804-4b8e-afed-8301b200fd1f"),
+              HOST_RELAY_ACCOUNTS: bindings.text(""),
+              HOST_RELAY_ACCOUNTS_PRIVATE: bindings.secret(),
             }),
       },
       // (sync's two classes, the remotes' two and the host relay's on both; the probe's and the cloud volumes' on dev only)

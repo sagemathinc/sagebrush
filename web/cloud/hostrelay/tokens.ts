@@ -10,18 +10,20 @@ export type Ending = { session: string } | { sessionsOf: string } | { account: s
 export type HostRelaySelf = { readonly on: boolean; allows(account: string): boolean; end(which: Ending, reason: string): Promise<void>;
   /** when an account's live session (by its token hash) ends unless used, in ms; null: it isn't live */
   sessionEnd(session: string, account: string): number | null };
-export type HostRelayEnv = { SHARE_DB?: D1; HOST_RELAY?: DurableObjectNamespace; HOST_RELAY_ACCOUNTS?: string; HOST_RELAY_SELF?: HostRelaySelf };
+export type HostRelayEnv = { SHARE_DB?: D1; HOST_RELAY?: DurableObjectNamespace; HOST_RELAY_ACCOUNTS?: string; HOST_RELAY_ACCOUNTS_PRIVATE?: string; HOST_RELAY_ADMIT?: string; HOST_RELAY_SELF?: HostRelaySelf };
 const enc = new TextEncoder();
 
 /** sha256(text) as hex, the form relay_tokens keeps */
 export async function tokenHash(token: string): Promise<string> {
   return [...new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(token)))].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
-/** May this account use the relay? HOST_RELAY_ACCOUNTS: "*" every signed-in account, else a comma-separated list. */
+/** May this account use the relay? One in HOST_RELAY_ACCOUNTS (ids, comma-separated, in the reviewed config) or in
+ *  HOST_RELAY_ACCOUNTS_PRIVATE (the same, a secret: production's), or every one with HOST_RELAY_ADMIT "all": a binding of
+ *  its own, in the reviewed config, so no value of either list lets everyone in. */
 export function accountAllowed(env: HostRelayEnv, account: string): boolean {
   if (env.HOST_RELAY_SELF) return relaySelf(env, account);
-  const list = (env.HOST_RELAY_ACCOUNTS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-  return list.includes("*") || list.includes(account);
+  const list = `${env.HOST_RELAY_ACCOUNTS ?? ""},${env.HOST_RELAY_ACCOUNTS_PRIVATE ?? ""}`.split(",").map((s) => s.trim()).filter(Boolean);
+  return env.HOST_RELAY_ADMIT === "all" || list.includes(account);
 }
 /** Does this site serve a relay of its own, that this account may use?  Only on a self-hosted site with its relay on: what
  *  GET /api/share/me tells the page (`relay: "self"`). */
