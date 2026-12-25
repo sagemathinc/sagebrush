@@ -1,6 +1,6 @@
 # exp, log, sin, cos and tan: values, normal forms, derivatives, subs, expand,
 # evalf and the printed and LaTeX forms, as SymPy's.
-from sympy import (E, Matrix, N, Rational as R, cos, diff, exp, expand, latex, ln, log, nsolve, pi, sin, sqrt, symbols,
+from sympy import (E, Function, Matrix, N, Rational as R, cos, diff, exp, expand, latex, ln, log, nsolve, pi, sin, sqrt, symbols,
                    sympify, tan)
 from sympy.abc import x, y, z, t
 r = symbols('r', real=True)
@@ -9,7 +9,7 @@ p, q = symbols('p q', positive=True)
 
 def show(source):
     v = eval(source)
-    print(source, "=>", v, "|", "" if type(v) in (bool, str, list, float, int) else latex(v))
+    print(source, "=>", v, "|", "" if type(v) in (bool, str, list, float, int, type(None)) else latex(v))
 
 
 # (every angle a table or a half angle gives, and some that stay)
@@ -71,6 +71,67 @@ diff(exp(-x), x)**2 == exp(-2*x)
 (-exp(x))**2 - exp(2*x)
 (-exp(x))**-4
 (-E)**2 - E**2
+exp(3*r).subs(exp(2*r), 4)
+exp(3*r).subs(exp(2*r), 4).subs(r, 0)
+exp(r).subs(exp(2*r), y)
+exp(x).subs(exp(2*x), y)
+exp(3*p).subs(exp(2*p), y)
+exp(-r/2).subs(exp(r), y)
+exp(1/r).subs(exp(2/r), y)
+(x*exp(r)).subs(exp(2*r), 4)
+exp(exp(r)).subs(exp(2*r), 4)
+exp(3*r).subs(exp(2*r), x**2)
+exp(3*r).subs(exp(2*r), p**2)
+exp(x)**0.0
+exp(r)**0.0
+exp(x + 1)**0.0
+E**0.0
+sin(x)**0.0
+exp(x)**0.0 - 1 == 0
+y*exp(x)**0.0
+(x**0.0).subs(x, exp(y))
+log(exp(tan(r)))
+log(exp(tan(x)))
+log(exp(1/tan(r)))
+log(exp(tan(r) + r))
+sqrt(tan(r)**2)
+sqrt(tan(r)**2).diff(r).subs(r, 0)
+sqrt(x*tan(r)**2)
+sqrt((tan(r)**2 + 1)**2)
+(tan(r)**2)**x
+sqrt(exp(2*tan(r)))
+tan(r).is_real
+exp(tan(r)).is_real
+exp(tan(r)).is_positive
+(tan(r)**2 + 1).is_positive
+exp(sin(r)).is_positive
+expand(log(x*exp(tan(r))))
+expand(log(x*(tan(r)**2 + 1)))
+expand(log(x/8))
+expand(log(p/8))
+expand(log(9*x/8))
+expand(log(1/(8*p)))
+expand(log(exp(x + 1)))
+expand(log(exp(x + y + 2)))
+expand(log(p*exp(x + 1)))
+expand(log(log(exp(x + 1))))
+expand(x*log(x/8))
+expand(log(x/8)**2)
+expand(sin(log(x/8)))
+log(1/(p + 1)).is_positive
+log(p + 1).is_positive
+log(p).is_positive
+sqrt(log(1/(p + 1))**2)
+sqrt(log(p/(p + 2))**2)
+sqrt(log((p + 1)/p)**2)
+sqrt(log(3/(p + 2))**2)
+sqrt(log(1/(p + pi))**2)
+sqrt(-x*log(1/(p + 1)))
+sqrt((1/(p + 1) - 1)**2)
+sqrt((p + 1 - 1/(p + 1))**2)
+(1/(p + 1) - 1).is_positive
+(1 - 1/(p + 1)).is_positive
+(1/(r**2 + 1) - 1).is_positive
 sqrt(exp(x))
 sqrt(exp(r))
 sqrt(exp(2*x))
@@ -588,3 +649,17 @@ expand((p/sin(y)))
 ((cos(2) + (R(1,2)*-2))).subs(x,log(y))
 """.strip().split("\n"):
     show(source)
+
+# (sums with derivatives of undefined functions, in SymPy's order)
+f, g = Function("f"), Function("g")
+for source in """
+diff(f(x)*cos(x), x)
+diff(f(x)*cos(x), x, 2)
+diff(f(x)*exp(x), x)
+diff(f(x)*g(x)*sin(x), x)
+diff(sin(f(x)), x, 2)
+cos(x)*diff(f(x), x) - 2*f(x)
+exp(x)*diff(f(x), x) + cos(x)*diff(f(x), x)
+log(x) + diff(g(x), x) + diff(f(x), x, 2) - diff(f(x), x)
+""".strip().split("\n"):
+    print(source, "=>", eval(source))
