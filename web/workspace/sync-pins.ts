@@ -89,9 +89,9 @@ export type NsState = {
    * bytes' hash, and `base`, the version the server knows that those bytes were made from.  A write made from these
    * bytes goes up on `base` (baseOf) */
   unsent?: { sha256?: string; base?: string };
-  /** its newest version here (`unsent`) can't go up: too large, or its bytes were gone when they were to be sent.  It
+  /** its newest version here (`unsent`) can't go up: too large, its bytes were gone when they were to be sent, or refused.  It
    * stays here as it is, whatever the server's version, until the next write of the file */
-  stays?: { sha256: string; why: "large" | "gone" };
+  stays?: { sha256: string; why: "large" | "gone" | "refused" };
 };
 /** The version local write `o` was made from, as the server knows it (#22836): the bytes it replaced (`o.base`), or,
  * where those never went up, the version they were made from.  Never the newest version this device has read: a write

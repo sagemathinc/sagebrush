@@ -19,7 +19,7 @@
 //   some, that section says how to set it up; on a site without encrypted sync there is no button, only that.
 import type { Workspace } from "./api";
 import { req } from "./db";
-import { switchToIf } from "./sync-outbox";
+import { refusalsOf, switchToIf } from "./sync-outbox";
 import { readLife, sameLife, syncOffIf, type LifeMark } from "./sync-pins";
 import { STARTED_OVER, SyncOwner } from "./sync-owner";
 import { accountHash } from "../sync-protocol/protocol";
@@ -235,7 +235,7 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
   let renderGen = 0;
   const readDetails: DetailsRead = opts.readDetails ?? ((ns) => new Promise((ok, no) => {
     const meta = w.ws.transaction("meta").objectStore("meta");
-    Promise.all([req(meta.get(`sync:${ns}:listed`)), req(meta.get(`sync:${ns}:refused`)), req(meta.get(`sync:${ns}:refusedSeen`))]).then((v) => ok(v as any), no);
+    Promise.all([req(meta.get(`sync:${ns}:listed`)), refusalsOf(w.ws, ns), req(meta.get(`sync:${ns}:refusedSeen`))]).then((v) => ok(v as any), no);
   }));
   const markSeen: MarkSeen = opts.markSeen ?? ((ns, n) => raiseSeen(w.ws, ns, n));
   const readUnacked: ReadUnacked = opts.readUnacked ?? unackedNotebooks;
@@ -821,7 +821,8 @@ export function raiseSeen(db: IDBDatabase, ns: string, n: number): Promise<void>
 function refusalWords(r: Refusal): string {
   if (r.id !== undefined && r.code === "too_large") return `too large to sync yet${r.limit ? ` (files of up to ${fmt(r.limit)} sync)` : ""}. It stays in this browser; your other devices keep the version before it, if there was one`;
   if (r.id !== undefined && r.code === "not_sent") return "this version's contents couldn't be read here, or the server didn't take them. Save the file again to sync it; your other devices keep the version before it, if there was one";
-  return r.code;
+  if (r.id !== undefined) return `the server refused this version (${r.code}). It stays in this browser: save the file again to try once more; your other devices keep the version before it, if there was one`;
+  return `the server refused this change (${r.code})`;
 }
 /** How many of `refused` came after the seen mark `seen` (the n of the newest shown when the list was last opened).
  * An entry without a number (kept before refusals were numbered) isn't counted as new. */
