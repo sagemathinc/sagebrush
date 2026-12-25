@@ -277,6 +277,10 @@ export const LATEX_LAZY_CAPS = {
   //  OT1/T1/OML letters and digits; the slots' parsing, classes, series and shapes here, not in the main group): 4,372 / 1,961 measured + 64)
   //  5,390 / 2,374: Dec 20, Codex round 2 (an OT1 \mathalpha letter in a math alphabet's argument made the bare letter
   //  the alphabet draws): 5,326 / 2,310 measured + 64 (the shipped build, Bun 1.4.4; gzip by Node's zlib, as the budget test)
+  //  5,543 / 2,458: Dec 22, a text command's argument outside the math alphabet around it: 5,479 / 2,394 measured + 64,
+  //  Node's gzip)
+  //  6,460 / 2,933: Dec 22, the review of #22980 (a math alphabet followed by TeX's groups: \bf and its kin, boxes, cells, the
+  //  document's own commands): 6,396 / 2,869 measured + 64, Node's gzip)
   //  7,243 / 2,844: Dec 18, the physics package's commands, \textsc, \nicefrac, \uppercase of letters and an alphabet
   //  in another (latex-math PR 2): 7,179 / 2,780 measured + 64)
   //  7,571 / 2,976: Dec 18, Codex round 1 on #18132 (bounded nesting, a document's own alphabet, siunitx's \qty{..},
@@ -292,7 +296,8 @@ export const LATEX_LAZY_CAPS = {
   //  10,868 / 4,088: Dec 22, tabular in math re-measured: 10,804 / 4,024 measured + 64, Node's gzip)
   //  9,694 / 3,879: Dec 24, both together (the document's symbols and the physics fix-ups): 9,630 / 3,815 measured + 64)
   //  12,899 / 4,940: Dec 24, the tabular with both: 12,835 / 4,876 measured + 64)
-  MATH: { label: "the LaTeX math fix-ups' chunk", raw: 12899, gzip: 4940 },
+  //  13,978 / 5,475: Dec 24, a math alphabet followed by TeX's groups, with all of these: 13,914 / 5,411 measured + 64)
+  MATH: { label: "the LaTeX math fix-ups' chunk", raw: 13978, gzip: 5475 },
   // (geometry's options read into the document's page: engine/geometry.mjs, the worker's, fetched when a document loads
   //  geometry (#19956, moved out of the main group). 4,562 / 2,019: Dec 20 2026,
   //  4,498 raw (bun 1.4.5 build) / 1,955 gzip (Node v26 zlib, level 9) measured + 64)
@@ -317,13 +322,13 @@ export const LATEX_LAZY_CAPS = {
   //  Dec 23, as the final build measures it (17,159 / 7,251 measured + 64)
   DOCNAMES: { label: "the LaTeX document names chunk", raw: 17223, gzip: 7315 },
   // (natbib's citations: engine/natbib.mjs, the worker's, fetched when a document loads natbib (#22269, its numeric ones
-  //  moved out of the main group). Dec 24 2026: 9,515 B / 4,201 B (Node v26's zlib,
+  //  moved out of the main group). Dec 24 2026: 12,616 B / 5,478 B (Node v26's zlib,
   //  level 9) measured + 64)
-  NATBIB: { label: "the LaTeX natbib chunk", raw: 9579, gzip: 4265 },
+  NATBIB: { label: "the LaTeX natbib chunk", raw: 12680, gzip: 5542 },
   // (cleveref's and \nameref's texts, engine/refnames.mjs, and how code items are shown, engine/sageshow.mjs, moved out of the
   //  main group; TikZ's node text and the picture environment moved to the figures' chunk. Dec 22 2026: measured + 64)
-  // (reference names: Dec 24 2026: 3,553 / 1,672 measured + 64, with formulas kept in a title \nameref copies)
-  REFNAMES: { label: "the LaTeX reference names chunk", raw: 3617, gzip: 1736 },
+  // (reference names: Dec 25 2026: 4,655 / 2,209 measured + 64, with footnotes' own formats and formulas kept in a title \nameref copies)
+  REFNAMES: { label: "the LaTeX reference names chunk", raw: 4719, gzip: 2273 },
   SAGESHOW: { label: "the LaTeX code results chunk", raw: 8956, gzip: 3881 },
   // (tables: engine/tables.mjs, the worker's, fetched when a document has a tabular, tabular*, tabularx or longtable; moved
   //  out of the main group, whose worker fell by 10,154 B raw with it. Dec 24
@@ -359,9 +364,9 @@ export const LATEX_LAZY_CAPS = {
   //  (an @string's boundary spaces kept, and the stop after a .bib's last line), + 64)
   // (14,813 / 6,051: Dec 23 2026, @preamble's text, keys with parentheses and quoted values with a line starting "@":
   //  14,749 / 5,987 measured (bun 1.4.4, Node v24's zlib), + 64)
-  // (22,210 / 9,175: Dec 24 2026, the list as cited for the styles that do so, REVTeX's and ACM's labels: 22,146 / 9,111
+  // (21,861 / 9,063: Dec 24 2026, the list as cited for the styles that do so, REVTeX's and ACM's labels: 21,797 / 8,999
   //  measured, + 64)
-  BIB: { label: "the LaTeX .bib chunk", raw: 22210, gzip: 9175 },
+  BIB: { label: "the LaTeX .bib chunk", raw: 21861, gzip: 9063 },
   // (TeX Live's package and class names and LaTeX's documented command names, web/latex/tex-names.ts: the worker's,
   //  fetched when a document loads a package the preview doesn't list or uses a command it doesn't know; names only,
   //  with engine/classify.mjs. 96,791 / 36,027: Dec 7 2026, 96,727 / 35,963 measured, + 64)

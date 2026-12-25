@@ -18,7 +18,7 @@ import { forgetKept, HOSTS_FORGOTTEN, linkEpoch, ownerAsked, ownerLeft, ownerSet
 import { keepOnlyHosts } from "../../workspace/hostlink/chat-cache";
 import { esc, toast } from "./dom";
 import { hooks } from "./hooks";
-import { commandLine, RELEASE } from "./host-install";
+import { commandLine, RELEASE, tokenRoom } from "./host-install";
 import { linkOf } from "./host-live";
 import { versionLine } from "./host-update";
 import { uiNext } from "./ui-flag";
@@ -124,21 +124,41 @@ async function relayHere(): Promise<string | undefined> {
   const own = ownRelay(location);
   return own && (allowedRelay(own, RELAYS) || (await siteServesRelay(location))) ? own : RELAYS[0];
 }
-/** How to add one: the line that installs it there, as one of this page's; or, plainly, that it can't be done from here. */
-async function howToAdd(box: HTMLElement, none: boolean) {
+/** How to add one: the line that installs it there, as one of this page's; or, plainly, that it can't be done from here.
+ *  What the site has to say first (its relay, the person's tokens) is waited for with "…", in the room that what is
+ *  most likely to come takes: that is laid out at once, unseen, so the dialog doesn't grow under the person's hand.
+ *  `stop`: the dialog closed, or this is asked anew: nothing more is shown, and a token goes. `left`: the person just
+ *  signed out, so the site isn't asked for their tokens. */
+async function howToAdd(box: HTMLElement, none: boolean, stop: AbortSignal, left = false) {
   const p = (cls: string, ...kids: (Node | string)[]) => { const e = document.createElement("p"); e.className = cls; e.append(...kids); return e; };
   const tag = (name: string, text: string) => Object.assign(document.createElement(name), { textContent: text });
+  const own = ownRelay(location);
   // (hosts are paired browser by browser: in another one of the person's, nothing has to be installed again)
-  const already = p("sb-hosts-already", tag("b", "Is it a host already?"), " Each browser is paired by itself. Run ", tag("code", "~/.sagebrush-host/bin/current pair"), " on the host, and open the link it shows in this browser.");
-  if (!RELEASE) {
-    box.replaceChildren(p("", "Hosts can't be added from this site yet: it doesn't offer their installer."), already);
-    return;
-  }
+  const already = () => p("sb-hosts-already", tag("b", "Is it a host already?"), " Each browser is paired by itself. Run ", tag("code", "~/.sagebrush-host/bin/current pair"), " on the host, and open the link it shows in this browser.");
+  const parts = (relay: string | undefined, t: { make: HTMLElement; list: HTMLElement } | null) => !RELEASE
+    ? [p("", "Hosts can't be added from this site yet: it doesn't offer their installer."), already(), ...(t ? [t.make, t.list] : [])]
+    : [p("", tag("b", none ? "On that machine" : "To add another, on that machine"), ", run this in a terminal:"), commandLine(installLine(RELEASE, { site: location.origin, relay, askToken: !!t })), ...(t ? [t.make] : []),
+      p("muted small", relay
+        ? `It installs the Sagebrush agent host there (Linux or a Mac) and shows a pairing link: open that link in this browser.${t ? "" : " The relay between them asks for a relay token of yours: put it in SB_RELAY_TOKEN in that terminal first."}`
+        : "It installs the Sagebrush agent host there (Linux or a Mac) and shows a pairing link: open that link in a browser on that same machine."), already(), ...(t ? [t.list] : [])];
+  const room = document.createElement("div");
+  room.className = "sb-hosts-room";
+  room.inert = true;
+  room.append(...parts(own ?? RELAYS[0], own ? tokenRoom() : null));
+  box.replaceChildren(p("sb-hosts-wait muted", "…"), room);
+
   const relay = await relayHere();
-  box.replaceChildren(p("", tag("b", none ? "On that machine" : "To add another, on that machine"), ", run this in a terminal:"), commandLine(installLine(RELEASE, { site: location.origin, relay })),
-    p("muted small", relay
-      ? "It installs the Sagebrush agent host there (Linux or a Mac) and shows a pairing link: open that link in this browser. The relay between them asks for a relay token of yours: put it in SB_RELAY_TOKEN in that terminal first."
-      : "It installs the Sagebrush agent host there (Linux or a Mac) and shows a pairing link: open that link in a browser on that same machine."), already);
+  // (a relay token of the person's, for this site's own relay: made here, where an account may use it)
+  const got = !relay || relay !== own ? null : left ? "out" : await import("./relay-tokens").then((m) => m.relayTokens(!!RELEASE), () => null);
+  if (got && typeof got === "object") { if (stop.aborted) got.close(); else stop.addEventListener("abort", got.close, { once: true }); }
+  if (stop.aborted) return;
+  // (never less than the room it had)
+  box.style.minHeight = `${box.getBoundingClientRect().height}px`;
+  // (a host over this site's relay would be refused at the end of its installation: said before, with no line to run)
+  if (typeof got !== "string") { box.replaceChildren(...parts(relay, got)); return; }
+  const why = got === "closed" ? p("", "Hosts over this site are not open to your account yet.")
+    : p("sb-hosts-signin", RELEASE ? "Sign in to add a host. " : "Sign in to make a relay token for a host. ", Object.assign(tag("button", "Sign in"), { type: "button", className: "primary", onclick: () => location.assign(signInUrl(location.pathname + location.search)) }));
+  box.replaceChildren(...(RELEASE ? [] : parts(relay, null)), why);
 }
 
 /** How to add a host, and the hosts this browser is paired with, each with Chats and Forget. */
@@ -146,7 +166,14 @@ export function openHostsDialog() {
   const d = dialog(), none = !hostRecords().length;
   d.innerHTML = `<h3>${none ? "Add a host" : "Your hosts"}</h3><p class="sb-hosts-what">A host runs Claude Code or Codex for you, on a Linux machine or a Mac of yours. You talk to it from here.</p><div class="arts-list sb-hosts-list"></div><div class="sb-hosts-add"></div><div class="row"><button type="button" class="sb-close">Close</button></div>`;
   (d.querySelector(".sb-close") as HTMLButtonElement).onclick = () => d.close();
-  void howToAdd(d.querySelector(".sb-hosts-add") as HTMLElement, none);
+  // (a sign-out, or somebody else signed in, in this tab or another: what's here was for the last person)
+  let stop = new AbortController();
+  const how = (left?: boolean) => { stop.abort(); stop = new AbortController(); void howToAdd(d.querySelector(".sb-hosts-add") as HTMLElement, none, stop.signal, left); };
+  // (closed already: in a tab in the background the close event may come late, and nothing is asked for it)
+  const forgotten = (e: Event) => { if (d.open) how((e as CustomEvent).detail !== "other"); else stop.abort(); };
+  window.addEventListener(HOSTS_FORGOTTEN, forgotten);
+  d.addEventListener("close", () => { window.removeEventListener(HOSTS_FORGOTTEN, forgotten); stop.abort(); }, { once: true });
+  how();
   hostsList(d);
   d.showModal();
 }
