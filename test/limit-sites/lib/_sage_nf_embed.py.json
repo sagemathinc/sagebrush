@@ -3,10 +3,5 @@
   "class": "coverage",
   "owner": "number fields",
   "reason": "Only real, complex and algebraic target fields are supported."
- },
- "lib/_sage_nf_embed.py :: _numerical_approx :: raise RecursionError(\"maximum recursion depth exceeded\") #0": {
-  "class": "none",
-  "owner": "number fields",
-  "reason": "The exception matches numerical approximation without an embedding. No recursion or resource limit is involved."
  }
 }

@@ -43,6 +43,11 @@
   "owner": "number fields",
   "reason": "Conjugates currently require a supported exact target field."
  },
+ "lib/_sage_nf.py :: NumberFieldElement.n :: sage: K.<a> = NumberField(polygen(QQ)^2 + 5); O = K.maximal_order() #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "The example constructs a maximal order."
+ },
  "lib/_sage_nf.py :: NumberFieldElement.norm :: raise NotImplementedError(\"norm to an intermediate field is unavailable\") #0": {
   "class": "coverage",
   "owner": "number fields",

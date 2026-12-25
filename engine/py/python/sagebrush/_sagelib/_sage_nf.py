@@ -2022,13 +2022,11 @@ class NumberFieldElement(_RationalValue):
         (1/2, 3, x^3 - 3*x^2 - 1/2)
 
     In an imaginary quadratic field abs() takes the square root of the
-    norm. Without an embedding this can fail::
+    norm. This is the value at both embeddings, so none has to be chosen::
 
         sage: K.<a> = NumberField(x^2 + 5); L.<r> = NumberField(x^3 - 2)
-        sage: abs(a + 1)
-        Traceback (most recent call last):
-        ...
-        ValueError: 6 not a square in Number Field in sqrt5 with defining polynomial x^2 - 5
+        sage: abs(a + 1)  # sagebrush only (Sage: ValueError)
+        sqrt(6)
         sage: abs(QuadraticField(-5).gen() + 1)
         sqrt(6)
         sage: abs(r + 1), abs(NumberField(x^3 - 2, 's', embedding=1.26).gen())
@@ -2594,7 +2592,20 @@ class NumberFieldElement(_RationalValue):
         return [s(self) for s in self._K.embeddings(_sa().ComplexField(prec))]
 
     def n(self, prec=None, digits=None, algorithm=None):
-        """Approximate this element in its specified embedding."""
+        """Approximate this element in its specified embedding.
+
+        A rational element needs no embedding, in a field or in an order.
+
+        EXAMPLES::
+
+            sage: K.<a> = NumberField(polygen(QQ)^2 + 5); O = K.maximal_order()
+            sage: O(-3).n(80), O(0).n()  # sagebrush only (Sage: RecursionError)
+            (-3.0000000000000000000000, 0.000000000000000)
+            sage: O(a).n(80)  # sagebrush only (Sage: RecursionError)
+            Traceback (most recent call last):
+            ...
+            TypeError: a numerical image requires a specified embedding
+        """
         from _sage_nf_embed import _numerical_approx
         return _numerical_approx(self, prec, digits, algorithm)
 
@@ -2613,6 +2624,12 @@ class NumberFieldElement(_RationalValue):
             (-r - 1, True)
             sage: L.<a> = QuadraticField(-5); abs(a), abs(1 - a)
             (sqrt5, sqrt(6))
+            sage: x = polygen(QQ, 'x'); M.<b> = NumberField(x^2 + 5); abs(b), abs(b).parent()
+            (sqrt5, Number Field in sqrt5 with defining polynomial x^2 - 5)
+            sage: abs(b + 1)  # sagebrush only (Sage: ValueError)
+            sqrt(6)
+            sage: N.<c> = NumberField(x^2 + 4); abs(N(2)), abs(c + 1)  # sagebrush only (Sage: ValueError)
+            (2, sqrt(5))
         """
         K = self._K
         if K._n == 2 and not _real_order(K):
@@ -2621,11 +2638,12 @@ class NumberFieldElement(_RationalValue):
             d = _sa().squarefree_part(4 * K._f[0] - K._f[1] ** 2)
             embedded = _nf_embedded(K) or self.parent() is not K
             if d == 1:
-                if not embedded and list(K._uf) != [1, 0, 1]:
-                    raise ValueError("Embedding must be specified.")
                 return _sa().QQ(self.norm()).sqrt()
-            F = QuadraticField(d, "sqrt%s" % d, embedding=embedded)
-            return F(self.norm()).sqrt()
+            # Both embeddings give the same value, so none has to be chosen:
+            # a root outside Q(sqrt(d)) is the exact positive radical.
+            N = self.norm()
+            F = QuadraticField(d, "sqrt%s" % d, embedding=embedded or not (N.is_square() or (N * d).is_square()))
+            return F(N).sqrt()
         if K._n == 2 or K._real_embedding():
             return -self if self._compare(0) < 0 else self
         return self.abs(prec=53)

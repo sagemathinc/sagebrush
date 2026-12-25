@@ -16,17 +16,11 @@ IndexError
 True
 (a - 1, 2.41421356237309, 0.414213562373095)
 TypeError
-RecursionError
-RecursionError
 (1.96145917670062, 1.96145917670062, 1.9614591767006196449709)
-RecursionError
 (sqrt5, sqrt(6), Number Field in sqrt5 with defining polynomial x^2 - 5 with sqrt5 = 2.236067977499790?, Real Field with 53 bits of precision)
 (2.4494897427831780981973, 2.44948974278318)
 Number Field in sqrt5 with defining polynomial x^2 - 5
-ValueError
 (Number Field in sqrt5 with defining polynomial x^2 - 5 with sqrt5 = 2.236067977499790?, sqrt(6), Symbolic Ring)
-RecursionError
-ValueError
 Rational Field
 2*sqrt5
 (1.00000000000000, 1.17557050458495, 1.9021130325903071442329)
