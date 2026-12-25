@@ -7,6 +7,7 @@ import { HOSTS_FORGOTTEN, HOSTS_KEY, NOTE_DRAFTS } from "../../workspace/hostlin
 import { openMemory, waiting } from "../memory/data";
 import type { UserEntry } from "../../workspace/agent-chat/events";
 import { $, toast } from "./dom";
+import { memoryWaits } from "./first-paint";
 import { hooks, type HostButton, saysWaits } from "./hooks";
 import { linkOf, onOurs, openLink, ourHosts } from "./host-live";
 import { md, typeset } from "./render";
@@ -67,7 +68,7 @@ export async function openMemoryWindow(where?: Parameters<View["open"]>[0]) {
 if (typeof window !== "undefined" && uiNext()) {
   window.addEventListener(HOSTS_FORGOTTEN, () => { forgotten++; });
   // (there while a host is paired: every host's notes in one list)
-  const row = () => { $("#side-memory").hidden = !ourHosts()?.length; };
+  const row = () => { $("#side-memory").hidden = !ourHosts()?.length && !memoryWaits(); };
   $("#side-memory").onclick = () => { document.body.classList.remove("nav-open"); void openMemoryWindow(); };
   onOurs.add(row); hooks.start.push(row);
   for (const e of [HOSTS_CHANGED, HOSTS_FORGOTTEN]) window.addEventListener(e, row);
