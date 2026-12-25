@@ -174,9 +174,9 @@ try {
   // (a board of the machine's: the board frame (an opaque origin), its document posted to it; anything binary: its size and
   //  Download)
   await press(row("plan.board.json"));
-  await until(`/\\/frame\\/board\\/$/.test(${shown}?.querySelector('iframe.board-frame')?.src ?? "")`, 10000);
-  await until(`/Shown live from the file/.test(${shown}.querySelector('.place-head .saved')?.textContent ?? "")`, 10000);
-  ok("FV-board", true, "a place's board: the board frame, shown live from the file");
+  await until(`/\\/frame\\/board\\/\\?/.test(${shown}?.querySelector('iframe.board-frame')?.src ?? "")`, 10000);
+  await until(`/^Saved/.test(${shown}.querySelector('.place-head .saved')?.textContent ?? "")`, 10000);
+  ok("FV-board", (await ev(`window.__testLoc.text("/plan.board.json")`)) === FILES["/plan.board.json"], "a place's board: the board frame, its file as it was (test-agents-place-board edits it)");
   await sleep(1500);
   await shot("12g-board-beside-chat");
   await press(row("data.bin"));

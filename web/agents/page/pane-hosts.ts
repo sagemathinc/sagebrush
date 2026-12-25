@@ -6,6 +6,7 @@ import type { SpaceHost } from "../../workspace/space3d";
 import { mountNotebook, type NotebookExtras, type NotebookUi } from "../notebook-artifact";
 import { notebookChrome, type NotebookChrome } from "../notebook-chrome";
 import { locations } from "../../workspace/locations";
+import { openingOver } from "./place-board";
 import { mountPlaceTexFrame, placeAddress, placeHead } from "./place-views";
 import { uiNext } from "./ui-flag";
 import { $, esc, toast, toastKept } from "./dom";
@@ -105,12 +106,12 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
       const frame = document.createElement("iframe");
       frame.className = "board-frame";
       frame.title = name;
-      frame.style.cssText = "display:block;width:100%;height:100%;border:0;background:#fff";
+      frame.style.cssText = "display:block;width:100%;height:100%;border:0;background:#fafaf7";
       frame.src = "/board/?doc=local:" + encodeURIComponent(e.ref) + "&embed=1";
       // (in a host the pane's layout fills, as the LaTeX editor's frame is: the frame takes the pane's whole height)
       const host = document.createElement("div");
       host.className = "board-host";
-      host.append(frame);
+      host.append(frame, openingOver(frame).el);
       body.append(host);
       // (this page about to load afresh, back from the browser's cache: a board whose last changes aren't kept in the
       //  files says no)

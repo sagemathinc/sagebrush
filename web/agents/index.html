@@ -753,6 +753,10 @@
   #artifacts .pane-body > .pane-host:not([hidden]):has(:is(.tex-host, .board-host)) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   #artifacts .file-body:has(> :is(.tex-host, .board-host)) { flex: 1; min-height: 0; }
   #artifacts :is(.tex-host, .board-host) { height: 100%; }
+  .board-host { position: relative; }
+  .frame-opening { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 8px; color: #6b7064; pointer-events: none; opacity: 0; animation: frame-opening .2s .25s forwards; }
+  .frame-opening::before { content: ""; width: 14px; height: 14px; box-sizing: border-box; border: 2px solid #c9cdc0; border-top-color: #4a6b4a; border-radius: 50%; will-change: transform; animation: spin .8s linear infinite; }
+  @keyframes frame-opening { to { opacity: 1; } }
 
   /* ==== the next UI's shell (page/ui-flag.ts: only under body.ui-next, so the classic page is as it was). Later slices
      add their own blocks below, not inside ==== */

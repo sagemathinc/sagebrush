@@ -191,53 +191,6 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
   };
 }
 
-// A board of another place: the board frame (/frame/board/, design/frame.md), its document posted to it, live: each
-// version of the file shown as the place has it (the frame starts afresh for each, and says "ready" again). The frame is
-// an opaque origin, so a board's code from elsewhere never runs as this site; its edits aren't saved there (said).
-export function mountPlaceBoard(box: HTMLElement, o: { loc: FileLocation; path: string; say: (t: string) => void }): FileHost {
-  let alive = true, text: string | null = null, version = "", reads = 0;
-  const name = o.path.split("/").pop()!;
-  const host = el("div", "board-host");
-  const frame = document.createElement("iframe");
-  frame.className = "board-frame";
-  frame.title = name;
-  frame.style.cssText = "display:block;width:100%;height:100%;border:0;background:#fff";
-  frame.src = "/frame/board/";
-  host.append(frame);
-  box.append(host);
-  const post = () => { if (alive && text !== null) frame.contentWindow?.postMessage({ sagebrush: "board", version: 1, text, name }, "*"); };
-  const onMessage = (e: MessageEvent) => {
-    if (!alive || e.source !== frame.contentWindow) return;
-    const d = e.data;
-    if (d?.sagebrush === "ready") post();
-    else if (d?.sagebrush === "error") o.say(`Not shown as a board: ${String(d.message ?? "").slice(0, 200)}`);
-  };
-  addEventListener("message", onMessage);
-  const read = async () => {
-    const n = ++reads;
-    try {
-      const r = await o.loc.read(o.path);
-      if (!alive || n !== reads) return;
-      tooLargeOver(box, o.loc, o.path, null);
-      if (r.version === version) return o.say("Shown live from the file: edits here aren't saved");
-      version = r.version;
-      text = new TextDecoder().decode(r.bytes);
-      o.say("Shown live from the file: edits here aren't saved");
-      post();
-    } catch (e) {
-      if (!alive || n !== reads) return;
-      if (isLarge(e)) { o.say(""); tooLargeOver(box, o.loc, o.path, (e as Error).message); }
-      else o.say(`Couldn't read it: ${String((e as Error)?.message ?? e).slice(0, 200)}`);
-    }
-  };
-  o.say("Reading…");
-  // (followed first, then read: a change right after the read is told)
-  const unwatch = o.loc.onChange(() => void read(), o.path);
-  void read();
-  const dispose = async () => { alive = false; removeEventListener("message", onMessage); unwatch(); frame.remove(); };
-  return { text: () => text ?? "", flush: async () => {}, release: async () => { await dispose(); return { ok: true }; }, dispose, download: () => null };
-}
-
 // What isn't text (a picture, a PDF, anything binary), or a file shown to read as it is: read from its place, shown,
 // read only, with Download; drawn again when the place says its bytes changed.
 export function mountShownFile(box: HTMLElement, o: { loc: FileLocation; path: string; head: ReturnType<typeof placeHead> }): FileHost {

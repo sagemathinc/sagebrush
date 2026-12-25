@@ -24,7 +24,7 @@ export type Entry = { name: string; kind: "file" | "dir" | "link"; size: number;
 export type Expected = { id?: string; sha256?: string };
 /** A place the tree shows (one per registered location): its key (`place`, the location's id), its heading, its files,
  *  how it is (`state`, and its line's words), its icon, and whether the person can change files there. */
-export type TreePlace = { place: string; label: string; io: PlaceIO; state: HostState; line: string; /** connected, but not answering just now */ slow?: boolean; icon?: string; writable: boolean; kind?: string; /** false: a whiteboard there is only looked at */ draws?: boolean };
+export type TreePlace = { place: string; label: string; io: PlaceIO; state: HostState; line: string; /** connected, but not answering just now */ slow?: boolean; icon?: string; writable: boolean; kind?: string };
 /** A file or folder of a place, as the tree names it: its place's key and its path there. */
 export type TreeAddr = { place: string; path: string };
 /** What the tree's Trash shows of a place's Trash: each entry's name, where it is in the Trash, the folder it was in
@@ -204,7 +204,7 @@ async function writeFree(io: PlaceIO, to: string, bytes: Uint8Array): Promise<st
 /** (`made`: what it has made there: a folder (null), a file with the version it was written as (undefined: not known)) */
 /** (`read`: each file's etag as it was read, a move's, checked before the original goes; `id`: which file it is, the one
  *  asked for, of the place's own copy) */
-type Copying = { made?: Map<string, string | null | undefined>; read?: Map<string, string | undefined>; id?: string; missing?: number; /** whiteboards among them */ boards?: number; whole?: boolean; files: number; bytes: number; tick?: (n: Copying) => void; batch?: Batch | null; cancelled?: () => boolean };
+type Copying = { made?: Map<string, string | null | undefined>; read?: Map<string, string | undefined>; id?: string; missing?: number; whole?: boolean; files: number; bytes: number; tick?: (n: Copying) => void; batch?: Batch | null; cancelled?: () => boolean };
 /** A file or folder copied from one place to another, by reading and writing; how many files and bytes. In a folder it
  *  made itself (`fresh`), its files are read a few at a time and written in the place's batches (My files: a version per
  *  batch, not per file: William, Dec 19, 175 files made 175 versions). */
@@ -255,7 +255,6 @@ async function copyAcross(src: PlaceIO, from: string, kind: string, dst: PlaceIO
   if (b) { b.write(to, bytes); n.made?.set(to, undefined); }
   else { const w = await dst.write(to, bytes, { create: true }); if (w.conflict) throw new Error(`${baseOf(to)} is already there, or a name that looks the same`); n.made?.set(to, w.version); }
   n.files++; n.bytes += bytes.length;
-  if (/\.board\.json$/i.test(to)) n.boards = (n.boards ?? 0) + 1;
   n.tick?.(n);
   return n;
 }
@@ -381,7 +380,7 @@ export const NEW_SPACE = JSON.stringify({
 export const NEW_BOARD = JSON.stringify({ format: "sagebrush-board", version: 1, title: "Untitled", nodes: [], edges: [] }, null, 1) + "\n";
 /** A new file's first bytes: a notebook is a real one (nbformat 4, one empty code cell), a LaTeX document, a whiteboard
  *  and a whitespace their first text, the rest empty. */
-const firstBytes = (name: string) => (/\.ipynb$/i.test(name) ? new TextEncoder().encode(emptyNotebook()) : /\.tex$/i.test(name) ? new TextEncoder().encode(NEW_TEX) : /\.space\.json$/i.test(name) ? new TextEncoder().encode(NEW_SPACE) : /\.board\.json$/i.test(name) ? new TextEncoder().encode(NEW_BOARD) : new Uint8Array());
+const firstBytes = (name: string) => (/\.ipynb$/i.test(name) ? new TextEncoder().encode(emptyNotebook()) : /\.tex$/i.test(name) ? new TextEncoder().encode(NEW_TEX) : /\.space\.json$/i.test(name) ? new TextEncoder().encode(NEW_SPACE) : /\.board\.json$/i.test(name) ? new TextEncoder().encode(NEW_BOARD.replace('"Untitled"', () => JSON.stringify(name.replace(/\.board\.json$/i, "") || "Untitled"))) : new Uint8Array());
 const DND = "application/x-sb-files";
 /** The drag going on in this browser: a mark made for that one drag, kept in this site's storage (which no other site
  *  reads) while it lasts. A drop of DND from another tab of this site carries it, once; one without it (any page can set
@@ -1026,7 +1025,7 @@ export function createFiles(hooks: TreeHooks) {
       d.append(el("span", "ft-root", ""));
       const acts = el("span", "ft-acts");
       const act = (t: string, title: string, f: () => void) => { const b = el("button", "ft-act", t); b.type = "button"; b.title = title; b.setAttribute("aria-label", title); b.tabIndex = -1; b.onclick = (e) => { e.stopPropagation(); f(); }; return b; };
-      const plus = act("＋", `${newWords(r.place)} (in the folder selected here)`, () => newMenu(plusTarget(r), plus));
+      const plus = act("＋", `${newWords()} (in the folder selected here)`, () => newMenu(plusTarget(r), plus));
       plus.setAttribute("aria-haspopup", "menu"); plus.classList.add("ft-plus");
       // (a place the person can't change files in (Cloud, for now): no "+", no upload)
       if (placeOf(r.place)?.pl.writable !== false) acts.append(plus, act("🗀", "New folder", () => startNew(plusTarget(r), "folder")), act("⇪", "Upload", () => pickUpload(plusTarget(r))));
@@ -1040,7 +1039,7 @@ export function createFiles(hooks: TreeHooks) {
     if (r.kind === "dir" && !r.off && !r.pending && placeOf(r.place)?.pl.writable !== false) {
       const acts = el("span", "ft-acts ft-dir-acts");
       const plus = el("button", "ft-act ft-plus", "＋"); plus.type = "button"; plus.tabIndex = -1;
-      plus.title = `${newWords(r.place)} in ${r.name}`; plus.setAttribute("aria-label", plus.title); plus.setAttribute("aria-haspopup", "menu");
+      plus.title = `${newWords()} in ${r.name}`; plus.setAttribute("aria-label", plus.title); plus.setAttribute("aria-haspopup", "menu");
       plus.onclick = (e) => { e.stopPropagation(); focusRow(r.key); newMenu(r, plus); };
       acts.append(plus);
       name.after(acts);
@@ -1170,13 +1169,10 @@ export function createFiles(hooks: TreeHooks) {
       upload: () => pickUpload(r), examples: hooks.examples ? () => hooks.examples!() : null,
     };
     const ro = placeOf(r.place)?.pl.writable === false;
-    // (no whiteboard where it couldn't be drawn on)
-    if (!drawsIn(r.place)) run.whiteboard = null;
     return NEW_SECTION.flatMap((x): Item[] => (!x ? [null] : run[x.key] ? [[x.label, run[x.key]!, "", ro && x.key !== "examples", x.ext ?? "", x.title]] : []));
   };
-  const drawsIn = (place: string) => placeOf(place)?.pl.draws !== false;
   /** What a "+" makes, for its title. */
-  const newWords = (place: string) => `New notebook, Markdown file, LaTeX document${drawsIn(place) ? ", whiteboard" : ""}${hooks.view3d ? ", whitespace" : ""}, file or folder`;
+  const newWords = () => `New notebook, Markdown file, LaTeX document, whiteboard${hooks.view3d ? ", whitespace" : ""}, file or folder`;
   /** A place's own "+" (its row's, at the top): into the folder selected in that place, if one is (a file: its folder),
    *  else the place's top. */
   const plusTarget = (r: Row): Row => {
@@ -1322,7 +1318,7 @@ export function createFiles(hooks: TreeHooks) {
     if (cut && items.some((it) => !writable(it.place))) return;
     // (every place it comes from there now, before anything is shown on its way)
     if (items.some((it) => !live(it.place))) return;
-    let files = 0, folders = 0, bytes = 0, missing = 0, left = "", boards = 0;
+    let files = 0, folders = 0, bytes = 0, missing = 0, left = "";
     /** the folder being copied now: a copy that stops leaves what it made of it */
     let making: Clip["items"][number] | null = null;
     const from = new Set<string>();
@@ -1385,7 +1381,7 @@ export function createFiles(hooks: TreeHooks) {
               if (c.files >= total) say(`saving ${total.toLocaleString("en")} files`);
               else if (Date.now() - saidAt > 200) { saidAt = Date.now(); say(`copying ${c.files.toLocaleString("en")} of ${total.toLocaleString("en")} files`); }
             }, () => tr.cancelled, { whole: cut, made, read, id: it.kind === "dir" ? undefined : it.id }).finally(() => filling.delete(at));
-            let n: { files: number; bytes: number; missing?: number; boards?: number } = { files: 0, bytes: 0 };
+            let n: { files: number; bytes: number; missing?: number } = { files: 0, bytes: 0 };
             if (cut) await followed(was, now, async () => {
               // (stopped or failed partway: what this move had made there goes to that place's Trash, never what came into
               //  that folder otherwise; the folder is whole where it was, so moving it again makes it once)
@@ -1399,7 +1395,6 @@ export function createFiles(hooks: TreeHooks) {
               try { await src.trash(it.path, { ...expecting(it.id), ...(made ? {} : { sha256: read!.get(it.path) }) }); }
               catch (e) { throw new Error(`${errText(e)}. ${baseOf(it.path)} is still in ${labelOf(it.place)}, as it is now; ${where} has the copy made before`); }
             }); else n = await across();
-            if (drawsIn(it.place) && !drawsIn(target.place)) boards += n.boards ?? 0;
             files += n.files; bytes += n.bytes; missing += n.missing ?? 0; if (it.kind === "dir") folders++;
           }
         });
@@ -1407,7 +1402,7 @@ export function createFiles(hooks: TreeHooks) {
         void load(it.place, parentOf(it.path));
       }
       const what = [files && `${files.toLocaleString("en")} file${files === 1 ? "" : "s"}`, folders && !files && `${folders} folder${folders === 1 ? "" : "s"}`].filter(Boolean).join(", ") || "nothing";
-      hooks.toast(`${cut ? "Moved" : "Copied"} ${what}${bytes ? `, ${sizeText(bytes)}` : ""}, ${[...from].map(labelOf).join(", ")} → ${labelOf(target.place)}${missing ? `; without ${missing === 1 ? "a picture" : `${missing} pictures`} that can't be read here` : ""}${boards ? `. ${boards === 1 ? "The whiteboard" : "Whiteboards"} can only be looked at there, not drawn on` : ""}`, { ms: missing || boards ? 8000 : 4000, near: true });
+      hooks.toast(`${cut ? "Moved" : "Copied"} ${what}${bytes ? `, ${sizeText(bytes)}` : ""}, ${[...from].map(labelOf).join(", ")} → ${labelOf(target.place)}${missing ? `; without ${missing === 1 ? "a picture" : `${missing} pictures`} that can't be read here` : ""}`, { ms: missing ? 8000 : 4000, near: true });
       unshow(false);
     } catch (e) {
       unshow(true);

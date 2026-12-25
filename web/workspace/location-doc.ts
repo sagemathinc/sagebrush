@@ -183,7 +183,7 @@ export class LocationDoc {
     this.hear();
     const f = dec(r.bytes);
     // (`saved` is what both sides began with, and nothing else of ours may be in theirs)
-    const known = this.base !== null && !this.draft && !this.unknown && !this.undone && !this.sent.length && this.disputed === null;
+    const known = this.base !== null && !this.draft && !this.unknown && !this.undone && !this.sent.length && this.base.sha !== this.disputed;
     const unsure = this.unknown || this.sent.length > 0;
     const ours = f !== null && this.sent.some((x) => x.text === f.text && x.on !== r.sha256);
     if (f && !ours && !chosen && f.text !== this.latest && r.sha256 !== this.baseSha() && this.ev.composing?.()) { this.recheck = true; return false; }
