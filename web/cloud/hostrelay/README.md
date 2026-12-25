@@ -116,7 +116,7 @@ need a relay token, "Known gap" above.)
 **The order, on each site: the migration, then the deploy.** `0023_relay_tokens.sql` only adds three tables, which no
 older code reads, so it can go first by any amount of time (`web/cloud/deploy/d1-migrate.mjs`). Were the deploy first, the
 relay would refuse and nothing else would change: tokens answer 503 "the relay isn't ready on this site yet", no host or
-client is admitted (4403), and an account's deletion skips the missing tables. Applying the migration then is enough: no
+client is admitted (4408, "try again"), and an account's deletion skips the missing tables. Applying the migration then is enough: no
 second deploy.
 
 **Turning it off:** set `HOST_RELAY_ACCOUNTS` to `""` and deploy: nobody makes a token or connects, and a host's
