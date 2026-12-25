@@ -703,7 +703,8 @@ try {
   ok(await N.saw(k, "got") && relay.got[0].url === "/other" && relay.got[0].offered.length === 0, "another WebSocket in that worker: as it was asked for", relay.got);
   // (the site down, or naming another relay: no connection, said; the turn goes on, for the next one may work)
   for (const [what, answer, said] of [["the site's route failing (500)", () => 500, "The relay token: HTTP 500."], ["the site naming another relay", (t) => ({ ...t, relay: "wss://evil.example/" }), "The site named a relay this page doesn't know. Reload the page."],
-    ["the relay's address with more in it", (t) => ({ ...t, relay: `${RELAY}/?t=x` }), "The site named a relay this page doesn't know. Reload the page."], ["no token in its answer", ({ token, ...t }) => t, "The site named a relay this page doesn't know. Reload the page."]]) {
+    ["the relay's address with more in it", (t) => ({ ...t, relay: `${RELAY}/?t=x` }), "The site named a relay this page doesn't know. Reload the page."], ["no token in its answer", ({ token, ...t }) => t, "The site named a relay this page doesn't know. Reload the page."],
+    ["a token that can't be a subprotocol's name", (t) => ({ ...t, token: "two words" }), "The site named a relay this page doesn't know. Reload the page."], ["an empty token", (t) => ({ ...t, token: "" }), "The site named a relay this page doesn't know. Reload the page."]]) {
     relay.got.length = 0; site.answer = answer;
     k = await N.dial();
     ok(await N.saw(k, "closed") && relay.got.length === 0 && (await N.line()) === said && !(await finished(90)), `${what}: nothing is connected, and it says so`, [await N.line(), relay.got]);
@@ -714,11 +715,54 @@ try {
   let id = 90;
   for (const [what, set] of [["the relay ends it with 4403", () => { relay.next = [4403]; }], ["the site refuses (403)", () => { site.answer = () => 403; }], ["the site has no relay for it", () => { site.answer = ({ token, ...t }) => ({ ...t, relay: null }); }]]) {
     if (await finished(id)) { await turn(++id, "n1", "", "wait"); await until(() => steerOn(id)); }
-    // (a token already made and not used would do for one more connection)
-    await sleep(100); set(); relay.got.length = 0;
+    set(); relay.got.length = 0;
     k = await N.dial();
     ok(await N.saw(k, "closed") && await until(() => finished(id, "error"), 3000) && JSON.stringify(await outcome(id)).includes(OFF) && (await N.line()) === OFF, `${what}: the running turn ends now, with "${OFF}"`, [await outcome(id), await N.line()]);
     ok(relay.got.length === (what.startsWith("the relay") ? 1 : 0), "  ...not dialled again", relay.got);
+    site.answer = (t) => t;
+  }
+  // (the site's answer is asked for at each connection, none kept: right after Linux started, and right after a refresh)
+  const HOLD = "{ const real = globalThis.setInterval; globalThis.setInterval = (f, ms) => { if (ms === 300000) globalThis.__refresh = f; return real(f, ms); }; }";
+  const refresh = async (X) => { const before = site.made; await evalIn(X, "globalThis.__refresh(); true"); await until(async () => site.made > before, 3000); await sleep(100); };
+  for (const what of ["Linux just started", "a refresh just done", "a connection just closed after a refresh"]) {
+    N = await started(92, HOLD);
+    await until(() => steerOn(92));
+    if (what !== "Linux just started") {
+      if (what.startsWith("a connection")) { k = await N.dial(); await N.saw(k, "got"); await refresh(N.X); relay.open.at(-1).close(1001); await N.saw(k, "closed"); } else await refresh(N.X);
+    }
+    let asks = 0;
+    site.answer = () => { asks++; return 403; }; relay.got.length = 0;
+    k = await N.dial();
+    ok(await N.saw(k, "closed") && asks === 1 && relay.got.length === 0 && await until(() => finished(92, "error"), 3000) && JSON.stringify(await outcome(92)).includes(OFF), `${what}, the site now says no: the next connection asks, isn't made, and the turn ends`, [asks, relay.got, await outcome(92)]);
+    site.answer = (t) => t;
+  }
+  // (the five-minute refresh: a refusal there ends the turns too, with a connection open; any other failure ends none)
+  for (const [what, answer] of [["403", () => 403], ["no relay", ({ token, ...t }) => ({ ...t, relay: null })]]) {
+    N = await started(93, HOLD);
+    await until(() => steerOn(93));
+    k = await N.dial();
+    await N.saw(k, "got");
+    site.answer = () => 500;
+    await refresh(N.X);
+    const kept = !(await finished(93)) && await evalIn(N.X, "document.getElementById('say').textContent === 'The relay token: HTTP 500.'"), live = await evalIn(N.X, "__fake.live");
+    site.answer = answer;
+    await refresh(N.X);
+    ok(kept && live === 1 && await until(() => finished(93, "error"), 3000) && JSON.stringify(await outcome(93)).includes(OFF) && (await N.line()) === OFF && await evalIn(N.X, "__fake.live") === 0, `${what} at the refresh: the running turn ends, its process too, and the network line says why (a 500 there: it goes on)`, [kept, live, await outcome(93), await N.line()]);
+    site.answer = (t) => t;
+  }
+  // (Codex, a steer it refused waiting for the turn's end)
+  for (const [what, set] of [["the relay ends it with 4403", () => { relay.next = [4403]; }], ["the site refuses (403)", () => { site.answer = () => 403; }]]) {
+    N = await started(94);
+    await until(() => steerOn(94));
+    await evalIn(N.X, "globalThis.__codexSteer = 'reject'; true");
+    await turn(940, "n2", "", "wait", "codex");
+    await until(() => steerOn(940));
+    await ev(`__h.port.postMessage({ steer: { turn: 940, text: "and this" } })`);
+    await until(() => evalIn(N.X, "__fake.codexInputs.some((i) => i.at(-1).text === 'and this')"));
+    await sleep(100); set();
+    k = await N.dial();
+    const lost = () => ev("__h.log.filter((m) => m.steerLost?.turn === 940).length");
+    ok(await N.saw(k, "closed") && await until(() => finished(940, "error"), 3000) && JSON.stringify(await outcome(940)).includes(OFF) && await until(async () => (await lost()) === 1, 1000), `${what}: a message still waiting in a Codex turn is said lost, once`, [await outcome(940), await lost()]);
     site.answer = (t) => t;
   }
   // (at the start: no Linux for an account the site says no to)

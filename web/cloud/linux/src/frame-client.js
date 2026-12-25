@@ -288,7 +288,7 @@ function failed(e) { status(`Couldn't start: ${e?.message ?? e}`, null, "couldn'
 
 // ---- the relay token and the asset session (as /linux/'s page): the site mints both for a signed-in, eligible account,
 // and says where the relay is
-let refreshing = false, unused = null;
+let refreshing = false;
 async function relayToken() {
   const r = await fetch(APP + "/api/relay/token", { method: "POST", credentials: "include" });
   if (r.status === 401) throw new Error(`Sign in on ${APP} first, then try again.`);
@@ -296,27 +296,28 @@ async function relayToken() {
   if (!r.ok) throw new Error(`The relay token: HTTP ${r.status}.`);
   const { pass, ...t } = await r.json();
   if (!t.relay) throw new Error(OFF);
-  // (only the relay this origin was deployed for, which is also the only one its policy lets through)
+  // (only the relay this origin was deployed for, which is also the only one its policy lets through; and a token that can
+  //  be a subprotocol's name, or the WebSocket couldn't be made)
   let to = null;
   try { to = new URL(t.relay); } catch {}
-  if (!RELAY || to?.origin !== RELAY || to.search || to.hash || typeof t.token !== "string") throw new Error("The site named a relay this page doesn't know. Reload the page.");
+  if (!RELAY || to?.origin !== RELAY || to.search || to.hash || typeof t.token !== "string" || !/^[\w.-]+$/.test(t.token)) throw new Error("The site named a relay this page doesn't know. Reload the page.");
   const session = await fetch("/linux/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pass }) });
   if (!session.ok) throw new Error(`Linux session: HTTP ${session.status}.`);
   // (the Debian image is read by Range after boot, under the session's cookie: both renewed before it lapses)
-  if (!refreshing) { refreshing = true; setInterval(() => relayToken().catch((err) => say(err.message)), 5 * 60 * 1000); }
-  return (unused = { relay: to.href, token: t.token, at: Date.now() });
+  if (!refreshing) { refreshing = true; setInterval(() => relayToken().catch((err) => (err.message === OFF ? turnedOff() : say(err.message))), 5 * 60 * 1000); }
+  return { relay: to.href, token: t.token };
 }
 const OFF = "Claude and Codex in the browser are turned off for this account.";
 const NETWORK = "Network: Sagebrush's relay. Connections stay encrypted end to end inside Linux; the relay sees only host names.";
 const net = (s) => { $("net").textContent = s; };
-// (each connection to the relay takes a token of its own, asked for when it is made: the guest's network outlives a token,
+// (each connection to the relay takes a token of its own, asked for when it is made, so the site decides each time whether
+//  this account may; none is kept from before. The guest's network outlives a token,
 //  and the relay ends connections (idle, 6 hours, its own restart). The SDK's worker knows one address for good, so the
 //  WebSocket it uses is ours (relaySocket, below), which asks this page over a channel of its own)
 const DIAL = `sb-relay-${crypto.randomUUID()}`;
 const NOWHERE = "wss://relay.invalid/";
 async function dialWith() {
-  const t = unused && Date.now() - unused.at < 60_000 ? unused : await relayToken();
-  unused = null;
+  const t = await relayToken();
   return BY_QUERY ? { url: `${t.relay}?t=${encodeURIComponent(t.token)}`, protocols: [] } : { url: t.relay, protocols: ["sagebrush-wisp.v1", `t.${t.token}`] };
 }
 let dials = null;
@@ -335,7 +336,7 @@ function answerDials() {
 function turnedOff() {
   net(OFF);
   status(OFF, null, "turned off");
-  for (const t of [...turns.values()]) { const h = handles.get(t.id); t.end("error", OFF); h?.interrupt(); }
+  for (const t of [...turns.values()]) handles.get(t.id)?.interrupt("error", OFF);
 }
 /**
  * Runs in the SDK's worker, before the SDK: a WebSocket for the address `nowhere` (every other one is the browser's own)
@@ -608,7 +609,7 @@ function toolOutcome(name, text, ok) {
 
 // ---- the chat's turns: each one's events go to the page as { event: { turn, draft } }, ended once
 const turns = new Map(); // chat -> its running turn (newTurn's t)
-const handles = new Map(); // turn id -> { steer, interrupt }
+const handles = new Map(); // turn id -> { steer, interrupt(outcome, message): "interrupted" (Stop) unless given }
 function newTurn(id, code, chat, agent) {
   let finish;
   const done = new Promise((r) => (finish = r));
@@ -808,7 +809,7 @@ function claudeTurn({ id: tid, chat: id, model: wanted, effort: asked, prompt, p
     t.end("error", `Couldn't reach Claude Code: ${e?.message ?? e}`);
   });
   return {
-    interrupt() { const me = mine; if (me && me.owner === t) { if (procs.get(id) === me) procs.delete(id); me.owner = null; clearTimeout(me.idle); killClaude(me); } t.end("interrupted"); },
+    interrupt(outcome = "interrupted", message) { const me = mine; if (me && me.owner === t) { if (procs.get(id) === me) procs.delete(id); me.owner = null; clearTimeout(me.idle); killClaude(me); } t.end(outcome, message); },
     steer(text, pictures) {
       const me = mine;
       if (t.ended || !me || me.owner !== t || me.broken) return false;
@@ -977,14 +978,14 @@ function codexTurn({ id: tid, chat: id, model, effort: wanted, prompt, pictures:
     await start(prompt, shown);
   })().catch((e) => t.end("error", `Couldn't reach Codex: ${e?.message ?? e}`));
   return {
-    interrupt() {
+    interrupt(outcome = "interrupted", message) {
       const me = mine;
       if (me && turnId) me.req("turn/interrupt", { threadId: me.thread, turnId }).then((r) => { if (r.error) { try { me.p.kill("SIGKILL"); } catch {} } });
       else if (me) { try { me.p.kill("SIGKILL"); } catch {} }
       if (me?.turn === hooks) me.turn = null;
       if (me?.stale && !me.turn) { me.dead = true; try { me.p.kill("SIGKILL"); } catch {} }
       t.lost += followUps.splice(0).length;
-      t.end("interrupted");
+      t.end(outcome, message);
     },
     steer(text, pictures) {
       if (t.ended || !mine || mine.dead || mine.turn !== hooks || !turnId) return false;
