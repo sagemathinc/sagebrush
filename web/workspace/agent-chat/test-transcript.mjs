@@ -87,6 +87,11 @@ ok(turnMarkdown(thread, { ...turn, parts: [], error: { code: "claude_login_expir
   const split = [u("u1", "the references"), u("u2", "a title"), { ...say("a", "looking"), answers: "u1" }, clear, { ...say("b", "A Title"), answers: "u2" }];
   const hs = handoffMarkdown({ ...th, entries: split }, { agent: "Claude" });
   ok(/a title\n\n\*\*Claude:\*\*\n\nA Title\n$/.test(hs) && !/the references|looking/.test(hs), "handoff: a message queued before the Clear and answered after it, with its answer", hs);
+  // (its copy here from before it went out with a note, under its first id: the turn names it by the marked one)
+  const marked = handoffMarkdown({ ...th, entries: split.map((e) => (e.answers === "u2" ? { ...e, answers: "sbp.6.u2" } : e)) }, { agent: "Claude" });
+  ok(marked === hs, "...also where that message is still under its first id", marked);
+  const part = { ...say("p", "A Ti"), outcome: "interrupted", answers: "sbp.6.u2" }, again = handoffMarkdown({ ...th, entries: [...split.slice(0, -1), part, split.at(-1)] }, { agent: "Claude" });
+  ok(/a title[^]*A Ti\n[^]*A Title\n$/.test(again), "...and stopped, then tried again: above both its turns", again);
 }
 
 console.log(failures ? `FAIL: ${failures}` : "all passed");

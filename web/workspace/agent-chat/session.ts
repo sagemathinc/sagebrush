@@ -405,7 +405,7 @@ export class ChatSession {
     const over = new Set<Thread["entries"][number]>();
     if (at >= 0) for (const e of t.entries.slice(at + 1)) if (e.kind === "turn" && !e.here && (e.agent || e.away) && !this.foreign(e)) {
       over.add(e);
-      const u = e.answers === undefined ? undefined : t.entries.slice(at + 1).find((x) => x.kind === "user" && x.id === e.answers);
+      const u = e.answers === undefined ? undefined : t.entries.slice(at + 1).find((x) => x.kind === "user" && messageKey(x.id) === messageKey(e.answers!));
       if (u) over.add(u);
     }
     if (!over.size) return;

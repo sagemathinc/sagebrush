@@ -309,7 +309,8 @@ try {
   await P.draft("   ");
   ok(await available(false), "whitespace keeps Task disabled");
   await P.ev(`document.querySelector('#threads .thread:not(.on)').click()`);
-  await P.until(`document.querySelectorAll('#threads .thread')[1].classList.contains('on')`);
+  // (an empty new chat may leave the list once left)
+  await P.until(`document.querySelector('#threads .thread.on')?.textContent.includes('First paragraph')`);
   ok((await P.composer()) === "Draft for first chat" && await available(true), "restored draft: Task enabled and hint updated without hover or focus");
   await P.ev(`document.querySelector('#note').click()`);
   ok((await P.composer()) === "" && await available(false), "Note clears the composer and disables Task immediately");
@@ -654,6 +655,18 @@ try {
   await connected(Q);
   const q1 = await news(Q);
   ok(q1.browser.join() === theirs.browser.join() && (await Q.ev(`document.querySelector('#delegate-switch').textContent`)) === "Tasks: off" && !H2.grant?.delegate && !(await Q.ev(`!!document.querySelector('.sbag-dlg')`)), "the remembered agent back: its updates kept, no dialog, and Tasks off until the person turns it on", q1);
+
+  // (gone into the back/forward cache, a page removes nothing, as its connection ends or later: what this tab may restore
+  //  is the next page's to say, which does, shown again and loaded afresh)
+  await P.ev(`(() => { const k = Object.keys(sessionStorage).find((k) => k.includes(':news:')); sessionStorage.setItem(k.split(':news:')[0] + ':news:' + 'f'.repeat(32), '{}'); window.__left = true; dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })); })()`);
+  await sleep(500);
+  const cached = await news(P);
+  ok(cached.tab.length === 2 && cached.tab.includes(mine.tab[0]) && cached.browser.join() === theirs.browser.join() && await P.ev(`window.__left === true`), "a page that is over: every saved update kept", cached);
+  await P.ev(`(dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })), true)`);
+  await P.until(`!window.__left && document.readyState === 'complete'`, 30000);
+  await connected(P);
+  const anew = await newsIs(P, (n) => n.tab.length === 1);
+  ok(anew.tab.join() === mine.tab.join() && anew.browser.join() === theirs.browser.join(), "...and the page loaded afresh removes the one no grant is left for", anew);
 
   await revoke(P);
   const p2 = await newsIs(P, (n) => !n.tab.length);

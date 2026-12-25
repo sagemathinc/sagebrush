@@ -35,6 +35,7 @@ import { filesMade, folderFor, folderOf, lastClear, leftOut, nameFolder } from "
 import { batchOnly, labelOf, normalizeSaved, whereOf, type OMThread, type OpenModel } from "./label";
 export { isBatch, isFree, labelOf, normalizeSaved, unbatch, whereOf, type OMThread, type OpenModel, type OMSession, type Provider } from "./label";
 import { sinceClear, type Draft, type Thread, type Turn, type UserEntry } from "../../workspace/agent-chat/events";
+import { messageKey } from "../../workspace/agent-chat/preface";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
 import { drawLine, leftWords, lineOf, lineWarnings, note, row, settingsDialog, tick, type Section } from "./settings";
 
@@ -291,10 +292,10 @@ export function historyOf(t: Thread): Msg[] {
   const lastTurn = es.map((e) => e.kind === "turn" && !!e.outcome).lastIndexOf(true);
   // (nor when it's sent again (Retry), its first turn failed and finished; nor a message still queued, not sent yet)
   //  (the page's own turn, not one of the paired agent's still running beside it)
-  const open = es.filter((e): e is Turn => e.kind === "turn" && !e.outcome), now = (open.findLast((e) => e.here) ?? open.at(-1))?.answers;
+  const open = es.filter((e): e is Turn => e.kind === "turn" && !e.outcome), now = messageKey((open.findLast((e) => e.here) ?? open.at(-1))?.answers ?? "");
   const out: Msg[] = [];
   for (const e of es.slice(0, lastTurn + 1)) {
-    if (e.kind === "user") { if (e.mode !== "note" && e.mode !== "queued" && !e.marker && e.id !== now && e.text.trim()) out.push({ role: "user", content: e.text }); continue; }
+    if (e.kind === "user") { if (e.mode !== "note" && e.mode !== "queued" && !e.marker && messageKey(e.id) !== now && e.text.trim()) out.push({ role: "user", content: e.text }); continue; }
     // (a completed turn's answer only: a failed or interrupted one, and our own "_I stopped …_" notes, aren't history)
     if (e.outcome !== "completed") continue;
     const text = textOf(e).split("\n\n").filter((x) => !/^_.*_$/s.test(x.trim())).join("\n\n").trim();
