@@ -577,7 +577,7 @@ export function openBoard(o: BoardOptions) {
   const told1 = (id: string) => { for (const f of listeners) { try { f(id); } catch {} } };
   function personChange(id: string, what: { text?: string; to?: string[]; until?: number | null }, by: Device): R<{ post: PersonPost; warn?: string }> {
     const x = o.person?.get(id), lone = x && what.to?.find((h) => o.reaches && !o.reaches(h, x.scope));
-    const why = !o.person ? none : badPerson(what) ?? (lone ? `there's no agent @${lone}${x!.scope === "host" ? "" : ` in ${x!.scope}`}` : null);
+    const why = !o.person ? none : badPerson(what) ?? (lone ? `there's no agent @${lone}${x!.scope === "host" ? "" : ` in ${called(x!.scope)}`}` : null);
     if (why) return no(why);
     const text = what.text === undefined ? undefined : mask(what.text), r = o.person!.change(id, text === undefined ? what : { ...what, text }, by);
     if (!r.ok) return r;

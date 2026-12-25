@@ -253,6 +253,16 @@ const macKey = new Uint8Array(32).fill(7);
   const kept3 = await V2.call("board.decide", { post: b.get(g2).posts[0].id, keep: true }, by).then((r) => JSON.stringify(r)), M3 = JSON.stringify(M2.all());
   b = open();
   ok(!kept3.includes(N) && !M3.includes(N) && /@\[key\]-bot/.test(M3) && b.get(g1)?.done && !b.get(g1).untrusted && b.get(g2).posts[0].by.handle === "[key]-bot" && b.person.trouble() === null, "…a proposal of theirs is kept without it, and after a restart they're the host's own still", [kept3, M3]);
+  // (a refusal that says the group: the one it's to be for now has left it)
+  for (const key of ["sprint-8", "sprint-key-of-16"]) {
+    const d = join(home, `board-left-${key.length}`), now1 = [], left = new Set(), at = `group:${key}`; mkdirSync(d);
+    const b1 = openBoard({ dir: d, macKey, known: () => now1, reaches: (h) => !left.has(h), person: openPerson({ dir: d, seqFile: join(home, `seq-left-${key.length}.json`), macKey, host: "h", now: () => t }), now: () => t }), V1 = new VerbTable();
+    registerBoardVerbs(V1, b1, { paired: () => true, memory: M2, reach: () => ({ agents: [], wakes: [] }), wake: () => false, woken: () => false });
+    const q = b1.personPost({ title: "For two", text: "Mind it.", scope: at, to: ["one", "two"] }, P).post, edit = () => V1.call("board.edit", { post: q.id, to: ["two"] }, by).then((r) => r.error?.message ?? "changed");
+    left.add("two"); const before = await edit(); now1.push(key);
+    const after = await edit();
+    ok(before === `there's no agent @two in ${at}` && after === "there's no agent @two in group:[key]", `a refusal shows the group's name as the board does (a key of ${key.length})`, [before, after]);
+  }
   // (longer ones and what looks like a credential are refused, as before)
   keys.push("a-longer-key-of-the-hosts");
   ok([b.post({ title: "x", text: "a-longer-key-of-the-hosts" }, A, host), b.personPost({ title: "a-longer-key-of-the-hosts", text: "x" }, P)].every((r) => !r.ok && /credential/.test(r.why)), "a key of 16 characters or more: refused");
