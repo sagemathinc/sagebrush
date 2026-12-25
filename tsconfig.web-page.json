@@ -1,0 +1,31 @@
+{
+  "//": "The Agents page as the bundler takes it: every script of its own (web/build.ts) with all it imports. scripts/page-names.mjs runs this: a name, an export or a module that isn't there fails, and knownErrors, the count of the other type errors, may only go down. (tsconfig.web.json's files have no error at all.)",
+  "knownErrors": 37,
+  "compilerOptions": {
+    "noEmit": true,
+    "target": "es2023",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "allowJs": true,
+    "checkJs": true,
+    "skipLibCheck": true,
+    "strict": false,
+    "types": ["node"]
+  },
+  "files": [
+    "web/board/text-imports.d.ts",
+    "web/agents/page.ts",
+    "web/agents/chats-early.js",
+    "web/agents/first-paint.js",
+    "web/agents/om/chunk.ts",
+    "web/agents/om/webllm/worker.ts",
+    "web/agents/board/view.ts",
+    "web/agents/activity/view.ts",
+    "web/agents/memory/view.ts",
+    "web/agents/fleet/page.ts",
+    "web/agents/fleet/host-session.ts",
+    "web/notebook/remote-terminal-view.ts"
+  ]
+}
