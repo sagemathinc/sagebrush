@@ -2140,19 +2140,39 @@ class _Placed:
     def of(self, p):
         """The placing the primitive p is drawn with: this one, or, with its option place (what its x and its y are:
         "data", "axes" (fractions of the box), "figure" (fractions of the figure, y up) or a number, the pixels one of
-        its units is, from the figure's lower left corner), one whose axes read those (matplotlib's transform=)."""
+        its units is, from the figure's lower left corner), and None or, called with this placing, that of the other
+        Axes whose data and fractions they are), one whose axes read those (matplotlib's transform=)."""
         place = p.options.get("place")
         if place is None:
             return self
         import copy
         q = copy.copy(self)
-        for i, c in enumerate(place):
-            if c == "data":
+        by = place[2](self) if place[2] is not None else None
+        for i, c in enumerate(place[:2]):
+            if c == "data" and by is None:
                 continue
             # (the value at the box's left (its bottom), and at its right (its top), as frac and _anchor place them)
             size = self.fig[i]
             near, wide = (self.left, self.w) if i == 0 else (size - self.top - self.h, self.h)
-            if c == "axes":
+            if by is not None and c in ("data", "axes"):
+                # (the other box, and what is at its ends, found at this one's)
+                start, long = (by.left, by.w) if i == 0 else (size - by.top - by.h, by.h)
+                a, b = (0.0, 1.0) if c == "axes" else (by._x0, by._x1) if i == 0 else (by._y0, by._y1)
+                lo, hi = (a + (v - start) / long * (b - a) for v in (near, near + wide))
+                if c == "data":
+                    log = by.xlog if i == 0 else by.ylog
+                    # (the ends themselves within a float's range, for what asks where the box ends)
+                    ends = [10.0 ** max(-300.0, min(300.0, v)) for v in (lo, hi)] if log else (lo, hi)
+                    if i == 0:
+                        (q.xlo, q.xhi), q._x0, q._x1, q.xlog = ends, lo, hi, log
+                    else:
+                        (q.ylo, q.yhi), q._y0, q._y1, q.ylog = ends, lo, hi, log
+                    if by._warp is not None and by._warp[0] == "xy"[i]:
+                        q._warp = by._warp
+                    elif q._warp is not None and q._warp[0] == "xy"[i]:
+                        q._warp = None
+                    continue
+            elif c == "axes":
                 lo, hi = (1.0, 0.0) if self.mirror[i] else (0.0, 1.0)
             else:
                 unit = float(size) if c == "figure" else c
@@ -3759,7 +3779,8 @@ class Panel:
         # 1.5)
         over = any(g[2] != "out" for g in (o.get("tick_geo") or {}).values()) and any(_z_of(p) < 1.5 for p in self.primitives)
         self._marks_over = [] if over and show_axes else None
-        z_mode = _z_order(self.primitives) is not self.primitives or grid_z is not None or over
+        z_mode = _z_order(self.primitives) is not self.primitives or grid_z is not None or over \
+            or any(p.options.get("free") for p in self.primitives)  # (one unclipped keeps its place in the order)
         if z_mode and grid_z is None and o.get("grid"):
             # (a zorder given: the grid at its own level, pyplot's 0.5 under everything or 2.5 over the lines)
             grid_z = o.get("grid_level")

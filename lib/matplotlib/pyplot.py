@@ -1043,6 +1043,10 @@ class Line2D:
         self._prim.options["thickness"] = w * PT
         self._spec()["linewidth"] = w
 
+    def set_clip_on(self, b):
+        """Whether the line is cut at the Axes' edges, as matplotlib's."""
+        _clip([self._prim], b)
+
     def set_transform(self, t):
         """What the line's coordinates are: its Axes' transData, transAxes, get_xaxis_transform()..., as matplotlib's (the
         data limits stay)."""
@@ -1217,8 +1221,7 @@ class _LineCollection:
         self._paint()
 
     def set_clip_on(self, b):
-        for p in self._prims:
-            p.options["clip"] = bool(b)
+        _clip(self._prims, b)
 
     def set_transform(self, t):
         """What the segments' coordinates are: an Axes' transData, transAxes, get_xaxis_transform()..., as matplotlib's."""
@@ -1423,11 +1426,20 @@ def _proxy_line(xdata, ydata, kw):
 
 
 def _zed(p, kw, by=0.0):
-    """the primitive p at the zorder given in kw (and by over it), if one is: what _graphics._z_order draws it by"""
+    """the primitive p at the zorder given in kw (and by over it), if one is: what _graphics._z_order draws it by; and
+    drawn past the Axes too, if kw has a false clip_on"""
     z = kw.get("zorder") if kw else None
     if z is not None:
         p.options["zorder"] = float(z) + by
+    if kw and "clip_on" in kw:
+        _clip([p], kw["clip_on"])
     return p
+
+
+def _clip(prims, on):
+    """the primitives prims cut at the Axes' edges, or not, still in their place among the others"""
+    for p in prims:
+        p.options["clip"], p.options["free"] = bool(on), not on
 
 
 def _line_props(kw):
@@ -1435,7 +1447,7 @@ def _line_props(kw):
     alpha, label and visible; another property is NotImplementedError, and
     an unknown keyword matplotlib's AttributeError."""
     o = {"color": None, "linestyle": "-", "linewidth": rcParams.get("lines.linewidth", 1.5), "alpha": None,
-         "label": None, "visible": True, "zorder": None}
+         "label": None, "visible": True, "zorder": None, "clip_on": True}
     for k, v in kw.items():
         if k not in _LINE2D_PROPS:
             raise AttributeError("Line2D.set() got an unexpected keyword argument '%s'" % k)
@@ -2410,6 +2422,10 @@ class _Artist:
         # (a blank text hidden for being blank (a pie's) drawn once it has some, as matplotlib's)
         if self._prim.string and self._prim.options.pop("_hidden_blank", False):
             self._prim.options["hidden"] = False
+
+    def set_clip_on(self, b):
+        """Whether what is drawn is cut at the Axes' edges, as matplotlib's."""
+        _clip([self._prim], b)
 
     def get_text(self):
         return self._prim.string
@@ -3850,21 +3866,49 @@ class Axes:
 
     def _place(self, t):
         """How an artist given the transform t is placed (the option place of _graphics._Placed.of): None, by this Axes'
-        data coordinates, or what its x and its y are; a transform Sagebrush can't draw by refused by name."""
+        data coordinates, or what its x and its y are and, for another Axes', where that one is; a transform Sagebrush
+        can't draw by refused by name."""
+        from functools import partial
         from matplotlib.transforms import _parts
         parts = _parts(t)
-        if parts is not None:
-            place, ax, fig = parts
-            mine = ax is None or ax is self or ("data" not in place or self._same_data(ax)) and (
-                "axes" not in place or ax.figure is self.figure
-                and tuple(self._active_position().bounds) == tuple(ax._active_position().bounds))
-            if mine and (fig is None or fig is self.figure):
-                # (a pixel of the figure's, in the drawing's 100 an inch)
-                return None if place == ("data", "data") else tuple(100.0 / self.figure.dpi if c == "pixels" else c for c in place)
-        raise NotImplementedError("transform=: Sagebrush's matplotlib draws by the transData, transAxes, get_xaxis_transform() and "
-                                  "get_yaxis_transform() of the artist's own Axes, its figure's transFigure, IdentityTransform "
-                                  "and blended_transform_factory of these, not by %s"
-                                  % (type(t).__name__ if parts is None else "another Axes' or figure's"))
+        if parts is None or parts[2] is not None and parts[2] is not self.figure:
+            raise NotImplementedError("transform=: Sagebrush's matplotlib draws by an Axes' transData, transAxes, "
+                                      "get_xaxis_transform() and get_yaxis_transform(), the figure's own transFigure, "
+                                      "IdentityTransform and blended_transform_factory of these, not by %s"
+                                      % (type(t).__name__ if parts is None else "another figure's transFigure"))
+        place, ax, _ = parts
+        if ax is self:
+            ax = None
+        if ax is None and place == ("data", "data"):
+            return None
+        # (a pixel of the figure's, in the drawing's 100 an inch)
+        return tuple(100.0 / self.figure.dpi if c == "pixels" else c for c in place) + (
+            None if ax is None else partial(ax._placed_for, self.figure),)
+
+    def _placed_for(self, figure, P):
+        """This Axes' own placing (its box, limits and scales as they are now) in the drawing of figure, as the pixels its
+        transData gives are; P: the placing an artist of another Axes is drawn in"""
+        from _graphics import _Placed
+        w, h = (v * 100 for v in self.figure._size)
+        box = self.__dict__.get("_drawn_box")
+        if box is None:
+            b = self._active_position()
+            box = b.x0 * w, h - b.y1 * h, (b.x1 - b.x0) * w, (b.y1 - b.y0) * h
+        k = self.figure.dpi / figure.dpi  # (another figure's pixels, from its lower left corner)
+        (x0, x1), (y0, y1) = self._shown("x"), self._shown("y")
+        q = _Placed(box[0] * k, P.fig[1] - (h - box[1]) * k, box[2] * k, box[3] * k, x0, x1, y0, y1,
+                    self._opts.get("xscale") == "log", self._opts.get("yscale") == "log")
+        for a in ("x", "y"):
+            if self._opts.get(a + "warp"):
+                q.warp(a, self._opts[a + "warp"])
+        return q
+
+    def _counts(self, place):
+        """the axes (0 the x, 1 the y) on which an artist placed so counts in the data limits: those of this Axes' data, or
+        of another's that is the same transform now (as twins' not yet read: matplotlib compares the two)"""
+        if place[2] is not None and not self._same_data(place[2].func.__self__):
+            return []
+        return [i for i in (0, 1) if place[i] == "data"]
 
     def _add(self, p, scalex=True, scaley=True, request=True, kw={}, blended=True):
         """p drawn in this Axes, its data in the data limits (not if kw, its call's keywords, gives it a transform that
@@ -3879,10 +3923,12 @@ class Axes:
         if p.kind in ("text", "arrow", "table"):
             return p
         if place is not None:
-            box = p.bbox() if blended and "data" in place else None
+            on = self._counts(place)
+        if place is not None and len(on) < 2:
+            box = p.bbox() if on and blended else None
             if box is not None:
                 # (the values it has on its data axis: its ends, and the positive ones a log axis reads)
-                i = place.index("data")
+                i = on[0]
                 ends = [v for v in box[2 * i:2 * i + 2] if v is not None]
                 values = [[], []]
                 values[i] = ends + list(Panel()._log_values([p], [box], True, True, True)[i])
@@ -5516,7 +5562,7 @@ class Axes:
         if barsabove and data_prim is not None:
             data, data_prim = Line2D(self._add(data_prim, kw=kw)), None
         try:
-            self._eb_given, self._eb_z = (x, y), {"zorder": kw.get("zorder")}
+            self._eb_given, self._eb_z = (x, y), {"zorder": kw.get("zorder"), "clip_on": kw.get("clip_on", True)}
             caps, barlines = self._errorbar_bars(xv, yv, xobj, yobj, xerr, yerr, lolims, uplims, xlolims, xuplims,
                                                  every, ecol, elinewidth if elinewidth is not None else lw_kw, capsize, kw)
         finally:
@@ -5786,7 +5832,7 @@ class Axes:
         # (ax.transAxes: axes fractions, wherever the limits are when it is
         # drawn; as matplotlib's ax.text, not clipped unless clip_on=True)
         place = self._place(transform) if "transform" in kw else None
-        coords = "axes fraction" if place == ("axes", "axes") else None
+        coords = "axes fraction" if place == ("axes", "axes", None) else None
         # (the short name wins where both are given, as matplotlib's Text sets it last)
         color = kw["c"] if kw.get("c") is not None else color
         if color is None:
@@ -6635,6 +6681,8 @@ class Axes:
         prim = self._add(Image(url(), x0, x1, y0, y1, first_row_y=y1, first_col_x=x0,
                         pixelated=True, what="filled contours, %d levels from %s to %s" % (len(L), _short(L[0]), _short(L[-1]))),
                          request=False)
+        if "clip_on" in kw:
+            _clip([prim], kw["clip_on"])
         place_by = prim.options["place"] = self._place(kw["transform"]) if "transform" in kw else None
 
         def lower(a, lo, hi):
@@ -7064,7 +7112,7 @@ class Axes:
             # (bbox_to_anchor's own coordinates, the Axes' fractions or a figure's legend's the figure's, drop out)
             own = "axes" if self.__dict__.get("_legend_figure") is None else "figure"
             try:
-                if self._place(kw["bbox_transform"]) == (own, own):
+                if self._place(kw["bbox_transform"]) == (own, own, None):
                     del kw["bbox_transform"]
             except NotImplementedError:
                 pass  # (refused by its name below)
@@ -8944,6 +8992,8 @@ class Figure:
         # (grow: a legend outside the figure widens it, as a notebook's inline figure; savefig's doesn't; raster:
         # drawn for a PNG, _drawn's)
         live = any(ax.__dict__.get("_live_artists") for ax in self._drawn_axes())
+        # (and with an artist placed by another Axes' transform, where that one is drawn)
+        by_other = any((p.options.get("place") or (None,) * 3)[2] is not None for ax in self._drawn_axes() for p in ax._prims)
         # (with texts placed as they are drawn, the first drawing only finds the Axes' boxes: their draw() runs once,
         # in the second, as matplotlib draws each artist once a save)
         self._predraw(live=not live, dpi=dpi)
@@ -8951,14 +9001,15 @@ class Figure:
         render = lambda: _drawn(raster, lambda: render_svg(
             self._panels(), self._size[0] * 100, self._size[1] * 100, self._suptitle, getattr(self, "_markup", None), grow, **self._suptitle_style()))
         svg = render()
-        if live:
+        if live or by_other:
             # (texts placed as they are drawn (add_artist): placed again in the boxes the Axes were drawn in, and
             # the figure drawn again with them there)
             boxes = _re.findall(r'<g class="sb-panel"[^>]*data-box="([^"]*)"', svg)
             for ax, b in zip(self._drawn_axes(), boxes):
                 ax.__dict__["_drawn_box"] = tuple(float(v) for v in b.split())
             try:
-                self._predraw(dpi=dpi)
+                if live:
+                    self._predraw(dpi=dpi)
                 svg = render()
             finally:
                 for ax in self.axes:

@@ -111,6 +111,11 @@ a log x axis, contourf | 0.2 0.5 0.3 0.5 | 179 327 242 316
 after data | 0.8 5.2 2.7 9.3 | 471 575 238 321
 after cla | 3.95 5.05 2.7 9.3 | 471 575 238 321
 a NaN | 3.95 5.05 -0.055 0.055 | 471 575 238 321
+a later Axes', by the first's data | 0 20 0 1 | 175 480 72 135
+a later Axes', by the first's x axis | 0 1 0 1 | 174 481 126 358
+a later Axes', by the first's fractions | 0 1 0 1 | 180 223 122 130
+a twin's, the first's data, on a log axis | 0 5 0.891 11.2 | 174 481 81 362
+another figure's data | -0.055 0.055 -0.055 0.055 | 76 193 142 367
 arrow | 0 1 0 1 | 175 380 312 319
 legend, best, clear of a line across the top | 2 2.1 1.89 2.11 | 92 288 241 407
 which | ValueError unknown value for which: 'foo'

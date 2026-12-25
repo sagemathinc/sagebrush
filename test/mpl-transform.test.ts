@@ -27,9 +27,8 @@ test("a transform Sagebrush's Matplotlib can't draw by is refused by name, not d
   const out = run("-c", `
 import matplotlib.pyplot as plt
 f, (a, b) = plt.subplots(1, 2)
-b.set_xlim(0, 9)
 g = plt.figure()
-for t in (b.transData, b.transAxes, g.transFigure, a.transData.inverted(), "axes"):
+for t in (g.transFigure, a.transData.inverted(), "axes"):
     for draw in (a.plot, a.scatter, a.text):
         try:
             draw([0.1], [0.2], transform=t) if draw != a.text else a.text(0.1, 0.2, "s", transform=t)
@@ -37,7 +36,7 @@ for t in (b.transData, b.transAxes, g.transFigure, a.transData.inverted(), "axes
         except NotImplementedError as e:
             print(str(e).split(":")[0])
 print(*a.get_xlim(), *a.get_ylim())`);
-  assert.deepEqual(out.split("\n"), [...Array(15).fill("transform="), "0.0 1.0 0.0 1.0"]);
+  assert.deepEqual(out.split("\n"), [...Array(9).fill("transform="), "0.0 1.0 0.0 1.0"]);
 });
 
 test("a legend's bbox_transform is taken where it says what bbox_to_anchor is by already, another refused by name", () => {
