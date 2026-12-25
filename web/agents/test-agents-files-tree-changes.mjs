@@ -101,6 +101,9 @@ try {
   const soon = (expr, ms = 6000) => until(expr, ms).then(() => true, () => false);
   const ctrlClick = (sel) => ev(`(${sel}.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true })), true)`);
   const said = (re, ms = 6000) => soon(`${re}.test(document.querySelector('#toast:not([hidden])')?.textContent ?? "")`, ms);
+  /** Paste into this browser's place once the move before is over: its toast comes a moment before that (the folder is
+   *  read again), and a Paste in that moment is answered "Still moving", as one pressed too soon. */
+  const pasteAfter = async (re) => { for (let i = 0; i < 20; i++) { await focused(placeRow()); await press(...PASTE); await said(`/Still moving/`, 300); if (!/Still moving/.test(await toastText())) break; await sleep(300); await ev(`(document.querySelector('#toast').hidden = true, true)`); } return said(re); };
   /** What's typed in the field open now (a rename's, a new file's), without Enter. */
   const typeOnly = async (name) => { await until(`!!document.querySelector('#side-files-body input.ft-input:not(.done)')`, 5000); await sleep(80); await ev(`(() => { const i = document.querySelector('#side-files-body input.ft-input:not(.done)'); i.focus(); i.select(); return true; })()`); await send("Input.insertText", { text: name }); };
   /** A case on its own: one that throws is that case failed, the rest still run; what it leaves open is closed. */
@@ -121,7 +124,7 @@ try {
     const sha = async (b) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", b)), (x) => x.toString(16).padStart(2, "0")).join("");
     const put = (p, t) => { for (let d = p; (d = d.slice(0, d.lastIndexOf("/"))); ) dirs.add(d); files.set(p, { b: typeof t === "string" ? enc.encode(t) : t.slice(), v: ++gen, id: "f" + gen, at: Date.now() }); };
     for (const [p, t] of Object.entries(${JSON.stringify(files)})) put(p, t);
-    const S = { files, dirs, calls, put, on: true, rw: true, hook: null, slowRead: 0, trashed: null, tell: () => { for (const f of [...subs]) f(); }, text: (p) => files.has(p) ? dec.decode(files.get(p).b) : null };
+    const S = { files, dirs, calls, put, on: true, rw: true, hook: null, slowRead: 0, held: null, trashed: null, tell: () => { for (const f of [...subs]) f(); }, text: (p) => files.has(p) ? dec.decode(files.get(p).b) : null };
     const ent = (p) => files.has(p) ? { path: p, kind: "file", size: files.get(p).b.length, mtime_ms: files.get(p).at, version: String(files.get(p).v), id: files.get(p).id } : { path: p, kind: "folder", size: 0, mtime_ms: 0, version: "d" };
     const kids = (d) => [...files.keys(), ...dirs].filter((p) => p !== "/" && (p.slice(0, p.lastIndexOf("/")) || "/") === d);
     const fail = (code, m) => { throw Object.assign(new Error(m), { code }); };
@@ -131,7 +134,7 @@ try {
       id: ${JSON.stringify(id)}, label: "Test machine", kind: "machine", caps: { restore: true, trashRead: true }, place: { name: "testbox" }, trashDir: "/Trash",
       writable: () => S.rw, status: () => (S.on ? "online" : "offline"), onChange: (cb) => (subs.add(cb), () => subs.delete(cb)),
       async list(d) { if (S.listHook) return S.listHook(d, () => kids(d).map(ent)); return kids(d).map(ent); },
-      async read(p) { if (S.slowRead) await new Promise((r) => setTimeout(r, S.slowRead)); const f = files.get(p); if (!f) fail("missing", "no such file"); const r = { bytes: f.b, version: String(f.v), sha256: await sha(f.b) }; S.hook?.(p); return r; },
+      async read(p) { if (S.held?.path === p) { S.held.asked = true; await S.held.till; } if (S.slowRead) await new Promise((r) => setTimeout(r, S.slowRead)); const f = files.get(p); if (!f) fail("missing", "no such file"); const r = { bytes: f.b, version: String(f.v), sha256: await sha(f.b) }; S.hook?.(p); return r; },
       async versions(ps) { return ps.map((p) => files.has(p) || dirs.has(p) ? { path: p, version: "1" } : { path: p, missing: true }); },
       async writeIfUnchanged() { return { missing: true }; },
       async create(p, b) { calls.push(["create", p]); S.creating?.(p); if (files.has(p) || dirs.has(p)) fail("exists", p + " exists"); put(p, b); S.tell(); return ent(p); },
@@ -310,17 +313,19 @@ try {
     ok("SF-copy-folder", await settled(["deep", "top", "top"], "/cf (copy)/in/deep.txt", "/cf (copy)/top.txt", "/cf/top.txt"), "a folder copied within a place: all of it, the original kept", await toastText());
   });
   await part("SF-paste-twice", async () => {
-    await ev(`(${m}.put('/t1.txt', '1'), ${m}.put('/t2.txt', '2'), ${m}.slowRead = 700, ${m}.tell(), true)`);
+    await ev(`(${m}.put('/t1.txt', '1'), ${m}.put('/t2.txt', '2'), ${m}.tell(), true)`);
     await rowSoon("/t2.txt", M);
     await focused(row("/t1.txt", M)); await key("ArrowUp", { vk: 38 }); await key("ArrowDown", { vk: 40 }); await ctrlClick(row("/t2.txt", M));
-    await press(...CUT); await focused(placeRow()); await press(...PASTE);
-    await soon(`!${m}.files.has('/t1.txt')`, 8000);
+    // (the second file is read only once the second Paste was answered, however slow this machine is)
+    await press(...CUT);
+    await ev(`(${m}.held = { path: '/t2.txt', asked: false }, ${m}.held.till = new Promise((r) => (${m}.held.go = r)), true)`);
     await focused(placeRow()); await press(...PASTE);
-    const still = await said("/Still moving/", 2000);
+    await soon(`${m}.held.asked`, 8000);
+    await focused(placeRow()); await press(...PASTE);
+    const still = await said("/Still moving/");
+    await ev(`(${m}.held.go(), ${m}.held = null, true)`);
     const moved = await said("/^Moved 2 files/", 8000);
-    await ev(`(${m}.slowRead = 0, true)`);
-    await focused(placeRow()); await press(...PASTE);
-    ok("SF-paste-twice", still && moved && (await said("/Nothing to paste/")) && (await settled(["1", "2"], "/t1.txt", "/t2.txt")), "Paste again while what was cut is still moving: said; moved once, and nothing left to paste after", await toastText());
+    ok("SF-paste-twice", still && moved && (await pasteAfter("/Nothing to paste/")) && (await settled(["1", "2"], "/t1.txt", "/t2.txt")), "Paste again while what was cut is still moving: said; moved once, and nothing left to paste after", await toastText());
   });
   await part("SF-move-rest", async () => {
     await ev(`(${m}.put('/w1.txt', '1'), ${m}.put('/w2.txt', '2'), ${m}.trashFails = '/w2.txt', ${m}.tell(), true)`);
@@ -329,8 +334,7 @@ try {
     await press(...CUT); await focused(placeRow()); await press(...PASTE);
     const told = await said("/Not moved.*1 of 2 were moved/");
     await ev(`(${m}.trashFails = null, document.querySelector('#toast').hidden = true, true)`);
-    await focused(placeRow()); await press(...PASTE);
-    ok("SF-move-rest", told && (await said("/^Moved 1 file/")) && !(await ev(`${m}.files.has('/w1.txt') || ${m}.files.has('/w2.txt')`)), "one of two moved: said, and Paste again takes the one that's left", await toastText());
+    ok("SF-move-rest", told && (await pasteAfter("/^Moved 1 file/")) && !(await ev(`${m}.files.has('/w1.txt') || ${m}.files.has('/w2.txt')`)), "one of two moved: said, and Paste again takes the one that's left", await toastText());
   });
 
   // ---- every file opens: one no editor takes, shown beside the chat as it is
@@ -347,6 +351,35 @@ try {
     await rowSoon("/Plan.board.json");
     await focused(row("/Plan.board.json")); await press(...COPY); await press(...PASTE);
     ok("SF-copy-kind", (await soon(`${REG}.versions(['/Plan (copy).board.json']).then((v) => !('missing' in v[0]))`)) && !(await names()).some((p) => /Plan\.board \(/.test(p)), "a whiteboard's copy: Plan (copy).board.json, a whiteboard", (await names()).filter((p) => /Plan/.test(p)));
+  });
+
+  // ---- a whiteboard on another place is only looked at: none is made there, and one moved there says so
+  await part("SF-board-there", async () => {
+    const items = async (at) => { await ev(`(${placeRow(at)}.querySelector('.ft-plus').click(), true)`); const v = await ev(`({ items: [...document.querySelectorAll('.ft-menu button')].map((b) => b.firstElementChild.textContent), title: ${placeRow(at)}.querySelector('.ft-plus').title })`); await ev(`(document.querySelector('.ft-menu')?.remove(), true)`); return v; };
+    const there = await items(M), here = await items("browser");
+    ok("SF-board-there-menu", !there.items.includes("New whiteboard") && !/whiteboard/.test(there.title) && there.items.includes("New notebook") && here.items.includes("New whiteboard") && /whiteboard/.test(here.title), "New whiteboard only where it can be drawn on", { there, here });
+    await ev(`${REG}.create('/Sketch.board.json', new TextEncoder().encode(JSON.stringify({ format: 'sagebrush-board', version: 1, title: 'Sketch', nodes: [], edges: [] }))).then(() => true)`);
+    await rowSoon("/Sketch.board.json");
+    await focused(row("/Sketch.board.json")); await press(...CUT); await focused(placeRow(M)); await press(...PASTE);
+    ok("SF-board-there-moved", await soon(`/^Moved 1 file.*The whiteboard can only be looked at there, not drawn on/.test(document.querySelector('#toast:not([hidden])')?.textContent ?? "")`), "a whiteboard moved there: said that it can only be looked at", await toastText());
+    await make("/plain.txt", "p"); await rowSoon("/plain.txt");
+    await focused(row("/plain.txt")); await press(...CUT); await focused(placeRow(M)); await press(...PASTE);
+    ok("SF-board-there-plain", await soon(`/^Moved 1 file(?!.*whiteboard)/.test(document.querySelector('#toast:not([hidden])')?.textContent ?? "")`), "…any other file: not a word more", await toastText());
+    // (in a folder, copied or moved: what's in it counts, not what it's called)
+    const files = async (dir, all) => { await ev(`${REG}.mkdir(${JSON.stringify(dir)}).then(() => true)`); for (const [n, t] of all) await make(`${dir}/${n}`, t); await rowSoon(dir); };
+    const over = async (dir, how) => { await focused(row(dir)); await press(...how); await focused(placeRow(M)); await press(...PASTE); };
+    const board = JSON.stringify({ format: "sagebrush-board", version: 1, title: "Map", nodes: [], edges: [] }), SAID = (verb, more) => soon(`/^${verb} [12] files?${more}/.test(document.querySelector('#toast:not([hidden])')?.textContent ?? "")`);
+    await files("/Notes", [["Map.board.json", board], ["notes.txt", "n"]]);
+    await over("/Notes", COPY);
+    ok("SF-board-there-folder", await SAID("Copied", ".*The whiteboard can only be looked at there, not drawn on"), "a folder with a whiteboard in it copied there: said as well", await toastText());
+    await files("/Moved", [["Map.board.json", board], ["notes.txt", "n"]]);
+    await over("/Moved", CUT);
+    ok("SF-board-there-folder-moved", await SAID("Moved", ".*The whiteboard can only be looked at there, not drawn on"), "…and moved", await toastText());
+    for (const [name, how, verb] of [["/Folder.board.json", COPY, "Copied"], ["/Other.board.json", CUT, "Moved"]]) {
+      await files(name, [["notes.txt", "n"]]);
+      await over(name, how);
+      ok(`SF-board-there-name-${verb}`, await SAID(verb, "(?!.*[Ww]hiteboard)"), `a folder only called as one, ${verb.toLowerCase()}: not a word of it`, await toastText());
+    }
   });
 
   // ---- New with a name that's taken: said, and asked again; the next name is made

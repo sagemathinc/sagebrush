@@ -9,7 +9,7 @@ export type Computers = {
   link: (r: HostRecord) => HostLink;
   open: (r: HostRecord) => Promise<boolean>;
 };
-export type Answer<T = any> = { ok: T } | { no: string; /** it may have done it: no answer came */ unsure?: true };
+export type Answer<T = any> = { ok: T } | { no: string; /** it may have done it: no answer came */ unsure?: true; /** its host program is too old for it */ old?: true };
 export const NO_METHOD = -32601;
 export const asker = (o: Computers) => async function call<T = any>(host: string, method: string, params: unknown = {}): Promise<Answer<T>> {
   const r = o.hosts()?.find((x) => x.id === host), l = r && o.link(r);
@@ -17,7 +17,8 @@ export const asker = (o: Computers) => async function call<T = any>(host: string
   if (!l.client && !(await o.open(r))) return { no: `${r.name} isn't connected${l.down ? ` (${l.down})` : ""}.` };
   if (!l.client) return { no: `${r.name} isn't connected.` };
   const a = await l.client.call(method, params);
-  if (a.error) return { no: a.error.code === NO_METHOD ? `${r.name} runs an older host program, which can't do this. Update it there.` : a.error.message };
+  if (a.error?.code === NO_METHOD) return { no: `${r.name} runs an older host program, which can't do this. Update it there.`, old: true };
+  if (a.error) return { no: a.error.message };
   if (a.closed || a.timeout) return { no: `No answer from ${r.name}: it may have done it, or not.`, unsure: true };
   return { ok: a.result as T };
 };

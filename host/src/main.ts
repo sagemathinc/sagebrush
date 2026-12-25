@@ -19,22 +19,29 @@
 //   (a relay's sign-in token comes from the environment, SB_RELAY_TOKEN, or the file install keeps it in, never the
 //    command line; SB_CLAUDE and
 //    SB_CODEX name the programs to run, if not the host's own pinned copies or the PATH's)
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { accountChoice } from "./agents/accounts.ts";
+import { agentFolders } from "./agents/folder.ts";
+import { runningPrograms } from "./agents/left.ts";
 import { modelChoices } from "./agents/models.ts";
-import { agentEnv } from "./agents/turn.ts";
-import { agentName, agentPrograms, MIN_VERSION, type AgentKind, type ProgramsOptions, type ChatAgent } from "./agents/programs.ts";
+import { agentEnv, copyRecord } from "./agents/turn.ts";
+import { installs } from "./agents/prepare.ts";
+import { AGENT_KINDS, agentName, agentPrograms, MIN_VERSION, type AgentKind, type ProgramsOptions, type ChatAgent } from "./agents/programs.ts";
 import { Chats } from "./chats/chats.ts";
+import { claudeMcpConfig, claudeQuiet, codexMcpEnv, codexMcpOverrides, codexQuiet, defaultServer, type ServerCommand } from "./tools/agent-config.ts";
 import { ChatIndex } from "./chats/search-index.ts";
-import { claudeMcpConfig, codexMcpEnv, codexMcpOverrides, defaultServer, type ServerCommand } from "./tools/agent-config.ts";
 import { registerChatTools } from "./tools/chat-tools.ts";
 import { registerFileTools } from "./tools/file-tools.ts";
 import { Place } from "./files/place.ts";
 import { registerFsVerbs } from "./verbs/fs.ts";
+import { Terms } from "./term/terms.ts";
+import { registerTermVerbs } from "./verbs/term.ts";
 import { openKernels, type Kernels, type KernelsOptions } from "./kernels/kernels.ts";
 import { registerKernelVerbs } from "./verbs/kernel.ts";
+import { Drive, type DriveOptions } from "./drive/drive.ts";
+import { registerDriveVerbs } from "./verbs/drive.ts";
 import { placeOf } from "./address.ts";
 import { agentPaths } from "./files/agent-path.ts";
 import { protectHost } from "./share.ts";
@@ -111,6 +118,8 @@ export type HostOptions = {
   openModels?: { strict?: boolean; maxSteps?: number; openRouterBase?: string; spec?: (m: ModelEntry, web: () => boolean) => PiSpec };
   /** notebooks on this host (kernels/): for tests, a stand-in sagebrush command, shorter times */
   kernels?: Pick<KernelsOptions, "command" | "limits">;
+  /** the folder saved to the person's cloud (drive/): for tests, shorter times and a stand-in saving process */
+  drive?: Pick<DriveOptions, "times" | "saver">;
   /** how programs are found and pinned (tests: a stand-in PATH or registry) */
   programs?: Pick<ProgramsOptions, "which" | "pins" | "platform">;
   log?: (s: string) => void;
@@ -147,18 +156,15 @@ export function startHost(o: HostOptions) {
   const log = o.log ?? ((s: string) => console.log(s));
   mkdirSync(o.dir, { recursive: true, mode: 0o700 });
   mkdirSync(o.work, { recursive: true });
-  const programs = agentPrograms({ dir: o.dir, log, given: o.given, ...o.programs });
-  // (never a program the host didn't check: none found means the pinned one is installed, and the turn says so)
-  const bin = (k: AgentKind) => () => {
-    const f = programs.find(k);
-    if (f) return f.bin;
-    void programs.install(k).catch((e) => log(`[agents] ${agentName(k)} wasn't installed: ${(e as Error).message}`));
-    throw new Error(`${agentName(k)} isn't installed here (or the one on the PATH is older than ${MIN_VERSION[k]}): the host is installing its pinned version now; send again in a minute`);
-  };
+  const programs = agentPrograms({ dir: o.dir, log, given: o.given, ...o.programs, installed: () => transport?.notify("accounts.changed", {}) });
+  // (never a program the host didn't check. A turn whose program is missing waits while the pinned one is installed
+  //  (agents/prepare.ts); anything else that would run it (the model menu's catalog) goes without)
+  const bin = (k: AgentKind) => () => { const f = programs.find(k); if (!f) throw new Error(`${agentName(k)} isn't installed here yet`); return f.bin; };
   const dirs = (k: AgentKind) => () => programs.find(k)?.pathDirs ?? [];
   const accounts = accountChoice(o.dir, log, {
     programs, work: o.work, running: (chat) => !!chats?.isRunning(chat), drop: (agent, id) => chats?.[agent].dropAccount(id),
     changed: () => transport?.notify("accounts.changed", {}),
+    endSignIns: async (agent, ids) => (await terms?.endSignIns(agent, ids)) ?? true,
   });
   const models = new ModelStore(o.dir, { openRouterBase: o.openModels?.openRouterBase });
   // (open models are strict unless the person turned run on for that model; this host may refuse run to all of them)
@@ -187,20 +193,23 @@ export function startHost(o: HostOptions) {
   const keep = (chat: string, from: string, name: string) => {
     const d = keptDir(chat);
     mkdirSync(d, { recursive: true, mode: 0o700 });
-    const to = join(d, name), tmp = `${to}.${process.pid}.part`;
-    copyFileSync(from, tmp);
     // (a copy keeps the program's own mode: the host's copy is the host's alone)
-    chmodSync(tmp, 0o600);
-    renameSync(tmp, to);
+    copyRecord(from, join(d, name), 0o600);
   };
 
   const tools = new ToolTable(log);
+  // (what a host killed outright left running of its agents': ended, before anything runs)
+  const running = runningPrograms(join(o.dir, "programs"), log);
+  running.endLeft();
   let chats: Chats | null = null, chatIndex: ChatIndex | null = null, transport: ReturnType<typeof startTransport> | null = null;
   // (memory (P6): notes as files under the host's folder; checks of a note's PR, run or file through the one checker, a
   //  file's path only under the agents' working folder, its real path too (a link out of it isn't followed))
   const work = realpathSync(o.work), hostDir = realpathSync(o.dir);
   const home = o.home ?? homedir(), paths = agentPaths({ work: o.work, home, place: () => placeOf(o.name), reach: (p) => underWork(work, p, [hostDir]) !== null });
-  const standingText = systemText({ place: placeOf(o.name), home, work, found: PROGRAMS.filter((n) => !!Bun.which(n)) });
+  const found = PROGRAMS.filter((n) => !!Bun.which(n)), standingText = systemText({ place: placeOf(o.name), home, work, found });
+  // (an agent the person holds back works in a folder that isn't the home folder, nor holds the host's own files)
+  const folders = agentFolders({ work: o.work, home, hidden: () => [hostDir, join(homedir(), ".sagebrush-host-private"), ...accounts.accounts().map((a) => a.configDir), process.env.CLAUDE_CONFIG_DIR, process.env.CODEX_HOME].filter((x): x is string => !!x) });
+  const standingFor = (chat: string) => { const held = chats!.heldIn(chat); return held === null ? standingText : systemText({ place: placeOf(o.name), home, work: held, found, held: true }); };
   // (an open model has file tools of its own, which take plain paths, and its provider needn't hear what's on this computer)
   const openText = (tools: ReadonlySet<string>) => systemText(null, (t) => tools.has(t));
   const hidden = [hostDir];
@@ -251,21 +260,23 @@ export function startHost(o: HostOptions) {
   let updater: Updater | null = null, admin: Admin | null = null;
   // (a pairing link: the pairing goes in the fragment, never the query)
   const pairingLink = (t: ReturnType<typeof startTransport>) => { const p = t.pairing(); return { link: pairingUrl(o.site, p.query), code: p.code, expires: p.expires }; };
-  let place: Place | null = null, files: ReturnType<typeof registerFsVerbs> | null = null, kernels: Kernels | null = null;
+  let place: Place | null = null, files: ReturnType<typeof registerFsVerbs> | null = null, terms: Terms | null = null, kernels: Kernels | null = null, drive: Drive | null = null;
   try {
     const verbs = new VerbTable(log);
     chats = new Chats({
-      dir: chatsDir,
+      dir: chatsDir, folders,
+      prepare: (agent) => (agent === "open" ? null : installs(programs, agent)),
       claude: {
-        cwd: o.work, bin: bin("claude"), pathDirs: dirs("claude"), mcp: (chat) => claudeMcpConfig(server, endpoint.url, endpoint.tokenFor(chat)), system: (chat) => standingText + memory.standing(scopesOf(chat)),
+        cwd: o.work, bin: bin("claude"), pathDirs: dirs("claude"), quiet: claudeQuiet, mcp: (chat) => claudeMcpConfig(server, endpoint.url, endpoint.tokenFor(chat)), system: (chat) => standingFor(chat) + memory.standing(scopesOf(chat)),
         onTranscript: (chat, f) => keep(chat, f, "claude-transcript.jsonl"),
         kept: (chat) => join(keptDir(chat), "claude-transcript.jsonl"),
+        configDirs: () => [undefined, ...accounts.accounts().flatMap((a) => (a.agent === "claude" ? [a.configDir] : []))],
         onRateLimit: (account, info) => accounts.report("claude", account, info),
-        onCompact: compacted,
+        onCompact: compacted, onProcess: running.onProcess,
       },
       codex: {
-        cwd: o.work, bin: bin("codex"), pathDirs: dirs("codex"),
-        overrides: [...["check_for_update_on_startup=false", `developer_instructions=${JSON.stringify(standingText)}`, "analytics.enabled=false", "feedback.enabled=false"].flatMap((kv) => ["-c", kv]), ...codexMcpOverrides(server)],
+        cwd: o.work, bin: bin("codex"), pathDirs: dirs("codex"), quiet: codexQuiet,
+        overrides: (chat) => [...["check_for_update_on_startup=false", `developer_instructions=${JSON.stringify(standingFor(chat))}`, "analytics.enabled=false", "feedback.enabled=false"].flatMap((kv) => ["-c", kv]), ...codexMcpOverrides(server)],
         env: (chat) => codexMcpEnv(endpoint.url, endpoint.tokenFor(chat)),
         onRollout: (chat, f, rel) => { keep(chat, f, "codex-rollout.jsonl"); writeFileSync(join(keptDir(chat), "codex-rollout.rel"), rel, { mode: 0o600 }); },
         kept: (chat) => {
@@ -275,13 +286,13 @@ export function startHost(o: HostOptions) {
           return rel && rel.length <= 512 && !rel.split(/[\\/]/).includes("..") && !rel.startsWith(sep) && !rel.startsWith("/") ? { file: f, rel } : null;
         },
         onRateLimit: (account, info) => accounts.report("codex", account, info),
-        onCompact: compacted,
+        onCompact: compacted, onProcess: running.onProcess,
       },
       open: {
         models, standing: openText, onTrim: (chat, left) => board.compacted(chat, left), hostName: o.name, strict, maxSteps: o.openModels?.maxSteps, secrets, log,
         ...(o.openModels?.spec ? { spec: o.openModels.spec } : {}),
         tools: (chat, isStrict, m) => {
-          const t = { ...openReach(m, isStrict), strict: () => isStrict, chat, table: tools, secrets };
+          const t = { ...openReach(m, isStrict), strict: () => isStrict, chat, table: tools, secrets, onProcess: running.onProcess };
           return { tools: openTools(chat, t), specs: toolSpecs(t) };
         },
       },
@@ -303,6 +314,12 @@ export function startHost(o: HostOptions) {
     const placeName = () => placeOf(o.name);
     files = registerFsVerbs(verbs, { place, placeName, log });
     registerFileTools(tools, { place, placeName });
+    // (the person's terminals, for their paired browsers only: no agent's tool opens one)
+    terms = new Terms({ place, log, signIn: (a, id) => (AGENT_KINDS.includes(a as AgentKind) ? accounts.signIn(a as AgentKind, id) : null), signInEnded: (a, id) => void accounts.refresh(a as AgentKind, id) });
+    registerTermVerbs(verbs, terms);
+    // (this host's folder in the person's cloud, off until they turn it on: for their clients only, no agent's tool)
+    drive = new Drive({ dir: o.dir, host: hostKeys.id, home, log, changed: (s) => transport?.notify("drive.changed", s), ...o.drive });
+    registerDriveVerbs(verbs, drive);
     const ch = chats;
     chatIndex = new ChatIndex({ dir: join(o.dir, "search"), ids: () => ch.ids(), get: (id) => ch.get(id), log });
     // (notebooks run here (P5), for the person's browsers: none starts while an upgrade is about to restart the host)
@@ -347,7 +364,7 @@ export function startHost(o: HostOptions) {
     watches = openWatches({ dir: wdir, checker, hostPath, names: paths, reach, inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), budget, deliver: (chat, id, text) => ch.wake(chat, { id, text }), had: (chat, id) => ch.had(chat, id), gaveUp: (chat, id, n) => ch.sayGaveUp(chat, id, n), others: () => sensors?.live() ?? 0, log, changed: () => transport?.notify("sensor.changed", {}) });
     registerWatchTools(tools, watches);
     // (sensors: an agent proposes, the person approves the exact spec, and only the host's approved copy runs)
-    const ss = (sensors = openSensors({ dir: join(o.dir, "sensors"), watches, cwd: work, macKey: loadKeys(o.dir, log).derive("sensor approvals"), log, changed: () => transport?.notify("sensor.changed", {}) }));
+    const ss = (sensors = openSensors({ dir: join(o.dir, "sensors"), watches, cwd: work, macKey: loadKeys(o.dir, log).derive("sensor approvals"), log, onProcess: running.onProcess, changed: () => transport?.notify("sensor.changed", {}) }));
     registerSensorTools(tools, ss);
     registerSensorVerbs(verbs, watches, budget, [(id) => ss.end(null, id)]);
     registerSensorApprovalVerbs(verbs, ss);
@@ -355,9 +372,9 @@ export function startHost(o: HostOptions) {
     if (o.release) {
       const r = o.release, ch = chats, from = r.updateUrl;
       if (from) updater = new Updater({ dir: o.dir, version: r.version, url: typeof from === "function" ? from : () => from, keys: r.keys, channel: r.channel, log, failed: () => readFailed(o.dir, log), onStatus: () => transport?.notify("host.status", admin?.status()) });
-      admin = startAdmin({ dir: o.dir, version: r.version, chats: ch, notebooks: () => ks.holding(), updater, service: r.service, exit: r.exit, log, port: () => transport?.loopbackPort,
+      admin = startAdmin({ dir: o.dir, version: r.version, chats: ch, notebooks: () => ks.holding(), updater, terminals: () => terms?.running() ?? 0, service: r.service, exit: r.exit, log, port: () => transport?.loopbackPort,
         pair: () => { if (!transport) return null; const { link, expires } = pairingLink(transport); return { link, expires, relay: !!o.relay, port: transport.loopbackPort }; },
-        onStatus: (s) => transport?.notify("host.status", s), beforeRestart: () => { ks.stopAll("the host is restarting"); transport?.stop(); try { sensors?.stop(); } catch {} try { watches?.stop(); } catch {} ch.stopAll(); endpoint.stop(); } });
+        onStatus: (s) => transport?.notify("host.status", s), beforeRestart: () => { drive?.close(); terms?.stop(); ks.stopAll("the host is restarting"); transport?.stop(); try { sensors?.stop(); } catch {} try { watches?.stop(); } catch {} ch.stopAll(); endpoint.stop(); } });
       verbs.register({ name: "host.status", params: () => ({}), handler: () => admin!.status() });
       verbs.register({ name: "host.check", params: () => ({}), handler: () => admin!.check() });
       verbs.register({
@@ -372,8 +389,10 @@ export function startHost(o: HostOptions) {
         handler: (p) => admin!.upgrade(p),
       });
     }
-    transport = startTransport({ stateDir: o.dir, verbs, host: { name: o.name }, relay: o.relay, loopback: o.port === undefined ? undefined : { port: o.port, origins: o.origins }, log });
+    transport = startTransport({ stateDir: o.dir, verbs, host: { name: o.name }, relay: o.relay, loopback: o.port === undefined ? undefined : { port: o.port, origins: o.origins }, log, onDeviceRemoved: (key) => terms?.deviceRemoved(key) });
   } catch (e) {
+    try { terms?.stop(); } catch {}
+    try { drive?.close(); } catch {}
     try { messages?.stop(); } catch {}
     try { watches?.stop(); } catch {}
     try { sensors?.stop(); } catch {}
@@ -387,14 +406,16 @@ export function startHost(o: HostOptions) {
     throw e;
   }
   const t = transport!, c = chats!;
+  // (before anything can reach them: the turns that waited for their program when the host last stopped)
+  c.resume();
   const garden = makeGardener({ mem: memory, checker, log });
   garden.start();
   updater?.start(o.release?.checkAfterMs ?? 60_000);
   return {
-    transport: t, chats: c, tools, endpoint, programs, accounts, admin, updater, memory, board, checker, messages: messages!, xchat: xchat!, watches: watches!, sensors: sensors!, garden, models, place: place!, files: files!, kernels: kernels!,
+    transport: t, chats: c, tools, endpoint, programs, accounts, admin, updater, memory, board, checker, messages: messages!, xchat: xchat!, watches: watches!, sensors: sensors!, garden, models, place: place!, files: files!, terms: terms!, kernels: kernels!, drive: drive!,
     /** A one-time pairing link for this terminal only. */
     pairingLink: () => pairingLink(t),
-    stop() { garden.stop(); messages?.stop(); sensors?.stop(); watches?.stop(); updater?.stop(); admin?.stop(); kernels?.stopAll(); t.stop(); files?.stop(); c.stopAll(); chatIndex?.stop(); endpoint.stop(); },
+    stop() { garden.stop(); messages?.stop(); sensors?.stop(); watches?.stop(); updater?.stop(); admin?.stop(); drive?.close(); terms?.stop(); kernels?.stopAll(); t.stop(); files?.stop(); c.stopAll(); chatIndex?.stop(); programs.stop(); endpoint.stop(); },
   };
 }
 
