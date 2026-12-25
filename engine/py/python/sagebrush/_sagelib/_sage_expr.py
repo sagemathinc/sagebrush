@@ -7006,9 +7006,9 @@ def _integer_if_constant(r, which):
         for bits in precisions:
             try:
                 iv = RealIntervalField(bits)(c)
-            except (TypeError, ValueError, ArithmeticError, NotImplementedError):
-                # (a function without an interval, or a non-real constant: floor(4*I + 3)
-                # stays symbolic, as in Sage)
+            except (TypeError, ValueError, ArithmeticError, NotImplementedError, MemoryError):
+                # (a function without an interval, one too large for the memory, exp(-10^20), or a
+                # non-real constant: floor(4*I + 3) stays symbolic, as in Sage)
                 return None
             lo, hi = iv.lower(), iv.upper()
             a, b = (lo.floor(), hi.floor()) if which == "floor" else (lo.ceil(), hi.ceil())
