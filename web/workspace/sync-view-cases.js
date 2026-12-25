@@ -175,12 +175,12 @@ async function pass(w, ns, serverNext, log, opts = {}) {
   await W.stageEchoes(w, ns, p, echoes);
   await W.applyOps(w, ns, log, { prefix: W.genPrefix(ns, p.gen), cursorAt: `sync:${ns}:pass:cursor` });
   await W.logDone(w, ns, (await W.passOf(w, ns)).gen);
-  while (!(await W.captureStep(w, ns)));
+  while (!(await W.captureStep(w, ns, p.gen)));
   if (opts.beforeDone) await opts.beforeDone(await W.passOf(w, ns));
-  const d = await W.rebuildDone(w, ns);
+  const d = await W.rebuildDone(w, ns, p.gen);
   if (d !== "committed") return d;
-  while (!(await W.viewStep(w, ns)).done);
-  while (!(await W.retireStep(w, ns)));
+  while (!(await W.viewStep(w, ns, p.gen)).done);
+  while (!(await W.retireStep(w, ns, p.gen)));
   return d;
 }
 const obligateNow = (w, ns) => new Promise((ok, no) => { const tx = w.ws.transaction("meta", "readwrite"); W.obligate(tx.objectStore("meta"), ns, "refused").then(() => {}, no); tx.oncomplete = ok; tx.onerror = () => no(tx.error); });

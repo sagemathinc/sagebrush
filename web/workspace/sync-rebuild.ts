@@ -195,6 +195,13 @@ async function setPass(w: Workspace, ns: string, f: (p: Pass) => Pass) {
   });
 }
 
+/** Pass `gen`, if it is the one kept and still in `phase`: asked in a step's own transaction, as the driver of a
+ * connection that ended may come after its successor's (it then does nothing). */
+async function passIn(meta: IDBObjectStore, ns: string, gen: number, phase: Phase): Promise<Pass | undefined> {
+  const p = (await req(meta.get(passKey(ns)))) as Pass | undefined;
+  return p?.gen === gen && p.phase === phase ? p : undefined;
+}
+
 // ---- capture
 
 /** A journal record of `e`'s present state (its folder's identity, or "" for the root). */
@@ -278,13 +285,15 @@ async function captureId(tx: IDBTransaction, ns: string, old: string | undefined
  *   from its `after` (null: gone).
  * Returns whether the capture is done.
  */
-export async function captureStep(w: Workspace, ns: string): Promise<boolean> {
+export async function captureStep(w: Workspace, ns: string, gen: number): Promise<boolean> {
   const p0 = await passOf(w, ns);
-  if (!p0 || p0.phase !== "capture") return true;
+  if (p0?.gen !== gen || p0.phase !== "capture") return true;
   if (p0.at?.step === "close") {
     // (the boundary: inside the lock, every local change's op is either at most W1 or after it)
     await w.locked(() => inTx(w.ws, [META, "ops"], "readwrite", async (tx) => {
-      const meta = tx.objectStore(META), p = (await req(meta.get(passKey(ns)))) as Pass;
+      const meta = tx.objectStore(META), p = await passIn(meta, ns, gen, "capture");
+      // (closed already: its replay goes on from where it is)
+      if (p?.at?.step !== "close") return;
       const W1 = await new Promise<number>((ok, no) => { const c = tx.objectStore("ops").openKeyCursor(null, "prev"); c.onsuccess = () => ok((c.result?.key as number | undefined) ?? 0); c.onerror = () => no(c.error); });
       const W0 = ((await req(meta.get(`sync:${ns}:scanned`))) as number | undefined) ?? W1;
       meta.put({ ...p, W0, W1, at: { step: "replay", seq: W0 } }, passKey(ns));
@@ -293,7 +302,10 @@ export async function captureStep(w: Workspace, ns: string): Promise<boolean> {
   }
   return inTx(w.ws, [META, "outbox", "entries", "adoptJournal", "ops", "pending", "syncIndex"], "readwrite", async (tx) => {
     const meta = tx.objectStore(META);
-    const p = (await req(meta.get(passKey(ns)))) as Pass;
+    const p = await passIn(meta, ns, gen, "capture");
+    if (!p) return true;
+    // (come to its boundary meanwhile: taken by the next step, inside the lock)
+    if (p.at?.step === "close") return false;
     const jp = journalPrefix(ns, p.gen), n = { requests: 3 };
     // (the journal still draining, if any: an earlier pass's reissue journal, or the first sync's adoption journal)
     const active = (await req(meta.get(journalKey(ns)))) as string | undefined;
@@ -404,10 +416,12 @@ export async function captureStep(w: Workspace, ns: string): Promise<boolean> {
  * the pass is dropped: nothing live was touched, so this is pure deletion.  The flag stays set either way: only the
  * announce's ack clears it.
  */
-export async function done(w: Workspace, ns: string): Promise<"committed" | "failed" | "wait"> {
+export async function done(w: Workspace, ns: string, gen: number): Promise<"committed" | "failed" | "wait" | "passed"> {
   return inTx(w.ws, [META, "entries"], "readwrite", async (tx) => {
     const meta = tx.objectStore(META), st = tx.objectStore("entries");
-    const p = (await req(meta.get(passKey(ns)))) as Pass;
+    const p = await passIn(meta, ns, gen, "done");
+    // (switched already: once more would put the generation now in use on the cleanup list)
+    if (!p) return "passed";
     // (D11 r4 §4: the timed interval starts with no entries record pending: a local large move made since `stage`
     // is waited for (its own 300 s), this compare-and-swap retried after it; a published plan likewise)
     FENCE_READ.add(tx);
@@ -469,10 +483,11 @@ async function nextIds(tx: IDBTransaction, gp: string, at: string, n: number): P
 
 /** One view page (D6 r4): at most REBUILD.page identities of the union, the view recomputed against the now-active
  * index and applied, never deleting; the position in the same transaction.  Returns whether the walk is done. */
-export async function viewStep(w: Workspace, ns: string): Promise<{ done: boolean; ops: Op[]; listed: [string, ListedWhy][] }> {
+export async function viewStep(w: Workspace, ns: string, gen: number): Promise<{ done: boolean; ops: Op[]; listed: [string, ListedWhy][] }> {
   const cap = await capNow();
   return w.locked(() => inTx(w.ws, [...new Set([...VIEW_STORES, "syncIndex", META])], "readwrite", async (tx) => {
-    const meta = tx.objectStore(META), p = (await req(meta.get(passKey(ns)))) as Pass;
+    const meta = tx.objectStore(META), p = await passIn(meta, ns, gen, "view");
+    if (!p) return { done: true, ops: [], listed: [] };
     const gp = genPrefix(ns, p.gen);
     // (one past the page, to know whether this page is the last: so the walk takes exactly ⌈union / page⌉ pages)
     const peek = await nextIds(tx, gp, p.at?.key ?? "", REBUILD.page + 1);
@@ -518,16 +533,18 @@ export async function viewStep(w: Workspace, ns: string): Promise<{ done: boolea
  * - old: the earlier journals' undrained records removed the same way (their prefix then to the cleanup list).
  * Returns whether retire is done (the phase then `announce`, with through = server_next - 1).
  */
-export async function retireStep(w: Workspace, ns: string): Promise<boolean> {
+export async function retireStep(w: Workspace, ns: string, gen: number): Promise<boolean> {
   const r = await inTx(w.ws, ["outbox", "adoptJournal", "syncLedger", ...RELEASE_STORES], "readwrite", async (tx) => {
     const meta = tx.objectStore(META), out = tx.objectStore("outbox"), j = tx.objectStore("adoptJournal"), pins = tx.objectStore("pins");
-    const p = (await req(meta.get(passKey(ns)))) as Pass;
+    const p = await passIn(meta, ns, gen, "retire");
+    if (!p) return true;
     // (the ledger (task #14): an echo's record confirms the row it owns; a replaced record's row, and a held write's,
     // are superseded by this rebuild, only while still local or accepted)
     const lg = new LedgerTx(tx, ns);
     const why = (((await req(meta.get(rebuildKey(ns)))) as Obligation | undefined)?.why) ?? "invalid";
     const jp = journalPrefix(ns, p.gen);
-    const at = { ...(p.at ?? { step: "echoes", key: "" }) };
+    // (no step: a position of the view's, which a build before this one could write over retire's: from its start again)
+    const at: NonNullable<Pass["at"]> = p.at?.step ? { ...p.at } : { step: "echoes", key: "" };
     const totalsKey = `sync:${ns}:outbox`;
     const t = { count: 0, bytes: 0, charged: 0, ...((await req(meta.get(totalsKey))) as object | undefined) } as { count: number; bytes: number; charged: number };
     const scanned = (await req(meta.get(`sync:${ns}:scanned`))) as number | undefined;

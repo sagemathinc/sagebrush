@@ -297,8 +297,8 @@ type Conn = {
   serverNext?: number;
   /** a rebuild is under way (D6): sending halted, pages read only for it */
   rebuilding?: boolean;
-  /** the rebuild's `log` phase: pages go to its staging index, from its own cursor */
-  logMode?: boolean;
+  /** the rebuild's `log` phase, by its pass's generation: pages go to its staging index, from its own cursor */
+  logMode?: number;
   /** the rebuild's driver is running */
   rebuildRunning?: boolean;
   /** (D11) a large move's view stopped, stable (failed, or late before its plan's publication): pages held, why said */
@@ -2284,12 +2284,13 @@ export class SyncClient {
 
   private async rebuildPhases(c: Conn) {
     const yieldNow = () => new Promise<void>((ok) => setTimeout(ok, 0));
+    const gone = () => this.conn !== c || this.stopped;
     // (a live page being applied as it begins ends first: it moves the cursor and what is kept of the live index)
     await this.inChain(c, async () => {});
     // (its announce answered meanwhile: done)
     if (!c.rebuilding) return;
     for (;;) {
-      if (this.conn !== c || this.stopped) return;
+      if (gone()) return;
       let p = await passOf(this.w, c.ns);
       if (!p) {
         // (D11: a large move's rewrite and its view's replay finished first: `stage` waits for them (r4 §4, N6);
@@ -2301,6 +2302,8 @@ export class SyncClient {
           await new Promise((ok) => setTimeout(ok, 500));
         }
         while (await cleanStep(this.w, c.ns)) await yieldNow();
+        // (`stage` records what this connection's welcome said)
+        if (gone()) return;
         const r = await stage(this.w, c.ns, c.serverNext ?? 1);
         if (r === "clean") continue;
         if (r === "none") {
@@ -2322,18 +2325,19 @@ export class SyncClient {
       }
       this.stats.rebuildPhase = p.phase;
       if (REBUILD.before) await REBUILD.before(p.phase, c.ns);
-      if (this.conn !== c || this.stopped) return;
+      if (gone()) return;
       if (p.phase === "log") {
         // (the server's log from the pass's own cursor, through the usual pacing, every page to its end (discover))
         // (between two messages, as its pages move the cursor too; asked to run again meanwhile (each kick asks), it only
         // goes on; its last page read meanwhile, on to the next phase)
         if (await this.inChain(c, async () => {
-          if ((await passOf(this.w, c.ns))?.phase !== "log") return false;
-          if (!c.logMode) {
+          const q = await passOf(this.w, c.ns);
+          if (q?.phase !== "log") return false;
+          if (c.logMode !== q.gen) {
             const at = await passCursor(this.w, c.ns);
             if (this.conn !== c) return false;
             this.cursor = at;
-            c.logMode = true;
+            c.logMode = q.gen;
             c.discover = true;
           }
           this.pull(c);
@@ -2342,11 +2346,11 @@ export class SyncClient {
         continue;
       }
       if (p.phase === "capture") {
-        while (!(await captureStep(this.w, c.ns))) await yieldNow();
+        while (!gone() && !(await captureStep(this.w, c.ns, p.gen))) await yieldNow();
         continue;
       }
       if (p.phase === "done") {
-        const r = await done(this.w, c.ns);
+        const r = await done(this.w, c.ns, p.gen);
         if (r === "committed") this.stats.rebuildDoneAt = this.clock.now();
         // (an entries record pending (a local large move): waited for, then the compare-and-swap again (D11 r4 §4))
         if (r === "wait") await new Promise((ok) => setTimeout(ok, 500));
@@ -2355,7 +2359,8 @@ export class SyncClient {
       if (p.phase === "view") {
         for (;;) {
           if (REBUILD.before) await REBUILD.before("view-page", c.ns);
-          const v = await viewStep(this.w, c.ns);
+          if (gone()) return;
+          const v = await viewStep(this.w, c.ns, p.gen);
           this.w.tell({ ops: v.ops });
           if (v.done) break;
           await yieldNow();
@@ -2365,7 +2370,8 @@ export class SyncClient {
       if (p.phase === "retire") {
         for (;;) {
           if (REBUILD.before) await REBUILD.before("retire-page", c.ns);
-          if (await retireStep(this.w, c.ns)) break;
+          if (gone()) return;
+          if (await retireStep(this.w, c.ns, p.gen)) break;
           await yieldNow();
         }
         continue;
@@ -2387,7 +2393,8 @@ export class SyncClient {
     const p = await passOf(this.w, c.ns);
     if (p?.phase !== "log") {
       // (its last page was still being read on a connection before this one: on to the next phase)
-      c.logMode = c.discover = false;
+      c.logMode = undefined;
+      c.discover = false;
       return this.rebuildRun(c);
     }
     const ops: IndexOp[] = [];
@@ -2417,7 +2424,7 @@ export class SyncClient {
     if (this.conn !== c) return;
     this.cursor = last;
     if (!more) {
-      c.logMode = false;
+      c.logMode = undefined;
       c.discover = false;
       c.unread = undefined;
       await logDone(this.w, c.ns, p.gen);
