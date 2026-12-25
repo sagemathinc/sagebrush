@@ -126,8 +126,8 @@ class Table(dict):
 
 
 def signatures(own):
-    """base.FORMALS with the parts' signatures."""
-    return Table(own, FUNCTIONS, lambda name: FUNCTIONS[name].spec.signature)
+    """base.FORMALS with the parts' signatures (itself while there are none: each call of a builtin reads it)."""
+    return Table(own, FUNCTIONS, lambda name: FUNCTIONS[name].spec.signature) if FUNCTIONS else own
 
 
 def values(own):
