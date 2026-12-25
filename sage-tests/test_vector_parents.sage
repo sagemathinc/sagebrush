@@ -149,3 +149,15 @@ for s, u in [('a*v', a*v), ('v*sqrt(2)', v*sqrt(2)), ('v/a', v/a), ('a*v + v', a
     show(s, lambda: (u, u.parent() == V, u in V))
 for s, u in [('2*w', 2*w), ('sqrt(2)*w', sqrt(2)*w), ('w*a', w*a), ('w/2', w/2)]:
     show(s, lambda: (u, u.parent()))
+
+# The bases of eigenspaces are immutable, their parent is the eigenspace; gen, zero and hash of the spaces
+for A in (matrix(QQ, [[2, 0], [0, 3]]), matrix(ZZ, [[2, 1], [0, 2]]), matrix(QuadraticField(5), [[2, 0], [0, 3]]), matrix(GF(7), [[2, 0], [0, 3]])):
+    for r in A.eigenspaces_right():
+        E = r[1]; v = E.basis()[0]
+        print(E.basis(), v.is_immutable(), all(w.is_immutable() for w in E.gens()), type(E.gens()).__name__, E.gens()[0] == v)
+E = matrix(QQ, [[2, 0], [0, 3]]).eigenspaces_right()[0][1]; W = matrix(QQ, [[1, 2, 3]]).right_kernel()
+print(E.gen(0), E.basis()[0].parent() is E, copy(E.basis()[0]).is_immutable(), W.gen(0), W.gen(1), W.zero(), W.zero().is_immutable())
+for f in (lambda: W.gen(2), lambda: W.gen(-1), lambda: E.gen(1), lambda: W([1, 2, 4]), lambda: W([1])):
+    try: print(f())
+    except Exception as ex: print(type(ex).__name__, ex)
+print(hash(vector([1, 2]).parent()) == hash(vector([3, 4]).parent()), hash(W) == hash(matrix(QQ, [[2, 4, 6]]).right_kernel()))

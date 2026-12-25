@@ -14,3 +14,23 @@ True True True False True True True False
 True False True True True
 True
 True False True
+['TypeError', 'TypeError', 'TypeError', 'TypeError'] False True
+['TypeError', 'TypeError', 'TypeError', 'TypeError'] False False
+['TypeError', 'TypeError', 'TypeError', 'TypeError'] False True
+['TypeError', 'TypeError', 'TypeError', 'TypeError'] False True
+['TypeError', 'TypeError', 'TypeError', 'TypeError'] False True
+['TypeError', 'TypeError', 'TypeError', 'TypeError'] False False
+['TypeError', 'TypeError', 'TypeError', 'TypeError'] False True
+['TypeError', 'TypeError', 'TypeError', 'TypeError'] False True
+['TypeError', 'TypeError', 'TypeError', 'TypeError'] False True
+['TypeError', 'TypeError', 'TypeError', 'TypeError'] False False
+['TypeError', 'TypeError', 'TypeError', 'TypeError'] False True
+['TypeError', 'TypeError', 'TypeError', 'TypeError'] False True
+['TypeError', 'TypeError', 'TypeError', 'TypeError'] False True
+['TypeError', 'TypeError', 'TypeError', 'TypeError'] False False
+['TypeError', 'TypeError', 'TypeError', 'TypeError'] False True
+['TypeError', 'TypeError', 'TypeError', 'TypeError'] False True
+['TypeError', 'TypeError', 'TypeError', 'TypeError'] False True
+['TypeError', 'TypeError', 'TypeError', 'TypeError'] False False
+['TypeError', 'TypeError', 'TypeError', 'TypeError'] False True
+['TypeError', 'TypeError', 'TypeError', 'TypeError'] False True

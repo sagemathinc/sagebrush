@@ -1,7 +1,7 @@
 // ci: checks.3 order=159 runner=bun
 // The LaTeX worker and its lazy chunks as BUILT (Codex on #18025: the source modules share one copy of every module,
 // the bundles don't, so a test of the sources can't see what crosses a chunk's boundary). The worker
-// (worker.ts), beamer's, exam's, PythonTeX's, algorithms', tables' and figures' chunks are bundled here as web/build.ts bundles them, and each
+// (worker.ts), beamer's, exam's, boxes', PythonTeX's, algorithms', tables' and figures' chunks are bundled here as web/build.ts bundles them, and each
 // case runs a fresh copy of the bundled worker in a folder of its own, its message handler called as the page calls
 // it; a chunk can be replaced by one whose import fails, as a 404 does:
 // - TikZ's problems are named through the chunk's boundary: a node's text width, an empty picture, an axis, a node's
@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { algorithmPlugins } from "./algorithm-build.mjs";
-import { declaresExam, Engine } from "./engine/pipeline.mjs";
+import { declaresBoxes, declaresExam, Engine } from "./engine/pipeline.mjs";
 import { itemKey, WRAPPER_VERSION } from "./engine/sagetex.mjs";
 
 const results = [];
@@ -28,18 +28,20 @@ try {
   // ---- the bundles, as web/build.ts makes them (the test build's defines)
   const define = { __SB_LATEX__: "true", __SB_LATEX_TEST__: "true", __SB_LATEX_HOSTS__: JSON.stringify(["127.0.0.1", "localhost"]) };
   const built = join(tmp, "built");
-  for (const [entry, name] of [["worker.ts", "sagebrush-latex-worker.js"], ["engine/beamer.mjs", "sagebrush-latex-beamer.js"], ["engine/pythontex.mjs", "sagebrush-latex-pythontex.js"], ["engine/exam.mjs", "sagebrush-latex-exam.js"], ["engine/refnames.mjs", "sagebrush-latex-refnames.js"], ["engine/sageshow.mjs", "sagebrush-latex-sageshow.js"], ["engine/figures.mjs", "sagebrush-latex-figures.js"], ["engine/algorithms.mjs", "sagebrush-latex-algorithms.js"], ["engine/tables.mjs", "sagebrush-latex-tables.js"], ["engine/lengths.mjs", "sagebrush-latex-lengths.js"], ["bib.ts", "sagebrush-latex-bib.js"]]) {
+  for (const [entry, name] of [["worker.ts", "sagebrush-latex-worker.js"], ["engine/beamer.mjs", "sagebrush-latex-beamer.js"], ["engine/pythontex.mjs", "sagebrush-latex-pythontex.js"], ["engine/exam.mjs", "sagebrush-latex-exam.js"], ["engine/boxes.mjs", "sagebrush-latex-boxes.js"], ["engine/refnames.mjs", "sagebrush-latex-refnames.js"], ["engine/sageshow.mjs", "sagebrush-latex-sageshow.js"], ["engine/figures.mjs", "sagebrush-latex-figures.js"], ["engine/algorithms.mjs", "sagebrush-latex-algorithms.js"], ["engine/tables.mjs", "sagebrush-latex-tables.js"], ["engine/lengths.mjs", "sagebrush-latex-lengths.js"], ["bib.ts", "sagebrush-latex-bib.js"], ["engine/natbib.mjs", "sagebrush-latex-natbib.js"]]) {
     const r = await Bun.build({ entrypoints: [join(here, entry)], outdir: built, naming: name, target: "browser", format: "esm", minify: true, define, plugins: algorithmPlugins(entry) });
     if (!r.success) throw new Error("bundling " + entry + ": " + r.logs.join("; "));
   }
   const examFile = join(built, "sagebrush-latex-exam.js");
   writeFileSync(examFile, "self.examLoaded = true;\n" + readFileSync(examFile, "utf8"));
+  const boxesFile = join(built, "sagebrush-latex-boxes.js");
+  writeFileSync(boxesFile, "self.boxesLoaded = true;\n" + readFileSync(boxesFile, "utf8"));
   // (the site's shared KaTeX, sagebrush-math.js, as the worker imports it: renderToString and the layout tree)
   const katexPath = join(here, "..", "..", "node_modules", "katex", "dist", "katex.mjs");
   writeFileSync(join(built, "sagebrush-math.js"), `import k from ${JSON.stringify(pathToFileURL(katexPath).href)};\nexport const renderToString = k.renderToString;\nexport const __renderToHTMLTree = k.__renderToHTMLTree;\n`);
-  // (the math fix-ups' chunk: a label KaTeX can't typeset asks for it, #18158; the journals', natbib's and the front
-  //  matter's, for AASTeX's bibliography)
-  const more = ["mathfix:math", "journals", "natbib", "frontmatter"].map((x) => x.split(":")).map(([m, name = m]) => [m, `sagebrush-latex-${name}.js`]);
+  // (the math fix-ups' chunk: a label KaTeX can't typeset asks for it, #18158; the journals' and the front
+  //  matter's, for AASTeX's bibliography, with natbib's above)
+  const more = ["mathfix:math", "journals", "frontmatter"].map((x) => x.split(":")).map(([m, name = m]) => [m, `sagebrush-latex-${name}.js`]);
   for (const [m, name] of more) {
     const r = await Bun.build({ entrypoints: [join(here, "engine", m + ".mjs")], outdir: built, naming: name, target: "browser", format: "esm", minify: true, define });
     if (!r.success) throw new Error("bundling " + m + ": " + r.logs.join("; "));
@@ -51,7 +53,7 @@ try {
   const log = [], loads = (f) => log.filter((x) => x === f || x === "render").join(" ");
   async function ask(msg, { fail = [] } = {}) {
     const dir = join(tmp, "case" + ++n); mkdirSync(dir);
-    for (const f of ["sagebrush-latex-worker.js", "sagebrush-latex-beamer.js", "sagebrush-latex-pythontex.js", "sagebrush-latex-refnames.js", "sagebrush-latex-sageshow.js", "sagebrush-latex-figures.js", "sagebrush-latex-algorithms.js", "sagebrush-latex-exam.js", "sagebrush-latex-tables.js", "sagebrush-latex-lengths.js", "sagebrush-latex-bib.js", "sagebrush-math.js"]) {
+    for (const f of ["sagebrush-latex-worker.js", "sagebrush-latex-beamer.js", "sagebrush-latex-pythontex.js", "sagebrush-latex-refnames.js", "sagebrush-latex-sageshow.js", "sagebrush-latex-figures.js", "sagebrush-latex-algorithms.js", "sagebrush-latex-exam.js", "sagebrush-latex-boxes.js", "sagebrush-latex-tables.js", "sagebrush-latex-lengths.js", "sagebrush-latex-bib.js", "sagebrush-latex-natbib.js", "sagebrush-math.js"]) {
       if (fail.includes(f)) writeFileSync(join(dir, f), FAILS); else copyFileSync(join(built, f), join(dir, f));
       // (each import noted, a failing one's too, and below the first render: the worker reads `cold` just before it)
       writeFileSync(join(dir, f), `globalThis.sbLog.push(${JSON.stringify(f.replace(/^sagebrush-(latex-)?|\.js$/g, ""))});\n` + readFileSync(join(dir, f), "utf8"));
@@ -97,6 +99,34 @@ try {
       const both = await ask({ text: head + "\\documentclass{exam}\n\\begin{document}\\begin{questions}\\question[2] A \\begin{tabular}{l}cellone\\end{tabular}\\end{questions}\\end{document}" });
       check("exam-table" + (head ? "-late" : ""), both?.ok && /class="exam-question"[^]*<table[^]*cellone/.test(html(both)) && !html(both).includes("[table]") && !probs(both).length, both);
     }
+  }
+
+  // ---- boxes: a package declaration preloads the chunk. Expansion can also request it without TikZ.
+  {
+    const pkg = "\\usepackage{framed}";
+    check("boxes-declarations", declaresBoxes("\\documentclass{article}\\usepackage[skins]{xcolor, tcolorbox}")
+      && !declaresBoxes("% " + pkg) && !declaresBoxes("\\verb|" + pkg + "|") && !declaresBoxes("\\usepackage{mdframed}")
+      && !declaresBoxes(" ".repeat(1024) + pkg));
+    const plain = await ask({ text: "\\documentclass{article}\n% " + pkg + "\n\\begin{document}Plain\\end{document}" });
+    check("boxes-not-fetched", plain?.ok && !self.boxesLoaded, plain);
+    for (const env of ["tcolorbox", "framed"]) {
+      const early = await ask({ text: doc("\\begin{" + env + "}Early\\end{" + env + "}", "\\usepackage{" + env + "}\n") });
+      check("boxes-declared-" + env, early?.ok && self.boxesLoaded && early.stats.mode === "cold" && html(early).includes('class="' + env + '"') && !probs(early).length, early);
+    }
+    // A package loaded by expansion misses the declaration hint. Its definitions need a fresh pass.
+    const late = B + "\\def\\loadboxes{\\usepackage{framed,tcolorbox}}\\loadboxes\n";
+    const text = doc("\\B{framed}\\tcbox{Inside}\\E{framed}", late);
+    const rep = await ask({ text }, { fail: ["sagebrush-latex-figures.js"] });
+    check("bundled-boxes", rep?.ok && self.boxesLoaded && rep.stats.mode === "cold" && !probs(rep).length && /class="framed".*width:fit-content.*Inside/.test(html(rep)), rep);
+    const env = await ask({ text: doc("\\B{leftbar}Bar\\E{leftbar}", late) });
+    check("boxes-env-on-demand", env?.ok && self.boxesLoaded && html(env).includes('class="leftbar"'), env);
+    const cmd = await ask({ text: doc("\\tcbox{Tag}", late) });
+    check("boxes-command-on-demand", cmd?.ok && self.boxesLoaded && /width:fit-content.*Tag/.test(html(cmd)), cmd);
+    const missing = await ask({ text: doc("\\tcbox{Tag}\\B{framed}X\\E{framed}", B) });
+    check("boxes-without-package", missing?.ok && !self.boxesLoaded && !html(missing).includes("fit-content") && !html(missing).includes('class="framed"'), missing);
+    const failed = await ask({ text: doc("\\B{framed}Inside\\E{framed}" + pic("\\draw (0,0) -- (1,1);"), B + pkg + "\n") }, { fail: ["sagebrush-latex-boxes.js"] });
+    check("bundled-boxes-failed", failed?.ok && probs(failed).filter((p) => p.kind === "boxes").length === 1
+      && /LaTeX boxes could not be loaded \(HTTP 404\).*reload/.test(html(failed)) && html(failed).includes("Inside") && html(failed).includes('class="tikz"'), failed);
   }
 
   // ---- TikZ's problems through the chunk's boundary
@@ -147,6 +177,10 @@ try {
     const inp = await ask({ text: "\\documentclass{article}\n\\usepackage{beamerarticle}\n\\begin{document}\nHi \\input{tab}\n\\bibliographystyle{plain}\\bibliography{refs}\n\\end{document}\n", inputs: { docPath: "/p/main.tex", version: 1, known } });
     const it = html(inp).replace(/<[^>]*>/g, "");
     check("tables-in-an-input-cite-and-overlay", inp?.ok && /See \[1\]/.test(it) && it.includes("Donald Knuth") && !it.includes("Ann Other") && it.includes("OVER") && !probs(inp).some((p) => p.name === "only" || p.name === "knuth"), { problems: probs(inp), it: it.slice(0, 400) });
+    // (natbib's chunk fetched after the first render, its \\usepackage past where the text is looked at for one, and the style
+    //  in a macro: the .bbl made again in that style, in the first response)
+    const lateNat = await ask({ text: "\\documentclass{article}\n" + "% filler\n".repeat(600) + "\\usepackage[round]{natbib}\\newcommand{\\bst}{plainnat}\n\\begin{document}\nSee \\citep{knuth}.\n\\bibliographystyle{\\bst}\\bibliography{refs}\n\\end{document}\n", inputs: { docPath: "/p/main.tex", version: 1, known } });
+    check("bundled-natbib-late-and-its-style", lateNat?.ok && html(lateNat).replace(/<[^>]*>/g, "").includes("See (Knuth, 1984).") && loads("natbib").startsWith("render natbib"), { log, h: html(lateNat).replace(/<[^>]*>/g, "").slice(0, 300), problems: probs(lateNat) });
     const failed = await ask({ text: doc("A " + tab("two") + " B " + pic("\\draw (0,0) -- (1,1);"), B) }, { fail: [file] });
     check("tables-failed", failed?.ok && missing(failed) === 1 && /The tables could not be loaded \(HTTP 404\)/.test(html(failed)) && html(failed).includes('class="placeholder">[table]') && html(failed).includes('class="tikz"'), { problems: probs(failed), h: html(failed).slice(0, 400) });
     // (fetched before the first render when the text has a table, after it when only the expansion makes one, never for
@@ -203,6 +237,10 @@ try {
     const refs = "\\section{Intro}\\label{s}See \\cref{s}, \\Cref{s} and \\nameref{s}.", names = (r) => html(r).replace(/<[^>]+>/g, "");
     const r1 = await ask({ text: doc(refs, "\\usepackage{hyperref,cleveref}\n") }), r2 = await ask({ text: doc("\\section{Intro}\\label{s}\\x{s}.", "\\usepackage{hyperref,cleveref}\n\\expandafter\\let\\expandafter\\x\\csname cref\\endcsname\n") });
     check("bundled-reference-names", names(r1).includes("See section 1, Section 1 and Intro.") && names(r2).includes("section 1.") && !probs(r1).length, [names(r1), names(r2), probs(r1)]);
+    // (a footnote's own format, in the same chunk, however it is given; the plain number if the chunk can't be loaded)
+    const fmt = "\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}A\\footnote{x}", marks = (r) => names(r).replace(/\s/g, "");
+    const n1 = await ask({ text: doc(fmt) }), n2 = await ask({ text: doc("\\expandafter\\def\\csname the\\f\\endcsname{*}A\\footnote{x}", "\\newcommand{\\f}{footnote}\n") }), n3 = await ask({ text: doc(fmt) }, { fail: ["sagebrush-latex-refnames.js"] });
+    check("bundled-footnote-formats", marks(n1).includes("A\u2217\u2217x") && marks(n2).includes("A**x") && !probs(n1).length && marks(n3).includes("A11x") && probs(n3).filter((p) => p.kind === "refnames").length === 1, [names(n1), names(n2), names(n3), probs(n1), probs(n3)]);
     const code = doc("A \\sage{1+1} B $x=\\sage{2}$"), keep = { wrapper: WRAPPER_VERSION, saved: saved(code, ["TWO", "7"]) };
     const c1 = await ask({ text: code, sage: keep }), c2 = await ask({ text: doc("A \\s{ge}{1+1} B", "\\newcommand{\\s}[2]{\\csname sa#1\\endcsname{#2}}\n") });
     check("bundled-code-results", html(c1).includes("TWO") && html(c1).includes("7") && /sagechip/.test(html(c2)) && !probs(c1).length, [html(c1).slice(0, 400), html(c2).slice(0, 300), probs(c1)]);

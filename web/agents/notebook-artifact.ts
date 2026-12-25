@@ -12,6 +12,7 @@ import { canonical, cellForm, preflight, type NotebookEdit } from "../workspace/
 import { docValue, ENVELOPE } from "../workspace/notebook-form";
 import type { Kept, PageRun } from "../workspace/run-verbs";
 import type { NotebookChrome } from "./notebook-chrome";
+import { type DownloadFile, type Whole, wholeNotebook } from "./notebook-whole";
 import { analyzer, reactiveHere } from "./nb-analyzer";
 
 // (stores.js's FENCE, the workspace's record in the notebooks store; test-agents-artifacts checks they're equal)
@@ -28,6 +29,8 @@ export type NotebookUi = {
   agentName(): string;
   /** A cell started or stopped running (the tab's running mark). */
   running(on: boolean): void;
+  /** Its interpreter started, is ready, or has ended. */
+  kernel?(): void;
   /** Said after the notebook closed (its last changes kept as a copy). */
   notice(text: string): void;
 };
@@ -38,6 +41,9 @@ export type NotebookHost = {
   ready: Promise<void>;
   /** Saves made and kept (or an error). */
   flush(): Promise<void>;
+  /** Whether everything shown is in the store (or was kept as a copy), its pending save made first. The notebook stays
+   * as it is either way. */
+  leave(): Promise<boolean>;
   /** Closing (ART-C2 r3): what was edited is saved (CLOSE_SAVE_MS at most), then nothing more is written from here; if
    * the latest content isn't in the store (not saved, refused, let go), it is kept as a copy first. True: closed;
    * false: neither saved nor kept, so the notebook stays, with its bar saying so (the only copy is never dropped). */
@@ -45,8 +51,12 @@ export type NotebookHost = {
   /** Closed without keeping anything: detached, stopped, its kernel ended; nothing it started writes afterwards. */
   dispose(): Promise<void>;
   /** After a failed close: the content it kept frozen, as a file to download (.ipynb), or null. */
-  download(): { name: string; text: string; type: string } | null;
+  download(): DownloadFile | null;
   isRunning(): boolean;
+  /** Its interpreter now: null, none (not started, or ended). */
+  kernel(): { running: boolean } | null;
+  /** Its kernel ended, its variables gone; the notebook stays as it is. */
+  stopKernel(): void;
   /** An agent's edit by cell (A12 step 1): checked whole against what's shown, then applied, then saved once; or
    * refused with nothing changed.  Resolves once the change is saved (or says why not). */
   /** `hold` (a notebook in /Branches: the branches' rule, chat plan PR 3): asked after every wait, right before the
@@ -176,7 +186,7 @@ const sameContent = (rec: any, snap: any) => docValue(rec) === docValue(snap) ||
 /** What a page adds around the notebook (the next UI, page landing N4): the notebook page's toolbar and its line
  *  (notebook-chrome.ts), above it, wired once it's attached; and a reactive notebook (a Run reruns what depends on it). */
 export type NotebookExtras = {
-  chrome?: (o: { art: HTMLElement; nbRoot: HTMLElement; notice: string; comp(): any; mod(): any; kernel(): any; text(): string; flush(): Promise<void> }) => NotebookChrome;
+  chrome?: (o: { art: HTMLElement; nbRoot: HTMLElement; notice: string; comp(): any; mod(): any; kernel(): any; whole(): Promise<Whole>; flush(): Promise<void> }) => NotebookChrome;
   reactive?: boolean;
 };
 export const NOTICE = "Runs here when you click Run, with this browser workspace's full notebook access: the code can read and change any file in your workspace, not only the folders you gave the agent. An agent allowed to read this folder can read the outputs.";
@@ -209,8 +219,8 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
   //  of it ("four copies of my empty notebook"))
   const onlyEdits = !!extras.reactive;
   let touched = false, unsaved = false;
-  const chrome = extras.chrome?.({ art: el, nbRoot, notice: NOTICE, comp: () => nb, mod: () => modRef, kernel: () => kernel, text: () => (nb && toIpynb ? toIpynb(nb.snapshot()) : ""), flush: () => host.flush() }) ?? null;
-  if (chrome) { box.insertBefore(chrome.top, el); notice.remove(); }
+  const chrome = extras.chrome?.({ art: el, nbRoot, notice: NOTICE, comp: () => nb, mod: () => modRef, kernel: () => kernel, whole: async () => { if (!attached || !nb) throw new Error("the notebook isn't loaded"); return whole(nb.snapshot(), { comp: nb }); }, flush: () => host.flush() }) ?? null;
+  if (chrome) { box.insertBefore(chrome.top, el); el.after(chrome.warning); notice.remove(); }
   let cantRun: (mode: unknown) => string | null = () => null; // (the interpreter's, once it is loaded)
   const refuseRun = () => {
     const why = cantRun(nb?.mode) ?? "";
@@ -226,11 +236,19 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
   let kernel: any = null;
   let running = 0;
   let check: () => Promise<void> = async () => {}; // (the path, ref and fence checked again: set once attached)
-  let keepCopy: ((doc: any, signal?: AbortSignal) => Promise<string>) | null = null;
+  // (a copy beside it: its name, and what couldn't be put in it, "" when all is)
+  let keepCopy: ((doc: any, signal?: AbortSignal) => Promise<{ name: string; but: string }>) | null = null;
+  // (`doc`, this notebook's as it was when asked, with its pictures in it: the one way out of here (notebook-whole.ts))
+  const whole = (doc: any, more: { comp?: any; signal?: AbortSignal } = {}) => wholeNotebook({ doc, folder: docRef ? imageFolder("nb", docRef) : null, read: pictureBytes, ...more });
+  const pictureBytes = async (p: string) => {
+    const r = await ws.read(p).catch(() => null);
+    return r?.content instanceof Uint8Array ? r.content : null;
+  };
   let releasing: Promise<{ ok: true } | { ok: false; why: string }> | null = null; // (one release at a time)
   let frozen = false; // (closing, or a close that couldn't keep the content: no edit, no Run, ever again here)
   let guard: Guard = "open";
   let kept: any = null; // (the content a failed close kept frozen, for Download a copy)
+  let copied: any = null; // (the content last saved as a copy, by Save as a copy…)
   let toIpynb: ((doc: any) => string) | null = null;
   // (gestures inside the notebook stopped at its root, before any cell's own handler, as the guard says: inert alone
   // doesn't stop a script's click() in every browser)
@@ -266,6 +284,19 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       nb.flush(); // (its pending save goes out now, the notebook still attached)
       await nb.saved(); // (and is made, or said why not)
     },
+    async leave() {
+      if (releasing) await releasing;
+      const comp = nb;
+      if (!alive || !comp || !attached || !stored) return true;
+      if (bound) {
+        comp.flush();
+        try { await comp.saved(); } catch { return false; }
+        if (bound) return true;
+      }
+      // (let go: moved, removed or replaced elsewhere, or a close that couldn't keep it: what the store has decides)
+      const snap = comp.snapshot(), rec = await stored().catch(() => null);
+      return (!!rec && sameContent(rec, snap)) || (!!copied && sameContent(copied, snap));
+    },
     release() {
       // (one at a time: a Close, a thread switch and a Try again share the one under way)
       releasing ??= doRelease().finally(() => (releasing = null));
@@ -297,8 +328,10 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       chrome?.top.remove();
       el.remove();
     },
-    download: () => (kept && toIpynb ? { name: `${path.split("/").pop()!.replace(/\.ipynb$/i, "")} (copy).ipynb`, text: toIpynb(kept), type: "application/x-ipynb+json" } : null),
+    download: () => (kept && toIpynb ? { name: `${path.split("/").pop()!.replace(/\.ipynb$/i, "")} (copy).ipynb`, type: "application/x-ipynb+json", text: async () => { const w = await whole(kept, { comp: nb }); return { text: toIpynb!(w.doc), but: w.but }; } } : null),
     isRunning: () => running > 0,
+    kernel: () => (alive && kernel?.worker ? { running: running > 0 } : null),
+    stopKernel() { if (alive && kernel?.worker) { kernel.close("\nStopped.\n"); kernel.emit("restart"); chrome?.kernelStatus("ended"); ui.kernel?.(); } },
     hidden(on) {
       el.hidden = on;
       // (the notebook's popups belong to the document body: a hidden notebook's are closed)
@@ -645,8 +678,8 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       const ctl = new AbortController();
       const timer = setTimeout(() => ctl.abort(), CLOSE_COPY_MS);
       try {
-        const name = await keepCopy(snap, ctl.signal);
-        ui.notice(`${path}: your last changes weren't saved there; they were kept as ${name}.`);
+        const { name, but } = await keepCopy(snap, ctl.signal);
+        ui.notice(`${path}: your last changes weren't saved there; they were kept as ${name}${but}.`);
       } catch (e) {
         // (not kept: the notebook stays open, frozen, its content in it, and says so; nothing is dropped)
         const why = ctl.signal.aborted ? "the workspace is busy" : (e as Error).message;
@@ -688,13 +721,15 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     if (!db) return fail("This browser has no storage for notebooks.");
     const ref = entry.ref;
     // A copy beside it (a new file, never over another): "name (copy).ipynb", "name (copy 2).ipynb", ...
-    keepCopy = async (doc, signal) => {
+    // (another notebook, with its own folder: its pictures go into it, never as references to this one's, as Duplicate)
+    keepCopy = async (snap, signal) => {
+      const { doc, but } = await whole(snap, { signal });
       const stem = path.replace(/\.ipynb$/i, "");
       for (let i = 1; ; i++) {
         const name = `${stem} (copy${i > 1 ? ` ${i}` : ""}).ipynb`;
         try {
           await ws.create(name, { content: contentOf(doc), mode: doc.mode, ...(signal ? { signal } : {}) });
-          return name;
+          return { name, but };
         } catch (e) {
           if ((e as { code?: string }).code !== "exists" || i >= 50) throw e;
         }
@@ -716,7 +751,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     if (!alive) return;
     if (journal && !hdb) return fail("This browser saves notebooks through sync, which needs storage that isn't available here.");
     const k = (kernel = lazyKernel(mod, () => frozen));
-    if (chrome) k.on?.("status", (t: string) => chrome.kernelStatus(String(t)));
+    k.on?.("status", (t: string) => { chrome?.kernelStatus(String(t)); ui.kernel?.(); });
     // (images in its Markdown cells kept as workspace files, #1872: shown from the workspace, and a pasted or dropped
     //  one saved in this notebook's own folder, /Attachments/nb-<its ref>, as on the notebook page)
     const images = {
@@ -726,10 +761,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
         const folder = imageFolder("nb", ref);
         return folder ? saveImage((p, b) => ws.createByPerson(p, { content: b }), folder, bytes) : { refused: "other" as const };
       },
-      read: async (p: string) => {
-        const r = await ws.read(p).catch(() => null);
-        return r?.content instanceof Uint8Array ? r.content : null;
-      },
+      read: pictureBytes,
       say: (text: string) => ui.saved(text),
       // (the mounted document's own folder, by its ref: the only one its references may name)
       folder: () => imageFolder("nb", ref),
@@ -832,8 +864,8 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     // (a save of this notebook made after it was let go met a change made elsewhere: what it had is kept as a copy)
     // (or, `why`, a save refused or failed when sent again: said as that, not as a change made elsewhere)
     comp.onDetachedConflict(async (doc: any, _theirs: unknown, _key: unknown, why?: { refused: boolean; message: string } | null) => {
-      const name = await keepCopy!(doc);
-      if (alive) ui.bar({ kind: "conflict", text: why ? `Not saved (the save ${why.refused ? "was refused" : "failed"}: ${why.message}): your last changes here were kept as ${name}.` : `Changed elsewhere (another tab, or Open in Sagebrush): your last changes here were kept as ${name}, not saved over it.` });
+      const { name, but } = await keepCopy!(doc);
+      if (alive) ui.bar({ kind: "conflict", text: why ? `Not saved (the save ${why.refused ? "was refused" : "failed"}: ${why.message}): your last changes here were kept as ${name}${but}.` : `Changed elsewhere (another tab, or Open in Sagebrush): your last changes here were kept as ${name}, not saved over it${but}.` });
     });
 
     // The file moved, went to Trash, was replaced, or the workspace was reset: stop saving here, keep what's shown.
@@ -852,8 +884,10 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       const snap = alive && nb === comp ? comp.snapshot?.() : null;
       if (!snap) return;
       try {
-        const name = await keepCopy!(snap);
-        if (alive) ui.bar({ kind: "readonly", text: `Saved as ${name}.` });
+        const { name, but } = await keepCopy!(snap);
+        copied = snap;
+        if (alive) ui.bar({ kind: "readonly", text: `Saved as ${name}${but}.` });
+        else ui.notice(`Saved as ${name}${but}.`);
       } catch (e) {
         if (alive) ui.bar({ kind: "refused", text: `Couldn't save a copy: ${(e as Error).message}`, actions: [{ label: "Save as a copy…", run: () => void saveCopy() }] });
       }

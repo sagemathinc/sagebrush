@@ -20,6 +20,7 @@ import type { Entry, Op, Workspace } from "./api";
 import { inTx, req } from "./db";
 import { entriesOf, type EntriesView } from "./sync-rewrite";
 import { TRASH, nameOf, parentOf, within } from "./paths";
+import { noCopyFrom } from "./sync-nocopy";
 import { wireOf } from "./sync-outbox";
 import { pendingOf, pinOfCurrent, pinPresent, sameAgain, type Pin } from "./sync-pins";
 import { withBase, type JournalRecord } from "./sync-view";
@@ -93,6 +94,8 @@ export async function capture(w: Workspace, ns: string): Promise<void> {
     if ((await req(meta.get(`sync:${ns}:scanned`))) !== undefined) return;
     const W0 = await new Promise<number>((ok, no) => { const c = tx.objectStore("ops").openKeyCursor(null, "prev"); c.onsuccess = () => ok((c.result?.key as number | undefined) ?? 0); c.onerror = () => no(c.error); });
     meta.put(W0, `sync:${ns}:scanned`);
+    // (after a reset the log is read again from its start: this device's writes before now aren't new conflicts, #22928)
+    meta.put(((await req(meta.get(`sync:${ns}:dseq`))) as number | undefined) ?? 1, noCopyFrom(ns));
     meta.put({ step: "walk", W0, at: "" } satisfies State, stateKey(ns));
     if (kept) await keepPicked(tx, kept);
   });

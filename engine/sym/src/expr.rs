@@ -37,6 +37,7 @@ pub enum Const {
     Pi,
     E,
     EulerGamma,
+    Log2,
     /// +Infinity
     Infinity,
     /// -Infinity
@@ -312,6 +313,9 @@ impl Node {
 
 /// Rebuild e with new children, simplifying.
 pub fn rebuild(e: &Expr, ch: Vec<Expr>) -> Expr {
+    if matches!(e.kind, Kind::Add(_) | Kind::Mul(_) | Kind::Pow(..)) && ch.iter().any(|c| crate::infarith::directed(c).is_some()) {
+        return crate::infarith::refold(e, &ch);
+    }
     match &e.kind {
         Kind::Add(_) => add(ch),
         Kind::Mul(_) => mul(ch),
@@ -325,7 +329,8 @@ pub fn rebuild(e: &Expr, ch: Vec<Expr>) -> Expr {
 /// Apply f to every child and rebuild.
 pub fn map(e: &Expr, f: &mut dyn FnMut(&Expr) -> Expr) -> Expr {
     let ch = e.children();
-    if ch.is_empty() {
+    // (an infinity off the real line has no operands)
+    if ch.is_empty() || crate::infarith::directed(e).is_some() {
         return e.clone();
     }
     let new: Vec<Expr> = ch.iter().map(|c| f(c)).collect();
@@ -785,13 +790,14 @@ pub fn pow(b: &Expr, x: &Expr) -> Expr {
             return num(r);
         }
         // an infinity to a real power, as Sage: 0 to a negative one; (-oo)^n is +oo or -oo by the parity of an
-        // integer n (2.0 too); (-oo)^(1/2), a direction Sage writes (I)*Infinity, stays as it is
+        // integer n (2.0 too); (-oo)^(1/2) has the direction of (-1)^(1/2)
         (Kind::Const(Const::Infinity | Const::MinusInfinity | Const::UnsignedInfinity), Kind::Num(n)) if n.is_negative() => return zero(),
         (Kind::Const(c @ (Const::Infinity | Const::UnsignedInfinity)), Kind::Num(n)) if n.is_positive() => return constant(*c),
         (Kind::Const(Const::MinusInfinity), Kind::Num(n)) if n.is_positive() => {
             if let Some(odd) = n.odd() {
                 return if odd { constant(Const::MinusInfinity) } else { infinity() };
             }
+            return crate::infarith::infinite(crate::infarith::Dir::To(pow(&int(-1), x)));
         }
         // (and to a real constant of a certified sign: oo^pi, oo^(-sqrt(2)))
         (Kind::Const(c @ (Const::Infinity | Const::MinusInfinity | Const::UnsignedInfinity)), _) if crate::domain::real_const(x) => match crate::domain::const_sign(x) {
@@ -1340,8 +1346,8 @@ mod float_zero_tests {
         }
         assert_eq!(pow(&inf, &half), inf);
         assert_eq!(pow(&un, &int(3)), un);
-        // (-oo)^(1/2) has a direction: kept
-        assert!(matches!(pow(&minf, &half).kind, Kind::Pow(..)));
+        // (-oo)^(1/2) is an infinity in the direction of I
+        assert_eq!(pow(&minf, &half), crate::infarith::infinite(crate::infarith::Dir::To(pow(&int(-1), &half))));
         let e = constant(Const::E);
         assert_eq!((pow(&e, &inf), pow(&int(2), &inf), pow(&half, &minf)), (inf.clone(), inf.clone(), inf.clone()));
         assert!(pow(&e, &minf).is_zero() && pow(&int(2), &minf).is_zero() && pow(&half, &inf).is_zero());

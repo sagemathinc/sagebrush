@@ -6,7 +6,7 @@
 // key in <Error>, or fail.
 //
 //   node web/cloud/sync/test-cloud-delete.mjs
-import { createHash, createHmac } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import { request } from "node:http";
 import { startCloud } from "./test-harness.mjs";
 import { authorization, r2Config } from "./r2-auth.mjs";
@@ -125,8 +125,48 @@ async function s3(req) {
   ok(landed && d.done && left.size === 0, "an upload landing during the last listing of v/ is deleted too: " + JSON.stringify([d, ...left]));
 }
 
+/** a feed of the account's (feed.ts) on its registry, as the route hands it on: its session ends in `ms` */
+async function feedOf(h, owner, ms) {
+  const end = Date.now() + ms, r = await h.fetchAt(h.url, "/__test/feed?name=" + encodeURIComponent("own:" + owner), { headers: { upgrade: "websocket", "sec-websocket-protocol": "sagebrush-drive-feed", "x-feed-account": A, "x-feed-owner": owner, "x-feed-session": "s" + ms, "x-feed-expires": String(end) } });
+  const f = { end, status: r.status, told: [], closed: null };
+  r.webSocket?.addEventListener("message", (m) => f.told.push(JSON.parse(m.data)));
+  r.webSocket?.addEventListener("close", (c) => (f.closed = c.code));
+  r.webSocket?.accept();
+  // (as the page does: a ping once it has said hello, whose answer isn't kept here)
+  await until(() => f.told.length);
+  r.webSocket?.send('{"t":"ping"}');
+  await until(() => f.told.length > 1);
+  f.told = f.told.filter((m) => m.t !== "pong");
+  return f;
+}
+const until = async (f, ms = 15_000) => { const t = Date.now(); while (!(await f()) && Date.now() - t < ms) await new Promise((go) => setTimeout(go, 50)); return !!(await f()); };
+
 const A = "c1c1c1c1-0001-4c1c-8c1c-c1c1c1c1c101", B = "c1c1c1c1-0002-4c1c-8c1c-c1c1c1c1c102";
-const h = await startCloud({ accounts: [A, B], cloud: true, bindings: { ...R2, TEST_CLOUD_PUT_MS: "1500" }, outbound: s3 });
+/** sharing's side of an account's deletion: its record, its scheduled job, and an account with a share and a remote */
+async function sharing(h) {
+  const db = await h.mf.getD1Database("SHARE_DB", "sync"), t = Math.floor(Date.now() / 1000);
+  const n = async (sql, ...v) => (await db.prepare(sql).bind(...v).first()).n;
+  return {
+    db,
+    scheduled: () => h.fetchAt(h.url, "/__test/share-scheduled"),
+    statusOf: async (rid) => (await db.prepare("SELECT status FROM purges WHERE request_id = ?1").bind(rid).first())?.status,
+    account: async (id, registry) => {
+      const owner = sha("sagebrush-account\n" + id);
+      await db.prepare("INSERT INTO collections (id, owner, title, created, updated) VALUES (?1, ?2, 't', ?3, ?3)").bind("col-" + id, id, t).run();
+      await db.prepare("INSERT INTO remotes (remote_id, account, kind, jwk, jkt, name, created) VALUES (?1, ?2, 'runner', '{}', 'j', 'n', ?3)").bind("rem-" + id, id, t).run();
+      return {
+        id, owner, r: registry?.(owner),
+        kept: async () => ({ collections: await n("SELECT COUNT(*) AS n FROM collections WHERE owner = ?1", id), remotes: await n("SELECT COUNT(*) AS n FROM remotes WHERE account = ?1", id) }),
+        deletion: async (status) => {
+          const rid = randomUUID();
+          await db.prepare("INSERT INTO purges (request_id, account_hash, account_id, kind, status, created) VALUES (?1, ?2, ?3, 'admin', ?4, ?5)").bind(rid, owner, id, status, t).run();
+          return rid;
+        },
+      };
+    },
+  };
+}
+const h = await startCloud({ accounts: [A, B], cloud: true, bindings: { ...R2, TEST_CLOUD_PUT_MS: "1500", CLOUD_DELETES: "1" }, outbound: s3 });
 try {
   r2.bucket = await h.mf.getR2Bucket("CLOUD_BUCKET", "sync");
   const ns = await h.mf.getDurableObjectNamespace("SYNC_VOLUME", "sync");
@@ -201,10 +241,20 @@ try {
       ok(kept(await x.sweep(), "unreadable") && (await under(x.vid)).length === 3, "a contradictory HEAD: kept: " + JSON.stringify(odd));
     }
     // (an object no create writes, on an owned volume)
-    for (const k of ["data/aa/" + sha("p"), "keys/notes.txt", "keys/" + sha("k") + "/x", "other"]) {
+    for (const k of ["data/aa/" + sha("p"), "keys/notes.txt", "keys/" + sha("k") + "/x", "other", "sbx/loc/notes/0a", "sbx/loc/" + sha("i") + "/0a/x", "sbx/loc/" + sha("i") + "/00a", "sbx/other"]) {
       x = await make();
       await r2.bucket.put(`v/${x.vid}/${k}`, "x");
       ok(kept(await x.sweep(), "unreadable") && await whole(x, 4), "an unexplained object: kept: " + k);
+    }
+    // (locator shards a first push stored before it was given up: explained, more than a listing's page of them, and
+    // deleted with the rest; beside an object that isn't, kept)
+    for (const odd of [false, true]) {
+      x = await make();
+      const names = Array.from({ length: 1001 }, (_, i) => `v/${x.vid}/sbx/loc/${i ? "set-" + "a".repeat(32) : sha("i")}/${i.toString(16).padStart(i ? 3 : 2, "0")}`);
+      if (odd) names.push(`v/${x.vid}/snapshots/${sha("s")}`);
+      for (let i = 0; i < names.length; i += 50) await Promise.all(names.slice(i, i + 50).map((k) => r2.bucket.put(k, "x")));
+      const r = await x.sweep();
+      ok(odd ? kept(r, "unreadable") && await whole(x, 1000) : r.ok?.state === "deleted" && (await under(x.vid)).length === 0, `an abandoned push's locator shards${odd ? " and a snapshot: kept" : ": swept"}: ` + JSON.stringify(r));
     }
     // (a first commit whose lease ended at the swap: what it copied is canonical, and its staging then expired)
     x = await make();
@@ -342,6 +392,305 @@ try {
     ok(await whole(y) && r2.refused.length === 0, "the other volume untouched; no request refused");
   }
 
+  // ---- the account's registry drives both: its alarm sweeps what was never committed to, and purges a deleted account's
+  {
+    /** an account's registry with volumes in it, as the create route makes them */
+    const registry = (owner) => {
+      const reg = ns.get(ns.idFromName("own:" + owner)), o = { owner, device: "dev" };
+      return {
+        reg, owner,
+        own: async () => (await reg.ownVolume({ owner })).vid,
+        claim: (x) => reg.claimOwnVolume({ owner, vid: x.vid }),
+        states: async () => Object.fromEntries((await reg.volumeRows({ owner })).map((r) => [r.vid, r.state])),
+        purge: async () => (await reg.purgeVolumes({ owner })).left,
+        make: async ({ row = true, live = true } = {}) => {
+          const vid = Array.from(createHash("sha256").update("vol" + n++).digest(), (x) => "abcdefghijklmnopqrstuvwxyz234567"[x & 31]).join("").slice(0, 26), v = at(vid);
+          if (row) await reg.volumeIntent({ owner, vid });
+          await v.create({ ...o, vid, sealed_meta: "m", config: b64("config"), key_commitment: "kc" });
+          if (row && live) await reg.volumeLive({ owner, vid });
+          return { vid, v, commit: async () => {
+            const p = (await v.push({ ...o, base_generation: 0 })).ok.push_id, snapshot = await stage(vid, p, "s" + vid);
+            return v.commit({ ...o, push_id: p, base_generation: 0, snapshot, index: [], packs: [], locator: null, declared_bytes: 1 });
+          } };
+        },
+        later: async (ms, ...vs) => { await reg.testAhead({ ms }); for (const x of vs) await x.v.testAhead({ ms }); },
+      };
+    };
+    const there = async (x) => (await under(x.vid)).length;
+
+    // a sweep: the empty volume goes with its row; a committed one stays and isn't asked again; the own one stays empty
+    {
+      const lone = registry("acct-r0");
+      await lone.reg.volumeIntent({ owner: lone.owner, vid: "o".repeat(26) });
+      ok(Math.abs(await lone.reg.testAlarmAt() - Date.now() - DAY) < 60_000, "an account's only volume: its row alone sets the alarm, for a day later");
+      const none = registry("acct-r9"), refused = "n".repeat(26);
+      await none.reg.volumeIntent({ owner: none.owner, vid: refused });
+      await none.reg.volumeRefused({ owner: none.owner, vid: refused });
+      ok(await none.reg.testAlarm() === null, "a refused create leaves nothing to look at");
+      const r = registry("acct-r1"), empty = await r.make(), full = await r.make({ live: false }), mine = await r.make();
+      ok((await full.commit()).ok?.generation === 1 && (await r.claim(mine)).ok?.vid === mine.vid, "(one committed, one the account's own)");
+      await r.later(HOUR, empty, full, mine);
+      const early = await r.reg.testAlarm();
+      ok(Object.keys(await r.states()).length === 3 && await there(empty) === 2 && Math.abs(early - Date.now() - DAY + HOUR) < 60_000, "an hour later: nothing is due, and the alarm is for 23 hours on: " + (early - Date.now()));
+      await r.later(3 * DAY, empty, full, mine);
+      const next = await r.reg.testAlarm();
+      ok(await there(empty) === 0 && Object.keys(await r.states()).length === 2 && [full, mine].every(((st) => (x) => st[x.vid] === "live")(await r.states())), "three days later: the empty volume and its row are gone, the others there, both live: " + JSON.stringify(await r.states()));
+      ok(await there(full) === 4 && await there(mine) === 2 && await r.own() === mine.vid && "ok" in (await mine.v.head({ owner: r.owner })), "My files is never swept, however long it stays empty");
+      ok(next === null, "and nothing is left to look at: no alarm: " + next);
+    }
+
+    // the alarm goes off by itself
+    {
+      const r = registry("acct-r2");
+      await r.reg.testAhead({ ms: 3 * DAY });
+      const vid = "r".repeat(26);
+      await at(vid).testAhead({ ms: 3 * DAY });
+      await r2.bucket.put(`v/${vid}/config`, "x");
+      await r.reg.volumeIntent({ owner: r.owner, vid });
+      for (let i = 0; i < 100 && Object.keys(await r.states()).length; i++) await new Promise((f) => setTimeout(f, 100));
+      ok(!(await under(vid)).length && !Object.keys(await r.states()).length, "a create that got no further than its config: swept by the alarm itself");
+    }
+
+    // a claim while the sweep decides, and after
+    {
+      const r = registry("acct-r3"), x = await r.make(), other = await r.make();
+      await other.v.push({ owner: r.owner, device: "dev", base_generation: 0 });
+      await r.later(DAY + HOUR, x, other);
+      await x.v.testHold({ name: "sweep" });
+      const run = r.reg.testAlarm();
+      await x.v.testReached();
+      ok("ok" in (await x.v.head({ owner: r.owner })) && (await r.claim(x)).error?.status === 410 && await r.own() === null, "a claim while the sweep decides: refused, though its HEAD still answers");
+      await x.v.testOpen({ name: "sweep" });
+      await run;
+      ok(await there(x) === 0 && (await r.claim(x)).error?.code === "deleted" && await r.own() === null, "a claim of the swept volume: refused");
+      ok(!(x.vid in await r.states()), "and it gets no row back");
+      ok((await r.states())[other.vid] === "live" && (await r.claim(other)).ok?.vid === other.vid && await r.own() === other.vid, "a volume the sweep kept can be claimed");
+    }
+
+    // R2 failing: the volume stays asked, so it can't be claimed; tried again an hour later
+    {
+      const r = registry("acct-r4"), x = await r.make();
+      await r.later(3 * DAY, x);
+      r2.mode = "fail";
+      const next = await r.reg.testAlarm();
+      ok(await there(x) === 2 && (await r.states())[x.vid] === "live" && (await r.claim(x)).error?.status === 410, "R2 failing: its row stays, and it can't be claimed");
+      ok(next - Date.now() > HOUR - 60_000 && next - Date.now() <= HOUR, "looked at again in an hour: " + (next - Date.now()));
+      const second = (await r.later(3 * DAY + HOUR, x), await r.reg.testAlarm());
+      ok(second - Date.now() > 2 * HOUR - 60_000, "then in two: " + (second - Date.now()));
+      r2.mode = "ok";
+      await r.later(3 * DAY + 4 * HOUR, x);
+      await r.reg.testAlarm();
+      ok(await there(x) === 0 && !(x.vid in await r.states()), "R2 back: gone");
+    }
+
+    // another account's volume under this account's row: the row goes, not the volume
+    {
+      const r = registry("acct-r5"), x = await registry("acct-r6").make();
+      await r.reg.volumeIntent({ owner: r.owner, vid: x.vid });
+      await r.later(3 * DAY, x);
+      await r.reg.testAlarm();
+      ok(await there(x) === 2 && !Object.keys(await r.states()).length, "a row naming another account's volume: dropped, the volume whole");
+      const q = registry("acct-r8");
+      await q.reg.volumeIntent({ owner: q.owner, vid: x.vid });
+      ok(await q.purge() === 0 && await there(x) === 2, "nor does it hold up that account's purge");
+    }
+
+    // rows from before there were jobs; a volume from before there were rows
+    {
+      const r = registry("acct-r7"), x = await r.make();
+      await r.reg.testDropTables({ tables: ["jobs"] });
+      ok(await r.own() === null && await r.reg.testAlarmAt() !== null, "a row without a job gets one, and an alarm, at the next look");
+      await r.later(3 * DAY, x);
+      await r.reg.testAlarm();
+      ok(await there(x) === 0, "and is swept");
+      const old = await r.make({ row: false }), foreign = await registry("acct-r6").make({ row: false });
+      ok((await r.claim(foreign)).error?.status === 403 && await r.own() === null, "another account's volume without a row: refused");
+      ok((await r.claim(old)).ok?.vid === old.vid && (await r.states())[old.vid] === "live", "a volume from before there were rows: claimed, and it has a row now");
+    }
+
+    // an account's purge
+    {
+      const r = registry("acct-p1"), full = await r.make(), empty = await r.make(), old = await r.make({ row: false }), y = await registry("acct-p2").make();
+      ok((await full.commit()).ok?.generation === 1 && (await r.claim(old)).ok?.vid === old.vid, "(one committed; the own volume from before there were rows)");
+      await r.reg.testDropTables({ tables: ["jobs", "volumes"] });
+      for (const x of [full, empty]) await r.reg.volumeIntent({ owner: r.owner, vid: x.vid });
+      ok(await r.purge() === 3 && !(await there(full)) && !(await there(empty)) && !(await there(old)), "a purge: every volume's objects gone, the rowless own one's too; not done while an upload could land");
+      ok(await r.own() === null && (await r.claim(full)).error?.status === 410, "it has no own volume any more, and can claim none");
+      ok((await r.reg.volumeIntent({ owner: r.owner, vid: "q".repeat(26) })).error?.status === 410, "nor make one");
+      const next = await r.reg.testAlarmAt();
+      ok(next !== null && next - Date.now() <= 600_000, "the alarm goes on with it within 10 minutes: " + (next - Date.now()));
+      await r.later(4_201_000, full, empty, old);
+      await r.reg.testAlarm();
+      ok(await r.purge() === 0 && !Object.keys(await r.states()).length, "past the last upload: done");
+      ok(await r.purge() === 0, "asked again: still done");
+      ok(await there(y) === 2, "another account's volume whole");
+    }
+
+    // a purge asked for while a sweep decides to keep: the purge still happens
+    {
+      const r = registry("acct-p3"), x = await r.make(), z = await r.make();
+      await r.later(3 * DAY, x, z);
+      await x.v.testHold({ name: "sweep" });
+      const run = r.reg.testAlarm();
+      await x.v.testReached();
+      const purging = r.purge();
+      await x.v.testOpen({ name: "sweep" });
+      await run;
+      await purging;
+      ok(await there(x) === 0 && await there(z) === 0, "a purge during a sweep: both volumes gone");
+      await r.later(3 * DAY + 4_201_000, x, z);
+      ok(await r.purge() === 0, "and done past the last upload");
+    }
+
+    // a purge asked for while a sweep waits behind a first commit, and so keeps the volume: the purge still happens
+    {
+      const r = registry("acct-p4"), x = await r.make();
+      await r.later(3 * DAY, x);
+      await x.v.testHold({ name: "swap" });
+      const committing = x.commit();
+      await x.v.testReached();
+      const run = r.reg.testAlarm();
+      await new Promise((f) => setTimeout(f, 300));
+      const purging = r.purge();
+      await x.v.testOpen({ name: "swap" });
+      ok((await committing).ok?.generation === 1, "(the commit under way finishes)");
+      await run;
+      ok(await purging === 1 && await there(x) === 0, "a purge during a sweep that keeps the volume: its objects go");
+      await r.later(3 * DAY + 4_201_000, x);
+      ok((await r.reg.testAlarm(), await r.purge()) === 0, "and it is done past the last upload");
+    }
+
+    // sharing's record of a deleted account: its purge waits for the volumes, and its shares and remotes don't
+    {
+      const { db, account, scheduled, statusOf } = await sharing(h), a = await account(B, registry), x = await a.r.make(), rid = await a.deletion("pending");
+      await x.commit();
+      // (its own "delete my shared data", waiting only for its files' prefix, finishes in the same run)
+      await db.prepare("INSERT INTO purges (request_id, account_hash, account_id, kind, status, created) VALUES ('self-1', ?1, ?2, 'self', 'files', 1)").bind(a.owner, B).run();
+      await db.prepare("INSERT INTO r2_deletes (key, prefix, account_id, purge, created) VALUES ('t/none-of-these/', 1, ?1, 'self-1', 1)").bind(B).run();
+      await scheduled();
+      ok(await statusOf("self-1") === "done", "an earlier deletion of its shared data finishes: " + await statusOf("self-1"));
+      ok(await statusOf(rid) === "files" && await there(x) === 0, "a deleted account's purge: its volumes' objects gone, and it waits for them to be done: " + await statusOf(rid));
+      ok(JSON.stringify(await a.kept()) === '{"collections":0,"remotes":0}', "its shares and remotes went in that first run: " + JSON.stringify(await a.kept()));
+      await scheduled();
+      ok(await statusOf(rid) === "files", "another run: still waiting: " + await statusOf(rid));
+      await a.r.later(4_201_000, x);
+      await scheduled();
+      ok(await statusOf(rid) === "done" && !Object.keys(await a.r.states()).length, "past the last upload, one run finishes it: " + await statusOf(rid));
+    }
+    // one that had got to its files before the volumes' part existed (an upload of its still counted)
+    {
+      const { db, account, scheduled, statusOf } = await sharing(h), a = await account("c1c1c1c1-0003-4c1c-8c1c-c1c1c1c1c103", registry), x = await a.r.make(), rid = await a.deletion("files");
+      await x.commit();
+      ok((await a.r.claim(x)).ok?.vid === x.vid, "(a claimed volume)");
+      await db.prepare("INSERT INTO r2_deletes (key, prefix, account_id, purge, created) VALUES (?1, 1, ?2, ?3, 1)").bind(`a/${a.owner}/`, a.id, rid).run();
+      await db.prepare("INSERT INTO reservations (id, account_id, bytes, key, expires) VALUES ('res-up', ?1, 1, 'res-up', ?2)").bind(a.id, Math.floor(Date.now() / 1000) + 3600).run();
+      await scheduled();
+      ok(await statusOf(rid) === "files" && await there(x) === 4, "(held by the upload)");
+      await db.prepare("DELETE FROM reservations WHERE id = 'res-up'").run();
+      await scheduled();
+      ok(await statusOf(rid) === "files" && await there(x) === 0 && await a.r.own() === null, "a deletion already at its files deletes the volumes before it is done: " + await statusOf(rid));
+      await scheduled();
+      ok(await statusOf(rid) === "files", "and waits: " + await statusOf(rid));
+      await a.r.later(4_201_000, x);
+      await scheduled();
+      ok(await statusOf(rid) === "done" && !Object.keys(await a.r.states()).length, "then it is done: " + await statusOf(rid));
+    }
+    // the volumes' part failing: nothing else waits for it, and the deletion isn't done
+    {
+      const { account, scheduled, statusOf } = await sharing(h), a = await account("c1c1c1c1-0004-4c1c-8c1c-c1c1c1c1c104", registry), x = await a.r.make(), rid = await a.deletion("pending");
+      await a.r.reg.testFailPurge({ on: true });
+      for (let i = 0; i < 2; i++) await scheduled();
+      ok(await statusOf(rid) === "files" && await there(x) === 2 && JSON.stringify(await a.kept()) === '{"collections":0,"remotes":0}', "the volumes' purge failing: shares and remotes go, and the deletion isn't done: " + await statusOf(rid));
+      await a.r.reg.testFailPurge({ on: false });
+      await scheduled();
+      await a.r.later(4_201_000, x);
+      await scheduled();
+      ok(await statusOf(rid) === "done" && await there(x) === 0, "once it answers: done: " + await statusOf(rid));
+    }
+    // held by an upload still running, and then with no volumes' part registered (an entry that never imported it)
+    {
+      const { db, account, scheduled, statusOf } = await sharing(h), a = await account("c1c1c1c1-0006-4c1c-8c1c-c1c1c1c1c106", registry), x = await a.r.make(), rid = await a.deletion("pending");
+      await db.prepare("INSERT INTO reservations (id, account_id, bytes, key, expires) VALUES ('res-6', ?1, 1, 'res-6', ?2)").bind(a.id, Math.floor(Date.now() / 1000) + 3600).run();
+      await scheduled();
+      ok(await statusOf(rid) === "files" && await there(x) === 0, "an upload still running doesn't put off the volumes' deletion");
+      await a.r.later(4_201_000, x);
+      await db.prepare("DELETE FROM reservations WHERE id = 'res-6'").run();
+      await h.fetchAt(h.url, "/__test/purge-hook?mode=off");
+      await scheduled();
+      ok(await statusOf(rid) === "files", "no volumes' part registered: the deletion isn't done: " + await statusOf(rid));
+      await h.fetchAt(h.url, "/__test/purge-hook?mode=on");
+      await scheduled();
+      ok(await statusOf(rid) === "done" && !Object.keys(await a.r.states()).length, "registered again: done: " + await statusOf(rid));
+    }
+    // a person deleting only their shared data keeps their volumes
+    {
+      const { db, account, scheduled, statusOf } = await sharing(h), a = await account("c1c1c1c1-0005-4c1c-8c1c-c1c1c1c1c105", registry), x = await a.r.make();
+      await db.prepare("INSERT INTO purges (request_id, account_hash, account_id, kind, status, created) VALUES ('self-2', ?1, ?2, 'self', 'pending', 1)").bind(a.owner, a.id).run();
+      await scheduled();
+      ok(await statusOf("self-2") === "done" && await there(x) === 2 && (await a.r.claim(x)).ok?.vid === x.vid, "deleting only one's shared data leaves the volumes, and they can still be claimed: " + await statusOf("self-2"));
+    }
+    // a registry from before there were jobs whose first call is anything at all: the others get their alarm
+    for (const [name, first] of [["a claim", (r, x) => r.claim(x)], ["the list", (r) => r.states()], ["a create that finished", (r, x) => r.reg.volumeLive({ owner: r.owner, vid: x.vid })], ["a create refused", (r) => r.reg.volumeRefused({ owner: r.owner, vid: "z".repeat(26) })]]) {
+      const r = registry("acct-first " + name), x = await r.make(), y = await r.make();
+      await r.reg.testDropTables({ tables: ["jobs"] });
+      await r.later(3 * DAY, x, y);
+      await first(r, x);
+      ok(await r.reg.testAlarmAt() !== null, `${name} first: the alarm is set`);
+      for (let i = 0; i < 100 && await there(y); i++) await new Promise((f) => setTimeout(f, 100));
+      ok(await there(y) === 0 && await there(x) === (name === "a claim" ? 2 : 0), `${name} first: the empty volume is swept by the alarm itself${name === "a claim" ? ", the claimed one kept" : ""}`);
+    }
+
+    // the registry's one alarm is for its deletes and for the account's feeds: whichever comes first, and then the other
+    const near = (at, then) => at !== null && Math.abs(at - then) < 60_000;
+    // a feed's end while a delete is still to come
+    {
+      const r = registry("acct-f1"), x = await r.make(), f = await feedOf(h, r.owner, 2500);
+      ok(f.status === 101 && await r.reg.testAlarmAt() === f.end, "a volume to look at in a day, and a feed that ends before: the alarm is for the feed: " + (await r.reg.testAlarmAt() - f.end));
+      ok(await until(() => f.closed !== null) && f.closed === 4411 && Date.now() >= f.end, "the feed is closed at its end, by the alarm itself: " + f.closed);
+      ok(await until(async () => near(await r.reg.testAlarmAt(), Date.now() + DAY)) && await there(x) === 2, "and the alarm is for the volume again, a day on: " + (await r.reg.testAlarmAt() - Date.now()));
+      await r.later(3 * DAY, x);
+      ok(await r.reg.testAlarm() === null && await there(x) === 0, "which is swept then");
+    }
+    // a delete while a feed is open
+    {
+      const r = registry("acct-f2"), f = await feedOf(h, r.owner, 5 * DAY), g = await feedOf(h, r.owner, 6 * DAY), x = await r.make();
+      ok(near(await r.reg.testAlarmAt(), Date.now() + DAY), "a feed that ends in five days, and a volume to look at in one: the alarm is for the volume");
+      await r.later(3 * DAY, x);
+      ok(await r.reg.testAlarm() === f.end && await there(x) === 0 && f.closed === null && g.closed === null, "the volume is swept, both feeds stay open, and the alarm is for the first of them to end");
+    }
+    // both at the same time
+    {
+      const r = registry("acct-f3"), x = await r.make(), f = await feedOf(h, r.owner, 1500), g = await feedOf(h, r.owner, DAY);
+      await r.later(3 * DAY, x);
+      await x.v.testHold({ name: "sweep" });
+      ok(await until(() => f.closed !== null) && await there(x) === 2, "both due at one alarm: the feed is closed first, not kept waiting for the volume");
+      await x.v.testOpen({ name: "sweep" });
+      ok(await until(async () => !(await there(x))) && await until(async () => await r.reg.testAlarmAt() === g.end) && g.closed === null, "the volume is swept, and the next alarm is for the other feed");
+    }
+    // a feed whose end comes while the deletes are under way
+    {
+      const r = registry("acct-f4"), x = await r.make({ row: false });
+      await r.later(3 * DAY, x);
+      await x.v.testHold({ name: "sweep" });
+      const f = await feedOf(h, r.owner, 1500);
+      await r.reg.volumeIntent({ owner: r.owner, vid: x.vid });
+      await x.v.testReached();
+      await until(() => Date.now() > f.end + 300);
+      await x.v.testOpen({ name: "sweep" });
+      ok(await until(() => f.closed !== null) && f.closed === 4411 && await until(async () => !(await there(x))), "a feed whose end comes while a volume is being swept: closed as that is done: " + f.closed);
+    }
+    // a deleted volume: a browser that connects hears of it no more
+    {
+      const r = registry("acct-f5"), x = await r.make(), f = await feedOf(h, r.owner, DAY);
+      await x.commit();
+      const told = await until(() => f.told.length === 2), next = await feedOf(h, r.owner, DAY + 1);
+      ok(told && f.told[1].vid === x.vid && next.told[0].volumes.length === 1, "(a commit is told, and the next browser hears where the volume is): " + JSON.stringify([f, next]));
+      await r.purge();
+      await r.later(4_201_000, x);
+      ok(await r.purge() === 0 && JSON.stringify((await feedOf(h, r.owner, DAY + 2)).told) === '[{"t":"hello","volumes":[]}]', "an account's purge finishes with a feed open, and nothing is said of its volumes after");
+    }
+  }
+
   // ---- the proxied PUT has a deadline: a body that stalls is dropped, and nothing is stored
   {
     const cookie = await h.signIn(A), site = { cookie, origin: h.url };
@@ -360,6 +709,31 @@ try {
   }
 } finally {
   await h.stop();
+}
+
+// ---- without CLOUD_DELETES: the registry asks no volume to delete anything, and a purge doesn't pass
+{
+  const h = await startCloud({ accounts: [A], cloud: true, bindings: R2, outbound: async () => { throw new Error("nothing may be sent"); } });
+  try {
+    const ns = await h.mf.getDurableObjectNamespace("SYNC_VOLUME", "sync"), v = ns.get(ns.idFromName("vol:" + V1)), owner = "acct-a", reg = ns.get(ns.idFromName("own:" + owner));
+    await reg.volumeIntent({ owner, vid: V1 });
+    await v.create({ owner, device: "dev", vid: V1, sealed_meta: "m", config: b64("config"), key_commitment: "kc" });
+    for (const o of [v, reg]) await o.testAhead({ ms: 3 * DAY });
+    const next = await reg.testAlarm();
+    ok("ok" in (await v.push({ owner, device: "dev", base_generation: 0 })) && (await reg.volumeRows({ owner })).length === 1, "deletes off: an old empty volume stays, and works");
+    ok(next - Date.now() > DAY - 60_000, "looked at again a day later: " + (next - Date.now()));
+    const f = await feedOf(h, owner, 1500);
+    ok(f.status === 101 && await until(() => f.closed !== null) && f.closed === 4411 && await until(async () => await reg.testAlarmAt() > Date.now() + DAY - 60_000), "a feed is closed at its end all the same, and the volume looked at a day later: " + f.closed);
+    ok((await reg.purgeVolumes({ owner })).left === 1 && "ok" in (await v.head({ owner })), "a purge says one is left, and deletes nothing");
+    // (sharing's part of an account's deletion doesn't wait for that: its shares and remotes go)
+    const { account, scheduled, statusOf } = await sharing(h), gone = await account(A), rid = await gone.deletion("pending"), its = ns.get(ns.idFromName("own:" + gone.owner)), vid = "w".repeat(26);
+    await its.volumeIntent({ owner: gone.owner, vid });
+    await ns.get(ns.idFromName("vol:" + vid)).create({ owner: gone.owner, device: "dev", vid, sealed_meta: "m", config: b64("config"), key_commitment: "kc" });
+    for (let i = 0; i < 2; i++) await scheduled();
+    ok(await statusOf(rid) === "files" && JSON.stringify(await gone.kept()) === '{"collections":0,"remotes":0}' && "ok" in (await ns.get(ns.idFromName("vol:" + vid)).head({ owner: gone.owner })), "deletes off: a deleted account's shares and remotes go, its volume stays, and its deletion isn't done: " + await statusOf(rid));
+  } finally {
+    await h.stop();
+  }
 }
 
 // ---- without R2's values: nothing is decided or deleted

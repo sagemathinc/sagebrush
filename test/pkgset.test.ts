@@ -75,6 +75,12 @@ test("a set is admitted only from the exact bytes its id names", () => {
   refused(() => P.admitIndex(s.S, flipped, BUILD, reserved), /not the one its id names/);
 });
 
+test("a package at this engine's own Core API level is admitted", () => {
+  // (admission compares against CORE_API_LEVEL itself, not a lower constant)
+  const s = makeSet([{ ...hello, level: P.CORE_API_LEVEL }]);
+  assert.ok(P.admitIndex(s.S, s.index, BUILD, reserved).modules.has("hello"));
+});
+
 test("strict JSON: duplicate keys, prototype keys, depth and trailing text are refused", () => {
   refused(() => P.strictJson('{"a":1,"a":2}'), /duplicate key/);
   refused(() => P.strictJson('{"__proto__":{}}'), /forbidden key/);
@@ -321,6 +327,15 @@ test("importlib.metadata.version answers for the set's distributions (normalized
 test("an optional package imports after sys.path, the library and bundled packages; its submodules too", async () => {
   const s = makeSet([hello]);
   assert.equal(await run("import hello, hello.sub\nprint(hello.GREETING, hello.sub.X, hello.__file__.startswith('/$pyjs/optional/'))", s), "hi 2 True\n");
+});
+
+test("an admitted level-107 package can show two positional values", async () => {
+  const s = makeSet([{
+    ...hello, level: 107,
+    files: { ...hello.files, "py/hello/__init__.py": "from sage_plot import show\nshow(1, 2)\n" },
+  }]);
+  const code = "import builtins\nbuiltins.__pyjs_display__ = lambda value: print(repr(value))\nimport hello";
+  assert.equal(await run(code, s), "1 2\n");
 });
 
 test("while a grading allowance is armed, pandas doesn't import, itself or through a package that requires it; other packages do, and without the allowance pandas does", async () => {

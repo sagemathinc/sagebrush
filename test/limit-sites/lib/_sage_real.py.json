@@ -49,6 +49,67 @@
   "owner": "real/complex arithmetic",
   "row": "inv-17"
  },
+ "lib/_sage_real.py :: RealIntervalField_.has_coerce_map_from :: ....: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "coercion model",
+  "reason": "a doctest catching the refusal above: no cap"
+ },
+ "lib/_sage_real.py :: RealIntervalField_.has_coerce_map_from :: raise NotImplementedError(\"whether %s coerces into %s is not known in sagebrush yet\" % (S, self)) #0": {
+  "class": "coverage",
+  "owner": "coercion model",
+  "reason": "coercion into a real interval field from a parent no sound rule decides: refused, never guessed (migration M3)"
+ },
+ "lib/_sage_real.py :: RealIntervalField_.has_coerce_map_from :: raise NotImplementedError(\"whether %s coerces into %s is not known in sagebrush yet\" % (S, self)) #1": {
+  "class": "coverage",
+  "owner": "coercion model",
+  "reason": "a number field into a real interval field: Sage's rule differs from RR's and the elements need a certified enclosure; refused, never guessed (migrations M3/M4)"
+ },
+ "lib/_sage_real.py :: RealIntervalField_.has_coerce_map_from :: rules don't decide is refused (NotImplementedError), never guessed. #0": {
+  "class": "none",
+  "owner": "coercion model",
+  "reason": "documentation of the refusal above: no cap"
+ },
+ "lib/_sage_real.py :: RealIntervalField_.__contains__ :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "real/complex arithmetic",
+  "reason": "a symbolic value with no enclosure (I, x) is in no interval field; no size decides it"
+ },
+ "lib/_sage_real.py :: RealIntervalField_.__contains__ :: return False # (a number of a limited precision has no canonical interval) #0": {
+  "class": "none",
+  "owner": "ordinary error or text",
+  "reason": "names a mathematical precondition or describes a value; refuses no size"
+ },
+ "lib/_sage_real.py :: RealIntervalElement._exp_point :: if need > limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "sage",
+  "reason": "The estimated working allocation is checked against a share of the available heap."
+ },
+ "lib/_sage_real.py :: RealIntervalElement._exp_point :: limit = heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "sage",
+  "reason": "The estimated working allocation is checked against a share of the available heap."
+ },
+ "lib/_sage_real.py :: RealIntervalElement._exp_point :: raise memory_guard(\"Enclosing an exponential\", need, limit, \"one interval computation\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "sage",
+  "reason": "The estimated working allocation is checked against a share of the available heap."
+ },
  "lib/_sage_real.py :: RealNumberMP.__float__ :: r = float(\"inf\") if mode != \"Z\" else _sys.float_info.max #0": {
   "class": "none",
   "owner": "real/complex arithmetic",
@@ -263,5 +324,15 @@
   "class": "coverage",
   "owner": "sage kernel",
   "reason": "fail-closed Ziv check: a value whose correct rounding is not decided after _ZIV_CHECK_TRIES doublings of the working precision is refused, never guessed; not a resource cap"
+ },
+ "lib/_sage_real.py :: _ev :: raise NotImplementedError(\"bessel_I needs an integer order and a finite real argument\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Unsupported argument domains for symbolic constructors or fraction fields, or an unavailable numerical backend."
+ },
+ "lib/_sage_real.py :: _ev :: raise NotImplementedError(\"bessel_I numerical evaluation needs mpmath\") from None #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Unsupported argument domains for symbolic constructors or fraction fields, or an unavailable numerical backend."
  }
 }

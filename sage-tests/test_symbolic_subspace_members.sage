@@ -12,3 +12,13 @@ print((w/2).parent() == QQ^2, (w/2).parent() != QQ^2, (w*(1/3)).parent() == QQ^2
 print(QQ^2 == (w/2).parent())
 v = matrix(QQ, [[1, 2]]).right_kernel().basis()[0]
 print((matrix(QQ, [[1, 1], [0, 1]])*v).parent() == QQ^2, (v/2).parent() == QQ^2, (v/2).parent() == matrix(QQ, [[1, 2]]).right_kernel())
+# a matrix and a vector have no sum: the zero vector was taken for the scalar 0 (M + v was M)
+def refused(f):
+    try:
+        return f()
+    except TypeError:
+        return 'TypeError'
+for R in (ZZ, QQ, SR, GF(7), RDF):
+    M = matrix(R, [[1, 2], [3, 4]])
+    for v in (vector(R, [0, 0]), vector(R, [1, 2]), (QQ^2).zero(), M.row_space().zero() if R in (ZZ, QQ) else vector(ZZ, [0, 0])):
+        print([refused(f) for f in (lambda: M + v, lambda: v + M, lambda: M - v, lambda: v - M)], M == v, v == 0)

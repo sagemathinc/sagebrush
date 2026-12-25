@@ -387,6 +387,22 @@
    "pr": 15224
   },
   {
+   "name": "tempfile.NamedTemporaryFile",
+   "kind": true,
+   "old": "(class)",
+   "new": "(function)",
+   "reason": "CPython 3.14.10's NamedTemporaryFile is a function that returns a _TemporaryFileWrapper; tempfile is now CPython's own module. The same calls work, with the same parameters; the class was Sagebrush's stand-in, and isinstance(f, tempfile.NamedTemporaryFile) is a TypeError in CPython.",
+   "pr": 23240
+  },
+  {
+   "name": "tempfile.NamedTemporaryFile.close",
+   "old": "(function)",
+   "new": "(absent)",
+   "upstream": "CPython 3.14.10",
+   "reason": "Never there upstream: NamedTemporaryFile is a function in CPython. The object it returns has close(), as before.",
+   "pr": 23240
+  },
+  {
    "name": "scipy.integrate.OdeSolver.fun",
    "old": "(function)",
    "new": "(absent)",
@@ -473,6 +489,27 @@
    "upstream": "SciPy 1.18.1",
    "reason": "Sagebrush's own addition, not an upstream removal: SciPy's solver classes have no such attribute (1.18.1): each solver sets its own y_old in __init__. As a class member it hid the y_old property of a class later in the inheritance order.",
    "pr": 22474
+  },
+  {
+   "name": "matplotlib.pyplot.Axes.grid",
+   "old": "(self, visible=, **kw=)",
+   "new": "(self, visible=, which=, axis=, **kw=)",
+   "reason": "Matplotlib's own grid signature (3.11.1): which and axis are its second and third parameters; both were in **kw and ignored.",
+   "pr": 22970
+  },
+  {
+   "name": "matplotlib.axes.Axes.grid",
+   "old": "(self, visible=, **kw=)",
+   "new": "(self, visible=, which=, axis=, **kw=)",
+   "reason": "Matplotlib's own grid signature (3.11.1): which and axis are its second and third parameters; both were in **kw and ignored.",
+   "pr": 22970
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes.grid",
+   "old": "(self, visible=, **kw=)",
+   "new": "(self, visible=, which=, axis=, **kw=)",
+   "reason": "Matplotlib's own grid signature (3.11.1): which and axis are its second and third parameters; both were in **kw and ignored.",
+   "pr": 22970
   },
   {
    "name": "matplotlib.pyplot.Axes.text",
@@ -855,9 +892,72 @@
   {
    "name": "sage_all.Graph.minimum_outdegree_orientation",
    "old": "(self, use_edge_labels=, solver=, verbose=, **kwds=)",
-   "new": "(self, by_weight=, weight_function=, check_weight=, solver=, verbose=, use_edge_labels=, **kwds=)",
-   "reason": "Sage 10.10's order of arguments, probed: minimum_outdegree_orientation(True, lambda e: 1) takes the function as the weight function, which was silently read as the solver. use_edge_labels stays as a keyword.",
-   "pr": 22914
+   "new": "(*args=, **kwds=)",
+   "reason": "Sage 10.10's own signature (by_weight, weight_function, check_weight, solver, verbose, integrality_tolerance), behind a wrapper that takes use_edge_labels as the old name of by_weight, as Sage does",
+   "pr": 22961
+  },
+  {
+   "name": "sage_all.Factorization.append",
+   "old": "(function)",
+   "new": "(absent)",
+   "upstream": "SageMath 10.10",
+   "reason": "Sage's factorizations have no list.append: factor(6).append raises AttributeError in Sage 10.10. They are immutable and hashable there, and are here since this change, so the inherited list method that could change one in place is gone; list(F).append still works.",
+   "pr": 22995
+  },
+  {
+   "name": "sage_all.Factorization.clear",
+   "old": "(function)",
+   "new": "(absent)",
+   "upstream": "SageMath 10.10",
+   "reason": "Sage's factorizations have no list.clear: factor(6).clear raises AttributeError in Sage 10.10. They are immutable and hashable there, and are here since this change, so the inherited list method that could change one in place is gone; list(F).clear still works.",
+   "pr": 22995
+  },
+  {
+   "name": "sage_all.Factorization.extend",
+   "old": "(function)",
+   "new": "(absent)",
+   "upstream": "SageMath 10.10",
+   "reason": "Sage's factorizations have no list.extend: factor(6).extend raises AttributeError in Sage 10.10. They are immutable and hashable there, and are here since this change, so the inherited list method that could change one in place is gone; list(F).extend still works.",
+   "pr": 22995
+  },
+  {
+   "name": "sage_all.Factorization.insert",
+   "old": "(function)",
+   "new": "(absent)",
+   "upstream": "SageMath 10.10",
+   "reason": "Sage's factorizations have no list.insert: factor(6).insert raises AttributeError in Sage 10.10. They are immutable and hashable there, and are here since this change, so the inherited list method that could change one in place is gone; list(F).insert still works.",
+   "pr": 22995
+  },
+  {
+   "name": "sage_all.Factorization.pop",
+   "old": "(function)",
+   "new": "(absent)",
+   "upstream": "SageMath 10.10",
+   "reason": "Sage's factorizations have no list.pop: factor(6).pop raises AttributeError in Sage 10.10. They are immutable and hashable there, and are here since this change, so the inherited list method that could change one in place is gone; list(F).pop still works.",
+   "pr": 22995
+  },
+  {
+   "name": "sage_all.Factorization.remove",
+   "old": "(function)",
+   "new": "(absent)",
+   "upstream": "SageMath 10.10",
+   "reason": "Sage's factorizations have no list.remove: factor(6).remove raises AttributeError in Sage 10.10. They are immutable and hashable there, and are here since this change, so the inherited list method that could change one in place is gone; list(F).remove still works.",
+   "pr": 22995
+  },
+  {
+   "name": "sage_all.Factorization.reverse",
+   "old": "(function)",
+   "new": "(absent)",
+   "upstream": "SageMath 10.10",
+   "reason": "Sage's factorizations have no list.reverse: factor(6).reverse raises AttributeError in Sage 10.10. They are immutable and hashable there, and are here since this change, so the inherited list method that could change one in place is gone; list(F).reverse still works.",
+   "pr": 22995
+  },
+  {
+   "name": "sage_all.QuadraticField",
+   "old": "(D, name=, names=, **kwds=)",
+   "new": "(D, name=, names=, embedding=, **kwds=)",
+   "reason": "Sage's own parameter embedding of QuadraticField (10.10): a value near the wanted root, or None for no embedding. The recorded signature took embedding= in **kwds and ignored it, so QuadraticField(5, embedding=None) gave the embedded field.",
+   "pr": 22995
   },
   {
    "name": "matplotlib.gridspec.GridSpec.subplots",
@@ -916,12 +1016,75 @@
    "pr": 22848
   },
   {
+   "name": "sage_all.DiGraph.copy",
+   "old": "(self, immutable=)",
+   "new": "(self, weighted=, data_structure=, sparse=, immutable=, hash_labels=)",
+   "reason": "Sage 10.10's own signature",
+   "pr": 22961
+  },
+  {
+   "name": "sage_all.DiGraph.edge_iterator",
+   "old": "(self, vertices=, labels=, sort=, key=, sort_vertices=)",
+   "new": "(self, vertices=, labels=, ignore_direction=, sort_vertices=)",
+   "reason": "Sage 10.10's own signature",
+   "pr": 22961
+  },
+  {
+   "name": "sage_all.DiGraph.edges",
+   "old": "(self, vertices=, labels=, sort=, key=, sort_vertices=)",
+   "new": "(self, vertices=, labels=, sort=, key=, ignore_direction=, sort_vertices=)",
+   "reason": "Sage 10.10's own signature",
+   "pr": 22961
+  },
+  {
+   "name": "sage_all.Graph.copy",
+   "old": "(self, immutable=)",
+   "new": "(self, weighted=, data_structure=, sparse=, immutable=, hash_labels=)",
+   "reason": "Sage 10.10's own signature",
+   "pr": 22961
+  },
+  {
+   "name": "sage_all.Graph.edge_iterator",
+   "old": "(self, vertices=, labels=, sort=, key=, sort_vertices=)",
+   "new": "(self, vertices=, labels=, ignore_direction=, sort_vertices=)",
+   "reason": "Sage 10.10's own signature",
+   "pr": 22961
+  },
+  {
+   "name": "sage_all.Graph.edges",
+   "old": "(self, vertices=, labels=, sort=, key=, sort_vertices=)",
+   "new": "(self, vertices=, labels=, sort=, key=, ignore_direction=, sort_vertices=)",
+   "reason": "Sage 10.10's own signature",
+   "pr": 22961
+  },
+  {
    "name": "numpy.vectorize",
    "kind": true,
    "old": "(function)",
    "new": "(class)",
    "reason": "NumPy's vectorize is a class (NumPy 2.5.1), with the signature (pyfunc=, otypes=, doc=, excluded=, cache=, signature=) and the attributes pyfunc, otypes, excluded, signature and cache. The recorded function ignored excluded and signature, so a call that gave them had a wrong answer. Calls with pyfunc and otypes, by place or by keyword, keep their meaning.",
    "pr": 23785
+  },
+  {
+   "name": "sage_all.srange",
+   "old": "(start, stop=, step=)",
+   "new": "(start, end=, step=, universe=, *, coerce=, include_endpoint=, endpoint_tolerance=)",
+   "reason": "Sage 10.10's own signature, probed: srange(1, end=4) is 1, 2, 3 and srange(1, stop=4) is a TypeError there, so a call by keyword stop= was never Sage code. By position nothing changes.",
+   "pr": 23647
+  },
+  {
+   "name": "sage_all.xsrange",
+   "old": "(start, stop=, step=)",
+   "new": "(start, end=, step=, universe=, *, coerce=, include_endpoint=, endpoint_tolerance=)",
+   "reason": "Sage 10.10's own signature, probed: xsrange(1, end=4) is 1, 2, 3 and xsrange(1, stop=4) is a TypeError there, so a call by keyword stop= was never Sage code. By position nothing changes.",
+   "pr": 23647
+  },
+  {
+   "name": "scipy.linalg.eigvals",
+   "old": "(a, b=, overwrite_a=, check_finite=, homogeneous_eigvals=)",
+   "new": "(a, b=, overwrite_a=, overwrite_b=, check_finite=, homogeneous_eigvals=)",
+   "reason": "SciPy 1.18.1's own signature: overwrite_b is its fourth parameter. The recorded one left it out, so check_finite was read from the fourth place, where SciPy reads overwrite_b. By keyword nothing changes.",
+   "pr": 19780
   }
  ]
 }

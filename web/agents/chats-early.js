@@ -28,6 +28,17 @@
     try {
       req = indexedDB.open("sagebrush-agents-chats", 1);
     } catch { return end(null); }
+    // (kept from waiting for good behind a page that was left with this open unanswered: board/idb-open.ts's knocking, which
+    // this script, no module, can't import; thread-store.ts, which gives up on its own open in 4 s, uses it)
+    try {
+      const r = req, c = new BroadcastChannel("sagebrush-idb-open:sagebrush-agents-chats");
+      const timer = setInterval(() => c.postMessage(0), 100), quiet = setTimeout(() => clearInterval(timer), 3950);
+      for (const type of ["blocked", "upgradeneeded", "success", "error"]) r.addEventListener(type, () => {
+        clearInterval(timer);
+        clearTimeout(quiet);
+        if (type === "success" || type === "error") c.close();
+      });
+    } catch {}
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains("threads")) db.createObjectStore("threads", { keyPath: "id" });

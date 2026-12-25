@@ -92,6 +92,7 @@ process.env.STUB_LOG = join(home, "stub.log");
   // (upgrades, from a paired device: the status, and an upgrade refused when the host isn't under a service)
   const hs = await client.call("host.status", {});
   ok(hs.result?.version === "0.1.0-dev" && hs.result?.service === false && hs.result?.installed === false, "host.status: the version, not under a service, not installed", hs);
+  ok(hs.result?.turns === 0 && (await client.call("host.check", {})).result?.version === "0.1.0-dev", "…how many turns run; host.check answers the same, at once", hs);
   const hu = await client.call("host.upgrade", { when: "now" });
   ok(hu.result?.ok === false && /service/.test(hu.result?.error), "host.upgrade not under a service: refused, saying why", hu);
   ok((await client.call("host.upgrade", { when: "soon" })).error?.code === -32602, "host.upgrade: when is idle or now");
@@ -155,9 +156,9 @@ process.env.STUB_LOG = join(home, "stub.log");
   const o = H2.chats.create("claude", "old"), O = H2.chats.get(o.id);
   H2.chats.send(o.id, { id: "o1", text: "hello" });
   ok(await until(() => finished(O).length === 1), "(a turn with only an old Claude Code on the PATH)");
-  const err = O.after(0, 1e9).find((e) => e.params.event?.type === "turn_error")?.params.event.message ?? "";
+  const said = O.after(0, 1e9).find((e) => e.params.event?.type === "model_prep" && e.params.event.state === "failed")?.params.event.text ?? "";
   const runsAfter = readFileSync(process.env.STUB_LOG, "utf8").split("\n").filter((l) => l.includes('"argv":["-p"')).length;
-  ok(/isn't installed|older than 2\.1\.354/.test(err) && runsAfter === runsBefore, "only an old Claude Code on the PATH: never run; the turn says so (and the pinned one is installed)", err);
+  ok(said === "Couldn't install Claude Code: there's none for this kind of host (none-none)" && runsAfter === runsBefore, "only an old Claude Code on the PATH: never run; the pinned one is needed, and the turn says that there's none for this kind of host", said);
   H2.stop();
   // (a start that fails after the tool endpoint is up: nothing is left listening, and the process can exit)
   const sdir = join(home, "r1-fail");

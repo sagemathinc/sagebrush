@@ -2991,7 +2991,8 @@ function embed() {
     if (!again) ui.space.innerHTML = `<option selected>${esc(name)}</option>`;
     current = name;
     load(name, m.space, again, { write: Number.isSafeInteger(m.revision) ? hostWriter(m.revision) : undefined }).then(async () => {
-      if (!again && typeof m.selected === "string") setTimeout(() => window.space3d.select(m.selected), 300);
+      // (the file's selection, unless the person has selected an object meanwhile: theirs is the later)
+      if (!again && typeof m.selected === "string") setTimeout(() => { if (selected === null) window.space3d.select(m.selected); }, 300);
       // (enter: a file of the tree whose room is entered at once, the first time the space is sent (a notebook's
       //  Open in 3D); Back then leads out to its folder)
       if (!again && typeof m.enter === "string") {
@@ -3035,7 +3036,7 @@ async function start() {
   // (#sel=ID: that object selected, as an agent or a link left it)
   const wantSel = /#sel=([^&]+)/.exec(location.hash)?.[1];
   await open(own ?? want, !!own);
-  if (wantSel) setTimeout(() => window.space3d.select(decodeURIComponent(wantSel)), 300);
+  if (wantSel) setTimeout(() => { if (selected === null) window.space3d.select(decodeURIComponent(wantSel)); }, 300);
 }
 function fail(e) { ui.status.textContent = "couldn't load: " + (e?.message ?? e); }
 start().catch(fail);

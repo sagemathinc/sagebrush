@@ -54,6 +54,11 @@
   "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: a colon range with an infinite end point, as MATLAB refuses it with this message; the census matches 'Maximum' in MATLAB's text"
  },
+ "lib/_matlab.py :: _complex_fallback.g :: except (TypeError, ValueError, NotImplementedError, OverflowError) as e: #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the census matches max in the names of the exceptions caught"
+ },
  "lib/_matlab.py :: _cum :: elif name in (\"cummax\", \"cummin\"): #0": {
   "class": "none",
   "owner": "MATLAB front end",

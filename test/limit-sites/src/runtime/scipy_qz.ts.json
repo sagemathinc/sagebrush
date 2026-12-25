@@ -1,0 +1,32 @@
+{
+ "src/runtime/scipy_qz.ts :: h :: const maxit = 30 * (ihi - ilo + 1); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "LAPACK's bound on QZ sweeps, 30 for each row of the window. Past it the iteration has failed to converge, which scipy.linalg reports as SciPy does; it doesn't limit the size of the problem."
+ },
+ "src/runtime/scipy_qz.ts :: h :: else eshift += 1 / (SAFMIN * maxit); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "LAPACK's bound on QZ sweeps, 30 for each row of the window. Past it the iteration has failed to converge, which scipy.linalg reports as SciPy does; it doesn't limit the size of the problem."
+ },
+ "src/runtime/scipy_qz.ts :: h :: else if (maxit * SAFMIN * abs(H[l - 1]) < abs(T[k])) eshift = H[l - 1] / T[k]; #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "LAPACK's bound on QZ sweeps, 30 for each row of the window. Past it the iteration has failed to converge, which scipy.linalg reports as SciPy does; it doesn't limit the size of the problem."
+ },
+ "src/runtime/scipy_qz.ts :: h :: for (let step = 0; step < maxit && last >= ilo; step++) { #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "LAPACK's bound on QZ sweeps, 30 for each row of the window. Past it the iteration has failed to converge, which scipy.linalg reports as SciPy does; it doesn't limit the size of the problem."
+ },
+ "src/runtime/scipy_qz.ts :: head :: const maxit = 30 * (ihi - ilo + 1); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "LAPACK's bound on QZ sweeps, 30 for each row of the window. Past it the iteration has failed to converge, which scipy.linalg reports as SciPy does; it doesn't limit the size of the problem."
+ },
+ "src/runtime/scipy_qz.ts :: head :: for (let step = 0; step < maxit && last >= ilo; step++) { #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "LAPACK's bound on QZ sweeps, 30 for each row of the window. Past it the iteration has failed to converge, which scipy.linalg reports as SciPy does; it doesn't limit the size of the problem."
+ }
+}
