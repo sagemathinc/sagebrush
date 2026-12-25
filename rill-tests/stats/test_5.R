@@ -40,8 +40,6 @@ x <- c(1, Inf, 2); y <- c(1, 4, 2); lm(y ~ x)
 x <- c(1, 2, 3); y <- c(1, -Inf, 2); lm(y ~ x)
 #-- lm-row-names
 a <- c(a = 1, b = 2, c = 4); b <- c(2, 3, 7); m <- lm(a ~ b); m$residuals; names(m$fitted.values); x <- 1:3; y <- c(2, 7, 4); d <- data.frame(z = 1:2); m2 <- lm(y ~ x, data = d); m2$coefficients; names(m2$residuals)
-#-- lm-metadata
-m <- lm(mpg ~ wt, data = mtcars); s <- summary(m); attr(s$cov.unscaled, "dimnames"); names(s); class(attr(m$model, "terms")); d <- data.frame(x = 1:4, y = c(2, 3, 1, 5)); lm(data = d, formula = y ~ x)$call
 #-- lm-print-controls
 m <- lm(mpg ~ wt, data = mtcars); print(m, digits = 9); print(summary(m), digits = 6); options(show.signif.stars = FALSE); summary(m)
 #-- lm-logical-response

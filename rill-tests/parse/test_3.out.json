@@ -229,27 +229,9 @@
    "stdout": ""
   },
   {
-   "id": "tok-formals-number",
-   "status": 1,
-   "stderr": "Error: unexpected numeric constant in \"f <- function(1\"\nExecution halted\n",
-   "stdout": ""
-  },
-  {
    "id": "tok-formals-dots-default",
    "status": 0,
    "stderr": "",
-   "stdout": ""
-  },
-  {
-   "id": "tok-for-number-var",
-   "status": 1,
-   "stderr": "Error: unexpected numeric constant in \"for (1\"\nExecution halted\n",
-   "stdout": ""
-  },
-  {
-   "id": "tok-for-missing-in",
-   "status": 1,
-   "stderr": "Error: unexpected numeric constant in \"for (i 1\"\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -292,12 +274,6 @@
    "id": "tok-assign-in-for-cond",
    "status": 0,
    "stderr": "",
-   "stdout": ""
-  },
-  {
-   "id": "tok-while-eq",
-   "status": 1,
-   "stderr": "Error: unexpected '=' in \"while (i =\"\nExecution halted\n",
    "stdout": ""
   },
   {

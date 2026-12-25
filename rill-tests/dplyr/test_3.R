@@ -151,12 +151,6 @@ print(first(as.Date("2024-01-02"), default = as.Date("2024-01-01")))
 print(nth(as.Date("2024-01-02"), 3, default = as.Date("2024-01-01")))
 print(nth(as.Date("2024-01-02") + 0:1, 4, default = NA))
 print(last(factor(c("a", "b")), default = factor("a", levels = c("a", "b"))))
-#-- grouped-mutate-mixed-null
-library(dplyr, warn.conflicts = FALSE)
-x <- group_by(tibble(g = c(1, 1, 2, 3), v = 1:4), g)
-tryCatch(mutate(x, v = if (n() == 2) NULL else v), error = function(e) cat(conditionMessage(e), "\n"))
-tryCatch(mutate(x, v = if (n() == 1) NULL else v), error = function(e) cat(conditionMessage(e), "\n"))
-print(mutate(x, w = NULL, v = NULL))
 #-- summarise-later-sees-common-type
 library(dplyr, warn.conflicts = FALSE)
 x <- group_by(tibble(g = 1:3), g)

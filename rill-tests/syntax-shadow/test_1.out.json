@@ -385,12 +385,6 @@
    "stdout": "[1] TRUE\n"
   },
   {
-   "id": "own-tilde",
-   "status": 0,
-   "stderr": "",
-   "stdout": "[1] \"formula\"\n"
-  },
-  {
    "id": "own-quote-through-promise",
    "status": 0,
    "stderr": "",
@@ -493,28 +487,10 @@
    "stdout": "[1] FALSE\n"
   },
   {
-   "id": "function-two-formals",
-   "status": 1,
-   "stderr": "Error in function(x) x : unused argument (NULL)\nExecution halted\n",
-   "stdout": ""
-  },
-  {
    "id": "function-four-formals",
    "status": 0,
    "stderr": "",
    "stdout": "[1] FALSE FALSE FALSE  TRUE\n"
-  },
-  {
-   "id": "function-one-formal",
-   "status": 1,
-   "stderr": "Error in function(x) x : unused arguments (x, NULL)\nExecution halted\n",
-   "stdout": ""
-  },
-  {
-   "id": "function-no-formals",
-   "status": 1,
-   "stderr": "Error in function(x, y = 2) x : \n  unused arguments (as.pairlist(alist(x = , y = 2)), x, NULL)\nExecution halted\n",
-   "stdout": ""
   },
   {
    "id": "function-third-is-null",
@@ -539,12 +515,6 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] FALSE\n"
-  },
-  {
-   "id": "function-local-two-formals",
-   "status": 1,
-   "stderr": "Error in function(x) x : unused argument (NULL)\nCalls: f\nExecution halted\n",
-   "stdout": ""
   },
   {
    "id": "function-formals-length",

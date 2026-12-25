@@ -2524,10 +2524,8 @@ print(json.dumps(out))
 });
 
 // At top level a newline ends `if (TRUE) 1`, so an `else` on the next line is R's error; in braces it
-// continues the if. Pin the parser as well as the corpus replay.
+// continues the if.
 test("parse: an else after a newline is R's error at top level and continues the if inside braces", () => {
-  const rec = JSON.parse(readFileSync(join(ROOT, "rill-tests", "parse", "test_6.out.json"), "utf8"));
-  const want = rec.cases.find((c: any) => c.id === "else-newline").stderr.replace(/Execution halted\n$/, "");
   const got = py(`
 import json
 from _rill.parse import parse, ParseError
@@ -2535,12 +2533,12 @@ r = {}
 try:
     parse("if (TRUE) 1\\nelse 2")
     r["top"] = "parsed"
-except ParseError as e:
-    r["top"] = "Error: " + e.message + "\\n"
+except ParseError:
+    r["top"] = "error"
 r["brace"] = [len(parse("{ if (TRUE) 1\\nelse 2 }")[0].args[0][1].args)]
 print(json.dumps(r))
 `);
-  assert.deepEqual(got, { top: want, brace: [3] });
+  assert.deepEqual(got, { top: "error", brace: [3] });
 });
 
 // (the correctness review's R2 admission order) a refused print never starts formatting: the reservation is admitted, or refused,

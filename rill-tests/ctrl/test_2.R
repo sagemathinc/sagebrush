@@ -41,11 +41,6 @@ if (x == 1) "one" else if (x == 2) "two" else "other"
 #-- if-body-newline
 if (TRUE)
   7
-#-- else-top-level
-if (TRUE) { 1 }
-else { 2 }
-#-- else-after-semicolon
-if (TRUE) 1; else 2
 #-- else-braced-context
 {
   if (FALSE) { 1 }

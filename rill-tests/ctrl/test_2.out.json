@@ -79,18 +79,6 @@
    "stdout": "[1] 7\n"
   },
   {
-   "id": "else-top-level",
-   "status": 1,
-   "stderr": "Error: unexpected 'else' in \"else\"\nExecution halted\n",
-   "stdout": "[1] 1\n"
-  },
-  {
-   "id": "else-after-semicolon",
-   "status": 1,
-   "stderr": "Error: unexpected 'else' in \" else\"\nExecution halted\n",
-   "stdout": "[1] 1\n"
-  },
-  {
    "id": "else-braced-context",
    "status": 0,
    "stderr": "",

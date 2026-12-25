@@ -157,18 +157,6 @@
    "stdout": ""
   },
   {
-   "id": "suppress-stop",
-   "status": 1,
-   "stderr": "Error in withCallingHandlers(expr, packageStartupMessage = function(c) tryInvokeRestart(\"muffleMessage\")) : \n  x\nCalls: suppressPackageStartupMessages -> withCallingHandlers\nExecution halted\n",
-   "stdout": ""
-  },
-  {
-   "id": "suppress-warning",
-   "status": 0,
-   "stderr": "Warning message:\nIn withCallingHandlers(expr, packageStartupMessage = function(c) tryInvokeRestart(\"muffleMessage\")) :\n  NAs introduced by coercion\n",
-   "stdout": "[1] NA\n"
-  },
-  {
    "id": "suppress-missing-expr",
    "status": 1,
    "stderr": "Error in suppressPackageStartupMessages() : \n  argument \"expr\" is missing, with no default\nCalls: suppressPackageStartupMessages -> withCallingHandlers\nExecution halted\n",

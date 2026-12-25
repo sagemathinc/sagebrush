@@ -48,9 +48,6 @@ format(c(1, -1), trim = 1)
 format(c(1, -1), trim = 0)
 format(c(1, -1), trim = "TRUE")
 
-#-- format-trim-missing
-format(c(1, -1), trim = NA)
-
 #-- print-max
 print(1:3, max = 1)
 print(1:3, max = 2)

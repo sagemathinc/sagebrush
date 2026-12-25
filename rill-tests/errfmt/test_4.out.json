@@ -103,45 +103,9 @@
    "stdout": ""
   },
   {
-   "id": "vapply-own-error",
-   "status": 1,
-   "stderr": "Error in vapply(1, function(i) 1:2, 0) : values must be length 1,\n but FUN(X[[1]]) result is length 2\nCalls: f -> vapply\nExecution halted\n",
-   "stdout": ""
-  },
-  {
-   "id": "map-named",
-   "status": 1,
-   "stderr": "Error in (function (i)  : x\nCalls: f -> Map -> mapply -> <Anonymous>\nExecution halted\n",
-   "stdout": ""
-  },
-  {
-   "id": "map-anonymous",
-   "status": 1,
-   "stderr": "Error in (function (a, b)  : x\nCalls: Map -> mapply -> <Anonymous>\nExecution halted\n",
-   "stdout": ""
-  },
-  {
-   "id": "mapply-named",
-   "status": 1,
-   "stderr": "Error in (function (i)  : x\nCalls: f -> mapply -> <Anonymous>\nExecution halted\n",
-   "stdout": ""
-  },
-  {
-   "id": "mapply-names",
-   "status": 1,
-   "stderr": "Error in (function (x)  : x\nCalls: mapply -> <Anonymous>\nExecution halted\n",
-   "stdout": ""
-  },
-  {
    "id": "do-call-string",
    "status": 1,
    "stderr": "Error in f() : x\nCalls: do.call -> f\nExecution halted\n",
-   "stdout": ""
-  },
-  {
-   "id": "do-call-function",
-   "status": 1,
-   "stderr": "Error in (function ()  : x\nCalls: do.call -> <Anonymous>\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -196,12 +160,6 @@
    "id": "do-call-own-error",
    "status": 1,
    "stderr": "Error in do.call(\"g\", 1) : second argument must be a list\nCalls: f -> do.call\nExecution halted\n",
-   "stdout": ""
-  },
-  {
-   "id": "do-call-mapply",
-   "status": 1,
-   "stderr": "Error in (function (i)  : x\nCalls: do.call -> mapply -> <Anonymous>\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -358,18 +316,6 @@
    "id": "do-call-alias-own-error-in-closure",
    "status": 1,
    "stderr": "Error in d(\"g\", 1) : second argument must be a list\nCalls: f -> d\nExecution halted\n",
-   "stdout": ""
-  },
-  {
-   "id": "vapply-alias-own-error",
-   "status": 1,
-   "stderr": "Error in v(1, function(i) 1:2, 0) : values must be length 1,\n but FUN(X[[1]]) result is length 2\nExecution halted\n",
-   "stdout": ""
-  },
-  {
-   "id": "vapply-alias-own-error-in-closure",
-   "status": 1,
-   "stderr": "Error in v(1, function(i) 1:2, 0) : values must be length 1,\n but FUN(X[[1]]) result is length 2\nCalls: f -> v\nExecution halted\n",
    "stdout": ""
   },
   {

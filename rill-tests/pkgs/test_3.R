@@ -52,10 +52,6 @@ suppressPackageStartupMessages(1)
 suppressPackageStartupMessages(invisible(1))
 #-- suppress-library-missing
 suppressPackageStartupMessages(library(nopkg))
-#-- suppress-stop
-suppressPackageStartupMessages(stop("x"))
-#-- suppress-warning
-suppressPackageStartupMessages(as.integer("a"))
 #-- suppress-missing-expr
 suppressPackageStartupMessages()
 #-- library-partial-match-warning

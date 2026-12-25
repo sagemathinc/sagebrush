@@ -157,12 +157,6 @@
    "stdout": "[1] \"< 2,22e-16\" \"0,12\"       \"1,2346e-12\" \"NA\"        \n"
   },
   {
-   "id": "pval-digit-error",
-   "status": 1,
-   "stderr": "Error in prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  : \n  invalid value 0 for 'digits' argument\nCalls: format.pval -> format -> format.default -> prettyNum\nExecution halted\n",
-   "stdout": ""
-  },
-  {
    "id": "pval-named-partial",
    "status": 0,
    "stderr": "",

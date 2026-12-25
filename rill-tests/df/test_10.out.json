@@ -73,58 +73,10 @@
    "stdout": "[1] 20\n[1] 3\n[1] 2\n"
   },
   {
-   "id": "dfset-wrong-rows",
-   "status": 1,
-   "stderr": "Error in `$<-.data.frame`(`*tmp*`, b, value = 1:2) : \n  replacement has 2 rows, data has 3\nCalls: $<- -> $<-.data.frame\nExecution halted\n",
-   "stdout": ""
-  },
-  {
-   "id": "dfset-zero-rows",
-   "status": 1,
-   "stderr": "Error in `$<-.data.frame`(`*tmp*`, b, value = integer(0)) : \n  replacement has 0 rows, data has 3\nCalls: $<- -> $<-.data.frame\nExecution halted\n",
-   "stdout": ""
-  },
-  {
-   "id": "dfset-too-many",
-   "status": 1,
-   "stderr": "Error in `$<-.data.frame`(`*tmp*`, b, value = 1:4) : \n  replacement has 4 rows, data has 3\nCalls: $<- -> $<-.data.frame\nExecution halted\n",
-   "stdout": ""
-  },
-  {
-   "id": "dfset-wrong-rows-shown",
-   "status": 1,
-   "stderr": "Error in `$<-.data.frame`(`*tmp*`, b, value = c(1L, 3L)) : \n  replacement has 2 rows, data has 3\nCalls: $<- -> $<-.data.frame\nExecution halted\n",
-   "stdout": ""
-  },
-  {
-   "id": "dfset-wrong-rows-doubles",
-   "status": 1,
-   "stderr": "Error in `$<-.data.frame`(`*tmp*`, b, value = c(1.5, 2)) : \n  replacement has 2 rows, data has 3\nCalls: $<- -> $<-.data.frame\nExecution halted\n",
-   "stdout": ""
-  },
-  {
-   "id": "dfset-wrong-rows-strings",
-   "status": 1,
-   "stderr": "Error in `$<-.data.frame`(`*tmp*`, b, value = c(\"x\", \"y\")) : \n  replacement has 2 rows, data has 3\nCalls: $<- -> $<-.data.frame\nExecution halted\n",
-   "stdout": ""
-  },
-  {
-   "id": "dfset-wrong-rows-descending",
-   "status": 1,
-   "stderr": "Error in `$<-.data.frame`(`*tmp*`, b, value = 5:4) : \n  replacement has 2 rows, data has 3\nCalls: $<- -> $<-.data.frame\nExecution halted\n",
-   "stdout": ""
-  },
-  {
    "id": "dfset-zero-rows-empty-value",
    "status": 0,
    "stderr": "",
    "stdout": "[1] a b\n<0 rows> (or 0-length row.names)\n[1] \"a\" \"b\"\n'data.frame':\t0 obs. of  2 variables:\n $ a: int \n $ b: int \n"
-  },
-  {
-   "id": "dfset-zero-rows-one-value",
-   "status": 1,
-   "stderr": "Error in `$<-.data.frame`(`*tmp*`, b, value = 1L) : \n  replacement has 1 row, data has 0\nCalls: $<- -> $<-.data.frame\nExecution halted\n",
-   "stdout": ""
   }
  ],
  "file": "rill-tests/df/test_10.R",

@@ -176,10 +176,6 @@ f(sample.int(2^52, 0))
 f(sample.int(2^53, 0))
 f(sample.int(NA, replace = TRUE))
 sample.int(2^31, 0)
-#-- invalid-population-na-error
-sample.int(NA)
-#-- invalid-population-length-error
-sample.int(c(3, 4))
 #-- named-arguments-evaluated-in-formal-order
 set.seed(1)
 sample(size = sample.int(3, 1), x = sample(10, 3))

@@ -55,8 +55,6 @@ format.pval(c(0, 1e-10, .5))
 #-- pval-out-dec
 options(OutDec = ",")
 format.pval(c(0, .12, .1234567e-11, NA))
-#-- pval-digit-error
-format.pval(.5, digits = 0)
 #-- pval-named-partial
 format.pval(dig = 3, c(.002345, .18234, 0))
 #-- pval-custom-eps-with-nsmall

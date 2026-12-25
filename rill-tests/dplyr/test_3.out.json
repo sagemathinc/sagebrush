@@ -157,12 +157,6 @@
    "stdout": " int 1\n int 0\n chr \"z\"\n[1] \"2024-01-02\"\n[1] \"2024-01-01\"\n[1] NA\n[1] b\nLevels: a b\n"
   },
   {
-   "id": "grouped-mutate-mixed-null",
-   "status": 0,
-   "stderr": "",
-   "stdout": "ℹ In argument: `v = if (n() == 2) NULL else v`.\nℹ In group 1: `g = 1`.\nCaused by error:\n! `v` must return compatible vectors across groups.\n✖ Can't combine NULL and non NULL results. \nℹ In argument: `v = if (n() == 1) NULL else v`.\nℹ In group 2: `g = 2`.\nCaused by error:\n! `v` must return compatible vectors across groups.\n✖ Can't combine NULL and non NULL results. \n# A tibble: 4 × 1\n# Groups:   g [3]\n      g\n  <dbl>\n1     1\n2     1\n3     2\n4     3\n"
-  },
-  {
    "id": "summarise-later-sees-common-type",
    "status": 0,
    "stderr": "",

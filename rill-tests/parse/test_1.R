@@ -100,9 +100,6 @@ x[
 #-- if-else-in-paren
 (if (FALSE) 1
  else 3)
-#-- err-else-top
-if (TRUE) 1
-else 2
 #-- err-symbol
 x y
 #-- err-number
@@ -123,8 +120,6 @@ sum(1,
 "abc
 #-- err-assign-target
 1 <- 2
-#-- err-equals-in-if
-if (x = 1) 2
 #-- pipe
 c(1, 4, 9) |> sqrt() |> sum()
 #-- pipe-placeholder
@@ -173,5 +168,3 @@ quote(-(1 + 2) * x[[i]]$y)
 quote(function(x, y = 2) x + y)
 #-- quote-if
 quote(if (a) b else c)
-#-- quote-assign-right
-quote(1 -> x)

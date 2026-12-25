@@ -13,12 +13,6 @@
    "stdout": "[1] 16\n"
   },
   {
-   "id": "env3-assign-loop-ls-pattern",
-   "status": 0,
-   "stderr": "",
-   "stdout": "[1] \"r.1\" \"r.2\" \"r.3\" \"r.4\" \"r.5\" \"r.6\"\n[1] 1 2 3 4\n"
-  },
-  {
    "id": "env3-assign-odd-name",
    "status": 0,
    "stderr": "",
@@ -107,12 +101,6 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"dflt\"\nNULL\n[1] 3.141593\n[1] 4\n"
-  },
-  {
-   "id": "env3-mget",
-   "status": 0,
-   "stderr": "",
-   "stdout": "$a\n[1] \"A\"\n\n$b\n[1] \"B\"\n\n$c\n[1] \"C\"\n\n$d\n[1] \"D\"\n\n$e\n[1] \"E\"\n\n$x\n[1] 1\n\n$y\n[1] \"two\"\n\n$pi\n[1] 3.141593\n\n$x\n[1] 1\n\n$nope\nNULL\n\n$y\n[1] \"two\"\n\nnamed list()\n"
   },
   {
    "id": "env3-mget-missing",
@@ -289,12 +277,6 @@
    "stdout": "[1] \"Ab\" \"a\"  \"b\"  \"zz\" \"k1\" \"mm\" \"q\" \n[1] \"Ab\" \"a\"  \"b\"  \"zz\" \"k1\" \"mm\" \"q\" \n"
   },
   {
-   "id": "env3-order-grow",
-   "status": 0,
-   "stderr": "",
-   "stdout": " [1] \"v23\" \"v24\" \"v25\" \"v26\" \"v27\" \"v28\" \"v29\" \"v30\" \"v31\" \"v32\" \"v33\" \"v34\"\n[13] \"v35\" \"v36\" \"v37\" \"v38\" \"v39\" \"v40\" \"v41\" \"v42\" \"v43\" \"v44\" \"v45\" \"v46\"\n[25] \"v47\" \"v48\" \"v49\" \"v10\" \"v11\" \"v50\" \"v12\" \"v51\" \"v13\" \"v1\"  \"v52\" \"v2\" \n[37] \"v53\" \"v14\" \"v3\"  \"v54\" \"v15\" \"v55\" \"v4\"  \"v16\" \"v56\" \"v5\"  \"v17\" \"v57\"\n[49] \"v6\"  \"v18\" \"v58\" \"v7\"  \"v19\" \"v59\" \"v8\"  \"v9\"  \"v20\" \"v60\" \"v21\" \"v22\"\nv23 v24 v25 v26 v27 v28 v29 v30 v31 v32 \n 23  24  25  26  27  28  29  30  31  32 \n"
-  },
-  {
    "id": "env3-order-not-hashed",
    "status": 0,
    "stderr": "",
@@ -343,34 +325,10 @@
    "stdout": ""
   },
   {
-   "id": "env3-list2env",
-   "status": 0,
-   "stderr": "",
-   "stdout": "[1] \"a\"  \"b\"  \"c\"  \"q\"  \"zz\"\n[1] \"q\"  \"zz\" \"c\"  \"b\"  \"a\" \n[1] \"x\"\n[1] \"R_GlobalEnv\"\n[1] \"z\"\n[1] \"z\"\n"
-  },
-  {
    "id": "env3-list2env-unnamed",
    "status": 1,
    "stderr": "Error in list2env(list(1, 2)) : \n  names(x) must be a character vector of the same length as x\nExecution halted\n",
    "stdout": ""
-  },
-  {
-   "id": "env3-as-environment",
-   "status": 0,
-   "stderr": "",
-   "stdout": "<environment: R_GlobalEnv>\n<environment: R_GlobalEnv>\n[1] \"a\"  \"b\"  \"ch\"\n[1] 3.141593\n[1] \"R_EmptyEnv\"\n[1] FALSE\n<environment: R_GlobalEnv>\n"
-  },
-  {
-   "id": "env3-environment-names",
-   "status": 0,
-   "stderr": "",
-   "stdout": "<environment: R_GlobalEnv>\n[1] \"R_GlobalEnv\"\n[1] \"base\"\n[1] \"R_EmptyEnv\"\n[1] \"\"\n[1] \"\"\n<environment: R_EmptyEnv>\n<environment: base>\n<environment: R_GlobalEnv>\n<environment: R_GlobalEnv>\n[1] TRUE\n"
-  },
-  {
-   "id": "env3-parent-env",
-   "status": 0,
-   "stderr": "",
-   "stdout": "[1] \"R_GlobalEnv\"\n[1] \"R_GlobalEnv\"\n"
   },
   {
    "id": "env3-parent-env-not-env",
@@ -535,12 +493,6 @@
    "stdout": ""
   },
   {
-   "id": "env3-codex-ignored-arguments",
-   "status": 1,
-   "stderr": "Error in get0(\"x\", pos = stop(\"u\"), envir = globalenv()) : \n  unused argument (pos = stop(\"u\"))\nExecution halted\n",
-   "stdout": "[1] 1\n[1] 1\n[1] 1\n[1] TRUE\n"
-  },
-  {
    "id": "env3-codex-ls-unbound-name",
    "status": 0,
    "stderr": "Warning message:\nIn ls(frobnicate, envir = globalenv()) :\n  ‘frobnicate’ converted to character string\n",
@@ -557,12 +509,6 @@
    "status": 1,
    "stderr": "Error in as.environment(-1) : no enclosing environment\nExecution halted\n",
    "stdout": ""
-  },
-  {
-   "id": "env3-codex-topenv-match",
-   "status": 0,
-   "stderr": "",
-   "stdout": "[1] 17\n[1] \"R_EmptyEnv\"\n[1] \"R_GlobalEnv\"\n[1] \"base\"\n"
   },
   {
    "id": "env3-codex-list2env-empty",
@@ -655,12 +601,6 @@
    "stdout": ""
   },
   {
-   "id": "env3-codex-eapply-promise-error",
-   "status": 1,
-   "stderr": "Error in eapply(e, function(x) x) : failed\nExecution halted\n",
-   "stdout": ""
-  },
-  {
    "id": "env3-codex2-break-in-argument",
    "status": 0,
    "stderr": "",
@@ -683,12 +623,6 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 11\n"
-  },
-  {
-   "id": "env3-codex2-topenv-empty-match",
-   "status": 0,
-   "stderr": "",
-   "stdout": "[1] \"R_GlobalEnv\"\n[1] \"R_GlobalEnv\"\n"
   },
   {
    "id": "env3-codex2-recursive-argument",

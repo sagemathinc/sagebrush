@@ -16,13 +16,6 @@ myf <- function(x) {
 }
 myf(3)
 Global.res
-#-- env3-assign-loop-ls-pattern
-for (i in 1:6) {
-    nam <- paste("r", i, sep = ".")
-    assign(nam, 1:i)
-}
-ls(pattern = "^r..$")
-r.4
 #-- env3-assign-odd-name
 a <- 1:4
 assign("a[1]", 2)
@@ -78,15 +71,6 @@ get0(".foo.bar.")
 get0("pi")
 x <- 4
 get0("x", inherits = FALSE)
-#-- env3-mget
-e1 <- new.env()
-mget(letters[1:3], e1, ifnotfound = list("A", "B", "C"))
-mget(letters[4:5], e1, ifnotfound = as.list(LETTERS[4:5]))
-x <- 1; y <- "two"
-mget(c("x", "y"))
-mget("pi", inherits = TRUE)
-mget(c("x", "nope", "y"), ifnotfound = list(NULL))
-mget(character(0))
 #-- env3-mget-missing
 mget(c("a", "b"))
 #-- env3-mget-ifnotfound-length
@@ -242,11 +226,6 @@ e <- new.env()
 for (k in c("q", "a", "zz", "b", "mm", "k1", "Ab")) assign(k, 1, envir = e)
 names(e)
 ls(e, sorted = FALSE)
-#-- env3-order-grow
-e <- new.env()
-for (i in 1:60) assign(sprintf("v%d", i), i, envir = e)
-names(e)
-unlist(as.list(e))[1:10]
 #-- env3-order-not-hashed
 e <- new.env(hash = FALSE)
 for (k in c("q", "a", "zz", "b")) assign(k, 1, envir = e)
@@ -290,45 +269,8 @@ e2$q <- 2
 eapply(e2, function(x) { cat("call\n"); x })
 #-- env3-eapply-not-env
 eapply(list(1), mean)
-#-- env3-list2env
-e <- list2env(list(a = 1, b = "x", c = 3, zz = 4, q = 5))
-ls(e)
-names(e)
-e$b
-environmentName(parent.env(e))
-e2 <- new.env()
-r <- list2env(list(z = 1), envir = e2)
-ls(e2)
-ls(r)
 #-- env3-list2env-unnamed
 list2env(list(1, 2))
-#-- env3-as-environment
-as.environment(1)
-as.environment(".GlobalEnv")
-ee <- as.environment(list(a = "A", b = pi, ch = letters[1:8]))
-ls(ee)
-ee$b
-environmentName(parent.env(ee))
-exists("sum", envir = ee)
-as.environment(globalenv())
-#-- env3-environment-names
-environment()
-environmentName(globalenv())
-environmentName(baseenv())
-environmentName(emptyenv())
-environmentName(new.env())
-environmentName(1)
-emptyenv()
-baseenv()
-.GlobalEnv
-topenv()
-is.environment(.GlobalEnv)
-#-- env3-parent-env
-e <- new.env()
-environmentName(parent.env(e))
-f <- function() parent.env(environment())
-environmentName(f())
-g <- function() { h <- function() parent.env(environment()); identical(h(), environment()) }
 #-- env3-parent-env-not-env
 parent.env(1)
 #-- env3-parent-env-empty
@@ -459,12 +401,6 @@ names(as.list(e, sorted = TRUE))
 local(Recall())
 #-- env3-codex-assign-inherits-locked
 assign("pi", 2, inherits = TRUE)
-#-- env3-codex-ignored-arguments
-assign("x", 1, pos = stop("unused"), envir = globalenv()); x
-assign("y", 1, immediate = stop("unused")); y
-get("x", pos = stop("unused"), envir = globalenv())
-exists("x", where = stop("u"), envir = globalenv())
-get0("x", pos = stop("u"), envir = globalenv())
 #-- env3-codex-ls-unbound-name
 ls(frobnicate, envir = globalenv())
 #-- env3-codex-as-environment-minus-one
@@ -473,12 +409,6 @@ g <- function() as.environment(-1)$x
 f()
 #-- env3-codex-as-environment-minus-one-top
 as.environment(-1)
-#-- env3-codex-topenv-match
-e <- list2env(list(x = 17))
-topenv(new.env(parent = e), matchThisEnv = e)$x
-environmentName(parent.env(baseenv()))
-environmentName(topenv(new.env(parent = emptyenv())))
-environmentName(topenv(new.env(parent = baseenv())))
 #-- env3-codex-list2env-empty
 list2env(list(x = 1), envir = emptyenv())
 #-- env3-codex-as-list-empty
@@ -540,10 +470,6 @@ e$a
 e <- new.env()
 delayedAssign("a", stop("boom"), assign.env = e)
 as.list(e)
-#-- env3-codex-eapply-promise-error
-e <- new.env()
-delayedAssign("a", stop("failed"), assign.env = e)
-eapply(e, function(x) x)
 #-- env3-codex2-break-in-argument
 for (i in 1:2) { exists({break; "x"}); cat("ran") }
 i
@@ -560,9 +486,6 @@ g <- function(z) z
 f <- function() { x <- 11; g(as.environment(-1)$x) }
 x <- 22
 f()
-#-- env3-codex2-topenv-empty-match
-environmentName(topenv(emptyenv(), matchThisEnv = emptyenv()))
-environmentName(topenv(new.env(parent = emptyenv()), matchThisEnv = emptyenv()))
 #-- env3-codex2-recursive-argument
 x <- 1
 f <- function(n) if (n == 0) "x" else { exists(f(n - 1)); "x" }

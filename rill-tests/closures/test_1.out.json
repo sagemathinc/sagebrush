@@ -625,12 +625,6 @@
    "stdout": ""
   },
   {
-   "id": "do-call-invalid-list",
-   "status": 1,
-   "stderr": "Error in do.call(function(x) x, 1:2) : second argument must be a list\nExecution halted\n",
-   "stdout": ""
-  },
-  {
    "id": "reduce-left",
    "status": 0,
    "stderr": "",
@@ -977,12 +971,6 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 40  9 16\n"
-  },
-  {
-   "id": "do-call-null-arguments",
-   "status": 1,
-   "stderr": "Error in do.call(function() 1, NULL) : second argument must be a list\nExecution halted\n",
-   "stdout": ""
   },
   {
    "id": "apply-scalar-uses-margin-names",

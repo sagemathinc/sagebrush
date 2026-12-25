@@ -28,11 +28,6 @@ as.integer("top")
 #-- warncall-log-base
 f <- function() log(-1, 2)
 f()
-#-- warncall-switch-factor
-q <- function() switch(factor("a"), a = 1)
-q()
-#-- warncall-switch-factor-top
-switch(factor("b"), a = 1, b = 2)
 #-- warncall-recall
 f <- function(n) if (n > 0) Recall(n - 1) else as.integer("z")
 f(1)

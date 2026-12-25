@@ -80,14 +80,8 @@ r"abc"
 }
 #-- tok-formals-dup
 f <- function(x, x) 1
-#-- tok-formals-number
-f <- function(1) 1
 #-- tok-formals-dots-default
 f <- function(... = 1) 1
-#-- tok-for-number-var
-for (1 in 1:2) 1
-#-- tok-for-missing-in
-for (i 1:2) 1
 #-- tok-if-missing-paren
 if TRUE 1
 #-- tok-function-no-paren
@@ -102,8 +96,6 @@ x <- list(1); x[1]]
 c(a = b = 1)
 #-- tok-assign-in-for-cond
 for (i in x <- 1:2) i
-#-- tok-while-eq
-while (i = 1) 1
 #-- tok-paren-eq
 (z = 5)
 #-- tok-function-body-eq

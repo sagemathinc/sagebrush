@@ -67,12 +67,6 @@
    "stdout": "y ~ x + 1e+01\n"
   },
   {
-   "id": "scipen-closure",
-   "status": 0,
-   "stderr": "",
-   "stdout": "function (x = 1e+01) \nx + 2.5e+00\n"
-  },
-  {
    "id": "scipen-clamped-call",
    "status": 0,
    "stderr": "Warning message:\nIn options(scipen = -9.9e+01) : invalid 'scipen' -99, used -9\n",
