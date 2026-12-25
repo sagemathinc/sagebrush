@@ -315,6 +315,20 @@ async function resetGenerations() {
   check(q.phase === "log" && q.gen > p.gen, `a reset between two rebuilds: another generation (${p.gen}, ${q.gen})`);
   const r = await W.rebuiltAcked(w, ns, p.gen, 0);
   check(r === "again" && (await W.passOf(w, ns))?.gen === q.gen && !!(await W.obligationOf(w, ns)), "a reset between two rebuilds: the first one's late answer leaves the second: " + r);
+  // (the same with another namespace taken in between, and the first one's ledger cleaned up: a reset keeps the
+  // counters of neither the first nor its queue then; and a second reset with no rebuild before it)
+  await W.seedLedger(w, ns, W.wireOf);
+  const other = "b".repeat(32) + ":1:" + w.device;
+  await W.switchTo(w, other);
+  while (await W.cleanObsoleteStep(w));
+  await W.resetSyncHere(w);
+  await W.resetSyncHere(w);
+  await W.switchTo(w, ns);
+  await obligateNow(w, ns);
+  const s = await W.stage(w, ns, 1);
+  check(s.phase === "log" && s.gen > q.gen, `a reset after another account: another generation (${q.gen}, ${s.gen})`);
+  const said = [await W.rebuiltAcked(w, ns, p.gen, 0), await W.rebuiltAcked(w, ns, q.gen, 0)];
+  check((await W.passOf(w, ns))?.gen === s.gen && !!(await W.obligationOf(w, ns)), "a reset after another account: the earlier rebuilds' late answers leave the new one: " + J(said));
 }
 
 async function traceA3() {
