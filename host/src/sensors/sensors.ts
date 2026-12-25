@@ -161,6 +161,8 @@ export type SensorsOptions = {
   now?: () => number;
   log?: (s: string) => void;
   changed?: () => void;
+  /** a script's process started, or ended (the host keeps which run: agents/left.ts) */
+  onProcess?: (pid: number | undefined, runs: boolean) => void;
   /** the scheduler's tick (tests); default 15 s */
   tickMs?: number;
 };
@@ -340,6 +342,7 @@ export function openSensors(o: SensorsOptions) {
       const p = spawn(place.argv[0], place.argv.slice(1), { cwd: home, env, stdio: ["ignore", "pipe", "pipe"], detached: true });
       const pid = p.pid;
       if (pid) groups.add(pid);
+      o.onProcess?.(pid, true);
       const kill = () => { if (!pid) return; try { process.kill(-pid, "SIGKILL"); } catch { try { p.kill("SIGKILL"); } catch {} } };
       // (the run ends when its process exits (what it printed is read for a moment more), or at its timeout: never
       //  later, whatever else still holds its output open)
@@ -347,6 +350,7 @@ export function openSensors(o: SensorsOptions) {
         if (done) return;
         done = true; clearTimeout(timer); if (grace) clearTimeout(grace);
         kill(); if (pid) groups.delete(pid);
+        o.onProcess?.(pid, false);
         try { p.stdout?.destroy(); } catch {}
         try { p.stderr?.destroy(); } catch {}
         resolve({ code: timedOut ? null : code, out, err, timedOut });

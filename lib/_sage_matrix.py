@@ -7487,6 +7487,9 @@ def _cc_sqrt(z):
     return ComplexNumber(re, im)
 
 
+import _parents
+
+
 class ComplexNumber(complex):
     """A 53-bit complex number, printed as Sage prints elements of CC.
 
@@ -8006,6 +8009,21 @@ class ComplexNumber(complex):
     def __rpow__(self, b):
         z = self._as_mp().__rpow__(b)
         return NotImplemented if z is NotImplemented else self._from_mp(z)
+
+    def _order(self, o, op):
+        """self op o: by the real parts, then by the imaginary parts (no order of the field).
+
+        EXAMPLES::
+
+            sage: CC(1, 2) < CC(1, 3), CC(1, 2) > 1, 2 > CC(1, 5), CC(0, 9) < CC(1, -9)
+            (True, True, True, True)
+            sage: sorted([CC(1, 1), CC(0, 3), CC(1, -1)])[0]
+            3.00000000000000*I
+        """
+        import _sage_real
+        return _sage_real._complex_compare(self, o, op)
+
+    __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, o):
         # (an element of RR past the doubles compares by its value: its

@@ -11,7 +11,7 @@
 import { describeSchedule, nextAllowed } from "../../../host/src/sensors/schedule";
 import type { Answer } from "../window/computers";
 import type { Activity, Budget, Host, Item, Proposal, Spec } from "./data";
-import { ended } from "./data";
+import { asleep, awaits, ended, resting } from "./data";
 import { folded, lineDiff } from "./diff";
 import { ago, cut, el, type Kid, makeWindow, plural, type Props, when, whole, written } from "../window/window";
 import css from "./activity.css" with { type: "text" };
@@ -42,6 +42,10 @@ export type Where = { host: string; conversation: string };
 export type View = { open(where?: Where, sensor?: string): void; changed(): void; gone(): void };
 
 const FILTER_OVER = 12;
+/** When a run comes, in this browser's time, on the clock that schedules are written in. */
+const runAt = (at: number) => new Date(at).toLocaleString("en-US", { ...(new Date(at).toDateString() === new Date().toDateString() ? {} : { weekday: "short", month: "short", day: "numeric" }), hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+/** Whether a schedule's words are of another time zone than this browser's. */
+const elsewhere = (words: string) => { const z = /\(([\w+\-/:]+)\)$/.exec(words)?.[1]; return !!z && z !== Intl.DateTimeFormat().resolvedOptions().timeZone; };
 
 export function mountActivity(o: ViewOptions): View {
   const { activity } = o;
@@ -54,16 +58,19 @@ export function mountActivity(o: ViewOptions): View {
   let due = Infinity, drawnHosts: string[] = [];
   /** what's under way, and what was last said */
   const busy = new Set<string>();
+  /** what was pressed whose answer never came, a proposal's with the version it was: it may have been done */
+  const unsure = new Set<string>();
   let said = "";
 
   const button = (label: string, key: string, run: (e: MouseEvent) => unknown, cls = "btn", props: Props = {}) => { const b = el("button", cls, { type: "button", "data-key": key, disabled: busy.has(key), ...props }, label); b.onclick = (e) => { e.stopPropagation(); void run(e); }; return b; };
   const say = (text: string) => { said = text; draw(); };
   /** One thing asked of a computer: its button waits, what came of it is said, and its lists are asked for again. */
-  async function ask<T>(host: string, key: string, method: string, params: unknown, done: (r: T) => string) {
+  async function ask<T>(host: string, key: string, method: string, params: unknown, done: (r: T) => string, what = key) {
     if (busy.has(key)) return;
-    busy.add(key); said = ""; draw();
+    busy.add(key); unsure.delete(what); said = ""; draw();
     let r: Answer<T>;
     try { r = await activity.call<T>(host, method, params); } finally { busy.delete(key); }
+    if ("no" in r && r.unsure) unsure.add(what);
     // (forgotten meanwhile: nothing more of it is said)
     said = !activity.get(host) ? "" : "ok" in r ? done(r.ok) : r.no;
     draw();
@@ -99,7 +106,7 @@ export function mountActivity(o: ViewOptions): View {
     const out: number[] = [];
     try { for (let t = Date.now(), slot = p.slot; out.length < 3; ) { const n = nextAllowed(p.spec, slot, t); if (n === null || !(n > t)) break; out.push(n); t = slot = n; } } catch {}
     due = out[0] ?? Infinity;
-    return `${words(p.spec)}${out.length ? `; next ${out.map(when).join(", ")}` : ""}`;
+    return `${words(p.spec)}${out.length ? `; next${elsewhere(words(p.spec)) ? ", in your time:" : ""} ${out.map(runAt).join("; ")}` : ""}`;
   }
   /** (a run shown is past: the words alone are said anew, what's read under them stays as it is) */
   function tick() {
@@ -131,11 +138,11 @@ export function mountActivity(o: ViewOptions): View {
     return [el("div", "act-cap", {}, dl.childElementCount || lines ? `What changes, against the version you approved ${ago(before.at)}` : "It's the same as the version you approved."), dl.childElementCount > 0 && dl, pre];
   }
   function proposal(h: Host, p: Proposal): HTMLElement {
-    const key = `${h.id}/${p.id}`, s = p.spec, open = reading?.key === key && reading.sha === p.sha, text = s.kind === "script" ? s.script : s.prompt, agent = agentOf(h.id, p.conversation), old = p.replaces ? oldPaused(h, p.id) : "";
+    const key = `${h.id}/${p.id}`, s = p.spec, open = reading?.key === key && reading.sha === p.sha, text = s.kind === "script" ? s.script : s.prompt, agent = agentOf(h.id, p.conversation), old = p.replaces ? oldPaused(h, p.id).replace(/^by the person$/, "by you") : "";
     const card = el("article", `act-ask${open ? " open" : ""}`, { "data-proposal": p.id, "aria-label": s.title },
       el("div", "act-line", {}, el("span", "act-kind", {}, s.kind), el("b", "act-t", {}, s.title), el("span", "act-when", {}, words(s))),
       el("div", "act-sub", {}, `${agent} proposed ${p.replaces ? "a new version of this" : "this"} ${ago(p.at)}${where ? "" : ` in “${cut(titleOf(h.id, p.conversation), 60)}”`}, on ${h.name}`));
-    const decline = button("Decline", `no ${key}`, () => ask<{ rejected: boolean }>(h.id, `no ${key}`, "sensor.reject", { id: p.id }, (r) => (r.rejected ? `Declined “${s.title}”.${!p.replaces ? "" : old ? " The version you approved before stays, paused." : " The version you approved before stays."}` : "It wasn't waiting any more.")), "btn", { disabled: !h.on || busy.has(`no ${key}`) });
+    const decline = button("Decline", `no ${key}`, () => ask<{ rejected: boolean }>(h.id, `no ${key}`, "sensor.reject", { id: p.id }, (r) => (reading?.key === key && (reading = null), r.rejected ? `Declined “${s.title}”.${!p.replaces ? "" : old ? " The version you approved before stays, paused." : " The version you approved before stays."}` : "It wasn't waiting any more."), `no ${key} ${p.sha}`), "btn", { disabled: !h.on || busy.has(`no ${key}`) });
     if (!open) {
       card.append(el("div", "act-acts", {}, button("Review", `read ${key}`, () => { reading = { key, sha: p.sha }; said = ""; was = null; if (p.replaces) void look(h.id, p.id, "was", h.items); draw(); }, "btn primary", { "aria-expanded": "false" }), decline));
       return card;
@@ -146,7 +153,7 @@ export function mountActivity(o: ViewOptions): View {
     add("Runs", runsOf(p), { "data-runs": "" });
     if (s.kind === "script") add("Time limit", `${s.timeout_seconds} seconds a run`);
     add("Version", p.sha.slice(0, 12));
-    const lines = text.split("\n").length, hidden = p.invisible.n, seen = written(text).filter((x) => x.hidden).length;
+    const lines = text.replace(/\n$/, "").split("\n").length, hidden = p.invisible.n, seen = written(text).filter((x) => x.hidden).length;
     card.append(
       el("p", "act-warn", {}, s.kind === "script"
         ? `If you approve it, this ${s.language} script runs by itself on ${h.name}, as you, with your files there, and it can wake ${agent}. What it starts in the background can go on after its time limit.`
@@ -157,7 +164,7 @@ export function mountActivity(o: ViewOptions): View {
       ...(held?.approved ? changes(held.approved, p) : held?.no ? [!held.old && el("p", "act-note", {}, `What changes can't be shown: ${held.no}`)] : []).filter((x): x is Node | string => !!x),
       el("div", "act-cap", {}, `The whole ${s.kind}, ${plural(lines, "line")}`), codeOf(p.id, s),
       el("div", "act-acts", {},
-        button(p.replaces ? "Approve the new version" : "Approve", `yes ${key}`, (e) => { if (e.isTrusted) return ask(h.id, `yes ${key}`, "sensor.approve", { id: p.id, sha: p.sha }, () => { reading = null; return `Approved “${s.title}”.`; }); }, "btn primary", { disabled: !h.on || busy.has(`yes ${key}`) }),
+        button(p.replaces ? "Approve the new version" : "Approve", `yes ${key}`, (e) => { if (e.isTrusted) return ask(h.id, `yes ${key}`, "sensor.approve", { id: p.id, sha: p.sha }, () => { reading = null; return `Approved “${s.title}”.`; }, `yes ${key} ${p.sha}`); }, "btn primary", { disabled: !h.on || busy.has(`yes ${key}`) }),
         decline, button("Close", `shut ${key}`, () => { reading = null; draw(); })));
     return card;
   }
@@ -166,6 +173,7 @@ export function mountActivity(o: ViewOptions): View {
   const live = (h: Host) => h.items.filter((i) => !ended(i) && !waits(i));
   const waits = (i: Item) => i.state.startsWith("waiting");
   const off = (i: Item) => i.state.startsWith("paused");
+  const failing = (i: Item) => !!i.checked && !i.checked.ok && !awaits(i);
   const paused = (h: Host, on: boolean) => ask<{ paused: boolean }>(h.id, `pause ${h.id}`, "sensor.pause", { paused: on }, () => (on ? `Nothing on ${h.name} wakes an agent until you resume. What comes up is kept.` : `Wake-ups on ${h.name} are on again.`));
   const budget = (h: Host, p: { daily?: number | null; raise?: true }, done: (b: Budget) => string) => { typing = null; return ask<{ budget: Budget }>(h.id, `budget ${h.id}`, "sensor.budget", p, (r) => done(r.budget)); };
   function menuOf(h: Host): HTMLElement {
@@ -208,9 +216,9 @@ export function mountActivity(o: ViewOptions): View {
     for (const i of live(h)) per.set(i.conversation, [...(per.get(i.conversation) ?? []), i]);
     const wakes = (l: Item[]) => l.reduce((n, i) => n + i.wakes24h, 0);
     const rows = [...per].map(([conversation, l]) => ({ conversation, l, n: wakes(l) })).sort((a, b) => b.n - a.n || b.l.length - a.l.length).map(({ conversation, l, n }) => {
-      const bad = l.filter((i) => i.checked && !i.checked.ok).length, no = h.paused ? 0 : l.filter(off).length, title = titleOf(h.id, conversation);
+      const bad = l.filter(failing).length, no = l.filter((i) => asleep(h, i)).length, can = l.length - no, title = titleOf(h.id, conversation);
       const b = button("", `chat ${h.id}/${conversation}`, () => { go({ host: h.id, conversation }); }, "act-row");
-      b.append(el("span", "act-t", {}, title), el("span", `act-when${bad ? " bad" : ""}`, {}, [bad ? `${bad} failing` : "", no ? `${no} paused` : "", l.length === 1 ? cut(l[0].what, 50) : `${l.length} can wake it`, n ? `${plural(n, "wake")} in 24 hours` : ""].filter(Boolean).join(" · ")));
+      b.append(el("span", "act-t", {}, title), el("span", "act-when", {}, bad > 0 && el("span", "bad", {}, `${bad} failing`), bad > 0 && " · ", [no ? `${no} paused` : "", l.length === 1 ? cut(l[0].what, 50) : can ? `${can} can wake it` : "", n ? `${plural(n, "wake")} in 24 hours` : ""].filter(Boolean).join(" · ")));
       return b;
     });
     return el("section", `act-host${h.on ? "" : " off"}`, { "data-host": h.id },
@@ -232,16 +240,16 @@ export function mountActivity(o: ViewOptions): View {
     return [el("p", "act-none", {}, `Asking ${h.name}…`)];
   }
   function row(h: Host, i: Item): HTMLElement {
-    const key = `${h.id}/${i.id}`, open = opened === key, bad = !!i.checked && !i.checked.ok, own = i.source !== "watch";
+    const key = `${h.id}/${i.id}`, open = opened === key, bad = failing(i), own = i.source !== "watch";
     // (all of them are paused with the computer's wake-ups: that's said once, over the list)
-    const itsOwn = off(i) && (!h.paused || i.state !== "paused");
-    const right = itsOwn ? "paused" : bad ? "failing" : i.next && !h.paused ? `next ${when(i.next)}` : i.last ? ago(i.last.at) : "";
+    const itsOwn = resting(h, i), next = i.next ? `${runAt(i.next)}${elsewhere(i.what) ? " your time" : ""}` : "";
+    const right = itsOwn ? "paused" : bad ? "failing" : awaits(i) ? "waiting for the file" : next && !h.paused ? `next ${next}` : i.last ? ago(i.last.at) : "";
     const head = button("", `row ${key}`, () => { opened = open ? "" : key; sure = ""; read = null; draw(); }, "act-row", { "aria-expanded": String(open) });
     head.append(el("span", "act-kind", {}, i.kind), el("span", "act-t", {}, i.what), el("span", `act-when${bad && !itsOwn ? " bad" : ""}`, {}, right));
     if (!open) return head;
     const facts = el("dl", ""), add = (k: string, v: string) => facts.append(el("dt", "", {}, k), el("dd", "", {}, v));
-    if (itsOwn) add("State", i.state);
-    if (i.next) add("Next", when(i.next));
+    if (itsOwn) add("State", i.state.replace(/^paused: by the person$/, "paused by you"));
+    if (next) add("Next", next);
     add("Last", i.last ? `${i.last.what}, ${ago(i.last.at)}` : "nothing yet");
     if (i.checked) add("Checked", `${ago(i.checked.at)}${i.checked.ok ? "" : `: ${i.checked.error ?? "it failed"}`}`);
     add("Wakes", `${i.wakes24h.toLocaleString("en")} in the last 24 hours`);
@@ -270,6 +278,13 @@ export function mountActivity(o: ViewOptions): View {
   function stopBook(b: Notebook) { said = ""; o.stopNotebook(b); draw(); }
   function go(w: Where | null) { where = w; opened = sure = filter = menu = said = ""; typing = null; reading = read = was = null; draw(); win.top(); win.find("[data-key='all'], [data-key='close']")?.focus(); }
   const key = (h: Host, p: Proposal) => `${h.id}/${p.id}`;
+  /** What was being read is gone, and not by a button here: said, or it would seem that something was pressed. */
+  let title = "";
+  function takenBack(hosts: Host[]) {
+    const h = reading && hosts.find((x) => reading!.key.startsWith(`${x.id}/`)), p = h && h.proposals.find((x) => key(h, x) === reading!.key);
+    if (p) title = p.spec.title;
+    else if (h?.has && !busy.has(`yes ${reading!.key}`) && !busy.has(`no ${reading!.key}`)) said = `“${title}” doesn't wait any more${unsure.has(`yes ${reading!.key} ${reading!.sha}`) ? `. No answer came when you pressed Approve, so it may be approved: ${h.name}'s list says what runs now.` : unsure.has(`no ${reading!.key} ${reading!.sha}`) ? ". Nothing was approved here." : ": its agent took it back, or you answered it elsewhere. Nothing was approved here."}`;
+  }
   const win = makeWindow({
     label: "Activity",
     sig() {
@@ -278,6 +293,7 @@ export function mountActivity(o: ViewOptions): View {
       if (drawnHosts.some((id) => !hosts.some((h) => h.id === id))) said = "";
       drawnHosts = hosts.map((h) => h.id);
       if (!hosts.some((h) => h.id === where?.host)) where = null;
+      takenBack(hosts);
       // (what was being read changed, or is no longer there: it has to be looked at again)
       const now = reading && hosts.flatMap((h) => h.proposals.filter((p) => key(h, p) === reading!.key))[0];
       if (reading && now?.sha !== reading.sha) { if (now) said = "What you were reading has changed. Review it again."; reading = was = null; }
