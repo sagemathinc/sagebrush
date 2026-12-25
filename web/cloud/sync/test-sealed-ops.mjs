@@ -80,7 +80,7 @@ const ratelimits = (id) => ({ SYNC_PREAUTH: { namespace_id: id, simple: { limit:
 const listed = [A, N, R, P, S, X, Y, Z, K, L, F, FS, G, D, NB, BH, BR, BM, RR, MR, BF, ND, BV].join(",");
 const mf = new Miniflare(convertV4MiniflareOptions({
   workers: [
-    { ...base, name: "on", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_E2E: "1", SYNC_TIERED: "1", SYNC_AGENT: "1", GRANT_TAG_KEY: "grant-tag-key", SYNC_TEST_PIN_MS: "1000", SYNC_TEST_RECHECK_MS: "1000", SYNC_TEST_LEASE_MS: "60000" }, durableObjects: objects, routes: ["sagebrush.test/*"], ratelimits: ratelimits("4101") },
+    { ...base, name: "on", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_E2E: "1", CLOUD_ACCOUNTS: listed, SYNC_TIERED: "1", SYNC_AGENT: "1", GRANT_TAG_KEY: "grant-tag-key", SYNC_TEST_PIN_MS: "1000", SYNC_TEST_RECHECK_MS: "1000", SYNC_TEST_LEASE_MS: "60000" }, durableObjects: objects, routes: ["sagebrush.test/*"], ratelimits: ratelimits("4101") },
     { ...base, name: "off", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["off.test/*"], ratelimits: ratelimits("4102") },
   ],
 }));
