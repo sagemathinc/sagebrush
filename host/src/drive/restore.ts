@@ -1,0 +1,148 @@
+// A saved copy put back into a folder (host/docs/drive.md, "Putting it back"), in the saving process (saver.ts): on the
+// host that saved it, or another the person gives it to. Nothing that's there is ever replaced: a file of the same size
+// and time is taken as put back already, so one that was stopped goes on where it was; any other is left as it is and
+// counted. Each file is written beside its place under a private name and moved there whole.
+//   What the copy says is a path is checked as any stranger's is: names only, in real folders under the one chosen. And
+// nothing is written among a home folder's own settings (settings.ts), which programs start from and trust: they
+// aren't saved from a home folder either (walk.ts).
+import { randomBytes } from "node:crypto";
+import { closeSync, fchmodSync, fsyncSync, futimesSync, lstatSync, mkdirSync, openSync, realpathSync, rmSync, statfsSync, writeSync } from "node:fs";
+import { dirname, join } from "node:path";
+import type { Core } from "../../../web/workspace/cloud-core.ts";
+import { FsError, moveNoReplace, realish, under } from "../files/place.ts";
+import type { VolumeStore } from "./s3.ts";
+import { parseHead, SaveError } from "./save.ts";
+import { settings } from "./settings.ts";
+import { FILE_MAX, FILES_MAX } from "./walk.ts";
+
+/** Packs kept in memory: a folder's files are mostly in the same few. */
+const CACHE_MAX = 64 << 20, DEPTH_MAX = 200, NAMED = 20;
+const HEX = /^[0-9a-f]{64}$/;
+
+export type RestoreJob = {
+  folder: string; password: string;
+  /** folders never written in, by their real paths: the host's own */
+  never: string[];
+  /** the person's home folder, by its real path (more than one where the system and the environment say different ones) */
+  homes: string[];
+  /** the newest version known of, by HEAD's number and by the time inside it (HEAD's own is only the site's word): an
+   *  older one isn't put back as the last */
+  generation: number; at?: number;
+};
+export type Restored = { files: number; bytes: number; /** there already, as saved */ had: number; /** left as they were: another file of the name is there, or it couldn't be written */ kept: number; names: string[]; /** of those, the ones that aren't there at all */ missing: number; /** left out: a home folder's settings, and the first of them */ settings: number; setting?: string; /** when the copy was saved, ms */ saved: number };
+export type RestoreOptions = { store: VolumeStore; core: Core; progress?: (p: { files: number; bytes: number; ofFiles: number; ofBytes: number }) => void };
+
+/** Whether a name in the copy may be one in a folder here. */
+export const plainName = (n: unknown): n is string => typeof n === "string" && n !== "" && n !== "." && n !== ".." && !/[/\u0000]/.test(n) && !(process.platform === "win32" && /[\\:]/.test(n)) && Buffer.byteLength(n) <= 255;
+
+export async function restore(job: RestoreJob, o: RestoreOptions): Promise<Restored> {
+  const { store } = o;
+  const read = await store.get("HEAD");
+  if (!read) throw new SaveError("broken", "there's no saved copy there");
+  const head = parseHead(read.body);
+  if (head.generation < job.generation) throw new SaveError("broken", "the site has an older copy than the last one saved");
+  const config = await store.get("repo/config");
+  let repo = null;
+  for (const n of config ? (await store.names("repo/keys/")).filter((x) => HEX.test(x)).slice(0, 20) : []) {
+    const k = await store.get(`repo/keys/${n}`);
+    if (!k) continue;
+    try { repo = await o.core.open(config!.body, k.body, job.password); break; } catch (e) { if ((e as { kind?: string }).kind !== "BadKey") throw e; }
+  }
+  if (!repo) throw new SaveError("password", "the saved copy was made with another password");
+  const packs = new Map<string, Uint8Array>();
+  let held = 0;
+  const fetch = async (k: string) => {
+    const had = packs.get(k);
+    if (had) { packs.delete(k); packs.set(k, had); return had; }
+    const r = await store.get(`repo/${k}`);
+    if (!r) throw Object.assign(new Error("not there"), { status: 404 });
+    packs.set(k, r.body); held += r.body.length;
+    for (const [x, y] of packs) { if (held <= CACHE_MAX || x === k) break; packs.delete(x); held -= y.length; }
+    return r.body;
+  };
+  await repo.loadIndex(head.index, fetch);
+  const snap = await repo.snapshot(head.snapshot, fetch);
+  if (job.at !== undefined && snap.time_ms < job.at) throw new SaveError("broken", "the site has an older copy than the last one saved");
+
+  // ---- what there is, all of it known before the first byte is written
+  type File = { path: string; size: number; mtime: number; mode: number };
+  const files: File[] = [], folders: string[] = [], dirs = [""];
+  let ofBytes = 0;
+  while (dirs.length) {
+    const d = dirs.pop()!;
+    for (const n of await repo.list(snap, d, fetch)) {
+      if (!plainName(n.name)) throw new SaveError("broken", "the saved copy has a name that can't be a file's");
+      const path = d ? `${d}/${n.name}` : n.name;
+      if (n.type === "dir") { if (path.split("/").length > DEPTH_MAX) throw new SaveError("broken", "the saved copy is too deep"); folders.push(path); dirs.push(path); }
+      else if (n.type === "file") { files.push({ path, size: n.size, mtime: n.mtime_ms, mode: n.mode & 0o777 }); ofBytes += n.size; }
+    }
+    if (files.length + folders.length > FILES_MAX * 2) throw new SaveError("many", "the saved copy has too many files");
+  }
+
+  const own = (real: string) => settings(real, job.homes);
+  if (own(realish(job.folder))) throw new SaveError("gone", "that's among a home folder's settings");
+  mkdirSync(job.folder, { recursive: true });
+  const root = realpathSync(job.folder);
+  const refused = (real: string) => !under(real, root) || own(real) || job.never.some((n) => under(real, n));
+  if (refused(root)) throw new SaveError("gone", "that's the host's own folder");
+  const out: Restored = { files: 0, bytes: 0, had: 0, kept: 0, names: [], missing: 0, settings: 0, saved: snap.time_ms };
+  const left = (p: string) => { out.kept++; if (out.names.length < NAMED) out.names.push(p); };
+  // (by where it would be: a folder on the way that's a link is looked at below, by where it leads)
+  const wanted = files.filter((f) => { const no = own(join(root, f.path)); if (no) { out.settings++; out.setting ??= f.path; } return !no; });
+  const there = (f: File): "same" | "other" | null => {
+    try { const s = lstatSync(join(root, f.path)); return s.isFile() && s.size === f.size && Math.floor(s.mtimeMs) === f.mtime ? "same" : "other"; }
+    catch (e) { return (e as NodeJS.ErrnoException).code === "ENOENT" ? null : "other"; }
+  };
+  const todo = wanted.filter((f) => { const t = there(f); if (t === "same") out.had++; else if (t) left(f.path); return !t; });
+  const need = todo.reduce((n, f) => n + f.size, 0);
+  try { const s = statfsSync(root); if (s.bavail * s.bsize < need) throw new SaveError("room", "there isn't enough room on the disk"); } catch (e) { if (e instanceof SaveError) throw e; }
+
+  let doneFiles = files.length - todo.length, doneBytes = ofBytes - need;
+  const tell = () => o.progress?.({ files: doneFiles, bytes: doneBytes, ofFiles: files.length, ofBytes });
+  tell();
+  /** a folder of the copy, made if it isn't there: its real path, or null where it's a link that leads elsewhere, or a file */
+  const known = new Map<string, string | null>();
+  const folder = (rel: string): string | null => {
+    if (known.has(rel)) return known.get(rel)!;
+    let real: string | null = root;
+    if (rel) {
+      const up = rel.includes("/") ? folder(rel.slice(0, rel.lastIndexOf("/"))) : root;
+      real = null;
+      if (up) {
+        const p = join(up, rel.slice(rel.lastIndexOf("/") + 1));
+        if (!own(p)) try { mkdirSync(p); } catch {}
+        try { const r = realpathSync(p); if (!refused(r) && lstatSync(r).isDirectory()) real = r; } catch {}
+      }
+    }
+    known.set(rel, real);
+    return real;
+  };
+  for (const d of folders) folder(d);
+  for (const f of todo) {
+    const dir = folder(f.path.includes("/") ? dirname(f.path) : "");
+    // (bigger than any that's saved: nothing a host wrote)
+    const bytes = f.size > FILE_MAX ? null : await repo.read(snap, f.path, fetch);
+    const tmp = dir && join(dir, `.sb-${randomBytes(6).toString("hex")}.restoring`);
+    let fd = -1;
+    try {
+      if (!bytes || !tmp || !dir || refused(realpathSync(dir)) || own(join(dir, f.path.slice(f.path.lastIndexOf("/") + 1)))) throw new FsError("not a folder here");
+      fd = openSync(tmp, "wx", 0o600);
+      for (let n = 0; n < bytes.length; ) n += writeSync(fd, bytes, n);
+      // (setuid and the like aren't put back. Half a millisecond more: a time that isn't a whole number in binary would
+      //  else read back as the millisecond before)
+      fchmodSync(fd, f.mode); futimesSync(fd, (f.mtime + 0.5) / 1000, (f.mtime + 0.5) / 1000); fsyncSync(fd);
+      closeSync(fd); fd = -1;
+      moveNoReplace(tmp, join(dir, f.path.slice(f.path.lastIndexOf("/") + 1)));
+      out.files++; out.bytes += bytes.length;
+    } catch (e) {
+      if (fd >= 0) closeSync(fd);
+      if (tmp) rmSync(tmp, { force: true });
+      if ((e as NodeJS.ErrnoException).code === "ENOSPC") throw new SaveError("room", "there isn't enough room on the disk");
+      left(f.path);
+      if (there(f) === null) out.missing++;
+    }
+    doneFiles++; doneBytes += f.size;
+    tell();
+  }
+  return out;
+}

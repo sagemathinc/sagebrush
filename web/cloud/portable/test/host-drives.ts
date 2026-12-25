@@ -164,11 +164,25 @@ const c1 = await creds(made.grant);
   D.close(); D = saving(g2.grant);
   writeFileSync(join(W, "more.txt"), "more\n");
   ok(await until(() => D.status().saved?.files === 2), "and saving goes on");
+  // (a grant to put the copy back somewhere: it reads, and nothing else, and it isn't the host's)
+  const again = async () => (await (await post("hosts/restore", { host: HOST }, annC)).json()) as { volume: string; grant: string; until: number };
+  const r1 = await again(), rc = await creds(r1.grant), used = () => (s.d1.db.query("SELECT last_used AS t FROM host_drives WHERE volume = ?").get(made.volume) as { t: number }).t;
+  ok(/^hr_[\w-]{43}$/.test(r1.grant) && r1.volume === made.volume && r1.until > Date.now() / 1000 && !!(await storeOf(rc, made.volume).get("HEAD")) && (await refused(storeOf(rc, made.volume).create("repo/z", new Uint8Array(1)))) === "AccessDenied" && (await refused(storeOf(rc, two[0].volume).get("HEAD"))) === "AccessDenied" && (await asHost(g2.grant)).ok, "a grant to restore: it reads this copy, writes nothing, and the host's own goes on");
+  ok((await post("hosts/restore", { host: HOST }, bobC)).status === 403 && (await post("hosts/restore", { host: HOST }, "")).status === 401 && (await post("hosts/restore", { host: HOST }, annC, { origin: "https://evil.example" })).status === 403 && (await post("hosts/restore", { host: HOST }, cat.signIn())).status === 404 && (await post("hosts/restore", { host: "c".repeat(26) }, annC)).status === 404 && (await post("hosts/off", { host: HOST, grant: r1.grant }, annC)).status === 400 && !JSON.stringify(s.d1.db.query("SELECT * FROM host_drives").all()).includes(r1.grant), "nobody else gets one, nor one for a host with no copy; it turns nothing off; the site keeps its hash only");
+  s.d1.db.query("UPDATE host_drives SET last_used = 5 WHERE volume = ?").run(made.volume);
+  await asHost(r1.grant); const saves = used();
+  s.d1.db.query("UPDATE accounts SET disabled = 1 WHERE account_id = ?").run(ann.id); const shut = (await asHost(r1.grant)).status; s.d1.db.query("UPDATE accounts SET disabled = NULL WHERE account_id = ?").run(ann.id);
+  s.d1.db.query("UPDATE host_drives SET restore_until = ? WHERE volume = ?").run(Math.floor(Date.now() / 1000) - 1, made.volume);
+  const late = (await asHost(r1.grant)).status, r2 = await again(), r3 = await again();
+  ok(saves === 5 && shut === 401 && late === 401 && (await asHost(r2.grant)).status === 401 && (await asHost(r3.grant)).ok, "it ends by itself, with the next one, and with its account; reading isn't counted as a save", [saves, shut, late]);
+  const rc3 = await creds(r3.grant);
   // (turned off: at once, for what was minted before too)
   const c2 = await creds(g2.grant);
   const off = await post("hosts/off", { host: HOST }, annC);
-  ok(off.ok && (await asHost(g2.grant)).status === 401 && (await refused(storeOf(c2, made.volume).create("repo/y", new Uint8Array(1)))) === "AccessDenied", "turned off: no more access, and none with what the host has");
-  ok(await until(async () => (await refused(storeOf(c2, made.volume).get("HEAD"))) === "AccessDenied", 7000), "and soon not to read either");
+  ok(off.ok && (await asHost(g2.grant)).status === 401 && (await asHost(r3.grant)).status === 401 && (await refused(storeOf(c2, made.volume).create("repo/y", new Uint8Array(1)))) === "AccessDenied", "turned off: no more access, and none with what the host has");
+  ok(await until(async () => (await refused(storeOf(c2, made.volume).get("HEAD"))) === "AccessDenied" && (await refused(storeOf(rc3, made.volume).get("HEAD"))) === "AccessDenied", 7000), "and soon not to read either");
+  const r4 = await again();
+  ok(!!(await storeOf(await creds(r4.grant), made.volume).get("HEAD")) && (await asHost(g2.grant)).status === 401, "turned off, it can still be put back somewhere, when the person asks for that");
   ok((await (await reader(annC)).read("more.txt")) === "more\n" && ((await (await get("hosts", annC)).json()) as typeof listed).hosts.find((h) => h.host === HOST)?.on === false, "the person still reads the copy");
   writeFileSync(join(W, "late.txt"), "late\n");
   ok(await until(() => D.status().why === "ended"), "and the host says its access has ended", D.status());
@@ -391,10 +405,11 @@ ok((await (await reader(annC)).read("notes.txt")) === "from the host\n", "after 
   D.close(); D = saving(n.grant, n.volume, "host2");
   ok(await until(() => D.status().saved?.files === 3), "which fills");
   const row = () => s.d1.db.query("SELECT * FROM host_drives WHERE volume = ?").get(n.volume) as { account_id: string; host: string; deleting: number; grant_hash: string | null } | null;
+  const rg = ((await (await post("hosts/restore", { host: HOST }, annC)).json()) as { grant: string }).grant, before = (await asHost(rg)).status;
   // (the account deleted while the store can't be reached: cut off at once, and emptied by the daily job)
   await purgeHostDrives({ ...portableEnv, DRIVE_STORE: { fetch: async () => { throw new Error("down"); } } } as never, ann.id);
   const r = row();
-  ok(r && r.grant_hash === null && r.account_id === "" && r.host === "" && r.deleting && (await asHost(n.grant)).status === 401 && ((await (await get("hosts", annC)).json()) as typeof listed).hosts.length === 0, "the account's data deleted while the store is down: cut off from it at once, nothing of it in what's left", r);
+  ok(r && r.grant_hash === null && r.account_id === "" && r.host === "" && r.deleting && (await asHost(n.grant)).status === 401 && before === 200 && (await asHost(rg)).status === 401 && ((await (await get("hosts", annC)).json()) as typeof listed).hosts.length === 0, "the account's data deleted while the store is down: cut off from it at once, nothing of it in what's left", r);
   await hostDriveScheduled(portableEnv as never);
   ok(!row() && kept(n.volume) === 0, "and the daily job removes the objects", [row(), kept(n.volume)]);
 }

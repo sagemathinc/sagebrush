@@ -5,10 +5,12 @@
 //   drive.reach {site} → {reached}   (whether this host reaches that site: asked before anything else)
 //   drive.on {folder, site, volume, grant, git?, skip?, rate?}, drive.set {paused?, git?, skip?, rate?},
 //   drive.save {emptied?}, drive.off {} → the status
-//   drive.access {} → {site, volume, password, folder, home, generation}   (what a browser needs to read the copy)
+//   drive.access {} → {site, volume, password, folder, home, generation, at?}   (what a browser needs to read the copy)
+//   drive.restore {folder, site, volume, grant, password, generation?, at?, rate?} → the status, whose `restore` says how it
+//     goes; drive.restoreStop {}   (a saved copy put back into a folder here, replacing nothing)
 //   drive.changed <status>: told to every client when it changes
 import { fsError } from "../files/place.ts";
-import { Drive, GRANT_RE, RATE_DEFAULT, RATE_MAX, RATE_MIN, siteOrigin, VOLUME_RE } from "../drive/drive.ts";
+import { Drive, GRANT_RE, RATE_DEFAULT, RATE_MAX, RATE_MIN, READ_GRANT_RE, RESTORE_RATE, siteOrigin, VOLUME_RE } from "../drive/drive.ts";
 import { ERR } from "../protocol.ts";
 import { obj, VerbError, type VerbTable } from "../verbs.ts";
 
@@ -35,5 +37,16 @@ export function registerDriveVerbs(verbs: VerbTable, drive: Drive) {
   reg("drive.set", (p) => ({ paused: bool(p, "paused"), git: bool(p, "git"), skip: skip(p), rate: rate(p) }), (p) => drive.set(p));
   reg("drive.save", (p) => ({ emptied: bool(p, "emptied") ?? false }), (p) => drive.saveNow(p.emptied));
   reg("drive.access", () => ({}), () => drive.access());
+  reg("drive.restore", (p) => {
+    const site = siteOrigin(p.site);
+    if (!site) throw bad("site: an https address (or this computer's own)");
+    if (typeof p.volume !== "string" || !VOLUME_RE.test(p.volume)) throw bad("volume: as the site named it");
+    if (typeof p.grant !== "string" || !READ_GRANT_RE.test(p.grant)) throw bad("grant: as the site gave it");
+    if (typeof p.password !== "string" || !/^[\w-]{40,100}$/.test(p.password)) throw bad("password: as the host that saved it gave it");
+    if (p.generation !== undefined && !Number.isSafeInteger(p.generation)) throw bad("generation: a number");
+    if (p.at !== undefined && !Number.isSafeInteger(p.at)) throw bad("at: a time");
+    return { folder: folder(p), site, volume: p.volume, grant: p.grant, password: p.password, generation: (p.generation as number | undefined) ?? 0, at: p.at as number | undefined, rate: rate(p) ?? RESTORE_RATE };
+  }, (p) => drive.restore(p));
+  reg("drive.restoreStop", () => ({}), () => drive.restoreStop());
   reg("drive.off", () => ({}), () => drive.off());
 }

@@ -4,7 +4,7 @@
 //   bun web/cloud/hostdrive/test-drive-host.mjs
 // ci: checks.2 order=60 runner=bun
 import { randomBytes } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Drive, siteOrigin } from "../../../host/src/drive/drive.ts";
@@ -17,16 +17,16 @@ import { startSite, startStore, workshop } from "./drive-kit.mjs";
 
 const { ok, done } = check("drive-host");
 const root = mkdtempSync(join(tmpdir(), "sbdriveh-"));
-const { store, put, copyOf, same } = await workshop(root);
+const { store, put, copyOf, same, saveIn, PASS } = await workshop(root);
 {
   const home = join(root, "home"), dir = join(home, ".sagebrush-host"), W = join(home, "work"), logs = [];
   mkdirSync(home); put(W, "one.txt", "one\n");
   const STUBS = new URL("../../../host/test/stubs/", import.meta.url).pathname;
   const times = { quiet: 300, gap: 200, longest: 2000, retry: 300, retryMost: 600, start: 300 };
-  const start = () => startHost({ dir, name: "Test Box", work: W, home, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, drive: { times }, log: (s) => logs.push(s) });
+  const start = (at = dir) => startHost({ dir: at, name: "Test Box", work: W, home, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, drive: { times }, log: (s) => logs.push(s) });
   let H = start();
   const dev = newDevice();
-  const connect = async (first) => (await pairedClient({ url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw, device: dev }, { kind: "browser", ...(first ? { code: H.pairingLink().code } : {}) })).client;
+  const connect = async (first, X = H) => (await pairedClient({ url: `ws://127.0.0.1:${X.transport.loopbackPort}/sagebrush`, hostId: X.transport.keys.id, hostKey: X.transport.keys.noise.raw, device: dev }, { kind: "browser", ...(first ? { code: X.pairingLink().code } : {}) })).client;
   let A = await connect(true);
   const site = startSite(store), vol = await store.volume(), grant = site.give(vol);
   const call = (m, p = {}) => A.call(m, p, 20_000), status = async () => (await call("drive.status")).result;
@@ -126,6 +126,27 @@ const { store, put, copyOf, same } = await workshop(root);
   ok(o?.state === "off" && !readFileSync(join(dir, "drive", "drive.json"), "utf8").includes(g2) && (await call("drive.access")).result?.password === acc.password, "off: the grant is gone from the host, what opens the copy isn't");
   writeFileSync(join(W, "seven.txt"), "seven\n"); await Bun.sleep(1200);
   ok(!(await copyOf(vol, acc.password)).files["seven.txt"] && (await call("drive.save")).error, "and nothing more is saved");
+
+  // ---- a copy put back, by the verb: on another host, with a grant to read it
+  const dir2 = join(home, ".second-host"), B0 = start(dir2), B = await connect(true, B0);
+  const into = join(home, "work back"), rg = site.giveRead(vol), order = { folder: into, site: site.url, volume: vol.volume, grant: rg, password: acc.password, generation: 1 };
+  const refusedR = async (o) => (await B.call("drive.restore", { ...order, ...o })).error;
+  ok((await refusedR({ folder: dir2 }))?.data?.reason === "denied" && (await refusedR({ folder: join(dir2, "x") }))?.data?.reason === "denied" && (await refusedR({ folder: "/" })) && (await refusedR({ folder: join(home, ".config", "x") }))?.data?.reason === "denied" && !existsSync(join(home, ".config")) && (await refusedR({ grant: g2 }))?.code === ERR.BAD_PARAMS && (await refusedR({ password: "" }))?.code === ERR.BAD_PARAMS && (await refusedR({ site: "http://example.com" }))?.code === ERR.BAD_PARAMS, "a copy put into the host's own folder, with a grant to write, without its password, from a site that isn't https: refused");
+  await B.call("drive.restore", order);
+  const bs = async () => (await B.call("drive.status", {})).result;
+  const r1 = await until(async () => { const x = (await bs())?.restore; return x && x.state !== "running" ? x : null; }, 20_000);
+  ok(r1?.state === "done" && r1.done.files === 6 && r1.done.settings === 0 && readFileSync(join(into, "sub", "two.txt"), "utf8") === "two, again\n" && (await bs()).on === false, "a copy put back on another host: its files are there, and nothing is saved from there unasked", r1);
+  ok(!JSON.stringify(await bs()).includes(acc.password) && !JSON.stringify(await bs()).includes(rg) && !JSON.stringify(B.notes).includes(rg) && !readdirSync(join(dir2)).some((n) => n === "drive"), "neither what opens it nor the grant is told, or kept there");
+  const last = (await call("drive.access")).result, now = (await copyOf(vol, acc.password)).snap.time_ms;
+  ok(last.at === now && (await refusedR({ at: "now" }))?.code === ERR.BAD_PARAMS, "the host tells the time inside the version it saved last", [last.at, now]);
+  await B.call("drive.restore", { ...order, folder: join(home, "older"), at: last.at + 1 });
+  const r0 = await until(async () => { const x = (await bs())?.restore; return x?.folder === join(home, "older") && x.state !== "running" ? x : null; }, 20_000);
+  ok(r0?.state === "stopped" && r0.why === "broken" && !existsSync(join(home, "older")), "a version older than the browser knows of isn't put back", r0);
+  site.grants.delete(rg);
+  await B.call("drive.restore", { ...order, folder: join(home, "again") });
+  const r2 = await until(async () => { const x = (await bs())?.restore; return x && x.state !== "running" ? x : null; }, 20_000);
+  ok(r2?.state === "stopped" && r2.why === "ended", "the grant ended: it stops, and says so", r2);
+  B.close(); B0.stop();
   A.close(); H.stop(); site.stop();
 }
 {
@@ -161,6 +182,104 @@ const { store, put, copyOf, same } = await workshop(root);
   d.on({ folder: W, site: at, volume: "v_other", grant, git: false, skip: [], rate: 0 });
   ok(existsSync(join(kept, "notes.txt")) && existsSync(join(kept, "cache", "mine.txt")) && !existsSync(join(kept, "cache", id)) && !existsSync(join(kept, "saved.sqlite")), "another volume: only its own files of the one before are removed");
   d.close(); go?.(); web.stop(true);
+}
+{
+  // this host's own copy put back into the folder that's saved: what isn't back yet is never taken for deleted
+  const site = startSite(store), vol = await store.volume(), grant = site.give(vol), W = join(root, "back-in"), dir = join(root, "back-in-host"), names = ["a", "b", "c", "d"];
+  const open = () => new Drive({ dir, host: "hostR", home: root, log: () => {}, times: { quiet: 50, gap: 50, start: 100, retry: 100, retryMost: 200 } });
+  let d = open();
+  mkdirSync(W);
+  // (each file in a save of its own, so each is fetched by itself)
+  for (const [i, n] of names.entries()) {
+    put(W, n, randomBytes(100_000));
+    if (!i) d.on({ folder: W, site: site.url, volume: vol.volume, grant, git: false, skip: [], rate: 0 });
+    await until(() => d.status().saved?.files === i + 1 && d.status().state === "saved", 15_000);
+  }
+  const { password } = d.access(), was = Object.keys((await copyOf(vol, password)).files).sort().join(), text = readFileSync(join(W, "a"));
+  const back = (o = {}) => d.restore({ folder: W, site: site.url, volume: vol.volume, grant: site.giveRead(vol), password, generation: 1, rate: 0, ...o });
+  const over = () => until(() => d.status().restore?.state !== "running" && d.status().restore, 20_000);
+  const lost = () => { for (const n of names) rmSync(join(W, n), { force: true }); };
+  const some = () => { const n = names.filter((x) => existsSync(join(W, x))).length; return n > 0 && n < 4 ? n : 0; };
+  back({ grant: "hr_" + "x".repeat(43) });
+  const r0 = await over();
+  ok(was === "a,b,c,d" && r0.why === "ended" && (await until(() => d.status().state === "saved", 5000)), "a copy that never began to come back: saving goes on as before", [was, r0, d.status()]);
+  lost(); back({ rate: 50_000 });
+  const during = await until(() => some() && d.status(), 20_000);
+  d.restoreStop();
+  await Bun.sleep(1500);
+  const held = d.status(), left = some(), inCopy = Object.keys((await copyOf(vol, password)).files).sort().join();
+  ok(during?.state === "stopped" && during.why === "restore" && during.restore.state === "running" && left && held.why === "restore" && !held.restore && inCopy === was, "stopped half way: nothing is saved from the folder, and the copy still has every file", [during, held, left, inCopy]);
+  ok(readdirSync(W).every((n) => names.includes(n)), "and no half-written file is left", readdirSync(W));
+  d.close(); d = open();
+  let no = null; try { d.saveNow(false); } catch (e) { no = e.reason; }
+  // (turned on again for this very copy: it isn't back for that)
+  const anew = d.on({ folder: W, site: site.url, volume: vol.volume, grant: site.give(vol), git: false, skip: [], rate: 0 }).why;
+  back({ grant: "hr_" + "x".repeat(43) }); await over();
+  await Bun.sleep(800);
+  ok(no === "conflict" && anew === "restore" && d.status().why === "restore" && Object.keys((await copyOf(vol, password)).files).length === 4, "the host started again, asked to save, turned on again, a second try that never began: the same", [no, anew, d.status()]);
+  back();
+  const r1 = await over(), after = await until(() => d.status().state === "saved" && d.status(), 10_000);
+  ok(r1.state === "done" && r1.done.files + r1.done.had === 4 && r1.done.missing === 0 && after && readFileSync(join(W, "a")).equals(text) && Object.keys((await copyOf(vol, password)).files).sort().join() === was, "the rest put back: whole, and saving goes on", [r1, after]);
+  put(W, "e", "e\n");
+  ok(await until(async () => (await copyOf(vol, password)).files.e, 10_000), "with what's new");
+  // (the rest isn't wanted: said by the person)
+  lost(); rmSync(join(W, "e")); back({ rate: 50_000 });
+  await until(some, 20_000);
+  let busy = null; try { d.saveNow(true); } catch (e) { busy = e.reason; }
+  d.restoreStop(); await Bun.sleep(300);
+  const n = some(); d.saveNow(true);
+  ok(busy === "conflict" && n && (await until(async () => Object.keys((await copyOf(vol, password)).files).length === n, 10_000)), "the rest isn't wanted: saved as it is, once the person says so", [busy, n, Object.keys((await copyOf(vol, password)).files)]);
+  if (process.getuid?.() !== 0) {
+    // (one that can't be written isn't back)
+    mkdirSync(join(W, "sub")); put(W, "sub/y", "y\n");
+    await until(async () => (await copyOf(vol, password)).files["sub/y"] && d.status().state === "saved", 10_000);
+    rmSync(join(W, "sub", "y")); chmodSync(join(W, "sub"), 0o555); back();
+    const r = await over(); await Bun.sleep(800);
+    const why = d.status().why, there = !!(await copyOf(vol, password)).files["sub/y"];
+    chmodSync(join(W, "sub"), 0o755); back(); await over();
+    ok(r.state === "done" && r.done.missing === 1 && why === "restore" && there && (await until(() => d.status().state === "saved", 10_000)) && existsSync(join(W, "sub", "y")), "a file that couldn't be put back: the copy keeps it, and saving waits till it's there", [r, why, there, d.status()]);
+  }
+  // (while a save is on its way: that one ends, for what it finds may be half a copy)
+  d.set({ rate: 20_000 }); put(W, "g", randomBytes(200_000));
+  const going = await until(() => d.status().state === "saving" && d.status().progress, 10_000);
+  back({ rate: 50_000 });
+  const ended = d.status().state; await over(); d.set({ rate: 0 });
+  ok(going && ended === "stopped" && (await until(async () => (await copyOf(vol, password)).files.g && d.status().state === "saved", 10_000)), "put back while a save is on its way: that one ends at once, and saving goes on after", [going, ended, d.status()]);
+  rmSync(join(W, "g")); await until(async () => !(await copyOf(vol, password)).files.g && d.status().state === "saved", 10_000);
+  // (into another folder: that has nothing to do with what's saved)
+  put(W, "slow", randomBytes(200_000)); await until(async () => (await copyOf(vol, password)).files.slow && d.status().state === "saved", 10_000);
+  back({ folder: join(root, "back-elsewhere"), rate: 10_000 });
+  put(W, "f", "f\n");
+  const meanwhile = await until(async () => (await copyOf(vol, password)).files.f && d.status(), 10_000);
+  ok(meanwhile?.restore?.state === "running", "put back into another folder: the one that's saved goes on being saved meanwhile", meanwhile);
+  d.close(); site.stop();
+}
+{
+  // stopped in the middle of a file: that one is finished first, so the folder has whole files and nothing else. Killed there,
+  // as when the machine loses its power: its name has nothing, never half of it, and another time brings it whole
+  const site = startSite(store), vol = await store.volume(), src = join(root, "cut-src"), bytes = randomBytes(60 << 20);
+  put(src, "large", bytes); await saveIn(vol, src);
+  const d = new Drive({ dir: join(root, "cut-host"), host: "hostC", home: root, log: () => {}, times: { quiet: 50, gap: 50, start: 100, retry: 100, retryMost: 200 } });
+  for (const how of ["stopped", "killed"]) {
+    const T = join(root, `cut-${how}`), name = join(T, "large"), half = () => readdirSync(T).find((n) => /^\.sb-[0-9a-f]{12}\.restoring$/.test(n));
+    mkdirSync(T);
+    const back = () => d.restore({ folder: T, site: site.url, volume: vol.volume, grant: site.giveRead(vol), password: PASS, generation: 1, rate: 0 });
+    back();
+    const c = d.putter, gone = new Promise((r) => c.once("exit", r));
+    // (watched without a pause: a file is written in a few hundredths of a second)
+    let begun = false;
+    for (const end = Date.now() + 30_000; !begun && Date.now() < end; ) { await new Promise((r) => setImmediate(r)); for (const e = Date.now() + 5; !begun && Date.now() < e; ) begun = !!half(); }
+    const none = !existsSync(name);
+    if (how === "stopped") d.restoreStop(); else c.kill("SIGKILL");
+    await gone;
+    const names = readdirSync(T), whole = existsSync(name) && readFileSync(name).equals(bytes);
+    if (how === "stopped") ok(begun && none && whole && names.join() === "large", "stopped in the middle of a file: it's finished first, and no half-written one is left", [begun, none, whole, names]);
+    else ok(begun && none && !names.includes("large"), "killed in the middle of a file: nothing under its name", [begun, none, names]);
+    await until(() => !d.putter, 5000);
+    back(); await until(() => d.status().restore?.state === "done", 30_000);
+    ok(readFileSync(name).equals(bytes) && (await d.status().restore.done.missing) === 0, `${how}, then put back again: whole`, d.status().restore);
+  }
+  d.close(); site.stop();
 }
 {
   // (a file made after the first save walked the folder, and before anything watched it)
@@ -199,6 +318,14 @@ if (process.getuid?.() !== 0) {
   const t = await small.mint(vol, { mode: "ro" }), s = new VolumeStore({ volume: vol.volume, creds: async () => t, pace: new Pace(0) });
   ok(full?.state === "stopped" && full.saved.files === 1 && !!(await s.get("HEAD")), "the place is full: it stops and says so, and the version before is there", full);
   d.close(); site.stop(); small.stop();
+}
+{
+  // what comes in keeps to the rate, also when each object comes in one piece
+  const vol = await store.volume(), rw = await store.mint(vol), all = (o) => new VolumeStore({ volume: vol.volume, creds: async () => rw, pace: new Pace(0), ...o }), keys = Array.from({ length: 15 }, (_, i) => `repo/p${i}`);
+  for (const k of keys) await all().create(k, randomBytes(10_000));
+  const s = all({ inPace: new Pace(100_000) }), t0 = Date.now();
+  for (const k of keys) await s.get(k);
+  ok(Date.now() - t0 >= 1380, "the pace of a copy put back: 150 kB in small objects at 100 kB/s waits for all but the last", Date.now() - t0);
 }
 {
   // what the saving process is started with: nothing of the host's own environment, and none of what's secret

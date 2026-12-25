@@ -8,11 +8,14 @@
 //   POST /api/drive/v1/hosts/delete   {host}  -> {done}: as off, and the copy is removed (false: it goes on by itself)
 //     (off and delete with {grant}: only if that's still the grant given last, or was when it was ended; else 409, and
 //      nothing is done. Sent again after no answer, or one that the store can't be reached, either goes on with the rest)
+//   POST /api/drive/v1/hosts/restore  {host}  -> {volume, grant, until}: a grant to read it for a while, for the host the
+//                                                person puts it back on (the one before ends)
 //   GET  /api/drive/v1/keys?host=H            -> {keys: [id]}: the volume's key files
 //   GET  /api/drive/v1/object?host=H&key=K    -> one object as it's stored, encrypted (HEAD, repo/...)
 //   POST /api/drive/v1/token   Authorization: Bearer <grant>  -> the store's credentials, short-lived, for that volume
+//                                                (to write with a host's grant, only to read with one for restoring)
 // All but the last are the person's: signed in, same origin, an account that may (DRIVE_ACCOUNTS). The last is a host's.
-// Inert, 404, until bound: SHARE_DB (migration 0025), DRIVE_STORE (the store), DRIVE_STORE_URL (its public address),
+// Inert, 404, until bound: SHARE_DB (migrations 0025, 0026), DRIVE_STORE (the store), DRIVE_STORE_URL (its public address),
 // DRIVE_STORE_ADMIN (this site's admin key there: "<base64url>" or "<id>:<base64url>"), DRIVE_ACCOUNTS and DRIVE_LIMIT.
 // Without either of the last two the routes are 404 and what was being removed goes on being removed.
 // Nothing here logs a grant, a credential or a volume.
@@ -37,8 +40,8 @@ export interface HostDriveEnv extends ShareEnv {
 
 /** hosts an account may have a copy of, and copies in all, those still being deleted too */
 export const MAX_HOSTS = 20, MAX_COPIES = 40;
-export const DEFAULT_BYTES = 20 * 10 ** 9, TOKEN_S = 3600;
-const GRANT_RE = /^hd_[A-Za-z0-9_-]{43}$/;
+export const DEFAULT_BYTES = 20 * 10 ** 9, TOKEN_S = 3600, RESTORE_S = 86400;
+const GRANT_RE = /^hd_[A-Za-z0-9_-]{43}$/, READ_GRANT_RE = /^hr_[A-Za-z0-9_-]{43}$/;
 /** What a browser may read of a volume: what a repository's reader needs, nothing else that's there. */
 export const READABLE = /^(HEAD|repo\/config|repo\/(keys|index|snapshots)\/[0-9a-f]{64}|repo\/data\/([0-9a-f]{2})\/\3[0-9a-f]{62})$/;
 
@@ -150,6 +153,7 @@ export async function handleHostDrive(req: Request, env: HostDriveEnv, ctx: Ctx)
     if (typeof b?.host !== "string" || !ID_RE.test(b.host)) return err(400, "host: a host's id");
     if (b.grant !== undefined && (typeof b.grant !== "string" || !GRANT_RE.test(b.grant))) return err(400, "grant: as it was given");
     if (route === "POST hosts") return await grant(env, s.id, s.session, b.host);
+    if (route === "POST hosts/restore") return await restoring(env, s.id, s.session, b.host);
     if (route === "POST hosts/off" || route === "POST hosts/delete") {
       return await end(env, s.id, b.host, route.endsWith("delete"), b.grant === undefined ? null : await sha256hex(b.grant as string));
     }
@@ -164,7 +168,7 @@ export async function handleHostDrive(req: Request, env: HostDriveEnv, ctx: Ctx)
 async function end(env: HostDriveEnv, account: string, host: string, del: boolean, only: string | null): Promise<Response> {
   const db = env.SHARE_DB!;
   // (the grant first: from here on nothing new is minted for it (token, below), and then everything minted ends)
-  const set = await db.prepare(`UPDATE host_drives SET grant_hash = NULL, ended_hash = COALESCE(grant_hash, ended_hash), fence_owed = ?5, deleting = ?3
+  const set = await db.prepare(`UPDATE host_drives SET grant_hash = NULL, ended_hash = COALESCE(grant_hash, ended_hash), restore_hash = NULL, restore_until = NULL, fence_owed = ?5, deleting = ?3
     WHERE account_id = ?1 AND host = ?2 AND deleting IS NULL AND (?4 IS NULL OR COALESCE(grant_hash, ended_hash) = ?4) RETURNING volume`).bind(account, host, del ? seconds() : null, only, mark()).all<{ volume: string }>();
   let volumes = set.results.map((r) => r.volume);
   // (asked again: the copy is being removed since the first time)
@@ -189,9 +193,10 @@ async function list(env: HostDriveEnv, account: string): Promise<Response> {
   return json({ hosts: rows.results.map(({ on_, ...r }) => ({ ...r, on: !!on_ })), limit: limitOf(env) });
 }
 
+/** the session the request came with, still good, and its account not being deleted (?2 the account, ?3 the session) */
+const LIVE = "EXISTS (SELECT 1 FROM sessions s JOIN accounts a ON a.account_id = s.account_id WHERE s.token_hash = ?3 AND s.account_id = ?2 AND a.deleting IS NULL)";
 async function grant(env: HostDriveEnv, account: string, session: string, host: string): Promise<Response> {
   const db = env.SHARE_DB!, value = "hd_" + b64uEncode(crypto.getRandomValues(new Uint8Array(32))), hash = await sha256hex(value), now = seconds(), limit = limitOf(env);
-  const LIVE = "EXISTS (SELECT 1 FROM sessions s JOIN accounts a ON a.account_id = s.account_id WHERE s.token_hash = ?3 AND s.account_id = ?2 AND a.deleting IS NULL)";
   /** why there's no room for one more, or null */
   const full = async () => {
     const n = await db.prepare("SELECT COUNT(*) AS n, COUNT(deleting) AS going FROM host_drives WHERE account_id = ?1").bind(account).first<{ n: number; going: number }>();
@@ -229,12 +234,23 @@ async function grant(env: HostDriveEnv, account: string, session: string, host: 
   return json({ volume, grant: value, limit, made: madeNow });
 }
 
-/** A host's: its grant for short-lived write access. */
+/** A grant to read a host's copy for a while: the person's browser gives it to the host the copy is put back on. */
+async function restoring(env: HostDriveEnv, account: string, session: string, host: string): Promise<Response> {
+  const volume = await volumeOf(env, account, host);
+  if (!volume) return err(404, "no copy of that host");
+  const value = "hr_" + b64uEncode(crypto.getRandomValues(new Uint8Array(32))), until = seconds() + RESTORE_S;
+  const set = await env.SHARE_DB!.prepare(`UPDATE host_drives SET restore_hash = ?4, restore_until = ?5 WHERE volume = ?1 AND account_id = ?2 AND deleting IS NULL AND ${LIVE}`).bind(volume, account, session, await sha256hex(value), until).run();
+  if (set.meta?.changes) return json({ volume, grant: value, until });
+  return (await isLive(env.SHARE_DB!, { id: account, session })) ? err(404, "no copy of that host") : err(401, "not signed in");
+}
+
+/** A host's: its grant for short-lived access, to write its copy or to read the one it's putting back. */
 async function token(req: Request, env: HostDriveEnv): Promise<Response> {
   const given = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
-  if (!GRANT_RE.test(given)) return err(401, "no such grant");
+  const read = READ_GRANT_RE.test(given);
+  if (!read && !GRANT_RE.test(given)) return err(401, "no such grant");
   const hash = await sha256hex(given), limit = limitOf(env);
-  const row = () => env.SHARE_DB!.prepare("SELECT d.volume, d.account_id, d.host, d.budget, a.deleting IS NOT NULL AS busy FROM host_drives d JOIN accounts a ON a.account_id = d.account_id WHERE d.grant_hash = ?1 AND d.deleting IS NULL AND a.disabled IS NULL").bind(hash).first<{ volume: string; account_id: string; host: string; budget: number | null; busy: number }>();
+  const row = () => env.SHARE_DB!.prepare(`SELECT d.volume, d.account_id, d.host, d.budget, a.deleting IS NOT NULL AS busy FROM host_drives d JOIN accounts a ON a.account_id = d.account_id WHERE ${read ? "d.restore_hash = ?1 AND d.restore_until > ?2" : "d.grant_hash = ?1"} AND d.deleting IS NULL AND a.disabled IS NULL`).bind(...(read ? [hash, seconds()] : [hash])).first<{ volume: string; account_id: string; host: string; budget: number | null; busy: number }>();
   // (its account's shares are being deleted, which the account and this copy outlive: a host told "no such grant" would
   //  stop for good. An account that goes itself takes the grant with it)
   const busy = () => err(503, "not right now; try again soon");
@@ -243,16 +259,16 @@ async function token(req: Request, env: HostDriveEnv): Promise<Response> {
   if (!d || !driveAllowed(env, d.account_id)) return err(401, "no such grant");
   // (what an earlier end of this volume's access still owes, before anything new is given out)
   await settle(env, d.volume);
-  if (d.budget !== limit) {
+  if (!read && d.budget !== limit) {
     await budget(env, d.volume, limit);
     await env.SHARE_DB!.prepare("UPDATE host_drives SET budget = ?2 WHERE volume = ?1").bind(d.volume, limit).run();
   }
-  const c = await mint(env, d.volume, "rw", { host: d.host, role: "host" });
+  const c = await mint(env, d.volume, read ? "ro" : "rw", { host: d.host, role: read ? "restore" : "host" });
   // (ended while this was minted: it may have been minted after the volume's access was ended, so it isn't given)
   const now = await row();
   if (now?.busy) return busy();
   if (now?.volume !== d.volume) return err(401, "no such grant");
-  await env.SHARE_DB!.prepare("UPDATE host_drives SET last_used = ?2 WHERE grant_hash = ?1").bind(hash, seconds()).run();
+  if (!read) await env.SHARE_DB!.prepare("UPDATE host_drives SET last_used = ?2 WHERE grant_hash = ?1").bind(hash, seconds()).run();
   const { accessKeyId, secretAccessKey, sessionToken, endpoint, bucket, region, expires } = c;
   return json({ accessKeyId, secretAccessKey, ...(sessionToken ? { sessionToken } : {}), endpoint, bucket, region, expires });
 }
@@ -310,7 +326,8 @@ async function empty(env: HostDriveEnv, volume: string, ms: number): Promise<boo
 }
 
 /** An account's copies, for its deletion (share/server.ts's purge): cut off from it now, their objects removed now or by
- *  the daily job; nothing where migration 0025 isn't applied. */
+ *  the daily job; nothing where migration 0025 isn't applied. (A grant to read one gives nothing from here on either:
+ *  token, above, looks for the account. 0026 may not be applied, so it isn't named here.) */
 export async function purgeHostDrives(env: HostDriveEnv, account: string): Promise<void> {
   if (!env.SHARE_DB) return;
   let volumes: string[];
