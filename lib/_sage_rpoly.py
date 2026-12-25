@@ -7,6 +7,7 @@ probed as a black box: /scratch/sage2-notes/rpoly/RULES.md.
 """
 
 import sys as _sys
+from _parents import polynomial_member as _member
 from fractions import Fraction as _F
 
 import _parents
@@ -367,6 +368,9 @@ class PolynomialRingInexact:
     def __repr__(self):
         return "Univariate Polynomial Ring in %s over %r" % (self._name, self._base)
 
+    def __contains__(self, x):
+        return _member(self, x)
+
     def _latex_(self):
         from _sage_poly import _latex_variable_name
         return "%s[%s]" % (_sa().latex(self._base), _latex_variable_name(self._name))
@@ -524,6 +528,8 @@ class PolynomialRingInexact:
             sage: R.<t> = RR[]
             sage: R([1, 1/3, 2]), R(QQ['t']([1, 1/3])), R(SR.var('t')^2 + 1/3), R('t^2 + 1')
             (2.00000000000000*t^2 + 0.333333333333333*t + 1.00000000000000, 0.333333333333333*t + 1.00000000000000, t^2 + 0.333333333333333, t^2 + 1.00000000000000)
+            sage: RealField(100)['t'](pi*SR.var('t') + 1)
+            3.1415926535897932384626433833*t + 1.0000000000000000000000000000
 
         A polynomial is admitted before its coefficients are built, as _sage_poly's
         conversion (a fixed limit of 2^20 coefficients)::
@@ -568,7 +574,9 @@ class PolynomialRingInexact:
         if isinstance(x, (list, tuple)):
             return PolynomialInexact(self, [B(c) for c in _numbers(x, B)])
         if isinstance(x, str):
-            return self(eval(x.replace("^", "**"), {self._name: self.gen(), "__builtins__": {}}))
+            # (its numbers exact: 1/3 is the base's, not the float's)
+            from _sage_ff import _eval_str
+            return self(_eval_str(x, self._name, self.gen(), _sa().QQ, decimals="exact"))
         p = _symbolic_poly(x, self)
         if p is not None:
             return p
@@ -1030,6 +1038,13 @@ class PolynomialInexact:
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, other):
+        ff, qq = _sys.modules.get("_sage_ff"), _sys.modules.get("_sage_qqbar")
+        if ff is not None and ff.is_generic_polynomial(other):
+            return ff.equals_inexact(other, self)
+        if qq is not None and isinstance(other, qq.AlgebraicNumber):
+            # (by the constant's exact value, as Sage)
+            c = self.list()
+            return len(c) <= 1 and qq.equals_inexact(other, c[0] if c else 0.0)
         try:
             p = self._operands(other, False)
         except TypeError:
