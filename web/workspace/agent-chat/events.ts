@@ -70,6 +70,9 @@ export interface UserEntry {
   //  "rejected" are final)
   receipt?: "steering" | "delivered" | "queued" | "rejected";
   receipt_reason?: string;
+  // (what the page told the agent with it, in front of its text: what happened to the workspace's tasks since the
+  //  agent's last message (agents/delegate.ts taskNewsText); shown, folded, under the bubble)
+  context?: string;
   // (an in-browser agent's message: its own chat's agent, bound when sent or queued and again as it goes out (the chat
   //  switched agents meanwhile: the new one runs it); never the agent of the chat the person is looking at)
   agent?: string;

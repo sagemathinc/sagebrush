@@ -16,6 +16,7 @@ import { renderHeader } from "./header";
 import { renderComposer } from "./render";
 import { over } from "./left";
 import { cards, current, live, session } from "./session";
+import { hooks } from "./hooks";
 import { chatHereSection, connectedHere, delegateTasks, editor, hostAgents, pairing, setConnectedHere, setConnectingTo, setPairing } from "./state";
 
 // ---------------------------------------------------------------------------
@@ -232,6 +233,7 @@ export function mountPairing(ws: Workspace) {
   let kept: Storage | null = null;
   try { kept = localStorage; } catch { kept = null; }
   delegateTasks.keepIn(kept, `sb-delegate-tasks-v1:${ws.identity.workspace}`);
+  hooks.preface = () => delegateTasks.takeNews();
   agentUi = mountAgentPairing(ws, {
     program: "sagebrush-agent",
     grantExtra: (p) => grantField(p, (agent) => delegateWanted(kept, agent), (agent, on) => chooseDelegate(kept, agent, on)),

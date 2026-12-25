@@ -6,6 +6,7 @@ import { NOT_SENT, mayDemo } from "./connection";
 import { toast } from "./dom";
 import { renderAll, renderComposer, schedule } from "./render";
 import { speed } from "./send";
+import { hooks } from "./hooks";
 import { LINUX_PROTO, STORE, agentCellsByPath, hostAgents, linuxClaude, linuxOf, pageAgent, pairing, setOpenArtifact, workspace } from "./state";
 import { uiNext } from "./ui-flag";
 import { over } from "./left";
@@ -67,6 +68,7 @@ function chatsChanged(ids: string[], removed: string[]) {
 export const agentName = () => (hostAgents?.label(current().id)?.agent ?? null) || (pageAgent?.label(current().id) ?? null) || (pairing && pairing.state !== "closed" && pairing.hello?.agent.name?.trim().slice(0, 40)) || (LINUX_PROTO ? (linuxOf(current().id) ? (linuxOf(current().id)!.short === "Codex" ? "Codex" : "Claude") : "Claude or Codex") : "Claude");
 
 export const session = new ChatSession({
+  preface: (thread) => hooks.preface?.(thread) ?? null,
   load() {
     // (the next UI: the chats as the store has them, null for none)
     if (chatStore) return chatStore.loaded;
