@@ -222,8 +222,8 @@ try {
   await send("Page.reload");
   await until(`window.before === undefined && document.readyState === "complete"`);
   await until(`!!document.querySelector('.ht-open') && !document.querySelector('.ht-open').hidden`, 20000);
-  await press(`document.querySelector('.ht-open')`);
-  ok("HT-reload", await has(/asked/, 15000) && H.terms.list({ key: "" }).length === was, "after a reload: the same shell, with what it showed", await ev(text).catch(() => "?"));
+  ok("HT-reload", await has(/asked/, 15000) && H.terms.list({ key: "" }).length === was, "after a reload: the terminal is there again, the same shell, with what it showed", await ev(text).catch(() => "?"));
+  ok("HT-reload-keys", await ev(`!${D}.contains(document.activeElement)`), "…the keyboard left where it is", await ev(`document.activeElement?.className`));
   await sleep(800);
   // (the page, starting, gave the message box the caret: a click in the terminal)
   await ev(`(${D}.querySelector('.ht-body:not([hidden]) textarea').focus(), true)`);
@@ -286,17 +286,20 @@ try {
   await sleep(300);
   const reload = async () => { await ev(`(window.before = 1, true)`); await send("Page.reload"); await until(`window.before === undefined && document.readyState === "complete"`); await until(`!!document.querySelector('.ht-open') && !document.querySelector('.ht-open').hidden`, 20000); };
   await reload();
+  ok("HT-back-up", await seen(`!${D}?.hidden && ${D}.querySelector('.ht-tab[aria-selected=true]')?.textContent === "proj"`, 15000) && await has(/KEPT=/), "a folder's shell that was shown is, after a reload", await ev(`${D}?.innerText ?? ""`));
   await press(`document.querySelector('.ht-open')`);
   ok("HT-back-tab", await seen(`${D}?.querySelectorAll('.ht-tab').length === 2 && ${D}.querySelector('.ht-tab[aria-selected=true]').textContent === "Terminal on lab box"`, 15000), "after a reload a folder's shell is back beside the host's", await ev(`${D}?.innerText ?? ""`));
   await press(`[...${D}.querySelectorAll('.ht-tab')].find((x) => x.textContent === "proj")`);
   await line("echo st=$KEPT.");
   ok("HT-back-same", await has(/^st=present\./m), "…the same one", await ev(text));
+  await press(`${D}.querySelector('.ht-hide')`);
   // (someone at the terminal's button before the page has quite started: the message box doesn't take the focus from there)
   const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const t = setInterval(() => { const b = document.querySelector(".ht-open"); if (b && !b.hidden && b.checkVisibility()) { clearInterval(t); b.focus(); } }, 0); }` });
   await reload();
   await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
   await sleep(1000);
   ok("HT-load-focus", await ev(`document.activeElement?.classList.contains("ht-open")`), "the page's start leaves the focus where the person put it", await ev(`[document.activeElement?.tagName, document.activeElement?.className]`));
+  ok("HT-back-hidden", await ev(`!${D} || ${D}.hidden`), "one hidden before a reload stays so");
   const terminalHere = async () => {
     // (offered once the host is connected again)
     for (let i = 0; i < 30 && !(await ev(`!!${here1}`)); i++) {
@@ -316,6 +319,7 @@ try {
   // (one that ended while the page was being loaded again: its last output and its end, not another in its place)
   await line("exec sh -c 'sleep 1.5; echo final=$((6*7)); exit 7'");
   await sleep(300);
+  await press(`${D}.querySelector('.ht-hide')`);
   await reload();
   for (let i = 0; i < 100 && H.terms.list({ key: "" }).some((t) => t.kind === "folder"); i++) await sleep(50);
   await terminalHere();
@@ -496,6 +500,8 @@ try {
     // (the page made anew: the shell runs on, and this page hasn't joined it yet)
     const anew = async (ms) => {
       link.ms = 60;
+      // (hidden, so it isn't there again by itself)
+      if (await ev(`!!${D} && !${D}.hidden`)) await press(`${D}.querySelector('.ht-hide')`);
       await ev(`(window.before = 1, true)`);
       await send("Page.reload");
       await until(`window.before === undefined && document.readyState === "complete"`);

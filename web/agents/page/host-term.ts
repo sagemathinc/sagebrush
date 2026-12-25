@@ -13,8 +13,8 @@
 // - End is said to have ended the shell only once the host says so. Pressed before the shell is there, it waits for it, names
 //   it, and leaves alone one that may have begun after it was pressed (another page's, say). What was typed before End and
 //   hadn't gone is let go, and nothing is typed until it's answered: it was for the shell that was to end.
-// - A reload ends nothing either: this browser's own terminals (a folder's shell, a sign-in) are remembered for the tab,
-//   and are back in the panel when it's next opened.
+// - A reload ends nothing either: the panel is there again with the terminal it showed, the same one on the host, and this
+//   browser's own terminals (a folder's shell, a sign-in) are remembered for the tab, and are back in the panel with it.
 // - Linux in this tab (the agents in the browser: linux-frame.ts) has its terminal in the same panel, as one more tab. It's
 //   drawn by its own frame on another origin, which is told the look to draw itself in; its element is put in the panel
 //   once and never moved (an iframe that moves loads again, and its Linux with it), and out of sight it keeps its size.
@@ -24,7 +24,7 @@ import type { HostClient, Reply } from "../../workspace/hostlink/host-client";
 import type { Terminal } from "../../term/xterm-view";
 import { toast } from "./dom";
 import { hooks } from "./hooks";
-import { linkOf, openLink, ourHosts, type HostLink } from "./host-live";
+import { linkOf, onOurs, openLink, ourHosts, type HostLink } from "./host-live";
 import { hostAgents } from "./state";
 import { uiNext } from "./ui-flag";
 
@@ -74,6 +74,8 @@ export type OwnTab = {
   readonly shown: boolean;
   /** what the panel says beside its tabs, and a button there */
   say(words: string, again?: string | null): void;
+  /** taken out of the panel for good, and its element with it */
+  gone(): void;
 };
 class Own {
   readonly tab = el("button", { type: "button", className: "ht-tab" });
@@ -94,7 +96,7 @@ class Own {
   giveBack: (() => void) | null = null;
   constructor(its: HTMLElement, readonly o: OwnTerminal) { this.name = o.name; this.box = el("div", { className: "ht-own" }, its); this.term = { focus: () => o.focus() }; }
   fit() { const l = look(); if (this.now !== l) { this.now = l; this.o.look({ light: l === "light", colors: { ...THEMES[l] } }); } }
-  drop() {}
+  drop() { this.box.remove(); this.tab.remove(); }
 }
 
 let kit: Promise<Kit> | null = null;
@@ -102,11 +104,16 @@ const loadKit = () => (kit ??= import(/* @vite-ignore */ new URL("../sagebrush-r
 
 /** `folder`: from the host's home folder, as Files has it ("/proj"). */
 type What = { folder?: string; signIn?: { agent: string; id: string } };
-type Joined = { run: string; total: number; joined: boolean; hidden?: boolean; cwd?: string; note?: string };
+type Joined = { run: string; total: number; joined: boolean; hidden?: boolean; asked?: number; lost?: number; by?: string; me?: string; age?: number; cwd?: string; note?: string };
 /** This tab's own terminals on its hosts (never the shell: every page finds that one), so that a reload finds them again. */
 type Kept = { host: string; id: string; name: string; what: What };
 const kept = (): Kept[] => { try { const l = JSON.parse(sessionStorage.getItem(HOST_TERMS) ?? "[]"); return Array.isArray(l) ? l.filter((x) => typeof x?.host === "string" && typeof x.id === "string" && typeof x.name === "string" && x.what && typeof x.what === "object") : []; } catch { return []; } };
-const keep = (f: (l: Kept[]) => Kept[]) => { try { const l = f(kept()); if (l.length) sessionStorage.setItem(HOST_TERMS, JSON.stringify(l)); else sessionStorage.removeItem(HOST_TERMS); } catch {} };
+const keep = (f: (l: Kept[]) => Kept[]) => { try { const u = upNow(), l: unknown[] = f(kept()); if (u) l.push(u); if (l.length) sessionStorage.setItem(HOST_TERMS, JSON.stringify(l)); else sessionStorage.removeItem(HOST_TERMS); } catch {} };
+/** …and the one the panel shows, there again after a reload: marked in the same list. */
+type Up = { host: string; up: string; full?: boolean };
+const inTab = (): any[] => { try { const l = JSON.parse(sessionStorage.getItem(HOST_TERMS) ?? "[]"); return Array.isArray(l) ? l : []; } catch { return []; } };
+const upNow = (): Up | undefined => inTab().find((x) => typeof x?.up === "string" && typeof x.host === "string");
+function keepUp(u: Up | null) { const l = inTab().filter((x) => !x?.up); try { if (u || l.length) sessionStorage.setItem(HOST_TERMS, JSON.stringify(u ? [...l, u] : l)); else sessionStorage.removeItem(HOST_TERMS); } catch {} }
 const same = (a: What, b: What) => a.folder === b.folder && a.signIn?.agent === b.signIn?.agent && a.signIn?.id === b.signIn?.id;
 /** What xterm says by itself (an answer to what a program asked, the focus come or gone), not typed by the person. */
 const byItself = (d: Uint8Array) => /^\x1b(\[(\?|>)?[\d;]*[cnRty]|\[\?[\d;]+\$y|\[[IO]|[\]P][^\r\n\x03\x07\x1b]*(\x07|\x1b\\))$/.test(d.length > 512 ? "" : String.fromCharCode(...d));
@@ -261,9 +268,18 @@ class Session {
     this.whole = !j.joined || j.run === this.run || this.unsure;
     const other = this.endLost && j.run !== this.run, mine = this.me !== undefined && j.by === this.me;
     if (j.run !== this.run) this.begin(j.run);
-    this.replayTo = Math.max(this.replayTo, j.joined ? j.total : 0);
+    // (what's asked in the output before this has been answered, or won't be. A host from before it said so: all there is)
+    this.replayTo = Math.max(this.replayTo, !j.joined ? 0 : mine && j.lost !== undefined ? Math.max(this.have, j.lost) : j.asked ?? j.total);
     this.ahead?.hide(j.hidden);
-    this.say(j.note ?? "");
+    this.me = j.me;
+    this.say(j.note ?? (other ? "The shell you pressed End on has ended: this is another one." : this.endLost ? "The shell wasn't ended: it's still running." : ""), other || this.endLost);
+    this.endLost = false;
+    // (the shell of the host's is everybody's: was this one there when End was pressed? Its age is by the host's own clock,
+    //  so it began at least that long before now. One that may be newer than End isn't ended)
+    if (this.ending?.early) {
+      if (j.joined && !(j.age !== undefined && Date.now() - j.age <= this.ending.at)) this.notEnded("This shell may have started after you pressed End, so it goes on. Press End again to end it.");
+      else void this.endNow(c);
+    }
     for (const [m, p] of this.early.splice(0)) this.told(m, p);
     this.sized(this.focused());
     this.pump();
@@ -289,11 +305,10 @@ class Session {
     const way = none ? 0 : Math.max(0, Math.min(this.queue.length, this.far - this.at));
     rest ||= this.queue.length > way;
     this.queue = new Uint8Array(0); this.src = rid(); this.at = this.sent = this.far = this.calls = 0;
+    this.ahead?.clear();
     if (way) { this.held = `What you typed last may have run${rest ? ", and what came after it wasn't typed" : ""}. What you type now isn't typed until you press Type again.`; this.changed(); }
     else if (rest) this.refuse(why);
   }
-  /** What's waiting to go is let go, and said if there was any. */
-  private lose(why: string) { if (this.queue.length) this.refuse(why); this.queue = new Uint8Array(0); this.src = rid(); this.at = this.sent = this.calls = 0; this.ahead?.clear(); }
   private refuse(why: string) { this.held = `Not typed: ${why}. Nor is what you type now, until you press Type again.`; this.changed(); }
   /** The person has seen that a part wasn't typed. */
   goOn() { this.held = ""; this.changed(); }
@@ -358,7 +373,7 @@ class Session {
     q.set(this.queue); q.set(d, this.queue.length);
     this.queue = q;
     if (this.client && this.run) this.ahead?.typed(new TextDecoder().decode(d), this.at + q.length);
-    if (!this.client) this.say("reconnecting… what you typed goes when it's back");
+    if (!this.client) this.gone();
     this.pump();
   }
   private pump() {
@@ -393,7 +408,7 @@ class Session {
     if (this.over) return;
     this.over = true; this.again = again;
     this.ahead?.clear();
-    this.forget();
+    if (!this.maybe) this.forget();
     clearTimeout(this.retry); clearTimeout(this.hold);
     this.say(words);
     this.changed();
@@ -491,6 +506,8 @@ const OPEN_CSS = `.ht-open:not([hidden]), body.ui-next #lp-term-btn { display: i
 body.chat-on-host #lp-term-btn { display: none !important; }`;
 
 let dock: ReturnType<typeof makeDock> | null = null;
+/** the one shown before a reload, till it's shown again, or something else is */
+let wanted = typeof window !== "undefined" && uiNext() ? upNow() : undefined;
 function makeDock() {
   document.head.append(el("style", { textContent: CSS }));
   const sessions: (Session | Own)[] = [];
@@ -555,12 +572,15 @@ function makeDock() {
     }
     // (nothing to choose for the page's own; its room is kept)
     more.style.visibility = shown instanceof Own ? "hidden" : "";
-    const held = !!shown && !(shown instanceof Own) && !!shown.held && !shown.over;
-    say.textContent = held ? (shown as Session).held : shown ? shown.words || (shown.attached > 1 && !shown.over ? `Open in ${shown.attached} windows` : "") : ""; say.title = say.textContent;
+    const its = shown instanceof Session ? shown : null, held = !!its?.held && !its.over;
+    say.textContent = !its ? shown?.words ?? "" : its.over ? its.words
+      : [held && !its.outcome ? "" : its.words, its.held, its.skipped ? "Some output was skipped." : ""].filter(Boolean).join(" ") || (its.attached > 1 ? `Open in ${its.attached} windows` : ""); say.title = say.textContent;
+    { const u = its && !its.over && !root.hidden ? { host: its.record.id, up: its.key, ...(root.classList.contains("full") ? { full: true } : {}) } : null; if (u || !wanted) keepUp(u); }
     again.hidden = !held && !shown?.again; again.textContent = held ? "Type again" : shown?.again ?? "";
   };
   const show = (s: Session | Own, focus = true) => { shown = s; if (s instanceof Own) s.listed = true; draw(); s.tab.scrollIntoView({ block: "nearest", inline: "nearest" }); s.fit(); if (focus) s.term?.focus(); };
   const hideIt = () => {
+    wanted = undefined;
     root.hidden = true; root.classList.remove("full"); dress(); hidden++;
     // (one that's over has nothing more to show)
     for (const s of sessions.filter((x) => x.over)) remove(s);
@@ -573,9 +593,9 @@ function makeDock() {
     if (shown === s) { shown = null; if (next && !root.hidden) show(next); else if (!next) hideIt(); }
     draw();
   };
-  const put = (s: Session, at = sessions.length, front = true) => { sessions.splice(at, 0, s); tabs.insertBefore(s.tab, tabs.children[at] ?? null); s.tab.onclick = () => show(s); stage.append(s.box); s.box.hidden = !front; s.mount(k!); if (front) show(s); else draw(); };
+  const put = (s: Session, at = sessions.length, front = true, focus = true) => { sessions.splice(at, 0, s); tabs.insertBefore(s.tab, tabs.children[at] ?? null); s.tab.onclick = () => show(s); stage.append(s.box); s.box.hidden = !front; s.mount(k!); if (front) show(s, focus); else draw(); };
   hide.onclick = hideIt;
-  again.onclick = () => { const s = shown; if (s instanceof Own) { s.o.again?.(); s.term.focus(); return; } if (!s) return; if (s.held && !s.over) { s.goOn(); s.term?.focus(); return; } const at = sessions.indexOf(s), n = s.restart(); s.drop(); sessions.splice(at, 1); shown = null; put(n, at); };
+  again.onclick = () => { const s = shown; if (s instanceof Own) { s.o.again?.(); s.term.focus(); return; } if (!s) return; if (s.held && !s.over) { s.goOn(); s.term?.focus(); return; } const at = sessions.indexOf(s), n = (s.drop(), s.restart()); sessions.splice(at, 1); shown = null; put(n, at); };
   more.onclick = () => {
     const was = root.querySelector(".ht-menu");
     if (was) { was.remove(); return; }
@@ -593,16 +613,19 @@ function makeDock() {
   addEventListener("resize", () => { if (!root.hidden) place(); });
   dress();
   return {
-    /** `id`: that one of this browser's, which runs already; gone meanwhile, nothing is opened in its place */
-    async open(record: HostRecord, what: What, name: string, done?: () => void, id?: string) {
+    /** `id`: that one of this browser's, which runs already; gone meanwhile, nothing is opened in its place. `was`: as the
+     *  page had it before a reload: the keyboard stays where it is */
+    async open(record: HostRecord, what: What, name: string, done?: () => void, id?: string, was?: Up) {
       root.hidden = false; place();
+      if (!was) wanted = undefined;
+      else if (was.full) { root.classList.add("full"); dress(); }
       // (the shell, here already: shown; pressed while it's shown: hidden)
       const link = linkOf(record), main = what.folder === undefined && !what.signIn;
       const had = main || id ? sessions.find((s) => (id ? s instanceof Session && s.key === id : s.shell) && s.record?.id === record.id && !s.over) : undefined;
       if (had) { show(had); return; }
       say.textContent = "Loading…";
       const at = hidden;
-      try { k = await loadKit(); } catch (e) { say.textContent = `The terminal didn't load: ${String((e as Error)?.message ?? e).slice(0, 200)}`; try { done?.(); } catch {} return; }
+      try { k = await loadKit(); } catch (e) { wanted = undefined; say.textContent = `The terminal didn't load: ${String((e as Error)?.message ?? e).slice(0, 200)}`; try { done?.(); } catch {} return; }
       // (hidden while it loaded: it stays so, and nothing is opened)
       if (hidden !== at) { try { done?.(); } catch {} return; }
       k.ensureXtermCss();
@@ -616,7 +639,8 @@ function makeDock() {
       const mine = kept().filter((x) => x.host === record.id && !sessions.some((s) => s instanceof Session && s.key === x.id)), back = main ? undefined : mine.find((x) => (id ? x.id === id : same(x.what, what)));
       for (const x of mine) if (x !== back) { const s: Session = new Session(record, link, x.what, x.name, draw, undefined, x.id, () => remove(s)); put(s, undefined, false); }
       const it: Session = new Session(record, link, back?.what ?? what, two && main ? record.name : back?.name ?? name, draw, done, id ?? back?.id, id ? () => { remove(it); toast("That terminal has ended.", 4000); } : undefined);
-      put(it);
+      wanted = undefined;
+      put(it, undefined, true, !was);
     },
     shows: (id: string) => !root.hidden && !!shown && shown.shell && shown.record?.id === id,
     hide: hideIt,
@@ -638,9 +662,10 @@ function makeDock() {
         last?.focus({ preventScroll: true });
         if (document.activeElement === a) a.blur();
       };
-      addEventListener("focusin", (e) => { if (e.target instanceof HTMLElement && !s.box.contains(e.target)) last = e.target; }, true);
+      const off = new AbortController();
+      addEventListener("focusin", (e) => { if (e.target instanceof HTMLElement && !s.box.contains(e.target)) last = e.target; }, { capture: true, signal: off.signal });
       // (after the browser has handed it over, not as it does: then the field has the focus and the frame still gets the keys)
-      addEventListener("blur", () => setTimeout(giveBack));
+      addEventListener("blur", () => setTimeout(giveBack), { signal: off.signal });
       stage.append(s.box);
       s.fit(); draw();
       return {
@@ -655,6 +680,7 @@ function makeDock() {
         hide() { s.tab.classList.remove("asks"); if (root.hidden || shown !== s) return; const b = before; before = null; if (b && sessions.includes(b)) show(b, false); else hideIt(); },
         get shown() { return !root.hidden && shown === s; },
         say(words, again = null) { if (s.words === words && s.again === again) return; s.words = words; s.again = again; draw(); },
+        gone() { if (!sessions.includes(s)) return; off.abort(); remove(s); root.classList.toggle("keeps", sessions.some((x) => x instanceof Own)); },
       };
     },
   };
@@ -697,6 +723,17 @@ if (typeof window !== "undefined" && uiNext()) {
     b.onclick = () => { if (!of) return; if (dock?.shows(of.id)) dock.hide(); else openHostShell(of); };
     (document.getElementById("who") ?? document.body).after(b);
   });
+  // (a reload: the one that was open is again, if it still runs there; never another in its place)
+  let asked = false;
+  const again = () => {
+    const w = wanted, l = w && !asked && ourHosts();
+    if (!w || !l) return;
+    asked = true;
+    const r = l.find((x) => x.id === w.host), its = kept().find((x) => x.host === w.host && x.id === w.up);
+    if (!r || (w.up !== "main" && !its)) { wanted = undefined; keepUp(null); return; }
+    void theDock().open(r, its?.what ?? {}, its?.name ?? `Terminal on ${r.name}`, undefined, w.up, w);
+  };
+  hooks.start.push(again); onOurs.add(again);
   // (as the page starts it may not know yet whose the hosts are: nothing is forgotten for that)
   const gone = () => { const now = ourHosts(); if (now) keep((l) => l.filter((x) => now.some((r) => r.id === x.host))); dock?.gone(); };
   for (const e of [HOSTS_CHANGED, HOSTS_FORGOTTEN]) window.addEventListener(e, gone);
