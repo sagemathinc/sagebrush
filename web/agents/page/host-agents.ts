@@ -19,7 +19,7 @@ import { forgetKept, HOST_CHAT_CHOICE, HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_DRA
 import { esc, toast } from "./dom";
 import { locations } from "../../workspace/locations";
 import { hooks } from "./hooks";
-import { fileMode, leaveFiles, toHomeUnsaved } from "./home";
+import { bringChat, fileMode, leaveFiles, placeMoves, toHomeUnsaved } from "./home";
 import { linkOf, onOurs, openLink, ourHosts, type HostLink } from "./host-live";
 import { updatesOf, versionLine } from "./host-update";
 import { forget as forgetIt, openHostsDialog } from "./hosts";
@@ -909,14 +909,18 @@ export function newChatMenu(anchor: HTMLElement, here: () => void): boolean {
   return true;
 }
 
+let cloned = 0, shownClone = 0; // (the clones the person made here, counted: the last, and the last one shown)
 // (with no host paired there is nothing here: no section, no menu)
 if (typeof window !== "undefined" && uiNext()) {
   setHostAgents(hostAgents);
   mountClones({
     of(id) { const l = drafts.has(id) ? undefined : hostOf(id), s = summaryOf(id); return l && s ? { record: l.record, link: l.link, title: titleOf(s) } : null; },
     model: (host, agent, slug) => { const l = live.get(host); return (l && modelsOf(l, agent).find((m) => m.slug === slug)?.name) ?? ""; },
-    // (another chat opened while the list was asked for: that one stays)
-    made(host, id) { const l = live.get(host), was = state.current; if (l) void l.chats.refresh().then(() => (state.current === was && session.chat(id) ? show(id) : undefined)); },
+    // (the person went elsewhere while the list was asked for: they stay there. Of two clones, the later one is shown)
+    made(host, id) {
+      const l = live.get(host), at = placeMoves(), n = ++cloned;
+      if (l) void l.chats.refresh().then(() => { if (placeMoves() !== at || n < shownClone || !session.chat(id)) return; shownClone = n; return bringChat(id, show); });
+    },
     dialog, redraw,
   });
   mountQuestions({

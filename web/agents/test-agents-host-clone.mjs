@@ -37,7 +37,7 @@ const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, wo
 // (the host's calls: `at` one of them: held, or refused, before the host sees it)
 const at = {};
 const call0 = VerbTable.prototype.call;
-VerbTable.prototype.call = async function (name, raw, ctx) { const r = await at[name]?.(raw, this); return r ?? call0.call(this, name, raw, ctx); };
+VerbTable.prototype.call = async function (name, raw, ctx) { const r = await at[name]?.(raw, this, ctx); return r ?? call0.call(this, name, raw, ctx); };
 const H = startHost({ ...hostOpts, port: 0, ...(process.env.REAL === "1" ? { clone: true } : {}) });
 
 let H2 = null;
@@ -277,13 +277,33 @@ try {
   H.messages.setAgent(C, { handle: "quiet", tags: ["finance"] }); asked.length = 0;
   await click(`${dlg} .primary`); await until(`!document.querySelector("${dlg}")`);
   ok("HC-unseen", JSON.stringify(decided()) === JSON.stringify([["clone.make", { from: C, tags: [], summary: false, sensors: false }]]), "given a tag since: none was shown, so none is given", decided());
-  // (the chat list slow to come, and another chat opened meanwhile)
-  await showChat(B); await menuOf(B); await choose(); await until(`!!document.querySelector("${dlg} .primary:not(:disabled)")`, 8000);
-  let lists = 0; at["chat.list"] = async () => { await sleep(1000); lists++; };
-  await click(`${dlg} .primary`); await until(`!document.querySelector("${dlg}")`); await showChat(A);
-  for (let i = 0; i < 100 && !lists; i++) await sleep(50);
-  await sleep(500); delete at["chat.list"];
-  ok("HC-own-left", lists > 0 && await ev(`document.querySelector('#threads .thread.on')?.dataset.thread === "${A}"`), "another chat opened before the clone is shown: that one stays", [lists, await ev(who)]);
+  // (the chat list held after a clone is made, and what the person does meanwhile. Each list let go names a chat anew,
+  //  so that the page is seen to have taken it)
+  const make0 = at["clone.make"], shown = () => ev(`document.body.classList.contains("file-main") ? "Home" : document.body.classList.contains("board-on") ? "board" : document.querySelector('#threads .thread.on')?.dataset.thread`);
+  let held = [], next = C, taken = 0;
+  at["clone.make"] = (p) => { const r = make0(p); return { result: { ...r.result, conversation: next } }; };
+  const cloneTo = async (id) => { next = id; const n = held.length; await menuOf(A); await choose(); await until(`!!document.querySelector("${dlg} .primary:not(:disabled)")`, 8000); await click(`${dlg} .primary`); await until(`!document.querySelector("${dlg}")`); for (let i = 0; i < 200 && held.length === n; i++) await sleep(25); return held[n]; };
+  const letGo = async (one) => { const name = `Taken ${++taken}`; one(name); await until(`${text("#threads")}.includes("${name}")`, 8000); await sleep(150); };
+  const home_ = async () => { await click("#brand"); await until(`document.body.classList.contains("file-main")`, 8000); };
+  const late = async (key, from, meanwhile, want, what) => {
+    await showChat(A); if (from) await from();
+    held = []; at["chat.list"] = (raw, table, ctx) => new Promise((r) => held.push(r)).then(async (name) => { const l = await call0.call(table, "chat.list", raw, ctx); return { ...l, result: { ...l.result, chats: l.result.chats.map((c) => (c.id === A ? { ...c, title: name } : c)) } }; });
+    await meanwhile();
+    for (const one of held) one("Taken"); delete at["chat.list"];
+    const is = await shown(); ok(key, is === want, what, { is, want });
+  };
+  await late("HC-late-same", null, async () => letGo(await cloneTo(C)), C, "nothing done meanwhile: the clone is shown");
+  await late("HC-late-home", home_, async () => letGo(await cloneTo(C)), C, "…from Home too");
+  await late("HC-own-left", null, async () => { const l = await cloneTo(C); await showChat(B); await letGo(l); }, B, "another chat opened before the clone is shown: that one stays");
+  await late("HC-own-back", null, async () => { const l = await cloneTo(C); await showChat(B); await showChat(A); await letGo(l); }, A, "…and the first one, gone back to");
+  await late("HC-own-reopened", home_, async () => { const l = await cloneTo(C); await showChat(A); await letGo(l); }, A, "…and from Home, the chat shown before it");
+  await late("HC-own-home", null, async () => { const l = await cloneTo(C); await home_(); await letGo(l); }, "Home", "…and Home");
+  const board = async () => { await click("#side-board"); await until(`document.body.classList.contains("board-on")`, 8000); };
+  await late("HC-own-board", null, async () => { const l = await cloneTo(C); await board(); await letGo(l); }, "board", "…and the board");
+  await late("HC-own-board-back", null, async () => { const l = await cloneTo(C); await board(); await click(`#threads .thread[data-thread="${A}"]`); await until(`!document.body.classList.contains("board-on")`, 8000); await letGo(l); }, A, "…and the chat behind the board, gone back to");
+  await late("HC-two", null, async () => { const l = await cloneTo(C), m = await cloneTo(B); await letGo(l); const first = await shown(); await letGo(m); ok("HC-two-first", first === C, "two clones made: the first is shown", first); }, B, "…then the second");
+  await late("HC-two-turned", null, async () => { const l = await cloneTo(C), m = await cloneTo(B); await letGo(m); await letGo(l); }, B, "the second one's list first: the second stays");
+  at["clone.make"] = make0;
 
   // ---- a host with cloning off, and one from before it
   for (const [name, code] of [["off", -32003], ["old", -32601]]) {

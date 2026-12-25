@@ -5,7 +5,7 @@ import { BOARD_DRAFTS, HOSTS_FORGOTTEN } from "../../workspace/hostlink/sign-out
 import { HOSTS_CHANGED } from "../../workspace/hostlink/hosts";
 import { openBoards } from "../board/data";
 import { $, toast } from "./dom";
-import { boardPlace, fileMode, syncPlaceUrl } from "./home";
+import { boardPlace, fileMode, placeMoves, syncPlaceUrl } from "./home";
 import { linkOf, onOurs, openLink, ourHosts } from "./host-live";
 import { over } from "./left";
 import { md, typeset } from "./render";
@@ -54,7 +54,7 @@ function address(push: boolean) {
 /** Show the board: what was shown stays as it is behind it. */
 async function show(thread = "", push = true) {
   const was = boardPlace.on;
-  boardPlace.on = true; at = thread; under = openArtifact;
+  boardPlace.on = true; at = thread; under = openArtifact; placeMoves();
   document.body.classList.add("board-on");
   document.body.classList.remove("nav-open");
   drawRow();
