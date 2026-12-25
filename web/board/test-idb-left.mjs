@@ -18,7 +18,7 @@ const is = (a, b, what) => ok(JSON.stringify(a) === JSON.stringify(b), what + (J
 
 // (a page that must still be in the cache; one Chrome dropped with its whole cache says nothing of the page: told, not failed)
 const kept = (back, t, what) => {
-  if (!back && t.why() === FLUSHED) return void console.log(`skip ${what}: Chrome emptied its cache`);
+  if (!back && emptied(t.why())) return void console.log(`skip ${what}: Chrome emptied its cache`);
   ok(back, what + (back ? "" : `: ${t.why()}`));
   return back;
 };
@@ -30,7 +30,8 @@ writeFileSync(join(src, "old-open.ts"), text.replace(SENT, "0"));
 writeFileSync(join(src, "page.ts"), `
 import { openWorkspaceDb } from ${JSON.stringify(join(here, "../workspace/db"))};
 import { openDb } from ${JSON.stringify(join(here, "../notebook/stores"))};
-Object.assign(window, { openWorkspaceDb, openNotebooks: openDb });
+import { openIdb } from ${JSON.stringify(join(here, "../workspace/agent-chat/thread-store"))};
+Object.assign(window, { openWorkspaceDb, openNotebooks: openDb, openIdb });
 `);
 const bundle = async (old) => {
   const b = await Bun.build({ entrypoints: [join(src, "page.ts")], target: "browser", format: "esm", plugins: old ? [{ name: "old", setup: (p) => p.onResolve({ filter: /board\/idb-open$/ }, () => ({ path: join(src, "old-open.ts") })) }] : [] });
@@ -40,10 +41,28 @@ const bundle = async (old) => {
 const JS = { "/new.js": await bundle(false), "/old.js": await bundle(true) };
 // (why Chrome loads a page anew on Back: a message on a channel it holds; or its whole cache emptied, as it does on a busy
 //  machine, whatever the pages do)
-const MESSAGE = "BroadcastChannelOnMessage", FLUSHED = "CacheFlushed";
+const MESSAGE = "BroadcastChannelOnMessage", emptied = (why) => why.split(",").some((x) => x === "CacheFlushed" || x.startsWith("CacheLimit"));
+// (an open behind a left page is given up after WAIT ms: without a message it waits all of that (the control), unless Chrome
+//  empties its whole cache; with one some 100 ms, over a second now and then on a busy runner.  SOON is what the Agents page's
+//  chats give their open, workspace/agent-chat/thread-store.ts)
+const WAIT = 9000, SOON = 4000;
+// (`run` once, or again, up to three times, while the left page went with Chrome's whole cache, or, before any message, for
+//  an event of its database that came to it frozen: neither says anything of the message)
+const ITSELF = "IgnoreEventAndEvict";
+const conclusive = async (what, run) => {
+  for (let i = 0; ; i++) {
+    const r = await run(i);
+    const itself = r.why.includes(ITSELF) && r.said === 0;
+    if (i === 2 || r.why.includes(MESSAGE) || !(emptied(r.why) || itself)) return r;
+    console.log(`again ${what}: Chrome ${itself ? "dropped the page by itself" : "emptied its cache"}`);
+  }
+};
+// (let go by the message; or, with the cache emptied each time, one was sent at least)
+const letGo = (r, what) => ok(r.why.includes(MESSAGE) || (emptied(r.why) && r.said >= 1), `${what} (${r.why || "not dropped"}, ${r.said} sent)`);
 // (before the module: every open counted, and the messages sent when its first event came, before any other listener of it;
 //  with window.hold, an upgrade kept unfinished until window.halted)
-const PAGE = (js) => `<!doctype html><meta charset="utf-8"><title>left</title><script>
+const EARLY = readFileSync(join(here, "../agents/chats-early.js"), "utf8");
+const PAGE = (js, early) => `<!doctype html><meta charset="utf-8"><title>left</title><script>
 window.opens = 0; window.shown = 0; window.held = 0; window.closings = 0; window.channels = 0; window.said = 0;
 addEventListener("pageshow", (e) => { if (e.persisted) shown++; });
 const open = IDBFactory.prototype.open;
@@ -62,12 +81,12 @@ const Channel = window.BroadcastChannel;
 window.BroadcastChannel = class extends Channel { constructor(n) { super(n); channels++; } close() { super.close(); channels--; } postMessage(m) { said++; super.postMessage(m); } };
 const all = (r) => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 const start = (p) => { window.db = null; window.failed = null; p.then((d) => (window.db = d ?? "none"), (e) => (window.failed = String(e))); return true; };
-const seen = async (p) => { const t = performance.now(), d = await Promise.race([p, new Promise((r) => setTimeout(() => r(null), 9000))]); return { ms: performance.now() - t, db: d }; };
+const seen = async (p) => { const t = performance.now(), d = await Promise.race([p, new Promise((r) => setTimeout(() => r(null), ${WAIT}))]); return { ms: performance.now() - t, db: d }; };
 const schema = (d) => d && [d.version, [...d.objectStoreNames]];
-</script><script type="module" src="${js}"></script>`;
+</script>${early ? `<script>${EARLY}</script>` : ""}<script type="module" src="${js}"></script>`;
 const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req) => {
   const p = new URL(req.url).pathname;
-  return JS[p] ? new Response(JS[p], { headers: { "content-type": "text/javascript" } }) : new Response(PAGE(p.startsWith("/old") ? "/old.js" : "/new.js"), { headers: { "content-type": "text/html" } });
+  return JS[p] ? new Response(JS[p], { headers: { "content-type": "text/javascript" } }) : new Response(PAGE(p.startsWith("/old") ? "/old.js" : "/new.js", p === "/early"), { headers: { "content-type": "text/html" } });
 } });
 
 const c = launchChrome("sb-idb-left-", ["--headless", "--no-sandbox", "--remote-debugging-port=0", "about:blank"]);
@@ -94,27 +113,72 @@ try {
   const WS = JSON.parse(await (async () => { const t = await tab(); await t.go("/full"); const s = await t.ev(`openWorkspaceDb("full").then((d) => JSON.stringify(schema(d)))`); await t.close(); return s; })());
   ok(WS[0] >= 11 && WS[1].includes("entries"), `(the workspace's schema: version ${WS[0]}, ${WS[1].length} stores)`);
 
-  // the first creation, left unfinished; left as it is asked for (its upgrade not begun: on "pagehide")
+  // the first creation, left unfinished; left as it is asked for (on "pagehide": its upgrade not begun, or, if Chrome still
+  // begins it before it freezes the page, held: finished, it would keep nobody waiting)
   for (const [name, open, full] of [["ws", "openWorkspaceDb", WS], ["nb", "openNotebooks", [1, ["files", "notebooks", "pendingHistory"]]]]) for (const queued of [false, true]) {
-    const db = name + (queued ? "-queued" : "-held"), store = name === "ws" ? "meta" : "files";
-    at = `${db}: left while it is created`;
-    const t = await tab();
-    await t.go("/a");
-    if (queued) await t.ev(`addEventListener("pagehide", () => start(${open}("${db}"))); 1`);
-    else {
-      await t.ev(`window.hold = true; start(${open}("${db}"))`);
-      ok(await t.until("held === 1"), `(${db}: its creation is held unfinished)`);
-    }
-    await t.go("/b");
-    const next = await t.ev(`seen(${open}("${db}")).then((s) => { const r = { ms: s.ms, schema: schema(s.db) }; s.db?.close(); return r; })`);
-    ok(next?.ms < 1000, `${db}: the next page's open is answered soon (${Math.round(next?.ms)} ms)`);
-    is(next?.schema, full, `${db}: and has the whole schema`);
-    is(await t.ev("channels"), 0, `${db}: and the page holds no channel then`);
-    await t.ev("history.back(); 1");
-    ok(await t.until(`location.pathname === "/a" && !!window.openWorkspaceDb`), `(${db}: Back)`);
-    ok(t.why() === MESSAGE || t.why() === FLUSHED, `${db}: the first page was dropped for the message (${t.why()})`);
-    is(await t.ev(`${open}("${db}").then(async (d) => { await all(d.transaction("${store}", "readwrite").objectStore("${store}").put("text", "k")); return [schema(d), await all(d.transaction("${store}").objectStore("${store}").get("k"))]; })`), [full, "text"], `${db}: the first page, gone back to, opens it, writes and reads`);
-    await t.close();
+    const what = name + (queued ? "-queued" : "-held"), store = name === "ws" ? "meta" : "files";
+    const r = await conclusive(what, async (i) => {
+      const db = what + i, t = await tab(), r = {};
+      at = `${what}: left while it is created`;
+      await t.go("/a");
+      if (queued) await t.ev(`window.hold = true; addEventListener("pagehide", () => start(${open}("${db}"))); 1`);
+      else {
+        await t.ev(`window.hold = true; start(${open}("${db}"))`);
+        ok(await t.until("held === 1"), `(${what}: its creation is held unfinished)`);
+      }
+      await t.go("/b");
+      Object.assign(r, await t.ev(`seen(${open}("${db}")).then((s) => { const r = { ms: s.ms, said, schema: schema(s.db) }; s.db?.close(); return r; })`));
+      r.channels = await t.ev("channels");
+      await t.ev("history.back(); 1");
+      r.back = await t.until(`location.pathname === "/a" && !!window.openWorkspaceDb`);
+      r.why = t.why();
+      r.reads = await t.ev(`${open}("${db}").then(async (d) => { await all(d.transaction("${store}", "readwrite").objectStore("${store}").put("text", "k")); return [schema(d), await all(d.transaction("${store}").objectStore("${store}").get("k"))]; })`);
+      await t.close();
+      return r;
+    });
+    ok(r.ms < SOON, `${what}: the next page's open is answered soon (${Math.round(r.ms)} ms)`);
+    is(r.schema, full, `${what}: and has the whole schema`);
+    is(r.channels, 0, `${what}: and the page holds no channel then`);
+    ok(r.back, `(${what}: Back)`);
+    letGo(r, `${what}: the first page was dropped for the message`);
+    is(r.reads, [full, "text"], `${what}: the first page, gone back to, opens it, writes and reads`);
+  }
+
+  // the Agents page's chats, opened by its first script (web/agents/chats-early.js) and then its bundle (thread-store.ts):
+  // either's open, left unanswered, keeps neither of the next page's waiting
+  for (const first of ["bundle", "script"]) {
+    const what = `the chats, the ${first}'s open left`;
+    const r = await conclusive(what, async () => {
+      const t = await tab(), r = {};
+      at = what;
+      await t.go("/a");
+      await t.ev(`localStorage.setItem("sb-ui", "next"); 1`);
+      if (first === "bundle") {
+        await t.ev(`window.hold = true; start(openIdb())`);
+        ok(await t.until("held === 1"), "(the chats' database: its creation is held unfinished)");
+        await t.go("/early");
+        Object.assign(r, await t.ev(`seen(__sbChatsEarly).then((s) => ({ ms: s.ms, said, read: s.db }))`));
+      } else {
+        await t.ev(`{ window.hold = true; const early = ${JSON.stringify(EARLY)}; addEventListener("pagehide", () => (0, eval)(early)); } 1`);
+        await t.go("/b");
+      }
+      // (with the store's own deadline: past it the page keeps its chats elsewhere)
+      const store = await t.ev(`seen(openIdb()).then((s) => ({ ms: s.ms, said, opened: !!s.db }))`);
+      r.store = store.opened ?? store;
+      if (first === "script") Object.assign(r, { ms: store.ms, said: store.said });
+      r.channels = await t.ev("channels");
+      await t.ev(`localStorage.removeItem("sb-ui"); all(indexedDB.deleteDatabase("sagebrush-agents-chats"))`);
+      await t.ev("history.back(); 1");
+      r.back = await t.until(`location.pathname === "/a" && !!window.openWorkspaceDb`);
+      r.why = t.why();
+      await t.close();
+      return r;
+    });
+    if (first === "bundle") is([r.ms < SOON, r.read], [true, []], `${what}: the next page's first script reads them soon (${Math.round(r.ms)} ms)`);
+    is(r.store, true, `${what}: the next page's store opens before it gives up`);
+    is(r.channels, first === "bundle" ? 1 : 0, `${what}: no channel of the open is held then`);
+    ok(r.back, `(${what}: Back)`);
+    letGo(r, `${what}: the page was dropped for the message`);
   }
 
   // shown again before any other page asked: the upgrade goes on where it was, nothing done twice
@@ -144,7 +208,7 @@ try {
     await t.go("/b");
     // (one knock sent by hand: what is left of this one is then read as it is, with no upgrade asked for)
     await t.ev(`new BroadcastChannel("sagebrush-idb-open:files").postMessage(0)`);
-    is(await t.ev(`seen(all(indexedDB.open("files"))).then(async (s) => { const r = [s.ms < 1000, schema(s.db), await all(s.db.transaction("entries").objectStore("entries").getAll())]; s.db.close(); return r; })`),
+    is(await t.ev(`seen(all(indexedDB.open("files"))).then(async (s) => { const r = [s.ms < ${SOON}, schema(s.db), await all(s.db.transaction("entries").objectStore("entries").getAll())]; s.db.close(); return r; })`),
       [true, before, [file]], "the next page finds the old version as it was, its files in it");
     is(await t.ev(`openWorkspaceDb("files").then(async (d) => { const r = [schema(d), await all(d.transaction("entries").objectStore("entries").getAll())]; d.close(); return r; })`), [WS, [file]], "and upgrades it itself, the files kept");
     await t.close();
@@ -160,7 +224,7 @@ try {
     await t.ev(`all(db.transaction("meta", "readwrite").objectStore("meta").put("kept", "k"))`);
     is(await t.ev("channels"), 0, "a page whose opens are answered holds no channel");
     await t.go("/b");
-    is(await t.ev(`seen(openWorkspaceDb("done")).then(async (s) => { const r = [s.ms < 1000, schema(s.db), await all(s.db.transaction("meta").objectStore("meta").get("k"))]; s.db.close(); return r; })`), [true, WS, "kept"], "its database is whole for the next page");
+    is(await t.ev(`seen(openWorkspaceDb("done")).then(async (s) => { const r = [s.ms < ${SOON}, schema(s.db), await all(s.db.transaction("meta").objectStore("meta").get("k"))]; s.db.close(); return r; })`), [true, WS, "kept"], "its database is whole for the next page");
     // (a message by hand, as a page queued for this very database sends)
     await t.ev(`{ const c = new BroadcastChannel("sagebrush-idb-open:done"); c.postMessage(0); c.close(); } new Promise((r) => setTimeout(r, 100))`);
     if (kept(await t.back("/a"), t, "the first page is still in the cache")) is(await t.ev(`all(db.transaction("meta").objectStore("meta").get("k")).then((x) => [x, opens, closings])`), ["kept", 1, 0], "and its connection still works, not opened again");
@@ -168,22 +232,25 @@ try {
   }
 
   // left with an open of one database unfinished, and text typed in the page; the next page waits for others only
-  {
+  // (again if Chrome emptied its whole cache: up to three times)
+  for (let i = 0, again = true; again && i < 3; i++) {
+    again = false;
     at = "other databases";
     const t = await tab();
     await t.go("/a");
-    await t.ev(`document.body.innerHTML = '<div id="d" contenteditable></div>'; d.textContent = "draft"; window.hold = true; start(openNotebooks("one"))`);
+    await t.ev(`document.body.innerHTML = '<div id="d" contenteditable></div>'; d.textContent = "draft"; window.hold = true; start(openNotebooks("one${i}"))`);
     await t.until("held === 1");
     await t.go("/b");
     // (counted from when its upgrade begins: on a slow machine that takes over 100 ms, and a message before it is right)
-    await t.ev(`window.hold = true; start(openWorkspaceDb("two"))`);
+    await t.ev(`window.hold = true; start(openWorkspaceDb("two${i}"))`);
     ok(await t.until("held === 1"), "(its own open's upgrade runs)");
     is(await t.ev(`new Promise((r) => setTimeout(() => r([held, said - saidThen]), 420))`), [1, 0], "an open that isn't queued (its own upgrade runs) sends nothing");
-    await t.ev(`window.before = said; openWorkspaceDb("two").then((d) => d.close()); 1`);
+    await t.ev(`window.before = said; openWorkspaceDb("two${i}").then((d) => d.close()); 1`);
     ok(await t.until("said - before >= 2"), "(one queued behind it does)");
     await t.ev("window.halted = true");
     await t.until("!!db");
     if (kept(await t.back("/a"), t, "a page left with an open of another database stays in the cache")) is(await t.ev("d.textContent"), "draft", "with the text typed in it");
+    else again = emptied(t.why());
     await t.close();
   }
 
@@ -233,7 +300,7 @@ try {
   {
     at = "the control";
     let ms = 0;
-    for (let i = 0; i < 5 && !(ms > 1000); i++) {
+    for (let i = 0; i < 5 && !(ms > SOON); i++) {
       const t = await tab();
       await t.go("/old-a");
       await t.ev(`window.hold = true; start(openWorkspaceDb("control${i}"))`);
@@ -242,7 +309,7 @@ try {
       ms = await t.ev(`seen(openWorkspaceDb("control${i}")).then((s) => s.ms)`);
       await t.close();
     }
-    ok(ms > 1000, `(control: without a message the next page's open waits, ${Math.round(ms)} ms)`);
+    ok(ms > SOON, `(control: without a message the next page's open waits, ${Math.round(ms)} ms)`);
   }
 } catch (e) {
   failures++;

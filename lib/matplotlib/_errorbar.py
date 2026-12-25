@@ -57,7 +57,7 @@ def _eb_errors(err, n, axis):
 
 
 def _errorbar_bars(self, xv, yv, xobj, yobj, xerr, yerr, lolims, uplims, xlolims, xuplims, every, ecol,
-                   elinewidth, capsize):
+                   elinewidth, capsize, kw):
     """errorbar's bars and caps, each direction's added as matplotlib adds them (the x ones first): (caplines,
     bar collections)"""
     import numpy as np
@@ -149,7 +149,7 @@ def _errorbar_bars(self, xv, yv, xobj, yobj, xerr, yerr, lolims, uplims, xlolims
                 sy.append(q[1])
             sx.append(None)
             sy.append(None)
-        bars = _ErrorbarLines(self._add(_zed(Line(sx, sy, color=ecol, thickness=thick, legend_role="none"), self._eb_z)),
+        bars = _ErrorbarLines(self._add(_zed(Line(sx, sy, color=ecol, thickness=thick, legend_role="none"), self._eb_z), kw=kw),
                               "collections.LineCollection")
         bars._segs = segs
         barlines.append(bars)
@@ -165,7 +165,7 @@ def _errorbar_bars(self, xv, yv, xobj, yobj, xerr, yerr, lolims, uplims, xlolims
             sel = [i for i in idx if lims[i]]
             if not any(lims):
                 continue
-            # (the axis's direction read only for limits given, as matplotlib's: a read of the view, Axes._settle)
+            # (the axis's direction read only for limits given, as matplotlib's)
             inverted = (self.yaxis_inverted() if axis == "y" else self.xaxis_inverted())
             mk = him if inverted ^ bool(k) else lom
             ind = [indep[i] for i in sel]
@@ -173,4 +173,4 @@ def _errorbar_bars(self, xv, yv, xobj, yobj, xerr, yerr, lolims, uplims, xlolims
             cap(axis, *((ind, pts) if axis == "y" else (pts, ind)), mk)
             if capsize > 0:
                 cap(axis, [xv[i] for i in sel], [yv[i] for i in sel], m)
-    return [Line2D(self._add(_zed(pt, self._eb_z))) for pt in caplines["x"] + caplines["y"]], barlines
+    return [Line2D(self._add(_zed(pt, self._eb_z), kw=kw)) for pt in caplines["x"] + caplines["y"]], barlines

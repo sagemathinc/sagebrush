@@ -1,4 +1,4 @@
-// ci: web-runner-sync.1 order=52 runner=bun chrome
+// ci: web-hosts.1 order=52 runner=bun chrome
 // What a person typed for a chat on one of their hosts is never lost, nor sent to another chat (page/host-agents.ts), in
 // headless Chromium against the assembled host (host/src/main.ts) with stand-ins for its agents: a message that fails
 // while another chat is shown; words typed while a new chat is being made, and a file being attached to it then; a new
@@ -251,7 +251,7 @@ try {
     ok("HT-taken", await seen(`!/taken unheard/.test(${inBox})`, 5000) && said(A).filter((x) => x === "taken unheard").length === 1, "a message the host took as the page went, unheard: in the chat, not in the box to be sent again", { box: await ev(inBox), said: said(A) });
   }
 
-  // ---- the same, with words added to it before the page has read what the host has: only the added words go
+  // ---- the same, with words typed before the page has read what the host has: only those go
   {
     await ev(`(window.__deaf = true)`);
     await say("unheard again");
@@ -260,13 +260,13 @@ try {
     await ev(`(sessionStorage.setItem("__slow0", "1200"), true)`);
     await go(`${origin}/agents/?speed=20&chat=${A}`);
     await ev(`(sessionStorage.removeItem("__slow0"), true)`);
-    ok("HT-taken-setup", await seen(`/unheard again/.test(${inBox})`, 3000), "(back in the box while the page asks)", await ev(inBox));
+    ok("HT-taken-setup", await seen(`/unheard again/.test(${log}) && /it may have arrived/.test(${log})`, 3000) && !/unheard again/.test(await ev(inBox)), "in its chat, in doubt, while the page asks; not in the box", { log: (await ev(log)).slice(-200), box: await ev(inBox) });
     await box(); await ev(`(() => { const t = document.querySelector("#editor textarea"); t.setSelectionRange(t.value.length, t.value.length); return true; })()`);
     await send("Input.insertText", { text: " and more" });
     await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000);
     await enter();
     await sleep(300); await slow(0); await sleep(4000);
-    ok("HT-taken-joined", said(A).filter((x) => /unheard again/.test(x)).length === 1 && /and more/.test(await ev(inBox)), "Enter before the page has read what the host has: a message the host took isn't sent again with the words added to it; they stay in the box", { said: said(A).slice(-3), box: await ev(inBox) });
+    ok("HT-taken-joined", said(A).filter((x) => /unheard again/.test(x)).join() === "unheard again" && (/and more/.test(await ev(inBox)) || said(A).at(-1) === "and more"), "Enter before the page has read what the host has: a message the host took isn't sent again; what's typed since is a message of its own", { said: said(A).slice(-3), box: await ev(inBox) });
     if (/and more/.test(await ev(inBox))) { await box(); await enter(); }
     await until(turns(8), 15000);
   }

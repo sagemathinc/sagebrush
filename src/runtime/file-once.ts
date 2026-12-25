@@ -190,15 +190,18 @@ export interface FileOnce {
 }
 // The open, at the position CPython calls open(F, M): create or truncate
 // ("w", "wb"), or create and append ("a", "ab"), mode 0o666 less the umask
-// (a "w" site truncates its file: lib/_pyjs_open.py counts it, so an older unclosed writer of the file is not shown
-// over it at a later read; index.ts sets this to _pyjs_open._truncated)
-let truncated: (f: string) => void = () => {};
-export function setTruncated(fn: (f: string) => void): void {
-  truncated = fn;
+// (told to lib/_pyjs_open.py: an "a" site before it opens its file, so that what older unclosed writers hold is written
+// first, as at an open(); a "w" site after, so that an older writer of the file it truncated is not shown over it at a
+// later read. index.ts sets this to _pyjs_open._statement)
+let statement: (f: string, append: boolean) => void = () => {};
+export function setStatement(fn: (f: string, append: boolean) => void): void {
+  statement = fn;
 }
 export function fileOnceBegin(f: string, m: string, ops: FileOps = fsOps()): FileOnce {
-  const fd = openWith(ops, hostPath(f), m[0] === "a", f);
-  if (m[0] === "w") truncated(f);
+  const append = m[0] === "a";
+  if (append) statement(f, true);
+  const fd = openWith(ops, hostPath(f), append, f);
+  if (!append) statement(f, false);
   return { ops, fd, binary: m.length === 2, closed: false };
 }
 // S, from the site: set after S is evaluated, taken by the end (or by the

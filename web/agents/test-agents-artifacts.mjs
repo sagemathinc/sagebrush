@@ -347,6 +347,7 @@ async function readableKept(sel) {
 async function downloadCopy() {
   await ev(`(() => { window.__dl = null; const click = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.download) { window.__dl = { name: this.download, href: this.href }; return; } return click.call(this); }; return true; })()`);
   await ev(`[...document.querySelectorAll('#artifacts .pane-bar button')].find((b) => b.textContent === 'Download a copy')?.click()`);
+  await until(`!!window.__dl`, 5000).catch(() => {}); // (a notebook's is made whole first)
   return ev(`(async () => window.__dl ? { name: window.__dl.name, text: await (await fetch(window.__dl.href)).text() } : null)()`);
 }
 /** Try to change and run a frozen notebook's first cell, as a person would: typing, its Run button, Shift+Enter. */
@@ -1197,6 +1198,38 @@ try {
     event(t11, { type: "turn_finished", outcome: "completed" });
     event(t9c, { type: "turn_finished", outcome: "completed" }, c9);
     event(tb, { type: "turn_finished", outcome: "completed" }, back);
+  }
+
+  // ======================================================================== …and in the next UI, its chat left meanwhile
+  // (a notebook whose interpreter runs goes on behind another chat (page/pane.ts goesOn), so an agent's run in it does too)
+  if (want("runbehind")) {
+    const ask = async (text) => {
+      notes.length = 0;
+      await ev(`(() => { const e = document.querySelector("#editor textarea"); e.focus(); e.value = ${JSON.stringify(text)}; e.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+      await sleep(100);
+      await ev(`document.querySelector("#send").click()`);
+      await untilNote("chat.message");
+      conv = notes.find((m) => m.method === "chat.message").params.conversation;
+    };
+    const untilNote = async (m) => { for (const t = Date.now(); !notes.some((x) => x.method === m) && Date.now() - t < 10000; ) await sleep(50); };
+    await ev(`(localStorage.setItem("sb-ui", "next"), document.querySelector("#new")?.click(), true)`);
+    await sleep(700);
+    await pair();
+    await ask("run it");
+    const t = `t${++turnN}`, path = "/notes/run-behind.ipynb";
+    await call("workspace.create", { path, content: docFor(path, [{ code: "import time\nprint('on')\ntime.sleep(4)\nprint('BEHIND', 6 * 7)" }]), mode: "python" });
+    event(t, { type: "turn_started" });
+    await sleep(300);
+    const p = runIn(path, t);
+    const began = await until(`/^on/.test(document.querySelector('${PANE} .nb-root .cell .out')?.textContent ?? '')`, 60000).then(() => true, () => false);
+    await ev(`document.querySelector("#new").click()`);
+    const left = await until(`!document.body.classList.contains("has-artifact")`, 3000).then(() => true, () => false);
+    const r = await p, f = await call("workspace.read", { path });
+    ok(began && left && r?.ended === "done" && r.saved === "saved" && /BEHIND 42/.test(r.cells?.[0]?.out ?? "") && JSON.stringify(f.content.json.cells[0].outputs ?? []).includes("BEHIND 42"),
+      "the next UI: the person goes to another chat while the agent's run is at a cell: it runs on to its end, its output saved", { began, left, r });
+    event(t, { type: "turn_finished", outcome: "completed" });
+    await ev(`(localStorage.removeItem("sb-ui"), true)`);
+    await freshPage();
   }
 
   // ======================================================================== a forged `here`: remote pictures wait for a click

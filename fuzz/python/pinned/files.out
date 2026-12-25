@@ -88,7 +88,7 @@
 {"s": 129, "files": {"p": "da39a3ee5e"}, "reads": [["FREE", "missing"]], "rc": 0}
 {"s": 130, "files": {"q": "e2415cb7f6"}, "reads": [], "rc": 0}
 {"s": 131, "files": {"p": "c1fe3a7b48", "q": "da39a3ee5e"}, "reads": [], "rc": 0}
-{"s": 133, "files": {"p": "da39a3ee5e", "q": "032df182e7"}, "reads": [], "rc": 0}
+{"s": 133, "files": {"p": "da39a3ee5e", "q": "032df182e7"}, "held": {"p": "da39a3ee5e", "q": "df5f4e7a9e"}, "reads": [], "rc": 0}
 {"s": 134, "files": {"p": "da39a3ee5e"}, "reads": [["FREE", "missing"], ["HELD", "''"]], "rc": 0}
 {"s": 135, "files": {"q": "da39a3ee5e"}, "reads": [[null, "''"]], "rc": 0}
 {"s": 136, "files": {"q": "bce569b4a5"}, "reads": [], "rc": 0}

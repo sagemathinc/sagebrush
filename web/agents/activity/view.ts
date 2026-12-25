@@ -9,14 +9,21 @@
 // - Approve takes the person's own click or key, never one made by a script on the page.
 // - A computer that isn't connected is shown as it last was, with nothing to press; one too old to say so says that.
 import { describeSchedule, MIN_MINUTES, MIN_SCRIPT_MINUTES, nextRun } from "../../../host/src/sensors/schedule";
-import type { Activity, Budget, Answer, Host, Item, Proposal } from "./data";
+import type { Answer } from "../window/computers";
+import type { Activity, Budget, Host, Item, Proposal } from "./data";
 import { ended } from "./data";
-import { ago, cut, el, type Kid, makeWindow, plural, type Props, when } from "../window/window";
+import { ago, cut, el, type Kid, makeWindow, plural, type Props, when, whole, written } from "../window/window";
 import css from "./activity.css" with { type: "text" };
 
 export type Running = { id: string; title: string; agent: string; /** its computer's name; none: this browser */ host?: string };
+/** A notebook with an interpreter started. `chat`: the one it's open beside. */
+export type Notebook = { key: string; title: string; running: boolean; chat?: string };
 export type ViewOptions = {
   activity: Activity;
+  notebooks: () => Notebook[];
+  openNotebook: (n: Notebook) => void;
+  /** stops its running cell (its variables stay), or, of one that is idle, its interpreter */
+  stopNotebook: (n: Notebook) => void;
   /** the turns running now, on every computer and in this browser */
   running: () => Running[];
   /** stops one: what went wrong, if anything did */
@@ -31,25 +38,6 @@ export type Where = { host: string; conversation: string };
 export type View = { open(where?: Where, sensor?: string): void; changed(): void; gone(): void };
 
 const FILTER_OVER = 12;
-
-/** What doesn't show in a text, as the computer counts it (host/src/checks/checks.ts); and the two line separators, which
- *  end a comment in JavaScript and show as nothing here. */
-export const HIDDEN_SRC = "\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\p{Cf}\\u{E0000}-\\u{E007F}\\uFE00-\\uFE0F\\u{E0100}-\\u{E01EF}\\u180B-\\u180F\\u034F\\u115F\\u1160\\u3164\\uFFA0\\u2800";
-const HIDDEN = new RegExp(`[${HIDDEN_SRC}\\u2028\\u2029]`, "gu");
-/** A text's parts: as it is, or a character that doesn't show, by its name. */
-export function written(text: string): { text: string; hidden?: true }[] {
-  const out: { text: string; hidden?: true }[] = [];
-  let at = 0;
-  for (const m of text.matchAll(HIDDEN)) {
-    // (a line's end as Windows writes it)
-    if (m[0] === "\r" && text[m.index! + 1] === "\n") continue;
-    if (m.index! > at) out.push({ text: text.slice(at, m.index) });
-    out.push({ text: `U+${m[0].codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}`, hidden: true });
-    at = m.index! + m[0].length;
-  }
-  if (at < text.length) out.push({ text: text.slice(at) });
-  return out;
-}
 
 export function mountActivity(o: ViewOptions): View {
   const { activity } = o;
@@ -97,10 +85,10 @@ export function mountActivity(o: ViewOptions): View {
   /** Why the version approved before doesn't run, if it's paused itself. */
   const oldPaused = (h: Host, id: string) => { const s = h.items.find((i) => i.id === id)?.state ?? ""; return s.startsWith("paused: ") ? s.slice(8) : ""; };
   function codeOf(p: Proposal): HTMLElement {
-    const s = p.spec, text = s.kind === "script" ? s.script : s.prompt, pre = el("pre", "act-code", { tabIndex: 0, "data-scroll": `code ${p.id}`, "aria-label": s.kind === "script" ? "The whole script" : "The whole prompt" });
+    const s = p.spec, text = s.kind === "script" ? s.script : s.prompt, pre = el("pre", "win-code", { tabIndex: 0, "data-scroll": `code ${p.id}`, "aria-label": s.kind === "script" ? "The whole script" : "The whole prompt" });
     const parts: [string, string][] = s.kind === "script" ? o.tokens(text, s.language) : [["", text]];
     // (the colours never decide what is shown: only parts that join to the text)
-    for (const [cls, t] of parts.map((x) => x[1]).join("") === text ? parts : [["", text]]) for (const w of written(t)) pre.append(w.hidden ? el("mark", "", { title: "A character that doesn't show" }, w.text) : cls ? el("span", cls, {}, w.text) : w.text);
+    pre.append(...whole(parts.map((x) => x[1]).join("") === text ? parts : [["", text]]));
     return pre;
   }
   function proposal(h: Host, p: Proposal): HTMLElement {
@@ -118,7 +106,7 @@ export function mountActivity(o: ViewOptions): View {
     add("Runs", runsOf(p), { "data-runs": "" });
     if (s.kind === "script") add("Time limit", `${s.timeout_seconds} seconds a run`);
     add("Version", p.sha.slice(0, 12));
-    const lines = text.split("\n").length, hidden = p.invisible.n, seen = [...text.matchAll(HIDDEN)].filter((m) => !(m[0] === "\r" && text[m.index! + 1] === "\n")).length;
+    const lines = text.split("\n").length, hidden = p.invisible.n, seen = written(text).filter((x) => x.hidden).length;
     card.append(
       el("p", "act-warn", {}, s.kind === "script"
         ? `If you approve it, this ${s.language} script runs by itself on ${h.name}, as you, with your files there, and it can wake ${agent}. What it starts in the background can go on after its time limit.`
@@ -223,6 +211,7 @@ export function mountActivity(o: ViewOptions): View {
     return [search, ...l.map((i) => row(h, i)), h.has && !l.length && el("p", "act-none", {}, q ? "None of them says that." : h.held.some((x) => x.conversation === where!.conversation) ? "Nothing else wakes this chat's agent by itself." : "Nothing wakes this chat's agent by itself.")];
   }
 
+  function stopBook(b: Notebook) { said = ""; o.stopNotebook(b); draw(); }
   function go(w: Where | null) { where = w; opened = sure = filter = menu = said = ""; typing = null; reading = null; draw(); win.top(); win.find("[data-key='all'], [data-key='close']")?.focus(); }
   const key = (h: Host, p: Proposal) => `${h.id}/${p.id}`;
   const win = makeWindow({
@@ -238,15 +227,22 @@ export function mountActivity(o: ViewOptions): View {
       if (reading && now?.sha !== reading.sha) { if (now) said = "What you were reading has changed. Review it again."; reading = null; }
       const names = hosts.flatMap((h) => [...h.items, ...h.proposals].map((x) => o.chat(h.id, x.conversation)?.title));
       // (times are said anew each minute, but not under a script that's being read)
-      return JSON.stringify([where, filter, reading, opened, sure, typing?.host, menu, said, [...busy], hosts, o.running(), names, reading ? 0 : Math.floor(Date.now() / 60_000)]);
+      return JSON.stringify([where, filter, reading, opened, sure, typing?.host, menu, said, [...busy], hosts, o.running(), where ? [] : o.notebooks(), names, reading ? 0 : Math.floor(Date.now() / 60_000)]);
     },
     title: () => (where ? [button("‹ All", "all", () => go(null), "win-back", { "aria-label": "All activity" }), el("span", "", {}, titleOf(where.host, where.conversation))] : ["Activity"]),
     body() {
-      const hosts = activity.all(), at = where && hosts.find((h) => h.id === where!.host), running = where ? [] : o.running();
+      const hosts = activity.all(), at = where && hosts.find((h) => h.id === where!.host), running = where ? [] : o.running(), books = where ? [] : o.notebooks();
       const asks = hosts.flatMap((h) => h.proposals.filter((p) => !where || (h.id === where.host && p.conversation === where.conversation)).map((p) => proposal(h, p)));
       return [
         asks.length > 0 && el("section", "", {}, el("h4", "", {}, "Waiting for you"), ...asks),
         running.length > 0 && el("section", "", {}, el("h4", "", {}, "Running now"), ...running.map((r) => el("div", "act-run", {}, el("span", "act-t", {}, r.title), el("span", "act-sub", {}, r.host ? `${r.agent} on ${r.host}` : `${r.agent} in this browser`), button("Open", `open ${r.id}`, () => { win.close(); o.openChat(r.id); }), button("Stop", `stop ${r.id}`, async () => { say("Stopping it…"); say((await o.stop(r)) ?? ""); })))),
+        books.length > 0 && el("section", "act-books", {}, el("h4", "", {}, "Notebooks"), ...books.map((b) => el("div", "act-run", { "data-notebook": b.key },
+          el("span", `act-dot${b.running ? " on" : ""}`, { "aria-hidden": "true" }),
+          el("span", "act-t", { title: b.title }, b.title),
+          el("span", "act-sub", {}, `${b.running ? "Running" : "Idle"} in this browser${b.chat ? `, beside “${cut(b.chat, 40)}”` : ""}`),
+          button("Open", `nb-open ${b.key}`, () => { win.close(); o.openNotebook(b); }),
+          b.running ? button("Stop", `nb-stop ${b.key}`, () => stopBook(b), "btn", { title: "Stops the running cell. Variables stay." })
+            : button("Shut down", `nb-stop ${b.key}`, () => stopBook(b), "btn", { title: "Ends its kernel. Its variables are gone, the notebook stays." })))),
         ...(where && at ? [el("section", at.on ? "" : "off", {}, ...top(at), ...chatList(at)), el("div", "act-acts", {}, button("Open the chat", "chat", () => { const c = where!.conversation; win.close(); o.openChat(c); }))] : hosts.map(computer)),
       ];
     },

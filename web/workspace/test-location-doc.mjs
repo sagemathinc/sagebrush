@@ -6,6 +6,8 @@
 // or hands it back where the location takes no new files.
 //   bun web/workspace/test-location-doc.mjs
 import { LocationDoc } from "./location-doc.ts";
+import { mergeText, resolveText } from "./review/merge3.ts";
+import { placesIn } from "./text-place.ts";
 
 let fails = 0, checks = 0;
 const ok = (cond, what, detail) => { checks++; if (!cond) { fails++; console.log("FAIL " + what + (detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 300) : "")); } else console.log("ok   " + what); };
@@ -212,6 +214,252 @@ const until = async (f, ms = 2000) => { const t = Date.now(); while (Date.now() 
   L.canWrite = true;
   const again = await d.close();
   ok(again === null && L.now("/l (copy).txt") === "mine", "…Try again once it can: kept as a copy then (the doc stayed open)", { again, creates: L.creates });
+}
+// 15b. a view that merges: a change elsewhere in another place than the unsaved text: both kept, nothing asked; in the same
+//      place: asked, as ever
+{
+  const merge = (b, m, t) => { const r = mergeText(b, m, t); return r.conflicts ? null : resolveText(r, {}); };
+  const L = stand({ "/mg.txt": "one\ntwo\nthree\n" }), shown = [];
+  const d = new LocationDoc(L, "/mg.txt", { text: (t) => shown.push(t), state: () => {}, merge });
+  await until(() => d.state().kind === "clean");
+  d.edit("one, mine\ntwo\nthree\n");
+  await L.theirs("/mg.txt", "one\ntwo\nthree\nfour\n");
+  const both = "one, mine\ntwo\nthree\nfour\n";
+  ok(await until(() => L.now("/mg.txt") === both && d.state().kind === "clean") && shown.at(-1) === both, "merged: told of a change in another place, both kept, shown and written", { file: L.now("/mg.txt"), st: d.state() });
+  // (found only by the save)
+  L.quiet = true;
+  await L.theirs("/mg.txt", both.replace("three", "3"));
+  L.quiet = false;
+  d.edit("one, mine too\ntwo\nthree\nfour\n");
+  await d.save();
+  ok(await until(() => L.now("/mg.txt") === "one, mine too\ntwo\n3\nfour\n" && d.state().kind === "clean"), "merged: a change only the save met, too", { file: L.now("/mg.txt"), st: d.state() });
+  d.edit("one, again\ntwo\n3\nfour\n");
+  await L.theirs("/mg.txt", "one, theirs\ntwo\n3\nfour\n");
+  ok(await until(() => d.state().kind === "conflict") && L.now("/mg.txt") === "one, theirs\ntwo\n3\nfour\n" && d.text() === "one, again\ntwo\n3\nfour\n", "the same line changed on both sides: asked, theirs untouched, the person's text kept", d.state());
+  d.dispose();
+}
+// 15c. a view that merges, and a write that landed without its answer: what's there may have in it what the person has
+//      undone since, so with another's change there too they're asked, nothing merged
+{
+  const merge = (b, m, t) => { const r = mergeText(b, m, t); return r.conflicts ? null : resolveText(r, {}); };
+  const now = "A\nb\nC\nd\ne\n", near = "A\nB\nc\nd\ne\n";
+  for (const [what, mine, told, theirs] of [["and more typed", "a\nb\nc\nd\nE\n", false, now], ["and more typed, told of theirs", "a\nb\nc\nd\nE\n", true, now], ["nothing else typed", "a\nb\nc\nd\ne\n", false, now], ["nothing else typed, theirs on the next line", "a\nb\nc\nd\ne\n", false, near], ["nothing else typed, told of it on the next line", "a\nb\nc\nd\ne\n", true, near]]) {
+    const L = stand({ "/un.txt": "a\nb\nc\nd\ne\n" }), write = L.writeIfUnchanged, shown = [];
+    const d = new LocationDoc(L, "/un.txt", { text: (t) => shown.push(t), state: () => {}, merge });
+    await until(() => d.state().kind === "clean");
+    L.quiet = true;
+    L.writeIfUnchanged = async (...a) => { await write(...a); throw Object.assign(new Error("no answer"), { code: "offline" }); };
+    d.edit("A\nb\nc\nd\ne\n"); await d.save();
+    L.writeIfUnchanged = write;
+    d.edit(mine);
+    L.quiet = !told;
+    await L.theirs("/un.txt", theirs);
+    L.quiet = false;
+    if (!told) await d.save();
+    ok(await until(() => d.state().kind === "conflict") && L.now("/un.txt") === theirs && d.text() === mine && shown.length === 1, `an unanswered write undone since (${what}), and theirs beside it: asked, what was undone isn't brought back`, { st: d.state(), file: L.now("/un.txt"), text: d.text() });
+    // (their text is in no file: kept as any that couldn't be saved; the place connected again first, once, reads it anew)
+    if (told) { await d.connect({ ...L, id: "machine:test" }); await sleep(20); }
+    const asks = d.unsaved() && d.state().kind === "conflict", r = await d.close();
+    ok(asks && r === null && L.now("/un (copy).txt") === mine && L.now("/un.txt") === theirs, `…and closed then (${what}): kept as a copy, theirs untouched`, { asks, r, copy: L.now("/un (copy).txt"), creates: L.creates });
+  }
+  // (…answered: Keep mine writes it, Reload theirs drops it, and it's saved then)
+  for (const keep of [true, false]) {
+    const L = stand({ "/un.txt": "a\nb\nc\n" }), write = L.writeIfUnchanged;
+    const d = new LocationDoc(L, "/un.txt", { text: () => {}, state: () => {}, merge });
+    await until(() => d.state().kind === "clean");
+    L.quiet = true;
+    L.writeIfUnchanged = async (...a) => { await write(...a); throw Object.assign(new Error("no answer"), { code: "offline" }); };
+    d.edit("A\nb\nc\n"); await d.save(); L.writeIfUnchanged = write; d.edit("a\nb\nc\n");
+    await L.theirs("/un.txt", "A\nb\nC\n"); L.quiet = false; await d.save();
+    await until(() => d.state().kind === "conflict");
+    await (keep ? d.keepMine() : d.reloadTheirs());
+    const want = keep ? "a\nb\nc\n" : "A\nb\nC\n";
+    ok(d.state().kind === "clean" && !d.unsaved() && L.now("/un.txt") === want && d.text() === want && (await d.close()) === null && !L.creates.length, `…${keep ? "Keep mine writes" : "Reload theirs drops"} what was undone: saved, no copy at its close`, { st: d.state(), file: L.now("/un.txt"), creates: L.creates });
+  }
+}
+// 15d. while an input method composes in the view, no text is given to it; what came meanwhile is once it's done
+{
+  const merge = (b, m, t) => { const r = mergeText(b, m, t); return r.conflicts ? null : resolveText(r, {}); };
+  const L = stand({ "/im.txt": "one\ntwo\nthree\n" }), shown = [];
+  let composing = false;
+  const d = new LocationDoc(L, "/im.txt", { text: (t) => shown.push(t), state: () => {}, merge, composing: () => composing });
+  await until(() => d.state().kind === "clean");
+  composing = true;
+  d.edit("one\ntwo\nthree ni\n");
+  await L.theirs("/im.txt", "1\ntwo\nthree\n");
+  await d.save(); // (the save that waited for a pause meets it too)
+  await sleep(30);
+  const during = [shown.length, L.now("/im.txt"), d.text(), d.state().kind];
+  d.edit("one\ntwo\nthree 你\n"); composing = false; d.lookAgain();
+  ok(await until(() => L.now("/im.txt") === "1\ntwo\nthree 你\n" && d.state().kind === "clean") && shown.at(-1) === "1\ntwo\nthree 你\n" && during.join("|") === ["1", "1\ntwo\nthree\n", "one\ntwo\nthree ni\n", "saving"].join("|"), "a change elsewhere while an input method composes: merged and shown once it's done", { during, file: L.now("/im.txt"), shown });
+  composing = true;
+  await L.theirs("/im.txt", "1\n2\nthree 你\n"); await sleep(20);
+  const held = shown.length;
+  composing = false; d.lookAgain();
+  ok(await until(() => shown.at(-1) === "1\n2\nthree 你\n") && held === 2, "…so is one with nothing unsaved", { held, shown });
+  d.dispose();
+}
+// 15e. where the caret and a selection are in a text changed elsewhere (| the caret, [ ] a selection)
+{
+  const caret = (a, b) => { const k = a.indexOf("|"), at = placesIn(a.replace("|", ""), b).at(k); return b.slice(0, at) + "|" + b.slice(at); };
+  const range = (a, b) => { const s = a.indexOf("["), e = a.indexOf("]") - 1, r = placesIn(a.replace(/[[\]]/g, ""), b).range(s, e); return b.slice(0, r[0]) + "[" + b.slice(...r) + "]" + b.slice(r[1]); };
+  for (const [f, what, a, want] of [
+    [caret, "beside a name that stays, all around it changed", "x=foo|+y", "total=foo|+bar"],
+    [caret, "within a name", "x=fo|o+y", "total=fo|o+bar"],
+    [caret, "at the start of a line that changed, a line put in above", "|x = 1\ny = 2\n", "import os\n|x = 5\ny = 2\n"],
+    [caret, "…and its first name with it", "|x = 1\ny = 2\n", "import os\n|z = 5\ny = 2\n"],
+    [caret, "…before its first word", "def f():\n    |a(1)\n", "def f():\n    b(2)\n    |a(3)\n"],
+    [caret, "…in the middle of the text, two lines", "a\n|x = 1\n", "a\nb\nc\n|x = 2\n"],
+    [caret, "…that begins as the next one does", "|import a1\n", "import os\n|import a2\n"],
+    [caret, "at the end of a line, one put in below", "x = 1|\n", "y = 1|\nz = 2\n"],
+    [caret, "at the text's end, a line added after it", "a\nb|", "a\nb|\nc"],
+    [caret, "in a word put into two lines", "one two thr|ee four", "one two\nthr|ee five"],
+    [range, "words put in before it", "pick [one] now", "pick just [one] now"],
+    [range, "words put in after it", "pick [one] now", "pick [one] only now"],
+    [range, "words put in within it", "pick [one now]", "pick [one just now]"],
+    [range, "words taken out within it", "pick [one just now] here", "pick [one now] here"],
+    [range, "a line put in above that begins the same", "[import a1]\n", "import os\n[import a1]\n"],
+    [range, "a line put in below that begins the same", "[import a1]\n", "[import a1]\nimport a12\n"],
+    [range, "lines put in above it and below: a caret", "a\n[b]\nc\n", "a\nx\nb[]\ny\nc\n"],
+    [range, "a name, another that begins with it in its place: a caret", "plot([x], x_fit)", "plot(x_fit, x[])"],
+    [range, "a line, one that begins with it in its place: a caret", "[import sys]\nimport sysconfig\n", "import sysconfig\nimport sys[]\n"],
+    [range, "a word, its line below another now: a caret", "[import] a\nimport b\n", "import b\nimport[] a\n"],
+    [range, "a line of the same put in beside it: a caret", "[b]\n", "b[]\nb\n"],
+    [range, "signs put in around it: a caret", "f([x])", "f(g(x[]), y)"],
+    [range, "its line's start, a line put in above and its end changed: a caret", "[x] = 1\n", "import os\nx[] = 2\n"],
+    [range, "two lines, the next one between them now: a caret", "[alpha\nbeta]\ngamma\n", "alpha\ngamma\nbeta[]\n"],
+    [range, "two of three, reordered: a caret", "f([red, green], blue)", "f(green[], red, blue)"],
+    [range, "one of three, reordered: a caret", "f([red], green, blue)", "f(green, red[], blue)"],
+    [caret, "after a name that moved in its line", "total = price| * count", "total = base + price|"],
+    [caret, "in a name that moved in its line", "total = pr|ice * count", "total = base + pr|ice"],
+    [caret, "after a name now the last of more", "f(a, bb|)", "f(x + y, z - 1, bb|)"],
+    [caret, "after a name whose two sides were swapped", "total = quantity*price| + tax", "total = price|*quantity + tax"],
+    [caret, "in it", "total = quantity*pr|ice + tax", "total = pr|ice*quantity + tax"],
+    [caret, "before it", "total = quantity*|price + tax", "total = |price*quantity + tax"],
+    [caret, "…its line one of two that are alike", "a = quantity*price|\nb = quantity*price\n", "a = price|*quantity\nb = price*quantity\n"],
+    [caret, "a name there twice now: where the rest of its line is", "x = a*price|", "x = price*a*price|"],
+    [caret, "a value that another line has now: with its line", "x = 1|\ny = 2\n", "x = 5|\ny = 1\n"],
+    [caret, "in a line that went below another", "x = o|ne\ny = two\n", "y = two\nx = o|ne\n"],
+    [range, "whose two sides were swapped: a caret", "total = quantity*[price] + tax", "total = price[]*quantity + tax"],
+    [range, "both of them, swapped: a caret", "total = [quantity*price] + tax", "total = price[]*quantity + tax"],
+    [range, "two names with another between them now", "[a, b], c", "a, c, b[]"],
+    [range, "its line's start, words put in before it", "[read]()\n", "data.[read]()\n"],
+    [range, "…and a line above: a caret", "[read]()\n", "import data\ndata.read[]()\n"],
+    [range, "a part of it changed, and a line elsewhere: a caret", "x = 1\n[one two]\n", "x = 2\none three two[]\n"],
+    [range, "its first word replaced: a caret after it all", "pick [one now] here", "pick two now[] here"],
+    [range, "its last word replaced", "pick [one now] here", "pick one then[] here"],
+    [range, "all of it replaced: a caret after that", "pick [one] now", "pick two[] now"],
+    [range, "taken out", "pick [one ]now", "pick []now"],
+  ]) { const got = f(a, want.replace(/[|[\]]/g, "")); ok(got === want, `where it is then, ${f === caret ? "the caret" : "a selection"}: ${what}`, { got, want }); }
+}
+// 15f. …at random: a caret after a word that's there still is after it
+{
+  let seed = 11;
+  const rnd = (n) => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return (seed >> 8) % n; }, bad = [], N = 4000;
+  let kept = 0;
+  const word = (from, k) => [0, 1, 2].map((p) => String.fromCharCode(from + (Math.floor(k / 12 ** p) % 12))).join("") + String.fromCharCode(from + (k % 7));
+  for (let r = 0; r < N && bad.length < 3; r++) {
+    // (each word once: the first text's of a-l, those put in of N-Y; signs, spaces and lines' ends as they fall)
+    const gap = () => [" ", " ", " ", "\n", "\n\n", " + ", ".", ", "][rnd(8)], n = 3 + rnd(14), W = Array.from({ length: n }, (_, i) => word(97, i * 5 + 1)), G = W.map(gap);
+    const place = []; let a = "";
+    W.forEach((w, i) => { place.push(a.length); a += w + G[i]; });
+    let put = 0, b = "";
+    const some = () => word(78, put++), out = W.map((w, i) => {
+      const x = rnd(9);
+      return (rnd(6) ? "" : some() + gap()) + (x === 0 ? "" : x === 1 ? some() + gap() : w + (rnd(8) ? G[i] : gap()));
+    });
+    b = out.join("");
+    const at = placesIn(a, b);
+    W.forEach((w, i) => { const k = b.indexOf(w); if (k < 0) return; kept++; if (at.at(place[i] + w.length) !== k + w.length) bad.push(["caret", a, b, w, at.at(place[i] + w.length)]); });
+  }
+  ok(!bad.length && kept > N, `${N} texts changed at random: a caret after a word that's there still is after it`, { kept, bad });
+}
+// 15g. …the words of a line in another order, some twice, some gone, some new: in a word that's there once the caret stays at
+//      its letter
+{
+  let seed = 23;
+  const rnd = (n) => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return (seed >> 8) % n; }, bad = [], N = 4000;
+  const of = (from) => (k) => [k % 12, Math.floor(k / 12) % 12, (k * 7) % 12, (k * 5) % 12].map((x) => String.fromCharCode(from + x)).join(""), old = of(97), fresh = of(78);
+  let moved = 0;
+  for (let r = 0; r < N && bad.length < 3; r++) {
+    const op = () => ["*", " * ", " + ", " ", ", ", " - ", ".", "/"][rnd(8)], L = 1 + rnd(3), W = [];
+    let a = "", b = "", put = 0;
+    for (let l = 0; l < L; l++) {
+      const its = Array.from({ length: 2 + rnd(6) }, () => { const w = old(W.length); W.push({ w, k: 0, l }); return W.at(-1); }), ops = its.map(op);
+      const line = (ws, f) => ws.map((w, i) => (f(w, i), w) + (i < ws.length - 1 ? ops[i % ops.length] : "")).join("");
+      let k = a.length;
+      a += its.map((x, i) => { x.k = k; const t = x.w + (i < its.length - 1 ? ops[i] : ""); k += t.length; return t; }).join("") + "\n";
+      // (swapped, moved, or all of them shuffled; one twice, taken out, or put in)
+      const now = its.map((x) => x.w), take = () => now.splice(rnd(now.length), 1)[0];
+      for (let n = rnd(3); n; n--) now.splice(rnd(now.length), 0, take());
+      if (!rnd(4)) { const i = rnd(now.length), j = rnd(now.length); [now[i], now[j]] = [now[j], now[i]]; }
+      if (!rnd(6)) for (let i = now.length - 1; i > 0; i--) { const j = rnd(i + 1); [now[i], now[j]] = [now[j], now[i]]; }
+      if (!rnd(5)) now.splice(rnd(now.length + 1), 0, now[rnd(now.length)]);
+      if (!rnd(5) && now.length > 1) take();
+      if (!rnd(4)) now.splice(rnd(now.length + 1), 0, fresh(put++));
+      if (!rnd(8)) b += fresh(put++) + " = " + fresh(put++) + "\n";
+      b += line(now, () => {}) + "\n";
+    }
+    const at = placesIn(a, b);
+    for (const x of W) {
+      const k = b.indexOf(x.w);
+      if (k < 0 || b.indexOf(x.w, k + 1) >= 0) continue;
+      moved++;
+      const got = [0, 1, 2, 3, 4].map((o) => at.at(x.k + o) - k);
+      if (got.join() !== "0,1,2,3,4") bad.push(["left its word", a, b, x.w, got]);
+    }
+  }
+  ok(!bad.length && moved > 2 * N, `${N} texts with their words in another order: the caret stays with its word`, { moved, bad });
+}
+// 15h. a selection after changes elsewhere, each name and each line followed by an identity of its own (not by its text;
+//      two lines whose names changed places are others than before):
+//      what's selected then has nothing that was there and wasn't selected, and leaves out nothing that was. Many names
+//      begin or end as another does. A change in other lines on one side of it leaves it
+{
+  let seed = 37, uid = 0;
+  const rnd = (n) => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t ^= t + Math.imul(t ^ (t >>> 7), 61 | t); return ((t ^ (t >>> 14)) >>> 0) % n; }, pick = (l) => l[rnd(l.length)];
+  const bad = [], N = 40000, seen = { same: 0, inside: 0, none: 0, beside: 0 }, stems = ["x", "a", "fit", "sys", "config", "os"];
+  for (let r = 0; r < N && bad.length < 3; r++) {
+    const used = new Set();
+    // (each name once in a text, ever)
+    const name = () => { for (let k = 0; ; k++) { let t = pick(stems); for (let n = rnd(3) + (k >> 3); n > 0; n--) t = pick([t + "_" + pick(stems), pick(stems) + "_" + t, t + pick(stems), t + rnd(10)]); if (!used.has(t)) { used.add(t); return { id: ++uid, t }; } } };
+    const say = (t) => ({ id: ++uid, t, sign: true });
+    const line = () => ({ id: ++uid, p: pick([() => [say("import "), name()], () => [say("import "), name()], () => [name(), say(" = plot("), name(), say(", "), name(), say(")")], () => [name(), say(", "), name(), say(", "), name()], () => [say("return "), name(), say("*"), name()], () => []])() });
+    const text = (doc, last) => { let t = ""; const at = []; doc.forEach((l, i) => { l.p.forEach((x, j) => { for (let k = 0; k < x.t.length; k++) at.push(/\w/.test(x.t[k]) ? [(x.sign ? "s" : "n") + x.id, k] : null); t += x.t; }); if (i < doc.length - 1 || last) { t += "\n"; at.push(null); } }); return [t, at.map((x) => x && x.join(":")), at.map((x) => x?.[0])]; };
+    let doc = Array.from({ length: 1 + rnd(6) }, line);
+    const last = !!rnd(3), was = doc, [a, ida, oa] = text(doc, last);
+    const names = (d) => d.flatMap((l, i) => l.p.flatMap((x, j) => (x.sign ? [] : [[i, j]]))), touched = [];
+    const ops = 1 + rnd(3);
+    for (let c = 0; c < ops; c++) {
+      doc = doc.map((l) => ({ ...l, p: [...l.p] }));
+      const i = rnd(doc.length), how = rnd(9), its = names(doc);
+      if (how < 2) { const l = doc.splice(i, 1 + rnd(2)), k = rnd(doc.length + 1); doc.splice(k, 0, ...l); touched.push("moved"); }
+      else if (how === 2) { const k = rnd(doc.length + 1); doc.splice(k, 0, line()); touched.push(["put", doc[k].id]); }
+      else if (how === 3 && doc.length > 1) touched.push(["gone", doc.splice(i, 1)[0].id]);
+      else if (how < 6 && its.length > 1) { const [i1, j1] = pick(its), here = its.filter(([x]) => how === 4 || x === i1), [i2, j2] = pick(here); [doc[i1].p[j1], doc[i2].p[j2]] = [doc[i2].p[j2], doc[i1].p[j1]]; if (i1 !== i2) for (const x of [i1, i2]) doc[x] = { id: ++uid, p: doc[x].p.map((y) => (y.sign ? say(y.t) : y)) }; touched.push("swapped"); }
+      else if (how === 6 && its.length) { const [i1, j1] = pick(its); doc[i1].p[j1] = name(); touched.push(["named", doc[i1].id]); }
+      else if (how === 7 && its.length) { const [i1, j1] = pick(its); doc[i1].p.splice(j1, 0, name(), say(", ")); touched.push(["named", doc[i1].id]); }
+      else if (its.length) { const [i1, j1] = pick(its); doc[i1].p.splice(j1, 1); touched.push(["named", doc[i1].id]); }
+    }
+    const [b, idb, ob] = text(doc, last), s = rnd(a.length), e = Math.min(a.length, s + 1 + rnd(pick([4, 12, 40])));
+    if (s >= e) continue;
+    const [p, q] = placesIn(a, b).range(s, e), sel = new Set(ida.slice(s, e).filter(Boolean)), now = new Set(idb.slice(p, q).filter(Boolean)), all = new Set(ida.filter(Boolean)), still = new Set(idb.filter(Boolean));
+    if (p === q) seen.none++;
+    else {
+      seen[b.slice(p, q) === a.slice(s, e) ? "same" : "inside"]++;
+      if ([...now].some((x) => all.has(x) && !sel.has(x))) bad.push(["more than was selected", a, b, a.slice(s, e), b.slice(p, q)]);
+      if ([...sel].some((x) => still.has(x) && !now.has(x))) bad.push(["less than was selected", a, b, a.slice(s, e), b.slice(p, q)]);
+    }
+    // (one change, in a line that has nothing of the selection; each line with its end;
+    //  not a blank one, which could be any beside it)
+    const t = touched[0], l = was.findIndex((x) => x.id === t?.[1]), k = l < 0 ? -1 : text(was.slice(0, l), true)[0].length;
+    if (last && ops === 1 && Array.isArray(t) && (l < 0 ? doc.find((x) => x.id === t[1])?.p : was[l].p)?.length && oa.slice(s, e).some((x) => x?.[0] === "n") && (l < 0 ? t[0] === "put" : e <= k || s > k + text([was[l]], false)[0].length)) {
+      seen.beside++;
+      const inside = l < 0 && ((x) => x > s && x < e)(text(doc.slice(0, doc.findIndex((x) => x.id === t[1])), true)[0].length);
+      if (!inside && b.slice(p, q) !== a.slice(s, e)) bad.push(["let go", a, b, a.slice(s, e), b.slice(p, q)]);
+    }
+  }
+  ok(!bad.length && seen.same > N / 5 && seen.inside > N / 100 && seen.none > N / 5 && seen.beside > N / 25, `${N} selections, the names and lines of the text followed by identity: nothing more is selected after a change, and nothing less, or nothing at all`, { ...seen, bad });
 }
 // 16. a copy's name never over another file
 {
@@ -778,6 +1026,38 @@ for (const gone of [false, true]) {
     else ok(await until(() => L.now("/q.txt") === "abc mine" && d.state().kind === "clean"), `away with text unsaved, the file as it was, ${how === "told" ? "a change told" : "Try again"}: the text written`, { st: d.state(), file: L.now("/q.txt") });
     d.dispose();
   }
+}
+
+// a file grown too large to be given whole: said so, never as a place that can't be reached; shown again once it's
+// smaller; text that isn't saved stays, and is asked about
+{
+  const grow = (L) => { const read = L.read; L.read = async () => { throw Object.assign(new Error("too large to open here (70 MB)"), { code: "too_large" }); }; return () => { L.read = read; }; };
+  const L = stand({ "/big.txt": "small" });
+  const { d, shown } = open(L, "/big.txt");
+  await until(() => d.state().kind === "clean");
+  let shrink = grow(L);
+  await L.theirs("/big.txt", "larger"); await sleep(20);
+  ok(d.state().kind === "gone" && d.state().large && !d.holds() && !d.unsaved(), "an open file grown too large: said to be too large", d.state());
+  await d.reload(); await d.retry();
+  ok(d.state().kind === "gone" && d.state().large, "\u2026and after Reload too", d.state());
+  shrink(); await L.theirs("/big.txt", "small again");
+  ok(await until(() => d.state().kind === "clean") && shown.at(-1) === "small again", "\u2026smaller again: shown", d.state());
+  d.edit("mine"); shrink = grow(L); L.quiet = true; await L.theirs("/big.txt", "larger"); L.quiet = false;
+  await d.reload();
+  ok(d.state().kind === "gone" && d.state().large && !d.unsaved(), "Reload, the edits dropped by the person's choice: too large", d.state());
+  shrink(); await L.theirs("/big.txt", "small"); await until(() => d.state().kind === "clean");
+  d.edit("mine"); shrink = grow(L); await L.theirs("/big.txt", "larger"); await sleep(20);
+  ok(d.state().kind === "conflict" && d.text() === "mine" && d.fileText() === "mine", "with text that isn't saved: asked, the text kept", { st: d.state(), text: d.text() });
+  await d.keepMine();
+  ok(d.state().kind === "conflict" && d.text() === "mine" && /too large/.test(d.failedChoice ?? "") && L.now("/big.txt") === "larger", "\u2026Keep mine: not written over what can't be read, said why, the text still here", { st: d.state(), why: d.failedChoice });
+  await d.reloadTheirs();
+  ok(d.state().kind === "gone" && d.state().large && !d.unsaved(), "\u2026Reload theirs: too large", d.state());
+  d.dispose();
+  const L2 = stand({ "/k.txt": "larger" }); grow(L2);
+  const { d: d2 } = open(L2, "/k.txt");
+  await d2.restore("kept", "old");
+  ok(d2.state().kind === "conflict" && d2.text() === "kept" && d2.unsaved(), "text kept over a reload of the page, the file too large since: asked, never can't be reached", d2.state());
+  d2.dispose();
 }
 
 console.log(fails ? `${fails} of ${checks} FAILED` : `all ${checks} passed`);

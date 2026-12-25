@@ -3899,6 +3899,46 @@
     "upstream_version": "NumPy 2.5.1"
   },
   {
+    "name": "numpy.matrix",
+    "kind": "class",
+    "signature": "(data, dtype=None, copy=True)",
+    "summary": "A two-dimensional array with matrix multiplication for *.",
+    "examples": [
+      {
+        "code": "np.matrix([[1, 2]]) * np.matrix([[2], [3]])",
+        "expected": "matrix([[8]])\n"
+      }
+    ],
+    "differs": [
+      "Not a subclass of ndarray. An index or a string or object dtype whose result can't be a two-dimensional numeric matrix raises NotImplementedError, and some ndarray methods are missing."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "numpy.asmatrix",
+    "kind": "function",
+    "signature": "(data, dtype=None)",
+    "summary": "Interpret an array or numeric string as a matrix.",
+    "examples": [
+      {
+        "code": "np.asmatrix('[1 2;3 4]').shape",
+        "expected": "(2, 2)\n"
+      }
+    ],
+    "differs": [
+      "Not a subclass of ndarray. An index or a string or object dtype whose result can't be a two-dimensional numeric matrix raises NotImplementedError, and some ndarray methods are missing."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
     "name": "numpy.flatiter",
     "kind": "class",
     "signature": "()",
