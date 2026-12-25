@@ -104,6 +104,11 @@
   "owner": "matlab",
   "reason": "refuses nothing: the census matches 'max' (dmax, np.maximum or np.max): smoothdata's local-fit window's half width, the farthest sample's distance, or its offsets' scale, not a limit on a computation"
  },
+ "lib/_matlab_data.py :: _mov.f :: if isinstance(ends, complex) and stat in (\"max\", \"min\", \"median\"): #0": {
+  "class": "coverage",
+  "owner": "matlab",
+  "reason": "a complex Endpoints value of movmax, movmin and movmedian, which Sagebrush does not cover; not a limit"
+ },
  "lib/_matlab_data.py :: _mov_args :: movmax and movmin and kept in the others, as their pages say\"\"\" #0": {
   "class": "none",
   "owner": "matlab",
@@ -115,6 +120,11 @@
   "reason": "refuses nothing: the census matches max in the names cummax and movmax and in the statistic called max"
  },
  "lib/_matlab_data.py :: _moving :: k = kb + kf + 1 - (np.minimum(i + kf, L - 1) - np.maximum(i - kb, 0) + 1) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the census matches 'max' in np.maximum; the line counts each window's positions outside the data, whose fill values a moving sum takes in at once, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: _moving_prod :: out = kb + kf + 1 - (np.minimum(i + kf, L - 1) - np.maximum(i - kb, 0) + 1) #0": {
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing: the census matches 'max' in np.maximum; the line counts each window's positions outside the data, whose fill values a moving sum takes in at once, not a limit on a computation"

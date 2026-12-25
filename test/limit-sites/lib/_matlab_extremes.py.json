@@ -1,0 +1,47 @@
+{
+ "lib/_matlab_extremes.py :: _clamped_run :: a = np.minimum(np.maximum(a * v, -2.0 ** 100), 2.0 ** 100) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the saturation of an integer class's running sum or product, step by step; not a limit"
+ },
+ "lib/_matlab_extremes.py :: _clamped_run :: first = np.minimum(np.maximum(first * S[i] if times else first + S[i], lo), hi) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the saturation of an integer class's running sum or product, step by step; not a limit"
+ },
+ "lib/_matlab_extremes.py :: _clamped_run :: first = np.minimum(np.maximum(first * S[i] if times else first + S[i], lo), hi) #1": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the saturation of an integer class's running sum or product, step by step; not a limit"
+ },
+ "lib/_matlab_extremes.py :: _clamped_run :: l, h = np.minimum(l, h), np.maximum(l, h) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the saturation of an integer class's running sum or product, step by step; not a limit"
+ },
+ "lib/_matlab_extremes.py :: _clamped_run :: l, h = np.minimum(np.maximum(l, lo), hi), np.minimum(np.maximum(h, lo), hi) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the saturation of an integer class's running sum or product, step by step; not a limit"
+ },
+ "lib/_matlab_extremes.py :: _clamped_run :: x = np.minimum(np.maximum(y, l[:, j]), h[:, j]) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the saturation of an integer class's running sum or product, step by step; not a limit"
+ },
+ "lib/_matlab_extremes.py :: divide_again :: m = np.maximum(np.abs(b.real), np.abs(b.imag)) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the magnitude that picks the scaling of a complex division; not a limit"
+ },
+ "lib/_matlab_extremes.py :: divide_again :: n = np.maximum(np.abs(a.real), np.abs(a.imag)) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the magnitude that picks the scaling of a complex division; not a limit"
+ },
+ "lib/_matlab_extremes.py :: int_running :: W = np.prod(np.maximum(W, 1.0), axis=ax) if times else np.sum(W, axis=ax) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the bound that tells whether a running integer sum or product can saturate; not a limit"
+ }
+}

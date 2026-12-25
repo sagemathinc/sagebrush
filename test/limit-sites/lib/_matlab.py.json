@@ -89,6 +89,11 @@
   "owner": "MATLAB front end",
   "reason": "cummax and cummin's names and an output count: refuses no work"
  },
+ "lib/_matlab.py :: _cpow_int :: a1, a2 = np.maximum(a1, a2), np.minimum(a1, a2) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the larger and smaller part of a complex base; not a limit"
+ },
  "lib/_matlab.py :: _made._report :: \"MATLAB:array:SizeLimitExceeded\") #0": {
   "class": "2",
   "disposition": {

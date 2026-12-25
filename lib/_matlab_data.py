@@ -251,13 +251,15 @@ def _spacing(args, axes, shape):
     for k, ax in enumerate(axes):
         n = shape[ax]
         h = args[0] if len(args) == 1 else (args[k] if args else 1.0)
-        H = _vec(h).real if not _istext(h) else None
+        H = _vec(h) if not _istext(h) else None
         if H is None:
             raise _err("Spacing values must be numeric.")
+        if np.iscomplexobj(H) and not np.any(H.imag):
+            H = H.real  # (complex(2, 0) as 2: complex arithmetic would make NaN of an infinite difference)
         if H.size == 1:
-            out.append(np.arange(n, dtype=np.float64) * float(H[0]))
+            out.append(np.arange(n, dtype=np.float64) * H[0])
         elif H.size == n:
-            out.append(np.asarray(H, dtype=np.float64))
+            out.append(H)
         else:
             raise _err("The length of a spacing vector must match the size of F in its dimension.")
     return out
@@ -274,7 +276,7 @@ def _grad_axes(M):
 def _grad1(F, x):
     """the derivative along axis 0 at coordinates x: central differences inside, one-sided at the ends"""
     n = F.shape[0]
-    G = np.zeros(F.shape, dtype=F.dtype)
+    G = np.zeros(F.shape, dtype=np.result_type(F.dtype, x.dtype))
     if n < 2:
         return G
     x = x.reshape((-1,) + (1,) * (F.ndim - 1))
@@ -310,7 +312,7 @@ def _del2_1(F, x):
     the interior's second differences extrapolated linearly (from the two
     nearest; with one interior point, its value; with none, 0, as Octave's)"""
     n = F.shape[0]
-    G = np.zeros(F.shape, dtype=F.dtype)
+    G = np.zeros(F.shape, dtype=np.result_type(F.dtype, x.dtype))
     if n < 3:
         return G
     shp = (-1,) + (1,) * (F.ndim - 1)
@@ -933,6 +935,15 @@ def fillmissing_(nargout, A, *args):
         if cv.size not in (1, R):
             raise _err("fillmissing: the constant must be a scalar, or have one value for each vector filled.")
         consts = np.broadcast_to(cv, (R,))
+        if not np.any(cv.imag):
+            consts = consts.real
+    if isinstance(endv, complex) and endv.imag == 0:
+        endv = endv.real
+    if not np.iscomplexobj(F) and np.any(Fm) and (isinstance(endv, complex) or method == "constant" and np.iscomplexobj(consts)):
+        # (a complex fill value makes the result complex, an integer class's aside: it has no complex values)
+        if cls not in ("double", "single"):
+            raise _err("fillmissing: a complex fill value for data of class %s is not supported in Sagebrush." % cls)
+        F = F.astype(np.complex128)
     out = F.copy()
     tf = np.zeros(F.shape, dtype=bool)
     for c in range(R):
@@ -1045,6 +1056,14 @@ def _window(k):
 _NAN_FLAGS = ("includenan", "includemissing", "omitnan", "omitmissing")
 
 
+def _fill_value(v):
+    """a numeric scalar to fill with, as a float, or as a complex number when it has an imaginary part"""
+    if _m._isnumlike(v) and _m._numel(v) == 1 and np.iscomplexobj(_m._arr(v)):
+        z = complex(_m._arr(v).reshape(-1)[0])
+        return z if z.imag != 0 else z.real
+    return _scalar(v)
+
+
 def _mov_args(args, fname, takes_w):
     """(w, axis or None, omitnan, endpoints) from a moving statistic's options; a NaN is left out by default in
     movmax and movmin and kept in the others, as their pages say"""
@@ -1075,7 +1094,7 @@ def _mov_args(args, fname, takes_w):
                     if ends not in ("shrink", "discard", "fill"):
                         raise _err("Endpoints must be 'shrink', 'discard', 'fill', or a numeric scalar.")
                 else:
-                    ends = _scalar(e)
+                    ends = _fill_value(e)
             else:
                 raise _err("%s: the option '%s' is not supported in Sagebrush." % (fname, _text(a)))
         else:
@@ -1089,6 +1108,11 @@ def _moving(A, kb, kf, stat, w, omit, ends):
     if ends == "discard" and kb + kf > L - 1:
         # (no window lies wholly inside the data, however long it is: the result is empty, with no work)
         return np.zeros((0, R), dtype=np.result_type(A.dtype, np.float64))
+    if isinstance(ends, complex) and np.isnan(ends):
+        ends = _math.nan  # (a missing value, whatever its other part)
+    if stat == "prod" and isinstance(ends, complex) and not np.iscomplexobj(A):
+        return _moving_prod(A, kb, kf, omit, ends)
+    real = not np.iscomplexobj(A)
     fill = ends == "fill" or not isinstance(ends, str)
     if fill:
         # (Endpoints "fill" or a value: the nonexisting elements are NaN (-Inf for movmax, Inf for
@@ -1139,6 +1163,14 @@ def _moving(A, kb, kf, stat, w, omit, ends):
             with np.errstate(over="ignore", invalid="ignore", under="ignore"):
                 if stat != "prod":
                     return acc + float(k) * v
+                if isinstance(v, complex):
+                    # (v^k by repeated squaring, k whole)
+                    p, s, k = np.complex128(1), np.complex128(v), int(k)
+                    while k:
+                        p = p * s if k & 1 else p
+                        k >>= 1
+                        s = s * s if k else s
+                    return acc * p
                 if np.iscomplexobj(acc) and np.isinf(v):
                     # (complex products with an infinite factor have NaN parts after two of them, as one at a time)
                     for _ in range(min(k, 2)):
@@ -1167,10 +1199,15 @@ def _moving(A, kb, kf, stat, w, omit, ends):
                 k = kb + kf + 1 - (np.minimum(i + kf, L - 1) - np.maximum(i - kb, 0) + 1)
                 with np.errstate(over="ignore", invalid="ignore"):
                     # (only where the window passes an end: 0 times an infinite v would be NaN)
-                    acc = np.where((k > 0)[:, None], acc + (k.astype(np.float64) * v)[:, None], acc)
+                    acc = np.where((k > 0)[:, None], acc + _times_real(k.astype(np.float64), v)[:, None], acc)
         if stat in ("mean", "var", "std"):
             with np.errstate(invalid="ignore", divide="ignore"):
-                mean = acc / count
+                if np.iscomplexobj(acc):
+                    # (part by part; a window of real data without a value is NaN, not NaN + NaNi)
+                    im = np.where(acc.imag == 0, 0.0, acc.imag / count) if real else acc.imag / count
+                    mean = _m._cplx(acc.real / count, im)
+                else:
+                    mean = acc / count
             if stat == "mean":
                 res = mean
             else:
@@ -1239,6 +1276,35 @@ def _moving(A, kb, kf, stat, w, omit, ends):
     return res
 
 
+def _moving_prod(A, kb, kf, omit, v):
+    """_moving's product for real data and a complex v outside it: each window's product of the data, real (a complex
+    one would make Inf + NaNi of an infinite element), times v's power, a zero part staying zero"""
+    L = A.shape[0]
+    P = _moving(A, kb, kf, "prod", 0, omit, "shrink")
+    i = np.arange(L)
+    out = kb + kf + 1 - (np.minimum(i + kf, L - 1) - np.maximum(i - kb, 0) + 1)
+    re, im = np.ones(L), np.zeros(L)
+    for k in np.unique(out).tolist():
+        # (v^k by repeated squaring, from the first factor: 1 times it would make NaN of a part beside an infinite one)
+        p, s, n = None, v, int(k)
+        while n:
+            if n & 1:
+                p = s if p is None else _m._cmul(p, s, False)
+            n >>= 1
+            s = _m._cmul(s, s, False) if n else s
+        if p is not None:
+            re[out == k], im[out == k] = p.real, p.imag
+    with np.errstate(over="ignore", invalid="ignore", under="ignore"):
+        re, im = (np.where(t[:, None] == 0, 0.0, P * t[:, None]) for t in (re, im))
+    nan = np.isnan(P)
+    return _m._cplx(np.where(nan, _math.nan, re), np.where(nan, 0.0, im))
+
+
+def _times_real(k, v):
+    """the real k times v, a complex v part by part (0 times an infinite part would be NaN)"""
+    return _m._cplx(k * v.real, np.zeros(k.shape) if v.imag == 0 else k * v.imag) if isinstance(v, complex) else k * v
+
+
 def _mov_fill_copies(n, nb):
     """how many of a moving median's nb fill values outside the data to sort with a window's n others"""
     return min(nb, n + 2)
@@ -1266,6 +1332,8 @@ def _mov(stat, fname, takes_w=False):
         dims = list(_m._dims(x))
         # (a dimension past x's last has length 1: no padding out to it)
         axis = _first_dim(tuple(dims)) if axis is None else min(axis, len(dims))
+        if isinstance(ends, complex) and stat in ("max", "min", "median"):
+            raise _err("%s: a complex value for 'Endpoints' is not supported in Sagebrush." % fname)
         _mov_admit(x, fname, dims, axis, kb, kf, ends, stat == "median")
         M = _md(x)
         if stat == "median" and np.iscomplexobj(M):
@@ -1274,6 +1342,8 @@ def _mov(stat, fname, takes_w=False):
             raise _err("%s: complex values are not supported in Sagebrush." % fname)
         F, how = _to_front(M, axis)
         res = _out(_from_front(_moving(F, kb, kf, stat, w, omit, ends), how), _cls(x))
+        if isinstance(ends, complex) and _cls(x) == "single" and np.iscomplexobj(res) and not np.any(np.imag(res)):
+            res = _out(_md(res).real, "single")  # (an imaginary part below single's smallest value)
         if nargout >= 2 and stat in ("var", "std"):
             # ([S, M] = movstd(A, k): M is the moving mean over the same windows, movstd's and movvar's pages)
             mu = _out(_from_front(_moving(F, kb, kf, "mean", 0, omit, ends), how), _cls(x))
@@ -1644,6 +1714,11 @@ def normalize_(nargout, A, *args):
             # an infinity; C and S such that N = (A - C) ./ S, S 1 for constant data)
             flat = hi == lo
             N = a + (F - lo) / (hi - lo) * (b - a)
+            if np.any(np.isinf(hi - lo)) or _math.isinf(b - a):
+                # (finite extrema, or a and b, so far apart that their difference overflows: halves)
+                t = np.where(np.isinf(hi - lo) & np.isfinite(lo) & np.isfinite(hi), (F / 2 - lo / 2) / (hi / 2 - lo / 2),
+                             (F - lo) / (hi - lo))
+                N = a * (1 - t) + b * t if _math.isinf(b - a) and _math.isfinite(a) and _math.isfinite(b) else a + t * (b - a)
             const = _math.nan if _math.isinf(a) or _math.isinf(b) else a
             N = np.where(flat & ~np.isnan(F), const, N)
             Sc = np.where(flat, 1.0, (hi - lo) / (b - a))

@@ -44,14 +44,15 @@ def _real(name, A, what="X", nonneg=False):
         raise _err("%s: %s must be real and nonnegative." % (name, what))
 
 
-def _unary(name, f, what="X", nonneg=False, allow_complex=False):
+def _unary(name, f, what="X", nonneg=False, allow_complex=False, whole=None):
+    """the built-in name: f of each element (whole: the same function of a real array, for a longer one)"""
     def g(nargout, *args):
         if len(args) != 1:
             raise _err("Too many input arguments." if len(args) > 1 else "Not enough input arguments.")
         A, cls = _values(name, args[0])
         if not allow_complex:
             _real(name, A, what, nonneg)
-        return _m._finish(_map(name, f, A), cls)
+        return _m._finish(whole(A) if whole and A.size > 40 else _map(name, f, A), cls)
     _m._B[name] = _m.Builtin(g, name)
 
 
@@ -183,8 +184,129 @@ def gammainc_(nargout, *args):
 # ------------------------------------------------------------------ error functions
 
 _unary("erfcx", _sf._erfcx1, "x")
-_unary("erfinv", _sf._erfinv1, "x")
-_unary("erfcinv", _sf._erfcinv1, "x")
+
+# (rational approximations P/Q of least largest error, made for this file with mpmath at 45 digits by least squares with
+# iterated weights: erfinv(y)/y - 1 in 0.71875 - y^2 for |y| <= 27/32; and, for q = 1 - |y| below 5/32 and
+# t = sqrt(-log q), x - t in t - 1.25 for t < 2.5, in t - 2.5 for t < 6 and in t - 6 up to the smallest q; the lowest
+# coefficient first. Each gives the inverse within 6e-17 of its size)
+_EI = (
+    ((0.1941813626785104, 1.1369023762682366, 0.4548518784513698, -8.340285520735065, -18.587679395038585,
+      -14.187134138400719, -3.793268929649398, -0.23934376574399685),
+     (1.0, 10.425334699523724, 41.71055928779579, 80.65073959603659, 78.1239281337732, 35.657237869168966,
+      6.420747890517064, 0.2879220094661744)),
+    ((-0.3628392693214794, -0.8733190396632872, -0.8381927987550796, -0.400052760757483, -0.09312665059553292,
+      -0.009140485497125374, -0.0002755101709268456, -4.762041644672504e-07),
+     (1.0, 2.462755217762956, 2.6026892693020716, 1.4674637237812904, 0.4559239161756005, 0.07257364744824138,
+      0.005021506088571408, 0.00010305348511439919)),
+    ((-0.307454078188087, -0.44801691000364985, -0.25479151550604745, -0.07031703575139508, -0.009468001028301969,
+      -0.0005470142439126855, -9.645195555969203e-06, -8.982734953293842e-09),
+     (1.0, 1.6099982808329678, 1.0596253484997293, 0.36155425283514336, 0.0668698847318029, 0.006369713361854608,
+      0.0002665883827233267, 3.2908419049762447e-06)),
+    ((-0.1986889649844567, -0.09230902217272038, -0.01582640011046102, -0.0012378094044415949,
+      -4.4489740162838525e-05, -6.533428179005102e-07, -2.802122883235967e-09, -5.309426556778937e-13),
+     (1.0, 0.5628459242666404, 0.12417613825665286, 0.013548069026880197, 0.000761024232305519,
+      2.0890775268402445e-05, 2.3975352072743446e-07, 7.752741490942939e-10)),)
+
+
+def _ei_ratio(k, u):
+    P, Q = _EI[k]
+    p, q = P[-1], Q[-1]
+    for a, b in zip(P[-2::-1], Q[-2::-1]):
+        p, q = p * u + a, q * u + b
+    return p / q
+
+
+def _ei_tail(t, L, k):
+    """x > 0 with erfc(x) = e^-L < 5/32, for t = sqrt(L) in the k-th of the three intervals"""
+    # (the square root's rounding error, from t^2 exactly, t in two halves of 26 bits)
+    c = 134217729.0 * t
+    hi = c - (c - t)
+    lo = t - hi
+    e = (L - hi * hi - 2 * hi * lo - lo * lo) / (2 * t)
+    return t + (_ei_ratio(k, t - (0, 1.25, 2.5, 6.0)[k]) + e)
+
+
+def _erfcinv1(q):
+    """x > 0 with erfc(x) = q for 0 < q < 5/32"""
+    L = -_math.log(q)
+    t = _math.sqrt(L)
+    return _ei_tail(t, L, 1 if t < 2.5 else 2 if t < 6 else 3)
+
+
+def _erfcinv_arr(q):
+    """_erfcinv1 of an array"""
+    L = -np.log(q)
+    t = np.sqrt(L)
+    x = np.empty(t.shape)
+    for k, m in ((1, t < 2.5), (2, (t >= 2.5) & (t < 6)), (3, t >= 6)):
+        if np.any(m):
+            x[m] = _ei_tail(t[m], L[m], k)
+    return x
+
+
+def _ei_mid(y):
+    """erfinv(y) for |y| <= 27/32"""
+    return y + y * _ei_ratio(0, 0.71875 - y * y)
+
+
+def _ei_midc(q, exp):
+    """erfcinv(q) for 5/32 <= q <= 59/32"""
+    y = 1 - q
+    v = _ei_mid(y)
+    # (what 1 - q lost to rounding, times erfinv's slope sqrt(pi)/2 e^(x^2))
+    return v + ((1 - y) - q) * 0.886226925452758 * exp(v * v)
+
+
+def _erfinv(y):
+    """the inverse error function of a real number, +-Inf at +-1 and NaN outside [-1, 1]. Largest error found against
+    mpmath: 1.6 units in the last place"""
+    a = abs(y)
+    if a <= 0.84375:
+        return _ei_mid(y) if y else y
+    if a < 1:
+        return _math.copysign(_erfcinv1(1 - a), y)
+    return _math.copysign(_math.inf, y) if a == 1 else _math.nan
+
+
+def _erfcinv(q):
+    """the inverse complementary error function of a real number, Inf at 0, -Inf at 2 and NaN outside [0, 2]. Largest
+    error found against mpmath: 1.6 units in the last place"""
+    if 0.15625 <= q <= 1.84375:
+        return _ei_midc(q, _math.exp)
+    if 0 < q < 2:
+        return _erfcinv1(q) if q < 1 else -_erfcinv1(2 - q)
+    return _math.inf if q == 0 else -_math.inf if q == 2 else _math.nan
+
+
+def _erfinv_arr(y):
+    """_erfinv of an array"""
+    x = np.full(y.shape, np.nan)
+    a = np.abs(y)
+    x[a == 1] = np.copysign(np.inf, y[a == 1])
+    m = a <= 0.84375
+    x[m] = _ei_mid(y[m])
+    x[y == 0] = y[y == 0]
+    m = (a > 0.84375) & (a < 1)
+    x[m] = np.copysign(_erfcinv_arr(1 - a[m]), y[m])
+    return x
+
+
+def _erfcinv_all(q):
+    """_erfcinv of an array"""
+    x = np.full(q.shape, np.nan)
+    x[q == 0] = np.inf
+    x[q == 2] = -np.inf
+    m = (q >= 0.15625) & (q <= 1.84375)
+    x[m] = _ei_midc(q[m], np.exp)
+    m = (q > 0) & (q < 0.15625)
+    x[m] = _erfcinv_arr(q[m])
+    m = (q > 1.84375) & (q < 2)
+    x[m] = -_erfcinv_arr(2 - q[m])
+    return x
+
+
+_unary("erfinv", _erfinv, "x", whole=_erfinv_arr)
+_unary("erfcinv", _erfcinv, "x", whole=_erfcinv_all)
 
 
 # ------------------------------------------------------------------ expint
