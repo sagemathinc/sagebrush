@@ -120,6 +120,8 @@ export interface ShareEnv {
   /** the exact issuer this environment's WorkOS tokens carry, established independently */
   WORKOS_ISSUER?: string;
   WORKOS_API_KEY?: string;
+  /** "1", in DEV only: the account menu offers "Sign out everywhere…" (the route itself is WorkOS mode's, whatever this is) */
+  SIGN_OUT_EVERYWHERE?: string;
   /** tests only: WorkOS's API origin */
   WORKOS_API?: string;
   /** tests only (with DEV's gates): a smaller AUTH_STATES_MAX */
@@ -2151,6 +2153,9 @@ async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | 
     // asking WorkOS, so it works past the hour, past the grace and while WorkOS is down; same-origin was checked above)
     const s = await sessionForSignOut(req, env);
     if (!s) return err(401, "sign in first");
+    // (the account the page asked about: another one signed in meanwhile, in another tab, is never signed out for it)
+    const asked = (await req.json().catch(() => null)) as { account?: unknown } | null;
+    if (asked?.account !== undefined && asked.account !== s.id) return err(409, "another account is signed in now");
     // (the registered hooks: `ending` first, which can refuse the sign-out with nothing changed (then sign out again);
     // `ended` after, with the sessions this deleted, so one made in between is handed on too)
     let before: unknown;
@@ -2173,10 +2178,11 @@ async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | 
     //  newest verified address of one of its identities: WorkOS's own answer, stored at sign-in and each refresh, never
     //  anything a page sent; none, and the menu says only "Your account")
     const a = await env.SHARE_DB.prepare("SELECT name, COALESCE(email, (SELECT i.email FROM identities i WHERE i.account_id = accounts.account_id AND i.email IS NOT NULL ORDER BY i.email_at DESC LIMIT 1)) AS email FROM accounts WHERE account_id = ?1").bind(id).first();
+    const everywhere = workosMode(env) && env.SHARE_DEV === "1" && env.SIGN_OUT_EVERYWHERE === "1";
     // (relay "self": this site serves its own relay for hosts, and this account may use it: only ever a self-hosted site's
     // answer, web/cloud/portable/sync-server.ts; the Agents page asks, web/workspace/hostlink/pair-url.ts)
     const relay = env.AUTH_PROVIDER === "local" && relaySelf(env as HostRelayEnv, id) ? { relay: "self" } : {};
-    return json({ account_id: id, ...a, ...(await breakdown(env, id)), limits: await limits(env, who), ...relay });
+    return json({ account_id: id, ...a, ...(await breakdown(env, id)), limits: await limits(env, who), ...relay, ...(everywhere ? { sign_out_everywhere: true } : {}) });
   }
   if (p === "/api/share/mine" && m === "GET") return mine(env, id);
   if (m !== "GET" && m !== "PUT" && m !== "DELETE" && !/^application\/json\b/.test(req.headers.get("content-type") ?? "")) return err(415, "JSON only");
