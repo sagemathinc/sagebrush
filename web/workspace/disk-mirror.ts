@@ -276,8 +276,8 @@ export async function importDisk(ws: any, disk: Disk, now: () => number = () => 
   return { known, alias, skipped, files, bytes, ms: Math.round(now() - t0) };
 }
 
-type Write = { k: "write"; path: string; bytes: Promise<Uint8Array | null>; capture: () => Promise<Uint8Array | null>; gone?: number };
-type Task = Write | { k: "mkdir"; path: string } | { k: "move"; from: string; to: string } | { k: "remove"; path: string } | { k: "pull"; path: "" };
+type Write = { k: "write"; path: string; bytes: Promise<Uint8Array | null>; capture: () => Promise<Uint8Array | null>; gone?: number; twin?: boolean };
+type Task = Write | { k: "mkdir"; path: string } | { k: "move"; from: string; to: string; gone?: number } | { k: "remove"; path: string } | { k: "pull"; path: "" };
 const touches = (t: Task, p: string) => (t.k === "move" ? within(t.from, p) || within(p, t.from) || within(t.to, p) || within(p, t.to) : !!t.path && (within(t.path, p) || within(p, t.path)));
 const RETRY_MS = [1000, 2000, 5000, 10000, 30000];
 /** How often a write whose file isn't in the workspace is tried again (8 s in all) before it is left out. */
@@ -286,10 +286,11 @@ const isMissing = (e: unknown) => (e as any)?.code === "missing";
 /** An error no retry can fix: disk.rs refusing a path (disk_fs.rs components, which the escaping should make
  * unreachable), or a name no disk name could be found for. */
 const refused = (e: unknown) => e instanceof NameError || /not a workspace path|isn't a name Windows keeps/.test(String((e as any)?.message ?? e));
-/** A write's contents that couldn't be read (as against its disk write failing: then the contents read are kept). */
+/** A file's contents that couldn't be read (as against its disk write failing: then the contents read are kept). */
 class CaptureError extends Error {
   constructor(readonly cause: unknown) { super((cause as any)?.message ?? String(cause)); }
 }
+const notHere = (p: string) => Object.assign(new Error(`${p} isn't in this workspace`), { code: "missing" });
 /** a promise whose rejection is kept for its awaiter, not reported as unhandled meanwhile */
 const kept = <T>(p: Promise<T>) => { p.catch(() => {}); return p; };
 
@@ -378,6 +379,12 @@ export class DiskMirror {
   failing: [string, unknown] | null = null;
   /** the writes left out because their file wasn't in the workspace any more (on.gone), and why */
   readonly left = new Map<string, unknown>();
+  /** the notebooks dropped from the workspace (their ids), each with the path it had */
+  private forgot = new Map<string, string>();
+  /** the notebooks (their ids) whose save found no path, and nothing said yet that they had one */
+  private unplaced = new Set<string>();
+  /** a page change refused, while the banner says so (beforeLeave): what wasn't kept besides the files left out */
+  refused: Refused | null = null;
   /** The person has read of them (the banner's Dismiss): no longer counted as unsaved. */
   dismissLeft() { this.left.clear(); this.on.gone?.(this.left); }
   /** what it knows, kept for the launch's next page (diskWorkspace: idbState), the latest of it: resolves once it is,
@@ -417,11 +424,14 @@ export class DiskMirror {
     const slot: Write = { k: "write", path: "", bytes: Promise.resolve(null), capture: async () => {
       const p: string | undefined = await this.ws.pathOf("notebook", ref);
       if (!p) {
-        // (it was in the workspace when its save was told, and its path is empty now: its save isn't written, which is
-        // no success; another file at that path has saves of its own)
-        if (slot.path && !(await this.ws.stat(slot.path))) throw Object.assign(new Error(`${slot.path} isn't in this workspace`), { code: "missing" });
+        // (it was in the workspace, and its path is empty now: its save isn't written, which is no success; another file
+        // at that path has saves of its own)
+        const was = slot.path || this.forgot.get(ref);
+        if (!was) this.unplaced.add(ref);
+        else if (!(await this.ws.stat(was))) { slot.path = was; throw notHere(was); }
         return null;
       }
+      this.unplaced.delete(ref);
       slot.path = p;
       return fileBytes(this.ws, p);
     } };
@@ -434,7 +444,7 @@ export class DiskMirror {
       for (let j = i - 1; j >= (this.running && this.started ? 1 : 0); j--) {
         const u = this.q[j];
         if (!touches(u, slot.path)) continue;
-        if (u.k === "write" && u.path === slot.path) { u.bytes = slot.bytes; u.capture = slot.capture; u.gone = 0; this.q.splice(i, 1); this.changed(); }
+        if (u.k === "write" && u.path === slot.path) { u.bytes = slot.bytes; u.capture = slot.capture; u.twin = false; this.q.splice(i, 1); this.changed(); }
         break;
       }
     }, () => {});
@@ -519,7 +529,7 @@ export class DiskMirror {
       for (let i = this.q.length - 1; i >= (this.running && this.started ? 1 : 0); i--) {
         const u = this.q[i];
         if (!touches(u, t.path)) continue;
-        if (u.k === "write" && u.path === t.path) { u.bytes = t.bytes; u.capture = t.capture; u.gone = 0; this.changed(); return; }
+        if (u.k === "write" && u.path === t.path) { u.bytes = t.bytes; u.capture = t.capture; u.twin = false; this.changed(); return; }
         break;
       }
     }
@@ -532,7 +542,23 @@ export class DiskMirror {
     return { k: "write", path: p, bytes: kept(capture()), capture };
   }
 
+  /** A notebook dropped from the workspace: a save of it that finds no path now isn't done (docSaved); one that found
+   * none before this was told is left out, said. */
+  private async dropped(ref: string, p: string) {
+    this.forgot.set(ref, p);
+    if (this.unplaced.delete(ref) && (await this.notThere(p))) this.leaveOut(p, notHere(p));
+  }
+  /** The change of `p` left out, said, and counted as unsaved until it is saved or dismissed. */
+  private leaveOut(p: string, e: unknown) {
+    this.left.set(p, e);
+    this.on.gone?.(this.left);
+  }
+
   private op(op: any) {
+    if (op.kind === "notebook" && op.ref) {
+      if (op.op === "forget" && !within(op.path, TRASH)) void this.dropped(op.ref, op.path);
+      else { this.forgot.delete(op.ref); this.unplaced.delete(op.ref); }
+    }
     if (op.origin === "server" || this.quiet.has(op.path)) return;
     const p: string = op.path, to: string | undefined = op.to;
     switch (op.op) {
@@ -561,6 +587,25 @@ export class DiskMirror {
     if (!p) return false;
     try { return !(await this.ws.stat(p)); } catch { return false; }
   }
+  /** Where the tasks waiting after the first one take what is at `p`: `p` itself if none moves it, null if one deletes
+   * it. */
+  private went(p: string): string | null {
+    for (const u of this.q.slice(1)) {
+      if (u.k === "move" && within(p, u.from)) p = u.to + p.slice(u.from.length);
+      else if (u.k === "remove" && within(p, u.path)) return null;
+    }
+    return p;
+  }
+  /** What `first` reads of the file at `p()`; if it isn't there any more because a task waiting renames it (or its
+   * folder), what is where it went (written at `p()`, that task then takes it along); null if one deletes it. */
+  private async latest(first: Promise<Uint8Array | null>, p: () => string): Promise<Uint8Array | null> {
+    try { return await first; } catch (e) {
+      const at = isMissing(e) ? this.went(p()) : p();
+      if (at === null) return null;
+      if (at === p()) throw new CaptureError(e);
+      try { return await fileBytes(this.ws, at); } catch (e2) { throw new CaptureError(e2); }
+    }
+  }
   private async pump() {
     if (this.running) return;
     this.running = true;
@@ -575,9 +620,6 @@ export class DiskMirror {
           this.tries = 0;
           if (this.failing) { this.failing = null; this.on.error?.("", null); }
         } catch (e) {
-          // (a file's contents that can't be read any more because a later task renames or removes it: that task
-          // writes it where it went; else the failure stays first, said, and is tried again, its contents read again)
-          if (t.k === "write" && e instanceof CaptureError && isMissing(e.cause) && this.q.slice(1).some((u) => u.k !== "write" && touches(u, t.path))) { this.q.shift(); continue; }
           // (a path the disk can never take: this task left out, said, and never in the way of the ones after it)
           if (refused(e)) {
             this.q.shift();
@@ -586,22 +628,26 @@ export class DiskMirror {
             this.on.skipped?.((t.k === "move" ? t.to : t.path) || "a notebook", e);
             continue;
           }
-          // (a file the workspace says isn't there, and no task waiting that says where it went: tried again a few
-          // times, then left out, said, so it never keeps every later save from the disk.  A read that failed for any
-          // other reason, or a file that is there without its contents, is never left out)
-          if (t.k === "write") t.gone = e instanceof CaptureError && isMissing(e.cause) && (await this.notThere(t.path)) ? (t.gone ?? 0) + 1 : 0;
-          if (t.k === "write" && t.gone! > GONE_TRIES) {
+          // (a file the workspace says isn't there, nor where a task waiting takes it: tried again a few times, then
+          // left out, said, so it never keeps every later save from the disk.  A read that failed for any other reason,
+          // or a file that is there without its contents, is never left out)
+          const file = t.k === "write" || t.k === "move" ? t : null, p = t.k === "move" ? t.to : t.path;
+          if (file) file.gone = e instanceof CaptureError && isMissing(e.cause) && (await this.notThere(this.went(p) ?? p)) ? (file.gone ?? 0) + 1 : 0;
+          // (its other saves waiting already, as a notebook's two: these tries are theirs too.  One made later has its own)
+          const twins = this.q.slice(1).filter((u): u is Write => u.k === "write" && u.path === p);
+          if (file?.gone === 1) for (const u of twins) u.twin = true;
+          if (file && file.gone! > GONE_TRIES) {
             this.q.shift();
             this.tries = 0;
             if (this.failing) { this.failing = null; this.on.error?.("", null); }
-            this.left.set(t.path, e);
-            this.on.gone?.(this.left);
+            for (const u of twins) if (u.twin) u.gone = GONE_TRIES;
+            this.leaveOut(p, e);
             continue;
           }
           this.failing = [t.k === "move" ? t.from : t.path || "a notebook", e];
           this.on.error?.(this.failing[0], e);
           // (a file that isn't there has its own three waits, whatever failed before)
-          await this.sleep(t.k === "write" && t.gone ? RETRY_MS[t.gone - 1] : RETRY_MS[Math.min(this.tries++, RETRY_MS.length - 1)]);
+          await this.sleep(file?.gone ? RETRY_MS[file.gone - 1] : RETRY_MS[Math.min(this.tries++, RETRY_MS.length - 1)]);
           // (only contents that couldn't be read are read again: contents read are kept, whatever happens to the file)
           if (t.k === "write" && e instanceof CaptureError) t.bytes = kept(t.capture());
         } finally {
@@ -714,8 +760,7 @@ export class DiskMirror {
     if (t.k === "pull") return this.pullDisk();
     if (t.k === "mkdir") return this.disk.mkdir(await this.place(t.path));
     if (t.k === "write") {
-      let bytes: Uint8Array | null;
-      try { bytes = await t.bytes; } catch (e) { throw new CaptureError(e); }
+      const bytes = await this.latest(t.bytes, () => t.path);
       if (!bytes || !t.path) return;
       await this.writeAt(await this.place(t.path), bytes);
       if (this.left.delete(t.path)) this.on.gone?.(this.left);
@@ -756,11 +801,13 @@ export class DiskMirror {
         // (gone, changed by another program, or something at the destination: nothing moved there; the workspace's
         // file, if it is one, written where the workspace now has it, or beside that, and the person told)
         if (st?.dir) { this.unredirect(t.from); this.dropAliases(t.from); this.on.conflict?.(from, from); return; }
-        const bytes = await fileBytes(this.ws, t.to);
+        // (renamed again meanwhile: written here all the same, for the rename waiting to take it on from here, and the
+        // person told the name it ends at)
+        const bytes = await this.latest(fileBytes(this.ws, t.to), () => t.to), at = this.went(t.to);
         this.unredirect(t.from);
         this.dropAliases(t.from);
         if (bytes) await this.writeAt(to, bytes);
-        if (!this.told.has(to)) this.on.conflict?.(from, this.redirect.get(to) ?? to);
+        if (!this.told.has(to)) this.on.conflict?.(from, at === null ? from : at === t.to ? this.redirect.get(to) ?? to : this.dkOrNull(at) ?? at);
         return;
       }
       this.moved(t.from, from, t.to, to);
@@ -893,18 +940,18 @@ export async function diskWorkspace(ws: any, invoke: (cmd: string, args?: any, o
   const m = new DiskMirror(ws, disk, known!, {
     state: (mm) => saver.dirty(() => mm.state()),
     conflict: (p, kept) => banner.set("conflict", p === kept ? `${p} was changed by another program, so Sagebrush didn't change it.` : `${p} was changed by another program, so it wasn't written over: Sagebrush's version is ${kept}.`),
-    error: (p, e) => {
-      banner.set("error", e === null ? null : `Couldn't save ${p} to disk: ${(e as any)?.message ?? e}. Trying again…`);
-      // (over: a page change it had refused may be tried again)
-      if (e === null) banner.set("leave", null);
-    },
+    error: (p, e) => banner.set("error", e === null ? null : `Couldn't save ${p} to disk: ${(e as any)?.message ?? e}. Trying again…`),
     skipped: (p, e) => banner.set("skipped", `Couldn't save ${p} to disk, and won't try again: ${(e as any)?.message ?? e}. It's kept here for this launch only: rename it to keep it.`),
     gone: (left) => {
       banner.set("gone", left.size ? `Not on disk: the last change of ${[...left].map(([p, e]) => `${p} (${(e as any)?.message ?? e})`).join(", ")}. Other files are saved as usual.` : null, () => m.dismissLeft());
-      if (!left.size && !m.failing) banner.set("leave", null);
+      if (m.refused) sayRefused(banner, m.refused, m);
     },
     named: (p, d) => banner.set("named", `${p}: that name is too long for the disk, so its file there is named ${d}.`),
-    pending: saving,
+    pending: (n) => {
+      saving(n);
+      // (nothing waits any more: a page change refused says so no longer)
+      if (!n && m.refused) sayRefused(banner, m.refused, m);
+    },
   }, undefined, redirect, alias);
   if (control !== "no-write") m.start();
   // (another window's changes to the disk, #1541: read again, a moment after the last one told)
@@ -928,45 +975,51 @@ export async function diskWorkspace(ws: any, invoke: (cmd: string, args?: any, o
   return m;
 }
 
+/** What a page change refused wasn't kept, besides the files left out (DiskMirror.left): the editor's save, the
+ * settings and the like (`other`), and the changes still waiting for the disk (`waiting`: what is said, how many). */
+export type Refused = { other: string[]; waiting: [string, number] | null };
+const whyNot = ([p, e]: [string, unknown]) => `${p}: ${(e as any)?.message ?? e}`;
+/** The banner's line of a page change refused (`r`), of what is still not kept: drawn again as the files left out are
+ * saved or dismissed and the disk catches up, the rest staying until the next try or its own Dismiss. */
+function sayRefused(banner: ReturnType<typeof diskBanner>, r: Refused | null, m: DiskMirror | null) {
+  const waiting = m?.pending ? r?.waiting : null, not = r ? [...r.other, ...[...(m?.left ?? [])].map(whyNot), ...(waiting ? [waiting[0]] : [])] : [];
+  if (m) m.refused = not.length ? r : null;
+  const count = not.length + (waiting ? waiting[1] - 1 : 0);
+  banner.set("leave", not.length ? `Not saved yet (${count}), so this page stays open: ${not.join("; ")}.` : null, () => { if (m) m.refused = null; });
+}
+
 /** Everything this page hasn't kept yet, made and written, within `ms`: the editor's own save (`flushEditor`), the
  * settings, the file permissions, then every change on disk.  What isn't, and why (`not`: [] if all is kept), and how many unsaved items
  * that is (`count`: each change still waiting for the disk, and the editor's save, the settings or the file permissions if not done). */
-export async function keepAll(m: DiskMirror | null, flushEditor: (() => Promise<unknown>) | undefined, ms: number): Promise<{ not: string[]; count: number }> {
-  const end = Date.now() + ms, left = () => Math.max(0, end - Date.now()), not: string[] = [];
+export async function keepAll(m: DiskMirror | null, flushEditor: (() => Promise<unknown>) | undefined, ms: number): Promise<{ not: string[]; count: number } & Refused> {
+  const end = Date.now() + ms, left = () => Math.max(0, end - Date.now()), other: string[] = [];
   const step = async (what: string, f: () => unknown) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const r = await Promise.race([Promise.resolve().then(f).then(() => "done", (e) => `${what}: ${(e as any)?.message ?? e}`), new Promise<string>((r) => (timer = setTimeout(() => r(`${what}: still not done`), left())))]);
-      if (r !== "done") not.push(r);
+      if (r !== "done") other.push(r);
     } finally { clearTimeout(timer); }
   };
   if (flushEditor) await step("the open document's last change", flushEditor);
   await step("the settings", () => (window as any).__sbSettingsFlush?.());
   // (the file permissions, kept in grants.json: web/workspace/grants-file.ts keepGrants's flush)
   await step("the file permissions", () => (window as any).__sbGrantsFlush?.());
-  let count = not.length;
   const drained = !m || (await m.drain(left()));
   // (the changes left out are unsaved too, however often this is asked, until each is saved or the person dismissed it)
-  for (const [p, e] of m?.left ?? []) { not.push(`${p}: ${(e as any)?.message ?? e}`); count++; }
-  if (m && !drained) {
-    not.push(`${m.pending} change${m.pending === 1 ? "" : "s"} to files${m.failing ? `: ${(m.failing[1] as any)?.message ?? m.failing[1]}` : ""}`);
-    count += m.pending;
-  } else if (m) {
-    // (and what the launch knows of them, for its next page)
-    const before = not.length;
-    await step("the record of the files on disk", () => m.persist());
-    count += not.length - before;
-  }
-  return { not, count };
+  const files = [...(m?.left ?? [])].map(whyNot);
+  const waiting: Refused["waiting"] = m && !drained ? [`${m.pending} change${m.pending === 1 ? "" : "s"} to files${m.failing ? `: ${(m.failing[1] as any)?.message ?? m.failing[1]}` : ""}`, m.pending] : null;
+  // (and what the launch knows of them, for its next page)
+  if (m && drained) await step("the record of the files on disk", () => m.persist());
+  return { not: [...other, ...files, ...(waiting ? [waiting[0]] : [])], count: other.length + files.length + (waiting?.[1] ?? 0), other, waiting };
 }
 
 /** Before the page is left (another page of the app): everything kept first (keepAll).  True if it is; false, and
  * the person told on the banner, if not within `timeoutMs`: the page stays. */
 export async function beforeLeave(m: DiskMirror | null, flushEditor?: () => Promise<unknown>, timeoutMs = 10000): Promise<boolean> {
-  const { not, count } = await keepAll(m, flushEditor, timeoutMs);
+  const r = await keepAll(m, flushEditor, timeoutMs);
   // (a line of its own, which the person can dismiss: the mirror's lines stay as they are)
-  diskBanner().set("leave", not.length ? `Not saved yet (${count}), so this page stays open: ${not.join("; ")}.` : null);
-  return !not.length;
+  sayRefused(diskBanner(), r.not.length ? r : null, m);
+  return !r.not.length;
 }
 
 /** A quit ("sb-quit", every window), or this window's close ("sb-close" naming it, #1541; app/src-tauri/src/leave.rs
