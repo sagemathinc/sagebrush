@@ -37,6 +37,11 @@ Each conversation's agent has a mode, its program's own (`src/agents/modes.ts`):
 Codex's sandbox and approvals. The default does everything without asking. The program is what holds to its mode; the
 host only passes it on, and shows the person what the program asks.
 
+The host and its agents run as the person's own user, so by default an agent can read and change what that user can. The
+host says that this is how it's deployed in its answer to `hello` (`deployment: "account"`, the only way there is), and
+the page says it in words where a host is added and in the host's own window. It's the host's word, for the person to
+read: nothing is allowed because of it.
+
 - **On any other mode it works in a folder of its own** (`src/agents/folder.ts`), never the home folder or one that holds
   the host's files: the one the person chose for the conversation, else the host's `--work` folder if that will do, else
   `~/sagebrush-agents`. It's looked at anew at each start; one that won't do starts nothing.
