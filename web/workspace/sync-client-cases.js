@@ -8103,9 +8103,8 @@ async function releaseUnexplained() {
 }
 
 async function releasePlaintext() {
-  // (a plaintext write after sealed ones, alone in the page a device reads it in: the file's current bytes are now
-  // ones no index add holds, so its sealed adds are all history, on every device, however the log was paged. A sends
-  // one write up as a plaintext op, as an older client of the account might)
+  // (a plaintext write after sealed ones, alone in the page a device reads it in, as an older client of the account might
+  // send one up: no device applies it.  B stops at it, says so, and keeps the file and its sealed adds as they were)
   const id = await account();
   const f = await sealedFixture(id);
   const pb = await f.device();
@@ -8142,12 +8141,10 @@ async function releasePlaintext() {
   check(typeof (await metaGet(wb.ws, `sync:${gen}:refs:c:${fid}`)) === "number" && (await metaGet(wb.ws, `sync:${gen}:refs:c:${fid}`)) > 0, "release plaintext: B's ledger: the file's current bytes held by its last sealed add");
   plain = true;
   await wa.write("/p.txt", "four");
-  // (B applies the plaintext write to its index, but, an end-to-end client, fetches no file by its plaintext SHA-256: with
-  // no encrypted copy known for it, the download is set apart and said, the file's bytes kept as they were (e2e PR 3b-2)
-  const fourSha = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("four"))), (x) => x.toString(16).padStart(2, "0")).join("");
-  check(await until(async () => { const e = await wb.stat("/p.txt"); return e?.sha256 === fourSha && e.fetchFailed?.final === true; }, 15_000) && /no encrypted copy/.test((await wb.stat("/p.txt")).fetchFailed.why),
-    "release plaintext: B has the plaintext write in its index, and sets its download apart, said (no encrypted copy known; never fetched by its SHA-256): " + J(await wb.stat("/p.txt")));
-  check((await metaGet(wb.ws, `sync:${gen}:refs:c:${fid}`)) === 0, "release plaintext: B's ledger: the file's current bytes now no index add's (0), its sealed adds history: " + J(await metaGet(wb.ws, `sync:${gen}:refs:c:${fid}`)));
+  const at = await metaGet(wb.ws, `sync:${nsB}:cursor`), held = await metaGet(wb.ws, `sync:${gen}:refs:c:${fid}`);
+  check(await until(() => b.debug().halted === "sealed-halt", 15_000) && /isn't sealed/.test(b.stats.sealedHalt) && b.status.state === "paused", "release plaintext: B stops at the plaintext write, said: " + J([b.status, b.debug().halted, b.stats.sealedHalt]));
+  await senderTurn(b);
+  check((await contentOf(wb, "/p.txt")) === "three" && (await metaGet(wb.ws, `sync:${nsB}:cursor`)) === at && (await metaGet(wb.ws, `sync:${gen}:refs:c:${fid}`)) === held, "release plaintext: …its file, its place in the log and its ledger as they were: " + J([await contentOf(wb, "/p.txt"), at, held]));
   await ctl("set", { set: { serverNotices: false } });
   await stop(a);
   await stop(b);
