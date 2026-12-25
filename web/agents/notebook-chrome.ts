@@ -62,6 +62,8 @@ export type NotebookChrome = {
   kernelStatus(text: string): void;
   /** once the notebook is attached: the toolbar wired to it */
   wire(): void;
+  /** the file has another name now (`history`: the key its TimeTravel is kept under then) */
+  renamed(path: string, address: string | null, history: string | null): void;
   /** TimeTravel: an edit recorded (doc, its base), and the history opened (after wire) */
   record(doc: unknown, base: unknown): void;
   startHistory(): void;
@@ -480,6 +482,8 @@ export function notebookChrome(o: {
           if (!sec.hidden) draw(true);
         } catch (e) { why = `TimeTravel couldn't load: ${String((e as Error)?.message ?? e).slice(0, 200)}`; if (!sec.hidden) draw(true); }
       },
+      /** its file has another name now: its history goes on under that */
+      renamed(now: string) { key = now; try { h?.close(); } catch {} h = null; queue.length = 0; void this.start(); },
       record(doc: any, base: any) { if (!base) return; if (h) h.record(doc, base); else queue.push({ doc, base }); },
       close() { try { h?.close(); } catch {} try { view?.destroy?.(); } catch {} },
     };
@@ -520,6 +524,13 @@ export function notebookChrome(o: {
       const show = reactiveControls({ nb: comp, autorun: T.autorun, runStale: T.runStale, about: () => { aboutDlg.isConnected || document.body.append(aboutDlg); aboutDlg.showModal(); }, shown: (on) => { howRuns.hidden = !on; } });
       show();
       syncFigures();
+    },
+    renamed(path, address, history) {
+      o.path = path; o.address = address;
+      const copy = T.fileMenu.querySelector<HTMLElement>('[data-f="copyaddr"]');
+      if (copy) copy.title = address ?? "";
+      if (!kpop.hidden) drawPop();
+      if (history) tt?.renamed(history);
     },
     record: (doc, base) => tt?.record(doc, base),
     startHistory: () => void tt?.start(),

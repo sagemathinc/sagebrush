@@ -7,6 +7,7 @@
 // matched by id so the others keep their outputs; else the pane's bar asks (Keep mine / Reload theirs), never a silent
 // overwrite either way. On Close: saved, or what couldn't be written kept as a copy beside it, or (neither) it stays,
 // downloadable. Its outputs are another place's: drawn isolated (the component's hostOutputs), never in this page's DOM.
+import { addressOf } from "../workspace/address";
 import type { FileLocation } from "../workspace/locations";
 import { LocationDoc, type Sent } from "../workspace/location-doc";
 import { emptyNotebook } from "../workspace/files-tree";
@@ -30,6 +31,12 @@ export type PlaceNotebook = {
   dispose(): Promise<void>;
   /** Its place connected again (or gone: a stand-in that says so): its file read and written through that one. */
   connect(loc: FileLocation): void;
+  /** Its file is about to be renamed or moved: what's typed saved first; one with a kernel then waits till it's told
+   *  where it went (moved), or that it didn't (stay). */
+  settle(): Promise<void>;
+  stay(): void;
+  /** It's at `path` of its place now: the notebook goes on as it is there, with its kernel; false: it has none. */
+  moved(path: string): boolean;
   flush(): Promise<void>;
   /** What the person changed saved now if need be: true only once the file has the notebook as it is shown. */
   leave(): Promise<boolean>;
@@ -69,7 +76,7 @@ export function mountPlaceNotebook(o: {
   /** unsaved text of this notebook kept from before (its place connected again, the file renamed), put back */
   kept?: { text: string; base: string | null; sent?: Sent | null } | null;
 }): PlaceNotebook {
-  const name = o.path.split("/").pop() || o.path;
+  let name = o.path.split("/").pop() || o.path;
   const art = el("div", "nb-artifact"), nbRoot = el("div", "nb-root");
   art.append(nbRoot);
   let loc = o.loc;
@@ -80,6 +87,7 @@ export function mountPlaceNotebook(o: {
   // (the notebook as the file last had it, as far as this page knows (loaded, saved, or read from there), in the
   //  component's own .ipynb: a snapshot that differs from it has edits here not yet saved)
   let shownText = "";
+  const MORE = " "; // (no notebook's text: something shown has still to be saved)
   // (…and the file's own text it stands for: closed or saved with nothing edited, the file isn't written at all)
   let fileText = "";
   // (…and the last of those texts that is a notebook: what's shown again when the person's edits are dropped while the
@@ -281,14 +289,17 @@ export function mountPlaceNotebook(o: {
     }
     chrome.unwarn();
     warned = false;
+    // (a result that came just now isn't in the file yet, and stays: what's shown is more than the file then)
+    const more = !reloading && now() !== shownText;
     if (reloading) { reloading = false; comp.adopt({ ...d, rev: ++rev }); }
     else remote?.({ ...d, rev: ++rev });
     shownText = now();
+    dirty = more && shownText !== text;
+    if (dirty) shownText = MORE;
     fileText = good = text;
-    dirty = false;
     chrome.mode();
     chrome.saved("Updated from the file");
-    o.edited?.(false);
+    o.edited?.(dirty);
   }
 
   const ready = (async () => {
@@ -551,6 +562,22 @@ export function mountPlaceNotebook(o: {
     connect(l) {
       loc = l;
       void doc.connect(l).then(() => { if (alive) lock(); });
+    },
+    // (one with a kernel stays as it is, its cells running on: what they write is saved once it's known where)
+    async settle() {
+      await me.flush().catch(() => {});
+      if (me.kernel()) await doc.hold();
+    },
+    stay: () => doc.stay(),
+    moved(path) {
+      if (closing || !comp || !me.kernel()) return false;
+      o.path = path;
+      name = path.split("/").pop() || path;
+      o.address = addressOf(loc, path);
+      if (kernel.worker instanceof HostKernelWorker) kernel.worker.moved(path);
+      chrome.renamed(path, o.address ?? null, `place:${loc.id}:${path}`);
+      void doc.moved(path);
+      return true;
     },
     async leave() {
       if (!alive) return true;

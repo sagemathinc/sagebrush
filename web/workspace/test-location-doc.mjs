@@ -1045,6 +1045,53 @@ for (const gone of [false, true]) {
   }
 }
 
+// its file renamed while it stays open (hold, then moved): a write on its way ends first, what's typed meanwhile goes to
+// the file where it is then, and nobody is told that it's gone; not renamed after all (stay): on where it was
+{
+  const L = stand({ "/r.txt": "A" }), said = [];
+  const d = new LocationDoc(L, "/r.txt", { text: () => {}, state: () => said.push(d?.state().kind) });
+  await clean(d);
+  L.writeDelay = 60; d.edit("B"); void d.save(); await sleep(10);
+  await d.hold();
+  ok(L.now("/r.txt") === "B", "a file about to be renamed: the save on its way lands first", L.now("/r.txt"));
+  L.writeDelay = 0; said.length = 0;
+  d.edit("C"); void d.save(); await sleep(30);
+  await L.create("/r2.txt", enc.encode("B")); await L.theirs("/r.txt", null);
+  await sleep(60);
+  ok(L.now("/r2.txt") === "B" && d.unsaved(), "…what's typed as it's renamed waits", [L.now("/r2.txt"), d.state()]);
+  await d.moved("/r2.txt"); await d.save();
+  ok(L.now("/r2.txt") === "C" && L.now("/r.txt") === null && !d.unsaved() && !said.some((k) => /missing|gone|conflict/.test(k)), "…and is written where it is now", [L.now("/r2.txt"), L.now("/r.txt"), d.state(), said]);
+  await L.theirs("/r2.txt", "theirs");
+  ok(await until(() => d.text() === "theirs"), "…whose changes are the ones shown", d.text());
+  await d.hold(); d.edit("D"); void d.save(); await sleep(30);
+  const waited = L.now("/r2.txt"); d.stay();
+  ok(waited === "theirs" && await until(() => L.now("/r2.txt") === "D"), "not renamed after all: written where it was", [waited, L.now("/r2.txt")]);
+  d.dispose();
+}
+
+// …where a version is of the file as the place has it (its name's change changes it), not of its text: what's typed as it's
+// renamed is written all the same, and nothing asked; written by another program too: asked
+for (const theirs of [false, true]) {
+  const L = stand({ "/r.txt": "A" }), said = [], tag = (p, s) => `${p} ${s}`, { read, writeIfUnchanged } = L;
+  L.read = async (p) => { const r = await read(p); return { ...r, version: tag(p, r.sha256), sha256: tag(p, r.sha256) }; };
+  L.versions = async (ps) => Promise.all(ps.map(async (p) => (L.now(p) === null ? { path: p, missing: true } : { path: p, version: (await L.read(p)).version })));
+  L.writeIfUnchanged = async (p, b, base) => {
+    const at = L.now(p) === null ? null : (await L.read(p)).version;
+    if (at && at !== base) return { conflict: true, current: { version: at, sha256: at } };
+    const r = await writeIfUnchanged(p, b, base.split(" ")[1]);
+    return "ok" in r ? { ok: true, version: tag(p, r.sha256), sha256: tag(p, r.sha256) } : r;
+  };
+  const d = new LocationDoc(L, "/r.txt", { text: () => {}, state: () => said.push(d?.state().kind) });
+  await clean(d);
+  await d.hold(); said.length = 0;
+  d.edit("B"); void d.save(); await sleep(10);
+  await L.create("/r2.txt", enc.encode(theirs ? "T" : "A")); await L.theirs("/r.txt", null);
+  await d.moved("/r2.txt"); await d.save();
+  if (theirs) ok(d.state().kind === "conflict" && L.now("/r2.txt") === "T" && d.text() === "B", "…changed there by another program as well: asked, and neither lost", [L.now("/r2.txt"), d.state(), d.text()]);
+  else ok(L.now("/r2.txt") === "B" && !d.unsaved() && !said.includes("conflict"), "renamed where the file's version is another then: what was typed meanwhile is written, nothing asked", [L.now("/r2.txt"), d.state(), said]);
+  d.dispose();
+}
+
 // a file grown too large to be given whole: said so, never as a place that can't be reached; shown again once it's
 // smaller; text that isn't saved stays, and is asked about
 {

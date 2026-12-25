@@ -143,7 +143,12 @@ export class LocationDoc {
   keptSay: { as: string; text: string } | null = null;
   private closing: Promise<{ text: string; why: string } | null> | null = null;
 
-  constructor(private loc: FileLocation, readonly path: string, private ev: DocEvents) {
+  /** (its file is being renamed or moved: hold) */
+  private held: Promise<void> | null = null;
+  private go: (() => void) | null = null;
+  /** (…and it was: not read since) */
+  private renamed = false;
+  constructor(private loc: FileLocation, public path: string, private ev: DocEvents) {
     this.off = loc.onChange(() => void this.changedElsewhere(), this.path);
     this.opened = this.read();
   }
@@ -200,8 +205,11 @@ export class LocationDoc {
     // (`saved` is what both sides began with, and nothing else of ours may be in theirs)
     const known = this.base !== null && !this.draft && !this.unknown && !this.undone && !this.sent.length && this.disputed === null;
     const unsure = this.unknown || this.sent.length > 0;
+    // (the version the person's text came from: by its name before too)
+    const same = f !== null && (r.sha256 === this.baseSha() || (this.renamed && this.base !== null && this.disputed === null && !this.draft && f.text === this.saved));
+    this.renamed = false;
     const ours = f !== null && this.sent.some((x) => x.text === f.text && x.on !== r.sha256);
-    if (f && !ours && !chosen && f.text !== this.latest && r.sha256 !== this.baseSha() && this.ev.composing?.()) { this.recheck = true; return false; }
+    if (f && !ours && !chosen && f.text !== this.latest && !same && this.ev.composing?.()) { this.recheck = true; return false; }
     // (everything typed was undone, and a write of it that never answered may be in what's there now, with a change of
     //  theirs: it isn't only where that has the place as it was before the write)
     const back = f !== null && this.unknown && !chosen && this.base !== null && !this.draft && this.latest === this.saved && f.text !== this.saved && !ours && this.sent.some((x) => {
@@ -226,9 +234,9 @@ export class LocationDoc {
       return false;
     }
     if ((this.unsaved() || back) && keep && f?.text !== this.latest) {
-      const both = f && known && !chosen && r.sha256 !== this.baseSha() ? this.ev.merge?.(this.saved, this.latest, f.text) ?? null : null;
+      const both = f && known && !chosen && !same ? this.ev.merge?.(this.saved, this.latest, f.text) ?? null : null;
       if (this.draft) this.form = f; // (what its line endings are is known again)
-      if (f && r.sha256 === this.baseSha()) {
+      if (f && same) {
         this.base = { sha: r.sha256, version: r.version };
         this.saved = f.text;
         this.form = f;
@@ -336,6 +344,28 @@ export class LocationDoc {
     return this.line(async () => { await this.read(); }).then(() => this.queue);
   }
 
+  /** Its file is about to be renamed or moved: nothing of it is read or written till stay() or moved(), what's written
+   *  meanwhile waiting in line. Resolves once a write on its way has answered. */
+  async hold(): Promise<void> {
+    this.held ??= new Promise((r) => { this.go = r; });
+    // (what a look at it on its way says is of before)
+    this.checkNo++;
+    this.recheck = true;
+    while (this.writing) await new Promise((r) => setTimeout(r, 20));
+  }
+  /** It wasn't renamed or moved after all. */
+  stay() { const f = this.go; this.held = this.go = null; f?.(); this.lookAgain(); }
+  /** It's at `path` now: read, asked about and written there from here on. Read before anything is written: a location may
+   *  give the same text another version by its new name. */
+  async moved(path: string): Promise<void> {
+    this.path = path;
+    this.renamed = true;
+    this.off();
+    this.off = this.loc.onChange(() => void this.changedElsewhere(), path);
+    try { if (this.alive) await this.read(); } finally { this.stay(); }
+    await this.queue;
+  }
+
   private hear() { const t = this.ev.typed?.(); if (t !== null && t !== undefined) this.edit(t); }
 
   /** The version read just now can't be shown by the view (not a notebook, say): the text there didn't come from it, so
@@ -378,7 +408,8 @@ export class LocationDoc {
 
   /** in the one line of writes */
   private line(f: () => Promise<void>): Promise<void> {
-    this.queue = this.queue.then(f, f);
+    const go = async () => { await this.held; await f(); };
+    this.queue = this.queue.then(go, go);
     return this.queue;
   }
 
@@ -422,7 +453,7 @@ export class LocationDoc {
   }
   /** A change told while it couldn't be looked at: looked at now, if it can be. */
   lookAgain() {
-    if (!this.recheck || this.ev.composing?.() || this.writing || this.st.kind === "loading" || this.st.kind === "conflict") return;
+    if (!this.recheck || this.ev.composing?.() || this.writing || this.held || this.st.kind === "loading" || this.st.kind === "conflict") return;
     this.recheck = false;
     void this.changedElsewhere();
   }
@@ -491,7 +522,7 @@ export class LocationDoc {
   private async changedElsewhere() {
     if (!this.alive) return;
     // (opening, already asking, or maybe our own write: looked at once that's over)
-    if (this.st.kind === "loading" || this.st.kind === "conflict" || this.writing || this.ev.composing?.()) { this.recheck = true; return; }
+    if (this.st.kind === "loading" || this.st.kind === "conflict" || this.writing || this.held || this.ev.composing?.()) { this.recheck = true; return; }
     // (away: the location may be back)
     if (this.st.kind === "away") { await this.read(); return; }
     const before = this.done, no = ++this.checkNo;
@@ -690,5 +721,5 @@ export class LocationDoc {
   }
 
   /** Let go without writing (the page already closed it). */
-  dispose() { this.alive = false; this.off(); }
+  dispose() { this.alive = false; this.off(); this.go?.(); }
 }

@@ -12,6 +12,7 @@ import { md, typeset } from "./render";
 import { hostAgents, hosts, openArtifact, workspace } from "./state";
 import { FILES, paneOf, saveHome } from "./home";
 import { fileOf as fileOfHost, hostKey, renderArtifacts, type Host } from "./pane";
+import { movedKernels } from "./host-kernel";
 import { movedKept, placeArtifact } from "./location-file";
 import { save, state } from "./session";
 import { setHeadKey, setOpenArtifact } from "./state";
@@ -509,6 +510,7 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
     moved: (from, to) => {
       const under = (p: string) => p === from.path || p.startsWith(from.path === "/" ? "/" : from.path + "/");
       movedKept(from, to);
+      if (from.place === to.place) movedKernels(from.place, from.path, to.path);
       for (const f of hooks.fileMoved) f(from, to);
       const follow = (t: Thread, shut?: true) => {
         let changed = false;
@@ -522,8 +524,10 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
           const its = from.place === to.place && (art.location ? !art.id.startsWith("loc:") : art.id !== art.path);
           const id = its ? art.id : there ? there.id : art.location ? `loc:${art.location}:${now}` : now;
           const k = hostKey(t.id, was), h = shut ? undefined : hosts.get(k);
-          if (t.artifacts.some((x) => x.id === id && x !== art)) { if (h) h.el.inert = false; continue; }
-          if (h) { hosts.delete(k); h.el.remove(); void letGo(h, art, to.place, now); }
+          if (t.artifacts.some((x) => x.id === id && x !== art)) { if (h) { h.el.inert = false; h.stay?.(); } continue; }
+          // (a notebook with a kernel goes on as it is, under its new name)
+          if (h && from.place === to.place && !there && h.moved?.(now)) { hosts.delete(k); h.key = hostKey(t.id, id); hosts.set(h.key, h); h.el.inert = false; }
+          else if (h) { hosts.delete(k); h.el.remove(); void letGo(h, art, to.place, now); }
           if (there) { delete art.location; delete art.lang; Object.assign(art, there, { turn_id: art.turn_id, ...(its ? { body: art.body } : {}) }); }
           else if (next.lang && next.path!.split(".").pop() !== art.path.split(".").pop()) art.lang = next.lang;
           art.id = id; art.path = now; art.title = now.split("/").pop() || now;

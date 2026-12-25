@@ -80,6 +80,16 @@ try {
   const said = await until("sagebrush.notebook.cells()[1].el.querySelector('.upstream')?.textContent === 'Running 1 cell this needs…'", 10000).catch(() => false);
   await ev("window.__p.then(() => 1)");
   ok(said && (await out(1)) === "3" && !(await ev("!!sagebrush.notebook.cells()[1].el.querySelector('.upstream')")), `said while it runs ("Running 1 cell this needs…"), gone after (${JSON.stringify(await out(1))})`);
+  // (as many as run: an object changed in place is made anew first, by all the cells that change it)
+  await fresh("python", ["import time\ntime.sleep(1.5)\nx = []", "x.append(1)", "x.append(2)", "print(x)"]);
+  await run([0, 1, 2, 3]);
+  await ev("sagebrush.kernel.restart(); true");
+  await until("sagebrush.kernel.ready", 15000);
+  await until("sagebrush.notebook.cells()[0].el.classList.contains('stale')", 10000);
+  await ev("(window.__p = sagebrush.notebook.run(sagebrush.notebook.cells()[3]), 1)");
+  const three = await until("sagebrush.notebook.cells()[3].el.querySelector('.upstream')?.textContent === 'Running 3 cells this needs…'", 10000).then(() => true, () => false);
+  const rm = await ev("window.__p.then((r) => r.ran.length)");
+  ok(three && rm === 4 && (await out(3)) === "[1, 2]", `an object changed in place: "Running 3 cells this needs…", and three run first (${JSON.stringify([three, rm, await out(3)])})`);
   // a chain, and a never-run cell not needed
   await fresh("python", ["x = 2", "print('UNRELATED')", "y = x * 3", "print(y + 1)"]);
   const rc = await run(3);

@@ -66,6 +66,17 @@ function edit(key: string, id: string, f: (k: Kernel) => Kernel | null) {
   const k = kept(key), l = kernelsOf(k);
   if (l.some((x) => x.id === id)) keep(key, { ...k, kernels: l.flatMap((x) => { const y = x.id === id ? f(x) : x; return y ? [y] : []; }) });
 }
+/** A file or folder of the place was renamed or moved: its notebooks' kernels, and where they run, are theirs still. */
+export function movedKernels(place: string, from: string, to: string) {
+  const v = all(), at = keyOf(place, from);
+  for (const key of Object.keys(v)) {
+    // (named as no notebook now: its view closes, which ends its kernel and takes its record out)
+    if ((key !== at && !key.startsWith(`${at}/`)) || (key === at && !/\.ipynb$/i.test(to))) continue;
+    keep(key, {});
+    // (over what an earlier file of that name left)
+    keep(keyOf(place, to) + key.slice(at.length), v[key]);
+  }
+}
 /** Whether the notebook runs in this browser by the person's choice; and that choice. */
 export const runsHere = (p: HostPlace, path: string) => kept(keyOf(p.id, path)).here === true;
 export function setRunsHere(p: HostPlace, path: string, on: boolean) { const k = keyOf(p.id, path), { here: _, ...rest } = kept(k); keep(k, on ? { ...rest, here: true } : rest); }
@@ -187,6 +198,7 @@ export class HostKernelWorker {
   asleep = false;
   id = "";
   private key: string;
+  private path: string;
   private live = false;
   /** (the kernel from before has answered) */
   private taken = false;
@@ -230,13 +242,15 @@ export class HostKernelWorker {
   private off: (() => void)[] = [];
 
   constructor(private readonly o: HostKernelOptions) {
-    this.key = keyOf(o.place.id, o.path);
+    this.path = o.path; this.key = keyOf(o.place.id, o.path);
     // (what they wrote waits for their cells, however long the notebook takes to run those again)
     if (o.took) for (const r of runsOf(o.took)) this.back.set(r.id, { ...r, held: [] });
     this.off.push(o.place.conn.onNotify((m, p) => this.told(m, p)), o.place.conn.onState(() => this.changed()));
     // (after the constructor: the kernel sets onmessage and onerror on what it was given)
     if (o.asleep) this.asleep = true; else queueMicrotask(() => void this.begin());
   }
+  /** Its notebook's file has another name now (movedKernels: so has its record). */
+  moved(path: string) { this.path = path; this.key = keyOf(this.o.place.id, path); }
   wake() { if (!this.asleep || this.dead) return; this.asleep = false; void this.begin(); }
 
   // ---- the Worker's side
@@ -320,7 +334,7 @@ export class HostKernelWorker {
     const h = await conn.call("fs.home", {}), home = (h.result as { home?: unknown } | undefined)?.home;
     // (closed meanwhile: nothing is started that nobody would stop)
     if (this.dead) return;
-    const r = typeof home === "string" ? await conn.call("kernel.start", { id: this.id, path: home.replace(/\/+$/, "") + this.o.path }) : h;
+    const r = typeof home === "string" ? await conn.call("kernel.start", { id: this.id, path: home.replace(/\/+$/, "") + this.path }) : h;
     if (this.dead) return;
     const reason = (r.error?.data as { reason?: string } | undefined)?.reason;
     if (r.result !== undefined || reason === "exists") {

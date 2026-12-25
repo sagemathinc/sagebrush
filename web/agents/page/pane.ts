@@ -49,6 +49,9 @@ export type Host = {
   settle?: () => Promise<void>;
   /** …and it wasn't, after all: written in again. */
   stay?: () => void;
+  /** Its file is at `path` of the same place now: it stays, as it is, and says so (a notebook with a kernel started: its
+   *  variables and the cells that run); false: it doesn't, and is opened anew there. */
+  moved?: (path: string) => boolean;
   /** Its file is at `path` of the place `place` now: let go, what isn't written yet handed to the view opened there. */
   handOver?: (place: string, path: string) => Promise<void>;
   /** After a failed close: what it kept frozen, as a file to download. */
