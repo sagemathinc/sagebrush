@@ -292,8 +292,8 @@ def _given(sess, result):
 
 class _driven:
     """A part's generator as the evaluator's Callback takes it: each thing it yields is handed to the evaluator, and
-    its value back.  Not a generator itself: in the browser's and the command line's engine one generator that runs
-    another costs 0.15 ms a call."""
+    its value back.  Not a generator itself, and one that has ended isn't closed: in the browser's and the command
+    line's engine the first costs some 0.02 ms a call, the second 0.05 to 0.1."""
     __slots__ = ("steps", "seen", "call", "asked")
 
     def __init__(self, steps, seen, call):
@@ -304,27 +304,27 @@ class _driven:
         sess = self.seen.rill
         if isinstance(self.asked, Visible):
             value = value, sess.visible
-        waiting = False         # (whether the generator goes on after this; else it is closed, by Stop too)
+        close = True            # (after an error or Stop; not one that goes on after this or has ended)
         try:
             while True:
                 _RUNNING.append((self.seen, self.call))
                 try:
                     step = self.steps.send(value)
                 except StopIteration as end:
-                    result = end.value
+                    result, close = end.value, False
                     break
                 finally:
                     _RUNNING.pop()
                 value = _at_hand(sess, step.promise) if isinstance(step, Force) else UNFORCED
                 if value is UNFORCED:
                     asked = _asked(step)
-                    self.asked, waiting = step, True
+                    self.asked, close = step, False
                     return asked
                 sess.visible = True
                 if isinstance(step, Visible):
                     value = value, True
         finally:
-            if not waiting:
+            if close:
                 self.steps.close()
         sess.visible = True
         raise StopIteration(_given(sess, result))
