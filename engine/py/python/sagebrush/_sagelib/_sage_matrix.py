@@ -408,8 +408,8 @@ def _adds_in_place():
     name = dis.opname[code[i]] if 0 <= i < len(code) - 1 else ""
     if name == "BINARY_OP":
         return dis._nb_ops[code[i + 1]][0] == "NB_INPLACE_ADD"
-    # (or a call of operator.iadd)
-    return name == "INPLACE_ADD" or name.startswith("CALL") and any(n in ("iadd", "__iadd__") for n in frame.f_code.co_names)
+    # (or a call of operator.iadd: Python 3.11 makes one that has run a few times at its PRECALL)
+    return name == "INPLACE_ADD" or name.startswith(("CALL", "PRECALL")) and any(n in ("iadd", "__iadd__") for n in frame.f_code.co_names)
 
 
 def _exact_in(base, x):
@@ -1505,6 +1505,9 @@ class MatrixSpace_:
         # the base ring as it is (every other ring printed as the
         # Rational Field: MatrixSpace(GF(5)['x'], 3) in the sagebook, p. 98)
         return "Full MatrixSpace of %d by %d dense matrices over %r" % (self._nrows, self._ncols, self._base)
+
+    def __contains__(self, x):
+        return _matrix_member(self, x)
 
     def __call__(self, entries=0):
         """A matrix of the space from a list of entries (or rows).
@@ -8452,7 +8455,8 @@ def _cc_predicates():
 _cc_predicates()
 
 
-from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+
+from _parents import ParentMethods as _ParentMethods, matrix_member as _matrix_member  # Sage's generic parent methods (defaults)
 class ComplexField_(_ParentMethods):
     """The complex field CC (53 bits).
 
@@ -8479,6 +8483,10 @@ class ComplexField_(_ParentMethods):
             Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
         """
         import _sage_poly
+        if isinstance(names, list):
+            # [['t']]: power series
+            import _sage_series
+            return _sage_series._series_ring_from_list(self, names)
         return _sage_poly._bracket_ring(self, names)
 
     def __repr__(self):

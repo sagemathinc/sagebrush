@@ -210,7 +210,7 @@ export async function openHostChats(id: string) {
       if (err) toast(err, 4000); else { shown = null; draw(); }
     };
     const stick = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
-    const hooks = { answer: () => {}, openArtifact: (aid: string) => openArtifact(t, aid), md: (s: string) => md(s), mdMine: mine };
+    const hooks = { answer: () => {}, openArtifact: (aid: string) => openArtifact(t, aid), md: (s: string) => md(s), said: mine };
     // (a steer shown inside the turn it went into isn't shown again on its own)
     const inline = new Set<string>();
     for (const e of t.entries) if (e.kind === "turn") for (const p of e.parts) if (p.kind === "steer") inline.add(p.id);
