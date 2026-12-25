@@ -19,11 +19,14 @@ dialog.gs-tpl { width: min(720px, 95vw); max-height: 92vh; }
 .gs-tpl label.paper { display: flex; gap: 8px; align-items: center; }
 `;
 let styled = false;
-// (per notebook, a Save or Remove outline still being written and why the last one wasn't, each with the document it was
-// for: a dialog opened again on that document says "Saving…" or "Not saved", not "Saved"; another document shown in the
+// (per notebook, a Save or Remove outline still being written, with that outline, and why the last one wasn't, each with
+// the document it was for: a dialog opened again on that document says "Saving…" or "Not saved", not "Saved"; another document shown in the
 // page meanwhile has its own status, and the first's comes back with it)
-const writings = new WeakMap<object, Map<unknown, Promise<void>>>();
-const faileds = new WeakMap<object, Map<unknown, string>>();
+type Write = { done: Promise<void>; outline: Outline | null };
+const writings = new WeakMap<object, Map<unknown, Write>>();
+// (with the notebook's own key of that document, to ask it later whether that is still so)
+type Failure = { text: string; key: unknown };
+const faileds = new WeakMap<object, Map<unknown, Failure>>();
 const per = <V>(m: WeakMap<object, Map<unknown, V>>, nb: object): Map<unknown, V> => {
   let x = m.get(nb);
   if (!x) m.set(nb, (x = new Map()));
@@ -34,7 +37,9 @@ const docOf = (nb: { store?: unknown }): unknown => {
   const s = nb.store as { id?: unknown } | null | undefined;
   return s && typeof s.id === "string" ? `id:${s.id}` : (s ?? nb);
 };
-const same = (a: Outline | null, b: Outline | null) => (a && b ? outlineHash(a) === outlineHash(b) && JSON.stringify(a.exercises.map((e) => e.title)) === JSON.stringify(b.exercises.map((e) => e.title)) : a === b);
+// (all of what the layout's short name is made of, and the titles: two layouts may share a short name)
+const layoutOf = (o: Outline) => JSON.stringify([o.v, o.paper, o.exercises.map((e) => [e.id, e.cell, e.pages, e.title])]);
+const same = (a: Outline | null, b: Outline | null) => (a && b ? layoutOf(a) === layoutOf(b) : a === b);
 
 export async function openTemplate(host: Host): Promise<void> {
   dialogStyle();
@@ -56,15 +61,25 @@ export async function openTemplate(host: Host): Promise<void> {
   const mine = docOf(nb);
   const writing = per(writings, nb), failed = per(faileds, nb);
   const mineStore = nb.store;
-  const failedHere = () => failed.get(mine) ?? null;
+  const failedHere = () => failed.get(mine)?.text ?? null;
   const doc = () => nb.snapshot();
   const savedNow = () => { const o = readOutline(doc().metadata); return o && !("error" in o) ? o : null; };
   let saved = savedNow();
-  const found = outlineFor(doc());
+  // (what is saved in this dialog's document once `w` has settled: read from it while the page shows it; when the page
+  // shows another by then, whose outline is not this one's, what was written, if it was)
+  const savedBy = (w: Write) => (docOf(nb) === mine ? savedNow() : failedHere() === null ? w.outline : saved);
+  let found = outlineFor(doc());
   let paper: Paper = found.outline?.paper ?? "letter";
   // (budgets not chosen yet: those of an outline found from the headings, set to the content's pages plus one)
   let rows: Exercise[] = (found.outline?.exercises ?? []).map((e) => ({ ...e }));
   let fresh = found.source !== "saved";
+  // (the instructor has changed the exercises, a budget or the paper since the dialog opened)
+  let edited = false;
+  // (the rows were read again as a write landed, and aren't measured yet: Save outline and the PDF held until they are)
+  let reloading = false;
+  // (rows read again from the headings as a write landed whose budgets haven't been measured yet, nor set by the
+  // instructor since: their measure sets them, even once another row's budget has been set)
+  let unbudgeted = new Set<Exercise>();
   const contentOf = new Map<string, number>();
 
   const paperSel = el("select", {}, el("option", { value: "letter", textContent: "Letter" }), el("option", { value: "a4", textContent: "A4" }));
@@ -96,15 +111,20 @@ export async function openTemplate(host: Host): Promise<void> {
   const outline = (): Outline | null => (rows.length ? { v: 1, paper, exercises: rows.map((e) => ({ ...e })) } : null);
   const live = () => new Map(nb.cells().map((c) => [c.id, c]));
 
-  // (the handout's own pages per exercise, without outputs; a fresh outline's budgets follow them)
-  async function remeasure() {
-    const o = outline();
-    contentOf.clear();
-    if (!o) return;
+  // (the handout's own pages per exercise, without outputs; a fresh outline's budgets follow them. Only the last
+  // measure begun counts: one begun before it, of other rows or paper, changes nothing and says so)
+  let measuring = 0;
+  async function remeasure(): Promise<boolean> {
+    const o = outline(), gen = ++measuring;
+    if (!o) { contentOf.clear(); return true; }
     const { sections: secs } = sections(doc().cells, o.exercises);
     const measured = await measure(secs, live(), paper, { outputs: false });
+    if (gen !== measuring) return false;
+    contentOf.clear();
     secs.forEach((s, i) => contentOf.set(s.exercise.id, contentPages(measured[i], paper)));
-    if (fresh) for (const e of rows) e.pages = Math.min(LIMITS.pages, Math.max(1, (contentOf.get(e.id) ?? 0) + 1));
+    for (const e of rows) if (fresh || unbudgeted.has(e)) e.pages = Math.min(LIMITS.pages, Math.max(1, (contentOf.get(e.id) ?? 0) + 1));
+    unbudgeted.clear();
+    return true;
   }
 
   function draw() {
@@ -113,20 +133,21 @@ export async function openTemplate(host: Host): Promise<void> {
     rows.forEach((e, i) => {
       const title = el("input", { type: "text", value: e.title, maxLength: LIMITS.title });
       title.setAttribute("aria-label", `Exercise ${i + 1}'s title`);
-      title.addEventListener("input", () => { e.title = title.value.trim() || e.title; drawList(); });
+      title.addEventListener("input", () => { e.title = title.value.trim() || e.title; edited = true; drawList(); });
       const pages = el("input", { type: "number", min: "1", max: String(LIMITS.pages), value: String(e.pages) });
       pages.setAttribute("aria-label", `${e.title}'s pages`);
-      pages.addEventListener("input", () => { const n = Math.round(Number(pages.value)); if (n >= 1 && n <= LIMITS.pages) { e.pages = n; fresh = false; drawList(); } });
+      pages.addEventListener("input", () => { const n = Math.round(Number(pages.value)); if (n >= 1 && n <= LIMITS.pages) { e.pages = n; fresh = false; unbudgeted.delete(e); edited = true; drawList(); } });
       const c = contentOf.get(e.id);
       const go = el("button", { type: "button", className: "link", textContent: "Go to", onclick: () => { close(); const l = live().get(e.cell); if (l) nb.select(l); } });
-      const merge = el("button", { type: "button", className: "link", textContent: i ? "Merge up" : "Remove", title: i ? "Its cells join the exercise before" : "Its cells are left out of the PDF, as the front matter is", onclick: () => { rows.splice(i, 1); void redraw(); } });
+      const merge = el("button", { type: "button", className: "link", textContent: i ? "Merge up" : "Remove", title: i ? "Its cells join the exercise before" : "Its cells are left out of the PDF, as the front matter is", onclick: () => { rows.splice(i, 1); edited = true; void redraw(); } });
       table.append(el("tr", {}, el("td", {}, title), el("td", {}, pages), el("td", { textContent: c === undefined ? "heading not found" : plural(c, "page") }), el("td", {}, go, " ", merge)));
     });
     drawList();
     removeBtn.hidden = !saved;
     removeBtn.disabled = busy;
-    saveBtn.disabled = busy || !o;
-    pdfBtn.disabled = !o;
+    saveBtn.disabled = busy || reloading || !o;
+    pdfBtn.disabled = reloading || !o;
+    copyBtn.disabled = reloading;
   }
   function drawStatus() {
     const total = 1 + rows.reduce((a, e) => a + e.pages, 0);
@@ -158,15 +179,17 @@ export async function openTemplate(host: Host): Promise<void> {
   }
   async function redraw() {
     status.textContent = "Measuring the exercises…";
-    await remeasure();
+    if (!(await remeasure())) return;
+    reloading = false;
     draw();
   }
 
-  paperSel.addEventListener("change", () => { paper = paperSel.value === "a4" ? "a4" : "letter"; void redraw(); });
+  paperSel.addEventListener("change", () => { paper = paperSel.value === "a4" ? "a4" : "letter"; edited = true; void redraw(); });
   detectBtn.addEventListener("click", () => {
     const keep = new Map(rows.map((e) => [e.cell, e]));
     rows = detect(doc().cells).map((e) => ({ ...e, ...(keep.has(e.cell) ? { title: keep.get(e.cell)!.title, pages: keep.get(e.cell)!.pages } : {}) }));
     fresh = !rows.some((e) => keep.has(e.cell));
+    edited = true;
     void redraw();
   });
   addBtn.addEventListener("click", () => {
@@ -185,6 +208,7 @@ export async function openTemplate(host: Host): Promise<void> {
     const order = new Map(cells.map((x, i) => [x.id, i]));
     rows.push({ id, title, cell: c.id, pages: 1 });
     rows.sort((a, b) => (order.get(a.cell) ?? 1e9) - (order.get(b.cell) ?? 1e9));
+    edited = true;
     void redraw();
   });
   // (Save outline and Remove outline: "Saved" only once the notebook's store has written it; a tab that may not write
@@ -204,37 +228,48 @@ export async function openTemplate(host: Host): Promise<void> {
     }
     failed.delete(mine);
     const key = nb.docKey;
-    nb.setMeta({ metadata: withOutline(doc().metadata, outline) });
-    const w = (async () => {
+    const metadata = withOutline(doc().metadata, outline), written = readOutline(metadata);
+    nb.setMeta({ metadata });
+    // (this document's own failure, asked of the notebook, whether the page shows it still or not: saved() says nothing of
+    // a write kept only as a copy, as one made through a store left before the document was opened again is)
+    const said = (x: unknown) => `Not saved: ${(x as Error)?.message ?? x}`;
+    const gone = () => (key !== undefined ? nb.saveFailure?.(key) ?? null : null);
+    const done = (async () => {
       try {
         await nb.saved?.();
-        // (the notebook saved: every document's writes, those of documents left too)
-        failed.clear();
+        // (the notebook saved: every document's writes, those of documents left too, but for one kept only as a copy)
+        for (const [d, f] of [...failed]) { const still = f.key !== undefined && nb.saveFailure?.(f.key); if (still) failed.set(d, { text: said(still), key: f.key }); else failed.delete(d); }
+        const own = gone();
+        if (own) failed.set(mine, { text: said(own), key });
       } catch (e) {
         // (the notebook says whose failure it is: one of a notebook left behind (left) names it, and saved() names only
         // the first; it is this write's if it names this document, else the notebook says whether this document's
         // own saves failed (it may have saved); a notebook that names no document: this write's, if made through a
         // store no longer shown (this document's opened before too). Any other failure is the document shown's)
         const left = (e as { left?: unknown })?.left;
-        const said = (x: unknown) => `Not saved: ${(x as Error)?.message ?? x}`;
         if (left) {
           const own = key === undefined ? (mineStore !== nb.store ? e : null) : left === key ? e : nb.saveFailure?.(key) ?? null;
-          if (own) failed.set(mine, said(own));
-        } else failed.set(docOf(nb), said(e));
+          if (own) failed.set(mine, { text: said(own), key });
+        } else {
+          failed.set(docOf(nb), { text: said(e), key: nb.docKey });
+          const own = gone();
+          if (own) failed.set(mine, { text: said(own), key });
+        }
       }
     })();
+    const w = { done, outline: written && !("error" in written) ? written : null };
     writing.set(mine, w);
-    void w.then(() => { if (writing.get(mine) === w) writing.delete(mine); });
+    void done.then(() => { if (writing.get(mine) === w) writing.delete(mine); });
     await follow(w);
     return failedHere() === null;
   };
   // (a write under way: Saving… and the buttons held until it settles, then Saved or why not)
-  async function follow(w: Promise<void>) {
+  async function follow(w: Write) {
     busy = true;
     draw();
-    await w;
+    await w.done;
     busy = false;
-    saved = savedNow();
+    saved = savedBy(w);
     problem = failedHere();
     draw();
   }
@@ -261,22 +296,38 @@ export async function openTemplate(host: Host): Promise<void> {
   if (found.error) status.textContent = `${found.error[0].toUpperCase()}${found.error.slice(1)}: it is shown as found from the headings.`;
   // (an outline this code can't read: said from the start, and Remove outline shown only for one it can, so an
   // unreadable one isn't removed before the user has seen why)
-  // (while the exercises are first measured: Saving… and the buttons held if a write is under way, and Save outline held
-  // until there is an outline to save)
+  // (while the exercises are first measured: Saving… and the buttons held if a write is under way, Save outline held
+  // until there is an outline to save, and Remove outline held, as hidden, without a saved outline this page reads)
   saveBtn.disabled = true;
   removeBtn.hidden = !saved;
-  removeBtn.disabled = busy;
+  removeBtn.disabled = busy || !saved;
   note.textContent = withUnread(busy ? "Saving…" : "", true);
   // (a write under way as the dialog opens followed as soon as it settles, the exercises measured or not: Saved or
-  // why not then, not once they are)
+  // why not then, not once they are. One that lands in this document after the dialog read it (made through a store
+  // left before this document was opened again from disk) changes the saved outline: the dialog then shows the outline
+  // as it would open now, unless the instructor has edited the one shown: shown at once, so that an edit is made to
+  // them, and measured, a measure under way of the rows read at open giving way)
   let measured = false;
   if (pending) {
-    void pending.then(() => {
+    const before = saved;
+    void pending.done.then(() => {
       busy = false;
-      saved = savedNow();
+      saved = savedBy(pending);
       problem = failedHere();
+      const reload = !edited && nb.store === mineStore && !same(saved, before);
+      if (reload) {
+        found = outlineFor(doc());
+        paperSel.value = paper = found.outline?.paper ?? "letter";
+        rows = (found.outline?.exercises ?? []).map((e) => ({ ...e }));
+        fresh = found.source !== "saved";
+        unbudgeted = new Set(fresh ? rows : []);
+        reloading = true;
+        // (the page list, its PDF and Save outline held until the rows read again are measured, drawn or not yet)
+        saveBtn.disabled = pdfBtn.disabled = copyBtn.disabled = true;
+      }
       if (measured) draw();
       else { drawNote(); removeBtn.hidden = !saved; removeBtn.disabled = false; }
+      if (reload) void redraw();
     });
   }
   await redraw();

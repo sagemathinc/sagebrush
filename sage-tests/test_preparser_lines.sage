@@ -102,3 +102,17 @@ print([(lambda q: (q.numerator() % 1000003, q.denominator() % 1000003))(r.exact_
 
 # an imaginary literal in an f-string field is Sage's number, and a debug field shows the same text whatever the string's quotes
 print(f'{1j}', f'{2.5j}' == str(2.5j), f'{1j=}' == f"{1j=}", f'{1.5=}' == f"{1.5=}")
+
+# a generator by its number, R.0, before a word or a call: M.0 in M is M.gen(0) in M
+A.<a0,a1> = QQ[]
+print(A.0 in A, A.1 not in A, 0.5 in QQ, .5 in ZZ)
+print([B.0 for B in (A, ZZ['w'])], A.0 if A.1 else 0, A.0 and A.1, A.0 is A.0)
+print(A.0(2, 3), A.1 (2, 3), A.0(A.1, 1) + A.1 # A.0 in A
+      )
+print(f'{A.0 in A} {A.1(5, 7)}', 'A.0 in A')
+s1.<w1> = GF(7)[]; print(s1.0 in s1, s1.0(3)^2)
+ⅣA = QQ['x']; print(ⅣA.0, ⅣA.0 in ⅣA, A.0in A, [B.0for B in [A]], A.0r in A)
+print(f'{A.0 in A=} {A.1=}')
+# names that end like a keyword (a middle dot and a combining mark continue a name), and the suffix l
+a·in = QQ['x']; R̂in = QQ['y']
+print(a·in.0, R̂in.0, R̂in.0 in R̂in, a·in.0l in a·in, [a·in.0for i in [1]])

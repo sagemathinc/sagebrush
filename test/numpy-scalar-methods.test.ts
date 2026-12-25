@@ -1,0 +1,106 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+
+// NumPy scalars had none of the ndarray methods (np.int64(10).sum() was an
+// AttributeError, so a course helper's table.sum(axis=0).sum() failed, #4153):
+// a 0-d array's, a 0-d result the scalar, as NumPy's. Compared with CPython's
+// NumPy (test/numpy_scalar_methods_cases.py).
+const TEST = __dirname + "/../../test/";
+test("NumPy scalars' ndarray methods are NumPy's", () => {
+  const name = "numpy_scalar_methods_cases.py";
+  const want = execFileSync("python3", [TEST + name], { encoding: "utf8" }).split("\n");
+  const got = execFileSync(process.execPath, [__dirname + "/../src/cli.js", TEST + name], { encoding: "utf8" }).split("\n");
+  for (let i = 0; i < Math.max(want.length, got.length); i++) assert.equal(got[i], want[i], `${name} line ${i + 1}`);
+});
+
+// (the TESTS review of #4210: the refusals pinned, each by its exact error. NumPy
+// answers all of these (positional out, a complex dtype, keepdims=1, np.bool_'s
+// round in float16, a value or handler call under errstate
+// 'call'); Sagebrush refuses by name instead of answering differently. Under
+// over='call' a silent inf would be wrong: NumPy calls the handler, or raises
+// NameError with none registered. initial=, where= and out= by keyword are
+// answered as the 0-d array's, NumPy 2.5.1's values and errors, #14843)
+const REFUSALS = `
+import numpy as np
+z = np.zeros(())
+rows = [
+    ("sum initial", lambda: np.int64(5).sum(initial=1)),
+    ("sum where", lambda: np.int64(5).sum(where=False)),
+    ("sum out", lambda: np.float64(5).sum(out=z)),
+    ("sum positional out", lambda: np.int64(5).sum(None, None, z)),
+    ("prod initial", lambda: np.int64(5).prod(initial=2)),
+    ("max initial", lambda: np.int64(5).max(initial=7)),
+    ("max where initial", lambda: np.int64(5).max(where=True, initial=1)),
+    ("min out", lambda: np.int64(5).min(out=z)),
+    ("mean where", lambda: np.float64(5).mean(where=True)),
+    ("mean out", lambda: np.float64(5).mean(out=z)),
+    ("std where", lambda: np.float64(5).std(where=True)),
+    ("var out", lambda: np.float64(5).var(out=z)),
+    ("round out", lambda: np.float64(2.5).round(out=z)),
+    ("round positional out", lambda: np.float64(2.5).round(0, z)),
+    ("all where", lambda: np.bool_(True).all(where=True)),
+    ("any out", lambda: np.bool_(True).any(out=z)),
+    ("argmax out", lambda: np.int64(3).argmax(out=z)),
+    ("unknown keyword", lambda: np.int64(5).sum(bogus=1)),
+    ("keepdims None", lambda: np.int64(5).sum(keepdims=None)),
+    ("keepdims np.bool_", lambda: np.int64(5).sum(keepdims=np.bool_(True))),
+    ("keepdims 1", lambda: np.int64(5).sum(keepdims=1)),
+    ("complex dtype", lambda: np.float64(2).sum(dtype=np.complex128)),
+    ("complex dtype positional", lambda: np.float32(2).mean(None, "complex64")),
+    ("bool round", lambda: np.bool_(True).round()),
+]
+for label, f in rows:
+    try:
+        print(label, "->", repr(f()))
+    except Exception as e:
+        print(label, "-> %s: %s" % (type(e).__name__, e))
+for mode in ["raise", "call"]:
+    for label, f in [("sum f32 overflow", lambda: np.float64(1e300).sum(dtype=np.float32)),
+                     ("ordinary sum", lambda: np.int64(10).sum()),
+                     ("round", lambda: np.float64(2.5).round())]:
+        try:
+            with np.errstate(over=mode):
+                print(mode, label, "->", repr(f()))
+        except Exception as e:
+            print(mode, label, "-> %s: %s" % (type(e).__name__, e))
+`;
+const NIE = (s: string) => "NotImplementedError: numpy: " + s;
+const UNDER = (s: string, m: string) => NIE(`${s} under np.errstate(over='${m}') is not supported yet for 1e+300`);
+const ABSENT = (t: string, m: string) => `AttributeError: '${t}' object has no attribute '${m}': numpy.${t}.${m} is not in Sagebrush yet (to find what is: sagebrush --search ${m} --mode python, or the search box)`;
+test("NumPy scalars' methods answer initial=, where=, out= as NumPy's and refuse the rest by name", () => {
+  const want = [
+    ["sum initial", "np.int64(6)"],
+    ["sum where", "np.int64(0)"],
+    ["sum out", "np.float64(5.0)"],
+    ["sum positional out", NIE("int64.sum() with these arguments is not supported yet")],
+    ["prod initial", "np.int64(10)"],
+    ["max initial", "np.int64(7)"],
+    ["max where initial", "np.int64(5)"],
+    ["min out", "np.float64(5.0)"],
+    ["mean where", "np.float64(5.0)"],
+    ["mean out", "np.float64(5.0)"],
+    ["std where", "np.float64(0.0)"],
+    ["var out", "np.float64(0.0)"],
+    ["round out", "np.float64(2.0)"],
+    ["round positional out", NIE("float64.round() with these arguments is not supported yet")],
+    ["all where", "np.True_"],
+    ["any out", "np.float64(1.0)"],
+    ["argmax out", "TypeError: Cannot cast scalar from dtype('float64') to dtype('int64') according to the rule 'safe'"],
+    ["unknown keyword", NIE("int64.sum() with bogus= is not supported yet")],
+    ["keepdims None", NIE("int64.sum(keepdims=) other than True or False is not supported yet")],
+    ["keepdims np.bool_", NIE("int64.sum(keepdims=) other than True or False is not supported yet")],
+    ["keepdims 1", NIE("int64.sum(keepdims=) other than True or False is not supported yet")],
+    ["complex dtype", NIE("float64.sum() with a complex dtype is not supported yet")],
+    ["complex dtype positional", NIE("float32.mean() with a complex dtype is not supported yet")],
+    ["bool round", ABSENT("bool", "round")],
+    ["raise sum f32 overflow", UNDER("float64.sum()", "raise")],
+    ["raise ordinary sum", "np.int64(10)"],
+    ["raise round", "np.float64(2.0)"],
+    ["call sum f32 overflow", UNDER("float64.sum()", "call")],
+    ["call ordinary sum", "np.int64(10)"],
+    ["call round", "np.float64(2.0)"],
+  ].map(([label, err]) => `${label} -> ${err}`);
+  const got = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", REFUSALS], { encoding: "utf8" }).trimEnd().split("\n");
+  assert.deepEqual(got, want);
+});

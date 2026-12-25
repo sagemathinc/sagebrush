@@ -1,6 +1,6 @@
 // ci: checks.3 order=153
 // The engine jobs' parts (Dec 5 2026: engine-native and engine-cpython split by a matrix, each part on a runner of its
-// own, so neither is the longest job on make test's critical path): every row runs in exactly one part, and the
+// own, so neither is the longest job on make test's critical path; engine-modes and modes, Dec 24 2026, so a slow runner ends them in time): every row runs in exactly one part, and the
 // matrix names exactly the parts the scripts know.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -80,6 +80,7 @@ const expectedPython = {
     "python3 engine/py/test_series_ops.py",
     "python3 engine/py/test_partitions.py",
     "python3 engine/py/test_poly_mul.py",
+    "python3 engine/py/test_multiset_counts.py",
     "python3 engine/py/test_modular_forms.py",
     "python3 engine/py/test_cusp_hecke.py",
     "python3 -m pip install numpy==2.5.1",
@@ -124,8 +125,34 @@ for (const [part, actual] of [["a", a], ["b", b]]) {
 }
 ok(cp.steps.every((s) => !s.run || s === build || step("a").includes(s) || step("b").includes(s) || !/python3 (engine\/py|bench|sage-tests|test)\//.test(s.run)), "no test runs outside the two parts' steps");
 
+// ---- engine-modes: each mode's test files in one part
+const em = ci.jobs["engine-modes"];
+ok(JSON.stringify(em.strategy) === '{"fail-fast":false,"matrix":{"part":["sage","magma, matlab"]}}', "engine-modes: the matrix is sage; magma, matlab, none cancelling another");
+const modeRuns = em.steps.filter((s) => /-tests\//.test(s.run ?? "")).map((s) => [s.if, s.run.trim().split("\n")]);
+assert.deepEqual(modeRuns, [
+  ["matrix.part == 'sage'", ["python3 sage-tests/run.py -v", "python3 sage-tests/run_calculus.py"]],
+  ["matrix.part == 'magma, matlab'", ["python3 magma-tests/run.py -v", "python3 matlab-tests/run.py -v"]],
+], "engine-modes: the four runs, each in one part");
+n++;
+ok(em.steps.filter((s) => "if" in s).length === 2, "engine-modes: every other step runs in both parts");
+
+// ---- modes: the .sage files in one part, the other groups in the other (test-ci-loops runs their loop)
+const md = ci.jobs.modes;
+ok(JSON.stringify(md.strategy) === '{"fail-fast":false,"matrix":{"part":["sage","magma, matlab, numeric, aux"]}}', "modes: the matrix is sage; magma, matlab, numeric, aux, none cancelling another");
+// (the commands that run, whole: a comment is none, and an argument, such as a filter of the files, counts)
+const commands = (run) => run.split("\n").map((l) => l.trim()).filter((l) => !l.startsWith("#") && /python3/.test(l)).map((l) => l.replace(/^group [\w-]+ (.*) \|\| rc=\$\?$/, "$1"));
+const groupRuns = md.steps.filter((s) => /-tests\/|bench\//.test(s.run ?? "")).map((s) => [s.if, commands(s.run)]);
+assert.deepEqual(groupRuns, [
+  ["matrix.part == 'sage'", ["python3 sage-tests/run.py -v"]],
+  ["matrix.part == 'magma, matlab, numeric, aux'", [
+    "python3 magma-tests/run.py -v", "python3 matlab-tests/run.py -v", 'python3 bench/mpmath/compare.py -j "$SAGEBRUSH_CPUS"', "python3 pypi-tests/run.py", "python3 sage-tests/run_calculus.py",
+  ]],
+], "modes: the six runs, each in one part");
+n++;
+ok(md.steps.filter((s) => "if" in s).length === 2, "modes: every other step runs in both parts");
+
 // ---- make test packs each part as a unit of its own: ci-local plans one run per part
 const plan = JSON.parse(execFileSync("python3", [join(root, "scripts/ci-local.py"), "--list-json"], { cwd: root, encoding: "utf8" }));
 const runs = Object.fromEntries(plan.jobs.map((j) => [j.name, j.runs]));
-ok(runs["engine-native"] === 3 && runs["engine-cpython"] === 2, `ci-local plans 3 runs of engine-native and 2 of engine-cpython (${runs["engine-native"]}, ${runs["engine-cpython"]})`);
+ok(runs["engine-native"] === 3 && runs["engine-cpython"] === 2 && runs["engine-modes"] === 2 && runs.modes === 2, `ci-local plans 3 runs of engine-native, 2 of engine-cpython, 2 of engine-modes and 2 of modes (${runs["engine-native"]}, ${runs["engine-cpython"]}, ${runs["engine-modes"]}, ${runs.modes})`);
 console.log(`engine parts: ${n} checks ok`);

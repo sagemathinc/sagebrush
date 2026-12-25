@@ -59,7 +59,7 @@ These define what Sagebrush is.
    number. The goal is to win on the large computations that research needs,
    not on toy sizes.
 5. **Proven, or labelled.** Every result says what it rests on: *proven*,
-   *conditional on GRH*, or *heuristic*.
+   *proven (ERH)*, or *heuristic*.
 6. **Familiar, checked interfaces.** Sage's and Magma's APIs are consistent,
    documented and known to mathematicians, so Sagebrush speaks both. The test
    suites check printed output byte for byte against Sage and Magma
@@ -96,10 +96,14 @@ by prime with point counts from `ap`. See
 
 **Class groups and units** (`engine/classgroup`, MIT/Apache, clean-room;
 see [its README](engine/classgroup/README.md) for the tables). Against
-PARI 2.17 on one core of an AMD EPYC 7B13. *Certified* is the default call:
-under GRH, with an analytic certificate. *Uncertified* is
-`certify=False`, conditional on GRH and a heuristic stopping rule like
-PARI's `quadclassunit`, which does not certify:
+PARI 2.17 on one core of an AMD EPYC 7B13. *Certified* uses the analytic
+proof by default (see [lib/_erh.py](lib/_erh.py)). By default Sage and
+Magma modes require a certificate and proofs of the primes used for the
+maximal order. Miller's test handles large factors under GRH. Its work
+allowance (`poly.work`) is unlimited by default.
+In Sage mode, `proof=True, unconditional=True` selects the independent
+class group certificate with the same maximal order checks. *Uncertified* uses `certify=False` and can depend on a
+heuristic stopping estimate, as in PARI's `quadclassunit`.
 
 - **Imaginary quadratic fields:** Jacobson's sieve.
   - Certified: faster than PARI from about 10^27, and 18-32x faster at
@@ -124,8 +128,9 @@ PARI's `quadclassunit`, which does not certify:
     |d| = 10^20 (6x at 10^32-10^36), quartics from about 10^33 (3.6x at
     10^41). Quintics and sextics are 5-122x slower at every size tested.
     Rerun: `sagebrush bench nf --large`.
-- **Integer algorithms:** factoring (Pollard rho, ECM and the quadratic sieve), the Hermite and
-  Smith normal forms, exact LLL, and complex roots to any precision.
+- **Integer algorithms:** factoring (Pollard rho, ECM and the quadratic sieve), discrete
+  logarithms modulo a prime (Pohlig-Hellman, with baby-step giant-step and Pollard rho), the
+  Hermite and Smith normal forms, exact LLL, and complex roots to any precision.
 
 **Exact linear algebra and polynomial arithmetic** (`engine/arith`,
 MIT/Apache, clean-room; the layer FLINT provides for Sage; see
@@ -229,9 +234,10 @@ modes `w` and `a` and binary `wb` and `ab`, with a `str` path. Any other
 unclosed file is written when a notebook cell or the program ends. That
 includes one released by `del`, by rebinding or by a function's return, and a
 write inside a larger expression, such as `print(open(f, "w").write(s))`, or
-in a lambda. Opening the same path again doesn't write it first, as CPython
-doesn't. A held file writes its whole contents when flushed, not from its
-position. At an `open(f, m).write(s)` statement, a write error such as a full
+in a lambda. Before a file is opened to read, update or append, its unclosed writers show
+what they hold, so `json.dump(x, open(p, "w"))` then `json.load(open(p))`
+reads `x` back, as in CPython. A file still held shows too, where CPython's
+buffer would hold a small write back (design/python-deviations.md). At an `open(f, m).write(s)` statement, a write error such as a full
 disk raises there, where CPython's small buffered write reports it only when
 the file is finalized. pyjs writes UTF-8 with `"\n"` newlines, CPython's
 POSIX defaults.
@@ -242,9 +248,12 @@ POSIX defaults.
   from other sites, and counting use do send data or make requests: see
   [What leaves this browser](https://sagebrush.space/docs/storage#leaves) and
   [web/README.md](web/README.md).
-- **Command line:** `npx sagebrush` (Node 22 or newer), or one self-contained
-  executable for Linux, macOS or Windows from the [releases
-  page](https://github.com/sagemathinc/sagebrush/releases); with Python,
+- **Command line:** one self-contained executable, no Node or Python needed
+  (Linux and macOS: `curl -fsSL https://get.sagebrush.space/install.sh | sh`,
+  which checks it against the release's SHA256SUMS and installs it in
+  `~/.local/bin`; Windows: the .zip on the [releases
+  page](https://github.com/sagemathinc/sagebrush/releases)), or `npx sagebrush`
+  (Node 22 or newer). On a GPU pod, the installer first; with Python,
   `pip install sagebrush`.
 - **Sage mode** (`--sage`): Sage's preparser (`src/sagepre.ts`): `2^3 == 8`,
   `2/3` is an exact rational, `[1..10]`, `[1,3..99]`, `(1..)`, `1.5` prints
@@ -636,7 +645,7 @@ fn main() -> Result<(), String> {
     // 2^128 + 1 = 59649589127497217 * 5704689200685129054721 (the quadratic sieve)
     let n: BigInt = (BigInt::from(1) << 128u32) + 1;
     println!("{:?}", sagebrush_classgroup::api::factor_integer(&n)?);
-    // Q[x]/(x^3 - 11): h = 2, R = 5.5872066260609077619 (assuming GRH: see k.certified)
+    // Q[x]/(x^3 - 11): h = 2, R = 5.5872066260609077619 (see k.certified and k.assumed_primes)
     let k = sagebrush_classgroup::api::bnf(&z(&[-11, 0, 0, 1]))?;
     println!("h = {}, cyc = {:?}, R = {}", k.h, k.cyc, k.regulator);
     // a_p of 11a1 for p <= 30 (None at the bad prime 11)
@@ -851,7 +860,7 @@ listing every component with its license text, generated by
 | npm `sagebrush`, the standalone executables | the above Rust crates and Cremona data; CPython's parser and some standard-library modules (**PSF License**); code following NumPy (BSD-3-Clause), Arm Optimized Routines (MIT), fdlibm; the notebook page's JavaScript (xterm.js, KaTeX, marked, patchflow and its dependencies: MIT, Apache-2.0, Blue Oak); **KaTeX's fonts (SIL Open Font License 1.1)** | `packages/sagebrush/THIRD-PARTY-NOTICES.txt`; the executables print everything with `sagebrush --licenses` |
 | npm `sagebrush-web` | the Rust crates; CPython's parser (PSF License) | `cdn/THIRD-PARTY-NOTICES.txt` |
 | The web site, sagebrush.space | the same as npm `sagebrush` | [/THIRD-PARTY-NOTICES.txt](https://sagebrush.space/THIRD-PARTY-NOTICES.txt), linked as "Licenses" in the page footer |
-| The desktop app | the web site's contents, plus its native code: Tauri, Wry, Tao and about 400 Rust crates, five of them under the **Mozilla Public License 2.0** (cssparser, cssparser-macros, dtoa-short, option-ext, selectors; used unmodified, source on crates.io). On macOS (Apple silicon) and Linux (x64) the app also contains Node.js, with Node's own license beside its engine (`NODE-LICENSE.txt`); Node.js is not listed in the notices. The Linux **AppImage** also bundles shared libraries of the system it was built on (GTK, WebKitGTK and others, mostly **LGPL**), which are dynamically linked and replaceable; they are not listed in the notices. GTK's TIFF image loader, with libtiff and the GPL-licensed libjbig it brings, is removed from the AppImage (`app/strip-appimage.sh`; the build fails if anything still needs them). On Windows and macOS the app uses the operating system's web view. | `THIRD-PARTY-NOTICES.txt` and `THIRD-PARTY-NOTICES-native.txt` in the app (`app/` in the repository) |
+| The desktop app | the web site's contents, plus its native code: Tauri, Wry, Tao and about 400 Rust crates, five of them under the **Mozilla Public License 2.0** (cssparser, cssparser-macros, dtoa-short, option-ext, selectors; used unmodified, source on crates.io). On macOS (Apple silicon) and Linux (x64) the app also contains Node.js, with Node's own license beside its engine (`NODE-LICENSE.txt`); Node.js is not listed in the notices. The Linux **AppImage** also bundles shared libraries of the system it was built on (GTK, WebKitGTK and others, mostly **LGPL**), which are dynamically linked and replaceable; they are not listed in the notices. GTK's TIFF image loader, with libtiff and the GPL-licensed libjbig it brings, is removed from the AppImage (`app/strip-appimage.sh`; the build fails if anything still needs them). The AppImage starts with the AppImage project's runtime, [type2-runtime](https://github.com/AppImage/type2-runtime/tree/20251108) 20251108 (MIT), used unmodified; it is one static program with musl, squashfuse, zstd, zlib and mimalloc (permissive licenses) and libfuse (**LGPL-2.1**) inside. It isn't in the notices; its own `--appimage-help` lists its licenses. On Windows and macOS the app uses the operating system's web view. | `THIRD-PARTY-NOTICES.txt` and `THIRD-PARTY-NOTICES-native.txt` in the app (`app/` in the repository) |
 
 So: everything except the desktop app is permissively licensed throughout
 (MIT, Apache-2.0, BSD-style, PSF, OFL for the fonts, Artistic-2.0 for the
@@ -866,3 +875,7 @@ submitted for inclusion in Sagebrush, as defined in the Apache-2.0 license,
 is dual licensed as above, without any additional terms or conditions.
 This doesn't apply to `web/cloud/`: changes to it are accepted only from SageMath, Inc. See
 [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Trademarks
+
+Sagebrush is an independent project, and its language modes are independent implementations. It is not affiliated with, sponsored by or endorsed by The MathWorks, Inc., Wolfram Research, Inc., the Python Software Foundation, the Computational Algebra Group at the University of Sydney (Magma) or the R Foundation. MATLAB is a registered trademark of The MathWorks, Inc.; Mathematica is a registered trademark of Wolfram Research, Inc.; Python is a registered trademark of the Python Software Foundation. Other product names may be trademarks of their respective owners.

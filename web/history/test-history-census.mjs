@@ -17,7 +17,7 @@ writeFileSync(fixture, 'export const f = (w) => inTx(w.ws, "entries", "readwrite
 const bad = run("--extra", fixture);
 if (bad.status === 0 || !bad.stderr.includes("UNMAPPED") || !bad.stderr.includes("new-writer.ts")) fails.push("control: a fixture with a new readwrite site on entries didn't fail the census: " + (bad.stderr || bad.stdout).slice(0, 2000));
 rmSync(dir, { recursive: true, force: true });
-// (Z1, Z2, daybreak2: tokens.ts is a leaf, imported only by the source writers; the guard, its harness and the census
+// (Z1, Z2, the hardening review: tokens.ts is a leaf, imported only by the source writers; the guard, its harness and the census
 // are imported by no app file (tests only), so none can reach the built output)
 import { readdirSync, readFileSync, statSync } from "node:fs";
 const web = join(here, ".."), APP_IMPORTERS = new Set(["workspace/api.ts", "workspace/sync-fetch.ts", "workspace/sync-replay.ts", "notebook/stores.js"]);

@@ -1,0 +1,52 @@
+[
+  {
+    "rule": "B1590 hash, B1320 equal real and complex elements share a set entry",
+    "ref": "Design \u00a76 and lib/_sage_real.py ComplexNumberMP.__hash__",
+    "expr": "len\\(\\{(?:.*ComplexField.*|.*CC\\(.*)\\}\\)",
+    "sage": "2 \\| equal \\| <class 'int'>",
+    "brush": "1 \\| equal \\| Integer Ring"
+  },
+  {
+    "rule": "B1901 arccosh continuation at half integers",
+    "ref": "lib/_sage_expr.py arccosh",
+    "expr": "arccosh\\(-?1/2\\)\\.n\\(\\)",
+    "sage": "NaN.*",
+    "brush": "(?:1\\.04719755119660|2\\.09439510239320)\\*I .*"
+  },
+  {
+    "rule": "B1901 arccosh just above one",
+    "ref": "lib/_sage_expr.py arccosh",
+    "expr": "arccosh\\(1 *\\+ *2\\^-53\\)\\.n\\(\\)",
+    "sage": "0\\.0+ .*",
+    "brush": "1\\.49011611938477e-8 .*"
+  },
+  {
+    "rule": "B1901 arctanh keeps the tiny real part",
+    "ref": "lib/_sage_expr.py arctanh",
+    "expr": "arctanh\\(2\\^1024\\)\\.n\\(\\)",
+    "sage": "1\\.57079632679490\\*I .*",
+    "brush": "5\\.56268464626800e-309 .*"
+  },
+  {
+    "rule": "B1903 binary extension list entries reduced mod two",
+    "ref": "lib/_sage_ff.py GF",
+    "expr": "GF\\(2\\^16, *['\"]b['\"]\\)\\(\\[2\\]\\)",
+    "sage": "b \\| Finite Field .*",
+    "brush": "0 \\| Finite Field .*"
+  },
+  {
+    "rule": "9814 exact rational floor and ceil",
+    "ref": "lib/sage_all.py Rational",
+    "expr": "math\\.(floor|ceil)\\(QQ\\(2\\^53 *\\+ *1\\)\\)",
+    "sage": "9007199254740992 .*",
+    "brush": "9007199254740993 .*"
+  },
+  {
+    "rule": "40-bit comparison",
+    "ref": "Design \u00a76. No exact row specified. Do not suppress unrelated comparisons."
+  },
+  {
+    "rule": "Tiny-binomial roots",
+    "ref": "Design \u00a76. No exact row specified. Do not suppress unrelated root differences."
+  }
+]

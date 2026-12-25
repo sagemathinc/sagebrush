@@ -93,6 +93,10 @@ def _signature_fromstr(cls, obj, s, skip_bound_arg=True):
             return {"None": None, "True": True, "False": False}[text]
         if len(text) >= 2 and text[0] == text[-1] and text[0] in "'\"" and "\\" not in text and text[0] not in text[1:-1]:
             return text[1:-1]
+        # (a bytes literal without escapes, b'', as _blake2.blake2b's data default)
+        if text[:1] in ("b", "B") and len(text) >= 3 and text[1] == text[-1] and text[1] in "'\"" \
+                and "\\" not in text and text[1] not in text[2:-1] and text.isascii():
+            return text[2:-1].encode("ascii")
         try:
             return int(text)
         except ValueError:
@@ -444,11 +448,31 @@ def isroutine(object):
 
 def isabstract(object):
     """Return true if the object is an abstract base class (ABC)."""
-    # (Sagebrush's: a class is abstract when its __abstractmethods__ is not empty, which is what CPython's
-    # TPFLAGS_IS_ABSTRACT records; Sagebrush's types have no __flags__)
+    # (Sagebrush's types have no __flags__: TPFLAGS_IS_ABSTRACT is the truth the class's own __abstractmethods__
+    # had when assigned, which _pyjs_types.is_abstract reads, never inherited; then CPython's own fallback)
     if not isinstance(object, type):
         return False
-    return bool(getattr(object, '__abstractmethods__', None))
+    from _pyjs_types import is_abstract
+    if is_abstract(object):
+        return True
+    import abc
+    if not issubclass(type(object), abc.ABCMeta):
+        return False
+    if hasattr(object, '__abstractmethods__'):
+        # It looks like ABCMeta.__new__ has finished running;
+        # TPFLAGS_IS_ABSTRACT should have been accurate.
+        return False
+    # It looks like ABCMeta.__new__ has not finished running yet; we're
+    # probably in __init_subclass__. We'll look for abstractmethods manually.
+    for name, value in object.__dict__.items():
+        if getattr(value, "__isabstractmethod__", False):
+            return True
+    for base in object.__bases__:
+        for name in getattr(base, "__abstractmethods__", ()):
+            value = getattr(object, name, None)
+            if getattr(value, "__isabstractmethod__", False):
+                return True
+    return False
 
 def _getmembers(object, predicate, getter):
     results = []

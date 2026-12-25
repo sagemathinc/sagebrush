@@ -1,0 +1,851 @@
+Finite Field of size 2
+V | Vector space of dimension 3 over Finite Field of size 2
+V.basis, gens, dimensions | ([(1, 0, 0), (0, 1, 0), (0, 0, 1)], ((1, 0, 0), (0, 1, 0), (0, 0, 1)), 3, 3, 3, 3, 8, 8)
+V.basis_matrix, echelonized | ([1 0 0] / [0 1 0] / [0 0 1], [1 0 0] / [0 1 0] / [0 0 1], True)
+V.is_full, is_ambient | (True, True, True)
+V(0), zero | ((0, 0, 0), (0, 0, 0), True, True, True)
+V elements | ((0, 0, 0), (1, 1, 1), (0, 0, 1), [(0, 0, 0), (1, 0, 0), (0, 1, 0)], [(0, 0, 0), (1, 0, 0), (0, 1, 0), (1, 1, 0)])
+V([1, 0, 0]) | ((1, 0, 0), True)
+[1, 0, 0] in V | (False, False, True)
+V.coordinates([1, 0, 0]) | ([1, 0, 0], (1, 0, 0))
+V([0, 1, 1]) | ((0, 1, 1), True)
+[0, 1, 1] in V | (False, False, True)
+V.coordinates([0, 1, 1]) | ([0, 1, 1], (0, 1, 1))
+V([1, 1, 0]) | ((1, 1, 0), True)
+[1, 1, 0] in V | (False, False, True)
+V.coordinates([1, 1, 0]) | ([1, 1, 0], (1, 1, 0))
+V, V | (True, False, True, True, False, True, False)
+V & V | [1 0 0] / [0 1 0] / [0 0 1]
+V + V | Vector space of degree 3 and dimension 3 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+V, 0 | (False, True, False, False, False, True, True)
+V & 0 | []
+V + 0 | Vector space of degree 3 and dimension 3 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+V, L | (False, True, False, False, False, True, True)
+V & L | [1 1 0]
+V + L | Vector space of degree 3 and dimension 3 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+V, P | (False, True, False, False, False, True, True)
+V & P | [1 0 0] / [0 1 1]
+V + P | Vector space of degree 3 and dimension 3 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+V, Q | (False, True, False, False, False, True, True)
+V & Q | [0 1 0] / [0 0 1]
+V + Q | Vector space of degree 3 and dimension 3 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+V, all | (True, False, True, True, False, True, False)
+V & all | [1 0 0] / [0 1 0] / [0 0 1]
+V + all | Vector space of degree 3 and dimension 3 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+V, S | (False, True, False, False, False, True, True)
+V & S | [1 0 0] / [0 1 1]
+V + S | Vector space of degree 3 and dimension 3 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+0 | Vector space of degree 3 and dimension 0 over Finite Field of size 2 / Basis matrix: / []
+0.basis, gens, dimensions | ([], (), 0, 0, 0, 3, 1, 1)
+0.basis_matrix, echelonized | ([], [], True)
+0.is_full, is_ambient | (False, False, True)
+0(0), zero | ((0, 0, 0), (0, 0, 0), True, True, True)
+0 elements | ((0, 0, 0), (0, 0, 0), (0, 0, 0), [(0, 0, 0)], [(0, 0, 0)])
+0([1, 0, 0]) | ERR TypeError | element [1, 0, 0] is not in free module
+[1, 0, 0] in 0 | (False, False, False)
+0.coordinates([1, 0, 0]) | ERR ArithmeticError | vector is not in free module
+0([0, 1, 1]) | ERR TypeError | element [0, 1, 1] is not in free module
+[0, 1, 1] in 0 | (False, False, False)
+0.coordinates([0, 1, 1]) | ERR ArithmeticError | vector is not in free module
+0([1, 1, 0]) | ERR TypeError | element [1, 1, 0] is not in free module
+[1, 1, 0] in 0 | (False, False, False)
+0.coordinates([1, 1, 0]) | ERR ArithmeticError | vector is not in free module
+0, V | (False, True, True, True, True, False, False)
+0 & V | []
+0 + V | Vector space of degree 3 and dimension 3 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+0, 0 | (True, False, True, True, False, True, False)
+0 & 0 | []
+0 + 0 | Vector space of degree 3 and dimension 0 over Finite Field of size 2 / Basis matrix: / []
+0, L | (False, True, True, True, True, False, False)
+0 & L | []
+0 + L | Vector space of degree 3 and dimension 1 over Finite Field of size 2 / Basis matrix: / [1 1 0]
+0, P | (False, True, True, True, True, False, False)
+0 & P | []
+0 + P | Vector space of degree 3 and dimension 2 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 1]
+0, Q | (False, True, True, True, True, False, False)
+0 & Q | []
+0 + Q | Vector space of degree 3 and dimension 2 over Finite Field of size 2 / Basis matrix: / [0 1 0] / [0 0 1]
+0, all | (False, True, True, True, True, False, False)
+0 & all | []
+0 + all | Vector space of degree 3 and dimension 3 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+0, S | (False, True, True, True, True, False, False)
+0 & S | []
+0 + S | Vector space of degree 3 and dimension 2 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 1]
+L | Vector space of degree 3 and dimension 1 over Finite Field of size 2 / Basis matrix: / [1 1 0]
+L.basis, gens, dimensions | ([(1, 1, 0)], ((1, 1, 0),), 1, 1, 1, 3, 2, 2)
+L.basis_matrix, echelonized | ([1 1 0], [1 1 0], True)
+L.is_full, is_ambient | (False, False, True)
+L(0), zero | ((0, 0, 0), (0, 0, 0), True, True, True)
+L elements | ((0, 0, 0), (1, 1, 0), (1, 1, 0), [(0, 0, 0), (1, 1, 0)], [(0, 0, 0), (1, 1, 0)])
+L([1, 0, 0]) | ERR TypeError | element [1, 0, 0] is not in free module
+[1, 0, 0] in L | (False, False, False)
+L.coordinates([1, 0, 0]) | ERR ArithmeticError | vector is not in free module
+L([0, 1, 1]) | ERR TypeError | element [0, 1, 1] is not in free module
+[0, 1, 1] in L | (False, False, False)
+L.coordinates([0, 1, 1]) | ERR ArithmeticError | vector is not in free module
+L([1, 1, 0]) | ((1, 1, 0), True)
+[1, 1, 0] in L | (False, False, True)
+L.coordinates([1, 1, 0]) | ([1], (1))
+L, V | (False, True, True, True, True, False, False)
+L & V | [1 1 0]
+L + V | Vector space of degree 3 and dimension 3 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+L, 0 | (False, True, False, False, False, True, True)
+L & 0 | []
+L + 0 | Vector space of degree 3 and dimension 1 over Finite Field of size 2 / Basis matrix: / [1 1 0]
+L, L | (True, False, True, True, False, True, False)
+L & L | [1 1 0]
+L + L | Vector space of degree 3 and dimension 1 over Finite Field of size 2 / Basis matrix: / [1 1 0]
+L, P | (False, True, False, False, False, False, False)
+L & P | []
+L + P | Vector space of degree 3 and dimension 3 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+L, Q | (False, True, False, False, False, False, False)
+L & Q | []
+L + Q | Vector space of degree 3 and dimension 3 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+L, all | (False, True, True, True, True, False, False)
+L & all | [1 1 0]
+L + all | Vector space of degree 3 and dimension 3 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+L, S | (False, True, False, False, False, False, False)
+L & S | []
+L + S | Vector space of degree 3 and dimension 3 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+P | Vector space of degree 3 and dimension 2 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 1]
+P.basis, gens, dimensions | ([(1, 0, 0), (0, 1, 1)], ((1, 0, 0), (0, 1, 1)), 2, 2, 2, 3, 4, 4)
+P.basis_matrix, echelonized | ([1 0 0] / [0 1 1], [1 0 0] / [0 1 1], True)
+P.is_full, is_ambient | (False, False, True)
+P(0), zero | ((0, 0, 0), (0, 0, 0), True, True, True)
+P elements | ((0, 0, 0), (1, 1, 1), (0, 1, 1), [(0, 0, 0), (1, 0, 0), (0, 1, 1)], [(0, 0, 0), (1, 0, 0), (0, 1, 1), (1, 1, 1)])
+P([1, 0, 0]) | ((1, 0, 0), True)
+[1, 0, 0] in P | (False, False, True)
+P.coordinates([1, 0, 0]) | ([1, 0], (1, 0))
+P([0, 1, 1]) | ((0, 1, 1), True)
+[0, 1, 1] in P | (False, False, True)
+P.coordinates([0, 1, 1]) | ([0, 1], (0, 1))
+P([1, 1, 0]) | ERR TypeError | element [1, 1, 0] is not in free module
+[1, 1, 0] in P | (False, False, False)
+P.coordinates([1, 1, 0]) | ERR ArithmeticError | vector is not in free module
+P, V | (False, True, True, True, True, False, False)
+P & V | [1 0 0] / [0 1 1]
+P + V | Vector space of degree 3 and dimension 3 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+P, 0 | (False, True, False, False, False, True, True)
+P & 0 | []
+P + 0 | Vector space of degree 3 and dimension 2 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 1]
+P, L | (False, True, False, False, False, False, False)
+P & L | []
+P + L | Vector space of degree 3 and dimension 3 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+P, P | (True, False, True, True, False, True, False)
+P & P | [1 0 0] / [0 1 1]
+P + P | Vector space of degree 3 and dimension 2 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 1]
+P, Q | (False, True, False, False, False, False, False)
+P & Q | [0 1 1]
+P + Q | Vector space of degree 3 and dimension 3 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+P, all | (False, True, True, True, True, False, False)
+P & all | [1 0 0] / [0 1 1]
+P + all | Vector space of degree 3 and dimension 3 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+P, S | (True, False, True, True, False, True, False)
+P & S | [1 0 0] / [0 1 1]
+P + S | Vector space of degree 3 and dimension 2 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 1]
+Q | Vector space of degree 3 and dimension 2 over Finite Field of size 2 / Basis matrix: / [0 1 0] / [0 0 1]
+Q.basis, gens, dimensions | ([(0, 1, 0), (0, 0, 1)], ((0, 1, 0), (0, 0, 1)), 2, 2, 2, 3, 4, 4)
+Q.basis_matrix, echelonized | ([0 1 0] / [0 0 1], [0 1 0] / [0 0 1], True)
+Q.is_full, is_ambient | (False, False, True)
+Q(0), zero | ((0, 0, 0), (0, 0, 0), True, True, True)
+Q elements | ((0, 0, 0), (0, 1, 1), (0, 0, 1), [(0, 0, 0), (0, 1, 0), (0, 0, 1)], [(0, 0, 0), (0, 1, 0), (0, 0, 1), (0, 1, 1)])
+Q([1, 0, 0]) | ERR TypeError | element [1, 0, 0] is not in free module
+[1, 0, 0] in Q | (False, False, False)
+Q.coordinates([1, 0, 0]) | ERR ArithmeticError | vector is not in free module
+Q([0, 1, 1]) | ((0, 1, 1), True)
+[0, 1, 1] in Q | (False, False, True)
+Q.coordinates([0, 1, 1]) | ([1, 1], (1, 1))
+Q([1, 1, 0]) | ERR TypeError | element [1, 1, 0] is not in free module
+[1, 1, 0] in Q | (False, False, False)
+Q.coordinates([1, 1, 0]) | ERR ArithmeticError | vector is not in free module
+Q, V | (False, True, True, True, True, False, False)
+Q & V | [0 1 0] / [0 0 1]
+Q + V | Vector space of degree 3 and dimension 3 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+Q, 0 | (False, True, False, False, False, True, True)
+Q & 0 | []
+Q + 0 | Vector space of degree 3 and dimension 2 over Finite Field of size 2 / Basis matrix: / [0 1 0] / [0 0 1]
+Q, L | (False, True, False, False, False, False, False)
+Q & L | []
+Q + L | Vector space of degree 3 and dimension 3 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+Q, P | (False, True, False, False, False, False, False)
+Q & P | [0 1 1]
+Q + P | Vector space of degree 3 and dimension 3 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+Q, Q | (True, False, True, True, False, True, False)
+Q & Q | [0 1 0] / [0 0 1]
+Q + Q | Vector space of degree 3 and dimension 2 over Finite Field of size 2 / Basis matrix: / [0 1 0] / [0 0 1]
+Q, all | (False, True, True, True, True, False, False)
+Q & all | [0 1 0] / [0 0 1]
+Q + all | Vector space of degree 3 and dimension 3 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+Q, S | (False, True, False, False, False, False, False)
+Q & S | [0 1 1]
+Q + S | Vector space of degree 3 and dimension 3 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+all | Vector space of degree 3 and dimension 3 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+all.basis, gens, dimensions | ([(1, 0, 0), (0, 1, 0), (0, 0, 1)], ((1, 0, 0), (0, 1, 0), (0, 0, 1)), 3, 3, 3, 3, 8, 8)
+all.basis_matrix, echelonized | ([1 0 0] / [0 1 0] / [0 0 1], [1 0 0] / [0 1 0] / [0 0 1], True)
+all.is_full, is_ambient | (True, False, True)
+all(0), zero | ((0, 0, 0), (0, 0, 0), True, True, True)
+all elements | ((0, 0, 0), (1, 1, 1), (0, 0, 1), [(0, 0, 0), (1, 0, 0), (0, 1, 0)], [(0, 0, 0), (1, 0, 0), (0, 1, 0), (1, 1, 0)])
+all([1, 0, 0]) | ((1, 0, 0), True)
+[1, 0, 0] in all | (False, False, True)
+all.coordinates([1, 0, 0]) | ([1, 0, 0], (1, 0, 0))
+all([0, 1, 1]) | ((0, 1, 1), True)
+[0, 1, 1] in all | (False, False, True)
+all.coordinates([0, 1, 1]) | ([0, 1, 1], (0, 1, 1))
+all([1, 1, 0]) | ((1, 1, 0), True)
+[1, 1, 0] in all | (False, False, True)
+all.coordinates([1, 1, 0]) | ([1, 1, 0], (1, 1, 0))
+all, V | (True, False, True, True, False, True, False)
+all & V | [1 0 0] / [0 1 0] / [0 0 1]
+all + V | Vector space of degree 3 and dimension 3 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+all, 0 | (False, True, False, False, False, True, True)
+all & 0 | []
+all + 0 | Vector space of degree 3 and dimension 3 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+all, L | (False, True, False, False, False, True, True)
+all & L | [1 1 0]
+all + L | Vector space of degree 3 and dimension 3 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+all, P | (False, True, False, False, False, True, True)
+all & P | [1 0 0] / [0 1 1]
+all + P | Vector space of degree 3 and dimension 3 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+all, Q | (False, True, False, False, False, True, True)
+all & Q | [0 1 0] / [0 0 1]
+all + Q | Vector space of degree 3 and dimension 3 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+all, all | (True, False, True, True, False, True, False)
+all & all | [1 0 0] / [0 1 0] / [0 0 1]
+all + all | Vector space of degree 3 and dimension 3 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+all, S | (False, True, False, False, False, True, True)
+all & S | [1 0 0] / [0 1 1]
+all + S | Vector space of degree 3 and dimension 3 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+S | Vector space of degree 3 and dimension 2 over Finite Field of size 2 / User basis matrix: / [1 0 0] / [1 1 1]
+S.basis, gens, dimensions | ([(1, 0, 0), (1, 1, 1)], ((1, 0, 0), (1, 1, 1)), 2, 2, 2, 3, 4, 4)
+S.basis_matrix, echelonized | ([1 0 0] / [1 1 1], [1 0 0] / [0 1 1], True)
+S.is_full, is_ambient | (False, False, True)
+S(0), zero | ((0, 0, 0), (0, 0, 0), True, True, True)
+S elements | ((0, 0, 0), (0, 1, 1), (1, 1, 1), [(0, 0, 0), (1, 0, 0), (1, 1, 1)], [(0, 0, 0), (1, 0, 0), (1, 1, 1), (0, 1, 1)])
+S([1, 0, 0]) | ((1, 0, 0), True)
+[1, 0, 0] in S | (False, False, True)
+S.coordinates([1, 0, 0]) | ([1, 0], (1, 0))
+S([0, 1, 1]) | ((0, 1, 1), True)
+[0, 1, 1] in S | (False, False, True)
+S.coordinates([0, 1, 1]) | ([1, 1], (1, 1))
+S([1, 1, 0]) | ERR TypeError | element [1, 1, 0] is not in free module
+[1, 1, 0] in S | (False, False, False)
+S.coordinates([1, 1, 0]) | ERR ArithmeticError | vector is not in free module
+S, V | (False, True, True, True, True, False, False)
+S & V | [1 0 0] / [0 1 1]
+S + V | Vector space of degree 3 and dimension 3 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+S, 0 | (False, True, False, False, False, True, True)
+S & 0 | []
+S + 0 | Vector space of degree 3 and dimension 2 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 1]
+S, L | (False, True, False, False, False, False, False)
+S & L | []
+S + L | Vector space of degree 3 and dimension 3 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+S, P | (True, False, True, True, False, True, False)
+S & P | [1 0 0] / [0 1 1]
+S + P | Vector space of degree 3 and dimension 2 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 1]
+S, Q | (False, True, False, False, False, False, False)
+S & Q | [0 1 1]
+S + Q | Vector space of degree 3 and dimension 3 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+S, all | (False, True, True, True, True, False, False)
+S & all | [1 0 0] / [0 1 1]
+S + all | Vector space of degree 3 and dimension 3 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+S, S | (True, False, True, True, False, True, False)
+S & S | [1 0 0] / [0 1 1]
+S + S | Vector space of degree 3 and dimension 2 over Finite Field of size 2 / Basis matrix: / [1 0 0] / [0 1 1]
+0 in | (True, True, False, False, False, False)
+Finite Field of size 5
+V | Vector space of dimension 3 over Finite Field of size 5
+V.basis, gens, dimensions | ([(1, 0, 0), (0, 1, 0), (0, 0, 1)], ((1, 0, 0), (0, 1, 0), (0, 0, 1)), 3, 3, 3, 3, 125, 125)
+V.basis_matrix, echelonized | ([1 0 0] / [0 1 0] / [0 0 1], [1 0 0] / [0 1 0] / [0 0 1], True)
+V.is_full, is_ambient | (True, True, True)
+V(0), zero | ((0, 0, 0), (0, 0, 0), True, True, True)
+V elements | ((0, 0, 0), (4, 4, 4), (2, 2, 2), [(0, 0, 0), (1, 0, 0), (2, 0, 0)], [(0, 0, 0), (1, 0, 0), (2, 0, 0), (3, 0, 0)])
+V([1, 0, 0]) | ((1, 0, 0), True)
+[1, 0, 0] in V | (False, False, True)
+V.coordinates([1, 0, 0]) | ([1, 0, 0], (1, 0, 0))
+V([0, 2, 2]) | ((0, 2, 2), True)
+[0, 2, 2] in V | (False, False, True)
+V.coordinates([0, 2, 2]) | ([0, 2, 2], (0, 2, 2))
+V([1, 2, 0]) | ((1, 2, 0), True)
+[1, 2, 0] in V | (False, False, True)
+V.coordinates([1, 2, 0]) | ([1, 2, 0], (1, 2, 0))
+V, V | (True, False, True, True, False, True, False)
+V & V | [1 0 0] / [0 1 0] / [0 0 1]
+V + V | Vector space of degree 3 and dimension 3 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+V, 0 | (False, True, False, False, False, True, True)
+V & 0 | []
+V + 0 | Vector space of degree 3 and dimension 3 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+V, L | (False, True, False, False, False, True, True)
+V & L | [1 2 0]
+V + L | Vector space of degree 3 and dimension 3 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+V, P | (False, True, False, False, False, True, True)
+V & P | [1 0 0] / [0 1 1]
+V + P | Vector space of degree 3 and dimension 3 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+V, Q | (False, True, False, False, False, True, True)
+V & Q | [0 1 0] / [0 0 1]
+V + Q | Vector space of degree 3 and dimension 3 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+V, all | (True, False, True, True, False, True, False)
+V & all | [1 0 0] / [0 1 0] / [0 0 1]
+V + all | Vector space of degree 3 and dimension 3 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+V, S | (False, True, False, False, False, True, True)
+V & S | [1 0 0] / [0 1 1]
+V + S | Vector space of degree 3 and dimension 3 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+0 | Vector space of degree 3 and dimension 0 over Finite Field of size 5 / Basis matrix: / []
+0.basis, gens, dimensions | ([], (), 0, 0, 0, 3, 1, 1)
+0.basis_matrix, echelonized | ([], [], True)
+0.is_full, is_ambient | (False, False, True)
+0(0), zero | ((0, 0, 0), (0, 0, 0), True, True, True)
+0 elements | ((0, 0, 0), (0, 0, 0), (0, 0, 0), [(0, 0, 0)], [(0, 0, 0)])
+0([1, 0, 0]) | ERR TypeError | element [1, 0, 0] is not in free module
+[1, 0, 0] in 0 | (False, False, False)
+0.coordinates([1, 0, 0]) | ERR ArithmeticError | vector is not in free module
+0([0, 2, 2]) | ERR TypeError | element [0, 2, 2] is not in free module
+[0, 2, 2] in 0 | (False, False, False)
+0.coordinates([0, 2, 2]) | ERR ArithmeticError | vector is not in free module
+0([1, 2, 0]) | ERR TypeError | element [1, 2, 0] is not in free module
+[1, 2, 0] in 0 | (False, False, False)
+0.coordinates([1, 2, 0]) | ERR ArithmeticError | vector is not in free module
+0, V | (False, True, True, True, True, False, False)
+0 & V | []
+0 + V | Vector space of degree 3 and dimension 3 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+0, 0 | (True, False, True, True, False, True, False)
+0 & 0 | []
+0 + 0 | Vector space of degree 3 and dimension 0 over Finite Field of size 5 / Basis matrix: / []
+0, L | (False, True, True, True, True, False, False)
+0 & L | []
+0 + L | Vector space of degree 3 and dimension 1 over Finite Field of size 5 / Basis matrix: / [1 2 0]
+0, P | (False, True, True, True, True, False, False)
+0 & P | []
+0 + P | Vector space of degree 3 and dimension 2 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 1]
+0, Q | (False, True, True, True, True, False, False)
+0 & Q | []
+0 + Q | Vector space of degree 3 and dimension 2 over Finite Field of size 5 / Basis matrix: / [0 1 0] / [0 0 1]
+0, all | (False, True, True, True, True, False, False)
+0 & all | []
+0 + all | Vector space of degree 3 and dimension 3 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+0, S | (False, True, True, True, True, False, False)
+0 & S | []
+0 + S | Vector space of degree 3 and dimension 2 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 1]
+L | Vector space of degree 3 and dimension 1 over Finite Field of size 5 / Basis matrix: / [1 2 0]
+L.basis, gens, dimensions | ([(1, 2, 0)], ((1, 2, 0),), 1, 1, 1, 3, 5, 5)
+L.basis_matrix, echelonized | ([1 2 0], [1 2 0], True)
+L.is_full, is_ambient | (False, False, True)
+L(0), zero | ((0, 0, 0), (0, 0, 0), True, True, True)
+L elements | ((0, 0, 0), (4, 3, 0), (2, 4, 0), [(0, 0, 0), (1, 2, 0), (2, 4, 0)], [(0, 0, 0), (1, 2, 0), (2, 4, 0), (3, 1, 0)])
+L([1, 0, 0]) | ERR TypeError | element [1, 0, 0] is not in free module
+[1, 0, 0] in L | (False, False, False)
+L.coordinates([1, 0, 0]) | ERR ArithmeticError | vector is not in free module
+L([0, 2, 2]) | ERR TypeError | element [0, 2, 2] is not in free module
+[0, 2, 2] in L | (False, False, False)
+L.coordinates([0, 2, 2]) | ERR ArithmeticError | vector is not in free module
+L([1, 2, 0]) | ((1, 2, 0), True)
+[1, 2, 0] in L | (False, False, True)
+L.coordinates([1, 2, 0]) | ([1], (1))
+L, V | (False, True, True, True, True, False, False)
+L & V | [1 2 0]
+L + V | Vector space of degree 3 and dimension 3 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+L, 0 | (False, True, False, False, False, True, True)
+L & 0 | []
+L + 0 | Vector space of degree 3 and dimension 1 over Finite Field of size 5 / Basis matrix: / [1 2 0]
+L, L | (True, False, True, True, False, True, False)
+L & L | [1 2 0]
+L + L | Vector space of degree 3 and dimension 1 over Finite Field of size 5 / Basis matrix: / [1 2 0]
+L, P | (False, True, False, False, False, False, False)
+L & P | []
+L + P | Vector space of degree 3 and dimension 3 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+L, Q | (False, True, False, False, False, False, False)
+L & Q | []
+L + Q | Vector space of degree 3 and dimension 3 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+L, all | (False, True, True, True, True, False, False)
+L & all | [1 2 0]
+L + all | Vector space of degree 3 and dimension 3 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+L, S | (False, True, False, False, False, False, False)
+L & S | []
+L + S | Vector space of degree 3 and dimension 3 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+P | Vector space of degree 3 and dimension 2 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 1]
+P.basis, gens, dimensions | ([(1, 0, 0), (0, 1, 1)], ((1, 0, 0), (0, 1, 1)), 2, 2, 2, 3, 25, 25)
+P.basis_matrix, echelonized | ([1 0 0] / [0 1 1], [1 0 0] / [0 1 1], True)
+P.is_full, is_ambient | (False, False, True)
+P(0), zero | ((0, 0, 0), (0, 0, 0), True, True, True)
+P elements | ((0, 0, 0), (4, 4, 4), (2, 2, 2), [(0, 0, 0), (1, 0, 0), (2, 0, 0)], [(0, 0, 0), (1, 0, 0), (2, 0, 0), (3, 0, 0)])
+P([1, 0, 0]) | ((1, 0, 0), True)
+[1, 0, 0] in P | (False, False, True)
+P.coordinates([1, 0, 0]) | ([1, 0], (1, 0))
+P([0, 2, 2]) | ((0, 2, 2), True)
+[0, 2, 2] in P | (False, False, True)
+P.coordinates([0, 2, 2]) | ([0, 2], (0, 2))
+P([1, 2, 0]) | ERR TypeError | element [1, 2, 0] is not in free module
+[1, 2, 0] in P | (False, False, False)
+P.coordinates([1, 2, 0]) | ERR ArithmeticError | vector is not in free module
+P, V | (False, True, True, True, True, False, False)
+P & V | [1 0 0] / [0 1 1]
+P + V | Vector space of degree 3 and dimension 3 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+P, 0 | (False, True, False, False, False, True, True)
+P & 0 | []
+P + 0 | Vector space of degree 3 and dimension 2 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 1]
+P, L | (False, True, False, False, False, False, False)
+P & L | []
+P + L | Vector space of degree 3 and dimension 3 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+P, P | (True, False, True, True, False, True, False)
+P & P | [1 0 0] / [0 1 1]
+P + P | Vector space of degree 3 and dimension 2 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 1]
+P, Q | (False, True, False, False, False, False, False)
+P & Q | [0 1 1]
+P + Q | Vector space of degree 3 and dimension 3 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+P, all | (False, True, True, True, True, False, False)
+P & all | [1 0 0] / [0 1 1]
+P + all | Vector space of degree 3 and dimension 3 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+P, S | (True, False, True, True, False, True, False)
+P & S | [1 0 0] / [0 1 1]
+P + S | Vector space of degree 3 and dimension 2 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 1]
+Q | Vector space of degree 3 and dimension 2 over Finite Field of size 5 / Basis matrix: / [0 1 0] / [0 0 1]
+Q.basis, gens, dimensions | ([(0, 1, 0), (0, 0, 1)], ((0, 1, 0), (0, 0, 1)), 2, 2, 2, 3, 25, 25)
+Q.basis_matrix, echelonized | ([0 1 0] / [0 0 1], [0 1 0] / [0 0 1], True)
+Q.is_full, is_ambient | (False, False, True)
+Q(0), zero | ((0, 0, 0), (0, 0, 0), True, True, True)
+Q elements | ((0, 0, 0), (0, 4, 4), (0, 2, 2), [(0, 0, 0), (0, 1, 0), (0, 2, 0)], [(0, 0, 0), (0, 1, 0), (0, 2, 0), (0, 3, 0)])
+Q([1, 0, 0]) | ERR TypeError | element [1, 0, 0] is not in free module
+[1, 0, 0] in Q | (False, False, False)
+Q.coordinates([1, 0, 0]) | ERR ArithmeticError | vector is not in free module
+Q([0, 2, 2]) | ((0, 2, 2), True)
+[0, 2, 2] in Q | (False, False, True)
+Q.coordinates([0, 2, 2]) | ([2, 2], (2, 2))
+Q([1, 2, 0]) | ERR TypeError | element [1, 2, 0] is not in free module
+[1, 2, 0] in Q | (False, False, False)
+Q.coordinates([1, 2, 0]) | ERR ArithmeticError | vector is not in free module
+Q, V | (False, True, True, True, True, False, False)
+Q & V | [0 1 0] / [0 0 1]
+Q + V | Vector space of degree 3 and dimension 3 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+Q, 0 | (False, True, False, False, False, True, True)
+Q & 0 | []
+Q + 0 | Vector space of degree 3 and dimension 2 over Finite Field of size 5 / Basis matrix: / [0 1 0] / [0 0 1]
+Q, L | (False, True, False, False, False, False, False)
+Q & L | []
+Q + L | Vector space of degree 3 and dimension 3 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+Q, P | (False, True, False, False, False, False, False)
+Q & P | [0 1 1]
+Q + P | Vector space of degree 3 and dimension 3 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+Q, Q | (True, False, True, True, False, True, False)
+Q & Q | [0 1 0] / [0 0 1]
+Q + Q | Vector space of degree 3 and dimension 2 over Finite Field of size 5 / Basis matrix: / [0 1 0] / [0 0 1]
+Q, all | (False, True, True, True, True, False, False)
+Q & all | [0 1 0] / [0 0 1]
+Q + all | Vector space of degree 3 and dimension 3 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+Q, S | (False, True, False, False, False, False, False)
+Q & S | [0 1 1]
+Q + S | Vector space of degree 3 and dimension 3 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+all | Vector space of degree 3 and dimension 3 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+all.basis, gens, dimensions | ([(1, 0, 0), (0, 1, 0), (0, 0, 1)], ((1, 0, 0), (0, 1, 0), (0, 0, 1)), 3, 3, 3, 3, 125, 125)
+all.basis_matrix, echelonized | ([1 0 0] / [0 1 0] / [0 0 1], [1 0 0] / [0 1 0] / [0 0 1], True)
+all.is_full, is_ambient | (True, False, True)
+all(0), zero | ((0, 0, 0), (0, 0, 0), True, True, True)
+all elements | ((0, 0, 0), (4, 4, 4), (2, 2, 2), [(0, 0, 0), (1, 0, 0), (2, 0, 0)], [(0, 0, 0), (1, 0, 0), (2, 0, 0), (3, 0, 0)])
+all([1, 0, 0]) | ((1, 0, 0), True)
+[1, 0, 0] in all | (False, False, True)
+all.coordinates([1, 0, 0]) | ([1, 0, 0], (1, 0, 0))
+all([0, 2, 2]) | ((0, 2, 2), True)
+[0, 2, 2] in all | (False, False, True)
+all.coordinates([0, 2, 2]) | ([0, 2, 2], (0, 2, 2))
+all([1, 2, 0]) | ((1, 2, 0), True)
+[1, 2, 0] in all | (False, False, True)
+all.coordinates([1, 2, 0]) | ([1, 2, 0], (1, 2, 0))
+all, V | (True, False, True, True, False, True, False)
+all & V | [1 0 0] / [0 1 0] / [0 0 1]
+all + V | Vector space of degree 3 and dimension 3 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+all, 0 | (False, True, False, False, False, True, True)
+all & 0 | []
+all + 0 | Vector space of degree 3 and dimension 3 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+all, L | (False, True, False, False, False, True, True)
+all & L | [1 2 0]
+all + L | Vector space of degree 3 and dimension 3 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+all, P | (False, True, False, False, False, True, True)
+all & P | [1 0 0] / [0 1 1]
+all + P | Vector space of degree 3 and dimension 3 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+all, Q | (False, True, False, False, False, True, True)
+all & Q | [0 1 0] / [0 0 1]
+all + Q | Vector space of degree 3 and dimension 3 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+all, all | (True, False, True, True, False, True, False)
+all & all | [1 0 0] / [0 1 0] / [0 0 1]
+all + all | Vector space of degree 3 and dimension 3 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+all, S | (False, True, False, False, False, True, True)
+all & S | [1 0 0] / [0 1 1]
+all + S | Vector space of degree 3 and dimension 3 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+S | Vector space of degree 3 and dimension 2 over Finite Field of size 5 / User basis matrix: / [2 0 0] / [2 1 1]
+S.basis, gens, dimensions | ([(2, 0, 0), (2, 1, 1)], ((2, 0, 0), (2, 1, 1)), 2, 2, 2, 3, 25, 25)
+S.basis_matrix, echelonized | ([2 0 0] / [2 1 1], [1 0 0] / [0 1 1], True)
+S.is_full, is_ambient | (False, False, True)
+S(0), zero | ((0, 0, 0), (0, 0, 0), True, True, True)
+S elements | ((0, 0, 0), (1, 4, 4), (3, 2, 2), [(0, 0, 0), (2, 0, 0), (4, 0, 0)], [(0, 0, 0), (2, 0, 0), (4, 0, 0), (1, 0, 0)])
+S([1, 0, 0]) | ((1, 0, 0), True)
+[1, 0, 0] in S | (False, False, True)
+S.coordinates([1, 0, 0]) | ([3, 0], (3, 0))
+S([0, 2, 2]) | ((0, 2, 2), True)
+[0, 2, 2] in S | (False, False, True)
+S.coordinates([0, 2, 2]) | ([3, 2], (3, 2))
+S([1, 2, 0]) | ERR TypeError | element [1, 2, 0] is not in free module
+[1, 2, 0] in S | (False, False, False)
+S.coordinates([1, 2, 0]) | ERR ArithmeticError | vector is not in free module
+S, V | (False, True, True, True, True, False, False)
+S & V | [1 0 0] / [0 1 1]
+S + V | Vector space of degree 3 and dimension 3 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+S, 0 | (False, True, False, False, False, True, True)
+S & 0 | []
+S + 0 | Vector space of degree 3 and dimension 2 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 1]
+S, L | (False, True, False, False, False, False, False)
+S & L | []
+S + L | Vector space of degree 3 and dimension 3 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+S, P | (True, False, True, True, False, True, False)
+S & P | [1 0 0] / [0 1 1]
+S + P | Vector space of degree 3 and dimension 2 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 1]
+S, Q | (False, True, False, False, False, False, False)
+S & Q | [0 1 1]
+S + Q | Vector space of degree 3 and dimension 3 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+S, all | (False, True, True, True, True, False, False)
+S & all | [1 0 0] / [0 1 1]
+S + all | Vector space of degree 3 and dimension 3 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+S, S | (True, False, True, True, False, True, False)
+S & S | [1 0 0] / [0 1 1]
+S + S | Vector space of degree 3 and dimension 2 over Finite Field of size 5 / Basis matrix: / [1 0 0] / [0 1 1]
+0 in | (True, True, False, False, False, False)
+Finite Field in z2 of size 2^2
+V | Vector space of dimension 3 over Finite Field in z2 of size 2^2
+V.basis, gens, dimensions | ([(1, 0, 0), (0, 1, 0), (0, 0, 1)], ((1, 0, 0), (0, 1, 0), (0, 0, 1)), 3, 3, 3, 3, 64, 64)
+V.basis_matrix, echelonized | ([1 0 0] / [0 1 0] / [0 0 1], [1 0 0] / [0 1 0] / [0 0 1], True)
+V.is_full, is_ambient | (True, True, True)
+V(0), zero | ((0, 0, 0), (0, 0, 0), True, True, True)
+V elements | ((0, 0, 0), (1, 1, 1), (0, 0, z2 + 1), [(0, 0, 0), (z2, 0, 0), (z2 + 1, 0, 0)], [(0, 0, 0), (z2, 0, 0), (z2 + 1, 0, 0), (1, 0, 0)])
+V([1, 0, 0]) | ((1, 0, 0), True)
+[1, 0, 0] in V | (False, False, True)
+V.coordinates([1, 0, 0]) | ([1, 0, 0], (1, 0, 0))
+V([0, z2, z2]) | ((0, z2, z2), True)
+[0, z2, z2] in V | (False, False, True)
+V.coordinates([0, z2, z2]) | ([0, z2, z2], (0, z2, z2))
+V([1, z2, 0]) | ((1, z2, 0), True)
+[1, z2, 0] in V | (False, False, True)
+V.coordinates([1, z2, 0]) | ([1, z2, 0], (1, z2, 0))
+V, V | (True, False, True, True, False, True, False)
+V & V | [1 0 0] / [0 1 0] / [0 0 1]
+V + V | Vector space of degree 3 and dimension 3 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+V, 0 | (False, True, False, False, False, True, True)
+V & 0 | []
+V + 0 | Vector space of degree 3 and dimension 3 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+V, L | (False, True, False, False, False, True, True)
+V & L | [ 1 z2  0]
+V + L | Vector space of degree 3 and dimension 3 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+V, P | (False, True, False, False, False, True, True)
+V & P | [1 0 0] / [0 1 1]
+V + P | Vector space of degree 3 and dimension 3 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+V, Q | (False, True, False, False, False, True, True)
+V & Q | [0 1 0] / [0 0 1]
+V + Q | Vector space of degree 3 and dimension 3 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+V, all | (True, False, True, True, False, True, False)
+V & all | [1 0 0] / [0 1 0] / [0 0 1]
+V + all | Vector space of degree 3 and dimension 3 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+V, S | (False, True, False, False, False, True, True)
+V & S | [1 0 0] / [0 1 1]
+V + S | Vector space of degree 3 and dimension 3 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+0 | Vector space of degree 3 and dimension 0 over Finite Field in z2 of size 2^2 / Basis matrix: / []
+0.basis, gens, dimensions | ([], (), 0, 0, 0, 3, 1, 1)
+0.basis_matrix, echelonized | ([], [], True)
+0.is_full, is_ambient | (False, False, True)
+0(0), zero | ((0, 0, 0), (0, 0, 0), True, True, True)
+0 elements | ((0, 0, 0), (0, 0, 0), (0, 0, 0), [(0, 0, 0)], [(0, 0, 0)])
+0([1, 0, 0]) | ERR TypeError | element [1, 0, 0] is not in free module
+[1, 0, 0] in 0 | (False, False, False)
+0.coordinates([1, 0, 0]) | ERR ArithmeticError | vector is not in free module
+0([0, z2, z2]) | ERR TypeError | element [0, z2, z2] is not in free module
+[0, z2, z2] in 0 | (False, False, False)
+0.coordinates([0, z2, z2]) | ERR ArithmeticError | vector is not in free module
+0([1, z2, 0]) | ERR TypeError | element [1, z2, 0] is not in free module
+[1, z2, 0] in 0 | (False, False, False)
+0.coordinates([1, z2, 0]) | ERR ArithmeticError | vector is not in free module
+0, V | (False, True, True, True, True, False, False)
+0 & V | []
+0 + V | Vector space of degree 3 and dimension 3 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+0, 0 | (True, False, True, True, False, True, False)
+0 & 0 | []
+0 + 0 | Vector space of degree 3 and dimension 0 over Finite Field in z2 of size 2^2 / Basis matrix: / []
+0, L | (False, True, True, True, True, False, False)
+0 & L | []
+0 + L | Vector space of degree 3 and dimension 1 over Finite Field in z2 of size 2^2 / Basis matrix: / [ 1 z2  0]
+0, P | (False, True, True, True, True, False, False)
+0 & P | []
+0 + P | Vector space of degree 3 and dimension 2 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 1]
+0, Q | (False, True, True, True, True, False, False)
+0 & Q | []
+0 + Q | Vector space of degree 3 and dimension 2 over Finite Field in z2 of size 2^2 / Basis matrix: / [0 1 0] / [0 0 1]
+0, all | (False, True, True, True, True, False, False)
+0 & all | []
+0 + all | Vector space of degree 3 and dimension 3 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+0, S | (False, True, True, True, True, False, False)
+0 & S | []
+0 + S | Vector space of degree 3 and dimension 2 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 1]
+L | Vector space of degree 3 and dimension 1 over Finite Field in z2 of size 2^2 / Basis matrix: / [ 1 z2  0]
+L.basis, gens, dimensions | ([(1, z2, 0)], ((1, z2, 0),), 1, 1, 1, 3, 4, 4)
+L.basis_matrix, echelonized | ([ 1 z2  0], [ 1 z2  0], True)
+L.is_full, is_ambient | (False, False, True)
+L(0), zero | ((0, 0, 0), (0, 0, 0), True, True, True)
+L elements | ((0, 0, 0), (1, z2, 0), (z2 + 1, 1, 0), [(0, 0, 0), (z2, z2 + 1, 0), (z2 + 1, 1, 0)], [(0, 0, 0), (z2, z2 + 1, 0), (z2 + 1, 1, 0), (1, z2, 0)])
+L([1, 0, 0]) | ERR TypeError | element [1, 0, 0] is not in free module
+[1, 0, 0] in L | (False, False, False)
+L.coordinates([1, 0, 0]) | ERR ArithmeticError | vector is not in free module
+L([0, z2, z2]) | ERR TypeError | element [0, z2, z2] is not in free module
+[0, z2, z2] in L | (False, False, False)
+L.coordinates([0, z2, z2]) | ERR ArithmeticError | vector is not in free module
+L([1, z2, 0]) | ((1, z2, 0), True)
+[1, z2, 0] in L | (False, False, True)
+L.coordinates([1, z2, 0]) | ([1], (1))
+L, V | (False, True, True, True, True, False, False)
+L & V | [ 1 z2  0]
+L + V | Vector space of degree 3 and dimension 3 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+L, 0 | (False, True, False, False, False, True, True)
+L & 0 | []
+L + 0 | Vector space of degree 3 and dimension 1 over Finite Field in z2 of size 2^2 / Basis matrix: / [ 1 z2  0]
+L, L | (True, False, True, True, False, True, False)
+L & L | [ 1 z2  0]
+L + L | Vector space of degree 3 and dimension 1 over Finite Field in z2 of size 2^2 / Basis matrix: / [ 1 z2  0]
+L, P | (False, True, False, False, False, False, False)
+L & P | []
+L + P | Vector space of degree 3 and dimension 3 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+L, Q | (False, True, False, False, False, False, False)
+L & Q | []
+L + Q | Vector space of degree 3 and dimension 3 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+L, all | (False, True, True, True, True, False, False)
+L & all | [ 1 z2  0]
+L + all | Vector space of degree 3 and dimension 3 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+L, S | (False, True, False, False, False, False, False)
+L & S | []
+L + S | Vector space of degree 3 and dimension 3 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+P | Vector space of degree 3 and dimension 2 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 1]
+P.basis, gens, dimensions | ([(1, 0, 0), (0, 1, 1)], ((1, 0, 0), (0, 1, 1)), 2, 2, 2, 3, 16, 16)
+P.basis_matrix, echelonized | ([1 0 0] / [0 1 1], [1 0 0] / [0 1 1], True)
+P.is_full, is_ambient | (False, False, True)
+P(0), zero | ((0, 0, 0), (0, 0, 0), True, True, True)
+P elements | ((0, 0, 0), (1, 1, 1), (0, z2 + 1, z2 + 1), [(0, 0, 0), (z2, 0, 0), (z2 + 1, 0, 0)], [(0, 0, 0), (z2, 0, 0), (z2 + 1, 0, 0), (1, 0, 0)])
+P([1, 0, 0]) | ((1, 0, 0), True)
+[1, 0, 0] in P | (False, False, True)
+P.coordinates([1, 0, 0]) | ([1, 0], (1, 0))
+P([0, z2, z2]) | ((0, z2, z2), True)
+[0, z2, z2] in P | (False, False, True)
+P.coordinates([0, z2, z2]) | ([0, z2], (0, z2))
+P([1, z2, 0]) | ERR TypeError | element [1, z2, 0] is not in free module
+[1, z2, 0] in P | (False, False, False)
+P.coordinates([1, z2, 0]) | ERR ArithmeticError | vector is not in free module
+P, V | (False, True, True, True, True, False, False)
+P & V | [1 0 0] / [0 1 1]
+P + V | Vector space of degree 3 and dimension 3 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+P, 0 | (False, True, False, False, False, True, True)
+P & 0 | []
+P + 0 | Vector space of degree 3 and dimension 2 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 1]
+P, L | (False, True, False, False, False, False, False)
+P & L | []
+P + L | Vector space of degree 3 and dimension 3 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+P, P | (True, False, True, True, False, True, False)
+P & P | [1 0 0] / [0 1 1]
+P + P | Vector space of degree 3 and dimension 2 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 1]
+P, Q | (False, True, False, False, False, False, False)
+P & Q | [0 1 1]
+P + Q | Vector space of degree 3 and dimension 3 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+P, all | (False, True, True, True, True, False, False)
+P & all | [1 0 0] / [0 1 1]
+P + all | Vector space of degree 3 and dimension 3 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+P, S | (True, False, True, True, False, True, False)
+P & S | [1 0 0] / [0 1 1]
+P + S | Vector space of degree 3 and dimension 2 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 1]
+Q | Vector space of degree 3 and dimension 2 over Finite Field in z2 of size 2^2 / Basis matrix: / [0 1 0] / [0 0 1]
+Q.basis, gens, dimensions | ([(0, 1, 0), (0, 0, 1)], ((0, 1, 0), (0, 0, 1)), 2, 2, 2, 3, 16, 16)
+Q.basis_matrix, echelonized | ([0 1 0] / [0 0 1], [0 1 0] / [0 0 1], True)
+Q.is_full, is_ambient | (False, False, True)
+Q(0), zero | ((0, 0, 0), (0, 0, 0), True, True, True)
+Q elements | ((0, 0, 0), (0, 1, 1), (0, 0, z2 + 1), [(0, 0, 0), (0, z2, 0), (0, z2 + 1, 0)], [(0, 0, 0), (0, z2, 0), (0, z2 + 1, 0), (0, 1, 0)])
+Q([1, 0, 0]) | ERR TypeError | element [1, 0, 0] is not in free module
+[1, 0, 0] in Q | (False, False, False)
+Q.coordinates([1, 0, 0]) | ERR ArithmeticError | vector is not in free module
+Q([0, z2, z2]) | ((0, z2, z2), True)
+[0, z2, z2] in Q | (False, False, True)
+Q.coordinates([0, z2, z2]) | ([z2, z2], (z2, z2))
+Q([1, z2, 0]) | ERR TypeError | element [1, z2, 0] is not in free module
+[1, z2, 0] in Q | (False, False, False)
+Q.coordinates([1, z2, 0]) | ERR ArithmeticError | vector is not in free module
+Q, V | (False, True, True, True, True, False, False)
+Q & V | [0 1 0] / [0 0 1]
+Q + V | Vector space of degree 3 and dimension 3 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+Q, 0 | (False, True, False, False, False, True, True)
+Q & 0 | []
+Q + 0 | Vector space of degree 3 and dimension 2 over Finite Field in z2 of size 2^2 / Basis matrix: / [0 1 0] / [0 0 1]
+Q, L | (False, True, False, False, False, False, False)
+Q & L | []
+Q + L | Vector space of degree 3 and dimension 3 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+Q, P | (False, True, False, False, False, False, False)
+Q & P | [0 1 1]
+Q + P | Vector space of degree 3 and dimension 3 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+Q, Q | (True, False, True, True, False, True, False)
+Q & Q | [0 1 0] / [0 0 1]
+Q + Q | Vector space of degree 3 and dimension 2 over Finite Field in z2 of size 2^2 / Basis matrix: / [0 1 0] / [0 0 1]
+Q, all | (False, True, True, True, True, False, False)
+Q & all | [0 1 0] / [0 0 1]
+Q + all | Vector space of degree 3 and dimension 3 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+Q, S | (False, True, False, False, False, False, False)
+Q & S | [0 1 1]
+Q + S | Vector space of degree 3 and dimension 3 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+all | Vector space of degree 3 and dimension 3 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+all.basis, gens, dimensions | ([(1, 0, 0), (0, 1, 0), (0, 0, 1)], ((1, 0, 0), (0, 1, 0), (0, 0, 1)), 3, 3, 3, 3, 64, 64)
+all.basis_matrix, echelonized | ([1 0 0] / [0 1 0] / [0 0 1], [1 0 0] / [0 1 0] / [0 0 1], True)
+all.is_full, is_ambient | (True, False, True)
+all(0), zero | ((0, 0, 0), (0, 0, 0), True, True, True)
+all elements | ((0, 0, 0), (1, 1, 1), (0, 0, z2 + 1), [(0, 0, 0), (z2, 0, 0), (z2 + 1, 0, 0)], [(0, 0, 0), (z2, 0, 0), (z2 + 1, 0, 0), (1, 0, 0)])
+all([1, 0, 0]) | ((1, 0, 0), True)
+[1, 0, 0] in all | (False, False, True)
+all.coordinates([1, 0, 0]) | ([1, 0, 0], (1, 0, 0))
+all([0, z2, z2]) | ((0, z2, z2), True)
+[0, z2, z2] in all | (False, False, True)
+all.coordinates([0, z2, z2]) | ([0, z2, z2], (0, z2, z2))
+all([1, z2, 0]) | ((1, z2, 0), True)
+[1, z2, 0] in all | (False, False, True)
+all.coordinates([1, z2, 0]) | ([1, z2, 0], (1, z2, 0))
+all, V | (True, False, True, True, False, True, False)
+all & V | [1 0 0] / [0 1 0] / [0 0 1]
+all + V | Vector space of degree 3 and dimension 3 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+all, 0 | (False, True, False, False, False, True, True)
+all & 0 | []
+all + 0 | Vector space of degree 3 and dimension 3 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+all, L | (False, True, False, False, False, True, True)
+all & L | [ 1 z2  0]
+all + L | Vector space of degree 3 and dimension 3 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+all, P | (False, True, False, False, False, True, True)
+all & P | [1 0 0] / [0 1 1]
+all + P | Vector space of degree 3 and dimension 3 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+all, Q | (False, True, False, False, False, True, True)
+all & Q | [0 1 0] / [0 0 1]
+all + Q | Vector space of degree 3 and dimension 3 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+all, all | (True, False, True, True, False, True, False)
+all & all | [1 0 0] / [0 1 0] / [0 0 1]
+all + all | Vector space of degree 3 and dimension 3 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+all, S | (False, True, False, False, False, True, True)
+all & S | [1 0 0] / [0 1 1]
+all + S | Vector space of degree 3 and dimension 3 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+S | Vector space of degree 3 and dimension 2 over Finite Field in z2 of size 2^2 / User basis matrix: / [z2  0  0] / [z2  1  1]
+S.basis, gens, dimensions | ([(z2, 0, 0), (z2, 1, 1)], ((z2, 0, 0), (z2, 1, 1)), 2, 2, 2, 3, 16, 16)
+S.basis_matrix, echelonized | ([z2  0  0] / [z2  1  1], [1 0 0] / [0 1 1], True)
+S.is_full, is_ambient | (False, False, True)
+S(0), zero | ((0, 0, 0), (0, 0, 0), True, True, True)
+S elements | ((0, 0, 0), (0, 1, 1), (1, z2 + 1, z2 + 1), [(0, 0, 0), (z2 + 1, 0, 0), (1, 0, 0)], [(0, 0, 0), (z2 + 1, 0, 0), (1, 0, 0), (z2, 0, 0)])
+S([1, 0, 0]) | ((1, 0, 0), True)
+[1, 0, 0] in S | (False, False, True)
+S.coordinates([1, 0, 0]) | ([z2 + 1, 0], (z2 + 1, 0))
+S([0, z2, z2]) | ((0, z2, z2), True)
+[0, z2, z2] in S | (False, False, True)
+S.coordinates([0, z2, z2]) | ([z2, z2], (z2, z2))
+S([1, z2, 0]) | ERR TypeError | element [1, z2, 0] is not in free module
+[1, z2, 0] in S | (False, False, False)
+S.coordinates([1, z2, 0]) | ERR ArithmeticError | vector is not in free module
+S, V | (False, True, True, True, True, False, False)
+S & V | [1 0 0] / [0 1 1]
+S + V | Vector space of degree 3 and dimension 3 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+S, 0 | (False, True, False, False, False, True, True)
+S & 0 | []
+S + 0 | Vector space of degree 3 and dimension 2 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 1]
+S, L | (False, True, False, False, False, False, False)
+S & L | []
+S + L | Vector space of degree 3 and dimension 3 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+S, P | (True, False, True, True, False, True, False)
+S & P | [1 0 0] / [0 1 1]
+S + P | Vector space of degree 3 and dimension 2 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 1]
+S, Q | (False, True, False, False, False, False, False)
+S & Q | [0 1 1]
+S + Q | Vector space of degree 3 and dimension 3 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+S, all | (False, True, True, True, True, False, False)
+S & all | [1 0 0] / [0 1 1]
+S + all | Vector space of degree 3 and dimension 3 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 0] / [0 0 1]
+S, S | (True, False, True, True, False, True, False)
+S & S | [1 0 0] / [0 1 1]
+S + S | Vector space of degree 3 and dimension 2 over Finite Field in z2 of size 2^2 / Basis matrix: / [1 0 0] / [0 1 1]
+0 in | (True, True, False, False, False, False)
+vectors of a subspace | [((1, 2), True), ((2, 4), True), ((3, 1), True), ((3, 1), True), ((4, 3), True), ((0, 0), True)]
+leaving it | Vector space of dimension 2 over Finite Field of size 5
+basis vectors are immutable | ERR ValueError | vector is immutable; please change a copy instead (use copy())
+a copy is not | (None, (3, 2))
+subspace, cut | ERR TypeError | each element of basis must be in the ambient vector space
+subspace, short | ERR TypeError | each element of basis must be in the ambient vector space
+subspace, scalar | ERR TypeError | each element of basis must be in the ambient vector space
+subspace, zero | Vector space of degree 2 and dimension 0 over Finite Field of size 5 / Basis matrix: / []
+subspace, QQ | Vector space of degree 2 and dimension 1 over Finite Field of size 5 / Basis matrix: / [1 0]
+subspace, GF(3) | Vector space of degree 2 and dimension 1 over Finite Field of size 5 / Basis matrix: / [0 1]
+subspace, tuple | Vector space of degree 2 and dimension 1 over Finite Field of size 5 / Basis matrix: / [1 2]
+subspace, not a list | ERR TypeError | each element of basis must be in the ambient vector space
+subspace, a space | Vector space of degree 2 and dimension 1 over Finite Field of size 5 / Basis matrix: / [1 2]
+subspace, a matrix | Vector space of degree 2 and dimension 1 over Finite Field of size 5 / Basis matrix: / [1 1]
+U.subspace inside | Vector space of degree 2 and dimension 1 over Finite Field of size 5 / Basis matrix: / [1 2]
+U.subspace outside | ERR ArithmeticError | argument gens (= [[0, 1]]) does not generate a submodule of self
+U.span outside | Vector space of degree 2 and dimension 1 over Finite Field of size 5 / Basis matrix: / [0 1]
+U.subspace_with_basis outside | ERR ArithmeticError | The given basis does not generate a submodule of self.
+dependent basis | ERR ValueError | the given basis vectors must be linearly independent
+U outside | ERR TypeError | element [0, 1] is not in free module
+other ambient | ERR ArithmeticError | self and other must have the same ambient space.
+other ambient sum | ERR ArithmeticError | self and other must have the same ambient space
+index past the end | ERR ValueError | the rank must be in the range from 0 to 24
+index 1.5 | ERR TypeError | cannot convert non-integral float to integer
+index 1/2 | ERR TypeError | no conversion of this rational to integer
+a large space | (40, ())
+right_kernel_matrix('echelon') | [1 0 1 4] / [0 1 2 3]
+right_kernel_matrix('pivot') | [3 1 0 0] / [4 0 4 1]
+right_kernel_matrix('LLL') | ERR ValueError | LLL-reduced basis only available over the integers, not over Finite Field of size 5
+right_kernel_matrix('bad') | ERR ValueError | matrix kernel basis format 'bad' not recognized
+right_kernel_matrix('echelon') | [1 0 0 1 1] / [0 1 0 1 1] / [0 0 1 0 1]
+right_kernel_matrix('pivot') | [1 1 0 0 0] / [1 0 1 1 0] / [0 0 1 0 1]
+right_kernel_matrix('LLL') | ERR ValueError | LLL-reduced basis only available over the integers, not over Finite Field of size 2
+right_kernel_matrix('bad') | ERR ValueError | matrix kernel basis format 'bad' not recognized
+right_kernel_matrix('echelon') | [1 0] / [0 1]
+right_kernel_matrix('pivot') | [1 0] / [0 1]
+right_kernel_matrix('LLL') | ERR ValueError | LLL-reduced basis only available over the integers, not over Finite Field of size 7
+right_kernel_matrix('bad') | ERR ValueError | matrix kernel basis format 'bad' not recognized
+right_kernel_matrix('echelon') | []
+right_kernel_matrix('pivot') | []
+right_kernel_matrix('LLL') | ERR ValueError | LLL-reduced basis only available over the integers, not over Finite Field of size 7
+right_kernel_matrix('bad') | ERR ValueError | matrix kernel basis format 'bad' not recognized
+right_kernel_matrix('echelon') | []
+right_kernel_matrix('pivot') | []
+right_kernel_matrix('LLL') | ERR ValueError | LLL-reduced basis only available over the integers, not over Finite Field of size 7
+right_kernel_matrix('bad') | ERR ValueError | matrix kernel basis format 'bad' not recognized
+right_kernel_matrix('echelon') | [    1     0     0 -1/10] / [    0     1     0 -2/15] / [    0     0     1  -3/5]
+right_kernel_matrix('pivot') | [-4/3    1    0    0] / [  -6    0    1    0] / [ -10    0    0    1]
+right_kernel_matrix('LLL') | ERR ValueError | LLL-reduced basis only available over the integers, not over Rational Field
+right_kernel_matrix('bad') | ERR ValueError | matrix kernel basis format 'bad' not recognized
+right_kernel_matrix('echelon') | [ 1  3 -2] / [ 0  7 -4]
+right_kernel_matrix('pivot') | ERR ValueError | pivot basis only available over a field, not over Integer Ring
+right_kernel_matrix('bad') | ERR ValueError | matrix kernel basis format 'bad' not recognized
+left_kernel_matrix | [5 1 0] / [4 0 1]
+right_kernel | Vector space of degree 3 and dimension 2 over Finite Field of size 7 / User basis matrix: / [5 1 0] / [4 0 1]
+a flat list | ([ 1 z2], [1 2], [0 1 2], [1 2], [1 2], [1.0 2.0], [0 1 2])
+rows given | ([1 2] / [3 4], [1] / [2], [1] / [2], (0, 0))
+no rows | [(0, 1), (0, 3), (0, 2), (0, 1), (0, 1), (0, 3), (3, 0)]
+stack | [ 1] / [z2]
+stack ZZ | [1] / [3]
+stack GF(3) | ERR TypeError | no common canonical parent for objects with parents: 'Finite Field of size 2' and 'Finite Field of size 3'
+stack, wrong length | ERR TypeError | number of columns must be the same, not 2 and 1
+row_space(base_ring) | Vector space of degree 2 and dimension 1 over Finite Field of size 2 / Basis matrix: / [1 1]
+echelonize | (None, [1 0] / [0 1])
+echelon_form is immutable | [True, True, True, True, True]
+changing it | ERR ValueError | matrix is immutable; please change a copy instead (i.e., use copy(M) to change a copy of M).
+matrix from its rows | ([1 0] / [0 1], [1.0 0.0] / [0.0 1.0], [1 2] / [3 4], [0 1] / [0 1], [1 2])
+too few rows | ERR ValueError | inconsistent number of rows: should be 3 but got 2
+bool | (True, True, True)
+z2 over GF(2) | ERR ValueError | z2 is not in the image of (map internal to coercion system -- copy before use)
+Ring morphism:
+  From: Finite Field of size 2
+  To:   Finite Field in z2 of size 2^2
+z2 over GF(2), a vector | ERR ValueError | z2 is not in the image of (map internal to coercion system -- copy before use)
+Ring morphism:
+  From: Finite Field of size 2
+  To:   Finite Field in z2 of size 2^2
+QQ to GF(5) | Vector space of degree 2 and dimension 1 over Finite Field of size 5 / Basis matrix: / [1 2]
+immutable vectors | [True, True, True, True, True, True, True, True, True, False, False, False, False]
+unchecked coordinates | ([1], (1), [3], [4, 2], [1, 3])
+short coefficient lists | ((2, 0, 4), (0, 0, 0), (1, 2, 1))
+a long one | ERR ValueError | length of v must be at most the number of rows of self
+a short one for K^2 | ERR TypeError | x must be a list of the right length
+V[-25] | (0, 0)
+V[-26] | ERR IndexError | index out of range
+U[5] | ERR ValueError | the rank must be in the range from 0 to 4
+U[1:], then U[5] | ERR ValueError | the value must be in the range from 0 to 4
+the list, then the index past it | ERR ValueError | the value must be in the range from 0 to 8
+GF(4) and GF(16) | ((z4^2), True)

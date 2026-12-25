@@ -61,15 +61,25 @@
   "owner": "python",
   "reason": "data replay layer (LIMIT-M1-1, the CORRECTNESS review): _fs.read_nofollow's native max, an integer in 0..READ_NOFOLLOW_MAX (50,000,000, one entry's cap) checked before any open; else 'bad-max'. The buffer is min(max, size)+1. Refuses only the replay read, no user computation"
  },
+ "src/runtime/modules.ts :: counted :: if (BigInt(i) >= 1n << 64n) raise(T.OverflowError, \"Python int too large for C uint64_t\"); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "random.getrandbits's k is CPython's uint64_t argument (_random_Random_getrandbits_impl): past 64 bits its OverflowError, in CPython's words; refuses nothing beyond CPython (a large k below that is admitHeap's MemoryError, as CPython's is a MemoryError)"
+ },
+ "src/runtime/modules.ts :: counted :: if (at >= 1n << 63n || at < -(1n << 63n)) raise(T.OverflowError, \"Python int too large to convert to C long\"); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "_random.Random.setstate's index is CPython's C long: its OverflowError, in CPython's words; refuses nothing beyond CPython"
+ },
+ "src/runtime/modules.ts :: counted :: if (w >= 1n << 64n) raise(T.OverflowError, \"Python int too large to convert to C unsigned long\"); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "_random.Random.setstate's words are CPython's C unsigned longs: its OverflowError, in CPython's words; refuses nothing beyond CPython"
+ },
  "src/runtime/modules.ts :: factorial :: if (n > LLONG_MAX) raise(T.OverflowError, `factorial() argument should not exceed ${LLONG_MAX}`); #0": {
   "class": "2+3",
   "owner": "python",
   "row": "src-7"
- },
- "src/runtime/modules.ts :: getrandbits :: if (BigInt(i) >= 1n << 64n) raise(T.OverflowError, \"Python int too large for C uint64_t\"); #0": {
-  "class": "none",
-  "owner": "python",
-  "reason": "random.getrandbits's k is CPython's uint64_t argument (_random_Random_getrandbits_impl): past 64 bits its OverflowError, in CPython's words; refuses nothing beyond CPython (a large k below that is admitHeap's MemoryError, as CPython's is a MemoryError)"
  },
  "src/runtime/modules.ts :: handleFromlist :: m.resource = builtin((p: any) => (typeof p === \"string\" ? loader.resource(p) : null), \"resource\"); #0": {
   "class": "none",
@@ -81,6 +91,11 @@
   "owner": "python",
   "reason": "the word resource: importlib.resources' reader of the files Sagebrush carries (a file's text, a directory's names), not a limit"
  },
+ "src/runtime/modules.ts :: heldFile :: } else if (heldOpen.size > HELD_MAX / 2 && heldOpen.delete(n)) heldOpen.add(n); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "how many files keep a descriptor open at once: past it the one used longest ago gives its descriptor back and opens its file again at its next use, so no open is refused"
+ },
  "src/runtime/modules.ts :: importStar :: [\"debug\", \"inspect\", \"interactive\", \"optimize\", \"dont_write_bytecode\", \"no_user_site\", \"no_site\", \"ignore_environment\", \"verbose\", \"bytes_warning\", \"quiet\", \"hash_randomization\", \"isolated\", \"dev_mode\", \"utf8_mode\", \"warn_default_encoding\", \"safe_path\", \"int_max_str_digits\"], #0": {
   "class": "none",
   "owner": "python",
@@ -91,6 +106,11 @@
   "owner": "python",
   "reason": "sys.flags' values: int_max_str_digits reports the current limit (intDigits.max), it refuses nothing; the limit itself is applied in src/runtime/format.ts and set by sys.set_int_max_str_digits"
  },
+ "src/runtime/modules.ts :: importStar :: const band = 0.75 * heapLimit(); #0": {
+  "class": "none",
+  "owner": "magma",
+  "reason": "the heap-used builtin's near-limit band (three quarters of the heap limit, V8's ineffective mark-compact rule): a heap fraction, not a size limit"
+ },
  "src/runtime/modules.ts :: importStar :: export { heapLimit } from \"./heap\"; #0": {
   "class": "none",
   "owner": "python"
@@ -98,6 +118,16 @@
  "src/runtime/modules.ts :: importStar :: fn(m, \"get_int_max_str_digits\", () => intDigits.max); #0": {
   "class": "3",
   "owner": "python"
+ },
+ "src/runtime/modules.ts :: importStar :: if (nearLimit) { #0": {
+  "class": "none",
+  "owner": "magma",
+  "reason": "the heap-used builtin's near-limit band (three quarters of the heap limit, V8's ineffective mark-compact rule): a heap fraction, not a size limit"
+ },
+ "src/runtime/modules.ts :: importStar :: let nearLimit = false; #0": {
+  "class": "none",
+  "owner": "magma",
+  "reason": "the heap-used builtin's near-limit band (three quarters of the heap limit, V8's ineffective mark-compact rule): a heap fraction, not a size limit"
  },
  "src/runtime/modules.ts :: importStar :: m._sagebrush_heap_limit = heapLimit(); #0": {
   "class": "2",
@@ -114,6 +144,16 @@
  "src/runtime/modules.ts :: importStar :: m.maxunicode = 0x10ffff; #0": {
   "class": "none",
   "owner": "python"
+ },
+ "src/runtime/modules.ts :: importStar :: nearLimit = false; #0": {
+  "class": "none",
+  "owner": "magma",
+  "reason": "the heap-used builtin's near-limit band (three quarters of the heap limit, V8's ineffective mark-compact rule): a heap fraction, not a size limit"
+ },
+ "src/runtime/modules.ts :: importStar :: nearLimit = typeof n === \"number\" && n >= band; #0": {
+  "class": "none",
+  "owner": "magma",
+  "reason": "the heap-used builtin's near-limit band (three quarters of the heap limit, V8's ineffective mark-compact rule): a heap fraction, not a size limit"
  },
  "src/runtime/modules.ts :: log2Big :: for (let s = MAX_BITS; s > 1023; s -= Math.max(1, s >> 6)) if (n >> BigInt(s) !== 0n) return s; #0": {
   "class": "2+3",
@@ -151,6 +191,16 @@
  "src/runtime/modules.ts :: norm :: const e = callKw(getattr(importModule(\"_memguard\"), \"memory_guard\"), [what, norm(needBytes), norm(limitBytes), allowanceFor], [\"fixed\"], [fixed]); #0": {
   "class": "none",
   "owner": "memory guards' message (item D)"
+ },
+ "src/runtime/modules.ts :: openHeld :: if (heldOpen.size >= HELD_MAX) lendDescriptors(HELD_MAX - 1); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "how many files keep a descriptor open at once: past it the one used longest ago gives its descriptor back and opens its file again at its next use, so no open is refused"
+ },
+ "src/runtime/modules.ts :: oserr :: const HELD_MAX = 800; #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "how many files keep a descriptor open at once: past it the one used longest ago gives its descriptor back and opens its file again at its next use, so no open is refused"
  },
  "src/runtime/modules.ts :: permCombBig :: const INT64_MIN = -(2n ** 63n), INT64_MAX = 2n ** 63n - 1n; #0": {
   "class": "none",
@@ -301,6 +351,11 @@
   "class": "coverage",
   "owner": "python",
   "reason": "os.system: no shell to run a command in, so NotImplementedError saying so, before any effect (never a pretended exit status)"
+ },
+ "src/runtime/modules.ts :: settle :: if (i >= 1n << 63n || i < -(1n << 63n)) raise(T.OverflowError, \"Python int too large to convert to C ssize_t\"); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "os.urandom's size is CPython's Py_ssize_t argument: its OverflowError, in CPython's words; refuses nothing beyond CPython (a large size below that is admitHeap's MemoryError)"
  },
  "src/runtime/modules.ts :: str :: const ZONE_READ_MAX = (1 << 20) + 1; #0": {
   "class": "1",

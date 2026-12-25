@@ -102,6 +102,21 @@
   },
   "owner": "D0 browser interim (ruling d2): master's full and band caps and route (until every production browser's capacity covers js-heap and js-arraybuffer)"
  },
+ "lib/_matlab_sparse.py :: _matrix_op :: if name == \"mrdivide\" and type(b) is Sparse and b.m == b.n and b.n > MAX_DENSE_SOLVE: #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "chooses the sparse factorizations for a sparse right division too large to be made full: refuses no work"
+ },
+ "lib/_matlab_sparse.py :: _size_limit :: def _size_limit(m, n): #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "sparse's documented size limit, 2^48-1, checked in one place, and nzmax's documented default"
+ },
+ "lib/_matlab_sparse.py :: _size_limit :: raise _err(\"Requested %dx%d sparse matrix exceeds the maximum allowed size.\" % (m, n)) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "sparse's documented size limit, 2^48-1, checked in one place, and nzmax's documented default"
+ },
  "lib/_matlab_sparse.py :: _small_triangular :: \"\"\"A \\\\ b for a triangular (or diagonal) sparse A of order at most MAX_DENSE_SOLVE, by substitution: O(nnz) #0": {
   "class": "none",
   "owner": "matlab",
@@ -114,6 +129,16 @@
  "lib/_matlab_sparse.py :: _sparse_lu :: the largest candidate. No size or work cap: it reserves its memory #0": {
   "class": "none",
   "owner": "MATLAB sparse linear algebra"
+ },
+ "lib/_matlab_sparse.py :: _spdiags_b :: raise _err(\"Requested %.15gx%.15g sparse matrix exceeds the maximum allowed size.\" % (m, n)) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing beyond MATLAB: spdiags(B, d, m, n) with m*n past 2^48-1 is refused with the maximum-size message sparse(i, j, v, m, n) gives, as MATLAB refuses a sparse matrix of that size; the census matches 'exceeds' and 'maximum' in the text (1e20 overflowed int() before)"
+ },
+ "lib/_matlab_sparse.py :: assign :: r.cap = max(nzmax(S), nnz(r)) # (the storage lasts: an element set to zero does not release it) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "a sparse matrix's nzmax, MATLAB's storage count: refuses nothing"
  },
  "lib/_matlab_sparse.py :: big_triangular_need :: \"\"\"the bytes the triangular route above MAX_DENSE_SOLVE holds at once, from its choice (before any copy of b) to #0": {
   "class": "none",
@@ -151,5 +176,25 @@
    }
   },
   "owner": "MATLAB sparse linear algebra"
+ },
+ "lib/_matlab_sparse.py :: spalloc_ :: def spalloc_(nargout, m, n, nzmax=None, typename=None): #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "a sparse matrix's nzmax, MATLAB's storage count: refuses nothing"
+  },
+ "lib/_matlab_sparse.py :: sparse_ :: S.cap = room #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "sparse's documented size limit, 2^48-1, checked in one place, and nzmax's documented default"
+ },
+ "lib/_matlab_sparse.py :: sparse_ :: _size_limit(m, nn) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "sparse's documented size limit, 2^48-1, checked in one place, and nzmax's documented default"
+ },
+ "lib/_matlab_sparse.py :: sparse_ :: _size_limit(m, nn) #1": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "sparse's documented size limit, 2^48-1, checked in one place, and nzmax's documented default"
  }
 }

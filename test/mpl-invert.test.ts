@@ -11,7 +11,8 @@ import { readFileSync } from "node:fs";
 // lib/matplotlib/_names.py, from test/mpl_names_gen.py, as it said before).
 const TEST = __dirname + "/../../test/";
 const oracle = JSON.parse(readFileSync(TEST + "mpl-oracle.json", "utf8"));
-const run = (args: string[]) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", ...args], { encoding: "utf8" });
+// (maxBuffer: the whole search index is printed, over 1 MiB with the curated packages' names)
+const run = (args: string[]) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", ...args], { encoding: "utf8", maxBuffer: 64 << 20 });
 
 test("axes invert as matplotlib's: set or autoscaled limits, data after, set_xlim/set_ylim after, imshow, bar (test/mpl_invert_cases.py)", () => {
   assert.equal(run([TEST + "mpl_invert_cases.py"]), oracle["mpl_invert_cases.py"]);

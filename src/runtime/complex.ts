@@ -2,7 +2,7 @@
 // generic dunder path: int/float return NotImplemented for complex operands
 // and complex.__radd__ etc. take over.
 
-import { T, FloatBox, NotImplemented, PyBytes, raise, typeName, tuple, unbox, typeOf, lookupType, bindArgs, sig, pyfn, callObj } from "./object";
+import { T, FloatBox, NotImplemented, PyBytes, raise, typeName, fullTypeName, tuple, unbox, typeOf, lookupType, bindArgs, sig, pyfn, callObj, StrLayout } from "./object";
 import * as O from "./ops";
 import * as Ty from "./types";
 import { floatRepr, formatComplex, formatSpecText, repr } from "./format";
@@ -288,9 +288,11 @@ function complexCall(real: any = undefined, imag: any = undefined): PyComplex {
   if (real === undefined) return new PyComplex(0, 0);
   if (real instanceof PyComplex && real.constructor === PyComplex) return real;
   if (typeof real === "string") return parseComplex(real);
+  if (real instanceof StrLayout) return parseComplex(real.$v as string);
   if (complexHook(real)) return new PyComplex(...complexResult(O.lookupSpecial(real, "__complex__")(real)));
   const v = isNumberLike(real) ? Ty.asDouble(real) : undefined;
-  if (v === undefined) raise(T.TypeError, `complex() argument must be a string or a number, not ${typeName(real)}`);
+  // (named as CPython 3.14 names it, %T: the module too, for a class not a builtin)
+  if (v === undefined) raise(T.TypeError, `complex() argument must be a string or a number, not ${fullTypeName(real)}`);
   return new PyComplex(v, 0);
 }
 // (a __complex__ hook as CPython's types have it: float's here, which
@@ -309,8 +311,8 @@ const isNumberLike = (x: any) => typeof x === "number" || typeof x === "bigint" 
 // subclass's own __float__); the parts combined only where complex, so
 // complex(0.0, -0.0) keeps its signed zero
 function complexParts(real: any, imag: any): PyComplex {
-  if (typeof real === "string") raise(T.TypeError, "complex() can't take second arg if first is a string");
-  if (typeof imag === "string") raise(T.TypeError, "complex() second arg can't be a string");
+  if (typeof real === "string") raise(T.TypeError, "complex() argument 'real' must be a real number, not str");
+  if (typeof imag === "string") raise(T.TypeError, "complex() argument 'imag' must be a real number, not str");
   const orig = real === undefined ? 0 : real; // (only an omitted real is 0: None is refused, CORR-D5F-1)
   let r = orig;
   if (complexHook(r)) r = new PyComplex(...complexResult(O.lookupSpecial(r, "__complex__")(r)));
@@ -411,7 +413,7 @@ Ty.subclassable(complexType, PyComplex, ["re", "im"], true);
     const spec = formatSpecText(specArg, "__format__");
     const c = new PyComplex(...toC(a)!);
     if (spec === "") return complexRepr(c);
-    return formatComplex(c.re, c.im, spec);
+    return formatComplex(c.re, c.im, spec, typeName(a));
   });
   M("conjugate", (a: any) => new PyComplex(toC(a)![0], -toC(a)![1]));
   M("__complex__", (a: any) => new PyComplex(...toC(a)!));

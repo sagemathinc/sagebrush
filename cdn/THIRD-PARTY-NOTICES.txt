@@ -47,6 +47,12 @@ Copyright (c) 2001 Python Software Foundation. See
   `IncrementalNewlineDecoder`, with `Lib/codecs.py`'s incremental codec base classes, changed (the PSF License's
   clause 3 on derivative works): each change is marked "(Sagebrush)" (C's argument checks, messages and behaviour,
   no thread locks, and codecs over `bytes.decode`).
+- `lib/_pyjs_open.py`: `BufferedWriter` and `BufferedRandom` are CPython 3.14.10's `Modules/_io/bufferedio.c`, ported
+  to Python over a descriptor and changed (the PSF License's clause 3 on derivative works: no thread locks, and
+  unwritten files are remembered and written before their file is opened again).
+- `lib/_codecs_stream.py`: CPython 3.14.10's `Lib/codecs.py` `StreamReader`, `StreamWriter` and `StreamReaderWriter`,
+  changed (the PSF License's clause 3 on derivative works): docstrings dropped, and each encoding's reader and writer
+  made over `lib/_io_text.py`'s incremental codecs.
 - `lib/_pydecimal.py`: CPython 3.14.10's `Lib/_pydecimal.py`, adapted for Sagebrush's single-threaded
   runtime and for compatibility with CPython's accelerated `decimal` module (PSF License clause 3).
 - `lib/annotationlib.py`: CPython 3.14's `Lib/annotationlib.py` (`Format`, `ForwardRef`, the stringifier,
@@ -82,12 +88,15 @@ Copyright (c) 2001 Python Software Foundation. See
   over Sagebrush's package registry; `lib/importlib/util.py`: CPython 3.14's
   `resolve_name`; `lib/importlib/resources/__init__.py`: CPython 3.14's
   `files` and `as_file`, over a module's directory.
-- `lib/ast.py`: CPython 3.14.10's `Lib/ast.py` `literal_eval`, over node classes with the names, bases, `_fields`,
-  `_attributes` and repr of CPython's `_ast` (`Python/Python-ast.c`).
+- `lib/ast.py`: CPython 3.14.10's `Lib/ast.py` (`literal_eval`, `dump`, `walk`, `NodeVisitor`, `NodeTransformer`,
+  `unparse` and the location and docstring helpers; `parse` written over Sagebrush's parser), over node classes with
+  the names, bases, `_fields`, `_attributes`, `__match_args__` and repr of CPython's `_ast` (`Python/Python-ast.c`);
+  `lib/_ast_unparse.py`: CPython 3.14.10's `Lib/_ast_unparse.py`, with the node classes imported from `ast` and a
+  character's escape taken from its repr.
 - `lib/_queue.py`: CPython 3.14's `_queue` C module's `Empty` and `SimpleQueue`, with the logic of
   `Lib/queue.py`'s `_PySimpleQueue`; `lib/_bz2.py`: the names of CPython's `_bz2` C module.
 - `lib/hashlib.py`'s `blake2b` and `blake2s`: the parameters, checks and messages of CPython 3.14's `_blake2` C
-  module (`Modules/blake2module.c`); the algorithm is RFC 7693's.
+  module (`Modules/blake2module.c`); the algorithm is RFC 7693's. `lib/_blake2.py`: that module's names.
 - `lib/_pytime.py`: CPython 3.14's `time` module, a C module there
   (`Modules/timemodule.c` and the struct sequence of `Objects/structseq.c`:
   `struct_time`, `gmtime`, `localtime`, `mktime`, `asctime`, `ctime`,
@@ -108,6 +117,13 @@ Copyright (c) 2001 Python Software Foundation. See
   (`Modules/_csv.c`: its dialect checks, reader state machine, writer and
   dialect registry), ported to Python, for `lib/csv.py` (CPython 3.14's,
   unchanged).
+- `lib/random.py`: CPython 3.14.10's `Lib/random.py`, changed (the PSF License's clause 3 on derivative works): in a
+  reactive notebook's cell its generators start from the cell's seed, `choices` loops over a `range` and truncates with
+  `int`, and `os`, `itertools`, `bisect` and `_collections_abc` are imported at first use, each change marked, without
+  its timing test, fork hook and command line; `lib/_random_more.py`: the code of its longer distributions, unchanged,
+  loaded at their first use;
+  `src/runtime/modules.ts`'s `_random`: the interface, checks and messages of CPython 3.14's `_random` C module
+  (`Modules/_randommodule.c`).
 - `lib/pprint.py`: CPython 3.14's `Lib/pprint.py`, changed: without a
   `dataclasses` module no object is a dataclass.
 - `lib/pickle.py`: CPython 3.14's `Lib/pickle.py`, changed: protocol 4's

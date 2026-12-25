@@ -50,6 +50,16 @@
   "owner": "web engine dispatch (engine/web)",
   "reason": "a test-only op (cfg(test) guard arm) raising an internal factoring error for call()'s reply row; an unlimited budget refuses nothing"
  },
+ "engine/web/src/lib.rs :: dispatch :: if bytes > u(v, \"budget\")? { #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "modular symbols",
+  "reason": "Reserve the inverse reply against the remaining modular symbols allowance. An oversized reply reports the bytes needed to the memory guard."
+ },
  "engine/web/src/lib.rs :: dispatch :: let b = typed(sagebrush_classgroup::api::bnf_certify(&bigs(v.get(\"f\"))?, opt(\"norm_max\")?, opt(\"index_max\")?))?; #0": {
   "class": "none",
   "owner": "class group/number fields",
@@ -142,6 +152,11 @@
   "owner": "engine web + finite-field matrices",
   "row": "inv-7"
  },
+ "engine/web/src/lib.rs :: partitions_p_op :: let peak = hrr::peak_bytes(n).ok_or_else(|| format!(\"partitions_p: n = {} is outside [{}, {}]\", n, hrr::N_MIN, hrr::N_MAX))?; #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "the HRR route's range in n (100 to 5e10; its balls keep a radius within 2^20 bits of the midpoint): the Sage layer decides from n alone and sends other n to the Euler-product route; the engine's check only types a request outside it"
+ },
  "engine/web/src/lib.rs :: perm_group_named :: const LI_MAX: usize = 1 << 16; #0": {
   "class": "1",
   "disposition": {
@@ -149,6 +164,41 @@
   },
   "owner": "the primes engine (li, prime_pi, zeta zeros)",
   "reason": "one li call's size: at most 2^16 values, so one message's work and reply stay bounded; a caller with more makes several calls"
+ },
+ "engine/web/src/lib.rs :: poly_subresultants :: hold_for_reply(op_reserve(op, u64::try_from(bytes).map_err(|_| \"subresultants too large\")?)?); #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "univariate polynomials (engine)",
+  "reason": "Admit the triangular output, working space and transport against the polynomial or heap share."
+ },
+ "engine/web/src/lib.rs :: poly_subresultants :: let norm = |p: &[BigInt]| u128::from(zpoly::max_bits(p)) + u128::from(p.len().ilog2() / 2 + 1); #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "The row norm exponent for the Hadamard bound."
+ },
+ "engine/web/src/lib.rs :: poly_xgcd :: .map(|(p, more)| zpoly::max_bits(p) + more); #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "part of the bound that the reservation is made from; refuses nothing itself"
+ },
+ "engine/web/src/lib.rs :: poly_xgcd :: held = Some(op_reserve(op, bytes.ok_or(\"poly_xgcd: a memory bound too large\")?)?); #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "univariate polynomials (engine)",
+  "reason": "Admit the proved size of the cofactors, the CRT workspace and the reply once an image proves the polynomials coprime. A bound past u64 can't be reserved either."
+ },
+ "engine/web/src/lib.rs :: poly_xgcd :: let extra = 2 * (zpoly::max_bits(&a) + zpoly::max_bits(&b)) + da.bits() + db.bits(); #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "Coefficient bit lengths in the bound on a rational cofactor's text, reserved from the memory ledger."
  },
  "engine/web/src/lib.rs :: prime_pi_op :: const PRIMES_SPAN_MAX: u64 = 1 << 24; #0": {
   "class": "1",
@@ -243,11 +293,6 @@
   "class": "1+3",
   "owner": "engine web + finite-field matrices",
   "row": "inv-7"
- },
- "engine/web/src/lib.rs :: partitions_p_op :: let peak = hrr::peak_bytes(n).ok_or_else(|| format!(\"partitions_p: n = {} is outside [{}, {}]\", n, hrr::N_MIN, hrr::N_MAX))?; #0": {
-  "class": "none",
-  "owner": "partitions (HRR)",
-  "reason": "the HRR route's range in n (100 to 5e10; its balls keep a radius within 2^20 bits of the midpoint): the Sage layer decides from n alone and sends other n to the Euler-product route; the engine's check only types a request outside it"
  },
  "engine/web/src/lib.rs :: zz_gcd_op :: let digits = |t: &str| u64::try_from(t.trim_start_matches('-').len()).unwrap_or(u64::MAX); #0": {
   "class": "none",

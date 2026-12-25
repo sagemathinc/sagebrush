@@ -60,9 +60,12 @@ buffer staying here, and the page's answer is written to it.
       const files = new Map(), waiting = new Map();
       let next = 0;
       // (a file is kept here only while the worker reads it, a chunk at a time)
-      const answer = (url, bytes, offset) => {
+      const answer = (url, bytes, offset, why) => {
         if (!bytes) {
-          Atomics.store(ctrl, 1, 2);
+          // (3: with the page's reason, a short text; web/broker-fetch.ts)
+          const said = typeof why === "string" ? new TextEncoder().encode(why.slice(0, 200)) : null;
+          if (said) { data.set(said); Atomics.store(ctrl, 2, said.length); }
+          Atomics.store(ctrl, 1, said ? 3 : 2);
         } else {
           const n = Math.max(0, Math.min(CHUNK, bytes.length - offset));
           data.set(bytes.subarray(offset, offset + n));
@@ -159,7 +162,7 @@ buffer staying here, and the page's answer is written to it.
         let d = m.data;
         if (d && d.liveData && d.buffer instanceof SharedArrayBuffer && d.buffer.byteLength === LIVE_BYTES) {
           // (a key already open keeps its destination: the duplicate changes nothing here and goes no further,
-          // so an answer is written only where its own request waits; astra's LIVE691-REPLAY-1)
+          // so an answer is written only where its own request waits; the correctness review's LIVE691-REPLAY-1)
           if (typeof d.liveData.key !== "string" || lives.has(d.liveData.key)) return;
           retireLive(d.id);
           lives.set(d.liveData.key, { id: d.id, buffer: d.buffer });
@@ -187,7 +190,7 @@ buffer staying here, and the page's answer is written to it.
           if (have) return answer(d.brokerFetch, have, off);
           const id = ++next;
           waiting.set(id, off);
-          port.postMessage({ runnerFetch: id, url: d.brokerFetch });
+          port.postMessage({ runnerFetch: id, url: d.brokerFetch, ...(d.again === true ? { again: true } : {}) });
           return;
         }
         if (d && d.ready && d.interrupt) {
@@ -280,7 +283,7 @@ buffer staying here, and the page's answer is written to it.
         if (d && typeof d.runnerFetched === "number" && waiting.has(d.runnerFetched)) {
           const off = waiting.get(d.runnerFetched);
           waiting.delete(d.runnerFetched);
-          answer(String(d.url), d.bytes instanceof ArrayBuffer ? new Uint8Array(d.bytes) : null, off);
+          answer(String(d.url), d.bytes instanceof ArrayBuffer ? new Uint8Array(d.bytes) : null, off, d.why);
           return;
         }
         const moved = Array.isArray(d?.files) ? [...new Set(d.files.map((f) => f?.[1]?.buffer).filter((b) => b instanceof ArrayBuffer))] : [];

@@ -1,5 +1,5 @@
 {
- "src/runtime/zlib.ts ::  :: import { ARRAY_LIMITS } from \"./numpy\"; #0": {
+ "src/runtime/zlib.ts ::  :: import { admitWork, ARRAY_LIMITS } from \"./numpy\"; #0": {
   "class": "2",
   "disposition": {
    "2": {
@@ -134,11 +134,6 @@
     "route": "zlib-inflater-cap"
    }
   },
-  "owner": "file formats/raster",
-  "row": "src-13"
- },
- "src/runtime/zlib.ts :: fn :: if (zdict !== undefined && bytesOf(zdict).length) raise(T.NotImplementedError, \"zlib: decompressobj(zdict=) is not in Sagebrush's zlib\"); #0": {
-  "class": "coverage",
   "owner": "file formats/raster",
   "row": "src-13"
  },

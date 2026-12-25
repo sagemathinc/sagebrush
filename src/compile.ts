@@ -10,18 +10,22 @@ import { rawTree } from "./frontend";
 import { astValue } from "./ast-tree";
 import { TokState, decodeBytes } from "../pyparse/src/lexer";
 import * as TK from "../pyparse/src/tokens.gen";
+import { PyScanner } from "./py-scan";
 import { analyze, SyntaxErr } from "./scope";
 import { Emitter, Compiled } from "./emit";
 import { encodeLineMap, expandLineMap } from "./linemap";
 import { R, ENTRY_FILE, ENTRY_NAME, frameState } from "./runtime/index";
 import { cwdPath, isBuiltinModule, isConfined, libraryModuleRan, oserr as fsOSError } from "./runtime/modules";
-import { dictDelete } from "./runtime/object";
+import { dictDelete, StrLayout, callObj, getattr, isinstance, toPyExc } from "./runtime/object";
+import type { ParseWarning } from "../pyparse/src/index";
 import { admitIndex, checkChunk, gradingExcluded, PkgsetError, type ChunkRef, type SetPlan, type SrcChunk, type PreChunk } from "./pkgset";
 import { INTR, INTR_GRADING } from "./runtime/interrupt";
 import { listingEpoch } from "./runtime/listing-epoch";
 import { classCellReport, endsWithSemicolon } from "./magic-syntax";
 import { sha256Hex } from "./runtime/sha256";
-import { sourceText } from "./runtime/source-coding";
+import { rememberNumpy } from "./jit/dispatch";
+import { intDigits } from "./runtime/format";
+import { readSource } from "./runtime/source-coding";
 
 const builtinNames = new Set(Object.keys(R.builtins));
 
@@ -53,10 +57,43 @@ export interface CompileOptions {
   sage?: boolean;
   /** changes the parsed tree (CPython's AST) before compiling it */
   transform?: (tree: any) => void;
+  /** a %%time or %%timeit cell's: the number of its lines before its body (magic-syntax.ts cellMagicBodyStart) */
+  cellMagicBody?: number;
+  /** compile()'s optimize, and its or its caller's `from __future__ import annotations` (frontend.ts parse) */
+  optimize?: number;
+  future?: boolean;
+  /** told the parser's SyntaxWarnings (syntaxWarnings: warnings.warn_explicit's), as they are found */
+  warn?: (w: ParseWarning) => void;
+}
+
+/** CPython's SyntaxWarnings of compiling `filename`'s source (an invalid escape sequence in a literal):
+ *  warnings.warn_explicit's, at the line, with no module or registry, as CPython's compiler warns; one a warnings
+ *  filter turns into an error is the SyntaxError CPython raises in its place, at the escape. */
+function syntaxWarnings(filename: string): (w: ParseWarning) => void {
+  return (w) => {
+    try {
+      // (a `warnings` module of the program's own, without warn_explicit, or none: CPython's compiler warns through
+      // its C _warnings even so, by its default filters, which show a SyntaxWarning)
+      let warn: any = null;
+      try {
+        warn = getattr(R.importModule("warnings"), "warn_explicit", null);
+      } catch (e) {
+        if (!isinstance(toPyExc(e), R.T.ImportError)) throw e;
+      }
+      if (warn === null) {
+        callObj(getattr(getattr(R.importModule("sys"), "stderr"), "write"), [`${filename}:${w.lineno}: SyntaxWarning: ${w.msg}\n`]);
+        return;
+      }
+      callObj(warn, [w.msg, R.T.SyntaxWarning, filename, w.lineno]);
+    } catch (e) {
+      if (isinstance(toPyExc(e), R.T.SyntaxWarning)) throw new PySyntaxError(w.errorMsg, filename, w.lineno, w.text, w.offset, w.lineno, w.end_offset);
+      throw e;
+    }
+  };
 }
 
 export function compile(source: string, filename: string, moduleName: string, evalMode = false, single: boolean | "cell" = false, opts: CompileOptions = {}): Compiled {
-  const mod = parse(source, filename, evalMode ? "eval" : "exec", opts);
+  const mod = parse(source, filename, evalMode ? "eval" : "exec", single === true ? { ...opts, interactive: true } : opts);
   const hook = opts.sage ? "__pyjs_sage_displayhook__" : "__pyjs_displayhook__";
   if (single === "cell") displayLast(mod.body, source, opts, hook);
   else if (single) displayExprs(mod.body, hook);
@@ -70,11 +107,11 @@ export function compile(source: string, filename: string, moduleName: string, ev
 
 /** A notebook cell's syntax error that says only that its input stopped too soon (IPython 9 on CPython 3.14 compiles a
  * cell with incomplete input allowed): CPython's _IncompleteInputError, "incomplete input".  The cell is incomplete
- * when one of the shortest ways to go on makes it valid Python: the brackets left open closed, a triple-quoted string
+ * when one of the shortest ways to go on makes it valid Python, or ends inside a line continued by its backslash: the brackets left open closed, a triple-quoted string
  * ended, a block given its body (`pass`), a decorator given its `def`, a `try` its `finally`, a line continued after
- * its backslash.  Code wrong in itself (`x = 1 +`, `x = (1 2`, `@`) stays the cell's own error.  Reported on the
- * cell's last line (one line break dropped, as IPython reads a cell) one past its end in code points, an unterminated
- * string at its start.  Null for any other error. */
+ * its backslash.  Code wrong in itself (`x = 1 +`,
+ * `x = (1 2`, `@`) stays the cell's own error.  Reported on the cell's last line (one line break dropped, as IPython
+ * reads a cell) one past its end in code points, an unterminated string at its start.  Null for any other error. */
 export function incompleteCell(e: PySyntaxError, src: string, opts: CompileOptions = {}): PySyntaxError | null {
   const norm = src.replace(/\r\n?/g, "\n");
   const body = norm.replace(/\n$/, "");
@@ -86,8 +123,12 @@ export function incompleteCell(e: PySyntaxError, src: string, opts: CompileOptio
       return false;
     }
   };
-  // (a cell that parses is complete: its error is the compiler's, `return` outside a function say, and stays)
-  if (parses(body)) return null;
+  // (the cell as IPython reads it, without its last line break: IPython adds one only to a cell that doesn't end in
+  //  LF, where the session adds one to every cell; a cell ending in a bare CR (`print(1) \` then LF CR) keeps it)
+  const ipy = /\n\n$/.test(src) ? body.replace(/\n$/, "") : body;
+  // (a cell that parses is complete: its error is the compiler's, `return` outside a function say, and stays; read
+  //  as IPython reads it: `print(1) \` and a line break isn't)
+  if (parses(ipy)) return null;
   const lines = body.replace(/\n$/, "").split("\n");
   const lastText = [...lines].reverse().find((l) => l.trim() !== "") ?? "";
   const indent = (l: string) => /^[ \t]*/.exec(l)![0];
@@ -101,22 +142,47 @@ export function incompleteCell(e: PySyntaxError, src: string, opts: CompileOptio
     const ls = body.split("\n"), at = e.lineno - 1, col = [...(ls[at] ?? "")].slice(0, Math.max(0, (e.offset ?? 1) - 1)).join("");
     if (at >= 0 && at < ls.length) tries.push([...ls.slice(0, at), col + "0"].join("\n") + openBrackets([...ls.slice(0, at), col].join("\n")));
   }
-  if (closers) {
-    // (a bracket left open may also be missing its last value, a header after it its body: `x = (1 +`, `def f(x=`,
-    //  `class A(B`; a value is never supplied with nothing open, so `x = 1 +` stays the cell's own error)
-    const ind = indent(lastText);
-    for (const more of ["", " 0"]) {
-      const c = openBrackets(body + more);
-      tries.push(body + more + c, body + more + c + ":\n" + ind + "    pass");
+  // (a line ended by a backslash goes on at the next one: the cell's own last line break dropped too, as IPython
+  //  reads `x = 1 + \` typed with a line break after it)
+  const cont = /\\$/.test(ipy) ? ipy : null;
+  // (so does a single-quoted string, `s = 'abc\`, as CPython's tokenizer reads it; an f- or t-string so left stays
+  //  CPython's SyntaxError)
+  const single = /^unterminated string literal/.test(e.msg) && cont !== null;
+  let continued = false;
+  if (cont !== null) {
+    const at = body.split("\n")[e.lineno - 1] ?? "";
+    const q = single ? /^[A-Za-z]*(['"])/.exec([...at].slice(Math.max(0, (e.offset ?? 1) - 1)).join("")) : null;
+    // (CPython's tokenizer meets the input's end inside the continued line, so the input is incomplete when the parser
+    //  took everything before it, whatever it still lacks (`if True \`, `def f(x='a\`): the line ended there, the
+    //  string closed and the brackets left open closed, the parser stops only past the continued line)
+    const b = cont + "\n" + (q ? q[1] : ""), n = cont.split("\n").length;
+    try {
+      parse(b + openBrackets(b) + "\n", "<incomplete>", "exec", opts);
+      continued = true;
+    } catch (x) {
+      continued = x instanceof PySyntaxError && x.lineno > n;
     }
   }
-  // (an f-string's replacement field left open: `x = f"{1 +`)
-  const fq = /[fFtT][rR]?(["'])[^"'\n]*\{[^}"'\n]*$/.exec(lastText);
-  if (fq) for (const more of ["", " 0"]) { const b = body + more + "}" + fq[1]; tries.push(b + openBrackets(b)); }
-  if (/\\$/.test(body)) for (const more of ["0", "+0", ".real"]) tries.push(body + "\n" + more);
+  if (closers) {
+    // (a bracket left open may also be missing its last value, a header after it its body: `x = (1 +`, `def f(x=`,
+    //  `class A(B`, `from m import (` its name; a value is never supplied with nothing open, so `x = 1 +` stays the
+    //  cell's own error.  On a line of its own, as a line break inside brackets is only a space: the last line may end
+    //  in a comment, `x = (1  # c`, or a backslash, `x = (1 + \`, that the same line would put it in or after)
+    const ind = indent(lastText);
+    for (const more of ["", " 0", " _"]) {
+      const c = openBrackets(body + "\n" + more);
+      tries.push(body + "\n" + more + c, body + "\n" + more + c + ":\n" + ind + "    pass");
+    }
+  }
+  // (an f-string's replacement field left open, `x = f"{1 +`, perhaps ending in a comment, `x = f"{1 +  # c}"`: the
+  //  field ended on a line of its own, as CPython 3.12+ reads one; the brackets around the f-string, `print(f"{1 +`,
+  //  closed after it, as the body leaves them: openBrackets reads no further than a one-quote string's line)
+  const fq = /[fFtT][rR]?(["'])[^"'\n]*\{[^}"'\n#]*(?:#[^\n]*)?$/.exec(lastText);
+  if (fq) for (const more of ["", " 0"]) tries.push(body + "\n" + more + "}" + fq[1] + openBrackets(body));
+  if (cont !== null) for (const more of ["0", "+0", ".real"]) tries.push(cont + "\n" + more);
   if (!closers && !triple) {
     const ind = indent(lastText);
-    tries.push(body + "\n" + ind + "    pass", body + "\n" + ind + "def _f(): pass");
+    tries.push(body + "\n" + ind + "    pass", body + "\n" + ind + "def _f(): pass", body + "\n" + ind + "    case _: pass");
     // (only a try whose block goes on to the cell's end, every later line of code indented past it, may be the one
     //  left without its handler: a cell of many finished try blocks isn't reparsed for each)
     const code = (l: string) => l.trim() !== "" && !/^\s*#/.test(l);
@@ -127,16 +193,16 @@ export function incompleteCell(e: PySyntaxError, src: string, opts: CompileOptio
       if (!code(l)) continue;
       const w = indent(l).length;
       if (w < deepest) {
-        if (/^[ \t]*try\s*:\s*(#.*)?$/.test(l)) open.push(l);
+        if (/^[ \t]*try\s*:\s*(#[^\n]*)?$/.test(l)) open.push(l);
         deepest = w;
       }
       if (w === 0) break;
     }
     for (const l of open) tries.push(body + "\n" + indent(l) + "finally:\n" + indent(l) + "    pass", body + "\n" + ind + "    pass\n" + indent(l) + "finally:\n" + indent(l) + "    pass");
   }
-  if (!tries.some(parses)) return null;
+  if (!continued && !tries.some(parses)) return null;
   const cp = (s: string) => [...s].length;
-  if (triple && e.lineno >= 1) {
+  if ((triple || single) && e.lineno >= 1) {
     const line = norm.split("\n")[e.lineno - 1] ?? "";
     return new PySyntaxError("incomplete input", e.filename, e.lineno, line + "\n", e.offset ?? 1, e.lineno, -1, "_IncompleteInputError");
   }
@@ -145,22 +211,25 @@ export function incompleteCell(e: PySyntaxError, src: string, opts: CompileOptio
   return new PySyntaxError("incomplete input", e.filename, lineno, text + "\n", cp(text) + 1, lineno, -1, "_IncompleteInputError");
 }
 
-/** The brackets a source leaves open, as the text that closes them (strings and comments skipped). */
+/** A %%time or %%timeit cell's incomplete input reported on the line of its body, the magic's own code, as IPython
+ * reports it (the body's leading blank lines dropped, as IPython reads it). */
+function inCellMagicBody(e: PySyntaxError | null, opts: CompileOptions): PySyntaxError | null {
+  const start = opts.cellMagicBody;
+  if (e === null || start === undefined || e.lineno <= start) return e;
+  const lineno = e.lineno - start;
+  return new PySyntaxError(e.msg, e.filename, lineno, e.text, e.offset, lineno, e.end_offset, e.type);
+}
+
+/** The brackets a source leaves open, as the text that closes them (strings, their fields and comments skipped). */
 function openBrackets(src: string): string {
-  const stack: string[] = [];
+  const stack: string[] = [], scan = new PyScanner();
   const pairs: Record<string, string> = { "(": ")", "[": "]", "{": "}" };
-  for (let i = 0; i < src.length; i++) {
+  for (let i = 0; i < src.length;) {
     const c = src[i];
-    if (c === "#") { while (i < src.length && src[i] !== "\n") i++; continue; }
-    if (c === "'" || c === '"') {
-      const q = src.startsWith(c.repeat(3), i) ? c.repeat(3) : c;
-      i += q.length;
-      while (i < src.length && !src.startsWith(q, i)) { if (src[i] === "\\") i++; else if (q.length === 1 && src[i] === "\n") break; i++; }
-      i += q.length - 1;
-      continue;
-    }
+    i = scan.step(src, i);
+    if (scan.token !== "bracket" || scan.stack.length > 1) continue;
     if (pairs[c]) stack.push(pairs[c]);
-    else if (c === ")" || c === "]" || c === "}") { if (stack[stack.length - 1] === c) stack.pop(); else return ""; }
+    else if (stack.pop() !== c) return "";
   }
   return stack.reverse().join("");
 }
@@ -318,6 +387,7 @@ if (recording !== null) {
   });
 }
 
+const DIGEST_BYTES = 32;
 // The compiled module, from the cache when there.
 function compileCached(source: string, filename: string, name: string, sage: boolean, jsName: string): { compiled: Compiled; script: Script } {
   const pre = precompiled(source, filename, name, sage);
@@ -344,22 +414,29 @@ function compileCached(source: string, filename: string, name: string, sage: boo
       if (lineMap !== null) compiled = { code: c.code, lineMap };
     } catch {}
     if (compiled === null) {
-      compiled = compile(source, filename, name, false, false, { sage });
+      compiled = compile(source, filename, name, false, false, { sage, warn: syntaxWarnings(filename) });
       writeAtomic(jsonPath, JSON.stringify({ code: compiled.code, lineMap: encodeLineMap(compiled.lineMap), sum: sum(compiled.code) }));
     }
+    // V8's data is checked against the SHA-256 written before it: V8 checks its version, flags and source length but
+    // no sum of the bytes (its release builds), and runs a damaged file's bytecode. One flipped bit was a segmentation
+    // fault at every start, for as long as the file stayed there.
+    const digest = (data: Uint8Array) => createHash("sha256").update(data).digest();
     let cachedData: Buffer | undefined;
     try {
-      cachedData = readFileSync(v8Path);
+      const file = readFileSync(v8Path);
+      const data = file.subarray(DIGEST_BYTES);
+      if (file.length > DIGEST_BYTES && digest(data).equals(file.subarray(0, DIGEST_BYTES))) cachedData = data;
     } catch {}
     const script = new Script(compiled.code, { filename: jsName, cachedData });
     if (cachedData === undefined || (script as any).cachedDataRejected) {
       try {
-        writeAtomic(v8Path, script.createCachedData());
+        const data = script.createCachedData();
+        writeAtomic(v8Path, Buffer.concat([digest(data), data]));
       } catch {}
     }
     return { compiled, script };
   }
-  const compiled = compile(source, filename, name, false, false, { sage });
+  const compiled = compile(source, filename, name, false, false, { sage, warn: syntaxWarnings(filename) });
   return { compiled, script: new Script(compiled.code, { filename: jsName }) };
 }
 
@@ -388,9 +465,8 @@ const pyEntry: (code: any, g: any, R: any, state: typeof frameState) => any = ru
 // the module is already known as what it is: execFile's optional-set tag)
 let moduleRuns = 0;
 // (keys: the sys.modules names it is kept under, `name` unless given; pkg: its __package__, which relative imports read,
-// when that isn't its name's: the library's own sagebrush package, libraryPackage)
-export function execModule(source: string, filename: string, name: string, isPackage = false, sage = filename.endsWith(".sage"), made?: (m: any) => void, keys: string[] = [name], pkg?: string): any {
-  const m = R.newModule(name);
+// when that isn't its name's: the library's own sagebrush package, libraryPackage; `-m`'s __main__, runpy's)
+export function execModule(source: string, filename: string, name: string, isPackage = false, sage = filename.endsWith(".sage"), made?: (m: any) => void, keys: string[] = [name], pkg?: string, m: any = R.newModule(name)): any {
   made?.(m);
   m.__file__ = filename;
   m.__package__ = pkg ?? (isPackage ? name : name.includes(".") ? name.slice(0, name.lastIndexOf(".")) : "");
@@ -412,7 +488,7 @@ export function execModule(source: string, filename: string, name: string, isPac
     if (e instanceof PySyntaxError) throw syntaxError(e);
     throw e;
   }
-  R.scripts.set(jsName, { filename, lines: source.split("\n"), lineMap: compiled.lineMap, globals: new WeakRef(m), module: true });
+  R.scripts.set(jsName, { filename, lines: source.split("\n"), lineMap: compiled.lineMap, globals: new WeakRef(m), sage, module: true });
   const fn = script.runInThisContext();
   try {
     if (sage) R.loader.exec("import _sage_lazy as _sage_lazy_; _sage_lazy_.session(globals()); del _sage_lazy_\n", m, "exec", "<sage>");
@@ -422,13 +498,31 @@ export function execModule(source: string, filename: string, name: string, isPac
     throw e;
   }
   libraryModuleRan(m, libRelPath(filename));
-  return m;
+  if (name === "numpy" || name === "numpy.random" || name === "numpy.linalg") rememberNumpy(m, libRelPath(filename));
+  // (the module the import gives is what sys.modules holds once the code has run, as CPython's _load_unlocked: a
+  // module that replaced its own entry, the lazy-module idiom, is imported as its replacement)
+  // (under the key it was registered as: the library's own modules are registered under their private name first)
+  const now = R.sysModules.$m.get(keys[0]);
+  return now !== undefined && now !== null ? now : m;
 }
 
 // %autoreload's check of a module's classes (lib/_pyjs_magic.py): JSON of
 // {name: may the class be updated} for its top-level classes, or null if the
 // source does not parse
 R.builtins.__pyjs_class_cells__ = (src: any) => JSON.stringify(classCellReport(String(src)));
+// lib/_pyjs_magic.py: a %time or %timeit statement whose input stops too soon raises _IncompleteInputError on its own
+// line, as a cell's does (incompleteCell) and as IPython's magics do; None for any other code, which compile() checks
+// (an unterminated triple-quoted string too: IPython's magics report it as a SyntaxError)
+R.builtins.__pyjs_check_incomplete__ = (src: any, filename: any) => {
+  const s = String(src), f = String(filename);
+  try {
+    parse(s, f, "exec");
+  } catch (e) {
+    const inc = e instanceof PySyntaxError && !/^unterminated triple-quoted/.test(e.msg) ? incompleteCell(e, s) : null;
+    if (inc !== null) throw syntaxError(inc);
+  }
+  return null;
+};
 
 // compile(src, filename, "single"), as CPython's: one interactive statement,
 // that is one logical line (statements joined by ;) or one compound
@@ -436,12 +530,11 @@ R.builtins.__pyjs_class_cells__ = (src: any) => JSON.stringify(classCellReport(S
 // console and doctests, which run "single" too, take several)
 const COMPOUND = new Set(["If", "While", "For", "FunctionDef", "ClassDef", "Try", "With", "Match"]);
 const CLAUSES = new Set(["else", "elif", "except", "finally"]);
-function checkSingle(src: string, filename: string, opts: CompileOptions): void {
-  const body: any[] = parse(src, filename, "exec", opts).body;
-  if (body.length < 2) return;
-  // (the tokenizer's view: where the first statement's logical line, or its
-  // block, ends, and the next token; continued lines, strings and comments
-  // as CPython's tokenizer has them, CORR-606-1)
+// (the tokenizer's view: where the first statement's logical line, or its
+// block, ends, `end` the index of its NEWLINE or DEDENT in `toks`, -1 if it
+// doesn't; continued lines, strings and comments as CPython's tokenizer has
+// them, CORR-606-1)
+function firstStatementEnd(src: string, opts: CompileOptions): { toks: any[]; end: number } {
   const tok = new TokState(src.endsWith("\n") ? src : src + "\n", { sage: opts.sage });
   const toks: any[] = [];
   for (;;) {
@@ -472,6 +565,13 @@ function checkSingle(src: string, filename: string, opts: CompileOptions): void 
       first = -1;
     }
   }
+  return { toks, end };
+}
+
+function checkSingle(src: string, filename: string, opts: CompileOptions): void {
+  const body: any[] = parse(src, filename, "exec", opts).body;
+  if (body.length < 2) return;
+  const { toks, end } = firstStatementEnd(src, opts);
   if (end < 0) return;
   const second = toks.slice(end + 1).find((x) => x.t !== TK.NL && x.t !== TK.DEDENT && x.t !== TK.NEWLINE);
   if (second === undefined || second.t === TK.ENDMARKER || second.t < 0) return;
@@ -489,19 +589,51 @@ function checkSingle(src: string, filename: string, opts: CompileOptions): void 
 
 // exec/eval/compile: compile `src` and run it with `ns` as its globals.
 let execCounter = 0;
-R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: CompileOptions = {}) => {
+// (opts.warned: the source of a code object, whose SyntaxWarnings compile() gave when it made it)
+R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: CompileOptions & { warned?: boolean } = {}) => {
   const evalMode = mode === "eval" || mode === "check-eval";
+  const { warned, ...copts } = opts;
   let compiled: Compiled;
+  // (compile()'s "single" mode: CPython's parser stops at the first statement, so a second one's literals aren't
+  // warned of: the warnings are held until checkSingle has found where the first statement ends)
+  const held: ParseWarning[] | null = mode === "check-single" && !warned ? [] : null;
+  // (those before the place the first statement's error is reported at)
+  const release = (line: number, offset: number) => {
+    const warn = syntaxWarnings(filename);
+    for (const w of held!.splice(0)) if (w.lineno < line || (w.lineno === line && w.offset < offset)) warn(w);
+  };
   try {
-    compiled = compile(src, filename, "__main__", evalMode, mode === "cell" ? "cell" : mode === "single", opts);
-    if (mode === "check-single") checkSingle(src, filename, opts);
-  } catch (e) {
-    if (e instanceof PySyntaxError) throw syntaxError((mode === "cell" && incompleteCell(e, src, opts)) || e);
+    compiled = compile(src, filename, "__main__", evalMode, mode === "cell" ? "cell" : mode === "single" || mode === "check-single", warned ? copts : { ...copts, warn: held !== null ? (w) => held.push(w) : syntaxWarnings(filename) });
+    // (a cell typed with a line break after its last backslash, `print(1) \` and a line break, is read as IPython reads
+    //  it, its line break not doubled: the continued line never ends, and the cell is incomplete input)
+    //  (only a cell whose own last character is LF: one ending in CR, LF CR say, is a line break the session's LF
+    //  completes, as IPython's added LF does)
+    if (mode === "cell" && /\\\r?\n\n$/.test(src)) parse(src.slice(0, -1), filename, "exec", copts);
+    if (mode === "check-single") checkSingle(src, filename, copts);
+    if (held !== null) release(Infinity, 0);
+  } catch (err) {
+    let e = err;
+    // (the first statement's warnings, before its error; one made an error is the error)
+    if (held !== null && held.length > 0) {
+      try {
+        if (e instanceof PySyntaxError) {
+          // (an error past the first statement's end is a later statement's, which CPython's parser never reads:
+          // only the first statement's warnings, those before its end)
+          const { toks, end } = firstStatementEnd(src, copts);
+          const stop = end < 0 ? null : toks[end];
+          if (stop !== null && (e.lineno > stop.lineno || (e.lineno === stop.lineno && (e.offset ?? Infinity) > stop.col_offset + 1))) release(stop.lineno, stop.col_offset + 1);
+          else release(e.lineno, e.offset ?? Infinity);
+        } else release(Infinity, 0);
+      } catch (w) {
+        e = w;
+      }
+    }
+    if (e instanceof PySyntaxError) throw syntaxError((mode === "cell" && inCellMagicBody(incompleteCell(e, src, copts), copts)) || e);
     throw e;
   }
   if (mode === "check" || mode === "check-eval" || mode === "check-single") return null;
   const jsName = `py:<exec-${++execCounter}>`; // no spaces: it may become a //# sourceURL
-  R.scripts.set(jsName, { filename, lines: src.split("\n"), lineMap: compiled.lineMap, globals: new WeakRef(ns) });
+  R.scripts.set(jsName, { filename, lines: src.split("\n"), lineMap: compiled.lineMap, globals: new WeakRef(ns), sage: copts.sage });
   return pyEntry(runInThisContext(compiled.code, { filename: jsName }), ns, R, frameState);
 };
 
@@ -530,9 +662,9 @@ R.loader.resourceNames = (dir: string): string[] | null => {
 };
 
 // CPython's AST of `src` as Python values (lib/ast.py's literal_eval), or its SyntaxError
-R.loader.astTree = (src: string, filename: string, mode: "exec" | "eval") => {
+R.loader.astTree = (src: string, filename: string, mode: "exec" | "eval" | "single" | "func_type", featureVersion?: number) => {
   try {
-    return astValue(rawTree(src, filename, mode));
+    return astValue(rawTree(src, filename, mode, syntaxWarnings(filename), intDigits.max, featureVersion));
   } catch (e) {
     if (e instanceof PySyntaxError) throw syntaxError(e);
     throw e;
@@ -563,6 +695,14 @@ const safeExists = (p: string) => {
     return false;
   }
 };
+// (a module's file or a package's __init__.py is a file, as CPython's finder takes it: a directory of the name is not)
+const safeIsFile = (p: string) => {
+  try {
+    return !statSync(p).isDirectory();
+  } catch {
+    return false;
+  }
+};
 // (a file's presence is a property of its own: in the browser's worker,
 // reading one fetches its part of the library, web/lib-lazy.ts)
 const fileExists = (p: string) => {
@@ -570,7 +710,7 @@ const fileExists = (p: string) => {
   if (mountedBases.length && mountedBases.some((b) => within(p, b))) return mounted.has(p);
   // (a relative path, from a relative sys.path entry, against os.chdir's
   // directory: a worker thread's is virtual, modules.ts)
-  return embedded !== undefined && p.startsWith(LIB_VIRTUAL + "/") ? Object.hasOwn(embedded, p.slice(LIB_VIRTUAL.length + 1)) : safeExists(cwdPath(p));
+  return embedded !== undefined && p.startsWith(LIB_VIRTUAL + "/") ? Object.hasOwn(embedded, p.slice(LIB_VIRTUAL.length + 1)) : safeIsFile(cwdPath(p));
 };
 // A directory of the user's files, as a namespace package's portion (PEP 420): never the embedded library's nor a
 // mounted package's, which hold only their checked files
@@ -591,6 +731,16 @@ const dirExists = (p: string) => {
 // either is searched as before, so a user's module still shadows the library's.  (In a Terminal command each probe
 // of the workspace is a request to the page: one stat of the directory replaces a stat, a stat and a listing.)
 const listings = new Map<string, { mtime: number; gen: number; epoch: number; names: Set<string> }>();
+// The entries of sys.path or a package's __path__ that are str, a subclass's by its value, as CPython's path finder
+// takes them; any other is passed over
+function pathDirs(list: any): string[] {
+  const dirs: string[] = [];
+  for (const e of R.toArray(list)) {
+    if (typeof e === "string") dirs.push(e);
+    else if (e instanceof StrLayout) dirs.push(e.$v);
+  }
+  return dirs;
+}
 function absentFrom(d: string, leaf: string): boolean {
   if (mountedBases.some((b) => d === b || d.startsWith(b + "/"))) return false;
   if (embedded !== undefined && (d === LIB_VIRTUAL || d.startsWith(LIB_VIRTUAL + "/"))) return false;
@@ -630,8 +780,8 @@ const fileRead = (p: string) => {
       return fsOSError(e, p);
     }
     // (in the codec a coding declaration names, PEP 263, else UTF-8; a Buffer in Node, a plain Uint8Array from the
-    // browser's fs, web/shims/fs.ts, so decoded with TextDecoder, never Buffer's toString)
-    return sourceText(bytes);
+    // browser's fs, web/shims/fs.ts, so never decoded with Buffer's toString)
+    return readSource(bytes, p, "string");
   }
   try {
     return embedded[p.slice(LIB_VIRTUAL.length + 1)];
@@ -674,7 +824,7 @@ function publicNameFree(rest: string): boolean {
   if (R.sysModules.$m.get(pub) !== undefined) return false;
   if (rest !== "") return R.sysModules.$m.get(PUBLIC_PACKAGE) === libraryModules.get("");
   const lib = libDir();
-  for (const d of R.toArray(R.importModule("sys").path) as string[]) {
+  for (const d of pathDirs(R.importModule("sys").path)) {
     if (d === lib) return true;
     if (fileExists(pathJoin(d, PUBLIC_PACKAGE, "__init__.py")) || fileExists(pathJoin(d, PUBLIC_PACKAGE + ".py")) || dirExists(pathJoin(d, PUBLIC_PACKAGE))) return false;
   }
@@ -724,24 +874,28 @@ R.loader.load = (name: string) => {
     const parentName = parts.slice(0, -1).join(".");
     const parent = R.sysModules.$m.get(parentName);
     // (a module without __path__ is not a package: no submodules, from
-    // anywhere, and CPython's message; the review's astra HOLD on 40c6b962)
+    // anywhere, and CPython's message; the correctness review's HOLD on 40c6b962)
     if (parent !== undefined && parent !== null && parent.__path__ === undefined) {
       const e = R.T.ModuleNotFoundError(`No module named '${name}'; '${parentName}' is not a package`);
       e.name = name;
       throw e;
     }
     if (parent?.$ns) nsRefresh(parent);
-    dirs = parent?.__path__ ? R.toArray(parent.__path__) : [];
-  } else dirs = R.toArray(sys.path);
+    dirs = parent?.__path__ ? pathDirs(parent.__path__) : [];
+  } else dirs = pathDirs(sys.path);
   const leaf = parts[parts.length - 1];
   const portions: string[] = [];
   for (const d of dirs) {
-    if (absentFrom(d, leaf)) continue;
+    const absent = absentFrom(d, leaf);
     const pkg = pathJoin(d, leaf, "__init__.py");
+    const isPackage = !absent && fileExists(pkg);
+    // A negative listing skips both probes. A package wins over a sibling .py.
+    if (R.loader.search && !isVirtual(d)) R.loader.search(resolvePath(process.cwd(), cwdPath(pathJoin(d, leaf))), isPackage);
+    if (absent) continue;
     // (`import sagebrush` that finds the library's own file: the one module object the library has, libraryPackage)
-    if (fileExists(pkg)) return isLibraryPackageFile(name, pkg) ? libraryPackage(name.slice(PUBLIC_PACKAGE.length), name) : execFile(fileRead(pkg), pkg, name, true);
+    if (isPackage) return isLibraryPackageFile(name, pkg) ? libraryPackage(name.slice(PUBLIC_PACKAGE.length), name) : execPathFile(d, pkg, name, true);
     const file = pathJoin(d, leaf + ".py");
-    if (fileExists(file)) return isLibraryPackageFile(name, file) ? libraryPackage(name.slice(PUBLIC_PACKAGE.length), name) : execFile(fileRead(file), file, name, false);
+    if (fileExists(file)) return isLibraryPackageFile(name, file) ? libraryPackage(name.slice(PUBLIC_PACKAGE.length), name) : execPathFile(d, file, name, false);
     // (absolute, as CPython's: a relative sys.path entry against the current directory)
     if (dirExists(pathJoin(d, leaf))) portions.push(resolvePath(cwdPath(pathJoin(d, leaf))));
   }
@@ -751,6 +905,13 @@ R.loader.load = (name: string) => {
   if (found !== null) return execFile(found[0], found[1], name, /[\\/]__init__\.py$/.test(found[1]));
   return portions.length ? namespacePackage(name, portions) : null;
 };
+// A module file a sys.path search found: read once, offered to R.loader.admit (which may refuse it before any of
+// it runs: the notebook's import rule, web/worker.ts) with the very text that then runs.
+function execPathFile(dir: string, file: string, name: string, isPackage: boolean): any {
+  const text = fileRead(file);
+  if (R.loader.admit && !isVirtual(dir) && !mounted.has(file)) R.loader.admit(name, resolvePath(process.cwd(), cwdPath(file)), text);
+  return execFile(text, file, name, isPackage);
+}
 // The portions of namespace package `leaf` in `dirs`, or null if a module or package of the name is there
 function nsPortions(dirs: string[], leaf: string): string[] | null {
   const portions: string[] = [];
@@ -775,10 +936,10 @@ function namespacePackage(name: string, portions: string[]): any {
   return m;
 }
 function nsParentDirs(st: { parent: string | null }): string[] {
-  if (st.parent === null) return R.toArray(R.importModule("sys").path).slice();
+  if (st.parent === null) return pathDirs(R.importModule("sys").path);
   const p = R.sysModules.$m.get(st.parent);
   if (p?.$ns) nsRefresh(p);
-  return p?.__path__ ? R.toArray(p.__path__).slice() : [];
+  return p?.__path__ ? pathDirs(p.__path__) : [];
 }
 // A namespace package's __path__ follows its parent's path (sys.path at the top), as CPython's _NamespacePath does:
 // before a submodule is searched for, if that path has changed since last seen (or importlib.invalidate_caches() has
@@ -795,10 +956,14 @@ function nsRefresh(m: any): void {
   const now = nsPortions(dirs, st.leaf);
   if (now !== null && now.length) st.path.splice(0, st.path.length, ...now);
 }
+R.loader.nsPath = (m: any) => {
+  if (m?.$ns) nsRefresh(m);
+  return m.__path__;
+};
 // Every module the loader runs from a file goes through here.  A file of the
 // optional set (optKeys, by its mounted path, whatever name or sys.path entry
 // found it) is refused before any of it runs while a grading allowance is armed
-// (astra's Q7 residual on #628: its directory on sys.path, a fresh name); else
+// (the correctness review's Q7 residual on #628: its directory on sys.path, a fresh name); else
 // the module made from it is remembered as the set's, by identity, as soon as
 // it is made, for R.loader.graded's check when an import finds it in
 // sys.modules under any name.
@@ -807,7 +972,7 @@ function execFile(text: string, file: string, name: string, isPackage: boolean):
   if (k === undefined) return execModule(text, file, name, isPackage);
   gradedFile(k.id, name);
   // (tagged as it is made, before its code runs: a module that puts itself in sys.modules under another name and
-  // then raises is still the set's, astra's partial-alias case on #628 r5)
+  // then raises is still the set's, the correctness review's partial-alias case on #628 r5)
   return execModule(text, file, name, isPackage, file.endsWith(".sage"), (m) => {
     if (m !== null && typeof m === "object") optModules.set(m, k.id);
   });
@@ -818,7 +983,7 @@ function gradedFile(id: string, name: string): void {
 }
 // A module of the optional set that sys.modules already holds, imported again
 // while a grading allowance is armed: refused as a first import is
-// (mountOptional), whatever name it is imported by (daybreak3's Q7 ruling on #628).
+// (mountOptional), whatever name it is imported by (the hardening review's Q7 ruling on #628).
 R.loader.graded = (name: string, m: any) => {
   if (m === null || typeof m !== "object") return;
   const id = optModules.get(m);
@@ -898,14 +1063,21 @@ function mountPackage(id: string, name: string): string {
   if (!pkg) throw (R.T as any).ImportError(`the registry names ${id} for '${name}' but has no entry for it`);
   const dir = packagesDir(), base = pathJoin(dir, pkg.dir);
   const got = new Map<string, { text: string; path: string }>();
-  for (const path of Object.keys(pkg.files).sort()) {
+  // (in the browser's worker the pins come with the package's chunk, fetched now: web/lib-lazy.ts)
+  let pins: Record<string, string>;
+  try {
+    pins = pkg.files;
+  } catch (e: any) {
+    throw (R.T as any).ImportError(String(e?.message ?? e));
+  }
+  for (const path of Object.keys(pins).sort()) {
     const f = readPackageFile(dir, pkg, path);
     if (f === null) {
       const e = R.T.ModuleNotFoundError(`No module named '${name}' (it is in ${packageName(id)}, which is not installed here)`);
       e.name = name;
       throw e;
     }
-    if (sha256Hex(f.bytes) !== pkg.files[path]) throw (R.T as any).ImportError(`${packageName(id)}: ${path} is not the file this build pinned`);
+    if (sha256Hex(f.bytes) !== pins[path]) throw (R.T as any).ImportError(`${packageName(id)}: ${path} is not the file this build pinned`);
     if (path.endsWith(".py")) got.set(pathJoin(base, path), { text: f.text, path });
   }
   for (const [p, { text, path }] of got) {
@@ -944,6 +1116,14 @@ export function packageModuleNames(): string[] {
   const reg = packageRegistry();
   return reg === null ? [] : Object.keys(reg.modules).filter((m) => !m.includes("."));
 }
+// The __main__ modules `-m` ran (src/cli.ts execModuleAsMain): CPython gives those a spec, so importlib.resources.files()
+// resolves them to their directory, where a script's __main__ (no spec) raises. Kept here, not in the module's own
+// mutable globals, which a script may set as it likes (PEP 366's __package__).
+const ranByDashM = new WeakSet<object>();
+export function markRunByDashM(m: object): void {
+  ranByDashM.add(m);
+}
+R.builtins.__pyjs_run_by_m__ = (m: any) => m !== null && typeof m === "object" && ranByDashM.has(m);
 // (the catalog's source links, lib/_catalog.py: JSON of a mounted file's
 // path in the repository and its text, or null)
 R.builtins.__pyjs_package_file__ = (p: any) => {
@@ -974,10 +1154,10 @@ export function setPackageRegistry(r: Registry | null): void {
 export function findModuleSource(name: string): [string, string] | null {
   const sys = R.importModule("sys");
   const parts = name.split(".");
-  let dirs: string[] = R.toArray(sys.path);
+  let dirs: string[] = pathDirs(sys.path);
   if (parts.length > 1) {
     const parent = R.importModule(parts.slice(0, -1).join("."));
-    dirs = parent?.__path__ ? R.toArray(parent.__path__) : [];
+    dirs = parent?.__path__ ? pathDirs(parent.__path__) : [];
   }
   const leaf = parts[parts.length - 1];
   let found: [string, string] | null = null;
@@ -1063,6 +1243,30 @@ export function optionalModuleNames(): string[] {
 /** This runtime's package set id, or null. */
 export function packageSetId(): string | null {
   return optional === null ? null : optional.plan.S;
+}
+// The optional packages (optional/<name>/sagebrush.json), by the top-level module each provides, for the hint after
+// an import no loader satisfied (#3719).  Written here, not read from optional/, which is no input of the core's
+// build; test/optional-hint.test.ts keeps it in step with the manifests.
+const OPTIONAL_PACKAGES: ReadonlyMap<string, string> = new Map([
+  ["PIL", "@sagebrush/pil"],
+  ["numba", "@sagebrush/numba"],
+  ["pandas", "@sagebrush/pandas"],
+  ["sklearn", "@sagebrush/sklearn"],
+  ["sklearn_datasets", "@sagebrush/sklearn-datasets"],
+  ["torch", "@sagebrush/torch"],
+]);
+/**
+ * The hint after a ModuleNotFoundError for `name` (its exception's .name), when `name` is the top-level module of an
+ * optional package this runtime's package set doesn't provide: which package it is, and `how` to load it (the
+ * host's own words).  A line ending in "\n", or null.  (.name is set only where no loader found the module, so a
+ * user's own module of the name still wins; a dotted name, a missing submodule, has no hint.)
+ */
+export function optionalPackageHint(name: unknown, how: string): string | null {
+  if (typeof name !== "string") return null;
+  const pkg = OPTIONAL_PACKAGES.get(name);
+  if (pkg === undefined || (optional !== null && optional.plan.modules.has(name))) return null;
+  const why = optional === null ? "no package set is loaded" : `the package set in use (${optional.plan.S.slice(0, 12)}) does not include it`;
+  return `'${name}' is in Sagebrush's optional package ${pkg}, and ${why}: ${how}.\n`;
 }
 // An ImportError for `name` if package `id` or any of its dependencies is one
 // no grade may use yet (src/pkgset.ts gradingExcluded); the caller has seen

@@ -1,5 +1,5 @@
 // The real-time and full-size runs that anchor test-content.mjs's substitutions (amendment 3's delivery delta,
-// daybreak3 4318d4b9): on a VM, not in CI.  Synthetic data only.  One mode per invocation:
+// the hardening review 4318d4b9): on a VM, not in CI.  Synthetic data only.  One mode per invocation:
 //   node web/cloud/lti/vm-content-runs.mjs mix <seconds> [kind]       a sustained mix, 8 clients, real time; kind: success (all
 //                                                               uploads, the default), failing (every call refused and
 //                                                               tombstoned), uncertain (every call uncertain, resolved)
@@ -37,7 +37,7 @@ const ok = (cond, what) => {
 
 const TOOL = "https://lti.vmtest";
 const TOOL_KEY = JSON.stringify({ ...generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ format: "jwk" }), kid: "tool1" });
-const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8" });
+const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8", maxBuffer: 64 << 20 });
 const objects = { LTI_REG: { className: "LtiReg", useSQLite: true }, LTI_SHARD: { className: "LtiLaunchShard", useSQLite: true }, LTI_COURSE: { className: "LtiCourse", useSQLite: true }, LTI_FLEET: { className: "LtiFleet", useSQLite: true }, LTI_GATE: { className: "LtiContentGate", useSQLite: true } };
 // (the admin caller: POST /rpc/<method> {args} -> env.ADMIN[method](...args); PUT /rpc/bundle?meta=<json> with the raw
 // bytes -> env.ADMIN.bundle(meta, bytes), handed over only when they are meta.size of them, as Sagebrush's page must)
@@ -243,7 +243,7 @@ if (mode === "barrier") {
 }
 
 if (mode === "bound") {
-  // the #18 timing rulings' predeclared ×1 run (astra3 0ca0422a, daybreak3 71188d1b): the checkpoint's call and its
+  // the #18 timing rulings' predeclared ×1 run (the correctness review 0ca0422a, the hardening review 71188d1b): the checkpoint's call and its
   // tombstone each held 35 s, past the 30 s deadline (×10's 3,500 ms, unscaled), due now; raw bounds; then the unresolved
   // chain clears within 2 × (1 s + 30 s) + 5 s = 67 s, refused meanwhile only as resolving, and the next write commits
   await seam({ seam: { op: "delay", ms: 35_000, count: 2 }, ckpt_next: Date.now() });
@@ -267,7 +267,7 @@ if (mode === "bound") {
 }
 
 if (mode === "recovery") {
-  // The full-size recovery (the run-3 rulings: daybreak3 c2f77025, astra3 e7a4fe94). Fail closed throughout: the first
+  // The full-size recovery (the run-3 rulings: the hardening review c2f77025, the correctness review e7a4fe94). Fail closed throughout: the first
   // failed prerequisite stops the run, recorded with its phase and raw result; the report is always written and the exit
   // is non-zero. The restore is emulated by the cut itself: the checkpoint, then at once the pause (no probe runs while
   // paused, and the orphans go to R2 only, through /__test/r2-fill, never the gate), proved by raw read-only checks

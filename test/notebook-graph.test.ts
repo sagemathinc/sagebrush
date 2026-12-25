@@ -250,10 +250,11 @@ function referenceClosures(cells: { id: string; code: string; analysis: any }[])
 }
 
 test("opaque cells: each cell's descendants are the all-pairs rule's, on mixed R and Python pages, with edges up the page", () => {
-  const R = (code: string) => analyzeCell(code, "c", { mode: "r" });
+  const R = (code: string) => analyzeCell(code, "c", { mode: "r", rNames: false });
   // (a seeded generator: the same pages every run)
   let seed = 12345;
-  const rnd = (n: number) => ((seed = (seed * 1103515245 + 12345) % 2147483648), seed % n);
+  // (mulberry32: the low bits of a linear congruential generator repeat after a few draws)
+  const rnd = (n: number) => { let t = (seed = (seed + 0x6d2b79f5) | 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) % n; };
   const names = ["a", "b", "c", "d"];
   for (let trial = 0; trial < 300; trial++) {
     const n = 2 + rnd(9);
@@ -271,7 +272,7 @@ test("opaque cells: each cell's descendants are the all-pairs rule's, on mixed R
 });
 
 test("opaque cells, no edge up the page: a Python cell between R cells keeps its own descendants, and the R cells reach every cell below", () => {
-  const R = analyzeCell("x <- 1", "c", { mode: "r" });
+  const R = analyzeCell("x <- 1", "c", { mode: "r", rNames: false });
   const codes = ["x <- 1", "a = 1", "x <- 2", "print(a)", "b = 2"];
   const cells = codes.map((code, i) => ({ id: `c${i}`, code, analysis: code.includes("<-") ? R : analyzeCell(code) }));
   const g = new NotebookGraph(cells);
@@ -283,7 +284,7 @@ test("opaque cells, no edge up the page: a Python cell between R cells keeps its
 });
 
 test("opaque cells: the build stays cheap on long all-R pages (times are reported, not asserted)", (t) => {
-  const R = analyzeCell("v <- 1", "c", { mode: "r" });
+  const R = analyzeCell("v <- 1", "c", { mode: "r", rNames: false });
   const time = (f: () => void) => { const t0 = performance.now(); f(); return performance.now() - t0; };
   for (const n of [300, 1000]) {
     const cells = Array.from({ length: n }, (_, i) => ({ id: `c${i}`, code: `v${i} <- ${i}`, analysis: R }));

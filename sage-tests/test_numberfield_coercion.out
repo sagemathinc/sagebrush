@@ -1,0 +1,39 @@
+v v
+False False v*X X + v -X + v 1/3*v*X v/X
+2*v + 2 True False
+False False v*Y Y + v -Y + v 1/3*v*Y v/Y
+2*v + 2 True False
+True True True
+False v*p + v*q Univariate Polynomial Ring in Y over Number Field in v with defining polynomial X^2 - 3 over its base field
+sqrt(3) 1/3*sqrt(3) 1/2 1/3
+TypeError
+TypeError
+True True True True
+True True False False False
+ValueError
+ValueError
+ValueError
+ValueError
+v + u
+2*v + 1
+w
+b
+IndexError
+Rational Field
+Rational Field
+ValueError
+ValueError
+ValueError
+Univariate Polynomial Ring in t over Algebraic Field 1 5 -t^2 + 2*I*t + 1
+True True t + 1/2 3*t^2 + 3
+ValueError
+AttributeError
+TypeError
+Univariate Polynomial Ring in t over Algebraic Real Field 1 5 t^2 - 2*t + 1
+True True t + 1/2 3*t^2 + 3
+ValueError
+ValueError
+ValueError
+I + 1
+-1/2*I + 2
+12

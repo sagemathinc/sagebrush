@@ -457,7 +457,7 @@ def case_mem():
     share (_ech_need python_only), and at least the words it must hold
     (the measurement sees the phases); and VmHWM - VmRSS of the first run
     (no warm-up: the allocator's growth counts) within need.  pyjs: VmHWM -
-    VmRSS of the first run within need plus the wasm instance's
+    VmRSS of a warmed call within need plus the wasm instance's
     reservation (outside the heap, but resident)."""
     F = GF(P63)
     cost = FB._ech_out_cost
@@ -474,8 +474,18 @@ def case_mem():
         M = rand_matrix(F, r, c, 71, big=True)
         n = FB._ech_need(r, c, rows, cost(F, r, c) if rows else 0)
         engine = FB._ech_engine_reservation(r, c, rows)
+        if PYJS:
+            # Packing can trigger a V8 collection that promotes the input
+            # matrix into old space, charging its pages to the call. Warm
+            # each shape before resetting VmHWM, then require a fresh
+            # binary call so a cached result cannot pass the measurement.
+            op(M)
+        del CALLS[:]
         with Peak() as h:
             v = op(M)
+        assert CALLS == [(r, c, rows)], (label, CALLS)
+        if not rows and min(r, c) == 1:
+            assert v == 1, (label, v)  # Sage 10.10, all entries nonzero
         del v
         extra = ""
         if not PYJS:
@@ -553,6 +563,9 @@ def case_kernelmem():
     try:
         for c in (1 << 16, 1 << 18):
             A = rand_matrix(F, 1, c, 91, big=True)
+            # (its rows made first: a matrix built from ints is held packed,
+            # and the kernel reads the rows, which this case doesn't measure)
+            A._rows
             n1 = FB._ech_need(1, c, True, FB._ech_kernel_out(1, c))
             py1 = FB._ech_need(1, c, True, FB._ech_kernel_out(1, c), python_only=True)
             del replies[:]
@@ -571,6 +584,7 @@ def case_kernelmem():
             assert replies and all(w() is None for w in replies)
         n = 200
         A = rank_r(F, n, n, n // 2, 92)
+        A._rows
         k = n // 2
         needs = [FB._ech_need(n, n, True, FB._ech_kernel_out(n, n), python_only=True),
                  FB._ech_kernel_need2(F, k, n),

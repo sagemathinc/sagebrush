@@ -9,6 +9,7 @@
 # unique: each vector is scaled so its largest entry is real and positive, and shown to 5 decimals.  Compared with CPython's NumPy by
 # numpy-str-nul-linalg-single.test.ts
 import itertools
+import sys
 import numpy as np
 import warnings
 warnings.simplefilter("ignore")
@@ -111,6 +112,12 @@ for dt in ("float32", "float64", "int32"):
         a = m.astype(dt)
         for name, f in [("qr", qr_n), ("qr complete", lambda x: qr_n(x, "complete")), ("svd", svd_n), ("svd thin", lambda x: svd_n(x, False)),
                         ("svdvals", lambda x: L.svd(x, compute_uv=False)), ("pinv", tol32(L.pinv)), ("cond", tol32(L.cond)), ("cond fro", tol32(lambda x: L.cond(x, "fro"))), ("matrix_rank", L.matrix_rank), ("norm", L.norm)]:
+            if name == "pinv" and dt == "int32" and 0 in a.shape[-2:]:
+                # numpy#18527. Empty integer cores now have the ordinary result dtype.
+                inverse = f(a)
+                assert inverse.shape == a.shape[:-2] + a.shape[-2:][::-1]
+                assert inverse.dtype == (np.float64 if sys.implementation.name == "pyjs" else np.int32)
+                continue
             (showv if name in ("eigh", "eig", "qr", "qr complete", "svd", "svd thin") else show)(f"{name} {dt} {lab}", lambda: f(a))
     for lab, m in rect.items():
         a = m.astype(dt)
@@ -201,6 +208,28 @@ for ax in ((0, 1, 2**31), (0, 1, 3), (0, 1, 2), (), (0, 0, 0), (-9, 1, 2, 0)):
 # matrix_power's exponent through operator.index: a float, string or None is NumPy's TypeError, after the square check
 for n_ in (1.5, 2.0, np.float64(2), np.float32(-1), "2", None, True, False, np.int8(2), np.int64(-1), np.uint8(3)):
     show(f"matrix_power n={n_!r}", lambda: L.matrix_power(np.array([[1., 2.], [3., 4.]]), n_))
+# and the TypeError it chains from names a NumPy scalar type with its module, a Python one without
+class _NoIndex: pass
+for n_ in (np.float32(2), np.float64(2), np.str_("2"), np.complex64(2), np.bool_(True), 2.0, "2", _NoIndex()):
+    try: L.matrix_power(np.eye(2), n_)
+    except TypeError as e: print(f"matrix_power n={type(n_).__name__} cause | {type(e.__cause__).__name__} {e.__cause__} | context is cause: {e.__context__ is e.__cause__}")
+# (only NumPy's own scalar types: not its other classes, a subclass claiming its module, or a class whose metaclass refuses __module__)
+class _F32Sub(np.float32): __module__ = "numpy"
+class _RefusesModule(type):
+    @property
+    def __module__(cls): raise RuntimeError("module lookup")
+class _WithMetaclass(metaclass=_RefusesModule): pass
+# (and a scalar subclass whose metaclass names it with a str subclass)
+class _DisplayName(str): pass
+class _NamesWithSubclass(type):
+    @property
+    def __name__(cls): return _DisplayName("_NamedScalar")
+class _NamedScalar(np.float32, metaclass=_NamesWithSubclass): pass
+for lab, n_ in (("poly1d", lambda: np.poly1d([1, 2])), ("finfo", lambda: np.finfo("float32")), ("iinfo", lambda: np.iinfo("int64")),
+                ("errstate", lambda: np.errstate()), ("float32 subclass", lambda: _F32Sub(2)), ("metaclass", lambda: _WithMetaclass()),
+                ("str-subclass name", lambda: _NamedScalar(2))):
+    try: L.matrix_power(np.eye(2), n_())
+    except Exception as e: print(f"matrix_power n={lab} | {type(e).__name__} {e} | cause {type(e.__cause__).__name__} {e.__cause__}")
 show("matrix_power non-square n=1.5", lambda: L.matrix_power(np.ones((2, 3)), 1.5))
 # an array exponent: only a zero-dimensional integer one is an index (one element of rank 1 or 2 is not)
 for lab, n_ in (("array(2)", np.array(2)), ("array([2])", np.array([2])), ("array([[2]])", np.array([[2]])),

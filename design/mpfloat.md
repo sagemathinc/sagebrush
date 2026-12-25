@@ -14,7 +14,7 @@
   1. **Today's Python is already correct.** On the corpus, Sagebrush 0.10.8 is bit-identical to MPFR except for 3 results, all in one place: `RealField(53)` with round-to-nearest, which still uses Python floats. `exp(2^-26)` comes out one ulp low, and `sin` and `cos` of $\pm\infty$ raise `ValueError` where Sage gives NaN (§2.3).
   2. **It is slow because it is Python, and because its functions' error bounds are not proven.** At 256 bits its arithmetic is 6 to 16 times slower than MPFR, and its elementary functions 25 to 35 times. The profile puts the arithmetic's time in operator dispatch and rounding helpers, and the functions' in fixed-point loops in Python (§2.2). In 0.10.8 each function also runs twice: a wrapper (`_ziv_checked`) evaluates it at $W$ and $2W$ bits and accepts the result only if both round alike. Against 0.10.4, which P0 first measured and which had no such check, the functions are 3 to 5 times slower at 256 bits and 6 to 11 times at 10,000. Kernels with proven bounds (P2) make the second evaluation unnecessary.
   3. **The core's Rust kernels are already close to MPFR from 53 to 256 bits.** Addition and multiplication take 0.07 to 0.18 µs, and `exp` and `log` take 0.8 to 3.2 µs. At 10,000 bits they fall behind MPFR: `sqrt` is 9× slower, `log` 6×, `div` and `mul` about 2× (§2.1), though still 3× (`sqrt`) to 155× (`sin`) faster than `_sage_real.py` there.
-- So the plan is one core with two thin front-ends, as @sagebrush asked. The work is:
+- So the plan is one core with two thin front-ends, as the coordinator asked. The work is:
   - moving `RealNumberMP`'s arithmetic into the core with the CR policy (Ziv over kernels with proven bounds);
   - adding the CR front-end's semantics (exact precision, five modes, signed zero, Sage's exponent range);
   - speeding up the large-precision kernels (Newton for `div` and `sqrt`, AGM for `log`);
@@ -82,7 +82,7 @@ At 256 bits:
 
 [bench/mpfloat/corpus.py](../bench/mpfloat/corpus.py) runs, unchanged, in Sagebrush's package and in native Sage. [compare.py](../bench/mpfloat/compare.py) diffs the outputs.
 
-- **Coverage:** 11 operations (add, sub, mul, div, pow, sqrt, exp, log, sin, cos, atan) × 6 precisions (53, 64, 113, 128, 256, 1,000) × 5 modes × 39 operand cases = 10,800 results. (Six cases at the ends of the exponent range, four of them underflow cases, run the arithmetic only.)
+- **Coverage:** 11 operations (add, sub, mul, div, pow, sqrt, exp, log, sin, cos, atan) × 6 precisions (53, 64, 113, 128, 256, 1,000) × 5 modes over 36 operand cases: 30 run all 11 operations and 6, at the ends of the exponent range (four of them underflow cases), run only add, sub, mul, div and sqrt. That is (30 × 11 + 6 × 5) × 6 × 5 = 10,800 results.
 - **Operands:** every one is a dyadic rational the field holds exactly, or a special value built in the field, so both sides start from the same number. A result is written as its exact sign, odd mantissa and exponent. A run ends with a line counting its results, and `compare.py` rejects a run without it.
 - **The hard-to-round cases:**
   - exact ties at $p+1$ bits at every precision, one rounding to nearest down and one up: $(2^k+1)(2^{p-k}+1)$ and $(2^k+1)(2^{p-k}+3)$ with $k = \lfloor p/2 \rfloor$;

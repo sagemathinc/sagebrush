@@ -1,6 +1,6 @@
 # The lazy-import shim (lib/_sage_lazy.py; plan-sage-lazy-chunks r2, step 1),
 # on its private fixture module.  The .out pins sagebrush's own contract
-# (written by hand by @sagebrush-sage2): Sage's LazyImport differs in detail.
+# (written by hand by the engine review): Sage's LazyImport differs in detail.
 import sys
 import _sage_lazy
 from _sage_lazy import LazyImport, lazy_import, bind
@@ -30,7 +30,8 @@ print(stub(3), ns1["double"] is fixture.double, ns2["double"], ns3["double"] is 
 # docs and repr come from the target
 print(LazyImport("_sage_lazy_fixture", "double", {}).__doc__)
 print(repr(LazyImport("_sage_lazy_fixture", "Thing", {})(7)))
-# subclassing and issubclass with the stub as the class; as argument 1 it is not a class
+# subclassing and issubclass with the stub as the class; as argument 1 the stub is class-like through
+# the target's __bases__ (CPython 3.14.10's abstract_issubclass rule), so issubclass(P, object) is True
 P = LazyImport("_sage_lazy_fixture", "Thing", {})
 class Sub(P):
     pass
@@ -48,7 +49,7 @@ print(copy.copy(D) is fixture.double, copy.deepcopy(D) is fixture.double)
 ns4 = {"double": D}
 bind(ns4)
 print(ns4["double"] is fixture.double)
-# pickle (astra3 R1): dumps resolves through _get, so the cache and the bound slots are set and a
+# pickle (the correctness review R1): dumps resolves through _get, so the cache and the bound slots are set and a
 # missing target fails at dumps (nothing cached; a repair then works); every protocol, through
 # __reduce_ex__, unpickles to the real object
 import pickle

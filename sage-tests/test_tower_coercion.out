@@ -1,0 +1,40 @@
+6
+(6*y, 12*x*y)
+TypeError
+TypeError
+(Univariate Polynomial Ring in x over Rational Field, True)
+(2, 2)
+(1, 1, Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field)
+(1, 1, 1)
+(True, True, True)
+(1, 1)
+(-x + 1)/x
+(1, (x - 1)/x)
+(True, False, False)
+(x, x, True, True, True)
+0.100000000000000
+r
+t - s
+(-1) * (-t + s) * (t + s)
+(1/v, True)
+ValueError
+u + y
+(3, y + x)
+Symbolic Ring
+TypeError
+TypeError
+y^2 - 4
+(2, 0)
+(1, x)
+(1, 1/v)
+TypeError
+TypeError
+(1, True, True, 1)
+(v^2 - 1)/(v + 1)
+(u/v) * (v*w + 1)
+TypeError
+TypeError
+x
+(True, True)
+(True, True, True, True)
+(True, True)

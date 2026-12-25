@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The frozen replay list for ci/pretest/replay/ (coordinator's ruling, Dec 10; sec2's SEC A conditions; cx16's
+// The frozen replay list for ci/pretest/replay/ (coordinator's ruling, Dec 10; the security review's SEC A conditions; the Codex review's
 // receipts). Read-only on GitHub (gh, signed in); writes nothing but its two output files.
 //
 //   node scripts/pretest-replay-list.mjs --image pretest-img-... --ci-local <sha> --out ci/pretest/replay/<name>.jsonl

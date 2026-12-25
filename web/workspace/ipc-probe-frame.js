@@ -3,8 +3,10 @@
 // there has and tells its parent what each did.  Its own file (sagebrush-ipc-probe.js, the app's only): the frame
 // inherits the page's policy (app/page-csp.ts), which runs no inline script, so the frame's script comes from the
 // page's own origin as any of its scripts would.  Its job is the frame's name: {"kind":"nav","where":<the
-// workspace's folder>} or {"kind":"signer"}.
+// workspace's folder>} or {"kind":"signer"}.  It says first that it started (persist-probe.ts probeFrame: a frame that
+// never starts is made again, one that started must answer).
 (async () => {
+  parent.postMessage({ sbProbeStarted: true }, "*");
   let job = {};
   try { job = JSON.parse(window.name); } catch {}
   const tryIt = async (out, k, f) => { try { const v = await f(); out[k] = "REACHED " + String(v).slice(0, 40); } catch (e) { out[k] = "refused: " + String((e && e.message) || e).slice(0, 80); } };

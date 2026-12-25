@@ -14,10 +14,11 @@ sagebrush-arith = { path = "../arith" }
 sagebrush-sym = { path = "../sym" }
 sagebrush-mpoly = { path = "../mpoly" }
 sagebrush-interrupt = { path = "../interrupt", features = ["wasm-host"] }
-sagebrush-ledger = { path = "../ledger" }
+sagebrush-ledger = { path = "../ledger", features = ["wasm-live"] }
 sagebrush-modsym = { path = "../modsym", default-features = false }
 sagebrush-hmf = { path = "../hmf", default-features = false }
 sagebrush-ap = { path = "../ap", default-features = false }
+sagebrush-ball = { path = "../ball" }
 sagebrush-poly = { path = "../poly" }
 sagebrush-classgroup = { path = "../classgroup" }
 sagebrush-group = { path = "../group" }

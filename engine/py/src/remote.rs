@@ -44,7 +44,7 @@ fn es256_key_ok_py(x: &[u8], y: &[u8]) -> bool {
     key(x, y).is_some()
 }
 
-// ---- the runner's own key (design remote-v1 §3; astra's r1.4 ruling: signing in p256, never in
+// ---- the runner's own key (design remote-v1 §3; the correctness review's r1.4 ruling: signing in p256, never in
 // Python).  The secret scalar d is 32 bytes the caller drew from the OS (os.urandom); a value that isn't a
 // valid scalar (0 or >= n) is refused, and the caller draws again.  Signing is RFC 6979 (deterministic nonces,
 // p256's default): no randomness, and no nonce arithmetic, outside this crate.

@@ -3,22 +3,24 @@
 // the workspace's top; .tex added first), read by the host (the page from the workspace, the CLI from the folder it
 // runs in, each with its own read rules), bounded here, and given to the engine as a snapshot: the engine never reads
 // a file itself (engine/pipeline.mjs inputs, engine/demo-machine.mjs doInput). Pure: test-latex-units.mjs checks it.
-import { texCandidates, bibCandidates, notFoundWhy } from "./images";
+import { texCandidates, bibCandidates, clsCandidates, notFoundWhy } from "./images";
 import { openBytes, EDIT_MAX } from "./save";
 
 /** At most this many included files, of at most EDIT_MAX bytes each and INPUT_BOUNDS.total in all. */
 export const INPUT_BOUNDS = { files: 64, perFile: EDIT_MAX, total: 16 * 2 ** 20 };
 
-/** What the host knows of a candidate path: its text, why it isn't read (refused, too large, not text), or absent. */
-export type Known = { text: string } | { why: string } | { absent: true };
+/** What the host knows of a candidate path: its text, why it isn't read (refused, too large, not text), or absent.
+ * `crlfEnd`: the file's bytes end with CRLF, which its text (LF only) doesn't show; BibTeX reads the LF after the last CR
+ * as a line of its own, so a .bib's last line isn't the one the CR ends (bib.ts parseBib). */
+export type Known = { text: string; crlfEnd?: boolean } | { why: string } | { absent: true };
 
 /** The engine's inputs, for the .tex at `docPath`, from what the host has read (`known`, by workspace path):
  * `files` (key -> text: the read ones), `resolve(name)` (the key, or why there is none) and `wanted(names)` (the
  * candidate paths the host should look at next: unknown ones for each name, in order, up to the first that might
  * be it). The .tex itself is the engine's main.tex; `jobname` is its name, as TeX's \jobname, and `jobname`.bbl is looked
  * for by that exact name. `relativeToFile`: the folders named from the file's (the CLI). */
-type Cited = { all: boolean; keys: string[]; over?: boolean; allAt?: number };
-export function engineInputs(docPath: string, known: Map<string, Known>, relativeToFile = false, main?: string, makeBbl?: (texts: string[], read: (name: string) => string | undefined, cited?: Cited) => { bbl: string; cited: Cited } | null, cited?: Cited) {
+type Cited = { all: boolean; keys: string[]; over?: boolean; allAt?: number; bst?: string; nat?: { style: string; numbers: boolean; whole?: boolean } | null };
+export function engineInputs(docPath: string, known: Map<string, Known>, relativeToFile = false, main?: string, makeBbl?: (texts: string[], read: (name: string) => { text: string; crlfEnd?: boolean } | undefined, cited?: Cited) => { bbl: string; cited: Cited } | null, cited?: Cited) {
   const files = new Map<string, string>();
   for (const [p, k] of known) if ("text" in k && p !== docPath) files.set(p, k.text);
   // (TeX's \jobname: the .tex's name without its folder and ".tex"; \bibliography reads \jobname.bbl by that exact name,
@@ -28,9 +30,10 @@ export function engineInputs(docPath: string, known: Map<string, Known>, relativ
   const bbl = jobname + ".bbl";
   const bblPath = docPath.slice(0, slash + 1) + bbl;
   // (a \bibliography's .bib, by its name as BibTeX finds it: ".bib" added unless written, never a .tex)
-  const candidates = (name: string) => name === bbl ? { ok: true as const, paths: [bblPath], searched: [docPath.slice(0, Math.max(slash, 1))] } : /\.bib$/i.test(name) ? bibCandidates(name, docPath) : texCandidates(name, docPath);
+  const candidates = (name: string) => name === bbl ? { ok: true as const, paths: [bblPath], searched: [docPath.slice(0, Math.max(slash, 1))] } : /\.bib$/i.test(name) ? bibCandidates(name, docPath) : /\.cls$/i.test(name) ? clsCandidates(name, docPath) : texCandidates(name, docPath);
   let made = false;
-  const resolve = (name: string): { key?: string; why?: string } => {
+  // (absent: every place it may be was looked at and holds no file, as against a file not looked at or refused)
+  const resolve = (name: string): { key?: string; why?: string; absent?: true } => {
     if (name === bbl && made) return { key: bblPath };
     const c = candidates(name);
     if (!c.ok) return { why: c.why };
@@ -41,11 +44,15 @@ export function engineInputs(docPath: string, known: Map<string, Known>, relativ
       if ("text" in k) return { key: p };
       if ("why" in k) return { why: k.why };
     }
-    return { why: notFoundWhy(docPath, c.searched, [], relativeToFile, name) };
+    return { why: notFoundWhy(docPath, c.searched, [], relativeToFile, name), absent: true };
   };
+  // (a \documentclass's .cls, read only to know it is there, is asked for last, once no \input file is wanted: so it never
+  //  takes one of the INPUT_BOUNDS.files an \input file needs)
   const wanted = (names: string[]): string[] => {
     const out: string[] = [];
-    for (const name of names) {
+    const cls = names.filter((n) => /\.cls$/i.test(n) && n !== bbl);
+    for (const name of [...names.filter((n) => !cls.includes(n)), ...cls]) {
+      if (out.length && cls.includes(name)) break;
       const c = candidates(name);
       if (!c.ok) continue;
       for (const p of c.paths) {
@@ -64,7 +71,8 @@ export function engineInputs(docPath: string, known: Map<string, Known>, relativ
   const k0 = known.get(bblPath);
   if (main !== undefined && makeBbl && k0 !== undefined && "absent" in k0) {
     const texts = [main, ...[...files].filter(([p]) => !/\.bib$/i.test(p)).map(([, t]) => t)];
-    const m = makeBbl(texts, (nm) => { const r = resolve(nm); return r.key ? files.get(r.key) : undefined; }, cited);
+    // (each .bib as the host read it, its text and whether its bytes end with CRLF: bblFor reads it as BibTeX does)
+    const m = makeBbl(texts, (nm) => { const k = known.get(resolve(nm).key!); return k && "text" in k ? k : undefined; }, cited);
     if (m !== null) { files.set(bblPath, m.bbl); made = true; return { files, resolve, wanted, jobname, bbl: m.bbl, cited: m.cited }; }
   }
   return { files, resolve, wanted, jobname, bbl: undefined as string | undefined, cited: undefined as Cited | undefined };
@@ -74,14 +82,17 @@ export function engineInputs(docPath: string, known: Map<string, Known>, relativ
  * files). */
 /** Whether a render cited other keys than a .bbl was made for (a \\cite inside a macro, a \\nocite inside \\verb): then the
  * .bbl is made again for the render's own, as LaTeX's second run reads the citations its first wrote. Keys as BibTeX
- * matches them, whatever their case. */
+ * matches them, whatever their case. Or whether natbib had another style than it was made in. */
 export function citesDiffer(a: Cited | undefined, b: Cited | undefined): boolean {
   if (!a || !b) return false;
   // (in order: BibTeX lists entries that sort the same in the order the .aux cites them)
   const set = (c: Cited) => [...new Set(c.keys.map((k) => k.toLowerCase()))].join(",");
   // (and where \nocite{*} comes: the distinct keys before it)
   const at = (c: Cited) => (c.all ? new Set(c.keys.slice(0, c.allAt ?? c.keys.length).map((k) => k.toLowerCase())).size : -1);
-  return a.all !== b.all || set(a) !== set(b) || at(a) !== at(b);
+  // (and the style, when the render knows it: the text's first \bibliographystyle may never run, or be named by a macro)
+  // (and natbib's style and numbers, when the render knows them: the text's first \bibliographystyle may never run)
+  const nat = ({ nat: n }: Cited) => (n ? n.style + (n.numbers ? "#" : "") : null);
+  return a.all !== b.all || set(a) !== set(b) || at(a) !== at(b) || (b.bst !== undefined && a.bst !== b.bst) || (b.nat !== undefined && nat(a) !== nat(b));
 }
 
 type Made = ReturnType<typeof engineInputs>;
@@ -105,13 +116,22 @@ export function renderInputs<R extends { cites?: Cited }>(make: (cited?: Cited) 
 /** The keys a .bbl is made for from a render's: its own, or, when it cited more different keys than the render records
  * (render.mjs CITE_KEYS, a problem said), every entry, as \nocite{*}: none cited is left out. */
 export function citesWanted(c: Cited | undefined): Cited | undefined {
-  return c?.over ? { all: true, keys: c.keys } : c;
+  return c?.over ? { all: true, keys: c.keys, bst: c.bst, nat: c.nat, ...(c.all ? { allAt: c.allAt } : {}) } : c;
 }
 
-export function admitInput(bytes: Uint8Array, kept: number, count: number, b = INPUT_BOUNDS): Known {
-  if (count >= b.files) return { why: "too many included files (" + b.files + ")" };
+// (a .sty beside the .tex is read as any included file, within the byte bounds, but outside the count of included files:
+//  each package a document loads is looked for (engine/demo-machine.mjs), and 64 of them mustn't keep its \input files
+//  out; the hosts count with includedCount)
+/** The included files read so far, as admitInput counts them: a .sty isn't one. */
+export function includedCount(known: Map<string, Known>): number {
+  let n = 0; for (const [p, k] of known) if ("text" in k && !/\.sty$/i.test(p)) n++;
+  return n;
+}
+export function admitInput(bytes: Uint8Array, kept: number, count: number, b = INPUT_BOUNDS, path = ""): Known {
+  if (count >= b.files && !/\.sty$/i.test(path)) return { why: "too many included files (" + b.files + ")" };
   if (bytes.length > b.perFile || kept + bytes.length > b.total) return { why: "too large" };
   const o = openBytes(bytes);
   if (o.kind === "binary") return { why: o.why };
-  return { text: o.text };
+  // (the text's own line ends are LF; whether the bytes ended with CRLF, kept for a .bib's reading)
+  return { text: o.text, crlfEnd: bytes.at(-2) === 13 && bytes.at(-1) === 10 };
 }

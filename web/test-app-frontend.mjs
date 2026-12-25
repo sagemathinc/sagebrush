@@ -17,10 +17,10 @@ let failures = 0;
 const ok = (cond, name) => { console.log((cond ? "ok   " : "FAIL ") + name); if (!cond) failures++; };
 
 const built = execFileSync(process.execPath, [script], { encoding: "utf8" });
-ok(/its zone data's index and \d+ zone files for \d+ zones/.test(built), "app/dist builds, with the zone data checked: " + built.trim());
+ok(/its zone data's index and \d+ packs for \d+ zones/.test(built), "app/dist builds, with the zone data checked: " + built.trim());
 const tz = join(here, "..", "app", "dist", "lib", "tzdata");
 const files = readdirSync(tz);
-ok(files.some((f) => /^index-[0-9a-f]{64}\.json$/.test(f)) && files.filter((f) => f.endsWith(".tzif")).length > 300, `app/dist/lib/tzdata has the index and the zone files (${files.length} files)`);
+ok(files.some((f) => /^index-[0-9a-f]{64}\.json$/.test(f)) && files.filter((f) => f.endsWith(".tzif")).length >= 5, `app/dist/lib/tzdata has the index and the zone files (${files.length} files)`);
 
 // The Terminal's shell worker in the app: the app serves it with the site's own policy (web/csp-policy.mts
 // shellWorkerPolicy: no fetch/XHR/WebSocket connections, no further workers, module scripts only from 'self'
@@ -78,12 +78,17 @@ ok(!Object.keys(policies).some((k) => k.startsWith("signer/")), "the approvals w
     `the output shell's script hash on every app page, sorted in, not on "*"; without it each page's policy as before; a bad hash file refused: ${r ? pages.length + " pages" : probe.stderr.slice(0, 300)}`);
 }
 // (by the response's type, PageCsp::for_response: an HTML page its own policy; an SVG or XML document the one that runs
-// nothing; anything else none, lib.rs's own test covers each)
-const sendsCsp = (rs) => rs.includes(`if let Some(policy) = csp.for_response(&path, &asset.mime_type) {\n                headers.push(("Content-Security-Policy", policy.to_string()));`) &&
+// nothing; anything else none, lib.rs's own test covers each.  The type is served_type's, Tauri's guess with an XML
+// document's corrected (#4117): the response's Content-Type and its policy are both read from it, never Tauri's guess)
+const sendsCsp = (rs) => rs.includes(`let mime = served_type(&path, &asset.mime_type, &asset.bytes);\n            let mut headers = vec![("Content-Type", mime.clone())];`) &&
+  rs.includes(`if let Some(policy) = csp.for_response(&path, &mime) {\n                headers.push(("Content-Security-Policy", policy.to_string()));`) &&
   rs.includes(`if m == "text/html" {\n            Some(self.of(path))`) &&
   rs.includes(`let csp = PageCsp::from_json(&assets.get("/page-csp.json".into())`);
-ok(sendsCsp(libRs) && !sendsCsp(libRs.replace(`m == "text/html"`, `m == "text/plain"`)) && !sendsCsp(libRs.replace(`csp.for_response(&path, &asset.mime_type)`, `csp.for_response("/", &asset.mime_type)`)),
-  "the app's server sends each page its policy (lib.rs), and a change to it is seen");
+ok(sendsCsp(libRs) && !sendsCsp(libRs.replace(`m == "text/html"`, `m == "text/plain"`)) && !sendsCsp(libRs.replace(`csp.for_response(&path, &mime)`, `csp.for_response("/", &mime)`)) &&
+  !sendsCsp(libRs.replace(`csp.for_response(&path, &mime)`, `csp.for_response(&path, &asset.mime_type)`)) &&
+  !sendsCsp(libRs.replace(`vec![("Content-Type", mime.clone())]`, `vec![("Content-Type", asset.mime_type.clone())]`)) &&
+  !sendsCsp(libRs.replace(`served_type(&path, &asset.mime_type, &asset.bytes)`, `asset.mime_type.clone()`)),
+  "the app's server sends each page its policy (lib.rs), by the type served_type gives it, and a change to it is seen");
 const conf = (p) => JSON.parse(readFileSync(join(here, "..", "app", "src-tauri", p), "utf8"));
 ok(conf("tauri.conf.json").app.withGlobalTauri === false && conf("tauri.android.conf.json").app.withGlobalTauri === true && conf("tauri.ios.conf.json").app.withGlobalTauri === true,
   "no window.__TAURI__ in the desktop app's pages (tauri.conf.json); the phone apps keep it");
@@ -123,6 +128,13 @@ try {
   let r = check();
   ok(r.status === 1 && r.out.includes("lib/tzdata/extra.tzif: in app/dist but not the worker's"), "a file in lib/tzdata the worker does not name: refused");
   rmSync(join(ctz, "extra.tzif"));
+
+  const jit = readdirSync(join(copy, "lib")).find(f => /^mod-jit\.pre\.[0-9a-f]{16}\.json$/.test(f));
+  const compiler = readFileSync(join(copy, "lib", jit));
+  writeFileSync(join(copy, "lib", jit), "null");
+  r = check();
+  ok(r.status === 1 && r.out.includes(`lib/${jit}: not the bytes the worker was built with`), "a modified JIT compiler chunk: refused");
+  writeFileSync(join(copy, "lib", jit), compiler);
 
   const bytes = readFileSync(join(ctz, zone));
   writeFileSync(join(ctz, zone), Buffer.concat([bytes, Buffer.from([0])]));

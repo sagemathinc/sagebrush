@@ -42,7 +42,7 @@ import { leasedPush, masterHead, remoteHead, sameSourceAsHead } from "./master-n
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { readArtifact } from "./wasm-artifact.mjs";
-import { MODULES, ROOT, formatPins, loadPins, loadPinsSource, parsePins, pinsPath, sourceOf } from "./wasm-modules.mjs";
+import { MODULES, ROOT, formatPins, parsePins, pinsPath, sourceOf, readPins } from "./wasm-modules.mjs";
 
 export const PIN_BRANCH = "pins/auto";
 
@@ -76,10 +76,16 @@ export function pinCommit(dir, { root = ROOT, env = process.env, git = realGit(r
   const { manifest } = readArtifact(dir, { env });
   const source = sourceOf(root);
   if (!source) throw new Error("wasm-pin-commit: this commit's source can't be read");
-  const pins = loadPins(root), recorded = loadPinsSource(root);
-  const same = MODULES.every((n) => pins[n].sha256 === manifest.modules[n].sha256 && pins[n].bytes === manifest.modules[n].bytes);
+  // (pending pins may omit a module new in MODULES, readPins: then they aren't this build, and the commit writes every one)
+  const { pins, recorded } = readPins(root, { source });
+  const same = MODULES.every((n) => pins[n] !== undefined && pins[n].sha256 === manifest.modules[n].sha256 && pins[n].bytes === manifest.modules[n].bytes);
+  const complete = MODULES.every((n) => pins[n] !== undefined);
   if (recorded === source && same) return { action: "current", lines: ["wasm/pins.json already records this source's build: nothing to commit"] };
-  if (recorded === source) throw new Error("wasm-pin-commit: wasm/pins.json records this source with other bytes than this run's build: the build isn't reproducible, or the pins were edited by hand (not committed over; look)");
+  // (pins of this source that omit a module just added: the ones they have are still held to this build (a
+  // review of #16163); only the omitted ones are new)
+  const differ = MODULES.filter((n) => pins[n] !== undefined && (pins[n].sha256 !== manifest.modules[n].sha256 || pins[n].bytes !== manifest.modules[n].bytes));
+  if (recorded === source && !complete && differ.length) throw new Error(`wasm-pin-commit: wasm/pins.json records this source with other bytes than this run's build for ${differ.join(", ")} (it omits ${MODULES.filter((n) => pins[n] === undefined).join(", ")}): the build isn't reproducible, or the pins were edited by hand (not committed over; look)`);
+  if (recorded === source && complete) throw new Error("wasm-pin-commit: wasm/pins.json records this source with other bytes than this run's build: the build isn't reproducible, or the pins were edited by hand (not committed over; look)");
   // (master's head, of this source (above), already pins this build: a pin landed after this commit, and another one
   // would be a second pull request proposing nothing new.  Its pins as committed there, read only when they parse)
   if (head0 !== null && head0 !== sha) {
@@ -91,7 +97,7 @@ export function pinCommit(dir, { root = ROOT, env = process.env, git = realGit(r
     } catch {
       // (unreadable there: go on, the pull request checks below decide)
     }
-    if (headPins !== null && headSource === source && MODULES.every((n) => headPins[n].sha256 === manifest.modules[n].sha256 && headPins[n].bytes === manifest.modules[n].bytes)) return { action: "current", lines: [`master's head ${head0.slice(0, 12)} already records this source's build: nothing to commit`] };
+    if (headPins !== null && headSource === source && MODULES.every((n) => headPins[n] !== undefined && headPins[n].sha256 === manifest.modules[n].sha256 && headPins[n].bytes === manifest.modules[n].bytes)) return { action: "current", lines: [`master's head ${head0.slice(0, 12)} already records this source's build: nothing to commit`] };
   }
   writeFileSync(pinsPath(root), formatPins(manifest.modules, source));
   const changed = git(["diff", "--name-only"]);

@@ -244,7 +244,7 @@ class _ChildHandle:
 
     def _exit(self, why):
         # (whatever way the kernel ended, by itself, a pipe error or a spawn failure: its process group is killed,
-        # since a descendant outlives its leader in it (astra's R762-TREE-2); the group is the kernel's pid)
+        # since a descendant outlives its leader in it (the correctness review's R762-TREE-2); the group is the kernel's pid)
         if self.proc is not None:
             _kill_tree(self.proc.pid)
         if not self.gone:
@@ -356,12 +356,12 @@ def _kill_tree(pgid):
 
     def kill():
         # (only a group still ending: one drain_groups already SIGKILLed and took out, or one seen empty, may since be
-        # a reused pgid of an unrelated group, and is never signalled (daybreak3's KILL-1))
+        # a reused pgid of an unrelated group, and is never signalled (the hardening review's KILL-1))
         if pgid not in ENDING_GROUPS:
             return
         # (the group stays in ENDING_GROUPS until it is seen empty: SIGKILL is sent, not yet done, so a drain_groups
         # running now still waits for it; then it is taken out promptly, so no stale pgid is kept for the runner's
-        # lifetime, where a reused one could be mistaken for a later, unrelated group (daybreak3))
+        # lifetime, where a reused one could be mistaken for a later, unrelated group (the hardening review))
         try:
             os.killpg(pgid, signal.SIGKILL)
         except (ProcessLookupError, PermissionError):
@@ -427,7 +427,7 @@ class Run:
         self.current = -1
         self.stop_latched = False
         self.stop_requested = False  # (a Stop reached it: at its end, what it left in the kernel's group is ended)
-        self.worker_gen = 0  # (the kernel generation it was admitted under: no handoff to any other, astra's R762-FENCE-1)
+        self.worker_gen = 0  # (the kernel generation it was admitted under: no handoff to any other, the correctness review's R762-FENCE-1)
         self.stop = None
         self.record_bytes = 0
 
@@ -917,6 +917,8 @@ class Gateway:
                 return on_event({"type": "display", "data": m["display"],
                                  **({"metadata": m["metadata"]} if isinstance(m.get("metadata"), dict) and m["metadata"] else {}),
                                  **({"result": True} if m.get("result") is True else {})})
+            if m.get("clear") is True:
+                return on_event({"type": "clear"})
             if m.get("done"):
                 self.worker_runs.pop(wid, None)  # (resolved just below: not dropped)
                 ms = m.get("ms") if isinstance(m.get("ms"), (int, float)) and not isinstance(m.get("ms"), bool) else 0

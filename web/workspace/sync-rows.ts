@@ -22,7 +22,7 @@ export const ROWICON = {
 };
 
 export type Icons = { up: Set<string>; tooLarge: Set<string>; conflict: Set<string> };
-type NsState = { held?: boolean; successor?: unknown };
+type NsState = { held?: boolean; successor?: unknown; again?: true };
 type Pending = { id: string; latest?: { seq: number }; byNs?: Record<string, NsState> };
 
 /** The icons of identities `ids` (at most ROWICON.max: the rest ignored) and of paths `paths`, in one transaction. */
@@ -45,7 +45,7 @@ export function rowIcons(w: Workspace, ids: string[], paths: string[]): Promise<
       for (const id of unique) {
         const p = (await req(pend.get(id))) as Pending | undefined;
         const st = p?.byNs?.[ns];
-        if ((p?.latest && p.latest.seq > scanned) || st?.held || st?.successor !== undefined) out.up.add(id);
+        if ((p?.latest && p.latest.seq > scanned) || st?.held || st?.again || st?.successor !== undefined) out.up.add(id);
         else if (await undecided(byIdent, ns, id)) out.up.add(id);
         if ((await req(meta.get(finalKey(ns, id)))) !== undefined) out.tooLarge.add(id);
       }

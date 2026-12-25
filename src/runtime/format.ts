@@ -1,7 +1,7 @@
 // repr(), str(), format() and `str % args`.
 
 import { T, markRaised, FloatBox, PyDict, typeOf, lookupType, raise, isType, dictKeyOf, dictGet, hooks, Ellipsis, NotImplemented, PyBytes, PyByteArray, StrLayout, PrimBox, unbox, typeName, isinstance, toPyExc } from "./object";
-import { PySet, setItems, isPyInt, fv, lookupSpecial, specialOf, intResult, floatResult, bigToFloat, strFormatOpHook, id, index, normBig, shimName, PySlice, pollInterrupt, bitLengthSmallCopies, bitLengthSmallCopiesSigned } from "./ops";
+import { PySet, setItems, isPyInt, fv, lookupSpecial, specialOf, intResult, floatResult, bigToFloat, strFormatOpHook, id, index, normBig, shimName, PySlice, pollInterrupt, bytesHooks, bitLengthSmallCopies, bitLengthSmallCopiesSigned, plainDict } from "./ops";
 import { admitHeap } from "./heap";
 import * as FD from "./fdlibm";
 import * as SP from "./strpos";
@@ -402,6 +402,16 @@ function grown(chars: number): void {
 }
 
 export function repr(x: any): string {
+  return unbox(reprValue(x));
+}
+
+function checkedRepr(v: any): string | StrLayout {
+  if (typeof v !== "string" && !(v instanceof StrLayout)) raise(T.TypeError, `__repr__ returned non-string (type ${typeName(v)})`);
+  return v;
+}
+
+// Python keeps a str subclass returned by __repr__; internal text consumers use repr().
+export function reprValue(x: any): string | StrLayout {
   switch (typeof x) {
     case "string":
       return strRepr(x);
@@ -416,7 +426,7 @@ export function repr(x: any): string {
         const m = (x as any).$meta;
         if (m !== undefined) {
           const f = lookupType(m, "__repr__");
-          if (f !== T.type.$dict.get("__repr__")) return lookupSpecial(x, "__repr__")(x);
+          if (f !== T.type.$dict.get("__repr__")) return checkedRepr(lookupSpecial(x, "__repr__")(x));
         }
         // __module__ as CPython reads it: the class dict's (assigned or set
         // in the body), else where the class was made
@@ -431,6 +441,8 @@ export function repr(x: any): string {
   if (x === null) return "None";
   if (x instanceof FloatBox) return floatRepr(x.v);
   if (x instanceof PyBytes) {
+    const base = x instanceof PyByteArray ? T.bytearray : T.bytes;
+    if (lookupType(typeOf(x), "__repr__") !== base.$dict.get("__repr__")) return checkedRepr(lookupSpecial(x, "__repr__")(x));
     const r = bytesRepr(x.a.subarray(0, x.n), x instanceof PyByteArray);
     // (a bytearray subclass's repr has its own name, as CPython's: B(b'xy'))
     return x instanceof PyByteArray ? `${typeOf(x).$name}(${r})` : r;
@@ -440,11 +452,7 @@ export function repr(x: any): string {
   if (Array.isArray(x) && (x as any).$cls === undefined) return seqRepr(x);
   const f = lookupSpecial(x, "__repr__");
   if (f !== undefined) {
-    const r = f(x);
-    // a str subclass is a string (CPython accepts it)
-    if (r instanceof StrLayout) return r.$v;
-    if (typeof r !== "string") raise(T.TypeError, `__repr__ returned non-string (type ${typeOf(r).$name})`);
-    return r;
+    return checkedRepr(f(x));
   }
   return defaultRepr(x);
 }
@@ -548,6 +556,7 @@ interface Spec {
   fill: string;
   align: string;
   sign: string;
+  signed: string; // (the sign as written, "" for none: '-' too is refused for a str and 'c')
   z: boolean;
   alt: boolean;
   zero: boolean;
@@ -585,9 +594,20 @@ function codeText(t: string): string {
   return c > 32 && c < 128 ? t : `\\x${c.toString(16)}`;
 }
 
+// (the start of a specifier up to its width, the fill and alignment as CPython takes them: a second character that is an
+// alignment makes the first one the fill, whatever it is)
+const SPEC_START = "^(?:.[<>=^]|(?!.[<>=^])[<>=^]?)[-+ ]?z?#?0?\\p{Nd}*";
+const BOTH_SEPARATORS = new RegExp(`${SPEC_START}(?:[,_]?\\.\\p{Nd}*)?(?:,_|_,)`, "su");
+const NO_PRECISION = new RegExp(`${SPEC_START}[,_]?\\.(?![\\p{Nd},_])`, "su");
 function parseSpec(spec: string, tn: string, name = tn): Spec {
   const invalid = () => raise(T.ValueError, `Invalid format specifier '${spec}' for object of type '${name}'`);
   const m = /^(?:(.)?([<>=^]))?([-+ ])?(z)?(#)?(0)?(\p{Nd}+)?([,_])?(?:\.(\p{Nd}*)([,_])?)?(.)?$/su.exec(spec);
+  // (a . that no digit, comma or underscore follows: refused before the rest is read)
+  // (both separators, one after the other: refused first, as CPython's parser, which reads left to right)
+  if (m === null || m[11] === "," || m[11] === "_") {
+    if (BOTH_SEPARATORS.test(spec)) raise(T.ValueError, "Cannot specify both ',' and '_'.");
+    if (m === null && NO_PRECISION.test(spec)) raise(T.ValueError, "Format specifier missing precision");
+  }
   if (m === null) return invalid();
   const width = specNumber(m[7], 0);
   const precision = specNumber(m[9], -1);
@@ -601,6 +621,7 @@ function parseSpec(spec: string, tn: string, name = tn): Spec {
     fill: m[1] ?? (m[6] ? "0" : " "),
     align: m[2] ?? (m[6] ? "=" : ""),
     sign: m[3] ?? "-",
+    signed: m[3] ?? "",
     z: !!m[4],
     alt: !!m[5],
     zero: !!m[6],
@@ -702,7 +723,7 @@ function formatInt(v: bigint, s: Spec, original: any): string {
     case "x": digits = (neg ? -v : v).toString(16); prefix = "0x"; break;
     case "X": digits = (neg ? -v : v).toString(16).toUpperCase(); prefix = "0X"; break;
     case "c":
-      if (s.sign !== "-" || s.alt) raise(T.ValueError, `${s.alt && s.sign === "-" ? "Alternate form (#)" : "Sign"} not allowed with integer format specifier 'c'`);
+      if (s.signed !== "" || s.alt) raise(T.ValueError, `${s.signed === "" ? "Alternate form (#)" : "Sign"} not allowed with integer format specifier 'c'`);
       if (v > LONG_MAX || v < -LONG_MAX - 1n) raise(T.OverflowError, "Python int too large to convert to C long");
       if (neg || v >= 0x110000n) raise(T.OverflowError, "%c arg not in range(0x110000)");
       return pad(String.fromCodePoint(Number(v)), "", s, ">");
@@ -756,10 +777,11 @@ function floatBody(x: number, s: Spec, tn: string, complex = false): [boolean, s
       break;
     }
     default:
-      if (!complex) body = p < 0 ? floatRepr(a) : formatGeneral(a, p, false, s.alt, true);
-      else if (p >= 0) body = formatGeneral(a, p, false, s.alt, false);
+      if (p >= 0) body = formatGeneral(a, p, false, s.alt, !complex);
       else {
-        body = floatRepr(a).replace(/\.0(?=e|$)/, "");
+        body = floatRepr(a);
+        if (complex) body = body.replace(/\.0(?=e|$)/, "");
+        // (# keeps a point in 1.e+16 too)
         if (s.alt && !body.includes(".")) body = body.replace(/(?=e)|$/, ".");
       }
   }
@@ -786,8 +808,9 @@ function formatFloat(x: number, s: Spec): string {
 // imaginary one always signed, but alone), then the width, fill and
 // alignment (right by default) applied to the whole; an omitted type
 // as str(), in parentheses unless the real part is +0.0 and omitted
-export function formatComplex(re: number, im: number, spec: string): string {
-  const s = parseSpec(spec, "complex");
+export function formatComplex(re: number, im: number, spec: string, name = "complex"): string {
+  const s = parseSpec(spec, "complex", name);
+  if (!"eEfFgGn".includes(s.type)) raise(T.ValueError, `Unknown format code '${codeText(s.type)}' for object of type '${name}'`);
   if (s.fill === "0") raise(T.ValueError, "Zero padding is not allowed in complex format specifier");
   if (s.align === "=") raise(T.ValueError, "'=' alignment flag is not allowed in complex format specifier");
   const skipRe = s.type === "" && re === 0 && !Object.is(re, -0);
@@ -817,7 +840,8 @@ export function formatNative(v: any, specArg: any): string | StrLayout {
   if (typeof payload === "string") {
     const s = parseSpec(spec, "str", name);
     if (s.type !== "" && s.type !== "s") raise(T.ValueError, `Unknown format code '${codeText(s.type)}' for object of type '${name}'`);
-    if (s.sign !== "-" && spec.match(/[-+ ]/)) raise(T.ValueError, "Sign not allowed in string format specifier");
+    if (s.signed !== "") raise(T.ValueError, `${s.signed === " " ? "Space" : "Sign"} not allowed in string format specifier`);
+    if (s.z) raise(T.ValueError, "Negative zero coercion (z) not allowed in string format specifier");
     if (s.alt) raise(T.ValueError, "Alternate form (#) not allowed in string format specifier");
     if (s.grouping) raise(T.ValueError, "Cannot specify ',' with 's'.");
     if (s.align === "=") {
@@ -861,13 +885,19 @@ export function fcat(...parts: (string | StrLayout)[]): string {
 
 // Conversion precedes evaluation of a nested format specification.
 export function formatConvert(v: any, conv: string | null): any {
-  if (conv === "r") return repr(v);
+  if (conv === "r") return reprValue(v);
   if (conv === "s") return str(v);
-  if (conv === "a") return repr(v).replace(/[^\x00-\x7f]/gu, (c) => {
+  if (conv === "a") return asciiValue(v);
+  return v;
+}
+
+export function asciiValue(v: any): string | StrLayout {
+  const r = reprValue(v), text: string = unbox(r);
+  if (!/[^\x00-\x7f]/u.test(text)) return r;
+  return text.replace(/[^\x00-\x7f]/gu, (c) => {
     const n = c.codePointAt(0)!;
     return n <= 0xff ? "\\x" + n.toString(16).padStart(2, "0") : n <= 0xffff ? "\\u" + n.toString(16).padStart(4, "0") : "\\U" + n.toString(16).padStart(8, "0");
   });
-  return v;
 }
 
 export function fmt(v: any, conv: string | null, spec: string): string | StrLayout {
@@ -906,7 +936,8 @@ function floatOfArg(v: any): number {
 
 export function percentFormat(fmtStr: string, args: any, bytesMode = false): string {
   const isTuple = Array.isArray(args) && (args as any).$t === true;
-  const dict = !isTuple && typeof args !== "string" && (args instanceof PyDict || Array.isArray(args) || (args !== null && typeof args === "object" && lookupType(typeOf(args), "__getitem__") !== undefined)) ? args : null;
+  const dict = !isTuple && typeof args !== "string" &&
+    (!bytesMode || (!(args instanceof PyBytes) && !(args instanceof StrLayout))) && (args instanceof PyDict || Array.isArray(args) || (args !== null && typeof args === "object" && lookupType(typeOf(args), "__getitem__") !== undefined)) ? args : null;
   let cur: any = args;
   let arglen = isTuple ? args.length : -1;
   let argidx = isTuple ? 0 : -2;
@@ -928,7 +959,12 @@ export function percentFormat(fmtStr: string, args: any, bytesMode = false): str
     if (v instanceof PrimBox && isPyInt(v.$v)) return BigInt(v.$v);
     // (an exact float; a float subclass's own __index__ or __int__ is used, as
     // mainformatlong's PyNumber_Index / PyNumber_Long)
-    if (!needIndex && fv(v) !== undefined && !(v instanceof PrimBox)) return BigInt(Math.trunc(fv(v)!));
+    if (!needIndex && fv(v) !== undefined && !(v instanceof PrimBox)) {
+      const x = fv(v)!;
+      if (Number.isNaN(x)) raise(T.ValueError, "cannot convert float NaN to integer");
+      if (!Number.isFinite(x)) raise(T.OverflowError, "cannot convert float infinity to integer");
+      return BigInt(Math.trunc(x));
+    }
     // (%o %x %X %c: PyNumber_Index; %d %i %u: PyNumber_Long, __int__ before __index__)
     for (const name of needIndex ? ["__index__"] : ["__int__", "__index__"]) {
       // (special()'s per-class cache: a miss, __int__ before __index__, is not an MRO walk)
@@ -1029,12 +1065,21 @@ export function percentFormat(fmtStr: string, args: any, bytesMode = false): str
           if (v instanceof PyBytes) body = Buffer.from(v.a.subarray(0, v.n)).toString("latin1");
           else {
             const f = lookupType(typeOf(v), "__bytes__");
-            if (f === undefined) raise(T.TypeError, `%b requires a bytes-like object, or an object that implements __bytes__, not '${typeOf(v).$name}'`);
-            const r = lookupSpecial(v, "__bytes__")(v);
-            body = Buffer.from(r.a.subarray(0, r.n)).toString("latin1");
+            if (f === undefined) {
+              // (a buffer: its bytes, a strided one's too)
+              const b = bytesHooks.take(v, true) ?? raise(T.TypeError, `%b requires a bytes-like object, or an object that implements __bytes__, not '${typeOf(v).$name}'`);
+              try {
+                body = Buffer.from(b[0]).toString("latin1");
+              } finally {
+                b[1]();
+              }
+            } else {
+              const r = lookupSpecial(v, "__bytes__")(v);
+              body = Buffer.from(r.a.subarray(0, r.n)).toString("latin1");
+            }
           }
         } else if (type === "b") raise(T.ValueError, `unsupported format character 'b' (0x62) at index ${i - 1}`);
-        else body = type === "s" ? str(v) : type === "r" && !bytesMode ? repr(v) : unbox(fmt(v, "a", ""));
+        else body = type === "s" ? str(v) : type === "r" && !bytesMode ? repr(v) : unbox(asciiValue(v));
         if (precision >= 0) body = [...body].slice(0, precision).join("");
         body = padW(body, false);
         break;
@@ -1108,18 +1153,26 @@ export function percentFormat(fmtStr: string, args: any, bytesMode = false): str
           // bytes formats every Python conversion exception as a TypeError.
           raise(T.TypeError, `float argument required, not ${typeName(v)}`);
         }
-        const sp: Spec = { fill: zero ? "0" : " ", align: left ? "<" : zero ? "=" : ">", sign: sign || "-", z: false, alt: flags.includes("#"), zero: false, width, grouping: "", precision: precision < 0 ? 6 : precision, frac: "", type };
+        const sp: Spec = { fill: zero ? "0" : " ", align: left ? "<" : zero ? "=" : ">", sign: sign || "-", signed: "", z: false, alt: flags.includes("#"), zero: false, width, grouping: "", precision: precision < 0 ? 6 : precision, frac: "", type };
         body = formatFloat(x, sp);
         break;
       }
-      default:
-        raise(T.ValueError, `unsupported format character '${type}' (0x${type.charCodeAt(0).toString(16)}) at index ${i - 1}`);
+      default: {
+        // (a str's: code points, one outside ASCII's printable characters shown as ?)
+        const c = bytesMode ? type.charCodeAt(0) : fmtStr.codePointAt(i - 1)!;
+        // (CPython's own error for a byte past ASCII right after the %)
+        if (bytesMode && c > 127 && fmtStr[i - 2] === "%") raise(T.OverflowError, "character argument not in range(0x110000)");
+        const at = bytesMode ? i - 1 : [...fmtStr.slice(0, i - 1)].length;
+        raise(T.ValueError, `unsupported format character '${bytesMode || (c >= 31 && c <= 126) ? type : "?"}' (0x${c.toString(16)}) at index ${at}`);
+      }
     }
     seams.push(out.length);
     out += body;
     seams.push(out.length);
   }
-  if (argidx < arglen && dict === null) raise(T.TypeError, "not all arguments converted during string formatting");
+  if (argidx < arglen && dict === null) {
+    raise(T.TypeError, `not all arguments converted during ${bytesMode ? "bytes" : "string"} formatting`);
+  }
   return SP.checkSeams(out, seams);
 }
 

@@ -1,0 +1,12 @@
+{
+ "lib/_matlab_text.py :: strtok_ :: chars = _WSPACE if delimiters is None else \"\".join(_texts(delimiters, \"strtok\", \"delimiters\")[0]) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "a text-delimiter parameter, not a limit"
+ },
+ "lib/_matlab_text.py :: strtok_ :: def strtok_(nargout, s, delimiters=None): #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "a text-delimiter parameter, not a limit"
+ }
+}

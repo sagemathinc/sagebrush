@@ -1,14 +1,20 @@
 // ci: checks.3 order=113 runner=bun
-// A value a Run didn't reach keeps its value from an earlier run (@sagebrush's ruling, Nov 12; board's words): an item
+// A value a Run didn't reach keeps its value from an earlier run (the coordinator's ruling, Nov 12; board's words): an item
 // after a failed one, or one the Run never got to (stopped, or the session ended), whose code is the very code of that
 // earlier value, shows it marked out of date, its title saying why; one with no such value shows its chip as before.
 // The same in the preview (and so Present) and in the results file, so a reload shows the same.
 //   bun web/latex/test-latex-kept-values.mjs
 import { Engine } from "./engine/pipeline.mjs";
 import { itemKey, KEPT, STALE_TITLE, BLOCKED, interactsAt, staleTitle, inlineHtml, blockHtml } from "./engine/sagetex.mjs";
-import { setKatex } from "./engine/render.mjs";
+import { setKatex, installTables, installLengths } from "./engine/render.mjs";
+installTables(await import("./engine/tables.mjs"));
+installLengths(await import("./engine/lengths.mjs"));
 import { keepLast, statesOf, tally, resultsText } from "./run-core.mjs";
 import { interactsHtml } from "./interact.ts";
+import { installRefNames, installSageShow } from "./engine/render.mjs";
+import * as refNamesCode from "./engine/refnames.mjs";
+import * as sageShowCode from "./engine/sageshow.mjs";
+installRefNames(refNamesCode); installSageShow(sageShowCode);
 setKatex((src) => "<span class=\"katex\">" + src.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]) + "</span>");
 
 const results = [];

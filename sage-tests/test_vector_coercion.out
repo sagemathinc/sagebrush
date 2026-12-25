@@ -1,0 +1,760 @@
+Integer Ring False True True False True
+Rational Field False True True False True
+Symbolic Ring False True True False True
+Finite Field of size 5 False True True False True
+Number Field in a with defining polynomial y^2 + 1 False True True False True
+Real Field with 53 bits of precision False True True False True
+False False False True
+False True False False
+zero norm | 0 | Integer Ring
+matrix([v]) | [1 0] | Full MatrixSpace of 1 by 2 dense matrices over Rational Field
+matrix([v, w]) | [1 0] ; [0 1] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+matrix([w, v]) | [0 1] ; [1 0] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+matrix([w, w]) | [0 1] ; [0 1] | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+matrix([v, [1, 2]]) | [1 0] ; [1 2] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+matrix(v) | [1 0] | Full MatrixSpace of 1 by 2 dense matrices over Rational Field
+matrix(2, 1, v) | [1] ; [0] | Full MatrixSpace of 2 by 1 dense matrices over Rational Field
+matrix(1, v) | [1 0] | Full MatrixSpace of 1 by 2 dense matrices over Rational Field
+column_matrix(v) | [1] ; [0] | Full MatrixSpace of 2 by 1 dense matrices over Rational Field
+matrix SR vector | [1 2] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+matrix SR and QQ vectors | [1 2] ; [1 0] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+vector(v) | (1, 0) | Vector space of dimension 2 over Rational Field
+vector SR vector | (1, 2) | Vector space of dimension 2 over Symbolic Ring
+vector([v[0], w[0]]) | (1, 0) | Vector space of dimension 2 over Rational Field
+vector([QQ(1), 2]) | (1, 2) | Vector space of dimension 2 over Rational Field
+vector([4/2]) | (2) | Vector space of dimension 1 over Rational Field
+matrix([[4/2]]) | [2] | Full MatrixSpace of 1 by 1 dense matrices over Rational Field
+matrix(2, 2, [QQ(1), 0, 0, 1]) | [1 0] ; [0 1] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+vector([a, 1/2]) | (a, 1/2) | Vector space of dimension 2 over Number Field in a with defining polynomial y^2 + 1
+matrix([[a, 1/2]]) | [  a 1/2] | Full MatrixSpace of 1 by 2 dense matrices over Number Field in a with defining polynomial y^2 + 1
+matrix([vector(K, [a, 2]), v]) | [a 2] ; [1 0] | Full MatrixSpace of 2 by 2 dense matrices over Number Field in a with defining polynomial y^2 + 1
+vector([AA(2), 1]) | (2, 1) | Vector space of dimension 2 over Algebraic Real Field
+matrix([[QQbar(2), 1]]) | [2 1] | Full MatrixSpace of 1 by 2 dense matrices over Algebraic Field
+matrix([1, 2]) | [1 2] | Full MatrixSpace of 1 by 2 dense matrices over Integer Ring
+vector([1/2, 1]) | (1/2, 1) | Vector space of dimension 2 over Rational Field
+matrix(v, {'nrows': 2}) | [1] ; [0] | Full MatrixSpace of 2 by 1 dense matrices over Rational Field
+matrix(v, {'ncols': 1}) | [1] ; [0] | Full MatrixSpace of 2 by 1 dense matrices over Rational Field
+matrix(v, {'nrows': 1}) | [1 0] | Full MatrixSpace of 1 by 2 dense matrices over Rational Field
+matrix(v, {'ncols': 2}) | [1 0] | Full MatrixSpace of 1 by 2 dense matrices over Rational Field
+matrix([1, 2, 3, 4], {'ncols': 2}) | [1 2] ; [3 4] | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+matrix([1, 2, 3, 4], {'nrows': 2}) | [1 2] ; [3 4] | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+matrix([1, 2, 3, 4], {'nrows': 4}) | [1] ; [2] ; [3] ; [4] | Full MatrixSpace of 4 by 1 dense matrices over Integer Ring
+matrix([1, 2, 3, 4], {'nrows': 2, 'ncols': 2}) | [1 2] ; [3 4] | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+matrix([1, 2, 3, 4], {'nrows': 3}) | ERR ValueError
+matrix([1, 2, 3, 4], {'nrows': 2, 'ncols': 3}) | ERR ValueError
+matrix(QQ, [1, 2, 3, 4], ncols=2) | [1 2] ; [3 4] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+matrix(GF(5), [1, 2, 3, 4], ncols=2) | [1 2] ; [3 4] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 5
+matrix(SR, [1, 2], nrows=2) | [1] ; [2] | Full MatrixSpace of 2 by 1 dense matrices over Symbolic Ring
+matrix(rows, nrows=2) | [1 2] ; [3 4] | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+matrix(rows, nrows=1) | ERR ValueError
+matrix(rows, ncols=4) | ERR ValueError
+matrix(QQ, nrows=2, ncols=2) | [0 0] ; [0 0] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+matrix(5, nrows=1, ncols=1) | [5] | Full MatrixSpace of 1 by 1 dense matrices over Integer Ring
+matrix(ZZ, 3, nrows=3) | [3 0 0] ; [0 3 0] ; [0 0 3] | Full MatrixSpace of 3 by 3 dense matrices over Integer Ring
+matrix(2, 2, entries, nrows=2) | ERR TypeError
+matrix(vector(GF(5)), nrows=2) | [1] ; [2] | Full MatrixSpace of 2 by 1 dense matrices over Finite Field of size 5
+True
+z * GF(5)(3) | (3, 0) | Vector space of dimension 2 over Finite Field of size 5
+GF(5)(3) * z | (3, 0) | Vector space of dimension 2 over Finite Field of size 5
+z / GF(5)(3) | (2, 0) | Vector space of dimension 2 over Finite Field of size 5
+M * GF(5)(3) | [3 1] ; [4 2] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 5
+GF(5)(3) * M | [3 1] ; [4 2] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 5
+z * g | (g, 0) | Vector space of dimension 2 over Finite Field in g of size 2^2
+g * z | (g, 0) | Vector space of dimension 2 over Finite Field in g of size 2^2
+z / g | (g + 1, 0) | Vector space of dimension 2 over Finite Field in g of size 2^2
+M * g | [g 0] ; [g 0] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field in g of size 2^2
+g * M | [g 0] ; [g 0] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field in g of size 2^2
+z * Zmod(6)(5) | (5, 0) | Ambient free module of rank 2 over Ring of integers modulo 6
+Zmod(6)(5) * z | (5, 0) | Ambient free module of rank 2 over Ring of integers modulo 6
+z / Zmod(6)(5) | (5, 0) | Ambient free module of rank 2 over Ring of integers modulo 6
+M * Zmod(6)(5) | [5 4] ; [3 2] | Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 6
+Zmod(6)(5) * M | [5 4] ; [3 2] | Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 6
+z * a | (a, 0) | Vector space of dimension 2 over Number Field in a with defining polynomial y^2 + 1
+a * z | (a, 0) | Vector space of dimension 2 over Number Field in a with defining polynomial y^2 + 1
+z / a | (-a, 0) | Vector space of dimension 2 over Number Field in a with defining polynomial y^2 + 1
+M * a | [  a 2*a] ; [3*a 4*a] | Full MatrixSpace of 2 by 2 dense matrices over Number Field in a with defining polynomial y^2 + 1
+a * M | [  a 2*a] ; [3*a 4*a] | Full MatrixSpace of 2 by 2 dense matrices over Number Field in a with defining polynomial y^2 + 1
+a * v | (a, 0) | Vector space of dimension 2 over Number Field in a with defining polynomial y^2 + 1
+z * QQbar(2) | (2, 0) | Vector space of dimension 2 over Algebraic Field
+QQbar(2) * z | (2, 0) | Vector space of dimension 2 over Algebraic Field
+z / QQbar(2) | (1/2, 0) | Vector space of dimension 2 over Algebraic Field
+M * QQbar(2) | [2 4] ; [6 8] | Full MatrixSpace of 2 by 2 dense matrices over Algebraic Field
+QQbar(2) * M | [2 4] ; [6 8] | Full MatrixSpace of 2 by 2 dense matrices over Algebraic Field
+QQbar(2) * v | (2, 0) | Vector space of dimension 2 over Algebraic Field
+z * AA(2) | (2, 0) | Vector space of dimension 2 over Algebraic Real Field
+AA(2) * z | (2, 0) | Vector space of dimension 2 over Algebraic Real Field
+z / AA(2) | (1/2, 0) | Vector space of dimension 2 over Algebraic Real Field
+M * AA(2) | [2 4] ; [6 8] | Full MatrixSpace of 2 by 2 dense matrices over Algebraic Real Field
+AA(2) * M | [2 4] ; [6 8] | Full MatrixSpace of 2 by 2 dense matrices over Algebraic Real Field
+AA(2) * v | (2, 0) | Vector space of dimension 2 over Algebraic Real Field
+z * 1/2 | (1/2, 0) | Vector space of dimension 2 over Rational Field
+1/2 * z | (1/2, 0) | Vector space of dimension 2 over Rational Field
+z / 1/2 | (2, 0) | Vector space of dimension 2 over Rational Field
+M * 1/2 | [1/2   1] ; [3/2   2] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+1/2 * M | [1/2   1] ; [3/2   2] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+1/2 * v | (1/2, 0) | Vector space of dimension 2 over Rational Field
+z * RR(2) | (2.00000000000000, 0.000000000000000) | Vector space of dimension 2 over Real Field with 53 bits of precision
+RR(2) * z | (2.00000000000000, 0.000000000000000) | Vector space of dimension 2 over Real Field with 53 bits of precision
+z / RR(2) | (0.500000000000000, 0.000000000000000) | Vector space of dimension 2 over Real Field with 53 bits of precision
+M * RR(2) | [2.00000000000000 4.00000000000000] ; [6.00000000000000 8.00000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Real Field with 53 bits of precision
+RR(2) * M | [2.00000000000000 4.00000000000000] ; [6.00000000000000 8.00000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Real Field with 53 bits of precision
+RR(2) * v | (2.00000000000000, 0.000000000000000) | Vector space of dimension 2 over Real Field with 53 bits of precision
+(GF(5)(3) * z) * 2 | (1, 0) | Vector space of dimension 2 over Finite Field of size 5
+(M * GF(5)(3)) * 2 | [1 2] ; [3 4] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 5
+M / GF(7)(3) | [5 3] ; [1 6] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+a + z | ERR TypeError
+a + [1, 0] | ERR TypeError
+a * [1, 0] | ERR TypeError
+vector(Real Field with 53 bits of precision) * GF(5)(2) | ERR TypeError
+GF(5)(2) * vector(Real Field with 53 bits of precision) | ERR TypeError
+matrix(Real Field with 53 bits of precision) * GF(5)(2) | ERR TypeError
+vector(Real Double Field) * GF(5)(2) | ERR TypeError
+GF(5)(2) * vector(Real Double Field) | ERR TypeError
+matrix(Real Double Field) * GF(5)(2) | ERR TypeError
+vector(Complex Field with 53 bits of precision) * GF(5)(2) | ERR TypeError
+GF(5)(2) * vector(Complex Field with 53 bits of precision) | ERR TypeError
+matrix(Complex Field with 53 bits of precision) * GF(5)(2) | ERR TypeError
+vector(RR) * 2 | (2.00000000000000, 0.000000000000000) | Vector space of dimension 2 over Real Field with 53 bits of precision
+z + [1, 2] | ERR TypeError
+[1, 2] + z | ERR TypeError
+z - [1, 2] | ERR TypeError
+z * [1, 2] | ERR TypeError
+[1, 2] * z | ERR TypeError
+z.dot_product([1, 2]) | ERR TypeError
+z + (1, 2) | ERR TypeError
+(1, 2) + z | ERR TypeError
+z - (1, 2) | ERR TypeError
+z * (1, 2) | ERR TypeError
+(1, 2) * z | ERR TypeError
+z.dot_product((1, 2)) | ERR TypeError
+cross_product list | ERR TypeError
+z + w | (1, 1) | Ambient free module of rank 2 over the principal ideal domain Integer Ring
+z * w | 0 | Integer Ring
+v.dot_product(w) | 0 | Rational Field
+cross_product | (0, 0, 1) | Ambient free module of rank 3 over the principal ideal domain Integer Ring
+2 * z | (2, 0) | Ambient free module of rank 2 over the principal ideal domain Integer Ring
+matrix([], nrows=0) | [] | Full MatrixSpace of 0 by 0 dense matrices over Integer Ring
+matrix([], ncols=0) | [] | Full MatrixSpace of 0 by 0 dense matrices over Integer Ring
+z + u | ERR TypeError
+z - u | ERR TypeError
+u + z | ERR TypeError
+vector(SR) * GF(5)(2) | ERR TypeError
+GF(5)(2) * vector(SR) | ERR TypeError
+vector(SR) * a | ERR TypeError
+matrix(SR) * a | ERR TypeError
+vector(SR) * QQbar(2) | (2*X, 0) | Vector space of dimension 2 over Symbolic Ring
+Rational Field Rational Field
+True
+entries QQ(i + j) over None | (Rational Field, '[0 1] ; [1 2]', True, ['Rational Field', 'Rational Field', 'Rational Field', 'Rational Field'], True) | tuple
+entries 1/(i + j + 1) over None | (Rational Field, '[  1 1/2] ; [1/2 1/3]', True, ['Rational Field', 'Rational Field', 'Rational Field', 'Rational Field'], True) | tuple
+entries 1.0/(i + j + 1) over None | (Real Field with 53 bits of precision, '[ 1.00000000000000 0.500000000000000] ; [0.500000000000000 0.333333333333333]', True, ['Real Field with 53 bits of precision', 'Real Field with 53 bits of precision', 'Real Field with 53 bits of precision', 'Real Field with 53 bits of precision'], True) | tuple
+entries RDF(i)/3 over None | (Real Double Field, '[               0.0                0.0] ; [0.3333333333333333 0.3333333333333333]', True, ['Real Double Field', 'Real Double Field', 'Real Double Field', 'Real Double Field'], True) | tuple
+entries CC(i, j) over None | (Complex Field with 53 bits of precision, '[                    0.000000000000000                    1.00000000000000*I] ; [                     1.00000000000000 1.00000000000000 + 1.00000000000000*I]', True, ['Complex Field with 53 bits of precision', 'Complex Field with 53 bits of precision', 'Complex Field with 53 bits of precision', 'Complex Field with 53 bits of precision'], True) | tuple
+entries float(i)/3 over None | (Real Double Field, '[               0.0                0.0] ; [0.3333333333333333 0.3333333333333333]', True, ['Real Double Field', 'Real Double Field', 'Real Double Field', 'Real Double Field'], True) | tuple
+entries complex(i, j) over None | (Complex Double Field, '[        0.0       1.0*I] ; [        1.0 1.0 + 1.0*I]', True, ['Complex Double Field', 'Complex Double Field', 'Complex Double Field', 'Complex Double Field'], True) | tuple
+entries GF(5)(i + j) over None | (Finite Field of size 5, '[0 1] ; [1 2]', True, ['Finite Field of size 5', 'Finite Field of size 5', 'Finite Field of size 5', 'Finite Field of size 5'], True) | tuple
+entries Zmod(6)(i + 5*j) over None | (Ring of integers modulo 6, '[0 5] ; [1 0]', True, ['Ring of integers modulo 6', 'Ring of integers modulo 6', 'Ring of integers modulo 6', 'Ring of integers modulo 6'], True) | tuple
+entries a*i + j over None | (Number Field in a with defining polynomial y^2 + 1, '[    0     1] ; [    a a + 1]', True, ['Number Field in a with defining polynomial y^2 + 1', 'Number Field in a with defining polynomial y^2 + 1', 'Number Field in a with defining polynomial y^2 + 1', 'Number Field in a with defining polynomial y^2 + 1'], True) | tuple
+entries AA(2).sqrt()*i over None | (Algebraic Real Field, '[                 0                  0] ; [1.414213562373095? 1.414213562373095?]', True, ['Algebraic Real Field', 'Algebraic Real Field', 'Algebraic Real Field', 'Algebraic Real Field'], True) | tuple
+entries QQbar(-1).sqrt()*i over None | (Algebraic Field, '[0 0] ; [I I]', True, ['Algebraic Field', 'Algebraic Field', 'Algebraic Field', 'Algebraic Field'], True) | tuple
+entries X*i + j over None | (Symbolic Ring, '[    0     1] ; [    X X + 1]', True, ['Symbolic Ring', 'Symbolic Ring', 'Symbolic Ring', 'Symbolic Ring'], True) | tuple
+entries i if j else QQ(1)/2 over None | (Rational Field, '[1/2   0] ; [1/2   1]', True, ['Rational Field', 'Rational Field', 'Rational Field', 'Rational Field'], True) | tuple
+entries i if j else RR(1.5) over None | (Real Field with 53 bits of precision, '[ 1.50000000000000 0.000000000000000] ; [ 1.50000000000000  1.00000000000000]', True, ['Real Field with 53 bits of precision', 'Real Field with 53 bits of precision', 'Real Field with 53 bits of precision', 'Real Field with 53 bits of precision'], True) | tuple
+entries 1.0/(i + j + 1) over Symbolic Ring | (Symbolic Ring, '[ 1.00000000000000 0.500000000000000] ; [0.500000000000000 0.333333333333333]', True, ['Symbolic Ring', 'Symbolic Ring', 'Symbolic Ring', 'Symbolic Ring'], True) | tuple
+entries QQ(i + j) over Integer Ring | (Integer Ring, '[0 1] ; [1 2]', True, ['Integer Ring', 'Integer Ring', 'Integer Ring', 'Integer Ring'], True) | tuple
+entries None | ERR TypeError
+entries str | ERR TypeError
+0 rows | (0, 2) | tuple
+0 columns | (2, 0) | tuple
+QQ, 0 rows | (0, 2) | tuple
+by keywords, QQ(i + j) | [0 1] ; [1 2] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+by keywords, 1.0/(i + j + 1) | 0.333333333333333 | Real Field with 53 bits of precision
+matrix(SR, [[1.0/3, X]]) | ([0.333333333333333                 X], ['Symbolic Ring', 'Symbolic Ring']) | tuple
+matrix(SR, [[CC(1, 2)]]) | ([1.00000000000000 + 2.00000000000000*I], ['Symbolic Ring']) | tuple
+matrix(QQ(2), nrows=2) | [2 0] ; [0 2] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+matrix(2, 2, QQ(2)) | [2 0] ; [0 2] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+matrix(ZZ, 2, 2, QQ(2)) | [2 0] ; [0 2] | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+matrix(QQ, 4/2, 4/2, 1) | [1 0] ; [0 1] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+matrix(4/2, 4/2) | [0 0] ; [0 0] | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+matrix(4/2, [1, 2, 3, 4]) | [1 2] ; [3 4] | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+graph, nrows=2 | [0 1] ; [1 0] | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+graph, ncols=2 | [0 1] ; [1 0] | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+graph, nrows=3 | ERR ValueError
+True
+True
+True
+matrix([e]) | ('Full MatrixSpace of 1 by 0 dense matrices over Integer Ring', (Integer Ring, [], [], True)) | tuple
+matrix([e, e]) | ('Full MatrixSpace of 2 by 0 dense matrices over Integer Ring', (Integer Ring, [], [], True)) | tuple
+matrix(e) | ('Full MatrixSpace of 0 by 0 dense matrices over Integer Ring', (Integer Ring, [], [], True)) | tuple
+matrix([es]) | ('Full MatrixSpace of 1 by 0 dense matrices over Integer Ring', (Integer Ring, [], [], True)) | tuple
+matrix(es) | ('Full MatrixSpace of 0 by 0 dense matrices over Integer Ring', (Integer Ring, [], [], True)) | tuple
+matrix([es, es]) | ('Full MatrixSpace of 2 by 0 dense matrices over Integer Ring', (Integer Ring, [], [], True)) | tuple
+matrix([GF(5) empty]) | ('Full MatrixSpace of 1 by 0 dense matrices over Integer Ring', (Integer Ring, [], [], True)) | tuple
+empty beside a row | ERR ValueError
+matrix([vs, K]) | ERR TypeError
+matrix([K, vs]) | ERR TypeError
+matrix([vs1, K]) | ERR TypeError
+matrix([K, vs1]) | ERR TypeError
+matrix([vs, L]) | ('Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring', (Symbolic Ring, ['X', '1', 'sqrt(2)', '1'], ['Symbolic Ring', 'Symbolic Ring', 'Symbolic Ring', 'Symbolic Ring'], True)) | tuple
+matrix([L, vs]) | ('Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring', (Symbolic Ring, ['sqrt(2)', '1', 'X', '1'], ['Symbolic Ring', 'Symbolic Ring', 'Symbolic Ring', 'Symbolic Ring'], True)) | tuple
+matrix([vs1, L]) | ('Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring', (Symbolic Ring, ['1', '2', 'sqrt(2)', '1'], ['Symbolic Ring', 'Symbolic Ring', 'Symbolic Ring', 'Symbolic Ring'], True)) | tuple
+matrix([vs, GF5]) | ERR TypeError
+matrix([GF5, vs]) | ERR TypeError
+matrix([vs1, GF5]) | ERR TypeError
+matrix([QQ, K]) | ('Full MatrixSpace of 2 by 2 dense matrices over Number Field in a with defining polynomial y^2 + 1', (Number Field in a with defining polynomial y^2 + 1, ['1/2', '1', 'a', '1'], ['Number Field in a with defining polynomial y^2 + 1', 'Number Field in a with defining polynomial y^2 + 1', 'Number Field in a with defining polynomial y^2 + 1', 'Number Field in a with defining polynomial y^2 + 1'], True)) | tuple
+matrix([QQ, GF5]) | ERR TypeError
+matrix([ZZ, GF5]) | ('Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 5', (Finite Field of size 5, ['1', '1', '1', '2'], ['Finite Field of size 5', 'Finite Field of size 5', 'Finite Field of size 5', 'Finite Field of size 5'], True)) | tuple
+matrix([[RR 1e-400], RDF vector]) | (Real Field with 53 bits of precision, ['1.00000000000000e-400', '2.00000000000000'], ['Real Field with 53 bits of precision', 'Real Field with 53 bits of precision'], True) | tuple
+matrix([RDF vector, [RR 1e-400]]) | (Real Double Field, ['2.0', '0.0'], ['Real Double Field', 'Real Double Field'], True) | tuple
+matrix([[RR 1e400], RDF vector]) | (Real Field with 53 bits of precision, ['1.00000000000000e400', '2.00000000000000'], ['Real Field with 53 bits of precision', 'Real Field with 53 bits of precision'], True) | tuple
+matrix([RDF vector, [RR 1e400]]) | (Real Double Field, ['2.0', '+infinity'], ['Real Double Field', 'Real Double Field'], True) | tuple
+matrix([[CC], CDF vector]) | (Complex Field with 53 bits of precision, ['1.00000000000000 + 1.00000000000000*I', '2.00000000000000'], ['Complex Field with 53 bits of precision', 'Complex Field with 53 bits of precision'], True) | tuple
+matrix([CDF vector, [CC]]) | (Complex Double Field, ['2.0', '1.0 + 1.0*I'], ['Complex Double Field', 'Complex Double Field'], True) | tuple
+matrix([[RR], CC vector]) | (Complex Field with 53 bits of precision, ['1.00000000000000', '1.00000000000000 + 2.00000000000000*I'], ['Complex Field with 53 bits of precision', 'Complex Field with 53 bits of precision'], True) | tuple
+matrix([CC vector, [RR]]) | (Complex Field with 53 bits of precision, ['1.00000000000000 + 2.00000000000000*I', '1.00000000000000'], ['Complex Field with 53 bits of precision', 'Complex Field with 53 bits of precision'], True) | tuple
+matrix([[1], QQ vector]) | (Rational Field, ['1', '1/2'], ['Rational Field', 'Rational Field'], True) | tuple
+matrix([QQ vector, [1]]) | (Rational Field, ['1/2', '1'], ['Rational Field', 'Rational Field'], True) | tuple
+matrix([[3], GF(5) vector]) | (Finite Field of size 5, ['3', '3'], ['Finite Field of size 5', 'Finite Field of size 5'], True) | tuple
+matrix([GF(5) vector, [3]]) | (Finite Field of size 5, ['3', '3'], ['Finite Field of size 5', 'Finite Field of size 5'], True) | tuple
+matrix([[1/2], K vector]) | (Number Field in a with defining polynomial y^2 + 1, ['1/2', 'a'], ['Number Field in a with defining polynomial y^2 + 1', 'Number Field in a with defining polynomial y^2 + 1'], True) | tuple
+matrix([K vector, [1/2]]) | (Number Field in a with defining polynomial y^2 + 1, ['a', '1/2'], ['Number Field in a with defining polynomial y^2 + 1', 'Number Field in a with defining polynomial y^2 + 1'], True) | tuple
+matrix([[X], L vector]) | (Symbolic Ring, ['X', 'sqrt(2)'], ['Symbolic Ring', 'Symbolic Ring'], True) | tuple
+matrix([L vector, [X]]) | (Symbolic Ring, ['sqrt(2)', 'X'], ['Symbolic Ring', 'Symbolic Ring'], True) | tuple
+False
+matrix([[X, b, RR(1)]]) | (Symbolic Ring, ['X', 'sqrt(2)', '1.00000000000000'], ['Symbolic Ring', 'Symbolic Ring', 'Symbolic Ring'], True) | tuple
+matrix([[X, 1 + 3*b]]) | (Symbolic Ring, ['X', '3*sqrt(2) + 1'], ['Symbolic Ring', 'Symbolic Ring'], True) | tuple
+matrix([[X, c]]) | (Symbolic Ring, ['X', 'I*sqrt(5)'], ['Symbolic Ring', 'Symbolic Ring'], True) | tuple
+matrix([[X, QQbar(I)]]) | (Symbolic Ring, ['X', 'I'], ['Symbolic Ring', 'Symbolic Ring'], True) | tuple
+matrix([SR vector, L vector]) | (Symbolic Ring, ['X', '1', 'sqrt(2)', '1'], ['Symbolic Ring', 'Symbolic Ring', 'Symbolic Ring', 'Symbolic Ring'], True) | tuple
+True
+vector([X, b]) | ((X, sqrt(2)), ['Symbolic Ring', 'Symbolic Ring'], True) | tuple
+matrix(SR, 1, 1, float) | ([0.1], 'float') | tuple
+matrix(SR, [[float]]) | ([0.1], 'float') | tuple
+matrix(SR, 1, 1, complex) | ([(1+2j)], 'complex') | tuple
+matrix(SR, [[complex]]) | ([(1+2j)], 'complex') | tuple
+matrix([[X, float]]) | ([  X 0.1], 'float') | tuple
+matrix(0, 2, QQ(0)) | Rational Field | str
+matrix(2, 0, QQ(0)) | Rational Field | str
+matrix(2, 2, QQ(0)) | Rational Field | str
+vector(SR, [X, b]) | ((X, sqrt(2)), ['Symbolic Ring', 'Symbolic Ring'], '-') | tuple
+vector(SR, [X, float]) | ((X, 0.1), ['Symbolic Ring', 'Symbolic Ring'], 'float') | tuple
+vector(SR, [X, RR(1.5)]) | ((X, 1.50000000000000), ['Symbolic Ring', 'Symbolic Ring'], '-') | tuple
+True
+vector([z3, z4]) | ((zeta12^2 - 1, zeta12^3), 'Cyclotomic Field of order 12 and degree 4') | tuple
+matrix([[z3, z4]]) | ([zeta12^2 - 1     zeta12^3], 'Cyclotomic Field of order 12 and degree 4') | tuple
+matrix of the vectors [z3, z4] | ([zeta12^2 - 1, zeta12^3], 'Cyclotomic Field of order 12 and degree 4') | tuple
+vector([z5, 1/2, z3]) | ((zeta15^3, 1/2, zeta15^5), 'Cyclotomic Field of order 15 and degree 8') | tuple
+matrix([[z5, 1/2, z3]]) | ([zeta15^3      1/2 zeta15^5], 'Cyclotomic Field of order 15 and degree 8') | tuple
+matrix of the vectors [z5, 1/2, z3] | ([zeta15^3, 1/2, zeta15^5], 'Cyclotomic Field of order 15 and degree 8') | tuple
+vector([z5, X]) Symbolic Ring [True] ['Symbolic Ring', 'Symbolic Ring']
+matrix([[z5, X]]) Symbolic Ring [True] ['Symbolic Ring', 'Symbolic Ring']
+matrix(n, 1, [z5, X]) Symbolic Ring [True] ['Symbolic Ring', 'Symbolic Ring']
+vector([z3, z4, pi]) Symbolic Ring [True, True, True] ['Symbolic Ring', 'Symbolic Ring', 'Symbolic Ring']
+matrix([[z3, z4, pi]]) Symbolic Ring [True, True, True] ['Symbolic Ring', 'Symbolic Ring', 'Symbolic Ring']
+matrix(n, 1, [z3, z4, pi]) Symbolic Ring [True, True, True] ['Symbolic Ring', 'Symbolic Ring', 'Symbolic Ring']
+M*z3 Symbolic Ring [True, True]
+z5*M Symbolic Ring [True, True]
+M/z3 Symbolic Ring [True, True]
+SR, z3 + Symbolic Ring ['1.000000 0.866025', '2.000000 0.000000', '2.000000 0.000000', '5.000000 0.000000']
+SR, z3 - Symbolic Ring ['2.000000 -0.866025', '0.000000 0.000000', '2.000000 0.000000', '1.000000 0.000000']
+SR, z3 * Symbolic Ring ['-0.750000 1.299038', '3.500000 0.000000', '-1.000000 1.732051', '8.000000 0.000000']
+SR, z3 / Symbolic Ring ['-0.750000 -1.299038', '0.875000 0.649519', '-1.000000 -1.732051', '2.000000 0.866025']
+SR, z3 stack Symbolic Ring ['1.500000 0.000000', '1.000000 0.000000', '2.000000 0.000000', '3.000000 0.000000', '-0.500000 0.866025', '1.000000 0.000000', '0.000000 0.000000', '2.000000 0.000000']
+SR, z3 solve_right Symbolic Ring ['-0.600000 1.039230', '0.400000 0.000000', '0.400000 -0.692820', '0.400000 0.000000']
+SR, z3 solve_left Symbolic Ring ['-1.400000 1.039230', '0.800000 -0.346410', '-1.600000 0.000000', '1.200000 0.000000']
+SR, z3 M*v Symbolic Ring ['0.250000 1.299038', '2.000000 1.732051']
+SR, z3 v*M Symbolic Ring ['-0.750000 1.299038', '3.500000 0.000000']
+SR, z3 M\v Symbolic Ring ['-1.000000 1.039230', '1.000000 -0.692820']
+SR, z3 stack v Symbolic Ring ['1.500000 0.000000', '1.000000 0.000000', '2.000000 0.000000', '3.000000 0.000000', '-0.500000 0.866025', '1.000000 0.000000']
+z3, SR + Symbolic Ring ['1.000000 0.866025', '2.000000 0.000000', '2.000000 0.000000', '5.000000 0.000000']
+z3, SR - Symbolic Ring ['-2.000000 0.866025', '0.000000 0.000000', '-2.000000 0.000000', '-1.000000 0.000000']
+z3, SR * Symbolic Ring ['1.250000 1.299038', '2.500000 0.866025', '4.000000 0.000000', '6.000000 0.000000']
+z3, SR / Symbolic Ring ['-1.400000 1.039230', '0.800000 -0.346410', '-1.600000 0.000000', '1.200000 0.000000']
+z3, SR stack Symbolic Ring ['-0.500000 0.866025', '1.000000 0.000000', '0.000000 0.000000', '2.000000 0.000000', '1.500000 0.000000', '1.000000 0.000000', '2.000000 0.000000', '3.000000 0.000000']
+z3, SR solve_right Symbolic Ring ['-0.250000 -0.433013', '0.250000 0.433013', '1.000000 0.000000', '1.500000 0.000000']
+z3, SR solve_left Symbolic Ring ['-0.750000 -1.299038', '0.875000 0.649519', '-1.000000 -1.732051', '2.000000 0.866025']
+z3, SR M*v Symbolic Ring ['0.250000 1.299038', '2.000000 0.000000']
+z3, SR v*M Symbolic Ring ['1.250000 1.299038', '2.500000 0.866025']
+z3, SR M\v Symbolic Ring ['-0.500000 -0.866025', '0.500000 0.000000']
+z3, SR stack v Symbolic Ring ['-0.500000 0.866025', '1.000000 0.000000', '0.000000 0.000000', '2.000000 0.000000', '1.500000 0.000000', '1.000000 0.000000']
+SR, z5 + Symbolic Ring ['1.809017 0.951057', '2.000000 0.000000', '2.000000 0.000000', '5.000000 0.000000']
+SR, z5 - Symbolic Ring ['1.190983 -0.951057', '0.000000 0.000000', '2.000000 0.000000', '1.000000 0.000000']
+SR, z5 * Symbolic Ring ['0.463525 1.426585', '3.500000 0.000000', '0.618034 1.902113', '8.000000 0.000000']
+SR, z5 / Symbolic Ring ['0.463525 -1.426585', '0.268237 0.713292', '0.618034 -1.902113', '1.190983 0.951057']
+SR, z5 stack Symbolic Ring ['1.500000 0.000000', '1.000000 0.000000', '2.000000 0.000000', '3.000000 0.000000', '0.309017 0.951057', '1.000000 0.000000', '0.000000 0.000000', '2.000000 0.000000']
+SR, z5 solve_right Symbolic Ring ['0.370820 1.141268', '0.400000 0.000000', '-0.247214 -0.760845', '0.400000 0.000000']
+SR, z5 solve_left Symbolic Ring ['-0.429180 1.141268', '0.476393 -0.380423', '-1.600000 0.000000', '1.200000 0.000000']
+SR, z5 M*v Symbolic Ring ['1.463525 1.426585', '3.618034 1.902113']
+SR, z5 v*M Symbolic Ring ['0.463525 1.426585', '3.500000 0.000000']
+SR, z5 M\v Symbolic Ring ['-0.029180 1.141268', '0.352786 -0.760845']
+SR, z5 stack v Symbolic Ring ['1.500000 0.000000', '1.000000 0.000000', '2.000000 0.000000', '3.000000 0.000000', '0.309017 0.951057', '1.000000 0.000000']
+z5, SR + Symbolic Ring ['1.809017 0.951057', '2.000000 0.000000', '2.000000 0.000000', '5.000000 0.000000']
+z5, SR - Symbolic Ring ['-1.190983 0.951057', '0.000000 0.000000', '-2.000000 0.000000', '-1.000000 0.000000']
+z5, SR * Symbolic Ring ['2.463525 1.426585', '3.309017 0.951057', '4.000000 0.000000', '6.000000 0.000000']
+z5, SR / Symbolic Ring ['-0.429180 1.141268', '0.476393 -0.380423', '-1.600000 0.000000', '1.200000 0.000000']
+z5, SR stack Symbolic Ring ['0.309017 0.951057', '1.000000 0.000000', '0.000000 0.000000', '2.000000 0.000000', '1.500000 0.000000', '1.000000 0.000000', '2.000000 0.000000', '3.000000 0.000000']
+z5, SR solve_right Symbolic Ring ['0.154508 -0.475528', '-0.154508 0.475528', '1.000000 0.000000', '1.500000 0.000000']
+z5, SR solve_left Symbolic Ring ['0.463525 -1.426585', '0.268237 0.713292', '0.618034 -1.902113', '1.190983 0.951057']
+z5, SR M*v Symbolic Ring ['1.463525 1.426585', '2.000000 0.000000']
+z5, SR v*M Symbolic Ring ['2.463525 1.426585', '3.309017 0.951057']
+z5, SR M\v Symbolic Ring ['0.309017 -0.951057', '0.500000 0.000000']
+z5, SR stack v Symbolic Ring ['0.309017 0.951057', '1.000000 0.000000', '0.000000 0.000000', '2.000000 0.000000', '1.500000 0.000000', '1.000000 0.000000']
+SR, z4 + Symbolic Ring ['1.500000 1.000000', '2.000000 0.000000', '2.000000 0.000000', '5.000000 0.000000']
+SR, z4 - Symbolic Ring ['1.500000 -1.000000', '0.000000 0.000000', '2.000000 0.000000', '1.000000 0.000000']
+SR, z4 * Symbolic Ring ['0.000000 1.500000', '3.500000 0.000000', '0.000000 2.000000', '8.000000 0.000000']
+SR, z4 / Symbolic Ring ['0.000000 -1.500000', '0.500000 0.750000', '0.000000 -2.000000', '1.500000 1.000000']
+SR, z4 stack Symbolic Ring ['1.500000 0.000000', '1.000000 0.000000', '2.000000 0.000000', '3.000000 0.000000', '0.000000 1.000000', '1.000000 0.000000', '0.000000 0.000000', '2.000000 0.000000']
+SR, z4 solve_right Symbolic Ring ['0.000000 1.200000', '0.400000 0.000000', '0.000000 -0.800000', '0.400000 0.000000']
+SR, z4 solve_left Symbolic Ring ['-0.800000 1.200000', '0.600000 -0.400000', '-1.600000 0.000000', '1.200000 0.000000']
+SR, z4 M*v Symbolic Ring ['1.000000 1.500000', '3.000000 2.000000']
+SR, z4 v*M Symbolic Ring ['0.000000 1.500000', '3.500000 0.000000']
+SR, z4 M\v Symbolic Ring ['-0.400000 1.200000', '0.600000 -0.800000']
+SR, z4 stack v Symbolic Ring ['1.500000 0.000000', '1.000000 0.000000', '2.000000 0.000000', '3.000000 0.000000', '0.000000 1.000000', '1.000000 0.000000']
+z4, SR + Symbolic Ring ['1.500000 1.000000', '2.000000 0.000000', '2.000000 0.000000', '5.000000 0.000000']
+z4, SR - Symbolic Ring ['-1.500000 1.000000', '0.000000 0.000000', '-2.000000 0.000000', '-1.000000 0.000000']
+z4, SR * Symbolic Ring ['2.000000 1.500000', '3.000000 1.000000', '4.000000 0.000000', '6.000000 0.000000']
+z4, SR / Symbolic Ring ['-0.800000 1.200000', '0.600000 -0.400000', '-1.600000 0.000000', '1.200000 0.000000']
+z4, SR stack Symbolic Ring ['0.000000 1.000000', '1.000000 0.000000', '0.000000 0.000000', '2.000000 0.000000', '1.500000 0.000000', '1.000000 0.000000', '2.000000 0.000000', '3.000000 0.000000']
+z4, SR solve_right Symbolic Ring ['0.000000 -0.500000', '0.000000 0.500000', '1.000000 0.000000', '1.500000 0.000000']
+z4, SR solve_left Symbolic Ring ['0.000000 -1.500000', '0.500000 0.750000', '0.000000 -2.000000', '1.500000 1.000000']
+z4, SR M*v Symbolic Ring ['1.000000 1.500000', '2.000000 0.000000']
+z4, SR v*M Symbolic Ring ['2.000000 1.500000', '3.000000 1.000000']
+z4, SR M\v Symbolic Ring ['0.000000 -1.000000', '0.500000 0.000000']
+z4, SR stack v Symbolic Ring ['0.000000 1.000000', '1.000000 0.000000', '0.000000 0.000000', '2.000000 0.000000', '1.500000 0.000000', '1.000000 0.000000']
+SR, AA + Symbolic Ring ['2.914214 0.000000', '2.000000 0.000000', '2.000000 0.000000', '5.000000 0.000000']
+SR, AA - Symbolic Ring ['0.085786 0.000000', '0.000000 0.000000', '2.000000 0.000000', '1.000000 0.000000']
+SR, AA * Symbolic Ring ['2.121320 0.000000', '3.500000 0.000000', '2.828427 0.000000', '8.000000 0.000000']
+SR, AA / Symbolic Ring ['1.060660 0.000000', '-0.030330 0.000000', '1.414214 0.000000', '0.792893 0.000000']
+SR, AA stack Symbolic Ring ['1.500000 0.000000', '1.000000 0.000000', '2.000000 0.000000', '3.000000 0.000000', '1.414214 0.000000', '1.000000 0.000000', '0.000000 0.000000', '2.000000 0.000000']
+SR, AA solve_right Symbolic Ring ['1.697056 0.000000', '0.400000 0.000000', '-1.131371 0.000000', '0.400000 0.000000']
+SR, AA solve_left Symbolic Ring ['0.897056 0.000000', '0.034315 0.000000', '-1.600000 0.000000', '1.200000 0.000000']
+SR, AA M*v Symbolic Ring ['3.121320 0.000000', '5.828427 0.000000']
+SR, AA v*M Symbolic Ring ['2.121320 0.000000', '3.500000 0.000000']
+SR, AA M\v Symbolic Ring ['1.297056 0.000000', '-0.531371 0.000000']
+SR, AA stack v Symbolic Ring ['1.500000 0.000000', '1.000000 0.000000', '2.000000 0.000000', '3.000000 0.000000', '1.414214 0.000000', '1.000000 0.000000']
+AA, SR + Symbolic Ring ['2.914214 0.000000', '2.000000 0.000000', '2.000000 0.000000', '5.000000 0.000000']
+AA, SR - Symbolic Ring ['-0.085786 0.000000', '0.000000 0.000000', '-2.000000 0.000000', '-1.000000 0.000000']
+AA, SR * Symbolic Ring ['4.121320 0.000000', '4.414214 0.000000', '4.000000 0.000000', '6.000000 0.000000']
+AA, SR / Symbolic Ring ['0.897056 0.000000', '0.034315 0.000000', '-1.600000 0.000000', '1.200000 0.000000']
+AA, SR stack Symbolic Ring ['1.414214 0.000000', '1.000000 0.000000', '0.000000 0.000000', '2.000000 0.000000', '1.500000 0.000000', '1.000000 0.000000', '2.000000 0.000000', '3.000000 0.000000']
+AA, SR solve_right Symbolic Ring ['0.353553 0.000000', '-0.353553 0.000000', '1.000000 0.000000', '1.500000 0.000000']
+AA, SR solve_left Symbolic Ring ['1.060660 0.000000', '-0.030330 0.000000', '1.414214 0.000000', '0.792893 0.000000']
+AA, SR M*v Symbolic Ring ['3.121320 0.000000', '2.000000 0.000000']
+AA, SR v*M Symbolic Ring ['4.121320 0.000000', '4.414214 0.000000']
+AA, SR M\v Symbolic Ring ['0.707107 0.000000', '0.500000 0.000000']
+AA, SR stack v Symbolic Ring ['1.414214 0.000000', '1.000000 0.000000', '0.000000 0.000000', '2.000000 0.000000', '1.500000 0.000000', '1.000000 0.000000']
+SR, QQbar + Symbolic Ring ['1.500000 1.000000', '2.000000 0.000000', '2.000000 0.000000', '5.000000 0.000000']
+SR, QQbar - Symbolic Ring ['1.500000 -1.000000', '0.000000 0.000000', '2.000000 0.000000', '1.000000 0.000000']
+SR, QQbar * Symbolic Ring ['0.000000 1.500000', '3.500000 0.000000', '0.000000 2.000000', '8.000000 0.000000']
+SR, QQbar / Symbolic Ring ['0.000000 -1.500000', '0.500000 0.750000', '0.000000 -2.000000', '1.500000 1.000000']
+SR, QQbar stack Symbolic Ring ['1.500000 0.000000', '1.000000 0.000000', '2.000000 0.000000', '3.000000 0.000000', '0.000000 1.000000', '1.000000 0.000000', '0.000000 0.000000', '2.000000 0.000000']
+SR, QQbar solve_right Symbolic Ring ['0.000000 1.200000', '0.400000 0.000000', '0.000000 -0.800000', '0.400000 0.000000']
+SR, QQbar solve_left Symbolic Ring ['-0.800000 1.200000', '0.600000 -0.400000', '-1.600000 0.000000', '1.200000 0.000000']
+SR, QQbar M*v Symbolic Ring ['1.000000 1.500000', '3.000000 2.000000']
+SR, QQbar v*M Symbolic Ring ['0.000000 1.500000', '3.500000 0.000000']
+SR, QQbar M\v Symbolic Ring ['-0.400000 1.200000', '0.600000 -0.800000']
+SR, QQbar stack v Symbolic Ring ['1.500000 0.000000', '1.000000 0.000000', '2.000000 0.000000', '3.000000 0.000000', '0.000000 1.000000', '1.000000 0.000000']
+QQbar, SR + Symbolic Ring ['1.500000 1.000000', '2.000000 0.000000', '2.000000 0.000000', '5.000000 0.000000']
+QQbar, SR - Symbolic Ring ['-1.500000 1.000000', '0.000000 0.000000', '-2.000000 0.000000', '-1.000000 0.000000']
+QQbar, SR * Symbolic Ring ['2.000000 1.500000', '3.000000 1.000000', '4.000000 0.000000', '6.000000 0.000000']
+QQbar, SR / Symbolic Ring ['-0.800000 1.200000', '0.600000 -0.400000', '-1.600000 0.000000', '1.200000 0.000000']
+QQbar, SR stack Symbolic Ring ['0.000000 1.000000', '1.000000 0.000000', '0.000000 0.000000', '2.000000 0.000000', '1.500000 0.000000', '1.000000 0.000000', '2.000000 0.000000', '3.000000 0.000000']
+QQbar, SR solve_right Symbolic Ring ['0.000000 -0.500000', '0.000000 0.500000', '1.000000 0.000000', '1.500000 0.000000']
+QQbar, SR solve_left Symbolic Ring ['0.000000 -1.500000', '0.500000 0.750000', '0.000000 -2.000000', '1.500000 1.000000']
+QQbar, SR M*v Symbolic Ring ['1.000000 1.500000', '2.000000 0.000000']
+QQbar, SR v*M Symbolic Ring ['2.000000 1.500000', '3.000000 1.000000']
+QQbar, SR M\v Symbolic Ring ['0.000000 -1.000000', '0.500000 0.000000']
+QQbar, SR stack v Symbolic Ring ['0.000000 1.000000', '1.000000 0.000000', '0.000000 0.000000', '2.000000 0.000000', '1.500000 0.000000', '1.000000 0.000000']
+z3, z4 + TypeError
+z3, z4 - TypeError
+z3, z4 * Cyclotomic Field of order 12 and degree 4 [-zeta12, zeta12^2 + 1, 0, 4]
+z3, z4 / Cyclotomic Field of order 12 and degree 4 [zeta12, -1/2*zeta12 + 1/2, 0, 1]
+z3, z4 stack Cyclotomic Field of order 12 and degree 4 [zeta12^2 - 1, 1, 0, 2, zeta12^3, 1, 0, 2]
+z3, z4 solve_right Cyclotomic Field of order 12 and degree 4 [-zeta12^3 + zeta12, 0, 0, 1]
+z3, z4 solve_left Cyclotomic Field of order 12 and degree 4 [-zeta12^3 + zeta12, 1/2*zeta12^3 - 1/2*zeta12 + 1/2, 0, 1]
+z3, z4 M*v Cyclotomic Field of order 12 and degree 4 [-zeta12 + 1, 2]
+z3, z4 v*M Cyclotomic Field of order 12 and degree 4 [-zeta12, zeta12^2 + 1]
+z3, z4 M\v Cyclotomic Field of order 12 and degree 4 [-zeta12^3 + 1/2*zeta12^2 + zeta12, 1/2]
+z3, z4 stack v Cyclotomic Field of order 12 and degree 4 [zeta12^2 - 1, 1, 0, 2, zeta12^3, 1]
+z5, r5 + Cyclotomic Field of order 5 and degree 4 [-2*zeta5^3 - 2*zeta5^2 + zeta5 - 1, 2, 0, 4]
+z5, r5 - Cyclotomic Field of order 5 and degree 4 [2*zeta5^3 + 2*zeta5^2 + zeta5 + 1, 0, 0, 0]
+z5, r5 * Cyclotomic Field of order 5 and degree 4 [2*zeta5^2 + zeta5 + 2, zeta5 + 2, 0, 4]
+z5, r5 / Cyclotomic Field of order 5 and degree 4 [2/5*zeta5^2 + 1/5*zeta5 + 2/5, -1/5*zeta5^2 - 1/10*zeta5 + 3/10, 0, 1]
+z5, r5 stack Cyclotomic Field of order 5 and degree 4 [zeta5, 1, 0, 2, -2*zeta5^3 - 2*zeta5^2 - 1, 1, 0, 2]
+z5, r5 solve_right Cyclotomic Field of order 5 and degree 4 [zeta5^3 - zeta5^2 - zeta5 + 1, 0, 0, 1]
+z5, r5 solve_left Cyclotomic Field of order 5 and degree 4 [zeta5^3 - zeta5^2 - zeta5 + 1, -1/2*zeta5^3 + 1/2*zeta5^2 + 1/2*zeta5, 0, 1]
+z5, r5 M*v Cyclotomic Field of order 5 and degree 4 [2*zeta5^2 + zeta5 + 3, 2]
+z5, r5 v*M Cyclotomic Field of order 5 and degree 4 [2*zeta5^2 + zeta5 + 2, zeta5 + 2]
+z5, r5 M\v Cyclotomic Field of order 5 and degree 4 [3/2*zeta5^3 - 1/2*zeta5^2 - 1/2*zeta5 + 3/2, 1/2]
+z5, r5 stack v Cyclotomic Field of order 5 and degree 4 [zeta5, 1, 0, 2, -2*zeta5^3 - 2*zeta5^2 - 1, 1]
+r5, z5 + Cyclotomic Field of order 5 and degree 4 [-2*zeta5^3 - 2*zeta5^2 + zeta5 - 1, 2, 0, 4]
+r5, z5 - Cyclotomic Field of order 5 and degree 4 [-2*zeta5^3 - 2*zeta5^2 - zeta5 - 1, 0, 0, 0]
+r5, z5 * Cyclotomic Field of order 5 and degree 4 [2*zeta5^2 + zeta5 + 2, -2*zeta5^3 - 2*zeta5^2 + 1, 0, 4]
+r5, z5 / Cyclotomic Field of order 5 and degree 4 [zeta5^3 - zeta5^2 - zeta5 + 1, -1/2*zeta5^3 + 1/2*zeta5^2 + 1/2*zeta5, 0, 1]
+r5, z5 stack Cyclotomic Field of order 5 and degree 4 [-2*zeta5^3 - 2*zeta5^2 - 1, 1, 0, 2, zeta5, 1, 0, 2]
+r5, z5 solve_right Cyclotomic Field of order 5 and degree 4 [2/5*zeta5^2 + 1/5*zeta5 + 2/5, 0, 0, 1]
+r5, z5 solve_left Cyclotomic Field of order 5 and degree 4 [2/5*zeta5^2 + 1/5*zeta5 + 2/5, -1/5*zeta5^2 - 1/10*zeta5 + 3/10, 0, 1]
+r5, z5 M*v Cyclotomic Field of order 5 and degree 4 [2*zeta5^2 + zeta5 + 3, 2]
+r5, z5 v*M Cyclotomic Field of order 5 and degree 4 [2*zeta5^2 + zeta5 + 2, -2*zeta5^3 - 2*zeta5^2 + 1]
+r5, z5 M\v Cyclotomic Field of order 5 and degree 4 [1/5*zeta5^3 + 3/5*zeta5^2 + 1/5*zeta5 + 1/2, 1/2]
+r5, z5 stack v Cyclotomic Field of order 5 and degree 4 [-2*zeta5^3 - 2*zeta5^2 - 1, 1, 0, 2, zeta5, 1]
+z3, z12 + Cyclotomic Field of order 12 and degree 4 [zeta12^2 + zeta12 - 1, 2, 0, 4]
+z3, z12 - Cyclotomic Field of order 12 and degree 4 [zeta12^2 - zeta12 - 1, 0, 0, 0]
+z3, z12 * Cyclotomic Field of order 12 and degree 4 [zeta12^3 - zeta12, zeta12^2 + 1, 0, 4]
+z3, z12 / Cyclotomic Field of order 12 and degree 4 [zeta12^3, -1/2*zeta12^3 + 1/2, 0, 1]
+z3, z12 stack Cyclotomic Field of order 12 and degree 4 [zeta12^2 - 1, 1, 0, 2, zeta12, 1, 0, 2]
+z3, z12 solve_right Cyclotomic Field of order 12 and degree 4 [-zeta12^3, 0, 0, 1]
+z3, z12 solve_left Cyclotomic Field of order 12 and degree 4 [-zeta12^3, 1/2*zeta12^3 + 1/2, 0, 1]
+z3, z12 M*v Cyclotomic Field of order 12 and degree 4 [zeta12^3 - zeta12 + 1, 2]
+z3, z12 v*M Cyclotomic Field of order 12 and degree 4 [zeta12^3 - zeta12, zeta12^2 + 1]
+z3, z12 M\v Cyclotomic Field of order 12 and degree 4 [-zeta12^3 + 1/2*zeta12^2, 1/2]
+z3, z12 stack v Cyclotomic Field of order 12 and degree 4 [zeta12^2 - 1, 1, 0, 2, zeta12, 1]
+s2, r5 + TypeError
+s2, r5 - TypeError
+s2, r5 * TypeError
+s2, r5 / TypeError
+s2, r5 stack TypeError
+s2, r5 solve_right TypeError
+s2, r5 solve_left TypeError
+s2, r5 M*v TypeError
+s2, r5 v*M TypeError
+s2, r5 M\v TypeError
+s2, r5 stack v TypeError
+AA, QQbar + Algebraic Field ['1.414214 1.000000', '2.000000 0.000000', '0.000000 0.000000', '4.000000 0.000000']
+AA, QQbar - Algebraic Field ['1.414214 -1.000000', '0.000000 0.000000', '0.000000 0.000000', '0.000000 0.000000']
+AA, QQbar * Algebraic Field ['0.000000 1.414214', '3.414214 0.000000', '0.000000 0.000000', '4.000000 0.000000']
+AA, QQbar / Algebraic Field ['0.000000 -1.414214', '0.500000 0.707107', '0.000000 0.000000', '1.000000 0.000000']
+AA, QQbar stack Algebraic Field ['1.414214 0.000000', '1.000000 0.000000', '0.000000 0.000000', '2.000000 0.000000', '0.000000 1.000000', '1.000000 0.000000', '0.000000 0.000000', '2.000000 0.000000']
+AA, QQbar solve_right Algebraic Field ['0.000000 0.707107', '0.000000 0.000000', '0.000000 0.000000', '1.000000 0.000000']
+AA, QQbar solve_left Algebraic Field ['0.000000 0.707107', '0.500000 -0.353553', '0.000000 0.000000', '1.000000 0.000000']
+AA, QQbar M*v Algebraic Field ['1.000000 1.414214', '2.000000 0.000000']
+AA, QQbar v*M Algebraic Field ['0.000000 1.414214', '3.414214 0.000000']
+AA, QQbar M\v Algebraic Field ['-0.353553 0.707107', '0.500000 0.000000']
+AA, QQbar stack v Algebraic Field ['1.414214 0.000000', '1.000000 0.000000', '0.000000 0.000000', '2.000000 0.000000', '0.000000 1.000000', '1.000000 0.000000']
+QQbar, AA + Algebraic Field ['1.414214 1.000000', '2.000000 0.000000', '0.000000 0.000000', '4.000000 0.000000']
+QQbar, AA - Algebraic Field ['-1.414214 1.000000', '0.000000 0.000000', '0.000000 0.000000', '0.000000 0.000000']
+QQbar, AA * Algebraic Field ['0.000000 1.414214', '2.000000 1.000000', '0.000000 0.000000', '4.000000 0.000000']
+QQbar, AA / Algebraic Field ['0.000000 0.707107', '0.500000 -0.353553', '0.000000 0.000000', '1.000000 0.000000']
+QQbar, AA stack Algebraic Field ['0.000000 1.000000', '1.000000 0.000000', '0.000000 0.000000', '2.000000 0.000000', '1.414214 0.000000', '1.000000 0.000000', '0.000000 0.000000', '2.000000 0.000000']
+QQbar, AA solve_right Algebraic Field ['0.000000 -1.414214', '0.000000 0.000000', '0.000000 0.000000', '1.000000 0.000000']
+QQbar, AA solve_left Algebraic Field ['0.000000 -1.414214', '0.500000 0.707107', '0.000000 0.000000', '1.000000 0.000000']
+QQbar, AA M*v Algebraic Field ['1.000000 1.414214', '2.000000 0.000000']
+QQbar, AA v*M Algebraic Field ['0.000000 1.414214', '2.000000 1.000000']
+QQbar, AA M\v Algebraic Field ['0.000000 -0.914214', '0.500000 0.000000']
+QQbar, AA stack v Algebraic Field ['0.000000 1.000000', '1.000000 0.000000', '0.000000 0.000000', '2.000000 0.000000', '1.414214 0.000000', '1.000000 0.000000']
+False False False False False
+5 5 2*zeta5^2 + zeta5 + 2 True
+-1 4 -1 True
+2 8 zeta8^2 + 1 True
+-2 8 zeta8^2 - 1 True
+3 12 zeta12^2 + 1 True
+-7 7 2*zeta7^5 + 2*zeta7^3 + 2*zeta7^2 + zeta7 True
+21 21 -2*zeta21^11 - 2*zeta21^10 + 2*zeta21^6 + 2*zeta21^5 - 2*zeta21^4 - 2*zeta21^3 + 2*zeta21^2 - zeta21 + 2 True
+-15 15 2*zeta15^7 - 2*zeta15^6 + 2*zeta15^5 + 4*zeta15^2 - zeta15 - 2 True
+6 24 zeta24^6 - zeta24^4 + zeta24^2 + 2 True
+-10 40 zeta40^12 + 2*zeta40^10 + zeta40^8 - zeta40^6 - zeta40^4 + 2*zeta40^2 - 1 True
+13 13 2*zeta13^11 + 2*zeta13^10 + 2*zeta13^5 + 2*zeta13^4 + 2*zeta13^2 + zeta13 + 2 True
+Symbolic Ring
+Symbolic Ring
+Symbolic Ring
+Symbolic Ring
+Symbolic Ring
+z3 X M*t Symbolic Ring ['-0.750000 1.299038', '1.500000 0.000000', '0.000000 0.000000', '3.000000 0.000000']
+z3 X t*M Symbolic Ring ['-0.750000 1.299038', '1.500000 0.000000', '0.000000 0.000000', '3.000000 0.000000']
+z3 X M/t Symbolic Ring ['-0.333333 0.577350', '0.666667 0.000000', '0.000000 0.000000', '1.333333 0.000000']
+z3 X M+t Symbolic Ring ['1.000000 0.866025', '1.000000 0.000000', '0.000000 0.000000', '3.500000 0.000000']
+z3 X t-M Symbolic Ring ['2.000000 -0.866025', '-1.000000 0.000000', '0.000000 0.000000', '-0.500000 0.000000']
+z3 pi M*t Symbolic Ring ['-1.570796 2.720699', '3.141593 0.000000', '0.000000 0.000000', '6.283185 0.000000']
+z3 pi t*M Symbolic Ring ['-1.570796 2.720699', '3.141593 0.000000', '0.000000 0.000000', '6.283185 0.000000']
+z3 pi M/t Symbolic Ring ['-0.159155 0.275664', '0.318310 0.000000', '0.000000 0.000000', '0.636620 0.000000']
+z3 pi M+t Symbolic Ring ['2.641593 0.866025', '1.000000 0.000000', '0.000000 0.000000', '5.141593 0.000000']
+z3 pi t-M Symbolic Ring ['3.641593 -0.866025', '-1.000000 0.000000', '0.000000 0.000000', '1.141593 0.000000']
+z3 sqrt(2) M*t Symbolic Ring ['-0.707107 1.224745', '1.414214 0.000000', '0.000000 0.000000', '2.828427 0.000000']
+z3 sqrt(2) t*M Symbolic Ring ['-0.707107 1.224745', '1.414214 0.000000', '0.000000 0.000000', '2.828427 0.000000']
+z3 sqrt(2) M/t Symbolic Ring ['-0.353553 0.612372', '0.707107 0.000000', '0.000000 0.000000', '1.414214 0.000000']
+z3 sqrt(2) M+t Symbolic Ring ['0.914214 0.866025', '1.000000 0.000000', '0.000000 0.000000', '3.414214 0.000000']
+z3 sqrt(2) t-M Symbolic Ring ['1.914214 -0.866025', '-1.000000 0.000000', '0.000000 0.000000', '-0.585786 0.000000']
+z3 RR M*t Complex Field with 53 bits of precision ['-0.750000 1.299038', '1.500000 0.000000', '0.000000 0.000000', '3.000000 0.000000']
+z3 RR t*M Complex Field with 53 bits of precision ['-0.750000 1.299038', '1.500000 0.000000', '0.000000 0.000000', '3.000000 0.000000']
+z3 RR M/t Complex Field with 53 bits of precision ['-0.333333 0.577350', '0.666667 0.000000', '0.000000 0.000000', '1.333333 0.000000']
+z3 RR M+t Complex Field with 53 bits of precision ['1.000000 0.866025', '1.000000 0.000000', '0.000000 0.000000', '3.500000 0.000000']
+z3 RR t-M Complex Field with 53 bits of precision ['2.000000 -0.866025', '-1.000000 0.000000', '0.000000 0.000000', '-0.500000 0.000000']
+z3 RDF M*t Complex Double Field ['-0.750000 1.299038', '1.500000 0.000000', '0.000000 0.000000', '3.000000 0.000000']
+z3 RDF t*M Complex Double Field ['-0.750000 1.299038', '1.500000 0.000000', '0.000000 0.000000', '3.000000 0.000000']
+z3 RDF M/t Complex Double Field ['-0.333333 0.577350', '0.666667 0.000000', '0.000000 0.000000', '1.333333 0.000000']
+z3 RDF M+t Complex Double Field ['1.000000 0.866025', '1.000000 0.000000', '0.000000 0.000000', '3.500000 0.000000']
+z3 RDF t-M Complex Double Field ['2.000000 -0.866025', '-1.000000 0.000000', '0.000000 0.000000', '-0.500000 0.000000']
+z3 float M*t Complex Double Field ['-0.250000 0.433013', '0.500000 0.000000', '0.000000 0.000000', '1.000000 0.000000']
+z3 float t*M Complex Double Field ['-0.250000 0.433013', '0.500000 0.000000', '0.000000 0.000000', '1.000000 0.000000']
+z3 float M/t Complex Double Field ['-1.000000 1.732051', '2.000000 0.000000', '0.000000 0.000000', '4.000000 0.000000']
+z3 float M+t Complex Double Field ['0.000000 0.866025', '1.000000 0.000000', '0.000000 0.000000', '2.500000 0.000000']
+z3 float t-M Complex Double Field ['1.000000 -0.866025', '-1.000000 0.000000', '0.000000 0.000000', '-1.500000 0.000000']
+z3 CC M*t Complex Field with 53 bits of precision ['-2.232051 -0.133975', '1.000000 2.000000', '0.000000 0.000000', '2.000000 4.000000']
+z3 CC t*M Complex Field with 53 bits of precision ['-2.232051 -0.133975', '1.000000 2.000000', '0.000000 0.000000', '2.000000 4.000000']
+z3 CC M/t Complex Field with 53 bits of precision ['0.246410 0.373205', '0.200000 -0.400000', '0.000000 0.000000', '0.400000 -0.800000']
+z3 CC M+t Complex Field with 53 bits of precision ['0.500000 2.866025', '1.000000 0.000000', '0.000000 0.000000', '3.000000 2.000000']
+z3 CC t-M Complex Field with 53 bits of precision ['1.500000 1.133975', '-1.000000 0.000000', '0.000000 0.000000', '-1.000000 2.000000']
+z5 X M*t Symbolic Ring ['0.463525 1.426585', '1.500000 0.000000', '0.000000 0.000000', '3.000000 0.000000']
+z5 X t*M Symbolic Ring ['0.463525 1.426585', '1.500000 0.000000', '0.000000 0.000000', '3.000000 0.000000']
+z5 X M/t Symbolic Ring ['0.206011 0.634038', '0.666667 0.000000', '0.000000 0.000000', '1.333333 0.000000']
+z5 X M+t Symbolic Ring ['1.809017 0.951057', '1.000000 0.000000', '0.000000 0.000000', '3.500000 0.000000']
+z5 X t-M Symbolic Ring ['1.190983 -0.951057', '-1.000000 0.000000', '0.000000 0.000000', '-0.500000 0.000000']
+z5 pi M*t Symbolic Ring ['0.970806 2.987832', '3.141593 0.000000', '0.000000 0.000000', '6.283185 0.000000']
+z5 pi t*M Symbolic Ring ['0.970806 2.987832', '3.141593 0.000000', '0.000000 0.000000', '6.283185 0.000000']
+z5 pi M/t Symbolic Ring ['0.098363 0.302731', '0.318310 0.000000', '0.000000 0.000000', '0.636620 0.000000']
+z5 pi M+t Symbolic Ring ['3.450610 0.951057', '1.000000 0.000000', '0.000000 0.000000', '5.141593 0.000000']
+z5 pi t-M Symbolic Ring ['2.832576 -0.951057', '-1.000000 0.000000', '0.000000 0.000000', '1.141593 0.000000']
+z5 sqrt(2) M*t Symbolic Ring ['0.437016 1.344997', '1.414214 0.000000', '0.000000 0.000000', '2.828427 0.000000']
+z5 sqrt(2) t*M Symbolic Ring ['0.437016 1.344997', '1.414214 0.000000', '0.000000 0.000000', '2.828427 0.000000']
+z5 sqrt(2) M/t Symbolic Ring ['0.218508 0.672499', '0.707107 0.000000', '0.000000 0.000000', '1.414214 0.000000']
+z5 sqrt(2) M+t Symbolic Ring ['1.723231 0.951057', '1.000000 0.000000', '0.000000 0.000000', '3.414214 0.000000']
+z5 sqrt(2) t-M Symbolic Ring ['1.105197 -0.951057', '-1.000000 0.000000', '0.000000 0.000000', '-0.585786 0.000000']
+z5 RR M*t Complex Field with 53 bits of precision ['0.463525 1.426585', '1.500000 0.000000', '0.000000 0.000000', '3.000000 0.000000']
+z5 RR t*M Complex Field with 53 bits of precision ['0.463525 1.426585', '1.500000 0.000000', '0.000000 0.000000', '3.000000 0.000000']
+z5 RR M/t Complex Field with 53 bits of precision ['0.206011 0.634038', '0.666667 0.000000', '0.000000 0.000000', '1.333333 0.000000']
+z5 RR M+t Complex Field with 53 bits of precision ['1.809017 0.951057', '1.000000 0.000000', '0.000000 0.000000', '3.500000 0.000000']
+z5 RR t-M Complex Field with 53 bits of precision ['1.190983 -0.951057', '-1.000000 0.000000', '0.000000 0.000000', '-0.500000 0.000000']
+z5 RDF M*t Complex Double Field ['0.463525 1.426585', '1.500000 0.000000', '0.000000 0.000000', '3.000000 0.000000']
+z5 RDF t*M Complex Double Field ['0.463525 1.426585', '1.500000 0.000000', '0.000000 0.000000', '3.000000 0.000000']
+z5 RDF M/t Complex Double Field ['0.206011 0.634038', '0.666667 0.000000', '0.000000 0.000000', '1.333333 0.000000']
+z5 RDF M+t Complex Double Field ['1.809017 0.951057', '1.000000 0.000000', '0.000000 0.000000', '3.500000 0.000000']
+z5 RDF t-M Complex Double Field ['1.190983 -0.951057', '-1.000000 0.000000', '0.000000 0.000000', '-0.500000 0.000000']
+z5 float M*t Complex Double Field ['0.154508 0.475528', '0.500000 0.000000', '0.000000 0.000000', '1.000000 0.000000']
+z5 float t*M Complex Double Field ['0.154508 0.475528', '0.500000 0.000000', '0.000000 0.000000', '1.000000 0.000000']
+z5 float M/t Complex Double Field ['0.618034 1.902113', '2.000000 0.000000', '0.000000 0.000000', '4.000000 0.000000']
+z5 float M+t Complex Double Field ['0.809017 0.951057', '1.000000 0.000000', '0.000000 0.000000', '2.500000 0.000000']
+z5 float t-M Complex Double Field ['0.190983 -0.951057', '-1.000000 0.000000', '0.000000 0.000000', '-1.500000 0.000000']
+z5 CC M*t Complex Field with 53 bits of precision ['-1.593096 1.569091', '1.000000 2.000000', '0.000000 0.000000', '2.000000 4.000000']
+z5 CC t*M Complex Field with 53 bits of precision ['-1.593096 1.569091', '1.000000 2.000000', '0.000000 0.000000', '2.000000 4.000000']
+z5 CC M/t Complex Field with 53 bits of precision ['0.442226 0.066605', '0.200000 -0.400000', '0.000000 0.000000', '0.400000 -0.800000']
+z5 CC M+t Complex Field with 53 bits of precision ['1.309017 2.951057', '1.000000 0.000000', '0.000000 0.000000', '3.000000 2.000000']
+z5 CC t-M Complex Field with 53 bits of precision ['0.690983 1.048943', '-1.000000 0.000000', '0.000000 0.000000', '-1.000000 2.000000']
+AA X M*t Symbolic Ring ['2.121320 0.000000', '1.500000 0.000000', '0.000000 0.000000', '3.000000 0.000000']
+AA X t*M Symbolic Ring ['2.121320 0.000000', '1.500000 0.000000', '0.000000 0.000000', '3.000000 0.000000']
+AA X M/t Symbolic Ring ['0.942809 0.000000', '0.666667 0.000000', '0.000000 0.000000', '1.333333 0.000000']
+AA X M+t Symbolic Ring ['2.914214 0.000000', '1.000000 0.000000', '0.000000 0.000000', '3.500000 0.000000']
+AA X t-M Symbolic Ring ['0.085786 0.000000', '-1.000000 0.000000', '0.000000 0.000000', '-0.500000 0.000000']
+AA pi M*t Symbolic Ring ['4.442883 0.000000', '3.141593 0.000000', '0.000000 0.000000', '6.283185 0.000000']
+AA pi t*M Symbolic Ring ['4.442883 0.000000', '3.141593 0.000000', '0.000000 0.000000', '6.283185 0.000000']
+AA pi M/t Symbolic Ring ['0.450158 0.000000', '0.318310 0.000000', '0.000000 0.000000', '0.636620 0.000000']
+AA pi M+t Symbolic Ring ['4.555806 0.000000', '1.000000 0.000000', '0.000000 0.000000', '5.141593 0.000000']
+AA pi t-M Symbolic Ring ['1.727379 0.000000', '-1.000000 0.000000', '0.000000 0.000000', '1.141593 0.000000']
+AA sqrt(2) M*t Symbolic Ring ['2.000000 0.000000', '1.414214 0.000000', '0.000000 0.000000', '2.828427 0.000000']
+AA sqrt(2) t*M Symbolic Ring ['2.000000 0.000000', '1.414214 0.000000', '0.000000 0.000000', '2.828427 0.000000']
+AA sqrt(2) M/t Symbolic Ring ['1.000000 0.000000', '0.707107 0.000000', '0.000000 0.000000', '1.414214 0.000000']
+AA sqrt(2) M+t Symbolic Ring ['2.828427 0.000000', '1.000000 0.000000', '0.000000 0.000000', '3.414214 0.000000']
+AA sqrt(2) t-M Symbolic Ring ['0.000000 0.000000', '-1.000000 0.000000', '0.000000 0.000000', '-0.585786 0.000000']
+AA RR M*t Real Field with 53 bits of precision ['2.121320 0.000000', '1.500000 0.000000', '0.000000 0.000000', '3.000000 0.000000']
+AA RR t*M Real Field with 53 bits of precision ['2.121320 0.000000', '1.500000 0.000000', '0.000000 0.000000', '3.000000 0.000000']
+AA RR M/t Real Field with 53 bits of precision ['0.942809 0.000000', '0.666667 0.000000', '0.000000 0.000000', '1.333333 0.000000']
+AA RR M+t Real Field with 53 bits of precision ['2.914214 0.000000', '1.000000 0.000000', '0.000000 0.000000', '3.500000 0.000000']
+AA RR t-M Real Field with 53 bits of precision ['0.085786 0.000000', '-1.000000 0.000000', '0.000000 0.000000', '-0.500000 0.000000']
+AA RDF M*t Real Double Field ['2.121320 0.000000', '1.500000 0.000000', '0.000000 0.000000', '3.000000 0.000000']
+AA RDF t*M Real Double Field ['2.121320 0.000000', '1.500000 0.000000', '0.000000 0.000000', '3.000000 0.000000']
+AA RDF M/t Real Double Field ['0.942809 0.000000', '0.666667 0.000000', '0.000000 0.000000', '1.333333 0.000000']
+AA RDF M+t Real Double Field ['2.914214 0.000000', '1.000000 0.000000', '0.000000 0.000000', '3.500000 0.000000']
+AA RDF t-M Real Double Field ['0.085786 0.000000', '-1.000000 0.000000', '0.000000 0.000000', '-0.500000 0.000000']
+AA float M*t Real Double Field ['0.707107 0.000000', '0.500000 0.000000', '0.000000 0.000000', '1.000000 0.000000']
+AA float t*M Real Double Field ['0.707107 0.000000', '0.500000 0.000000', '0.000000 0.000000', '1.000000 0.000000']
+AA float M/t Real Double Field ['2.828427 0.000000', '2.000000 0.000000', '0.000000 0.000000', '4.000000 0.000000']
+AA float M+t Real Double Field ['1.914214 0.000000', '1.000000 0.000000', '0.000000 0.000000', '2.500000 0.000000']
+AA float t-M Real Double Field ['-0.914214 0.000000', '-1.000000 0.000000', '0.000000 0.000000', '-1.500000 0.000000']
+AA CC M*t Complex Field with 53 bits of precision ['1.414214 2.828427', '1.000000 2.000000', '0.000000 0.000000', '2.000000 4.000000']
+AA CC t*M Complex Field with 53 bits of precision ['1.414214 2.828427', '1.000000 2.000000', '0.000000 0.000000', '2.000000 4.000000']
+AA CC M/t Complex Field with 53 bits of precision ['0.282843 -0.565685', '0.200000 -0.400000', '0.000000 0.000000', '0.400000 -0.800000']
+AA CC M+t Complex Field with 53 bits of precision ['2.414214 2.000000', '1.000000 0.000000', '0.000000 0.000000', '3.000000 2.000000']
+AA CC t-M Complex Field with 53 bits of precision ['-0.414214 2.000000', '-1.000000 0.000000', '0.000000 0.000000', '-1.000000 2.000000']
+QQbar X M*t Symbolic Ring ['0.000000 1.500000', '1.500000 0.000000', '0.000000 0.000000', '3.000000 0.000000']
+QQbar X t*M Symbolic Ring ['0.000000 1.500000', '1.500000 0.000000', '0.000000 0.000000', '3.000000 0.000000']
+QQbar X M/t Symbolic Ring ['0.000000 0.666667', '0.666667 0.000000', '0.000000 0.000000', '1.333333 0.000000']
+QQbar X M+t Symbolic Ring ['1.500000 1.000000', '1.000000 0.000000', '0.000000 0.000000', '3.500000 0.000000']
+QQbar X t-M Symbolic Ring ['1.500000 -1.000000', '-1.000000 0.000000', '0.000000 0.000000', '-0.500000 0.000000']
+QQbar pi M*t Symbolic Ring ['0.000000 3.141593', '3.141593 0.000000', '0.000000 0.000000', '6.283185 0.000000']
+QQbar pi t*M Symbolic Ring ['0.000000 3.141593', '3.141593 0.000000', '0.000000 0.000000', '6.283185 0.000000']
+QQbar pi M/t Symbolic Ring ['0.000000 0.318310', '0.318310 0.000000', '0.000000 0.000000', '0.636620 0.000000']
+QQbar pi M+t Symbolic Ring ['3.141593 1.000000', '1.000000 0.000000', '0.000000 0.000000', '5.141593 0.000000']
+QQbar pi t-M Symbolic Ring ['3.141593 -1.000000', '-1.000000 0.000000', '0.000000 0.000000', '1.141593 0.000000']
+QQbar sqrt(2) M*t Symbolic Ring ['0.000000 1.414214', '1.414214 0.000000', '0.000000 0.000000', '2.828427 0.000000']
+QQbar sqrt(2) t*M Symbolic Ring ['0.000000 1.414214', '1.414214 0.000000', '0.000000 0.000000', '2.828427 0.000000']
+QQbar sqrt(2) M/t Symbolic Ring ['0.000000 0.707107', '0.707107 0.000000', '0.000000 0.000000', '1.414214 0.000000']
+QQbar sqrt(2) M+t Symbolic Ring ['1.414214 1.000000', '1.000000 0.000000', '0.000000 0.000000', '3.414214 0.000000']
+QQbar sqrt(2) t-M Symbolic Ring ['1.414214 -1.000000', '-1.000000 0.000000', '0.000000 0.000000', '-0.585786 0.000000']
+QQbar RR M*t Complex Field with 53 bits of precision ['0.000000 1.500000', '1.500000 0.000000', '0.000000 0.000000', '3.000000 0.000000']
+QQbar RR t*M Complex Field with 53 bits of precision ['0.000000 1.500000', '1.500000 0.000000', '0.000000 0.000000', '3.000000 0.000000']
+QQbar RR M/t Complex Field with 53 bits of precision ['0.000000 0.666667', '0.666667 0.000000', '0.000000 0.000000', '1.333333 0.000000']
+QQbar RR M+t Complex Field with 53 bits of precision ['1.500000 1.000000', '1.000000 0.000000', '0.000000 0.000000', '3.500000 0.000000']
+QQbar RR t-M Complex Field with 53 bits of precision ['1.500000 -1.000000', '-1.000000 0.000000', '0.000000 0.000000', '-0.500000 0.000000']
+QQbar RDF M*t Complex Double Field ['0.000000 1.500000', '1.500000 0.000000', '0.000000 0.000000', '3.000000 0.000000']
+QQbar RDF t*M Complex Double Field ['0.000000 1.500000', '1.500000 0.000000', '0.000000 0.000000', '3.000000 0.000000']
+QQbar RDF M/t Complex Double Field ['0.000000 0.666667', '0.666667 0.000000', '0.000000 0.000000', '1.333333 0.000000']
+QQbar RDF M+t Complex Double Field ['1.500000 1.000000', '1.000000 0.000000', '0.000000 0.000000', '3.500000 0.000000']
+QQbar RDF t-M Complex Double Field ['1.500000 -1.000000', '-1.000000 0.000000', '0.000000 0.000000', '-0.500000 0.000000']
+QQbar float M*t Complex Double Field ['0.000000 0.500000', '0.500000 0.000000', '0.000000 0.000000', '1.000000 0.000000']
+QQbar float t*M Complex Double Field ['0.000000 0.500000', '0.500000 0.000000', '0.000000 0.000000', '1.000000 0.000000']
+QQbar float M/t Complex Double Field ['0.000000 2.000000', '2.000000 0.000000', '0.000000 0.000000', '4.000000 0.000000']
+QQbar float M+t Complex Double Field ['0.500000 1.000000', '1.000000 0.000000', '0.000000 0.000000', '2.500000 0.000000']
+QQbar float t-M Complex Double Field ['0.500000 -1.000000', '-1.000000 0.000000', '0.000000 0.000000', '-1.500000 0.000000']
+QQbar CC M*t Complex Field with 53 bits of precision ['-2.000000 1.000000', '1.000000 2.000000', '0.000000 0.000000', '2.000000 4.000000']
+QQbar CC t*M Complex Field with 53 bits of precision ['-2.000000 1.000000', '1.000000 2.000000', '0.000000 0.000000', '2.000000 4.000000']
+QQbar CC M/t Complex Field with 53 bits of precision ['0.400000 0.200000', '0.200000 -0.400000', '0.000000 0.000000', '0.400000 -0.800000']
+QQbar CC M+t Complex Field with 53 bits of precision ['1.000000 3.000000', '1.000000 0.000000', '0.000000 0.000000', '3.000000 2.000000']
+QQbar CC t-M Complex Field with 53 bits of precision ['1.000000 1.000000', '-1.000000 0.000000', '0.000000 0.000000', '-1.000000 2.000000']
+beside QQ ZZ Rational Field [1/2, 2, 3, 3] True
+beside QQ QQ Rational Field [1/2, 1/2, 3, 3] True
+beside QQ RR Real Field with 53 bits of precision 0.5000+0.0000i 0.1000+0.0000i 3.0000+0.0000i 2.0000+0.0000i True
+beside QQ RDF Real Double Field 0.5000+0.0000i 0.1000+0.0000i 3.0000+0.0000i 2.0000+0.0000i True
+beside QQ CC Complex Field with 53 bits of precision 0.5000+0.0000i 0.1000+2.0000i 3.0000+0.0000i 1.0000+0.0000i True
+beside QQ R100 Real Field with 100 bits of precision 0.5000+0.0000i 0.2500+0.0000i 3.0000+0.0000i 2.0000+0.0000i True
+beside QQ AA Algebraic Real Field 0.5000+0.0000i 1.7321+0.0000i 3.0000+0.0000i 1.0000+0.0000i True
+beside QQ QQbar Algebraic Field 0.5000+0.0000i 0.0000+1.7321i 3.0000+0.0000i 1.0000+0.0000i True
+beside QQ K Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? [1/2, a, 3, 1/2] True
+beside QQ C3 Cyclotomic Field of order 3 and degree 2 [1/2, zeta3, 3, 2] True
+beside QQ C8 Cyclotomic Field of order 8 and degree 4 [1/2, zeta8, 3, 1] True
+beside QQ GF5 refused True
+beside RR ZZ Real Field with 53 bits of precision 0.1000+0.0000i 2.0000+0.0000i 2.0000+0.0000i 3.0000+0.0000i True
+beside RR QQ Real Field with 53 bits of precision 0.1000+0.0000i 0.5000+0.0000i 2.0000+0.0000i 3.0000+0.0000i True
+beside RR RR Real Field with 53 bits of precision 0.1000+0.0000i 0.1000+0.0000i 2.0000+0.0000i 2.0000+0.0000i True
+beside RR RDF Real Field with 53 bits of precision 0.1000+0.0000i 0.1000+0.0000i 2.0000+0.0000i 2.0000+0.0000i True
+beside RR CC Complex Field with 53 bits of precision 0.1000+0.0000i 0.1000+2.0000i 2.0000+0.0000i 1.0000+0.0000i True
+beside RR R100 Real Field with 53 bits of precision 0.1000+0.0000i 0.2500+0.0000i 2.0000+0.0000i 2.0000+0.0000i True
+beside RR AA Real Field with 53 bits of precision 0.1000+0.0000i 1.7321+0.0000i 2.0000+0.0000i 1.0000+0.0000i True
+beside RR QQbar Complex Field with 53 bits of precision 0.1000+0.0000i 0.0000+1.7321i 2.0000+0.0000i 1.0000+0.0000i True
+beside RR K Real Field with 53 bits of precision 0.1000+0.0000i 1.4142+0.0000i 2.0000+0.0000i 0.5000+0.0000i True
+beside RR C3 Complex Field with 53 bits of precision 0.1000+0.0000i -0.5000+0.8660i 2.0000+0.0000i 2.0000+0.0000i True
+beside RR C8 Complex Field with 53 bits of precision 0.1000+0.0000i 0.7071+0.7071i 2.0000+0.0000i 1.0000+0.0000i True
+beside RR GF5 refused True
+beside RDF ZZ Real Double Field 0.1000+0.0000i 2.0000+0.0000i 2.0000+0.0000i 3.0000+0.0000i True
+beside RDF QQ Real Double Field 0.1000+0.0000i 0.5000+0.0000i 2.0000+0.0000i 3.0000+0.0000i True
+beside RDF RR Real Double Field 0.1000+0.0000i 0.1000+0.0000i 2.0000+0.0000i 2.0000+0.0000i True
+beside RDF RDF Real Double Field 0.1000+0.0000i 0.1000+0.0000i 2.0000+0.0000i 2.0000+0.0000i True
+beside RDF CC Complex Field with 53 bits of precision 0.1000+0.0000i 0.1000+2.0000i 2.0000+0.0000i 1.0000+0.0000i True
+beside RDF R100 Real Double Field 0.1000+0.0000i 0.2500+0.0000i 2.0000+0.0000i 2.0000+0.0000i True
+beside RDF AA Real Double Field 0.1000+0.0000i 1.7321+0.0000i 2.0000+0.0000i 1.0000+0.0000i True
+beside RDF QQbar Complex Double Field 0.1000+0.0000i 0.0000+1.7321i 2.0000+0.0000i 1.0000+0.0000i True
+beside RDF K Real Double Field 0.1000+0.0000i 1.4142+0.0000i 2.0000+0.0000i 0.5000+0.0000i True
+beside RDF C3 Complex Double Field 0.1000+0.0000i -0.5000+0.8660i 2.0000+0.0000i 2.0000+0.0000i True
+beside RDF C8 Complex Double Field 0.1000+0.0000i 0.7071+0.7071i 2.0000+0.0000i 1.0000+0.0000i True
+beside RDF GF5 refused True
+beside CC ZZ Complex Field with 53 bits of precision 0.1000+2.0000i 2.0000+0.0000i 1.0000+0.0000i 3.0000+0.0000i True
+beside CC QQ Complex Field with 53 bits of precision 0.1000+2.0000i 0.5000+0.0000i 1.0000+0.0000i 3.0000+0.0000i True
+beside CC RR Complex Field with 53 bits of precision 0.1000+2.0000i 0.1000+0.0000i 1.0000+0.0000i 2.0000+0.0000i True
+beside CC RDF Complex Field with 53 bits of precision 0.1000+2.0000i 0.1000+0.0000i 1.0000+0.0000i 2.0000+0.0000i True
+beside CC CC Complex Field with 53 bits of precision 0.1000+2.0000i 0.1000+2.0000i 1.0000+0.0000i 1.0000+0.0000i True
+beside CC R100 Complex Field with 53 bits of precision 0.1000+2.0000i 0.2500+0.0000i 1.0000+0.0000i 2.0000+0.0000i True
+beside CC AA Complex Field with 53 bits of precision 0.1000+2.0000i 1.7321+0.0000i 1.0000+0.0000i 1.0000+0.0000i True
+beside CC QQbar Complex Field with 53 bits of precision 0.1000+2.0000i 0.0000+1.7321i 1.0000+0.0000i 1.0000+0.0000i True
+beside CC K Complex Field with 53 bits of precision 0.1000+2.0000i 1.4142+0.0000i 1.0000+0.0000i 0.5000+0.0000i True
+beside CC C3 Complex Field with 53 bits of precision 0.1000+2.0000i -0.5000+0.8660i 1.0000+0.0000i 2.0000+0.0000i True
+beside CC C8 Complex Field with 53 bits of precision 0.1000+2.0000i 0.7071+0.7071i 1.0000+0.0000i 1.0000+0.0000i True
+beside CC GF5 refused True
+beside R100 ZZ Real Field with 100 bits of precision 0.2500+0.0000i 2.0000+0.0000i 2.0000+0.0000i 3.0000+0.0000i True
+beside R100 QQ Real Field with 100 bits of precision 0.2500+0.0000i 0.5000+0.0000i 2.0000+0.0000i 3.0000+0.0000i True
+beside R100 RR Real Field with 53 bits of precision 0.2500+0.0000i 0.1000+0.0000i 2.0000+0.0000i 2.0000+0.0000i True
+beside R100 RDF Real Double Field 0.2500+0.0000i 0.1000+0.0000i 2.0000+0.0000i 2.0000+0.0000i True
+beside R100 CC Complex Field with 53 bits of precision 0.2500+0.0000i 0.1000+2.0000i 2.0000+0.0000i 1.0000+0.0000i True
+beside R100 R100 Real Field with 100 bits of precision 0.2500+0.0000i 0.2500+0.0000i 2.0000+0.0000i 2.0000+0.0000i True
+beside R100 AA Real Field with 100 bits of precision 0.2500+0.0000i 1.7321+0.0000i 2.0000+0.0000i 1.0000+0.0000i True
+beside R100 QQbar Complex Field with 100 bits of precision 0.2500+0.0000i 0.0000+1.7321i 2.0000+0.0000i 1.0000+0.0000i True
+beside R100 K Real Field with 100 bits of precision 0.2500+0.0000i 1.4142+0.0000i 2.0000+0.0000i 0.5000+0.0000i True
+beside R100 C3 Complex Field with 100 bits of precision 0.2500+0.0000i -0.5000+0.8660i 2.0000+0.0000i 2.0000+0.0000i True
+beside R100 C8 Complex Field with 100 bits of precision 0.2500+0.0000i 0.7071+0.7071i 2.0000+0.0000i 1.0000+0.0000i True
+beside R100 GF5 refused True
+beside AA ZZ Algebraic Real Field 1.7321+0.0000i 2.0000+0.0000i 1.0000+0.0000i 3.0000+0.0000i True
+beside AA QQ Algebraic Real Field 1.7321+0.0000i 0.5000+0.0000i 1.0000+0.0000i 3.0000+0.0000i True
+beside AA RR Real Field with 53 bits of precision 1.7321+0.0000i 0.1000+0.0000i 1.0000+0.0000i 2.0000+0.0000i True
+beside AA RDF Real Double Field 1.7321+0.0000i 0.1000+0.0000i 1.0000+0.0000i 2.0000+0.0000i True
+beside AA CC Complex Field with 53 bits of precision 1.7321+0.0000i 0.1000+2.0000i 1.0000+0.0000i 1.0000+0.0000i True
+beside AA R100 Real Field with 100 bits of precision 1.7321+0.0000i 0.2500+0.0000i 1.0000+0.0000i 2.0000+0.0000i True
+beside AA AA Algebraic Real Field 1.7321+0.0000i 1.7321+0.0000i 1.0000+0.0000i 1.0000+0.0000i True
+beside AA QQbar Algebraic Field 1.7321+0.0000i 0.0000+1.7321i 1.0000+0.0000i 1.0000+0.0000i True
+beside AA K Algebraic Real Field 1.7321+0.0000i 1.4142+0.0000i 1.0000+0.0000i 0.5000+0.0000i True
+beside AA C3 refused True
+beside AA C8 refused True
+beside AA GF5 refused True
+beside QQbar ZZ Algebraic Field 0.0000+1.7321i 2.0000+0.0000i 1.0000+0.0000i 3.0000+0.0000i True
+beside QQbar QQ Algebraic Field 0.0000+1.7321i 0.5000+0.0000i 1.0000+0.0000i 3.0000+0.0000i True
+beside QQbar RR Complex Field with 53 bits of precision 0.0000+1.7321i 0.1000+0.0000i 1.0000+0.0000i 2.0000+0.0000i True
+beside QQbar RDF Complex Double Field 0.0000+1.7321i 0.1000+0.0000i 1.0000+0.0000i 2.0000+0.0000i True
+beside QQbar CC Complex Field with 53 bits of precision 0.0000+1.7321i 0.1000+2.0000i 1.0000+0.0000i 1.0000+0.0000i True
+beside QQbar R100 Complex Field with 100 bits of precision 0.0000+1.7321i 0.2500+0.0000i 1.0000+0.0000i 2.0000+0.0000i True
+beside QQbar AA Algebraic Field 0.0000+1.7321i 1.7321+0.0000i 1.0000+0.0000i 1.0000+0.0000i True
+beside QQbar QQbar Algebraic Field 0.0000+1.7321i 0.0000+1.7321i 1.0000+0.0000i 1.0000+0.0000i True
+beside QQbar K Algebraic Field 0.0000+1.7321i 1.4142+0.0000i 1.0000+0.0000i 0.5000+0.0000i True
+beside QQbar C3 Algebraic Field 0.0000+1.7321i -0.5000+0.8660i 1.0000+0.0000i 2.0000+0.0000i True
+beside QQbar C8 Algebraic Field 0.0000+1.7321i 0.7071+0.7071i 1.0000+0.0000i 1.0000+0.0000i True
+beside QQbar GF5 refused True
+beside K ZZ Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? [a, 2, 1/2, 3] True
+beside K QQ Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? [a, 1/2, 1/2, 3] True
+beside K RR Real Field with 53 bits of precision 1.4142+0.0000i 0.1000+0.0000i 0.5000+0.0000i 2.0000+0.0000i True
+beside K RDF Real Double Field 1.4142+0.0000i 0.1000+0.0000i 0.5000+0.0000i 2.0000+0.0000i True
+beside K CC Complex Field with 53 bits of precision 1.4142+0.0000i 0.1000+2.0000i 0.5000+0.0000i 1.0000+0.0000i True
+beside K R100 Real Field with 100 bits of precision 1.4142+0.0000i 0.2500+0.0000i 0.5000+0.0000i 2.0000+0.0000i True
+beside K AA Algebraic Real Field 1.4142+0.0000i 1.7321+0.0000i 0.5000+0.0000i 1.0000+0.0000i True
+beside K QQbar Algebraic Field 1.4142+0.0000i 0.0000+1.7321i 0.5000+0.0000i 1.0000+0.0000i True
+beside K K Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? [a, a, 1/2, 1/2] True
+beside K C3 refused True
+beside K C8 Cyclotomic Field of order 8 and degree 4 [-zeta8^3 + zeta8, zeta8, 1/2, 1] True
+beside K GF5 refused True
+beside C3 ZZ Cyclotomic Field of order 3 and degree 2 [zeta3, 2, 2, 3] True
+beside C3 QQ Cyclotomic Field of order 3 and degree 2 [zeta3, 1/2, 2, 3] True
+beside C3 RR Complex Field with 53 bits of precision -0.5000+0.8660i 0.1000+0.0000i 2.0000+0.0000i 2.0000+0.0000i True
+beside C3 RDF Complex Double Field -0.5000+0.8660i 0.1000+0.0000i 2.0000+0.0000i 2.0000+0.0000i True
+beside C3 CC Complex Field with 53 bits of precision -0.5000+0.8660i 0.1000+2.0000i 2.0000+0.0000i 1.0000+0.0000i True
+beside C3 R100 Complex Field with 100 bits of precision -0.5000+0.8660i 0.2500+0.0000i 2.0000+0.0000i 2.0000+0.0000i True
+beside C3 AA refused True
+beside C3 QQbar Algebraic Field -0.5000+0.8660i 0.0000+1.7321i 2.0000+0.0000i 1.0000+0.0000i True
+beside C3 K refused True
+beside C3 C3 Cyclotomic Field of order 3 and degree 2 [zeta3, zeta3, 2, 2] True
+beside C3 C8 Cyclotomic Field of order 24 and degree 8 [zeta24^4 - 1, zeta24^3, 2, 1] True
+beside C3 GF5 refused True
+beside C8 ZZ Cyclotomic Field of order 8 and degree 4 [zeta8, 2, 1, 3] True
+beside C8 QQ Cyclotomic Field of order 8 and degree 4 [zeta8, 1/2, 1, 3] True
+beside C8 RR Complex Field with 53 bits of precision 0.7071+0.7071i 0.1000+0.0000i 1.0000+0.0000i 2.0000+0.0000i True
+beside C8 RDF Complex Double Field 0.7071+0.7071i 0.1000+0.0000i 1.0000+0.0000i 2.0000+0.0000i True
+beside C8 CC Complex Field with 53 bits of precision 0.7071+0.7071i 0.1000+2.0000i 1.0000+0.0000i 1.0000+0.0000i True
+beside C8 R100 Complex Field with 100 bits of precision 0.7071+0.7071i 0.2500+0.0000i 1.0000+0.0000i 2.0000+0.0000i True
+beside C8 AA refused True
+beside C8 QQbar Algebraic Field 0.7071+0.7071i 0.0000+1.7321i 1.0000+0.0000i 1.0000+0.0000i True
+beside C8 K Cyclotomic Field of order 8 and degree 4 [zeta8, -zeta8^3 + zeta8, 1, 1/2] True
+beside C8 C3 Cyclotomic Field of order 24 and degree 8 [zeta24^3, zeta24^4 - 1, 1, 2] True
+beside C8 C8 Cyclotomic Field of order 8 and degree 4 [zeta8, zeta8, 1, 1] True
+beside C8 GF5 refused True
+beside GF5 ZZ Finite Field of size 5 [3, 2, 2, 3] True
+beside GF5 QQ refused True
+beside GF5 RR refused True
+beside GF5 RDF refused True
+beside GF5 CC refused True
+beside GF5 R100 refused True
+beside GF5 AA refused True
+beside GF5 QQbar refused True
+beside GF5 K refused True
+beside GF5 C3 refused True
+beside GF5 C8 refused True
+beside GF5 GF5 Finite Field of size 5 [3, 3, 2, 2] True
+[ 1.00000000000000 0.100000000000000]
+[ 2.00000000000000 0.200000000000000]
+[ 3.00000000000000 0.300000000000000] False [ 1.00000000000000|0.100000000000000]
+[ 2.00000000000000|0.200000000000000]
+[ 3.00000000000000|0.300000000000000]
+[ 1 pi]
+[ 2  1] Symbolic Ring
+decimals (0.000000000000000) Symbolic Ring
+decimals (0.000000000000000) Symbolic Ring
+decimals (0.0) Symbolic Ring
+decimals (0.000000000000000) Symbolic Ring
+decimals [0.000000000000000] Symbolic Ring
+decimals (0.900000000000000) Symbolic Ring
+decimals (0.233333333333333) Symbolic Ring
+decimals (0.500000000000000*t + 0.250000000000000) Symbolic Ring
+decimals (5.00000000000000) Symbolic Ring
+decimals (0.200000000000000, -0.100000000000000) Symbolic Ring
+True True
+2.121320 0.000000
+2.121320 0.000000
+1.934486 0.000000
+1.060660 0.000000
+1.500000 1.732051
+0.666667 -1.154701
+-1.414214 2.598076
+0.514286 -0.279942
+3.414214 0.000000

@@ -1,0 +1,21 @@
+{
+ "engine/group/src/characters.rs :: elements :: let n = g.order().to_u64().unwrap_or(u64::MAX); #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "engine-ledger-memory"
+   }
+  },
+  "owner": "Sage groups"
+ },
+ "engine/group/src/characters.rs :: splitting_field :: if p > u32::MAX as u64 { #0": {
+  "class": "coverage",
+  "owner": "Sage groups",
+  "reason": "The prime must fit the low word for exact double-width modular multiply-add."
+ },
+ "engine/group/src/characters.rs :: splitting_field :: return Err(\"splitting prime exceeds word arithmetic\".into()); #0": {
+  "class": "coverage",
+  "owner": "Sage groups",
+  "reason": "The prime must fit the low word for exact double-width modular multiply-add."
+ }
+}

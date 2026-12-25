@@ -58,7 +58,7 @@ const CU = "b1b1b1b1-000f-4b1b-8b1b-b1b1b1b1b10f"; // list cursors: none outlive
 const DV = "b1b1b1b1-0010-4b1b-8b1b-b1b1b1b1b110"; // a document's revision in list and stat
 const RV = "b1b1b1b1-0011-4b1b-8b1b-b1b1b1b1b111"; // the agents' reserved folder, /.agents: as if it weren't there
 const listed = [BF, BU, CP, CA, RD, LV, MS, LB, RX, EM, NE, JR, JB, RS, CU, DV, RV].join(",");
-const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8" });
+const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8", maxBuffer: 64 << 20 });
 const base = { modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"] };
 const shareBindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", COCALC_ORIGIN: "https://cocalc.test", COCALC_CLIENT_SECRET: "client-secret" };
 const plan = { storage_bytes: 1 << 30, max_file_bytes: 1 << 20, sync: { enabled: true, version_bytes: 1 << 20, read_bytes_per_day: 1 << 30 } };
@@ -523,7 +523,7 @@ await section("list cursors: deleted with their grant, and by the alarm once exp
     left = (await ix(CU)).cursors;
   }
   ok(left === 0, "the alarm deletes it once expired, with no other list: " + left);
-  // the exact boundary (daybreak3's E4), on the list's own clock: a cursor is good through t + cursorMs and gone at +1,
+  // the exact boundary (the hardening review's E4), on the list's own clock: a cursor is good through t + cursorMs and gone at +1,
   // to the listing and to the sweep alike, so a new cursor's sweep never removes one the listing would still accept
   const MS = 15 * 60_000, T = Date.now();
   await ix(CU, { bounds: { cursorMs: MS }, now: T });
@@ -746,7 +746,7 @@ await section("reads: scope, Trash by where it came from, pages, the examined bo
   await ix(RD, { bounds: { cursors: 2 } });
   const k1 = (await agent(t2, "list", { folder: "/B" })).cursor, k2 = (await agent(t2, "list", { folder: "/B" })).cursor, k3 = (await agent(t2, "list", { folder: "/B" })).cursor;
   ok((await agent(t2, "list", { folder: "/B", cursor: k1 })).status === 400 && (await agent(t2, "list", { folder: "/B", cursor: k3 })).status === 200, "a grant keeps its newest cursors only (2 here): the oldest is refused");
-  // and each for a while (2 ms here): the check at use, alone (grader's r3 C4), with the sweep held off (a page of 0),
+  // and each for a while (2 ms here): the check at use, alone (the test review's r3 C4), with the sweep held off (a page of 0),
   // so the expired cursor is still stored when it's used
   await ix(RD, { bounds: { cursorMs: 2, cursors: 32, cursorSweep: 0 } });
   const old = (await agent(t2, "list", { folder: "/B" })).cursor, before = (await ix(RD)).cursors;

@@ -31,6 +31,13 @@ type Session = { account: string; reauth_ms: number | null; now_ms: number; fres
 type Fleet = { fleet: string; aud: string };
 
 const say = (text: string) => { status.textContent = text; };
+// (the status line belongs to the person's latest action: each action (find a machine, approve it, turn one on) takes a
+//  new token, and a flow's later lines land only while its token is still the latest, so an earlier approval's late
+//  "Approved … on" never covers a newer "fingerprint doesn't match: not approved" (the SEC note on #14395))
+let statusSeq = 0;
+//  An action also clears the line, so a lookup that finds a machine (no line of its own) leaves no stale "Turning on…"
+//  behind; showHost's refusals are the lookup's own lines, so they count as the newest action too.
+const begin = (): ((text: string) => void) => { const mine = ++statusSeq; say(""); return (text: string) => { if (mine === statusSeq) say(text); }; };
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text = "", cls = ""): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
   if (text) e.textContent = text;
@@ -129,7 +136,8 @@ function createScreen(s: Session, aud: string | null) {
       s = now;
       const fleet = fleetCore().newId() as string;
       say("Creating your fleet…");
-      const made = await createFleet(fleet, { aud, authTimeMs: s.reauth_ms as number, name: name.value });
+      // (judged and dated by the service's clock and this session's own window, both read just above: #13131)
+      const made = await createFleet(fleet, { aud, authTimeMs: s.reauth_ms as number, name: name.value, now: s.now_ms, freshMs: s.fresh_ms });
       label.remove(); go.remove();
       await finishCreate(s, { fleet, aud }, made);
     } catch (e) {
@@ -369,16 +377,17 @@ async function machinesWithoutGrant(s: Session, f: Fleet, into: HTMLElement): Pr
     go.onclick = async () => {
       go.disabled = true;
       turning.set(h.host, row);
+      const tell = begin();
       try {
         const now = await session();
-        if (!now || now.account !== s.account) { say("You're no longer signed in with this account. Reload the page."); return; }
+        if (!now || now.account !== s.account) { tell("You're no longer signed in with this account. Reload the page."); return; }
         if (!fresh(now)) { go.remove(); row.append(reauthLink("Turning them on needs a recent sign-in.")); return; }
         s = now;
-        say("Checking your fleet…");
+        tell("Checking your fleet…");
         const t = await turnOn(now, f, h.cert, 1);
-        say(t.text);
+        tell(t.text);
         if (t.ok) row.remove(); else go.disabled = false;
-      } catch (e) { say(`Not turned on: ${msg(e)}`); go.disabled = false; }
+      } catch (e) { tell(`Not turned on: ${msg(e)}`); go.disabled = false; }
       finally { settle(h.host, row); }
     };
   }
@@ -412,6 +421,7 @@ function approveScreen(s: Session, f: Fleet) {
   find.onclick = async () => {
     find.disabled = true;
     while (found.firstChild) found.firstChild.remove();
+    const tell = begin();
     try {
       // (the code in the POST body only, never in a URL)
       // (the code as sent, read once before the lookup: the field may be edited while it runs (the Codex review, #1))
@@ -420,27 +430,27 @@ function approveScreen(s: Session, f: Fleet) {
       if (r.status === 404) {
         // ("most likely went through" only for a code whose approval's answer was lost, #6851)
         const likely = isUnconfirmedCode(code);
-        say(likely ? PROBABLY_DONE : "No machine is waiting for that code. Check it, or start the pairing again on the machine.");
+        tell(likely ? PROBABLY_DONE : "No machine is waiting for that code. Check it, or start the pairing again on the machine.");
         // (the list read again on every "not found": a machine approved elsewhere, another tab's lost answer included,
         //  gets its "Turn on notebooks and terminals" row even when this page never saw that code (TESTS review))
         refreshMachines(s, f, machines);
         return;
       }
-      if (!r.ok) { say(`The lookup failed (${r.status}).`); return; }
-      await showHost(s, f, (await r.json()) as PairLookup, found, code, () => refreshMachines(s, f, machines));
+      if (!r.ok) { tell(`The lookup failed (${r.status}).`); return; }
+      await showHost(s, f, (await r.json()) as PairLookup, found, code, () => refreshMachines(s, f, machines), tell);
     } catch (e) {
-      say(`The lookup failed: ${msg(e)}`);
+      tell(`The lookup failed: ${msg(e)}`);
     } finally { find.disabled = false; }
   };
 }
 
 /** The waiting host: its name and its fingerprint recomputed from its keys, beside "compare with the GPU card", then
  * the Approve button. Nothing is signed before the click; approveHostPair checks the lookup again itself. */
-async function showHost(s: Session, f: Fleet, lookup: PairLookup, into: HTMLElement, code: string, refresh: () => void = () => {}) {
+async function showHost(s: Session, f: Fleet, lookup: PairLookup, into: HTMLElement, code: string, refresh: () => void = () => {}, found: (text: string) => void = say) {
   const c = fleetCore();
   let full: Uint8Array;
-  try { full = await c.hostFingerprint(lookup.host, c.unb64(lookup.sign_key, 32), c.unb64(lookup.enc_key, 32)); } catch { say("That machine's keys aren't valid: not approved."); return; }
-  if (c.b64(full) !== lookup.fingerprint) { say("That machine's fingerprint doesn't match its keys: not approved."); return; }
+  try { full = await c.hostFingerprint(lookup.host, c.unb64(lookup.sign_key, 32), c.unb64(lookup.enc_key, 32)); } catch { found("That machine's keys aren't valid: not approved."); return; }
+  if (c.b64(full) !== lookup.fingerprint) { found("That machine's fingerprint doesn't match its keys: not approved."); return; }
   into.append(el("p", "Machine: " + String(lookup.name)));
   into.append(el("p", "Fingerprint: " + c.showFingerprint(full), "fingerprint"));
   into.append(el("p", "Compare this fingerprint with the one on the GPU card. Approve only if they are the same."));
@@ -449,16 +459,17 @@ async function showHost(s: Session, f: Fleet, lookup: PairLookup, into: HTMLElem
   into.append(ok);
   ok.onclick = async () => {
     ok.disabled = true;
+    const tell = begin();
     let marked = false;
     const done = () => { if (marked) { marked = false; settle(lookup.host, null); } };
     const redraw = () => { done(); refresh(); };
     try {
       // (the sign-in as it is now (the Codex review, #5))
       const now = await session();
-      if (!now || now.account !== s.account) { say("Not approved: you're no longer signed in with this account. Reload the page."); return; }
-      if (!fresh(now)) { ok.remove(); into.append(reauthLink("Approving needs a recent sign-in.")); say("Sign in again to approve."); return; }
+      if (!now || now.account !== s.account) { tell("Not approved: you're no longer signed in with this account. Reload the page."); return; }
+      if (!fresh(now)) { ok.remove(); into.append(reauthLink("Approving needs a recent sign-in.")); tell("Sign in again to approve."); return; }
       s = now;
-      say("Checking your fleet…");
+      tell("Checking your fleet…");
       await syncChain(f);
       const a = await approveHostPair(f.fleet, lookup, { aud: f.aud, authTimeMs: s.reauth_ms as number });
       const td = new TextDecoder();
@@ -469,22 +480,22 @@ async function showHost(s: Session, f: Fleet, lookup: PairLookup, into: HTMLElem
       try { r = await post("/api/fleet/v1/pairings/approve", s, JSON.stringify({ pairing: lookup.pairing, approval: td.decode(a.approval), cert: td.decode(a.cert) })); } catch { r = { status: 0, error: null }; }
       if (r.status === 200) {
         unconfirmed.delete(lookup.pairing); unconfirmedCodes.delete(lookup.pairing);
-        say(`Approved: ${a.name} is now one of your machines. Turning on its notebooks and terminals…`);
+        tell(`Approved: ${a.name} is now one of your machines. Turning on its notebooks and terminals…`);
         // (at once, under the same fresh sign-in: the new host's first grant, gen 1)
         let t: { ok: boolean; text: string };
         try { t = await turnOn(s, f, td.decode(a.cert), 1); } catch (e) { t = { ok: false, text: `Notebooks and terminals not turned on: ${msg(e)}` }; }
-        say(t.ok ? `Approved: ${a.name} is now one of your machines, with notebooks and terminals on.` : `Approved: ${a.name} is now one of your machines. ${t.text}`);
+        tell(t.ok ? `Approved: ${a.name} is now one of your machines, with notebooks and terminals on.` : `Approved: ${a.name} is now one of your machines. ${t.text}`);
         // (not turned on: the list offers the button to try again)
         if (t.ok) done(); else redraw();
         return;
       }
       // (no answer: the server may have paired it (the Codex review, #7); the machine's own screen says)
-      if (r.status === 0 || r.status >= 500 || r.status === 408) { unconfirmed.add(lookup.pairing); (unconfirmedCodes.get(lookup.pairing) ?? unconfirmedCodes.set(lookup.pairing, new Set()).get(lookup.pairing)!).add(code); say(UNCONFIRMED); ok.disabled = false; redraw(); return; }
+      if (r.status === 0 || r.status >= 500 || r.status === 408) { unconfirmed.add(lookup.pairing); (unconfirmedCodes.get(lookup.pairing) ?? unconfirmedCodes.set(lookup.pairing, new Set()).get(lookup.pairing)!).add(code); tell(UNCONFIRMED); ok.disabled = false; redraw(); return; }
       // (most likely approved by the lost one: the machine's "Turn on notebooks and terminals" is offered in the list (Codex #7863, #4))
-      if (unconfirmed.has(lookup.pairing) && (r.status === 404 || r.error === "approval_used" || r.error === "replay")) { say(PROBABLY_DONE); redraw(); return; }
-      say(`Not approved: the server refused (${r.error ?? r.status}).`); ok.disabled = false;
+      if (unconfirmed.has(lookup.pairing) && (r.status === 404 || r.error === "approval_used" || r.error === "replay")) { tell(PROBABLY_DONE); redraw(); return; }
+      tell(`Not approved: the server refused (${r.error ?? r.status}).`); ok.disabled = false;
     } catch (e) {
-      say(`Not approved: ${msg(e)}`);
+      tell(`Not approved: ${msg(e)}`);
       ok.disabled = false;
     } finally { done(); }
   };
@@ -513,6 +524,43 @@ function bindMode(s: Session, f: Fleet) {
   };
   window.addEventListener("message", onMessage);
   opener.postMessage({ type: "sagebrush.bind.ready" }, site);
+}
+
+/** How long after an unconfirmed Allow the chain is read a second time: its write may still have been on the way. */
+const RECHECK_MS = 3000;
+
+/** What the fleet's own chain, read and verified, says of `binding`: "held"; "ended" (kept, and replaced or withdrawn
+ * since, by another window's Allow say); "absent"; or why the chain couldn't be read (then nothing is known). */
+async function chainHolds(f: Fleet, binding: string): Promise<"held" | "ended" | "absent" | { unread: string }> {
+  try {
+    const b = (await syncChain(f)).state.bindings.get(binding);
+    return !b ? "absent" : b.seq_ended === null ? "held" : "ended";
+  } catch (e) { return { unread: msg(e) }; }
+}
+
+const ALLOWED = "Allowed. You can close this window.";
+/** POST the signed binding: whether the fleet's chain took it, and what to tell the person. Any answer but 200 is
+ * checked against the chain first, as sendGenesis does: the server may have kept the binding and its answer been lost, so
+ * "Not allowed" is said only for a refusal, never for an answer that didn't come (#7870). */
+async function sendBinding(s: Session, f: Fleet, made: { entry: Uint8Array; binding: string }): Promise<{ taken: boolean; text: string }> {
+  let r: { status: number; error: string | null };
+  try { r = await post("/api/fleet/v1/chain", s, new Uint8Array(made.entry)); } catch { r = { status: 0, error: null }; }
+  if (r.status === 200) return { taken: true, text: ALLOWED };
+  // (a 409 other than the sign-in's says the chain moved: perhaps by this very entry, sent twice by the browser)
+  const refused = r.status >= 400 && r.status < 500 && r.status !== 408 && (r.status !== 409 || r.error === "session_changed");
+  say("Not confirmed. Checking your fleet's device list…");
+  const taken = (h: Awaited<ReturnType<typeof chainHolds>>) => h === "held" || h === "ended";
+  const first = await chainHolds(f, made.binding);
+  let held = first;
+  if (!taken(held) && !refused) {
+    await new Promise((go) => setTimeout(go, RECHECK_MS));
+    held = await chainHolds(f, made.binding);
+  }
+  if (held === "held") return { taken: true, text: ALLOWED };
+  if (held === "ended") return { taken: true, text: "Allowed, but your fleet has replaced or ended this permission since. Your hosts page shows whether this browser can open your machines. You can close this window." };
+  // (a 409 counts as a refusal only if both reads were verified and neither had the binding)
+  if (refused || (r.status === 409 && first === "absent" && held === "absent")) return { taken: false, text: `Not allowed: the server refused (${r.error ?? r.status}).` };
+  return { taken: false, text: `Not confirmed: Sagebrush didn't say whether it allowed this browser, and your fleet's device list ${held === "absent" ? "doesn't show it so far" : `couldn't be checked (${held.unread})`}. Reload your hosts page in a moment: it shows whether this browser can open your machines.` };
 }
 
 /** The Allow screen (B3): the site by its origin, the fleet, the key's fingerprint and when the binding ends; a click,
@@ -575,10 +623,11 @@ async function allowScreen(s: Session, f: Fleet, site: string, opener: Window, k
       if (!device) throw new Error("this browser isn't a device of the fleet");
       const live = [...synced.state.bindings].filter(([, b]) => b.device === device && b.seq_ended === null && b.not_after_ms > Date.now()).sort((x, y) => y[1].seq_added - x[1].seq_added)[0]?.[0];
       const made = await bindBrowserKey(f.fleet, { key, request }, { aud: f.aud, authTimeMs: s.reauth_ms as number, now: shownAt, ...(live ? { supersedes: live } : {}) });
-      const r = await post("/api/fleet/v1/chain", s, new Uint8Array(made.entry));
-      if (r.status !== 200) throw new Error(`the server refused (${r.error ?? r.status})`);
+      const sent = await sendBinding(s, f, made);
+      // ("failed" tells the site nothing certain: it reads the chain itself)
+      if (!sent.taken) { say(sent.text); reply({ type: "sagebrush.bind.refused", reason: "failed" }); return; }
       reply({ type: "sagebrush.bind.done", fleet: f.fleet, binding: made.binding, not_after_ms: made.notAfterMs });
-      say("Allowed. You can close this window.");
+      say(sent.text);
     } catch (e) {
       say(`Not allowed: ${msg(e)}`);
       reply({ type: "sagebrush.bind.refused", reason: "failed" });

@@ -51,7 +51,10 @@ async function step<T>(name: string, f: () => Promise<{ ok: boolean; detail?: un
 
 const click = (p: Page, sel: string, text?: string) =>
   p.ev<string>(`(() => { const els = [...document.querySelectorAll(${JSON.stringify(sel)})]; const e = ${text ? `els.find((x) => (x.textContent || "").trim().startsWith(${JSON.stringify(text)}))` : "els[0]"}; if (!e) return "none"; e.click(); return "clicked"; })()`);
-const listed = (p: Page) => p.ev<string[]>(`[...document.querySelectorAll(".sbfiles .ftree .frow .n")].map((x) => (x.getAttribute("title") || "").split("\\n")[0].split(": ")[0])`);
+const ROWS = `[...document.querySelectorAll(".sbfiles .ftree .frow[data-path]")].map((x) => x.dataset.path)`;
+const listed = (p: Page) => p.ev<string[]>(ROWS);
+/** Waits until each of `paths` is in the file list, by the row's own path; the whole list then, or null */
+const untilListed = (p: Page, paths: string[], ms: number) => p.until<string[]>(`(() => { const l = ${ROWS}; return ${JSON.stringify(paths)}.every((x) => l.includes(x)) ? l : null; })()`, ms, 500);
 /** The data file's bytes as the server gives them to this device's session (GET the blob, then its signed link on the
  * files origin), their SHA-256; null if either answer isn't the expected one */
 async function blobSha(p: Page): Promise<{ sha: string | null; detail: string }> {
@@ -65,6 +68,12 @@ async function blobSha(p: Page): Promise<{ sha: string | null; detail: string }>
   const sha = createHash("sha256").update(new Uint8Array(await r.arrayBuffer())).digest("hex");
   return { sha, detail: sha === want ? "the uploaded bytes" : `other bytes: ${sha}` };
 }
+/** The data file is this device's own: its row no longer says that it's on another device, or that its download failed */
+const arrived = async (p: Page) => {
+  const row = `[...document.querySelectorAll(".sbfiles .ftree .frow .n")].map((x) => (x.getAttribute("title") || "").split("\\n")[0]).find((t) => t.startsWith(${JSON.stringify("/" + DATA_NAME)}))`;
+  const ok = await p.until<boolean>(`${row} === ${JSON.stringify("/" + DATA_NAME)}`, 60000, 500);
+  return { ok: !!ok, detail: await p.ev<string>(row) };
+};
 const me = (p: Page) => p.ev<{ status: number; body: any }>(`fetch("/api/share/me").then(async (r) => ({ status: r.status, body: r.ok ? await r.json() : null }))`);
 
 /** Sign in through the form; a one-time password leads to the forced change, which sets `newPassword` */
@@ -136,10 +145,11 @@ try {
       await click(A, "[role=menuitem], button", "New");
       await Bun.sleep(300);
       await click(A, "[role=menuitem], button", "Notebook");
-      const l = await A.until<string[]>(`(() => { const l = [...document.querySelectorAll(".sbfiles .ftree .frow .n")].map((x) => (x.getAttribute("title") || "").split("\\n")[0].split(": ")[0]); return l.includes("/Untitled.ipynb") ? l : null; })()`, 15000);
+      const l = await untilListed(A, ["/Untitled.ipynb"], 15000);
       return { ok: !!l, detail: l };
     });
-    const content = `drill ${new Date().toISOString()} ${randomBytes(8).toString("hex")}\n`;
+    // (3 MB: a file of a few bytes took another way through the server, and hid that larger ones never arrived)
+    const content = `drill ${new Date().toISOString()} ${randomBytes(1_500_000).toString("hex")}\n`;
     const upload = join(state, DATA_NAME);
     writeFileSync(upload, content, { mode: 0o600 });
     keep("data.sha256", createHash("sha256").update(content).digest("hex"));
@@ -147,7 +157,7 @@ try {
       const doc = await A.send("DOM.getDocument", { depth: -1 });
       const { nodeId } = await A.send("DOM.querySelector", { nodeId: doc.root.nodeId, selector: ".sbfiles input[type=file]" });
       await A.send("DOM.setFileInputFiles", { nodeId, files: [upload] });
-      const l = await A.until<string[]>(`(() => { const l = [...document.querySelectorAll(".sbfiles .ftree .frow .n")].map((x) => (x.getAttribute("title") || "").split("\\n")[0].split(": ")[0]); return l.includes(${JSON.stringify("/" + DATA_NAME)}) ? l : null; })()`, 15000);
+      const l = await untilListed(A, ["/" + DATA_NAME], 15000);
       return { ok: !!l, detail: l };
     });
     await step("device A: sync turned on", async () => {
@@ -161,13 +171,14 @@ try {
     await step("device B: sync turned on, and the notebook and the data file are listed", async () => {
       const t0 = performance.now();
       const s = await turnOnSync(B);
-      const l = await B.until<string[]>(`(() => { const l = [...document.querySelectorAll(".sbfiles .ftree .frow .n")].map((x) => (x.getAttribute("title") || "").split("\\n")[0].split(": ")[0]); return l.includes("/Untitled.ipynb") && l.includes(${JSON.stringify("/" + DATA_NAME)}) ? l : null; })()`, 60000, 500);
+      const l = await untilListed(B, ["/Untitled.ipynb", "/" + DATA_NAME], 60000);
       return { ok: !!s && !!l, detail: { status: s, listed: l ?? (await listed(B)), msToBoth: Math.round(performance.now() - t0) } };
     });
     await step("device B: the data file's bytes, read through the server with B's session, are the uploaded ones (SHA-256)", async () => {
       const r = await blobSha(B);
       return { ok: r.sha === secret("data.sha256"), detail: r.detail };
     });
+    await step("device B: the data file arrives in its workspace", () => arrived(B));
     await step("the server counts the synced data", async () => {
       const m = await me(B);
       return { ok: m.status === 200 && (m.body?.usage_breakdown?.sync_files ?? 0) >= 1, detail: m.body?.usage_breakdown };
@@ -191,13 +202,14 @@ try {
     await step("the second account signs in again with its password", async () => ({ ok: await signIn(C, USER, secret("user.pw")) }));
     await step("a new device: sync on, and the notebook and the data file are listed", async () => {
       const s = await turnOnSync(A);
-      const l = await A.until<string[]>(`(() => { const l = [...document.querySelectorAll(".sbfiles .ftree .frow .n")].map((x) => (x.getAttribute("title") || "").split("\\n")[0].split(": ")[0]); return l.includes("/Untitled.ipynb") && l.includes(${JSON.stringify("/" + DATA_NAME)}) ? l : null; })()`, 60000, 500);
+      const l = await untilListed(A, ["/Untitled.ipynb", "/" + DATA_NAME], 60000);
       return { ok: !!s && !!l, detail: { status: s, listed: l ?? (await listed(A)) } };
     });
     await step("the new device: the data file's bytes, read through the restored server with its session, are the uploaded ones (SHA-256)", async () => {
       const r = await blobSha(A);
       return { ok: r.sha === secret("data.sha256"), detail: r.detail };
     });
+    await step("the new device: the data file arrives in its workspace", () => arrived(A));
     console.log(JSON.stringify({ phase, logs: { A: A.log.slice(-20), C: C.log.slice(-10) } }));
   }
 } finally {

@@ -14,6 +14,8 @@ check $P/fetch-test-s3.sh
 check bun $P/contract.ts "$out/contract"
 check bun $P/durability.ts "$out/durability"
 check bun $P/disk-gate.ts "$out/disk-gate"
+check bun $P/leavers.ts "$out/leavers"
+check bun $P/files-limits.ts
 check bun $P/sync-e2e.ts "$out/sync-e2e"
 check bun $P/alarms.ts "$out/alarms"
 check bun $P/alarm-index.ts "$out/alarm-index"
@@ -23,6 +25,7 @@ check bun $P/r2-s3-length.ts
 check bun $P/sharing.ts "$out/sharing"
 check bun $P/migrate.ts "$out/migrate"
 check bun $P/auth-units.ts
+check bun $P/auth-signup.ts "$out/auth-signup"
 check bun $P/auth-machine.ts "$out/auth-machine"
 check bun $P/auth-e2e.ts "$out/auth-e2e"
 check bun $P/auth-cli.ts "$out/auth-cli"
@@ -34,6 +37,9 @@ check env CHROME=google-chrome bun $P/auth-browser.ts "$out/auth-browser"
 check bun $P/assets-differential.ts "$out/assets-differential"
 check bun $P/site-e2e.ts "$out/site-e2e"
 check env CHROME=google-chrome bun $P/site-browser.ts "$out/site-browser"
+# (the site's own relay: the hosted relay's suite on the portable server's objects, then the whole server with it on)
+check bun $P/relay-suite.ts "$out/relay-suite"
+check bun $P/relay.ts "$out/relay"
 check bun $P/daily.ts "$out/daily"
 check bun $P/r2-readonly.ts "$out/r2-readonly"
 check bun $P/size-packet.ts "$out/size-packet"

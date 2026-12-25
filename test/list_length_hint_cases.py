@@ -59,7 +59,7 @@ for ctor in (list, tuple):
     except BaseException as e: print(ctor.__name__, 'generator __iter__', type(e).__name__, e)
 print(list(range(3)), list({1: 2}), list('ab'), list(x for x in (1, 2)), list(iter([5])))
 
-# ---- astra's CORR-9AE-1..3: any special-method value is called as CPython
+# ---- the correctness review's CORR-9AE-1..3: any special-method value is called as CPython
 # calls it; the hint is looked up only after len; len's result goes through
 # the index protocol, a hint's must be an int (a subclass's own value)
 def show(label, f):
@@ -100,7 +100,7 @@ for v, label in ((N(None), 'N raising'), (N(3), 'N(3)'), (N(-1), 'N(-1)'), (N(2*
     show('len result ' + label, lambda: list(C3()))
     show('len() of ' + label, lambda: len(C3()))
 
-# ---- astra's CORR-5FC-1: binding the hint (a descriptor's __get__) raises
+# ---- the correctness review's CORR-5FC-1: binding the hint (a descriptor's __get__) raises
 # through, TypeError too; only a TypeError from calling it means no guess
 def raise_(e): raise e
 for label, hint in [
@@ -126,7 +126,7 @@ show('hint a builtin function (len)', lambda: list(type('C', (), {'__iter__': la
 show('hint a builtin type (int)', lambda: list(type('C', (), {'__iter__': lambda self: iter([11]), '__length_hint__': int})()))
 show('hint a builtin bound method returning 3', lambda: list(type('C', (), {'__iter__': lambda self: iter([11]), '__length_hint__': (3).__int__})()))
 
-# ---- astra's CORR-ACE-1/2: a builtin type's method put on another class is
+# ---- the correctness review's CORR-ACE-1/2: a builtin type's method put on another class is
 # bound with its receiver check; the hint is looked up on x's type as it is
 # after __len__ (which may change x's __class__)
 show('hint list.__len__ on a non-list', lambda: list(type('D', (), {'__iter__': lambda self: iter([11]), '__length_hint__': list.__len__})()))

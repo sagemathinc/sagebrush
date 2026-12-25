@@ -272,7 +272,7 @@ print(repr(ET.tostring(inc, encoding="unicode")))
 loop = ET.fromstring('<doc xmlns:xi="http://www.w3.org/2001/XInclude"><xi:include href="self.xml"/></doc>')
 print(t(lambda: ElementInclude.include(loop, loader=lambda h, p, e=None: ET.fromstring('<d xmlns:xi="http://www.w3.org/2001/XInclude"><xi:include href="self.xml"/></d>'))))
 print(t(lambda: ElementInclude.include(ET.fromstring('<d xmlns:xi="http://www.w3.org/2001/XInclude"><xi:include href="a" parse="bogus"/></d>'), loader=loader)))
-# (grader's n1: a chain of distinct includes past max_depth, and within it)
+# (the test review's n1: a chain of distinct includes past max_depth, and within it)
 def chain(href, parse, encoding=None):
     n = int(href[1:])
     return ET.fromstring('<d%d xmlns:xi="http://www.w3.org/2001/XInclude"><xi:include href="c%d"/></d%d>' % (n, n + 1, n)) if n < 5 else ET.fromstring("<end/>")
