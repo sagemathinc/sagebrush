@@ -1062,8 +1062,14 @@ class _WideMath:
                 return _wide_erfc(v, t.err + (0.0 if t.exact else 0.5 * _EPS))
             if name == "Ei" and (-math.inf < v <= -50 or 700 <= v < math.inf) and not t.off:
                 return _wide_Ei(v, t.err + (0.0 if t.exact else 0.5 * _EPS))
-            if name == "sqrt" and t.off and t.m > 0:
+            if name == "sqrt" and (t.off and t.m > 0 or t.lost == 2):
                 return t ** 0.5
+            if len(args) == 1 and (t.off and t._top() < -1000 or t.lost and t.m == 0):
+                # (few digits of t are known, but it is certainly tiny)
+                if name in _SMALL or name in ("expm1", "log1p"):
+                    return t * _SMALL.get(name, 1.0)
+                if name in ("cos", "cosh", "exp", "erfc"):
+                    return _Wide(f(0.0))
             if t.lost and name in ("log", "sqrt") or t.off and (name != "log" or abs(t.e) < 2 ** 20 * t.off):
                 return _Wide(math.nan)
             if name in _SMALL and t.m and t.e < -60 and len(args) == 1:

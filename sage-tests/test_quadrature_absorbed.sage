@@ -35,3 +35,8 @@ print(21, close(exp(-exp(x))^(1/(x + 1)), 1, 300, 0.205430931717577))
 print(22, find_local_minimum((x*gamma(200) - gamma(201))^2/gamma(200)^2, 100, 300))
 print(23, abs(numerical_integral(exp(-gamma(200)^(1/x)/100), 200, 201)[0] - 0.4859392879070151) < 1e-12)
 print(24, find_root((x*gamma(200) - gamma(201))/gamma(200), 150, 300))
+# a function of a value that is certainly tiny, however few of its digits are known
+print(25, close(sqrt(exp(-gamma(x))), 2, 200, 0.7114192538737711))
+print(26, close(cos(exp(-x^x))/x^2, 1, oo, 0.985734107551492))
+print(27, close(erf(exp(-gamma(x + 1))), 1, 300, 0.339592773576023))
+print(28, close(sin(exp(-gamma(x + 1)))/x, 1, oo, 0.208108008387474))
