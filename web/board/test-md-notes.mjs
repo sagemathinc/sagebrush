@@ -197,7 +197,7 @@ try {
   const p40 = await word("paragraph 40"); await twice(p40); await inNew(); await sleep(250); const n40 = await word("paragraph 40", ".board-editing");
   eq("a tall note: opened at its end, nothing moves", [Math.abs(p40.y - 460) < 5, near(n40, p40, 3) || [n40, p40]], [true, true]); await press("Control+End", "~Y"); await sleep(50); eq("...what is typed is in view", await ev(() => { const r = getSelection().getRangeAt(0).getBoundingClientRect(); return r.top > 100 && r.bottom < 780; }), true); await press("Escape"); await left(); eq("...and kept", (await node("a")).text, many + "Y");
   // turned off in another tab, once it is there: the blocks, and an input method's work stays in place
-  await one("sample"); await ev(() => localStorage.removeItem("sagebrush-md-editor")); await twice(await word("sample")); await pg.waitForFunction(() => !!document.querySelector(".board-editing .mb textarea")); await press("Home", "ArrowRight");
+  await one("sample"); await ev(() => localStorage.setItem("sagebrush-md-editor", "0")); await twice(await word("sample")); await pg.waitForFunction(() => !!document.querySelector(".board-editing .mb textarea")); await press("Home", "ArrowRight");
   await pg.cdp("Input.imeSetComposition", { text: "あ", selectionStart: 1, selectionEnd: 1 }); await pg.cdp("Input.insertText", { text: "愛" }); await sleep(80); await press("~X"); eq("turned off elsewhere: the blocks", (await state()).mb, true); await press("Escape"); await left();
   eq("...composed in them", (await node("a")).text, "s愛Xample"); await ev(() => localStorage.setItem("sagebrush-md-editor", "1"));
   // the option off: the blocks, and nothing fetched

@@ -139,7 +139,7 @@ try {
   await begin("abc", false, { a: 0, f: 3 }); await pg.click(".cell .me-more"); const open = await menus();
   eq("removed elsewhere", [open, await ev(async () => { const nb = sagebrush.notebook, c = nb.cells()[1], b = c.blocks, said = []; c.ta.addEventListener("input", () => said.push(c.ta.value)); const bold = document.querySelector(".me-menu [data-k=strong]"), d = nb.snapshot(); nb.applyRemote({ ...d, cells: d.cells.filter((x) => x.id !== c.id) }, false); await new Promise((r) => setTimeout(r, 50)); bold.click(); b.editor.act("strong"); return [c.el.isConnected, document.querySelectorAll(".me-menu").length, said, c.ta.value]; })], [1, [false, 0, [], "abc"]]);
   // typed while its file is on the way: an empty paragraph at the end stays
-  await three("first"); await ev(() => { const c = sagebrush.notebook.cells()[1]; localStorage.removeItem("sagebrush-md-editor"); }); await write(); await sleep(50); await press("End", "Enter", "Enter"); const was = (await cell(1)).text; await ev(() => { localStorage.setItem("sagebrush-md-editor", "1"); document.querySelector(".sbnb").dispatchEvent(new CompositionEvent("compositionend", { bubbles: true })); }); await sleep(100);
+  await three("first"); await ev(() => { const c = sagebrush.notebook.cells()[1]; localStorage.setItem("sagebrush-md-editor", "0"); }); await write(); await sleep(50); await press("End", "Enter", "Enter"); const was = (await cell(1)).text; await ev(() => { localStorage.setItem("sagebrush-md-editor", "1"); document.querySelector(".sbnb").dispatchEvent(new CompositionEvent("compositionend", { bubbles: true })); }); await sleep(100);
   eq("taken over at an empty last line", [(await cell(1)).made, (await cell(1)).text], [true, was]);
   // its file late: the caret stays where it is after blank lines at the start, and Undo goes back through what was typed
   // (each in a page of its own, side by side)
@@ -155,7 +155,7 @@ try {
     } finally { await close(); }
   }));
   // turned off: the blocks, and nothing fetched
-  await ev(() => localStorage.removeItem("sagebrush-md-editor")); await three("plain"); await write(); await sleep(100); eq("off", [(await cell(1)).blocks, (await cell(1)).made], [true, false]);
+  await ev(() => localStorage.setItem("sagebrush-md-editor", "0")); await three("plain"); await write(); await sleep(100); eq("off", [(await cell(1)).blocks, (await cell(1)).made], [true, false]);
 } catch (e) { bad++; console.log("FAIL", e.stack); }
 if (errs.length) { bad++; console.log("FAIL page errors:", errs.join("\n")); }
 await close();
