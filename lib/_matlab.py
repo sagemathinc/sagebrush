@@ -1606,7 +1606,7 @@ def mpower(a, b):
         if cls in _INTS:
             raise _err("Complex %s values are not supported in Sagebrush." % cls)
         _matprod_finite(A)
-        return _finish(_farr(_unmat(_eig_function(A, lambda w: w.astype(np.complex128) ** complex(p)))), cls)
+        return _finish(_farr(_unmat(_frac_power(A, complex(p)))), cls)
     p = float(p.real)
     if p == 1:
         # (A^1 is A itself, Inf and NaN included: not eye(n) * A)
@@ -1656,49 +1656,62 @@ def mpower(a, b):
         return _finish(_farr(_unmat(R)), cls)
     # (a fractional power is a product of A's eigenvectors, so it is refused as products are)
     _matprod_finite(A)
-    if 2 * p == _math.floor(2 * p) and A.size and not _eig_ok(A):
-        # (a half-integer power needs no eigenvectors: A^0.5 is sqrtm(A), and A^2.5 its fifth power)
-        S = _B["sqrtm"].call(1, [_unmat(A)])
-        if np.all(np.isfinite(_farr(S))):
-            return _convert(mpower(S, 2 * p), cls)
-    return _finish(_farr(_unmat(_eig_function(A, lambda w: w.astype(np.complex128) ** p))), cls)
+    return _finish(_farr(_unmat(_frac_power(A, p))), cls)
 
 
-def _eig_inverse(w, V):
-    """the inverse of a matrix of eigenvectors, or None when they are not independent (but for rounding: a matrix with
-    too few eigenvectors gives nearly parallel ones, 1e-8 apart for a double eigenvalue; equal eigenvalues with
-    independent eigenvectors, as eye(2)'s, are well apart)"""
+def _eig_basis(A):
+    """(w, V, inv(V)) for A's eigenvalues w and eigenvectors V where these are clearly a basis, else None: no
+    eigenvalue sensitive to rounding (|inv(V)| |V| on its diagonal, which scaling A's rows and columns leaves
+    alone: [1 1e8;0 2] is only badly scaled), and the eigenvectors of near eigenvalues far from dependent (those
+    of [1 1e-9;0 1] are nearly parallel, those of eye(2) aren't)"""
+    w, V = np.linalg.eig(A)
+    if V.size == 0:
+        return w, V, V
     if _lu_factors(V) is None:
         return None
-    # (numpy.linalg.inv is for real matrices here; a complex V's inverse is a solve)
-    W = np.linalg.inv(V) if V.dtype.kind != "c" else _solve(V, np.eye(V.shape[0]))
-    if np.max(np.abs(V)) * np.max(np.abs(W)) < 1e7:
-        return W
-    # (nearly parallel eigenvectors of well separated eigenvalues are only badly scaled: [1 1e8;0 2]. Rounding splits
-    # an eigenvalue of multiplicity m by about eps^(1/m))
-    n = len(w)
-    gap = np.abs(w.reshape((-1, 1)) - w.reshape((1, -1))) + np.diag(np.full(n, _math.inf))
-    return W if np.all(np.isfinite(W)) and np.min(gap) > 4 * (n * 2.220446049250313e-16) ** (1.0 / n) * np.max(np.abs(w)) else None
+    W = _solve(V, np.eye(V.shape[0]))
+    if not np.all(np.isfinite(W)) or np.max(np.sum(np.abs(W) * np.abs(V.T), axis=1)) > 1e3:
+        return None
+    top = float(np.max(np.abs(w)))
+    for z in w:
+        near = np.abs(w - z) <= 1e-3 * top
+        if np.sum(near) > 1 and _svals(V[:, near])[-1] < 1e-3:
+            return None
+    return w, V, W
 
 
-def _eig_ok(A):
-    return _eig_inverse(*np.linalg._eig(A)) is not None
-
-
-def _eig_function(A, f):
-    """V diag(f(w)) inv(V) for A's eigenvalues w and eigenvectors V, as mpower's page defines a matrix function; refused
-    where that isn't determined (too few independent eigenvectors, or f not finite at an eigenvalue)"""
-    w, V = np.linalg._eig(A)
-    with np.errstate(all="ignore"):
-        d = f(w)
-    if V.size == 0:
-        return V
-    if not np.all(np.isfinite(d)):
-        raise _err("This matrix power is not finite at one of the matrix's eigenvalues: not supported in Sagebrush.")
-    W = _eig_inverse(w, V)
-    if W is None:
-        raise _err("This power of a matrix without a full set of independent eigenvectors is not supported in Sagebrush.")
-    return V @ np.diag(d) @ W
+def _frac_power(A, p):
+    """A^p for a p that is not a real integer: V diag(w.^p) inv(V), as mpower's page has it, where the eigenvectors
+    are clearly independent; else, as rounding would decide that product, A^floor(p) times the rest of the power as
+    exp(r log(A)), or sqrtm(A) for r = 1/2 (the same matrix, with no eigenvectors needed). A singular A without
+    such eigenvectors has no power defined this way: refused, but for square roots that check"""
+    import _matlab_matfun as mn
+    if A.dtype.name in ("float32", "complex64"):
+        A = A.astype(np.complex128 if A.dtype.kind == "c" else np.float64)
+    basis = _eig_basis(A)
+    if basis is not None:
+        w, V, W = basis
+        with np.errstate(all="ignore"):
+            d = w ** p
+        if not np.all(np.isfinite(d)):
+            raise _err("This matrix power is not finite at one of the matrix's eigenvalues: not supported in Sagebrush.")
+        return V @ np.diag(d) @ W
+    k = _math.floor(p.real)
+    r = p - k
+    sv = _svals(A)
+    singular = not sv[-1] > A.shape[0] * 2.220446049250313e-16 * sv[0]
+    if r == 0.5 and (k >= 0 or not singular):
+        S, residual = mn.sqrtm(2, _unmat(A))
+        R = _mat(S)
+        ok = np.all(np.isfinite(R)) and residual <= 1e-10 and np.max(np.abs(R)) ** 2 <= 1e6 * sv[0]
+    elif singular:
+        ok = False
+    else:
+        L, ok, _ = mn._logm(A)
+        R = _mat(expm_(_unmat(r * L)))
+    if not ok:
+        raise _err("This power of a singular matrix without a full set of independent eigenvectors is not supported in Sagebrush.")
+    return R if k == 0 else _mat(mpower(_unmat(A), float(k))) @ R
 
 
 def _scalar_to_matrix(a, b):
@@ -1711,7 +1724,19 @@ def _scalar_to_matrix(a, b):
         raise _err("%s to a matrix power is not supported in Sagebrush." % cls)
     _matprod_finite(B)
     x = _farr(a).reshape(-1)[0]
-    r = _eig_function(B, lambda w: _pow(np.array([x]), w))
+    basis = _eig_basis(B)
+    if basis is not None:
+        w, V, W = basis
+        with np.errstate(all="ignore"):
+            d = _pow(np.array([x]), w)
+        if not np.all(np.isfinite(d)):
+            raise _err("This matrix power is not finite at one of the matrix's eigenvalues: not supported in Sagebrush.")
+        r = V @ np.diag(d) @ W
+    elif x == 0:
+        raise _err("0 to the power of a matrix without a full set of independent eigenvectors is not supported in Sagebrush.")
+    else:
+        # (the same matrix, exp(log(a) B), with no eigenvectors needed)
+        r = _mat(expm_(_unmat(_cmath.log(complex(x)) * B)))
     if B.dtype.kind != "c" and x.imag == 0 and x.real > 0:
         # (exp(log(a) B) is real: complex eigenvalues come in conjugate pairs)
         r = r.real
@@ -2057,14 +2082,16 @@ def _colon_plan(a, d, b, eps=2.220446049250313e-16):
         return ("int", a, d, int(_math.floor((b - a) / d)))
     if a == b:
         return ("list", [a])  # (and no a + b below, which may overflow)
-    tol = 2.0 * eps * max(abs(a), abs(b))
-    if eps > 1e-10:
-        # (single: a tenth of the step at most, so that no element is well past b)
-        tol = min(tol, max(abs(d) / 10, 2.0 * 2.220446049250313e-16 * max(abs(a), abs(b))))
     n = int(round((b - a) / d))
+    tol = 2.0 * 2.220446049250313e-16 * max(abs(a), abs(b))
+    if eps > 1e-10:
+        # (single: as far as a, n steps and b can be off their decimal values by rounding to single)
+        tol = max(tol, min(eps / 2 * (abs(a) + abs(n * d) + abs(b)), abs(d) / 16))
     sig = 1.0 if d > 0 else -1.0
     if sig * (a + n * d - b) > tol:
         n -= 1
+    if n == 0:
+        return ("list", [a])
     last = a + n * d
     if abs(last - b) <= tol:
         last = b
@@ -6294,6 +6321,8 @@ def eps_(*args):
         e = _math.frexp(x)[1]
         return _math.ldexp(1.0, e - 53)
     d, cls = _dimsarg(args, "eps")
+    if cls not in ("double", "single"):
+        raise _optype("eps", _convert(0.0, cls) if cls in _INTS else False)
     return _filled(d, 2.220446049250313e-16 if cls != "single" else 1.1920929e-07, cls, _like_proto(args))
 
 
@@ -6486,11 +6515,13 @@ def linspace_(a, b, n=100.0):
 def logspace_(a, b, n=50.0):
     if _isnumlike(b) and _numel(b) == 1 and _farr(b).reshape(-1)[0] in (_math.pi, 3.1415927410125732 if class_(b) == "single" else _math.pi):
         # (logspace's page: with b = pi the points run from 10^a to pi)
-        r = _elementwise(10.0, linspace_(a, _convert(_math.log10(_math.pi), class_(b)), n), _pow, "logspace")
-        if _numel(r) == 1:
-            return b
-        r.reshape(-1)[-1:] = _math.pi
-        return r
+        y = linspace_(a, _convert(_math.log10(_math.pi), class_(b)), n)
+        r = _elementwise(10.0, y, _pow, "logspace")
+        if _numel(r) == 0 or np.any(np.isnan(_farr(r))):
+            return r
+        R = np.array(_arr(r))
+        R.reshape(-1)[-1] = _math.pi
+        return _box(R)
     y = linspace_(a, b, n)
     return _elementwise(10.0, y, _pow, "logspace")
 
@@ -7599,11 +7630,11 @@ def rem_(nargout, a, b):
 # (and atan2(-0, 0) is 0 in MATLAB too, observed MATLAB R2026b, 2026-11-21: two zero arguments give +0 whatever
 # their signs)
 def _float_pair_fn(name, f):
-    """a function of two arrays whose page lists only double and single inputs: the integer classes are refused, as
-    sqrt and sin refuse them"""
+    """a function of two arrays whose page lists only double and single inputs: any other class is refused, as sqrt
+    and sin refuse the integers"""
     def g(nargout, a, b):
         for v in (a, b):
-            if class_(v) in _INTS:
+            if class_(v) not in ("double", "single"):
                 raise _optype(name, v)
         return _elementwise(a, b, f, name)
     _B[name] = Builtin(g, name)
@@ -7768,7 +7799,7 @@ def _isprime1(x):
 @_bs("isprime")
 def isprime_(x):
     A = _farr(x)
-    if A.dtype.kind == "c" or not np.all(np.isfinite(A)):
+    if A.dtype.kind == "c" or not np.all(np.isfinite(A)) or np.any(A != np.floor(A)) or np.any(A < 0):
         raise _err("isprime: the values must be real, nonnegative integers.", "MATLAB:isprime:InputNotPosInt")
     return _box(np.array([_isprime1(float(v)) for v in A.reshape(-1)], dtype=bool).reshape(A.shape))
 
@@ -8709,7 +8740,7 @@ def _minmax(nargout, args, which):
                                and _istext(args[2]) and _text(args[2]).lower() == "all"):
         raise _err("%s: 'all' must be the third argument, after []: %s(A, [], 'all')." % (which, which))
     include = "includenan" in flags or "includemissing" in flags
-    if nums and (_numel(nums[0]) > 0 or len(args) == 2):
+    if nums and (_numel(nums[0]) > 0 or len(nums) == 1 and "all" not in flags):
         # (max(A, []) of two arguments compares A with an empty array: compatible sizes give an empty result)
         if len(nums) > 1:
             raise _err("%s with two matrices to compare and a working dimension is not supported." % which.upper())
@@ -8720,7 +8751,7 @@ def _minmax(nargout, args, which):
             if b != b:
                 return a
             return (a if a >= b else b) if big else (a if a <= b else b)
-        if _farr(a).dtype.kind == "c" or _farr(b).dtype.kind == "c":
+        if (_farr(a).dtype.kind == "c" or _farr(b).dtype.kind == "c") and _numel(a) and _numel(b):
             raise _err("%s of two arrays with complex values is not supported in Sagebrush." % which)
         ca, cb = class_(a), class_(b)
         if ca == cb == "logical":
@@ -13140,41 +13171,43 @@ def _cmath_log(f):
     return g
 
 
-def _ieee_sinhcosh(z):
-    """sinh and cosh of a complex z by their real parts, where cmath raises (an infinite part, or a result past the
-    range): sinh(x) cos(y) + i cosh(x) sin(y), cosh(x) cos(y) + i sinh(x) sin(y), a zero factor giving 0"""
-    x, y = z.real, z.imag
+def _cis(x, y, half=1.0):
+    """half exp(x) (cos(y), sin(y)), where exp(x) itself may be past the range though a part of the product isn't; the
+    C standard's values at infinite x and y"""
+    if x == -_math.inf:
+        return 0.0, 0.0
+    if not _math.isfinite(y):
+        return (_math.inf if x == _math.inf else _math.nan), _math.nan
+    c, s = _math.cos(y), _math.sin(y)
+    if x == _math.inf:
+        return (_math.inf * c if c else 0.0), (_math.inf * s if s else s)
+    h = _math.exp(x / 2) if x < 1400 else _math.inf
+    return (c * half * h * h if c else 0.0), (s * half * h * h if s else s)
 
-    def real(f):
-        try:
-            return f(x)
-        except OverflowError:
-            return _math.inf if x > 0 or f is _math.cosh else -_math.inf
-    s, c = real(_math.sinh), real(_math.cosh)
-    sy, cy = (_math.sin(y), _math.cos(y)) if _math.isfinite(y) else (_math.nan, _math.nan)
-    mul = lambda u, v: 0.0 if u == 0 or v == 0 else u * v
-    return complex(mul(s, cy), mul(c, sy)), complex(mul(c, cy), mul(s, sy))
+
+def _ieee_sinhcosh(z):
+    """sinh and cosh of a complex z where cmath raises (an infinite part, or a result past the range, where both are
+    exp(|x|)/2 up to signs)"""
+    x, y = z.real, z.imag
+    if x == 0:
+        return complex(x, _math.nan), complex(_math.nan, 0.0)
+    if _math.isfinite(x) and not _math.isfinite(y):
+        return complex(_math.nan, _math.nan), complex(_math.nan, _math.nan)
+    c, s = _cis(abs(x), y, 0.5)
+    return (complex(c, s), complex(c, s)) if x > 0 else (complex(-c, s), complex(c, -s))
 
 
 def _ieee_tanh(z):
     x, y = z.real, z.imag
     if x in (_math.inf, -_math.inf):
         return complex(_math.copysign(1.0, x), 0.0)
-    return complex(_math.nan, _math.nan) if not _math.isfinite(y) else _cmath.tanh(z)
+    if not _math.isfinite(y):
+        return complex(x if x == 0 else _math.nan, _math.nan)
+    return _cmath.tanh(z)
 
 
 def _ieee_exp(z):
-    x, y = z.real, z.imag
-    if x == -_math.inf:
-        return 0j
-    try:
-        r = _math.exp(x)
-    except OverflowError:
-        r = _math.inf
-    if not _math.isfinite(y):
-        return complex(_math.nan, _math.nan)
-    s, c = _math.sin(y), _math.cos(y)
-    return complex(r * c if c else 0.0, r * s if s else 0.0)
+    return complex(*_cis(z.real, z.imag))
 
 
 def _turned(f):

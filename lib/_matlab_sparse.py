@@ -839,6 +839,8 @@ def binop(name, a, b):
         for x in (a, b):
             if _m.class_(x) in ("cell", "struct", "string", "function_handle"):
                 raise _err("Operator '%s' is not supported for operands of type '%s'." % (_m._OPSYM.get(name, name), _m.class_(x)))
+            if type(x) is Sparse and np.any(np.isnan(_fvals(x))):
+                raise _err("NaN's cannot be converted to logicals.", "MATLAB:nologicalnan")
     elif name in _CMP:
         for x in (a, b):
             if _m.class_(x) in _m._INTS:
