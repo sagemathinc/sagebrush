@@ -102,6 +102,7 @@ const lazyPinned = {
   ALGORITHMS: [9046, 3612],
   BEAMER: [17587, 7546],
   BIB: [21869, 9067],
+  BOXES: [5408, 2457],
   COMMENTS: [16384, 6144],
   COMMENTS_DOC: [41864, 16405],
   DOC: [3584, 1792],
@@ -116,7 +117,7 @@ const lazyPinned = {
   LENGTHS: [8508, 4072],
   MATH: [12899, 4940],
   NAMES: [96791, 36027],
-  NATBIB: [13014, 5589],
+  NATBIB: [14001, 6023],
   PRESENT: [16384, 6144],
   PYTHONTEX: [5120, 2304],
   REFNAMES: [3617, 1736],
@@ -124,7 +125,7 @@ const lazyPinned = {
   SAGESHOW: [8956, 3881],
   SHARE: [4473, 2270],
   TABLES: [12668, 5559],
-  TOOLS: [26452, 10727],
+  TOOLS: [26579, 10773],
   VIEW: [3378, 1672],
 };
 const CHUNKS = Object.keys(lazyPinned).length;
@@ -250,10 +251,12 @@ const metaFile = join(root, "build", "latex-metafile.json");
 if (!existsSync(metaFile)) check(false, "build/latex-metafile.json is there (bun web/build.ts writes it)");
 else {
   const meta = JSON.parse(readFileSync(metaFile, "utf8"));
-  // (the group's two bundles and each lazy chunk: every LaTeX editor bundle the metafile names, at least those eight)
+  // (the group's two bundles and each lazy chunk: every LaTeX editor bundle the metafile names)
   const bundles = Object.keys(meta).filter((k) => k.startsWith("the LaTeX editor ("));
   const inputs = [...new Set(bundles.flatMap((k) => meta[k]))].sort();
-  check(bundles.length >= 8, "the metafile names the LaTeX editor's bundles (the group's two and the six lazy chunks)", bundles);
+  check(bundles.length === 2 + Object.keys(LATEX_LAZY).length, "the metafile names both main bundles and all lazy chunks", bundles);
+  const boxes = bundles.filter((k) => meta[k].includes("web/latex/engine/boxes.mjs"));
+  check(boxes.length === 1 && boxes[0] === "the LaTeX editor (sagebrush-latex-boxes.js)", "only the boxes chunk bundles boxes.mjs", boxes);
   // (Run's code stays in Run's chunk: the page imports it only lazily (loadRun) or as a type, so the page bundle's
   //  inputs never list run-core.mjs; Bun tree-shakes an eager import of a re-export down to a few bytes the caps don't
   //  see, so it is the inputs that are checked (Nov 7))
