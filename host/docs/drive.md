@@ -96,7 +96,7 @@ A folder that is gone or empty, when it had files, isn't taken as "everything wa
 
 The site gives each host's volume a limit (20 GB unless the site's owner sets another), and the store refuses a write
 past it. When the site's owner changes it, it holds for each host from the next time that asks for access. An account has
-copies of at most 20 hosts, and 40 with the ones still being deleted. Saving stops at the limit,
+copies of at most 20 hosts, and 40 with the ones still being deleted, and makes at most 5 new ones a minute. Saving stops at the limit,
 the page says so, and what is saved stays readable. Nothing is ever deleted to make room. Older versions of files count:
 nothing prunes them yet. Until then, room is made by deleting the saved copy and saving again.
 
@@ -128,6 +128,7 @@ A HEAD lists the repository's index files, one more at each step. Past 200 the h
   - `DRIVE_STORE`: a service binding from the site to that Worker;
   - `DRIVE_STORE_URL`: that Worker's public address, which hosts send to (its own `PUBLIC_URL`);
   - `DRIVE_STORE_ADMIN`: a secret of the site, `<id>:<base64url key>`, the same entry (32 random bytes, a new one);
+  - `DRIVE_LIMIT`: a rate limit binding with a namespace of its own, 5 in 60 seconds (new copies per account);
   - `DRIVE_ACCOUNTS`: `*`, or the accounts that may use it (taken away, this is off, and what was being deleted still
     goes; without the others above that waits till they're back); and, if 20 GB a host isn't right, `DRIVE_BYTES`;
   - migration `0025_host_drives.sql` on the share database.

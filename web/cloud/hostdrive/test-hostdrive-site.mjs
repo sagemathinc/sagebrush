@@ -42,7 +42,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
   host: "127.0.0.1", port,
   workers: [
     { name: "front", modules: true, script: FRONT, compatibilityDate: "2026-10-01", serviceBindings: { SITE: "site", STORE: "store" } },
-    { name: "site", ...site, bindings: { ...vars, ...drive, DRIVE_ACCOUNTS: A }, serviceBindings: { ASSETS: "assets", DRIVE_STORE: "store" } },
+    { name: "site", ...site, bindings: { ...vars, ...drive, DRIVE_ACCOUNTS: A }, serviceBindings: { ASSETS: "assets", DRIVE_STORE: "store" }, ratelimits: { DRIVE_LIMIT: { namespace_id: "4112", simple: { limit: 3, period: 60 } } } },
     // (the site with this turned off, its store still bound)
     { name: "off", ...site, bindings: { ...vars, ...drive }, serviceBindings: { ASSETS: "assets", DRIVE_STORE: "store" } },
     // (the site as it is before anything of this is bound)
@@ -102,6 +102,10 @@ await db.prepare("UPDATE host_drives SET deleting = 1, grant_hash = NULL, accoun
 const closed = (await off.fetch(`${base}/api/drive/v1/hosts`, { headers: { cookie } })).status, there = await objects(more.volume);
 await off.scheduled({ cron: "0 3 * * *" });
 ok(closed === 404 && there === 1 && (await objects(more.volume)) === 0 && (await db.prepare("SELECT COUNT(*) AS n FROM host_drives").first()).n === 0, "turned off for the site: its routes are 404, and a deleted account's copy is still removed", [closed, there, await objects(more.volume)]);
+
+// (new copies in a minute: the Worker's own limit, 3 here; eight are more than two minutes' in a row)
+const many = await Promise.all([..."bcdefghi"].map(async (x) => { const r = await post("/api/drive/v1/hosts", { host: x.repeat(26) }, { cookie }); return [r.status, (await r.json()).error]; }));
+ok(many.every(([n, e]) => n === 200 || (n === 429 && /wait a minute/.test(e))) && many.some(([n]) => n === 429), "more new copies in a minute than an account may make: refused in words", many);
 
 clearTimeout(watchdog);
 await mf.dispose();

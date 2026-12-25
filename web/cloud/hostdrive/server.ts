@@ -13,8 +13,8 @@
 //   POST /api/drive/v1/token   Authorization: Bearer <grant>  -> the store's credentials, short-lived, for that volume
 // All but the last are the person's: signed in, same origin, an account that may (DRIVE_ACCOUNTS). The last is a host's.
 // Inert, 404, until bound: SHARE_DB (migration 0025), DRIVE_STORE (the store), DRIVE_STORE_URL (its public address),
-// DRIVE_STORE_ADMIN (this site's admin key there: "<base64url>" or "<id>:<base64url>") and DRIVE_ACCOUNTS. Without the
-// last the routes are 404 and what was being removed goes on being removed.
+// DRIVE_STORE_ADMIN (this site's admin key there: "<base64url>" or "<id>:<base64url>"), DRIVE_ACCOUNTS and DRIVE_LIMIT.
+// Without either of the last two the routes are 404 and what was being removed goes on being removed.
 // Nothing here logs a grant, a credential or a volume.
 import { ID_RE } from "../../../host/src/relay/wire.ts";
 import { isLive, sessionResult, type Ctx, type ShareEnv } from "../share/server.ts";
@@ -29,6 +29,8 @@ export interface HostDriveEnv extends ShareEnv {
   DRIVE_ACCOUNTS?: string;
   /** bytes each host's copy may take (default DEFAULT_BYTES) */
   DRIVE_BYTES?: string;
+  /** new volumes an account may make: 5 a minute */
+  DRIVE_LIMIT?: { limit(o: { key: string }): Promise<{ success: boolean }> };
   /** a self-hosted site's own rule for who may use it, asked each time (web/cloud/portable) */
   DRIVE_SELF?: { allows(account: string): boolean };
 }
@@ -48,7 +50,7 @@ const EMPTY = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 
 /** The store can be asked: enough to remove what's to be removed, also while nobody may use this. */
 const reaches = (env: HostDriveEnv) => !!(env.SHARE_DB && env.DRIVE_STORE && env.DRIVE_STORE_URL && env.DRIVE_STORE_ADMIN);
-const bound = (env: HostDriveEnv) => reaches(env) && !!(env.DRIVE_SELF || env.DRIVE_ACCOUNTS);
+const bound = (env: HostDriveEnv) => reaches(env) && !!(env.DRIVE_SELF || env.DRIVE_ACCOUNTS) && typeof env.DRIVE_LIMIT?.limit === "function";
 export function driveAllowed(env: HostDriveEnv, account: string): boolean {
   if (env.DRIVE_SELF) return env.DRIVE_SELF.allows(account);
   const list = (env.DRIVE_ACCOUNTS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
@@ -75,6 +77,8 @@ async function admin(env: HostDriveEnv, path: string, body: unknown, message: (t
 const byHash = (what: string) => (t: string, _text: string, sha: string) => `${what}\n${t}\n${sha}`;
 const fence = (env: HostDriveEnv, volume: string) => admin(env, "/v1/epoch", { volume }, byHash("sb-admin-epoch"));
 const budget = (env: HostDriveEnv, volume: string, b?: number) => admin(env, "/v1/budget", { volume, b }, byHash("sb-admin-budget"));
+/** What a row says while an end is owed: when it was last tried (the daily job goes by it), and whose end it is. */
+const mark = () => `t${String(Date.now()).padStart(15, "0")}.${crypto.randomUUID()}`;
 /** End the access minted for a volume, if its row says that's owed: written there with the end of the grant, and taken
  *  back once the store has done it. So whatever comes next for the row does what a store that was away didn't. */
 async function settle(env: HostDriveEnv, volume: string): Promise<void> {
@@ -161,7 +165,7 @@ async function end(env: HostDriveEnv, account: string, host: string, del: boolea
   const db = env.SHARE_DB!;
   // (the grant first: from here on nothing new is minted for it (token, below), and then everything minted ends)
   const set = await db.prepare(`UPDATE host_drives SET grant_hash = NULL, ended_hash = COALESCE(grant_hash, ended_hash), fence_owed = ?5, deleting = ?3
-    WHERE account_id = ?1 AND host = ?2 AND deleting IS NULL AND (?4 IS NULL OR COALESCE(grant_hash, ended_hash) = ?4) RETURNING volume`).bind(account, host, del ? seconds() : null, only, crypto.randomUUID()).all<{ volume: string }>();
+    WHERE account_id = ?1 AND host = ?2 AND deleting IS NULL AND (?4 IS NULL OR COALESCE(grant_hash, ended_hash) = ?4) RETURNING volume`).bind(account, host, del ? seconds() : null, only, mark()).all<{ volume: string }>();
   let volumes = set.results.map((r) => r.volume);
   // (asked again: the copy is being removed since the first time)
   if (!volumes.length) volumes = (await db.prepare("SELECT volume FROM host_drives WHERE account_id = ?1 AND host = ?2 AND deleting IS NOT NULL AND (?3 IS NULL OR ended_hash = ?3) AND (?4 = 1 OR fence_owed IS NOT NULL)").bind(account, host, only, del ? 1 : 0).all<{ volume: string }>()).results.map((r) => r.volume);
@@ -204,6 +208,11 @@ async function grant(env: HostDriveEnv, account: string, session: string, host: 
   } else {
     const no = await full();
     if (no) return no;
+    if (!(await env.DRIVE_LIMIT!.limit({ key: `drive:${account}` })).success) {
+      const wait = err(429, "you set up several hosts just now: wait a minute, then try again");
+      wait.headers.set("retry-after", "60");
+      return wait;
+    }
     const made = (await admin(env, "/v1/volumes", {}, byHash("sb-admin-volume"))).volume;
     if (typeof made !== "string") throw new StoreDown("volume");
     await budget(env, made, limit);
@@ -306,7 +315,7 @@ export async function purgeHostDrives(env: HostDriveEnv, account: string): Promi
   if (!env.SHARE_DB) return;
   let volumes: string[];
   try {
-    volumes = (await env.SHARE_DB.prepare("UPDATE host_drives SET grant_hash = NULL, ended_hash = NULL, fence_owed = ?3, deleting = COALESCE(deleting, ?2), account_id = '', host = '' WHERE account_id = ?1 RETURNING volume").bind(account, seconds(), crypto.randomUUID()).all<{ volume: string }>()).results.map((r) => r.volume);
+    volumes = (await env.SHARE_DB.prepare("UPDATE host_drives SET grant_hash = NULL, ended_hash = NULL, fence_owed = ?3, deleting = COALESCE(deleting, ?2), account_id = '', host = '' WHERE account_id = ?1 RETURNING volume").bind(account, seconds(), mark()).all<{ volume: string }>()).results.map((r) => r.volume);
   } catch (e) {
     if (/no such table/i.test(String((e as Error)?.message))) return;
     throw e;
@@ -340,21 +349,34 @@ async function volumesWhere(env: HostDriveEnv, where: string, ...v: unknown[]): 
   catch (e) { if (/no such table/i.test(String((e as Error)?.message))) return []; throw e; }
 }
 
-/** The daily job: access whose end the store hasn't been told, and what's left of copies that are being removed; for
- *  about `ms` at most. */
-export async function hostDriveScheduled(env: HostDriveEnv, ms = 300_000): Promise<void> {
+/** The daily job: access whose end the store hasn't been told, and what's left of copies that are being removed. Each list
+ *  goes by when a row was last tried, the longest ago first; that's written before a row is tried (in its mark, or as
+ *  `deleting`), so one that never works, or stops the job, is behind the others the next day. A row has a time of its own
+ *  as well, and the first list half of the job's. */
+export async function hostDriveScheduled(env: HostDriveEnv, t = { all: 300_000, owed: 15_000, going: 90_000 }): Promise<void> {
   if (!reaches(env)) return;
-  const rows = async (where: string) => (await env.SHARE_DB!.prepare(`SELECT volume FROM host_drives WHERE ${where}`).all<{ volume: string }>()).results;
+  const db = env.SHARE_DB!, rows = async (where: string) => (await db.prepare(`SELECT volume FROM host_drives WHERE ${where}`).all<{ volume: string }>()).results;
   let owed: { volume: string }[], going: { volume: string }[];
-  try { owed = await rows("fence_owed IS NOT NULL LIMIT 200"); going = await rows("deleting IS NOT NULL ORDER BY deleting LIMIT 50"); }
+  try { owed = await rows("fence_owed IS NOT NULL ORDER BY fence_owed LIMIT 200"); going = await rows("deleting IS NOT NULL ORDER BY deleting LIMIT 50"); }
   catch (e) { if (/no such table/i.test(String((e as Error)?.message))) return; throw e; }
-  const end = Date.now() + ms;
-  const each = async (l: { volume: string }[], f: (volume: string) => Promise<unknown>) => {
+  const start = Date.now(), end = start + t.all, failed: unknown[] = [];
+  const each = async (l: { volume: string }[], till: number, ms: number, column: "fence_owed" | "deleting", now: () => string | number, f: (volume: string) => Promise<unknown>) => {
     for (const { volume } of l) {
-      if (Date.now() > end) return;
-      try { await f(volume); } catch (e) { if (!(e instanceof StoreDown)) throw e; }
+      if (Date.now() > till) return;
+      try {
+        await db.prepare(`UPDATE host_drives SET ${column} = ?2 WHERE volume = ?1 AND ${column} IS NOT NULL`).bind(volume, now()).run();
+        await within(ms, f(volume));
+      } catch (e) { if (!(e instanceof StoreDown)) failed.push(e); }
     }
   };
-  await each(owed, (v) => settle(env, v));
-  await each(going, async (v) => { await settle(env, v); await empty(env, v, Math.min(60_000, end - Date.now())); });
+  await each(owed, start + t.all / 2, t.owed, "fence_owed", mark, (v) => settle(env, v));
+  await each(going, end, t.going, "deleting", seconds, async (v) => { await settle(env, v); await empty(env, v, Math.min(60_000, end - Date.now())); });
+  // (what isn't the store's being away is said, once the others have had their turn)
+  if (failed.length) throw new AggregateError(failed, "hosts' copies: the daily job");
+}
+/** `p`, or StoreDown when it takes longer than `ms`. */
+async function within<T>(ms: number, p: Promise<T>): Promise<T> {
+  let late!: (e: StoreDown) => void;
+  const over = new Promise<never>((_, no) => { late = no; }), timer = setTimeout(() => late(new StoreDown("no answer")), ms);
+  try { return await Promise.race([p, over]); } finally { clearTimeout(timer); }
 }

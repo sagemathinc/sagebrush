@@ -24,6 +24,7 @@
 //   POST /api/cloud/v1/token                                   {device, challenge, sig} -> {token, expires_ms}
 //   POST /api/cloud/v1/volumes                                 {sealed_meta, config (base64), key_commitment, key? (base64)}
 //                                                              -> {vid, generation, key?: the key file's id}
+//                                                              (409 "limit" at VOLUME.perAccount of them)
 //   GET  /api/cloud/v1/volumes/<vid>/head                      {snapshot, generation, etag, index, locator, sealed_meta}
 //   GET  /api/cloud/v1/volumes/<vid>/keys                      {keys: [key file ids]}
 //   POST /api/cloud/v1/volumes/<vid>/pushes                    {base_generation} -> {push_id, lease_ms}

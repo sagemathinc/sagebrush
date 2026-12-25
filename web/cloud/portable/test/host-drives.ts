@@ -75,7 +75,7 @@ ok(drivesProblem(undefined) === null && drivesProblem({ on: true, accounts: "*",
   && [{ on: true, accounts: [], store_key: key(), admin_key: key() }, { on: "yes", accounts: "*", store_key: key(), admin_key: key() }, { on: true, accounts: "*", store_key: "short", admin_key: key() }, { on: true, accounts: "*", admin_key: key() }, { on: true, accounts: "*", store_key: key(), admin_key: key(), bytes: -1 }, null].every((d) => drivesProblem(d)), "config.json's part is checked: no list, no key, a wrong size are refused, never taken as everyone");
 
 // ---- on, for those named
-const drives = { accounts: ["ann@example.org", "cat@example.org", "dan@example.org"], store_key: key(), admin_key: key(), bytes: 5_000_000 };
+const drives = { accounts: ["ann@example.org", "cat@example.org", "dan@example.org"], store_key: key(), admin_key: key(), bytes: 5_000_000, makes: [1000, 60] as [number, number] };
 s = await start(drives);
 ok((await get("hosts", bobC)).status === 403 && (await post("hosts", { host: HOST }, bobC)).status === 403, "an account that isn't named: refused");
 ok((await get("hosts", "")).status === 401 && (await post("hosts", { host: HOST }, "")).status === 401, "nobody signed in: refused");
@@ -250,6 +250,79 @@ const writes = async (c: Creds, volume: string) => (await refused(storeOf(c, vol
   const both = await Promise.all(["j", "k"].map((x) => post("hosts", { host: x.repeat(26) }, annC))), at409 = both.find((r) => r.status === 409);
   ok(both.map((r) => r.status).sort().join() === "200,409" && /at most 20 hosts/.test((await at409?.text()) ?? ""), "the last place asked for twice at once: one gets it, the other is told there's none", both.map((r) => r.status));
   s.d1.db.query("DELETE FROM host_drives WHERE volume LIKE 'v_fill%' OR host IN (?, ?)").run("j".repeat(26), "k".repeat(26));
+}
+
+// ---- new copies an account may make in a minute
+{
+  await stop(s); s = await start({ ...drives, accounts: "*", makes: undefined });
+  const X = [..."nopqrs"].map((x) => x.repeat(26)), at1 = [];
+  for (const h of X) at1.push(await post("hosts", { host: h }, bobC));
+  const said = await at1[5].text(), again = await post("hosts", { host: X[0] }, bobC), other = await post("hosts", { host: X[0] }, annC);
+  ok(at1.map((r) => r.status).join() === "200,200,200,200,200,429" && /set up several hosts.*wait a minute/.test(said) && at1[5].headers.get("retry-after") === "60" && !s.d1.db.query("SELECT 1 FROM host_drives WHERE host = ?").get(X[5]), "five new copies a minute for an account: the next is refused in words, and nothing is made", [at1.map((r) => r.status), said]);
+  ok(again.status === 200 && other.status === 200, "…a host that has one is still turned on again, and so is another account's new one", [again.status, other.status]);
+  const none = await handleHostDrive(new Request(origin + "/api/drive/v1/hosts", { headers: { cookie: bobC } }), { ...portableEnv, DRIVE_LIMIT: undefined } as never, { waitUntil() {} } as never);
+  ok(none === null, "without that limit bound, none of it is there", none?.status);
+  for (const h of X.slice(0, 5)) await post("hosts/delete", { host: h }, bobC);
+  await post("hosts/delete", { host: X[0] }, annC);
+  await stop(s); s = await start(drives);
+}
+
+// ---- the daily job: who was tried last comes last
+{
+  const real = (portableEnv as unknown as HostDriveEnv).DRIVE_STORE!, db = s.d1.db;
+  /** The daily job with a store that does `f` for each of its calls about a volume, or answers as it does. */
+  const daily = async (f: (volume: string, r: Request) => unknown, t?: Parameters<typeof hostDriveScheduled>[1]) => {
+    const asked: string[] = [];
+    const env = { ...portableEnv, DRIVE_STORE: { fetch: async (r: Request) => {
+      const v = /v_[a-z0-9]+/.exec(r.url + (r.method === "POST" ? await r.clone().text() : ""))?.[0] ?? "";
+      if (asked.at(-1) !== v) asked.push(v);
+      await f(v, r);
+      return real.fetch(r);
+    } } } as unknown as HostDriveEnv;
+    const err = await hostDriveScheduled(env, t).then(() => null, (e) => e);
+    return { asked, err };
+  };
+  const put = (volume: string, o: { owed?: string; deleting?: number }) => db.query("INSERT INTO host_drives (volume, account_id, host, created, fence_owed, deleting) VALUES (?, 'day', ?, 1, ?, ?)").run(volume, volume, o.owed ?? null, o.deleting ?? null);
+  const left = () => (db.query("SELECT volume FROM host_drives WHERE volume LIKE 'v_day%' AND (fence_owed IS NOT NULL OR deleting IS NOT NULL) ORDER BY volume").all() as { volume: string }[]).map((r) => r.volume);
+  const clear = () => db.query("DELETE FROM host_drives WHERE volume LIKE 'v_day%'").run();
+  const down = (which: RegExp) => (v: string) => { if (which.test(v)) throw new Error("down"); };
+
+  // (more that never work than the job takes in one go, all from before the one that would)
+  for (let i = 0; i < 200; i++) put(`v_dayx${i}`, { owed: `t${String(i).padStart(15, "0")}.x` });
+  put("v_dayz", { owed: `t${String(999).padStart(15, "0")}.z` });
+  const one = await daily(down(/^v_dayx/)), after1 = left().includes("v_dayz"), two = await daily(down(/^v_dayx/));
+  ok(after1 && !one.asked.includes("v_dayz") && two.asked[0] === "v_dayz" && !left().includes("v_dayz") && left().length === 200, "ends the store must be told of, 200 of which never work: the next day begins with the one that had no turn", [one.asked.length, two.asked.slice(0, 2), left().length]);
+  clear();
+  for (let i = 0; i < 50; i++) put(`v_dayx${i}`, { deleting: 1 + i });
+  put("v_dayz", { deleting: 999 });
+  const three = await daily(down(/^v_dayx/)), after3 = left().includes("v_dayz"), four = await daily(down(/^v_dayx/));
+  ok(after3 && !three.asked.includes("v_dayz") && four.asked[0] === "v_dayz" && !left().includes("v_dayz") && left().length === 50, "copies to be removed, 50 of which can't be: the next day begins with the one that had no turn", [three.asked.length, four.asked.slice(0, 2), left().length]);
+  clear();
+
+  // (one that is never answered, in either list)
+  put("v_daya", { owed: "t1" }); put("v_dayb", { owed: "t2" }); put("v_dayc", { deleting: 1 }); put("v_dayd", { deleting: 2 });
+  const hung = await Promise.race([daily((v) => (/^v_day[ac]$/.test(v) ? new Promise(() => {}) : null), { all: 20_000, owed: 300, going: 1500 }), Bun.sleep(10_000).then(() => null)]);
+  ok(hung && hung.err === null && left().join() === "v_daya,v_dayc", "one that the store never answers for: the others have their turn all the same", [hung, left()]);
+  clear();
+  // (all of the first list take their whole time: the second has its half)
+  for (let i = 0; i < 8; i++) put(`v_dayx${i}`, { owed: `t${i}` });
+  put("v_dayz", { deleting: 1 });
+  await daily((v) => (/^v_dayx/.test(v) ? new Promise(() => {}) : null), { all: 2000, owed: 400, going: 1500 });
+  ok(!left().includes("v_dayz"), "ends that take all the time they're given: copies are still removed", left());
+  clear();
+  // (something wrong with one row, which isn't the store's being away)
+  put("v_daya", { deleting: 1 }); put("v_dayb", { deleting: 2 });
+  db.exec("CREATE TRIGGER day_stuck BEFORE DELETE ON host_drives WHEN OLD.volume = 'v_daya' BEGIN SELECT RAISE(ABORT, 'stuck'); END");
+  const wrong = await daily(() => {});
+  db.exec("DROP TRIGGER day_stuck");
+  ok(left().join() === "v_daya" && wrong.err instanceof AggregateError && /stuck/.test(String(wrong.err.errors[0]?.message)), "one that fails some other way: the others are done first, and then the job says so", [left(), String(wrong.err)]);
+  clear();
+  // (an end that's made while the job is at work keeps its own mark)
+  put("v_daya", { owed: "t1" });
+  let during = false;
+  await daily(() => { if (!during) { during = true; db.query("UPDATE host_drives SET fence_owed = 'new' WHERE volume = 'v_daya'").run(); } });
+  ok(during && (db.query("SELECT fence_owed FROM host_drives WHERE volume = 'v_daya'").get() as { fence_owed: string }).fence_owed === "new", "access ended once more while the job is at it: still owed");
+  clear();
 }
 
 // ---- another limit, for the hosts there are too

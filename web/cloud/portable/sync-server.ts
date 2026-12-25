@@ -235,6 +235,7 @@ export async function startSyncServer(opts: SyncServerOptions) {
     ...(relay ? { ...relayLimits, HOST_RELAY: runtime.namespace("HostRelay", state), HOST_RELAY_ACCOUNTS: "", HOST_RELAY_SELF: relay } : {}),
     ...(drives ? {
       DRIVE_STORE: drives.binding, DRIVE_STORE_URL: opts.site!.origin + STORE_PATH, DRIVE_STORE_ADMIN: opts.drives!.admin_key,
+      DRIVE_LIMIT: new PortableRateLimit(...(opts.drives!.makes ?? ([5, 60] as [number, number]))),
       ...(opts.drives!.bytes ? { DRIVE_BYTES: String(opts.drives!.bytes) } : {}),
       // (asked each time: a disabled account's hosts are refused at once)
       ...(opts.drives!.off ? {} : { DRIVE_SELF: { allows: (account: string) => !!d1.db.query("SELECT 1 FROM accounts WHERE account_id = ? AND disabled IS NULL AND deleting IS NULL").get(account)
