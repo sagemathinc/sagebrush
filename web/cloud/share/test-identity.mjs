@@ -992,10 +992,10 @@ const counts = async () => (await db.prepare("SELECT (SELECT COUNT(*) FROM accou
     const s = await signIn("user_01REMOTE", "session_01RM");
     await db.prepare("UPDATE sessions SET validated = ?2, expires = ?2 + 3600, refresh_failed = NULL WHERE provider_sid = ?1").bind("session_01RM", nowS() - 24 * 3600 - 10).run();
     fake.refreshDown = true;
-    const r = await fetchSite(mf, "/remote/connect", { headers: { cookie: s.session } });
+    const r = await fetchSite(mf, "/remote/activate", { headers: { cookie: s.session } });
     const text = await r.text();
     fake.refreshDown = false;
-    ok(r.status === 503 && /be checked right now/.test(text) && !/Sign in to connect/.test(text), `Y4 a remote page past the grace with WorkOS down: 503, can't be checked, no sign-in prompt (${r.status})`);
+    ok(r.status === 503 && /be checked right now/.test(text) && !/Sign in to approve/.test(text), `Y4 a remote page past the grace with WorkOS down: 503, can't be checked, no sign-in prompt (${r.status})`);
   }
 
   // a refresh WorkOS answered, rotating the token, whose access token can't be verified (WorkOS's keys unreachable):
