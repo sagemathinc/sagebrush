@@ -372,8 +372,8 @@ Bun.plugin({ name: "entry-marker", setup(b) {
   b.onLoad({ filter: /[\\/]web[\\/]cloud[\\/]site[\\/]src[\\/](index|dev|prod)\.ts$/ }, (a) => ({ contents: `export const __entry = ${JSON.stringify(a.path.match(/(index|dev|prod)\.ts$/)[1])};`, loader: "ts" }));
 } });
 const config = (await import(join(here, "cloudflare.config.ts"))).default;
-// (production has sharing (Oct 25), sync (Nov 1), active users' ACTIVE_LIMIT (phase 1) and connected computers: exactly these bindings, and none of dev's, the probe's or the tests')
-const PROD_BINDINGS = ["ACTIVE_LIMIT", "ASSETS", "AUTH_ENV", "AUTH_ORIGIN", "AUTH_PROVIDER", "ENGINES", "FILES_ORIGIN", "REFRESH_KEYS", "REMOTE_ACCOUNT", "REMOTE_ACCOUNTS", "REMOTE_CHAL_KEY", "REMOTE_PREAUTH", "REMOTE_RELAY", "SESSION_KEY", "SHARE_BUCKET", "SHARE_DB", "SIGNER_ORIGIN", "SITE_ORIGIN", "SYNC_ACCOUNT", "SYNC_ACCOUNTS", "SYNC_ACCOUNT_INGRESS", "SYNC_ADMIT", "SYNC_DOC", "SYNC_EMAILS", "SYNC_INGRESS_IP", "SYNC_PREAUTH", "SYNC_URL_KEY", "WORKOS_API_KEY", "WORKOS_CLIENT_ID", "WORKOS_ISSUER"];
+// (production has sharing (Oct 25), sync (Nov 1), active users' ACTIVE_LIMIT (phase 1), connected computers and Linux in a tab (its origin and its relay): exactly these bindings, and none of dev's, the probe's or the tests')
+const PROD_BINDINGS = ["ACTIVE_LIMIT", "ASSETS", "AUTH_ENV", "AUTH_ORIGIN", "AUTH_PROVIDER", "ENGINES", "FILES_ORIGIN", "LINUX_ASSET_HMAC", "LINUX_ORIGIN", "REFRESH_KEYS", "RELAY_ACCOUNTS", "RELAY_HMAC", "RELAY_LIMIT", "RELAY_URL", "REMOTE_ACCOUNT", "REMOTE_ACCOUNTS", "REMOTE_CHAL_KEY", "REMOTE_PREAUTH", "REMOTE_RELAY", "SESSION_KEY", "SHARE_BUCKET", "SHARE_DB", "SIGNER_ORIGIN", "SITE_ORIGIN", "SYNC_ACCOUNT", "SYNC_ACCOUNTS", "SYNC_ACCOUNT_INGRESS", "SYNC_ADMIT", "SYNC_DOC", "SYNC_EMAILS", "SYNC_INGRESS_IP", "SYNC_PREAUTH", "SYNC_URL_KEY", "WORKOS_API_KEY", "WORKOS_CLIENT_ID", "WORKOS_ISSUER"];
 const FORBIDDEN = /^(SYNC_TEST_|SYNC_DOC_PROBE$|SHARE_DEV$|DEV_AUTH_TOKEN$|CF_VERSION_METADATA$|REMOTE_TIERS$|REMOTE_CHAL_DERIVE$)/;
 const DEV_NAMESPACES = ["4101", "4102", "4103", "4104", "4105", "4106", "4107", "4108", "4109"];
 const PROD_D1 = "45ab1876-8005-4aeb-a6bb-dce86856eb2f";
@@ -401,6 +401,9 @@ for (const mode of [undefined, "production"]) {
   // the allow-list a value with no synthetic account)
   ok(val(w.env?.REMOTE_RELAY).includes('"sagebrush-site"') && val(w.env?.REMOTE_ACCOUNT).includes('"sagebrush-site"') && !val(w.env?.REMOTE_RELAY).includes("-dev") && !val(w.env?.REMOTE_ACCOUNT).includes("-dev"), `production's remotes objects are sagebrush-site's (${val(w.env?.REMOTE_RELAY)}, ${val(w.env?.REMOTE_ACCOUNT)})`);
   ok(!DEV_NAMESPACES.some((n) => val(w.env?.REMOTE_PREAUTH).includes(`"${n}"`)) && /"42\d\d"/.test(val(w.env?.REMOTE_PREAUTH)), `production's remotes limit is in a namespace of its own (${val(w.env?.REMOTE_PREAUTH)})`);
+  // (Linux in a tab: its keys and its list of accounts are secrets, its limit and its addresses production's own)
+  ok(["RELAY_HMAC", "RELAY_ACCOUNTS", "LINUX_ASSET_HMAC"].every((k) => k in (w.env ?? {}) && val(w.env?.[k]) === val(w.env?.SESSION_KEY)), "production's relay key, its accounts and the Linux asset key are secret bindings, like SESSION_KEY: no value in the config");
+  ok(!DEV_NAMESPACES.some((n) => val(w.env?.RELAY_LIMIT).includes(`"${n}"`)) && /"42\d\d"/.test(val(w.env?.RELAY_LIMIT)) && val(w.env?.RELAY_URL).includes('"wss://relay.sagebrush.space"') && val(w.env?.LINUX_ORIGIN).includes('"https://linux.sagebrush.space"'), `production's relay limit is in a namespace of its own, and its relay and Linux origin are production's (${val(w.env?.RELAY_LIMIT)}, ${val(w.env?.RELAY_URL)}, ${val(w.env?.LINUX_ORIGIN)})`);
   ok(val(w.env?.REMOTE_CHAL_KEY) === val(w.env?.SESSION_KEY), "production's challenge key is a secret binding, like SESSION_KEY: no value in the config");
   ok(!val(w.env?.REMOTE_ACCOUNTS).includes("5e5e5e5e-00d5-4e5e-8e5e-5e5e5e5e5ed5"), `production's allow-list has no synthetic account (${val(w.env?.REMOTE_ACCOUNTS)})`);
   // (who may connect a computer on production is a reviewed decision, pinned here by its hash: the account ids the
