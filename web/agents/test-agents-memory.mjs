@@ -6,6 +6,7 @@
 // theirs, or the part they selected, remembered; words being typed stay while notes change and over a closed window; an
 // edit undone; an agent's markup makes no element; a computer that stops is shown as it was; one forgotten leaves nothing.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-memory.mjs
+import "../test-own-home.mjs";
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

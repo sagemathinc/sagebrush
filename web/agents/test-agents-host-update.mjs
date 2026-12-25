@@ -10,6 +10,7 @@
 // - Hosts that can't be updated from here, one too old to say, and one that says anything at all.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-update.mjs
 //   SHOTS=<folder>: pictures of each state, in a light and a dark browser
+import "../test-own-home.mjs";
 import { createHash, generateKeyPairSync } from "node:crypto";
 import { spawn } from "node:child_process";
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";

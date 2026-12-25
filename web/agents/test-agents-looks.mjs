@@ -2,6 +2,7 @@
 // How the Agents page's next UI looks where a plain desktop doesn't show it, against the assembled host with stand-ins
 // for its agents: the dialog that asks whether to pair, forced colors (a contrast theme), and buttons for a finger.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-looks.mjs
+import "../test-own-home.mjs";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

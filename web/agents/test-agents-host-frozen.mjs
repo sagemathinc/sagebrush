@@ -7,6 +7,7 @@
 // again runs once, in its order, guidance in the turn it was for; what's taken back in one tab is so in all; and a host from before all this is sent nothing again by
 // itself, and says it can't take a message back.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-frozen.mjs
+import "../test-own-home.mjs";
 import { spawn } from "node:child_process";
 import { connect as dialTcp, createServer } from "node:net";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
