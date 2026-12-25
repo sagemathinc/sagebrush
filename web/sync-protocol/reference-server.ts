@@ -155,7 +155,6 @@ export class ReferenceServer {
   private plainTaken = false;
   private sealedHold: Promise<void> | null = null;
   private refuseSealedAt: { dseq: number; code: string } | null = null;
-  private sealedFirst = false;
   /** The force-reload floors and the release registry (n -> core sha); none by default, so every build may write. */
   private floors: Floors = { reload: 0, compat: 0, served: 0 };
   private registry = new Map<number, string>();
@@ -236,8 +235,6 @@ export class ReferenceServer {
     setSealedCap: (n: number) => { this.sealedCap = n; },
     /** The next sealed op at `dseq` (any device) refused with `code`, once, as a server's per-op check would. */
     refuseSealed: (dseq: number, code: string) => { this.refuseSealedAt = { dseq, code }; },
-    /** Ops of the first signed form (no `after`) taken, as before each op named the one it follows. */
-    sealedFirst: (on: boolean) => { this.sealedFirst = on; },
     holdSealed: (): (() => void) => {
       let release!: () => void;
       this.sealedHold = new Promise<void>((r) => (release = r));
@@ -690,7 +687,6 @@ export class ReferenceServer {
       } catch {
         continue;
       }
-      if (op.after === undefined && !this.sealedFirst) throw new SyncError("conflict", "sealed in a form no longer taken: seal again", { reason: "stale_head", head: now, next_dseq: next0 });
       const key = chain.signers.get(op.signer);
       const msg = await sealedOpMessage({ after: op.after, account: chain.account, syncGeneration: gen, chainGeneration: op.chainGen, head: op.head, device, dseq: op.dseq, env: op.env, adds: op.adds, releases: op.releases, signer: op.signer });
       if (!key || !(await core.verifyStrict(key, msg, core.unb64(op.sig, 64)))) {
@@ -728,7 +724,7 @@ export class ReferenceServer {
       if (dseq > next) throw new SyncError("order", "a gap in this device's ops", { next_dseq: next });
       try {
         const op = checkSealedOp(raw);
-        if (op.after !== undefined && op.after !== last) {
+        if (op.after !== last) {
           out.push({ dseq, undecided: true });
           ended = true;
           continue;
@@ -742,7 +738,7 @@ export class ReferenceServer {
         for (const r of op.releases) if (indexRefs.get(`${r.address}:${r.add}`) !== null) throw new SyncError("invalid", "a release of an index reference that isn't live", { address: r.address, add: r.add });
         const h = envHash.get(at);
         if (h === undefined) throw new SyncError("invalid", "op: not checked before its decision");
-        const row: IndexOp = { seq: ++seq, device, dseq, size: op.env.length, env: toB64(op.env), head: op.head, chain_gen: op.chainGen, adds: op.adds, releases: op.releases, signer: op.signer, sig: op.sig, ...(op.after === undefined ? {} : { after: op.after }) };
+        const row: IndexOp = { seq: ++seq, device, dseq, size: op.env.length, env: toB64(op.env), head: op.head, chain_gen: op.chainGen, adds: op.adds, releases: op.releases, signer: op.signer, sig: op.sig, after: op.after };
         rows.push(row);
         last = h;
         for (const x of op.adds) {

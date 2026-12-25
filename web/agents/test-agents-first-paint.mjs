@@ -7,6 +7,7 @@
 // made by somebody else draws text at most. Without one: grey bars, "Loading…" after 2 s, and a way on when the script
 // doesn't come.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-first-paint.mjs
+import "../own-home.mjs";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -173,7 +174,7 @@ try {
 
   // ---- an agent in this browser: the header says it from the first frame, never a demo or a choice to make
   {
-    await seed(A, CHATS, { ...WIDE, "sb-ui": "next", "lp-proto": "1", "lp-linux-origin": "http://localhost:1", "lp-agent": "claude" });
+    await seed(A, CHATS, { ...WIDE, "sb-ui": "next", "lp-linux-origin": "http://localhost:1", "lp-agent": "claude" });
     const DEMO = /scripted demo|Choose an agent|Claude or Codex/, there = `/in your browser/.test(document.querySelector("#who").innerText)`;
     const f1 = await reload(A, { path: URL_("gamma") }); await A.until(there, 5000); await sleep(300);
     const all = await A.ev("window.__frames"), bad = all.find((f) => DEMO.test(f.words));
