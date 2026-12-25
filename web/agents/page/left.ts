@@ -12,8 +12,12 @@ const early = (e: PageTransitionEvent) => { if (e.persisted) over = true; };
 const earlyBack = (e: PageTransitionEvent) => { if (e.persisted) loadAfresh(); };
 addEventListener("pagehide", early);
 addEventListener("pageshow", earlyBack);
+/** Whether page.ts runs yet. Till then a module's listeners may be called while another module, with the chats say, isn't
+ *  there: what needs one waits (page/linux-may.ts), or has nothing to do yet. */
+export let ran = false;
 /** page.ts runs: its own listeners from here on. */
 export function started() {
+  ran = true;
   removeEventListener("pagehide", early);
   removeEventListener("pageshow", earlyBack);
 }
