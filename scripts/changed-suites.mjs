@@ -9,8 +9,8 @@
 //
 // GROUND says what each target needs beyond that job's own setup (the built site served on port 8765): the installs
 // and the build its own job makes first.  A target that isn't in it isn't run here: the checks job's (every pull
-// request runs it), the long tier's, the hosted service's, and the few whose job is no browser's (LEFT_OUT, each
-// with its reason).
+// request runs it), the long tier's, the hosted service's, those a workflow runs by a step of its own ("ci: inline"), and
+// the few whose job is no browser's (LEFT_OUT, each with its reason).
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -18,7 +18,8 @@ import { join } from "node:path";
 const SITE = [["scripts/ci-npm-ci.sh", "web/site"], ["scripts/ci-npm-ci.sh", "web/test-workers"]];
 const BOARD = [["bash", "-c", "cd packages/sagebrush-board && bun build.mjs"]];
 const TERMINAL = { build: { SAGEBRUSH_TERMINAL: "1" } };
-// (target: {before: commands, build: the environment of a build of the site made for it, env: its suites'})
+// (target: {before: commands, build: the environment of a build of the site made for it, env: its suites', as its own
+//  job's step has it: a header's own value wins})
 // In this order: what runs on the site as the job built it first, then those with builds of their own.  web-sync.4 is
 // the last, as in its own job: one of its suites builds web/dist without web/site.
 const GROUND = {
@@ -54,6 +55,8 @@ const GROUND = {
   "web-artifacts.2": { build: { SAGEBRUSH_AGENTS: "1", SAGEBRUSH_LATEX_PREVIEW: "test" } },
   "web-sync.4": { before: SITE },
 };
+// (the web-browser job's groups run in google-chrome, where a suite may default to the image's chromium)
+for (const [t, g] of Object.entries(GROUND)) if (t.startsWith("web-browser/")) GROUND[t] = { ...g, env: { CHROME: "google-chrome", ...g.env } };
 export const TARGETS = Object.keys(GROUND);
 const HOSTED = "the hosted service's: its site is prepared by that service's own code, which this file may not name";
 export const LEFT_OUT = {
@@ -68,6 +71,7 @@ export const LEFT_OUT = {
   // (its preparation is a program of the hosted service's own tree, which has another license: a file here may not name it,
   // scripts/check-no-server-imports.mjs)
   "web-sync.10": HOSTED, "web-sync.11": HOSTED, "web-sync.12": HOSTED, "web-sync.13": HOSTED,
+  inline: "a workflow runs it by a step of its own, with what that step prepares (another browser, a server, a build)",
   "interrupt-matrix": "a job of its own, by the clock: nothing may run beside it",
 };
 export const ran = (target) => Object.hasOwn(GROUND, target);
@@ -90,10 +94,11 @@ export function changedRuns(files, headers, root = ".") {
     .flatMap((f) => headers(f, readFileSync(join(root, f), "utf8"))).filter((h) => h.kind === "run" && ran(h.target));
 }
 
-// The label the queue puts on a pull request once its reviews are complete: that run has every node-tests shard.  Only
-// that run (and a repeat of it): a push after it is a new head, whose reviews aren't.
+// The label the queue puts on a pull request once its reviews are complete: the run that it starts (and a repeat of that
+// run) has every node-tests shard.  No other run has: a push after it is a new head, whose reviews aren't complete, and
+// another label or a reopening is no reason to run them all again.
 export const REVIEWED = "reviews-complete";
-export const reviewed = (labels, action) => labels.includes(REVIEWED) && action !== "synchronize";
+export const reviewed = (labels, event) => labels.includes(REVIEWED) && event?.action === "labeled" && event.label?.name === REVIEWED;
 
 export function payload(env = process.env) {
   try { return JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, "utf8")); } catch { return {}; }
@@ -117,7 +122,7 @@ export function changedForJob(headers, env = process.env) {
 }
 
 // Each target's runs on its own ground, `run(runs, target)` its runner; every target is tried, the first failure's code is
-// the answer.
+// the answer, unless the job is cancelled.
 export async function runChanged(runs, run, exec = (argv, env) => spawnSync(argv[0], argv.slice(1), { stdio: "inherit", env: { ...process.env, ...env } }).status ?? 1) {
   if (runs.length === 0) { console.error("web-tests: this pull request changes no suite that is run here"); return 1; }
   const done = new Set();
@@ -138,8 +143,10 @@ export async function runChanged(runs, run, exec = (argv, env) => spawnSync(argv
       done.add(argv.join(" "));
       if (argv[1] === "web/build.ts") built = want;
     }
-    if (!rc) rc = await run(its.map((r) => ({ ...r, env: [...r.env, ...Object.entries(env).map(([k, v]) => `${k}=${v}`)] })), target);
+    if (!rc) rc = await run(its.map((r) => ({ ...r, env: [...Object.entries(env).map(([k, v]) => `${k}=${v}`), ...r.env] })), target);
     code ||= rc;
+    // (cancelled: SIGTERM's code or SIGINT's, and nothing more is started)
+    if (rc === 143 || rc === 130) return rc;
   }
   return code;
 }

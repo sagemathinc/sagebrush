@@ -697,7 +697,7 @@ outputs.node_tests_shards = JSON.stringify(prFast && !matches(RILL_SHARD_PATHS) 
 // alone let #7659 and #11098 board trains untested against the shard-3 tests they broke (the queue's 17:30Z analysis,
 // Dec 14 2026; the coordinator's ruling).  A mapping or weights file that can't be read selects every shard, never fewer)
 // (and all of them in the run that the label reviews-complete starts: its reviews are done and a train is next)
-if (prFast && reviewed(labels, process.env.CI_PR_ACTION ?? payload().action)) outputs.node_tests_shards = JSON.stringify(allShards);
+if (prFast && reviewed(labels, payload())) outputs.node_tests_shards = JSON.stringify(allShards);
 else if (prFast && !matches(RILL_SHARD_PATHS)) {
   let extra;
   try { extra = pathShards(files); } catch { extra = allShards; }

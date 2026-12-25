@@ -31,7 +31,8 @@ test("every target a suite names is run for a pull request that changes the suit
   const cwd = process.cwd();
   process.chdir(root);
   try {
-    const targets = new Set<string>(suites().flatMap((f: string) => headers(f, readFileSync(f, "utf8"))).filter((h: any) => h.kind === "run").map((h: any) => h.target));
+    const all = suites().flatMap((f: string) => headers(f, readFileSync(f, "utf8"))), targets = new Set<string>(all.filter((h: any) => h.kind === "run").map((h: any) => h.target));
+    if (all.some((h: any) => h.kind === "inline")) targets.add("inline");
     for (const t of targets) assert.ok(ran(t) !== !!leftOut(t), `${t}: exactly one of GROUND and LEFT_OUT (scripts/changed-suites.mjs)`);
     for (const t of TARGETS) assert.ok(targets.has(t), `${t}: no suite names it`);
     for (const t of Object.keys(LEFT_OUT)) assert.ok([...targets].some((x) => x === t || x.split(/[./]/)[0] === t), `${t}: no suite names it`);
@@ -43,31 +44,42 @@ test("a fast pull request that changes a browser suite has the web-runner job, a
     const o = classify([f]);
     assert.deepEqual([o.pr_fast, o.web_runner, o.web, o.full, o.web_matrix], ["true", "true", "false", "false", "[]"], f);
   }
-  // (a source alone, a suite every pull request runs, one that is gone)
-  for (const f of ["web/agents/page.ts", "host/test/test-load.mjs", "web/agents/test-agents-gone.mjs"]) assert.equal(classify([f]).web_runner, "false", f);
+  // (a source alone, a suite every pull request runs, one that is gone, one a workflow's own step runs)
+  for (const f of ["web/agents/page.ts", "host/test/test-load.mjs", "web/agents/test-agents-gone.mjs", "web/share/test-runner-engines.mjs"]) assert.equal(classify([f]).web_runner, "false", f);
   assert.equal(classify(["web/agents/page.ts", "web/agents/test-agents-smoke.mjs"], { CI_PR_FAST_FILE: join(dir, "none"), CI_PR_LIGHT: "false" }).full, "true", "without the switch: as before");
 });
 
 test("reviews-complete: every node-tests shard, in the run the label starts and not after a push", () => {
   const all = "[1,2,3,4,5,6,7,8]", some = classify(["README.md"]).node_tests_shards;
   assert.notEqual(some, all);
-  const at = (action: string, label = "reviews-complete") => { writeFileSync(event, JSON.stringify({ action })); return classify(["README.md"], { CI_PR_LABELS: label }).node_tests_shards; };
-  assert.equal(at("labeled"), all);
-  assert.equal(at("labeled", "other"), some);
-  assert.equal(at("synchronize"), some);
+  const at = (action: string, label = "", labels = "reviews-complete") => { writeFileSync(event, JSON.stringify({ action, ...(label ? { label: { name: label } } : {}) })); return classify(["README.md"], { CI_PR_LABELS: labels }).node_tests_shards; };
+  assert.equal(at("labeled", "reviews-complete"), all);
+  assert.equal(at("labeled", "reviews-complete", "other,reviews-complete"), all);
+  // (the label there already, and the run begun by something else)
+  for (const [action, label] of [["labeled", "other"], ["unlabeled", "other"], ["synchronize"], ["reopened"], ["ready_for_review"]]) assert.equal(at(action, label), some, `${action} ${label ?? ""}`);
+  assert.equal(at("labeled", "other", "other"), some);
 });
 
 test("in the job: the merge's own changes, the changed runs alone, each target's builds before it", async () => {
   const { runChanged } = await load("changed-suites.mjs");
   const run = (target: string, file: string) => ({ kind: "run", target, file, env: [], args: [] });
   const said: string[] = [];
-  const go = (runs: any[], fail = "") => { said.length = 0; return runChanged(runs, async (its: any[], t: string) => { said.push(`${t}: ${its.map((r) => r.file).join(" ")}`); return t === fail ? 3 : 0; }, (argv: string[], env: Record<string, string>) => { said.push([...Object.entries(env).map(([k, v]) => `${k}=${v}`), ...argv].join(" ")); return 0; }); };
+  const go = (runs: any[], fail = "", code = 3) => { said.length = 0; return runChanged(runs, async (its: any[], t: string) => { said.push(`${t}: ${its.map((r) => r.file).join(" ")}`); return t === fail ? code : 0; }, (argv: string[], env: Record<string, string>) => { said.push([...Object.entries(env).map(([k, v]) => `${k}=${v}`), ...argv].join(" ")); return 0; }); };
   assert.equal(await go([run("web-artifacts.1", "c"), run("web-sync.2", "b"), run("web-runner", "a"), run("web-sync.1", "d"), run("web-artifacts.1", "e")]), 0);
   assert.deepEqual(said, ["web-runner: a", "scripts/ci-npm-ci.sh web/site", "scripts/ci-npm-ci.sh web/test-workers", "web-sync.1: d", "web-sync.2: b", "SAGEBRUSH_AGENTS=1 bun web/build.ts", "web-artifacts.1: c e"]);
   // (one that fails doesn't keep the others from running)
   assert.equal(await go([run("web-runner", "a"), run("web-sync-ops", "b")], "web-runner"), 3);
   assert.deepEqual(said, ["web-runner: a", "web-sync-ops: b"]);
   assert.equal(await go([]), 1);
+  // (cancelled in one: nothing more is started)
+  for (const code of [143, 130]) {
+    assert.equal(await go([run("web-runner", "a"), run("web-sync.1", "b"), run("web-artifacts.1", "c")], "web-runner", code), code);
+    assert.deepEqual(said, ["web-runner: a"]);
+  }
+  // (the browser and the settings of its own job's step; a header's own value wins)
+  const envs: Record<string, any> = {};
+  await runChanged([{ ...run("web-browser/preload", "a"), env: ["PORT=1"] }, { ...run("web-browser/board-a", "b"), env: ["CHROME=chromium"] }, run("web-runner", "c")], async (its: any[], t: string) => { envs[t] = Object.fromEntries(its[0].env.map((e: string) => e.split("="))); return 0; }, () => 0);
+  assert.deepEqual(envs, { "web-browser/preload": { CHROME: "google-chrome", PORT: "1" }, "web-browser/board-a": { CHROME: "chromium", BOARD_PAINT_GATE: "0" }, "web-runner": {} });
 });
 
 test("in the job: a shallow checkout of the merge finds what the pull request changes, and only a fast one", () => {
