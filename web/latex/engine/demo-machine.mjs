@@ -1268,7 +1268,7 @@ export class Machine extends CoreMachine {
     //  outlives the group (natbib.mjs natSet). One given again in the same group, or after its group ended with none still open
     //  given since (which may have read what it left), counts where it is last, so the list doesn't grow with the source; an argument past 1,000 characters is cut)
     for (const nm in NAT_SET) P.prim("sb@" + nm, function () {
-      const o = nm === "bibpunct" ? this.readOptRaw() : null, g = nm !== "setcitestyle", a = Array.from({ length: NAT_SET[nm] }, () => { const t = this.readArgShortRaw(); return g ? t : ungroup(t); }), bp = nm === "bibpunct", s = a.map((t) => { const r = bp ? this.toks2str(t) : ""; return (bp && !r.includes("@") ? r : this.toks2str(this.expanded(t))).slice(0, 1000); }), x = bp ? this.toks2str(a[3]).slice(0, 1000) : s[0];   // (expanded; \bibpunct's where it is used, natNow, unless a name has an @)
+      const o = nm === "bibpunct" ? this.readOptRaw() : null, a = Array.from({ length: NAT_SET[nm] }, () => ungroup(this.readArgShortRaw())), g = nm !== "setcitestyle", bp = nm === "bibpunct", s = a.map((t) => { const r = bp ? this.toks2str(t) : ""; return (bp && !r.includes("@") ? r : this.toks2str(this.expanded(t))).slice(0, 1000); }), x = bp ? this.toks2str(a[3]).slice(0, 1000) : s[0];   // (expanded; \bibpunct's where it is used, natNow, unless a name has an @)
       if (bp) s[3] = x;
       let v;   // (the mode it sets, undefined for none; null for a \citestyle natbib doesn't know, which changes nothing)
       if (nm === "bibpunct") v = /^[ns]$/.test(x);
@@ -1471,14 +1471,14 @@ export class Machine extends CoreMachine {
       const noteOf = (ts) => { if (!ts || !ts.length) return ts; this.pushList([mkChar(CAT.BGROUP, 123), ...ts, mkChar(CAT.EGROUP, 125)]); return this.readGroupExpanded(); };
       pre = noteOf(pre); opt = noteOf(opt);
       // (natbib's \citep* and \citet*: every author, the long form of an author-year label (marked all), still linked)
-      const full = nm === "citefullauthor", cap = NAT_CAP.includes(nm), as = al ? key.split(",").filter((k) => k.trim()) : null;
-      this.mark({ k: "ref", cmd: full ? "citeauthor" : cap ? nm.toLowerCase() : nm, key, ...(cap ? { cap: true } : {}), ...(as ? { as: as.length } : {}), opt: opt ? this.toks2str(opt) : null, ...(ns ? { ns } : {}), ...(pre ? { pre: this.toks2str(pre) } : {}), ...(star && !CITES.has(nm) ? { star: true } : {}), ...(full || (star && CITES.has(nm)) ? { all: true } : {}) });
+      const full = nm === "citefullauthor", cap = NAT_CAP.includes(nm), lz = al && key.includes("\\"), as = al ? (lz ? JSON.parse(this.getS("sb:cals") || "[]") : key.split(",").filter((k) => k.trim())) : null;   // (lz: a picture's loop variable in the key: every alias, for the renderer to choose from)
+      this.mark({ k: "ref", cmd: full ? "citeauthor" : cap ? nm.toLowerCase() : nm, key, ...(cap ? { cap: true } : {}), ...(as ? { as: as.length } : {}), ...(lz ? { al: as } : {}), opt: opt ? this.toks2str(opt) : null, ...(ns ? { ns } : {}), ...(pre ? { pre: this.toks2str(pre) } : {}), ...(star && !CITES.has(nm) ? { star: true } : {}), ...(full || (star && CITES.has(nm)) ? { all: true } : {}) });
       // (each key's alias after it, a group, expanded and typeset as text is: render.mjs aliases)
       if (as) this.pushList(as.flatMap((k) => [mkChar(CAT.BGROUP, 123), ...(this.getS("sb:cal:" + k.trim())?.data ?? this.str2toks("(alias?)")), mkChar(CAT.EGROUP, 125)]));
     });
     // (\defcitealias{key}{Paper~I}: what \citetalias and \citepalias print for it; the key's macros expanded)
     const aliasKey = (m) => m.toks2str(m.expanded(m.readArgRaw())).trim();
-    P.prim("sb@defcitealias", function () { const key = aliasKey(this); this.setS("sb:cal:" + key, meaning("data", { data: this.readArgRaw() })); });
+    P.prim("sb@defcitealias", function () { const key = aliasKey(this); this.setS("sb:cal:" + key, meaning("data", { data: this.readArgRaw() })); this.setS("sb:cals", JSON.stringify([...JSON.parse(this.getS("sb:cals") || "[]").filter((k) => k !== key), key].slice(-64))); });
     // (natbib's \citetext{see \citealp{k}}: its text between the citations' brackets, each a citation without a key)
     P.prim("sb@citetext", function () {
       const a = this.readArgRaw(); this.citeBracket(0); this.pushList([...a, this.csTok("sb@citetextend")]);

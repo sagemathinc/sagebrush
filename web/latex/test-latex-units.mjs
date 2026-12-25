@@ -3920,6 +3920,8 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     check("natbib-more-no-link-in-a-link", /<a\b/.test(nest) && !/<a\b[^>]*>(?:(?!<\/a>)[\s\S])*<a\b/.test(nest), nest.slice(0, 200));
     // (the first letter, after a digit too; longnamesfirst's long list once, an alias's own)
     check("natbib-more-capital-after-a-digit", N("\\usepackage{natbib}\n\\begin{document}\n\\Citet{g}, \\citet{g}.\n\\begin{thebibliography}{1}\n\\bibitem[3d Group(2001)]{g} J.\n\\end{thebibliography}\n\\end{document}\n").replace(/<!--.*?-->/g, "").replace(/&nbsp;|\u00a0/g, " ").startsWith("3D Group (2001), 3d Group (2001)."), null);
+    check("natbib-more-capital-after-punctuation", N("\\usepackage{natbib}\n\\begin{document}\n\\Citet{g}, \\Citet{h}.\n\\begin{thebibliography}{1}\n\\bibitem[\"van Li\"(2001)]{g} J.\n\\bibitem[~van Li(2001)]{h} J.\n\\end{thebibliography}\n\\end{document}\n").replace(/<!--.*?-->/g, "").replace(/&nbsp;|\u00a0/g, " ").replace(/&quot;/g, '"').startsWith('"Van Li" (2001), Van Li (2001).'), null);
+    check("natbib-more-raised-alias-in-revtex-unbracketed", /<sup>(?:<a[^>]*>)?One(?:<\/a>)?<\/sup> \(p\.(?:\u00a0|&nbsp;)5\)/.test(new Engine().update("\\documentclass{revtex4-2}\n\\defcitealias{k}{One}\\setcitestyle{super,square}\n\\begin{document}\n\\citepalias[see][p.~5]{k}\n" + AB + "\\end{document}\n", { cold: true }).chunks.join("")), null);
     const big = new Engine().update("\\documentclass{article}\n\\usepackage{natbib}\n\\begin{document}\n\\defcitealias{k}{" + "ab ".repeat(300) + "}\\citetalias{" + "k,".repeat(8000) + "k}\n" + AB + "\\end{document}\n", { cold: true }).chunks.join("").length;
     check("natbib-more-alias-bounded", big < 2e7, big);
     // (the classes that load natbib themselves, and settings in the document: each line pdflatex's, spaces aside)
@@ -3953,6 +3955,9 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
         ["mode-in-braces-in-the-preamble", "[numbers]{natbib}\\setcitestyle{{authoryear}}", "\\citep{c}", "[Doe, 2001a]"],
         ["number-mode-in-braces", "{natbib}", "\\setcitestyle{{numbers}}\\citeyear{c}\\citep{c}", "2001(3)"],
         ["mode-inside-another-items-braces", "[authoryear]{natbib}", "\\setcitestyle{notesep={,numbers}}\\citep{c}, \\setcitestyle{round,{numbers,square}}\\citep{c}", "(Doe, 2001a), (Doe, 2001a)"],
+        ["numbers-in-braces-with-others", "{natbib}", "\\setcitestyle{{round},{numbers}}\\citeyear{c}\\citep{c}", "2001(3)"],
+        ["punctuation-in-math", "{natbib}", "\\bibpunct{\\(|\\)}{$!$}{;}{a}{:}{,}\\defcitealias{b}{Two}$\\mbox{\\citepalias{b}}$, $\\mbox{\\citep{b}}$", "\\mbox {\\text{$|$Two$!$}}, \\mbox {\\text{$|$Bob: 2001$!$}}"],
+        ["punctuation-in-math-raised", "{natbib}", "\\setcitestyle{super,open={$|$},close={$!$},citesep={$+$}}$\\mbox{\\citep{a,b}}$", "\\mbox {\\text{$^{|1+2!}$}}"],
         ["settings-all-in-braces", "[numbers]{natbib}", "\\setcitestyle{{authoryear,round}}\\citep{c}", "(Doe, 2001a)"],
         ["alias-key-twice", "{natbib}", "\\newcounter{p}\\defcitealias{a}{\\stepcounter{p}P\\arabic{p}}\\citepalias{a,a}, \\citetalias{a,z,a}", "(P1; P2), P3; ?; P4"],
         ["alias-keys-from-macros", "{natbib}", "\\newcommand{\\mykey}{a}\\defcitealias{\\mykey}{P}\\citetalias{a}, \\citetalias{\\mykey}", "P, P"],

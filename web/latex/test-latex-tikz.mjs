@@ -704,6 +704,8 @@ section("references", () => {
     for (const [n, b, want] of [
       ["parenthesized", String.raw`\node {Q \citepalias[see][p. 2]{a} Z};`, "Q(seePaperI,p.2)Z"], ["alone", String.raw`\node {Q \citetalias{a} Z};`, "QPaperIZ"], ["two", String.raw`\node {Q \citepalias{a,b} Z};`, "Q(PaperI;P2)Z"],
       ["style", String.raw`\tikzset{l/.style={label=above:{\citetalias{b}}}}\node[l] {A};`, "AP2"], ["capital", String.raw`\node {Q \Citet{b} Z};`, "QDeBob(2001)Z"],
+      ["loop", String.raw`\foreach \i/\k in {1/a,2/b,3/c} \node at (\i,0) {\citetalias{\k}};`, "PaperIP2?"], ["loop-undefined", String.raw`\defcitealias{a}{}\foreach \i/\k in {1/b,2/a} \node at (\i,0) {[\citetalias{\k}]};`, "[P2][]"],
+      ["loop-in-a-style", String.raw`\tikzset{l/.style={label=above:{\citepalias[p. \i]{\k}}}}\foreach \i/\k in {1/a,2/b} \node[l] at (\i,0) {};`, "(PaperI,p.1)(P2,p.2)"],
     ]) { const g = pic(b); check("references-alias-" + n, g === want, g); }
   }
   // (a plot's variable a style declares is the plot's in a loop too)

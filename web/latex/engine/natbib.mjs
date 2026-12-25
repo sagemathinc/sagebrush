@@ -25,7 +25,7 @@ const items = (s) => { const out = [""]; let d = 0; for (const m of s.matchAll(/
 const NAMED = new Set(["citealt", "citealp", "onlinecite"]), REV = new Set(["onlinecite", "textcite"]), TEXT = new Set(["citet", "citealt", "textcite"]);
 // (\Citet and the rest: the author's first letter a capital, "De la Cruz et al. (2001)", only in author-year citations, as
 //  pdflatex sets them)
-const capital = (on, h) => (on ? h.replace(/^[^\p{L}<&]*\p{Ll}/u, (c) => c.toUpperCase()) : h);
+const capital = (on, h) => (on ? h.replace(/^((?:&#?\w+;|[^\p{L}<&])*)(\p{Ll})/u, (_, a, c) => a + c.toUpperCase()) : h);
 // (the title's fields: set where \maketitle prints them, in its order)
 const FIELDS = ["title", "subtitle", "author", "institute", "date"], ELS = [...FIELDS, "address", "affiliation"];   // (elsarticle prints the addresses after the authors)
 
@@ -143,10 +143,10 @@ class Natbib {
     const p = this.labelHtml(s, true); if (!/\$|\\(?:textbf|textit|emph)/.test(s)) return p;
     // (one character for each different text, however often it is set; past the last of them, as plain text)
     let n = this.natKeys.get(s);
-    if (n === undefined) { if ((n = this.natOwn.length) >= 0xFFFE) return p; this.natKeys.set(s, n); this.natOwn.push([p.trim(), this.labelHtml(s, false).trim()]); }
+    if (n === undefined) { if ((n = this.natOwn.length) >= 0xFFFE) return p; this.natKeys.set(s, n); this.natOwn.push([p.trim(), this.labelHtml(s, false).trim(), TAG_MARK + s.trim() + TAG_MARK]); }
     const [, a, z] = /^(\s*)[^]*?(\s*)$/.exec(s.replace(/[{}]/g, "").replace(/~/g, "\u00a0")); return a + String.fromCodePoint(POWN + n) + z;
   }
-  natPunct(s, plain) { return (plain ? s : esc(s)).replace(/[\u{F0000}-\u{FFFFD}]/gu, (c) => this.natOwn[c.codePointAt(0) - POWN]?.[plain ? 0 : 1] ?? c); }
+  natPunct(s, plain) { return (plain ? s : esc(s)).replace(/[\u{F0000}-\u{FFFFD}]/gu, (c) => this.natOwn[c.codePointAt(0) - POWN]?.[plain === "tex" ? 2 : plain ? 0 : 1] ?? c); }
   // (the note after, its separator before it)
   postNote(r, plain) { return r.opt ? this.natPunct(this.nat.note, plain) + this.noteHtml(r.opt, plain) : ""; }
   // (a \bibitem's natbib label, its parts as HTML; null if it isn't natbib's. keys: the code items (\sage) of each part,
@@ -212,11 +212,11 @@ class Natbib {
   //  note after last, "Ann see¹, p. 7"; "," between under comma or numbers; brackets only if asked for, raised too. In
   //  math ("tex") the raised part is TeX's own, between TAG_MARKs, as a \tag's)
   natSup(r, plain) {
-    const yy = this.natPunct(this.nat.yy, plain), supSep = this.natPunct(this.nat.supSep, plain), supBr = NAMED.has(r.cmd) || (this.nat.noted && !TEXT.has(r.cmd)) ? "" : this.nat.supBr, found = this.natFound(r);
+    const yy = this.natPunct(this.nat.yy, !!plain), supSep = this.natPunct(this.nat.supSep, plain), supBr = NAMED.has(r.cmd) || (this.nat.noted && !TEXT.has(r.cmd)) ? "" : this.nat.supBr, found = this.natFound(r);
     const up = (h) => this.raised(h, plain);
     const link = (b) => (plain ? htmlPlain(b.lab) : '<a href="#' + b.id + '">' + b.lab + "</a>");
-    const [bo, bc] = supBr ? [...supBr].map((c) => this.natPunct(c, plain)) : ["", ""], pre = this.preNote(r, plain);
-    if (!TEXT.has(r.cmd)) { const n = up(bo + this.natNums(found, link, plain).join(supSep) + bc), t = r.opt ? this.noteHtml(r.opt, plain) : ""; return this.nat.noted ? n + (t && " (" + t + ")") : pre + n + (t && " " + t); }
+    const [bo, bc] = supBr ? [...supBr].map((c) => this.natPunct(c, !!plain)) : ["", ""], pre = this.preNote(r, plain);
+    if (!TEXT.has(r.cmd)) { const n = up(bo + this.natNums(found, link, plain).join(this.natPunct(this.nat.supSep, !!plain)) + bc), t = r.opt ? this.noteHtml(r.opt, plain) : ""; return this.nat.noted ? n + (t && " (" + t + ")") : pre + n + (t && " " + t); }
     const groups = this.natGroups(r, found);
     return this.natJoin(r, groups.map((g, n, gs) => {
       const note = n === gs.length - 1 ? this.postNote(r, plain) : "";
@@ -242,15 +242,15 @@ class Natbib {
     // (\defcitealias's texts, "(alias?)" for a key without one: \citetalias's one as \citeauthor's, \citepalias's as
     //  \citep's, raised under super)
     if (r.as) {
-      const { sup, ay, sep, supSep } = this.nat, E = (s) => this.natPunct(s, plain);
+      const { sup, ay, sep, supSep, noted } = this.nat, raise = sup && r.cmd === "citepalias", E = (s) => this.natPunct(s, raise ? !!plain : plain);
       // (a citation inside an alias, resolved in its place)
       const inner = (h) => h.replace(/\u0001R(\d+)\u0002/g, (_, k) => this.resolveRef(this.refs[k], false));
-      const ts = this.natFound(r).map(({ k, n, b }) => { if (!b) return this.citeMiss(k, plain); const [t, ks] = r.html?.[n] ?? ["", []], h = inner(t); for (const x of ks) this.sageSeen(x); return plain ? htmlPlain(h) : /<a\b/.test(h) ? h : '<a href="#' + b.id + '">' + h + "</a>"; }).join(E(!sup ? sep : r.cmd === "citetalias" ? spaced(supSep) : supSep));
+      const ts = this.natFound(r).map(({ k, n, b }) => { if (!b) return this.citeMiss(k, plain); const [t, ks] = r.html?.[r.al ? r.al.indexOf(k) : n] ?? ["(alias?)", []], h = inner(t); for (const x of ks) this.sageSeen(x); return plain ? htmlPlain(h) : /<a\b/.test(h) ? h : '<a href="#' + b.id + '">' + h + "</a>"; }).join(E(!sup ? sep : raise ? supSep : spaced(supSep)));
       if (r.cmd === "citetalias") return ts + (ay ? this.postNote(r, plain) : "");
-      const [bo, bc] = [...(sup ? this.nat.supBr : this.nat.br)].map(E), t = (bo ?? "") + (sup ? "" : this.preNote(r, plain)) + ts + (sup ? "" : this.postNote(r, plain)) + (bc ?? "");
+      const [bo, bc] = [...(!sup ? this.nat.br : noted ? "" : this.nat.supBr)].map(E), t = (bo ?? "") + (sup ? "" : this.preNote(r, plain)) + ts + (sup ? "" : this.postNote(r, plain)) + (bc ?? "");
       if (!sup) return t;
       // (REVTeX's raised citation has no note before it, and the one after it in parentheses)
-      const up = this.raised(t, plain), nt = r.opt ? this.noteHtml(r.opt, plain) : ""; return this.nat.noted ? up + (nt && " (" + nt + ")") : this.preNote(r, plain) + up + (nt && " " + nt);
+      const up = this.raised(t, plain), nt = r.opt ? this.noteHtml(r.opt, plain) : ""; return noted ? up + (nt && " (" + nt + ")") : this.preNote(r, plain) + up + (nt && " " + nt);
     }
     const { sup, ay, lnf, br } = this.nat, first = new Set(lnf ? r.first || [] : []), txt = (h) => (plain ? htmlPlain(h) : h);
     const parts = this.natFound(r).map(({ k, b }) => {
