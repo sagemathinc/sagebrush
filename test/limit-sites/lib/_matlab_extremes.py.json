@@ -49,6 +49,11 @@
   "owner": "matlab",
   "reason": "refuses nothing: the bound that tells whether a running integer sum or product can saturate; not a limit"
  },
+ "lib/_matlab_extremes.py :: moving_prod :: again = again | (n[np.minimum(i + kf, L - 1) + 1] > n[np.maximum(i - kb, 0)]) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the first and last element of each window; not a limit"
+ },
  "lib/_matlab_extremes.py :: moving_prod :: size = lambda t: np.maximum(_exponent(t.real), _exponent(t.imag)) if np.iscomplexobj(t) else _exponent(t) #0": {
   "class": "none",
   "owner": "matlab",

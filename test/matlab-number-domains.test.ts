@@ -167,6 +167,10 @@ test("complex fill values of the moving statistics and fillmissing", () => {
     "isequal(movprod([1 2 Inf 4 5], 3, 'Endpoints', 1i), [2i Inf Inf Inf 20i])",
     "isequal(movprod([1 2 Inf 4 5], 3, 'Endpoints', complex(Inf, 2)), [complex(Inf, 4) Inf Inf Inf complex(Inf, 40)])",
     // (the fill values' power alone past the range; more of them than 2^53)
+    // (parts far apart: neither is lost)
+    "isequal(movprod([complex(2^600, 2^-500) 2 3], [1 0], 'Endpoints', 1i), [complex(-2^-500, 2^600) complex(2^601, 2^-499) 6]) && isequal(movprod(complex(2^600, 2^-500), [0 0], 'Endpoints', 1i), complex(2^600, 2^-500))",
+    "isequal(movprod([complex(2^530, 2^-530) 1 1 1 5], [2 0], 'Endpoints', 1i), [-complex(2^530, 2^-530) complex(-2^-530, 2^530) complex(2^530, 2^-530) 1 5])",
+    "isequal(movprod([2^600*1i 2^600 3], [1 0], 'Endpoints', 1), [2^600*1i complex(0, Inf) 3*2^600]) && isequal(movprod([1i 2], [1 0], 'Endpoints', complex(2^-500, 2^600)), [complex(-2^600, 2^-500) 2i])",
     "movprod(0, 3, 'Endpoints', 1e200i) == 0 && near(movprod(1e-200, 3, 'Endpoints', 1e200i)/1e200, -1, 1e-15) && isequal(movprod([1 1], [1e16 0], 'Endpoints', 1i), [1 -1i])",
     "isequal(movprod([1i 2 3], [1 0], 'Endpoints', 2i), [-2 2i 6]) && isequaln(movprod([1 NaN 3], 3, 'Endpoints', 2i), [NaN NaN NaN]) && isequal(movprod([2^600 2^600 2^-600], 5, 'Endpoints', 2^-400*1i), [-1 -1 -1]*2^-200)",
     "isnan(movvar(NaN, 3, 'omitnan', 'Endpoints', complex(0, Inf))) && isnan(movstd(NaN, 3, 'omitnan', 'Endpoints', Inf)) && movvar(NaN, 3, 'omitnan', 'Endpoints', 2i) == 0",

@@ -1,6 +1,6 @@
 """Integer sums and products that saturate at each step, and complex quotients and whole powers at the ends of the double
 range: loaded on first use, an integer class's sum(..., 'native'), prod(..., 'native'), cumsum or cumprod, a complex
-division that may have lost a part of an element, or sec and csc of a complex number."""
+division that may have lost a part of an element, sec and csc of a complex number, or movprod with a complex fill value."""
 
 import math as _math
 
@@ -181,6 +181,31 @@ def whole_power(z, n):
     return complex(_narrow(re_), _narrow(im))
 
 
+def _wide_windows(col, rows, kb, kf):
+    """the product of col[i-kb .. i+kf], as a pair of (m, e), for each i of the ascending rows: the products of the
+    window's elements from each one to `mid`, and one of those after it, so about three products an element"""
+    out, front, back, s, mid, e = [], [], None, 0, 0, 0
+    for i in rows:
+        a, b = max(i - kb, 0), min(i + kf + 1, len(col))
+        if a >= e:
+            front, back, s, mid, e = [], None, a, a, a
+        while e < b:
+            z = complex(col[e])
+            z = _wide(z.real), _wide(z.imag)
+            back, e = z if back is None else _wide_times(back, z), e + 1
+        if a >= mid:
+            front, p = [], None
+            for x in reversed(col[a:e]):
+                z = complex(x)
+                z = _wide(z.real), _wide(z.imag)
+                p = z if p is None else _wide_times(z, p)
+                front.append(p)
+            front.reverse()
+            s, mid, back = a, e, None
+        out.append(front[a - s] if back is None else _wide_times(front[a - s], back))
+    return out
+
+
 def moving_prod(A, kb, kf, omit, v):
     """the product of each window [i-kb, i+kf] down axis 0 of A, a finite complex v standing for each position outside the
     data: mantissas and exponents apart, so that only the product itself can pass the range"""
@@ -208,10 +233,11 @@ def moving_prod(A, kb, kf, omit, v):
             if k:
                 counts.setdefault(k, []).append(i)
         w, f = np.tile([1.0, 0.0], (L, 1)), np.zeros((L, 2))
-        v, p, last = (_wide(v.real), _wide(v.imag)), None, 0
+        v, p, last, powers = (_wide(v.real), _wide(v.imag)), None, 0, {}
         for k in sorted(counts):
             step = _wide_power(v, k - last)
             p, last = step if p is None else _wide_times(p, step), k
+            powers[k] = p
             for h, (m, x) in enumerate(p):
                 b = m.bit_length()
                 w[counts[k], h], f[counts[k], h] = _narrow((m, -b)), float(max(min(x + b, 10 ** 15), -10 ** 15)) if m else -1e15
@@ -222,6 +248,19 @@ def moving_prod(A, kb, kf, omit, v):
             top = np.max(f, axis=1, keepdims=True)
             c, d = (_scaled(w[:, h:h + 1], f[:, h:h + 1] - top) for h in (0, 1))
             re_, im = _scaled(P.real * c - P.imag * d, E + top), _scaled(P.real * d + P.imag * c, E + top)
+            # (one scale for both parts: a window with a part that this may have lost is done again in integers)
+            apart = lambda t, u: (t > -9999) & (u > -9999) & (np.abs(t - u) > 500)
+            odd = apart(_exponent(A.real), _exponent(A.imag))
+            again = np.isnan(re_) | np.isnan(im) | apart(_exponent(P.real), _exponent(P.imag)) | np.reshape((w[:, 0] != 0) & (w[:, 1] != 0) & (np.abs(f[:, 0] - f[:, 1]) > 500), (L, 1))
+            if np.any(odd):
+                n = np.concatenate([np.zeros((1, A.shape[1])), np.cumsum(odd, axis=0)])
+                i = np.arange(L)
+                again = again | (n[np.minimum(i + kf, L - 1) + 1] > n[np.maximum(i - kb, 0)])
+            for j in np.nonzero(np.any(again, axis=0))[0].tolist():
+                rows = np.nonzero(again[:, j])[0].tolist()
+                for i, z in zip(rows, _wide_windows(A[:, j].tolist(), rows, kb, kf)):
+                    k = max(kb - i, 0) + max(kf - (L - 1 - i), 0)
+                    re_[i, j], im[i, j] = map(_narrow, _wide_times(z, powers[k]) if k else z)
         else:
             re_, im = part(P, 0), np.where(np.isnan(P), 0.0, part(P, 1))
     if not omit:
