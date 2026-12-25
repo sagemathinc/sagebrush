@@ -7,9 +7,11 @@ import { type Contract, joinStructural, plain, refuse } from "./infer";
 
 export const PY_INT = scalar("int", "py"), PY_FLOAT = scalar("f64", "py"), PY_BOOL = scalar("bool", "py");
 export const NP_INT = scalar("i64", "np"), NP_FLOAT = scalar("f64", "np"), NP_BOOL = scalar("bool", "np");
+export const NP_F32 = scalar("f32", "np"), NP_I32 = scalar("i32", "np");
 
 const isNum = (t: ScalarTy) => t.rep !== "bool";
-const isFloat = (t: ScalarTy) => t.rep === "f64";
+export const isFloat = (t: ScalarTy) => t.rep === "f64" || t.rep === "f32";
+export const INDEX = ["int", "i64", "i32"];
 const isNp = (t: ScalarTy) => t.box === "np";
 const count = (n: number) => (n === 1 ? "one index" : `${n} indices`);
 const SIGN: Record<string, string> = { add: "+", sub: "-", mul: "*", div: "/", fdiv: "//", mod: "%", pow: "**", band: "&", bor: "|", bxor: "^", shl: "<<", shr: ">>" };
@@ -34,7 +36,7 @@ function lift2(a: Ty, b: Ty, what: string, f: (a: ScalarTy, b: ScalarTy) => Ty):
 
 // (the scalars this contract models: Python's int, float and bool, NumPy's int64, float64 and bool_; any other
 //  (np.float32, np.uint64, ...) promotes by rules not modelled here, so it is refused: Codex review of #6544)
-const MODELLED = new Set(["int:py", "f64:py", "bool:py", "i64:np", "f64:np", "bool:np"]);
+const MODELLED = new Set(["int:py", "f64:py", "bool:py", "i64:np", "f64:np", "bool:np", "f32:np", "i32:np"]);
 const modelled = (t: ScalarTy): ScalarTy => (MODELLED.has(`${t.rep}:${t.box}`) && !t.na ? t : refuse(`${plain(t)} is not supported`));
 // (a NumPy function given Python scalars (np.add(1, 2)) sees NumPy scalars: np.int64, np.float64, np.bool_)
 const asNp = (t: ScalarTy): ScalarTy => (isNp(t) ? t : t.rep === "int" ? NP_INT : t.rep === "f64" ? NP_FLOAT : NP_BOOL);
@@ -46,14 +48,17 @@ export function arith(op: string, a: ScalarTy, b: ScalarTy, flavor?: string): Sc
   const np = isNp(a) || isNp(b);
   // (an np type with a bool: the prototype's refusal, kept)
   if (np && (!isNum(a) || !isNum(b))) return refuse(`the operator ${sign(op)} of ${plain(a)} and ${plain(b)} is not supported`);
-  if (op === "div") return np ? NP_FLOAT : PY_FLOAT;
+  // (Python's numbers take the type of the NumPy one beside them; an integer type and a float32 meet in float64)
+  const types = [a, b].filter(isNp), float = isFloat(a) || isFloat(b), single = np && types.every(t => t.rep === "f32");
+  if (single && (op === "fdiv" || op === "mod")) return refuse(`the operator ${sign(op)} of a float32 is not supported`);
+  if (op === "div") return single ? NP_F32 : np ? NP_FLOAT : PY_FLOAT;
   if (["band", "bor", "bxor", "shl", "shr"].includes(op)) {
     // (Python's bools are ints: True & False is False, a bool, 3 & True is 1, an int; True << 1 is 2)
     if (!np && a.rep !== "f64" && b.rep !== "f64") return a.rep === "bool" && b.rep === "bool" && op !== "shl" && op !== "shr" ? PY_BOOL : PY_INT;
     return refuse(`the operator ${sign(op)} of ${plain(a)} and ${plain(b)} is not supported`);
   }
-  const float = isFloat(a) || isFloat(b);
-  return np ? (float ? NP_FLOAT : NP_INT) : float ? PY_FLOAT : PY_INT;
+  if (np && !float && types.every(t => t.rep === "i32")) return NP_I32;
+  return single ? NP_F32 : np ? (float ? NP_FLOAT : NP_INT) : float ? PY_FLOAT : PY_INT;
 }
 
 // (the intrinsics `math` names, with their arities)
@@ -120,7 +125,7 @@ export const PYTHON: Contract = {
         const rounding = fn === "floor" || fn === "ceil" || fn === "trunc";
         // (np.floor, np.ceil and np.trunc of an integer are that integer type (NumPy 2.5); of a bool, refused)
         if (np && rounding) {
-          return lift1(args[0], fn, (a) => (a.rep === "bool" ? refuse(`np.${fn} of a bool`) : isFloat(a) ? NP_FLOAT : NP_INT));
+          return lift1(args[0], fn, (a) => (a.rep === "bool" ? refuse(`np.${fn} of a bool`) : a.rep === "f32" || a.rep === "i32" ? a : isFloat(a) ? NP_FLOAT : NP_INT));
         }
         if (!(np && rounding) && !QUIET.has(fn)) needsGuard(inst, `${np ? "np" : "math"}.${fn}`);
         if (["isnan", "isinf", "isfinite"].includes(fn)) return np ? NP_BOOL : PY_BOOL;
@@ -141,14 +146,14 @@ export const PYTHON: Contract = {
         if (a.k !== "arr") return refuse(`${plain(a)} can't be indexed here`);
         if (args.length - 1 !== a.rank) return refuse(`${count(args.length - 1)} into ${plain(a)}: the result is a row, which is not supported here`);
         // (an index is an int: a bool index (a[True]) adds an axis, an array result not modelled: Codex review of #6544)
-        for (const t of args.slice(1)) for (const m of membersOf(t, "an index")) if (m.rep !== "int" && m.rep !== "i64") return refuse(`${plain(m)} is used as an index`);
+        for (const t of args.slice(1)) for (const m of membersOf(t, "an index")) if (!INDEX.includes(m.rep)) return refuse(`${plain(m)} is used as an index`);
         return a.el;
       }
       case "store": {
         const a = args[0];
         if (a.k !== "arr") return refuse(`it assigns to an item of ${plain(a)}`);
         if (args.length - 2 !== a.rank) return refuse(`it assigns to a whole row or part of an array (${count(args.length - 2)} into ${plain(a)}): only single elements can be assigned`);
-        for (const t of args.slice(1, -1)) for (const m of membersOf(t, "an index")) if (m.rep !== "int" && m.rep !== "i64") return refuse(`${plain(m)} is used as an index`);
+        for (const t of args.slice(1, -1)) for (const m of membersOf(t, "an index")) if (!INDEX.includes(m.rep)) return refuse(`${plain(m)} is used as an index`);
         return { k: "none" };
       }
       case "shape": {
@@ -169,11 +174,11 @@ export const PYTHON: Contract = {
       case "reduce": {
         const a = args[0];
         if (a.k !== "arr") return refuse(`np.${String(inst.imm)} of ${plain(a)} is not supported`);
-        // (phase 1's arrays: float64, int64, bool; a float32 mean is float32 in NumPy, not modelled)
-        if (!["f64", "i64", "bool"].includes(a.el.rep)) return refuse(`reducing an array of ${a.el.rep}`);
+        if (!["f64", "i64", "bool", "f32", "i32"].includes(a.el.rep)) return refuse(`reducing an array of ${a.el.rep}`);
+        if (a.el.rep === "f32") return inst.imm === "median" ? refuse("np.median of a float32 array is not supported") : a.el;
         if (inst.imm === "mean" || inst.imm === "median") return NP_FLOAT;
         // (sum and prod of bools count: np.int64)
-        if ((inst.imm === "sum" || inst.imm === "prod") && a.el.rep === "bool") return NP_INT;
+        if ((inst.imm === "sum" || inst.imm === "prod") && (a.el.rep === "bool" || a.el.rep === "i32")) return NP_INT;
         return a.el;
       }
       case "tuple": return tuple(args);
