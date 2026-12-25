@@ -47,6 +47,7 @@
   nav.side #side-files .sec-b > * { flex: 1; min-height: 0; }
   nav.side #side-files .fh > b { display: none; } /* (the section is headed Files already) */
   .thread { border: 0; background: none; text-align: left; padding: 7px 9px; border-radius: 7px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; }
+  .thread .tname { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .thread:hover { background: #e8e5db; }
   .thread.on { background: #e2ded2; font-weight: 550; }
   #threads .trow { display: flex; align-items: center; border-radius: 7px; }
@@ -168,9 +169,9 @@
   .tmenu button.danger { color: #b3261e; }
   #host-clones { max-width: 760px; margin: 0 auto; max-height: 50vh; overflow-y: auto; } .clq input { accent-color: var(--accent2); }
   .clq { margin: 0 0 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: 14px; overflow-wrap: anywhere; } .clq p { margin: 0 0 4px; } .clq .clq-ask { font-weight: 600; } .clq .clq-why { white-space: pre-line; max-height: 6em; overflow-y: auto; } .clq .clq-facts, .clq summary, .clq dt, .clq-tick small { color: var(--muted); font-size: 13px; }
-  .clq-tick { display: flex; gap: 8px; align-items: baseline; margin: 6px 0; } .clq-tick small { display: block; font-size: 12px; } .clq-note:not(:empty) { color: var(--bad); font-size: 13px; }
-  .clq summary { cursor: pointer; width: max-content; } .clq dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 6px 0; font-size: 13px; } .clq dd { margin: 0; white-space: pre-line; }
-  .clq-row { display: flex; gap: 8px; justify-content: flex-end; } .clq-row button { font: inherit; font-size: 13px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; padding: 5px 14px; cursor: pointer; } .clq-row button.primary { background: var(--accent2); border-color: var(--accent2); color: #fff; }
+  .clq-tick { display: flex; gap: 8px; align-items: baseline; margin: 6px 0; } .clq-tick small { display: block; font-size: 12px; } .clq-tick small, .clq .clq-facts, .clq dd { white-space: pre-wrap; } .clq-note:not(:empty) { color: var(--bad); font-size: 13px; }
+  .clq summary { cursor: pointer; width: max-content; } .clq dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 6px 0; font-size: 13px; } .clq dd { margin: 0; }
+  .clq-row button:disabled { opacity: .5; } .clq-row { display: flex; gap: 8px; justify-content: flex-end; } .clq-row button { font: inherit; font-size: 13px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; padding: 5px 14px; cursor: pointer; } .clq-row button.primary { background: var(--accent2); border-color: var(--accent2); color: #fff; }
   .thread .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-left: auto; flex: none; animation: pulse 1.2s infinite; }
   nav.side .foot { font-size: 12px; color: var(--muted); padding: 6px; }
   nav.side .sbver { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; padding-top: 0; user-select: all; }
@@ -407,6 +408,7 @@
   .composer { max-width: 760px; margin: 0 auto; border: 1px solid #d5d1c4; background: var(--card); border-radius: 14px; box-shadow: 0 1px 6px #0000000d; padding: 8px 10px 8px 12px; }
   .composer:focus-within { border-color: #b5b0a0; }
   #editor { max-height: 40vh; overflow-y: auto; min-height: 28px; }
+  #editor > .mb { min-height: 28px; } /* (a press under one line of text is in it too) */
   .composer { position: relative; }
   /* (the grip on its top edge: page/composer-size.ts) */
   #composer-grip { position: absolute; left: 50%; top: -6px; width: 96px; margin-left: -48px; height: 13px; cursor: row-resize; touch-action: none; z-index: 2; }
@@ -622,6 +624,13 @@
   #toast .toast-x { background: none; border: 0; color: inherit; opacity: .7; cursor: pointer; margin-left: 8px; font-size: 12px; } #toast .toast-x:hover { opacity: 1; }
   #toast .toast-act { margin-left: 12px; border: 0; background: none; color: #9cc3ff; font: inherit; font-weight: 650; cursor: pointer; padding: 0; }
   #toast button { pointer-events: auto; }
+  /* (where closed files' text is: names as they are, each space of them, whole on a phone too) */
+  #kept-said { position: fixed; bottom: 132px; left: 50%; transform: translateX(-50%); width: max-content; max-width: min(640px, calc(100vw - 24px)); max-height: 40vh; overflow: auto; box-sizing: border-box; background: var(--ink); color: #fff; padding: 6px 34px 6px 14px; border-radius: 8px; font-size: 13px; z-index: 30; }
+  #kept-said[hidden] { display: none; }
+  #kept-said .kept-line { padding: 2px 0; }
+  #kept-said .kept-line span { white-space: pre-wrap; overflow-wrap: anywhere; }
+  #kept-said .toast-x { position: absolute; top: 6px; right: 8px; border: 0; background: none; color: inherit; opacity: .7; cursor: pointer; font-size: 12px; }
+  #kept-said .toast-act { margin-left: 12px; border: 0; background: none; color: #9cc3ff; font: inherit; font-weight: 650; cursor: pointer; padding: 0; }
 
   /* (closed, it's out of the window, and hidden once it has slid there: nothing in it takes the keyboard or is read out.
      So what shows in it on hover says inherit, never visible; only a dialog opened from it is seen on its own) */
@@ -886,6 +895,11 @@
   /* (the file shown beside the chat: its row marked, as VS Code marks the open editor's) */
   .ft-row.shown { background: rgba(74,107,73,.10); } .ft-row.shown .ft-name { font-weight: 600; } .ft-row.shown.sel { background: rgba(26,115,232,.14); }
   /* (the tree's messages, near the Files panel, with Undo) */
+  /* (Files' notice at its top: My files' files only in this browser (page/files.ts myFilesNotice); the prototype's) */
+  .ft-notice { margin: 6px 6px 2px; padding: 8px 10px; border: 1px solid #e8d38a; background: #fff8e1; border-radius: 8px; font-size: 12.5px; line-height: 1.35; }
+  .ft-notice-acts { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+  .ft-notice button { font: inherit; font-size: 12.5px; padding: 3px 9px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg, #fff); cursor: pointer; }
+  .ft-notice button.primary { background: var(--accent2, #1a73e8); border-color: var(--accent2, #1a73e8); color: #fff; } .ft-notice button:disabled { opacity: .5; cursor: default; }
   /* (a place's Trash, over the page) */
   .ft-trash.host-dlg { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; }
   .ft-trash .host-box { background: var(--bg, #fff); border-radius: 14px; padding: 20px 22px; box-shadow: 0 12px 40px rgba(0,0,0,.25); max-height: 88vh; overflow: auto; }

@@ -131,6 +131,9 @@ export const why = (r: Reply) => r.error?.message ?? (r.closed ? `the host's con
 
 export class HostChats {
   chats: ChatSummary[] = [];
+  /** the number of the last chat.list asked for, and of the one `chats` is from */
+  private listAsked = 0;
+  private listGot = 0;
   /** the host's Claude models by exact ID, for the menu ([] from a host that doesn't list them: its chat.models then) */
   claudeModels: ClaudeModel[] = [];
   /** what may be chosen for each agent there (none from a host that has no modes, or for an agent without) */
@@ -163,8 +166,11 @@ export class HostChats {
 
   /** The host's list, asked again. */
   async refresh(): Promise<string | null> {
-    const r = await this.client.call("chat.list", {});
+    const n = ++this.listAsked, r = await this.client.call("chat.list", {});
     if (!r.result) return why(r);
+    // (one asked for after this has answered already: this is older, and would take a chat made since out of the list)
+    if (n < this.listGot) return null;
+    this.listGot = n;
     this.chats = ((r.result as { chats?: ChatSummary[] }).chats ?? []);
     const cm = (r.result as { claudeModels?: unknown }).claudeModels;
     if (Array.isArray(cm)) this.claudeModels = cm.filter((x): x is ClaudeModel => !!x && typeof x.id === "string" && typeof x.label === "string");
@@ -563,7 +569,8 @@ export class HostChats {
 
   /** A turn whose agent's program couldn't be installed, tried again. (false: it was already, or there's nothing to.) */
   async retry(conversation: string, turn: string): Promise<boolean | { failed: string }> { const r = await this.client.call("chat.retry", { conversation, turn }), x = r.result as { retried?: unknown } | undefined; return x ? x.retried === true : { failed: why(r) }; }
-  async interrupt(conversation: string): Promise<string | null> { const r = await this.client.call("chat.interrupt", { conversation }); return r.result ? null : why(r); }
+  /** Stop. `turn`: the one the person saw running as they pressed (a later one goes on); none: whatever runs. */
+  async interrupt(conversation: string, turn?: string): Promise<string | null> { const r = await this.client.call("chat.interrupt", { conversation, ...(turn ? { turn } : {}) }); return r.result ? null : why(r); }
 
   /** What a conversation's agent may do is being changed: nothing is sent there till `kept` says it is (null), and one
    *  message is given back when it isn't, `said` or not: it would run under what the person had just changed. */

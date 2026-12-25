@@ -36,6 +36,7 @@ import { accountHash } from "../sync-protocol/protocol";
 import { detectOldSync, OLD_SYNC_REASON, UNREADABLE_REASON, type OldSync } from "./sync-old";
 import { BLOCKED_LINE, resetSyncHere, type SyncBlocked } from "./sync-reset";
 import { e2eStart, CONTENT_SEALED, UNREADABLE as E2E_UNREADABLE, type E2EStart } from "./sync-e2e";
+import { readMyFiles, MY_FILES_REASON } from "./my-files-bind";
 
 /** The owner's options: the client's, and how it decides whether sync runs end to end (sync-e2e.ts; tests give theirs). */
 export type OwnerOptions = ClientOptions & { e2eStart?: () => Promise<E2EStart> };
@@ -284,7 +285,10 @@ export class SyncOwner {
 
   /** A lifecycle change made here (after its durable write): every tab told, this one reconciled. */
   nudge(kind: LifeKind) {
-    try { this.lifeCh?.postMessage({ kind }); } catch {}
+    // (a page whose owner was never started, or is suspended, has no channel open: one for this message)
+    const ch = this.lifeCh ?? (typeof BroadcastChannel === "function" ? new BroadcastChannel("sagebrush-sync-life:" + this.w.ws.name) : null);
+    try { ch?.postMessage({ kind }); } catch {}
+    if (ch !== this.lifeCh) ch?.close();
     if (kind !== "on") this.limit = null;
     void this.reconcile();
   }
@@ -295,6 +299,8 @@ export class SyncOwner {
   e2eKeys(): NonNullable<ClientOptions["e2e"]>["keys"] | null {
     return this.started?.keys ?? this.opts.e2e?.keys ?? null;
   }
+  /** What makes and opens documents' keys, of the same module as `e2eKeys` (doc-keys.ts DocCek). */
+  docCek() { return this.started?.docCek ?? this.opts.e2e?.docCek; }
   // (the sealing module and key provider of the client started sealed, kept from its start; null for a plain one)
   private started: NonNullable<ClientOptions["e2e"]> | null = null;
   /** (sync 2c-3, DEV's switch: web/workspace/doc-sync-switch.ts) notebooks' contents on this page's connection:
@@ -435,6 +441,20 @@ export class SyncOwner {
       this.limit = null;
       this.holder = null;
       this.own = { state: "off", used: true, reason: old.unreadable ? UNREADABLE_REASON : OLD_SYNC_REASON };
+      this.changed();
+      return;
+    }
+    // (this browser's files are an account's My files copy (my-files-bind.ts): My files' own sync carries them, so this
+    //  one runs no client here, in any tab, whatever the lease says; one sync owns these files, never two. A record
+    //  that can't be read counts as bound: off, never both)
+    const mine = await readMyFiles(this.w).catch(() => "unreadable" as const);
+    if (mine !== null) {
+      if (this.client) await this.stopClient();
+      this.life = null;
+      this.limit = null;
+      this.holder = null;
+      this.clearRetry();
+      this.own = { state: "off", ...(d ? { used: true } : {}), reason: MY_FILES_REASON };
       this.changed();
       return;
     }

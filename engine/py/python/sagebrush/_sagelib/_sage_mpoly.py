@@ -1046,6 +1046,9 @@ def _ring_kind(R):
     return None
 
 
+_ALGEBRAIC = ("_AlgebraicField", "_AlgebraicRealField")
+
+
 def _base_coerces(S, B):
     """Whether the ring S coerces into the base ring B: True or False where
     that is known (ZZ into every ring; QQ into the fields of characteristic
@@ -1063,7 +1066,7 @@ def _base_coerces(S, B):
         return False
     char0 = ("QQ", "nf", "real", "complex")
     if ks == "QQ":
-        if kb in char0 or type(B).__name__ in ("_AlgebraicField", "_AlgebraicRealField"):
+        if kb in char0 or type(B).__name__ in _ALGEBRAIC:
             return True
         if kb in ("mod", "ff"):
             return False
@@ -1087,6 +1090,12 @@ def _base_coerces(S, B):
         return False
     if _nested(B):
         return _nested_base(B, S) == B
+    # (AA and QQbar know their maps, and the other fields theirs from them; real and complex fields each other's)
+    ts, tb = type(S).__name__, type(B).__name__
+    if (ts, tb) == _ALGEBRAIC:
+        return False
+    if tb in _ALGEBRAIC and ts != "_SymbolicRing" or kb is not None and (ts in _ALGEBRAIC or ks in ("real", "complex")):
+        return bool(B.has_coerce_map_from(S))
     raise NotImplementedError("whether %s coerces into %s is not known in sagebrush yet" % (S, B))
 
 
@@ -1128,7 +1137,7 @@ def _coerces_into(S, R):
         # (itself perhaps polynomial) takes S
         if _nested(B):
             return _base_coerces(S, B)
-        if _ring_kind(B) is None:
+        if _ring_kind(B) is None and type(B).__name__ not in _ALGEBRAIC:
             raise NotImplementedError("whether %s coerces into %s is not known in sagebrush yet" % (S, R))
         return False
     return _base_coerces(S.base_ring(), B)
@@ -3936,7 +3945,7 @@ def _exponent(R, n):
             n = n._num
         if isinstance(n, MPolynomial) and n.is_constant():
             n = n._ring._dom._out(n.constant_coefficient())
-        if _ring_kind(_sa().parent(n)) == "complex":
+        if _ring_kind(_sa().parent(n)) == "complex" or type(n).__name__ == "FractionFieldElement":
             raise TypeError("%s is neither an integer nor a rational" % (n,))
         try:
             return int(n if _ring_kind(_sa().parent(n)) in ("mod", "ff") else _sa().ZZ(n)), 1
