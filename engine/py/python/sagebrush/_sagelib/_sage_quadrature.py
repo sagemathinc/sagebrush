@@ -595,7 +595,7 @@ def _break_points(f, a, b, points):
     return sorted({c for c in cuts if a < c < b}), mass
 
 
-def _confirmed(f, a, b, value, points, known=()):
+def _confirmed(f, a, b, value, points, known=(), slow=lambda: False):
     """value, the integral of f from a to b by one adaptive rule, or a better
     one where a second computation shows that the rule missed a peak or lost
     digits at a singular endpoint.
@@ -604,47 +604,48 @@ def _confirmed(f, a, b, value, points, known=()):
     the points known, where the parts of the first rule met: what that rule
     saw, this one sees too, with at least as many samples. It replaces value
     only when its own error estimate is small. When it cannot tell, value
-    stands.
+    stands. slow() tells whether samples have shown to be slow and noisy: then
+    it stops at the digits it needs.
     """
     try:
         cuts, mass = _break_points(f, a, b, points)
         known = {p for p in known if a < p < b}
-        found = _on_parts(f, [a] + sorted(known.union(cuts)) + [b], value)
-        if found is None or found[1] > 1e-9 * abs(found[0]):
+        found = _on_parts(f, [a] + sorted(known.union(cuts)) + [b], value, 1e-10 if slow() else 1e-12)
+        if found is None or found[1] > (1e-7 if slow() else 1e-9) * abs(found[0]):
             # The first rule crowds its parts at a singularity, down to where
             # f is all rounding error. The extrapolation needs none of those,
             # and _break_points samples closely there.
             width = 1e-3 * (b - a if math.isfinite(b - a) else 1.0)
             crowded = [p for p in (a, b, *points) if math.isfinite(p)]
             known = {p for p in known if all(abs(p - q) > width for q in crowded)}
-            found = _on_parts(f, [a] + sorted(known.union(cuts)) + [b], value)
+            found = _on_parts(f, [a] + sorted(known.union(cuts)) + [b], value, 1e-10 if slow() else 1e-12)
     except (ArithmeticError, ValueError):
         return value
     if found is None:
         return value
     second, error = found
-    if abs(value - second) <= error + 1e-13 * max(abs(second), mass) or error > 1e-9 * abs(second):
+    if abs(value - second) <= error + 1e-13 * max(abs(second), mass) or error > (1e-7 if slow() else 1e-9) * abs(second):
         return value
     return second
 
 
-def _on_parts(f, ends, value):
+def _on_parts(f, ends, value, goal=1e-12):
     """(integral, error estimate) of f as a sum over the parts between
     consecutive ends, for an integral near value. None when a part has no
     value or the sum takes too many samples."""
-    small = 1e-13 * max(abs(value), 1e-300)
+    small = 0.1 * goal * max(abs(value), 1e-300)
     parts, error, count = [], 0.0, 0
     for lo, hi in zip(ends, ends[1:]):
         # (an unbounded part is as wide as its end is far: the tail of
         # 1/x^2 past 2^20 is all within t < 1e-6 otherwise)
         if math.isinf(lo):
             scale = max(abs(hi), 1.0)
-            part = _adaptive(lambda t: scale * f(hi - scale * (1 - t) / t) / t / t, 0.0, 1.0, small, 1e-12, 60, _GK15, True)
+            part = _adaptive(lambda t: scale * f(hi - scale * (1 - t) / t) / t / t, 0.0, 1.0, small, goal, 60, _GK15, True)
         elif math.isinf(hi):
             scale = max(abs(lo), 1.0)
-            part = _adaptive(lambda t: scale * f(lo + scale * (1 - t) / t) / t / t, 0.0, 1.0, small, 1e-12, 60, _GK15, True)
+            part = _adaptive(lambda t: scale * f(lo + scale * (1 - t) / t) / t / t, 0.0, 1.0, small, goal, 60, _GK15, True)
         else:
-            part = _adaptive(f, lo, hi, small, 1e-12, 60, _GK61, True)
+            part = _adaptive(f, lo, hi, small, goal, 60, _GK61, True)
         parts.append(part[0])
         error += part[1]
         count += part[2]

@@ -10574,7 +10574,7 @@ def _held_quadrature(f, x, a, b, exact=False):
             # A singular point at 0 or in the middle is an endpoint of each part, never a sample.
             v = _in_parts(g, a, b, points)
         overflow = "overflow" in notes
-        v = _confirmed(g, a, b, v, _special_points(f, x), ends)
+        v = _confirmed(g, a, b, v, _special_points(f, x), ends, lambda: "watched" in notes)
         if overflow and abs(v) < 1e-6:
             raise ValueError("numerical integration did not converge")  # (or a peak that no sample met)
         if "rough" in notes:
@@ -10686,8 +10686,11 @@ def _held_sample(f, names, fast, notes):
         """The doubles' value v at t, or the value c within 2^r where v isn't: notes receive the bound."""
         counted(c, r, 30000)
         notes.setdefault("skipped", 0)
-        notes.setdefault("rough", {})[t] = 2.0 ** r, abs(c) <= 2.0 ** r
-        return v if abs(c - v) <= 2.0 ** r else c
+        far = 2.0 ** r
+        if abs(v) <= far and abs(c) <= 16 * far:
+            v, far = 0.0, far + abs(c)  # (both are mostly noise, for which a quadrature would subdivide)
+        notes.setdefault("rough", {})[t] = far, abs(c) <= far
+        return v if abs(c - v) <= far else c
 
     def tried(t):
         nonlocal misses
@@ -10719,6 +10722,7 @@ def _held_sample(f, names, fast, notes):
 
     def absorbed(t, v):
         nonlocal wide
+        notes["watched"] = True
         if notes["exact"]:
             # (first: it is faster than the bound, and has no noise that a quadrature would subdivide for)
             w = tried(t)
