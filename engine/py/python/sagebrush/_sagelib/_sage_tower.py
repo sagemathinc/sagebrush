@@ -4,12 +4,12 @@ arithmetic. Conversion, polynomial gcd and factorization can use a flat ring.
 """
 import re as _re
 import operator
+from _parents import FactorizationOrder as _FactorizationOrder
 
 import _sage_frac as _frac
 import _sage_mpoly as _multi
 import _sage_poly as _poly
 import _parents
-from _parents import FactorizationOrder as _FactorizationOrder
 from _sage_rpoly import _admit
 
 
@@ -112,8 +112,9 @@ class _TowerRing(_poly.PolynomialRing_):
                     # (as Sage: any other ring's polynomial gives its
                     # coefficients, whatever its variable)
                     k = self._inner.base_ring()
-                    if k.characteristic() == 0 and x.base_ring().characteristic():
-                        return self([_poly.ZZ(c) for c in x.list()])
+                    if k.characteristic() == 0 and x.base_ring().characteristic() and type(k).__name__ not in _multi._ALGEBRAIC:
+                        # (an element of GF(49) in the prime field by its residue)
+                        return self([_poly.ZZ(c._c[0] if type(c).__name__ == "FiniteFieldElement" and not any(c._c[1:]) else c) for c in x.list()])
                     return self([c if hasattr(c, "variable_name") else k(c) for c in x.list()])
         return _TowerPolynomial(self, [B(x)])
 
@@ -384,6 +385,8 @@ class _TowerPolynomial:
     def __eq__(self, other):
         if _several(other):
             return NotImplemented if hasattr(other, "nrows") else False
+        if isinstance(other, (str, bytes)):
+            return False  # (no number, though the ring reads '2')
         if self._ring._symbolic and isinstance(other, _multi.MFraction):
             return _multi._frac_more()._symbolic_compared(other, self, True)
         try:

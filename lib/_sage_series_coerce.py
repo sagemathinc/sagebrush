@@ -11,6 +11,7 @@ QQ, and x times the y of QQ['y'] was x^2.
 import cmath
 from math import gcd, isqrt, lcm
 
+import _parents
 import _sage_series as _s
 
 _POLY_RINGS = ("PolynomialRing_", "MPolynomialRing_", "PolynomialRing_ff_", "PolynomialRing_nf_", "PolynomialRingInexact")
@@ -371,7 +372,7 @@ def target(R, o):
              _laurent_common_ring(B, P._base) if laurent else _laurent_common_ring(P._base, B))
         laurent = laurent or P._laurent
     else:
-        P = _s._inexact_parent(o) or o.parent()
+        P = _s._inexact_parent(o) or _parents.parent_of(o)
         N = P._R if _is_fraction_field(P) else P
         if not _is_poly_ring(N) and type(N).__name__ != "PolynomialRing_padic_":
             if _is_poly_ring(B):
@@ -434,7 +435,7 @@ def scalar_kind(o, B):
     P = _s._inexact_parent(o)
     if P is None:
         try:
-            P = o.parent()
+            P = _parents.parent_of(o)
         except Exception:
             return None
     k = None if P is B else _kind(P)
@@ -491,7 +492,7 @@ def equal(f, o):
             return lifted == o
         g = o if isinstance(o, _s.Series) else None
         if (g is not None and _s._number_field(g._R._base) and embeds(f._R._base)
-                or type(o).__name__ == "NumberFieldElement" and o.parent() is not f._R._base and embeds(f._R._base)):
+                or type(o).__name__ == "NumberFieldElement" and o._K is not f._R._base and embeds(f._R._base)):
             h = f._coerce(o)
             return None if h is None else f == h
     except TypeError:
@@ -505,10 +506,75 @@ def equal(f, o):
     return None
 
 
+def _descent(B, laurent):
+    """(the ring of numbers below the series over B, whether an interval that overlaps a number is equal to it,
+    whether a zero is never equal to an interval but 0): Sage compares the coefficients of a Laurent series by != and
+    those of a power series, or of a polynomial in several variables, by ==."""
+    strict, multi = not laurent, False
+    loose = laurent
+    while _kind(B) is None and B is not _s._sa().SR and type(B).__name__ != "RealIntervalField_":
+        t = type(B).__name__
+        if t == "QuotientRing_":
+            return None, False, False
+        if isinstance(B, _s.SeriesRing_):
+            strict = strict or not B._laurent
+            loose = not strict
+        elif t == "MPolynomialRing_":
+            loose, multi = False, True
+        A = B.ring() if _is_fraction_field(B) else B.base_ring()
+        if A is B:
+            break
+        B = A
+    return B, loose and B is not _s._sa().SR, multi
+
+
+def _constant_number(c, strict):
+    """The number that c is, for a coefficient c of a series: a number, or a constant polynomial, series or fraction;
+    None for another.  strict: below a power series, where an uncertain coefficient is equal to nothing."""
+    t = type(c).__name__
+    if t == "Expression":
+        return c
+    if t in ("FractionFieldElement", "MFraction"):
+        n, d = _constant_number(c.numerator(), strict), _constant_number(c.denominator(), strict)
+        return None if n is None or d is None else n / d
+    if isinstance(c, _s.Series):
+        return _constant_term(c, strict)
+    if callable(getattr(c, "constant_coefficient", None)) and callable(getattr(c, "degree", None)):
+        return _constant_number(c.constant_coefficient(), strict) if c.degree() <= 0 else None
+    return c
+
+
+def _constant_term(f, strict):
+    """The number that the series f is, up to its precision, or None."""
+    strict = strict or not f._R._laurent
+    interval = type(f._R._base).__name__ == "RealIntervalField_"
+    r = 0
+    for k, c in enumerate(f._c, f._v):
+        if f._prec is not None and k >= f._prec:
+            break
+        series = isinstance(c, _s.Series)
+        nested = series and isinstance(c._R._base, _s.SeriesRing_)
+        known = not series or c._prec is None
+        if strict and f._prec is None and not known and not (nested and not c._R._base._laurent):
+            return None  # (1 + O(u^3) as a coefficient of a power series known exactly)
+        if (k or not interval) and not (c != 0 if interval and not strict else not _s._vanishes(c)):
+            if series and known and _constant_term(c, strict) is None:
+                return None  # (O(u^2)*w, a power series in w known exactly)
+            continue
+        n = _constant_number(_s._out(c), strict) if series or not k else None
+        if series and c._R._laurent and not strict and (k or f._prec is not None) and type(n).__name__ == "RealIntervalElement" and not n != 0:
+            continue  # (an interval with 0 in it, as the coefficient of a Laurent series)
+        if k or n is None:
+            return None
+        r = n
+    return r
+
+
 def equal_interval(f, i):
     """Whether the series f and the real interval i may be equal, as Sage's comparison over the common ring:
-    f is a constant whose interval overlaps i (for a power series: is i, a single number), over an exact ring
-    that maps to the real numbers or over intervals.
+    f is a constant whose interval overlaps i (for a power series, and over symbolic expressions, polynomials in
+    several variables or power series: is i, a single number), over an exact ring that maps to the real numbers or
+    over intervals.
 
     EXAMPLES::
 
@@ -518,29 +584,40 @@ def equal_interval(f, i):
         (True, False)
         sage: S = QQ[['t']]; S(1) == RIF(1), S(1) == RIF(1, 2)
         (True, False)
+        sage: L = LaurentSeriesRing(SR, 't'); L(1) == RIF(1), L(1) == RIF(1, 2), L(pi) == RIF(1)
+        (True, False, False)
+        sage: U.<u> = QQ[[]]; c = 1 + O(u^3); PowerSeriesRing(U, 't')(c) == RIF(1), LaurentSeriesRing(U, 't')(c) == RIF(1)
+        (False, True)
+
+    A constant term that is unknown may be any number::
+
+        sage: t = S.gen(); f = 1 + O(t); (f - 1)/t, (f - 1)/t == RIF(1)
+        (O(t^0), True)
     """
-    B = f._R._base
-    interval = type(B).__name__ == "RealIntervalField_"
-    if not interval and (B.characteristic() or not B.is_exact()):
+    B, loose, multi = _descent(f._R._base, f._R._laurent)
+    if B is None or B is not _s._sa().SR and type(B).__name__ != "RealIntervalField_" and (B.characteristic() or not B.is_exact()):
         return False
     if _s._number_field(B):
         from _sage_nf import _nf_embedded
         if not _nf_embedded(B):
             return False
-    if any(f._v + k and (f._prec is None or f._v + k < f._prec) and (c != 0 if interval and f._R._laurent else not _s._is_zero(c)) for k, c in enumerate(f._c)):
+    c = _constant_term(f, False)
+    if c is None:
         return False
     if f._prec is not None and f._prec <= 0:
-        return True
-    c = f._coef(0)
-    if type(c).__name__ in ("Polynomial", "MPolynomial"):
-        if not c.is_constant():
-            return False
-        c = c.constant_coefficient()
+        return True  # (O(t^0): nothing is known of the constant term)
+    if type(c).__name__ == "Expression":
+        if c.is_numeric() and (i._lo != i._hi if i._lo <= 0 <= i._hi and not f._R._laurent else not i._lo <= 0 <= i._hi):
+            from _sage_expr import _call
+            if _call("number", c._s)[0] not in ("q", "z"):
+                # (as Sage: there is no sum of the two; an interval is not taken for a number that was rounded)
+                raise TypeError("unsupported operand parent(s) for +: '%s' and '%s'" % (i.parent(), _s._sa().parent(c.pyobject())))
+        return i._lo == i._hi and bool(c == _s._sa().QQ(i._lo))
     if type(c).__name__ == "NumberFieldElement" and c._is_rational():
         c = c._c[0]
     try:
         x = i.parent()(c)
-        return not i != x if f._R._laurent else i == x
+        return not i != x if loose and not (multi and x == 0) else i == x
     except (TypeError, ValueError):
         return False  # (a number that is not real)
 
@@ -574,7 +651,7 @@ def _coefficients(o, R):
     as its series over its own field); None where there is no rule."""
     if isinstance(o, _s.Series):
         return o._R._base, {o._v + i: c for i, c in enumerate(o._c) if not _s._is_zero(c)}, o._prec
-    P = _s._inexact_parent(o) or o.parent()
+    P = _s._inexact_parent(o) or _parents.parent_of(o)
     if _is_fraction_field(P):
         if R._name not in _vars(P):
             return P, {} if _s._is_zero(o) else {0: o}, None
@@ -618,7 +695,7 @@ def _equal_without_ring(f, o):
 def _constant(c):
     """(True, c as a number) for a number, or a constant polynomial or fraction; (False, None) for
     one that has a variable; None when that is not known."""
-    P = _s._inexact_parent(c) or c.parent()
+    P = _s._inexact_parent(c) or _parents.parent_of(c)
     if _is_fraction_field(P):
         n, d = _constant(c.numerator()), _constant(c.denominator())
         if n is None or d is None or _kind(P._R.base_ring()) == "inexact":
@@ -648,7 +725,7 @@ def _differ(a, b):
 def _value(c):
     """(a complex number near c, the size of the terms it is a sum of) for c in a real or complex
     field, AA, QQbar or an embedded cyclotomic or quadratic field; else None."""
-    P = _s._inexact_parent(c) or c.parent()
+    P = _s._inexact_parent(c) or _parents.parent_of(c)
     if _kind(P) != "nf":
         z = complex(_s._sa().CC(c))
         return z, abs(z)

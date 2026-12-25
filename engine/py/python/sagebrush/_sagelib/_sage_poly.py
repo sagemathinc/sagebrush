@@ -8,7 +8,7 @@ import re as _re
 import _parents
 # (Sage's sage.structure.coerce_exceptions.CoercionException and
 # sage.categories.pushout.pushout, served to Sage's module paths)
-from _parents import CoercionException, pushout
+from _parents import CoercionException, member as _member, pushout, value_member as _value_member, _is_real, _finite
 import sys as _sys
 
 
@@ -21,7 +21,7 @@ def _norm(c):
     """A coefficient as an int when integral, else a Sage Rational."""
     if isinstance(c, int):
         return int(c)
-    f = _F(c._rational_() if type(c).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement") else c)
+    f = c if isinstance(c, _F) else _F(c._rational_() if type(c).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement") else c)
     if f.denominator == 1:
         return _sa().Integer(f.numerator)
     return _sa().Rational._from_coprime_ints(f.numerator, f.denominator)
@@ -286,14 +286,24 @@ class _Ring:
             h += 1
 
     def __contains__(self, x):
-        if type(x).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement"):
-            # (a rational element of a number field is in QQ, an integer in ZZ, as Sage)
-            return x._is_rational() and (self._field or x.is_integer())
-        try:
-            return self._field and _F(x) is not None or (not self._field and _F(x).denominator == 1)
-        except Exception:
-            # (a constant polynomial, as a prime in a factorization over ZZ[x])
-            return _is_polynomial(x) and len(x._c) < 2 and (not x._c or x[0] in self)
+        if type(x) is int:
+            return True
+        if isinstance(x, _F):
+            return self._field or x.denominator == 1 if type(x) is _F else self._field or x.denominator() == 1
+        if self._field:
+            if _is_real(x):
+                return _finite(x)  # (it is rational, whatever simple fraction QQ(x) is)
+            P = _parents.parent_of(x)
+            if not isinstance(P, type) and _parents._layer(x)[0] is None and not getattr(P, "is_exact", lambda: True)():
+                return _value_member(self, x)
+        elif type(x).__name__ in ("FiniteFieldElement", "RealIntervalElement"):
+            # (an element of the prime field is an integer's residue; an interval that is one integer)
+            if type(x).__name__ == "RealIntervalElement":
+                v = x.lower()
+                return bool(v == x.upper()) and v in self
+            import _sage_ffsub
+            return _sage_ffsub.prime_value(x) is not None
+        return _member(self, x)
 
     def is_field(self):
         """Whether the ring is a field.
@@ -1340,7 +1350,9 @@ def _dict_coeffs(B, terms, indexed=False, padic=False):
         return []
     n = max(cs) + 1
     _sage_rpoly._admit(n, "Converting a dictionary of degree %d to a dense polynomial" % (n - 1))
-    coeffs = [None if padic else B(0)] * n
+    # (0 for QQ's zero, which Polynomial makes of it anyway: a rational zero
+    # for each absent degree took 8 s for x^(10^6))
+    coeffs = [None if padic else 0 if B is QQ else B(0)] * n
     for i, c in cs.items():
         coeffs[i] = c
     return coeffs
@@ -1634,6 +1646,12 @@ def _polynomial_slice_stop(f, s):
 def _polynomial_slice(f, s):
     """A prefix in the same parent, with the stop interpreted as a degree."""
     return type(f)(f.parent(), f._c[:_polynomial_slice_stop(f, s)])
+
+
+# The numbers, by class, that a constant polynomial over ZZ or QQ equals as its coefficient does.
+_VALUES_OF_CONSTANTS = frozenset((
+    "float", "complex", "RealNumber", "_RealLiteral", "RealNumberMP", "RealDoubleElement", "ComplexNumber", "ComplexNumberMP",
+    "ComplexDoubleElement", "RealIntervalElement", "AlgebraicReal", "AlgebraicNumber", "pAdicCappedRelativeElement"))
 
 
 class Polynomial:
@@ -2208,12 +2226,27 @@ class Polynomial:
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, other):
+        """Whether self is other, a polynomial or a number: a constant is
+        the number it is, in the real, complex, algebraic and p-adic fields
+        too.
+
+        EXAMPLES::
+
+            sage: R.<t> = QQ[]; [R(2) == F(2) for F in (RR, RDF, CC, CDF, AA, QQbar, RIF)]
+            [True, True, True, True, True, True, True]
+            sage: 0.5 == R(1/2), t == 2.0, R(2) == 2.5, ZZ['t'](7) == GF(5)(2), R(7) == GF(5)(2)
+            (True, False, False, True, False)
+        """
         try:
             o = self._coerce(other)
         except TypeError:
             # polynomials in different variables are different
             return False
         if o is None:
+            if len(self._c) < 2 and type(other).__name__ in _VALUES_OF_CONSTANTS:
+                return self[0] == other
+            if self._ring._base is ZZ and len(self._c) < 2 and type(other).__name__.startswith(("IntegerMod", "FiniteFieldElement")):
+                return self[0] == other
             return NotImplemented
         return self._c == o._c
 
@@ -3520,7 +3553,10 @@ class Polynomial:
         if (R is _sage_qqbar.QQbar or R is _sage_qqbar.AA) and self._ring._base in (ZZ, QQ):
             # QQbar / AA: exact roots, real ones first (increasing), then the
             # others by real and imaginary part, as Sage lists them
-            import _sage_qqbar
+            if not self:
+                if R is _sage_qqbar.AA:
+                    return []
+                raise ValueError("square-free decomposition not defined for zero polynomial")
             T = _sage_qqbar.AlgebraicReal if R is _sage_qqbar.AA else _sage_qqbar.AlgebraicNumber
             out = []
             factors = self.factor()
@@ -3542,15 +3578,8 @@ class Polynomial:
                             out.append((root, e))
                         elif T is _sage_qqbar.AlgebraicNumber:
                             out.append((r, e))
-            # A double cannot order roots separated by less than one
-            # ulp. Compare the algebraic values themselves to break ties.
-            def root_key(pair):
-                r = pair[0]
-                if r._is_real_gen():
-                    return (0, float(r._approx(20)[0]), r)
-                re, im = r._approx(20)[:2]
-                return (1, float(re), float(im), r)
-            out.sort(key=root_key)
+            from functools import cmp_to_key
+            out.sort(key=cmp_to_key(lambda s, t: _sage_qqbar._root_cmp(s[0], t[0])))
             if R is _sage_qqbar.AA:
                 # Splitting a quadratic into linear factors loses the
                 # precision of the joint real-root isolation.
@@ -3639,6 +3668,8 @@ class PolyFactorization(_parents.FactorizationOrder, list):
         2 * (x - 1) * (x + 1)
         sage: list(F), F.unit(), F[0][0].parent()
         ([(2, 1), (x - 1, 1), (x + 1, 1)], 1, Univariate Polynomial Ring in x over Integer Ring)
+        sage: F = R(-12).factor(); F, list(F), latex(F)
+        (-1 * 2^2 * 3, [(2, 2), (3, 1)], -1 \\cdot 2^{2} \\cdot 3)
     """
 
     def __init__(self, items, unit=1, field=False, constant=None, constant_value=None, by_exponent=False):
@@ -3651,6 +3682,9 @@ class PolyFactorization(_parents.FactorizationOrder, list):
             f, e = it
             if by_exponent:
                 return e
+            if constant is not None:
+                # (an integer's prime factors, as its own factorization)
+                return f
             if isinstance(f, Polynomial):
                 return (f.degree(), e, [_F(a) for a in reversed(f._c)])
             return (0, e if polynomials else 0, [_F(f)])  # (a constant's: by the prime alone, as an integer's)
@@ -3758,9 +3792,9 @@ class _FractionFactorization(PolyFactorization):
         super().__init__([], unit, field=True)
         self._parent = field
         if field is QQ:
-            self.extend(sorted(items))
+            list.extend(self, sorted(items))
         else:
-            self.extend(sorted(items, key=lambda t: (t[0].degree(), t[1])))
+            list.extend(self, sorted(items, key=lambda t: (t[0].degree(), t[1])))
 
     def __repr__(self):
         if self._parent is QQ and self:

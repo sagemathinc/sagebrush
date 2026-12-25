@@ -8,7 +8,7 @@ import { untilLetGo } from "../../workspace/agent-chat/held-key";
 import { renderComposerState } from "../../workspace/agent-chat/composer";
 import { entryUrl } from "../../workspace/entry-url";
 import { turnMarkdown, userMarkdown } from "../../workspace/agent-chat/transcript";
-import { renderConn } from "./connection";
+import { goneHere, renderConn } from "./connection";
 import { $, toast } from "./dom";
 import { showDraft } from "./drafts";
 import { chatHeld } from "./first-paint";
@@ -18,9 +18,13 @@ import { renderArtifacts } from "./pane";
 import { answer } from "./send";
 import { agentName, current, isRunning, queues, session } from "./session";
 import { renderSidebar } from "./sidebar";
+import { mdWanted } from "./md-composer";
+import * as pictures from "./pictures";
+import type { Shown } from "./pictures";
 import { LINUX_PROTO, editor, hostAgents, pageAgent, setOpenArtifact, workspace } from "./state";
+import { revealEntry } from "./search-turns";
 import { uiNext } from "./ui-flag";
-import { typesetChat, type MathModule } from "../chat-macros";
+import { chatMacros, chatTex, chatTexts, typesetChat, type MathModule } from "../chat-macros";
 import { retryTurn, retryableOf } from "./chat-polish";
 
 // ---------------------------------------------------------------------------
@@ -48,12 +52,32 @@ export function typeset(el: Element, thread?: Thread) {
   loadMath().then((m) => m.typeset(el)).catch(() => {});
 }
 
+let boxKey: string | null = null;
+/** Math in the message box (`box`), typeset as it will be in the chat once sent: with the chat's macros and the ones the
+ *  draft defines itself. `el`: the formula just drawn; null: the draft or the chat is another now. The box's other
+ *  formulas are typeset again when what's defined has changed. */
+export function typesetBox(box: () => Element | null, el: Element | null, draft: () => string) {
+  if (!(el ?? box())?.querySelector(".math[data-tex]")) return;
+  mathModule ??= import(new URL("../sagebrush-math.js", import.meta.url).href);
+  mathModule.then((m) => {
+    const macros = chatMacros([...chatTexts(current()), draft()], typeof m.defines === "function" ? m.defines : undefined);
+    const key = JSON.stringify(macros), all = key !== boxKey && box();
+    boxKey = key;
+    if (all || el) m.typeset(all || el!, { macros, tex: (s) => chatTex(s, macros) });
+    if (all && el && !all.contains(el)) m.typeset(el, { macros, tex: (s) => chatTex(s, macros) });
+  }).catch(() => {});
+}
+
 // (a message's code blocks in colour, up to CODE_COLOR_MAX characters each: a longer one, re-rendered as it streams,
 //  stays plain)
 const CODE_COLOR_MAX = 64 * 1024;
-export function md(src: string): string {
-  return markdown(src, { texParens: true, remote: "click", highlight: (code, lang) => (code.length <= CODE_COLOR_MAX ? colorBlock(code, lang) : null) });
+export function md(src: string, o: { /** line breaks kept as written */ lines?: boolean; picture?: (src: string) => Shown | null } = {}): string {
+  return markdown(src, { texParens: true, lines: !!o.lines, remote: "click", ...(o.picture ? { picture: o.picture } : {}), highlight: (code, lang) => (code.length <= CODE_COLOR_MAX ? colorBlock(code, lang) : null) });
 }
+/** …and a person's message, its lines as they wrote them. */
+export const mdMine = (src: string) => md(src, { lines: true });
+/** …one that's sent: with the pictures they attached, too. */
+const said = (src: string) => md(src, { lines: true, ...(mdWanted() ? { picture: pictures.shown } : {}) });
 
 /** A turn asks something still: whether it can be answered in this tab may change as another tab opens or goes. */
 const asks = (t: Turn) => !t.outcome && !t.away && Object.values(t.attention).some((a) => a.state === "open");
@@ -109,6 +133,8 @@ export function renderThread() {
   // (what an addition shows instead of the whole chat: the Turns view's open turn, or nothing under its list)
   let shown: (UserEntry | Turn)[] | null = null;
   for (const f of hooks.threadEntries) if ((shown = f(thread))) break;
+  const end = thread.entries.at(-1);
+  later = end && shown?.length && !shown.includes(end) ? (end.kind === "turn" ? end.turn_id : end.id) : "";
   for (const entry of shown ?? thread.entries) {
     if (entry.kind === "user" && inline.has(entry.id)) continue;
     const eid = entry.kind === "user" ? entry.id : entry.turn_id;
@@ -116,11 +142,15 @@ export function renderThread() {
     const steers = entry.kind === "turn" ? entry.parts.filter((p) => p.kind === "steer").map((p) => { const u = inline.get((p as { id: string }).id); return u ? `${u.receipt ?? ""}|${!!u.settled}` : ""; }) : [];
     // (the next UI: the Working line's live figures redraw the turn too; the classic one draws no model getting ready, so
     //  one never redraws it)
-    const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${entry.doubt ? (hostAgents?.doubt(thread.id, entry.id)?.again ? 2 : 1) : 0}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry)]) : ""}` : JSON.stringify([uiNext() ? entry.parts : entry.parts.filter((p) => p.kind !== "prep"), entry.tools, entry.attention, entry.state, entry.error, !!entry.away, asks(entry) && session.inOtherTab(thread, entry), steers, ...(uiNext() ? [entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? JSON.stringify(retryableOf(thread, entry)) : ""] : [])]);
+    const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${!!entry.steers}|${entry.doubt ? (hostAgents?.doubt(thread.id, entry.id)?.again ? 2 : 1) : 0}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry), goneHere(thread), isRunning(thread)]) : ""}` : JSON.stringify([uiNext() ? entry.parts : entry.parts.filter((p) => p.kind !== "prep"), entry.tools, entry.attention, entry.state, entry.error, !!entry.away, asks(entry) && session.inOtherTab(thread, entry), steers, ...(uiNext() ? [entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? JSON.stringify(retryableOf(thread, entry)) : ""] : [])]);
     let r = rendered.get(eid), made = false;
     if (!r || r.key !== key) {
       made = true;
-      const node = entry.kind === "user" ? userNode(entry) : turnNode(thread, entry);
+      // (its pictures from this browser's files or its host's: one not read yet is drawn once it is)
+      const node = pictures.drawing(thread.id, eid, () => (entry.kind === "user" ? userNode(entry) : turnNode(thread, entry)), () => {
+        const x = rendered.get(eid);
+        if (x && renderedThread === thread.id && current().id === thread.id) { x.key = ""; renderThread(); }
+      });
       for (const f of hooks.entryNode) f(node, thread, entry);
       if (r) { keepRemotePictures(r.node, node); r.node.replaceWith(node); }
       r = { node, key };
@@ -171,9 +201,10 @@ function focusNext({ ids, at }: { ids: string[]; at: number }) {
 /** The button over the message box back to the chat's end: there while the end is out of view, with a dot once
  *  something was added or changed (`came`) since the person left it. */
 let endOf = "", endAt = "";
+let later = ""; // (in the Turns view, at a turn that isn't the last: the chat's last entry, not drawn here)
 const furthest = (t: Thread) => { const e = t.entries.at(-1); return JSON.stringify([t.applied_seq, t.entries.length, e?.kind === "turn" ? [e.state, e.parts.length, Object.keys(e.tools).length, (e.parts.at(-1) as { text?: string } | undefined)?.text?.length] : 0]); };
 function toEnd(came = false) {
-  const log = $("#log"), b = $("#to-end"), away = log.scrollHeight - log.scrollTop - log.clientHeight > 30;
+  const log = $("#log"), b = $("#to-end"), away = !!later || log.scrollHeight - log.scrollTop - log.clientHeight > 30;
   if (b.hidden === away) b.hidden = !away;
   b.classList.toggle("new", away && (came || (endOf === renderedThread && b.classList.contains("new"))));
   const say = b.classList.contains("new") ? "To the latest message (there is something new)" : "To the latest message";
@@ -188,6 +219,7 @@ export function mountToEnd() {
   // (pressed with the mouse or a finger, the keyboard stays where it was; pressed by a key, it goes to the message box)
   b.addEventListener("mousedown", (e) => e.preventDefault());
   b.onclick = () => {
+    if (later) revealEntry(later);
     const log = $("#log"), go = () => { scrollToEnd(true); toEnd(); return log.scrollTop; };
     // (the key held down still isn't the message box's; and the box, written in, may take more room: to the end again,
     //  unless the person has scrolled meanwhile)
@@ -210,11 +242,12 @@ export function scrollToEnd(force: boolean) {
 function unsentOf(e: UserEntry): Unsent {
   if (e.doubt) return { doubt: hostAgents?.doubt(current().id, e.id) };
   if (e.mode !== "queued") return {};
-  const t = current(), w = session.waitsFor(t, e), may = e.unsent || w?.free;
+  const t = current(), gone = (e.unsent || e.to?.here) && !isRunning(t) ? goneHere(t) : null, w = session.waitsFor(t, e), may = e.unsent || w?.free;
+  if (gone) return { gone, remove: () => session.removeUnsent(t, e.id) };
   return { waitsFor: w?.agent, to: session.sendsTo(t, e), ...(may ? { send: () => void session.sendUnsent(t, e.id), remove: () => session.removeUnsent(t, e.id) } : {}) };
 }
 function userNode(e: UserEntry): HTMLElement {
-  return e.marker ? viewUserNode(e, md) : withCopy(viewUserNode(e, md, unsentOf(e)), () => userMarkdown(e));
+  return e.marker ? viewUserNode(e, said) : withCopy(viewUserNode(e, said, unsentOf(e)), () => userMarkdown(e));
 }
 
 function turnNode(thread: Thread, turn: Turn): HTMLElement {
@@ -222,7 +255,8 @@ function turnNode(thread: Thread, turn: Turn): HTMLElement {
     answer: (att, approve, turnId, instance) => answer(thread, att, approve, turnId, instance),
     inOtherTab: (t) => session.inOtherTab(thread, t),
     openArtifact: (id) => { setOpenArtifact(id); fileOpened(thread, id); renderArtifacts(); },
-    md,
+    // (the person's own words within it: their lines, and the pictures they attached. An agent's show none of these)
+    md: (s: string) => md(s), said,
     ...(hostAgents?.label(thread.id) ? { place: `on ${hostAgents.label(thread.id)!.host}` } : {}),
     ...(uiNext() ? { next: true, retryable: (t: Turn) => retryableOf(thread, t), retry: (t: Turn, other: boolean) => void retryTurn(thread, t, other) } : {}),
   });

@@ -22,10 +22,11 @@ is negative (_element_key).
 """
 
 from fractions import Fraction as _F
+from _parents import polynomial_member as _member
+from _parents import FactorizationOrder as _FactorizationOrder
 from functools import cmp_to_key as _cmp_to_key
 import sys as _sys
 import _parents
-from _parents import FactorizationOrder as _FactorizationOrder
 
 
 def _inexact_polynomial(x):
@@ -335,21 +336,18 @@ class PolynomialRing_nf_:
         raise NotImplementedError("object does not support iteration")
 
     def __contains__(self, x):
-        """Whether x equals an element of this ring: its conversion there.
+        """Whether x equals an element of the ring.
 
         EXAMPLES::
 
+            sage: K.<a> = QuadraticField(2); R.<y> = K[]
+            sage: a in R, 1/2 in R, y^2 in R, QQ['z'].gen() in R, "y" in R
+            (True, True, True, False, False)
             sage: K.<a> = NumberField(polygen(QQ, 'x')^2 - 5); R = K['x']
             sage: QQ['x'].gen() in R, QQ['y'].gen() in R, a in R, QQ['x']['y'].gen() in R, 1/R.gen() in R, K['x,y'].gen() + a in R
             (True, False, True, False, False, True)
         """
-        if type(x).__name__ == "Expression":
-            from _sage_frac import _contains
-            return _contains(self, x)  # (a symbol: whether it converts)
-        try:
-            return bool(self(x) == x)
-        except (TypeError, ValueError, ArithmeticError, NotImplementedError, NameError, SyntaxError):
-            return False
+        return _member(self, x)
 
     def is_integral_domain(self, proof=None):
         """A polynomial ring over a number field is a domain.
@@ -819,7 +817,8 @@ class Polynomial_nf:
         # (an element of another number field doesn't coerce, though K(x)
         # converts a rational one: mixed arithmetic is coercion, as Sage;
         # an element of a cyclotomic field inside R's does)
-        if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not R._base and not _sage_nf._cyclo_maps(b._K, R._base):
+        if (isinstance(b, _sage_nf.NumberFieldElement) and b._K is not R._base and not _sage_nf._cyclo_maps(b._K, R._base)
+                or _sage_nf._is_quotient_element(b) and b.parent() != R._base):
             return None
         try:
             return Polynomial_nf(R, [R._base(b)])
@@ -1039,6 +1038,8 @@ class Polynomial_nf:
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, b):
+        if isinstance(b, (str, bytes)):
+            return False  # (no number, though the field reads '2')
         if _inexact_number(b):
             return _refuse_inexact(self, b, "==")
         if not isinstance(b, Polynomial_nf):

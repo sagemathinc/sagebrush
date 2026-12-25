@@ -1,7 +1,7 @@
 import { analyze, type Scope } from "../scope";
 import { parse } from "../parse";
-import type { Expr, Module } from "../ast";
-import { R, scripts } from "../runtime/index";
+import type { Expr, Module, Stmt } from "../ast";
+import { R, scripts, type ScriptInfo } from "../runtime/index";
 import * as Obj from "../runtime/object";
 import { NDArray, jitSupport, warnsOnWrite } from "../runtime/numpy";
 import { mathIntrinsics } from "../runtime/modules";
@@ -16,20 +16,32 @@ import { always, jitOf, known, withDefaults, type Dispatcher, type Guard, type S
 import { gain, gains, LONG_COLUMN, LONG_ROW } from "./arrays";
 import { settle } from "./wide";
 
+/** A script's own statements, those under its `if`, `for`, `with`, `try`, `match` too, not those of its functions. */
+function* statements(body: Stmt[]): Generator<Stmt, void, undefined> {
+  for (const s of body) {
+    yield s;
+    if (s.k === "FunctionDef" || s.k === "ClassDef") continue;
+    const x = s as any;
+    for (const part of [x, ...x.handlers ?? [], ...x.cases ?? []]) if (Array.isArray(part.body)) yield* statements(part.body);
+    for (const more of [x.orelse, x.finalbody]) if (Array.isArray(more)) yield* statements(more);
+  }
+}
 const parsed = new WeakMap<object, { mod: Module; scope: Scope }>();
 function definition(f: any) {
   let found: { def: Def; bound: Set<string>; lines: string[] } | undefined;
   if (f.$isGen || f.$isCoro) return refuse("it is a generator or a coroutine");
   if (f.__qualname__ !== f.__name__ || !f.$globals) return refuse("it is defined inside a function or class: only functions at the top level are compiled");
-  for (const info of scripts.values()) {
-    if (info.globals?.deref() !== f.$globals) continue;
+  // (a name can be defined on the same line of many cells: a person's function knows its script. A library's is looked
+  //  for by its namespace)
+  for (const info of f.$src ? [f.$src as ScriptInfo] : scripts.values()) {
+    if (!f.$src && (info.stamped || info.globals?.deref() !== f.$globals)) continue;
     let entry = parsed.get(info);
     if (!entry) {
-      const mod = parse(info.lines.join("\n"), info.filename, "exec", { sage: info.sage });
+      const mod = parse(info.lines.join("\n"), info.filename, "exec", { sage: info.sage, optimize: info.optimize, future: info.future });
       entry = { mod, scope: analyze(mod) };
       parsed.set(info, entry);
     }
-    for (const s of entry.mod.body) {
+    for (const s of statements(entry.mod.body)) {
       if (s.k !== "FunctionDef" || s.name !== f.__name__ || s.line !== f.$line) continue;
       if (found) return refuse("two functions of this name are defined on one line");
       found = { def: s, bound: entry.scope.child(s).bound, lines: info.lines };
@@ -41,9 +53,8 @@ function definition(f: any) {
 /** The function's own lines, for a report. */
 export function sourceOf(d: Dispatcher): string | null {
   try {
-    const { def, lines } = definition(d.py), rest = lines.slice(def.line);
-    const end = rest.findIndex(l => /^[^\s#)]/.test(l));
-    return [lines[def.line - 1], ...(end < 0 ? rest : rest.slice(0, end))].join("\n").trimEnd();
+    const { def, lines } = definition(d.py);
+    return lines.slice(def.line - 1, def.end).join("\n").trimEnd();
   } catch { return null; }
 }
 
@@ -72,7 +83,8 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
   if (old && (holds(old) || (old.again ?? 0) >= 20)) return old;
   const guards: Guard[] = [], spec: Spec = { types, guards, again: old?.code ? (old.again ?? 0) + 1 : old?.again };
   const dependencies: Guard[] = [], used: (() => NDArray)[] = [];
-  const g = d.py.$globals;
+  // (not an exec's own locals, which its functions do not see)
+  const g = Obj.realGlobals(d.py.$globals);
   function resolve(e: Expr, guard: boolean): Binding {
     let get: () => any;
     if (e.k === "Name") {
@@ -254,3 +266,4 @@ export const signatures = (d: Dispatcher) => [...d.specs.values()].map(s => {
   return Obj.tuple([s.types.map(describe).join(", "), runs, runs ? describe(s.code!.fn.ret!) + (always.on || (short && long) ? "" : !short ? LONG : stores === "columns" ? TALL : SHORT) :
     s.reason ?? (s.weighing?.worse ? WIDE : short || long ? SMALL : NEVER)]);
 });
+export { tryMatlab, matlabSignatures } from "./matlab-compiler";

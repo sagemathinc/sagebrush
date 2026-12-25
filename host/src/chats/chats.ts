@@ -351,6 +351,14 @@ export class Chats {
     const m = this.logs.get(chat)?.meta;
     return { model: m ? modelOf(m) : undefined, effort: m?.effort, mode: m?.mode, folder: m?.folder };
   }
+  /** A conversation as its agent works now: the running turn's mode and folder, as it began with them (one chosen since
+   *  is for the next turn); between turns, as it's set. */
+  asRuns(chat: string): ChatMeta | undefined {
+    const m = this.logs.get(chat)?.meta, o = this.turnOpts.get(chat);
+    if (!m || !o) return m;
+    const { mode: _m, folder: _f, ...rest } = m;
+    return { ...rest, ...(o.mode !== undefined ? { mode: o.mode } : {}), ...(o.folder !== undefined ? { folder: o.folder } : {}) };
+  }
   get folders(): Folders | null { return this.o.folders ?? null; }
   /** The folder a conversation's agent works in while it's on a mode that isn't the default, looked at now (throws if none
    *  will do); null on the default: the host's working folder. */
@@ -431,7 +439,7 @@ export class Chats {
    *  kept as its exact ID: its line's current one (an alias or an older ID chosen counts as its line's); one naming no
    *  Claude line is refused. `from`: the mode the person was shown as they chose another: if it's no longer that one
    *  (changed in another browser), nothing is changed. `folder`: where it works on such a mode, checked now and at each start. */
-  set(id: string, c: { title?: string; model?: string; effort?: string; mode?: string; from?: string; folder?: string; agent?: ChatAgent }) {
+  set(id: string, c: { title?: string; model?: string; effort?: string; mode?: string; from?: string; folder?: string; agent?: ChatAgent; /** (a clone: held back as that one is, on each program) */ like?: ChatMeta }) {
     if (c.agent === "open" && !this.openModels) throw new Error("this host has no open models");
     const l = this.logs.get(id);
     if (!l) return false;
@@ -482,6 +490,11 @@ export class Chats {
     }
     if (c.mode !== undefined) { if (mode) next.mode = mode; else delete next.mode; }
     if (c.folder !== undefined) { if (folder) next.folder = folder; else delete next.folder; }
+    if (c.like) {
+      if (c.like.held) next.held = true;
+      const theirs = Object.entries(c.like.others ?? {}).filter(([, x]) => x?.mode).map(([a, x]) => [a, { mode: x!.mode }]);
+      if (theirs.length) next.others = { ...Object.fromEntries(theirs), ...next.others };
+    }
     if (c.title !== undefined) next.title = c.title.slice(0, 200);
     if (swap) next.agent = c.agent!;
     l.saveMeta(next);
