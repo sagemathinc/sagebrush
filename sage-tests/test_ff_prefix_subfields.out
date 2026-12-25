@@ -1,41 +1,14 @@
 TypeError
 (False, False, Finite Field in a of size 2^2)
-(False, False, Finite Field in a of size 2^2)
-TypeError
+(False, False)
+(False, False)
 (True, True)
-(False, False)
-0
-0
-(False, False)
-(False, False)
-ValueError
-ValueError
-ValueError
-ValueError
-ValueError
-(True, True)
-z4^2
-b^2
-b^2
 TypeError
-z4^2
-w4^2
-Finite Field in w6 of size 2^6
-w6^5 + w6^4 + w6^3 + w6 + 1
 Finite Field in z6 of size 2^6
 TypeError
-b^2
-b^2
 w4^2
-b^2
 z4^2
 Finite Field in z4 of size 2^4
-(False, False, True, Finite Field in b of size 2^4)
-Ring morphism:
-  From: Finite Field in z2 of size 2^2
-  To:   Finite Field in b of size 2^4
-  Defn: z2 |--> b^2 + b
-True
 Ring morphism:
   From: Finite Field in z2 of size 2^2
   To:   Finite Field in b of size 2^4
@@ -44,9 +17,6 @@ Ring morphism:
   From: Finite Field in z2 of size 2^2
   To:   Finite Field in b of size 2^4
   Defn: z2 |--> b^2 + b
-True
-True
-True
 True
 AttributeError
 1
@@ -251,18 +221,7 @@ Coercion map:
 1
 ValueError
 ValueError
-ValueError
-ValueError
-ValueError
-ValueError
-ValueError
-ValueError
-ValueError
-ValueError
-ValueError
 Finite Field in a of size 3^2
-ValueError
-ValueError
 Finite Field of size 5
 2
 2
@@ -363,15 +322,7 @@ True
 [(x + 16, 1), (x^2 + 3, 16*k^2), (x^4 + 3, k)]
 [(x + 16, 1), (x^2 + 6, 16*k^2), (x^4 + 6, k)]
 [(x + 12, 1), (x^2 + 2, 12*k^2), (x^4 + 2, k)]
-(False, False, 0)
-(False, False, 0, False)
-(True, False)
 0
-(Finite Field in w6 of size 2^6, Finite Field in w6 of size 2^6)
-(z4^2 + z4, 1, a)
-(True, True, False)
-(True, True)
-False
 [(Finite Field in u of size 2^2, Ring morphism:
   From: Finite Field in u of size 2^2
   To:   Finite Field in a of size 2^4
@@ -388,9 +339,7 @@ False
   From: Finite Field of size 3
   To:   Finite Field in a of size 3^2
   Defn: 1 |--> 1), (Finite Field in a of size 3^2, Identity endomorphism of Finite Field in a of size 3^2)]
-(2*b, x^2 + 2*x + 2)
 (Finite Field in w2 of size 3^2, True)
-(Finite Field in b of size 3^2, 2*b)
 Finite Field in b of size 3^2
 Finite Field of size 3
 (x^2 + 1, Finite Field in b of size 3^2)
@@ -451,14 +400,8 @@ ZeroDivisionError
 Finite Field of size 65521
 ValueError
 ValueError
-True
-(True, True)
-(False, True)
-(a + 1, z2 + 1)
-(a + 1, w2 + 1)
 (w2 + 1, z2 + 1)
 (True, False, False)
-(b^2, b^2, 0, 0)
 TypeError
 TypeError
 TypeError
@@ -466,8 +409,6 @@ TypeError
 TypeError
 TypeError
 (Finite Field of size 5, 4)
-False
-ValueError
 True
 Finite Field in z2 of size 2^2
 (True, True)
@@ -475,15 +416,6 @@ Finite Field in z2 of size 2^2
   From: Finite Field of size 2
   To:   Finite Field in a of size 2^2
   Defn: 1 |--> 1), (Finite Field in a of size 2^2, Identity endomorphism of Finite Field in a of size 2^2)]
-[(Finite Field of size 2, Ring morphism:
-  From: Finite Field of size 2
-  To:   Finite Field in b of size 2^4
-  Defn: 1 |--> 1), (Finite Field in w2 of size 2^2, Ring morphism:
-  From: Finite Field in w2 of size 2^2
-  To:   Finite Field in b of size 2^4
-  Defn: w2 |--> b^2 + b), (Finite Field in b of size 2^4, Identity endomorphism of Finite Field in b of size 2^4)]
-Finite Field in w2 of size 2^2
-0
 (True, False)
 False
 (True, False, False)
@@ -569,7 +501,6 @@ x^4 + 2
 [c^4 + c^2 + c + 1, c^5 + c, c^5 + c^4 + c^2 + 1]
 [w3, w3^2, w3^2 + w3]
 [b, b^2, b^2 + b]
-[z6^5 + z6^4 + z6^2 + 1, z6^4 + z6^2 + z6 + 1, z6^5 + z6]
 [z3, z3^2, z3^2 + z3]
 [a, a^2, a^2 + a]
 [a, a^2, a^3 + a^2 + 1, a^4, a^4 + a^3 + a + 1]

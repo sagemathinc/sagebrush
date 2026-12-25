@@ -2355,6 +2355,11 @@ class Series:
         return self.__mul__(o)
 
     def _check_var(self, o, op, reflected=False):
+        if reflected and type(o).__name__ == "_TowerPolynomial":
+            from _sage_series_coerce import unmet
+            e = unmet(self, o)
+            if e is not None:
+                raise e
         self._meet(o, op, reflected)
 
     def _meet(self, o, op, reflected=False):

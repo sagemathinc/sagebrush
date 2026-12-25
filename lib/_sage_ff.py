@@ -3829,17 +3829,11 @@ def GF(order, name=None, modulus=None, names=None, impl=None, proof=None, **kwds
     # of a multiple degree (Conway-compatibly, lib/_sage_ffsub.py); a named
     # field, even GF(4, 'z2'), is another field, with no coercions but its
     # prime field's (checked with Sage 10.9)
-    # (a named field with a prefix is a prefix field too: GF(4, 'a', prefix='w') meets GF(4) and
-    # GF(16), and is not GF(4, 'a'))
     given = _gf_name(q, names) or _gf_name(q, name)
-    prefix = kwds.get("prefix")
-    if prefix is None:
-        prefix = None if given is not None else "z"
-    else:
-        prefix = str(prefix)
-    if modulus is not None and given is None:
-        raise ValueError("no modulus may be specified if variable name not given")
-    name = _ff_var_name(given if given is not None else "%s%d" % (prefix, n))
+    prefix = None if given is not None else str(kwds.get("prefix") or "z")
+    name = _ff_var_name(given) if given is not None else "%s%d" % (prefix, n)
+    if given is None and isinstance(modulus, str):
+        raise NotImplementedError("a named modulus (%r) for a finite field without a name is not available in sagebrush yet" % modulus)
     if modulus is not None:
         if isinstance(modulus, str):
             import _sage_ff_more
@@ -3853,7 +3847,7 @@ def GF(order, name=None, modulus=None, names=None, impl=None, proof=None, **kwds
         f = _conway(p, n)
     # (the modulus is in the key whether it was given or not: GF(4, 'a',
     # modulus=[1, 1, 1]) is GF(4, 'a'), as in Sage)
-    return _restore_field(p, n, name, f, prefix if given is None or prefix is None else (prefix,), key_impl)
+    return _restore_field(p, n, name, f, prefix if modulus is None or given is None or kwds.get("prefix") is None else (None,), key_impl)
 
 
 def _default_impl(p, n):
@@ -3862,8 +3856,8 @@ def _default_impl(p, n):
 
 def _restore_field(p, n, name, f, prefix, impl=None):
     """The one field GF(p^n) in name with the monic modulus f (constant
-    first), the prefix (a pickled field's, too): (prefix,) when the name was given with it, since
-    GF(4, 'w2', prefix='w') is not GF(4, prefix='w'), and the implementation."""
+    first), the prefix (a pickled field's, too), (None,) for a field with a name, a modulus and a prefix,
+    which has no coercions, and the implementation."""
     if impl is None:
         impl = _default_impl(p, n)
     key = ("GFext", p, n, name, tuple(f), prefix, impl)

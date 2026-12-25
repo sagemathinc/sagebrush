@@ -214,6 +214,46 @@ def convert(c, T):
     return converter(c.parent(), T)(c)
 
 
+def _numbers(P):
+    """The ring of numbers under a ring of polynomials."""
+    while _s._tower(P) or _is_poly_ring(P):
+        P = P.base_ring()
+    return P
+
+
+def _shares(F, P):
+    """Whether F is a fraction field like Frac(ZZ['x,y']) with an outer variable of P = ZZ['x']['y']."""
+    return _is_fraction_field(F) and _s._tower(P) and not _s._tower(F._R) and not set(_vars(F)).isdisjoint(_s._names(P))
+
+
+def unmet(f, o):
+    """The error for a series f over fractions, Frac(ZZ['x,y']), and o of a ring like QQ['x']['y'] that has
+    a variable in common with them but isn't contained in them: no common ring is available.  Else None.
+
+    EXAMPLES::
+
+        sage: Y = PowerSeriesRing(Frac(ZZ['x,y']), 't')(Frac(ZZ['x,y']).gen(1)); y = ZZ['x']['y'].gen()
+        sage: Y == y, y/Y, Y == QQ['x']['y'].gen(), Y == GF(5)['x']['y'].gen()
+        (True, 1, True, True)
+        sage: x = ZZ['x'].gen(); X = PowerSeriesRing(Frac(QQ['x']), 't')(x); X == ZZ['x']['y'](x)  # sagebrush only
+        True
+        sage: 6*Y == GF(5)['x']['y'].gen()  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: a common ring of ...
+        sage: QQ['x']['y'].gen()*Y  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: a common ring of ...
+    """
+    F, P = f._R._base, o._R._base if isinstance(o, _s.Series) else _s._sa().parent(o)
+    if not _shares(F, P):
+        return None
+    if set(_vars(P.base_ring())) <= set(_vars(F)) and coerces(_numbers(P), F._R.base_ring()):
+        return None
+    return _missing(F, P)
+
+
 # ---- the common ring
 
 def common_ring(A, B, nested=False):
@@ -232,7 +272,11 @@ def common_ring(A, B, nested=False):
         elif _s._tower(C) or _is_poly_ring(C) and not set(_s._names(C)) <= set(_vars(k)):
             raise Undecided
         elif _is_fraction_field(C) and not set(_vars(C)).isdisjoint(names):
-            return _common_fractions(P, C)
+            # (Frac(ZZ['x,y']) is no ring of constants beside ZZ['x']['y']: they share a variable.  It takes
+            # those elements by conversion)
+            if P is A:
+                raise _missing(A, B)
+            raise Undecided
         else:
             T = common_ring(k, C, True)  # (a constant)
         return T if T is None else P if T == k else _s._sa().PolynomialRing(T, *names)
@@ -293,45 +337,6 @@ def common_ring(A, B, nested=False):
     except TypeError:
         return None
     return A if T == A else B if T == B else T
-
-
-def _bottom(P):
-    """The ring under all polynomial rings and fraction fields of P, and their variables."""
-    names = ()
-    while _s._tower(P) or _polynomials(P):
-        P = P._R if _is_fraction_field(P) else P
-        names += tuple(_s._names(P))
-        P = P.base_ring()
-    return P, names
-
-
-def _common_fractions(P, C):
-    """The common ring of P = ZZ['x']['y'] and the fraction field C of a polynomial ring with P's outer variable:
-    C over the common ring of the numbers when it has all variables of P, else None.
-
-    EXAMPLES::
-
-        sage: F = Frac(ZZ['x,y']); S = PowerSeriesRing(F, 't'); y = ZZ['x']['y'].gen()
-        sage: S(F.gen(1)) - y, S(F.gen(1)) == y, y/S(F.gen(1)), (y + S(F.gen(1))).base_ring() is F
-        (0, True, 1, True)
-        sage: (S(F.gen(1)) + GF(5)['x']['y'].gen()).base_ring()
-        Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 5
-        sage: x = ZZ['x'].gen(); X = PowerSeriesRing(Frac(QQ['x']), 't')(x); X == ZZ['x']['y'](x)  # sagebrush only
-        True
-    """
-    (k, inner), (K, outer) = _bottom(P), _bottom(C)
-    if outer == tuple(_s._names(P)):
-        # (Frac(ZZ['y']): the fractions of ZZ['x']['y'])
-        T = common_ring(P.base_ring(), K, True)
-        return T if T is None else _s._frac(P if T == P.base_ring() else _s._sa().PolynomialRing(T, *outer))
-    if not set(inner) <= set(outer):
-        return None
-    T = common_ring(k, K, True)
-    if T is None or T == K:
-        return T if T is None else C
-    if _kind(T) not in ("rational", "finite", "nf") or not T.is_field():
-        raise Undecided
-    return _s._frac(C._R.change_ring(T))
 
 
 def coerces(A, B):
@@ -557,6 +562,20 @@ def equal(f, o):
     own ring decides."""
     if _s._is_padic(f._R._base) and isinstance(o, _s.Series) and _s._is_padic(o._R._base) and o._R._base.prime() != f._R._base.prime():
         return False
+    if isinstance(o, _s.Series) and _s._tower(f._R._base) and _shares(o._R._base, f._R._base):
+        return o == f
+    e = unmet(f, o)
+    if e is not None:
+        # (equal in f's ring: equal in every common one.  Unequal there decides it only for ZZ and QQ)
+        try:
+            h = f._coerce(o)
+        except (TypeError, ValueError):
+            h = None
+        if h is not None and f == h:
+            return True
+        if h is not None and _numbers(o._R._base if isinstance(o, _s.Series) else o.parent()) is _s._sa().QQ:
+            return False
+        raise e
     try:
         if _s._tower(f._R._base) and type(o).__name__ == "MFraction" and _vars(o.parent()) == (*_vars(f._R._base.base_ring()), *_s._names(f._R._base)):
             # (o of Frac(ZZ['x,y']) and ZZ['x']['y'], whose fractions are the same: f == n/d where f*d == n)

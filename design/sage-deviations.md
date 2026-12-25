@@ -1191,7 +1191,7 @@ With `F = Frac(QQ['x'])`, `S = PowerSeriesRing(F, 't')` and `x` the generator of
 
 Both operands are the variable $x$: `S(F.gen()) == ZZ['x'].gen()` is `True` in Sage too, and so is
 `ZZ['x'].gen() == ZZ['x']['y'](ZZ['x'].gen())`. Sage has no common ring for the two, and `==` is then `False`.
-Pinned by an example of `_common_fractions` in `lib/_sage_series_coerce.py`.
+Pinned by an example of `unmet` in `lib/_sage_series_coerce.py`.
 
 ## Series that Sage refuses and Sagebrush answers
 
