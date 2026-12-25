@@ -32,6 +32,7 @@ import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Check, type CheckResult, type Checker, checkKey, renderCheck, validateCheck, validateChecks } from "../checks/checks.ts";
 import { readState, type StateFormat, writeFileAtomic, writeState } from "../state-file.ts";
+import { PROFILE_BUDGET, STANDING_BUDGET } from "./budget.ts";
 import { hasCredential, inName, scrubCredentials } from "../secrets.ts";
 
 export const KINDS = ["decision", "profile", "lesson", "procedure", "fact", "task", "brief", "handoff"] as const;
@@ -86,7 +87,7 @@ const LOG_MAX = 2000, LOG_BYTES = 4 * 1024 * 1024, TRIGGERS_MAX = 10, EDITS_MAX 
 /** notes kept at most (an agent's write past it is refused; the person's too, past NOTES_MAX + 1000) */
 export const NOTES_MAX = 5000;
 /** the standing part's budgets: the person's profile notes, and their decisions and pinned notes */
-export const PROFILE_BUDGET = 1500, STANDING_BUDGET = 8000;
+export { PROFILE_BUDGET, STANDING_BUDGET };
 /** the index a conversation starts with, in characters, and one line of it; and the whole index, asked for */
 export const INDEX_BUDGET = 6000, INDEX_LINE = 180, INDEX_ALL = 40_000;
 /** what shows as one line: control, line and paragraph separators (and NEL) become a space */
