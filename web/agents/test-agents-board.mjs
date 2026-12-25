@@ -362,13 +362,33 @@ try {
   // (…and chosen before it has been read again: theirs is shown; mine is saved, and nothing says it wasn't)
   for (const choice of ["Keep theirs", "Keep mine"]) { const theirs = `Theirs, then ${choice}.`, own = `Mine, then ${choice}.`, post = (await first()).id; let go, n = 0; const slow = new Promise((r) => (go = r));
     await verb(c1, "board.edit", { post, until: null }); await seen(`!/ended: its date/.test(document.querySelector(${JSON.stringify(mine)})?.innerText ?? "")`, 5000);
+    // (what that change itself has the page read is over before readings are counted)
+    await sleep(650);
     await press("Edit", mine); await type(T1, own); await unheard(theirs);
-    before["board.thread"] = () => (n++ === 1 ? slow : undefined);
+    // (Keep theirs: every later reading waits, so what's shown is what the refusal itself brought)
+    before["board.thread"] = () => (n++ && (n === 2 || choice === "Keep theirs") ? slow : undefined);
     await ev(`(window.__toasts = [], new MutationObserver(() => window.__toasts.push(document.querySelector("#toast")?.textContent ?? "")).observe(document.querySelector("#toast"), { childList: true, characterData: true, subtree: true }), true)`);
     await press("Save", mine); await has(mine, /Keep theirs/, 5000); await sleep(710); await press(choice, mine); const shut = await closed(), t = await text(mine), want = choice === "Keep theirs" ? theirs : own;
     go(); await sleep(600); delete before["board.thread"]; const said = await ev(`window.__toasts.filter((x) => /Not saved/.test(x))`), end = await text(mine);
     ok("B-edit-at-once-chosen", n > 1 && shut && t.includes(want) && end.includes(want) && !said.length && (await first()).text === want, `${choice}, before the thread has been read again: that is what's shown and kept, and nothing else is said`, { n, shut, t, end, said, now: (await first()).text }); }
   await verb(c1, "board.edit", { post: (await first()).id, until: null }); await has(mine, /Edit/, 5000);
+  // (whom it's for, chosen before a refused Save, stays chosen after it, and is what Keep mine saves)
+  { const theirs = "Theirs, for all.", own = "Mine, for one.", post = (await first()).id, sum = () => text(mine + " .whom summary");
+    await sleep(650); await press("Edit", mine); await type(T1, own);
+    await ev(`(document.querySelector(${JSON.stringify(mine + " .whom")}).open = true)`); await seen(`!!document.querySelector(${JSON.stringify(mine + " .whom input")})`, 5000);
+    const ticked = await ev(`(() => { const l = [...document.querySelectorAll(${JSON.stringify(mine + " .whom label")})].find((x) => x.textContent.trim() === "@docs"); l?.querySelector("input").click(); return !!l; })()`);
+    await unheard(theirs); await press("Save", mine); const said = await has(mine, /Not saved: it was changed elsewhere/, 5000) && await has(mine, /Keep theirs/, 5000), then = await sum();
+    await sleep(700); await press("Keep mine", mine); const shut = await closed(), x = await first();
+    ok("B-edit-whom-refused", ticked && said && /@docs/.test(then) && shut && x.text === own && x.to?.join() === "docs", "whom it's for, chosen before a Save that's refused: still chosen after it, and saved by Keep mine", [ticked, said, then, shut, x]);
+    await verb(c1, "board.edit", { post, to: [], until: null }); await seen(`!/@docs|ended: its date/.test(document.querySelector(${JSON.stringify(mine)})?.innerText ?? "")`, 5000); }
+  // (a Save that failed, then one that worked before the thread was read again after the first: only the second counts)
+  { const own = "Mine, at the second try."; let go, n = 0; const slow = new Promise((r) => (go = r));
+    await sleep(650); await press("Edit", mine); await type(T1, own); await ev(`(window.__toasts = [], true)`);
+    before["board.edit"] = () => ({ error: { code: -32000, message: "the board is busy just now" } }); before["board.thread"] = () => (n++ === 1 ? slow : undefined);
+    await press("Save", mine); const said = await has(mine, /busy just now/, 5000); for (let i = 0; i < 100 && n < 2; i++) await sleep(50);
+    delete before["board.edit"]; await press("Save", mine); const shut = await closed(), late = n;
+    go(); await sleep(600); delete before["board.thread"]; const again = await ev(`window.__toasts.filter((x) => /busy just now/.test(x))`), x = await first();
+    ok("B-edit-second-try", said && late > 1 && shut && x.text === own && !again.length, "a Save that failed and was tried again with success: the first one's failure isn't said after it", [said, late, shut, again, x]); }
   // (what it says now can't be read: said, and nothing is written)
   for (const old of [false, true]) {
     const was = await first(), own = `Mine, unchecked${old ? " there" : ""}.`;
