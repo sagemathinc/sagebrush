@@ -49,7 +49,8 @@ export interface SyncServerOptions {
   relay?: { accounts: "*" | readonly string[]; limits?: Partial<Record<"HOST_RELAY_PREAUTH" | "HOST_RELAY_REG", [number, number] | null>> };
   /**
    * false: this site syncs nobody's files, whatever `vars` say: no account is admitted, so sync can't be turned on, no
-   * sync socket opens and no file goes up or comes down, and the page says so (its status answers NO_SYNC). What an
+   * sync socket opens and no file goes up or comes down (nor by a link made before: its key isn't given), and the page
+   * says so (its status answers NO_SYNC, also to somebody not signed in). What an
    * account synced before stays stored as it is. Unset: as `vars` say (the tests of the sync Worker itself).
    */
   sync?: false;
@@ -136,13 +137,13 @@ export const socketHandlers = {
   },
 };
 
-/** what a site without sync answers a signed-in page's GET /api/sync/v1/status; the reason is one the page knows
+/** what a site without sync answers a page's GET /api/sync/v1/status; the reason is one the page knows
  * (web/workspace/sync-panel.ts), which then says the sentence and offers nothing to turn on */
 export const NO_SYNC = { available: false, reason: "not_on_this_site", state: "off", message: "Your notebooks and files stay in this browser. This site doesn't sync them to your other devices." };
 
 export async function startSyncServer(opts: SyncServerOptions) {
   if (opts.sync === false) {
-    const { SYNC_ADMIT: _all, SYNC_ACCOUNTS: _some, SYNC_TEST_ACCOUNTS: _tests, ...vars } = opts.vars;
+    const { SYNC_ADMIT: _all, SYNC_ACCOUNTS: _some, SYNC_TEST_ACCOUNTS: _tests, SYNC_URL_KEY: _links, ...vars } = opts.vars;
     opts = { ...opts, vars };
   }
   // (every database below opens through the site's disk gate: serve's, made after recovery, or one made here)
@@ -282,8 +283,9 @@ export async function startSyncServer(opts: SyncServerOptions) {
   // (a site without sync: the Worker's own answer, that this account isn't admitted, in this site's words)
   const coreRoutes = async (req: Request) => {
     const r = await routes(req);
-    if (opts.sync !== false || !r || r.status !== 200 || req.method !== "GET" || new URL(req.url).pathname !== "/api/sync/v1/status") return r;
-    const { account } = (await r.json()) as { account?: unknown };
+    if (opts.sync !== false || !r || (r.status !== 200 && r.status !== 401) || req.method !== "GET" || new URL(req.url).pathname !== "/api/sync/v1/status") return r;
+    // (not signed in: the same words, rather than an invitation to sign in for it)
+    const { account } = r.status === 200 ? ((await r.json()) as { account?: unknown }) : {};
     return Response.json({ ...NO_SYNC, account, limit_bytes: null, used_bytes: null }, { headers: { "cache-control": "no-store" } });
   };
   /** After a sign-out was answered, by whichever route: the relay pipes that session opened end.  One being opened just

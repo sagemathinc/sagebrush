@@ -4714,6 +4714,43 @@ async function s5Reasons() {
   check(/Sync is off here: not available for this account/.test(t1) && /signed in as someone@example\.com/.test(t1) && !/not_allowlisted/.test(t1), "reasons: not_allowlisted, this browser synced before: said, as whom, never the code: " + J(t1));
   const t2 = await panel(used, { available: false, reason: "not_allowlisted", state: "off", message: "Sync isn't available yet" });
   check(/Sync isn't available yet \(signed in as someone@example\.com\)/.test(t2), "reasons: …with the server's own sentence when it gives one: " + J(t2));
+  // (a self-hosted site that syncs nobody's files any more, and a browser that had sync on there: it turns itself off, as
+  //  "Turn off sync here" does, and lets go of what it kept to upload.  Any other answer, or none, leaves sync on)
+  for (const [what, status, off] of [
+    ["the site syncs nobody's files", { available: false, reason: "not_on_this_site", state: "off" }, true],
+    ["the plan can't be checked", { available: false, reason: "plan_unavailable", state: "off" }, false],
+    ["the account isn't on the list", { available: false, reason: "not_allowlisted", state: "off" }, false],
+    ["the status can't be read", null, false],
+  ]) {
+    const u = await fresh(), hash = await hashOf("acct-reasons");
+    await u.create("/kept.csv", { content: new Uint8Array(70_000).fill(65) });
+    await W.switchToIf(u, `${hash}:1:${u.device}`);
+    // (deleted for good while sync was on: kept for its upload)
+    await u.create("/gone.bin", { content: new Uint8Array(70_000).fill(66) });
+    await u.remove("/gone.bin");
+    await u.emptyTrash();
+    const pins = () => new Promise((ok, no) => { const r = u.ws.transaction("pins").objectStore("pins").count(); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }), pinned = await pins();
+    let asked = 0;
+    const o = W.SyncOwner.of(u, { origin: location.origin, clock: fakeClock(), fetch: async (url) => {
+      const path = String(url).replace(/^https?:\/\/[^/]+/, "");
+      if (path === "/api/share/me") return Response.json({ account_id: "acct-reasons" });
+      if (path !== "/api/sync/v1/status") return new Response("{}", { status: 403 });
+      asked++;
+      return status ? Response.json(status) : new Response("busy", { status: 503 });
+    } });
+    const was = await W.readLife(u);
+    o.start();
+    await until(async () => asked > 0 && !o.reconciling, 5000);
+    await sleep(50);
+    while (o.reconciling) await o.reconciling;
+    const now = await W.readLife(u), v = o.view().s;
+    check(was.off === false && now.off === off && (now.epoch > was.epoch) === off && o.client === null, `reasons: sync was on here, and ${what}: ${off ? "turned off here" : "it stays on"}: ` + J({ was, now, asked, v }));
+    if (off) check(v.used === true && W.sidebarLine(v) === "Sync off: " + W.REASON_WORDS.not_on_this_site && !o.retry, "reasons: …the foot says why, and nothing is tried again: " + J(W.sidebarLine(v)));
+    if (off) check(pinned > 0 && await until(async () => (await pins()) === 0, 5000), "reasons: …a file deleted for good is no longer kept for its upload: " + J([pinned, await pins()]));
+    else check((await pins()) === pinned && pinned > 0, "reasons: …and what waits for its upload is kept: " + J([pinned, await pins()]));
+    check((await u.read("/kept.csv")).content.length === 70_000, "reasons: …this browser's files stay");
+    o.destroy();
+  }
 }
 
 async function s5Delete() {

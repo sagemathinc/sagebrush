@@ -293,7 +293,7 @@ The site serves its own release's engines, and keeps serving the previous releas
 
 A backup is a copy of the whole site taken while the server is stopped, encrypted as one file. It goes to a directory or to an S3-compatible bucket. It holds every account, every file the server has and the site's configuration, secrets included.
 
-**Notebooks, boards and people's own files are not in it,** except the copies people have shared by link. They are kept in each person's own browser. Tell people this. To keep a copy of their notebooks, they open the menu under their initial, "Sync and storage", and press "Export all current files (.zip)" in each browser they use.
+**Notebooks, boards and people's own files are not in it,** except the copies people have shared by link, and what an earlier release synced ("Files that an earlier release synced", below). They are kept in each person's own browser. Tell people this. To keep a copy of their notebooks, they open the menu under their initial, "Sync and storage", and press "Export all current files (.zip)" in each browser they use.
 
 What is and isn't encrypted:
 - **The stored backup is.** `backup` encrypts the archive as it streams it out, so no unencrypted copy of the archive is ever written.
@@ -425,7 +425,9 @@ The restore doesn't put the backup key on the new machine. The next backup doesn
 
 ### Files that an earlier release synced
 
-Earlier releases could sync people's files to the server, where whoever runs the server could read them. This release doesn't: nobody can turn sync on, and nothing goes up or comes down. What was synced before is still on the server's disk and in new backups; this release doesn't delete it. To delete one account with everything synced for it, use `delete` (section 8). A file that a browser had only listed, and not downloaded yet, can't be downloaded there any more.
+Earlier releases could sync people's files to the server, where whoever runs the server could read them. This release doesn't: nobody can turn sync on, and nothing goes up or comes down. What was synced before is still on the server's disk, in the backups made since, and in every new one; this release doesn't delete it. To delete one account with everything synced for it, use `delete` (section 8). A file that a browser had only listed, and not downloaded yet, can't be downloaded there any more. A browser that had sync on turns it off by itself, and keeps its files.
+
+An earlier release offers sync again. If you have to go back to one, tell your people not to turn sync on there: their files would go to the server as before.
 
 ### Recovering the data without Sagebrush
 

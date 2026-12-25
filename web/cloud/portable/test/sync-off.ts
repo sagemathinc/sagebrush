@@ -1,7 +1,8 @@
 // A self-hosted site syncs nobody's files, and what an earlier release synced stays where it is.  A site is made by the
 // real `init`; a server set up as earlier releases' `serve` was (sync for everyone) syncs a data file and stops; then
 // the real `serve` runs on the same directory:
-//   - its status says so in the site's words (NO_SYNC), and enable, the socket, a file up and a file down are refused;
+//   - its status says so in the site's words (NO_SYNC), also signed out; enable, the socket, a file up and a file down are
+//     refused, and a download's link made before gives nothing;
 //   - the daily jobs run, with the synced file older than the inventory's two days: the file is still in the bucket,
 //     byte for byte, the account and its files as they were, and the clean-up after a membership ends hasn't begun;
 //   - a new account is told the same, and gets no sync account.
@@ -13,7 +14,7 @@ import { NO_SYNC, startSyncServer } from "../sync-server";
 import { PortableDiskBucket } from "../r2-disk";
 import { Database } from "bun:sqlite";
 import { spawn, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -190,7 +191,20 @@ ok((await fetch(at("/api/share/me"), { headers: { ...base, cookie: admin } })).s
 await refused(admin, "who synced before");
 const made = run(["admin", "--data", site, "create", "new@example.org"]);
 await refused(await firstSignIn("new@example.org", otpOf(made.stdout), "the new one's long password"), "a new account");
-ok((await fetch(at("/api/sync/v1/status"), { headers: base })).status === 401, "signed out: 401, as before");
+{
+  const r = await fetch(at("/api/sync/v1/status"), { headers: base });
+  ok(says({ code: r.status, body: (await r.json()) as Record<string, unknown> }), `signed out: the same words, not to sign in for it (${r.status})`);
+  ok((await fetch(at("/api/sync/v1/enable"), { method: "POST", headers: { ...base, "content-type": "application/json" }, body: "{}" })).status === 401, "signed out: everything else asks to sign in, as before");
+}
+// (a download's link made by the earlier release, and still in its five minutes: signed with the site's own key, as
+// web/cloud/sync/server.ts does)
+{
+  const key = String(before.bucket[0].key), exp = Date.now() + 4 * 60_000;
+  const sig = createHmac("sha256", JSON.parse(readFileSync(join(site, "config.json"), "utf8")).url_key).update(`p\n${key}\n${exp}`).digest("hex");
+  const link = `/p/${key}?exp=${exp}&sig=${sig}`;
+  const r = await fetch(`http://127.0.0.1:${fport}${link}`, { headers: { host: `files.localhost:${fport}` } }), b = new Uint8Array(await r.arrayBuffer());
+  ok(/^s\/[0-9a-f]{32}\/[0-9a-f]{36}$/.test(key) && r.status === 404 && b.length < 100, `a link made before the upgrade gives nothing (${r.status}, ${b.length} bytes)`);
+}
 // (the daily jobs, finished)
 const job = () => read(join(site, "data", "share.sqlite"), "SELECT last_success_at, last_error FROM selfhost_jobs WHERE job = 'site'")[0];
 for (let i = 0; i < 300 && !job()?.last_success_at && !job()?.last_error; i++) await Bun.sleep(100);

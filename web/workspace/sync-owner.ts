@@ -31,6 +31,7 @@ import { req } from "./db";
 import { SyncClient, realClock, type ClientOptions, type SyncStatus } from "./sync-client";
 import { confirmedIndex } from "./sync-confirmed";
 import { keptNow, watchKept } from "./sync-kept";
+import { syncOffIf } from "./sync-pins";
 import { accountHash } from "../sync-protocol/protocol";
 import { detectOldSync, OLD_SYNC_REASON, UNREADABLE_REASON, type OldSync } from "./sync-old";
 import { BLOCKED_LINE, resetSyncHere, type SyncBlocked } from "./sync-reset";
@@ -73,6 +74,9 @@ type HolderMsg = { t: "holder"; ns: string; epoch: number; gen: number };
 // (`fresh`: syncReady's token, the holder's client reads the server's log to its end for it: refresh)
 type AskMsg = { t: "status?"; ns: string; epoch: number; fresh?: string };
 export type LifeKind = "on" | "off" | "deleting" | "signout";
+
+/** The status's reason on a site that syncs nobody's files (a self-hosted one: web/cloud/portable/sync-server.ts). */
+export const NOT_HERE = "not_on_this_site";
 
 const owners = new WeakMap<Workspace, SyncOwner>();
 type Life = { ns: string; epoch: number };
@@ -358,7 +362,7 @@ export class SyncOwner {
       r.onerror = () => ok(undefined);
     }).catch(() => undefined);
     if (!cur?.off) return { state: "off" };
-    return { state: "off", used: true, ...(cur.why === "deleted" ? { reason: "your synced data was deleted" } : {}) };
+    return { state: "off", used: true, ...(cur.why === "deleted" ? { reason: "your synced data was deleted" } : cur.why === "site" ? { reason: NOT_HERE } : {}) };
   }
   /** Whether `l` is still the durable lifecycle (the client's fence). */
   private async holds(l: Life): Promise<boolean> {
@@ -469,6 +473,9 @@ export class SyncOwner {
     if (this.suspended || this.life !== l) return;
     if (start.kind === "blocked") {
       this.started = null;
+      // (the keys can't be read: also what a site that syncs nobody's files answers)
+      if (start.retry && (await this.endIfNotHere(l))) return;
+      if (this.suspended || this.life !== l) return;
       this.own = { ...(await this.offView()), reason: start.reason };
       this.changed();
       if (start.retry) this.later();
@@ -486,6 +493,7 @@ export class SyncOwner {
     this.retryWait = OWNER.retryMs;
     this.unStatus = c.onStatus((s) => {
       this.own = snap(s, this.limit);
+      if (s.state === "off" && s.reason === NOT_HERE) void this.endIfNotHere(l);
       // (the client's progress moves the outbox and the scan watermark: counted again)
       void this.recount();
       if (this.isHolder()) this.publish(false);
@@ -514,6 +522,26 @@ export class SyncOwner {
     const late = new Promise<E2EStart>((res) => { cancel = (this.opts.clock ?? realClock).after(OWNER.askMs, () => res({ kind: "blocked", reason: E2E_UNREADABLE, retry: true })); });
     try {
       return await Promise.race([(decide ?? (() => e2eStart({ hash: l.ns.split(":")[0], get: (p) => f(origin + p, { credentials: "same-origin" }) })))(), late]);
+    } finally {
+      cancel();
+    }
+  }
+  /** Sync turned off in this browser, as "Turn off sync here" does, if the site itself says that it syncs nobody's files:
+   * it did when this browser's sync was turned on.  Else this browser would try for good, and keep the files deleted here
+   * for an upload that can't come.  Its files stay as they are.  Whether it was turned off. */
+  private async endIfNotHere(l: Life): Promise<boolean> {
+    const ac = new AbortController();
+    const cancel = (this.opts.clock ?? realClock).after(OWNER.askMs, () => ac.abort());
+    try {
+      const f = this.opts.fetch ?? globalThis.fetch.bind(globalThis);
+      const r = await f((this.opts.origin ?? location.origin) + "/api/sync/v1/status", { credentials: "same-origin", signal: ac.signal });
+      const b = r.status === 200 ? ((await r.json()) as { available?: unknown; reason?: unknown } | null) : null;
+      if (b?.available !== false || b.reason !== NOT_HERE) return false;
+      if (!(await syncOffIf(this.w, { ns: l.ns, off: false, epoch: l.epoch }, "site"))) return false;
+      this.nudge("off");
+      return true;
+    } catch {
+      return false;
     } finally {
       cancel();
     }

@@ -112,13 +112,14 @@ ok(cold.readyMs > 0 && warm.readyMs > 0, `the server starts: cold ${Math.round(c
   ok(r.status === 200 && body?.served === m.assets.n && m.assets.n > 0, `/api/client-floor serves the assets' release: served ${body?.served} (${r.status}), MANIFEST assets n${m.assets.n}`);
 }
 
-// ---- nobody's files are synced: its first admin, signed in, is told so, and can't turn it on
+// ---- sign-in's first step; and nobody's files are synced: its first admin, signed in, is told so, and can't turn it on
 {
   const form = (path: string, fields: Record<string, string>, cookie = "") => fetch(site + path, { method: "POST", redirect: "manual", headers: { origin: site, cookie, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(fields).toString() });
   const cookieOf = (r: Response, name: string) => r.headers.getSetCookie().map((c) => c.split(";")[0]).find((c) => c.startsWith(name + "=")) ?? "";
   const password = "a long password for this test";
-  const otp = init.stdout.match(/One-time password[^:]*: ([0-9A-Z-]+)/)?.[1] ?? "";
-  const pending = cookieOf(await form("/auth/login", { email: "admin@example.org", password: otp }), "__Host-sb_pending");
+  const first = await form("/auth/login", { email: "admin@example.org", password: otp ?? "" });
+  ok(first.status === 303 && first.headers.get("location") === "/auth/change-password", "the admin's one-time password leads to the forced change");
+  const pending = cookieOf(first, "__Host-sb_pending");
   const headers = { origin: site, cookie: cookieOf(await form("/auth/change-password", { password, confirm: password }, pending), "__Host-sb_session"), "content-type": "application/json" };
   const st = await fetch(`${site}/api/sync/v1/status`, { headers });
   const b = (await st.json()) as { available?: boolean; reason?: string };
@@ -229,10 +230,8 @@ ok(engineFiles > 0 && engineBad === 0, `every engine file served from ENGINES by
   ok(!(await libOk("not-shipped.src.0000000000000000.json", "0000000000000000")), "the missing-reference control: a chunk that isn't shipped fails the same check");
 }
 
-// ---- sign-in's first step, the files origin answering, check
+// ---- the files origin answering, check
 {
-  const r = await fetch(site + "/auth/login", { method: "POST", redirect: "manual", headers: { origin: site, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ email: "admin@example.org", password: otp ?? "" }).toString() });
-  ok(r.status === 303 && r.headers.get("location") === "/auth/change-password", "the admin's one-time password leads to the forced change");
   ok((await fetch(files + "/p/nothing")).status === 404, "the files origin answers on its own hostname");
   ok((await fetch(`http://127.0.0.1:${fport}/`, { headers: { host: `site.localhost:${fport}` } })).status === 421, "…and only for it");
   const ck = cli("check", "--data", data);
