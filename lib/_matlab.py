@@ -2956,13 +2956,13 @@ class Function:
 def jit(fun, tree, names, look):
     """The function fun was marked %#jit: its calls go through the compiler (src/jit/matlab-dispatch.ts), which runs
     fun.f where it has no code for them. tree: its syntax tree, names: the Python names of its file's functions, both
-    JSON; look(name): the function a name in it is."""
+    JSON (None: those of the mark before, of the same file); look(name): the function a name in it is."""
     import _mjit
 
     def builtin(name):
         return look(name) is _B.get(name, _MISS)
 
-    fun.f = _mjit.mark(fun, fun.f, fun.name, tree, names, builtin, _jit_admit)
+    fun.f = _mjit.mark(fun, fun.f, fun.name, tree, names or "", builtin, _jit_admit)
 
 
 def _jit_admit(need):

@@ -11,15 +11,18 @@ const all = new Set<WeakRef<MatlabDispatcher>>();
 const remove = new FinalizationRegistry<WeakRef<MatlabDispatcher>>((ref) => all.delete(ref));
 let enabled = typeof process === "undefined" || process.env.SAGEBRUSH_MATLAB_JIT !== "0";
 let count = 0;
+// (the names of the functions of the file whose marks are being made: a file's first mark gives them, the others none)
+let names: Record<string, string> = {};
 // (SAGEBRUSH_JIT_REPORT=1: the report is written when the process ends, and every function is kept until then)
 const kept: MatlabDispatcher[] | null = typeof process !== "undefined" && process.env?.SAGEBRUSH_JIT_REPORT ? [] : null;
 
 newBuiltinModule("_mjit", (m) => {
   // (fn: lib/_matlab.py's Function; py: the generated Python, called as py(nargout, *args))
-  m.mark = Obj.builtin((fn: any, py: any, name: string, tree: string, names: string, builtin: any, admit: any) => {
+  m.mark = Obj.builtin((fn: any, py: any, name: string, tree: string, table: string, builtin: any, admit: any) => {
+    if (table) names = JSON.parse(table);
     matlabHost.admit = (bytes) => Obj.callObj(admit, [bytes]);
     const d: MatlabDispatcher = {
-      id: ++count, name, tree, names: JSON.parse(names), globals: py.$globals,
+      id: ++count, name, tree, names, globals: py.$globals,
       builtin: (n) => { try { return Obj.callObj(builtin, [n]); } catch { return false; } },
       marked: (f) => (f !== null && typeof f === "object" ? byFunction.get(f) : undefined),
       specs: new Map(), jit: 0, python: 0, deopts: 0, why: new Map(), refused: new Map(),

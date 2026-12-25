@@ -1688,14 +1688,19 @@ class Emitter {
     if (f.jit || (typeof process !== "undefined" && process.env?.SAGEBRUSH_MATLAB_JIT === "force")) this.jitMark(f, py, imports?.length ? "import statements" : opts.nest || f.nested ? "nested functions" : this.classCtx ? "a class's method" : null);
   }
 
+  // (whether a mark of this file has given its functions' names)
+  private jitNamed = false;
+
   /** A function marked %#jit: its syntax tree, for the compiler (src/jit/matlab-dispatch.ts), or why it has none;
-   * the file's functions' Python names; and what a name it uses is, found as its own code finds it. */
+   * the file's functions' Python names, with the file's first mark alone (a copy in each would make a file of n marked
+   * functions n^2 long); and what a name it uses is, found as its own code finds it. */
   private jitMark(f: FuncDef, py: string, why: string | null) {
     if (nestedDeeper(f, 400)) why ??= "an expression or statement nested too deeply";
     const tree = why ? { why } : { name: f.name, params: f.params, outs: f.outs, args: f.args, outArgs: f.outArgs, body: f.body };
     const json = JSON.stringify(tree, (k, v) => (AST_NOTES.has(k) ? undefined : v));
-    const names = JSON.stringify(Object.fromEntries([...this.fnNames].map((n) => [n, pyName(n)])));
-    this.emit(`_m.jit(${py}, ${JSON.stringify(json)}, ${JSON.stringify(names)}, lambda _n: _m.${this.fileFns ? "fnf" : "fn"}(_n${this.pvArg()}))`);
+    const names = this.jitNamed ? "None" : JSON.stringify(JSON.stringify(Object.fromEntries([...this.fnNames].map((n) => [n, pyName(n)]))));
+    this.jitNamed = true;
+    this.emit(`_m.jit(${py}, ${JSON.stringify(json)}, ${names}, lambda _n: _m.${this.fileFns ? "fnf" : "fn"}(_n${this.pvArg()}))`);
   }
 
   /** an arguments block's defaults, conversions and validations, in order */
