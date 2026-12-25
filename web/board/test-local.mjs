@@ -48,6 +48,9 @@ const go = async (q) => {
   return until("!!window.sagebrush?.board?.snapshot && window.sagebrush.board.snapshot().doc !== null", 60000);
 };
 const here = () => ev("(() => { const s = window.sagebrush.board.snapshot(); return { search: location.search.replace(/([?&])workspace=0(&|$)/, (m, a, b) => (b ? a : '')), editing: document.querySelector('[data-sbb=edit]').getAttribute('aria-pressed') === 'true', mode: s.doc.mode ?? 'python', title: s.doc.title, items: s.items.length, revert: !document.querySelector('[data-sbb=revert]').hidden }; })()");
+/** The page moved on from the board at `from` (as `here()` says it, without the workspace=0 the address itself keeps),
+ * and the next one is open. */
+const moved = async (from) => { if (!(await until(`!location.search.startsWith(${JSON.stringify(from)}) && !!window.sagebrush?.board?.snapshot()?.doc`, 30000))) throw new Error(`no other board opened from ${from}`); };
 const list = () => ev("JSON.parse(localStorage.getItem('sagebrush-boards') ?? '[]')");
 const LOCAL = /^\?doc=local:[0-9a-f]{12}$/;
 
@@ -88,14 +91,14 @@ try {
   check(await ev("document.querySelector('[data-sbb=filemenu]').hidden"), "a click elsewhere closes it");
   // File > Duplicate: a board of its own, a copy; the first stays as it is
   await ev("document.querySelector('[data-sbb=duplicate]').click(), 1");
-  await until(`location.search !== ${JSON.stringify(a.search)} && !!window.sagebrush?.board?.snapshot()?.doc`, 30000);
+  await moved(a.search);
   const d = await here();
   check(LOCAL.test(d.search) && d.title === "Sage sketch (copy)" && d.items === 1 && d.mode === "sage", "Duplicate: a copy of its own: " + JSON.stringify(d));
   const markOf = (search) => ev(`localStorage.getItem("sagebrush-board:local:" + ${JSON.stringify(search.match(/local:([0-9a-f]{12})/)[1])} + "#here")`);
   check((await markOf(d.search)) === "1", "...a copy of a board written here, marked as one");
   // File > New board: a new blank board in the same language, in Edit; the copy stays
   await ev("document.querySelector('[data-sbb=newboard]').click(), 1");
-  await until(`location.search !== ${JSON.stringify(d.search)} && !!window.sagebrush?.board?.snapshot()?.doc`, 30000);
+  await moved(d.search);
   await until("document.querySelector('[data-sbb=edit]').getAttribute('aria-pressed') === 'true'", 10000);
   const e = await here();
   check(LOCAL.test(e.search) && e.items === 0 && e.mode === "sage" && e.editing, "New board: a new blank Sage board, in Edit: " + JSON.stringify(e));
@@ -106,7 +109,7 @@ try {
   // Duplicate of a board not written here: a copy not marked either (CORR-30D-1)
   await ev(`(localStorage.removeItem("sagebrush-board:local:" + ${JSON.stringify(a.search.match(/local:([0-9a-f]{12})/)[1])} + "#here"), 1)`);
   await ev("document.querySelector('[data-sbb=duplicate]').click(), 1");
-  await until(`location.search !== ${JSON.stringify(a.search)} && !!window.sagebrush?.board?.snapshot()?.doc`, 30000);
+  await moved(a.search);
   const d2 = await here();
   check(d2.search !== d.search && (await markOf(d2.search)) === null, "Duplicate of a board not marked as written here: not marked: " + JSON.stringify(d2));
   await ev(`(localStorage.setItem("sagebrush-board:local:" + ${JSON.stringify(a.search.match(/local:([0-9a-f]{12})/)[1])} + "#here", "1"), 1)`);
@@ -195,7 +198,7 @@ try {
     check(await stored() === was && /Not kept/.test(await said()), `${what}: its save failed first: ${await stored()} | ${await said()}`);
     await ev("Storage.prototype.setItem = window.__set, 1");
     await ev(`document.querySelector('[data-sbb=${button}]').click(), 1`);
-    await until(`location.search !== ${JSON.stringify(kept)} && !!window.sagebrush?.board?.snapshot()?.doc`, 30000);
+    await moved(kept);
     check(await stored() === `Unsaved ${what}`, `${what} after a failed save, room again: what was written is kept before it goes: ${await stored()}`);
   }
   await go(kept);
