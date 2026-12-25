@@ -200,10 +200,29 @@ try {
   await ev(`([...document.querySelectorAll(".tmenu button")].find((b) => b.textContent === "Delete").click(), true)`);
   await sleep(300); await ev(sure);
   ok("HC-deleted-next", (await seen(`!${rowOf} && ${place} === ${JSON.stringify(id)} && /hello host/.test(${log}) && /on lab box/.test(${who})`, 8000)), "a chat deleted while it's shown: the host's chat beside it is shown, not one of another place", { place: await ev(place), who: await ev(who) });
+  // (from Home: Home stays; the list changed elsewhere while it's being deleted: on to one that is there still; and
+  //  another one deleted meanwhile changes nothing of that)
+  const add = async (t) => { await click("#threads .thost .tnew-host"); await until(`!document.querySelector("#log .turn")`); await say(t); await until(turns(1), 20000); await sleep(300); return ev(place); };
+  const drop = async (c) => { await ev(`(document.querySelector('#threads .thread[data-thread="${c}"]').closest(".trow").querySelector(".thread-more").click(), true)`); await until(`!!document.querySelector(".tmenu")`); await ev(`([...document.querySelectorAll(".tmenu button")].find((b) => b.textContent === "Delete").click(), true)`); };
+  const inList = (c) => `!!document.querySelector('#threads .thread[data-thread="${c}"]')`;
+  const third = await add("a third chat");
+  await click("#brand"); await until(`document.body.classList.contains("file-main")`);
+  await drop(third);
+  ok("HC-deleted-home", await seen(`!${inList(third)}`, 8000) && await ev(`document.body.classList.contains("file-main")`), "deleted while Home is shown: Home stays");
+  await click(`#threads .thread[data-thread="${id}"]`); await until(`${place} === ${JSON.stringify(id)}`);
+  const fourth = await add("a fourth chat"), fifth = await add("a fifth chat"), real = H.chats.remove;
+  await ev(`(document.querySelector('#threads .thread[data-thread="${fifth}"]').click(), true)`); await until(`${place} === ${JSON.stringify(fifth)}`);
+  // (as the host begins to delete the fifth, another client deletes the fourth, the one beside it)
+  H.chats.remove = function (c) { H.chats.remove = real; real.call(this, fourth); return real.call(this, c); };
+  await drop(fifth);
+  ok("HC-deleted-beside-gone", await seen(`!${inList(fifth)} && !${inList(fourth)} && ${place} === ${JSON.stringify(id)}`, 8000), "the one beside it deleted elsewhere meanwhile: on to the next that is there", await ev(place));
+  const steps = await ev("history.length");
   await more("Delete");
   await sleep(300);
   await ev(sure);
   ok("HC-deleted-last", await seen(`/on lab box/.test(${who}) && ${place} !== ${JSON.stringify(id)} && !document.querySelector("#log .turn")`, 8000), "…the last one: a new chat on the same host", await ev(who));
+  await sleep(500);
+  ok("HC-deleted-step", (await ev("history.length")) <= steps + 1, "…one step for Back, with no other chat between", [steps, await ev("history.length")]);
   ok("HC-deleted", (await seen(`!/Renamed there/.test(${side})`, 8000)) && !onHost(), "deleted: gone from the list and from the host", { side: await ev(side), there: onHost() });
   await click("#threads .thost .thost-name");
   await until(`!!document.querySelector("dialog.host-page-dlg[open]")`, 5000);
