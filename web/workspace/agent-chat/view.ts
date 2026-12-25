@@ -305,7 +305,7 @@ export function artifactIcon(a: Artifact) {
   return a.kind === "markdown" ? "📝" : a.kind === "diff" ? "±" : a.kind === "notebook" ? "📓" : a.kind === "board" ? "▦" : "⌨";
 }
 export function artifactLabel(a: Artifact) {
-  return a.kind === "markdown" ? "Document" : a.kind === "diff" ? "Changes" : a.kind === "notebook" ? "Notebook" : a.kind === "board" ? "Board" : `Code${langOf(a.lang) ? ` · ${esc(langOf(a.lang)!)}` : ""}`;
+  return a.kind === "markdown" ? "Document" : a.kind === "diff" ? "Changes" : a.kind === "notebook" ? "Notebook" : a.kind === "board" ? "Board" : /\.pdf$/i.test(a.path ?? "") ? "PDF" : `Code${langOf(a.lang) ? ` · ${esc(langOf(a.lang)!)}` : ""}`;
 }
 
 /** The largest table a diff here makes, in (removed-side lines × added-side lines) of its changed middle: the notebook

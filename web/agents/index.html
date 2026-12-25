@@ -1037,6 +1037,10 @@
   .place-body.too-large > :not(.place-over) { display: none !important; }
   .host-pdf { display: flex; gap: 10px; align-items: center; } .host-pdf p { margin: 0; }
   /* (tabs: a preview tab (a single click in Files) in italics, the next one replaces it; dragged into another order) */
+  /* (a PDF's pages; a newer version's, till they're drawn, out of sight) */
+  .host-pages .sbpdf-bar button { font: inherit; font-size: 13px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: inherit; cursor: pointer; } .host-pages .sbpdf-bar button:disabled { opacity: .5; cursor: default; }
+  .host-pages .sbpdf-page { padding: 0 4px; font-variant-numeric: tabular-nums; } .host-pages .sbpdf-view { padding: 4px 0 8px; }
+  .place-body:has(> .host-pages) { position: relative; } .host-pages.next { position: absolute; inset: 0 0 auto; visibility: hidden; }
   .tab-wrap.dragging { opacity: .4; }
   .tab.preview { font-style: italic; }
   .tab-wrap.drop-before { box-shadow: inset 2px 0 0 #4a6b49 !important; }

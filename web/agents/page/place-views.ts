@@ -191,6 +191,13 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
   };
 }
 
+
+// (web/pdf/view.ts's viewer, as it's used here)
+type PdfAt = { page: number; mode: "fit" | "zoom"; zoom: number };
+type PdfPages = { dispose(): void; at(): PdfAt };
+type PdfView = { mountPdfViewer(host: HTMLElement, bytes: Uint8Array, signal?: AbortSignal, from?: PdfAt): Promise<PdfPages> };
+/** the largest PDF drawn here, as in the Files preview (web/workspace/preview.ts) */
+const PDF_MAX = 50 * 2 ** 20;
 // What isn't text (a picture, a PDF, anything binary), or a file shown to read as it is: read from its place, shown,
 // read only, with Download; drawn again when the place says its bytes changed.
 export function mountShownFile(box: HTMLElement, o: { loc: FileLocation; path: string; head: ReturnType<typeof placeHead> }): FileHost {
@@ -198,6 +205,31 @@ export function mountShownFile(box: HTMLElement, o: { loc: FileLocation; path: s
   const name = o.path.split("/").pop() || o.path;
   const ext = (/\.([A-Za-z0-9]+)$/.exec(name)?.[1] ?? "").toLowerCase();
   const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
+  // (a PDF: its pages, drawn by the Files preview's viewer (web/pdf/view.ts), a chunk of its own; a newer version of it
+  //  takes the place of the pages shown once it's drawn, at the same page and zoom, and one that can't be read (half
+  //  written, say) doesn't. Where there's no viewer, or it can't draw it: Open, a tab of its own)
+  let pages: PdfPages | null = null, loading: AbortController | null = null;
+  const drawPages = async (f: ShownFile, else_: () => void) => {
+    loading?.abort();
+    const mine = (loading = new AbortController()), next = el("div", "place-view host-file host-pages");
+    if (pages) next.classList.add("next");
+    try {
+      const m: PdfView = await import(new URL("../sagebrush-pdf.js", import.meta.url).href);
+      mine.signal.throwIfAborted();
+      if (pages) box.append(next); else box.replaceChildren(next);
+      const v = await m.mountPdfViewer(next, f.bytes, mine.signal, pages?.at());
+      if (mine.signal.aborted) { v.dispose(); next.remove(); return; }
+      const was = pages;
+      pages = v;
+      loading = null; // (drawn: a later version's load that is given up takes nothing from it)
+      next.classList.remove("next");
+      box.replaceChildren(next);
+      was?.dispose();
+    } catch {
+      next.remove();
+      if (!mine.signal.aborted && !pages) else_();
+    }
+  };
   /** the pictures drawn now, let go */
   const letGo = () => { for (const img of box.querySelectorAll<HTMLImageElement>("img[src^='blob:']")) URL.revokeObjectURL(img.src); };
   const draw = async () => {
@@ -207,10 +239,13 @@ export function mountShownFile(box: HTMLElement, o: { loc: FileLocation; path: s
     if (!alive || n !== drawing || (bytes && same(bytes, r.bytes))) return;
     bytes = r.bytes;
     const f: ShownFile = { path: o.path, name, bytes: r.bytes, mime: MIME[ext] ?? "application/octet-stream", size: r.bytes.length, mtime: 0 };
-    const view = el("div", "place-view host-file");
-    renderShownFile(view, f, md);
-    letGo();
-    box.replaceChildren(view);
+    const plain = () => {
+      const view = el("div", "place-view host-file");
+      renderShownFile(view, f, md);
+      letGo();
+      box.replaceChildren(view);
+    };
+    if (ext === "pdf" && f.size <= PDF_MAX) void drawPages(f, plain); else plain();
     o.head.head.querySelector(".host-dl")?.remove();
     o.head.head.append(" ", downloadButton(f));
     o.head.say(`${(r.bytes.length / 1024).toFixed(1)} KB · read only`);
@@ -218,6 +253,6 @@ export function mountShownFile(box: HTMLElement, o: { loc: FileLocation; path: s
   o.head.say("Reading…");
   const unwatch = o.loc.onChange(() => void draw(), o.path);
   void draw();
-  const dispose = async () => { alive = false; unwatch(); letGo(); };
+  const dispose = async () => { alive = false; unwatch(); letGo(); loading?.abort(); pages?.dispose(); };
   return { text: () => "", flush: async () => {}, release: async () => { await dispose(); return { ok: true }; }, dispose, download: () => null };
 }

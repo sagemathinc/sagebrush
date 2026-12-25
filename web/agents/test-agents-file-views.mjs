@@ -16,7 +16,8 @@
 //   a chat as in Home; a notebook's toolbar flush with the pane.
 // - ✎ Edit on a Markdown file: the caret in it at once, its words where they were, the block being written not cut off;
 // - the Files list stays where it's scrolled to when a place that was away is back;
-// - a 3D view under the same head as any file; a whiteboard's own bar without the site's name or "Untitled" for one.
+// - a 3D view under the same head as any file; a whiteboard's own bar without the site's name or "Untitled" for one;
+// - a PDF drawn in the pane, a newer version of it in place of the old one once it's drawn.
 // The classic UI (the default) keeps its pane head (☰, Open ↗, ⧉, ⤢, ✕).
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-file-views.mjs
 //   (SHOTS=<folder>: screenshots of each view there, at 1440x900)
@@ -387,11 +388,18 @@ try {
   // ---- what a file's view may not do: cut text off, say what isn't so, or jump
   await fresh(1440, "&ui=next");
   await register();
+  const pdf = (words) => {
+    const objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R 3 0 R] /Count 2 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>", `<< /Length ${30 + words.length} >>\nstream\nBT /F1 24 Tf 40 100 Td (${words}) Tj ET\nendstream`, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"];
+    let out = "%PDF-1.4\n";
+    const at = objs.map((o, i) => { const a = out.length; out += `${i + 1} 0 obj\n${o}\nendobj\n`; return a; }), x = out.length;
+    return out + `xref\n0 6\n0000000000 65535 f \n${at.map((a) => String(a).padStart(10, "0") + " 00000 n \n").join("")}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${x}\n%%EOF\n`;
+  };
   // (more of its files than the Files list holds; it can go away, and come back)
   await ev(`(() => {
     const R = globalThis[Symbol.for("sagebrush.file-locations.v1")], loc = R.registered.get("machine:test"), T = window.__testLoc, enc = new TextEncoder(), subs = new Set();
     for (let i = 10; i < 50; i++) T.files.set("/z" + i + ".txt", { b: enc.encode("file " + i + "\\n"), v: 1 });
     T.files.set("/words.md", { b: enc.encode("# Words\\n\\nSome of them.\\n"), v: 1 });
+    T.files.set("/doc.pdf", { b: enc.encode(${JSON.stringify(pdf("One"))}), v: 1 });
     const { read, list, versions, onChange } = loc, away = () => { if (T.away) throw Object.assign(new Error("Can't reach it"), { code: "offline" }); };
     R.registered.set(loc.id, Object.assign({ ...loc }, {
       status: () => (T.away ? "offline" : "online"), writable: () => !T.away,
@@ -405,6 +413,18 @@ try {
     return true;
   })()`);
   await until(`!!${row("words.md")}`, 10000);
+
+  // (a PDF: page 2 of it, then a newer version: at page 2 still, the old pages shown until it's drawn)
+  const pages = `${shown}?.querySelector('.host-pages')`, onPage = `${pages}?.querySelector('.sbpdf-bar')?.textContent ?? ""`;
+  await press(row("doc.pdf"));
+  ok("FV-pdf", await until(`!!${pages}?.querySelector('canvas')?.width && /Page 1 of 2/.test(${onPage})`, 20000).catch(() => false), "a place's PDF: its pages drawn in the pane", await ev(`${shown}?.textContent.slice(0, 200)`));
+  await press(`[...${pages}.querySelectorAll('button')].find((b) => /Next/.test(b.textContent))`);
+  await until(`/Page 2 of 2/.test(${onPage})`, 10000);
+  await ev(`(() => { window.__old = ${pages}; window.__bare = 0; new MutationObserver(() => { if (!${pages}) window.__bare++; }).observe(${shown}, { childList: true, subtree: true }); window.__testLoc.theirs("/doc.pdf", ${JSON.stringify(pdf("Two words"))}); return true; })()`);
+  ok("FV-pdf-newer", await until(`!!${pages} && ${pages} !== window.__old && !window.__old.isConnected && /Page 2 of 2/.test(${onPage})`, 20000).catch(() => false) && (await ev(`window.__bare`)) === 0, "…written again: the new one in its place, at the same page, the old one shown till then", await ev(`[window.__bare, ${onPage}]`));
+  await ev(`(window.__testLoc.theirs("/doc.pdf", "%PDF-1.4 half"), true)`);
+  await sleep(1500);
+  ok("FV-pdf-half", /Page 2 of 2/.test(await ev(onPage)), "…half written: the pages before it stay", await ev(`${shown}?.textContent.slice(0, 200)`));
 
   // (✎ Edit on a Markdown file: typed at once, and the line being written all there to read)
   await press(row("words.md"));
