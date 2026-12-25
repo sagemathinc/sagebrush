@@ -155,6 +155,14 @@ try {
   await load({ ...DOC, title: "Left, then another" }); await twice(await word("plain")); await inNew(); await paste(); await press("Escape"); await left();
   await slowly(false); await twice(await word("plain")); await inNew(); await paste(); await pic(); await press("Escape"); await left(); await sleep(700);
   eq("...it has another by the time the first comes: both", await both(), [true, [true]]);
+  // ...and one that comes when the note is open again: into it, beside one pasted there first
+  await slowly(true);
+  await load({ ...DOC, title: "Left, then open again" }); await twice(await word("plain")); await inNew(); await paste(); await press("Escape"); await left(); await twice(await word("plain")); await inNew();
+  eq("...its note open again: shown there", await pic(), true); await press("Control+End", "~!", "Escape"); await left(); ns = await nodes(); b = ns.find((x) => x.id === "b");
+  eq("...and kept, with what's written", [b.text, !!b.image, ns.length], ["plain!", true, 3]);
+  await load({ ...DOC, title: "Open again, with another" }); await twice(await word("plain")); await inNew(); await paste(); await press("Escape"); await left();
+  await slowly(false); await twice(await word("plain")); await inNew(); await paste(); await pic(); await pg.waitForFunction(() => sagebrush.board.snapshot().doc.nodes.length === 4).catch(() => {}); await press("Escape"); await left();
+  eq("...open again with another picture: both", await both(), [true, [true]]);
   // the page left while an input method is at work in a note (by a button, no click in the page): what it has so far is in it
   for (const src of [false, true]) {
     await load(two("Composing" + (src ? " in the source" : ""))); await twice(await word("page One")); await inNew(); if (src) await press("Control+Shift+m"); await press("Control+End");

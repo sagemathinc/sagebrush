@@ -75,6 +75,8 @@ export interface InPlaceHost {
   addBeside(id: string, files: File[]): void;
   /** a picture on its way into the item: the page shown stays until it's there */
   bringing<T>(p: Promise<T>): Promise<T>;
+  /** this item being written where it is, by whoever (also as that ends: not `active` then) */
+  writing(id: string): InPlace | null;
   /** which document is on the board, by number */
   which(): number;
   /** said on the board */
@@ -793,11 +795,14 @@ export class InPlace {
     const { images } = this.host, which = this.host.which(), ready = images && await prepare(f, { paste });
     if (!ready) return this.host.say(ONLY_PICTURES);
     const pic = { key: await images.put(ready.blob), info: { w: ready.w, h: ready.h } };
+    // (left meanwhile, and open again by now: into what is written there, which keeps the picture it knows of)
+    let on: InPlace | null = this;
+    while (on && !on.active) { await on.end(); on = this.host.writing(this.id); }
     // (another document meanwhile: an item of its may have this one's id)
     if (which !== this.host.which()) return this.host.say(PICTURE_GONE);
-    // (left meanwhile: into the item all the same, or beside it if it has another by now)
-    if (this.ended) {
-      await this.ending;
+    if (on && on !== this) return on.bring(pic, f);
+    // (left: into the item all the same, or beside it if it has another by now)
+    if (!on) {
       let there: boolean | null = true; // (null: the item is gone)
       await this.host.commit((d) => {
         const n = this.host.node(d, this.id) as DocNote | null;
@@ -809,6 +814,14 @@ export class InPlace {
       else if (!there) this.host.addBeside(this.id, [f]);
       return;
     }
+    this.show(pic);
+  }
+  /** A picture of this item's, pasted before it was left and opened again: in it, or beside it where it has one. */
+  private bring(pic: { key: string; info: ImageInfo }, f: File) {
+    if (this.group || this.pic || this.taking) this.host.addBeside(this.id, [f]);
+    else this.show(pic);
+  }
+  private show(pic: { key: string; info: ImageInfo }) {
     this.pic = pic;
     const old = this.picEl;
     const box = this.picture();

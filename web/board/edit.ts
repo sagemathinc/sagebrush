@@ -1294,6 +1294,7 @@ export class Editor {
       get images() { return ed.images; },
       addBeside: (id, files) => { const it = this.board.item(id); if (!it) return this.say(PICTURE_GONE); void this.addImages(files, it.x + it.w + 24, it.y, { paste: true, beside: true }).catch((e) => this.say(String((e as Error)?.message ?? e))); },
       bringing: (p) => this.bringing(p),
+      writing: (id) => (this.inplace?.id === id ? this.inplace : null),
       which: () => this.which(),
       say: (text) => this.say(text),
       mdEditor: this.mdEditor,
