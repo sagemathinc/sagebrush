@@ -1,5 +1,10 @@
 {
- "src/jit/infer.ts :: differ :: export const MAX_TUPLE_DEPTH = 4, MAX_TUPLE_WIDTH = 16, MAX_UNION = 8; #0": {
+ "src/jit/infer.ts ::  :: import { MAX_TUPLE_DEPTH, MAX_TUPLE_WIDTH } from \"./types\"; #0": {
+  "class": "none",
+  "owner": "jit",
+  "reason": "Import the existing tuple type lattice bounds for argument classification"
+ },
+ "src/jit/infer.ts :: differ :: export const MAX_UNION = 8; #0": {
   "class": "coverage",
   "owner": "jit phase 1 (design/jit.md)",
   "reason": "type-lattice widening bounds (design/jit.md §3.1): past them a value is typed opaque or the function is refused and runs in the interpreter; no computation is refused"

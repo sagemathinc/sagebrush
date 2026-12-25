@@ -4,7 +4,8 @@
 // matrix names exactly the parts the scripts know.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -41,6 +42,59 @@ for (const arg of ["", "bogus"]) {
   ok(r.status === 2 && /unknown part/.test(r.stderr), `native-ci.sh ${JSON.stringify(arg)}: refused with exit 2 before setup (${r.status})`);
 }
 for (const p of ["sage", "corpora", "node"]) ok(sh.join("\n").includes(`if in_part ${p}; then`), `native-ci.sh knows part ${p}`);
+// (a crash's native stacks, scripts/native-stacks.sh, with a gdb, a sudo and a node of the test's own: a process that dies
+// by a signal is shown once and its core dump removed, at most three in full, and nothing here can fail native-ci.sh,
+// which runs under set -eu; away from GitHub's Linux runners the machine's setting isn't touched)
+{
+  const d = mkdtempSync(join(tmpdir(), "native-stacks-"));
+  const bin = join(d, "bin"), cores = join(d, "cores");
+  mkdirSync(bin);
+  const tool = (name, body) => writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+  const HOSTED = { GITHUB_ACTIONS: "true", RUNNER_ENVIRONMENT: "github-hosted" };
+  const has = 'case "$*" in *mappings*) echo "0x1000 0x2000 0x1000 0x0 r--p /x/other.node"; echo "0x7f00 0x8f00 0x1000 0x0 r--p /x/sagebrush.node"; echo "0x8f00 0x9f00 0x1000 0x1000 r-xp /x/sagebrush.node";; *) echo "GDB $*"; seq 1000;; esac';
+  const auxv = (exe) => has.replace('*) echo "GDB', `*auxv*) echo '31   AT_EXECFN            File name of executable        0x7ffe "${exe}"';; *) echo "GDB`);
+  tool("node", "exit 0");
+  const go = (body, env = HOSTED) => {
+    rmSync(cores, { recursive: true, force: true });
+    rmSync(join(d, "sudo.log"), { force: true });
+    const r = spawnSync("sh", ["-euc", `uname() { echo "\${OS:-Linux}"; }; ulimit() { :; }; . "${join(root, "scripts/native-stacks.sh")}"; stacks_on "${cores}" /x/sagebrush.node; ${body}; echo END`], { encoding: "utf8", timeout: 20000, env: { PATH: `${bin}:/usr/bin:/bin`, ...env } });
+    ok(r.status === 0 && r.stdout.endsWith("END\n"), `native stacks never fail their caller (${r.status}: ${r.stderr})`);
+    return r.stdout;
+  };
+  const sudo = () => (existsSync(join(d, "sudo.log")) ? readFileSync(join(d, "sudo.log"), "utf8") : "");
+  tool("sudo", `echo "$*" >> "${d}/sudo.log"`);
+  tool("gdb", has);
+  ok(go("stacks_print", {}) === "END\n" && sudo() === "" && !existsSync(cores), "outside GitHub's runners nothing is set or printed");
+  ok(go("stacks_print", { ...HOSTED, OS: "Darwin" }) === "END\n" && sudo() === "", "nor on macOS");
+  ok(go("stacks_print") === "END\n" && sudo().includes(`kernel.core_pattern=${cores}/core.%p`), "no crash: nothing printed");
+  const one = go(`echo x > "${cores}/core.71"; stacks_print; stacks_print; echo "LEFT:$(ls "${cores}" | wc -l)"`);
+  ok(one.split("=== native stacks: process 71 ===").length === 2 && one.endsWith("\nLEFT:0\nEND\n"), "a crash is shown once, its core dump removed");
+  ok(one.includes("add-symbol-file /x/sagebrush.node -o 0x7f00 "), "the addon's symbols at its lowest address");
+  ok(one.split("\n").length < 410, "at most 400 lines of a core dump");
+  ok(go("stacks_print", { ...HOSTED, RUNNER_ENVIRONMENT: "self-hosted" }) === "END\n" && sudo() === "", "nor on a self-hosted runner");
+  tool("gdb", auxv(join(bin, "node")));
+  ok(go(`echo x > "${cores}/core.73"; stacks_print`).includes(`-ex file ${join(bin, "node")} -ex core-file`), "gdb gets the program that crashed");
+  tool("gdb", auxv("/nowhere/python3"));
+  const other = go(`echo x > "${cores}/core.74"; stacks_print`);
+  ok(other.includes("(/nowhere/python3)") && !other.includes("-ex file "), "or none, never another's");
+  // (a command that ends the script: its stack is shown as the shell exits, and the exit status stays)
+  const early = spawnSync("sh", ["-euc", `uname() { echo Linux; }; ulimit() { :; }; . "${join(root, "scripts/native-stacks.sh")}"; stacks_on "${cores}" /x/a.node; got=$(echo x > "${cores}/core.75"; exit 139); echo NOT`], { encoding: "utf8", timeout: 20000, env: { PATH: `${bin}:/usr/bin:/bin`, ...HOSTED } });
+  ok(early.status === 139 && early.stdout.includes("process 75 ===") && !early.stdout.includes("NOT") && !existsSync(join(cores, "core.75")), `an early exit shows its stack and keeps its status (${early.status})`);
+  // (a core dump that can't be removed: said once, and the job goes on)
+  tool("rm", "exit 1");
+  const stuck = go(`echo x > "${cores}/core.76"; stacks_print; stacks_print`);
+  ok(stuck.split("process 76 ===").length === 2 && stuck.includes("can't be removed"), "a failed clean-up doesn't end the job");
+  rmSync(join(bin, "rm"));
+  tool("gdb", has);
+  const many = go(`for i in 1 2 3 4 5; do echo x > "${cores}/core.$i"; done; stacks_print`);
+  ok(many.split("=== native stacks: process").length === 4 && many.includes("2 more core dumps not shown"), "three of five shown in full");
+  tool("gdb", "exit 1");
+  go(`echo x > "${cores}/core.72"; stacks_print`); // (gdb fails)
+  tool("sudo", "exit 1");
+  ok(go("stacks_print").startsWith("native stacks: core dumps can't be kept here"), "without root it says so and goes on");
+  rmSync(d, { recursive: true, force: true });
+}
+ok(sh.includes(". scripts/native-stacks.sh") && sh.includes("  stacks_print || true"), "native-ci.sh prints the stacks after each command");
 // (the hooks addon, which only the panic rows use, is built in the node part only)
 ok(/if in_part node; then\n  \(cd engine\/node && cargo build --release -p sagebrush-node --features test-hooks\)/.test(sh.join("\n")), "the test-hooks addon is built only where the panic rows run");
 

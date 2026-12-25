@@ -9,6 +9,7 @@ import { clearDialog } from "../chat-clear";
 import { mountCopyCode } from "../copy-code";
 import { leftWords, tabsOfClone } from "../om/folder";
 import type { OMThread } from "../om/label";
+import { ranHere } from "./connection";
 import { toast } from "./dom";
 import { mountFoldCode } from "./fold-code";
 import { offerLinuxClaude } from "./linux";
@@ -112,7 +113,7 @@ const settingsWords = (t: Thread): string => {
   return "";
 };
 const agentWords = (t: Thread): string =>
-  pageAgent?.label(t.id) ?? (LINUX_PROTO && linuxOf(t.id) ? `${linuxOf(t.id)!.short} in your browser` : session.marked(t) ? `${agentName()} on your computer` : "The scripted preview");
+  pageAgent?.label(t.id) ?? (LINUX_PROTO && linuxOf(t.id) ? `${linuxOf(t.id)!.short} in your browser` : session.marked(t) ? `${agentName()} on your computer` : ranHere(t) ? `${ranHere(t)} in your browser` : "The scripted preview");
 
 /** A chat's ⋯ ▸ Clone…: the dialog, then the clone shown. */
 export async function cloneChat(t: Thread) {

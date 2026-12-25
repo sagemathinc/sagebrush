@@ -4,6 +4,7 @@
 // memory, and the gardener.
 //   bun host/test/test-messages.mjs
 // ci: checks.1 order=61 runner=bun
+import "../../web/own-home.mjs";
 import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { startHost } from "../src/main.ts";

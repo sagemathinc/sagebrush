@@ -5,8 +5,9 @@
 //                                       unless given; sensors: how many were copied, each waiting for its own approval)
 //   clone.list {conversation?}       -> {requests}     (what agents asked, waiting and decided; one conversation's)
 //   clone.get {id}                   -> {request}      (every fact it asks for, and the sha that approves just that)
-//   clone.approve {id, sha, tags?, summary?, sensors?} -> as clone.make   (only what was asked, or less; a tag the asking
-//                                       agent hasn't, and a summary of another's conversation, only when named here)
+//   clone.approve {id, sha, tags?, summary?, sensors?, freer?} -> as clone.make   (only what was asked, or less; a tag the
+//                                       asking agent hasn't, a summary of another's conversation, and a clone that may do
+//                                       more than that agent (facts.freer), only when named here)
 //   clone.decline {id}               -> {declined}
 // Notification: clone.changed {} (ask clone.list again). On a host where cloning is off, every one of them refuses.
 import { CHAT_ID_RE } from "../chats/log.ts";
@@ -52,10 +53,11 @@ export function registerCloneVerbs(t: VerbTable, clones: Clones | null, off: str
   t.register({
     name: "clone.approve",
     params: (raw) => {
-      const o = obj(raw); only(o, ["id", "sha", "tags", "summary", "sensors"]);
+      const o = obj(raw); only(o, ["id", "sha", "tags", "summary", "sensors", "freer"]);
       const sha = str(o, "sha", { max: 64 });
       if (!/^[0-9a-f]{64}$/.test(sha)) refused("sha: the request's sha256, as clone.get gave it");
-      return { id: idOf(o), sha, c: choices(o) };
+      if (o.freer !== undefined && typeof o.freer !== "boolean") refused("freer: true or false");
+      return { id: idOf(o), sha, c: { ...choices(o), ...(o.freer !== undefined ? { freer: o.freer as boolean } : {}) } };
     },
     handler: (p) => made(clones.approve(p.id, p.sha, p.c)),
   });

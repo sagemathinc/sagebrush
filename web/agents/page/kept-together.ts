@@ -9,6 +9,7 @@
 // marks, so no tab does it twice, nor after such a text was sent.
 // A record without marks (another part of the page's, a sign-out's) stands as it is: nothing from before it is put back.
 import { over } from "./left";
+import { HOSTS_FORGOTTEN } from "../../workspace/hostlink/sign-out";
 
 type Item = unknown;
 interface Write { mark: string; from: string[]; changes: [key: string, was: Item, is: Item][]; at: number; /** this tab's, and what the others wrote since isn't looked at yet: not forgotten before it is, however late (a computer that slept) */ mine?: boolean }
@@ -96,6 +97,8 @@ export function mend(key: string) {
 /** Follows what other tabs write of these records; `after`: then, and once what was lost is back. */
 export function follow(keys: string[], after: () => void) {
   if (typeof window === "undefined") return;
+  // (what a sign-out takes out here comes with no storage event, and an empty list it takes out looks like this tab's own)
+  window.addEventListener(HOSTS_FORGOTTEN, () => kept.clear());
   window.addEventListener("storage", (e) => {
     if (!e.key || !keys.includes(e.key) || over) return;
     const k = of(e.key), key = e.key, m = marks(e.newValue);

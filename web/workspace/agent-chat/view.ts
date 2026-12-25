@@ -31,6 +31,7 @@ export interface TurnHooks {
   retry?(turn: Turn, other: boolean): void;
 }
 
+const STEERING = "Steering: the agent reads it at its next step";
 /** A steer's line under the person's message: what the agent said happened to it. */
 export function steerTag(e: UserEntry): string {
   if (e.receipt === "delivered") return "Delivered to the running turn";
@@ -40,7 +41,7 @@ export function steerTag(e: UserEntry): string {
   //  next; "ended", the turn ended first)
   if (e.receipt === "queued") return e.receipt_reason === "no_steer" || e.receipt_reason === "codex" ? "Queued until this turn ends: this agent can't take guidance mid-turn" : e.receipt_reason === "not_steerable" ? "Queued until this turn ends: this turn can't take guidance" : e.receipt_reason === "ended" ? "Queued, runs next: the turn ended first" : "Queued, runs next";
   if (e.settled && (!e.receipt || e.receipt === "steering")) return "Sent during the turn";
-  return "Steering: the agent reads it at its next step";
+  return STEERING;
 }
 
 function disclosure(e: UserEntry) {
@@ -60,11 +61,15 @@ const UNSENT = {
   over: "Not sent: it's over this connection's limit",
   disconnected: "Not sent: the agent was disconnected",
   run: "Not sent: the agent has started again since",
+  page: "Not sent: the page was closed before its turn came",
+  turn: "Not sent: the turn ended before the agent had it",
 };
 /** What the person can do with a message the page won't send by itself: one marked not sent, or one written for an agent
  *  that isn't connected here (`waitsFor`, its name). `to`: the agent it would go to instead. */
 export interface Unsent {
   waitsFor?: string;
+  /** the agent in this browser it waits for, which can't be used here now */
+  gone?: string;
   to?: string;
   send?: () => void;
   remove?: () => void;
@@ -83,7 +88,7 @@ export function userNode(e: UserEntry, md: (src: string) => string, un: Unsent =
   div.innerHTML =
     `<div class="bubble board-text">${md(e.text)}</div>` +
     answersTag(e) +
-    (e.doubt ? `<div class="tag" role="status">No answer${un.doubt ? ` from ${esc(un.doubt.host)}` : ""} yet: it may have arrived</div>` : e.unsent ? `<div class="tag">${UNSENT[cls(e.unsent_why ?? "", ["full", "over", "disconnected", "run"]) as "full"] ?? UNSENT.unknown}</div>` : e.mode === "queued" ? `<div class="tag">${un.waitsFor === undefined ? "Queued: sent when the current turn ends" : `Queued for ${esc(un.waitsFor)}: sent once ${esc(un.waitsFor)} is connected and says it doesn't have it`}</div>` : "") +
+    (e.doubt ? `<div class="tag" role="status">No answer${un.doubt ? ` from ${esc(un.doubt.host)}` : ""} yet: it may have arrived</div>` : e.unsent && !(un.gone !== undefined && e.unsent_why === "page") ? `<div class="tag">${UNSENT[cls(e.unsent_why ?? "", ["full", "over", "disconnected", "run", "page", "turn"]) as "full"] ?? UNSENT.unknown}</div>` : e.steers && un.gone === undefined ? `<div class="tag">${STEERING}</div>` : e.mode === "queued" ? `<div class="tag">${un.gone !== undefined ? `Queued: ${esc(un.gone)} can't be used here now` : un.waitsFor === undefined ? "Queued: sent when the current turn ends" : `Queued for ${esc(un.waitsFor)}: sent once ${esc(un.waitsFor)} is connected and says it doesn't have it`}</div>` : "") +
     (e.mode === "note" ? `<div class="tag">Note: not sent to the agent</div>` : "") +
     (e.mode === "steer" ? `<div class="tag">${steerTag(e)}</div>` : "") +
     disclosure(e);
