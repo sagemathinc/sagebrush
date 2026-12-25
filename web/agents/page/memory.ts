@@ -2,7 +2,7 @@
 // a file fetched when it's first opened, from a computer's own page (Memory…) and from Remember on one of the person's
 // messages in a chat there, or on the part of it they selected.
 import { HOSTS_CHANGED } from "../../workspace/hostlink/hosts";
-import { HOSTS_FORGOTTEN, HOSTS_KEY } from "../../workspace/hostlink/sign-out";
+import { HOSTS_FORGOTTEN, HOSTS_KEY, NOTE_DRAFTS } from "../../workspace/hostlink/sign-out";
 import { openMemory } from "../memory/data";
 import type { UserEntry } from "../../workspace/agent-chat/events";
 import { toast } from "./dom";
@@ -25,7 +25,7 @@ async function load(): Promise<View | null> {
     window.addEventListener("storage", (e) => { if (e.key === null || e.key === HOSTS_KEY) sync(); });
     // (signed out, here or in another tab: nothing of it stays on the page, words being typed neither)
     window.addEventListener(HOSTS_FORGOTTEN, () => { view?.gone(); sync(); });
-    return (view = m.mountMemory({ memory }));
+    return (view = m.mountMemory({ memory, drafts: NOTE_DRAFTS }));
   }, () => { opening = null; return null; });
   return opening;
 }
