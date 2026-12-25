@@ -14,6 +14,8 @@ import { learnMore } from "../docs-link";
 import { restoreServerVersion, serverVersionBytes, serverVersions } from "./server-versions";
 import { PixelBudget, imageSizeOf } from "../image-size";
 import { svgPreviewWhy } from "./svg-budget";
+import { versionLine } from "./author";
+import { uiNextOn } from "./ui-next-read";
 // (the LaTeX editor's define: true only in a build with it, web/build.ts; false or absent, its hook folds away)
 declare const __SB_LATEX__: boolean | undefined;
 // (built with __SB_NO_SYNC__ (the board frame and exports, web/build.ts): no sync owner, panel or client is in that
@@ -72,6 +74,9 @@ const fmtSize = (n: number) => (n < 1024 ? `${n} B` : n < 2 ** 20 ? `${(n / 1024
 const fmtTime = (t: number) => new Date(t).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 // (who wrote a version, in plain words: an in-page agent writes through window.sagebrush.workspace, as agent:page)
 const who = (by: string) => (by === "person" ? "you" : by === "agent:page" ? "an agent in this page" : by.startsWith("agent:") ? `an agent (${by.slice(6)})` : by);
+// (the next UI: a version kept around an agent's change says who made it and which side of the change it is (S6); an
+// author that isn't one (a row from elsewhere) is passed over, the row read as before)
+const whoOf = (list: Version[], i: number) => (uiNextOn() ? versionLine(list, i) : null) ?? who(list[i].by);
 
 const STYLE = `
 .sbfprev { position: fixed; inset: 0; z-index: 900; background: rgba(20,24,21,.38); display: flex; align-items: center; justify-content: center; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -105,7 +110,7 @@ const STYLE = `
 .sbfprev .pv { border-top: 1px solid #e2e1d9; padding: 8px 14px 12px; max-height: 34vh; overflow: auto; }
 .sbfprev .pv h3 { font-size: 13px; margin: 0 0 6px; }
 .sbfprev .pv .vr { display: flex; gap: 8px; align-items: center; padding: 3px 0; font-size: 13px; }
-.sbfprev .pv .vr span { flex: 1; }
+.sbfprev .pv .vr span { flex: 1; overflow-wrap: anywhere; min-width: 0; }
 .sbfprev .danger { color: #b3261e !important; }
 .sbfprev .meter { height: 8px; border-radius: 4px; background: #e2e1d9; overflow: hidden; margin: 6px 0 2px; }
 .sbfprev .meter i { display: block; height: 100%; background: #4a6b49; }
@@ -348,7 +353,7 @@ async function drawVersions(w: Workspace, e: Entry, el: HTMLElement, host: Previ
   // (newest first; each by its id, which stays its own while older ones are dropped)
   for (let i = list.length - 1; i >= 0; i--) {
     const v = list[i];
-    const r = h("div", { className: "vr" }, h("span", { textContent: `${fmtTime(v.t)} · ${who(v.by)} · ${fmtSize(v.size)}` }));
+    const r = h("div", { className: "vr" }, h("span", { textContent: `${fmtTime(v.t)} · ${whoOf(list, i)} · ${fmtSize(v.size)}` }));
     r.dataset.version = String(v.id);
     r.append(
       button("Download", async () => {

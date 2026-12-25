@@ -515,8 +515,9 @@ def _series_repr_params():
     return max_rows, min_rows
 
 
-def series_repr(s):
-    max_rows, min_rows = _series_repr_params()
+def series_repr(s, whole=False):
+    # (whole: to_string, every row and no footer but a category's levels)
+    max_rows, min_rows = (None, None) if whole else _series_repr_params()
     n = len(s)
     truncated = bool(max_rows and n > max_rows)
     if truncated:
@@ -535,7 +536,7 @@ def series_repr(s):
         col = s._pd_col
         index = s.index
     footer = ""
-    if s.name is not None:
+    if s.name is not None and not whole:
         footer += "Name: %s" % format_name(s.name)
     if truncated:
         if footer:
@@ -543,10 +544,11 @@ def series_repr(s):
         footer += "Length: %d" % n
     if footer:
         footer += ", "
-    footer += "dtype: %s" % pprint_thing(_dtype_str(col.dtype))
+    if not whole:
+        footer += "dtype: %s" % pprint_thing(_dtype_str(col.dtype))
     from ._pd_category import CatColumn, categories_line
     if isinstance(col, CatColumn):
-        footer += "\n" + categories_line(col.dtype)
+        footer += ("\n" if footer else "") + categories_line(col.dtype)
     if n == 0:
         return "Series([], %s)" % footer
     have_header = _has_names(index)
@@ -561,7 +563,7 @@ def series_repr(s):
     result = adjoin(3, fmt_index[1:], fmt_values)
     if have_header:
         result = fmt_index[0] + "\n" + result
-    return result + "\n" + footer
+    return result + "\n" + footer if footer else result
 
 
 # --- DataFrame -----------------------------------------------------------
@@ -791,7 +793,14 @@ def _frame_empty(frame):
     return len(frame.index) == 0 or len(frame.columns) == 0
 
 
-def frame_repr(frame):
+def frame_text(frame):
+    """DataFrame.to_string(): every row and column, texts in full, no line
+    width."""
+    with _pd_options.option_context("display.max_rows", None, "display.max_columns", None, "display.max_colwidth", None):
+        return frame_repr(frame, whole=True)
+
+
+def frame_repr(frame, whole=False):
     fmt = _FrameFormatter(frame)
     if _frame_empty(frame):
         text = "Empty DataFrame\nColumns: %s\nIndex: %s" % (pprint_thing(frame.columns), pprint_thing(frame.index))
@@ -800,7 +809,9 @@ def frame_repr(frame):
         if fmt.is_truncated:
             strcols = _insert_dots(fmt, strcols)
         line_width = _opt("width") or _TERMINAL[0]
-        if fmt.max_cols is None or fmt.max_cols > 0:
+        if whole:
+            text = adjoin(1, *strcols)
+        elif fmt.max_cols is None or fmt.max_cols > 0:
             text = _join_multiline(fmt, strcols, line_width)
         else:
             text = _fit_to_width(fmt, strcols)

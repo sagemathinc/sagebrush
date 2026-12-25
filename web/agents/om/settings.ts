@@ -1,0 +1,149 @@
+// An open model's settings under the composer: ONE quiet line (its name, where it runs, its temperature and steps,
+// what's left of its key) that opens a "Model settings" dialog, where each is changed (William, Dec 20: the row of
+// boxed menus was "ugly and huge and cluttered ... Maybe some very minimal compact version of it, and click for a modal
+// to adjust each parameter"). The line warns, in one short amber word each, only when it matters: a key that has
+// expired or expires within a day, less than a fifth of its credit left, providers that may train on the prompts.
+// Used for a chat's model in this browser (open-model.ts drawOptions) and on a host (page.ts drawHostOpenOptions).
+import type { KeyInfo } from "./core-backends";
+
+const DAY = 86_400_000;
+/** The line's warnings (nothing for the defaults: training not allowed, a key with time and credit left). */
+export function lineWarnings(o: { keyInfo?: KeyInfo | null; allowCollection?: boolean; now?: number }): string[] {
+  const w: string[] = [], now = o.now ?? Date.now(), i = o.keyInfo;
+  if (i?.expires) {
+    const t = Date.parse(i.expires);
+    if (Number.isFinite(t)) { if (t <= now) w.push("key expired"); else if (t - now <= DAY) w.push("key expires soon"); }
+  }
+  if (i && i.limit !== null && i.limit > 0 && i.remaining !== null) {
+    if (i.remaining <= 0) w.push("no credit left");
+    else if (i.remaining < 0.2 * i.limit) w.push("credit low");
+  }
+  if (o.allowCollection) w.push("may train on prompts");
+  return w;
+}
+/** What's left of a key, short ("$1.73 left"); nothing for a key with no limit (the dialog says that). */
+export const leftWords = (i: KeyInfo | null | undefined) => (i && i.limit !== null && i.remaining !== null ? `$${Math.max(0, i.remaining).toFixed(2)} left` : "");
+(globalThis as any).__sbOmLineWarnings = lineWarnings;
+(globalThis as any).__sbOmLeftWords = leftWords;
+
+const GEAR = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2 4.5h7M12 4.5h2M2 11.5h2M7 11.5h7"/><circle cx="10.5" cy="4.5" r="1.5"/><circle cx="5.5" cy="11.5" r="1.5"/></svg>`;
+
+let styled = false;
+function style() {
+  if (styled) return; styled = true;
+  const s = document.createElement("style");
+  s.textContent = `
+  #agent-opts:has(> .om-line) { gap: 0; }
+  .om-line { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; max-width: 100%; min-width: 0; font-size: 12.5px; line-height: 1.7; color: var(--muted, #6b6a63); cursor: pointer; white-space: nowrap; padding: 0 6px; border-radius: 6px; }
+  .om-line:hover, .om-line:focus-visible { color: var(--ink, #24231f); background: rgba(0,0,0,.045); }
+  .om-line:focus-visible { outline: 2px solid var(--accent2, #4a6b49); outline-offset: 1px; }
+  .om-line .om-l-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .om-line .om-l-warn { flex: none; margin-left: 8px; color: #a3530f; font-weight: 600; }
+  .om-line .om-l-gear { flex: none; display: inline-flex; margin-left: 7px; }
+  @media (max-width: 640px) { .om-line .om-l-where, .om-line .om-l-bit { display: none; } }
+  dialog.om-set-dlg { border: 1px solid var(--line, #e3e0d6); border-radius: 12px; padding: 0; width: min(460px, calc(100vw - 24px)); background: var(--card, #fff); color: var(--ink, #24231f); box-shadow: 0 12px 40px rgba(0,0,0,.18); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  dialog.om-set-dlg::backdrop { background: rgba(20,20,15,.3); }
+  .om-set-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 10px 18px; }
+  .om-set-head h2 { margin: 0; font-size: 16px; font-weight: 650; }
+  .om-set-x { all: unset; cursor: pointer; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 7px; color: var(--muted, #6b6a63); font-size: 20px; line-height: 1; }
+  .om-set-x:hover, .om-set-x:focus-visible { background: rgba(0,0,0,.06); color: var(--ink, #24231f); }
+  .om-set-sec { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 2px 14px; padding: 11px 18px; border-top: 1px solid var(--line, #e3e0d6); }
+  .om-set-sec:last-child { padding-bottom: 16px; }
+  .om-set-sec h3 { margin: 0; padding-top: 5px; font-size: 13px; font-weight: 600; color: var(--muted, #6b6a63); }
+  .om-set-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .om-set-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 30px; }
+  .om-set-val { min-width: 0; overflow-wrap: anywhere; }
+  .om-set-note { margin: 0; font-size: 12.5px; color: var(--muted, #6b6a63); }
+  .om-set-dlg select, .om-set-dlg .om-change { font: inherit; font-size: 13.5px; padding: 4px 8px; border: 1px solid var(--line, #e3e0d6); border-radius: 7px; background: var(--card, #fff); color: inherit; cursor: pointer; }
+  .om-set-dlg .om-change { flex: none; }
+  .om-set-dlg label { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
+  .om-set-dlg label input { margin: 3px 0 0; flex: none; }
+  .om-set-dlg p { margin: 0; }
+  .om-set-dlg .om-keyinfo { font-size: inherit; color: inherit; }
+  .om-set-dlg .om-warn, .om-set-dlg .om-keyinfo.om-warn { color: #a3530f; }
+  @media (max-width: 640px) {
+    dialog.om-set-dlg { width: 100vw; max-width: 100vw; margin: auto 0 0; border-radius: 14px 14px 0 0; border-left: 0; border-right: 0; border-bottom: 0; }
+    .om-set-sec { grid-template-columns: minmax(0, 1fr); }
+    .om-set-sec h3 { padding-top: 0; }
+  }`;
+  document.head.append(s);
+}
+
+export type LineParts = {
+  /** its label ("gpt-oss-20b · OpenRouter"): the first part is the name, shown on a phone too */
+  label: string;
+  /** short facts after it ("temp 0", "12 steps", "$1.73 left"); empty ones are left out */
+  bits: string[];
+  warns: string[];
+  /** which chat it's of (a late repaint of another chat's line never lands) */
+  chat: string;
+};
+/** The line, drawn into `box` (the composer's #agent-opts); a click opens the dialog. */
+export function drawLine(box: HTMLElement, p: LineParts, open: () => void): HTMLButtonElement {
+  style();
+  // (the same line again (the page redraws as an answer streams): the button kept, so a click on it, pressed while a
+  //  redraw comes, still lands)
+  const sig = JSON.stringify([p.chat, p.label, p.bits.filter(Boolean), p.warns]);
+  const was = box.querySelector<HTMLButtonElement>(":scope > .om-line");
+  if (was && was.dataset.sig === sig) { was.onclick = open; box.hidden = false; return was; }
+  const span = (cls: string, text: string) => Object.assign(document.createElement("span"), { className: cls, textContent: text });
+  const [name, ...where] = p.label.split(" · ");
+  const b = Object.assign(document.createElement("button"), { type: "button", className: "om-line" });
+  b.dataset.chat = p.chat;
+  b.dataset.sig = sig;
+  b.setAttribute("aria-label", "Model settings");
+  b.setAttribute("aria-haspopup", "dialog");
+  const bits = p.bits.filter(Boolean);
+  b.title = `${[p.label, ...bits].join(" · ")}${p.warns.length ? ` (${p.warns.join(", ")})` : ""}: change the model's settings`;
+  const text = span("om-l-text", "");
+  text.append(span("om-l-name", name), ...(where.length ? [span("om-l-where", ` · ${where.join(" · ")}`)] : []), ...bits.map((x) => span("om-l-bit", ` · ${x}`)));
+  const gear = span("om-l-gear", ""); gear.innerHTML = GEAR;
+  b.append(text, ...p.warns.map((w) => span("om-l-warn", w)), gear);
+  b.onclick = open;
+  box.replaceChildren(b);
+  box.hidden = false;
+  return b;
+}
+/** The line now in `box` if it's this chat's. */
+export const lineOf = (box: HTMLElement, chat: string) => { const b = box.querySelector<HTMLButtonElement>(":scope > .om-line"); return b && b.dataset.chat === chat ? b : null; };
+
+export type Section = { title: string; body: (Node | string)[]; cls?: string };
+/** The "Model settings" dialog: its sections, each a title and its controls (which apply at once); closed by Esc, a
+ *  click outside it, × or Done, focus then back on the line. */
+export function settingsDialog(sections: Section[], returnTo: () => HTMLElement | null): HTMLDialogElement {
+  style();
+  document.querySelector("dialog.om-set-dlg")?.remove();
+  const d = document.createElement("dialog");
+  d.className = "om-set-dlg";
+  d.setAttribute("aria-labelledby", "om-set-title");
+  const head = document.createElement("div"); head.className = "om-set-head";
+  const h = Object.assign(document.createElement("h2"), { id: "om-set-title", textContent: "Model settings" });
+  const x = Object.assign(document.createElement("button"), { type: "button", className: "om-set-x", textContent: "×", title: "Close" });
+  x.setAttribute("aria-label", "Close");
+  x.onclick = () => d.close();
+  head.append(h, x);
+  d.append(head);
+  for (const s of sections) {
+    const sec = document.createElement("section"); sec.className = `om-set-sec${s.cls ? ` ${s.cls}` : ""}`;
+    const body = document.createElement("div"); body.className = "om-set-body";
+    body.append(...s.body);
+    sec.append(Object.assign(document.createElement("h3"), { textContent: s.title }), body);
+    d.append(sec);
+  }
+  // (a click on the backdrop: outside the dialog's box)
+  d.addEventListener("click", (e) => { if (e.target !== d) return; const r = d.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close(); });
+  d.addEventListener("keydown", (e) => e.stopPropagation());
+  d.addEventListener("close", () => { d.remove(); returnTo()?.focus(); });
+  document.body.append(d);
+  d.showModal();
+  return d;
+}
+/** A row: its value (or control) on the left, more controls on the right. */
+export function row(...kids: (Node | string)[]): HTMLElement { const r = document.createElement("div"); r.className = "om-set-row"; r.append(...kids); return r; }
+export function note(text: string, cls = ""): HTMLElement { return Object.assign(document.createElement("p"), { className: `om-set-note${cls ? ` ${cls}` : ""}`, textContent: text }); }
+export function tick(cls: string, label: string, on: boolean, set: (v: boolean) => void): HTMLLabelElement {
+  const c = Object.assign(document.createElement("input"), { type: "checkbox", checked: on, className: cls });
+  c.onchange = () => set(c.checked);
+  const l = document.createElement("label"); l.append(c, Object.assign(document.createElement("span"), { textContent: label }));
+  return l;
+}

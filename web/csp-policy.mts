@@ -21,8 +21,62 @@
  * (the demo and Plan B way in). Every other page's connect-src is pagePolicy's, without any wss: source.
  */
 export const MACHINE_WAYS = Object.freeze(["wss://*.proxy.runpod.net", "wss://*.trycloudflare.com"]);
+/**
+ * The Linux origins the Agents page may frame: /linux/frame there runs Claude and Codex in the browser in Linux in a tab
+ * (launch gate O1, #16718: never on the app origin; web/agents/page/linux-frame.ts, web/workspace/linux-origin.ts).
+ * Exact origins, never a pattern. One build serves DEV and PROD, so PROD's /agents/ policy names it too; PROD's page
+ * never makes the frame (linux-origin.ts maps only DEV's origin), and the frame's own frame-ancestors admits only DEV's
+ * app origin, so it can't render under any other.
+ */
+export const LINUX_FRAME_ORIGINS = Object.freeze(["https://linux-dev.sagebrush.space"]);
 export function machinePagePolicy(scriptHashes: string[] = [], frameAncestors: "'self'" | "'none'" = "'self'"): string {
   return pagePolicy(scriptHashes, frameAncestors).replace(/(^|; )connect-src ([^;]*)/, (_m, at: string, sources: string) => `${at}connect-src ${sources} ${MACHINE_WAYS.join(" ")}`);
+}
+
+/**
+ * The relays the Agents page may reach the person's hosts through (P1, host/src/relay): exact wss: origins only, no
+ * wildcard, from the build's SAGEBRUSH_RELAY_ORIGINS (comma-separated; a self-hosted site names its own relay). The
+ * page refuses a pairing link naming any other remote relay (web/workspace/hostlink/pair-url.ts allowedRelay, given
+ * the same list as __SB_RELAYS__); a relay on this computer's loopback (ws://127.0.0.1) is allowed as the policy
+ * already allows loopback.
+ */
+export function relayOriginsFrom(v: string | undefined): string[] {
+  const out: string[] = [];
+  for (const raw of (v ?? "").split(",").map((x) => x.trim()).filter(Boolean)) {
+    let u: URL;
+    try { u = new URL(raw); } catch { throw new Error(`SAGEBRUSH_RELAY_ORIGINS: ${raw} isn't a URL`); }
+    if (u.protocol !== "wss:" || u.origin !== raw.replace(/\/$/, "") || /\*/.test(raw)) throw new Error(`SAGEBRUSH_RELAY_ORIGINS: ${raw} isn't an exact wss: origin`);
+    if (!out.includes(u.origin)) out.push(u.origin);
+  }
+  return out;
+}
+export const RELAY_ORIGINS: readonly string[] = Object.freeze(relayOriginsFrom(typeof process === "undefined" ? undefined : process.env.SAGEBRUSH_RELAY_ORIGINS));
+/**
+ * The site hosts whose Agents page may use the relay on its own origin (the hosted relay, web/cloud/hostrelay, mounted
+ * on the site under /relay: wss://<host>/relay). Host names, matched exactly against the page's own location when it
+ * runs (pair-url.ts pageRelays), from the build's SAGEBRUSH_RELAY_SELF_HOSTS (comma-separated; set it empty for none),
+ * by default DEV's host alone. It is a list of hosts and not a per-mode build constant because one build serves DEV and
+ * is then promoted to production byte for byte (web/cloud/deploy/build-release.sh, cloud-prod.yml): production's page
+ * (sagebrush.space) never uses a relay on its own origin until its host is named here. The policy needs nothing added:
+ * the page's own origin as wss: is 'self' in connect-src (CSP Level 3).
+ */
+export const DEFAULT_RELAY_SELF_HOSTS = "dev.sagebrush.space";
+export function relaySelfHostsFrom(v: string | undefined): string[] {
+  const out: string[] = [];
+  for (const raw of (v ?? DEFAULT_RELAY_SELF_HOSTS).split(",").map((x) => x.trim()).filter(Boolean)) {
+    if (!/^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/.test(raw)) throw new Error(`SAGEBRUSH_RELAY_SELF_HOSTS: ${raw} isn't a host name (lower case, no scheme, port or wildcard)`);
+    if (!out.includes(raw)) out.push(raw);
+  }
+  return out;
+}
+export const RELAY_SELF_HOSTS: readonly string[] = Object.freeze(relaySelfHostsFrom(typeof process === "undefined" ? undefined : process.env.SAGEBRUSH_RELAY_SELF_HOSTS));
+/**
+ * The Agents page's policy (/agents/*): the machine pages' policy, framed by no page, which may frame the Linux origins,
+ * plus the relays' exact origins.
+ */
+export function agentsPagePolicy(scriptHashes: string[] = [], relays: readonly string[] = RELAY_ORIGINS): string {
+  const p = machinePagePolicy(scriptHashes, "'none'").replace(/(^|; )frame-src 'self'(?=;|$)/, (_m, at: string) => `${at}frame-src 'self' ${LINUX_FRAME_ORIGINS.join(" ")}`);
+  return relays.length ? p.replace(/(^|; )connect-src ([^;]*)/, (_m, at: string, sources: string) => `${at}connect-src ${sources} ${relays.join(" ")}`) : p;
 }
 
 export function pagePolicy(scriptHashes: string[] = [], frameAncestors: "'self'" | "'none'" = "'self'"): string {
@@ -196,6 +250,53 @@ export function outputShellPolicy(scriptHashes: string[], styleHashes: string[],
     "form-action 'none'",
     ...(ancestors.length ? [["frame-ancestors", ...ancestors].join(" ")] : []),
   ].join("; ");
+}
+
+/** The text of each inline script a page runs, as the browser reads it (a line ending is a newline, a NUL is U+FFFD);
+ * data blocks, such as JSON-LD, never run. */
+export function inlineScripts(html: string): string[] {
+  const out: string[] = [];
+  for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+    if (/\bsrc\s*=/i.test(m[1])) continue;
+    const type = /\btype\s*=\s*["']?([^"'\s>]+)/i.exec(m[1])?.[1].toLowerCase();
+    if (type && !["module", "text/javascript", "application/javascript"].includes(type)) continue;
+    out.push(m[2].replace(/\r\n?/g, "\n").replace(/\0/g, "\uFFFD"));
+  }
+  return out;
+}
+
+// A board downloaded as one HTML file (web/board/export.ts), which states its policy itself, in a <meta>: everything
+// is in the file, so no source is 'self'.  Its scripts are its own inline ones and the runner's files-mode frame's (a
+// srcdoc, which inherits this policy), by their hashes, and the modules and workers it makes from its parts (blob:);
+// Python is compiled to JavaScript and WebAssembly (eval).  Styles are inline (KaTeX's, the board's), fonts and
+// pictures data: or blob:.  `sites`: where its engine is fetched from; `pictures`: the sites its board's pictures are at.
+export function boardFilePolicy(scriptHashes: string[], sites: string[] = [], pictures: string[] = []): string {
+  return [
+    "default-src 'none'",
+    ["script-src blob: 'unsafe-eval' 'wasm-unsafe-eval'", ...scriptHashes].join(" "),
+    "style-src 'unsafe-inline'",
+    ["img-src data: blob:", ...pictures].join(" "),
+    "font-src data:",
+    ["connect-src blob:", ...sites].join(" "),
+    "worker-src blob:",
+    "media-src data: blob:",
+    "frame-src 'none'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join("; ");
+}
+/** The origins of `urls` that a policy can name, each once, in order: http(s), the host letters, digits, "." and "-", all
+ * that a policy's host may have (an address with "_" or "~" in its host, or an IPv6 one, no browser takes there). A "." at
+ * the host's end is part of its name (Chrome and Safari take it, Firefox doesn't). */
+export function policyOrigins(urls: Iterable<string>): string[] {
+  const out = new Set<string>();
+  for (const url of urls) {
+    let u: URL;
+    try { u = new URL(url); } catch { continue; }
+    if (/^https?:$/.test(u.protocol) && /^[a-z0-9-]+(\.[a-z0-9-]+)*\.?$/.test(u.hostname)) out.add(u.origin);
+  }
+  return [...out].sort();
 }
 
 // The frame other sites show a board in (/frame/board/; design/frame.md): a

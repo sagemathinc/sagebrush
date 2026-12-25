@@ -61,7 +61,7 @@ const shareFolder = async (path) => {
   await until("document.querySelector('#sbfolderdlg')?.open");
   return items;
 };
-const ready = () => until("(() => { const d = document.querySelector('#sbfolderdlg'); return !!d && !/^Checking|^Listing/.test(d.querySelector('[role=status]').textContent); })()", 60000);
+const ready = () => until("(() => { const d = document.querySelector('#sbfolderdlg'); return !!d && !/^(Checking|Listing|Finding)/.test(d.querySelector('[role=status]').textContent); })()", 60000);
 const rows = () => ev("[...document.querySelectorAll('#sbfolderdlg .row input')].map((i) => [i.dataset.rel, i.checked])");
 const upload = async () => {
   await ev("(() => { document.querySelector('#sbfolderdlg .links').textContent = ''; [...document.querySelectorAll('#sbfolderdlg button')].find((b) => b.textContent === 'Upload').click(); return 1; })()");
@@ -177,7 +177,7 @@ try {
   chrome.kill();
   await dev.close();
   await sleep(300);
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 console.log(failures ? `${failures} failed` : "all passed");
 process.exit(failures ? 1 : 0);

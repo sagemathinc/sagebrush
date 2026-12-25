@@ -63,8 +63,8 @@ export interface Backend {
   head(bucket: string, key: string): Promise<ObjMeta | null>;
   get(bucket: string, key: string, range?: RangeReq): Promise<GetResult | null>;
   put(bucket: string, key: string, body: ReadableStream<Uint8Array> | Uint8Array | null, opts: PutOpts): Promise<PutResult>;
-  /** the deleted object's size, or null if there was none */
-  delete(bucket: string, key: string): Promise<number | null>;
+  /** the deleted object's size, or null if there was none (`size`: the object is there and this large, as just looked at) */
+  delete(bucket: string, key: string, size?: number): Promise<number | null>;
   list(bucket: string, opts: ListOpts): Promise<ListResult>;
   /** whether this store serves the bucket (a backend that serves any valid name leaves this out) */
   hasBucket?(bucket: string): boolean;

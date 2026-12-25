@@ -1,0 +1,6 @@
+[
+  {"id": "line", "code": ["import matplotlib.pyplot as plt\nfig, ax = plt.subplots(figsize=(4, 3))\nline = ax.plot([1, 4, 2])"], "compare": "image(width, height, nonblank)"},
+  {"id": "scatter", "code": ["import matplotlib.pyplot as plt\nfig, ax = plt.subplots(figsize=(4, 3))\npoints = ax.scatter([1, 2, 3], [4, 1, 3], c=['red', 'green', 'blue'])"], "compare": "image(width, height, nonblank)"},
+  {"id": "subplots", "code": ["import matplotlib.pyplot as plt\nfig, axes = plt.subplots(1, 2, figsize=(6, 3))\na = axes[0].bar([0, 1], [3, 2])\nb = axes[1].plot([3, 1])"], "compare": "image(width, height, nonblank)"},
+  {"id": "savefig", "code": ["import matplotlib.pyplot as plt\nfig, ax = plt.subplots(figsize=(3, 2), dpi=100)\nax.plot([2, 7])\nfig.savefig('plot.png')\nplt.close(fig)", "plt.imread('plot.png').shape"], "compare": "exact-text", "writes": ["plot.png"]}
+]

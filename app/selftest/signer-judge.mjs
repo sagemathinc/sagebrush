@@ -83,7 +83,7 @@ export function signerVerdict({ err, out, seen, control, code, signal, problems,
   if (!/^\[signer\] startup data folder: removed$/m.test(err)) why.push(`the launch's cleanup didn't remove the previous launch's leftover (${/^\[signer\] startup data folder: (.*)$/m.exec(err)?.[1] ?? "no line"})`);
   if (left !== null) {
     const stored = storedLeft(left);
-    why.push(`the approvals window's data folder was still there after the app quit (${left.length} entries${stored.length ? `, stored web data: ${stored.slice(0, 20).join(", ")}` : ""})`);
+    why.push(`the approvals window's data folder was still there after the app quit (${left.length} entries${stored.length ? `, stored web data: ${stored.slice(0, 20).join(", ")}` : ""}; the app's log: ${[...err.matchAll(/^\[signer\] data folder left: (.*)$/gm)].map((m) => m[1]).join(" | ") || "no reason"})`);
   }
   if (code !== 0 || signal != null || (problems ?? []).length) why.push(`the app didn't end cleanly (exit ${code}, signal ${signal ?? "none"}${(problems ?? []).length ? `; ${problems.join("; ")}` : ""})`);
   const fromSigner = (xs) => xs.filter((x) => x.label === "signer");

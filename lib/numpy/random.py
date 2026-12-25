@@ -71,12 +71,88 @@ def _bsize(size, *params):
     return size
 
 
+def _integers(g, low, high, size, dtype, lemire, endpoint):
+    if (dtype is int or dtype is _np.int64) and type(low) is int and (high is None or type(high) is int) \
+            and (size is None or type(size) is int and size > 0):
+        # (the common Python int bounds and size, drawn at once)
+        if high is None:
+            low, high = 0, low
+        r = _r.bounded(g, low, high, size if size is None else [size], lemire, "int64", bool(endpoint))
+        return r if size is not None or dtype is int else _np.int64(r)
+    dt = _np.dtype(dtype)
+    if dt.kind not in "biu":
+        raise TypeError("Unsupported dtype %r for %s" % (dt, "integers" if lemire else "randint"))
+    if high is None:
+        low, high = 0, low
+    shape = _size(size)
+    if shape is not None and 0 in shape:
+        return _np.zeros(tuple(shape), dt)
+
+    # Keep scalar bounds as Python ints (including an exclusive 2**64).
+    low, high = (int(x) if isinstance(x, (int, _np.integer)) else _np.asarray(x) for x in (low, high))
+    shapes = [a.shape for a in (low, high) if isinstance(a, _np.ndarray)]
+    if any(shapes):
+        if shape is None:
+            shape = list(_np.broadcast_shapes(*shapes))
+        # (the bounds need only broadcast together with size, as NumPy's iterator over the three: where that is a larger
+        # shape, the draws use its first places in order, and every bound is still checked)
+        full = _np.broadcast_shapes(tuple(shape), *shapes)
+        for x in (low, high):
+            if not isinstance(x, int) and x.dtype.kind not in "biuf":
+                raise TypeError("integer bounds must be real numeric arrays")
+        if full != tuple(shape):
+            _r.bounded(g, *(x if isinstance(x, int) else _np.broadcast_to(x, full) for x in (low, high)), list(full), lemire,
+                       dt.name, bool(endpoint), True)
+        def bound(x):
+            if isinstance(x, int):
+                return x
+            x = _np.broadcast_to(x, full)
+            return x if full == tuple(shape) else x.ravel()[:_math.prod(shape)].reshape(tuple(shape))
+        low, high = bound(low), bound(high)
+    else:
+        low, high = (int(x.item()) if isinstance(x, _np.ndarray) else x for x in (low, high))
+    r = _r.bounded(g, low, high, shape, lemire, dt.name, bool(endpoint))
+    if shape is not None:
+        return r
+    return dtype(r) if dtype is int or dtype is bool else dt.type(r)
+
+
+def _reals(*params):
+    """parameters as float64, scalars as Python floats (NumPy draws in C doubles); an array's dtype must cast safely"""
+    for x in params:
+        if isinstance(x, _np.ndarray) and not _safe_cast(x.dtype, _np.float64):
+            raise TypeError("Cannot cast %s from %r to dtype('float64') according to the rule 'safe'"
+                            % ("array data" if x.ndim else "scalar", x.dtype))
+        if isinstance(x, _np.str_):
+            raise TypeError("must be real number, not numpy.str_")
+    return [_np.asarray(x, float) if _np.shape(x) else _math.ldexp(x, 0) for x in params]
+
+
+def _nonneg_real(x, name):
+    # (NumPy reads the sign bit: -0.0 is refused too, NaN is not)
+    if _np.any(_np.signbit(x) & ~_np.isnan(x)):
+        raise ValueError("%s < 0" % name)
+    return x
+
+
+_LAM_MAX = 2.0**63 - 10 * _math.sqrt(2.0**63)
+
+
 def _poisson(g, lam, size):
-    _nonneg(lam, "lam")
+    lam, = _reals(lam)
+    if _np.shape(lam):
+        if not _np.all(lam <= _LAM_MAX):
+            raise ValueError("lam value too large")
+        if not _np.all(lam >= 0):
+            raise ValueError("lam < 0 or lam contains NaNs")
+    elif not lam >= 0:
+        raise ValueError("lam < 0 or lam is NaN")
+    if not _np.shape(lam) and lam > _LAM_MAX:
+        raise ValueError("lam value too large")
     size = _bsize(size, lam)
     if not _np.shape(lam):
         return _r.poisson(g, lam, _size(size))
-    lam = _np.broadcast_to(_np.asarray(lam, float), tuple(_size(size)))
+    lam = _np.broadcast_to(lam, tuple(_size(size)))
     return _np.array([_r.poisson(g, float(v), None) for v in lam.ravel().tolist()], dtype=_np.int64).reshape(lam.shape)
 
 
@@ -92,9 +168,10 @@ def _binomial(g, n, p, size, legacy):
             raise ValueError("n < 0")
     elif _np.any(_np.asarray(n) < 0):
         raise ValueError("n < 0")
-    pa = _np.asarray(p, float)
+    p, = _reals(p)
+    pa = _np.asarray(p)
     if _np.any(pa < 0) or _np.any(pa > 1) or _np.any(_np.isnan(pa)):
-        raise ValueError("p < 0, p > 1 or p is NaN")
+        raise ValueError("p < 0, p > 1 or p " + ("contains NaNs" if pa.ndim else "is NaN"))
     size = _bsize(size, p, 0 if scalar else n)  # (NumPy's order: p, then n)
     if scalar and not _np.shape(p):
         if size is None or n < 2**53:
@@ -114,8 +191,9 @@ def _binomial(g, n, p, size, legacy):
 def _gamma(g, shape, scale, size):
     # (NumPy's legacy gamma: shape, then scale, checked; array parameters drawn element by element in C order of
     # their broadcast shape, each scale * standard_gamma(shape))
-    _nonneg(shape, "shape")
-    _nonneg(scale, "scale")
+    shape, scale = _reals(shape, scale)
+    _nonneg_real(shape, "shape")
+    _nonneg_real(scale, "scale")
     size = _bsize(size, shape, scale)
     if not _np.shape(shape) and not _np.shape(scale):
         z = _r.legacy_gamma(g, float(shape), _size(size))
@@ -141,6 +219,8 @@ class RandomState:
             # fresh entropy, as NumPy
             import os
             seed = [int.from_bytes(os.urandom(4), "little") for _ in range(8)]
+        if isinstance(seed, _np.ndarray) and seed.ndim == 0:
+            seed = _operator.index(seed)  # (as NumPy's: a 0-d integer array is that integer)
         if isinstance(seed, (list, tuple, _np.ndarray)):
             self._g = _r.mt19937([int(s) for s in _np.asarray(seed).ravel().tolist()])
         else:
@@ -200,13 +280,16 @@ class RandomState:
         return _r.legacy_gauss(self._g, _size(size))
 
     def normal(self, loc=0.0, scale=1.0, size=None):
-        _nonneg(scale, "scale")
-        size = _bsize(size, loc, scale)
+        loc, scale = _reals(loc, scale)
+        size = _bsize(size, loc, _nonneg_real(scale, "scale"))
         z = _r.legacy_gauss(self._g, _size(size))
         return _np.asarray(loc) + _np.asarray(scale) * z if _size(size) is not None or not isinstance(z, float) else float(loc + scale * z)
 
     def uniform(self, low=0.0, high=1.0, size=None):
+        low, high = _reals(low, high)
         size = _bsize(size, low, high)
+        if not _np.all(_np.isfinite(high - low)):
+            raise OverflowError("Range exceeds valid bounds")
         u = _r.doubles(self._g, _size(size))
         return _np.asarray(low) + (_np.asarray(high) - _np.asarray(low)) * u if size is not None else low + (high - low) * u
 
@@ -214,8 +297,8 @@ class RandomState:
         return _r.legacy_exponential(self._g, _size(size))
 
     def exponential(self, scale=1.0, size=None):
-        _nonneg(scale, "scale")
-        size = _bsize(size, scale)
+        scale, = _reals(scale)
+        size = _bsize(size, _nonneg_real(scale, "scale"))
         return (_np.asarray(scale) if size is not None else scale) * _r.legacy_exponential(self._g, _size(size))
 
     def poisson(self, lam=1.0, size=None):
@@ -233,17 +316,7 @@ class RandomState:
         return _gamma(self._g, shape, scale, size)
 
     def randint(self, low, high=None, size=None, dtype=int):
-        # (Python ints for the bounds and a non-negative size, the default dtype: the draw at once, as below)
-        if dtype is int and type(low) is int and type(high) is int and type(size) is int and low < high and size >= 0:
-            return _r.bounded(self._g, low, high - 1, [size], False)
-        if high is None:
-            low, high = 0, low
-        if high <= low:
-            raise ValueError("low >= high")
-        r = _r.bounded(self._g, int(low), int(high) - 1, _size(size), False)
-        if isinstance(r, _np.ndarray):
-            return r if _np.dtype(dtype) == _np.int64 else r.astype(dtype)
-        return int(r)
+        return _integers(self._g, low, high, size, dtype, False, False)
 
     def random_integers(self, low, high=None, size=None):
         if high is None:
@@ -276,7 +349,10 @@ class RandomState:
         return arr
 
     def choice(self, a, size=None, replace=True, p=None):
+        a = _np._scalar_arg(a)
         pop = _np.arange(a) if isinstance(a, int) else _np.asarray(a)
+        if pop.ndim != 1:
+            raise ValueError("a must be 1-dimensional" + ("" if pop.ndim else " or an integer"))
         n = len(pop)
         shape = size
         # (draws with replacement from a 1-D real or string array: the indices randint draws, the same stream, gathered
@@ -791,35 +867,13 @@ class Generator:
         return _fill(_r.doubles(self._g, _size(_osize(size, out))), dtype, out)
 
     def integers(self, low, high=None, size=None, dtype=_np.int64, endpoint=False):
-        # (the requested dtype's bounds are checked, as NumPy's; the draws are the
-        # int64 algorithm's, so a narrower dtype's stream is not NumPy's)
-        dt = _np.dtype(dtype)
-        if dt.kind not in "biu":
-            raise TypeError("Unsupported dtype %r for integers" % dt)
-        if high is None:
-            low, high = 0, low
-        shape = _size(size)
-        if shape is not None and 0 in shape:
-            return _np.zeros(tuple(shape), dt)
-        low, high = int(low), int(high)
-        lo_b, hi_b = (0, 1) if dt.kind == "b" else (int(_np.iinfo(dt).min), int(_np.iinfo(dt).max))
-        if low < lo_b:
-            raise ValueError("low is out of bounds for %s" % dt.name)
-        if high > (hi_b if endpoint else hi_b + 1):
-            raise ValueError("high is out of bounds for %s" % dt.name)
-        hi = high if endpoint else high - 1
-        if hi < low:
-            raise ValueError("low >= high" if not endpoint else "low > high")
-        r = _r.bounded(self._g, low, hi, shape, True)
-        if isinstance(r, _np.ndarray):
-            return r if dt == _np.int64 else r.astype(dt)
-        # (dtype=int or dtype=bool, the Python types, give a Python scalar, as NumPy's)
-        return dtype(r) if dtype is int or dtype is bool else dt.type(r)
+        return _integers(self._g, low, high, size, dtype, True, endpoint)
 
     def uniform(self, low=0.0, high=1.0, size=None):
+        low, high = _reals(low, high)
         size = _bsize(size, low, high)
         scalar = not _np.shape(low) and not _np.shape(high)
-        rng = _np.asarray(high, float) - _np.asarray(low, float)
+        rng = high - low
         if not _np.all(_np.isfinite(rng)):
             raise OverflowError("high - low range exceeds valid bounds" if scalar else "Range exceeds valid bounds")
         if _np.any(rng < 0):
@@ -831,8 +885,8 @@ class Generator:
         return _fill(_r.zig_normal(self._g, _size(_osize(size, out))), dtype, out)
 
     def normal(self, loc=0.0, scale=1.0, size=None):
-        _nonneg(scale, "scale")
-        size = _bsize(size, loc, scale)
+        loc, scale = _reals(loc, scale)
+        size = _bsize(size, loc, _nonneg_real(scale, "scale"))
         z = _r.zig_normal(self._g, _size(size))
         return _np.asarray(loc) + _np.asarray(scale) * z if size is not None else loc + scale * z
 
@@ -842,8 +896,8 @@ class Generator:
         return _fill(_r.zig_exponential(self._g, _size(_osize(size, out))), dtype, out)
 
     def exponential(self, scale=1.0, size=None):
-        _nonneg(scale, "scale")
-        size = _bsize(size, scale)
+        scale, = _reals(scale)
+        size = _bsize(size, _nonneg_real(scale, "scale"))
         return (_np.asarray(scale) if size is not None else scale) * _r.zig_exponential(self._g, _size(size))
 
     def poisson(self, lam=1.0, size=None):
@@ -1141,7 +1195,7 @@ class Generator:
                 raise ValueError("Cannot take a larger sample than population when replace is False")
             if p is not None:
                 raise NotImplementedError("choice(replace=False, p=...)")
-            idx = _np.array(_r.choice_noreplace(self._g, n, k, shuffle), dtype=_np.int64)
+            idx = _np.array(_r.choice_noreplace(self._g, n, k, bool(shuffle)), dtype=_np.int64)
             idx = idx.reshape(size) if size is not None else idx[0]
         if whole:
             # (the draws are the population's elements, never made as an array; one draw

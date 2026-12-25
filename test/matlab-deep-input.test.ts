@@ -95,7 +95,8 @@ test("unterminated text, end of input inside a construct, and other malformed in
 test("fuzz: random MATLAB-like token soup, shallow and deep, is always Python or MATLAB's syntax error", () => {
   // (a fixed seed: the same cases every run)
   let seed = 0x5eed1234;
-  const rnd = (n: number) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
+  // (mulberry32: the low bits of a linear congruential generator repeat after a few draws)
+  const rnd = (n: number) => { let t = (seed = (seed + 0x6d2b79f5) | 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) % n; };
   const TOKENS = ["x", "y", "1", "2.5", "'s'", '"t"', "(", ")", "[", "]", "{", "}", "+", "-", "*", "/", "^", ".*", "'", ".'", ",", ";", "\n",
     ":", "==", "~=", "&&", "||", "&", "|", "~", "@", "@(x)", "end", "if", "for", "while", "switch", "case", "function", "try", "catch",
     "%", "%{", "%}", "...", " ", "=", "f(", "a{", ".b", "1e309", "0x1F", "'unterminated", "\"open", "\t", "!", "#", "$"];
@@ -257,7 +258,7 @@ test("an anonymous function's captures keep their order: left to right, as befor
   assert.ok(sig.indexOf("a=") < sig.indexOf("b=") && sig.indexOf("b=") < sig.indexOf("c="), sig);
   // (the same Python as before this change, exactly, with the workspace's check that leaves another language's
   // functions out: test/matlab-mixed-mode.test.ts)
-  const cap = (n: string) => `${n}=(_m.cp(${n}) if ("${n}" in globals() and not _m.foreign(${n})) else _m.NOVAR)`;
+  const cap = (n: string) => `${n}=(_m.cp(${n}) if ("${n}" in globals() and _m.wsvar(${n})) else _m.NOVAR)`;
   assert.equal(sig, `_n, *, ${cap("a")}, ${cap("b")}, ${cap("c")}`);
   // (a long chain in a handle: captured in order, walked in a loop)
   const names = Array.from({ length: 50 }, (_, k) => `v${k}`);

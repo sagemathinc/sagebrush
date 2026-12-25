@@ -98,7 +98,7 @@ async function outbound(req) {
   return new Response("unexpected outbound fetch", { status: 599 });
 }
 
-const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8" });
+const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8", maxBuffer: 64 << 20 });
 const logs = [];
 function capture(stream) {
   stream.on("data", (b) => logs.push(...b.toString().split("\n").filter(Boolean)));

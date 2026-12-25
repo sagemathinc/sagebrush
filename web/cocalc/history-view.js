@@ -74,7 +74,7 @@ export async function loadProjectHistory({ files, path, hostLog = async () => nu
     } catch { notices.push("Could not read host records."); }
   }
   signal?.throwIfAborted();
-  const result = await readExport(snapshot);
+  const result = await readExport(snapshot, { incomplete });
   result.notices.unshift(...notices);
   // (without host records nothing checks a segment's own notebook: one naming another is said, and none of its
   //  versions or input is shown or counted for this notebook)
@@ -237,7 +237,10 @@ export function historyPanel({ root, doc, result, params, onParams, onExport }) 
   if (!result.versions.length) put("p", "No versions to show.");
   else list(root, result.versions.map((v) => {
     const account = v.recordedAs === undefined ? "" : " · recorded as written by " + v.recordedAs;
-    return `${time(v.at)} · ${v.author.name ?? "name not recorded"} · ${v.status}${account}`;
+    // (an agent's change: the account's name, then the reader's line for it (history-author.js stepText), as plain
+    //  text, #21555, #22200)
+    const agent = typeof v.agent === "string" ? " · " + v.agent : "";
+    return `${time(v.at)} · ${v.author.name ?? "name not recorded"}${agent} · ${v.status}${account}`;
   }));
 }
 
