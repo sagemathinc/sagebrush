@@ -1929,7 +1929,8 @@ async function downloadStoreFails() {
     let failed = 0;
     b.ws.transaction = function (stores, ...more) {
       const tx = own.call(this, stores, ...more);
-      if (!failed && more[0] === "readwrite" && [].concat(stores).includes("fileBytes")) { failed++; tx.abort(); }
+      // (the download's own write: the outbox's scan and the view write there too, with the pins)
+      if (!failed && more[0] === "readwrite" && [].concat(stores).includes("fileBytes") && !stores.includes("pins")) { failed++; tx.abort(); }
       return tx;
     };
     go(0);
