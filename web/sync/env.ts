@@ -45,9 +45,9 @@ export interface SyncEnv {
    * SHARE_DEV is "1" (DEV) and GRANT_TAG_KEY is bound; unset, off */
   SYNC_AGENT?: string;
   /** design/e2e-encryption.md PR 2c: "1" turns on the E2E key chain and the enrollment mailbox, only where SHARE_DEV is
-   * "1" (DEV), and only for the accounts in CLOUD_ACCOUNTS; unset, off */
+   * "1" (DEV), begun only by the accounts in CLOUD_ACCOUNTS; unset, off */
   SYNC_E2E?: string;
-  /** comma-separated account ids that may have a key chain, apart from who may sync; unset, empty, or with an entry that
+  /** comma-separated account ids that may begin a key chain, apart from who may sync; unset, empty, or with an entry that
    * is no account id, nobody */
   CLOUD_ACCOUNTS?: string;
   /** the key of a grant token's tag (design/agent-endpoint.md §2): a secret, the owner's; without it agents are off */
@@ -100,14 +100,15 @@ export function agentOn(env: SyncEnv): boolean {
 }
 
 /** Whether the E2E key chain and the enrollment mailbox are on here (design/e2e-encryption.md, PR 2c): SYNC_E2E "1" on DEV
- * only (SHARE_DEV "1"), so a stray binding in production turns nothing on.  Whose they are: e2eFor. */
+ * only (SHARE_DEV "1"), so a stray binding in production turns nothing on.  Who may begin one: e2eFor. */
 export function e2eOn(env: SyncEnv): boolean {
   return env.SYNC_E2E === "1" && env.SHARE_DEV === "1";
 }
 
 const ACCOUNT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-/** Whether `account` may have a key chain here: where it is on, the accounts in CLOUD_ACCOUNTS and no others.  One entry
- * that is no account id ("*", say), and the whole list is nobody: a list is right or it is off. */
+/** Whether `account` may begin a key chain here: where it is on, the accounts in CLOUD_ACCOUNTS and no others.  One entry
+ * that is no account id ("*", say), and the whole list is nobody: a list is right or it is off.  A chain once begun is the
+ * account's whatever the list says later (SyncAccount.e2eMay): its devices read it, change it and sync as before. */
 export function e2eFor(env: SyncEnv, account: string): boolean {
   const list = (env.CLOUD_ACCOUNTS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   return e2eOn(env) && list.every((s) => ACCOUNT_ID.test(s)) && list.includes(account);

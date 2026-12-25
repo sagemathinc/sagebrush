@@ -51,7 +51,7 @@ import { freshCovers, freshRefusal } from "../auth/fresh.ts";
 import { FRESH_AUTH } from "../../sync/e2e-chain.ts";
 import { joinOn, type CliEnv } from "./cli-on.ts";
 import type { SyncAccount as CloudAccount } from "./account.ts";
-import { e2eFor, agentOn, allowed, gate, gateOn, testMode, tieredOn, type SyncEnv } from "../../sync/env.ts";
+import { e2eFor, e2eOn, agentOn, allowed, gate, gateOn, testMode, tieredOn, type SyncEnv } from "../../sync/env.ts";
 import { NOT_YET, noPlanSource } from "./interim-plan.ts";
 import { AGENT, tokenOf } from "../../sync/agent-token.ts";
 import { TIERED } from "./manifest.ts";
@@ -452,10 +452,10 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
     return answer(await stub.indexRebuild({ account: who.id }), json);
   }
   // the E2E key chain and the enrollment mailbox (design/e2e-encryption.md §2, PR 2c), from the person's devices: a
-  // 404 while the switch is off, and for an account that may not have one. Every route carries the client's binding
-  // (x-sync-account, x-sync-generation).
+  // 404 while the switch is off, and for an account that has none and may not begin one (e2eMay). Every route carries the
+  // client's binding (x-sync-account, x-sync-generation).
   if (p.startsWith("/api/sync/v1/e2e/")) {
-    if (!e2eFor(env, who.id)) return err(404, "not found");
+    if (!e2eOn(env) || !(e2eFor(env, who.id) || (await stub.e2eMay({ account: who.id })))) return err(404, "not found");
     if (p === "/api/sync/v1/e2e/chain" && m === "GET") {
       const from = url.searchParams.get("from") ?? "0";
       if (!/^\d{1,15}$/.test(from)) return err(400, "invalid", { message: "from" });

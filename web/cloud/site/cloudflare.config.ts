@@ -109,7 +109,7 @@ export default defineConfig({
               CLOUD_BUCKET: bindings.r2({ name: "sagebrush-cloud-dev" }),
               SYNC_VOLUME: bindings.durableObject({ worker: "sagebrush-site-dev", exportName: "SyncVolume" }),
               CLOUD_VOLUMES: bindings.text("1"),
-              // (the end-to-end key chain, for the accounts in CLOUD_ACCOUNTS only: comma-separated account ids, a secret set
+              // (the end-to-end key chain, begun only by the accounts in CLOUD_ACCOUNTS: comma-separated account ids, a secret set
               // by hand, never in a file here; cf deploy refuses while it is unset, and "," is nobody: web/sync/env.ts e2eFor)
               SYNC_E2E: bindings.text("1"),
               CLOUD_ACCOUNTS: bindings.secret(),
