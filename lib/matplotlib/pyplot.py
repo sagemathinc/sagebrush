@@ -6461,10 +6461,10 @@ class Axes:
                     self._opts["_" + a + k + "_other"] = bool(kw[other])
         if self._opts.get("_colorbar") and which != "minor" and axis != "x" and self._opts.get("yaxis_side"):
             # (a vertical bar's ticks on its other side)
-            for name, k in (("left", "left"), ("labelleft", "labels_left")) if twin else \
-                    (("right", "right"), ("labelright", "labels_right")):
-                if kw.get(name) is not None:
-                    self._opts["ytick_" + k] = bool(kw[name])
+            for k, on in (("left", kw.get("left")), ("labels_left", kw.get("labelleft"))) if twin else \
+                    (("right", kw.get("right")), ("labels_right", kw.get("labelright"))):
+                if on is not None:
+                    self._opts["ytick_" + k] = bool(on)
 
     def _draw_rect(self):
         """where the panel is drawn, (left, top, width, height) fractions of the figure, after _panel(): its rect;
