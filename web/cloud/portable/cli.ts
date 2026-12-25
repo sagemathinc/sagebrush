@@ -464,7 +464,7 @@ async function serve(argv: string[]) {
       dataDir: p.data, stateDir: p.state, bucket: new PortableDiskBucket(p.bucket), hostname: host, port: Number(portS),
       auth: c.auth === "builtin" ? { mode: "builtin", origin: pub.origin, signup: c.signup === true } : undefined,
       site: { origin: pub.origin, filesOrigin: new URL(c.files_url!).origin, assets, engines, filesHostname: fhost, filesPort: Number(fportS), downloadsPerAddress: c.downloads_per_address, dailyHourUtc: c.daily_hour_utc ?? 9 },
-      vars: { SESSION_KEY: c.session_key, DEFAULT_LIMITS: JSON.stringify(c.default_limits), SYNC_PLAN: JSON.stringify({ ...c.default_limits, sync: { enabled: true, version_bytes: 10 * 2 ** 20, read_bytes_per_day: 10 * GB } }), SYNC_URL_KEY: c.url_key, AUTH_PROVIDER: "local" },
+      vars: { SESSION_KEY: c.session_key, DEFAULT_LIMITS: JSON.stringify(c.default_limits), SYNC_PLAN: JSON.stringify({ ...c.default_limits, sync: { enabled: true, version_bytes: 10 * 2 ** 20, read_bytes_per_day: 10 * GB } }), AUTH_PROVIDER: "local" },
       trustedProxy: c.trusted_proxy ?? undefined,
       // (nobody's files are synced on a self-hosted site: they would be readable on its server.  What an earlier release
       // synced stays stored: SYNC_PLAN keeps sync on, as an account that reads a plan without it takes its membership as
