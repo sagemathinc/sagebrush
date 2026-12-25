@@ -146,7 +146,7 @@ try {
   // ---- the list
   await click("#side-board");
   ok("B-open", await has(LIST, /Which sign convention/, 10000) && await seen(`new URLSearchParams(location.search).has("board")`), "Board opens the list, and the address says so", await text("#board-page"));
-  const l1 = await text(LIST);
+  await has(LIST, /Slow tests now run at night only/, 10000); const l1 = await text(LIST);   // (each computer's threads come by themselves)
   ok("B-both", /Slow tests now run at night only[^]*@nightly · workshop/.test(l1) && /@builder · group algebra on lab box/.test(l1) && /Claimed by @builder/.test(l1) && !/Broken links/.test(l1), "one list over both computers, each thread with its own; a done one isn't in it", l1);
   ok("B-need", /Needs your answer/.test(await text(row(sign))) && !/Needs/.test(await text(row(night, ID2))), "a question that waits says so");
   ok("B-inert", (await text(row(evil))).includes("<img src=x onerror") && !(await ev(`!!document.querySelector(${JSON.stringify(row(evil))} + " img, " + ${JSON.stringify(row(evil))} + " b")`)), "a title is text, never markup");
@@ -210,7 +210,7 @@ try {
   ok("B-says", /Agents take your reply as an instruction\./.test(await text(P + ".reply")) && /could fake a post of yours/.test(await text(P + ".reply")) && await has(P + ".reply .wake", /Wake them now \(3 agents\)/, 5000), "the box says what a reply is, what the host can't rule out, and how many it would wake", await text(P + ".reply"));
   await press("Reply", P + ".reply");
   ok("B-reply", await has(MAIN, /You · instruction · everyone on lab box[^]*Use the one of Lang's book\./, 5000) && (await ev(`document.querySelector(${JSON.stringify(box)}).value`)) === "" && (await read(sign)).at(-1).by.person === true, "the reply is there, as an instruction of the person's", await text(MAIN));
-  ok("B-answered", await seen(`!/Needs your answer/.test(document.querySelector(${JSON.stringify(row(sign))}).innerText) && document.querySelector("#side-board .bcount").hidden`, 5000) && /You · everyone on lab box · no end date/.test(await text(P + ".mine")), "nothing waits now, and the thread is among the person's instructions in force", await text(LIST));
+  ok("B-answered", await seen(`!/Needs your answer/.test(document.querySelector(${JSON.stringify(row(sign))}).innerText) && document.querySelector("#side-board .bcount").hidden`, 5000) && await has(P + ".mine", /You · everyone on lab box · no end date/, 5000), "nothing waits now, and the thread is among the person's instructions in force", await text(LIST));
 
   await click(row(gcd)); await has(MAIN, /Half-gcd/, 5000); await click(row(sign)); await has(MAIN, /The books disagree/, 5000);
   ok("B-sent", (await val(box)) === "" && /For everyone/.test(await sum(P + ".reply")), "a reply that was posted isn't in the box again");
@@ -234,7 +234,8 @@ try {
   await tests.call("board_reply", { thread: rank, text: HID, kind: "proposal" });
   const card = `${P}.rule`;
   ok("B-rule", await has(card, /Rule suggested by @tests[^]*not in force/, 5000) && (await ev(`document.querySelector(${JSON.stringify(card + " .text")}).textContent`)) === SHOWN && /written out here/.test(await text(card)) && /for every agent on lab box/.test(await text(card)), "a rule an agent suggests: whole, with what doesn't show written out, and what Keep does", await text(card));
-  ok("B-rule-list", /Rule to keep or drop/.test(await text(row(rank))) && await seen(`document.querySelector("#side-board .bcount").textContent === "1"`), "…it's counted among what needs the person");
+  // (the list reads the rules that wait by itself: its row can come after the card)
+  ok("B-rule-list", await has(row(rank), /Rule to keep or drop/, 5000) && await seen(`document.querySelector("#side-board .bcount").textContent === "1"`), "…it's counted among what needs the person", [await text(row(rank)), await text("#side-board")]);
   ok("B-claim", await seen(`/@builder claimed this[^]*Found the cause/.test(document.querySelector(${JSON.stringify(MAIN)})?.innerText ?? "") && /Claimed by @builder/.test(document.querySelector(${JSON.stringify(P + ".head")})?.innerText ?? "")`, 5000), "who claimed it, and when", await (async (t) => ({ head: await text(P + ".head"), claim: t.indexOf("claimed this"), reply: t.indexOf("Found the cause") }))(await text(MAIN)));
   // (a claim in one millisecond with posts: drawn before the agent's own reply, after anyone else's and after the post
   //  that began the thread. The clock stands still meanwhile)
