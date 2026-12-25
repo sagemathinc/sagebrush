@@ -33,3 +33,5 @@
 .win .mem-log del { color: var(--muted); }
 .win .mem-log ins { text-decoration: none; }
 @media (max-width: 600px) { .win .mem-row { flex-wrap: wrap; min-height: 40px; } .win .mem-t { flex-basis: 60%; } .win .mem-when { max-width: 100%; margin-left: 72px; } .win .mem-more { padding-left: 0; } }
+.win .mem-md { max-height: 50vh; overflow: auto; overflow-wrap: anywhere; margin: 2px 0 6px; }
+.win .mem-md > :first-child { margin-top: 0; } .win .mem-md > :last-child { margin-bottom: 0; }

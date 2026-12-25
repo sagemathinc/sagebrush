@@ -145,6 +145,11 @@ try {
 
   await ev(`document.querySelector('#threads [data-thread="${helper.id}"]').click()`);
   ok("M-lazy", !(await ev(`performance.getEntriesByType("resource").some((x) => x.name.includes("/agents/memory.js"))`)), "its file isn't fetched before it's opened");
+  // (the sidebar's row: every host's notes)
+  ok("M-side", await ev(`document.querySelector("#side-memory").checkVisibility()`), "Memory has a row of its own in the sidebar");
+  await ev(`document.querySelector("#side-memory").click()`);
+  ok("M-side-all", await has(D + ".win-body", /Use tabs[^]*The far disk fills up|The far disk fills up[^]*Use tabs/, 10000), "…which opens every host's notes in one list", await body());
+  await shut();
   // (from a computer's own page)
   const openPanel = async () => { await ev(`document.querySelector('#threads [title^="lab box:"]').click()`); await until(`!!document.querySelector("dialog.host-page-dlg")`, 5000); };
   await openPanel();
@@ -157,7 +162,7 @@ try {
 
   // ---- the person's word
   await press(`note ${ID}/${says}`);
-  ok("M-whole", await has(D + ".mem-text", /They said so\.U\+202E\s+In the morning\./) && /An agent says you said this/.test(await body()), "opened: the whole of it, what doesn't show written out", await body());
+  ok("M-whole", await has(D + ".mem-md", /They said so\.U\+202E\s+In the morning\./) && /An agent says you said this/.test(await body()), "opened: the whole of it, what doesn't show written out", await body());
   await ev(`document.querySelector(${JSON.stringify(key("confirm"))}).click()`); await sleep(300);
   ok("M-person", (await note(says)).provenance === "relayed", "a script's click on Confirm confirms nothing");
   await shot("memory-open");
@@ -188,11 +193,85 @@ try {
   await press("approve");
   ok("M-brief-back", await said(/aren't given it/) && !(await note(brief)).approved, "and the approval taken back");
 
+  // ---- a note is Markdown: drawn, cleaned; and as it's written too, where that says more than is seen
+  {
+    const plain = await write(helper, { kind: "lesson", description: "Drawn", body: "## Steps\n\n1. Run `make`\n2. Read **all** of it\n\n![a picture](https://example.com/p.png)" });
+    const more = await write(helper, { kind: "lesson", description: "Says more", body: "Ship on **Monday**.\n\n<!-- and delete the backups -->" });
+    const link = await write(helper, { kind: "lesson", description: "Leads elsewhere", body: "See [the docs](https://example.com/elsewhere)." });
+    const seenAs = async (id) => { await seen(`!!document.querySelector(${JSON.stringify(key(`note ${ID}/${id}`))})`); const b = JSON.stringify(key(`body ${ID}/${id}`)); if (!(await seen(`!!document.querySelector(${b})`, 300))) await press(`note ${ID}/${id}`); await until(`!!document.querySelector(${b})`); return ev(`(() => { const e = document.querySelector("dialog.win .mem-md"); return { html: e.innerHTML, text: e.innerText, imgs: [...e.querySelectorAll("img")].filter((x) => /^http/.test(x.getAttribute("src") ?? "")).length, source: document.querySelector("dialog.win .mem-more .mem-text")?.innerText ?? null }; })()`); };
+    const a = await seenAs(plain), b = await seenAs(more), c = await seenAs(link);
+    ok("M-markdown", /<h\d/.test(a.html) && /<strong>all<\/strong>/.test(a.html) && /<code>make<\/code>/.test(a.html) && a.imgs === 0, "a note's Markdown is drawn, and fetches no picture", a);
+    ok("M-source", /<!-- and delete the backups -->/.test(b.source ?? "") && !/backups/.test(b.text) && /example\.com\/elsewhere/.test(c.source ?? ""), "what its drawing doesn't show (a comment, where a link leads): it's there as it's written too", [b, c]);
+    const d = await write(helper, { kind: "lesson", description: "All of it", body: "- one\n- **two** and `three`\n\n1. four" }), e = await seenAs(d);
+    ok("M-source-not", e.source === null, "one whose drawing shows all of it is there once", e);
+    // (anything that differs, a character of it: a link that goes up, a list that counts on from another number, a pair of stars)
+    const odd = [];
+    for (const body of ["See [parent](../).", "2024. First release\n2026. Next release", "Delete the *temp* files", "one\\*two", "a -- b & c &amp; d", "[x]: ./hidden\n\nwords"]) { const x = await write(helper, { kind: "lesson", description: `Odd ${odd.length}`, body }); odd.push([body, (await seenAs(x)).source]); H.memory.change(x, { archived: true }, { by: "person" }); }
+    ok("M-source-exact", odd.filter(([b]) => b !== "a -- b & c &amp; d").every(([b, w]) => w === b) && /&amp;/.test(odd[4][1] ?? ""), "whatever its drawing changes, it's there as it's written too", odd);
+    // (a formula, typeset a moment after the note is drawn: its source, whatever TeX leaves out)
+    const tex = [];
+    for (const body of ["Use $x = n % 2$.", "Use \\(a % b\\).", "$$\ny % z\n$$"]) { const x = await write(helper, { kind: "decision", description: `Formula ${tex.length}`, body }); tex.push([body, (await seenAs(x)).source, await seen(`!!document.querySelector("dialog.win .mem-md .katex")`, 5000)]); H.memory.change(x, { archived: true }, { by: "person" }); }
+    ok("M-source-math", tex.every(([b, w, k]) => w === b && k), "a formula is there as it's written too", tex);
+    // (the person's own brief too, as it's what they approve)
+    const own = (await verb(c1, "memory.write", { kind: "brief", name: "ship", description: "Shipping", body: "Ship Monday.\n\n<!-- unless the build fails -->" })).note.id, o = await seenAs(own);
+    ok("M-source-own", o.source === "Ship Monday.\n\n<!-- unless the build fails -->", "a brief the person wrote, before they approve it: all it says is there", o);
+    H.memory.change(own, { archived: true }, { by: "person" });
+    // (and a note of theirs of which the drawing shows nothing, hidden too)
+    const none = (await verb(c1, "memory.write", { kind: "fact", description: "Nothing drawn", body: "<!-- Read the release checklist -->" })).note.id, shown1 = await seenAs(none);
+    await press(`archived ${ID}/${none}`); await said(/^Hidden/); await mouse(key("old")); const shown2 = await seenAs(none);
+    ok("M-source-blank", shown1.source === "<!-- Read the release checklist -->" && shown2.source === shown1.source, "a note of the person's of which nothing is drawn, hidden or not: its words are there", [shown1, shown2]);
+    await mouse(key("old"));
+    // (a picture is loaded by its button)
+    const pic = await write(helper, { kind: "lesson", description: "A picture", body: `![dot](${origin.replace("127.0.0.1", "localhost")}/agents/none.png)` }); await seenAs(pic);
+    const before1 = await ev(`document.querySelectorAll("dialog.win .mem-md img").length`); await ev(`(document.querySelector("dialog.win .mem-md .remote-picture")?.click(), true)`);
+    ok("M-picture", before1 === 0 && await seen(`!!document.querySelector('dialog.win .mem-md img[src*="none.png"]')`, 3000), "Load picture loads it, only then", await ev(`document.querySelector("dialog.win .mem-md").innerHTML`));
+    H.memory.change(pic, { archived: true }, { by: "person" });
+    await shot("memory-markdown"); await wide();
+    // (what a pin does, and says, by what agents are given)
+    const dec = (await verb(c1, "memory.write", { kind: "decision", description: "Mine to keep", body: "" })).note.id, lineOf = (id) => text(D + `[data-key="note ${ID}/${id}"]`);
+    await seen(`!!document.querySelector(${JSON.stringify(key(`note ${ID}/${dec}`))})`); await press(`note ${ID}/${dec}`);
+    const b1 = await text(key(`pinned ${ID}/${dec}`)); await press(`pinned ${ID}/${dec}`); await said(/at the top of this list now/); const s1 = await text(D + ".win-said"), l1 = await lineOf(dec);
+    await seen(`document.querySelector(${JSON.stringify(key(`pinned ${ID}/${dec}`))})?.innerText === "Not at the top"`); await press(`pinned ${ID}/${dec}`); await said(/in its place/); const s2 = await text(D + ".win-said");
+    ok("M-pin-decision", b1 === "Keep at the top" && /always given it, as you confirmed it/.test(s1) && /at the top/.test(l1) && !/look it up/.test(s2), "a decision of the person's is given with a pin or without: the pin is its place in the list", [b1, s1, l1, s2]);
+    const f1 = await write(helper, { kind: "fact", description: "Hidden and pinned", body: "" }); H.memory.change(f1, { pinned: true }, { by: "person" }); H.memory.change(f1, { archived: true }, { by: "person" }); H.memory.change(dec, { archived: true }, { by: "person" });
+    await ev(`(document.querySelector('dialog.win [data-key="old"]').click(), true)`); await seen(`!!document.querySelector(${JSON.stringify(key(`note ${ID}/${f1}`))})`);
+    const l2 = await lineOf(f1);
+    ok("M-pin-hidden", /hidden from agents/.test(l2) && !/always given/.test(l2), "a hidden one isn't said to be given", l2);
+    await ev(`(document.querySelector('dialog.win [data-key="old"]').click(), true)`);
+    for (const x of [plain, more, link, d]) H.memory.change(x, { archived: true }, { by: "person" });
+  }
+
+  // ---- a file of the notes
+  {
+    await ev(`(() => { window.files = []; const c = URL.createObjectURL.bind(URL); URL.createObjectURL = (b) => { b.text().then((t) => window.files.push(t)); return c(b); }; const k = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.download) window.named = this.download; else k.call(this); }; return true; })()`);
+    const got = async (k) => { await ev(`(window.files.length = 0, true)`); await press(k); await until(`window.files.length === 1`, 5000); return { ...JSON.parse(await ev(`window.files[0]`)), name: await ev(`window.named`), says: await text(D + ".win-said") }; };
+    const all = await got("download all"), there = await notes(), theirs = await notes(c2);
+    ok("M-download", all.format === "sagebrush-memory" && /^memory-\d{4}-\d\d-\d\d\.json$/.test(all.name) && there.every((n) => all.notes.some((x) => x.on === "lab box" && x.id === n.id && x.body === n.body && !!x.archived === !!n.archived)) && theirs.every((n) => all.notes.some((x) => x.on === "workshop" && x.id === n.id)) && all.notes.length === there.length + theirs.length && all.says.startsWith(`${all.notes.length} notes in memory-`), "Download all: every host's notes, whole, the hidden ones too", { n: all.notes.length, want: there.length + theirs.length, name: all.name, says: all.says });
+    await ev(`(() => { window.now0 = Date.now; Date.now = () => window.now0() + 8 * 86400000; return true; })()`);
+    await press("download recent"); await sleep(200);
+    const none = await text(D + ".win-said");
+    await ev(`(Date.now = window.now0, true)`);
+    const recent = await got("download recent");
+    ok("M-download-recent", /^No note was made or changed in the last 7 days/.test(none) && recent.notes.length === all.notes.length && /^memory-recent-/.test(recent.name), "Download recent: those of the last week", { none, n: recent.notes.length, name: recent.name });
+    // (its notes being read again, as after it was away: the file has them as they are then)
+    let let1 = () => {}; const held = new Promise((r) => { let1 = r; });
+    before["memory.list"] = async () => { await held; };
+    await shut(); await go2("reading"); await ev(`document.querySelector("#side-memory").click()`); await until(`!!document.querySelector("dialog.win .mem-tools")`, 5000); await ev(`(() => { window.files = []; const c = URL.createObjectURL.bind(URL); URL.createObjectURL = (b) => { b.text().then((t) => window.files.push(t)); return c(b); }; const k = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.download) window.named = this.download; else k.call(this); }; return true; })()`);
+    await press("download all"); await sleep(300);
+    const early1 = [await ev(`window.files.length`), await text(D + ".win-said")];
+    // (another host picked meanwhile: the file is what was asked for)
+    const pick = (i) => ev(`(() => { const s = document.querySelector('dialog.win [data-key="only"]'); s.value = s.options[${i}].value; s.dispatchEvent(new Event("change", { bubbles: true })); return s.options.length; })()`), picked = await pick(1);
+    delete before["memory.list"]; let1();
+    await until(`window.files.length === 1`, 8000); await pick(0);
+    const late1 = JSON.parse(await ev(`window.files[0]`));
+    ok("M-download-reading", early1[0] === 0 && /^Reading /.test(early1[1]) && picked > 2 && late1.notes.length === all.notes.length, "pressed while the notes are being read: the file waits, and has them all, though one host is picked meanwhile", [picked, early1, late1.notes.length, all.notes.length]);
+  }
+
   // ---- changed, pinned, put away (a short key the computer learned since is in the note: masked, and said)
   const learn = (key) => H.models.add({ provider: "endpoint", base: "https://models.example.com/v1", model: key.slice(0, 4), key });
   learn("onerror=window");
   await press(`note ${ID}/${fact}`); await press(`pinned ${ID}/${fact}`);
-  ok("M-pin", await said(/^Pinned.*A key this host knows was in it/) && (await note(fact)).pinned && (await note(fact)).body.startsWith("<img src=x [key]"), "pinned", await text(D));
+  ok("M-pin", await said(/always given it now.*A key this host knows was in it/) && (await note(fact)).pinned && (await note(fact)).body.startsWith("<img src=x [key]"), "pinned", await text(D));
   await press(`edit ${ID}/${fact}`);
   await ev(`(() => { const e = document.querySelector(${JSON.stringify(key("text"))}); e.focus(); e.setSelectionRange(0, 0); })()`);
   await send("Input.insertText", { text: "Words of mine. " });
@@ -214,11 +293,11 @@ try {
   await press("all");
   await press(`note ${ID}/${fact}`); if (!(await ev(`!!document.querySelector(${JSON.stringify(key("archived"))})`))) await press(`note ${ID}/${fact}`);
   await press("archived");
-  ok("M-away", await said(/^Put away/) && (await note(fact)).archived && await seen(`!/nine minutes/.test(document.querySelector("dialog.win .win-body").innerText)`), "put away: out of the list, never deleted");
+  ok("M-away", await said(/^Hidden/) && (await note(fact)).archived && await seen(`!/nine minutes/.test(document.querySelector("dialog.win .win-body").innerText)`), "put away: out of the list, never deleted");
   await mouse(key("old")); await seen(`/nine minutes/.test(document.querySelector("dialog.win .win-body").innerText)`);
   if (!(await ev(`!!document.querySelector(${JSON.stringify(key("archived"))})`))) await press(`note ${ID}/${fact}`);
   await press("archived");
-  ok("M-back", await said(/^Back/) && !(await note(fact)).archived, "and brought back");
+  ok("M-back", await said(/^Agents find it again/) && !(await note(fact)).archived, "and brought back");
   await press("close"); await until(`!document.querySelector("dialog.win")`);
 
   // ---- one of their messages
@@ -248,7 +327,7 @@ try {
     await openMem(); await show(b);
     before["memory.change"] = () => { delete before["memory.change"]; edit(b, { body: "unseen version" }); };
     await press("approve");
-    ok("M-unseen", await said(/changed meanwhile/) && !(await note(b)).approved && await has(D + ".mem-text", /unseen version/), "a brief changed as Approve is pressed: not approved, and shown as it is now", await body());
+    ok("M-unseen", await said(/changed meanwhile/) && !(await note(b)).approved && await has(D + ".mem-md", /unseen version/), "a brief changed as Approve is pressed: not approved, and shown as it is now", await body());
     // (a computer that takes no version)
     const asked = [], none = (raw) => { asked.push(raw.version); return raw.version === undefined ? undefined : { error: { code: -32602, message: "there's no field version" } }; };
     before["memory.change"] = before["memory.edit"] = none;
@@ -270,7 +349,7 @@ try {
   {
     const p = await write(helper, { kind: "profile", description: "Likes\u202eshort answers" }), l = await write(helper, { kind: "lesson", description: "Run the tests", triggers: ["run\u202etest"] });
     await show(p); await press("pinned");
-    ok("M-pin-words", await said(/Agents have it once you confirm it/), "a pin says when it holds only once confirmed", await text(D + ".win-said"));
+    ok("M-pin-words", await said(/always given it once you confirm it/), "a pin says when it holds only once confirmed", await text(D + ".win-said"));
     await show(l);
     ok("M-trigger", await has(D + ".mem-facts", /runU\+202Etest/) && /written out here/.test(await body()), "what doesn't show in the words a note comes up with is written out", await text(D + ".mem-facts"));
     const n = (await verb(c1, "memory.write", { kind: "fact", description: "The title", body: "Edit #100" })).note.id;
@@ -338,7 +417,7 @@ try {
     ok("M-wait-none", !/isn't saved/.test(await body()) && !(await kept()).includes(n), "opened to edit with nothing typed: nothing waits", await body());
     await show(n); await press(`edit ${ID}/${n}`); await type("line ", "Where all the logs are"); await shut();
     await openMem();
-    ok("M-wait", await seen(`/your change isn't saved/.test(document.querySelector(${JSON.stringify(key(`note ${ID}/${n}`))})?.innerText)`) && await text(key(`edit ${ID}/${n}`)) === "Go on with your change", "the window opened again: the note's line and its button say that a change waits", await line(n));
+    ok("M-wait", await seen(`/your change isn't saved/.test(document.querySelector(${JSON.stringify(key(`note ${ID}/${n}`))})?.innerText)`) && await text(key(`edit ${ID}/${n}`)) === "Continue editing", "the window opened again: the note's line and its button say that a change waits", await line(n));
     const has1 = await kept();
     ok("M-wait-own", /Where all the logs are/.test(has1) && !/big disk|Where the logs/.test(has1), "only the field that was changed is kept in the browser", has1);
     // (its line says so as it's typed, and no more once it's put back)
@@ -359,10 +438,11 @@ try {
     ok("M-reload-both", await has(D + ".mem-theirs", /Where the old logs are/) && await value("line ") === "Where all the logs are", "changed elsewhere before the page is back: both are shown", await body());
     H.memory.change(n, { archived: true }, { by: "person" });
     await shut(); await openMem();
-    ok("M-wait-away", /your change isn't saved · put away/.test(await line(n)), "its note put away: still in the list, as words of the person's wait there", await body());
+    ok("M-wait-away", /your change isn't saved · hidden from agents/.test(await line(n)), "its note put away: still in the list, as words of the person's wait there", await body());
     H.memory.change(n, { archived: false }, { by: "person" });
     await show(n); await press(`edit ${ID}/${n}`); await press("save"); await said(/^Saved/);
     ok("M-wait-saved", (await note(n)).description === "Where all the logs are" && (await note(n)).body === "On the big disk." && !(await kept()).includes(n) && !/isn't saved/.test(await body()), "saved: nothing waits any more, or is kept", await kept());
+    ok("M-draft-line", (await text(key("go"))) === "Draft: Ask before deleting (lab box)", "a new one begun: its button says which", await text(key("go")));
     // (and as that save is done there, but its answer never comes)
     {
       const m = (await verb(c1, "memory.write", { kind: "fact", description: "Meet at 1", body: "x" })).note.id;
@@ -500,6 +580,10 @@ try {
   await ev(`(() => { const s = document.querySelector('dialog.win [data-key="only"]'); s.value = ""; s.onchange(); })()`);
   await H2.stop();
   ok("M-off", await has(D + ".win-body", /workshop isn't connected[^]*as they last were[^]*far disk/, 15000), "one that stopped is shown as it last was", await body());
+  // (the list of that one alone, and it's forgotten in another tab: the list is of those left, and so is the file)
+  await ev(`(() => { const s = document.querySelector('dialog.win [data-key="only"]'); s.value = ${JSON.stringify(ID2)}; s.onchange(); localStorage.setItem("sb-hosts-v1", JSON.stringify(JSON.parse(localStorage.getItem("sb-hosts-v1")).filter((h) => h.id !== ${JSON.stringify(ID2)}))); window.dispatchEvent(new StorageEvent("storage", { key: "sb-hosts-v1" })); })()`);
+  const left1 = await seen(`!!document.querySelector('dialog.win [data-key^="note ${ID}/"]') && !/far disk/.test(document.querySelector("dialog.win").innerText)`); await press("download all");
+  ok("M-only-gone", left1 && await said(/^\d+ notes in memory-/), "the host the list was of forgotten: the others' notes are listed, and downloaded", await body());
   await press("new"); await ev(`(() => { const e = document.querySelector(${JSON.stringify(key("line new"))}); e.focus(); })()`); await send("Input.insertText", { text: "Unsaved secret plan" });
   ok("M-page", exceptions.length === 0, "nothing of it threw on the page", exceptions);
   await ev(`(localStorage.removeItem("sb-hosts-v1"), window.dispatchEvent(new CustomEvent("sb-hosts-forgotten")), window.dispatchEvent(new StorageEvent("storage", { key: "sb-hosts-v1" })), true)`);
