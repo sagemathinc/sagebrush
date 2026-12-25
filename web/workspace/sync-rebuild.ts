@@ -65,6 +65,9 @@ export type Pass = {
   serverNext: number;
   /** a capture ran: the scan watermark moves to W1 at `done` */
   captured?: boolean;
+  /** the capture's records and journals were gone through to their end, set there and nowhere else (a build before this one
+   * never sets it): only then is a position at "replay" one to go on from */
+  whole?: true;
   W0?: number;
   W1?: number;
   /** a phase's durable position */
@@ -333,7 +336,9 @@ export async function captureStep(w: Workspace, ns: string, gen: number): Promis
     const jp = journalPrefix(ns, p.gen), n = { requests: 3 };
     // (the journal still draining, if any: an earlier pass's reissue journal, or the first sync's adoption journal)
     const active = (await req(meta.get(journalKey(ns)))) as string | undefined;
-    const at = placeIn(p, p.captured ? ["records", "journals", "replay"] : ["records", "journals"], { step: "records", dseq: 0 });
+    // (at "replay" before the records and journals were all gone through: the late closing of a build before this one, with
+    // its W0 and W1.  From the records again: what is in the journal already stays)
+    const at = placeIn(p, p.whole ? ["records", "journals", "replay"] : ["records", "journals"], { step: "records", dseq: 0 });
     // (a notebook kept off sync, which only a tab of an older build's ops name: left out)
     const kept = await keptOut(tx, ns);
     n.requests += 1 + (kept.size && 2 + 3 * kept.size);
@@ -353,6 +358,7 @@ export async function captureStep(w: Workspace, ns: string, gen: number): Promis
       const prefixes = active ? [active] : [];
       if (!prefixes.length) {
         Object.assign(at, { step: p.captured ? "close" : "skip", key: undefined });
+        p.whole = true;
         if (!p.captured) {
           meta.put({ ...p, phase: "done", at: undefined }, passKey(ns));
           cut("capture");
@@ -377,7 +383,10 @@ export async function captureStep(w: Workspace, ns: string, gen: number): Promis
       if (recs.length < REBUILD.page && (recs.length === 0 || last === recs[recs.length - 1].id)) {
         const i = prefixes.indexOf(which);
         if (i + 1 < prefixes.length) at.key = prefixes[i + 1] + "\u0001";
-        else Object.assign(at, { step: p.captured ? "close" : "skip", key: undefined });
+        else {
+          Object.assign(at, { step: p.captured ? "close" : "skip", key: undefined });
+          p.whole = true;
+        }
       } else at.key = which + "\u0001" + last;
       if ((at.step as string) === "skip") {
         // (nothing replaced, nothing undrained: no capture, the watermark stays; straight to done)

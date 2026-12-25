@@ -257,18 +257,25 @@ async function strayPosition() {
 
 async function strayPass() {
   // (what a build before could leave of a pass, as strayPosition: the rest of one already dropped, without a phase; a
-  // later one moved to a phase after its `done` without it; and one said to be at its replay with nothing captured)
-  for (const kind of ["rest", "view", "retire", "announce", "replay"]) {
-    const { w, ns, ob } = await setup(), what = `a stray pass (${kind})`;
+  // later one moved to a phase after its `done` without it; and one said to be at its replay with nothing captured, or only a part)
+  for (const kind of ["rest", "view", "retire", "announce", "replay", "part"]) {
+    const { w, ns, ob } = await setup(), what = `a stray pass (${kind})`, page = W.REBUILD.page, more = [];
+    if (kind === "part") for (let i = 0; i < 5; i++) more.push((await w.mkdir(`/d${i}`)).fid);
     const f = await w.create("/f.txt", { content: "one" });
     await ob.scan();
-    const [r] = await ob.records(), scanned = await metaGet(w.ws, `sync:${ns}:scanned`);
+    const r = (await ob.records()).at(-1), scanned = await metaGet(w.ws, `sync:${ns}:scanned`);
     await obligateNow(w, ns);
     const p = await W.stage(w, ns, r.dseq + 1), at = { step: "replay", seq: scanned }, W0 = scanned, W1 = scanned;
-    if (kind === "replay") await W.logDone(w, ns, p.gen);
-    const left = { rest: { W0, W1, at }, replay: { ...(await W.passOf(w, ns)), W0, W1, at } }[kind] ?? { ...p, phase: kind, at: { step: "echoes", key: "" }, through: r.dseq };
+    if (kind === "replay" || kind === "part") await W.logDone(w, ns, p.gen);
+    if (kind === "part") {
+      W.REBUILD.page = 2;
+      try { await W.captureStep(w, ns, p.gen); } finally { W.REBUILD.page = page; }
+      const q = await W.passOf(w, ns);
+      check(q.captured && q.at.step === "records", `${what}: (part of the records captured)`);
+    }
+    const left = { rest: { W0, W1, at }, [kind === "part" ? "part" : "replay"]: { ...(await W.passOf(w, ns)), W0, W1, at } }[kind] ?? { ...p, phase: kind, at: { step: "echoes", key: "" }, through: r.dseq };
     await new Promise((ok) => { const tx = w.ws.transaction("meta", "readwrite"); tx.objectStore("meta").put(left, `sync:${ns}:pass`); tx.oncomplete = ok; });
-    if (kind !== "replay") {
+    if (kind !== "replay" && kind !== "part") {
       check((await W.passOf(w, ns)) === undefined && (await W.retireStep(w, ns, p.gen)) && (await ob.records()).length === 1, `${what}: not taken up, nothing removed`);
       const again = await W.stage(w, ns, r.dseq + 1);
       check(again === "clean", `${what}: dropped: ` + J(again));
@@ -278,8 +285,8 @@ async function strayPass() {
       while (!(await W.captureStep(w, ns, p.gen)));
       check((await W.passOf(w, ns)).captured === true, `${what}: captured from the start: ` + J(await W.passOf(w, ns)));
     }
-    const kept = (await all(w.ws, "adoptJournal")).some((x) => x.id === f.fid);
-    check(kept, `${what}: the file whose record is replaced is in the journal, to go up again`);
+    const j = (await all(w.ws, "adoptJournal")).map((x) => x.id), kept = [f.fid, ...more].every((id) => j.includes(id));
+    check(kept, `${what}: all whose records are replaced are in the journal, to go up again`);
   }
 }
 
