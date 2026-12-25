@@ -136,6 +136,8 @@ try {
   ok("ML-untrusted", ["quote", "dots", "js"].every((w) => last.includes(w)) && (await ev(`!window.__bad && ![...document.querySelectorAll("#log .turn:last-of-type a")].some((a) => /quote|dots|js/.test(a.textContent)) && !document.querySelector('#log .turn:last-of-type img')`)), "an address that isn't one: the words, and no link", last);
 
   // ---- near, and Back
+  // (all of the chat drawn, what's far up in it too: where the person was is read off the log's scroll)
+  await until(`/Question 1:/.test(document.querySelector("#log > .user")?.textContent ?? "")`);
   await place("near"); await sleep(150);
   const t0 = await topOf(), e0 = (await look()).entries;
   await press("near");

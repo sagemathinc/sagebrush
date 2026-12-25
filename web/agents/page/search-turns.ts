@@ -9,7 +9,7 @@ import { fileMode, leaveFiles } from "./home";
 import { hooks, type PageSlots } from "./hooks";
 import { setStays } from "./host-past";
 import { lastOpen, mayLeaveThread } from "./pane";
-import { renderAll, renderThread, renderedNode } from "./render";
+import { drawAbove, isAbove, renderAll, renderThread, renderedNode } from "./render";
 import { current, save, state } from "./session";
 import { delegateUi, editor, hostAgents, setOpenArtifact } from "./state";
 import { uiNext } from "./ui-flag";
@@ -17,8 +17,9 @@ import { uiNext } from "./ui-flag";
 let findBar: FindBar | null = null;
 let chatsSearch: ChatsSearch | null = null;
 let reader: ReturnType<typeof mountReader> | null = null;
-/** In the Turns view, the turn holding an entry opened, so the page draws it; false: it was, or that view is off. */
-export const revealEntry = (entry: string): boolean => reader?.reveal(entry) ?? false;
+/** An entry the page hasn't drawn, drawn: one further up in a long chat, or in the Turns view, the turn holding it,
+ *  opened; false: it was drawn, or isn't there. */
+export const revealEntry = (entry: string): boolean => drawAbove(entry) || (reader?.reveal(entry) ?? false);
 
 // (a task's view over the chat (delegate-ui.ts): neither the find bar nor the Turns view is the chat's then)
 const taskShown = () => document.body.classList.contains("task-shown");
@@ -87,7 +88,8 @@ function start({ headerTools }: PageSlots) {
     reading: () => !hostAgents?.past.thread() && !!hostAgents?.reading(current().id),
     missing: () => toast("That match isn't shown in this chat.", 4000),
     node: renderedNode,
-    reveal: (entry) => reader?.reveal(entry) ?? false,
+    above: isAbove,
+    reveal: revealEntry,
     active(e) {
       if (taskShown() || !$("main").getClientRects().length) return false;
       const t = e.target instanceof Element ? e.target : null;

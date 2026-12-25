@@ -15,7 +15,7 @@ import { space3dHere } from "./files";
 import { hooks } from "./hooks";
 import { ourHosts } from "./host-live";
 import { over } from "./left";
-import { loadMath, renderComposer, renderThread, renderedNode, scrollToEnd } from "./render";
+import { drawAbove, loadMath, renderComposer, renderThread, renderedNode, scrollToEnd } from "./render";
 import { current, isRunning, live, state } from "./session";
 import { renderSidebar } from "./sidebar";
 import { delegateUi, draftOf, editor, hostAgents, linuxClaude, linuxOf, pageAgent } from "./state";
@@ -77,6 +77,7 @@ function takeChat() {
   log.removeAttribute("aria-busy");
   renderThread();
   document.body.classList.remove("first-chat");
+  if (!end && at) drawAbove(at.dataset.was!);
   const now = !end && at ? renderedNode(at.dataset.was!) : null;
   if (now) log.scrollTop += now.getBoundingClientRect().top - y; else scrollToEnd(true);
   ended = !now; scrolled = log.scrollTop;
