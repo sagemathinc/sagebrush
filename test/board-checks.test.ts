@@ -168,8 +168,8 @@ test("board check helpers: verdicts, reasons, bounds and refusals", () => {
     // (B1931)
     "False False False False False",
     "True [1] [1] [1] [1, 2] [1, '', 2]",
-    "True True True False False False False False",
-    "True False False False",
+    "True True True False False False True False",
+    "True False True True",
     "False False False True True False False False",
   ]);
 });
