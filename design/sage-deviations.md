@@ -1278,6 +1278,16 @@ An expression that nothing is assumed of counts as positive in both: `sqrt(x^2)`
 
 Pinned by `test/sage-deviations.test.ts`.
 
+## The order of the elements of an abelian permutation group in its group algebra
+
+`PermutationGroup([...]).algebra(R).basis()` lists an abelian group with the group of the earlier generators varying
+first, then each prime step of the next one. That is Sage 10.10's order for 370 of 400 random groups on up to 9
+points, listed one after the other in one session. For the other 30 the elements are the same and their order differs.
+
+Sage's own order isn't fixed: it depends on the groups listed before. The same 400 groups listed in reverse gave
+another order for 107 of them. `sage-tests/test_group_algebra_order.sage` pins 12 groups. The elements, their number
+and the arithmetic don't depend on the order.
+
 ## The range of a symbolic sum
 
 `sum(f, k, a, b)` and `symbolic_sum` add `f` at $k = a, a+1, \ldots$ up to $b$, and an empty range gives 0. Sage 10.10

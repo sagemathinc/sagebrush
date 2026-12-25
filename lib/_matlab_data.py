@@ -203,6 +203,9 @@ def _conv2_shape(C, ma, na, mb, nb, shape):
         r0, c0 = mb // 2, nb // 2
         return C[r0:r0 + ma, c0:c0 + na]
     if shape == "valid":
+        if not mb or not nb:
+            # (an empty kernel needs no zero-padded edges: every position is valid, and every sum empty)
+            return np.zeros((ma, na), dtype=C.dtype)
         rows, cols = max(ma - mb + 1, 0), max(na - nb + 1, 0)
         return C[mb - 1:mb - 1 + rows, nb - 1:nb - 1 + cols] if rows and cols else np.zeros((rows, cols), dtype=C.dtype)
     return C
@@ -353,10 +356,10 @@ def detrend_(x, *args):
                 raise _err("detrend: the option '%s' is not supported in Sagebrush." % _text(a))
             deg = 0 if s == "constant" else 1
         else:
-            v = _scalar(a)
-            if v != _math.floor(v) or v < 0:
+            v = _m._arr(a).reshape(-1)[0] if _m._isnumlike(a) and _m._numel(a) == 1 else -1
+            if v.imag != 0 or not 0 <= v.real < _math.inf or v.real != _math.floor(v.real):
                 raise _err("Polynomial degree must be a nonnegative integer.")
-            deg = int(v)
+            deg = int(v.real)
     if len(args) > 1:
         raise _err("detrend: breakpoints and further options are not supported in Sagebrush.")
     M = _md(x)
