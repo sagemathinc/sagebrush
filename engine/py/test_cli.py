@@ -1,4 +1,5 @@
-"""The sagebrush command's own words: --version, and `sagebrush remote`, which hosts have replaced.
+"""The sagebrush command's own words: --version, the npm command's modes, and `sagebrush remote`, which hosts have
+replaced.
 
     python engine/py/test_cli.py
 """
@@ -24,6 +25,16 @@ def test_remote_is_gone():
         assert r.returncode == 1 and r.stderr == C.REMOTE_GONE + "\n" and not r.stdout, (args, r.returncode, r.stdout[:200], r.stderr[:300])
     assert "hosts" in C.REMOTE_GONE and "https://sagebrush.space/agents/" in C.REMOTE_GONE
     assert "sagebrush remote" not in C.__doc__
+
+
+def test_the_npm_commands_modes():
+    """`python -m sagebrush --help` points to the npm command for MATLAB and Magma, and --matlab or --magma here says so
+    rather than failing to open a file of that name: the wheel puts no `sagebrush` that runs code on PATH."""
+    r = run("sagebrush", "--help")
+    assert r.returncode == 0 and "npx sagebrush --matlab FILE.m" in r.stdout and "--magma" in r.stdout, (r.returncode, r.stdout)
+    for flag in ("--matlab", "--magma"):
+        r = run("sagebrush", flag, "f.m")
+        assert r.returncode == 2 and f"npx sagebrush {flag} FILE.m" in r.stderr and "Traceback" not in r.stderr, (flag, r.returncode, r.stderr)
 
 
 def test_remote_script():

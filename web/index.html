@@ -1680,7 +1680,8 @@ const OLD_COMPUTER_LINK = (() => {
   const q = new URLSearchParams(location.search);
   const old = q.get("remote") === "1" || q.has("kpair") || q.has("kport");
   if (!old) return false;
-  for (const k of ["remote", "kpair", "kport"]) q.delete(k);
+  // (and ?host=, below, if the link names one too: such a link chooses nothing)
+  for (const k of ["remote", "kpair", "kport", "host"]) q.delete(k);
   history.replaceState(history.state, "", location.pathname + (q.size ? `?${q}` : "") + location.hash);
   return true;
 })();
