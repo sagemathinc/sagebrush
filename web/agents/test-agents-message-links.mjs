@@ -7,6 +7,7 @@
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-message-links.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -405,8 +406,13 @@ try {
   await press("host");
   ok("ML-offline", !(await marked("the numbat plan")).never, "its host stopped: a chat read before still goes to it");
 
+  // (something takes the call on its port and says nothing, till the page has said whom it asks; then nothing is there)
+  const silent = createServer(), calls = new Set();
+  silent.on("connection", (c) => { calls.add(c); c.on("error", () => {}); });
+  await new Promise((r, no) => silent.once("error", no).listen(hostPort, "127.0.0.1", r));
   await send("Page.navigate", { url: `${origin}/agents/?chat=${chatId(99)}&msg=p1` });
   const asks = await seen(`/^Looking on lab box…$/.test(document.querySelector("#toast")?.textContent)`, 8000);
+  silent.close(); for (const c of calls) c.destroy();
   const away = await seen(`/^lab box is offline\\. The chat may be there\\.$/.test(document.querySelector("#toast")?.textContent)`, 15000);
   ok("ML-bar-offline", asks && away, "the address of a chat this browser never had, its host stopped: which host is asked, then that it's offline", { asks, away, ...(await look()) });
   await until(ready);
