@@ -36,6 +36,8 @@ import { Place } from "./files/place.ts";
 import { registerFsVerbs } from "./verbs/fs.ts";
 import { openKernels, type Kernels, type KernelsOptions } from "./kernels/kernels.ts";
 import { registerKernelVerbs } from "./verbs/kernel.ts";
+import { Drive, type DriveOptions } from "./drive/drive.ts";
+import { registerDriveVerbs } from "./verbs/drive.ts";
 import { placeOf } from "./address.ts";
 import { agentPaths } from "./files/agent-path.ts";
 import { protectHost } from "./share.ts";
@@ -112,6 +114,8 @@ export type HostOptions = {
   openModels?: { strict?: boolean; maxSteps?: number; openRouterBase?: string; spec?: (m: ModelEntry, web: () => boolean) => PiSpec };
   /** notebooks on this host (kernels/): for tests, a stand-in sagebrush command, shorter times */
   kernels?: Pick<KernelsOptions, "command" | "limits">;
+  /** the folder saved to the person's cloud (drive/): for tests, shorter times and a stand-in saving process */
+  drive?: Pick<DriveOptions, "times" | "saver">;
   /** how programs are found and pinned (tests: a stand-in PATH or registry) */
   programs?: Pick<ProgramsOptions, "which" | "pins" | "platform">;
   log?: (s: string) => void;
@@ -252,7 +256,7 @@ export function startHost(o: HostOptions) {
   let updater: Updater | null = null, admin: Admin | null = null;
   // (a pairing link: the pairing goes in the fragment, never the query)
   const pairingLink = (t: ReturnType<typeof startTransport>) => { const p = t.pairing(); return { link: pairingUrl(o.site, p.query), code: p.code, expires: p.expires }; };
-  let place: Place | null = null, files: ReturnType<typeof registerFsVerbs> | null = null, kernels: Kernels | null = null;
+  let place: Place | null = null, files: ReturnType<typeof registerFsVerbs> | null = null, kernels: Kernels | null = null, drive: Drive | null = null;
   try {
     const verbs = new VerbTable(log);
     chats = new Chats({
@@ -305,6 +309,9 @@ export function startHost(o: HostOptions) {
     const placeName = () => placeOf(o.name);
     files = registerFsVerbs(verbs, { place, placeName, log });
     registerFileTools(tools, { place, placeName });
+    // (this host's folder in the person's cloud, off until they turn it on: for their clients only, no agent's tool)
+    drive = new Drive({ dir: o.dir, host: hostKeys.id, home, log, changed: (s) => transport?.notify("drive.changed", s), ...o.drive });
+    registerDriveVerbs(verbs, drive);
     const ch = chats;
     chatIndex = new ChatIndex({ dir: join(o.dir, "search"), ids: () => ch.ids(), get: (id) => ch.get(id), log });
     // (notebooks run here (P5), for the person's browsers: none starts while an upgrade is about to restart the host)
@@ -359,7 +366,7 @@ export function startHost(o: HostOptions) {
       if (from) updater = new Updater({ dir: o.dir, version: r.version, url: typeof from === "function" ? from : () => from, keys: r.keys, channel: r.channel, log, failed: () => readFailed(o.dir, log), onStatus: () => transport?.notify("host.status", admin?.status()) });
       admin = startAdmin({ dir: o.dir, version: r.version, chats: ch, notebooks: () => ks.holding(), updater, service: r.service, exit: r.exit, log, port: () => transport?.loopbackPort,
         pair: () => { if (!transport) return null; const { link, expires } = pairingLink(transport); return { link, expires, relay: !!o.relay, port: transport.loopbackPort }; },
-        onStatus: (s) => transport?.notify("host.status", s), beforeRestart: () => { ks.stopAll("the host is restarting"); transport?.stop(); try { sensors?.stop(); } catch {} try { watches?.stop(); } catch {} ch.stopAll(); endpoint.stop(); } });
+        onStatus: (s) => transport?.notify("host.status", s), beforeRestart: () => { drive?.close(); ks.stopAll("the host is restarting"); transport?.stop(); try { sensors?.stop(); } catch {} try { watches?.stop(); } catch {} ch.stopAll(); endpoint.stop(); } });
       verbs.register({ name: "host.status", params: () => ({}), handler: () => admin!.status() });
       verbs.register({ name: "host.check", params: () => ({}), handler: () => admin!.check() });
       verbs.register({
@@ -376,6 +383,7 @@ export function startHost(o: HostOptions) {
     }
     transport = startTransport({ stateDir: o.dir, verbs, host: { name: o.name }, relay: o.relay, loopback: o.port === undefined ? undefined : { port: o.port, origins: o.origins }, log });
   } catch (e) {
+    try { drive?.close(); } catch {}
     try { messages?.stop(); } catch {}
     try { watches?.stop(); } catch {}
     try { sensors?.stop(); } catch {}
@@ -393,10 +401,10 @@ export function startHost(o: HostOptions) {
   garden.start();
   updater?.start(o.release?.checkAfterMs ?? 60_000);
   return {
-    transport: t, chats: c, tools, endpoint, programs, accounts, admin, updater, memory, board, checker, messages: messages!, xchat: xchat!, watches: watches!, sensors: sensors!, garden, models, place: place!, files: files!, kernels: kernels!,
+    transport: t, chats: c, tools, endpoint, programs, accounts, admin, updater, memory, board, checker, messages: messages!, xchat: xchat!, watches: watches!, sensors: sensors!, garden, models, place: place!, files: files!, kernels: kernels!, drive: drive!,
     /** A one-time pairing link for this terminal only. */
     pairingLink: () => pairingLink(t),
-    stop() { garden.stop(); messages?.stop(); sensors?.stop(); watches?.stop(); updater?.stop(); admin?.stop(); kernels?.stopAll(); t.stop(); files?.stop(); c.stopAll(); chatIndex?.stop(); endpoint.stop(); },
+    stop() { garden.stop(); messages?.stop(); sensors?.stop(); watches?.stop(); updater?.stop(); admin?.stop(); drive?.close(); kernels?.stopAll(); t.stop(); files?.stop(); c.stopAll(); chatIndex?.stop(); endpoint.stop(); },
   };
 }
 
