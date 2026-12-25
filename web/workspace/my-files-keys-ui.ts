@@ -124,7 +124,7 @@ function wrong(e: unknown): string {
     case "mismatch": return "Those weren't the same digits, so nothing was added. If you typed them as shown, someone may be interfering: start again, and tell us if it happens again.";
     case "stale": return "Your browsers changed meanwhile. Start again.";
     case "busy": return "This is open in another tab already.";
-    case "none": return "Another tab is done with this already.";
+    case "none": return "That code isn't in use: another tab gave it up, or made a newer one.";
     case "limit": return "Too many tries at once. Try again in a few minutes.";
     case "keys_gone": return "The keys of this account's files are gone from the server, so nothing was set up. Every file here is kept.";
     case "recovery_failed": return "That code doesn't open your files.";
@@ -502,9 +502,17 @@ export class KeysUI {
   }
   private async replaceCode(b: Box, d: Device) {
     const rc = d.recoveryCode(), stopped = () => { this.code = null; return this.keys.codeSaved(d); };
-    let left: string[] = [];
+    let left: string[] = [], half = await rc.status(), bad = "", stuck = false;
+    // (the old code kept, where it can be: not where the new one may have been taken, its answer lost, and it is `half` then;
+    //  nor where another tab put it in use)
+    const keep = async (): Promise<"kept" | "used" | "half"> => {
+      const was = await rc.drop();
+      half = was === "begun" ? await rc.status() : null;
+      stuck = !!half;
+      return half ? "half" : was === "dropped" || was === "none" ? "kept" : "used";
+    };
     // (one begun before and not finished: with the same code, which only the person has, or with another new one)
-    for (let half = await rc.status(), bad = "", stuck = false; ; ) {
+    for (;;) {
       if (half) {
         b.name("Your new recovery code");
         const input = h("input", { type: "text", autocomplete: "off", spellcheck: false }) as HTMLInputElement;
@@ -515,10 +523,9 @@ export class KeysUI {
         if (did === "Not now") return;
         bad = "";
         if (did === "Keep the old one") {
-          if (await rc.drop()) return stopped();
-          // (it may have been taken, its answer lost; or another tab is done with it)
-          if (!(half = await rc.status())) return stopped();
-          stuck = true;
+          const now = await keep();
+          if (now === "kept") return stopped();
+          if (now === "used") break;
           continue;
         }
         if (did === "Finish") {
@@ -535,8 +542,9 @@ export class KeysUI {
       const code = await rc.begin();
       this.code = await rc.status();
       if (!(await this.showCode(b, code, "Cancel"))) {
-        if ((await rc.drop()) || !(half = await rc.status())) return stopped();
-        stuck = true;
+        const now = await keep();
+        if (now === "kept") return stopped();
+        if (now === "used") break;
         continue;
       }
       try { left = await b.signedIn("Putting it in use…", () => rc.finish(code)); break; } catch (e) {

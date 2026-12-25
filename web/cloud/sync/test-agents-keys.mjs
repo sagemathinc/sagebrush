@@ -304,6 +304,34 @@ try {
     await press(c, "Done");
     await gone(c);
     ok((await c.ev(NOTE)) === "", "c: …and another new one takes its place", await c.ev(NOTE));
+    // (another tab, at its Sync panel say, puts one in use while this one still asks what is to become of it)
+    await c.ev(`(() => { const real = window.fetch; let lost = false; window.fetch = (u, o) => { const url = String(u?.url ?? u); if (o?.method === "POST" && url.includes("/e2e/chain")) lost = true; return lost && url.includes("/e2e/") ? Promise.reject(new TypeError("Failed to fetch")) : real(u, o); }; window.back = () => { window.fetch = real; return true; }; return true; })()`);
+    await menu(c, "Browsers and recovery…");
+    await has(c, "These can open your files");
+    await press(c, "New recovery code");
+    await has(c, "It replaces the one you have");
+    await press(c, "Get a new code");
+    await title(c, "Your recovery sheet");
+    code3 = await c.ev(`${DLG}.querySelector("pre").textContent`);
+    await press(c, "I saved it");
+    await c.until(`[...(${DLG}?.querySelectorAll("button") ?? [])].map((b) => b.textContent).join() === "Close"`, 60000);
+    await press(c, "Close");
+    await gone(c);
+    await c.ev(`back()`);
+    await note(c, /new recovery code isn't in use yet/);
+    await act(c, "Finish");
+    await title(c, "Your new recovery code");
+    await c.ev(`(async () => {
+      const m = await import("/sagebrush-e2e.js"), db = await new Promise((r) => { const o = indexedDB.open("sagebrush-e2e-v1"); o.onsuccess = () => r(o.result); });
+      const [id] = await new Promise((r) => { const q = db.transaction("devices").objectStore("devices").getAllKeys(); q.onsuccess = () => r(q.result); });
+      db.close();
+      return (await m.DeviceKeys.load(id)).recoveryCode().finish(${J(code3)});
+    })()`);
+    await press(c, "Keep the old one");
+    await has(c, "Your new code works now");
+    ok(true, "c: a new code that another tab put in use meanwhile isn't said to be given up");
+    await press(c, "Done");
+    await gone(c);
   }
 
   // ---- a recovery whose request gets no answer, and is stored a moment later
