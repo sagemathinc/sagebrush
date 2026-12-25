@@ -208,7 +208,7 @@ wss://RELAY` after the image's name, where every host option goes. For updates, 
 `--channel stable` where `$B` is stable's folder (without it a host follows dev).
 
 The host's folder is in the volume, with its port, chats and paired devices. The entrypoint adopts the image's executable
-only when it's newer than the volume's (`adopt --if-newer`), runs `bin/current`, and runs it again after exit 75.
+only when it's newer than the volume's (`adopt --if-newer`), runs `bin/start`, and runs it again after exit 75.
 
 ## Upgrades
 
@@ -245,13 +245,20 @@ only when it's newer than the volume's (`adopt --if-newer`), runs `bin/current`,
   would start it again. While it drains, the version it's going to isn't pruned; an upgrade and a rollback never turn
   into each other (cancel one first: `upgrade --cancel`); `upgrade` waiting for the restart says so at once if the
   upgrade is cancelled. A version `bin/current` or `bin/previous` runs is never replaced in place by a download.
-- **Health and rollback:** each start of the new version counts as an attempt until it's up, counted before the host
-  even reads its options (but not while it only waits for its port, or for the disk to have room to record it). A third
-  start that never got there switches back to the previous version, with a note that says why the last start failed when
-  the host could tell; every version rolled back this way is remembered (`state/failed-versions.json`, with
+- **Health and rollback:** a new version is on trial until it has been up for 30 seconds. The service doesn't run it
+  directly but through `bin/start`, a few lines of sh written by `install` and never changed by an upgrade, so a version
+  that can't run at all, or that hangs, is gone back from too. It counts each start before it runs the program (a start
+  that only waits for its port, or that was stopped when asked to, isn't counted), ends one that isn't up after 2 minutes,
+  and after two failed starts the third runs the previous version, which writes a note that says why the last start failed
+  when the new one could tell; every version rolled back this way is remembered (`state/failed-versions.json`, with
   no cap) and isn't offered again (a newer one is, and running `install.sh` again installs it anyway). A failed-versions file this host can't read (malformed, or a newer
   host's) is left as it is: the rollback still happens, and its note says the failure wasn't recorded. `sagebrush-host rollback` goes back by hand; with no host running it switches
-  the links only (`rollback --status` just says what's there).
+  the links only (`rollback --status` just says what's there). A service installed before `bin/start` is made to run it by
+  the first version that has it, once that's up (on a Mac from the next login, or `install`, on).
+- **State files:** a version may keep a state file in a newer format, which the one before can't read. While it's on trial, a
+  copy of each is kept first (`state/before-<version>`), and if it's gone back from they're put back as they were; what the
+  new version had written is kept in `state/newer-<version>`. After the trial the copies go, so a rollback by hand later
+  doesn't change the files. Removing a device ends the trial at once: no older copy may bring one back.
 - **The admin endpoint** the command line uses (`upgrade`, `rollback`, `pair`, and `install` over a running host) is a Unix
   socket in `state/`, a folder only the user can enter; its name and a token new at each start are in `state/admin.json`
   (0600). It's never a TCP port, which another user of the computer could take while the host restarts, to answer in

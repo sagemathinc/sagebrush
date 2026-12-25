@@ -185,7 +185,7 @@ process.env.STUB_LOG = join(home, "stub.log");
 {
   const dir = join(home, "svc");
   const start = (args, env = {}) => {
-    const p = spawnTracked(process.execPath, [new URL("../src/cli.ts", import.meta.url).pathname, "run", "--dir", dir, "--work", join(home, "cliwork"), ...args], { env: { ...process.env, SB_CLAUDE: join(STUBS, "claude"), SB_CODEX: join(STUBS, "codex"), SB_HOST_SERVICE: "1", ...env }, stdio: ["ignore", "pipe", "pipe"] });
+    const p = spawnTracked(process.execPath, [new URL("../src/cli.ts", import.meta.url).pathname, "run", "--dir", dir, "--work", join(home, "cliwork"), ...args], { env: { ...process.env, SB_CLAUDE: join(STUBS, "claude"), SB_CODEX: join(STUBS, "codex"), SB_HOST_SERVICE: "1", SB_TRIAL_SECONDS: "8", ...env }, stdio: ["ignore", "pipe", "pipe"] });
     const r = { p, out: "" };
     p.stdout.on("data", (d) => { r.out += d; }); p.stderr.on("data", (d) => { r.out += d; });
     return r;
@@ -201,7 +201,7 @@ process.env.STUB_LOG = join(home, "stub.log");
   ok(readPending(dir)?.attempts === 0, "…and its start isn't counted against a new version", readPending(dir));
   sq.stop(true);
   const up = await until(async () => { const x = await adminCall(dir, "status"); return x && !x.waiting && x; }, 15_000);
-  ok(up?.port === P && up.pid === r.p.pid && !readPending(dir), "the port free again: the same process starts, on it, and is healthy", up);
+  ok(up?.port === P && up.pid === r.p.pid && await until(() => !readPending(dir), 10_000), "the port free again: the same process starts, on it, and is healthy once it has stayed up", up);
   ok(/is running/.test(r.out) && !/#pair=/.test(r.out) && / pair /.test(r.out), "under the service no pairing link is in the log: it names the command that makes one", r.out);
   ok(await stop(r) === 0 && !existsSync(join(dir, "state", "admin.json")), "SIGTERM: it stops cleanly");
   r = start(["--port", String(P)], { SB_HOST_SERVICE: "" });

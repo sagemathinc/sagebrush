@@ -2,9 +2,10 @@
 // 0.1.1 into a host folder; run it under a stand-in service (restart on exit, SB_HOST_SERVICE=1, as the units and the
 // Docker entrypoint do); publish 0.1.2 with a signed manifest; `sagebrush-host upgrade --check` downloads it, `upgrade
 // --now` restarts into it and the new version marks itself healthy; `rollback` goes back to 0.1.1. Then install,
-// uninstall and pair as a person runs them, over a host already running too, systemd's part played by stand-ins; and the
+// uninstall and pair as a person runs them, over a host already running too, systemd's part played by stand-ins; the
 // release channel: one build for both, dev's release promoted to stable as it is, followed by the hosts whose install
-// said stable.
+// said stable; and new versions that die at once, or some seconds after they came up: the one before runs again, with
+// what it had.
 //   bun host/test/test-release-e2e.mjs
 // ci: checks.1 order=70 runner=bun
 import { generateKeyPairSync, createHash } from "node:crypto";
@@ -53,11 +54,11 @@ const release = { "manifest.json": m, "manifest.sig": signManifest(m, privateKey
 const srv = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch(req) { const n = new URL(req.url).pathname.slice(1); return n in release ? new Response(release[n]) : new Response("no", { status: 404 }); } });
 const B = `http://127.0.0.1:${srv.port}`;
 
-// (a stand-in service: bin/current run, started again whenever it exits, as Restart=always does)
+// (a stand-in service: bin/start run, started again whenever it exits, as Restart=always does. A trial is short here)
 const starts = [];
 let stopping = false, child = null;
 const start = () => {
-  child = spawnTracked(layout(dir).current, ["run", "--dir", dir, "--port", "0", "--update-url", B], { env: { HOME: home, PATH: process.env.PATH, SB_HOST_SERVICE: "1" } });
+  child = spawnTracked(layout(dir).start, ["run", "--dir", dir, "--port", "0", "--update-url", B], { env: { HOME: home, PATH: process.env.PATH, SB_HOST_SERVICE: "1", SB_TRIAL_SECONDS: "20" } });
   let text = "";
   child.stdout.on("data", (d) => { text += d; });
   child.stderr.on("data", (d) => { text += d; });
@@ -318,7 +319,7 @@ esac`);
   const unitOf = () => { const t = readFileSync(join(sd, "loaded"), "utf8"); return { words: /^ExecStart=(.*)$/m.exec(t)[1].split(" "), env: Object.fromEntries([...t.matchAll(/^Environment="([^=]+)=(.*)"$/gm)].map((m) => [m[1], m[2]])) }; };
   const run1 = () => {
     const u = unitOf();
-    const p = kid = spawnTracked(u.words[0], [...u.words.slice(1), ...extra(u.words)], { env: { HOME: h, ...u.env } });
+    const p = kid = spawnTracked(u.words[0], [...u.words.slice(1), ...extra(u.words)], { env: { HOME: h, SB_TRIAL_SECONDS: "20", ...u.env } });
     writeFileSync(join(sd, "active"), "");
     p.stdout.on("data", say); p.stderr.on("data", say);
     p.on("exit", () => { atExit(); rmSync(join(sd, "active"), { force: true }); if (kid === p) kid = null; if (on) setTimeout(() => { if (on && !kid) run1(); }, 100); });
@@ -604,7 +605,7 @@ esac`);
   ok(r.code === 1 && /isn't up yet: port/.test(r.out) && r4.code === 1 && /is taken/.test(r4.out) && r4.out.includes(`\n  ${H} install --port N`) && lines === 1, "…pair and install say why, and how to move it; the log says it once", { pair: r.out, install: r4.out, lines });
   sq.stop(true);
   s = await until(async () => { const x = await st(); return x && !x.waiting && x; }, 10000, 100);
-  ok(s?.version === "0.1.2" && s.port === P2 && !readPending(D) && !readFailed(D).includes("0.1.3") && linkVersion(layout(D).current) === "0.1.2", "the port free again: the new version starts, on it", s);
+  ok(s?.version === "0.1.2" && s.port === P2 && await until(() => !readPending(D), 10_000, 100) && !readFailed(D).includes("0.1.3") && linkVersion(layout(D).current) === "0.1.2", "the port free again: the new version starts, on it", s);
   // (its port taken only until the new process waits for it, which then can't start for another reason: rolled back)
   {
     const odd = join(h, "sagebrush-open-models"), F = files(), had = existsSync(odd), p = s.pid;
@@ -621,6 +622,31 @@ esac`);
     ok(waited && r.code === 1 && /NOT STARTED: the host didn't come up/.test(r.out) && /it runs again/.test(r.out) && !/^NOT STARTED: port/m.test(r.out) && files() === F && s?.port === P2 && s.pid !== p, "its port free again as the new process waits, which then can't start: the options from before are put back, and the host runs", { out: r.out, s, waited });
     rmSync(odd);
     if (had) renameSync(`${odd}.aside`, odd);
+  }
+  // (a new version that comes up, and ends some seconds later, each time; it wrote the paired devices in a newer format)
+  {
+    ok(await until(() => !readPending(D), 10_000, 100), "(0.1.2's own trial is over)");
+    const [late, dead] = [["0.1.3", "late"], ["0.1.4", "dead"]].map(([version, n]) => buildHost({ version, out: join(out, n), targets: [platformKey()], keys, entry: new URL(`./stubs/${n}-build.ts`, import.meta.url).pathname })[0]);
+    const devices = () => { const f = JSON.parse(readFileSync(join(D, "sessions.json"), "utf8")); return [f.v, ...f.data.devices.map((d) => d.key)].join(); }, had = devices(), unit = readFileSync(unitF, "utf8");
+    r = await inst(late, ["install"]);
+    const v2 = devices();
+    s = await until(async () => { const x = await st(); return x?.version === "0.1.2" && !x.waiting && x; }, 40_000, 100);
+    ok(/Started: sagebrush-host 0\.1\.3/.test(r.out) && v2.startsWith("2,") && s?.version === "0.1.2" && readFailed(D).includes("0.1.3") && /upgrade to 0\.1\.3 failed/.test(s.note?.text ?? ""), "a new version that comes up and ends some seconds later, each time: the one before runs again, and says so", { out: r.out, v2, s });
+    ok(devices() === had && had.startsWith("1,") && JSON.parse(readFileSync(join(D, "state", "newer-0.1.3", "sessions.json"), "utf8")).data.since === 2, "…with the devices it had, though the new version had put them in a format of its own, which is kept", { had, now: devices() });
+    const c5 = await pairedClient({ url: `ws://127.0.0.1:${P2}/sagebrush`, ...first.at, device: first.device }, { kind: "browser" });
+    ok(c5.reply?.result?.paired === "known", "…so a paired browser gets in again", c5.reply ?? c5.failed); c5.client?.close();
+    // (under a service from before bin/start: the host has made it run that by now)
+    writeFileSync(unitF, unit.replace("/bin/start ", "/bin/current ")); await exec(join(bin, "systemctl"), ["--user", "daemon-reload"], { PATH });
+    const p = s.pid;
+    kid.kill("SIGTERM");
+    s = await until(async () => { const x = await st(); return x?.pid !== p && x?.port && x; }, 10_000, 100);
+    ok(unit.includes("/bin/start ") && kid.spawnargs[0].endsWith("/bin/current") && await until(() => readFileSync(unitF, "utf8") === unit && readFileSync(join(sd, "loaded"), "utf8") === unit, 5000), "a service from before bin/start, which runs the host itself: made to run bin/start from the next start on", readFileSync(unitF, "utf8").match(/ExecStart.*/)?.[0]);
+    // (one that ends at once, whatever it's asked: nothing of the host's own code in it)
+    mkdirSync(join(exeOf(D, "0.1.4"), ".."), { recursive: true }); copyFileSync(dead, exeOf(D, "0.1.4"));
+    const at = Date.now();
+    const go = await adminCall(D, "restart", { to: "0.1.4", when: "now" });
+    s = await until(async () => { const x = await st(); return x && x.pid !== s.pid && x; }, 30_000, 100);
+    ok(go?.ok && s?.version === "0.1.2" && readFailed(D).includes("0.1.4") && linkVersion(layout(D).current) === "0.1.2" && Date.now() - at < 15_000 && readFileSync(join(sd, "journal"), "utf8").split("this version never comes up").length === 3, "a new version whose program ends at once: tried twice, and the one before runs again within seconds", { go, s, ms: Date.now() - at });
   }
   await halt();
 
@@ -695,7 +721,7 @@ esac
     const t = readFileSync(join(sd, "loaded"), "utf8"), un = (x) => x.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
     const words = [.../<key>ProgramArguments<\/key>\s*<array>([\s\S]*?)<\/array>/.exec(t)[1].matchAll(/<string>(.*?)<\/string>/g)].map((m) => un(m[1]));
     const env = Object.fromEntries([.../<key>EnvironmentVariables<\/key>\s*<dict>([\s\S]*?)<\/dict>/.exec(t)[1].matchAll(/<key>(.*?)<\/key><string>(.*?)<\/string>/g)].map((m) => [un(m[1]), un(m[2])]));
-    const p = kid = spawnTracked(words[0], words.slice(1), { env: { HOME: h, ...env }, stdio: "ignore" });
+    const p = kid = spawnTracked(words[0], words.slice(1), { env: { HOME: h, SB_TRIAL_SECONDS: "20", ...env }, stdio: "ignore" });
     writeFileSync(join(sd, "pid"), String(p.pid));
     p.on("exit", () => { atExit(); rmSync(join(sd, "pid"), { force: true }); if (kid === p) kid = null; if (on) setTimeout(() => { if (on && !kid) run1(); }, 100); });
   };
@@ -720,6 +746,18 @@ esac
   writeFileSync(cf, JSON.stringify(j));
   r = await go(["install"]);
   ok(r.code === 0 && !/Already running/.test(r.out) && /Started:/.test(r.out) && kid.spawnargs.includes("--name=two"), "macOS: a plist written but never loaded (an install interrupted): the next install loads it, and doesn't say its options run before they do", { out: r.out, args: kid?.spawnargs });
+  // (a plist from before bin/start)
+  {
+    const t = readFileSync(plist, "utf8"), old = t.replace("/bin/start</string>", "/bin/current</string>"), p = kid.pid;
+    writeFileSync(plist, old); writeFileSync(join(sd, "loaded"), old);
+    const c = JSON.parse(readFileSync(cf, "utf8"));
+    c.data.service.loaded = createHash("sha256").update(old).digest("hex");
+    writeFileSync(cf, JSON.stringify(c));
+    kid.kill("SIGTERM");
+    ok(old !== t && await until(() => kid && kid.pid !== p && readFileSync(plist, "utf8") === t, 10_000, 100), "macOS: a plist from before bin/start, which runs the host itself: made to run bin/start, once it's loaded again", readFileSync(plist, "utf8"));
+    r = await go(["install"]);
+    ok(r.code === 0 && kid.spawnargs[0].endsWith("/bin/start"), "macOS: …which an install does", kid.spawnargs);
+  }
   // (its port taken, the host waiting for it: moved to a free one)
   const M1 = (await st()).port, M2 = await freePort();
   let sq = null;

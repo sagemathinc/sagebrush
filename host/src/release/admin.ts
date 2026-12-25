@@ -23,7 +23,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, 
 import { dirname, join } from "node:path";
 import { command, isAlive } from "./advice.ts";
 import { SOCKET_MAX, beforeBoot, clearStaleSockets, makePrivateFolder, nobodyAt, plain, socketFolders, type PairAnswer } from "./ask.ts";
-import { Drain, RESTART_CODE, VERSION_RE, exeOf, isInstalled, layout, linkVersion, readNote, switchTo, writePending, type Updater, type When } from "./upgrade.ts";
+import { Drain, RESTART_CODE, VERSION_RE, beginTrial, exeOf, isInstalled, layout, linkVersion, readNote, switchTo, type Updater, type When } from "./upgrade.ts";
 
 /** Set in the host's environment by its service: an upgrade restarts by exiting only under it. */
 export const SERVICE_ENV = "SB_HOST_SERVICE";
@@ -187,7 +187,7 @@ export function startAdmin(o: AdminOptions) {
       // (the pending record first: if it can't be written, nothing is switched; if the switch then fails, it's removed)
       try {
         // (the same version again, for new options, has nothing to be rolled back to)
-        if (to !== o.version) writePending(o.dir, { from: o.version, to, attempts: 0, at: Date.now() });
+        if (to !== o.version) beginTrial(o.dir, o.version, to);
       } catch (e: any) {
         log(`[upgrade] couldn't record the upgrade to ${to}, so nothing is switched: ${e?.message ?? e}`);
         over();
