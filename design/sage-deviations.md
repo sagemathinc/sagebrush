@@ -1180,6 +1180,19 @@ Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keep
 `R([s + O(s^3), 1]) == R([s, 1])` is `True` in Sagebrush and `False` in Sage 10.10. Both systems compare series to their
 common precision, `s + O(s^3) == s` is `True` in both, and the two series agree in each coefficient by that comparison.
 
+## A series beside an element of ZZ['x']['y'] that lies in its coefficients
+
+With `F = Frac(QQ['x'])`, `S = PowerSeriesRing(F, 't')` and `x` the generator of `ZZ['x']` as an element of `ZZ['x']['y']`:
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `S(x) - x` | `TypeError` | `0` |
+| `S(x) == x` | `False` | `True` |
+
+Both operands are the variable $x$: `S(F.gen()) == ZZ['x'].gen()` is `True` in Sage too, and so is
+`ZZ['x'].gen() == ZZ['x']['y'](ZZ['x'].gen())`. Sage has no common ring for the two, and `==` is then `False`.
+Pinned by an example of `_common_fractions` in `lib/_sage_series_coerce.py`.
+
 ## Series that Sage refuses and Sagebrush answers
 
 With `R` as above, `T = PowerSeriesRing(ZZ[['s']], 'y')`, `Z.<m> = PowerSeriesRing(Zmod(8))` and

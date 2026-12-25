@@ -231,6 +231,8 @@ def common_ring(A, B, nested=False):
             T = common_ring(k, C.base_ring(), True)
         elif _s._tower(C) or _is_poly_ring(C) and not set(_s._names(C)) <= set(_vars(k)):
             raise Undecided
+        elif _is_fraction_field(C) and not set(_vars(C)).isdisjoint(names):
+            return _common_fractions(P, C)
         else:
             T = common_ring(k, C, True)  # (a constant)
         return T if T is None else P if T == k else _s._sa().PolynomialRing(T, *names)
@@ -291,6 +293,45 @@ def common_ring(A, B, nested=False):
     except TypeError:
         return None
     return A if T == A else B if T == B else T
+
+
+def _bottom(P):
+    """The ring under all polynomial rings and fraction fields of P, and their variables."""
+    names = ()
+    while _s._tower(P) or _polynomials(P):
+        P = P._R if _is_fraction_field(P) else P
+        names += tuple(_s._names(P))
+        P = P.base_ring()
+    return P, names
+
+
+def _common_fractions(P, C):
+    """The common ring of P = ZZ['x']['y'] and the fraction field C of a polynomial ring with P's outer variable:
+    C over the common ring of the numbers when it has all variables of P, else None.
+
+    EXAMPLES::
+
+        sage: F = Frac(ZZ['x,y']); S = PowerSeriesRing(F, 't'); y = ZZ['x']['y'].gen()
+        sage: S(F.gen(1)) - y, S(F.gen(1)) == y, y/S(F.gen(1)), (y + S(F.gen(1))).base_ring() is F
+        (0, True, 1, True)
+        sage: (S(F.gen(1)) + GF(5)['x']['y'].gen()).base_ring()
+        Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 5
+        sage: x = ZZ['x'].gen(); X = PowerSeriesRing(Frac(QQ['x']), 't')(x); X == ZZ['x']['y'](x)  # sagebrush only
+        True
+    """
+    (k, inner), (K, outer) = _bottom(P), _bottom(C)
+    if outer == tuple(_s._names(P)):
+        # (Frac(ZZ['y']): the fractions of ZZ['x']['y'])
+        T = common_ring(P.base_ring(), K, True)
+        return T if T is None else _s._frac(P if T == P.base_ring() else _s._sa().PolynomialRing(T, *outer))
+    if not set(inner) <= set(outer):
+        return None
+    T = common_ring(k, K, True)
+    if T is None or T == K:
+        return T if T is None else C
+    if _kind(T) not in ("rational", "finite", "nf") or not T.is_field():
+        raise Undecided
+    return _s._frac(C._R.change_ring(T))
 
 
 def coerces(A, B):
