@@ -104,7 +104,11 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
     if (!eo || !this.loaded("pkg", "enumitem")) return j2;
     const ks = [...names, ...(o ? this.str(o).split(",") : [])].map((x) => x.trim()).filter(Boolean), lv = ks.filter((k) => /^\d+$/.test(k)), nm = ks.filter((k) => !/^\d+$/.test(k));
     const set = { ...this.listSt.set };
-    for (const k of !ks.length ? [""] : !nm.length ? lv : !lv.length ? nm : nm.flatMap((n) => lv.map((l) => n + "," + +l))) set[k] = star ? over(set[k] ?? {}, eo) : eo;
+    for (const k of !ks.length ? [""] : !nm.length ? lv : !lv.length ? nm : nm.flatMap((n) => lv.map((l) => n + "," + +l))) {
+      // (\setlist* adds to the options given for the same lists: a ref= among them stays, whatever label= comes)
+      const was = star ? set[k] ?? {} : {}, ref = eo.ref ?? was.ref;
+      set[k] = { ...over(was, eo), ...(ref === undefined ? {} : { ref }) };
+    }
     this.listSt = { ...this.listSt, set };
     return j2;
   };
@@ -188,11 +192,11 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
       const id = String((this.getS("sb:snap") ?? 0) + 1), v = this.ctrNow(c), item = /^enum/.test(c) && /^\s/.test(this.toks2str(arg ?? [])); this.setS("sb:snap", +id, true);
       this.mark({ k: "snap", id, text: (item ? "\u0003" + c + "\u0003" : "") + "\u0001" + this.intern.name(t) + ":@" + c + "\u0002" });
       this.pushList([this.csTok("sb@snap"), ...group(this.str2toks(id))], "back", { noexpand: true });
-      if (v !== null && this.intern.name(t) === "arabic") this.setS("snv:" + id, v, true);
+      if (v !== null) { this.setS("snv:" + id, v, true); if (this.intern.name(t) !== "arabic") this.setS("snf:" + id, this.intern.name(t), true); }
       return true;
     };
     const SNAP = meaning("xprim", { name: "sb@snap", cond: false, fn: function () {
-      const v = this.getS("snv:" + this.toks2str(this.readArgRaw()).trim());
+      const id = this.toks2str(this.readArgRaw()).trim(), v = this.getS("snf:" + id) === undefined ? this.getS("snv:" + id) : undefined;
       if (v === undefined) this.said("value"); this.pushList(this.str2toks(String(v ?? 0)));
     } });
     M.numCs = function (t) { return isCs(t) && this.intern.name(t) === "sb@snap" ? SNAP : undefined; };
@@ -329,42 +333,70 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
       if (!l.length) return [];
       m.setS("m:sb@mirror", MIRROR, true); return [m.csTok("sb@mirror"), ...group(m.str2toks(l.join(",")))];
     };
-    const named = (m, toks) => toks.flatMap((t) => (isCs(t) && NAMED.test(m.intern.name(t)) ? [m.csTok("noexpand"), t] : [t]));
+    //  (a macro of the document's own whose name begins with the, \theproblem without a counter, is none of them: expanded)
+    const formats = (m, t) => { const n = m.intern.name(t), c = n.slice(3); return NAMED.test(n) && (n.slice(0, 3) !== "the" || m.mean(t) === undefined || m.isFormat(n) || m.counterReg(c) >= 0 || m.ctrNow(c) !== null); };
+    //  (and a macro without arguments that has one of them in its text, P\thesection, is that text: \thesection is the list's)
+    const named = (m, toks, d = 0) => toks.flatMap((t) => {
+      if (!isCs(t)) return [t];
+      m.charge(1); if (formats(m, t)) return [m.csTok("noexpand"), t];
+      const x = m.mean(t); if (d > 20 || !(x?.type === "macro" ? !x.pre.length && !x.delims.length : x?.type === "lmacro" && x.n === 0)) return [t];
+      const l = named(m, x.body, d + 1); return l.includes(m.csTok("noexpand")) ? l : [t];
+    });
     // (a value's own braces off)
     const bare = (l) => { while (l[0] === SPACE) l = l.slice(1); let d = 0; const n = l.findIndex((t) => (t === LB ? ++d : t === RB ? --d : d) === 0); return l[0] === LB && n === l.length - 1 ? l.slice(1, -1) : l; };
+    // (an option's name and value, its parts: start=, resume)
+    const optOf = (m, part) => { const x = /^\s*(start|resume\*?)\s*(?:=\s*([^]*))?$/.exec(m.toks2str(part)); return x && { key: x[1], text: x[2], toks: bare(part.slice(part.indexOf(OTHER("=")) + 1)) }; };
+    const parts = (l) => { const out = [[]]; let d = 0; for (const t of l) { if (t === LB) d++; else if (t === RB) d--; if (d === 0 && t === OTHER(",")) out.push([]); else out.at(-1).push(t); } return out; };
+    // (a start's number, an expression worked out where its list begins)
+    const startOf = (m, x) => {
+      if (/^[-+]?\d+\s*$/.test(x.text)) return parseInt(x.text, 10);
+      const calc = m.loaded("pkg", "calc") || m.loaded("pkg", "mathtools"), stop = m.csTok("sb@calcend");
+      m.pushList(calc ? group(x.toks) : [...x.toks, m.csTok("relax"), stop]);
+      const v = calc ? m.calcInt() : m.scanInt();
+      if (!calc) for (let t = m.nextRaw(); t !== null && t !== stop;) t = m.nextRaw();
+      return v;
+    };
+    // (what \setlist gives as start= or resume, by the lists it names, as the renderer keeps them: R.listOpts)
+    const keep = (m, star, o, a) => {
+      const ks = m.toks2str(o ?? []).split(",").map((x) => x.trim()).filter(Boolean), lv = ks.filter((k) => /^\d+$/.test(k)), nm = ks.filter((k) => !/^\d+$/.test(k));
+      const got = parts(a).map((p) => optOf(m, p)).filter(Boolean), start = got.findLast((x) => x.key === "start" && x.text), res = got.some((x) => x.key !== "start");
+      for (const k of !ks.length ? [""] : !nm.length ? lv : !lv.length ? nm : nm.flatMap((n) => lv.map((l) => n + "," + +l))) {
+        if (start || !star) m.setS("sb:sls:" + k, start && meaning("data", { data: [...m.str2toks("start="), ...group(start.toks)] }), false);
+        if (res || !star) m.setS("sb:slr:" + k, res ? 1 : undefined, false);
+      }
+    };
     M.setlArgs = function () {
       let s = this.nextRaw(); if (s !== OTHER("*")) { if (s !== null) this.back(s); s = null; }
       const o = this.readOptRaw(), a = this.readArgRaw();
-      if (/\b(?:start|resume)\b/.test(this.toks2str(a))) this.setS("sb:setl", 1, false);
+      if (this.getS("sb:setl") || /\b(?:start|resume)\b/.test(this.toks2str(a))) { this.setS("sb:setl", 1, false); keep(this, !!s, o, a); }
       this.pushList([...(s ? [s] : []), ...(o ? [OPEN, ...o, CLOSE] : []), ...group(named(this, a)), ...mirrors(this, a)]);
     };
     M.enumArgs = function (env) {
       const f = isEnum(this, env); if (!f) return;
       // (half typed, no ] before the paragraph's end: given back as it stands, so the items still show)
       let o; try { o = this.readOptRaw(); } catch (e) { if (typeof e?.text !== "string") throw e; this.pushList(this.tokenizeString(e.text)); }
-      if (!o) return;
-      const c = here(this, f), out = []; let d = 0, part = [], res = false, start;
-      const end = () => {
-        const m = /^\s*(start|resume\*?)\s*(?:=\s*([^]*))?$/.exec(this.toks2str(part));
-        if (m?.[1] === "start" && m[2]) {
-          if (!/^[-+]?\d+\s*$/.test(m[2])) {
-            const q = bare(part.slice(part.indexOf(OTHER("=")) + 1)), calc = this.loaded("pkg", "calc") || this.loaded("pkg", "mathtools"), stop = this.csTok("sb@calcend");
-            this.pushList(calc ? group(q) : [...q, this.csTok("relax"), stop]);
-            const v = calc ? this.calcInt() : this.scanInt();
-            if (!calc) for (let t = this.nextRaw(); t !== null && t !== stop;) t = this.nextRaw();
-            part = this.str2toks("start=" + v);
-          }
-          start = parseInt(this.toks2str(part).replace(/^[^=]*=/, ""), 10);
-        } else if (m) res = true;
-        out.push(...part); part = [];
-      };
-      for (const t of o) { if (t === LB) d++; else if (t === RB) d--; if (d === 0 && t === OTHER(",")) { end(); out.push(t); } else part.push(t); }
-      end();
+      if (!o && !this.getS("sb:setl")) return;
+      const c = here(this, f), out = []; let res = false, start;
+      for (const part of o ? parts(o) : []) {
+        const x = optOf(this, part);
+        if (x?.key === "start" && x.text) { start = startOf(this, x); out.push(this.str2toks("start=" + start)); }
+        else { if (x) res = x.key; out.push(part); }
+      }
+      if (start === undefined && this.getS("sb:setl")) {
+        // (the \setlist of the closest lists that gives one: this kind's level, the kind, the level of any list, all lists)
+        let n = 0, k = 0; for (const g of this.groups) if (g.kind === "env") { if (isEnum(this, g.env) === f) n++; if (isEnum(this, g.env) || ITEMS.test(g.env) || this.getS("sb:nl:" + g.env)) k++; }
+        const ks = ["", k, env, env + "," + n].map(String);
+        res ||= ks.some((k) => this.getS("sb:slr:" + k)); const x = ks.map((k) => this.getS("sb:sls:" + k)).findLast(Boolean);
+        if (x) { const y = optOf(this, x.data); start = startOf(this, { text: this.toks2str(y.toks), toks: y.toks }); if (res !== "resume*" && !/^[-+]?\d+\s*$/.test(this.toks2str(y.toks))) out[res ? "unshift" : "push"](this.str2toks("start=" + start)); }   // (before a resume, which has the last word if there is a list to go on from)
+        else if (!res) this.ctrPut(c, 0);
+      }
       if (res) this.ctrPut(c, null); else if (start !== undefined) {
         // (enumitem's start=5: the counter 5, and less one in the list's own group, so 5 again after a list whose items all have their own labels)
         this.ctrPut(c, start); this.putHere(c, start - 1);
       }
-      this.pushList([OPEN, ...named(this, out), CLOSE, ...mirrors(this, out)]);
+      if (!out.length) return;
+      const all = out.flatMap((p, i) => (i ? [OTHER(","), ...p] : p));
+      this.pushList([OPEN, ...named(this, all), CLOSE, ...mirrors(this, all)]);
     };
   }
   // ---- the calc package's integer expressions, \setcounter{n}{(\value{m}+1)*2}, read from the next argument: + - * /,

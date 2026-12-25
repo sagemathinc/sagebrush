@@ -8,29 +8,43 @@ import { CAT, isCs, catOf, codeOf, mkChar, SPACE_TOK, meaning } from "./demo-mac
 
 const PMARK = 16;   // (a parameter in a macro's body: core/machine.mjs)
 const B = mkChar(CAT.BGROUP, 123), E = mkChar(CAT.EGROUP, 125), other = (ch) => mkChar(CAT.OTHER, ch.charCodeAt(0));
-// (a counter's number: engine/lists.mjs's, which follows the ones the renderer steps; null for the page and any other not known here)
-const counterNow = (m, c) => { if (m.ctrNow) return m.ctrNow(c); const r = m.counterReg(c); return r < 0 || c === "page" ? null : m.regGet(r); };
-// (ifthen's \value, in the text it compares or tests: the number's digits, or the register, which the test says)
-const VALUE = meaning("xprim", { name: "value", fn() {
-  const c = this.readCounterName(), v = counterNow(this, c); if (v === null) this.back(this.csTok("c@" + c)); else this.pushList(this.str2toks(String(v)));
-} });
+// (a counter's number: engine/lists.mjs's, which follows the ones the renderer steps; null for the page and any other not known here; without that chunk, it is asked for)
+const counterNow = (m, c) => { if (m.ctrNow) return m.ctrNow(c); if (c !== "page") m.mark({ k: "lists" }); const r = m.counterReg(c); return r < 0 || c === "page" ? null : m.regGet(r); };
+// (the counters' texts, in what a test compares or reads: \value's digits, and \arabic, \alph and their kind also of a counter the
+//  renderer writes; one not known here stands as it is, and the test says it)
+const roman = (n) => [["m", 1000], ["cm", 900], ["d", 500], ["cd", 400], ["c", 100], ["xc", 90], ["l", 50], ["xl", 40], ["x", 10], ["ix", 9], ["v", 5], ["iv", 4], ["i", 1]].reduce((o, [r, v]) => { while (n >= v) { o += r; n -= v; } return o; }, "");
+const FORMS = { value: String, arabic: String, roman: (n) => (n < 1e4 ? roman(n) : null), Roman: (n) => (n < 1e4 ? roman(n).toUpperCase() : null), alph: (n) => (n === 0 ? "" : n > 0 && n < 27 ? String.fromCharCode(96 + n) : null), Alph: (n) => (n === 0 ? "" : n > 0 && n < 27 ? String.fromCharCode(64 + n) : null) };
+const chars = (x, name) => [...x].map((ch) => mkChar(/^(Roman|alph|Alph)$/.test(name) ? CAT.LETTER : CAT.OTHER, ch.charCodeAt(0)));
+const TEXTS = Object.entries(FORMS).map(([name, f]) => ["m:" + name, meaning("xprim", { name, fn(t) {
+  const c = this.readCounterName(), v = counterNow(this, c), x = v === null ? null : f(v);
+  // (letters, but \roman's, as LaTeX makes them)
+  if (x !== null) this.pushList(chars(x, name));
+  else if (name === "value") this.back(this.csTok("c@" + c)); else { this.pushList([B, ...this.str2toks(c), E]); this.pushList([t], "back", { noexpand: true }); }
+} })]);
+// (the number an \edef kept, engine/lists.mjs's snapshot)
+TEXTS.push(["m:sb@snap", meaning("xprim", { name: "sb@snap", fn(t) {
+  const id = this.toks2str(this.readArgRaw()).trim(), k = this.getS("snf:" + id) ?? "arabic", v = this.getS("snv:" + id), x = v === undefined ? null : FORMS[k]?.(v) ?? null;
+  if (x !== null) this.pushList(chars(x, k)); else { this.pushList([B, ...this.str2toks(id), E]); this.pushList([t], "back", { noexpand: true }); }
+} })]);
 const macro = (body) => meaning("macro", { pre: [], delims: [], body, long: true, prot: false });
 const isB = (t) => !isCs(t) && catOf(t) === CAT.BGROUP, isE = (t) => !isCs(t) && catOf(t) === CAT.EGROUP;
 const nameOf = (m, t) => (t !== null && isCs(t) ? m.intern.name(t) : null);
 // (a token list expanded as \edef does)
-const expanded = (m, l) => { m.pushList([...l, E]); m.edefDepth++; try { return m.readExpandedAfterBrace(); } finally { m.edefDepth--; } };
-// (\arabic{c} left by a counter the renderer writes: its digits)
-const arabic = (m, l) => {
-  const out = [];
-  for (let i = 0; i < l.length; i++) {
-    const e = nameOf(m, l[i]) === "arabic" && l[i + 1] === B ? l.indexOf(E, i) : -1, v = e > 0 ? counterNow(m, m.toks2str(l.slice(i + 2, e))) : null;
-    if (v === null) out.push(l[i]); else { out.push(...m.str2toks(String(v))); i = e; }
-  }
-  return out;
+// (on its own: a command at its end, half typed, doesn't read on into the document)
+const expanded = (m, l) => { m.edefDepth++; try { return m.alone([...l, E], () => m.readExpandedAfterBrace()); } finally { m.edefDepth--; } };
+// (a page's or a label's number isn't known here: said)
+const unknownIn = (m, l) => {
+  const x = l.find((t) => {
+    const n = nameOf(m, t), c = /^(?:c@|the)([A-Za-z@]+)$/.exec(n)?.[1];
+    return n !== null && (/^((page)?ref|sb@snap|arabic|[aA]lph|[rR]oman|fnsymbol)$/.test(n) || (c !== undefined && (c === "page" || (n[0] === "t" ? m.mean(t) === undefined && counterNow(m, c) !== null : counterNow(m, c) === null))));
+  });
+  if (x !== undefined) m.said(nameOf(m, x).replace(/^(c@.*|sb@snap)$/, "value"));
+  return x !== undefined;
 };
 const withValue = (m, l) => {
-  if (m.getS("m:value") !== undefined) return expanded(m, l);
-  const k = m.isCounterKey("m:value") ? "C" : "A", was = m[k]; m[k] = was.set("m:value", VALUE); try { return arabic(m, expanded(m, l)); } finally { m[k] = was; }
+  const { A, C } = m;
+  for (const [k, v] of TEXTS) { const was = m.getS(k); if (was === undefined || was.type === "xprim") { const map = m.isCounterKey(k) ? "C" : "A"; m[map] = m[map].set(k, v); } }
+  try { return expanded(m, l).filter((t) => !isEmpty(m, t)); } finally { m.A = A; m.C = C; }
 };
 // (the same for \MakeUppercase, which leaves formulas and \ensuremath's argument unexpanded, for \ifmmode there)
 const expandedText = (m, l) => {
@@ -51,18 +65,24 @@ const expandedText = (m, l) => {
 // or a package it loads defines it: pdflatex's own answers for every name KaTeX has (\ifcsname in article, bare and with each
 // package). OWNERS says whose a name is; OWN is KaTeX's and nobody's in LaTeX; the rest are the format's
 const words = (s) => s.split(" "), OWNERS = {}, FONTS = "amsfonts amssymb newtxmath newpxmath";
+// (which packages load which, where that matters here)
+const LOADS = { tikz: "graphicx xcolor", pgfplots: "tikz graphicx xcolor", tcolorbox: "comment tikz graphicx xcolor", todonotes: "ifthen calc tikz graphicx xcolor", mdframed: "xcolor", colortbl: "color", minted: "xcolor float", siunitx: "color cancel", rotating: "graphicx ifthen", pdflscape: "graphicx", adjustbox: "graphicx",
+  empheq: "mathtools amsmath", physics: "amsmath", newtxmath: "amsmath", newpxmath: "amsmath", esint: "amsmath", subcaption: "caption", subfig: "caption", algorithm: "float ifthen", units: "ifthen", nicefrac: "ifthen", algorithm2e: "float", biblatex: "url ifthen", mathtools: "graphicx amsmath" };
 for (const [who, names] of [
-  ["hyperref", "href hypersetup autoref nolinkurl texorpdfstring hyperref phantomsection"], ["url hyperref", "url"], ["graphicx tikz pgfplots tcolorbox", "includegraphics graphicspath scalebox resizebox rotatebox reflectbox"],
-  ["color xcolor tikz pgfplots tcolorbox", "color textcolor definecolor colorbox fcolorbox pagecolor"], ["xcolor tikz pgfplots tcolorbox", "colorlet"],
-  ["amsmath empheq physics newtxmath newpxmath", "eqref intertext DeclareMathOperator numberwithin align gather multline split aligned gathered alignat flalign subequations smallmatrix bmatrix Bmatrix vmatrix Vmatrix genfrac sideset hdotsfor Hat Check Tilde Acute Grave Dot Ddot Breve Bar Vec And DOTSB DOTSI DOTSX binom boldsymbol boxed cfrac dbinom ddddot dddot dfrac dotsb dotsc dotsi dotsm dotso iiint iint impliedby implies injlim lVert lvert mod notag operatorname operatornamewithlimits overleftrightarrow overset pmb pod projlim rVert rvert substack tbinom text tfrac underleftarrow underleftrightarrow underrightarrow underset varDelta varGamma varLambda varOmega varPhi varPi varPsi varSigma varTheta varUpsilon varXi varinjlim varliminf varlimsup varprojlim xleftarrow xrightarrow"],
-  ["mathtools empheq", "dcases rcases psmallmatrix bsmallmatrix shortintertext DeclarePairedDelimiter Colonapprox Coloneq Coloneqq Colonsim Eqcolon Eqqcolon approxcolon colonapprox coloneq coloneqq colonsim dblcolon eqcolon eqqcolon lparen mathclap mathllap mathrlap ordinarycolon overbracket real rparen simcolon underbracket vcentcolon xLeftarrow xLeftrightarrow xRightarrow xhookleftarrow xhookrightarrow xleftharpoondown xleftharpoonup xleftrightarrow xleftrightharpoons xmapsto xrightharpoondown xrightharpoonup xrightleftharpoons"],
+  ["hyperref", "href hypersetup autoref nolinkurl texorpdfstring hyperref phantomsection"], ["url hyperref", "url"], ["graphicx", "includegraphics graphicspath scalebox resizebox rotatebox reflectbox"],
+  ["color xcolor", "color textcolor definecolor colorbox fcolorbox pagecolor"], ["xcolor", "colorlet"],
+  ["amsmath", "theparentequation tag alignedat xalignat subarray allowdisplaybreaks displaybreak raisetag shoveleft shoveright eqref intertext DeclareMathOperator numberwithin align gather multline split aligned gathered alignat flalign subequations smallmatrix bmatrix Bmatrix vmatrix Vmatrix genfrac sideset hdotsfor Hat Check Tilde Acute Grave Dot Ddot Breve Bar Vec And DOTSB DOTSI DOTSX binom boldsymbol boxed cfrac dbinom ddddot dddot dfrac dotsb dotsc dotsi dotsm dotso iiint iint impliedby implies injlim lVert lvert mod notag operatorname operatornamewithlimits overleftrightarrow overset pmb pod projlim rVert rvert substack tbinom text tfrac underleftarrow underleftrightarrow underrightarrow underset varDelta varGamma varLambda varOmega varPhi varPi varPsi varSigma varTheta varUpsilon varXi varinjlim varliminf varlimsup varprojlim xleftarrow xrightarrow"],
+  ["mathtools", "drcases mathtoolsset dcases rcases psmallmatrix bsmallmatrix shortintertext DeclarePairedDelimiter Colonapprox Coloneq Coloneqq Colonsim Eqcolon Eqqcolon approxcolon colonapprox coloneq coloneqq colonsim dblcolon eqcolon eqqcolon lparen mathclap mathllap mathrlap ordinarycolon overbracket real rparen simcolon underbracket vcentcolon xLeftarrow xLeftrightarrow xRightarrow xhookleftarrow xhookrightarrow xleftharpoondown xleftharpoonup xleftrightarrow xleftrightharpoons xmapsto xrightharpoondown xrightharpoonup xrightleftharpoons"],
   [FONTS, "Bbb bold checkmark circledR dashleftarrow dashrightarrow frak llcorner lozenge lrcorner maltese mathbb mathfrak rightsquigarrow square trianglelefteq trianglerighteq ulcorner urcorner vartriangleleft vartriangleright yen"],
   [FONTS.slice(9), "Bbbk Bumpeq Cap Doteq Finv Game Lleftarrow Lsh Rrightarrow Rsh Subset Supset Vdash Vvdash approxeq backepsilon backprime backsim backsimeq barwedge because beth between bigstar blacklozenge blacksquare blacktriangle blacktriangledown blacktriangleleft blacktriangleright boxdot boxminus boxplus boxtimes bumpeq centerdot circeq circlearrowleft circlearrowright circledS circledast circledcirc circleddash complement curlyeqprec curlyeqsucc curlyvee curlywedge curvearrowleft curvearrowright daleth diagdown diagup digamma divideontimes doteqdot dotplus doublebarwedge doublecap doublecup downdownarrows downharpoonleft downharpoonright eqcirc eqsim eqslantgtr eqslantless eth fallingdotseq geqq geqslant ggg gggtr gimel gnapprox gneq gneqq gnsim gtrapprox gtrdot gtreqless gtreqqless gtrless gtrsim gvertneqq hslash intercal leftarrowtail leftleftarrows leftrightarrows leftrightharpoons leftrightsquigarrow leftthreetimes leqq leqslant lessapprox lessdot lesseqgtr lesseqqgtr lessgtr lesssim lll llless lnapprox lneq lneqq lnsim looparrowleft looparrowright ltimes lvertneqq measuredangle multimap nLeftarrow nLeftrightarrow nRightarrow nVDash nVdash ncong nexists ngeq ngeqq ngeqslant ngtr nleftarrow nleftrightarrow nleq nleqq nleqslant nless nmid nparallel nprec npreceq nrightarrow nshortmid nshortparallel nsim nsubseteq nsubseteqq nsucc nsucceq nsupseteq nsupseteqq ntriangleleft ntrianglelefteq ntriangleright ntrianglerighteq nvDash nvdash pitchfork precapprox preccurlyeq precnapprox precneqq precnsim precsim restriction rightarrowtail rightleftarrows rightrightarrows rightthreetimes risingdotseq rtimes shortmid shortparallel smallfrown smallsetminus smallsmile sphericalangle subseteqq subsetneq subsetneqq succapprox succcurlyeq succnapprox succneqq succnsim succsim supseteqq supsetneq supsetneqq therefore thickapprox thicksim triangledown triangleq twoheadleftarrow twoheadrightarrow upharpoonleft upharpoonright upuparrows vDash varkappa varnothing varpropto varsubsetneq varsubsetneqq varsupsetneq varsupsetneqq vartriangle veebar"],
-  ["mathrsfs", "mathscr"], ["stmaryrd", "llbracket rrbracket mapsfrom minuso"], ["cancel", "cancel bcancel xcancel"], ["bm", "bm"], ["ulem", "sout uline uuline uwave xout dashuline dotuline"], ["soul", "so hl st ul caps"], ["braket physics", "bra ket Bra Ket Braket Set braket"], ["gensymb", "degree celsius ohm micro perthousand"], ["physics", "abs norm comm dv pdv vb grad curl laplacian"], ["esint", "oiint"],
-  ["natbib", "citep citet citeauthor citeyear citealt citealp bibpunct setcitestyle"], ["cleveref", "cref Cref crefrange crefname Crefname"], ["amsthm", "theoremstyle proof newtheoremstyle qedhere"],
-  ["setspace", "doublespacing onehalfspacing singlespacing setstretch"], ["enumitem", "setlist newlist"], ["geometry", "geometry newgeometry"], ["caption", "captionof captionsetup"], ["listings", "lstlisting lstinline lstset"], ["siunitx", "SI si num qty unit"], ["booktabs", "toprule midrule bottomrule"],
-  ["ifthen", "equal isodd isundefined lengthtest boolean"],
-]) for (const n of words(names)) (OWNERS[n] ??= []).push(...words(who));
+  ["mathrsfs", "mathscr"], ["stmaryrd", "llbracket rrbracket mapsfrom minuso"], ["cancel", "cancel bcancel xcancel"], ["bm", "bm hm boldsymbol"], ["ulem", "sout uline uuline uwave xout dashuline dotuline"], ["soul", "so hl st ul caps"], ["braket physics", "bra ket Bra Ket Braket Set braket"], ["gensymb", "degree celsius ohm micro perthousand"], ["physics", "Res Tr braces cp cross dd derivative dyad erf ev eval expval gradient ip ketbra mel op order pb qty quantity rank abs norm comm dv pdv vb grad curl laplacian"], ["esint", "oiint"], ["hyperref", "pdfbookmark sectionautorefname subsectionautorefname chapterautorefname figureautorefname tableautorefname equationautorefname theoremautorefname"],
+  ["subcaption subfigure", "subfigure"], ["subcaption", "subcaption"], ["multirow", "multirow"], ["longtable", "longtable"], ["tabularx", "tabularx"], ["array tabularx tabulary makecell colortbl diagbox siunitx", "arraybackslash"], ["float", "newfloat floatstyle restylefloat floatname listof"],
+  ["wrapfig", "wrapfigure wraptable"], ["tikz", "tikz tikzpicture tikzset usetikzlibrary foreach pgfmathsetmacro"], ["fancyhdr", "fancyfoot fancyhead fancyhf headwidth"], ["csquotes", "blockquote textcquote"], ["multicol", "multicols"], ["comment verbatim", "comment"], ["titlesec", "titleformat titlespacing"],
+  ["biblatex", "addbibresource printbibliography citeauthor citeyear cites textcite nolinkurl"], ["makecell", "makecell thead"], ["authblk", "affil"], ["amscd", "CD"], ["dsfont", "mathds"], ["relsize", "larger smaller"], ["nicefrac units", "nicefrac"], ["units", "unit"], ["todonotes", "todo missingfigure"], ["calc mathtools", "maxof minof"], ["calc mathtools", "real ratio"],
+  ["mdframed", "mdframed"], ["framed", "framed shaded leftbar"], ["changepage", "changepage adjustwidth"], ["rotating", "rotate turn sideways sidewaysfigure sidewaystable"], ["pdflscape lscape", "landscape"], ["diagbox", "diagbox"], ["minted", "mint minted listing"], ["fancyvrb minted", "Verbatim"], ["marvosym", "Email Letter"], ["natbib biblatex", "bibname citename"], ["amsthm", "proofname thmhead"], ["hyperref url", "urlstyle"], ["hyperref", "textbeta appendixautorefname footnoteautorefname itemautorefname pageautorefname paragraphautorefname partautorefname subparagraphautorefname subsubsectionautorefname"], ["amsmath", "theparentequation leftroot uproot"], ["physics", "acomm acos asin atan tangent tr trace va vu"], ["siunitx", "bit byte celsius cm cubic degree fg fs gray hl micro minute mm ms nm ns ohm per percent pg ps second sisetup"], ["ifthen", "boolean ifthenelse newboolean provideboolean setboolean whiledo"], ["xspace", "xspace"], ["tcolorbox", "tcolorbox tcbset"], ["braket", "set"], ["algorithm", "algorithm thealgorithm"],
+  ["natbib", "citep citet citeauthor citeyear citealt citealp bibpunct setcitestyle"], ["cleveref", "cref Cref crefrange crefname Crefname"], ["amsthm", "theoremstyle proof newtheoremstyle qedhere qed"],
+  ["setspace", "spacing doublespacing onehalfspacing singlespacing setstretch"], ["enumitem", "setenumerate setitemize setdescription setlist newlist"], ["geometry", "geometry newgeometry"], ["caption", "captionof captionsetup ContinuedFloat"], ["listings", "lstdefinelanguage lstdefinestyle lstlisting lstinline lstset"], ["siunitx", "SI si num qty unit"], ["booktabs", "toprule midrule bottomrule cmidrule addlinespace"],
+]) for (const n of words(names)) (OWNERS[n] ??= []).push(...words(who).flatMap((p) => [p, ...Object.keys(LOADS).filter((q) => words(LOADS[q]).includes(p))]));
 const OWN = new Set(words("C N Q R Z Alpha Beta Chi Complex Dagger Darr Epsilon Eta Harr Iota KaTeX Kappa Larr Lrarr Mu Nu Omicron Overrightarrow Rarr Reals Rho Tau Uarr Zeta alef alefsym angl angln approxcoloncolon arcctg arctg argmax argmin bull ch clubs cnums coloncolon coloncolonapprox coloncolonequals coloncolonminus coloncolonsim colonequals colonminus cosec cotg ctg cth dArr darr diamonds dotsx equalscolon equalscoloncolon exist gt hArr harr hearts htmlClass htmlId htmlStyle image imageof infin isin lArr lBrace lang larr lrArr lrarr lt mathreflectbox mathsfit minuscolon minuscoloncolon natnums notni omicron origof overgroup overleftharpoon overlinesegment overrightharpoon phase plim plusmn rArr rBrace rang rarr reals sdot sect sh simcoloncolon sixptsize spades sub sube supe tg thetasym uArr uarr undergroup underlinesegment utilde varvdots weierp widecheck xleftequilibrium xlongequal xrightequilibrium xrightleftarrows xtofrom xtwoheadleftarrow xtwoheadrightarrow"));
 const COLOR = /^((blue|gold|green|maroon|mint|purple|red|teal|gray)[A-I]?|ka(Blue|Green)|orange|pink)$/, BOOKS = /book|report|memoir|scrreprt|^svmono$/;
 // (the format's and article's names the machine doesn't have, drawn by the renderer or read past)
@@ -75,6 +95,7 @@ const defined = (m, t) => {
   if (/^(ref|bib)name$/.test(n) && x === undefined) return BOOKS.test(m.getS("sb:cls") ?? "") === (n[0] === "b");
   if (x !== undefined) return true;
   const env = n.startsWith("end") ? n.slice(3) : n;
+  if (env !== n && /^(matrix|pmatrix|cases)$/.test(env)) return m.loaded("pkg", "amsmath");   // (plain TeX's, no environments)
   if (Object.hasOwn(OWNERS, env)) return OWNERS[env].some((p) => m.loaded("pkg", p));
   return KERNEL.has(env) || m.getS("thm:" + env) !== undefined || (!OWN.has(n) && !COLOR.test(n) && m.extMean(t) !== undefined);
 };
@@ -184,7 +205,7 @@ export function install(M) {
   M.alone = function (l, f) { const s = this.stack, c = this.cut; this.stack = [{ kind: "list", toks: l, i: 0 }]; try { return f(); } finally { this.stack = s; this.cut = c; } };
   // (an argument; `cut` when the document ends inside it or before it, half typed: then nothing of it is dropped)
   M.argCut = function () {
-    const t = this.skipSpacesRaw(); if (t === null) { this.cut = true; return []; }
+    const t = this.skipSpacesRaw(); if (t === null || t === E) { if (t) this.back(t); this.cut = true; return []; }
     if (!isB(t)) return [t];
     const out = [];
     for (let d = 1; ;) {
@@ -197,11 +218,7 @@ export function install(M) {
   // ---- ifthen's test: comparisons and named tests, \and, \or and \not from left to right, \( \) or braces around some
   M.ifthenTest = function (toks) {
     const is = (t, re) => { const n = nameOf(this, t); return n !== null && re.test(n); }, or = this.csTok("or"), OR = this.csTok("OR");
-    // (a page's or a label's number isn't known here: said)
-    const unknown = (l) => { const x = l.find((t) => {
-        const n = nameOf(this, t), c = /^(?:c@|the)([A-Za-z@]+)$/.exec(n)?.[1];
-        return n !== null && (/^((page)?ref|arabic|[aA]lph|[rR]oman|fnsymbol)$/.test(n) || (c !== undefined && (c === "page" || (n[0] === "t" ? this.mean(t) === undefined && counterNow(this, c) !== null : counterNow(this, c) === null))));
-      }); if (x !== undefined) this.said(nameOf(this, x).replace(/^c@.*/, "value")); return x !== undefined; };
+    const unknown = (l) => unknownIn(this, l);
     const int = () => { const t = this.numeric(() => this.skipSpacesX()); if (t === null) return 0; if (unknown([t])) { this.readArgRaw(); return 0; } this.back(t); return this.scanInt(); };
     const one = (d) => {
       const t = this.skipSpacesRaw(), n = nameOf(this, t);
@@ -209,8 +226,8 @@ export function install(M) {
       if (isB(t)) { const g = this.readGroupRaw(); return this.alone(g, () => all(d + 1)); }
       if (is(t, /^(not|NOT)$/)) return !one(d + 1);
       if (n === "(") { const v = all(d + 1), c = this.skipSpacesRaw(); if (!is(c, /^\)$/) && c !== null) this.back(c); return v; }
-      if (n === "equal") { const x = () => withValue(this, this.readArgRaw()).filter((t) => !isEmpty(this, t)), a = x(), b = x(); return !unknown([...a, ...b]) && same(a, b); }
-      if (n === "isundefined") { const x = trim(this.readArgRaw())[0]; return x !== undefined && isCs(x) && !defined(this, x); }
+      if (n === "equal") { const a = withValue(this, this.readArgRaw()), b = withValue(this, this.readArgRaw()); return !unknown([...a, ...b]) && same(a, b); }
+      if (n === "isundefined") { const x = trim(this.readArgRaw())[0]; return x !== undefined && isCs(x) && !defined(this, x) && !/^(equal|isodd|isundefined|lengthtest|boolean)$/.test(nameOf(this, x)); }
       if (n === "boolean") return isTrue(this, this.nameArg());
       if (n === "isodd") { 
         // (ifthen's reads digits, a - before them, off the expanded text: a \value is its digits there, a register, +3 or '3 is even)
@@ -348,10 +365,10 @@ for (const [p, get] of [["ifdef", argMeaning], ["ifcs", csMeaning]]) {
   else { cond("ifcsdef", function () { return get(this) !== undefined; }); cond("ifcsundef", function () { return none(get(this)); }); }
   cond(q + "empty", function () { return plainBody(get(this))?.length === 0; });
   cond(q + "void", function () { const x = get(this); return x === undefined || relax(x) || plainBody(x)?.length === 0; });
-  cond(q + "string", function () { const x = get(this), s = this.toks2str(this.readArgRaw()); return /^l?macro$/.test(x?.type) && !x.body.some((t) => !isCs(t) && catOf(t) === PMARK) && this.toks2str(x.body) === s; }, false);
+  cond(q + "string", function () { const x = get(this), s = this.toks2str(this.readArgRaw()); return /^l?macro$/.test(x?.type) && x.dflt == null && !x.body.some((t) => !isCs(t) && catOf(t) === PMARK) && this.toks2str(x.body) === s; }, false);
 }
 // (a number, or an expression as \numexpr reads it: engine/lists.mjs's)
-const num = (m) => { const l = expanded(m, m.readArgRaw()); return m.alone(l.some((t) => !isCs(t) && /[-+*/(]/.test(String.fromCodePoint(codeOf(t)))) ? [m.csTok("numexpr"), ...l, m.csTok("relax")] : l, () => m.scanInt()); };
+const num = (m) => { const l = withValue(m, m.readArgRaw()); return unknownIn(m, l) ? 0 : m.alone(l.some((t) => !isCs(t) && /[-+*/(]/.test(String.fromCodePoint(codeOf(t)))) ? [m.csTok("numexpr"), ...l, m.csTok("relax")] : l, () => m.scanInt()); };
 cond("ifnumcomp", function () { const a = num(this), r = this.toks2str(expanded(this, this.readArgRaw())).trim(), b = num(this); return r === "<" ? a < b : r === ">" ? a > b : a === b; });
 for (const [n, f] of [["equal", (a, b) => a === b], ["greater", (a, b) => a > b], ["less", (a, b) => a < b]]) cond("ifnum" + n, function () { const a = num(this); return f(a, num(this)); });
 cond("ifnumodd", function () { return (num(this) & 1) === 1; });

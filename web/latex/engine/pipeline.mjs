@@ -88,7 +88,7 @@ export const withJournals = async (r, load, again) => (r.needJournals ? withChun
 export const declaresFigures = (text) => has(text, "\\begin{tikzpicture}") || has(text, "\\begin{picture}");
 // (TeX programming, engine/programming.mjs, a lazy chunk: what ifthen or etoolbox loaded asks for, an undefined name of these,
 //  or LaTeX's scratch counters read anywhere: in a number or a test they leave no trace of their own)
-const SCRATCH = ["@tempcnta", "@tempcntb", "count@"], PROGRAMMING = ["ifmmode", "ensuremath", "newcount", "newtoks", "loop", "uppercase", "lowercase", "MakeUppercase", "MakeLowercase"];
+const SCRATCH = ["@tempcnta", "@tempcntb", "count@", "@ne", "tw@", "thr@@", "m@ne"], PROGRAMMING = ["ifmmode", "ensuremath", "newcount", "newtoks", "loop", "uppercase", "lowercase", "MakeUppercase", "MakeLowercase"];
 export const declaresProgramming = (text) => declaresPkg(text, "ifthen") || declaresPkg(text, "etoolbox") || new RegExp("\\\\(?:" + PROGRAMMING.concat(SCRATCH).join("|") + ")(?![A-Za-z])").test(text);
 let programming = false;
 export function installProgramming(m) { m.install(Machine.prototype); programming = true; }

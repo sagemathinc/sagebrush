@@ -1633,7 +1633,7 @@ class Renderer {
       //  display's own citations keep their order; and the label target after the display is the one before it)
       if (row.tag) { src = this.tagSrc(src, num); this.tagLabels(src, had, id, before, base === "multline"); }
       if (base === "multline") src = "\\begin{gathered}" + src + "\\end{gathered}";
-      if (row.nonum || row.tag) { if (num) this.ctr.equation--; num = null; }
+      if (row.nonum || row.tag) { if (num !== null) this.ctr.equation--; num = null; }
       flow.par();
       flow.block('<div class="dmath" id="' + id + '">' + this.math(src + (num ? "\\tag{" + num + "}" : ""), true) + "</div>");
       flow.noindent = true; flow.afterDisplay = true;
@@ -1657,7 +1657,7 @@ class Renderer {
       if (row.tag) { src = this.tagSrc(src, num); this.tagLabels(src, had, id, before, true); }
       if (base === "eqnarray") src = src.replace(/&/, "&").replace(/&([^&]*)&/, "&$1");
       // (a row without a number resets nothing; an eqnarray's has stepped its counter all the same)
-      if (row.nonum || row.tag) { if (num) { this.ctr.equation--; if (base !== "eqnarray") for (const c in c0) this.ctr[c] ||= c0[c]; } num = null; }
+      if (row.nonum || row.tag) { if (num !== null) { this.ctr.equation--; if (base !== "eqnarray") for (const c in c0) this.ctr[c] ||= c0[c]; } num = null; }
       parts.push(src + (num ? "\\tag{" + num + "}" : ""));
     }
     const envName = base === "gather" ? "gather*" : base === "alignat" ? "align*" : base === "flalign" ? "align*" : "align*";

@@ -9,7 +9,7 @@ import * as tablesCode from "./engine/tables.mjs";
 import * as listsCode from "./engine/lists.mjs";
 import * as programmingCode from "./engine/programming.mjs";
 
-setKatex(katex.renderToString, katex.__renderToHTMLTree); installTables(tablesCode); installLists(listsCode);
+setKatex(katex.renderToString, katex.__renderToHTMLTree); installTables(tablesCode);
 const I = "\\usepackage{ifthen}", O = "\\usepackage{etoolbox}", B = I + O;
 export const CASES = [
   ["", "\\newcount\\n \\n=3 \\advance\\n by 4 \\the\\n. \\multiply\\n by 2 \\number\\n", "7. 14"],
@@ -130,13 +130,35 @@ export const CASES = [
   ["\\usepackage{etoolbox}", "\\def\\do#1{[#1]\\listbreak}\\docsvlist{a,b,c}Z", "[a]Z"],
   ["\\usepackage{etoolbox}", "\\def\\do#1{[#1]\\ifstrequal{#1}{b}{\\listbreak}{}}\\docsvlist{a,b,c}Z\\def\\h#1{(#1)}\\forcsvlist{\\h}{a,b}W", "[a][b]Z(a)(b)W"],
   ["\\usepackage{ifthen}\\newcount\\n\\chardef\\ch=3 \\mathchardef\\mc=3 \\def\\z{3}\\def\\zz{\\n}\\newcounter{k}\\makeatletter\\def\\ck{\\c@k}\\makeatother", "\\n=3 \\setcounter{k}{3}\\count3=3 \\ifthenelse{\\isodd{\\n}}{Y}{N}\\ifthenelse{\\isodd{\\value{k}}}{Y}{N}\\ifthenelse{\\isodd{\\ck}}{Y}{N}\\ifthenelse{\\isodd{\\count3}}{Y}{N}\\ifthenelse{\\isodd{\\ch}}{Y}{N}\\ifthenelse{\\isodd{\\mc}}{Y}{N}\\ifthenelse{\\isodd{\\zz}}{Y}{N}\\ifthenelse{\\isodd{\\number\\n}}{Y}{N}\\ifthenelse{\\isodd{\\the\\n}}{Y}{N}\\ifthenelse{\\isodd{'3}}{Y}{N}\\ifthenelse{\\isodd{\"3}}{Y}{N}\\ifthenelse{\\isodd{`c}}{Y}{N}\\ifthenelse{\\isodd{+3}}{Y}{N}\\ifthenelse{\\isodd{-3}}{Y}{N}\\ifthenelse{\\isodd{ 3}}{Y}{N}\\ifthenelse{\\isodd{3 }}{Y}{N}\\ifthenelse{\\isodd{13}}{Y}{N}\\ifthenelse{\\isodd{4}}{Y}{N}\\ifthenelse{\\isodd{12}}{Y}{N}\\ifthenelse{\\isodd{03}}{Y}{N}\\ifthenelse{\\isodd{{3}}}{Y}{N}\\ifthenelse{\\isodd{3x}}{Y}{N}\\ifthenelse{\\isodd{x}}{Y}{N}\\ifthenelse{\\isodd{3 x}}{Y}{N}\\ifthenelse{\\isodd{34x}}{Y}{N}\\ifthenelse{\\isodd{\\arabic{k}}}{Y}{N}\\ifthenelse{\\isodd{\\z}}{Y}{N}\\ifthenelse{\\isodd{\\z\\z}}{Y}{N}\\ifthenelse{\\isodd{1\\z}}{Y}{N}\\ifthenelse{\\isodd{\\relax}}{Y}{N}\\ifthenelse{\\isodd{\\numexpr3\\relax}}{Y}{N}", "NYNNNNNYYNNNNYYYYNNYYYNYNYYYYNN"],
+  // (a third review: counters the renderer writes, in every style; names of a package)
+  ["\\usepackage{ifthen}", "\\begin{enumerate}\\item \\ifthenelse{\\isodd{\\arabic{enumi}}}{Odd}{Even}\\item \\ifthenelse{\\isodd{\\arabic{enumi}}}{Odd}{Even}\\end{enumerate}", "1. Odd 2. Even"],
+  ["\\usepackage{ifthen}", "\\begin{enumerate}\\item \\ifthenelse{\\equal{\\theenumi}{1}}{First}{Other}\\item \\ifthenelse{\\equal{\\theenumi}{1}}{First}{Other}\\end{enumerate}", "1. First 2. Other"],
+  ["\\usepackage{ifthen}", "\\begin{equation}x\\end{equation}\\ifthenelse{\\equal{\\arabic{equation}}{1}}{Y}{N}\\ifthenelse{\\equal{\\theequation}{1}}{Y}{N}\\ifthenelse{\\isodd{\\theequation}}{Y}{N}\\ifthenelse{\\equal{\\roman{equation}}{i}}{Y}{N}", "x (1) YYYN"],
+  ["\\usepackage{ifthen}", "\\begin{enumerate}\\item a\\begin{enumerate}\\item \\ifthenelse{\\equal{\\theenumii}{a}}{Y}{N}\\ifthenelse{\\equal{\\alph{enumii}}{a}}{Y}{N}\\ifthenelse{\\equal{\\Alph{enumii}}{A}}{Y}{N}\\end{enumerate}\\end{enumerate}", "1. a (a) YYY"],
+  ["\\usepackage{etoolbox}", "\\begin{enumerate}\\item \\ifnumodd{\\arabic{enumi}}{Y}{N}\\ifnumcomp{\\theenumi}{=}{1}{Y}{N}\\end{enumerate}\\ifdefstring{\\thesection}{0}{Y}{N}", "1. YY N"],
+  ["\\usepackage{ifthen}\\newtheorem{thm}{T}[section]", "\\section{A}\\begin{thm}q\\end{thm}\\ifthenelse{\\equal{\\thethm}{1.1}}{Y}{N}\\ifthenelse{\\equal{\\arabic{thm}}{1}}{Y}{N}\\begin{figure}[h]\\caption{c}\\end{figure}\\ifthenelse{\\isodd{\\thefigure}}{Y}{N}", "1 A T 1.1 q YY Figure 1: c Y"],
+  ["\\usepackage{ifthen}", "\\begin{enumerate}\\item \\whiledo{\\arabic{enumi}<4}{\\stepcounter{enumi}+}\\end{enumerate}", "1. +++"],
+  ["\\usepackage{ifthen}\\newcounter{k}[enumi]", "\\begin{enumerate}\\item \\ifthenelse{\\arabic{enumi}=1}{Y}{N}\\ifthenelse{\\theenumi>0}{Y}{N}\\end{enumerate}", "1. YY"],
+  ["\\usepackage{etoolbox,amsmath}", "\\ifdef{\\tag}{Y}{N}\\ifdef{\\notag}{Y}{N}\\ifdef{\\eqref}{Y}{N}\\ifdef{\\intertext}{Y}{N}\\ifdef{\\numberwithin}{Y}{N}\\ifdef{\\allowdisplaybreaks}{Y}{N}\\ifdef{\\displaybreak}{Y}{N}\\ifdef{\\DeclareMathOperator}{Y}{N}\\ifdef{\\mathtoolsset}{Y}{N}\\ifcsdef{align}{Y}{N}\\ifcsdef{alignedat}{Y}{N}\\ifcsdef{gathered}{Y}{N}\\ifcsdef{Vmatrix}{Y}{N}\\ifdef{\\raisetag}{Y}{N}\\ifdef{\\leftroot}{Y}{N}", "YYYYYYYYNYYYYYY"],
+  ["\\usepackage{etoolbox}", "\\ifdef{\\tag}{Y}{N}\\ifdef{\\notag}{Y}{N}\\ifdef{\\nonumber}{Y}{N}\\ifdef{\\eqref}{Y}{N}", "NNYN"],
+  ["\\usepackage{etoolbox,ifthen}", "\\ifdef{\\equal}{Y}{N}\\ifdef{\\isodd}{Y}{N}\\ifdef{\\endmatrix}{Y}{N}\\ifdef{\\endcases}{Y}{N}\\newcommand{\\foo}[1][d]{abc}\\ifdefstring{\\foo}{abc}{Y}{N}\\ifcsstring{foo}{abc}{Y}{N}\\ifthenelse{\\isodd{\\empty3}}{Y}{N}\\ifthenelse{\\isundefined{\\equal}}{Y}{N}", "NNNNNNYN"],
+  ["\\usepackage{ifthen}", "\\setcounter{equation}{14}\\ifthenelse{\\equal{\\roman{equation}}{xiv}}{Y}{N}\\ifthenelse{\\equal{\\Roman{equation}}{XIV}}{Y}{N}\\ifthenelse{\\equal{\\Alph{equation}}{N}}{Y}{N}\\ifthenelse{\\equal{\\alph{equation}}{n}}{Y}{N}\\newcounter{k}\\setcounter{k}{14}\\ifthenelse{\\equal{\\roman{k}}{\\roman{equation}}}{Y}{N}\\ifthenelse{\\equal{\\alph{k}}{n}}{Y}{N}", "NYYYYY"],
+  ["\\usepackage{ifthen}", "\\renewcommand\\theequation{\\thesection.\\Alph{equation}}\\section{Q}\\begin{equation}x\\end{equation}\\ifthenelse{\\equal{\\theequation}{1.A}}{Y}{N}", "1 Q x (1.A) Y"],
+  ["\\usepackage{ifthen}", "\\ifthenelse{\\not 1=1 \\and 1=2}{Y}{N}\\ifthenelse{1=2 \\and 1=1}{Y}{N}\\ifthenelse{\\not 1=1 \\or 1=1}{Y}{N}", "NNY"],
+  ["\\usepackage{ifthen}\\newcommand\\tst{1=2}", "\\ifthenelse{\\tst \\or 1=1}{Y}{N}\\ifthenelse{\\tst}{Y}{N}\\ifthenelse{\\not\\tst}{Y}{N}", "YNY"],
+  ["\\usepackage{etoolbox}", "\\ifnumcomp{2}{<}{2}{Y}{N}\\ifnumcomp{2}{>}{2}{Y}{N}\\ifnumcomp{1}{<}{2}{Y}{N}", "NNY"],
+  ["", "\\MakeUppercase{a\\i b\\j c}", "AIBJC"],
+  ["\\usepackage{etoolbox}", "\\renewcommand*\\do[1]{[#1]}\\docsvlist{ a , {b,c}}", "[a ][b,c]"],
+  ["\\usepackage{ifthen}", "\\begin{figure}[h]\\caption{c}\\end{figure}\\edef\\q{\\arabic{figure}}\\ifthenelse{\\equal{\\q}{1}}{Y}{N}\\edef\\q{\\Roman{figure}}\\ifthenelse{\\equal{\\q}{I}}{Y}{N}\\edef\\q{\\thefigure}\\ifthenelse{\\equal{\\q}{1}}{Y}{N}\\ifthenelse{\\isodd{\\q}}{Y}{N}\\stepcounter{figure}\\ifthenelse{\\equal{\\q}{\\thefigure}}{Y}{N}\\ifthenelse{\\equal{\\q}{\\alph{figure}}}{Y}{N}", "Figure 1: c YYYYNN"],
+  ["\\usepackage{ifthen,etoolbox}", "\\setcounter{equation}{4}\\edef\\q{\\alph{equation}}\\ifthenelse{\\equal{\\q}{d}}{Y}{N}\\edef\\q{\\roman{equation}x}\\ifthenelse{\\equal{\\q}{ivx}}{Y}{N}\\edef\\q{\\arabic{equation}}\\ifnumcomp{\\q}{=}{4}{Y}{N}\\ifthenelse{\\q>3}{Y}{N}", "YNYY"],
+  ["\\usepackage{ifthen}", "\\ifthenelse{\\equal{\\alph{enumii}}{}}{Y}{N}", "Y"],
   // (the document's own names stay its own; without the package they are unknown, as in LaTeX)
   ["\\newcommand{\\iftoggle}[1]{mine #1}", "\\iftoggle{x}", "mine x"],
 ];
 const doc = (pre, body) => "\\documentclass{article}\n" + pre + "\n\\begin{document}\n" + body + "\n\\end{document}\n";
 const text = (r) => r.chunks.join(" ").replace(/<annotation[^]*?<\/annotation>/g, "").replace(/<math[^]*?<\/math>/g, "").replace(/&lt;/g, "‹").replace(/&gt;/g, "›").replace(/<[^>]+>/g, "").replace(/‹/g, "<").replace(/›/g, ">").trim();
 const bare = (s) => s.normalize("NFC").replace(/[\s\u200b]+/g, "");
-const fails = []; let checks = 0;
+const fails = [], LATER = []; let checks = 0;
 const check = (name, ok, got) => { checks++; if (!ok) fails.push(name + ": " + JSON.stringify(got)); };
 // (before the chunk: asked for by a document that needs it, whatever it is called; not by another)
 const need = (pre, body) => !!new Engine({}).update(doc(pre, body), {}).needProgramming;
@@ -147,9 +169,22 @@ const e = new Engine({}), D = doc("", "\\MakeUppercase{a}"), failed = await with
 check("a failed fetch is said", /TeX programming .* could not be loaded \(offline\)/.test(failed.chunks.join("")), failed.chunks);
 const again = await withChunks(new Engine({}).update(D, {}), { programming: async () => installProgramming(programmingCode) }, () => e.update(D, {}));
 check("then the same text with it", text(again) === "A" && !again.needProgramming, again.chunks);
+// (a fresh worker has this chunk before the lists', which knows what the renderer counts: asked for, then the text is right)
+for (const [pre, body, want] of [[I, "\\begin{enumerate}\\item \\ifthenelse{\\isodd{\\arabic{enumi}}}{Odd}{Even}\\end{enumerate}", "1. Odd"], [I, "\\begin{figure}[h]\\caption{c}\\end{figure}\\ifthenelse{\\equal{\\thefigure}{1}}{Y}{N}", "Figure 1: c Y"], [O, "\\begin{equation}x\\end{equation}\\ifnumodd{\\value{equation}}{Y}{N}", "x (1) Y"]]) {
+  const f = new Engine({}), D = doc(pre, body), first = f.update(D, {});
+  check("the lists' code is asked for: " + body, first.needLists === true, first.needLists);
+  LATER.push(() => { const r = f.update(D, {}), got = text(r); check("then the text with it: " + body, bare(got) === bare(want) && !r.needLists, got); });
+}
+{ const r = new Engine({}).update(doc(I, "\\ifthenelse{\\equal{a}{a}}{Y}{N}"), {}); check("a test without a counter doesn't ask for the lists' code", !r.needLists, r.needLists); }
+installLists(listsCode); for (const f of LATER) f();
 for (const [pre, body, want] of CASES) {
   const r = new Engine({}).update(doc(pre, body), {}), got = text(r);
   check(pre + " | " + body, bare(got) === bare(want) && !r.problems.some((p) => p.kind !== "quietpackage"), [want, got, r.problems.map((p) => p.name ?? p.kind)]);
+}
+// (whose name it is: there with its package, or with one that loads that, and not without)
+for (const [pkg, names] of Object.entries({"amsmath": "tag eqref intertext allowdisplaybreaks theparentequation alignedat iint", "mathtools": "tag coloneqq drcases", "amssymb": "mathbb varnothing", "amsthm": "theoremstyle proofname qed", "hyperref": "autoref pdfbookmark sectionautorefname", "tikz": "includegraphics textcolor foreach tikzset", "todonotes": "todo textcolor", "siunitx": "num color percent", "algorithm": "floatname thealgorithm ifthenelse", "subcaption": "captionof captionsetup subcaption", "enumitem": "setlist setitemize", "booktabs": "toprule cmidrule", "listings": "lstset lstdefinestyle", "natbib": "citep citeauthor", "biblatex": "textcite printbibliography", "csquotes": "blockquote", "fancyhdr": "fancyhead headwidth", "titlesec": "titleformat", "rotating": "rotate", "minted": "mint Verbatim", "setspace": "spacing", "calc": "maxof real", "physics": "qty tr tag", "units": "unit nicefrac"})) {
+  const body = names.split(" ").map((n) => "\\ifcsdef{" + n + "}{Y}{N}").join(""), on = (pre) => bare(text(new Engine({}).update(doc(O + pre, body), {})));
+  check("names of " + pkg, /^Y+$/.test(on("\\usepackage{" + pkg + "}")) && /^N+$/.test(on("")), [names, on("\\usepackage{" + pkg + "}"), on("")]);
 }
 // (half typed, or a test this machine can't decide: what follows stays)
 for (const body of ["\\ifthenelse{\\equal{a}}{yes}{no}", "\\whiledo{1=1", "\\whiledo{1=1}{X", "\\newcount\\n\\loop\\ifnum\\n>2 X", "\\ifstrequal{a", "\\ifnumcomp{1}{<", "\\newcount", "\\newrobustcmd", "\\newrobustcmd{\\a", "\\docsvlist{a,b", "\\listbreak", "\\MakeUppercase[lang", "\\ifthenelse{\\isodd}{yes}{no}", "\\ifthenelse{\\boolean}{yes}{no}", "\\ifthenelse{\\value{section}}{yes}{no}", "\\ifthenelse{1=2}{abc", "\\ifthenelse{1=1", "\\iftoggle{x}{a", "\\newcount\\n \\loop a \\advance\\n1 \\ifnum\\n<3", "\\loop\\ifnum\\nosuch<3 x\\repeat", "\\newlength{\\dd}\\loop\\ifdim\\dd<3pt x\\repeat", "\\whiledo{1=1}{a", "\\whiledo{\\lengthtest{1pt<2pt}}{a}"]) {
@@ -157,6 +192,10 @@ for (const body of ["\\ifthenelse{\\equal{a}}{yes}{no}", "\\whiledo{1=1", "\\whi
   check("what follows stays: " + body, h.includes("First") && h.includes("Later text.") && !h.includes("Expansion stopped"), h.slice(0, 300));
 }
 for (const [body, name] of [["Text\\label{a}. \\ifthenelse{\\pageref{a}>5}{far}{near}", "pageref"], ["\\ifthenelse{\\lengthtest{1pt<2pt}}{a}{b}", "lengthtest"], ["\\label{s}\\def\\p{\\pageref{s}}\\ifthenelse{\\equal{\\p}{1}}{Y}{N}", "pageref"], ["\\label{s}\\def\\p{\\pageref{s}}\\ifthenelse{\\isodd{\\p}}{Y}{N}", "pageref"], ["\\ifthenelse{\\isodd{\\value{page}}}{Y}{N}", "value"], ["\\ifthenelse{\\equal{\\value{page}}{1}}{Y}{N}", "value"], ["\\ifthenelse{\\isodd{\\thepage}}{Y}{N}", "arabic"], ["\\newcount\\n\\loop\\ifnum\\nosuch<3 x\\repeat", "loop"], ["\\newcount\\n\\loop x\\n=0 \\ifnum\\n<3 \\repeat", "loop"], ["\\newcounter{n}\\whiledo{\\value{n}<3}{x}", "whiledo"]]) { const r = new Engine({}).update(doc(B, body), {}); check("said: " + name, r.problems.some((p) => p.name === name), r.problems); }
+// (a command without its argument inside a test: the test's own branches stay its own, and nothing after them is lost)
+for (const b of ["\\ifnumodd{\\ifstrempty}", "\\ifnumodd{\\csuse}", "\\ifnumodd{\\ifthenelse{1=1}}", "\\ifnumcomp{\\ifstrequal{a}}{=}{1}"]) {
+  const t = text(new Engine({}).update(doc(B, "F " + b + "{Y}{N} L"), {})); check("a branch and what follows: " + b, /^F [YN] L$/.test(t), t);
+}
 {
   const r = new Engine({}).update(doc("", "\\newcount\\i \\loop a\\ifnum\\i<5 \\repeat\n\nLater text."), {}), t = text(r);
   check("a loop that never ends is stopped, and the rest is there", t.includes("Later text.") && !t.includes("Expansion stopped") && r.problems.some((p) => p.name === "loop"), t.slice(0, 200));
