@@ -747,6 +747,23 @@ try {
     ok(left.length === 0, "O-2: …nor signed out 1 to 12 ms in, wherever that falls", left);
     ok(P.errors.length === 0, "O-2: no exceptions", P.errors);
   }
+  // ---- another tab's sign-out heard only as this tab writes a key or a chat's copy, the deletion done before: taken back
+  {
+    const P = await B.tab(); await go(P, site + "/agents/"); await P.ev(`h.forget()`);
+    const key = await P.ev(`o.lateWrite("key", "write")`);
+    ok(key.heard === 1 && key.before === true && key.after.join() === "false", "O-3: a device key whose write is under way as another tab's sign-out is heard: gone a second later", key);
+    await P.ev(`h.forget()`);
+    const chat = await P.ev(`o.lateWrite("chat", "write")`);
+    ok(chat.heard === 1 && chat.before === true && chat.after.join() === "false", "O-3: …and so is the copy of a host's chat", chat);
+    await P.ev(`h.forget()`);
+    const early = await P.ev(`o.lateWrite("chat", "open")`);
+    ok(early.heard === 1 && early.before === false && early.after.join() === "false", "O-3: …heard while the copies' database is being opened: no copy written", early);
+    await P.ev(`h.forget()`); await P.ev(`h.plant(${JSON.stringify({ id: H2.keys.id, name: "box two", key: "A".repeat(43), port: 9, paired: 1 })})`);
+    const anew = await P.ev(`o.lateWrite("chat", "write", ["since"])`);
+    ok(anew.before === true && anew.after.join() === "false,true", "O-3: …a host remembered by then: only what was written before the sign-out was heard goes", anew);
+    await P.ev(`h.forget()`);
+    ok(P.errors.length === 0, "O-3: no exceptions", P.errors);
+  }
   // ---- pairing dialogs open at a sign-out in another tab: gone, whether asked about or under way
   for (const fails of [false, true]) {
     const say = fails ? "D-2 (the server's sign-out fails)" : "D-1";

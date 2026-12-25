@@ -6,6 +6,7 @@ import { pairLink } from "../pair-link";
 import { hostLinkAuth } from "../../agents/page/hosts";
 import { hooks } from "../../agents/page/hooks";
 import { mountAccount } from "../account";
+import { chatCache } from "./chat-cache";
 import { deviceKey, resetDeviceKey } from "./device-key";
 import type { HostClient } from "./host-client";
 import { hostRecords, keepHost, openHost, pairFromLink, type HostRecord } from "./hosts";
@@ -104,6 +105,27 @@ const later = (name: string, p: Promise<unknown>) => { results[name] = null; voi
     const real = window.fetch;
     // (a turn later: how each link ended is a promise's answer)
     window.fetch = (async (u: RequestInfo, i?: RequestInit) => { await new Promise((r) => setTimeout(r)); if (String(u) === "/auth/logout") sessionStorage.setItem("asked", JSON.stringify({ records: hostRecords().length, ended: links.map((l) => l.ended?.reason) })); return real(u, i); }) as typeof fetch;
+  },
+  /** a first device key here, or a host's chat kept, with another tab's sign-out heard just as the write is under way
+   *  (`when` "write"; its deletion was done before) or as the database is still being opened ("open"): what's left */
+  async lateWrite(what: "key" | "chat", when: "write" | "open", ids: string[] = []) {
+    const put = IDBObjectStore.prototype.put, open = indexedDB.open;
+    let heard = 0;
+    const hear = () => { if (!heard++) (window as any).o.hear(); };
+    if (when === "write") IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...a: any[]) { const r = (put as any).apply(this, a); hear(); return r; } as typeof put;
+    else indexedDB.open = function (this: IDBFactory, ...a: any[]) { const r = (open as any).apply(indexedDB, a); hear(); return r; } as typeof open;
+    const cache = chatCache();
+    const chat = (id: string) => ({ thread: { id, entries: [], artifacts: [] } as any, last: 1, turnSeq: 0 });
+    try {
+      if (what === "key") await deviceKey().catch(() => {}); else { cache.put("host-1", "late", chat("late")); await new Promise((r) => setTimeout(r, 200)); }
+    } finally { IDBObjectStore.prototype.put = put; indexedDB.open = open; }
+    // (written after the sign-out was heard: stays)
+    for (const id of ids) cache.put("host-1", id, chat(id));
+    await new Promise((r) => setTimeout(r, 200));
+    const before = what === "key" ? !!(await kept()) : !!(await cache.get("host-1", "late"));
+    await new Promise((r) => setTimeout(r, 2000));
+    const after = what === "key" ? [!!(await kept())] : await Promise.all(["late", ...ids].map(async (id) => !!(await cache.get("host-1", id))));
+    return { heard, before, after };
   },
   /** the word of another tab's sign-out, alone, heard by this tab only */
   hear: () => { window.dispatchEvent(new StorageEvent("storage", { key: FORGET_MARK, newValue: "1" })); },
