@@ -1,0 +1,623 @@
+01 inverse with negative modulus -> 2 | Integer Ring
+01 lower negative exponent -> -2
+01 positive exponent -> -2
+01 zero exponent with negative unit modulus -> 1
+01 zero exponent with positive unit modulus -> 0
+01 zero modulus !! ZeroDivisionError modulus must be nonzero
+01 nonunit with negative modulus !! ZeroDivisionError inverse of Mod(-2, -4) does not exist
+02 reduce a residue power -> 0 | Ring of integers modulo 1
+02 residue inverse modulo the unit ideal -> 1 | Ring of integers modulo 3
+02 residue reduction is undefined !! ArithmeticError reduction modulo 5 not defined
+03 polynomial identity reduces to zero -> 0 | Univariate Polynomial Ring in p over Finite Field of size 7
+03 polynomial identity modulo nonconstant -> 1 | Univariate Polynomial Ring in p over Finite Field of size 7
+03 polynomial binary powering -> 3*p + 3
+04 compare in common quotient -> True
+04 add in common quotient -> 1 | Ring of integers modulo 2
+04 subtract in common quotient -> 1 | Ring of integers modulo 2
+04 coprime quotient comparison -> False
+05 field quotient on left -> 1 | Finite Field of size 2
+05 field quotient on right -> 0 | Finite Field of size 2
+06 rational residue on right -> 5 | Integer Ring
+06 rational residue on right in list -> 5 | Integer Ring
+06 rational residue on left !! ZeroDivisionError inverse of Mod(2, 6) does not exist
+06 rational modulus with integer polynomial -> 0 | Univariate Polynomial Ring in z over Rational Field
+06 integer moduli with integer polynomial -> z | Univariate Polynomial Ring in z over Integer Ring
+07 fractional order -> 1 | Univariate Polynomial Ring in z over Integer Ring
+07 zero order !! ArithmeticError n=0 must be positive
+07 negative order !! ArithmeticError n=-4 must be positive
+07 integral rational order -> z^2 + 1
+08 negative modulus -> 1 | Ring of integers modulo 2
+08 zero integer modulus -> 1 | Integer Ring
+08 zero modulus retains the original value -> 1/2 | Rational Field
+08 zero modulus retains None -> None
+09 inexact modulus !! TypeError no conversion of this rational to integer
+09 missing value -> 0 | Ring of integers modulo 2
+10 explicit prime-field parent -> 1 | Finite Field of size 2
+10 explicit parent determines reduction -> 1 | Finite Field of size 2
+11 inexact exponent !! TypeError cannot convert non-integral float to integer
+11 exact float exponent -> 4
+12 remainder in quotient -> 1 | Ring of integers modulo 2
+12 remainder by a residue lift -> 1 | Ring of integers modulo 2
+12 remainder without quotient !! ArithmeticError reduction modulo 3 not defined
+13 residue nonunit !! ArithmeticError element is not a unit
+13 zero ring unit -> 0 | Ring of integers modulo 1
+14 unit modulo zero -> -1 | Integer Ring
+14 nonunit modulo zero !! ZeroDivisionError inverse of Mod(2, 0) does not exist
+15 polynomial inverse -> -1 | Univariate Polynomial Ring in q over Rational Field
+15 noninvertible polynomial !! ArithmeticError element is non-invertible
+15 integral rational exponent -> 3
+15 nonintegral rational exponent !! TypeError no conversion of this rational to integer
+16 polynomial CRT -> -q + 1 | Univariate Polynomial Ring in q over Rational Field
+16 nonmonic rational polynomial CRT -> -q + 1 | Univariate Polynomial Ring in q over Rational Field
+17 uppercase CRT -> 4 | Integer Ring
+17 CRT list entry point -> 4 | Integer Ring
+17 implicit CRT moduli -> 9 | Ring of integers modulo 12
+17 residue CRT -> 4 | Ring of integers modulo 6
+17 residue CRT needs coprime moduli !! ZeroDivisionError moduli must be coprime
+18 list CRT rejects tuple moduli !! ValueError arguments to CRT_list should be lists
+19 list CRT pairs adjacent inputs !! ValueError no solution to crt problem since gcd(0,2) does not divide 0-1
+19 list CRT keeps an unpaired congruence -> 262
+20 solve by lifting -> [(1,), (3,), (5,), (7,)]
+20 solution has the requested parent -> 1 | Ring of integers modulo 8
+20 solve by CRT in reference order -> [(1,), (13,), (8,), (20,)]
+20 system with dictionary results -> [{x: 3}]
+20 multivariate lift order -> [(0, 1), (1, 0), (0, 3), (3, 0)]
+20 multivariate CRT system -> [(4, 2), (4, 6), (4, 9), (4, 13)]
+20 identities retain their variables -> [(0,), (1,), (2,)]
+20 nonunit denominator !! ZeroDivisionError inverse of Mod(0, 2) does not exist
+20 nonpositive modulus !! ValueError the modulus must be a positive integer
+21 global cyclotomic polynomial -> x - 1 | Univariate Polynomial Ring in x over Integer Ring
+21 global cyclotomic variable -> w^2 + w + 1 | Univariate Polynomial Ring in w over Integer Ring
+22 large prime power -> z^32768 + 1
+22 squarefree order with nonunit coefficients -> z^48 + z^47 + z^46 - z^43 - z^42 - 2*z^41 - z^40 - z^39 + z^36 + z^35 + z^34 + z^33 + z^32 + z^31 - z^28 - z^26 - z^24 - z^22 - z^20 + z^17 + z^16 + z^15 + z^14 + z^13 + z^12 - z^9 - z^8 - 2*z^7 - z^6 - z^5 + z^2 + z + 1
+23 Sage integer result -> False
+24 list length diagnostic !! ValueError arguments to CRT_list should be lists of the same length
+power over a number field -> 2*y | Univariate Polynomial Ring in y over Number Field in a with defining polynomial t^2 - 5
+power with a number-field coefficient and nonmonic modulus -> 29/2*y + 7/2*a | Univariate Polynomial Ring in y over Number Field in a with defining polynomial t^2 - 5
+nonmonic integer remainder keeps its degree -> z^512 | Univariate Polynomial Ring in z over Integer Ring
+rational polynomial power denominators -> (11, 2766, 2886)
+large-coefficient power control degrees -> (4, 19)
+finite-field polynomial CRT pair -> 6*p + 1 | Univariate Polynomial Ring in p over Finite Field of size 7
+finite-field polynomial CRT list -> 6*p + 1 | Univariate Polynomial Ring in p over Finite Field of size 7
+finite-field polynomial CRT scalar lifts -> 6*p + 1 | Univariate Polynomial Ring in p over Finite Field of size 7
+zero exponent checks the denominator !! ZeroDivisionError inverse of Mod(2, 4) does not exist
+zero exponent with unit denominator -> 1 | Integer Ring
+zero exponent modulo one -> 0 | Integer Ring
+rational inverse modulo the unit ideal -> 1 | Rational Field
+extension-field inverse modulo the unit ideal -> 1 | Finite Field in u of size 2^2
+inverse modulo a nonmonic polynomial -> -2 | Univariate Polynomial Ring in z over Integer Ring
+inverse of a polynomial unit modulo four -> -2*z + 1 | Univariate Polynomial Ring in z over Integer Ring
+inverse of a polynomial unit modulo eight -> 4*z^2 - 2*z + 3 | Univariate Polynomial Ring in z over Integer Ring
+inverse modulo a nonmonic polynomial with integral lift -> z + 1 | Univariate Polynomial Ring in z over Integer Ring
+polynomial nonunit modulo six !! ArithmeticError element is non-invertible
+integer polynomial xgcd clears denominators -> (2, -1, 1)
+integer polynomial xgcd preserves the common factor -> (2*z, 0, 1)
+integer polynomial xgcd preserves the resultant sign -> (-2, -1, 1)
+integer polynomial xgcd with positive-degree common factor -> (6*z, -3, 2)
+unit modulus keeps tuple solutions -> [(0,)]
+unit modulus yields a residue -> 0 | Ring of integers modulo 1
+integral real congruence coefficient -> [(1,)]
+integral double congruence coefficient -> [(1,)]
+nonintegral real congruence coefficient !! TypeError Attempt to coerce non-integral RealNumber to Integer
+integer polynomial xgcd with common polynomial and content -> (4*z + 4, -2, 1)
+integer polynomial xgcd against a constant -> (9, 0, -3)
+noninvertible modulo a nonmonic polynomial !! ArithmeticError element is non-invertible
+nonintegral double congruence coefficient !! TypeError cannot convert non-integral float to integer
+power over the extension generated by a square root -> (2*y, True)
+integer polynomial xgcd clears only necessary factors -> (2*z, 2, -1)
+integer polynomial CRT with scaled Bezout identity -> 2*z^3 + 4*z | Univariate Polynomial Ring in z over Integer Ring
+integer polynomial CRT list with scaled Bezout identity -> 2*z^3 + 4*z
+integer polynomial CRT rejects incompatible residues !! ValueError no solution to crt problem since gcd(z^3 + 2*z,2*z^3 + 2*z) does not divide 0-z
+finite-field cyclotomic polynomial of a fractional order -> 1 | Univariate Polynomial Ring in p over Finite Field of size 7
+finite-field cyclotomic polynomial -> p^4 + 6*p^2 + 1 | Univariate Polynomial Ring in p over Finite Field of size 7
+finite-field cyclotomic polynomial of order zero !! ArithmeticError n=0 must be positive
+large finite-field cyclotomic polynomial -> 2000
+single congruence -> 3 | Integer Ring
+single rational residue !! TypeError no conversion of this rational to integer
+incompatible later congruence !! ValueError no solution to crt problem since gcd(12,9) does not divide 9-5
+four moduli of either sign -> 863 | Integer Ring
+rational polynomial CRT list -> -q + 1 | Univariate Polynomial Ring in q over Rational Field
+incompatible polynomial congruences !! ValueError no solution to crt problem since gcd(q,q) does not divide q-q + 1
+large integer inverse -> 443480982 | Integer Ring
+finite-field polynomial negative power -> 6*p^2 + 5*p + 5 | Univariate Polynomial Ring in p over Finite Field of size 7
+finite-field polynomial huge exponent -> 4*p^2 + 5*p + 6 | Univariate Polynomial Ring in p over Finite Field of size 7
+finite-field polynomial nonunit !! ArithmeticError element is non-invertible
+rational polynomial negative power -> -1/2*q | Univariate Polynomial Ring in q over Rational Field
+residue power reduces to the modulus -> 4 | Ring of integers modulo 7
+sum over three quotients -> 1 | Ring of integers modulo 2
+coprime quotients do not multiply !! TypeError unsupported operand parent(s) for *: 'Ring of integers modulo 2' and 'Ring of integers modulo 3'
+denominator divisible by the second prime !! ZeroDivisionError inverse of Mod(0, 3) does not exist
+large real congruence coefficient -> [(4,)]
+transcendental congruence !! TypeError self must be a numeric expression
+congruence from an inequality !! ValueError Unable to represent as a polynomial
+native modulus inverse -> 5
+native modulus power -> 6
+native modulus from a length -> 5
+native modulus literal -> (5, 6)
+native moduli from a range -> [5, 3]
+native modulus and a nonunit residue -> 4
+native modulus of a prime-field element -> 4
+native modulus of a prime-subfield element -> 4
+native modulus and a noninvertible lift !! ZeroDivisionError
+native modulus outside the prime subfield !! TypeError
+extension-field constant modulo a variable -> c + 2 | Univariate Polynomial Ring in k over Finite Field in c of size 3^2
+extension-field constant modulo a quadratic -> c + 2 | Univariate Polynomial Ring in k over Finite Field in c of size 3^2
+extension-field constant power -> 2*c | Univariate Polynomial Ring in k over Finite Field in c of size 3^2
+extension-field constant negative power -> c + 2 | Univariate Polynomial Ring in k over Finite Field in c of size 3^2
+prime-field constant modulo a quadratic -> 5 | Finite Field of size 7
+prime-field polynomial constant -> 5 | Univariate Polynomial Ring in p over Finite Field of size 7
+rational constant power !! TypeError
+extension-field polynomial power -> (2*c + 1)*k | Univariate Polynomial Ring in k over Finite Field in c of size 3^2
+method with a modulus over the integers -> 0 | Univariate Polynomial Ring in k over Finite Field in c of size 3^2
+zero exponent modulo a composite unit -> 1 | Univariate Polynomial Ring in p over Finite Field of size 7
+zero exponent modulo zero in the base ring -> 1 | Univariate Polynomial Ring in k over Finite Field in c of size 3^2
+zero exponent modulo minus one -> 1 | Univariate Polynomial Ring in p over Finite Field of size 7
+zero exponent modulo a polynomial one -> 0 | Univariate Polynomial Ring in p over Finite Field of size 7
+zero exponent of a constant -> 1 | Univariate Polynomial Ring in z over Finite Field in b of size 2^3
+real power modulo one -> 0.000000000000000 | Real Field with 53 bits of precision
+real residues -> 7.00000000000000 | Real Field with 53 bits of precision
+transcendental modulus !! TypeError
+transcendental exponent !! TypeError
+transcendental remainder !! TypeError
+algebraic exponent !! TypeError
+constant to integer !! TypeError
+negative real expression to integer !! TypeError
+half as an expression to integer !! TypeError
+integral expressions to integer -> (6, 2)
+polynomial power modulo another ring !! TypeError
+polynomial inverse modulo another variable !! TypeError
+number-field polynomial inverse power modulo a real !! TypeError
+string base !! TypeError
+crt of a fraction and an integer -> 11 | Integer Ring
+crt of an integer and a fraction -> 25 | Integer Ring
+crt of a fraction with a common factor !! ZeroDivisionError inverse of Mod(2, 12) does not exist
+integral xgcd of z + 1 and z^2 + 3 -> (4, -z + 1, 1)
+integral xgcd of z^2 + 3 and z + 1 -> (4, 1, -z + 1)
+integral xgcd of 2*z + 1 and 3*z^3 - z + 5 -> (-41, 12*z^2 - 6*z - 1, -8)
+integral xgcd of -z + 4 and z^3 + z -> (68, z^2 + 4*z + 17, 1)
+integral xgcd of z^3 - 2 and 5*z + 7 -> (593, -125, 25*z^2 - 35*z + 49)
+integral xgcd of z - 3 and -4*z^3 + 1 -> (107, -4*z^2 - 12*z - 36, -1)
+prime-field element modulo the rational zero -> 2 | Finite Field of size 5
+residue modulo a fraction -> 7 | Ring of integers modulo 17
+residue modulo the symbolic one -> 1 | Ring of integers modulo 17
+residue modulo a string -> 4 | Integer Ring
+a residue, an element and a fraction modulo 1.00000000000000 in Real Field with 53 bits of precision -> [1, 1, 1]
+a residue, an element and a fraction modulo 1 in Ring of integers modulo 19 -> [1, 1, 1]
+a residue, an element and a fraction modulo 1 in Finite Field of size 3 -> [1, 1, 1]
+a residue, an element and a fraction modulo 1 in Univariate Polynomial Ring in z over Integer Ring -> [1, 1, 1]
+a residue, an element and a fraction modulo 1 in Algebraic Real Field -> [1, 1, 1]
+units of the integers as polynomials -> [1, -1, -1, 1, 0]
+a residue modulo I -> 5 | Ring of integers modulo 7
+a unit modulo 12, modulo I -> 5 | Ring of integers modulo 12
+an element of GF(9) modulo I -> 2 | Finite Field in c of size 3^2
+a residue modulo 1+I -> 5 | Ring of integers modulo 7
+a unit modulo 12, modulo 1+I -> 5 | Ring of integers modulo 12
+an element of GF(9) modulo 1+I -> 2 | Finite Field in c of size 3^2
+a residue modulo w -> 5 | Ring of integers modulo 7
+a unit modulo 12, modulo w -> 5 | Ring of integers modulo 12
+an element of GF(9) modulo w -> 2 | Finite Field in c of size 3^2
+a residue modulo K5(2) -> 5 | Ring of integers modulo 7
+a unit modulo 12, modulo K5(2) -> 5 | Ring of integers modulo 12
+an element of GF(9) modulo K5(2) -> 2 | Finite Field in c of size 3^2
+a residue modulo a -> 5 | Ring of integers modulo 7
+a unit modulo 12, modulo a -> 5 | Ring of integers modulo 12
+an element of GF(9) modulo a -> 2 | Finite Field in c of size 3^2
+a residue modulo 0 in GF(9) -> 5 | Ring of integers modulo 7
+a unit modulo 12, modulo 0 in GF(9) -> 5 | Ring of integers modulo 12
+an element of GF(9) modulo 0 in GF(9) -> 2 | Finite Field in c of size 3^2
+a residue modulo CC(1+I) -> 5 | Ring of integers modulo 7
+a unit modulo 12, modulo CC(1+I) -> 5 | Ring of integers modulo 12
+an element of GF(9) modulo CC(1+I) -> 2 | Finite Field in c of size 3^2
+a residue modulo CC(2) -> 5 | Ring of integers modulo 7
+a unit modulo 12, modulo CC(2) -> 5 | Ring of integers modulo 12
+an element of GF(9) modulo CC(2) -> 2 | Finite Field in c of size 3^2
+a residue modulo CDF(1+I) -> 5 | Ring of integers modulo 7
+a unit modulo 12, modulo CDF(1+I) -> 5 | Ring of integers modulo 12
+an element of GF(9) modulo CDF(1+I) -> 2 | Finite Field in c of size 3^2
+a residue modulo a matrix -> 5 | Ring of integers modulo 7
+a unit modulo 12, modulo a matrix -> 5 | Ring of integers modulo 12
+an element of GF(9) modulo a matrix -> 2 | Finite Field in c of size 3^2
+a residue modulo a zero matrix -> 5 | Ring of integers modulo 7
+a unit modulo 12, modulo a zero matrix -> 5 | Ring of integers modulo 12
+an element of GF(9) modulo a zero matrix -> 2 | Finite Field in c of size 3^2
+a residue modulo a real matrix -> 5 | Ring of integers modulo 7
+a unit modulo 12, modulo a real matrix -> 5 | Ring of integers modulo 12
+an element of GF(9) modulo a real matrix -> 2 | Finite Field in c of size 3^2
+a residue modulo the ideal (7) -> 5 | Ring of integers modulo 7
+a unit modulo 12, modulo the ideal (7) -> 5 | Ring of integers modulo 12
+an element of GF(9) modulo the ideal (7) -> 2 | Finite Field in c of size 3^2
+a residue modulo float(7) -> 5 | Integer Ring
+a unit modulo 12, modulo float(7) -> 3 | Integer Ring
+an element of GF(9) modulo float(7) -> 4 | Integer Ring
+a residue modulo float(1) -> 0 | Integer Ring
+a unit modulo 12, modulo float(1) -> 0 | Integer Ring
+an element of GF(9) modulo float(1) -> 0 | Integer Ring
+a residue modulo b'7' -> 5 | Integer Ring
+a unit modulo 12, modulo b'7' -> 3 | Integer Ring
+an element of GF(9) modulo b'7' -> 4 | Integer Ring
+powers of an element of Ring of integers modulo 7 modulo QQ['q'](7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Finite Field of size 7 modulo QQ['q'](7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Ring of integers modulo 7 modulo QQ['q'](-7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Finite Field of size 7 modulo QQ['q'](-7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Ring of integers modulo 7 modulo QQ['q'](1) -> [[0, Ring of integers modulo 1], [0, Ring of integers modulo 1], [0, Ring of integers modulo 1], [0, Ring of integers modulo 1]]
+powers of an element of Finite Field of size 7 modulo QQ['q'](1) -> [[0, Ring of integers modulo 1], [0, Ring of integers modulo 1], [0, Ring of integers modulo 1], [0, Ring of integers modulo 1]]
+powers of an element of Ring of integers modulo 7 modulo ZZ['z'](7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Finite Field of size 7 modulo ZZ['z'](7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Ring of integers modulo 7 modulo RR['r'](7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Finite Field of size 7 modulo RR['r'](7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Ring of integers modulo 7 modulo CC['c'](7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Finite Field of size 7 modulo CC['c'](7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Ring of integers modulo 7 modulo K5['n'](7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Finite Field of size 7 modulo K5['n'](7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Ring of integers modulo 7 modulo QQ['q','w'](7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Finite Field of size 7 modulo QQ['q','w'](7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Ring of integers modulo 7 modulo QQ[['t']](7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Finite Field of size 7 modulo QQ[['t']](7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Ring of integers modulo 7 modulo Laurent 7 -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Finite Field of size 7 modulo Laurent 7 -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Ring of integers modulo 7 modulo CC(7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Finite Field of size 7 modulo CC(7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Ring of integers modulo 7 modulo CC(-7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Finite Field of size 7 modulo CC(-7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Ring of integers modulo 7 modulo CC(1) -> [[0, Ring of integers modulo 1], [0, Ring of integers modulo 1], [0, Ring of integers modulo 1], [0, Ring of integers modulo 1]]
+powers of an element of Finite Field of size 7 modulo CC(1) -> [[0, Ring of integers modulo 1], [0, Ring of integers modulo 1], [0, Ring of integers modulo 1], [0, Ring of integers modulo 1]]
+powers of an element of Ring of integers modulo 7 modulo CDF(7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Finite Field of size 7 modulo CDF(7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Ring of integers modulo 7 modulo RIF(7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Finite Field of size 7 modulo RIF(7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Ring of integers modulo 7 modulo K5(7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Finite Field of size 7 modulo K5(7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Ring of integers modulo 7 modulo GF(9)(1) -> [[0, Ring of integers modulo 1], [0, Ring of integers modulo 1], [0, Ring of integers modulo 1], [0, Ring of integers modulo 1]]
+powers of an element of Finite Field of size 7 modulo GF(9)(1) -> [[0, Ring of integers modulo 1], [0, Ring of integers modulo 1], [0, Ring of integers modulo 1], [0, Ring of integers modulo 1]]
+powers of an element of Ring of integers modulo 7 modulo GF(7)['p'](1) -> [[0, Ring of integers modulo 1], [0, Ring of integers modulo 1], [0, Ring of integers modulo 1], [0, Ring of integers modulo 1]]
+powers of an element of Finite Field of size 7 modulo GF(7)['p'](1) -> [[0, Ring of integers modulo 1], [0, Ring of integers modulo 1], [0, Ring of integers modulo 1], [0, Ring of integers modulo 1]]
+powers modulo a divisor -> [[3, Ring of integers modulo 8], [3, Ring of integers modulo 8], [1, Ring of integers modulo 8], [1, Ring of integers modulo 8], [3, Ring of integers modulo 4], [3, Ring of integers modulo 4], [1, Ring of integers modulo 4], [1, Ring of integers modulo 4], [3, Ring of integers modulo 4], [3, Ring of integers modulo 4], [1, Ring of integers modulo 4], [1, Ring of integers modulo 4], [3, Ring of integers modulo 4], [3, Ring of integers modulo 4], [1, Ring of integers modulo 4], [1, Ring of integers modulo 4], [3, Ring of integers modulo 4], [3, Ring of integers modulo 4], [1, Ring of integers modulo 4], [1, Ring of integers modulo 4], [3, Ring of integers modulo 8], [3, Ring of integers modulo 8], [1, Ring of integers modulo 8], [1, Ring of integers modulo 8], [3, Ring of integers modulo 8], [3, Ring of integers modulo 8], [1, Ring of integers modulo 8], [1, Ring of integers modulo 8]]
+powers modulo the lift of an element of GF(9) -> [1, 1]
+power of an element of Ring of integers modulo 7 modulo QQ['q'](5) !! ArithmeticError
+power of an element of Finite Field of size 7 modulo QQ['q'](5) !! ArithmeticError
+power of an element of Ring of integers modulo 7 modulo QQ['q'](14) !! ArithmeticError
+power of an element of Finite Field of size 7 modulo QQ['q'](14) !! ArithmeticError
+power of an element of Ring of integers modulo 7 modulo QQ['q'](7/2) !! TypeError
+power of an element of Finite Field of size 7 modulo QQ['q'](7/2) !! TypeError
+power of an element of Ring of integers modulo 7 modulo CC(7.5) !! TypeError
+power of an element of Finite Field of size 7 modulo CC(7.5) !! TypeError
+power of an element of Ring of integers modulo 7 modulo RR['r'](7.5) !! TypeError
+power of an element of Finite Field of size 7 modulo RR['r'](7.5) !! TypeError
+power of an element of Ring of integers modulo 7 modulo CC(0, 1) !! TypeError
+power of an element of Finite Field of size 7 modulo CC(0, 1) !! TypeError
+power of an element of Ring of integers modulo 7 modulo QQ[['t']]([7, 1]) !! TypeError
+power of an element of Finite Field of size 7 modulo QQ[['t']]([7, 1]) !! TypeError
+power of an element of Ring of integers modulo 7 modulo 1.0*I !! TypeError
+power of an element of Finite Field of size 7 modulo 1.0*I !! TypeError
+power of an element of Ring of integers modulo 7 modulo GF(9)(2) !! ArithmeticError
+power of an element of Finite Field of size 7 modulo GF(9)(2) !! ArithmeticError
+power of an element of Ring of integers modulo 7 modulo GF(7)['p'](3) !! ArithmeticError
+power of an element of Finite Field of size 7 modulo GF(7)['p'](3) !! ArithmeticError
+inverses modulo 1.0*I -> [[5, Ring of integers modulo 7], [3, Ring of integers modulo 8], [5, Ring of integers modulo 9], [2, Finite Field in c of size 3^2]]
+inverses modulo 1.0 + I -> [[5, Ring of integers modulo 7], [3, Ring of integers modulo 8], [5, Ring of integers modulo 9], [2, Finite Field in c of size 3^2]]
+inverses modulo 2.0*I -> [[5, Ring of integers modulo 7], [3, Ring of integers modulo 8], [5, Ring of integers modulo 9], [2, Finite Field in c of size 3^2]]
+inverses modulo the continued fraction of 7 -> [[5, Ring of integers modulo 7], [3, Ring of integers modulo 8], [5, Ring of integers modulo 9], [2, Finite Field in c of size 3^2]]
+inverses modulo the continued fraction of 1 -> [[1, Ring of integers modulo 7], [1, Ring of integers modulo 8], [1, Ring of integers modulo 9], [1, Finite Field in c of size 3^2]]
+inverses modulo the continued fraction of 0 -> [[5, Ring of integers modulo 7], [3, Ring of integers modulo 8], [5, Ring of integers modulo 9], [2, Finite Field in c of size 3^2]]
+an inverse modulo the continued fraction of 7/2 -> [[6, Ring of integers modulo 7], [4, Ring of integers modulo 15], [5, Ring of integers modulo 12], [c + 2, Finite Field in c of size 3^2]]
+an inverse of 1 in Ring of integers modulo 7 modulo the continued fraction of 7/2 -> [1]
+an inverse of 3 in Ring of integers modulo 7 modulo the continued fraction of 7/2 !! ValueError
+an inverse of 1 in Finite Field of size 7 modulo the continued fraction of 7/2 -> [1]
+an inverse of 2 in Finite Field in c of size 3^2 modulo the continued fraction of 7/2 !! ValueError
+an inverse modulo the continued fraction of 5/3 -> [[6, Ring of integers modulo 7], [4, Ring of integers modulo 15], [5, Ring of integers modulo 12], [c + 2, Finite Field in c of size 3^2]]
+an inverse of 1 in Ring of integers modulo 7 modulo the continued fraction of 5/3 !! ValueError
+an inverse of 3 in Ring of integers modulo 7 modulo the continued fraction of 5/3 -> [5]
+an inverse of 1 in Finite Field of size 7 modulo the continued fraction of 5/3 !! ValueError
+an inverse of 2 in Finite Field in c of size 3^2 modulo the continued fraction of 5/3 !! ValueError
+an inverse modulo the continued fraction of -7/2 -> [[6, Ring of integers modulo 7], [4, Ring of integers modulo 15], [5, Ring of integers modulo 12], [c + 2, Finite Field in c of size 3^2]]
+an inverse of 1 in Ring of integers modulo 7 modulo the continued fraction of -7/2 -> [1]
+an inverse of 3 in Ring of integers modulo 7 modulo the continued fraction of -7/2 !! ValueError
+an inverse of 1 in Finite Field of size 7 modulo the continued fraction of -7/2 -> [1]
+an inverse of 2 in Finite Field in c of size 3^2 modulo the continued fraction of -7/2 !! ValueError
+an inverse modulo the continued fraction of 1/2 -> [[6, Ring of integers modulo 7], [4, Ring of integers modulo 15], [5, Ring of integers modulo 12], [c + 2, Finite Field in c of size 3^2]]
+an inverse of 1 in Ring of integers modulo 7 modulo the continued fraction of 1/2 -> [1]
+an inverse of 3 in Ring of integers modulo 7 modulo the continued fraction of 1/2 -> [5]
+an inverse of 1 in Finite Field of size 7 modulo the continued fraction of 1/2 -> [1]
+an inverse of 2 in Finite Field in c of size 3^2 modulo the continued fraction of 1/2 !! ValueError
+an inverse of 1 modulo None -> [1, Integer Ring]
+an inverse of 1 modulo None -> [1, Integer Ring]
+an inverse of 6 modulo None !! ZeroDivisionError
+an inverse of 3 modulo None !! ZeroDivisionError
+an inverse of 3 modulo AA(7) !! TypeError
+an inverse of 4.0 modulo AA(7) !! TypeError
+an inverse of 3 modulo RDF(7) !! TypeError
+an inverse of 4.0 modulo RDF(7) !! TypeError
+an inverse of 3 modulo SR(7) !! TypeError
+an inverse of 4.0 modulo SR(7) !! TypeError
+power_mod of 3.00000000000000, exponent 0, modulo q -> 1.00000000000000
+power_mod of 3.00000000000000, exponent 1, modulo q -> 3.00000000000000
+power_mod of 3.00000000000000, exponent 2, modulo q -> 9.00000000000000
+power_mod of 3.00000000000000, exponent -1, modulo q -> 0.333333333333333
+power_mod of 3.00000000000000, exponent 0, modulo r -> 1.00000000000000
+power_mod of 3.00000000000000, exponent 1, modulo r -> 3.00000000000000
+power_mod of 3.00000000000000, exponent 2, modulo r -> 9.00000000000000
+power_mod of 3.00000000000000, exponent -1, modulo r -> 0.333333333333333
+power_mod of 3.00000000000000, exponent 0, modulo QQ['q'](7) -> 1.00000000000000
+power_mod of 3.00000000000000, exponent 1, modulo QQ['q'](7) -> 0
+power_mod of 3.00000000000000, exponent 2, modulo QQ['q'](7) -> 0
+power_mod of 3.00000000000000, exponent -1, modulo QQ['q'](7) !! ArithmeticError
+power_mod of 3.00000000000000, exponent 0, modulo RR['r'](7/2) -> 1.00000000000000
+power_mod of 3.00000000000000, exponent 1, modulo RR['r'](7/2) -> 0
+power_mod of 3.00000000000000, exponent 2, modulo RR['r'](7/2) -> 0
+power_mod of 3.00000000000000, exponent -1, modulo RR['r'](7/2) !! ArithmeticError
+power_mod of 3.00000000000000, exponent 0, modulo QQ['q'](1) -> 0
+power_mod of 3.00000000000000, exponent 1, modulo QQ['q'](1) -> 0
+power_mod of 3.00000000000000, exponent 2, modulo QQ['q'](1) -> 0
+power_mod of 3.00000000000000, exponent -1, modulo QQ['q'](1) -> 0
+power_mod of 3.00000000000000, exponent 0, modulo AA(7) -> 1.00000000000000
+power_mod of 3.00000000000000, exponent 1, modulo AA(7) -> 3.00000000000000
+power_mod of 3.00000000000000, exponent 2, modulo AA(7) -> 2.00000000000000
+power_mod of 3.00000000000000, exponent 0, modulo QuadraticField(2)(7) -> 1.00000000000000
+power_mod of 3.00000000000000, exponent 1, modulo QuadraticField(2)(7) -> 3.00000000000000
+power_mod of 3.00000000000000, exponent 2, modulo QuadraticField(2)(7) -> 2.00000000000000
+power_mod of 3.00000000000000, exponent 0, modulo RR(1) -> 0.000000000000000
+power_mod of 3.00000000000000, exponent 1, modulo RR(1) -> 0.000000000000000
+power_mod of 3.00000000000000, exponent 2, modulo RR(1) -> 0.000000000000000
+power_mod of 3.00000000000000, exponent 0, modulo 7 -> 1.00000000000000
+power_mod of 3.00000000000000, exponent 1, modulo 7 -> 3.00000000000000
+power_mod of 3.00000000000000, exponent 2, modulo 7 -> 2.00000000000000
+power_mod of -2.50000000000000, exponent 0, modulo q -> 1.00000000000000
+power_mod of -2.50000000000000, exponent 1, modulo q -> -2.50000000000000
+power_mod of -2.50000000000000, exponent 2, modulo q -> 6.25000000000000
+power_mod of -2.50000000000000, exponent -1, modulo q -> -0.400000000000000
+power_mod of -2.50000000000000, exponent 0, modulo r -> 1.00000000000000
+power_mod of -2.50000000000000, exponent 1, modulo r -> -2.50000000000000
+power_mod of -2.50000000000000, exponent 2, modulo r -> 6.25000000000000
+power_mod of -2.50000000000000, exponent -1, modulo r -> -0.400000000000000
+power_mod of -2.50000000000000, exponent 0, modulo QQ['q'](7) -> 1.00000000000000
+power_mod of -2.50000000000000, exponent 1, modulo QQ['q'](7) -> 0
+power_mod of -2.50000000000000, exponent 2, modulo QQ['q'](7) -> 0
+power_mod of -2.50000000000000, exponent -1, modulo QQ['q'](7) !! ArithmeticError
+power_mod of -2.50000000000000, exponent 0, modulo RR['r'](7/2) -> 1.00000000000000
+power_mod of -2.50000000000000, exponent 1, modulo RR['r'](7/2) -> 0
+power_mod of -2.50000000000000, exponent 2, modulo RR['r'](7/2) -> 0
+power_mod of -2.50000000000000, exponent -1, modulo RR['r'](7/2) !! ArithmeticError
+power_mod of -2.50000000000000, exponent 0, modulo QQ['q'](1) -> 0
+power_mod of -2.50000000000000, exponent 1, modulo QQ['q'](1) -> 0
+power_mod of -2.50000000000000, exponent 2, modulo QQ['q'](1) -> 0
+power_mod of -2.50000000000000, exponent -1, modulo QQ['q'](1) -> 0
+power_mod of -2.50000000000000, exponent 0, modulo AA(7) -> 1.00000000000000
+power_mod of -2.50000000000000, exponent 1, modulo AA(7) -> -2.50000000000000
+power_mod of -2.50000000000000, exponent 2, modulo AA(7) -> -0.750000000000000
+power_mod of -2.50000000000000, exponent 0, modulo QuadraticField(2)(7) -> 1.00000000000000
+power_mod of -2.50000000000000, exponent 1, modulo QuadraticField(2)(7) -> -2.50000000000000
+power_mod of -2.50000000000000, exponent 2, modulo QuadraticField(2)(7) -> -0.750000000000000
+power_mod of -2.50000000000000, exponent 0, modulo RR(1) -> 0.000000000000000
+power_mod of -2.50000000000000, exponent 1, modulo RR(1) -> 0.000000000000000
+power_mod of -2.50000000000000, exponent 2, modulo RR(1) -> 0.000000000000000
+power_mod of -2.50000000000000, exponent 0, modulo 7 -> 1.00000000000000
+power_mod of -2.50000000000000, exponent 1, modulo 7 -> -2.50000000000000
+power_mod of -2.50000000000000, exponent 2, modulo 7 -> -0.750000000000000
+power_mod of 3.0, exponent 0, modulo q -> 1.0
+power_mod of 3.0, exponent 1, modulo q -> 3.0
+power_mod of 3.0, exponent 2, modulo q -> 9.0
+power_mod of 3.0, exponent -1, modulo q -> 0.3333333333333333
+power_mod of 3.0, exponent 0, modulo r -> 1.00000000000000
+power_mod of 3.0, exponent 1, modulo r -> 3.00000000000000
+power_mod of 3.0, exponent 2, modulo r -> 9.00000000000000
+power_mod of 3.0, exponent -1, modulo r -> 0.333333333333333
+power_mod of 3.0, exponent 0, modulo QQ['q'](7) -> 1.0
+power_mod of 3.0, exponent 1, modulo QQ['q'](7) -> 0
+power_mod of 3.0, exponent 2, modulo QQ['q'](7) -> 0
+power_mod of 3.0, exponent -1, modulo QQ['q'](7) !! ArithmeticError
+power_mod of 3.0, exponent 0, modulo RR['r'](7/2) -> 1.00000000000000
+power_mod of 3.0, exponent 1, modulo RR['r'](7/2) -> 0
+power_mod of 3.0, exponent 2, modulo RR['r'](7/2) -> 0
+power_mod of 3.0, exponent -1, modulo RR['r'](7/2) !! ArithmeticError
+power_mod of 3.0, exponent 0, modulo QQ['q'](1) -> 0
+power_mod of 3.0, exponent 1, modulo QQ['q'](1) -> 0
+power_mod of 3.0, exponent 2, modulo QQ['q'](1) -> 0
+power_mod of 3.0, exponent -1, modulo QQ['q'](1) -> 0
+power_mod of 3.0, exponent 0, modulo AA(7) !! TypeError
+power_mod of 3.0, exponent 1, modulo AA(7) !! TypeError
+power_mod of 3.0, exponent 2, modulo AA(7) !! TypeError
+power_mod of 3.0, exponent 0, modulo QuadraticField(2)(7) !! TypeError
+power_mod of 3.0, exponent 1, modulo QuadraticField(2)(7) !! TypeError
+power_mod of 3.0, exponent 2, modulo QuadraticField(2)(7) !! TypeError
+power_mod of 3.0, exponent 0, modulo RR(1) !! TypeError
+power_mod of 3.0, exponent 1, modulo RR(1) !! TypeError
+power_mod of 3.0, exponent 2, modulo RR(1) !! TypeError
+power_mod of 3.0, exponent 0, modulo 7 !! TypeError
+power_mod of 3.0, exponent 1, modulo 7 !! TypeError
+power_mod of 3.0, exponent 2, modulo 7 !! TypeError
+power_mod of 3.00000000000000, exponent 0, modulo q -> 1.00000000000000
+power_mod of 3.00000000000000, exponent 1, modulo q -> 3.00000000000000
+power_mod of 3.00000000000000, exponent 2, modulo q -> 9.00000000000000
+power_mod of 3.00000000000000, exponent -1, modulo q -> 0.333333333333333
+power_mod of 3.00000000000000, exponent 0, modulo r -> 1.00000000000000
+power_mod of 3.00000000000000, exponent 1, modulo r -> 3.00000000000000
+power_mod of 3.00000000000000, exponent 2, modulo r -> 9.00000000000000
+power_mod of 3.00000000000000, exponent -1, modulo r -> 0.333333333333333
+power_mod of 3.00000000000000, exponent 0, modulo QQ['q'](7) -> 1.00000000000000
+power_mod of 3.00000000000000, exponent 1, modulo QQ['q'](7) -> 0
+power_mod of 3.00000000000000, exponent 2, modulo QQ['q'](7) -> 0
+power_mod of 3.00000000000000, exponent -1, modulo QQ['q'](7) !! ArithmeticError
+power_mod of 3.00000000000000, exponent 0, modulo RR['r'](7/2) -> 1.00000000000000
+power_mod of 3.00000000000000, exponent 1, modulo RR['r'](7/2) -> 0
+power_mod of 3.00000000000000, exponent 2, modulo RR['r'](7/2) -> 0
+power_mod of 3.00000000000000, exponent -1, modulo RR['r'](7/2) !! ArithmeticError
+power_mod of 3.00000000000000, exponent 0, modulo QQ['q'](1) -> 0
+power_mod of 3.00000000000000, exponent 1, modulo QQ['q'](1) -> 0
+power_mod of 3.00000000000000, exponent 2, modulo QQ['q'](1) -> 0
+power_mod of 3.00000000000000, exponent -1, modulo QQ['q'](1) -> 0
+power_mod of 3.00000000000000, exponent 0, modulo AA(7) !! TypeError
+power_mod of 3.00000000000000, exponent 1, modulo AA(7) !! TypeError
+power_mod of 3.00000000000000, exponent 2, modulo AA(7) !! TypeError
+power_mod of 3.00000000000000, exponent 0, modulo QuadraticField(2)(7) !! TypeError
+power_mod of 3.00000000000000, exponent 1, modulo QuadraticField(2)(7) !! TypeError
+power_mod of 3.00000000000000, exponent 2, modulo QuadraticField(2)(7) !! TypeError
+power_mod of 3.00000000000000, exponent 0, modulo RR(1) !! TypeError
+power_mod of 3.00000000000000, exponent 1, modulo RR(1) !! TypeError
+power_mod of 3.00000000000000, exponent 2, modulo RR(1) !! TypeError
+power_mod of 3.00000000000000, exponent 0, modulo 7 !! TypeError
+power_mod of 3.00000000000000, exponent 1, modulo 7 !! TypeError
+power_mod of 3.00000000000000, exponent 2, modulo 7 !! TypeError
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 0, modulo q -> 1.00000000000000
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 1, modulo q -> 1.00000000000000 + 2.00000000000000*I
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 2, modulo q -> -3.00000000000000 + 4.00000000000000*I
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent -1, modulo q -> 0.200000000000000 - 0.400000000000000*I
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 0, modulo r -> 1.00000000000000
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 1, modulo r -> 1.00000000000000 + 2.00000000000000*I
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 2, modulo r -> -3.00000000000000 + 4.00000000000000*I
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent -1, modulo r -> 0.200000000000000 - 0.400000000000000*I
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 0, modulo QQ['q'](7) -> 1.00000000000000
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 1, modulo QQ['q'](7) -> 0
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 2, modulo QQ['q'](7) -> 0
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent -1, modulo QQ['q'](7) !! ArithmeticError
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 0, modulo RR['r'](7/2) -> 1.00000000000000
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 1, modulo RR['r'](7/2) -> 0
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 2, modulo RR['r'](7/2) -> 0
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent -1, modulo RR['r'](7/2) !! ArithmeticError
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 0, modulo QQ['q'](1) -> 0
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 1, modulo QQ['q'](1) -> 0
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 2, modulo QQ['q'](1) -> 0
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent -1, modulo QQ['q'](1) -> 0
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 0, modulo AA(7) !! TypeError
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 1, modulo AA(7) !! TypeError
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 2, modulo AA(7) !! TypeError
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 0, modulo QuadraticField(2)(7) !! TypeError
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 1, modulo QuadraticField(2)(7) !! TypeError
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 2, modulo QuadraticField(2)(7) !! TypeError
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 0, modulo RR(1) !! TypeError
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 1, modulo RR(1) !! TypeError
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 2, modulo RR(1) !! TypeError
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 0, modulo 7 !! TypeError
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 1, modulo 7 !! TypeError
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 2, modulo 7 !! TypeError
+power_mod of 3.0000000000000000000000000000, exponent 0, modulo q -> 1.0000000000000000000000000000
+power_mod of 3.0000000000000000000000000000, exponent 1, modulo q -> 3.0000000000000000000000000000
+power_mod of 3.0000000000000000000000000000, exponent 2, modulo q -> 9.0000000000000000000000000000
+power_mod of 3.0000000000000000000000000000, exponent -1, modulo q -> 0.33333333333333333333333333333
+power_mod of 3.0000000000000000000000000000, exponent 0, modulo r -> 1.00000000000000
+power_mod of 3.0000000000000000000000000000, exponent 1, modulo r -> 3.00000000000000
+power_mod of 3.0000000000000000000000000000, exponent 2, modulo r -> 9.00000000000000
+power_mod of 3.0000000000000000000000000000, exponent -1, modulo r -> 0.333333333333333
+power_mod of 3.0000000000000000000000000000, exponent 0, modulo QQ['q'](7) -> 1.0000000000000000000000000000
+power_mod of 3.0000000000000000000000000000, exponent 1, modulo QQ['q'](7) -> 0
+power_mod of 3.0000000000000000000000000000, exponent 2, modulo QQ['q'](7) -> 0
+power_mod of 3.0000000000000000000000000000, exponent -1, modulo QQ['q'](7) !! ArithmeticError
+power_mod of 3.0000000000000000000000000000, exponent 0, modulo RR['r'](7/2) -> 1.00000000000000
+power_mod of 3.0000000000000000000000000000, exponent 1, modulo RR['r'](7/2) -> 0
+power_mod of 3.0000000000000000000000000000, exponent 2, modulo RR['r'](7/2) -> 0
+power_mod of 3.0000000000000000000000000000, exponent -1, modulo RR['r'](7/2) !! ArithmeticError
+power_mod of 3.0000000000000000000000000000, exponent 0, modulo QQ['q'](1) -> 0
+power_mod of 3.0000000000000000000000000000, exponent 1, modulo QQ['q'](1) -> 0
+power_mod of 3.0000000000000000000000000000, exponent 2, modulo QQ['q'](1) -> 0
+power_mod of 3.0000000000000000000000000000, exponent -1, modulo QQ['q'](1) -> 0
+power_mod of 3.0000000000000000000000000000, exponent 0, modulo AA(7) -> 1.0000000000000000000000000000
+power_mod of 3.0000000000000000000000000000, exponent 1, modulo AA(7) -> 3.0000000000000000000000000000
+power_mod of 3.0000000000000000000000000000, exponent 2, modulo AA(7) -> 2.0000000000000000000000000000
+power_mod of 3.0000000000000000000000000000, exponent 0, modulo QuadraticField(2)(7) -> 1.0000000000000000000000000000
+power_mod of 3.0000000000000000000000000000, exponent 1, modulo QuadraticField(2)(7) -> 3.0000000000000000000000000000
+power_mod of 3.0000000000000000000000000000, exponent 2, modulo QuadraticField(2)(7) -> 2.0000000000000000000000000000
+power_mod of 3.0000000000000000000000000000, exponent 0, modulo RR(1) -> 0.000000000000000
+power_mod of 3.0000000000000000000000000000, exponent 1, modulo RR(1) -> 0.000000000000000
+power_mod of 3.0000000000000000000000000000, exponent 2, modulo RR(1) -> 0.000000000000000
+power_mod of 3.0000000000000000000000000000, exponent 0, modulo 7 -> 1.0000000000000000000000000000
+power_mod of 3.0000000000000000000000000000, exponent 1, modulo 7 -> 3.0000000000000000000000000000
+power_mod of 3.0000000000000000000000000000, exponent 2, modulo 7 -> 2.0000000000000000000000000000
+power_mod of 0.000000000000000, exponent 0, modulo q -> 1.00000000000000
+power_mod of 0.000000000000000, exponent 1, modulo q -> 0
+power_mod of 0.000000000000000, exponent 2, modulo q -> 0
+power_mod of 0.000000000000000, exponent -1, modulo q !! ValueError
+power_mod of 0.000000000000000, exponent 0, modulo r -> 1.00000000000000
+power_mod of 0.000000000000000, exponent 1, modulo r -> 0
+power_mod of 0.000000000000000, exponent 2, modulo r -> 0
+power_mod of 0.000000000000000, exponent -1, modulo r !! ValueError
+power_mod of 0.000000000000000, exponent 0, modulo QQ['q'](7) -> 1.00000000000000
+power_mod of 0.000000000000000, exponent 1, modulo QQ['q'](7) -> 0
+power_mod of 0.000000000000000, exponent 2, modulo QQ['q'](7) -> 0
+power_mod of 0.000000000000000, exponent -1, modulo QQ['q'](7) !! ArithmeticError
+power_mod of 0.000000000000000, exponent 0, modulo RR['r'](7/2) -> 1.00000000000000
+power_mod of 0.000000000000000, exponent 1, modulo RR['r'](7/2) -> 0
+power_mod of 0.000000000000000, exponent 2, modulo RR['r'](7/2) -> 0
+power_mod of 0.000000000000000, exponent -1, modulo RR['r'](7/2) !! ArithmeticError
+power_mod of 0.000000000000000, exponent 0, modulo QQ['q'](1) -> 0
+power_mod of 0.000000000000000, exponent 1, modulo QQ['q'](1) -> 0
+power_mod of 0.000000000000000, exponent 2, modulo QQ['q'](1) -> 0
+power_mod of 0.000000000000000, exponent -1, modulo QQ['q'](1) -> 0
+power_mod of 0.000000000000000, exponent 0, modulo AA(7) -> 1.00000000000000
+power_mod of 0.000000000000000, exponent 1, modulo AA(7) -> 0.000000000000000
+power_mod of 0.000000000000000, exponent 2, modulo AA(7) -> 0.000000000000000
+power_mod of 0.000000000000000, exponent 0, modulo QuadraticField(2)(7) -> 1.00000000000000
+power_mod of 0.000000000000000, exponent 1, modulo QuadraticField(2)(7) -> 0.000000000000000
+power_mod of 0.000000000000000, exponent 2, modulo QuadraticField(2)(7) -> 0.000000000000000
+power_mod of 0.000000000000000, exponent 0, modulo RR(1) -> 0.000000000000000
+power_mod of 0.000000000000000, exponent 1, modulo RR(1) -> 0.000000000000000
+power_mod of 0.000000000000000, exponent 2, modulo RR(1) -> 0.000000000000000
+power_mod of 0.000000000000000, exponent 0, modulo 7 -> 1.00000000000000
+power_mod of 0.000000000000000, exponent 1, modulo 7 -> 0.000000000000000
+power_mod of 0.000000000000000, exponent 2, modulo 7 -> 0.000000000000000
+powers of 3 + O(7^20) in 7-adic Ring with capped relative precision 20 modulo 7 -> [1 + O(7^20), 3 + O(7^20), 5 + O(7^20)]
+powers of 3 + O(7^20) in 7-adic Ring with capped relative precision 20 modulo 1 -> [0, 0, 0]
+powers of 3 + O(7^20) in 7-adic Ring with capped relative precision 20 modulo -7 -> [1 + O(7^20), 3 + O(7^20), 5 + O(7^20)]
+powers of 3 + O(7^20) in 7-adic Ring with capped relative precision 20 modulo 49 -> [1 + O(7^20), 3 + O(7^20), 5 + 6*7 + O(7^20)]
+powers of 3 + O(7^20) in 7-adic Ring with capped relative precision 20 modulo 7/1 -> [1 + O(7^20), 3 + O(7^20), 5 + O(7^20)]
+powers of 3 + O(7^20) in 7-adic Ring with capped relative precision 20 modulo 1/1 -> [0, 0, 0]
+powers of 3 + O(7^20) in 7-adic Ring with capped relative precision 20 modulo Zp(7)(7) -> [1 + O(7^20), 3 + O(7^20), 5 + O(7^20)]
+powers of 3 + O(7^20) in 7-adic Ring with capped relative precision 20 modulo Qp(5)(7) !! TypeError
+powers of 7 + O(7^21) in 7-adic Ring with capped relative precision 20 modulo 7 -> [1 + O(7^20), 0, 0]
+powers of 7 + O(7^21) in 7-adic Ring with capped relative precision 20 modulo 1 -> [0, 0, 0]
+powers of 7 + O(7^21) in 7-adic Ring with capped relative precision 20 modulo -7 -> [1 + O(7^20), 0, 0]
+powers of 7 + O(7^21) in 7-adic Ring with capped relative precision 20 modulo 49 -> [1 + O(7^20), 7 + O(7^21), 0]
+powers of 7 + O(7^21) in 7-adic Ring with capped relative precision 20 modulo 7/1 -> [1 + O(7^20), 0, 0]
+powers of 7 + O(7^21) in 7-adic Ring with capped relative precision 20 modulo 1/1 -> [0, 0, 0]
+powers of 7 + O(7^21) in 7-adic Ring with capped relative precision 20 modulo Zp(7)(7) -> [1 + O(7^20), 0, 0]
+powers of 7 + O(7^21) in 7-adic Ring with capped relative precision 20 modulo Qp(5)(7) !! TypeError
+powers of 2 + O(5^20) in 5-adic Ring with capped relative precision 20 modulo 7 -> [1 + O(5^20), 0, 0]
+powers of 2 + O(5^20) in 5-adic Ring with capped relative precision 20 modulo 1 -> [0, 0, 0]
+powers of 2 + O(5^20) in 5-adic Ring with capped relative precision 20 modulo -7 -> [1 + O(5^20), 0, 0]
+powers of 2 + O(5^20) in 5-adic Ring with capped relative precision 20 modulo 49 -> [1 + O(5^20), 0, 0]
+powers of 2 + O(5^20) in 5-adic Ring with capped relative precision 20 modulo 7/1 -> [1 + O(5^20), 0, 0]
+powers of 2 + O(5^20) in 5-adic Ring with capped relative precision 20 modulo 1/1 -> [0, 0, 0]
+powers of 2 + O(5^20) in 5-adic Ring with capped relative precision 20 modulo Zp(7)(7) !! TypeError
+powers of 2 + O(5^20) in 5-adic Ring with capped relative precision 20 modulo Qp(5)(7) -> [1 + O(5^20), 0, 0]
+powers of 3 + O(5^20) in 5-adic Field with capped relative precision 20 modulo 7 -> [1 + O(5^20), 0, 0]
+powers of 3 + O(5^20) in 5-adic Field with capped relative precision 20 modulo 1 -> [0, 0, 0]
+powers of 3 + O(5^20) in 5-adic Field with capped relative precision 20 modulo -7 -> [1 + O(5^20), 0, 0]
+powers of 3 + O(5^20) in 5-adic Field with capped relative precision 20 modulo 49 -> [1 + O(5^20), 0, 0]
+powers of 3 + O(5^20) in 5-adic Field with capped relative precision 20 modulo 7/1 -> [1 + O(5^20), 0, 0]
+powers of 3 + O(5^20) in 5-adic Field with capped relative precision 20 modulo 1/1 -> [0, 0, 0]
+powers of 3 + O(5^20) in 5-adic Field with capped relative precision 20 modulo Zp(7)(7) !! TypeError
+powers of 3 + O(5^20) in 5-adic Field with capped relative precision 20 modulo Qp(5)(7) -> [1 + O(5^20), 0, 0]
+powers of 5^-1 + O(5^19) in 5-adic Field with capped relative precision 20 modulo 7 -> [1 + O(5^20), 5^-1 + O(5^19), 5^-5 + O(5^15)]
+powers of 5^-1 + O(5^19) in 5-adic Field with capped relative precision 20 modulo 1 -> [0, 0, 0]
+powers of 5^-1 + O(5^19) in 5-adic Field with capped relative precision 20 modulo -7 -> [1 + O(5^20), 5^-1 + O(5^19), 5^-5 + O(5^15)]
+powers of 5^-1 + O(5^19) in 5-adic Field with capped relative precision 20 modulo 49 -> [1 + O(5^20), 5^-1 + O(5^19), 5^-5 + O(5^15)]
+powers of 5^-1 + O(5^19) in 5-adic Field with capped relative precision 20 modulo 7/1 -> [1 + O(5^20), 5^-1 + O(5^19), 5^-5 + O(5^15)]
+powers of 5^-1 + O(5^19) in 5-adic Field with capped relative precision 20 modulo 1/1 -> [0, 0, 0]
+powers of 5^-1 + O(5^19) in 5-adic Field with capped relative precision 20 modulo Zp(7)(7) !! TypeError
+powers of 5^-1 + O(5^19) in 5-adic Field with capped relative precision 20 modulo Qp(5)(7) -> [1 + O(5^20), 5^-1 + O(5^19), 5^-5 + O(5^15)]
+the inverse of 3 + O(7^20) in 7-adic Ring with capped relative precision 20 modulo 7 !! TypeError
+the inverse of 3 + O(7^20) in 7-adic Ring with capped relative precision 20 modulo 1 -> 1 + O(7^20)
+the inverse of 3 + O(7^20) in 7-adic Ring with capped relative precision 20 modulo 7/1 -> 5 + 4*7 + 4*7^2 + 4*7^3 + 4*7^4 + 4*7^5 + 4*7^6 + 4*7^7 + 4*7^8 + 4*7^9 + 4*7^10 + 4*7^11 + 4*7^12 + 4*7^13 + 4*7^14 + 4*7^15 + 4*7^16 + 4*7^17 + 4*7^18 + 4*7^19 + O(7^20)
+the inverse of 3 + O(7^20) in 7-adic Ring with capped relative precision 20 modulo 7/2 -> 5 + 4*7 + 4*7^2 + 4*7^3 + 4*7^4 + 4*7^5 + 4*7^6 + 4*7^7 + 4*7^8 + 4*7^9 + 4*7^10 + 4*7^11 + 4*7^12 + 4*7^13 + 4*7^14 + 4*7^15 + 4*7^16 + 4*7^17 + 4*7^18 + 4*7^19 + O(7^20)
+the inverse of 3 + O(7^20) in 7-adic Ring with capped relative precision 20 modulo I -> 5 + 4*7 + 4*7^2 + 4*7^3 + 4*7^4 + 4*7^5 + 4*7^6 + 4*7^7 + 4*7^8 + 4*7^9 + 4*7^10 + 4*7^11 + 4*7^12 + 4*7^13 + 4*7^14 + 4*7^15 + 4*7^16 + 4*7^17 + 4*7^18 + 4*7^19 + O(7^20)
+the inverse of 3 in Algebraic Field modulo 7 !! TypeError
+the inverse of 3 in Algebraic Field modulo 1 -> 1
+the inverse of 3 in Algebraic Field modulo 7/1 -> 1/3
+the inverse of 3 in Algebraic Field modulo 7/2 -> 1/3
+the inverse of 3 in Algebraic Field modulo I -> 1/3
+the inverse of 4.0 in Real Double Field modulo 7 !! TypeError
+the inverse of 4.0 in Real Double Field modulo 1 -> 1.0
+the inverse of 4.0 in Real Double Field modulo 7/1 -> 0.25
+the inverse of 4.0 in Real Double Field modulo 7/2 -> 0.25
+the inverse of 4.0 in Real Double Field modulo I -> 0.25
+the inverse of 4.00000000000000 in Complex Field with 53 bits of precision modulo 7 !! TypeError
+the inverse of 4.00000000000000 in Complex Field with 53 bits of precision modulo 1 -> 1.00000000000000
+the inverse of 4.00000000000000 in Complex Field with 53 bits of precision modulo 7/1 -> 0.250000000000000
+the inverse of 4.00000000000000 in Complex Field with 53 bits of precision modulo 7/2 -> 0.250000000000000
+the inverse of 4.00000000000000 in Complex Field with 53 bits of precision modulo I -> 0.250000000000000
+powers of integers and fractions modulo 7 + O(7^21) in 7-adic Ring with capped relative precision 20 -> [1 + O(7^20), 3 + O(7^20), 2 + O(7^20)]
+a negative power of 3.0 modulo 7 + O(7^21) in 7-adic Ring with capped relative precision 20 !! TypeError
+powers of integers and fractions modulo 2 + 5 + O(5^20) in 5-adic Field with capped relative precision 20 -> [1 + O(5^20), 0, 0]
+a negative power of 3.0 modulo 2 + 5 + O(5^20) in 5-adic Field with capped relative precision 20 !! TypeError
+powers of integers and fractions modulo 7 in Algebraic Real Field !! TypeError
+a negative power of 3.0 modulo 7 in Algebraic Real Field !! TypeError
+powers of integers and fractions modulo 7 in Algebraic Field !! TypeError
+a negative power of 3.0 modulo 7 in Algebraic Field !! TypeError

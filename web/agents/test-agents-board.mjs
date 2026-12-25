@@ -7,7 +7,7 @@
 // words typed stay over a redraw, another thread and a reload; an agent's markup makes no element of its own; Back, a file
 // or a chat leaves the board; a phone's list and thread; a sign-out leaves nothing of it.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-board.mjs
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -25,6 +25,17 @@ const ok = (id, cond, msg, detail) => {
   if (!cond) fails++;
   console.log(`${cond ? "ok  " : "FAIL"} ${id}: ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 600) : ""}`);
 };
+
+// (run again with an empty home of its own, removed after: the hosts look in ~/.claude and ~/.codex, and keep files in
+//  ~/.sagebrush-host-private, which are otherwise those of the person running this. A new process, as Bun's homedir() is
+//  what HOME was when it started)
+if (!process.env.SB_BOARD_TEST_HOME) {
+  const own = mkdtempSync(join(tmpdir(), "sb-agents-boardown-")), env = { ...process.env, HOME: own, SB_BOARD_TEST_HOME: own };
+  delete env.CLAUDE_CONFIG_DIR; delete env.CODEX_HOME;
+  const run = spawnSync(process.execPath, process.argv.slice(1), { stdio: "inherit", env });
+  if (process.env.KEEP !== "1") rmSync(own, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  process.exit(run.status ?? 1);
+}
 
 let server;
 const port = await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
@@ -146,7 +157,7 @@ try {
   // ---- the list
   await click("#side-board");
   ok("B-open", await has(LIST, /Which sign convention/, 10000) && await seen(`new URLSearchParams(location.search).has("board")`), "Board opens the list, and the address says so", await text("#board-page"));
-  const l1 = await text(LIST);
+  await has(LIST, /Slow tests now run at night only/, 10000); const l1 = await text(LIST);   // (each computer's threads come by themselves)
   ok("B-both", /Slow tests now run at night only[^]*@nightly · workshop/.test(l1) && /@builder · group algebra on lab box/.test(l1) && /Claimed by @builder/.test(l1) && !/Broken links/.test(l1), "one list over both computers, each thread with its own; a done one isn't in it", l1);
   ok("B-need", /Needs your answer/.test(await text(row(sign))) && !/Needs/.test(await text(row(night, ID2))), "a question that waits says so");
   ok("B-inert", (await text(row(evil))).includes("<img src=x onerror") && !(await ev(`!!document.querySelector(${JSON.stringify(row(evil))} + " img, " + ${JSON.stringify(row(evil))} + " b")`)), "a title is text, never markup");
@@ -210,7 +221,7 @@ try {
   ok("B-says", /Agents take your reply as an instruction\./.test(await text(P + ".reply")) && /could fake a post of yours/.test(await text(P + ".reply")) && await has(P + ".reply .wake", /Wake them now \(3 agents\)/, 5000), "the box says what a reply is, what the host can't rule out, and how many it would wake", await text(P + ".reply"));
   await press("Reply", P + ".reply");
   ok("B-reply", await has(MAIN, /You · instruction · everyone on lab box[^]*Use the one of Lang's book\./, 5000) && (await ev(`document.querySelector(${JSON.stringify(box)}).value`)) === "" && (await read(sign)).at(-1).by.person === true, "the reply is there, as an instruction of the person's", await text(MAIN));
-  ok("B-answered", await seen(`!/Needs your answer/.test(document.querySelector(${JSON.stringify(row(sign))}).innerText) && document.querySelector("#side-board .bcount").hidden`, 5000) && /You · everyone on lab box · no end date/.test(await text(P + ".mine")), "nothing waits now, and the thread is among the person's instructions in force", await text(LIST));
+  ok("B-answered", await seen(`!/Needs your answer/.test(document.querySelector(${JSON.stringify(row(sign))}).innerText) && document.querySelector("#side-board .bcount").hidden`, 5000) && await has(P + ".mine", /You · everyone on lab box · no end date/, 5000), "nothing waits now, and the thread is among the person's instructions in force", await text(LIST));
 
   await click(row(gcd)); await has(MAIN, /Half-gcd/, 5000); await click(row(sign)); await has(MAIN, /The books disagree/, 5000);
   ok("B-sent", (await val(box)) === "" && /For everyone/.test(await sum(P + ".reply")), "a reply that was posted isn't in the box again");
@@ -234,7 +245,8 @@ try {
   await tests.call("board_reply", { thread: rank, text: HID, kind: "proposal" });
   const card = `${P}.rule`;
   ok("B-rule", await has(card, /Rule suggested by @tests[^]*not in force/, 5000) && (await ev(`document.querySelector(${JSON.stringify(card + " .text")}).textContent`)) === SHOWN && /written out here/.test(await text(card)) && /for every agent on lab box/.test(await text(card)), "a rule an agent suggests: whole, with what doesn't show written out, and what Keep does", await text(card));
-  ok("B-rule-list", /Rule to keep or drop/.test(await text(row(rank))) && await seen(`document.querySelector("#side-board .bcount").textContent === "1"`), "…it's counted among what needs the person");
+  // (the list reads the rules that wait by itself: its row can come after the card)
+  ok("B-rule-list", await has(row(rank), /Rule to keep or drop/, 5000) && await seen(`document.querySelector("#side-board .bcount").textContent === "1"`), "…it's counted among what needs the person", [await text(row(rank)), await text("#side-board")]);
   ok("B-claim", await seen(`/@builder claimed this[^]*Found the cause/.test(document.querySelector(${JSON.stringify(MAIN)})?.innerText ?? "") && /Claimed by @builder/.test(document.querySelector(${JSON.stringify(P + ".head")})?.innerText ?? "")`, 5000), "who claimed it, and when", await (async (t) => ({ head: await text(P + ".head"), claim: t.indexOf("claimed this"), reply: t.indexOf("Found the cause") }))(await text(MAIN)));
   // (a claim in one millisecond with posts: drawn before the agent's own reply, after anyone else's and after the post
   //  that began the thread. The clock stands still meanwhile)
@@ -300,13 +312,14 @@ try {
     const box = await ev(`!!document.querySelector(${JSON.stringify(mine + " textarea")})`), bs = await ev(`[...document.querySelectorAll(${JSON.stringify(mine + " button")})].length`); go1(); delete before["board.edit"];
     ok("B-edit-reopened", shut && !box && bs === 0 && await has(mine, /alone, please\.[^]*changed just now/, 8000) && !(await ev(`!!document.querySelector(${JSON.stringify(mine + " textarea")})`)), "a change being saved, its thread left and opened again: nothing to type in until it's saved, then the new words", [shut, box, bs, await text(mine)]); }
   // (changed in another browser while its editor is open here: said, both texts shown, nothing saved until one is chosen;
-  //  the same with a host that doesn't know `seen` yet)
+  //  the same with a host that doesn't know `seen` yet. "Not saved" comes first, the other text and the choice once the
+  //  thread has been read again)
   for (const old of [false, true]) {
     const id = old ? "B-edit-both-older" : "B-edit-both", post = (await read(rank))[0].id, theirs = `Theirs${old ? " again" : ""}: leave the archive folder alone.`, own = `Mine${old ? " again" : ""}: @builder has the empty matrix.`, T = mine + " textarea";
     if (old) before["board.edit"] = (raw) => ("seen" in raw ? { error: { code: -32602, message: "there's no field seen" } } : undefined);
     await press("Edit", mine); await type(T, own);
     await verb(c1, "board.edit", { post, text: theirs }); await press("Save", mine);
-    const said = await has(mine, /Not saved: it was changed elsewhere since you began this/, 5000), t = await text(mine);
+    const said = await has(mine, /Not saved: it was changed elsewhere since you began this/, 5000) && await has(mine, /Keep theirs/, 5000), t = await text(mine);
     ok(id, said && t.includes(theirs) && (await val(T)) === own && (await read(rank))[0].text === theirs, "a Save over words changed elsewhere since: it says so, shows the other text, keeps what was typed, and the other text still stands on the host", [said, t, await val(T), (await read(rank))[0]]);
     await press("Keep mine", mine); await sleep(100);
     ok(`${id}-twice`, (await read(rank))[0].text === theirs && (await val(T)) === own, "...the second click of a double click chooses nothing", (await read(rank))[0].text);
@@ -315,7 +328,7 @@ try {
     // (and again, theirs with another date, which stays when only the words are replaced)
     const until = new Date(new Date().getFullYear() + 1, 5, 1, 23, 59, 59).getTime();
     await press("Edit", mine); await type(T, own); await verb(c1, "board.edit", { post, text: `${theirs} Always.`, until }); await press("Save", mine);
-    await has(mine, /Not saved/, 5000); await sleep(700); await press("Keep mine", mine); await seen(`!document.querySelector(${JSON.stringify(T)})`, 5000);
+    await has(mine, /Not saved/, 5000); await has(mine, /Keep theirs/, 5000); await sleep(700); await press("Keep mine", mine); await seen(`!document.querySelector(${JSON.stringify(T)})`, 5000);
     const x = (await read(rank))[0];
     ok(`${id}-mine`, x.text === own && x.until === until, "...Keep mine: the person's words replace it, and the date set elsewhere stays", x);
     await verb(c1, "board.edit", { post, until: null }); await seen(`!/ · until /.test(document.querySelector(${JSON.stringify(mine)})?.innerText ?? "")`, 5000);
@@ -337,7 +350,7 @@ try {
     // (and it's further back in its thread than one answer goes)
     before["board.thread"] = (raw) => { raw.max = 1; };
     await press("Save", mine);
-    const said = await has(mine, /Not saved: it was changed elsewhere since you began this/, 5000), t = await text(mine);
+    const said = await has(mine, /Not saved: it was changed elsewhere since you began this/, 5000) && await has(mine, /Keep theirs/, 5000), t = await text(mine);
     delete before["board.thread"];
     const x = await first();
     ok(id, said && t.includes(theirs) && /Keep theirs/.test(t) && /Keep mine/.test(t) && (await val(T1)) === own && (await val(D1)) === day && x.text === theirs && x.holds === false, `a change elsewhere the page hasn't heard of${seenMine ? ", after one to the very words typed here" : ""}${old ? ", an older host" : ""}: the first Save shows both and saves neither`, [said, t, await val(T1), x]);
