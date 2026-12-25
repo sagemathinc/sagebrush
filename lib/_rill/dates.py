@@ -318,8 +318,8 @@ def as_date(sess, call, args):
         origin = _character_dates(sess, origin, None, TRY_FORMATS, False, origin=True)
     if not _is_date(origin) and not (isinstance(origin, RVector) and origin.type in NUMERIC and not origin.attrs):
         raise NotSupported("as.Date() with this origin")
-    from .base import arith
-    return _date(arith(sess, _op_call("+"), [(None, bare(origin)), (None, x)]))
+    from .operators import dated
+    return _date(dated(sess, _op_call("+"), [(None, bare(origin)), (None, x)]))
 
 
 _FORMAT_TOKEN = re.compile(r"%(?:OS[0-9]?|[EO][A-Za-z]|[_0^#-]?[0-9]*[A-Za-z%])|%|[^%]+")
@@ -605,7 +605,7 @@ def _framed(err, *frames):
 
 
 def arithmetic(sess, call, args):
-    from .base import arith
+    from .operators import dated
     op = call.fn.name
     name = op + ".Date"
     x = args[0][1]
@@ -641,7 +641,7 @@ def arithmetic(sess, call, args):
     # is .Date's)
     inner = _MINUS_NUMBER if op == "-" else _op_call(op)
     try:
-        out = arith(sess, inner, [(None, _unclassed(x)), (None, _unclassed(y))])
+        out = dated(sess, inner, [(None, _unclassed(x)), (None, _unclassed(y))])
     except RError as err:
         if err.call is None:
             err.call = Lang(sym(".Date"), [(None, inner)])
@@ -664,7 +664,7 @@ def _recycled_names(out, x, y):
 
 
 def comparison(sess, call, args):
-    from .base import compare
+    from .operators import compare
     vals = [v for _, v in args]
     if any(has_class(v, "difftime") for v in vals):
         raise NotSupported("comparison mixing Date and difftime values")
@@ -683,7 +683,7 @@ def comparison(sess, call, args):
 
 
 def difftime(sess, call, args):
-    from .base import arith
+    from .operators import dated
     x, y = _arg(args, "time1"), _arg(args, "time2")
     tz = _arg(args, "tz")
     if not _is_date(x) or not _is_date(y) or tz is not None and strings._string1(tz, "difftime(tz =)", call) not in ("", "UTC"):
@@ -711,9 +711,9 @@ def _seconds_between(sess, x, y, within=None, *frames):
     """time1 - time2 in seconds: each Date converted to seconds first, then subtracted, in doubles (R 4.5.3:
     difftime(x + 1/1440, x) is exactly 1 mins, and integer Dates' differences don't overflow); its errors under
     frames, those the subtraction reports without a call in within (difftime's call)."""
-    from .base import arith
+    from .operators import dated
     try:
-        out = arith(sess, _op_call("-", "time1", "time2"), [(None, _seconds(x)), (None, _seconds(y))])
+        out = dated(sess, _op_call("-", "time1", "time2"), [(None, _seconds(x)), (None, _seconds(y))])
     except RError as err:
         if err.call is None:
             err.call = within
@@ -738,7 +738,7 @@ def units(sess, call, args):
 
 
 def julian(sess, call, args):
-    from .base import arith
+    from .operators import dated
     x = _arg(args, "x")
     origin = _arg(args, "origin")
     if origin is None:
@@ -751,7 +751,7 @@ def julian(sess, call, args):
         # (R 4.5.3 keeps both the dim and the element names; not fitted yet)
         raise NotSupported("julian() of a Date array with element names")
     # (with x's names, dim and dimnames: julian() of a Date matrix is a matrix, R 4.5.3)
-    out = arith(sess, _op_call("-"), [(None, _unclassed(x)), (None, bare(origin))])
+    out = dated(sess, _op_call("-"), [(None, _unclassed(x)), (None, bare(origin))])
     return RVector(out.type, out.data, {**(out.attrs or {}), "origin": origin})
 
 

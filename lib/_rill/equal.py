@@ -1,9 +1,7 @@
-"""Rill's isTRUE, isFALSE and all.equal (first-hour item fh-082), as R 4.5.3 gives them (rill-tests/logic/test_2.R).
+"""Rill's all.equal (first-hour item fh-082), as R 4.5.3 gives them (rill-tests/logic/test_2.R).
 
 What R does, observed with the corpus oracle (R 4.5.3) as a black box:
 
-- isTRUE(x) is TRUE for a logical of length 1 that is TRUE, whatever its attributes (a name, a class); anything
-  else, NA, a longer vector, a number or a string, is FALSE.  isFALSE likewise for FALSE.
 - all.equal(target, current) gives TRUE, or a character vector of the differences it found:
   - Different modes (logical, numeric, character): "Modes: numeric, character", "Lengths: 1, 0" when the
     lengths differ too, then "target is numeric, current is character".
@@ -46,18 +44,6 @@ def _arg(args, formal):
         if name == formal:
             return v
     return None
-
-
-def _is_flag(x, value):
-    return isinstance(x, RVector) and x.type == "logical" and len(x.data) == 1 and x.data[0] is value
-
-
-def isTRUE(sess, call, args):
-    return RVector("logical", [_is_flag(_arg(args, "x"), True)])
-
-
-def isFALSE(sess, call, args):
-    return RVector("logical", [_is_flag(_arg(args, "x"), False)])
 
 
 def _mode(v):
@@ -264,4 +250,4 @@ def all_equal(sess, call, args):
         return RVector("character", msgs)
 
 
-ENTRIES = {"isTRUE": isTRUE, "isFALSE": isFALSE, "all.equal": all_equal}
+ENTRIES = {"all.equal": all_equal}

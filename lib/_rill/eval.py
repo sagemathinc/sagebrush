@@ -602,11 +602,8 @@ class Session:
                                 continue
                         else:
                             y = self._flag(val, "y", op, e)
-                            if op == "&&":
-                                r = False if (left is False or y is False) else (None if (left is None or y is None) else True)
-                            else:
-                                r = True if (left is True or y is True) else (None if (left is None or y is None) else False)
-                            val = RVector("logical", [r])
+                            from .parts.arithmetic.vector_ops import both_sides
+                            val = RVector("logical", [both_sides(op, left, y)])
                         self.visible = True
                     self.depth -= 1
                 except _ReturnJump as jump:
@@ -1565,19 +1562,11 @@ class Session:
                 self.warnings[before:] = [(_method_call(e, method) if c is e else c, m) for c, m in self.warnings[before:]]
 
     def _flag(self, v, which, op, call):
-        """&&'s and ||'s operand as True, False or None (NA), with R's errors."""
-        if isinstance(v, RVector) and v.type in ("logical", "integer", "double"):
-            if len(v.data) > 1:
-                raise RError("'length = %d' in coercion to 'logical(1)'" % len(v.data), call)
-            if len(v.data) == 0:
-                raise NotSupported("a zero-length operand of %s" % op)
-            x = v.data[0]
-            if x is None or x != x:
-                return None
-            return bool(x)
-        if which == "x":
-            raise RError("invalid 'x' type in 'x %s y'" % op, call)
-        raise NotSupported("this type as the second operand of %s" % op)
+        """An operand of && or || as True, False or None (NA)."""
+        if type(v) is RVector and v.type == "logical" and len(v.data) == 1:
+            return v.data[0]
+        from .parts.arithmetic.vector_ops import side
+        return side(v, which, op, call)
 
 
 def _control_arg(call, index):

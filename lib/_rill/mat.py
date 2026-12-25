@@ -1501,7 +1501,7 @@ def _match_fun(sess, fun):
 def _outer_product(sess, x, y, xs, ys, nx, ny, xn, yn):
     """FUN = "*": tcrossprod(as.vector(X), as.vector(Y)), so a product is summed onto 0 (outer(0, -1) is 0, not
     -0), integers and logicals as doubles, complex as complex."""
-    from .base import _cplx_op
+    from .parts.arithmetic.vector_ops import ARITHMETIC, sum_by_parts
     for v in (x, y) if x is NULL or y is not NULL else (x,):
         cls = v.attrs.get("class") if isinstance(v, RVector) and v.attrs else None
         if v is NULL or v.type not in ("logical", "integer", "double", "complex") or cls is not None:
@@ -1528,7 +1528,7 @@ def _outer_product(sess, x, y, xs, ys, nx, ny, xn, yn):
                 for i in range(nx):
                     a, b = _as_cplx(xs.data[i], xs.type), _as_cplx(ys.data[j], ys.type)
                     p = cplx_of(*_cmul(*cplx_parts(a), *cplx_parts(b), matrix=True))
-                    out[j * nx + i] = _cplx_op("+", zero, p)
+                    out[j * nx + i] = sum_by_parts(ARITHMETIC["+"], zero, p)
         else:
             for j in range(ny):
                 b = ys.data[j]
