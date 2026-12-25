@@ -80,7 +80,7 @@ show([numel(single(4.9):single(0.3):single(5.2)) numel(single(100.1):single(0.1)
 show(expm1(complex(710, 0.1))); show(sinh(complex([711 -711], 0.1))); show(cosh(complex([711 -711], 0.1)));
 show(exp(complex(1410, 1e-305))); show(sinh(complex(711, 5e-324)));
 show(tanh(complex(0, Inf))); show(sinh(complex(Inf, Inf))); show(expm1(complex(Inf, Inf))); show(exp(complex([-Inf NaN 1], [Inf 0 0])));
-show(sin(complex(0, Inf))); show(cos(complex(0, Inf)));
+show(sin(complex(0, Inf))); show(cos(complex(0, Inf))); show(sinh(complex(NaN, 0))); show(cos(complex(0, NaN))); show(exp(complex(NaN, 1)));
 % classes and counts
 show(class(logspace(single(0), pi, 1))); show(logspace(single(0), pi, 1) == single(pi)); show(logspace(0, pi, NaN)); show(size(logspace(0, pi, 0)));
 refused(@() eps('uint8')); refused(@() eps('like', int8(1))); show(eps(1, 2)); show(class(eps('like', single(1))));
