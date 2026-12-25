@@ -27,6 +27,7 @@ test_nf_edges.out holds only Sage's output, so Sagebrush's own answers are docte
 
 | Answer | Doctest |
 |---|---|
-| `abs(a+1)`, `abs(NumberField(x^2+4,'f')(2))`, `abs(p+q)` | the class docstring of `NumberFieldElement` in lib/_sage_nf.py, with an embedded quadratic field and cubic fields (embedded or not), where Sage gives the same answer |
+| `abs(a+1)`, `abs(NumberField(x^2+4,'f')(2))` | `__abs__` in lib/_sage_nf.py |
+| `abs(p+q)` | the class docstring of `NumberFieldElement` in lib/_sage_nf.py, with an embedded quadratic field and cubic fields (embedded or not), where Sage gives the same answer |
 | the absolute polynomial | `absolute_polynomial` in lib/_sage_nf_relative.py, which also checks that the two fields are isomorphic |
 | `F.reduction_map() == F.reduction_map()` | `residue_field` in lib/_sage_nf_ideal.py, with the maps of two different residue fields, which are unequal |

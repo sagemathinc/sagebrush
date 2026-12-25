@@ -295,6 +295,26 @@ try {
   H2.models.set(H2.models.list()[0].id, { run: true, readChats: true, ghReads: true }); await button("Cancel"); await settings(); await seen(`[...document.querySelectorAll("dialog.host-chat-dlg option")].some((o) => o.textContent === "Open model")`); await row("Agent", "open");
   ok("O-strict-off", await has(S, /started so that no open model may do more/) && await ev(`["run", "readChats", "ghReads"].every((k) => { const e = document.querySelector('dialog.host-chat-dlg [data-k="' + k + '"]'); return e.disabled && !e.checked; })`) && models2()[0].run, "allowed before the host was started so: shown off, as they are", await text(S));
   await button("Cancel");
+
+  // ---- the model last chosen for a new chat there: the next one's too, from New chat and in the place of the last chat
+  //      deleted, for as long as the host has it
+  const shown = () => ev(`document.querySelector("#threads .thread.on")?.dataset.thread`), local = models2()[0].id;
+  const newThere = async () => { const was = await shown(); await ev(`(document.querySelector('#threads .tnew-host[title="New chat on workshop"]').click(), true)`); return seen(`![undefined, ${JSON.stringify(was)}].includes(document.querySelector("#threads .thread.on")?.dataset.thread) && /on workshop/.test(document.querySelector("#who").innerText)`, 5000); };
+  const deleted = async (id) => {
+    await at0(id); await ev(`(document.querySelector('#threads .thread[data-thread="${id}"]').closest(".trow").querySelector(".thread-more").click(), true)`); await until(`!!document.querySelector(".tmenu")`);
+    await ev(`([...document.querySelectorAll(".tmenu button")].find((b) => b.textContent === "Delete").click(), true)`);
+    return seen(`!document.querySelector('#threads [data-thread="${id}"]') && /on workshop/.test(document.querySelector("#who").innerText) && !document.querySelector("#log .turn")`, 8000);
+  };
+  await newThere(); await settings(); await seen(`[...document.querySelectorAll("dialog.host-chat-dlg option")].some((o) => o.textContent === "Open model")`); await row("Agent", "open"); await row("Model", local); await button("Save"); await seen(`!document.querySelector("dialog.host-chat-dlg")`);
+  await at0(far.id);
+  ok("O-next-new", await newThere() && await has("#who", /Open model[^]*local-7b/, 3000), "New chat: on the open model last chosen there", [await text("#who"), exceptions]);
+  ok("O-next-deleted", await deleted(far.id) && await has("#who", /Open model[^]*local-7b/, 3000), "the last chat there deleted: the new one in its place is on it too", [await text("#who"), exceptions]);
+  H2.models.remove(local); await settings(); const goneThere = await has(S, /workshop doesn't have this model any more/); await button("Cancel");
+  await at0(helper.id);
+  ok("O-next-new-gone", goneThere && await newThere() && await has("#who", /Claude/, 3000) && !/Open model/.test(await text("#who")), "that model removed there: New chat is Claude Code's", [await text("#who"), exceptions]);
+  await at0(helper.id); const last2 = (await c2.call("chat.create", { agent: "claude", title: "the last one" })).result.conversation.id; await until(`!!document.querySelector('#threads [data-thread="${last2}"]')`);
+  ok("O-next-deleted-gone", await deleted(last2) && await has("#who", /Claude/, 3000) && !/Open model/.test(await text("#who")), "and so is the one in the place of the last chat deleted", [await text("#who"), exceptions]);
+
   before["models.list"] = () => ({ error: { code: -32601, message: "no method" } });
   await go(`${origin}/agents/?speed=20&n=older`); await until(`!!document.querySelector('#threads [data-thread="${helper.id}"]')`, 15000); await at0(helper.id); await settings(); await sleep(500);
   ok("O-older", (await row("Agent")).all.join() === "Claude Code,Codex", "a host without open models offers none", await row("Agent")); delete before["models.list"];

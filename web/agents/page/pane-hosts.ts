@@ -8,10 +8,11 @@ import { notebookChrome, type NotebookChrome } from "../notebook-chrome";
 import { locations } from "../../workspace/locations";
 import { mountPlaceTexFrame, placeAddress, placeHead } from "./place-views";
 import { uiNext } from "./ui-flag";
-import { $, esc, toast } from "./dom";
+import { $, esc, toast, toastKept } from "./dom";
 import { askFrame, mountFile, mountTexFrame } from "./files";
 import { pinTab, threadOfKey } from "./tabs";
 import { hooks } from "./hooks";
+import { offerLeft } from "./location-file";
 import { type Host, kernelChanged, ranOrStopped, renderBar, shownHost } from "./pane";
 import { md, typeset } from "./render";
 import { agentName } from "./session";
@@ -48,6 +49,8 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     keepFocus();
     return;
   }
+  // (text of it from before it was in this browser, or had this name, that is nowhere else: offered)
+  if (a.path && uiNext()) offerLeft(h, a.path);
   if (a.kind === "notebook" && a.path && workspace) {
     const bh = browserHead(a.path);
     if (bh) { const body = Object.assign(document.createElement("div"), { className: "file-body" }); h.el.replaceChildren(bh.head, body); }
@@ -58,7 +61,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     const path = a.path, ws = workspace;
     const extras: NotebookExtras = bh ? {
       reactive: true,
-      chrome: (o) => (chrome = notebookChrome({ ...o, path, where: "Runs in this browser", whereTitle: o.notice, savedIn: "This browser", address: placeAddress(locations().find((l) => l.id === "browser")!, path), workspace: async () => ws, toast, history: null })),
+      chrome: (o) => (chrome = notebookChrome({ ...o, path, where: () => "Runs in this browser", whereTitle: () => o.notice, savedIn: "This browser", address: placeAddress(locations().find((l) => l.id === "browser")!, path), workspace: async () => ws, toast, history: null })),
     } : {};
     const ui: NotebookUi = {
       saved: (t) => (chrome ? chrome.saved(t) : (saved.textContent = t)),
@@ -71,7 +74,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
       agentName,
       running: (on) => ranOrStopped(h, on),
       kernel: kernelChanged,
-      notice: (text) => toast(text, 8000),
+      notice: (text) => toastKept(text),
     };
     // (the handle at once: closing never waits for the mount, nor for any read it makes, ART-C2)
     const nb = mountNotebook(workspace, a.path, $(".file-body", h.el), ui, agentCellsByPath.get(a.path) ?? Promise.resolve(null), extras);

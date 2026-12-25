@@ -13,6 +13,7 @@ import { askNote } from "../../workspace/hostlink/loopback";
 import { cantPair, forgetHost, hostRecords, pairFromLink, type HostRecord } from "../../workspace/hostlink/hosts";
 import { allowedRelay, ownRelay, pageRelays, readPairing, scrubbed, siteServesRelay, type Pairing } from "../../workspace/hostlink/pair-url";
 import { installLine } from "../../workspace/hostlink/install-line";
+import { asYou } from "../../workspace/hostlink/deployment";
 import { forgetKept, HOSTS_FORGOTTEN, HOSTS_KEY, linkEpoch, ownerAsked, ownerLeft, ownerSettled, type Whose } from "../../workspace/hostlink/sign-out";
 import { keepOnlyHosts } from "../../workspace/hostlink/chat-cache";
 import { esc, toast } from "./dom";
@@ -22,6 +23,7 @@ import { linkOf } from "./host-live";
 import { versionLine } from "./host-update";
 import { chooseNext, uiNext } from "./ui-flag";
 import { hostAgents } from "./state";
+import { leftSaid } from "./kept-files";
 
 declare const __SB_RELAYS__: string[] | undefined;
 declare const __SB_RELAY_SELF_HOSTS__: string[] | undefined;
@@ -106,6 +108,9 @@ function hostsList(d: HTMLDialogElement) {
     b.onclick = async () => {
       const id = (b.closest("[data-id]") as HTMLElement).dataset.id!;
       const h = list.find((x) => x.id === id) as HostRecord;
+      // (text typed in its files that isn't there yet would go too: asked first)
+      const left = leftSaid(id);
+      if (left && !confirm(`Forget ${h.name} in this browser?${left}`)) return;
       b.disabled = true; b.textContent = "Forgetting…";
       if (await forget(h)) hostsList(d);
     };
@@ -148,7 +153,8 @@ async function howToAdd(box: HTMLElement, none: boolean, stop: AbortSignal, left
   const already = () => p("sb-hosts-already", tag("b", "Is it a host already?"), " Each browser is paired by itself. Run ", tag("code", "~/.sagebrush-host/bin/current pair"), " on the host, and open the link it shows in this browser.");
   const parts = (relay: string | undefined, t: { make: HTMLElement; list: HTMLElement } | null) => !RELEASE
     ? [p("", "Hosts can't be added from this site yet: it doesn't offer their installer."), already(), ...(t ? [t.make, t.list] : [])]
-    : [p("", tag("b", none ? "On that machine" : "To add another, on that machine"), ", run this in a terminal:"), commandLine(installLine(RELEASE, { site: location.origin, relay, askToken: !!t })), ...(t ? [t.make] : []),
+    // (before the line: what a host installed by it lets its agents do)
+    : [p("sb-hosts-reach", ...asYou("there").flatMap((x, i) => (i ? [tag("br", ""), x] : [x]))), p("", tag("b", none ? "On that machine" : "To add another, on that machine"), ", run this in a terminal:"), commandLine(installLine(RELEASE, { site: location.origin, relay, askToken: !!t })), ...(t ? [t.make] : []),
       p("muted small", relay
         ? `It installs the Sagebrush agent host there (Linux or a Mac) and shows a pairing link: open that link in this browser.${t ? "" : " The relay between them asks for a relay token of yours: put it in SB_RELAY_TOKEN in that terminal first."}`
         : "It installs the Sagebrush agent host there (Linux or a Mac) and shows a pairing link: open that link in a browser on that same machine."), already(), ...(t ? [t.list] : [])];

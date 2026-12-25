@@ -3945,7 +3945,7 @@ def _exponent(R, n):
             n = n._num
         if isinstance(n, MPolynomial) and n.is_constant():
             n = n._ring._dom._out(n.constant_coefficient())
-        if _ring_kind(_sa().parent(n)) == "complex":
+        if _ring_kind(_sa().parent(n)) == "complex" or type(n).__name__ == "FractionFieldElement":
             raise TypeError("%s is neither an integer nor a rational" % (n,))
         try:
             return int(n if _ring_kind(_sa().parent(n)) in ("mod", "ff") else _sa().ZZ(n)), 1

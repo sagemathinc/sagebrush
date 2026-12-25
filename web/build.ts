@@ -71,6 +71,8 @@ const LATEX_BUNDLES = [
   ["hl.ts", "sagebrush-latex-hl.js"],
   ["interact.ts", "sagebrush-latex-interact.js"],
   ["engine/journals.mjs", "sagebrush-latex-journals.js"],
+  ["engine/lists.mjs", "sagebrush-latex-lists.js"],
+  ["engine/internals.mjs", "sagebrush-latex-internals.js"],
   ["engine/mathfix.mjs", "sagebrush-latex-math.js"],
   ["names.ts", "sagebrush-latex-names.js"],
   ["engine/natbib.mjs", "sagebrush-latex-natbib.js"],
@@ -335,7 +337,7 @@ const result = await Bun.build(<any>{
   ],
 });
 for (const f of Object.keys(result.metafile.inputs)) {
-  if (/(^|\/)jit\/(?!(?:dispatch|matlab-dispatch|state|auto|watch)\.ts$)/.test(f)) throw new Error(`compiler linked into worker: ${f}`);
+  if (/(^|\/)jit\/(?!(?:dispatch|matlab-dispatch|state|auto|watch|types)\.ts$)/.test(f)) throw new Error(`compiler linked into worker: ${f}`);
 }
 // The console (xterm.js), loaded only when it is opened.
 const consoleResult = await Bun.build(<any>{

@@ -42,11 +42,13 @@ import { lowestWatermark, syncState as ledgerState, waitSync as ledgerWait, type
 import { entriesOf, fenceCheck, physicalOf, busyError, dropView, rewriting, under, D11, RW, FENCE_READ, STAGE, type ERecord } from "./sync-rewrite";
 import { noteToken, chainOf, HIST_STORES, type Chain } from "../history/tokens";
 import { authorOf, type Author, type Step } from "./author";
+import { noteMade, readMyFiles } from "./my-files-bind";
+import { filesBound, filesLocked, lockedFor, makerHere, setFilesBound, LOCKED_WHY } from "./signed-in";
 import { BLOB_STORES, BlobError, blobPresent, inBlobReset, readBlob } from "./blobs";
 import type { NoRooms } from "./sync-fetch";
 import { Given, type GivenFile } from "./given";
 import { FIRST_REV, newIdent } from "./ident";
-import { VDUE, VOVER, PINS, SYNC_STORES, RELEASE_STORES, noteChange, unsentOf, pinOfCurrent, charge, release, collapse, scheduleClean, capNow, liveLease, pinTotal, epochOf, finishBackfillFor, afterReleases, GONE, filePage, type Pin } from "./sync-pins";
+import { VDUE, VOVER, PINS, SYNC_STORES, RELEASE_STORES, noteChange, unsentOf, pendingOf, pinOfCurrent, charge, release, collapse, scheduleClean, capNow, liveLease, pinTotal, epochOf, finishBackfillFor, afterReleases, GONE, filePage, type Pin } from "./sync-pins";
 
 export type Entry = {
   path: string;
@@ -224,7 +226,7 @@ function newestPast(pr: IDBObjectStore, fid: string, keep: number): Promise<numb
 export const PRUNE_STEP = 1;
 export const LIMITS: Limits = { maxFileBytes: 200 * 2 ** 20, maxBoardBytes: 64 * 2 ** 20, maxEntries: 100_000, maxFolderEntries: 10_000, maxVersions: 20, maxVersionAgeMs: 30 * 864e5, maxVersionBytes: 2 ** 30 };
 
-export type WorkspaceErrorCode = "invalid" | "exists" | "missing" | "conflict" | "limit" | "storage" | "quarantined" | "busy";
+export type WorkspaceErrorCode = "invalid" | "exists" | "missing" | "conflict" | "limit" | "storage" | "quarantined" | "busy" | "locked";
 /** The kinds of document whose saves go through the journal once it is active (plan-sync-slice2-client r4 §1a). */
 export const JOURNAL_KINDS = ["notebooks", "boards"] as const;
 const journalWriters = new Set<string>();
@@ -867,6 +869,9 @@ export class Workspace {
       this.channel = new BroadcastChannel(CHANNEL);
       this.channel.onmessage = (ev) => {
         if (ev.data?.from === this.tab) return;
+        // (another workspace's, by its database's name: its paths aren't this one's.  A page from before the name was
+        // sent says none, and is heard)
+        if (typeof ev.data?.db === "string" && ev.data.db !== this.ws.name) return;
         if (Array.isArray(ev.data?.ops)) this.tell({ ops: ev.data.ops, ...(typeof ev.data.installed === "string" ? { installed: ev.data.installed } : {}), ...(Array.isArray(ev.data.renamed) ? { renamed: ev.data.renamed } : {}) }, false);
         if (ev.data?.quarantine) this.adoptQuarantine(ev.data.quarantine);
         // (reset in another tab: this page's workspace is no longer the workspace; reload, as after an upgrade)
@@ -893,11 +898,29 @@ export class Workspace {
     if (this.closed) throw new WorkspaceError("storage", "your files were upgraded by a newer Sagebrush page: reload this page to use them");
   }
 
-  /** The workspace of this browser (both databases opened), or a WorkspaceError("storage"). */
+  /** The account whose My files these are (its hash), as known here (my-files-bind.ts); null: nobody's. */
+  filesOf: string | null = null;
+  /** In the transaction that makes `e`: whose it is written with it, where these files are an account's My files and it is
+   *  the one signed in here, so a page closed right after the save leaves no file nobody owns. */
+  private noteMaker(tx: IDBTransaction, e: Entry) {
+    // (bound by another tab since this page opened: the browser's own workspace says so)
+    const who = makerHere(this.filesOf ?? (this.ws.name === WS_DB ? filesBound() : null)), id = identOf(e);
+    if (who && id) noteMade(tx.objectStore("meta"), id, who);
+  }
+
+  /** The workspace of this browser (both databases opened), or a WorkspaceError("storage"); "locked" when it is an
+   * account's copy of its My files and that account isn't the one signed in here (signed-in.ts). */
   static async open(opts: { name?: string; mainName?: string; limits?: Limits; now?: () => number } = {}): Promise<Workspace> {
     let ws: IDBDatabase, made: Workspace | undefined, early = false;
     const info: OpenInfo = { fresh: false };
     try { ws = await openWorkspaceDb(opts.name, () => (made ? made.closedElsewhere() : (early = true)), undefined, info); } catch (e) { throw new WorkspaceError("storage", `this browser's storage can't be opened: ${(e as Error)?.message ?? e}`); }
+    const bound = await readMyFiles({ ws }), owner = bound && bound !== "unreadable" ? bound.account : null;
+    if (opts.name === undefined && bound !== "unreadable") setFilesBound(owner);
+    // (a binding that can't be read: the account last known for it)
+    if (owner !== null ? lockedFor(owner) : bound === "unreadable" && opts.name === undefined && filesLocked()) {
+      ws.close();
+      throw new WorkspaceError("locked", LOCKED_WHY);
+    }
     const main = await openMainDb(opts.mainName ?? "sagebrush");
     const device = await inTx(ws, "meta", "readwrite", async (tx) => {
       const st = tx.objectStore("meta");
@@ -907,6 +930,7 @@ export class Workspace {
     });
     made = new Workspace(ws, main, device, opts.limits ?? LIMITS, opts.now);
     made.place = placeOf(opts.name ?? WS_DB);
+    made.filesOf = owner;
     if (early) made.closedElsewhere();
     await made.arrive(info);
     return made;
@@ -998,7 +1022,7 @@ export class Workspace {
       const id = identity ?? (w ? { workspace: w.workspace, generation: w.generation } : { workspace: hex(8), generation: 1 });
       await this.setIdentity(id, state);
       this.durability = state;
-      this.channel?.postMessage({ from: this.tab, quarantine: state });
+      this.channel?.postMessage({ from: this.tab, db: this.ws.name, quarantine: state });
       return;
     }
     await this.setIdentity(identity ?? { workspace: hex(8), generation: best(reads).witness?.generation ?? 1 }, null);
@@ -1152,7 +1176,7 @@ export class Workspace {
       await this.writeWitnesses(after, true, { local: true });
       RESET_HOOK.afterFirstCommit?.();
       await this.writeWitnesses(after, true, { opfs: true });
-      this.channel?.postMessage({ from: this.tab, reset: id });
+      this.channel?.postMessage({ from: this.tab, db: this.ws.name, reset: id });
       this.watchHidden();
       this.durabilityChanged();
       return id;
@@ -4174,7 +4198,7 @@ export class Workspace {
   async make(q: string, kind: Exclude<Kind, "folder">, content: unknown, mode?: string, origin?: string, made?: Entry["made"], gate?: (tx: IDBTransaction) => Promise<() => void>, ident?: string): Promise<Entry> {
     if (await this.stat(q)) throw new WorkspaceError("exists", `${q} is there already`);
     if (ident !== undefined && (await inTx(this.ws, "entries", "readonly", (tx) => req(tx.objectStore("entries").index("byIdent").getKey(ident)))) !== undefined) throw new WorkspaceError("storage", "that identity is another file's");
-    const t = this.now();
+    const t = this.now(), synced = ident !== undefined;
     let ref: string, size: number | undefined, undo: () => Promise<unknown>, fileBytes: Uint8Array | undefined, sha256: string | undefined;
     if (kind === "notebook") {
       if (!this.main) throw new WorkspaceError("storage", "this browser has no storage for notebooks");
@@ -4239,6 +4263,7 @@ export class Workspace {
         if (ident) e.ident = ident;
         st.put(e);
         await this.log(tx, ops, { op: "create", path: q, kind }, e, undefined, undefined, kind === "file");
+        if (!synced) this.noteMaker(tx, e); // (one a sync makes is its own to say)
         // (after every wait of this transaction, nothing after it: if it throws, all of it is aborted; tests revoke just
         //  before it, after the writes and waits)
         if (last) BRANCH_HOOK.atCheck?.("copy-late");
@@ -4325,6 +4350,8 @@ export class Workspace {
         if (ident) e.ident = ident;
         st.put(e);
         await this.log(tx, ops, { op: "adopt", path: p, kind: e.kind }, e, undefined, undefined, !!move);
+        // (a new notebook of the notebook page's; what an older page left, or a first visit's, isn't)
+        if (e.kind === "notebook" && fields.created === undefined) this.noteMaker(tx, e);
         return e;
       });
       this.tell({ ops });
@@ -4416,7 +4443,7 @@ export class Workspace {
       }
     }
     if (now && e) {
-      const after = await this.afterOf(tx.objectStore("entries"), now, parentHint);
+      const after = await this.afterOf(tx.objectStore("entries"), now, op.op, parentHint);
       if (after) {
         id.after = after;
         // (an op whose result is in a folder is one that put it there: create, adopt, mkdir, write, rename,
@@ -4473,9 +4500,10 @@ export class Workspace {
     await this.log(tx, ops, { ...op, origin: "server" }, now, gone, undefined, false, parent);
   }
 
-  /** What an op left of `e` (OpAfter), read in `st`'s transaction; undefined when it, or the folder it is in,
-   * has no identity yet (the migrator gives them). */
-  private async afterOf(st: IDBObjectStore, e: Entry, parentHint?: string | null): Promise<OpAfter | undefined> {
+  /** What an op left of `e` (OpAfter), read in `st`'s transaction; undefined when it has no identity yet, or the folder
+   * it is in has none and the op puts it there (the migrator gives them).  A write always has one: it changes no place, and
+   * what a person saved goes up whether or not its folder can be named. */
+  private async afterOf(st: IDBObjectStore, e: Entry, op: string, parentHint?: string | null): Promise<OpAfter | undefined> {
     const id = identOf(e);
     if (!id) return undefined;
     // (never a data file's op without its hash (the correctness review's CORR-9C2-2): every path to one has it first: create and
@@ -4486,9 +4514,17 @@ export class Workspace {
     let parent: string | null = null;
     if (!e.trashed && folder !== "/" && folder !== TRASH && parentHint !== undefined) parent = parentHint;
     else if (!e.trashed && folder !== "/" && folder !== TRASH) {
-      const f: Entry | undefined = await (await entriesOf(st.transaction)).get(folder);
-      if (!f?.fid) return undefined;
-      parent = f.fid;
+      const ev = await entriesOf(st.transaction), f: Entry | undefined = await ev.get(folder);
+      if (!f?.fid && op !== "write") return undefined;
+      // (its folder gone, moved to Trash by another device while an edit of the file waits here (sync-view.ts leaves the file
+      // at its place): the folder the last change of the file's place put it in, there or here, by its identity, never one
+      // found by the path; and only one still here, in Trash or not.  Else the server goes by the file's own identity, or
+      // its path)
+      if (f) parent = f.fid ?? null;
+      else {
+        const p = await pendingOf(st.transaction, id), last = p.folder !== undefined ? p.folder : p.latest?.after?.parent;
+        parent = last && (await ev.byIdent(last)) ? last : null;
+      }
     }
     return { id, parent, name: nameOf(e.path), kind: e.kind, ...(e.kind === "file" ? { ...(e.sha256 ? { sha256: e.sha256 } : {}), ...(e.size !== undefined ? { size: e.size } : {}) } : {}), trashed: !!e.trashed };
   }
@@ -4850,7 +4886,7 @@ export class Workspace {
     if (!c.ops.length && !c.renamed?.length && !c.installed) return;
     // (this page's own commits, during a call that collects: each local op's seq, once, before the call returns)
     if (broadcast && this.sink) for (const o of c.ops) if (o.origin !== "server" && o.seq !== undefined) this.sink.push(o.seq);
-    if (broadcast) try { this.channel?.postMessage({ from: this.tab, ops: c.ops, ...(c.installed ? { installed: c.installed } : {}), ...(c.renamed?.length ? { renamed: c.renamed } : {}) }); } catch {}
+    if (broadcast) try { this.channel?.postMessage({ from: this.tab, db: this.ws.name, ops: c.ops, ...(c.installed ? { installed: c.installed } : {}), ...(c.renamed?.length ? { renamed: c.renamed } : {}) }); } catch {}
     for (const f of this.subs) try { f(c); } catch (e) { console.warn("workspace watcher:", e); }
   }
 }

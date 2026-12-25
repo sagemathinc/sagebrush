@@ -54,6 +54,9 @@ function sequence(seed) {
     again: (t, a) => { const e = t.entries.find((x) => x.unsent); if (!e) return; delete e.unsent; delete e.unsent_why; e.to = { agent: a.name }; e.v = (e.v ?? 0) + 1; t.queue = [...(t.queue ?? []), e.id]; },
     remove: (t) => { const e = t.entries.find((x) => x.kind === "user" && x.mode === "queued"); if (!e) return; t.entries = t.entries.filter((x) => x !== e); t.removed = [...(t.removed ?? []), e.id].sort(); dequeue(t, e.id); },
     steer: (t) => { const turn = t.entries.findLast((x) => x.kind === "turn" && !x.outcome); if (!turn) return; const id = "s" + String(++n).padStart(4, "0"); t.entries.push({ kind: "user", id, text: id, mode: "steer", time: at(), receipt: "delivered" }); turn.parts.push({ kind: "steer", id }); },
+    // (one on its way into a turn that runs in a page, then given to its agent, or not)
+    word: (t) => { const id = "w" + String(++n).padStart(4, "0"); t.entries.push({ kind: "user", id, text: id, mode: "queued", steers: true, time: at(), to: { here: true } }); },
+    given: (t) => { const e = t.entries.find((x) => x.steers); if (!e) return; delete e.steers; delete e.to; if (chance(0.5)) { e.mode = "steer"; e.receipt = "delivered"; } else { e.unsent = true; e.v = (e.v ?? 0) + 1; e.unsent_why = "turn"; } },
     away: (t) => { const x = t.entries.findLast((x) => x.kind === "turn" && !x.outcome); if (x) { x.away = true; x.v = (x.v ?? 0) + 1; } },
     leave: (t) => { const x = t.entries.findLast((x) => x.kind === "turn" && !x.outcome); if (x) { delete x.away; Object.assign(x, { left: true, state: "interrupted", outcome: "interrupted", finished: at(), v: (x.v ?? 0) + 1 }); } },
     // (an open model's chat: its context cleared, its working folder named, a file of an older folder opened again; and a

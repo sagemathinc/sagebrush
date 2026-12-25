@@ -93,6 +93,8 @@ export class Editor {
   last: any = null; sel: any[] = []; refs = ""; refsAt = 0; drawn = 0;
   bar: HTMLElement | null = null; pop: any = null; shut: number | null = null;
   later: string | null = null; // (the text as changed elsewhere while an input method was at work)
+  held: [number, number, string][] = []; // (what the page takes out or puts in meanwhile: beside)
+  room: { T: string; g: number } | null = null; // (an empty paragraph to write in that is no part of the text while `T` is all there is: its two line ends, at `g`)
   adding = 0; row: HTMLElement | null = null; spots = new Set<{ p: number }>(); // (files on their way, and where they go)
   gone: AbortController; sized: ResizeObserver;
   constructor(parent: Element, o: Options = {}) {
@@ -122,14 +124,14 @@ export class Editor {
   /* ---- the text, from outside ---- */
   // (inside, a line ends with \n. A text that came with other ends is given back as it came until it is changed, and then
   // with the end most of its lines had)
-  get value() { const { T } = this.m, w = this.was; return !w ? T : T === w.T ? w.v! : w.crlf ? T.replaceAll("\n", "\r\n") : T; }
+  get value() { const T = this.bare(), w = this.was; return !w ? T : T === w.T ? w.v! : w.crlf ? T.replaceAll("\n", "\r\n") : T; }
   set value(v) {
-    if (v === this.value) this.later = null; // (nothing changes: what is being composed goes on)
+    if (v === this.value) { this.later = null; this.held = []; } // (nothing changes: what is being composed goes on)
     else { this.stop(); this.whole("set", v); }
   }
   // (another text is put here while an input method is at work: what it has so far goes with the old one)
   stop() {
-    this.later = null;
+    this.later = null; this.held = [];
     if (!this.comp) return;
     this.comp = null;
     const on = this.ta ?? this.c;
@@ -151,12 +153,97 @@ export class Editor {
     this.was = { v, T, crlf: 2 * n > T.split("\n").length - 1 };
     return T;
   }
-  load(v: string) { this.stop(); this.spots.clear(); this.pasteBar(null); this.undos = []; this.redos = []; v = this.ends(v); this.m.T = v; this.m.a = this.m.f = v.length; this.m.pend = this.m.slot = this.m.born = this.m.rule = null; this.m.norm(); this.draw(); this.menu(null); }
+  load(v: string) { this.stop(); this.room = null; this.spots.clear(); this.pasteBar(null); this.undos = []; this.redos = []; v = this.ends(v); this.m.T = v; this.m.a = this.m.f = v.length; this.m.pend = this.m.slot = this.m.born = this.m.rule = null; this.m.norm(); this.draw(); this.menu(null); }
   /** Puts Markdown in place of the selection, as a paste does. */
   insert(text: string) { if (this.ta) this.rawCut(this.m.lo, this.m.hi, text); else this.edit("paste", (m) => m.paste(text)); }
   /** The whole text as it was changed elsewhere (an agent, the file on disk): one step, which can be undone here like any
    *  other. Never into an input method's work: when that is done. */
-  setFromOutside(v: string) { if (this.comp) this.later = v; else if (v !== this.value) this.whole("outside", v, true); }
+  setFromOutside(v: string) { if (this.comp) { this.later = v; this.held = []; } else if (v !== this.value) this.whole("outside", v, true); }
+  /** The text as it is once an input method is done. */
+  get next(): string { return this.held.reduce((v, [at, gone, words]) => v.slice(0, at) + words + v.slice(at + gone), this.later ?? this.value); }
+  bare() { const { T } = this.m, r = this.room; return r && r.T === T ? T.slice(0, r.g) + T.slice(r.g + 2) : T; }
+  /** An empty paragraph at `g` (the end of a block, or 0): what's typed there is a paragraph of its own. `on`: the caret in it. */
+  makeRoom(g: number, on: boolean) {
+    const m = this.m, T = this.bare(), at = (p) => (p > g || !g ? p + 2 : p);
+    if (!T) return;
+    m.T = T.slice(0, g) + "\n\n" + T.slice(g); m.a = at(m.a); m.f = at(m.f);
+    this.room = { T: m.T, g };
+    if (on) m.a = m.f = g && g + 2;
+    if (!this.ta) m.norm();
+    this.draw();
+    if (this.ta) this.ta.setSelectionRange(m.lo, m.hi); else if (this.focused) this.select();
+  }
+  /** Takes `gone` characters out of the text (`value`) at `at`, or puts `words` there, while the person may be writing: not
+   *  theirs to undo, and the page isn't told. The caret or selection is told by its place alone, never by what the text
+   *  says: words that come where it begins or ends aren't in it, and those that would be within it are put above it. In an
+   *  empty text, and where the paragraph with the caret is taken out, there's an empty one to write in, no part of the text. */
+  beside(at: number, gone: number, words: string) {
+    if (this.comp) { this.held.push([at, gone, words]); return; }
+    const lf = (t) => t.replace(/\r\n?/g, "\n"), m = this.m, T0 = m.T, was = this.value;
+    if (was.includes("\r")) { const a = lf(was.slice(0, at)).length; gone = lf(was.slice(0, at + gone)).length - a; at = a; }
+    words = lf(words);
+    const v = this.bare(), old = v === T0 ? null : this.room!.g, blank = (k) => !v.slice(0, k).replace(/^\n+/, "") || !v.slice(k).replace(/^\n+/, "") || v.startsWith("\n\n", k) || v.endsWith("\n\n", k);
+    // (the caret between two blocks is in such a place too)
+    let g: number | null = old, on = !v || (old !== null && m.a === m.f && (old ? m.f === old + 1 || m.f === old + 2 : !m.f));
+    const steps: [number, number, string][] = [], real = (p) => (old === null || (old && p <= old) ? p : Math.max(old, p - 2));
+    let a = real(m.a), f = real(m.f);
+    const swap = (g1: number | null) => { if (old !== null) steps.push([old, 2, ""]); g = g1; };
+    if (!on && m.slot && !this.ta && v) {
+      const n = m.top(m.slot.n), k = m.slot.d > 0 ? n.e : n.s, p = real(k);
+      swap(m.slot.d < 0 && v.endsWith("\n\n", p) ? p - 2 : p);
+      steps.push([g!, 0, "\n\n"]);
+      on = true;
+    }
+    const to = at + gone, lo = Math.min(a, f), hi = Math.max(a, f);
+    let v1: string;
+    if (gone) {
+      const x = v.slice(at, to), s = at + /^\n*/.exec(x)![0].length, e = Math.max(s, to - /\n*$/.exec(x)![0].length);
+      v1 = v.slice(0, at) + v.slice(to);
+      const end = (k) => (k >= 2 && v1.endsWith("\n\n", k) ? k - 2 : k);
+      // (the blank lines at the text's two ends are of the paragraph there)
+      if (!on && s < e && lo >= (at ? s : 0) && hi <= (to < v.length ? e : to) && (!s || v[s - 1] === "\n") && (e === v.length || v[e] === "\n")) {
+        swap(end(at));
+        on = true;
+        steps.push([at, gone, v1 && "\n\n"]);
+      } else if (g !== null) {
+        if (to > g) steps.push([Math.max(at, g) + 2, to - Math.max(at, g), ""]);
+        if (at < g) steps.push([at, Math.min(to, g) - at, ""]);
+        g = to <= g ? g - gone : at <= g ? end(at) : g;
+        if (!v1) steps.push([0, 2, ""]);
+      } else steps.push([at, gone, ""]);
+      const move = (p) => (p <= at ? p : p >= to ? p - gone : at);
+      a = move(a); f = move(f);
+    } else {
+      if (!blank(at) || (!on && lo < at && at < hi)) {
+        const k = blank(at) ? lo : at, i = v.lastIndexOf("\n\n", k - 2);
+        at = k < 2 || i < 0 ? 0 : i + 2;
+        words = words.replace(/^\n+|\n+$/g, "") + "\n\n";
+      }
+      v1 = v.slice(0, at) + words + v.slice(at);
+      const up = words.startsWith("\n"), n = words.length;
+      if (!v) { steps.push([0, 0, `${words}\n\n`]); g = n; }
+      else if (g === null) steps.push([at, 0, words]);
+      else if (at <= g || (at === g + 2 && !up && v.startsWith("\n\n", g))) { steps.push([at, 0, words]); g += n; if (g >= 2 && !up && v1.endsWith("\n\n", g)) g -= 2; }
+      else steps.push([at + 2, 0, words]);
+      // (a selection's ends don't take in what comes right there)
+      const move = (p) => (p < at || (p === at && (lo < hi ? p === hi : up)) ? p : p + n);
+      a = move(a); f = move(f);
+    }
+    if (!v1) g = null;
+    const T = g === null ? v1 : v1.slice(0, g) + "\n\n" + v1.slice(g), shown = (p) => (g === null || (g && p <= g) ? p : p + 2);
+    if (on) a = f = g === null ? v1.length : g && g + 2; else { a = shown(a); f = shown(f); }
+    // (what can be undone, and where files on their way go, are at the places they had)
+    const undos = [...this.undos], redos = [...this.redos], spots = [...this.spots].map((o) => ({ o, p: o.p }));
+    for (const [k, n, w] of steps) {
+      shift(undos, k, n, w, false); shift(redos, k, n, w, true);
+      for (const x of spots) x.p = x.p < k || (x.p === k && !n && w.startsWith("\n")) ? x.p : Math.max(k, x.p - n) + w.length;
+    }
+    const pend = m.pend && m.pend.at === m.f ? { ...m.pend, at: f } : null;
+    this.room = g === null ? null : { T, g };
+    this.edit("outside", () => { m.T = T; m.a = a; m.f = f; m.slot = m.born = m.rule = null; m.pend = pend; }, true);
+    this.undos = undos; this.redos = redos;
+    for (const x of spots) x.o.p = x.p;
+  }
   /** Draws all of it again: what `picture`, `file` or `math` give has changed (a picture's file was read). */
   refresh() { if (!this.comp && !this.ta) { this.fresh(); this.draw(); } }
   /** The caret, for a menu of the page's own: where it is, its line's text before and after it, and its rectangle; or
@@ -722,10 +809,11 @@ export class Editor {
       if (!k) { this.fresh(); this.draw(); return; }
       this.m.a = k.a; this.m.f = k.f; this.m.pend = k.pend;
       this.fresh();
-      const late = this.later;
-      this.later = null;
+      const late = this.later, held = this.held;
+      this.later = null; this.held = [];
       // (what was composed isn't in the text yet: it goes to the caret's place; and never over a selection changed elsewhere)
       if (late !== null && late !== this.value) { this.m.a = this.m.f; this.setFromOutside(late); }
+      for (const x of held) this.beside(...x);
       if (e.data) this.edit("type", (m) => m.insert(e.data)); else { this.draw(); }
     });
     on("input", (e) => { if (!this.comp && !e.isComposing) { this.fresh(); this.draw(); } }); // (nothing should get here; if it does, the text is right)
@@ -1016,12 +1104,19 @@ export class Editor {
       ta.addEventListener("compositionstart", () => { keep(); this.comp = { a: m.a, f: m.f, pend: null }; });
       // (as in the page itself: a change made elsewhere meanwhile first, then what was composed, at the caret's place)
       ta.addEventListener("compositionend", () => {
-        const k = this.comp, late = this.later, v = ta.value, p = ta.selectionEnd;
-        this.comp = this.later = null;
+        const k = this.comp, late = this.later, held = this.held, v = ta.value, p = ta.selectionEnd;
+        this.comp = this.later = null; this.held = [];
         if (!k) return this.fillRaw();
         const [s, , y] = span(m.T, v);
         m.a = k.a; m.f = k.f;
-        if (late === null || late === this.value) this.edit("type", (m) => { m.T = v; m.a = m.f = p; });
+        if (held.length) {
+          // (what it wrote stands in the place of what was selected)
+          const said = v.slice(m.lo, v.length - (m.T.length - m.hi));
+          if (late !== null && late !== this.value) { m.a = m.f; this.setFromOutside(late); }
+          for (const x of held) this.beside(...x);
+          this.edit("type", (m) => { const at = m.lo; m.T = m.T.slice(0, at) + said + m.T.slice(m.hi); m.a = m.f = at + said.length; });
+        }
+        else if (late === null || late === this.value) this.edit("type", (m) => { m.T = v; m.a = m.f = p; });
         else { m.a = m.f; this.setFromOutside(late); this.edit("type", (m) => { const at = m.f; m.T = m.T.slice(0, at) + v.slice(s, y) + m.T.slice(at); m.a = m.f = at + y - s; }); }
         if (document.activeElement === ta) ta.setSelectionRange(m.f, m.f);
       });
@@ -1081,6 +1176,20 @@ function command(e): string | null {
   return (e.shiftKey ? { x: "del", l: "space" }[k] ?? { Digit7: "number", Digit8: "bullet", Digit9: "task", Period: "quote" }[e.code] : { b: "strong", i: "em", e: "code", u: "u", k: "link" }[k]) ?? null;
 }
 
+// Changes that can be undone (or done again: `redo`), once `n` characters at `k` of the text are `w`: each at the place it
+// has now. One that is in what changed, and those before it, can't be.
+function shift(l: Change[], k: number, n: number, w: string, redo: boolean) {
+  for (let i = l.length - 1; i >= 0; i--) {
+    const u = l[i], here = (redo ? u.del : u.ins).length, there = (redo ? u.ins : u.del).length, end = u.s + here, down = w.startsWith("\n");
+    const over = k + n <= u.s && !(!n && !here && k === u.s && down), under = !over && k >= end;
+    if (!over && !under) { l.splice(0, i + 1); return; }
+    const far = over ? k : k - here + there, move = (p, k) => (p < k || (p === k && (n || down)) ? p : Math.max(k, p - n) + w.length);
+    const [near, other] = redo ? [k, far] : [far, k];
+    u.a = move(u.a, near); u.f = move(u.f, near); u.a1 = move(u.a1, other); u.f1 = move(u.f1, other);
+    if (over) u.s += w.length - n;
+    k = far;
+  }
+}
 // Where two texts differ: from s, up to x in the first and y in the second.
 function span(a: string, b: string) {
   let s = 0, x = a.length, y = b.length;

@@ -50,7 +50,7 @@ const big = Buffer.from(Array.from({ length: BIG }, (_, i) => (i * 7 + (i >> 9))
   ok(new Set(all).size === all.length, "L-1: every label is distinct", all);
   const prefixed = all.flatMap((a) => all.filter((b) => a !== b && b.startsWith(a)).map((b) => `${a} < ${b}`));
   ok(prefixed.length === 0, "L-1: no label is a prefix of another (each is followed by its inputs)", prefixed);
-  ok(all.every((l) => /^sagebrush\.[a-z0-9.-]+\.v1$/.test(l)), "L-1: every label is sagebrush.<purpose>.v1", all);
+  ok(all.every((l) => /^sagebrush\.[a-z0-9.-]+\.v[12]$/.test(l)), "L-1: every label is sagebrush.<purpose>.v1, or .v2 for a second form", all);
   const chain = ["sagebrush.keyring.v1", "sagebrush.kem-pop.v1", "sagebrush.e2e.epoch-commit.v1"];
   ok(chain.every((l) => all.includes(l)), "L-1: the key chain's three labels are in the same table (its recovery keys' come from site-recovery.mjs)");
   // (the design's own spellings, where it gives them)
@@ -58,7 +58,7 @@ const big = Buffer.from(Array.from({ length: BIG }, (_, i) => (i * 7 + (i >> 9))
   // (no label outside the table: every "sagebrush.<purpose>.v1" any module of e2e/ spells, a following "\n" separator
   //  aside, is one of LABELS, so the one distinct, prefix-free check above covers every label in use)
   const files = readdirSync(e2eDir, { recursive: true }).filter((f) => /\.(?:ts|mts|js|mjs)$/.test(f) && f !== "labels.ts");
-  const spelled = files.flatMap((f) => [...readFileSync(join(e2eDir, f), "utf8").matchAll(/["'`](sagebrush\.[a-z0-9.-]+\.v1)(?:\\n)?["'`]/g)].map((m) => [f, m[1]]));
+  const spelled = files.flatMap((f) => [...readFileSync(join(e2eDir, f), "utf8").matchAll(/["'`](sagebrush\.[a-z0-9.-]+\.v[0-9]+)(?:\\n)?["'`]/g)].map((m) => [f, m[1]]));
   const stray = spelled.filter(([, l]) => !all.includes(l)).map(([f, l]) => `${f}: ${l}`);
   ok(files.length >= 5 && stray.length === 0, `L-2: every label a module of e2e/ spells (${files.length} files, subdirectories too; ${spelled.length} spelled) is one of LABELS`, stray);
 }
