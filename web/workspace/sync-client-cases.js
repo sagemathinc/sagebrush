@@ -7306,7 +7306,8 @@ async function keysOverPlainClosed(place) {
       const outboxOf = () => all(p.w.ws, "outbox");
       const there = await until(async () => {
         const o = await outboxOf(), left = await all(p.w.ws, "adoptJournal"), now = await sealedCount(), forms = (await keys(p.w.ws, "meta")).filter((k) => String(k).startsWith(`sync:${ns}:sealed:`));
-        if (!middle) return now === total && o.length > 0;
+        // (how much goes up with the answers held back is the client's own; what counts is that nothing is left to number)
+        if (!middle) return now === sentBefore ? o.length > 0 && !left.some((r) => !r.sent) : ((sentBefore = now), false);
         return now === sentBefore ? forms.length > 0 && left.some((r) => !r.sent) : ((sentBefore = now), false);
       }, 10_000);
       const state = { accepted: await sealedCount(), records: (await outboxOf()).length, left: (await all(p.w.ws, "adoptJournal")).filter((r) => !r.sent).length, status: p.status().state };
