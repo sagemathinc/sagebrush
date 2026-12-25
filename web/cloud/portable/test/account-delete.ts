@@ -18,7 +18,7 @@ import { PortableDiskBucket } from "../r2-disk";
 import { Database } from "bun:sqlite";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const CLI = join(import.meta.dir, "..", "cli.ts");
@@ -191,6 +191,18 @@ const onDisk = (text: string) => {
 };
 const textsLeft = (p: Person) => p.texts.flatMap((t) => onDisk(t).map((f) => `${t.split(/[ -]/)[0]} in ${f}`));
 ok([a, b].every((p) => p.texts.every((t) => onDisk(t).length > 0)), `before: each text of both is on the disk (${textsLeft(a)}; ${textsLeft(b)})`);
+/** What the stored files' index says of each person's files (keys, file names, ETags), and what of it its bytes still hold */
+const indexed = (() => {
+  const d = new Database(join(site, "bucket", "index.sqlite"), { readonly: true });
+  const rows = d.query("SELECT CAST(key AS TEXT) AS key, id, etag FROM objects").all() as Row[];
+  d.close();
+  return new Map([a, b, c].map((p) => [p, rows.filter((r) => String(r.key).split("/")[1] === hash(p).slice(0, 32)).flatMap((r) => [r.key, r.id, r.etag] as string[])]));
+})();
+const indexLeft = (p: Person) => {
+  const bytes = ["index.sqlite", "index.sqlite-wal"].map((f) => join(site, "bucket", f)).filter((f) => existsSync(f)).map((f) => readFileSync(f));
+  return indexed.get(p)!.filter((x) => bytes.some((y) => y.includes(x)));
+};
+ok([a, b, c].every((p) => indexed.get(p)!.length >= 9 && indexLeft(p).length === indexed.get(p)!.length), `before: the index's bytes hold each person's (${[a, b, c].map((p) => `${indexLeft(p).length} of ${indexed.get(p)!.length}`)})`);
 ok(onDisk(a.words).length > 0 && (await bucketOf(a)).length >= 3, `before: the notebook's words and the files are there (${onDisk(a.words)}, ${(await bucketOf(a)).length})`);
 
 // ---- the preview, and the refusals
@@ -236,6 +248,7 @@ const present = () => db((d) => !!d.query("SELECT 1 FROM selfhost_accounts WHERE
 for (let i = 0; i < 1200 && present(); i++) await Bun.sleep(100);
 ok(!present(), "after a SIGKILL, the next start goes on with it, and ends it");
 ok(!textsLeft(a).length, `and then, with the server running, nothing of it is on the disk (${textsLeft(a)})`);
+ok(!indexLeft(a).length, `nor in the bytes of the stored files' index (${indexLeft(a)})`);
 ok(del(A).status !== 0, "the command then finds no such account");
 
 // ---- all of it is gone, and nothing of the other person's
@@ -272,10 +285,15 @@ const unnamed = () => {
 ok(!unnamed().length, `after the first deletion, every stored file is one the index names (${unnamed()})`);
 {
   const d = new Database(join(site, "bucket", "index.sqlite"), { readwrite: true });
+  d.run("PRAGMA secure_delete=ON");
   for (const k of ["s", "a"]) d.query("DELETE FROM objects WHERE CAST(key AS TEXT) LIKE ?").run(`${k}/${hash(c).slice(0, 32)}/%`);
   d.close();
   ok(unnamed().length >= 3 && !(await bucketOf(c)).length, `the files of the next are there, and the index names none (${unnamed().length})`);
 }
+// (and what the server didn't make there: it stays, and stops nothing)
+const foreign = ["0123456789abcdef0123456789abcdef", "a copy.tmp", "lost+found"];
+for (const f of [foreign[0], foreign[2]]) mkdirSync(join(site, "bucket", "data", f));
+writeFileSync(join(site, "bucket", "data", foreign[1]), "x");
 stop = await serve();
 {
   const [file] = onDisk(c.words).filter((f) => /SyncDoc/.test(f)), reader = new Database(join(site, file.replace(/-wal$/, "")), { readonly: true });
@@ -292,7 +310,8 @@ stop = await serve();
   const there = () => db((d) => !!d.query("SELECT 1 FROM selfhost_accounts WHERE account_id = ?").get(c.id));
   for (let i = 0; i < 600 && there(); i++) await Bun.sleep(100);
   ok(!there() && !textsLeft(c).length, `the next server empties it, and ends the deletion (${textsLeft(c)})`);
-  ok(!unnamed().length, `and the files nothing named are gone (${unnamed()})`);
+  ok(unnamed().sort().join() === foreign.join(), `and the files nothing named are gone, but for what the server didn't make (${unnamed()})`);
+  ok((await call(b.cookie, "GET", "/api/share/me")).status === 200, "and the site still serves");
 }
 await stop();
 
@@ -304,6 +323,7 @@ stop = await serve();
   ok(!textsLeft(b).length, `nothing of it is on the disk, with the server running (${textsLeft(b)})`);
   await stop("SIGKILL");
   ok(!textsLeft(b).length, `nor after a SIGKILL right then (${textsLeft(b)})`);
+  ok([a, b, c].every((p) => !indexLeft(p).length), `nor is anything of the three in the index's bytes (${[a, b, c].map((p) => indexLeft(p))})`);
   stop = await serve();
   const again = await firstSignIn(B, otpOf(run("admin", "--data", site, "create", B).stdout));
   const mine = (await (await call(again, "GET", "/api/share/me")).json()) as Row;

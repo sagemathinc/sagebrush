@@ -369,7 +369,7 @@ async function bucketFaults(root: string) {
   const cases: Array<[string, (b: PortableDiskBucket, dir: string) => Promise<unknown>]> = [
     ["delete-rm", async (b) => b.delete("k1")],
     ["rm-old", async (b) => b.put("k1", "replaced bytes")],
-    ["sweep-rm", async (b, dir) => (writeFileSync(join(dir, "bucket", "data", "stray.tmp"), "x"), b.sweep())],
+    ["sweep-rm", async (b, dir) => (writeFileSync(join(dir, "bucket", "data", `${"0".repeat(32)}.tmp`), "x"), b.sweep())],
     ["sweep-readdir", async (b) => b.sweep()],
     ["sweep-sync", async (b) => b.sweep()],
     ["read", async (b) => { const o = (await b.get("k1")) as { body: ReadableStream } | null; return new Response(o!.body).arrayBuffer(); }],
