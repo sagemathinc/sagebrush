@@ -291,6 +291,11 @@ function pairedInClassic(host: string) {
   const row = Object.assign(document.createElement("div"), { className: "row" });
   row.append(stay, " ", next);
   d.append(h, p, row);
+  // (the hosts here forgotten, by a sign-out in any tab or for somebody else signed in: the name goes at once, not left to
+  //  a close event, which a tab in the background gets late)
+  const gone = () => { window.removeEventListener(HOSTS_FORGOTTEN, gone); d.close(); d.remove(); };
+  window.addEventListener(HOSTS_FORGOTTEN, gone);
+  d.addEventListener("close", () => window.removeEventListener(HOSTS_FORGOTTEN, gone));
   d.showModal();
 }
 
