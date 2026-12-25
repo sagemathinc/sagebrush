@@ -239,10 +239,10 @@
   "owner": "ideals/varieties",
   "reason": "the argument must be an integer: a type check, no cap"
  },
- "lib/_sage_mpoly.py :: MPolynomialIdeal.normal_basis :: def normal_basis(self, _limit=None): #0": {
-  "class": "2+3",
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.normal_basis :: def normal_basis(self, degree=None, algorithm=\"singular\", singular=None, _limit=None): #0": {
+  "class": "none",
   "owner": "ideals/varieties",
-  "row": "inv-12"
+  "reason": "The signature refuses nothing: the lines of rec that apply _limit, the variety code's own bound, are registered as 2+3."
  },
  "lib/_sage_mpoly.py :: MPolynomialIdeal.normal_basis :: if _limit is not None: #0": {
   "class": "none",
@@ -348,6 +348,11 @@
   "class": "2",
   "owner": "multivariate polynomials",
   "row": "inv-11"
+ },
+ "lib/_sage_mpoly.py :: _at_matrices :: except (TypeError, ValueError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "a matrix value that has no ring with all the arguments is given as it is; any other case raises the error itself"
  },
  "lib/_sage_mpoly.py :: _beside_tower :: except (TypeError, NotImplementedError): #0": {
   "class": "none",

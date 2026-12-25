@@ -4655,6 +4655,7 @@ async function s5Section() {
   const w = await fresh();
   const shapes = [
     [{ available: false, reason: "not_allowlisted", state: "off" }, (el) => el.textContent === "", "not_allowlisted: hidden"],
+    [{ available: false, reason: "not_on_this_site", state: "off", message: "Files stay in this browser." }, (el) => /Files stay in this browser\./.test(text(el)) && buttons(el).length === 0, "not_on_this_site: the server's sentence, and nothing to turn on"],
     [{ available: false, reason: "plan_has_no_sync", state: "off" }, (el) => /\[x\] Turn on sync/.test(buttons(el).join()) && /Your plan doesn't include sync/.test(text(el)) && !/plan_has_no_sync/.test(text(el)), "plan_has_no_sync: disabled, in plain words (never the code)"],
     [{ available: false, reason: "cocalc_unreachable", state: "off", message: "The plan service says no" }, (el) => /The plan service says no/.test(text(el)), "cocalc_unreachable: the server's own words"],
     [{ available: false, reason: "plan_unavailable", state: "off" }, (el) => /\[x\] Turn on sync/.test(buttons(el).join()) && /plan can't be checked right now/.test(text(el)) && !/plan_unavailable|CoCalc/.test(text(el)), "plan_unavailable: disabled, in plain words (never the code, never CoCalc)"],
@@ -4681,7 +4682,7 @@ async function s5Section() {
 async function s5Reasons() {
   // (the server's reason codes in plain words, one table for the foot and the panel; the code only in the foot's tooltip;
   // the server's own sentence first; a browser that synced before told why sync stopped, and as whom)
-  const codes = ["not_allowlisted", "plan_has_no_sync", "plan_unavailable", "cocalc_unreachable", "deleted", "unavailable"];
+  const codes = ["not_allowlisted", "not_on_this_site", "plan_has_no_sync", "plan_unavailable", "cocalc_unreachable", "deleted", "unavailable"];
   const lines = codes.map((c) => W.sidebarLine({ state: "off", reason: c }));
   check(codes.every((c) => W.REASON_WORDS[c] && W.reasonWords(c).code === c) && lines.every((l, i) => l === "Sync off: " + W.REASON_WORDS[codes[i]] && !l.includes("_")), "reasons: every server code has words, and the foot never shows a code: " + J(lines));
   const unknown = W.reasonWords("email_not_listed"), phrase = W.reasonWords("sign in first");
@@ -4713,6 +4714,59 @@ async function s5Reasons() {
   check(/Sync is off here: not available for this account/.test(t1) && /signed in as someone@example\.com/.test(t1) && !/not_allowlisted/.test(t1), "reasons: not_allowlisted, this browser synced before: said, as whom, never the code: " + J(t1));
   const t2 = await panel(used, { available: false, reason: "not_allowlisted", state: "off", message: "Sync isn't available yet" });
   check(/Sync isn't available yet \(signed in as someone@example\.com\)/.test(t2), "reasons: …with the server's own sentence when it gives one: " + J(t2));
+  // (a self-hosted site that syncs nobody's files any more, and a browser that had sync on there: it turns itself off, as
+  //  "Turn off sync here" does, and lets go of what it kept to upload.  Any other answer, or none, leaves sync on.  The
+  //  answer is about the site: it counts whoever is signed in, and with nobody signed in, as after a session's end)
+  const NOT_HERE = { available: false, reason: "not_on_this_site", state: "off" }, ended = () => new Response("{}", { status: 401 });
+  for (const [what, status, off, me = () => Response.json({ account_id: "acct-reasons" })] of [
+    ["the site syncs nobody's files", NOT_HERE, true],
+    ["the site syncs nobody's files, the session having ended", NOT_HERE, true, ended],
+    ["the site syncs nobody's files, somebody else being signed in", NOT_HERE, true, () => Response.json({ account_id: "acct-other" })],
+    ["the session ended, and the status says so", 401, false, ended],
+    ["the session ended, and the status can't be read", null, false, ended],
+    ["the session ended, and the site does sync", { available: true, state: "off" }, false, ended],
+    ["the plan can't be checked", { available: false, reason: "plan_unavailable", state: "off" }, false],
+    ["the account isn't on the list", { available: false, reason: "not_allowlisted", state: "off" }, false],
+    ["the status can't be read", null, false],
+  ]) {
+    const u = await fresh(), hash = await hashOf("acct-reasons");
+    await u.create("/kept.csv", { content: new Uint8Array(70_000).fill(65) });
+    await W.switchToIf(u, `${hash}:1:${u.device}`);
+    // (deleted for good while sync was on: kept for its upload)
+    await u.create("/gone.bin", { content: new Uint8Array(70_000).fill(66) });
+    await u.remove("/gone.bin");
+    await u.emptyTrash();
+    const pins = () => new Promise((ok, no) => { const r = u.ws.transaction("pins").objectStore("pins").count(); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }), pinned = await pins();
+    // (every record of the workspace that holds the deleted file's bytes, wherever it is kept)
+    const bytes = async () => {
+      const has = (v) => v instanceof Uint8Array ? v.length === 70_000 && v[0] === 66 : v instanceof ArrayBuffer ? has(new Uint8Array(v)) : !!v && typeof v === "object" && Object.values(v).some(has);
+      let n = 0;
+      for (const s of u.ws.objectStoreNames) n += (await all(u.ws, s)).filter(has).length;
+      return n;
+    }, held = await bytes();
+    let asked = 0;
+    const o = W.SyncOwner.of(u, { origin: location.origin, clock: fakeClock(), fetch: async (url) => {
+      const path = String(url).replace(/^https?:\/\/[^/]+/, "");
+      if (path === "/api/share/me") return me();
+      if (path !== "/api/sync/v1/status") return new Response("{}", { status: 403 });
+      asked++;
+      return status === 401 ? ended() : status ? Response.json(status) : new Response("busy", { status: 503 });
+    } });
+    const was = await W.readLife(u);
+    o.start();
+    await until(async () => asked > 0 && !o.reconciling, 5000);
+    // (asked beside the start's reconcile: turned off by an answer of its own, or left on)
+    if (off) await until(async () => (await W.readLife(u)).off, 5000);
+    await sleep(50);
+    while (o.reconciling) await o.reconciling;
+    const now = await W.readLife(u), v = o.view().s;
+    check(was.off === false && now.off === off && (now.epoch > was.epoch) === off && o.client === null, `reasons: sync was on here, and ${what}: ${off ? "turned off here" : "it stays on"}: ` + J({ was, now, asked, v }));
+    if (off) check(v.used === true && W.sidebarLine(v) === "Sync off: " + W.REASON_WORDS.not_on_this_site && !o.retry, "reasons: …the foot says why, and nothing is tried again: " + J(W.sidebarLine(v)));
+    if (off) check(pinned > 0 && held > 0 && await until(async () => (await pins()) === 0 && (await bytes()) === 0, 5000), "reasons: …a file deleted for good is no longer kept for its upload, nor its bytes: " + J([pinned, await pins(), held, await bytes()]));
+    else check((await pins()) === pinned && pinned > 0 && held > 0 && (await bytes()) === held, "reasons: …and what waits for its upload is kept: " + J([pinned, await pins(), held, await bytes()]));
+    check((await u.read("/kept.csv")).content.length === 70_000, "reasons: …this browser's files stay");
+    o.destroy();
+  }
 }
 
 async function s5Delete() {
@@ -7242,6 +7296,93 @@ async function sealedStale() {
   await stop(c);
 }
 
+// The kit as it was: no `after`, and the signature of the first form.
+function firstKit(f) {
+  return { ...f.kit, sealOps: async (keys, gen, dev, ops, prev) => {
+    const out = [];
+    for (const { after, ...s } of await f.kit.sealOps(keys, gen, dev, ops, prev)) {
+      const ctx = { account: keys.account, syncGeneration: gen, chainGeneration: s.chainGen, head: s.head, device: dev, dseq: s.dseq, adds: s.adds, releases: s.releases, signer: s.signer };
+      out.push({ ...s, sig: await f.kit.signIndexOp(keys.device, ctx, Uint8Array.from(atob(s.env), (c) => c.charCodeAt(0))) });
+    }
+    return out;
+  } };
+}
+
+// A change sealed in the first signed form and kept (the page closed before the server decided it): after the update it is
+// sealed again in the second form, accepted once, and another device reads it.
+async function sealedFirstForm() {
+  const id = await account();
+  const f = await sealedFixture(id);
+  const other = await f.device();
+  const w = await fresh();
+  const was = firstKit(f);
+  const c0 = client(w, { e2e: { keys: f.provider, kit: was } });
+  check(await until(() => settled(w, c0)), "sealed first form: synced");
+  await ctl("log", { reset: true });
+  await ctl("set", { set: { fakeOps: [{ code: "busy", detail: { retry_after: 5_000 } }] } });
+  await w.mkdir("/kept");
+  check(await until(async () => sealedSends(await ctl("log")).length === 1), "sealed first form: sent, not decided");
+  await stop(c0);
+  const kept = itemsOf(sealedSends(await ctl("log")));
+  await ctl("set", { set: { fakeOps: [] } });
+  await ctl("log", { reset: true });
+  const c = client(w, { e2e: { keys: f.provider, kit: f.kit } });
+  check(await until(() => settled(w, c), 25_000), "sealed first form: settled after the update: " + J(c.status));
+  const sent = itemsOf(sealedSends(await ctl("log")));
+  check(kept.length === 1 && !("after" in kept[0]) && sent.length === 2 && J(sent[0]) === J(kept[0]) && sent[1].after === "" && sent[1].dseq === kept[0].dseq,
+    "sealed first form: the kept bytes went first, then the same change in the second form, once: " + J(sent.map((o) => ({ dseq: o.dseq, after: o.after }))));
+  check((await outbox(w)) === 0 && c.debug().halted === undefined, "sealed first form: decided once, nothing left");
+  const w2 = await fresh();
+  const c2 = viewClient(w2, { e2e: { keys: other, kit: f.kit } });
+  check(await until(async () => !!(await w2.stat("/kept")) && settled(w2, c2), 15_000), "sealed first form: another device reads it: " + J(c2.status));
+  await stop(c);
+  await stop(c2);
+}
+
+// Two changes, the first accepted with its answer lost (and the next connection's first index too, so both are sent again
+// before its echo), the second not decided, when the server asks for new ones to be sealed again: the first is sent as it
+// was and gets its seq, the second is sealed again after it, and another device reads both.
+async function sealedStaleAfterLost() {
+  for (const form of ["the head moved", "the first form"]) {
+    const what = `sealed again after a lost answer (${form})`;
+    const id = await account();
+    const f = await sealedFixture(id);
+    const other = await f.device();
+    await f.provider.chain(true); // (read after the other device was added: the first change goes under the head as it is)
+    const w = await fresh();
+    const first = form === "the first form";
+    await ctl("sealedFirst", { on: first });
+    const c0 = client(w, { e2e: { keys: f.provider, kit: first ? firstKit(f) : f.kit } });
+    check(await until(() => settled(w, c0)), what + ": synced");
+    await ctl("log", { reset: true });
+    await ctl("set", { set: { dropAcks: 1 } });
+    await w.mkdir("/one");
+    check(await until(async () => (await ctl("log")).got.some((g) => g.dropped && g.t === "ack")), what + ": the first accepted, its answer lost");
+    await ctl("set", { set: { fakeOps: [{ code: "busy", detail: { retry_after: 5_000 } }] } });
+    await w.mkdir("/two");
+    check(await until(async () => itemsOf(sealedSends(await ctl("log"))).some((o, _, l) => o.dseq === l[0].dseq + 1)), what + ": the second sent, not decided");
+    await stop(c0);
+    const kept = itemsOf(sealedSends(await ctl("log")));
+    check(kept.filter((o) => o.dseq === kept[0].dseq).every((o) => J(o) === J(kept[0])) && kept.every((o) => ("after" in o) !== first), what + ": both kept in that form, the first sealed once");
+    if (first) await ctl("sealedFirst", { on: false });
+    else await f.move();
+    await ctl("set", { set: { fakeOps: [], dropIndex: 1 } });
+    await ctl("log", { reset: true });
+    const c = client(w, { e2e: { keys: f.provider, kit: f.kit } });
+    check(await until(() => settled(w, c) || c.debug().halted !== undefined, 25_000) && c.debug().halted === undefined, what + ": settled: " + J({ status: c.status, halted: c.debug().halted }));
+    const sent = itemsOf(sealedSends(await ctl("log"))), one = sent.filter((o) => o.dseq === kept[0].dseq), two = sent.filter((o) => o.dseq === kept[0].dseq + 1);
+    check(one.length >= 2 && one.every((o) => J(o) === J(kept[0])), what + ": the accepted one sent again as it was, each time: " + J(one.map((o) => o.env === kept[0].env)));
+    const last = two.at(-1);
+    check(two.length >= 2 && last.env !== two[0].env && last.head === f.server.head && last.after === (await f.kit.envHashOf(kept[0].env)), what + ": the other sealed again under the head as it is, after the accepted one: " + J(two.map((o) => ({ head: o.head, after: o.after }))));
+    check((await outbox(w)) === 0, what + ": each decided once, nothing left");
+    const w2 = await fresh();
+    const c2 = viewClient(w2, { e2e: { keys: other, kit: f.kit } });
+    check(await until(async () => !!(await w2.stat("/one")) && !!(await w2.stat("/two")) && settled(w2, c2), 15_000), what + ": another device reads both: " + J(c2.status));
+    await stop(c);
+    await stop(c2);
+  }
+}
+
 async function sealedBusy() {
   const id = await account();
   const f = await sealedFixture(id);
@@ -9146,6 +9287,8 @@ const CASES = {
   sealedLostAck,
   sealedRefusal,
   sealedStale,
+  sealedFirstForm,
+  sealedStaleAfterLost,
   sealedBusy,
   sealedLogFull,
   sealedForeign,
