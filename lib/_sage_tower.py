@@ -4,12 +4,12 @@ arithmetic. Conversion, polynomial gcd and factorization can use a flat ring.
 """
 import re as _re
 import operator
+from _parents import FactorizationOrder as _FactorizationOrder
 
 import _sage_frac as _frac
 import _sage_mpoly as _multi
 import _sage_poly as _poly
 import _parents
-from _parents import FactorizationOrder as _FactorizationOrder
 from _sage_rpoly import _admit
 
 

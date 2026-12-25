@@ -150,14 +150,17 @@ try {
   }
 
   // ---- given decisions: refused (final) and unreadable (tried again)
+  // (what waits after an unreadable one: the next try, and beside it the owner's question whether the site syncs at all,
+  // which this page's fetch never answers: neither the reason nor the next try waits for it)
+  const RETRY_AND_ASK = [2000, 15000];
   {
     await load();
     const f = await P.ev(`owned({ e2eStart: async () => ({ kind: "blocked", reason: S.FORKED, retry: false }) })`);
     ok(!f.client && f.own.reason === S.FORKED && f.waiting.length === 0, "a refused chain (forked): no client, the reason shown, and no try again", f);
     await load();
     const u = await P.ev(`(async () => { let calls = 0; const s = await owned({ e2eStart: async () => (++calls === 1 ? { kind: "blocked", reason: S.UNREADABLE, retry: true } : { kind: "plain" }) }); const waits = s.waiting; fire(waits[0]); for (let i = 0; i < 100 && !o.client; i++) await new Promise((r) => setTimeout(r, 20)); await o.reconciling; return { first: s, waits, then: state(), calls }; })()`);
-    ok(!u.first.client && u.first.own.reason === S.UNREADABLE && u.waits.length === 1 && u.then.client && u.calls === 2 && u.then.retries === 1,
-      "keys that can't be checked: no client and the reason, then tried again after the owner's wait, and the client starts once they can be", u);
+    ok(!u.first.client && u.first.own.reason === S.UNREADABLE && J(u.waits) === J(RETRY_AND_ASK) && u.then.client && u.calls === 2 && u.then.retries === 1,
+      "keys that can't be checked: no client and the reason at once, though the site never says whether it syncs at all; then tried again after the owner's wait, and the client starts once they can be", u);
   }
 
   // ---- a decision that hangs: given up after the owner's wait (askMs), no client, tried again
@@ -171,7 +174,7 @@ try {
       const s = await p;
       return { fired, ...s };
     })()`);
-    ok(r.fired >= 1 && !r.client && r.own.reason === S.UNREADABLE && r.waiting.length === 1,
+    ok(r.fired >= 1 && !r.client && r.own.reason === S.UNREADABLE && J(r.waiting) === J(RETRY_AND_ASK),
       "a start decision that hangs is given up after the owner's wait: no client, the reason, and a try again waiting", r);
   }
 

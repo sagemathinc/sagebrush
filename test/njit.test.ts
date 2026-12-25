@@ -1175,9 +1175,10 @@ print(_njit.signatures(square))
 
 test("the web worker's compiler gets every function of the runtime it uses (web/jit-host.ts)", () => {
   // A name missing there is no build error where it is read from a namespace: it is undefined in the browser only.
+  // (The files left out are the runtime's own side, not the compiler's.)
   const host = new Set([...readFileSync("web/jit-host.ts", "utf8").matchAll(/export \{([^}]*)\}/g)].flatMap(m => m[1].split(",").map(x => x.trim())));
   const missing: string[] = [];
-  for (const file of readdirSync("src/jit").filter(f => !["auto.ts", "dispatch.ts", "load.ts", "state.ts"].includes(f))) {
+  for (const file of readdirSync("src/jit").filter(f => !["auto.ts", "dispatch.ts", "matlab-dispatch.ts", "load.ts", "state.ts"].includes(f))) {
     const text = readFileSync("src/jit/" + file, "utf8").replace(/^\s*\/\/.*$/gm, "");
     for (const [, what] of text.matchAll(/^import (?!type )([^;]*?) from "(?:\.\.\/[^"]*|\.\/state)";/gm)) {
       const space = /^\* as (\w+)$/.exec(what)?.[1];

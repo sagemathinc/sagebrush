@@ -24,7 +24,7 @@ export type E2EStart =
 /** What the page's E2E chunk gives (e2e-start.ts). */
 export type E2EChunk = typeof import("./e2e-start");
 
-export const NO_DEVICE = "This account's sync is end-to-end encrypted. To sync here, set up this browser from another of your devices (Sync panel).";
+export const NO_DEVICE = "This account's sync is end-to-end encrypted. To sync here, set up this browser from another of your devices or with your recovery code (Sync panel).";
 export const UPDATE_NEEDED = "This page can't read your account's encryption keys: a newer version of Sagebrush may have changed them. Reload the page, or update Sagebrush, to keep syncing here. If this message stays, tell us.";
 export const FORKED = "This browser was shown a different history of your account's keys than before, so it stopped syncing to keep your files safe. Reset this device to set it up again.";
 export const UNREADABLE = "Sync couldn't check your account's end-to-end keys; it will try again.";
