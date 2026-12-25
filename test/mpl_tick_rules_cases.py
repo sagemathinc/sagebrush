@@ -276,6 +276,9 @@ below("turned, a padded minor tick out of view", (([.5], ["Label"]), UP, {}), ((
 below("turned minor labels only", (([],), {}, {}), (([.5], ["minor label"]), MINOR, {}))
 below("turned minor labels, the major tick out of view", (([7],), {}, {}), (([.5], ["minor label"]), MINOR, {}))
 below("upright minor labels only", (([],), {}, {}), (([.5], ["minor label"]), dict(minor=True), dict(which="minor", length=3)))
+for turn in (0, 90):
+    below("minor labels above at %d" % turn, (([.5], ["a"]), {}, {}),
+          (([.2], ["minor label"]), dict(minor=True, rotation=turn), dict(which="minor", labelbottom=False, labeltop=True)))
 below("turned, hidden", (([.5], ["Label"]), UP, dict(labelbottom=False)))
 below("turned, empty", (([.5], [""]), UP, {}))
 

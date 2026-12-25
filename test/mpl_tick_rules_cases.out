@@ -87,6 +87,8 @@ turned, a padded minor tick out of view | g 343 360 298 307 | b 166 575 251 287
 turned minor labels only | g 343 360 335 343 | b 345 355 249 326
 turned minor labels, the major tick out of view | g 343 360 335 343 | b 153 578 249 326
 upright minor labels only | g 343 360 269 278 | b 313 390 249 259
+minor labels above at 0 | g 343 360 270 279 | b 179 354 27 259
+minor labels above at 90 | g 343 360 270 279 | b 211 354 1 259
 turned, hidden | g 343 360 251 260 | b none
 turned, empty | g 343 360 256 265 | b none
 offset text | b 234 574 251 372
