@@ -76,7 +76,8 @@ const SESSION_KEY = (remoteId: string) => "sagebrush-rterm:" + remoteId;
 
 /** Nothing but escape sequences: CSI (the mouse's three bytes after ESC [ M included), SS3, and OSC or DCS up to its end.
  *  Each kind is told by its first characters, so no text is tried in two ways (a paste of ESC [ M over and over would take
- *  the page minutes). */
+ *  the page minutes).  Every answer of xterm's is one, but for its device attributes under the termName "linux": that name
+ *  is never to be set here. */
 const SEQUENCES = /^(\x1b(\[M[^]{3}|\[(?!M)[0-?]*[ -/]*[@-~]|O[^]|[\]P][^\x07\x1b]*(\x07|\x1b\\)))+$/;
 
 /**
