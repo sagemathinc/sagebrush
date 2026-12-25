@@ -76,3 +76,20 @@ colorbar top, hidden, update_normal | r 317 322 331 335 | g 306 333 296 306 | b 
 colorbar right, hidden | r none | g 281 291 226 253 | b none
 colorbar right, hidden, length=20 | r none | g 281 291 226 253 | b none
 colorbar left, a wide label | g 129 138 226 253 | b 149 244 235 244
+two lines at 0 | g 343 360 290 299 | b 314 390 251 281
+two lines at 45 | g 343 360 336 345 | b 316 385 253 324
+two lines at 90 | g 343 360 335 344 | b 337 366 250 327
+three lines at 90 | g 343 360 266 275 | b 329 371 251 258
+two lines above | g 343 360 251 260 | b 337 366 9 38
+turned, a minor tick's pad 25 | g 343 360 298 307 | b 217 355 251 287
+turned, a minor tick's pad 60 | g 343 360 347 355 | b 217 355 251 336
+turned, a padded minor tick out of view | g 343 360 298 307 | b 166 575 251 287
+turned minor labels only | g 343 360 335 343 | b 345 355 249 326
+turned minor labels, the major tick out of view | g 343 360 335 343 | b 153 578 249 326
+upright minor labels only | g 343 360 269 278 | b 313 390 249 259
+turned, hidden | g 343 360 251 260 | b none
+turned, empty | g 343 360 256 265 | b none
+offset text | b 234 574 251 372
+offset text, major labels above | b 226 574 25 372
+colorbar top, turned | g 342 360 72 81 | b 345 355 89 181
+colorbar top, turned, hidden | g 343 360 171 181 | b none

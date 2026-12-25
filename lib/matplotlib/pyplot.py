@@ -6292,6 +6292,7 @@ class Axes:
         for k in ("tick_labels", "tick_marks", "minor_labels", "minor_marks"):
             self._opts.pop(a + k, None)
             self._opts.pop("_" + a + k + "_other", None)
+        self._opts.pop(a + "tick_left", None)
 
     def _tick_geo_set(self, axes, which, kw):
         # (tick_params' length= (size=), width=, direction= (tickdir=) and pad= in points, of the major ticks, the minor
@@ -6302,6 +6303,8 @@ class Axes:
             raise ValueError("%r is not a valid value for tickdir. Supported values are 'in', 'out', 'inout'" % (new["tickdir"],))
         for n, v in new.items():
             if n in ("size", "pad") and isinstance(v, (str, bytes)):
+                if n == "size":
+                    float(v)  # (its ValueError first, as matplotlib's)
                 raise TypeError("a tick's %s must be a real number, not %s" % ("length" if n == "size" else n, type(v).__name__))
         # (width=None, direction=None: rcParams')
         new = {n: v if n == "tickdir" or n == "width" and v is None else float(v) for n, v in new.items()}
@@ -6387,7 +6390,10 @@ class Axes:
             self._tick_rc("xy" if axis == "both" else axis)
             for a in "xy" if self._opts.get("_colorbar") else "":
                 if axis in (a, "both") and self._opts.get(a + "axis_side"):
+                    # (a bar's on the right or on top: their labels on the usual side then, as matplotlib's)
                     self._ticks_shown(a)
+                    self._opts.update({"xtick_labels": True, "_xtick_labels_other": False} if a == "x" else
+                                      {"ytick_labels": False, "_ytick_labels_other": True, "ytick_left": True})
         if kw.get("reset") or any(k in kw for k in ("color", "labelcolor", "colors")):
             self._tick_colors_set("xy" if axis == "both" else axis, which, kw)
         self._tick_geo_set("xy" if axis == "both" else axis, which, kw)
