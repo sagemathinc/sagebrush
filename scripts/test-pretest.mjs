@@ -2107,19 +2107,21 @@ try {
   ok(C.planShards({ ...plan, units: false }, 4, { units: true, durations }).flatMap((s) => s.jobs).every((n) => !n.includes(".")), "a plan whose ci-local can't take job#i isn't split");
   ok(C.SHARDS === 8 && C.parseArgs(["--prs", "1", "--bare", "/b", "--master-checkout", "/m", "--out", "/o"]).shards === 8, "8 shards by default");
 
-  // (the coordinator: the current ci.yml at 8 shards, by GitHub's medians: no shard over 87 GitHub-minutes, so a job's growth
+  // (the coordinator: the current ci.yml at 8 shards, by GitHub's medians: no shard over 91 GitHub-minutes, so a job's growth
   //  that breaks the 120-minute budget fails here, in review.  70 until the modes job's timeout went from 30 to 40 minutes: a
   //  raised timeout weighs here as if the job were that much longer, though its own time is the same.  73, and the long
   //  tier's 87, until node-tests went from five shards to eight: each of the three new ones weighs the median recorded with
   //  five, though the tests are the same and only shared out further; durations.json's next refresh lowers it.  79, and the
   //  long tier's 91, until web-runner-sync's timeout went from 20 to 25 minutes, for a checkout that can take over 5;
   //  81 until web-artifacts' went from 20 to 30, its time then 19: back to 81 when that job is split;
-  //  82, and the long tier's 93, until engine-modes' went from 35 to 50, its sage part's time then 18 to 34 by the machine)
+  //  82, and the long tier's 93, until engine-modes' went from 35 to 50, its sage part's time then 18 to 34 by the machine;
+  //  87, and the long tier's 96, until checks' went from 35 to 50, modes' from 40 to 50 and web-runner's from 35 to 40: each had
+  //  a green run over 80% of its limit on Dec 25 2026)
   const r = spawnSync("python3", ["scripts/ci-local.py", "--list-json"], { cwd: root, encoding: "utf8" });
   const cur = JSON.parse(r.stdout);
   const s8 = C.planShards(cur, 8, { units: true, engineBuild: true });
   const max = Math.max(...s8.map((s) => s.weight));
-  ok(s8.length === 8 && max <= 87, `this ci.yml at 8 shards: the heaviest shard is ${max} GitHub-minutes (at most 87): ${s8.map((s) => s.weight).join(", ")}`);
+  ok(s8.length === 8 && max <= 91, `this ci.yml at 8 shards: the heaviest shard is ${max} GitHub-minutes (at most 91): ${s8.map((s) => s.weight).join(", ")}`);
   {
     // (#6181: node-tests made 75 minutes slower, its timeout raised to 120, against medians recorded under this ci.yml's
     //  timeouts: the guard sees it, where the medians alone left the heaviest shard as it was)
@@ -2147,13 +2149,13 @@ try {
     const nt = C.planShards(slow, 8, { units: true, engineBuild: true }).filter((s) => s.jobs.some((n) => C.unitJob(n) === "node-tests"));
     ok(nt.length > 0 && nt.every((s) => s.weight >= 45), `node-tests raised to 120 against the checked-in snapshot: each shard holding one of its units weighs at least 45 (${nt.map((s) => s.weight)})`);
   }
-  // (the long tier's plan, which trains use: its own guard, 96, as it has more jobs (88.5 with node-tests in eight shards); and every shard count
+  // (the long tier's plan, which trains use: its own guard, 100, as it has more jobs (88.5 with node-tests in eight shards); and every shard count
   //  from 2, by hand too, keeps engine-wasm's own job apart from the builds (the test review on #6177))
   // (long: as masterPlan's, so planShards weighs it against the long tier's recorded timeouts)
   const curLong = { ...JSON.parse(spawnSync("python3", ["scripts/ci-local.py", "--list-json", "--long"], { cwd: root, encoding: "utf8" }).stdout), long: true };
   const l8 = C.planShards(curLong, 8, { units: true, engineBuild: true });
   const maxL = Math.max(...l8.map((s) => s.weight));
-  ok(maxL <= 96, `the long tier's plan at 8 shards: the heaviest shard is ${maxL} GitHub-minutes (at most 96)`);
+  ok(maxL <= 100, `the long tier's plan at 8 shards: the heaviest shard is ${maxL} GitHub-minutes (at most 100)`);
   for (const [tier, p] of [["short", cur], ["long", curLong]]) {
     const bad = [2, 3, 4, 5, 6, 7, 8, 16].filter((k) => {
       try { const x = C.planShards(p, k, { units: true, engineBuild: true }); return !x.every((sh) => !(sh.engine && sh.jobs.includes("engine-wasm"))) || x.flatMap((sh) => sh.jobs).length !== new Set(x.flatMap((sh) => sh.jobs)).size; } catch { return true; }
