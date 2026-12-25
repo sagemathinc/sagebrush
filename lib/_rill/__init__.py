@@ -153,8 +153,8 @@ def run_cell(src):
     # (a cell's value shown as IRkernel shows it: a notebook's or the Jupyter kernel's cell, never the prompt's)
     sess.shows_values = _HOST_SHOWS_FIGURES[0] and not _HOST_CONSOLE[0]
     try:
-        with mem.reserve_program(src):
-            status = _run(sess, src, write_err, _ERROR)
+        with mem.reserve_program(src) as room:
+            status = _run(sess, src, write_err, room, _ERROR)
     except _memguard.SagebrushMemoryError as e:
         text = _memory_text(e)
         _ERROR[0] = [text.split("\n", 1)[0][len("Error: "):], text]
@@ -302,8 +302,8 @@ def run(src, write_out=None, write_err=None):
     # (a program prints its values as R's print() does, whatever its figures)
     sess.shows_values = False
     try:
-        with mem.reserve_program(src):
-            return _run(sess, src, write_err)
+        with mem.reserve_program(src) as room:
+            return _run(sess, src, write_err, room)
     except _memguard.SagebrushMemoryError as e:
         write_err(_memory_text(e) + "\n")
         return 1
@@ -313,8 +313,8 @@ def run(src, write_out=None, write_err=None):
             end_cell(sess)
 
 
-def _run(sess, src, write_err, error=None):
-    """error: a one-item list the error is put in, [message, R's text of it], before its text is written."""
+def _run(sess, src, write_err, room, error=None):
+    """room: the reservation for reading src (mem.reserve_program).  error: a one-item list the error is put in, [message, R's text of it], before its text is written."""
     def fail(message, text):
         if error is not None:
             error[0] = [message, text]
@@ -331,6 +331,7 @@ def _run(sess, src, write_err, error=None):
         if expr is None:
             return 0
         sess.warnings = [(None, w) for w in parser.warnings]
+        room.unread(len(src) - parser.peek().start)
         try:
             value = sess.evaluate(expr)
             if sess.visible and not (getattr(sess, "shows_values", False) and _shown(sess, value)):

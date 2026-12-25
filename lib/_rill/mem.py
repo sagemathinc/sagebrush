@@ -27,13 +27,17 @@ UNMEASURED_OPERATION_BYTES = 1 << 28
 ELEMENT_BYTES = {"logical": 8, "integer": 32, "double": 64, "complex": 128, "character": 136,
                  # a list's slot: one reference to a value the list shares, never copies (a 64-bit pointer)
                  "list": 8}
-# the parser's tokens and tree per character of source, held while a program runs: measured, 315 to 670 bytes a
+# the parser's tokens and tree per character of source, which there must be room for before a program is read: measured, 315 to 670 bytes a
 # character; too small a figure lets a long source pass the check and then end the whole process
 PARSE_BYTES_PER_CHAR = 700
+# what of it stays reserved while a statement runs, for each character still to be read (the tokens and the tree that
+# there are already count as memory in use: reserved as well, they would count twice)
+UNREAD_BYTES_PER_CHAR = 256
 # R's bytes per element, for R's message
 R_ELEMENT_BYTES = {"logical": 4, "integer": 4, "double": 8, "complex": 16, "character": 8, "list": 8}
 
 _open = [0]     # the bytes reserved by operations still running in this session
+_unread = [0]   # those kept for the rest of the program that runs (_Program.unread): only a large operation meets them
 
 
 def _allowance():
@@ -44,7 +48,7 @@ def _allowance():
     g = _capacity.effective_guard_bytes(rec)
     if g is None:
         return None, "no memory figure"
-    return max(0, int(g) - _open[0]), None
+    return max(0, int(g) - _open[0] - _unread[0]), None
 
 
 def r_size(nbytes):
@@ -94,6 +98,7 @@ class Reservation:
 
 class _Program(Reservation):
     """reserve_program()'s, refused in words of its own (e.first, before the guard's sentence)."""
+    rest = 0
 
     def __enter__(self):
         try:
@@ -102,9 +107,20 @@ class _Program(Reservation):
             e.first = "%s is too long to be read with the memory there is" % self.program
             raise
 
+    def unread(self, chars):
+        """A statement has been read and is to run, with this many characters behind it: give back the rest."""
+        _open[0] -= self.nbytes
+        _unread[0] += chars * UNREAD_BYTES_PER_CHAR - self.rest
+        self.nbytes, self.rest = 0, chars * UNREAD_BYTES_PER_CHAR
+
+    def __exit__(self, *exc):
+        _unread[0] -= self.rest
+        return Reservation.__exit__(self, *exc)
+
 
 def reserve_program(src):
-    """A reservation for reading a program, its tokens and tree, held while it runs."""
+    """A reservation for reading a program, its tokens and tree, refused before anything runs; unread() gives it back as
+    the statements are read."""
     # (its size as a file, counted in pieces: no second copy of a long one before the check)
     size = sum(len(src[i:i + 65536].encode("utf-8", "surrogatepass")) for i in range(0, len(src), 65536))
     shown = "%.1f MB" % max(0.1, size / 1e6)
@@ -139,4 +155,4 @@ def reserve(n, type, *temporaries, extra_bytes=0):
 
 def open_bytes():
     """The bytes reserved by operations still running (0 between statements; the pins check it)."""
-    return _open[0]
+    return _open[0] + _unread[0]
