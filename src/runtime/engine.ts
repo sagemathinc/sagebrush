@@ -1344,8 +1344,9 @@ function engineError(err: any): any {
   if (err instanceof CreationRefused) throw Obj.raiseExc(creationRefusal(err));
   if (err instanceof StagingRefused) throw Obj.raiseExc(stagingRefusal(err));
   if (err instanceof EnginePanic) return Obj.raise(Obj.T.SystemError, `internal error in the Sagebrush engine (a bug; please report it): ${err.message}`);
-  // (memory the computer couldn't give, for a request or a reply: the MemoryError it is anywhere else, in its words)
-  if (err instanceof RangeError) {
+  // (memory the computer couldn't give, for a request or a reply: the MemoryError it is anywhere else, in its words.
+  //  "Invalid typed array length" is left out: here it is a view past a buffer's end, a bug and no limit)
+  if (err instanceof RangeError && !/^Invalid typed array length/.test(err.message)) {
     const exc = Obj.toPyExc(err);
     if (Obj.isinstance(exc, Obj.T.MemoryError)) throw Obj.raiseExc(exc);
   }
