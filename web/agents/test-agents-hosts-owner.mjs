@@ -29,7 +29,8 @@ const site = Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 60, fetch:
 const origin = `http://127.0.0.1:${site.port}`;
 const HOST = { id: "abcdefghijklmnopqrstuvwxyz", name: "lab box", key: "CQ" + "A".repeat(41), port: 9, paired: 1 };
 const DLG = `document.querySelector("dialog.sb-hosts-dlg[open]")`;
-const seen = async (P, expr, ms = 10_000) => { try { await P.until(expr, ms); return true; } catch { return false; } };
+let said = ""; // (why the last one wasn't seen)
+const seen = async (P, expr, ms = 10_000) => { try { await P.until(expr, ms); return true; } catch (e) { said = String(e?.message ?? e).slice(0, 300); return false; } };
 
 const B = await browser();
 try {
@@ -142,7 +143,12 @@ try {
     const w = await words();
     ok(!HERS.test(w) && dials === 0, `somebody else signed in, the site's answer on its way, ${what}: nothing of the host is shown, and it isn't dialed`, { dials, w: HERS.exec(w)?.[0] });
     answer();
-    ok(await seen(P, `localStorage.getItem("sb-hosts-owner") === "acct-2"`), `…${what}: the answer comes`);
+    // (written only once both of the browser's databases are known to be gone. A slow computer may take longer over that than
+    //  the page waits, and it's then done as the page is next opened)
+    const mine = `localStorage.getItem("sb-hosts-owner") === "acct-2"`;
+    let came = await seen(P, mine);
+    if (!came) { console.log(`     (${what}: not yet: ${said}; the page opened once more)`); await go(q); came = await seen(P, mine); }
+    ok(came, `…${what}: the answer comes`, said);
     await new Promise((r) => setTimeout(r, 300));
     const l = await left(), x = await words();
     ok(!HERS.test(x) && dials === 0, `…${what}: nor after it`, { dials, w: HERS.exec(x)?.[0] });
