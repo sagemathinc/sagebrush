@@ -27,6 +27,8 @@ const ASSUMED = 5;
 const LEAST = 0.5;
 /** A check of a call shorter than this (ms), both ways, times several in a row each way: so many, or more by a coarse clock. */
 const SHORT = 0.02, TIMES = 8, MOST = 4096;
+/** The interpreter runs so long (ms), once, before its time can decide. */
+const WARM = 2;
 /** They take at least so many steps of the clock. */
 const STEPS = 4;
 /** A call of less than this part of the average compiled call does not say whether the function gains. */
@@ -81,6 +83,7 @@ export class Hot {
   private spent = 0;
   /** A check runs compiled calls to time them. */
   private timing = false;
+  private warm = false;
   /** The body repeats a compiled call, to be timed against it (wide.ts). */
   private again: Dispatcher["repeat"];
   private ratio = ASSUMED;
@@ -193,10 +196,18 @@ export class Hot {
    * times as long as when it is in use. So both are run again, each several times in a row.
    */
   private bothTimes(args: any[]): { python: number; compiled: number } | null {
-    const begin = performance.now(), { d } = this, { jit, python: runs, bigints } = d;
-    let python: ReturnType<typeof timed>;
+    const { d } = this, { jit, python: runs, bigints } = d;
+    let python: ReturnType<typeof timed>, begin = performance.now();
     plain.on = true;
-    try { python = timed(() => this.f(...args)); } finally { plain.on = false; this.on = true; }
+    try {
+      // (before the first check that can decide, once: the engine compiles the interpreter's code only after some use,
+      //  and it can be three times as fast then)
+      if (this.checks > 2 && !this.warm) {
+        this.warm = true;
+        while (performance.now() - begin < WARM) for (let i = 0; i < TIMES; i++) this.f(...args);
+        begin = performance.now();
+      }
+      python = timed(() => this.f(...args)); } finally { plain.on = false; this.on = true; }
     // (the whole of a compiled call, as a caller makes it: with the look in front of it)
     let compiled: ReturnType<typeof timed> = null, calls = 0;
     this.timing = true;
