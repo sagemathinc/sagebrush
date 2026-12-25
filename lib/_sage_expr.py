@@ -1131,9 +1131,12 @@ class Expression:
         ((x + 1)^2, 2*x + 2, 1/3*x^3 + x^2 + x, 16)
     """
 
-    __slots__ = ("_s", "_repr", "_fast", "_h", "_sides", "__weakref__")
+    __slots__ = ("_s", "_repr", "_fast", "_h", "_sides", "_gaussian", "__weakref__")
 
     def __init__(self, s):
+        # I and its field arithmetic have the same engine representation
+        # as symbolic Gaussian values, but a different coercion to RR + I.
+        self._gaussian = False
         if _SPECIAL_RE.search(s):
             if _FLOAT_RE.search(s):
                 s = _complete_special(s)
@@ -1144,7 +1147,7 @@ class Expression:
         self._s, self._repr, self._fast, self._h = s, None, None, None
 
     def __reduce__(self):
-        return (Expression, (self._s,))
+        return (_gaussian_expr if getattr(self, "_gaussian", False) else Expression, (self._s,))
 
     def parent(self):
         """The symbolic ring SR.
@@ -1178,6 +1181,8 @@ class Expression:
             if r is not None:
                 return r
         r = _one(op, o, self._s) if rev else _one(op, self._s, o)
+        if getattr(self, "_gaussian", False) and r._s.startswith(("n", "z")):
+            r._gaussian = isinstance(other, (int, _Fraction)) or getattr(other, "_gaussian", False)
         if r._s == "c?" and op in _SIGN_ERRORS and ("c+" in (o, self._s) or "c-" in (o, self._s)):
             # oo*0, oo - oo: Sage's infinity raises (SignError), where the
             # engine's arithmetic gives NaN
@@ -1211,7 +1216,9 @@ class Expression:
     def __neg__(self):
         if self._s[:1] == "R":
             return _rel_arith("mul", self, Expression(_to_s(-1)), False)
-        return _one("neg", self._s)
+        r = _one("neg", self._s)
+        r._gaussian = getattr(self, "_gaussian", False)
+        return r
     def __pos__(self): return self
     def __abs__(self):
         r = _one("fun", "abs", self._s)
@@ -1295,6 +1302,13 @@ class Expression:
     def __le__(self, o): return self._rel("<=", o)
     def __gt__(self, o): return self._rel(">", o)
     def __ge__(self, o): return self._rel(">=", o)
+
+    def _log2_value(self):
+        # Keep the named atom through subs and diff. For decisions and
+        # simplification substitute its exact value, even inside a relation.
+        if self._s == "cl" or "{cl}" in self._s:
+            return _one("subs", self._s, "cl", log(2)._s)
+        return self
 
     def __hash__(self):
         # an exact number hashes as that number (SR(1) == 1 with different
@@ -1407,6 +1421,7 @@ class Expression:
 
         A relation with an infinity: see _infinite_relation.
         """
+        self = self._log2_value()
         op = self._op()
         if op[0].startswith("rel:"):
             kind = _relop(op[0][4:])
@@ -1472,7 +1487,12 @@ class Expression:
                 return False
             # constants: only a certified sign of a - b decides (exact for
             # rationals and algebraic numbers); undecided and not real are False, as in Sage
-            sg = _const_sign(_difference(a, b))
+            difference = _difference(a, b)
+            sg = _const_sign(difference)
+            if sg is None and kind in ("<=", ">=") and _log_form(difference) is True:
+                # Equality of logarithms can be exact even when the
+                # enclosure straddles zero, e.g. 2*log(2) <= log(4).
+                return True
             return sg is not None and {"<": sg < 0, "<=": sg <= 0, ">": sg > 0, ">=": sg >= 0}[kind]
         return not self.is_zero()
 
@@ -1738,7 +1758,9 @@ class Expression:
             sage: (sin(2*x) - 2*sin(x)*cos(x)).is_zero(), bool(cos(2*x) == cos(x)^2 - sin(x)^2)
             (True, True)
         """
-        self = _release(self, True)
+        if self.is_relational():
+            return not bool(self)
+        self = _release(self, True)._log2_value()
         proved = _log_form(self)
         return proved if proved is not None else _call("is_zero", self._s)[0] == "1"
 
@@ -2615,7 +2637,7 @@ class Expression:
             sage: assume(x > 0); sqrt(x^2).simplify(), sqrt(x^3).simplify(); forget()
             (x, x^(3/2))
         """
-        self = _release(self)
+        self = _release(self)._log2_value()
         if _log_form(self) is True:
             return _expr(0)
         # (Sage's simplify() only applies Maxima's simplification, which uses
@@ -2661,7 +2683,7 @@ class Expression:
             sage: arg(x).simplify_full()  # sagebrush only
             arg(x)
         """
-        self = _release(self)
+        self = _release(self)._log2_value()
         # (a relation too: its sides through the assumption pass, which
         # (sqrt(x^2) == y).simplify_full() skipped: the correctness review's REVISE 349ff797)
         if self.is_relational():
@@ -3084,7 +3106,12 @@ class Expression:
             # straddles a cut. Conjugate the result of each refinement.
             # (a constant that is real by its form is its own)
             return self if _is_real(self) else _one("fun", "conjugate", self._s)
-        return self.real() - Expression(_call("const", "I")[0]) * self.imag()
+        r = self.real() - Expression(_call("const", "I")[0]) * self.imag()
+        if getattr(self, "_gaussian", False) and r._s.startswith(("n", "z")):
+            # (the conjugate of a Gaussian value is Gaussian: a sequence of
+            # z and z.conjugate() stays in Sage's complex field)
+            r._gaussian = True
+        return r
 
     def abs(self):
         """The absolute value.
@@ -3834,6 +3861,8 @@ class _SymbolicRing:
             sage: SR(AA(2).sqrt()*AA['a,b'].gen())
             1.414213562373095?*a
         """
+        if isinstance(v, Expression) and getattr(v, "_gaussian", False):
+            return Expression(v._s)
         # A decimal literal keeps its digits for subsequent conversion to QQ.
         if type(v) is complex or (isinstance(v, float) and type(v).__name__ == "_RealLiteral"):
             return _ObjectExpression(v)
@@ -5731,8 +5760,8 @@ def _is_real(e, sage=False):
             return False
     t = e._op()[0]
     if t == "constant":
-        # pi, e, euler_gamma and +-oo; not unsigned infinity or undefined
-        return e._s in ("cp", "ce", "cg", "c+", "c-")
+        # pi, e, euler_gamma, log2 and +-oo; not unsigned infinity or undefined
+        return e._s in ("cp", "ce", "cg", "cl", "c+", "c-")
     if t in ("add", "mul"):
         return all(_is_real(a, sage) for a in e.operands())
     if t == "pow":
@@ -7653,11 +7682,18 @@ def function(name, *, nargs=0, latex_name=None, **kwds):
     return out[0] if len(out) == 1 else tuple(out)
 
 
+def _gaussian_expr(s):
+    r = Expression(s)
+    r._gaussian = True
+    return r
+
+
 pi = Expression("cp")
 e = Expression("ce")
-I = Expression(_call("const", "I")[0])
+I = _gaussian_expr(_call("const", "I")[0])
 oo = infinity = Infinity = Expression("c+")
 euler_gamma = Expression("cg")
+log2 = Expression("cl")
 x = Expression(_sym_s("x"))
 
 
