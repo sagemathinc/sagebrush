@@ -209,7 +209,7 @@ test("nd_potrf and nd_solve refuse a descriptor that runs past memory's end befo
 test("each export that reads a descriptor checks its region (desc_region_of) before the read, in the source (grader P15 on #655: the compiled module moves the read after check_potrf's own check, so a runtime test can't see the order)", () => {
   const src = readFileSync(join(root, "engine", "nd", "src", "wasm.rs"), "utf8");
   const fns = [...src.matchAll(/pub unsafe extern "C" fn (nd_[a-z_]+)\(desc: u32[^)]*\) -> u32 \{([\s\S]*?)\n\}/g)];
-  assert.deepEqual(fns.map((m) => m[1]).sort(), ["nd_gemm_part", "nd_potrf", "nd_solve"], "the exports scanned");
+  assert.deepEqual(fns.map((m) => m[1]).sort(), ["nd_gemm_part", "nd_potrf", "nd_qr", "nd_solve"], "the exports scanned");
   for (const [, name, body] of fns) {
     const check = body.indexOf("desc_region"), read = body.indexOf("with_exposed_provenance::<[u32;");
     assert.ok(read > 0, `${name}: no descriptor read found`);

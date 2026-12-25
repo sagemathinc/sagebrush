@@ -16,7 +16,12 @@ def guard(need):
 
 def simple(g):
     if g._loops:
-        raise ValueError("This operation requires a graph with loops disabled")
+        raise ValueError("This method is not known to work on graphs with loops.")
+
+
+def single(g):
+    if g._multiedges:
+        raise ValueError("This method is not known to work on graphs with multiedges.")
 
 
 def cover(rows, count, steps):

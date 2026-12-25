@@ -1,0 +1,78 @@
+Rational Field True x^2 - 2 2 ('a',)
+-2 a 8 t + 1
+(Identity endomorphism of Number Field in a with defining polynomial x^2 - 2, Identity endomorphism of Number Field in a with defining polynomial x^2 - 2) a + 1
+Number Field in t with defining polynomial x^2 - 2 (Isomorphism given by variable name change map:
+  From: Number Field in t with defining polynomial x^2 - 2
+  To:   Number Field in a with defining polynomial x^2 - 2, Isomorphism given by variable name change map:
+  From: Number Field in a with defining polynomial x^2 - 2
+  To:   Number Field in t with defining polynomial x^2 - 2) a t False
+False True False
+Automorphism group of Number Field in a with defining polynomial x^2 - 2 Set of field embeddings from Number Field in a with defining polynomial x^2 - 2 to Number Field in b with defining polynomial x^4 - 2 []
+[
+Ring morphism:
+  From: Number Field in a with defining polynomial x^2 - 2
+  To:   Number Field in b with defining polynomial x^4 - 2
+  Defn: a |--> b^2,
+Ring morphism:
+  From: Number Field in a with defining polynomial x^2 - 2
+  To:   Number Field in b with defining polynomial x^4 - 2
+  Defn: a |--> -b^2
+]
+[
+Ring endomorphism of Number Field in a with defining polynomial x^2 - 2
+  Defn: a |--> a,
+Ring endomorphism of Number Field in a with defining polynomial x^2 - 2
+  Defn: a |--> -a
+]
+Ring endomorphism of Number Field in a with defining polynomial x^2 - 2
+  Defn: a |--> -a -1/5*a + 3/5 [-a] Number Field in a with defining polynomial x^2 - 2 Number Field in a with defining polynomial x^2 - 2 Automorphism group of Number Field in a with defining polynomial x^2 - 2 True
+b^2 2 -a + 2 b^2 + 1
+[] [b^2, -b^2] True
+ValueError
+ValueError
+ValueError
+ValueError
+TypeError
+TypeError
+Number Field in s with defining polynomial 3*x^2 + 1 s + 1/3 x + 1/3 x^2 - 2/3*x + 4/9 x^2 - 2/3*x + 4/9 4/9
+[s, -s]
+Number Field in s with defining polynomial x^2 - 1/3 s + 5/3 x + 5/3 x^2 - 10/3*x + 22/9 x^2 - 10/3*x + 22/9 22/9
+[s, -s]
+Number Field in s with defining polynomial x^3 + x^2 - 2*x - 1 2*s^2 + s + 1 2*x^2 + x + 1 x^3 - 12*x^2 + 41*x - 29 x^3 - 12*x^2 + 41*x - 29 29
+[s, -s^2 - s + 1, s^2 - 2]
+Number Field in s with defining polynomial x^4 + 1 2*s^2 + s + 1 2*x^2 + x + 1 x^4 - 4*x^3 + 14*x^2 - 12*x + 18 x^4 - 4*x^3 + 14*x^2 - 12*x + 18 18
+[s, -s, -s^3, s^3]
+Number Field in s with defining polynomial x^5 - x - 1 2*s^2 + s + 1 2*x^2 + x + 1 x^5 - 5*x^4 + 2*x^3 - 14*x^2 + 42*x - 43 x^5 - 5*x^4 + 2*x^3 - 14*x^2 + 42*x - 43 43
+[s]
+Number Field in s with defining polynomial x^6 - 2 2*s^2 + s + 1 2*x^2 + x + 1 x^6 - 6*x^5 + 15*x^4 - 52*x^3 + 39*x^2 + 18*x + 239 x^6 - 6*x^5 + 15*x^4 - 52*x^3 + 39*x^2 + 18*x + 239 239
+[s, -s]
+Cyclotomic Field of order 8 and degree 4 2*s^2 + s + 1 2*x^2 + x + 1 x^4 - 4*x^3 + 14*x^2 - 12*x + 18 x^4 - 4*x^3 + 14*x^2 - 12*x + 18 18
+[s, s^3, -s, -s^3]
+Relative number field endomorphism of Number Field in b with defining polynomial x^2 - 3 over its base field
+  Defn: b |--> -b
+        a |--> a -a*b + 2*a + 1
+[
+Relative number field endomorphism of Number Field in b with defining polynomial x^2 - 3 over its base field
+  Defn: b |--> b
+        a |--> a,
+Relative number field endomorphism of Number Field in b with defining polynomial x^2 - 3 over its base field
+  Defn: b |--> -b
+        a |--> -a,
+Relative number field endomorphism of Number Field in b with defining polynomial x^2 - 3 over its base field
+  Defn: b |--> -b
+        a |--> a,
+Relative number field endomorphism of Number Field in b with defining polynomial x^2 - 3 over its base field
+  Defn: b |--> b
+        a |--> -a
+]
+[(b, a), (-b, a)]
+[b + a, -b - a, -b + a, b - a] [b, a]
+Ring morphism:
+  From: Number Field in a with defining polynomial x^2 - 2
+  To:   Number Field in b with defining polynomial x^2 - 3 over its base field
+  Defn: a |--> a a [a, -a]
+ValueError
+ValueError
+[Number Field in b with defining polynomial x^4 - 2] [Number Field in b with defining polynomial x^4 - 2]
+[Number Field in ca with defining polynomial x^6 - 6*x^4 + 4*x^3 + 12*x^2 + 24*x - 4] [Number Field in w with defining polynomial x^6 - 6*x^4 - 4*x^3 + 12*x^2 - 24*x - 4]
+False True

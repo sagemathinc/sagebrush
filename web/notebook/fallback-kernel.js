@@ -5,25 +5,73 @@
 // Each runtime runs in its own sandboxed frame (web/fallback/index.html: an opaque origin, its own CSP, the runtime's
 // pinned files checked by hash), started on the first cell that needs it. The notebook keeps its reactive scheduling:
 // its own static analysis (the base language's, python, r or matlab) decides what runs, and this kernel only executes what it
-// is given. When a runtime cannot interrupt a run, Stop restarts it and marks its outputs stale.
+// is given. CPython also handles widget callbacks. When a runtime cannot interrupt a run, Stop restarts it and marks its
+// outputs stale.
 //
 // routeFallback(kernel, makeFallback) gives the notebook one kernel: cells of a fallback mode go to its own fallback
 // kernel (one per notebook's interpreter: notebooks never share a runtime's variables), everything else to
 // Sagebrush's own, unchanged.
 
+import { imageSize } from "../image-size.ts";
+
+// The notebook saves and restores a pair of dimensions. IPython can supply just one.
+function pictureMetadata(b, md) {
+  for (const mime of ["image/png", "image/jpeg"]) {
+    const m = md?.[mime];
+    if (!m || typeof b[mime] !== "string") continue;
+    const { width, height } = m;
+    if ((width === undefined) === (height === undefined)) continue;
+    const size = imageSize(mime, b[mime]);
+    if (!size?.w || !size.h) continue;
+    if (typeof width === "number") return { ...md, [mime]: { ...m, height: width * size.h / size.w } };
+    if (typeof height === "number") return { ...md, [mime]: { ...m, width: height * size.w / size.h } };
+  }
+  return md;
+}
+
 import { version, files } from "../vendor/octave/manifest.json";
 
 export const OCTAVE_BASE = "/vendor/octave/" + version + "/";
+// (the whole message where the build has no Octave files, whether the build says so or its server does)
+export const OCTAVE_UNAVAILABLE = "GNU Octave isn't available in this build";
 // The opaque frame has no persistent storage or stable HTTP cache partition.
 // Only the notebook fetches these fixed paths. Check even a cache hit, before
 // handing bytes (never a URL to fetch) to the sandbox.
 async function octaveFiles(signal) {
-  const entries = await Promise.all(Object.entries(files).map(async ([name, { wire }]) => {
-    const r = await fetch(OCTAVE_BASE + wire + ".bin", { signal, cache: "force-cache", credentials: "omit", redirect: "error" });
-    if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
-    const bytes = await r.arrayBuffer();
+  const ask = async (name, wire, cache) => {
+    try { return await fetch(OCTAVE_BASE + wire + ".bin", { signal, cache, credentials: "omit", redirect: "error" }); }
+    catch (e) { throw new Error(`its runtime file ${name} couldn't be downloaded (${e?.message ?? e})`); }
+  };
+  // (a server may answer a missing file with its home page)
+  const home = (r) => /^text\/html/i.test(r.headers.get("content-type") ?? "");
+  const there = (r) => r.ok && !home(r);
+  // (only these say the file isn't there: any other answer (429, 503) is a server that can't send it now)
+  const gone = (r) => r.status === 404 || r.status === 410 || (r.ok && home(r));
+  const list = Object.entries(files);
+  // A cached "not found" must not outlive the missing file, so ask the server itself before saying so.
+  const answers = list.map(async ([name, { wire }]) => {
+    const r = await ask(name, wire, "force-cache");
+    return there(r) ? r : ask(name, wire, "reload");
+  });
+  // One missing file is a broken copy, named. All of them missing is a build without Octave.
+  const some = Promise.any(answers.map(async (a) => { if (gone(await a)) throw new Error("missing"); }));
+  some.catch(() => {});
+  const read = async (name, wire, r) => {
+    if (!there(r) && !gone(r)) throw new Error(`its runtime file ${name} couldn't be downloaded (HTTP ${r.status}). Try Restart`);
+    if (!there(r)) {
+      await some.catch(() => { throw Object.assign(new Error(OCTAVE_UNAVAILABLE), { unavailable: true }); });
+      throw new Error(`its runtime file ${name} is missing from this site (HTTP ${r.status})`);
+    }
+    let bytes;
+    try { bytes = await r.arrayBuffer(); }
+    catch (e) { throw new Error(`its runtime file ${name} couldn't be downloaded (${e?.message ?? e})`); }
     const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-    if (Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("") !== wire) throw new Error(`Octave SHA-256 mismatch: ${name}`);
+    return Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("") === wire ? bytes : null;
+  };
+  const entries = await Promise.all(list.map(async ([name, { wire }], i) => {
+    // (wrong bytes may be the browser's copy: the server's own, once, before refusing)
+    const bytes = await read(name, wire, await answers[i]) ?? await read(name, wire, await ask(name, wire, "reload"));
+    if (!bytes) throw new Error(`Octave SHA-256 mismatch: ${name}`);
     return [name, bytes];
   }));
   return Object.fromEntries(entries);
@@ -81,9 +129,9 @@ export function fallbackMenus() {
 }
 export const isFallbackMode = (m) => Object.prototype.hasOwnProperty.call(FALLBACK_MODES, m);
 
-/** The runtime's page in a hidden sandboxed frame: (runtime, opened) -> {port, close}; `opened()` once the page is
- *  there and has been given its port. */
-export const frameConnect = (src) => (runtime, opened) => {
+/** The runtime's page in a hidden sandboxed frame: (runtime, opened, failed) -> {port, close}; `opened()` once the page
+ *  is there and has been given its port; `failed(text, unavailable)` when its files can't be had, whatever the page says. */
+export const frameConnect = (src) => (runtime, opened, failed) => {
   const iframe = document.createElement("iframe");
   iframe.sandbox = "allow-scripts";
   // (cross-origin isolated like the page, so webR gets its SharedArrayBuffer channel: R starts in seconds, not a
@@ -99,7 +147,13 @@ export const frameConnect = (src) => (runtime, opened) => {
     opened();
     if (runtime === "octave") octaveFiles(loading.signal).then(
       (files) => ch.port1.postMessage({ op: "octave-files", files }, Object.values(files)),
-      (err) => ch.port1.postMessage({ op: "octave-files", error: String(err.message ?? err) }),
+      (err) => {
+        if (loading.signal.aborted) return; // (closed)
+        const error = String(err.message ?? err);
+        failed(error, err.unavailable === true);
+        ch.port1.postMessage({ op: "octave-files", error }); // (its worker ends)
+        loading.abort(); // (the other downloads too)
+      },
     );
   }, { once: true });
   document.body.append(iframe);
@@ -147,8 +201,10 @@ export class FallbackKernel {
   /** src: the frame page's URL (web/fallback/index.html, built to /fallback/); connect: how a runtime's page is reached
    *  (frameConnect(src); a test's own); silentMs: how long an opened page may say nothing before its cells fail;
    *  files: an optional per-run snapshot and save operation bound to this notebook;
-   *  stopMs: how long a Stop waits for the run to end before it restarts the runtime; completeMs: Tab deadline. */
-  constructor({ files = null, src = "/fallback/", connect = frameConnect(src), silentMs = 15000, stopMs = 2000, completeMs = 2000 } = {}) {
+   *  stopMs: how long a Stop waits for the run to end before it restarts the runtime; completeMs: Tab deadline;
+   *  octave: false where the build has no Octave files (its cells say so, and nothing is loaded). */
+  constructor({ octave = true, files = null, src = "/fallback/", connect = frameConnect(src), silentMs = 15000, stopMs = 2000, completeMs = 2000 } = {}) {
+    this.octave = octave;
     this.files = files;
     this.queue = Promise.resolve();
     this.connect = connect;
@@ -159,6 +215,8 @@ export class FallbackKernel {
     this.frames = new Map(); // runtime -> { iframe, port, runs: Map(id -> sink), failed: string|null, ready: boolean }
     this.listeners = new Map();
     this.n = 0;
+    this.iids = new Map(); // interact id (IID + the runtime's) -> its runtime
+    this.targetSink = null; // (an interact's output area, by its id: the notebook's, through the router)
     this.groups = new Map(); // a Run all's stop group -> its last run's ending (true: it succeeded)
   }
   on(event, f) {
@@ -173,14 +231,16 @@ export class FallbackKernel {
   frame(runtime) {
     const have = this.frames.get(runtime);
     if (have) return have;
-    const f = { port: null, close: null, runs: new Map(), forgets: new Map(), questions: new Map(), asking: null, failed: null, ready: false, loading: "", silent: null };
+    // Keep the original short ids on first start. A replacement frame can reuse every local id.
+    const prefix = this.generation === 1 ? IID : IID + this.generation + "_";
+    const f = { prefix, port: null, close: null, runs: new Map(), forgets: new Map(), questions: new Map(), asking: null, failed: null, ready: false, loading: "", silent: null };
     this.frames.set(runtime, f);
     // (the page answers at once; one that doesn't (no /fallback/ page here, as in the desktop app, or one blocked)
     //  fails its cells, said, never leaves them running)
     const c = this.connect(runtime, () => {
       if (this.frames.get(runtime) !== f) return;
       f.silent = setTimeout(() => this.heard(runtime, f, { t: "failed", text: "its page didn't answer (the fallback runtimes are available on the website only)" }), this.silentMs);
-    });
+    }, (text, unavailable) => { if (this.frames.get(runtime) === f) this.heard(runtime, f, { t: "failed", text, unavailable }); });
     f.port = c.port;
     f.close = c.close;
     f.port.onmessage = (m) => this.heard(runtime, f, m.data);
@@ -226,10 +286,11 @@ export class FallbackKernel {
     if (d.t === "ready") { f.ready = true; this.emit("loading", null); this.emit("status", `${runtime} ready (${d.ms} ms)`); this.emit("ready", runtime, d.ms); return; }
     if (d.t === "failed") {
       if (f.failed) return;
-      f.failed = String(d.text ?? "the runtime didn't load");
+      const text = String(d.text ?? "the runtime didn't load");
+      f.failed = d.unavailable ? `${text}.\n` : `${FALLBACK_LABEL[runtime]} couldn't start: ${text}\n`;
       this.emit("loading", null);
       for (const finish of f.questions.values()) finish();
-      for (const [id, s] of f.runs) { s.out(`${FALLBACK_LABEL[runtime]} couldn't start: ${f.failed}\n`, true); s.done(0, { error: true }); f.runs.delete(id); }
+      for (const [id, s] of f.runs) { s.out(f.failed, true); s.done(0, { error: true }); f.runs.delete(id); }
       return;
     }
     if (!sink || sink.queued || sink.saving) return;
@@ -240,8 +301,28 @@ export class FallbackKernel {
       void sink.finish(d);
       return;
     }
-    // (how the run ended, as Sagebrush's own kernel says it: an error fails the cell and cancels what depends on it)
-    if (d.t === "done") { f.runs.delete(d.id); f.sizes?.delete(d.id); sink.done(Number(d.ms) || 0, { error: d.error === true && d.interrupted !== true, shown: d.shown === true, ...(d.interrupted === true ? { interrupted: true } : {}) }); return; }
+    // (an interact's function's output goes to its own area, as Sagebrush's own kernel routes it: targetSink)
+    const dest = d.target != null && Number.isSafeInteger(d.target) ? this.targetSink?.(f.prefix + d.target) ?? null : sink;
+    // (widgets: Sagebrush's own, drawn by the page; their ids prefixed, never one of Sagebrush's own kernel's)
+    if (runtime === "pyodide" && d.t === "interact" && d.spec && typeof d.spec === "object" && Number.isSafeInteger(d.spec.id)) {
+      this.iids.set(f.prefix + d.spec.id, runtime);
+      dest?.interact?.({ ...d.spec, id: f.prefix + d.spec.id });
+      return;
+    }
+    if (d.t === "clear") { dest?.clear?.(); return; }
+    // (a widget changed from Python: its drawn controls redrawn (the notebook's interactUpdate), by the fallback's id)
+    if (d.t === "update" && d.update && typeof d.update === "object" && Number.isSafeInteger(d.update.id)) {
+      this.interactUpdate?.({ id: f.prefix + d.update.id, controls: d.update.controls, edit: sink.edit });
+      return;
+    }
+    // (how the run ended, as Sagebrush's own kernel says it: an error fails the cell and cancels what depends on it;
+    //  the globals widgets changed, for the cells reading them)
+    if (d.t === "done") {
+      f.runs.delete(d.id);
+      f.sizes?.delete(d.id);
+      sink.done(Number(d.ms) || 0, { error: d.error === true && d.interrupted !== true, shown: d.shown === true, ...(d.interrupted === true ? { interrupted: true } : {}), ...changedNames(d) });
+      return;
+    }
     // (input(): the cell's own field, as Sagebrush's kernel asks; a sink that can't ask is answered with nothing)
     if (runtime === "octave" && d.t === "input") {
       const answer = (value) => { try { f.port.postMessage({ op: "answer", value: typeof value === "string" ? value : null }); } catch { /* (closed) */ } };
@@ -250,7 +331,7 @@ export class FallbackKernel {
       return;
     }
     // (at most OUTPUT_CAP of a run's output shown; past it, one note and nothing more of that run)
-    const size = d.t === "out" ? String(d.text ?? "").length : d.t === "display" && d.bundle && typeof d.bundle === "object" ? JSON.stringify(d.bundle).length : 0;
+    const size = d.t === "out" ? String(d.text ?? "").length : d.t === "display" && d.bundle && typeof d.bundle === "object" ? JSON.stringify([d.bundle, d.metadata]).length : 0;
     f.sizes ??= new Map();
     const had = f.sizes.get(d.id) ?? 0;
     f.sizes.set(d.id, had + size);
@@ -258,8 +339,8 @@ export class FallbackKernel {
       if (had <= OUTPUT_CAP) sink.out(`\n(more output than ${OUTPUT_CAP / 2 ** 20} MB: the rest isn't shown)\n`, true);
       return;
     }
-    if (d.t === "out") sink.out(String(d.text ?? ""), !!d.err);
-    else if (d.t === "display" && size) sink.display(d.bundle);
+    if (d.t === "out") dest?.out(String(d.text ?? ""), !!d.err);
+    else if (d.t === "display" && size) dest?.display(d.bundle, pictureMetadata(d.bundle, d.metadata));
   }
   execute(code, opts, sink) {
     // (a Run all's run (stopGroup): sent once the group's run before it has ended, and skipped, its cell left as it was,
@@ -283,9 +364,15 @@ export class FallbackKernel {
     this.groups.set(group, next);
     void next.then(() => { if (this.groups.get(group) === next) this.groups.delete(group); });
   }
-  executeNow(code, opts, sink) {
+  executeNow(code, opts, sink, move = null) {
     const mode = FALLBACK_MODES[opts?.mode];
     if (!mode) { sink.out(`not a fallback language: ${opts?.mode}\n`, true); sink.done(0); return; }
+    if (mode.runtime === "octave" && !this.octave) {
+      sink.start?.();
+      sink.out(OCTAVE_UNAVAILABLE + ".\n", true);
+      sink.done(0, { error: true });
+      return;
+    }
     // (the reactive notebook's forget: names a rerun no longer defines, removed from the runtime's globals first. Every
     //  run carries the list, often empty; a forget alone comes as a run with no code)
     const forget = Array.isArray(opts.forget) ? opts.forget.filter((x) => typeof x === "string") : [];
@@ -297,7 +384,7 @@ export class FallbackKernel {
     }
     const f = this.frame(mode.runtime);
     sink.start?.();
-    if (f.failed) { sink.out(`${mode.label} couldn't start: ${f.failed}\n`, true); sink.done(0, { error: true }); return; }
+    if (f.failed) { sink.out(f.failed, true); sink.done(0, { error: true }); return; }
     const forgetId = forget.length && code.trim() ? ++this.n : null;
     const forgetNames = mode.runtime === "octave" && octaveNames ? forget.map(octaveNames.octaveName) : forget;
     const id = ++this.n;
@@ -306,10 +393,13 @@ export class FallbackKernel {
     //  _, __ and ___, page-order scoping's names)
     const key = String(opts.cell ?? "").replace(/[^A-Za-z0-9]/g, "");
     const scoped = opts.scoped && typeof opts.scoped === "object" ? Object.fromEntries(Object.entries(opts.scoped).map(([k, v]) => [String(k), String(v)])) : null;
-    const msg = mode.runtime === "octave" ? { op: "run", id, ...octaveCode(code) }
+    // Widget callbacks read and write project files just like cells, in the same queue.
+    const hasCode = move !== null || !!code.trim();
+    const msg = move ? { op: "interact", id, ...move }
+      : mode.runtime === "octave" ? { op: "run", id, ...octaveCode(code) }
       : { op: "run", id, code, key, seed: opts.seed, mangle: !!opts.mangle && !!key, above: Array.isArray(opts.above) ? opts.above.map(String) : null, scoped };
     const send = (snapshot) => {
-      if (!code.trim()) { f.port.postMessage({ op: "forget", id, names: forgetNames }); return; }
+      if (!hasCode) { f.port.postMessage({ op: "forget", id, names: forgetNames }); return; }
       if (forgetId) {
         f.forgets.set(forgetId, id);
         f.port.postMessage({ op: "forget", id: forgetId, names: forgetNames });
@@ -342,7 +432,7 @@ export class FallbackKernel {
         const interrupted = !live() || d.interrupted === true;
         f.runs.delete(id);
         f.sizes?.delete(id);
-        run.done(Number(d.ms) || 0, { error: error && !interrupted, shown: d.shown === true, interrupted, files: snapshot?.io });
+        run.done(Number(d.ms) || 0, { error: error && !interrupted, shown: d.shown === true, interrupted, files: snapshot?.io, ...changedNames(d) });
       },
     };
     f.runs.set(id, run);
@@ -350,17 +440,33 @@ export class FallbackKernel {
     this.queue = prev.then(() => done);
     void prev.then(async () => {
       try {
-        if (live() && code.trim()) snapshot = await this.files(live);
+        if (live() && hasCode) snapshot = await this.files(live);
         if (!live()) return run.finish({});
         run.queued = false;
         send(snapshot);
       } catch (e) { fail(e); return run.finish({ error: true }); }
     });
   }
+  /** Whether an interact id is one of this kernel's: its widgets' ids are prefixed IID (Sagebrush's own are numbers),
+   *  a restarted runtime's too, so a move of one is said to be gone rather than sent to another interpreter. */
+  owns(iid) {
+    return typeof iid === "string" && iid.startsWith(IID);
+  }
+  /** A control moved: its interact's function run again in the runtime that drew it, as Sagebrush's own kernel's
+   *  interact(iid, values, sink). Gone with a restart: said. */
+  interact(iid, values, sink) {
+    const runtime = this.iids.get(iid);
+    const f = runtime ? this.frames.get(runtime) : null;
+    if (!f || f.failed) { sink.start?.(); sink.out("This interact is gone (the runtime restarted): run its cell again.\n", true); sink.done(0, {}); return; }
+    // The page reuses its values object. Capture this event before the file queue can delay postMessage.
+    this.executeNow("", { mode: "cpython" }, sink, {
+      iid: Number(iid.slice(f.prefix.length)), values: values && typeof values === "object" ? structuredClone(values) : {},
+    });
+  }
   /** The language was chosen: its runtime starts loading now, before a cell runs. */
   warm(mode) {
     const m = FALLBACK_MODES[mode];
-    if (m) this.frame(m.runtime);
+    if (m && (m.runtime !== "octave" || this.octave)) this.frame(m.runtime);
   }
   // Tab never opens a frame or queues behind a run or another question: while one is in the runtime (until its reply,
   // even one past the deadline), the next is declined at once. Questions have their own deadline and don't count as
@@ -420,6 +526,7 @@ export class FallbackKernel {
     const f = this.frames.get(runtime);
     if (!f) return;
     this.frames.delete(runtime);
+    for (const [k, r] of this.iids) if (r === runtime) this.iids.delete(k);
     clearTimeout(f.silent);
     f.failed ??= "stopped"; // (and nothing more is heard from it)
     for (const finish of f.questions.values()) finish();
@@ -433,6 +540,11 @@ export class FallbackKernel {
   }
 }
 const OUTPUT_CAP = 16 * 2 ** 20;
+function changedNames(d) {
+  const names = Array.isArray(d.names) ? d.names.filter((n) => typeof n === "string").slice(0, 1000) : [];
+  return names.length ? { names } : {};
+}
+const IID = "f"; // (the fallback's interact ids: "f" + the runtime's own)
 const FALLBACK_LABEL = { pyodide: FALLBACK_MODES.cpython.label, webr: FALLBACK_MODES.gnur.label, octave: FALLBACK_MODES.octave.label };
 
 /** One kernel for the notebook: a fallback mode's cells (and questions, and warming up) go to its own fallback kernel,
@@ -453,9 +565,9 @@ export function restartFallbacks(k, message = "Restarted") {
 
 // A remote selection changes the interpreter, but fallback cells still
 // run here. Capture the notebook's file authority now, before lazy startup.
-export function routeNotebookKernel(inner, local, stores) {
+export function routeNotebookKernel(inner, local, stores, octave = true) {
   const files = stores.get(inner) ?? stores.get(local);
-  return routeFallback(inner, () => new FallbackKernel({ files }));
+  return routeFallback(inner, () => new FallbackKernel({ files, octave }));
 }
 
 export function routeFallback(inner, makeFallback) {
@@ -468,6 +580,8 @@ export function routeFallback(inner, makeFallback) {
     if (!fb) {
       fb = makeFallback();
       fallbacks.set(r, fb);
+      fb.targetSink = (target) => (typeof inner.targetSink === "function" ? inner.targetSink(target) : null);
+      fb.interactUpdate = (u) => (typeof inner.interactUpdate === "function" ? inner.interactUpdate(u) : null);
       for (const e of subs) e.off = fb.on(e.ev, e.f);
     }
     return fb;
@@ -476,6 +590,8 @@ export function routeFallback(inner, makeFallback) {
     get(t, p) {
       if (p === "execute") return (code, o, sink) => (isFallbackMode(o?.mode) ? fallback().execute(code, o, sink) : t.execute(code, o, sink));
       if (p === "ask") return (msg, mode, d) => (isFallbackMode(mode) ? fallback().ask(msg, mode, d) : t.ask(msg, mode, d));
+      // (a control moved: the kernel that drew it runs its function again)
+      if (p === "interact") return (iid, values, sink, o) => (fb?.owns(iid) ? fb.interact(iid, values, sink) : t.interact(iid, values, sink, o));
       if (p === "warm") return (mode) => (isFallbackMode(mode) ? fallback().warm(mode) : t.warm?.(mode));
       // (Stop: the fallback's run while one is in flight, Sagebrush's interpreter only if it has runs of its own; never
       //  a restart of the one idle, whose restart would make the fallback's outputs look gone)

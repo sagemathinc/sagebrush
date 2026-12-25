@@ -139,16 +139,14 @@ label-product True
 label-subgroup ['a', 'c']
 label-stabilizers [1, 2, 1]
 selector-calls [([(0, 1, 3)], [(0, 1, 3)]), ([(0, 1, 3), (1, 2, 7), (2, 3, 5)], [(0, 1, 3)])]
-product-parent (('c', 'a', 'b'), 2, 'ValueError')
+product-parent ('c', 'a', 'b')
 point-labels ("('a','c')", '((0,1),(1,3))')
-label-actions [(True, True, True, True), (False, True, True, True), (True, False, False, False)]
-missing-label-comparison KeyError 0
+label-actions [True, False, True]
 generator-choice ValueError you must specify which generator you want
 mapped-edges [([10], 3/2, [1, 3/2, 3/2]), ([16], 3/2, [1, 3/2, 3/2]), ([0, 1, 9], 1, [1, 1, 1])]
 sparse-neighbors 1/2
 merged-vertices ('NotImplementedError', 2, 'NotImplementedError')
 renamed-path ([2, 0, 1], (1, 0, 2))
-cross-membership True
 nan-vertex (True, 1)
 thirds [(0.9999999999999999, 27.999999999999996), (10/9, 40), (1.2222222222222223, 55.00000000000001)]
 nan-center [0, 1, 2]

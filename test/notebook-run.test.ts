@@ -5,6 +5,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { collect, ITEM_OUTPUT_MAX } from "../src/board-run";
 import { readNotebook } from "../src/notebook-run";
 import { hostOpenFlags } from "../src/runtime/modules";
 
@@ -89,10 +90,62 @@ test("--write: each cell's outputs, run time and code position even for a cell n
   assert.deepEqual(by("p").outputs, [{ output_type: "stream", name: "stdout", text: "5\n" }]);
   assert.deepEqual(saved.cells.map((c: any) => c.execution_count), [1, undefined, 2, undefined, 3, 4, 5]);
   assert.equal(typeof by("p").metadata.sagebrush.ms, "number");
-  assert.equal(by("bad").outputs[0].name, "stderr");
+  assert.equal(by("bad").outputs[0].output_type, "error");
+  assert.equal(by("bad").outputs[0].ename, "ZeroDivisionError");
   assert.deepEqual(by("after").outputs, []);
   assert.deepEqual(saved.metadata.custom, { keep: 1 });
   rmSync(d, { recursive: true, force: true });
+});
+
+test("--write: NaN and Infinity in the file, as Python's json writes them, kept (#2891)", () => {
+  const d = folder();
+  const file = join(d, "n.ipynb");
+  writeFileSync(file, nb([{ id: "p", src: "print(5)" }]).replace('"metadata":{}', '"metadata":{"k":[NaN,-Infinity,"NaN",12345678901234567891,1e400],"sagebrush":{"numbers":{"x":"y"}}}'));
+  const r = run(d, ["n.ipynb", "--write"]);
+  assert.equal(r.status, 0, r.stderr);
+  const saved = readFileSync(file, "utf8");
+  assert.match(saved, /"k": \[\s*NaN,\s*-Infinity,\s*"NaN",\s*12345678901234567891,\s*1e400\s*\]/);
+  assert.doesNotMatch(saved, /"numbers"/); // (the page's own notes, never in a file: one that came with it is dropped)
+  assert.match(saved, /"5\\n"/);
+  rmSync(d, { recursive: true, force: true });
+});
+
+for (const mode of ["python", "sage"]) test(`--write: ${mode} SystemExit errors survive a second save, stderr still reported`, () => {
+  const exits = require("../../test/notebook-exits.cjs");
+  const d = folder(), file = join(d, "x.ipynb");
+  try {
+    const cells = [{ src: "import sys" }, ...exits.map(({ code }) => ({ src: code })), { src: "print('before', file=sys.stderr); sys.exit(1)" }];
+    writeFileSync(file, nb(cells, { metadata: { kernelspec: { name: mode, language: mode, display_name: mode } } }));
+    for (let pass = 0; pass < 2; pass++) {
+      const r = run(d, ["x.ipynb", "--write", "--json"]);
+      assert.equal(r.status, 1, r.stderr);
+      const saved = JSON.parse(readFileSync(file, "utf8")), report = json(r);
+      for (const [i, { code, error }] of exits.entries()) {
+        assert.deepEqual(saved.cells[i + 1].outputs, [error], code);
+        assert.equal(report.cells[i + 1].stderr, error.traceback.join("\n") + "\n", code);
+      }
+      assert.deepEqual(saved.cells.at(-1).outputs, [
+        { output_type: "stream", name: "stderr", text: "before\n" },
+        { output_type: "error", ename: "SystemExit", evalue: "1", traceback: ["SystemExit: 1"] },
+      ]);
+    }
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+  }
+});
+
+test("the error label does not move the terminal cut or keep an oversized value", () => {
+  const text = "SystemExit: 1\n", exception = { ename: "SystemExit", evalue: "1" };
+  const kept = { run: 0, errors: true }, out: any[] = [];
+  collect(out, { stream: "stdout", text: "x".repeat(ITEM_OUTPUT_MAX - text.length) }, kept);
+  collect(out, { stream: "stderr", text, exception, mark: 1 }, kept);
+  assert.equal(kept.run, ITEM_OUTPUT_MAX);
+  assert.equal(out[1].text, text);
+  assert.deepEqual(out[1].exception, exception);
+  const cut: any[] = [];
+  collect(cut, { stream: "stderr", text: "S", exception, mark: 2 }, kept);
+  assert.equal(cut[0].text, "S");
+  assert.equal(cut[0].exception, undefined);
 });
 
 test("--write: a cell skipped after an error loses its old result and keeps its code position", () => {
@@ -286,6 +339,10 @@ test("--confine: a descriptor the program inherited is refused at every entry po
     { id: "e", src: probe("open-write-4", "open(4, 'w').write('X')") },
     { id: "f", src: probe("os-write-4", "__import__('os').write(4, b'X')") },
     { id: "g", src: "import os\nfd = os.open('own.txt', os.O_WRONLY | os.O_CREAT)\nos.write(fd, b'mine')\nos.close(fd)\nprint('own-fd', open('own.txt').read())\nprint('stdout-ok')" },
+    { id: "h", src: probe("ftruncate-4", "__import__('os').ftruncate(4, 0)") },
+    { id: "i", src: probe("truncate-fd-4", "__import__('os').truncate(4, 0)") },
+    { id: "j", src: probe("truncate-outside", "__import__('os').truncate('../write-sentinel', 0)") },
+    { id: "k", src: "open('cut.txt', 'w').write('abc')\nos.truncate('cut.txt', 1)\nprint('own-cut', open('cut.txt').read())" },
   ]));
   const r3 = openSync(rd, "r"), w4 = openSync(wr, "r+");
   try {
@@ -294,7 +351,7 @@ test("--confine: a descriptor the program inherited is refused at every entry po
     const r = spawnSync(process.execPath, [CLI, "notebook", "run", "f.ipynb", "--json", "--confine", work], { cwd: work, encoding: "utf8", timeout: 120_000, stdio: [...fds, r3, w4] });
     const got = lines(json(r));
     // (on a failure, the whole report and the stderr: a cell that raised shows its error there, not in its output lines)
-    for (const l of ["fs-read-3 DENIED", "open-read-3 DENIED", "os-read-3 DENIED", "fs-write-4 DENIED", "open-write-4 DENIED", "os-write-4 DENIED", "own-fd mine", "stdout-ok"]) assert.ok(got.includes(l), `${l} in ${JSON.stringify(got)}; report ${r.stdout.slice(0, 4000)}; stderr ${r.stderr.slice(-2000)}`);
+    for (const l of ["fs-read-3 DENIED", "open-read-3 DENIED", "os-read-3 DENIED", "fs-write-4 DENIED", "open-write-4 DENIED", "os-write-4 DENIED", "own-fd mine", "stdout-ok", "ftruncate-4 DENIED", "truncate-fd-4 DENIED", "truncate-outside DENIED", "own-cut a"]) assert.ok(got.includes(l), `${l} in ${JSON.stringify(got)}; report ${r.stdout.slice(0, 4000)}; stderr ${r.stderr.slice(-2000)}`);
   } finally { closeSync(r3); closeSync(w4); }
   assert.equal(readFileSync(wr, "utf8"), "UNCHANGED");
   rmSync(root, { recursive: true, force: true });

@@ -193,11 +193,11 @@ test("ellipsis_range with 16,000 ranges is linear", () => {
 // zero ideals over 24000 variables took 11 s), and a rational's square root
 // at a huge precision is refused before the integer square root (prec=10^8
 // ran for minutes in 480 MB)
-test("ideal conversion is linear in the arity; sqrt(prec) is admitted first", () => {
+test("ideal conversion is linear in the arity (the sum of ideals of two rings is refused, as in Sage); sqrt(prec) is admitted first", () => {
   const t = Date.now();
-  const src = "import time\nS = PolynomialRing(QQ, 24000, 'x'); T = PolynomialRing(QQ, 24000, 'y')\nt = time.time(); K = S.ideal(S(0)) + T.ideal(T(0)); print(len(K.gens()), time.time() - t < 2)\n" +
+  const src = "import time\nS = PolynomialRing(QQ, 24000, 'x'); T = PolynomialRing(QQ, 24000, 'y')\nt = time.time()\ntry: S.ideal(S(0)) + T.ideal(T(0))\nexcept TypeError as e: print('refused', e)\nprint(time.time() - t < 2)\n" +
     "try: QQ(2).sqrt(prec=100000000)\nexcept NotImplementedError as e: print('refused', 'limit' in str(e))\nprint((2/1).sqrt(prec=60000) > 1)";
-  assert.equal(cli("--sage", "-c", src), "2 True\nrefused True\nTrue\n");
+  assert.equal(cli("--sage", "-c", src), "refused right must be a system over same ring as self.\nTrue\nrefused True\nTrue\n");
   assert.ok(Date.now() - t < WALL(30000), `took ${Date.now() - t} ms`);
 });
 
@@ -371,6 +371,40 @@ test("a quotient ring keeps at most a few sum quotients for reuse (HARD-ACE-1)",
   const t = Date.now();
   assert.equal(cli("--sage", "-c", src), "8 xbar + ybar True\n");
   assert.ok(Date.now() - t < WALL(60000));
+});
+
+test("CombinatorialFreeModule over QQ refuses a coefficient from another ring", () => {
+  // Sage keeps it (1.41421356237310*B[1]); QQ(c) would make a real number a fraction without a word.
+  const src = `
+E = CombinatorialFreeModule(QQ, [1, 2]); e = E.term(1)
+for f in (lambda: RR(2).sqrt()*e, lambda: e*1.5, lambda: float(2)*e, lambda: RDF(2)*e, lambda: RealField(100)(2)*e, lambda: Qp(5)(3)*e, lambda: SR(2)*e,
+          lambda: E.term(1, 1.5), lambda: E.module_morphism(diagonal=lambda i: 1.5, codomain=E)(e)):
+    try: print(f())
+    except TypeError as x: print(str(x).split(":")[0])
+`;
+  assert.equal(cli("--sage", "-c", src), "a coefficient outside QQ is not available here\n".repeat(9));
+});
+
+test("free modules over ZZ refuse fractional generators", () => {
+  // Sagebrush cannot preserve the entry ring of a fractional lattice.
+  // Refuse at construction, before membership or arithmetic can use it.
+  const src = `
+M = ZZ^2
+K = matrix(ZZ, [[0,1]]).right_kernel()
+def check(f, rows):
+    try:
+        print(f(rows))
+    except TypeError as e:
+        print(type(e).__name__, e)
+for B in ([[1/2,0]], [[1/2,0],[1/3,0]], [[2/3,1],[1,0]],
+          [[1,1/2],[0,1]], [[1/2,0],[0,1]], [[2,0],[0,1/3]]):
+    check(M.span, B)
+check(K.span, [[1/2,0]])
+check(M.submodule, [[1/2,0]])
+check(M.span_of_basis, [[1/2,0]])
+check(M.span([[2,0]]).submodule, [[1,0],[0,1/3]])
+`;
+  assert.equal(cli("--sage", "-c", src), "TypeError no conversion of this rational to integer\n".repeat(10));
 });
 
 test("matrix() over a number field is built by elimination over K; a ring of integers is refused before anything is read (HARD-541-1)", () => {

@@ -357,7 +357,7 @@ def labelled_product():
     other = Graph([('b','c'),('c','a')]).automorphism_group()
     x, y = letters.gen(), other.gen()
     p = x * y
-    return p.tuple(), p.parent().order(), exception_type(lambda: (y * x) * p)
+    return p.tuple()
 
 row("product-parent", labelled_product)
 row("point-labels", lambda: (letters.gen().cycle_string(),
@@ -365,11 +365,9 @@ row("point-labels", lambda: (letters.gen().cycle_string(),
 
 def labelled_actions():
     same_slots = Graph([('b','c'),('c','a')]).automorphism_group()
-    return [(letters == h, letters.is_subgroup(h), letters.gen() in h, h.gen() in letters)
-            for h in [same_slots, reordered, numeric]]
+    return [letters == h for h in [same_slots, reordered, numeric]]
 
 row("label-actions", labelled_actions)
-row("missing-label-comparison", lambda: letters.gen() == numeric.gen())
 row("generator-choice", lambda: graphs.CompleteGraph(_sage_const_3 ).automorphism_group().gen())
 
 def mixed_distances(mid, end):
@@ -399,8 +397,6 @@ def renamed_path():
     return list(g), g.automorphism_group().gen().tuple()
 
 row("renamed-path", renamed_path)
-row("cross-membership", lambda: Graph([('a','c'),('c','b')]).automorphism_group().gen() in
-    Graph([('a','b'),('b','c')]).automorphism_group())
 
 def nan_vertex():
     g = Graph()

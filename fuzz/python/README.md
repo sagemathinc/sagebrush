@@ -37,7 +37,26 @@ file seeded with content (CRLF too) before they open, and what a handle reports 
 operation's exception is caught and its type printed. Added after #14313's reviews, each of which found the next
 append-mode position or truncation edge. Not pinned in CI; a gate for any change to `open()`'s appenders.
 
-Next, in order: str/bytes, then numbers, then containers, control flow, attributes and the standard library.
+### strings (`gen/strings.cjs`)
+
+str, bytes and bytearray: 60 independent checks a program, each `P(lambda: expression)`, which prints the value's type
+and repr or the exception's type and text. The operations: every method of the three types with drawn arguments (of the
+wrong type at times), indexing and slicing, comparison, `in`, repetition, `%` formatting of str and bytes, `format()`
+and f-string specifications, `str.format` fields, the conversions between text, bytes and numbers, encoding and decoding
+with each error handler, and a bytearray's changes in place. No files: it is compared by lines, not by `run.py`:
+
+`python3 lines.py --seeds 1-200 --ref "python3 -I" --impl "node dist/src/cli.js" [--skip REGEX]` prints each kind of
+difference once, with a seed and the check, which is its own minimal program. The checks that differed are in
+`test/str_bytes_cases.py`.
+
+### numbers (`gen/numbers.cjs`)
+
+int, bool, float and complex: 60 independent checks a program, compared by `lines.py --domain numbers`. The operations:
+every operator between drawn numbers of any two types (and of a wrong type at times), `pow` with a modulus, `divmod`,
+`round` with digits, the conversions, `to_bytes` and `from_bytes`, the methods of the four types, every function of
+`math` and `cmath`, sums, chained comparisons and `range`. A float is compared by its repr, so to the last bit.
+
+Next, in order: containers, control flow, attributes and the standard library.
 
 ## Running
 
@@ -77,5 +96,7 @@ straight-line, with no loops and at most 16 statements, so the result is the sam
 900-second timeout and a 120-second cap per program only end a hang. Pinned seeds are
 the ones Sagebrush matched when they were pinned. A change that makes one differ fails the test. A re-pin,
 `pin.py out.jsonl --n N --keep pinned/files.out`, keeps every pinned seed and fails if one no longer agrees, then adds
-new ones; it never drops a regressed seed. `test/fuzz-python-tools.test.ts` covers the comparison, the gate, the nightly
+new ones; it never drops a regressed seed. Seed 133 also has `held`, the files Sagebrush leaves: its program opens a
+file again while an earlier appender of it is still open, and the bytes of the two come in the other order, as
+`design/python-deviations.md` says. `test/fuzz-python-tools.test.ts` covers the comparison, the gate, the nightly
 mode, shrink's classes and the re-pin.

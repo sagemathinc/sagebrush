@@ -1,0 +1,154 @@
+[True, True, True, False, True, False, False, False, True, True, True, False, False, False, True, True, False, False, False, False]
+[True, False, False, True, False, False, False, False, False, True, False, False]
+False
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+xbar + 1
+xbar + 1
+xbar + 1
+xbar + 1
+xbar + z
+Quotient of Multivariate Polynomial Ring in x, y over Finite Field in z of size 2^2 by the ideal (x^2 + x, y^2 + y)
+0
+xbar + 1
+xbar + 1
+TypeError
+xbar
+TypeError
+TypeError
+TypeError
+TypeError
+(ubar + 1/2, 2/3*ubar, ubar - 7)
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+(sbar - 2, sbar - 2, sbar - 2)
+TypeError
+sbar - 2
+sbar + g
+TypeError
+TypeError
+TypeError
+0
+0
+2*ubar
+TypeError
+2*ubar
+2*sbar
+sbar + tbar
+xbar + ybar
+[1, 1, 1, 1, 1, 1, xbar + ybar, 0, xbar*ybar, 1, 1]
+1
+1
+TypeError
+1
+ZeroDivisionError
+TypeError
+1
+TypeError
+TypeError
+TypeError
+TypeError
+xbar
+1
+[1, 1/3, ubar + vbar, 0, ubar*vbar, 1]
+3/2
+TypeError
+(xbar, xbar, 1, xbar)
+TypeError
+ArithmeticError
+(1/2*ubar, 1/2, -ubar + vbar, 1/2*ubar)
+TypeError
+TypeError
+TypeError
+(xbar, xbar, xbar)
+1
+ArithmeticError
+ArithmeticError
+ArithmeticError
+(1/3*ubar*vbar, 1/2*ubar*vbar, 1/2*ubar, ubar, ubar*vbar - 2)
+vbar
+ybar
+ArithmeticError
+ArithmeticError
+(2*sbar, -2*sbar, -sbar + 2)
+ArithmeticError
+sbar
+ArithmeticError
+(True, False, False)
+(True, True)
+False
+(1/2*ubar, 1)
+ArithmeticError
+ArithmeticError
+1/2*ubar
+True
+False
+ubar
+True
+[xbar]
+Ideal (xbar) of Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2 + x, y^2 + y)
+([xbar, xbar + 1], [0], [0])
+(True, False)
+(True, False)
+[xbar*ybar]
+(False, False, True, False)
+(True, True, False, False, True)
+(True, False)
+TypeError
+(True, False, x, Multivariate Polynomial Ring in x, y over Finite Field of size 2)
+(xbar, 0, xbar)
+(True, False, False)
+True
+1
+ArithmeticError
+ArithmeticError
+(Ideal (xbar, ybar) of Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2 + x, y^2 + y), Ideal (xbar, ybar) of Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2 + x, y^2 + y), Ideal (xbar, ybar) of Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2 + x, y^2 + y))
+(True, False, True)
+(True, False)
+(1, ybar)
+[0, 0, 0, 0, 0, 0]
+ValueError
+False
+TypeError
+TypeError
+TypeError
+xbar + z
+TypeError
+(False, False, True, True, False, False)
+[]
+0
+False
+xbar
+xbar
+True
+(0, True, False)
+(y*x + x, False, True)
+(True, False, x*y)
+(0, 0, True, True)
+0
+0
+ArithmeticError
+(ubar + vbar, 2*ubar^2, 0)
+ArithmeticError
+(ubar + vbar, vbar^2, ubar)
+(False, True, 1/3)
+(vbar, 1, ubar + 1)
+(True, 1)
+(2*abar^2*cbar^3 - 2*abar^2*cbar - 3*abar^2 - 3*abar*cbar^3 + abar*cbar^2 - abar*cbar + abar + cbar^3 - cbar^2, -3*abar*cbar^2 + 3*abar)
+(Ideal (xbar, ybar) of Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2 + x, y^2 + y), Ideal (xbar*ybar) of Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2 + x, y^2 + y))
+(True, 1, xbar, False, True, True)
+ValueError
+ValueError
+ValueError
+(True, True)
+0
+x0bar
+0
+ValueError

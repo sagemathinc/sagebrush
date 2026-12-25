@@ -45,11 +45,13 @@ for name in COMPLEX_OK:
     for z in CPLX:
         out("%s(%r)" % (name, z), lambda: f(z))
 
+GX = [(a, x) for a in [0, 0.5, 1, 2.5, 10, 100, -1, math.inf, math.nan]
+      for x in [0, 0.1, 1, 2.5, 10, 120, math.inf, -1, math.nan]]
 TWO = {
     "beta": [(a, b) for a in [0.5, 1, 2.5, -1.5, -1, 0, 30, 1e-5] for b in [0.5, 2, 3.5, -0.5, 100]],
     "betaln": [(a, b) for a in [0.5, 1, 2.5, -1.5, 30, 1e3] for b in [0.5, 2, 3.5, 100]],
-    "gammainc": [(a, x) for a in [0, 0.5, 1, 2.5, 10, 100, -1] for x in [0, 0.1, 1, 2.5, 10, 120, math.inf, -1]],
-    "gammaincc": [(a, x) for a in [0, 0.5, 1, 2.5, 10, 100, -1] for x in [0, 0.1, 1, 2.5, 10, 120, math.inf, -1]],
+    "gammainc": GX,
+    "gammaincc": GX,
     "zeta": [(x, q) for x in [2, 3.5, 1, 0.5, 10] for q in [1, 2.5, 0.1, -1, -1.5, 3]],
     "jv": [(v, x) for v in [0, 1, 0.5, 2.5, 10, -1, -0.5] for x in [0, 0.1, 1, 5.5, 20, 100, -2, -0.5]],
     "yv": [(v, x) for v in [0, 1, 0.5, 2.5, 10] for x in [0, 0.1, 1, 5.5, 20, 100, -2]],
@@ -61,6 +63,12 @@ TWO = {
     "rel_entr": [(x, y) for x in [0, 1, 2.5, -1] for y in [0, 1, 0.5, -1]],
     "kl_div": [(x, y) for x in [0, 1, 2.5, -1] for y in [0, 1, 0.5, -1]],
 }
+# At negative half-integers SciPy's value at zero differs from the right limit.
+for x in (0.0, -0.0):
+    for v in (-0.25, -0.49999999999999994, -0.5, -0.5000000000000001, -0.75, -1, -1.25, -1.5, -1.75, -2,
+              -2.5, -3, -6.5, -2147483648.5, -2147483650.5, -9999999999.5, -10000000000.5,
+              -4503599627370497, -math.inf, math.inf, math.nan):
+        TWO["yv"].append((v, x))
 for name, pairs in TWO.items():
     f = getattr(sc, name)
     for a, b in pairs:
@@ -77,11 +85,9 @@ INV_Y = [0, 1e-20, 0.001, 0.1, 0.5, 0.9, 1 - 1e-12, 1, -0.1, 1.1]
 for name in ("gammaincinv", "gammainccinv"):
     f = getattr(sc, name)
     # (and a so large that the quantile rounds to a, up to the largest double: the hardening review's B1)
-    for a in [0, 0.05, 0.5, 1, 2.5, 30, 1e4, -1, math.inf, 1e34, 1.7976931348623157e308]:
-        for y in INV_Y:
-            # (at a = 0 the ends and outside the domain only: inside it SciPy gives nan or 0 by y)
-            if a == 0 and 0 < y < 1:
-                continue
+    for a in [0, -0.0, 0.05, 0.5, 1, 2.5, 30, 1e4, -1, math.inf, math.nan, 1e34, 1.7976931348623157e308]:
+        edge = [1e-5, 1.0000000000000003e-5, 0.9999899999999999, 0.99999] if a == 0 else []
+        for y in INV_Y + [math.inf, math.nan] + edge:
             out("%s(%r, %r)" % (name, a, y), lambda: f(a, y))
 BX = [0, 1e-10, 0.01, 0.3, 0.5, 0.7, 0.99, 1 - 1e-9, 1, -0.1, 1.1]
 BAB = [(0, 2), (2, 0), (0, 0), (0.5, 0.5), (1, 1), (2.5, 7), (30, 0.5), (0.5, 30), (100, 100), (1e4, 2.5), (5e5, 0.5),

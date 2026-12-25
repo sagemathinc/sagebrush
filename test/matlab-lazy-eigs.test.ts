@@ -41,6 +41,8 @@ test("matlab-eigs: _matlab's stubs are exactly the built-ins _matlab_eigs regist
     // directions, is a stub filed under another family, a declared name left without a stub, or one the module lacks)
     "fam = set(m._LAZY_FAMILIES['_matlab_eigs'])",
     "live = {k for k, v in m._B.items() if getattr(v.f, '_lazy_module', None) == '_matlab_eigs'}",
+    // (_matlab_sparse, which _matlab_eigs imports, registers its own first)
+    "import _matlab_sparse",
     "before = {k: v.f for k, v in m._B.items()}",
     "import _matlab_eigs",
     "real = {k for k, v in m._B.items() if before.get(k) is not v.f}",
@@ -68,5 +70,5 @@ test("matlab-eigs: a family loaded after sparse matrices are active is wrapped a
     "print(sorted(n for n in names if not getattr(m._B[n].f, '_expanding', False) and n not in sp._NATIVE and n not in sp._PASS), len(names))",
   ].join("\n")], { encoding: "utf8", timeout: 120000 });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.equal(r.stdout.trim(), "[] 41");
+  assert.equal(r.stdout.trim(), "[] 45");
 });

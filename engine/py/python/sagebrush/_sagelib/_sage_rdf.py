@@ -65,7 +65,8 @@ def _ipow(x, n):
 
 # ------------------------------------------------------------------ RDF
 
-from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+import _parents
+from _parents import ParentMethods as _ParentMethods, value_member as _member  # Sage's generic parent methods (defaults)
 class RealDoubleField_(_ParentMethods):
     """RDF: real numbers as machine doubles.
 
@@ -74,6 +75,7 @@ class RealDoubleField_(_ParentMethods):
         sage: RDF, RDF(1/3), RDF(2).sqrt()
         (Real Double Field, 0.3333333333333333, 1.4142135623730951)
     """
+    _machine_double = True
 
     _is_generic_field = True
     _numeric = True
@@ -88,6 +90,10 @@ class RealDoubleField_(_ParentMethods):
             Univariate Polynomial Ring in t over Real Double Field
         """
         import _sage_poly
+        if isinstance(names, list):
+            # [['t']]: power series
+            import _sage_series
+            return _sage_series._series_ring_from_list(self, names)
         return _sage_poly._bracket_ring(self, names)
 
     def __new__(cls):
@@ -216,11 +222,7 @@ class RealDoubleField_(_ParentMethods):
         return RealDoubleElement(_r.uniform(float(min), float(max)))
 
     def __contains__(self, x):
-        try:
-            self(x)
-            return True
-        except (TypeError, ValueError):
-            return False
+        return _member(self, x)
 
 
 class RealDoubleElement(float):
@@ -347,6 +349,9 @@ class RealDoubleElement(float):
 
     def __floordiv__(self, o):
         if type(o).__name__ in ("RealNumberMP", "_RealLiteralMP") and o.parent().precision() < 53:
+            return NotImplemented
+        if type(o).__name__ == "MPolynomial":
+            # (the polynomials' quotient, 0: self / o is a fraction)
             return NotImplemented
         return self / o
 
@@ -617,6 +622,17 @@ class RealDoubleElement(float):
         """
         return _sa().Integer(round(float(self)))
 
+    def factor(self):
+        """The factorization: a nonzero element of a field is a unit, so it has
+        no prime factors and is its own unit, however integral its value.
+
+        EXAMPLES::
+
+            sage: RDF(12).factor(), list(RDF(12).factor()), RDF(-6).factor().unit()
+            (12.0, [], -6.0)
+        """
+        return _sa()._unit_factorization(self)
+
     def is_integer(self):
         """Whether an integer.
 
@@ -740,6 +756,7 @@ class ComplexDoubleField_(_ParentMethods):
         sage: CDF, CDF(1, 2), CDF.0
         (Complex Double Field, 1.0 + 2.0*I, 1.0*I)
     """
+    _machine_double = _complex_member = True
 
     _is_generic_field = True
     _numeric = True
@@ -754,6 +771,10 @@ class ComplexDoubleField_(_ParentMethods):
             Univariate Polynomial Ring in t over Complex Double Field
         """
         import _sage_poly
+        if isinstance(names, list):
+            # [['t']]: power series
+            import _sage_series
+            return _sage_series._series_ring_from_list(self, names)
         return _sage_poly._bracket_ring(self, names)
 
     def __new__(cls):
@@ -763,6 +784,9 @@ class ComplexDoubleField_(_ParentMethods):
 
     def __repr__(self):
         return "Complex Double Field"
+
+    def __contains__(self, x):
+        return _member(self, x)
 
     def _latex_(self):
         return "\\Bold{C}"
@@ -789,6 +813,16 @@ class ComplexDoubleField_(_ParentMethods):
             1.0*I
         """
         return ComplexDoubleElement(0.0, 1.0)
+
+    def __contains__(self, x):
+        """Whether x is a complex number.
+
+        EXAMPLES::
+
+            sage: 1 in CDF, 1/2 in CDF, CDF(1, 2) in CDF, QQ['t'](5) in CDF, QQ['t'].0 in CDF, '1' in CDF
+            (True, True, True, True, False, False)
+        """
+        return _member(self, x)
 
     def __eq__(self, o):
         return isinstance(o, ComplexDoubleField_)
@@ -913,6 +947,10 @@ class ComplexDoubleElement:
 
     __slots__ = ("_z",)
 
+    def __format__(self, spec):
+        from _sage_real import _complex_format
+        return _complex_format(self, spec)
+
     def __init__(self, re, im):
         self._z = complex(float(re), float(im))
 
@@ -945,6 +983,13 @@ class ComplexDoubleElement:
 
     def __complex__(self):
         return self._z
+
+    def __array__(self, dtype=None, copy=None):
+        # (a complex128 to NumPy, as Sage's, by its __array_interface__)
+        # (a real or integer dtype: its float() or int(), which refuse a value that isn't real)
+        import numpy
+        kind = "c" if dtype is None else numpy.dtype(dtype).kind
+        return numpy.array(float(self) if kind in "fiu" else self._z, dtype=dtype)
 
     def __float__(self):
         # (as Sage's CDF: its real part when the imaginary part is 0; NaN
@@ -1031,23 +1076,30 @@ class ComplexDoubleElement:
         if type(e).__name__ == "Expression":
             # (a symbolic exponent: the symbolic power, as Sage's CDF(1, 2)^x)
             return NotImplemented
+        z = self._z
+        if z == 0 and isinstance(e, int) and not isinstance(e, bool) and e < 0:
+            # (Sage's integer powers of 0: 0^-1 is NaN, its inverse; 0^-2 and below are infinite (Codex's
+            # final round on #9255), an even power +infinity and an odd one an infinity of the real part's
+            # sign: CDF(-0.0)^-3 is -infinity, CDF(0, -0.0)^-3 +infinity (#14213). The parity is the
+            # exponent's double's: from 2^53 every double is even, so CDF(-0.0)^-(2^53+1) is +infinity, and
+            # an Integer past a double's range is +infinity too (Codex review of #15878). Before the
+            # exponent's conversion, which such an Integer would overflow. Sage's Python int there raises
+            # OverflowError; Sagebrush's Integer is Python's int, so both give the Integer's +infinity:
+            # sage-tests/test_aa_zero_pow_b1876.deviations.md.)
+            if e == -1:
+                nan = float("nan")
+                return ComplexDoubleElement(nan, nan)
+            odd = e % 2 and e > -2 ** 53
+            return ComplexDoubleElement(math.copysign(math.inf, z.real) if odd else math.inf, 0.0)
         w = self._c(e)
         if w is None:
             # (no number: the other operand's power, M.__rpow__)
             return NotImplemented
-        z = self._z
         if z == 0:
             # (as Sage: 0^0 is 1.0, also through an algebraic base, QQbar(0)^RDF(0); any power of 0
-            # other than a negative integer one is 0.0 (Codex review of #9255))
+            # other than a negative integer one, above, is 0.0 (Codex review of #9255))
             if w == 0:
                 return ComplexDoubleElement(1.0, 0.0)
-            if isinstance(e, int) and not isinstance(e, bool) and e < 0:
-                # (Sage's integer powers: 0^-1 is NaN, its inverse; 0^-2 and below are +infinity
-                # (Codex's final round on #9255); a rational or real exponent gives 0.0 below)
-                if e == -1:
-                    nan = float("nan")
-                    return ComplexDoubleElement(nan, nan)
-                return ComplexDoubleElement(float("inf"), 0.0)
             return ComplexDoubleElement(0.0, 0.0)
         # as Sage (GSL's gsl_complex_pow, with its log |z|)
         lr = _logabs(z.real, z.imag)
@@ -1059,13 +1111,45 @@ class ComplexDoubleElement:
     def __rpow__(self, b):
         return CDF(b) ** self
 
+    def _order(self, o, op):
+        """self op o: by the real parts, then by the imaginary parts (no order of the field).
+
+        EXAMPLES::
+
+            sage: CDF(1, 2) < CDF(1, 3), CDF(1, 2) > 1, CDF(0, 9) < CDF(1, -9)
+            (True, True, True)
+        """
+        import _sage_real
+        return _sage_real._complex_compare(self, o, op)
+
+    __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
+
     def __eq__(self, o):
+        if type(o).__name__ == "ndarray":
+            return NotImplemented  # (the array answers for each of its values)
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: c == A as A == c)
+        if type(o).__name__ in ("AlgebraicNumber", "AlgebraicReal"):
+            return NotImplemented
         if type(o).__name__ == "Expression":
             return NotImplemented  # (a symbolic relation, CDF(1, 2) == x, not False)
+        if type(o).__name__ == "Polynomial":
+            return NotImplemented  # (the polynomial compares: CDF(1) == R(1) as R(1) == CDF(1))
+        if type(o).__name__ in ("MPolynomial", "MFraction"):
+            from _sage_mpoly import _equals_double
+            return _equals_double(o, self)
+        if type(o).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement"):
+            return NotImplemented  # (the element knows its embedding: CDF(3) == K(3) as K(3) == CDF(3))
         if isinstance(o, (str, bytes)):
             return False  # (a string is never a number: CDF(1) == "1" is False, as Sage's, B1931)
+        m = _sys.modules.get("_sage_ff")
+        if m is not None and m.is_generic_polynomial(o):
+            return NotImplemented  # (a polynomial over AA or QQbar compares its constant)
+        m = _sys.modules.get("_sage_qqbar")
+        if m is not None and isinstance(o, m.AlgebraicNumber):
+            return m.equals_inexact(o, self)  # (by the exact values: CDF(1/3) == AA(1/3) is False, as RR's)
+        if type(o).__name__ in ("ComplexNumberMP", "RealNumberMP") and o.prec() < 53:
+            return o == self._z  # (in the coarser field)
         v = self._c(o)
         return v is not None and v == self._z
 
@@ -1094,6 +1178,17 @@ class ComplexDoubleElement:
             (True, True, False)
         """
         return not self
+
+    def factor(self):
+        """The factorization: a nonzero element of a field is a unit, so it has
+        no prime factors and is its own unit, however integral its value.
+
+        EXAMPLES::
+
+            sage: CDF(1, -2).factor(), list(CDF(12).factor())
+            (1.0 - 2.0*I, [])
+        """
+        return _sa()._unit_factorization(self)
 
     def is_infinity(self):
         """Whether a part is infinite, as Sage's.
@@ -1188,7 +1283,7 @@ class ComplexDoubleElement:
             sage: CDF(3, 4).norm()
             25.0
         """
-        return RealDoubleElement(abs(self._z) ** 2)
+        return RealDoubleElement(self._z.real * self._z.real + self._z.imag * self._z.imag)
 
     def arg(self):
         """The argument.
@@ -1544,20 +1639,277 @@ def _singular_values(M):
     return [RealDoubleElement(x) for x in np.linalg.svd(_array(M), compute_uv=False).tolist()]
 
 
+def _cholesky(M):
+    """The lower Cholesky factor of a symmetric positive definite RDF matrix."""
+    return _cholesky_checked(M, False)
+
+
+def _cholesky_checked(M, classify):
+    if M._base is not RDF:
+        raise NotImplementedError("Cholesky factorization requires an RDF matrix")
+    # A NaN difference does not exceed the symmetry tolerance. Reject
+    # nonfinite entries separately, after the Hermitian check.
+    if not M.is_square() or any(abs(M._rows[i][j] - M._rows[j][i]) > 1e-12
+                                for i in range(M.nrows()) for j in range(i)):
+        raise ValueError("matrix is not Hermitian")
+    if any(not math.isfinite(x) for row in M._rows for x in row):
+        if classify:
+            return None
+        raise ValueError("array must not contain infs or NaNs")
+    try:
+        np = _np()
+    except ImportError:
+        np = None
+    if np is None:
+        # Without NumPy (the CPython engine's minimal wheel), the same
+        # Cholesky-Crout recurrence LAPACK's unblocked potrf uses, in doubles.
+        L = _cholesky_rows(M._rows)
+        if L is None:
+            raise ValueError("matrix is not positive definite")
+        if classify:
+            return True
+        import _sage_ffmat
+        factor = _sage_ffmat.FFMatrix(M._base, [[_elt(M._base, x) for x in r] for r in L], len(L))
+        factor.set_immutable()
+        return factor
+    try:
+        L = np.linalg.cholesky(_array(M))
+    except np.linalg.LinAlgError:
+        raise ValueError("matrix is not positive definite")
+    if classify:
+        return True
+    factor = _from_array(M._base, L)
+    factor.set_immutable()
+    return factor
+
+
+def _cholesky_rows(rows):
+    n = len(rows)
+    L = [[0.0] * n for _ in range(n)]
+    for j in range(n):
+        d = float(rows[j][j])
+        for k in range(j):
+            d -= L[j][k] * L[j][k]
+        if not d > 0.0:
+            return None
+        L[j][j] = math.sqrt(d)
+        for i in range(j + 1, n):
+            t = float(rows[i][j])
+            for k in range(j):
+                t -= L[i][k] * L[j][k]
+            L[i][j] = t / L[j][j]
+    return L
+
+
+def _is_positive_definite(M):
+    try:
+        return _cholesky_checked(M, True)
+    except ValueError:
+        return False
+
+
+def _reflector_dot(x, v):
+    # (a plain dot product: LAPACK builds differ in their summation order,
+    # so the last bits of a QR are not reproducible across machines anyway)
+    return math.fsum(a * b for a, b in zip(x, v))
+
+
+def _real_qr(M):
+    """Unblocked Householder QR (Golub and Van Loan, Matrix Computations).
+    Use the LAPACK convention H = I - tau v v^T with v[0] = 1 and
+    identity reflectors for columns already zero below the diagonal."""
+    from _sage_ffmat import FFMatrix
+    m, n = M.dimensions()
+    R = [[float(x) for x in row] for row in M._rows]
+    Q = [[float(i == j) for j in range(m)] for i in range(m)]
+    reflectors = []
+
+    def apply(B, width, k, v, tau):
+        for j in range(k + 1, width):
+            d = _reflector_dot([B[i][j] for i in range(k, m)], v)
+            scale = -tau * d
+            for i in range(k, m):
+                B[i][j] += v[i-k] * scale
+
+    for k in range(min(m, n)):
+        a = R[k][k]
+        tail = [R[i][k] for i in range(k + 1, m)]
+        # A power of two keeps the reflector unchanged. Scale before
+        # taking the norm so even the smallest subnormal retains its
+        # direction, and neither a - beta nor its reciprocal overflows.
+        peak = max(map(abs, tail), default=0.0)
+        if not peak:
+            for i in range(k + 1, m):
+                Q[i][k] = -0.0 * R[i][k]
+            continue
+        exponent = math.frexp(max(abs(a), peak))[1]
+        a = math.ldexp(a, -exponent)
+        tail = [math.ldexp(t, -exponent) for t in tail]
+        norm = math.hypot(*tail)
+        hi, lo = max(abs(a), norm), min(abs(a), norm)
+        ratio = lo / hi
+        beta = -math.copysign(hi * math.sqrt(1.0 + ratio * ratio), a)
+        tau = (beta - a) / beta
+        inv = 1.0 / (a - beta)
+        v = [1.0] + [t * inv for t in tail]
+        R[k][k] = math.ldexp(beta, exponent)
+        for i in range(k + 1, m):
+            R[i][k] = 0.0
+        reflectors.append((k, v, tau))
+        apply(R, n, k, v, tau)
+    for k, v, tau in reversed(reflectors):
+        apply(Q, m, k, v, tau)
+        Q[k][k] = 1.0 - tau
+        for i in range(k + 1, m):
+            Q[i][k] = -tau * v[i-k]
+    return FFMatrix(RDF, Q, m), FFMatrix(RDF, R, n)
+
+
 def _QR(M):
+    if M._base is RDF:
+        from _sage_ffmat import _admit_size
+        from _sage_matrix import _allocation_allowance, _SLOT_BYTES
+        m, n = M.dimensions()
+        _admit_size(RDF, m, m + n)
+        if m * (m + n) * min(m, n) <= _allocation_allowance() // _SLOT_BYTES:
+            return _real_qr(M)
     np = _np()
     q, r = np.linalg.qr(_array(M), mode="complete")
     return _from_array(M._base, q), _from_array(M._base, r)
 
 
+def _largest_singular_value(rows):
+    """The 2-norm of a matrix, lists of floats or complex numbers, by one-sided Jacobi rotations of its shorter side."""
+    if len(rows) > len(rows[0]):
+        rows = list(zip(*rows))
+    top = max(abs(x) for r in rows for x in r)
+    if top == 0:
+        return 0.0
+    rows = [[x / top for x in r] for r in rows]
+    for _ in range(60):
+        turned = False
+        for i in range(len(rows)):
+            for j in range(i):
+                a, b = rows[i], rows[j]
+                aa, bb = sum(abs(x) ** 2 for x in a), sum(abs(x) ** 2 for x in b)
+                ab = sum(x * y.conjugate() for x, y in zip(a, b))
+                size = abs(ab)
+                if size <= 1e-17 * math.sqrt(aa * bb):
+                    continue
+                turned = turned or size > 1e-15 * math.sqrt(aa * bb)
+                z = (bb - aa) / (2 * size)
+                t = math.copysign(1.0, z) / (abs(z) + math.hypot(1.0, z))
+                c = 1 / math.hypot(1.0, t)
+                w = ab / size
+                rows[i], rows[j] = [c * x - c * t * w * y for x, y in zip(a, b)], [c * t * w.conjugate() * x + c * y for x, y in zip(a, b)]
+        if not turned:
+            break
+    return top * max(math.hypot(*[abs(x) for x in r]) for r in rows)
+
+
 def _norm(M, p=2):
-    np = _np()
+    try:
+        np = _np()
+    except ImportError:  # (CPython without NumPy)
+        return _norm_plain(M, p)
     a = _array(M)
     if p == "frob" or p == "fro":
         return RealDoubleElement(float(np.linalg.norm(a, "fro")))
     from _sage_ffmat import _inf_sign
     sign = _inf_sign(p)
+    if p == 2 and not np.isfinite(a).all():
+        # (as Sage: a field of precision 53 refuses; over RDF and CDF an infinity gives NaN, a NaN alone no convergence)
+        if M._base is not RDF and M._base is not CDF:
+            raise ValueError("the 2-norm of a matrix with an infinite or undefined entry")
+        if not np.isinf(a).any():
+            raise np.linalg.LinAlgError("SVD did not converge")
+        return RealDoubleElement(float("nan"))
+    if p == 2 and np.iscomplexobj(a):
+        if min(a.shape) == 1:
+            return RealDoubleElement(float(np.linalg.norm(a, "fro")))  # (one row or column: its length)
+        try:
+            return RealDoubleElement(float(np.linalg.norm(a, 2)))
+        except NotImplementedError:  # (sagebrush's numpy has no complex singular values)
+            # X + iY has the singular values of the real matrix [[X, -Y], [Y, X]], each once more
+            a = np.vstack([np.hstack([a.real, -a.imag]), np.hstack([a.imag, a.real])])
     return RealDoubleElement(float(np.linalg.norm(a, sign * np.inf if sign else p)))
+
+
+def _norm_plain(M, p):
+    """_norm without NumPy."""
+    from _sage_ffmat import _inf_sign
+    number = float if M._base is RDF else complex
+    rows = [[number(x) for x in r] for r in M._rows]
+    sign = _inf_sign(p)
+    if p == "frob" or p == "fro":
+        value = math.nan if any(x != x for r in rows for x in r) else math.hypot(*[abs(x) for r in rows for x in r])
+    elif p in (1, -1) or sign:
+        sums = [sum(abs(x) for x in line) for line in (rows if sign else zip(*rows))]
+        value = math.nan if any(x != x for x in sums) else max(sums) if sign == 1 or p == 1 else min(sums)
+    elif p != 2:
+        raise ModuleNotFoundError("the %s-norm of a matrix needs NumPy" % (p,), name="numpy")
+    elif all(math.isfinite(abs(x)) for r in rows for x in r):
+        value = _largest_singular_value(rows)
+    elif M._base is not RDF and M._base is not CDF:
+        raise ValueError("the 2-norm of a matrix with an infinite or undefined entry")
+    elif any(math.isinf(abs(x)) for r in rows for x in r):
+        value = math.nan
+    else:
+        raise type("LinAlgError", (ValueError,), {})("SVD did not converge")  # (NumPy's error)
+    return RealDoubleElement(value)
+
+
+def _double_entry(x):
+    """x as a real or complex double: a residue as its representative, a constant polynomial as its value, and i as
+    1.0*I in the number field of x^2 + 1, embedded or not."""
+    kind = type(x).__name__
+    if kind.startswith("IntegerMod"):
+        x = int(x.lift())
+    elif kind in ("Polynomial", "Polynomial_ff", "PolynomialInexact", "Polynomial_nf") and x.degree() < 1:
+        return _double_entry(x[0])
+    for F in (RDF, CDF):
+        try:
+            return F(x)
+        except (TypeError, ValueError):
+            pass
+    K = getattr(x, "_K", None)
+    if kind == "NumberFieldElement" and K is not None and [str(c) for c in K.polynomial().list()] == ["1", "0", "1"]:
+        return CDF(*[float(c) for c in x.list()])
+    raise TypeError("unable to convert %r to a number" % (x,))
+
+
+def _entry_size(x):
+    """|x| as a real double, for a matrix norm that is a sum of absolute values."""
+    kind = type(x).__name__
+    if kind.startswith("IntegerMod"):
+        raise ArithmeticError("the absolute value is not defined over %r" % (x.parent(),))
+    if kind.startswith("pAdic"):
+        return RDF(x.abs())
+    if "Polynomial" not in kind:
+        try:
+            return RDF(abs(_double_entry(x)))
+        except TypeError:
+            pass
+    return RDF(abs(x))
+
+
+def _matrix_norm(M, p=2):
+    """The norm of a matrix over another ring than the inexact fields: for 2 of its image over RDF or CDF, for 1,
+    Infinity and 'frob' from the absolute values of its entries."""
+    from _sage_ffmat import _inf_sign
+    rows = [list(r) for r in M._rows]
+    if not rows or not rows[0]:
+        return RealDoubleElement(0.0)
+    if p == 2:
+        rows = [[_double_entry(x) for x in r] for r in rows]
+        if not all(math.isfinite(abs(complex(x))) for r in rows for x in r):
+            raise ValueError("the 2-norm of a matrix with an infinite or undefined entry")  # (as Sage)
+        F = RDF if all(isinstance(x, RealDoubleElement) for r in rows for x in r) else CDF
+    else:
+        rows, F = [[_entry_size(x) for x in r] for r in rows], RDF
+    if not (p in (1, 2) or p == "frob" or _inf_sign(p) == 1):
+        raise ValueError("the norm of a matrix is 1, 2, Infinity or 'frob', not %r" % (p,))
+    return _norm(_sa().matrix(F, rows), p)
 
 
 def _solve_right(M, b):
@@ -1574,6 +1926,7 @@ def _numpy(M, dtype=None):
 
 
 def _is_symmetric(M, tol=0):
+    tol = float(tol)
     return M.is_square() and all(abs(complex(M._rows[i][j]) - complex(M._rows[j][i])) <= tol for i in range(M.nrows()) for j in range(M.ncols()))
 
 
@@ -1585,5 +1938,6 @@ NUMERIC = {
     "eigenvalues": _eigenvalues, "eigenvectors_right": _eigenvectors_right, "eigenvectors_left": _eigenvectors_left,
     "right_eigenvectors": _eigenvectors_right, "left_eigenvectors": _eigenvectors_left,
     "eigenmatrix_right": _eigenmatrix_right, "eigenmatrix_left": _eigenmatrix_left, "SVD": _SVD, "singular_values": _singular_values, "QR": _QR,
+    "cholesky": _cholesky, "is_positive_definite": _is_positive_definite,
     "norm": _norm, "numpy": _numpy, "is_symmetric": _is_symmetric,
 }

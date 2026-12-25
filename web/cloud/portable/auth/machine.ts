@@ -14,6 +14,7 @@ import type { Database } from "bun:sqlite";
 import { audit, byId, mirror, nowS, OTP_S, sessionLive, type Role } from "./store.ts";
 import { makeOtp, makeVerifier, normalizeOtp, SCRYPT_GATE, type Verifier } from "./password.ts";
 import type { Gate } from "./limits.ts";
+import { deletionBegun } from "./deletion-begun.ts";
 
 export type OpKind = "reset" | "disable" | "password" | "demote" | "relink";
 /** Who asks: the host's control socket, or a signed-in admin's session (checked inside the lock's transaction) */
@@ -27,7 +28,11 @@ interface PendingOp {
   actor: string;
 }
 /** Ends a session's sync sockets, durably (the sync account object's revoke); throws if it can't be recorded */
-export type Revoke = (account: string, session: string, expiresMs: number) => Promise<void>;
+export type Revoke = ((account: string, session: string, expiresMs: number) => Promise<void>) & {
+  /** Ends the relay's connections any session of the account opened, live or expired since; `all`: every one of the
+   * account's, and its hosts' registrations (it is disabled).  Nothing to record: they end with the process too */
+  account?(account: string, all: boolean): Promise<void>;
+};
 
 export class OpRefused extends Error {}
 
@@ -84,6 +89,8 @@ export async function finish(db: Database, account: string, revoke: Revoke, gate
   const x = byId(db, account);
   if (!x || x.pending_op === null) return null;
   const p = JSON.parse(x.pending_op) as PendingOp;
+  // (first, so that a sync revoke that fails below doesn't leave these open)
+  await revoke.account?.(account, p.op === "disable");
   for (const s of p.captured) {
     if (p.revoked.includes(s.h)) continue;
     await revoke(account, s.h, s.exp * 1000);
@@ -188,6 +195,7 @@ export function enable(db: Database, account: string, actor: Actor) {
     if (!authorized(db, actor, "")) throw new OpRefused("not allowed");
     const x = byId(db, account);
     if (!x || x.status !== "disabled" || x.pending_op !== null) throw new OpRefused("this account isn't disabled");
+    if (deletionBegun(db, account)) throw new OpRefused("this account is being deleted: it can't be enabled again");
     db.query("UPDATE selfhost_accounts SET status = 'active', updated = ? WHERE account_id = ?").run(nowS(), account);
     mirror(db, account, "active");
     audit(db, actorName(actor), "enable", x.email_canon);

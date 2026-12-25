@@ -1,0 +1,179 @@
+# Agents on a host: Claude Code and Codex
+
+The host runs each conversation on the person's own agent program, with their own subscription:
+- Claude Code, in print mode with stream-json both ways;
+- Codex, as `codex app-server` (JSON-RPC 2.0, one message per line).
+
+One process runs per conversation, kept between turns. This page covers the drivers (`src/agents/`). Chats, turns
+as the page sees them, the MCP tools and the subscription pool come in the next PRs.
+
+## Which program
+
+`src/agents/programs.ts` looks for each program in this order:
+1. **Given when the host starts** (`SB_CLAUDE`, `SB_CODEX`): used as it is.
+2. **The host's own copy**, in `<host folder>/agents/<kind>-<version>/`.
+3. **One on the PATH**, if `--version` says it is at least the oldest the host works with (Claude Code 2.1.354, the
+   first that knows Opus 5.6 and Sonnet 5.6 and asks for their whole output budget; Codex 0.170.0).
+4. **Otherwise none yet.** The host never runs a program it didn't find this way (an older one on the PATH is left
+   alone): a turn then ends saying so, and the pinned version (`src/agents/pins.json`) is installed on first use:
+   - it is the platform's npm package, fetched from the registry with no npm needed;
+   - the pin's `size` is the tarball's exact size in bytes: a download a byte bigger is refused as it arrives, and
+     one that ends short is refused too (`unpacked` beside it is the package's size once unpacked, for information);
+   - the sha512 is checked against the pin before anything is unpacked;
+   - tar unpacks it in a private folder, which is moved into place whole.
+
+   Nothing is installed system-wide, and nothing of theirs ships with Sagebrush.
+
+**Signing in is the person's.** The page opens a terminal on the host with the program's own sign-in started:
+- `claude auth login --claudeai`;
+- `codex login --device-auth`.
+
+The host reads `auth status` / `login status` to know whether an account is signed in. A yes is cached for 10
+minutes and a no for 5 seconds, so a fresh sign-in shows at once.
+
+## What an agent may do
+
+Each conversation's agent has a mode, its program's own (`src/agents/modes.ts`): Claude Code's permission modes, or
+Codex's sandbox and approvals. The default does everything without asking. The program is what holds to its mode; the
+host only passes it on, and shows the person what the program asks.
+
+- **On any other mode it works in a folder of its own** (`src/agents/folder.ts`), never the home folder or one that holds
+  the host's files: the one the person chose for the conversation, else the host's `--work` folder if that will do, else
+  `~/sagebrush-agents`. It's looked at anew at each start; one that won't do starts nothing.
+- **Codex's sandbox is as the mode's words say**, whatever `~/.codex/config.toml` adds: no network for its commands, and
+  no other folder to change files in. If Codex says it runs a thread otherwise, nothing is run.
+- **A mode is the program's it was chosen for.** On another program, a conversation held back gets one that asks, also
+  after an open model in between, till the person chooses; back on its own, it has that mode again. A client that makes a
+  new chat on an open model after a mode was chosen for it sets the mode first, on its agent, and then the open model.
+- **A host put back to a version from before modes** leaves such a conversation closed, and its log says to upgrade: its
+  `meta.json` is version 2. The others open as ever.
+
+## Turns
+
+A driver turns the program's output into the page's turn events (`src/agents/turn.ts`):
+- `turn_started`, `turn_info` (the model);
+- `message_revised` and `text_delta`;
+- `thinking_delta`;
+- `tool_call_started` and `tool_call_finished` (`src/agents/tools.ts` puts a call in words);
+- `turn_usage`;
+- `artifact` (a file the agent wrote in its folder, shown beside the chat: `path` in the host's working folder, or `file`,
+  its whole path, in a folder chosen for the conversation that isn't in that one);
+- `turn_error` and `turn_finished`.
+
+**Streaming (Claude Code):** its partial messages are sent in batches as revision 1 of a text block. The whole
+message replaces them as revision 2 of the same id, so nothing is shown twice.
+
+**Steering:** a message sent while a turn runs is steered into it.
+- Claude Code gets one more user line into the same process.
+- Codex gets `turn/steer`. Steers Codex refuses because its turn had just ended run next, within the same turn, as one
+  message in the order they were sent.
+- The turn ends once, after everything sent has its answer.
+
+**One turn at a time:** a turn asked for while another runs in the same conversation waits for it to end. A turn that
+ends while it's still waiting (interrupted, or the host stopping) passes its own wait on, so the turn after it still
+waits for the one running: two turns never share a process. Each turn owns what its process writes. A Claude Code turn that ends with lines still unanswered (an error, the idle wait, an
+interrupt) ends its process too, so a late answer can never reach the next turn; the next one resumes the session in a
+new process.
+
+**Interrupting** ends the turn as "interrupted", only while that turn runs: an interrupt of a turn that already ended
+does nothing. For Claude Code it also stops the process. Codex is sent `turn/interrupt`, and the next turn waits for its
+answer: if Codex refuses it, or doesn't answer within 5 seconds, that process ends (the interrupted turn may still be
+running in it), and the next turn starts on a new one.
+
+**Stopping:** `drop` ends a conversation's process now if it's idle, else when its turn ends, a turn still starting on
+it included. `stopAll` (the host stopping) ends every process at once, a dropped one too, and every turn running,
+starting or waiting ends "interrupted"; nothing is delivered after. A process that ends under a turn always ends that
+turn too.
+
+**Who ended it:** a turn that was cut off says who by, in its last event (`ended`: `src/chats/endings.ts`): the
+person, the host (it stopped, or restarted for an upgrade), or the agent's own program (ended by a signal, out of
+memory). An agent's own record can say that the person stopped it when nobody did, so its next turn begins with one
+line from the host that says who it was, once; never before a command. The person's Stop is on disk before anything is
+ended or dropped, and counts for its turn also when that was cut off, or over, just before; never for a later turn. It
+stands until they write again: it's said with every message from another agent, and every wake, before that. A turn
+with no end in the log is one the host was killed in: the host never says that the person didn't press Stop, only that
+it had received none. Another agent's message, a watch and a schedule never end a running turn: they wait for its end.
+
+**Isolation:** agents run as the person's own user, so any of them can end every other agent's program, and the host
+itself (one careless `pkill` is enough). Only an isolation profile (agents as separate users, in containers, or in
+microVMs) prevents that.
+
+**The host's own callbacks** (keeping a transcript or rollout, the subscription pool) never hold up a turn: a failure
+to keep something is said in the turn (`turn_error` with code `persist`), and the turn still settles. A Codex
+rollout is always kept from the turn's own process and account. The same holds for recording that a session started,
+and for the session lookup a result needs.
+
+**Errors:**
+- An error result, or the program stopping mid-turn, ends the turn with `turn_error`, giving the program's own words
+  or the last lines of its stderr.
+- A rate limit marks the turn `limited` and is passed to the pool for that account, so the conversation can move to
+  another subscription.
+
+## Claude's models
+
+The host offers the Claude models in `src/agents/claude-models.ts`, each by its exact API ID, and only the newest of
+each line. The table changes with each Claude Code pin bump; today, with 2.1.354:
+
+| model | ID |
+|---|---|
+| Opus 5.6 (the default) | `claude-opus-5-6` |
+| Fable 5.2 | `claude-fable-5-2` |
+| Sonnet 5.6 | `claude-sonnet-5-6` |
+| Haiku 5.5 | `claude-haiku-5-5` |
+
+Claude Code is always started with one of these exact IDs (`--model`), never an alias it resolves on its own, so the
+model a client shows is the model that runs. A conversation's saved model counts as its line's current one: an alias
+(`opus`), an older ID (`claude-opus-5-5`) or a dated one runs as `claude-opus-5-6`, and no model at all as the
+default, Opus 5.6. Codex's models and open models are their own, untouched by this. Clients get the list from
+`chat.list` (`claudeModels`, [chats.md](chats.md)).
+
+A process's model can change without the host: Claude Code's own `/model`, sent as a message, switches it. So the
+driver notes each process `/model` was sent to, and a model chosen after that (`chat.set`, even the one the process was
+started with) ends it: the next turn starts a new one, on the same session, with the chosen model's ID. With no model
+chosen since, the process is kept, on the model `/model` switched it to.
+
+## Sessions and threads
+
+Each conversation has its own Claude Code session, kept across processes:
+- the first process starts it (`--session-id`);
+- every later one resumes it (`--resume`): another model or thinking level, another account, or a restart of the
+  host.
+
+Codex's thread works the same way: `thread/start` once, `thread/resume` after. Only a thread Codex says it no longer has
+is started again. Any other resume failure (a busy database, a model provider or working folder not found) keeps the
+thread, and the turn says why.
+
+**The host keeps a copy of both** (Claude Code's transcript and Codex's rollout). It puts the copy back where the
+program looks for it when that copy is newer, for example a new account or a new host restoring the conversation. For
+a working folder longer than Claude Code keeps in a project folder's name, that name ends in a hash of Claude Code's
+own; the host notes it beside its copy (`<copy>.project`), so a new account's transcript goes to the same place. Claude
+Code also looks for a session by the folder it runs in, so a conversation that goes on in another folder has its newest
+transcript put there first.
+
+## What other users can see
+
+Anyone on the computer can see a process's argv (`ps`). So these go to Claude Code in files instead:
+- the conversation's MCP config, which carries the token for the host's tools;
+- its standing instructions.
+
+The files are only this user's: mode 0600, in a 0700 folder. Each is created fresh, never written through a link
+left in its place.
+
+Codex is told about the host's MCP server with `-c` overrides, which are on its argv, so they carry no secret:
+- the overrides name the server's program and list the variables it inherits **by name only**
+  (`mcp_servers.sagebrush.env_vars=["SB_HOST_URL","SB_HOST_TOKEN"]`);
+- the values are in Codex's own environment (the driver's `env` option), which other users can't read
+  (`/proc/<pid>/environ` is the process owner's only);
+- `test/test-tools.mjs` checks that no element of Codex's argv contains the token.
+
+Each conversation's token is its own (`src/tools/endpoint.ts`), so an agent holding one can only act as its own
+conversation.
+
+A file the agent wrote is shown beside the chat only if it really is inside the working folder: a link pointing out
+of the folder is not followed.
+
+## Tests
+
+`test/test-agents.mjs` and `test/test-drivers.mjs` use stand-in programs (`test/stubs/claude`, `test/stubs/codex`)
+and a stand-in registry, so they need no model and no network. The real programs are exercised by the weekly
+real-turn run, not in PR CI.

@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { check, checkTick, checkTokenScript, checkKeysScript, runnerPolicy, RUNNER_ALLOWED, TICK_DISPATCH } from "./check-workflow.mjs";
+import { devVersion } from "./dev-version.mjs";
 import { enabledFrom } from "../auto-dev/flag.mjs";
 
 const real = readFileSync(new URL("../../../.github/workflows/cloud-dev.yml", import.meta.url), "utf8");
@@ -228,7 +229,50 @@ test("token-check.mjs reads only: GET; a write verb, an S3 client or an R2 crede
 });
 
 test("plan in token-check mode (N-TC-1): refused", () => {
-  refuses(once("    if: inputs.mode != 'token-check'\n", ""), /job plan runs in token-check mode/);
+  refuses(once("    if: inputs.mode != 'token-check' && inputs.mode != 'dev-probe'\n", ""), /job plan runs in token-check or dev-probe mode/);
+  refuses(once("    if: inputs.mode != 'token-check' && inputs.mode != 'dev-probe'\n", "    if: inputs.mode != 'token-check'\n"), /job plan runs in token-check or dev-probe mode/);
+});
+test("dev-probe: exactly its text; another command, secret, permission, runner, condition or step, or its inputs elsewhere: refused", () => {
+  const probe = (a, b) => inJob(real, "dev-probe", (t) => { assert.equal(t.split(a).length, 2, a); return t.replace(a, b); }), RE = /job dev-probe isn't exactly DEV_PROBE_JOB/;
+  const CMD = "        run: node web/cloud/sync/dev-delete-probe.mjs\n";
+  refuses(probe(CMD, "        run: node web/cloud/sync/dev-delete-probe.mjs && true\n"), RE);
+  refuses(probe(CMD, "        run: |\n          node web/cloud/sync/dev-delete-probe.mjs\n"), RE);
+  refuses(probe(CMD, CMD + "      - run: env\n"), RE);
+  refuses(probe(CMD, "        continue-on-error: true\n" + CMD), RE);
+  refuses(probe("      deployments: read\n", "      deployments: write\n"), RE);
+  // (the volume check's step: its own command and condition, DEV's token and nothing else)
+  const VOL = "        run: node web/cloud/sync/dev-volume-check.mjs\n";
+  refuses(probe(VOL, "        run: node web/cloud/sync/dev-volume-check.mjs | tee log\n"), RE);
+  refuses(probe("        if: inputs.probe == 'volume-check'\n", ""), RE);
+  refuses(probe("        if: inputs.probe != 'volume-check'\n", ""), RE);
+  refuses(probe("always() && inputs.probe != 'volume-check'", "always()"), RE);
+  refuses(probe(VOL, "          GITHUB_TOKEN: ${{ github.token }}\n" + VOL), RE);
+  refuses(probe(" && github.ref == 'refs/heads/master'", ""), RE);
+  refuses(probe("github.event_name == 'workflow_dispatch' && ", ""), RE);
+  refuses(probe("inputs.mode == 'dev-probe'", "inputs.mode == 'deploy'"), RE);
+  refuses(once("  cancel-in-progress: false\n", "  cancel-in-progress: true\n"), /concurrency isn't group cloud-dev/);
+  refuses(probe("          ref: master\n", ""), RE);
+  refuses(probe("          OP: ${{ inputs.probe }}\n", "          OP: ${{ inputs.probe }}\n          T: ${{ secrets.CF_DEV_WORKER_TOKEN }}\n"), /secret CF_DEV_WORKER_TOKEN in job dev-probe/);
+  refuses(probe("          REPO: ${{ github.repository }}\n", "          REPO: ${{ github.repository }}\n          T: ${{ secrets.DEV_AUTH_TOKEN }}\n"), RE);
+  refuses(probe("    environment: dev\n", ""), /job dev-probe's environment is undefined/);
+  refuses(probe("    runs-on: ubuntu-24.04\n", "    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}\n"), /job dev-probe runs on /);
+  refuses(once("          ACK_VERSION: ${{ inputs.ack_version }}\n", "          ACK_VERSION: ${{ inputs.ack_version }}\n          P: ${{ inputs.probe_run }}\n"), /inputs probe and probe_run are used outside/);
+  for (const x of ["inputs['probe_run']", "toJSON(inputs)", "join(inputs.*)", "github.event.inputs['probe']", "github.event['inputs'].probe", "toJSON(github.event)", "toJSON(github)", "github['event']"]) refuses(once("          ACK_VERSION: ${{ inputs.ack_version }}\n", `          ACK_VERSION: \${{ inputs.ack_version }}\n          P: \${{ ${x} }}\n`), /inputs are used other than each by its name/);
+  refuses(once("    if: (github.event_name == 'schedule' || inputs.mode == 'deploy') && needs.plan.outputs.deploy_action == 'deploy'\n", "    if: (github.event_name == 'schedule' || inputs.mode == 'deploy') && needs.plan.outputs.deploy_action == 'deploy' || inputs.mode == 'dev-probe'\n"), /mode dev-probe is named outside/);
+  // (in a run: script's comment too, where Actions substitutes it all the same)
+  for (const [x, re] of [["format('{0}', inputs.probe_run)", /inputs probe and probe_run are used outside/], ["inputs['probe_run']", /inputs are used other than each by its name/]]) refuses(once("        run: |\n          CHECKOUT_HEAD=", `        run: |\n          # \${{ ${x} }}\n          CHECKOUT_HEAD=`), re);
+  refuses(real.replace(jobOf(real, "dev-probe"), "\n"), RE);
+  // (its comments are free)
+  assert.deepEqual(check(probe("    environment: dev\n", "    # a note\n    environment: dev\n"), { enabled: ENABLED }), []);
+});
+test("dev-version.mjs: the workflow's newest success only, with its Worker version", async () => {
+  const V = "0800eb97-4bd2-4b00-9217-b35d9181a857", W = "11111111-2222-4333-8444-555555555555", sha = "a".repeat(40), bot = "github-actions[bot]";
+  const rec = (id, state, o = {}, login = bot) => ({ id, state, creator: { login }, payload: { cloud: sha, core: sha, migrations_applied: [], worker_version: V, ...o } });
+  const at = (list) => devVersion({ list: async (p) => (assert.equal(p, "/repos/o/r/deployments?environment=dev-site"), { items: list, complete: true }), get: async (p) => [{ state: list.find((d) => p.includes(`/deployments/${d.id}/`)).state }] }, "o/r");
+  assert.deepEqual(await at([rec(3, "failure", { worker_version: W }), rec(2, "success"), rec(1, "success", { worker_version: W })]), { version: V, cloud: sha });
+  assert.equal((await at([rec(4, "success", { worker_version: W, attempt: true }), rec(3, "success", { worker_version: W }, "someone"), rec(2, "success")])).version, V);
+  // (nothing usable: refused, not an older version; and nothing that could add a line to $GITHUB_OUTPUT)
+  for (const l of [[], [rec(1, "failure")], [rec(2, "success", { worker_version: undefined }), rec(1, "success")], [rec(1, "success", { worker_version: V + "\nx=1" })]]) await assert.rejects(at(l), /no deploy's record names DEV's Worker version/);
 });
 
 // (census r3 §6, the coordinator's ruling; a review's T-1 static row: MB3-wire)
@@ -246,20 +290,25 @@ test("the compat gate's step: removed, skippable by if: or continue-on-error, or
 const selfhost = readFileSync(new URL("../../../.github/workflows/cloud-selfhost.yml", import.meta.url), "utf8");
 const VAR = "    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}";
 const SELF = "    runs-on: [self-hosted, sagebrush-cloud-private]";
+// (cloud-selfhost.yml's compare runs for pull requests, so a fork's pull request takes GitHub's label before CI_RUNNER is
+//  read: #15952)
+const FORK_VAR = "    runs-on: ${{ (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}";
 // (a job's block: from its two-space name to the next one)
 // (searched below jobs: only, so a trigger of the same name (on: push:) is never taken for the job)
-const jobOf = (text, j) => { const at = text.indexOf("\njobs:\n"); assert.ok(at >= 0); const m = new RegExp(`\\n  ${j}:\\n(?:(?:    .*|      .*|)\\n)*?(?=  [A-Za-z0-9_-]+:\\n|$)`).exec(text.slice(at)); assert.ok(m, j); return m[0]; };
+// (up to the next job, or a comment above it; each line matched one way only, or a miss would take for ever)
+const jobOf = (text, j) => { const at = text.indexOf("\njobs:\n"); assert.ok(at >= 0); const m = new RegExp(`\\n  ${j}:\\n(?:(?:    .*|)\\n)*?(?=  (?:[A-Za-z0-9_-]+:|#.*)\\n|$)`).exec(text.slice(at)); assert.ok(m, j); return m[0]; };
 const inJob = (text, j, f) => { const at = text.indexOf("\njobs:\n"), b = jobOf(text, j); return text.slice(0, at) + text.slice(at).replace(b, f(b)); };
 const runsTo = (to) => (b) => b.replace(/\n    runs-on: .*\n/, `\n${to}\n`);
 test("runner policy: the real workflows are clean; the allowed jobs use the variable, every other job a fixed ubuntu image", () => {
   assert.deepEqual(runnerPolicy(real, RUNNER_ALLOWED["cloud-dev.yml"]), []);
   assert.deepEqual(runnerPolicy(selfhost, RUNNER_ALLOWED["cloud-selfhost.yml"]), []);
   for (const [text, file] of [[real, "cloud-dev.yml"], [selfhost, "cloud-selfhost.yml"]]) {
-    for (const j of RUNNER_ALLOWED[file]) assert.ok(jobOf(text, j).includes(`\n${VAR}\n`), `${file} ${j}`);
+    const want = file === "cloud-selfhost.yml" ? FORK_VAR : VAR;
+    for (const j of RUNNER_ALLOWED[file]) assert.ok(jobOf(text, j).includes(`\n${want}\n`), `${file} ${j}`);
   }
 });
 test("runner policy: a protected job moved to the variable or the self-hosted label is refused (auto-dev and selfhost-artifact)", () => {
-  for (const [text, file, jobs] of [[real, "cloud-dev.yml", ["deploy", "token-check", "record-stop"]], [selfhost, "cloud-selfhost.yml", ["build", "docker", "push"]]]) {
+  for (const [text, file, jobs] of [[real, "cloud-dev.yml", ["deploy", "token-check", "dev-probe", "record-stop"]], [selfhost, "cloud-selfhost.yml", ["build", "docker", "push"]]]) {
     for (const j of jobs) for (const to of [VAR, SELF]) {
       const p = runnerPolicy(inJob(text, j, runsTo(to)), RUNNER_ALLOWED[file]);
       assert.ok(p.some((x) => x.startsWith(`job ${j} runs on `)), `${file} ${j} -> ${to.trim()}: ${JSON.stringify(p)}`);
@@ -311,7 +360,7 @@ test("runner policy through the lint CLI itself: a protected cloud-selfhost.yml 
     writeFileSync(join(root, ".github/workflows/cloud-dev.yml"), real);
     // (what the CLI's ownership check reads besides: CODEOWNERS, the PROD workflow and the probe scripts)
     const repo = fileURLToPath(new URL("../../../", import.meta.url));
-    for (const f of [".github/CODEOWNERS", ".github/workflows/cloud-prod.yml", ".github/workflows/cloud-dev-tick.yml", ".github/workflows/cloud-dev-d1-inspect.yml", ".github/workflows/cloud-prod-d1.yml", ".github/workflows/cloud-dev-rollback.yml", ".github/workflows/cloud-entry.yml", "web/cloud/sync/dev-dbsize-probe.mjs", "web/cloud/sync/dev-purge-canary.mjs", "web/cloud/sync/size-fixture.mts"]) {
+    for (const f of [".github/CODEOWNERS", ".github/workflows/cloud-prod.yml", ".github/workflows/cloud-dev-tick.yml", "web/cloud/sync/dev-delete-probe.mjs", "web/cloud/sync/dev-volume-check.mjs", ".github/workflows/cloud-dev-d1-inspect.yml", ".github/workflows/cloud-prod-d1.yml", ".github/workflows/cloud-dev-rollback.yml", ".github/workflows/cloud-entry.yml", "web/cloud/sync/dev-dbsize-probe.mjs", "web/cloud/sync/dev-purge-canary.mjs", "web/cloud/sync/size-fixture.mts"]) {
       mkdirSync(join(root, f, ".."), { recursive: true });
       cpSync(join(repo, f), join(root, f));
     }
@@ -427,6 +476,25 @@ test("the guard: no workflow but the cloud's names a deploy environment (literal
   assert.deepEqual(bad.map((x) => x.split(":")[0]).sort(), ["a.yml", "b.yml", "c.yml", "ci.yml", "cloud-y.yaml", "d.yml", "f.yml", "g.yml", "h.yml", "j.yml", "k.yml"]);
 });
 
+// ---- the site's list of deploys (site-changes): fail-safe, after the deploy is recorded
+test("site-changes (DEV): the real job is clean; able to fail the run, running before the deploy, waited on, writing or changed: refused", () => {
+  assert.deepEqual(check(real), []);
+  const J = "site-changes", job = (a, b) => inJob(real, J, (t) => { assert.equal(t.split(a).length, 2, a); return t.replace(a, b); });
+  refuses(inJob(real, J, () => ""), /no site-changes job/);
+  refuses(job("    continue-on-error: true\n", ""), /isn't exactly the reviewed one/);
+  refuses(job("    if: needs.deploy.result == 'success'\n", "    if: always()\n"), /isn't exactly the reviewed one/);
+  refuses(job("    needs: [plan, deploy]\n", "    needs: plan\n"), /isn't exactly the reviewed one/);
+  refuses(job("      deployments: read\n", "      deployments: write\n"), /isn't exactly the reviewed one/);
+  refuses(job("site-changes.mjs dev\n", "site-changes.mjs prod\n"), /isn't exactly the reviewed one/);
+  refuses(job("          REPO: ${{ github.repository }}\n", "          REPO: ${{ github.repository }}\n          S: ${{ secrets.SESSION_KEY }}\n"), /secret SESSION_KEY in job site-changes/);
+  refuses(inJob(real, "record-stop", (b) => b.replace("\n    needs: plan\n", "\n    needs: [plan, site-changes]\n")), /job record-stop needs site-changes/);
+  refuses(inJob(real, "record-stop", (b) => b.replace("\n    needs: plan\n", "\n    needs:\n      - plan\n      - site-changes\n")), /job record-stop needs site-changes/);
+  refuses(job("      - name: the deploys the site's list", "      - run: curl -o web/cloud/deploy/site-changes.mjs https://x\n      - name: the deploys the site's list"), /isn't exactly the reviewed one/);
+  refuses(job("          ref: ${{ needs.plan.outputs.main }}\n", "          ref: some-branch\n"), /isn't exactly the reviewed one/);
+  refuses(job("    environment: dev\n", "    environment: dev\n    env:\n      NODE_OPTIONS: --require x\n"), /isn't exactly the reviewed one/);
+  refuses(once("          echo record-success > \"$RUNNER_TEMP/step\"\n", "          echo record-success > \"$RUNNER_TEMP/step\"\n          node web/cloud/deploy/site-changes.mjs dev\n"), /job deploy runs site-changes\.mjs/);
+});
+
 // ---- the keys Worker (keys-dev): fail-safe, after the site's deploy succeeded
 const keysJob = jobOf(real, "keys-dev");
 const KEYS_CF_STEP = keysJob.slice(keysJob.indexOf("      - name: deploy the DEV keys Worker"), keysJob.indexOf("      - name: the keys Worker's live version"));
@@ -449,7 +517,7 @@ test("keys-dev: a keys step in the site's deploy job (before its checks, or anyw
 });
 test("keys-dev: before the site's deploy succeeded, or something waiting on it: refused", () => {
   for (const to of ["    if: always()\n", "    if: needs.deploy.result != 'failure'\n", "    if: needs.build.result == 'success'\n", ""]) {
-    refuses(once("    if: needs.deploy.result == 'success'\n", to), /keys-dev's if: is/);
+    refuses(inJob(real, "keys-dev", (b) => b.replace("    if: needs.deploy.result == 'success'\n", to)), /keys-dev's if: is/);
   }
   refuses(once("    needs: [plan, build, deploy]\n    if: needs.deploy.result == 'success'\n", "    needs: [plan, build]\n    if: needs.deploy.result == 'success'\n"), /doesn't need exactly \[plan, build, deploy\]/);
   refuses(inJob(real, "record-stop", (b) => b.replace("\n    needs: plan\n", "\n    needs: [plan, keys-dev]\n")), /job record-stop needs keys-dev/);
@@ -598,7 +666,7 @@ test("PROD's D1 step: the real workflow is clean; the reviewed script in mode pr
   assert.match(prod, /^# {3}- EMPTY \("" or \[\]\): the step does nothing, no cf call and no use of the token/m);
   assert.match(prod, /PROD's D1 ISN'T CHECKED/);
   // (the token is what Cloudflare can make it: account-scoped D1 edit, used only by this step, for PROD's ids)
-  assert.match(prod, /CF_PROD_D1_TOKEN: D1 edit \(account-scoped: Cloudflare can't narrow D1 tokens per database\); used only\n# by this step, for PROD's ids read from cloudflare\.config\.ts/);
+  assert.match(prod, /CF_PROD_D1_TOKEN: D1 edit \(account-scoped: Cloudflare can't narrow D1 tokens per database\); used only\n# by this step and the site's list of deploys, for PROD's ids read from cloudflare\.config\.ts/);
   assert.doesNotMatch(prod, /PROD's databases only/);
   assert.match(prod, /^# {3}- Files named: the pending-set check always runs, FAIL CLOSED\./m);
 });
@@ -613,12 +681,35 @@ test("PROD's D1 step: removed, skippable, unscanned, a pending check that can't 
 test("PROD's D1 step: CF_PROD_D1_TOKEN anywhere but that step's CLOUDFLARE_API_TOKEN, or another secret: refused", () => {
   const TOK = "          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_PROD_D1_TOKEN }}\n", WTOK = "          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_PROD_WORKER_TOKEN }}\n";
   // (the tokens swapped, or the D1 token beside the Worker token in cf deploy's step)
-  refusesProd(pOnce(WTOK, TOK), /secret CF_PROD_D1_TOKEN isn't exactly once|secret CF_PROD_WORKER_TOKEN isn't exactly once/);
-  refusesProd(pOnce(WTOK, WTOK + "          D1: ${{ secrets.CF_PROD_D1_TOKEN }}\n"), /secret CF_PROD_D1_TOKEN isn't exactly once/);
+  refusesProd(pOnce(WTOK, TOK), /secret CF_PROD_D1_TOKEN isn't exactly twice|secret CF_PROD_WORKER_TOKEN isn't exactly once/);
+  refusesProd(pOnce(WTOK, WTOK + "          D1: ${{ secrets.CF_PROD_D1_TOKEN }}\n"), /secret CF_PROD_D1_TOKEN isn't exactly twice/);
   // (at the job level, or in the evidence job)
-  refusesProd(pOnce("      PROD_MESSAGE: cloud-prod run", "      T: ${{ secrets.CF_PROD_D1_TOKEN }}\n      PROD_MESSAGE: cloud-prod run"), /secret CF_PROD_D1_TOKEN isn't exactly once/);
-  refusesProd(pOnce("          DEV_RUN: ${{ steps.run.outputs.dev_run }}\n", "          DEV_RUN: ${{ steps.run.outputs.dev_run }}\n          T: ${{ secrets.CF_PROD_D1_TOKEN }}\n"), /secret CF_PROD_D1_TOKEN isn't exactly once/);
-  refusesProd(pOnce(TOK, TOK + "          X: ${{ secrets.SESSION_KEY }}\n"), /secret SESSION_KEY, not one of/);
+  refusesProd(pOnce("      PROD_MESSAGE: cloud-prod run", "      T: ${{ secrets.CF_PROD_D1_TOKEN }}\n      PROD_MESSAGE: cloud-prod run"), /secret CF_PROD_D1_TOKEN isn't exactly twice/);
+  refusesProd(pOnce("          DEV_RUN: ${{ steps.run.outputs.dev_run }}\n", "          DEV_RUN: ${{ steps.run.outputs.dev_run }}\n          T: ${{ secrets.CF_PROD_D1_TOKEN }}\n"), /secret CF_PROD_D1_TOKEN isn't exactly twice/);
+  refusesProd(pOnce(PROD_D1, PROD_D1.replace(TOK, TOK + "          X: ${{ secrets.SESSION_KEY }}\n")), /secret SESSION_KEY, not one of/);
+});
+test("PROD's list of deploys: removed, able to fail the deploy, before the record, or changed: refused", () => {
+  assert.deepEqual(checkProd(prod), []);
+  const at = prod.indexOf("      - name: the site's list of deploys"), end = prod.indexOf('      - name: "record the failure once', at), STEP = prod.slice(at, end), REC = "      - name: record the deploy\n";
+  assert.ok(at > 0 && end > at);
+  const re = /list of deploys isn't exactly the reviewed step/;
+  refusesProd(pOnce(STEP, ""), re);
+  refusesProd(pOnce(STEP, STEP.replace(/^.*\n/, "      - if: always()\n")), re);
+  // (what keeps a run cancelled while the list is written from recording the deploy as failed)
+  const MARK = '          echo recorded > "$RUNNER_TEMP/step"\n', GUARD = `          if [ "$STEP" = recorded ]; then echo "the deploy is recorded: nothing to note"; exit 0; fi\n`, GET = '          STEP=$(cat "$RUNNER_TEMP/step" 2>/dev/null || echo setup)\n';
+  for (const to of ["", MARK.replace("recorded", "record"), "          # " + MARK.trim() + "\n", MARK + "          echo later\n"]) refusesProd(pOnce(MARK, to), /doesn't end by marking the deploy recorded/);
+  const OK_REC = '          node web/cloud/deploy/record.mjs success "$COMMIT" "$RUNNER_TEMP/payload.json" "deployed to PROD by run ${{ github.run_id }}"\n';
+  for (const to of [OK_REC + "          exit 0\n", MARK + OK_REC, OK_REC.trimEnd() + " || true\n", "          set +e\n" + OK_REC]) refusesProd(pOnce(OK_REC, to), /isn't exactly the reviewed lines/);
+  for (const more of ["        if: false\n", "        continue-on-error: true\n", "        shell: bash {0}\n"]) refusesProd(pOnce("      - name: record the deploy\n", "      - name: record the deploy\n" + more), /isn't exactly the reviewed lines/);
+  refusesProd(pOnce("      - name: record the deploy\n", '      - name: another\n        if: failure()\n        run: node web/cloud/deploy/record.mjs failure "$COMMIT" x y\n      - name: record the deploy\n'), /not exactly one step records a failure/);
+  for (const to of ["", "          # " + GUARD.trim() + "\n", GUARD.replace("exit 0", "true"), "          echo first\n" + GUARD]) refusesProd(pOnce(GUARD, to), /doesn't start by stopping when the deploy is recorded/);
+  refusesProd(pOnce(GET, "          node web/cloud/deploy/issue.mjs x y\n" + GET), /doesn't start by stopping when the deploy is recorded/);
+  refusesProd(pOnce(STEP, STEP.replace("        continue-on-error: true\n", "")), re);
+  refusesProd(pOnce(STEP, STEP.replace("        timeout-minutes: 5\n", "")), re);
+  refusesProd(pOnce(STEP, "").replace(REC, STEP + REC), re);
+  refusesProd(pOnce(STEP, STEP.replace("site-changes.mjs prod", "site-changes.mjs dev")), re);
+  refusesProd(pOnce(STEP, STEP + STEP), re);
+  refusesProd(pOnce(STEP, STEP.replace("        env:\n", "        env:\n          X: ${{ secrets.CF_PROD_D1_TOKEN }}\n")), re);
 });
 test("PROD's D1 step: the input migrations missing, or reaching anything but the step's MIGRATIONS: refused", () => {
   refusesProd(pOnce('        type: string\n        default: ""\n', '        type: string\n        default: "[]"\n'), /no input migrations/);

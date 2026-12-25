@@ -69,6 +69,30 @@ test("the type check passes, within its ceiling, with no escape hatch in its clo
   assert.deepEqual(bad, [], `escape hatches in the checked closure:\n${bad.join("\n")}`);
 });
 
+test("the Agents page's windows (Memory, Activity) have no type error of their own", () => {
+  const r = tsc("tsconfig.web-windows.json");
+  assert.equal(r.error, undefined, `tsc could not run: ${r.error}`);
+  assert.equal(r.signal, null);
+  const closure = closureOf(r.out);
+  for (const f of ["memory/view.ts", "memory/data.ts", "activity/view.ts", "activity/data.ts", "window/window.ts"]) assert.ok(closure.includes(`web/agents/${f}`), `${f} was checked`);
+  assert.deepEqual(r.out.split("\n").filter((l) => /^web\/agents\/(memory|activity|window)\/.*error TS|^error TS/.test(l)), []);
+});
+
+const names = (...a: string[]) => { const r = spawnSync(process.execPath, [join(ROOT, "scripts", "page-names.mjs"), ...a], { cwd: ROOT, encoding: "utf8", timeout: CEILING_MS }); return { status: r.status, out: r.stdout + r.stderr }; };
+
+test("the Agents page uses no name, export or module that isn't there, and has no more type errors than before", () => {
+  const r = names();
+  console.log(r.out.trim().split("\n").at(-1));
+  assert.equal(r.status, 0, r.out);
+});
+
+test("the page's control: a missing name (in a file only imported, and in a .js one), export, module and near name each fail, and so does one more type error", () => {
+  const r = names(join("test", "fixtures", "page-names"));
+  assert.equal(r.status, 1, r.out);
+  for (const want of [/styles\.mts\(2,\d+\): error TS2304: .*'TOOLBAR_CSS'/, /plain\.js\(2,\d+\): error TS2304: .*'LOST_IN_JS'/, /entry\.mts\(1,\d+\): error TS2305: .*'taken'/, /entry\.mts\(2,\d+\): error TS2307: .*'\.\/not-there'/, /entry\.mts\(6,\d+\): error TS2551: .*'putBesides'/, /entry\.mts\(7,\d+\): error TS2322/, /^1 type errors in the page's scripts, 0 before/m]) assert.match(r.out, want);
+  assert.doesNotMatch(r.out, /plain\.js.*TS2339/, "what tsc only guesses of a .js file isn't counted");
+});
+
 test("the negative control: a planted error in a root, and one in a file it only imports, both fail the check", () => {
   const r = tsc(join("test", "fixtures", "tsc-web-negative"));
   assert.equal(r.signal, null);

@@ -4,6 +4,11 @@
   "owner": "permutation groups",
   "reason": "Only finite permutation groups over integers, rationals, prime fields and the default real and complex fields"
  },
+ "lib/_sage_group_algebra.py :: GroupAlgebra :: raise NotImplementedError(\"group algebra of a named permutation group on a domain other than 1..n\") #0": {
+  "class": "coverage",
+  "owner": "permutation groups",
+  "reason": "The named groups (symmetric, dihedral, ...) on other points than 1..n have no group algebra yet"
+ },
  "lib/_sage_group_algebra.py :: GroupAlgebra :: raise NotImplementedError(\"unsupported coefficient ring\") #0": {
   "class": "coverage",
   "owner": "permutation groups",

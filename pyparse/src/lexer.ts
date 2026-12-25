@@ -109,7 +109,8 @@ export interface TokenizerError {
 }
 
 const utf8 = new TextEncoder();
-const utf8d = new TextDecoder("utf-8", { fatal: false });
+// (ignoreBOM: a slice of the source starting with U+FEFF keeps it, an f-string's literal part, say, #17782)
+const utf8d = new TextDecoder("utf-8", { fatal: false, ignoreBOM: true });
 
 export function decodeBytes(b: Uint8Array, start: number, end: number): string {
   return utf8d.decode(b.subarray(start, end));
@@ -158,12 +159,13 @@ export class TokState {
   /** whether the source had no line end of its own at its end (one is added) */
   addedNewline = false;
 
-  constructor(source: string, opts: { sage?: boolean; warn?: (w: ParseWarning) => void } = {}) {
+  constructor(source: string, opts: { sage?: boolean; warn?: (w: ParseWarning) => void; bareEnd?: boolean } = {}) {
     this.sage = !!opts.sage;
     this.warn = opts.warn ?? null;
-    // translate_newlines: \r\n and \r -> \n, and end exec input with a newline.
+    // translate_newlines: \r\n and \r -> \n, and end exec input with a newline (opts.bareEnd: eval mode's, left as
+    // it is: an error at its end is at the end marker, which has no column).
     let s = source.replace(/\r\n?/g, "\n");
-    if (s.length > 0 && !s.endsWith("\n")) {
+    if (!opts.bareEnd && s.length > 0 && !s.endsWith("\n")) {
       s += "\n";
       this.addedNewline = true;
     }
@@ -171,6 +173,14 @@ export class TokState {
     this.source = s;
     this.buf = utf8.encode(s);
     this.end = this.buf.length;
+  }
+
+  /** Undoes the newline the constructor added, before anything is read. */
+  dropAddedNewline(): void {
+    this.source = this.source.slice(0, -1);
+    this.buf = this.buf.subarray(0, -1);
+    this.end = this.buf.length;
+    this.addedNewline = false;
   }
 
   get mode(): Mode {
