@@ -35,9 +35,10 @@ export function tikzLabel(text, font = {}, macros = {}, macroSig = "", stats = {
     buf += c; i++;
   }
   flushText();
-  const n0 = src.length;
+  const n0 = src;
   src = refs(src);
-  const more = Math.max(0, src.length - n0);   // (tikz.mjs: its limit on a picture's text)
+  // (tikz.mjs: its limits on a line's and a picture's text hold with the references' in it, in UTF-8 bytes)
+  const more = src === n0 ? 0 : Math.max(0, utf8Len(src) - utf8Len(n0));
   if (!src) return { html: "", w: 0, h: 0, d: 0, more };
   const { html, undef } = D.texMath(src, false, macros, macroSig, stats);
   if (undef.length || html.includes(D.KATEX_ERROR)) throw labelError(refs(text));

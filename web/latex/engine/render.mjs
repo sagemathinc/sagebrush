@@ -664,23 +664,66 @@ class Renderer {
   }
   // (a picture's source for tikz.mjs: as str, with its environments kept, so it can name what it doesn't draw: axis, ...
   //  A \cite, \ref, \nocite or \label in it: a mark, read as the node's line is typeset (picture.mjs tikzRefs), where a
-  //  \foreach's variable in its key or note has its value. later: \tikzset's, in the pictures that use the style)
-  tikzStr(nodes, later) {
+  //  \foreach's variable in its key or note has its value)
+  tikzStr(nodes) {
     let s = "";
     for (let i = 0; i < nodes.length; i++) {
       let n = nodes[i];
       if (this.csName(n) === "nocite") { const [a, j] = this.arg(nodes, i); n = { t: "L", cmd: "nocite", key: this.str(a) }; i = j; }
-      if (n.t === "e") s += "\\begin{" + n.env + "}" + this.tikzStr(n.kids, later) + "\\end{" + n.env + "}";
-      else if (n.t === "g") s += "{" + this.tikzStr(n.kids, later) + "}";
+      if (n.t === "e") s += "\\begin{" + n.env + "}" + this.tikzStr(n.kids) + "\\end{" + n.env + "}";
+      else if (n.t === "g") s += "{" + this.tikzStr(n.kids) + "}";
       else if (n.t === "R" || n.t === "L") {
         const f = [n.key, n.opt ?? "", n.pre ?? ""].map(String), cs = f.some((x) => x.includes("\\")), at = (this.tikzNodes ??= []).push(n);
         // (a key or note with a command in it: its other characters out of tikz.mjs's sight, U+E100 on)
-        if (later || cs || n.t === "R") s += "\\" + (n.cmd ?? "label") + "{\ue001" + at + ":" + (cs ? f.map((x) => x.replace(/(\\[A-Za-z@]+) ?|[\0-\x7f]/g, (c, w) => (w ? w + "\ue002" : String.fromCharCode(0xe100 + c.charCodeAt(0))))).join("\ue003") : "") + "}";
+        s += "\\" + (n.cmd ?? "label") + "{\ue001" + at + ":" + (cs ? f.map((x) => x.replace(/(\\[A-Za-z@]+) ?|[\0-\x7f]/g, (c, w) => (w ? w + "\ue002" : String.fromCharCode(0xe100 + c.charCodeAt(0))))).join("\ue003") : "") + "}";
       } else s += this.str([n]);
     }
     return s;
   }
   tikzRef(n) { if (n.cmd === "nocite") this.cited(null, n.key); else if (n.t === "L") this.label(n.key); else this.cited(n); }
+  // (the references of a picture that isn't drawn, in the order written, a node's text before its options: a style's where an
+  //  option names it, its argument in its place; an unused style's not, nor a loop variable's. Its work is bounded for the
+  //  whole document, styles naming styles many times over: past that, all those written in the picture)
+  tikzCount(src) {
+    const defs = new Map(); this.tikzFuel ??= 4e6;
+    const mark = (i) => { const r = this.tikzNodes[i - 1]; if (!/[\\#]/.test(r.key)) this.tikzRef(r); };
+    // (the end of an option, or of a group: a bracket inside braces is text, $[0,1)$)
+    const end = (s, i, comma) => {
+      for (let d = 0, b = 0; i < s.length && --this.tikzFuel > 0; i++) {
+        const c = s[i];
+        if (c === "\\") i++; else if (c === "{") d++; else if (c === "}") { if (--d < 0) return i; }
+        else if (!d && c === "[") b++; else if (!d && c === "]") { if (--b < 0) return i; } else if (comma && c === "," && !d && !b) return i;
+      }
+      return i;
+    };
+    const opts = (s, n) => {
+      if (n > 40) return;
+      for (let i = 0, j; i < s.length && this.tikzFuel > 0; i = j + 1) {
+        j = end(s, i, true);
+        const [, k, v] = /^\s*([^={[]*)=?([^]*)$/.exec(s.slice(i, j)), name = k.trim().replace(/^\/tikz\//, ""), m = /^(.*?)\/\.([a-z]*) ?style/.exec(name), was = defs.get(m ? m[1] : name);
+        if (m) defs.set(m[1], (m[2] ? (was ?? "") + "," : "") + v.trim().replace(/^\{([^]*)\}$/, "$1"));
+        else if (was === undefined) text(v, n + 1);
+        else { let q = 0; opts(was.replace(/#\d/g, () => (q++ ? "" : v)), n + 1); if (!q) text(v, n + 1); }
+      }
+    };
+    const text = (s, n) => {
+      let wait = [];
+      const flush = () => { for (const o of wait) opts(o, n + 1); wait = []; };
+      if (n <= 40) for (const re = /\ue001(\d+):|\\tikzset *\{|\\[^]|[[{;]/g; this.tikzFuel > 0;) {
+        const m = re.exec(s), i = re.lastIndex; if (!m) break;
+        if (m[1]) mark(m[1]);
+        else if (m[0] === ";") flush();
+        else if (m[0][0] !== "\\" || m[0].length > 2) {
+          const t = s.slice(i, re.lastIndex = end(s, i));
+          if (m[0] === "[") wait.push(t); else if (m[0] === "{") { text(t, n + 1); flush(); } else { flush(); opts(t, n + 1); }
+        }
+      }
+      flush();
+    };
+    opts(this.tikzStyles || "", 0); text(src, 0);
+    for (const [k, v] of defs) if (/^every /.test(k) && (/ (picture|path)$/.test(k) || k.split(" ").slice(1).every((w) => src.includes(w)))) opts(v, 0);
+    if (this.tikzFuel <= 0) for (const m of src.matchAll(/\ue001(\d+):/g)) mark(m[1]);
+  }
   inline(nodes, ctx) { const f = new Flow(true); this.group(nodes, Object.assign({}, ctx, { st: Object.assign({}, ctx.st) }), f); return f.inlineHtml(); }
 
   // ---- math source from nodes (expanded tokens back to TeX for KaTeX)
@@ -1369,10 +1412,9 @@ class Renderer {
       case "tikzpicture": {
         // (TikZ's drawing: tikz.mjs: paths, styles, transforms, \foreach; what it doesn't draw, a placeholder
         //  naming it, and check's problem says it)
-        const k0 = this.tikzNodes?.length ?? 0, src = this.tikzStr(n.kids);
-        // (its keys count in the order drawn, and those of what isn't drawn after them)
-        const count = () => { for (const r of (this.tikzNodes ?? []).slice(k0)) if (!String(r.key).includes("\\")) this.tikzRef(r); };
-        if (!figures) { count(); this.needFigures = true; flow.block('<div class="placeholder">[tikzpicture]</div>'); return; }
+        const src = this.tikzStr(n.kids);
+        // (its references count as they are drawn; those of a picture that isn't, as written)
+        if (!figures) { this.tikzCount(src); this.needFigures = true; flow.block('<div class="placeholder">[tikzpicture]</div>'); return; }
         try { flow.html(this.drawTikz(src, { styles: this.tikzStyles || "", loads: this.loads, label: (t, f) => this.tikzLabel(t, f, this.macros, this.macroSig, this.stats, (x) => this.tikzRefs(x)) }, this), c2.st); }
         catch (e) {
           if (!isTikzError(e)) throw e;
@@ -1380,8 +1422,8 @@ class Renderer {
           const why = e.why.replace(/\{\ue001[^{}]*\}?/g, "{...}");
           this.problem("not-rendered", "tikzpicture (" + why + ")");
           flow.block('<div class="placeholder">[tikzpicture: ' + esc(why) + "]</div>");
+          this.tikzCount(src);
         }
-        count();
         return;
       }
       // (the document's own environment under one of these names: its own, as any)
@@ -1785,8 +1827,12 @@ class Renderer {
   // (a citation's note, \cite[\S B]{key}: its text with TeX's text symbols, ties and dashes, its $...$ as math)
   noteHtml(s, plain) {
     let out = "";
-    const parts = String(s).split(/(\$[^$]*\$)/);
+    const parts = String(s).split(/(\$[^$]*\$|\\(?:eq)?ref *\{[^{}]*\})/), tex = plain === "tex";
     for (const p of parts) {
+      const ref = /^\\((?:eq)?ref) *\{(.*)\}$/s.exec(p);
+      if (ref) { const r = { t: "R", cmd: ref[1], key: ref[2] }; out += tex ? this.mathRef(r) : this.resolveRef(r, plain); continue; }
+      // (in math: its own TeX, between TAG_TEX marks, for KaTeX to typeset in place)
+      if (tex && /^\$[^$]*\$$/.test(p)) { out += TAG_MARK + p + TAG_MARK; continue; }
       if (/^\$[^$]*\$$/.test(p)) { out += plain ? p.slice(1, -1) : this.math(p.slice(1, -1), false); continue; }
       // (\<return>, \<tab>: control spaces, as in the text; "." doesn't match a line end, so [\s\S])
       const t = p.replace(/\\([A-Za-z]+) ?|\\([\s\S])|[{}]|~/g, (m, name, sym) => {
@@ -2247,7 +2293,7 @@ const CMDS = {
   usetikzlibrary: function (nodes, i) { const o = this.opt(nodes, i), [a, j] = o[0] ? o : this.arg(nodes, i); for (const l of this.str(a).split(/[\s,]+/)) this.loads.add("lib:" + l); return j; },
   usepgflibrary: function (nodes, i) { return CMDS.usetikzlibrary.call(this, nodes, i); },
   // (TikZ's styles for the document's pictures, kept for tikz.mjs; at most TIKZ_LIMITS.TIKZSET bytes of them, in UTF-8)
-  tikzset: function (nodes, i) { const [a, j] = this.arg(nodes, i); const t = this.tikzStr(a, true); const n = (this.tikzStyles ? this.tikzBytes + 1 : 0) + utf8Len(t); if (n <= TIKZ_LIMITS.TIKZSET) { this.tikzStyles = (this.tikzStyles ? this.tikzStyles + "," : "") + t; this.tikzBytes = n; } else this.problem("not-rendered", "\\tikzset past " + TIKZ_LIMITS.TIKZSET / 1024 + " KiB"); return j; },
+  tikzset: function (nodes, i) { const [a, j] = this.arg(nodes, i); const t = this.tikzStr(a); const n = (this.tikzStyles ? this.tikzBytes + 1 : 0) + utf8Len(t); if (n <= TIKZ_LIMITS.TIKZSET) { this.tikzStyles = (this.tikzStyles ? this.tikzStyles + "," : "") + t; this.tikzBytes = n; } else this.problem("not-rendered", "\\tikzset past " + TIKZ_LIMITS.TIKZSET / 1024 + " KiB"); return j; },
   definecolor: function (nodes, i) { const [a, j] = this.arg(nodes, i); const [m, j2] = this.arg(nodes, j); const [v, j3] = this.arg(nodes, j2); const n = this.str(a).trim(), spec = [this.str(m).trim(), this.str(v)], c = this.parseColor(...spec); if (c) { this.colors[n] = c; this.colorSpecs[n] = spec; } return j3; },
   newtheorem: function (nodes, i, ctx) {
     const [star, j0] = this.star(nodes, i);

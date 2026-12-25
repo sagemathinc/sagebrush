@@ -56,6 +56,11 @@ const named = (src) => { try { draw(src); return null; } catch (e) { return e in
   withFigures(new Engine().update(pic), () => Promise.reject(new Error("HTTP 404")), () => null).then((r) => { failed = r; });
   await Promise.resolve(); await Promise.resolve(); await new Promise((f) => setTimeout(f, 0));
   check("figures-chunk-load-failed", !!failed && /TikZ(?:'|&#39;)s pictures could not be loaded \(HTTP 404\)/.test(failed.chunks[0]) && failed.problems.some((p) => p.kind === "figures"), failed?.problems);
+  // (its references before the chunk is there: as written; a style's where it is used, an unused one's not)
+  const early = (b) => new Engine().update(doc(b + String.raw`\begin{thebibliography}{9}\bibitem{x} X\bibitem{y} Y\end{thebibliography}`)).cites?.keys.join() ?? "";
+  const ts = String.raw`\tikzset{l/.style={label=above:{\cite{x}}}}`, inPic = (b, o = "") => "\\begin{tikzpicture}" + o + b + "\\end{tikzpicture}";
+  const seen = [ts + inPic("\\node[l] {A};"), ts + inPic("\\node {l};"), inPic(ts + "\\node {A};"), inPic("\\nocite{y}\\node {\\cite{x}};"), ts + inPic("\\node[draw,m] {A};", "[m/.style={red,l}]"), inPic("\\node {A};", "[every node/.style={label={[red]above:{\\cite{y}}}}]"), ts + inPic("\\draw (0,0) -- node[l] {\\cite{y}} (1,1);")].map(early);
+  check("figures-chunk-references", seen.join("|") === "x|||y,x|x|y|y,x", seen);
   installFigures(figuresCode);
   const after = eng.update(pic), ah = after.chunks.join("");
   check("figures-chunk-installed", after.needFigures === false && after.stats.mode === "unchanged" && /class="tikz"/.test(ah) && !ah.includes('<div class="placeholder">[tikzpicture]</div>'), { need: after.needFigures, mode: after.stats.mode });
@@ -652,10 +657,17 @@ section("references", () => {
     ["foreach-note", String.raw`\foreach \i in {1,2} \node[draw] at (0,0) {\cite[\i, \S 3]{x}};`, "[1,1,§3][1,2,§3]", 44.29, "x"],
     ["order", String.raw`\foreach \i in {y} \node[draw] {\cite{\i}}; \node {\cite{x}};`, "[2][1]", 17.62, "y,x"],
     ["loop-label", String.raw`\foreach \i in {q} {\node[draw] {A}; \label{\i}\nocite{y}}`, "A", 14.57, "y"],
+    ["nocite-first", String.raw`\nocite{y}\node[draw] {\cite{x}};`, "[1]", 17.62, "y,x"],
+    ["nocite-before", String.raw`\node[draw] {A\nocite{y}\cite{x}};`, "A[1]", 25.12, "y,x"],
+    ["label-space", String.raw`\node[draw] {A \label{z}};`, "A", 17.9, ""],
+    ["note-math", String.raw`\foreach \i in {1} \node[draw] {\cite[$x_\i$]{x}};`, "[1,x1]", 0, "x"],
+    ["note-ref", String.raw`\node[draw] {\cite[see \ref{s}]{x}};`, "[1,see1]", 44.9, "x"],
+    ["style-in-a-loop", String.raw`\tikzset{l/.style={label=above:{\cite{\k}}}}\foreach \i/\k in {1/x,2/y} \node[l] at (\i,0) {A};`, "A[1]A[2]", 0, "x,y"],
+    ["picture-style-in-loops", String.raw`[m/.style={label=above:{\ref{\k}\cite{x}}}]\foreach \k in {s,t} \foreach \i in {1} {\node[m] {A};}`, "A1[1]A2[1]", 0, "x"],
     ["paren-math", String.raw`\node[draw] {\(\ref{t}\)};`, "2", 12.07, ""],
   ]) {
     const u = doc([src]), h = u.chunks.find((c) => c.includes("<svg")) ?? "", got = [text(h), +(/<svg width="([\d.]+)pt/.exec(h)?.[1] ?? 0), u.cites.keys.join()];
-    check("references-" + n, got[0] === shown && near(got[1], w, 0.02) && got[2] === cites, got);
+    check("references-" + n, got[0] === shown && (!w || near(got[1], w, 0.02)) && got[2] === cites, got);
   }
   check("references-label", /Z <a [^>]*>1<\/a>/.test(doc([String.raw`\node {A\label{q}};`]).chunks.join("")), null);
   check("references-foreach-label", /Z <a [^>]*>1<\/a>/.test(doc([String.raw`\foreach \i in {q} \node {A\label{\i}};`]).chunks.join("")), null);
@@ -670,6 +682,31 @@ section("references", () => {
   // (\tikzset's: cited where the style is used)
   const set = (b) => { const u = new Engine().update(String.raw`\documentclass{article}\usepackage{tikz}\begin{document}\tikzset{l/.style={label=above:{\cite{x}}}}\begin{tikzpicture}\node` + b + String.raw` {A};\end{tikzpicture}\begin{thebibliography}{9}\bibitem{x} Xx\end{thebibliography}\end{document}`, { cold: true }); return [text(u.chunks.find((c) => c.includes("<svg")) ?? ""), u.cites?.keys.join() ?? ""].join("|"); };
   check("references-tikzset", set("[l]") === "A[1]|x" && set("") === "A|", [set("[l]"), set("")]);
+  // (a style's loop variable: its value where the style is used, a formula's too; the document's style and an undrawn picture)
+  const all = (pre, pic) => { const v = new Engine().update(String.raw`\documentclass{article}\usepackage{tikz}\begin{document}\section{S}\label{s}` + pre + "\\begin{tikzpicture}" + pic + String.raw`\end{tikzpicture}\par See \ref{q}.\begin{thebibliography}{9}\bibitem{x} Xx\bibitem{y} Yy\end{thebibliography}\end{document}`, { cold: true }), c = v.chunks.join(""); return [text(v.chunks.find((q) => q.includes("<svg")) ?? "").replace(/See.*/, ""), v.cites?.keys.join() ?? "", /See ([^]*?)\./.exec(c)[1].replace(/<[^>]*>/g, "")].join("|"); };
+  const S = (b) => String.raw`\tikzset{l/.style={label=above:{` + b + "}}}";
+  for (const [n, pre, pic, want] of [
+    ["unused-in-picture", "", S("\\cite{x}\\label{q}") + "\\node {A};", "A||??"],
+    ["used-in-picture", "", S("\\cite{x}\\label{q}") + "\\node[l] {A};", "A[1]|x|1"],
+    ["unused-not-drawn", "", S("\\cite{x}\\label{q}") + "\\node[text width=2cm] {A};", "|??".replace("|", "||")],
+    ["used-not-drawn", S("\\cite{x}\\label{q}"), "\\node[l,text width=2cm] {A};", "|x|1"],
+    ["argument", String.raw`\tikzset{l/.style={label=below:{#1}},m/.style 2 args={label=#1,pin=#2}}`, String.raw`\node[l={(a)\cite{y}\label{q}}] {A};\node[m={\cite{x}}{B}] {A};`, "|y,x|1"],
+    ["order-not-drawn", S("\\cite{x}"), String.raw`\node[l,pin=a] (A) at (0,0) {\cite{y}};`, "|y,x|??"],
+    ["interval-not-drawn", String.raw`\tikzset{/tikz/l/.style={pin=above:{P\label{q}}}}`, String.raw`\node[label={$[0,1)$},l] {A};`, "||1"],
+    ["every-not-drawn", String.raw`\tikzset{every circle node/.style={label=\cite{x}},every node/.style={label=\cite{y}}}`, String.raw`\node[pin=a] {B};`, "|y|??"],
+    ["loop", S("\\cite{\\k}"), "\\foreach \\i/\\k in {1/x,2/y} \\node[l] at (\\i,0) {A};", "A[1]A[2]|x,y|??"],
+    ["loop-ref", S("\\ref{\\i}$\\i$"), "\\foreach \\i in {s} \\node[l] {A};", "A1s||??"],
+  ]) { const g = all(pre, pic); check("references-style-" + n, g === want, g); }
+  // (a plot's variable a style declares is the plot's in a loop too)
+  { const p = (o) => draw(String.raw`[curve/.style={domain=0:2,samples=5,variable=\x,thick}]\foreach \x in {1,2} \draw[` + o + String.raw`] plot (\x,{\x*\x});`).replace(/tk\d+/g, ""); check("plot-variable-in-a-style", p("curve") === p("domain=0:2,samples=5,variable=\\x,thick"), p("curve")); }
+  // (styles naming styles, many times over, in a picture that isn't drawn: a bounded count)
+  { const t0 = performance.now(), names = [..."abcdefghijklmnop"]; all("\\tikzset{" + names.map((c, k) => c + c + "/.style={" + (k ? (names[k - 1].repeat(2) + ",").repeat(9) : "label=\\cite{x}") + "}").join() + "}", ("\\node[pp,text width=2cm] {A" + "[".repeat(2000) + "};\\end{tikzpicture}\\begin{tikzpicture}").repeat(40)); check("references-count-bounded", performance.now() - t0 < 1500, performance.now() - t0); }
+  // (the limits count the line's own text with its references', in bytes)
+  const own = doc(["\\node {" + "a ".repeat(3500) + "\\cite[" + "n".repeat(2000) + "]{x}};"]), wide = doc(["\\foreach \\i in {1,...,45} \\node {\\cite[" + "\u2013".repeat(2050) + "]{x}};"]);
+  check("references-limits-in-bytes", own.problems.some((p) => /line of a node's text over 8 KiB/.test(p.name)) && wide.problems.some((p) => /node text past 256 KiB/.test(p.name)), [own.problems, wide.problems]);
+  // (a note's \ref, in the text and in math)
+  const note = doc([]) && new Engine().update(String.raw`\documentclass{article}\begin{document}\section{S}\label{s}\par N \cite[Sec.~\ref{s}, \ref{t}]{x}.\par $\cite[$k$, \ref{t}]{x}$\section{T}\label{t}\begin{thebibliography}{9}\bibitem{x} Xx\end{thebibliography}\end{document}`, { cold: true }).chunks.join("");
+  check("references-in-notes", text(note).includes("N[1,Sec.1,2].") && text(note).includes("[1,k,2]"), text(note));
   const w = doc([String.raw`\draw (\ref{s},0) -- (1,1);`]).problems.find((p) => /tikz/.test(p.name))?.name ?? "";
   check("references-named", w.includes("\\ref{...}") && !/[\ue000-\uf8ff]/.test(w), w);
   const u = doc([String.raw`\draw[foo] (0,0) -- node {\cite{y}} (1,1);`]);
@@ -2071,7 +2108,30 @@ section("olive", () => {
       check("head-" + [tip, w, a, see].join("-"), got.every((v, k) => Math.abs(v - want[k]) < 0.02) && Math.abs(100 - x0 - line) < 0.03 && (tip === "stealth" && a === "-<" ? true : 100 - x0 <= reach) && whole === (outlined && see === "opacity=.5") && !/transform/.test(tag), [got, 100 - x0, tag]);
     }
     const got = [">-", "-<", ">->", ">>-", "<-", "->", "->>>", ">=Stealth,>-<", ">=|,>-<"].map((a) => turned(String.raw`\draw[` + a + "] (0,0)--(3,0);"));
-    check("reversed-turned", got.join() === "1,1,1,2,0,0,0,1,0", got);
+    check("reversed-turned", got.join() === "1,1,1,2,0,0,0,0,0", got);
+    // (opaque turned heads at thin and thick lines, as pdflatex paints them: their wide end, point and half width, as above)
+    for (const [tip, w, want] of [["Stealth", 0.2, [0.32, 3.62, 1.24]], ["Stealth", 1.2, [1.94, 6.69, 1.8]], ["Latex", 0.2, [0.1, 3.49, 1.29]], ["stealth", 0.2, [0, 2.72, 1.36]], ["latex", 0.2, [0, 3.4, 1.27]],
+      ["", 0.2, [0.1, 1.94, 2.04]], ["", 1.2, [0.6, 3.64, 3.85]], ["to", 0.2, [0.08, 1.35, 1.36]], ["to", 1.2, [0.48, 2.88, 2.56]]]) {
+      const tag = /<marker[^>]*>(<path [^>]*>)/.exec(draw(String.raw`\draw[${tip && ">=" + tip + ","}>-,line width=${w}pt](0,0)--(2,0);`))[1], m = /matrix\(-1 0 0 1 (\S+) 0\)/.exec(tag);
+      const p = [.../ d="([^"]*)"/.exec(tag)[1].matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map((q) => [m ? +q[1] - m[1] : -q[1], +q[2]]), half = Math.max(...p.map((q) => q[1]));
+      const g = [p.find((q) => q[1] === half)[0], Math.max(...p.map((q) => q[0])), half];
+      check("reversed-head-" + tip + w, g.every((v, k) => Math.abs(v - want[k]) < 0.03), [g, tag]);
+    }
+    // (a curve whose first control point is its start, its last one its end, both: as pdflatex shortens them)
+    for (const [o, c, want] of [[">-", "(0,0) and (1,1)", [2.92, 2.92, 28.45, 28.45, 28.45, 28.45, 56.91, 0]], ["-<", "(1,1) and (2,0)", [0, 0, 28.45, 28.45, 56.91, 0, 53.99, 2.92]], [">-", "(0,0) and (0,0)", [4.13, 0, 56.91, 0, 0, 0, 56.91, 0]],
+      [">-<", "(0,0) and (2,0)", [4.13, 0, 56.91, 0, 56.91, 0, 52.78, 0]], ["->", "(0,0) and (1,1)", [0, 0, 0, 0, 28.45, 28.45, 56.91, 0]]]) {
+      const hc = draw(String.raw`\draw[>=Stealth,${o}] (0,0) .. controls ${c} .. (2,0);`), bx = boxOf(hc), n = /<path d="(M[^"]*)"/.exec(hc.slice(hc.indexOf("</defs>") + 1))[1].match(/-?[\d.]+/g).map(Number).map((v, k) => (k % 2 ? bx[3] - v : v + bx[0]));
+      check("reversed-curve " + o + c, n.length === 8 && n.every((v, k) => Math.abs(v - want[k]) < 0.03), n);
+    }
+    // (two tips on a line shorter than one needs, either turned: TeX turns the other round, so it is named; 3.1pt is enough here)
+    const short = ([a, w, l]) => named(String.raw`\draw[>=Stealth,${a},line width=${w}pt] (0,0)--(${l}pt,0);`) !== null;
+    const sh = [[">->", 1.2, 3], ["<-<", 1.2, 3], [">->", 0.4, 3], [">->", 0.4, 3.1], [">->", 1.2, 6], [">-|", 1.2, 0.8], [">-|", 1.2, 3], [">-", 1.2, 3], ["<->", 1.2, 3]].map(short);
+    check("reversed-short-named", sh.join() === "true,true,true,false,false,true,false,false,false", sh);
+    // (a tip turned round by name, or as the default tip, is the short form's; twice is not at all: the same pages by pdflatex)
+    for (const [a, b] of [["-{Stealth[reversed]}", ">=Stealth,-<"], ["{Latex[reversed]}-", ">=Latex,>-"], ["{Triangle[reversed]}-{Triangle[reversed]}", ">=Triangle,>-<"], ["-{ Latex [ reversed ] }", ">=Latex,-<"], ["arrows={-{Latex[reversed]}}", ">=Latex,-<"], ["-{latex[reversed]}", ">=latex,-<"],
+      [">={Stealth[reversed]},->", ">=Stealth,-<"], [">={Stealth[reversed]},-<", ">=Stealth,->"], [">={Latex[reversed]},<<->>", ">=Latex,>>-<<"], ["-{Stealth[reversed,reversed]}", ">=Stealth,->"]]) {
+      const [x, y] = [a, b].map((o) => draw(String.raw`\draw[line width=1.2pt,` + o + "] (0,0) .. controls (1,1) and (2,1) .. (3,0);").replace(/tk\d+/g, "T")); check("reversed-by-name " + a, x === y && x.includes("<marker"), [x, y]);
+    }
     // (on a curve or a short line the end alone is moved back along its direction, turned or see-through: how far at each end, in pt,
     //  as pdflatex's operators have it)
     const C = " (0,0) .. controls (1,1) and (2,1) .. (3,0);", ends = (o, path) => { const h = draw(String.raw`\draw[line width=1.2pt,` + o + "]" + path).replace(/<marker[^]*?<\/marker>/g, ""), n = / d="(M[^"]*)"/.exec(h)[1].match(/-?[\d.]+/g).map(Number); return n; };
