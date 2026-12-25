@@ -495,9 +495,17 @@ try {
       const ask = `(document.querySelector('.pane-bar:not([hidden])')?.textContent ?? "")`;
       const rename = async (P, r, to) => {
         const key = async (key, vk) => { for (const type of ["rawKeyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: vk }); };
-        await P.until(`!!${r}`, 10000); await P.ev(`(${r}.focus(), true)`); await key("F2", 113);
-        await P.until(`!!document.querySelector("#side-files-body input.ft-input")`, 5000);
-        await P.ev(`(document.querySelector("#side-files-body input.ft-input").select(), true)`); await P.send("Input.insertText", { text: to }); await key("Enter", 13);
+        // (each step looked at: the tree drawn again, or another tab in front, takes the keyboard from the row or shuts the box)
+        const field = `document.querySelector("#side-files-body input.ft-input:not(.done)")`, why = [];
+        for (let i = 0; i < 6; i++) {
+          await P.until(`!!${r}`, 10000); await P.send("Page.bringToFront"); await P.ev(`(${r}.focus(), true)`); await key("F2", 113);
+          if (!(await P.until(`!!${field}`, 2000).catch(() => false))) { why.push("no box, on " + (await P.ev(`document.hasFocus() + " " + document.activeElement?.outerHTML.slice(0, 80)`))); continue; }
+          await P.ev(`(${field}?.select(), true)`); await P.send("Input.insertText", { text: to });
+          if (await P.ev(`${field}?.value === ${JSON.stringify(to)}`)) { await key("Enter", 13); return; }
+          why.push("the box shut, or without the name"); await key("Escape", 27); await sleep(500);
+          if (!(await P.ev(`!!${r}`))) return; // (left with the name in it: renamed)
+        }
+        throw new Error(`not renamed to ${to.slice(0, 40)}: ${why.join("; ")}`);
       };
       writeFileSync(at("base11.csv"), "base"); await left("base11.csv", "base closed draft");
       await until(`!!${row("base11.csv")}`, 20000);
