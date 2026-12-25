@@ -392,6 +392,9 @@ export function codeLine(code: unknown): string {
   const lines = String(code ?? "").split(/\r\n|\n|\r/).map((l) => l.trim()).filter(Boolean);
   return (lines.find((l) => !l.startsWith("#")) ?? lines[0] ?? "").slice(0, 120);
 }
+/** What is shown and searched as text (a tool's output, say) as text: a program may give a list or a record there, which
+ *  is its JSON. */
+export const asText = (x: unknown): string => (typeof x === "string" ? x : x === undefined || x === null ? "" : JSON.stringify(x) ?? "");
 /** A record's own entry for `k`, never one inherited (an id like "__proto__" or "toString"). */
 export const own = <T,>(rec: Record<string, T> | undefined, k: string): T | undefined => (rec && Object.hasOwn(rec, k) ? rec[k] : undefined);
 

@@ -14,12 +14,15 @@ import { HOSTS_CHANGED, hostRecords, openHost, type HostRecord } from "../../wor
 import { knowOwner } from "../../workspace/account";
 import { HOSTS_FORGOTTEN, HOSTS_KEY, ownerAsked, ownerSettled } from "../../workspace/hostlink/sign-out";
 import type { HostClient, Reply } from "../../workspace/hostlink/host-client";
+import { deploymentOf } from "../../workspace/hostlink/deployment";
 import type { HostConn } from "../../workspace/hostlink/host-location";
 import { hostLinkAuth, relaysFor } from "./hosts";
 
 export type HostLink = {
   record: HostRecord;
   client: HostClient | null;
+  /** how it says it's deployed (hostlink/deployment.ts), as it last answered hello here; only ever shown */
+  deployment?: string;
   /** why it isn't connected (the last attempt's or the close's words) */
   down?: string;
   /** what to say instead, while an update restarts it (page/host-update.ts) */
@@ -127,6 +130,7 @@ export async function openLink(record: HostRecord, link?: HostLink, quiet = fals
     L.skipped = "failed" in h && !!h.skipped;
     if ("failed" in h) { L.down = L.away ?? (h.blocked ? "your browser doesn't let this site reach apps on this device" : h.failed); L.refused = !!h.refused; again(L); return; }
     c2 = h.client;
+    L.deployment = deploymentOf(h.hello.result);
     L.client = h.client; L.down = undefined; L.gen++; L.since = Date.now(); L.refused = L.missed = false; clearTimeout(L.timer);
     each(L.state);
   })().finally(() => { L.opening = null; each(L.tried); });

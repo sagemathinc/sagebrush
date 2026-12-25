@@ -76,8 +76,9 @@ export interface AttachHost {
   elsewhere?(conversation: string): ((name: string, bytes: Uint8Array) => Promise<string>) | null;
   /** the box that shows pictures, if it's to be this one, is there: waited for before a file's line is written */
   ready?(): Promise<void>;
-  /** files are on their way into that chat's text, or have come: a message there waits for them */
-  onWay?(conversation: string, on: boolean): void;
+  /** files (their names) are on their way into that chat's text: a message there waits for them; called back with a
+   *  file's place in `names` when it has come, or was refused, and with none when that's all */
+  onWay?(conversation: string, names: string[]): (file?: number) => void;
   /** Files are being attached to that chat, from now until this is called with false. */
   attaching?(conversation: string, on: boolean): void;
 }
@@ -92,8 +93,10 @@ function filesOf(dt: DataTransfer | null): File[] {
   return dt ? [...dt.files] : [];
 }
 
+/** Each of them; `done` once it's dealt with, saved or refused. */
+function* each(files: File[], done?: (file: number) => void) { for (const [i, f] of files.entries()) { yield f; done?.(i); } }
 /** Save `files` for `conversation`, in order; each saved image's line added to its draft. */
-export async function attach(h: AttachHost, conversation: string, files: File[], width?: number) {
+export async function attach(h: AttachHost, conversation: string, files: File[], width?: number, done?: (file: number) => void) {
   // (an image's line, as the box takes it; `plain`: the line for a box that shows none)
   const named = (f: File, u: Uint8Array) => {
     if (!h.pictures?.() || !isRaster(u)) return safeName(f.name);
@@ -110,7 +113,7 @@ export async function attach(h: AttachHost, conversation: string, files: File[],
   const there = h.elsewhere?.(conversation);
   if (there) {
     h.attaching?.(conversation, true);
-    for (const f of files) {
+    for (const f of each(files, done)) {
       if (f.size > FILE_BYTES_MAX) { h.toast(ATTACH_COPY.fileTooBig(f.size)); continue; }
       try {
         const u = new Uint8Array(await f.arrayBuffer()), path = await there(named(f, u), u);
@@ -123,7 +126,7 @@ export async function attach(h: AttachHost, conversation: string, files: File[],
   }
   const folder = attachFolder(conversation);
   if (!h.create || !folder) return h.toast(ATTACH_COPY.noWorkspace);
-  for (const f of files) {
+  for (const f of each(files, done)) {
     // (the size first, from the file itself: nothing over the cap is read)
     const any = !!h.anyFile?.(conversation), cap = any ? Math.max(IMAGE_BYTES_MAX, FILE_BYTES_MAX) : IMAGE_BYTES_MAX;
     if (f.size > cap) { h.toast(any ? ATTACH_COPY.fileTooBig(f.size) : ATTACH_COPY.tooBig(f.size)); continue; }
@@ -198,8 +201,8 @@ async function attachFile(h: AttachHost, conversation: string, folder: string, f
 export function mountAttach(h: AttachHost) {
   const put = async (files: File[]) => {
     const chat = h.conversation();
-    h.onWay?.(chat, true);
-    try { await h.ready?.(); await attach(h, chat, files); } finally { h.onWay?.(chat, false); }
+    const come = h.onWay?.(chat, files.map((f) => safeName(f.name)));
+    try { await h.ready?.(); await attach(h, chat, files, undefined, come); } finally { come?.(); }
   };
   const take = (e: Event, dt: DataTransfer | null) => {
     const files = filesOf(dt), text = !!dt?.getData("text/plain");

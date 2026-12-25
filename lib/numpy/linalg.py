@@ -61,14 +61,13 @@ def _ldexp(x, k):
 
 
 def _scaled(m):
-    """(m * 2^k, k), the largest entry brought near 1 when it is outside
-    [2^-500, 2^500] (as LAPACK scales): exact, and QR, SVD and least squares
-    neither underflow nor overflow (at 1e-320 least squares was NaN, at
-    1e308 the singular value inf: the systematic review's R2-NUM-F4)."""
+    """(m * 2^k, k), for the SVD: the largest entry brought to the nearer edge of [2^-459, 2^459] when it is outside,
+    as LAPACK's dgesdd scales, so that no square overflows or vanishes (at 1e308 the singular value was inf).  To the
+    edge, not to 1, which would take more small entries beside a large one to 0"""
     big = float(_np.max(_np.abs(m))) if m.size else 0.0
-    if big == 0.0 or big != big or big == float("inf") or 2.0 ** -500 < big < 2.0 ** 500:
+    if big == 0.0 or big != big or big == float("inf") or 2.0 ** -459 <= big <= 2.0 ** 459:
         return m, 0
-    k = -_math.frexp(big)[1]
+    k = (459 if big > 1 else -458) - _math.frexp(big)[1]
     return _ldexp(m, k), k
 
 

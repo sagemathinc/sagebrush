@@ -1060,6 +1060,26 @@ async function olderTextRenamed() {
   check(J(ops) === J(["rename"]) && !(await ident(w, f.fid)), `…then gone: ${J([a, ops, (await ident(w, f.fid))?.path, t.log.map((o) => o.op)])}`);
   w.close();
 }
+/** What is to be looked at again at the end of a pull isn't, where sync was turned off here and something was changed since:
+ * nothing is moved or taken away then. */
+async function lookedAtAgainOff() {
+  for (const what of ["renamed", "deleted"]) {
+    const t = await setup(), { w, ns, ob } = t, f = await w.create("/f.txt", { content: "X" }), key = `sync:${ns}:unplaced:${f.fid}`;
+    await ob.scan();
+    const rs = await ob.records(), ops = rs.map((r) => t.echo(r));
+    await ob.confirmed(rs.map((r) => r.dseq));
+    await t.apply(ops);
+    const meta = (g) => new Promise((ok, no) => { const tx = w.ws.transaction("meta", "readwrite"), r = g(tx.objectStore("meta")); tx.oncomplete = () => ok(r?.result); tx.onerror = () => no(tx.error); });
+    const cur = await meta((m) => m.get("sync:current"));
+    await rewrite(w.ws, "syncIndex", (r) => (r.id !== f.fid ? r : what === "renamed" ? { ...r, path: "/g.txt", key: r.key.replace("f.txt", "g.txt") } : { ns: r.ns, id: r.id, gone: true, lastPath: "/f.txt" }));
+    await meta((m) => { m.put(1, key); return m.put({ ...cur, off: true }, "sync:current"); });
+    await w.write("/f.txt", "mine, since");
+    await W.placeAgain(w, ns);
+    const e = await ident(w, f.fid), left = await meta((m) => m.get(key)), text = await shaOf("mine, since");
+    check(e?.path === "/f.txt" && e.sha256 === text && left === 1, `to be looked at again (${what} there), sync turned off and the file changed since: left as it is: ${J([e?.path, e?.sha256 === text, left])}`);
+    w.close();
+  }
+}
 /** Every record of `store`, rewritten by `f`. */
 const rewrite = (db, store, f) => new Promise((ok, no) => { const tx = db.transaction(store, "readwrite"), c = tx.objectStore(store).openCursor(); c.onsuccess = () => { if (c.result) { c.result.update(f(c.result.value)); c.result.continue(); } }; tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
 
@@ -1261,7 +1281,7 @@ export async function run(wide = "") {
     try { await bigForget(wide === "forget-wide"); } catch (e) { check(false, `bigForget: threw ${e?.stack ?? e}`); }
     return results;
   }
-  for (const t of [remoteCreate, remoteMoves, collisions, theirRenameNotOurs, intentsKept, keptNotDeleted, traceA4, strayPosition, strayPass, lateEchoes, resetGenerations, traceA3, nCasRestartPins, drainOrder, journalCursorReplaced, writeBases, writeBasesMore, rebuildBases, heldRebuilds, doubtKept, keptThenMoved, journalBringsBack, backTooLate, olderTextRenamed, modelRuns, () => bigMove(wide)]) {
+  for (const t of [remoteCreate, remoteMoves, collisions, theirRenameNotOurs, intentsKept, keptNotDeleted, traceA4, strayPosition, strayPass, lateEchoes, resetGenerations, traceA3, nCasRestartPins, drainOrder, journalCursorReplaced, writeBases, writeBasesMore, rebuildBases, heldRebuilds, doubtKept, keptThenMoved, journalBringsBack, backTooLate, olderTextRenamed, lookedAtAgainOff, modelRuns, () => bigMove(wide)]) {
     try { await t(); } catch (e) { check(false, `${t.name}: threw ${e?.stack ?? e}`); }
   }
   return results;

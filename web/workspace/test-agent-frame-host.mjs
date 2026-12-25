@@ -267,6 +267,38 @@ function setup(over = {}) {
   await tick();
   ok(JSON.stringify(t.seen.at(-1)) === JSON.stringify({ interrupt: { turn: id } }), "...but Stop goes at once");
 }
+// (the frame loads again meanwhile: a turn that waited is ended here, a word to one not delivered, so neither goes to the
+//  new frame once it may; the terminal the person asked for does)
+{
+  let may = true;
+  const t = setup({ may: () => may }), ended = [], told = [];
+  const goes = () => t.seen.map((m) => Object.keys(m)[0]).join();
+  may = false;
+  t.host.turn({ chat: "c1", agent: "claude", model: "", effort: "", prompt: "asked before" }, (d) => ended.push(d));
+  t.hello(); t.fromFrame({ tells: { steers: true } });
+  await tick();
+  t.host.terminal();
+  t.hello(); t.fromFrame({ tells: { steers: true } });
+  await tick();
+  const said = ended.map((d) => d.message ?? d.outcome).join();
+  may = true; t.host.release();
+  await tick();
+  ok(said === "Linux in this tab restarted; this turn stopped.,error" && goes() === "grant,hold,grant,hold,hold,terminal", "a frame that loads again while nothing may go: the turn that waited is said to have stopped, and never goes; the terminal does", { said, goes: goes() });
+  const turn = t.host.turn({ chat: "c1", agent: "claude", model: "", effort: "", prompt: "go" }, () => {});
+  await tick();
+  t.fromFrame({ steerable: { turn: t.seen.at(-1).turn.id, on: true } });
+  await tick();
+  let read;
+  void turn.steer("a word", new Promise((r) => (read = r))).then((x) => told.push(x));
+  may = false; read({ pictures: [], left: [] });
+  await tick();
+  t.hello();
+  await tick();
+  may = true; t.host.release();
+  await tick();
+  ok(told.join() === "false" && !t.seen.some((m) => m.steer), "...a word to a running turn that waited: not delivered, and never sent", { told, goes: goes() });
+  t.host.close();
+}
 {
   const t = setup(), emitted = [];
   t.hello();

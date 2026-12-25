@@ -31,7 +31,7 @@ import { genKey, genPrefix, cursorKey, idbStore, crecordKey, ledgerNs, againNs, 
 import { VIEW_STORES, applyView, withBase, laterGone, type JournalRecord, type ListedWhy } from "./sync-view";
 import { rebuildKey, wireOf, recordBytes, chargeOf, ownedSeq, isRelease, isDocKey, rechain, releaseAgain, releaseGone, type Obligation, type OutboxRecord, type ReleaseRefused, type SealedPrev } from "./sync-outbox";
 import { historyUnder } from "./sync-refs";
-import { RELEASE_STORES, release, pendingOf, stateOf, putPending, sameAgain, capNow, afterReleases, type NsState, type Pin } from "./sync-pins";
+import { RELEASE_STORES, release, pendingOf, stateOf, putPending, sameAgain, capNow, notOver, afterReleases, type NsState, type Pin } from "./sync-pins";
 import { LedgerTx, noteSkip } from "./sync-ledger";
 import { keptOut } from "./sync-kept";
 import type { PullState } from "./sync-seal";
@@ -681,6 +681,7 @@ export async function viewStep(w: Workspace, ns: string, gen: number): Promise<{
   const r = await w.locked(() => inTx(w.ws, [...new Set([...VIEW_STORES, "syncIndex", META])], "readwrite", async (tx) => {
     const meta = tx.objectStore(META), p = await passIn(meta, ns, gen, "view");
     if (!p) return { done: true, ops: [], listed: [], gone: [] };
+    await notOver(tx, ns);
     if (p.at?.step === "gone") {
       bump(p, "view");
       const g = await goneStep(w, tx, ns, p, cap);
