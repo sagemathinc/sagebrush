@@ -196,6 +196,14 @@ try {
   say(A, "ask touch three"); await until(`!!document.querySelector("#host-approvals .apq")`); await answer("Allow for this chat"); await idle(A);
   say(A, "ask touch three"); ok("HM-chat", await idle(A) && made("three") && await ev(`!document.querySelector("#host-approvals")`), "allowed for this chat: not asked again");
 
+  // ---- closed: the keyboard is on + again, but never taken from the box that was pressed just after
+  const onAt = () => ev(`(document.activeElement?.closest("#editor") ? "box" : document.activeElement?.id)`);
+  await idle(A); await sheet(); await shut(); await sleep(100);
+  const plus = await onAt();
+  // (pressed in the same moment: the browser says that a dialog closed only after it did)
+  await sheet(); await ev(`(() => { document.querySelector("dialog.use-dlg .use-x").click(); const box = document.querySelector("#editor [contenteditable='true'], #editor .mb-block"); for (const t of ["mousedown", "mouseup", "click"]) box.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, detail: 1 })); if (box.isContentEditable) box.focus(); return true; })()`);
+  const pressed = await onAt(); await sleep(300);
+  ok("HM-closed-focus", plus === "attach-add" && (await onAt()) === "box", "the sheet closed: the keyboard is on + again, or stays in the message box pressed meanwhile", [plus, pressed, await onAt()]);
   // ---- a message never goes before the choice it was sent after
   await idle(A); await sheet();
   let free = hold("chat.list"), since = Date.now();
