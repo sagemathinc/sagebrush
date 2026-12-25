@@ -21,3 +21,30 @@ for name, K in (('RR', RR), ('RealField(100)', RealField(100))):
     F = Frac(K['y']); y = F.gen()
     for f in (F(0), F(1), 1/y, y, (y + 1)/(y^2 + 3)):
         print(name, f, [T(lambda: (f/c, parent(f/c))) for c in (RR('inf'), RR('-inf'), RealField(100)('inf'), RR(2))])
+print('-- the fraction, its denominator and its value')
+for K in (RR, RealField(100)):
+    Y = K['y']; y = Frac(Y).gen()
+    for f in (1/y, (y + 1)/(y^2 + 3), (2*y + 1)/y^2, 1/(3*y)):
+        for c in (K('inf'), K('-inf'), Y(K('inf'))):
+            q = f/c; print(q, q.numerator(), q.denominator(), q(0), q(2), q == 0, T(lambda: 1/q), q + 1/y)
+print('-- series over series, polynomials over series, intervals')
+U = PowerSeriesRing(QQ, 'u'); u = U.gen(); V = LaurentSeriesRing(QQ, 'u'); v = V.gen(); W = PowerSeriesRing(U, 'w'); w = W.gen(); VV = LaurentSeriesRing(V, 'w'); VU = LaurentSeriesRing(U, 'w'); UV = PowerSeriesRing(V, 'w')
+IU = PowerSeriesRing(RIF, 'u'); IV = LaurentSeriesRing(RIF, 'u'); K = QuadraticField(2, 's')
+J = [RIF(1), RIF(1, 2), RIF(0), RIF(-1, 1), RIF(2, 3)]
+rings = [('U', U, [1, 0, u, 1 + O(u^3), O(u^3), O(u^0), 2 + O(u), 1 + u + O(u^2)]), ('V', V, [1, 0, 1/v, 1 + O(v^3), O(v^3), O(v^-1), 2 + O(v)]),
+         ('W', W, [1, 0, 1 + O(u^2), 1 + O(w^2), 1 + O(u^2)*w, 1 + O(u^2) + O(w^2)]), ('VV', VV, [1, 0, 1 + O(v^2)]), ('VU', VU, [1, 1 + O(u^2)]), ('UV', UV, [1, 1 + O(v^2)]),
+         ('IU', IU, [1, 0, RIF(1, 2), 1 + O(IU.gen()^2), IU([1, RIF(-1, 1)])]), ('IV', IV, [1, 0, RIF(1, 2), 1 + O(IV.gen()^2), IV([1, RIF(-1, 1)])]),
+         ('RIF', RIF, [1, 0, RIF(1, 2), RIF(0, 1)]), ('RIF[x,y]', RIF['x,y'], [1, 0, RIF(1, 2), RIF['x,y'].gen(0)]), ('V[x,y]', V['x,y'], [1, 0, V(1) + O(v^2)]), ('U[x,y]', U['x,y'], [1, 0]),
+         ('Frac V[x,y]', Frac(V['x,y']), [1, 0]), ('QQ[x,y]((u))', LaurentSeriesRing(QQ['x,y'], 'u'), [1, 0]), ('QQ[s][x,y]', QQ['s']['x,y'], [1, 0]),
+         ('K[x]', K['x'], [1, 0, K.gen()]), ('K[x,y]', K['x,y'], [1, 0]), ('AA[x]', AA['x'], [1, 0, AA(2).sqrt()]), ('QQbar[x]', QQbar['x'], [1, 0]), ('RR[[u]]', PowerSeriesRing(RR, 'u'), [1])]
+for name, B, cs in rings:
+    for kind, S in (('P', PowerSeriesRing(B, 't')), ('L', LaurentSeriesRing(B, 't'))):
+        t = S.gen()
+        for n, c in enumerate(cs):
+            c = B(c)
+            for m, f in (('c', S(c)), ('c + O(t^2)', S(c) + O(t^2)), ('1 + c*t', S([B(1), c]))):
+                print(name, kind, m, n, [(T(lambda: f == j), T(lambda: j == f)) for j in J], [T(lambda: f != j) for j in J])
+print('-- symbolic numbers that were rounded')
+for c in (SR(RR(1)), SR(RR(0.5)), SR(RDF(1)), SR(CC(1)), SR(RealField(100)(1)), SR(RR(0)), sqrt(SR(2))^2):
+    for S in (PowerSeriesRing(SR, 't'), LaurentSeriesRing(SR, 't')):
+        print(c, [(T(lambda: S(c) == j), T(lambda: j == S(c)), T(lambda: S(c) != j)) for j in (RIF(1), RIF(0), RIF(2), RIF(3))])
