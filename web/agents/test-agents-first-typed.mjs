@@ -35,7 +35,7 @@ try {
   const cdp = new WebSocket(t.webSocketDebuggerUrl);
   await new Promise((r) => (cdp.onopen = r));
   let n = 0, hold = false, mathWait = 0, who = null, whoHeld = null;
-  const waiting = new Map(), held = [], exceptions = [];
+  const waiting = new Map(), held = [], exceptions = [], asked = [];
   const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
   cdp.onmessage = async (e) => {
     const m = JSON.parse(e.data);
@@ -47,7 +47,7 @@ try {
       else if (/api\/share\/me/.test(request.url)) { if (who) { await whoHeld; return void send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "content-type", value: "application/json" }], body: btoa(JSON.stringify({ account_id: who, name: "Ada", email: "ada@example.org" })) }); } }
       else if (hold) return void held.push(requestId);
       void send("Fetch.continueRequest", { requestId });
-    } else if (m.method === "Page.javascriptDialogOpening") void send("Page.handleJavaScriptDialog", { accept: true });
+    } else if (m.method === "Page.javascriptDialogOpening") asked.push(m.params.type), void send("Page.handleJavaScriptDialog", { accept: true });
     else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
   };
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw pageError(r.exceptionDetails, expression); return r.result?.value; };
@@ -281,6 +281,39 @@ try {
     await reload({ ready: `!!document.querySelector('#threads [data-thread="gamma"]')`, wait: 0 });
     await ev(`(document.querySelector('#threads [data-thread="gamma"]').closest(".trow").querySelector(".thread-more").click(), [...document.querySelectorAll(".tmenu button")].find((b) => b.textContent === "Delete").click(), true)`);
     ok("FT-deleted", had && (await until(`!/Gamma/.test(localStorage.getItem("${KEY}") ?? "")`, 300)), "a chat deleted as soon as the page is there: at once in no record", had);
+  }
+  // ---- words there's room for are kept, those there isn't are said to be lost, and nothing is asked for a deleted chat's
+  const said = () => ev(`(() => { const n = document.querySelector("#draft-unkept"); return n && !n.hidden ? n.textContent : ""; })()`), LINE = "some words of a long text\n";
+  {
+    await seed(CHATS, { "sb-ui": "next" }); await go(URL_("gamma")); await sleep(1300);
+    await other("alpha", "a".repeat(450_000)); await other("snow", "s".repeat(450_000));
+    const words = LINE.repeat(3850).trim();
+    await reload({ meanwhile: async () => { await click("#new"); await sleep(60); await type(words); }, wait: 1200 });
+    await type(" extra"); await sleep(800);
+    const now = await shown(), note = await said();
+    await reload({ wait: 1200 });
+    const d = await drafts();
+    ok("FT-room-once", note === "" && d[now] === `${words} extra` && (await box()).endsWith(" extra"), "a long text begun before the page is there, beside others near the limit: counted once, so what's typed on is kept", { note, now, n: d[now]?.length, want: words.length + 6 });
+  }
+  {
+    const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: `Object.defineProperty(window, "localStorage", { configurable: true, get() { throw new DOMException("not here", "SecurityError"); } });` });
+    await go(URL_("gamma")); await sleep(1000);
+    await click("#editor .mb"); await type("words with nowhere to go"); await key("End", 35); await sleep(700);
+    const note = await said(); asked.length = 0;
+    await ev("window.__old = 1"); await send("Page.reload"); await until("!window.__old");
+    ok("FT-no-storage", /lets this site store nothing/.test(note) && !/older version/.test(note) && asked.includes("beforeunload"), "a browser that keeps nothing for the site: said at the box, and asked before the page goes", { note, asked });
+    await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+  }
+  {
+    await seed(CHATS, { "sb-ui": "next" }); await go(URL_("snow")); await sleep(1300);
+    await click("#editor .mb"); await type("w".repeat(530_000)); await key("End", 35);
+    await until(`!!document.querySelector("#draft-unkept:not([hidden])")`, 15000);
+    const note = await said(), had = [(await box()).length, await shown()]; asked.length = 0;
+    await ev(`(document.querySelector('#threads [data-thread="snow"]').closest(".trow").querySelector(".thread-more").click(), [...document.querySelectorAll(".tmenu button")].find((b) => b.textContent === "Delete").click(), true)`);
+    await until(`!document.querySelector('#threads [data-thread="snow"]')`, 5000); await sleep(600);
+    await ev("window.__old = 1"); await send("Page.reload"); await until("!window.__old");
+    ok("FT-deleted-long", /too long/.test(note) && asked.join() === "confirm", "a chat deleted with a text too long to be kept: nothing is asked about it after", { note, asked, had });
+    await until(REAL); await sleep(500);
   }
   ok("FT-no-errors", !exceptions.length, "no page exceptions", exceptions.slice(0, 3));
 

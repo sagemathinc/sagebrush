@@ -45,9 +45,9 @@ try {
       if (m.id) { wait.get(m.id)?.(m.result ?? {}); wait.delete(m.id); }
       if (m.method === "Inspector.targetCrashed") T.crashed?.();
       if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
-      if (m.method === "Page.javascriptDialogOpening") void send("Page.handleJavaScriptDialog", { accept: true });
+      if (m.method === "Page.javascriptDialogOpening") T.asked.push(m.params.type), void send("Page.handleJavaScriptDialog", { accept: true });
     };
-    const T = { id: t.id, send };
+    const T = { id: t.id, send, asked: [] };
     T.ev = async (expression, more) => (await Promise.race([send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true, ...more }), sleep(15000).then(() => ({}))])).result?.value;
     T.seen = async (expr, ms = 8000) => { for (const t0 = Date.now(); Date.now() - t0 < ms; await sleep(50)) if (await Promise.race([T.ev(expr), sleep(2000)])) return true; return false; }; // (a tab that just crashed may never answer: asked again)
     T.until = async (expr, ms = 15000) => { if (!(await T.seen(expr, ms))) throw new Error("never: " + expr); };
@@ -182,6 +182,44 @@ try {
     ok("HN-address", (await B.seen(`document.querySelector("#threads .thread.on")?.dataset.thread === ${JSON.stringify(a)}`)) && (await B.box()) === "words by address", "the address of a closed tab's new chat, opened: that chat, with its words", [await B.shown(), await B.box(), await B.ev(`document.body.innerText.match(/no longer in this browser/)?.[0]`)]);
     const C = await tab(`&chat=${a}`);
     ok("HN-address-open", (await C.seen(`/open in another tab/.test(document.body.innerText)`, 4000)) && !(await C.list()).includes(a) && (await B.has(a, 500)), "…opened again while that tab has it: said, and it stays there", await C.list());
+  });
+
+  // (its tab closed this moment: known for certain only two seconds later)
+  await part("HN-address-now", async () => {
+    const A = await tab(), a = await A.fresh("first words"); await sleep(500);
+    const C = await tab(null);
+    await A.close();
+    await C.send("Page.navigate", { url: `${origin}/agents/?speed=20&chat=${a}` });
+    await C.until(`!!document.querySelector("#first-box, #editor textarea, #editor .mb-block")`);
+    const early = await C.ev(`(() => { const e = document.querySelector("#first-box") ?? document.querySelector("#editor textarea"); e?.focus(); return e?.id ?? "none"; })()`);
+    await C.send("Input.insertText", { text: "typed while waiting" });
+    await C.has(a); await sleep(1500);
+    const at = await C.shown(), b = await C.box(), gone = await C.ev(`!!document.querySelector("dialog.host-gone-dlg")`);
+    ok("HN-address-now", at === a && /first words/.test(b) && /typed while waiting/.test(b) && !gone, "the address of a new chat whose tab was closed just now, typed in at once: that chat, with both texts", { early, at, a, b, gone });
+    await C.send("Input.dispatchKeyEvent", { type: "keyDown", key: "End", code: "End", windowsVirtualKeyCode: 35 }); await sleep(500);
+    const asks = C.asked.length; await C.reload();
+    ok("HN-address-now-left", C.asked.length === asks, "…and nothing is asked as it's left: all of it is kept", C.asked);
+  });
+
+  await part("HN-full", async () => {
+    const A = await tab();
+    const fill = (T, room) => T.ev(`(() => { localStorage.removeItem("x-fill"); let lo = 0, hi = 11e6; while (hi - lo > 1) { const m = (lo + hi) >> 1; try { localStorage.setItem("x-fill", "x".repeat(m)); lo = m; } catch { hi = m; } } localStorage.setItem("x-fill", "x".repeat(lo - ${room})); return lo; })()`);
+    const said = () => A.ev(`(() => { const n = document.querySelector("#draft-unkept"); return n && !n.hidden ? n.textContent : ""; })()`);
+    // (the page gives up what it keeps for speed when there's no room: gone first)
+    await A.ev(`(localStorage.removeItem("sb-first-paint-v1"), true)`); await fill(A, 5);
+    const a = await A.fresh(""); await fill(A, 100); await A.type("unsent"); await sleep(700);
+    const note = await said(), s = await A.stored();
+    ok("HN-full", !s.ids.includes(a) && /unsent/.test(JSON.stringify(s.drafts)) && /this tab alone/.test(note) && /storage is full/.test(note) && /loses it/.test(note), "no room to keep a new chat for the other tabs: said at its box", { note, s });
+    await A.ev(`(localStorage.removeItem("x-fill"), true)`);
+    await A.type(" now"); await sleep(700);
+    const after = await said(); await A.close();
+    const B = await tab();
+    ok("HN-full-freed", after === "" && (await B.has(a)), "…room again, and typed in: kept, and in the list once its tab is closed", { after, l: await B.list() });
+    // (kept already as the storage fills: it stays so, and nothing is said)
+    const b = await B.fresh("kept words"); await sleep(700); await fill(B, 60); await B.type("!"); await sleep(700);
+    const is = await B.stored();
+    ok("HN-full-later", is.ids.includes(b) && !/this tab alone/.test(await B.ev(`document.querySelector("#draft-unkept")?.textContent ?? ""`)), "one kept before it filled: nothing false is said of it", is.ids);
+    await B.ev(`(localStorage.removeItem("x-fill"), true)`);
   });
 
   await part("HN-crash", async () => {

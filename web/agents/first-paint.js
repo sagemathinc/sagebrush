@@ -10,10 +10,10 @@
 // What the person does meanwhile is kept for the page: the words typed in the message box, the chat or button clicked.
 (() => {
   // (a browser that lets the site keep nothing throws at the very name: the page's modules get one that lasts as long as
-  //  the page)
+  //  the page, and says so: `onlyHere`)
   for (const name of ["localStorage", "sessionStorage"]) {
     try { void window[name].length; } catch {
-      const m = new Map(), s = { getItem: (k) => m.get(String(k)) ?? null, setItem: (k, v) => void m.set(String(k), String(v)), removeItem: (k) => void m.delete(String(k)), clear: () => m.clear(), key: (i) => [...m.keys()][i] ?? null, get length() { return m.size; } };
+      const m = new Map(), s = { getItem: (k) => m.get(String(k)) ?? null, setItem: (k, v) => void m.set(String(k), String(v)), removeItem: (k) => void m.delete(String(k)), clear: () => m.clear(), key: (i) => [...m.keys()][i] ?? null, get length() { return m.size; }, onlyHere: true };
       try { Object.defineProperty(window, name, { value: s, configurable: true }); } catch {}
     }
   }
