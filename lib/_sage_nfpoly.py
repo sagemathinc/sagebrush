@@ -1038,6 +1038,8 @@ class Polynomial_nf:
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, b):
+        if isinstance(b, (str, bytes)):
+            return False  # (no number, though the field reads '2')
         if _inexact_number(b):
             return _refuse_inexact(self, b, "==")
         if not isinstance(b, Polynomial_nf):
