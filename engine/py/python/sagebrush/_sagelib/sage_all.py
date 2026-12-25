@@ -4161,15 +4161,20 @@ def is_square(n, root=False):
         return _residues().polynomial_is_square(n, root)
     if type(n).__name__ == "Expression" or _inexact_number(n):
         # (a constant of SR and a complex number have a square root there)
-        if type(n).__name__ == "Expression" and n.variables():
-            raise NotImplementedError("whether %s is a square in the Symbolic Ring is not decided for an expression with variables" % n)
-        return (True, sqrt(CDF(n) if isinstance(n, complex) and not hasattr(n, "parent") else n)) if root else True
+        if type(n).__name__ == "Expression" and (n.variables() or n.is_relational()):
+            raise NotImplementedError("whether %s is a square in the Symbolic Ring is not decided for an expression with variables or a relation" % n)
+        if isinstance(n, complex) and not hasattr(n, "parent"):
+            from _sage_rdf import CDF
+            n = CDF(n)
+        return (True, sqrt(n)) if root else True
     if isinstance(n, _Fraction):
         ok = is_square(n.numerator) and is_square(n.denominator)
         if not root:
             return ok
         return ok, _QQ(_math.isqrt(n.numerator), _math.isqrt(n.denominator)) if ok else None
     if not isinstance(n, int) and hasattr(n, "is_square"):
+        if any(t.__name__ == "NumberFieldElement" for t in type(n).__mro__):
+            return n.is_square(root)  # (sqrt() may leave the field, for a symbolic root)
         ok = n.is_square()
         return (ok, n.sqrt() if ok else None) if root else ok
     if _other_ring(n):

@@ -40,3 +40,14 @@ for c in (CC(-2), CC(2), CDF(-1), ComplexField(100)(-4)):
 t('None', lambda: is_square(None))
 t('4 as a string', lambda: is_square('4'))
 print(is_square(ZZ['x'](4), root=True)[1].parent())
+q = QQ['q'].gen()
+C = NumberField(q^3 - 2, 'a'); D = NumberField(q^4 - 10*q^2 + 1, 'd')
+for B in (C, D, CyclotomicField(5), CyclotomicField(12), QuadraticField(5, 'w')):
+    a = B.gen()
+    u('%s' % B, a^2); u('%s' % B, a); u('%s' % B, (a + 1)^2/9); u('%s' % B, B(-1)); u('%s' % B, B(5))
+    for R in (B['x'], B['x,y']):
+        x, y = R.gen(0), R.gens()[-1]
+        for f in (R(a^2), R(a), (a*x + 1)^2, (a*x + y + 2)^2, a*x^2, a^2*x^2, (x^2 + a)^2*(y - a)^4, (x^2 + a)^2*(y - a)^3, 5*(x + a)^2):
+            u('%s %s' % (R, f), f)
+t('a relation', lambda: is_square(SR(1) == SR(2)))
+t('a relation, root', lambda: is_square(SR(1) == SR(2), root=True))

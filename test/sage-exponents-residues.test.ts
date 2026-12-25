@@ -135,4 +135,6 @@ TypeError
 TypeError
 True (True, 2.0*I)
 `);
+  // (first in a session: nothing has loaded CDF before)
+  assert.equal(sage("print(is_square(complex(-4), root=True))"), "(True, 2.0*I)\n");
 });

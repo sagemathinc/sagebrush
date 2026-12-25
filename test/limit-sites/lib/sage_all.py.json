@@ -489,7 +489,7 @@
   "owner": "number theory",
   "reason": "Primality documentation (is_prime's docstring names the resource error), not a site"
  },
- "lib/sage_all.py :: is_square :: raise NotImplementedError(\"whether %s is a square in the Symbolic Ring is not decided for an expression with variables\" % n) #0": {
+ "lib/sage_all.py :: is_square :: raise NotImplementedError(\"whether %s is a square in the Symbolic Ring is not decided for an expression with variables or a relation\" % n) #0": {
   "class": "coverage",
   "owner": "Sage kernel"
  },
