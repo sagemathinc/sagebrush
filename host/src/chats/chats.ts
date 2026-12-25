@@ -211,13 +211,14 @@ export class Chats {
     //  agent after may have been taken: as with a steer, it's never given again by itself, and the person is told)
     // (at: when its turn started, so messageState still says it after a restart)
     let prep: { turn: string; program: string; failed: boolean } | null = null, stopped: { turn_id: string; agent: unknown } | null = null;
+    const stops = new Set<unknown>();
     const said = new Map<string, { p: Record<string, unknown>; turn?: string }>();
     const seen = new Set<string>(), state = new Map<string, { s: "ran" | "waiting" | "unsettled" | "dropped" | "dispatching"; at: number; turn?: string; host?: boolean; why?: unknown; told?: boolean }>();
     if (!made) {
       const own = new Map<string, string>();
       for (const e of l.after(0, Number.MAX_SAFE_INTEGER)) {
         // (one that waited for its program, and was stopped as the host went: it doesn't go on, and its end is written)
-        if (e.method === "chat.stop") { if (prep && !prep.failed && prep.turn === e.params.turn_id) { stopped = { turn_id: prep.turn, agent: e.params.agent }; prep = null; } continue; }
+        if (e.method === "chat.stop") { stops.add(e.params.turn_id); if (prep && !prep.failed && prep.turn === e.params.turn_id) { stopped = { turn_id: prep.turn, agent: e.params.agent }; prep = null; } continue; }
         if (e.method === "chat.notice" && typeof e.params.wake === "string") { const r = state.get(e.params.wake); if (r) r.told = true; continue; }
         if (e.method === "turn.event") {
           const ev = e.params.event as { type: string; state?: string; program?: unknown } | undefined, turn = e.params.turn_id as string;
@@ -275,11 +276,15 @@ export class Chats {
       }
     }
     this.tidyWaits(l);
+    // (a wake whose turn the person stopped before its agent had it: it isn't given again)
+    const over = [...state].filter(([, r]) => r.host && r.s === "unsettled" && stops.has(r.turn));
+    for (const [, r] of over) { r.s = "dropped"; r.why = undefined; }
     for (const [id, r] of state) if (r.s === "ran" || r.s === "dispatching") seen.add(id);
     this.seen.set(l.meta.id, seen);
     this.gaveUp.set(l.meta.id, new Set([...state].filter(([, r]) => r.host && r.s === "dropped" && r.why !== "restart").map(([id]) => id)));
     delete l.meta.asking; // (an older host's mark: the log says it)
     if (stopped) this.owe(l, { event: { ...stopped as object, event: { type: "turn_finished", outcome: "interrupted", ended: { by: "person", why: "stopped" } } } });
+    for (const [id] of over) { this.fate(l.meta.id, id, "dropped"); this.receipt(l, { id, state: "dropped" }); }
     for (const id of late) this.receipt(l, { id, state: "started", turn_id: waits!.turn });
     for (const [id, r] of state) if (seen.has(id) && Date.now() - r.at < FATE_MS) this.fate(l.meta.id, id, "started", r.at);
     for (const [id, r] of state) {
@@ -813,7 +818,15 @@ export class Chats {
     };
     // (a wake is noted as on its way, synced, just before its agent is given it: if that can't be written, it isn't)
     // (…and the person may have stopped the one before since the text was made: then it says that)
-    const hands = (text: string) => { handing(); const c = this.cutSaid.get(turnId), now = c?.line && this.endings.get(chat)?.line(agent, c.person); if (!now || now === c!.line || !text.startsWith(c!.line)) return text; const was = c!.line; c!.line = now; return now + text.slice(was.length); };
+    let handed = false;
+    const hands = (text: string) => {
+      handing();
+      const c = this.cutSaid.get(turnId), now = this.endings.get(chat)?.line(agent, !!c?.person), first = !handed;
+      handed = true;
+      if (!first || !c || !now || now === c.line || !text.startsWith(c.line)) return text;
+      const was = c.line; c.line = now;
+      return now + text.slice(was.length);
+    };
     const handing = () => {
       if (!woke || woke.given || !live()) return;
       if (lost) throw new Error(lost);
@@ -921,18 +934,25 @@ export class Chats {
       return this.endNow(chat, { by: "person", why: "stopped" });
     }
     const late = l ? this.endings.get(chat)!.late(turn, !!t) : null;
-    if (late) this.owe(l!, { stop: { turn_id: late.turn, agent: late.agent } });
-    if (t) { if (late?.next && !this.waiting(chat)) this.tellStopped(chat, t); }
-    else if (turn === undefined || late) this.endNow(chat, { by: "person", why: "stopped" });
+    // (pressed again while it can't be written: it's owed, and told, already)
+    const again = !!late && this.stopOwed(chat, late.turn);
+    if (late && !again) this.owe(l!, { stop: { turn_id: late.turn, agent: late.agent } });
+    const owing = late ? this.payOwed(l!) : null;
+    if (t) { if (late?.next && !again && !this.waiting(chat)) this.tellStopped(chat, t); }
+    // (what waits behind another turn, whose program couldn't be installed, isn't this one's)
+    else if (turn === undefined || late && r?.id === late.turn) this.endNow(chat, { by: "person", why: "stopped" });
     if (late) this.o.onList?.();
+    if (owing) throw new Error(`this host can't write that down now (${owing.message}): if it starts again before it can, the agent may go on`);
     return !!late;
   }
+  /** A Stop (for `turn`) that couldn't be written yet. */
+  private stopOwed(chat: string, turn?: string) { return !!this.owed.get(chat)?.some((x) => x.stop && (turn === undefined || (x.stop as { turn_id: string }).turn_id === turn)); }
   /** The running turn began by hearing that the one before was cut off, and to go on: it hears that the person stopped
    *  that one after all, as soon as it takes words. */
   private tellStopped(chat: string, t: Turn) {
     const c = this.cutSaid.get(t.id);
     // (it says so already, if the Stop came before its agent was given it; a command says nothing of the one before)
-    if (t.ended || this.running.get(chat) !== t || !c?.line || c.line === this.endings.get(chat)?.line(this.logs.get(chat)!.meta.agent, c.person) || t.canSteer() && t.steer(LATE_STOP)) return;
+    if (t.ended || this.running.get(chat) !== t || !c?.line || !this.stopOwed(chat) && c.line === this.endings.get(chat)?.line(this.logs.get(chat)!.meta.agent, c.person) || t.canSteer() && t.steer(LATE_STOP)) return;
     setTimeout(() => this.tellStopped(chat, t), 100);
   }
 

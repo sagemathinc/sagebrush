@@ -163,10 +163,28 @@ for (const agent of ["claude", "codex"]) {
     await next("so"); }
   { // (nor as its program is ended, just before)
     const T = await running(), l = C.get(id), append = l.append; l.append = () => { throw new Error("the disk is full"); };
-    process.kill(pids.get(agent), "SIGTERM"); await idle(); const had = C.interrupt(id, T); l.append = append;
+    process.kill(pids.get(agent), "SIGTERM"); await idle();
+    const press = () => { try { return C.interrupt(id, T); } catch (e) { return e.message; } }, had = [press(), press()]; l.append = append;
     await again();
     t = await woken("it's five");
-    ok(had === true && HELD("your last turn")(t), `${agent}: …also one that comes after its program was ended`, [had, t]);
+    ok(had.every((x) => /can't write that down now \(the disk is full\)/.test(x)) && evs().filter((e) => e.method === "chat.stop" && e.params.turn_id === T).length === 1 && HELD("your last turn")(t), `${agent}: …also one that comes after its program was ended: the person hears that it isn't written, and it's kept once it can be, once`, [had, t]);
+    await next("so"); }
+  { // (nor just as the next turn runs, told to go on)
+    const T = await running(); process.kill(pids.get(agent), "SIGTERM"); await idle();
+    const k = given(agent).length; say("slower go on"); await until(() => given(agent).length > k); await until(() => C.running.get(id)?.canSteer(), 5000);
+    const l = C.get(id), append = l.append; let no = 0; const till = Date.now() + 500; l.append = (m, ...a) => { if (m === "chat.stop" && Date.now() < till && ++no) throw new Error("the disk is full"); return append.call(l, m, ...a); };
+    const before = given(agent).at(-1), told = given(agent).filter((x) => x === LATE_STOP).length; let said = ""; for (const _ of [1, 2]) try { C.interrupt(id, T); } catch (e) { said = e.message; }
+    const on = C.isRunning(id); await until(() => heardLate(agent), 9000); const late = heardLate(agent); await idle(); l.append = append;
+    const times = agent === "claude" ? given(agent).filter((x) => x === LATE_STOP).length - told : 1;
+    ok(times === 1 && before.includes("then go on") && no > 0 && /can't write that down now/.test(said) && late && on && evs().filter((e) => e.method === "chat.stop" && e.params.turn_id === T).length === 1, `${agent}: Stop for the turn before, not written at once: the turn that was told to go on hears of it all the same`, [before, no, said, late, on]);
+    await next("so"); }
+  if (agent === "codex") { // (its turn completed, the host started again, and a wake's turn whose program is slow to start: Codex is given it only then)
+    await next("hello"); const T = ends().length && evs().filter((e) => e.params.event?.type === "turn_finished").at(-1).params.turn_id;
+    await again(); process.env.STUB_INIT_DELAY_MS = "1500";
+    const k = given(agent).length; C.wake(id, { id: `w${++n}`, text: "it's seven" }); await sleep(300);
+    const early = given(agent).length === k, had = C.interrupt(id, T); await until(() => given(agent).length > k); await idle(); delete process.env.STUB_INIT_DELAY_MS;
+    t = given(agent)[k];
+    ok(early && had === true && HELD("your last turn")(t) && t.endsWith("it's seven"), `${agent}: Stop for a turn that completed, before the wake after it is given: the wake says so`, [early, had, t]);
     await next("so"); }
   { // (and a message of the person's right behind it: they wrote)
     await running(); C.interrupt(id); t = await next("do this instead");

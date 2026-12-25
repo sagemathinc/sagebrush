@@ -489,6 +489,29 @@ for (const how of ["stopped", "killed", "an update now"]) {
   H.stop();
 }
 {
+  // (a wake, stopped while it waits, the host gone as the Stop is written: it isn't given again)
+  fresh(); R.limit = 1_000_000; let H = start("i12"), at = null;
+  const w = H.chats.create("codex"), say = H.transport.notify, n = given().length;
+  H.chats.wake(w.id, { id: "w1", text: "a wake stopped" }); await partWay(H, w.id);
+  H.transport.notify = (m, p) => { if (!at && p?.event?.method === "chat.stop") { at = join(home, "i12-2"); cpSync(join(home, "i12"), at, { recursive: true }); } return say.call(H.transport, m, p); };
+  H.chats.interrupt(w.id); await idle(H, w.id); H.stop();
+  fresh(); H = start("i12-2"); await sleep(800); const had = H.chats.had(w.id, "w1"); H.stop();
+  H = start("i12-2"); await sleep(300);
+  ok(!!at && had === true && H.chats.had(w.id, "w1") === true && given().length === n && receipts(H, w.id, "w1").filter((x) => x.startsWith("dropped")).length === 1, "a wake stopped while it waits, the host killed just then: it's never given again", [had, receipts(H, w.id, "w1"), since(n)]);
+  H.stop();
+}
+{
+  // (a turn cut off, a later one whose program couldn't be installed, and what waits behind that: Stop for the first is only its own)
+  fresh(); let H = start("i13"); const a = H.chats.create("claude"), l = () => H.chats.list().find((c) => c.id === a.id);
+  H.chats.send(a.id, { id: "m1", text: "exits 3" }); await until(() => l().cut, 20_000); const first = l().cut?.turn;
+  H.chats.set(a.id, { agent: "codex" }); R.limit = 1_000_000;
+  H.chats.send(a.id, { id: "m2", text: "needs codex" }); await partWay(H, a.id); H.chats.send(a.id, { id: "m3", text: "later" });
+  R.limit = Infinity; R.status = 404; R.breakAt = 1_000_001; await idle(H, a.id);
+  const q = l().queued, had = H.chats.interrupt(a.id, first);
+  ok(!!first && q === 1 && had === true && l().queued === 1 && l().cut?.by === "person", "a Stop for an earlier turn leaves what waits behind a later one", [first, q, had, l()]);
+  H.stop();
+}
+{
   // (Stop while it waits, and the host gone as soon as what waited behind it is dropped)
   fresh(); R.limit = 1_000_000; let H = start("i11"), at = null;
   const a = H.chats.create("codex"), say = H.transport.notify, n = given().length;

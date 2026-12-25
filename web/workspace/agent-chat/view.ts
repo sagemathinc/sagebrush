@@ -36,7 +36,7 @@ export interface TurnHooks {
 
 const CUT: Record<string, string> = { stopped: "the host stopped or restarted", upgrade: "the host restarted for an upgrade", disk: "the host couldn't write to its disk", memory: "its program was ended, probably as memory ran out", signal: "something on the host ended its program", exit: "its program ended" };
 /** Who ended a turn that didn't complete, where that's known; the person's Stop is said of any, whatever else is. */
-const cutWords = (t: Turn): string => (t.outcome === "completed" ? "" : t.cut?.by === "person" ? "You stopped this turn" : t.outcome === "interrupted" && t.cut ? `Cut off: ${(typeof t.cut.why === "string" && Object.hasOwn(CUT, t.cut.why) && CUT[t.cut.why]) || "it ended early"}` : "");
+const cutWords = (t: Turn): string => (t.outcome === "completed" ? "" : t.cut?.by === "person" ? "You stopped this turn" : t.cut && t.error?.code !== "unfinished" ? `Cut off: ${(typeof t.cut.why === "string" && Object.hasOwn(CUT, t.cut.why) && CUT[t.cut.why]) || "it ended early"}` : "");
 
 const STEERING = "Steering: the agent reads it at its next step";
 /** A steer's line under the person's message: what the agent said happened to it. */

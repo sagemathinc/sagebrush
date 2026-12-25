@@ -107,13 +107,16 @@ try {
     const c = "a".repeat(16), ev = (seq, event) => ({ seq, t: seq, method: "turn.event", params: { conversation: c, turn_id: "t1", agent: "claude", event } });
     const events = [ev(1, { type: "turn_started" }), ev(2, { type: "tool_call_started", call: "x", tool: "terminal" })], row = { id: c, title: "k", agent: "claude", created: 1, updated: 7, running: false, last: 2 };
     let cut = { turn: "t1", by: "nobody" };
-    const page = () => new HostChats({ call: async (m, p) => ({ result: m === "chat.list" ? { chats: [{ ...row, ...(cut ? { cut } : {}) }] } : { events: events.filter((e) => e.seq > p.after), last: 2 } }) });
+    const page = () => new HostChats({ call: async (m, p) => ({ result: m === "chat.list" ? { chats: [{ ...row, ...(cut ? { cut } : {}) }] } : { events: events.filter((e) => e.seq > p.after), last: row.last } }) });
     const K = page(); await K.refresh(); const kt = await K.open(c), turn = kt.entries[0];
     ok(turn.outcome === "error" && turn.cut?.by === "nobody" && turn.tools.x.status === "unknown" && K.mayGoOn(c, turn), "a turn the host was killed in: ended here too, not working for ever, and it can be stopped", turn);
     cut = null; const O = page(); await O.refresh(); const ot = (await O.open(c)).entries[0];
-    ok(!ot.outcome && !O.mayGoOn(c, ot), "a host from before that: as it was, and nothing is offered", ot);
-    cut = { turn: "t1", by: "nobody" }; await O.refresh();
-    ok(ot.outcome === "error", "…once the list says it, it's ended", ot);
+    ok(ot.outcome === "error" && !O.mayGoOn(c, ot), "a host that doesn't say who by: ended as well, and nothing is offered", ot);
+    O.notify("chat.event", { event: ev(3, { type: "text_delta", message: "m", revision: 1, text: "on" }) });
+    ok(!ot.outcome && !ot.error && !ot.cut && ot.state === "running", "…if it goes on after all, it runs again", ot);
+    cut = { turn: "t1", by: "person" }; events.push({ seq: 3, t: 3, method: "chat.stop", params: { conversation: c, turn_id: "t1", agent: "claude" } }); row.last = 3;
+    const S = page(); await S.refresh(); const st = (await S.open(c)).entries[0];
+    ok(st.outcome === "error" && st.cut.by === "person" && st.tools.x.status === "unknown" && !S.mayGoOn(c, st), "…and one the person stopped after that, opened afresh: ended, by the person", st);
     O.notify("chat.list", { chats: [{ ...row, running: true, cut }] });
     ok(!O.mayGoOn(c, ot), "nothing to stop so while a turn runs");
   }

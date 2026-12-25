@@ -586,11 +586,13 @@ export class HostChats {
     return (r.result as { interrupted?: unknown }).interrupted === true || this.cutBy(conversation, turn) === "person" ? null : "a later turn has begun. Stop ends that one";
   }
   private cutBy(conversation: string, turn: string) { return this.convs.get(conversation)?.thread.entries.find((x): x is Turn => x.kind === "turn" && x.turn_id === turn)?.cut?.by; }
-  /** The last turn, with no end in the host's log, which has been read to where the list is: the host was killed in it. */
+  /** A turn with no end in the host's log, which has been read to where the list is, and none runs: the host was killed in it. */
   private endCut(conversation: string) {
-    const c = this.convs.get(conversation), s = this.chats.find((x) => x.id === conversation), id = s?.cut?.by === "nobody" && !s.running && s.last === c?.last ? s.cut.turn : null;
-    const turn = id && c!.thread.entries.find((x): x is Turn => x.kind === "turn" && x.turn_id === id && !x.outcome);
-    if (turn) { unfinished(turn, s!.updated); this.on.change?.(conversation); }
+    const c = this.convs.get(conversation), s = this.chats.find((x) => x.id === conversation);
+    if (!c || !s || s.running !== false || s.last !== c.last) return;
+    const open = c.thread.entries.filter((x): x is Turn => x.kind === "turn" && !x.outcome);
+    for (const turn of open) unfinished(turn, s.updated);
+    if (open.length) this.on.change?.(conversation);
   }
 
   /** What a conversation's agent may do is being changed: nothing is sent there till `kept` says it is (null), and one
@@ -711,6 +713,9 @@ export class HostChats {
           // (what waited for this turn runs in it: messages queued behind the last one, and steers it queued)
           for (const x of t.entries) if (x.kind === "user" && (x.mode === "queued" || (x.mode === "steer" && x.receipt === "queued"))) { x.mode = "sent"; delete x.receipt; delete x.receipt_reason; }
         }
+        // (one taken for unfinished that goes on after all)
+        const back = t.entries.find((x): x is Turn => x.kind === "turn" && x.turn_id === p.turn_id && x.error?.code === "unfinished");
+        if (back) { delete back.outcome; delete back.error; delete back.finished; back.state = "running"; if (back.cut?.by === "nobody") delete back.cut; }
         c.turnSeq += 1;
         apply(t, { ...ev, seq: c.turnSeq, turn_id: p.turn_id } as Parameters<typeof apply>[1], e.t);
         const turn = t.entries.find((x): x is Turn => x.kind === "turn" && x.turn_id === p.turn_id);

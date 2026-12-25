@@ -424,7 +424,7 @@ try {
   ok("A-wakes-busy", await seen(`document.querySelector("#activity-wakes").hidden`), "while it works, the line is gone");
   for (let i = 0; i < 200 && H.chats.isRunning(idle.id); i++) await sleep(50);
   await verb(c1, "chat.send", { conversation: idle.id, id: "m-idle-cut-2", text: "exits 3" });
-  ok("A-dont", await seen(`document.querySelectorAll("#log [data-dont]").length === 1`) && await has("#activity-wakes", /Tidy the notes/), "its program ended under a turn: that turn offers “Don't go on”, and the line is back", [H.chats.list().find((c) => c.id === idle.id)?.cut, await text("#activity-wakes"), (await text("#log")).slice(-200)]);
+  ok("A-dont", await seen(`document.querySelectorAll("#log [data-dont]").length === 1`) && await has("#activity-wakes", /Tidy the notes/) && await has("#log", /Cut off: /), "its program ended under a turn: that turn says so, and offers “Don't go on”, and the line is back", [H.chats.list().find((c) => c.id === idle.id)?.cut, await text("#activity-wakes"), (await text("#log")).slice(-200)]);
   const stopped0 = stopsOf().length;
   await shot("cut-off"); await shot("cut-off-phone", 390, 844, true); await wide();
   await ev(`(document.querySelector("#log [data-dont]").click(), true)`); await sleep(300);
