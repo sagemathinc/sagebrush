@@ -27,6 +27,7 @@ import { forget as forgetIt, openHostsDialog } from "./hosts";
 import { RELEASE } from "./host-install";
 import { lastOpen, mayLeaveThread } from "./pane";
 import { submit as sendNow } from "./send";
+import { placeCame, toPlace } from "./read-place";
 import { copyText, renderAll, renderComposer, schedule, scrollToEnd } from "./render";
 import { current, save, session, state } from "./session";
 import { draftsPending, dropOwnEarly, earlyDrafts, flushDrafts, forgetEarly, openedDraft, putDraft, readDrafts, setUnsent, showDraft, unsentIn } from "./drafts";
@@ -285,7 +286,7 @@ function opened() {
   earlyDrafts(isHere);
   if (session.chat(id)) {
     openedDraft(id, words);
-    if (id === state.current && !fileMode) { setOpenArtifact(lastOpen(current())); renderAll(); scrollToEnd(true); }
+    if (id === state.current && !fileMode) { setOpenArtifact(lastOpen(current())); renderAll(); toPlace(id); }
     return;
   }
   // (this browser hasn't heard of it, or it's gone)
@@ -349,13 +350,13 @@ async function loadIt(l: Live, id: string) {
       const t = l.chats.thread(id);
       placed(l, k.thread);
       if (t) l.chats.adopt(id, k); else l.chats.seed(id, k);
-      if (up && id === state.current) { renderAll(); scrollToEnd(true); }
+      if (up && id === state.current) { renderAll(); toPlace(id); }
     }
   }
   if (!(await openLink(l.record, l.link))) { redraw(); return; }
   await catchUp(l);
   await l.chats.open(id);
-  if (up && id === state.current) { renderAll(); scrollToEnd(false); }
+  if (up && id === state.current) { renderAll(); placeCame(id); }
 }
 
 async function show(id: string) {
@@ -372,7 +373,7 @@ async function show(id: string) {
     save();
   }
   renderAll();
-  scrollToEnd(true);
+  toPlace(id);
 }
 
 async function create(host: string) {

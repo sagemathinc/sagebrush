@@ -14,6 +14,7 @@ import { showDraft } from "./drafts";
 import { renderHeader } from "./header";
 import { fileOpened, hooks } from "./hooks";
 import { renderArtifacts } from "./pane";
+import { keepPlace } from "./read-place";
 import { answer } from "./send";
 import { agentName, current, isRunning, queues, session } from "./session";
 import { renderSidebar } from "./sidebar";
@@ -77,6 +78,9 @@ export function renderAll() {
 // What's in the DOM, by entry, so a streaming turn re-renders alone.
 const rendered = new Map<string, { node: HTMLElement; key: string }>();
 let renderedThread = "";
+/** The nodes of the chat drawn, by entry (its order is the chat's only by their place in the page), and which chat that is. */
+export const renderedEntries = (): Map<string, HTMLElement> => new Map([...rendered].map(([k, r]) => [k, r.node] as const).sort(([, a], [, b]) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1)));
+export const drawnThread = () => renderedThread;
 /** The node drawn for an entry of the chat shown (a person's message by its id, a turn by its turn_id), if it's drawn. */
 export const renderedNode = (id: string): HTMLElement | null => (renderedThread === current().id ? rendered.get(id)?.node ?? null : null);
 
@@ -85,6 +89,7 @@ export function renderThread() {
   const log = $("#log");
   const pressed = renderedThread === thread.id ? pressedOf() : null;
   if (renderedThread !== thread.id) {
+    keepPlace(renderedThread);
     for (const r of rendered.values()) r.node.remove();
     rendered.clear();
     renderedThread = thread.id;
