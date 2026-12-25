@@ -57,6 +57,8 @@ type Att = HostAtt | ConnAtt | AcceptAtt;
 const day = (t: number) => new Date(t).toISOString().slice(0, 10);
 const enc = new TextEncoder();
 const size = (m: string | ArrayBuffer) => (typeof m === "string" ? enc.encode(m).byteLength : m.byteLength);
+/** what's said to one whose token couldn't be looked at now (4408: it comes again) */
+const UNSURE = "couldn't be checked: try again";
 const jsonOf = (m: string | ArrayBuffer) => { if (typeof m !== "string" || m.length > 16_384) return null; try { const v = JSON.parse(m); return v && typeof v === "object" ? v : null; } catch { return null; } };
 const close = (ws: WebSocket | undefined, code: number, reason: string) => { try { ws?.close(code, reason); } catch {} };
 
@@ -236,10 +238,13 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
     const pub = unb64u(r?.pub, 32);
     const id = await this.idOfThis();
     if (r?.t !== "register" || !pub || idOf(pub) !== id || !verifySig(pub, registerText(a.origin, a.nonce), r.sig)) { await this.fail(ws, a, 4401, "bad registration"); return; }
-    let who: { account: string; id: string } | null = null;
-    try { who = await tokenAccount(this.env, r.token); } catch { who = null; }
+    // (a check that fails (the database busy, or away) says nothing about the token: not admitted now, and told to come
+    // again, never that it isn't allowed, and nothing it has is taken away)
+    let who: { account: string; id: string } | null = null, unsure = false;
+    try { who = await tokenAccount(this.env, r.token); } catch { unsure = true; }
     const now = this.att(ws);
     if (now.state !== "checking") return; // (closed, or out of time, while admission was asked)
+    if (unsure) { await this.fail(ws, now, 4408, UNSURE); return; }
     if (!who) { await this.fail(ws, now, 4403, "not admitted: sign in"); return; }
     // (the token's id goes on the socket, and this host into the token's list of hosts, before it's checked once more
     // and acknowledged: a revoke then either finds it (revoke-token, sent to every host in the list) or has already
@@ -270,13 +275,14 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
         full = !wrote && !!(await tokenById(this.env, who.id));
       }
     }
-    catch { if (this.att(ws).state === "checking") await this.fail(ws, this.att(ws), 4403, "not admitted: try again"); return; }
+    catch { if (this.att(ws).state === "checking") await this.fail(ws, this.att(ws), 4408, UNSURE); return; }
     if (full) { if (this.att(ws).state === "checking") await this.fail(ws, this.att(ws), 4429, `this token has ${MAX_TOKEN_HOSTS} hosts already: make another token for this one`); return; }
     if (!wrote) { if (this.att(ws).state === "checking") await this.fail(ws, this.att(ws), 4403, "not admitted: the token was revoked"); return; }
     let still = false;
-    try { still = !!(await tokenById(this.env, who.id)); } catch { still = false; }
+    try { still = !!(await tokenById(this.env, who.id)); } catch { unsure = true; }
     const now2 = this.att(ws);
     if (now2.state !== "checking") return;
+    if (unsure) { await this.fail(ws, now2, 4408, UNSURE); return; }
     if (!still) { await this.fail(ws, now2, 4403, "not admitted: the token was revoked"); return; }
     for (const old of this.live("host")) if (old !== ws && this.att(old).state === "registered") { this.set(old, { ...(this.att(old) as HostAtt), state: "closed" }); close(old, 4409, "replaced by a newer registration"); }
     this.set(ws, { ...a, state: "registered", by: undefined, pub: b64u(pub), account: who.account, tokenId: who.id });
@@ -291,19 +297,22 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
     if (r?.t !== "connect") { await this.fail(ws, a, 4400, "say connect first"); return; }
     // (the host's token first, checked again at each pipe asked for, whoever asks: a token revoked, or an account no
     // longer allowed, since the host registered ends its registration here, and every pipe to it)
+    // (one that can't be looked at now ends nothing; no pipe is opened on it either)
     const h0 = this.registered();
+    let unsure = false;
     if (h0) {
       const ha0 = this.att(h0) as HostAtt;
       let still = false;
-      try { still = !!(await tokenById(this.env, ha0.tokenId)); } catch { still = false; }
-      if (!still) await this.revoked(ha0.tokenId ?? "");
+      try { still = !!(await tokenById(this.env, ha0.tokenId)); } catch { unsure = true; }
+      if (!still && !unsure) await this.revoked(ha0.tokenId ?? "");
     }
     // (then the client's account: its session's, or its token's)
     let who: { account: string; id?: string } | null = null;
-    try { who = a.session ? (accountAllowed(this.env, a.session) ? { account: a.session } : null) : await tokenAccount(this.env, r.token); } catch { who = null; }
+    try { who = a.session ? (accountAllowed(this.env, a.session) ? { account: a.session } : null) : await tokenAccount(this.env, r.token); } catch { unsure = true; }
     let now = this.att(ws) as ConnAtt;
     if (now.state !== "checking") { this.pre.delete(ws); return; }
     const no = (code: number, why: string) => { this.pre.delete(ws); return this.fail(ws, this.att(ws), code, why); };
+    if (unsure) return no(4408, UNSURE);
     if (!who) return no(4403, "not admitted: sign in");
     // (the client's own token goes on the socket before it's checked once more, below: a revoke then either finds it
     // here or has already marked the token revoked, which that check sees)
@@ -320,9 +329,10 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
     // (the last wait before the pipe is open.  The host was registered before it, so it's in its token's list of hosts, and
     // a revoke of the client's token, which asks every host its account's tokens list, reaches this object)
     let live = true;
-    if (who.id) { try { live = !!(await tokenById(this.env, who.id)); } catch { live = false; } }
+    if (who.id) { try { live = !!(await tokenById(this.env, who.id)); } catch { unsure = true; } }
     now = this.att(ws) as ConnAtt;
     if (now.state !== "checking") { this.pre.delete(ws); return; }
+    if (unsure) return no(4408, UNSURE);
     if (!live) return no(4403, "not admitted: the token was revoked");
     if (this.registered() !== h) return no(4404, "host not connected");
     // (on a self-hosted site: the session still live now, whatever happened since the Worker checked it)
