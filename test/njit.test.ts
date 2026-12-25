@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -1341,4 +1341,26 @@ for given in ({**vars(builtins), "len": lambda x: 2}, {"range": range}):
         try: print(f(np.ones(5)))
         except NameError as e: print(e)
 `), ["3.0", "3.0", "name 'len' is not defined", "name 'len' is not defined"]);
+});
+
+// (test/redefined.py: under `if`, `else`, `try`, `for`, `while`, `with`, `match`, in a function and a class, under a second
+// decorator, in one cell, in a module loaded again, each after another function of that name on that line was compiled)
+test("a function defined again on the line of an earlier one runs its own code, called directly and from compiled code", async () => {
+  const file = join(__dirname, "..", "..", "test", "redefined.py");
+  const run = (args: string[]) => new Promise<string[][]>((done, fail) => execFile(process.execPath, [CLI, ...args], { encoding: "utf8" },
+    (e, out, err) => e ? fail(new Error(err || e.message)) : done(out.trim().split("\n").map(l => l.split("|")))));
+  const modes = ["off", "marked", "unmarked"];
+  const runs = await Promise.all([[], ["--sage"]].flatMap(sage => modes.map(m => run([...sage, file, m]))));
+  const answers = (r: string[][]) => r.map(l => l.slice(0, -1).join("|"));
+  const want = answers(runs[0]);
+  assert.equal(want.length, 35);
+  // (the numbers go up from case to case, and every call of a case gives the one number)
+  assert.ok(want.includes("if|2.0") && want.includes("else|3.0") && want.includes("three in one cell|27.0"), want.join("\n"));
+  for (const r of runs) assert.deepEqual(answers(r), want);
+  const plain = (r: string[][]) => r.filter(l => l.at(-1) !== "True").map(l => l[0]);
+  assert.equal(plain(runs[0]).length, want.length);
+  // what is left to the interpreter: functions that are not a script's own, and one whose source is not under its name
+  const left = ["in a function", "global in a function", "in a class", "a second decorator inside", "functools.wraps", "renamed"];
+  for (const r of [runs[1], runs[4]]) assert.deepEqual(plain(r), left);
+  for (const r of [runs[2], runs[5]]) assert.ok(!plain(r).some(n => ["if", "else", "try", "for", "a module loaded again"].includes(n)), plain(r).join(", "));
 });

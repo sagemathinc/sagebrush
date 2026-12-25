@@ -279,3 +279,22 @@ test("random programs: compiled and interpreted agree", async () => {
   }));
   assert.ok(compiled > 50, `${compiled} signatures compiled`);
 });
+
+test("a function defined again in a later cell, on the same line: calls and a caller compiled before run the new one", async () => {
+  // (each marked function keeps the tree it was made from, and a compiled caller its callee: nothing is looked up by line)
+  const f = (n: number) => `function s = f(a) %#jit\n  s = 0;\n  for k = 1:numel(a)\n    s = s + ${n};\n  end\nend\n`;
+  const g = "function y = g(a) %#jit\n  y = 0;\n  for i = 1:1\n    y = f(a);\n  end\nend\n";
+  const cells = [f(1) + g, f(2), f(3) + g, f(4).replace(" %#jit", ""), "if true\nend\n" + f(5), f(6) + g];
+  const script = `const { notebookSession } = require(${JSON.stringify(join(__dirname, "..", "src", "notebook-session.js"))});
+(async () => {
+  let id = 0, out = "";
+  const s = notebookSession(m => { if (m.stream || m.error) out += m.text ?? JSON.stringify(m); }, { captureStreams: true }); await s.ready;
+  for (const code of ["a = ones(1, 1500);", ...${JSON.stringify(cells)}.flatMap(c => [c, "fprintf('%d ', [f(a) f(a) g(a) g(a)] / 1500);"])]) await s.handle({ id: ++id, code, matlab: true });
+  process.stdout.write(out, () => process.exit(0));
+})();`;
+  for (const mode of ["1", "0"]) {
+    const r = spawnSync(process.execPath, ["-e", script], { encoding: "utf8", env: { ...process.env, SAGEBRUSH_MATLAB_JIT: mode, SAGEBRUSH_JIT_REPORT: "1" } });
+    assert.equal(r.stdout.trim(), "1 1 1 1 2 2 2 2 3 3 3 3 4 4 4 4 5 5 5 5 6 6 6 6", r.stderr);
+    if (mode === "1") assert.match(r.stderr, /^g: [1-9]\d* compiled calls/m);
+  }
+});
