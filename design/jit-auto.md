@@ -1,17 +1,19 @@
 # Compiling hot Python functions without a marker
 
-*Status: a proposal with measurements, Dec 24 2026. A first version exists on a branch, behind a switch that is off (`SAGEBRUSH_AUTO_JIT=1`); the numbers below are measured with it unless a table says otherwise. None of it is on master. (The exact mode of section 5 is part of the open pull requests for marked functions; nobody gets it without asking.) Turning the switch on is William's decision. Until then `design/jit.md` §3.5 holds: only what is marked is compiled. That section left the question open to one thing: "the answer DEPENDS on the cost". This note measures the cost.*
+*Status, Dec 25 2026: on master, behind a switch that is off for everyone (`SAGEBRUSH_AUTO_JIT=1`, or `_njit.auto(True)` in a session). Turning it on is William's decision. Until then `design/jit.md` §3.5 holds: only what is marked is compiled. That section left the question open to one thing: "the answer DEPENDS on the cost". This note measures the cost. The numbers of the summary and of section 2 are of Dec 25; those that say so are older.*
 
 ## In plain words
 
 Today a loop over an array usually runs 10 to 80 times faster if you write `@njit` above the function. Most people will never write it. The proposal: Sagebrush notices such a function by itself, compiles it, and gives exactly the result it would have given anyway.
 
-- **It works well for one kind of code:** functions with loops over NumPy arrays and numbers. Of 58 functions of that kind, with nothing marked, 51 were compiled, and 38 ran at least 10 times faster. No result differed.
+- **It works well for one kind of code:** functions with loops over NumPy arrays and numbers. Of 63 functions of that kind, with nothing marked, 55 were compiled, and 37 ran at least 10 times faster (the median of the 55 is 17 times). No result differed.
 - **It does nothing for ordinary Python:** programs built from lists, dicts, strings and objects. In 17 standard benchmark files with 381 functions it compiles none.
-- **Programs that never get compiled pay nothing we can measure:** the start of a program takes the same time and memory within 1 ms, and the 21 benchmark timings are the same on average (each within 3%).
+- **Other programs pay little, once.** An empty program starts as fast as before. In 21 benchmark timings of ordinary Python the speed after warming up is the same (each within about 3%). When a function with a hot loop is called with arrays and numbers only, the compiler is made ready to look at it, also if it then can't compile it. That makes one call about 12 ms longer, once in a process: it showed in one of the 21 (`scimark_fft`).
 - **Recommendation:** keep it behind a switch that is off, for functions with a loop whose arguments are arrays and numbers. In parallel, make floats with a whole value (`1.0`, `2.0`) cheap inside loops. That helps ordinary Python, which this does not.
 
 ## 1. What it would catch
+
+(Counted on Dec 24, with 58 numeric functions. With today's 63, 55 are compiled without a mark.)
 
 Two different questions, counted separately: what compiles if a person *marks* it, and what is compiled *without* a mark. The second needs the source filter of section 3 as well.
 
@@ -36,14 +38,20 @@ Measured on a 16-CPU Linux machine, Node 24.
 
 | | switch off | switch on |
 | --- | ---: | ---: |
-| an empty program | 222.9 ms, 79.6 MB | 223.5 ms, 79.5 MB |
+| an empty program | 594.8 ms | 594.9 ms |
 | a program with 66 functions that all pass the filter | 272.0 ms, 95.3 MB | 272.7 ms, 95.3 MB |
-| the 21 benchmark timings, average speed | 1 | 1.003 |
-| — the slowest and the fastest of them | | 0.971, 1.027 |
+| the 21 benchmark timings after warming up, average speed | 1 | 1.007 |
+| — the slowest and the fastest of them | | 0.991, 1.032 |
+| their first calls, average speed (20 of them; one takes 0.2 ms) | 1 | 0.995 |
+| — the only one clearly later: `scimark_fft` | 302 ms | 314 ms |
+
+(The first row is the bundled command line program, the median of 40 starts each. With the separate files of a development build it is about 225 ms, and the memory was the same within 0.1 MB on Dec 24, as was the second row.)
+
+**The first calls.** A hot function first has its arguments looked at. Text, a list, a dict, a function or an object of the person's own class is never an argument of a compiled function, and the call goes on in the interpreter without the compiler. Only when every argument might do is the compiler made ready, which takes about 12 ms, once in a process. (Before this look was added, `hexiom` and `raytrace` paid that too: `hexiom`'s first call took 40 ms, not 28.) In the browser such a program does not fetch the compiler at all.
 
 The library's own modules are never looked at. A user pays only for their own functions, about 2 µs each for the filter (measured with a prototype of it on NumPy's 1,548 functions: 3.3 ms). Single timings vary by about 3% from run to run, so the third line means: no cost that can be seen.
 
-**The compiler itself** (244 kB of JavaScript) is loaded when the first function is hot, not before. In the browser it is a separate file, fetched then.
+**The compiler itself** (244 kB of JavaScript) is needed when the first function is hot and called with arrays and numbers, not before. In the browser it is a separate file, fetched then. On a computer it is part of the program.
 
 ### Functions that are tried
 
@@ -99,17 +107,17 @@ A call can only be undone if *every* store was recorded. Marked functions skip t
 
 | program | calls | off, ms | on, ms | checks | largest overrun of a call, ms | that call with the switch off, ms | calls more than 1.5 times as slow |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| a gain of 25 times, the same call again and again | 1000 | 1799.3 | 90.0 | 11 | 0.089 | 2.807 | 0 |
-| no gain (integers past 2**53) | 400 | 244.8 | 251.8 | 0 | 1.819 | 1.122 | 14 |
-| small gain (1.0 to 1.5 times) | 600 | 25.4 | 24.2 | 7 | 2.191 | 0.363 | 2 |
-| a search: most calls end at once, one in 50 reads everything | 300 | 1046.1 | 33.0 | 7 | 1.734 | 0.109 | 6 |
-| stores into a large array, short work for each | 200 | 2046.7 | 1049.9 | 1 | 2.864 | 8.976 | 0 |
-| raises near the end, every time | 100 | 204.3 | 212.4 | 0 | 2.814 | 2.915 | 2 |
-| a warning near the end, every time | 100 | 138.7 | 146.7 | 0 | 2.528 | 2.156 | 7 |
-| many argument types, each compiled | 300 | 867.1 | 264.9 | 8 | 1.035 | 1.466 | 5 |
-| never compiled: lists | 3000 | 4.5 | 4.8 | 0 | 0.027 | 0.074 | 12 |
+| a gain of 25 times, the same call again and again | 1000 | 965.5 | 44.1 | 9 | 0.306 | 1.359 | 0 |
+| no gain (integers past 2**53) | 400 | 138.6 | 141.8 | 0 | 1.112 | 0.605 | 1 |
+| small gain (1.0 to 1.5 times) | 600 | 17.6 | 15.8 | 4 | 1.164 | 0.223 | 5 |
+| a search: most calls end at once, one in 50 reads everything | 300 | 517.5 | 20.5 | 6 | 1.047 | 0.084 | 6 |
+| stores into a large array, short work for each | 200 | 999.9 | 637.7 | 1 | 2.415 | 5.010 | 0 |
+| raises near the end, every time | 100 | 117.3 | 121.0 | 0 | 1.512 | 1.622 | 1 |
+| a warning near the end, every time | 100 | 74.0 | 76.3 | 0 | 1.400 | 1.170 | 1 |
+| many argument types, each compiled | 300 | 563.6 | 166.9 | 5 | 0.656 | 0.422 | 3 |
+| never compiled: lists | 3000 | 2.8 | 3.4 | 0 | 0.015 | 0.049 | 3 |
 
-(For each call the shortest of twelve runs. The machine was busy with other work, so the overruns are rather too large.) Five things cost time: loading the compiler (about 20 ms, once in a process, not counted here), compiling (a few milliseconds for each combination of argument types), a checked call (the interpreter's time, the compiled time and the undoing), a call that is undone (the compiled time until then, on top of the interpreter's; after eight such calls in a row only one in 2, 4, up to 1024 is tried), and the look in front of a function that never compiles (0.1 µs a call until it is left alone). The largest overrun of one call here was 3 ms. The programs that gain nothing, or never keep a compiled result, took up to 6% longer in all over their first 100 to 400 calls. The more often such a function is called, the less it is: the costs come at the start. A checked call can take twice as long as before only where compiled code gains nothing; for a gain of 25 times it is 4% more than before.
+(For each call the shortest of twelve runs, on a machine with nothing else to do.) Five things cost time: loading the compiler (about 20 ms, once in a process, not counted here), compiling (a few milliseconds for each combination of argument types), a checked call (the interpreter's time, the compiled time and the undoing), a call that is undone (the compiled time until then, on top of the interpreter's; after eight such calls in a row only one in 2, 4, up to 1024 is tried), and the look in front of a function that never compiles (0.1 µs a call until it is left alone). The largest overrun of one call here was 3 ms. The programs that gain nothing, or never keep a compiled result, took 2 to 3% longer in all over their first 100 to 400 calls; the one of tiny calls on lists took 0.6 ms longer over 3,000 calls (3.4 ms, not 2.8). The more often such a function is called, the less it is: the costs come at the start. A checked call can take twice as long as before only where compiled code gains nothing; for a gain of 25 times it is 4% more than before.
 
 A check cannot find an error in calls that are not checked. It limits how long an error stays unseen. It also relies on the undoing: if a compiled call stored something and did not record it, the interpreter would run on the changed array, and the comparison could miss it. That part is protected only by the tests before release. The checks before release remain the main protection.
 
@@ -129,13 +137,13 @@ How much it could give in ordinary programs, from a count of these objects: 2.0 
 
 ## 7. Steps
 
-1. The filter, the counter and the trigger, behind `SAGEBRUSH_AUTO_JIT=1`. Off by default. *(On the branch.)*
-2. The check now and then, with a test that puts a wrong result into the compiled code on purpose and sees it caught, reported and switched off. *(On the branch.)*
-3. The generated programs run through this path too. *(On the branch.)*
-4. The benchmark table of this note as a test: nothing slower beyond the noise. *(On the branch: `bench/njit/auto_speed.py`, run by `test/njit-coverage.test.ts`. The 63 functions and six of ordinary Python that never compile, each with the switch off and on, in turn in one process, so that a busy machine slows both; what looks more than 15% slower is measured up to six times longer, and four times over, before the test fails.)*
-5. The browser. *(On the branch: `web/test-jit-auto.mjs` runs the worker in Chromium with the switch off and on, puts a wrong result into the compiled code, and looks for the report in the browser's storage and in every message and request.)*
+1. The filter, the counter and the trigger, behind `SAGEBRUSH_AUTO_JIT=1`. Off by default. *(Done.)*
+2. The check now and then, with a test that puts a wrong result into the compiled code on purpose and sees it caught, reported and switched off. *(Done.)*
+3. The generated programs run through this path too. *(Done.)*
+4. The benchmark table of this note as a test: nothing slower beyond the noise. *(Done: `bench/njit/auto_speed.py`, run by `test/njit-coverage.test.ts`. The 63 functions and six of ordinary Python that never compile, each with the switch off and on, in turn in one process, so that a busy machine slows both; what looks more than 15% slower is measured up to six times longer, and four times over, before the test fails.)*
+5. The browser. *(Done: `web/test-jit-auto.mjs` runs the worker in Chromium with the switch off and on, sees that the compiler is not fetched for functions of lists and objects, puts a wrong result into the compiled code, and looks for the report in the browser's storage and in every message and request.)*
 6. Not built: nothing compiled while a trace or profile function is set (section 4); a page that shows the reports kept in the browser; a setting for a person to turn it on or off in a notebook.
-7. The numbers again, and William's decision.
+7. The numbers again *(this version of the note)*, and William's decision.
 
 Independent of these: whole floats in local variables (section 6).
 
@@ -147,4 +155,4 @@ Independent of these: whole floats in local variables (section 6).
 
 ## How this was measured
 
-Sagebrush with float32 and int32 (`bench/njit`, pull request #23616) and the branch with the switch, Node 24.21.0, n2-standard-16. Numeric functions: each called for 0.35 s in one process with the switch off and one with it on, the shortest call compared, the results compared by `repr`. They carry no decorator there. Ordinary programs: four processes each, the order of on and off alternating, the shortest time. Start times: the median of 15 processes. At most five programs at the same time on 16 CPUs. The table "Functions that are tried" and the count with every function hooked are from the earlier prototype, at `d48f28a54`.
+Master of Dec 25 (`7b77a588`), Node 24, 16 CPUs. Numeric functions and the table of worst cases: `bench/njit/auto_speed.py` and `auto_cost.py`, alone on the machine. The 21 timings: `bench/pyperformance`, the best of six runs with the switch off and six with it on, in turn, at most four at a time; for the first calls the medians of five runs each (`hexiom` and `raytrace` ten), at most six at a time. The rest is of Dec 24: Numeric functions: each called for 0.35 s in one process with the switch off and one with it on, the shortest call compared, the results compared by `repr`. They carry no decorator there. Ordinary programs: four processes each, the order of on and off alternating, the shortest time. Start times: the median of 15 processes. At most five programs at the same time on 16 CPUs. The table "Functions that are tried" and the count with every function hooked are from the earlier prototype, at `d48f28a54`.

@@ -28,6 +28,18 @@ export const tuning = { hot: HOT, check: CHECK };
 let compiler: () => typeof Jit | null = () => null;
 export const setCompiler = (f: typeof compiler) => { compiler = f; };
 
+/** The names of the classes written in Python whose objects a compiled function takes: NumPy's numbers, and Sage's
+ *  rationals (as ints, when they are whole). */
+const TAKEN = /(^|\.)(bool_?|int32|int64|float32|float64|Rational)$/;
+/** Surely no argument of a compiled function (rt.ts's typeOf decides the rest): text, a function, a list, a dict, an
+ *  object of the person's own class. Told without the compiler, which a program of only such calls then never loads. */
+export function never(x: any): boolean {
+  if (typeof x !== "object" || x === null) return typeof x === "string" || typeof x === "function" || x === undefined;
+  if (Array.isArray(x)) return !(x as any).$t;
+  if (x instanceof Obj.PyDict) return true;
+  return !(x instanceof NDArray) && (Obj.typeOf(x) as any)?.$heap === true && !TAKEN.test(Obj.typeName(x));
+}
+
 export class Hot {
   on = true;
   readonly d: Dispatcher;
@@ -55,9 +67,13 @@ export class Hot {
       this.start = performance.now();
       return true;
     }
+    const { d } = this, before = d.deopts, at = args.findIndex(never);
+    if (at >= 0) {
+      if (d.unfit.size < 4) d.unfit.add(`${d.py.$sig?.args[at] ?? "an argument"} is of type ${Obj.typeName(args[at])}, which is not supported`);
+      return this.miss();
+    }
     const jit = compiler();
     if (jit === null) return null;
-    const { d } = this, before = d.deopts;
     const t0 = performance.now(), check = tuning.check === Infinity ? Infinity : this.saved * tuning.check, kept: { held: Held | null } = { held: null };
     const r = jit.tryCall(d, args, make => {
       const t = performance.now() - t0;
@@ -76,7 +92,10 @@ export class Hot {
       return true;
     }
     if (d.deopts !== before) { this.on = false; return true; }
-    if (++this.misses >= MISSES && ![...d.specs.values()].some(s => s.code)) this.on = false;
+    return this.miss();
+  }
+  private miss(): null {
+    if (++this.misses >= MISSES && ![...this.d.specs.values()].some(s => s.code)) this.on = false;
     return null;
   }
   leave() {

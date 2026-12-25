@@ -2,6 +2,7 @@
 // Functions compiled without a marker, in the browser's worker, with the switch on (design/jit-auto.md; it is off for
 // everyone, and here only `_njit.auto(True)` in the cells turns it on), in headless Chromium against the built worker:
 //   - off, nothing is watched, and the compiler is not fetched;
+//   - on, a hot function called with lists or objects does not fetch it either;
 //   - on, a hot function is compiled, with the interpreter's result, stores and errors;
 //   - a wrong result, put into the compiled code on purpose, is found by a check: Python's is returned, the function
 //     stays with Python, a line says so, and the report is kept in this browser's storage and nowhere else: no message
@@ -147,6 +148,16 @@ out = np.zeros(1501)
 r = [secret_total(a, out) for k in range(3000)]
 print(r[-1], out[3], len(set(r[-100:])))
 `;
+const LISTS = `
+import re
+class P: pass
+def lists(a, n):
+    s = 0
+    for k in range(n): s += k
+    return s
+for k in range(6): lists([1], 200000); lists(P(), 200000)
+print(sorted(re.findall(r"a is of type \\w+, which is not supported", _njit.report())))
+`;
 const COMPILER = /mod-jit\.pre\./;
 
 try {
@@ -161,10 +172,13 @@ try {
 
   await start("on");
   await run("on", "import _njit; _njit.auto(True)");
+  r = await run("on", LISTS);
+  check(r.stdout === "['a is of type P, which is not supported', 'a is of type list, which is not supported']\n" && r.stderr === "", "on: a hot function of lists and objects is reported", r);
+  check(!(await asked("on")).some((x) => COMPILER.test(x)), "on: the compiler is not fetched for that");
   r = await run("on", FUNCTIONS + USE);
   check(r.stdout === WANT && r.stderr === "" && r.error === null, "on: the same results, stores and error", r);
-  r = await run("on", "print(_njit.stats(secret_total)[0] > 0, _njit.stats(root)[0] > 0, _njit.report().count('(not marked)'))");
-  check(r.stdout === "True True 2\n", "on: the functions run compiled", r);
+  r = await run("on", "print(_njit.stats(secret_total)[0] > 0, _njit.stats(root)[0] > 0, _njit.report().count('(not marked): 0'), _njit.report().count('(not marked)'))");
+  check(r.stdout === "True True 1 3\n", "on: the functions run compiled", r);
   check((await asked("on")).filter((x) => COMPILER.test(x)).length === 1, "on: the compiler is fetched once");
   r = await run("on", MANY);
   check(r.stdout === "1126500.5 8.0 1\n" && r.stderr === "", "on: 3,000 calls, some of them checked", r);
