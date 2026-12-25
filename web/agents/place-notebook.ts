@@ -51,8 +51,10 @@ export type PlaceNotebook = {
   stopKernel(): void;
   /** Some of the person's edits aren't in the file (typed, refused, or asked about): leaving the page asks first. */
   unsaved(): boolean;
-  /** …and all that isn't is what cells that run on its host write: they go on without this page, so nothing is asked. */
+  /** …and all that isn't is what cells wrote: nothing is asked. */
   onlyRuns(): boolean;
+  /** …of cells that run on its host, still: they go on without this page, and it comes again from there. */
+  comesAgain(): boolean;
   /** the version of the file its edits came from; null: not known, or the file as it is now can't be shown */
   baseSha(): string | null;
   keepMine(): Promise<void>;
@@ -60,6 +62,8 @@ export type PlaceNotebook = {
   download(): DownloadFile | null;
 };
 
+/** How long its place is gone before a notebook takes no typing and says so. */
+const AWAY_MS = 4000;
 /** The notebook at `path` of `loc`, mounted into `box`. `state()`: the LocationDoc's state changed (the page paints its
  *  bar from doc.state()). `address`: its canonical address (File ▸ Copy address). */
 export function mountPlaceNotebook(o: {
@@ -104,8 +108,17 @@ export function mountPlaceNotebook(o: {
   let warned = false, locked = false;
   const lock = () => {
     const on = !loc.writable() || !doc.holds();
-    if (comp && !closing && on !== locked) comp.setReadOnly?.((locked = on));
+    if (!comp || closing || on === locked) return;
+    comp.setReadOnly?.((locked = on));
+    if (away() || doc.state().kind === "clean") chrome.saved(kept());
   };
+  // (its place gone for now, or connected: said where "Saved" is, as the notebook takes no typing meanwhile)
+  const away = () => !loc.writable() && loc.status() !== "online";
+  const kept = () => (loc.writable() ? `Saved in ${loc.label}` : away() ? `Read only while ${loc.label} is away` : "Read only");
+  // (gone for some seconds, not only a moment: known before anything is typed)
+  let gone = 0, offWay = () => {};
+  const way = () => { clearTimeout(gone); if (loc.writable()) lock(); else gone = window.setTimeout(lock, AWAY_MS); };
+  const follow = () => { offWay(); offWay = loc.onChange(way); };
   // (edited since it was last shown or saved, as far as is known without writing the whole notebook out at each key)
   let dirty = false;
   // (a save the component was told didn't go; written since by the document itself (Try again, Keep mine, its place back):
@@ -237,7 +250,8 @@ export function mountPlaceNotebook(o: {
     if (st.kind === "conflict") chrome.saved("Not saved");
     else if (st.kind === "saving") chrome.saved("Saving…");
     else if (st.kind === "failed") chrome.saved(`Not saved: ${st.why}`);
-    else if (st.kind === "clean") chrome.saved(loc.writable() ? `Saved in ${loc.label}` : "Read only");
+    else if (st.kind === "clean") chrome.saved(kept());
+    else if (comp && st.kind === "away" && away()) chrome.saved(kept());
     if (comp && st.kind === "gone" && st.why === NOT_TEXT) { warned = true; chrome.warn(`${name}: ${st.why} now in ${loc.label}.`); }
     else if (warned && st.kind === "clean" && !doc.unshown()) { warned = false; chrome.unwarn(); }
     lock();
@@ -472,17 +486,18 @@ export function mountPlaceNotebook(o: {
     shownText = now();
     fileText = good = text;
     chrome.wire();
-    chrome.saved(loc.writable() ? `Saved in ${loc.label}` : "Read only");
+    chrome.saved(kept());
     // (what the document said while there was no notebook to say it of; one that's being closed takes no typing)
     said();
+    follow(); way();
     if (closing) comp.setReadOnly?.(true);
     // ("Saving…" from the first keystroke; a flush that finds nothing changed saves nothing and says nothing: then it's
     //  back to what it said)
     let back = 0, changedSince = false;
-    comp.on("dirty", () => { if (closing) return; o.touched?.(); queueMicrotask(() => { if (alive && comp && !dirty && now() !== shownText) { dirty = true; o.edited?.(true); } }); if (["clean", "saving", "failed"].includes(doc.state().kind)) chrome.saved("Saving…"); changedSince = false; clearTimeout(back); back = window.setTimeout(() => { if (!alive || closing || changedSince || now() !== shownText) return; dirty = false; o.edited?.(false); if (doc.state().kind === "clean") chrome.saved(`Saved in ${loc.label}`); }, 1500); });
+    comp.on("dirty", () => { if (closing) return; o.touched?.(); queueMicrotask(() => { if (alive && comp && !dirty && now() !== shownText) { dirty = true; o.edited?.(true); } }); if (["clean", "saving", "failed"].includes(doc.state().kind) && !away()) chrome.saved("Saving…"); changedSince = false; clearTimeout(back); back = window.setTimeout(() => { if (!alive || closing || changedSince || now() !== shownText) return; dirty = false; o.edited?.(false); if (doc.state().kind === "clean") chrome.saved(`Saved in ${loc.label}`); }, 1500); });
     comp.on("change", (dd: any, base: any) => { changedSince = true; if (now() !== shownText) { dirty = true; o.edited?.(true); } chrome.record(dd, base); });
     chrome.startHistory();
-    comp.on("saved", (t: unknown) => { if (typeof t === "string" && t.startsWith("not saved")) chrome.saved(`Not saved: ${t.replace(/^not saved:?\s*/, "")}`); });
+    comp.on("saved", (t: unknown) => { if (!away() && typeof t === "string" && t.startsWith("not saved")) chrome.saved(`Not saved: ${t.replace(/^not saved:?\s*/, "")}`); });
     if (host) comp.on("running", (on: boolean) => {
       if (!on) setTimeout(saveRan);
     });
@@ -514,6 +529,7 @@ export function mountPlaceNotebook(o: {
     watch.disconnect();
     chrome.dispose();
     doc.dispose();
+    offWay(); clearTimeout(gone);
     try { made?.detach?.(); } catch {}
     // (closed whole: a Stop on its way to a cell would else start another interpreter, for nobody)
     try { kernel?.close("\nThis notebook was closed.\n"); } catch {}
@@ -522,6 +538,16 @@ export function mountPlaceNotebook(o: {
   };
   // (runs its host goes on with from before this page, whose cell isn't here)
   const left = () => (kernel?.worker instanceof HostKernelWorker ? kernel.worker.unshown : 0);
+  /** Whether the notebook is as in its file but for what cells wrote: those cells, or null for any. */
+  const sameBut = (on: Set<string> | null) => {
+    const but = (t: string) => {
+      const d = JSON.parse(t);
+      if (!on) { const { seed: _s, ...sb } = d.metadata?.sagebrush ?? {}; d.metadata = { ...d.metadata, sagebrush: sb }; }
+      for (const c of d.cells ?? []) if (!on || on.has(c.id)) { delete c.outputs; delete c.execution_count; const { ms: _m, hostOutputs: _h, failed: _f, ...sb } = c.metadata?.sagebrush ?? {}; c.metadata = { ...c.metadata, sagebrush: sb }; }
+      return JSON.stringify(d);
+    };
+    try { return but(now()) === but(shownText); } catch { return false; }
+  };
   const me: PlaceNotebook = {
     ready,
     doc,
@@ -552,6 +578,7 @@ export function mountPlaceNotebook(o: {
     dispose,
     connect(l) {
       loc = l;
+      follow();
       void doc.connect(l).then(() => { if (alive) lock(); });
     },
     // (one with a kernel stays as it is, its cells running on: what they write is saved once it's known where)
@@ -587,11 +614,15 @@ export function mountPlaceNotebook(o: {
     // (while it closes too: until the close has written or copied it, the edit is only here)
     unsaved: () => alive && (doc.unsaved() || doc.state().kind === "conflict" || doc.state().kind === "failed" || dirty),
     onlyRuns: () => {
+      if (!alive || closing || !comp || !shownText || !["clean", "saving"].includes(doc.state().kind)) return false;
+      // (a cell that runs goes on only on its host; what one wrote is sent as the page goes, and it can be run again)
+      if (comp.cells().some((c: any) => c.el.matches(".running, .queued")) && !(onHost && kernel?.worker instanceof HostKernelWorker && !kernel.worker.dead)) return false;
+      return sameBut(null);
+    },
+    comesAgain: () => {
       if (!alive || closing || !onHost || !comp || !shownText || !(kernel?.worker instanceof HostKernelWorker) || kernel.worker.dead || !["clean", "saving"].includes(doc.state().kind)) return false;
-      const on = new Set(comp.cells().filter((c: any) => c.el.matches(".running, .queued")).map((c: any) => c.id));
-      if (!on.size) return false;
-      const but = (t: string) => { const d = JSON.parse(t); for (const c of d.cells ?? []) if (on.has(c.id)) { delete c.outputs; delete c.execution_count; const { ms: _m, hostOutputs: _h, failed: _f, ...sb } = c.metadata?.sagebrush ?? {}; c.metadata = { ...c.metadata, sagebrush: sb }; } return JSON.stringify(d); };
-      try { return but(now()) === but(shownText); } catch { return false; }
+      const on = new Set<string>(comp.cells().filter((c: any) => c.el.matches(".running, .queued")).map((c: any) => c.id));
+      return on.size > 0 && sameBut(on);
     },
     // (Keep mine: the person's notebook written over the version there now; then saved as usual)
     keepMine: async () => {

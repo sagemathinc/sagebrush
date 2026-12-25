@@ -520,7 +520,7 @@ export function notebookChrome(o: {
   return {
     top,
     warning: warnEl,
-    saved: (t) => { saved.textContent = t; },
+    saved: (t) => { saved.textContent = saved.title = t; },
     warn,
     unwarn: () => { warnEl.hidden = true; },
     mode: () => showMode(o.comp()?.mode ?? "python"),
