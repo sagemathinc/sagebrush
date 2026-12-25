@@ -2,13 +2,18 @@
 // 0.1.1 into a host folder; run it under a stand-in service (restart on exit, SB_HOST_SERVICE=1, as the units and the
 // Docker entrypoint do); publish 0.1.2 with a signed manifest; `sagebrush-host upgrade --check` downloads it, `upgrade
 // --now` restarts into it and the new version marks itself healthy; `rollback` goes back to 0.1.1. Then install,
-// uninstall and pair as a person runs them, over a host already running too, systemd's part played by stand-ins.
+// uninstall and pair as a person runs them, over a host already running too, systemd's part played by stand-ins; and the
+// release channel: one build for both, dev's files published in stable as they are, followed by the hosts whose
+// install said stable.
 //   bun host/test/test-release-e2e.mjs
 // ci: checks.1 order=70 runner=bun
 import { generateKeyPairSync, createHash } from "node:crypto";
 import { appendFileSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildHost } from "../build.ts";
+import { installScript } from "../release/install-sh.ts";
+import { unsignedManifest } from "../release/manifest.ts";
+import { PLATFORMS, exeName } from "../release/publish.mjs";
 import { FORMAT, exeOf, linkVersion, layout, platformKey, readFailed, readNote, readPending, signManifest, switchTo, writePending } from "../src/release/upgrade.ts";
 import { adminCall } from "../src/release/ask.ts";
 import { serviceOwner, unitPath } from "../src/release/service.ts";
@@ -390,15 +395,67 @@ esac`);
   // (a new release folder, the same version: used without a restart)
   let hits = 0;
   const folder = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch() { hits++; return new Response("no", { status: 404 }); } });
-  const pidU = (await st()).pid;
+  let pidU = (await st()).pid;
   r = await inst(v1, ["install", "--update-url", `http://127.0.0.1:${folder.port}/new/`]);
   await inst(H, ["upgrade", "--check"]);
   ok(r.code === 0 && /Already running/.test(r.out) && /from its next check on/.test(r.out) && hits > 0 && (await st()).pid === pidU, "another --update-url: the running host checks there from then on, with no restart", { out: r.out, hits });
   folder.stop(true);
 
+  // (the release channel. dev publishes 0.1.2; stable has the same files, with a manifest of its own)
+  {
+    const at = {}, asked = [], put = (channel, d) => { for (const n of readdirSync(d)) at[`${channel}/${n}`] = readFileSync(join(d, n)); at[`${channel}/manifest.sig`] = Buffer.from(signManifest(at[`${channel}/manifest.json`], privateKey) + "\n"); at[`${channel}/install.sh.sig`] = Buffer.from(signManifest(at[`${channel}/install.sh`], privateKey) + "\n"); };
+    const web = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch(req) { const n = new URL(req.url).pathname.slice(1); asked.push(n); return n in at ? new Response(at[n]) : new Response("no", { status: 404 }); } });
+    const W = `http://127.0.0.1:${web.port}`, d1 = join(home, "rel-dev"), d2 = join(home, "rel-stable");
+    mkdirSync(d1);
+    const files = Object.fromEntries(PLATFORMS.map((p) => [p, join(d1, exeName("0.1.2", p))]));
+    for (const p of PLATFORMS) if (p === platformKey()) copyFileSync(v2, files[p]); else writeFileSync(files[p], `${p}'s\n`);
+    writeFileSync(join(d1, "install.sh"), installScript(keys));
+    writeFileSync(join(d1, "manifest.json"), JSON.stringify(unsignedManifest({ version: "0.1.2", channel: "dev", validDays: 45, files })) + "\n");
+    put("dev", d1);
+    mkdirSync(d2);
+    for (const n of readdirSync(d1)) copyFileSync(join(d1, n), join(d2, n));
+    writeFileSync(join(d2, "manifest.json"), JSON.stringify(unsignedManifest({ version: "0.1.2", channel: "stable", validDays: 45, files })) + "\n");
+    put("stable", d2);
+    const conf = (d = D) => { const c = JSON.parse(readFileSync(join(d, "config.json"), "utf8")).data; return [c.channel, c.update_url?.replace(W, "")].join(); };
+    const kept = () => { try { return JSON.parse(readFileSync(join(D, "versions", "0.1.2", "manifest.json"), "utf8")).channel; } catch { return null; } };
+    const look = async () => { await inst(H, ["upgrade", "--check"]); return st(); };
+
+    await inst(v1, ["install", "--update-url", `${W}/dev`]);
+    let s = await look();
+    ok(conf() === ",/dev" && s.ready === "0.1.2" && kept() === "dev", "a host whose install named no channel follows dev", { conf: conf(), s });
+    r = await inst(v1, ["install", "--update-url", `${W}/stable`]);
+    s = await look();
+    ok(conf() === ",/stable" && /stable channel, not this host's dev/.test(s.status), "…and refuses stable's releases, whatever folder it looks in", s);
+    r = await inst(v1, ["install", "--update-url", `${W}/stable`, "--channel", "stable"]);
+    ok(r.code === 0 && /Already running/.test(r.out) && /follows the stable channel from now on \(it was dev\)/.test(r.out) && conf() === "stable,/stable" && (await st()).pid === pidU, "installed again for stable: it follows stable, with no restart", r.out);
+    asked.length = 0;
+    s = await look();
+    ok(s.ready === "0.1.2" && kept() === "stable" && asked.includes(`stable/${exeName("0.1.2", platformKey())}`) && readFileSync(exeOf(D, "0.1.2")).equals(readFileSync(v2)), "…at its next check: dev's download dropped, stable's taken, the very program dev has", { s, asked });
+    r = await inst(v1, ["install", "--update-url", `${W}/dev`]);
+    s = await look();
+    ok(conf() === "stable,/dev" && /dev channel, not this host's stable \(to change it, run the dev channel's install line\)/.test(s.status), "a host on stable refuses dev's releases, and says how to change", s);
+    kid.kill("SIGKILL");
+    await until(async () => { const x = await st(); return x && x.pid !== s.pid; }, 15000, 100);
+    s = await look();
+    ok(conf() === "stable,/dev" && /not this host's stable/.test(s.status), "…started again too: its channel is its install's, not its program's", s);
+    // (install.sh itself, stable's: a new host)
+    const D3 = join(h, "second");
+    writeFileSync(join(home, "stable-install.sh"), at["stable/install.sh"]);
+    r = await exec("sh", [join(home, "stable-install.sh"), `${W}/stable`, "--no-start", "--dir", D3, "--name", "second"], { HOME: h, PATH });
+    ok(r.code === 0 && /signature OK/.test(r.out) && conf(D3) === "stable,/stable" && linkVersion(layout(D3).current) === "0.1.2", "stable's own install.sh: a host that follows stable", { out: r.out, conf: existsSync(join(D3, "config.json")) && conf(D3) });
+    rmSync(unitPath("second", h), { force: true });
+    // (back to dev, with nothing downloaded, as the rest of this suite begins)
+    delete at["dev/manifest.json"];
+    r = await inst(v1, ["install", "--update-url", `${W}/dev`, "--channel", "dev"]);
+    s = await look();
+    ok(conf() === "dev,/dev" && !s.ready && kept() === null, "back to dev: what was downloaded from stable is dropped", s);
+    web.stop(true);
+  }
+  pidU = (await st()).pid;
+
   // (what can't work is found before anything is touched)
   const F0 = files(), C0 = () => calls().split("\n").filter((l) => /restart|reload/.test(l)).length, c0 = C0(), busyPort = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
-  const tries = [["a port another program has", ["--port", String(busyPort.port)], /is taken/], ["a port 0", ["--port", "0"], /1 to 65535/], ["a relay that's no relay", ["--relay", "https://r.example"], /--relay/], ["a relay address the host can't use", ["--relay", "wss://r.example/relay?x=1"], /--relay .*no query/], ["a site with a path", ["--site", "https://one.example/course"], /--site: the site's address with nothing after/], ["a work folder it can't make", ["--work", "/proc/none/x"], /can't work in/], ["a work folder that's a file", ["--work", agent], /can't work in/], ["an origin with a path", ["--origin", "https://a.example/x"], /--origin/], ["a site that's no address", ["--site", "sage.example.edu"], /--site/], ["a line break in an option", ["--name-host", "a\nb"], /line break/], ["a wait that's no number", ["--wait", "soon"], /--wait/]];
+  const tries = [["a channel that isn't one", ["--channel", "beta"], /--channel: dev or stable/], ["a port another program has", ["--port", String(busyPort.port)], /is taken/], ["a port 0", ["--port", "0"], /1 to 65535/], ["a relay that's no relay", ["--relay", "https://r.example"], /--relay/], ["a relay address the host can't use", ["--relay", "wss://r.example/relay?x=1"], /--relay .*no query/], ["a site with a path", ["--site", "https://one.example/course"], /--site: the site's address with nothing after/], ["a work folder it can't make", ["--work", "/proc/none/x"], /can't work in/], ["a work folder that's a file", ["--work", agent], /can't work in/], ["an origin with a path", ["--origin", "https://a.example/x"], /--origin/], ["a site that's no address", ["--site", "sage.example.edu"], /--site/], ["a line break in an option", ["--name-host", "a\nb"], /line break/], ["a wait that's no number", ["--wait", "soon"], /--wait/]];
   const eacces = (() => { try { Bun.listen({ hostname: "127.0.0.1", port: 1, socket: { data() {} } }).stop(true); return false; } catch (e) { return e.code === "EACCES"; } })();
   if (eacces) tries.push(["a port this user can't have", ["--port", "1"], /isn't this user's/]);
   for (const [what, opts, why] of tries) {
@@ -420,6 +477,9 @@ esac`);
   const F1 = files(), pidD = s.pid;
   r = await inst(v1, ["install"]);
   ok(r.code !== 0 && /older than the 0\.1\.2/.test(r.out) && /--allow-downgrade/.test(r.out) && files() === F1 && (await st()).pid === pidD, "an older version: refused, nothing touched, and it says how to go back anyway", r.out);
+
+  r = await inst(v1, ["install", "--channel", "stable"]);
+  ok(r.code !== 0 && /older than the 0\.1\.2/.test(r.out) && /still follows the dev channel/.test(r.out) && /once stable has 0\.1\.2 or newer/.test(r.out) && files() === F1 && (await st()).pid === pidD, "…nor for another channel whose version is older: the host stays on its own channel, and it says what to wait for", r.out);
 
   // (installing during a turn)
   const cl = back.client, chat = (await cl.call("chat.create", { agent: "claude", title: "t" })).result?.conversation?.id;

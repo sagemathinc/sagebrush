@@ -9,7 +9,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { join } from "node:path";
 import { startAdmin } from "../src/release/admin.ts";
 import { adminCall, checkDone, checkStatus, makePrivateFolder, oldHost, socketFolders } from "../src/release/ask.ts";
-import { PRODUCTION, PROTOTYPE_KEY, builtInChannel, builtInKeys } from "../src/release/key.ts";
+import { PRODUCTION, PROTOTYPE_KEY, builtInKeys } from "../src/release/key.ts";
 import { startFailed, trialWaits } from "../src/release/upgrade.ts";
 import {
   Drain, FORMAT, KEYS_FORMAT, MAX_ATTEMPTS, acceptStatement, acceptedKeys, savedStatement, verifyKeyStatement, RESTART_CODE, Updater, compareVersions, downloadVerified, exeOf, installedVersions, isInstalled, layout,
@@ -38,7 +38,7 @@ ok(compareVersions("0.1.0-dev", "0.1.0") < 0 && compareVersions("0.1.1", "0.1.0-
 ok(Number.isNaN(compareVersions("0.1", "0.1.0")) && Number.isNaN(compareVersions("v0.1.0", "0.1.0")), "something that isn't a version compares as NaN");
 ok(platformKey("linux", "x64") === "linux-x64" && platformKey("win32", "x64") === "windows-x64" && platformKey("darwin", "arm64") === "darwin-arm64", "platform keys");
 const bk = builtInKeys();
-ok(bk.active === PRODUCTION.active && bk.recovery === PRODUCTION.recovery && builtInChannel() === "dev", "a source run has the production keys and the dev channel");
+ok(bk.active === PRODUCTION.active && bk.recovery === PRODUCTION.recovery, "a source run has the production keys");
 ok(bk.active !== PROTOTYPE_KEY && bk.recovery !== PROTOTYPE_KEY, "the prototype's key is never a built-in key");
 const installSh = readFileSync(new URL("../install.sh", import.meta.url), "utf8");
 ok(installSh.includes('\nACTIVE_KEY=""\n') && installSh.includes('\nRECOVERY_KEY=""\n') && !installSh.includes(PROTOTYPE_KEY), "the repository's install.sh has no keys (a release fills in the production ones)");
@@ -218,6 +218,24 @@ const CV = join(tempHome("sbchan-"), "h");
 st = await new Updater({ dir: CV, version: "0.1.2", url: () => base, keys: { active: K.raw, recovery: R.raw }, channel: "dev" }).check();
 ur = new Updater({ dir: CV, version: "0.1.2", url: () => base, keys: { active: K.raw, recovery: R.raw }, channel: "stable" });
 ok(ur.ready === undefined && !existsSync(join(CV, "versions", "0.1.3")), "a version kept for another channel isn't ready for this one");
+{
+  // (the channel read again at each check, as an install changes it under a running host)
+  let channel = "dev";
+  const d = join(tempHome("sbchan-"), "h"), there = () => existsSync(join(d, "versions", "0.1.3"));
+  const u = new Updater({ dir: d, version: "0.1.2", url: () => base, keys: { active: K.raw, recovery: R.raw }, channel: () => channel });
+  await u.check();
+  ok(u.ready === "0.1.3" && u.releasable("0.1.3"), "(a dev release downloaded)");
+  // (a config that can't be read: no channel, which is never taken for dev, and nothing is thrown away for it)
+  channel = null;
+  st = await u.check();
+  ok(/^error .*can't be read/.test(st.status) && !st.ready && !u.releasable("0.1.3") && there(), "no channel known: nothing is ready or looked for, and what was downloaded stays", st);
+  channel = "dev";
+  ok((await u.check()).ready === "0.1.3", "…and is ready again once it is known");
+  channel = "stable";
+  ok(!u.releasable("0.1.3"), "the host switched to stable: the dev release can't be installed any more");
+  st = await u.check();
+  ok(/dev channel, not this host's stable/.test(st.status) && !st.ready && !there(), "…and is gone at the next check, which refuses the dev folder's manifest", st);
+}
 const NV = join(tempHome("sbnos-"), "h");
 mkdirSync(join(NV, "versions", "0.1.3"), { recursive: true }); writeFileSync(exeOf(NV, "0.1.3"), exe3, { mode: 0o755 });
 ok(new Updater({ dir: NV, version: "0.1.2", url: () => base, keys: { active: K.raw, recovery: R.raw }, channel: "dev" }).ready === undefined, "a version without its kept manifest isn't ready");
