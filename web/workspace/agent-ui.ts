@@ -640,7 +640,12 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
     const kept = (await ws.agentGrants().catch(() => null)) as Record<string, Kept> | null;
     if (!kept || fenced(gen)) return null;
     for (const [id, k] of Object.entries(kept)) {
-      if (!k?.grant || !k.session || (k.grant.expires !== null && !(Date.now() < k.grant.expires))) { await ws.putAgentGrant(id, null).catch(() => {}); if (fenced(gen)) return null; continue; }
+      if (!k?.grant || !k.session || (k.grant.expires !== null && !(Date.now() < k.grant.expires))) {
+        // (it can't be removed, the workspace being closed: no other is asked for from here either)
+        try { await ws.putAgentGrant(id, null); } catch { return null; }
+        if (fenced(gen)) return null;
+        continue;
+      }
       const deadline = Date.now() + BUSY_FOR_MS;
       for (;;) {
         let p: AgentPairing | null = null;
@@ -675,6 +680,9 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
           }
           // (the old page's connection not yet seen closed: asked again, briefly, while this attempt still owns the page)
           const tried = p;
+          // (connected, and what was given couldn't be kept, the workspace being closed: let go, so no agent stays
+          //  connected to a page that doesn't show it; its remembered grant stays)
+          if (tried && tried.state !== "closed") { released.add(tried); tried.drop(PAGE_LEFT); return null; }
           if (tried && busy(tried) && (await again(deadline, () => pairing === tried && !fenced(gen)))) continue;
           if ((tried && pairing !== tried) || fenced(gen)) return null;
           /* (the server restarted, or the agent is gone: a new code is needed; the grant stays until it expires or is revoked) */
