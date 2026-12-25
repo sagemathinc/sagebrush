@@ -602,7 +602,7 @@ class Renderer {
   }
   // (a label: the current target, and the current label name, \nameref's: the last section's or caption's title)
   // (natbib's \citetalias{k}: each key's alias, a group after it, typeset; the last one's index)
-  aliases(nodes, i, ctx) { const n = nodes[i]; n.html = []; while (n.html.length < n.as && nodes[i + 1]?.t === "g") n.html.push(this.inline(nodes[++i].kids, ctx)); return i; }
+  aliases(nodes, i, ctx) { const n = nodes[i]; n.html = []; while (n.html.length < n.as && nodes[i + 1]?.t === "g") { const k = ++i; n.html.push(this.captured(() => this.inline(nodes[k].kids, ctx))); } return i; }
   label(key) { if (!this.labels.has(key)) { this.labels.set(key, Object.assign({ name: this.labelName ?? "" }, this.target)); this.labelKeys.push(key); } }
   refPh(n) { n.names = this.nm; this.refs.push(n); return "\u0001R" + (this.refs.length - 1) + "\u0002"; }
   journal(name, flow, st) {

@@ -25,7 +25,7 @@ const items = (s) => { const out = [""]; let d = 0; for (const m of s.matchAll(/
 const NAMED = new Set(["citealt", "citealp", "onlinecite"]), REV = new Set(["onlinecite", "textcite"]), TEXT = new Set(["citet", "citealt", "textcite"]);
 // (\Citet and the rest: the author's first letter a capital, "De la Cruz et al. (2001)", only in author-year citations, as
 //  pdflatex sets them)
-const capital = (on, h) => (on ? h.replace(/^['\u2018\u2019]?\p{Ll}/u, (c) => c.toUpperCase()) : h);
+const capital = (on, h) => (on ? h.replace(/^[^\p{L}<&]*\p{Ll}/u, (c) => c.toUpperCase()) : h);
 // (the title's fields: set where \maketitle prints them, in its order)
 const FIELDS = ["title", "subtitle", "author", "institute", "date"], ELS = [...FIELDS, "address", "affiliation"];   // (elsarticle prints the addresses after the authors)
 
@@ -160,7 +160,7 @@ class Natbib {
   }
   // (a citation's entries, in the order given, or the bibliography's with sort)
   natFound(r) {
-    const found = r.key.split(",").map((k) => k.trim()).filter(Boolean).map((k) => ({ k, b: this.bib.get(k) }));
+    const found = r.key.split(",").map((k) => k.trim()).filter(Boolean).map((k, n) => ({ k, n, b: this.bib.get(k) }));
     if (this.nat.sort) found.sort((x, y) => (x.b ? x.b.num : Infinity) - (y.b ? y.b.num : Infinity) || 0);
     return found;
   }
@@ -242,10 +242,10 @@ class Natbib {
     // (\defcitealias's texts, "(alias?)" for a key without one: \citetalias's one as \citeauthor's, \citepalias's as
     //  \citep's, raised under super)
     if (r.as) {
-      const { sup, ay, sep, supSep } = this.nat, E = (s) => this.natPunct(s, plain), as = new Map(r.key.split(",").map((k) => k.trim()).filter(Boolean).map((k, n) => [k, r.html?.[n] ?? ""]));
+      const { sup, ay, sep, supSep } = this.nat, E = (s) => this.natPunct(s, plain);
       // (a citation inside an alias, resolved in its place)
       const inner = (h) => h.replace(/\u0001R(\d+)\u0002/g, (_, k) => this.resolveRef(this.refs[k], false));
-      const ts = this.natFound(r).map(({ k, b }) => { const h = inner(as.get(k)); return !b ? this.citeMiss(k, plain) : plain ? htmlPlain(h) : /<a\b/.test(h) ? h : '<a href="#' + b.id + '">' + h + "</a>"; }).join(E(sup ? supSep : sep));
+      const ts = this.natFound(r).map(({ k, n, b }) => { if (!b) return this.citeMiss(k, plain); const [t, ks] = r.html?.[n] ?? ["", []], h = inner(t); for (const x of ks) this.sageSeen(x); return plain ? htmlPlain(h) : /<a\b/.test(h) ? h : '<a href="#' + b.id + '">' + h + "</a>"; }).join(E(!sup ? sep : r.cmd === "citetalias" ? spaced(supSep) : supSep));
       if (r.cmd === "citetalias") return ts + (ay ? this.postNote(r, plain) : "");
       const [bo, bc] = [...(sup ? this.nat.supBr : this.nat.br)].map(E), t = (bo ?? "") + (sup ? "" : this.preNote(r, plain)) + ts + (sup ? "" : this.postNote(r, plain)) + (bc ?? "");
       if (!sup) return t;
