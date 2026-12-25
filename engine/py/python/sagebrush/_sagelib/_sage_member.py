@@ -210,6 +210,10 @@ def polynomial_member(R, x, B=None):
         return True
     if _apart(R, x):
         return False
+    if type(x).__name__ == "QuotientRingElement":
+        # (a constant of QQ[x,y]/I is in QQ[x], not in QQ[t], as in Sage)
+        return x._f.is_constant() and not _names(R).isdisjoint(_names(x._f.parent())) and (
+            not x._f or not _is_a(_one(B), _POLYNOMIALS + _FRACTIONS)) and polynomial_member(R, x._f, B)
     if hasattr(R, "_symbolic") and hasattr(R, "_inner"):
         return _tower_member(R, x, B)
     if _is_a(x, _TOWER):
@@ -397,6 +401,8 @@ def fraction_member(F, x):
         return False
     if parent_of(x) is F:
         return True
+    if type(x).__name__ == "QuotientRingElement":
+        return False  # (Q(3) of Q = QQ[x,y]/I is in QQ[x,y], not in its field of fractions, as in Sage)
     p = _characteristic(x)
     q = _ring_characteristic(R)
     if _apart(F, x) or p and not _prime(p) and (not q or p % q):
@@ -493,6 +499,8 @@ def series_member(R, x):
     if type(x) is int:
         return True
     if x is None or isinstance(x, (str, bytes, list, tuple, dict)):
+        return False
+    if type(x).__name__ == "QuotientRingElement":
         return False
     if _is_a(x, _SERIES):
         if x._R is R or x._R._name == name:

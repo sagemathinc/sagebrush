@@ -1117,6 +1117,10 @@ class PolynomialInexact:
             # (by the constant's exact value, as Sage)
             c = self.list()
             return len(c) <= 1 and qq.equals_inexact(other, c[0] if c else 0.0)
+        if _parents._is_a(other, _parents._NUMBER_FIELD):
+            # (a constant, by the element's embedding: CC['x'](i) == i)
+            c = self.list()
+            return len(c) <= 1 and bool(other == c[0] if c else other == 0)
         try:
             p = self._operands(other, False)
         except TypeError:

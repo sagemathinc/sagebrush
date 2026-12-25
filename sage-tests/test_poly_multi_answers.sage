@@ -101,8 +101,8 @@ T('at 8', lambda: R(3)(M, identity_matrix(QQ, 3)))
 T('at 9', lambda: (B.0(2, M), B.1(M, 2) == 2, (x*y + 2)(M, 1/2) == 1/2*M + 2, GF(5)['x,y'](7)(identity_matrix(GF(5), 2), 1) == 2))
 T('at 10', lambda: (R(3)(M, RDF(1)).base_ring(), R(3)(I2, RR(1)).base_ring(), S(c)(M, 1).base_ring() is K))
 
-# CDF(sqrt(2)) in Sage is not the double nearest to it.
-T('eq 7', lambda: (CDF(2).sqrt() == S(c), S(1/2) == CDF(1/2), CDF(1/2) == S(1/2), CDF(1/3) == R(1/3), CDF(2) == Frac(R)(2), CDF(2) == AA['x,y'](2), c == RR['x,y'](RR(2).sqrt()), K(2) == RR['x,y'](2)))
+# CDF(sqrt(2)) in Sage is not the double nearest to it (nor is RR(c) for c = sqrt(2), so the row for RR takes sqrt(3)).
+T('eq 7', lambda: (CDF(2).sqrt() == S(c), S(1/2) == CDF(1/2), CDF(1/2) == S(1/2), CDF(1/3) == R(1/3), CDF(2) == Frac(R)(2), CDF(2) == AA['x,y'](2), QuadraticField(3).gen() == RR['x,y'](RR(3).sqrt()), K(2) == RR['x,y'](2)))
 T('eq 9', lambda: [z == w for z in (B(3), Frac(B)(3), U(3), Frac(U)(3), h, Frac(B)(1/s)) for w in (CDF(3), CDF(0), K(3), c)])
 T('eq 10', lambda: [w == z for z in (B(3), Frac(B)(3), U(3), Frac(U)(3), Frac(E)(3), h, Frac(B)(1/s)) for w in (CDF(3), CDF(0), K(3), c)])
 T('eq 8', lambda: (RIF(2) == QQ['t'](2), RIF(2) != QQ['t'](2), QQ['t'](2) != RIF(2)))
@@ -152,3 +152,17 @@ for g in ([x6, y6], [x6^2, y6^2], [2*x6, 3*y6], [R6(1)]): T('Z6 nb', lambda: [er
 # constants of a quotient ring, and of a ramified extension of the p-adic integers
 P3 = QQ['x,y']; Q3 = P3.quotient(P3.ideal(P3.gen(0)^2)); T('in 6', lambda: [Q3(c) in K for c in (3, 1/2, P3.gen(0), P3.gen(0)^2) for K in (ZZ, QQ, RR, AA, GF(5))])
 W = Zp(5, 10).extension(ZZ['t'].gen()^2 - 5, names='w'); T('in 7', lambda: [c in W for c in (1, 1/2, W.gen(), 0.5, RR(1), 1/5)])
+T('in 8', lambda: [Q3(c) in K for c in (0, 3, 1/2) for K in (QQ['t'], QQ['x'], QQ['x,y'], Frac(P3), LaurentSeriesRing(QQ, 't'), PowerSeriesRing(QQ, 't'))] + [Q3(3) in QQ['s']['x,y']])
+T('in 9', lambda: [c in W for c in (QQ['x,y'](2), ZZ['x,y'](2), QQ['x,y'](0), Frac(QQ['x'])(2), Frac(QQ['x,y'])(2), QQ['s']['x'](2), QQ['s']['x'](0), QQ['x'](2), Q3(3))])
+# an element of a number field and a constant polynomial with inexact coefficients, on both sides of == and !=
+def sides(e, f): return (e == f, f == e, e != f, f != e)
+Ki = QuadraticField(-1, 'i'); K2 = QuadraticField(2, 'a'); K3 = NumberField(QQ['z']([-2, 0, 0, 1]), 'c', embedding=RR(1.26)); K0 = NumberField(QQ['z']([-2, 0, 1]), 'd')
+for K, Bs in ((Ki, (CC, CDF, ComplexField(100))), (K2, (RR, RDF, RealField(100), CC)), (K3, (RR, RDF, CC)), (K0, (RR, CC))):
+    g = K.gen()
+    for B in Bs:
+        for v in ('x', 'x,y'):
+            R = B[v]
+            for e in (g, g/3, g + 1, K(2), K(1)/3)[3 if K is K0 else 0:]:
+                T(f'eq {v} {e} {B}', lambda: (sides(e, R(e)), sides(e, R(2)), sides(e, R(e) + R.gen(0))))
+        T(f'eq F {g} {B}', lambda: sides(g, Frac(B['x,y'])(g)))
+f = CC['x,y'](Ki.gen()); T('eq CC', lambda: (Ki.gen() == f, f == Ki.gen(), Ki.gen() == CC(Ki.gen()), Ki.gen() == Frac(CC['x,y'])(Ki.gen()), Ki.gen() == CC['x,y'](CC(0, 1.0000001))))

@@ -2160,15 +2160,13 @@ class NumberFieldElement(_RationalValue):
             return NotImplemented
         if _is_container(other) or _is_nf_polynomial(other):
             return NotImplemented  # let the larger parent compare scalars
+        if type(other).__name__ == "PolynomialInexact" or type(other).__name__ == "Polynomial_ff" and _nf_embedded(self._K) and type(other.base_ring()).__name__ == "_AlgebraicField":
+            return NotImplemented  # (CC['x'] and QQbar['x'] compare their constants)
         if _is_unit(other):
             return NotImplemented
         if _is_quotient_element(other):
             return NotImplemented  # compare in the extension, or in the quotient ring
         if _is_mpolynomial(other):
-            # (no irrational element is one of the floating-point numbers, as in Sage)
-            from _sage_rpoly import is_inexact_field
-            if not self._is_rational() and is_inexact_field((other._num if type(other).__name__ == "MFraction" else other).parent().base_ring()):
-                return False
             # (a constant polynomial, or a quotient that is one, is its constant)
             if hasattr(other, "numerator") and hasattr(other, "_den"):
                 if not other._den.is_one():
