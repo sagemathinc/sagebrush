@@ -1628,7 +1628,7 @@ class Renderer {
   citedIn(nodes) { nodes.forEach((n, i) => { if (n.t === "R") this.cited(n); else if (this.csName(n) === "nocite") this.cited(null, this.str(this.arg(nodes, i)[0])); else if (n.kids) this.citedIn(n.kids); }); }
   // (a contents list's entry: level, and its citations, the short title's if there is one, but for REVTeX's sections, always listed by the long one)
   listed(list, level, n, ctx) {
-    if (/^revtex4/.test(this.cls) && n.cmd !== "part" && SEC_LEVEL[n.cmd] < 4) n = { ...n, short: null };
+    if (/^revtex4/.test(this.cls) && SEC_LEVEL[n.cmd] > 0) n = { ...n, short: null };
     const m = new Map(), was = this.citeTo ?? [this.cites.seq], h = this.citing(n.short != null ? was : [...was, m], () => this.inline(n.kids, ctx));
     if (n.short) this.citing([m], () => { for (const c of n.short.matchAll(/\\(?:no)?cite[a-z]*\*?\s*(?:\[[^\]]*\]\s*){0,2}\{([^{}]*)\}/gi)) this.cited(null, c[1]); });
     if (m.size) list.push([level, m]);
@@ -1637,8 +1637,8 @@ class Renderer {
   // (tocdepth as the class sets it, unless the document does: LaTeX's lists of figures and tables go by it too)
   tocDepth() { return this.tocdepth ?? tocDepthOf(this.cls); }
   // (the least tocdepth a heading is listed at, or, for no heading, a caption: in the AMS classes and acmart a \paragraph
-  //  with the \subsubsections; at any: memoir's captions, llncs's parts and chapters, mnras's and IEEEtran's parts and sections, REVTeX's to \subsubsection)
-  listLevel(h) { const c = this.cls, a = /^(ams|acmart)/.test(c), l = SEC_LEVEL[h]; return l === undefined ? (c === "memoir" ? -Infinity : a || /^tufte/.test(c) ? 0 : 1) : l < (/^revtex4/.test(c) ? 4 : /^(mnras|IEEEtran)$/.test(c) ? 2 : c === "llncs" ? 1 : -1) ? -Infinity : a ? Math.min(l, 3) : l; }
+  //  with the \subsubsections; at any: memoir's captions, llncs's parts and chapters, mnras's and IEEEtran's parts and sections, REVTeX's to \subsubsection, its deeper ones never)
+  listLevel(h) { const c = this.cls, a = /^(ams|acmart)/.test(c), l = SEC_LEVEL[h]; return l === undefined ? (c === "memoir" ? -Infinity : a || /^tufte/.test(c) ? 0 : 1) : /^revtex4/.test(c) ? (l < 4 ? -Infinity : Infinity) : l < (/^(mnras|IEEEtran)$/.test(c) ? 2 : c === "llncs" ? 1 : -1) ? -Infinity : a ? Math.min(l, 3) : l; }
   // (such lists' citations go here, those at most `depth` deep: with the title's, before the keys cited after)
   citeHere(list, depth = this.tocDepth()) { const q = this.cites.seq; q.set("\n" + q.size, [list, depth]); }
   // (the keys in the order LaTeX's last run writes them, and where \nocite{*} comes among them, as BibTeX adds the .bib's

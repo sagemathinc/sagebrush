@@ -1691,7 +1691,7 @@ check("selftest-latex-desktop-rows", deskRows.length === 4 && deskRows.every((r,
 // (\numexpr where a number is read, each value as pdfLaTeX prints it: e-TeX's rounding, x*y/z whole, its end, 0 past TeX's numbers)
 {
   const nx = [["7/2", 4], ["-7/2", -4], ["7/-2", -4], ["5/3*2", 4], ["2*3/4", 2], ["100000*100000/50000", 200000], ["100000*100000", 0], ["1+(100000*100000)", 0], ["1/0", 0], ["1/0+5", 0], ["100000*100000*0+5", 0], ["2147483647+1", 0], ["-2147483647", -2147483647],
-    [" ( 1 + 2 ) * 3 - 4", 5], ["10-2-3", 5], ["2+3*4", 14], ["\\value{q}*2", -14], ["-\\value{q}", 7], ["1+\\numexpr2*3\\relax*2", 13], ["`A+\"F", 80], ["((2))", 2]];
+    [" ( 1 + 2 ) * 3 - 4", 5], ["10-2-3", 5], ["5-2+3", 6], ["-2147483647-1", 0], ["2+3*4", 14], ["\\value{q}*2", -14], ["-\\value{q}", 7], ["1+\\numexpr2*3\\relax*2", 13], ["`A+\"F", 80], ["((2))", 2]];
   const out = (b) => new Engine().update("\\documentclass{article}\\newcounter{q}\\newcounter{x}\\setcounter{q}{-7}\\begin{document}" + b + "\\end{document}", { cold: true }), txt = (r) => r.chunks.join("").replace(/<[^>]+>/g, "").trim();
   const got = nx.map(([e]) => txt(out("\\setcounter{x}{\\numexpr" + e + "\\relax}\\arabic{x}")));
   check("numexpr", nx.every(([, v], k) => got[k] === String(v)), got);
@@ -1715,6 +1715,7 @@ check("selftest-latex-desktop-rows", deskRows.length === 4 && deskRows.every((r,
     ["in-math", "$x_{\\number\\numexpr1/0\\relax}$", null, over],
   ]) { const r = out(b); check("numexpr-" + id, (want === null || txt(r).replace(/\s+/g, " ") === want) && said(r) === err, [txt(r).slice(0, 200), r.problems.slice(0, 5)]); }
   const bare = out("a \\numexpr b"); check("numexpr-where-no-number-is-read", bare.problems.some((x) => x.kind === "command" && x.name === "numexpr"), bare.problems);
+  const pe = new Engine().update("\\documentclass{article}\\begingroup\\begin{center}\\end{quote}\\endgroup\\begin{document}x\\end{document}", { cold: true }).problems.filter((x) => x.kind === "envend"); check("envend-not-said-in-preamble", pe.length === 0, pe);
   const pre = new Engine().update("\\documentclass{article}\\newcounter{x}\\setcounter{x}{\\numexpr1/0\\relax}\\begin{document}\\arabic{x}\\end{document}", { cold: true });
   check("numexpr-in-preamble", txt(pre) === "0" && said(pre) === over, [txt(pre), pre.problems]);
 }
@@ -3538,6 +3539,8 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       ["revtex-short-title-any-depth", "revtex4-1", "\\setcounter{tocdepth}{-2}", "\\tableofcontents A \\cite{a}\\subsubsection[Short \\cite{b}]{Long \\cite{c}} X\n\\bibliographystyle{unsrt}", "c,a"],
       ["revtex-short-title-plain-long", "revtex4", "\\setcounter{tocdepth}{-2}", "\\tableofcontents A \\cite{a}\\section[Short \\cite{b}]{Long} X\n\\bibliographystyle{unsrt}", "a"],
       ["revtex-part-short-title", "revtex4-2", "\\setcounter{tocdepth}{-2}", "\\tableofcontents A \\cite{a}\\part[Short \\cite{b}]{Long \\cite{c}} X\n\\bibliographystyle{unsrt}", "b,a,c"],
+      ["revtex-paragraph-short-title", "revtex4-2", "\\setcounter{tocdepth}{4}", "\\tableofcontents A \\cite{a}\\paragraph[Short \\cite{b}]{Long \\cite{c}} X\n\\bibliographystyle{unsrt}", "a,c"],
+      ["revtex-paragraph-by-hand", "revtex4-1", "\\setcounter{tocdepth}{5}", "\\tableofcontents A \\cite{a}\\addcontentsline{toc}{paragraph}{P \\cite{b}}\\addcontentsline{toc}{subparagraph}{Q \\cite{c}}\n\\bibliographystyle{unsrt}", "a"],
       ["revtex-paragraph-not-listed", "revtex4-2", "", "\\setcounter{tocdepth}{2}\\tableofcontents A \\cite{a}\\addcontentsline{toc}{subsubsection}{C \\cite{c}}\\addcontentsline{toc}{paragraph}{S \\cite{b}}\n\\bibliographystyle{unsrt}", "c,a"],
       ["no-stepped-depth", "article", "", "\\tableofcontents A \\cite{a}\\addcontentsline{toc}{paragraph}{L \\cite{c}}\n\\bibliographystyle{unsrt}", "a"],
       ["llncs-part", "llncs", "", "\\tableofcontents A \\cite{a} \\part[S \\cite{d}]{L \\cite{c}} B \\cite{b}\n\\bibliographystyle{unsrt}", "d,a,c,b"],
