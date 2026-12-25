@@ -401,11 +401,11 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
       else if (setup === "unavailable") line(`Sync is ${NOT_HERE}.`, "storage#sync");
       else if (setup === "withheld") sec.append(h("p", { className: "note", textContent: DOWNGRADED }));
       else if (setup === "elsewhere") {
-        if (startedOver()) sec.append(h("p", { textContent: STARTED_OVER }), h("p", { className: "note", textContent: MAY_BE_BACK }));
+        sayOver(sec);
         line(elsewhere, "storage#sync");
       }
       else {
-        if (startedOver()) sec.append(h("p", { textContent: STARTED_OVER }), h("p", { className: "note", textContent: MAY_BE_BACK }));
+        sayOver(sec);
         sec.append(btn("Turn on sync…", () => void (setup === "none" ? setUpOnce() : enableOnce())));
         line(setup === "here" && on ? elsewhere : SYNC_LINE, "storage#sync");
       }
@@ -521,6 +521,12 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
   }
   /** Whether sync is off here because what was synced as it was is cleared (SyncOwner), until it is turned on again. */
   const startedOver = () => owner.view().s.message === STARTED_OVER;
+  // (what may be back is said wherever a browser that synced before joins again, also one that had sync off)
+  const rejoins = () => owner.view().s.rejoins === true;
+  const sayOver = (to: HTMLElement) => {
+    if (startedOver()) to.append(h("p", { textContent: STARTED_OVER }));
+    if (rejoins()) to.append(h("p", { className: "note", textContent: MAY_BE_BACK }));
+  };
   /** What turning sync on uploads, in words. */
   async function uploadWords(st: Status): Promise<string> {
     const use = await host.usage(), supported = "limit_bytes" in st;
@@ -531,7 +537,7 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
     // "0 data files")
     const fetched = owner.view().s.used && use.files.count > 0 ? " (files fetched from your other devices included)" : "";
     const docs = await syncConfirmDocs(location.origin, f);
-    return `${use.files.count} data file${use.files.count === 1 ? "" : "s"} (${fmt(use.files.bytes)}) will be encrypted and uploaded${fetched}. ${docs}${startedOver() ? `\n${MAY_BE_BACK}` : ""}${lim}${warn}`;
+    return `${use.files.count} data file${use.files.count === 1 ? "" : "s"} (${fmt(use.files.bytes)}) will be encrypted and uploaded${fetched}. ${docs}${rejoins() ? `\n${MAY_BE_BACK}` : ""}${lim}${warn}`;
   }
   /** `expect`: the account the caller turns sync on for (the E2E section's setup); nothing is sent for any other */
   async function enableOnce(expect?: string) {
@@ -580,7 +586,7 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
       return poll.request();
     }
     let lease;
-    const again = startedOver();
+    const again = rejoins();
     try {
       lease = await switchToIf(w, `${bound}:${body.generation}:${w.device}`, mark);
     } catch (e) {

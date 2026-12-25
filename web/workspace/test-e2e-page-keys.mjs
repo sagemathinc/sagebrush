@@ -385,6 +385,9 @@ try {
       const k4 = await K.DeviceKeys.load(acct, async (m, p, b) => { if (fail && p.includes("/wrapper?")) { fail = false; return { status: 503, json: {} }; } return K.sameOrigin(m, p, b); });
       out.failed = await k4.epochKeys(n + 2);
       out.after = await soon(k4.epochKeys(n + 2));
+      // an older epoch's keyring that doesn't verify is refused, for good; one that couldn't be read, or a page in its place, isn't
+      const ring = async (alter) => { const k = await K.DeviceKeys.load(acct, async (m, p, b) => { const r = await K.sameOrigin(m, p, b); return p.includes("/keyring/") ? alter(r) : r; }); return [await k.epochKeys(n), k.refused(n), !!(await k.epochKeys(n + 2)), k.refused(n + 2)]; };
+      out.rings = [await ring((r) => ({ ...r, json: { ...r.json, keyring: r.json.keyring.slice(0, 20) + (r.json.keyring[20] === "A" ? "B" : "A") + r.json.keyring.slice(21) } })), await ring(() => ({ status: 503, json: {} })), await ring(() => ({ status: 200, json: {} }))];
       // a read that gets no answer is given up, its request ended, and holds up nobody after it
       const real = window.fetch, was5 = K.KEY_READ.ms;
       K.KEY_READ.ms = 300;
@@ -405,6 +408,7 @@ try {
     ok(o.five && o.wrappers === 1, "five asking at the same moment: all have their keys, from one read of the wrapper", r);
     ok(o.held3 && o.moved && o.was === true && o.then === true, "a wrapper on its way while another device's removal begins the next epoch: both epochs' keys are had", r);
     ok(o.failed === null && o.after === true, "a wrapper that couldn't be read: the next who asks has it", r);
+    ok(JSON.stringify(o.rings) === JSON.stringify([[null, true, true, false], [null, false, true, false], [null, false, true, false]]), "an older epoch's keyring that doesn't verify: refused, the current epoch's keys had; one that couldn't be read, or an answer without one: not refused", r);
     ok(o.silent === "TimeoutError" && o.ended === 1 && o.answered === true, "a wrapper's read that gets no answer: given up, its request ended, and the next who asks has it", r);
   }
 } catch (e) {

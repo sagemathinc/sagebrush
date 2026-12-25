@@ -22,6 +22,8 @@ export interface AccountEpochs {
   readonly account: string;
   chain(refresh?: boolean): Promise<{ readonly head: string; readonly currentEpoch: number }>;
   epochKeys(n: number): Promise<EpochKeys | null>;
+  /** whether what the server gave for epoch n's keys didn't verify: final, not asked for again */
+  refused?(n: number): boolean;
 }
 /** What makes and opens a document's key under an epoch's: the ones of the module that made the epoch's keys, as another
  * copy of it (the page has one beside the E2E chunk's) doesn't know them as made by deriveEpochKeys. */
@@ -44,6 +46,7 @@ export function docKeys(src: { epochs: AccountEpochs; declarations: DocDeclarati
       if (!(e instanceof TypeError) && !/^(Timeout|Abort|Network)Error$/.test((e as Error)?.name ?? "")) throw e;
       why = `: ${(e as Error).message}`;
     }
+    if (!k && epochs.refused?.(n)) throw new Error(`e2e: epoch ${n}'s keys don't verify`);
     if (!k) throw Object.assign(new Error(`e2e: this device doesn't hold epoch ${n}'s keys${why}`), { code: KEYS_UNREAD });
     return k;
   };

@@ -84,5 +84,19 @@ ok(Array.isArray(twice) && shape(twice) === "seq,seq" && twice[0].seq === twice[
 const over = await s.sealedOps(a, device, [await op(13, [], [], twice[0]?.env_sha256)]).then(() => null, (e) => e);
 ok(over?.code === "limit" && over.detail?.limit === "sealed_log", "the next one: the log is full");
 
+// an account's documents from before its key chain, as the cloud's server has them: those with stored changes, and those the
+// file list only names (head 0); one deleted for good is a deleted one; one of after is none of them
+{
+  const [LISTED, GONE, NEW] = [1, 2, 3].map((n) => `91a10000-0000-4000-8000-00000000000${n}`), p = new ReferenceServer(), id = "plain-listed";
+  const c = { state: "active", generation: 1, ops: [], devices: new Map(), blobs: new Map(), docs: new Map(), refs: new Map(), indexRefs: new Map(), sealed: 0, sockets: new Set() };
+  p.accounts.set(id, c);
+  const o = (seq, op, ref, path) => ({ seq, device, dseq: seq, t: 1, by: "person", op, path, kind: "notebook", ref });
+  c.ops.push(o(1, "create", LISTED, "/l.ipynb"), o(2, "create", GONE, "/g.ipynb"), o(3, "forget", GONE, "/g.ipynb"));
+  p.controls.setChain(id, { account, head, generation, signers: new Map() });
+  const says = (doc) => { try { p.notPlain(c, doc); return null; } catch (e) { return [e.code, e.detail?.reason, e.detail?.head]; } };
+  const got = [says(LISTED), says(GONE), says(NEW)];
+  ok(JSON.stringify(got) === JSON.stringify([["unknown_doc", "plain_doc", 0], ["unknown_doc", null, null], null]), "a notebook only listed before the key chain: refused as one from before, its head 0; one deleted for good: as a deleted one; a new one: not refused: " + JSON.stringify(got));
+}
+
 console.log(failures ? `${failures} of ${count} FAILED` : `all ${count} passed`);
 process.exit(failures ? 1 : 0);

@@ -33,7 +33,7 @@ import { PROTO, PROTO_KEY, OLD_SYNC_HOOK, OldSyncError, detectOldSync } from "./
 import type { Sealed } from "./sync-seal";
 import { RELEASE_OP, REFS, historyUnder, type RefPair } from "./sync-refs";
 import { DOC_KEY_OP } from "./sync-dockeys";
-import { adoptPrefix, trashedHere } from "./sync-adopt";
+import { MADE_FROM, adoptPrefix, trashedHere } from "./sync-adopt";
 import { noCopyFrom } from "./sync-nocopy";
 
 export const OUTBOX = {
@@ -254,7 +254,7 @@ export async function switchToIf(w: Workspace, ns: string, expect?: LifeMark): P
   await OLD_SYNC_HOOK.between?.();
   let noted: number | undefined;
   for (;;) {
-    const r = await inTx(w.ws, "meta", "readwrite", async (tx) => {
+    const r = await inTx(w.ws, ["meta", "ops", "pending"], "readwrite", async (tx) => {
       const meta = tx.objectStore("meta"), cur = (await req(meta.get(CURRENT))) as (Lease & { off?: boolean }) | undefined;
       // (step 5: the lifecycle the action saw, checked first in this transaction: a late enable writes nothing, not
       // even the ledger's queue)
@@ -325,10 +325,6 @@ async function notHere(tx: IDBTransaction, jr: JRec, jp: string): Promise<boolea
   if (!(await (await entriesOf(tx)).byIdent(jr.id))?.remote) return false;
   const pins = (await req(tx.objectStore("pins").getAll(IDBKeyRange.bound([jr.id, -Infinity], [jr.id, Infinity])))) as Pin[];
   return !pins.some((x) => x.owner?.ns === jp && x.sha256 === jr.sha256) && !(await pinOfCurrent(tx, jr.id, jr.sha256));
-}
-/** Whether data file `fid` had `sha256` here before what it is now: one of its older versions kept here. */
-async function hadVersion(tx: IDBTransaction, fid: string, sha256: string): Promise<boolean> {
-  return ((await req(tx.objectStore("versions").index("byFile").getAll(IDBKeyRange.bound([fid, -Infinity], [fid, Infinity])))) as { sha256?: string }[]).some((v) => v.sha256 === sha256);
 }
 // (the lease checked in `meta`'s transaction: a Fenced error, which aborts it, if it isn't the current one)
 async function fence(meta: IDBObjectStore, lease: Lease) {
@@ -989,9 +985,7 @@ export class Outbox {
             if (jr.kind === "file" && jr.sha256 && jr.sha256 !== (before ?? live).sha256 && jr.bases?.length !== 0 && !((jr.trashed || under !== undefined) && !jr.bases)) {
               // (one in Trash here whose bytes aren't known to be an edit isn't brought out for them; never its own bytes,
               // which a rebuild after an earlier one's drain names too: "the same again" isn't sent)
-              // (a first sync knows only which versions this browser has had of it: made after the server's, if that is one)
-              const after = live.sha256 && (jr.bases ? jr.bases.includes(live.sha256) : jp === adoptPrefix(this.ns) && (await hadVersion(tx, jr.id, live.sha256)));
-              const base = before?.sha256 ?? (after ? live.sha256 : jr.bases?.filter((b) => b !== jr.sha256).at(-1));
+              const base = before?.sha256 ?? (live.sha256 && jr.bases?.includes(live.sha256) ? live.sha256 : jr.bases?.filter((b) => b !== jr.sha256).at(-1));
               ops.push(mk("write", jr.trashed || under !== undefined ? live.path! : placed, { ...parent, ...content, ...(base ? { base } : {}) }));
             }
             // (after its write, which would bring it back out)
@@ -1102,6 +1096,7 @@ export class Outbox {
           // dropped with the journal; the journal's prefix to the cleanup list; the scanner goes on)
           meta.delete(JOURNAL(this.ns));
           meta.delete(posKey);
+          if (jp === adoptPrefix(this.ns)) meta.delete(MADE_FROM);
           const clean = ((await req(meta.get(`sync:${this.ns}:clean`))) as string[] | undefined) ?? [];
           meta.put([...clean, "j:" + jp], `sync:${this.ns}:clean`);
           more = false;
