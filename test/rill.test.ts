@@ -687,6 +687,29 @@ test("aggregate() with FUN = a name of R's own packages shadowed globally is ref
   }
 });
 
+// (R 4.5.3, asked for every name of the planned parts: a global function goes before those of utils, grDevices and
+// methods, but not before these; aggregate.py's _GLOBAL_FIRST has the names)
+test("aggregate() knows of each function of the parts whether R finds a global one of its name first", () => {
+  const own = ["head", "tail", "str", "modifyList", "count.fields", "palette", "xy.coords", "dev.new"];
+  const packages = new Map<string, Set<string>>();
+  for (const file of ["upstream.txt", "upstream-more.txt"]) {
+    for (const [, where, name] of readFileSync(join(ROOT, "catalog", "rill", file), "utf8").matchAll(/^(\w+)::(.+)$/gm)) {
+      packages.set(name, (packages.get(name) ?? new Set()).add(where));
+    }
+  }
+  const r = spawnSync("python3", ["-I", "-c", `import sys, json; sys.path.append(${JSON.stringify(join(ROOT, "lib"))})
+from _rill import aggregate, base, parts
+print(json.dumps([sorted(parts.FUNCTIONS), sorted(aggregate._GLOBAL_FIRST), [p for p in parts.PARTS if parts.PARTS[p].module]]))`], { encoding: "utf8" });
+  const [functions, globalFirst, loaded] = JSON.parse(r.stdout) as string[][];
+  assert.ok(functions.includes("eigen"), r.stderr);
+  assert.deepEqual(loaded, []);
+  for (const name of functions) {
+    const where = packages.get(name) ?? new Set();
+    if (["base", "stats", "graphics"].some((p) => where.has(p))) assert.ok(!globalFirst.includes(name), name);
+    else assert.ok(globalFirst.includes(name) || own.includes(name), `${name}: ask R which function aggregate(FUN = "${name}") finds`);
+  }
+});
+
 // (an operator given as FUN by name finds R's own through the default and formula methods, which R calls with the
 // group's values alone; one that needs another operand is refused, never a host error or a value, R 4.5.3 errors)
 test("aggregate() refuses an operator FUN that needs another operand", () => {
@@ -1668,6 +1691,7 @@ cases = {
   # (mean, matrix(), products, solve() and the others of lib/_rill/parts: what each DESIGN.md of rill-tests/basis/ derives;
   # test/rill-part-*.test.ts measures that their peaks stay within it.  mean(z) alone and diag(sp) copy nothing as large
   # as x and reserve nothing)
+  "mean(zc)": 50 * 64,
   "mean(z, trim = 0.1)": 50 * 64,
   "mean(z, trim = 0.5)": 50 * 64,
   # (data frames) data.frame: every column at n cells and the factors' codes; d[j, ]: the picked rows' positions,
