@@ -4,6 +4,7 @@
 // file too large to be shown (text, a PDF, a notebook, a board, LaTeX), how far it is, and Cancel; what was typed and isn't
 // saved, in the file's own Download; what a .zip is without, said.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-download.mjs
+import "../own-home.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, truncateSync, writeFileSync } from "node:fs";

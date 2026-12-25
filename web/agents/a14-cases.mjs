@@ -1496,7 +1496,7 @@ export async function runA14({ site, ok, want = () => true }) {
   // refusing the write), its only copy in the cached document: that document stays, the text in it byte for byte, and
   // says so for as long as it does; a reload by hand is asked about first, and past 10 min gives no grant back
   for (const [id, path, how] of [["A14-11p", "/kept.py", "conflict"], ["A14-11p.md", "/kept.md", "conflict"], ["A14-11p.full", "/full.py", "refused"]]) await run(id, async (B, A) => {
-    const T = 1_900_000_000_000, TEXT = "typed = 'é 漢 \\t'  \n\n\n# the only copy\t " + (path.endsWith(".md") ? "" : "\n"); // (a Markdown block left drops its last newline, as anywhere)
+    const T = 1_900_000_000_000, TEXT = "typed = 'é 漢 \\t'  \n\n\n# the only copy\t \n"; // (a Markdown block left drops its last newline: the pane puts the file's own back)
     const P = await B.tab({ clock: true, retry: true });
     let asked = 0, accept = false;
     B.handlers.add((m) => { if (m.sessionId === P.sessionId && m.method === "Page.javascriptDialogOpening") { asked++; void P.send("Page.handleJavaScriptDialog", { accept }); } });

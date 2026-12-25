@@ -1,14 +1,16 @@
 // The Agents page (web/agents/page.ts): the header's agent status, and its popover.
 import { stopLabel, stopTitle } from "../../workspace/agent-chat/composer";
 import { ATTACH_COPY } from "../attach";
-import { RUNNER, connBar, inert, otherTabLive } from "./connection";
+import { linuxAsked } from "./linux-may";
+import { RUNNER, connBar, goneHere, inert, otherTabLive } from "./connection";
 import { $, esc } from "./dom";
 import { firstPlaceholder, headerWaits } from "./first-paint";
 import { hooks } from "./hooks";
 import { hostsOffered } from "./hosts";
 import { chooseLinuxAgent } from "./linux";
+import { sayPlace } from "./say";
 import { agentName, current, live } from "./session";
-import { LINUX_PROTO, connectingTo, hostAgents, linuxClaude, linuxOf, pageAgent, pairing, placeholderTo, waitingFor, workspace } from "./state";
+import { LINUX_PROTO, connectingTo, hostAgents, linuxClaude, linuxFor, linuxOf, pageAgent, pairing, placeholderTo, waitingFor, workspace } from "./state";
 import { uiNext } from "./ui-flag";
 
 /** The header's agent line from text only (an agent's and a computer's names are text, never markup). */
@@ -25,19 +27,26 @@ function keptWhere() {
   return "Chats are kept in this browser only.";
 }
 
+/** Whether chat `id` goes to Claude or Codex in this tab: not one on a host, an open model's, or a connected agent's. */
+const inTab = (id: string) => linuxFor(id) && !hostAgents?.has(id) && !hostAgents?.opening(id) && !pageAgent?.has(id) && !live();
+
 export function renderHeader() {
   const who = $("#who");
   // (the prototype: the header's status is where this chat's agent is chosen; the other ways to connect are in its
-  //  chooser, so the page's own Connect, "Use your own Claude" and the composer's not-connected row aren't shown (B4))
+  //  chooser, so the page's own Connect, "Use your own Claude" and the composer's not-connected row aren't shown (B4),
+  //  but as it says that the agent can't be used now (after a sign-out that failed, say))
   if (LINUX_PROTO) {
-    $("#howto").hidden = true; $("#connect").hidden = true; $("#send-hint").hidden = true;
-    linuxClaude?.showChat(current().id);
+    $("#howto").hidden = true; $("#connect").hidden = true;
+    if (!goneHere(current())) $("#send-hint").hidden = true;
+    linuxClaude?.showChat(inTab(current().id) ? current().id : null);
   }
   // (the next UI: no classic "Use your own Claude" or "Connect Claude" in the header (the prototype's B4); Connect is the
   //  status's popover's, below, or the chooser's "on your computer")
   if (uiNext()) { $("#howto").hidden = true; $("#help").hidden = true; $("#connect").hidden = true; }
   // (a chat on one of the person's hosts: its agent there, and how the host is reached)
   const on = hostAgents?.label(current().id);
+  sayPlace(on ? current().id : "", on?.state ?? "", on?.host ?? "");
+  who.title = on ? `${on.agent}${on.model ? ` · ${on.model}` : ""} on ${on.host}${on.state === "on" ? "" : on.state === "wait" ? ": connecting…" : ": not connected"}` : "";
   // (as the page starts: nothing said of an agent until it's known, page/first-paint.ts)
   const waits = headerWaits(!!on || !!live() || connectingTo !== null || !!linuxOf(current().id) || !!pageAgent?.label(current().id), connBar?.kind === "restoring");
   if (waits) {
@@ -54,16 +63,19 @@ export function renderHeader() {
     whoText(who, "wait", agentName(), "waiting: allow it in the dialog");
   } else if (otherTabLive) {
     whoText(who, "", "Claude", "in another tab");
+  } else if (goneHere(current())) {
+    whoText(who, linuxAsked() ? "wait" : "", goneHere(current())!, linuxAsked() ? "in your browser" : "can't be used here now");
   } else if (inert(current())) {
     who.innerHTML = `<span class="conn"></span>Claude <small>not connected</small>`;
-  } else if (LINUX_PROTO && linuxOf(current().id)) {
+  } else if (linuxOf(current().id)) {
     whoText(who, "on", linuxOf(current().id)!.short === "Codex" ? "Codex" : "Claude", "in your browser");
-  } else if (LINUX_PROTO) {
+  } else if (linuxFor(current().id)) {
     whoText(who, "", "Choose an agent", "");
   } else {
     who.innerHTML = `<span class="conn demo"></span>Claude <small>scripted demo</small>`;
   }
-  const words = waits ? firstPlaceholder() : `Message ${agentName()}…`;
+  // (a chat on a host: which one, also where the header has no room for it, as beside an open file)
+  const words = waits ? firstPlaceholder() : `Message ${agentName()}${on ? ` on ${on.host}${on.state === "on" ? "" : on.state === "wait" ? " (connecting)" : " (not connected)"}` : ""}…`;
   for (const el of document.querySelectorAll<HTMLElement>("#editor [data-placeholder]")) el.dataset.placeholder = words;
   placeholderTo?.(words);
   $("#attach-hint").textContent = ATTACH_COPY.help + (live() && pairing?.hello?.features?.includes("workspace.image") ? " " + ATTACH_COPY.sees(agentName()) : "");
@@ -79,6 +91,8 @@ export function renderHeader() {
     ? "Reconnecting to Claude on your computer…"
     : pairing && pairing.state === "paired" && connectingTo === null
     ? `${esc(agentName())} is waiting for you to allow it in the dialog. ${keptWhere()}`
+    : goneHere(current())
+    ? `${esc(goneHere(current())!)} in your browser can't be used here now, so nothing is sent. ${keptWhere()}`
     : inert(current())
     ? `Claude isn't connected to this page. ${keptWhere()}`
     : uiNext() && hostsOffered()

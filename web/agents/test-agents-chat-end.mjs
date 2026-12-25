@@ -20,6 +20,7 @@ const click = (P, sel) => P.ev(`(document.querySelector(${JSON.stringify(sel)}).
 const seen = (P, expr, ms = 8000) => P.until(expr, ms).then(() => true, () => false);
 const BTN = `document.querySelector('#to-end')`, SHOWN = `(${BTN}?.getClientRects().length > 0)`, NEW = `(${BTN}?.classList.contains('new') ?? false)`;
 const LEFT = `(() => { const l = document.querySelector('#log'); return l.scrollHeight - l.scrollTop - l.clientHeight; })()`;
+const ev2 = (P, js) => P.ev(`(${js}, true)`);
 const press = async (P, sel) => { const [x, y] = await P.ev(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`); for (const type of ["mousePressed", "mouseReleased"]) await P.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 }); };
 const say = async (P, n) => { await P.draft("What can you do?"); await click(P, "#send"); await P.until(`document.querySelector('#stop').hidden && document.querySelectorAll('#log .turn').length === ${n}`, 30000); };
 /** A small PNG dragged over the middle of `sel` and dropped there: whether each was taken, and whether the box was lit. */
@@ -93,11 +94,36 @@ try {
   const lies = await P.ev(`(() => { const d = document.createElement('div'); d.style.cssText = 'flex: none; height: 120px'; document.querySelector('.composer-wrap').before(d); const b = ${BTN}.getBoundingClientRect(), l = document.querySelector('#log').getBoundingClientRect(), o = d.getBoundingClientRect(); d.remove(); return { b: b.bottom, l: l.bottom, o: o.top }; })()`);
   ok(lies.b <= lies.l && lies.b <= lies.o, "with something between the chat and the message box, as an agent's questions, it stays over the chat", lies);
 
+  // ---- the Turns view, at the first turn: the button goes on to the last one
+  await ev2(P, `document.querySelector('.rd-toggle [data-view=turns]').click()`);
+  await P.until(`document.body.classList.contains('reader-list')`);
+  await ev2(P, `document.querySelector('.rd-toggle [data-view=turns]').focus()`);
+  for (const [key, code, vk] of [["j", "KeyJ", 74], ["Enter", "Enter", 13]]) for (const type of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode: vk, ...(type === "keyDown" ? { text: key === "Enter" ? "\r" : key } : {}) });
+  await P.until(`document.body.classList.contains('reader-item')`);
+  const at0 = await P.ev(`window.__sbFind.openTurn()`);
+  await ev2(P, `document.querySelector('#log').scrollTop = 1e6`);
+  const there = await seen(P, SHOWN, 3000);
+  if (there) await press(P, "#to-end");
+  const last = await seen(P, `window.__sbFind.openTurn() !== ${JSON.stringify(at0)} && ${LEFT} < 5 && !${SHOWN} && /src\\/stats/.test(document.querySelector('#log').innerText)`, 5000);
+  ok(there && last, "the Turns view, the first turn at its end: the button is there, and goes to the last turn's end", { there, last, at0, now: await P.ev(`window.__sbFind.openTurn()`) });
+  await ev2(P, `document.querySelector('.rd-toggle [data-view=log], .rd-toggle [data-view=chat], .rd-toggle button:not([data-view=turns])').click()`);
+  await P.until(`!document.body.classList.contains('reader-item')`);
+
   // ---- another chat: nothing of this one's
   await P.ev(`(document.querySelector('#log').scrollTop = 0, true)`);
   await P.until(SHOWN);
   await click(P, "#new");
   ok(await seen(P, `!${SHOWN} && !${NEW}`), "a new chat has no such button");
+
+  // ---- what is said first since the page was loaded, and a new chat before a screen reader has it: none of it follows
+  {
+    const Q = await B.tab(); await Q.navigate(url); await sleep(500);
+    await Q.ev(`(new MutationObserver((l, o) => { if (!document.querySelector('#said')) return; o.disconnect(); setTimeout(() => { document.querySelector('#new').click(); window.__left = true; }, 20); }).observe(document.body, { childList: true }), true)`);
+    await Q.draft("What can you do?"); await click(Q, "#send");
+    const left = await seen(Q, `window.__left === true`, 30000); await sleep(700);
+    const told = await Q.ev(`[document.querySelectorAll('#log .turn').length, document.querySelector('#said')?.textContent]`);
+    ok(left && told[0] === 0 && told[1] === "", "a new chat opened as the first answer is told of: nothing of that is told in it", { left, told });
+  }
 
   // ---- a file dropped on the conversation
   const a = await drop(P, "#log");

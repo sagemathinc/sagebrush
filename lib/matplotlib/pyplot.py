@@ -155,7 +155,7 @@ def _style_cycles(kw):
     """a histogram's keywords apart: those every dataset takes, and a function giving the k-th dataset's own, from the
     colors, widths, linestyles and hatches given as sequences, cycled.  Ported from Matplotlib 3.11.1's
     _style_helpers.style_generator (matplotlib License; NOTICE.md)"""
-    from matplotlib.patches import _dash_pattern
+    from matplotlib._dashes import _dash_pattern
     same, cycles = {}, {}
     for key, v in kw.items():
         if key not in ("facecolor", "edgecolor", "hatch", "linewidth", "linestyle"):
@@ -7675,9 +7675,7 @@ class Axes:
             own["title"] = _titles.titles(self, o)
             if any(own.values()):
                 o["own_texts"] = own
-        if self._title_bold():
-            o["title_weight"] = "bold"
-        o.setdefault("title_weight", "normal")
+        o.setdefault("title_weight", "bold" if self._title_bold() else "normal")
         for a in ("x", "y"):
             if self._label_bold(a):
                 o[a + "label_weight"] = "bold"
