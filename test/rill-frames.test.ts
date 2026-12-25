@@ -113,6 +113,7 @@ test("an error is raised at the yield of each part's generator it passes, innerm
     // (its result is visible, whatever the failed expression was)
     ["caught({ invisible(1); stop('v') }); y <- caught(stop('w')); y", "[1] \"caught v\"\n[1] \"caught w\"\n"],
     ["caught_other(stop('a'), 'not '); cat('lost')", "Error in caught_other(stop(\"a\"), \"not \") : not a\n"],
+    ["caught_other(stop('a'), 1)", "Error in caught_other(stop(\"a\"), 1) : the message isn't text\n"],
     ["tryCatch(caught_other(stop('a'), 'not '), error = function(e) conditionMessage(e))", "[1] \"not a\"\n"],
     // (caught, then another yield: a value, an error of its own, the first error again)
     ["caught_then(stop('a'), { cat('then '); 5 }); caught(caught_then(stop('a'), stop('b'))); caught(caught_again(stop('a'), cat('again '))); caught_again(stop('a'), cat('last\\n'))",

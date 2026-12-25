@@ -1,7 +1,7 @@
 """probe: the code (joined.py says what for)."""
-from ...adapt import (BASE_ENV, EMPTY, GLOBAL_ENV, NULL, Eval, Force, Jump, NotSupported, RError, Run, assign, binding,
-                      chr_, deparse, files, frame, int_, invisible, jump_target, lgl, make_call, names_in, names_of,
-                      new_env, parent_of)
+from ...adapt import (BASE_ENV, EMPTY, GLOBAL_ENV, NULL, Eval, Force, Jump, NotSupported, RError, RVector, Run,
+                      assign, binding, chr_, deparse, files, frame, int_, invisible, jump_target, lgl, make_call,
+                      names_in, names_of, new_env, parent_of)
 
 
 def _mine(sess):
@@ -168,6 +168,8 @@ def caught(sess, call, args):
 def caught_other(sess, call, args):
     """Another error in place of expr's."""
     message = yield Force(args[1][1])
+    if not isinstance(message, RVector) or message.type != "character" or not message.data:
+        raise RError("the message isn't text", call)
     try:
         return (yield Force(args[0][1]))
     except RError as err:
