@@ -49,7 +49,8 @@ const PLACE = (files) => `(() => {
 const B = await browser();
 const held = [];
 let errors = [];
-async function page(blocked = "") {
+/** `blocked`: requests for it wait (held); `none`: they fail, from before the page opens. */
+async function page(blocked = "", none = "") {
   const P = await B.tab();
   P.until = async (x, ms = 15000) => { const t = Date.now(); for (;;) { if (await P.ev(x).catch(() => false)) return true; if (Date.now() - t > ms) return false; await sleep(40); } };
   await P.send("Page.addScriptToEvaluateOnNewDocument", { source: WATCH });
@@ -57,6 +58,14 @@ async function page(blocked = "") {
     B.handlers.add((m) => { if (m.sessionId === P.sessionId && m.method === "Fetch.requestPaused") held.push(m.params.requestId); });
     await P.send("Fetch.enable", { patterns: [{ urlPattern: `*${blocked}*` }] });
   }
+  if (none) {
+    await P.send("Network.enable");
+    await P.send("Network.setCacheDisabled", { cacheDisabled: true });
+    await P.send("Network.setBypassServiceWorker", { bypass: true });
+    await P.send("Network.setBlockedURLs", { urls: [`*${none}*`] });
+  }
+  /** (how the script came, should one that's blocked be there all the same) */
+  P.came = () => P.ev(`performance.getEntriesByType("resource").filter((x) => x.name.includes(${JS(none)})).map((x) => [x.name, x.initiatorType, x.transferSize, x.encodedBodySize, x.workerStart, x.deliveryType])`);
   await P.navigate(`${site}/agents/?ui=next&speed=20&setup=0`);
   await P.until(`document.readyState === "complete" && !!${REG}?.registered.get("browser")`);
   P.open = async (name, doc) => {
@@ -65,7 +74,8 @@ async function page(blocked = "") {
     await P.until(`!!${row}`);
     await P.ev(`(${row}.click(), true)`);
   };
-  P.shown = (word = "look:") => P.until(`${CELL}?.querySelector(".mdout")?.textContent.includes(${JS(word)})`);
+  // (…and loaded: its cells are drawn a moment before the pane has it, and until then File > Download says it isn't loaded)
+  P.shown = (word = "look:") => P.until(`!!${CELL}?.querySelector(".mdout")?.textContent.includes(${JS(word)}) && /^Saved/.test(document.querySelector("${SHOWN} .hnb-saved")?.textContent ?? "")`);
   P.file = async (item) => {
     const btn = `document.querySelector('${SHOWN} [data-nb="filebtn"]')`;
     await P.ev(`(${btn}.click(), true)`);
@@ -196,31 +206,25 @@ try {
   await Q.over();
 
   // ---- the renderer can't be loaded
-  const R = await page();
-  await R.send("Network.enable");
-  await R.send("Network.setCacheDisabled", { cacheDisabled: true });
-  await R.send("Network.setBlockedURLs", { urls: ["*sagebrush-plotly.js*"] });
+  const R = await page("", "sagebrush-plotly.js");
   await R.ev(PLACE({ "/off.ipynb": DRAWN }));
   await R.open("offline.ipynb", DRAWN);
   await R.shown();
   const refused = await R.until(`!!document.querySelector("sb-plotly-output[data-error]")`);
   await R.file("ipynb");
   const d8 = await R.taken();
-  ok("ND-offline", refused && both(d8.doc) && JS(figure(d8.doc)[PLOTLY]) === JS(FIGURE) && await R.said("one figure has only its data in it"), "a figure that can't be drawn: the .ipynb is downloaded with its data, and it's said", [refused, d8, await R.ev(`window.__said`)]);
+  ok("ND-offline", refused && both(d8.doc) && JS(figure(d8.doc)[PLOTLY]) === JS(FIGURE) && await R.said("one figure has only its data in it"), "a figure that can't be drawn: the .ipynb is downloaded with its data, and it's said", [refused, await R.came(), d8, await R.ev(`window.__said`)]);
   await R.open("off.ipynb");
   await R.shown();
   const alsoRefused = await R.until(`document.querySelectorAll("${SHOWN} sb-plotly-output[data-error]").length === 1 && !!document.querySelector("${SHOWN} .hnb-line")?.textContent.includes("Test machine")`);
   await R.file("duplicate");
   await R.until(`window.__place.has("/off (copy).ipynb")`);
   const c2 = JSON.parse(await R.ev(`window.__place.get("/off (copy).ipynb") ?? "null"`));
-  ok("ND-place-offline", alsoRefused && both(c2) && JS(figure(c2)[PLOTLY]) === JS(FIGURE), "…and so is Save a copy in another place", [alsoRefused, c2, await R.ev(`window.__said`)]);
+  ok("ND-place-offline", alsoRefused && both(c2) && JS(figure(c2)[PLOTLY]) === JS(FIGURE), "…and so is Save a copy in another place", [alsoRefused, await R.came(), c2, await R.ev(`window.__said`)]);
   await R.over();
 
   // ---- not loaded: no file
-  const S = await page();
-  await S.send("Network.enable");
-  await S.send("Network.setCacheDisabled", { cacheDisabled: true });
-  await S.send("Network.setBlockedURLs", { urls: ["*sagebrush-notebook.js*"] });
+  const S = await page("", "sagebrush-notebook.js");
   await S.open("unread.ipynb", LOOK);
   await S.until(`!!document.querySelector('${SHOWN} [data-nb="filebtn"]')`);
   await S.file("ipynb");

@@ -469,7 +469,7 @@ Number Field in a with defining polynomial x^2 - 5
    b.n(100) | TypeError
    b.n(digits=30) | TypeError
    N(1/b, 80) | TypeError
-   b == QQbar(b) | TypeError
+   b == QQbar(b) | ValueError
    b == RR(1) | False
    b == b.n() | TypeError
    b != RR(1) | True
@@ -478,7 +478,7 @@ Number Field in a with defining polynomial x^2 - 5
    vector | TypeError
    polynomial | TypeError
    polynomial RR | TypeError
-   AA | TypeError
+   AA | ValueError
    (b^2 + b + 1).n() | TypeError
    b in RR | False
    b in CC | False
@@ -506,7 +506,7 @@ Number Field in b with defining polynomial x^2 - 5
    b.n(100) | TypeError
    b.n(digits=30) | TypeError
    N(1/b, 80) | TypeError
-   b == QQbar(b) | TypeError
+   b == QQbar(b) | ValueError
    b == RR(1) | False
    b == b.n() | TypeError
    b != RR(1) | True
@@ -515,7 +515,7 @@ Number Field in b with defining polynomial x^2 - 5
    vector | TypeError
    polynomial | TypeError
    polynomial RR | TypeError
-   AA | TypeError
+   AA | ValueError
    (b^2 + b + 1).n() | TypeError
    b in RR | False
    b in CC | False
@@ -928,7 +928,7 @@ w [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0] [1, 1, 1, 1, 1, 1, 1, 0, 1, 1
   ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] [0, 0, 0]
 -zeta24^5 + zeta24^3 + zeta24 [1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0] [0, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 0, 1] [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1]
   ['-2*zeta24^5 + 2*zeta24^3 + 2*zeta24', '-3*zeta24^5 + 3*zeta24^3 + 3*zeta24', '0', '-3/2*zeta24^5 + 3/2*zeta24^3 + 3/2*zeta24', '-2*zeta24^5 + 2*zeta24^3 + 2*zeta24 + 1/2', '-2*zeta24^5 + 2*zeta24^3 + 2*zeta24 + 1', 'zeta24^6 - zeta24^5 + zeta24^3 + zeta24', '-zeta24^5 + zeta24^4 + zeta24^3 + zeta24 - 1', '-2*zeta24^5 + 2*zeta24^3 + 2*zeta24', 'zeta24^6 - zeta24^5 + zeta24^3 + zeta24', '-zeta24^5 + zeta24^4 + zeta24^3 + zeta24 - 1'] ['1', '2', '-1', '1/2', '-1/4*zeta24^5 + 1/4*zeta24^3 + 1/4*zeta24 + 1', '-1/2*zeta24^5 + 1/2*zeta24^3 + 1/2*zeta24 + 1', '1/2*zeta24^5 + 1/2*zeta24^3 - 1/2*zeta24', '1/2*zeta24^7 + 1/2*zeta24^5 - 1/2*zeta24^3', '1', '1/2*zeta24^5 + 1/2*zeta24^3 - 1/2*zeta24', '1/2*zeta24^7 + 1/2*zeta24^5 - 1/2*zeta24^3']
-  ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] [0, 0, 0]
+  ['a', '1/2*b', '-a', '2*h', 'g - 1/2', 'a'] [1, 1, 1]
 zeta24^6 [0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0] [1, 1, 1, 1, 1, 1, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1] [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1]
   ['zeta24^6 - zeta24^5 + zeta24^3 + zeta24', 'zeta24^6 - 2*zeta24^5 + 2*zeta24^3 + 2*zeta24', 'zeta24^6 + zeta24^5 - zeta24^3 - zeta24', 'zeta24^6 - 1/2*zeta24^5 + 1/2*zeta24^3 + 1/2*zeta24', 'zeta24^6 - zeta24^5 + zeta24^3 + zeta24 + 1/2', 'zeta24^6 - zeta24^5 + zeta24^3 + zeta24 + 1', '2*zeta24^6', 'zeta24^6 + zeta24^4 - 1', 'zeta24^6 - zeta24^5 + zeta24^3 + zeta24', '2*zeta24^6', 'zeta24^6 + zeta24^4 - 1'] ['-zeta24^5 - zeta24^3 + zeta24', '-2*zeta24^5 - 2*zeta24^3 + 2*zeta24', 'zeta24^5 + zeta24^3 - zeta24', '-1/2*zeta24^5 - 1/2*zeta24^3 + 1/2*zeta24', '-1/2*zeta24^6 - zeta24^5 - zeta24^3 + zeta24', '-zeta24^6 - zeta24^5 - zeta24^3 + zeta24', '1', 'zeta24^2', '-zeta24^5 - zeta24^3 + zeta24', '1', 'zeta24^2']
   ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] [0, 0, 0]
@@ -956,7 +956,7 @@ i + 1 sqrt(2) 1.41421356237310 False 1.00000000000000 + 1.00000000000000*I
 2*i + 3 sqrt(13) 3.60555127546399 False 3.00000000000000 + 2.00000000000000*I
 w 1 1.00000000000000 False 0.500000000000000 - 0.866025403784439*I
 w + 1 1 1.00000000000000 False 0.500000000000000 + 0.866025403784439*I
-2*w + 3 sqrt7 2.64575131106459 False 2.00000000000000 + 1.73205080756888*I
+2*w + 3 sqrt(7) 2.64575131106459 False 2.00000000000000 + 1.73205080756888*I
 w - 1 sqrt3 1.73205080756888 False 1.50000000000000 - 0.866025403784439*I
 5*i 5 5.00000000000000 False 5.00000000000000*I
 zeta24 1.00000000000000 1.00000000000000 False 0.965925826289068 + 0.258819045102521*I

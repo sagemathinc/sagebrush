@@ -59,6 +59,7 @@ const LATEX_BUNDLES = [
   ["engine/algorithms.mjs", "sagebrush-latex-algorithms.js"],
   ["engine/beamer.mjs", "sagebrush-latex-beamer.js"],
   ["bib.ts", "sagebrush-latex-bib.js"],
+  ["engine/boxes.mjs", "sagebrush-latex-boxes.js"],
   ["comments-doc.ts", "sagebrush-latex-comments-doc.js"],
   ["comments.ts", "sagebrush-latex-comments.js"],
   ["doc.ts", "sagebrush-latex-doc.js"],
@@ -334,7 +335,7 @@ const result = await Bun.build(<any>{
   ],
 });
 for (const f of Object.keys(result.metafile.inputs)) {
-  if (/(^|\/)jit\/(?!dispatch\.ts$|state\.ts$)/.test(f)) throw new Error(`compiler linked into worker: ${f}`);
+  if (/(^|\/)jit\/(?!(?:dispatch|matlab-dispatch|state|auto|watch)\.ts$)/.test(f)) throw new Error(`compiler linked into worker: ${f}`);
 }
 // The console (xterm.js), loaded only when it is opened.
 const consoleResult = await Bun.build(<any>{
@@ -461,10 +462,8 @@ const cloudResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(he
 // the page goes, it goes too (the site; the CLI's embedded page, scripts/build-cli.mjs and src/notebook.ts; the
 // app, app/build-frontend.mjs), but the service worker doesn't precache it.
 const remoteResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "notebook", "remote-ui.js")], outdir: DIST, naming: "sagebrush-remote.js", target: "browser", format: "esm", minify: true });
-// A terminal on one of your computers (web/notebook/remote-terminal-view.ts, terminals T-3: xterm and the relay's terminal
-// page leg): loaded only when ⋯ ▸ Terminal on your computer… is chosen (offered on the site when the account can use
-// it); on the site and in the app only (the CLI's page can't reach a relay: web/test-cli-assets.mjs SITE_ONLY), and not
-// precached
+// A terminal on one of your hosts (web/notebook/remote-terminal-view.ts: xterm over a stream the page hands it): loaded
+// only when one is opened; on the site and in the app only (web/test-cli-assets.mjs SITE_ONLY), and not precached
 const remoteTermResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "notebook", "remote-terminal-view.ts")], outdir: DIST, naming: "sagebrush-remote-terminal.js", target: "browser", format: "esm", minify: true });
 // The Storage panel's "Export all current files (.zip)" (web/workspace/export, export plan E1 r2c): a chunk of its
 // own and its worker, fetched only when the button is clicked, so the page's start doesn't carry them
@@ -557,7 +556,7 @@ if (LATEX) {
   // the agent tools' work, tools.ts, a third, fetched on an agent's first latex_check or latex_render; the presenter,
   // present.ts, a fourth, fetched when Present is pressed; and beamer's code, engine/beamer.mjs, the worker's, fetched
   // when a document first needs it: the class beamer, or an overlay command; TikZ's drawing, engine/figures.mjs, the worker's too,
-  // fetched when a document has a tikzpicture; the tables', engine/tables.mjs, when it has a table; the lengths', engine/lengths.mjs, when it has lengths of its own; algorithms.mjs on a pseudocode or algorithm package; exam.mjs for the exam class; the math fix-ups,
+  // fetched when a document has a tikzpicture; the tables', engine/tables.mjs, when it has a table; the lengths', engine/lengths.mjs, when it has lengths of its own; algorithms.mjs on a pseudocode or algorithm package; exam.mjs for the exam class; boxes.mjs for framed and tcolorbox; the math fix-ups,
   // engine/mathfix.mjs, when it has a formula KaTeX can't draw as written; PythonTeX's results pass,
   // engine/pythontex.mjs, the worker's too, fetched when a document has a PythonTeX result to read back; a .bib's
   // reading, bib.ts, the worker's too, fetched when a document has a .bib read)
@@ -832,6 +831,10 @@ const SHIPPED_BOARDS = JSON.stringify(Object.fromEntries(boardFiles().filter(([f
   const r = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "om", "chunk.ts")], outdir: join(DIST, ".agents-om"), naming: "open-models.js", target: "browser", format: "esm", minify: true });
   if (!r.success) { for (const l of r.logs) console.error(l); process.exit(1); }
   builds.push(["the Agents page's open models (agents/open-models.js)", r]);
+  // (the new Markdown editor as the message box, fetched when the person starts to write: agents/page/md-composer.ts)
+  const e = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "md-editor.ts")], outdir: join(DIST, ".agents-om"), naming: "md-editor.js", target: "browser", format: "esm", minify: true });
+  if (!e.success) { for (const l of e.logs) console.error(l); process.exit(1); }
+  builds.push(["the Agents page's Markdown editor (agents/md-editor.js)", e]);
   // (the message board of the person's computers, the next UI's: a file of its own, fetched when it's first opened)
   const bd = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "board", "view.ts")], outdir: join(DIST, ".agents-om"), naming: "board.js", target: "browser", format: "esm", minify: true });
   if (!bd.success) { for (const l of bd.logs) console.error(l); process.exit(1); }
@@ -1118,6 +1121,7 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
   }
   // (the next UI's open models' chunk, built above with the bundles whose packages the notices list: /agents/open-models.js)
   copyFileSync(join(DIST, ".agents-om", "open-models.js"), join(DIST, "agents", "open-models.js"));
+  copyFileSync(join(DIST, ".agents-om", "md-editor.js"), join(DIST, "agents", "md-editor.js"));
   copyFileSync(join(DIST, ".agents-om", "webllm-worker.js"), join(DIST, "agents", "webllm-worker.js"));
   copyFileSync(join(DIST, ".agents-om", "board.js"), join(DIST, "agents", "board.js"));
   copyFileSync(join(DIST, ".agents-om", "activity.js"), join(DIST, "agents", "activity.js"));
@@ -1162,7 +1166,7 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
     mkdirSync(join(siteDir, "public", "agents"), { recursive: true });
     mkdirSync(join(siteDir, "public", "agents", "connect"), { recursive: true });
     mkdirSync(join(siteDir, "public", "agents", "fleet"), { recursive: true });
-    for (const f of ["index.html", "agents.js", agentsNamed, "build.json", "chats-early.js", "open-models.js", "webllm-worker.js", "board.js", "activity.js", "memory.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(DIST, "agents", f), join(siteDir, "public", "agents", f));
+    for (const f of ["index.html", "agents.js", agentsNamed, "build.json", "chats-early.js", "md-editor.js", "open-models.js", "webllm-worker.js", "board.js", "activity.js", "memory.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(DIST, "agents", f), join(siteDir, "public", "agents", f));
   }
 }
 // a space in 3D (web/space, /space/): the viewer, its page and the format's description. Its code loads only there:
