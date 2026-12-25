@@ -33,6 +33,7 @@ const FOLDERS: Record<string, (name: string, path: string) => boolean> = {
   sensors: (n, p) => files("sensors.json")(n, p) || (/^(approved|state)$/.test(n) && isFolder(p) && list(p).every((c) => SENSOR_FILE.test(c) && isFile(join(p, c)))),
   agents: (n, p) => /^(claude|codex)-\d|^\.install-/.test(n) && isFolder(p),
   accounts: (_n, p) => !isLink(dirname(p)) && isAccountFolder(p),
+  programs: (n, p) => /^\d{1,10}-[0-9a-f]{8}\.json(\.part)?$/.test(n) && isFile(p),
   logs: files("host.log"),
 };
 const list = (p: string) => { try { return readdirSync(p); } catch { return []; } };
