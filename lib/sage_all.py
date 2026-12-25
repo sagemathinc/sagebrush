@@ -2618,7 +2618,8 @@ def _index_value(n):
     symbolic float that is an integer, as in Sage: fibonacci(SR(2.0)) is 1."""
     if isinstance(n, _Expr) and n._op()[0] == "float":
         from _sage_expr import _py_number
-        n = _py_number(n._s)
+        v = _py_number(n._s)
+        n = n if v is None else v  # (None: a complex float, which is refused below)
     return _int_value(n)
 
 

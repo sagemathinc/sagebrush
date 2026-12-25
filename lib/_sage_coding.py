@@ -2805,7 +2805,7 @@ def lfsr_sequence(key, fill, n):
     if not finite:
         raise TypeError("universe of sequence must be a finite field")
     # (2.7 and 5/2 terms are a TypeError, as in Sage; SR(3) is 3)
-    n = max(int(_sa().ZZ(n)) if _sa().parent(n) is _sa().SR else _operator.index(n), 0)
+    n = max(int(_sa()._index_value(n)) if _sa().parent(n) is _sa().SR else _operator.index(n), 0)
     k = len(fill)
     s = list(fill)
     # (a term's successor is computed with it, so that a key shorter than the

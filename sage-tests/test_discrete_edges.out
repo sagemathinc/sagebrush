@@ -351,3 +351,59 @@ c [1, 0, 1, 0, 1, 1, 0, 2, 3, 1, 0, 6, 11, 6, 1, 0, 24, 50, 35, 10, 1, 0, 120, 2
 3 [True, 18637582425, 19410063750]
 7 [True, 8101341489201259114200, 10829936266262179605000]
 20 [True, 123065424451225848758521638558730197036565623965429754, 2079861687355796123454516051687740874722595350318087496]
+fibonacci TypeError
+catalan TypeError
+bernoulli TypeError
+dihedral TypeError
+symmetric TypeError
+KR r TypeError
+KR s ValueError
+lfsr TypeError
+period TypeError
+fibonacci TypeError
+catalan TypeError
+bernoulli TypeError
+dihedral TypeError
+symmetric TypeError
+KR r TypeError
+KR s ValueError
+lfsr TypeError
+period TypeError
+fibonacci TypeError
+catalan TypeError
+bernoulli TypeError
+dihedral TypeError
+symmetric TypeError
+KR r TypeError
+KR s ValueError
+lfsr TypeError
+period TypeError
+fibonacci 1
+catalan 2
+bernoulli 1/6
+dihedral 4
+symmetric 2
+KR r 6
+KR s 6
+lfsr [1, 1]
+period 1
+fibonacci TypeError
+catalan TypeError
+bernoulli TypeError
+dihedral TypeError
+symmetric TypeError
+KR r TypeError
+KR s ValueError
+lfsr TypeError
+period TypeError
+fibonacci 0
+catalan 1
+bernoulli 1
+dihedral ValueError
+symmetric 0
+KR r 1
+KR s 1
+lfsr []
+period 0
+shift 4/15
+shift 8/15

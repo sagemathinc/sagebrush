@@ -34,3 +34,9 @@ for a in [(['E',6,1],1), (['E',6,1],6), (['A',2,1],1), (['B',3,1],3), (['C',3,1]
 for a in [(10^12, 10^12), (10^12, 10^12 - 1), (10^12, 1), (1000, 2), (1, 1), (5, 5)]: T(a, lambda: stirling_number2(*a))
 T("S", lambda: [stirling_number2(n, k) for n in range(12) for k in range(n + 1)]); T("c", lambda: [stirling_number1(n, k) for n in range(12) for k in range(n + 1)])
 for d in (3, 7, 20): T(d, lambda: [hash(str(stirling_number2(100, 100 - d))) != 0, stirling_number2(100, 100 - d), stirling_number1(100, 100 - d)])
+# a complex float is no integer, and a symbolic float that is one counts
+key, fill = [GF(2)(1), GF(2)(0), GF(2)(0), GF(2)(1)], [GF(2)(1), GF(2)(1), GF(2)(0), GF(2)(1)]; L = lfsr_sequence(key, fill, 20)
+for x in [SR(3 + 2.0*I), SR(CDF(2, 1)), SR(2.0*I), SR(2.0), SR(2.5), SR(0.0)]:
+    for name, F in [("fibonacci", fibonacci), ("catalan", catalan_number), ("bernoulli", bernoulli), ("dihedral", lambda x: DihedralGroup(x).degree()), ("symmetric", lambda x: SymmetricGroup(x).degree()), ("KR r", lambda x: K(['A',3,1], x, 1).cardinality()), ("KR s", lambda x: K(['A',2,1], 1, x).cardinality()), ("lfsr", lambda x: lfsr_sequence(key, fill, x)), ("period", lambda x: lfsr_autocorrelation(L, x, 0))]:
+        T(name, lambda: F(x))
+for x in [SR(2.0), SR(0.0)]: T("shift", lambda: lfsr_autocorrelation(L, 15, x))
