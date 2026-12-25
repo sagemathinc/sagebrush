@@ -10170,6 +10170,54 @@ async function sealedRefusedEdit() {
   }
 }
 
+async function sealedRefusedTwice() {
+  // (the same content saved twice with another between, as an undo does, and some of it refused: each later edit is made from
+  // the one before it, so the last one is the file on both devices, with no copy)
+  const big = "x".repeat(9000), many = 1000;
+  for (const [how, saves, fake, last] of [
+    ["both refused", [big, "two", big, "last"], { over: 1000, times: many }, "last"],
+    ["both refused, one more between", [big, "two", big, "three", big, "last"], { over: 1000, times: many }, "last"],
+    ["both refused, two edits after", [big, "two", big, "three", "last"], { over: 1000, times: many }, "last"],
+    ["the first version saved again between", [big, "original", big, "last"], { over: 1000, times: many }, "last"],
+    ["the second accepted", [big, "two", big, "last"], { over: 1000, times: 1 }, "last"],
+    ["the second accepted and the last", [big, "two", big], { over: 1000, times: 1 }, big],
+    ["the last refused too", [big, "two", big], { over: 1000, times: many }, null],
+  ]) for (const later of [false, true]) {
+    const f = await sealedFixture(await account()), pb = await f.device(), wa = await fresh(), wb = await fresh(), t = `sealed, the same content twice, ${how}${later ? ", the last saved while connected" : ""}`;
+    await f.provider.chain(true);
+    let a = viewClient(wa, sealedWith(f));
+    const b = viewClient(wb, sealedWith(f, pb)), p = "/f.txt", short = async (w) => (await contentOf(w, p))?.slice(0, 20);
+    const both = async () => (await settled(wa, a)) && (await settled(wb, b)) && a.debug().cursor === b.debug().cursor;
+    await ctl("set", { set: { serverNotices: true } });
+    try {
+      await wa.create(p, { content: "original" });
+      check(await until(async () => (await contentOf(wb, p)) === "original" && (await both()), 15_000), `${t}: (there on both)`);
+      await stop(a);
+      for (const x of later ? saves.slice(0, -1) : saves) await wa.write(p, x);
+      await ctl("set", { set: { fakeHttp: [{ method: "PUT", path: "/api/sync/v1/blob/", status: 413, body: { error: "too_large" }, ...fake }] } });
+      a = viewClient(wa, sealedWith(f));
+      if (later) {
+        await until(async () => { const n = await outbox(wa); return n > 0 && n < saves.length - 1; }, 2000);
+        await wa.write(p, saves.at(-1));
+      }
+      const there = last ?? "two", here = last ?? big;
+      check(await until(async () => (await contentOf(wb, p)) === there && (await contentOf(wa, p)) === here && (await both()), 20_000), `${t}: the last on both: ` + J([await short(wa), await short(wb), a.status]));
+      const names = await Promise.all([wa, wb].map(async (w) => (await w.list("/")).map((e) => e.path).sort().join()));
+      check(names.every((n) => n === p), `${t}: no copy: ` + J(names));
+      check((a.status.stays?.n ?? 0) === (last === null ? 1 : 0), `${t}: what stays here is said, else nothing: ` + J(a.status));
+      if (!later) {
+        await stop(a);
+        a = viewClient(wa, sealedWith(f));
+        check((await until(both, 15_000)) && (await contentOf(wa, p)) === here && (await contentOf(wb, p)) === there, `${t}: the same after a reload`);
+      }
+    } finally {
+      await ctl("set", { set: { serverNotices: false, fakeHttp: [] } });
+      await stop(a);
+      await stop(b);
+    }
+  }
+}
+
 async function sealedRefusedSaid() {
   // (what is said of the files that stay here is what is so: kept with the refusal itself, every file counted, under its present
   // name, no longer once the server has the version or the file is gone, a new one never taken for seen, the limit a file's own)
@@ -11208,7 +11256,7 @@ const CASES = {
   sealedOtherAnswers,
   sealedFollowsNewest,
   sealedNothingDecided, sealedGoesOnFromAll, sealedOnlySealed, sealedOneCopy,
-  sealedRefusedEdit, sealedRefusedSaid, sealedAgainRoom, sealedRebuildArrived, sealedRebuildRoot,
+  sealedRefusedEdit, sealedRefusedTwice, sealedRefusedSaid, sealedAgainRoom, sealedRebuildArrived, sealedRebuildRoot,
 };
 
 // ---- step 4: the rebuild at its maxima (D6 r6: the timed fixture), run only when named (minutes)

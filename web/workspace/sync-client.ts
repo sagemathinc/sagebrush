@@ -2252,7 +2252,8 @@ export class SyncClient {
     if (this.opts.e2e) {
       // (a build before this one kept them under the namespace alone)
       const kept = (at: string) => this.metaGet<{ address?: unknown; epoch?: unknown }>(addrKey(at, it.sha256));
-      const at = (await kept(genPrefix(c.ns, (await this.metaGet<number>(genKey(c.ns))) ?? 0))) ?? (await kept(c.ns));
+      const find = async () => (await kept(genPrefix(c.ns, (await this.metaGet<number>(genKey(c.ns))) ?? 0))) ?? (await kept(c.ns));
+      let at = await find();
       // (an address not here yet, while a rebuild is under way or the log isn't read to its end: a page that came during the
       // rebuild is in the index it replaced, and is read again after it.  Asked for again at the log's end)
       if (!at) {
@@ -2261,6 +2262,8 @@ export class SyncClient {
           c.fetchAtEnd = true;
           return "wait";
         }
+        // (all read: it may have come between that look and this one)
+        at = await find();
       }
       if (!at || typeof at.address !== "string" || !A1.test(at.address) || !Number.isSafeInteger(at.epoch)) {
         await finalize(this.w, c.ns, it, "no encrypted copy of this file is known here");

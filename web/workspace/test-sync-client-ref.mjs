@@ -677,7 +677,7 @@ async function serveOp(req, server, u, p) {
     const isPut = req.method === "PUT";
     const entry = { method: req.method, path: p, bytes: body?.length ?? 0, ...(p.endsWith("/blobs/check") ? { check: JSON.parse(body.toString()).blobs.length } : {}) };
     log.http.push(entry);
-    const fake = ctl.fakeHttp.find((f) => f.method === req.method && (!f.path || p.includes(f.path)) && f.times > 0);
+    const fake = ctl.fakeHttp.find((f) => f.method === req.method && (!f.path || p.includes(f.path)) && (body?.length ?? 0) >= (f.over ?? 0) && f.times > 0);
     if (fake) {
       fake.times--;
       entry.status = fake.status;
