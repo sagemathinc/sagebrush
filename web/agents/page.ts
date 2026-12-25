@@ -86,7 +86,7 @@ import { bootCloudFromAddress, locationsUnsaved } from "./page/location-file";
 import { loadAfresh, loading, onCalledOff, say, setHold } from "./page/afresh";
 import { over, setOver, started } from "./page/left";
 import { mountPlus } from "./page/plus-menu";
-import { fileMode, goHome, leaveFiles, mountHome, startPlace, syncPlaceUrl, taskListed } from "./page/home";
+import { fileMode, goHome, leaveFiles, mountHome, placeMoves, startPlace, syncPlaceUrl, taskListed } from "./page/home";
 import { mountSideAccount } from "./page/account";
 import { mountBoardPlace } from "./page/board";
 import "./page/activity";
@@ -359,10 +359,9 @@ const delegateUi = mountDelegate({
   turnNode: (thread, turn) => viewTurnNode(thread, { ...turn, agent: turn.agent ?? agentName() }, { answer: () => {}, openArtifact: () => {}, md }),
   shown: (on, stays) => {
     document.body.classList.toggle("task-shown", on);
-    if (!on) { renderAll(); if (stays) syncPlaceUrl(true); } // (a step of its own at once)
+    if (on) placeMoves(); else { renderAll(); if (stays) syncPlaceUrl(true); } // (a step of its own at once)
     // (the next UI: a task's view is in the chat's place: Home is left for it, or, if the person stays there, it closes)
-    else if (fileMode) void leaveFiles().then((ok) => { if (ok) renderAll(); else delegateUi.close(); });
-    else syncPlaceUrl();
+    if (on) { if (fileMode) void leaveFiles().then((ok) => { if (ok) renderAll(); else delegateUi.close(); }); else syncPlaceUrl(); }
   },
   site: new URL("../", import.meta.url),
   // (a proposal's .tex rendered under its diff, where this page has the LaTeX editor, as an artifact's .tex is)
