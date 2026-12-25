@@ -320,7 +320,8 @@ try {
         const [a, b, c] = await chats(`first, ${how}`, `beside it, ${how}`, `and more, ${how}`);
         await write(S, a, how === "left" ? A : "keep this");
         const U = await tab(); await show(U, a);
-        if (how !== "left") await fill(U, "keep this\n\n" + A);
+        // (stored before the other tab types: two tabs' writes at the same moment are another matter)
+        if (how !== "left") await write(U, a, "keep this\n\n" + A);
         await write(S, b, B1); await write(S, c, C);
         const full = [(await stored())[a]?.length, (await stored())[b]?.length, c in (await stored()), await unkept(U), /no more room/.test(await unkept(S))];
         const kept = JSON.stringify(full) === JSON.stringify([how === "left" ? 450000 : 450011, 400000, false, "", true]);
