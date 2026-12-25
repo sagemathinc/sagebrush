@@ -6,10 +6,10 @@ import { mathKernels } from "../runtime/modules";
 import { NDArray, empty, admitWork, jitSupport } from "../runtime/numpy";
 import { MT19937, maskedBounded, mask32 } from "../runtime/numpy_random";
 import { type Ty, type Inst, type Value, type Op, type Block, arr, tyKey } from "./ir";
-import { PYTHON, PY_BOOL, PY_FLOAT, PY_INT, NP_BOOL, NP_FLOAT, NP_INT } from "./contract-python";
+import { PYTHON, PY_BOOL, PY_FLOAT, PY_INT, NP_BOOL, NP_FLOAT, NP_INT, NP_F32, NP_I32 } from "./contract-python";
 import { plain, refuse } from "./infer";
 import { arrayFunction, elementwise, select as masked } from "./arrays";
-import { asked, type Ctx, bail, box, typeOf, unbox, H, INTR } from "./rt";
+import { asked, type Ctx, bail, bitsOf, box, typeOf, unbox, H, INTR } from "./rt";
 
 export type Resolution = { ty: Ty; op?: Op; imm?: unknown };
 export function pythonIndex(args: Value[], ts: Ty[], slices: boolean[]): Resolution {
@@ -30,7 +30,7 @@ export function pythonIndex(args: Value[], ts: Ty[], slices: boolean[]): Resolut
   let j = 1;
   for (const slice of slices) for (let k = 0; k < (slice ? 3 : 1); k++) {
     const t = ts[j++];
-    if (!(slice && t.k === "none") && !["int:py", "i64:np"].includes(tyKey(t))) refuse(`an index is ${plain(t)}`);
+    if (!(slice && t.k === "none") && !["int:py", "i64:np", "i32:np"].includes(tyKey(t))) refuse(`an index is ${plain(t)}`);
   }
   // The runtime constructs the actual view, including offsets and negative
   // strides. Nothing in the IR materialises or copies it.
@@ -87,13 +87,17 @@ export function runtimeCall(kind: string, value: any, ts: Ty[]): Resolution {
   if (int && ts.some(t => tyKey(t) === "bool:np")) return refuse(`${kind} of a NumPy bool is not supported`);
   // A union's members are all numbers here (or all bools), and these
   // functions take each as a float: its tag does not matter.
-  const float = (t: Ty) => t.k === "scalar" ? t.rep === "f64" : t.k === "union" && t.members.every(m => m.rep === "f64");
+  const single = !math && ts[0]?.k === "scalar" && ts[0].rep === "f32", small = ts[0]?.k === "scalar" && ts[0].rep === "i32";
+  const real = (m: { rep: string }) => m.rep === "f64" || ((math || single) && m.rep === "f32");
+  const float = (t: Ty) => t.k === "scalar" ? real(t) : t.k === "union" && t.members.every(real);
   const exact = ["abs", "floor", "ceil"].includes(fn);
   const bool = (t: Ty) => (t.k === "union" ? t.members : [t]).some(m => m.k === "scalar" && m.rep === "bool");
+  // (its result depends on which of the two the number is)
+  if (!math && ts[0]?.k === "union" && ts[0].members.some(m => m.rep === "f32")) return refuse(`${kind} of a number that can be Python's or an np.float32 is not supported`);
   if (!ts.every(t => t.k === "scalar" || (t.k === "union" && !int && (math || !bool(t)) && (!exact || float(t)))) || (!math && ts.length !== 1))
     return refuse(`${kind} of ${ts.map(plain).join(" and ")} is not supported`);
   const ty = test ? (math ? PY_BOOL : NP_BOOL) : int ? PY_INT : math ? PY_FLOAT :
-    exact && !float(ts[0]) ? NP_INT : NP_FLOAT;
+    exact && !float(ts[0]) ? (small ? NP_I32 : NP_INT) : single ? NP_F32 : NP_FLOAT;
   const as = ts.map(t => t.k !== "union" ? t : math ? PY_FLOAT : NP_FLOAT);
   const call: Direct = (_: Ctx, ...xs: any[]) => {
     xs.forEach((x, k) => { if (ts[k].k === "union" && typeof x === "bigint") bail("a wide integer argument"); });
@@ -106,20 +110,21 @@ export function runtimeCall(kind: string, value: any, ts: Ty[]): Resolution {
     if (int && typeof r === "bigint") return r;
     const actual = typeOf(r);
     if (!actual || tyKey(actual) !== tyKey(ty)) return bail("unexpected runtime result");
-    return unbox(tyKey(ty), r);
+    const v = unbox(tyKey(ty), r);
+    return single && !test && !Number.isFinite(v) ? bail("possible ufunc warning") : v;
   };
   call.union = true;
   if (test) call.kernel = ts.length === 1 ? tests[fn] : undefined;
-  else if (math) call.kernel = fn === "gcd" && ts.length === 2 && ts.every(t => t.k === "scalar" && t.rep !== "f64") ? gcd : int ? undefined : mathKernels.get(key);
+  else if (math) call.kernel = fn === "gcd" && ts.length === 2 && ts.every(t => t.k === "scalar" && t.rep !== "f64" && t.rep !== "f32") ? gcd : int ? undefined : mathKernels.get(key);
   // An integer argument goes through NumPy's casts first, except to sqrt.
   else if (ts.every(float) || (fn === "sqrt" && !ts.some(bool))) {
-    call.kernel = fn === "sqrt" ? Math.sqrt : fn === "abs" ? Math.abs : NS.unary(UFUNCS[fn]);
+    call.kernel = fn === "sqrt" ? (single ? x => Math.fround(Math.sqrt(x)) : Math.sqrt) : fn === "abs" ? Math.abs : single ? undefined : NS.unary(UFUNCS[fn]);
     call.normal = true;
   }
   return { ty, imm: call };
 }
 
-const element = (t: Ty): t is Ty & { k: "scalar" } => t.k === "scalar" && t.rep !== "bool";
+const element = (t: Ty): t is Ty & { k: "scalar" } => t.k === "scalar" && ["int", "i64", "f64"].includes(t.rep);
 const isFloat = (t: Ty) => t.k === "scalar" && t.rep === "f64";
 const boxes = (ts: Ty[], xs: any[]) => xs.map((x, k) => box(ts[k], x));
 
@@ -131,7 +136,8 @@ export function wholeArray(kind: string, value: any, ts: Ty[]): Resolution {
   if (t.k !== "arr") return refuse(`${kind} of ${plain(t)} is not supported`);
   const place = fn.startsWith("arg"), truth = fn === "any" || fn === "all";
   if (!truth && t.el.rep === "bool") return refuse(`${kind} of an array of bools is not supported`);
-  const ty = truth ? NP_BOOL : place ? NP_INT : fn === "std" || fn === "var" ? NP_FLOAT : t.el;
+  const small = t.el.rep === "f32", deviation = fn === "std" || fn === "var";
+  const ty = truth ? NP_BOOL : place ? NP_INT : deviation && !small ? NP_FLOAT : fn === "prod" && t.el.rep === "i32" ? NP_INT : t.el;
   const ask = (a: NDArray) => {
     const r = Obj.callObj(value ?? Obj.getattr(a, fn), value ? [a] : []), actual = typeOf(r);
     return actual && tyKey(actual) === tyKey(ty) ? unbox(tyKey(ty), r) : bail("unexpected runtime result");
@@ -159,6 +165,15 @@ export function wholeArray(kind: string, value: any, ts: Ty[]): Resolution {
   }, { single: ["prod", "std", "var"].includes(fn) }) };
 }
 
+/** The sum or mean of a float32 array, in float32 as NumPy's: the runtime's own. */
+export const reduce32 = (how: string) => (a: NDArray): number => {
+  if (!a.size) return bail("a reduction of an empty array");
+  return asked(() => {
+    const r = Obj.callObj(Obj.getattr(a, how), []), t = typeOf(r);
+    return t && tyKey(t) === "f32:np" ? unbox("f32:np", r) : bail("unexpected runtime result");
+  });
+};
+
 /** Arrays made whole by the runtime's own function: a new one each time. */
 export const MAKERS = ["empty_like", "zeros_like", "ones_like", "arange", "linspace", "eye", "identity"];
 export function makeArray(kind: string, value: any, ts: Ty[]): Resolution {
@@ -179,13 +194,14 @@ export function fillArray(value: any, ts: Ty[], el: Ty | null, shape: number): R
   const xs = ts.slice(shape);
   if (!xs.length || !xs.every(t => t.k === "scalar")) return refuse("an array can be made here only from numbers");
   const reps = xs.map(t => (t as { rep: string }).rep);
+  if (reps.includes("f32") || reps.includes("i32")) return refuse("an array can be made here only from Python's numbers, np.float64 and np.int64");
   const natural = reps.includes("f64") ? NP_FLOAT : reps.every(r => r === "bool") ? NP_BOOL : NP_INT;
-  if (el && tyKey(el) !== tyKey(natural) && (tyKey(el) !== "f64:np" || natural === NP_BOOL)) return refuse("this dtype for these numbers");
+  if (el && tyKey(el) !== tyKey(natural) && (natural === NP_BOOL || (tyKey(el) !== "f64:np" && tyKey(el) !== "f32:np" && !(tyKey(el) === "i32:np" && natural === NP_INT)))) return refuse("this dtype for these numbers");
   const to = tyKey(el ?? natural), rank = shape || 1;
   if (rank > 2) return refuse("arrays of more than two dimensions are not supported");
   return { ty: arr((el ?? natural) as typeof NP_FLOAT, rank as 1 | 2), imm: (_: Ctx, ...vs: any[]) => {
     const out = H.alloc(to, shape ? vs.slice(0, shape) : [vs.length]);
-    const one = (v: any) => typeof v === "bigint" ? bail("an int past 2**53") : +v;
+    const one = (v: any) => typeof v === "bigint" ? bail("an int past 2**53") : to === "f32:np" ? H.f32(+v) : to === "i32:np" ? H.i32(+v) : +v;
     if (shape) out.data.fill(one(vs[shape]));
     else vs.forEach((v, k) => { out.data[k] = one(v); });
     return out;
@@ -206,7 +222,7 @@ export function flatElement(ts: Ty[]): Resolution {
   return { ty: t.el, imm: (_: Ctx, a: NDArray, k: number) => {
     const w = a.ndim === 2 ? a.shape[1] : 1, st = a.strides;
     const v = a.data[a.offset + (a.ndim === 2 ? Math.floor(k / w) * st[0] + k % w * st[1] : k * st[0])];
-    return t.el.rep === "bool" ? v !== 0 : t.el.rep === "i64" ? H.safe(v) : v;
+    return t.el.rep === "bool" ? v !== 0 : t.el.rep === "i64" ? H.safe(v) : v === v || t.el.rep !== "f32" ? v : bail("a float32 NaN that arithmetic would change");
   } };
 }
 
@@ -349,11 +365,11 @@ export function sample(c: Ctx, state: any, a: NDArray, lo: number, hi: number, n
 }
 
 export function gather(c: Ctx, a: NDArray, idx: NDArray) {
-  const n = idx.size, out = empty([n], a.dt);
+  const n = idx.size, out = empty([n], a.dt), from = bitsOf(a.data), to = bitsOf(out.data);
   for (let k = 0; k < n; k++) {
     if ((k & 0xffff) === 0 && INTR[0] & 17) H.intr(c);
     const v = idx.data[idx.offset + k * idx.strides[0]];
-    out.data[k] = a.data[a.offset + H.wrap(v, a.size) * a.strides[0]];
+    to[k] = from[a.offset + H.wrap(v, a.size) * a.strides[0]];
   }
   return out;
 }
