@@ -10,7 +10,10 @@
 //   - comes from a member device, asked of the account's key chain each time (memberOf). While the account has no
 //     chain, a session is a device. Once it has one, only the chain's current devices are: such a token is given for a
 //     device's signature (POST token), and a removed device's token stops working with its removal;
-//   - names a volume its account owns (the volume's object checks, on every call).
+//   - names a volume its account owns (the volume's object checks, on every call);
+//   - may say which account the page is for, in x-sagebrush-account (the account's hash): refused (403 "account") when
+//     the session is another's, so a page left open while someone else signs in does nothing as them. A claim of the
+//     account's own volume must say it.
 // Object keys are built here from validated parts, never taken from the request.  There is no delete route.
 //
 // A command-line device has no session and none of this file's sign-in: its routes and its own token are cloud-cli.ts's,
@@ -46,9 +49,16 @@
 //   WS   /api/cloud/v1/volumes/<vid>/feed?since=<generation>   {type: "head", generation, snapshot, device, time_ms}: each
 //                                                              new HEAD, and HEAD as it is if since is another (or absent).
 //                                                              The token is the second subprotocol, after FEED_PROTOCOL
-//   GET  /api/cloud/v1/own                                     {vid: the account's own volume ("My files"), or null}
-//   POST /api/cloud/v1/own                                     {vid: one of the account's volumes} -> {vid}: claimed as
-//                                                              its own if it has none, else the one it has (set once)
+//   GET  /api/cloud/v1/own                                     {vid: the account's own volume ("My files"), or null,
+//                                                              account: whose it is (the account's hash)}
+//   POST /api/cloud/v1/own                                     {vid: one of the account's volumes} -> {vid, account}:
+//                                                              claimed as its own if it has none, else the one it has
+//                                                              (set once); x-sagebrush-account required
+//   GET  /api/cloud/v1/feed                                    a WebSocket told of each commit to a volume of the
+//                                                              account (feed.ts). A browser can set no header on one, so
+//                                                              the token and the account are offered as subprotocols,
+//                                                              beside its own: "token.<token>", "account.<hash>", both
+//                                                              required
 import { sessionOf, type ShareEnv } from "../share/server.ts";
 import { accountHash, hmacHex, same } from "../../sync-protocol/protocol.ts";
 import { allowed, testMode } from "../../sync/env.ts";
@@ -58,6 +68,7 @@ import type { Namespace } from "../../sync/env.ts";
 import type { SyncAccount } from "./account.ts";
 import type { CliEnv } from "./cli-on.ts";
 import { handleCli, isCli } from "./cloud-cli.ts";
+import { ACCOUNT_FEED, FEED_ACCOUNT, FEED_TOKEN } from "./feed.ts";
 
 export const CLOUD = {
   /** one object's bytes at most (packs are capped at 64 MiB on the page) */
@@ -72,6 +83,8 @@ export const CLOUD = {
   challengeMs: 2 * 60_000,
 };
 const PREFIX = "/api/cloud/v1/";
+/** the account a page's request is for (its hash) */
+const ACCOUNT_HEADER = "x-sagebrush-account";
 // (an intersection, as server.ts's Env: SyncEnv and ShareEnv each type SYNC_ACCOUNT by the calls they make)
 export type CloudEnv = VolumeEnv & ShareEnv & CliEnv & {
   SYNC_VOLUME?: Namespace<SyncVolume>;
@@ -223,27 +236,44 @@ export async function body(req: Request, allowEmpty = false, max = CLOUD.jsonMax
   return no(400, "invalid", "a JSON body");
 }
 
+/** The cloud token (as "Bearer <token>") and the page's account, as a request gives them. */
+type Said = { token: string | null; account: string | null };
+function saidBy(req: Request): Said {
+  const account = req.headers.get(ACCOUNT_HEADER);
+  if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") return { token: req.headers.get("authorization"), account };
+  // (a browser's WebSocket can't send Authorization: its token is offered as a subprotocol, and only there)
+  const offered = offeredBy(req);
+  return { token: offered.length === 2 && offered[0] === FEED_PROTOCOL ? "Bearer " + offered[1] : null, account };
+}
+/** …and as the account's feed's upgrade does, both in its subprotocols; null when it isn't one of ours. */
+function saidByFeed(req: Request): Said | null {
+  const offered = offeredBy(req);
+  const one = (start: string) => offered.find((x) => x.startsWith(start))?.slice(start.length);
+  const token = one(FEED_TOKEN), account = one(FEED_ACCOUNT);
+  return offered.includes(ACCOUNT_FEED) && token && account ? { token: "Bearer " + token, account } : null;
+}
+const offeredBy = (req: Request) => (req.headers.get("sec-websocket-protocol") ?? "").split(",").map((x) => x.trim());
+
 /**
  * One request's authority, for every route that names a volume (this file's and A2's): same-origin, the session, this
  * session's cloud token, and the device-membership hook; the account's hash, which each volume call checks against the
  * volume's owner.  A Response when it fails.
  */
-export async function authed(req: Request, env: CloudEnv, url: URL): Promise<{ who: { id: string; session: string }; owner: string; device: string; until: number } | Response> {
+export async function authed(req: Request, env: CloudEnv, url: URL, said: Said = saidBy(req)): Promise<{ who: { id: string; session: string; expires: number }; owner: string; device: string; tokenDevice: string | null; until: number } | Response> {
   if (!sameOrigin(req, url)) return no(403, "forbidden", "this site's pages only");
   const who = await sessionOf(req, env);
   if (!who) return no(401, "forbidden", "sign in");
   if (!allowed(env, who.id)) return no(404, "missing", "not found");
-  // (a browser's WebSocket can't send Authorization: its token is offered as a subprotocol, and only there)
-  const offered = req.headers.get("upgrade")?.toLowerCase() === "websocket" ? (req.headers.get("sec-websocket-protocol") ?? "").split(",").map((p) => p.trim()) : null;
-  const bearer = offered ? (offered.length === 2 && offered[0] === FEED_PROTOCOL ? "Bearer " + offered[1] : null) : req.headers.get("authorization");
-  const token = await tokenOf(env.SYNC_URL_KEY!, who.session, bearer);
+  const token = await tokenOf(env.SYNC_URL_KEY!, who.session, said.token);
   if (token === false) return no(401, "forbidden", "a cloud token is required");
-  const owner = await accountHash(who.id);
+  const owner = await accountHash(who.id), page = said.account;
+  // (the account the page is for, when it says: never another one's session's)
+  if (page !== null && page !== owner) return no(403, "account", "another account is signed in here now: reload this page");
   const member = await memberOf(env, { session: who.session, owner, device: token.device });
   if (member === "stale") return no(401, "forbidden", "a new cloud token is required");
   if (member === "unknown") return unsaid();
   if (member === "removed") return no(403, "removed", "this browser was removed from the account's devices: set it up again from another of them (Sync panel)");
-  return { who, owner, device: member.device, until: Math.min(token.expires, who.expires * 1000) };
+  return { who, owner, device: member.device, tokenDevice: token.device, until: Math.min(token.expires, who.expires * 1000) };
 }
 
 /** /api/cloud/v1/*, or null for any other path. */
@@ -281,6 +311,20 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
     if (!proved.ok) return no(403, "device", "this browser isn't one of this account's devices: set it up from another of them (Sync panel)");
     return json(200, { token: await tokenFor(key, who.session, b.device as string, expires), expires_ms: expires });
   }
+  // (the account's own object holds the feed. It trusts only these headers, and only this Worker reaches it: none of the
+  //  client's own go on)
+  // (a command-line device's request goes on to handleCli, which refuses it: the feed is a session's, and ends with it)
+  if (path.length === 1 && path[0] === "feed" && !isCli(req, "feed")) {
+    if (req.method !== "GET") return no(405, "invalid", "method");
+    if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") return no(426, "invalid", "a WebSocket upgrade");
+    // (a browser always says where a socket comes from)
+    if (req.headers.get("origin") === null) return no(403, "forbidden", "this site's pages only");
+    const said = saidByFeed(req);
+    if (!said) return no(400, "invalid", "the feed's subprotocols: its own, the token's and the account's");
+    const a = await authed(req, env, url, said);
+    if (a instanceof Response) return a;
+    return env.SYNC_VOLUME!.get(env.SYNC_VOLUME!.idFromName("own:" + a.owner)).fetch(new Request(url.origin + url.pathname, { headers: { upgrade: "websocket", "x-feed-account": a.who.id, "x-feed-owner": a.owner, "x-feed-session": a.who.session, "x-feed-expires": String(a.who.expires * 1000), ...(a.tokenDevice === null ? {} : { "x-feed-device": a.tokenDevice }) } }));
+  }
   const a = isCli(req, path.join("/")) ? await handleCli(req, env, url, path) : await authed(req, env, url);
   if (a instanceof Response) return a;
   const { owner } = a, member = { device: a.device };
@@ -291,14 +335,16 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
   //  checked here first, and the first claim stays)
   if (path.length === 1 && path[0] === "own") {
     const reg = mine();
-    if (req.method === "GET") return json(200, await reg.ownVolume({ owner }));
+    if (req.method === "GET") return json(200, { ...(await reg.ownVolume({ owner })), account: owner });
     if (req.method !== "POST") return no(405, "invalid", "method");
+    // (set once and for good, so only for the account the page names: authed has checked it is this session's)
+    if (req.headers.get(ACCOUNT_HEADER) === null) return no(400, "invalid", ACCOUNT_HEADER + ": the account this volume is claimed for");
     const b = await body(req);
     if (b instanceof Response) return b;
     if (typeof b.vid !== "string" || !VID.test(b.vid)) return no(400, "invalid", "vid");
     const h = await vol(b.vid).head({ owner });
     if ("error" in h) return fromVol(h, () => json(200, {}));
-    return fromVol(await reg.claimOwnVolume({ owner, vid: b.vid }), (v) => json(200, v));
+    return fromVol(await reg.claimOwnVolume({ owner, vid: b.vid }), (v) => json(200, { ...v, account: owner }));
   }
   if (path[0] !== "volumes") return no(404, "missing", "not found");
   if (path.length === 1) {
