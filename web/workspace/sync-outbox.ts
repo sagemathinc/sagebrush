@@ -756,6 +756,16 @@ export class Outbox {
             // (under one that is gone: not sent.  Nor once the `remove` of a folder in Trash is sent (by an earlier build's
             // drain, before what is in it): nothing may bring it back)
             if (pj && (pj.gone || pj.skipped || (pj.trashed && pj.sent))) {
+              // (but a file still here, out of Trash, though its folder was deleted for good: its text isn't up yet
+              // (sync-view.ts left it for that).  It goes at the root)
+              if (jr.kind === "file" && !(pj.trashed && !pj.gone)) {
+                const e = await (await entriesOf(tx)).byIdent(jr.id);
+                if (e && !within(e.path, TRASH)) {
+                  j.put({ ...jr, parent: "" });
+                  pos.progress = true;
+                  continue;
+                }
+              }
               j.put({ ...jr, sent: true, skipped: true });
               pos.progress = true;
               continue;
