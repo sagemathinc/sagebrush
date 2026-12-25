@@ -183,7 +183,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
       return { ok: true };
     };
     void (import(new URL("../sagebrush-space3d.js", import.meta.url).href) as Promise<typeof import("../../workspace/space3d")>).then(
-      (mod) => { if (!gone) m = mod.mountSpace(ws, path, h.el); },
+      (mod) => { if (!gone) m = mod.mountSpace(ws, path, h.el, browserHead(path)); },
       (e) => { if (!gone) h.el.replaceChildren(`Couldn't load the 3D view: ${String(e?.message ?? e)}`); });
     keepFocus();
     return;

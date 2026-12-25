@@ -274,11 +274,12 @@ export type SpaceHost = {
 const PANE_CSS = `#artifacts .pane-body:has(> .space-host:not([hidden])) { display: flex; flex-direction: column; overflow: hidden; }
 #artifacts .pane-body > .space-host:not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .space-frame { flex: 1; min-height: 0; width: 100%; border: 0; display: block; background: #0e1116; }`;
-export function mountSpace(ws: Workspace, path: string, el: HTMLElement): SpaceHost {
+/** `own`: the file's head as the page draws every file's, and where in it how the file is goes. */
+export function mountSpace(ws: Workspace, path: string, el: HTMLElement, own?: { head: HTMLElement; status: HTMLElement } | null): SpaceHost {
   if (!document.getElementById("sb-space3d-css")) document.head.append(Object.assign(document.createElement("style"), { id: "sb-space3d-css", textContent: PANE_CSS }));
   const mk = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = "") => Object.assign(document.createElement(tag), { className: cls, textContent: text });
-  const head = mk("div", "file-path", path + " "), saved = mk("span", "saved");
-  head.append(saved);
+  const head = own?.head ?? mk("div", "file-path", path + " "), saved = own?.status ?? mk("span", "saved");
+  if (!own) head.append(saved);
   const frame = frameOf("The 3D view of " + path);
   frame.className = "space-frame";
   el.replaceChildren(head, frame);

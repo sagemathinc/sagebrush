@@ -15,7 +15,8 @@
 //   beside the chat (its artifact kept there); a .tex with its source and PDF side by side, File ▾ and no Terminal, beside
 //   a chat as in Home; a notebook's toolbar flush with the pane.
 // - ✎ Edit on a Markdown file: the caret in it at once, its words where they were, the block being written not cut off;
-// - the Files list stays where it's scrolled to when a place that was away is back.
+// - the Files list stays where it's scrolled to when a place that was away is back;
+// - a 3D view under the same head as any file.
 // The classic UI (the default) keeps its pane head (☰, Open ↗, ⧉, ⤢, ✕).
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-file-views.mjs
 //   (SHOTS=<folder>: screenshots of each view there, at 1440x900)
@@ -427,6 +428,12 @@ try {
   await until(`!${row("z20.txt")}?.classList.contains("off")`, 5000);
   await sleep(700);
   ok("FV-back-still", before > 100 && (await ev(`window.__list.scrollTop`)) === before, "…back: the Files list where it was scrolled to", { before, now: await ev(`window.__list.scrollTop`) });
+
+  // (a 3D view: its file's head as any file's)
+  await ev(`(async () => { const R = globalThis[Symbol.for("sagebrush.file-locations.v1")]; await R.registered.get("browser").createByPerson("/Mine.space.json", new TextEncoder().encode(JSON.stringify({ format: "sagebrush-space", version: 1, title: "", nodes: [], edges: [] }))); return true; })()`);
+  await until(`!!${row("Mine.space.json", "browser")}`, 10000);
+  await press(row("Mine.space.json", "browser"));
+  ok("FV-3d-head", await until(`${shown}?.querySelector('.space-frame') && ${shown}.querySelector('.place-head .place-name')?.textContent === "Mine.space.json" && !!${shown}.querySelector('.place-head .place-copy') && !${shown}.querySelector('.file-path:not(.place-head)')`, 15000).catch(() => false), "a 3D view: its name, place and Copy address over it, as any file's", await ev(`${shown}?.innerHTML.slice(0, 300)`));
   ok("FV-views-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   // ---- the classic UI: its pane head as it was
