@@ -138,7 +138,8 @@ export function connection(L: HostLink) {
       again(L);
       each(L.state);
     },
-    onTimeout: () => { if (mine && L.client === mine) { L.missed = true; void check(L); } },
+    // (on one moved from too: what the call was for is looked at again on the way there is now)
+    onTimeout: () => { if (mine && (L.client === mine || L.left.has(mine))) { L.missed = true; void check(L); } },
     onSilent: () => { if (mine && L.client === mine) void check(L, undefined, SILENT_MS); },
     /** It's the link's from now on. */
     take(c: HostClient, way: WayIn, hello: Reply) {
@@ -269,7 +270,11 @@ function check(L: HostLink, ms = GONE_MS, soon = BETTER_MS): Promise<void> {
     if (!yes) { c.close(4408, "it stopped answering"); return; }
     quiet(false);
     if (L.missed) { L.missed = false; each(L.answers); }
-  }).finally(() => { L.asked = null; }));
+  }).finally(() => {
+    L.asked = null;
+    // (a call got no answer meanwhile, and the link has moved)
+    if (L.missed && L.client && L.client !== c) void check(L);
+  }));
 }
 /** Whether the host answers on `c`, a better way than the relay; the relay is opened beside it meanwhile, and if the host
  *  answers there first, the link moves to it. */

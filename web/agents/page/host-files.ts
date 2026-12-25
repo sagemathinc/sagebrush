@@ -14,8 +14,9 @@ import { dropFilesBeside, dropTabsOf, unnameHosts } from "./home";
 
 type Mounted = { key: string; off: () => void; close: () => void };
 const mounted = new Map<string, Mounted>();
-// (a record is mounted as it is: a host renamed, or paired again with new ways in, is mounted afresh)
-const keyOf = (r: HostRecord) => JSON.stringify([r.name, r.key, r.relay ?? "", r.port ?? 0]);
+// (a record is mounted as it is: a host renamed, or paired again with new ways in, is mounted afresh. Not for another port
+//  of its own, which the page learns from the host: the link reads that as it opens, and the files open here stay)
+const keyOf = (r: HostRecord) => JSON.stringify([r.name, r.key, r.relay ?? ""]);
 
 export function syncHostFiles() {
   const now = new Map((ourHosts() ?? []).map((r) => [r.id, r]));
