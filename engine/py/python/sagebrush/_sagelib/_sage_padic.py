@@ -2011,6 +2011,23 @@ class PadicMatrix:
 
     characteristic_polynomial = charpoly
 
+    def norm(self, p=2):
+        """The p-norm for p = 1, Infinity or 'frob', from the p-adic absolute values of the entries, in RDF.
+
+        EXAMPLES::
+
+            sage: A = matrix(Qp(5), [[3, 1/5]]); A.norm(1), A.norm(Infinity)
+            (5.0, 6.0)
+            sage: A.norm()
+            Traceback (most recent call last):
+            ...
+            TypeError: a p-adic number is not a real or complex number
+        """
+        from _sage_rdf import _matrix_norm
+        if p == 2 and self._rows and self._ncols:
+            raise TypeError("a p-adic number is not a real or complex number")
+        return _matrix_norm(self, p)
+
     def __getattr__(self, name):
         if name in _PADIC_MATRIX_ELIMINATION:
             base = object.__getattribute__(self, "_base")

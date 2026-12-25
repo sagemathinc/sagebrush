@@ -744,6 +744,8 @@ def _sci_latex(s):
 
 _SPEC = _re.compile(r"\A(?:(?P<fill>.)?(?P<align>[<>=^]))?(?P<sign>[-+ ])?(?P<alt>#)?(?P<zero>0)?(?P<width>\d+)?(?P<grouping>[,_])?(?:\.(?P<precision>\d+))?(?P<type>[eEfFgG%])?\Z", _re.S)
 
+_Z_FLAG = _re.compile(r"((?:.?[<>=^])?[-+ ]?)z")
+
 
 def _dec_parse(s):
     """(negative, digits, exponent) of a decimal string: the value is
@@ -868,6 +870,49 @@ def _dec_format(neg, digits, exp, spec):
     sign = m.group("sign") or "-"
     s = "-" if neg else {"+": "+", " ": " "}.get(sign, "")
     return _pad(s, body, m)
+
+
+_COMPLEX_SPEC = _re.compile(r"(?:(.)?([<>=^]))?([-+ ])?(0)?(\d+)?")
+
+
+def _complex_format(z, spec):
+    """format(z, spec) of an element of CC, CDF or a ComplexField, as Sage's:
+    the parts each formatted as a real number, joined as str(z) joins them,
+    and the whole padded to the width.  Without a presentation type a part
+    that is zero is left out, as str(z) leaves it out.
+
+    EXAMPLES::
+
+        sage: '{:.3f}'.format(CC(1, 2)), format(CDF(1/3, -2), '.2f'), f'{ComplexField(100)(1/3, 1):.5f}'
+        ('1.000 + 2.000*I', '0.33 - 2.00*I', '0.33333 + 1.00000*I')
+        sage: format(CC(0, 1), '.2f'), format(CC(0, 1), '.3'), format(CC(1, 2), '>20.1f')
+        ('0.00 + 1.00*I', '1.00*I', '         1.0 + 2.0*I')
+    """
+    if spec == "":
+        return str(z)
+    m = _COMPLEX_SPEC.match(spec)
+    fill, align, sign, zero, width = m.groups()
+    if align == "=" and width:
+        raise ValueError("'=' alignment not allowed in complex format specifier")
+    # (what comes after the width, a # or z and another width among it, is for each part)
+    rest, sign = (zero or "") + spec[m.end():], sign or ""
+    a, b = z.real(), z.imag()
+    typed = rest[-1:] in tuple("eEfFgGn%")
+    if rest[-1:] == "N" and "," not in rest and "_" not in rest and type(z).__name__ != "ComplexDoubleElement":
+        rest = rest[:-1] + "G"  # (Decimal's N)
+    if not typed and b == 0:
+        s = format(a, sign + rest)
+    elif not typed and a == 0:
+        s = format(b, sign + rest) + "*I"
+    else:
+        s = format(b, "+" + rest)
+        s = "%s %s %s*I" % (format(a, sign + rest), s[:1], s[1:])
+    n = int(width or 0) - len(s)
+    if n <= 0:
+        return s
+    left = {"<": 0, "^": n // 2}.get(align, n)
+    fill = fill or " "
+    return fill * left + s + fill * (n - left)
 
 
 def _pad(sign, body, m):
@@ -1439,6 +1484,26 @@ class RealField_(_ParentMethods):
 _BIG = None
 
 
+_RR53 = _RR_CLASS = None
+
+
+def _rr_class():
+    """The class of RR's elements."""
+    global _RR_CLASS
+    if _RR_CLASS is None:
+        import _sage_lang
+        _RR_CLASS = _sage_lang.RealNumber
+    return _RR_CLASS
+
+
+def _rr53():
+    """RR as a field of RealNumberMPs."""
+    global _RR53
+    if _RR53 is None:
+        _RR53 = RealField_(53, "RNDN")
+    return _RR53
+
+
 def _rr_big_mp(x):
     """The 53-bit value of x when x is an element of RR past the doubles
     (lib/_sage_lang.py's _RealBig), else None.  (An isinstance test: a
@@ -2007,6 +2072,15 @@ class RealNumberMP:
         """
         if spec == "":
             return repr(self)
+        z = _Z_FLAG.match(spec)
+        if z:
+            s = format(self, z.group(1) + spec[z.end():])
+            # (z: no sign on what is 0 as printed)
+            if self._special or not s.lstrip().startswith("-") or any(c in "123456789" for c in _re.split("[eE]", s)[0]):
+                return s
+            return format(abs(self), z.group(1) + spec[z.end():])
+        if spec[-1] == "n" and "," not in spec and "_" not in spec:
+            spec = spec[:-1] + "g"
         if self._special:
             m = _SPEC.match(spec)
             if m is None:
@@ -2419,10 +2493,69 @@ class RealNumberMP:
             return _cmp_special(self._special, None)
         return _cmp_dyadic(self._m, self._e, b.numerator, 0, b.denominator)
 
+    def _cmp_coerced(self, o):
+        """_cmpq in the field where Sage compares the two: the coarser of two real fields, and self's for an integer
+        or a rational number.  (_cmpq is by the exact values.)
+
+        EXAMPLES::
+
+            sage: r = RealField(100)(1)/3
+            sage: r == 1/3, r == RR(1)/3, r > RR(1)/3, r >= RR(1)/3, N(pi, 100) == pi.n(), 1/3 == RR(1)/3
+            (True, True, False, True, True, True)
+            sage: r == RealField(100)(1/3) + RealField(100)(2)^-101, ComplexField(100)(1/3) == CC(1/3)
+            (False, True)
+            sage: x = 1.200000000000000; a = RealField(53, rnd='RNDU')(abs(x)); a == x, a > x  # by x's digits
+            (False, False)
+            sage: u = RealField(100)(2)^-1100; u == RDF(0), u == RR(0), 1/u == float('inf')  # a double's exponents
+            (True, False, True)
+        """
+        c = RealNumberMP._cmpq(self, o)
+        if c is None or c == "nan" or self._special:
+            return c
+        # (rounding keeps the order, so the two are then in the same order or equal; a decimal literal's digits are
+        # what is rounded, so it can differ from a number that has its value)
+        R = self._R
+        if not c and not (isinstance(self, _RealLiteralMP) or isinstance(o, _RealLiteralMP) or getattr(o, "_lit", None) is not None):
+            return c
+        b = _rr_big_mp(o) or o
+        if isinstance(b, (RealNumberMP, float)):
+            wide = isinstance(b, RealNumberMP)
+            if R._prec > 53 and not wide and not isinstance(b, _rr_class()):
+                # (a double, RDF's too, is met by self as a double, rounded its own way: 0 or an infinity past them)
+                x, y = float(self), float.__float__(b)
+                return (x > y) - (x < y)
+            if wide and b._special or not wide and b in (float("inf"), float("-inf")):
+                return c
+            S = b._R if wide else _rr53()
+            if S._prec == R._prec:
+                return c
+            if S._prec < R._prec:
+                return RealNumberMP._cmpq(_to_real(S, self), b)
+            return RealNumberMP._cmpq(self, _to_real(R, b if wide or getattr(b, "_lit_ambiguous", None) is None else _F(b)))
+        if isinstance(o, int):
+            return c if o.bit_length() <= R._prec else RealNumberMP._cmpq(self, _to_real(R, o))
+        if c and o and isinstance(o, _F) and type(o) is not _F:  # (Python's own fractions: by value)
+            n, d = o.numerator, o.denominator
+            if n.bit_length() > _EXACT_BITS or d.bit_length() > _EXACT_BITS:
+                if _cmp_dyadic(self._m - 1, self._e, n, 0, d) == _cmp_dyadic(self._m + 1, self._e, n, 0, d):
+                    return c  # (more than a last digit apart: it doesn't round to self)
+                _rational_bits(o)  # (refused, as its conversion is)
+            m, e = _round_q(n, d, R._prec, R._rnd)
+            return _cmp_dyadic(self._m, self._e, m, e, 1)
+        return c
+
     def __eq__(self, o):
         if self._special == "nan":
             return False
-        c = self._cmpq(o)
+        if isinstance(o, complex):
+            z = complex(o)
+            if z.imag or z != z:
+                return False
+            R = self._R
+            if R._prec < 53:  # (in ComplexField(p), which rounds to nearest)
+                return RealNumberMP._cmpq(self, _to_real(RealField_(R._prec, "RNDN"), z.real)) == 0
+            return float(self) == z.real if type(o) is complex else self._cmp_coerced(_rr_class()(z.real)) == 0
+        c = self._cmp_coerced(o)
         return NotImplemented if c is None else (c != "nan" and c == 0)
 
     def __ne__(self, o):
@@ -2430,19 +2563,19 @@ class RealNumberMP:
         return r if r is NotImplemented else not r
 
     def __lt__(self, o):
-        c = self._cmpq(o)
+        c = self._cmp_coerced(o)
         return NotImplemented if c is None else (c != "nan" and c < 0)
 
     def __le__(self, o):
-        c = self._cmpq(o)
+        c = self._cmp_coerced(o)
         return NotImplemented if c is None else (c != "nan" and c <= 0)
 
     def __gt__(self, o):
-        c = self._cmpq(o)
+        c = self._cmp_coerced(o)
         return NotImplemented if c is None else (c != "nan" and c > 0)
 
     def __ge__(self, o):
-        c = self._cmpq(o)
+        c = self._cmp_coerced(o)
         return NotImplemented if c is None else (c != "nan" and c >= 0)
 
     # ---- integer parts
@@ -2635,6 +2768,8 @@ class RealNumberMP:
 
             sage: RealField(3)(4).sqrt(all=True), RealField(3)('-infinity').sqrt(all=True)
             ([2.0, -2.0], [+infinity*I, -infinity*I])
+            sage: RealField(80)('+infinity').sqrt(all=True), RealField(80)(0).sqrt(all=True)
+            ([+infinity, -infinity], [0.00000000000000000000000])
             sage: RealField(3, rnd='RNDU')(-3).sqrt().real().parent().rounding_mode()
             'RNDN'
             sage: RR('-1e-800').sqrt().imag(), RR('-1e800').sqrt().imag()
@@ -2654,7 +2789,8 @@ class RealNumberMP:
             z = _complex_result(R._prec, R(0), r)
             return [z, -z] if all else z
         if self._m == 0:
-            return [self] if all else self
+            # (0 has one root, +infinity two)
+            return ([self, -self] if self._special else [self]) if all else self
         m, e = self._m, self._e
         if e % 2:
             m <<= 1
@@ -4857,6 +4993,64 @@ def _clog_cr(z):
     return ComplexNumberMP(C, _log_abs_cr(a, b, R), _atan2_cr(b, a))
 
 
+def _complex_compare(z, o, op):
+    """z op o for an element z of CC, CDF or ComplexField(p): both in the field they meet in, then by the real
+    parts, then by the imaginary parts.  NotImplemented unless o is a number that field takes by coercion.
+
+    EXAMPLES::
+
+        sage: CC(0) < ComplexField(100)(2)^2000, CC(1, 1) > RealField(20)(1), CC(0) < 1/2^2000, 2 > CDF(1, 9)
+        (True, True, True, True)
+    """
+    kind, name = type(z).__name__, type(o).__name__
+    if name == "Expression" or not (
+            _parents.is_exact_number(o) or issubclass(type(o), (float, complex, RealNumberMP, ComplexNumberMP))
+            or name in ("ComplexDoubleElement", "RealDoubleElement", "AlgebraicNumber", "AlgebraicReal")):
+        return NotImplemented
+    if type(o) is complex and kind == "ComplexNumberMP" and z._C._prec > 53:
+        return NotImplemented  # (Sage has no common parent for these two)
+    prec = o.prec() if isinstance(o, (RealNumberMP, ComplexNumberMP)) else 53
+    if "ComplexDoubleElement" in (kind, name) and prec >= 53 and (kind != "ComplexNumberMP" or z._C._prec >= 53):
+        # (in CDF: a number past the doubles is an infinity or 0 there)
+        a, b = _cdf_parts(z), _cdf_parts(o)
+    else:
+        C = _cc_mp()
+        t = (z if kind == "ComplexNumberMP" else C(z))._pair(
+            o if _parents.is_exact_number(o) or isinstance(o, (RealNumberMP, ComplexNumberMP))
+            # (an algebraic number at z's own precision; a float or an element of RDF or CC has 53 bits)
+            else z._C(o) if kind == "ComplexNumberMP" and name in ("AlgebraicNumber", "AlgebraicReal") else C(o))
+        if t is None:
+            return NotImplemented
+        a, b = ((x._re, x._im) for x in t)
+    return _parents.complex_order(a, b, op)
+
+
+def _cdf_parts(z):
+    """The real and the imaginary part of a number as doubles."""
+    if issubclass(type(z), complex):
+        z = complex(z)
+        return z.real, z.imag
+    if type(z).__name__ == "ComplexDoubleElement":
+        return z._z.real, z._z.imag
+    if isinstance(z, ComplexNumberMP):
+        return _to_double(z._re), _to_double(z._im)
+    if type(z).__name__ == "AlgebraicNumber":  # (real or not: float refuses one that is not)
+        try:
+            z = complex(z)
+            return z.real, z.imag
+        except OverflowError:
+            return _to_double(z.real()), _to_double(z.imag())
+    return _to_double(z), 0.0
+
+
+def _to_double(x):
+    """x rounded to a double, an infinity or a zero past them."""
+    try:
+        return float(x)
+    except OverflowError:
+        return math.inf if x > 0 else -math.inf
+
+
 def _complex_order(z):
     """Recognize the four exact Gaussian units. Near the unit circle
     the approximate coordinates alone cannot certify an order."""
@@ -4883,6 +5077,9 @@ class ComplexNumberMP:
     """
 
     __slots__ = ("_C", "_re", "_im")
+
+    def __format__(self, spec):
+        return _complex_format(self, spec)
 
     def __init__(self, C, re, im):
         self._C, self._re, self._im = C, re, im
@@ -5155,6 +5352,18 @@ class ComplexNumberMP:
         n = a * a + b * b
         return ComplexNumberMP(self._C, a / n, (-b) / n)
 
+    def _order(self, o, op):
+        """self op o: by the real parts, then by the imaginary parts (no order of the field).
+
+        EXAMPLES::
+
+            sage: C = ComplexField(100); C(1, 2) < C(1, 3), C(1, 2) > 1, C(1/3) <= CC(1/3)
+            (True, True, True)
+        """
+        return _complex_compare(self, o, op)
+
+    __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
+
     def __eq__(self, o):
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: c == A as A == c)
@@ -5178,6 +5387,21 @@ class ComplexNumberMP:
         m = _sys.modules.get("_sage_qqbar")
         if m is not None and isinstance(o, m.AlgebraicNumber):
             return m.equals_inexact(o, self)  # (by the exact values: CDF(1/3) == AA(1/3) is False, as RR's)
+        # (component by component, each in the coarser field)
+        if isinstance(o, complex):
+            z = complex(o)
+            K = float if type(o) is complex else _rr_class()  # (CC's have RR's exponents)
+            return self._re == K(z.real) and self._im == K(z.imag)
+        if type(o).__name__ == "ComplexDoubleElement":
+            return self == o._z
+        if isinstance(o, RealNumberMP) and o._R._rnd != "RNDN":
+            # (as a complex number of its precision, which rounds to nearest)
+            R = RealField_(min(self._C._prec, o._R._prec), "RNDN")
+            return self._im.is_zero() and RealNumberMP._cmpq(_to_real(R, self._re), _to_real(R, o)) == 0
+        if isinstance(o, float) and not isinstance(o, _rr_class()):
+            o = _rr_class()(float.__float__(o))  # (in a ComplexField(p), whose exponents are not a double's)
+        if isinstance(o, (RealNumberMP, float, int, _F)):
+            return self._im.is_zero() and self._re == o
         o = self._c(o)
         return o is not None and self._re == o._re and self._im == o._im
 
@@ -5821,10 +6045,32 @@ def _ev(s, R, prec):
     if tag.startswith("fun:"):
         name = tag[4:]
         a = args[0]
+        if name == "conjugate":
+            return a.conjugate() if isinstance(a, ComplexNumberMP) else a
         if name == "max" and not cx:
             return max(args)
         if name == "zeta" and len(args) == 1 and isinstance(a, RealNumberMP):
             return a.zeta()
+        if name == _sage_expr._BESSEL_I:
+            order = _sage_expr._py_number(op[1])
+            if len(args) != 2 or cx or args[1]._special or not isinstance(order, int):
+                raise NotImplementedError("bessel_I needs an integer order and a finite real argument")
+            # N supplies guard bits. Transfer dyadics in both directions without
+            # rounding through a Python float or changing the user's precision.
+            try:
+                from mpmath import mp
+            except ImportError:
+                raise NotImplementedError("bessel_I numerical evaluation needs mpmath") from None
+            with mp.workprec(prec):
+                t = args[1]
+                # I_-n = I_n and I_n(-x) = (-1)^n I_n(x). Stay on the
+                # positive real axis where mpmath returns an mpf.
+                n = abs(int(order))
+                v = mp.besseli(n, mp.mpf((abs(t._m), t._e)))
+                if t._m < 0 and n % 2:
+                    v = -v
+                sign, m, e, _ = v._mpf_
+                return RealNumberMP(R, *_round_int(-m if sign else m, e, prec, R._rnd))
         # the remaining special functions: gamma and log_gamma of real arguments only
         # (the other ones are 53-bit only, from lib/_special.py)
         from _sage_expr import _SPECIAL_NAMES
@@ -5841,6 +6087,8 @@ def _ev(s, R, prec):
             v = _ev_arc_hyp(name, a, op[1], R, prec)
             if v is not None:
                 return v
+        if name in ("arcsin", "arccos") and len(args) == 1 and (isinstance(a, ComplexNumberMP) or abs(a) > 1):
+            return _ev_arcsin(name, a, prec)
         if isinstance(a, ComplexNumberMP):
             # (the evaluator's own versions, at 20 more bits: Sage's
             # step-by-step ones are the operators' and methods')
@@ -5869,6 +6117,46 @@ def _ev(s, R, prec):
             raise TypeError("cannot evaluate %s numerically" % name)
         return f()
     raise TypeError("cannot evaluate %r numerically" % (e,))
+
+
+def _ev_arcsin(name, a, prec):
+    """arcsin or arccos of a complex number, or of a real one past 1 or -1 (where the real methods give NaN), on
+    Sage's branches: arcsin(x) is pi/2 - arccosh(x)*I for x > 1, and arcsin(-z) = -arcsin(z).
+
+    Kahan's formulas, with a = sqrt(1 - z) and b = sqrt(1 + z), in which nothing cancels however large or small z
+    is: arcsin(z) = atan2(x, Re(a*b)) + asinh(Im(conj(a)*b))*I, and
+    arccos(z) = 2*atan2(Re a, Re b) + asinh(Im(conj(b)*a))*I."""
+    x, y = (a._re, a._im) if isinstance(a, ComplexNumberMP) else (a, a._R(0))
+    if x._special or y._special:
+        return RealField(prec)(float("nan"))
+    W = RealField(2 * prec + 80)
+    x, y = W(x), W(y)
+
+    def root(p, q):
+        # the principal square root u + v*I of p + q*I
+        m = (p * p + q * q).sqrt()
+        if p >= 0:
+            u = ((m + p) / 2).sqrt()
+            return u, q / (2 * u) if u != 0 else W(0)
+        v = ((m - p) / 2).sqrt()
+        return abs(q) / (2 * v), -v if q < 0 else v
+
+    def asinh(t):
+        if t == 0 or int(t._m.bit_length() + t._e) < -(prec + 20):
+            return t
+        s = abs(t)
+        s = (s + (s * s + 1).sqrt()).log()
+        return -s if t < 0 else s
+
+    # (on the cuts, y = 0, both roots take the side of Sage's value)
+    (ar, ai), (br, bi) = root(1 - x, -y), root(1 + x, y)
+    if name == "arcsin":
+        re, im = x._arctan2(ar * br - ai * bi), asinh(ar * bi - ai * br)
+    else:
+        re, im = 2 * ar._arctan2(br), asinh(br * ai - bi * ar)
+    R = RealField(prec) if prec != 53 else (a._re if isinstance(a, ComplexNumberMP) else a)._R
+    re, im = R(re), R(im)
+    return re if im == 0 else ComplexNumberMP(ComplexField_(prec), re, im)
 
 
 def _ev_arc_hyp(name, a, arg_s, R, prec):
@@ -6034,7 +6322,8 @@ def N(x, prec=None, digits=None):
         v = _certified_n(x, prec)
         if v is not None:
             return v
-        v = evaluate(x._base_conjugates(), prec + 20)
+        # (past 53 bits a conjugate is one of the value at that precision: its parts as doubles gave 16 right digits)
+        v = evaluate(x if prec > 53 else x._base_conjugates(), prec + 20)
         if isinstance(v, ComplexNumberMP):
             return ComplexField(prec)(v) if prec != 53 else _sa().CC(complex(v))
         return RealField(prec)(v) if prec != 53 else _sa().RR(v)
@@ -6076,6 +6365,17 @@ class RealIntervalField_:
         sage: RealIntervalField(30).precision()
         30
     """
+
+    def __getitem__(self, names):
+        """A ring over this one: RIF[['w']], power series in w.
+
+        EXAMPLES::
+
+            sage: RIF[['w']]
+            Power Series Ring in w over Real Interval Field with 53 bits of precision
+        """
+        import _sage_poly
+        return _sage_poly._bracket_ring(self, names)
 
     def __init__(self, prec):
         self._prec = prec

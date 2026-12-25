@@ -9,6 +9,7 @@ from _parents import FactorizationOrder as _FactorizationOrder
 import _sage_frac as _frac
 import _sage_mpoly as _multi
 import _sage_poly as _poly
+import _parents
 from _sage_rpoly import _admit
 
 
@@ -52,6 +53,10 @@ class _TowerRing(_poly.PolynomialRing_):
 
     def characteristic(self):
         return 0 if self._symbolic else self._inner.characteristic()
+
+    def _coefficient_names(self):
+        """The variables of the coefficients, () for fractions and SR."""
+        return () if self._symbolic or self._field else tuple(self._inner.variable_names())
 
     def _flat_ring(self):
         A = self._inner
@@ -113,10 +118,13 @@ class _TowerRing(_poly.PolynomialRing_):
                     data[tuple(powers.get(v, 0) for v in names)] = c
                 return self._unflatten(flat(data))
             if hasattr(x, "variable_name") and hasattr(x, "list") and x.parent() != self._inner:
-                if x.variable_name() == self._name:
-                    return self(x.list())
-                if x.variable_name() not in self._inner.variable_names() and x.degree() > 0:
-                    raise TypeError("incompatible polynomial variable")
+                if not _multi._coerces_into(x.parent(), self._inner):
+                    # (as Sage: any other ring's polynomial gives its
+                    # coefficients, whatever its variable)
+                    k = self._inner.base_ring()
+                    if k.characteristic() == 0 and x.base_ring().characteristic():
+                        return self([_poly.ZZ(c) for c in x.list()])
+                    return self([c if hasattr(c, "variable_name") else k(c) for c in x.list()])
         return _TowerPolynomial(self, [B(x)])
 
     def _unflatten(self, f):
@@ -224,6 +232,7 @@ class _TowerPolynomial:
             if i.start is not None or i.step is not None:
                 raise IndexError("polynomial slicing with a start or step is not defined")
             return _TowerPolynomial(self._ring, self._c[:max(0, i.stop)] if i.stop is not None else self.list())
+        i = _parents.coefficient_index(i)
         return self._c[i] if 0 <= i < len(self._c) else self.base_ring()(0)
 
     def leading_coefficient(self):
@@ -313,6 +322,10 @@ class _TowerPolynomial:
                 R = ring(other.parent(), R._name)
             elif not R._field and A.base_ring() is _poly.ZZ and base is _poly.QQ:
                 R = ring(A.change_ring(_poly.QQ), R._name)
+        if (not R._symbolic and not isinstance(other, _TowerPolynomial) and hasattr(other, "variable_name") and hasattr(other, "list")
+                and other.variable_name() != R._name and not _multi._coerces_into(other.parent(), R._inner)):
+            # (converting is explicit: R(z) gives z's coefficients to R)
+            raise TypeError("incompatible polynomial variable")
         return R(self), R(other)
 
     def _clear_denominators(self):
@@ -339,9 +352,38 @@ class _TowerPolynomial:
             return hash(self._flat_value())
         return _poly.poly_hash({((R._name, i),) if i else (): c for i, c in self.dict().items()})
 
+    def _order(self, other, op):
+        """self op other: by degree, then by the coefficients from the leading one down.
+
+        EXAMPLES::
+
+            sage: R.<t> = QQ['s'][]; s = R.base_ring().gen(); s < t, t < s*t, s*t < t^2
+            (True, True, True)
+        """
+        R = self._ring
+        if R._symbolic:
+            return NotImplemented  # (two expressions compare to a relation, which is no answer yet)
+        if type(other) is _TowerPolynomial:
+            if other._ring != R:
+                return NotImplemented
+        elif not _parents.is_exact_number(other):
+            if type(other) is _poly.Polynomial:
+                if other.variable_name() not in R._inner.variable_names():
+                    return NotImplemented
+            elif _parents.parent_of(other) is not R._inner:
+                return NotImplemented
+        a, b = self._pair(other)
+        if type(a) is not _TowerPolynomial or type(b) is not _TowerPolynomial:
+            return NotImplemented
+        return _parents.polynomial_order(a._c, b._c, op)
+
+    __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
+
     def __eq__(self, other):
         if _several(other):
             return NotImplemented if hasattr(other, "nrows") else False
+        if self._ring._symbolic and isinstance(other, _multi.MFraction):
+            return _multi._frac_more()._symbolic_compared(other, self, True)
         try:
             if not self._ring._symbolic and isinstance(other, _multi.MFraction) and other.parent().ring() != self._ring._inner:
                 return self._flat_value() == other
@@ -353,6 +395,11 @@ class _TowerPolynomial:
             return a._c == b._c
         except (TypeError, ValueError):
             return False
+
+    def __ne__(self, other):
+        if self._ring._symbolic and isinstance(other, _multi.MFraction):
+            return _multi._frac_more()._symbolic_compared(other, self, True, True)
+        return not self == other
 
     def __neg__(self):
         return _TowerPolynomial(self._ring, [-c for c in self._c])
@@ -419,11 +466,35 @@ class _TowerPolynomial:
                 b *= b
         return r
 
+    def subs(self, *args, **kwds):
+        """Substitute for the generator, and by keyword for the variables of the coefficients.
+
+        EXAMPLES::
+
+            sage: A = QQ['z']; z = A.gen(); t = A['t'].gen(); f = 4*z*t^3 + 5
+            sage: f.subs(z=2), f.subs({t: 2}), f.subs(2, z=1), f.subs(z=t)
+            (8*t^3 + 5, 32*z + 5, 37, 4*t^4 + 5)
+        """
+        return _poly._univariate_subs(self, args, kwds, strict=True)
+
+    substitute = subs
+
     def __call__(self, *args, **kwds):
+        if len(args) > 1:
+            return _poly._call_inner(self, args, kwds)
+        if args == (None,) or not self and not args and self.variable_name() not in kwds:
+            return self
+        symbolic = self._ring._symbolic or self._ring._field and getattr(self._ring._inner, "_symbolic", False)
+        if args and self.variable_name() in kwds:
+            raise TypeError("unsupported mix of keyword and positional arguments")
+        if symbolic and kwds:
+            # (SR would take the variables of the polynomial for symbols)
+            if any(isinstance(v, _TowerPolynomial) and len(v._c) > 1 for k, v in kwds.items() if k != self.variable_name()):
+                raise TypeError("a polynomial cannot replace a symbol of the coefficients")
         if args:
-            x, = args
+            x = args[0]
         else:
-            if self.variable_name() not in kwds and any(type(v).__name__ == "Expression" for v in kwds.values()):
+            if not symbolic and self.variable_name() not in kwds and any(type(v).__name__ == "Expression" for v in kwds.values()):
                 from _sage_expr import SR_parent
                 x = SR_parent.var(self.variable_name())
             else:
@@ -432,7 +503,10 @@ class _TowerPolynomial:
             return self.base_ring()(0)
         value = 0
         for c in reversed(self._c):
-            value = value * x + (c(**kwds) if kwds else c)
+            c = c(**kwds) if kwds else c
+            if symbolic and isinstance(x, _TowerPolynomial) and type(c).__name__ == "Expression":
+                c = x.base_ring()(c)
+            value = value * x + c
         return value
 
     def derivative(self, *args):
@@ -488,6 +562,8 @@ class _TowerPolynomial:
         else:
             q, r = a.quo_rem(b)
         if r:
+            if self._ring.characteristic():
+                raise ValueError("not integral")
             raise ArithmeticError("inexact polynomial division")
         return q
 
@@ -505,6 +581,39 @@ class _TowerPolynomial:
             for j in range(n - 1):
                 r[i+j] -= q[i] * b._c[j]
         return _TowerPolynomial(self._ring, q), _TowerPolynomial(self._ring, r)
+
+    def reverse(self, degree=None):
+        """The coefficients in reverse, up to the given degree.
+
+        EXAMPLES::
+
+            sage: a, b, c = QQ['a,b,c'].gens(); f = (a*c^2 + b*c + 1).polynomial(c)
+            sage: f.reverse(), f.reverse(degree=3)
+            (c^2 + b*c + a, c^3 + b*c^2 + a*c)
+        """
+        n = len(self._c)
+        if degree is not None:
+            if degree < 0 or degree != int(degree):
+                raise ValueError("degree argument must be a nonnegative integer, got %s" % degree)
+            n = _poly._degree_index(degree) + 1
+        _poly._admit_terms(n, "Reversing a polynomial")
+        return self._ring([self[i] for i in reversed(range(n))])
+
+    def is_unit(self):
+        """Whether the polynomial is a unit: a constant that is one in the
+        coefficients.
+
+        EXAMPLES::
+
+            sage: T = QQ['s']['t']; T(2).is_unit(), T(QQ['s'].gen()).is_unit(), T.gen().is_unit()
+            (True, False, False)
+        """
+        if not self or not self.is_constant():
+            return False
+        c = self[0]
+        if self._ring._field or self._ring._symbolic:
+            return True
+        return c.degree() == 0 and (self._ring._inner.base_ring() is not _poly.ZZ or c == 1 or c == -1)
 
     def __mod__(self, other):
         return self.quo_rem(other)[1]
