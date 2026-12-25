@@ -137,9 +137,9 @@ class Axes3D(Axes):
         self._labels3 = {a: "" for a in _AXES}
         # (no z margin, as Matplotlib's clear sets it in perspective; a scatter makes it 0.05)
         self._margin["z"] = 0.0
-        # (a label's pad in points, and its color: None, the theme's)
+        # (a label's pad in points, and its Text once it is set)
         self._labelpad = {a: float(rcParams.get("axes.labelpad", 4.0)) for a in _AXES}
-        self._labelcolor = {a: None for a in _AXES}
+        self._labeltexts3 = {}
         self._labelweight = {a: rcParams["axes.labelweight"] for a in _AXES}
         # (the tick labels' weights set, by axis and major (True) or minor)
         self._tickweight3 = {}
@@ -483,7 +483,8 @@ class Axes3D(Axes):
 
     # ticks and labels
     def _box_in(self):
-        """the Axes' box in inches: square once drawn (as Matplotlib's apply_aspect makes it), else as placed"""
+        """the Axes' box in inches: square once drawn or its position read (as Matplotlib's apply_aspect makes it), else
+        as placed"""
         W, H = self.figure._size
         b = self._square if self._square is not None else self._place()
         return b.width * W, b.height * H
@@ -596,18 +597,33 @@ class Axes3D(Axes):
         return _mpl_labels(locs, lo, hi)
 
     def _set_label3(self, a, label, labelpad, kw, fontdict=None):
-        # (None clears it, as Matplotlib's; labelpad in points; color= the label's color)
+        # (None clears it, as Matplotlib's; labelpad in points; the label's Text back, its properties those given)
+        from matplotlib.text import Text as Text_, _font_size, _set_props, _weight_arg
+        from matplotlib.pyplot import _OWN_TEXT, _label_loc, _text_size_arg
+        sized, size = _text_size_arg(fontdict, kw)
+        # (x and y take loc, as Axes.set_xlabel and set_ylabel do; z has none)
+        place = None if a == "z" else _label_loc(a, kw)
         self._labels3[a] = "" if label is None else str(label)
         if labelpad is not None:
             self._labelpad[a] = float(labelpad)
-        c = kw.get("color", kw.get("c"))
-        if c is not None:
-            from _graphics import to_color
-            self._labelcolor[a] = to_color(c)
-        from matplotlib.text import _weight_arg
+        t = self._labeltexts3.get(a)
+        if t is None:
+            names = self._labels3
+            t = self._labeltexts3[a] = Text_._bound(lambda: names[a], lambda s: names.__setitem__(a, s), own=_OWN_TEXT)
+            t._size, t._ha, t._va = _font_size(rcParams["axes.labelsize"]), "center", "top"
+            t._x, t._y, t._weight, t._color = 0.5, 0.5 if a == "y" else 0, self._labelweight[a], rcParams["axes.labelcolor"]
+        if sized:
+            t._size = _font_size(size)
         given, weight = _weight_arg(fontdict, kw)
         if given:
-            self._labelweight[a] = weight
+            self._labelweight[a] = t._weight = weight
+        for d in (fontdict, {k: v for k, v in kw.items() if a == "z" or k != "loc"}):
+            if isinstance(d, dict):
+                _set_props(t, d, "'Text' object has no property %r")
+        if place is not None:
+            setattr(t, "_" + a, place[0])
+            t._ha = place[1]
+        return t
 
     def _visible_ticks(self, a):
         """the ticks drawn on axis a, (location, label, major): the major ticks and the minor ones set (unlabeled
@@ -634,13 +650,13 @@ class Axes3D(Axes):
         return self._ticklabels3("z", minor)
 
     def set_xlabel(self, xlabel, fontdict=None, labelpad=None, **kw):
-        self._set_label3("x", xlabel, labelpad, kw, fontdict)
+        return self._set_label3("x", xlabel, labelpad, kw, fontdict)
 
     def set_ylabel(self, ylabel, fontdict=None, labelpad=None, **kw):
-        self._set_label3("y", ylabel, labelpad, kw, fontdict)
+        return self._set_label3("y", ylabel, labelpad, kw, fontdict)
 
     def set_zlabel(self, zlabel, fontdict=None, labelpad=None, **kw):
-        self._set_label3("z", zlabel, labelpad, kw, fontdict)
+        return self._set_label3("z", zlabel, labelpad, kw, fontdict)
 
     def get_xlabel(self):
         return self._labels3["x"]
@@ -908,10 +924,11 @@ class Axes3D(Axes):
         return position(self, original=True)
 
     def get_position(self, original=False):
-        """Where the Axes is (a Bbox in figure coordinates): once drawn, the square Matplotlib's apply_aspect
-        makes of its place, centered in it."""
-        if original or self._square is None:
+        """Where the Axes is (a Bbox in figure coordinates): the square Matplotlib's apply_aspect makes of its
+        place, centered in it (reading it applies it, as Matplotlib's); original=True: its place."""
+        if original:
             return self._place()
+        self._square = self._square_box()
         return self._square
 
     def _active_position(self):
@@ -1061,8 +1078,8 @@ class Axes3D(Axes):
                     tw = float(rcParams.get("%stick.%s.width" % (rc, "major" if major else "minor"), 0.8 if major else 0.6)) * PT
                     out.append('<path d="%s" fill="none" %s/>' % ("".join(tds[major]), stroke(tcol, 1.0, tw)))
         for i, a in enumerate(_AXES):
-            label = self._labels3[a]
-            if not label:
+            label, lt = self._labels3[a], self._labeltexts3.get(a)
+            if not label or lt is not None and not (lt._visible and (lt._alpha != 0 or lt._bbox is not None)):
                 continue
             p0, p1 = _proj.axis_line(i, minmax, maxmin)
             q0, q1 = _proj.project(M, *p0), _proj.project(M, *p1)
@@ -1071,9 +1088,15 @@ class Axes3D(Axes):
             lp = _proj.project(M, *_proj.move_from_center(mid, centers, labeldeltas, [k != i for k in range(3)]))
             # (turned along its axis when longer than 4 characters, as Matplotlib's get_rotate_label)
             angle = _proj.norm_text_angle(math.degrees(math.atan2(q1[1] - q0[1], q1[0] - q0[0]))) if len(label) > 4 else 0
-            texts.append(Text(label, lp[0], lp[1], fontsize=ls, horizontal_alignment="center",
-                              vertical_alignment="center", rotation=angle,
-                              color=self._labelcolor[a] or st.get("label_color"), weight=_weight_opt(self._labelweight[a])))
+            own = {} if lt is None else {"fontsize": lt._size * PT, "rotation": angle if len(label) > 4 else lt._rotation,
+                                         "alpha": lt._alpha, "slant": lt._slant}
+            if lt is not None and lt._bbox is not None:
+                from matplotlib._annotations import text_box
+                own["box"] = text_box(lt._bbox, lt._size)
+            texts.append(Text(label, lp[0], lp[1], **{**dict(
+                fontsize=ls, horizontal_alignment="center", vertical_alignment="center", rotation=angle,
+                color=lt._drawn_color() if lt is not None and not lt._page_color else st.get("label_color"),
+                weight=_weight_opt(self._labelweight[a] if lt is None else lt._weight)), **own}))
         # (set_axis_off: none of these drawn, as Matplotlib's)
         if not self._axis3don:
             out, texts = [], []

@@ -1,0 +1,63 @@
+// What a host's own window shows (host-page.ts) as this browser last heard it: the browsers it's paired with, its
+// version. Kept in this browser, so the window is whole the moment it opens, also while the host can't be reached; a
+// sign-out forgets it with the rest of the hosts' (hostlink/sign-out.ts HOST_FACTS). Asked as its connection opens, so
+// it's mostly here before the window is.
+import { hostRecords } from "../../workspace/hostlink/hosts";
+import { HOST_FACTS } from "../../workspace/hostlink/sign-out";
+import type { HostLink } from "./host-live";
+import { updatesOf } from "./host-update";
+
+export type Device = { name: string; current: boolean; lastUsed: number };
+
+const text = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\p{C}/gu, "").trim().slice(0, max) : "");
+/** The host's answer, taken only as far as it has the shape expected. */
+function devicesOf(v: unknown): Device[] | null {
+  const l = (v as { devices?: unknown } | null | undefined)?.devices;
+  return Array.isArray(l) ? l.slice(0, 200).filter((x) => x && typeof x === "object").map((x) => ({ name: text(x.name, 80), current: x.current === true, lastUsed: typeof x.lastUsed === "number" ? x.lastUsed : 0 })) : null;
+}
+const all = (): Record<string, unknown> => { try { const v = JSON.parse(localStorage.getItem(HOST_FACTS) ?? "{}"); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch { return {}; } };
+
+export type HostFacts = ReturnType<typeof follow>;
+const known = new WeakMap<HostLink, HostFacts>();
+/** The facts of the host this link reaches, followed from the first time they're asked for. */
+export function factsOf(link: HostLink): HostFacts {
+  let f = known.get(link);
+  if (!f) known.set(link, (f = follow(link)));
+  return f;
+}
+
+function follow(link: HostLink) {
+  const id = link.record.id, was = all()[id] as { version?: unknown } | undefined, updates = updatesOf(link);
+  let devices = devicesOf(was), version = text(was?.version, 40), asked = 0, gen = 0;
+  const told = new Set<() => void>();
+  const tell = () => { for (const f of [...told]) { try { f(); } catch {} } };
+
+  function keep() {
+    // (a sign-out, or this host forgotten, meanwhile: nothing of it is written after)
+    if (link.dropped || !hostRecords().some((r) => r.id === id)) return;
+    try {
+      const v = all(), now = { devices, version };
+      if (JSON.stringify(v[id]) !== JSON.stringify(now)) localStorage.setItem(HOST_FACTS, JSON.stringify({ ...v, [id]: now }));
+    } catch {}
+  }
+  async function ask(): Promise<void> {
+    const c = link.client, n = ++asked;
+    if (!c) return;
+    const l = devicesOf((await c.call("device.list", {})).result);
+    if (n !== asked || link.client !== c || !l) return;
+    devices = l; keep(); tell();
+  }
+  const onState = () => {
+    if (link.client && gen !== link.gen) { gen = link.gen; void ask(); }
+    tell();
+  };
+  link.state.add(onState);
+  link.notify.add((method) => { if (method === "device.added") void ask(); });
+  updates.told.add(() => { const v = updates.status?.version; if (v && v !== version) { version = v; keep(); } });
+  onState();
+  return {
+    get devices() { return devices; },
+    get version() { return version; },
+    ask, told,
+  };
+}

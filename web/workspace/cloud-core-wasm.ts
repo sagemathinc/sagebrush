@@ -25,6 +25,10 @@ const compileOnce = () => (modulePromise ??= load().catch((e) => { modulePromise
 declare const __SB_CLOUD_CORE_HASH__: string | undefined;
 const PINNED: string | null = typeof __SB_CLOUD_CORE_HASH__ === "string" ? __SB_CLOUD_CORE_HASH__ : null;
 
+/** The module's bytes from a program that carries them in itself (the agent host's executable, whose build checked them
+ *  against their pin): used instead of a fetch. Before the first use of the core. */
+export function useCoreModule(bytes: BufferSource): void { modulePromise = WebAssembly.compile(bytes); }
+
 async function load() {
   const url = PINNED ? new URL(`sagebrush-cloud-core.wasm?h=${PINNED.slice(0, 16)}`, import.meta.url) : new URL("../../wasm/sagebrush-cloud-core.wasm", import.meta.url);
   const res = await fetch(url);

@@ -33,6 +33,57 @@ the `r` suffixes.
 Ruling: December 15, 2026 (Sage's text is invalid Python, so Sagebrush keeps the result that runs).  Pinned by
 `test/sage-deviations.test.ts`, and the Sagebrush text by `test/sagepre-statements.test.ts`.
 
+## The dimension of a principal ideal in a local term order
+
+In a local term order (`neglex`, `negdeglex`, `negdegrevlex`) the ring is the localization of the polynomial ring at
+the origin, where a polynomial $f$ with $f(0) \ne 0$ is a unit. The ideal it generates is then the whole ring, whose
+quotient is the zero ring, of dimension $-1$. Sage 10.10 gives the dimension of the hypersurface $f = 0$ instead when
+the ideal has one generator, and $-1$ for the same ideal written with a second, zero generator.
+
+| Input, in `PolynomialRing(QQ, 'x,y', order='neglex')` | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `R.ideal((x - 1)*(y - 1)).dimension()` | `1` | `-1` |
+| `R.ideal((x - 1)*(y - 1), 0).dimension()` | `-1` | `-1` |
+| `R.ideal(R(1)).dimension()` | `-1` | `-1` |
+
+`variety()` checks the dimension first, so it follows: `R.ideal((x - 1)*(y - 1)).variety()` is `[]` here, the variety
+of the whole ring, and `ValueError` (dimension 1) in Sage 10.10, which gives `[]` for the two generators.
+
+Pinned by the doctest of `MPolynomialIdeal.dimension` in `lib/_sage_mpoly.py`.
+
+## The reduced standard basis of a zero-dimensional ideal in a local term order
+
+When the quotient by an ideal is finite-dimensional at the origin, the ideal has exactly one minimal standard basis
+that is monic and has no term, besides the leading ones, divisible by a leading monomial. `groebner_basis()` gives that
+one, and `reduce()` the remainder with no such term. Sage 10.10 mostly gives the same, but in the order `neglex` it
+sometimes leaves such a term, so that equal ideals have different bases.
+
+| Input, in `PolynomialRing(QQ, 'x,y', order='neglex')` | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `R.ideal(y^3 + x^2, x*y - y^3).groebner_basis()` | `[y^3 - x*y, x*y + x^2, x^3]` | `[y^3 + x^2, x*y + x^2, x^3]` |
+| `R.ideal(y^3 + x^2, x*y + x^2, x^3).groebner_basis()` | `[y^3 + x^2, x*y + x^2, x^3]` | `[y^3 + x^2, x*y + x^2, x^3]` |
+
+Pinned by the doctest of `MPolynomialIdeal.groebner_basis` in `lib/_sage_mpoly.py`.
+
+## Elimination in a local term order
+
+In a local term order `I.elimination_ideal(v)` is the set of polynomials without `v` in the ideal that `I` generates in
+the localization at the origin. A factor that does not vanish at the origin is a unit there, and a component that
+misses the origin does not count. Sage 10.10 follows this for `(x - 1)*y`, but for other generators it eliminates in
+the polynomial ring and leaves the unit factor in, or gives a smaller ideal.
+
+| Input, in `PolynomialRing(QQ, 'x,y,z', order='neglex')` | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `R.ideal((x - 1)*y).elimination_ideal(x).gens()` | `[y]` | `[y]` |
+| `R.ideal((x - 1)*(y - z)).elimination_ideal(x).gens()` | `[0]` | `[z - y]` |
+| `R.ideal(x*y - z, (z - 1)*(x^2 + y^2), x*y + x + y).elimination_ideal(y).gens()` | `[x^2, z + x*z + x^2]` | `[x^2, z]` |
+
+In the second row `x - 1` is a unit, so `y - z` is in the ideal. In the third, `z*(1 + x)` is in the ideal Sage gives,
+since `x^2` is, and `1 + x` is a unit. Sagebrush refuses an ideal for which it does not find the components through the
+origin.
+
+Pinned by the doctest of `MPolynomialIdeal.elimination_ideal` in `lib/_sage_mpoly.py`.
+
 ## Strings are read as Python 3.14 reads them, t-strings too
 
 Sagebrush's preparser finds the strings of a source as CPython's tokenizer does (PEP 701 and PEP 750). Sage 10.10 does
@@ -753,6 +804,16 @@ Sagebrush returns `[]`. `sqrt(all=True)` refuses to list more than $2^{22}$ root
 The guarantee is $r^2 \equiv a \pmod n$, and the tests check it. Ruling: December 22, 2026 (match Sage's choice where
 its rule is determinable from its outputs, else record it here). Pinned by `test/sqrt-mod-pe.test.ts`.
 
+## The nth root modulo n
+
+`Mod(a, n).nth_root(k, all=True)` lists the same roots as Sage 10.10, in the same order, on all 53,178 rows compared: every
+residue modulo each $n \le 129$, and residues modulo prime powers and composites up to 2401, $|k| \le 147$.
+When $a$ has several roots, `nth_root(k)` gives one of them, and Sage's own choice is not fixed: `Mod(1, 7).nth_root(3)` is `4`
+in the first call of a session and `2` in later ones, and `Mod(1, 7^30).nth_root(3)` gave two different roots in two runs.
+Sagebrush always gives the same one, which differed from Sage's in 16 of those rows.
+
+The guarantee is $r^k \equiv a \pmod n$. Pinned by `sage-tests/test_zmod_nth_root_large`.
+
 ## Exact answers where Sage 10.10 gives none, or one that is not right
 
 Sagebrush gives the answer that can be proved, and Sage 10.10 gives an error, an unfinished result or a wrong value:
@@ -839,6 +900,41 @@ In one more case both answers are right: over `GF(9, 'a')` with modulus $x^2 + 1
 
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer). Pinned by
 `test/sage-deviations.test.ts`.
+
+## Orders that contradict themselves
+
+An order says at most one of $a < b$, $a = b$ and $a > b$. Sage 10.10 says $a < b$ and $b < a$ of a complex
+number with a NaN part and another number, so a sorted list depends on how it was given:
+
+- **A complex number with a NaN part.** Sagebrush gives `False` for all four when that part is reached, as both give for a
+  real NaN. (Sage calls `CC(0, RR('NaN')) <= CC(0)` and its reverse `True`.)
+
+Elements of a number field without a real embedding, and polynomials with such coefficients, follow Sage: two that differ
+by more than a rational number are each greater than the other. A coefficient that differs by a rational number decides by
+that number, as for the elements, where Sage calls the two polynomials each greater than the other as well.
+
+Here `n` is `CC(RR('NaN'))`.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `n < 0, 0 < n` | `(True, True)` | `(False, False)` |
+
+Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer). Pinned by
+`test/sage-deviations.test.ts`.
+
+## Symbolic ranges whose length has to be simplified
+
+`srange` and `[a..b]` count their steps first: (stop - start)/step, rounded up. With a symbolic end Sage 10.10 takes the float
+of that quotient as it stands, and stops if a variable is still in it. Sagebrush simplifies the quotient first, as a rational
+function, so a range of three steps isn't refused for the way its ends are written. A length that does depend on a variable is
+a `TypeError` in both.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `len(srange(x*(x + 1), 4*x^2 + 4*x, x^2 + x))` | `TypeError` | `3` |
+| `srange(0, x)` | `TypeError` | `TypeError` |
+
+Pinned by `test/sage-deviations.test.ts`.
 
 ## The denominator of a symbolic matrix is least
 

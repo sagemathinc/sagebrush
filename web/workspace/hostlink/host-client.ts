@@ -53,6 +53,8 @@ const LATE = -32005, MARGIN_MS = 1100;
 /** a host's time older than this isn't counted on from: the host is asked first (a page in the background asks nothing for
  *  hours, and by then the clocks have drifted) */
 export const OLD_MS = 600_000;
+/** a host that has said nothing for so long after a ping isn't answering, for now */
+export const SLOW_MS = 3000;
 /** This browser's clocks: a steady one, which may stand still while the device sleeps, and the wall clock, which may be
  *  set. (Tests put others in.) */
 export const clocks = { steady: () => performance.now(), wall: () => Date.now() };
@@ -64,8 +66,11 @@ export type HostClient = {
   /** whether the host refuses a call that comes after this has stopped waiting for it */
   readonly dated: boolean;
   call(method: string, params?: unknown, ms?: number): Promise<Reply>;
-  /** Whether the host still answers: asked with a ping, and given longer while something big is on its way. */
-  alive(ms?: number): Promise<boolean>;
+  /** Whether the host still answers: asked with a ping, and given longer while something big is on its way. `slow`: told
+   *  once if nothing at all has been heard SLOW_MS after (and that longer). */
+  alive(ms?: number, slow?: () => void): Promise<boolean>;
+  /** how long ago (ms) anything was heard from the host */
+  silent(): number;
   close(code?: number, reason?: string): void;
   readonly closed: Promise<{ code: number; reason: string }>;
 };
@@ -147,7 +152,7 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
   // (the messages in, one at a time: message 2 needs one more WebCrypto step before the core may read it)
   let queue: Promise<void> = Promise.resolve();
   // (the messages heard; and the calls that may still be on their way out, with their size)
-  let heard = 0;
+  let heard = 0, heardAt = performance.now();
   const out = new Map<number, number>();
   ws.onopen = () => {
     opened = true;
@@ -156,7 +161,7 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
     ws.send(hs.message as Uint8Array<ArrayBuffer>);
   };
   ws.onmessage = (e: MessageEvent) => {
-    heard++;
+    heard++; heardAt = performance.now();
     queue = queue.then(async () => {
       if (ended) return;
       if (!(e.data instanceof ArrayBuffer)) { kill(4400, "not a channel message"); return; }
@@ -228,10 +233,12 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
         ready();
       });
     },
-    async alive(ms = 10_000) {
+    silent: () => performance.now() - heardAt,
+    async alive(ms = 10_000, slow) {
       // (a big call goes before the ping on the same socket: a slow line gets the time for it, 50 KB a second)
       const at = heard, bytes = [...out.values()].reduce((a, b) => a + b, 0);
-      const r = await client.call("ping", {}, ms + bytes / 50);
+      const late = slow && setTimeout(() => { if (heard === at && !ended) slow(); }, SLOW_MS + bytes / 50);
+      const r = await client.call("ping", {}, ms + bytes / 50).finally(() => clearTimeout(late));
       return !!(r.result || r.error) || (!r.closed && heard !== at);
     },
     close(code = 1000, reason = "") { kill(code, reason); },
