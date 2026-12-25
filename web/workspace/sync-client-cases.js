@@ -9033,7 +9033,63 @@ async function largeRenamedTwice() {
   }
 }
 
+async function editInRemovedFolder() {
+  // (another device puts a folder in Trash while an edit of a file in it waits to go up here: the file stays at its place, its
+  // folder gone, until the edit is there.  What is done there meanwhile goes up too, and is what both devices have.  A name used there makes a new
+  // folder at once, which has a free name beside the one that comes back)
+  const WHAT = {
+    "saved again": async (w) => { await w.write("/b/c/e.txt", "one two three"); return "/b/c/e.txt"; },
+    "saved again, then the page opened again": async (w) => { await w.write("/b/c/e.txt", "one two three"); return "/b/c/e.txt"; },
+    "saved again and renamed": async (w) => { await w.write("/b/c/e.txt", "one two three"); await w.rename("/b/c/e.txt", "/b/c/e2.txt"); return "/b (2)/c/e2.txt"; },
+    "renamed and saved again": async (w) => { await w.rename("/b/c/e.txt", "/b/c/e2.txt"); await w.write("/b/c/e2.txt", "one two three"); return "/b (2)/c/e2.txt"; },
+    "a new file made beside it": async (w) => { await w.write("/b/c/e.txt", "one two three"); await w.create("/b/c/new.txt", { content: "new" }); return "/b/c/e.txt"; },
+  };
+  for (const [what, act] of Object.entries(WHAT)) for (const sealed of [false, true]) {
+    const t = `a folder removed elsewhere, its file ${what}${sealed ? ", sealed" : ""}`, id = await account(), f = sealed ? await sealedFixture(id) : null, pb = f && (await f.device()), wa = await fresh(), nm = names();
+    let wb = await fresh(nm);
+    if (f) await f.provider.chain(true);
+    const e2e = (keys) => (f ? { e2e: { keys, kit: f.kit } } : {});
+    const a = viewClient(wa, e2e(f?.provider));
+    let b = viewClient(wb, e2e(pb));
+    await ctl("set", { set: { serverNotices: true } });
+    try {
+      check(await until(async () => (await settled(wa, a)) && (await settled(wb, b))), `${t}: both synced`);
+      await wb.mkdir("/b");
+      await wb.mkdir("/b/c");
+      await wb.create("/b/c/e.txt", { content: "one" });
+      check(await until(async () => (await contentOf(wa, "/b/c/e.txt")) === "one" && (await settled(wb, b)), 15_000), `${t}: (there on both)`);
+      await ctl("set", { set: { fakeHttp: [{ method: "PUT", path: "/api/sync/v1/blob/", status: 503, body: { error: "busy", retry_after: 2500 }, times: 1 }] } });
+      await wb.write("/b/c/e.txt", "one two");
+      check(await until(async () => (await outbox(wb)) === 1, 10_000), `${t}: (the edit waits)`);
+      await wa.remove("/b");
+      check(await until(async () => !(await wb.stat("/b")), 10_000), `${t}: (its folder in Trash here)`);
+      check(!!(await wb.stat("/b/c/e.txt")), `${t}: (the file is where it was): ` + J((await wb.list("/", { recursive: true })).map((x) => x.path)));
+      const at = await act(wb);
+      const texts = (await all(wb.ws, "ops")).filter((o) => o.origin !== "server" && o.op === "write");
+      check(texts.length === 2 && texts.every((o) => W.isWire(o)), `${t}: both saves are changes to send: ` + J(texts.map((o) => [o.path, o.after ?? "no after"])));
+      if (what.endsWith("opened again")) {
+        await stop(b);
+        wb.close();
+        wb = await fresh(nm);
+        b = viewClient(wb, e2e(pb));
+      }
+      const names1 = async (w) => J((await w.list("/", { recursive: true })).map((x) => x.path).filter((p) => !p.startsWith("/Trash")).sort());
+      const same = async () => (await contentOf(wa, at)) === "one two three" && (await names1(wa)) === (await names1(wb));
+      check(await until(async () => (await outbox(wb)) === 0 && (await settled(wa, a)) && (await settled(wb, b)) && a.debug().cursor === b.debug().cursor && (await same()), 20_000), `${t}: synced: ` + J([a.status, b.status]));
+      const both = [await contentOf(wa, at), await contentOf(wb, at)];
+      check(J(both) === J(["one two three", "one two three"]), `${t}: the last text on both: ` + J(both));
+      if (what.startsWith("a new")) check((await contentOf(wa, "/b (2)/c/new.txt")) === "new" && (await contentOf(wb, "/b (2)/c/new.txt")) === "new", `${t}: and the new one`);
+      check((await names1(wa)) === (await names1(wb)), `${t}: the same names on both: ` + J([await names1(wa), await names1(wb)]));
+    } finally {
+      await ctl("set", { set: { serverNotices: false, fakeHttp: [] } });
+      await stop(a);
+      await stop(b);
+    }
+  }
+}
+
 const CASES = {
+  editInRemovedFolder,
   sealedNewer,
   t14Figures,
   largeRenamedTwice,
