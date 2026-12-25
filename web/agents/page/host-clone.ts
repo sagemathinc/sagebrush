@@ -31,7 +31,7 @@ export interface Cloner {
 type Party = { conversation: string; title: string; handle: string; tags: string[] };
 type Request = {
   id: string; sha: string; reason: string; expires: number; requester: Party;
-  source: Party & { agent: AgentKind; model: string; effort: string; folder: string; open: Record<string, unknown> | null };
+  source: Party & { agent: AgentKind; model: string; effort: string; mode: string; folder: string; open: Record<string, unknown> | null };
   handle: string; tags: string[]; wider: string[]; summary: boolean; sensors: { title: string; kind: string; sha: string }[] | null;
   /** whom each tag lets the clone write to now */
   reaches: Record<string, string[]>;
@@ -55,12 +55,12 @@ export function requestOf(v: unknown): Request | null {
   if (!isObj(f.requester) || !isObj(f.source) || !Array.isArray(f.tags) || !Object.hasOwn(AGENT_NAMES, String(f.source.agent)) || (f.sensors !== null && !(Array.isArray(f.sensors) && f.sensors.every(isObj)))) return null;
   const requester = party(f.requester), tags = list(f.tags), P = ["conversation", "title", "handle", "tags"];
   const open = isObj(f.source.open) ? f.source.open : null, sensors = f.sensors as Record<string, unknown>[] | null;
-  const more = [...left(f, ["requester", "source", "handle", "tags", "summary", "sensors"]), ...left(f.source, [...P, "agent", "model", "effort", "folder", "open"], "clones: "), ...left(f.requester, P, "asked by: "),
+  const more = [...left(f, ["requester", "source", "handle", "tags", "summary", "sensors"]), ...left(f.source, [...P, "agent", "model", "effort", "mode", "folder", "open"], "clones: "), ...left(f.requester, P, "asked by: "),
     ...(sensors ?? []).flatMap((x) => left(x, ["title", "kind", "sha"], `sensor ${text(x.title, 100)}: `))];
   if ([...more, ...left(open ?? {}, [])].some(([, x]) => x.length > FACT_MAX)) return null;
   return {
     id: v.id, sha: v.sha, reason: typeof v.reason === "string" ? v.reason.replace(/[^\P{C}\n]/gu, " ").trim().slice(0, 1000) : "", expires: Number(v.expires) || 0, requester,
-    source: { ...party(f.source), agent: f.source.agent, model: text(f.source.model, 100), effort: text(f.source.effort, 40), folder: text(f.source.folder, 1024), open },
+    source: { ...party(f.source), agent: f.source.agent, model: text(f.source.model, 100), effort: text(f.source.effort, 40), mode: text(f.source.mode, 64), folder: text(f.source.folder, 1024), open },
     // (by both: what the host marked, and what the tags themselves say)
     handle: text(f.handle, 40), tags, wider: tags.filter((t) => list(v.wider).includes(t) || !requester.tags.includes(t)), summary: f.summary === true,
     sensors: sensors && sensors.map((s) => ({ title: text(s.title, 100), kind: text(s.kind, 30), sha: text(s.sha, 64) })),
@@ -175,7 +175,7 @@ function card(id: string, h: Its, w: Waiting, q: Request): HTMLElement {
   const rows: [string, string][] = [
     ["Asked by", `${called(q.requester)}${q.requester.handle ? `, "${q.requester.title}"` : ""}, tags ${q.requester.tags.join(", ") || "none"}`],
     ["Clones", `${called(s)}${s.handle ? `, "${s.title}"` : ""}, tags ${s.tags.join(", ") || "none"}`],
-    ["Agent", AGENT_NAMES[s.agent]], ["Model", model ? `${model}${model !== s.model ? ` (${s.model})` : ""}` : "its default"], ["Thinking", s.effort || "its default"], ["Folder", s.folder],
+    ["Agent", AGENT_NAMES[s.agent]], ["Model", model ? `${model}${model !== s.model ? ` (${s.model})` : ""}` : "its default"], ["Thinking", s.effort || "its default"], ...(s.open ? [] : [["May do", s.mode || "everything, without asking"] as [string, string]]), ["Folder", s.folder],
     ...(s.open ? Object.entries(s.open).map(([k, v]) => [`Open model: ${text(k, 40)}`, text(typeof v === "string" ? v : JSON.stringify(v), FACT_MAX)] as [string, string]) : []),
     ...q.wider.filter((t) => names(t).length > 12).map((t) => [`Has the tag ${t}`, names(t).join(", ")] as [string, string]),
     ["Its handle", q.handle ? `@${q.handle}` : "none"],

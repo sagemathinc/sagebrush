@@ -32,6 +32,7 @@ import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { keptPort, portFile, portHelp, portTaken, portWhy } from "../link/port.ts";
 import { channelOf, originOf, runOptions, siteNotAllowed } from "../options.ts";
+import { OWN_FOLDER } from "../agents/folder.ts";
 import { readState, writeFileAtomic, writeState, type StateFormat } from "../state-file.ts";
 import { DELEGATED_ENV } from "../share.ts";
 import { SERVICE_ENV } from "./admin.ts";
@@ -662,6 +663,8 @@ export function leftText(dir: string, home = homedir()): string {
     if (!others.length) rm.push(priv);
   }
   if (existsSync(open)) out.push(`- ${open}: files open models worked on. Look through it: they may be yours to keep`);
+  const held = join(home, OWN_FOLDER);
+  if (existsSync(held)) out.push(`- ${held}: files agents made in chats where you limited what they may do. Look through it: they may be yours to keep`);
   if (out.length === 1) return "No files of the host's are left.";
   return [...out, ...(rm.length ? [`To delete the host's own for good:${lines(`rm -rf ${rm.map(shellWord).join(" ")}`)}`] : [])].join("\n");
 }

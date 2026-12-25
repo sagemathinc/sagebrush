@@ -35,7 +35,8 @@ conversations open as usual.
 - `chat.receipt`: what became of a message sent while a turn ran: `dispatching` (a steer, recorded before the agent
   is given it), `delivered` into it, `queued` for the next turn, `started` (a queued message, when its turn begins),
   `possibly_delivered` (a steer whose outcome a restart didn't find: never run again), or `dropped`, with a `reason`
-  when it wasn't an interrupt (`stopped`, `restart`, `storage`, `not_started`, `withdrawn`). A dropped message never ran. Then,
+  when it wasn't an interrupt (`stopped`, `restart`, `storage`, `not_started`, `withdrawn`, `said_again`: the same words were
+  sent again after an install failed). A dropped message never ran. Then,
   of a steer, `read`, once its agent is known to have it; and of an answer (or a message that carried a dismissal's
   note) whose turn a restart ended before its agent had it, `unread`: its question is open again.
 - `turn.event`: a turn's event, as the drivers emit it, with its `turn_id` and the `agent` that ran it (`claude` or
@@ -85,6 +86,16 @@ on where no client can see it, and what was queued behind it is dropped (`storag
 **Interrupting** ends the running turn and drops what was queued. When the host stops, what was queued is dropped
 (`stopped`); a message still queued when the host last stopped (a crash) is dropped when it starts (`restart`), and
 so is a logged message that was never accepted (no receipt, or its own turn logged nothing).
+
+**A turn whose agent's program isn't on the host yet** waits while it's installed (`model_prep` events say how far it
+is), and so does what's queued behind it. When the host stops or crashes meanwhile, the next start goes on with it: the
+same messages, in their order, each with what was open beside the chat when it was sent, on the model and thinking
+level the turn started with. That last, which no event says, is in the conversation's `waiting.json` (readable by the
+host's user only) for as long as the turn waits, or until it's tried again; it's never in the log. If the install
+fails, the messages wait: `chat.retry` tries the turn again (an answer too, while its question is still open), and the
+person's next message takes them along, a command or a wake in a turn of its own as ever. A wake doesn't: it's held.
+**Interrupting** a turn that waits fails if that can't be written: it's stopped, and written as soon as it can be, but
+a host that starts again before then would go on with it.
 
 **The person's choices** (a model, a thinking level, the agent itself) take effect at the next turn, never in a turn
 already under way. A change is all or nothing: one bad choice refuses the whole change. The agent's process restarts
@@ -138,7 +149,9 @@ chat.questions {conversation}                               -> {questions}   (it
 chat.answer {conversation, question, id, text}              -> {state: as chat.send, or closed}
 chat.dismiss {conversation, question}                       -> {dismissed}
 chat.interrupt {conversation}                               -> {interrupted}
-chat.set {conversation, title?, model?, effort?, agent?}    -> {conversation}
+chat.retry {conversation, turn}                             -> {retried}         the last turn, whose agent's program couldn't be installed
+chat.folder {folder}                                         -> {folder}
+chat.set {conversation, title?, model?, effort?, mode?, from?, folder?, agent?} -> {conversation}
 chat.remove {conversation}                                  -> {removed}
 ```
 
@@ -161,7 +174,9 @@ snippets, at most 2,000. A newer search on the same connection ends the last one
 
 **Notifications to every paired client:**
 - `chat.event {event}`, for each new event;
-- `chat.list {chats}`, when the list changes.
+- `chat.list {chats}`, when the list changes;
+- `accounts.changed {}`, when an agent's program was installed on the host, whoever waited for it: `chat.models` may
+  have more to say now.
 
 A client that was away asks `chat.events` from its last seq. A page holds at most `max` events and about 4 MiB of
 them, so it always fits the channel; the client asks again after the last event given until it reaches `last`. Only the person's own devices may call these verbs: the
