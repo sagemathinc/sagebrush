@@ -3,7 +3,8 @@
 // tab, over one storage whose events come late; its room a thousandth of the page's. A person types, shortens, clears,
 // sends, looks, goes to another chat and loads again, and a plain model says who had which text as it was changed. What
 // was sent, or changed by one who had it, never comes back; what was typed last is in the tab it was typed in, and there
-// after a reload unless the box said it wouldn't be.
+// after a reload unless the box said it wouldn't be. The clock, the timers and what's random in the page are the
+// sequence's own, so a seed gives the same run on every computer; its steps are seconds apart.
 //   bun web/agents/test-agents-drafts-random.mjs [sequences] [first seed]
 const N = +(process.argv[2] ?? 3000), SEED = +(process.argv[3] ?? 1), DRAFTS_TS = process.env.DRAFTS_TS ?? new URL("page/drafts.ts", import.meta.url).pathname;
 const stub = (names) => `const T = globalThis.__tab; ${names}`;
@@ -24,30 +25,37 @@ const out = await Bun.build({
 });
 if (!out.success) { console.log("FAIL the drafts' module builds", out.logs.join("\n")); process.exit(1); }
 const code = await out.outputs[0].text(), tick = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
-const make = new Function("globalThis", "window", "localStorage", "sessionStorage", "navigator", "document", "BroadcastChannel", "setTimeout", "clearTimeout", `const module = { exports: {} }, exports = module.exports;\n${code}\nreturn module.exports;`);
+const make = new Function("globalThis", "window", "localStorage", "sessionStorage", "navigator", "document", "BroadcastChannel", "setTimeout", "clearTimeout", "Date", "Math", "crypto", `const module = { exports: {} }, exports = module.exports;\n${code}\nreturn module.exports;`);
 
+// (sequences that once failed: run each time)
+const PINNED = process.argv[3] ? [] : [9665, 10341, 10629, 14469];
 const CHATS = ["a", "b", "c"], tokens = (t) => t.match(/v\d+/g) ?? [], key = (t) => tokens(t).join();
 async function run(seed) {
-  let s = seed * 2654435761 >>> 0;
-  const rnd = () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const random = (s) => () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  // (what the page draws, and how long things take, apart from which steps there are)
+  const rnd = random(seed * 2654435761 >>> 0), chance = random(seed * 40503 + 77 >>> 0);
+  let now = Date.UTC(2026, 0, 1);
+  const wait = (ms) => { now += Math.floor(ms * (0.5 + chance())); };
   const pick = (l) => l[Math.floor(rnd() * l.length)], log = [], store = new Map(), locks = new Set(), tabs = [];
   let v = 0, clock = 0;
   /** (events for the other tabs, each tab's in order, given to it at once or some steps later) */
   const tell = (from, f) => { for (const T of tabs) if (T !== from && T.open) T.inbox.push(f); };
   const hear = async (T) => { T.stale = null; while (T.inbox.length) T.inbox.shift()(T); await tick(); };
   // (what a tab was told comes before its timers, as in a browser, where it reads another tab's change no sooner than that)
-  const due = async (T, told = true) => { for (let i = 0; i < 20 && T.timers.size; i++) { if (told) await hear(T); const [k, f] = [...T.timers][0]; T.timers.delete(k); f(); await tick(); } };
+  const due = async (T, told = true) => { for (let i = 0; i < 20 && T.timers.size; i++) { if (told) await hear(T); const [k, [f, when]] = [...T.timers][0]; T.timers.delete(k); now = Math.max(now, when); f(); await tick(); } };
   const start = async (T, chat) => {
-    Object.assign(T, { open: true, inbox: [], timers: new Map(), on: new Map(), chatStore: { storedIds: () => new Set(CHATS), save() {} }, state: { current: chat, threads: CHATS.map((id) => ({ id })) }, editor: { value: "" }, held: [], said: null, session: T.session ?? new Map() });
+    Object.assign(T, { open: true, inbox: [], timers: new Map(), on: new Map(), chatStore: { storedIds: () => new Set(CHATS), save() {} }, state: { current: chat, threads: CHATS.map((id) => ({ id })) }, editor: { value: "" }, held: [], said: null, left: new Map(), session: T.session ?? new Map() });
     const own = [];
     const local = { getItem: (k) => (T.stale?.has(k) ? T.stale.get(k) : store.get(k)) ?? null, setItem(k, x) { T.stale?.delete(k); const oldValue = store.get(k) ?? null; if (oldValue !== x) { store.set(k, x); tell(T, (o) => o.on.get("storage")?.forEach((f) => f({ key: k, oldValue, newValue: x }))); } }, removeItem(k) { T.stale?.delete(k); const oldValue = store.get(k) ?? null; if (store.delete(k)) tell(T, (o) => o.on.get("storage")?.forEach((f) => f({ key: k, oldValue, newValue: null }))); } };
-    const setT = (f) => { T.timers.set(++clock, f); return clock; }, clearT = (k) => T.timers.delete(k);
+    const setT = (f, ms = 0) => { T.timers.set(++clock, [f, now + ms]); return clock; }, clearT = (k) => T.timers.delete(k);
     const win = { addEventListener: (k, f) => T.on.set(k, [...(T.on.get(k) ?? []), f]), setTimeout: setT, clearTimeout: clearT, setInterval: () => 0 };
     const nav = { locks: { request: (name, f) => { locks.add(name); own.push(name); return Promise.resolve(f()).finally(() => locks.delete(name)); }, query: async () => ({ held: [...locks].map((name) => ({ name })) }) } };
     const doc = { createElement: () => ({ style: {}, setAttribute() {}, set textContent(x) { T.said = x; }, get textContent() { return T.said; } }), querySelector: () => null };
     class Channel { constructor() { T.chan = this; } postMessage(data) { const c = structuredClone(data); tell(T, (o) => o.chan?.onmessage?.({ data: c })); } close() {} }
+    const date = { now: () => now }, math = Object.create(Math, { random: { value: chance } });
+    const secret = { getRandomValues(a) { for (let i = 0; i < a.length; i++) a[i] = Math.floor(chance() * 256); return a; } };
     T.locks = own;
-    T.m = make({ __tab: T }, win, local, { getItem: (k) => T.session.get(k) ?? null, setItem: (k, x) => T.session.set(k, x), removeItem: (k) => T.session.delete(k) }, nav, doc, Channel, setT, clearT);
+    T.m = make({ __tab: T }, win, local, { getItem: (k) => T.session.get(k) ?? null, setItem: (k, x) => T.session.set(k, x), removeItem: (k) => T.session.delete(k) }, nav, doc, Channel, setT, clearT, date, math, secret);
     T.m.showDraft(); await tick();
   };
   const leave = (T) => { T.m.flushDrafts(); T.on.get("pagehide")?.forEach((f) => f({})); T.open = false; for (const l of T.locks) locks.delete(l); };
@@ -60,10 +68,13 @@ async function run(seed) {
   const fail = (why, T) => { throw new Error(`seed ${seed}: ${why}\n  ${log.join("\n  ")}\n  box of ${T.name} in ${at(T)}: ${key(box(T)) || "empty"} (${box(T).length}); stored: ${Object.entries(JSON.parse(store.get("drafts") ?? "{}")).map(([k, t]) => `${k || "marks"}=${typeof t === "string" ? key(t) + ":" + t.length : JSON.stringify(t)}`).join(" ")}; beside: ${JSON.parse(store.get("early") ?? "[]").map((e) => e.chat + "=" + key(e.text)).join(" ")}`); };
   const seen = (T, must) => {
     const c = at(T), k = tokens(box(T)), live = new Set([...alive[c]].flatMap((x) => [x, ...(isStored(c, x) ? [] : before.get(x) ?? [])]).flatMap((x) => x.split(",")));
-    for (const x of k) if (!live.has(x)) fail(`${x} came back in ${T.name}, sent or changed before`, T);
-    if (k.length && !alive[c].has(k.join())) alive[c].add(k.join());
+    // (a box that is as it was left, its words still waiting in this tab: they were never away)
+    const stayed = k.length && T.left.get(c) === k.join() && key(T.m.draftsPending.get(c) ?? "") === k.join();
+    for (const x of k) if (!live.has(x) && !stayed) fail(`${x} came back in ${T.name}, sent or changed before`, T);
+    if (k.length && !alive[c].has(k.join())) { alive[c].add(k.join()); if (k.length > 1 && !before.has(k.join())) before.set(k.join(), [...new Set(k.flatMap((x) => before.get(x) ?? []))]); }
     if (must && alive[c].has(must) && !must.split(",").every((x) => k.includes(x) || tabs.some((o) => o.open && (tokens(o.m.draftsPending.get(c) ?? "").includes(x) || (at(o) === c && tokens(box(o)).includes(x)))))) fail(`${must}, typed last in ${T.name}, isn't there`, T);
   };
+  const show = async (T, c) => { log.push(`${T.name} shows ${c}`); T.left.set(at(T), key(box(T))); T.state.current = c; T.m.showDraft(); await tick(); seen(T, last.get(T.name + c)); };
   const change = (T, text) => {
     const c = at(T), had = key(box(T));
     // (two tabs' words joined in this box: each of them was had here)
@@ -82,13 +93,13 @@ async function run(seed) {
     shorten(T) { if (!box(T)) return; const text = `v${++v} s`; log.push(`${T.name} shortens ${key(box(T))} in ${at(T)} to v${v}`); change(T, text); T.editor.value = text; T.m.putDraft(at(T), text); },
     clear(T) { if (!box(T)) return; log.push(`${T.name} clears ${key(box(T))} in ${at(T)}`); change(T, ""); T.editor.value = ""; T.m.putDraft(at(T), ""); },
     send(T) { if (!box(T)) return; log.push(`${T.name} sends ${key(box(T))} in ${at(T)}`); change(T, ""); T.editor.value = ""; T.m.putDraft(at(T), "", true); },
-    async go(T) { const c = pick(CHATS.filter((x) => x !== at(T))); log.push(`${T.name} shows ${c}`); T.state.current = c; T.m.showDraft(); await tick(); seen(T, last.get(T.name + c)); },
+    async go(T) { await show(T, pick(CHATS.filter((x) => x !== at(T)))); },
     async reload(T) {
       const c = at(T), was = last.get(T.name + c) === key(box(T)) ? key(box(T)) : "";
       T.m.flushDrafts(); await tick();
       const said = T.said; log.push(`${T.name} loads again on ${c}${said ? ", said not kept" : ""}`);
       leave(T);
-      for (const x of CHATS) { const k = last.get(T.name + x); if (k && alive[x].has(k) && !isStored(x, k)) { alive[x].delete(k); for (const y of before.get(k) ?? []) alive[x].add(y); } last.delete(T.name + x); }
+      for (const x of CHATS) { const k = last.get(T.name + x); if (k && alive[x].has(k) && !isStored(x, k)) { alive[x].delete(k); for (const y of before.get(k) ?? []) if (isStored(x, y)) alive[x].add(y); } last.delete(T.name + x); }
       await start(T, c); seen(T, said ? null : was);
     },
   };
@@ -96,6 +107,7 @@ async function run(seed) {
   const late = seed % 3 === 0;
   for (let i = 0; i < 26; i++) {
     const T = pick(tabs);
+    wait(3000);
     if (late) await hear(T);
     // (two tabs, each in a chat the other has no words waiting for, that write in the same moment: the second reads what was
     //  there before the first. Where both have words waiting for one chat, one of them still wins)
@@ -125,7 +137,7 @@ async function run(seed) {
       for (let n = 0; n < 3; n++) for (const o of tabs) { await hear(o); await due(o); }
       if (!tabs.some((o) => o !== T && o.m.draftsPending.has(c)) && !tabs.some((o) => o !== T && o !== O && at(o) === c)) {
         await step.type(T); await due(T, false); const k = key(box(T));
-        if (at(O) !== c) { log.push(`${O.name} shows ${c}`); O.state.current = c; O.m.showDraft(); await tick(); }
+        if (at(O) !== c) await show(O, c);
         if (isStored(c, k) && key(box(O)) === k) {
           step[rnd() < 0.5 ? "send" : "clear"](O); await due(O, false);
           for (let n = 0; tabs.some((o) => o.inbox.length || o.timers.size); n++) { if (n > 60) fail("the tabs write to each other for ever", O); for (const o of tabs) { if (rnd() < 0.5) await hear(o); await due(o, rnd() < 0.5); } }
@@ -152,8 +164,8 @@ async function run(seed) {
 }
 let bad = 0;
 const kinds = {}, t0 = Date.now();
-for (let seed = SEED; seed < SEED + N; seed++) {
-  try { await run(seed); } catch (e) { const why = String(e?.message ?? e), kind = /came back/.test(why) ? "came back" : /isn't there/.test(why) ? "lost" : /said not to be|nothing says/.test(why) ? "said wrong" : /for ever/.test(why) ? "never quiet" : "threw"; kinds[kind] = (kinds[kind] ?? 0) + 1; if (!bad++ || process.env.ALL) console.log("FAIL " + (kind === "threw" ? String(e?.stack) : why).slice(0, 4000)); }
+for (const seed of [...PINNED, ...Array.from({ length: N }, (_, i) => SEED + i)]) {
+  try { await run(seed); } catch (e) { const why = String(e?.message ?? e), kind = /came back/.test(why) ? "came back" : /isn't there|elsewhere, isn't kept/.test(why) ? "lost" : /said not to be|nothing says/.test(why) ? "said wrong" : /for ever/.test(why) ? "never quiet" : "threw"; kinds[kind] = (kinds[kind] ?? 0) + 1; if (!bad++ || process.env.ALL) console.log("FAIL " + (kind === "threw" ? String(e?.stack) : why).slice(0, 4000)); }
 }
-console.log(bad ? `${bad} of ${N} sequences failed ${JSON.stringify(kinds)}` : `ok   ${N} random sequences over two and three tabs: nothing sent or changed comes back, nothing typed last is lost unsaid (${Date.now() - t0} ms)\nall passed`);
+console.log(bad ? `${bad} of ${PINNED.length + N} sequences failed ${JSON.stringify(kinds)}` : `ok   ${PINNED.length + N} random sequences over two and three tabs: nothing sent or changed comes back, nothing typed last is lost unsaid (${Date.now() - t0} ms)\nall passed`);
 process.exit(bad ? 1 : 0);
