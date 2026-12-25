@@ -63,6 +63,8 @@ export type Env = SyncEnv & ShareEnv & CliEnv & {
   /** a test seam: status's read of sharing's bytes fails for this account id, as a D1 outage would (status-limit plan r2) */
   SYNC_TEST_FAIL_SHARING_READ?: string; SYNC_PREAUTH?: RateLimit; SYNC_INGRESS_IP?: RateLimit; SYNC_ACCOUNT_INGRESS?: RateLimit; SYNC_FILES_LIMIT?: RateLimit; SYNC_SITE_ORIGIN?: string };
 
+/** The most enable's and delete's body may be, and a blobs/check's (LIMITS.checkItems entries of two hashes and a size). */
+const BODY_MAX = 1024, CHECK_MAX = 128 << 10;
 /** A body read to at most `max` bytes, as text, or null if it is longer (whatever its headers say). */
 async function readBounded(req: Request, max: number): Promise<string | null> {
   if (!req.body) return "";
@@ -338,7 +340,13 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
     return r;
   }
   // enable's and delete's body, read once: the account precondition comes first (status-limit plan r2, step-5 §1.4)
-  const body = (p === "/api/sync/v1/enable" || p === "/api/sync/v1/delete") && m === "POST" ? await req.json().catch(() => null) : null;
+  // (small: about 120 bytes with the account hash; read to at most BODY_MAX of the stream itself, before it is parsed)
+  let body: unknown = null;
+  if ((p === "/api/sync/v1/enable" || p === "/api/sync/v1/delete") && m === "POST") {
+    const text = await readBounded(req, BODY_MAX);
+    if (text === null) return err(413, "limit", { limit: "body_bytes", max: BODY_MAX });
+    try { body = JSON.parse(text); } catch {}
+  }
   if (body !== null && typeof body === "object" && !Array.isArray(body) && Object.hasOwn(body, "account")) {
     const claimed = (body as { account?: unknown }).account;
     if (typeof claimed !== "string" || !/^[0-9a-f]{64}$/.test(claimed)) return err(400, "invalid", { message: "account: the account hash status gives, 64 lowercase hex" });
@@ -407,8 +415,8 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
   const bind = { ...(bindAccount !== null ? { account: bindAccount } : {}), ...(bindGen !== null ? { generation: Number(bindGen) } : {}) };
   if (p === "/api/sync/v1/blobs/check" && m === "POST") {
     if (!/^application\/json\b/.test(req.headers.get("content-type") ?? "")) return err(415, "JSON only");
-    const text = await req.text();
-    if (text.length > 128 << 10) return err(413, "limit");
+    const text = await readBounded(req, CHECK_MAX);
+    if (text === null) return err(413, "limit", { limit: "body_bytes", max: CHECK_MAX });
     let blobs: { address: string; ct_sha256: string; size: number }[];
     try {
       const b = fields(JSON.parse(text), ["blobs"], "check");

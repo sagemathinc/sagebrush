@@ -411,6 +411,9 @@ R.jitProblem = (line: string) => {
   try { callObj(getattr(getattr(R.importModule("sys"), "stderr"), "write"), [line + "\n"]); } catch {}
 };
 
+/** Whether its functions may be compiled without a marker: the setting now, or one it can make itself (R.hot decides). */
+const watching = (source: string) => auto.on || /compile_loops|_njit/.test(source);
+
 // The compiled module, from the cache when there.
 function compileCached(source: string, filename: string, name: string, sage: boolean, jsName: string): { compiled: Compiled; script: Script } {
   const pre = precompiled(source, filename, name, sage);
@@ -459,7 +462,7 @@ function compileCached(source: string, filename: string, name: string, sage: boo
     }
     return { compiled, script };
   }
-  const own = auto.on && !filename.startsWith(libDir()) && !mounted.has(filename);
+  const own = watching(source) && !filename.startsWith(libDir()) && !mounted.has(filename);
   const compiled = compile(source, filename, name, false, false, { sage, auto: own, stamped: true, warn: syntaxWarnings(filename) });
   return { compiled, script: new Script(compiled.code, { filename: jsName }) };
 }
@@ -628,7 +631,7 @@ R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: Com
     for (const w of held!.splice(0)) if (w.lineno < line || (w.lineno === line && w.offset < offset)) warn(w);
   };
   try {
-    compiled = compile(src, filename, "__main__", evalMode, mode === "cell" ? "cell" : mode === "single" || mode === "check-single", warned ? { ...copts, auto: auto.on, stamped: true } : { ...copts, auto: auto.on, stamped: true, warn: held !== null ? (w) => held.push(w) : syntaxWarnings(filename) });
+    compiled = compile(src, filename, "__main__", evalMode, mode === "cell" ? "cell" : mode === "single" || mode === "check-single", warned ? { ...copts, auto: watching(src), stamped: true } : { ...copts, auto: watching(src), stamped: true, warn: held !== null ? (w) => held.push(w) : syntaxWarnings(filename) });
     // (a cell typed with a line break after its last backslash, `print(1) \` and a line break, is read as IPython reads
     //  it, its line break not doubled: the continued line never ends, and the cell is incomplete input)
     //  (only a cell whose own last character is LF: one ending in CR, LF CR say, is a line break the session's LF

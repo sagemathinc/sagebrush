@@ -203,6 +203,9 @@ def freqz_(nargout, b, *args):
         _plot_freqz(x, h, fs)
         return NOVAL
     H = _out(h.reshape(shape)) if shape is not None else _col(h)
+    if any(_m.class_(v) == "single" for v in [b] + rest[:1]):
+        # (single coefficients: computed in double, then rounded)
+        H = _m._B["single"].f(1, H)
     X = _out(x.reshape(shape)) if shape is not None else _col(x)
     return [H, X][:max(nargout, 1)] if nargout > 1 else H
 
@@ -373,8 +376,11 @@ def _onesided_power(P, nfft):
 
 
 def _fs_arg(v, name):
-    if _empty(v):
+    """the sample rate: None (2 pi rad/sample) when it is omitted, 1 Hz when it is empty, as the pages say"""
+    if v is None:
         return None
+    if _empty(v):
+        return 1.0
     fs = float(_m._scalar(v))
     if not (fs > 0 and fs != _math.inf):
         raise _err("%s: the sample rate fs must be a positive scalar." % name)

@@ -189,6 +189,11 @@
   "owner": "Magma compatibility",
   "reason": "the word Maximal (a maximal order's description and its printing), not a limit: nothing is refused"
  },
+ "lib/_magma.py :: Max :: _no_made(\"Max\", args) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Max is an intrinsic's name, not a cap"
+ },
  "lib/_magma.py :: Max :: _require_order(args, \"Max\") #0": {
   "class": "none",
   "owner": "Magma compatibility",
@@ -203,6 +208,11 @@
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "MaximalOrder is an intrinsic's name, not a cap: call-position lists, its argument dispatch and docstring"
+ },
+ "lib/_magma.py :: Maximum :: _no_made(\"Maximum\", (s,) + rest) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Maximum is an intrinsic's name, not a cap"
  },
  "lib/_magma.py :: Maximum :: _require_order((s,) + rest, \"Maximum\") #0": {
   "class": "none",
@@ -852,11 +862,6 @@
   "owner": "Magma compatibility",
   "row": "inv-25"
  },
- "lib/_magma.py :: _ideal :: return _unsupported(\"ideal\", pos) #0": {
-  "class": "coverage",
-  "owner": "Magma compatibility",
-  "reason": "Only ideals of multivariate polynomial rings without parameters are supported."
- },
  "lib/_magma.py :: _into_universe :: budget = [] #0": {
   "class": "none",
   "owner": "Magma compatibility",
@@ -899,6 +904,11 @@
  "lib/_magma.py :: _memory_error :: for k in (\"what\", \"need_bytes\", \"limit_bytes\", \"allowance_for\", \"record\", \"partial\", \"checkpoint\", \"fixed\"): #0": {
   "class": "none",
   "owner": "memory guards' message (item D)"
+ },
+ "lib/_magma.py :: _no_made :: \"\"\"Max, Min and Sort of what the constructors make: Magma's error for abelian groups' elements; quotients', which it #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Max is an intrinsic's name in a docstring, not a cap"
  },
  "lib/_magma.py :: _order_tuple :: \"\"\"Whether the tuple v (its tuples too) holds a maximal order, laid out by _order_tuple_str; None where it holds #0": {
   "class": "none",
