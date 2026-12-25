@@ -379,6 +379,15 @@ try {
   await Each.open(conv); silent.clear();
   await Each.recheck();
   ok(!Each.problem(conv), "…and one let go and opened again starts afresh", Each.problem(conv));
+  // (a message without an answer has its own too: one that's never settled takes none from another, sent later)
+  const gone = { "chat.send": { timeout: true }, "chat.events": { timeout: true } }, at = [];
+  const Own = new HostChats({ dated: true, call: (m, p) => { if (m === "chat.events") at.push(p.conversation); return Promise.resolve(gone[m] ?? { result: m === "chat.events" ? { events: [], last: 0 } : m === "chat.send" ? { state: "started" } : { chats: [{ id: conv }, { id: two }] } }); } });
+  await Own.send(conv, "one");
+  for (let i = 0; i < 5; i++) await Own.recheck();
+  await Own.send(two, "another");
+  delete gone["chat.send"]; delete gone["chat.events"]; at.length = 0;
+  await Own.recheck();
+  ok(await until(() => !Own.unansweredAll().some((x) => x.conversation === two && x.at !== undefined), 1000) && at.includes(two), "a message without an answer has its own looks: another's are none of its", { at, all: Own.unansweredAll() });
 
   // ---- a question in short: plain text, without the signs of its Markdown, and nothing else of it changed
   const short = [["May I **delete** the folder `old-results`? It has 40 files.\nMore.", "May I delete the folder old-results? It has 40 files."], ["Is 2**3 or x**2 + y**2 meant?", "Is 2**3 or x**2 + y**2 meant?"],

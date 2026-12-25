@@ -49,7 +49,8 @@ export const HANDSHAKE_MS = 10_000;
 export const ASK_MS = 60_000;
 /** the host's code for a call that came too late (host/src/protocol.ts ERR.LATE), and what its clocks may miss (beat.ts
  *  MARGIN_MS), with what this device's and the host's drift apart in OLD_MS (100 ms: 160 parts in a million) */
-const LATE = -32005, MARGIN_MS = 1100;
+export const LATE = -32005;
+const MARGIN_MS = 1100;
 /** a host's time older than this isn't counted on from: the host is asked first (a page in the background asks nothing for
  *  hours, and by then the clocks have drifted) */
 export const OLD_MS = 600_000;
