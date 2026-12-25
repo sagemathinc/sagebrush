@@ -212,9 +212,7 @@ big = np.float64(5); print(largest(a, big) is big, largest(a, np.float64(0)))
 test("a tiny loop that gains nothing is left to the interpreter, and one that gains stays compiled", async () => {
   await C.initParser();
   C.R.importModule("sys").path.push(C.libDir());
-  auto.on = true;
-  try {
-    const m = C.execModule(`
+  const make = (id: string) => C.execModule(`
 def tiny(n):
     s = 0
     for i in range(n): s += i
@@ -223,16 +221,49 @@ def longer(n):
     s = 0.5
     for i in range(n): s = s * 0.5 + i
     return s
+def mixed(n):
+    s = 0.5
+    for i in range(n): s = s * 0.5 + i
+    return s
 def run(f, n, times):
     for k in range(times): f(n)
-`, "<auto tiny>", "auto_tiny");
-    // (it takes 4,000 to 30,000 calls to find out)
+def in_turn(f, times):
+    for k in range(times):
+        for i in range(50): f(3)
+        f(20000)
+`, `<auto ${id}>`, "auto_" + id);
+  const says = (h: any) => `${h.checks} checks, ${h.d.jit} compiled calls`;
+  auto.on = true;
+  try {
+    const m = make("sizes");
+    // (it takes 2,000 to 40,000 calls to find out)
     m.run(m.tiny, 3, 300_000);
     m.run(m.longer, 400, 30_000);
-    const [tiny, longer] = [m.tiny.$hot, m.longer.$hot];
-    assert.ok(tiny.checks > 0 && !tiny.on && tiny.differs === null, `${tiny.checks} checks, ${tiny.d.jit} compiled calls`);
-    assert.ok(longer.checks > 0 && longer.on && longer.d.jit > 20_000, `${longer.checks} checks, ${longer.d.jit} compiled calls`);
+    m.in_turn(m.mixed, 1000);
+    const [tiny, longer, mixed] = [m.tiny.$hot, m.longer.$hot, m.mixed.$hot];
+    assert.ok(tiny.checks > 0 && !tiny.on && tiny.differs === null, says(tiny));
+    assert.ok(longer.checks > 0 && longer.on && longer.d.jit > 20_000, says(longer));
+    assert.ok(mixed.checks > 2 && mixed.on, "small calls decided for the large ones: " + says(mixed));
   } finally { auto.on = false; }
+});
+
+test("a clock that moves in steps, as a browser's, does not end the compiling of a loop that gains", () => {
+  const r = spawnSync(process.execPath, ["-e", `
+const real = performance.now.bind(performance), step = Number(process.argv[1]);
+performance.now = () => Math.floor(real() / step) * step;
+const C = require(process.argv[2] + "/compile"), { auto } = require(process.argv[2] + "/jit/state");
+C.initParser().then(() => {
+  C.R.importModule("sys").path.push(C.libDir());
+  auto.on = true;
+  const m = C.execModule("def longer(n):\\n    s = 0.5\\n    for i in range(n): s = s * 0.5 + i\\n    return s\\ndef run(times):\\n    for k in range(times): longer(400)\\n", "<steps>", "steps");
+  m.run(100000);
+  const h = m.longer.$hot;
+  console.log(h.on, h.checks, h.d.jit);
+});`, "0.02", join(__dirname, "..", "src")], { encoding: "utf8" });
+  const [on, checks, compiled] = r.stdout.trim().split(" ");
+  assert.equal(on, "true", r.stdout + r.stderr);
+  // (not nearly every call, as when a time of 0 allowed a check)
+  assert.ok(Number(checks) > 0 && Number(checks) < 1000 && Number(compiled) > 80_000, r.stdout);
 });
 
 test("the checks change nothing: the same random numbers after a seed, and the same arrays, with the switch on", () => {
