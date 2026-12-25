@@ -763,6 +763,8 @@ class bool(int, generic):
 def _bool_bits(op, x, o):
     # (an object with __array__: its array, but for a class that takes the operation itself, by an __array_ufunc__ or a
     # priority, as pandas' do)
+    if isinstance(o, _matrix_type):
+        return NotImplemented  # (its own reflected operator gives a matrix)
     t = type(o)
     if hasattr(t, "__array__") and not isinstance(o, (ndarray, generic)) \
             and not hasattr(t, "__array_ufunc__") and not hasattr(t, "__array_priority__"):
@@ -1255,14 +1257,17 @@ def array(object, dtype=None, *, copy=True, order="K", subok=False, ndmin=0, ndm
     if like is not None:
         raise NotImplementedError("array(like=) is not supported")
     # (copy=None: object itself where it is an array of the dtype asked for, laid out as the order asks; copy=False:
-    # that, or NumPy 2's ValueError; ndmin: a view of it with axes in front; subok has nothing to keep, as there are
-    # no ndarray subclasses here)
+    # that, or NumPy 2's ValueError; ndmin: a view of it with axes in front; subok keeps a
+    # numpy.matrix, the only subclass here)
     if dtype is not None:
         t = type(dtype)
         d = _QUICK_DTYPES.get(dtype) if t is type or t is str else None
         dtype = d if d is not None else _array_dtype(dtype)
     if order is not _ORDER_K and not (type(order) is str and order in _ORDERS):
         order = _array_order(order)
+    if _matrix_type:
+        r = _np.array(_matrices_in(object, dtype), dtype, copy, ndmin, order)
+        return _as_matrix(r) if subok and isinstance(object, _matrix_type) else r
     return _np.array(object, dtype, copy, ndmin, order)
 
 
@@ -1273,12 +1278,84 @@ def asarray(a, dtype=None, order=None, *, copy=None, like=None):
         t = type(dtype)
         d = _QUICK_DTYPES.get(dtype) if t is type or t is str else None
         dtype = d if d is not None else _array_dtype(dtype)
+        if _matrix_type:
+            a = _matrices_in(a, dtype)
     if order is None:
         return _np.asarray(a, dtype, copy)
     return _np.asarray(a, dtype, copy, _array_order(order))
 
 
-asanyarray = asarray
+def asanyarray(a, dtype=None, order=None, *, copy=None, like=None):
+    if isinstance(a, _matrix_type):
+        return array(a, dtype, copy=copy, order=order, subok=True)
+    return asarray(a, dtype, order, copy=copy)
+
+
+def _unmatrix(x):
+    # (a matrix as its ndarray, inside a list or tuple of operands too)
+    if isinstance(x, _matrix_type):
+        return x._a
+    return type(x)([_unmatrix(v) for v in x]) if type(x) in (list, tuple) and _np._holds_matrix(x, True) else x
+
+
+def _matrices_in(x, dt):
+    # (a list for an object array: the elements of its matrices, as of any arrays, where their shapes agree; where they
+    # don't, the matrices themselves)
+    if _matrix_type and dt is not None and type(x) in (list, tuple) and _np._holds_matrix(x, True) and _dtype_of(dt).kind == "O":
+        u = _unmatrix(x)
+        if _np.array(u, dt, True, 0, "K").ndim > _np.array(x, dt, True, 0, "K").ndim:
+            return u
+    return x
+
+
+# (numpy.matrix is numpy._matrix's, loaded by its first use. Until then nothing is a matrix: isinstance(x, ()) is False)
+_matrix_type = ()
+
+
+def _load_matrix():
+    import numpy._matrix
+    return numpy._matrix
+
+
+def _as_matrix(r):
+    return _load_matrix()._as_matrix(r)
+
+
+def _keeps_matrix(f, wrap=lambda r, args, kw: _as_matrix(r), first=False, nested=False):
+    # f, returning matrices where an operand is one (first: where its first is), as NumPy's functions that keep the
+    # subclass.  nested: f takes a list of arrays ("rows": or a matrix, the list of its rows); to any other function a
+    # list of matrices is the data of one array.
+    name = f.__code__.co_varnames[0]
+
+    def g(*args, **kw):
+        if not _np._holds_matrix(args, nested is not False) and not (
+                kw and _np._holds_matrix(list(kw.values()), nested is not False)):
+            return f(*args, **kw)
+        return _load_matrix().call(f, name, wrap, first, nested, args, kw)
+    g.__name__, g.__qualname__, g.__doc__, g.__module__, g.__wrapped__ = f.__name__, f.__qualname__, f.__doc__, f.__module__, f
+    return _stands_for_c(g, None)  # (NumPy has no such frame: a warning's stacklevel doesn't count it)
+
+
+def _no_matrix(what):
+    raise NotImplementedError("numpy.%s of a numpy.matrix is not supported yet: use np.asarray(m)" % what)
+
+
+def _argument(args, kw, position, name, default=None):
+    return kw.get(name, args[position] if len(args) > position else default)
+
+
+def _along(position, default):
+    return lambda r, args, kw: _load_matrix().along(r, args, kw, position, default)
+
+
+def _each(r, args, kw):
+    return _load_matrix().each(r, args, kw)
+
+
+def asmatrix(data, dtype=None):
+    if isinstance(data, _matrix_type) and (dtype is None or data.dtype == dtype):
+        return data
+    return _load_matrix().matrix(data, dtype, copy=False)
 
 
 def shares_memory(a, b, /, max_work=None):
@@ -5424,7 +5501,8 @@ def argmax(a, axis=None, out=None, *, keepdims=_NoValue):
         r = _wrapfunc(a, "argmax", axis=axis, out=out, **_given(keepdims=keepdims))
         if r is not _NOMETHOD:
             return r
-    return _method_result(a, _argmax0(a, axis, out, keepdims=keepdims))
+    r = _argmax0(a, axis, out, keepdims=keepdims)
+    return _as_matrix(r) if isinstance(a, _matrix_type) and out is None else _method_result(a, r)
 
 
 def _argmin0(a, axis=None, out=None, *, keepdims=_NoValue):
@@ -5444,7 +5522,8 @@ def argmin(a, axis=None, out=None, *, keepdims=_NoValue):
         r = _wrapfunc(a, "argmin", axis=axis, out=out, **_given(keepdims=keepdims))
         if r is not _NOMETHOD:
             return r
-    return _method_result(a, _argmin0(a, axis, out, keepdims=keepdims))
+    r = _argmin0(a, axis, out, keepdims=keepdims)
+    return _as_matrix(r) if isinstance(a, _matrix_type) and out is None else _method_result(a, r)
 
 
 def _arg_out(r, out, name):
@@ -10956,8 +11035,8 @@ class poly1d:
     def __iter__(self):
         return iter(self.coeffs)
 
-    def __array__(self, *a):
-        return self.coeffs
+    def __array__(self, dtype=None, copy=None):
+        return asarray(self.coeffs, dtype, copy=copy)
 
     def __repr__(self):
         vals = repr(self.coeffs)
@@ -11057,14 +11136,16 @@ _unbound = _ON_DEMAND  # (until the first use of one)
 
 
 def __getattr__(name):
-    # (numpy.polynomial and numpy.dtypes imported when first used: np.dtypes.Float64DType after only `import numpy`,
-    # as NumPy 2.5.1's)
+    # (numpy.polynomial, numpy.dtypes and numpy.matrix imported when first used: np.dtypes.Float64DType after only
+    # `import numpy`, as NumPy 2.5.1's)
     if name == "polynomial":
         import numpy.polynomial
         return numpy.polynomial
     if name == "dtypes":
         import numpy.dtypes
         return numpy.dtypes
+    if name == "matrix":
+        return _load_matrix().matrix
     global _unbound
     if name in _unbound:
         import numpy._on_demand as m
@@ -11079,11 +11160,61 @@ def __getattr__(name):
 
 
 def __dir__():
-    return list(set(globals()) | {"polynomial", "dtypes", *_unbound})
+    return list(set(globals()) | {"polynomial", "dtypes", "matrix", *_unbound})
 
 
-# (so that `from numpy import *` gives polynomial and dtypes too, as NumPy's does: the public names, and the lazy ones)
-__all__ = [_n for _n in globals() if not _n.startswith("_")] + ["polynomial", "dtypes", *_ON_DEMAND]
+# (the functions that keep NumPy's matrix subclass; the ufuncs and the reductions ask the matrix itself)
+for _n in ("apply_along_axis", "clip", "conjugate", "dot", "float_power", "gcd", "heaviside", "inner", "isclose", "kron",
+           "lcm", "matmul", "nextafter", "polyadd", "polysub"):
+    globals()[_n] = _keeps_matrix(globals()[_n])
+for _n in ("angle", "argsort", "array_split", "cumprod", "cumsum", "cumulative_prod", "cumulative_sum", "delete",
+           "ediff1d", "empty_like", "flip", "fliplr", "flipud", "full_like", "gradient", "hsplit", "imag", "insert",
+           "isneginf", "isposinf", "moveaxis", "nan_to_num", "ones_like", "piecewise", "real", "real_if_close",
+           "repeat", "reshape", "roll", "rot90", "sort", "spacing", "split", "squeeze", "swapaxes", "take_along_axis",
+           "tile", "transpose", "vsplit", "zeros_like"):
+    globals()[_n] = _keeps_matrix(globals()[_n], first=True)
+for _n in ("column_stack", "concatenate", "dstack", "hstack", "stack", "vstack"):
+    globals()[_n] = _keeps_matrix(globals()[_n], nested="rows")
+concat, conj = concatenate, conjugate
+for _n in ("average", "median", "nanargmax", "nanargmin", "nanmax", "nanmean", "nanmedian", "nanmin", "nanprod",
+           "nanstd", "nansum", "nanvar"):
+    globals()[_n] = _keeps_matrix(globals()[_n], _along(1, None))
+for _n in ("atleast_1d", "atleast_2d", "meshgrid"):
+    globals()[_n] = _keeps_matrix(globals()[_n], _each)
+for _n in ("percentile", "quantile"):
+    globals()[_n] = _keeps_matrix(globals()[_n], lambda r, args, kw: _as_matrix(
+        asarray(r) if isinstance(_argument(args, kw, 2, "axis"), tuple) else r), first=True)
+for _n in ("ptp", "take"):
+    globals()[_n] = _keeps_matrix(globals()[_n], lambda r, args, kw: _as_matrix(asarray(r)), first=True)
+append = _keeps_matrix(append, lambda r, args, kw: r if _argument(args, kw, 2, "axis") is None and not isinstance(
+    _argument(args, kw, 0, "arr"), _matrix_type) else _as_matrix(r))
+broadcast_arrays = _keeps_matrix(broadcast_arrays, lambda r, args, kw: _each(r, args, kw) if kw.get("subok") else r)
+copy = _keeps_matrix(copy, lambda r, args, kw: _as_matrix(r) if _argument(args, kw, 2, "subok") else r)
+# (refused: NumPy's atleast_3d gives a matrix of three dimensions, its intersect1d of matrices said to be unique isn't
+# the intersection, and its trapezoid multiplies the matrices of x's steps and y's sums where their shapes allow)
+atleast_3d = _keeps_matrix(atleast_3d, lambda r, args, kw: _no_matrix("atleast_3d"))
+intersect1d = _keeps_matrix(intersect1d, lambda r, args, kw: _no_matrix(
+    "intersect1d (with assume_unique)") if _argument(args, kw, 2, "assume_unique") else r)
+trapezoid = _keeps_matrix(trapezoid, lambda r, args, kw: _no_matrix("trapezoid (with x)") if _argument(
+    args, kw, 1, "x") is not None else _along(3, -1)(r, args, kw))
+_AxisConcatenator.__getitem__ = _keeps_matrix(_AxisConcatenator.__getitem__, nested=True)
+def _vectorize_keeps(call):
+    # (an excluded argument reaches the function as it is, a matrix too, and doesn't make the result one)
+    def __call__(self, *args, **kwargs):
+        over = [v for i, v in enumerate(args) if i not in self.excluded] + [v for n, v in kwargs.items() if n not in self.excluded]
+        r = call(self, *args, **kwargs)
+        if not _builtins.any(isinstance(v, _matrix_type) for v in over):
+            return r
+        return tuple([_as_matrix(x) if x.ndim >= 2 else x for x in r]) if isinstance(r, tuple) else _as_matrix(r) if r.ndim >= 2 else r
+    return __call__
+
+
+vectorize.__call__ = _vectorize_keeps(vectorize.__call__)
+del _n
+
+# (so that `from numpy import *` gives polynomial, dtypes and matrix too, as NumPy's does: the public names, and the
+# lazy ones)
+__all__ = [_n for _n in globals() if not _n.startswith("_")] + ["polynomial", "dtypes", "matrix", *_ON_DEMAND]
 
 
 # (C functions in NumPy, written here in Python: the scalar types' methods, ndarray's (_m_*, marked as installed above),
@@ -11099,7 +11230,7 @@ for _v in list(globals().values()):
 for _n in ("arange", "array", "asanyarray", "asarray", "ascontiguousarray", "asfortranarray", "bincount", "can_cast",
            "concat", "concatenate", "dot", "empty", "frombuffer", "fromiter", "inner", "lexsort", "promote_types",
            "result_type", "vdot", "where", "zeros"):
-    _stands_for_c(globals()[_n])
+    _stands_for_c(getattr(globals()[_n], "__wrapped__", globals()[_n]))
 del _v, _f, _n
 
 

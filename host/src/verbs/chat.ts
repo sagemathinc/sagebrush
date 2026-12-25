@@ -10,8 +10,9 @@
 //                                                             (claudeModels: the Claude models the host offers, for the
 //                                                             menu, [{id, label, line}], the default first; a Claude
 //                                                             conversation's model is always one of their ids)
-//   chat.send {conversation, id, text, steer?, context?}   -> {state: started|delivered|queued|duplicate}  (context:
-//                                                             what's open beside the chat, xchat/context-note.ts)
+//   chat.send {conversation, id, text, steer?, turn?, context?} -> {state: started|delivered|queued|duplicate}  (context:
+//                                                             what's open beside the chat, xchat/context-note.ts;
+//                                                             turn: the one a steer is for: refused if another runs, or none)
 //   chat.questions {conversation}                         -> {questions: [{id, text, title?, options?, multiple?, at,
 //                                                             turn?}]}   (its agent's open questions, whole, in the
 //                                                             order asked; chat.list has them in short, `questions`)
@@ -36,7 +37,7 @@ import { CHAT_AGENTS, type ChatAgent } from "../agents/programs.ts";
 import { ERR } from "../protocol.ts";
 import { AccountError } from "../agents/accounts.ts";
 import { int, obj, str, VerbError, type VerbTable } from "../verbs.ts";
-import { MAX_MESSAGE } from "../chats/chats.ts";
+import { MAX_MESSAGE, TurnOver } from "../chats/chats.ts";
 import type { Models } from "../agents/models.ts";
 import { validateContext } from "../xchat/context-note.ts";
 
@@ -52,11 +53,15 @@ const convOf = (o: Record<string, unknown>) => {
   if (!CHAT_ID_RE.test(c)) throw new VerbError(ERR.BAD_PARAMS, "conversation: a conversation's id");
   return c;
 };
+const idOf = (o: Record<string, unknown>) => {
+  const id = str(o, "id", { max: 64 });
+  if (!MSG_ID_RE.test(id)) throw new VerbError(ERR.BAD_PARAMS, "id: the message's own id (letters, digits, _ and -, at most 64)");
+  return id;
+};
 /** A message's own id, its text, and what's open beside the chat (P6): the context is checked here, given to the agent as
  *  a note after the message, and never logged. */
 const messageOf = (o: Record<string, unknown>) => {
-  const id = str(o, "id", { max: 64 });
-  if (!MSG_ID_RE.test(id)) throw new VerbError(ERR.BAD_PARAMS, "id: the message's own id (letters, digits, _ and -, at most 64)");
+  const id = idOf(o);
   const text = str(o, "text", { max: MAX_MESSAGE });
   if (!text.trim()) throw new VerbError(ERR.BAD_PARAMS, "text: a message");
   if (o.context === undefined) return { id, text };
@@ -90,15 +95,21 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
     params: (raw) => {
       const o = obj(raw);
       if (o.steer !== undefined && typeof o.steer !== "boolean") throw new VerbError(ERR.BAD_PARAMS, "steer: true or false");
-      return { conversation: convOf(o), steer: o.steer === true, m: messageOf(o) };
+      return { conversation: convOf(o), steer: o.steer === true, turn: o.turn === undefined ? undefined : str(o, "turn", { max: 64 }), m: messageOf(o) };
     },
     handler: (p) => {
       known(p.conversation);
       if (chats.paused) throw new VerbError(ERR.NOT_ALLOWED, chats.paused);
-      try { return { state: chats.send(p.conversation, { ...p.m, steer: p.steer }) }; }
-      // (the sign-in it would run on is on its way out: the message wasn't taken, and can be sent again)
-      catch (e) { if (e instanceof AccountError) throw new VerbError(ERR.NOT_ALLOWED, e.message); throw e; }
+      try { return { state: chats.send(p.conversation, { ...p.m, steer: p.steer, turn: p.turn }) }; }
+      // (AccountError: the sign-in it would run on is on its way out: the message wasn't taken, and can be sent again)
+      catch (e) { if (e instanceof TurnOver || e instanceof AccountError) throw new VerbError(ERR.NOT_ALLOWED, e.message); throw e; }
     },
+  });
+  // (taken back: it never runs, or it's said that it has begun; also one that hasn't come yet)
+  t.register({
+    name: "chat.cancel",
+    params: (raw) => { const o = obj(raw); return { conversation: convOf(o), id: idOf(o) }; },
+    handler: (p) => { known(p.conversation); return { state: chats.withdraw(p.conversation, p.id) }; },
   });
   t.register({
     name: "chat.questions",
