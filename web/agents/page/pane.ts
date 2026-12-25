@@ -55,6 +55,8 @@ export type Host = {
   download?: () => DownloadFile | null;
   /** Its own bar (a warning, a refusal, with its actions): shown whenever it is the host shown, and only then (ART-C5). */
   bar: Bar;
+  /** What's said there while it has none of its own. */
+  notice?: Bar;
 };
 let paneThread: string | null = null;
 
@@ -253,7 +255,7 @@ async function closePaneOf(threadId: string) {
 export function renderBar(h: Host | undefined) {
   const bar = $("#artifacts .pane-bar");
   if (!bar) return;
-  const b = h?.bar;
+  const b = h?.bar ?? h?.notice;
   // (it may name the file)
   bar.toggleAttribute("data-at-host", !!h?.el.hasAttribute("data-at-host"));
   if (!h || !b) {
@@ -269,7 +271,7 @@ export function renderBar(h: Host | undefined) {
   bar.innerHTML = `<span>${esc(b.text)}</span>` + (b.actions ?? []).map((x, i) => `<button data-act="${i}">${esc(x.label)}</button>`).join("");
   for (const btn of bar.querySelectorAll<HTMLButtonElement>("[data-act]"))
     btn.onclick = () => {
-      if (hosts.get(h.key) !== h || h.bar !== b || shownHost() !== h) return;
+      if (hosts.get(h.key) !== h || (h.bar ?? h.notice) !== b || shownHost() !== h) return;
       b.actions![Number(btn.dataset.act)].run();
     };
 }

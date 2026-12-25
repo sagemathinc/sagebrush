@@ -36,6 +36,8 @@ const FOLDERS: Record<string, (name: string, path: string) => boolean> = {
   accounts: (_n, p) => !isLink(dirname(p)) && isAccountFolder(p),
   programs: (n, p) => /^\d{1,10}-[0-9a-f]{8}\.json(\.part)?$/.test(n) && isFile(p),
   logs: files("host.log"),
+  // (a summary waiting for its clone's first turn, also half written)
+  clones: (n, p) => (n === "clones.json" || /^\.?brief-[a-z2-7]{16}\.txt(\.[0-9a-f]{12}\.tmp)?$/.test(n)) && isFile(p),
   // (its folder saved in the person's cloud: what's turned on, the list of what's saved, and the objects it keeps at hand)
   drive: (n, p) => (/^(drive\.json|saved\.sqlite(-wal|-shm)?|start\.json(\.part)?)$/.test(n) && isFile(p)) || (n === "cache" && isFolder(p) && every(p, (c) => /^[0-9a-f]{64}(\.part)?$/.test(c) && isFile(join(p, c)))),
 };

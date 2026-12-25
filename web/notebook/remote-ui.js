@@ -31,7 +31,6 @@ import { RemoteKernel } from "./remote-kernel.js";
 import { RemoteGate } from "./remote-gate.js";
 import { FakeGateway } from "./remote-fake.js";
 import { pairTunnel, parsePairLink, SYNTHETIC_BASE, TunnelNotSent, PairError } from "./pair-tunnel.js";
-import { relayTunnel } from "./relay-tunnel.js";
 import { streamTunnel } from "./stream-tunnel.js";
 import { canonicalPath, sessionKey, sessionTitle } from "./kernel-session.js";
 
@@ -258,7 +257,7 @@ export class PreviewGateway extends FakeGateway {
  * NOT_CONNECTED), and retry() asks again.  Rejects only if it could not be
  * made at all (the caller closes `local` then).
  */
-export async function startPreview({ notebook, local, onStatus = () => {}, network = NO_NETWORK, words = (text) => statusText(text, network) }) {
+export async function startPreview({ notebook, local, onStatus = () => {}, network = NO_NETWORK }) {
   const gateway = new PreviewGateway(local, { network });
   let token = null;
   const client = await RemoteClient.create({ base: gateway.base, token: () => token, fetch: gateway.fetch });
@@ -271,7 +270,7 @@ export async function startPreview({ notebook, local, onStatus = () => {}, netwo
   const off = kernel.on("status", (text) => {
     const m = /^error: the remote kernel did not start: (.*)$/.exec(String(text));
     if (m) why = m[1];
-    onStatus(words(text));
+    onStatus(statusText(text, network));
   });
   // (a bind whose answer was lost, or refused, is asked again a few times)
   const bind = async () => {
@@ -422,40 +421,29 @@ export function pairedStarter({ WebSocket, helloMs, min } = {}) {
   };
 }
 
-// ------------------------------------------------------------- one of your computers, over the site's relay
+// ------------------------------------------------------------- one of your hosts
 
-/** The words for a notebook running on one of your enrolled computers through the relay (`sagebrush remote`). */
-export const RELAYED = {
-  option: (name) => `Remote: ${name}`,
-  ready: (name) => `Remote: ${name} · ready`,
-  // (what running there means, said plainly; the page's About… dialog says the same)
-  help: "Runs this notebook's cells in Python on that computer, in the folder sagebrush remote started in, with that computer's files (this browser's files aren't copied there). A computer runs one notebook at a time: choosing it in another notebook or tab takes it over.",
-  // (the relay doesn't say why a leg ended, so a lost one names the likely cause without claiming it)
-  maybeReplaced: "another notebook or tab may have chosen this computer",
-};
-
-/** The status line's text for a relayed kernel's status, on the computer `name`. */
-export function relayedStatusText(name, text) {
+/** The status line's text for the kernel on the host `name`. */
+export function hostStatusText(name, text) {
   const t = String(text ?? "");
   // (ready says only that: the kernel's counts and round trips are for debugging, not the page)
-  return /^ready \(remote\)/.test(t) ? RELAYED.ready(name) : `${RELAYED.option(name)} · ${t}`;
+  return /^ready \(remote\)/.test(t) ? `Remote: ${name} · ready` : `Remote: ${name} · ${t}`;
 }
 
 /**
  * A runner's start over a tunnel the page opens itself, for remoteSwitch (deps.start): one notebook's kernel on the
- * computer the picker chose.  `answer` is the picker's {remoteId, name}; without one (Retry, Reconnect) it opens the
- * last computer's tunnel again.  `openTunnel({target, jwk, jkt, onClose})` resolves to a paired Tunnel, or rejects
- * with PairError (kind "config": no Retry); `lostNote` is added to a lost tunnel's reason.  `sessionOf(shared)`, when
+ * host the picker chose.  `answer` is the picker's {host, name}; without one (Retry, Reconnect) it opens the
+ * last host's tunnel again.  `openTunnel({target, jwk, jkt, onClose})` resolves to a paired Tunnel, or rejects
+ * with PairError (kind "config": no Retry).  `sessionOf(shared)`, when
  * given, turns the page's {path, name} for a notebook into the stream's {session, title} (or null: a private kernel);
  * with one the kernel is a shared session's (RemoteKernel's shared mode) and openTunnel gets it as `session`.
  * Resolves as pairedStarter does: {kernel, failed, retry(), close()}.
  */
-function tunnelStarter({ openTunnel, lostNote = "", sessionOf = null }) {
-  let last = null; // {remoteId, host, name}: the computer (relayed) or machine (host) this page last chose
+function tunnelStarter({ openTunnel, sessionOf = null }) {
+  let last = null; // {host, name}: the host this page last chose
   return async function startOverTunnel({ notebook, shared = null, answer, onStatus = () => {}, onLost = () => {} }) {
-    // (a relayed computer's answer names it by remoteId, a machine of the fleet's by host: both are kept, or a machine's
-    //  kernel stream would be opened to no host at all (Codex #7872 r1, 3))
-    if (answer) last = { remoteId: answer.remoteId, host: answer.host, name: answer.name };
+    // (the host's id is kept, or its kernel stream would be opened to no host at all (Codex #7872 r1, 3))
+    if (answer) last = { host: answer.host, name: answer.name };
     const target = last;
     // (fixed for this kernel: its stream names this session, every time it is opened again)
     const session = sessionOf && shared ? await sessionOf(shared) : null;
@@ -471,12 +459,12 @@ function tunnelStarter({ openTunnel, lostNote = "", sessionOf = null }) {
     });
     const kernel = new RemoteKernel({ client, notebook: String(notebook ?? "notebook"), requireGate: true, ...(session ? { shared: true, path: shared.path } : {}) });
     kernel.paired = true;
-    kernel.relayed = target?.name ?? null;
+    kernel.host = target?.name ?? null;
     let why = "";
     const off = kernel.on("status", (text) => {
       const m = /^error: the remote kernel did not start: (.*)$/.exec(String(text));
       if (m) why = m[1];
-      onStatus(relayedStatusText(target?.name ?? "your computer", text));
+      onStatus(hostStatusText(target?.name ?? "your computer", text));
     });
     const open = async () => {
       if (!target) return "choose one of your computers";
@@ -484,7 +472,7 @@ function tunnelStarter({ openTunnel, lostNote = "", sessionOf = null }) {
       try {
         tunnel = await openTunnel({
           target, session, jwk: client.jwk, jkt: client.jkt,
-          onClose: (w) => { tunnel = null; if (!closed) onLost(lostNote ? `${w}; ${lostNote}` : w); },
+          onClose: (w) => { tunnel = null; if (!closed) onLost(w); },
         });
       } catch (e) {
         r.noRetry = e?.kind === "config";
@@ -533,21 +521,7 @@ function tunnelStarter({ openTunnel, lostNote = "", sessionOf = null }) {
 }
 
 /**
- * The relayed runner's start: the kernel of one of your enrolled computers, through the relay's kernel page leg
- * (relay-tunnel.js).  No code and no session: the site's session and the account's enrollment of that computer are
- * what the relay checks, and the runner pairs with this page's key.  `legUrl(remoteId)`: the leg's URL (pageLegUrl);
- * `WebSocket`, `helloMs`, `origin`: tests.
- */
-export function relayedStarter({ legUrl, WebSocket, helloMs, origin } = {}) {
-  return tunnelStarter({
-    // (the runner keeps one kernel page: a newer one replaces this one, and this leg just ends)
-    lostNote: RELAYED.maybeReplaced,
-    openTunnel: ({ target, jwk, jkt, onClose }) => relayTunnel({ url: legUrl(target.remoteId), jwk, jkt, WebSocket, origin, timeoutMs: helloMs, onClose }),
-  });
-}
-
-/**
- * The host runner's start: the kernel of one of your hosts, over its agent channel (stream-tunnel.js): no relay.
+ * The host runner's start: the kernel of one of your hosts, over its agent channel (stream-tunnel.js).
  * `openKernelSocket(target)` resolves to that host's `kernel` stream, shaped as a WebSocket (the page channel
  * library's streamSocket), or rejects; the host channel has authenticated the person, and the gateway behind the
  * stream pairs with this page's key.  Each stream is its own gateway session, so a lost one names no other page.
@@ -576,20 +550,6 @@ export function hostStarter({ openKernelSocket, helloMs } = {}) {
       return streamTunnel({ socket, jwk, jkt, onClose, ...(helloMs ? { timeoutMs: helloMs } : {}) });
     },
   });
-}
-
-/**
- * The relayed choice on a branch preview (sagebrush.cloud, the "remote-kernel" preview mock): the picker's words and
- * flow, with the simulated gateway of startPreview in place of the relay, so its cells run on a second interpreter in
- * this browser.  The status says so.  Never offered on the site: the page asks for it only with the preview mock on.
- */
-export function previewRelayedStarter() {
-  let last = null;
-  return function startPreviewRelayed(o) {
-    if (o.answer) last = o.answer.name;
-    const name = `${last ?? "your computer"} (preview: simulated, in this browser)`;
-    return startPreview({ ...o, words: (text) => relayedStatusText(name, text) });
-  };
 }
 
 /** The pairing sheet's text (local-kernel plan r2 §6). */
@@ -736,8 +696,8 @@ export function pairSheet(doc = document, prefill = null, userAgent = globalThis
 export function remoteSwitch(page, deps = {}) {
   // (the paired runner is the same switch: its own picker value, sheet, start and words; no preview interpreter)
   const kind = deps.kind ?? "gpu";
-  // (the label before each status: a string, or for the relayed choice an object naming the computer chosen now;
-  // `sep` between it and the message: ": ", or " · " for the relayed one)
+  // (the label before each status: a string, or for a host an object naming the one chosen now;
+  // `sep` between it and the message: ": ", or " · " for a host)
   const label = deps.label ?? "Remote compute (preview)";
   const sep = deps.sep ?? ": ";
   const sheet = deps.sheet ?? (() => connectSheet());

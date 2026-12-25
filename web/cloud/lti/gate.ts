@@ -770,6 +770,7 @@ export class LtiContentGate extends DurableObject<{ LTI_CONTENT?: D1 }> {
           await gap();
           sent = true;
           sentAt = this.now();
+          this.mark("sent");
           r = await this.call(null, "checkpoint", [{ sql: `SELECT ${D1_NOW} AS now` }], nonce);
           await gap();
           sends_in_protected = this.sends - s0;
@@ -824,8 +825,10 @@ export class LtiContentGate extends DurableObject<{ LTI_CONTENT?: D1 }> {
       const now = this.now();
       const drained = this.queued.length === 0 && this.inflight === null && !this.unresolved();
       const short = (this.sql.exec("SELECT count(*) AS n FROM tickets WHERE expires > ? AND expires < ?", now, now + CKPT_MARGIN_MS).one() as { n: number }).n;
-      if (drained && short === 0) return true;
-      if (now >= end) return false;
+      if (drained && short === 0 || now >= end) {
+        this.mark("entered");
+        return drained && short === 0;
+      }
       await this.sleep(50, true, "entry_poll");
     }
   }
@@ -1022,7 +1025,14 @@ export class LtiContentGate extends DurableObject<{ LTI_CONTENT?: D1 }> {
       // (tests: every attempt's record, in storage: an evicted and recreated instance keeps it; the last 500)
       if (testMode()) {
         const h = JSON.parse(this.get("test_ckpt_history") ?? "[]") as unknown[];
-        h.push({ outcome: c.outcome, due_at: c.due_at, late_ms: c.late_ms, revoked: c.revoked, interval_ms: c.interval_ms, attempt: c.attempt, fire_delay_ms: c.fire_delay_ms, due_to_sent_ms: c.due_to_sent_ms, due_to_end_ms: c.due_to_end_ms, decision_to_end_ms: c.decision_to_end_ms, protected_ms: c.protected_ms, txn_ms: c.txn_ms, sent: c.sent, at: this.now() });
+        // (how late the checkpoint's own timers made it, in gate ms: a loaded machine's pauses, on a sped-up clock; #18's
+        // accounting. A wait that polls until its deadline (the entry's, the item's in flight) is late only past that
+        // deadline: its polls' overshoots before it cost nothing, and taking them off would hide a real lateness)
+        const T = c.timers ?? [], M = c.marks ?? {};
+        const over = (from: string, to: string, polls = "") => T.reduce((a, t) => a + (M[from] && M[to] && (t.label.endsWith("_poll") ? t.label === polls : !polls) && t.sched_mono >= M[from].mono && t.resumed_mono <= M[to].mono ? t.overshoot_gate_ms : 0), 0);
+        const past = (from: string, to: string, polls: string, budget: number) => Math.min(over(from, to, polls), M[from] && M[to] ? Math.max(0, M[to].gate - M[from].gate - budget) : 0);
+        const entry = past("t0", "entered", "entry_poll", CKPT_ENTRY_MS), inflight = past("decision", "start", "inflight_poll", 2 * CALL_DEADLINE_MS + 1000);
+        h.push({ timers_late_ms: { sent: entry + inflight + over("t0", "sent"), end: entry + inflight + over("t0", "end"), decision: inflight + over("decision", "end"), protected: over("start", "end") }, outcome: c.outcome, due_at: c.due_at, late_ms: c.late_ms, revoked: c.revoked, interval_ms: c.interval_ms, attempt: c.attempt, fire_delay_ms: c.fire_delay_ms, due_to_sent_ms: c.due_to_sent_ms, due_to_end_ms: c.due_to_end_ms, decision_to_end_ms: c.decision_to_end_ms, protected_ms: c.protected_ms, txn_ms: c.txn_ms, sent: c.sent, at: this.now() });
         this.set("test_ckpt_history", JSON.stringify(h.slice(-500)));
       }
     }

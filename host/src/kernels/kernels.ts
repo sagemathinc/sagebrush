@@ -6,6 +6,7 @@
 //   - A kernel belongs to the device that started it. When its last connection closes it waits detachedMs for that
 //     device, keeping its latest messages (keepBytes), then ends (or sooner, the oldest first, when the host is at its limit
 //     and another notebook starts). A device that comes back for one that ended is told why.
+//   - It ends at once when its device is removed from the host, unless another device uses it too (usedByOthers).
 //   - It ends at once, with every process it started that stayed in its process group, on a stop, when its server ends,
 //     and when the host stops. A host that was killed outright ends what it left at its next start: a server is known by
 //     its process id and that process's start time together, so a process id used again is never ended.
@@ -268,6 +269,9 @@ export function openKernels(o: KernelsOptions) {
     });
   }
 
+  /** Whether a device other than `device` has it open. */
+  const usedByOthers = (k: Kernel, device: string) => [...k.pages.values()].some((p) => p.device !== device);
+
   /** One request after the ones before it (a run's message, then its interrupt: in that order). One the server doesn't
    *  take ends the kernel, and the page is told: its run would never end, and the ones after it would run without it. */
   function post(k: Kernel, what: "send" | "interrupt", body: string) {
@@ -367,6 +371,10 @@ export function openKernels(o: KernelsOptions) {
     /** A connection closed: its kernels that no other is with wait for the device. */
     closed(connId: string) {
       for (const k of kernels.values()) if (k.pages.delete(connId) && !k.pages.size) { clearTimeout(k.timer); k.timer = setTimeout(() => end(k, "its page didn't come back"), L.detachedMs); }
+    },
+    /** A device was removed from this host: the kernels it started that nobody else uses end now. */
+    deviceRemoved(device: string) {
+      for (const k of [...kernels.values()]) if (k.device === device && !usedByOthers(k, device)) end(k, "the browser it was started from was removed from this host");
     },
     /** kernels that were given something to run, so a restart would lose their variables (release/admin.ts waits for them) */
     holding: () => [...kernels.values()].filter((k) => k.used).length,

@@ -380,8 +380,10 @@ try {
     // (what this page wrote last may be asked about, the file being another by then: the file's is taken)
     const openLate = async (k) => { if (await seen(`!!${take} || (!!${nb} && !!${cell(k)})`, 8000) && (await ev(`!!${take}`))) await press(take); if (!(await seen(`!!${nb} && !!${cell(k)}`, 8000))) { await until(`!!${row("proj")}`, 15000); if (!(await ev(`!!${row("late.ipynb")}`))) await press(row("proj")); await until(`!!${row("late.ipynb")}`, 10000); await press(row("late.ipynb")); await until(`!!${nb} && !!${cell(k)}`, 20000); } };
     const here = await newChat("chat L");
-    const away = async () => { await sleep(1000); await send("Page.navigate", { url: "about:blank" }); await onHost(() => kernels()[0]?.open === false); };
+    // (left once what ended is in the file: what isn't is kept, and shown again over the file as it's changed below)
+    const away = async () => { await sleep(1000); await seen(`!Object.keys(localStorage).some((k) => /file-kept.*late\\.ipynb/.test(k))`, 15000); await send("Page.navigate", { url: "about:blank" }); await onHost(() => kernels()[0]?.open === false); };
     const again = async (k) => { await go(`${origin}/agents/?chat=${here}&speed=20`); await openLate(k); };
+    const saved = `/Saved in /.test(document.querySelector("#artifacts").innerText)`;
     const written = async (k) => { await until(`!!${take} || !!${cell(k)}`, 15000); if (await ev(`!!${take}`)) await press(take); await until(`!!${cell(k)}`, 15000); };
     await openLate("l1");
     await run("l2");
@@ -389,7 +391,8 @@ try {
     // Run pressed before the host has said that the kernel is gone; the cell it needs is changed there before it has
     H.kernels.attach = async (...a) => { asks++; await answered; try { return attach(...a); } catch (e) { throw new VerbError(ERR.NOT_ALLOWED, e.message, { reason: e.reason, ...e.more }); } };
     for (const all of [false, true]) {
-      if (all) { late("l1", "l2", "l3"); await sleep(500); }
+      // (changed once the page has saved what it has, and taken by the page: text that isn't saved is kept, and shown again)
+      if (all) { await until(saved, 15000); late("l1", "l2", "l3"); await sleep(500); await written("l1"); await until(saved, 15000); }
       await away();
       for (const k of kernels()) H.kernels.stop({ device: "" }, k.id, true);
       await onHost(() => kernels().length === 0);
