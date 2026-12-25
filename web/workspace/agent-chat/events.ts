@@ -9,6 +9,7 @@
 // chat).
 
 import { isWebTool, webSummary } from "../agent-egress";
+import { messageKey } from "./preface";
 
 export type TurnOutcome = "completed" | "interrupted" | "error";
 
@@ -71,6 +72,9 @@ export interface UserEntry {
   //  "rejected" are final)
   receipt?: "steering" | "delivered" | "queued" | "rejected";
   receipt_reason?: string;
+  // (what the page told the agent with it, in front of its text: what happened to the workspace's tasks since the
+  //  agent's last message (agents/delegate.ts taskNewsText); shown, folded, under the bubble)
+  context?: string;
   // (an in-browser agent's message: its own chat's agent, bound when sent or queued and again as it goes out (the chat
   //  switched agents meanwhile: the new one runs it); never the agent of the chat the person is looking at)
   agent?: string;
@@ -94,7 +98,8 @@ export interface UserEntry {
   pos?: number;
   // (a line across the chat, never sent: the agent's context was cleared here (C8), or the chat switched agents (C7)
   //  with or without the conversation so far; a note entry, so nothing that sends or exports messages takes it)
-  marker?: "context-cleared" | "agent-switched";
+  //  ("woken": a message of its host's own, which a watch, a sensor or a schedule there made: what started the turn after it)
+  marker?: "context-cleared" | "agent-switched" | "woken";
   /** the question of the agent's this answers, in short (a chat on one of the person's hosts) */
   answers?: string;
 }
@@ -279,16 +284,22 @@ export function putMarker(entries: (UserEntry | Turn)[], marker: NonNullable<Use
 
 /** What came since the last "Context cleared" line, in order (everything, without one). A message queued before the line
  *  and answered after it (Stop and clear) stands above the line, its turn below: it came since too, and is put with the
- *  (last) turn that answered it. */
+ *  last turn that answered it, before the retried ones right above that. (A copy kept from before the message went out with
+ *  a note has its first id: messageKey) */
 export function sinceClear(entries: (UserEntry | Turn)[]): (UserEntry | Turn)[] {
   const cut = entries.findLastIndex((e) => e.kind === "user" && e.marker === "context-cleared");
   if (cut < 0) return entries;
-  const before = entries.slice(0, cut), since = entries.slice(cut + 1), last = new Map<string, Turn>();
-  for (const e of since) if (e.kind === "turn" && e.answers) last.set(e.answers, e);
-  return since.flatMap((e) => {
-    const u = e.kind === "turn" && e.answers && last.get(e.answers) === e ? before.find((x) => x.kind === "user" && x.id === e.answers) : undefined;
-    return u ? [u, e] : [e];
-  });
+  const before = entries.slice(0, cut), since = entries.slice(cut + 1), last = new Map<string, number>(), at = new Map<number, UserEntry>();
+  const of = (e?: UserEntry | Turn) => (e?.kind === "turn" && e.answers ? messageKey(e.answers) : undefined);
+  since.forEach((e, i) => { const k = of(e); if (k !== undefined) last.set(k, i); });
+  for (const [k, i] of last) {
+    const u = before.find((x): x is UserEntry => x.kind === "user" && messageKey(x.id) === k);
+    if (!u) continue;
+    let first = i;
+    while (of(since[first - 1]) === k) first--;
+    at.set(first, u);
+  }
+  return since.flatMap((e, i) => (at.has(i) ? [at.get(i)!, e] : [e]));
 }
 
 export function newThread(id: string, title: string): Thread {

@@ -14,7 +14,7 @@ import { updatesOf, versionLine } from "./host-update";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 export type HostView = "main" | "signins" | "updates";
-type Host = { link: HostLink; chats: () => ChatSummary[]; /** "connected", "connecting…", … */ words: () => string; state: () => "on" | "wait" | "off"; create: () => void; forget: (d: HTMLDialogElement) => void };
+type Host = { link: HostLink; chats: () => ChatSummary[]; /** "connected", "connecting…", … */ words: () => string; state: () => "on" | "wait" | "off"; create: () => void; terminal: () => void; forget: (d: HTMLDialogElement) => void };
 
 /** The browsers and apps a host is paired with, a line each: this one first, the others by when they last used it. */
 function pairedWith(ds: Device[]): string[] {
@@ -69,7 +69,7 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostView = "m
     el("div", { className: "hp-row hp-state" }, dot, state, again),
     el("div", { className: "hp-row hp-ver" }, el("span", { className: "hp-k", textContent: "Version" }), version, up),
     el("div", { className: "hp-row hp-in" }, el("span", { className: "hp-v", textContent: "Sign-ins" }), button("Manage…", () => show("signins"), "hp-act")),
-    el("div", { className: "row" }, Object.assign(button("New chat", () => { d.close(); h.create(); }, "primary"), { autofocus: true, title: `A new chat on ${r.name}` }), ...hooks.hostPanel.map((b) => Object.assign(button(saysWaits(b, r.id), () => { d.close(); b.run(r.id); }), { name: b.label, value: r.id }))),
+    el("div", { className: "row" }, Object.assign(button("New chat", () => { d.close(); h.create(); }, "primary"), { autofocus: true, title: `A new chat on ${r.name}` }), Object.assign(button("Terminal", () => { d.close(); h.terminal(); }), { title: `Your shell on ${r.name}` }), ...hooks.hostPanel.map((b) => Object.assign(button(saysWaits(b, r.id), () => { d.close(); b.run(r.id); }), { name: b.label, value: r.id }))),
     details);
   views.signins = el("section", { className: "hp-over" }, si.el);
   views.updates = el("section", { className: "hp-over" }, whole, none);
