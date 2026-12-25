@@ -1729,22 +1729,41 @@ def _eig_basis(A):
     return w, V, W
 
 
+def _rounding_moves(A, w, V, W):
+    """how far rounding may have moved each of A's computed eigenvalues w (V the eigenvectors, W their inverse or None),
+    the smaller of two estimates. To first order it is c n eps |W| |A| |V| (on its diagonal), c growing with the
+    eigenvalue's condition number |W| |V|: 2 for a normal matrix, whose [-1 8e-15; -8e-15 -1] has a pair off the axis
+    (random matrices with a double eigenvalue stay under it). That is no bound where eigenvectors are nearly dependent:
+    an m-fold eigenvalue moves by about |A| eps^(1/m), and then m of the computed ones are that near each other"""
+    eps = 2.220446049250313e-16
+    n = w.shape[0]
+    top = float(np.max(np.abs(A)))
+    size = top * float(np.sqrt(np.sum((np.abs(A) / top) ** 2)))
+    apart = np.abs(w.reshape((-1, 1)) - w.reshape((1, -1)))
+    most = np.zeros(n)
+    for m in range(1, n + 1):
+        d = (4 * n * eps) ** (1.0 / m) * size
+        most = np.where(np.sum(apart <= 2 * d, axis=1) >= m, d, most)
+    if W is None or not np.all(np.isfinite(W)):
+        return most
+    cond = np.sum(np.abs(W) * np.abs(V.T), axis=1)
+    first = np.minimum(2 * cond, 50.0) * n * eps * np.sum(np.abs(W) * ((np.abs(A) @ np.abs(V)).T), axis=1)
+    return np.minimum(first, most)
+
+
 def _cut_turn(A, w, V, W):
-    """(w, t) for the branch cut of A^p, sqrtm(A) and logm(A), the negative real axis: rounding moves an eigenvalue by
-    about eps |inv(V)| |A| |V| (on its diagonal), so that a negative one may come out just under the axis, and a double
-    one at -4 as a pair about it, whose logarithms are 2 pi i apart. Those that can't be told from negative ones have
-    the angle pi, as negative numbers do: w with them on the axis, and the angle t to turn the cut by so that it passes
-    under all of them (0 where none is under it). A triangular A's eigenvalues are its diagonal, as given"""
+    """(w, t) for the branch cut of A^p, sqrtm(A) and logm(A), the negative real axis: rounding (_rounding_moves) may
+    leave a negative eigenvalue just under the axis, and a double one at -4 as a pair about it, whose logarithms are
+    2 pi i apart. Those that can't be told from negative ones have the angle pi, as negative numbers do: w with them on
+    the axis, and the angle t to turn the cut by so that it passes under all of them (0 where none is under it). A
+    triangular A's eigenvalues are its diagonal, as given"""
     import _matlab_matfun as mn
     w = np.array(w, dtype=np.complex128)
     n = w.shape[0]
     if mn._tri_perm(A) is not None:
         return w, 0.0
     size = np.abs(w)
-    if W is None or not np.all(np.isfinite(W)):
-        move = (n * 2.220446049250313e-16) ** (1.0 / n) * size
-    else:
-        move = 20 * n * 2.220446049250313e-16 * np.sum(np.abs(W) * ((np.abs(A) @ np.abs(V)).T), axis=1)
+    move = _rounding_moves(A, w, V, W)
     near = 0.0
     rest = _math.pi
     turned = False

@@ -96,3 +96,6 @@ function refused(f)
     if isempty(e.identifier), fprintf('refused: %s\n', e.message); else, fprintf('refused: %s\n', e.identifier); end
   end
 end
+% fractional powers with eigenvalues near the cut: a double one at -4-0.25i, a normal matrix's pair, a pair beside a double -1
+C = {[2 4; -9 -10] - 0.25i*eye(2), [-1 8e-15; -8e-15 -1], blkdiag([0 1; -1 -2], [-1 0.05; -0.05 -1])};
+for k = 1:3, P = C{k}^0.5; show([round(real(trace(P))*1e4) round(imag(trace(P))*1e4)]); show(norm(P*P - C{k}) < 1e-9); end

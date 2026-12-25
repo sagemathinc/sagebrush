@@ -116,3 +116,9 @@ refused: MATLAB:isprime:InputNotPosInt
 refused: MATLAB:isprime:InputNotPosInt
 refused: MATLAB:UndefinedFunction
 refused: MATLAB:UndefinedFunction
+double 1x2 [1249 -40020]
+logical 1x1 true
+double 1x2 [0 0]
+logical 1x1 true
+double 1x2 [500 20000]
+logical 1x1 true

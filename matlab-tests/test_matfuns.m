@@ -66,3 +66,13 @@ for k = 1:numel(C)
   show([q(real(trace(X))) q(imag(trace(X))) q(real(trace(L))) q(imag(trace(L)))]);
 end
 warning('on', 'all');
+% Eigenvalues near the cut that rounding can't have put there keep their own angles: a double one at -4-0.25i, a pair
+% -1+-8e-15i of a normal matrix, a pair at -1+-0.05i beside a double -1.
+warning('off', 'all');
+C = {[2 4; -9 -10] - 0.25i*eye(2), [-1 8e-15; -8e-15 -1], blkdiag([0 1; -1 -2], [-1 0.05; -0.05 -1])};
+for k = 1:numel(C)
+  A = C{k}; X = sqrtm(A); L = logm(A); F = funm(A, @log);
+  show([norm(X*X - A) norm(expm(L) - A) norm(F - L)] < 1e-6 * norm(A));
+  show([q(real(trace(X))) q(imag(trace(X))) q(real(trace(L))) q(imag(trace(L)))]); show([q(real(X(1, 2))) q(real(L(1, 2)))]);
+end
+warning('on', 'all');
