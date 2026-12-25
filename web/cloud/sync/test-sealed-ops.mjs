@@ -67,6 +67,7 @@ const BM = "5ea1ed00-0011-4e2e-8e2e-e2e2e2e2e211"; // a chunked file's manifest,
 const RR = "5ea1ed00-0012-4e2e-8e2e-e2e2e2e2e212"; // a bare upload held past its first check while genesis lands
 const MR = "5ea1ed00-0013-4e2e-8e2e-e2e2e2e2e213"; // a manifest held past its first check while genesis lands
 const ND = "5ea1ed00-0016-4e2e-8e2e-e2e2e2e2e216"; // notebooks in the clear, some deleted, then genesis
+const BV = "5ea1ed00-0017-4e2e-8e2e-e2e2e2e2e217"; // a chunked file being checked as genesis lands
 const BF = "5ea1ed00-0015-4e2e-8e2e-e2e2e2e2e215"; // an upload that ends after genesis
 const SITE = "https://sagebrush.test";
 const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8", maxBuffer: 64 << 20 });
@@ -76,7 +77,7 @@ const shareBindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOK
 const plan = { storage_bytes: 1 << 30, max_file_bytes: 1 << 20, sync: { enabled: true, version_bytes: 1 << 20, read_bytes_per_day: 1 << 30 } };
 const objects = { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } };
 const ratelimits = (id) => ({ SYNC_PREAUTH: { namespace_id: id, simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "8" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "9" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_AGENT_FAIL: { namespace_id: id + "9", simple: { limit: 1_000_000, period: 60 } } });
-const listed = [A, N, R, P, S, X, Y, Z, K, L, F, FS, G, D, NB, BH, BR, BM, RR, MR, BF, ND].join(",");
+const listed = [A, N, R, P, S, X, Y, Z, K, L, F, FS, G, D, NB, BH, BR, BM, RR, MR, BF, ND, BV].join(",");
 const mf = new Miniflare(convertV4MiniflareOptions({
   workers: [
     { ...base, name: "on", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_E2E: "1", SYNC_TIERED: "1", SYNC_AGENT: "1", GRANT_TAG_KEY: "grant-tag-key", SYNC_TEST_PIN_MS: "1000", SYNC_TEST_RECHECK_MS: "1000", SYNC_TEST_LEASE_MS: "60000" }, durableObjects: objects, routes: ["sagebrush.test/*"], ratelimits: ratelimits("4101") },
@@ -962,6 +963,20 @@ await section("files in the clear, then a key chain: they stay stored, none is s
     await begin(BF, sf, "that upload", "plain_reservations");
     const end = await o.finalize({ account: BF, id: r.ok.id, size: fb.length });
     ok(end.error?.detail?.reason === "sealed_account" && (await seamAll(BF, {})).plain_holdings === 0, "ended after the chain began: not taken: " + J(end));
+  }
+  // (a chunked file whose check had begun, and ends after)
+  await setPlan(BV, { ...plan, max_file_bytes: 64 << 20 });
+  try {
+    const sv = await enabled(BV), o = await objectOf(BV), c1 = randomBytes(8 << 20), c2 = randomBytes(1 << 20), all = Buffer.concat([c1, c2]);
+    for (const c of [c1, c2]) await putBlob(sv, c, sha(c));
+    const reg = await post(sv, BV, "/api/sync/v1/manifest", { manifest: { v: 1, cdc: "fastcdc-gear-v1/1M/4M/8M", sha256: sha(all), size: all.length, chunks: [[sha(c1), c1.length], [sha(c2), c2.length]] } });
+    const f = { account: BV, sha256: sha(all) }, b = (await o.verifyBegin(f)).ok;
+    ok(reg.ok && typeof b?.attempt === "string", "(BV: a chunked file registered, its check begun)", { status: reg.status, b });
+    await begin(BV, sv, "that file", "plain_files");
+    const end = await o.verifyEnd({ ...f, reg: b.reg, vinc: b.vinc, mdigest: b.mdigest, attempt: b.attempt, from: b.position, to: b.to, keys: b.chunks.map((c) => c.key), sha_state: null, short: true });
+    ok(end.error?.detail?.reason === "sealed_account" && (await seamAll(BV, {})).plain_files === 1, "its check ended after the chain began: not taken, and it stays stored: " + J(end));
+  } finally {
+    await setPlan(BV, plan);
   }
   // (a bare upload past its first check, held before its allocation, while genesis lands: refused at the allocation,
   // nothing reserved or held)
