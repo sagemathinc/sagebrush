@@ -21,6 +21,7 @@ export type PageSlots = { headerTools: HTMLElement };
 export const hooks = {
   /** Optional context supplied at send time, only for a paired chat. */
   preface: undefined as SessionHost["preface"],
+  prefaceEnd: undefined as SessionHost["prefaceEnd"],
   /** Once, as the page starts, after the composer is mounted: its slots for controls. */
   start: [] as ((slots: PageSlots) => void)[],
   /** What the chat's log shows of the chat shown, asked as it's drawn: the first answer that isn't null wins (the Turns

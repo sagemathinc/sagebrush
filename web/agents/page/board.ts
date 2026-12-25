@@ -96,7 +96,7 @@ export function mountBoardPlace() {
   $("nav.side").addEventListener("click", (e) => {
     const t = (e.target as Element).closest?.<HTMLElement>("#threads .thread");
     if (boardPlace.on && t?.dataset.thread === state.current && !fileMode) leaveBoard(true);
-    else if (boardPlace.on && (e.target as Element).closest?.("#brand, #new, #threads .thread, #threads .asks-row, #tasks .task, #side-files .ft-row:not(.ft-dir)")) hide(false);
+    else if (boardPlace.on && (e.target as Element).closest?.("#brand, #new, #threads .thread, #threads .asks-row, #tasks button.task, #side-files .ft-row:not(.ft-dir)")) hide(false);
   }, true);
   const sync = () => boards.sync();
   onOurs.add(sync);

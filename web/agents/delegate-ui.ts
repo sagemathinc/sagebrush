@@ -163,7 +163,7 @@ export type DelegateHost = {
   onDraft?: (changed: () => void) => void;
   turnNode: (thread: Thread, turn: Turn) => HTMLElement;
   /** the task view shown (true) or gone (false): the page hides or shows its chat */
-  shown: (on: boolean) => void;
+  shown: (on: boolean, stays?: boolean) => void;
   site: URL;
   /** the LaTeX page module, where this page has the LaTeX editor: a proposal's .tex shown rendered (none: its diff only) */
   latex?: (() => Promise<any>) | null;
@@ -447,11 +447,12 @@ export function mountDelegate(h: DelegateHost) {
     render();
     void D.open(id).then(() => render(), () => { readErr = true; render(); });
   }
-  function close() {
+  /** `stays`: the person goes back to the chat, and stays there. */
+  function close(stays = false) {
     if (open === null) return;
     open = null;
     view.hidden = true;
-    h.shown(false);
+    h.shown(false, stays);
     render();
   }
   // (the proposal open in its dialog, one at a time: its task, the commit shown, and how a newer round replaces it)
@@ -779,7 +780,7 @@ export function mountDelegate(h: DelegateHost) {
       return;
     }
     view.hidden = false;
-    const back = el("button", { type: "button", className: "link", textContent: T.back, onclick: () => close() });
+    const back = el("button", { type: "button", className: "link", textContent: T.back, onclick: () => close(true) });
     const head = el("div", { className: "task-head" }, back, el("h2", { textContent: t.entry.title }), el("span", { className: `chip ${t.entry.status}`, textContent: chipText(t) }));
     const parts: Node[] = [head];
     if (t.reason) parts.push(el("p", { className: "reason", textContent: t.reason }));

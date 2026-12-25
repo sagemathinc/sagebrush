@@ -546,6 +546,31 @@ try {
   await sleep(500);
   const closed = await placeAt();
   ok(on.n === len + 2 && on.url === "one" && backTo.what === "task" && closed.what === closed.url && closed.n === len + 2, "the next UI: a chat clicked from a task is one step, Back is the task, and Back to chats a step of its own", { len, on, backTo, closed });
+  // (two tasks, one after the other, Back to chats, and the browser's Back at once: the last of them)
+  {
+    const other = await P.ev(`[...document.querySelectorAll('#tasks button.task')].find((b) => b.dataset.task !== "${A.task}").dataset.task`);
+    await P.ev(openA); await sleep(500);
+    await P.ev(`document.querySelector('#tasks .task[data-task="${other}"]').click()`); await sleep(500);
+    await P.ev(`document.querySelector('#task-view .task-head .link').click()`); await sleep(60);
+    const quick = await step(-1, "task"), at = await P.ev(`new URLSearchParams(location.search).get('task')`), shows = await P.ev(`document.querySelector('#tasks button.task.on')?.dataset.task`);
+    ok(quick.what === "task" && at === other && shows === other, "the next UI: Back at once after Back to chats: the task just closed, not the one before it", { quick, at, shows, other });
+    await toChat(two); await sleep(500);
+  }
+  // (the agent away: its last tasks can't be opened, and a click on one leaves the board as it is)
+  {
+    await P.ev(`(localStorage.setItem('__sbnoretry', '1'), true)`);
+    H.sock.close(1011, "gone");
+    await P.until(`!!document.querySelector('#tasks .task.away')`, 10000);
+    await P.ev(`document.querySelector('#side-board').click()`);
+    await P.until(`document.body.classList.contains('board-on')`); await sleep(300);
+    await P.ev(`document.querySelector('#tasks .task.away').click()`); await sleep(400);
+    const at = await P.ev(`({ board: document.body.classList.contains('board-on'), url: location.search })`);
+    ok(at.board && /[?&]board/.test(at.url), "the next UI: the agent away, one of its tasks clicked over the board: the board stays, as the address says", at);
+    await P.ev(`(localStorage.removeItem('__sbnoretry'), true)`);
+    await P.ev(`document.querySelector('#conn-act')?.click()`);
+    await P.until(`document.querySelector('#connect').textContent === 'Connected' && !!document.querySelector('#tasks button.task')`, 20000);
+    await toChat(two); await sleep(500);
+  }
   await P.ev(`document.querySelector('#editor .mb-block')?.click()`); // (as it's written, not as it's drawn: its lines are)
   ok(closed.what === "two" && (await P.composer()) === code, "the next UI: …and it's the chat the task was opened over, with its draft", closed);
   // (the board, and the chat under it clicked, with a task over that chat and without: Back is the board, at once or later,

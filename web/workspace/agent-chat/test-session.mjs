@@ -911,6 +911,41 @@ const clock = () => {
     check(retry.text === NOTE + "\n\nretry" && sentOk.join() === "false,true" && h.pairing.sent.at(-1)[1].text === "next", "the next accepted steer carries it once");
   }
   {
+    // (a message that was to begin a turn: its note is told once the turn begins, and waits for the next if it's refused)
+    const { h, s, pending, sentOk } = mk("ok"), conversation = s.current().id;
+    s.submit("first", "sent");
+    const sent = h.pairing.sent.at(-1)[1], e = s.current().entries.find((x) => x.kind === "user");
+    check(sentOk.length === 0 && sent.text === NOTE + "\n\nfirst", "a message with a note, on its way: not told yet");
+    s.onAgent("chat.rejected", { conversation, id: sent.id, reason: { code: "busy" } }, h.pairing);
+    s.onAgent("chat.rejected", { conversation, id: sent.id, reason: { code: "busy" } }, h.pairing);
+    check(sentOk.join() === "false" && pending.length === 1 && e.receipt === "rejected" && JSON.stringify(h.stored).includes('"receipt":"rejected"'), "refused: the note goes back, once, and it's said that it wasn't sent", { sentOk, e });
+    s.submit("try again", "sent");
+    const next = h.pairing.sent.at(-1)[1];
+    s.onAgent("turn.event", { conversation, turn_id: "t1", in_reply_to: next.id, event: { type: "turn_started" } }, h.pairing);
+    s.onAgent("turn.event", { conversation, turn_id: "t1", in_reply_to: next.id, event: { type: "turn_finished", outcome: "completed" } }, h.pairing);
+    check(next.text === NOTE + "\n\ntry again" && sentOk.join() === "false,true" && pending.length === 0, "the next message carries it, and its turn says it was told", { next, sentOk });
+  }
+  {
+    // (its page gone, the connection lost, before the agent says anything)
+    const { h, s, pending, sentOk } = mk("ok");
+    s.submit("first", "sent");
+    h.pairing = null;
+    s.endLive(false);
+    check(sentOk.join() === "false" && pending.length === 1, "the connection of an agent without a log lost before the turn begins: the note waits for the next", sentOk);
+  }
+  {
+    // (…and with a log: what a page after it hears, by the message's own key)
+    for (const [what, last, want] of [["delivered", { method: "chat.receipt", params: { state: "delivered" } }, true], ["rejected", { method: "chat.rejected", params: { reason: { code: "ended" } } }, false]]) {
+      const ends = [], { h: h2, host: hs2 } = host(), entry = { kind: "user", id: `sbp.${NOTE.length}.abcd`, text: "steer", context: NOTE, mode: "steer", time: 2 };
+      h2.kept = { threads: [{ id: "k", title: "K", entries: [{ kind: "user", id: "m0", text: "go", mode: "sent", time: 1 }, entry], artifacts: [], applied_seq: 0, agent: true }], current: "k" };
+      h2.pairing = resumable("aaaaaaaaaaaaaaaa", []);
+      hs2.prefaceEnd = (key, ok) => ends.push([key, ok]);
+      const back = new ChatSession(hs2);
+      back.onAgent("chat.replay", { conversation: "k", instance: "aaaaaaaaaaaaaaaa", last: 1, done: true, events: [{ seq: 1, method: last.method, params: { conversation: "k", id: entry.id, ...last.params } }] });
+      check(ends.length === 1 && ends[0].join() === `abcd,${want}`, `a steer's note, ${what} as only the page loaded since hears: said by the message's key, once`, ends);
+    }
+  }
+  {
     const { h, s, pending, sentOk } = mk("closed");
     s.submit("hello", "sent");
     const e = s.current().entries.find((x) => x.kind === "user");

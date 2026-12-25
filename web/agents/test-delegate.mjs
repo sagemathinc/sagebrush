@@ -882,6 +882,85 @@ ok(DELEGATE_TEXT.chip.question === "Question" && chipOf({ status: "working", que
     first.revoke(); second.revoke(); a.stop(); b.stop();
   }
   {
+    // (a remembered grant used in one tab, in another, and in the first again: one queue)
+    const h = delegateHost(), p = pairWith(h), kept = storageOf(new Map()), tab = () => { const d = new DelegateTasks({ changed() {} }); d.keepIn(kept, "workspace"); return d; };
+    await p.paired();
+    await p.allow({ folders: ["/"], write: true, expires: null }, true);
+    p.setDelegate(true);
+    const one = tab(), two = tab(), go = (d, title) => d.start({ title, prompt: "x", docs: [], run: false });
+    ok(p.remembers, "(a remembered grant)");
+    one.attach(p); await go(one, "First");
+    one.attach(null); two.attach(p); await two.refresh();
+    const first = read(two);
+    await go(two, "Second");
+    two.attach(null); one.attach(p); await one.refresh();
+    const back = read(one), fresh = tab();
+    one.attach(null); fresh.attach(p); await fresh.refresh();
+    ok(/First/.test(first) && !/Second/.test(first) && /Second/.test(back) && !/First/.test(back) && !read(fresh), "a remembered grant in one tab, another, and the first again: each update told once, none lost", { first, back });
+    p.revoke(); h.stop();
+  }
+  {
+    // (what a task was is kept with the updates: what it does while no page is here is told after a reload)
+    const h = delegateHost(), p = await connect(h), kept = new Map(), reload = () => { const d = new DelegateTasks({ changed() {} }); d.keepIn(storageOf(new Map()), "workspace", { tab: storageOf(kept) }); d.attach(p); return d; };
+    const d = reload(), id = await start(d);
+    d.attach(null);
+    await h.propose(id, { "new.txt": "new" });
+    const e = reload(); await e.refresh();
+    const both = read(e);
+    ok(/started/.test(both) && /proposal ready/.test(both) && /new\.txt/.test(both), "a proposal made while the page was away: told after a reload, after its start", both);
+    e.attach(null);
+    h.emit(id, { type: "task_status", status: "closed" });
+    const f = reload(); await f.refresh();
+    const last = read(f);
+    ok(/closed/.test(last) && !/started|proposal ready/.test(last) && !read(f), "…also with nothing left to tell when it was left", last);
+    p.revoke(); h.stop();
+  }
+  {
+    // (a message whose end a page after it hears)
+    const h = delegateHost(), p = await connect(h), kept = new Map(), reload = () => { const d = new DelegateTasks({ changed() {} }); d.keepIn(storageOf(new Map()), "workspace", { tab: storageOf(kept) }); d.attach(p); return d; };
+    const d = reload(); await start(d);
+    d.takeNews().sent("m1");
+    d.attach(null);
+    const e = reload(); await e.refresh();
+    e.newsSettled("other", true);
+    e.newsSettled("m1", true);
+    ok(!e.takeNews(), "a message's updates, the agent's word that it has them coming only after a reload: not told again");
+    await start(e);
+    e.takeNews().sent("m2");
+    e.attach(null);
+    const f = reload(); await f.refresh();
+    f.newsSettled("m2", false);
+    ok(/started/.test(read(f) ?? "") && !read(f), "…and refused, told with the next, once");
+    // (22 updates: two left out, told of once)
+    for (let i = 0; i < 22; i++) await start(f);
+    f.takeNews().sent("m3");
+    f.attach(null);
+    const g = reload(); await g.refresh();
+    g.newsSettled("m3", true);
+    await start(g);
+    const rest = read(g);
+    ok(/started/.test(rest) && !/left out/.test(rest), "…with how many were left out, told of once too", rest);
+    p.revoke(); h.stop();
+  }
+  {
+    // (back after a lost connection: the diff of a proposal made meanwhile comes late, a task started before it does)
+    const h = delegateHost(), a = await h.addTask({ title: "A" }), b = await h.addTask({ title: "B" }), p = await connect(h), d = new DelegateTasks({ changed() {} });
+    d.attach(p);
+    await until(() => d.tasks.length === 2);
+    d.attach(null);
+    await h.propose(b.task, { "b.txt": "b" });
+    h.hold.add("tasks.diff");
+    d.attach(p);
+    await until(() => h.held.length);
+    h.hold.delete("tasks.diff");
+    const c = await start(d);
+    const with3 = d.tasks.length;
+    h.release();
+    await sleep(100);
+    ok(with3 >= 1 && d.tasks.map((t) => t.entry.task).sort().join() === [a.task, b.task, c].sort().join(), "a list from before a Start, late: the task started since stays", { with3, now: d.tasks.map((t) => t.entry.title) });
+    p.revoke(); h.stop();
+  }
+  {
     const h = delegateHost(), p = await connect(h), d = new DelegateTasks({ changed() {} });
     d.attach(p);
     await d.refresh();

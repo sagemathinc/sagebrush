@@ -257,6 +257,7 @@ export function mountPairing(ws: Workspace) {
   delegateTasks.keepIn(kept, `sb-delegate-tasks-v1:${ws.identity.workspace}`, { tab, remembered: () => ws.agentGrants(), returning });
   dropClaimedChoices(kept);
   hooks.preface = () => delegateTasks.takeNews();
+  hooks.prefaceEnd = (key, ok) => delegateTasks.newsSettled(key, ok);
   agentUi = mountAgentPairing(ws, {
     program: "sagebrush-agent",
     grantExtra: grantField,

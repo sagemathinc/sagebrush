@@ -175,22 +175,43 @@ function formatNews(lines: string[], dropped: number) {
   return text(lines, dropped);
 }
 
-// One queue per workspace grant. Keep only bounded, quoted lines, including any awaiting a steer receipt.
-// A completion closes over its own batch, even if a different pairing or message has taken over meanwhile.
+// One queue per workspace grant: only bounded, quoted lines, each with the message it went with till the agent has taken
+// that or refused it; and what each task was as its news were last noted, so that what happens to it while no page is
+// here is told too. What's kept is read again before each use: a remembered grant may have been in another tab since.
+type Update = { id: string; line: string; /** the message it went with */ to?: string; /** how many left out that message told of */ left?: number };
+const newId = () => Math.random().toString(36).slice(2, 10);
 class TaskUpdates {
+  /** each task's status and round, as last noted */
   readonly seen = new Map<string, string>();
-  private pending: { line: string; held?: boolean }[] = [];
+  private pending: Update[] = [];
   private dropped = 0;
+  private held = new Set<string>(); // (with a message of this page's that isn't settled)
+  private raw: string | null = null;
+  private unkept = false; // (what this page has couldn't be kept: that is what counts)
   private over = false;
 
-  constructor(private storage: Store | null | undefined, private key: string) {
+  constructor(private storage: Store | null | undefined, private key: string) { this.sync(); }
+
+  /** What is kept, as another tab may have left it. */
+  sync() {
+    if (this.over || this.unkept || !this.storage) return;
     try {
-      const saved = JSON.parse(storage?.getItem(key) ?? "null");
+      const raw = this.storage.getItem(this.key);
+      if (raw === this.raw) return;
+      this.raw = raw;
+      this.pending = [];
+      this.dropped = 0;
+      const saved = JSON.parse(raw ?? "null");
       if (!Array.isArray(saved?.lines) || saved.lines.length > TASK_NEWS_LIMITS.updates ||
           !Number.isSafeInteger(saved.dropped) || saved.dropped < 0 ||
           !saved.lines.every((v: unknown) => typeof v === "string" && v.startsWith("- Task ") && !/[\r\n\u2028\u2029]/.test(v) && formatNews([v], saved.dropped).length <= TASK_NEWS_LIMITS.chars)) return;
-      this.pending = saved.lines.map((line: string) => ({ line }));
+      const more = Array.isArray(saved.more) && saved.more.length === saved.lines.length ? saved.more : [], text = (v: unknown) => (typeof v === "string" && v.length <= 200 ? v : undefined);
+      this.pending = saved.lines.map((line: string, i: number) => ({ id: text(more[i]?.id) ?? newId(), line, to: text(more[i]?.to), left: Number.isSafeInteger(more[i]?.left) && more[i].left > 0 ? more[i].left : undefined }));
       this.dropped = saved.dropped;
+      this.seen.clear();
+      if (Array.isArray(saved.seen)) for (const x of saved.seen.slice(0, SEEN_MAX)) if (Array.isArray(x) && text(x[0]) && text(x[1])) this.seen.set(x[0], x[1]);
+      // (an earlier version's have no ids: given once)
+      if (this.pending.length && !more.length) this.save();
     } catch { /* no saved updates */ }
   }
 
@@ -198,46 +219,71 @@ class TaskUpdates {
   end() {
     this.over = true;
     this.pending = [];
+    this.seen.clear();
     try { this.storage?.removeItem(this.key); } catch { /* (no storage) */ }
   }
 
-  private save() {
+  save() {
     if (this.over) return;
+    while (this.seen.size > SEEN_MAX) this.seen.delete(this.seen.keys().next().value!);
+    const raw = this.pending.length || this.seen.size ? JSON.stringify({ lines: this.pending.map(x => x.line), dropped: this.dropped, more: this.pending.map(({ id, to, left }) => ({ id, to, left })), seen: [...this.seen] }) : null;
     try {
-      if (!this.pending.length) this.storage?.removeItem(this.key);
-      else this.storage?.setItem(this.key, JSON.stringify({ lines: this.pending.map(x => x.line), dropped: this.dropped }));
-    } catch { /* still available in this tab */ }
+      if (raw === null) this.storage?.removeItem(this.key);
+      else this.storage?.setItem(this.key, raw);
+      this.raw = raw;
+      this.unkept = false;
+    } catch { this.unkept = true; /* still available in this tab */ }
   }
 
   push(n: TaskNews) {
     if (this.over) return;
-    this.pending.push({ line: newsLine(n) });
+    this.pending.push({ id: newId(), line: newsLine(n) });
     if (this.pending.length > TASK_NEWS_LIMITS.updates) {
       this.pending.shift();
       this.dropped++;
     }
-    this.save();
   }
 
   take() {
-    const batch = this.pending.filter(x => !x.held);
+    this.sync();
+    // (one that went with a page's message before this one, whose end that page never heard, is told again)
+    const batch = this.pending.filter(x => !this.held.has(x.id));
     if (!batch.length) return null;
-    for (const x of batch) x.held = true;
-    const dropped = this.dropped;
-    this.dropped = 0;
+    const ids = new Set(batch.map(x => x.id)), dropped = Math.max(0, this.dropped - this.pending.reduce((n, x) => n + (this.held.has(x.id) ? x.left ?? 0 : 0), 0));
+    for (const id of ids) this.held.add(id);
     return {
       text: formatNews(batch.map(x => x.line), dropped),
-      done: (ok: boolean) => {
-        if (ok) this.pending = this.pending.filter(x => !batch.includes(x));
-        else {
-          for (const x of batch) x.held = false;
-          this.dropped += dropped;
-        }
+      /** it went, with this message */
+      sent: (to: string) => {
+        this.sync();
+        let first = true;
+        for (const x of this.pending) if (ids.has(x.id)) { x.to = to; x.left = first && dropped ? dropped : undefined; first = false; }
         this.save();
+      },
+      done: (ok: boolean) => {
+        for (const id of ids) this.held.delete(id);
+        this.settle(x => ids.has(x.id), ok, dropped);
       },
     };
   }
+
+  /** The message `to` was taken by the agent, or refused. */
+  settled(to: string, ok: boolean) {
+    this.settle(x => x.to === to, ok);
+  }
+  private settle(its: (x: Update) => boolean, ok: boolean, dropped?: number) {
+    this.sync();
+    const batch = this.pending.filter(its);
+    if (!batch.length) return;
+    if (ok) {
+      this.dropped = Math.max(0, this.dropped - (dropped ?? batch.reduce((n, x) => n + (x.left ?? 0), 0)));
+      this.pending = this.pending.filter(x => !its(x));
+    } else for (const x of batch) { delete x.to; delete x.left; }
+    for (const x of batch) this.held.delete(x.id);
+    this.save();
+  }
 }
+const SEEN_MAX = 1000;
 
 /** Where a grant's updates are kept, and which grants may still come back. A remembered grant can return in any tab of
  * this browser, so its updates are in the browser's storage; any other returns only by the reload record in its own tab's
@@ -265,6 +311,8 @@ export class DelegateTasks {
   // (each grant's own end, by its id: its updates go then, connected or not)
   private ends = new Map<string, { at: number; timer: ReturnType<typeof setTimeout> }>();
   private sweptAt = "";
+  private lists = 0; // (lists asked for)
+  private listOf = 0; // (…and which of them is shown)
 
   constructor(private o: { changed: () => void; closeMs?: number }) {}
 
@@ -358,21 +406,32 @@ export class DelegateTasks {
   takeNews() {
     return this.state() === "on" ? this.news()?.take() ?? null : null;
   }
+  /** The message `key` (its id, preface.ts's messageKey), which may have gone from a page before this one, was taken by the
+   *  agent or refused: the updates that went with it are told, or wait for the next. */
+  newsSettled(key: string, ok: boolean) {
+    this.news();
+    for (const u of this.updates.values()) u.settled(key, ok);
+  }
 
   private noteNews() {
     const news = this.news();
     if (!news) return;
+    news.sync();
+    let moved = false;
     // (oldest first, so a batch found at once keeps its order and the newest are the ones kept. A round is a status
     //  and its number: opening a task to read its proposal changes neither, and tells nothing)
     for (const t of [...this.tasks].sort((x, y) => x.entry.updated - y.entry.updated)) {
       const e = t.entry, key = `${e.status}:${e.round}`, was = news.seen.get(e.task);
+      if (was === key) continue;
       news.seen.set(e.task, key);
-      if (was === undefined || was === key) continue;
+      moved = true;
+      if (was === undefined) continue;
       const code = t.code ?? e.reason_code;
       if (e.status === "proposal") news.push({ title: e.title, what: "proposal", round: e.round, ...(t.proposal && t.proposal.round === e.round ? { files: t.proposal.files.map((f) => ({ path: f.path, change: f.change })) } : {}) });
       else if (e.status === "interrupted") news.push({ title: e.title, what: code === "failed" ? "failed" : code === "switched_off" ? "switched_off" : "interrupted" });
       else if (e.status === "merged" || e.status === "closed" || e.status === "failed") news.push({ title: e.title, what: e.status });
     }
+    if (moved) news.save();
   }
 
   // (what the page shows changed: while the switch is on, the list kept as it is now)
@@ -448,8 +507,9 @@ export class DelegateTasks {
 
   /** The list, from tasks.list: each task's entry, its thread kept (and read further if it is open and moved on). */
   async refresh() {
-    const p = this.p;
+    const p = this.p, n = ++this.lists, had = new Set(this.tasks.map((t) => t.entry.task));
     const news = this.news();
+    news?.sync();
     const { tasks } = TASK_RESULTS["tasks.list"](await this.client().request("tasks.list", {}));
     if (p !== this.p || news !== this.news() || this.state() !== "on") return;
     // A list has the commit but no paths. Read just the diff for a changed round missed
@@ -464,7 +524,11 @@ export class DelegateTasks {
       } catch { /* the list still establishes the round */ }
       if (p !== this.p || news !== this.news() || this.state() !== "on") return;
     }
-    const next: DelegateTask[] = [];
+    // (a list asked for later is shown already: this one has nothing newer)
+    if (n < this.listOf) return;
+    this.listOf = n;
+    // (a task that came while this list was on its way isn't in it: it stays)
+    const next: DelegateTask[] = this.tasks.filter((t) => !had.has(t.entry.task) && !tasks.some((e) => e.task === t.entry.task));
     for (const entry of tasks) {
       const t = this.task(entry.task);
       if (t) {
@@ -628,10 +692,12 @@ export class DelegateTasks {
     if (s !== "on") throw new AgentError("forbidden", s === "turning-off" ? DELEGATE_TEXT.turningOff : DELEGATE_TEXT.off);
     const news = this.news();
     const r = TASK_RESULTS["tasks.start"](await this.client().request("tasks.start", { title: o.title, prompt: o.prompt, target: "local", run: o.run, docs: o.docs }));
+    news?.sync();
     news?.push({ title: o.title, what: "started", prompt: o.prompt });
-    if (news !== this.news()) return r.task;
     // The first listing can already be terminal. Start is our baseline even then.
     news?.seen.set(r.task, "working:0");
+    news?.save();
+    if (news !== this.news()) return r.task;
     // (cancelled already: closing it comes first, nothing is asked before it)
     const c = o.cancel;
     if (c?.aborted) return r.task;
@@ -678,7 +744,9 @@ export class DelegateTasks {
       if (e instanceof AgentError && e.code === "stale") throw new AgentError("stale", DELEGATE_TEXT.askMoved);
       throw e;
     }
+    news?.sync();
     news?.push({ title: t.entry.title, what: "asked", prompt: note });
+    news?.save();
     if (news !== this.news()) return r;
     // (the chip at once, as the agent's own task_status will say: its event moves it on from there)
     const now = this.task(id);

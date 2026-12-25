@@ -82,7 +82,10 @@ export interface SessionHost {
   notSent(why: "full" | "over" | "disconnected"): void;
   /** What to tell the agent in front of the person's next message, taken once (the Agents page: task updates since
    *  its last message); none: null */
-  preface?(thread: Thread): { text: string; done(ok: boolean): void } | null;
+  preface?(thread: Thread): { text: string; /** it went, with the message of this key (preface.ts) */ sent?(key: string): void; done(ok: boolean): void } | null;
+  /** A message with such a note, maybe one a page before this one sent, was taken by the agent (its turn began, or it says
+   *  so) or refused. */
+  prefaceEnd?(key: string, ok: boolean): void;
 }
 
 /** A chat on one of the person's hosts, as the session needs it. */
@@ -109,6 +112,8 @@ interface Live { method: string; params: unknown; seq: number }
 /** A thread's wait for its log: from which run of the agent; whether it is still in line to be asked for, asked, or was
  *  refused (then what comes live isn't kept back); and what came live meanwhile, by number. */
 interface Held {
+  /** the messages of this page's chat its log has */
+  has?: Set<UserEntry>;
   instance: string;
   ask: "line" | "asked" | "refused";
   items: Live[];
@@ -967,8 +972,14 @@ export class ChatSession {
   }
 
   // A successful socket write can still be followed by a busy rejection. Settle each
-  // steer independently, against the queue it came from, on its final receipt.
+  // message's note independently, against the queue it came from: a steer's on its final
+  // receipt, any other's as its turn begins or it's refused.
   private pending = new WeakMap<UserEntry, (ok: boolean) => void>();
+  private noted(entry: UserEntry, ok: boolean) {
+    const done = this.pending.get(entry);
+    this.pending.delete(entry);
+    if (done) done(ok); else if (entry.context) this.host.prefaceEnd?.(messageKey(entry.id), ok);
+  }
 
   /** Sends a message to the paired agent, with the page's note in front of it if there is one. Its id says so only once it
    *  has gone: one that couldn't go waits, or is left to the person, under the id it had. */
@@ -986,7 +997,8 @@ export class ChatSession {
         this.chose.delete(plain);
         entry.id = id;
         entry.context = note.text;
-        if (steer) this.pending.set(entry, note.done); else note.done(true);
+        note.sent?.(plain);
+        this.pending.set(entry, note.done);
         return sent;
       }
     }
@@ -1269,13 +1281,13 @@ export class ChatSession {
     // ("delivered" and "rejected" are final: no late or repeated receipt brings a steer back)
     if (entry && entry.receipt !== "delivered" && entry.receipt !== "rejected") {
       entry.receipt = p.state;
-      if (p.state !== "steering") {
-        this.pending.get(entry)?.(p.state !== "rejected");
-        this.pending.delete(entry);
-      }
+      if (p.state !== "steering") this.noted(entry, p.state !== "rejected");
       if (typeof p.reason === "string") entry.receipt_reason = p.reason.slice(0, 16);
       if (p.state === "delivered") this.steeredInto(thread, entry, typeof p.turn_id === "string" ? p.turn_id : undefined, seqOk(p.seq) ? p.seq : undefined);
     }
+    // (the note a message refused before its turn went with waits for the next one, and is said not to have been sent)
+    const plain = p.state === "rejected" && !entry && thread.entries.find((e): e is UserEntry => e.kind === "user" && e.id === p.id && e.mode === "sent" && !!e.context && e.receipt !== "rejected");
+    if (plain && !thread.entries.some((e) => e.kind === "turn" && !!e.answers && messageKey(e.answers) === messageKey(plain.id))) { this.noted(plain, false); plain.receipt = "rejected"; }
     if (p.state === "rejected" && !entry) this.refused(thread, p.id, p.reason === "busy", replayed);
     this.save();
     if (!replayed) this.host.changed(true);
@@ -1346,6 +1358,13 @@ export class ChatSession {
     const of = typeof p.in_reply_to === "string" && p.in_reply_to.length <= 200 ? p.in_reply_to : "";
     const asks = of && !known?.here ? thread.entries.find((e): e is UserEntry => e.kind === "user" && messageKey(e.id) === messageKey(of) && e.mode === "queued") : undefined;
     if (asks) this.taken(thread, asks);
+    // (its turn begins: the agent has the note it went with. An agent that doesn't say which message a turn is for: the
+    //  one that waits for a turn)
+    if (!known) {
+      const key = of ? messageKey(of) : p.event.type === "turn_started" ? messageKey(this.asked.get(thread.id) ?? "") : "";
+      const its = key ? thread.entries.find((e): e is UserEntry => e.kind === "user" && !!e.context && messageKey(e.id) === key && e.mode !== "steer") : undefined;
+      if (its) this.noted(its, true);
+    }
     const left = !!known?.left && p.event.type !== "turn_finished";
     if (left) {
       // (nor one the page ended by itself; but the agent runs it until it says it ended, and what it says is kept)
@@ -1457,6 +1476,7 @@ export class ChatSession {
       const blind = this.blind.get(thread.id);
       if (blind && blind.id === e.params.id) blind.logged = true;
       if (mine) {
+        (h.has ??= new Set()).add(mine);
         this.taken(thread, mine);
         // (a copy kept from before it went out with a note: the same message, now under the id the agent knows)
         const sp = mine.id === e.params.id ? undefined : splitPreface(e.params.id as string, e.params.text as string);
@@ -1492,6 +1512,8 @@ export class ChatSession {
       // (what waits for this run and isn't in its log hasn't gone, unless the log no longer reaches back)
       if (!h.reset) for (const e of this.waiting(thread)) if (this.run && e.to?.agent === this.run.name && e.to.run === p.instance && this.sure.get(e.id) !== CHOSEN) this.sure.set(e.id, this.run);
       this.logged.add(thread.id);
+      // (a message this page sent that isn't in it never got there: the note it went with waits for the next)
+      for (const e of thread.entries) if (e.kind === "user" && this.pending.has(e) && !h.has?.has(e) && !this.blind.has(thread.id)) this.noted(e, false);
       // (the log has nothing more. An away turn the agent says it is still running goes back to running here (only
       //  that exact turn, already in this thread: `running` never makes or binds another, D8); any other away turn,
       //  and any with a later one after it, can't go on, and ends interrupted, the safety net for an agent that ended it
@@ -1554,6 +1576,8 @@ export class ChatSession {
   endLive(resumable = false) {
     const ran = this.liveRunning.size > 0;
     this.dropHeld();
+    // (nor will an agent without a log say what became of a message on its way: the note it went with is told again)
+    if (!resumable) for (const thread of this.state.threads) for (const e of thread.entries) if (e.kind === "user" && this.pending.has(e)) this.noted(e, false);
     for (const thread of this.state.threads) {
       // (also one a part of its log began, the rest still to come, and one beside a turn of the page's own)
       const r = this.running(thread);

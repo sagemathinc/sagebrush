@@ -320,9 +320,9 @@ const delegateUi = mountDelegate({
   },
   // (a task's turns are the paired agent's, on this computer: never shown as the scripted demo's)
   turnNode: (thread, turn) => viewTurnNode(thread, { ...turn, agent: turn.agent ?? agentName() }, { answer: () => {}, openArtifact: () => {}, md }),
-  shown: (on) => {
+  shown: (on, stays) => {
     document.body.classList.toggle("task-shown", on);
-    if (!on) renderAll();
+    if (!on) { renderAll(); if (stays) syncPlaceUrl(true); } // (a step of its own at once)
     // (the next UI: a task's view is in the chat's place: Home is left for it, or, if the person stays there, it closes)
     else if (fileMode) void leaveFiles().then((ok) => { if (ok) renderAll(); else delegateUi.close(); });
     else syncPlaceUrl();

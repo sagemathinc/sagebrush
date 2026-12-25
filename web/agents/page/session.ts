@@ -69,6 +69,7 @@ export const agentName = () => (hostAgents?.label(current().id)?.agent ?? null) 
 
 export const session = new ChatSession({
   preface: (thread) => hooks.preface?.(thread) ?? null,
+  prefaceEnd: (key, ok) => hooks.prefaceEnd?.(key, ok),
   load() {
     // (the next UI: the chats as the store has them, null for none)
     if (chatStore) return chatStore.loaded;
