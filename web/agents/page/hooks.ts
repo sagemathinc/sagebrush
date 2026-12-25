@@ -46,6 +46,8 @@ export const hooks = {
   fileMoved: [] as ((from: { place: string; path: string }, to: { place: string; path: string }) => void)[],
   /** The pane's hosts for kinds of artifact. */
   paneHosts: [] as PaneHost[],
+  /** A notebook's cell started or stopped running, in the pane or behind it. */
+  notebooks: [] as (() => void)[],
   /** Each time the pane is drawn (renderArtifacts), with the artifact it shows (null: none). */
   paneShown: [] as ((a: Artifact | null) => void)[],
 };
