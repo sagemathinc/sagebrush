@@ -10,7 +10,7 @@ import { EXE, FORMAT, MANIFEST_MAX, SIG_MAX, VERSION_RE, isLink, isSignature, la
 const TMP = /^\.[a-z-]+(\.json)?\.[0-9a-f]{12}\.tmp$|^[a-z-]+\.(json|sig)\.tmp-[0-9a-f]{8}$/;
 const files = (...names: string[]) => { const s = new Set(names); return (n: string, p: string) => s.has(n) && isFile(p); };
 /** Written by the host itself, at the top of its folder. */
-const TOP_FILES = /^(config\.json|upgrade-note\.json|upgrade-pending\.json|host-keys\.json|sessions\.json|accounts\.json|open-models\.json|pool-[A-Za-z0-9_-]+\.json)$/;
+const TOP_FILES = /^(config\.json|upgrade-note\.json|upgrade-pending\.json|host-keys\.json|sessions\.json|accounts\.json|open-models\.json|kernels\.json|pool-[A-Za-z0-9_-]+\.json)$/;
 /** In versions/<version>: the executable (also as it's being copied or downloaded, or put aside for the one replacing it)
  *  and its signed manifest. */
 const VERSION_FILE = new RegExp(`^${EXE}(\\.part(-[0-9a-f]{8})?)?$|^manifest\\.(json|sig)(\\.tmp-[0-9a-f]{8})?$`);

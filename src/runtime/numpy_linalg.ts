@@ -5,10 +5,11 @@
 // normalization here, the rest in geev.ts), and the SVD by one-sided Jacobi.  Batched (stacked) matrices are handled in
 // lib/numpy/linalg.py, which calls these on one matrix at a time.
 
+import { qrPanelWork, scipyQR } from "./scipy_qr";
 import * as Obj from "./object";
 import { newBuiltinModule } from "./modules";
 import { NDArray, empty, toDtype, ascontig, fma64, gemvT, gemvN, copy as npcopy, admitWork } from "./numpy";
-import { glibcLog, glibcExp } from "./libm";
+import { glibcLog, glibcExp, fmaExact } from "./libm";
 import { gemmBuffers, wasmFusedFMA, wasmKernels, wasmLU, wasmLuSolve, wasmQr, wasmQrUnits, wasmSymEig, wasmGenEig, wasmSVD } from "./kernels";
 import { geev, nrm2x87 } from "./geev";
 import * as FD from "./fdlibm";
@@ -395,6 +396,8 @@ function cholSolve1(R: Float64Array, n: number, x: Float64Array): void {
 // call would be slower by the module's loading (as LU_ND_MIN's rule). For the factors alone (modes "r" and "raw") and
 // lstsq, whose unblocked code is slower, from 96 x 96 on.
 const QR_ND_MIN = 160 ** 3, QR_RAW_ND_MIN = 96 ** 3;
+// Up to this m n min(m, n) scipy.linalg.qr computes a real QR in SciPy's summation orders
+const SCIPY_QR_WORK = 512;
 const qrNd = (m: number, n: number, min = QR_RAW_ND_MIN) => m * n * Math.min(m, n) >= min && useNd() && ndHasQr();
 
 // ndQr between two polls: the module can't be interrupted while it runs,
@@ -648,7 +651,7 @@ function lvec(a: Float64Array, iv: number, st: number, lv: number): Float64Array
 // dgemv and then daxpy: the rows below the first in four partial sums, the last (lv - 1) mod 4 of them their own sum, and
 // the first row's element (v's 1) last. Where a column depends on earlier ones what is left of it is this sum's rounding,
 // its sign with it.
-function larfLeft(a: Float64Array, iv: number, st: number, lv: number, tau: number, c: Float64Array, ld: number, r0: number, c0: number, c1: number, co = 0): void {
+function larfLeft(a: Float64Array, iv: number, st: number, lv: number, tau: number, c: Float64Array, ld: number, r0: number, c0: number, c1: number, co = 0, fused = false): void {
   if (tau === 0 || lv <= 0) return;
   // (a column's vector is read where it lies)
   const v = st === 1 ? a : lvec(a, iv, st, lv), v0 = st === 1 ? iv : 0;
@@ -660,6 +663,18 @@ function larfLeft(a: Float64Array, iv: number, st: number, lv: number, tau: numb
     let nz = false;
     for (let i = 0; i < lv; i++) if (c[off + i] !== 0) { nz = true; break; }
     if (nz) break;
+  }
+  // (the scaled SciPy reduction's fused rank-one update keeps the small residual of nearly dependent columns at rcond=0)
+  if (fused) {
+    for (let col = c0; col < lc; col++) {
+      const p = col * ld + r0;
+      let w = c[p];
+      for (let i = 1; i < lv; i++) w += c[p + i] * v[v0 + i];
+      const tw = -tau * w;
+      c[p] = fmaExact(1, tw, c[p]);
+      for (let i = 1; i < lv; i++) c[p + i] = fmaExact(v[v0 + i], tw, c[p + i]);
+    }
+    return;
   }
   let col = c0;
   // (tau NaN: every element becomes NaN, whatever v and c hold)
@@ -862,7 +877,7 @@ function lasrRows(back: boolean, A: Float64Array, nc: number, r0: number, mm: nu
 // LAPACK's dbdsqr (relative accuracy, tol > 0) on the upper bidiagonal d (n), e (n - 1), rotating the rows of the
 // row-major vt (n x nvt) and c (n x nc) as its right and left transformations; then dlasdq's order, ascending. false
 // when it doesn't converge
-function bdsqr(n: number, d: Float64Array, e: Float64Array, vt: Float64Array, nvt: number, c: Float64Array, nc: number, fused = false): boolean {
+function bdsqr(n: number, d: Float64Array, e: Float64Array, vt: Float64Array, nvt: number, c: Float64Array, nc: number, descending = false, fused = false): boolean {
   // (1-based, as the reference: D[i] = d[i - 1], E[i] = e[i - 1], row i of vt and c is i - 1)
   const D = (i: number) => d[i - 1], E = (i: number) => e[i - 1];
   const maxitr = 6, tol = Math.max(10, Math.min(100, LS_EPS ** -0.125)) * LS_EPS;
@@ -1069,6 +1084,7 @@ function bdsqr(n: number, d: Float64Array, e: Float64Array, vt: Float64Array, nv
       swapRows(c, nc, isub - 1, n - i);
     }
   }
+  if (descending) return true;
   for (let i = 0; i < n; i++) {
     let isub = i, smin = d[i];
     for (let j = i + 1; j < n; j++) if (d[j] < smin) [isub, smin] = [j, d[j]];
@@ -1217,7 +1233,7 @@ function mvnReflect(a: Float64Array, iv: number, st: number, len: number, tau: n
 
 // dgebd2's upper bidiagonalization of the column-major M x N a (M >= N), in place: d (N), e (N - 1); H(i) = I -
 // tq[i] v v^T with v = [1, a[i+1.., i]] (rows i..), G(i) = I - tp[i] v v^T with v = [1, a[i, i+2..]] (rows i+1..)
-function gebd2(a: Float64Array, M: number, N: number, mvn = false) {
+function gebd2(a: Float64Array, M: number, N: number, fused = false, mvn = false) {
   const d = new Float64Array(N), e = new Float64Array(Math.max(0, N - 1));
   const tq = new Float64Array(N), tp = new Float64Array(Math.max(0, N - 1));
   for (let i = 0; i < N; i++) {
@@ -1227,7 +1243,7 @@ function gebd2(a: Float64Array, M: number, N: number, mvn = false) {
     d[i] = a[ii];
     if (i < N - 1) {
       if (mvn) mvnReflect(a, ii, 1, M - i, tq[i], a, M, i, i + 1, false);
-      else larfLeft(a, ii, 1, M - i, tq[i], a, M, i, i + 1, N);
+      else larfLeft(a, ii, 1, M - i, tq[i], a, M, i, i + 1, N, 0, fused);
       const ij = (i + 1) * M + i;
       tp[i] = larfg(a, ij, ij + M, N - i - 2, M);
       e[i] = a[ij];
@@ -1400,7 +1416,12 @@ function symEig(A: Float64Array, n: number): [Float64Array, Float64Array] {
     if (!found) {
       part.sort((i, j) => i - j);
       const B = entries(part);
-      found = uneven ? qlSymEig(B, m) : evenSymEig(B, m, high);
+      // (scaled down, small rows beside entries over 2^400 would vanish: only if the numbers overflow as they are)
+      if (uneven && high > 1) {
+        found = qlSymEig(B, m);
+        if (found.some((x) => x.some((v) => !Number.isFinite(v)))) found = null;
+      }
+      found ??= evenSymEig(B, m, high);
     }
     const [w, V] = found;
     for (let c = 0; c < m; c++) {
@@ -1641,6 +1662,9 @@ function rotate(A: Float64Array, o: number, p: number, n: number, c: number, s: 
   }
 }
 
+// (TINY, FAINT and UP as in kernels/src/eigen.rs, which says what they are for: numbers that have lost digits, below
+// 2^-1022, make neither a rotation nor a reflection)
+const TINY = 2 ** -966, FAINT = 2 ** -900, UP = 2 ** 600;
 function qlSymEig(A: Float64Array, n: number): [Float64Array, Float64Array] {
   const ws = wasmSymEig(A, n);
   if (ws === "noconv") linalgError("Eigenvalues did not converge");
@@ -1737,7 +1761,7 @@ function qlSymEig(A: Float64Array, n: number): [Float64Array, Float64Array] {
     tst1 = Math.max(tst1, Math.abs(d[l]) + Math.abs(e[l]));
     let m = l;
     while (m < n) {
-      if (Math.abs(e[m]) <= eps * tst1) break;
+      if (Math.abs(e[m]) <= eps * tst1 + TINY) break;
       m++;
     }
     if (m > l) {
@@ -1780,7 +1804,7 @@ function qlSymEig(A: Float64Array, n: number): [Float64Array, Float64Array] {
         p = (-s * s2 * c3 * el1 * e[l]) / dl1;
         e[l] = s * p;
         d[l] = c * p;
-      } while (Math.abs(e[l]) > eps * tst1);
+      } while (Math.abs(e[l]) > eps * tst1 + TINY);
     }
     d[l] = d[l] + f;
     e[l] = 0;
@@ -1804,8 +1828,8 @@ function qlSymEig(A: Float64Array, n: number): [Float64Array, Float64Array] {
 // a badly scaled companion matrix loses its small eigenvalues ((x^2 + 1e20 x + 1)(x^2 + 3x + 2) gave 0 for -1e-20).
 // a: n x n by columns, overwritten. Returns lo, hi (from 1) and scale: D(j) for j in lo..hi, else the row and column
 // exchanged with j. A sweep that changes nothing ends it, as dgebal (each change makes a row and its column together 5%
-// smaller, so one comes); interrupts are polled at each row or column searched and scaled.
-function balance(a: Float64Array, n: number): { lo: number; hi: number; scale: Float64Array } {
+// smaller, so one comes); interrupts are polled at each row or column searched and scaled. permuteOnly: job 'P'.
+function balance(a: Float64Array, n: number, permuteOnly = false): { lo: number; hi: number; scale: Float64Array } {
   const scale = new Float64Array(n + 1).fill(1), o = -1 - n;
   // (columns i and m of rows 1..l, rows i and m of columns k..n)
   const exchange = (i: number, m: number, k: number, l: number) => {
@@ -1850,6 +1874,7 @@ function balance(a: Float64Array, n: number): { lo: number; hi: number; scale: F
       k++;
     }
   }
+  if (permuteOnly) return { lo: k, hi: l, scale };
   const sfmin1 = 2 ** -970, sfmax1 = 2 ** 970, sfmin2 = 2 ** -969, sfmax2 = 2 ** 969;
   for (let again = true; again;) {
     again = false;
@@ -1892,6 +1917,51 @@ function balance(a: Float64Array, n: number): { lo: number; hi: number; scale: F
   return { lo: k, hi: l, scale };
 }
 
+// z (by columns) = P z, P balance's permutation
+function unpermute(z: Float64Array, n: number, lo: number, hi: number, scale: Float64Array): void {
+  const back = (i: number) => {
+    for (let j = 0, p = i - 1, q = scale[i] - 1; j < n; j++, p += n, q += n) {
+      const t = z[p];
+      z[p] = z[q];
+      z[q] = t;
+    }
+  };
+  for (let i = lo - 1; i >= 1; i--) back(i);
+  for (let i = hi + 1; i <= n; i++) back(i);
+}
+
+function transposed(a: Float64Array, n: number): Float64Array {
+  const r = new Float64Array(n * n);
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) r[j * n + i] = a[i * n + j];
+  return r;
+}
+
+// The index in w of the number nearest to each of `target`, none used twice, the first of equals (n complex numbers,
+// interleaved, in each)
+function pairSpectra(w: Float64Array, target: Float64Array, n: number): Int32Array {
+  const left = Array.from({ length: n }, (_, i) => i), out = new Int32Array(n);
+  for (let i = 0; i < n; i++) {
+    if ((i & 255) === 255) pollInterrupt();
+    let best = 0, least = Infinity;
+    for (let h = 0; h < left.length; h++) {
+      const j = left[h], x = FD.v8hypot(w[2 * j] - target[2 * i], w[2 * j + 1] - target[2 * i + 1]);
+      if (x < least) {
+        least = x;
+        best = h;
+      }
+    }
+    out[i] = left[best];
+    left.splice(best, 1);
+  }
+  return out;
+}
+
+function indices(ix: Int32Array): NDArray {
+  const r = empty([ix.length], toDtype("int64"));
+  r.data.set(ix);
+  return r;
+}
+
 // Eigenvalues and eigenvectors of the general matrix A as LAPACK's dgeev gives them, in its order, balanced first
 // unless nobalance: the real parts, the imaginary parts, and with `vectors` the eigenvectors by columns, each of length
 // 1 (a pair's two columns are the real and the imaginary part of the vector of the eigenvalue above the axis, its
@@ -1925,15 +1995,7 @@ function genEig(A: Float64Array, n: number, nobalance: boolean, vectors: boolean
     }
     if (scale) {
       for (let i = lo; i <= hi; i++) if (scale[i] !== 1) for (let j = 0; j < n; j++) z[j * n + i - 1] *= scale[i];
-      const back = (i: number) => {
-        for (let j = 0, p = i - 1, q = scale[i] - 1; j < n; j++, p += n, q += n) {
-          const t = z[p];
-          z[p] = z[q];
-          z[q] = t;
-        }
-      };
-      for (let i = lo - 1; i >= 1; i--) back(i);
-      for (let i = hi + 1; i <= n; i++) back(i);
+      unpermute(z, n, lo, hi, scale);
     }
     for (let j = 0; j < n; j++) {
       const x = j * n, y = x + n;
@@ -1998,10 +2060,16 @@ function gkrSVD(Ain: Float64Array, m: number, n: number): [Float64Array[], Float
     if (k < nct) {
       for (let i = k; i < m; i++) work[i] = A[i][k];
       s[k] = nrm2(work, k, m - k, 1);
+      const faint = s[k] < FAINT;
       if (s[k] !== 0) {
+        if (faint) {
+          for (let i = k; i < m; i++) work[i] = A[i][k] *= UP;
+          s[k] = nrm2(work, k, m - k, 1);
+        }
         if (A[k][k] < 0) s[k] = -s[k];
         for (let i = k; i < m; i++) A[i][k] /= s[k];
         A[k][k] += 1;
+        if (faint) s[k] /= UP;
       }
       s[k] = -s[k];
     }
@@ -2017,10 +2085,16 @@ function gkrSVD(Ain: Float64Array, m: number, n: number): [Float64Array[], Float
     if (k < nct) for (let i = k; i < m; i++) U[i][k] = A[i][k];
     if (k < nrt) {
       e[k] = nrm2(e, k + 1, n - k - 1, 1);
+      const faint = e[k] < FAINT;
       if (e[k] !== 0) {
+        if (faint) {
+          for (let i = k + 1; i < n; i++) e[i] *= UP;
+          e[k] = nrm2(e, k + 1, n - k - 1, 1);
+        }
         if (e[k + 1] < 0) e[k] = -e[k];
         for (let i = k + 1; i < n; i++) e[i] /= e[k];
         e[k + 1] += 1;
+        if (faint) e[k] /= UP;
       }
       e[k] = -e[k];
       if (k + 1 < m && e[k] !== 0) {
@@ -2071,7 +2145,7 @@ function gkrSVD(Ain: Float64Array, m: number, n: number): [Float64Array[], Float
     for (let i = 0; i < n; i++) V[i][k] = 0;
     V[k][k] = 1;
   }
-  const pp = p - 1, eps = 2 ** -52, tiny = 2 ** -966;
+  const pp = p - 1, eps = 2 ** -52, tiny = TINY;
   let iter = 0;
   while (p > 0) {
     let k: number, kase: number;
@@ -2250,26 +2324,7 @@ function svd(A: Float64Array, m: number, n: number): [Float64Array, Float64Array
     for (let i = 0; i < M; i++) Uo[i * N + dst] = Wcols[src][i];
     for (let i = 0; i < N; i++) Vo[i * N + dst] = Vcols[src][i];
   });
-  // complete zero columns of U to an orthonormal set
-  for (let j = 0; j < N; j++) {
-    if (So[j] > 0) continue;
-    for (let e = 0; e < M; e++) {
-      const col = new Float64Array(M);
-      col[e] = 1;
-      for (let k = 0; k < N; k++) {
-        if (k === j || (So[k] === 0 && k > j)) continue;
-        let dot = 0;
-        for (let i = 0; i < M; i++) dot += Uo[i * N + k] * col[i];
-        for (let i = 0; i < M; i++) col[i] -= dot * Uo[i * N + k];
-      }
-      let nrm = 0;
-      for (let i = 0; i < M; i++) nrm = FD.v8hypot(nrm, col[i]);
-      if (nrm > 1e-8) {
-        for (let i = 0; i < M; i++) Uo[i * N + j] = col[i] / nrm;
-        break;
-      }
-    }
-  }
+  // (the columns of zero singular values are orthonormal too: products of reflections and rotations like the others)
   return trans ? [Vo, So, Uo] : [Uo, So, Vo];
 }
 
@@ -2642,6 +2697,37 @@ newBuiltinModule("_nplinalg", (m) => {
     const [C, R] = qrQtb(A, r, c, B, nb, !!complete);
     return tuple([out(C, [rr, nb]), out(R, [rr, c])]);
   });
+  fn("scipy_qr", (a: NDArray, rq: boolean, mode: string, pivoting: boolean) => {
+    const [m, n] = dims(a), k = Math.min(m, n), size = rq ? n : m;
+    if (a.ndim !== 2 || !["float32", "float64", "complex64", "complex128"].includes(a.dt.name))
+      raise(T.TypeError, "expected a real or complex floating-point matrix");
+    const d = a.dt.cplx ? 2 : 1;
+    const nq = mode === "raw" || mode === "r" ? 0 : mode === "economic" ? k : size;
+    // A real matrix, without pivoting: the QR that numpy.linalg.qr runs (float32 computed in double, and rounded). A
+    // very small one takes SciPy's own summation orders below, so a pivot that is rounding error has SciPy's sign.
+    if (d === 1 && !rq && !pivoting && m * n * k > SCIPY_QR_WORK) {
+      const min = nq ? QR_ND_MIN : QR_RAW_ND_MIN;
+      work(m * n + qrUnits(m, n, nq, min) + 2 * m * n + m * nq + n + k, "qr");
+      const [A] = mat(a), F = qrJob(nq ? "q" : "r", A, m, n, nq, min);
+      const [h, t, p, Q] = [empty([m, n], a.dt), empty([k], a.dt), empty([n], toDtype("int32")), empty([m, nq], a.dt)];
+      ndTranspose(F.f64, F.a, n, m, h.data as Float64Array, 0);
+      if (nq) ndTranspose(F.f64, F.c, nq, m, Q.data as Float64Array, 0);
+      t.data.set(F.f64.subarray(F.tau, F.tau + k));
+      for (let i = 0; i < n; i++) p.data[i] = i;
+      return tuple([h, t, p, Q]);
+    }
+    // Contiguous input, packed copy and output, Q and its output,
+    // permutation, norms, tau, matrix-vector and panel workspaces.
+    work(d * (3 * m * n + 2 * nq * size + 8 * (m + n) + qrPanelWork(m, n)), rq ? "rq" : "qr");
+    const h = npcopy(a);
+    const { q, tau, perm } = scipyQR(h.data, m, n, d, !!rq, nq, !!pivoting);
+    const Q = empty(rq ? [nq, n] : [m, nq], a.dt);
+    const t = empty([k], a.dt), p = empty([n], toDtype("int32"));
+    Q.data.set(q);
+    t.data.set(tau);
+    p.data.set(perm);
+    return tuple([h, t, p, Q]);
+  });
   // LAPACK dgeqrf's output (numpy.linalg.qr's modes "raw" and "economic"): (the factored A, m x n, tau); with
   // `upper` (mode "r") R alone, min(m, n) x n, zero below the diagonal
   fn("qr_raw", (a: NDArray, upper = false) => {
@@ -2788,6 +2874,57 @@ newBuiltinModule("_nplinalg", (m) => {
   };
   fn("eig", (a: NDArray, nobalance: any) => eig(a, nobalance, true));
   fn("eigvals", (a: NDArray, nobalance: any) => eig(a, nobalance, false));
+  // scipy.linalg.schur: (T, Z), as LAPACK's dgees
+  fn("real_schur", (a: NDArray) => {
+    const [m, n] = dims(a);
+    if (m !== n) linalgError("expected square matrix");
+    work(16 * n * n + 300 * n, "schur");
+    const [A] = mat(a), h = transposed(A, n), { lo, hi, scale } = balance(h, n, true);
+    const g = geev(h, n, lo, hi, "schur");
+    if (!g) return linalgError("Schur form not found. Possibly ill-conditioned.");
+    unpermute(g.z!, n, lo, hi, scale);
+    return tuple([out(transposed(h, n), [n, n]), out(transposed(g.z!, n), [n, n])]);
+  });
+  // For each of the complex numbers `target`, the index of the nearest one in w not taken before (the first of equals)
+  fn("pair_spectra", (w: NDArray, target: NDArray) => {
+    const n = w.size;
+    if (target.size !== n || w.dt.name !== "complex128" || target.dt.name !== "complex128") raise(T.ValueError, "pair_spectra: two complex128 arrays of one size expected");
+    work(6 * n, "eig");
+    return indices(pairSpectra(npcopy(w).data as Float64Array, npcopy(target).data as Float64Array, n));
+  });
+  // Upper bidiagonal reduction for scipy.linalg.svd. Apply the reflectors to
+  // identity columns in reverse order, then rotate their transposes in bdsqr.
+  fn("svd_bidiagonal", (a: NDArray, full: boolean, transposed: boolean) => {
+    const [m, n] = dims(a), k = full ? m : n;
+    if (!n || m < n) linalgError("expected a nonempty tall matrix");
+    work(6 * m * k + 6 * m * n + 32 * m, "svd");
+    const [A] = mat(a), W = new Float64Array(m * n);
+    for (let j = 0; j < n; j++) for (let i = 0; i < m; i++) W[j * m + i] = A[i * n + j];
+    const { d, e, tq, tp } = gebd2(W, m, n, true);
+    const ut = new Float64Array(k * m), vt = new Float64Array(n * n);
+    for (let i = 0; i < k; i++) ut[i * m + i] = 1;
+    for (let i = 0; i < n; i++) vt[i * n + i] = 1;
+    for (let i = n - 1; i >= 0; i--) {
+      pollInterrupt();
+      larfLeft(W, i * m + i, 1, m - i, tq[i], ut, m, i, i, k);
+      if (i < n - 1) larfLeft(W, (i + 1) * m + i, m, n - i - 1, tp[i], vt, n, i + 1, i + 1, n);
+    }
+    if (transposed) {
+      // The original wide matrix has a lower bidiagonal. Rotate it to
+      // upper form on the left, accumulating those rotations in U^T.
+      for (let i = 0; i < n - 1; i++) {
+        const [cs, sn, r] = lartg(d[i], e[i]);
+        d[i] = r;
+        e[i] = sn * d[i + 1];
+        d[i + 1] *= cs;
+        rotRows(vt, n, i, i + 1, cs, sn);
+      }
+      if (!bdsqr(n, d, e, ut, m, vt, n, true)) linalgError("SVD did not converge");
+      return tuple([out(vt, [n, n]), out(d, [n]), out(ut, [k, m])]);
+    }
+    if (!bdsqr(n, d, e, vt, n, ut, m, true)) linalgError("SVD did not converge");
+    return tuple([out(ut, [k, m]), out(d, [n]), out(vt, [n, n])]);
+  });
   // KDE uses the lower triangle. POTRF subtracts a dot at the pivot,
   // but updates the rest of the column with GEMV. In particular, its
   // one-term tail fuses the product with the existing covariance entry.
@@ -2807,7 +2944,7 @@ newBuiltinModule("_nplinalg", (m) => {
       const count = n - j - 1;
       // Accumulate into the negated column so the final FMA includes it.
       for (let i = 0; i < count; i++) col[i] = -x[(j + 1 + i) * n + j];
-      gemvT(false, count, j, l, (j + 1) * n, n, 1, row, 0, 1, col, true);
+      gemvT(false, count, j, l, (j + 1) * n, n, 1, row, 0, 1, col, 1, true);
       for (let i = 0; i < count; i++) l[(j + 1 + i) * n + j] = -col[i] * inv;
     }
     return result;
@@ -2868,7 +3005,7 @@ newBuiltinModule("_nplinalg", (m) => {
     const small = Math.sqrt(LS_SAFMIN) / (2 * LS_EPS);
     const scale = Math.min(Math.max(norm, small), 1 / small);
     if (norm && norm !== scale) lascl(A, norm, scale);
-    const { d, e, tq, tp } = gebd2(A, n, n, true);
+    const { d, e, tq, tp } = gebd2(A, n, n, false, true);
     // Column-major U and V are row-major U^T and V^T for bdsqr.
     const u = new Float64Array(n * n), v = new Float64Array(n * n);
     for (let i = 0; i < n; i++) u[i * n + i] = v[i * n + i] = 1;
@@ -2891,7 +3028,7 @@ newBuiltinModule("_nplinalg", (m) => {
       const size = i + 1 - start;
       if (size > smlsiz) raise(T.NotImplementedError, "gaussian_kde.resample: divide-and-conquer SVD merge required");
       if (!bdsqr(size, d.subarray(start, i + 1), e.subarray(start, i),
-                 v.subarray(start * n), n, u.subarray(start * n), n, true)) linalgError("SVD did not converge");
+                 v.subarray(start * n), n, u.subarray(start * n), n, false, true)) linalgError("SVD did not converge");
       start = i + 1;
     }
     if (top) lascl(d, 1, top);
@@ -2914,7 +3051,7 @@ newBuiltinModule("_nplinalg", (m) => {
     if (norm && norm !== scale) lascl(d, scale, norm);
     return tuple([out(u, [n, n]), out(d, [n]), out(v, [n, n])]);
   });
-  fn("svd", (a: NDArray, fullMatrices: any, computeUV: any) => {
+  fn("svd", (a: NDArray, fullMatrices: any, computeUV: any, hermitian?: any) => {
     // (mat's copies, U and V as rows and as columns, the transpose work,
     // WebAssembly's buffers, the completed bases and the outputs; and a tall matrix's QR)
     const [r0, c0] = dims(a);
@@ -2931,6 +3068,9 @@ newBuiltinModule("_nplinalg", (m) => {
         ? tuple([out(eye(r), [r, r]), s0, out(eye(c), [c, c])])
         : tuple([out(new Float64Array(0), [r, 0]), s0, out(new Float64Array(0), [0, c])]);
     }
+    // (LAPACK's refuses every matrix with a NaN; a column that begins with one passed for a zero column here.  NumPy
+    // takes hermitian=True to the eigenvalues instead: [nan] for [[nan]], and a NaN above the diagonal isn't read)
+    if (!hermitian && A.some(Number.isNaN)) linalgError("SVD did not converge");
     const [U, S, V] = svd(A, r, c);
     const k = Math.min(r, c);
     const s = out(S.subarray(0, k), [k]);

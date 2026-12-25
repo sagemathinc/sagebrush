@@ -634,7 +634,7 @@ class Vector(_FixedLength):
             # (a vector _coerced_eq leaves alone, a SeriesVector: entry by
             # entry, as before; a list or tuple that is no vector: unequal)
             if isinstance(o, Vector):
-                return list.__eq__(self, o)
+                return _ffmat()._beside_polynomials(self.base_ring(), o.base_ring()) is not None and list.__eq__(self, o)
             return False if isinstance(o, (list, tuple)) else NotImplemented
         return r
 
@@ -815,6 +815,10 @@ class Vector(_FixedLength):
         # expression. Keep its comparison operators for vector constraints.
         if hasattr(type(other), "_milp_vector_product"):
             return other._milp_vector_product(self)
+        if type(other).__name__ == "Series":
+            w = other._times_vector(self)
+            if w is not None:
+                return w
         if type(other).__name__ == "ndarray":
             return NotImplemented
         # (over SR, as a vector of polynomials is: entry by entry)
@@ -1116,11 +1120,15 @@ class Vector(_FixedLength):
             return _sage_qqbar.QQbar
         if all(isinstance(x, int) for x in self):
             return sa.ZZ
+        if any(type(x).__name__ == "Series" for x in self):
+            return _mp()._series_ring(self) or sa.SR
         try:
             [_F(x) for x in self]
             return sa.QQ
         except (TypeError, ValueError):
-            return sa.SR
+            # (the one ring of the entries, integers beside them: an interval field, a quotient ring)
+            P = [_ffmat()._scalar_parent(x) for x in self if not isinstance(x, int)]
+            return P[0] if P[0] is not None and all(R is P[0] for R in P) else sa.SR
 
     def parent(self):
         """The ambient space.
@@ -1138,7 +1146,9 @@ class Vector(_FixedLength):
             return _AmbientZZ(len(self))
         if R is sa.QQ:
             return VectorSpace_QQ(len(self))
-        # (SR also stands for a ring that isn't recorded, one of power series)
+        if type(R).__name__ == "SeriesRing_" and not R._laurent:
+            return SeriesModule(R, len(self))
+        # (SR also stands for a ring that isn't recorded)
         return _AmbientOther(R, len(self), R is not sa.SR or self._ring is not None or any(type(x).__name__ == "Expression" for x in self))
 
     def degree(self):
@@ -1395,6 +1405,25 @@ def _qq_operand(o):
     if isinstance(o, Vector):
         return not isinstance(o, SeriesVector) and o.base_ring() is sa.QQ
     return isinstance(o, _F) or type(o).__name__ == "Rational"
+
+
+def _entry_product(a, b):
+    """The product of two entries: a matrix with series among its entries has their ring's exact 0 for the
+    number 0, so that 0 times O(t) is 0, as in Sage, where the number 0 times O(t) is O(t).
+
+    EXAMPLES::
+
+        sage: R.<t> = QQ[[]]; M = matrix(2, [1 + O(t), 0, 0, t + O(t^5)]); M^2, M*M == M^2
+        (
+        [   1 + O(t)           0]
+        [          0 t^2 + O(t^6)], True
+        )
+    """
+    if type(b).__name__ == "Series" and isinstance(a, (int, _F)) and not a:
+        return b.parent()(0)
+    if type(a).__name__ == "Series" and isinstance(b, (int, _F)) and not b:
+        return a.parent()(0)
+    return a * b
 
 
 def _sr_operand(o):
@@ -2888,7 +2917,7 @@ class Matrix:
             if c is not None:
                 return Matrix(self._same(other), c, other.ncols())
             cols = other._raw_columns()
-            return _over_both(self, other, [[sum((a * b for a, b in zip(r, c)), 0) for c in cols] for r in self._rows], other.ncols())
+            return _over_both(self, other, [[sum((_entry_product(a, b) for a, b in zip(r, c)), 0) for c in cols] for r in self._rows], other.ncols())
         if isinstance(other, SeriesVector):
             return other._matvec(self)
         import _sage_ffmat
@@ -2905,7 +2934,7 @@ class Matrix:
             if c is not None:
                 v = Vector(_norm(r[0]) for r in c)
             else:
-                v = Vector(_norm(sum((a * b for a, b in zip(r, ov)), 0)) for r in self._rows)
+                v = Vector(_norm(sum((_entry_product(a, b) for a, b in zip(r, ov)), 0)) for r in self._rows)
             if _sr_operand(self) or _sr_operand(other):
                 v._ring = _sa().SR
                 return v
@@ -5201,7 +5230,7 @@ def _matrix_data(entries, m, n, admit):
     return [list(entries[i * n:(i + 1) * n]) for i in range(m)]
 
 
-def vector(*args):
+def vector(*args, **kwds):
     """vector([1, 2, 3]) or vector(QQ, [1/2, 1]).
 
     EXAMPLES::
@@ -5219,9 +5248,12 @@ def vector(*args):
         ...
         TypeError: unable to find a common ring for all elements
     """
-    if args and isinstance(args[-1], dict):
-        # (a dict of positions, on every route: its keys were read as the entries)
-        raise NotImplementedError("vector of a dict is not available in sagebrush yet")
+    if set(kwds) - {"sparse"}:
+        # (sparse=True gives the same entries, sagebrush's vectors being dense)
+        raise TypeError("vector() got an unexpected keyword argument %r" % min(set(kwds) - {"sparse"}))
+    if args and (isinstance(args[-1], dict) or len(args) > 2 or len(args) == 2 and isinstance(args[0], int)):
+        # (the nonzero entries by position, never the positions themselves; a degree)
+        args = _mp()._vector_arguments(args)
     nf = _sys.modules.get("_sage_nf")
     if len(args) == 1 and nf is not None and (isinstance(args[0], nf.NumberFieldElement) or nf._is_tower_element(args[0])):
         return args[0].vector()
@@ -5284,7 +5316,9 @@ def vector(*args):
             v = Vector(_sr_entry(x, False) for x in entries)
             v._ring = ring
             return v
-    if ring is not None and _sage_ffmat._poly_ring(ring) and not any(_is_sr_scalar(x) for x in entries):
+    if ring is not None and not any(ring is S for S in (sa.ZZ, sa.QQ, sa.SR)):
+        # (every entry in the ring named, and the ring kept: vector(GF(2)['x,y'], [1, 0])
+        # was over ZZ, its double (2, 0); a symbol is the ring's variable, or refused)
         v = Vector([ring(x) for x in entries])
         v._ring = ring
         return v
@@ -5302,6 +5336,9 @@ def vector(*args):
     else:
         v = Vector(_norm(x) for x in entries)
     sa = _sa()
+    if ring is None and _sage_ffmat._ring_class(v.base_ring()) is None:
+        # (the numbers beside power series, intervals or residues of polynomials are in their ring)
+        return Vector(map(v.base_ring(), v))
     if ring is None and v.base_ring() in (sa.QQ, sa.ZZ):
         # (vector([1/2, 2]) is over QQ by its entries: its 2 is in QQ; so are vector([4/2, 1]) and
         # vector([QQ(1), 2]), whose QQ(1) is in QQ, not ZZ)
@@ -5374,6 +5411,9 @@ class SeriesVector(Vector):
 
     def _same(self, other):
         if not isinstance(other, SeriesVector) or other._ring is not self._ring:
+            if _is_ffvector(other) or isinstance(other, Vector):
+                if _ffmat()._beside_polynomials(self._ring, other.base_ring()) is None:
+                    raise TypeError("unsupported operand parent(s) for +: '%s' and '%s'" % (self.parent(), other.parent()))
             other = SeriesVector(self._ring, [_series_entry(self._ring, x) for x in _bounded_list(other)])
         if len(other) != len(self):
             raise ArithmeticError("vectors of different lengths")

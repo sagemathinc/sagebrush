@@ -163,7 +163,7 @@ test("a block reached only through a refused path leaves values untyped: refused
   // (one index into a 2-d array: the contract refuses)
   const x = b.emit("load", [b.fn.params[0], i]);
   b.ret(x);
-  assert.throws(() => infer(b.fn, PYTHON), /1 indices into a 2-d array/);
+  assert.throws(() => infer(b.fn, PYTHON), /one index into a 2-D array/);
 });
 
 test("an overflow edge is a CFG edge: its block is verified and typed, values after the checked op are not available there, its return is joined (engine review of #6544)", () => {
@@ -336,8 +336,10 @@ test("Python contract: guards for what can raise or warn; NumPy's floor of an in
   assert.equal(ty("math", [NP_INT], { flavor: "np", imm: "trunc" }), "i64:np");
   assert.equal(ty("math", [NP_FLOAT], { flavor: "np", imm: "floor" }), "f64:np");
   assert.equal(ty("math", [PY_FLOAT], { flavor: "py", imm: "floor", deopt: "inf or nan" }), "int:py");
-  // (np.float32(3) + 1.0 is np.float32, np.int64(3) + np.uint64(1) is np.float64: not modelled, refused)
-  assert.throws(() => ty("add", [scalar("f32", "np"), PY_FLOAT], { flavor: "py" }), Refusal);
+  assert.equal(ty("add", [scalar("f32", "np"), PY_FLOAT], { flavor: "py" }), "f32:np");
+  assert.equal(ty("add", [scalar("f32", "np"), scalar("i32", "np")], { flavor: "py" }), "f64:np");
+  assert.equal(ty("mul", [scalar("i32", "np"), PY_INT], { flavor: "py" }), "i32:np");
+  // (np.int64(3) + np.uint64(1) is np.float64: not modelled, refused)
   assert.throws(() => ty("add", [NP_INT, scalar("u64", "np")], { flavor: "py" }), Refusal);
   // (np.add(1, 2) is np.int64)
   assert.equal(ty("add", [PY_INT, PY_INT], { flavor: "np" }), "i64:np");
@@ -415,7 +417,7 @@ test("a loop rotating a type through more than MAX_ROUNDS slots settles; a contr
   b.br(head, [b.emit("neg", [head.params[0]])]);
   b.at(exit);
   b.ret(head.params[0]);
-  assert.throws(() => infer(b.fn, flip), /type inference did not settle/);
+  assert.throws(() => infer(b.fn, flip), /types of its variables keep changing/);
 
 test("inference: a type refined more than MAX_ROUNDS times in one round settles; a fault circulating through a loop is refused within MAX_ROUNDS plus its slots (Codex review of #7685)", () => {
   // t = ((0,) * 10,) * 10,) * 10, and 1,000 variants, each with a different leaf a float; return one of them
@@ -462,7 +464,7 @@ test("inference: a type refined more than MAX_ROUNDS times in one round settles;
   r.at(dead);
   r.ret(dead.params[0]);
   assert.deepEqual(verify(r.fn), []);
-  assert.throws(() => infer(r.fn, overwrite), /type inference did not settle/);
+  assert.throws(() => infer(r.fn, overwrite), /types of its variables keep changing/);
   assert.ok(rounds > MAX_ROUNDS && rounds <= MAX_ROUNDS + 32, `refused after ${rounds} rounds`);
 });
 });

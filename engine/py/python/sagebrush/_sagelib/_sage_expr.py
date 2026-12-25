@@ -45,6 +45,10 @@ def _call(op, *args):
     raise _ERRORS.get(r[1], RuntimeError)(r[2] if len(r) > 2 else "symbolic engine error")
 
 
+# Private engine names distinguish built-ins from calls made by function().
+_BESSEL_I = "sage:bessel_I"
+
+
 def _one(op, *args):
     return Expression(_call(op, *args)[0])
 
@@ -306,6 +310,11 @@ def _expr(v):
     if isinstance(v, str):
         # (Python's whitespace is a space here, as in Sage: U+001C-U+001F and U+00A0 too)
         e = Expression(_call("parse", v if v.isprintable() else "".join([" " if c.isspace() else c for c in v]))[0])
+        if "@bessel_I" in e._s:
+            # An explicit function('bessel_I') binding shadows the built-in.
+            main = _sys.modules.get("__main__")
+            if getattr(main, "bessel_I", bessel_I) is bessel_I:
+                e = _reduce_calls(e, "@bessel_I", {"fun:bessel_I": _rebuild_bessel})
         _SYM_NAMES.update(e._names())
         return e
     if _is_symbolic_function(v) and not v._vec:
@@ -1141,7 +1150,8 @@ class Expression:
 
     # --- arithmetic
     def _bin(self, op, other, rev=False):
-        if type(other).__name__ == "_TowerPolynomial" and other.base_ring() is SR_parent:
+        if type(other).__name__ == "_TowerPolynomial" and other.base_ring() is SR_parent or type(other).__name__ == "FractionFieldElement" and other._num.base_ring() is SR_parent:
+            # (over SR[x] this expression is a constant)
             return NotImplemented
         if type(other).__name__ == "PolynomialInexact" and self._s == "z0/1;1/1;":
             # (I with a polynomial over an inexact field is over its complex field:
@@ -1220,6 +1230,8 @@ class Expression:
                 return (c == complex(other)) == (op == "==")
         if op in ("==", "!=") and type(other).__name__ == "Polynomial_ff" and other._over_residues():
             return op == "!="
+        if type(other).__name__ == "FractionFieldElement" and other._num.base_ring() is SR_parent:
+            return NotImplemented  # (as in _bin)
         try:
             o = _to_s(other)
         except NotImplementedError:
@@ -1557,13 +1569,13 @@ class Expression:
     # --- printing
     def __repr__(self):
         if self._repr is None:
-            self._repr = _call("str", self._s)[0]
+            self._repr = _call("str", self._s)[0].replace(_BESSEL_I, "bessel_I")
         return self._repr
 
     __str__ = __repr__
 
     def _latex_(self):
-        t = _call("latex", self._s)[0]
+        t = _call("latex", self._s)[0].replace(_BESSEL_I, "bessel_I")
         for n, l in _LATEX_NAMES.items():
             # (the symbol alone, as written or as rendered: _y is _{y})
             if n not in _LATEX_SYM:
@@ -1920,7 +1932,11 @@ class Expression:
                 keys.add(rk._s)
                 extra.extend((rk._s, _one("pow", pairs[i + 1], _to_s(-1))._s))
         result = _one("subs", self._s, *(pairs + extra))
-        return _reduce_maxima(result) if "F4:@max" in result._s else result
+        if "sage:" in result._s:
+            result = _reduce_calls(result, "sage:", _BUILTIN_CALLS)
+        if "F4:@max" in result._s:
+            result = _reduce_calls(result, "F4:@max", {"fun:max": _symbolic_max})
+        return result
 
     substitute = subs
 
@@ -1992,7 +2008,8 @@ class Expression:
         if self._s.startswith("F4:@max") and self._op()[0] == "fun:max":
             return max(t.n(prec, digits) for t in self.operands())
         import _sage_real
-        if digits is not None or (prec is not None and int(prec) != 53):
+        # Modified Bessel calls use the MP evaluator even at 53 bits.
+        if digits is not None or (prec is not None and int(prec) != 53) or _BESSEL_I in self._s:
             return _sage_real.N(self, prec, digits)
         v = _sage_real._certified_n(self, 53)
         if v is not None:
@@ -2111,6 +2128,8 @@ class Expression:
     def __float__(self):
         if self._names() or _is_directed(self._s):
             raise TypeError("unable to simplify to float approximation")
+        if _BESSEL_I in self._s:
+            return float(self.n())
         re, im = _call("n", _lower_special(self._s))
         if float(im) != 0:
             raise TypeError("unable to simplify to float approximation")
@@ -3780,6 +3799,13 @@ class _SymbolicRing:
         return sage_all.Integer(0)
 
     def __getitem__(self, names):
+        """The polynomial ring over this ring, and with double brackets the power series ring.
+
+        EXAMPLES::
+
+            sage: SR['y'], SR[['y']]
+            (Univariate Polynomial Ring in y over Symbolic Ring, Power Series Ring in y over Symbolic Ring)
+        """
         import _sage_poly
         return _sage_poly._bracket_ring(self, names)
 
@@ -7011,6 +7037,109 @@ def _small_int(v):
     return None
 
 
+def _chebyshev_value(k, x, second, one):
+    # Degree doubling keeps the argument intact and avoids cancellation
+    # between large monomials. Only adjacent degrees at each level are needed.
+    values = {0: one, 1: 2 * x if second else x}
+
+    def value(j):
+        if j not in values:
+            h = j // 2
+            a = value(h)
+            if second:
+                b = value(h - 1)
+                values[j] = 2 * a * (x * a - b) if j % 2 else a * a - b * b
+            else:
+                values[j] = 2 * a * value(h + 1) - x if j % 2 else 2 * a * a - 1
+        return values[j]
+
+    return value(k)
+
+
+def _chebyshev_sum(k, x, second):
+    """The sum of the powers of x, or of 2*x for an x with decimals, as Sage; for a degree k of at least 1."""
+    decimals = _has_float(x)
+    t, c, total = 2 * x if decimals else x, _Fraction(1) if second else _Fraction(1, 2), 0
+    for j in range(k // 2 + 1):
+        # (T_k: k/(2(k - j)) binomial(k - j, j); U_k: binomial(k - j, j); with alternating signs)
+        d = k - 2*j
+        total = total + (c * (1 if decimals else 2**d)) * (t**d if d else 1)
+        c = -c * d * (d - 1) / ((j + 1) * ((k - j) if second else (k - j - 1) or 1))
+    return total
+
+
+def _chebyshev(n, x, second):
+    name = "chebyshev_U" if second else "chebyshev_T"
+    k = _small_int(n)
+    exact = isinstance(x, (int, _Fraction)) and not isinstance(x, bool)
+    if k is None or k < 0 or not (exact or isinstance(x, Expression) or _is_poly(x)):
+        raise NotImplementedError("%s needs a nonnegative integer degree and a polynomial, exact or symbolic argument" % name)
+    from _sage_poly import _admit_terms
+    _admit_terms(k * (max(0, x.degree()) if _is_poly(x) else 1) + 1, name)
+    a = x.parent()(1) if hasattr(x, "parent") else 1
+    if not k:
+        return a
+    if isinstance(x, Expression) and _py_number(x._s) is None and k < 32:
+        return _chebyshev_sum(k, x, second)
+    if not _is_poly(x):
+        # (from degree 32 on Sage keeps a symbolic result in this form too, which stays accurate at a decimal number)
+        return _chebyshev_value(k, x, second, a)
+    b = 2 * x if second else x
+    for _ in range(1, k):
+        a, b = b, 2 * x * b - a
+    return b
+
+
+def chebyshev_T(n, x):
+    """The Chebyshev polynomial of the first kind, T_0 = 1, T_1 = x."""
+    return _chebyshev(n, x, False)
+
+
+def chebyshev_U(n, x):
+    """The Chebyshev polynomial of the second kind, U_0 = 1, U_1 = 2*x."""
+    return _chebyshev(n, x, True)
+
+
+def bessel_I(n, x):
+    """Modified Bessel function of the first kind, symbolic at exact arguments."""
+    from _sage_real import RealNumberMP
+    from _sage_rdf import RDF, RealDoubleElement
+    symbolic = isinstance(n, Expression) or isinstance(x, Expression)
+    if isinstance(x, Expression):
+        x = _py_number(x._s)
+    double_order = isinstance(n, RealDoubleElement) and n.is_integer()
+    k = int(n) if double_order else _small_int(n)
+    if k is None or not isinstance(x, (int, _Fraction, float, RealNumberMP)):
+        raise NotImplementedError("bessel_I needs an integer order and a real number")
+    if x == 0 and ((symbolic and k != 0) or (not _inexact(x) and not double_order)):
+        from sage_all import Integer
+        return _expr(int(k == 0)) if symbolic else Integer(int(k == 0))
+    value = _one("fun", _BESSEL_I, _expr(k)._s, _expr(x)._s)
+    if _inexact(x) or double_order:
+        # Keep an exact argument through evaluation. Only round the result.
+        prec = x.prec() if isinstance(x, RealNumberMP) else 53
+        if isinstance(x, RealDoubleElement) or (double_order and prec >= 53):
+            value = RDF(value.n(53))
+        elif type(x) is float:
+            value = (RDF if symbolic else float)(value.n(53))
+        else:
+            value = value.n(prec)
+    return _expr(value) if symbolic else value
+
+
+def _rebuild_bessel(args):
+    if len(args) != 2:
+        raise TypeError("bessel_I takes two arguments")
+    n, x = args
+    if n._names() or x._names():
+        return _one("fun", _BESSEL_I, n._s, x._s)
+    return bessel_I(n, x)
+
+
+_OPERATORS[_BESSEL_I] = bessel_I
+_BUILTIN_CALLS = {"fun:" + _BESSEL_I: _rebuild_bessel}
+
+
 def _legendre_poly(k, t):
     """P_k(t), by (j + 1) P_(j+1) = (2j + 1) t P_j - j P_(j-1)."""
     p0, p1 = _expr(1), t
@@ -7193,6 +7322,9 @@ def log(v, b=None, base=None):
         if b is not None:
             raise TypeError("log() got both b and base")
         b = base
+    ff = _sys.modules.get("_sage_ff")
+    if ff is not None and isinstance(v, (ff.IntegerMod, ff.FiniteFieldElement)):
+        return v.log() if b is None else v.log(b)
     if b is None:
         return _log1(v)
     if isinstance(v, int) and isinstance(b, int) and v > 0 and b > 1:
@@ -10104,16 +10236,17 @@ def _symbolic_max(terms):
     return _one("fun", "max", *[v._s for v in terms])
 
 
-def _reduce_maxima(expr):
+def _reduce_calls(expr, marker, handlers):
+    """Rebuild marked calls from the inside out, including calls in sums."""
     op = expr._op()
     args = [Expression(s) for s in op[1:]]
     rules = []
     for i, t in enumerate(args):
-        if "F4:@max" in t._s:
-            args[i] = _reduce_maxima(t)
+        if marker in t._s:
+            args[i] = _reduce_calls(t, marker, handlers)
             rules.extend((t._s, args[i]._s))
-    if op[0] == "fun:max":
-        return _symbolic_max(args)
+    if op[0] in handlers and expr._s.startswith("F"):
+        return handlers[op[0]](args)
     return _one("subs", expr._s, *rules) if rules else expr
 
 
@@ -10193,7 +10326,7 @@ def _integral_value(f, x, a, b, bits):
         factors = f.operands()
         constants = [t for t in factors if not t._names()]
         terms = [t for t in factors if t._names()]
-        if len(terms) == 2:
+        if len(terms) == 2 and not any("complex(" in _call("pysrc", c._s)[0] for c in constants):
             scale = 1.0
             for c in constants:
                 scale *= float(c)
@@ -10211,14 +10344,160 @@ def _integral_value(f, x, a, b, bits):
                         return CC(z) if z.imag else _real(z.real)
     # N returns a machine float even for explicit precision requests.
     # Unlike numerical_integral, it has no error channel for a failed run.
-    from _sage_quadrature import _integrate, _confirmed
-    g = _integrand(f, None)
-    if not callable(g):
-        value = g * (b - a)
-        return _real(value) if value != value else value   # (0 on an unbounded interval is NaN)
-    ends = []
-    value = _integrate(g, a, b, 1e-6, 1e-6, 87, 6, "qag", checked=True, ends=ends)
-    return _confirmed(g, a, b, value, _special_points(f, x), ends)
+    return _held_quadrature(f, x, a, b)
+
+
+def _held_quadrature(f, x, a, b):
+    from _sage_quadrature import _integrate, _in_parts, _confirmed
+    notes = {}
+    finite = _m.isfinite(a) and _m.isfinite(b)
+    points = [0.0, 0.5 * (a + b)] if finite else [0.0]
+    try:
+        g = _integrand(f, None, notes)
+        if not callable(g):
+            v = g * (b - a)
+            return _real(v) if v != v else v   # (0 on an unbounded interval is NaN)
+        ends = []
+        try:
+            v = _integrate(g, a, b, 1e-6, 1e-6, 87, 6, "qag", checked=True, ends=ends)
+            if "overflow" in notes and finite:
+                # (1/cosh(x) on [0, 10^6] is 0 at every sample: look at each scale)
+                v = _in_parts(g, a, b, points + [t * 8.0 ** k for k in range(20) for t in (-1, 1)])
+        except ValueError as err:
+            if "converge" not in str(err):
+                raise
+            # A singular point at 0 or in the middle is an endpoint of each part, never a sample.
+            v = _in_parts(g, a, b, points)
+        overflow = "overflow" in notes
+        v = _confirmed(g, a, b, v, _special_points(f, x), ends)
+        if overflow and abs(v) < 1e-6:
+            raise ValueError("numerical integration did not converge")  # (or a peak that no sample met)
+        return v
+    except (TypeError, ValueError) as err:
+        # a complex value: exp(I*x), or x^(1/3) and log(x) left of 0
+        names, values = [x._names()[0]], {}
+        fast, hidden = _ieee(f, names, True), _infinite_divisor(f, names, True)
+
+        def at(t):
+            if t not in values:
+                try:
+                    v = complex(fast(t))
+                    if not (_m.isfinite(v.real) and _m.isfinite(v.imag)) or hidden(t):
+                        try:
+                            v = complex(f.subs({x: _expr(_Fraction(float(t)))}).n())
+                        except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+                            pass
+                    values[t] = v
+                except (TypeError, NotImplementedError, AttributeError):
+                    values[t] = complex(f.subs({x: _real(t)}))
+            return values[t]
+        try:
+            if isinstance(err, ValueError) and not any(_m.isfinite(at(t).imag) and at(t).imag for t in notes.get("domain", ())):
+                raise err
+            parts = []
+            for g in (lambda t: at(t).real, lambda t: at(t).imag):
+                try:
+                    if not finite and a < 0 < b:
+                        raise ValueError  # (each tail by itself: those of 1/(x + I) cancel, and it diverges)
+                    parts.append(_integrate(g, a, b, 1e-6, 1e-6, 87, 6, "qag", checked=True))
+                except ValueError:
+                    parts.append(_in_parts(g, a, b, points))
+        except (TypeError, NotImplementedError):
+            raise err from None
+        from sage_all import CC
+        return CC(*parts)
+
+
+def _held_sample(f, names, fast, notes):
+    """The integrand of a held integral, for N: fast where no part of f is past the doubles, else computed with an
+    exponent that has no bound. notes receives an "overflow" and the points outside the "domain"."""
+    hidden, wide = _infinite_divisor(f, names, False), None
+
+    def sample(t):
+        nonlocal wide
+        past = True
+        try:
+            v = fast(_IntegrationPoint(t))
+            if _m.isfinite(v) and not hidden(t):
+                return v
+        except ZeroDivisionError:
+            past, v = False, _INF
+        except OverflowError:
+            v = _INF
+        except ValueError as err:
+            if "cannot evaluate" in str(err):
+                raise
+            notes.setdefault("domain", []).append(t)
+            return _m.nan
+        if wide is None:
+            wide = _wide_callable(f, names)
+        w = wide(t)
+        if past:
+            notes["overflow"] = t
+            if w != w:
+                w = _exact_sample(f, names, t)
+        return w if past or _m.isfinite(w) else v
+    return sample
+
+
+def _exact_sample(f, names, t):
+    """f at the double t, from its exact value there; NaN when it has none."""
+    try:
+        return float(f.subs({Expression(_sym_s(names[0])): _expr(_Fraction(float(t)))}).n())
+    except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+        return _m.nan
+
+
+def _infinite_divisor(f, names, principal):
+    """A function of t: whether a divisor in f is infinite at t. A product past the doubles raises no error, and
+    1/oo is 0: e^x/(3 + e^x*(1 + x)) would be 0 at x = 705."""
+    body = _call("pysrc", f._s)[0]
+    bases, i = [], body.find(" ** (-")
+    while i >= 0:
+        # the base ends here: a name, or (...) or _m.f(...)
+        j, depth = i, 0
+        while j > 0 and (depth or body[j - 1] not in "( "):
+            j -= 1
+            depth += (body[j] == ")") - (body[j] == "(")
+        if "_m." in body[j:i] or "**" in body[j:i]:
+            bases.append(body[j:i])
+        i = body.find(" ** (-", i + 1)
+    if not bases:
+        return lambda t: False
+    values = _ieee_source("(%s,)" % ", ".join(bases), names, principal)
+
+    def hidden(t):
+        for v in values(t):
+            v = getattr(v, "v", v)
+            if _m.isinf(abs(v)):
+                return True
+        return False
+    return hidden
+
+
+def _wide_callable(f, names):
+    from _sage_quadrature import _wide, _WideMath
+    m = _WideMath(_M)
+    env = dict(_FAST_GLOBALS, _m=m, _gamma=m.of(_gamma), _sp=lambda name, *v: m.of(lambda *w: _sp(name, *w))(*v),
+               _sgn=m.of(_sgn), __builtins__={"abs": abs, "float": float, "complex": m.number})
+    fast = eval("lambda _v_%s: %s" % (names[0], _call("pysrc", f._s)[0]), env)
+    return lambda t: float(fast(_wide(t)))
+
+
+def _ieee(f, names, principal):
+    """f's value at floats by the rules of C's doubles: past them is infinite, so 1/cosh(1000) is 0; outside the
+    domain is NaN or, with principal, the complex principal value."""
+    fast = _ieee_source(_call("pysrc", f._s)[0], names, principal)
+    return lambda *args: getattr(v := fast(*args), "v", v)
+
+
+def _ieee_source(body, names, principal):
+    from _sage_quadrature import _Double, _DoubleMath
+    m = _DoubleMath(_M, principal)
+    env = dict(_FAST_GLOBALS, _m=m, _gamma=m.of(_gamma), _sp=lambda name, *v: m.of(lambda *w: _sp(name, *w))(*v),
+               _sgn=m.of(_sgn), __builtins__={"abs": abs, "float": float, "complex": m.number})
+    fast = eval("lambda %s: %s" % (", ".join("_v_" + n for n in names), body), env)
+    return lambda *args: fast(*(_Double(float(t), principal) for t in args))
 
 
 def _special_points(f, x):
@@ -10349,7 +10628,7 @@ def _compose_fast(expr, names, marker):
     return lambda *args: outer(*args, *(g(*args) for g in functions))
 
 
-def _integrand(f, params):
+def _integrand(f, params, notes=None):
     if _is_symbolic_function(f):
         names = [str(v) for v in f.arguments()]
         f = f.expression()
@@ -10364,12 +10643,17 @@ def _integrand(f, params):
                              "integrated in one dimension. Please fix additional variables with the 'params' argument"
                              % (len(names), ", ".join(names)))
         fast = _compose_fast(f, names, "n-1/2;")
+        if notes is not None:
+            return _held_sample(f, names, fast, notes)
 
         def sample(t):
             try:
                 return fast(_IntegrationPoint(t), *args)
             except ZeroDivisionError:
                 return _INF
+            except OverflowError:
+                # (a part is past the doubles, not always the value: x/(e^x - 1) at x = 1000)
+                return _ieee(f, names, False)(t, *args)
             except ValueError as err:
                 if "cannot evaluate" in str(err):
                     raise

@@ -16,6 +16,7 @@ give only new nodes, then weights in order of evaluation, center last.
 """
 
 import bisect
+import cmath
 import math
 
 _GK15 = (
@@ -319,9 +320,13 @@ def _adaptive(f, a, b, eps_abs, eps_rel, limit, rule, extrapolate=False, eps=_EP
     if not math.isfinite(area) or not math.isfinite(err):
         # QAG bisects once before stopping on a nonfinite error. An
         # isolated pole or 0/0 at the midpoint is no longer sampled on either half.
-        if not extrapolate and limit > 1 and not math.isfinite(area):
+        if limit > 1:
             mid = (a + b) * 0.5
-            area = _pair(f, a, mid, rule, eps)[0] + _pair(f, mid, b, rule, eps)[0]
+            u, e1 = _pair(f, a, mid, rule, eps)[:2]
+            v, e2 = _pair(f, mid, b, rule, eps)[:2]
+            # (QAGS would extrapolate from here on: its value is this one where the halves are smooth)
+            if not extrapolate or e1 + e2 <= max(eps_abs, eps_rel * abs(u + v)):
+                area = u + v
             count *= 3
         return area, math.nan, count, 3
     if limit == 1:
@@ -644,3 +649,323 @@ def _on_parts(f, ends, value):
         if count > 60000 or not math.isfinite(part[0] + error):
             return None
     return math.fsum(parts), error
+
+
+def _in_parts(f, a, b, points):
+    """The integral as a sum over the parts between the points, to 1e-6 or 1e-6 of its value."""
+    cuts = [a, *sorted({t for t in points if a < t < b}), b]
+    n = len(cuts) - 1
+
+    def parts(eps_abs, eps_rel):
+        return [_integrate(f, lo, hi, eps_abs, eps_rel, 87, 6, "qag", checked=True) for lo, hi in zip(cuts, cuts[1:])]
+    values = parts(1e-6 / n, 1e-6)
+    goal = max(1e-6, 1e-6 * abs(math.fsum(values)))
+    if 1e-6 * math.fsum(map(abs, values)) > 1.001 * goal:
+        values = parts(goal / n, 0.0)  # (parts that cancel: each to the sum's tolerance)
+    return math.fsum(values)
+
+
+# ---- C's doubles
+
+class _Double:
+    """A float (or, principal, a complex number) that overflows to an infinity and divides by 0."""
+
+    __slots__ = ("v", "principal")
+
+    def __init__(self, v, principal=False):
+        self.v, self.principal = v, principal
+
+    def _to(self, v):
+        return _Double(v, self.principal)
+
+    def __float__(self):
+        return float(self.v)
+
+    def __complex__(self):
+        return complex(self.v)
+
+    def __abs__(self):
+        return self._to(math.hypot(self.v.real, self.v.imag) if isinstance(self.v, complex) else abs(self.v))
+
+    def __neg__(self):
+        return self._to(-self.v)
+
+    def __gt__(self, o):
+        return self.v > _plain(o)
+
+    def __lt__(self, o):
+        return self.v < _plain(o)
+
+    def __add__(self, o):
+        return self._to(self.v + _plain(o))
+
+    def __sub__(self, o):
+        return self._to(self.v - _plain(o))
+
+    def __rsub__(self, o):
+        return self._to(o - self.v)
+
+    def __mul__(self, o):
+        a, b = self.v, _plain(o)
+        if isinstance(b, complex):
+            a, b = b, a
+        if isinstance(a, complex) and not isinstance(b, complex):
+            return self._to(complex(a.real * b, a.imag * b))
+        return self._to(a * b)
+
+    __radd__, __rmul__ = __add__, __mul__
+
+    def __truediv__(self, o):
+        return self * self._to(_plain(o)) ** -1.0 if isinstance(_plain(o), complex) else self._to(_quotient(self.v, _plain(o)))
+
+    def __rtruediv__(self, o):
+        return self._to(o) / self
+
+    def __pow__(self, n):
+        a, n = self.v, _plain(n)
+        try:
+            if isinstance(a, complex) or isinstance(n, complex) or not (a < 0 and n % 1):
+                return self._to(a ** n)
+            return self._to(complex(a) ** n if self.principal else math.nan)
+        except ZeroDivisionError:
+            return self._to(math.inf)
+        except OverflowError:
+            if isinstance(a, complex) or isinstance(n, complex):
+                return self._to(complex(math.nan, math.nan))
+            return self._to(-math.inf if a < 0 and n % 2 else math.inf)
+
+    def __rpow__(self, a):
+        return self._to(float(a) if not isinstance(a, complex) else a) ** self
+
+
+def _plain(v):
+    return v.v if isinstance(v, _Double) else v
+
+
+def _quotient(a, b):
+    if b:
+        return complex(a.real / b, a.imag / b) if isinstance(a, complex) else a / b
+    if isinstance(a, complex):
+        return complex(math.nan, math.nan)
+    return math.nan if a != a or not a else math.copysign(math.inf, a) * math.copysign(1.0, b)
+
+
+# where Sage's value on the real branch cut is not C's: above 1 (1) or below -1 (-1)
+_OTHER_SIDE = {"asin": 1, "acos": 1, "atanh": -1, "acosh": -1}
+
+
+class _DoubleMath:
+    """math's functions on _Double: infinite past the doubles, NaN or the principal value outside the domain."""
+
+    def __init__(self, plain, principal):
+        self._functions, self._principal = plain, principal
+
+    def number(self, re, im=0.0):
+        if not self._principal:
+            raise TypeError("must be real number, not complex")
+        return _Double(complex(re, im), True)
+
+    def of(self, f, name=None):
+        def g(*args):
+            args = [_plain(t) for t in args]
+            special = any(isinstance(t, complex) for t in args)
+            try:
+                if not special:
+                    return _Double(f(*args), self._principal)
+            except OverflowError:
+                odd = name == "sinh" and args[0] < 0 or name == "expm1" and args[0] < 0
+                return _Double(-math.inf if odd else math.inf, self._principal)
+            except ZeroDivisionError:
+                return _Double(math.inf, self._principal)
+            except ValueError:
+                if name == "log" and args == [0]:
+                    return _Double(-math.inf, self._principal)
+                if not self._principal:
+                    return _Double(math.nan, False)
+            if not self._principal or not hasattr(cmath, name or ""):
+                raise NotImplementedError("%s of a complex number" % (name or "a function"))
+            try:
+                z, x = getattr(cmath, name)(*args), complex(args[0])
+                if x.imag == 0 and name in _OTHER_SIDE and _OTHER_SIDE[name] * x.real > 1:
+                    # (on its cut the function has two limits: the one of arcsin(5/2).n(), as Sage)
+                    z = complex(-z.real, z.imag) if name == "acosh" else z.conjugate()
+                return _Double(z, True)
+            except (OverflowError, ValueError):
+                return _Double(complex(math.nan, math.nan), True)
+        return g
+
+    def __getattr__(self, name):
+        f = getattr(self._functions, name)
+        return self.of(f, name) if callable(f) else f
+
+
+# ---- doubles whose exponent has no bound
+
+_LN2_100 = 878668439483319573618263538048   # log(2)*2^100
+
+
+class _Wide:
+    """m*2^e with m a double, 1/2 <= |m| < 1: a real value that neither overflows nor underflows, so a quotient of
+    two huge values is right. m can also be 0, infinite or NaN (then e is 0). When lost, 0 stands for some tiny
+    number and an infinity for some huge one; where that number matters, the result is NaN. The exponent e may be
+    off by at most `off` (e^t for a huge t, itself rounded)."""
+
+    __slots__ = ("m", "e", "lost", "off")
+
+    def __init__(self, m, e=0, lost=False, off=0):
+        self.m, k = math.frexp(m)
+        special = m == 0 or not math.isfinite(m)
+        self.e, self.lost, self.off = 0 if special else e + k, lost and special, 0 if special else off
+
+    def __float__(self):
+        if self.off and abs(self.e) < self.off + 1100:
+            return math.nan
+        if self.e > 1024:
+            return math.copysign(math.inf, self.m)
+        return math.ldexp(self.m, max(self.e, -1100))
+
+    def __abs__(self):
+        return _Wide(abs(self.m), self.e, self.lost, self.off)
+
+    def __neg__(self):
+        return _Wide(-self.m, self.e, self.lost, self.off)
+
+    def __gt__(self, o):
+        return (self - o).m > 0
+
+    def __lt__(self, o):
+        return (self - o).m < 0
+
+    def _hides(self, o):
+        """Whether self is lost and o, a factor, is of the opposite size."""
+        return self.lost and math.isfinite(o.m) and o.m != 0 and (o.e > 500 if self.m == 0 else o.e < -500)
+
+    def __mul__(self, o):
+        o = _wide(o)
+        if self._hides(o) or o._hides(self):
+            return _Wide(math.nan)
+        return _Wide(self.m * o.m, self.e + o.e, self.lost or o.lost, self.off + o.off)
+
+    def __add__(self, o):
+        o = _wide(o)
+        if self.m == 0:
+            return o
+        if o.m == 0:
+            return self
+        if not (math.isfinite(self.m) and math.isfinite(o.m)):
+            return _Wide(self.m + o.m, 0, self.lost or o.lost)
+        big, small = (self, o) if self.e >= o.e else (o, self)
+        off = self.off + o.off
+        if off and big.e - small.e < off + 60:
+            return _Wide(math.nan)
+        return _Wide(big.m + math.ldexp(small.m, max(small.e - big.e, -200)), big.e, False, big.off)
+
+    __radd__, __rmul__ = __add__, __mul__
+
+    def __sub__(self, o):
+        return self + -_wide(o)
+
+    def __rsub__(self, o):
+        return -self + o
+
+    def _inverse(self):
+        if self.m == 0:
+            return _Wide(math.copysign(math.inf, self.m), 0, self.lost)
+        return _Wide(1.0 / self.m, -self.e, self.lost, self.off)
+
+    def __truediv__(self, o):
+        return self * _wide(o)._inverse()
+
+    def __rtruediv__(self, o):
+        return self._inverse() * o
+
+    def __pow__(self, n):
+        n = float(n)
+        if n != n or math.isinf(n):
+            return _Wide(math.nan)
+        if n < 0:
+            return (self ** -n)._inverse()
+        if n == 0:
+            return _Wide(1.0)
+        whole = n == int(n)
+        if self.m < 0 and not whole:
+            return _Wide(math.nan)
+        if self.m == 0 or not math.isfinite(self.m):
+            return _Wide(self.m if whole and n % 2 else abs(self.m), 0, self.lost)
+        if whole and n <= 1024:
+            r = self
+            for bit in bin(int(n))[3:]:
+                r = r * r
+                if bit == "1":
+                    r = r * self
+            return r
+        if self.off:
+            return _Wide(math.nan)
+        r = _wide_exp(n * _wide_log(abs(self)))
+        return -r if self.m < 0 and n % 2 else r
+
+    def __rpow__(self, a):
+        return _wide(a) ** self
+
+
+def _wide(v):
+    return v if isinstance(v, _Wide) else _Wide(float(v))
+
+
+def _wide_log(v):
+    return math.log(v.m) + v.e * math.log(2)
+
+
+def _wide_exp(t):
+    if t != t or -700 < t < 700:
+        return _Wide(math.exp(t))
+    if math.isinf(t):
+        return _Wide(math.inf if t > 0 else 0.0, 0, True)
+    p, q = t.as_integer_ratio()
+    k, r = divmod((p << 100) // q, _LN2_100)
+    # (past 2^30 even the leading digits of e^t are unknown: t is rounded)
+    return _Wide(math.exp(r / 2 ** 100), k, False, 0 if abs(t) <= 2 ** 30 else int(abs(t)) >> 44)
+
+
+class _WideMath:
+    """math's functions on _Wide, as _DoubleMath; NaN outside the domain."""
+
+    def __init__(self, plain):
+        self._functions = plain
+
+    @staticmethod
+    def number(re, im=0.0):
+        raise TypeError("must be real number, not complex")
+
+    @staticmethod
+    def of(f, name=None):
+        def g(*args):
+            args = [_wide(t) for t in args]
+            t = args[0]
+            v = float(t)
+            if name in ("exp", "sinh", "cosh", "expm1") and abs(v) >= 700:
+                if name == "exp":
+                    return _wide_exp(v)
+                if name == "expm1" and v < 0:
+                    return _Wide(-1.0)
+                r = _wide_exp(abs(v))
+                r = _Wide(r.m, r.e - (name != "expm1"), r.lost, r.off)
+                return -r if name == "sinh" and v < 0 else r
+            if t.lost and name in ("log", "sqrt") or t.off and (name != "log" or abs(t.e) < 2 ** 20 * t.off):
+                return _Wide(math.nan)
+            if t.m > 0 and math.isfinite(t.m) and abs(t.e) > 1000:
+                if name == "log" and len(args) == 1:
+                    return _Wide(_wide_log(t))
+                if name == "sqrt":
+                    return _Wide(math.sqrt(t.m * (1 + t.e % 2)), t.e // 2)
+            try:
+                return _Wide(f(*map(float, args)), 0, True)
+            except (OverflowError, ZeroDivisionError):
+                return _Wide(math.nan)
+            except ValueError:
+                return _Wide(-math.inf if name == "log" and t.m == 0 else math.nan)
+        return g
+
+    def __getattr__(self, name):
+        f = getattr(self._functions, name)
+        return self.of(f, name) if callable(f) else f
