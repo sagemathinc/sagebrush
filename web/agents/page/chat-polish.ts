@@ -2,20 +2,24 @@
 // only: a copy button on code blocks (copy-code.ts); Retry, and Retry with another model, on a failed or interrupted
 // turn; a chat's Clone… and Clear context… (chat-clone.ts, chat-clear.ts; "/clear" in the composer); and which Escape
 // may stop a running turn. In the classic UI nothing here runs, and the page is as it was.
-import type { Thread, Turn, UserEntry } from "../../workspace/agent-chat/events";
+import { installOf, type Thread, type Turn, type UserEntry } from "../../workspace/agent-chat/events";
+import { messageKey } from "../../workspace/agent-chat/preface";
 import { cloneDialog, clonePreamble, openFilesOf, type CloneOpts } from "../chat-clone";
 import { clearDialog } from "../chat-clear";
 import { mountCopyCode } from "../copy-code";
 import { leftWords, tabsOfClone } from "../om/folder";
 import type { OMThread } from "../om/label";
+import { ranHere } from "./connection";
 import { toast } from "./dom";
 import { mountFoldCode } from "./fold-code";
+import { offerLinuxClaude } from "./linux";
 import { chooseOpenModel, hasOpenModel } from "./open-models";
 import { lastOpen, mayLeaveThread } from "./pane";
 import { renderAll } from "./render";
 import { agentName, current, isRunning, save, session, state } from "./session";
 import { addMarker } from "./sidebar";
-import { LINUX_PROTO, editor, linuxClaude, linuxOf, pageAgent, setOpenArtifact } from "./state";
+import { copyPlaces } from "./may-use";
+import { LINUX_PROTO, editor, hostAgents, linuxClaude, linuxOf, pageAgent, setOpenArtifact } from "./state";
 import { uiNext } from "./ui-flag";
 
 /** Once, as the page starts (the next UI): the copy button over code blocks, and long ones folded. */
@@ -32,7 +36,7 @@ const asks = (e: UserEntry | Turn): e is UserEntry => e.kind === "user" && !e.ma
  *  queued behind another turn), not known: null. A steer the agent queued had a turn of its own; one whose fate isn't
  *  known may have. */
 function messageOf(t: Thread, turn: Turn): UserEntry | null {
-  if (turn.answers !== undefined) return t.entries.find((e): e is UserEntry => asks(e) && e.id === turn.answers) ?? null;
+  if (turn.answers !== undefined) return t.entries.find((e): e is UserEntry => asks(e) && messageKey(e.id) === messageKey(turn.answers!)) ?? null;
   let one: UserEntry | null = null;
   for (let k = t.entries.indexOf(turn) - 1; k >= 0; k--) {
     const e = t.entries[k];
@@ -46,7 +50,9 @@ function messageOf(t: Thread, turn: Turn): UserEntry | null {
 /** Retry is offered on the latest exchange's failed or interrupted turn (a later message of the person's, or a later
  *  turn, has moved on), where the chat's agent runs in this page; with "another model" where that agent is an open
  *  model. */
-export function retryableOf(t: Thread, turn: Turn): { other: boolean } | null {
+export function retryableOf(t: Thread, turn: Turn): { other: boolean; words?: string } | null {
+  // (an agent's program that couldn't be installed on its host: the host has the message, and runs it once it is)
+  if (uiNext() && hostAgents?.has(t.id)) return installOf(turn) === "failed" && !turn.parts.some((p) => p.kind === "prep" && p.back) && t.entries.findLast((e) => e.kind === "turn") === turn ? { other: false, words: "Try again" } : null;
   if (!uiNext() || !session.canRetry(t) || !messageOf(t, turn)) return null;
   const i = t.entries.indexOf(turn);
   if (t.entries.slice(i + 1).some((e) => e.kind === "turn" || asks(e))) return null;
@@ -54,6 +60,7 @@ export function retryableOf(t: Thread, turn: Turn): { other: boolean } | null {
 }
 /** Retry: with another model, the picker first (its Cancel retries nothing); then the message sent again. */
 export async function retryTurn(t: Thread, turn: Turn, other: boolean) {
+  if (hostAgents?.has(t.id)) return hostAgents.retry(t.id, turn.turn_id);
   const e = messageOf(t, turn);
   if (!e || !retryableOf(t, turn)) return;
   if (other) {
@@ -74,6 +81,8 @@ function clearableAgent(t: Thread): string | null {
 export const clearable = (t: Thread) => uiNext() && !!clearableAgent(t) && t.entries.some((e) => e.kind === "turn");
 
 export async function clearContext(t: Thread) {
+  // (typed as the page starts: the agents of this browser are made once its files are open, or here, so the chat's is known)
+  if (LINUX_PROTO && !clearableAgent(t)) await offerLinuxClaude();
   const who = clearableAgent(t);
   if (!who) {
     toast(session.marked(t) ? `${agentName()} on your computer keeps its own session: start a new chat for a fresh one.` : "This chat has no agent of its own yet: nothing to clear.", 5000);
@@ -104,7 +113,7 @@ const settingsWords = (t: Thread): string => {
   return "";
 };
 const agentWords = (t: Thread): string =>
-  pageAgent?.label(t.id) ?? (LINUX_PROTO && linuxOf(t.id) ? `${linuxOf(t.id)!.short} in your browser` : session.marked(t) ? `${agentName()} on your computer` : "The scripted preview");
+  pageAgent?.label(t.id) ?? (LINUX_PROTO && linuxOf(t.id) ? `${linuxOf(t.id)!.short} in your browser` : session.marked(t) ? `${agentName()} on your computer` : ranHere(t) ? `${ranHere(t)} in your browser` : "The scripted preview");
 
 /** A chat's ⋯ ▸ Clone…: the dialog, then the clone shown. */
 export async function cloneChat(t: Thread) {
@@ -149,6 +158,7 @@ function makeClone(t: Thread, o: CloneOpts): { id: string } {
     if (pre) linuxClaude?.setPreamble?.(nt.id, pre);
   }
   if (session.marked(t)) session.mark(nt);
+  copyPlaces(t.id, nt.id);
   save();
   return { id: nt.id };
 }

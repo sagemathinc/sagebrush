@@ -7,7 +7,11 @@
 //   - ticked, they go first: if one can't be removed, nobody is signed out, the dialog names it, and the person can try
 //     again or go on without it; when what happened isn't known, it says that;
 //   - and it goes on saying so until the key chain has been read again, whatever the person chooses meanwhile;
+//   - a removal isn't finished until the keys of the account's files are sealed for the devices left: it does that, or says
+//     that it isn't done, and can try again;
 //   - this browser's paired hosts are forgotten once it is signed out, as with Sign out, and not before;
+//   - My files of the account, open in this browser: changes not in Cloud yet are asked about first, and the files close
+//     in every tab once it is signed out;
 //   - Stop, a page that must keep its edits, a server that fails: nothing is signed out that isn't said to be;
 //   - a browser that isn't one of the account's devices, or a key chain that can't be read: no list, and it says so.
 //   CHROME=google-chrome node web/cloud/sync/test-sign-out-everywhere-page.mjs        (SHOTS=dir: also some states as PNGs)
@@ -29,10 +33,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const build = (file) => execFileSync("bun", ["build", file, "--format", "esm", "--target", "browser"], { encoding: "utf8", maxBuffer: 64 << 20 });
 
 // (accounts with encrypted sync: each may have four device setups at once, so there are five; one without; a bystander)
-const A = "c4c4c4c4-0021-4c4c-8c4c-c4c4c4c4c421", A2 = "c4c4c4c4-0024-4c4c-8c4c-c4c4c4c4c424", A3 = "c4c4c4c4-0025-4c4c-8c4c-c4c4c4c4c425", A4 = "c4c4c4c4-0026-4c4c-8c4c-c4c4c4c4c426", A5 = "c4c4c4c4-0027-4c4c-8c4c-c4c4c4c4c427", PLAIN = "c4c4c4c4-0022-4c4c-8c4c-c4c4c4c4c422", OTHER = "c4c4c4c4-0023-4c4c-8c4c-c4c4c4c4c423";
+const A = "c4c4c4c4-0021-4c4c-8c4c-c4c4c4c4c421", A2 = "c4c4c4c4-0024-4c4c-8c4c-c4c4c4c4c424", A3 = "c4c4c4c4-0025-4c4c-8c4c-c4c4c4c4c425", A4 = "c4c4c4c4-0026-4c4c-8c4c-c4c4c4c4c426", A5 = "c4c4c4c4-0027-4c4c-8c4c-c4c4c4c4c427", A6 = "c4c4c4c4-0028-4c4c-8c4c-c4c4c4c4c428", A7 = "c4c4c4c4-0029-4c4c-8c4c-c4c4c4c4c429", PLAIN = "c4c4c4c4-0022-4c4c-8c4c-c4c4c4c4c422", OTHER = "c4c4c4c4-0023-4c4c-8c4c-c4c4c4c4c423";
 const hashOf = (account) => createHash("sha256").update("sagebrush-account\n" + account).digest("hex");
 const rate = (ns) => ({ namespace_id: ns, simple: { limit: 1_000_000, period: 60 } });
-const h = await startCloud({ accounts: [A, A2, A3, A4, A5, PLAIN, OTHER], cloud: true, bindings: { SYNC_E2E: "1", CLOUD_CLI: "1", CLOUD_CLI_JOIN: "1", AUTH_PROVIDER: "workos", SIGN_OUT_EVERYWHERE: "1" }, limits: { CLOUD_DEVICE_IP: rate("71303"), CLOUD_DEVICE_FAIL: rate("71304") } });
+const h = await startCloud({ accounts: [A, A2, A3, A4, A5, A6, A7, PLAIN, OTHER], cloud: true, bindings: { SYNC_E2E: "1", CLOUD_CLI: "1", CLOUD_CLI_JOIN: "1", AUTH_PROVIDER: "workos", SIGN_OUT_EVERYWHERE: "1" }, limits: { CLOUD_DEVICE_IP: rate("71303"), CLOUD_DEVICE_FAIL: rate("71304") } });
 const { ask, terminal } = startTerminal(h);
 
 const dir = mkdtempSync(join(tmpdir(), "sb-sign-out-")), entry = join(dir, "entry.ts");
@@ -51,7 +55,7 @@ await mountAccount(document.getElementById("slot"), { beforeNavigate: async () =
 window.ready = true;</script>`;
 // (what the page asks: `log`, the posts that end or change something; `lie`, the answers that differ from the server's)
 let cookie = null, log = [];
-const honest = { offer: true, sign: null, chainPost: null, chainGet: null };
+const honest = { offer: true, me: null, sign: null, chainPost: null, chainGet: null, seal: null };
 const lie = { ...honest };
 const server = createServer(async (req, res) => {
   const u = new URL(req.url, "http://x");
@@ -62,10 +66,11 @@ const server = createServer(async (req, res) => {
   const isChain = u.pathname === "/api/sync/v1/e2e/chain", post = req.method === "POST";
   if (post && (isChain || u.pathname.startsWith("/auth/"))) log.push(u.pathname);
   const send = () => h.fetchAt(h.url, u.pathname + u.search, { method: req.method, headers: { ...(cookie ? { cookie } : {}), origin: h.url, ...(req.headers["content-type"] ? { "content-type": req.headers["content-type"] } : {}) }, ...(chunks.length ? { body: Buffer.concat(chunks) } : {}) });
-  const said = isChain ? await (post ? lie.chainPost : lie.chainGet)?.(send) : u.pathname === "/auth/logout-everywhere" ? await lie.sign?.() : null;
+  const said = isChain ? await (post ? lie.chainPost : lie.chainGet)?.(send) : u.pathname === "/auth/logout-everywhere" ? await lie.sign?.() : req.method === "PUT" && u.pathname.startsWith("/api/sync/v1/e2e/volume-key/") ? await lie.seal?.() : null;
   // (an answer of the server's own, given later)
   if (typeof said === "object" && said) return res.writeHead(said.status, { "content-type": "application/json" }).end(await said.text());
   if (said) return res.writeHead(said, { "content-type": "application/json" }).end(said === 200 ? `{"entries":[]}` : `{"error":"no"}`);
+  if (u.pathname === "/api/share/me" && lie.me) return res.writeHead(lie.me, { "content-type": "application/json" }).end(`{"error":"no"}`);
   const r = await send();
   let body = await r.text();
   if (u.pathname === "/api/share/me" && !lie.offer) { const { sign_out_everywhere, ...rest } = JSON.parse(body); body = J(rest); }
@@ -178,6 +183,57 @@ try {
     await P.until(`!idle()`, 5000).catch(() => {});
     await P.until(out, 20000);
     ok(!(await begun()) && J(await paired()) === J([false, false, false]), "and it is over once the key is gone", [await begun(), await paired()]);
+  }
+
+  // ---- this browser's files are the account's My files: asked about first, and closed once signed out, as with Sign out
+  {
+    const bind = () => P.ev(`(localStorage.setItem("sagebrush-myfiles-bound", ${J(hashOf(PLAIN))}), window.__sbAccountHooks = { flush: async () => { T.flushed = (T.flushed ?? 0) + 1; }, unsent: async () => 2 }, true)`);
+    const here = (p) => p.ev(`localStorage.getItem("sagebrush-signed-in")`);
+    const s = await open(PLAIN);
+    await bind();
+    ok((await here(P)) === hashOf(PLAIN), "the account is the one signed in here");
+    // (another tab of this browser, with the files open)
+    const Q = await B.tab();
+    await Q.send("Page.enable");
+    await Q.send("Page.navigate", { url: HOME });
+    await Q.until(`window.ready === true && location.href === ${J(HOME)}`, 15000);
+    await Q.ev(`(window.before = true)`);
+    await dialog();
+    await P.ev(`(T.answer = false, click(${J(EVERY)}))`);
+    await P.until(`T.stayed > 0 && idle()`, 15000);
+    const asked = await P.ev(`[T.confirms, T.flushed]`);
+    ok(asked[0].length === 1 && asked[0][0].startsWith("2 changes in My files haven't reached Cloud yet") && asked[1] === 1, "changes in My files that aren't in Cloud: sent if they can be, else asked about", asked);
+    ok(J(await both(s)) === J([true, true]) && !log.length && (await here(P)) === hashOf(PLAIN), "answered no: nobody is signed out, and the page is told that it stays", log);
+    // (closed while the edits are still being saved: stopped, and nothing is asked after)
+    await P.ev(`(T.confirms = [], T.stayed = 0, T.answer = true, __sbAccountHooks.flush = () => new Promise((r) => { T.saveDone = r; }), click(${J(EVERY)}))`);
+    await P.until(`!!T.saveDone`, 10000);
+    await P.ev(`(click("Stop"), T.saveDone(), true)`);
+    await P.until(`T.stayed > 0`, 10000);
+    ok(!(await P.ev(`T.confirms.length`)) && J(await both(s)) === J([true, true]) && !log.length, "stopped while the edits are being saved: nothing is asked or signed out", log);
+    // (signed out, and the page can't read the account after: the files close all the same, in every tab)
+    await P.ev(`(__sbAccountHooks.flush = async () => {}, true)`);
+    await dialog();
+    await P.ev(`(window.before = true)`);
+    lie.me = 503;
+    await P.ev(`click(${J(EVERY)})`);
+    await P.until(`window.ready === true && !window.before`, 20000);
+    ok(J(await both(s)) === J([false, false]) && (await here(P)) === "", "answered yes: signed out, and nobody is signed in here any more, though the page can't ask", await here(P));
+    await Q.until(`window.ready === true && !window.before`, 15000).then(() => ok(true, "the other tab lets go of the files"), () => ok(false, "the other tab lets go of the files"));
+    await B.send("Target.closeTarget", { targetId: Q.targetId });
+
+    // (signed out already, found out only now: the dialog says so, and the files close when it does)
+    await P.ev(`(localStorage.removeItem("sagebrush-myfiles-bound"), true)`);
+    await open(PLAIN);
+    await bind();
+    await P.ev(`(__sbAccountHooks.unsent = async () => 0, window.before = true)`);
+    await dialog();
+    cookie = null;
+    await P.ev(`click(${J(EVERY)})`);
+    await P.until(`idle() && dlg().innerText.includes(W.POST_SIGNED_OUT)`, 20000);
+    ok((await P.ev(`window.before`)) === true && (await here(P)) === "", "signed out already: nobody is signed in here, and what the dialog says can be read", await here(P));
+    await P.ev(`click("Cancel")`);
+    await P.until(`window.ready === true && !window.before`, 15000).then(() => ok(true, "closed, the page lets go of the files"), () => ok(false, "closed, the page lets go of the files"));
+    await P.ev(`(localStorage.removeItem("sagebrush-myfiles-bound"), true)`);
   }
 
   // ---- another account signed in to this browser since the page loaded (in another tab)
@@ -454,7 +510,8 @@ try {
     await dialog();
     await P.ev(`(dlg().querySelector("input").click(), true)`);
     // (between the first removal and the second: the other one is removed too, by the account's keys apart from the
-    //  dialog. The second removal's own reading of the chain finds that, and the reading after it is lost)
+    //  dialog. The second removal's own reading of the chain finds that, and the two after it, for what is left to do and for the
+    //  list, are lost)
     let first = true, reads = 0;
     lie.chainPost = async (send) => {
       if (!first) return null;
@@ -467,7 +524,139 @@ try {
     await P.ev(`click(${J(EVERY)})`);
     await P.until(`idle() && dlg().innerText.includes("It isn't known")`, 20000);
     const v = await look();
-    ok(reads === 2 && v.text.includes(await words("unsure", [])) && v.text.includes(W.MAYBE_ANY) && !v.names.length && J(await access()) === J(["removed", "removed"]), "one that another device removed meanwhile isn't among those it isn't sure of", { v, reads });
+    ok(reads === 3 && v.text.includes(W.UNSEALED_UNREAD) && !v.text.includes(W.UNSEALED) && v.text.includes(await words("unsure", [])) && v.text.includes(W.MAYBE_ANY) && !v.names.length && J(await access()) === J(["removed", "removed"]), "one that another device removed meanwhile isn't among those it isn't sure of", { v, reads });
+  }
+
+  const keys = (f) => P.ev(`(async () => { const K = await import("/sagebrush-e2e.js"), k = await K.DeviceKeys.load(e2eAccountOf(${J(hashA)})); return ${f}; })()`), left = () => keys(`(await K.unfinished(k)).length`);
+  /** `account` with keys in the page's browser, and with files: a volume whose key is sealed for its devices */
+  const withFiles = async (account, vid) => {
+    await keysFor(account);
+    const ns = await h.mf.getDurableObjectNamespace("SYNC_VOLUME", "sync");
+    await ns.get(ns.idFromName("vol:" + vid)).create({ vid, owner: hashA, device: "one", sealed_meta: "", config: Buffer.from("config").toString("base64url"), key_commitment: "kc" });
+    await keys(`!!(await new K.VolumeKeys(k).store(${J(vid)}, new Uint8Array(64).fill(7)))`);
+  };
+
+  // ---- what a removal has left to do for the account's files
+  {
+    await withFiles(A6, "a".repeat(26));
+    const s = await open(A6);
+    [build1, slow] = [await device(BUILD), await device(SLOW)];
+    await dialog();
+    await P.ev(`click("Sign out…")`);
+    await P.until(`idle() && dlg().innerText.includes("Signed out “")`, 15000);
+    ok((await left()) === 0 && !(await look()).text.includes(W.UNSEALED), "one device's own button: the account's files are sealed without it, and nothing more is said", await look());
+    build1 = await device(BUILD);
+    await P.ev(`click("Cancel")`);
+    await dialog();
+    // (what the server says once the sign-in isn't a recent one)
+    lie.chainPost = () => Response.json({ error: "fresh_auth_required" }, { status: 401 });
+    const link = () => P.ev(`dlg().querySelector("a[href^='/auth/login?reauth=1']")?.target ?? null`);
+    log = [];
+    await P.ev(`click("Sign out…")`);
+    await P.until(`idle() && dlg().innerText.includes("Still signed in")`, 15000);
+    const one = [await look(), await link()];
+    await P.ev(`(dlg().querySelector("input").click(), true)`);
+    await P.ev(`click(${J(EVERY)})`);
+    await P.until(`idle() && dlg().innerText.includes("Try again")`, 15000);
+    const all = [await look(), await link()];
+    ok([one, all].every(([v, to]) => v.text.includes(W.SIGN_IN) && to === "_blank" && v.names.length === 2) && !log.includes("/auth/logout-everywhere") && log.length === 2, "the sign-in has to be confirmed first: said, with where to, for one and for all of them, asked once each time, and nobody is signed out", { one, all, log });
+    lie.chainPost = null;
+    await P.ev(`(dlg().querySelector("input").click(), true)`);
+    lie.seal = () => Response.json({ error: "fresh_auth_required" }, { status: 401 });
+    await P.ev(`click("Sign out…")`);
+    await P.until(`idle() && dlg().innerText.includes("Signed out “")`, 15000);
+    const last = [await look(), await link()];
+    ok(last[0].text.includes(W.SIGN_IN_FINISH) && !last[0].text.includes(W.SIGN_IN) && last[1] === "_blank" && last[0].buttons.includes(W.FINISH), "confirmed, it is signed out; and where only sealing the files' keys wants that, it says so", last);
+    lie.seal = null;
+    await P.ev(`click(W.FINISH)`);
+    await P.until(`idle() && dlg().innerText.includes(W.SEALED)`, 15000);
+    build1 = await device(BUILD);
+    await P.ev(`click("Cancel")`);
+    await dialog();
+    lie.seal = () => 503;
+    await P.ev(`click("Sign out…")`);
+    await P.until(`idle() && dlg().innerText.includes("Signed out “")`, 15000);
+    let v = await look();
+    ok((await left()) === 1 && v.text.includes(W.UNSEALED) && v.buttons.includes(W.FINISH), "that can't be done now: it says that the removal isn't finished", v);
+    await P.ev(`click(W.FINISH)`);
+    await P.until(`idle()`, 15000);
+    ok((await look()).text.includes(W.UNSEALED) && !(await look()).text.includes(W.SEALED), "tried again and still not: still said");
+    lie.seal = null;
+    await P.ev(`click(W.FINISH)`);
+    await P.until(`idle() && dlg().innerText.includes(W.SEALED)`, 15000);
+    v = await look();
+    ok((await left()) === 0 && !v.text.includes(W.UNSEALED) && !v.buttons.includes(W.FINISH), "then done, and said", v);
+    // (all of them, and the browsers)
+    lie.seal = () => 503;
+    log = [];
+    await P.ev(`(dlg().querySelector("input").click(), true)`);
+    await P.ev(`click(${J(EVERY)})`);
+    await P.until(`idle() && dlg().innerText.includes(W.UNSEALED)`, 20000);
+    v = await look();
+    ok(!log.includes("/auth/logout-everywhere") && J(await both(s)) === J([true, true]) && v.text.includes(`${W.DEVICES_OUT} ${W.NOBODY_YET}`) && ["Try again", EVERY + " now", W.FINISH].every((b) => v.buttons.includes(b)), "all of them: no browser is signed out while the removal isn't finished, and the person chooses", v);
+    lie.seal = null;
+    await reloaded(`click("Try again")`);
+    ok(J(await both(s)) === J([false, false]) && J(await access()) === J(["removed", "removed"]), "Try again: finished, then every browser is signed out");
+    await open(A6);
+    ok((await left()) === 0, "and nothing is left to do for the files");
+  }
+
+  // ---- one device's removal whose answer is lost: what it left to do for the files is done once the device is known to be gone
+  {
+    await withFiles(A7, "b".repeat(26));
+    await open(A7);
+    [build1, slow] = [await device(BUILD), await device(SLOW)];
+    const third = await device("third"), unsaid = (v) => !v.text.includes(W.UNSEALED) && !v.text.includes(W.UNSEALED_UNREAD) && !v.buttons.includes(W.FINISH);
+    // (the server takes the removal; its answer, and the first `n` readings of the chain after it, don't get here)
+    let reads = 0;
+    const lose = (n) => {
+      reads = 0;
+      lie.chainPost = (send) => { lie.chainGet = () => (reads++ < n ? 500 : null); return send().then(() => 500); };
+    };
+    await dialog();
+    lose(2);
+    await P.ev(`click("Sign out…")`);
+    await P.until(`idle() && dlg().innerText.includes("Signed out “")`, 20000);
+    let v = await look();
+    ok(reads > 2 && (await build1.access()) === "removed" && J(v.names) === J([SLOW, "third"]) && (await left()) === 0 && unsaid(v), "one device's own button, its answer and the first readings lost, then connected again: the files are sealed without it, and nothing more is said", { v, reads, left: await left() });
+    Object.assign(lie, honest);
+
+    // (and sealing them can't be done then: said, with a button)
+    lose(2);
+    lie.seal = () => 503;
+    await P.ev(`click("Sign out…")`);
+    await P.until(`idle() && dlg().innerText.includes("Signed out “")`, 20000);
+    v = await look();
+    ok((await slow.access()) === "removed" && (await left()) === 1 && v.text.includes(W.UNSEALED) && v.buttons.includes(W.FINISH), "the same, and the files can't be sealed now: it says that the removal isn't finished", v);
+    Object.assign(lie, honest);
+    await P.ev(`click(W.FINISH)`);
+    await P.until(`idle() && dlg().innerText.includes(W.SEALED)`, 15000);
+
+    // (a longer outage: nothing can be read till the person checks again)
+    lose(Infinity);
+    await P.ev(`click("Sign out…")`);
+    await P.until(`idle() && dlg().innerText.includes("It isn't known")`, 20000);
+    v = await look();
+    ok(v.text.includes(await words("unsure", ["third"])) && v.text.includes(W.UNSEALED_UNREAD) && J(v.names) === J(["third"]) && v.buttons.includes("Check again") && (await third.access()) === "removed", "a longer outage: it isn't known whether the device was signed out, nor whether that is finished", v);
+    Object.assign(lie, honest);
+    lie.seal = () => 503;
+    await P.ev(`click("Check again")`);
+    await P.until(`idle() && dlg().innerText.includes(W.NO_DEVICES)`, 15000);
+    v = await look();
+    ok((await left()) === 1 && v.text.includes(W.UNSEALED) && v.buttons.includes(W.FINISH), "Check again, and the files can't be sealed yet: the device is gone, and it says that the removal isn't finished", v);
+    lie.seal = null;
+    const last = await device("last");
+    await P.ev(`click("Cancel")`);
+    await dialog();
+    lose(Infinity);
+    await P.ev(`click("Sign out…")`);
+    await P.until(`idle() && dlg().innerText.includes("It isn't known")`, 20000);
+    Object.assign(lie, honest);
+    await P.ev(`click("Check again")`);
+    await P.until(`idle() && dlg().innerText.includes(W.NO_DEVICES)`, 15000);
+    v = await look();
+    ok((await last.access()) === "removed" && (await left()) === 0 && unsaid(v), "connected again and Check again: the removal is finished, and nothing is left to say", { v, left: await left() });
+    await P.ev(`click("Cancel")`);
   }
 
   // ---- another account signed in here by now, with the devices to go too: before the first removal, and after the last

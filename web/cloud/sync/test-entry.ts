@@ -87,6 +87,22 @@ export class SyncAccount extends BaseAccount {
   private slowChain: Chain = { tail: Promise.resolve() };
   constructor(ctx: ConstructorParameters<typeof BaseAccount>[0], env: ConstructorParameters<typeof BaseAccount>[1]) {
     super(ctx, slowEnv(env));
+    // (each retry of an owed claim release, as tendClaim stores it: its tries, then its time.  The clock is read at both,
+    // so the wait chosen lies between retryAt - after and retryAt - before, however slow the machine)
+    const self = this as unknown as { set(k: string, v: string | number): void };
+    const set = self.set;
+    let tries = 0, before = 0;
+    self.set = (k, v) => {
+      if (k === "claim_tries") (tries = Number(v)), (before = Date.now());
+      if (k === "claim_retry_at") this.claimRetries.push({ tries, before, after: Date.now(), retryAt: Number(v), alarm: null, armed: 0 });
+      set.call(this, k, v);
+    };
+  }
+  /** `alarm`: when the alarm that made the retry set the next one for; `armed`: the clock once it had */
+  private claimRetries: { tries: number; before: number; after: number; retryAt: number; alarm: number | null; armed: number }[] = [];
+  /** The retries of an owed claim release since this object started. */
+  async testClaimRetries(): Promise<SyncAccount["claimRetries"]> {
+    return this.claimRetries;
   }
   async fetch(req: Request): Promise<Response> {
     const turn = inTurn(this.slowChain, slowOf(this.env));
@@ -119,7 +135,10 @@ export class SyncAccount extends BaseAccount {
       this.alarmGate.waiting = true;
       await this.alarmGate.wait;
     }
-    return super.alarm();
+    const had = this.claimRetries.length;
+    await super.alarm();
+    const made = this.claimRetries.length > had ? this.claimRetries.at(-1) : undefined;
+    if (made) (made.armed = Date.now()), (made.alarm = await this.ctx.storage.getAlarm());
   }
 }
 export class SyncDoc extends BaseDoc {
@@ -217,11 +236,6 @@ export default {
       const hash = await accountHash(account);
       return register(env, env.SYNC_ACCOUNT!.get(env.SYNC_ACCOUNT!.idFromName("acct:" + hash)), account, hash, Number(url.searchParams.get("generation")));
     }
-    // (tests only: an account's agent bounds lowered, or one of its grants expired now)
-    if (url.pathname === "/__test/agent") {
-      const hash = await accountHash(url.searchParams.get("account") ?? "");
-      return Response.json(await env.SYNC_ACCOUNT!.get(env.SYNC_ACCOUNT!.idFromName("acct:" + hash)).testAgent(await req.json()));
-    }
     // (tests only: the E2E mailbox's clock shifted, and the E2E rows counted)
     if (url.pathname === "/__test/e2e") {
       const hash = await accountHash(url.searchParams.get("account") ?? "");
@@ -232,10 +246,9 @@ export default {
       const hash = await accountHash(url.searchParams.get("account") ?? "");
       return Response.json(await env.SYNC_ACCOUNT!.get(env.SYNC_ACCOUNT!.idFromName("acct:" + hash)).testWake(await req.json()));
     }
-    // (tests only: the agents' index's bounds lowered, a step run, its state)
-    if (url.pathname === "/__test/index") {
-      const hash = await accountHash(url.searchParams.get("account") ?? "");
-      return Response.json(await env.SYNC_ACCOUNT!.get(env.SYNC_ACCOUNT!.idFromName("acct:" + hash)).testIndex(await req.json()));
+    // (tests only: a feed of the account's object `name`, its headers the test's, as the route would hand it on (feed.ts))
+    if (url.pathname === "/__test/feed") {
+      return env.SYNC_VOLUME!.get(env.SYNC_VOLUME!.idFromName(url.searchParams.get("name") ?? "")).fetch(req);
     }
     // (tests only: an account disabled, as the admin action will: core's disableAccount, with this service's hooks)
     if (url.pathname === "/__test/disable") {

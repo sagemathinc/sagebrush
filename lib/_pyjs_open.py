@@ -45,7 +45,7 @@ def _done(f):
 _truncs = {}
 
 
-def _cut(k, size=0):
+def _cut(k, size=0, fd=None):
     # (a file truncated to size bytes, by open(F, "w") or a write statement (0) or a truncate() call: a writer opened
     # before shows only its first size bytes, as CPython's dropped writer, written before, is cut to them)
     if k is None or not _unwritten:
@@ -56,7 +56,11 @@ def _cut(k, size=0):
     t[1].append((t[0], size))
     t[0] += 1
     for f in list(_by_file.get((False, k), {}).values()):
-        if size == 0:
+        if fd is not None and f._raw._fd == fd:
+            # (truncated through its own descriptor, so held: all it has not written goes in after)
+            f._trunc = t[0]
+            f._stamp = _fs.stamp(f._raw._h)
+        elif size == 0:
             # (nothing is left of what it holds, now or at the end: only its own flush() or close() writes it)
             _done(f)
         else:
@@ -98,9 +102,14 @@ def _show(file):
     if not _by_file:
         return
     k = _ident(file)
-    if k is None:
-        return
+    if k is not None:
+        _show_file(k)
+
+
+def _show_file(k, fd=None):
     for f in list(_by_file.get((False, k), {}).values()):
+        if fd is not None and f._raw._fd == fd:
+            continue
         lim = f._lim()
         # (a writer whose write fails is not shown: its own flush() raises it, never a reader's open())
         try:
@@ -112,6 +121,10 @@ def _show(file):
             f._stamp = _fs.stamp(f._raw._h)
         except Exception:
             pass
+    if fd is not None:
+        # (a truncation: an appender still held writes what waits after it, at the new end, and one dropped can't be told
+        # from it, so that is never written before and cut off)
+        return
     for f in list(_by_file.get((True, k), {}).values()):
         lim = f._lim()
         if lim is None or f._at < lim:
@@ -119,6 +132,20 @@ def _show(file):
                 f._sync()
             except Exception:
                 pass
+
+
+def _touching(k, size, fd):
+    # (os.truncate and os.ftruncate on the file k, src/runtime/modules.ts: size None before it, what is unwritten
+    # then shown as before an open(); then the size the file is cut to. fd: the descriptor ftruncate was given. os.open
+    # with O_TRUNC tells only the cut)
+    if _unwritten:
+        if size is None:
+            _show_file(k, fd)
+        else:
+            _cut(k, size, fd)
+
+
+_fs.on_touch(_touching)
 
 
 def _waiting(raw):
@@ -171,19 +198,44 @@ def _index(v):
     return n
 
 
+def _room(b):
+    # (readinto's buffer: one it can't write is refused before anything is read, as CPython's)
+    try:
+        m = memoryview(b)
+    except TypeError:
+        m = None
+    if m is None or m.readonly:
+        raise TypeError("readinto() argument 1 must be read-write bytes-like object, not %s" % type(b).__name__)
+    return m.cast("B")
+
+
 class FileIO(io.RawIOBase):
     # (a file that can write: its descriptor, held from the open until close() or, dropped, until it is collected, so
     # that a rename, a removal or a change of its permissions leaves it the file it opened, src/runtime/modules.ts's
     # _fs.hold)
-    def __init__(self, file, name, mode, closefd):
+    # (own: file is a descriptor an opener gave, closed if it can't be a file)
+    def __init__(self, file, name, mode, closefd, own=False):
         self.name = name
         self.closefd = closefd
         self._can_read = "r" in mode or "+" in mode
+        self._can_write = "r" not in mode or "+" in mode
         c = "x" if "x" in mode else "a" if "a" in mode else "r" if self._can_read else "w"
         self.mode = c + ("b+" if "+" in mode else "b")
         # (its handle, whether it seeks, whether it is a terminal, and the regular file it is, as _ident has it)
         self._buffer = None  # (the BufferedWriter over it, _waiting)
-        self._h, self._seeks, self._tty, self._key = _fs.hold(file, mode, self, closefd)
+        try:
+            self._h, self._seeks, self._tty, self._key = _fs.hold(file, mode, self, closefd)
+        except BaseException:
+            self.closed = True
+            if own:
+                import os
+                try:
+                    os.close(file)
+                except OSError:
+                    pass
+            raise
+        # (its descriptor's number, when the program has it: one it gave, or fileno()'s)
+        self._fd = None if isinstance(file, str) else file
 
     def _closed_check(self):
         if self.closed:
@@ -195,7 +247,7 @@ class FileIO(io.RawIOBase):
 
     def writable(self):
         self._closed_check()
-        return True
+        return self._can_write
 
     def seekable(self):
         self._closed_check()
@@ -204,6 +256,11 @@ class FileIO(io.RawIOBase):
     def isatty(self):
         self._closed_check()
         return self._tty
+
+    def fileno(self):
+        self._closed_check()
+        self._fd = _fs.hfileno(self._h)
+        return self._fd
 
     def _read(self, n):
         if not self._can_read:
@@ -225,8 +282,8 @@ class FileIO(io.RawIOBase):
             parts.append(data)
 
     def readinto(self, b):
+        m = _room(b)
         self._closed_check()
-        m = memoryview(b).cast("B")
         data = self._read(len(m))
         m[:len(data)] = data
         return len(data)
@@ -234,6 +291,8 @@ class FileIO(io.RawIOBase):
     def write(self, b):
         b = io._bytes_like(b)
         self._closed_check()
+        if not self._can_write:
+            raise io.UnsupportedOperation("File not open for writing")
         n = _fs.hwrite(self._h, b)
         # (what another writer of the file wrote before is older than this: it doesn't show until it writes again)
         for f in _by_file.get((False, self._key), {}).values():
@@ -251,6 +310,8 @@ class FileIO(io.RawIOBase):
 
     def truncate(self, size=None):
         self._closed_check()
+        if not self._can_write:
+            raise io.UnsupportedOperation("File not open for writing")
         size = self.tell() if size is None else _index(size)
         _fs.htruncate(self._h, size)
         _cut(self._key, size)
@@ -327,6 +388,9 @@ class BufferedWriter(io.BufferedIOBase):
 
     def isatty(self):
         return self._attached().isatty()
+
+    def fileno(self):
+        return self._attached().fileno()
 
     def __repr__(self):
         return "<_io.%s name=%r>" % (type(self).__name__, self.name)
@@ -477,7 +541,8 @@ class BufferedWriter(io.BufferedIOBase):
 
     def tell(self):
         self._attached()
-        return self._raw.seek(0, 1) - self._offset()
+        # (never negative, where its descriptor was moved below it, as CPython's)
+        return max(0, self._raw.seek(0, 1) - self._offset())
 
     def truncate(self, pos=None):
         self._open("truncate")
@@ -657,6 +722,14 @@ class BufferedRandom(BufferedWriter):
 
 
 class _Mixin:
+    _standard = None  # (the standard stream's descriptor it closes, open()'s _standard)
+
+    def close(self):
+        super().close()
+        if self._standard is not None:
+            fd, self._standard = self._standard, None
+            _fs.close_standard(fd)
+
     # (what a file opened only to read shares: TextFile and BinaryFile)
     def readable(self):
         self._closed_check(_PLAIN)
@@ -1033,14 +1106,7 @@ class _StreamRaw(io.RawIOBase):
         return self._tty
 
     def readinto(self, b):
-        # (a buffer it can't write is refused before anything is read, as CPython's)
-        try:
-            m = memoryview(b)
-        except TypeError:
-            m = None
-        if m is None or m.readonly:
-            raise TypeError("readinto() argument 1 must be read-write bytes-like object, not %s" % type(b).__name__)
-        m = m.cast("B")
+        m = _room(b)
         self._closed_check()
         if not len(m) or self._ended:
             return 0
@@ -1095,19 +1161,18 @@ _StreamRaw.__name__ = _StreamRaw.__qualname__ = "FileIO"
 _StreamRaw.__module__ = "_io"
 
 
-def _stream(s, file, mode, buffering, encoding, errors, newline, closefd):
+def _stream(s, file, mode, buffering, encoding, errors, newline, closefd, name=None):
     # (CPython's open() of it: a BufferedReader, under a TextIOWrapper in text mode, its mode open()'s own; with
     # buffering=0 the raw file itself; a terminal's text line buffered)
     fd, seekable, tty, path = s
     lent = isinstance(file, int)
-    raw = _StreamRaw(file, fd, seekable, tty, closefd or not lent, path, lent)
+    raw = _StreamRaw(file if name is None else name, fd, seekable, tty, closefd or not lent, path, lent)
+    return _over(raw, tty, mode, buffering, encoding, errors, newline)
+
+
+def _over(raw, tty, mode, buffering, encoding, errors, newline):
     try:
         binary = "b" in mode
-        if buffering == 1 and binary:
-            import warnings
-
-            warnings.warn("line buffering (buffering=1) isn't supported in binary mode, the default buffer size will be used", RuntimeWarning, 3)
-            buffering = -1
         if buffering == 0:
             if binary:
                 return raw
@@ -1115,7 +1180,7 @@ def _stream(s, file, mode, buffering, encoding, errors, newline, closefd):
         f = io.BufferedReader(raw, buffering if buffering > 1 else io.DEFAULT_BUFFER_SIZE)
         if binary:
             return f
-        t = io.TextIOWrapper(f, encoding or "utf-8", errors, newline, buffering == 1 or (buffering < 0 and tty))
+        t = io.TextIOWrapper(f, "UTF-8" if encoding is None else encoding, errors, newline, buffering == 1 or (buffering < 0 and tty))
         t.mode = mode
         return t
     except BaseException:
@@ -1123,15 +1188,17 @@ def _stream(s, file, mode, buffering, encoding, errors, newline, closefd):
         raise
 
 
-def _update(file, name, mode, buffering, encoding, errors, newline, closefd):
+def _update(file, name, mode, buffering, encoding, errors, newline, closefd, own):
     # (open() of a file that can write: CPython's layers. A text file's position is the file's, a write changes only the
     # bytes it covers, whatever line endings the rest has, #22486, and a read after a seek is of the file, an
     # appender's too, #14316)
-    raw = FileIO(file, name, mode, closefd)
-    if raw._key is not None and ("w" in mode or "x" in mode):
+    raw = FileIO(file, name, mode, closefd, own)
+    if raw._key is not None and isinstance(file, str) and ("w" in mode or "x" in mode):
         _cut(raw._key)
     try:
         if buffering == 0:
+            if "b" not in mode:
+                raise ValueError("can't have unbuffered text I/O")
             return raw
         b = (BufferedRandom if "+" in mode else BufferedWriter)(raw, buffering if buffering > 1 else None)
         if "b" in mode:
@@ -1143,7 +1210,7 @@ def _update(file, name, mode, buffering, encoding, errors, newline, closefd):
 
 
 def _text(b, mode, encoding, errors, newline, line=False):
-    f = _writer()(b, encoding or "UTF-8", errors, newline, line)
+    f = _writer()(b, "UTF-8" if encoding is None else encoding, errors, newline, line)
     f.mode = mode
     if isinstance(b, BufferedWriter):
         b._text = f
@@ -1260,19 +1327,100 @@ def _writer():
     return _Writer
 
 
+_MODES = {"r", "w", "a", "rb", "wb", "ab", "rt", "wt", "r+", "x"}
+
+
+def _opened(opener, name, mode):
+    # (its flags, as CPython's FileIO gives them: Linux's O_CLOEXEC with the mode's)
+    flags = 2 if "+" in mode else 0 if "r" in mode else 1
+    flags |= 0 if "r" in mode else 64 | (512 if "w" in mode else 1024 if "a" in mode else 128)
+    fd = opener(name, flags | 524288)
+    if not isinstance(fd, int):
+        raise TypeError("expected integer from opener")
+    if not -(1 << 31) <= fd < 1 << 31:
+        raise OverflowError("Python int too large to convert to C int")
+    if fd < 0:
+        raise ValueError("opener returned %d" % fd)
+    return int(fd)
+
+
+def _descriptor(file):
+    # (CPython's _io_FileIO___init__: what a number names: an int, or its __index__, that a C int holds)
+    try:
+        n = file.__index__()
+    except AttributeError:
+        n = None
+    if n is None or not -(1 << 31) <= n < 1 << 31:
+        raise TypeError("expected str, bytes or os.PathLike object, not %s" % type(file).__name__)
+    if n < 0:
+        raise ValueError("negative file descriptor")
+    return int(n)
+
+
 def open(file, mode="r", buffering=-1, encoding=None, errors=None, newline=None, closefd=True, opener=None):
+    # (the arguments as CPython's clinic converts them, all before anything is opened)
+    if not isinstance(mode, str):
+        raise TypeError("open() argument 'mode' must be str, not %s" % ("None" if mode is None else type(mode).__name__))
+    if "\0" in mode:
+        raise ValueError("embedded null character")
+    if buffering != -1 or type(buffering) is not int:
+        try:
+            buffering = buffering.__index__()
+        except AttributeError:
+            raise TypeError("'%s' object cannot be interpreted as an integer" % type(buffering).__name__) from None
+        if not -(1 << 31) <= buffering < 1 << 31:
+            raise OverflowError("Python int too large to convert to C int")
+    if encoding is not None or errors is not None or newline is not None:
+        for what, v in (("encoding", encoding), ("errors", errors), ("newline", newline)):
+            if v is not None and not isinstance(v, str):
+                raise TypeError("open() argument '%s' must be str or None, not %s" % (what, type(v).__name__))
+            if v is not None and "\0" in v:
+                raise ValueError("embedded null character")
     name = file
+    number = False
     if not isinstance(file, str):
-        name = file = getattr(file, "__fspath__", lambda: file)()
-        if isinstance(file, bytes):
-            # (a bytes path names the same file, and stays the file's name, #13691)
+        t = type(file)
+        if hasattr(t, "__index__") or hasattr(t, "__int__") or hasattr(t, "__float__") or t is complex:
+            number = True
+        else:
             import os
-            file = os.fsdecode(file)
-    if not isinstance(mode, str) or not set(mode) <= set("rwxabt+"):
-        raise ValueError("invalid mode: %r" % (mode,))
+            name = file = os.fspath(file)
+            if isinstance(file, bytes):
+                # (a bytes path names the same file, and stays the file's name, #13691)
+                file = os.fsdecode(file)
+    # (CPython's _io_open_impl's checks, in its order)
     mode = "".join(mode)
-    buffering = _index(buffering)
+    if mode not in _MODES:
+        chars = set(mode)
+        if not chars <= set("rwxabt+") or len(chars) < len(mode):
+            raise ValueError("invalid mode: %r" % (mode,))
+        if "t" in chars and "b" in chars:
+            raise ValueError("can't have text and binary mode at once")
+        if len(chars & set("rwxa")) > 1:
+            raise ValueError("must have exactly one of create/read/write/append mode")
     binary = "b" in mode
+    if binary:
+        if encoding is not None:
+            raise ValueError("binary mode doesn't take an encoding argument")
+        if errors is not None:
+            raise ValueError("binary mode doesn't take an errors argument")
+        if newline is not None:
+            raise ValueError("binary mode doesn't take a newline argument")
+    if mode not in _MODES and not set(mode) & set("rwxa"):
+        raise ValueError("Must have exactly one of create/read/write/append mode and at most one plus")
+    if buffering == 1 and binary:
+        import warnings
+        warnings.warn("line buffering (buffering=1) isn't supported in binary mode, the default buffer size will be used", RuntimeWarning, 2)
+        buffering = -1
+    if number:
+        if isinstance(file, bool):
+            import warnings
+            warnings.warn("bool is used as a file descriptor", RuntimeWarning, 2)
+        file = _descriptor(file)
+    elif "\0" in file:
+        raise ValueError("embedded null byte")
+    elif not closefd:
+        raise ValueError("Cannot use closefd=False with file name")
     # (encoding="locale", io.text_encoding's answer for None: the locale's encoding, UTF-8 here, as
     # locale.getencoding() is CPython's)
     if encoding == "locale":
@@ -1281,26 +1429,47 @@ def open(file, mode="r", buffering=-1, encoding=None, errors=None, newline=None,
     # with plain operands writes and closes at once, src/emit.ts's fileOnceCall)
     if "r" in mode or "a" in mode:
         _show(file)
+    own = False
+    if opener is not None and not number:
+        # (CPython's FileIO: what opener gives is the file's descriptor, and the path stays its name)
+        file = _opened(opener, name, mode)
+        own = True
     if "r" in mode and "+" not in mode:
         s = _fs.open_stream(file)
         if s is not None:
-            return _stream(s, file, mode, buffering, encoding, errors, newline, closefd)
-    if buffering == 1 and binary:
-        import warnings
-        warnings.warn("line buffering (buffering=1) isn't supported in binary mode, the default buffer size will be used", RuntimeWarning, 2)
-        buffering = -1
-    elif buffering == 0 and not binary:
-        raise ValueError("can't have unbuffered text I/O")
+            return _stream(s, file, mode, buffering, encoding, errors, newline, closefd, name)
+        if isinstance(file, int) and file > 2:
+            # (a file's descriptor: read from where it is, and closed with the file. A standard stream that is a file
+            # is read whole, below)
+            raw = FileIO(file, name, mode, closefd, own)
+            return _over(raw, raw._tty, mode, buffering, encoding, errors, newline)
     if "+" in mode or "r" not in mode:
-        return _update(file, name, mode, buffering, encoding, errors, newline, closefd)
+        return _update(file, name, mode, buffering, encoding, errors, newline, closefd, own)
     data = _fs.read(file)
+    if buffering == 0 and not binary:
+        if closefd and not isinstance(file, str):
+            _fs.close_standard(file)
+        raise ValueError("can't have unbuffered text I/O")
+    if not data and isinstance(file, str):
+        # (an empty file: read when it is read, so that what is appended to it meanwhile is seen, as CPython's)
+        raw = FileIO(file, name, mode, closefd)
+        return _over(raw, raw._tty, mode, buffering, encoding, errors, newline)
     if binary:
-        return BinaryFile(name, mode, data)
+        return _standard(BinaryFile(name, "rb", data), file, closefd)
+    if newline is not None and newline not in ("", "\n", "\r", "\r\n"):
+        raise ValueError("illegal newline value: %s" % newline)
     try:
-        text = data.decode(encoding or "utf-8", errors or "strict")
+        text = data.decode("utf-8" if encoding is None else encoding, errors or "strict")
     except UnicodeDecodeError:
         text = ""
     if data and not text:
         # (bytes the encoding cannot decode raise at the read that reaches them, as CPython's, not at the open)
-        return _text(BinaryFile(name, "rb", data), mode, encoding, errors, newline)
-    return TextFile(name, mode, data, text, encoding, errors, newline)
+        return _text(_standard(BinaryFile(name, "rb", data), file, closefd), mode, encoding, errors, newline)
+    return _standard(TextFile(name, mode, data, text, encoding, errors, newline), file, closefd)
+
+
+def _standard(f, file, closefd):
+    # (a standard stream that is a file, read whole: closed with it)
+    if closefd and not isinstance(file, str):
+        f._standard = file
+    return f

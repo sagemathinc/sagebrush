@@ -4,7 +4,7 @@ import { R } from "../runtime/index";
 import * as Obj from "../runtime/object";
 import { truth } from "../runtime/ops";
 import { newBuiltinModule, sysExtras } from "../runtime/modules";
-import { always, auto, autos, known, dispatchers, newDispatcher, plain, withDefaults, type Dispatcher } from "./state";
+import { always, auto, autos, known, dispatchers, newDispatcher, plain, watch, withDefaults, type Dispatcher } from "./state";
 import { problems, setCompiler, watched } from "./auto";
 import { loadCompiler } from "./load";
 
@@ -40,6 +40,8 @@ const remove = new FinalizationRegistry<WeakRef<Dispatcher>>(ref => all.delete(r
 // undefined until the first eligible call. A failed load disables compilation
 // for the session, including calls through other decorators.
 let compiler: ReturnType<typeof loadCompiler> | undefined;
+/** The compiler, loaded once: null where it can't be. */
+export const theCompiler = () => (compiler === undefined ? (compiler = loadCompiler()) : compiler);
 let enabled = typeof process === "undefined" || process.env.SAGEBRUSH_NJIT !== "0";
 setCompiler(() => enabled ? compiler === undefined ? (compiler = loadCompiler()) : compiler : null);
 // The shim already checks config.DISABLE_JIT. Also observe changes to
@@ -60,8 +62,7 @@ function dispatcher(py: any) {
   const call = (args: any[]) => {
     const all = enabled && !d.undoing && !plain.on ? withDefaults(py, args) : null;
     if (all) {
-      if (compiler === undefined) compiler = loadCompiler();
-      const before = d.deopts, result = compiler?.tryCall(d, all);
+      const before = d.deopts, result = theCompiler()?.tryCall(d, all);
       if (result) return result.value;
       const again = d.repeat;
       if (again) {
@@ -169,6 +170,11 @@ newBuiltinModule("_njit", m => {
   }, "register_range");
   m.always = Obj.builtin((on: any) => { always.on = truth(on); return null; }, "always");
   m.auto = Obj.builtin((on: any) => { const old = auto.on; auto.on = truth(on); return old; }, "auto");
+  // (a person's setting, %config Sagebrush.compile_loops: with False it also stops for the functions it has compiled)
+  m.unmarked = Obj.builtin((on?: any) => {
+    if (on !== undefined) auto.on = watch.on = truth(on);
+    return auto.on && watch.on;
+  }, "unmarked");
   m.exact = Obj.builtin((f: any, on: any) => { get(f).exact = truth(on); return null; }, "exact");
   m.signatures = Obj.builtin((f: any) => signatures(get(f)), "signatures");
   m.bigints = Obj.builtin((f: any) => get(f).bigints, "bigints");

@@ -3,6 +3,7 @@
 // registered, the page is as it was.
 import type { Artifact, Thread, Turn, UserEntry } from "../../workspace/agent-chat/events";
 import type { HostRecord } from "../../workspace/hostlink/hosts";
+import type { SessionHost } from "../../workspace/agent-chat/session";
 import type { Host } from "./pane";
 
 /** An item of a chat's ⋯ menu in the chat list, before Delete: shown where `shows` says (always without it). `host`: one
@@ -21,11 +22,17 @@ export type HostButton = { label: string; run: (host: string) => void; waits?: (
 /** What such a button says. */
 export const saysWaits = (b: HostButton, host: string) => { const n = b.waits?.(host); return n ? `${b.label} ${n} ${n === 1 ? "waits" : "wait"} for you` : b.label; };
 export const hooks = {
+  /** Optional context supplied at send time, only for a paired chat. */
+  preface: undefined as SessionHost["preface"],
+  prefaceEnd: undefined as SessionHost["prefaceEnd"],
   /** Once, as the page starts, after the composer is mounted: its slots for controls. */
   start: [] as ((slots: PageSlots) => void)[],
   /** What the chat's log shows of the chat shown, asked as it's drawn: the first answer that isn't null wins (the Turns
    *  view: one turn's entries, or none while its list shows); none, every entry. */
   threadEntries: [] as ((thread: Thread) => (UserEntry | Turn)[] | null)[],
+  /** A thread drawn in place of the chat shown, of the same id: the part of a host's chat the person looks at far back
+   *  (host-past.ts). The first answer that isn't null. */
+  threadInstead: [] as ((thread: Thread) => Thread | null)[],
   /** After the person sent a message or a note from the composer, before the chat is drawn, with its chat. */
   sent: [] as ((thread: Thread) => void)[],
   /** After the composer's draft changes. */
@@ -43,6 +50,8 @@ export const hooks = {
   hostPanel: [] as HostButton[],
   /** Whenever the chat list may have changed (renderSidebar), before it's drawn. */
   sideRender: [] as (() => void)[],
+  /** The ids of this browser's chats (page.ts). */
+  chats: (() => []) as () => string[],
   /** A chat's ⋯ menu's items. */
   sideMenuItems: [] as SideMenuItem[],
   /** After the person opened a file beside a chat (its tab, its card in the log, the Files tree), with the artifact's id. */

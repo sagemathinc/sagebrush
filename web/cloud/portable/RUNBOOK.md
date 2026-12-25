@@ -9,9 +9,9 @@
 > The short way, an upgrade, a restore on a new machine, a power cut and a full disk were rehearsed on empty Ubuntu 24.04
 > machines with a certificate of our own (`--cert`).
 >
-> **Notebooks aren't synced on this site yet.** With sync on, a person's other files follow them to their other devices.
-> A notebook's content stays in the browser it was made in, and the site's backups don't hold it. Tell your people this
-> before they start: download a notebook to keep a copy, and to move it to another device (upload it there).
+> **This site doesn't sync notebooks or files between devices.** They stay in the browser they were made in, and the
+> site's backups don't hold them. Tell your people this before they start: download a notebook or file to keep a copy,
+> and to move it to another device (upload it there).
 >
 > To try Sagebrush on your own computer first, use the Docker image and its QUICKSTART.md. That setup is for
 > evaluation; this runbook is for a production deployment.
@@ -186,7 +186,7 @@ sudo systemctl reload caddy
 
 Caddy gets the certificates itself. It also passes each visitor's address to Sagebrush, and Sagebrush trusts that address only from 127.0.0.1, where Caddy runs. With a proxy elsewhere, set `trusted_proxy` in `config.json` to its address. Otherwise everyone counts as one address (see the next paragraph).
 
-**Many people behind one address** (a classroom, a university network): Sagebrush sends one address at most 100 files at once. Whoever asks for one more is told to try again in a few seconds, and a synced workspace does that by itself. To change the number, stop the service, set `"downloads_per_address": 400` in `/var/lib/sagebrush/site/config.json`, and start it again.
+**Many people behind one address** (a classroom, a campus network): Sagebrush sends one address at most 100 files at once. Whoever asks for one more is told to try again in a few seconds. To change the number, stop the service, set `"downloads_per_address": 400` in `/var/lib/sagebrush/site/config.json`, and start it again.
 
 ## 7. Sign in
 
@@ -227,7 +227,19 @@ $S disable someone@example.edu         # ends their sessions; they can't sign in
 $S enable someone@example.edu
 $S promote someone@example.edu
 $S demote someone@example.edu
+$S delete someone@example.edu          # shows what the account holds; deletes nothing
 ```
+
+**Deleting an account** needs the server running, and the email a second time:
+
+```sh
+$S delete someone@example.edu --confirm someone@example.edu
+```
+
+- It ends the account's sessions and disables it. Then it deletes its shared files (their links stop working), its connected computers and relay tokens, and everything an earlier release synced for it. Nobody else's files are touched. It can't be undone.
+- If something couldn't be deleted yet, the command says what is still there and exits with an error. The account stays disabled. The server goes on by itself once a day; to go on sooner, run the same command again after five minutes.
+- The last active admin can't be deleted: promote somebody else first.
+- What stays: backups made before, and the site's log of admin commands, which keeps the email. Files in the person's own browser aren't on the site.
 
 ## 9. Storage
 
@@ -281,7 +293,7 @@ The site serves its own release's engines, and keeps serving the previous releas
 
 A backup is a copy of the whole site taken while the server is stopped, encrypted as one file. It goes to a directory or to an S3-compatible bucket. It holds every account, every file the server has and the site's configuration, secrets included.
 
-**Notebooks and boards are not in it,** except the copies people have shared by link. They are kept in each person's own browser. With sync on, a self-hosted site carries data files (tables, images and the like) between a person's devices; of a notebook, the other devices and the server only learn the name. Tell people this. To keep a copy of their notebooks, they open the menu under their initial, "Sync and storage", and press "Export all current files (.zip)" in each browser they use.
+**Notebooks, boards and people's own files are not in it,** except the copies people have shared by link, and what an earlier release synced ("Files that an earlier release synced", below). They are kept in each person's own browser. Tell people this. To keep a copy of their notebooks, they open the menu under their initial, "Sync and storage", and press "Export all current files (.zip)" in each browser they use.
 
 What is and isn't encrypted:
 - **The stored backup is.** `backup` encrypts the archive as it streams it out, so no unencrypted copy of the archive is ever written.
@@ -411,17 +423,11 @@ You need the backup, the backup key, and the release the site ran or a newer one
 
 The restore doesn't put the backup key on the new machine. The next backup doesn't need it, but keep your copies: the key stays the same.
 
-### After a restore: people who use sync
+### Files that an earlier release synced
 
-Their browsers may hold changes that are newer than the backup. Sagebrush can't bring the two together by itself yet, and there is no way to do it by hand that is safe without downloads:
+Earlier releases could sync people's files to the server, where whoever runs the server could read them. This release doesn't: nobody can turn sync on, and nothing goes up or comes down. What was synced before is still on the server's disk, in the backups made since, and in every new one; this release doesn't delete it. To delete one account with everything synced for it, use `delete` (section 8). A file that a browser had only listed, and not downloaded yet, can't be downloaded there any more. A browser that had sync on turns it off by itself, and keeps its files.
 
-- A browser that changed something after the backup stops syncing, and says so.
-- A browser that only received changes after the backup doesn't stop. It can say "Synced" and still not get what others change from now on. Reloading the page doesn't help.
-
-So ask everyone who syncs to do this, before they go on working:
-
-1. In every browser they use, download the files that were changed since the backup.
-2. In one of them, use "Delete my synced data", then turn on sync again. The other browsers then start again too. Where two browsers hold different versions of a file, one version can be lost without notice: compare with the downloads.
+An earlier release offers sync again. If you have to go back to one, tell your people not to turn sync on there: their files would go to the server as before.
 
 ### Recovering the data without Sagebrush
 
@@ -534,7 +540,7 @@ The relay limits how many connections one address may open a minute (120, of whi
 - **If the proxy connects from another address** (another machine, or a container network), set `trusted_proxy` to that address and restart. Otherwise everyone counts as one address and shares one limit, so one busy person can keep everybody else out. The server logs a warning at start if the site is HTTPS with no `trusted_proxy`, and once if `X-Forwarded-For` arrives from any other address.
 - The proxy must pass WebSockets through at `/relay/`. Caddy does.
 
-Connections that haven't yet said who they are are also few: at most 64 in all and 32 from one address. Past that the oldest is closed for the new one, so strangers who hold connections open don't keep others out this way. Browsers signed in here are counted apart, by account.
+Connections that haven't yet said who they are are also few: at most 64 in all and 32 from one address (an IPv6 address counts by its /64). Past that the oldest is closed for the new one, so strangers who hold connections open don't keep others out this way. Browsers signed in here are counted apart, by account.
 
 ### What the relay can and can't see
 
@@ -551,7 +557,7 @@ Connections that haven't yet said who they are are also few: at most 64 in all a
 - **Resetting or changing a password, demoting an admin, and changing how someone signs in** end every connection the person's browser sessions opened, also one whose session had already ended. Relay tokens keep working: revoke those too if a computer was lost.
 - **When a session expires,** the connections it opened end too. Using the relay alone doesn't keep a session alive; using the site does.
 - **Signing in again without signing out** leaves the earlier session, and its connections, until that session ends or one of the above happens. To end it at once, reset the password.
-- **A connection whose reader stops reading** is ended (code 4413) once about 1 MiB waits for it.
+- **A connection whose reader stops reading** is ended after 60 seconds, when more than 1 MiB waits for it. A slow reader isn't cut off, unless more than 20 MiB waits for it, or its line is so slow (under about 1 Mbit/s) that one large message takes minutes: that connection can end, and is made again. All connections to one host together may have 64 MiB waiting; past that, the one with the most waiting is ended.
 - **Restarting the server** ends all of them. Hosts register again by themselves.
 
 ### Plain HTTP

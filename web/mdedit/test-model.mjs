@@ -13,6 +13,8 @@ const mk = (s) => { const m = new Model(), c = s.includes("¦") ? "¦" : /[|‹]
 const show = (m) => { const a = m.lo, b = m.hi; return a === b ? m.T.slice(0, a) + "|" + m.T.slice(a) : m.T.slice(0, a) + "‹" + m.T.slice(a, b) + "›" + m.T.slice(b); };
 const t = (from, op, want) => { n++; const m = mk(from); let got; try { op(m); got = show(m); } catch (e) { got = e.stack.split("\n").slice(0, 3).join(" "); } if (got !== want) { bad++; console.log(JSON.stringify(from), op.toString().slice(0, 60), "\n   got ", JSON.stringify(got), "\n   want", JSON.stringify(want)); } };
 const type = (s) => (m) => { for (const c of s) c === "\n" ? m.enter() : m.insert(c); };
+// (an empty heading at the end: its marker changed, in both views)
+t("# \n# |", (m) => m.actRaw("h2"), "# \n## |"); t("a\n\n# |", (m) => m.actRaw("bullet"), "a\n\n- |"); t("# |", (m) => m.actRaw("h1"), "|"); t("# \n# |", (m) => m.act("h2"), "# \n## |");
 const E = (m) => m.enter(), B = (m) => m.back(), D = (m) => m.del(), I = (m) => m.indent(), O = (m) => m.outdent();
 t("|", type("hello **bold** x"), "hello **bold** x|");
 t("a|", E, "a\n\n|"); t("a|\n\nb", E, "a\n\n|\n\nb"); t("a|b", E, "a\n\n|b"); t("|a", E, "\n\n|a");

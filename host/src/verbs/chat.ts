@@ -4,12 +4,16 @@
 //                                                             chat.set model: its id; key: the client's own name for
 //                                                             it: the same one again gives the conversation it made)
 //   chat.list {}                                           -> {chats: [meta + last, running, queued], claudeModels,
-//                                                             home, work}   (home: the home folder's path; work: the
+//                                                             modes, folder, home, work}   (home: the home folder's path; work: the
 //                                                             folder the agents work in, as a path of the host's
 //                                                             files, fs.*; null when it's outside the home folder)
 //                                                             (claudeModels: the Claude models the host offers, for the
 //                                                             menu, [{id, label, line}], the default first; a Claude
 //                                                             conversation's model is always one of their ids)
+//                                                             (modes: what may be chosen for each agent, agents/modes.ts;
+//                                                             a conversation's `mode` is absent on its default)
+//                                                             (folder: where one on another mode works, unless its own
+//                                                             `folder` says; null: nowhere will do, and none can be used)
 //   chat.send {conversation, id, text, steer?, turn?, context?} -> {state: started|delivered|queued|duplicate}  (context:
 //                                                             what's open beside the chat, xchat/context-note.ts;
 //                                                             turn: the one a steer is for: refused if another runs, or none)
@@ -20,6 +24,11 @@
 //                                                             as chat.send; closed: that question was answered or
 //                                                             dismissed already, and nothing was sent)
 //   chat.dismiss {conversation, question}                  -> {dismissed}   (false: it wasn't open)
+//   chat.approvals {conversation}                         -> {approvals: [{id, what, text, cwd?, why?, chat?, at}]}
+//                                                             (what its agent waits to be allowed, whole, in the order
+//                                                             asked; chat.list has them in short, `approvals`)
+//   chat.approve {conversation, approval, answer: "once"|"chat"|"no"} -> {done}   (false: it no longer waits, and nothing
+//                                                             was allowed; "chat": what its `chat` says, again too)
 //   chat.events {conversation, after, max?}                -> {events, last}   (in order, a page at most max events and
 //                                                             about 4 MiB; ask again after the last one given)
 //   chat.search {query, matchCase?, wholeWord?, conversation?, max?}
@@ -33,17 +42,27 @@
 //                                                             with more; reading: {done, total}, while the index is still
 //                                                             being made; unread: the conversations whose logs can't be
 //                                                             read to their end)
-//   chat.interrupt {conversation}                          -> {interrupted}
-//   chat.set {conversation, title?, model?, effort?, agent?} -> {conversation}   (a Claude conversation's model: kept as
+//   chat.interrupt {conversation}                          -> {interrupted}   (an error: it's stopped, but the host can't
+//                                                             write that down, so a restart may run it)
+//   chat.retry {conversation, turn}                        -> {retried}   (the conversation's last turn, whose agent's
+//                                                             program couldn't be installed: its messages, in a new
+//                                                             turn; false: nothing to try again, or it was already)
+//   chat.folder {folder}                                    -> {folder}   (a folder an agent that may not do everything
+//                                                             could work in, "~/proj": its whole path, or why not)
+//   chat.set {conversation, title?, model?, effort?, mode?, from?, folder?, agent?} -> {conversation}   (from: the mode
+//                                                             it had as the person chose: refused if it's another by
+//                                                             now; folder: as chat.folder, "" the host's own again; a Claude conversation's model: kept as
 //                                                             its line's exact id, "opus" or an older id as its line's)
 //   chat.remove {conversation}                             -> {removed}
 //   chat.models {}                                         -> what chat.set may choose, per agent (agents/models.ts)
 // Notifications to every paired client: chat.event {event} (each new event, as chat.events gives it) and chat.list
-// {chats} (when the list changes). A client that missed some (it was offline) asks chat.events after its last seq.
+// {chats} (when the list changes); and accounts.changed {} when an agent's program was installed here (its models may be
+// asked for now, chat.models). A client that missed some (it was offline) asks chat.events after its last seq.
 import type { Chats } from "../chats/chats.ts";
 import { CHAT_ID_RE } from "../chats/log.ts";
 import { QUESTION_ID_RE } from "../chats/questions.ts";
 import { claudeModelList } from "../agents/claude-models.ts";
+import { MODES } from "../agents/modes.ts";
 import { CHAT_AGENTS, type ChatAgent } from "../agents/programs.ts";
 import { ERR } from "../protocol.ts";
 import { AccountError } from "../agents/accounts.ts";
@@ -101,7 +120,7 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
     params: (raw) => { const o = obj(raw); return { agent: agentOf(o.agent), title: str(o, "title", { max: 200, def: "" }), key: o.key === undefined ? undefined : keyOf(o) }; },
     handler: (p) => ({ conversation: plain(() => chats.create(p.agent, p.title, p.key)) }),
   });
-  t.register({ name: "chat.list", params: (raw) => (obj(raw), {}), handler: () => ({ chats: chats.list(), claudeModels: claudeModelList(), ...where }) });
+  t.register({ name: "chat.list", params: (raw) => (obj(raw), {}), handler: () => ({ chats: chats.list(), claudeModels: claudeModelList(), modes: MODES, folder: chats.folders?.none() ?? null, ...where }) });
   t.register({
     name: "chat.send",
     params: (raw) => {
@@ -145,6 +164,21 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
     handler: (p) => { known(p.conversation); return { dismissed: chats.dismiss(p.conversation, p.question) }; },
   });
   t.register({
+    name: "chat.approvals",
+    params: (raw) => ({ conversation: convOf(obj(raw)) }),
+    handler: (p) => { known(p.conversation); return { approvals: chats.openApprovals(p.conversation) }; },
+  });
+  t.register({
+    name: "chat.approve",
+    params: (raw) => {
+      const o = obj(raw), approval = str(o, "approval", { max: 24 }), answer = str(o, "answer", { max: 4 });
+      if (!/^[0-9a-f]{24}$/.test(approval)) throw new VerbError(ERR.BAD_PARAMS, "approval: an approval's id");
+      if (answer !== "once" && answer !== "chat" && answer !== "no") throw new VerbError(ERR.BAD_PARAMS, "answer: once, chat or no");
+      return { conversation: convOf(o), approval, answer: answer as "once" | "chat" | "no" };
+    },
+    handler: (p) => { known(p.conversation); return { done: plain(() => chats.decide(p.conversation, p.approval, p.answer)) }; },
+  });
+  t.register({
     name: "chat.events",
     params: (raw) => { const o = obj(raw); return { conversation: convOf(o), after: int(o, "after", { def: 0 }), max: int(o, "max", { min: 1, max: 2000, def: 500 }) }; },
     // (a page fits the channel: at most max events and about EVENTS_BYTES of them; ask again after the last one given)
@@ -168,8 +202,22 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
   });
   t.register({
     name: "chat.interrupt",
-    params: (raw) => ({ conversation: convOf(obj(raw)) }),
-    handler: (p) => { known(p.conversation); return { interrupted: chats.interrupt(p.conversation) }; },
+    params: (raw) => { const o = obj(raw); return { conversation: convOf(o), turn: o.turn === undefined ? undefined : str(o, "turn", { max: 64 }) }; },
+    handler: (p) => { known(p.conversation); return { interrupted: chats.interrupt(p.conversation, p.turn) }; },
+  });
+  t.register({
+    name: "chat.retry",
+    params: (raw) => { const o = obj(raw); return { conversation: convOf(o), turn: str(o, "turn", { max: 64 }) }; },
+    handler: (p) => {
+      known(p.conversation);
+      if (chats.paused) throw new VerbError(ERR.NOT_ALLOWED, chats.paused);
+      return { retried: chats.retry(p.conversation, p.turn) };
+    },
+  });
+  t.register({
+    name: "chat.folder",
+    params: (raw) => ({ folder: str(obj(raw), "folder", { max: 1024 }) }),
+    handler: (p) => { const f = chats.folders; if (!f) throw new VerbError(ERR.BAD_PARAMS, "folder: this host has none to choose"); return { folder: plain(() => f.check(p.folder)) }; },
   });
   t.register({
     name: "chat.set",
@@ -180,6 +228,9 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
         title: o.title === undefined ? undefined : str(o, "title", { max: 200 }),
         model: o.model === undefined ? undefined : str(o, "model", { max: 64 }),
         effort: o.effort === undefined ? undefined : str(o, "effort", { max: 64 }),
+        mode: o.mode === undefined ? undefined : str(o, "mode", { max: 64 }),
+        from: o.from === undefined ? undefined : str(o, "from", { max: 64 }),
+        folder: o.folder === undefined ? undefined : str(o, "folder", { max: 1024 }),
         agent: o.agent === undefined ? undefined : agentOf(o.agent),
       };
     },

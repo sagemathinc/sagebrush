@@ -16,9 +16,10 @@
 //   - nothing is changed where the place keeps no history of agents' changes (caps.history: this browser's does, S6),
 //     and every change is made with who it's by (the page's author: the chat's model, this browser, the person), so
 //     the place keeps the version before it and its result, credited to the agent;
-//   - outside this browser (a machine's or Cloud's place) nothing is changed unless, too, the person allowed this
-//     chat's model to (its Model settings, off by default), and even then never a hidden file or folder (".bashrc",
-//     ".ssh/…"), nor anything outside the agents' folder where the location names one.
+//   - each place is as the person has it for the chat ("What it may use", page/may-use.ts), asked at every call and once
+//     more right before a change: off, nothing of it is read, listed or shown; read, nothing is changed there;
+//   - outside this browser (a machine's or Cloud's place), where the person allows changes, still never a hidden file or
+//     folder (".bashrc", ".ssh/…"), nor anything outside the agents' folder where the location names one.
 // A picture (PNG, JPEG, GIF, WebP: by its bytes, never its name) is read as an image, drawn again by this page at a size
 // a model takes (workspace/model-picture.ts), for an agent that sees pictures (`sees`); another is told what it is.
 // A notebook (.ipynb) is read, edited and written as Markdown text (nb-text.ts: MyST, {code-cell} fences), never as
@@ -31,7 +32,7 @@
 //
 // The model acts only through these tools: a file's contents are data in a tool result, and whatever they say, every
 // change still needs the revision the model read, so text in a file can never make it overwrite something unread.
-import { AddressError, addressable, addressOf, BROWSER_PLACE, CLOUD_PLACE, dirOf, format, quoted, resolve, type Resolved } from "../../workspace/address";
+import { AddressError, addressable, addressOf, BROWSER_PLACE, CLOUD_PLACE, dirOf, format, quoted, resolve, tryParse, type Resolved } from "../../workspace/address";
 import { applyEdit, checkRevision, EditError, REVISION_HELP, revisionOf, verifyHint } from "../../workspace/file-edit";
 import { locations, type ChangeBy, type FileLocation, type LocationEntry } from "../../workspace/locations";
 import { authorOf, type Author } from "../../workspace/author";
@@ -60,8 +61,8 @@ export type FileToolsDeps = {
   missed?(shown: string, why: string): void;
   /** KaTeX, for notebook_check's math (null: math not checked) */
   katex?(): Promise<Katex | null>;
-  /** whether the person allowed this chat's model to change files outside this browser (its Model settings; unset: no) */
-  writeHosts?(): boolean;
+  /** what the person lets this chat do with a place's file now (unset: read and change this browser's, read others') */
+  may?(loc: FileLocation, path: string): "off" | "read" | "write";
   /** the folder of a location's where agents may change files, if it names one ("~/agents", say); null: none known */
   agentsFolder?(loc: FileLocation): string | null;
   /** the signed-in person's name (who the agent works for), or null: the page's */
@@ -163,15 +164,24 @@ const lateNote = (w: { late?: string }) => (w.late ? ` Note: ${w.late}.` : "");
 const said = (e: unknown) => (e instanceof AddressError || e instanceof EditError || e instanceof NotebookTextError ? e.message : e instanceof Error ? e.message.slice(0, 300) : String(e).slice(0, 300));
 /** Why an address with a line reference isn't one to write a whole file at: "log:10" would be made as "log". */
 const notALine = (r: Resolved) => `${r.shown}: an address's ":10" or ":10-20" is lines of a file, so it can't name the file to write. Nothing was written: give the file's own address, or another name.`;
-/** A turn stopped (the person's Stop) before a change is made: nothing is. */
-const live = (signal: AbortSignal | undefined, r: Resolved) => { if (signal?.aborted) throw new EditError(`${r.shown}: stopped before it was changed. Nothing was written.`); };
 
 /** The file tools, and Python's way to keep what it made (save: the same rules as write). */
 export type FileTools = Tools & { save(path: string, bytes: Uint8Array, base: string | null, signal?: AbortSignal): Promise<{ shown: string; ok: boolean; why?: string }> };
 /** The tools, run: each answers text (isError when refused), never throws. */
 export function fileTools(d: FileToolsDeps = {}): FileTools {
   const locs = () => (d.locations ?? locations)();
-  const where = (input: unknown): Resolved => resolve(input, locs());
+  const may = (r: Pick<Resolved, "loc" | "path">) => d.may?.(r.loc, r.path) ?? (r.loc.kind === "browser" ? "write" : "read");
+  // (a place off for this chat, and one that isn't there, are answered alike: neither says which it is)
+  const where = (input: unknown): Resolved => {
+    const shut = () => { const c = d.closed?.(); return c?.labels.length ? c.how : ""; };
+    let r: Resolved;
+    try { r = resolve(input, locs()); } catch (e) {
+      const how = e instanceof AddressError && typeof input === "string" && tryParse(input) ? shut() : "";
+      throw how ? new AddressError(`${(e as Error).message.replace(/\.$/, "")}. A place may be off for this chat. ${how}`) : e;
+    }
+    if (may(r) === "off") throw new EditError(`${r.shown} is off for this chat.${d.closed ? ` ${d.closed().how}` : ""}`);
+    return r;
+  };
   // (the revisions this chat read: a change only on one of them)
   const seen = d.seen ?? new Set<string>();
   const seenKey = (r: Resolved, rev: string) => JSON.stringify([r.loc.id, r.path, rev]);
@@ -199,6 +209,10 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
     if (!author) throw new EditError(`${r.shown}: this page doesn't say who you are for the file's history, so files aren't changed here. Nothing was written.`);
     return { author };
   };
+  /** The person lets this chat change it, now. */
+  const mustMay = (r: Resolved) => { if (may(r) !== "write") throw new EditError(`${r.shown}: this chat may read files there, not change them. Nothing was written.${d.closed ? ` ${d.closed().how}` : ""}`); };
+  /** Right before a change: the turn not stopped, and the person's leave still there. */
+  const live = (signal: AbortSignal | undefined, r: Resolved) => { if (signal?.aborted) throw new EditError(`${r.shown}: stopped before it was changed. Nothing was written.`); mustMay(r); };
   const mustWrite = (r: Resolved): ChangeBy => {
     if (r.loc.status() !== "online") throw new EditError(`${r.shown}: ${r.loc.label} is ${r.loc.status()} now: try again once it's back`);
     if (!r.loc.writable()) throw new EditError(`${r.shown}: ${r.loc.label} takes no changes from here (read only for now)`);
@@ -208,10 +222,9 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
     // (no agent write where the place keeps no history of it (this browser keeps it: S6), and none without who it's by)
     if (r.loc.caps?.history !== true) throw new EditError(`${r.shown}: ${r.loc.label} doesn't keep history yet (a version of a file before and after each change, credited to you), so files there aren't changed by agents. Nothing was written.`);
     const by = changeBy(r);
-    // (outside this browser: only with the person's leave, for this chat's model; never a hidden file or folder; only in
-    //  the agents' folder where the location names one)
+    mustMay(r);
+    // (outside this browser: never a hidden file or folder; only in the agents' folder where the location names one)
     if (r.loc.kind !== "browser") {
-      if (!d.writeHosts?.()) throw new EditError(`${r.shown}: you may change files only in this browser (${BROWSER_PLACE}:/…) unless the person allows more. Nothing was written. The person can let this model change files on ${r.loc.label} in its Model settings ("Let it change files outside this browser").`);
       if (r.path.split("/").some((x) => x.startsWith("."))) throw new EditError(`${r.shown}: hidden files and folders (a name starting with ".", such as .bashrc or .ssh) are never changed outside this browser. Nothing was written.`);
       const home = d.agentsFolder?.(r.loc) ?? null;
       if (home && !(r.path === home || r.path.startsWith(home.replace(/\/$/, "") + "/"))) throw new EditError(`${r.shown}: on ${r.loc.label}, files are changed only in its agents' folder (${addressOf(r.loc, home) ?? home}). Nothing was written.`);
@@ -283,7 +296,7 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
       const shut = d.closed?.(), closedLine = () => (shut?.labels.length ? `\nNot open to this chat: ${shut.labels.slice(0, 20).map(quoted).join(", ")}. ${shut.how}` : "");
       const all = locs(), { ok, clashes } = addressable(all);
       // (as mustWrite has it: outside this browser, only a place that keeps history, and only with the person's leave)
-      const can = (l: FileLocation) => !l.writable() ? "read only" : l.kind === "browser" ? "you can change files (not in /Cloud/, which is Cloud's)" : l.caps?.history !== true ? "read only for you (it doesn't keep history of agents' changes yet)" : d.writeHosts?.() ? "you can change files" : "read only for you (the person can allow changes in Model settings)";
+      const can = (l: FileLocation) => !l.writable() ? "read only" : l.kind !== "browser" && l.caps?.history !== true ? "read only for you (it doesn't keep history of agents' changes yet)" : may({ loc: l, path: "/" }) !== "write" ? "read only for you (the person can allow changes)" : l.kind === "browser" ? "you can change files (not in /Cloud/, which is Cloud's)" : "you can change files";
       const at = ok.map(({ loc }) => ({ loc, addr: addressOf(loc, "/") }));
       const rows = at.filter((x) => x.addr !== null).map(({ loc: l, addr }) => `- ${addr} — ${quoted(l.label)}: ${l.status()}, ${can(l)}`);
       // (what the Files section shows but no address reaches, and why: so the agent can tell the person; names quoted)

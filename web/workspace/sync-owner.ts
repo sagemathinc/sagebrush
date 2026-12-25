@@ -31,10 +31,12 @@ import { req } from "./db";
 import { SyncClient, realClock, type ClientOptions, type SyncStatus } from "./sync-client";
 import { confirmedIndex } from "./sync-confirmed";
 import { keptNow, watchKept } from "./sync-kept";
+import { syncOffIf } from "./sync-pins";
 import { accountHash } from "../sync-protocol/protocol";
 import { detectOldSync, OLD_SYNC_REASON, UNREADABLE_REASON, type OldSync } from "./sync-old";
 import { BLOCKED_LINE, resetSyncHere, type SyncBlocked } from "./sync-reset";
 import { e2eStart, CONTENT_SEALED, UNREADABLE as E2E_UNREADABLE, type E2EStart } from "./sync-e2e";
+import { readMyFiles, MY_FILES_REASON } from "./my-files-bind";
 
 /** The owner's options: the client's, and how it decides whether sync runs end to end (sync-e2e.ts; tests give theirs). */
 export type OwnerOptions = ClientOptions & { e2eStart?: () => Promise<E2EStart> };
@@ -67,12 +69,15 @@ export function startSync(w: Workspace, opts: ClientOptions = {}): SyncClient {
 }
 
 /** What the foot shows: the holder's snapshot, or this page's own client's status. */
-export type Snapshot = { state: SyncStatus["state"]; waiting?: number; unsent?: number; unsentMore?: boolean; reason?: string; message?: string; used?: boolean; lastSynced?: number; resumesAt?: number; full?: boolean; limit?: { limit_bytes: number | null; used_bytes: number }; ready?: string[]; stuck?: boolean };
+export type Snapshot = { state: SyncStatus["state"]; waiting?: number; unsent?: number; unsentMore?: boolean; reason?: string; message?: string; used?: boolean; lastSynced?: number; stays?: SyncStatus["stays"]; resumesAt?: number; full?: boolean; limit?: { limit_bytes: number | null; used_bytes: number }; ready?: string[]; stuck?: boolean };
 export type StatusMsg = { t: "status"; ns: string; epoch: number; gen: number; rev: number; snapshot: Snapshot };
 type HolderMsg = { t: "holder"; ns: string; epoch: number; gen: number };
 // (`fresh`: syncReady's token, the holder's client reads the server's log to its end for it: refresh)
 type AskMsg = { t: "status?"; ns: string; epoch: number; fresh?: string };
 export type LifeKind = "on" | "off" | "deleting" | "signout";
+
+/** The status's reason on a site that syncs nobody's files (a self-hosted one: web/cloud/portable/sync-server.ts). */
+export const NOT_HERE = "not_on_this_site";
 
 const owners = new WeakMap<Workspace, SyncOwner>();
 type Life = { ns: string; epoch: number };
@@ -280,7 +285,10 @@ export class SyncOwner {
 
   /** A lifecycle change made here (after its durable write): every tab told, this one reconciled. */
   nudge(kind: LifeKind) {
-    try { this.lifeCh?.postMessage({ kind }); } catch {}
+    // (a page whose owner was never started, or is suspended, has no channel open: one for this message)
+    const ch = this.lifeCh ?? (typeof BroadcastChannel === "function" ? new BroadcastChannel("sagebrush-sync-life:" + this.w.ws.name) : null);
+    try { ch?.postMessage({ kind }); } catch {}
+    if (ch !== this.lifeCh) ch?.close();
     if (kind !== "on") this.limit = null;
     void this.reconcile();
   }
@@ -291,6 +299,8 @@ export class SyncOwner {
   e2eKeys(): NonNullable<ClientOptions["e2e"]>["keys"] | null {
     return this.started?.keys ?? this.opts.e2e?.keys ?? null;
   }
+  /** What makes and opens documents' keys, of the same module as `e2eKeys` (doc-keys.ts DocCek). */
+  docCek() { return this.started?.docCek ?? this.opts.e2e?.docCek; }
   // (the sealing module and key provider of the client started sealed, kept from its start; null for a plain one)
   private started: NonNullable<ClientOptions["e2e"]> | null = null;
   /** (sync 2c-3, DEV's switch: web/workspace/doc-sync-switch.ts) notebooks' contents on this page's connection:
@@ -358,7 +368,7 @@ export class SyncOwner {
       r.onerror = () => ok(undefined);
     }).catch(() => undefined);
     if (!cur?.off) return { state: "off" };
-    return { state: "off", used: true, ...(cur.why === "deleted" ? { reason: "your synced data was deleted" } : {}) };
+    return { state: "off", used: true, ...(cur.why === "deleted" ? { reason: "your synced data was deleted" } : cur.why === "site" ? { reason: NOT_HERE } : {}) };
   }
   /** Whether `l` is still the durable lifecycle (the client's fence). */
   private async holds(l: Life): Promise<boolean> {
@@ -434,6 +444,20 @@ export class SyncOwner {
       this.changed();
       return;
     }
+    // (this browser's files are an account's My files copy (my-files-bind.ts): My files' own sync carries them, so this
+    //  one runs no client here, in any tab, whatever the lease says; one sync owns these files, never two. A record
+    //  that can't be read counts as bound: off, never both)
+    const mine = await readMyFiles(this.w).catch(() => "unreadable" as const);
+    if (mine !== null) {
+      if (this.client) await this.stopClient();
+      this.life = null;
+      this.limit = null;
+      this.holder = null;
+      this.clearRetry();
+      this.own = { state: "off", ...(d ? { used: true } : {}), reason: MY_FILES_REASON };
+      this.changed();
+      return;
+    }
     if (d) {
       const who = await this.sessionIs(d.ns);
       // (couldn't ask: a client that runs stays (it asks itself on each connection); with none, try again later, and
@@ -443,7 +467,11 @@ export class SyncOwner {
         d = null;
       } else {
         this.clearRetry();
-        if (who === "no") d = null;
+        if (who === "no") {
+          // (signed out, or as somebody else: whether the site syncs at all doesn't depend on who asks)
+          void this.endIfNotHere(d);
+          d = null;
+        }
       }
     } else this.clearRetry();
     const same = !!d && !!this.life && d.ns === this.life.ns && d.epoch === this.life.epoch;
@@ -471,7 +499,12 @@ export class SyncOwner {
       this.started = null;
       this.own = { ...(await this.offView()), reason: start.reason };
       this.changed();
-      if (start.retry) this.later();
+      if (start.retry) {
+        this.later();
+        // (the keys can't be read: also what a site that syncs nobody's files answers.  Asked beside the retry, never before
+        // it, so an answer that doesn't come holds up neither the reason nor the next try)
+        void this.endIfNotHere(l);
+      }
       return;
     }
     this.started = start.kind === "sealed" ? start.e2e : null;
@@ -486,6 +519,7 @@ export class SyncOwner {
     this.retryWait = OWNER.retryMs;
     this.unStatus = c.onStatus((s) => {
       this.own = snap(s, this.limit);
+      if (s.state === "off" && s.reason === NOT_HERE) void this.endIfNotHere(l);
       // (the client's progress moves the outbox and the scan watermark: counted again)
       void this.recount();
       if (this.isHolder()) this.publish(false);
@@ -516,6 +550,29 @@ export class SyncOwner {
       return await Promise.race([(decide ?? (() => e2eStart({ hash: l.ns.split(":")[0], get: (p) => f(origin + p, { credentials: "same-origin" }) })))(), late]);
     } finally {
       cancel();
+    }
+  }
+  private asking: Life | null = null;
+  /** Sync turned off in this browser, as "Turn off sync here" does, if the site itself says that it syncs nobody's files:
+   * it did when this browser's sync was turned on.  Else this browser would try for good, and keep the files deleted here
+   * for an upload that can't come.  Its files stay as they are.  Asked signed out too: the answer is about the site.  Only
+   * that answer counts, and only for the lifecycle `l`, whichever account's it is; asked once at a time for it. */
+  private async endIfNotHere(l: Life): Promise<void> {
+    if (this.asking?.ns === l.ns && this.asking.epoch === l.epoch) return;
+    const mine = (this.asking = { ns: l.ns, epoch: l.epoch });
+    const ac = new AbortController();
+    const cancel = (this.opts.clock ?? realClock).after(OWNER.askMs, () => ac.abort());
+    try {
+      const f = this.opts.fetch ?? globalThis.fetch.bind(globalThis);
+      const r = await f((this.opts.origin ?? location.origin) + "/api/sync/v1/status", { credentials: "same-origin", signal: ac.signal });
+      const b = r.status === 200 ? ((await r.json()) as { available?: unknown; reason?: unknown } | null) : null;
+      if (b?.available !== false || b.reason !== NOT_HERE) return;
+      if (await syncOffIf(this.w, { ns: l.ns, off: false, epoch: l.epoch }, "site")) this.nudge("off");
+    } catch {
+      // (no answer: sync stays on here, and is asked about again at a later reconcile)
+    } finally {
+      cancel();
+      if (this.asking === mine) this.asking = null;
     }
   }
   /** Whether the session's account is the namespace's (its hash, the namespace's first part): "unknown" when it
@@ -698,7 +755,7 @@ export class SyncOwner {
   }
 }
 
-const snap = (s: SyncStatus, limit: SyncOwner["limit"]): Snapshot => ({ state: s.state, ...(s.waiting !== undefined ? { waiting: s.waiting } : {}), ...(s.reason ? { reason: s.reason } : {}), ...(s.message ? { message: s.message } : {}), ...(s.lastSynced ? { lastSynced: s.lastSynced } : {}), ...(s.resumesAt ? { resumesAt: s.resumesAt } : {}), ...(s.full ? { full: true } : {}), ...(limit ? { limit } : {}), ...(s.ready?.length ? { ready: s.ready } : {}), ...(s.stuck ? { stuck: true } : {}) });
+const snap = (s: SyncStatus, limit: SyncOwner["limit"]): Snapshot => ({ state: s.state, ...(s.waiting !== undefined ? { waiting: s.waiting } : {}), ...(s.reason ? { reason: s.reason } : {}), ...(s.message ? { message: s.message } : {}), ...(s.lastSynced ? { lastSynced: s.lastSynced } : {}), ...(s.stays ? { stays: s.stays } : {}), ...(s.resumesAt ? { resumesAt: s.resumesAt } : {}), ...(s.full ? { full: true } : {}), ...(limit ? { limit } : {}), ...(s.ready?.length ? { ready: s.ready } : {}), ...(s.stuck ? { stuck: true } : {}) });
 const utf8 = (m: unknown) => new TextEncoder().encode(JSON.stringify(m)).length;
 /** The status message as published: within STATUS_PUB.maxBytes serialized, UTF-8, the whole message measured, its
  * envelope included (the hardening review's TEST-PR130-2-R2).  The snapshot's reason is shortened by code points (never a half

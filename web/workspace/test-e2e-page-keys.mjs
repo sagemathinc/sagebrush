@@ -8,7 +8,8 @@
 //   - the Start intent: single-use, bound once, 10 minutes; the auto-sign conditions, in their order; a pending
 //     enrollment that didn't arrive over the H1 channel is never signed (not-h1), and approve() throws for it;
 //   - token_used: the device THIS page's replay shows as auto-signed for that reservation is removed with a new
-//     epoch; a card-approved one, or another reservation's, is left alone.
+//     epoch; a card-approved one, or another reservation's, is left alone;
+//   - several asking for epochs' keys at once: the current wrapper read once, and a slow older keyring holds up nobody.
 //   CHROME=google-chrome node web/workspace/test-e2e-page-keys.mjs
 import { readdirSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -243,6 +244,30 @@ try {
     ok(o.noRotate === "bad_form" && o.self === "bad_form" && o.unknown === "device_unknown" && o.appended === 0, "removal refused without rotation, of this device itself, and of a device that isn't current; nothing appended", o);
   }
 
+  // ---- without a recent sign-in: nothing removed, the refusal passed on; a token_used report warns that the device is
+  // still there, and goes on once the sign-in is confirmed. A removal whose last step fails says so
+  {
+    const r = await P.ev(`code(async () => {
+      const m = await addMachine(acct, "gpu-old", { reservation: "res-old", instance: null, retire_on: "reservation-retired", approved: "start" });
+      let old = true, down = false; const K0 = K.sameOrigin;
+      const via = async (method, path, ...a) => old && method === "POST" && path.endsWith("/e2e/chain") ? { status: 401, json: { error: "fresh_auth_required" } }
+        : path.endsWith("/e2e/volume-key") ? (down ? { status: 503, json: {} } : { status: 200, json: { volumes: [] } }) : K0(method, path, ...a);
+      const p = new PK.PageKeysImpl(await K.DeviceKeys.load(acct, via), { transport: via }), warned = [];
+      p.onTokenUsed((w) => warned.push({ ...w }));
+      const there = async () => (await pk.devices()).some((d) => d.id === m), out = {};
+      try { await p.removeDevice(m, { rotate: true, reason: "person" }); } catch (e) { out.person = e.code; }
+      out.first = { ...(await p.tokenUsed("res-old")) }; out.there = await there();
+      old = false; down = true;
+      out.second = { ...(await p.tokenUsed("res-old")) }; out.gone = !(await there());
+      out.left = await p.finishRemoval(); down = false; out.then = await p.finishRemoval();
+      return { ...out, m, warned: warned.length, SIGN: PK.TOKEN_USED_SIGN_IN, HIT: PK.TOKEN_USED_TEXT };
+    })`);
+    const o = r.ok ?? {};
+    ok(o.person === "sign_in" && o.there && o.first?.removed === null && o.first?.left === "sign_in" && o.first?.text === o.SIGN, "without a recent sign-in nothing is removed: the person's Remove is told, and a token_used report warns that the device is still there", r);
+    ok(o.gone && o.second?.removed === o.m && o.second?.text === o.HIT && o.second?.left === "failed" && o.warned === 2, "the report taken again removes it; its last step not done is said", r);
+    ok(o.left === "failed" && o.then === null, "finishRemoval: still not finished, then finished", r);
+  }
+
   const PK_TEXT = await P.ev(`({ hit: PK.TOKEN_USED_TEXT, none: PK.TOKEN_USED_NONE })`);
   // ---- token_used: another reservation's, or a card-approved device's, removes nothing; the Start device's is removed
   {
@@ -280,7 +305,7 @@ try {
     ok(J(r.ok) === J(["laptop"]), "removeDevice by the person: the machine goes, with a new epoch", r);
     const c = await chainOf();
     const ops = c.entries.map((e) => JSON.parse(e).body.op);
-    ok(J(ops) === J(["genesis", "add", "add", "remove", "remove"]), "the chain: genesis, two adds, two removals (each its own epoch)", ops);
+    ok(J(ops) === J(["genesis", "add", "add", "add", "remove", "remove", "remove"]), "the chain: genesis, three adds, three removals (each its own epoch)", ops);
   }
 
   // ---- (review round 1) devices() hands out copies: changing a listed key changes nothing this device verifies with;
@@ -317,6 +342,58 @@ try {
       return { raced, removed: w.removed === target, targetGone: view.device(target)?.removed != null, otherGone: view.device(other)?.removed != null, warned: warned.length };
     })`);
     ok(r.ok?.raced && r.ok?.removed && r.ok?.targetGone && r.ok?.otherGone && r.ok?.warned === 1, "a token_used removal that loses its position to another removal rebases and lands: its target removed, the other removal kept, one warning", r);
+  }
+
+  // ---- an older epoch's keys, whose keyring is slow to come, keep nobody waiting; the current wrapper is read and opened once
+  // for all who ask at the same moment; and an epoch begun meanwhile, here or by another device, spoils neither
+  {
+    const r = await P.ev(`code(async () => {
+      const soon = (p) => Promise.race([p.then((x) => !!x), new Promise((r) => setTimeout(r, 4000, "waits"))]);
+      const spare = async () => addMachine(acct, "gpu-s", { reservation: newId(), instance: null, retire_on: null, approved: "card" });
+      const made = (slow) => { const o = { wrappers: 0, held: 0 }; o.gate = new Promise((r) => { o.go = r; }); o.t = async (m, p, b) => {
+        if (p.includes("/wrapper?")) o.wrappers++;
+        const a = await K.sameOrigin(m, p, b);
+        if (p.includes(slow)) { o.held++; await o.gate; }
+        return a;
+      }; return o; };
+      const held = async (o) => { for (let i = 0; !o.held && i < 100; i++) await new Promise((r) => setTimeout(r, 30)); return o.held > 0; };
+      const out = {};
+      // an old epoch's keyring that doesn't come, the current epoch meanwhile, and a removal here
+      const x = await spare(), a = made("/keyring/"), k = await K.DeviceKeys.load(acct, a.t), n = (await k.chain()).currentEpoch;
+      const old = k.epochKeys(n - 1);
+      out.held = await held(a);
+      out.current = await soon(k.epochKeys(n));
+      out.removed = await soon(k.removeDevice(x).then(() => true));
+      out.next = await soon(k.epochKeys(n + 1));
+      a.go();
+      out.old = await soon(old);
+      // five at once: one wrapper read
+      const b = made("nothing"), k2 = await K.DeviceKeys.load(acct, b.t);
+      out.five = (await Promise.all([n + 1, n + 1, n, n + 1, 0].map((e) => k2.epochKeys(e)))).every(Boolean);
+      out.wrappers = b.wrappers;
+      // a wrapper on its way while another object of the account begins the next epoch
+      const y = await spare(), c = made("/wrapper?"), k3 = await K.DeviceKeys.load(acct, c.t);
+      const was = k3.epochKeys(n + 1);
+      out.held3 = await held(c);
+      await (await K.DeviceKeys.load(acct)).removeDevice(y);
+      out.moved = (await k3.chain(true)).currentEpoch === n + 2;
+      c.go();
+      out.was = await soon(was);
+      out.then = await soon(k3.epochKeys(n + 2));
+      // a read that fails is only that one's: the next asks again
+      let fail = true;
+      const k4 = await K.DeviceKeys.load(acct, async (m, p, b) => { if (fail && p.includes("/wrapper?")) { fail = false; return { status: 503, json: {} }; } return K.sameOrigin(m, p, b); });
+      out.failed = await k4.epochKeys(n + 2);
+      out.after = await soon(k4.epochKeys(n + 2));
+      return out;
+    })`);
+    const o = r.ok ?? {};
+    ok(o.held && o.current === true, "an older epoch's keyring that doesn't come: the current epoch's keys are had meanwhile", r);
+    ok(o.removed === true && o.next === true, "and a device can be removed meanwhile", r);
+    ok(o.old === true, "and the older epoch's keys are right once the keyring comes, with a new epoch begun here since", r);
+    ok(o.five && o.wrappers === 1, "five asking at the same moment: all have their keys, from one read of the wrapper", r);
+    ok(o.held3 && o.moved && o.was === true && o.then === true, "a wrapper on its way while another device's removal begins the next epoch: both epochs' keys are had", r);
+    ok(o.failed === null && o.after === true, "a wrapper that couldn't be read: the next who asks has it", r);
   }
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));
