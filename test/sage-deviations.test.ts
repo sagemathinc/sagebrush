@@ -292,6 +292,20 @@ test("characteristic 2, codes, and predicates Sage 10.10 doesn't decide", () => 
   assert.ok(sagebrush.every((l, i) => l !== sage[i]));
 });
 
+test("partial fractions over ZZ add up to the fraction (Sage 10.10's don't beside a square of 2*z - 3)", () => {
+  const src = [
+    "Z.<z> = ZZ[]; R.<x> = QQ[]; A.<u> = AA[]",
+    "for f in (z^3/((z - 1)*(2*z - 3)^2), z^4/((z - 1)*(2*z - 3)^2)):",
+    "    q, p = f.partial_fraction_decomposition(); print(q, q + sum(p) == f)",
+    "print(R(2).content(), inverse_mod(u, 3), power_mod(u, -1, 3), (x - 2).resultant(AA['x'](0)))",
+    "try: inverse_mod(x, [1, 0, 1])",
+    "except TypeError: print('TypeError')",
+  ].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
+  // (Sage 10.10: 1 and z + 3 with the same fractions; an AttributeError, two times a NotImplementedError and a ValueError; 0)
+  assert.equal(out, "0 True\n0 True\n1 0 0 0\nTypeError\n");
+});
+
 test("a complex number with a NaN part is neither below nor above another (Sage 10.10: both)", () => {
   const src = [
     "n = CC(RR('NaN'))",

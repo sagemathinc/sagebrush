@@ -5,7 +5,7 @@ import itertools
 from fractions import Fraction as _F
 
 from _sage_ffmat import (FFMatrix, FFVector, _coerced_eq, _complexified, _cross, _cyclo_meet, _entries, _nf_base, _nf_ring, _over, _rel_base,
-                         _ring_class, _sa, _scalar_parent, _shape, _sr_entry, _vec_base, _vector_pushout)
+                         _ring_class, _sa, _scalar_parent, _shape, _sr_entry, _tower_over, _vec_base, _vector_pushout)
 
 
 def _nf_meet(R, S, a, b):
@@ -31,15 +31,22 @@ def _nf_meet(R, S, a, b):
 def _nf_pushout(R, S):
     """Where two number fields R and S meet, as Sage: the one of two
     cyclotomic fields the other maps into (R when each does); a relative
-    field, for its base field and the cyclotomic fields inside that; None
+    field, for its base fields at any depth and, over an absolute field, the
+    cyclotomic fields inside that; None
     for fields of which neither holds the other, or without an embedding;
     NotImplementedError where one holds the other by their embeddings
     (QuadraticField(5) in CyclotomicField(5)): not modelled."""
     import _sage_nf
     for L, K in ((R, S), (S, R)):
         if _rel_base(L):
-            B = None if _rel_base(K) else L.base_field()
-            if B is None:
+            if _tower_over(L, K):
+                return L
+            if _rel_base(K):
+                if _tower_over(K, L):
+                    return K
+                return None
+            B = L.base_field()
+            if _rel_base(B):
                 return None
             if K is B or K == B or _sage_nf._cyclo_maps(K, B):
                 return L

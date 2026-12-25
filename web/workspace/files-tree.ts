@@ -24,7 +24,7 @@ export type Entry = { name: string; kind: "file" | "dir" | "link"; size: number;
 export type Expected = { id?: string; sha256?: string };
 /** A place the tree shows (one per registered location): its key (`place`, the location's id), its heading, its files,
  *  how it is (`state`, and its line's words), its icon, and whether the person can change files there. */
-export type TreePlace = { place: string; label: string; io: PlaceIO; state: HostState; line: string; icon?: string; writable: boolean; kind?: string; /** false: a whiteboard there is only looked at */ draws?: boolean };
+export type TreePlace = { place: string; label: string; io: PlaceIO; state: HostState; line: string; /** connected, but not answering just now */ slow?: boolean; icon?: string; writable: boolean; kind?: string; /** false: a whiteboard there is only looked at */ draws?: boolean };
 /** A file or folder of a place, as the tree names it: its place's key and its path there. */
 export type TreeAddr = { place: string; path: string };
 /** What the tree's Trash shows of a place's Trash: each entry's name, where it is in the Trash, the folder it was in
@@ -49,6 +49,9 @@ export interface TreeHooks {
   view3d?(a: TreeAddr, kind: "folder" | "notebook"): void;
   /** whether the 3D view opens a place's files (none: every place's) */
   view3dIn?(place: string): boolean;
+  /** a terminal in a folder, for the places whose computer has one (terminalIn) */
+  terminal?(a: TreeAddr): void;
+  terminalIn?(place: string): boolean;
   examples?(): void;
   /** New is near (its menu opened): what it opens with, loaded now */
   warm?(): void;
@@ -108,6 +111,8 @@ export interface PlaceIO {
   place: string;
   label: string;
   live(): boolean;
+  /** asked for by the person: connected now if it isn't; whether it is (locations.ts reach) */
+  reach?(): Promise<boolean>;
   /** whether the person can change files there now (absent: yes) */
   writable?(): boolean;
   list(path: string): Promise<{ entries: Entry[]; truncated?: boolean }>;
@@ -967,7 +972,7 @@ export function createFiles(hooks: TreeHooks) {
       if (placeOf(r.place)?.pl.writable !== false) acts.append(plus, act("🗀", "New folder", () => startNew(plusTarget(r), "folder")), act("⇪", "Upload", () => pickUpload(plusTarget(r))));
       d.append(acts);
       const st = el("div", `ft-status${r.off ? " off" : ""}`, statusOf(r));
-      { const state = placeOf(r.place)?.pl.state; const dot = el("span", `ft-dot ${state === "connected" ? "on" : state === "connecting" ? "wait" : "off"}`); st.prepend(dot); }
+      { const pl = placeOf(r.place)?.pl, state = pl?.state; const dot = el("span", `ft-dot ${state === "connected" ? (pl?.slow ? "wait" : "on") : state === "connecting" ? "wait" : "off"}`); st.prepend(dot); }
       d.append(st);
     }
     // (every folder (a host's, one in Cloud, My files, a subfolder): its own "+", on hover or focus (William, Dec 19:
@@ -1057,7 +1062,11 @@ export function createFiles(hooks: TreeHooks) {
     if (r.kind !== "file" && r.kind !== "link") return;
     const p = placeOf(r.place);
     // (offline, a file that's all on this device still opens)
-    if (!p || !p.io.live() && r.entry?.cached !== "all") return hooks.toast(`${labelOf(r.place)} is offline: its files open when it's back`, { ms: 4000 });
+    if (!p || !p.io.live() && r.entry?.cached !== "all") {
+      // (and it's tried now)
+      if (p) void askAgain(r.place, parentOf(r.path));
+      return hooks.toast(`${labelOf(r.place)} is offline: its files open when it's back`, { ms: 4000 });
+    }
     // (a damaged or missing file: why, said; nothing opened)
     if (r.entry?.error) return hooks.toast(`${r.name}: ${r.entry.error}`, { ms: 5000 });
     const a = addrOf(r);
@@ -1512,6 +1521,7 @@ export function createFiles(hooks: TreeHooks) {
       ...(isFile ? [["Open", () => openFile(r, { pin: true }), "Enter"] as Item, ...(nb3d ? [["View in 3D", () => v3!(addrOf(r), "notebook"), "", false, "", "This notebook as a space in 3D: its cells laid out by what each one reads from another"] as Item] : []), null] : []),
       ...(dir3d ? [["3D view", () => v3!(addrOf(r), "folder"), "", false, "", "This folder's files and notebooks as a space in 3D, to walk or fly through"] as Item, null] : []),
       ...newItems(r),
+      ...((r.kind === "dir" || r.kind === "place") && !!r.path && !r.off && hooks.terminalIn?.(r.place) ? [["Terminal here", () => hooks.terminal!(addrOf(r)), "", false, "", "A shell on that computer, in this folder"] as Item] : []),
       null,
       ...(isItem ? [["Cut", () => setClip(true, sel), `${mod}X`, ro] as Item, ["Copy", () => setClip(false, sel), `${mod}C`] as Item] : []),
       ["Paste", () => void paste(r), `${mod}V`, !clip || ro],
@@ -1527,6 +1537,11 @@ export function createFiles(hooks: TreeHooks) {
         [showHidden ? "Hide hidden files" : "Show hidden files", () => { showHidden = !showHidden; try { localStorage.setItem(HIDDEN, showHidden ? "1" : ""); } catch {} draw(); for (const key of [...lists.keys()]) { const [pl, pa] = key.split("\u0000"); if (pagedOf(key)) void load(pl, pa); } }] as Item,
       ] : []),
     ], "", () => focusRow(r.key));
+  }
+  /** The person asks for a folder of a place that may be out of reach. */
+  async function askAgain(place: string, path: string) {
+    const io = placeOf(place)?.io;
+    return (!io?.reach || await io.reach()) && load(place, path, undefined, true);
   }
   // (the downloads running, by what they're of: asked for again, the same one goes on)
   const downloading = new Set<string>();
@@ -1553,7 +1568,7 @@ export function createFiles(hooks: TreeHooks) {
   }
   /** A folder listed again. */
   async function refreshFolder(r: Row) {
-    if (!(await load(r.place, r.path, undefined, true)) && r.off) hooks.toast(`${labelOf(r.place)} is still offline`, { ms: 3000 });
+    if (!(await askAgain(r.place, r.path)) && r.off) hooks.toast(`${labelOf(r.place)} is still offline`, { ms: 3000 });
   }
   /** A file changed by this page (a restore, its Undo, an agent's edit through the page): its folder listed again, if
    *  it's shown, and the editors showing it told, as for a place's own change */
@@ -1608,8 +1623,12 @@ export function createFiles(hooks: TreeHooks) {
       sc.addEventListener("scroll", onScroll, { passive: true });
       if (typeof ResizeObserver !== "undefined") new ResizeObserver(onScroll).observe(sc);
     }
-    // (this computer's network back: each place that was offline tried)
-    window.addEventListener("online", () => { for (const { place, io } of hooks.places()) if (!io.live()) void load(place, "/", undefined, true); });
+    // (this computer's network back: each place that was offline tried; in the background, once the page is looked at)
+    const online = () => {
+      if (document.visibilityState === "hidden") { document.addEventListener("visibilitychange", online, { once: true }); return; }
+      for (const { place, io } of hooks.places()) if (!io.live()) void load(place, "/", undefined, true);
+    };
+    window.addEventListener("online", online);
     root.addEventListener("pointerdown", (e) => { if (e.button === 0) pressed = true; });
     const released = () => { if (!pressed) return; pressed = false; drawSoon(); };
     for (const t of ["pointerup", "pointercancel", "dragend", "drop", "blur"]) window.addEventListener(t, released, true);
