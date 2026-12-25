@@ -445,6 +445,45 @@ def equal(f, o):
     return None
 
 
+def equal_interval(f, i):
+    """Whether the series f and the real interval i may be equal, as Sage's comparison over the common ring:
+    f is a constant whose interval overlaps i (for a power series: is i, a single number), over an exact ring
+    that maps to the real numbers.
+
+    EXAMPLES::
+
+        sage: R.<t> = LaurentSeriesRing(QQ); R(1) == RIF(1, 2), RIF(1) == R(1), R(3) == RIF(1, 2), 1 + t == RIF(1)
+        (True, True, False, False)
+        sage: 1 + O(t) == RIF(1), LaurentSeriesRing(RR, 't')(1) == RIF(1)
+        (True, False)
+        sage: S = QQ[['t']]; S(1) == RIF(1), S(1) == RIF(1, 2)
+        (True, False)
+    """
+    B = f._R._base
+    if B.characteristic() or not B.is_exact():
+        return False
+    if _s._number_field(B):
+        from _sage_nf import _nf_embedded
+        if not _nf_embedded(B):
+            return False
+    if any(f._v + k and (f._prec is None or f._v + k < f._prec) and not _s._is_zero(c) for k, c in enumerate(f._c)):
+        return False
+    if f._prec is not None and f._prec <= 0:
+        return True
+    c = f._coef(0)
+    if type(c).__name__ in ("Polynomial", "MPolynomial"):
+        if not c.is_constant():
+            return False
+        c = c.constant_coefficient()
+    if type(c).__name__ == "NumberFieldElement" and c._is_rational():
+        c = c._c[0]
+    try:
+        x = i.parent()(c)
+        return not i != x if f._R._laurent else i == x
+    except (TypeError, ValueError):
+        return False  # (a number that is not real)
+
+
 def _equal_polynomial(f, o):
     """f == o for a polynomial o in the series variable and others, which f does not have."""
     T = common_ring(f._R._base, o.parent().base_ring())

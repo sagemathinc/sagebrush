@@ -189,3 +189,13 @@ S = {'Zp': Zp(5)['s'], 'Laurent QQ': LaurentSeriesRing(QQ, 's'), 'Laurent ZZ': L
 for n, A in S.items():
     for B in [QQ['s'], Frac(QQ['s']), QQ] + ([Zp(5)['s'], SR, QQ['s,u'], QQ['v']['s']] if n in ('Laurent QQ', 'Laurent ZZ') else []):
         show(f'{n} and {B}', lambda: (vector(A, [1, 0]) == vector(B, [1, 0]), vector(B, [1, 0]) == vector(A, [1, 0]), vector(A, [1, 2]) == vector(B, [1, 3])))
+# Laurent and power series beside real intervals; Laurent vectors beside intervals and algebraic numbers.
+for B in ZZ, QQ, QuadraticField(2), NumberField(v^3 - 2, 'c'), AA, QQbar, QQ['s'], RR, GF(7):
+    for C in LaurentSeriesRing, PowerSeriesRing:
+        R = C(B, 't'); t = R.gen()
+        for i in RIF(1), RIF(1, 2), RIF(2).sqrt(), RIF(0):
+            show(f'{B} {C.__name__[:5]} {i}', lambda: [(f == i, i == f, f != i, i != f) for f in (R(1), R(0), 1 + t, 1 + O(t))])
+for B in QQ, QuadraticField(2), AA, QQbar:
+    L = LaurentSeriesRing(B, 't')
+    for S in RIF, AA, QQbar, RR, QQ['t'], LaurentSeriesRing(QQ, 't'):
+        show(f'vectors over {L} and {S}', lambda: (vector(L, [1, 2]) == vector(S, [1, 2]), vector(S, [1, 2]) == vector(L, [1, 2]), vector(L, [1, 2]) == vector(S, [1, 3])))

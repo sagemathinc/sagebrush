@@ -904,6 +904,19 @@ def _entries_equal(rows, others):
                for u, v in zip(_entries(rows), _entries(others)))
 
 
+def _without_common_vectors(B, S):
+    """Whether Sage has no vectors over a ring that takes Laurent series over B and elements of S, for the real
+    algebraic numbers beside a ring that needs an extension of the series' coefficients."""
+    sa = _sa()
+    AA = sa.AA
+    if (B is AA) == (S is AA) or type(S).__name__ == "SeriesRing_":
+        return False
+    if S is AA:
+        return B is not sa.QQbar and B.is_exact()
+    C = S.base_ring() if type(S).__name__.startswith("PolynomialRing") else S
+    return C is sa.QQbar or not C.is_exact()
+
+
 def _never_meet(R, S):
     """Whether no ring takes both R and S: 1 would have two characteristics without a common factor there, or a
     prime of the one is invertible in the other.
@@ -1825,7 +1838,7 @@ def _coerced_eq(x, y):
         if kind == "vector" and (getattr(R, "_laurent", False) or getattr(b[1], "_laurent", False)):
             L, S = (R, b[1]) if getattr(R, "_laurent", False) else (b[1], R)
             tower = type(S).__name__ == "_TowerRing"
-            if S is _sa().SR or tower and S.variable_name() == L.variable_name():
+            if S is _sa().SR or tower and S.variable_name() == L.variable_name() or _without_common_vectors(L.base_ring(), S):
                 return False  # (no ring takes both)
             if not tower:
                 return _entries_equal(rows, b[2])

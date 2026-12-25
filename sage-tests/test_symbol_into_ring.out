@@ -1560,3 +1560,99 @@ Laurent ZZ and Univariate Polynomial Ring in s over Univariate Polynomial Ring i
 Laurent GF and Univariate Polynomial Ring in s over Rational Field -> (False, False, False)
 Laurent GF and Fraction Field of Univariate Polynomial Ring in s over Rational Field -> (False, False, False)
 Laurent GF and Rational Field -> (False, False, False)
+Integer Ring Laure 1 -> [(True, True, False, False), (False, False, True, True), (False, False, True, True), (True, True, False, False)]
+Integer Ring Laure 2.? -> [(True, True, False, False), (False, False, True, True), (False, False, True, True), (True, True, False, False)]
+Integer Ring Laure 1.414213562373095? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Integer Ring Laure 0 -> [(False, False, True, True), (True, True, False, False), (False, False, True, True), (False, False, True, True)]
+Integer Ring Power 1 -> [(True, True, False, False), (False, False, True, True), (False, False, True, True), (True, True, False, False)]
+Integer Ring Power 2.? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Integer Ring Power 1.414213562373095? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Integer Ring Power 0 -> [(False, False, True, True), (True, True, False, False), (False, False, True, True), (False, False, True, True)]
+Rational Field Laure 1 -> [(True, True, False, False), (False, False, True, True), (False, False, True, True), (True, True, False, False)]
+Rational Field Laure 2.? -> [(True, True, False, False), (False, False, True, True), (False, False, True, True), (True, True, False, False)]
+Rational Field Laure 1.414213562373095? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Rational Field Laure 0 -> [(False, False, True, True), (True, True, False, False), (False, False, True, True), (False, False, True, True)]
+Rational Field Power 1 -> [(True, True, False, False), (False, False, True, True), (False, False, True, True), (True, True, False, False)]
+Rational Field Power 2.? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Rational Field Power 1.414213562373095? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Rational Field Power 0 -> [(False, False, True, True), (True, True, False, False), (False, False, True, True), (False, False, True, True)]
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? Laure 1 -> [(True, True, False, False), (False, False, True, True), (False, False, True, True), (True, True, False, False)]
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? Laure 2.? -> [(True, True, False, False), (False, False, True, True), (False, False, True, True), (True, True, False, False)]
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? Laure 1.414213562373095? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? Laure 0 -> [(False, False, True, True), (True, True, False, False), (False, False, True, True), (False, False, True, True)]
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? Power 1 -> [(True, True, False, False), (False, False, True, True), (False, False, True, True), (True, True, False, False)]
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? Power 2.? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? Power 1.414213562373095? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? Power 0 -> [(False, False, True, True), (True, True, False, False), (False, False, True, True), (False, False, True, True)]
+Number Field in c with defining polynomial v^3 - 2 Laure 1 -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Number Field in c with defining polynomial v^3 - 2 Laure 2.? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Number Field in c with defining polynomial v^3 - 2 Laure 1.414213562373095? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Number Field in c with defining polynomial v^3 - 2 Laure 0 -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Number Field in c with defining polynomial v^3 - 2 Power 1 -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Number Field in c with defining polynomial v^3 - 2 Power 2.? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Number Field in c with defining polynomial v^3 - 2 Power 1.414213562373095? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Number Field in c with defining polynomial v^3 - 2 Power 0 -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Algebraic Real Field Laure 1 -> [(True, True, False, False), (False, False, True, True), (False, False, True, True), (True, True, False, False)]
+Algebraic Real Field Laure 2.? -> [(True, True, False, False), (False, False, True, True), (False, False, True, True), (True, True, False, False)]
+Algebraic Real Field Laure 1.414213562373095? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Algebraic Real Field Laure 0 -> [(False, False, True, True), (True, True, False, False), (False, False, True, True), (False, False, True, True)]
+Algebraic Real Field Power 1 -> [(True, True, False, False), (False, False, True, True), (False, False, True, True), (True, True, False, False)]
+Algebraic Real Field Power 2.? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Algebraic Real Field Power 1.414213562373095? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Algebraic Real Field Power 0 -> [(False, False, True, True), (True, True, False, False), (False, False, True, True), (False, False, True, True)]
+Algebraic Field Laure 1 -> [(True, True, False, False), (False, False, True, True), (False, False, True, True), (True, True, False, False)]
+Algebraic Field Laure 2.? -> [(True, True, False, False), (False, False, True, True), (False, False, True, True), (True, True, False, False)]
+Algebraic Field Laure 1.414213562373095? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Algebraic Field Laure 0 -> [(False, False, True, True), (True, True, False, False), (False, False, True, True), (False, False, True, True)]
+Algebraic Field Power 1 -> [(True, True, False, False), (False, False, True, True), (False, False, True, True), (True, True, False, False)]
+Algebraic Field Power 2.? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Algebraic Field Power 1.414213562373095? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Algebraic Field Power 0 -> [(False, False, True, True), (True, True, False, False), (False, False, True, True), (False, False, True, True)]
+Univariate Polynomial Ring in s over Rational Field Laure 1 -> [(True, True, False, False), (False, False, True, True), (False, False, True, True), (True, True, False, False)]
+Univariate Polynomial Ring in s over Rational Field Laure 2.? -> [(True, True, False, False), (False, False, True, True), (False, False, True, True), (True, True, False, False)]
+Univariate Polynomial Ring in s over Rational Field Laure 1.414213562373095? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Univariate Polynomial Ring in s over Rational Field Laure 0 -> [(False, False, True, True), (True, True, False, False), (False, False, True, True), (False, False, True, True)]
+Univariate Polynomial Ring in s over Rational Field Power 1 -> [(True, True, False, False), (False, False, True, True), (False, False, True, True), (True, True, False, False)]
+Univariate Polynomial Ring in s over Rational Field Power 2.? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Univariate Polynomial Ring in s over Rational Field Power 1.414213562373095? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Univariate Polynomial Ring in s over Rational Field Power 0 -> [(False, False, True, True), (True, True, False, False), (False, False, True, True), (False, False, True, True)]
+Real Field with 53 bits of precision Laure 1 -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Real Field with 53 bits of precision Laure 2.? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Real Field with 53 bits of precision Laure 1.414213562373095? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Real Field with 53 bits of precision Laure 0 -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Real Field with 53 bits of precision Power 1 -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Real Field with 53 bits of precision Power 2.? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Real Field with 53 bits of precision Power 1.414213562373095? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Real Field with 53 bits of precision Power 0 -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Finite Field of size 7 Laure 1 -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Finite Field of size 7 Laure 2.? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Finite Field of size 7 Laure 1.414213562373095? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Finite Field of size 7 Laure 0 -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Finite Field of size 7 Power 1 -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Finite Field of size 7 Power 2.? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Finite Field of size 7 Power 1.414213562373095? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Finite Field of size 7 Power 0 -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+vectors over Laurent Series Ring in t over Rational Field and Real Interval Field with 53 bits of precision -> (True, True, False)
+vectors over Laurent Series Ring in t over Rational Field and Algebraic Real Field -> (False, False, False)
+vectors over Laurent Series Ring in t over Rational Field and Algebraic Field -> (True, True, False)
+vectors over Laurent Series Ring in t over Rational Field and Real Field with 53 bits of precision -> (True, True, False)
+vectors over Laurent Series Ring in t over Rational Field and Univariate Polynomial Ring in t over Rational Field -> (True, True, False)
+vectors over Laurent Series Ring in t over Rational Field and Laurent Series Ring in t over Rational Field -> (True, True, False)
+vectors over Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? and Real Interval Field with 53 bits of precision -> (True, True, False)
+vectors over Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? and Algebraic Real Field -> (False, False, False)
+vectors over Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? and Algebraic Field -> (True, True, False)
+vectors over Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? and Real Field with 53 bits of precision -> (True, True, False)
+vectors over Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? and Univariate Polynomial Ring in t over Rational Field -> (True, True, False)
+vectors over Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? and Laurent Series Ring in t over Rational Field -> (True, True, False)
+vectors over Laurent Series Ring in t over Algebraic Real Field and Real Interval Field with 53 bits of precision -> (False, False, False)
+vectors over Laurent Series Ring in t over Algebraic Real Field and Algebraic Real Field -> (True, True, False)
+vectors over Laurent Series Ring in t over Algebraic Real Field and Algebraic Field -> (False, False, False)
+vectors over Laurent Series Ring in t over Algebraic Real Field and Real Field with 53 bits of precision -> (False, False, False)
+vectors over Laurent Series Ring in t over Algebraic Real Field and Univariate Polynomial Ring in t over Rational Field -> (True, True, False)
+vectors over Laurent Series Ring in t over Algebraic Real Field and Laurent Series Ring in t over Rational Field -> (True, True, False)
+vectors over Laurent Series Ring in t over Algebraic Field and Real Interval Field with 53 bits of precision -> (True, True, False)
+vectors over Laurent Series Ring in t over Algebraic Field and Algebraic Real Field -> (True, True, False)
+vectors over Laurent Series Ring in t over Algebraic Field and Algebraic Field -> (True, True, False)
+vectors over Laurent Series Ring in t over Algebraic Field and Real Field with 53 bits of precision -> (True, True, False)
+vectors over Laurent Series Ring in t over Algebraic Field and Univariate Polynomial Ring in t over Rational Field -> (True, True, False)
+vectors over Laurent Series Ring in t over Algebraic Field and Laurent Series Ring in t over Rational Field -> (True, True, False)
