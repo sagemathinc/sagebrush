@@ -58,6 +58,8 @@ def member(R, x):
             return not _apart(R, x) and c in R
         if kind == "other" and not _is_a(x, _SERIES):
             return False
+        if type(x).__name__ == "Polynomial_padic":
+            return x.degree() <= 0 and x[0] in R
     try:
         return bool(R(x) == x)
     except (TypeError, ValueError, ArithmeticError):
@@ -276,6 +278,8 @@ def polynomial_member(R, x, B=None):
             return True
         except (TypeError, ValueError, ArithmeticError, NotImplementedError):
             return False
+    if type(x).__name__ == "Polynomial_padic" and x.parent().variable_name() not in _names(R):
+        return False
     if _characteristic(x) == 1 and _ring_characteristic(B) > 1:
         return False  # (the zero ring's 0)
     return x in B

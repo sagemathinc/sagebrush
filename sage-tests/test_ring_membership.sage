@@ -55,3 +55,8 @@ show(lambda:QQ['y'](1/2) in QQ['x'], lambda:QQ['y'](0) in QQ['x'], lambda:ZZ['y'
 for A in (Zp(5, 10), Qp(5, 10), Zp(2, 12)):
     p = A.prime(); W = A.extension(ZZ['t'].gen()^2 - p, names='w'); w = W.gen()
     print(A, [c in W for c in (0, 1, 1/7, 1/p, w, 1 + w, A(3), W(2), 0.5, RR(1), "1", [1])])
+# (and polynomials: only constants, and those in several variables or fractions not at all)
+for A in (Zp(5, 10), Qp(5, 10)):
+    W = A.extension(ZZ['t'].gen()^2 - 5, names='w')
+    P = A['t']; print([c in W for c in (P(1), P(A(1)), P(1/2), P.gen(), P.gen()^2, P.gen()^3 + 1, ZZ['x,y'](1), QQ['x,y'](2), QQ['x,y'](0), QQ['t'].fraction_field()(1), QQ['x'](2), QQ['s']['x'](2))],
+                      [c in A for c in (P(1), P(1/2), P.gen(), P.gen()^2)], [c in GF(5) for c in (P(1), P.gen())], [c in RR for c in (P(1), P.gen())], [P(1) in R for R in (QQ['t'], QQ['x'], QQ['t,x'], QQ['x,y'], ZZ['x'].fraction_field())])

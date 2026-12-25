@@ -541,6 +541,11 @@ class EisensteinExtensionGeneric:
         return el
 
     def __contains__(self, x):
+        # (of a ring of polynomials in several variables or over another such ring only the zero, and of a field of
+        # fractions nothing, as in Sage)
+        if (_parents._is_a(x, _parents._FRACTIONS) or type(x).__name__ == "QuotientRingElement"
+                or _parents._is_a(x, _parents._SEVERAL + _parents._TOWER) and x != 0):
+            return False
         return not _is_real(x) and _member(self, x)
 
 
