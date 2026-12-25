@@ -331,7 +331,8 @@ if (uiNext()) keepEnd();
 if (hooks.start.length) {
   const headerTools = Object.assign(document.createElement("span"), { className: "top-tools" });
   headerTools.style.cssText = "display: inline-flex; align-items: center; gap: 8px";
-  $("#arts-top").before(headerTools);
+  // (the classic page's header has no room to spare for it, nor anything in it)
+  if (uiNext()) $("#arts-top").before(headerTools);
   for (const f of hooks.start) f({ headerTools });
 }
 // (the next UI: a copy button over code blocks; page/chat-polish.ts)
