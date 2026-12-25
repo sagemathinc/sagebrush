@@ -4,7 +4,6 @@
 // tools and verbs.
 //   bun host/test/test-sensors.mjs
 // ci: checks.1 order=74 runner=bun
-import "../../web/own-home.mjs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

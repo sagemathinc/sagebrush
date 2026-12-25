@@ -3,7 +3,6 @@
 // budget, ending (also mid-poll), persistence, and the assembled host's tools and sensor.* verbs.
 //   bun host/test/test-watches.mjs
 // ci: checks.1 order=73 runner=bun
-import "../../web/own-home.mjs";
 import { execFileSync } from "node:child_process";
 import { appendFileSync, chmodSync, copyFileSync, cpSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
