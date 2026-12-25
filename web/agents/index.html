@@ -142,6 +142,7 @@
   .hp-row { display: grid; grid-template-columns: 84px minmax(0, 1fr) 100px; align-items: center; gap: 8px; height: 36px; } .hp-row.hp-state { grid-template-columns: 9px minmax(0, 1fr) 100px; } .hp-row.hp-in { grid-template-columns: minmax(0, 1fr) 100px; }
   .hp-v { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .hp-ver { margin: 6px 0 12px; border-top: 1px solid var(--line); height: 46px; }
   .hp-row .conn { width: 8px; height: 8px; border-radius: 50%; box-sizing: border-box; border: 1px solid var(--muted); } .hp-row .conn.on { border: 0; background: var(--ok); } .hp-row .conn.wait { border: 0; background: #e5b567; }
+  .hp-reach { display: grid; margin: 6px 0 14px; color: var(--muted); line-height: 1.45; } .hp-reach > p { grid-area: 1 / 1; } .hp-reach > p:not(.on) { visibility: hidden; } .hp-reach span { display: block; }
   .hp-act { box-sizing: border-box; width: 100%; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; font: inherit; white-space: nowrap; cursor: pointer; } .hp-act.new { border-color: var(--accent2); color: var(--accent2); font-weight: 600; }
   dialog.host-page-dlg button.off { visibility: hidden; } dialog.host-page-dlg button:disabled { opacity: .5; cursor: default; }
   .hp-details { margin-top: 10px; } .hp-details summary { cursor: pointer; color: var(--muted); height: 22px; } .hp-details dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 8px 0 10px; } .hp-details dt { color: var(--muted); } .hp-details dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; } .hp-details dd.hp-paired { height: 8.9em; overflow-y: auto; outline: none; } .hp-b { display: flex; align-items: baseline; gap: 8px; } .hp-b span { flex: 1; min-width: 0; } .hp-b small { display: block; color: var(--muted); } .hp-b button { flex: none; padding: 0 6px; border: 0; background: none; color: var(--muted); font: inherit; text-decoration: underline; cursor: pointer; } .hp-b button:hover { color: inherit; } .hp-paired-note:empty { display: none; }
@@ -754,6 +755,9 @@
   body.ui-next nav.side #side-agents.open { flex-shrink: 1; }
   body.ui-next nav.side #side-files.open { flex: 1 0 auto; }
   body.ui-next nav.side #side-files .sec-b { contain: size; }
+  /* (Search chats open: the sidebar is its results', all but the account at the foot; closed, it's as it was) */
+  body.ui-next nav.side #side-agents.open:has(.sb-cs:not([hidden])) { flex: 1 1 0; max-height: none; }
+  body.ui-next nav.side #side-agents.open:has(.sb-cs:not([hidden])) #new, body.ui-next nav.side #side-agents.open:has(.sb-cs:not([hidden])) ~ :is(button, .side-split, .side-sec) { display: none; }
   body.ui-next nav.side .side-sec:not(.open) { flex: 0 0 auto; }
   /* (the separators lie over the column to their RIGHT, 2 px over the left one: the column to their left has its
      scrollbar at that edge (William, Dec 20: dragging the chat's scrollbar beside an open pane moved the divider)) */

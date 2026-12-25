@@ -363,7 +363,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       const lost = { ok: false as const, code: "busy" as const, why: "another tab of this browser took this notebook over while the edit waited: nothing changed (try again)" };
       const usable = () => alive && nb === comp && attached && bound && !frozen && guard === "open" && docRef === e.ref && owns(comp);
       const closing = () => (jstore && alive && nb === comp && attached && bound && !frozen && guard === "open" && docRef === e.ref && !owns(comp) ? lost : { ok: false as const, code: "busy" as const, why: "this notebook is closing, or isn't saved here now" });
-      // (tests: a wait held at `stage`, loopback pages only, test-agents-artifacts.mjs)
+      // (tests: a wait held at `stage`, loopback pages only, test-agents-artifacts-agent.mjs)
       const pause = async (stage: string) => {
         const f = (globalThis as any).__sbTestEditPause;
         if (typeof f === "function" && /^(127\.0\.0\.1|localhost)$/.test(location.hostname)) await f(stage);
@@ -792,10 +792,10 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     if (journal) {
       jstore = new (hist.journalClasses({ IdbStore: mod.IdbStore, IdbPatchStore: mod.IdbPatchStore }).JournalStore)(guarded, guardOf(hdb!), ref, undefined, hist);
       controlsOf = hist.pageControls;
-      // (tests, loopback pages only: this pane's journal store, to put it in a hand-over's state, test-agents-artifacts.mjs J10)
+      // (tests, loopback pages only: this pane's journal store, to put it in a hand-over's state, test-agents-artifacts-agent.mjs J10)
       if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) (globalThis as any).__sbTestPaneJournal = () => jstore;
       // (tests, loopback pages only: a close's first step alone (freeze), so the pane holds the writer lock while it can't
-      // save the notebook; test-agents-artifacts.mjs J15, J16)
+      // save the notebook; test-agents-artifacts-agent.mjs J15, J16)
       if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) (globalThis as any).__sbTestPaneFreeze = () => { if (nb) freeze(nb); };
     }
     const inner = jstore ?? new mod.IdbStore(guarded, ref);
@@ -803,7 +803,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     const plain = {
       load: () => inner.load(),
       save: (doc: unknown, o?: unknown) => {
-        // (a test's refusal of a save, as the store answers one: loopback pages only, test-agents-artifacts.mjs)
+        // (a test's refusal of a save, as the store answers one: loopback pages only, test-agents-artifacts-agent.mjs)
         const hook = (globalThis as any).__sbTestStoreSave;
         const refused = typeof hook === "function" && /^(127\.0\.0\.1|localhost)$/.test(location.hostname) ? hook(doc) : null;
         if (typeof refused === "string") return Promise.resolve(refused);

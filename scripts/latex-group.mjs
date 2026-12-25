@@ -166,7 +166,11 @@ export const LATEX_LAZY_CAPS = {
   //  taken again as it's shown (agent-pair.ts, agent-ui.ts). Measured on master bb263dc0 with it: 72,651 / 24,812, + 64)
   // (72,894 / 24,943: Dec 25 2026, a host's pairing link pasted into the agent's field is said as that (agent-ui.ts):
   //  72,830 / 24,879 measured on a fresh build merged with master 36ea7e8b, + 64; was 72,715 / 24,876)
-  AGENT: { label: "the LaTeX agent pairing's chunk", raw: 72894, gzip: 24943 },
+  // (73,092 / 24,991: Dec 25 2026, #24317 (an agent's write is of the very file it was given; agent-pair.ts) with the
+  //  hosts' waves 1 to 3: the chunk built from wave 3 at d8cb7a1f8d7 merged with #24317 at c4fa0730, bun 1.4.4: 73,028 /
+  //  24,927 measured, + 64; master b6bd3c20 72,793 / 24,854, with #24317 alone 72,888 / 24,891, wave 1 and #24317
+  //  72,926 / 24,899; was 72,894 / 24,943)
+  AGENT: { label: "the LaTeX agent pairing's chunk", raw: 73092, gzip: 24991 },
   // (the agent tools' work: web/latex/tools.ts, latex_check's report and latex_render's pictures, on an agent's first call)
   // (16,546 / 6,950: Nov 11 2026: latex_build's own code (build.ts, the
   //  engine driven from a snapshot, and the pages' fit) here, out of the eager group, its shared rules handed in by the
