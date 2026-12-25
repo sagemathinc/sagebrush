@@ -386,7 +386,7 @@ try {
     await new Promise((r) => setTimeout(r, 500));
     await a.run(`window.go = 1; return 1`);
     r = [await going, await drop, await b.run(`return (await load()).recoveryCode().status()`), await a.run(`return (await stores()).pending.length`)];
-    ok(r[0].ok === 1 && r[1].ok === "none" && J(r[2].ok) === J({ has: [], left: ["files"] }) && r[3].ok === 1, "a new code given up in one tab while the other puts it in use: it is in use, and isn't said to be given up; and one begun next is kept", r);
+    ok(r[0].ok === 1 && r[1].ok === "used" && J(r[2].ok) === J({ has: [], left: ["files"] }) && r[3].ok === 1, "a new code given up in one tab while the other puts it in use: that says that it is in use; and one begun next is kept", r);
   }
 
   {
@@ -490,7 +490,7 @@ try {
     const A = acct(3), vid = await volume(A), one = await open(await site(A), vid);
     const code = (await begin(one)).ok;
     // (the second thing, as a fleet's would be: its key, kept by a server of its own)
-    const taker = `window.more = { what: "hosts", idOf: async (s) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(s)))), now: async () => localStorage.hosts ?? "old", take: async (s) => { if (window.down) throw new Error("down"); localStorage.hosts = await more.idOf(s); } }; window.rc = async (t) => (await load(t)).recoveryCode([more]);`;
+    const taker = `window.more = { what: "hosts", idOf: async (s) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(s)))), now: async () => localStorage.hosts ?? "old", take: async (s) => { if (window.down) throw new Error("down"); localStorage.hosts = await more.idOf(s); if (window.deaf) throw new Error("lost"); } }; window.rc = async (t) => (await load(t)).recoveryCode([more]);`;
     await one.run(taker + `return 1`);
     r = await one.run(`return (await rc()).status()`);
     ok(r.ok === null, "no code is being replaced", r);
@@ -531,6 +531,19 @@ try {
     const fifth = (await one.run(`return (await load()).recoveryCode().begin()`)).ok;
     r = await one.run(`window.down = false; const only = (await load()).recoveryCode(), left = await only.finish(${J(fifth)}), s = await (await rc()).status(); await (await rc()).finish(${J(fifth)}); return { left, s, after: await (await rc()).status() }`);
     ok(J(r.ok) === J({ left: ["hosts"], s: { has: ["files"], left: ["hosts"] }, after: null }), "and a newer code made there is still to be given to the rest", r);
+    // (one that wasn't known as the code was made, and fails as it is finished)
+    const again = async () => { await one.reload(); await one.run(taker + `return 1`); }, half2 = { has: ["files"], left: ["hosts"] };
+    const joined = (await one.run(`return (await load()).recoveryCode().begin()`)).ok;
+    r = await one.run(`window.down = true; return (await rc()).finish(${J(joined)})`);
+    await again();
+    const kept1 = await one.run(`return [await (await load()).recoveryCode().status(), await (await rc()).status()]`);
+    const ended = await one.run(`await (await rc()).finish(${J(joined)}); return (await rc()).status()`);
+    ok(r.message === "down" && J(kept1.ok) === J([half2, half2]) && ended.ok === null, "a second thing first known as the code is finished, which fails: it stays said, on a page that knows only the files too, and is finished later", { r, kept1, ended });
+    // (one that a newer code was made without, and whose answer is lost)
+    r = await one.run(`window.down = true; const both = await rc(), first = await both.begin(), f = await code(() => both.finish(first)); const newer = await (await load()).recoveryCode().begin(); window.down = false; window.deaf = true; const g = await code(async () => (await rc()).finish(newer)); return [f.message, g.message]`);
+    await again();
+    const after = await one.run(`return [await (await rc()).status(), (await stores()).pending.length]`);
+    ok(J(r.ok) === J(["down", "lost"]) && J(after.ok) === J([null, 0]), "a newer code made on a page that knows only the files, taken by the second thing, its answer lost: found to be in use, and nothing is left to do", { r, after });
     // (it has everything, though no answer said so)
     const lostAnswer = `via(async (m, p, b) => { if (m === "POST" && p.endsWith("/e2e/chain")) { if (window.hold) window.kept = b; else await K.sameOrigin(m, p, b); window.lost = true; } if (window.lost) throw new Error("lost"); })`;
     const sixth = (await one.run(`return (await load()).recoveryCode().begin()`)).ok;
@@ -553,6 +566,19 @@ try {
     ok(J(r.ok?.gaveUp) === J([{ has: [], left: ["files"] }, "dropped", "none", "none"]), "a new code given up in another tab: finishing it here says that nothing is being replaced, not that it is in use", r);
     ok(J(r.ok?.finished) === J([[], "used", "used", "none", "none"]), "and one that another tab put in use: finishing it here is done, and keeping the old one says that the new one is in use", r);
     ok(J([(await opens(r.ok.code1)).ok, (await opens(r.ok.code2)).ok]) === J([[0, "recovery_failed"], [1, "enough"]]), "as a recovery finds");
+    // (two things, and a code begun for the files only: one tab tries it, or only looks, and another ends it)
+    r = await one.run(`window.down = window.deaf = false; const only = async () => (await load()).recoveryCode(), out = [];
+      { const code1 = await (await only()).begin(), a = await rc(); await a.status(); window.deaf = true; const f = await code(() => a.finish(code1)); window.deaf = false;
+        out.push([f.message, await (await rc()).status(), await a.drop(), await a.finish(code1)]); }
+      { const code1 = await (await only()).begin(), a = await rc(); window.deaf = true; const f = await code(() => a.finish(code1)); window.deaf = false;
+        out.push([f.message, await (await rc()).status(), await a.drop()]); }
+      { const code1 = await (await only()).begin(), b = await rc(); await b.status(); const left = await (await rc()).finish(code1); out.push([left, await b.drop(), await b.finish(code1)]); }
+      { const code1 = await (await only()).begin(), b = await rc(); await b.status(); const left = await (await only()).finish(code1); out.push([left, await b.drop(), await b.finish(code1)]); }
+      { const code1 = await (await only()).begin(), b = await rc(); await b.status(); out.push([await (await only()).drop(), await b.drop(), (await code(() => b.finish(code1))).code]); }
+      return out`);
+    ok(J(r.ok?.slice(0, 2)) === J([["lost", null, "used", []], ["lost", null, "used"]]), "a code tried in one tab, its last answer lost, and found to be in use in another: the first says so too", r);
+    ok(J(r.ok?.[2]) === J([[], "used", []]), "one that a tab only looked at as it was for the files alone, finished for both in another: it says that it is in use", r);
+    ok(J(r.ok?.slice(3)) === J([[[], "used", ["hosts"]], ["dropped", "none", "none"]]), "in use for the files alone: never said to be in use for nothing, and what it doesn't open is said; given up in the other tab: in use for nothing", r);
     // (refused: nothing has it, or will)
     r = await one.run(`const c = (await load(via((m, p) => m === "POST" && p.endsWith("/e2e/chain") ? { status: 401, json: { error: "fresh_auth_required" } } : undefined))).recoveryCode(), f = await code(async () => c.finish(await c.begin())); return [f.code, await c.drop(), await c.drop()]`);
     ok(J(r.ok) === J(["sign_in", "dropped", "none"]), "one that was refused can be given up, once", r);

@@ -2,14 +2,14 @@
 // it (design/jit.md §3.2, §3.5). The compiled code changes only arrays it made, so giving up needs no undoing.
 import { mkfloat } from "../runtime/ops";
 import * as Obj from "../runtime/object";
-import { NDArray, jitSupport } from "../runtime/numpy";
+import { NDArray, empty, jitSupport } from "../runtime/numpy";
 import { type Ty, tyKey } from "./ir";
 import { Refusal, refuse } from "./infer";
 import { emitJs } from "./emit-js";
 import { type Ctx, Deopt, newCtx } from "./rt";
 import type { MatlabDispatcher, MatlabSpec } from "./state";
 import { type Def, lowerMatlab } from "./matlab";
-import { LOGICAL, LOGICALS, MATLAB, NUM, NUMS, name } from "./matlab-ops";
+import { INTS, LOGICAL, LOGICALS, MATLAB, NUM, NUMS, name, trim } from "./matlab-ops";
 
 const { D } = jitSupport();
 
@@ -22,10 +22,17 @@ function typeOf(x: any): Ty | null {
     case "object":
       if (x instanceof Obj.FloatBox) return x.nanBits === undefined ? NUM : null;
       if (x instanceof NDArray && (x as any).$cls === (NDArray.prototype as any).$cls && !x.ro && x.shape.length === 2 && x.isC())
-        return x.dt === D.float64 ? NUMS : x.dt === D.bool ? LOGICALS : null;
+      {
+        if (x.dt === D.float64) return NUMS;
+        if (x.dt === D.bool) return LOGICALS;
+        // (an integer scalar is an array of one element)
+        const int = INT.find((i) => i.dt === x.dt);
+        return int ? (x.shape[0] === 1 && x.shape[1] === 1 ? int.ty : int.array) : null;
+      }
   }
   return null;
 }
+const INT = Object.values(INTS).map((i) => ({ ...i, dt: D[i.cls] }));
 /** What an argument typeOf refuses is, for the report. */
 function argument(x: any): string {
   if (x instanceof Obj.FloatBox) return "a NaN with a payload";
@@ -36,13 +43,18 @@ function argument(x: any): string {
   const cls = ({ float32: "single", float64: "double", complex64: "complex single", complex128: "complex double", bool: "logical" } as Record<string, string>)[x.dt.name] ?? x.dt.name;
   return x.shape.length > 2 ? `an array of ${x.shape.length} dimensions (${cls})` : `a value of class ${cls}`;
 }
-const unbox = (x: any) => (x instanceof Obj.FloatBox ? x.v : x);
+const unbox = (x: any, t: Ty) => (x instanceof Obj.FloatBox ? x.v : t.k === "scalar" && typeof x === "object" ? x.data[x.offset] : x);
 function box(t: Ty, x: any, tag: string): any {
-  if (t.k === "union") return tag === tyKey(LOGICAL) ? x : mkfloat(x);
-  if (t.k === "scalar") return t.rep === "bool" ? x : mkfloat(x);
+  if (t.k === "union") return box(t.members.find((m) => tyKey(m) === tag)!, x, tag);
+  if (t.k === "scalar") {
+    if (!INTS[t.rep]) return t.rep === "bool" ? x : mkfloat(x);
+    const a = empty([1, 1], D[INTS[t.rep].cls]);
+    a.data[0] = x;
+    return a;
+  }
   // (an array of one element is a scalar: lib/_matlab.py's _box)
-  const a = x as NDArray;
-  if (a.shape[0] !== 1 || a.shape[1] !== 1) return a;
+  const a = trim(x as NDArray);
+  if (a.shape[0] !== 1 || a.shape[1] !== 1 || (a.dt !== D.bool && a.dt !== D.float64)) return a;
   return a.dt === D.bool ? a.data[a.offset] !== 0 : mkfloat(a.data[a.offset]);
 }
 
@@ -115,9 +127,10 @@ export function tryMatlab(d: MatlabDispatcher, nargout: number, args: any[]): { 
   // (a signature that keeps giving up costs its interpreter's time again and again: it is left to the interpreter)
   if (!s.code || (s.deopts >= 4 && s.deopts > s.jit)) return undefined;
   const c: Ctx = newCtx();
-  let r: any;
+  let value: any;
   try {
-    r = s.code.run(c, ...args.map(unbox));
+    const r = s.code.run(c, ...args.map((x, k) => unbox(x, types[k]))), t = s.code.fn.ret!;
+    value = t.k === "tuple" ? t.els.map((e, k) => box(e, r[k], "")) : box(t, r, c.rk);
   } catch (e) {
     if (c.intr || Obj.isinstance(e, Obj.T.KeyboardInterrupt)) throw e;
     const why = e instanceof Deopt ? e.why : `exception: ${e instanceof Error ? e.message : Obj.isinstance(e, Obj.T.BaseException) ? Obj.typeName(e) : String(e)}`;
@@ -128,8 +141,7 @@ export function tryMatlab(d: MatlabDispatcher, nargout: number, args: any[]): { 
   }
   s.jit++;
   d.jit++;
-  const t = s.code.fn.ret!;
-  return { value: t.k === "tuple" ? t.els.map((e, k) => box(e, r[k], "")) : box(t, r, c.rk) };
+  return { value };
 }
 
 /** What was compiled and what was not, for the report: argument types, outputs, and the reason of a refusal. */

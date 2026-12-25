@@ -112,8 +112,9 @@ class _TowerRing(_poly.PolynomialRing_):
                     # (as Sage: any other ring's polynomial gives its
                     # coefficients, whatever its variable)
                     k = self._inner.base_ring()
-                    if k.characteristic() == 0 and x.base_ring().characteristic():
-                        return self([_poly.ZZ(c) for c in x.list()])
+                    if k.characteristic() == 0 and x.base_ring().characteristic() and type(k).__name__ not in _multi._ALGEBRAIC:
+                        # (an element of GF(49) in the prime field by its residue)
+                        return self([_poly.ZZ(c._c[0] if type(c).__name__ == "FiniteFieldElement" and not any(c._c[1:]) else c) for c in x.list()])
                     return self([c if hasattr(c, "variable_name") else k(c) for c in x.list()])
         return _TowerPolynomial(self, [B(x)])
 

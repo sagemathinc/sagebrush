@@ -3,8 +3,7 @@
 //   bun host/build.ts [--version 0.1.N] [--out DIR] [--targets linux-x64,...|native] [--keys ACTIVE,RECOVERY]
 // Each is written as DIR/sagebrush-host-<platform>; --version stamps release/version.ts (without it: 0.1.0-dev, older than
 // every release). The default targets are the four a release publishes; a test builds only this computer's. No channel is
-// built in: which one a host follows is its install's (release/key.ts). (--channel, which the release workflow still gives, is
-// for its manifest, and changes nothing here.)
+// built in: a release tried in dev goes to stable as it is, the same files (release/promote.mjs).
 // The keys the host trusts (release/key.ts): without --keys, the production keys, and the build refuses while they're
 // unset, or if one is the prototype's key (a released host must never trust it). --keys (a test's or a developer's
 // own keys) is never used by the release workflow.
@@ -71,6 +70,7 @@ export function buildHost(o: { version?: string; out: string; targets: string[];
 if (import.meta.main) {
   const argv = process.argv.slice(2);
   const arg = (k: string) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined; };
+  if (argv.some((a) => /^--channel(=|$)/.test(a))) throw new Error("--channel: a build is for every channel; the manifest names one (release/manifest.ts, release/promote.mjs)");
   const native = `${process.platform === "win32" ? "windows" : process.platform}-${process.arch}`;
   const targets = (arg("--targets") ?? RELEASE_TARGETS.join(",")).split(",").map((t) => (t === "native" ? native : t));
   const k = arg("--keys")?.split(",");

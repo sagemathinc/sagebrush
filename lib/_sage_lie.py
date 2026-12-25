@@ -2629,6 +2629,14 @@ class _ReflFamily(Family):
         return "Finite family {" + ", ".join("%r: %r" % (a, self._d[a]) for a in sk) + ", ...}"
 
 
+def _whole_power(k):
+    """The exponent k as an int; TypeError for None, a string and any other value that isn't an integer."""
+    if isinstance(k, str):
+        raise TypeError("exponent must be an integer")
+    from _sage_ff import _exponent
+    return _exponent(k)
+
+
 class WeylGroupElement:
     """An element of a Weyl group (a matrix).
 
@@ -2703,7 +2711,7 @@ class WeylGroupElement:
         return NotImplemented
 
     def __pow__(self, k):
-        k = int(k)
+        k = _whole_power(k)
         r = self._W._one
         b = self if k >= 0 else self.inverse()
         for _ in range(abs(k)):
@@ -3905,7 +3913,7 @@ class WeylCharacterRingElement:
         return NotImplemented
 
     def __pow__(self, n):
-        n = int(n)
+        n = _whole_power(n)
         r = self._P.one()
         for _ in range(n):
             r = r * self
@@ -4384,7 +4392,7 @@ class WeightRingElement:
 
     def __pow__(self, n):
         r = self._P.one()
-        for _ in range(int(n)):
+        for _ in range(_whole_power(n)):
             r = r * self
         return r
 

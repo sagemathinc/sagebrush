@@ -540,7 +540,7 @@ The relay limits how many connections one address may open a minute (120, of whi
 - **If the proxy connects from another address** (another machine, or a container network), set `trusted_proxy` to that address and restart. Otherwise everyone counts as one address and shares one limit, so one busy person can keep everybody else out. The server logs a warning at start if the site is HTTPS with no `trusted_proxy`, and once if `X-Forwarded-For` arrives from any other address.
 - The proxy must pass WebSockets through at `/relay/`. Caddy does.
 
-Connections that haven't yet said who they are are also few: at most 64 in all and 32 from one address. Past that the oldest is closed for the new one, so strangers who hold connections open don't keep others out this way. Browsers signed in here are counted apart, by account.
+Connections that haven't yet said who they are are also few: at most 64 in all and 32 from one address (an IPv6 address counts by its /64). Past that the oldest is closed for the new one, so strangers who hold connections open don't keep others out this way. Browsers signed in here are counted apart, by account.
 
 ### What the relay can and can't see
 

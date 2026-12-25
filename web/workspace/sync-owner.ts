@@ -299,6 +299,8 @@ export class SyncOwner {
   e2eKeys(): NonNullable<ClientOptions["e2e"]>["keys"] | null {
     return this.started?.keys ?? this.opts.e2e?.keys ?? null;
   }
+  /** What makes and opens documents' keys, of the same module as `e2eKeys` (doc-keys.ts DocCek). */
+  docCek() { return this.started?.docCek ?? this.opts.e2e?.docCek; }
   // (the sealing module and key provider of the client started sealed, kept from its start; null for a plain one)
   private started: NonNullable<ClientOptions["e2e"]> | null = null;
   /** (sync 2c-3, DEV's switch: web/workspace/doc-sync-switch.ts) notebooks' contents on this page's connection:
