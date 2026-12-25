@@ -40,10 +40,11 @@ export const HOSTS_KEY = "sb-hosts-v1";
 /** The device key's IndexedDB database (device-key.ts). */
 export const DEVICE_DB = "sagebrush-host-device-v1";
 /** What this browser kept of the hosts' chats to show them at once (chat-cache.ts): copies of them, in IndexedDB, and
- *  the Agents page's lists, pins and last choices (agents/page/host-agents.ts), the new chat not written in yet in
- *  sessionStorage. The chats themselves are on the hosts. */
+ *  the Agents page's lists, pins and last choices (agents/page/host-agents.ts), and the new chats not made on their hosts
+ *  yet: the tab's own in sessionStorage (HOST_DRAFT), and every tab's here (HOST_NEW), each with the page that has it, so
+ *  one with words in it is still there once its tab is closed. The chats themselves are on the hosts. */
 export const HOST_CHATS_DB = "sagebrush-host-chats-v1";
-export const HOST_CHAT_LISTS = "sb-host-chat-lists-v1", HOST_CHAT_PINS = "sb-host-chat-pins-v1", HOST_CHAT_CHOICE = "sb-host-chat-choice-v1", HOST_DRAFT = "sb-host-draft-v1";
+export const HOST_CHAT_LISTS = "sb-host-chat-lists-v1", HOST_CHAT_PINS = "sb-host-chat-pins-v1", HOST_CHAT_CHOICE = "sb-host-chat-choice-v1", HOST_DRAFT = "sb-host-draft-v1", HOST_NEW = "sb-host-new-v1";
 /** The messages to the hosts' chats that got no answer before their page went, with their ids (host-agents.ts). */
 export const HOST_SENT = "sb-host-sent-v1";
 /** What's written for the agents' questions there and not sent, by chat and question ("<chat>/<question>";
@@ -52,6 +53,9 @@ export const HOST_ANSWERS = "sb-host-answers-v1";
 /** What's written for the computers' message boards and not posted, in the tab's storage, by computer and thread
  *  ("<host>/<thread>"; agents/board/view.ts). */
 export const BOARD_DRAFTS = "sb-host-board-drafts-v1";
+/** The terminals of this tab's own on the computers, in the tab's storage: a list of {host, id, name, what}
+ *  (agents/page/host-term.ts). */
+export const HOST_TERMS = "sb-host-terms-v1";
 /** What's typed for the computers' notes and not saved, in the tab's storage: "<host>/<note>", or "new <host>" for a new
  *  one (agents/memory/view.ts). */
 export const NOTE_DRAFTS = "sb-host-note-drafts-v1";
@@ -60,6 +64,9 @@ export const NOTE_DRAFTS = "sb-host-note-drafts-v1";
  *  they outlast another one's signing in, and go at a sign-out. Also what's typed in a chat, of a host or of this
  *  browser (`of` ""), whose draft another tab wrote meanwhile: beside it, until that page is closed. */
 export const HOST_EARLY = "sb-host-early-v1";
+/** What each host's own window last showed (agents/page/host-facts.ts), by host: the browsers it's paired with, its
+ *  version. */
+export const HOST_FACTS = "sb-host-facts-v1";
 /** Which kernel on a host each of its notebooks had here (agents/page/host-kernel.ts), by the place and the path. */
 export const HOST_KERNELS = "sb-host-kernels-v1";
 /** The Agents page's own records, in which some of it is of the hosts: the drafts by chat (agents/page/drafts.ts), Home's
@@ -98,9 +105,12 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
     for (const [h, l] of Object.entries(v)) if ((host === undefined || h === host) && Array.isArray(l)) for (const c of l) if (typeof c?.id === "string") ids.add(c.id);
     return without(v, (h) => host === undefined || h === host);
   });
-  edit(HOST_CHAT_CHOICE, (v) => without(v, (h) => host === undefined || h === host));
-  edit(HOST_DRAFT, (v) => { const l = Array.isArray(v) ? v : []; for (const d of l) if (d?.host === host && typeof d?.id === "string") ids.add(d.id); return host === undefined ? [] : l.filter((d) => d?.host !== host); }, () => sessionStorage);
+  for (const k of [HOST_CHAT_CHOICE, HOST_FACTS]) edit(k, (v) => without(v, (h) => host === undefined || h === host));
+  const fresh = (v: any) => { const l = Array.isArray(v) ? v : []; for (const d of l) if (d?.host === host && typeof d?.id === "string") ids.add(d.id); return host === undefined ? [] : l.filter((d) => d?.host !== host); };
+  edit(HOST_DRAFT, fresh, () => sessionStorage);
+  edit(HOST_NEW, fresh);
   edit(BOARD_DRAFTS, (v) => { const its = v["new/host"] === host; return without(v, (k) => host === undefined || k.split("/")[0] === host || (its && k.startsWith("new/")) || (k === "last/host" && v[k] === host)); }, () => sessionStorage);
+  edit(HOST_TERMS, (v) => (Array.isArray(v) && host !== undefined ? v.filter((x) => x?.host !== host) : []), () => sessionStorage);
   edit(NOTE_DRAFTS, (v) => without(v, (k) => host === undefined || k === `new ${host}` || k.startsWith(`${host}/`)), () => sessionStorage);
   edit(HOST_CHAT_PINS, (v) => without(v, (id) => host === undefined || ids.has(id) || chat(id)));
   // (at a sign-out, by what the id is: one deleted on its host from elsewhere is in no list any more)
@@ -276,8 +286,8 @@ function forgetNow(id?: string) {
   // (the records first, so whatever shows the hosts, told by dropLinks, finds none)
   try { localStorage.removeItem(HOSTS_KEY); } catch {}
   forgetKept();
-  for (const k of [HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_CHAT_CHOICE, HOST_SENT, HOST_ANSWERS]) { try { localStorage.removeItem(k); } catch {} }
-  try { sessionStorage.removeItem(HOST_DRAFT); sessionStorage.removeItem(BOARD_DRAFTS); sessionStorage.removeItem(NOTE_DRAFTS); } catch {}
+  for (const k of [HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_CHAT_CHOICE, HOST_NEW, HOST_SENT, HOST_ANSWERS]) { try { localStorage.removeItem(k); } catch {} }
+  try { sessionStorage.removeItem(HOST_DRAFT); sessionStorage.removeItem(BOARD_DRAFTS); sessionStorage.removeItem(HOST_TERMS); sessionStorage.removeItem(NOTE_DRAFTS); } catch {}
   if (out) {
     try { localStorage.removeItem(OWNER_KEY); } catch {}
     // (this browser's own chats' words in it stay, as their drafts do; those for a chat that wasn't made yet, a host's

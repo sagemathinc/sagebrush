@@ -278,6 +278,12 @@ export const shownHost = () => hosts.get(hostKey(paneOf().id, openArtifact ?? ""
 /** Leave the thread shown (another thread, New chat): a running cell is stopped only if the person says so. Resolves
  * to whether it may be left, still the same thread then (ART-C6). */
 export async function mayLeaveThread(): Promise<boolean> {
+  leaving++;
+  try { return await mayLeave(); } finally { leaving--; }
+}
+/** Not 0: the thread is being left, or the person asked whether it may be: where that goes isn't known yet. */
+export let leaving = 0;
+async function mayLeave(): Promise<boolean> {
   // (the next UI: Home shown is left first, its files saved, as a chat's are: page/home.ts)
   if (!(await leaveFiles())) return false;
   const from = current().id;
