@@ -61,6 +61,15 @@ export function load(chat: string, src: string): Promise<boolean> {
   return p;
 }
 
+/** The path that `src`, an address in the file at `path`, names in the same place; null: it isn't one of that place's. */
+export function besideFile(path: string, src: string): string | null {
+  if (/^[a-z][a-z0-9+.-]*:|^\/\//i.test(src)) return null;
+  let p = src.split(/[?#]/)[0];
+  try { p = decodeURIComponent(p); } catch {}
+  const at = p.startsWith("/") ? [] : path.split("/").slice(1, -1);
+  for (const n of p.split("/")) if (n === "..") { if (!at.length) return null; at.pop(); } else if (n && n !== ".") at.push(n);
+  return p ? `/${at.join("/")}` : null;
+}
 // ---- a Markdown file's own pictures, those that are files beside it ("plots/a.png") or anywhere else in its place
 let docs = 0;
 /** `get`: one that's at hand; one that isn't is read from `loc`, and `ready` told once it's there. `end`: all let go. */
@@ -68,12 +77,8 @@ export function picturesOf(loc: FileLocation | undefined, path: string, ready: (
   const id = `file ${++docs}\n`, asked = new Set<string>();
   let over = false, frame = 0;
   const where = (src: string): string | null => {
-    if (/^[a-z][a-z0-9+.-]*:|^\/\//i.test(src)) return null;
-    let p = src.split(/[?#]/)[0];
-    try { p = decodeURIComponent(p); } catch {}
-    const at = p.startsWith("/") ? [] : path.split("/").slice(1, -1);
-    for (const n of p.split("/")) if (n === "..") { if (!at.length) return null; at.pop(); } else if (n && n !== ".") at.push(n);
-    return IMAGE_NAME.test(p) ? `/${at.join("/")}` : null;
+    const p = besideFile(path, src);
+    return p && IMAGE_NAME.test(p) ? p : null;
   };
   return {
     get(src: string): Shown | null {

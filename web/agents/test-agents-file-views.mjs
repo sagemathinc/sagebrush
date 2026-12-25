@@ -446,6 +446,18 @@ try {
   await until(`(${file}).then((t) => /My/.test(t))`, 5000).catch(() => {});
   ok("FV-md-browser", own.read && /Edit/.test(own.edit ?? "") && (await ev(file)) === "# My Own\n\nWords.\n", "This browser's Markdown file: read, ✎ Edit, and written in, as any other place's", { own, file: await ev(file) });
 
+  // (its links: one to a file beside it opens that file, one to a heading goes there; the page itself stays)
+  await ev(`(async () => { const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser"), t = (s) => new TextEncoder().encode(s); await l.createByPerson("/Links.md", t("# Links\\n\\n[mine](Own.md) and [down](#far-down) and [gone](Gone.md)\\n\\n" + "Words.\\n\\n".repeat(80) + "## Far, down\\n\\nEnd.\\n")); return true; })()`);
+  await until(`!!${row("Links.md", "browser")}`, 10000); await press(row("Links.md", "browser"));
+  const name = `${shown}?.querySelector('.place-name')?.textContent`, linkTo = (t) => press(`[...${shown}.querySelectorAll('.place-view a')].find((a) => a.textContent === ${JSON.stringify(t)})`);
+  await until(`${name} === "Links.md" && !!${shown}.querySelector('.place-view a')`, 5000); await ev(`(window.__same = 1, true)`);
+  await linkTo("down"); await sleep(150);
+  ok("FV-md-link-heading", await ev(`(() => { const h = ${shown}.querySelector('.place-view h2').getBoundingClientRect(), b = ${shown}.querySelector('.file-body').getBoundingClientRect(); return !location.hash && h.top >= b.top - 1 && h.top < b.bottom; })()`), "a link to a heading of the file: there");
+  await linkTo("gone"); await sleep(300);
+  ok("FV-md-link-gone", await ev(`${name} === "Links.md" && /isn't there/.test(document.querySelector("#toast:not([hidden])")?.textContent ?? "")`), "…to a file that isn't there: said", await ev(`document.querySelector("#toast")?.textContent`));
+  await linkTo("mine");
+  ok("FV-md-link", (await until(`${name} === "Own.md"`, 5000).catch(() => false)) && await ev(`window.__same === 1`), "…to a file beside it: that file, in the same page", await ev(name));
+
   // (a file's head at a phone's width: one line, its buttons at the right whatever it is, all in sight)
   await size(390, 800); await sleep(200);
   for (const n of ["words.md", "notes.ipynb", "code.py"]) {

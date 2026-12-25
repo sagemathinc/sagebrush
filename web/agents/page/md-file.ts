@@ -4,6 +4,11 @@
 // what wasn't edited stays as it was in it.
 import { BlockEditor } from "../../board/blocks";
 import { headOf, placesIn, tailOf } from "../../workspace/text-place";
+import { addressOf } from "../../workspace/address";
+import type { FileLocation } from "../../workspace/locations";
+import { openAddress } from "./addresses";
+import { toast } from "./dom";
+import { besideFile } from "./pictures";
 import { md, typeset } from "./render";
 import { uiNext } from "./ui-flag";
 
@@ -63,6 +68,21 @@ export function mdFile(text: string, o: { label: string; scroller: HTMLElement; 
     refresh() {},
     destroy() {},
   };
+}
+/** The links in a Markdown file, shown in `box`: one to a file beside it opens that file, as the Files tree does, and one to
+ *  a heading goes there; never this page itself. As it's written in, with Ctrl or Command, as the editor's links. */
+export function fileLinks(box: HTMLElement, loc: () => FileLocation | undefined, path: string) {
+  box.addEventListener("click", (e) => {
+    const a = (e.target as Element).closest?.("a[href]"), href = a?.getAttribute("href") ?? "", l = loc();
+    if (!a || (a.closest(".me, .mb-edit") && !e.ctrlKey && !e.metaKey)) return;
+    const hash = /^#(.*)/.exec(href)?.[1], to = hash === undefined ? besideFile(path, href) : null;
+    if (hash === undefined && to === null) return;
+    e.preventDefault(); e.stopPropagation();
+    const slug = (s: string) => s.trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").replace(/\s/g, "-");
+    if (hash !== undefined) { let h = hash; try { h = decodeURIComponent(hash); } catch {} [...box.querySelectorAll("h1, h2, h3, h4, h5, h6")].find((x) => slug(x.textContent ?? "") === h.toLowerCase())?.scrollIntoView({ block: "start" }); return; }
+    const at = l && addressOf(l, to!);
+    if (at) void openAddress(at); else toast(`Can't open ${to}`, 4000);
+  }, true);
 }
 /** `el` in `box`, which scrolls it, in place of what was there (`was`: its editor, which is let go); `f`: the editor it is
  *  of, written in if `focus`: what is read stays where it is. */

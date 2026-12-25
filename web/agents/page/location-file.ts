@@ -26,7 +26,7 @@ import { hooks } from "./hooks";
 import { closeTab, type Host, hostKey, kernelChanged, ranOrStopped, saveDownload, renderBar, shownHost, leavingThread } from "./pane";
 import { md, typeset } from "./render";
 import { picturesOf } from "./pictures";
-import { inPlace, mdButtons, mdComing, mdFile, type MdFile } from "./md-file";
+import { fileLinks, inPlace, mdButtons, mdComing, mdFile, type MdFile } from "./md-file";
 import { save, session, state } from "./session";
 import { FILES, paneOf, saveHome } from "./home";
 import { kindOf } from "../../workspace/paths";
@@ -443,7 +443,7 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
   ro.observe(ta);
   // (Markdown: its editor, and the button for its menu; fetched while the file is read)
   let ed: MdFile | null = null;
-  if (isMd) void mdComing();
+  if (isMd) { void mdComing(); fileLinks(box, () => following(loc), path); }
   const format = mdButtons(toggle, () => ed);
   const pictures = picturesOf(loc, path, () => { if (ed) ed.refresh(); else if (isMd && !shownAsIs && !large) drawView(doc.text()); });
   const drawView = (t: string) => {

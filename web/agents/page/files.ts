@@ -10,7 +10,7 @@ import { guardGestures, type Guard } from "../notebook-artifact";
 import { toast } from "./dom";
 import { md, typeset } from "./render";
 import { picturesOf } from "./pictures";
-import { inPlace, mdButtons, mdComing, mdFile, type MdFile } from "./md-file";
+import { fileLinks, inPlace, mdButtons, mdComing, mdFile, type MdFile } from "./md-file";
 import { hosts, openArtifact, workspace } from "./state";
 import { FILES, paneOf, saveHome } from "./home";
 import { hostKey, renderArtifacts, type Host } from "./pane";
@@ -179,6 +179,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
         const view = document.createElement("div"), read = () => { view.innerHTML = md(text, pictures.get); typeset(view); };
         const pictures = picturesOf(locations().find((l) => l.id === "browser"), path, () => { if (ed) ed.refresh(); else read(); });
         view.className = "doc board-text place-view";
+        fileLinks(box, () => locations().find((l) => l.id === "browser"), path);
         const show = (focus = false) => {
           const wait = mode === "edit" ? mdComing() : null;
           const was = ed;
