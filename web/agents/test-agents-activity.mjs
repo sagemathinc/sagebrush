@@ -203,7 +203,7 @@ try {
   await shot("chat-list");
   await press(`spec ${ID}/${ping}`);
   await press(`suspend ${ID}/${ping}`);
-  ok("A-suspend", await said(/Paused until you resume it/) && (await verb(c1, "sensor.list")).items.find((i) => i.id === ping).state === "paused: by the person" && await has(D + ".act-more", /State\s+paused: by the person/), "one of them paused, alone", await text(D + ".act-more"));
+  ok("A-suspend", await said(/Paused until you resume it/) && (await verb(c1, "sensor.list")).items.find((i) => i.id === ping).state === "paused: by the person" && await has(D + ".act-more", /State\s+paused by you/), "one of them paused, alone", await text(D + ".act-more"));
   await press(`resume ${ID}/${ping}`);
   ok("A-on-again", await said(/It runs again/) && (await verb(c1, "sensor.list")).items.find((i) => i.id === ping).state === "active", "and on again");
   gone.add("sensor.suspend"); await press(`suspend ${ID}/${ping}`);
@@ -303,8 +303,9 @@ try {
   after["sensor.pending"] = (a) => ({ ...a, result: { proposals: a.result.proposals.map((x) => ({ ...x, slot })) } });
   const near = await propose(docs, { kind: "prompt", title: "Soon", prompt: "Look.", schedule: soon });
   await press(`read ${ID}/${near}`); await has(D + "[data-runs]", /next/);
+  const clock = (at) => new Date(at).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   const want = nextAllowed({ kind: "prompt", schedule: soon }, slot, slot), plain = (s) => s.replace(/\s+/g, " ");
-  ok("A-runs-slot", want - slot > 80_000_000 && plain((await text(D + "[data-runs]")).split("; next ")[1] ?? "").startsWith(plain(when(want))), "a new version's next run is said by the computer's rule: not within 5 minutes of the last one", [await text(D + "[data-runs]"), when(want)]);
+  ok("A-runs-slot", want - slot > 80_000_000 && plain((await text(D + "[data-runs]")).split("; next ")[1] ?? "").startsWith(plain(clock(want))), "a new version's next run is said by the computer's rule: not within 5 minutes of the last one", [await text(D + "[data-runs]"), clock(want)]);
   delete after["sensor.pending"];
   await press("no"); await said(/Declined/); await until(`!document.querySelector('dialog.win [data-proposal="${near}"]')`);
   const often = await propose(docs, { kind: "script", title: "a".repeat(100), purpose: "", language: "sh", script: "exit 1", schedule: { kind: "interval", minutes: 1 } });
