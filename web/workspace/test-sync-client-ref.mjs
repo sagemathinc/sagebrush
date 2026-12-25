@@ -1630,7 +1630,7 @@ try {
     // (e2e PR 5c: the sealing module and an epoch's keys, a bundle of their own that only the sealed cases load, so the
     // workspace's bundle carries none of it, as a page without end-to-end encryption doesn't)
     const kitEntry = join(site, "sealkit-entry.ts");
-    writeFileSync(kitEntry, `export * from ${J(join(here, "sync-seal.ts"))};\nexport { deriveEpochKeys } from ${J(join(here, "e2e", "keys.ts"))};\nexport { openIndexOp } from ${J(join(here, "e2e", "index-op.ts"))};\nexport { mintDocCek } from ${J(join(here, "e2e", "doc-cek.ts"))};\n`);
+    writeFileSync(kitEntry, `export * from ${J(join(here, "sync-seal.ts"))};\nexport { deriveEpochKeys } from ${J(join(here, "e2e", "keys.ts"))};\nexport { openIndexOp, signIndexOp } from ${J(join(here, "e2e", "index-op.ts"))};\nexport { mintDocCek } from ${J(join(here, "e2e", "doc-cek.ts"))};\n`);
     const kb = await bounded(Bun.build({ entrypoints: [kitEntry], outdir: site, naming: "sealkit.js", target: "browser", format: "esm" }), "the sealed cases' kit", 120_000);
     if (!kb.success) throw new Error("the sealed cases' kit: " + kb.logs.map(String).join("\n"));
     copyFileSync(join(here, "sync-client-cases.js"), join(site, "cases.js"));

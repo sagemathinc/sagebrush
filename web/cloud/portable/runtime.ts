@@ -22,10 +22,10 @@
 
 import { Database } from "bun:sqlite";
 import { createHash, randomBytes } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { PortableActor, type ActorOptions, type PortableState, type RuntimeHooks } from "./actor";
-import { gate, openDatabase } from "./disk-gate";
+import { emptyLog, fsyncPath, gate, openDatabase } from "./disk-gate";
 
 export interface ClassDef {
   /** Construct the server class for one object, given its state (and its object, for gated bindings). */
@@ -48,6 +48,7 @@ export interface RuntimeOptions {
   countWrites?: boolean;
 }
 
+const digest = (name: string) => createHash("sha256").update(name).digest("hex");
 const MAX_TIMER_MS = 3_600_000;
 /** The index couldn't be read: looked at again after this long */
 const INDEX_RETRY_MS = 5000;
@@ -78,7 +79,7 @@ export class PortableRuntime {
 
   /** Where an object's database lives: by class and a digest of its name. */
   file(cls: string, name: string): string {
-    return join(this.opts.dataDir, "objects", cls, createHash("sha256").update(name).digest("hex") + ".sqlite");
+    return join(this.opts.dataDir, "objects", cls, digest(name) + ".sqlite");
   }
 
   /** The object, opened (once) on first use. */
@@ -289,6 +290,38 @@ export class PortableRuntime {
   /** A Durable Object namespace binding for class `cls`; `caller`: the object whose code will use it. */
   namespace(cls: string, caller?: OutboundGate): PortableNamespace {
     return new PortableNamespace(this, cls, caller);
+  }
+
+  /**
+   * Every object's log emptied (disk-gate.ts emptyLog), also one's that a server killed before left and nothing has opened
+   * since: how many aren't, now.  A refused object's files are left as they are, for the operator, and not counted.
+   */
+  emptyLogs(): number {
+    const open = new Map([...this.opened].filter((a) => a.file).map((a) => [a.file!, a])), root = join(this.opts.dataDir, "objects");
+    const refused = new Set(readdirSync(this.opts.stateDir).filter((f) => /^refused-[0-9a-f]+\.json$/.test(f)).map((f) => digest(Buffer.from(f.slice(8, -5), "hex").toString())));
+    let left = 0;
+    for (const cls of existsSync(root) ? readdirSync(root) : []) for (const f of readdirSync(join(root, cls))) {
+      if (!f.endsWith(".sqlite-wal") || statSync(join(root, cls, f)).size === 0) continue;
+      const file = join(root, cls, f.slice(0, -4)), actor = open.get(file);
+      if (actor) { if (!actor.emptyLog()) left++; continue; }
+      if (refused.has(f.slice(0, -11)) || !existsSync(file)) continue;
+      // (as an object opens: what a dead writer may have left in the page cache is made durable before anything reads it)
+      try {
+        for (const p of [file + "-wal", file]) fsyncPath(p);
+        const db = openDatabase(file);
+        try {
+          db.run("PRAGMA synchronous=FULL");
+          if (!emptyLog(db)) left++;
+        } finally {
+          db.close();
+        }
+      } catch (e) {
+        // (one that can't be read holds up nobody's deletion: said, and left as it is)
+        if (gate()?.poisoned) throw e;
+        console.error(`sagebrush: ${cls}/${f}: its log couldn't be emptied: ${(e as Error).message}`);
+      }
+    }
+    return left;
   }
 
   close(): void {

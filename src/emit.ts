@@ -1,6 +1,7 @@
 // Python AST -> JavaScript.  See PLAN.md for the value representation and
 // the shapes of generated code.
 
+import { worthWatching } from "./jit/watch";
 import * as A from "./ast";
 import { Scope, resolve, Resolution, SyntaxErr, implicitClassDict, USE, annotationOnly, closureNames, sortedNames } from "./scope";
 
@@ -104,6 +105,8 @@ const MODULE_SITES = 4096;
 export interface Compiled {
   code: string;
   lineMap: number[];
+  /** Its functions know their script ($src). */
+  stamped?: boolean;
 }
 
 export class Emitter {
@@ -120,7 +123,11 @@ export class Emitter {
   constructor(
     private top: Scope,
     private builtinNames: Set<string>,
-    private moduleName: string
+    private moduleName: string,
+    /** Functions with loops may be compiled without a marker (src/jit/auto.ts). */
+    private auto = false,
+    /** Its functions know the script they are from: the compiler reads their source there (src/jit/compiler.ts). */
+    private stamped = false
   ) {}
 
   // ------------------------------------------------------------ output
@@ -1556,12 +1563,17 @@ export class Emitter {
     for (const l of pro) this.w(l);
     if (locals.length + decls.length) this.w(`let ${[...locals, ...decls].join(", ")};`);
     if (live) this.w("const $live = R.frameEnter(); try {");
+    const hot = this.auto && !live && scope.qualname === st.name && worthWatching(st);
+    if (hot) this.w(`const $h = ${self}.$hot, $t = $h !== undefined && $h.on ? $h.enter([${p.args.map((a) => js(a.name)).join(", ")}]) : null; if ($t !== null && $t !== true) return $t.value; try {`);
     this.indent--;
     this.splice(lines);
     this.line = st.line;
     if (live) this.w("} finally { R.frameLeave($live); }");
+    if (hot) this.w("} finally { if ($t === true) $h.leave(); }");
     this.w(`}${scope.isAsync ? ")" : ""}, ${q(st.name)}, ${q(scope.qualname)}, $G.__name__, ${defaults}, ${kwdefaults}, ${sig}, ${doc}, $g);`);
     this.w(`${f}.$line = ${st.line};`);
+    if (this.stamped && scope.qualname === st.name) this.w(`${f}.$src = $S;`);
+    if (hot) this.w(`R.hot(${f});`);
     // (the class cell its body, or a function in it, reads for __class__ or super(): CPython's free __class__, which
     // dataclasses' slots=True points at the class it makes again; sys._sagebrush_class_cell)
     const cell = usesClass ? this.classCellOf(scope) : null;
@@ -1780,7 +1792,7 @@ export class Emitter {
     // (a module's code that names a stack function is marked live while it runs, as such a function's: namesStack)
     const live = namesStack(body);
     const head = [
-      `(function $module$$${live ? LIVE_MARK : ""}($g, R) {`,
+      `(function $module$$${live ? LIVE_MARK : ""}($g, R${this.stamped ? ", $S" : ""}) {`,
       '"use strict";',
       `const {${RUNTIME_NAMES.join(", ")}} = R;`,
       "const $G = R.realGlobals($g);",
@@ -1805,7 +1817,7 @@ export class Emitter {
     }
     out.push("})");
     lineMap.push(0);
-    return { code: out.join("\n"), lineMap };
+    return { code: out.join("\n"), lineMap, stamped: this.stamped };
   }
 
 }

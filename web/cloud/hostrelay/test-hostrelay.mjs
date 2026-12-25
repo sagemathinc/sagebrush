@@ -407,10 +407,12 @@ const tokB = (await newToken(cb, "host B")).body;
   const s = newSigner(), id = idOf(s.pub);
   const lim = { "x-test-limits": JSON.stringify({ heldFrames: 30, acceptMs: 300 }) };
   const h = await register(s, tokA.token, { headers: lim });
-  const c = await connect(id, { cookie: ca, headers: lim }); await h.L.json();
+  // (time for its messages to be seen held; the ones after it have acceptMs 300)
+  const c = await connect(id, { cookie: ca, headers: { "x-test-limits": JSON.stringify({ heldFrames: 30, acceptMs: 5000 }) } }); await h.L.json();
   for (let i = 0; i < 20; i++) c.leg.send("");
-  await new Promise((r) => setTimeout(r, 100));
-  ok(await (await dispatch(mf, `${SITE}/__held?host=${id}`)).text() === "20", "(20 empty messages held)");
+  const heldNow = async () => (await dispatch(mf, `${SITE}/__held?host=${id}`)).text();
+  for (let i = 0; i < 40 && (await heldNow()) !== "20"; i++) await sleep(50);
+  ok((await heldNow()) === "20", "(20 empty messages held)");
   c.leg.close();
   await c.leg.closedWith();
   await new Promise((r) => setTimeout(r, 200));
@@ -458,10 +460,73 @@ const tokB = (await newToken(cb, "host B")).body;
   ok((await dial(`/relay/v1/connect?host=${id}`, { ...lim, "cf-connecting-ip": "198.51.100.1" })).status === 429, "one IP's share of the pending slots (3): 429 past it");
   for (let i = 0; i < 3; i++) mine.push((await dial(`/relay/v1/connect?host=${id}`, { ...lim, "cf-connecting-ip": `198.51.100.${10 + i}` })).leg);
   ok((await dial(`/relay/v1/connect?host=${id}`, { ...lim, "cf-connecting-ip": "198.51.100.99" })).status === 429, "the pending slots full (6): 429 to another client without a session");
+  // (an IPv6 client counts by its /64, whichever address in it a socket comes from)
+  for (const l of mine.splice(0)) l.close();
+  await sleep(100);
+  const v6 = (x) => dial(`/relay/v1/connect?host=${id}`, { ...lim, "cf-connecting-ip": x });
+  for (let i = 1; i <= 3; i++) mine.push((await v6(`2001:db8:1:2:${i}::${i}`)).leg);
+  ok(mine.every(Boolean) && (await v6("2001:DB8:1:2::99")).status === 429, "one IPv6 /64's share (3), each from another address in it: 429 past it");
+  const next = await v6("2001:db8:1:3::1");
+  ok(next.status === 101, "…and the next /64 has its own");
+  mine.push(next.leg);
+  for (const [how, leg] of [["x-test-preauth", "connect"], ["x-test-reg", "host"]]) {
+    const at = (x) => dial(`/relay/v1/${leg}?host=${idOf(newSigner().pub)}`, { [how]: "2001:db8:1:2::/64", "cf-connecting-ip": x });
+    const [same, other] = [await at("2001:db8:1:2:ffff::1"), await at("2001:db8:1:3::1")];
+    ok(same.status === 429 && other.status === 101, `the per-minute limiter of ${leg} is asked by the /64 too`, [same.status, other.status]);
+    other.leg?.close();
+  }
+  for (let i = 0; i < 2; i++) mine.push((await v6(`198.51.100.${20 + i}`)).leg);
   const c = await connect(id, { cookie: ca, headers: lim });
   ok(c.status === 101 && (await h.L.json())?.t === "open", "…but the owner's browser, same-site with its session, still gets a pipe");
   for (const l of mine) l?.close();
   h.L.close();
+}
+
+// ---- what an object stores: nothing for sockets nobody admitted, and nothing once the last socket is gone
+{
+  const lim = { "x-test-limits": JSON.stringify({ registerMs: 1000, pipeOpensPerMinute: 60_000 }) };
+  const stored = async (id) => (await dispatch(mf, `${SITE}/__stored?host=${id}`)).text();
+  const until = async (id) => { let s = "?"; for (let i = 0; i < 80 && (s = await stored(id)) !== ""; i++) await sleep(50); return s; };
+  const s = newSigner(), id = idOf(s.pub), out = {};
+  const silent = [(await dial(`/relay/v1/connect?host=${id}`, lim)).leg, (await dial(`/relay/v1/host?host=${id}`, lim)).leg];
+  out.open = await stored(id);
+  const refused = await connect(id, { headers: lim });
+  await refused.leg.closedWith();
+  out.refused = await stored(id);
+  await sleep(1300);
+  out.late = await stored(id);
+  ok(Object.values(out).every((x) => x === ""), "sockets that never spoke, and one refused: nothing stored, while open and after their deadline", out);
+  for (const l of silent) l.close();
+  // (a request that opens no socket: what a release before this one stored for the id goes)
+  const [old, fresh] = [idOf(newSigner().pub), idOf(newSigner().pub)], noPipe = "A".repeat(22);
+  await dispatch(mf, `${SITE}/__old?host=${old}`);
+  const before = await stored(old), no = [];
+  for (const x of [old, fresh]) no.push((await dial(`/relay/v1/accept?host=${x}&pipe=${noPipe}`, lim)).status);
+  const left2 = [await until(`${old}&alarm=1`), await until(`${fresh}&alarm=1`)];
+  ok(before === "id" && no.every((x) => x === 404) && left2.every((x) => x === ""), "an accept refused (404): what an earlier release stored for that id is cleared, and for a new id nothing stays, no alarm either", { before, no, left2 });
+  const h = await register(s, tokA.token, { headers: lim });
+  const c = await connect(id, { cookie: ca, headers: lim }), open = await h.L.json();
+  const a = await accept(s, id, open?.pipe, { headers: lim });
+  c.leg.send("hello");
+  const got = await a.leg.next(), had = await stored(id);
+  await sleep(1200); // (an alarm meanwhile, the host registered: it stays)
+  ok(open?.t === "open" && got === "hello" && had.includes("bucket") && (await stored(id)).includes("bucket"), "a pipe, its host's id kept on the sockets: its opening is counted in storage, while the host is there", { got, had });
+  c.leg.close(); h.L.close();
+  const left = await until(id);
+  ok(left === "", "…and gone after the last socket", left);
+  const again = await register(s, tokA.token, { headers: lim });
+  ok(again.okMsg?.t === "ok", "the host comes back to an empty object: registered");
+  again.L.close();
+  // (the bucket isn't refilled by leaving: it's kept until it would be full again)
+  const slow = { "x-test-limits": JSON.stringify({ registerMs: 1000, pipeOpensPerMinute: 1, pipeOpenBurst: 1 }) }, s2 = newSigner(), id2 = idOf(s2.pub);
+  const h2 = await register(s2, tokA.token, { headers: slow }), c2 = await connect(id2, { cookie: ca, headers: slow });
+  await h2.L.json(); c2.leg.close(); h2.L.close();
+  await sleep(1300);
+  const h3 = await register(s2, tokA.token, { headers: slow }), c3 = await connect(id2, { cookie: ca, headers: slow });
+  // (but not in the portable server's own setup, where an object with nothing connected is let go, memory and all)
+  const letGo = !!process.versions.bun && process.env.RELAY_ON_DISK !== "1", r3 = letGo ? (await h3.L.json())?.t : await c3.leg.closedWith();
+  ok(r3 === (letGo ? "open" : 4430), "a host that left and came back: its pipe openings are still counted (4430)", { r3, stored: await stored(id2) });
+  h3.L.close();
 }
 
 // ---- a token used by two hosts: a revoke reaches both at once (each wrote itself into the token's hosts first)
@@ -556,6 +621,30 @@ const tokB = (await newToken(cb, "host B")).body;
   await sleep(100);
   ok(h2.L.closed === null, "…and the registration under the new token stays");
   h2.L.close();
+}
+
+// ---- the database can't be asked: nobody is told they aren't allowed, and nothing they have is taken away
+{
+  const t = (await newToken(ca, "through a bad minute")).body;
+  const s = newSigner(), id = idOf(s.pub);
+  const h = await register(s, t.token);
+  const c = await connect(id, { cookie: ca }); const o = await h.L.json();
+  const a = await accept(s, id, o.pipe);
+  c.leg.send("x"); await a.leg.next();
+  await sleep(100);
+  await db.prepare("ALTER TABLE relay_tokens RENAME TO relay_tokens_away").run();
+  let r, c1, c2;
+  try {
+    r = await register(newSigner(), t.token);
+    c1 = await connect(id, { cookie: ca }); c2 = await connect(id, { token: t.token });
+    ok(r.okMsg === null && (await r.L.closedWith()) === 4408, "a host whose token can't be checked: try again (4408), not \"not admitted\"", r.L.closed);
+    ok((await c1.leg.closedWith()) === 4408 && (await c2.leg.closedWith()) === 4408, "a client, by its session or a token: the same", [c1.leg.closed, c2.leg.closed]);
+    c.leg.send("still"); a.leg.send("back");
+    ok(await a.leg.next() === "still" && await c.leg.next() === "back" && h.L.closed === null, "…the host's registration and its open pipe stay", [h.L.closed, c.leg.closed]);
+  } finally { await db.prepare("ALTER TABLE relay_tokens_away RENAME TO relay_tokens").run(); }
+  const c3 = await connect(id, { cookie: ca });
+  ok((await h.L.json())?.t === "open", "…and once it can be asked again, the host is reached as before");
+  c3.leg.close(); c.leg.close(); h.L.close();
 }
 
 // ---- a client's own token revoked: the pipe it opened ends, though it isn't the host's token

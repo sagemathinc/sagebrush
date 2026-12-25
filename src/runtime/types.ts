@@ -2432,6 +2432,7 @@ export function intCall(x: any = undefined, base: any = undefined): any {
       got[1]();
     }
   }
+  if (x instanceof StrLayout) return intCall(x.$v, 10);
   raise(T.TypeError, `int() argument must be a string, a bytes-like object or a real number, not '${typeName(x)}'`);
 }
 const int = builtinType("int", [object], intCall);

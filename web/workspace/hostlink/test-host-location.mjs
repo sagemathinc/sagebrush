@@ -6,7 +6,8 @@
 // restore, a folder's change told (fs.watch, this connection only), a refusal said in words, and the connection
 // dropping (offline, nothing written) and coming back (the watches made again).
 //   bun web/workspace/hostlink/test-host-location.mjs
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync, utimesSync, statSync, truncateSync, chmodSync, unlinkSync } from "node:fs";
+import "../../own-home.mjs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync, utimesSync, statSync, truncateSync, chmodSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -14,7 +15,7 @@ import { join } from "node:path";
 import { startHost } from "../../../host/src/main.ts";
 import { newDevice, pairedClient } from "../../../host/test/client.mjs";
 import { check, until } from "../../../host/test/kit.mjs";
-import { hostLocation, HOST_TRASH_DIR, READ_MAX, WATCH_MAX } from "./host-location.ts";
+import { hostLocation, HOST_TRASH_DIR, READ_MAX, WATCH_ALL, WATCH_MAX } from "./host-location.ts";
 import { LocationDoc } from "../location-doc.ts";
 import { download, DOWNLOAD_MAX, leftWords } from "../place-download.ts";
 import { walk } from "./host-download.ts";
@@ -140,9 +141,43 @@ try {
   told = 0;
   writeFileSync(join(home, "outside.txt"), "x"); // (the top is watched too: listed above)
   ok(await until(() => told > 0, 5000), "…and in the top folder");
+  // (a file open whose folder was never listed: written again on the host, in place or put in its stead)
+  mkdirSync(join(home, "unlisted")); writeFileSync(join(home, "unlisted", "report.md"), "Original report 10");
+  const dU = new LocationDoc(L, "/unlisted/report.md", { text() {}, state() {} }); await dU.ready();
+  writeFileSync(join(home, "unlisted", "report.md"), "Revised report 42");
+  ok(await until(() => dU.text() === "Revised report 42", 5000), "a file open from a folder never listed, written again there: its new text is shown", dU.text());
+  writeFileSync(join(home, "unlisted", "next"), "Third report 7"); renameSync(join(home, "unlisted", "next"), join(home, "unlisted", "report.md"));
+  ok(await until(() => dU.text() === "Third report 7", 5000), "…also when another is put in its place", dU.text());
   // (watches stay bounded: the oldest let go)
   for (let i = 0; i < WATCH_MAX + 5; i++) { mkdirSync(join(home, "many", String(i)), { recursive: true }); await L.list(`/many/${i}`); }
   ok(true, "listing more folders than the watch limit doesn't fail");
+  writeFileSync(join(home, "unlisted", "report.md"), "Fourth report 8");
+  ok(await until(() => dU.text() === "Fourth report 8", 5000), "…and an open file is still followed", dU.text());
+  // (more files open than folders listed are kept for: each still followed, whatever is listed; past what the host takes
+  //  of a connection, looked at every few seconds)
+  {
+    const n = Array(WATCH_ALL + 2).fill(0), offs = [], dir = (i) => join(home, "f", String(i)), write = (i, t) => writeFileSync(join(dir(i), "a.txt"), t);
+    for (let i = 0; i < n.length; i++) { mkdirSync(join(home, "f", String(i)), { recursive: true }); write(i, "one"); }
+    const follow = (i) => { let v = null; const look = async () => { const [x] = await L.versions([`/f/${i}/a.txt`]); if (v !== null && x.version !== v) n[i]++; v = x.version ?? "gone"; }; offs[i] = L.onChange(look, `/f/${i}/a.txt`); return look(); };
+    for (let i = 0; i < WATCH_MAX + 5; i++) await follow(i);
+    for (const i of [0, 1]) await L.list(`/many/${i}`);
+    write(0, "two"); ok(await until(() => n[0] === 1, 3000), `with ${WATCH_MAX + 5} files open, each in a folder of its own, and others listed: the first is still followed`);
+    // (its folder removed, and made again)
+    rmSync(dir(1), { recursive: true }); ok(await until(() => n[1] === 1, 3000), "an open file's folder removed: told"); offs[1]();
+    mkdirSync(join(home, "f", String(1))); write(1, "two"); await follow(1); await new Promise((r) => setTimeout(r, 300)); n[1] = 0; write(1, "three");
+    ok(await until(() => n[1] === 1, 3000), "…made again, and the file opened again: followed as before");
+    rmSync(dir(2), { recursive: true }); await until(() => n[2] === 1, 3000); mkdirSync(join(home, "f", String(2))); write(2, "two");
+    ok(await until(() => n[2] === 2, 8000), "…or left open meanwhile: found again after a few seconds");
+    n[2] = 0; await new Promise((r) => setTimeout(r, 300)); write(2, "three"); ok(await until(() => n[2] === 1, 2000), "…and followed from then on");
+    rmSync(dir(3), { recursive: true }); await until(() => n[3] === 1, 3000); mkdirSync(join(home, "f", String(3))); write(3, "two"); await new Promise((r) => setTimeout(r, 300)); await L.list("/many/2");
+    ok(await until(() => n[3] === 2, 2000), "…and at once when a folder is listed meanwhile, which asks for it again");
+    for (let i = WATCH_MAX + 5; i < n.length; i++) await follow(i);
+    write(n.length - 1, "two"); ok(await until(() => n[n.length - 1] === 1, 9000), "one more than can be watched: seen after a few seconds");
+    // (closed: its folder, never listed, is let go)
+    let any = 0; offs.push(L.onChange(() => any++)); offs[0](); await new Promise((r) => setTimeout(r, 400)); any = 0; write(0, "three"); await new Promise((r) => setTimeout(r, 700));
+    ok(any === 0, "a file closed: its folder, never listed, isn't watched any more", any);
+    for (const f of offs) f();
+  }
 
   // ---- big files
   const big = new Uint8Array(9 << 20).fill(65);
@@ -245,6 +280,18 @@ try {
   told = 0;
   writeFileSync(join(home, "proj", "after-reconnect.txt"), "x");
   ok(await until(() => told > 0, 5000), "after the connection came back its folders are watched again");
+  // (written while the host was away, and once more the moment that is shown)
+  {
+    canReconnect = false; client.close(); await until(() => !conn.online(), 3000); for (const f of stateCbs) f();
+    writeFileSync(join(home, "unlisted", "report.md"), "While it was away");
+    let next = false; const text = () => { if (!next && dU.text() === "While it was away") { next = true; writeFileSync(join(home, "unlisted", "report.md"), "Right after that"); } return dU.text(); };
+    canReconnect = true; void L.list("/proj"); const t0 = Date.now(); while (Date.now() - t0 < 5000 && text() !== "Right after that") await new Promise((r) => setTimeout(r, 1));
+    ok(next && dU.text() === "Right after that", "a file written as the connection came back, and again at once: the last text", dU.text());
+  }
+  writeFileSync(join(home, "unlisted", "report.md"), "Fifth report 9");
+  ok(await until(() => dU.text() === "Fifth report 9", 5000), "…and an open file's");
+  dU.dispose(); await new Promise((r) => setTimeout(r, 400)); told = 0; writeFileSync(join(home, "unlisted", "report.md"), "x"); await new Promise((r) => setTimeout(r, 600));
+  ok(dU.text() === "Fifth report 9" && told === 0, "one that's closed isn't followed, nor its folder", told);
   // (dropped again, with nothing asked of it: tried again by itself, and told when it's back)
   client.close();
   await until(() => !conn.online(), 3000);

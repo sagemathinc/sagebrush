@@ -4,6 +4,7 @@
 // the person's paired clients only.
 //   bun host/test/test-chat-search.mjs
 // ci: checks.1 order=67 runner=bun
+import "../../web/own-home.mjs";
 import { Database } from "bun:sqlite";
 import { randomUUID } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
@@ -18,12 +19,16 @@ import { check, spawnTracked, tempHome, until } from "./kit.mjs";
 import { newDevice, pairedClient } from "./client.mjs";
 import { chatId, synthChat } from "./synth-chats.mjs";
 
-// (the child a test kills half way: it makes the index of the conversations it's given, and says when it has begun)
+// (the child that's killed half way: it makes the index of the conversations it's given, and is killed as it reads a log
+//  for the nth time, so at the same point on any machine)
 if (process.argv[2] === "child") {
-  const [, , , dir, idx] = process.argv, logs = open(dir);
-  const I = new ChatIndex({ dir: idx, ids: () => [...logs.keys()], get: (id) => logs.get(id) ?? null });
-  setInterval(() => { if (!I.ready) process.stdout.write("."); }, 5);
-  await new Promise(() => {});
+  const [, , , dir, idx, nth] = process.argv, logs = open(dir);
+  let reads = 0;
+  const read = () => { if (++reads === Number(nth)) process.kill(process.pid, "SIGKILL"); };
+  const I = new ChatIndex({ dir: idx, ids: () => [...logs.keys()], get: (id) => { const l = logs.get(id); return l ? { get last() { return l.last; }, get meta() { return l.meta; }, after: (...a) => (read(), l.after(...a)), pick: (...a) => (read(), l.pick(...a)) } : null; } });
+  await until(() => I.idle, 60_000);
+  console.log(reads);
+  process.exit(0);
 }
 function open(dir) { return new Map(readdirSync(dir).map((id) => [id, new ConversationLog(join(dir, id))])); }
 
@@ -142,16 +147,16 @@ await w.start();
 // ---- killed half way, and started again
 {
   const x = world((d) => { for (let i = 1; i <= 12; i++) synthChat(d, { id: chatId(i), title: `k${i}`, turns: 120, say: () => ({ calls: 4 }) }); });
-  let kills = 0;
-  for (let i = 0; i < 4; i++) {
-    const p = spawnTracked(process.execPath, [import.meta.filename, "child", x.chats, x.idx], { stdio: ["ignore", "pipe", "inherit"] });
-    await new Promise((r) => p.stdout.once("data", r));
-    await new Promise((r) => setTimeout(r, 120 + 90 * i));
-    const gone = new Promise((r) => p.on("exit", r));
-    p.kill("SIGKILL");
-    await gone; kills++;
+  // (each at another read; a whole run has 60 of them, so none of these comes to its end)
+  const ends = [], sizes = [];
+  for (const nth of [9, 10, 11, 12]) {
+    const p = spawnTracked(process.execPath, [import.meta.filename, "child", x.chats, x.idx, String(nth)], { stdio: ["ignore", "inherit", "inherit"] });
+    ends.push(await new Promise((r) => p.on("exit", (code, signal) => r(signal ?? code))));
+    sizes.push(x.rows().length);
   }
-  const half = x.rows().length;
+  // (opened only: it's given no log to go on with)
+  new ChatIndex({ dir: x.idx, ids: () => [...x.logs.keys()], get: () => null, log: (t) => x.said.push(t) }).stop();
+  const opened = x.rows().length;
   await x.start(); await x.quiet();
   x.I.stop();
   const after = x.rows();
@@ -159,10 +164,36 @@ await w.start();
   y.logs = x.logs;
   await y.start(); await y.quiet();
   y.I.stop();
-  ok(half > 0 && half < after.length, `killed ${kills} times on its way: what was in stays in`, { half, all: after.length });
+  ok(ends.every((e) => e === "SIGKILL") && sizes[0] > 0 && sizes.every((n, i) => n >= (sizes[i - 1] ?? 0) && n < after.length), `killed ${ends.length} times on its way: what was in stays in`, { ends, sizes, all: after.length });
+  ok(opened === sizes.at(-1) && !x.said.length, "…and is there as it's opened again, before anything is read anew", { opened, sizes, said: x.said });
   ok(JSON.stringify(after) === JSON.stringify(y.rows()), "…then all of it is, each text once, as in one made at once", { after: after.length, fresh: y.rows().length });
   await y.start();
   ok((await y.find("Question 7:")).hits.length > 10 && !y.said.length, "opened again with nothing new: as it was", y.said);
+
+  // ---- killed with texts to be written again: those not in yet, as a turn goes on in the next part of the log; and one
+  //      that was in, of a call that ends long after another began
+  const long = (i, turn_id = `t${i}`, ev = (event) => ["turn.event", { turn_id, agent: "claude", event }], call = (call, o) => ev({ type: "tool_call_finished", call, status: "ok", duration_ms: 1, ...o })) => [
+    ["chat.message", { id: `p${i}`, author: "person", text: "go", turn_id }], ev({ type: "turn_started" }),
+    ...["a", "b"].map((c) => ev({ type: "tool_call_started", call: c, tool: "terminal", name: "Bash", summary: `run ${c}` })),
+    ...Array.from({ length: 496 }, (_, n) => ev({ type: "tool_output", call: "b", text: `line ${n}\n` })),
+    call("b", { body: "done" }), call("a", { body: "x".repeat(135_000) + "tailword" }), ev({ type: "turn_finished", outcome: "completed" }),
+  ];
+  for (const [what, make, nth, had] of [
+    ["not in yet", { turns: 3, say: (i) => ({ calls: 4, ...(i === 2 ? { person: "x".repeat(1_048_600) } : {}) }) }, 2, false],
+    ["that were in", { turns: 1, events: long }, 3, true],
+  ]) {
+    const big = world((d) => synthChat(d, { id: A, title: "long", ...make }));
+    const p = spawnTracked(process.execPath, [import.meta.filename, "child", big.chats, big.idx, String(nth)], { stdio: ["ignore", "inherit", "inherit"] });
+    const end = await new Promise((r) => p.on("exit", (code, signal) => r(signal ?? code)));
+    const torn = new Database(join(big.idx, "index.db"), { readonly: true }), n = (sql) => torn.query(sql).get().n;
+    const stale = n("SELECT count(*) AS n FROM units WHERE stale = 1"), docs = n("SELECT count(*) AS n FROM docs WHERE unit IN (SELECT n FROM units WHERE stale = 1)");
+    torn.close();
+    await big.start(); await big.quiet(); big.I.stop();
+    const z = world(() => {});
+    z.logs = big.logs;
+    await z.start(); await z.quiet(); z.I.stop();
+    ok(end === "SIGKILL" && stale > 0 && docs > 0 === had && JSON.stringify(big.rows()) === JSON.stringify(z.rows()), `killed with texts ${what}, to be written again: they are, as in one made at once`, { end, stale, docs, rows: big.rows().length, fresh: z.rows().length });
+  }
 
   // ---- damaged
   y.I.stop();

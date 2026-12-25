@@ -66,6 +66,13 @@ test("a Sage cell shows a dict inside itself as {...}, sorted, not a RecursionEr
   assert.equal(nested.out, "{2: {1: {...}, 3: 0, 4: 0}}\n");
 });
 
+test("Sage displays a sequence class as a type even beside a sequence", async () => {
+  const run = await session();
+  const result = await run("v = Sequence([2, 3/5])\n(type(v), v)", true);
+  assert.equal(result.err, "");
+  assert.equal(result.out, "(<class 'sage.structure.sequence.Sequence_generic'>, [2, 3/5])\n");
+});
+
 // Sage 10.10 doctest display. A print() fixture alone misses wrapping.
 test("Sage wraps lists of matrices in bottom-aligned groups and long vector lists by element", async () => {
   const run = await session();

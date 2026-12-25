@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -599,6 +599,7 @@ for i in range(2): print(total(4), bounds(5), last(np.array([1, 2, 3])))
 `), [...Array(2).fill("True True float64"), ...Array(4).fill("True True True"), "True True", "True True True", ...Array(2).fill("12.0 (6.0, 8.0) (3, 3)")]);
 });
 
+// (a result that may hold one object twice, or an argument, is undone; one that holds a global's number is never compiled)
 test("a function compiled without a marker: an np.float64 NaN is the object the interpreter gives", () => {
   assert.deepEqual(regression(`
 nan, plain = np.float64("nan"), float("nan")
@@ -625,8 +626,8 @@ for f in (made, twin, kept, glob, inner, python):
         now = _njit.stats(f)
         found = r[0] in r[1:] if f is twin else s[1] in [nan] if f in (kept, glob) else s[1] in [plain] if f is python else True
         print(f.__name__, on, now[0] - was[0], now[2] - was[2], found if on or f is python else "-")
-`), ["made False 2 0 -", "made True 2 0 True", "twin False 2 0 -", "twin True 1 1 True", "kept False 2 0 -", "kept True 1 1 True",
-    "glob False 2 0 -", "glob True 0 2 True", "inner False 2 0 -", "inner True 1 1 True", "python False 2 0 True", "python True 2 0 True"]);
+`), ["made False 2 0 -", "made True 2 0 True", "twin False 2 0 -", "twin True 0 2 True", "kept False 2 0 -", "kept True 0 2 True",
+    "glob False 2 0 -", "glob True 0 0 True", "inner False 2 0 -", "inner True 1 1 True", "python False 2 0 True", "python True 0 0 True"]);
 });
 
 test("a helper's tuple, a repeated element and a NumPy cast: nothing of one call or round stays for the next", () => {
@@ -1174,9 +1175,10 @@ print(_njit.signatures(square))
 
 test("the web worker's compiler gets every function of the runtime it uses (web/jit-host.ts)", () => {
   // A name missing there is no build error where it is read from a namespace: it is undefined in the browser only.
+  // (The files left out are the runtime's own side, not the compiler's.)
   const host = new Set([...readFileSync("web/jit-host.ts", "utf8").matchAll(/export \{([^}]*)\}/g)].flatMap(m => m[1].split(",").map(x => x.trim())));
   const missing: string[] = [];
-  for (const file of readdirSync("src/jit").filter(f => !["dispatch.ts", "load.ts", "state.ts"].includes(f))) {
+  for (const file of readdirSync("src/jit").filter(f => !["auto.ts", "dispatch.ts", "matlab-dispatch.ts", "load.ts", "state.ts"].includes(f))) {
     const text = readFileSync("src/jit/" + file, "utf8").replace(/^\s*\/\/.*$/gm, "");
     for (const [, what] of text.matchAll(/^import (?!type )([^;]*?) from "(?:\.\.\/[^"]*|\.\/state)";/gm)) {
       const space = /^\* as (\w+)$/.exec(what)?.[1];
@@ -1339,4 +1341,46 @@ for given in ({**vars(builtins), "len": lambda x: 2}, {"range": range}):
         try: print(f(np.ones(5)))
         except NameError as e: print(e)
 `), ["3.0", "3.0", "name 'len' is not defined", "name 'len' is not defined"]);
+});
+
+// (test/redefined.py: under `if`, `else`, `try`, `for`, `while`, `with`, `match`, in a function and a class, under a second
+// decorator, in one cell, in a module loaded again, each after another function of that name on that line was compiled)
+test("a function defined again on the line of an earlier one runs its own code, called directly and from compiled code", async () => {
+  const file = join(__dirname, "..", "..", "test", "redefined.py");
+  const run = (args: string[]) => new Promise<string[][]>((done, fail) => execFile(process.execPath, [CLI, ...args], { encoding: "utf8" },
+    (e, out, err) => e ? fail(new Error(err || e.message)) : done(out.trim().split("\n").map(l => l.split("|")))));
+  const modes = ["off", "marked", "unmarked"];
+  const runs = await Promise.all([[], ["--sage"]].flatMap(sage => modes.map(m => run([...sage, file, m]))));
+  const answers = (r: string[][]) => r.map(l => l.slice(0, -1).join("|"));
+  const want = answers(runs[0]);
+  assert.equal(want.length, 41);
+  // (the numbers go up from case to case, and every call of a case gives the one number)
+  assert.ok(want.includes("if|2.0") && want.includes("else|3.0") && want.includes("three in one cell|27.0") && want.includes("exec with its own locals|28.0|1.0") &&
+    want.includes("a caller with an earlier one in its locals|30.0|1.0") && want.includes("compile's optimize|0|31.0|4.0") && want.includes("compile's optimize|2|31.0|1.0"), want.join("\n"));
+  for (const r of runs) assert.deepEqual(answers(r), want);
+  const plain = (r: string[][]) => r.filter(l => l.at(-1) !== "True").map(l => l[0]);
+  assert.equal(plain(runs[0]).length, want.length);
+  // what is left to the interpreter: functions that are not a script's own, and one whose source is not under its name
+  const left = ["in a function", "global in a function", "in a class", "a second decorator inside", "functools.wraps", "renamed"];
+  for (const r of [runs[1], runs[4]]) assert.deepEqual(plain(r), left);
+  for (const r of [runs[2], runs[5]]) assert.ok(!plain(r).some(n => ["if", "else", "try", "for", "a module loaded again"].includes(n)), plain(r).join(", "));
+});
+
+test("the source shown in a report is the whole definition, whatever its strings hold", async () => {
+  const C = await import("../src/compile"), { sourceOf } = await import("../src/jit/compiler"), { jitOf } = await import("../src/jit/state"), { R } = await import("../src/runtime/index");
+  await C.initParser();
+  const def = `    def total(a):
+        """Add up.
+    Example input: an array of ones.
+at the left
+        """
+        s = 0
+        for x in a: s += x  # (a comment)
+        return (s +
+0)`;
+  for (const sage of [false, true]) {
+    const m = C.execModule("import _njit", `<source${sage}>`, `source${sage}`);
+    R.loader.exec(`if True:\n    @_njit.dispatcher\n${def}\n    # not part of it\n    y = 1\n`, m, "exec", "<cell>", { sage });
+    assert.equal(sourceOf(jitOf(m.total)!), def);
+  }
 });

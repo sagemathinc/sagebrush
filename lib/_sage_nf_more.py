@@ -251,11 +251,111 @@ def _quadratic_parts(x):
     return x._c[0] - x._c[1] * h1 / 2, x._c[1] * s / 2, D
 
 
-def _from_expression(e, K):
-    """The constant e of SR in the quadratic field K, by its embedding (sqrt(2) in QuadraticField(2) is the
-    generator, as Sage), or a rational e in any field; None when K is not quadratic, TypeError when e is not in K."""
+# The largest order of a cyclotomic field in which a constant of SR is computed.
+_MAX_EXPRESSION_ORDER = 1000
+
+
+def _discriminant(b):
+    """(D, f) with sqrt(b) = f*sqrt(D) for a rational b, D the discriminant of QQ(sqrt(b))."""
+    b = _F(b)
+    m = b.numerator * b.denominator
+    s = int(_sa().squarefree_part(m))
+    f = _F(_sa().isqrt(m // s), b.denominator)
+    return (s, f) if s % 4 == 1 else (4 * s, f / 2)
+
+
+def _circle(t):
+    """q for the angle 2*pi*q, else None."""
+    from _sage_expr import Expression, pi
+    q = Expression(t) / (2 * pi)
+    return _F(q.pyobject()) if q._s.startswith("n") else None
+
+
+def _expression_order(e):
+    """An n such that the constant e of SR is in QQ(zeta_n), for an e made by +, * and integer powers from
+    rationals, square roots of rationals, I, e^(2/7*I*pi), cos(2/7*pi) and sin(2/7*pi); 0 for any other e, and past _MAX_EXPRESSION_ORDER."""
+    from math import lcm
+    from _sage_expr import Expression
+    from _sage_qqbar import _turns
+    op = e._op()
+    tag, args = op[0], op[1:]
+    if e._s.startswith("n"):
+        return 1
+    if tag == "complex":
+        return 4
+    n = 0
+    if tag == "pow":
+        q = _turns(e)
+        b, k = Expression(args[0]), Expression(args[1])
+        if q is not None:
+            n = q.denominator
+        elif k._s.startswith("n"):
+            k = _F(k.pyobject())
+            if k.denominator == 1:
+                n = _expression_order(b)
+            elif k.denominator == 2 and b._s.startswith("n") and max(abs(_F(b.pyobject()).numerator), _F(b.pyobject()).denominator) <= _MAX_EXPRESSION_ORDER ** 2:
+                n = abs(_discriminant(b.pyobject())[0])
+    elif tag in ("fun:cos", "fun:sin"):
+        q = _circle(args[0])
+        n = 0 if q is None else lcm(q.denominator, 4)
+    elif tag in ("add", "mul"):
+        n = lcm(*(_expression_order(Expression(t)) for t in args))
+    return n if n <= _MAX_EXPRESSION_ORDER else 0
+
+
+def _in_cyclotomic(e, K):
+    """The constant e of SR in the cyclotomic field K, whose order is a multiple of _expression_order(e)."""
+    from _sage_expr import Expression
+    from _sage_qqbar import _turns
+    op = e._op()
+    tag, args = op[0], op[1:]
+    n = _cyclo_order(K)
+
+    def roots(terms):  # the sum of c e^(2 pi I q), for q in (1/n) ZZ
+        return K._element_class(K, [_F(c) for c in _cyclo_fold([(int(q * n) % n, c) for q, c in terms], n)])
+
+    def zeta(q):
+        return roots([(q, 1)])
     if e._s.startswith("n"):
         return K(e.pyobject())
+    if tag == "complex":
+        a, b = (_F(v) for v in e._s[1:].split(";")[:2])
+        return K(a) + K(b) * zeta(_F(1, 4))
+    if tag == "pow":
+        q = _turns(e)
+        if q is not None:
+            return zeta(q)
+        b, k = Expression(args[0]), _F(Expression(args[1]).pyobject())
+        if k.denominator == 1:
+            return _in_cyclotomic(b, K) ** int(k)
+        # (Gauss: the sum of (D/a) e^(2 pi I a/|D|) is sqrt(D), the positive one or I times it)
+        D, f = _discriminant(b.pyobject())
+        r = K(1) if D == 1 else roots([(_F(a, abs(D)), int(_sa().kronecker(D, a))) for a in range(1, abs(D))])
+        return (r * K(f)) ** k.numerator
+    if tag in ("fun:cos", "fun:sin"):
+        z = zeta(_circle(args[0]))
+        return (z + 1 / z) / 2 if tag == "fun:cos" else (z - 1 / z) / 2 * -zeta(_F(1, 4))
+    r = [_in_cyclotomic(Expression(t), K) for t in args]
+    y = r[0]
+    for t in r[1:]:
+        y = y + t if tag == "add" else y * t
+    return y
+
+
+def _from_expression(e, K):
+    """The constant e of SR in the quadratic or cyclotomic field K, by its embedding (sqrt(2) in QuadraticField(2)
+    is the generator, as Sage); None when e has no value by this route, TypeError when e is not in K."""
+    if e._s.startswith("n"):
+        return K(e.pyobject())
+    n = _cyclo_order(K)
+    from math import lcm
+    m = lcm(n or 0, _expression_order(e) if n else 0)
+    if m and (m == n or m <= _MAX_EXPRESSION_ORDER):
+        y = _in_cyclotomic(e, K if m == n else CyclotomicField(m))
+        y = _cyclo_convert(y, K)
+        if y is None:
+            raise TypeError("unable to convert %r to %r" % (e, K))
+        return y
     if K._n != 2:
         return None
     from _sage_qqbar import QQbar
@@ -439,6 +539,36 @@ def _cyclo_convert(x, K):
     return _cyclo_embed(d, c, K) if (n if n % 2 == 0 else 2 * n) % d == 0 else None
 
 
+def _embedded_convert(x, K):
+    """x, an element of another field, in the number field K when both fields
+    are embedded in the complex numbers, one contains the other, and x's value
+    is in K; else None.  For the fields of _embedded_image, exactly.
+
+    EXAMPLES::
+
+        sage: K.<a> = QuadraticField(5); J.<b> = QuadraticField(5, 'b', embedding=-2.2)
+        sage: a in J, J(a), a == -b, J(a) == a, QuadraticField(2).gen() in K, QuadraticField(2)(1) in K
+        (True, -b, True, True, False, False)
+        sage: C.<z> = CyclotomicField(5); C(a), C(b) + C(a), K(z + 1/z), z in K, a in C
+        (-2*z^3 - 2*z^2 - 1, 0, 1/2*a - 1/2, False, True)
+        sage: Q.<q> = QuadraticField(20); Q(a), K(q), i in QuadraticField(-1, 'i', embedding=-I)
+        (1/2*q, 2*a, True)
+    """
+    y = _embedded_image(x, K)
+    if y is not None or K._n != 2:
+        return y
+    g = _embedded_image(K.gen(), x._K)
+    if g is None:
+        return None
+    # (K is quadratic inside x's field: x = u + v g, v from a coordinate where g has one)
+    xs, gs = x.list(), g.list()
+    j = next(j for j in range(1, len(gs)) if gs[j])
+    v = xs[j] / gs[j]
+    if any(a != v * b for a, b in zip(xs[1:], gs[1:])):
+        return None
+    return K([xs[0] - v * gs[0], v])
+
+
 def _real_sign(x):
     """The sign, 1 or -1, of the nonzero element x of a field with an embedding, None if its number is not real."""
     n = _cyclo_order(x._K)
@@ -554,7 +684,7 @@ class RationalValueMethods:
             return _sa().floor(_sa().QQ(self._rational_()))
         self._sign()  # (a TypeError where the field has no real embedding)
         if self._K._n > 2:
-            return _algebraic(self).floor()
+            return _sa().AA(self).floor()
         if self._K._emb is None:
             # (u + v*a = (n + m*sqrt(D))/d, a the larger root of x^2 + p*x + q as in the order)
             q, p = _F(self._K._f[0]), _F(self._K._f[1])
@@ -621,7 +751,7 @@ class RationalValueMethods:
             sage: K.<a> = QuadraticField(2); (1 - a).abs(), CyclotomicField(5)(-2).abs()
             (a - 1, 2.00000000000000)
         """
-        K = self.parent()
+        K = getattr(self, "_K", None) or self.parent()  # (the field, for an element of an order)
         if isinstance(self, NumberFieldElement) and _cyclo_order(K) is None and _nf_embedded(K) and _nf_real(K):
             return abs(self)
         return abs(self).n()
@@ -767,7 +897,7 @@ class RationalValueMethods:
         if _is_a_polynomial(other):
             return self._polynomial_op(other, "xgcd")
         a, b = self._common(other)
-        K = a.parent()
+        K = getattr(a, "_K", None) or a.parent()  # (the field, for an element of an order)
         if a.is_integer() and b.is_integer():
             return tuple(K(c) for c in _sa().xgcd(int(a), int(b)))
         return (K(1), 1 / a, K(0)) if a else (K(1), K(0), 1 / b)
@@ -780,7 +910,7 @@ class RationalValueMethods:
             sage: K.<a> = QuadraticField(2); K(2).is_square(), K(3).is_square(), (3 + 2*a).is_square()
             (True, False, True)
         """
-        K = self.parent()
+        K = getattr(self, "_K", None) or self.parent()  # (the field, for an element of an order)
         r = _rational_root(_F(self._rational_())) if self._is_rational() else None
         if r is None:
             r = next((r for r, e in K["x"]([-self, 0, 1]).roots()), None)
@@ -823,7 +953,7 @@ class RationalValueMethods:
         """
         if self._is_rational():
             return self
-        K = self.parent()
+        K = getattr(self, "_K", None) or self.parent()  # (the field, for an element of an order)
         if isinstance(self, NumberFieldElement):
             if K._n == 2:
                 return self if _quadratic_parts(self)[2] > 0 else self._K(self.trace()) - self
@@ -867,6 +997,37 @@ class ElementMethods:
     # in the field, and float, int, round, abs, n, ... of it are 3's).  An
     # irrational one has them where its field's embedding is modelled
     # exactly: a quadratic field's order, absolute value and symbolic form.
+    def abs(self, prec=None, i=None):
+        """The absolute value at the i-th embedding into CC, to prec bits; by
+        default at the specified embedding (exact if it is real), or the first.
+        An element of an order has the same absolute value as in the field: Sage
+        reads a flag of the field from the order there, so its answer varies.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: K.<a> = NumberField(x^2 + 5)
+            sage: (a + 1).abs(), (a + 1).abs(prec=80)
+            (2.44948974278318, 2.4494897427831780981973)
+            sage: K.<r> = QuadraticField(2); w = K.maximal_order()(1 - r)
+            sage: w.abs(), w.abs()^2 == (1 - r)^2, w.abs(prec=80)  # sagebrush only
+            (r - 1, True, 0.41421356237309504880169)
+            sage: C.<c> = NumberField(x^3 - 3, embedding=1.44); v = C.maximal_order()(-c)
+            sage: abs(v), abs(v)^3 == 3, v.abs()^3 == 3  # sagebrush only
+            (c, True, True)
+            sage: K.<a> = NumberField(x^2 - 2); K.maximal_order()(1 - a).abs()  # sagebrush only
+            2.41421356237309
+        """
+        K = self._K
+        p = 53 if prec is None else prec
+        if i is None:
+            if prec is None and K._emb is not None and K._real_embedding():
+                return abs(self)
+            if K._emb is not None:
+                return abs(self.n(p))
+            i = 0
+        return abs(self.complex_embeddings(p)[i])
+
     def _symbolic_(self):
         """The element in SR, by the field's embedding (Sage has none without one).
 

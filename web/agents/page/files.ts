@@ -7,7 +7,7 @@ import { langOf } from "../../code/langs";
 import { modeKey, modeOf, rememberMode, type DocMode } from "../../doc-mode";
 import type { Artifact } from "../../workspace/agent-chat/events";
 import { guardGestures, type Guard } from "../notebook-artifact";
-import { toast } from "./dom";
+import { toast, toastKept } from "./dom";
 import { md, typeset } from "./render";
 import { hosts, openArtifact, workspace } from "./state";
 import { FILES, paneOf, saveHome } from "./home";
@@ -15,6 +15,8 @@ import { hostKey, renderArtifacts, type Host } from "./pane";
 import { movedKept, placeArtifact } from "./location-file";
 import { save, state } from "./session";
 import { setHeadKey, setOpenArtifact } from "./state";
+import { isQuiet, onQuiet } from "./host-live";
+import { openShellIn } from "./host-term";
 import { hooks } from "./hooks";
 import { type OpenInto, openInto, stillThere, type TabHow } from "./tabs";
 import { LIMITS, type Entry } from "../../workspace/api";
@@ -299,7 +301,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
         const t = setTimeout(() => ctl.abort(), 5000);
         try {
           const name = await keepFileCopy(path, now, ctl.signal);
-          toast(`${path}: your last changes weren't saved there; they were kept as ${name}.`, 8000);
+          toastKept(`${path}: your last changes weren't saved there; they were kept as ${name}.`);
         } catch (e) {
           const why = ctl.signal.aborted ? "the workspace is busy" : (e as Error).message;
           say("Not saved, nor kept as a copy");
@@ -427,11 +429,14 @@ let tree: Files | null = null;
 /** The tree, once mounted (tests and later slices: its search, the shown row). */
 export const filesTree = () => tree;
 const placeIcon = (loc: FileLocation) => (loc.kind === "browser" ? "💻" : loc.kind === CLOUD_PLACE ? "☁" : "🖥");
+/** a host that's connected, but hasn't answered just now (page/host-live.ts) */
+const silentHost = (loc: FileLocation) => loc.kind === "machine" && isQuiet(loc.id.slice("machine:".length));
 // (a place's line: whether it's live, and whether the person changes files there from here)
 function placeLine(loc: FileLocation): string {
   const st = loc.status();
   if (st === "offline") return "offline";
   if (st === "locked") return "locked: sign in to read it";
+  if (silentHost(loc)) return "not answering…";
   if (loc.kind === "browser") return loc.writable() ? "on this device" : "read only (its storage needs attention)";
   return loc.writable() ? "connected" : "read only here";
 }
@@ -458,7 +463,7 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   if (!locations().some((l) => l.id === "browser")) registerLocation(browserLocation(ws, "This browser"));
   const ios = new WeakMap<FileLocation, PlaceIO>();
   const ioOf = (loc: FileLocation) => { let io = ios.get(loc); if (!io) ios.set(loc, (io = placeIOOf(loc, loc.kind === "browser" ? { maxBytes: LIMITS.maxFileBytes } : {}))); return io; };
-  const places = (): TreePlace[] => locations().map((loc) => ({ place: loc.id, label: loc.label, io: ioOf(loc), state: loc.status() === "online" ? "connected" : "offline", line: placeLine(loc), icon: placeIcon(loc), writable: loc.writable(), kind: loc.kind }));
+  const places = (): TreePlace[] => locations().map((loc) => ({ place: loc.id, label: loc.label, io: ioOf(loc), state: loc.status() === "online" ? "connected" : "offline", slow: silentHost(loc), line: placeLine(loc), icon: placeIcon(loc), writable: loc.writable(), kind: loc.kind, draws: loc.kind === "browser" }));
   // (an artifact's file as the tree names it: a place's own, or this browser's)
   // (a moved file's view: what it hasn't written goes to the one opened for it now; this browser's own Markdown and code
   //  view keeps what a refused save left as a copy, as its close does)
@@ -537,6 +542,9 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
     },
     // (Examples…: the gallery's, copied into this browser and opened beside the chat)
     examples: () => void openGallery(ws, (e) => how.openEntry(e, "here")).then((shown) => { if (!shown) treeToast("The examples aren't available here.", { ms: 4000 }); }),
+    // (a folder of one of the person's hosts: a shell there, page/host-term.ts)
+    terminalIn: (place) => place.startsWith("machine:"),
+    terminal: (a) => openShellIn(a.place, a.path),
     // (the file shown beside the chat: its row highlighted)
     shown: () => fileOf(paneOf().artifacts.find((x) => x.id === openArtifact)),
     // (the 3D view, as the prototype's place menu has it: a folder's (the place's top, any folder: "3D view"), and a
@@ -555,6 +563,7 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   tree.mount(box);
   // (a place registered or gone: drawn again; each place's own changes, its state's too, the tree follows itself)
   onLocations(() => tree?.refresh());
+  onQuiet.add(() => tree?.redraw());
   tree.refresh();
   // (the pane's file changed: the highlight follows)
   let shownKey = "";
