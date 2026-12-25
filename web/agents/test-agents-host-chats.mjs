@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=26 runner=bun chrome
+// ci: web-hosts.1 order=56 runner=bun chrome
 // A person's hosts under Agents, in the Agents page's next UI (page/host-agents.ts), in headless Chromium against the
 // assembled host (host/src/main.ts) with stand-ins for its agents: no section with no host; paired from the host's link,
 // without any switch, a section for it with a new chat open; that chat's first message shown at once and answered, the

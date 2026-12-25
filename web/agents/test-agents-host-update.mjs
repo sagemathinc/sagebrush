@@ -222,7 +222,24 @@ try {
   ok(r.ok && H.admin.upgrading === null && H.chats.paused === null, "HU-cancel: cancelled: still 0.1.5, 0.1.6 still ready", r.line);
 
   // ---- now: the turn is stopped; a message sent while the host is away goes after, also from another chat
-  await press("Update"); await says(/^Update to 0\.1\.6: 1 running turn there/); await forget();
+  // (a turn begun in another tab after the page last asked, before the host has the word: neither is stopped)
+  {
+    const Q = await B.tab();
+    await Q.navigate(`${site}/agents/?speed=20&other=1`);
+    await Q.until(`!!document.querySelector("#threads .thost .conn.on")`, 15_000);
+    await Q.ev(`(document.querySelector('#threads .thost[data-key="host:${ID}"] .tnew-host').click(), true)`);
+    await Q.until(`/^host-/.test(document.querySelector("#threads .thread.on")?.dataset.thread ?? "") && !${box}`); await sleep(150);
+    await Q.draft("hold on, from the other tab"); await sleep(80);
+    await press("Update"); await says(/^Update to 0\.1\.6: 1 running turn there/);
+    at["host.upgrade"] = async () => { delete at["host.upgrade"]; await Q.key("Enter", { modifiers: 8 }); await running(2); };
+    await press("Now (stops 1");
+    r = await says(/^Update to 0\.1\.6: 2 running turns there .*It has changed there just now/, 15_000);
+    ok(r.ok && H.chats.busy() === 2 && H.admin.upgrading === null && H.chats.paused === null, "HU-other-tab: a turn begun in another tab as Now is pressed: neither stopped, the choice says two", { line: r.line, busy: H.chats.busy() });
+    await press("Not now");
+    await Q.send("Page.navigate", { url: "about:blank" });
+    await P.send("Page.bringToFront"); // (a tab behind another draws no frames, and holds on to what it last drew)
+  }
+  await press("Update"); await says(/^Update to 0\.1\.6: 2 running turns there/); await forget();
   down = 4000;
   await press("Now");
   r = await says(/^Restarting… /, 15_000);
@@ -316,6 +333,70 @@ try {
   r = await says(/didn't answer just now, so nothing was started/);
   ok(r.ok && !begun.length && /0\.1\.8 is ready/.test(r.line), "HU-no-word: the host doesn't say how it is: nothing begun on what it said before", { line: r.line, begun });
   mute = false;
+  now = { ...now, turns: 1, draining: { to: "0.1.8", when: "idle", waiting: 1 } };
+  tellPage(now); await says(/^Updating to 0\.1\.8 once 1 running turn ends/);
+  mute = true;
+  await press("Now (stops 1");
+  r = await says(/^Updating to 0\.1\.8 once 1 running turn ends .*didn't answer just now, so nothing was started/, 4000);
+  ok(r.ok && !begun.length, "HU-no-word-waiting: …nor while an update waits: said there too, and it goes on waiting", { line: r.line, begun });
+  mute = false;
+  now = { ready: "0.1.8", status: "ready 0.1.8", turns: 0 };
+  tellPage(now); await says(/didn't go ahead|0\.1\.8 is ready/);
+
+  // (Now, refused because more run there by the time the host has it: `more`, planted)
+  const plain = at["host.upgrade"], refuses = (more) => (raw) => { begun.push(raw); mute = true; return { result: { ok: false, error: "planted: more run", more } }; };
+  now = { ready: "0.1.8", status: "ready 0.1.8", turns: 1 };
+  begun.length = 0;
+  await asks(1);
+  at["host.upgrade"] = refuses(2);
+  await press("Now (stops 1");
+  r = await says(/^Update to 0\.1\.8: 2 running turns there .*It has changed there just now/);
+  ok(r.ok && begun.length === 1 && (await buttons()).join("|") === "When idle|Now (stops 2 running turns)|Not now", "HU-refused-count: refused, and the host then says nothing more: the choice has the refusal's own count", { line: r.line, b: await buttons(), begun });
+  mute = false;
+  await press("Not now");
+  now = { ...now, turns: 2 };
+  begun.length = 0;
+  await asks(2);
+  now = { ...now, turns: 1 };
+  at["host.upgrade"] = plain;
+  await press("Now (stops 2");
+  await until(() => begun.length > 0, 5000);
+  ok(begun.length === 1 && begun[0].turns === 2 && !("rollback" in begun[0]), "HU-agreed: one of the two ended since: the host is told two may be stopped, as the button said", begun);
+  await asks(1);
+  {
+    let answer;
+    const gate = new Promise((f) => (answer = f)), status = at["host.status"];
+    at["host.upgrade"] = async () => { await gate; at["host.status"] = () => new Promise(() => {}); return { result: { ok: false, error: "planted: more run", more: 2 } }; };
+    await press("Now (stops 1"); await says(/^Updating to 0\.1\.8…/);
+    await close(); await newThere(); await say("held till a refusal"); await sleep(300);
+    const held = said("held till a refusal") === 0 && (await P.ev(box)) === "held till a refusal";
+    answer();
+    ok(held && (await until(() => said("held till a refusal") === 1, 5000)), "HU-refused-goes: a message held back for it goes at the refusal, though the host never says how it is after", { held, n: said("held till a refusal"), box: await P.ev(box) });
+    at["host.status"] = status;
+    await running(0);
+  }
+  // (while it waits: what came of Now is read, though the host goes on saying how it is; a minute without an answer is made short)
+  await page();
+  now = { ...now, turns: 1, draining: { to: "0.1.8", when: "idle", waiting: 1 } };
+  tellPage(now); await says(/^Updating to 0\.1\.8 once 1 running turn ends/);
+  await P.ev(`(() => { const s = window.setTimeout; window.__timers = s; window.setTimeout = (f, ms, ...a) => s(f, ms === 60000 ? 500 : ms, ...a); return true; })()`);
+  at["host.upgrade"] = () => new Promise(() => {});
+  await press("Now (stops 1");
+  await says(/hasn't answered yet/); await sleep(400);
+  tellPage(now); await sleep(200);
+  r = { line: await P.ev(line) };
+  ok(/^Updating to 0\.1\.8 once 1 running turn ends .*The host hasn't answered yet\./.test(r.line), "HU-no-answer-waiting: Now without an answer while it waits: said, and it stays to be read", r.line);
+  await P.ev(`(window.setTimeout = window.__timers, true)`);
+  // (one that goes back to an older version, begun on that computer: Now asks for that, not for an update)
+  now = { status: "up to date", turns: 1, draining: { to: "0.1.6", when: "idle", waiting: 1 } };
+  at["host.upgrade"] = plain; begun.length = 0;
+  tellPage(now); await says(/^Going back to 0\.1\.6 once 1 running turn ends/);
+  await press("Now (stops 1");
+  r = await says(/planted: nothing here updates/);
+  ok(r.ok && begun.length === 1 && begun[0].rollback === true && begun[0].version === "0.1.6" && begun[0].turns === 1, "HU-back-now: going back, told now: asked for as that, and what the host says to it is read", { line: r.line, begun });
+  now = { ready: "0.1.8", status: "ready 0.1.8", turns: 0 };
+  begun.length = 0;
+  tellPage(now); await says(/didn't go ahead|0\.1\.8 is ready/);
 
   // (a host that doesn't say how many turns run there: what this page knows of its chats counts, in "Your hosts" too)
   hold();
