@@ -48,9 +48,10 @@ const int0 = (o: Record<string, unknown>, k: string, def: number, max: number) =
 
 const versionOf = (o: Record<string, unknown>) => (o.version === undefined ? undefined : int0(o, "version", 1, Number.MAX_SAFE_INTEGER));
 
-export function registerMemoryVerbs(t: VerbTable, mem: Memory) {
+/** signed: why the person's change to that note isn't made through this host (global/memory.ts), or undefined */
+export function registerMemoryVerbs(t: VerbTable, mem: Memory, signed: (id: string) => string | undefined = () => undefined) {
   /** Refused if the note isn't the version the person read any more. */
-  const asRead = (id: string, version: number | undefined) => { const n = version === undefined ? null : mem.get(id); if (n && n.version !== version) refused(`the note changed since it was shown (version ${n.version}, not ${version}): look again`); };
+  const asRead = (id: string, version: number | undefined) => { const n = version === undefined ? null : mem.get(id); if (n && n.version !== version) refused(`the note changed since it was shown (version ${n.version}, not ${version}): look again`); const why = signed(id); if (why) refused(why); };
   t.register({
     name: "memory.list",
     params: (raw) => {

@@ -1,0 +1,37 @@
+// What the message board shows of a text and of who wrote it, the same on a host (store.ts) and in the page (web/agents/
+// global/board.ts): pure, no file, no Node.
+export const TITLE_MAX = 200, TEXT_MAX = 16_000, POSTS_MAX = 500, PER_HOUR = 60, QUIET_DAYS = 14;
+/** what a turn starts with, at most: its lines, and a post's first words; the person's posts (characters: the rest with
+ *  the next one; one is always given); and a thread as an agent reads it (characters) */
+export const DIGEST_LINES = 8, DIGEST_WORDS = 160, INSTRUCTIONS_BUDGET = 40_000, READ_BUDGET = 40_000;
+export const POST_KINDS = ["note", "question", "proposal"] as const;
+export type PostKind = (typeof POST_KINDS)[number];
+/** The agent that calls: its conversation, and its handle if the person gave it one. */
+export type Author = { conversation: string; handle?: string; /** elsewhere (a global thread's): the place it said it is */ place?: string; /** it says it's the person, and nobody here knows that */ claims?: true };
+/** The person, as a thread's file names them: only a pointer, never the proof (person.ts has the post). */
+export type ByPerson = { person: true };
+export type By = Author | ByPerson;
+export const isPerson = (b: By): b is ByPerson => "person" in b;
+
+// (a control or direction character is written out, so none can hide or reorder what's read; the two joiners that
+//  emoji and some scripts need are left)
+const HIDDEN = /[\p{Cc}\p{Zl}\p{Zp}]|(?![\u200c\u200d])\p{Cf}/gu;
+/** a character, written out */
+export const spelled = (c: string) => `<U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}>`;
+const spell = (s: string) => s.replace(HIDDEN, spelled);
+/** Text on one line: line ends and tabs are spaces, any other hidden character is written out. */
+export const line = (s: string) => spell(s.replace(/[\t\n\r\v\f\u0085\u2028\u2029]+/g, " ")).replace(/ +/g, " ").trim();
+/** Text as it is, but for hidden characters, which are written out (tabs and line ends stay). */
+export const plain = (s: string) => s.split(/\r\n|[\n\r\u0085\u2028\u2029\v\f]/).map((l) => l.split("\t").map(spell).join("\t")).join("\n");
+/** Text as quoted lines: split at every line end there is, so none of it can start a line of its own. */
+export const quoted = (s: string, pre = "  > ") => s.split(/\r\n|[\n\r\u0085\u2028\u2029\v\f]/).map((l) => pre + spell(l.replace(/\t/g, "    "))).join("\n");
+export const cut = (s: string, n: number) => { const c = [...s]; return c.length <= n ? s : `${c.slice(0, n - 1).join("")}…`; };
+export const nameOf = (a: By) => (isPerson(a) ? "the person" : a.claims ? "someone who says they're the person, which isn't known here" : `${a.handle ? `@${a.handle}` : `an agent with no handle (conversation ${a.conversation})`}${a.place ? ` on ${JSON.stringify(line(a.place))}` : ""}`);
+/** What a proposal is to an agent now: whether the person's word on it still holds is memory's to say (kept.ts). */
+export function standingOf(p: { decided?: { how: "kept" | "dropped" } }, k?: { now: { id: string }; replaced: boolean; holds: boolean; other: boolean }): string {
+  if (!p.decided) return "a proposal: it holds for no one unless the person makes it theirs";
+  if (p.decided.how === "dropped") return `a proposal the person dropped: don't follow it${k?.holds ? `, though what their memory note ${k.now.id} says holds` : ""}`;
+  if (!k?.holds) return "a proposal the person kept, but it's no longer in force: don't follow it";
+  return k.replaced ? `a proposal the person kept and has replaced since: their decision is memory note ${k.now.id}, not this` : k.other ? `a proposal the person kept in other words: their decision is what memory note ${k.now.id} says, not this text` : `a proposal the person kept: it's their decision now, as memory note ${k.now.id} has it`;
+}
+export const words = (s: string) => new Set((s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []));
