@@ -47,7 +47,7 @@ const LISTS = HOST_CHAT_LISTS, PINS = HOST_CHAT_PINS, LAST = HOST_CHAT_CHOICE, D
 const readJson = <T>(k: string, def: T): T => { try { const v = JSON.parse(localStorage.getItem(k) ?? "null"); return v && typeof v === "object" ? (v as T) : def; } catch { return def; } };
 const writeJson = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-type Choice = { agent: AgentKind; model?: string; effort?: string; /** what it may do (none: its agent's default), and the folder it works in then (none: the host's) */ mode?: string; folder?: string; /** its last agent was on a mode of its own, and this one has none: the next that has them gets one that asks */ held?: true };
+type Choice = { agent: AgentKind; model?: string; effort?: string; /** what it may do (none: its agent's default), and the folder it works in then (none: the host's) */ mode?: string; folder?: string; /** the mode chosen for its last agent, this one having none: that agent's again, and for another, one that asks */ kept?: { agent: AgentKind; mode: string } };
 type Live = { record: HostRecord; link: HostLink; chats: HostChats; models: Models | null; /** its open models (null: not known, or it has none to offer) */ open: OpenModels | null; call: Call; forgotten: AbortController; gen: number; catching: Promise<void> | null; asking: Promise<void> | null; again?: boolean; listed: boolean; known: Set<string>; doubted: Map<string, ChatSummary | null>; off: () => void };
 /** a new chat, until its first message has made it on its host. `key`: its own name for it, so asked twice (an answer
  *  lost on the way) the host makes it once; `sent`: its first message as last tried, with its id; `named`: by the person;
@@ -551,8 +551,8 @@ async function show(id: string) {
 
 /** The agent, model and thinking level last chosen for a new chat on a host: the next one's too. What its agent may do,
  *  and where, is that chat's alone, and never kept here (nor taken from what an earlier page kept). */
-const lastChoice = (host: string): Choice | undefined => { const c = readJson<Record<string, Choice>>(LAST, {})[host]; return c && ((({ mode: _, folder: __, held: ___, ...rest }) => rest)(c)); };
-function keepChoice(host: string, { mode: _, folder: __, held: ___, ...c }: Choice) { const all = readJson<Record<string, Choice>>(LAST, {}); all[host] = c; writeJson(LAST, all); }
+const lastChoice = (host: string): Choice | undefined => { const c = readJson<Record<string, Choice>>(LAST, {})[host]; return c && ((({ mode: _, folder: __, kept: ___, ...rest }) => rest)(c)); };
+function keepChoice(host: string, { mode: _, folder: __, kept: ___, ...c }: Choice) { const all = readJson<Record<string, Choice>>(LAST, {}); all[host] = c; writeJson(LAST, all); }
 
 async function create(host: string) {
   const l = live.get(host);
@@ -759,14 +759,21 @@ async function first(d: Draft, text: string) {
     const no = await l.chats.unsettled(was);
     if (no !== null) return drafts.get(was) === d ? undo(no) : lost();
     if (!(await ensure(l))) { if (drafts.get(was) === d) undo(null); else lost(); return; }
-    const made = await l.chats.create(d.choice.agent, t.title, d.key);
+    // (one with a mode kept: made on the agent it's kept for, in that mode, and then given its own, so the host does as for
+    //  any chat that changes its agent, though what it offers wasn't known here when that was chosen)
+    const made = await l.chats.create(d.choice.kept?.agent ?? d.choice.agent, t.title, d.key);
     // (its host forgotten meanwhile: the chat went with it)
     if (drafts.get(was) !== d) return lost();
     if ("failed" in made) return undo(made.failed);
     // (one made before may have taken an earlier choice, its answer lost: then all of it is said, defaults too)
-    const { agent, model, effort, mode, folder } = d.choice, again = d.made !== undefined;
+    const { agent, model, effort, mode, folder, kept } = d.choice, again = d.made !== undefined;
     d.made = made.id;
-    const change = { ...(again || made.agent !== agent ? { agent } : {}), ...(again || model ? { model: model ?? "" } : {}), ...(again || effort ? { effort: effort ?? "" } : {}), ...(mode || (again && l.chats.modes[agent]) ? { mode: mode ?? "" } : {}), ...(folder || (again && l.chats.folder !== undefined) ? { folder: folder ?? "" } : {}), ...(made.title !== t.title ? { title: t.title } : {}) };
+    if (kept) {
+      const e = await l.chats.set(made.id, { agent: kept.agent, mode: kept.mode, folder: folder ?? "" });
+      if (drafts.get(was) !== d) return lost();
+      if (e) return undo(e);
+    }
+    const change = { ...(again || (kept ?? made).agent !== agent ? { agent } : {}), ...(again || model ? { model: model ?? "" } : {}), ...(again || effort ? { effort: effort ?? "" } : {}), ...(mode || (again && !kept && l.chats.modes[agent]) ? { mode: mode ?? "" } : {}), ...(folder || (again && l.chats.folder !== undefined) ? { folder: folder ?? "" } : {}), ...(made.title !== t.title ? { title: t.title } : {}) };
     if (Object.keys(change).length) {
       const e = await l.chats.set(made.id, change);
       if (drafts.get(was) !== d) return lost();
@@ -840,6 +847,10 @@ function dialog(cls: string, title: string) {
   return d;
 }
 
+/** The mode a chat goes in: its own, or, one kept from an agent before (what the host offers wasn't known then, say), the
+ *  one that asks, which the host gives it too (first()). */
+const modeIn = (l: Live | undefined, c: { agent: AgentKind; mode?: string; kept?: Choice["kept"] } | undefined) => c?.mode ?? (c?.kept && l?.chats.modes[c.agent]?.careful);
+
 /** A chat's agent, model and thinking level: before its first message, or at its next turn; and what its open model may do
  *  there. Nothing is changed before Save. `no`: what went wrong just before, said in it; `may`: ticked before it. */
 function settings(chat: string, begun?: Choice, no = "", may: May = {}) {
@@ -849,7 +860,12 @@ function settings(chat: string, begun?: Choice, no = "", may: May = {}) {
   const s = summaryOf(id), now: Choice = dr ? dr.choice : { agent: s?.agent ?? "claude", model: s?.model, effort: s?.effort, mode: s?.mode };
   const c = { ...(begun ?? now) }, d = dialog("host-chat-dlg", `This chat's agent on ${l.record.name}`), body = el("div", { className: "hcs" });
   // (what it may do is its agent's: a chat kept from the default stays so, whatever agent it's given)
-  const modeFor = (a: AgentKind) => { const same = a === now.agent, had = !!now.mode || !!now.held; c.mode = same ? now.mode : had ? l.chats.modes[a]?.careful : undefined; c.held = same ? now.held : had && !c.mode ? true : undefined; };
+  const modeFor = (a: AgentKind) => {
+    if (a === now.agent) { c.mode = now.mode; c.kept = now.kept; return; }
+    const last = now.mode ? { agent: now.agent, mode: now.mode } : now.kept;
+    c.mode = last && (last.agent === a ? last.mode : l.chats.modes[a]?.careful);
+    c.kept = c.mode ? undefined : last;
+  };
   const pick = (label: string, opts: { v: string; t: string }[], v: string, f: (v: string) => void) => {
     const sel = el("select", {}, ...opts.map((o) => el("option", { value: o.v, textContent: o.t, selected: o.v === v })));
     // (another one chosen: what was said of the last choice is past, and what's left on an open model's key is asked again)
@@ -1003,11 +1019,11 @@ const hostAgents: import("./state").HostAgents = {
     const unreached = `${l.record.name} can't be reached now`;
     return useOf({
       modes, agent: AGENT_NAMES[agent],
-      mode: () => now()?.mode,
+      mode: () => modeIn(l, now()),
       async set(mode, from) {
         const id = nowId(chat), d = drafts.get(id), no = making(d);
         if (no) return no;
-        if (d) { d.choice = { ...d.choice, mode: mode || undefined }; keepDrafts(); return null; }
+        if (d) { d.choice = { ...d.choice, mode: mode || undefined, kept: undefined }; keepDrafts(); return null; }
         // (its agent changed meanwhile: these are another's modes)
         if (summaryOf(id)?.agent !== agent) return "its agent changed: open this again";
         return (await ensure(l)) ? l.chats.set(id, { mode, from }) : unreached;
@@ -1107,7 +1123,7 @@ function attachTo(id: string) {
   const host = drafts.get(id)?.host ?? hostOf(id)?.record.id;
   if (!host) return null;
   // (as the agent reads it: by its whole path, unless its agent works in the home folder itself, where a short one does)
-  const asRead = (n: string) => { const c = live.get(host)?.chats, held = (drafts.get(id)?.choice ?? summaryOf(nowId(id)))?.mode; return c?.home && (c.work !== "/" || held) ? `${c.home.replace(/\/+$/, "")}/Attachments/${n}` : `Attachments/${n}`; };
+  const asRead = (n: string) => { const l = live.get(host), c = l?.chats, held = modeIn(l, drafts.get(id)?.choice ?? summaryOf(nowId(id))); return c?.home && (c.work !== "/" || held) ? `${c.home.replace(/\/+$/, "")}/Attachments/${n}` : `Attachments/${n}`; };
   return async (name: string, bytes: Uint8Array) => {
     const loc = locations().find((x) => x.id === `machine:${host}`);
     if (!loc) throw new Error("the host's files aren't open here.");
