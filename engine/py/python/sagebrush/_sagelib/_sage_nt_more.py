@@ -761,6 +761,9 @@ def quadratic_residues(n):
     """
     from _sage_ff import _check_residue_list
     n = abs(int(n))
+    if not n:
+        # (in Sage's words: Python's own for a % 0 differ by version)
+        raise ZeroDivisionError("division by zero")
     _check_residue_list(n, n//2 + 1, "The list of quadratic residues")
     return sorted({Integer(a*a % n) for a in range(n//2 + 1)})
 
@@ -1402,3 +1405,30 @@ class QuadraticForm:
                     raise TypeError("no canonical coercion from %s to %s" % (parent(a), self._ring))
         v = [self._ring(a) for a in v]
         return sum(c*v[i]*v[j] for (i, j), c in self._coeffs.items())
+
+
+def _sigma_reciprocal(m, k):
+    """The sum of d^(-k) over the divisors d of m, m and k > 0: sigma_k(m)/m^k.
+    The fraction is reduced by m's primes alone (a gcd of two numbers of a
+    million digits is slow), and its size is admitted first."""
+    import _capacity
+    bits = 2 * k * m.bit_length()
+    # (a small share: 16 MB of 4 GB is some seconds of arithmetic)
+    limit = _capacity.heap_figure() // 256
+    if bits // 8 > limit:
+        import _memguard
+        raise _memguard.memory_guard("sigma(%d, -%d)" % (m, k), bits // 8, limit, "one number")
+    num, dens = 1, []
+    for p, e in factor(m):
+        q = int(p) ** k
+        t = q ** e
+        num *= t + (t - 1) // (q - 1) if q > 1 else e + 1
+        dens.append((int(p), k * e))
+    den = 1
+    for p, e in dens:
+        v = 0
+        while v < e and num % p == 0:
+            num //= p
+            v += 1
+        den *= p ** (e - v)
+    return Rational._from_coprime_ints(num, den)

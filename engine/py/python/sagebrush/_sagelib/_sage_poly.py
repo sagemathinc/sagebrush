@@ -21,7 +21,7 @@ def _norm(c):
     """A coefficient as an int when integral, else a Sage Rational."""
     if isinstance(c, int):
         return int(c)
-    f = _F(c._rational_() if type(c).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement") else c)
+    f = c if isinstance(c, _F) else _F(c._rational_() if type(c).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement") else c)
     if f.denominator == 1:
         return _sa().Integer(f.numerator)
     return _sa().Rational._from_coprime_ints(f.numerator, f.denominator)
@@ -1350,7 +1350,9 @@ def _dict_coeffs(B, terms, indexed=False, padic=False):
         return []
     n = max(cs) + 1
     _sage_rpoly._admit(n, "Converting a dictionary of degree %d to a dense polynomial" % (n - 1))
-    coeffs = [None if padic else B(0)] * n
+    # (0 for QQ's zero, which Polynomial makes of it anyway: a rational zero
+    # for each absent degree took 8 s for x^(10^6))
+    coeffs = [None if padic else 0 if B is QQ else B(0)] * n
     for i, c in cs.items():
         coeffs[i] = c
     return coeffs
@@ -1644,6 +1646,12 @@ def _polynomial_slice_stop(f, s):
 def _polynomial_slice(f, s):
     """A prefix in the same parent, with the stop interpreted as a degree."""
     return type(f)(f.parent(), f._c[:_polynomial_slice_stop(f, s)])
+
+
+# The numbers, by class, that a constant polynomial over ZZ or QQ equals as its coefficient does.
+_VALUES_OF_CONSTANTS = frozenset((
+    "float", "complex", "RealNumber", "_RealLiteral", "RealNumberMP", "RealDoubleElement", "ComplexNumber", "ComplexNumberMP",
+    "ComplexDoubleElement", "RealIntervalElement", "AlgebraicReal", "AlgebraicNumber", "pAdicCappedRelativeElement"))
 
 
 class Polynomial:
@@ -2218,12 +2226,27 @@ class Polynomial:
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, other):
+        """Whether self is other, a polynomial or a number: a constant is
+        the number it is, in the real, complex, algebraic and p-adic fields
+        too.
+
+        EXAMPLES::
+
+            sage: R.<t> = QQ[]; [R(2) == F(2) for F in (RR, RDF, CC, CDF, AA, QQbar, RIF)]
+            [True, True, True, True, True, True, True]
+            sage: 0.5 == R(1/2), t == 2.0, R(2) == 2.5, ZZ['t'](7) == GF(5)(2), R(7) == GF(5)(2)
+            (True, False, False, True, False)
+        """
         try:
             o = self._coerce(other)
         except TypeError:
             # polynomials in different variables are different
             return False
         if o is None:
+            if len(self._c) < 2 and type(other).__name__ in _VALUES_OF_CONSTANTS:
+                return self[0] == other
+            if self._ring._base is ZZ and len(self._c) < 2 and type(other).__name__.startswith(("IntegerMod", "FiniteFieldElement")):
+                return self[0] == other
             return NotImplemented
         return self._c == o._c
 
