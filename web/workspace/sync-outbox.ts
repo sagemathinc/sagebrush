@@ -1418,8 +1418,8 @@ export class Outbox {
     });
   }
 
-  /** Drop the sealed forms of every record not yet accepted from `dseq` on (a whole message the server didn't decide:
-   * the key chain moved, or an earlier op of its message was refused): they are sealed again before they go. */
+  /** Drop the sealed forms of every record not yet accepted from dseq `from` on (what the server hasn't decided: the key
+   * chain moved, or an earlier op of the message was refused): they are sealed again before they go. */
   async dropSealed(from = 1): Promise<void> {
     await inTx(this.w.ws, ["outbox", "meta"], "readwrite", async (tx) => {
       await fence(tx.objectStore("meta"), this.lease);
