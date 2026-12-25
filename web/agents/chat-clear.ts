@@ -21,7 +21,8 @@ export function clearDialog(o: Opts): Promise<{ stop: boolean; sensors: boolean 
   return new Promise((done) => {
     const dlg = el("div", { className: "cl-dlg" });
     dlg.setAttribute("role", "dialog"); dlg.setAttribute("aria-label", "Clear context");
-    const close = (v: { stop: boolean; sensors: boolean } | null) => { dlg.remove(); done(v); };
+    const from = document.activeElement as HTMLElement | null;
+    const close = (v: { stop: boolean; sensors: boolean } | null) => { dlg.remove(); from?.focus?.({ preventScroll: true }); done(v); };
     const del = el("input", { type: "checkbox", className: "cc-del-sensors" });
     const keeps = [o.host ? "its handle, tags and settings" : "its settings", o.host ? (o.sensors ? `its ${o.sensors} sensor${o.sensors === 1 ? "" : "s"} keep running` : "its sensors and watches keep running") : ""].filter(Boolean).join("; ");
     const go = el("button", { type: "button", className: "primary cl-clear-go", textContent: o.running ? "Stop and clear" : "Clear" }), cancel = el("button", { type: "button", textContent: "Cancel" });

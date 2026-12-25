@@ -111,7 +111,7 @@ export function renderHeader() {
   if (uiNext() && !live()) {
     const p = Object.assign(document.createElement("p"), { className: "who-connect" });
     const b = Object.assign(document.createElement("button"), { type: "button", textContent: "Connect sagebrush-agent…", title: "For an agent you run in a terminal on this device" });
-    b.onclick = () => { $("#who-info").hidden = true; $("#who").setAttribute("aria-expanded", "false"); $("#connect").click(); };
+    b.onclick = () => { $("#who-info").hidden = true; $("#who").setAttribute("aria-expanded", "false"); $("#who").focus(); $("#connect").click(); };
     if (workspace) p.append(b);
     $("#who-info").append(p);
   }

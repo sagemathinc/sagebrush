@@ -187,7 +187,7 @@ export function mountDictation(h: DictationHost) {
   btn.onclick = () => {
     if (rec) return finish();
     if (isOn()) return start();
-    asked(ask.hidden); // (a second click on the mic puts the question away)
+    asked(!!ask.hidden); // (a second click on the mic puts the question away)
     if (!ask.hidden) setTimeout(() => on.focus(), 0); // (after the click's own handling, which may move focus)
   };
   on.onclick = () => { setOn(true); asked(false); start(); };

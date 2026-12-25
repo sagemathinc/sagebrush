@@ -371,7 +371,7 @@ hooks.headerRender.push(() => {
   const row = document.querySelector("#who-info .who-connect");
   if (row && hostsOffered() && !row.querySelector(".who-host")) {
     const b = Object.assign(document.createElement("button"), { type: "button", className: "who-host", textContent: "Add a host…" });
-    b.onclick = () => { (document.getElementById("who-info") as HTMLElement).hidden = true; document.getElementById("who")?.setAttribute("aria-expanded", "false"); openHostsDialog(); };
+    b.onclick = () => { (document.getElementById("who-info") as HTMLElement).hidden = true; document.getElementById("who")?.setAttribute("aria-expanded", "false"); document.getElementById("who")?.focus(); openHostsDialog(); };
     row.prepend(b, " ");
   }
   // (Home's is in the page's markup, shown by first-paint.js already: it holds its place from the start)

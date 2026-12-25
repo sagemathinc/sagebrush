@@ -242,7 +242,8 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
     const box = h("div", { className: "sbag-box" }, h("h2", { textContent: title }));
     const dlg = h("div", { className: "sbag-dlg" }, box);
     dlg.setAttribute("role", "dialog");
-    const close = () => { if (!dlg.isConnected) return; dlg.remove(); onClose?.(); };
+    const from = document.activeElement as HTMLElement | null;
+    const close = () => { if (!dlg.isConnected) return; const had = dlg.contains(document.activeElement); dlg.remove(); if (had) from?.focus?.({ preventScroll: true }); onClose?.(); };
     dlg.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
     body(box, close);
     document.body.append(dlg);
