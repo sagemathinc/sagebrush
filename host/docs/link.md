@@ -17,7 +17,8 @@ meanwhile waits for it. Two calls whose order counts (messages to a chat, change
 the page goes over: the later one waits until the earlier has been answered on the way it went, or is known to be lost.
 The page's rules are in `web/agents/page/host-way.ts` and `host-live.ts`.
 
-If the host refuses the page on its own port, its log says so once, with the `--origin` options that would allow it.
+If the host refuses a page on its own port, its log says so once. The log gives the install command that would allow it only
+for a page a paired browser named.
 
 ## Direct connections
 
