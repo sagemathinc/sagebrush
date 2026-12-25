@@ -182,11 +182,13 @@ ok(r?.status === 200 && (await r.text()) === "" && r.headers.get("content-securi
   ok(fjs.includes(`url: A + "agents/claude-2.1.354-linux-arm64.gz", gzip: true, name: "claude", size: ${claude.size}, sha256: "55193c39ec51dd1c4629b69717761f1ce4ff2fa1f119f8d9d99e5a23c27546ef"`), "Claude Code: the listed file, and the binary inside checked against Anthropic's manifest sha256 in the guest");
   ok(fjs.includes(`url: A + "agents/codex-0.177.4-linux-arm64.tgz", gzip: false, name: "codex.tgz", size: ${codex.size}`) && fjs.includes('integrity: "sha512-vjnkpPe0ZsQRgJSin3gjQ7pxkwXwjNKl6JCVna1aATurelz76ezktRGvjhkZY+T8GK/bGsjFiBgVAtOXt1nM1Q=="') && /sha512sum -c --quiet/.test(fjs), "Codex: the listed tarball, checked against npm's sha512 in the guest before it is unpacked");
   ok(/if \(n !== p\.size\) throw/.test(fjs), "a provided file of another size than listed is never mounted");
-  ok(!/wisp\.pi0\.io|DEFAULT_WISP/.test(fjs) && /servers: \[relayUrl\(t\)\]/.test(fjs), "the guest's network: Sagebrush's relay only, never a public proxy (fails closed without a token)");
+  ok(!/wisp\.pi0\.io|DEFAULT_WISP/.test(fjs) && /const NOWHERE = "wss:\/\/relay\.invalid\/";/.test(fjs) && (fjs.match(/servers:/g) ?? []).length === 1 && /servers: \[NOWHERE\]/.test(fjs), "the guest's network: an address that exists nowhere, which only the frame's own WebSocket turns into Sagebrush's relay; never a public proxy");
   ok(/gpu: false, gl: false/.test(fjs), "no virtio-gpu or GL renderer: the GPU files are never fetched");
   ok(!/lp-stub|lp-test|lp-mem|lp-cpus|localStorage\.getItem\("lp-/.test(fjs), "no test hooks in the frame (stub agents, memory and CPU switches)");
-  const posts = [...fjs.matchAll(/\.postMessage\(([^;]*?)\);/g)].map((m) => m[1]);
-  ok(posts.length === 2 && posts.includes("{ hello: { v: V } }, APP") && posts.includes("m") && !/postMessage\([^)]*["']\*["']/.test(fjs), "two postMessage calls: hello to the parent at exactly APP, and the port's own; never \"*\"", posts);
+  // (ch: the relay's channel, a BroadcastChannel: this origin only)
+  const all = [...fjs.matchAll(/(\w+)\??\.postMessage\(([^;]*?)\);/g)].map((m) => [m[1], m[2]]), posts = all.filter(([o]) => o !== "ch").map((m) => m[1]);
+  ok(posts.length === 2 && posts.includes("{ hello: { v: V } }, APP") && posts.includes("m") && !/postMessage\([^)]*["']\*["']/.test(fjs), "two postMessage calls that leave the frame: hello to the parent at exactly APP, and the port's own; never \"*\"", posts);
+  ok(all.length - posts.length === 5 && (fjs.match(/\bch = /g) ?? []).length === 2 && !/\bch = (?!(\(dials = )?new BroadcastChannel\()/.test(fjs) && /const DIAL = `sb-relay-\$\{crypto\.randomUUID\(\)\}`;/.test(fjs), "the others are the relay's channel, a BroadcastChannel of this origin under a name of this page's own", all);
   ok(/e\.source !== window\.parent \|\| e\.origin !== APP/.test(fjs) && /if \(port \|\|/.test(fjs) && /e\.ports\.length !== 1/.test(fjs), "the port: taken once, from the parent window at APP only, exactly one port");
   ok((fjs.match(/addEventListener\("message"/g) ?? []).length === 1, "one window message listener (the handshake)");
   const on = fjs.slice(fjs.indexOf("const ON = {"), fjs.indexOf("function onPort"));

@@ -14,6 +14,9 @@
 //   - the guest's MCP server lists exactly the grant; a call outside the grant, a call for a chat with no running turn,
 //     or by the other agent's server, is refused in the frame and never reaches the page;
 //   - a granted call during a turn reaches the page with its chat and actor, and its answer reaches the guest;
+//   - the guest's network, against a stand-in relay: each connection asks the site for a token of its own and hands it over
+//     as a WebSocket subprotocol, never in an address; made again while the relay restarts; an account turned off, by the
+//     site or by the relay, ends its turns with those words;
 //   - a turn's events, its model and thinking level on the agent's command line, steer and Stop;
 //   - a message's pictures, checked again here: given to Claude Code as image blocks and to Codex as image inputs, each
 //     after a line with its path, in a turn, a steer and a steer sent on as a follow-up; one bad picture refuses the turn;
@@ -142,8 +145,18 @@ function fakeCodex(chat) {
 }
 // (an agent signed in unless the test lists it in globalThis.__signedOut)
 const signedIn = (id) => ({ exitCode: (globalThis.__signedOut ?? []).includes(id) ? 1 : 0, stdout: "", stderr: "" });
+// (the kernel's worker, started as the SDK starts it: from a blob: URL of its text; dial: one connection to the address the
+//  kernel was given, or another one; its events come back to F.net)
+const WORKER = "let ws; onmessage = ({ data: m }) => { if (m.send) return ws.send(new TextEncoder().encode(m.send)); if (m.close) return ws.close(); const n = m.n; ws = new WebSocket(m.url); ws.binaryType = 'arraybuffer'; ws.onopen = () => postMessage({ n, open: ws.readyState }); ws.onmessage = (e) => postMessage({ n, got: new TextDecoder().decode(e.data) }); ws.onclose = (e) => postMessage({ n, closed: e.code, state: ws.readyState }); };";
+F.net = []; F.dials = 0;
 export async function createKernel(opts) {
   F.opts = JSON.parse(JSON.stringify(opts));
+  if (!globalThis.__noWorker) {
+    const url = URL.createObjectURL(new Blob([WORKER], { type: "text/javascript" })), w = new Worker(url);
+    w.onmessage = (e) => F.net.push(e.data);
+    F.dial = (to = opts.net.backend.servers[0]) => { w.postMessage({ n: ++F.dials, url: to }); return F.dials; };
+    F.tell = (m) => w.postMessage(m);
+  }
   return {
     async exec(cmd, args = []) {
       const s = [cmd, ...args].join(" ");
@@ -167,6 +180,7 @@ export async function createKernel(opts) {
     async addCommand(name, h) { commands.set(name, h); },
     async mount() { return { unmount: async () => {} }; },
     async sync() { return true; },
+    close() { F.closed = true; },
   };
 }
 `;
@@ -206,6 +220,22 @@ __h.connect = () => {
 __h.sibling = Object.assign(document.createElement("iframe"), { src: "/sibling" });
 document.body.append(__h.sibling);
 </script>`;
+// (the site's token route: the tokens made so far, and what it answers)
+const site = { made: 0, answer: (a) => a };
+// (the relay: each connection's address and subprotocols, in order; what it does with the next ones, "take" (its first
+//  packet, then every message sent back) or a code to close with before that)
+const relay = { got: [], open: [], next: [], always: null };
+const relayServer = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch(req, server) {
+  const u = new URL(req.url), offered = (req.headers.get("sec-websocket-protocol") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  relay.got.push({ url: u.pathname + u.search, offered, origin: req.headers.get("origin") });
+  const act = relay.next.shift() ?? relay.always ?? "take";
+  if (server.upgrade(req, { data: { act }, headers: offered.includes("sagebrush-wisp.v1") ? { "sec-websocket-protocol": "sagebrush-wisp.v1" } : {} })) return;
+  return new Response("no", { status: 400 });
+}, websocket: {
+  open(ws) { if (ws.data.act === "take") { relay.open.push(ws); ws.send(new TextEncoder().encode("first")); } else ws.close(ws.data.act); },
+  message(ws, m) { ws.send(m); },
+} });
+const RELAY = `ws://localhost:${relayServer.port}`;
 const app = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
   const u = new URL(req.url);
   if (u.pathname === "/agents/") return html(HARNESS(LINUX));
@@ -213,13 +243,14 @@ const app = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
   if (u.pathname === "/api/relay/token") {
     order.push("token");
     const cors = req.headers.get("origin") === LINUX ? { "access-control-allow-origin": LINUX, "access-control-allow-credentials": "true", vary: "Origin" } : {};
-    return Response.json({ token: "acct_1.1.sig", expires: 1, relay: "wss://relay-dev.sagebrush.cloud/", pass: pass() }, { headers: { "cache-control": "no-store", ...cors } });
+    const a = site.answer({ token: `acct_1.${++site.made}.sig`, expires: 1, relay: `${RELAY}/`, pass: pass() });
+    return typeof a === "number" ? new Response("no", { status: a, headers: cors }) : Response.json(a, { headers: { "cache-control": "no-store", ...cors } });
   }
   return new Response("not found", { status: 404 });
 } });
 // (localhost on two ports: two origins of one site, as dev.sagebrush.space and linux-dev.sagebrush.space are)
 APP = `http://localhost:${app.port}`;
-const env = { APP_ORIGIN: APP, RELAY_ORIGIN: "wss://relay-dev.sagebrush.cloud", LINUX_ASSET_HMAC: KEY.toString("base64"), LINUX_ASSETS: { head: async () => null, get: async () => null } };
+const env = { APP_ORIGIN: APP, RELAY_ORIGIN: RELAY, LINUX_ASSET_HMAC: KEY.toString("base64"), LINUX_ASSETS: { head: async () => null, get: async () => null } };
 const linux = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
   const u = new URL(req.url);
   if (u.pathname === "/linux/session") order.push("session");
@@ -380,9 +411,12 @@ try {
   const spawned = JSON.parse(await evalIn(F, "JSON.stringify(__fake.spawns.find((s) => s.cmd.endsWith('/claude')))"));
   const a = spawned?.args ?? [];
   ok(a[a.indexOf("--model") + 1] === "claude-sonnet-5-6" && a[a.indexOf("--effort") + 1] === "high" && a.includes("--dangerously-skip-permissions") && JSON.parse(a[a.indexOf("--mcp-config") + 1]).mcpServers.sagebrush.args[0] === "c1", "Claude Code's command line: the exact model and thinking level the page sent; its MCP server for this chat", a);
-  ok(a[a.indexOf("--append-system-prompt") + 1]?.includes("GRANT-LINE: read files by address."), "its instructions carry the page's grant lines");
+  const told = a[a.indexOf("--append-system-prompt") + 1] ?? "";
+  ok(told.includes("GRANT-LINE: read files by address."), "its instructions carry the page's grant lines");
+  ok(a[a.indexOf("--disallowedTools") + 1] === "WebFetch" && a[a.indexOf("--disallowedTools") + 2]?.startsWith("--"), "WebFetch is off, and only that: it fetches from this Linux, where the relay refuses it", a);
+  ok(/reaches only your own service; every other address is refused/.test(told) && !/PyPI/.test(told), "its instructions say what this Linux reaches: its own service only");
   const opts = JSON.parse(await evalIn(F, "JSON.stringify(__fake.opts)"));
-  ok(opts.net?.backend?.servers?.[0] === "wss://relay-dev.sagebrush.cloud/?t=acct_1.1.sig" && opts.gpu === false && opts.gl === false && opts.disks?.[0]?.name === "sb-agents", "the kernel: the relay with the token, no GPU, its own disk", opts);
+  ok(JSON.stringify(opts.net?.backend) === JSON.stringify({ kind: "wisp", servers: ["wss://relay.invalid/"] }) && opts.gpu === false && opts.gl === false && opts.disks?.[0]?.name === "sb-agents", "the kernel: its one network address a placeholder, with no token in it (it prints its address in the console); no GPU, its own disk", opts);
   ok(await evalIn(F, "[...__fake.commands.keys()].join()") === "sagebrush-mcp-claude,sagebrush-mcp-codex", "two MCP commands in the guest, one per agent");
   ok((await ev("__h.log.filter((m) => m.status).length")) > 0 && (await ev("__h.log.some((m) => m.steerable?.turn === 1 && m.steerable.on) && __h.log.some((m) => m.steerable?.turn === 1 && !m.steerable.on)")), "status lines, and steerable on, then off when the turn ended");
 
@@ -612,13 +646,100 @@ try {
     await evalIn(X, "globalThis.__signedOut = []; true");
     ok(await until(() => finished(82, "completed"), 10000), `  ...${first} signed in: the retry runs`);
   }
+
+  // ---- the guest's network: every connection its own token, as a subprotocol
+  /** A fresh Agents page with Linux started by a turn that waits (`id`): the frame's context, and its network. */
+  const started = async (id, before = "") => {
+    contexts.clear();
+    await send("Page.navigate", { url: APP + "/agents/" });
+    await until(() => ev("__h.hello.length > 0"));
+    const X = await frameOf("/linux/frame");
+    await ev("__h.connect()");
+    await until(() => ev("__h.log.some((m) => m.ready)"));
+    if (before) await evalIn(X, `${before}; true`);
+    relay.got.length = relay.open.length = 0;
+    await turn(id, "n1", "", "wait");
+    const line = () => evalIn(X, "document.getElementById('net').textContent");
+    return { X, line,
+      dial: (to) => evalIn(X, `__fake.dial(${to ? JSON.stringify(to) : ""})`),
+      net: async (k) => JSON.parse(await evalIn(X, `JSON.stringify(__fake.net.filter((m) => m.n === ${k}).map(({ n, ...m }) => m))`)),
+      saw: (k, key) => until(() => evalIn(X, `__fake.net.some((m) => m.n === ${k} && ${JSON.stringify(key)} in m)`), 9000) };
+  };
+  const V1 = "sagebrush-wisp.v1", OFF = "Claude and Codex in the browser are turned off for this account.";
+  const tokens = () => relay.got.map((g) => g.offered[1]);
+  let N = await started(90);
+  ok(await until(() => steerOn(90)), "Linux started, a turn running");
+  let k = await N.dial();
+  ok(await N.saw(k, "got"), "a connection of the guest's network: made, and the relay's first packet is there");
+  ok(relay.got.length === 1 && relay.got[0].url === "/" && relay.got[0].offered.length === 2 && relay.got[0].offered[0] === V1 && relay.got[0].offered[1] === `t.acct_1.${site.made}.sig` && relay.got[0].origin === LINUX, "  ...its token is the second subprotocol, the address is bare", relay.got);
+  await evalIn(N.X, `__fake.tell({ send: "there and back" }); true`);
+  ok(await until(async () => (await N.net(k)).length === 3) && JSON.stringify(await N.net(k)) === JSON.stringify([{ open: 1 }, { got: "first" }, { got: "there and back" }]), "  ...open once, bytes both ways", await N.net(k));
+  ok(await until(async () => /relay sees only host names/.test(await N.line())), "  ...the network line says how it is connected", await N.line());
+  relay.open[0].close(1001);
+  ok(await N.saw(k, "closed") && await until(async () => /^Network: not connected/.test(await N.line())), "the relay ends it: the guest is told, and the network line says so", await N.line());
+  k = await N.dial();
+  ok(await N.saw(k, "got") && relay.got.length === 2 && new Set(tokens()).size === 2 && relay.got[1].url === "/", "the next connection: another token, asked for now", relay.got);
+  ok(await until(async () => /relay sees only host names/.test(await N.line())), "  ...and the network line is right again");
+  relay.open[1].close(4503);
+  ok(await N.saw(k, "closed") && (await N.net(k)).at(-1).closed === 4503 && (await N.net(k)).at(-1).state === 3 && relay.got.length === 2, "restarting (4503) with streams on it: closed for the guest too, never made again behind its back", await N.net(k));
+  // (the relay restarting: 4503 before its first packet)
+  relay.got.length = 0; relay.next = [4503, 4503];
+  k = await N.dial();
+  ok(await N.saw(k, "got") && relay.got.length === 3 && new Set(tokens()).size === 3, "the relay restarting: made again until it takes it, each time with a new token", relay.got);
+  ok(JSON.stringify(await N.net(k)) === JSON.stringify([{ open: 1 }, { got: "first" }]), "  ...one connection for the guest", await N.net(k));
+  await evalIn(N.X, "__fake.tell({ close: true }); true");
+  ok(await N.saw(k, "closed"), "the guest closes it: closed");
+  relay.got.length = 0; relay.always = 4503;
+  k = await N.dial();
+  ok(await N.saw(k, "closed") && relay.got.length === 5 && (await N.net(k)).at(-1).closed === 4503, "it goes on restarting: given up after five, and said to the guest", relay.got.length);
+  relay.always = null;
+  // (any other address in that worker is the browser's own business: here to the relay's address, by hand)
+  relay.got.length = 0;
+  k = await N.dial(`${RELAY}/other`);
+  ok(await N.saw(k, "got") && relay.got[0].url === "/other" && relay.got[0].offered.length === 0, "another WebSocket in that worker: as it was asked for", relay.got);
+  // (the site down, or naming another relay: no connection, said; the turn goes on, for the next one may work)
+  for (const [what, answer, said] of [["the site's route failing (500)", () => 500, "The relay token: HTTP 500."], ["the site naming another relay", (t) => ({ ...t, relay: "wss://evil.example/" }), "The site named a relay this page doesn't know. Reload the page."],
+    ["the relay's address with more in it", (t) => ({ ...t, relay: `${RELAY}/?t=x` }), "The site named a relay this page doesn't know. Reload the page."], ["no token in its answer", ({ token, ...t }) => t, "The site named a relay this page doesn't know. Reload the page."]]) {
+    relay.got.length = 0; site.answer = answer;
+    k = await N.dial();
+    ok(await N.saw(k, "closed") && relay.got.length === 0 && (await N.line()) === said && !(await finished(90)), `${what}: nothing is connected, and it says so`, [await N.line(), relay.got]);
+  }
+  // (the account turned off: by the site's answer at the next connection, or by the relay)
+  site.answer = (t) => t;
+  const outcome = (i) => ev(`JSON.stringify(__h.log.filter((m) => m.event?.turn === ${i}).map((m) => m.event.draft).slice(-2))`).then(JSON.parse);
+  let id = 90;
+  for (const [what, set] of [["the relay ends it with 4403", () => { relay.next = [4403]; }], ["the site refuses (403)", () => { site.answer = () => 403; }], ["the site has no relay for it", () => { site.answer = ({ token, ...t }) => ({ ...t, relay: null }); }]]) {
+    if (await finished(id)) { await turn(++id, "n1", "", "wait"); await until(() => steerOn(id)); }
+    // (a token already made and not used would do for one more connection)
+    await sleep(100); set(); relay.got.length = 0;
+    k = await N.dial();
+    ok(await N.saw(k, "closed") && await until(() => finished(id, "error"), 3000) && JSON.stringify(await outcome(id)).includes(OFF) && (await N.line()) === OFF, `${what}: the running turn ends now, with "${OFF}"`, [await outcome(id), await N.line()]);
+    ok(relay.got.length === (what.startsWith("the relay") ? 1 : 0), "  ...not dialled again", relay.got);
+    site.answer = (t) => t;
+  }
+  // (at the start: no Linux for an account the site says no to)
+  for (const [what, answer] of [["403", () => 403], ["no relay", ({ token, ...t }) => ({ ...t, relay: null })]]) {
+    site.answer = answer;
+    N = await started(95);
+    ok(await until(() => finished(95, "error")) && JSON.stringify(await outcome(95)).includes(OFF) && await evalIn(N.X, "globalThis.__fake === undefined"), `${what} at the start: the turn says so, and Linux isn't even loaded`, await outcome(95));
+  }
+  site.answer = (t) => t;
+  N = await started(96, "globalThis.__noWorker = true");
+  ok(await until(() => finished(96, "error")) && /Linux's network couldn't be set up/.test(JSON.stringify(await outcome(96))) && await evalIn(N.X, "__fake.closed === true"), "a kernel that starts its worker some other way: stopped and said, never one with no network", await outcome(96));
+  // (DEV's relay as it is today: RELAY_BY_QUERY, and the package servers)
+  Object.assign(env, { RELAY_BY_QUERY: "1", RELAY_INSTALLS: "1" });
+  N = await started(97);
+  await until(() => steerOn(97));
+  k = await N.dial();
+  ok(await N.saw(k, "got") && relay.got.length === 1 && relay.got[0].url === `/?t=acct_1.${site.made}.sig` && relay.got[0].offered.length === 0, "RELAY_BY_QUERY: the token in the address, no subprotocol", relay.got);
+  ok(await evalIn(N.X, "__fake.spawns.findLast((s) => s.cmd.endsWith('/claude')).args.join(' ').includes('a few package servers (Debian, PyPI, npm, GitHub)')"), "RELAY_INSTALLS: the agents are told of the package servers");
   code = failures ? 1 : 0;
 } catch (e) {
   console.log("FAIL " + (e?.stack ?? e));
   failures++;
 } finally {
   chrome.kill("SIGKILL");
-  app.stop(true); linux.stop(true); other.stop(true);
+  relayServer.stop(true); app.stop(true); linux.stop(true); other.stop(true);
   try { rmSync(profile, { recursive: true, force: true }); } catch {}
 }
 console.log(failures ? `${failures} of ${count} FAILED` : `all ${count} passed`);

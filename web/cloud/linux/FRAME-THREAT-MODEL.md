@@ -27,6 +27,11 @@ so the limits below are the whole of what it can do outside its own Linux.
 - **The network:** only through the relay. The relay connects only to an allow list of hosts, on port 443, with no IP
   literals or private addresses. The page's policy (`connect-src`) names one relay, the deployment's own
   (`deployments.ts`), and the frame refuses any other address the site gives it.
+  - Each connection takes a token of its own, asked of the site when it is made. It is sent as a WebSocket subprotocol,
+    never in an address (DEV's relay still takes it there: `RELAY_BY_QUERY`), and the guest never has it.
+  - An account the site or the relay turns off: nothing new connects, and its running turns end.
+  - In production the list is the agents' own services only. The agents are told so, and Claude Code's WebFetch, which
+    fetches from the guest itself, is off.
 
 ## Deployments
 
