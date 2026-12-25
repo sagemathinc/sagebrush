@@ -243,9 +243,9 @@ test("engine-cpython runs on pull requests that touch the CPython package's inpu
   // script, test_workspace_tools.py's schema and normPath, test_audit.py's
   // modsym fixture, and a root Cargo manifest (none today; the rule is
   // tested here, since engine/Cargo.lock is engine/'s)
-  // the page's modules the remote tests run under bun (test-pair-runner.mjs), and what
-  // it imports
-  for (const f of ["web/notebook/pair-tunnel.js", "web/notebook/remote-client.js", "web/notebook/remote-kernel.js", "web/notebook/test-pair-runner.mjs", "src/wave-policy.ts"])
+  // the page's modules the remote tests run under bun (remote_test_signer.mjs's
+  // reference), and the version table
+  for (const f of ["web/notebook/remote-client.js", "web/notebook/version-cases.json", "src/wave-policy.ts"])
     assert.equal(cp([f]), "true", f);
   // bench/core's tests (test_expected_inputs.py against the engine wheel, test_runner.py) run in this job
   for (const f of ["bench/core/run.py", "bench/core/expected_inputs.py", "bench/core/drivers/sagebrush_case.py", "bench/core/items.json"])

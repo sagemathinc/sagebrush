@@ -138,9 +138,10 @@ export function notebookWorker(data: { dir: string }) {
 interface Session { worker: Worker; intr: Int32Array | null; clients: Set<http.ServerResponse>; backlog: string[]; timer: any }
 
 export async function runNotebookServer(args: string[]) {
-  // (--pair: this computer as the sagebrush.space page's "Your computer (paired)" runner, src/notebook-pair.ts)
+  // (--pair paired this computer with a page of sagebrush.space; hosts do that now)
   if (args.includes("--pair")) {
-    await (await import("./notebook-pair")).runNotebookPair(args);
+    process.stderr.write("sagebrush notebook --pair is gone: your own computers are hosts now; add one at https://sagebrush.space/agents/\n");
+    process.exitCode = 1;
     return;
   }
   let dir = process.cwd(), port = 8888, browser = true;
@@ -150,7 +151,7 @@ export async function runNotebookServer(args: string[]) {
     else if (a.startsWith("--port=")) port = Number(a.slice(7));
     else if (a === "--no-browser") browser = false;
     else if (a === "-h" || a === "--help") {
-      process.stdout.write("usage: sagebrush notebook [DIR] [--port N] [--no-browser]\n       sagebrush notebook --pair [--port N]   (this computer as the sagebrush.space page's \"Your computer (paired)\")\n\nThe Sagebrush notebook in your browser, running Python on this computer.\nNotebooks are the .ipynb files in DIR (default: the current directory).\n");
+      process.stdout.write("usage: sagebrush notebook [DIR] [--port N] [--no-browser]\n\nThe Sagebrush notebook in your browser, running Python on this computer.\nNotebooks are the .ipynb files in DIR (default: the current directory).\n");
       return;
     } else dir = resolve(a);
   }

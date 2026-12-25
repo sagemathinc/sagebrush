@@ -23,6 +23,8 @@ close 1000 and 1 otherwise.  `--pages` (the shared session's multiplexing, desig
 implemented here, as in src/gateway-fd.ts: it is refused.
 """
 
+# Only the older fleet page (/agents/fleet/) still uses this; it goes with that page once the new hosts are on in production, so build nothing on it.
+
 import argparse
 import asyncio
 import json

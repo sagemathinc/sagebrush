@@ -162,6 +162,16 @@ try {
   await ev(`document.getElementById("runsdlg").close(), true`);
   ok(await ev(`document.getElementById("rtermbtn") === null && !performance.getEntriesByType("resource").some((e) => e.name.includes("/api/remote/"))`), "no terminal on a connected computer in the menu, and nothing asked of /api/remote");
 
+  // An old link to one's own computer: its code leaves the address at once, what else the address says stays, and About
+  // says where hosts are.  Reloaded, the page opens as always.
+  for (const [q, left] of [["?remote=1", ""], ["?kpair=ABCDEFGH234567&kport=49152&x=1", "?x=1"]]) {
+    await goto(q);
+    const old = await ev(`(() => { const d = document.getElementById("runsdlg"), r = { search: location.search, open: d.open, text: document.getElementById("runsdlghosts").textContent, kernel: document.getElementById("kernelpick").value }; d.close(); return r; })()`);
+    ok(old.search === left && old.open && old.text.startsWith("Your own computers are hosts now") && old.kernel === "local", `an old link (${q}) opens the notebook in this browser and says where hosts are now (${JSON.stringify(old)})`);
+  }
+  await goto("?x=1");
+  ok(await ev(`!document.getElementById("runsdlg").open`), "an ordinary address opens no dialog");
+
   // The phone sheet bounds its height; every top-level and child row can be
   // focused and scrolled wholly into the sheet.
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
