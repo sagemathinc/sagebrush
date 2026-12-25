@@ -71,7 +71,7 @@ const B = await browser({ args: ["--window-size=1280,900"] });
 try {
   const P = await B.tab();
   // (every text the page shows of the host as it goes, for what it must never say)
-  await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { window.__said = new Set(); const look = () => { for (const q of ["#toast", ".host-ver", "dialog.host-page-dlg dl", "#threads .thost-name"]) for (const e of document.querySelectorAll(q)) if (!e.hidden) window.__said.add((e.title ?? "") + "|" + e.innerText); }; new MutationObserver(look).observe(document, { childList: true, subtree: true, characterData: true, attributes: true }); })()` });
+  await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { window.__said = new Set(); const look = () => { for (const q of ["#toast", ".host-ver", "dialog.host-page-dlg .hp-state", "dialog.host-page-dlg .hp-ver", "#threads .thost-name"]) for (const e of document.querySelectorAll(q)) if (!e.hidden) window.__said.add((e.title ?? "") + "|" + e.innerText); }; new MutationObserver(look).observe(document, { childList: true, subtree: true, characterData: true, attributes: true }); })()` });
   const seen = async (expr, ms = 10_000) => { try { await P.until(expr, ms); return true; } catch { return false; } };
   const line = `(document.querySelector("dialog[open] .host-ver:not([hidden])")?.innerText.replace(/\\s+/g, " ") ?? "")`;
   const says = async (re, ms) => ({ ok: await seen(`${re}.test(${line})`, ms), line: await P.ev(line) });
@@ -79,7 +79,7 @@ try {
   const buttons = () => P.ev(`[...document.querySelectorAll("dialog[open] .host-ver-acts button")].map((b) => b.textContent)`);
   const sign = `document.querySelector("#threads .thost-upd")?.title ?? null`, toastNow = `(document.querySelector("#toast").hidden ? "" : document.querySelector("#toast").textContent)`;
   const ID = H.transport.keys.id;
-  const page = async () => { await P.ev(`(document.querySelector("dialog[open]")?.close(), document.querySelector('#threads .thost[data-key="host:${ID}"] .thost-name').click(), true)`); await P.until(`!!document.querySelector("dialog.host-page-dlg[open]")`); };
+  const page = async () => { await P.ev(`(document.querySelector("dialog[open]")?.close(), document.querySelector('#threads .thost[data-key="host:${ID}"] .thost-name').click(), true)`); await P.until(`!!document.querySelector("dialog.host-page-dlg[open]")`); await P.ev(`([...document.querySelectorAll("dialog.host-page-dlg .hp-ver button")][0].click(), true)`); };
   const close = () => P.ev(`(document.querySelector("dialog[open]")?.close(), true)`);
   const heard = () => P.ev(`[...window.__said]`), forget = () => P.ev(`(window.__said.clear(), true)`);
   const WRONG = /not connected|can't reach|couldn't be reached|closed \(|not sent|error|failed/i;
@@ -178,7 +178,7 @@ try {
   down = 1500;
   letGo();
   r = await says(/^Restarting… /);
-  ok(r.ok && /connecting|restarting to update/.test(await P.ev(`document.querySelector("dialog.host-page-dlg dl").innerText`)), "HU-restarting: the turn over: \"Restarting…\"", r.line);
+  ok(r.ok && /connecting|restarting to update/.test(await P.ev(`document.querySelector("dialog.host-page-dlg .hp-state").textContent`)), "HU-restarting: the turn over: \"Restarting…\"", r.line);
   await shot("restarting");
   r = await says(/^0\.1\.3, .*0\.1\.4 didn't start there \(the disk is <b>full<\/b>\), so the host went back to 0\.1\.3\./, 20_000);
   ok(r.ok && starts.join() === "0.1.3,0.1.4,0.1.4,0.1.4 back,0.1.3", "HU-rolled-back: a version that doesn't start: back on the one before, with why, as text", { line: r.line, starts });
@@ -418,7 +418,7 @@ try {
   r = await says(/^0\.1\.7, doesn't update itself /, 5000);
   ok(r.ok && /wasn't told where its updates come from/.test(r.line) && /How to update it/.test(r.line) && !(await buttons()).length, "HU-no-url: a host with no update URL: it doesn't update itself, and how to", r.line);
   await P.ev(`(document.querySelector("dialog[open] .host-ver details").open = true)`);
-  ok((await P.ev(line)).includes(`Run the host's installer (install.sh) again on that computer, from where you got it, with --dir ${dir}.`), "HU-by-hand: …by its installer, run again there, on the folder it's in", await P.ev(line));
+  ok((await P.ev(line)).includes(`Run the host's installer (install.sh) again on that host, from where you got it, with --dir ${dir}.`), "HU-by-hand: …by its installer, run again there, on the folder it's in", await P.ev(line));
   await shot("by-hand");
   tellPage({ service: false, ready: "0.1.8", status: "ready 0.1.8" });
   r = await says(/started by hand/);

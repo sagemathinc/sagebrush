@@ -839,6 +839,8 @@ def binop(name, a, b):
         for x in (a, b):
             if _m.class_(x) in ("cell", "struct", "string", "function_handle"):
                 raise _err("Operator '%s' is not supported for operands of type '%s'." % (_m._OPSYM.get(name, name), _m.class_(x)))
+            if type(x) is Sparse and np.any(np.isnan(_fvals(x))):
+                raise _err("NaN's cannot be converted to logicals.", "MATLAB:nologicalnan")
     elif name in _CMP:
         for x in (a, b):
             if _m.class_(x) in _m._INTS:
@@ -928,8 +930,9 @@ def _matrix_op(name, a, b, cls, keep):
             raise _err("Matrix dimensions must agree.", "MATLAB:dimagree")
         return _finish(_m.transpose(mldivide(_m.transpose(b), _m.transpose(a))), cls)
     if name == "mpower" and _is_scalar(b) and not _is_scalar(a):
-        p = _m._scalar(b)
-        if p == _math.floor(p) and p >= 0:
+        p = _m._farr(b).reshape(-1)[0]
+        if p.imag == 0 and np.isfinite(p) and p.real == _math.floor(p.real) and p.real >= 0:
+            p = p.real
             if a.m != a.n:
                 raise _err("Incorrect dimensions for raising a matrix to a power. Check that the matrix is square and the power is a scalar. To operate on each element of the matrix individually, use POWER (.^) for elementwise power.")
             # (by squaring from A itself, so that A^1 is A; each product is refused for Inf or

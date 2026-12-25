@@ -127,7 +127,7 @@ try {
 
   // ---- the host's page; the chat's agent and model
   await click("#threads .thost .thost-name");
-  ok("HC-page", await seen(`/connected/.test(${text("dialog.host-page-dlg[open]")}) && document.querySelector("dialog.host-page-dlg[open] dl").innerText.includes(${JSON.stringify(ID)})`), "the host's name opens its page: its state and id", await ev(text("dialog.host-page-dlg")));
+  ok("HC-page", await seen(`/connected/.test(${text("dialog.host-page-dlg[open]")}) && document.querySelector("dialog.host-page-dlg[open] dl").textContent.includes(${JSON.stringify(ID)})`), "the host's name opens its page: its state and id", await ev(text("dialog.host-page-dlg")));
   await ev(`(document.querySelector("dialog.host-page-dlg").close(), true)`);
   await click("#who");
   ok("HC-choice", await seen(`document.querySelectorAll("dialog.host-chat-dlg[open] select").length >= 2`), "the header opens the chat's agent and model", await ev(text("dialog.host-chat-dlg")));

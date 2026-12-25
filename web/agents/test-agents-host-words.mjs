@@ -98,9 +98,9 @@ try {
   await P.ev(`(document.getElementById("sb-hosts-btn").click(), true)`);
   await P.until(`!!${DLG}?.querySelector(".sb-chats")`);
   await P.ev(`(${DLG}.querySelector(".sb-chats").click(), true)`);
-  await P.until(`!!document.querySelector("dialog.host-page-dlg[open] dl")`);
-  const STATE = `document.querySelector("dialog.host-page-dlg[open] dl dd")?.textContent ?? ""`;
-  ok(await seen(`/^not connected: lab box may be off, or its host program not running$/.test(${STATE})`, 15_000), "a host that isn't there: said so, without a code", await P.ev(STATE));
+  await P.until(`!!document.querySelector("dialog.host-page-dlg[open] .hp-state")`);
+  const STATE = `document.querySelector("dialog.host-page-dlg[open] .hp-state .hp-v")?.textContent ?? ""`;
+  ok(await seen(`/^not connected · 0 chats · lab box may be off, or its host program not running$/.test(${STATE})`, 15_000), "a host that isn't there: said so, without a code", await P.ev(STATE));
   ok(!/computer/i.test(await P.ev(text(`document.querySelector("dialog.host-page-dlg[open]")`))), "…and its page calls it a host");
   ok(P.errors.length === 0, "no exceptions on the page", P.errors);
 } catch (e) {

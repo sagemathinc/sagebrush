@@ -186,7 +186,9 @@ async function reopened(steps, { edits = ["1", "2"], fail = null } = {}) {
   await other.save({ id, name: "again", mode: "python", cells: ["0", "x"].map((code, i) => ({ id: "cd"[i], code, outputs: [], n: null })) });
   const t = {
     nb, copies, shown: () => nb.cells().map((c) => c.ta.value), stored: async () => (await other.loadRecord()).cells.map((c) => c.code), record: () => other.loadRecord(),
-    one() { gates.shift()?.(); },
+    // (the next save held, let go once it is there: it may wait for the one before it, still being written, or for its
+    //  timer; false if none comes)
+    async one() { if (!gates.length) await until(() => gates.length); const go = gates.shift(); go?.(); return !!go; },
     type(i, text) { nb.setInput(nb.cells()[i], text); }, flush: () => nb.flush(),
     leave: () => nb.attach(new MemoryStore({ mode: "python", cells: [] })), open: () => nb.attach(new Held(db, id)),
     async release() { open = true; for (const g of gates.splice(0)) g(); await nb.saved().catch(() => {}); await nb.saved(); await settle(); },
@@ -200,6 +202,11 @@ async function reopened(steps, { edits = ["1", "2"], fail = null } = {}) {
   const out = { shown: t.shown(), stored: await t.stored(), copies, ...extra };
   nb.destroy(); root.remove();
   return out;
+}
+// (true once \`f\` is, however slow the machine; false after 10 s)
+async function until(f) {
+  for (const end = performance.now() + 10000; !(await f()); await settle()) if (performance.now() > end) return false;
+  return true;
 }
 const second = (code) => (d) => ({ ...d, cells: [d.cells[0], { ...d.cells[1], code }] });
 const first = (code) => (d) => ({ ...d, cells: [{ ...d.cells[0], code }, d.cells[1]] });
@@ -233,8 +240,13 @@ window.again = async () => {
   r.undone = await reopened(async (t) => { await t.open(); t.type(0, "3"); t.flush(); t.type(0, "0"); await t.write(second("y")); await t.leave(); await t.release(); await t.open(); }, { edits: ["1"] });
   r.undoneShown = await reopened(async (t) => { await t.open(); t.type(0, "3"); t.flush(); t.type(0, "0"); await t.write(second("y")); await t.leave(); await t.open(); const opened = t.shown(); await t.release(); return { opened }; }, { edits: ["1"] });
   r.undoneFailed = await reopened(async (t) => { await t.open(); await t.release(); t.type(0, "3"); t.flush(); await settle(); t.type(0, "2"); await t.write(second("y")); await t.leave(); await t.nb.saved(); await t.open(); }, { fail: once("3", "not saved: full") });
-  r.reopenFailed = await reopened(async (t) => { t.one(); await settle(); t.one(); await settle(); await t.open(); const opened = t.shown(); t.type(0, "1"); await t.release(); return { opened }; }, { fail: once("2", "not saved: full") });
-  r.reopenRetried = await reopened(async (t) => { t.one(); await settle(); t.one(); await settle(); await t.open(); await new Promise((ok) => setTimeout(ok, 700)); t.one(); await settle(); const landed = await t.stored(); await t.release(); return { landed }; }, { fail: once("2", "not saved: full") });
+  r.reopenFailed = await reopened(async (t) => { await t.one(); await t.one(); await settle(); await t.open(); const opened = t.shown(); t.type(0, "1"); await t.release(); return { opened }; }, { fail: once("2", "not saved: full") });
+  r.reopenRetried = await reopened(async (t) => {
+    await t.one(); await t.one(); await settle(); await t.open();
+    // (what is stored before release(), whose saved() would send it again too)
+    if (await t.one()) await until(async () => (await t.stored())[0] === "2");
+    const landed = await t.stored(); await t.release(); return { landed };
+  }, { fail: once("2", "not saved: full") });
   let refuse = true;
   r.refused = await reopened(async (t) => { await t.open(); const said = await t.release().then(() => "saved", (e) => e.message); refuse = false; return { said }; }, { fail: () => refuse && "not saved: full" });
   refs.length = 0;
