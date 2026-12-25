@@ -13,7 +13,7 @@ import { askNote } from "../../workspace/hostlink/loopback";
 import { cantPair, forgetHost, hostRecords, pairFromLink, type HostRecord } from "../../workspace/hostlink/hosts";
 import { allowedRelay, ownRelay, pageRelays, readPairing, scrubbed, siteServesRelay, type Pairing } from "../../workspace/hostlink/pair-url";
 import { installLine } from "../../workspace/hostlink/install-line";
-import { forgetKept, HOSTS_FORGOTTEN, linkEpoch, ownerAsked, ownerLeft, ownerSettled, type Whose } from "../../workspace/hostlink/sign-out";
+import { forgetKept, HOSTS_FORGOTTEN, HOSTS_KEY, linkEpoch, ownerAsked, ownerLeft, ownerSettled, type Whose } from "../../workspace/hostlink/sign-out";
 import { keepOnlyHosts } from "../../workspace/hostlink/chat-cache";
 import { esc, toast } from "./dom";
 import { hooks } from "./hooks";
@@ -112,9 +112,12 @@ function hostsList(d: HTMLDialogElement) {
   }
 }
 
-// (a sign-out, in this tab or another, forgot every host: an open Hosts list shows that)
+// (a sign-out, in this tab or another, forgot every host, or another tab changed the records: an open Hosts list shows
+//  that. Both: a tab may hear of a sign-out before its own view of the storage has the records gone)
 if (typeof window !== "undefined") {
-  window.addEventListener(HOSTS_FORGOTTEN, () => { for (const d of document.querySelectorAll<HTMLDialogElement>("dialog.sb-hosts-dlg")) hostsList(d); });
+  const again = () => { for (const d of document.querySelectorAll<HTMLDialogElement>("dialog.sb-hosts-dlg")) hostsList(d); };
+  window.addEventListener(HOSTS_FORGOTTEN, again);
+  window.addEventListener("storage", (e) => { if (e.key === null || e.key === HOSTS_KEY) again(); });
 }
 
 /** The relay a host added here is to be reached through: the one on this page's own origin, where the build or the site
