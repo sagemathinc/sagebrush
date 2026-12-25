@@ -69,8 +69,8 @@ export const NOTE_DRAFTS = "sb-host-note-drafts-v1";
  *  they outlast another one's signing in, and go at a sign-out. Also what's typed in a chat, of a host or of this
  *  browser (`of` ""), whose draft another tab wrote meanwhile: beside it, until that page is closed. */
 export const HOST_EARLY = "sb-host-early-v1";
-/** What each host's own window last showed (agents/page/host-facts.ts), by host: the browsers it's paired with, its
- *  version. */
+/** What each host's own window last showed (agents/page/host-facts.ts), by host: who its sign-ins are of (an email, a
+ *  plan), the browsers it's paired with, its version. */
 export const HOST_FACTS = "sb-host-facts-v1";
 /** Which kernel on a host each of its notebooks had here (agents/page/host-kernel.ts), by the place and the path. */
 export const HOST_KERNELS = "sb-host-kernels-v1";

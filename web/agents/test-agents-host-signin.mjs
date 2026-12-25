@@ -101,9 +101,9 @@ try {
   await press(`document.querySelector('dialog[open] .sb-yes')`);
   const heading = `document.querySelector('#threads .thost[data-key="host:${H.transport.keys.id}"] .thost-name')`, P = `document.querySelector("dialog.host-page-dlg[open]")`;
   await until(`!!document.querySelector("#threads .thost .conn.on")`);
-  const page = async () => { if (!(await ev(`!!${P}`))) await press(heading); await until(`!!${btn("Manage…", P)} || !!${P}?.querySelector(".hp-over.on")`); if (await ev(`!${P}.querySelector(".hp-over.on")`)) await press(btn("Manage…", P)); await until(`!!${P}?.querySelector(".si-more")`); };
-  const row = (key) => `(${P}?.querySelector('.si-more[data-key="${key}"]')?.closest(".si-row")?.innerText ?? "")`;
-  const signIn = async (key) => { await page(); await until(`!!${P}.querySelector('.si-more[data-key="${key}"]')`); await press(`${P}.querySelector('.si-more[data-key="${key}"]')`); await until(`!!${btn("Sign in…", P)}`, 5000); await press(btn("Sign in…", P)); };
+  const page = async () => { if (!(await ev(`!!${P}`))) await press(heading); await until(`!!${btn("Manage…", P)} || !!${P}?.querySelector(".hp-over.on")`); if (await ev(`!${P}.querySelector(".hp-over.on")`)) await press(btn("Manage…", P)); await until(`!!${P}?.querySelector(".si-acts button")`); };
+  const row = (key) => `(${P}?.querySelector('.si-acts [data-key="${key}"]')?.closest(".si-row")?.innerText ?? "")`;
+  const signIn = async (key) => { await page(); await until(`${P}.querySelector('.si-acts [data-key="${key}"]')?.textContent === "Sign in…"`, 5000); await press(`${P}.querySelector('.si-acts [data-key="${key}"]')`); };
   // (what a click there would reach: a dialog over it would take it)
   const reached = () => seen(`(() => { const r = ${D}?.querySelector('.ht-body:not([hidden])')?.getBoundingClientRect(); return !!r && !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('#host-term'); })()`);
 

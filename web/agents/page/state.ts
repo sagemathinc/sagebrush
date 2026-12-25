@@ -125,8 +125,8 @@ export type HostAgents = {
   open(id: string): void | Promise<void>;
   /** the chat shown with its agent's questions beside it, at `question` */
   answer(id: string, question?: string): void;
-  /** the host's own window, at its updates if that's what was pressed */
-  panel(host: string, view?: "main" | "updates"): void;
+  /** the host's own window, at its sign-ins or its updates if that's what was pressed */
+  panel(host: string, view?: "main" | "signins" | "updates"): void;
   create(host: string): void;
   rename(id: string, title: string): void;
   pin(id: string): void;
