@@ -17,7 +17,7 @@ import type { PortableAssets } from "./assets";
 import type { HostRelay } from "../hostrelay/relay.ts";
 import type { Ending, HostRelaySelf } from "../hostrelay/tokens.ts";
 import { LIMITS as SYNC_LIMITS } from "../../sync-protocol/protocol.ts";
-import { sourceOf } from "../fleet/store.ts";
+import { sourceOf } from "../share/source.ts";
 import { startDaily } from "./daily";
 import { migrate, migrationsOf } from "./migrate";
 import { cookiesOf, handleAuth, type AuthDeps } from "./auth/http";

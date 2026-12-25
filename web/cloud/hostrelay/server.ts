@@ -15,7 +15,7 @@
 // are limited per IP (an IPv6 address by its /64) by HOST_RELAY_PREAUTH (opens per minute) and registrations by HOST_RELAY_REG, when bound.
 // It logs nothing about a socket: no token, no address, no payload.
 import { relayOrigin, ID_RE, PIPE_RE } from "../../../host/src/relay/wire.ts";
-import { sourceOf } from "../fleet/store.ts";
+import { sourceOf } from "../share/source.ts";
 import { sessionResult, type Ctx, type ShareEnv } from "../share/server.ts";
 import { accountAllowed, MAX_REVOKED, MAX_TOKENS, newToken, PRUNE_HOSTS, PRUNE_TOKENS, tokenHash, type HostRelayEnv } from "./tokens.ts";
 
