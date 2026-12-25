@@ -221,7 +221,7 @@ class Natbib {
     // (\citenum: the entries' numbers, or their own labels, alone, in author-year citations too, on the line under super; \citetext: a bracket,
     //  under super only if asked for)
     if (r.cmd === "citetext") { const c = [...(this.nat.sup ? this.nat.supBr : this.nat.br)][r.end] ?? ""; return plain ? c : esc(c); }
-    if (r.cmd === "citenum") return this.natNums(this.natFound(r), (b) => { const l = this.nat.ay ? String(b.num) : b.lab; return plain ? htmlPlain(l) : '<a href="#' + b.id + '">' + l + "</a>"; }, plain).join(((s) => (plain ? s : esc(s)))(this.nat.sup ? this.nat.supSep : this.nat.sep));
+    if (r.cmd === "citenum") return this.natNums(this.natFound(r), (b) => { const l = b.lab; return plain ? htmlPlain(l) : '<a href="#' + b.id + '">' + l + "</a>"; }, plain).join(((s) => (plain ? s : esc(s)))(this.nat.sup ? this.nat.supSep : this.nat.sep));
     // (\defcitealias's texts, "(alias?)" for a key without one: \citetalias's one as \citeauthor's, \citepalias's as
     //  \citep's, raised under super)
     if (r.as) {
