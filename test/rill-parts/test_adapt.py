@@ -1,0 +1,156 @@
+"""The helpers lib/_rill/adapt.py gives Rill's parts, each on small values: python3 or the engine, from any folder."""
+import sys
+
+if not any(p.endswith("lib") for p in sys.path):
+    sys.path.insert(0, __file__.rsplit("/test/", 1)[0] + "/lib")
+
+import _rill
+from _rill import adapt as A
+from _rill.eval import Session
+from _rill.values import MISSING, NULL, RList, RVector
+
+heard = []
+sess = Session(heard.append, heard.append)
+view = A.view(sess)
+call = A.parse("f(1)")[0]
+A._RUNNING.append((view, call))
+passed, failed = 0, []
+
+
+def shown(v):
+    """A value for comparison: a vector as (type, data, attributes)."""
+    if isinstance(v, (RVector, RList)):
+        kind = "list" if isinstance(v, RList) else v.type
+        attrs = {k: shown(a) for k, a in (v.attrs or {}).items()}
+        return (kind, [shown(e) for e in v.data], attrs) if attrs else (kind, [shown(e) for e in v.data])
+    if isinstance(v, (list, tuple)):
+        return type(v)(shown(e) for e in v)
+    return None if v is NULL else v
+
+
+def check(what, give, want):
+    global passed
+    try:
+        got = shown(give())
+    except (A.RError, A.NotSupported, A.ParseError, AttributeError) as e:
+        got = "%s: %s" % (type(e).__name__, e)
+    if got == want:
+        passed += 1
+    else:
+        failed.append(what)
+        print("FAIL %s: %r, want %r" % (what, got, want))
+
+
+d, i, c, b = A.dbl, A.int_, A.chr_, A.lgl
+named = d([1.0, 2.0, 3.0], {"names": c(["a", "b", "c"])})
+fac = A.make_factor([1, 2, None, 1], ["u", "v"])
+df = A.make_df([i([1, 2, 3]), c(["x", "y", "z"])], ["n", "s"])
+m = RVector("integer", [1, 2, 3, 4, 5, 6], {"dim": i([2, 3]), "dimnames": RList([c(["a", "b"]), NULL])})
+
+# values and classes
+check("classes", lambda: (A.is_factor(fac), A.is_ordered(fac), A.is_df(df), A.is_df(m), A.has_class(df, "data.frame")),
+      (True, False, True, False, True))
+check("a tuple's data", lambda: type(d((1.0, 2.0)).data), list)
+check("levels", lambda: A.levels_of(fac), ["u", "v"])
+check("row names", lambda: A.make_df([i([1])], ["n"], ["r"]).attrs["row.names"], ("character", ["r"]))
+check("convert", lambda: A.convert(c(["1", None]), "double"), ("double", [1.0, None]))
+check("convert drops names", lambda: A.convert(named, "integer"), ("integer", [1, 2, 3]))
+check("to_strings", lambda: A.to_strings(d([1.5, None, 1e10])), ["1.5", None, "1e+10"])
+check("to_strings of a factor", lambda: A.to_strings(fac), ["u", "v", None, "u"])
+check("common_type", lambda: A.common_type([i([1]), d([2.5]), NULL]), ("double", [("double", [1.0]), ("double", [2.5])]))
+check("combine", lambda: A.combine([i([1]), d([2.5])]), ("double", [1.0, 2.5]))
+check("value_key", lambda: A.value_key(d([0.0, -0.0]), 0) == A.value_key(d([0.0, -0.0]), 1), True)
+
+# parts of values
+check("array_part: one row", lambda: A.array_part(m, [i([1]), MISSING]), ("integer", [1, 3, 5]))
+check("array_part: one column", lambda: A.array_part(m, [MISSING, i([2])]),
+      ("integer", [3, 4], {"names": ("character", ["a", "b"])}))
+check("array_part: kept", lambda: A.array_part(m, [c(["b"]), b([True, False])], False),
+      ("integer", [2, 6], {"dim": ("integer", [1, 2]), "dimnames": ("list", [("character", ["b"]), None])}))
+check("array_part: one cell takes the one name", lambda: A.array_part(m, [i([2]), i([1])]),
+      ("integer", [2], {"names": ("character", ["b"])}))
+check("array_part: outside", lambda: A.array_part(m, [i([3]), i([1])]), "RError: subscript out of bounds")
+check("array_part: a wrong name", lambda: A.array_part(m, [c(["q"]), i([1])]), "RError: subscript out of bounds")
+check("array_part: too few", lambda: A.array_part(m, [i([1])]), "RError: incorrect number of dimensions")
+check("places", lambda: (A.places(i([-1]), 3), A.places(c(["b", "q"]), 3, ["a", "b", "c"])), ([2, 3], [2, None]))
+check("take", lambda: A.take(named, [3, None]), ("double", [3.0, None], {"names": ("character", ["c", "<NA>"])}))
+check("take_rows", lambda: A.take_rows(df, [3]).attrs["row.names"], ("integer", [3]))
+check("take_rows of one column", lambda: A.is_df(A.take_rows(A.make_df([i([1, 2])], ["n"]), [2])), True)
+check("put", lambda: A.put(d([1.0, 2.0]), [2], i([9])), ("double", [1.0, 9.0]))
+check("factor_codes", lambda: A.factor_codes(sess, c(["b", "a", None])), ([2, 1, None], ["a", "b"]))
+
+# order
+check("sorted_unique", lambda: (A.sorted_unique(c(["b", "a", "B", "b", None])), A.sorted_unique([3.0, 1.0, None])),
+      (["a", "b", "B"], [1.0, 3.0]))
+check("sort_order", lambda: A.sort_order(sess, [c(["b", "a", None, "a"]), i([1, 2, 3, 1])]), [4, 2, 1, 3])
+check("order_values", lambda: (A.order_values(sess, d([3.0, None, 1.0])), A.order_values(sess, d([3.0, None, 1.0]), True)),
+      ([3, 1], [1, 3]))
+check("ranks", lambda: A.ranks([3.0, 1.0, 3.0]), [2.5, 1.0, 2.5])
+check("sorted_places", lambda: A.sorted_places([1.0, 2.0], [0.0, 1.0, 5.0, None]), [0, 1, 2, None])
+check("collate.key", lambda: sorted(["b", "A", "a"], key=A.collate.key), ["a", "A", "b"])
+
+# numbers
+check("arith, compare", lambda: (A.arith("+", i([1, 2]), d([0.5])), A.compare("<", i([1, None]), d([2.0]))),
+      (("double", [1.5, 2.5]), ("logical", [True, None])))
+check("exact_sum", lambda: (A.exact_sum([1e308, 1e308, -1e308]), A.exact_sum([1e308, 1e308]), A.exact_sum([0.1] * 10)),
+      (1e308, A.INF, 1.0))
+check("round_fraction", lambda: (A.round_fraction(1, 3), A.round_fraction(-10 ** 400, 1)), (1 / 3, -A.INF))
+check("mean_and_var", lambda: A.mean_and_var([1.0, 2.0, 6.0]), (3.0, 7.0))
+check("median, quantiles, five numbers", lambda: (A.median_values([4.0, 1.0, 2.0, 9.0]),
+      A.quantile_values([1.0, 2.0, 5.0], [0.25, 0.5]), A.fivenum_values([1.0, 2.0, 5.0, 9.0])),
+      (3.0, [1.5, 2.0], [1.0, 1.5, 3.5, 7.0, 9.0]))
+check("pretty_values", lambda: A.pretty_values(0.0, 9.7), [0.0, 2.0, 4.0, 6.0, 8.0, 10.0])
+check("tails", lambda: ["%.10g" % v for v in (A.tail_t(2.0, 5), A.tail_f(2.0, 3, 10), A.quantile_t(0.975, 10))],
+      ["0.05096973941", "0.1780074074", "2.228138852"])
+check("qr_solve", lambda: [None if v is None else round(v, 10) for v in
+                           A.qr_solve([[1.0] * 4, [2.0] * 4, [1.0, 2.0, 3.0, 4.0]], [2.0, 4.1, 6.0, 8.2])[0]], [-0.05, None, 2.05])
+if sys.implementation.name != "cpython":
+    check("matmul", lambda: A.matmul([[1.0, 2.0], [3.0, 4.0]], [[1.0, 0.0], [0.0, 2.0]]), [[1.0, 2.0], [6.0, 8.0]])
+sess.evaluate(A.parse("set.seed(1)")[0])
+check("random numbers", lambda: (round(A.rng.uniform(), 7), [round(v, 7) for v in A.rng.uniforms(2)], len(A.rng.state())),
+      (0.2655087, [0.3721239, 0.5728534], 626))
+
+# text and expressions
+check("numbers as text", lambda: (A.format_numbers([1.0, 2.25, None]), A.format_common([1.0, 2.25]),
+      A.numbers_as_text([1.0, 1e10, None], 7)), (["1.00", "2.25", "  NA"], ["1.00", "2.25"], ["1", "1e+10", "NA"]))
+check("p values", lambda: A.format_pval([0.05, 1e-20], 3), ["0.05", "<2e-16"])
+check("digits", lambda: (A.exact_decimal(1234.5, 3), A.fixed_digits(2.5, 0), A.formatted(3.14159, 3)), (("123", 3), "2", "3.14"))
+check("widths", lambda: A.column_widths(["ab", "\u00e9", "\u65e5"]), [2, 1, 2])
+check("names", lambda: (A.make_names(["a b", "1x", "a b"], True), A.unique_names(["a", "a"])), (["a.b", "X1x", "a.b.1"], ["a", "a.1"]))
+check("deparse", lambda: A.deparse(A.make_call("+", A.Name("x"), d([1.0]))), "x + 1")
+check("shapes", lambda: [isinstance(A.parse(t)[0], k) for t, k in
+      (("x", A.Name), ("f(1)", A.Call), ("function(x) 1", A.Call), ("function(x) 1", A.FunctionExpr), ("1", A.Const))],
+      [True, True, False, True, True])
+check("a function's expression", lambda: A.deparse(A.FunctionExpr([("x", A.EMPTY), ("y", d([2.0]))], A.Name("x"))), "function(x, y = 2) x")
+check("a formula", lambda: A.is_formula(A.tilde(A.parse("y ~ x")[0])), True)
+check("a formula's variables", lambda: A.names_of(A.formula_frame(sess, A.tilde(A.parse("n ~ s")[0]), df)), ["n", "s"])
+check("variable_value", lambda: A.variable_value(sess, A.parse("n + 1")[0], df), ("double", [2.0, 3.0, 4.0]))
+check("make_htest", lambda: A.names_of(A.make_htest(statistic=d([1.0]), method="M")), ["statistic", "method"])
+
+# environments, functions, the session
+env = A.new_env(A.GLOBAL_ENV)
+A.assign(env, "q", d([1.0]))
+check("an environment", lambda: (A.names_in(env), A.lookup(env, "q"), A.lookup(env, "z"), A.parent_of(env) is A.GLOBAL_ENV),
+      (["q"], ("double", [1.0]), None, True))
+A.unbind(env, "q")
+check("unbind", lambda: A.names_in(env), [])
+check("functions", lambda: (A.is_function(A.find_function(sess, "sum")), A.find_function(sess, "no.such")), (True, None))
+check("match_function", lambda: A.match_function(sess, c(["no.such"])), 'RError: could not find function "no.such"')
+check("apply", lambda: view.apply(A.find_function(sess, "sum"), [d([1.0, None]), ("na.rm", b([True]))]), ("double", [1.0]))
+del heard[:]
+mark = view.divert(lambda text: None)
+view.out("lost")
+view.restore(mark)
+view.out("kept")
+check("divert", lambda: heard, ["kept"])
+check("options", lambda: (view.option("digits"), view.width, view.option("no.such")), (7, 80, None))
+check("the session's own names", lambda: setattr(view, "globals", {}), "NotSupported: setting the session's globals")
+
+# what refuses
+check("a helper of a part not joined", lambda: A._Later("minimize", "no-such-part")(1), "NotSupported: this call, which needs minimize of the part no-such-part")
+check("one nobody writes", lambda: A.compile_pattern(1), "NotSupported: this call, which needs compile_pattern")
+check("no helper at all", lambda: A.no_such_helper, "AttributeError: no_such_helper")
+check("a file", lambda: A.files.open(sess, "a", "r"), "NotSupported: this call, which needs a file on the disk")
+
+print("%d of %d pass, %d fail" % (passed, passed + len(failed), len(failed)))
+sys.exit(1 if failed else 0)

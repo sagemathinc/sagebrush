@@ -1,0 +1,81 @@
+"""form: the code of a small part."""
+from ...adapt import (EMPTY, Eval, Force, NotSupported, RError, Run, RVector, chr_, dbl, deparse, has_class, int_,
+                      invisible, reserve, to_strings)
+
+
+def clamp(sess, call, args):
+    given = dict(args)
+    x = given["x"]
+    if has_class(x, "factor"):
+        raise NotSupported("clamp() of a factor")
+    if x.type not in ("integer", "double"):
+        raise RError("'x' must be numeric", call)
+    lo = given["lo"].data[0] if "lo" in given else float("-inf")
+    hi = given["hi"].data[0] if "hi" in given else float("inf")
+    with reserve(len(x.data), "double"):
+        return dbl([None if v is None else float(min(max(v, lo), hi)) for v in x.data])
+
+
+def written(sess, call, args):
+    given = dict(args)
+    times = 1
+    if "times" in given:
+        times = int((yield Force(given["times"])).data[0])
+    expr = given["expr"]
+    try:
+        for _ in range(times):
+            value = yield Eval(expr.expr, expr.env)
+    finally:
+        sess.out("evaluated %s\n" % deparse(expr.expr))
+    return value
+
+
+def twice(sess, call, args):
+    given = dict((n, v) for n, v in args if n in ("f", "x"))
+    more = [(n, v) for n, v in args if n not in ("f", "x")]
+    value = yield Run(given["f"], [(None, given["x"])] + more)
+    return (yield Run(given["f"], [(None, value)] + more))
+
+
+def mark(sess, call, args):
+    return (args[0][1].attrs or {}).get("mark") or chr_([None])
+
+
+def set_mark(sess, call, args):
+    given = dict(args)
+    x = given["x"]
+    return RVector(x.type, x.data, {**(x.attrs or {}), "mark": given["value"], "class": chr_(["marked"])})
+
+
+def set_mark_again(sess, call, args):
+    given = dict(args)
+    x = given["x"]
+    return RVector(x.type, x.data, {**x.attrs, "mark": chr_(to_strings(x.attrs["mark"]) + to_strings(given["value"]))})
+
+
+def settings(sess, call, args):
+    return chr_([name or "" for name, _ in args])
+
+
+def hidden(sess, call, args):
+    return invisible(args[0][1])
+
+
+def cell(sess, call, args):
+    return int_([sum(1 for _, v in args if v is EMPTY)])
+
+
+def print_marked(sess, call, args):
+    x = dict(args)["x"]
+    sess.out("<%s: %s>\n" % (", ".join(to_strings(x.attrs["mark"])), " ".join(to_strings(RVector(x.type, x.data)))))
+    return invisible(x)
+
+
+def summary_marked(sess, call, args):
+    return chr_(["a marked %s of %d" % (args[0][1].type, len(args[0][1].data))])
+
+
+FUNCTIONS = {"clamp": clamp, "written": written, "twice": twice, "mark": mark, "mark<-": set_mark,
+             "mark<-.marked": set_mark_again, "settings": settings, "hidden": hidden, "cell": cell,
+             "print.marked": print_marked, "summary.marked": summary_marked}
+OBJECTS = {"golden": dbl([1.618033988749895])}

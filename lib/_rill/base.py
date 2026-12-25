@@ -2537,3 +2537,13 @@ PLATFORM_ = platform_list()
 VALUES["R.version.string"] = R_VERSION_STRING_
 VALUES[".Platform"] = PLATFORM_
 VALUES[".GlobalEnv"] = GLOBAL_ENV
+
+# ---------------------------------------------------------------- the parts' functions (parts/)
+# (names only: a part's signatures and modules are imported when one of its functions is first used)
+
+from . import parts
+from .parts import names
+
+FORMALS = parts.signatures(FORMALS)
+for _op, _f in parts.FUNCTIONS.items():
+    BUILTINS[_op] = _f

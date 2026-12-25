@@ -242,16 +242,17 @@ class Session:
     """One Rill session: its global variables, options and pending warnings."""
 
     def __init__(self, write_out, write_err):
-        from . import base
+        from . import base, parts
         self.globals = {}
         self.builtins = base.BUILTINS
-        self.values = base.VALUES
+        self.values = parts.values(base.VALUES)
         self.preflight = base.PREFLIGHT
         self.formals = base.FORMALS
-        # (packages.py: the packages library() attached, newest first; the loaded ones' exports; their S3 methods)
+        # (packages.py: the packages library() attached, newest first; the loaded ones' exports; their S3 methods and
+        # the parts', parts/)
         self.attached = []
         self.namespaces = {}
-        self.s3_methods = {}
+        self.s3_methods = dict(parts.METHODS)
         self.suppress_startup = 0       # (suppressPackageStartupMessages() running: packages.py)
         self.options = {"expressions": 5000, "digits": 7, "scipen": 0, "width": 80, "max.print": 99999, "OutDec": ".",
                         "show.signif.stars": True, "show.coef.Pvalues": True, "useFancyQuotes": True}
@@ -1123,9 +1124,11 @@ class Session:
                 what, k = st["cur"]
                 lv, objs = st["levels"][k], st["objs"]
                 if what == "get":
-                    objs[k - 1] = self._apply(self.function(lv.fn.name, e), e, [(None, objs[k])] + st["args"])
+                    objs[k - 1] = self._replacing(self.function(lv.fn.name, e), lv.fn.name, e,
+                                                  [(None, objs[k])] + st["args"])
                 else:
-                    st["new"] = self._apply(st["setters"][k], e, [(None, objs[k])] + st["args"] + [("value", st["new"])])
+                    st["new"] = self._replacing(st["setters"][k], lv.fn.name + "<-", e,
+                                                [(None, objs[k])] + st["args"] + [("value", st["new"])])
                 st["cur"] = None
             if not st["steps"]:
                 self._bind(st["frame"], st["var"], st["new"])
@@ -1141,6 +1144,17 @@ class Session:
                 continue
             st["pending"] = list(range(1, len(st["levels"][k].args)))
             st["args"] = []
+
+    def _replacing(self, f, name, e, args):
+        """One step of a replacement: f, the function `name`, applied to the arguments as they are written.  A part's
+        function or method (parts/) matches them to its formals itself."""
+        method = None
+        if self.s3_methods:
+            from .dispatch import part_method
+            method = part_method(self, name, args[0][1])
+        if method is not None or getattr(f, "joined", False):
+            return (method or f).matched(self, e, args)
+        return self._apply(f, e, args)
 
     def _repl_next(self, st):
         """The current step's next argument to evaluate (an empty one, as in x[] <- v, is taken as it is)."""
@@ -1287,6 +1301,8 @@ class Session:
             # (still named as its caller wrote it: l <- lapply; f <- function(...) l(...) is "Calls: f -> l -> FUN")
             e = _AliasCall(name, args, e.alias, e.shown) if isinstance(e, _AliasCall) else Lang(e.fn, args)
         f = self.function(name, e)
+        if getattr(f, "joined", False):
+            return self._enter_joined(name, written, e, f, konts)
         if name == "$":
             if len(args) != 2:
                 raise NotSupported("$ with these arguments")
@@ -1335,6 +1351,38 @@ class Session:
                 return self._apply_now(f, e, self._call_values(name, _in_call_order(e, [], []), plan), konts)
         konts.append(("args", e, f, [], 1, plan, order))
         return "eval", self._arg(e, order[0]), None
+
+    def _enter_joined(self, name, written, e, f, konts):
+        """Start a call of a part's function (parts/): its own registration, joined.py, says what base's sets of names
+        above say for the others."""
+        from .args import Closure, check_required, match
+        spec = f.spec
+        sig = spec.signature
+        try:
+            plan = match(e, sig, name)
+            if isinstance(sig, Closure) and not spec.empty:
+                # (an empty argument is a missing one, R Language Definition, 4.3.3; one for `...` is refused)
+                if any(v is MISSING and plan[j] is None for j, (_, v) in enumerate(e.args)):
+                    raise NotSupported("an empty argument")
+                given = [j for j, (_, v) in enumerate(e.args) if v is not MISSING]
+                if len(given) < len(plan):
+                    e = Lang(e.fn, [e.args[j] for j in given]) if not isinstance(e, _AliasCall) else \
+                        _AliasCall(name, [e.args[j] for j in given], e.alias, e.shown)
+                    plan = [plan[j] for j in given]
+            elif not spec.empty and any(v is MISSING for _, v in e.args):
+                raise NotSupported("an empty argument")
+            check_required(e, sig, plan)
+        except RError as err:
+            _as_method(e, err)
+            _alias_frames(e, err)
+            raise
+        if not e.args:
+            return self._apply_now(f, e, [], konts)
+        if not spec.evaluated:
+            return self._apply_now(f, written, _named([(tag, LazyArg(v)) for tag, v in e.args], plan), konts)
+        order = list(range(len(e.args)))
+        konts.append(("args", e, f, [], 1, plan, order))
+        return "eval", self._arg(e, 0), None
 
     def _loop_step(self, frame, konts):
         kind, e = frame[:2]
@@ -1474,7 +1522,9 @@ class Session:
             v = apply_method(self, name, e, args)
             if v is not None:
                 return v
-        if len(args) > 1 and name in _ARRAY_GUARDED and any(_is_plain_array(v) for _, v in args):
+        # (a part's function reads tables and arrays itself: base's checks don't stand before it)
+        joined = getattr(f, "joined", False)
+        if not joined and len(args) > 1 and name in _ARRAY_GUARDED and any(_is_plain_array(v) for _, v in args):
             if name in _ARRAY_OPS:
                 if any(type(v) is RVector and v.attrs and "class" in v.attrs for _, v in args) and \
                         any(_is_plain_array(v) and v.type == "complex" for _, v in args):
@@ -1485,7 +1535,7 @@ class Session:
                 # (max() and min() of a Date and an array give the day numbers, not a Date; refused.  A Date given
                 # as na.rm is its control, not a value: max(d == d, na.rm = as.Date(1)) is 1)
                 raise NotSupported("%s() of a Date and an array" % name)
-        for _, v in args:
+        for _, v in () if joined else args:
             if type(v) is RVector and v.attrs and "dim" in v.attrs and "class" in v.attrs \
                     and "table" in v.attrs["class"].data:
                 _table_checked(self, f, e, v)

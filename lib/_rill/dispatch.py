@@ -1,7 +1,7 @@
 """S3 dispatch to the methods a loaded package registered (design/rill.md §5.8): print, format, the Ops group and
 [ / [[ / $ consult a package's METHODS (library.s3_method) before Rill's own code, by the class attribute, as R's
 dispatch does for these generics.  Base R's own classes stay in Rill's own code; only package methods are looked
-up here, so a session that loads no package never reaches past the first test.
+up here, and those of Rill's parts (parts/), which hold for any generic and for replacement functions.
 """
 
 from .values import Lang, sym
@@ -30,11 +30,27 @@ def index_method(sess, name, e, args):
 
 
 def apply_method(sess, name, e, args):
-    """A package's method for [, [[, $ or an Ops operator applied to this call (eval.Session._apply), or None to use
-    Rill's own."""
+    """A package's method for [, [[, $ or an Ops operator, or a part's method for any function (parts/), applied to
+    this call (eval.Session._apply), or None to use Rill's own."""
     if name in ("[", "[[", "$"):
         return index_method(sess, name, e, args)
-    return apply_ops(sess, name, e, args)
+    if name in OPS:
+        return apply_ops(sess, name, e, args)
+    f = part_method(sess, name, _dispatched(sess, name, args))
+    return None if f is None else f(sess, e, args)
+
+
+def _dispatched(sess, name, args):
+    """The argument R's generic `name` dispatches on: the one its first formal matched, else the first."""
+    formals = getattr(sess.formals.get(name), "formals", None) if args else None
+    first = formals[0] if formals else None
+    return next((v for n, v in args if n == first and n is not None), args[0][1] if args else None)
+
+
+def part_method(sess, generic, value):
+    """A part's method for generic on value's class, or None (a package's own are looked up where its generic is)."""
+    f = method_for(sess, generic, value)
+    return f if getattr(f, "joined", False) else None
 
 
 def print_call(sess, call, args):
