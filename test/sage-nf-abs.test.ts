@@ -48,5 +48,7 @@ for n, b, k in ((12, 1, 90), (12, 1, 60), (8, 1, 100), (5, 1, 200), (12, 1, 400)
 print(CyclotomicField(12)(0).abs(i=1), CyclotomicField(12)(0).abs(prec=20))
 z = CyclotomicField(5).gen(); w = CyclotomicField(12).gen()
 print(((1+z)^-90).abs(prec=1, i=0), ((1+z)^-90).abs(i=0), ((1+z)^90).abs(i=1), RealField(20)(((1+w)^90).abs(i=1)))
-`), "True True True\n".repeat(5) + "0.000000000000000 0.00000\nROW\n");
+y = CyclotomicField(17).gen(); print(((2/(1+y))^35).abs(i=0), ((2/(1+y))^35).abs())  # cos(pi/17)^-35
+print((7*z).abs(2), (7*z).abs(2, 0), (7*z^3).abs(2, 1), (5*z).abs(3))  # 7 is halfway between 6 and 8
+`), "True True True\n".repeat(5) + "0.000000000000000 0.00000\n1.1e-19 1.55278875567227e-19 1.55278875567227e-19 1.8296e-26\n1.82407565056644 1.82407565056644\n8.0 8.0 8.0 5.0\n");
 });

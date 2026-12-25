@@ -890,6 +890,20 @@ class RationalValueMethods:
         return self._order(other, ">=")
 
 
+def _abs_at(K, a, i, bits):
+    """The absolute value of a at complex embedding i of K, with an error below 2^(14 - bits) of it."""
+    cs, q = a.list(), bits
+    while True:
+        C = _sa().ComplexField(q)
+        image = K.embeddings(C)[i]
+        v, z = abs(image(a)), abs(image(K.gen()))
+        # the terms c*g^k, together at most size, have an error below 8*(k + 1)*2^-q of that: they may cancel
+        size = sum(abs(C(c)) * z ** k for k, c in enumerate(cs))
+        if not a or v * _sa().QQ(2) ** (q - bits + 14) > 8 * (len(cs) + 1) * size:
+            return v
+        q *= 2
+
+
 class ElementMethods:
     """The methods of NumberFieldElement."""
 
@@ -922,21 +936,23 @@ class ElementMethods:
             raise TypeError("an integer is required")
         R = _sa().RealField(53 if prec is None else prec)
         p = R.precision()
-        # (rounded once, from at least 50 more bits: within 1/2 + 2^-49 units of the last place)
         if i is None and _nf_embedded(K):
             from _sage_nf_embed import _interval_approx
-            return R(abs(_interval_approx(_algebraic(K(self)), p + 64)))
-        a, q = K(self), p + 64
-        cs = a.list()
-        while True:
-            C = _sa().ComplexField(q)
-            image = K.embeddings(C)[0 if i is None else i]
-            v, z = abs(image(a)), abs(image(K.gen()))
-            # the terms c*g^k, together at most size, have an error below 8*(k + 1)*2^-q of that: they may cancel
-            size = sum(abs(C(c)) * z ** k for k, c in enumerate(cs))
-            if not a or v * _sa().QQ(2) ** (q - p - 50) > 8 * (len(cs) + 1) * size:
+            z = _algebraic(K(self))
+            value = lambda bits: abs(_interval_approx(z, bits))
+        else:
+            value = lambda bits: _abs_at(K, K(self), 0 if i is None else i, bits)
+        # rounded once, from at least 50 more bits: within 1/2 + 2^-49 units of the last place. Halfway between two
+        # numbers of R (7 at 2 bits), the more even one: this counts as halfway where 300 more bits agree
+        v = value(p + 64)
+        for bits in (40, 300):
+            S = v.parent()
+            c = S(_sa().RealField(p + 1)(v))
+            if abs(v - c) > c * S(2) ** -(p + bits):
                 return R(v)
-            q *= 2
+            if bits == 40:
+                v = value(p + 320)
+        return R(c)
 
     def _symbolic_(self):
         """The element in SR, by the field's embedding (Sage has none without one).
