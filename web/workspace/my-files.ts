@@ -602,8 +602,8 @@ export class MyFiles {
     const files = myFilesFiles(ws, { scope: vid, owned: (entries) => this.owned(entries), adopt: (e) => this.adopt(e), away: (at) => awayFrom(this.me, at), disown: (e) => this.disown(e), ...(this.store ? { store: this.store } : {}) });
     // (what a pull wrote here was read from Cloud)
     const write = files.write;
-    files.write = async (path, bytes, expect) => {
-      const r = await write(path, bytes, expect);
+    files.write = async (path, bytes, ...how) => {
+      const r = await write(path, bytes, ...how);
       if (r === true) await this.read?.pulled(path, bytes);
       return r;
     };

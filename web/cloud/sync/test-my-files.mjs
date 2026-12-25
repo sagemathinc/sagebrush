@@ -835,6 +835,15 @@ try {
     await b.ev(`(m.wsModule.MY_FILES_WS.docCheckMs = 300, true)`);
   }
 
+  // ---- 35. what a pull makes here has the identity the sync chose: known for the account's if the tab closes just then
+  {
+    await b.ev(`(() => { window.madeAs = {}; const c = ws.create; ws.create = function (p, o) { madeAs[p] = o?.ident ?? null; return c.apply(this, arguments); }; return true; })()`);
+    await a.ev(`Promise.all([put("/chosen.txt", "made there"), put("/chosen.py", "1")])`); await trySend(a); await trySend(b);
+    const chosen = await b.ev(`Promise.all(["/chosen.txt", "/chosen.py"].map((p) => ws.stat(p).then((e) => [madeAs[p] ?? null, e && m.wsModule.identOf(e)])))`);
+    ok(chosen.every(([as, is]) => !!as && as === is), "35: a file a pull makes here is made with the identity the sync chose for it", chosen);
+    await b.ev(`(delete ws.create, true)`);
+  }
+
   // ---- 36. this browser's copies deleted
   {
     const g = await devices[1].tab(); await open(g, origins[1].origin + "/");
