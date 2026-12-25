@@ -304,11 +304,11 @@ try {
     ok("FT-deleted", had && (await until(`!/Gamma/.test(localStorage.getItem("${KEY}") ?? "")`, 300)), "a chat deleted as soon as the page is there: at once in no record", had);
   }
   // ---- words there's room for are kept, those there isn't are said to be lost, and nothing is asked for a deleted chat's
-  const said = () => ev(`(() => { const n = document.querySelector("#draft-unkept"); return n && !n.hidden ? n.textContent : ""; })()`), LINE = "some words of a long text\n";
+  const said = () => ev(`(() => { const n = document.querySelector("#draft-unkept"); return n && !n.hidden ? n.textContent : ""; })()`), LINE = `${"some words of a long text ".repeat(40).trim()}\n`; // (long lines: Chrome puts in a text of thousands of lines a line at a time, for half a minute)
   {
     await seed(CHATS, { "sb-ui": "next" }); await go(URL_("gamma")); await sleep(1300);
     await other("alpha", "a".repeat(450_000)); await other("snow", "s".repeat(450_000));
-    const words = LINE.repeat(3850).trim();
+    const words = LINE.repeat(96).trim();
     await reload({ meanwhile: async () => { await click("#new"); await sleep(60); await type(words); }, wait: 1200 });
     await type(" extra"); await sleep(800);
     const now = await shown(), note = await said();
