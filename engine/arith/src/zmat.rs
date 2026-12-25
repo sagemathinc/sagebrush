@@ -1734,6 +1734,12 @@ fn inverse_impl(a: &ZMat, keep_det: bool) -> Option<(ZMat, BigInt, Option<BigInt
 
 /// The characteristic polynomial det(x I - a), constant term first.
 pub fn charpoly(a: &ZMat) -> Vec<BigInt> {
+    charpoly_reserved(a, |_| Ok::<_, std::convert::Infallible>(())).unwrap()
+}
+
+/// As [`charpoly`], with the binding holding a reservation for the
+/// residue matrices and CRT workspace through reconstruction.
+pub fn charpoly_reserved<R, E>(a: &ZMat, reserve: impl FnOnce(u64) -> Result<R, E>) -> Result<Vec<BigInt>, E> {
     assert_eq!(a.rows, a.cols, "charpoly of a non-square matrix");
     let n = a.rows;
     // |c_{n-j}| <= e_j(norms), for row norms and for column norms
@@ -1759,20 +1765,50 @@ pub fn charpoly(a: &ZMat) -> Vec<BigInt> {
     let er = e(a.row_norm_log2());
     let ec = e(a.col_norm_log2());
     let bound = (0..=n).map(|j| er[j].min(ec[j])).fold(0.0f64, f64::max) * (1.0 + 1e-9) + 4.0;
-    let mut primes: Vec<u64> = vec![];
-    let mut res: Vec<Vec<u64>> = vec![];
-    let mut bits = 0.0f64;
-    for p in Primes::new() {
-        let m = Modulus::new(p);
-        res.push(a.reduce(&m).charpoly());
+    // Just under 26 bits leaves room for 4096 products per u64 sum.
+    // Prefer wide primes when the quadratic CRT tables would dominate
+    // the matrix. Continue with wide primes if the small interval runs out.
+    let small = bound <= 16.0 * n as f64;
+    let narrow = Primes::below(1 << 26).take_while(|&p| small && p > 1 << 25);
+    let mut primes = Vec::new();
+    let mut bits = 0.0;
+    for p in narrow.chain(Primes::new()) {
         primes.push(p);
         bits += (p as f64).log2();
         if bits > bound {
             break;
         }
-        sagebrush_interrupt::check();
+        if primes.len() % 256 == 0 {
+            sagebrush_interrupt::check();
+        }
     }
-    crt_all(&primes, &res)
+    let _held = reserve(charpoly_bytes(n, &primes).unwrap_or(u64::MAX))?;
+    let mut try_krylov = true;
+    let mut res = Vec::with_capacity(primes.len());
+    for &p in &primes {
+        if !res.is_empty() {
+            sagebrush_interrupt::check();
+        }
+        res.push(a.reduce(&Modulus::new(p)).charpoly_prime(&mut try_krylov));
+    }
+    Ok(crt_all(&primes, &res))
+}
+
+// The reduced matrix plus the columns/tails and prefix polynomials
+// (at most another square for the column route, 1.5 for the wide
+// fallback), headers and linear scratch. The CRT lives after these drop.
+// Residues, their headers and the prime list coexist with either phase.
+fn charpoly_bytes(n: usize, primes: &[u64]) -> Option<u64> {
+    let (d, k) = (n as u64, primes.len() as u64);
+    let bits = primes.iter().try_fold(0u64, |t, p| t.checked_add(64 - p.leading_zeros() as u64))?;
+    let crt = crate::crt::crt_bytes(primes.len(), bits)?;
+    let results = (d + 1).checked_mul(64 + 10 * bits.div_ceil(64))?;
+    let reconstruct = crt.reconstruct.checked_add(results)?;
+    let tables = crt.resident.checked_add(crt.construction.max(reconstruct))?;
+    let square = if primes.iter().all(|&p| p < 1 << 26) { 16 } else { 20 };
+    let matrix = d.checked_mul(d)?.checked_mul(square)?.checked_add(192 * (d + 1))?;
+    let residues = k.checked_mul(8 * (d + 1) + 48)?;
+    residues.checked_add(matrix.max(tables))
 }
 
 #[cfg(test)]
@@ -2251,6 +2287,17 @@ mod tests {
         assert_eq!(piv_p.len(), 32);
         assert!(rref_dixon(&b, &piv_p, &m).is_none(), "a row outside the row space");
         assert_eq!(rref(&b), (ZMat::identity(33), BigInt::one(), (0..33).collect()));
+    }
+
+    #[test]
+    fn charpoly_needs_last_prime() {
+        // Sage 10.10, matrix(ZZ, [[67108859,0],[0,-1]]).charpoly().list().
+        // The determinant vanishes modulo the first prime.
+        let a = zm(2, 2, vec![67108859, 0, 0, -1]);
+        let refused = charpoly_reserved(&a, |bytes| Err::<(), _>(bytes));
+        assert!(refused.unwrap_err() >= 2 * 2 * 8);
+        let c = charpoly(&a);
+        assert_eq!(c, [-67108859, -67108858, 1].map(BigInt::from));
     }
 
     #[test]

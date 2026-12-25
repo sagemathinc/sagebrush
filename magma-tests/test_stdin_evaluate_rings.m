@@ -1,0 +1,32 @@
+// Evaluate at a point of a ring the coefficients don't go into is "Incompatible rings" (#2924): a polynomial over Q at
+// a residue or a finite field's element, a constant one too; one over Z goes into every ring.
+P<x> := PolynomialRing(Rationals());
+Z<t> := PolynomialRing(Integers());
+G<u> := PolynomialRing(GF(7));
+Evaluate(x, GF(2)!1);
+Evaluate(P!3, GF(5)!1);
+Evaluate(P!0, GF(3)!1);
+Evaluate(x/2, GF(5)!1);
+Evaluate(x^2, GF(9)!2);
+Evaluate(x, Integers(6)!2);
+Evaluate(P!3, Integers(6)!1);
+Evaluate(x + 1, u);
+Evaluate(P!0, u);
+Evaluate(x/2, t);
+Evaluate(P!3, t);
+Evaluate(x + 1, Matrix(GF(5), 1, 1, [2]));
+Evaluate(P!0, Matrix(GF(5), 1, 1, [2]));
+H<h> := FunctionField(GF(7)); Evaluate(x + 1, h);
+F<w> := FunctionField(Rationals()); K<a> := NumberField(x^2 - 2);
+Evaluate(x + 1, w); Evaluate(x + 1, a); Evaluate(x + 1, x^2); Evaluate(x + 1, 2); Evaluate(x + 1, 1/2); Evaluate(x + 1, 1.5);
+Evaluate(x/2, Matrix(Integers(), 2, 2, [1,2,3,4]));
+Evaluate(t + 1, u); Evaluate(t^2 + 7*t + 3, u + 1); Parent(Evaluate(t, u)); Evaluate(Z!0, u); Evaluate(Z!8, u); Evaluate(7*t + 7, u);
+Evaluate(t, x); Parent(Evaluate(Z!3, x)); Evaluate(t + 3, Integers(6)!5); Evaluate(t + 1, GF(9)!2);
+F9<b> := GF(9); R9<v> := PolynomialRing(F9); Evaluate(4*t + 1, v + b);
+Evaluate(t^2, Matrix(GF(5), 2, 2, [1,2,3,4])); Evaluate(Z!3, Matrix(GF(5), 2, 2, [1,2,3,4]));
+Evaluate(t, Matrix(GF(5), 1, 2, [1,2]));
+Evaluate(t, Matrix(Integers(), 1, 2, [1,2]));
+Evaluate(x^2, {1});
+Evaluate(x^2, <1>);
+Evaluate(x, Integers());
+Evaluate(P!3, Sym(3)!(1,2));

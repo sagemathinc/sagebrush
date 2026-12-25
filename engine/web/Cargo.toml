@@ -18,6 +18,7 @@ sagebrush-ledger = { path = "../ledger", features = ["wasm-live"] }
 sagebrush-modsym = { path = "../modsym", default-features = false }
 sagebrush-hmf = { path = "../hmf", default-features = false }
 sagebrush-ap = { path = "../ap", default-features = false }
+sagebrush-ball = { path = "../ball" }
 sagebrush-poly = { path = "../poly" }
 sagebrush-classgroup = { path = "../classgroup" }
 sagebrush-group = { path = "../group" }

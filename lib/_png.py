@@ -44,11 +44,12 @@ def figure_png(svg, width_in, height_in, dpi, background, text, strict=None):
     or with `strict` (default: _STRICT) raises NotImplementedError."""
     import _sbraster
     width_in, height_in, dpi = check_size(width_in, height_in, dpi)
-    w, h = int(width_in * dpi), int(height_in * dpi)
+    w, h = int(width_in * dpi + 1e-8), int(height_in * dpi + 1e-8)  # (1e-8: matplotlib's, a size just under a whole pixel)
     if w < 1 or h < 1 or w > MAX_AXIS or h > MAX_AXIS or w * h > MAX_PIXELS:
         raise ValueError("a PNG of %d x %d pixels: Sagebrush writes at most %d on a side and %d in all"
                          % (w, h, MAX_AXIS, MAX_PIXELS))
-    png, missing = _sbraster.render(svg, dpi / 100.0, w, h, background, float(dpi), text)
+    from _graphics import unshift_text
+    png, missing = _sbraster.render(unshift_text(svg), dpi / 100.0, w, h, background, float(dpi), text)
     if missing and (_STRICT[0] if strict is None else strict):
         chars = ", ".join("%r (U+%04X)" % (c, ord(c)) for c in missing)
         raise NotImplementedError("savefig: PNG output in Sagebrush supports Latin-1, Greek and common math symbols, "

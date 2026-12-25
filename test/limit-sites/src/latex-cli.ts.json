@@ -1,8 +1,11 @@
 {
- "src/latex-cli.ts ::  :: What the preview can't show or found wrong, each with its line number: unsupported commands and #0": {
-  "class": "none",
-  "owner": "the LaTeX CLI",
-  "reason": "matched text that refuses nothing: help text (unsupported), path.delimiter, CSS max-width"
+ "src/latex-cli.ts ::  :: const EMBEDDED_IMAGE_MAX = 64 * 2 ** 20; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "LaTeX CLI",
+  "reason": "Bounds embedded image bytes in self-contained HTML, including repeated occurrences; omitted images receive display placeholders and warnings."
  },
  "src/latex-cli.ts ::  :: const PAGES_MAX = 60; #0": {
   "class": "1",
@@ -35,6 +38,22 @@
   "owner": "the LaTeX CLI",
   "reason": "matched text that refuses nothing: help text (unsupported), path.delimiter, CSS max-width"
  },
+ "src/latex-cli.ts :: inputsNow :: const imageLimits: { kind: string; name: string; at: number; file?: string; fline?: number }[] = []; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "LaTeX CLI",
+  "reason": "Bounds embedded image bytes in self-contained HTML, including repeated occurrences; omitted images receive display placeholders and warnings at the placement source."
+ },
+ "src/latex-cli.ts :: inputsNow :: const result = checkResult(file, text, { outcome: String(r.stats.outcome), beamer: !!r.beamer, problems: problems.concat(tooLarge, imageLimits, stale), frames: r.frames, #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "LaTeX CLI",
+  "reason": "Bounds embedded image bytes in self-contained HTML, including repeated occurrences; omitted images receive display placeholders and warnings."
+ },
  "src/latex-cli.ts :: inputsNow :: else if (statSync(real).size > INPUT_BOUNDS.perFile) k = { why: \"too large\" }; #0": {
   "class": "1",
   "disposition": {
@@ -42,6 +61,22 @@
   },
   "owner": "the LaTeX CLI",
   "reason": "sagebrush latex: an \\input/\\include file over web/latex/inputs.ts INPUT_BOUNDS.perFile (4 MiB, the editor's EDIT_MAX) is refused before it is read: the same bound the page applies to included files"
+ },
+ "src/latex-cli.ts :: inputsNow :: if (asset.data.length > EMBEDDED_IMAGE_MAX - embeddedImageBytes) { #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "LaTeX CLI",
+  "reason": "Bounds embedded image bytes in self-contained HTML, including repeated occurrences; omitted images receive display placeholders and warnings."
+ },
+ "src/latex-cli.ts :: inputsNow :: imageLimits.push({ kind: \"image-embed\", name: asset.name + \": \" + why, ...use!.where }); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "LaTeX CLI",
+  "reason": "Bounds embedded image bytes in self-contained HTML, including repeated occurrences; omitted images receive display placeholders and warnings at the placement source."
  },
  "src/latex-cli.ts :: katexCss :: .sb-standalone .page.beamer { max-width: none; width: ${SLIDE_W}px; margin: 0 auto; padding: 16px; background: transparent; box-shadow: none; box-sizing: content-box; } #0": {
   "class": "none",
@@ -87,6 +122,11 @@
   },
   "owner": "the LaTeX CLI",
   "reason": "sagebrush latex run: bounds on the results file it writes and reads (32 MiB), a plot's SVG (2 MiB), a \\\\sage result (MAX_RESULT) and a message (4000): output and parser protection of a local command"
+ },
+ "src/latex-cli.ts :: pdfPaper :: What the preview can't show or found wrong, each with its line number: unsupported commands and #0": {
+  "class": "none",
+  "owner": "the LaTeX CLI",
+  "reason": "matched text that refuses nothing: help text (unsupported), path.delimiter, CSS max-width"
  },
  "src/latex-cli.ts :: preHashes :: if (!d.name.endsWith(\".py\") || out.size >= DEPS_MAX) continue; #0": {
   "class": "1",
@@ -160,14 +200,6 @@
   "owner": "the LaTeX CLI",
   "reason": "sagebrush latex run: bounds on the results file it writes and reads (32 MiB), a plot's SVG (2 MiB), a \\\\sage result (MAX_RESULT) and a message (4000): output and parser protection of a local command"
  },
- "src/latex-cli.ts :: screenshots :: for (let y = 0; y < r.height && out.length < ${PAGES_MAX}; y += H) out.push({ x: r.left + scrollX, y: r.top + scrollY + y, w: r.width, h: Math.min(H, r.height - y), over: 0 }); #0": {
-  "class": "1",
-  "disposition": {
-   "1": "shared"
-  },
-  "owner": "the LaTeX CLI",
-  "reason": "sagebrush latex: the largest .tex read (4 MiB) and the most PNG pages of a non-beamer document (60): input and output bounds of a local command"
- },
  "src/latex-cli.ts :: sleep :: export const LOAD_WAIT_MIN = 30, LOAD_WAIT_PER_MIB = 10, LOAD_WAIT_MAX = 600; #0": {
   "class": "1",
   "disposition": {
@@ -175,5 +207,13 @@
   },
   "owner": "the LaTeX CLI",
   "reason": "sagebrush latex render --png/--pdf: how long the browser's load of the HTML is waited for, 30 s and 10 s per MiB, at most 600 s (render's --timeout, at most 3600 s, sets it): a local command's wait, not a refusal of input"
+ },
+ "src/latex-cli.ts :: small :: return (${pageSlices.toString()})(m.h, m.cuts, H, ${PAGES_MAX}, m.ink, m.lines).map((p) => ({ x: r.left + scrollX, y: r.top + scrollY + p.y, w: r.width, h: p.h, over: 0 })); })()`); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "the LaTeX CLI",
+  "reason": "sagebrush latex: the largest .tex read (4 MiB) and the most PNG pages of a non-beamer document (60): input and output bounds of a local command"
  }
 }

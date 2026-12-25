@@ -528,6 +528,207 @@ try {
       r.capped = { drawn: box.querySelectorAll('.lrow[data-location="cloud:m"]').length, more: [...box.querySelectorAll(".fempty")].some((x) => x.textContent === "1 more not shown") };
       un3();
     }
+    // (another location's Trash, from its trashDir: a row that opens in place, read again on a change while open; none
+    //  without trashDir; a trashDir among its own paths not drawn as a folder too. A row's error in words, in its
+    //  accessible name too)
+    {
+      const words = "This file is damaged in Cloud: nothing of it is shown";
+      let trashed = [{ path: "trash:/x.csv", kind: "file", size: 1, mtime_ms: 1, version: "1" }];
+      const tells = new Set(), tell = () => { for (const f of [...tells]) f(); };
+      const sub = (cb) => { tells.add(cb); return () => void tells.delete(cb); };
+      const base = { kind: "machine", caps: {}, writable: () => false, status: () => "online", onChange: sub };
+      const unT = registerLocation({ ...base, id: "cloud:tr", label: "Trashy", trashDir: "trash:", list: async (d) => (d === "trash:" ? trashed.slice() : [{ path: "/bad.bin", kind: "file", size: 9, mtime_ms: 1, version: "1", error: words }, { path: "/ok.txt", kind: "file", size: 1, mtime_ms: 1, version: "1" }]) });
+      const unN = registerLocation({ ...base, id: "cloud:nt", label: "NoTrash", list: async () => [{ path: "/Trash", kind: "folder", size: 0, mtime_ms: 1, version: "1" }] });
+      const unI = registerLocation({ ...base, id: "m:in", label: "Inside", trashDir: "/Trash", list: async (d) => (d === "/Trash" ? [] : [{ path: "/Trash", kind: "folder", size: 0, mtime_ms: 1, version: "1" }, { path: "/f.txt", kind: "file", size: 1, mtime_ms: 1, version: "1" }]) });
+      const trow = () => box.querySelector('.ltrash[data-location="cloud:tr"]');
+      const trows = () => [...box.querySelectorAll('.lrow[data-location="cloud:tr"][data-trash]')].map((x) => x.textContent);
+      await until2(() => trow() && box.querySelector('.lrow[data-location="m:in"]') && box.querySelector('.lrow[data-location="cloud:nt"]'));
+      r.tClosed = { expanded: trow()?.getAttribute("aria-expanded"), rows: trows().length };
+      r.noTrashDir = !box.querySelector('.ltrash[data-location="cloud:nt"]') && [...box.querySelectorAll('.lrow[data-location="cloud:nt"]')].map((x) => x.textContent).join() === "Trash/";
+      r.inside = { trashRow: !!box.querySelector('.ltrash[data-location="m:in"]'), rows: [...box.querySelectorAll('.lrow[data-location="m:in"]')].map((x) => x.textContent) };
+      const bad = box.querySelector('.lrow[data-location="cloud:tr"][data-lpath="/bad.bin"]');
+      r.err = { text: bad?.querySelector(".lerr")?.textContent, label: bad?.getAttribute("aria-label"), ok: box.querySelector('.lrow[data-location="cloud:tr"][data-lpath="/ok.txt"]')?.getAttribute("aria-label") ?? null };
+      trow().focus(); trow().click();
+      r.tOpen = await until2(() => trows().join() === "x.csv" && trow()?.getAttribute("aria-expanded") === "true");
+      r.tFocus = document.activeElement === trow();
+      trashed = [...trashed, { path: "trash:/y.txt", kind: "file", size: 1, mtime_ms: 1, version: "1" }];
+      tell();
+      r.tAgain = await until2(() => trows().join() === "x.csv,y.txt");
+      trow().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      r.tShut = await until2(() => trows().length === 0 && trow()?.getAttribute("aria-expanded") === "false");
+      trashed = [];
+      trow().click();
+      r.tEmpty = await until2(() => [...box.querySelectorAll(".fempty")].some((x) => x.textContent === "Trash is empty."));
+      // (an older Trash read answering late never replaces a newer one)
+      const heldT = [], tellsH = new Set();
+      const unH = registerLocation({ ...base, id: "cloud:th", label: "HeldTrash", trashDir: "trash:", onChange: (cb) => { tellsH.add(cb); return () => void tellsH.delete(cb); }, list: (d) => (d === "trash:" ? new Promise((res) => heldT.push(res)) : Promise.resolve([{ path: "/k", kind: "file", size: 1, mtime_ms: 1, version: "1" }])) });
+      const hrow = () => box.querySelector('.ltrash[data-location="cloud:th"]');
+      const hrows = () => [...box.querySelectorAll('.lrow[data-location="cloud:th"][data-trash]')].map((x) => x.textContent);
+      await until2(() => hrow());
+      hrow().click();
+      await until2(() => heldT.length === 1);
+      for (const f of [...tellsH]) f();
+      await until2(() => heldT.length === 2);
+      heldT[1]([{ path: "trash:/fresh", kind: "file", size: 1, mtime_ms: 1, version: "2" }]);
+      await until2(() => hrows().join() === "fresh");
+      heldT[0]([{ path: "trash:/old", kind: "file", size: 1, mtime_ms: 1, version: "1" }]);
+      await tick(100);
+      await b2.refresh();
+      r.tNewest = hrows().join();
+      unH();
+      unT(); unN(); unI();
+      r.tGone = await until2(() => !box.querySelector(".ltrash") && tells.size === 0);
+    }
+    // (a row's state in words (kept, here, partly here, a write on its way), on the row and in its accessible name; Keep
+    //  on this device where the location can (caps.pin), never on Trash's rows: the location asked, the row drawn from
+    //  its answer; a refusal said)
+    {
+      let pinned = new Set(["/kept.txt", "/coming.txt"]), refuse = null, holdPin = null;
+      const asked = [], tells = new Set(), tell = () => { for (const f of [...tells]) f(); };
+      const ents = () => [
+        { path: "/kept.txt", kind: "file", size: 1, mtime_ms: 1, version: "1", pinned: pinned.has("/kept.txt"), cached: "all" },
+        { path: "/coming.txt", kind: "file", size: 1, mtime_ms: 1, version: "1", pinned: pinned.has("/coming.txt"), cached: "partial" },
+        { path: "/here.txt", kind: "file", size: 1, mtime_ms: 1, version: "1", pinned: pinned.has("/here.txt"), cached: "all" },
+        { path: "/part.txt", kind: "file", size: 1, mtime_ms: 1, version: "1", pinned: false, cached: "partial" },
+        { path: "/up.txt", kind: "file", size: 1, mtime_ms: 1, version: "1", pinned: pinned.has("/up.txt"), cached: "none", pending: "uploading" },
+        { path: "/plain.txt", kind: "file", size: 1, mtime_ms: 1, version: "1", pinned: pinned.has("/plain.txt"), cached: "none" },
+      ];
+      const unP = registerLocation({ id: "cloud:pin", label: "Pins", kind: "machine", caps: { pin: true }, trashDir: "trash:", writable: () => false, status: () => "online", onChange: (cb) => { tells.add(cb); return () => void tells.delete(cb); },
+        list: async (d) => (d === "trash:" ? [{ path: "trash:/old.txt", kind: "file", size: 1, mtime_ms: 1, version: "1" }] : ents()),
+        pin: async (p, on) => { asked.push([p, on]); if (holdPin) await new Promise((ok) => holdPin.push(ok)); if (refuse) throw new Error(refuse); if (on) pinned.add(p); else pinned.delete(p); } });
+      // (a pin function but no caps.pin: never offered)
+      const unQ = registerLocation({ id: "cloud:nopin", label: "NoPins", kind: "machine", caps: {}, writable: () => false, status: () => "online", onChange: () => () => {}, pin: async () => {}, list: async () => [{ path: "/k.txt", kind: "file", size: 1, mtime_ms: 1, version: "1", pinned: true, cached: "all" }] });
+      const prow = (p) => box.querySelector('.lrow[data-location="cloud:pin"][data-lpath="' + p + '"]');
+      await until2(() => prow("/plain.txt") && box.querySelector('.lrow[data-location="cloud:nopin"]'));
+      const say = (p) => ({ badge: prow(p).querySelector(".lbadge")?.textContent ?? null, label: prow(p).getAttribute("aria-label"), keep: prow(p).querySelector(".lkeep")?.textContent ?? null, pressed: prow(p).querySelector(".lkeep")?.getAttribute("aria-pressed") ?? null });
+      r.pinRows = Object.fromEntries(["/kept.txt", "/coming.txt", "/here.txt", "/part.txt", "/up.txt", "/plain.txt"].map((p) => [p, say(p)]));
+      const nq = box.querySelector('.lrow[data-location="cloud:nopin"]');
+      r.noPinCap = { keep: !!nq.querySelector(".lkeep"), badge: nq.querySelector(".lbadge")?.textContent };
+      const nameBefore = prow("/plain.txt").querySelector(".lkeep").getAttribute("aria-label");
+      prow("/plain.txt").querySelector(".lkeep").focus();
+      prow("/plain.txt").querySelector(".lkeep").click();
+      r.pinOn = await until2(() => say("/plain.txt").keep === "Kept" && say("/plain.txt").pressed === "true");
+      r.keepFocus = document.activeElement === prow("/plain.txt").querySelector(".lkeep");
+      r.keepName = { before: nameBefore, after: prow("/plain.txt").querySelector(".lkeep").getAttribute("aria-label") };
+      r.pinAsked = JSON.stringify(asked);
+      prow("/kept.txt").querySelector(".lkeep").click();
+      r.pinOff = await until2(() => say("/kept.txt").keep === "Keep" && say("/kept.txt").badge === "on this device");
+      refuse = "This device's space for Cloud is full: keep fewer files here";
+      prow("/here.txt").querySelector(".lkeep").click();
+      r.pinRefused = await until2(() => [...box.querySelectorAll('.ftoast.err[role="alert"]')].some((t) => t.textContent.includes("here.txt: This device's space for Cloud is full")));
+      r.pinRefusedRow = say("/here.txt");
+      // (a redraw while the location still answers a Keep: the toggle drawn again is busy too (aria-disabled, never
+      //  disabled: the focus stays), a second click asks nothing; free again once answered, or refused)
+      {
+        const keep = (p) => prow(p).querySelector(".lkeep"), busy = (p) => keep(p).getAttribute("aria-disabled");
+        const redraw = async (p) => { const was = keep(p); tell(); await until2(() => keep(p) !== was); await tick(50); };
+        const held = async (p) => {
+          const n = asked.length;
+          holdPin = [];
+          keep(p).focus(); keep(p).click();
+          await redraw(p);
+          const got = { busy: busy(p), disabled: keep(p).disabled, focus: document.activeElement === keep(p), other: busy("/part.txt") };
+          keep(p).click();
+          await tick(50);
+          got.asked = asked.length - n;
+          for (const go of holdPin) go();
+          holdPin = null;
+          got.freed = await until2(() => busy(p) === null);
+          await tick(100);
+          got.keep = keep(p).textContent;
+          return got;
+        };
+        refuse = null;
+        r.busyOk = await held("/up.txt");
+        refuse = "full";
+        r.busyRefused = await held("/here.txt");
+        refuse = null;
+        keep("/here.txt").click();
+        r.busyAgain = await until2(() => keep("/here.txt").textContent === "Kept");
+        // (the location gone while it answers, and one registered again under its id: not busy with the old request, and
+        //  the old answer doesn't free a request of its own)
+        const holds = [], loc = () => ({ id: "cloud:again", label: "Again", kind: "machine", caps: { pin: true }, writable: () => false, status: () => "online", onChange: () => () => {},
+          list: async () => [{ path: "/g.txt", kind: "file", size: 1, mtime_ms: 1, version: "1" }], pin: () => new Promise((ok) => holds.push(ok)) });
+        const gk = () => box.querySelector('.lrow[data-location="cloud:again"] .lkeep');
+        const un1 = registerLocation(loc());
+        await until2(gk);
+        gk().click();
+        un1();
+        await until2(() => !gk());
+        const un2 = registerLocation(loc());
+        await until2(gk);
+        r.busyGone = { fresh: gk().getAttribute("aria-disabled") };
+        gk().click();
+        // (watched, not only read after: the listing that follows an answer draws it busy again)
+        let touched = false;
+        new MutationObserver(() => (touched = true)).observe(gk(), { attributes: true });
+        await tick(20);
+        holds[0]();
+        await tick(100);
+        r.busyGone.own = gk().getAttribute("aria-disabled");
+        r.busyGone.asked = holds.length;
+        r.busyGone.touched = touched;
+        holds[1]?.();
+        await tick(50);
+        un2();
+      }
+      box.querySelector('.ltrash[data-location="cloud:pin"]').click();
+      await until2(() => box.querySelector('.lrow[data-location="cloud:pin"][data-trash]'));
+      r.trashNoKeep = !box.querySelector('.lrow[data-location="cloud:pin"][data-trash] .lkeep');
+      // (a file dropped from outside, and a row of this browser's dragged, onto another location's row: refused there
+      //  (no drop shown, nothing uploaded or moved into this browser's folders), and said)
+      box.querySelectorAll(".ftoast button").forEach((b) => b.textContent === "✕" && b.click());
+      const target = prow("/plain.txt");
+      const dt = new DataTransfer(); dt.items.add(new File(["x"], "dropped.txt"));
+      const over = new DragEvent("dragover", { dataTransfer: dt, bubbles: true, cancelable: true });
+      target.dispatchEvent(over);
+      r.dropOver = { prevented: over.defaultPrevented, marked: !!box.querySelector(".drop"), effect: dt.dropEffect };
+      target.dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }));
+      r.dropSaid = await until2(() => [...box.querySelectorAll(".ftoast")].some((t) => t.textContent.includes("Pins doesn't take files from here yet")));
+      r.dropUploaded = [...box.querySelectorAll(".ftoast")].some((t) => /Uploaded|Moved|upload/i.test(t.textContent) && !t.textContent.includes("doesn't take"));
+      box.querySelectorAll(".ftoast button").forEach((b) => b.textContent === "✕" && b.click());
+      const dt2 = new DataTransfer(); dt2.setData("application/x-sagebrush-paths", JSON.stringify(["/p.ipynb"]));
+      target.dispatchEvent(new DragEvent("drop", { dataTransfer: dt2, bubbles: true, cancelable: true }));
+      r.rowDropSaid = await until2(() => [...box.querySelectorAll(".ftoast")].some((t) => t.textContent.includes("nothing was moved or uploaded")));
+      box.querySelectorAll(".ftoast button").forEach((b) => b.textContent === "✕" && b.click());
+      // (a line said in another location's place ("Nothing here yet."): a drop there refused too, never into this browser)
+      const unE = registerLocation({ id: "cloud:empty", label: "Empty", kind: "machine", caps: {}, writable: () => false, status: () => "online", onChange: () => () => {}, list: async () => [] });
+      await until2(() => [...box.querySelectorAll('.fempty[data-location="cloud:empty"]')].some((x) => x.textContent === "Nothing here yet."));
+      const emptyLine = [...box.querySelectorAll('.fempty[data-location="cloud:empty"]')].find((x) => x.textContent === "Nothing here yet.");
+      const dt3 = new DataTransfer(); dt3.items.add(new File(["x"], "dropped2.txt"));
+      const over3 = new DragEvent("dragover", { dataTransfer: dt3, bubbles: true, cancelable: true });
+      emptyLine.dispatchEvent(over3);
+      emptyLine.dispatchEvent(new DragEvent("drop", { dataTransfer: dt3, bubbles: true, cancelable: true }));
+      r.noteDrop = { marked: !!box.querySelector(".drop"), said: await until2(() => [...box.querySelectorAll(".ftoast")].some((t) => t.textContent.includes("Empty doesn't take files from here yet"))) };
+      box.querySelectorAll(".ftoast button").forEach((b) => b.textContent === "✕" && b.click());
+      unE();
+      box.querySelectorAll(".ftoast button").forEach((b) => b.textContent === "✕" && b.click());
+      unP(); unQ();
+    }
+    // (another location's folder from the keyboard: the focus stays on its row when its listing arrives late and when
+    //  the location says it changed, so ArrowLeft closes what ArrowRight opened; and the notes in its tree refuse drops)
+    {
+      let give = null; const tells = new Set();
+      const many = Array.from({ length: 1001 }, (_, i) => ({ path: "/m" + i, kind: "file", size: 1, mtime_ms: 1, version: "1" }));
+      const unK = registerLocation({ id: "cloud:kb", label: "Keys", kind: "machine", caps: {}, writable: () => false, status: () => "online", onChange: (cb) => { tells.add(cb); return () => void tells.delete(cb); },
+        list: (d) => (d === "/" ? Promise.resolve([{ path: "/data", kind: "folder", size: 0, mtime_ms: 1, version: "1" }, { path: "/f.txt", kind: "file", size: 1, mtime_ms: 1, version: "1" }]) : new Promise((res) => { give = res; })) });
+      const frow = (p) => box.querySelector('.lrow[data-location="cloud:kb"][data-lpath="' + p + '"]');
+      const key = (k) => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+      await until2(() => frow("/data"));
+      frow("/data").focus(); key("ArrowRight");
+      const loading = [...box.querySelectorAll('.fempty[data-location="cloud:kb"]')].map((x) => x.textContent);
+      await until2(() => give); give([{ path: "/data/a.txt", kind: "file", size: 1, mtime_ms: 1, version: "1" }]);
+      const opened = await until2(() => frow("/data/a.txt"));
+      const kept = document.activeElement === frow("/data");
+      for (const f of [...tells]) f(); await tick(60);
+      const keptOnChange = document.activeElement === frow("/data");
+      key("ArrowLeft"); await tick(20);
+      r.kbFolder = { loading, opened: !!opened, kept, keptOnChange, closed: frow("/data").getAttribute("aria-expanded") === "false" && !frow("/data/a.txt"), still: document.activeElement === frow("/data") };
+      unK();
+      const unM = registerLocation({ id: "cloud:cap", label: "Cap", kind: "machine", caps: {}, writable: () => false, status: () => "online", onChange: () => () => {}, list: async () => many });
+      r.capNote = await until2(() => [...box.querySelectorAll('.fempty[data-location="cloud:cap"]')].some((x) => x.textContent === "1 more not shown"));
+      unM();
+    }
     // (two browsers on separate handles of one workspace: "browser" stays registered until the last of them goes)
     const ws3 = new Proxy({ list: async () => es, watch: () => () => {}, contentIds: async () => ({ notebook: new Set(), board: new Set() }), pathOf: async () => null }, { get: (t, k) => (k in t ? t[k] : async () => null) });
     const box3 = document.createElement("div"); document.body.append(box3);
@@ -547,7 +748,200 @@ try {
   check(lr.newestKept === "fresh.txt", "an older listing answering late never replaces the newer: " + lr.newestKept);
   check(lr.lockedAtOnce.rows.length === 0 && lr.lockedAtOnce.said, "a change to locked drawn at once: entries hidden, said, before the next listing: " + JSON.stringify(lr.lockedAtOnce));
   check(lr.capped.drawn === 1000 && lr.capped.more, "past the row limit: 1,000 drawn, the rest counted: " + JSON.stringify(lr.capped));
+  check(lr.tClosed.expanded === "false" && lr.tClosed.rows === 0, "another location's Trash (trashDir): a closed row, nothing of it read into view: " + JSON.stringify(lr.tClosed));
+  check(lr.noTrashDir, "a location without trashDir: no Trash row (a folder it names Trash is just its folder)");
+  check(lr.inside.trashRow && JSON.stringify(lr.inside.rows) === JSON.stringify(["f.txt"]), "a trashDir among its own paths: its Trash row, not drawn as a folder too: " + JSON.stringify(lr.inside));
+  check(lr.err.text === "This file is damaged in Cloud: nothing of it is shown" && lr.err.label === "bad.bin: This file is damaged in Cloud: nothing of it is shown" && lr.err.ok === null, "a row's error: in words on the row and in its accessible name; a row without one has neither: " + JSON.stringify(lr.err));
+  check(lr.tOpen && lr.tFocus, "the Trash row opens in place (its entries, expanded), the focus kept on it: " + JSON.stringify({ open: lr.tOpen, focus: lr.tFocus }));
+  check(lr.tAgain, "a change while open: the Trash read again");
+  check(lr.tShut && lr.tEmpty, "Enter closes it; opened again on an empty Trash: said so: " + JSON.stringify({ shut: lr.tShut, empty: lr.tEmpty }));
+  check(lr.tNewest === "fresh", "an older Trash read answering late never replaces the newer: " + lr.tNewest);
+  check(lr.tGone, "unregistered: their Trash rows gone, unsubscribed");
+  const pr = lr.pinRows;
+  check(pr["/kept.txt"].badge === "kept on this device" && pr["/kept.txt"].keep === "Kept" && pr["/kept.txt"].pressed === "true" && pr["/kept.txt"].label === "kept.txt: kept on this device", "kept and all here: said, its Keep pressed: " + JSON.stringify(pr["/kept.txt"]));
+  check(pr["/coming.txt"].badge === "kept on this device, not all here yet" && pr["/part.txt"].badge === "partly on this device" && pr["/here.txt"].badge === "on this device" && pr["/here.txt"].keep === "Keep" && pr["/here.txt"].pressed === "false", "kept but not all here yet; partly here; all here but not kept (Keep not pressed): " + JSON.stringify({ coming: pr["/coming.txt"], part: pr["/part.txt"], here: pr["/here.txt"] }));
+  check(pr["/up.txt"].badge === "uploading" && pr["/up.txt"].label === "up.txt: uploading", "a write on its way: uploading, in its name too: " + JSON.stringify(pr["/up.txt"]));
+  check(pr["/plain.txt"].badge === null && pr["/plain.txt"].label === null, "nothing to say: no badge, no extra name: " + JSON.stringify(pr["/plain.txt"]));
+  check(!lr.noPinCap.keep && lr.noPinCap.badge === "kept on this device", "a location without caps.pin: its state said, no Keep: " + JSON.stringify(lr.noPinCap));
+  check(lr.pinOn && lr.pinAsked === '[["/plain.txt",true]]', "Keep: the location asked, the row drawn from its answer (Kept): " + lr.pinAsked);
+  check(lr.keepName.before === "Keep plain.txt on this device" && lr.keepName.after === lr.keepName.before, "the Keep toggle's name stays the same when pressed (aria-pressed says it): " + JSON.stringify(lr.keepName));
+  check(lr.pinOff, "Kept pressed again: no longer kept (still on this device)");
+  check(lr.pinRefused && lr.pinRefusedRow.keep === "Keep" && lr.pinRefusedRow.pressed === "false", "a refusal (this device full): said as an error, the row unchanged: " + JSON.stringify(lr.pinRefusedRow));
+  const bo = lr.busyOk, bf = lr.busyRefused;
+  check(bo.busy === "true" && !bo.disabled && bo.focus && bo.other === null && bo.asked === 1, "drawn again while a Keep is answered: that row's toggle still busy, the focus on it, a second click asks nothing: " + JSON.stringify(bo));
+  check(bo.freed && bo.keep !== "Keep", "answered: the toggle drawn meanwhile is free again: " + JSON.stringify(bo));
+  check(bf.busy === "true" && bf.asked === 1 && bf.freed && bf.keep === "Keep" && lr.busyAgain, "refused: busy until then over a redraw too, then free, and a click asks again: " + JSON.stringify({ ...bf, again: lr.busyAgain }));
+  check(lr.busyGone.fresh === null && lr.busyGone.own === "true" && lr.busyGone.asked === 2 && !lr.busyGone.touched, "the location gone meanwhile: one registered again isn't busy with the old request, nor freed by its answer: " + JSON.stringify(lr.busyGone));
+  check(lr.trashNoKeep, "Trash's rows: no Keep");
+  check(lr.keepFocus, "Keep pressed from the keyboard: the focus stays on its toggle once the row is drawn again");
+  check(lr.dropOver.prevented && !lr.dropOver.marked && lr.dropSaid && !lr.dropUploaded, "a file dropped on another location's row: refused there (no drop shown, nothing uploaded), and said: " + JSON.stringify({ over: lr.dropOver, said: lr.dropSaid, uploaded: lr.dropUploaded }));
+  check(!lr.noteDrop.marked && lr.noteDrop.said, "a file dropped on another location's \"Nothing here yet.\" line: refused and said, as on its rows: " + JSON.stringify(lr.noteDrop));
+  check(lr.rowDropSaid, "a row of this browser dropped on another location's row: refused and said, nothing moved");
+  check(lr.kbFolder.loading.includes("Loading…") && lr.kbFolder.opened && lr.kbFolder.kept && lr.kbFolder.keptOnChange && lr.kbFolder.closed && lr.kbFolder.still, "another location's folder from the keyboard: the focus stays on its row as its listing arrives and on a change; ArrowLeft closes it: " + JSON.stringify(lr.kbFolder));
+  check(lr.capNote, "past the row limit in another location: how many more, said in its own place (a drop there is refused)");
   check(JSON.stringify(lr.afterFirst) === '["browser"]' && JSON.stringify(lr.after) === "[]", "two browsers on separate handles of one workspace: 'browser' kept while one is mounted, gone with the last: " + JSON.stringify({ afterFirst: lr.afterFirst, after: lr.after }));
+
+  // a REAL drag over another location's rows (the browser's own drag events, through DevTools: refused, it never sends
+  // the page a drop, which a DragEvent made in the page hides): told while over them, once per drag, nothing moved or
+  // uploaded, the page not left for the file
+  {
+    const dropped = join(out, "dropped.txt");
+    writeFileSync(dropped, "x");
+    const file = { items: [], files: [dropped], dragOperationsMask: 1 };
+    const mount = (readOnly, near = false) => ev(`(async () => {
+      const box = document.createElement("div"); box.style.cssText = "position:fixed;left:0;top:0;width:400px;height:400px;z-index:99;background:#fff"; document.body.append(box);
+      const wrote = [], es = ["/one.ipynb", "/two.ipynb"].map((path, i) => ({ path, kind: "notebook", ref: "d" + i, created: 0, updated: 0 }));
+      const read = { list: async () => es, watch: () => () => {}, contentIds: async () => ({ notebook: new Set(), board: new Set() }), pathOf: async () => null, stat: async () => null };
+      const ws = ${readOnly} ? files : new Proxy(read, { get: (t, k) => (k in t ? t[k] : async (...a) => { if (["rename", "putFile", "mkdir"].includes(k)) wrote.push([k, a[0]]); return null; }) });
+      const unNear = ${near} ? registerLocation({ id: "cloud:near", label: "Near", kind: "machine", caps: {}, writable: () => false, status: () => "online", onChange: () => () => {}, list: async () => [{ path: "/n.txt", kind: "file", size: 1, mtime_ms: 1, version: "1" }] }) : () => {};
+      const un = registerLocation({ id: "cloud:drag", label: "Far", kind: "machine", caps: {}, writable: () => false, status: () => "online", onChange: () => () => {}, list: async () => Array.from({ length: 30 }, (_, i) => ({ path: "/f" + i + ".txt", kind: "file", size: 1, mtime_ms: 1, version: "1" })) });
+      const ups = [];
+      // (an upload that succeeds and says nothing, as the notebook page's)
+      const b2 = mountBrowser(box, { ws, open: () => {}, ...(${near} ? { upload: async (fs, folder) => void ups.push([fs.length, folder]) } : {}) });
+      await b2.refresh();
+      for (let i = 0; i < 100 && !box.querySelector(".lrow"); i++) await new Promise((r) => setTimeout(r, 50));
+      const said = [], drops = [], page = [];
+      new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) said.push(n.textContent); }).observe(box.querySelector(".ftoastslot"), { childList: true });
+      const seen = (e) => drops.push(e.target.className);
+      addEventListener("drop", seen, true);
+      // (the page's own drop anywhere, as index.html's: takes the file, uploads it)
+      const pageOver = (e) => e.preventDefault(), pageDrop = (e) => { e.preventDefault(); page.push(e.target.className); };
+      const at = (el) => { const q = el.getBoundingClientRect(); return { x: Math.round(q.left + 60), y: Math.round(q.top + q.height / 2) }; };
+      window.dg = { box, said, drops, page, wrote, ups, say: b2.say, shown: () => box.querySelector(".ftoastslot").textContent,
+        // (each measured when it's needed: a message under the list changes its height)
+        own: () => { box.querySelector(".ftree").scrollTop = 0; return at(box.querySelector('.frow[data-sel][data-path="/one.ipynb"]')); },
+        two: () => { const n = box.querySelector('.lrow[data-location="cloud:near"]'); n.scrollIntoView({ block: "center" }); return { near: at(n), far: at(box.querySelector('.lrow[data-location="cloud:drag"]')) }; },
+        // (its rows scrolled to the middle, clear of the edges where a drag scrolls the list: measured anew for each drag)
+        spots: () => { const rs = box.querySelectorAll(".lrow"), own = box.querySelector('.frow[data-sel][data-path="/one.ipynb"]'); rs[0].scrollIntoView({ block: "center" }); return { f0: at(rs[0]), f1: at(rs[1]), own: own && at(own) }; },
+        // (the lowest place in the list that is one of its rows: where the toast comes up)
+        low: () => { const q = box.querySelector(".ftree").getBoundingClientRect(); return { x: 60, y: Math.round(q.bottom - 6) }; },
+        on: (p) => document.elementFromPoint(p.x, p.y)?.closest(".ftoastslot, .lrow")?.className ?? null,
+        takes: () => { addEventListener("dragover", pageOver); addEventListener("drop", pageDrop); },
+        end: () => { removeEventListener("drop", seen, true); removeEventListener("dragover", pageOver); removeEventListener("drop", pageDrop); b2.destroy(); un(); unNear(); box.remove(); } };
+      return true;
+    })()`);
+    const drag = (type, p, data) => send("Input.dispatchDragEvent", { type, x: p.x, y: p.y, data });
+    // (sent together, in order: a slow host puts no pause between them, which would make them two drags)
+    const over = async (data, ...ps) => { const got = await Promise.all([drag("dragEnter", ps[0], data), ...ps.map((p) => drag("dragOver", p, data))]); const bad = got.find((x) => x?.code); if (bad) throw new Error("the drag wasn't sent: " + JSON.stringify(bad)); await sleep(100); };
+    const state = () => ev("({ said: dg.said.slice(), drops: dg.drops.slice(), page: dg.page.slice(), wrote: dg.wrote.slice(), url: location.pathname, marked: !!dg.box.querySelector('.drop') })");
+    const told = "Far doesn't take files from here yet: nothing was moved or uploaded";
+    const once = (s, n = 1) => s.said.length === n && s.said.every((t) => t === told) && !s.drops.length && !s.page.length && !s.wrote.length && s.url === "/" && !s.marked;
+
+    await mount(false);
+    let { f0, f1, own } = await ev("dg.spots()");
+    await over(file, f0, f1, own, f1, f0);
+    await drag("drop", f0, file);
+    await sleep(200);
+    const s1 = await state();
+    check(once(s1), "a real drag of a file over another location's rows, away and back, let go there: told, once, nothing uploaded, the page not left: " + JSON.stringify(s1));
+    await sleep(1200);
+    ({ f0, f1, own } = await ev("dg.spots()"));
+    await over(file, f1, f0);
+    await over(file, f0);
+    await drag("dragCancel", f0, file);
+    const s2 = await state();
+    check(once(s2, 2), "the next drag is told again, once: " + JSON.stringify(s2));
+
+    // (a row of this list, by the mouse: the drag Chrome itself starts, taken over by DevTools to be driven)
+    let rowData = null;
+    ws.addEventListener("message", (e) => { const m = JSON.parse(e.data); if (m.method === "Input.dragIntercepted") rowData = m.params.data; });
+    await send("Input.setInterceptDrags", { enabled: true });
+    const mouse = (type, p) => send("Input.dispatchMouseEvent", { type, x: p.x, y: p.y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
+    ({ f0, f1, own } = await ev("dg.spots()"));
+    await mouse("mousePressed", own);
+    for (const d of [4, 10, 20]) await mouse("mouseMoved", { x: own.x + d, y: own.y + d / 4 });
+    const began = await until(() => rowData !== null, 5000);
+    if (began) { await over(rowData, f0, f1, own, f0); await drag("drop", f0, rowData); }
+    await mouse("mouseReleased", f0);
+    await sleep(200);
+    const s3 = await state();
+    check(began && once(s3, 3), "a real drag of a row of this list over another location's rows: told, once, nothing moved: " + JSON.stringify({ began, ...s3 }));
+    await send("Input.setInterceptDrags", { enabled: false });
+    await ev("(dg.end(), 1)");
+
+    // (the toast come up under the pointer, on a page that takes files dropped anywhere)
+    await mount(false);
+    await ev("(dg.takes(), 1)");
+    const low = await ev("dg.low()"), wasOn = await ev(`dg.on(${JSON.stringify(low)})`);
+    await over(file, low);
+    const nowOn = await ev(`dg.on(${JSON.stringify(low)})`);
+    await over(file, low);
+    await drag("drop", low, file);
+    await sleep(200);
+    const s4 = await state();
+    check(/lrow/.test(wasOn) && /ftoastslot/.test(nowOn) && once(s4), "the toast come up under the pointer, the file let go on it: refused too, not taken by the page: " + JSON.stringify({ wasOn, nowOn, ...s4 }));
+    await ev("(dg.end(), 1)");
+
+    // (two locations: each names itself while the drag is over it; let go where files are taken, or past a warning)
+    await mount(false, true);
+    await ev("(dg.takes(), 1)");
+    const nearTold = told.replace("Far", "Near"), outside = { x: 700, y: 300 };
+    let { near, far } = await ev("dg.two()");
+    await over(file, near, far);
+    await drag("drop", far, file);
+    await sleep(200);
+    const s6 = await state();
+    check(JSON.stringify(s6.said) === JSON.stringify([nearTold, told]) && !s6.page.length, "a file taken across one location and let go on another: the one it's let go on is named last: " + JSON.stringify(s6.said));
+    await sleep(1200);
+    ({ near, far } = await ev("dg.two()"));
+    await over(file, near);
+    await drag("dragCancel", near, file);
+    await over(file, far);
+    await drag("dragCancel", far, file);
+    const s7 = await state();
+    check(JSON.stringify(s7.said.slice(2)) === JSON.stringify([nearTold, told]), "cancelled over one location, another drag at once over the other: told by each: " + JSON.stringify(s7.said));
+    const letGo = async (p) => {
+      await sleep(1200);
+      await over(file, (await ev("dg.two()")).far);
+      const during = await ev("dg.shown()"), to = p ?? (await ev("dg.own()"));
+      await over(file, to);
+      await drag("drop", to, file);
+      await sleep(300);
+      return { during, after: await ev("dg.shown()"), ups: await ev("dg.ups.length"), page: await ev("dg.page.length") };
+    };
+    const u1 = await letGo();
+    check(u1.during === told && u1.after === "" && u1.ups === 1 && u1.page === 0, "over another location, then let go on a row that takes it: uploaded, and no message left that says it wasn't: " + JSON.stringify(u1));
+    const u2 = await letGo(outside);
+    check(u2.during === told && u2.after === "" && u2.ups === 1 && u2.page === 1, "…or let go on the page itself: the same: " + JSON.stringify(u2));
+    // (a message's 10 seconds made short)
+    await ev(`(() => { const st = window.setTimeout; dg.st = st; window.setTimeout = (f, ms, ...a) => st(f, ms === 10000 ? 700 : ms, ...a); dg.say("Not added: big.bin is too big", true); return 1; })()`);
+    await sleep(1200);
+    await over(file, (await ev("dg.two()")).near);
+    ({ near, far } = await ev("dg.two()"));
+    await over(file, far);
+    const w1 = await ev("dg.shown()");
+    await drag("dragCancel", far, file);
+    const back = await until(async () => /big\.bin/.test(await ev("dg.shown()")), 8000);
+    const w2 = await ev(`({ text: dg.shown(), dismiss: !!dg.box.querySelector('.ftoastslot [aria-label="Dismiss"]') })`);
+    await ev("(window.setTimeout = dg.st, 1)");
+    check(w1 === told && back && w2.dismiss, "a warning kept until dismissed: covered while a drag passes over other locations, back after: " + JSON.stringify({ w1, ...w2 }));
+    await ev("(dg.end(), 1)");
+
+    // (that message replaced by another, an earlier upload's, while the pointer rests on it)
+    await mount(false);
+    await ev("(dg.takes(), 1)");
+    const low2 = await ev("dg.low()");
+    await over(file, low2);
+    await ev(`(dg.say("Not added: big.bin is too big", true), 1)`);
+    const on2 = await ev(`dg.on(${JSON.stringify(low2)})`);
+    await over(file, low2);
+    await drag("drop", low2, file);
+    await sleep(200);
+    const s8 = await state();
+    check(/ftoastslot/.test(on2) && !s8.page.length && s8.url === "/", "another message come up in its place: a file let go on it is still refused, not taken by the page: " + JSON.stringify({ on2, ...s8 }));
+    await ev("(dg.end(), 1)");
+
+    // (a read-only project's panel, which takes no drop of its own)
+    await mount(true);
+    await ev("(dg.takes(), 1)");
+    const { f0: r0 } = await ev("dg.spots()");
+    await over(file, r0);
+    await drag("drop", r0, file);
+    await sleep(200);
+    const s5 = await state();
+    check(once(s5), "a read-only panel: a file over another location's row told and refused as well, not taken by the page: " + JSON.stringify(s5));
+    await ev("(dg.end(), 1)");
+  }
 
   // writes on (S7): only New folder, Rename and Move, and Move to Trash offered, each working from the panel
   const wr = await ev(`(async () => {

@@ -375,10 +375,29 @@ try {
   // engine and Sage's part below, fetched by the page and handed through the
   // frame; web/lib-lazy.ts)
   ok((await run("import heapq\nprint(heapq.nsmallest(2, [3, 1, 2]))")).includes("[1, 2]"), "a library module imported later: its chunk through the frame");
+  // (SciPy 1.18.1: scipy advertises ndimage before loading it. Even fetching
+  // mod-scipy for integrate should leave ndimage's source on the server.)
+  const ndFetches = () => libFetched.filter((g) => g === "mod-scipy-ndimage").length;
+  const listed = (await run("import scipy, sys\nimport scipy.integrate\nprint('ndimage' in dir(scipy), 'scipy.ndimage' in sys.modules)")).trim();
+  ok(listed === "True False" && ndFetches() === 0, "scipy and scipy.integrate leave ndimage unloaded: " + listed);
+  const filtered = (await run("nd = scipy.ndimage\nprint(nd.maximum_filter1d([1, 4, 2, 0], 3).tolist())")).trim();
+  ok(filtered === "[4, 4, 4, 2]" && ndFetches() === 1, "attribute access fetches mod-scipy-ndimage once: " + filtered);
+  const same = (await run("import scipy.ndimage as direct\nfrom scipy import ndimage\nprint(nd is ndimage is direct)")).trim();
+  ok(same === "True" && ndFetches() === 1, "both imports reuse scipy.ndimage: " + same);
   // (a package's submodule under a library package: scipy is lib/'s, scipy.io
   // @sagebrush/scipy-io's, found by its full name; its chunk through the frame)
+  const deflates = () => libFetched.filter((g) => g === "mod-mat-deflate-js").length;
+  ok((await run("import scipy\nprint(scipy.__name__)")).trim() === "scipy" && deflates() === 0, "startup and importing scipy fetch no MAT deflater");
   const mat = (await run("import scipy.io as sio, numpy as np\nsio.savemat('t.mat', {'A': np.arange(4.)})\nprint(sio.loadmat('t.mat')['A'].tolist(), sio.__name__)")).trim();
   ok(mat === "[[0.0, 1.0, 2.0, 3.0]] scipy.io", "a package's submodule imports (scipy.io, @sagebrush/scipy-io), savemat and loadmat: " + mat);
+  ok(deflates() === 0, "importing scipy.io and writing plain MAT v5 fetch no deflater");
+  // SciPy 1.18.1's complete miCOMPRESSED element, after the dated header.
+  const element = "0f00000030000000789ce36360600800623620e680d220c00ae53302310b9866647004d29c40acc0800e3ed843190e108ac30100529102a8";
+  const compressed = "from io import BytesIO\nf = BytesIO()\nsio.savemat(f, {'A': np.arange(4.)}, do_compression=True)\nprint(f.getvalue()[128:].hex())";
+  for (const call of ["first", "second"]) {
+    const got = (await run(compressed)).trim();
+    ok(got === element && deflates() === 1, `compressed MAT v5 (${call} call) matches SciPy with one deflate fetch in total (${deflates()}): ${got}`);
+  }
   // (changing the language of a notebook with code asks first: yes)
   await ev("(() => { window.confirm = () => true; const m = document.querySelector('#mode'); m.value = 'sage'; m.dispatchEvent(new Event('change', {bubbles: true})); })()");
   await sleep(500);

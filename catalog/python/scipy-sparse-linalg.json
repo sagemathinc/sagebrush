@@ -1,0 +1,405 @@
+[
+  {
+    "name": "scipy.sparse.linalg.LinearOperator",
+    "kind": "class",
+    "signature": "(shape, matvec, rmatvec=None, matmat=None, dtype=None, rmatmat=None)",
+    "summary": "A linear map given by matrix-vector products, with transpose, adjoint, sums and products.",
+    "doc": "Supply shape and a function computing A @ x, or subclass LinearOperator and implement _matvec or _matmat. Define _rmatvec or _adjoint for adjoint products. Use @ to compose operators, + to add and * for scaling.",
+    "examples": [
+      {
+        "code": "from scipy.sparse.linalg import LinearOperator\nLinearOperator((2, 2), lambda x: 2*x, dtype=float) @ np.ones(2)",
+        "expected": "array([2., 2.])\n"
+      }
+    ],
+    "differs": [
+      "Two-dimensional operators only. Sparse matrix wrappers use a dense array."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.sparse.linalg.aslinearoperator",
+    "kind": "function",
+    "signature": "(A)",
+    "summary": "Wrap a matrix as a linear operator or return an existing operator.",
+    "examples": [
+      {
+        "code": "from scipy.sparse.linalg import aslinearoperator\naslinearoperator(np.eye(2))",
+        "expected": "<2x2 MatrixLinearOperator with dtype=float64>\n"
+      }
+    ],
+    "differs": [
+      "Two-dimensional operators only. Sparse matrix wrappers use a dense array."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.sparse.linalg.eigsh",
+    "kind": "function",
+    "signature": "(A, k=6, M=None, sigma=None, which='LM', v0=None, ncv=None, maxiter=None, tol=0, return_eigenvectors=True, Minv=None, OPinv=None, mode='normal', rng=None)",
+    "summary": "Select eigenpairs of a real symmetric or complex Hermitian matrix.",
+    "doc": "LM and SM select the largest or smallest magnitudes, LA and SA the largest or smallest values. BE selects both ends, with one more high value for odd k. With shift sigma, rank 1 / (w - sigma) in normal mode, w / (w - sigma) in buckling mode and (w + sigma) / (w - sigma) in Cayley mode. For real matrices, values with vectors, shifted results and BE are ascending. For unshifted values alone, the most wanted value comes last.",
+    "examples": [
+      {
+        "code": "from scipy.sparse.linalg import eigsh\neigsh(np.diag([1., 2., 4.]), k=2, which='LM', return_eigenvectors=False)",
+        "expected": "array([2., 4.])\n"
+      }
+    ],
+    "differs": [
+      "Implicitly restarted Krylov iteration. No generalized problems. Shift-invert uses dense work arrays. Roundoff-sensitive real Schur orders can be refused. Vector phases, rounding and restart convergence can differ."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.sparse.linalg.eigs",
+    "kind": "function",
+    "signature": "(A, k=6, M=None, sigma=None, which='LM', v0=None, ncv=None, maxiter=None, tol=0, return_eigenvectors=True, Minv=None, OPinv=None, OPpart=None, rng=None)",
+    "summary": "Select eigenpairs of a square matrix by magnitude, real part or imaginary part.",
+    "doc": "LM and SM select by magnitude, LR and SR by real part, LI and SI by imaginary part (absolute for a real matrix). The first letter selects largest or smallest. With a real shift sigma, rank 1 / (w - sigma). With vectors, extraction follows the projected Schur form. Without vectors, the most wanted values generally come last. Complex conjugates of a real problem stay together.",
+    "examples": [
+      {
+        "code": "from scipy.sparse.linalg import eigs\neigs(np.diag([1., 2., 4.]), k=1, which='LR', return_eigenvectors=False)",
+        "expected": "array([4.+0.j])\n"
+      }
+    ],
+    "differs": [
+      "Implicitly restarted Krylov iteration. No generalized problems. Shift-invert uses dense work arrays. Roundoff-sensitive real Schur orders can be refused. Vector phases, rounding and restart convergence can differ."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.sparse.linalg.ArpackError",
+    "kind": "class",
+    "signature": "(info, message=None)",
+    "summary": "An error in the parameters or starting vector of an eigenvalue iteration.",
+    "examples": [
+      {
+        "code": "from scipy.sparse.linalg import ArpackError\nissubclass(ArpackError, RuntimeError)",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [
+      "Implicitly restarted Krylov iteration. No generalized problems. Shift-invert uses dense work arrays. Roundoff-sensitive real Schur orders can be refused. Vector phases, rounding and restart convergence can differ."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.sparse.linalg.ArpackNoConvergence",
+    "kind": "class",
+    "signature": "(msg, eigenvalues, eigenvectors)",
+    "summary": "An iteration limit error with eigenvalues and eigenvectors for the converged part.",
+    "examples": [
+      {
+        "code": "from scipy.sparse.linalg import ArpackNoConvergence\nissubclass(ArpackNoConvergence, RuntimeError)",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [
+      "Implicitly restarted Krylov iteration. No generalized problems. Shift-invert uses dense work arrays. Roundoff-sensitive real Schur orders can be refused. Vector phases, rounding and restart convergence can differ."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.sparse.linalg.svds",
+    "kind": "function",
+    "signature": "(A, k=6, ncv=None, tol=0, which='LM', v0=None, maxiter=None, return_singular_vectors=True, solver='arpack', rng=None, options=None, *, random_state=None)",
+    "summary": "Compute selected singular values in ascending order, optionally with their vectors.",
+    "examples": [
+      {
+        "code": "from scipy.sparse.linalg import svds\nsvds(np.diag([1., 2., 4.]), k=1, return_singular_vectors=False)",
+        "expected": "array([4.])\n"
+      }
+    ],
+    "differs": [
+      "ARPACK with a projected dense SVD. No complex inputs, LOBPCG or PROPACK. Vector signs can differ."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.sparse.linalg.cg",
+    "kind": "function",
+    "signature": "(A, b, x0=None, *, rtol=1e-05, atol=0.0, maxiter=None, M=None, callback=None)",
+    "summary": "Solve a Hermitian positive definite system by conjugate gradients.",
+    "examples": [
+      {
+        "code": "from scipy.sparse.linalg import cg\ncg(np.eye(2), np.ones(2))",
+        "expected": "(array([1., 1.]), 0)\n"
+      }
+    ],
+    "differs": [
+      "The iteration count can differ near a stopping threshold. Sparse matrix inputs are converted to dense arrays."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.sparse.linalg.gmres",
+    "kind": "function",
+    "signature": "(A, b, x0=None, *, rtol=1e-05, atol=0.0, restart=None, maxiter=None, M=None, callback=None, callback_type=None)",
+    "summary": "Solve a square system by restarted generalized minimal residual iteration.",
+    "examples": [
+      {
+        "code": "from scipy.sparse.linalg import gmres\ngmres(np.eye(2), np.array([1., 0.]))",
+        "expected": "(array([1., 0.]), 0)\n"
+      }
+    ],
+    "differs": [
+      "The iteration count can differ near a stopping threshold. Sparse matrix inputs are converted to dense arrays."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.sparse.linalg.bicgstab",
+    "kind": "function",
+    "signature": "(A, b, x0=None, *, rtol=1e-05, atol=0.0, maxiter=None, M=None, callback=None)",
+    "summary": "Solve a square system by stabilized biconjugate gradients.",
+    "examples": [
+      {
+        "code": "from scipy.sparse.linalg import bicgstab\nbicgstab(np.eye(2), np.ones(2))",
+        "expected": "(array([1., 1.]), 0)\n"
+      }
+    ],
+    "differs": [
+      "The iteration count can differ near a stopping threshold. Sparse matrix inputs are converted to dense arrays."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.sparse.linalg.minres",
+    "kind": "function",
+    "signature": "(A, b, x0=None, *, rtol=1e-05, shift=0.0, maxiter=None, M=None, callback=None, show=False, check=False)",
+    "summary": "Solve a real symmetric system by minimum residual iteration.",
+    "examples": [
+      {
+        "code": "from scipy.sparse.linalg import minres\nminres(np.eye(2), np.array([1., 0.]))",
+        "expected": "(array([1., 0.]), 0)\n"
+      }
+    ],
+    "differs": [
+      "The iteration count can differ near a stopping threshold. Sparse matrix inputs are converted to dense arrays. Real systems only. No show or check diagnostics."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.sparse.linalg.spsolve",
+    "kind": "function",
+    "signature": "(A, b, permc_spec=None, use_umfpack=True)",
+    "summary": "Solve a square system with one or more right hand sides.",
+    "examples": [
+      {
+        "code": "from scipy.sparse.linalg import spsolve\nspsolve(np.diag([2., 3.]), np.array([4., 9.]))",
+        "expected": "array([2., 3.])\n"
+      }
+    ],
+    "differs": [
+      "Uses sparse column elimination. Rounding can differ. Refuses sensitive pivot ties, irregular supernode storage counts, general multiple minimum degree graphs and some expert options."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.sparse.linalg.inv",
+    "kind": "function",
+    "signature": "(A)",
+    "summary": "Invert a sparse matrix, preserving its container.",
+    "examples": [
+      {
+        "code": "from scipy.sparse.linalg import inv\ntry:\n    inv(np.eye(2))\nexcept TypeError as e:\n    print(e)",
+        "expected": "Input must be a sparse arrays\n"
+      }
+    ],
+    "differs": [
+      "Uses dense work arrays for ordinary sizes. Last bits can differ from SciPy. Requires a sparse container constructible from a dense array."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.sparse.linalg.norm",
+    "kind": "function",
+    "signature": "(x, ord=None, axis=None)",
+    "summary": "Return a norm of a sparse array or norms along an axis.",
+    "examples": [
+      {
+        "code": "from scipy.sparse.linalg import norm\ntry:\n    norm(np.eye(2))\nexcept TypeError as e:\n    print(e)",
+        "expected": "input is not sparse. use numpy.linalg.norm\n"
+      }
+    ],
+    "differs": [
+      "Uses dense work arrays for ordinary sizes. Last bits can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.sparse.linalg.expm_multiply",
+    "kind": "function",
+    "signature": "(A, B, start=None, stop=None, num=None, endpoint=None, traceA=None)",
+    "summary": "Apply the matrix exponential to a vector or matrix at one or more times.",
+    "examples": [
+      {
+        "code": "from scipy.sparse.linalg import expm_multiply\nexpm_multiply(np.zeros((2, 2)), np.ones(2))",
+        "expected": "array([1., 1.])\n"
+      }
+    ],
+    "differs": [
+      "Uses dense work arrays for ordinary sizes. Last bits can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.sparse.linalg.MatrixRankWarning",
+    "kind": "class",
+    "signature": "",
+    "summary": "Warn when a sparse system is exactly singular.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\nissubclass(s.linalg.MatrixRankWarning, UserWarning)",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.linalg.SuperLU",
+    "kind": "class",
+    "signature": "",
+    "summary": "Inspect sparse LU factors and permutations or solve with the factors.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\nlu = s.linalg.splu(s.eye(2, format='csc'))\nisinstance(lu, s.linalg.SuperLU)",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [
+      "Uses sparse column elimination. Rounding can differ. Refuses sensitive pivot ties, irregular supernode storage counts, general multiple minimum degree graphs and some expert options."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.linalg.factorized",
+    "kind": "function",
+    "signature": "(A)",
+    "summary": "Factor a square matrix once and return a callable for repeated solves.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\nsolve = s.linalg.factorized(s.csc_matrix([[2, 0], [0, 3]]))\nsolve(np.array([4, 9]))",
+        "expected": "array([2., 3.])\n"
+      }
+    ],
+    "differs": [
+      "Uses sparse column elimination. Rounding can differ. Refuses sensitive pivot ties, irregular supernode storage counts, general multiple minimum degree graphs and some expert options."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.linalg.splu",
+    "kind": "function",
+    "signature": "(A, permc_spec=None, diag_pivot_thresh=None, relax=None, panel_size=None, options=None)",
+    "summary": "Compute a sparse LU factorization with threshold pivoting.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\ns.linalg.splu(s.eye(3, format='csc')).perm_c",
+        "expected": "array([0, 1, 2], dtype=int32)\n"
+      }
+    ],
+    "differs": [
+      "Uses sparse column elimination. Rounding can differ. Refuses sensitive pivot ties, irregular supernode storage counts, general multiple minimum degree graphs and some expert options."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.linalg.spilu",
+    "kind": "function",
+    "signature": "(A, drop_tol=None, fill_factor=None, drop_rule=None, permc_spec=None, diag_pivot_thresh=None, relax=None, panel_size=None, options=None)",
+    "summary": "Compute an incomplete sparse LU factorization.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\ns.linalg.spilu(s.eye(3, format='csc')).nnz",
+        "expected": "6\n"
+      }
+    ],
+    "differs": [
+      "Supports independent supernodes. Dropping between supernodes is unsupported."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.linalg.use_solver",
+    "kind": "function",
+    "signature": "(**kwargs)",
+    "summary": "Select the default sparse direct solver.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\ns.linalg.use_solver(useUmfpack=False)\nprint(s.linalg.factorized(s.eye(1, format='csc'))(np.ones(1)))",
+        "expected": "[1.]\n"
+      }
+    ],
+    "differs": [
+      "The optional UMFPACK package is unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  }
+]

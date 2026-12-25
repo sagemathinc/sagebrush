@@ -1,7 +1,17 @@
 {
+ "lib/_matlab_datetime.py :: _dn_of :: mo = np.maximum(M[ok], 1.0) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "The date-number functions check their inputs as their pages give them; the bounds on years keep the calendar arithmetic within 64-bit integers"
+ },
  "lib/_matlab_datetime.py :: _range :: raise _err(\"Maximum variable size allowed on the device is exceeded.\", \"MATLAB:pmaxsize\") #0": {
   "class": "none",
   "owner": "MATLAB front end",
   "reason": "refuses nothing beyond MATLAB"
+ },
+ "lib/_matlab_datetime.py :: now_ :: raise _err(\"Too many input arguments.\", \"MATLAB:maxrhs\") #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "The date-number functions check their inputs as their pages give them; the bounds on years keep the calendar arithmetic within 64-bit integers"
  }
 }

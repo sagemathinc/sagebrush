@@ -2238,6 +2238,32 @@ class _HeatMappable:
         return self.cmap
 
 
+def _mask_by_label(mask, data):
+    """a DataFrame mask as seaborn lays it over data (mask | data.isnull()): where the labels of an axis differ from
+    the data's, their outer join in sorted order, or in the mask's and then the data's when they can't be sorted (a label
+    found several times on both sides every pair of them), a column the mask doesn't have hidden, a row it doesn't have
+    shown; the data's own missing values join by their labels too"""
+    import builtins
+    m, null = mask.to_numpy().tolist(), np.isnan(np.asarray(data.to_numpy(), dtype=float)).tolist()
+    axes = []
+    for a, b in ((mask.index, data.index), (mask.columns, data.columns)):
+        a, b = list(a), list(b)
+        if a == b:
+            axes.append([(k, k) for k in range(len(a))])
+            continue
+        try:
+            union = sorted(builtins.set(a) | builtins.set(b))
+        except TypeError:
+            union = list(dict.fromkeys(a + b))
+        axes.append([(i, j) for v in union for i in [i for i, u in enumerate(a) if u == v] or [None]
+                     for j in [j for j, u in enumerate(b) if u == v] or [None]])
+    if (len(axes[0]), len(axes[1])) != tuple(data.shape):
+        raise IndexError("Inconsistent shape between the condition and the input (got %s and %s)"
+                         % ((len(axes[0]), len(axes[1])), tuple(data.shape)))
+    return np.array([[j is None or i is not None and bool(m[i][j]) or p is not None and q is not None and null[p][q]
+                      for j, q in axes[1]] for i, p in axes[0]], dtype=bool).reshape(data.shape)
+
+
 def heatmap(data, *, vmin=None, vmax=None, cmap=None, center=None, robust=False, annot=None, fmt=".2g",
             annot_kws=None, linewidths=0, linecolor="white", cbar=True, cbar_kws=None, cbar_ax=None, square=False,
             xticklabels="auto", yticklabels="auto", mask=None, ax=None, **kwargs):
@@ -2266,16 +2292,31 @@ def heatmap(data, *, vmin=None, vmax=None, cmap=None, center=None, robust=False,
     nr, nc = values.shape
     hidden = np.isnan(values)
     if mask is not None:
-        m = np.asarray(mask.to_numpy() if _is_frame(mask) else mask, dtype=bool)
-        if m.shape != values.shape:
-            raise ValueError("Mask must have the same shape as data.")
-        hidden = hidden | m
+        if _is_frame(mask):
+            # (a DataFrame's mask by its labels, as seaborn's: other rows refused, other columns lined up by name; an
+            # array's rows and columns are labelled from 0)
+            frame = data
+            if not _is_frame(data):
+                import pandas as pd
+                frame = pd.DataFrame(values)
+            if not mask.index.equals(frame.index) and mask.columns.equals(frame.columns):
+                raise ValueError("Mask must have the same index and columns as data.")
+            hidden = hidden | _mask_by_label(mask, frame)  # (and a missing value where it is)
+        else:
+            m = np.asarray(mask, dtype=bool)
+            if m.shape != values.shape:
+                raise ValueError("Mask must have the same shape as data.")
+            hidden = hidden | m
     shown = values[~hidden]
+    ranged = shown.size > 0 or vmin is not None and vmax is not None
     if vmin is None:
         vmin = float(np.percentile(shown, 2)) if robust and shown.size else float(shown.min()) if shown.size else 0.0
     if vmax is None:
         vmax = float(np.percentile(shown, 98)) if robust and shown.size else float(shown.max()) if shown.size else 1.0
     vmin, vmax = float(vmin), float(vmax)
+    backward = vmin > vmax and ranged
+    if backward and not cbar:
+        raise ValueError("minvalue must be less than or equal to maxvalue")  # (matplotlib's Normalize's)
     if cmap is None:
         tab = _seaborn_cmap("icefire" if center is not None else "rocket")
     else:
@@ -2286,9 +2327,17 @@ def heatmap(data, *, vmin=None, vmax=None, cmap=None, center=None, robust=False,
         base = _Cmap(tab)
         r = max(vmax - center, center - vmin)
         lo, hi = center - r, center + r
+        if lo > hi and ranged:
+            raise ValueError("minvalue must be less than or equal to maxvalue")
         # (no range at all, every value the center: matplotlib's Normalize maps both ends to 0)
         cmin, cmax = ((vmin - lo) / (hi - lo), (vmax - lo) / (hi - lo)) if hi > lo else (0.0, 0.0)
         tab = [base(t) for t in np.linspace(cmin, cmax, 256).tolist()]
+    if backward:
+        # (the colorbar puts its norm's ends in order, the low one a tenth of it lower, as matplotlib's does while the
+        # two are the same for a moment; the cells are colored by it)
+        vmin, vmax = vmax - 0.1 * abs(vmax) if vmax else -0.1, vmin
+    elif cbar and ranged and vmin == vmax:
+        vmin, vmax = (vmin - 0.1 * abs(vmin), vmax + 0.1 * abs(vmax)) if vmin else (-0.1, 0.1)
     cm = _Cmap(tab)
     ax = _ax(ax)
     from matplotlib.colors import to_hex
@@ -2319,9 +2368,9 @@ def heatmap(data, *, vmin=None, vmax=None, cmap=None, center=None, robust=False,
         for x, y, c, i, j in texts:
             val = labels[i, j]
             val = val.item() if hasattr(val, "item") else val
-            col = kws.get("color", ".15" if _luminance(c) > 0.408 else "w")
-            ax.text(x, y, ("{:" + fmt + "}").format(val), color=col, ha="center", va="center",
-                    fontsize=kws.get("fontsize", kws.get("size", 10)))
+            # (annot_kws: the text's properties, over the color and alignment, as seaborn's)
+            ax.text(x, y, ("{:" + fmt + "}").format(val), **{
+                "color": ".15" if _luminance(c) > 0.408 else "w", "ha": "center", "va": "center", **kws})
     # (tick labels: every one, every k-th to fit (auto), none (False), every k-th (an int), or the given list)
     fig = getattr(ax, "figure", None)
     try:

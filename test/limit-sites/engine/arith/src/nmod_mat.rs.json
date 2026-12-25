@@ -19,7 +19,7 @@
   "owner": "engine arithmetic (GF(p) matrices)",
   "reason": "u64::MAX as a value: a Barrett reciprocal (u64::MAX / p), the fold bound's formula, or an overflow bound in a debug assertion or a test; refuses nothing"
  },
- "engine/arith/src/nmod_mat.rs :: batch64 :: ((u64::MAX / sq) as usize).min(1 << 30) #0": {
+ "engine/arith/src/nmod_mat.rs :: batch64 :: (u64::MAX / sq).min(1 << 30) as usize #0": {
   "class": "none",
   "owner": "engine arithmetic (dense matrices mod p)",
   "reason": "u64 sums of 32-bit residues: how many products fit a u64 (batch64) and Barrett's reciprocal floor((2^64 - 1) / n) for reducing them; values, not caps; refuses nothing"
@@ -84,7 +84,7 @@
   "owner": "engine arithmetic (dense matrices mod p)",
   "reason": "u64 sums of 32-bit residues: how many products fit a u64 (batch64) and Barrett's reciprocal floor((2^64 - 1) / n) for reducing them; values, not caps; refuses nothing"
  },
- "engine/arith/src/nmod_mat.rs :: fold64 :: ((u64::MAX - q) / (q * q)) as usize #0": {
+ "engine/arith/src/nmod_mat.rs :: fold64 :: ((u64::MAX - q) / (q * q)).min(1 << 30) as usize #0": {
   "class": "none",
   "owner": "engine arithmetic (GF(p) matrices)",
   "reason": "u64::MAX as a value: a Barrett reciprocal (u64::MAX / p), the fold bound's formula, or an overflow bound in a debug assertion or a test; refuses nothing"

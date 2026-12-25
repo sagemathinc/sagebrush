@@ -93,7 +93,10 @@ try {
   check(await ev('!document.querySelector("[data-sbb=runpaused]").hidden && !calls.some(x => x[0] === "webr")'), "unapproved per-item GNU R waits too");
   await ev('click("runpaused")');
   await until('B.outputs().then(o => o.some(x => x.id === "p" && x.output.trim() === "42") && o.some(x => x.id === "r" && x.output.trim() === "webr print(TRUE)"))');
+  // (the language label and the highlighting are drawn after the outputs settle, a frame or more later: wait for them)
+  await until('document.querySelector(".board-lang")?.textContent === "R (GNU R)"');
   check(await ev('document.querySelector(".board-lang")?.textContent === "R (GNU R)"'), "Python and per-item GNU R run side by side");
+  await until(`[...document.querySelectorAll(".board-code-src .hk")].some(e => e.textContent === "TRUE")`);
   check(await ev(`[...document.querySelectorAll(".board-code-src .hk")].some(e => e.textContent === "TRUE")`), "GNU R highlights TRUE as an R keyword");
   await ev('B.edit(d => { d.nodes[1].code = "print(FALSE)"; })');
   await ev("B.outputs()");
@@ -153,6 +156,18 @@ try {
   await move.until('document.querySelector("[data-code=a].code-stale .board-code-out")?.textContent.trim() === "webr print(6)"');
   check(await move.ev('!calls.length && openedFrames === 1 && !document.querySelector("[data-sbb=runpaused]").hidden'),
     "a held language change keeps both results without dispatch or restart");
+  // (its code edited too, then another's: an item's runtime can't say what reads it, so those after it are stale as well)
+  await move.ev('B.edit(d => { delete d.nodes[0].mode; d.nodes[0].code = "print(8)"; })');
+  assert.deepEqual(await move.ev("B.outputs().then(o => o.map(x => x.state))"), ["stale", "stale"], "an edited item and those after it are stale");
+  await move.ev('B.edit(d => { d.nodes[0].code = "print(6)"; d.nodes[1].code = "print(9)"; })');
+  assert.deepEqual(await move.ev("B.outputs().then(o => o.map(x => x.state))"), ["", "stale"], "...not one before it");
+  // (edited and moved at once: by the order the board shows)
+  await move.ev('B.edit(d => { d.nodes[1].code = "print(7)"; d.nodes.splice(0, 0, d.nodes.pop()); })');
+  assert.deepEqual(await move.ev("B.outputs().then(o => o.map(x => x.state))"), ["stale", "stale"], "...and all from the first moved on");
+  await move.ev('B.edit(d => { d.nodes.push(d.nodes.shift()); })');
+  assert.deepEqual(await move.ev("B.outputs().then(o => o.map(x => x.state))"), ["", ""], "...moved back, none is");
+  check(await move.ev("!calls.length && openedFrames === 1"), "held edits mark old results without a dispatch");
+  await move.ev('B.edit(d => { d.nodes[0].mode = "cpython"; d.nodes[1].code = "print(7)"; })');
   await move.ev('click("runpaused")');
   await move.until('document.querySelector("[data-sbb=runpaused]").hidden');
   const moved = await move.ev("B.outputs()");

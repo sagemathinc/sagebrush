@@ -166,6 +166,13 @@ class MockRepo implements Repo {
     return out;
   }
 
+  async holds(snap: Snapshot, path: string, bytes: Bytes, fetch: Fetch): Promise<boolean> {
+    const e = (await this.load(snap.id, fetch)).tree.get(path);
+    if (!e || e.size !== bytes.length) return false;
+    for (const [i, blob] of e.blobs.entries()) if ((await sha256(bytes.subarray(i * CHUNK, (i + 1) * CHUNK))) !== blob) return false;
+    return e.blobs.length === Math.ceil(e.size / CHUNK);
+  }
+
   async diff(base: Snapshot | null, head: Snapshot, fetch: Fetch): Promise<DiffEntry[]> {
     const a: Tree = base ? (await this.load(base.id, fetch)).tree : new Map();
     const b = (await this.load(head.id, fetch)).tree;
@@ -267,9 +274,24 @@ const validKdf = (k: { N: number; r: number; p: number }) =>
 /** The real core's scrypt memory and work budgets (the fork's), checked before deriving. */
 const kdfTooLarge = (k: { N: number; r: number; p: number }) => 128 * k.r * (k.N + k.p) > 2 ** 30 || 128 * k.r * k.N * k.p > 2 ** 32;
 
+/** (the volume's key is in its config, in the clear: the stand-in encrypts nothing) */
+const mockKey = (config: Bytes): string => {
+  let c: { v?: unknown; key?: unknown } | null = null;
+  try { c = JSON.parse(dec.decode(config)); } catch { /* (not one) */ }
+  if (c?.v !== 2 || typeof c.key !== "string") throw new CoreError("BadKey", "the config doesn't open");
+  return c.key;
+};
 export const mockCore: Core = {
   async createConfig() {
-    return json({ v: 2, mock: true, chunker: "fixed-1MiB", id: hex(crypto.getRandomValues(new Uint8Array(16))) });
+    return (await mockCore.newVolume()).config;
+  },
+  async newVolume() {
+    const key = crypto.getRandomValues(new Uint8Array(64));
+    return { config: json({ v: 2, mock: true, chunker: "fixed-1MiB", id: hex(crypto.getRandomValues(new Uint8Array(16))), key: hex(key) }), key };
+  },
+  async openWithKey(config, key) {
+    if (mockKey(config) !== hex(key)) throw new CoreError("BadKey", "not this volume's key");
+    return new MockRepo();
   },
   async createKey(passphrase, kdf = MIN_KDF) {
     if (!validKdf(kdf) || kdf.N < MIN_KDF.N || kdf.r < MIN_KDF.r || kdf.p < MIN_KDF.p)

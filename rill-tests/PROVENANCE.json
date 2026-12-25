@@ -527,12 +527,12 @@
   },
   "rill-tests/intro/ch1.R": {
    "cases": 17,
-   "out_sha256": "25c53cfc978c608da3700bb5f6755eb469e633fe23e7cb1c905053b8f39faa29",
+   "out_sha256": "3a864630a62e307a444e5113ce47b81c03ae113615d75f399ac43e200ea9065c",
    "r_sha256": "37e7984ed5be91332614ac85b01f02c5a3d6546dbed9bedf53289241dc7de8d3"
   },
   "rill-tests/intro/ch12.R": {
    "cases": 17,
-   "out_sha256": "af5f1a93e36223dd0e5c533619951240f7494666f25a55de4cdcda1d11e72452",
+   "out_sha256": "973d74faca0daab293bbfa822ea88778f3b956c546c40c974b0ba56d9fe382d3",
    "r_sha256": "2bf70f90d99a6363cf75b2476337aafc0bcb0b6d3b47cafe059302b02aafedb5"
   },
   "rill-tests/intro/ch2.R": {

@@ -48,6 +48,9 @@ const mk = (p, text) => ev(`${W}.create(${JSON.stringify(p)}, { content: new Tex
 // a tool called as an agent would: its result's content, images as their base64 length and PNG size
 const call = (name, args = {}) => ev(`window.__tools[${JSON.stringify(name)}].execute(${JSON.stringify(args)}).then((r) => r.content.map((c) => c.type === "text" ? c : { type: c.type, mimeType: c.mimeType, data: c.data }))`);
 const png = (b64) => { const b = Buffer.from(b64, "base64"); return b.subarray(0, 8).toString("hex") === "89504e470d0a1a0a" ? [b.readUInt32BE(16), b.readUInt32BE(20)] : null; };
+// (a PNG's dark pixels, counted in the page: a picture with nothing drawn in it has none)
+const inkOf = (b64) => ev(`(async () => { const i = new Image(); i.src = "data:image/png;base64,${b64}"; await i.decode(); const c = document.createElement("canvas"); c.width = i.width; c.height = i.height;
+  const x = c.getContext("2d"); x.drawImage(i, 0, 0); const d = x.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let k = 0; k < d.length; k += 4) if (d[k] + d[k + 1] + d[k + 2] < 384) n++; return n; })()`);
 const typeInto = (text) => ev(`(() => { const t = document.querySelector(".tex-src"); t.value = ${JSON.stringify(text)}; t.dispatchEvent(new Event("input")); return true; })()`);
 const lineOf = (text, needle) => text.slice(0, text.indexOf(needle)).split("\n").length;
 
@@ -228,6 +231,36 @@ try {
   const ar = await call("latex_render");
   const as = JSON.parse(ar[0].text), adims = ar.slice(1).map((x) => png(x.data));
   check(as.class === "other" && as.pages >= 2 && ar.length === 1 + as.pages && adims.every((d) => d && d[0] === 816), "latex_render, an article: its pages, 816 px wide", { as, adims });
+
+  // ---- pages: cut at each \newpage in the document's flow, then by the height; a piece with nothing drawn is no page
+  //      (each against pdfLaTeX's count, each picture checked for ink)
+  const pagesOf = async (name, body, cls = "{article}") => {
+    const fid = await mk("/" + name + ".tex", "\\documentclass" + cls + "\n\\begin{document}\n" + body + "\n\\end{document}\n");
+    await send("Page.navigate", { url: base + "?tex=" + fid + "&latex=1" });
+    if (!(await until(`!!document.querySelector(".tex-preview .ch") && !!window.__tools.latex_render`, 30000))) return { pages: -1 };
+    const r = await call("latex_render"), sum = JSON.parse(r[0].text), shots = r.slice(1);
+    return { pages: sum.pages, n: shots.length, dims: shots.map((x) => png(x.data)), ink: await Promise.all(shots.map((x) => inkOf(x.data))) };
+  };
+  for (const [name, body, want, cls] of [
+    ["np-three", "\\section{One}\nFirst page.\n\\newpage\n\\section{Two}\nSecond page.\n\\newpage\n\\section{Three}\nThird page.", 3],
+    ["np-tall-space", "A\\vspace{808pt}\\newpage B", 2],
+    ["np-wrapped", "\\rule{260pt}{25pt} \\rule{260pt}{25pt}\\newpage B", 2],
+    ["np-trailing", "\\begin{center}A\\newpage\\end{center}", 1],
+    ["np-trailing-space", "A\\newpage\\vspace{1cm}", 1],
+    ["np-leading-space", "\\vspace{1cm}\\newpage B", 1],
+    ["np-skip-between", "A\\newpage\\bigskip\\newpage B", 2],
+    ["np-minipage", "\\begin{minipage}{5cm}A\\newpage B\\end{minipage}", 1],
+    ["np-parbox", "\\parbox{3cm}{A\\newpage B}", 1],
+    ["np-twocolumn", "A\\newpage B", 1, "[twocolumn]{article}"],
+    ["np-twocolumn-pages", "A\\newpage B\\newpage C", 2, "[twocolumn]{article}"],
+    ["np-onecolumn-again", "Paper\\clearpage\\onecolumn Appendix A\\newpage Appendix B", 3, "[twocolumn]{article}"],
+    ["np-thin-rule", "A\\newpage\\rule{8cm}{0.3pt}\\newpage B", 3],
+    ["np-empty-table", "A\\newpage\\begin{tabular}{|c|c|}\\hline & \\\\ \\hline & \\\\ \\hline\\end{tabular}\\newpage B", 3],
+  ]) {
+    const got = await pagesOf(name, body, cls);
+    check(got.pages === want && got.n === want && got.ink.every((k) => k > 0) && got.dims.every((d) => d && d[0] === 816 && d[1] <= Math.round(816 * 1.294)),
+      `pages, ${name}: ${want} as pdfLaTeX makes it, each with something drawn, at most a page tall`, got);
+  }
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run: " + String(e?.message ?? e));

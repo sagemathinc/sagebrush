@@ -5189,7 +5189,7 @@
 {
 "number": 21892,
 "area": "polynomials",
-"updatedAt": "2022-12-29T01:42:26Z",
+"updatedAt": "2026-12-20T11:44:13Z",
 "cases": 0
 },
 {
@@ -11117,7 +11117,7 @@
 "number": 38262,
 "area": "symbolic",
 "updatedAt": "2024-06-24T06:28:45Z",
-"cases": 1
+"cases": 0
 },
 {
 "number": 38295,
@@ -12368,7 +12368,7 @@
 {
 "number": 43077,
 "area": "other",
-"updatedAt": "2026-11-01T05:23:26Z",
+"updatedAt": "2026-12-21T17:38:19Z",
 "cases": 0
 },
 {
@@ -12458,13 +12458,25 @@
 {
 "number": 43376,
 "area": "polynomials",
-"updatedAt": "2026-12-17T22:29:21Z",
+"updatedAt": "2026-12-21T04:58:45Z",
 "cases": 0
 },
 {
 "number": 43380,
 "area": "other",
 "updatedAt": "2026-12-18T07:25:10Z",
+"cases": 0
+},
+{
+"number": 43408,
+"area": "numtheory",
+"updatedAt": "2026-12-22T05:40:28Z",
+"cases": 1
+},
+{
+"number": 43413,
+"area": "polynomials",
+"updatedAt": "2026-12-22T15:59:20Z",
 "cases": 0
 }
 ]

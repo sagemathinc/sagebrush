@@ -1,0 +1,71 @@
+TypeError (0, a) (0, a) a a a
+TypeError TypeError (0, a) TypeError False
+TypeError TypeError (0, a) (0, 1/2*a) False
+TypeError TypeError (2, a) TypeError False
+TypeError TypeError (2, a) (1, 1/2*a) False
+TypeError TypeError TypeError TypeError False
+TypeError TypeError TypeError TypeError False
+TypeError TypeError TypeError TypeError False
+TypeError TypeError TypeError TypeError False
+[a + 1     2]
+[    0 a + 3] [a - 1    -2]
+[    0 a - 3] [  a 2*a]
+[  0 3*a] [     a -2/3*a]
+[     0  1/3*a] False
+[a + 1     2]
+[    0 a + 3] [-a + 1      2]
+[     0 -a + 3] [  a 2*a]
+[  0 3*a] [1/2*a     a]
+[    0 3/2*a] False
+[  2*a     1]
+[    0 a + 3] [    0    -1]
+[    0 a - 3] [  2   a]
+[  0 3*a] [    1  -1/3]
+[    0 1/3*a] False
+[  2*a     1]
+[    0 a + 3] [     0      1]
+[     0 -a + 3] [  2   a]
+[  0 3*a] [    1 1/2*a]
+[    0 3/2*a] False
+[True, True, True]
+[True, True, True]
+[True, True, True]
+[True, True, True]
+x + a a*x x + a a*x -x + a x - a a/x 1/2*a*x a
+x^2 + a - 2 a*x^2 - 2*a Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 0
+t + a a*t Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 a
+1/2*x + a + 1 1/2*a*x + a Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 1/2*a + 1
+a + 3 3*a Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 3
+1 True True True
+True True True False False False
+True True True False False False
+True True True False False False
+True True True False False False
+True True True False False False
+True True True False False False
+True True True False False False
+0 a 0
+TypeError NotImplementedError TypeError TypeError TypeError (1, 0)
+TypeError NotImplementedError TypeError TypeError TypeError TypeError
+TypeError TypeError TypeError TypeError TypeError (1, 0)
+TypeError TypeError TypeError TypeError TypeError (1, 0)
+NotImplementedError NotImplementedError TypeError TypeError TypeError TypeError
+NotImplementedError NotImplementedError TypeError TypeError TypeError TypeError
+(0, zeta5, 0, 0) True [  zeta5 2*zeta5]
+[      0 3*zeta5] x + zeta5 zeta5*x
+ZeroDivisionError ZeroDivisionError
+ZeroDivisionError ZeroDivisionError
+(4, 1) Rational Field
+TypeError TypeError
+TypeError TypeError
+ZeroDivisionError ZeroDivisionError
+ZeroDivisionError ZeroDivisionError
+[4 1]
+[1 0] Rational Field
+TypeError TypeError
+TypeError TypeError
+TypeError TypeError
+TypeError TypeError
+TypeError TypeError
+TypeError TypeError
+TypeError TypeError

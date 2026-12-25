@@ -3,7 +3,7 @@
 // files are saved (PNG, JPEG, GIF and WebP by their bytes, at most IMAGE_BYTES_MAX), where (the chat's own folder, a
 // random name, the real type's extension), what the draft gets (the path), and what is said when it can't be.
 //   bun web/agents/test-attach.mjs
-import { attach, attachFolder, ATTACH_COPY, ATTACH_MAX, ATTACH_ROOT } from "./attach.ts";
+import { attach, attachFolder, ATTACH_COPY, ATTACH_MAX, ATTACH_ROOT, FILE_BYTES_MAX, safeName } from "./attach.ts";
 import { IMAGE_BYTES_MAX } from "../workspace/agent-pair.ts";
 
 let failures = 0;
@@ -13,9 +13,10 @@ const ascii = (s) => [...s].map((c) => c.charCodeAt(0));
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const bytes = (head, n = 64) => { const u = new Uint8Array(n).fill(7); u.set(head); return u; };
 const file = (u, name = "x.png", type = "image/png") => new File([u], name, { type });
-function host({ agent = null, create = true, fail = null } = {}) {
+function host({ agent = null, create = true, fail = null, anyFile = false } = {}) {
   const H = { made: [], lines: [], toasts: [], reads: [] };
-  H.create = create ? async (path, u) => { if (fail) throw fail; if (H.made.some((m) => m.path === path)) throw new Error(`${path} is there already`); H.made.push({ path, u: new Uint8Array(u) }); } : null;
+  H.create = create ? async (path, u) => { if (fail) throw fail; if (H.made.some((m) => m.path === path)) throw Object.assign(new Error(`${path} is there already`), { code: "exists" }); H.made.push({ path, u: u instanceof Uint8Array ? new Uint8Array(u) : u }); } : null;
+  if (anyFile) H.anyFile = () => true;
   H.append = (conv, line) => H.lines.push({ conv, line });
   H.agent = () => agent && { name: agent.name, reads: (p) => (H.reads.push(p), agent.reads(p)) };
   H.toast = (t) => H.toasts.push(t);
@@ -91,6 +92,55 @@ function host({ agent = null, create = true, fail = null } = {}) {
   const H2 = host({ agent: { name: "Claude", reads: () => false } });
   await attach(H2, "c1", [file(bytes(PNG))]);
   ok(H2.made.length === 1 && H2.lines.length === 1 && H2.toasts[0] === ATTACH_COPY.outside("Claude") && /Claude can't read \/Attachments/.test(H2.toasts[0]), "an agent whose access doesn't include it: saved, the path in the draft, and said that it can't read it", H2.toasts);
+}
+
+// ---- an open model's chat (the next UI): any file, under its own name, " (2)" when taken, its address in the draft
+{
+  const H = host({ anyFile: true });
+  const tex = new TextEncoder().encode("\\documentclass{article}");
+  await attach(H, "c9", [file(tex, "paper.tex", "text/x-tex"), file(tex, "paper.tex", "text/x-tex"), file(tex, "../../etc/pass wd", "text/plain")]);
+  ok(H.made.map((m) => m.path).join() === `${ATTACH_ROOT}/c9/paper.tex,${ATTACH_ROOT}/c9/paper (2).tex,${ATTACH_ROOT}/c9/pass wd`, "any file: its own name in the chat's folder; a taken name gets \" (2)\" (never written over); a path in the name is dropped", H.made.map((m) => m.path));
+  ok(H.lines.map((l) => l.line).join("|") === H.made.map((m) => ATTACH_COPY.fileLine(m.path)).join("|") && H.lines[0].line === "File: `browser:" + ATTACH_ROOT + "/c9/paper.tex`", "…each line its address (browser:/…), which the agent's file tools read", H.lines);
+  // (an image there is a file like any other: its own name, its address, the file cap, never the image cap (#21554 r1-23))
+  await attach(H, "c9", [file(bytes(PNG), "plot.png", "image/png")]);
+  ok(H.lines.at(-1).line === "File: `browser:" + ATTACH_ROOT + "/c9/plot.png`" && H.made.at(-1).path === `${ATTACH_ROOT}/c9/plot.png`, "…an image too: under its own name, its line its address (browser:/…)", { line: H.lines.at(-1), path: H.made.at(-1).path });
+  const four = bytes(PNG, 4_000_000);
+  await attach(H, "c9", [file(four, "big.png", "image/png")]);
+  ok(H.made.at(-1).path === `${ATTACH_ROOT}/c9/big.png` && H.made.at(-1).u.length === 4_000_000, "…a 4 MB image is attached (the 8 MB file cap, not the image cap)", { path: H.made.at(-1).path, toasts: H.toasts.slice(-1) });
+  const big = new Uint8Array(FILE_BYTES_MAX + 1);
+  const n = H.made.length;
+  await attach(H, "c9", [file(big, "big.bin", "application/octet-stream")]);
+  ok(H.made.length === n && H.toasts.at(-1) === ATTACH_COPY.fileTooBig(FILE_BYTES_MAX + 1), "…a file over the cap: not saved, said", H.toasts);
+  const H0 = host();
+  await attach(H0, "c9", [file(tex, "paper.tex", "text/x-tex")]);
+  ok(H0.made.length === 0 && H0.toasts[0] === ATTACH_COPY.notImage, "a chat that isn't an open model's: images only, as before", H0.toasts);
+  // (a notebook or board: saved as the workspace's document, as the Files section's upload makes it; one that isn't, refused)
+  const H2 = host({ anyFile: true });
+  const nb = JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [{ id: "a", cell_type: "code", metadata: {}, source: "print(42)", outputs: [], execution_count: null }] });
+  await attach(H2, "c9", [file(new TextEncoder().encode(nb), "nb.ipynb", "application/x-ipynb+json")]);
+  const doc = H2.made[0]?.u;
+  ok(H2.made[0]?.path === `${ATTACH_ROOT}/c9/nb.ipynb` && !(doc instanceof Uint8Array) && Array.isArray(doc?.cells) && doc.cells[0].code === "print(42)" && !("0" in doc), "an attached .ipynb is saved as a notebook document (its cells), never its bytes spread into one", doc);
+  await attach(H2, "c9", [file(new TextEncoder().encode("{ not a notebook"), "bad.ipynb", "application/x-ipynb+json")]);
+  ok(H2.made.length === 1 && H2.toasts.at(-1) === ATTACH_COPY.notDoc("bad.ipynb", "notebook"), "…one that isn't a notebook: refused, said, nothing saved", H2.toasts);
+  const board = new TextEncoder().encode('{"nodes":[]}');
+  await attach(H2, "c9", [file(board, "plan.board.json", "application/json"), file(board, "plan.board.json", "application/json")]);
+  ok(H2.made.slice(1).map((m) => m.path).join() === `${ATTACH_ROOT}/c9/plan.board.json,${ATTACH_ROOT}/c9/plan (2).board.json` && Array.isArray(H2.made[1].u.nodes), "a board is saved as a board document; a taken name gets \" (2)\" before .board.json", H2.made.map((m) => m.path));
+  await attach(H2, "c9", [file(new TextEncoder().encode("{}"), "x.board.json", "application/json"), file(new Uint8Array([1, 2]), "h.sbreplay", "application/octet-stream")]);
+  ok(H2.made.length === 3 && H2.toasts.includes(ATTACH_COPY.notDoc("x.board.json", "board")) && H2.toasts.at(-1) === ATTACH_COPY.replay("h.sbreplay"), "…a board that isn't one, and a .sbreplay: refused, said", H2.toasts);
+  // (a notebook whose document, as this browser keeps it, would be over the cap: refused, said; never saved unreadable
+  //  (#21554 r1-24))
+  {
+    const H3 = host({ anyFile: true });
+    const pad = "x".repeat(FILE_BYTES_MAX - 300);
+    const one = JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [{ id: "a", cell_type: "markdown", metadata: {}, source: pad }] });
+    const u = new TextEncoder().encode(one + " ".repeat(FILE_BYTES_MAX - new TextEncoder().encode(one).length));
+    await attach(H3, "c9", [file(u, "huge.ipynb", "application/x-ipynb+json")]);
+    ok(u.length === FILE_BYTES_MAX && H3.made.length === 0 && /huge\.ipynb wasn't attached: kept in this browser it would be/.test(H3.toasts.at(-1) ?? ""), "an exactly-8 MB notebook whose document would be larger: refused, said, nothing saved", { n: u.length, toasts: H3.toasts });
+  }
+  await attach(H2, "c9", [file(tex, "data:10", "text/plain"), file(tex, "rows:3-4", "text/plain")]);
+  ok(H2.made.slice(-2).map((m) => m.path).join() === `${ATTACH_ROOT}/c9/data_10,${ATTACH_ROOT}/c9/rows_3-4`, "a name ending :N or :N-M is kept as _N (its address would read as a line range)", H2.made.map((m) => m.path));
+  ok(safeName("a/b\\c.txt") === "c.txt" && safeName("...hidden") === "hidden" && safeName("") === "file" && safeName("x".repeat(200) + ".pdf").length === 120 && safeName("x".repeat(200) + ".pdf").endsWith(".pdf"), "safeName: no path, no leading dots, capped (the extension kept)");
+ok(safeName("a".repeat(117) + ":10x") === "a".repeat(117) + "_10" && !/:\d+$/.test(safeName("b".repeat(130) + ":7-9z")), "safeName: a name cut to its cap never ends like a line reference (\":10\"), which its address would read as a line (#21554 r1-22)", safeName("a".repeat(117) + ":10x"));
 }
 
 console.log(failures ? `${failures} FAILED` : "test-attach: all passed");

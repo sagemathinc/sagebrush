@@ -187,7 +187,7 @@ const FALLBACK_POLICY = [
   "default-src 'none'",
   "script-src 'unsafe-eval' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net/pyodide/v314.0.8/full/ https://webr.r-wasm.org/v0.6.1/",
   "worker-src blob: https://cdn.jsdelivr.net/pyodide/v314.0.8/full/ https://webr.r-wasm.org/v0.6.1/",
-  "connect-src https://cdn.jsdelivr.net/pyodide/v314.0.8/full/ https://webr.r-wasm.org/v0.6.1/ https://repo.r-wasm.org/",
+  "connect-src blob: https://cdn.jsdelivr.net/pyodide/v314.0.8/full/ https://webr.r-wasm.org/v0.6.1/ https://repo.r-wasm.org/",
   "img-src blob: data:",
   "base-uri 'none'",
   "form-action 'none'",
@@ -209,7 +209,7 @@ let mutations = 0;
 async function mutated(edit, what, file = "csp-policy.mts") {
   const mut = mkdtempSync(join(tmpdir(), `frame-anc-mut${++mutations}-`));
   mkdirSync(join(mut, "notebook"));
-  for (const f of ["csp.ts", "csp-policy.mts", "site-dir.mts", "_headers", "notebook/files-runner.js"]) copyFileSync(join(here, f), join(mut, f));
+  for (const f of ["csp.ts", "csp-policy.mts", "linux-origins.mts", "site-dir.mts", "_headers", "notebook/files-runner.js"]) copyFileSync(join(here, f), join(mut, f));
   const src = readFileSync(join(here, file), "utf8"), out = edit(src);
   ok(out !== null && out !== src, `control ${what}: the change applies to web/${file}`);
   writeFileSync(join(mut, file), out ?? src);
@@ -256,7 +256,7 @@ try {
   // C-AGENTS: /agents/* given pagePolicy's default ('self') -> exactly the /agents URLs fail
   for (const [name, edit, want] of [
     ["C-XFO (no X-Frame-Options written)", (s) => once(s, "${xfo(csp)}", ""), (u) => !EMBEDDABLE.some((p) => u.startsWith(p))],
-    ["C-AGENTS (/agents/* framed by 'self')", (s) => once(s, `(h: string[]) => machinePagePolicy(h, "'none'")`, "machinePagePolicy"), (u) => u.startsWith("/agents/")],
+    ["C-AGENTS (/agents/* framed by 'self')", (s) => once(s, `"/agents/*" ? agentsPagePolicy :`, `"/agents/*" ? machinePagePolicy :`), (u) => u.startsWith("/agents/")],
   ]) {
     const m = await mutated(edit, name, "csp.ts");
     const { urls, wrong } = wrongOf(fx, m.headersFor), expect = urls.filter(want);
@@ -317,7 +317,7 @@ async function atlasLacking(server) {
   try {
     mkdirSync(join(mut, "atlas"));
     for (const f of ["server.ts", "model.ts", "render.ts", "pages.ts", "plot.ts"]) copyFileSync(join(here, "atlas", f), join(mut, "atlas", f));
-    copyFileSync(join(here, "csp-policy.mts"), join(mut, "csp-policy.mts"));
+    for (const f of ["csp-policy.mts", "linux-origins.mts"]) copyFileSync(join(here, f), join(mut, f));
     const src = readFileSync(join(here, "atlas", "server.ts"), "utf8"), out = once(src, `const NOSNIFF = { "x-content-type-options": "nosniff" } as const;`, "const NOSNIFF = {} as const;");
     ok(out !== null, "control C-A: the change applies to web/atlas/server.ts");
     writeFileSync(join(mut, "atlas", "server.ts"), out ?? src);

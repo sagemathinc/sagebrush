@@ -1,6 +1,6 @@
 """scipy.interpolate for Sagebrush: interp1d (linear, nearest, nearest-up,
 previous and next), the piecewise polynomials PPoly, CubicHermiteSpline,
-CubicSpline and PchipInterpolator, and pchip_interpolate.
+CubicSpline, Akima1DInterpolator, PchipInterpolator, BPoly, B-splines and FITPACK.
 
 The algorithms are SciPy 1.18's scipy/interpolate (BSD 3-Clause, see
 NOTICE.md), followed line for line so that the results are SciPy's to the
@@ -9,8 +9,7 @@ _Interpolator1D, _cubic.py's splines.  PPoly's evaluation, fix_continuity
 and integrate, which SciPy has in Cython (_ppoly.pyx), are the same loops in
 numpy, and CubicSpline's tridiagonal solve is LAPACK's dgtsv (as SciPy's
 solve_banded calls it), in its order of operations.  What is not ported (the
-spline kinds of interp1d, make_interp_spline, BSpline, the FITPACK
-routines, n-dimensional interpolation, PPoly.roots and solve) raises an error
+spline kinds of interp1d, n-dimensional interpolation) raises an error
 saying it is not in Sagebrush yet (an AttributeError for a missing name,
 so that hasattr() is False; NotImplementedError for a missing option or
 method), never a plausible answer.  (Under CPython, use SciPy
@@ -21,25 +20,27 @@ try:
 except ImportError:  # (this file under CPython, loaded by path: the plain AttributeError)
     def _missing(msg, name, mod):
         return AttributeError(msg)
-from bisect import bisect_left as _bisect_left, bisect_right as _bisect_right
 import numpy as np
 import _numpy
+import math as _math
+from scipy._fitpack import insert, splprep, splrep, sproot
+from scipy._bsplines import BSpline, make_interp_spline, make_lsq_spline, splder, splantider, splev, splint
 
 __all__ = ["interp1d", "PPoly", "CubicHermiteSpline", "CubicSpline", "PchipInterpolator",
-           "pchip_interpolate"]
+           "pchip_interpolate", "Akima1DInterpolator", "BPoly", "BSpline", "make_interp_spline",
+           "make_lsq_spline", "splder", "splantider", "splev", "splint", "insert", "splprep", "splrep", "sproot"]
 
 # scipy.interpolate's other public names: listed by dir(), as SciPy's are, but each a miss (the _not_yet module's
 # AttributeError, which says it is not in Sagebrush yet), so hasattr() answers False rather than raising
-_NOT_YET = ("Akima1DInterpolator", "BPoly", "BSpline", "BarycentricInterpolator", "CloughTocher2DInterpolator",
+_NOT_YET = ("BarycentricInterpolator", "CloughTocher2DInterpolator",
             "FloaterHormannInterpolator", "InterpolatedUnivariateSpline", "KroghInterpolator",
             "LSQBivariateSpline", "LSQSphereBivariateSpline", "LSQUnivariateSpline", "LinearNDInterpolator",
             "NdBSpline", "NdPPoly", "NearestNDInterpolator", "RBFInterpolator", "Rbf", "RectBivariateSpline",
             "RectSphereBivariateSpline", "RegularGridInterpolator", "SmoothBivariateSpline",
             "SmoothSphereBivariateSpline", "UnivariateSpline", "AAA", "approximate_taylor_polynomial",
-            "barycentric_interpolate", "bisplev", "bisplrep", "generate_knots", "griddata", "insert", "interp2d",
-            "interpn", "krogh_interpolate", "lagrange", "make_interp_spline", "make_lsq_spline",
-            "make_smoothing_spline", "make_splprep", "make_splrep", "pade", "spalde", "splantider", "splder",
-            "splev", "splint", "splprep", "splrep", "sproot")
+            "barycentric_interpolate", "bisplev", "bisplrep", "generate_knots", "griddata", "interp2d",
+            "interpn", "krogh_interpolate", "lagrange",
+            "make_smoothing_spline", "make_splprep", "make_splrep", "pade", "spalde")
 
 
 def _unsupported(what):
@@ -247,6 +248,11 @@ def _fill_row(fill, ncols, dtype):
     return None
 
 
+def _search_points(a, vs, left):
+    # np.searchsorted(a, vs)'s own search at a few floats, without copying all of a
+    return np._search_numeric(len(a), lambda i: np._search_key(a[i]), [np._search_key(v) for v in vs], left)
+
+
 class interp1d(_Interpolator1D):
     """Interpolate a 1-D function (legacy): kind 'linear', 'nearest',
     'nearest-up', 'previous' or 'next'."""
@@ -393,8 +399,8 @@ class interp1d(_Interpolator1D):
         self.bounds_error = False
 
     def __call__(self, x):
-        # (a few float points, as a delay-equation solver asks for, point by point: the same searches (np.searchsorted
-        # and np.interp bisect the floats of x) and float operations as below on each, without the array round
+        # (a few float points, as a delay-equation solver asks for, point by point: the same searches (np.searchsorted's
+        # and np.interp's, over the floats of x) and float operations as below on each, without the array round
         # trips; whatever else, the general path)
         # (only for data of at most _FAST_X_MAX columns, checked first, so that wider data pays nothing for it)
         # (interp1d itself only, checked before any attribute is read: a subclass may set them up lazily)
@@ -459,7 +465,7 @@ class interp1d(_Interpolator1D):
             if y is not None:
                 return y, False
             for v in vs:
-                hi = min(max(_bisect_left(x, v), 1), n - 1)
+                hi = min(max(_search_points(x, [v], True)[0], 1), n - 1)
                 lo = hi - 1
                 x_lo, x_hi = float(x[lo]), float(x[hi])
                 dx = x_hi - x_lo
@@ -482,9 +488,8 @@ class interp1d(_Interpolator1D):
                 bds, shift, i_lo, i_hi = self._x_shift, ind - 1, 1 - ind, n - ind
             if type(bds) is not np.ndarray or bds.dtype != _F64 or bds.ndim != 1:
                 return None, False
-            search = _bisect_left if self._side == "left" else _bisect_right
-            for v in vs:
-                i = min(max(search(bds, v), i_lo), i_hi) + shift
+            for pos in _search_points(bds, vs, self._side == "left"):
+                i = min(max(pos, i_lo), i_hi) + shift
                 rows.append(_y[i].tolist())
         else:
             return None, False
@@ -577,6 +582,9 @@ def _find_intervals(x, xv, extrapolate):
     out of range, the first or last if extrapolating), and which points
     have none (NaN, or out of range without extrapolation)."""
     n = len(x)
+    if x[n - 1] < x[0]:
+        # (decreasing: x[i] >= v > x[i+1])
+        return _find_intervals(-x, -xv, extrapolate)
     a, b = x[0], x[n - 1]
     idx = np.searchsorted(x, xv, side='right') - 1
     idx = idx.clip(0, n - 2)
@@ -617,15 +625,38 @@ def _evaluate_poly1(s, c, ci, dx):
     return res
 
 
-def _increasing_only(x):
-    # (decreasing breakpoints are refused, never computed as if increasing: evaluation, integrate and antiderivative
-    # alike (TESTS review of dca2fae3: integrate gave -2.0 where SciPy gives -6.0))
-    if len(x) > 1 and x[-1] < x[0]:
-        raise NotImplementedError("scipy.interpolate: a PPoly with decreasing breakpoints is not in Sagebrush yet")
+_C_NAMES = {'l': 'long', 'q': 'long long', 'i': 'int', 'h': 'short', 'b': 'signed char', '?': 'bool', 'f': 'float'}
+
+
+def _c_double(a):
+    # (a const double[::1] argument of _ppoly.pyx)
+    if a.dtype != np.float64:
+        kind = a.dtype.char
+        got = 'Python object' if kind == 'O' else "'%s'" % _C_NAMES.get(kind, a.dtype.name)
+        raise ValueError("Buffer dtype mismatch, expected 'const double' but got " + got)
+
+
+def _c_arrays(c, x):
+    # The arrays as _ppoly.pyx and _bspl take them: construct_fast checks none, and integer coefficients have
+    # no compiled loop.
+    if c.dtype != np.float64 and c.dtype != np.complex128:
+        raise TypeError("No matching signature found")
+    _c_double(x)
+
+
+def _derivative_order(nu):
+    # Cython's conversion to a C int: a float is truncated
+    if not hasattr(type(nu), '__int__') or isinstance(nu, str):
+        raise TypeError("an integer is required")
+    nu = int(nu)
+    if not -2**31 <= nu < 2**31:
+        raise OverflowError("value too large to convert to int" if -2**63 <= nu < 2**63 else
+                            "Python int too large to convert to C long")
+    return nu
 
 
 def _ppoly_evaluate(c, x, xv, dx, extrapolate):
-    _increasing_only(x)
+    _c_arrays(c, x)
     out = np.empty((len(xv), c.shape[2]), dtype=c.dtype)
     if len(xv) == 0:
         return out
@@ -652,6 +683,11 @@ def _fix_continuity(c, x, order):
 
 def _ppoly_integrate(c, x, a, b, extrapolate):
     """The integral over [a, b] (a <= b) of each column (_ppoly's integrate)."""
+    if b < a:
+        raise ValueError("Integral bounds not in order")
+    down = x[-1] < x[0]
+    if down:
+        a, b = b, a  # (the pieces in their own order; the sign is turned at the end)
     xa = np.array([float(a)])
     xb = np.array([float(b)])
     ia, va_ok = _find_intervals(x, xa, extrapolate)
@@ -669,7 +705,7 @@ def _ppoly_integrate(c, x, a, b, extrapolate):
         vb = _evaluate_poly1(hi, c, np.array([k]), -1)[0]
         va = _evaluate_poly1(lo, c, np.array([k]), -1)[0]
         out = out + vb - va
-    return out
+    return -out if down else out
 
 
 def _poch(z, m):
@@ -743,6 +779,7 @@ class PPoly:
     def __call__(self, x, nu=0, extrapolate=None):
         if extrapolate is None:
             extrapolate = self.extrapolate
+        nu = _derivative_order(nu)
         if nu < 0:
             # (SciPy's refusal, before any work: a huge negative order looped once per order (SEC review of dca2fae3))
             raise ValueError("Order of derivative cannot be negative")
@@ -776,7 +813,7 @@ class PPoly:
         else:
             c2 = self.c[:-nu, :].copy()
         factor = _poch(np.arange(c2.shape[0], 0, -1), nu)
-        c2 = c2 * factor.reshape((c2.shape[0],) + (1,) * (c2.ndim - 1))
+        c2 *= factor.reshape((c2.shape[0],) + (1,) * (c2.ndim - 1))
         return self.construct_fast(c2, self.x, self.extrapolate, self.axis)
 
     def antiderivative(self, nu=1):
@@ -784,12 +821,13 @@ class PPoly:
         continuous across the breakpoints."""
         if nu <= 0:
             return self.derivative(-nu)
-        _increasing_only(self.x)
         c = np.zeros((self.c.shape[0] + nu, self.c.shape[1]) + self.c.shape[2:],
                      dtype=self.c.dtype)
         factor = _poch(np.arange(self.c.shape[0], 0, -1), nu)
-        c[:-nu] = self.c / factor.reshape((self.c.shape[0],) + (1,) * (self.c.ndim - 1))
+        c[:-nu] = self.c
+        c[:-nu] /= factor.reshape((self.c.shape[0],) + (1,) * (self.c.ndim - 1))
         c3 = self._c3(c)
+        _c_arrays(c3, self.x)
         _fix_continuity(c3, self.x, nu - 1)
         c = c3.reshape(c.shape)
         if self.extrapolate == 'periodic':
@@ -802,7 +840,7 @@ class PPoly:
         """The definite integral from a to b."""
         if extrapolate is None:
             extrapolate = self.extrapolate
-        _increasing_only(self.x)
+        _c_arrays(self.c, self.x)
         sign = 1
         if b < a:
             a, b = b, a
@@ -830,10 +868,472 @@ class PPoly:
         return range_int.reshape(self.c.shape[2:])
 
     def solve(self, y=0., discontinuity=True, extrapolate=None):
-        raise _unsupported("PPoly.solve")
+        if np.iscomplexobj(self.c):
+            raise ValueError("Root finding is only for real-valued polynomials")
+        if extrapolate is None:
+            extrapolate = self.extrapolate
+        c = self._c3()
+        _c_double(c)
+        if self.c.ndim == 2:
+            return _real_roots(c[:, :, 0], self.x, float(y), discontinuity, extrapolate)
+        roots = np.empty(c.shape[2], dtype=object)
+        last = np.nan
+        for j in range(c.shape[2]):
+            r = _real_roots(c[:, :, j], self.x, float(y), discontinuity, extrapolate, last)
+            roots[j] = r
+            if len(r):
+                last = r[-1]
+        return roots.reshape(self.c.shape[2:])
 
     def roots(self, discontinuity=True, extrapolate=None):
-        raise _unsupported("PPoly.roots")
+        return self.solve(0., discontinuity, extrapolate)
+
+    @classmethod
+    def from_spline(cls, tck, extrapolate=None):
+        if isinstance(tck, BSpline):
+            if extrapolate is None:
+                extrapolate = tck.extrapolate
+            tck = tck.tck
+        t, c, k = tck
+        t, c = np.asarray(t), np.asarray(c)
+        if c.ndim != 1 or np.iscomplexobj(c):
+            raise _unsupported("PPoly.from_spline with multidimensional or complex coefficients")
+        values = np.empty((k+1, len(t)-1), dtype=c.dtype)
+        for m in range(k, -1, -1):
+            values[k-m] = splev(t[:-1], (t, c, k), der=m) / _math.factorial(m)
+        return cls.construct_fast(values, t, extrapolate)
+
+
+def _local_roots(c, y):
+    # _ppoly.pyx croots_poly1. Preserve the order of the two quadratic
+    # roots, even for negative leading coefficient.
+    d = c[0] - y
+    if len(c) == 1:
+        return None if d == 0 else []
+    if len(c) == 2:
+        return [-d / c[1]]
+    if len(c) == 3:
+        a, b = c[2], c[1]
+        disc = b*b - 4*a*d
+        if disc < 0:
+            return []
+        r = _math.sqrt(disc)
+        if r == 0:
+            return [-b / (2*a)]
+        if b < 0:
+            return [(2*d) / (-b+r), (-b+r) / (2*a)]
+        return [(-b-r) / (2*a), (2*d) / (-b-r)]
+    # Higher degrees use LAPACK dgeev on a companion matrix. The
+    # available eigvals backend can round differently even after refinement.
+    raise _unsupported("PPoly.solve for degree >= 3")
+
+
+def _power(c, s, dx=0):
+    value, power = 0., 1.
+    for j in range(dx, len(c)):
+        value += c[j] * power * (j if dx else 1.)
+        power *= s
+    return value
+
+
+def _real_roots(coeffs, x, y, discontinuity, extrapolate, last=np.nan):
+    # _ppoly.pyx real_roots: check jumps before each piece, refine each
+    # real root once, then test membership in the closed interval.
+    roots = []
+    x = x.tolist()
+    asc = x[-1] >= x[0]
+    previous = None
+    for i, c in enumerate(coeffs[::-1].T.tolist()):
+        if i and discontinuity:
+            va = _power(previous, x[i] - x[i-1]) - y
+            vb = c[0] - y
+            if (va < 0 < vb or vb < 0 < va) and last != x[i]:
+                last = x[i]
+                roots.append(last)
+        while len(c) > 1 and c[-1] == 0:
+            c.pop()
+        previous = c
+        candidates = _local_roots(c, y)
+        if candidates is None:
+            if x[i] != x[i+1]:
+                roots.extend([x[i], np.nan])
+                last = np.nan
+            elif x[i] != last:
+                last = x[i]
+                roots.append(last)
+            continue
+        for z in candidates:
+            df = _power(c, z, 1)
+            if df:
+                step = (_power(c, z) - y) / df
+                if abs(step) < abs(z):
+                    z -= step
+            z += x[i]
+            if not (i == 0 and extrapolate):
+                if not (z >= x[i] if asc else z <= x[i]):
+                    continue
+            if not (i == len(x)-2 and extrapolate):
+                if not (z <= x[i+1] if asc else z >= x[i+1]):
+                    continue
+            if z != last:
+                roots.append(z)
+                last = z
+    return np.array(roots, dtype=float)
+
+
+def _pow(a, n):
+    # C's pow for an integer n >= 0: an infinity where Python raises
+    try:
+        return _math.pow(a, n)
+    except OverflowError:
+        return -_math.inf if a < 0 and n % 2 else _math.inf
+
+
+def _c_powers(v, n, is_complex):
+    # Cython's power, a column: libm's pow, one point at a time. (NumPy's
+    # loop over an array rounds about one power in 10**5 differently.) For
+    # complex coefficients the point is complex too, and Cython multiplies
+    # up to the fourth power.
+    if not is_complex:
+        return np.array([_pow(a, n) for a in v]).reshape(-1, 1)
+    out = []
+    for a in v:
+        if n <= 4:
+            a = (1., a, a*a, a*a*a, (a*a)*(a*a))[n]
+        elif a >= 0:
+            a = _pow(a, n)
+        elif a < 0:
+            angle = _math.pi * n
+            try:
+                r = _math.exp(_math.log(-a) * n)
+            except OverflowError:
+                r = _math.inf
+            a = complex(r * _math.cos(angle), r * _math.sin(angle))
+        out.append(a)
+    return np.array(out).reshape(-1, 1)
+
+
+class BPoly:
+    """Piecewise polynomial in the Bernstein basis."""
+    __init__ = PPoly.__init__
+    _get_dtype = PPoly._get_dtype
+    _c3 = PPoly._c3
+
+    @classmethod
+    def construct_fast(cls, c, x, extrapolate=None, axis=0):
+        self = object.__new__(cls)
+        self.c, self.x, self.axis = np.asarray(c), np.asarray(x), axis
+        self.extrapolate = True if extrapolate is None else extrapolate
+        return self
+
+    def __call__(self, x, nu=0, extrapolate=None):
+        nu = _derivative_order(nu)
+        if nu < 0:
+            raise NotImplementedError("Cannot do antiderivatives in the B-basis yet.")
+        if extrapolate is None:
+            extrapolate = self.extrapolate
+        _c_arrays(self.c, self.x)
+        x = np.asarray(x, dtype=float)
+        xv = x.ravel()
+        if extrapolate == 'periodic':
+            xv = self.x[0] + (xv - self.x[0]) % (self.x[-1] - self.x[0])
+            extrapolate = False
+        i, valid = _find_intervals(self.x, xv, extrapolate)
+        ds = (self.x[i+1] - self.x[i])[:, None]
+        with np.errstate(all='ignore'):  # (compiled code, which warns of nothing)
+            return self._bernstein(x, np.where(valid, xv, self.x[i])[:, None], i, valid, ds, nu)
+
+    def _bernstein(self, x, xv, i, valid, ds, nu):
+        s = (xv - self.x[i, None]) / ds
+        c = self._c3()
+        if nu:
+            k = len(c)-1
+            if nu > k+1:
+                raise ValueError("negative dimensions are not allowed")
+            poch = 1.
+            for j in range(nu):
+                poch *= k-j
+            deriv = np.zeros((len(c)-nu,) + c.shape[1:], dtype=c.dtype)
+            for a in range(len(deriv)):
+                term, comb = 0., 1.
+                for j in range(nu+1):
+                    term = term + c[j+a] * (-1)**(j+nu) * comb
+                    comb *= (nu-j) / (j+1.)
+                deriv[a] = term * poch
+            c = deriv
+        # evaluate_bpoly1 uses explicit products for degrees 1 to 3.
+        k, u = len(c)-1, 1.-s
+        if k == 0:
+            out = c[0][i]
+        elif k == 1:
+            out = c[0][i]*u + c[1][i]*s
+        elif k == 2:
+            out = c[0][i]*u*u + c[1][i]*2.*u*s + c[2][i]*s*s
+        elif k == 3:
+            out = c[0][i]*u*u*u + c[1][i]*3.*u*u*s + c[2][i]*3.*u*s*s + c[3][i]*s*s*s
+        else:
+            out = np.zeros((len(xv), c.shape[2]), dtype=c.dtype)
+            comb = 1.
+            su, uu = s[:, 0].tolist(), u[:, 0].tolist()
+            is_complex = np.iscomplexobj(c)
+            for j in range(k+1):
+                out = out + comb * _c_powers(su, j, is_complex) * _c_powers(uu, k-j, is_complex) * c[j][i]
+                comb *= (k-j) / (j+1.)
+        if nu:
+            scale = _c_powers(ds[:, 0].tolist(), nu, np.iscomplexobj(c))
+            if np.iscomplexobj(c):
+                # (Cython divides the parts, where NumPy multiplies by 1/scale)
+                out.real, out.imag = out.real / scale, out.imag / scale
+            else:
+                out = out / scale
+        if not valid.all():
+            out[~valid] = np.nan
+        out = out.reshape(x.shape + self.c.shape[2:])
+        if self.axis:
+            dims = list(range(out.ndim))
+            out = out.transpose(dims[x.ndim:x.ndim+self.axis] + dims[:x.ndim] +
+                                dims[x.ndim+self.axis:])
+        return out
+
+    def derivative(self, nu=1):
+        if nu < 0:
+            return self.antiderivative(-nu)
+
+        if nu > 1:
+            bp = self
+            for k in range(min(nu, len(self.c))):
+                bp = bp.derivative()
+            return bp
+
+        # reduce order
+        if nu == 0:
+            c2 = self.c.copy()
+        else:
+            # For a polynomial
+            #    B(x) = \sum_{a=0}^{k} c_a b_{a, k}(x),
+            # we use the fact that
+            #   b'_{a, k} = k ( b_{a-1, k-1} - b_{a, k-1} ),
+            # which leads to
+            #   B'(x) = \sum_{a=0}^{k-1} (c_{a+1} - c_a) b_{a, k-1}
+            #
+            # finally, for an interval [y, y + dy] with dy != 1,
+            # we need to correct for an extra power of dy
+
+            rest = (None,)*(self.c.ndim-2)
+
+            k = self.c.shape[0] - 1
+            dx = np.diff(self.x)[(None, slice(None))+rest]
+            c2 = k * np.diff(self.c, axis=0) / dx
+
+        if c2.shape[0] == 0:
+            # derivative of order 0 is zero
+            c2 = np.zeros((1,) + c2.shape[1:], dtype=c2.dtype)
+
+        # construct a compatible polynomial
+        return self.construct_fast(c2, self.x, self.extrapolate, self.axis)
+
+    def antiderivative(self, nu=1):
+        if nu <= 0:
+            return self.derivative(-nu)
+
+        if nu > 1:
+            bp = self
+            for k in range(nu):
+                bp = bp.antiderivative()
+            return bp
+
+        # Construct the indefinite integrals on individual intervals
+        c, x = self.c, self.x
+        k = c.shape[0]
+        c2 = np.zeros((k+1,) + c.shape[1:], dtype=c.dtype)
+
+        c2[1:, ...] = np.cumsum(c, axis=0) / k
+        delta = x[1:] - x[:-1]
+        c2 *= delta[(None, slice(None)) + (None,)*(c.ndim-2)]
+
+        # Now fix continuity: on the very first interval, take the integration
+        # constant to be zero; on an interval [x_j, x_{j+1}) with j>0,
+        # the integration constant is then equal to the jump of the `bp` at x_j.
+        # The latter is given by the coefficient of B_{n+1, n+1}
+        # *on the previous interval* (other B. polynomials are zero at the
+        # breakpoint). Finally, use the fact that BPs form a partition of unity.
+        c2[:, 1:] += np.cumsum(c2[k, :], axis=0)[:-1]
+
+        if self.extrapolate == 'periodic':
+            extrapolate = False
+        else:
+            extrapolate = self.extrapolate
+
+        return self.construct_fast(c2, self.x, extrapolate, axis=self.axis)
+
+    def integrate(self, a, b, extrapolate=None):
+        ib = self.antiderivative()
+        if extrapolate is None:
+            extrapolate = self.extrapolate
+
+        # ib.extrapolate shouldn't be 'periodic', it is converted to
+        # False for 'periodic. in antiderivative() call.
+        if extrapolate != 'periodic':
+            ib.extrapolate = extrapolate
+
+        if extrapolate == 'periodic':
+            # Split the integral into the part over period (can be several
+            # of them) and the remaining part.
+
+            # For simplicity and clarity convert to a <= b case.
+            if a <= b:
+                sign = 1
+            else:
+                a, b = b, a
+                sign = -1
+
+            xs, xe = self.x[0], self.x[-1]
+            period = xe - xs
+            interval = b - a
+            n_periods, left = divmod(interval, period)
+            res = n_periods * (ib(xe) - ib(xs))
+
+            # Map a and b to [xs, xe].
+            a = xs + (a - xs) % period
+            b = a + left
+
+            # If b <= xe then we need to integrate over [a, b], otherwise
+            # over [a, xe] and from xs to what is remained.
+            if b <= xe:
+                res += ib(b) - ib(a)
+            else:
+                res += ib(xe) - ib(a) + ib(xs + left + a - xe) - ib(xs)
+
+            return np.asarray(sign * res)
+        else:
+            return np.asarray(ib(b) - ib(a))
+
+    @classmethod
+    def from_power_basis(cls, pp, extrapolate=None):
+        if not isinstance(pp, PPoly):
+            raise TypeError(f".from_power_basis only accepts PPoly instances. Got {type(pp)} instead.")
+        dx = np.diff(pp.x)
+        k = pp.c.shape[0] - 1   # polynomial order
+
+        rest = (None,)*(pp.c.ndim-2)
+
+        c = np.zeros_like(pp.c)
+        for a in range(k+1):
+            factor = pp.c[a] / _math.comb(k, k-a) * dx[(slice(None),) + rest]**(k-a)
+            for j in range(k-a, k+1):
+                c[j] += factor * _math.comb(j, k-a)
+
+        if extrapolate is None:
+            extrapolate = pp.extrapolate
+
+        return cls.construct_fast(c, pp.x, extrapolate, pp.axis)
+
+    @classmethod
+    def from_derivatives(cls, xi, yi, orders=None, extrapolate=None):
+        xi = np.asarray(xi)
+        if len(xi) != len(yi):
+            raise ValueError("xi and yi need to have the same length")
+        if np.any(xi[1:] - xi[:1] <= 0):
+            raise ValueError("x coordinates are not in increasing order")
+
+        # number of intervals
+        m = len(xi) - 1
+
+        # global poly order is k-1, local orders are <=k and can vary
+        try:
+            k = max(len(yi[i]) + len(yi[i+1]) for i in range(m))
+        except TypeError as e:
+            raise ValueError(
+                "Using a 1-D array for y? Please .reshape(-1, 1)."
+            ) from e
+
+        if orders is None:
+            orders = [None] * m
+        else:
+            if isinstance(orders, (int, np.integer)):
+                orders = [orders] * m
+            k = max(k, max(orders))
+
+            if any(o <= 0 for o in orders):
+                raise ValueError("Orders must be positive.")
+
+        c = []
+        for i in range(m):
+            y1, y2 = yi[i], yi[i+1]
+            if orders[i] is None:
+                n1, n2 = len(y1), len(y2)
+            else:
+                n = orders[i]+1
+                n1 = min(n//2, len(y1))
+                n2 = min(n - n1, len(y2))
+                n1 = min(n - n2, len(y2))
+                if n1 + n2 != n:
+                    mesg = (
+                        f"Point {xi[i]} has {len(y1)} derivatives, point {xi[i+1]} has "
+                        f"{len(y2)} derivatives, but order {orders[i]} requested"
+                    )
+                    raise ValueError(mesg)
+
+                if not (n1 <= len(y1) and n2 <= len(y2)):
+                    raise ValueError("`order` input incompatible with"
+                                     " length y1 or y2.")
+
+            b = BPoly._construct_from_derivatives(xi[i], xi[i+1],
+                                                  y1[:n1], y2[:n2])
+            if len(b) < k:
+                b = BPoly._raise_degree(b, k - len(b))
+            c.append(b)
+
+        return cls(np.stack(c, axis=1), xi, extrapolate)
+
+    @staticmethod
+    def _construct_from_derivatives(xa, xb, ya, yb):
+        ya, yb = np.asarray(ya), np.asarray(yb)
+        if ya.shape[1:] != yb.shape[1:]:
+            raise ValueError(
+                f"Shapes of ya {ya.shape} and yb {yb.shape} are incompatible"
+            )
+
+        dta, dtb = ya.dtype, yb.dtype
+        if (np.issubdtype(dta, np.complexfloating) or
+               np.issubdtype(dtb, np.complexfloating)):
+            dt = np.complex128
+        else:
+            dt = np.float64
+
+        na, nb = len(ya), len(yb)
+        n = na + nb
+
+        c = np.empty((na+nb,) + ya.shape[1:], dtype=dt)
+
+        # compute coefficients of a polynomial degree na+nb-1
+        # walk left-to-right
+        for q in range(0, na):
+            c[q] = ya[q] / float(_math.perm(n - 1, q)) * (xb - xa)**q
+            for j in range(0, q):
+                c[q] -= (-1)**(j+q) * _math.comb(q, j) * c[j]
+
+        # now walk right-to-left
+        for q in range(0, nb):
+            c[-q-1] = yb[q] / float(_math.perm(n - 1, q)) * (-1)**q * (xb - xa)**q
+            for j in range(0, q):
+                c[-q-1] -= (-1)**(j+1) * _math.comb(q, j+1) * c[-q+j]
+
+        return c
+
+    @staticmethod
+    def _raise_degree(c, d):
+        if d == 0:
+            return c
+
+        k = c.shape[0] - 1
+        out = np.zeros((c.shape[0] + d,) + c.shape[1:], dtype=c.dtype)
+
+        for a in range(c.shape[0]):
+            f = c[a] * _math.comb(k, a)
+            for j in range(d+1):
+                out[a+j] += f * _math.comb(d, j) / _math.comb(k+d, a+j)
+        return out
 
 
 # ------------------------------------------------------------ _cubic.py
@@ -896,6 +1396,52 @@ class CubicHermiteSpline(PPoly):
         ))
         super().__init__(c, x, extrapolate=extrapolate)
         self.axis = axis
+
+
+class Akima1DInterpolator(CubicHermiteSpline):
+    """Local cubic Hermite interpolation with Akima or modified Akima slopes."""
+
+    def __init__(self, x, y, axis=0, *, method="akima", extrapolate=None):
+        if method not in ("akima", "makima"):
+            raise NotImplementedError(f"`method`={method} is unsupported.")
+        x, dx, y, axis, _ = _prepare_input(x, y, axis)
+        if np.iscomplexobj(y):
+            raise ValueError("`Akima1DInterpolator` only works with real values for `y`. "
+                             "If you are trying to use the real components of the passed array, "
+                             "use `np.real` on the array before passing to `Akima1DInterpolator`.")
+        if extrapolate is None:
+            extrapolate = False
+        dx = dx.reshape((-1,) + (1,) * (y.ndim-1))
+        if len(x) == 2:
+            t = np.zeros_like(y)
+            t[...] = np.diff(y, axis=0) / dx
+        else:
+            m = np.empty((len(x)+3,) + y.shape[1:])
+            m[2:-2] = np.diff(y, axis=0) / dx
+            m[1] = 2. * m[2] - m[3]
+            m[0] = 2. * m[1] - m[2]
+            m[-2] = 2. * m[-3] - m[-4]
+            m[-1] = 2. * m[-2] - m[-3]
+            t = .5 * (m[3:] + m[:-3])
+            dm = np.abs(np.diff(m, axis=0))
+            if method == "makima":
+                dm = dm + .5 * np.abs(m[1:] + m[:-1])
+            f1, f2 = dm[2:], dm[:-2]
+            f12 = f1 + f2
+            if f12.size:
+                mask = f12 > 1.e-9 * np.max(f12)
+                a, b = m[1:-2][mask], m[2:-1][mask]
+                t[mask] = a + (f2[mask] / f12[mask]) * (b - a)
+        super().__init__(x, y, t, axis=0, extrapolate=extrapolate)
+        self.axis = axis
+
+    @classmethod
+    def from_spline(cls, tck, extrapolate=None):
+        raise NotImplementedError("This method does not make sense for an Akima interpolator.")
+
+    @classmethod
+    def from_bernstein_basis(cls, bp, extrapolate=None):
+        raise NotImplementedError("This method does not make sense for an Akima interpolator.")
 
 
 class PchipInterpolator(CubicHermiteSpline):

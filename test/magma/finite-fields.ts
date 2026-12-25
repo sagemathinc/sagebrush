@@ -37,11 +37,14 @@ true
 `);
 });
 
-test("Optimize preserves an explicit base and RSpace accepts it (arithmetic checked with Sage 10.10)", () => {
+test("Optimize over a Conway field, RSpace over an explicit field (Magma 2.18-5); over an explicit field it is refused", () => {
   assert.equal(run(`P<x> := PolynomialRing(GF(3)); F<w> := ext<GF(3) | x^2 + 1>;
-E := ext<F | 2 : Optimize := false>; V := RSpace(F, 2);
-print w^2, #E, Degree(E,F), Dimension(V), #V, V.1[1];
+E := ext<GF(9) | 2 : Optimize := false>; V := RSpace(F, 2);
+print w^2, #E, Degree(E,GF(9)), Dimension(V), #V, (V.1)[1];
 `), "2 81 2 2 81 1\n");
+  // (Magma makes a field here that doesn't know F: its Degree(E, F) is an error)
+  assert.match(run(`P<x> := PolynomialRing(GF(3)); F<w> := ext<GF(3) | x^2 + 1>; E := ext<F | 2 : Optimize := false>;`).replace(/\s+/g, " "),
+    /Optimize is not supported yet/);
 });
 
 test("subfields and relative degrees follow the chosen tower (Magma 2.18-5)", () => {
@@ -83,17 +86,17 @@ true
 });
 
 const towerFields = `P<x> := PolynomialRing(GF(3)); F<w> := ext<GF(3) | x^2 + 1>; K<z> := GF(9);
-E<a> := ext<F | 2>;
+E := ext<F | 2>; u := E!w;
 `;
 
 test("tower elements use the chosen base in one session (Magma 2.18-5)", () => {
   assert.equal(run(towerFields + `IsSubfield(K, E);
 z in E;
 E!z;
-a + z;
+u + z;
 w in E;
-E!w;
-a + w;
+u^2;
+u + w eq 2*w;
 `), `false
 
 >> z in E;
@@ -107,20 +110,20 @@ Runtime error in '!': No embedding known into LHS field
 LHS: FldFin
 RHS: FldFinElt
 
->> a + z;
+>> u + z;
      ^
 Runtime error in '+': Arguments are not compatible
 Argument types given: FldFinElt, FldFinElt
 
 true
-w
-a + w
+2
+true
 `);
 });
 
 test("tower compatibility is symmetric and checked before promotion or sequence construction", () => {
   const ops = ["+", "-", "*", "/", "eq", "ne"];
-  for (const [field, gen, other] of [["E", "a", "z"], ["E2", "b", "w"]]) {
+  for (const [field, gen, other] of [["E", "u", "z"], ["E2", "b", "w"]]) {
     const out = run(towerFields + `E2<b> := ext<K | 2>;
 ${other} in ${field};
 ${field}!${other};
@@ -137,46 +140,33 @@ ${ops.map(op => `${gen} ${op} ${other}; ${other} ${op} ${gen};`).join("\n")}
 });
 
 test("the explicit root embeds consistently through successive tower steps", () => {
-  assert.equal(run(towerFields + `T<t> := ext<E | 2>; u := E!w;
-<Parent(u) eq E, u^2 eq 2, F!u eq w, a in F, (a+w)-a eq w>;
-<T!u eq T!w, T!a + w eq T!(a+w), Universe([a,w]) eq E, [E|w] eq [u]>;
+  assert.equal(run(towerFields + `T := ext<E | 2>;
+<Parent(u) eq E, u^2 eq 2, F!u eq w, u in F, (u+w)-u eq w>;
+<T!u eq T!w, T!u + w eq T!(u+w), Universe([u,w]) eq E, [E|w] eq [u]>;
 E2<b> := ext<K | 2>; <z in E2, E2!z eq z, (b+z)-b eq z>;
-`), "<true, true, true, false, true>\n<true, true, true, true>\n<true, true, true>\n");
+`), "<true, true, true, true, true>\n<true, true, true, true>\n<true, true, true>\n");
 });
 
 test("tower images and relative invariants in one session (Magma 2.18-5)", () => {
-  assert.equal(run(`P<x> := PolynomialRing(GF(2)); F<w> := ext<GF(2) | x^2+x+1>; E<a> := ext<F | 2>; u := E!w;
-u; Norm(u, F); Trace(u, F); MinimalPolynomial(u, F); Evaluate(MinimalPolynomial(u, F), w);
-Norm(a, F); Trace(a, F); MinimalPolynomial(a, F);
+  assert.equal(run(`P<x> := PolynomialRing(GF(2)); F<w> := ext<GF(2) | x^2+x+1>; E := ext<F | 2>; u := E!w;
+Norm(u, F); Trace(u, F); MinimalPolynomial(u, F); Evaluate(MinimalPolynomial(u, F), w);
 Norm(u); Trace(u);
-P3<y> := PolynomialRing(GF(3)); G<v> := ext<GF(3) | y^2+2*y+2>; E3<b> := ext<G | 2>; t := E3!v;
+P3<y> := PolynomialRing(GF(3)); G<v> := ext<GF(3) | y^2+2*y+2>; E3 := ext<G | 2>; t := E3!v;
 Norm(t, G); Trace(t, G); MinimalPolynomial(t, G);
-Norm(b, G); Trace(b, G); MinimalPolynomial(b, G);
-H<s> := ext<GF(3) | y^2+1>; E4<c> := ext<H | 3>; r := E4!s;
-Norm(r, H); Trace(r, H); MinimalPolynomial(r, H); Norm(c, H); Trace(c, H);
-MinimalPolynomial(c, H);
-`), `a^5
-w^2
+H<s> := ext<GF(3) | y^2+1>; E4 := ext<H | 3>; r := E4!s;
+Norm(r, H); Trace(r, H); MinimalPolynomial(r, H);
+`), `w^2
 0
 $.1 + w
 0
-w
-1
-$.1^2 + $.1 + w
 w^2
 0
 v^2
 v^5
 $.1 + v^5
-v
-0
-$.1^2 + v
 2*s
 0
 $.1 + 2*s
-s + 1
-0
-$.1^3 + $.1 + 2*s + 2
 `);
 });
 
@@ -184,18 +174,14 @@ test("every element of an explicit quadratic base has the same image for arithme
   // Enumerate in the polynomial basis, including zero and nonprimitive roots.
   assert.equal(run(`procedure CheckTower(F, w, p)
     for d in [2,3] do
-        E<a> := ext<F | d>;
+        E := ext<F | d>;
         for x in [F!i + j*w : i,j in [0..p-1]] do
             u := E!x;
             assert x in E and u in F and F!u eq x;
-            assert a+x eq a+u and x*a eq u*a;
+            assert u+x eq 2*u and x*u eq u*x;
             assert Evaluate(MinimalPolynomial(u,F),x) eq 0;
             assert Norm(u,F) eq x^d and Trace(u,F) eq d*x;
         end for;
-        assert Evaluate(MinimalPolynomial(a,F),a) eq 0;
-        assert Generator(E) eq a and DefiningPolynomial(E,F) eq MinimalPolynomial(a,F);
-        assert E!Eltseq(a) eq a;
-        assert Norm(a) eq Norm(a,F) and Trace(a) eq Trace(a,F);
         print p, d, #F;
     end for;
 end procedure;
@@ -215,10 +201,18 @@ P5<z> := PolynomialRing(GF(5)); B<h> := ext<GF(5) | z^2+2>; CheckTower(B,h,5);
 });
 
 test("relative invariants reject a different presentation, even for an embedded scalar", () => {
-  const out = run(towerFields + `Norm(a,K); Trace(E!1,K); MinimalPolynomial(a,K);
+  const out = run(towerFields + `Norm(u,K); Trace(E!1,K); MinimalPolynomial(u,K);
 `).replace(/\s+/g, " ");
   assert.deepEqual([...out.matchAll(/Runtime error in '([^']+)': Argument 2 is not a subfield of the parent of argument 1/g)]
     .map(m => m[1]), ["Norm", "Trace", "MinimalPolynomial"], out);
+});
+
+test("the generator Magma chooses over a field given by a polynomial is refused, and so is what shows it", () => {
+  // Magma 2.18-5 has MinimalPolynomial(E.1, F) = $.1^2 + w + 2 here, and $.1^3 + $.1 + w + 2 for ext<F | 3>: no rule it documents
+  const shows = ["E.1;", "Generator(E);", "PrimitiveElement(E);", "E<a> := ext<F | 2>;", "DefiningPolynomial(E);", "u;", "[u];", "Eltseq(u);", "E![1,1,0,0];", "{x : x in E};",
+    "T := ext<E | 2>; T.1;", "T!w;", "ext<E | 1>.1;"];
+  const out = run(towerFields + shows.join("\n")).replace(/\s+/g, " ");
+  assert.equal(out.match(/the choice of generator for this field is not supported yet/g)?.length, shows.length, out);
 });
 
 test("nested extensions keep their ancestors through identity extensions and element parents", () => {
@@ -226,12 +220,28 @@ test("nested extensions keep their ancestors through identity extensions and ele
 E := ext<F | 2>; T := ext<E | 2>; H := ext<F | 1>;
 <IsSubfield(F,T), Degree(T,H), Degree(T,E), Degree(T,T), IsSubfield(K,T)>;
 <IsSubfield(GF(81),T), IsSubfield(E,GF(3,8)), IsSubfield(F,GF(81)), IsSubfield(GF(2),T)>;
-<Degree(Parent(E.1),F), IsSubfield(K,Parent(E.1)), IsSubfield(GF(3,2),GF(81)), Degree(GF(3,4),K)>;
+<Degree(Parent(E!w),F), IsSubfield(K,Parent(E!w)), IsSubfield(GF(3,2),GF(81)), Degree(GF(3,4),K)>;
 `), "<true, 4, 2, 1, false>\n<false, false, false, false>\n<2, false, true, 2>\n");
 });
 
-test("explicit roots retain their coordinates and minimal polynomial (arithmetic checked with Sage 10.10)", () => {
-  assert.equal(run(`P<x> := PolynomialRing(GF(3)); F<w> := ext<GF(3) | 2*x^2+2>;
+test("an explicit root prints by powers where it is primitive, in fields of at most 2^20 elements (Magma 2.18-5)", () => {
+  assert.equal(run(`Q<y> := PolynomialRing(GF(2)); H<h> := ext<GF(2) | y^3+y^2+1>; h^3; h+1; h^7;
+H<h> := ext<GF(2) | y^4+y^3+y^2+y+1>; h^4; h+1; (h+1)^2;
+P<x> := PolynomialRing(GF(3)); L<u> := ext<GF(3)|x^2+x+2>; u+1; u^4; 2*u; [u, 1, 2];
+E := ext<L|2>; Degree(E,L); u+1;
+f := y^21+y^2+1; H<h> := ext<GF(2) | f>; h^21; h+1;
+P<x> := PolynomialRing(GF(1009)); L<u> := ext<GF(1009)|x^2+x+11>; u+1; L<u> := ext<GF(1009)|x^2-11>; u+1;
+`), "h^3\nh^5\n1\nh^3 + h^2 + h + 1\nh + 1\nh^2 + 1\nu^7\n2\nu^5\n[ u, 1, 2 ]\n2\nu^7\nh^2 + 1\nh + 1\nu^510049\nu + 1\n");
+});
+
+test("ext< GF(p) | f > refuses what Magma 2.18-5 refuses, in its words", () => {
+  const out = run(`P<x> := PolynomialRing(GF(3)); F := ext<GF(3) | 2*x^2+2>; F := ext<GF(3) | x^2-1>; F := ext<GF(5) | x^2+1>;`);
+  assert.deepEqual(out.match(/Runtime error.*/g), ["Runtime error in ext< ... >: Argument 1 is not monic",
+    "Runtime error in ext< ... >: Argument is not irreducible", "Runtime error in ext< ... >: Argument is not a polynomial over LHS"]);
+});
+
+test("explicit roots, their minimal polynomials and spaces in one session (Magma 2.18-5)", () => {
+  assert.equal(run(`P<x> := PolynomialRing(GF(3)); F<w> := ext<GF(3) | x^2+1>;
 K<z> := GF(9); w; z; w+1; Order(w); DefiningPolynomial(F); MinimalPolynomial(w);
 E := ext<F | 2>; Degree(E,F); Degree(E,E); Degree(E);
 V := VectorSpace(GF(5),2); V; #V; Dimension(V); V eq KSpace(GF(5),2);
@@ -240,7 +250,7 @@ Q<y> := PolynomialRing(GF(2)); H<h> := ext<GF(2) | y^3+y+1>;
 #H; h^3; MinimalPolynomial(h); Order(h);
 `), "w\nz\nw + 1\n4\nx^2 + 1\nx^2 + 1\n2\n1\n4\n" +
     "Full Vector space of degree 2 over GF(5)\n25\n2\ntrue\n" +
-    "Full KMatrixSpace of 2 by 2 matrices over GF(3^2)\n4\ntrue\n8\nh + 1\ny^3 + y + 1\n7\n");
+    "Full KMatrixSpace of 2 by 2 matrices over GF(3^2)\n4\ntrue\n8\nh^3\ny^3 + y + 1\n7\n");
 });
 
 test("explicit fields refuse ambiguous generators, incompatible fields and excessive shapes in words", () => {
@@ -256,8 +266,8 @@ KMatrixSpace(F,10^9,0);
 KMatrixSpace(F,10^6,10^6);
 w^2;
 `).replace(/\s+/g, " ");
-  assert.match(out, /by a reducible polynomial is not supported yet/);
-  assert.match(out, /by this polynomial is not supported yet/);
+  assert.match(out, /ext< ... >: Argument is not irreducible/);
+  assert.match(out, /ext< ... >: Argument is not a polynomial over LHS/);
   for (const name of ["PrimitiveElement", "Index"]) {
     assert.ok(out.includes(`Runtime error in '${name}': the choice of generator for this field is not supported yet`), out);
   }
@@ -304,7 +314,7 @@ H,h := ext<F|1>; <H eq F,h(w) eq w,Parent(h(w)) eq F>;
 M := KMatrixSpace(F,2,2); A := Matrix(F,2,2,[1,0,0,1]);
 <Type(M),Type(Parent(A)),Parent(A) eq M>;
 W := KSpace(GF(2),0); <Dimension(W),#W,Zero(W),Basis(W),W![] eq Zero(W)>;
-e(w);
+e(w)^2;
 e(F!1);
 A in M;
 M!A;
@@ -335,7 +345,7 @@ Runtime error in 'eq': Bad argument types
 Argument types given: AlgMat[FldFin], ModMatFld
 
 <0, 1, Matrix with 1 row and 0 columns, [], true>
-w
+2
 1
 true
 
@@ -601,13 +611,30 @@ test("rectangular matrix coercion charges every descent once, even overwritten t
   const check = (work: number) => {
     writeFileSync(file, JSON.stringify({ "ff.work": work }));
     return run(`F<a>:=GF(4); G<b>:=GF(2,10); M:=KMatrixSpace(F,1,2);
-M![[[b^341],[b^682]]];
-M![<1,1,b^341>,<1,1,b^682>];
-M![<1,1,b^341>,<1,2,b^682>];
+Matrix(F,1,2,[<1,1,b^341>,<1,1,b^682>]);
+Matrix(F,1,2,[<1,1,b^341>,<1,2,b^682>]);
+M![[b^341,b^682]];
 M![b^341,b^682];
 `, "--limits", file);
   };
   const out = check(192191).replace(/\s+/g, " ");
   assert.equal(out.match(/coercion of elements of GF\(2\^10\) and GF\(2\^2\).*?bounded amount of work/g)?.length, 4, out);
-  assert.equal(check(192192), "[  a a^2]\n[a^2   0]\n[  a a^2]\n[  a a^2]\n");
+  assert.equal(check(192192), "[a^2   0]\n[  a a^2]\n[  a a^2]\n[  a a^2]\n");
+});
+
+test("a sequence goes into a KMatrixSpace by Magma's rules: entries or rows, never triples (Magma 2.18-5)", () => {
+  const out = run(`F<a>:=GF(4); M:=KMatrixSpace(F,1,2); L:=KMatrixSpace(F,3,1); N:=KMatrixSpace(F,2,3); K:=KMatrixSpace(GF(7),1,2);
+M![[1,0],[0,1]]; KMatrixSpace(F,2,1)![[1],[0,1]]; M![[a],[a^2]]; M![[a,a^2]]; M![[[a],[a^2]]]; L![[1],[a],[0]]; K![1/2,3]; K![VectorSpace(GF(7),2)![1,2]]; K![1..2]; N![[1..3],[1..3]];
+(KMatrixSpace(GF(16),1,2)![[a],[1]])[1][1]^3;
+M![<1,1,a>]; M![<1,1,a>,<1,2,a>]; N![]; N![1..5]; N![[1,0,1]]; N![[1,0,1],[a,a]]; N![[1],[0],[1],[a],[a],[1]];
+M![[a,a^2],[a,a^2]]; L![[1,a],[0,0],[0,0]]; K![1/2,1/7]; K![[1/2,1/7]]; K![["a","b"]]; K![true,false]; M![[GF(2,10).1,1]]; M![[[GF(2,10).1],[1]]];
+`).replace(/\s+/g, " ");
+  const short = (n: number, k: number) => `Runtime error in '!': Sequence argument length (${n}) should be ${k} to be coerced into a matrix or vector`;
+  const entry = (i: number) => `Runtime error in '!': Cannot coerce sequence element ${i} into the coefficient ring`;
+  const inRow = (j: number) => `Runtime error in '!': Cannot coerce element ${j} of sequence 1 into the coefficient ring`;
+  assert.ok(out.startsWith("[ 1 a] [ 1] [ a] [ a a^2] [ a a^2] [ a a^2] [ 1] [ a] [ 0] [4 3] [1 2] [1 2] [ 1 0 1] [ 1 0 1] 1 "), out);
+  assert.deepEqual(out.match(/Runtime error in '!': .*?(?:matrix or vector|coefficient ring|this matrix)/g), [
+    short(1, 2), entry(1), short(0, 6), short(5, 6), short(1, 2),
+    "Runtime error in '!': All sequences in sequence must have 3 elements for coercion into this matrix",
+    entry(1), entry(1), entry(2), inRow(2), inRow(1), entry(1), inRow(1), inRow(1)]);
 });

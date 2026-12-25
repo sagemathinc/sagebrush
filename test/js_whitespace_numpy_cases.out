@@ -1,0 +1,556 @@
+loadtxt -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0009 000B 000C 001C 001D 001E 001F 0020 0085 00A0 1680 2003 2028 2029 202F 205F 3000
+loadtxt -> "ValueError could not convert string '1@2' to float64 at row 0, column 1." : 200B FEFF
+loadtxt around -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0009 000B 000C 001C 001D 001E 001F 0020 0085 00A0 1680 2003 2028 2029 202F 205F 3000
+loadtxt around -> "ValueError could not convert string '@1' to float64 at row 0, column 1." : 200B FEFF
+loadtxt delimiter -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0009 000B 000C 001C 001D 001E 001F 0020 0085 00A0 1680 2003 2028 2029 202F 205F 3000
+loadtxt delimiter -> "ValueError could not convert string '1@' to float64 at row 0, column 1." : 200B FEFF
+loadtxt int -> 'int64 [[1, 2], [3, 4]]' : 0009 000B 000C 001C 001D 001E 001F 0020 0085 00A0 1680 2003 2028 2029 202F 205F 3000
+loadtxt int -> "ValueError could not convert string '1@' to int64 at row 0, column 1." : 200B FEFF
+loadtxt complex -> 'complex128 [[(1+0j), (2+0j)], [(3+0j), (4+0j)]]' : 0009 000B 000C 001C 001D 001E 001F 0020 0085 00A0 1680 2003 2028 2029 202F 205F 3000
+loadtxt complex -> "ValueError could not convert string '1@' to complex128 at row 0, column 1." : 200B FEFF
+loadtxt blank -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0009 000B 000C 001C 001D 001E 001F 0020 0085 00A0 1680 2003 2028 2029 202F 205F 3000
+loadtxt blank -> 'ValueError the number of columns changed from 2 to 1 at row 2; use `usecols` to select a subset and avoid this error' : 200B FEFF
+loadtxt blank, delimiter -> 'ValueError the number of columns changed from 2 to 1 at row 2; use `usecols` to select a subset and avoid this error' : 0009 000B 000C 001C 001D 001E 001F 0020 0085 00A0 1680 2003 200B 2028 2029 202F 205F 3000 FEFF
+genfromtxt -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0009 000B 000C 001C 001D 001E 001F 0020 0085 00A0 1680 2003 2028 2029 202F 205F 3000
+genfromtxt -> 'ValueError Some errors were detected !\n    Line #2 (got 2 columns instead of 1)' : 200B FEFF
+genfromtxt list -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0009 000B 000C 001C 001D 001E 001F 0020 0085 00A0 1680 2003 2028 2029 202F 205F 3000
+genfromtxt list -> 'ValueError Some errors were detected !\n    Line #2 (got 2 columns instead of 1)' : 200B FEFF
+genfromtxt delimiter -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0009 000B 000C 0020 0085 00A0 1680 2003 2028 2029 202F 205F 3000
+genfromtxt delimiter -> 'float64 [[nan, nan], [3.0, 4.0]]' : 001C 001D 001E 001F 200B FEFF
+genfromtxt int -> 'int64 [[1, 2], [3, 4]]' : 0009 000B 000C 0020 0085 00A0 1680 2003 2028 2029 202F 205F 3000
+genfromtxt int -> 'int64 [[-1, -1], [3, 4]]' : 001C 001D 001E 001F 200B FEFF
+genfromtxt autostrip -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0009 000B 000C 001C 001D 001E 001F 0020 0085 00A0 1680 2003 2028 2029 202F 205F 3000
+genfromtxt autostrip -> 'float64 [[nan, nan], [3.0, 4.0]]' : 200B FEFF
+genfromtxt blank -> 'ValueError Some errors were detected !\n    Line #2 (got 1 columns instead of 2)' : 0009 000B 000C 001C 001D 001E 001F 0085 00A0 1680 2003 200B 2028 2029 202F 205F 3000 FEFF
+genfromtxt blank -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+genfromtxt missing -> 'float64 [[1.0, nan], [3.0, 4.0]]' : 0009 000B 000C 001C 001D 001E 001F 0020 0085 00A0 1680 2003 2028 2029 202F 205F 3000
+genfromtxt missing -> "ValueError Cannot convert string '@x'" : 200B FEFF
+loadtxt '1,2\r\n3,4\r\n' {'delimiter': ','} -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+loadtxt '1,2\n\n3,4\n\n' {'delimiter': ','} -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+loadtxt '1 2\r3 4\r' {} -> 'ValueError Found an unquoted embedded newline within a single line of input.  This is currently not supported.' : 0020
+loadtxt '1,2\n  # c\n' {'delimiter': ','} -> 'ValueError the number of columns changed from 2 to 1 at row 2; use `usecols` to select a subset and avoid this error' : 0020
+loadtxt '1,2 # c\n# d\n3,4\n' {'delimiter': ','} -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+loadtxt '  # c\n3 4\n' {} -> 'float64 [3.0, 4.0]' : 0020
+loadtxt '1 2 \n' {'delimiter': ' '} -> "ValueError could not convert string '' to float64 at row 0, column 3." : 0020
+loadtxt '1\t2\t\n' {'delimiter': '\t'} -> "ValueError could not convert string '' to float64 at row 0, column 3." : 0020
+loadtxt '1_0 2\n' {} -> "ValueError could not convert string '1_0' to float64 at row 0, column 1." : 0020
+loadtxt '\u0661 2\n' {} -> "ValueError could not convert string '\u0661' to float64 at row 0, column 1." : 0020
+loadtxt '1.5 2\n' {'dtype': <class 'int'>} -> "ValueError could not convert string '1.5' to int64 at row 0, column 1." : 0020
+loadtxt '+1 -2\n' {'dtype': <class 'int'>} -> 'int64 [1, -2]' : 0020
+loadtxt '1 2\n3\n' {} -> 'ValueError the number of columns changed from 2 to 1 at row 2; use `usecols` to select a subset and avoid this error' : 0020
+loadtxt 'nan -inf\n1e3 .5\n' {} -> 'float64 [[nan, -inf], [1000.0, 0.5]]' : 0020
+loadtxt '1 2 x\n3 4 y\n' {'usecols': (0, 1)} -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+genfromtxt '1,2\r\n\r\n3,4\r\n' {'delimiter': ','} -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+genfromtxt '1,2\r3,4\r' {'delimiter': ','} -> 'float64 [1.0, nan, 4.0]' : 0020
+genfromtxt '1 2\r3 4\r' {} -> 'float64 [1.0, 2.0, 3.0, 4.0]' : 0020
+genfromtxt '12\r\n34\r\n' {'delimiter': 1} -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+genfromtxt '12\n  \n34\n' {'delimiter': 1} -> 'float64 [[1.0, 2.0], [nan, nan], [3.0, 4.0]]' : 0020
+genfromtxt '12\n\n34\n' {'delimiter': [1, 1]} -> 'float64 [[1.0, 2.0], [nan, nan], [3.0, 4.0]]' : 0020
+genfromtxt '\t\n1\t2\n' {'delimiter': '\t'} -> 'float64 [[nan, nan], [1.0, 2.0]]' : 0020
+genfromtxt ' 1 2\n' {'delimiter': ' '} -> 'float64 [1.0, 2.0]' : 0020
+genfromtxt '1, x\n' {'delimiter': ',', 'loose': False} -> "ValueError Cannot convert string ' x'" : 0020
+genfromtxt '1,  \n3,4\n' {'delimiter': ',', 'dtype': None} -> 'int64 [[1, -1], [3, 4]]' : 0020
+genfromtxt ' True ,False\n' {'delimiter': ',', 'dtype': <class 'bool'>, 'autostrip': True} -> 'bool [True, False]' : 0020
+genfromtxt one item -> 'float64 [1.0, 2.0, 3.0, 4.0]' : 0020
+file b'1,2\r3,4\r' -> '[[[1.0, 2.0], [3.0, 4.0]], [[1.0, 2.0], [3.0, 4.0]]]' : 0020
+file b'1,2\r\n3,4' -> '[[[1.0, 2.0], [3.0, 4.0]], [[1.0, 2.0], [3.0, 4.0]]]' : 0020
+file b'1,2\x0b\n3,4\n' -> '[[[1.0, 2.0], [3.0, 4.0]], [[1.0, 2.0], [3.0, 4.0]]]' : 0020
+file b'1,2\x1c\n3,4\n' -> '[[[1.0, 2.0], [3.0, 4.0]], [[1.0, nan], [3.0, 4.0]]]' : 0020
+loadtxt '1 2\r3 4\r' gz -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+genfromtxt '1 2\r3 4\r' gz -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+loadtxt '1 2\r3 4\r' open -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+genfromtxt '1 2\r3 4\r' open -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+loadtxt '1 2\r3 4\r' open newline='' -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+genfromtxt '1 2\r3 4\r' open newline='' -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+loadtxt '1 2\r3 4\r' open rb -> 'ValueError Found an unquoted embedded newline within a single line of input.  This is currently not supported.' : 0020
+genfromtxt '1 2\r3 4\r' open rb -> 'float64 [1.0, 2.0, 3.0, 4.0]' : 0020
+loadtxt '1 2\r3 4\r' BytesIO -> 'ValueError Found an unquoted embedded newline within a single line of input.  This is currently not supported.' : 0020
+genfromtxt '1 2\r3 4\r' BytesIO -> 'float64 [1.0, 2.0, 3.0, 4.0]' : 0020
+loadtxt '1 2\r3 4\r' StringIO -> 'ValueError Found an unquoted embedded newline within a single line of input.  This is currently not supported.' : 0020
+genfromtxt '1 2\r3 4\r' StringIO -> 'float64 [1.0, 2.0, 3.0, 4.0]' : 0020
+loadtxt '1 2\r3 4\r' StringIO newline='' -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+genfromtxt '1 2\r3 4\r' StringIO newline='' -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+loadtxt '1 2\r\n3 4\r\n' gz -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+genfromtxt '1 2\r\n3 4\r\n' gz -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+loadtxt '1 2\r\n3 4\r\n' open -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+genfromtxt '1 2\r\n3 4\r\n' open -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+loadtxt '1 2\r\n3 4\r\n' open newline='' -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+genfromtxt '1 2\r\n3 4\r\n' open newline='' -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+loadtxt '1 2\r\n3 4\r\n' open rb -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+genfromtxt '1 2\r\n3 4\r\n' open rb -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+loadtxt '1 2\r\n3 4\r\n' BytesIO -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+genfromtxt '1 2\r\n3 4\r\n' BytesIO -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+loadtxt '1 2\r\n3 4\r\n' StringIO -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+genfromtxt '1 2\r\n3 4\r\n' StringIO -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+loadtxt '1 2\r\n3 4\r\n' StringIO newline='' -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+genfromtxt '1 2\r\n3 4\r\n' StringIO newline='' -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+loadtxt '1 2\r\r\n3 4' gz -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+genfromtxt '1 2\r\r\n3 4' gz -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+loadtxt '1 2\r\r\n3 4' open -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+genfromtxt '1 2\r\r\n3 4' open -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+loadtxt '1 2\r\r\n3 4' open newline='' -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+genfromtxt '1 2\r\r\n3 4' open newline='' -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+loadtxt '1 2\r\r\n3 4' open rb -> 'ValueError Found an unquoted embedded newline within a single line of input.  This is currently not supported.' : 0020
+genfromtxt '1 2\r\r\n3 4' open rb -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+loadtxt '1 2\r\r\n3 4' BytesIO -> 'ValueError Found an unquoted embedded newline within a single line of input.  This is currently not supported.' : 0020
+genfromtxt '1 2\r\r\n3 4' BytesIO -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+loadtxt '1 2\r\r\n3 4' StringIO -> 'ValueError Found an unquoted embedded newline within a single line of input.  This is currently not supported.' : 0020
+genfromtxt '1 2\r\r\n3 4' StringIO -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+loadtxt '1 2\r\r\n3 4' StringIO newline='' -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+genfromtxt '1 2\r\r\n3 4' StringIO newline='' -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+loadtxt '1 2\n\n3 4\n' gz -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+genfromtxt '1 2\n\n3 4\n' gz -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+loadtxt '1 2\n\n3 4\n' open -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+genfromtxt '1 2\n\n3 4\n' open -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+loadtxt '1 2\n\n3 4\n' open newline='' -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+genfromtxt '1 2\n\n3 4\n' open newline='' -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+loadtxt '1 2\n\n3 4\n' open rb -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+genfromtxt '1 2\n\n3 4\n' open rb -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+loadtxt '1 2\n\n3 4\n' BytesIO -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+genfromtxt '1 2\n\n3 4\n' BytesIO -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+loadtxt '1 2\n\n3 4\n' StringIO -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+genfromtxt '1 2\n\n3 4\n' StringIO -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+loadtxt '1 2\n\n3 4\n' StringIO newline='' -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+genfromtxt '1 2\n\n3 4\n' StringIO newline='' -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+array2string -> "'[ 0,@ 1,@ 2,@ 3,@ 4,\\n  5,@ 6,@ 7,@ 8,@ 9,\\n 10,@11]'" : 0009 000B 000C 001C 001D 001E 001F 0085 00A0 1680 2003 2028 2029 202F 205F 3000
+array2string -> "'[ 0,  1,  2,  3,  4,\\n  5,  6,  7,  8,  9,\\n 10, 11]'" : 0020
+array2string -> "'[ 0,@ 1,@ 2,@ 3,@\\n  4,@ 5,@ 6,@ 7,@\\n  8,@ 9,@10,@11]'" : 200B FEFF
+array2string rows -> "'[[0,@1],\\n [2,@3]]'" : 0009 000B 000C 001C 001D 001E 001F 0085 00A0 1680 2003 2028 2029 202F 205F 3000
+array2string rows -> "'[[0, 1],\\n [2, 3]]'" : 0020
+array2string rows -> "'[[0,@1],@\\n [2,@3]]'" : 200B FEFF
+genfromtxt '1i' array(nan+0.j)
+loadtxt '1i' ValueError: could not convert string '1i' to complex128 at row 0, column 1.
+genfromtxt '2+3i' array(nan+0.j)
+loadtxt '2+3i' ValueError: could not convert string '2+3i' to complex128 at row 0, column 1.
+genfromtxt '1j' array(0.+1.j)
+loadtxt '1j' array(0.+1.j)
+genfromtxt '2+3j' array(2.+3.j)
+loadtxt '2+3j' array(2.+3.j)
+genfromtxt '(1+2j)' array(1.+2.j)
+loadtxt '(1+2j)' array(1.+2.j)
+genfromtxt '1J' array(0.+1.j)
+loadtxt '1J' ValueError: could not convert string '1J' to complex128 at row 0, column 1.
+genfromtxt 'i' array(nan+0.j)
+loadtxt 'i' ValueError: could not convert string 'i' to complex128 at row 0, column 1.
+genfromtxt 'j' array(0.+1.j)
+loadtxt 'j' ValueError: could not convert string 'j' to complex128 at row 0, column 1.
+genfromtxt '+j' array(0.+1.j)
+loadtxt '+j' ValueError: could not convert string '+j' to complex128 at row 0, column 1.
+genfromtxt 'inf' array(inf+0.j)
+loadtxt 'inf' array(inf+0.j)
+genfromtxt 'infj' array(0.+infj)
+loadtxt 'infj' array(0.+infj)
+genfromtxt 'nan' array(nan+0.j)
+loadtxt 'nan' array(nan+0.j)
+genfromtxt '1+infj' array(1.+infj)
+loadtxt '1+infj' array(1.+infj)
+genfromtxt '1+J' array(1.+1.j)
+loadtxt '1+J' ValueError: could not convert string '1+J' to complex128 at row 0, column 1.
+delimiter 'ab' TypeError: Text reading control character must be a single unicode character or None; but got: 'ab'
+delimiter ', ' TypeError: Text reading control character must be a single unicode character or None; but got: ', '
+delimiter '' TypeError: Text reading control character must be a single unicode character or None; but got: ''
+delimiter '\n' TypeError: control character 'delimiter' cannot be a newline (`\r` or `\n`).
+delimiter '\r' TypeError: control character 'delimiter' cannot be a newline (`\r` or `\n`).
+delimiter b',' [[1.0, 2.0], [3.0, 4.0]]
+delimiter ',' [[1.0, 2.0], [3.0, 4.0]]
+delimiter 5 TypeError: Text reading control character must be a single unicode character or None; but got: 5
+delimiter (3,) TypeError: Text reading control character must be a single unicode character or None; but got: (3,)
+loadtxt complex '1+-2j' array(1.-2.j)
+loadtxt complex '1++2j' array(1.+2.j)
+loadtxt complex '1--2j' ValueError: could not convert string '1--2j' to complex128 at row 0, column 1.
+loadtxt complex '1-+2j' ValueError: could not convert string '1-+2j' to complex128 at row 0, column 1.
+loadtxt complex '(\x0bj)' ValueError: could not convert string '(\x0bj)' to complex128 at row 0, column 1.
+loadtxt complex '(\x0cj)' ValueError: could not convert string '(\x0cj)' to complex128 at row 0, column 1.
+loadtxt complex '( 1j )' array(0.+1.j)
+loadtxt complex '(1)' array(1.+0.j)
+loadtxt complex ' (1+2j) ' array(1.+2.j)
+loadtxt complex '( 1+2j' ValueError: could not convert string '( 1+2j' to complex128 at row 0, column 1.
+loadtxt complex '1+2j)' ValueError: could not convert string '1+2j)' to complex128 at row 0, column 1.
+loadtxt complex '()' ValueError: could not convert string '()' to complex128 at row 0, column 1.
+loadtxt complex '(' ValueError: could not convert string '(' to complex128 at row 0, column 1.
+loadtxt complex '1 +2j' ValueError: could not convert string '1 +2j' to complex128 at row 0, column 1.
+loadtxt complex '1+ 2j' ValueError: could not convert string '1+ 2j' to complex128 at row 0, column 1.
+loadtxt complex '1+2' ValueError: could not convert string '1+2' to complex128 at row 0, column 1.
+loadtxt complex '1e2j' array(0.+100.j)
+loadtxt complex '1e' ValueError: could not convert string '1e' to complex128 at row 0, column 1.
+loadtxt complex '.5-.5j' array(0.5-0.5j)
+loadtxt complex '.j' ValueError: could not convert string '.j' to complex128 at row 0, column 1.
+loadtxt complex 'inf+nanj' array(inf+nanj)
+loadtxt complex '-Infinityj' array(0.-infj)
+loadtxt complex 'infinit' ValueError: could not convert string 'infinit' to complex128 at row 0, column 1.
+loadtxt complex '1_0j' ValueError: could not convert string '1_0j' to complex128 at row 0, column 1.
+loadtxt complex '\u0661j' ValueError: could not convert string '١j' to complex128 at row 0, column 1.
+loadtxt complex '1.j' array(0.+1.j)
+loadtxt complex '((1))' ValueError: could not convert string '((1))' to complex128 at row 0, column 1.
+loadtxt complex '-1j' array(0.-1.j)
+loadtxt complex '1j2' ValueError: could not convert string '1j2' to complex128 at row 0, column 1.
+loadtxt '1 2\r3 4\r' unseekable [[1.0, 2.0], [3.0, 4.0]]
+genfromtxt '1 2\r3 4\r' unseekable [[1.0, 2.0], [3.0, 4.0]]
+loadtxt '1 2\r3 4\r' upper ValueError
+genfromtxt '1 2\r3 4\r' upper [1.0, 2.0, 3.0, 4.0]
+loadtxt '1 2\r3 4\r' open None [[1.0, 2.0], [3.0, 4.0]]
+genfromtxt '1 2\r3 4\r' open None [[1.0, 2.0], [3.0, 4.0]]
+loadtxt '1 2\r3 4\r' open '' [[1.0, 2.0], [3.0, 4.0]]
+genfromtxt '1 2\r3 4\r' open '' [[1.0, 2.0], [3.0, 4.0]]
+loadtxt '1 2\r3 4\r' open '\n' ValueError
+genfromtxt '1 2\r3 4\r' open '\n' [1.0, 2.0, 3.0, 4.0]
+loadtxt '1 2\r3 4\r' open '\r' [[1.0, 2.0], [3.0, 4.0]]
+genfromtxt '1 2\r3 4\r' open '\r' [[1.0, 2.0], [3.0, 4.0]]
+loadtxt '1 2\r3 4\r' open '\r\n' ValueError
+genfromtxt '1 2\r3 4\r' open '\r\n' [1.0, 2.0, 3.0, 4.0]
+loadtxt '1 2\r3 4\r' StringIO None [[1.0, 2.0], [3.0, 4.0]]
+genfromtxt '1 2\r3 4\r' StringIO None [[1.0, 2.0], [3.0, 4.0]]
+loadtxt '1 2\r3 4\r' StringIO '' [[1.0, 2.0], [3.0, 4.0]]
+genfromtxt '1 2\r3 4\r' StringIO '' [[1.0, 2.0], [3.0, 4.0]]
+loadtxt '1 2\r3 4\r' StringIO '\n' ValueError
+genfromtxt '1 2\r3 4\r' StringIO '\n' [1.0, 2.0, 3.0, 4.0]
+loadtxt '1 2\r3 4\r' StringIO '\r' [[1.0, 2.0], [3.0, 4.0]]
+genfromtxt '1 2\r3 4\r' StringIO '\r' [[1.0, 2.0], [3.0, 4.0]]
+loadtxt '1 2\r3 4\r' StringIO '\r\n' ValueError
+genfromtxt '1 2\r3 4\r' StringIO '\r\n' [1.0, 2.0, 3.0, 4.0]
+loadtxt '1 2\r3 4\r' begun file [3.0, 4.0]
+genfromtxt '1 2\r3 4\r' begun file [3.0, 4.0]
+loadtxt '1 2\r3 4\r' begun StringIO []
+genfromtxt '1 2\r3 4\r' begun StringIO []
+loadtxt '1 2\r3 4\r' begun rb []
+genfromtxt '1 2\r3 4\r' begun rb []
+loadtxt '1 2\n3 4\n' unseekable [[1.0, 2.0], [3.0, 4.0]]
+genfromtxt '1 2\n3 4\n' unseekable [[1.0, 2.0], [3.0, 4.0]]
+loadtxt '1 2\n3 4\n' upper [[1.0, 2.0], [3.0, 4.0]]
+genfromtxt '1 2\n3 4\n' upper [[1.0, 2.0], [3.0, 4.0]]
+loadtxt '1 2\n3 4\n' open None [[1.0, 2.0], [3.0, 4.0]]
+genfromtxt '1 2\n3 4\n' open None [[1.0, 2.0], [3.0, 4.0]]
+loadtxt '1 2\n3 4\n' open '' [[1.0, 2.0], [3.0, 4.0]]
+genfromtxt '1 2\n3 4\n' open '' [[1.0, 2.0], [3.0, 4.0]]
+loadtxt '1 2\n3 4\n' open '\n' [[1.0, 2.0], [3.0, 4.0]]
+genfromtxt '1 2\n3 4\n' open '\n' [[1.0, 2.0], [3.0, 4.0]]
+loadtxt '1 2\n3 4\n' open '\r' ValueError
+genfromtxt '1 2\n3 4\n' open '\r' [1.0, 2.0, 3.0, 4.0]
+loadtxt '1 2\n3 4\n' open '\r\n' ValueError
+genfromtxt '1 2\n3 4\n' open '\r\n' [1.0, 2.0, 3.0, 4.0]
+loadtxt '1 2\n3 4\n' StringIO None [[1.0, 2.0], [3.0, 4.0]]
+genfromtxt '1 2\n3 4\n' StringIO None [[1.0, 2.0], [3.0, 4.0]]
+loadtxt '1 2\n3 4\n' StringIO '' [[1.0, 2.0], [3.0, 4.0]]
+genfromtxt '1 2\n3 4\n' StringIO '' [[1.0, 2.0], [3.0, 4.0]]
+loadtxt '1 2\n3 4\n' StringIO '\n' [[1.0, 2.0], [3.0, 4.0]]
+genfromtxt '1 2\n3 4\n' StringIO '\n' [[1.0, 2.0], [3.0, 4.0]]
+loadtxt '1 2\n3 4\n' StringIO '\r' [[1.0, 2.0], [3.0, 4.0]]
+genfromtxt '1 2\n3 4\n' StringIO '\r' [[1.0, 2.0], [3.0, 4.0]]
+loadtxt '1 2\n3 4\n' StringIO '\r\n' [[1.0, 2.0], [3.0, 4.0]]
+genfromtxt '1 2\n3 4\n' StringIO '\r\n' [[1.0, 2.0], [3.0, 4.0]]
+loadtxt '1 2\n3 4\n' begun file [3.0, 4.0]
+genfromtxt '1 2\n3 4\n' begun file [3.0, 4.0]
+loadtxt '1 2\n3 4\n' begun StringIO [3.0, 4.0]
+genfromtxt '1 2\n3 4\n' begun StringIO [3.0, 4.0]
+loadtxt '1 2\n3 4\n' begun rb [3.0, 4.0]
+genfromtxt '1 2\n3 4\n' begun rb [3.0, 4.0]
+loadtxt '1 2\r\n3 4\r\n' unseekable [[1.0, 2.0], [3.0, 4.0]]
+genfromtxt '1 2\r\n3 4\r\n' unseekable [[1.0, 2.0], [3.0, 4.0]]
+loadtxt '1 2\r\n3 4\r\n' upper [[1.0, 2.0], [3.0, 4.0]]
+genfromtxt '1 2\r\n3 4\r\n' upper [[1.0, 2.0], [3.0, 4.0]]
+loadtxt '1 2\r\n3 4\r\n' open None [[1.0, 2.0], [3.0, 4.0]]
+genfromtxt '1 2\r\n3 4\r\n' open None [[1.0, 2.0], [3.0, 4.0]]
+loadtxt '1 2\r\n3 4\r\n' open '' [[1.0, 2.0], [3.0, 4.0]]
+genfromtxt '1 2\r\n3 4\r\n' open '' [[1.0, 2.0], [3.0, 4.0]]
+loadtxt '1 2\r\n3 4\r\n' open '\n' [[1.0, 2.0], [3.0, 4.0]]
+genfromtxt '1 2\r\n3 4\r\n' open '\n' [[1.0, 2.0], [3.0, 4.0]]
+loadtxt '1 2\r\n3 4\r\n' open '\r' ValueError
+genfromtxt '1 2\r\n3 4\r\n' open '\r' [[1.0, 2.0], [3.0, 4.0]]
+loadtxt '1 2\r\n3 4\r\n' open '\r\n' [[1.0, 2.0], [3.0, 4.0]]
+genfromtxt '1 2\r\n3 4\r\n' open '\r\n' [[1.0, 2.0], [3.0, 4.0]]
+loadtxt '1 2\r\n3 4\r\n' StringIO None [[1.0, 2.0], [3.0, 4.0]]
+genfromtxt '1 2\r\n3 4\r\n' StringIO None [[1.0, 2.0], [3.0, 4.0]]
+loadtxt '1 2\r\n3 4\r\n' StringIO '' [[1.0, 2.0], [3.0, 4.0]]
+genfromtxt '1 2\r\n3 4\r\n' StringIO '' [[1.0, 2.0], [3.0, 4.0]]
+loadtxt '1 2\r\n3 4\r\n' StringIO '\n' [[1.0, 2.0], [3.0, 4.0]]
+genfromtxt '1 2\r\n3 4\r\n' StringIO '\n' [[1.0, 2.0], [3.0, 4.0]]
+loadtxt '1 2\r\n3 4\r\n' StringIO '\r' [[1.0, 2.0], [3.0, 4.0]]
+genfromtxt '1 2\r\n3 4\r\n' StringIO '\r' [[1.0, 2.0], [3.0, 4.0]]
+loadtxt '1 2\r\n3 4\r\n' StringIO '\r\n' ValueError
+genfromtxt '1 2\r\n3 4\r\n' StringIO '\r\n' [[1.0, 2.0], [3.0, 4.0]]
+loadtxt '1 2\r\n3 4\r\n' begun file [3.0, 4.0]
+genfromtxt '1 2\r\n3 4\r\n' begun file [3.0, 4.0]
+loadtxt '1 2\r\n3 4\r\n' begun StringIO [3.0, 4.0]
+genfromtxt '1 2\r\n3 4\r\n' begun StringIO [3.0, 4.0]
+loadtxt '1 2\r\n3 4\r\n' begun rb [3.0, 4.0]
+genfromtxt '1 2\r\n3 4\r\n' begun rb [3.0, 4.0]
+loadtxt '1 2\n3 4\r5 6\n' unseekable [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]]
+genfromtxt '1 2\n3 4\r5 6\n' unseekable [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]]
+loadtxt '1 2\n3 4\r5 6\n' upper ValueError
+genfromtxt '1 2\n3 4\r5 6\n' upper ValueError
+loadtxt '1 2\n3 4\r5 6\n' open None [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]]
+genfromtxt '1 2\n3 4\r5 6\n' open None [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]]
+loadtxt '1 2\n3 4\r5 6\n' open '' [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]]
+genfromtxt '1 2\n3 4\r5 6\n' open '' [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]]
+loadtxt '1 2\n3 4\r5 6\n' open '\n' ValueError
+genfromtxt '1 2\n3 4\r5 6\n' open '\n' ValueError
+loadtxt '1 2\n3 4\r5 6\n' open '\r' ValueError
+genfromtxt '1 2\n3 4\r5 6\n' open '\r' ValueError
+loadtxt '1 2\n3 4\r5 6\n' open '\r\n' ValueError
+genfromtxt '1 2\n3 4\r5 6\n' open '\r\n' [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
+loadtxt '1 2\n3 4\r5 6\n' StringIO None [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]]
+genfromtxt '1 2\n3 4\r5 6\n' StringIO None [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]]
+loadtxt '1 2\n3 4\r5 6\n' StringIO '' [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]]
+genfromtxt '1 2\n3 4\r5 6\n' StringIO '' [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]]
+loadtxt '1 2\n3 4\r5 6\n' StringIO '\n' ValueError
+genfromtxt '1 2\n3 4\r5 6\n' StringIO '\n' ValueError
+loadtxt '1 2\n3 4\r5 6\n' StringIO '\r' [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]]
+genfromtxt '1 2\n3 4\r5 6\n' StringIO '\r' [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]]
+loadtxt '1 2\n3 4\r5 6\n' StringIO '\r\n' ValueError
+genfromtxt '1 2\n3 4\r5 6\n' StringIO '\r\n' ValueError
+loadtxt '1 2\n3 4\r5 6\n' begun file [[3.0, 4.0], [5.0, 6.0]]
+genfromtxt '1 2\n3 4\r5 6\n' begun file [[3.0, 4.0], [5.0, 6.0]]
+loadtxt '1 2\n3 4\r5 6\n' begun StringIO ValueError
+genfromtxt '1 2\n3 4\r5 6\n' begun StringIO [3.0, 4.0, 5.0, 6.0]
+loadtxt '1 2\n3 4\r5 6\n' begun rb ValueError
+genfromtxt '1 2\n3 4\r5 6\n' begun rb [3.0, 4.0, 5.0, 6.0]
+loadtxt 'x 2\nx 4\n' unseekable ValueError
+genfromtxt 'x 2\nx 4\n' unseekable [[nan, 2.0], [nan, 4.0]]
+loadtxt 'x 2\nx 4\n' upper [[1.0, 2.0], [1.0, 4.0]]
+genfromtxt 'x 2\nx 4\n' upper [[1.0, 2.0], [1.0, 4.0]]
+loadtxt 'x 2\nx 4\n' open None ValueError
+genfromtxt 'x 2\nx 4\n' open None [[nan, 2.0], [nan, 4.0]]
+loadtxt 'x 2\nx 4\n' open '' ValueError
+genfromtxt 'x 2\nx 4\n' open '' [[nan, 2.0], [nan, 4.0]]
+loadtxt 'x 2\nx 4\n' open '\n' ValueError
+genfromtxt 'x 2\nx 4\n' open '\n' [[nan, 2.0], [nan, 4.0]]
+loadtxt 'x 2\nx 4\n' open '\r' ValueError
+genfromtxt 'x 2\nx 4\n' open '\r' [nan, 2.0, nan, 4.0]
+loadtxt 'x 2\nx 4\n' open '\r\n' ValueError
+genfromtxt 'x 2\nx 4\n' open '\r\n' [nan, 2.0, nan, 4.0]
+loadtxt 'x 2\nx 4\n' StringIO None ValueError
+genfromtxt 'x 2\nx 4\n' StringIO None [[nan, 2.0], [nan, 4.0]]
+loadtxt 'x 2\nx 4\n' StringIO '' ValueError
+genfromtxt 'x 2\nx 4\n' StringIO '' [[nan, 2.0], [nan, 4.0]]
+loadtxt 'x 2\nx 4\n' StringIO '\n' ValueError
+genfromtxt 'x 2\nx 4\n' StringIO '\n' [[nan, 2.0], [nan, 4.0]]
+loadtxt 'x 2\nx 4\n' StringIO '\r' ValueError
+genfromtxt 'x 2\nx 4\n' StringIO '\r' [[nan, 2.0], [nan, 4.0]]
+loadtxt 'x 2\nx 4\n' StringIO '\r\n' ValueError
+genfromtxt 'x 2\nx 4\n' StringIO '\r\n' [[nan, 2.0], [nan, 4.0]]
+loadtxt 'x 2\nx 4\n' begun file ValueError
+genfromtxt 'x 2\nx 4\n' begun file [nan, 4.0]
+loadtxt 'x 2\nx 4\n' begun StringIO ValueError
+genfromtxt 'x 2\nx 4\n' begun StringIO [nan, 4.0]
+loadtxt 'x 2\nx 4\n' begun rb ValueError
+genfromtxt 'x 2\nx 4\n' begun rb [nan, 4.0]
+loadtxt '' unseekable []
+genfromtxt '' unseekable []
+loadtxt '' upper []
+genfromtxt '' upper []
+loadtxt '' open None []
+genfromtxt '' open None []
+loadtxt '' open '' []
+genfromtxt '' open '' []
+loadtxt '' open '\n' []
+genfromtxt '' open '\n' []
+loadtxt '' open '\r' []
+genfromtxt '' open '\r' []
+loadtxt '' open '\r\n' []
+genfromtxt '' open '\r\n' []
+loadtxt '' StringIO None []
+genfromtxt '' StringIO None []
+loadtxt '' StringIO '' []
+genfromtxt '' StringIO '' []
+loadtxt '' StringIO '\n' []
+genfromtxt '' StringIO '\n' []
+loadtxt '' StringIO '\r' []
+genfromtxt '' StringIO '\r' []
+loadtxt '' StringIO '\r\n' []
+genfromtxt '' StringIO '\r\n' []
+loadtxt '# first\r# second\n42' {} -> 'float64 42.0' : 0020
+loadtxt '1 # a\rb\n2' {} -> 'float64 [1.0, 2.0]' : 0020
+loadtxt '1\r2 # a\n' {} -> 'ValueError Found an unquoted embedded newline within a single line of input.  This is currently not supported.' : 0020
+loadtxt 'a\rb\n1' {'skiprows': 1} -> 'float64 1.0' : 0020
+loadtxt '1,2,x' {'delimiter': ',', 'usecols': [2]} -> "ValueError could not convert string 'x' to float64 at row 0, column 3." : 0020
+loadtxt '1,2,x' {'delimiter': ',', 'usecols': [0, -1]} -> "ValueError could not convert string 'x' to float64 at row 0, column 3." : 0020
+loadtxt 'x,2,3' {'delimiter': ',', 'usecols': -3} -> "ValueError could not convert string 'x' to float64 at row 0, column 1." : 0020
+loadtxt '1,2\n3,4,x\n' {'delimiter': ',', 'usecols': [-1]} -> "ValueError could not convert string 'x' to float64 at row 1, column 3." : 0020
+b'1\xa02\n' [1.0, 2.0] [1.0, 2.0] [1.0, 2.0]
+b'1 2 # \xe9\n' [1.0, 2.0] [1.0, 2.0] [1.0, 2.0]
+genfromtxt converter '1\n2\n' {'delimiter': [2]} ['1\n', '1\n', '2\n']
+genfromtxt converter '1\n2\n' {'delimiter': [2], 'autostrip': True} ['1', '1', '2']
+genfromtxt converter '1\n2' {'delimiter': [2]} ['1\n', '1\n', '2']
+genfromtxt converter '1#c\n2\n' {'delimiter': [2]} ['1', '1', '2\n']
+genfromtxt converter '12\n34\n' {'delimiter': [1, 1]} ['1', '1', '3']
+genfromtxt converter '1\r\n2\r\n' {'delimiter': [3]} ['1\r\n', '1\r\n', '2\r\n']
+genfromtxt converter '1\n2\n' {'delimiter': 2} ['1', '1', '2']
+genfromtxt converter '1\n\n2\n' {'delimiter': [2]} ['1\n', '1\n', '\n', '2\n']
+genfromtxt '1 2\n3 4 5\n' usecols=-1 -> 'float64 [2.0, 4.0]' : 0020
+genfromtxt '1 2\n3 4 5\n' usecols=(0, -1) -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+genfromtxt '1 2 3\n4 5 6 7\n' usecols=(-1, -3) -> 'float64 [[3.0, 1.0], [6.0, 4.0]]' : 0020
+genfromtxt '1 2 3\n4 5\n' usecols=-1 -> 'ValueError Some errors were detected !\n    Line #2 (got 2 columns instead of 1)' : 0020
+genfromtxt '1\n2 3\n' usecols=-1 -> 'float64 [1.0, 2.0]' : 0020
+loadtxt '1\r#c\n2\n' {} -> 'ValueError Found an unquoted embedded newline within a single line of input.  This is currently not supported.' : 0020
+loadtxt '1\r#c\n2\n' {'delimiter': ','} -> 'ValueError Found an unquoted embedded newline within a single line of input.  This is currently not supported.' : 0020
+loadtxt '1\r//c\n2\n' {'comments': '//'} -> 'float64 [1.0, 2.0]' : 0020
+loadtxt '1\r2//c\n' {'comments': '//'} -> 'ValueError Found an unquoted embedded newline within a single line of input.  This is currently not supported.' : 0020
+loadtxt '1//c\r2\n3' {'comments': '//'} -> 'float64 [1.0, 3.0]' : 0020
+loadtxt '1 #\n2 #c' {} -> 'float64 [1.0, 2.0]' : 0020
+loadtxt '#\r\n1' {} -> 'float64 1.0' : 0020
+loadtxt '\r#\n1' {} -> 'ValueError Found an unquoted embedded newline within a single line of input.  This is currently not supported.' : 0020
+encoding None path b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [[1.0, 2.0, 3.0], [1.0, 5.0, 6.0]]
+encoding None rb b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [7.0, 7.0]
+encoding None BytesIO b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [7.0, 7.0]
+encoding None list b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [7.0, 7.0]
+encoding None path b'\xef\xbb\xbf1 2\n3 4\n' [[2.0, 2.0], [1.0, 4.0]]
+encoding None rb b'\xef\xbb\xbf1 2\n3 4\n' [[4.0, 2.0], [1.0, 4.0]]
+encoding None BytesIO b'\xef\xbb\xbf1 2\n3 4\n' [[4.0, 2.0], [1.0, 4.0]]
+encoding None list b'\xef\xbb\xbf1 2\n3 4\n' [[4.0, 2.0], [1.0, 4.0]]
+encoding None path b'1\xe92\n' UnicodeDecodeError
+encoding None rb b'1\xe92\n' [1.0, 2.0]
+encoding None BytesIO b'1\xe92\n' [1.0, 2.0]
+encoding None list b'1\xe92\n' [1.0, 2.0]
+encoding bytes rb b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [7.0, 7.0]
+encoding bytes BytesIO b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [7.0, 7.0]
+encoding bytes list b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [7.0, 7.0]
+encoding bytes rb b'\xef\xbb\xbf1 2\n3 4\n' [[4.0, 2.0], [1.0, 4.0]]
+encoding bytes BytesIO b'\xef\xbb\xbf1 2\n3 4\n' [[4.0, 2.0], [1.0, 4.0]]
+encoding bytes list b'\xef\xbb\xbf1 2\n3 4\n' [[4.0, 2.0], [1.0, 4.0]]
+encoding bytes rb b'1\xe92\n' [1.0, 2.0]
+encoding bytes BytesIO b'1\xe92\n' [1.0, 2.0]
+encoding bytes list b'1\xe92\n' [1.0, 2.0]
+encoding utf-8 path b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [[1.0, 2.0, 3.0], [1.0, 5.0, 6.0]]
+encoding utf-8 rb b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [[1.0, 2.0, 3.0], [1.0, 5.0, 6.0]]
+encoding utf-8 BytesIO b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [[1.0, 2.0, 3.0], [1.0, 5.0, 6.0]]
+encoding utf-8 list b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [[1.0, 2.0, 3.0], [1.0, 5.0, 6.0]]
+encoding utf-8 path b'\xef\xbb\xbf1 2\n3 4\n' [[2.0, 2.0], [1.0, 4.0]]
+encoding utf-8 rb b'\xef\xbb\xbf1 2\n3 4\n' [[2.0, 2.0], [1.0, 4.0]]
+encoding utf-8 BytesIO b'\xef\xbb\xbf1 2\n3 4\n' [[2.0, 2.0], [1.0, 4.0]]
+encoding utf-8 list b'\xef\xbb\xbf1 2\n3 4\n' [[2.0, 2.0], [1.0, 4.0]]
+encoding utf-8 path b'1\xe92\n' UnicodeDecodeError
+encoding utf-8 rb b'1\xe92\n' UnicodeDecodeError
+encoding utf-8 BytesIO b'1\xe92\n' UnicodeDecodeError
+encoding utf-8 list b'1\xe92\n' UnicodeDecodeError
+encoding latin1 path b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [7.0, 7.0]
+encoding latin1 rb b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [7.0, 7.0]
+encoding latin1 BytesIO b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [7.0, 7.0]
+encoding latin1 list b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [7.0, 7.0]
+encoding latin1 path b'\xef\xbb\xbf1 2\n3 4\n' [[4.0, 2.0], [1.0, 4.0]]
+encoding latin1 rb b'\xef\xbb\xbf1 2\n3 4\n' [[4.0, 2.0], [1.0, 4.0]]
+encoding latin1 BytesIO b'\xef\xbb\xbf1 2\n3 4\n' [[4.0, 2.0], [1.0, 4.0]]
+encoding latin1 list b'\xef\xbb\xbf1 2\n3 4\n' [[4.0, 2.0], [1.0, 4.0]]
+encoding latin1 path b'1\xe92\n' [1.0, 2.0]
+encoding latin1 rb b'1\xe92\n' [1.0, 2.0]
+encoding latin1 BytesIO b'1\xe92\n' [1.0, 2.0]
+encoding latin1 list b'1\xe92\n' [1.0, 2.0]
+encoding utf-8-sig path b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [[1.0, 2.0, 3.0], [1.0, 5.0, 6.0]]
+encoding utf-8-sig rb b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [[1.0, 2.0, 3.0], [1.0, 5.0, 6.0]]
+encoding utf-8-sig BytesIO b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [[1.0, 2.0, 3.0], [1.0, 5.0, 6.0]]
+encoding utf-8-sig list b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [[1.0, 2.0, 3.0], [1.0, 5.0, 6.0]]
+encoding utf-8-sig path b'\xef\xbb\xbf1 2\n3 4\n' [[1.0, 2.0], [1.0, 4.0]]
+encoding utf-8-sig rb b'\xef\xbb\xbf1 2\n3 4\n' [[1.0, 2.0], [1.0, 4.0]]
+encoding utf-8-sig BytesIO b'\xef\xbb\xbf1 2\n3 4\n' [[1.0, 2.0], [1.0, 4.0]]
+encoding utf-8-sig list b'\xef\xbb\xbf1 2\n3 4\n' [[1.0, 2.0], [1.0, 4.0]]
+encoding utf-8-sig path b'1\xe92\n' UnicodeDecodeError
+encoding utf-8-sig rb b'1\xe92\n' UnicodeDecodeError
+encoding utf-8-sig BytesIO b'1\xe92\n' UnicodeDecodeError
+encoding utf-8-sig list b'1\xe92\n' UnicodeDecodeError
+encoding cp1252 path b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [7.0, 7.0]
+encoding cp1252 rb b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [7.0, 7.0]
+encoding cp1252 BytesIO b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [7.0, 7.0]
+encoding cp1252 list b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [7.0, 7.0]
+encoding cp1252 path b'\xef\xbb\xbf1 2\n3 4\n' [[4.0, 2.0], [1.0, 4.0]]
+encoding cp1252 rb b'\xef\xbb\xbf1 2\n3 4\n' [[4.0, 2.0], [1.0, 4.0]]
+encoding cp1252 BytesIO b'\xef\xbb\xbf1 2\n3 4\n' [[4.0, 2.0], [1.0, 4.0]]
+encoding cp1252 list b'\xef\xbb\xbf1 2\n3 4\n' [[4.0, 2.0], [1.0, 4.0]]
+encoding cp1252 path b'1\xe92\n' [1.0, 2.0]
+encoding cp1252 rb b'1\xe92\n' [1.0, 2.0]
+encoding cp1252 BytesIO b'1\xe92\n' [1.0, 2.0]
+encoding cp1252 list b'1\xe92\n' [1.0, 2.0]
+encoding utf-16 b'1 2\n3 4\n' False UnicodeDecodeError
+encoding utf-16 b'1 2\n3 4\n' True UnicodeDecodeError
+encoding utf-16 b'\xff\xfe1\x00 \x002\x00' False [[1.0, 2.0], [3.0, 4.0]]
+encoding utf-16 b'\xff\xfe1\x00 \x002\x00' True [[1.0, 2.0], [3.0, 4.0]]
+encoding utf-16 b'1\x00 \x002\x00\n\x00' False UnicodeDecodeError
+encoding utf-16 b'1\x00 \x002\x00\n\x00' True UnicodeDecodeError
+encoding utf-16 b'\xfe\xff\x001\x00 \x002' False [1.0, 2.0]
+encoding utf-16 b'\xfe\xff\x001\x00 \x002' True [1.0, 2.0]
+encoding utf-16 b'\xff\xfe\x00\x001\x00\x00\x00' False ValueError
+encoding utf-16 b'\xff\xfe\x00\x001\x00\x00\x00' True ValueError
+encoding utf-16 b'' False []
+encoding utf-16 b'' True []
+encoding UTF_16 b'1 2\n3 4\n' False UnicodeDecodeError
+encoding UTF_16 b'1 2\n3 4\n' True UnicodeDecodeError
+encoding UTF_16 b'\xff\xfe1\x00 \x002\x00' False [[1.0, 2.0], [3.0, 4.0]]
+encoding UTF_16 b'\xff\xfe1\x00 \x002\x00' True [[1.0, 2.0], [3.0, 4.0]]
+encoding UTF_16 b'1\x00 \x002\x00\n\x00' False UnicodeDecodeError
+encoding UTF_16 b'1\x00 \x002\x00\n\x00' True UnicodeDecodeError
+encoding UTF_16 b'\xfe\xff\x001\x00 \x002' False [1.0, 2.0]
+encoding UTF_16 b'\xfe\xff\x001\x00 \x002' True [1.0, 2.0]
+encoding UTF_16 b'\xff\xfe\x00\x001\x00\x00\x00' False ValueError
+encoding UTF_16 b'\xff\xfe\x00\x001\x00\x00\x00' True ValueError
+encoding UTF_16 b'' False []
+encoding UTF_16 b'' True []
+encoding utf-16-le b'1 2\n3 4\n' False nan
+encoding utf-16-le b'1 2\n3 4\n' True nan
+encoding utf-16-le b'\xff\xfe1\x00 \x002\x00' False [[nan, 2.0], [3.0, 4.0]]
+encoding utf-16-le b'\xff\xfe1\x00 \x002\x00' True [[nan, 2.0], [3.0, 4.0]]
+encoding utf-16-le b'1\x00 \x002\x00\n\x00' False [[1.0, 2.0], [3.0, 4.0]]
+encoding utf-16-le b'1\x00 \x002\x00\n\x00' True [[1.0, 2.0], [3.0, 4.0]]
+encoding utf-16-le b'\xfe\xff\x001\x00 \x002' False [nan, nan]
+encoding utf-16-le b'\xfe\xff\x001\x00 \x002' True [nan, nan]
+encoding utf-16-le b'\xff\xfe\x00\x001\x00\x00\x00' False ValueError
+encoding utf-16-le b'\xff\xfe\x00\x001\x00\x00\x00' True ValueError
+encoding utf-16-le b'' False []
+encoding utf-16-le b'' True []
+encoding utf-32 b'1 2\n3 4\n' False UnicodeDecodeError
+encoding utf-32 b'1 2\n3 4\n' True UnicodeDecodeError
+encoding utf-32 b'\xff\xfe1\x00 \x002\x00' False UnicodeDecodeError
+encoding utf-32 b'\xff\xfe1\x00 \x002\x00' True UnicodeDecodeError
+encoding utf-32 b'1\x00 \x002\x00\n\x00' False UnicodeDecodeError
+encoding utf-32 b'1\x00 \x002\x00\n\x00' True UnicodeDecodeError
+encoding utf-32 b'\xfe\xff\x001\x00 \x002' False UnicodeDecodeError
+encoding utf-32 b'\xfe\xff\x001\x00 \x002' True UnicodeDecodeError
+encoding utf-32 b'\xff\xfe\x00\x001\x00\x00\x00' False [1.0, 2.0]
+encoding utf-32 b'\xff\xfe\x00\x001\x00\x00\x00' True [1.0, 2.0]
+encoding utf-32 b'' False []
+encoding utf-32 b'' True []
+usecols loadtxt 'sample_1,10,20\n' map [10.0, 20.0]
+usecols genfromtxt 'sample_1,10,20\n' map [10.0, 20.0]
+usecols loadtxt 'sample_1,10,20\n' generator [20.0, 10.0]
+usecols genfromtxt 'sample_1,10,20\n' generator [20.0, 10.0]
+usecols loadtxt 'sample_1,10,20\n' iter 10.0
+usecols genfromtxt 'sample_1,10,20\n' iter 10.0
+usecols loadtxt 'sample_1,10,20\n' range [10.0, 20.0]
+usecols genfromtxt 'sample_1,10,20\n' range [10.0, 20.0]
+usecols loadtxt 'sample_1,10,20\n' array [10.0, 20.0]
+usecols genfromtxt 'sample_1,10,20\n' array [10.0, 20.0]
+usecols loadtxt 'sample_1,10,20\n' int64 20.0
+usecols genfromtxt 'sample_1,10,20\n' int64 20.0
+usecols loadtxt 'sample_1,10,20\n' tuple 20.0
+usecols genfromtxt 'sample_1,10,20\n' tuple 20.0
+usecols loadtxt 'a,1,2\nb_c,3,4\n' map [[1.0, 2.0], [3.0, 4.0]]
+usecols genfromtxt 'a,1,2\nb_c,3,4\n' map [[1.0, 2.0], [3.0, 4.0]]
+usecols loadtxt 'a,1,2\nb_c,3,4\n' generator [[2.0, 1.0], [4.0, 3.0]]
+usecols genfromtxt 'a,1,2\nb_c,3,4\n' generator [[2.0, 1.0], [4.0, 3.0]]
+usecols loadtxt 'a,1,2\nb_c,3,4\n' iter [1.0, 3.0]
+usecols genfromtxt 'a,1,2\nb_c,3,4\n' iter [1.0, 3.0]
+usecols loadtxt 'a,1,2\nb_c,3,4\n' range [[1.0, 2.0], [3.0, 4.0]]
+usecols genfromtxt 'a,1,2\nb_c,3,4\n' range [[1.0, 2.0], [3.0, 4.0]]
+usecols loadtxt 'a,1,2\nb_c,3,4\n' array [[1.0, 2.0], [3.0, 4.0]]
+usecols genfromtxt 'a,1,2\nb_c,3,4\n' array [[1.0, 2.0], [3.0, 4.0]]
+usecols loadtxt 'a,1,2\nb_c,3,4\n' int64 [2.0, 4.0]
+usecols genfromtxt 'a,1,2\nb_c,3,4\n' int64 [2.0, 4.0]
+usecols loadtxt 'a,1,2\nb_c,3,4\n' tuple [2.0, 4.0]
+usecols genfromtxt 'a,1,2\nb_c,3,4\n' tuple [2.0, 4.0]
+usecols loadtxt '\xe9,1,2\n' map [1.0, 2.0]
+usecols genfromtxt '\xe9,1,2\n' map [1.0, 2.0]
+usecols loadtxt '\xe9,1,2\n' generator [2.0, 1.0]
+usecols genfromtxt '\xe9,1,2\n' generator [2.0, 1.0]
+usecols loadtxt '\xe9,1,2\n' iter 1.0
+usecols genfromtxt '\xe9,1,2\n' iter 1.0
+usecols loadtxt '\xe9,1,2\n' range [1.0, 2.0]
+usecols genfromtxt '\xe9,1,2\n' range [1.0, 2.0]
+usecols loadtxt '\xe9,1,2\n' array [1.0, 2.0]
+usecols genfromtxt '\xe9,1,2\n' array [1.0, 2.0]
+usecols loadtxt '\xe9,1,2\n' int64 2.0
+usecols genfromtxt '\xe9,1,2\n' int64 2.0
+usecols loadtxt '\xe9,1,2\n' tuple 2.0
+usecols genfromtxt '\xe9,1,2\n' tuple 2.0
+could not convert string 'x' to float64 at row 0, column 3.
+loadtxt complex '(\xa01j)' -> 'complex128 1j' : 0020
+loadtxt complex '\u20031+2j\xa0' -> 'complex128 (1+2j)' : 0020
+loadtxt complex '(1_0j)' -> "ValueError could not convert string '(1_0j)' to complex128 at row 0, column 1." : 0020
+loadtxt complex '(\u0661j)' -> "ValueError could not convert string '(\u0661j)' to complex128 at row 0, column 1." : 0020
+loadtxt complex '1\xa0+2j' -> "ValueError could not convert string '1\\xa0+2j' to complex128 at row 0, column 1." : 0020

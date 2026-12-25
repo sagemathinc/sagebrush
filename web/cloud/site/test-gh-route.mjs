@@ -1,4 +1,4 @@
-// ci: none (core's web/site/test-gh-route.mjs, the same checks on the MIT site, runs in web-sync.4)
+// ci: web-sync.11 order=71 runner=bun
 // A public GitHub repository's notebook or folder, /gh/... (web/gh): the site's Worker serves it as the shared-collection
 // page's asset (/s/), never indexed, and never fetches GitHub itself. Checked on handleGhPage (web/cloud/site/src/preview.ts)
 // and through the Worker's own fetch (web/cloud/site/src/index.ts), its `cloudflare:workers` env stood in for here, so a
@@ -65,6 +65,18 @@ for (const path of ["/s/", "/s/abcdefghijkl"]) {
   fetched.length = 0;
   const r = await worker.fetch(new Request("https://sagebrush.space/ghost/page"), globalThis.__siteEnv, ctx);
   ok((await r.text()) === "asset /ghost/page" && r.headers.get("X-Robots-Tag") === null, "the Worker: another path is its own asset, unchanged", fetched);
+}
+
+// ---- a file that isn't here, at an address _headers keeps for good (/agents/agents-<build>.js, asked for while a deploy
+//      goes round): Cloudflare puts the rule on the 404 too, and the Worker takes it off; one that is here keeps it
+{
+  const KEPT = "public, max-age=31536000, immutable", was = ASSETS.fetch, at = new Request("https://sagebrush.space/agents/agents-0123456789abcdef.js");
+  ASSETS.fetch = async () => new Response("no such page", { status: 404, headers: { "Cache-Control": KEPT, "X-Content-Type-Options": "nosniff" } });
+  const gone = await worker.fetch(at, globalThis.__siteEnv, ctx);
+  ok(gone.status === 404 && gone.headers.get("Cache-Control") === "no-store" && gone.headers.get("X-Content-Type-Options") === "nosniff" && (await gone.text()) === "no such page", "the Worker: a missing file is never kept by a browser, whatever its name's rule", [...gone.headers]);
+  ASSETS.fetch = async () => new Response("the script", { headers: { "Cache-Control": KEPT } });
+  ok((await worker.fetch(at, globalThis.__siteEnv, ctx)).headers.get("Cache-Control") === KEPT, "…one that is there is kept as its rule says");
+  ASSETS.fetch = was;
 }
 
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}` : `ok: all ${checks} passed`);

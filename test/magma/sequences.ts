@@ -39,6 +39,7 @@ test("cat of two sequences already over one finite field is not counted against 
   assert.equal(out.trim(), "Finite field of size 2^2 [ F.1, F.1 ] [ 1, undef, 1 ] [ 0, undef, 1 ] [ 1, undef, 1, 1, undef, 1 ] true 1 1200000 true continued");
   // Start below the load-heap budget's 20000-element floor. The first four
   // doublings fit comfortably. The last two must fit or refuse in words.
+  // (104 MiB: at 96 the libraries alone leave so little that the fourth doubling fits in one run and not in the next)
   const dbl = [
     "F := GF(4); a := F.1; S := [F | a : i in [1..15000]];",
     "S := S cat S;\n".repeat(4),
@@ -46,7 +47,7 @@ test("cat of two sequences already over one finite field is not counted against 
     "print #((S cat S) cat (S cat S));",
     '"continued";',
   ].join("\n") + "\n";
-  const d = spawnSync(process.execPath, ["--max-old-space-size=96", CLI, "--magma"], { input: dbl, encoding: "utf8", timeout: WALL(120000) });
+  const d = spawnSync(process.execPath, ["--max-old-space-size=104", CLI, "--magma"], { input: dbl, encoding: "utf8", timeout: WALL(120000) });
   assert.equal(d.signal, null, d.stdout + d.stderr);
   assert.equal(d.status, 0, d.stdout + d.stderr);
   const dout = d.stdout.trim().replace(/\s+/g, " ");
@@ -104,18 +105,40 @@ test("finite field cat:= with 7 saved copies at 96 MiB completes or refuses in w
 test("finite field cat:= with 24 saved copies at 96 MiB completes or refuses in words", () => savedCopies(5, 24, 96));
 test("finite field cat:= with 24 saved copies at 128 MiB completes or refuses in words", () => savedCopies(5, 24, 128));
 
-test("finite field cat:= overwriting a saved copy 24 times at 96 MiB completes", () => {
+test("finite field cat:= overwriting a saved copy 40 times at 128 MiB completes, and reads the live heap only a few times", () => {
   const { spawnSync } = require("node:child_process");
-  const src = [
-    "F := GF(4); a := F.1; S := [F | a : j in [1..15000]];",
-    "S := S cat S;\n".repeat(5),
-    "for i in [1..24] do S cat:= [F!i]; T := S; end for;",
-    "S[#S] := F!1; print #S, #T, S[#S], T[#T];",
-    '"continued";',
-  ].join("\n") + "\n";
-  const r = spawnSync(process.execPath, ["--max-old-space-size=96", CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(120000) });
+  // Sized for margin. At 96 MiB the CLI alone fills about three quarters of the heap, where a heap reading also counts
+  // garbage (src/runtime/modules.ts), so this ran out at 95 MiB, and a smaller sequence gained nothing. The program
+  // completes with 6 readings at every size tried from 96 to 128 MiB. A cat:= that keeps its copies runs out of memory
+  // here. One charged for all its slots again, or for every saved copy, only reads the heap more often: 10 readings
+  // or more. So the readings are counted. A copy let go at once shows in neither, so the last line checks that
+  // assigning a cat:='s result keeps that very sequence.
+  const py = [
+    "import sys, _magma",
+    "read = sys._sagebrush_heap_used",
+    "reads = 0",
+    "def counted():",
+    "    global reads",
+    "    reads += 1",
+    "    return read()",
+    "sys._sagebrush_heap_used = counted",
+    magmaToPython([
+      "F := GF(4); a := F.1; S := [F | a : j in [1..15000]];",
+      "S := S cat S;\n".repeat(5),
+      "for i in [1..40] do S cat:= [F!i]; T := S; end for;",
+      "S[#S] := F!1; print #S, #T, S[#S], T[#T];",
+    ].join("\n")),
+    "print(reads)",
+    "one = _magma.MSeq([S[1]], S.universe)",
+    "t = _magma._cat(one, one)",
+    'print(type(t) is _magma.MSeq, _magma._own(t, "S", cat=True) is t, _magma._own(t, "S") is t)',
+  ].join("\n");
+  const r = spawnSync(process.execPath, ["--max-old-space-size=128", CLI, "-c", py], { encoding: "utf8", timeout: WALL(180000) });
   assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
-  assert.equal(r.stdout.trim().replace(/\s+/g, " "), "480024 480024 1 0 continued");
+  const [result, count, kept] = r.stdout.trim().split("\n");
+  assert.equal(result, "480040 480040 1 0", r.stdout);
+  assert.ok(Number(count) >= 2 && Number(count) <= 7, r.stdout);
+  assert.equal(kept, "True True False", r.stdout);
 });
 
 test("finite field cat checks both the collection allowance and the free heap before copying slots", () => {
@@ -205,11 +228,14 @@ test("a for loop takes its collection's value without copying it: a shared one i
 
 test("successive loops over large temporary sequences fit a 96 MiB heap", () => {
   const { spawnSync } = require("node:child_process");
+  // Sized for margin: the CLI alone needs about 73 MiB of old space, and with 8100 and 15000 rows one loop needed
+  // 91-93 MiB, so a loaded runner ran out. At 4000 and 7500 rows every loop count runs in 86 MiB. This catches loops
+  // that keep every temporary. One that keeps only the previous loop's fits here: the next test checks for that.
   const cases: [string, string][] = [
-    ["n := [0]; for k in [1..4] do for row in [[[i,j] : j in [1..10]] : i in [1..8100]] do n[1] +:= #row; end for; print n[1]; end for;",
-      "81000\n162000\n243000\n324000\n"],
-    ["n := [0]; for k in [1..6] do for row in [[[i,j] : j in [1..5]] : i in [1..15000]] do n[1] +:= #row; end for; print n[1]; end for;",
-      "75000\n150000\n225000\n300000\n375000\n450000\n"],
+    ["n := [0]; for k in [1..4] do for row in [[[i,j] : j in [1..10]] : i in [1..4000]] do n[1] +:= #row; end for; print n[1]; end for;",
+      "40000\n80000\n120000\n160000\n"],
+    ["n := [0]; for k in [1..6] do for row in [[[i,j] : j in [1..5]] : i in [1..7500]] do n[1] +:= #row; end for; print n[1]; end for;",
+      "37500\n75000\n112500\n150000\n187500\n225000\n"],
   ];
   for (const [input, expected] of cases) {
     const r = spawnSync(process.execPath, ["--max-old-space-size=96", CLI, "--magma"], { input, encoding: "utf8", timeout: WALL(180000) });
@@ -218,15 +244,30 @@ test("successive loops over large temporary sequences fit a 96 MiB heap", () => 
   }
 });
 
+// After a loop, the listing cache keeps ids only. An entry that also held its collection would keep the previous loop's
+// temporary alive while the next one is made. Prints how many entries there are, and whether every value in them, at any
+// depth, is a plain integer (a sequence, a tuple or a record is not), with no loop still holding a collection.
+const HELD = [
+  "def leaves(v):",
+  "    if type(v) in (list, tuple, set, frozenset):",
+  "        for y in v:",
+  "            yield from leaves(y)",
+  "    elif type(v) is dict:",
+  "        yield from leaves(list(v.items()))",
+  "    else:",
+  "        yield v",
+  "print(len(_m._LISTED), all(type(y) is int for y in leaves(_m._LISTED)) and not _m._ACTIVE)",
+];
+
 test("successive loops over new collections hold one listing at a time, in a small heap", () => {
   const { spawnSync } = require("node:child_process");
   // The smallest row counts at these widths for which root + rows + pairs exceed the 16384-container walk
   // budget. Each walk still fills the budget and rolls back the pair level, with room for the collection itself.
   const cases: [string, string][] = [
     ["n := [0]; for k in [1..6] do for row in [[[i,j] : j in [1..5]] : i in [1..2731]] do n[1] +:= #row; end for; print n[1]; end for;",
-      "13655\n27310\n40965\n54620\n68275\n81930\n[0, 0, 0, 0, 0, 0]\n"],
+      "13655\n27310\n40965\n54620\n68275\n81930\n[0, 0, 0, 0, 0, 0]\n1 True\n"],
     ["n := [0]; for k in [1..4] do for row in [[[i,j] : j in [1..10]] : i in [1..1490]] do n[1] +:= #row; end for; print n[1]; end for;",
-      "14900\n29800\n44700\n59600\n[0, 0, 0, 0]\n"],
+      "14900\n29800\n44700\n59600\n[0, 0, 0, 0]\n1 True\n"],
   ];
   for (const [src, expected] of cases) {
     // Observe one empty cache at walk entry per batch. A second listing can fit even in this heap.
@@ -240,6 +281,7 @@ test("successive loops over new collections hold one listing at a time, in a sma
       "_m._writable_in = checked",
       magmaToPython(src, "<stdin>", { recover: "session" }),
       "print(starts)",
+      ...HELD,
     ].join("\n");
     const r = spawnSync(process.execPath, ["--max-old-space-size=96", CLI, "-c", py], { encoding: "utf8", timeout: WALL(180000) });
     assert.equal(r.status, 0, src + "\n" + (r.error?.message ?? r.stdout + r.stderr));
