@@ -45,7 +45,6 @@ show([eye(2)^0.5 (4*eye(2))^0.5 zeros(2)^0.5]);
 show(r([2 0 0; 0 2 0; 0 0 5]^0.5));
 show(r(real(ones(3)^0.5) * sqrt(3)));
 show(r([2 1 1; 1 2 1; 1 1 2]^0.5));
-refused(@() [1 1; 0 1]^0.3);
 refused(@() [0 1; 0 0]^0.5);
 show([(-0)^-1 (-0)^-2 0^-1 (-0)^-0.5]);
 refused(@() max([1 2 3], []));
@@ -56,14 +55,36 @@ catch
 end
 % badly scaled but independent eigenvectors; a defective matrix; a sparse matrix; single ranges near their end
 show(round([1 1e8; 0 2]^0.5)); show(round([1 1e4; 0 1.001]^0.5)); show(round(2^[1 1e8; 0 2]));
-refused(@() [1 1; 0 1]^0.3);
 show(r(full(sparse([4 0; 0 9])^(1i))));
 show([numel(single(1e6):single(0.3):single(1000002)) numel(single(5000):single(0.001):single(5000.0349)) numel(single(100.1):single(0.1):single(101))]);
 y = logspace(0, single(pi), 3); show(y(3) == single(pi));
+% matrices without a basis of eigenvectors: the power through the logarithm, exact on a Jordan block; singular ones refused
+show(r([1 1; 0 1]^0.3)); show(r([1 1; 0 1]^-1.7)); show(r([1 1e-9; 0 1]^1000000000.5)); show([1 1e-9; 0 1]^0.3 * 1e9);
+show(r([1 1; 0 1]^(1i))); show(r(2^[1 1; 0 1])); show(r((-2)^[1 1; 0 1])); show(r([2 1 0; 0 2 1; 0 0 2]^0.7));
+show(r([-1 1; 0 -1]^0.3)); show(r([0 0 0; 0 1 1; 0 0 1]^2.5)); show(r(single([1 1; 0 1])^0.5));
+A = [5 4 2 1; 0 1 -1 -1; -1 -1 3 0; 1 1 -1 2]; show(norm((A^0.3)^10 - A^3) < 1e-9);
+refused(@() [1 1; -1 -1]^0.5); refused(@() [1 1; -1 -1]^0.3); refused(@() 0^[1 1; 0 1]);
+% a repeated eigenvalue beside badly scaled ones; complex matrices
+show(round([1 1e8 0; 0 2 0; 0 0 1]^0.3 * 1e3)); show(r([1i 0; 0 1]^1i)); show(r(2^[1i 0; 0 1])); show(r([1i 1; 0 1i]^0.5));
+B = [1i 2; 3 1]; show(norm((B^0.4)^5 - B^2) < 1e-12);
+% single ranges of one element; ranges that end just before or after a step
+show(single(1):single(0.5):single(1+2^-22)); show(single(1000000):single(1.5):single(1000001.375)); show(1:0.5:1+2^-52);
+show([numel(single(4.9):single(0.3):single(5.2)) numel(single(100.1):single(0.1):single(100.95)) numel(single(7.3):single(-0.1):single(5))]);
+% parts of a complex result past the range, and infinite parts, alone and in an array
+show(expm1(complex(710, 0.1))); show(sinh(complex([711 -711], 0.1))); show(cosh(complex([711 -711], 0.1)));
+show(tanh(complex(0, Inf))); show(sinh(complex(Inf, Inf))); show(expm1(complex(Inf, Inf))); show(exp(complex([-Inf NaN 1], [Inf 0 0])));
+show(sin(complex(0, Inf))); show(cos(complex(0, Inf)));
+% classes and counts
+show(class(logspace(single(0), pi, 1))); show(logspace(single(0), pi, 1) == single(pi)); show(logspace(0, pi, NaN)); show(size(logspace(0, pi, 0)));
+refused(@() eps('uint8')); refused(@() eps('like', int8(1))); show(eps(1, 2)); show(class(eps('like', single(1))));
+refused(@() sparse(NaN) & 1); refused(@() or(sparse(NaN), sparse(0))); show(full(sparse([1 0 2]) | sparse([0 0 1])));
+show(size(max(3, zeros(0, 3), 'includenan'))); show(size(min(3, zeros(0, 3), 'omitnan'))); show(size(max(1i, zeros(0, 3)))); show(max([1 NaN 2], [], 'includenan'));
+refused(@() isprime(2.5)); refused(@() isprime(-3)); refused(@() hypot(true, 1)); refused(@() atan2('a', 1));
 function refused(f)
   try
     f(); fprintf('answered\n');
-  catch
-    fprintf('refused\n');
+  catch e
+    % (the refusal's own identifier, or its words where it has none: not any error)
+    if isempty(e.identifier), fprintf('refused: %s\n', e.message); else, fprintf('refused: %s\n', e.identifier); end
   end
 end

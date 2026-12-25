@@ -1669,7 +1669,8 @@ def _eig_basis(A):
         return w, V, V
     if _lu_factors(V) is None:
         return None
-    W = _solve(V, np.eye(V.shape[0]))
+    # (without the warning of a nearly singular V: such a V isn't used)
+    W, _ = _held(_solve, V, np.eye(V.shape[0]))
     if not np.all(np.isfinite(W)) or np.max(np.sum(np.abs(W) * np.abs(V.T), axis=1)) > 1e3:
         return None
     top = float(np.max(np.abs(w)))
@@ -2086,7 +2087,7 @@ def _colon_plan(a, d, b, eps=2.220446049250313e-16):
     tol = 2.0 * 2.220446049250313e-16 * max(abs(a), abs(b))
     if eps > 1e-10:
         # (single: as far as a, n steps and b can be off their decimal values by rounding to single)
-        tol = max(tol, min(eps / 2 * (abs(a) + abs(n * d) + abs(b)), abs(d) / 16))
+        tol = max(tol, min(eps / 2 * (abs(a) + abs(n * d) + abs(b)), abs(d) / 64))
     sig = 1.0 if d > 0 else -1.0
     if sig * (a + n * d - b) > tol:
         n -= 1
@@ -6321,8 +6322,8 @@ def eps_(*args):
         e = _math.frexp(x)[1]
         return _math.ldexp(1.0, e - 53)
     d, cls = _dimsarg(args, "eps")
-    if cls not in ("double", "single"):
-        raise _optype("eps", _convert(0.0, cls) if cls in _INTS else False)
+    if cls not in (None, "double", "single"):
+        raise _err("Undefined function 'eps' for input arguments of type '%s'." % cls, "MATLAB:UndefinedFunction")
     return _filled(d, 2.220446049250313e-16 if cls != "single" else 1.1920929e-07, cls, _like_proto(args))
 
 
@@ -8740,8 +8741,9 @@ def _minmax(nargout, args, which):
                                and _istext(args[2]) and _text(args[2]).lower() == "all"):
         raise _err("%s: 'all' must be the third argument, after []: %s(A, [], 'all')." % (which, which))
     include = "includenan" in flags or "includemissing" in flags
-    if nums and (_numel(nums[0]) > 0 or len(nums) == 1 and "all" not in flags):
-        # (max(A, []) of two arguments compares A with an empty array: compatible sizes give an empty result)
+    if nums and (_numel(nums[0]) > 0 or len(args) == 2 or len(nums) == 1 and _dims(nums[0]) != (0, 0)):
+        # (max(A, []) of two arguments compares A with an empty array: compatible sizes give an empty result; with a
+        # flag, max(A, [], 'includenan'), [] is only a place holder)
         if len(nums) > 1:
             raise _err("%s with two matrices to compare and a working dimension is not supported." % which.upper())
         a, b = args[0], nums[0]
@@ -13181,7 +13183,7 @@ def _cis(x, y, half=1.0):
     c, s = _math.cos(y), _math.sin(y)
     if x == _math.inf:
         return (_math.inf * c if c else 0.0), (_math.inf * s if s else s)
-    h = _math.exp(x / 2) if x < 1400 else _math.inf
+    h = _math.inf if x > 1400 else _math.exp(x / 2)
     return (c * half * h * h if c else 0.0), (s * half * h * h if s else s)
 
 
@@ -13228,10 +13230,13 @@ _CMATH_IEEE["tan"] = _turned(_ieee_tanh)
 
 def _cmath_ieee(f, g):
     def h(z):
+        if not (_math.isfinite(z.real) and _math.isfinite(z.imag)):
+            return g(z)
         try:
-            return f(z)
+            w = f(z)
         except (ValueError, OverflowError):
             return g(z)
+        return w if _math.isfinite(w.real) and _math.isfinite(w.imag) else g(z)
     return h
 
 
@@ -13251,10 +13256,18 @@ def _complex_fallback(name):
     f = _CMATH[name]
 
     def g(nargout, x):
+        # (infinite parts and results past the range by _CMATH_IEEE's rules, one element at a time)
+        ieee = name in _CMATH_IEEE and type(x) in (complex, np.ndarray) and _arr(x).dtype.kind == "c"
         try:
-            return old(nargout, x)
+            if not ieee:
+                return old(nargout, x)
+            if np.all(np.isfinite(_arr(x))):
+                r = old(nargout, x)
+                if np.all(np.isfinite(_arr(r))):
+                    return r
+            raise ValueError("complex")
         except (TypeError, ValueError, NotImplementedError, OverflowError) as e:
-            if "complex" not in str(e) and not (name in _CMATH_IEEE and class_(x) in ("double", "single") and _farr(x).dtype.kind == "c"):
+            if "complex" not in str(e) and not ieee:
                 raise
             A0 = _farr(x)
             A = A0.astype(np.complex128)
