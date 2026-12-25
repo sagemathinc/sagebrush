@@ -832,7 +832,7 @@ async function rebuildBases() {
   // (interrupted while its journal drains: the next pass's journal keeps the bases of the one it replaces)
   is(await run(write, theirs(Y, X), async (t) => {
     const next = async () => (await t.ob.status()).nextDseq;
-    const a = await W.rebuiltAcked(t.w, t.ns, await next());
+    const a = await W.rebuiltAcked(t.w, t.ns, (await W.passOf(t.w, t.ns)).gen, await next());
     await obligateNow(t.w, t.ns);
     const d = await pass(t.w, t.ns, await next(), t.log.slice());
     check(a === "resumed" && d === "committed", `#22836, a rebuild: the second one runs to its end (${a}, ${d})`);
@@ -858,7 +858,7 @@ async function keptThenMoved() {
     if (at === "its folder gone too") t.op({ op: "forget", path: "/d", kind: "folder", fid: folder.fid });
     else t.op({ op: "forget", path, kind: "file", fid: f.fid });
     await obligateNow(w, ns);
-    const next = (await ob.status()).nextDseq, d = await pass(w, ns, next, t.log.slice()), a = await W.rebuiltAcked(w, ns, next);
+    const next = (await ob.status()).nextDseq, d = await pass(w, ns, next, t.log.slice()), a = await W.rebuiltAcked(w, ns, (await W.passOf(w, ns)).gen, next);
     check(d === "committed" && a === "resumed" && (await ident(w, f.fid))?.path === path, `#22836: a file deleted elsewhere (${at}) is kept by a rebuild (${J([d, a])})`);
     // (what is moved: the file, or the folder it is in)
     const top = inside ? folder.fid : f.fid, from = inside ? "/d" : "/f.txt";
@@ -893,7 +893,7 @@ async function heldThenRebuilt(how, strip) {
     await t.apply([e]);
     if (strip) await rewrite(w.ws, "pending", (p) => { for (const s of Object.values(p.byNs ?? {})) delete s.unsent; return p; });
     await obligateNow(w, ns);
-    const next = (await ob.status()).nextDseq, d = await pass(w, ns, next, t.log.slice()), a = await W.rebuiltAcked(w, ns, next);
+    const next = (await ob.status()).nextDseq, d = await pass(w, ns, next, t.log.slice()), a = await W.rebuiltAcked(w, ns, (await W.passOf(w, ns)).gen, next);
     if (how === "restored") await w.restore((await ident(w, f.fid)).path);
     for (let i = 0; i < 20 && (await ob.drainJournal()).more; i++);
     for (let i = 0; i < 3; i++) { await ob.scan(); await sent(); }
@@ -1000,7 +1000,7 @@ async function play(seed, pl, stats) {
     const next = gone ? (await ob.status()).nextDseq : srv.taken + 1;
     const d = await pass(w, ns, next, t.log.slice());
     if (d !== "committed") fail("rebuild: " + d);
-    const ra = await W.rebuiltAcked(w, ns, next); if (ra !== "resumed") fail("rebuild ack: " + ra);
+    const ra = await W.rebuiltAcked(w, ns, (await W.passOf(w, ns)).gen, next); if (ra !== "resumed") fail("rebuild ack: " + ra);
     srv.taken = Math.max(srv.taken, next - 1); srv.applied = t.log.length; stats.rebuilds = (stats.rebuilds ?? 0) + 1;
     const e = await ident(w, fid.v); if (e && !e.fetch && names[e.sha256]) here = names[e.sha256];
   };

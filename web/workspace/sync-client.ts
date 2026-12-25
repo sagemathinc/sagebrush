@@ -249,7 +249,7 @@ const SEALED_ENV_B64_MAX = Math.ceil((64 << 10) / 3) * 4;
 const SAME = ["dseq", "t", "by", "op", "path", "to", "kind", "ref", "fid", "sha256", "size", "base", "parent"] as const;
 const sameOp = (a: WireOp, b: Record<string, unknown>) => SAME.every((k) => (a as Record<string, unknown>)[k] === b[k]);
 
-type Pending = { kind: "ops"; recs: OutboxRecord[] } | { kind: "index"; n: number; after: number } | { kind: "rebuilt"; through: number } | { kind: "doc"; answer: (m: Record<string, unknown>) => void };
+type Pending = { kind: "ops"; recs: OutboxRecord[] } | { kind: "index"; n: number; after: number } | { kind: "rebuilt"; gen: number } | { kind: "doc"; answer: (m: Record<string, unknown>) => void };
 type Conn = {
   ns: string;
   /** when anything was last heard on the socket (the liveness check's proof), and whether a check is waiting */
@@ -1373,7 +1373,7 @@ export class SyncClient {
       // (the announce stays pending until its answer is recorded: a driver run meanwhile (a page, a wake) finds it
       // pending and sends nothing, so nothing else is sent until it is answered (r4: no second `rebuilt`))
       try {
-        return await this.rebuiltAck(c, m);
+        return await this.rebuiltAck(c, p.gen, m);
       } finally {
         c.pending.delete(m.req);
         this.settle(c);
@@ -1460,12 +1460,12 @@ export class SyncClient {
       // reconnect rebuilds or sends again (the correctness review's CORR-PR65-IMPL-2))
       if (code === "invalid" && /unknown message/.test(detail.message ?? "")) {
         const ob = await this.metaGet<{ why: string; n: number }>(key(c.ns, "rebuild"));
-        if (ob?.why !== "invalid") return this.rebuiltAck(c, { rebuilt: { floor: 0, count: 0 } });
+        if (ob?.why !== "invalid") return this.rebuiltAck(c, p.gen, { rebuilt: { floor: 0, count: 0 } });
         await this.metaPut(key(c.ns, "resetUnsupported"), { n: ob.n, at: this.clock.now() });
         return this.haltUnsupported(c);
       }
       if (code === "invalid") {
-        await announceInvalid(this.w, c.ns);
+        await announceInvalid(this.w, c.ns, p.gen);
         return c.end("closed");
       }
       const at = await this.timerFail(c.ns, "rebuilt", ra);
@@ -2381,7 +2381,7 @@ export class SyncClient {
         const left = this.left(c.ns, "rebuilt");
         if (left > 0) return this.wake(c, "rebuilt", this.clock.now() + left, () => this.rebuildRun(c));
         if ([...c.pending.values()].some((x) => x.kind === "rebuilt")) return;
-        this.ask(c, { t: "rebuilt", through: p.through! }, { kind: "rebuilt", through: p.through! });
+        this.ask(c, { t: "rebuilt", through: p.through! }, { kind: "rebuilt", gen: p.gen });
         return;
       }
     }
@@ -2391,8 +2391,9 @@ export class SyncClient {
    * the pass's cursor; the log's end moves the pass on to `capture`. */
   private async logPage(c: Conn, raw: Record<string, unknown>[], more: boolean) {
     const p = await passOf(this.w, c.ns);
-    if (p?.phase !== "log") {
-      // (its last page was still being read on a connection before this one: on to the next phase)
+    if (p?.phase !== "log" || p.gen !== c.logMode) {
+      // (its last page was still being read on a connection before this one: on to the next phase; or this page is
+      // another pass's: this one reads the log from its own start)
       c.logMode = undefined;
       c.discover = false;
       return this.rebuildRun(c);
@@ -2435,7 +2436,7 @@ export class SyncClient {
   }
 
   /** The announce's ack: the floor recorded, and the flag cleared only if its counter is still the pass's n0. */
-  private async rebuiltAck(c: Conn, m: Record<string, unknown>) {
+  private async rebuiltAck(c: Conn, gen: number, m: Record<string, unknown>) {
     const rb = (m.rebuilt && typeof m.rebuilt === "object" ? m.rebuilt : {}) as { floor?: unknown; count?: unknown };
     if (!isNat(rb.floor) || !isNat(rb.count)) return c.end("closed");
     await this.timerOk(c.ns, "rebuilt");
@@ -2446,7 +2447,7 @@ export class SyncClient {
       this.showWaiting(c, (await c.ob.status()).count);
       return;
     }
-    const r = await rebuiltAcked(this.w, c.ns, rb.floor);
+    const r = await rebuiltAcked(this.w, c.ns, gen, rb.floor);
     this.stats.rebuildResumedAt = this.clock.now();
     if (r === "resumed") {
       c.rebuilding = false;

@@ -387,7 +387,7 @@ export async function run() {
         if (d !== "committed") throw new Error("rebuild: " + d);
         while (!(await S.viewStep(v.w, ns, p.gen)).done);
         while (!(await S.retireStep(v.w, ns, p.gen)));
-        await S.rebuiltAcked(v.w, ns, next - 1);
+        await S.rebuiltAcked(v.w, ns, p.gen, next - 1);
       };
       return { ns, ob, ix, over, up, rebuild };
     };

@@ -309,7 +309,8 @@ export async function captureStep(w: Workspace, ns: string, gen: number): Promis
     const jp = journalPrefix(ns, p.gen), n = { requests: 3 };
     // (the journal still draining, if any: an earlier pass's reissue journal, or the first sync's adoption journal)
     const active = (await req(meta.get(journalKey(ns)))) as string | undefined;
-    const at = { ...(p.at ?? { step: "records", dseq: 0 }) };
+    // (no step: a position of the view's, which a build before this one could leave here: from its start again)
+    const at: NonNullable<Pass["at"]> = p.at?.step ? { ...p.at } : { step: "records", dseq: 0 };
     // (a notebook kept off sync, which only a tab of an older build's ops name: left out)
     const kept = await keptOut(tx, ns);
     n.requests += 1 + (kept.size && 2 + 3 * kept.size);
@@ -543,7 +544,7 @@ export async function retireStep(w: Workspace, ns: string, gen: number): Promise
     const lg = new LedgerTx(tx, ns);
     const why = (((await req(meta.get(rebuildKey(ns)))) as Obligation | undefined)?.why) ?? "invalid";
     const jp = journalPrefix(ns, p.gen);
-    // (no step: a position of the view's, which a build before this one could write over retire's: from its start again)
+    // (no step: as in captureStep)
     const at: NonNullable<Pass["at"]> = p.at?.step ? { ...p.at } : { step: "echoes", key: "" };
     const totalsKey = `sync:${ns}:outbox`;
     const t = { count: 0, bytes: 0, charged: 0, ...((await req(meta.get(totalsKey))) as object | undefined) } as { count: number; bytes: number; charged: number };
@@ -664,10 +665,14 @@ export async function retireStep(w: Workspace, ns: string, gen: number): Promise
  * The announce's ack (plan-sync-rebuilt r3 §4), ONE transaction: the acknowledged floor recorded, kept whatever
  * happens next; then, only if the obligation counter is still the `n0` this pass's `done` serviced, the flag cleared
  * and the pass ended (sending resumes).  Otherwise the flag stays, and another pass runs.
+ * A later pass (its own announce answered on the next connection already) is left as it is, with its flag.
  */
-export async function acked(w: Workspace, ns: string, floor: number): Promise<"resumed" | "again"> {
+export async function acked(w: Workspace, ns: string, gen: number, floor: number): Promise<"resumed" | "again"> {
   return inTx(w.ws, [META, "entries"], "readwrite", async (tx) => {
     const meta = tx.objectStore(META), p = (await req(meta.get(passKey(ns)))) as Pass | undefined;
+    const prev = (await req(meta.get(floorKey(ns)))) as number | undefined;
+    meta.put(Math.max(prev ?? 0, floor), floorKey(ns));
+    if (p && p.gen !== gen) return "again";
     // (D11 r4 §4: the view's debts, replayed after resume as one logical move, its own deadline; a later confirmed
     // page waits for it (r5 §4))
     const debts = (await req(meta.getAll(IDBKeyRange.bound(`sync:${ns}:debt:`, `sync:${ns}:debt;`, false, true)))) as string[];
@@ -681,8 +686,6 @@ export async function acked(w: Workspace, ns: string, floor: number): Promise<"r
       const st = tx.objectStore("entries");
       if ((await req(st.getKey(RW))) === undefined) st.put({ path: RW, rid, kind: "reserved", published: false, rev: 1, n: 0, fails: 0, at: now } satisfies ERecord);
     }
-    const prev = (await req(meta.get(floorKey(ns)))) as number | undefined;
-    meta.put(Math.max(prev ?? 0, floor), floorKey(ns));
     meta.delete(passKey(ns));
     meta.delete(passCursorKey(ns));
     const flag = (await req(meta.get(rebuildKey(ns)))) as Obligation | undefined;
@@ -696,9 +699,10 @@ export async function acked(w: Workspace, ns: string, floor: number): Promise<"r
 
 /** `invalid` on the announce (through >= next_dseq: server_next was stale): the pass is ended, the flag kept, and
  * the next pass starts from `stage` with the newest welcome (its committed index stays). */
-export async function announceInvalid(w: Workspace, ns: string) {
+export async function announceInvalid(w: Workspace, ns: string, gen: number) {
   await inTx(w.ws, META, "readwrite", async (tx) => {
     const meta = tx.objectStore(META);
+    if (((await req(meta.get(passKey(ns)))) as Pass | undefined)?.gen !== gen) return;
     meta.delete(passKey(ns));
     meta.delete(passCursorKey(ns));
   });
