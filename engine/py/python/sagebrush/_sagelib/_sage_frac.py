@@ -772,6 +772,9 @@ class FractionFieldElement:
         if o is None:
             return NotImplemented
         if type(o._num).__name__ == "PolynomialInexact":
+            if o._num.degree() == 0 and o._den.degree() == 0 and 1 / o._num[0] == 0:
+                # (by an infinity: 0, or NaN from a numerator that isn't finite)
+                return FractionFieldElement(self._num * (1 / o._num[0]), self._den)
             return self * FractionFieldElement._made(o._den, o._num)  # (as Sage: its last bits)
         return FractionFieldElement(self._num * o._den, self._den * o._num)
 

@@ -1,0 +1,61 @@
+SR L 1 [True, False, False, False] [True, False, False, False] [False, True, True, True] False True
+SR L 0 [False, False, False, True] [False, False, False, True] [True, True, True, False] False False
+SR L 1/2 [False, False, False, False] [False, False, False, False] [True, True, True, True] False False
+SR P 1 [True, False] [True, False] [False, True] False True
+SR P 0 [False, True] [False, True] [True, False] False False
+SR P 1/2 [False, False] [False, False] [True, True] False False
+QQ[x,y] L 1 [True, False, False, False] [True, False, False, False] [False, True, True, True] False True
+QQ[x,y] L 0 [False, False, False, True] [False, False, False, True] [True, True, True, False] False False
+QQ[x,y] L x [False, False, False, False] [False, False, False, False] [True, True, True, True] False False
+QQ[x,y] L 1/2 [False, False, False, False] [False, False, False, False] [True, True, True, True] False False
+QQ[x,y] P 1 [True, False, False, False] [True, False, False, False] [False, True, True, True] False True
+QQ[x,y] P 0 [False, False, False, True] [False, False, False, True] [True, True, True, False] False False
+QQ[x,y] P x [False, False, False, False] [False, False, False, False] [True, True, True, True] False False
+QQ[x,y] P 1/2 [False, False, False, False] [False, False, False, False] [True, True, True, True] False False
+ZZ[x,y] L 1 [True, False, False, False] [True, False, False, False] [False, True, True, True] False True
+ZZ[x,y] L 0 [False, False, False, True] [False, False, False, True] [True, True, True, False] False False
+ZZ[x,y] P 1 [True, False, False, False] [True, False, False, False] [False, True, True, True] False True
+ZZ[x,y] P 0 [False, False, False, True] [False, False, False, True] [True, True, True, False] False False
+QQ[x] L 1 [True, True, False, False] [True, True, False, False] [False, False, True, True] False True
+QQ[x] L 0 [False, False, False, True] [False, False, False, True] [True, True, True, False] False False
+QQ[x] L x [False, False, False, False] [False, False, False, False] [True, True, True, True] False False
+QQ[x] P 1 [True, False, False, False] [True, False, False, False] [False, True, True, True] False True
+QQ[x] P 0 [False, False, False, True] [False, False, False, True] [True, True, True, False] False False
+QQ[x] P x [False, False, False, False] [False, False, False, False] [True, True, True, True] False False
+Frac QQ[x] L 1 [True, True, False, False] [True, True, False, False] [False, False, True, True] False True
+Frac QQ[x] L 0 [False, False, False, True] [False, False, False, True] [True, True, True, False] False False
+Frac QQ[x] L 1/x [False, False, False, False] [False, False, False, False] [True, True, True, True] False False
+Frac QQ[x] P 1 [True, False, False, False] [True, False, False, False] [False, True, True, True] False True
+Frac QQ[x] P 0 [False, False, False, True] [False, False, False, True] [True, True, True, False] False False
+Frac QQ[x] P 1/x [False, False, False, False] [False, False, False, False] [True, True, True, True] False False
+Frac QQ[x,y] L 1 [True, False, False, False] [True, False, False, False] [False, True, True, True] False True
+Frac QQ[x,y] L 0 [False, False, False, True] [False, False, False, True] [True, True, True, False] False False
+Frac QQ[x,y] P 1 [True, False, False, False] [True, False, False, False] [False, True, True, True] False True
+Frac QQ[x,y] P 0 [False, False, False, True] [False, False, False, True] [True, True, True, False] False False
+QQ[x][s] L 1 [True, True, False, False] [True, True, False, False] [False, False, True, True] False True
+QQ[x][s] L 0 [False, False, False, True] [False, False, False, True] [True, True, True, False] False False
+QQ[x][s] P 1 [True, False, False, False] [True, False, False, False] [False, True, True, True] False True
+QQ[x][s] P 0 [False, False, False, True] [False, False, False, True] [True, True, True, False] False False
+AA[x] L 1 [True, True, False, False] [True, True, False, False] [False, False, True, True] False True
+AA[x] P 1 [True, False, False, False] [True, False, False, False] [False, True, True, True] False True
+RR[x] L 1 [False, False, False, False] [False, False, False, False] [True, True, True, True] False False
+RR[x] P 1 [False, False, False, False] [False, False, False, False] [True, True, True, True] False False
+QQ[x]/(x^2+1) L 1 [False, False, False, False] [False, False, False, False] [True, True, True, True] False False
+QQ[x]/(x^2+1) P 1 [False, False, False, False] [False, False, False, False] [True, True, True, True] False False
+QQ[[u]] L 1 [True, False, False, False] [True, False, False, False] [False, True, True, True] False True
+QQ[[u]] P 1 [True, False, False, False] [True, False, False, False] [False, True, True, True] False True
+QQ((u)) L 1 [True, True, False, False] [True, True, False, False] [False, False, True, True] False True
+QQ((u)) P 1 [True, False, False, False] [True, False, False, False] [False, True, True, True] False True
+GF(9) L 1 [False, False, False, False] [False, False, False, False] [True, True, True, True] False False
+GF(9) P 1 [False, False, False, False] [False, False, False, False] [True, True, True, True] False False
+-- a fraction and an infinity
+RR 0 [(0, Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision), (0, Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision), (0, Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision), (0, Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision)]
+RR 1.00000000000000 [(0, Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision), (0, Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision), (0, Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision), (0.500000000000000, Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision)]
+RR 1.00000000000000/y [(0, Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision), (0, Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision), (0, Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision), (0.500000000000000/y, Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision)]
+RR y [(0, Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision), (0, Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision), (0, Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision), (0.500000000000000*y, Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision)]
+RR (y + 1.00000000000000)/(y^2 + 3.00000000000000) [(0, Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision), (0, Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision), (0, Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision), ((0.500000000000000*y + 0.500000000000000)/(y^2 + 3.00000000000000), Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision)]
+RealField(100) 0 [(0, Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision), (0, Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision), (0, Fraction Field of Univariate Polynomial Ring in y over Real Field with 100 bits of precision), (0, Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision)]
+RealField(100) 1.0000000000000000000000000000 [(0, Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision), (0, Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision), (0, Fraction Field of Univariate Polynomial Ring in y over Real Field with 100 bits of precision), (0.500000000000000, Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision)]
+RealField(100) 1.0000000000000000000000000000/y [(0, Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision), (0, Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision), (0, Fraction Field of Univariate Polynomial Ring in y over Real Field with 100 bits of precision), (0.500000000000000/y, Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision)]
+RealField(100) y [(0, Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision), (0, Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision), (0, Fraction Field of Univariate Polynomial Ring in y over Real Field with 100 bits of precision), (0.500000000000000*y, Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision)]
+RealField(100) (y + 1.0000000000000000000000000000)/(y^2 + 3.0000000000000000000000000000) [(0, Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision), (0, Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision), (0, Fraction Field of Univariate Polynomial Ring in y over Real Field with 100 bits of precision), ((0.500000000000000*y + 0.500000000000000)/(y^2 + 3.00000000000000), Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision)]

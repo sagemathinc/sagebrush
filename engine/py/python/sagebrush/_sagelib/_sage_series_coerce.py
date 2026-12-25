@@ -505,10 +505,43 @@ def equal(f, o):
     return None
 
 
+def _number_ring(B):
+    """The ring of numbers below the polynomials, series and fractions of B; None below a quotient ring."""
+    while _kind(B) is None and B is not _s._sa().SR and type(B).__name__ != "RealIntervalField_":
+        if type(B).__name__ == "QuotientRing_":
+            return None
+        A = B.ring() if _is_fraction_field(B) else B.base_ring()
+        if A is B:
+            break
+        B = A
+    return B
+
+
+def _constant_number(c):
+    """(the number c is, whether an interval must be that one number) for a coefficient c of a series: a number,
+    or a constant polynomial, series or fraction; None for another."""
+    t = type(c).__name__
+    if t == "Expression":
+        return c, True
+    if t in ("FractionFieldElement", "MFraction"):
+        n, d = _constant_number(c.numerator()), _constant_number(c.denominator())
+        return n and d and (n[0] / d[0], t == "MFraction" or n[1])
+    if isinstance(c, _s.Series):
+        if any(c._v + k and not _s._is_zero(a) for k, a in enumerate(c._c)):
+            return None
+        r = _constant_number(c._coef(0))
+        return r and (r[0], r[1] or not c._R._laurent)
+    if callable(getattr(c, "constant_coefficient", None)) and callable(getattr(c, "degree", None)):
+        r = _constant_number(c.constant_coefficient()) if c.degree() <= 0 else None
+        return r and (r[0], r[1] or t == "MPolynomial")
+    return c, False
+
+
 def equal_interval(f, i):
     """Whether the series f and the real interval i may be equal, as Sage's comparison over the common ring:
-    f is a constant whose interval overlaps i (for a power series: is i, a single number), over an exact ring
-    that maps to the real numbers or over intervals.
+    f is a constant whose interval overlaps i (for a power series, and over symbolic expressions, polynomials in
+    several variables or power series: is i, a single number), over an exact ring that maps to the real numbers or
+    over intervals.
 
     EXAMPLES::
 
@@ -518,10 +551,12 @@ def equal_interval(f, i):
         (True, False)
         sage: S = QQ[['t']]; S(1) == RIF(1), S(1) == RIF(1, 2)
         (True, False)
+        sage: L = LaurentSeriesRing(SR, 't'); L(1) == RIF(1), L(1) == RIF(1, 2), L(pi) == RIF(1)
+        (True, False, False)
     """
-    B = f._R._base
-    interval = type(B).__name__ == "RealIntervalField_"
-    if not interval and (B.characteristic() or not B.is_exact()):
+    B = _number_ring(f._R._base)
+    interval = type(f._R._base).__name__ == "RealIntervalField_"
+    if B is None or not interval and B is not _s._sa().SR and (B.characteristic() or not B.is_exact()):
         return False
     if _s._number_field(B):
         from _sage_nf import _nf_embedded
@@ -531,16 +566,17 @@ def equal_interval(f, i):
         return False
     if f._prec is not None and f._prec <= 0:
         return True
-    c = f._coef(0)
-    if type(c).__name__ in ("Polynomial", "MPolynomial"):
-        if not c.is_constant():
-            return False
-        c = c.constant_coefficient()
+    r = _constant_number(f._coef(0))
+    if r is None:
+        return False
+    c, single = r
+    if type(c).__name__ == "Expression":
+        return i._lo == i._hi and bool(c == _s._sa().QQ(i._lo))
     if type(c).__name__ == "NumberFieldElement" and c._is_rational():
         c = c._c[0]
     try:
         x = i.parent()(c)
-        return not i != x if f._R._laurent else i == x
+        return i == x if single or not f._R._laurent else not i != x
     except (TypeError, ValueError):
         return False  # (a number that is not real)
 
