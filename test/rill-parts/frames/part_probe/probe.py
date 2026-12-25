@@ -155,6 +155,60 @@ def last_of(sess, call, args):
     return value
 
 
+# ---- errors at a yield
+
+def caught(sess, call, args):
+    """expr's value, or the message of the error it ended in."""
+    try:
+        return (yield Force(args[0][1]))
+    except RError as err:
+        return chr_(["caught " + err.message])
+
+
+def caught_other(sess, call, args):
+    """Another error in place of expr's."""
+    message = yield Force(args[1][1])
+    try:
+        return (yield Force(args[0][1]))
+    except RError as err:
+        raise RError(message.data[0] + err.message, call)
+
+
+def caught_then(sess, call, args):
+    """then's value where expr ends in an error."""
+    try:
+        return (yield Force(args[0][1]))
+    except RError:
+        return (yield Force(args[1][1]))
+
+
+def caught_again(sess, call, args):
+    """expr's error again, once then has been evaluated."""
+    try:
+        return (yield Force(args[0][1]))
+    except RError:
+        yield Force(args[1][1])
+        raise
+
+
+def closing(sess, call, args):
+    try:
+        return (yield Force(args[0][1]))
+    except RError:
+        sess.out("error ")
+        raise
+    finally:
+        sess.out("closed ")
+
+
+def seen_replaced(sess, call, args):
+    """seen(x) <- f: x is f's value, or the message of its error.  (A replacement runs outside the evaluator's loop.)"""
+    try:
+        return (yield Run(args[1][1], []))
+    except RError as err:
+        return chr_(["seen " + err.message])
+
+
 # ---- the search path
 
 def path_labels(sess, call, args):

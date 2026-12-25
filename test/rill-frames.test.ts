@@ -105,6 +105,65 @@ test("what a part left in a frame runs at its end: a return, return(), an error,
   ]);
 });
 
+test("an error is raised at the yield of each part's generator it passes, innermost first, after what is between has been left", { timeout: 240000 }, () => {
+  check([
+    // (a value; no error; inside a function)
+    ["caught(stop('a')); caught(3); caught(nowhere); f <- function() { x <- caught(stop('b')); paste(x, '!') }; f()",
+      "[1] \"caught a\"\n[1] 3\n[1] \"caught object 'nowhere' not found\"\n[1] \"caught b !\"\n"],
+    // (its result is visible, whatever the failed expression was)
+    ["caught({ invisible(1); stop('v') }); y <- caught(stop('w')); y", "[1] \"caught v\"\n[1] \"caught w\"\n"],
+    ["caught_other(stop('a'), 'not '); cat('lost')", "Error in caught_other(stop(\"a\"), \"not \") : not a\n"],
+    ["tryCatch(caught_other(stop('a'), 'not '), error = function(e) conditionMessage(e))", "[1] \"not a\"\n"],
+    // (caught, then another yield: a value, an error of its own, the first error again)
+    ["caught_then(stop('a'), { cat('then '); 5 }); caught(caught_then(stop('a'), stop('b'))); caught(caught_again(stop('a'), cat('again '))); caught_again(stop('a'), cat('last\\n'))",
+      "then [1] 5\n[1] \"caught b\"\nagain [1] \"caught a\"\nlast\nError in caught_again(stop(\"a\"), cat(\"last\\n\")) : a\n"],
+    // (one generator inside another: the inner one first, the outer one only what comes out of it)
+    ["caught(caught(stop('a'))); caught(caught_other(caught_other(stop('a'), 'x'), 'y')); caught({ caught(stop('a')); stop('b') })",
+      "[1] \"caught a\"\n[1] \"caught yxa\"\n[1] \"caught b\"\n"],
+    // (in one order with tryCatch(): inside, outside, both)
+    ["caught(tryCatch(stop('a'), error = function(e) 'handler')); tryCatch(caught(stop('a')), error = function(e) 'handler'); caught(tryCatch(stop('a'), error = function(e) stop('h')))",
+      "[1] \"handler\"\n[1] \"caught a\"\n[1] \"caught h\"\n"],
+    ["tryCatch(caught_again(tryCatch(caught_again(stop('a'), cat('1 ')), error = function(e) { cat('2 '); stop('b') }), cat('3 ')), error = function(e) conditionMessage(e))",
+      "1 2 3 [1] \"b\"\n"],
+    // (through functions Rill calls, and through a promise of a function in between)
+    ["caught(sapply(1:3, function(i) if (i == 2) stop('two') else i)); sapply(1:2, function(i) caught(if (i == 2) stop('two') else 'one')); f <- function(x) { x; 'lost' }; caught(f(stop('p')))",
+      "[1] \"caught two\"\n[1] \"one\"        \"caught two\"\n[1] \"caught p\"\n"],
+    // (environments put back: the frame, a local(), with()'s variables)
+    ["k <- 'global'; f <- function() { k <- 'f'; g <- function() { k <- 'g'; stop('e') }; a <- caught(g()); b <- caught(local({ k <- 'l'; stop('e') })); c(a, b, k) }; f(); k",
+      "[1] \"caught e\" \"caught e\" \"f\"       \n[1] \"global\"\n"],
+    ["d <- data.frame(u = 1:2); caught(with(d, nowhere)); with(d, { a <- caught(sum(nowhere)); c(a, u) }); exists('u')",
+      "[1] \"caught object 'nowhere' not found\"\n[1] \"caught object 'nowhere' not found\" \"1\"                                \n[3] \"2\"                                \n[1] FALSE\n"],
+    // (raised again, it names the same calls, each once)
+    ["d <- data.frame(u = 1:2); with(d, mean(caught_again(sum(nowhere), 1)))",
+      "Error in eval(substitute(expr), data, enclos = parent.frame()) : \n  object 'nowhere' not found\nCalls: with ... with.default -> eval -> eval -> mean -> caught_again\n"],
+    // (where a generator runs outside the evaluator's loop)
+    ["x <- 1; seen(x) <- function() stop('r'); x; seen(x) <- function() 8; x; seen(x) <- function() caught(stop('i')); x", "[1] \"seen r\"\n[1] 8\n[1] \"caught i\"\n"],
+  ]);
+});
+
+test("what an error passes is left once, before the generator sees it; a promise can be tried again", { timeout: 240000 }, () => {
+  const e = "f <- function() { on.exit(cat('exit ')); stop('e') }; ";
+  check([
+    [e + "caught_then(f(), { cat('then '); 1 }); caught(caught_again(f(), cat('then ')))", "exit then [1] 1\nexit then [1] \"caught e\"\n"],
+    [LEAVE + "caught_then(g(stop('e')), { cat('then\\n'); 1 }); 2", "<passingf1 f2>\n<passingg>\nthen\n[1] 1\n[1] 2\n"],
+    // (the exit code's own error takes the first one's place)
+    ["f <- function() { on.exit(stop('exit')); stop('e') }; caught(f()); start_leaving(); g <- function() { leaving(stop('left')); stop('e') }; caught(g())",
+      "[1] \"caught exit\"\n<passing[1] \"caught left\"\n"],
+    ["closing(1); caught(closing(stop('e'))); closing(stop('f'))", "closed [1] 1\nerror closed [1] \"caught e\"\nerror closed Error in closing(stop(\"f\")) : f\n"],
+    // (return(), break and next as before)
+    ["f <- function() { closing(return(4)); 5 }; f(); for (i in 1:3) closing(if (i == 1) next else break); i; g <- function() { caught(return(6)); 7 }; g()", "closed [1] 4\nclosed closed [1] 2\n[1] 6\n"],
+    ["n <- 0; f <- function(x) { a <- caught(x); b <- caught(x); c(a, b) }; f({ n <- n + 1; if (n == 1) stop('first') else 'second' })",
+      "[1] \"caught first\" \"second\"      \nWarning message:\nIn caught(x) : restarting interrupted promise evaluation\n"],
+    // (a refusal ends the program: no generator makes a value of it, finally runs)
+    ["caught(open_file('a', 'r')); cat('lost')", "Error: reading and writing files isn't available in R yet\n"],
+    ["caught(closing(open_file('a', 'r'))); cat('lost')", "closed Error: reading and writing files isn't available in R yet\n"],
+    ["x <- 1; seen(x) <- function() open_file('a', 'r'); cat('lost')", "Error: reading and writing files isn't available in R yet\n"],
+    // (5,000 generators on the way, each of which raises the error again)
+    ["options(expressions = 500000); f <- function(n) if (n == 0) stop('deep') else caught_again(f(n - 1), k <<- k + 1); k <- 0; caught(f(5000)); k", "[1] \"caught deep\"\n[1] 5000\n"],
+    ["f <- function() f(); caught(f()); caught(1)", "[1] \"caught evaluation nested too deeply: infinite recursion / options(expressions=)?\"\n[1] 1\n"],
+  ]);
+});
+
 test("on.exit() is as it was while no part leaves frames, and never runs beside a part's", { timeout: 240000 }, () => {
   const f = "f <- function() { on.exit(cat('one\\n')); on.exit(cat('two\\n'), add = TRUE); 1 }; ";
   check([
@@ -137,6 +196,7 @@ def stopped(src):
 go("start_leaving(); f <- function() { leaving(cat('f1 ')); leaving(cat('f2')); sum(1) }; g <- function() { leaving(cat('g')); k <<- 1; f() }")
 stopped("g()")
 stopped("tryCatch(sapply(1:2, function(i) g()), error = function(e) 1)")
+stopped("caught(closing(caught_then(g(), cat('lost'))))")
 go("h <- function() { leaving(cat('h')); leaving(stop('no')); leaving(cat('lost')); g() }; o <- function() { leaving(cat('o')); h() }")
 stopped("o()")
 go("h <- function() { leaving(cat('h')); leaving(sum(1)); leaving(cat('lost')); f() }")
@@ -144,7 +204,7 @@ stopped("o()")
 stopped("stop_leaving(); (function() { on.exit(cat('today')); sum(1) })()")
 print(s.evaluate(parse("k")[0]).data)
 `);
-    assert.equal(out, "<passingf1 f2><passingg> 0 0 None\n<passingf1 f2><passingg> 0 0 None\n<passingf1 f2><passingg><passingh<passingo> 0 0 None\n"
+    assert.equal(out, "<passingf1 f2><passingg> 0 0 None\n<passingf1 f2><passingg> 0 0 None\n<passingf1 f2><passingg>closed  0 0 None\n<passingf1 f2><passingg><passingh<passingo> 0 0 None\n"
       + "<passingf1 f2><passingh 0 0 None\n 0 0 None\n[1.0]\n");
   });
 });

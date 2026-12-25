@@ -185,7 +185,7 @@ class Callback:
     """A builtin's suspended work, yielding calls to the evaluator's trampoline.  frame_call: for a builtin that is a
     closure in R (library, require), the call of the innermost frame what its yields evaluate run under: a stop() or
     a call-less warning in them names it; frame_names, its frames on an error's "Calls:" line (frame_call's own
-    function's name by default); jumps, whether a Jump through it is thrown into its steps (a part's)."""
+    function's name by default); jumps, whether a Jump or an RError through it is thrown into its steps (a part's)."""
     __slots__ = ("steps", "preserve_visibility", "frame_call", "frame_names", "jumps")
 
     def __init__(self, steps, preserve_visibility=False, frame_call=None, frame_names=None, jumps=False):
@@ -532,7 +532,7 @@ class Session:
                             # (what leaves a frame, _leave)
                             mode, expr, val = self._resume(e, None, konts)
                         elif isinstance(e, (RError, Jump)):
-                            # (what a part's generator made of a jump, _transfer)
+                            # (what a part's generator made of a jump or an error, _transfer)
                             raise e
                         else:
                             raise NotSupported("evaluating this kind of value")
@@ -713,7 +713,9 @@ class Session:
                         raise
                     mode, expr, val = self._transfer(jump, stop, getattr(jump, "loop", None), konts)
                 except RError as err:
-                    if self.scopes:
+                    if self.scopes and getattr(err, "passed", None) is not konts:
+                        # (once in each evaluation: a part's generator may raise again an error it caught)
+                        err.passed = konts
                         err.pending = tuple(k[1] for k in konts if k[0] == "args") + (getattr(err, "pending", None) or ())
                     if not err.contextualized:
                         self._call_context(err, konts)
@@ -1024,7 +1026,8 @@ class Session:
                 self.frame = k[2]
 
     def _thrown(self, callback, jump, konts):
-        """A jump at the yield of a part's generator: how the evaluator goes on where that ends it, else None."""
+        """A jump or an error at the yield of a part's generator: how the evaluator goes on where that ends it, else
+        None."""
         try:
             expr = callback.steps.throw(jump)
         except StopIteration as end:
@@ -1047,7 +1050,7 @@ class Session:
                 exits, frame.exits = iter(frame.exits), []
             elif k[0] == "closure_exit":
                 _, frame, caller, _, _, exits, _ = k
-            elif k[0] == "callback" and k[1].jumps and isinstance(signal, Jump):
+            elif k[0] == "callback" and k[1].jumps:
                 step = self._thrown(k[1], signal, konts)
                 if step is not None:
                     return step

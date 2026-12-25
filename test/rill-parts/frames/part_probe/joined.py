@@ -14,6 +14,12 @@ JOINED.update({
     "leap": Function(Closure("value", required=("value",))),
     "leap_late": Function(Closure("value", required=("value",))),
     "last_of": Function(Closure("expr", "last", required=("expr", "last")), evaluated=False),
+    "caught": Function(Closure("expr", required=("expr",)), evaluated=False),
+    "caught_other": Function(Closure("expr", "message", required=("expr", "message")), evaluated=False),
+    "caught_then": Function(Closure("expr", "then", required=("expr", "then")), evaluated=False),
+    "caught_again": Function(Closure("expr", "then", required=("expr", "then")), evaluated=False),
+    "closing": Function(Closure("expr", required=("expr",)), evaluated=False),
+    "seen<-": Function(Closure("x", "value", required=("x", "value"))),
     "put_on": Function(Closure("what", "name", "pos", required=("what", "name"))),
     "take_off": Function(Closure("name", required=("name",))),
     "path_bad": Function(Closure("how", required=("how",))),
@@ -25,4 +31,4 @@ JOINED.update({
 
 def load(name):
     from . import probe
-    return getattr(probe, name)
+    return probe.seen_replaced if name == "seen<-" else getattr(probe, name)

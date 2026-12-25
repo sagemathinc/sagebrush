@@ -404,6 +404,7 @@ A1 establishes the invariants below, with their pins, before A2 starts.
 - **State.** Variables bound before Stop are kept, as in the other modes.
 - **A part's exit code.** A part that keeps the exit code itself puts its record on the frame (`.on_exit`) and gives the session one generator, `leave_frame(sess, frame, passing)`. The evaluator runs it on its own stack when such a frame ends: at a normal return, `return()`, an R error, a jump, and at Stop, which goes on afterwards. `passing` says whether something goes on beyond the frame. `frame.exits`, the evaluator's own list, isn't run at Stop yet; a part's code is.
 - **Jumps.** `return()`, `break`, `next` and a part's `Jump` to a target of a running call are one kind of exception. The frames on the way are left as above, and a part's generator sees the jump at its `yield`, so that it can do its last work or end the jump. A jump to a call that is over is refused before any frame is left.
+- **Errors at a part's `yield`.** An R error on its way out is raised in each generator of a part it passes, at its `yield`, innermost first and in one order with `tryCatch()`'s handlers, after everything in between has been left. A generator that returns has made the error into its call's value, one that yields goes on, and one that raises sends that error outward. Rill's own generators are closed, as before. Stop and `NotSupported` are never raised there: they close the generator, so its `finally` runs.
 
 ### 8.3 Replacement is transactional
 

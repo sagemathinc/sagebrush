@@ -216,7 +216,7 @@ def run_matched(joined, sess, call, args):
 
 
 def settled(sess, callback):
-    """The value of a Callback outside the evaluator's loop."""
+    """The value of a Callback outside the evaluator's loop; a part's sees errors and jumps at its yield there too."""
     value = jump = None
     try:
         while True:
@@ -227,7 +227,7 @@ def settled(sess, callback):
             value = jump = None
             try:
                 value = sess.evaluate(step)
-            except Jump as thrown:
+            except (Jump, RError) as thrown:
                 if not callback.jumps:
                     raise
                 jump = thrown
@@ -246,8 +246,8 @@ def _given(sess, result):
 
 
 def _driven(steps, seen, call):
-    """A part's generator as the evaluator's: each thing it yields evaluated, its value handed back, or the jump that
-    came instead raised there."""
+    """A part's generator as the evaluator's: each thing it yields evaluated, its value handed back, or the jump or
+    R error that came instead raised there."""
     here = _Call((seen, call))
     value = jump = None
     try:
@@ -265,7 +265,7 @@ def _driven(steps, seen, call):
             asked, jump = _asked(step), None
             try:
                 value = yield asked
-            except Jump as thrown:
+            except (Jump, RError) as thrown:
                 jump = thrown
                 continue
             if isinstance(step, Visible):
