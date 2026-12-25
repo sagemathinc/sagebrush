@@ -149,7 +149,7 @@ export const FORGET_MARK = "sb-hosts-forget";
 export const OWNER_KEY = "sb-hosts-owner";
 /** The localStorage key of a sign-out that has begun and isn't known to be over: {at, of}, when, and the account these
  *  hosts were of ("" if not known). */
-const LEAVING_KEY = "sb-hosts-leaving", LEAVING_MS = 60_000;
+export const LEAVING_KEY = "sb-hosts-leaving", LEAVING_MS = 60_000;
 type Leaving = { at: number; of: string };
 /** Dispatched on window once this tab has dropped its host links, for whatever shows the hosts. Its detail is "other"
  *  when that was because another account is signed in here now (ownerSeen), else "signed out". */
@@ -340,6 +340,9 @@ export async function forgetHosts(ask?: () => Promise<unknown>, read?: () => Pro
 function leaving(): Leaving | null {
   try { const v = JSON.parse(localStorage.getItem(LEAVING_KEY) ?? "null"); return v && typeof v.at === "number" && typeof v.of === "string" ? v : null; } catch { return null; }
 }
+/** Whether a sign-out has begun in this browser, in any tab, and isn't known to be over: what the site says of who is
+ *  signed in is no answer to act on till it is (page/linux-may.ts). */
+export const signingOut = (): boolean => leaving() !== null;
 const stay = () => { try { localStorage.removeItem(LEAVING_KEY); } catch {} };
 
 /** The site says, asked at `at`, that nobody is signed in, and a sign-out had begun (here, at `from`; else in another tab
