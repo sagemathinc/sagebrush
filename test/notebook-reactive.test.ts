@@ -472,6 +472,16 @@ test("a Run that waited doesn't run a text another program wrote meanwhile, nor 
   assert.equal(down.r.submitted("c1"), "b = a + 666");
   // (nothing changed meanwhile: all of them)
   assert.deepEqual((await down.r.run(["c0"])).ran, ["c0", "c1", "c2", "c3"]);
+  // (…nor a cell that changes the same object as it does: `v` would be left with only a part of what is done to it)
+  const one = await make(["a = 1", "v = [a]", "v.append(a)", "v.append(2)", "print(v)", "print(a)"]);
+  await one.r.runAll();
+  one.log.length = 0;
+  p = one.r.run(["c0"]);
+  one.write(3, "v.append(666)");
+  rep = await p;
+  assert.deepEqual([one.log, rep.notRun?.sort(), rep.stale.sort()], [["c0", "c1", "c5"], ["c2", "c3", "c4"], ["c2", "c3", "c4"]]);
+  assert.match(one.note("c3")!, /not run: changed in the file after you pressed Run/);
+  assert.match(one.note("c2")!, /a cell it needs changed/);
   // Run all: the others run; `seen`: taken before the call
   const all = await make(["a = 1", "b = a", "c = 1"]);
   p = all.r.runAll();

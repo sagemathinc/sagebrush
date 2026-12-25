@@ -144,6 +144,28 @@ const refused = (message, data, code = -32004) => ({ error: { code, message, dat
   w.terminate();
 }
 
+// …what's kept of them, and what's known to go on, while their cells aren't back: a page loaded again before they are finds
+// them still
+{
+  const runs = [{ id: 3, cell: "slow", from: 10 }, { id: 4, cell: "over", from: 10 }, { id: 5, cell: "gone", from: 10 }];
+  let changed = 0;
+  const h = fakeHost({ "kernel.attach": (p) => ({ result: { id: p.id, n: 10, seq: 5, runs: [3, 4, 5] } }) }), cells = { 1: "slow", 2: "over" };
+  store.set("sb-host-kernels-v1", JSON.stringify({ [`${h.place.id}\0${PATH}`]: { kernels: [{ id: "nbk", next: 5, runs }] } }));
+  const { w } = worker(h, { took: await takeBack(h.place, PATH), cellOf: (id) => cells[id], leftChanged: () => changed++ });
+  const kept = () => JSON.parse(store.get("sb-host-kernels-v1"))[`${h.place.id}\0${PATH}`].kernels[0].runs.map((r) => r.id).join();
+  await until(() => h.called("kernel.attach").length, 2000); await sleep(10);
+  ok(w.unshown === 3 && changed === 1, "runs that go on there count as such before their cells are back", [w.unshown, changed]);
+  w.postMessage({ id: 1, code: "x" }); await sleep(10);
+  ok(w.unshown === 2 && changed === 2, "…and one whose cell is back doesn't", [w.unshown, changed]);
+  h.tell("kernel.msg", { id: "nbk", n: 11, m: { id: 4, done: true } }); h.tell("kernel.msg", { id: "nbk", n: 12, m: { id: 5, done: true } });
+  ok(kept() === "3,4,5" && w.unshown === 0, "one that ended before its cell is back is still kept: its cell hasn't what came of it", [kept(), w.unshown]);
+  w.only(new Set(["slow", "over"]));
+  ok(kept() === "3,4", "…and no longer once it's known that no cell is to come for it", kept());
+  w.postMessage({ id: 2, code: "y" }); await sleep(10);
+  ok(kept() === "3", "…or its cell has it", kept());
+  w.terminate();
+}
+
 // …and a kernel that's gone is said once such a cell is there to be told, or none is to come
 for (const comes of [true, false]) {
   const h = fakeHost({ "kernel.attach": () => refused("this kernel isn't running on the host any more: stopped", { reason: "not_running" }) }), errors = [], answers = [];

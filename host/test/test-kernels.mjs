@@ -127,6 +127,10 @@ await again.call("kernel.attach", { id: "k1", have });
 // (what the page before had on its way, come only now: the one that has the kernel has said that it never did)
 const late = await A2.call("kernel.send", { id: "k1", seq: 1, m: { id: 40, code: "echo late" } });
 ok(reason(late) === "taken" && H.kernels.list({ device: "" }).kernels.find((k) => k.id === "k1").running === false, "a run of the page before that comes after another took the kernel back: refused", late);
+// (…and taken back by that one again: it's the one that has it now. Its message is refused only for coming too soon)
+await A2.call("kernel.attach", { id: "k1", have: 1e9 });
+const last = [await again.call("kernel.send", { id: "k1", seq: 1, m: { id: 41, code: "echo late" } }), await A2.call("kernel.send", { id: "k1", seq: 9, m: { id: 42, code: "echo soon" } })].map(reason);
+ok(last.join() === "taken,out_of_order", "a page that takes its kernel back once more has it, and the one in between doesn't", last);
 ok([9, 10, 11, 12, 13, 14].every((i) => msgs(again, "k1").some((x) => x.m?.id === i && x.m.done)) && msgs(again, "k1").every((x, i, a) => !i || x.n > a[i - 1].n) && !text(again, "k1", 10), "…only output: where each run ended is kept, in order", msgs(again, "k1").map((x) => x.n));
 again.close();
 
