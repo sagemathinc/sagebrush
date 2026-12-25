@@ -8,6 +8,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { handleRelayAccounts, handleRelayToken, inDomain, TTL_S } from "./src/relay-token.ts";
+import { assetKey, ticket } from "../linux/src/ticket.ts";
 
 let failures = 0, count = 0;
 const ok = (c, msg, detail) => { count++; console.log((c ? "ok   " : "FAIL ") + msg + (detail !== undefined && !c ? "  " + JSON.stringify(detail).slice(0, 200) : "")); if (!c) failures++; };
@@ -171,7 +172,9 @@ ok(t.token === body.token && relayAccepts(t.token, KEY, NOW * 1000) === ALICE &&
   for (const [what, e] of Object.entries({
     "nothing bound": {}, "no account listed (the off switch)": { ...on, RELAY_ACCOUNTS: "" }, "only commas listed": { ...on, RELAY_ACCOUNTS: " , ," }, "a star listed": { ...on, RELAY_ACCOUNTS: "*" },
     "no key": { ...on, RELAY_HMAC: undefined }, "a short key": { ...on, RELAY_HMAC: Buffer.alloc(16).toString("base64") }, "a key that isn't base64": { ...on, RELAY_HMAC: "!" },
-    "no URL": { ...on, RELAY_URL: undefined }, "a ws: URL": { ...on, RELAY_URL: "ws://relay.example.com" }, "a URL with a path": { ...on, RELAY_URL: WSS + "/x" }, "no rate limit bound": { ...on, RELAY_LIMIT: undefined },
+    "no URL": { ...on, RELAY_URL: undefined }, "a ws: URL": { ...on, RELAY_URL: "ws://relay.example.com" }, "a URL with a path": { ...on, RELAY_URL: WSS + "/x" }, "no rate limit bound": { ...on, RELAY_LIMIT: undefined }, "a rate limit that is an object only": { ...on, RELAY_LIMIT: {} }, "a rate limit that is text": { ...on, RELAY_LIMIT: "60" },
+    "a star beside a good account": { ...on, RELAY_ACCOUNTS: `${ALICE},*` }, "a bad id beside a good account": { ...on, RELAY_ACCOUNTS: `${ALICE},bad id` }, "the prototype beside a good account": { ...on, RELAY_ACCOUNTS: `${ALICE},proto` },
+    "a number for a host": { ...on, RELAY_URL: "wss://999.0.0.1" }, "a plain address": { ...on, RELAY_URL: "wss://10.0.0.1" }, "a name of 254 letters": { ...on, RELAY_URL: `wss://${["a", "b", "c"].map((c) => c.repeat(63)).join(".")}.${"d".repeat(62)}` }, "a port": { ...on, RELAY_URL: WSS + ":443" }, "a slash at the end": { ...on, RELAY_URL: WSS + "/" }, "a label that ends with a hyphen": { ...on, RELAY_URL: "wss://relay-.example.com" },
     "DEV's setting alone": { RELAY_HMAC: on.RELAY_HMAC, RELAY_EMAIL_DOMAIN: "example.com" },
   })) {
     const d = watched(ALICE), g = await json(await p("GET", e, d)), t = await json(await p("POST", e, d));
@@ -190,7 +193,8 @@ ok(t.token === body.token && relayAccepts(t.token, KEY, NOW * 1000) === ALICE &&
   ok((await p("DELETE")).status === 405, "another method: 405");
   const lin = { ...on, LINUX_ORIGIN: "https://linux.example.com", LINUX_ASSET_HMAC: ASSET_KEY.toString("base64") }, from = { origin: lin.LINUX_ORIGIN, "sec-fetch-site": "same-site" };
   for (const method of ["GET", "POST"]) { r = await p(method, lin, as(ALICE), from); ok(r.status === 200 && r.headers.get("access-control-allow-origin") === lin.LINUX_ORIGIN && r.headers.get("vary") === "Origin", `the Linux origin, ${method}: answered, with CORS for exactly it`); }
-  ok(relayAccepts((await r.json()).pass, KEY, NOW * 1000) === null, "  ...with a pass that the relay refuses");
+  const { pass } = await r.json();
+  ok(typeof pass === "string" && pass === (await ticket(await assetKey(lin.LINUX_ASSET_HMAC), "linux-pass-v1", ALICE, NOW + TTL_S)) && relayAccepts(pass, KEY, NOW * 1000) === null, "  ...with the pass for the Linux origin, which the relay refuses");
   ok((await p("POST", { ...lin, LINUX_ASSET_HMAC: undefined }, as(ALICE), from)).status === 503, "the Linux origin without the asset key: 503");
   ok((await p("GET", {}, as(ALICE), { origin: lin.LINUX_ORIGIN, "sec-fetch-site": "same-site" })).status === 403, "an unconfigured Linux origin: 403");
 
@@ -202,6 +206,7 @@ const src = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 ok(/handleRelayToken/.test(src("./src/dev.ts")), "the DEV entry (src/dev.ts) answers the route");
 ok(!/relay-token/.test(src("./src/index.ts")), "index.ts never imports it");
 ok(!/handleRelayToken/.test(src("./src/prod.ts")) && /handleRelayAccounts/.test(src("./src/prod.ts")), "prod.ts has the list's rule, never DEV's email rule");
+ok(/\n    const relay = await handleRelayAccounts\(request, env [^\n]*, ctx\);\n    if \(relay\) return relay;\n/.test(src("./src/prod.ts")), "prod.ts asks it and answers with what it says");
 const config = src("./cloudflare.config.ts");
 // (production's bindings: the other arm of the config's `dev ? {...} : {...}`, the line that starts with ": {")
 const prodAt = config.search(/\n\s+: \{\n/), prodPart = config.slice(prodAt);

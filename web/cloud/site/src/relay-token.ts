@@ -138,8 +138,16 @@ export async function handleRelayToken(req: Request, env: RelayTokenEnv, ctx?: C
   return Response.json({ token, expires, relay: `${RELAY}/`, pass }, { headers: { "cache-control": "no-store", ...cors } });
 }
 
-const URL_FORM = /^wss:\/\/[a-z0-9-]+(\.[a-z0-9-]+)+$/;
-const listed = (env: RelayTokenEnv) => new Set((env.RELAY_ACCOUNTS ?? "").split(",").map((s) => s.trim()).filter((s) => ACCOUNT.test(s) && s !== "proto"));
+// (the relay's host name, or null: exactly wss:// and a name the relay itself takes for RELAY_NAME, never a number)
+const relayHost = (env: RelayTokenEnv): string | null => {
+  const m = /^wss:\/\/((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?)$/.exec(env.RELAY_URL ?? "");
+  return m && m[1].length <= 253 ? m[1] : null;
+};
+// (one entry that is no account id, and the whole list is nobody: a list is right or it is off)
+const listed = (env: RelayTokenEnv): Set<string> => {
+  const all = (env.RELAY_ACCOUNTS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  return new Set(all.every((s) => ACCOUNT.test(s) && s !== "proto") ? all : []);
+};
 const relayKey = (env: RelayTokenEnv): Uint8Array | null => {
   try {
     const key = Uint8Array.from(atob((env.RELAY_HMAC ?? "").trim()), (c) => c.charCodeAt(0));
@@ -166,9 +174,9 @@ export async function handleRelayAccounts(req: Request, env: RelayTokenEnv, ctx?
   if (!linux && origin !== url.origin && !(get && origin === null)) return no(403);
   const site = req.headers.get("sec-fetch-site");
   if (site !== null && site !== (linux ? "same-site" : "same-origin")) return no(403, cors);
-  const accounts = listed(env), key = relayKey(env);
+  const accounts = listed(env), key = relayKey(env), host = relayHost(env);
   // (off: nobody is listed, or a setting is missing or malformed.  No account and no session is looked at)
-  if (!accounts.size || !key || !env.RELAY_LIMIT || !URL_FORM.test(env.RELAY_URL ?? "")) return say(get ? { may: false } : { relay: null });
+  if (!accounts.size || !key || !host || typeof env.RELAY_LIMIT?.limit !== "function") return say(get ? { may: false } : { relay: null });
   const sessionOf = deps.sessionOf ?? ((await import("../../share/server.ts")).sessionOf as SessionOf);
   const who = await sessionOf(req, env, ctx);
   if (get) return say({ may: !!who && accounts.has(who.id) });
@@ -177,7 +185,7 @@ export async function handleRelayAccounts(req: Request, env: RelayTokenEnv, ctx?
   if (!(await env.RELAY_LIMIT.limit({ key: "relay:" + who.id })).success) return no(429, { ...cors, "retry-after": "60" });
   const passKey = linux ? await assetKey(env.LINUX_ASSET_HMAC) : null;
   if (linux && !passKey) return no(503, cors);
-  const { token, expires } = await mint(key, who.id, deps.nowS?.() ?? Math.floor(Date.now() / 1000), new URL(env.RELAY_URL!).host);
+  const { token, expires } = await mint(key, who.id, deps.nowS?.() ?? Math.floor(Date.now() / 1000), host);
   const pass = passKey ? await ticket(passKey, "linux-pass-v1", who.id, expires) : undefined;
-  return say({ token, expires, relay: `${env.RELAY_URL}/`, pass });
+  return say({ token, expires, relay: `wss://${host}/`, pass });
 }

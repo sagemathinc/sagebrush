@@ -417,7 +417,87 @@ if (!remote) {
   }
   for (let i = 0; i < 300; i++) await new Promise((res) => { const k = net.connect(rport, "127.0.0.1"); k.on("error", res); k.on("close", res); k.on("connect", () => { k.write(upgrade("/") + "z".repeat(4000)); setTimeout(() => k.resetAndDestroy(), i % 3); }); });
   ok((await health()) === 200 && plain.exit === undefined, "300 clients that reset while refused: the relay stays up");
+  // refused, and the client keeps its side open: the relay lets go of the socket (a write then meets a reset)
+  const kept = await new Promise((res) => { const k = net.connect({ port: rport, host: "127.0.0.1", allowHalfOpen: true }, () => k.write(upgrade("/"))); k.resume(); k.on("error", (e) => res(e.code)); setTimeout(() => k.write("x"), 1500); setTimeout(() => k.write("x"), 1700); setTimeout(() => { k.destroy(); res("still held"); }, 2500); });
+  ok(kept === "ECONNRESET" || kept === "EPIPE", "a refused client that keeps its side open: the relay lets go of its socket", kept);
+
+  // a client that sends tiny packets and reads none of the answers: the relay stops reading from it, so what it holds is
+  // bounded; and once the client reads, every answer comes
+  await at(plain.url, async () => {
+    const frame = (op, p) => Buffer.concat([Buffer.from([0x80 | op, 0x80 | p.length, 0, 0, 0, 0]), p]);
+    for (const [what, op, unit] of [["streams that are refused", 2, connectPkt(7, "no.such.example", 443)], ["pings", 9, Buffer.alloc(1)]]) {
+      const w = new WS(RELAY, ["sagebrush-wisp.v1", "t." + mint("flood")], { headers: { Origin: ORIGIN } });
+      let answers = 0, code = "open", sent = 0;
+      w.on("error", () => {}); w.on("close", (c) => (code = c)); w.on("pong", () => answers++); w.on("message", (m) => { if (m[0] === 4) answers++; });
+      await new Promise((res) => w.once("open", res));
+      const k = w._socket, block = Buffer.concat(Array(2000).fill(frame(op, unit)));
+      k.pause();
+      let more = true;
+      const go = () => { while (more && !k.destroyed) { sent += 2000; if (!k.write(block)) break; } };
+      k.on("drain", go); go();
+      const gone = () => k.bytesWritten - k.writableLength;
+      let was = -1, still = 0;
+      for (let i = 0; i < 40 && still < 4; i++) { await sleep(250); still = gone() === was ? still + 1 : 0; was = gone(); }
+      ok(still === 4 && code === "open", `a flood of ${what}, no answer read: the relay stops reading, and the connection stays`, { sent, code });
+      more = false;
+      k.resume();
+      ok(await until(() => answers === sent, 20000), "  ...and when the client reads, every answer comes", { sent, answers });
+      w.terminate();
+    }
+  });
   plain.child.kill("SIGKILL");
+
+  // streams opened and closed again while their names are looked up: at most 32 lookups at once
+  const slow = await start({ ...base, RELAY_TEST: "1", TEST_STALL_DNS: JSON.stringify(["stall.test"]), ALLOW_EXTRA: JSON.stringify({ "stall.test": [443] }) });
+  await at(slow.url, async () => {
+    const c = await raw(mint("a")), reasons = [];
+    c.ws.addEventListener("message", (e) => { const m = new Uint8Array(e.data); if (m[0] === 4) reasons.push(m[5]); });
+    for (let i = 1; i <= 40; i++) { c.ws.send(connectPkt(i, "stall.test", 443)); const x = Buffer.from([4, 0, 0, 0, 0, 2]); x.writeUInt32LE(i, 1); c.ws.send(x); }
+    ok(await until(() => reasons.length === 8, 3000) && reasons.every((r) => r === 0x49), "40 streams opened and closed during their lookups: the last 8 are refused (throttled)", reasons);
+    c.ws.close();
+  });
+  slow.child.kill("SIGKILL");
+
+  // a stream's number used again: what comes late from the first one leaves the second alone
+  const echo = net.createServer((k) => { k.on("error", () => {}); k.pipe(k); });
+  await new Promise((res) => echo.listen(0, "127.0.0.1", res));
+  const ep = echo.address().port;
+  const reuse = await start({ ...base, RELAY_TEST: "1", TEST_IDLE_S: "2", TEST_FAIL_DNS_MS: "400", TEST_FAIL_DNS: JSON.stringify(["fails.test"]), TEST_RESOLVE: JSON.stringify({ "echo.test": "127.0.0.1" }), ALLOW_EXTRA: JSON.stringify({ "fails.test": [443], "echo.test": [ep] }) });
+  await at(reuse.url, async () => {
+    const c = await raw(mint("a")), closes = [];
+    let got = "";
+    c.ws.addEventListener("message", (e) => { const m = Buffer.from(e.data); if (m[0] === 4) closes.push([m.readUInt32LE(1), m[5]]); if (m[0] === 2 && m.readUInt32LE(1) === 1) got += m.subarray(5); });
+    const data = (id, text) => { const x = Buffer.alloc(5); x[0] = 2; x.writeUInt32LE(id, 1); c.ws.send(Buffer.concat([x, Buffer.from(text)])); };
+    c.ws.send(connectPkt(1, "fails.test", 443)); c.ws.send(Buffer.from([4, 1, 0, 0, 0, 2]));
+    c.ws.send(connectPkt(1, "echo.test", ep)); data(1, "a");
+    await until(() => got === "a", 2000);
+    await sleep(700);
+    data(1, "b");
+    ok(await until(() => got === "ab", 2000) && closes.length === 0, "a closed stream's failed lookup doesn't close the next stream of that number", { got, closes });
+    // (one stream idle, another busy: the idle one ends with Wisp's reason for a timeout)
+    c.ws.send(connectPkt(2, "echo.test", ep));
+    for (let i = 0; i < 12 && !closes.length; i++) { data(2, "x"); await sleep(300); }
+    ok(closes.length === 1 && closes[0][0] === 1 && closes[0][1] === 0x47, "an idle stream ends with reason 0x47 while a busy one stays", closes);
+    c.ws.close();
+  });
+  reuse.child.kill("SIGKILL"); echo.close();
+
+  // stopping without DRAIN_S: nobody new gets in, and every connection leaves its line, a client that doesn't read too
+  const stopped = await start({ ...base });
+  await at(stopped.url, async () => {
+    const o = await raw(mint("reads")), d = new WS(RELAY, ["sagebrush-wisp.v1", "t." + mint("deaf")], { headers: { Origin: ORIGIN } });
+    d.on("error", () => {});
+    await new Promise((res) => d.once("open", res));
+    d._socket.pause();
+    stopped.child.kill("SIGTERM");
+    ok((await within(o.closed, 2000)) === 4503, "stopping without DRAIN_S: open connections are closed with 4503");
+    const hp = new URL(RELAY).port, [h, n] = await Promise.all([fetch(`http://127.0.0.1:${hp}/health`).then((r) => r.status), raw(mint("late")).then((c) => within(c.closed, 1000))]);
+    ok(h === 503 && n === 4503, "  ...meanwhile /health answers 503, and a new connection is closed with 4503", { h, n });
+    await until(() => stopped.exit !== undefined);
+    const lines = stopped.logs.split("\n").filter((l) => l.includes('"relay":"use"')).map((l) => JSON.parse(l));
+    ok(lines.length === 2 && lines.every((l) => l.why === "the relay is restarting"), "  ...and each connection leaves its line, with that reason", lines);
+    d.terminate();
+  });
 
   // (a source that sends without end, and a client that reads nothing: the relay takes a bounded amount and goes on)
   const block = Buffer.alloc(1 << 20);
@@ -571,9 +651,11 @@ if (!remote) {
   ok(![strict, url].some((x) => /\bt\.a\.|\?t=/.test(x.logs)), "no token in either log");
   strict.child.kill("SIGKILL"); url.child.kill("SIGKILL");
 
-  writeFileSync(file, "[1]");
-  const spoiled = await start({ ...base, USAGE_FILE: file });
-  ok(!spoiled.url && spoiled.exit === 1, "a usage file that holds no counts stops the start");
+  for (const text of ["[1]", "null", "", '{"day":"typo","bytes":{"a":17}}', '{"day":"2026-01-01","bytes":[17]}', '{"day":"2026-01-01","bytes":{"a":-1}}']) {
+    writeFileSync(file, text);
+    const spoiled = await start({ ...base, USAGE_FILE: file });
+    ok(!spoiled.url && spoiled.exit === 1, `a usage file with ${JSON.stringify(text)}: no start`);
+  }
   source.close();
 }
 console.log(failures ? `${failures} FAILED` : "all passed");

@@ -5,7 +5,8 @@
 //       starts server.mjs here, with a source of bytes on this machine
 //   RELAY=wss://... KEY_FILE=... ORIGIN=https://... TARGET=host:port node load.mjs ...
 //       against another address (through a proxy, say); TARGET must be on that relay's list and send bytes unasked, and its
-//       memory must be watched there.  Never point it at someone else's server
+//       memory must be watched there, and in its log whether clients that don't read were cut off (they can't see it).
+//       Never point it at someone else's server
 import { spawn } from "node:child_process";
 import { createHmac, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -17,6 +18,10 @@ const arg = (name, dflt) => { const i = process.argv.indexOf("--" + name); retur
 const CLIENTS = arg("clients", 200), DEAF = Math.round(CLIENTS * arg("deaf", 0.5)), STREAMS = arg("streams", 4), SECONDS = arg("seconds", 30);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const MiB = (n) => +(n / 2 ** 20).toFixed(1);
+
+const failed = {};
+const no = (why) => (failed[why] = (failed[why] ?? 0) + 1);
+let going = true;
 
 let { RELAY, TARGET } = process.env, child, key, origin = process.env.ORIGIN;
 if (RELAY) key = Buffer.from(readFileSync(process.env.KEY_FILE, "utf8").trim(), "base64");
@@ -31,7 +36,14 @@ else {
     TEST_RESOLVE: '{"source.test":"127.0.0.1"}', ALLOW_EXTRA: JSON.stringify({ "source.test": [source.address().port] }) } });
   process.on("exit", () => child.kill("SIGKILL"));
   let log = "";
-  child.stdout.on("data", (b) => { if (log.length < 10_000) log += b; });
+  // (a client that doesn't read can't see that it was cut off, so the ends are counted from the relay's own lines)
+  let rest = "";
+  child.stdout.on("data", (b) => {
+    if (log.length < 10_000) log += b;
+    const lines = (rest + b).split("\n");
+    rest = lines.pop();
+    for (const l of lines) if (going && l.includes('"relay":"use"')) { const { account, why } = JSON.parse(l); no(`ended: ${why}${account.startsWith("deaf-") ? " (doesn't read)" : ""}`); }
+  });
   while (!log.includes('"listening"')) { if (child.exitCode !== null) throw new Error("the relay didn't start"); await sleep(50); }
   RELAY = `ws://127.0.0.1:${/"listening":(\d+)/.exec(log)[1]}/`;
 }
@@ -41,17 +53,15 @@ const mint = (acct) => { const e = Math.floor(Date.now() / 1000) + 600; return `
 const [host, port] = TARGET.split(":");
 const connect = (id) => { const h = Buffer.from(host), b = Buffer.alloc(8 + h.length); b[0] = 1; b.writeUInt32LE(id, 1); b[5] = 1; b.writeUInt16LE(Number(port), 6); h.copy(b, 8); return b; };
 
-const before = child ? rss() : NaN, got = [], failed = {}, clients = [];
-const no = (why) => (failed[why] = (failed[why] ?? 0) + 1);
-let going = true;
+const before = child ? rss() : NaN, got = [], clients = [];
 await Promise.all(Array.from({ length: CLIENTS }, async (_, i) => {
-  const deaf = i < DEAF, w = new WebSocket(RELAY, ["sagebrush-wisp.v1", "t." + mint("load-" + (i >> 2))], { headers: { Origin: origin }, perMessageDeflate: false });
+  const deaf = i < DEAF, w = new WebSocket(RELAY, ["sagebrush-wisp.v1", "t." + mint((deaf ? "deaf-" : "load-") + (i >> 2))], { headers: { Origin: origin }, perMessageDeflate: false });
   clients.push(w);
   if (!deaf) got[i] = 0;
   await new Promise((r) => { w.once("open", r); w.once("error", (e) => { no(e.message); r(); }); });
   w.on("error", () => {});
   if (w.readyState !== 1) return;
-  w.on("close", (code) => { if (going) no(`closed ${code}${deaf ? " (doesn't read)" : ""}`); });
+  if (!child) w.on("close", (code) => { if (going) no(`closed ${code}`); });
   if (deaf) w._socket.pause(); else w.on("message", (m) => { if (m[0] === 2) got[i] += m.length - 5; });
   for (let s = 1; s <= STREAMS; s++) w.send(connect(s));
 }));

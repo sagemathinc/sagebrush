@@ -26,9 +26,9 @@ export function memory(day = utcDay, start = null) {
 // (written every `everyMs` when something changed, and by save(): a crash forgets at most that much.  A file that can't be
 //  read as counts stops the start: going on without it would lift the limits silently)
 export function file(path, { day = utcDay, everyMs = 10_000, failed = () => {} } = {}) {
-  let start = null;
+  let start;
   try { start = JSON.parse(readFileSync(path, "utf8")); } catch (e) { if (e.code !== "ENOENT") throw new Error(`the usage file can't be read: ${e.message}`); }
-  const good = start === null || (typeof start.day === "string" && start.bytes && typeof start.bytes === "object" && Object.values(start.bytes).every((n) => Number.isSafeInteger(n) && n >= 0));
+  const good = start === undefined || (/^\d{4}-\d\d-\d\d$/.test(start?.day) && start.bytes && typeof start.bytes === "object" && !Array.isArray(start.bytes) && Object.values(start.bytes).every((n) => Number.isSafeInteger(n) && n >= 0));
   if (!good) throw new Error("the usage file doesn't hold the relay's counts");
   const m = memory(day, start);
   let changed = false;
