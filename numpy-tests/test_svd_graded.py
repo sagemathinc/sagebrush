@@ -27,6 +27,17 @@ show("identity", A)
 show("subnormal", [[1e-310, 0], [1e-310, 1]])
 show("subnormal tall", [[1e-310, 0], [1e-310, 1], [0, 0], [0, 0], [0, 0]])
 
+# a tall one whose small value the QR keeps, and its transpose
+A = np.array([[0, 0, 1e-50], [1, 1, 0], [1, -1, 1e-50], [0, 0, 0], [0, 0, 0]])
+show("tall small column", A)
+show("wide small row", A.T)
+print("%.9g" % np.linalg.cond(A), np.linalg.matrix_rank(A, tol=0), np.linalg.matrix_rank(A.T, tol=0))
+show("201 rows", [[1e-50, 1, 0], [0, 1, 1], [0, 0, 1]] + [[0, 0, 0]] * 198)
+
+# entries far from 1: scaled no further than they need, so the small ones stay
+print(["%.9g" % x for x in np.linalg.svdvals([[1e200, 1e200], [0, 1e-150]])])
+print(["%.9g" % x for x in np.linalg.svdvals([[1e-150, 0, 0], [0, 1e-306, 1e-306], [0, 0, 1e-306]])])
+
 # two small ones that are equal, and a stack: each matrix by itself
 t = 2.0 ** -60
 show("pair", [[1, 0, 0], [0, 0, t], [0, t, 0]])
