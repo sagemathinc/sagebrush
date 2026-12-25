@@ -79,6 +79,11 @@
   "owner": "ordinary error or text",
   "reason": "names a mathematical precondition or describes a value; refuses no size"
  },
+ "lib/_sage_real.py :: RealIntervalElement._exp_point :: if q < 0 and (need > limit or 14427 * math.ceil(-q) // 10000 + p > _EXACT_BITS): #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "e^q for a hugely negative q has too many digits for one interval end: [0, 2^q] or [0, 2^(-2^16)] encloses it; nothing is refused"
+ },
  "lib/_sage_real.py :: RealIntervalElement._exp_point :: if need > limit: #0": {
   "class": "2",
   "disposition": {
