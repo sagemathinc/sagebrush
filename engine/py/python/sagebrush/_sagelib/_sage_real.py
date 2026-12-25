@@ -6904,8 +6904,8 @@ class RealIntervalElement:
         return self._F_._mk(lo - u, hi + u)
 
     def __eq__(self, o):
-        if type(o).__name__ == "ndarray":
-            return NotImplemented  # (the array answers for each of its values)
+        if type(o).__name__ in ("ndarray", "Series"):
+            return NotImplemented  # (the array answers for each of its values, a series by its constant term)
         try:
             o = self._o(o)
         except (TypeError, ValueError):
@@ -6921,8 +6921,8 @@ class RealIntervalElement:
             sage: RIF(0, 2) != RIF(1, 3), RIF(0, 1) != RIF(2, 3), RIF(0, 2) != 1
             (False, True, False)
         """
-        if type(o).__name__ == "ndarray":
-            return NotImplemented  # (the array answers for each of its values)
+        if type(o).__name__ in ("ndarray", "Series"):
+            return NotImplemented  # (the array answers for each of its values, a series by its constant term)
         try:
             o = self._o(o)
         except (TypeError, ValueError):
