@@ -803,6 +803,13 @@ class MPolynomialRing_(_ParentMethods):
         return MPolynomial(self, {(0,) * self._n: c})
 
     def __getitem__(self, names):
+        """The polynomial ring over this ring, and with double brackets the power series ring.
+
+        EXAMPLES::
+
+            sage: QQ['a,b'][['y']]
+            Power Series Ring in y over Multivariate Polynomial Ring in a, b over Rational Field
+        """
         import _sage_poly
         return _sage_poly._bracket_ring(self, names)
 
@@ -5555,6 +5562,13 @@ class _FractionField:
         return hash(("Frac", self._R))
 
     def __getitem__(self, names):
+        """The polynomial ring over this ring, and with double brackets the power series ring.
+
+        EXAMPLES::
+
+            sage: Frac(QQ['a,b'])[['y']]
+            Power Series Ring in y over Fraction Field of Multivariate Polynomial Ring in a, b over Rational Field
+        """
         import _sage_poly
         return _sage_poly._bracket_ring(self, names)
 
@@ -8499,6 +8513,30 @@ class QuotientRing_:
 
     def one(self):
         return self(1)
+
+
+class _QuadraticQuotient(QuotientRing_):
+    def modulus(self):
+        return self._I.gen(0).univariate_polynomial()
+
+    def __repr__(self):
+        return "Univariate Quotient Polynomial Ring in %s over %r with modulus %s" % (
+            self._show._names[0], self.base_ring(), self._I.gen(0))
+
+
+def _quadratic_quotient_root(base, value, name):
+    """The root of x^2 - value in its monic quotient over a residue ring."""
+    R = MPolynomialRing_(base, ("x",), TermOrder("degrevlex", 1))
+    I = R.ideal(R.gen() ** 2 - R(value))
+    # A single monic polynomial is already a Groebner basis for its ideal,
+    # also when coefficients lie in a composite residue ring.
+    I._gb = I.gens()
+    I._gb_proven = True
+    Q = _QuadraticQuotient(R, I, (name,))
+    # Sage builds this ring on a univariate one, whose text has nonnegative
+    # residues (5*sqrt3 + 7 modulo 8, not -3*sqrt3 - 1).
+    R._dom.half = Q._show._dom.half = None
+    return Q.gen()
 
 
 class QuotientRingElement:

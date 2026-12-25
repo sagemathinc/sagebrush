@@ -4,8 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 
-const NOT_YET = `total_enumerate dot_zip cumsum_like life trace_flat window_max smooth normalize_rows mandel_complex calls_unmarked
-  rmse gaussian power_iteration where_mask list_append comprehension default_argument random_walk total_f32 total_i32 checked`.split(/\s+/);
+const NOT_YET = `mandel_complex calls_unmarked list_append comprehension total_f32 total_i32`.split(/\s+/);
 
 // A time on a busy machine is only an upper bound: what is too slow is measured again, and fails when it is so each time.
 function measured(program: string[], slow: (out: string) => string[]): string {
@@ -37,4 +36,11 @@ test("the smallest marked functions cost no more than a fraction of a microsecon
     assert.equal(rows.length, 10, out);
     return rows.filter(([, , loop, plain, marked]) => !(Number(marked) - Number(plain) < (loop === "yes" ? 1500 : 300))).map(r => r[1]);
   });
+});
+
+test("one operation on whole arrays is never slower for being marked, alone or in a loop", () => {
+  const out = execFileSync(process.execPath, ["dist/src/cli.js", "bench/njit/array_ops.py", "--check"], { encoding: "utf8" });
+  const rows = out.trim().split("\n");
+  assert.equal(rows.length, 174, out);
+  assert.deepEqual(rows.filter(r => !r.includes(" same fine ")), []);
 });
