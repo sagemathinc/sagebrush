@@ -289,14 +289,21 @@ CPython's reference counting closes a file object as soon as its last reference 
 `json.dump(x, open(p, "w"))` followed by `json.load(open(p))` reads back what was written. Sagebrush has no reference
 counts, so it cannot tell a dropped file from one still held.
 
-Before a file is opened for reading (`"r"` or `"rb"`, without `+`), each unclosed writer that would write it (not an
-appender) writes what it holds there, as its `flush()` would, and stays unwritten. Its own `flush()` or `close()`, or
-the end of the cell or program, writes it again as before, so the files a program leaves are master's. Only what a read
-sees changes. Only a writer of the very file being opened shows, the file it opened (by device and inode), so a
-file removed, renamed or replaced since then is not written by a read, nor is another file now at the writer's name;
-only if the file has not been opened for writing (`"w"`, by `open()` or an `open(F, "w").write(S)` statement) since,
-which CPython's dropped writer would have been written before and truncated by; and only while the file holds what that
-writer last left there, so a file another writer or statement has written since keeps that newer data for the read.
+Before a file is opened to read, update or append (any mode but `"w"` and `"x"`), each unclosed writer that would write
+it writes what it holds there. Only a writer of the very file being opened shows: the file it opened, by device and inode, wherever
+`os.rename` has moved it, so a file removed or replaced since is not written, nor is another file now at the
+writer's name. It shows only what the file's truncations since then left of it (nothing, after an open for writing by
+`open()` or an `open(F, "w").write(S)` statement), which CPython's dropped writer would have been written before and
+truncated by; and, for one that doesn't append, only while the file holds what that writer last left there, so a file
+another writer or statement has written since keeps that newer data.
+
+At the end of the cell or program, a writer that has shown is not written again over what was written since, nor are the
+bytes a later truncation cut from a file: `json.dump(a, open(p, "w"))`, then `json.dump(b, open(p, "w"))`, leaves
+`b` alone, however much longer `a` is (#14351). An unclosed appender's bytes are always written then, before a
+newer writer's: `f = open(p, "a"); f.write("older")`, then `f = open(p, "w"); f.write("new")`, leaves `newer`, as in
+CPython, which closes the first `f` only after the truncation. With `del f` between the two CPython leaves `new`;
+Sagebrush, which cannot see the `del`, still leaves `newer`. A writer still held
+writes all it holds at its own `flush()` or `close()`, as CPython's does.
 
 For a dropped file this is CPython's result. A file still held shows too, where CPython's buffer would hold a small
 write back:
@@ -306,31 +313,13 @@ write back:
 | `json.dump({"a": 1}, open(p, "w")); json.load(open(p))` | `{'a': 1}` | the same |
 | `f = open(p, "w"); f.write("x"); del f; open(p).read()` | `'x'` | the same |
 | `h = open(p, "w"); h.write("x"); open(p).read()` (h still held) | `''` | `'x'` |
+| `h = open(p, "a"); h.write("x"); open(p).read()` (h still held) | `''` | `'x'` |
+| `h = open(p, "a"); h.write("A"); open(p, "a").write("B"); h.close()` (h held until then) | `'BA'` | `'AB'` |
 
 Ruling: December 12, 2026 (#13676, accepted: CPython's result for a held writer depends on its buffer size, and
-showing the written bytes cannot lose data). On December 13, after review rounds on #13680, the change was narrowed to
-this. A model of a writer's lifetime (writing early before a write, following renames, CPython's buffer timeline) kept
-producing data loss without a refcount-timed close; that is the lifetime design, #14002, with #14006 and #13865. A
-differential fuzzer over CPython, this change and master (test/file-fuzz.test.ts) pins that the files a program leaves
-are master's. Pinned by `test/file-dropped.test.ts` and the divergence test in `test/file-once.test.ts` (row 8).
-
-## Text-file positions are characters
-
-CPython's text files give `tell()` an opaque cookie, which is the byte offset for a stateless encoding. Sagebrush's
-`tell()`, `seek()` and `truncate(size)` count positions in the text's characters, after newline translation.
-
-These are the same for ASCII text without `"\r\n"`. In other text they differ: `'café'` is at 4 here and at 5 in
-CPython, and a `"\r\n"` read as `"\n"` is one position here and two in CPython. A position `tell()` gave is still the
-same place when it is passed back to `seek()` or `truncate()`, so saving a position and returning to it cuts nothing
-written before it.
-
-`truncate(size)` with a size counted in bytes cuts at that many characters instead. So rolling an append back to
-`os.path.getsize` keeps the size's count of characters: after `'café\n'`, `truncate(6)` keeps `'café\ne'` here, where
-CPython keeps `'café\n'`. A size from `tell()` or `seek()` is in the same units, before or after a reopen. A size past the text's end is the file's length in bytes, as CPython's, with zero bytes only past the file's bytes, so `truncate(len(s.encode()))` after a rewrite of `s` adds nothing.
-
-This was so on master already. `test/file_dropped_cases.py` pins the round trip in four encodings, and a position from
-`seek(0, 2)` or one saved before a reopen; `test/file-dropped.test.ts` pins the byte-counted results above. Making
-positions CPython's byte cookies, `tell()`, `seek()` and `truncate()` together, is its own change (#15565).
+showing the written bytes cannot lose data). A writer dropped only after a later open (`f = open(p, "w")` over an
+unclosed `f`) can still differ; the lifetime design is #14002, with #14006 and #13865. A differential fuzzer
+(test/file-fuzz.test.ts) pins the files random programs leave against CPython's. Pinned by `test/file-dropped.test.ts` and the divergence test in `test/file-once.test.ts` (rows 8 to 10).
 
 ## Drawing an infinite hist bar adds no "invalid value encountered in dot" warning
 
@@ -415,6 +404,28 @@ It shows only when `f` counts its calls or changes the state in place:
 **Proof.** The two integrations evaluate `f` at the state for t = 0.5 twice: at the end of the first and at the start of
 the second. Each adds 1, so 1 becomes 3. SciPy's own `dopri5`, which sets the flag, gives `[2.]`, `[3.]`. Pinned by
 `test/python-deviations.test.ts`.
+
+## An exception is copied with its slots, and without calling its class's own `__init__`
+
+`copy.copy`, `copy.deepcopy` and `pickle` make an exception again as `type(e)(*e.args)` and then set the entries of its
+`__dict__`. In CPython this fails, or gives another exception, for ordinary kinds of class; Sagebrush copies them.
+
+| Input | CPython 3.14.10 | Sagebrush |
+|---|---|---|
+| `class E(ValueError): __slots__ = ("code",)`; `e.code = 7`; `copy.copy(e).code` | AttributeError: the value is lost | `7` |
+| `class F(Exception)` with `def __init__(self, a, b): super().__init__(a); self.b = b`; `copy.copy(F(1, 2)).b` | TypeError: `__init__()` missing 1 required positional argument | `2` |
+| `class H(Exception)` with `def __init__(self, n): super().__init__(hex(n))`; `copy.copy(H(15)).args` | TypeError: `'str'` object cannot be interpreted as an integer | `('0xf',)` |
+| `class D(Exception)` with `def __init__(self, n): super().__init__(n * 2)`; `copy.copy(D(3)).args` | `(12,)` | `(6,)` |
+
+**Rule.** The values of a class's `__slots__` are added to the state that `__reduce__` returns, whose entries
+`__setstate__` sets as attributes. An exception whose class has its own `__init__`, a Python function, is made without
+it (`copyreg.__newobj__`), as `pickle` makes any other object, and its built-in fields (`errno`, `lineno`, ...) are in the
+state too. (Not one whose own `__new__` can't take `e.args`.) Where `__dict__` has an entry with the name of a slot or
+a field, the state is `(__dict__, the rest, None)`. Any other exception is reduced as CPython's.
+
+**Proof.** `copy` documents a new object with the same contents; the copies above have the same `args`, fields, slots and
+`__dict__` as the original. The pickles load in CPython too, but those whose state is three items. Pinned by
+`test/exception-fields.test.ts`.
 
 ## SciPy: the more accurate value, and input it refuses
 

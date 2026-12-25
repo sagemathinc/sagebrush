@@ -297,6 +297,9 @@ class PolynomialRing_nf_:
             if x._ring is self:
                 return x
             return Polynomial_nf(self, x._c)
+        if type(x).__name__ in ("Vector", "FFVector"):
+            # (the coordinates of a constant, as Sage: they were the polynomial's coefficients)
+            return Polynomial_nf(self, [self._base(x)])
         if isinstance(x, (list, tuple)):
             from _sage_poly import _numbers
             return Polynomial_nf(self, list(_numbers(x, self._base)))
@@ -347,7 +350,8 @@ class PolynomialRing_nf_:
         return FractionField_(self)
 
     def __getitem__(self, names):
-        return _sa().PolynomialRing(self, names)
+        import _sage_poly
+        return _sage_poly._bracket_ring(self, names)
 
     def random_element(self, degree=2):
         """A random polynomial of the given degree (random coefficients from

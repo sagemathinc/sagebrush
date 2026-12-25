@@ -212,6 +212,13 @@ try {
 
   const found = await readInfo();
   ok(found[0][0].includes("/clip.bin") && found[1][0].includes("/later.txt") && found.every(([, n]) => n === 1), `the files found appear in reads (${JSON.stringify(found)})`);
+  // (and one that failed to open it for an update; to make a file, "x", asks nothing)
+  await fileNew();
+  await set(["try:\n    with open('up.txt', 'r+') as f:\n        print(len(f.read()))\nexcept FileNotFoundError:\n    print('none')", "try:\n    open('made.txt', 'x').close()\n    print('made')\nexcept FileExistsError:\n    print('there')"]);
+  await run([0, 1]);
+  await ev("sagebrush.kernel.post({ fsPut: '/up.txt', data: new TextEncoder().encode('abc') }); sagebrush.kernel.post({ fsPut: '/made.txt', data: new TextEncoder().encode('abc') }); true");
+  r = await ev("sagebrush.notebook.filesChanged(['/up.txt', '/made.txt']).then((r) => r.ran.length)");
+  ok(r === 1 && (await out(0)) === "3" && (await out(1)) === "made", `a file put where open(..., "r+") failed reruns that cell; one made with "x" is no read (${JSON.stringify([r, await out(0), await out(1)])})`);
 
   // The same workspace verbs the file browser uses. No manual reruns or worker messages.
   await fileNew();
