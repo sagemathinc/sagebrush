@@ -35,7 +35,7 @@ import { b32lower } from "../relay/wire.ts";
 import { CHAT_ID_RE, ConversationLog, LOG_FORMAT, validOption, type ChatMeta, type LogEvent } from "./log.ts";
 import { answerText, dismissedNote, isCommand, MAX_ASK_CALL, MAX_ASK_TURN, MAX_OPEN, Questions, WORK, type Asked, type Question } from "./questions.ts";
 
-export type SendResult = "started" | "delivered" | "queued" | "duplicate";
+export type SendResult = "started" | "delivered" | "queued" | "duplicate" | "withdrawn";
 export const MAX_MESSAGE = 64_000;
 export const MAX_CHATS = 2000;
 /** how far back a restart reads what became of messages (messageState): longer than anything asks about */
@@ -75,6 +75,9 @@ export type ChatsOptions = {
 type Msg = { id: string; text: string; context?: unknown; command?: boolean };
 /** What of `q` runs as the next turn, and what waits for the one after: a command has a turn of its own. */
 const nextTurn = (q: Msg[]): [Msg[], Msg[]] => { const i = q.findIndex((x) => x.command), n = i < 0 ? q.length : i || 1; return [q.slice(0, n), q.slice(n)]; };
+
+/** Guidance for a turn that isn't running (any more): not taken, so the person has it back. */
+export class TurnOver extends Error { constructor() { super("the turn it was for has ended"); } }
 
 /** a question's text in the list, at most */
 const LIST_ASK = 300;
@@ -170,7 +173,10 @@ export class Chats {
           const turn = typeof e.params.turn_id === "string" ? e.params.turn_id : undefined;
           state.set(id, { s: "unsettled", at: e.t, turn, host: e.params.author === "host" });
           if (turn) own.set(turn, id);
-        } else if (e.method === "chat.receipt" && state.has(id)) {
+        } else if (e.method === "chat.receipt") {
+          // (taken back by the person, also one that never came)
+          if (e.params.state === "dropped" && e.params.reason === "withdrawn") this.keepOut(l.meta.id, id);
+          if (!state.has(id)) continue;
           const r = state.get(id)!, st = e.params.state;
           r.s = st === "queued" ? "waiting" : st === "dropped" ? "dropped" : st === "dispatching" ? "dispatching"
             : st === "started" || st === "delivered" || st === "possibly_delivered" ? "ran" : r.s;
@@ -262,14 +268,16 @@ export class Chats {
     return { model: m ? modelOf(m) : undefined, effort: m?.effort };
   }
 
-  /** A new conversation, on `agent`. */
-  create(agent: ChatAgent, title = ""): ChatMeta {
+  /** A new conversation, on `agent`. `key`: its maker's own name for it: asked again with the same one (its answer was
+   *  lost on the way), it's the one already made. */
+  create(agent: ChatAgent, title = "", key?: string): ChatMeta {
+    if (key) for (const l of this.logs.values()) if (l.meta.key === key) return shown(l.meta);
     if (agent === "open" && !this.openModels) throw new Error("this host has no open models");
     if (this.logs.size >= MAX_CHATS) throw new Error(`at most ${MAX_CHATS} conversations on a host`);
     let id: string;
     do id = b32lower(randomBytes(10)).slice(0, 16); while (this.logs.has(id) || existsSync(join(this.o.dir, id)));
     const now = Date.now();
-    const meta: ChatMeta = { id, title: title.slice(0, 200), agent, created: now, updated: now, log: LOG_FORMAT, session: randomUUID(), started: false };
+    const meta: ChatMeta = { id, title: title.slice(0, 200), agent, created: now, updated: now, log: LOG_FORMAT, session: randomUUID(), started: false, ...(key ? { key } : {}) };
     this.open(new ConversationLog(join(this.o.dir, id), meta), true);
     this.o.onList?.();
     return shown(meta);
@@ -289,6 +297,8 @@ export class Chats {
   }
   /** A conversation's open questions, whole, in the order asked. */
   openQuestions(id: string): Question[] { return this.questions.get(id)?.open() ?? []; }
+  /** Every conversation's id, in no order. */
+  ids(): string[] { return [...this.logs.keys()]; }
   get(id: string): ConversationLog | null { return this.logs.get(id) ?? null; }
   isRunning(id: string) { return this.running.has(id); }
   /** The open models a conversation's words go to now: the running turn's (if one runs), then the one chosen for the next
@@ -315,7 +325,7 @@ export class Chats {
     const claudeName = claude && !!c.model && !!claudeLine(c.model);
     for (const k of ["model", "effort"] as const) {
       if (k === "model" && claudeName) continue;
-      if (c[k] !== undefined && c[k] !== "" && !validOption(c[k]!)) throw new Error(`${k}: letters, digits and . _ : / - only, at most 64`);
+      if (c[k] !== undefined && c[k] !== "" && !validOption(c[k]!)) throw new Error(`${k}: a letter or digit first, then letters, digits and . _ : / - only, at most 64`);
     }
     if (claude && c.model && !claudeName) throw new Error(`model: one of ${CLAUDE_MODELS.map((m) => m.id).join(", ")}`);
     if (swap && this.running.has(id)) throw new Error("a turn is running: interrupt it, or wait, before changing the agent");
@@ -354,13 +364,16 @@ export class Chats {
   /** A message for the conversation: the person's, or (from) another agent's on this host (P6 messaging): logged as
    *  that agent's, given to the turn framed as quoted material from it, never as the person's instructions. `id` is
    *  the client's own, so a resend is harmless. No message closes a question but the answer to it (`answers`, from
-   *  answer() below). */
-  send(chat: string, m: { id: string; text: string; steer?: boolean; from?: string; context?: unknown; answers?: Question }): SendResult {
+   *  answer() below). `turn`: the turn a steer is for: into no other, nor one of its own (TurnOver). */
+  send(chat: string, m: { id: string; text: string; steer?: boolean; turn?: string; from?: string; context?: unknown; answers?: Question }): SendResult {
     if (this.paused) throw new Error(this.paused);
     const l = this.logs.get(chat);
     if (!l) throw new Error("no such conversation");
     const seen = this.seenIds(l);
     if (seen.has(m.id)) return "duplicate";
+    if (this.withdrawn.has(`${chat}\0${m.id}`)) return "withdrawn";
+    const runs = this.running.get(chat);
+    if (m.turn !== undefined && (runs?.id !== m.turn || runs.ended)) throw new TurnOver();
     const text = m.text.slice(0, MAX_MESSAGE);
     // (what's owed goes first, so receipts keep their order: a log that won't take those won't take this message)
     const owing = this.payOwed(l);
@@ -378,6 +391,33 @@ export class Chats {
     }
     return this.queueOrStart(l, chat, { id: m.id, text: m.answers ? answerText(m.answers, text) : text, ...(m.context !== undefined ? { context: m.context } : {}), ...(command ? { command } : {}) }, { steer: m.steer, turnId });
   }
+
+  /** The person takes a message back: "withdrawn", and it never runs, whether it waits here, was dropped, or hasn't come
+   *  (one held up on its way may still, after this); or "started": it has begun (or was steered into the turn), and
+   *  only Stop ends that. */
+  withdraw(chat: string, id: string): "withdrawn" | "started" {
+    const l = this.logs.get(chat);
+    if (!l) throw new Error("no such conversation");
+    const q = this.queued.get(chat) ?? [], waits = q.find((m) => m.id === id);
+    if (!waits && this.seenIds(l).has(id)) return "started";
+    // (what's owed goes first, and its own receipt with it: a restart must not find it waiting, nor take it if it comes)
+    const no = () => { const e = this.payOwed(l); if (e) throw new Error(`the message wasn't taken back: the conversation's log can't be written (${e.message})`); };
+    no();
+    if (waits) {
+      const rest = q.filter((m) => m !== waits);
+      if (rest.length) this.queued.set(chat, rest); else this.queued.delete(chat);
+    }
+    const known = this.withdrawn.has(`${chat}\0${id}`);
+    this.keepOut(chat, id);
+    if (waits || !known) this.drop(l, [{ id }], "withdrawn");
+    if (waits) this.o.onList?.();
+    no();
+    return "withdrawn";
+  }
+  /** the messages taken back: one that comes after, however much later, is refused. (Their receipts are in the logs, as the
+   *  messages are: read again at the start, as another page of the person's may still have one to send.) */
+  private withdrawn = new Set<string>();
+  private keepOut(chat: string, id: string) { this.withdrawn.add(`${chat}\0${id}`); }
 
   /** The person's answer to one question: a message that says which one it answers, into the running turn if that takes
    *  it, else like any message. "closed": that question was answered or dismissed already (on another device, say), and

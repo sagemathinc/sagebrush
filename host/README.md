@@ -20,7 +20,7 @@ download signed and install when the person asks, rolling back by themselves if 
 |---|---|
 | `src/cli.ts` | the executable's commands: `run`, `install`, `uninstall`, `pair`, `upgrade`, `rollback`, `adopt`, `version`, `tools-server` |
 | `src/release/upgrade.ts` | the signed manifest, the install layout (`versions/`, `bin/current`, `bin/previous`), a pending upgrade's health and rollback, draining, verified downloads, the updater |
-| `src/release/admin.ts` | upgrading the running host: the local admin endpoint (a Unix socket only this user can reach, and a token; also `pair`, and an install over a running host) and `host.status` / `host.upgrade` |
+| `src/release/admin.ts` | upgrading the running host: the local admin endpoint (a Unix socket only this user can reach, and a token; also `pair`, and an install over a running host) and `host.status` / `host.check` / `host.upgrade` |
 | `src/release/ask.ts` | asking the running host from the command line: which socket is trusted, and each answer checked before it's printed |
 | `src/release/own.ts` | the host's own files in its folder, told from others; the folders a host can't have |
 | `src/options.ts` | the host's options, read by the host and, before anything changes, by `install` |
@@ -31,7 +31,7 @@ download signed and install when the person asks, rolling back by themselves if 
 | `install.sh` | the one-line installer: the manifest's signature, the executable's sha256, then `install` |
 | `docker/` | the container: its Dockerfile, the entrypoint that restarts the host for an upgrade, and `sagebrush-host` for `docker exec` |
 | `release/manifest.ts`, `release/install-sh.ts` | a release's unsigned manifest, and its install.sh with the production keys filled in |
-| `release/sign.sh`, `release/workflow.yml` | the signer (OpenSSL only: manifests, and key statements by the recovery key), and the proposed two-job release workflow |
+| `release/sign.sh`, `release/publish.mjs` | the signer (OpenSSL only: manifests, and key statements by the recovery key), and the publisher; `.github/workflows/host-release.yml` runs them in separate jobs |
 
 ## P4, this host's files
 
@@ -84,10 +84,12 @@ conversations themselves, and their verbs, are in `src/chats/` and `src/verbs/ch
 | `src/system-text.ts` | what every agent on the host is told as it starts |
 | `src/verbs/chat.ts` | `chat.create`, `chat.list`, `chat.send`, `chat.questions`, `chat.answer`, `chat.dismiss`, `chat.events`, `chat.interrupt`, `chat.set`, `chat.remove`, and the `chat.event` / `chat.list` notifications |
 | `src/memory/store.ts`, `src/checks/checks.ts` | memory: notes as files, the person's word vs an agent's, what a turn is given; checks: the one allowlisted, cached way to check a PR, a run or a file ([docs/memory.md](docs/memory.md)) |
+| `src/board/store.ts`, `person.ts` | the message board: threads the agents post to, one agent's claim at a time, and the person's posts, which are instructions ([docs/board.md](docs/board.md)) |
 | `src/watches/watches.ts`, `budget.ts`, `src/verbs/sensor.ts`, `src/tools/watch-tools.ts` | watches: what can wake an agent (a PR, a repo, a reminder, a file), read through the checks module; wakes as the host's messages; the person's pause, the wake budget, one overview ([docs/sensors.md](docs/sensors.md)) |
 | `src/sensors/sensors.ts`, `schedule.ts`, `src/tools/sensor-tools.ts` | sensors: scripts and prompts on a schedule, proposed by an agent, approved by the person by their exact sha, only the host's approved copy run ([docs/sensors.md](docs/sensors.md)) |
 | `src/tools/` | the agents' tools over MCP: the table, the loopback endpoint (a conversation's own token), the MCP server the agents start, how each program is told, `ask_person` ([docs/tools.md](docs/tools.md)) |
-| `src/agents/accounts.ts` | which subscription a turn runs on: the pool (`src/pool.ts`), sticky per conversation, a limited one left for another |
+| `src/agents/accounts.ts` | which subscription a turn runs on: the pool (`src/pool.ts`), sticky per conversation, a limited one left for another; adding, signing out and removing sign-ins |
+| `src/verbs/accounts.ts` | `accounts.list`, `accounts.add`, `accounts.signout`, `accounts.remove`, and the `accounts.changed` notification: never a credential, a folder or a program's output |
 | `src/main.ts` | `sagebrush host` assembled: transport, verbs, conversations, tools; the pairing link (in the fragment) in its own terminal |
 | `test/stubs/` | stand-in programs (no model) for the suites |
 
@@ -109,7 +111,8 @@ encrypted:
 | `src/link/port.ts` | the loopback port: chosen at the first start, then kept |
 | `src/link/pair-link.ts` | the pairing link for the host's own terminal or panel: the site's Agents page, the pairing in the URL's fragment (never its query), its relay the base URL the host dials |
 | `src/sessions.ts` | the person's devices: the one-time pairing code, adding with a fingerprint confirmation, removal, the idle limit |
-| `src/verbs/device.ts` | `hello`, `device.add`, `device.remove`, `device.list` |
+| `src/verbs/device.ts` | `hello`, `ping`, `device.add`, `device.remove`, `device.list` |
+| `src/beat.ts` | the host's time, by which a client says until when a call may be begun; one held up in a frozen connection is refused |
 | `src/transport.ts` | the glue: JSON-RPC on each connection, hello first, every call checked against the device list |
 | `src/defaults.ts` | every default limit and time of the above, in one table, each with why |
 
@@ -189,7 +192,7 @@ matters.
 | P2 | host core: conversations, the Claude Code and Codex drivers, pinned installs, MCP, terminal; the page's `page.ts` split first |
 | P3 | install, service, signed upgrades, releases; `sagebrush host` in the `sagebrush` executable |
 | P4 | files and addresses on hosts |
-| P5 | notebooks on hosts |
+| P5 | notebooks on hosts (the host's half: `src/kernels/`, `src/verbs/kernel.ts`, [docs/notebooks.md](docs/notebooks.md)) |
 | P6 | agents together: messages, memory, cross-chat reading, search |
 | P7 | sensors |
 | P8 | open models (Pi's agent loop) and isolation profiles |

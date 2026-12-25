@@ -1,0 +1,398 @@
+1/y + RR | (3.00000000000000*y + 1.00000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/y r- RR | (3.00000000000000*y - 1.00000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/y * RR | 3.00000000000000/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/y / RR | 0.333333333333333/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/y r/ RR | 3.00000000000000*y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/y == RR | False | <class 'bool'>
+1/y at RR | 0.600000000000000 | Real Field with 53 bits of precision
+g + RR | (4.00000000000000*y - 5.00000000000000)/(y - 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+g r- RR | (2.00000000000000*y - 7.00000000000000)/(y - 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+g * RR | (3.00000000000000*y + 3.00000000000000)/(y - 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+g / RR | (0.333333333333333*y + 0.333333333333333)/(y - 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+g r/ RR | (3.00000000000000*y - 6.00000000000000)/(y + 1.00000000000000) | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+g == RR | False | <class 'bool'>
+g at RR | 6.00000000000000 | Real Field with 53 bits of precision
+1/z + RR | (3.00000000000000*y + 1.00000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/z r- RR | (3.00000000000000*y - 1.00000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/z * RR | 3.00000000000000/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/z / RR | 0.333333333333333/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/z r/ RR | 3.00000000000000*y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/z == RR | False | <class 'bool'>
+1/z at RR | 0.600000000000000 | Real Field with 53 bits of precision
+1/w + RR | (3.00000000000000*y + 1.00000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/w r- RR | (3.00000000000000*y - 1.00000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/w * RR | 3.00000000000000/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/w / RR | 0.333333333333333/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/w r/ RR | 3.00000000000000*y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/w == RR | False | <class 'bool'>
+1/w at RR | 0.600000000000000 | Real Field with 53 bits of precision
+1/y + RR.1 | (0.100000000000000*y + 1.00000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/y r- RR.1 | (0.100000000000000*y - 1.00000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/y * RR.1 | 0.100000000000000/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/y / RR.1 | 10.0000000000000/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/y r/ RR.1 | 0.100000000000000*y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/y == RR.1 | False | <class 'bool'>
+1/y at RR.1 | 0.0200000000000000 | Real Field with 53 bits of precision
+g + RR.1 | (1.10000000000000*y + 0.800000000000000)/(y - 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+g r- RR.1 | (-0.900000000000000*y - 1.20000000000000)/(y - 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+g * RR.1 | (0.100000000000000*y + 0.100000000000000)/(y - 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+g / RR.1 | (10.0000000000000*y + 10.0000000000000)/(y - 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+g r/ RR.1 | (0.100000000000000*y - 0.200000000000000)/(y + 1.00000000000000) | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+g == RR.1 | False | <class 'bool'>
+g at RR.1 | 0.200000000000000 | Real Field with 53 bits of precision
+1/z + RR.1 | (0.100000000000000*y + 1.00000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/z r- RR.1 | (0.100000000000000*y - 1.00000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/z * RR.1 | 0.100000000000000/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/z / RR.1 | 10.0000000000000/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/z r/ RR.1 | 0.100000000000000*y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/z == RR.1 | False | <class 'bool'>
+1/z at RR.1 | 0.0200000000000000 | Real Field with 53 bits of precision
+1/w + RR.1 | (0.100000000000000*y + 1.00000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/w r- RR.1 | (0.100000000000000*y - 1.00000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/w * RR.1 | 0.100000000000000/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/w / RR.1 | 10.0000000000000/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/w r/ RR.1 | 0.100000000000000*y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/w == RR.1 | False | <class 'bool'>
+1/w at RR.1 | 0.0200000000000000 | Real Field with 53 bits of precision
+1/y + RDF | (3.0*y + 1.0)/y | Fraction Field of Univariate Polynomial Ring in y over Real Double Field
+1/y r- RDF | (3.0*y - 1.0)/y | Fraction Field of Univariate Polynomial Ring in y over Real Double Field
+1/y * RDF | 3.0/y | Fraction Field of Univariate Polynomial Ring in y over Real Double Field
+1/y / RDF | 0.3333333333333333/y | Fraction Field of Univariate Polynomial Ring in y over Real Double Field
+1/y r/ RDF | 3.0*y | Fraction Field of Univariate Polynomial Ring in y over Real Double Field
+1/y == RDF | False | <class 'bool'>
+1/y at RDF | 0.6 | Real Double Field
+g + RDF | (4.0*y - 5.0)/(y - 2.0) | Fraction Field of Univariate Polynomial Ring in y over Real Double Field
+g r- RDF | (2.0*y - 7.0)/(y - 2.0) | Fraction Field of Univariate Polynomial Ring in y over Real Double Field
+g * RDF | (3.0*y + 3.0)/(y - 2.0) | Fraction Field of Univariate Polynomial Ring in y over Real Double Field
+g / RDF | (0.3333333333333333*y + 0.3333333333333333)/(y - 2.0) | Fraction Field of Univariate Polynomial Ring in y over Real Double Field
+g r/ RDF | (3.0*y - 6.0)/(y + 1.0) | Fraction Field of Univariate Polynomial Ring in y over Real Double Field
+g == RDF | False | <class 'bool'>
+g at RDF | 6.0 | Real Double Field
+1/z + RDF | (3.0*y + 1.0)/y | Fraction Field of Univariate Polynomial Ring in y over Real Double Field
+1/z r- RDF | (3.0*y - 1.0)/y | Fraction Field of Univariate Polynomial Ring in y over Real Double Field
+1/z * RDF | 3.0/y | Fraction Field of Univariate Polynomial Ring in y over Real Double Field
+1/z / RDF | 0.3333333333333333/y | Fraction Field of Univariate Polynomial Ring in y over Real Double Field
+1/z r/ RDF | 3.0*y | Fraction Field of Univariate Polynomial Ring in y over Real Double Field
+1/z == RDF | False | <class 'bool'>
+1/z at RDF | 0.6 | Real Double Field
+1/w + RDF | (3.00000000000000*y + 1.00000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/w r- RDF | (3.00000000000000*y - 1.00000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/w * RDF | 3.00000000000000/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/w / RDF | 0.333333333333333/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/w r/ RDF | 3.00000000000000*y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/w == RDF | False | <class 'bool'>
+1/w at RDF | 0.600000000000000 | Real Field with 53 bits of precision
+1/y + RF | (3.0000000000000000000000000000*y + 1.0000000000000000000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 100 bits of precision
+1/y r- RF | (3.0000000000000000000000000000*y - 1.0000000000000000000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 100 bits of precision
+1/y * RF | 3.0000000000000000000000000000/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 100 bits of precision
+1/y / RF | 0.33333333333333333333333333333/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 100 bits of precision
+1/y r/ RF | 3.0000000000000000000000000000*y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 100 bits of precision
+1/y == RF | False | <class 'bool'>
+1/y at RF | 0.60000000000000000000000000000 | Real Field with 100 bits of precision
+g + RF | (4.0000000000000000000000000000*y - 5.0000000000000000000000000000)/(y - 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in y over Real Field with 100 bits of precision
+g r- RF | (2.0000000000000000000000000000*y - 7.0000000000000000000000000000)/(y - 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in y over Real Field with 100 bits of precision
+g * RF | (3.0000000000000000000000000000*y + 3.0000000000000000000000000000)/(y - 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in y over Real Field with 100 bits of precision
+g / RF | (0.33333333333333333333333333333*y + 0.33333333333333333333333333333)/(y - 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in y over Real Field with 100 bits of precision
+g r/ RF | (3.0000000000000000000000000000*y - 6.0000000000000000000000000000)/(y + 1.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in y over Real Field with 100 bits of precision
+g == RF | False | <class 'bool'>
+g at RF | 6.0000000000000000000000000000 | Real Field with 100 bits of precision
+1/z + RF | (3.0000000000000000000000000000*y + 1.0000000000000000000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 100 bits of precision
+1/z r- RF | (3.0000000000000000000000000000*y - 1.0000000000000000000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 100 bits of precision
+1/z * RF | 3.0000000000000000000000000000/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 100 bits of precision
+1/z / RF | 0.33333333333333333333333333333/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 100 bits of precision
+1/z r/ RF | 3.0000000000000000000000000000*y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 100 bits of precision
+1/z == RF | False | <class 'bool'>
+1/z at RF | 0.60000000000000000000000000000 | Real Field with 100 bits of precision
+1/w + RF | (3.0000000000000000000000000000*y + 1.0000000000000000000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 100 bits of precision
+1/w r- RF | (3.0000000000000000000000000000*y - 1.0000000000000000000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 100 bits of precision
+1/w * RF | 3.0000000000000000000000000000/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 100 bits of precision
+1/w / RF | 0.33333333333333333333333333333/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 100 bits of precision
+1/w r/ RF | 3.0000000000000000000000000000*y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 100 bits of precision
+1/w == RF | False | <class 'bool'>
+1/w at RF | 0.60000000000000000000000000000 | Real Field with 100 bits of precision
+1/y + CC | ((1.00000000000000 + 2.00000000000000*I)*y + 1.00000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 53 bits of precision
+1/y r- CC | ((1.00000000000000 + 2.00000000000000*I)*y - 1.00000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 53 bits of precision
+1/y * CC | (1.00000000000000 + 2.00000000000000*I)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 53 bits of precision
+1/y / CC | (0.200000000000000 - 0.400000000000000*I)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 53 bits of precision
+1/y r/ CC | (1.00000000000000 + 2.00000000000000*I)*y | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 53 bits of precision
+1/y == CC | False | <class 'bool'>
+1/y at CC | 0.200000000000000 + 0.400000000000000*I | Complex Field with 53 bits of precision
+g + CC | ((2.00000000000000 + 2.00000000000000*I)*y - 1.00000000000000 - 4.00000000000000*I)/(y - 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 53 bits of precision
+g r- CC | (2.00000000000000*I*y - 3.00000000000000 - 4.00000000000000*I)/(y - 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 53 bits of precision
+g * CC | ((1.00000000000000 + 2.00000000000000*I)*y + 1.00000000000000 + 2.00000000000000*I)/(y - 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 53 bits of precision
+g / CC | ((0.200000000000000 - 0.400000000000000*I)*y + 0.200000000000000 - 0.400000000000000*I)/(y - 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 53 bits of precision
+g r/ CC | ((1.00000000000000 + 2.00000000000000*I)*y - 2.00000000000000 - 4.00000000000000*I)/(y + 1.00000000000000) | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 53 bits of precision
+g == CC | False | <class 'bool'>
+g at CC | 2.00000000000000 + 4.00000000000000*I | Complex Field with 53 bits of precision
+1/z + CC | ((1.00000000000000 + 2.00000000000000*I)*y + 1.00000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 53 bits of precision
+1/z r- CC | ((1.00000000000000 + 2.00000000000000*I)*y - 1.00000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 53 bits of precision
+1/z * CC | (1.00000000000000 + 2.00000000000000*I)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 53 bits of precision
+1/z / CC | (0.200000000000000 - 0.400000000000000*I)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 53 bits of precision
+1/z r/ CC | (1.00000000000000 + 2.00000000000000*I)*y | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 53 bits of precision
+1/z == CC | False | <class 'bool'>
+1/z at CC | 0.200000000000000 + 0.400000000000000*I | Complex Field with 53 bits of precision
+1/w + CC | ((1.00000000000000 + 2.00000000000000*I)*y + 1.00000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 53 bits of precision
+1/w r- CC | ((1.00000000000000 + 2.00000000000000*I)*y - 1.00000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 53 bits of precision
+1/w * CC | (1.00000000000000 + 2.00000000000000*I)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 53 bits of precision
+1/w / CC | (0.200000000000000 - 0.400000000000000*I)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 53 bits of precision
+1/w r/ CC | (1.00000000000000 + 2.00000000000000*I)*y | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 53 bits of precision
+1/w == CC | False | <class 'bool'>
+1/w at CC | 0.200000000000000 + 0.400000000000000*I | Complex Field with 53 bits of precision
+1/y + float | (3.0*y + 1.0)/y | Fraction Field of Univariate Polynomial Ring in y over Real Double Field
+1/y r- float | (3.0*y - 1.0)/y | Fraction Field of Univariate Polynomial Ring in y over Real Double Field
+1/y * float | 3.0/y | Fraction Field of Univariate Polynomial Ring in y over Real Double Field
+1/y / float | 0.3333333333333333/y | Fraction Field of Univariate Polynomial Ring in y over Real Double Field
+1/y r/ float | 3.0*y | Fraction Field of Univariate Polynomial Ring in y over Real Double Field
+1/y == float | False | <class 'bool'>
+1/y at float | 0.6 | Real Double Field
+g + float | (4.0*y - 5.0)/(y - 2.0) | Fraction Field of Univariate Polynomial Ring in y over Real Double Field
+g r- float | (2.0*y - 7.0)/(y - 2.0) | Fraction Field of Univariate Polynomial Ring in y over Real Double Field
+g * float | (3.0*y + 3.0)/(y - 2.0) | Fraction Field of Univariate Polynomial Ring in y over Real Double Field
+g / float | (0.3333333333333333*y + 0.3333333333333333)/(y - 2.0) | Fraction Field of Univariate Polynomial Ring in y over Real Double Field
+g r/ float | (3.0*y - 6.0)/(y + 1.0) | Fraction Field of Univariate Polynomial Ring in y over Real Double Field
+g == float | False | <class 'bool'>
+g at float | 6.0 | Real Double Field
+1/z + float | (3.0*y + 1.0)/y | Fraction Field of Univariate Polynomial Ring in y over Real Double Field
+1/z r- float | (3.0*y - 1.0)/y | Fraction Field of Univariate Polynomial Ring in y over Real Double Field
+1/z * float | 3.0/y | Fraction Field of Univariate Polynomial Ring in y over Real Double Field
+1/z / float | 0.3333333333333333/y | Fraction Field of Univariate Polynomial Ring in y over Real Double Field
+1/z r/ float | 3.0*y | Fraction Field of Univariate Polynomial Ring in y over Real Double Field
+1/z == float | False | <class 'bool'>
+1/z at float | 0.6 | Real Double Field
+1/w + float | (3.00000000000000*y + 1.00000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/w r- float | (3.00000000000000*y - 1.00000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/w * float | 3.00000000000000/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/w / float | 0.333333333333333/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/w r/ float | 3.00000000000000*y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/w == float | False | <class 'bool'>
+1/w at float | 0.600000000000000 | Real Field with 53 bits of precision
+1/y + lit | (1.50000000000000*y + 1.00000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/y r- lit | (1.50000000000000*y - 1.00000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/y * lit | 1.50000000000000/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/y / lit | 0.666666666666667/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/y r/ lit | 1.50000000000000*y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/y == lit | False | <class 'bool'>
+1/y at lit | 0.300000000000000 | Real Field with 53 bits of precision
+g + lit | (2.50000000000000*y - 2.00000000000000)/(y - 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+g r- lit | (0.500000000000000*y - 4.00000000000000)/(y - 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+g * lit | (1.50000000000000*y + 1.50000000000000)/(y - 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+g / lit | (0.666666666666667*y + 0.666666666666667)/(y - 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+g r/ lit | (1.50000000000000*y - 3.00000000000000)/(y + 1.00000000000000) | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+g == lit | False | <class 'bool'>
+g at lit | 3.00000000000000 | Real Field with 53 bits of precision
+1/z + lit | (1.50000000000000*y + 1.00000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/z r- lit | (1.50000000000000*y - 1.00000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/z * lit | 1.50000000000000/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/z / lit | 0.666666666666667/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/z r/ lit | 1.50000000000000*y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/z == lit | False | <class 'bool'>
+1/z at lit | 0.300000000000000 | Real Field with 53 bits of precision
+1/w + lit | (1.50000000000000*y + 1.00000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/w r- lit | (1.50000000000000*y - 1.00000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/w * lit | 1.50000000000000/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/w / lit | 0.666666666666667/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/w r/ lit | 1.50000000000000*y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/w == lit | False | <class 'bool'>
+1/w at lit | 0.300000000000000 | Real Field with 53 bits of precision
+1/y + CDF | (3.0*y + 1.0)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Double Field
+1/y r- CDF | (3.0*y - 1.0)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Double Field
+1/y * CDF | 3.0/y | Fraction Field of Univariate Polynomial Ring in y over Complex Double Field
+1/y / CDF | 0.3333333333333333/y | Fraction Field of Univariate Polynomial Ring in y over Complex Double Field
+1/y r/ CDF | 3.0*y | Fraction Field of Univariate Polynomial Ring in y over Complex Double Field
+1/y == CDF | False | <class 'bool'>
+1/y at CDF | 0.6000000000000001 | Complex Double Field
+g + CDF | (4.0*y - 5.0)/(y - 2.0) | Fraction Field of Univariate Polynomial Ring in y over Complex Double Field
+g r- CDF | (2.0*y - 7.0)/(y - 2.0) | Fraction Field of Univariate Polynomial Ring in y over Complex Double Field
+g * CDF | (3.0*y + 3.0)/(y - 2.0) | Fraction Field of Univariate Polynomial Ring in y over Complex Double Field
+g / CDF | (0.3333333333333333*y + 0.3333333333333333)/(y - 2.0) | Fraction Field of Univariate Polynomial Ring in y over Complex Double Field
+g r/ CDF | (3.0*y - 6.0)/(y + 1.0) | Fraction Field of Univariate Polynomial Ring in y over Complex Double Field
+g == CDF | False | <class 'bool'>
+g at CDF | 6.0 | Complex Double Field
+1/z + CDF | (3.0*y + 1.0)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Double Field
+1/z r- CDF | (3.0*y - 1.0)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Double Field
+1/z * CDF | 3.0/y | Fraction Field of Univariate Polynomial Ring in y over Complex Double Field
+1/z / CDF | 0.3333333333333333/y | Fraction Field of Univariate Polynomial Ring in y over Complex Double Field
+1/z r/ CDF | 3.0*y | Fraction Field of Univariate Polynomial Ring in y over Complex Double Field
+1/z == CDF | False | <class 'bool'>
+1/z at CDF | 0.6000000000000001 | Complex Double Field
+1/w + CDF | (3.00000000000000*y + 1.00000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 53 bits of precision
+1/w r- CDF | (3.00000000000000*y - 1.00000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 53 bits of precision
+1/w * CDF | 3.00000000000000/y | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 53 bits of precision
+1/w / CDF | 0.333333333333333/y | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 53 bits of precision
+1/w r/ CDF | 3.00000000000000*y | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 53 bits of precision
+1/w == CDF | False | <class 'bool'>
+1/w at CDF | 0.600000000000000 | Complex Field with 53 bits of precision
+1/y + complex | ((1.0 + 2.0*I)*y + 1.0)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Double Field
+1/y r- complex | ((1.0 + 2.0*I)*y - 1.0)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Double Field
+1/y * complex | (1.0 + 2.0*I)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Double Field
+1/y / complex | (0.20000000000000004 - 0.4000000000000001*I)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Double Field
+1/y r/ complex | (1.0 + 2.0*I)*y | Fraction Field of Univariate Polynomial Ring in y over Complex Double Field
+1/y == complex | False | <class 'bool'>
+1/y at complex | 0.2 + 0.4*I | Complex Double Field
+g + complex | ((2.0 + 2.0*I)*y - 1.0 - 4.0*I)/(y - 2.0) | Fraction Field of Univariate Polynomial Ring in y over Complex Double Field
+g r- complex | (2.0*I*y - 3.0 - 4.0*I)/(y - 2.0) | Fraction Field of Univariate Polynomial Ring in y over Complex Double Field
+g * complex | ((1.0 + 2.0*I)*y + 1.0 + 2.0*I)/(y - 2.0) | Fraction Field of Univariate Polynomial Ring in y over Complex Double Field
+g / complex | ((0.20000000000000004 - 0.4000000000000001*I)*y + 0.20000000000000004 - 0.4000000000000001*I)/(y - 2.0) | Fraction Field of Univariate Polynomial Ring in y over Complex Double Field
+g r/ complex | ((1.0 + 2.0*I)*y - 2.0 - 4.0*I)/(y + 1.0) | Fraction Field of Univariate Polynomial Ring in y over Complex Double Field
+g == complex | False | <class 'bool'>
+g at complex | 2.0 + 4.0*I | Complex Double Field
+1/z + complex | ((1.0 + 2.0*I)*y + 1.0)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Double Field
+1/z r- complex | ((1.0 + 2.0*I)*y - 1.0)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Double Field
+1/z * complex | (1.0 + 2.0*I)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Double Field
+1/z / complex | (0.20000000000000004 - 0.4000000000000001*I)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Double Field
+1/z r/ complex | (1.0 + 2.0*I)*y | Fraction Field of Univariate Polynomial Ring in y over Complex Double Field
+1/z == complex | False | <class 'bool'>
+1/z at complex | 0.2 + 0.4*I | Complex Double Field
+1/w + complex | ((1.00000000000000 + 2.00000000000000*I)*y + 1.00000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 53 bits of precision
+1/w r- complex | ((1.00000000000000 + 2.00000000000000*I)*y - 1.00000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 53 bits of precision
+1/w * complex | (1.00000000000000 + 2.00000000000000*I)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 53 bits of precision
+1/w / complex | (0.200000000000000 - 0.400000000000000*I)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 53 bits of precision
+1/w r/ complex | (1.00000000000000 + 2.00000000000000*I)*y | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 53 bits of precision
+1/w == complex | False | <class 'bool'>
+1/w at complex | 0.200000000000000 + 0.400000000000000*I | Complex Field with 53 bits of precision
+1/y + CF | ((1.0000000000000000000 + 2.0000000000000000000*I)*y + 1.0000000000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 70 bits of precision
+1/y r- CF | ((1.0000000000000000000 + 2.0000000000000000000*I)*y - 1.0000000000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 70 bits of precision
+1/y * CF | (1.0000000000000000000 + 2.0000000000000000000*I)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 70 bits of precision
+1/y / CF | (0.20000000000000000000 - 0.40000000000000000000*I)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 70 bits of precision
+1/y r/ CF | (1.0000000000000000000 + 2.0000000000000000000*I)*y | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 70 bits of precision
+1/y == CF | False | <class 'bool'>
+1/y at CF | 0.20000000000000000000 + 0.40000000000000000000*I | Complex Field with 70 bits of precision
+g + CF | ((2.0000000000000000000 + 2.0000000000000000000*I)*y - 1.0000000000000000000 - 4.0000000000000000000*I)/(y - 2.0000000000000000000) | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 70 bits of precision
+g r- CF | (2.0000000000000000000*I*y - 3.0000000000000000000 - 4.0000000000000000000*I)/(y - 2.0000000000000000000) | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 70 bits of precision
+g * CF | ((1.0000000000000000000 + 2.0000000000000000000*I)*y + 1.0000000000000000000 + 2.0000000000000000000*I)/(y - 2.0000000000000000000) | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 70 bits of precision
+g / CF | ((0.20000000000000000000 - 0.40000000000000000000*I)*y + 0.20000000000000000000 - 0.40000000000000000000*I)/(y - 2.0000000000000000000) | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 70 bits of precision
+g r/ CF | ((1.0000000000000000000 + 2.0000000000000000000*I)*y - 2.0000000000000000000 - 4.0000000000000000000*I)/(y + 1.0000000000000000000) | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 70 bits of precision
+g == CF | False | <class 'bool'>
+g at CF | 2.0000000000000000000 + 4.0000000000000000000*I | Complex Field with 70 bits of precision
+1/z + CF | ((1.0000000000000000000 + 2.0000000000000000000*I)*y + 1.0000000000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 70 bits of precision
+1/z r- CF | ((1.0000000000000000000 + 2.0000000000000000000*I)*y - 1.0000000000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 70 bits of precision
+1/z * CF | (1.0000000000000000000 + 2.0000000000000000000*I)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 70 bits of precision
+1/z / CF | (0.20000000000000000000 - 0.40000000000000000000*I)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 70 bits of precision
+1/z r/ CF | (1.0000000000000000000 + 2.0000000000000000000*I)*y | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 70 bits of precision
+1/z == CF | False | <class 'bool'>
+1/z at CF | 0.20000000000000000000 + 0.40000000000000000000*I | Complex Field with 70 bits of precision
+1/w + CF | ((1.0000000000000000000 + 2.0000000000000000000*I)*y + 1.0000000000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 70 bits of precision
+1/w r- CF | ((1.0000000000000000000 + 2.0000000000000000000*I)*y - 1.0000000000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 70 bits of precision
+1/w * CF | (1.0000000000000000000 + 2.0000000000000000000*I)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 70 bits of precision
+1/w / CF | (0.20000000000000000000 - 0.40000000000000000000*I)/y | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 70 bits of precision
+1/w r/ CF | (1.0000000000000000000 + 2.0000000000000000000*I)*y | Fraction Field of Univariate Polynomial Ring in y over Complex Field with 70 bits of precision
+1/w == CF | False | <class 'bool'>
+1/w at CF | 0.20000000000000000000 + 0.40000000000000000000*I | Complex Field with 70 bits of precision
+1/y + RR0 | 1.00000000000000/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/y r- RR0 | -1.00000000000000/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/y * RR0 | 0 | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/y / RR0 | ZeroDivisionError
+1/y r/ RR0 | 0 | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/y == RR0 | False | <class 'bool'>
+1/y at RR0 | 0.000000000000000 | Real Field with 53 bits of precision
+g + RR0 | (y + 1.00000000000000)/(y - 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+g r- RR0 | (-y - 1.00000000000000)/(y - 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+g * RR0 | 0 | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+g / RR0 | ZeroDivisionError
+g r/ RR0 | 0 | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+g == RR0 | False | <class 'bool'>
+g at RR0 | 0.000000000000000 | Real Field with 53 bits of precision
+1/z + RR0 | 1.00000000000000/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/z r- RR0 | -1.00000000000000/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/z * RR0 | 0 | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/z / RR0 | ZeroDivisionError
+1/z r/ RR0 | 0 | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/z == RR0 | False | <class 'bool'>
+1/z at RR0 | 0.000000000000000 | Real Field with 53 bits of precision
+1/w + RR0 | 1.00000000000000/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/w r- RR0 | -1.00000000000000/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/w * RR0 | 0 | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/w / RR0 | ZeroDivisionError
+1/w r/ RR0 | 0 | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/w == RR0 | False | <class 'bool'>
+1/w at RR0 | 0.000000000000000 | Real Field with 53 bits of precision
+1/y + yRR | (y^2 + 1.00000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/y r- yRR | (y^2 - 1.00000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/y * yRR | y/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/y / yRR | 1.00000000000000/y^2 | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/y r/ yRR | y^2 | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/y == yRR | False | <class 'bool'>
+1/y at yRR | 1.00000000000000 | Real Field with 53 bits of precision
+g + yRR | (y^2 - y + 1.00000000000000)/(y - 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+g r- yRR | (y^2 - 3.00000000000000*y - 1.00000000000000)/(y - 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+g * yRR | (y^2 + y)/(y - 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+g / yRR | (y + 1.00000000000000)/(y^2 - 2.00000000000000*y) | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+g r/ yRR | (y^2 - 2.00000000000000*y)/(y + 1.00000000000000) | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+g == yRR | False | <class 'bool'>
+g at yRR | 10.0000000000000 | Real Field with 53 bits of precision
+1/z + yRR | (y^2 + 1.00000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/z r- yRR | (y^2 - 1.00000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/z * yRR | y/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/z / yRR | 1.00000000000000/y^2 | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/z r/ yRR | y^2 | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/z == yRR | False | <class 'bool'>
+1/z at yRR | 1.00000000000000 | Real Field with 53 bits of precision
+1/w + yRR | (y^2 + 1.00000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/w r- yRR | (y^2 - 1.00000000000000)/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/w * yRR | y/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/w / yRR | 1.00000000000000/y^2 | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/w r/ yRR | y^2 | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/w == yRR | False | <class 'bool'>
+1/w at yRR | 1.00000000000000 | Real Field with 53 bits of precision
+1/y + fRR | 2.00000000000000*y/y^2 | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/y r- fRR | 0 | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/y * fRR | 1.00000000000000/y^2 | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/y / fRR | y/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/y r/ fRR | y/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/y == fRR | True | <class 'bool'>
+1/y at fRR | 0.0400000000000000 | Real Field with 53 bits of precision
+g + fRR | (y^2 + 2.00000000000000*y - 2.00000000000000)/(y^2 - 2.00000000000000*y) | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+g r- fRR | (-y^2 - 2.00000000000000)/(y^2 - 2.00000000000000*y) | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+g * fRR | (y + 1.00000000000000)/(y^2 - 2.00000000000000*y) | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+g / fRR | (y^2 + y)/(y - 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+g r/ fRR | (y - 2.00000000000000)/(y^2 + y) | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+g == fRR | False | <class 'bool'>
+g at fRR | 0.400000000000000 | Real Field with 53 bits of precision
+1/z + fRR | 2.00000000000000*y/y^2 | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/z r- fRR | 0 | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/z * fRR | 1.00000000000000/y^2 | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/z / fRR | y/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/z r/ fRR | y/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/z == fRR | True | <class 'bool'>
+1/z at fRR | 0.0400000000000000 | Real Field with 53 bits of precision
+1/w + fRR | 2.00000000000000*y/y^2 | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/w r- fRR | 0 | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/w * fRR | 1.00000000000000/y^2 | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/w / fRR | y/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/w r/ fRR | y/y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1/w == fRR | True | <class 'bool'>
+1/w at fRR | 0.0400000000000000 | Real Field with 53 bits of precision
+1/y + xRR | TypeError
+1/y r- xRR | TypeError
+1/y * xRR | TypeError
+1/y / xRR | TypeError
+1/y r/ xRR | TypeError
+1/y == xRR | False | <class 'bool'>
+1/y at xRR | TypeError
+g + xRR | TypeError
+g r- xRR | TypeError
+g * xRR | TypeError
+g / xRR | TypeError
+g r/ xRR | TypeError
+g == xRR | False | <class 'bool'>
+g at xRR | TypeError
+1/z + xRR | TypeError
+1/z r- xRR | TypeError
+1/z * xRR | TypeError
+1/z / xRR | TypeError
+1/z r/ xRR | TypeError
+1/z == xRR | False | <class 'bool'>
+1/z at xRR | TypeError
+1/w + xRR | TypeError
+1/w r- xRR | TypeError
+1/w * xRR | TypeError
+1/w / xRR | TypeError
+1/w r/ xRR | TypeError
+1/w == xRR | False | <class 'bool'>
+1/w at xRR | TypeError
+False True True True
+1.00000000000000/(3.00000000000000*y) -0.333333333333333/y 0.111111111111111/y^2 3.00000000000000*y 0.333333333333333/y 1.00000000000000/(3.00000000000000*y) 0.00680272108843537/y (0.333333333333333*y + 0.333333333333333)/y 0
+(y + 1.00000000000000)/(7.00000000000000*y + 2.00000000000000) (-0.142857142857143*y - 0.142857142857143)/(y + 0.285714285714286) (0.0204081632653061*y^2 + 0.0408163265306122*y + 0.0204081632653061)/(y^2 + 0.571428571428571*y + 0.0816326530612245) (7.00000000000000*y + 2.00000000000000)/(y + 1.00000000000000) (0.142857142857143*y + 0.142857142857143)/(y + 0.285714285714286) (y + 1.00000000000000)/(7.00000000000000*y + 2.00000000000000) (0.00291545189504373*y + 0.00291545189504373)/(y + 0.285714285714286) (0.476190476190476*y + 0.238095238095238)/(y + 0.285714285714286) 0
+(0.142857142857143*y^2 + 0.476190476190476*y + 0.0952380952380952)/(y^2 + 0.285714285714286*y) (-0.142857142857143*y^2 + 0.190476190476190*y + 0.0952380952380952)/(y^2 + 0.285714285714286*y) (0.0476190476190476*y + 0.0476190476190476)/(y^2 + 0.285714285714286*y) (2.33333333333333*y + 0.666666666666667)/(y^2 + y) ['0x1.a1f58d0fac689p-4']
+Fraction Field of Univariate Polynomial Ring in y over Real Field with 30 bits of precision
+GF | TypeError

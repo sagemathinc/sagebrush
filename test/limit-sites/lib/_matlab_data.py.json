@@ -104,6 +104,16 @@
   "owner": "matlab",
   "reason": "refuses nothing: the census matches 'max' (dmax, np.maximum or np.max): smoothdata's local-fit window's half width, the farthest sample's distance, or its offsets' scale, not a limit on a computation"
  },
+ "lib/_matlab_data.py :: _mov_args :: movmax and movmin and kept in the others, as their pages say\"\"\" #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the census matches max in the names cummax and movmax and in the statistic called max"
+ },
+ "lib/_matlab_data.py :: _mov_args :: w, axis, omit, ends, pairs = 0, None, fname in (\"movmax\", \"movmin\"), \"shrink\", False #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the census matches max in the names cummax and movmax and in the statistic called max"
+ },
  "lib/_matlab_data.py :: _moving :: k = kb + kf + 1 - (np.minimum(i + kf, L - 1) - np.maximum(i - kb, 0) + 1) #0": {
   "class": "none",
   "owner": "matlab",
@@ -113,6 +123,11 @@
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing: the census matches 'max' in np.maximum; the line takes a moving maximum's (or minimum's) fill value into each window's statistic, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: _moving :: v = {\"max\": -_math.inf, \"min\": _math.inf}.get(stat, _math.nan) if ends == \"fill\" else ends #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the census matches max in the names cummax and movmax and in the statistic called max"
  },
  "lib/_matlab_data.py :: _topk.f :: \"\"\"[B, I] = maxk(A, k, dim, 'ComparisonMethod', c): the k largest (mink: smallest) elements along dim, in order, #0": {
   "class": "none",

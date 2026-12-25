@@ -70,7 +70,7 @@ const why = (r) => r.error?.data?.reason;
   ok((await Promise.all([{ id: "../x" }, { id: "" }, { id: "a/b" }, { id: "x".repeat(41) }, { cols: 9 }, { cols: 501 }, { rows: 2 }, { rows: 1.5 }, { cwd: "proj" }, { cwd: "/a\u0007" }].map((x) => refused("term.open", { id: "t", ...S, ...x })))).every(Boolean), "a bad id, size or folder: refused");
   ok(await refused("term.input", { id: "main", data: "A" }) && await refused("term.input", { id: "main", data: b64("x".repeat((64 << 10) + 1)) }), "input that isn't base64, or over 64 KiB: refused");
   const s = await A.call("term.open", { id: "si", ...S, signIn: { agent: "claude", id: "a" } });
-  ok(why(s) === "unsupported", "a sign-in on a host that has none to give: refused, said plainly", s);
+  ok(why(s) === "refused", "a sign-in of a program the host was given, which isn't its to change: refused, said plainly", s);
   ok((await A.call("term.list", {})).result?.terminals.length === 0, "none of these started anything");
 }
 
@@ -448,10 +448,15 @@ const B2 = await again(D2);
 
 // ================= a second host: its shell ends with no page there, and it stops right after a shell was ended
 {
-  const H2 = startHost({ dir: join(home, "h2"), name: "Box 2", work: join(home, "work"), home, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} });
+  const H2 = startHost({ dir: join(home, "h2"), name: "Box 2", work: join(home, "work"), home, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, release: { version: "1.2.3", keys: [], service: false, exit: () => {} }, log: () => {} });
   const at2 = { url: `ws://127.0.0.1:${H2.transport.loopbackPort}/sagebrush`, hostId: H2.transport.keys.id, hostKey: H2.transport.keys.noise.raw }, D = newDevice();
   const C1 = (await pairedClient({ ...at2, device: D }, { kind: "browser", code: H2.pairingLink().code })).client;
+  const count = async (c) => { const r = (await c.call("host.status", {})).result; return r && ("terminals" in r ? r.terminals : "none"); }, n0 = await count(C1);
   const o = await C1.call("term.open", { id: "main", ...S });
+  await C1.call("term.open", { id: "f", ...S, cwd: home });
+  const n2 = await count(C1);
+  await C1.call("term.end", { id: "f" });
+  ok(n0 === "none" && n2 === 2 && (await count(C1)) === 1, "the host's status says how many run, and nothing when none does", { n0, n2 });
   await type(C1, "main", "head -c 500000 /dev/zero | tr '\\0' z; echo by''e; exit 5\n");
   await until(() => H2.terms.terms.get("main")?.over);
   await sleep(100);
@@ -463,13 +468,13 @@ const B2 = await again(D2);
   const r = await C2.call("term.attach", { id: "main", have: had, run: o.result.run }), s = screen(C2, "main", had);
   ok(r.result && await until(() => exits(C2, "main")[0]?.code === 5) && had > 0 && !s.skipped && !s.odd && s.text().trimEnd().endsWith("bye"), "the shell ended, and its page's connection was cut before it had all: the rest and the code when the page is back", { had, r, x: exits(C2, "main") });
   const again2 = await C2.call("term.open", { id: "main", ...S });
-  await type(C2, "main", `stty -echo; echo pid=$$.; exec nohup sh -c 'echo > ${join(home, "going")}; sleep 1.5; echo done > ${join(home, "completed")}'\n`);
+  await type(C2, "main", `stty -echo; echo pid=$$.; exec nohup sh -c 'echo > ${join(home, "going")}; sleep 5; echo done > ${join(home, "completed")}'\n`);
   await until(() => existsSync(join(home, "going")));
   const pid = Number(/pid=(\d+)\./.exec(s.text())?.[1]);
   await C2.call("term.end", { id: "main" });
   const left = alive(pid);
   H2.stop();
-  await sleep(1800);
+  await until(() => !alive(pid), 2000);
   ok(again2.result?.joined === false && left && !existsSync(join(home, "completed")) && !alive(pid), "a shell ended, and the host stopped right after: what ignored the hang-up is killed by then", { left, pid, done: existsSync(join(home, "completed")) });
 }
 for (const p of proxies) p.stop(true);

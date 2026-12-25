@@ -79,9 +79,9 @@ export class Terms {
   private hooked = new Set<string>();
   private removed = new Set<string>();
   /** sign-ins being looked up, by where they'd be: closed (or their page gone) before they start, they don't */
-  private opening = new Map<string, Set<{ stopped: boolean; page: string }>>();
+  private opening = new Map<string, Set<{ stopped: boolean; page: string; signIn: SignIn }>>();
   /** what was hung up on and has GRACE_MS to end by itself: a host that stops meanwhile kills it */
-  private dying = new Set<Group[]>();
+  private dying = new Map<Group[], SignIn | undefined>();
   private stopped = false;
   constructor(private o: TermsOptions) {}
 
@@ -97,7 +97,7 @@ export class Terms {
 
   async open(v: Viewer, id: string, size: Size, from: { cwd?: string; signIn?: SignIn } = {}): Promise<Joined> {
     if (process.platform === "win32") throw new TermError("this host has no terminal on Windows yet", "unsupported");
-    const had = this.running(v, id);
+    const had = this.live(v, id);
     if (had) return this.join(v, had, null);
     if (id === MAIN && (from.cwd !== undefined || from.signIn)) throw new TermError(`"${MAIN}" is the shell in the home folder`, "refused");
     const kind: Kind = from.signIn ? "sign-in" : id === MAIN ? "shell" : "folder";
@@ -107,7 +107,7 @@ export class Terms {
       // (while it's looked up another call may open more: this one is counted until it's done)
       const key = this.at(v.key, id);
       this.room(v.key, key);
-      const me = { stopped: false, page: v.id }, now = this.opening.get(key) ?? new Set();
+      const me = { stopped: false, page: v.id, signIn: from.signIn }, now = this.opening.get(key) ?? new Set();
       this.opening.set(key, now.add(me));
       v.onClose(() => { me.stopped = true; });
       let run: SignInRun | null;
@@ -115,7 +115,7 @@ export class Terms {
       if (me.stopped) throw new TermError("closed before it started", "gone");
       if (!run?.argv.length) throw new TermError("that sign-in can't be started here", "refused");
       argv = run.argv; extra = run.env ?? {};
-      const there = this.running(v, id);
+      const there = this.live(v, id);
       if (there) return this.join(v, there, null);
     } else if (from.cwd !== undefined) {
       const why = this.o.place.whyNot(from.cwd);
@@ -225,15 +225,31 @@ export class Terms {
   list(v: Pick<Viewer, "key">) {
     return [...this.terms.values()].filter((t) => !t.over).map((t) => ({ id: t.id, kind: t.kind, since: t.since, attached: t.subs.size, mine: t.dev === v.key, device: fingerprint(t.dev) }));
   }
+  /** How many run now, everybody's. */
+  running() { return [...this.terms.values()].filter((t) => !t.over).length; }
   /** A device was removed from this host: its own terminals end now, and none of its calls under way opens one. */
   deviceRemoved(key: string) {
     this.removed.add(key);
     for (const t of [...this.terms.values()]) if (t.dev === key && t.kind !== "shell") this.end(t, "its device was removed");
   }
+  /** End the terminals signing one of these in, whichever device's; when this returns, what ran in them is gone
+   *  (false: something still runs, killed as it was). */
+  async endSignIns(agent: string, ids: string[]): Promise<boolean> {
+    for (const l of this.opening.values()) for (const o of l) if (o.signIn.agent === agent && ids.includes(o.signIn.id)) o.stopped = true;
+    const mine = [...this.terms.values()].filter((t) => !t.over && t.signIn?.agent === agent && ids.includes(t.signIn.id));
+    // (and those closed or ended a moment ago, which still have their time to end by themselves)
+    const left = [...[...this.dying].filter(([, s]) => s?.agent === agent && ids.includes(s.id)).map(([g]) => g), ...mine.map((t) => this.groups(t))];
+    for (const t of mine) this.end(t, "that sign-in is being signed out or removed");
+    const gone = async () => { for (const end = Date.now() + STOP_MS; Date.now() < end && left.some((g) => g.some(runs)); ) await Bun.sleep(10); };
+    await gone();
+    for (const g of left) kill(g);
+    await gone();
+    return !left.some((g) => g.some(runs));
+  }
   /** The host is stopping, and exits right after this: what ignores the hang-up is killed before it returns. */
   stop() {
     this.stopped = true;
-    const left = [...this.dying, ...[...this.terms.values()].filter((t) => !t.over).map((t) => this.groups(t))];
+    const left = [...this.dying.keys(), ...[...this.terms.values()].filter((t) => !t.over).map((t) => this.groups(t))];
     for (const t of [...this.terms.values()]) this.end(t, "the host is stopping", false);
     const until = Date.now() + STOP_MS;
     while (Date.now() < until && left.some((g) => g.some(runs))) Bun.sleepSync(10);
@@ -244,7 +260,7 @@ export class Terms {
 
   // ----
 
-  private running(v: Viewer, id: string) { const t = this.terms.get(this.at(v.key, id)); return t && !t.over ? t : null; }
+  private live(v: Viewer, id: string) { const t = this.terms.get(this.at(v.key, id)); return t && !t.over ? t : null; }
   /** Is there room for one more of `key`'s, at `place` (one that's over there already is replaced, and isn't counted)?
    *  One that's over counts: it has output its page hasn't had yet, which isn't thrown away for a new one. */
   private room(key: string, place: string) {
@@ -337,7 +353,7 @@ export class Terms {
     if (!t.over) {
       // (closing the terminal is a hang-up, as when an ssh connection ends; then, what ignores it is killed: the shell, and
       //  what runs in front in it. What was put in the background to go on (nohup, tmux) goes on, as with ssh)
-      if (later) { const g = this.groups(t); this.dying.add(g); setTimeout(() => { this.dying.delete(g); kill(g); }, this.o.graceMs ?? GRACE_MS); }
+      if (later) { const g = this.groups(t); this.dying.set(g, t.signIn); setTimeout(() => { this.dying.delete(g); kill(g); }, this.o.graceMs ?? GRACE_MS); }
       this.finish(t, { code: -1, why });
     }
     this.drop(this.at(t.dev, t.id), t);
