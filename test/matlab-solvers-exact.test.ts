@@ -238,6 +238,12 @@ test("linprog: each constraint is checked by itself, the bounds are part of cons
     // not take a step of 5e-13 past one, times 2e23, for 1e11)
     ["[x,f,k] = linprog([4 -5 5 -2], [-3e-10 -4e-16 4e-14 -5e-10;0 3e5 0 4e15], [6e-10;-2e5], [], [], [0 2 0 0], [], o);", "k == -2"],
     ["[x,f,k] = linprog([-4 2 -3 -2], [2e23 5e11 2e23 1e11], 6e11, [], [], [0 2 0 -3], [], o);", "k == -2"],
+    // (the row alone is more than its right side at the lower bounds; solved with x(1) = 2.997 and x(4) = -5.003, and
+    // unbounded, before)
+    ["[x,f,k] = linprog([-1 1 1], [300 1e-5 3e9], 899.1, [], [], [3 1 0], [], o);", "k == -2"],
+    ["[x,f,k] = linprog([-1 2 -2 -2], [.5 2e-6 1e7 5e-10], 3.9974985e-6, [], [], [0 2 0 3], [], o);", "k == -2"],
+    ["[x,f,k] = linprog([0 0 -1], [1e10 1 0], 1, [], [], [0 2 0], [], o);", "k == -2"],
+    ["[x,f,k] = linprog([1 1 -1], [1e10 1 0], 1, [], [], [0 2 0], [], o);", "k == -2"],
   ]);
 });
 
