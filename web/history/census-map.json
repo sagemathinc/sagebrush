@@ -381,6 +381,10 @@
    "class": "NOT-SOURCE",
    "why": "a sync reset's last step: meta's sync keys and the sync-only stores cleared, what fences kept, the marker written; no source store in scope"
   },
+  "workspace/sync-reset.ts|1|await inTx(w.ws, [\"meta\", ...SYNC_ONLY_STORES], \"readwrite\", async (tx) => {": {
+   "class": "NOT-SOURCE",
+   "why": "some namespaces' sync state forgotten, the others' kept: their meta keys and their records in the sync-only stores deleted, the marker written; no source store in scope"
+  },
   "workspace/sync-reset.ts|1|const more = await inTx(w.ws, [...RELEASE_STORES], \"readwrite\", async (tx) => {": {
    "class": "EXEMPT",
    "why": "a sync reset's leftover pins released a slice at a time (release(), as the cleanup's purge): kept versions made prunable or, of a file deleted for good, dropped; only orphaned bytes (no entry names them) deleted"

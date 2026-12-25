@@ -34,6 +34,7 @@ import type { Sealed } from "./sync-seal";
 import { RELEASE_OP, REFS, historyUnder, type RefPair } from "./sync-refs";
 import { DOC_KEY_OP } from "./sync-dockeys";
 import { adoptPrefix, trashedHere } from "./sync-adopt";
+import { noCopyFrom } from "./sync-nocopy";
 
 export const OUTBOX = {
   /** ops read per scan page */
@@ -230,22 +231,17 @@ export async function renewLease(w: Workspace, ns: string, epoch: number): Promi
 export async function currentLease(w: Workspace): Promise<Lease | undefined> {
   return inTx(w.ws, "meta", "readonly", (tx) => req(tx.objectStore("meta").get(CURRENT))) as Promise<Lease | undefined>;
 }
-// (the lease checked in `meta`'s transaction: a Fenced error, which aborts it, if it isn't the current one)
-/** Kept while a browser starts over in the namespace it had (sync-owner.ts clearUnsealed), until its first connection
- * after: `from`, the lowest number of a change it hadn't seen decided. Not a `sync:` key: a reset forgets those. */
-const STARTED_OVER = "startedOver";
-type StartedOver = { ns: string; from: number };
-/** Noted before the reset that forgets the outbox: done again by one that finishes a reset cut short, whose outbox may be
- * gone already, so a note that is there stays. */
-export async function noteStartOver(w: Workspace): Promise<void> {
-  await inTx(w.ws, ["meta", "outbox"], "readwrite", async (tx) => {
-    const meta = tx.objectStore("meta"), ns = ((await req(meta.get(CURRENT))) as Lease | undefined)?.ns;
-    if (typeof ns !== "string") return;
-    const had = (await req(meta.get(STARTED_OVER))) as StartedOver | undefined;
-    const first = ((await req(tx.objectStore("outbox").getAllKeys(IDBKeyRange.bound([ns], [ns, []]), 1))) as [string, number][])[0]?.[1];
-    if (first !== undefined && !(had?.ns === ns && had.from <= first)) meta.put({ ns, from: first } satisfies StartedOver, STARTED_OVER);
-  });
+/** Whether the bytes journal record `jr` names never came here: its file is only listed (`remote`), and no pin has them. */
+async function notHere(tx: IDBTransaction, jr: JRec, jp: string): Promise<boolean> {
+  if (!(await (await entriesOf(tx)).byIdent(jr.id))?.remote) return false;
+  const pins = (await req(tx.objectStore("pins").getAll(IDBKeyRange.bound([jr.id, -Infinity], [jr.id, Infinity])))) as Pin[];
+  return !pins.some((x) => x.owner?.ns === jp && x.sha256 === jr.sha256) && !(await pinOfCurrent(tx, jr.id, jr.sha256));
 }
+/** Whether data file `fid` had `sha256` here before what it is now: one of its older versions kept here. */
+async function hadVersion(tx: IDBTransaction, fid: string, sha256: string): Promise<boolean> {
+  return ((await req(tx.objectStore("versions").index("byFile").getAll(IDBKeyRange.bound([fid, -Infinity], [fid, Infinity])))) as { sha256?: string }[]).some((v) => v.sha256 === sha256);
+}
+// (the lease checked in `meta`'s transaction: a Fenced error, which aborts it, if it isn't the current one)
 async function fence(meta: IDBObjectStore, lease: Lease) {
   const cur = (await req(meta.get(CURRENT))) as Lease | undefined;
   if (!cur || cur.ns !== lease.ns || cur.gen !== lease.gen) throw new Fenced(lease);
@@ -293,20 +289,22 @@ export class Outbox {
     });
   }
 
-  /** The server's next number for this device, `serverNext`, taken as this device's own, once, after this browser started
-   * over (STARTED_OVER): the numbers after it were given to changes that never went up and were forgotten then (their files
-   * go again), and the server takes a device's changes only one after the other. Not with a record here already, nor when
-   * the server is behind the changes this device knew it had decided (an older copy of its data). */
+  /** The server's next number for this device, `serverNext`, taken as this device's own where this browser started over in
+   * the namespace it had (sync-reset.ts keeps its numbers): the numbers after it were given to changes that never went up
+   * and were forgotten then (their files go again), and the server takes a device's changes only one after the other. Known
+   * by its having nothing else of the namespace: no change here with a number, and nothing read of the server's log. */
   async startedOver(serverNext: number): Promise<void> {
     await inTx(this.w.ws, ["meta", "outbox"], "readwrite", async (tx) => {
       const meta = tx.objectStore("meta");
       await fence(meta, this.lease);
-      const was = (await req(meta.get(STARTED_OVER))) as StartedOver | undefined;
-      if (was?.ns !== this.ns) return;
-      meta.delete(STARTED_OVER);
       const next = ((await req(meta.get(key(this.ns, "dseq")))) as number | undefined) ?? 1;
-      const held = (await req(tx.objectStore("outbox").count(IDBKeyRange.bound([this.ns], [this.ns, []])))) as number;
-      if (!held && serverNext < next && serverNext >= was.from) meta.put(serverNext, key(this.ns, "dseq"));
+      if (serverNext >= next || (await req(meta.get(cursorKey(this.ns))))) return;
+      if (((await req(tx.objectStore("outbox").count(IDBKeyRange.bound([this.ns], [this.ns, []])))) as number) > 0) return;
+      meta.put(serverNext, key(this.ns, "dseq"));
+      // (and this browser's writes count as new from there, not from the number it had as its files were listed: one that
+      // comes to nothing as another device's took its place has its text kept here, sync-nocopy.ts)
+      const from = (await req(meta.get(noCopyFrom(this.ns)))) as number | undefined;
+      if (from !== undefined && from > serverNext) meta.put(serverNext, noCopyFrom(this.ns));
     });
   }
 
@@ -682,7 +680,10 @@ export class Outbox {
         for (const r of recs) {
           pos.key = r.id;
           const jr = r as JRec;
-          if (jr.id.startsWith("e:") || jr.sent || !jr.trashed || jr.gone) continue;
+          if (jr.id.startsWith("e:") || jr.sent || jr.gone) continue;
+          // (a file whose bytes never came here goes only by what the server has of it)
+          if (!indexed && jr.kind === "file" && jr.bases?.length === 0) return { made: 0, full: false, more: true, wait: true as const };
+          if (!jr.trashed) continue;
           // (what is in Trash goes by where the server has things: nothing goes before that is known)
           if (!indexed) return { made: 0, full: false, more: true, wait: true as const };
           pos.tops = true;
@@ -836,7 +837,9 @@ export class Outbox {
             if (jr.kind === "file" && jr.sha256 && jr.sha256 !== (before ?? live).sha256 && jr.bases?.length !== 0 && !((jr.trashed || under !== undefined) && !jr.bases)) {
               // (one in Trash here whose bytes aren't known to be an edit isn't brought out for them; never its own bytes,
               // which a rebuild after an earlier one's drain names too: "the same again" isn't sent)
-              const base = before?.sha256 ?? (live.sha256 && jr.bases?.includes(live.sha256) ? live.sha256 : jr.bases?.filter((b) => b !== jr.sha256).at(-1));
+              // (a first sync knows only which versions this browser has had of it: made after the server's, if that is one)
+              const after = live.sha256 && (jr.bases ? jr.bases.includes(live.sha256) : jp === adoptPrefix(this.ns) && (await hadVersion(tx, jr.id, live.sha256)));
+              const base = before?.sha256 ?? (after ? live.sha256 : jr.bases?.filter((b) => b !== jr.sha256).at(-1));
               ops.push(mk("write", jr.trashed || under !== undefined ? live.path! : placed, { ...parent, ...content, ...(base ? { base } : {}) }));
             }
             // (after its write, which would bring it back out)
@@ -847,6 +850,15 @@ export class Outbox {
               ops.push(mk("remove", moved ? place.to : live.path!, { to: trashTo }));
             }
           }
+        }
+        // (a version isn't sent whose bytes aren't here, listed from the server and never downloaded: no other device could
+        // open it.  It stays listed, as not here (sync-fetch.ts AWAY), until a device that has it sends it; where another put it
+        // in Trash since, it goes there with the echo of an op that does nothing)
+        const with1 = jr.kind === "file" && jr.sha256 ? ops.findIndex((o) => o.op === "adopt" || o.op === "write") : -1;
+        if (with1 >= 0 && (await notHere(tx, jr, jp))) {
+          if (ops[with1].op === "write") ops.splice(with1, 1);
+          else if (live) ops.splice(0, ops.length, mk("rename", live.path!, { to: live.path! }));
+          else ops.length = 0;
         }
         // (something new in a folder in Trash here.  Those it is in that are in Trash by themselves there: each into its own
         // first, or it would come back alone, and stay.  And the one in Trash here, if it is inside another in Trash there, or in

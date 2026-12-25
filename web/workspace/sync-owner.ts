@@ -31,14 +31,17 @@ import { inTx, req } from "./db";
 import { SyncClient, realClock, type ClientOptions, type SyncStatus } from "./sync-client";
 import { confirmedIndex } from "./sync-confirmed";
 import { keptNow, watchKept } from "./sync-kept";
-import { noteStartOver } from "./sync-outbox";
 import { accountHash } from "../sync-protocol/protocol";
-import { detectOldSync, OLD_SYNC_REASON, UNREADABLE_REASON, type OldSync } from "./sync-old";
+import { detectOldSync, syncedAs, PROTO, PROTO_KEY, PROTO_UNSEALED, OLD_SYNC_REASON, UNREADABLE_REASON, type OldSync } from "./sync-old";
 import { BLOCKED_LINE, resetSyncHere, type SyncBlocked } from "./sync-reset";
-import { e2eStart, CONTENT_SEALED, SETUP_NEEDED, SYNC_E2E_HOOK, UNREADABLE as E2E_UNREADABLE, type E2EStart } from "./sync-e2e";
+import { e2eStart, CONTENT_SEALED, NOT_HERE, SETUP_NEEDED, SYNC_E2E_HOOK, UNREADABLE as E2E_UNREADABLE, type E2EStart } from "./sync-e2e";
+import { here as e2eHere, type Here } from "./e2e-here";
 
 /** The owner's options: the client's, and how it decides whether sync runs end to end (sync-e2e.ts; tests give theirs). */
-export type OwnerOptions = ClientOptions & { e2eStart?: () => Promise<E2EStart> };
+export type OwnerOptions = ClientOptions & { e2eStart?: () => Promise<E2EStart>; e2eHere?: Here };
+
+/** What the sidebar and the panel say once what was synced from here as it was is cleared, until sync is turned on again. */
+export const STARTED_OVER = "Sync now encrypts your files. Turn it on again to go on.";
 
 export const STATUS_PUB = {
   /** status messages at most this often (one slot) */
@@ -363,6 +366,7 @@ export class SyncOwner {
       r.onerror = () => ok(undefined);
     }).catch(() => undefined);
     if (!cur?.off) return { state: "off" };
+    if (cur.why === "encrypted") return { state: "off", used: true, message: STARTED_OVER };
     return { state: "off", used: true, ...(cur.why === "deleted" ? { reason: "your synced data was deleted" } : {}) };
   }
   /** Whether `l` is still the durable lifecycle (the client's fence). */
@@ -401,7 +405,7 @@ export class SyncOwner {
    * sync data unreadable (no reset: reload).  Read afresh. */
   async blocked(): Promise<SyncBlocked | null> {
     const o = await this.detectOld();
-    if (!o.old) return null;
+    if (!o.old || o.waits) return null;
     const why = o.unreadable ? "unreadable" : "old-format";
     return { why, canReset: why === "old-format", line: BLOCKED_LINE[why] };
   }
@@ -418,26 +422,47 @@ export class SyncOwner {
     this.nudge("off");
     await this.reconcile();
   }
-  // (an answer kept, except one from a read that failed (old, failing closed): read again next time)
+  // (an answer kept, except one that may be another the next time: a read that failed, a start over that waits)
   private async detectOld(): Promise<OldSync> {
     let o = await detectOldSync(this.w);
     if (o.unsealed) o = await this.clearUnsealed();
-    this.old = o.unreadable ? null : o;
+    this.old = o.unreadable || o.waits ? null : o;
     return o;
   }
-  /** What a sync from before end-to-end encryption left here, cleared by itself (sync-reset.ts: every file stays, nothing
-   * is asked of the server), so this browser is as one that never synced. One tab at a time, and only if it is still
-   * there by then: another tab may have cleared it, and sync been turned on since. One that fails leaves the state
-   * old: no client, and the panel's own reset offered; tried again at the next look. */
+  /** What was synced here as it is, before sync was end-to-end encrypted only, cleared by itself (sync-reset.ts: every file
+   * stays, nothing is asked of the server), so this browser is as one that never synced. Never what was synced encrypted:
+   * that goes on, its builds' marker alone moved to this build's (syncedAs tells them apart; nothing is touched when it
+   * can't). Nor on a site that doesn't offer encrypted sync, where it couldn't go on, or while that isn't known. One tab at
+   * a time, and only if it is still there by then: another tab may have cleared it, and sync been turned on since. One that
+   * fails leaves the state old: no client, and the panel's own reset offered; tried again at the next look. */
   private async clearUnsealed(): Promise<OldSync> {
     const clear = async (): Promise<OldSync> => {
       const now = await detectOldSync(this.w);
       if (!now.unsealed) return now;
-      await this.stopClient();
-      await this.applyRead();
-      await noteStartOver(this.w);
-      await resetSyncHere(this.w);
-      try { this.lifeCh?.postMessage({ kind: "off" }); } catch {}
+      let as: Awaited<ReturnType<typeof syncedAs>>;
+      try {
+        as = await syncedAs(this.w, (this.opts.e2eHere ?? e2eHere).sealed);
+      } catch (e) {
+        console.warn("sync owner: how this browser synced can't be read:", e);
+        return { old: true, unreadable: true, why: "unreadable: " + ((e as Error)?.message ?? String(e)) };
+      }
+      if (as.readable.length) {
+        const waits = await this.unoffered();
+        if (waits) return { old: true, why: "unsealed", waits };
+        const cur = (await this.current())?.ns;
+        if (typeof cur === "string" && as.readable.includes(cur)) {
+          await this.stopClient();
+          await this.applyRead();
+        }
+        await resetSyncHere(this.w, "encrypted", as.sealed.length ? as.readable : undefined);
+        try { this.lifeCh?.postMessage({ kind: "off" }); } catch {}
+      } else {
+        await inTx(this.w.ws, "meta", "readwrite", async (tx) => {
+          const meta = tx.objectStore("meta");
+          if ((await req(meta.get(PROTO_KEY))) === PROTO_UNSEALED) meta.put(PROTO, PROTO_KEY);
+        });
+        return detectOldSync(this.w);
+      }
       return { ...(await detectOldSync(this.w)), unsealed: true };
     };
     const locks = globalThis.navigator?.locks;
@@ -448,13 +473,50 @@ export class SyncOwner {
       return { old: true, why: "unsealed" };
     }
   }
+  /** Why encrypted sync can't be turned on here now, if it can't: the site has none, or it isn't known (signed out: the
+   * page asks for that itself). */
+  private async unoffered(): Promise<OldSync["waits"]> {
+    const ac = new AbortController();
+    const cancel = (this.opts.clock ?? realClock).after(OWNER.askMs, () => ac.abort());
+    try {
+      const f = this.opts.fetch ?? globalThis.fetch.bind(globalThis);
+      const r = await f((this.opts.origin ?? location.origin) + "/api/sync/v1/e2e/chain?from=0", { credentials: "same-origin", signal: ac.signal });
+      void r.body?.cancel().catch(() => {});
+      return r.status === 200 ? undefined : r.status === 404 ? { reason: NOT_HERE, retry: false } : r.status === 401 || r.status === 403 ? { retry: false } : { reason: E2E_UNREADABLE, retry: true };
+    } catch {
+      return { reason: E2E_UNREADABLE, retry: true };
+    } finally {
+      cancel();
+    }
+  }
+  /** Whether anything was changed here after what namespace `ns` has looked at. */
+  private changedSince(ns: string): Promise<boolean> {
+    return inTx(this.w.ws, ["meta", "ops"], "readonly", async (tx) => {
+      const scanned = ((await req(tx.objectStore("meta").get(`sync:${ns}:scanned`))) as number | undefined) ?? 0;
+      return new Promise<boolean>((ok, no) => {
+        const c = tx.objectStore("ops").openCursor(IDBKeyRange.lowerBound(scanned, true), "prev");
+        c.onerror = () => no(c.error);
+        c.onsuccess = () => {
+          if (!c.result) return ok(false);
+          if ((c.result.value as { origin?: string }).origin !== "server") return ok(true);
+          c.result.continue();
+        };
+      });
+    });
+  }
+  private current(): Promise<{ ns?: unknown; off?: boolean } | undefined> {
+    return inTx(this.w.ws, "meta", "readonly", (tx) => req(tx.objectStore("meta").get("sync:current")));
+  }
   /** What this browser had read of the synced log and not finished applying (a large folder's move, its move to Trash or its
    * deletion, applied in steps) finished before its index is forgotten: else what another device deleted would be live
-   * here still, and sent as this browser's own. One that can't be finished is left as it is. */
+   * here still, and sent as this browser's own. One that can't be finished is left as it is. Nor is it once sync was turned
+   * off here and something changed since: those changes aren't known to sync, and one may be in what would go. */
   private async applyRead(): Promise<void> {
-    const cur = await inTx(this.w.ws, "meta", "readonly", (tx) => req(tx.objectStore("meta").get("sync:current"))) as { ns?: unknown } | undefined;
+    const cur = await this.current();
     if (typeof cur?.ns !== "string") return;
+    const { ns, off } = cur;
     try {
+      if (off && (await this.changedSince(ns))) return;
       await confirmedIndex(this.w)({ ns: cur.ns, ops: [] });
     } catch (e) {
       console.warn("sync owner: a change read before couldn't be applied:", e);
@@ -467,13 +529,19 @@ export class SyncOwner {
     // (old sync state here: no client, whatever the lease says.  Old is kept; clean is read again while a lease is
     // live, which is one read (this build's enable writes the marker with the lease), so an old build's lease is seen)
     const old = this.old && (this.old.old || !d) ? this.old : await this.detectOld();
+    // (cleared just now: sync is off here since)
+    if (old.unsealed) {
+      d = await this.durable();
+      this.leaseNs = d?.ns ?? null;
+    }
     if (old.old) {
       if (this.client) await this.stopClient();
       this.life = null;
       this.limit = null;
       this.holder = null;
-      this.own = { state: "off", used: true, reason: old.unreadable ? UNREADABLE_REASON : OLD_SYNC_REASON };
+      this.own = { state: "off", used: true, ...(old.waits ? (old.waits.reason ? { reason: old.waits.reason } : {}) : { reason: old.unreadable ? UNREADABLE_REASON : OLD_SYNC_REASON }) };
       this.changed();
+      if (old.waits?.retry) this.later();
       return;
     }
     if (d) {
@@ -674,7 +742,7 @@ export class SyncOwner {
     if (m.t === "holder") {
       if (m.gen > (this.holder?.gen ?? 0) && m.gen !== this.gen) {
         this.holder = { gen: m.gen, rev: 0, snapshot: null };
-        this.ask();
+          this.ask();
         void this.checkLock();
       }
       return;

@@ -68,12 +68,13 @@ export async function trashedHere(tx: IDBTransaction, ns: string, device: string
   });
 }
 
-/** A journal record of `e`'s present state (its folder's identity, or "" for the root, or for Trash itself). */
+/** A journal record of `e`'s present state (its folder's identity, or "" for the root, or for Trash itself). A file whose
+ * bytes never came here wasn't edited here (`bases` empty): the account's version of it is taken. */
 async function recordOf(ev: EntriesView, jp: string, e: Entry): Promise<JournalRecord> {
   let parent = "";
   const folder = parentOf(e.path);
   if (!e.trashed && folder !== "/" && folder !== TRASH) parent = (await ev.get(folder))?.fid ?? "";
-  return { ns: jp, id: e.ident!, parent, name: nameOf(e.path), kind: e.kind, ...(e.kind === "file" ? { sha256: e.sha256, size: e.size } : {}), trashed: !!e.trashed, ...(e.trashed ? { from: e.trashed.from } : {}) };
+  return { ns: jp, id: e.ident!, parent, name: nameOf(e.path), kind: e.kind, ...(e.kind === "file" ? { sha256: e.sha256, size: e.size, ...(e.remote ? { bases: [] } : {}) } : {}), trashed: !!e.trashed, ...(e.trashed ? { from: e.trashed.from } : {}) };
 }
 
 /** Whether `ns` has begun syncing (its watermark is set) and its adoption, if any, is captured. */
