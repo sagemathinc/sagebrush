@@ -10,7 +10,7 @@
 let renderToString = null, renderToHTMLTree = null;
 // (renderToHTMLTree, optional: KaTeX's layout, read for the sizes of TikZ node text; without it they are estimated)
 export function setKatex(f, tree) { renderToString = f; renderToHTMLTree = tree || null; KATEX_KNOWN.clear(); }
-import { CAT, isCs, catOf, codeOf, mkChar, meaning, depthOf, tocDepthOf, hasChapters, ARABIC_PART, KOMA, setExtKnown, setDocNames, addClassNames, impliedBy, revMode } from "./demo-machine.mjs";
+import { Machine, SPACE_TOK, CAT, isCs, catOf, codeOf, mkChar, meaning, depthOf, tocDepthOf, hasChapters, ARABIC_PART, KOMA, setExtKnown, setDocNames, addClassNames, impliedBy, revMode } from "./demo-machine.mjs";
 // (a command KaTeX draws, for \let to it (core/machine.mjs extMean): asked of KaTeX once per name)
 const KATEX_KNOWN = new Map();
 setExtKnown((name) => {
@@ -20,7 +20,7 @@ setExtKnown((name) => {
   if (k === undefined) { k = /^(?:left|right|middle)$/.test(name) || ["", "{a}", "{a}{b}", "("].some((args) => { try { renderToString("\\" + name + args, { throwOnError: true, strict: "ignore" }); return true; } catch { return false; } }); KATEX_KNOWN.set(name, k); }
   return k;
 });
-import { needsSaying, ENV_PACKAGE, HARMLESS, STANDARD_CLASSES } from "./packages.mjs";
+import { boxPackage, needsSaying, ENV_PACKAGE, HARMLESS, STANDARD_CLASSES } from "./packages.mjs";
 import { pageOf } from "./page.mjs";
 import { TEXT_SYMBOLS, ACCENTS, SIZES, COLORS, JOURNAL_NAMES } from "./symbols.mjs";
 import { symbolCommands } from "./mathsymbols.mjs";
@@ -109,6 +109,11 @@ let figures = false;
 export function installFigures(m) { m.install(Renderer.prototype, { texMath, KATEX_ERROR, tree: () => renderToHTMLTree, dimPt, isCs, codeOf, mathSrc, mathMacros }); figures = true; }
 let exam;
 export function installExam(m) { exam = m.install({ alph, roman, cssDim, fitsBoxes }); }
+const boxCmds = {};
+export function installBoxes(m) {
+  Machine.prototype.boxPackage = m.definitions({ CAT, mkChar, catOf, SPACE_TOK });
+  m.install(Renderer.prototype, boxCmds, cssDim, CMDS);
+}
 // the math fix-ups (engine/mathfix.mjs: macros and column specifications for what KaTeX lacks) are installed by the
 // host as beamer's code is: until then a formula KaTeX failed on, or with a command it doesn't know, says the render
 // needs them (needMath), and the host renders it again
@@ -153,9 +158,9 @@ const none = () => "";
 let show = { stateOf: () => ({}), savedStates: () => [], mathPart: none, inlineHtml: none, blockHtml: none, mathFailHtml: none, whyRejected: none, staleTitle: none }, sageShow = false;
 export function installSageShow(m) { show = m; sageShow = true; }
 const PT = { pt: 1, bp: 1.00375, pc: 12, mm: 7227 / 2540, cm: 7227 / 254, in: 72.27, px: 0.75, sp: 1 / 65536, em: 10, ex: 4.3, dd: 1238 / 1157, cc: 14856 / 1157 };
-function cssDim(s) {
+function cssDim(s, whole = false) {
   const m = /^\s*(-?(?:\d+\.?\d*|\.\d+))\s*(pt|mm|cm|in|em|ex|bp|pc|px|sp|\\textwidth|\\linewidth|\\columnwidth|\\hsize|\\textheight)?/.exec(String(s));
-  if (!m) return null;
+  if (!m || (whole && m[0] !== s)) return null;
   let v = parseFloat(m[1]); const u = m[2] || "pt";
   if (!Number.isFinite(v)) return null;
   if (u.startsWith("\\")) { if (u === "\\textheight") return Math.max(-100, Math.min(100, v * 60)).toFixed(2) + "vh"; return Math.max(-100, Math.min(100, v * 100)).toFixed(2) + "%"; }
@@ -236,6 +241,10 @@ export function buildTree(events, items = []) {
       case "algEnv": if (at.env === e.env && !before) { at.user = false; at.algorithm = true; } break;
       case "algCmd": top().kids.push({ t: "x", v: e.v, algCmd: e.cmd, own: e.own }); break;
       case "natbib": top().kids.push({ t: "natbib", opt: e.opt }); break;
+      case "box":
+        if (e.cmd) top().kids.push({ ...e, t: "box" });
+        else if (top().env === e.env) top().box = true;
+        break;
       case "fmt": top().kids.push({ t: "fmt", name: e.name, tpl: e.tpl }); break;
       case "amsthm": case "glob": top().kids.push({ t: e.k }); break;
       case "nm": { const n = { t: "nm", name: e.name, lang: e.lang, kids: [] }; if (e.cap) at.hold = { ...at.hold, [e.name]: n.kids }; else at.kids.push(n); if (e.lang === undefined) st.push(n); continue; }
@@ -722,6 +731,27 @@ class Renderer {
             if (c === CAT.SPACE) s += " "; else if (c === CAT.PARAM) s += "\\#"; else s += String.fromCodePoint(k);
           }
           break;
+        // (\tcbox in math, boxes.mjs: its options group dropped, its text boxed as \fbox; the box chunk's other markers say nothing in math)
+        case "box": {
+          if (n.cmd !== "tcbox") break;
+          let j = i + 1; while (j < nodes.length && nodes[j].t !== "g") j++;
+          let k = j + 1; while (k < nodes.length && nodes[k].t !== "g") k++;
+          if (k < nodes.length) {
+            // (a title, as the options group's {key}{value} pairs give it: drawn above the text, inside the box)
+            const o = nodes[j].kids.filter((x) => x.t === "g"), body = this.mathStr(nodes[k].kids, row);
+            let title = null;
+            for (let q = 0; q + 1 < o.length; q += 2) if (this.str(o[q].kids).trim() === "title") title = this.mathStr(o[q + 1].kids, row);
+            // (a title KaTeX can't hold inside the array (a bare & or #, a line break, unbalanced braces): the box without it, not an error box)
+            if (title !== null) {
+              const t = title.replace(/\\[{}&#%$_]/g, "");
+              let d = 0; for (const c of t) { if (c === "{") d++; else if (c === "}" && --d < 0) break; }
+              if (d !== 0 || /[&#]|\\\\/.test(t)) title = null;
+            }
+            s += title === null ? "\\fbox{" + body + "}" : "\\boxed{\\begin{array}{c}\\text{" + title + "}\\\\\\hline\\text{" + body + "}\\end{array}}";
+            i = k;
+          }
+          break;
+        }
         case "g": s += "{" + this.mathStr(n.kids, row) + "}"; break;
         case "e": {
           if (KATEX_ENVS.has(n.env)) { s += "\\begin{" + n.env + "}" + this.mathStr(n.kids, row) + "\\end{" + n.env + "}"; break; }
@@ -865,6 +895,7 @@ class Renderer {
       if (n.p !== undefined) { this.lastPos = n.p; if (!flow.inline) flow.pos = n.p; }
       if (n.fp !== undefined) this.lastFile = n.fp;
       switch (n.t) {
+        case "box": i = boxCmds[n.cmd].call(this, nodes, i, ctx, flow); break;
         case "x": {
           const j = this.tok(nodes, i, ctx, flow);
           // (what it read went on to a later line, a formula's closing $ on the next one: what follows is there)
@@ -948,6 +979,10 @@ class Renderer {
         case "pkg": if (n.names.includes("amsthm")) this.amsthm = true;
           for (const name of n.names) { this.loads.add("pkg:" + name); for (const p of impliedBy("pkg", name)) this.loads.add("pkg:" + p); }
           for (const name of n.names) if ((needsSaying(name) || HARMLESS.has(name)) && !this.pkgSaid.has(name)) {
+          if (boxPackage(name, n.where)) {
+            if (!this.boxEnv) this.needBoxes = true;
+            continue;
+          }
           if (/^(algorithm|algorithmic|algpseudocode)$/.test(name) && this.loaded("pkg", name) && !Object.hasOwn(n.where, name)) {
             if (!algorithms) this.needAlgorithms = true;
             else if (algorithms.declare(this, name)) { this.pkgSaid.add(name); continue; }
@@ -1380,6 +1415,7 @@ class Renderer {
         if (this.cls === "beamer" && beamer && env === "frame") return this.frame(n.kids, c2, flow);
       // falls through
       default:
+        if (n.box) return this.boxEnv(n, c2, flow);
         if (n.user) { this.walk(n.kids, c2, flow); return; }
         if (n.algorithm && algorithms?.environment(this, n, c2, flow, noHt)) return;
         // (another environment from a package the preview doesn't draw: circuitikz, forest, xy)
@@ -2430,6 +2466,7 @@ export function render(events, intern, opts) {
   return { chunks, chunkPos: R.chunkPos, sageItems: R.sageItems, sageStates: R.sageStates, imageRefs: [...R.imageRefs], inputMisses: R.inputMisses, frames: R.frameList, problems: R.pre.concat(R.problems), cites, beamer: R.cls === "beamer",
     needBeamer: !beamer && (R.cls === "beamer" || !!R.needBeamer),
     needExam: !!R.needExam,
+    needBoxes: !!R.needBoxes,
     needFigures: !figures && !!R.needFigures,
     needTables: !!R.needTables, needLengths: !!R.needLengths,
     needFrontmatter: !frontmatter && !!R.needFrontmatter,
