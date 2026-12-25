@@ -3235,9 +3235,41 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     const KO = "@misc{keyone, key={KEYX}, title={B}, year=2020}\n@manual{keyorg, key={KMAN}, organization={Orgman}, title={C}, year=2001}\n@misc{orgmisc, organization={W3C}, title={E}, year=2003}\n@article{three, author={Al Baker and Bo Dunn and Cy Fox}, title={G}, journal={J}, year=2005}\n";
     const ko = (st) => labels(B.bibToBbl([KO], { all: true, keys: [] }, labelStyle(st))).map((x) => x.slice(x.indexOf(" ") + 1)).sort().join(" | "), L3 = "Baker et al.(2005)", LONG = "Baker, Dunn, and Fox";
     const kos = Object.fromEntries(["plainnat", "IEEEtranN", "elsarticle-harv", "apalike", "authordate1", "chicago", "mnras", "aasjournal"].map((st) => [st, ko(st).replace(/~/g, " ")]));
-    const koWant = { plainnat: `${L3}${LONG} | KEYX() | KMAN() | org(2003)`, IEEEtranN: `${L3}${LONG} | KEYX() | KMAN() | W3C(2003)`, "elsarticle-harv": `${L3}${LONG} | KEYX() | KMAN() | org(2003)`, apalike: `${L3} | KEYX(2020) | KMAN(2001) | org(2003)`, authordate1: `${L3} | KEYX(2020) | KMAN(2001) | org(2003)`,
-      chicago: `${L3}${LONG} | KEYX(2020) | Orgman(2001) | org(2003)`, mnras: `${L3}Baker, Dunn, \\& Fox | KEYX(2020) | KMAN(2001) | org(2003)`, aasjournal: `${L3}Baker, Dunn, \\& Fox | KEYX(2020) | KMAN(2001) | org(2003)` };
+    const koWant = { plainnat: `${L3}${LONG} | KEYX() | KMAN() | org(2003)`, IEEEtranN: `${L3}${LONG} | KEYX() | KMAN() | W3C(2003)`, "elsarticle-harv": `${L3}Baker, Dunn and Fox | KEYX() | KMAN() | org(2003)`, apalike: `${L3} | KEYX(2020) | KMAN(2001) | org(2003)`, authordate1: `${L3} | KEYX(2020) | KMAN(2001) | org(2003)`,
+      chicago: `${L3}${LONG} | KEYX(2020) | Orgman(2001) | org(2003)`, mnras: `${L3}Baker, Dunn \\& Fox | KEYX(2020) | KMAN(2001) | org(2003)`, aasjournal: `${L3}Baker, Dunn, \\& Fox | KEYX(2020) | KMAN(2001) | org(2003)` };
     check("bib-author-year-keys-and-organizations", JSON.stringify(kos) === JSON.stringify(koWant), kos);
+    // (the long form as bibtex writes it, style by style: whether a comma stands before "and" and before "et al.", and what
+    //  is left of more names than the style takes; aasjournalv7's without its initials)
+    const LF = (st, author) => labels(B.bibToBbl(["@misc{k, title={A}, author={" + author + "}, year=2020}"], { all: true, keys: [] }, labelStyle(st)))[0].slice(2).replace(/~/g, " ").replace(/^.*?\(2020\)/, "");
+    const N3 = "A One and B Two and C Six", many = (n) => [..."abcdefghijkl"].slice(0, n).map((c) => "X M" + c).join(" and "), M = (n) => [..."abcdefghijkl"].slice(0, n).map((c) => "M" + c).join(", ");
+    const lfs = Object.fromEntries(["plainnat", "chicago", "aasjournal", "agu", "agufull", "agecon", "cjs-rcs-en", "itaxpf", "jss2", "tandfx", "perception", "worlddev", "oega", "ier", "jae", "apecon", "ecca", "regstud", "erae", "newcastle", "cas-model2-names", "elsarticle-harv", "mnras"].map((st) => [st, LF(st, N3) + " | " + LF(st, "A One and B Two and others")]));
+    const lfWant = {}; for (const [sts, w] of [["plainnat chicago", "One, Two, and Six | One, Two, et al."], ["aasjournal", "One, Two, \\& Six | One, Two, et al."], ["agu agufull agecon cjs-rcs-en itaxpf jss2 tandfx", "One, Two, and Six | One, Two et al."], ["perception worlddev", "One, Two, \\& Six | One, Two et al."],
+      ["oega ier jae apecon ecca regstud erae newcastle cas-model2-names elsarticle-harv", "One, Two and Six | One, Two et al."], ["mnras", "One, Two \\& Six | One, Two et al."]]) for (const st of sts.split(" ")) lfWant[st] = w;
+    check("bib-label-long-form-commas", Object.keys(lfWant).length === 23 && Object.keys(lfWant).every((k) => lfs[k] === lfWant[k]), lfs);
+    const mst = [["apsrev", 10], ["apsrev", 11], ["agu", 9], ["agu", 10], ["agufull", 12], ["mnras", 8], ["mnras", 9]].map(([st, n]) => LF(st, many(n)));
+    check("bib-label-long-form-many-names", JSON.stringify(mst) === JSON.stringify([M(9) + ", and Mj", M(10) + " et al.", M(8) + ", and Mi", "", M(11) + ", and Ml", M(7) + " \\& Mh", "Ma et al.,"]), mst);
+    const v7 = ["A One", "A One and B Two", "A One and others", N3].map((a) => LF("aasjournalv7", a));
+    check("bib-label-long-form-without-initials", JSON.stringify(v7) === JSON.stringify(["One", "One \\& Two", "One et al.", "One, Two, \\& Six"]), v7);
+    // (apalike's, chicago's and mnras's years by their last four letters and digits; the years of no year)
+    const YL = (st, year) => labels(B.bibToBbl(["@misc{k, title={A}, author={A Fox}, year={" + year + "}}"], { all: true, keys: [] }, labelStyle(st)))[0].slice(2);
+    const yl = ["apalike", "apalike2", "chicago", "mnras", "elsarticle-harv"].map((st) => ["in press", "1999--2000", "c. 1990?", "{2001a}", "99"].map((y) => YL(st, y).replace(/^Fox\(|\)$/g, "")).join(" | "));
+    check("bib-label-year-cut", yl.slice(0, 4).every((x) => x === "ress | 2000 | 1990 | 001a | 99") && yl[4] === "in press | 1999--2000 | c. 1990? | {2001a} | 99", yl);
+    const yn = ["authordate1", "perception", "aasjournalv7", "elsarticle-harv"].map((st) => YL(st, ""));
+    // (mnras's letters run as cited, though its list is by title; only for years written alike)
+    const ML = (years, order) => { const b = years.map((y, i) => `@misc{k${i}, author={${["Zed", "Bob", "Ann"][i]} Cc}, title={${"cba"[i]} t}, year={${y}}}`).join("\n"); return [...B.bibToBbl([b], { all: false, keys: order }, labelStyle("mnras")).matchAll(/bibitem\[Cc\((\d*)(?:\{\\natexlab\{(\w)\}\})?.*?\]\{(\w+)\}/g)].map((m) => m[3] + (m[2] ?? "-")).join(" "); };
+    const ml = [ML([2002, 2002, 2002], ["k0", "k1", "k2"]), ML([2002, 2002, 2002], ["k1", "k2", "k0"]), ML([2002, "c. 2002", 2002], ["k0", "k1", "k2"])];
+    check("bib-label-letters-as-cited", JSON.stringify(ml) === JSON.stringify(["k2c k1b k0a", "k2b k1a k0c", "k2b k0a k1-"]), ml);
+    // (letters where labels nearly meet, each as bibtex gives them: mnras's names in either case or in braces, its years as
+    //  written; a sorted style's by the year as cut or "n.d.", then the title, though its list goes by the whole year)
+    const NEAR = (sts, es, want) => sts.split(" ").map((st) => { const b = es.map(([au, ti, yr, k], i) => `@misc{k${i}, author={${au}}, title={${ti}}${yr ? `, year={${yr}}` : ""}${k ? `, key={${k}}` : ""}}`).join("\n"), by = new Map(labels(B.bibToBbl([b], { all: false, keys: es.map((_, i) => "k" + i) }, labelStyle(st))).map((x) => [x.slice(0, 2), x.replace(/\{\\natexlab\{(\w)\}\}/g, "$1")])); const got = es.map((_, i) => /\((.*?)\)/.exec(by.get("k" + i) ?? "")?.[1] ?? by.get("k" + i)).join(" | "); return [st, got, want]; }).filter(([, g, w]) => g !== w);
+    const near = [NEAR("mnras", [["Al Fox", "Alpha", "1999"], ["Al FOX", "Zulu", "1999"], ["Al Fox", "Beta", "1999"]], "1999a | 1999 | 1999b"), NEAR("mnras", [["Al Fox", "Alpha", "1999"], ["Al Fox", "Beta", "1999?"], ["Al Fox", "Mu", "{1999}"]], "1999 | 1999 | 1999"),
+      NEAR("mnras", [["Al Fox", "Alpha", "1999"], ["Al {Fox}", "Beta", "1999"]], "1999a | 1999b"), NEAR("apalike apalike2 apalike-letters apalike-ejor chicago chicagoa apsrmp4-1 aipauth4-1", [["Al Fox", "Zulu", "1999"], ["Al Fox", "Alpha", "c. 1999"]], "1999b | 1999a"),
+      NEAR("authordate1 authordate2 authordate3 authordate4", [["Al Fox", "Zulu", ""], ["Al Fox", "Alpha", "n.d."]], "n.d.b | n.d.a"), NEAR("perception", [["Al Fox", "Alpha", "", "Fox"], ["Bo Fox", "Beta", "2000", "Fox"], ["Al Gee", "Mu", "2001", "Gee"]], "????a | ????b | ????"),
+      NEAR("apalike chicago mnras apsrev4-1", [["Al Fox", "Alpha", "pr\u00e9"], ["Al Gee", "Beta", "\u00e9t\u00e9 1999"]], "pr\u00e9 | 1999"), NEAR("apsrmp4-1", [["Al Fox", "Zulu", "????"], ["Al Gee", "Mu", ""]], " | ????"), NEAR("ACM-Reference-Format", [["Al Fox", "Zulu", "????"], ["Al Gee", "Mu", ""]], "{[n.\\,d.]} | {[n.\\,d.]}"),
+      NEAR("ACM-Reference-Format", [["Bo Fox", "Alpha", "1999"], ["Al Fox", "Zulu", "1999"], ["Al Gee", "Zulu", "1999"], ["Al Gee", "Alpha", "c. 1999"]], "1999b | 1999a | 1999b | 1999a"), NEAR("ACM-Reference-Format", [["Al Fox", "Zulu", ""], ["Al Fox", "Mu", "n.d."], ["Al Fox", "Beta", ""]], "{[n.\\,d.]}b | nd | {[n.\\,d.]}a"),
+      NEAR("plainnat abbrvnat", [["Al Fox", "Alpha", "2000", "Fox"], ["Al Fox", "Beta", "1999", "Fox"]], "b | a"), NEAR("apalike ACM-Reference-Format", [["Al Fox", "Beta", "c. 1999"], ["Al Fox", "Beta", "1999"]], "1999a | 1999b")];
+    check("bib-label-letters-of-near-labels", near.every((x) => !x.length), near);
+    check("bib-label-no-year", JSON.stringify(yn) === JSON.stringify(["Fox(n.d.)", "Fox(????)", "A.~Fox(????)Fox", "Fox()"]), yn);
     // (elsarticle-harv and its kind sort by the surname without its "van", then the first name, year and title: bibtex's order)
     const VAN = ["Hal Dam", "Hal van Dam", "Zed Dam", "Zed van Dam", "Hal von Dam", "Hal Dama", "Hal A. Dam", "Hal van der Dam"].flatMap((n, i) => [2004, 2005].flatMap((y, j) => ["B", "A"].map((t, k) => `@article{k${String(4 * i + 2 * j + k + 1).padStart(2, "0")}, author={${n}}, title={${t} t}, journal={J}, year=${y}}\n`))).join("");
     const van = ["elsarticle-harv", "newcastle", "erae", "cas-model2-names", "apsrmp"].map((st) => labels(B.bibToBbl([VAN], { all: true, keys: [] }, labelStyle(st))).map((x) => x.slice(1, 3)).join(" "));
@@ -4332,6 +4364,118 @@ for (const [cls, ch, p] of [["article", "", "1."], ["scrbook", "\\chapter{C}", "
   check("a-replaced-titles-note-hidden-sage", rp.length === 1 && rp[0].err === "hidden", rp);
   const one = words(R("article", "\\title{T\\thanks{n}}\\author{A}\\date{}\\maketitle Body.\\footnote{f}"));
   check("one-title-as-before", one === "T ∗ A Body. 1 ∗ n 1 f", one);
+}
+
+// a note's mark in the document's own format, \thefootnote and \thempfootnote, however it is defined: pdflatex's text for
+// the same document (compared without spaces, in reading order, "*" as the symbol)
+{
+  const run = (p, t) => { const r = new Engine().update("\\documentclass{article}\\usepackage{xcolor}" + p + "\n\\begin{document}\n" + t + "\n\\end{document}\n", { cold: true }); return [r.chunks.join("").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim(), r.problems.map((x) => x.kind).join(), r.chunks.join("")]; };
+  const z = (s) => s.replace(/\s/g, "").replace(/\*/g, "\u2217");
+  for (const [p, t, want] of [
+    ["", "\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}A\\footnote{x} B\\footnote{y}", "A∗ B† ∗x †y"],
+    ["", "\\renewcommand{\\thefootnote}{\\roman{footnote}}A\\footnotemark.\\footnotetext{T.}", "Ai . i T."],
+    ["", "\\renewcommand\\thefootnote{\\textcolor{red}{\\arabic{footnote}}}A\\footnote{x}", "A1 1x"],
+    ["", "\\renewcommand{\\thefootnote}{}\\footnotetext{Funding.}A\\footnote{q}", "A Funding. q"],
+    ["", "{\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}A\\footnote[2]{x}} B\\footnote{y}", "A† B 1 †x 1y"],
+    ["", "\\def\\thefootnote{*}A\\footnotetext{Equal contribution.}\\def\\thefootnote{\\arabic{footnote}} B\\footnote{y}", "A B1 * Equal contribution. 1y"],
+    ["", "\\renewcommand{\\thempfootnote}{\\arabic{mpfootnote}}\\begin{minipage}{5cm}A\\footnote{x}\\end{minipage}", "A1 1x"],
+    ["", "\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}A\\footnote{x\\label{k}} see \\ref{k}", "A∗ see ∗ ∗x"],
+    ["", "\\let\\thefootnote\\relax\\footnotetext{Funding.} B", "B Funding."],
+    ["", "\\renewcommand{\\thefootnote}{$\\dagger$}A\\footnote{x\\label{k}} \\ref{k}", "A† † †x"],
+    ["", "\\renewcommand{\\thefootnote}{$^{\\fnsymbol{footnote}}$}A\\footnote{x}", "A ∗ ∗ x"],
+    ["", "\\section{S}\\renewcommand{\\thefootnote}{\\thesection.\\arabic{footnote}}A\\footnote{x}", "1 S A 1.1 1.1 x"],
+    ["", "\\makeatletter\\def\\thefootnote{\\@fnsymbol\\c@footnote}\\makeatother A\\footnote{x}", "A∗ ∗x"],
+    ["", "\\begingroup\\def\\thefootnote{\\fnsymbol{footnote}}A\\footnote[3]{x}\\endgroup B\\footnote{y}", "A‡ B 1 ‡x 1y"],
+    ["", "\\renewcommand{\\thefootnote}{\\alph{footnote})}A\\footnote{x}", "Aa) a) x"],
+    ["", "\\let\\sv\\thefootnote\\renewcommand{\\thefootnote}{\\Roman{footnote}}A\\footnote{x}\\let\\thefootnote\\sv B\\footnote{y}", "AI B2 Ix 2y"],
+    ["", "\\renewcommand{\\thefootnote}{\\ensuremath{\\fnsymbol{footnote}}}A\\footnote{x}", "A∗ ∗x"],
+    ["", "\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}A\\footnotemark[1] B\\footnotemark[2]\\footnotetext[1]{x}\\footnotetext[2]{y}", "A∗ B† ∗x †y"],
+    ["", "\\renewcommand\\thefootnote{}\\footnote{Grant.}\\addtocounter{footnote}{-1}\\renewcommand\\thefootnote{\\arabic{footnote}}B\\footnote{y}", "B1 Grant. 1y"],
+    ["", "\\renewcommand{\\thempfootnote}{\\thefootnote}\\begin{minipage}{5cm}A\\footnote{x}\\end{minipage}", "A0 0x"],
+    ["", "\\renewcommand{\\thefootnote}{(\\textit{\\alph{footnote}})}A\\footnote{x}", "A(a) (a) x"],
+    ["", "\\renewcommand{\\thefootnote}{\\dag}A\\footnote{x}", "A† †x"],
+    ["", "\\begin{minipage}{5cm}A\\footnote{x}{\\renewcommand{\\thempfootnote}{\\fnsymbol{mpfootnote}}B\\footnote{y}}C\\footnote{z}\\end{minipage}", "Aa B † C c ax †y cz"],
+    ["", "\\def\\blfootnote#1{\\begingroup\\renewcommand\\thefootnote{}\\footnote{#1}\\addtocounter{footnote}{-1}\\endgroup}\\blfootnote{Free.}A\\footnote{x}", "A1 Free. 1x"],
+    ["\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}", "A\\footnote{x} B\\footnote{y}", "A∗ B† ∗x †y"],
+    ["\\def\\thefootnote{\\alph{footnote}}", "A\\footnote{x} \\begin{minipage}{5cm}B\\footnote{y}\\end{minipage}", "A a B a a y a x"],
+    ["", "\\edef\\thefootnote{\\arabic{footnote}}A\\footnote{x}B\\footnote{y}", "A0B0 0x 0y"],
+    ["", "{\\xdef\\thefootnote{X\\arabic{footnote}}}A\\footnote{x}", "AX0 X0x"],
+    ["", "A\\footnote{x}\\edef\\thefootnote{\\alph{footnote}}B\\footnote{y}{\\edef\\thefootnote{Q\\arabic{footnote}}C\\footnote{z}}D\\footnote{w}", "A1BaCQ2Da 1x ay Q2z aw"],
+    ["", "\\makeatletter A\\footnote{x}\\edef\\thefootnote{\\@arabic\\c@footnote}B\\footnote{y}", "A1B1 1x 1y"],
+    ["", "\\edef\\thefootnote{\\thefootnote x}A\\footnote{x}", "A0x 0xx"],
+    ["", "A\\footnote{x}\\edef\\thefootnote{\\arabic{footnote}}\\let\\old\\thefootnote\\def\\thefootnote{\\alph{footnote}}B\\footnote{y}\\let\\thefootnote\\old C\\footnote{z}", "A1BbC1 1x by 1z"],
+    ["", "\\let\\thefootnote=*\\footnotetext{Credit.}A", "A *Credit."],
+    ["", "\\let\\thefootnote\\empty A\\footnote{x}", "A x"],
+    ["", "\\let\\thefootnote\\dag A\\footnote{x}", "A† †x"],
+    ["", "\\let\\thefootnote = a{\\let\\thefootnote\\relax A\\footnote{x}}B\\footnote{y}", "ABa x ay"],
+    ["", "\\let\\thempfootnote=*\\begin{minipage}{5cm}A\\footnote{x}\\end{minipage}", "A* *x"],
+    ["", "\\global\\let\\thefootnote=\\ddag A\\footnote{x}", "A‡ ‡x"],
+    ["", "\\setcounter{mpfootnote}{2}\\let\\thefootnote\\thempfootnote A\\footnote{x}", "Ab bx"],
+    ["", "\\part{P}\\renewcommand{\\thefootnote}{\\thepart.\\arabic{footnote}}A\\footnote{n}", "Part I P AI.1 I.1n"],
+    ["", "\\renewcommand{\\thepart}{\\alph{part}}\\part{P}\\renewcommand{\\thefootnote}{\\thepart.\\arabic{footnote}}A\\footnote{n}", "Part a P Aa.1 a.1n"],
+    ["", "\\renewcommand{\\thefootnote}{\\color{red}\\alph{footnote}}A\\footnote{x}", "Aa ax"],
+    ["", "\\renewcommand{\\thefootnote}{\\Roman{footnote}}A\\footnote[5000]{x}", "AMMMMM MMMMMx"],
+    ["", "\\appendix\\section{S}\\renewcommand{\\thefootnote}{\\thesection\\arabic{footnote}}A\\footnote{x}", "A S AA1 A1x"],
+    ["", "\\def\\thepart{\\arabic{part}}\\part{P}\\renewcommand{\\thefootnote}{\\thepart.\\arabic{footnote}}A\\footnote{n}", "Part 1 P A1.1 1.1n"],
+    ["", "\\part{P}\\let\\thefootnote\\thepart A\\footnote{n}", "Part I P AI In"],
+    ["", "\\edef\\thefootnote{\\arabic{footnote}}A\\footnote{x}\\edef\\thefootnote{X\\thefootnote}B\\footnote{y}", "A0BX0 0x X0y"],
+    ["", "\\makeatletter\\edef\\thefootnote{\\@arabic\\c@footnote}A\\footnote{x}\\edef\\thefootnote{X\\thefootnote}B\\footnote{y}", "A0BX0 0x X0y"],
+    ["", "\\section{S}\\renewcommand{\\thepart}{}\\part{P}\\label{p}See [\\ref{p}].", "1 S Part P See []."],
+    // (beside url's own commands, which keep \def too)
+    ["\\usepackage{url}\\urldef{\\home}\\url{http://x.org/a_b}\\DeclareUrlCommand\\file{\\urlstyle{sf}}\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}", "See \\home\\footnote{x} and \\file{c.d}\\footnote{y} \\def\\thefootnote{\\roman{footnote}}\\let\\old\\thefootnote\\urldef{\\later}\\url{e_f}\\later\\footnote{z}", "See http://x.org/a_b∗ and c.d† e_fiii ∗x †y iiiz"],
+  ]) { const [h, e] = run(p, t); check("note-format " + p + t, z(h) === z(want) && !e, [h, e]); }
+  // (the title's notes: on a page of their own in the format as it is there, the text's own after it; a \\thanks before the title)
+  for (const [c, pre, t, want] of [
+    ["article", "\\renewcommand{\\thefootnote}{\\alph{footnote}}\\title{T}\\author{A}\\date{}", "Pre\\thanks{l}\\maketitle B\\footnote{f}", "Pre a T A B a \u2217 l a f"],
+    ["report", "\\renewcommand{\\thefootnote}{\\alph{footnote}}\\title{T\\thanks{t}}\\author{A\\thanks{u}}\\date{}", "\\maketitle \\renewcommand{\\thefootnote}{\\Roman{footnote}}B\\footnote{f}", "T a A b a t b u B I I f"],
+    ["report", "\\renewcommand{\\thefootnote}{\\alph{footnote}}\\title{T}\\author{A\\footnotemark[1]}\\date{}", "\\renewcommand{\\thefootnote}{\\arabic{footnote}}\\maketitle", "T A 1"],
+    ["report", "\\renewcommand{\\thefootnote}{\\thechapter.\\arabic{footnote}}\\title{T\\thanks{n\\protect\\label{k}}}\\author{A}\\date{}", "\\maketitle\\chapter{C}See \\ref{k}.\\appendix\\chapter{D}", "T 0.1 A 0.1 n Chapter 1 C See 0.1. Appendix A D"],
+    ["report", "\\renewcommand{\\thefootnote}{\\thechapter.\\arabic{footnote}}\\title{T\\thanks{n}}\\author{A}\\date{}", "\\appendix\\chapter{D}\\maketitle x", "Appendix A D T A.1 A A.1 n x"],
+    ["report", "\\renewcommand{\\thefootnote}{\\thechapter.\\arabic{footnote}}\\title{T\\thanks{n}}\\author{A}\\date{}", "\\maketitle\\chapter{C}", "T 0.1 A 0.1 n Chapter 1 C"],
+    // (numbered within a chapter after the title: the title's marks as they were)
+    ["report", "\\usepackage{amsmath}\\title{T}\\author{A\\thanks{Funding.}}\\date{}", "\\maketitle\\numberwithin{footnote}{chapter}\\chapter{Intro}Text\\footnote{Note.}", "T A 1 1 Funding. Chapter 1 Intro Text 1.1 1.1 Note."],
+    ["book", "\\usepackage{amsmath}\\title{T\\thanks{q}}\\author{A\\footnotemark[3]}\\date{}", "\\frontmatter\\maketitle\\mainmatter\\numberwithin{footnote}{chapter}\\chapter{Intro}Text\\footnote{Note.}", "T 1 A 3 1 q Chapter 1 Intro Text 1.1 1.1 Note."],
+    ["report", "\\usepackage{amsmath}\\numberwithin{footnote}{chapter}\\title{T\\thanks{q\\protect\\label{k}}}\\author{A}\\date{}", "\\maketitle\\numberwithin{footnote}{section}\\chapter{C}\\section{S}\\ref{k} B\\footnote{y}", "T 0.1 A 0.1 q Chapter 1 C 1.1 S 0.1 B 1.1.1 1.1.1 y"],
+    ["article", "\\usepackage{amsmath}\\title{T\\thanks{q}}\\author{A}\\date{}", "\\maketitle\\numberwithin{footnote}{section}\\section{S}B\\footnote{y}", "T \u2217 A 1 S B 1.1 \u2217 q 1.1 y"],
+    ["report", "\\usepackage{amsmath}\\title{T\\thanks{q}}\\author{A}\\date{}", "\\chapter{C}X\\footnote{x}\\maketitle\\numberwithin{footnote}{chapter}Y\\footnote{y}", "Chapter 1 C X 1 1 x T 2 A 2 q Y 1.1 1.1 y"],
+    ["report", "\\usepackage{amsmath}\\title{T\\thanks{q}}\\author{A}\\date{}", "\\maketitle\\renewcommand{\\thechapter}{\\Roman{chapter}}\\numberwithin{footnote}{chapter}\\chapter{C}Y\\footnote{y}\\appendix\\chapter{D}Z\\footnote{z}", "T 1 A 1 q Chapter I C Y I.1 I.1 y Appendix A D Z A.1 A.1 z"],
+    ["report", "\\title{T\\thanks{q}}\\author{A}\\date{}", "\\maketitle\\setcounter{chapter}{4}\\renewcommand{\\thefootnote}{\\thechapter-\\arabic{footnote}}Y\\footnote{y}", "T 1 A 1 q Y 4-1 4-1 y"],
+    // (with \numberwithin{footnote}: its format the later of the two; in the other classes' numbers and parts)
+    ["article", "\\usepackage{amsmath}", "\\numberwithin{footnote}{section}\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}\\section{S}A\\footnote{x}\\section{T}B\\footnote{y}", "1 S A \u2217 2 T B \u2217 \u2217 x \u2217 y"],
+    ["article", "\\usepackage{amsmath}", "\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}\\numberwithin{footnote}{section}\\section{S}A\\footnote{x}\\section{T}B\\footnote{y}", "1 S A 1.1 2 T B 2.1 1.1 x 2.1 y"],
+    ["article", "\\usepackage{amsmath}", "\\numberwithin{footnote}{section}\\section{S}{\\renewcommand{\\thefootnote}{*}A\\footnote{x}}B\\footnote{y}", "1 S A * B 1.2 * x 1.2 y"],
+    ["article", "\\usepackage{amsmath}", "\\numberwithin{footnote}{section}\\section{S}\\begin{minipage}{5cm}A\\footnote{x}\\end{minipage}B\\footnote{y}", "1 S A a a x B 1.1 1.1 y"],
+    ["report", "\\usepackage{amsmath}\\numberwithin{footnote}{chapter}\\title{T\\thanks{q}}\\author{A\\footnotemark[3]}\\date{}", "\\maketitle\\chapter{C}A\\footnote{x}", "T 0.1 A 0.3 0.1 q Chapter 1 C A 1.1 1.1 x"],
+    ["scrreprt", "\\renewcommand{\\thefootnote}{\\alph{footnote}}\\title{T\\thanks{q}}\\author{A\\footnotemark[1]}\\date{}", "\\maketitle A\\footnote{x}", "T \u2217 A \u2217 \u2217 q A a a x"],
+    ["scrartcl", "\\renewcommand{\\thefootnote}{\\alph{footnote}}\\title{T\\thanks{q}}\\author{A}\\date{}", "\\maketitle A\\footnote{x}", "T \u2217 A A a \u2217 q a x"],
+    ["amsart", "\\usepackage{amsmath}", "\\part{P}\\renewcommand{\\thefootnote}{\\thepart.\\arabic{footnote}}A\\footnote{n}", "Part 1 P A 1.1 1.1 n"],
+    ["amsart", "\\usepackage{amsmath}", "\\renewcommand{\\thepart}{\\Alph{part}}\\part{P}A\\footnote{n}", "Part A P A 1 1 n"],
+    ["amsart", "\\newtheorem{thm}{Theorem}[part]", "\\renewcommand{\\thepart}{\\Alph{part}}\\part{P}\\begin{thm}X\\end{thm}", "Part A P Theorem A.1 . X"],
+    ["article", "\\newtheorem{thm}{Theorem}[part]", "\\part{P}\\begin{thm}X\\end{thm}\\renewcommand{\\thepart}{\\arabic{part}}\\part{Q}\\begin{thm}Y\\end{thm}", "Part I P Theorem I.1 X Part 2 Q Theorem 2.1 Y"],
+    ["article", "\\newtheorem{thm}{Theorem}[part]", "\\def\\thepart{P\\arabic{part}}\\part{P}\\begin{thm}X\\label{t}\\end{thm}\\ref{t}", "Part P1 P Theorem P1.1 X P1.1"],
+    ["scrbook", "", "\\frontmatter\\chapter{F}\\section{S}\\renewcommand{\\thefootnote}{\\thesection.\\arabic{footnote}}A\\footnote{x}\\mainmatter\\chapter{C}\\section{S}B\\footnote{y}", "F 1 S A 1.1 1.1 x 1 C 1.1 S B 1.1.1 1.1.1 y"],
+    ["amsbook", "\\usepackage{amsmath}", "\\chapter{C}\\section{S}\\renewcommand{\\thefootnote}{\\thesection.\\arabic{footnote}}A\\footnote{x}", "Chapter 1 C 1. S A 1.1 1.1 x"],
+    ["amsbook", "\\usepackage{amsmath}", "\\chapter{C}\\renewcommand{\\thefootnote}{\\thechapter.\\arabic{footnote}}A\\footnote{x}\\chapter{D}B\\footnote{y}", "Chapter 1 C A 1.1 1.1 x Chapter 2 D B 2.1 2.1 y"],
+    ["memoir", "", "\\chapter{C}\\renewcommand{\\thefootnote}{\\thechapter.\\arabic{footnote}}A\\footnote{x}\\appendix\\chapter{D}B\\footnote{y}", "Chapter 1 C A 1.1 1.1 x Appendix A D B A.1 A.1 y"],
+    ["article", "\\usepackage{amsmath}", "\\part{P}\\part{Q}\\numberwithin{footnote}{subsection}\\section{S}\\subsection{U}A\\footnote{x}\\subsection{V}B\\footnote{y}", "Part I P Part II Q 1 S 1.1 U A 1.1.1 1.2 V B 1.2.1 1.1.1 x 1.2.1 y"],
+    ["article", "\\usepackage{amsmath}", "\\numberwithin{footnote}{section}\\edef\\thefootnote{\\thefootnote}\\section{S}A\\footnote{x}", "1 S A 0.0 0.0 x"],
+    ["article", "\\usepackage{amsmath}", "\\numberwithin{footnote}{section}\\section{S}\\renewcommand{\\thempfootnote}{\\thefootnote.\\alph{mpfootnote}}\\begin{minipage}{5cm}A\\footnote{x}\\end{minipage}", "1 S A 1.0.a 1.0.a x"],
+    ["article", "\\title{T\\thanks{q}}\\author{A\\footnotemark[1]}\\date{}", "\\maketitle A\\footnote{x}", "T ∗ A ∗ A 1 ∗ q 1 x"],
+  ]) { const h = new Engine().update("\\documentclass{" + c + "}" + pre + "\n\\begin{document}\n" + t + "\n\\end{document}\n", { cold: true }).chunks.join("").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim(); check("note-format-title-" + c, h === want, h); }
+  // (a format the preview can't read, and a number with no symbol, where LaTeX stops: said, with the number)
+  for (const t of ["\\renewcommand{\\thefootnote}{\\fbox{\\arabic{footnote}}}\\setcounter{footnote}{9}A\\footnote{x}", "\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}\\setcounter{footnote}{9}A\\footnote{x}"]) { const [h, e] = run("", t); check("note-format-said " + t, h === "A 10 10 x" && e === "footnote", [h, e]); }
+  { const [h, , raw] = run("\\renewcommand{\\thefootnote}{}", "A\\footnote{x} B\\footnotemark"); check("note-format-empty-draws-no-mark", h === "A B x" && !/<sup/.test(raw), raw); }
+  { const [h] = run("\\usepackage{amsmath}\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}", "$x\\footnotemark$\\footnotetext{n}"); check("note-format-in-math", h.includes("\\text{$^{\u2217}$}"), h); }
+  // (a \\footnote in a formula too, inline or displayed, and in a minipage)
+  { const [h] = run("\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}", "$x\\footnote{N}$ \\[y\\footnote{M}\\]"); check("note-format-footnote-in-math", h.includes("x\\text{$^{\u2217}$}") && h.includes("y\\text{$^{\u2020}$}") && /\u2217 N \u2020 M$/.test(h), h); }
+  { const [h] = run("\\renewcommand{\\thefootnote}{\\alph{footnote})}", "$x\\footnote{N}$"); check("note-format-footnote-in-math-text", h.includes("x\\text{$^{\\text{a)}}$}"), h); }
+  { const [h] = run("\\renewcommand{\\thempfootnote}{\\alph{mpfootnote})}", "\\begin{minipage}{5cm}$x\\footnote{N}$\\end{minipage}"); check("note-format-footnote-in-math-minipage", h.includes("x\\text{$^{\\text{a)}}$}"), h); }
+  { const [h] = run("\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}", "\\begin{minipage}{5cm}$x\\footnote{N}$\\end{minipage}"); check("note-format-footnote-in-math-minipage-default", h.includes("x\\text{$^{a}$}"), h); }
+  // (in math the mark's text, its special characters escaped; a \\ref to a mark with math typeset; one that grows without end said)
+  { const [h] = run("\\renewcommand{\\thefootnote}{\\#\\arabic{footnote}}", "$x\\footnotemark$\\footnotetext{n\\label{k}} $\\ref{k}$"); check("note-format-in-math-escaped", h.includes("\\text{$^{\\text{\\#1}}$}") && h.split("\\#1").length === 3, h); }
+  { const [h] = run("\\renewcommand{\\thefootnote}{$\\alpha$}", "A\\footnote{n\\label{k}} \\ref{k}"); check("note-format-ref-math", h.includes("\\text{$\\alpha$}"), h); }
+  { const [h, e] = run("", "\\def\\thefootnote{" + "\\thefootnote".repeat(9) + "}A\\footnote{x}"); check("note-format-recursive-said", h === "A 1 1 x" && e === "footnote", [h, e]); }
+  { const [h, e] = run("", "\\renewcommand{\\thefootnote}{\\fbox{x}}A\\footnote{x}B\\footnote{y}"); check("note-format-said-once", h === "A 1 B 2 1 x 2 y" && e === "footnote", [h, e]); }
 }
 
 // ---- \@startsection's afterskip given by a length (#13762), and a formula in a title \nameref copies as text (#16310):

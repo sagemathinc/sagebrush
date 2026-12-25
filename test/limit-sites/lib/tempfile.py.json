@@ -1,0 +1,97 @@
+{
+ "lib/tempfile.py ::  :: \"TMP_MAX\", \"gettempprefix\", # constants #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10 tempfile.py, copied: its own name tries and spool size; and FileIO refusing a write to a file opened to read: behaviour as CPython, not a Sagebrush limit"
+ },
+ "lib/tempfile.py ::  :: TMP_MAX - maximum number of names that will be tried before #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10 tempfile.py, copied: its own name tries and spool size; and FileIO refusing a write to a file opened to read: behaviour as CPython, not a Sagebrush limit"
+ },
+ "lib/tempfile.py ::  :: TMP_MAX = 20 #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10 tempfile.py, copied: its own name tries and spool size; and FileIO refusing a write to a file opened to read: behaviour as CPython, not a Sagebrush limit"
+ },
+ "lib/tempfile.py :: SpooledTemporaryFile :: or StringIO to a real file when it exceeds a certain size or #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10 tempfile.py, copied: its own name tries and spool size; and FileIO refusing a write to a file opened to read: behaviour as CPython, not a Sagebrush limit"
+ },
+ "lib/tempfile.py :: SpooledTemporaryFile.__del__ :: ResourceWarning, #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10 tempfile.py, copied: its own name tries and spool size; and FileIO refusing a write to a file opened to read: behaviour as CPython, not a Sagebrush limit"
+ },
+ "lib/tempfile.py :: SpooledTemporaryFile.__init__ :: def __init__(self, max_size=0, mode='w+b', buffering=-1, #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10 tempfile.py, copied: its own name tries and spool size; and FileIO refusing a write to a file opened to read: behaviour as CPython, not a Sagebrush limit"
+ },
+ "lib/tempfile.py :: SpooledTemporaryFile.__init__ :: self._max_size = max_size #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10 tempfile.py, copied: its own name tries and spool size; and FileIO refusing a write to a file opened to read: behaviour as CPython, not a Sagebrush limit"
+ },
+ "lib/tempfile.py :: SpooledTemporaryFile._check :: if max_size and file.tell() > max_size: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10 tempfile.py, copied: its own name tries and spool size; and FileIO refusing a write to a file opened to read: behaviour as CPython, not a Sagebrush limit"
+ },
+ "lib/tempfile.py :: SpooledTemporaryFile._check :: max_size = self._max_size #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10 tempfile.py, copied: its own name tries and spool size; and FileIO refusing a write to a file opened to read: behaviour as CPython, not a Sagebrush limit"
+ },
+ "lib/tempfile.py :: SpooledTemporaryFile.truncate :: if size > self._max_size: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10 tempfile.py, copied: its own name tries and spool size; and FileIO refusing a write to a file opened to read: behaviour as CPython, not a Sagebrush limit"
+ },
+ "lib/tempfile.py :: SpooledTemporaryFile.writelines :: if self._max_size == 0 or self._rolled: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10 tempfile.py, copied: its own name tries and spool size; and FileIO refusing a write to a file opened to read: behaviour as CPython, not a Sagebrush limit"
+ },
+ "lib/tempfile.py :: TemporaryDirectory._cleanup :: _warnings.warn(warn_message, ResourceWarning) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10 tempfile.py, copied: its own name tries and spool size; and FileIO refusing a write to a file opened to read: behaviour as CPython, not a Sagebrush limit"
+ },
+ "lib/tempfile.py :: _TemporaryFileCloser.__del__ :: _warnings.warn(self.warn_message, ResourceWarning) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10 tempfile.py, copied: its own name tries and spool size; and FileIO refusing a write to a file opened to read: behaviour as CPython, not a Sagebrush limit"
+ },
+ "lib/tempfile.py :: _get_default_tempdir :: for seq in range(TMP_MAX): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10 tempfile.py, copied: its own name tries and spool size; and FileIO refusing a write to a file opened to read: behaviour as CPython, not a Sagebrush limit"
+ },
+ "lib/tempfile.py :: _mkstemp_inner :: for seq in range(TMP_MAX): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10 tempfile.py, copied: its own name tries and spool size; and FileIO refusing a write to a file opened to read: behaviour as CPython, not a Sagebrush limit"
+ },
+ "lib/tempfile.py :: _mkstemp_inner :: if _os.name == 'nt' and _os.path.isdir(dir) and seq < TMP_MAX - 1: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10 tempfile.py, copied: its own name tries and spool size; and FileIO refusing a write to a file opened to read: behaviour as CPython, not a Sagebrush limit"
+ },
+ "lib/tempfile.py :: mkdtemp :: for seq in range(TMP_MAX): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10 tempfile.py, copied: its own name tries and spool size; and FileIO refusing a write to a file opened to read: behaviour as CPython, not a Sagebrush limit"
+ },
+ "lib/tempfile.py :: mkdtemp :: if _os.name == 'nt' and _os.path.isdir(dir) and seq < TMP_MAX - 1: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10 tempfile.py, copied: its own name tries and spool size; and FileIO refusing a write to a file opened to read: behaviour as CPython, not a Sagebrush limit"
+ },
+ "lib/tempfile.py :: mktemp :: for seq in range(TMP_MAX): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10 tempfile.py, copied: its own name tries and spool size; and FileIO refusing a write to a file opened to read: behaviour as CPython, not a Sagebrush limit"
+ }
+}

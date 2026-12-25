@@ -9,8 +9,10 @@
 //   ping {}                                    -> {beat}: the connection is alive, and the host's time
 //   device.add {key, name?, kind?}             -> {state: "waiting", fingerprint, expires}   (step 1: nothing added)
 //   device.add {key, confirm: <fingerprint>}   -> {state: "added", device}                   (step 2: the person's yes)
-//   device.remove {key}                        -> {removed}: the key refused from then on, its connections ended
-//   device.list {}                             -> {devices: [...with fingerprint, lastUsed, current], waiting: [...]}
+//   device.remove {key}                        -> {removed}: the key refused from then on, its connections ended, and what runs here for
+//                                                 it alone (its notebooks); agents' work goes on. The other devices are told (device.removed)
+//   device.list {}                             -> {devices: [...with fingerprint, lastUsed, current], waiting: [...], ends: true}
+//       (ends: removing a device ends what runs here for it alone, which a host before this didn't do)
 import type { Beats } from "../beat.ts";
 import { DEPLOYMENT, ERR, negotiate, PROTOCOL } from "../protocol.ts";
 import { DeviceError, fingerprint, type Sessions } from "../sessions.ts";
@@ -71,7 +73,7 @@ export function registerDeviceVerbs(t: VerbTable, d: { sessions: Sessions; host:
     handler: (_p, ctx) => {
       const me = by(ctx);
       const l = d.sessions.list();
-      return { devices: l.devices.map((x) => ({ ...x, current: x.key === me })), waiting: l.waiting };
+      return { devices: l.devices.map((x) => ({ ...x, current: x.key === me })), waiting: l.waiting, ends: true };
     },
   });
 }
