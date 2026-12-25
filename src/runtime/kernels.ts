@@ -10,6 +10,7 @@
 
 import { KERNELS_WASM, KERNELS_RELAXED_WASM } from "./kernels_wasm";
 import { checkRoom, growTo } from "./wasm_room";
+import { getattr, hooks } from "./object";
 import { pollInterrupt } from "./ops";
 
 interface Exports {
@@ -20,7 +21,6 @@ interface Exports {
   dgeqr(a: number, m: number, n: number, tau: number, q: number, qc: number): void;
   dqtb(a: number, tau: number, m: number, k: number, b: number, nb: number): void;
   dsyev(w: number, n: number, d: number, e: number): number;
-  dgeev(h: number, n: number, w: number, d: number, e: number, ort: number, tmp: number): number;
   dgesvd(a: number, m: number, n: number, u: number, v: number, s: number, e: number, work: number): number;
   vexp(x: number, y: number, n: number, tab: number): void;
   vlog(x: number, y: number, n: number, tab: number): void;
@@ -185,14 +185,41 @@ export function wasmSymEig(A: Float64Array, n: number): { d: Float64Array; W: Fl
   return { d: view(d, n).slice(), W: W.slice() };
 }
 
-// General eigenproblem: eigenvalues d + i e and V^T (Schur vectors turned
-// eigenvectors, before normalization); "noconv" if QR did not converge.
-export function wasmGenEig(A: Float64Array, n: number): { d: Float64Array; e: Float64Array; W: Float64Array } | "noconv" | null {
-  if (n < EIG_MIN || !kernels()) return null;
-  const [h, w, d, e, ort, tmp] = layout(n * n, n * n, n, n, n, n);
-  view(h, n * n).set(A);
-  if (K!.dgeev(h, n, w, d, e, ort, tmp)) return "noconv";
-  return { d: view(d, n).slice(), e: view(e, n).slice(), W: view(w, n * n).slice() };
+// kernels/geev, a module and memory of its own: its bytes are the library file numpy/_geev_wasm.py, imported here at the
+// first eig of 4 rows or more (in the notebook a chunk of its own, fetched then). null: no kernels, the TypeScript runs.
+interface Geev {
+  memory: WebAssembly.Memory;
+  dgeev(h: number, n: number, lo: number, hi: number, z: number, vectors: number, d: number, e: number, work: number): number;
+  dgeev_work(n: number): number;
+}
+let G: Geev | null = null;
+let gbase = 0;
+function geevKernel(): Geev | null {
+  if (G || !kernels()) return G;
+  const e = instantiate(getattr(hooks.importModule("numpy._geev_wasm"), "WASM")) as unknown as Geev | null;
+  if (e) gbase = e.memory.buffer.byteLength;
+  return (G = e);
+}
+
+// General eigenproblem, as geev() in geev.ts (h: the balanced matrix by columns); "noconv" if QR did not converge.
+export function wasmGenEig(h: Float64Array, n: number, lo: number, hi: number, vectors: boolean):
+  { d: Float64Array; e: Float64Array; z: Float64Array | null } | "noconv" | null {
+  if (n < EIG_MIN) return null;
+  const k = geevKernel();
+  if (!k) return null;
+  // (each array 9 cache lines past the one before it, as layout())
+  const at: number[] = [];
+  let o = gbase;
+  for (const len of [n * n, vectors ? n * n : 0, n, n, k.dgeev_work(n)]) {
+    at.push(o);
+    o += (len + (len & 1) + 72) * 8;
+  }
+  growTo(k.memory, o);
+  const [a, z, d, e, w] = at, m = new Float64Array(k.memory.buffer);
+  const view = (p: number, len: number) => m.subarray(p / 8, p / 8 + len);
+  view(a, n * n).set(h);
+  if (k.dgeev(a, n, lo, hi, z, vectors ? 1 : 0, d, e, w)) return "noconv";
+  return { d: view(d, n).slice(), e: view(e, n).slice(), z: vectors ? view(z, n * n).slice() : null };
 }
 
 // SVD of the m x n (m >= n) matrix A: U's n columns, S (n), V's n columns,

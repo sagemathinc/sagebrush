@@ -10,7 +10,7 @@
 let renderToString = null, renderToHTMLTree = null;
 // (renderToHTMLTree, optional: KaTeX's layout, read for the sizes of TikZ node text; without it they are estimated)
 export function setKatex(f, tree) { renderToString = f; renderToHTMLTree = tree || null; KATEX_KNOWN.clear(); }
-import { CAT, isCs, catOf, codeOf, mkChar, meaning, depthOf, hasChapters, ARABIC_PART, KOMA, setExtKnown, setDocNames, addClassNames, impliedBy } from "./demo-machine.mjs";
+import { CAT, isCs, catOf, codeOf, mkChar, meaning, depthOf, tocDepthOf, hasChapters, ARABIC_PART, KOMA, setExtKnown, setDocNames, addClassNames, impliedBy } from "./demo-machine.mjs";
 // (a command KaTeX draws, for \let to it (core/machine.mjs extMean): asked of KaTeX once per name)
 const KATEX_KNOWN = new Map();
 setExtKnown((name) => {
@@ -99,7 +99,7 @@ const OV_STEPS_MAX = 100;   // (a frame's steps, at most)
 // the CLI and the tests at once. Until then they render as an unknown environment or command would
 const BEAMER_CMDS = new Set(["only", "uncover", "visible", "invisible", "pause", "onslide", "alt"]);
 let beamer = false;
-export function installBeamer(m) { m.install(Renderer.prototype, CMDS, { esc, OV_STEPS_MAX }); beamer = true; }
+export function installBeamer(m) { m.install(Renderer.prototype, CMDS, { esc, OV_STEPS_MAX, colWidth, SIZE_EM }); beamer = true; }
 // Package-specific rendering stays in the worker's optional algorithms chunk.
 export let algorithms;
 export function installAlgorithms(m) { algorithms = m; }
@@ -212,7 +212,7 @@ export function buildTree(events, items = []) {
       case "c": { let i = st.length - 1; while (i > 0 && st[i].t === "e" && st[i].unended) i--; if (i > 0 && st[i].t === "g") st.length = i; break; }
       case "be": { const n = { t: "e", env: e.env, user: !!e.user, kids: [] }; if (unended.has(e)) n.unended = true; top().kids.push(n); st.push(n); break; }
       case "ee": { let i = st.length - 1; while (i > 0 && !(st[i].t === "e" && st[i].env === e.env)) i--; if (i > 0) st.length = i; break; }
-      case "sec": { const n = { t: "s", cmd: e.cmd, star: !!e.star, short: e.short, runin: e.runin, num: e.num, lvl: e.lvl, nonum: !!e.nonum, kids: [] }; top().kids.push(n); st.push(n); break; }
+      case "sec": { const n = { t: "s", cmd: e.cmd, star: !!e.star, short: e.short, runin: e.runin, gap: e.gap, num: e.num, lvl: e.lvl, nonum: !!e.nonum, kids: [] }; top().kids.push(n); st.push(n); break; }
       case "eot": { let i = st.length - 1; while (i > 0 && st[i].t !== "s" && st[i].t !== "nm") i--; if (i > 0) st.length = i; break; }
       case "verb": top().kids.push({ t: "v", text: e.text, ...(e.star ? { star: true } : {}) }); break;
       case "colcounter": top().counter = true; break;
@@ -485,7 +485,7 @@ const NOOP = new Set(["arraybackslash", "sb@zpt", "relax", "protect", "makeatlet
   "ignorespaces", "leavevmode", "null", "vfill", "vfil", "nopagebreak", "nolinebreak", "indent",
   "makeindex", "makeglossary", "maketitle@", "frontmatter", "mainmatter", "backmatter", "normalsize", "selectfont",
   "flushbottom", "raggedbottom", "strut", "unskip", "hss", "hfilneg", "break", "filbreak", "goodbreak", "noindent@", "centerline@", "displaystyle", "textstyle", "boldmath", "unboldmath",
-  "thicklines@", "listoffigures", "listoftables", "FloatBarrier", "vss", "smallskipamount", "ifhmode", "fi", "else",
+  "thicklines@", "FloatBarrier", "vss", "smallskipamount", "ifhmode", "fi", "else",
   ]);
 // LaTeX's length registers: in a valid document one is only ever an argument (a width, a skip) or after \setlength and
 // the like, never typeset (TeX stops with "You can't use \dimen in horizontal mode"). One met in the text is a command's
@@ -511,8 +511,8 @@ export const BOX_MAX = 1 << 20, BOX_KEY = 16;
 export const boxCost = (b) => b.h.length + BOX_KEY * b.keys.length;
 export const fitsBoxes = (used, add) => used + add <= BOX_MAX;
 // (cleveref's names, singular and plural, and \Cref's for its abbreviated ones)
-const GOBBLE = { index: [0, 1], glossary: [0, 1], addcontentsline: [0, 3], markboth: [0, 2], markright: [0, 1], pagestyle: [0, 1], thispagestyle: [0, 1],
-  pagenumbering: [0, 1], hypersetup: [0, 1], lstset: [0, 1], bibliographystyle: [0, 1],
+const GOBBLE = { index: [0, 1], glossary: [0, 1], markboth: [0, 2], markright: [0, 1], pagestyle: [0, 1], thispagestyle: [0, 1],
+  pagenumbering: [0, 1], hypersetup: [0, 1], lstset: [0, 1],
   hyphenation: [0, 1], graphicspath: [0, 1], DeclareGraphicsExtensions: [0, 1],
   DeclareGraphicsRule: [0, 4], lstdefinelanguage: [1, 1], lstdefinestyle: [0, 2], geometry: [0, 1], usetikzlibrary: [0, 1], pgfplotsset: [0, 1],
   sisetup: [0, 1], captionsetup: [1, 1], setlist: [1, 1], newgeometry: [0, 1], titleformat: [1, 5], titlespacing: [0, 4], fancyhead: [1, 1], fancyfoot: [1, 1],
@@ -565,6 +565,7 @@ class Renderer {
     this.unknown = new Map(); this.stats = { katexErrors: 0, katexErrorSamples: [], katexWarnings: 0, unknownCommands: 0 };
     this.idn = 0; this.lists = []; this.unitlength = 1; // pt
     this.secnumdepth = 3;
+    this.cites = { seq: new Map(), seen: new Map(), over: false, toc: [], figure: [], table: [], tf: {}, last: new Map() };
   }
   nid(p) { return p + "-" + (++this.idn); }
   // (a target: every one written, the page keeping the first of each name that is shown (render, below), so one in a
@@ -710,6 +711,7 @@ class Renderer {
             if (nm === "nonumber" || nm === "notag") { if (row) row.nonum = true; break; }
             if (nm === "tag" && row) row.tag = true;
             if (nm === "par") break;
+            if (nm === "nocite") { const [a, j] = this.arg(nodes, i); this.cited(null, this.str(a)); i = j; break; }
             if (/^(?:advance|multiply|divide)$/.test(nm)) { while (this.isSp(nodes[i + 1])) i++; if (this.csName(nodes[i + 1])) i++; break; }   // (a length changed in a formula: no part of it)
             if (nm === "footnotemark") { const [o, j] = this.opt(nodes, i); s += "{}^{" + (o ? this.mathStr(o) : (this.ctr.footnote = step(this.ctr.footnote))) + "}"; i = j; break; }
             if (nm === "\r" || nm === "\t") { s += "\\ "; break; }   // (\<return>, \<tab>: control spaces, as in text)
@@ -893,7 +895,7 @@ class Renderer {
           // (a theorem's own counter, \setcounter{claim}{4}: the next one is 5, as LaTeX numbers it; a shared one's by its name)
           else if (n.op && Object.hasOwn(this.thms, n.name) && !this.thms[n.name].shared) this.thmCtr[n.name] = (n.op === "addtocounter" ? this.thmCtr[n.name] || 0 : 0) + n.v;
           // (secnumdepth: which levels are numbered, as in LaTeX: 0 none below chapter, 4 and 5 \paragraph and \subparagraph)
-          if (n.name === "secnumdepth") this.secnumdepth = n.v;
+          if (n.name === "secnumdepth") this.secnumdepth = n.v; else if (n.name === "tocdepth") this.tocdepth = n.v;
           const d = { enumi: 1, enumii: 2, enumiii: 3, enumiv: 4 }[n.name], L = d && this.lists.filter((x) => x.kind === "enum")[d - 1];
           if (L) L.n = n.v;
           break;
@@ -1101,7 +1103,7 @@ class Renderer {
     // (outside the title's fields its mark is the next footnote's number, its note's the symbol of that number)
     if (n.cmd === "thanks" || n.cmd === "footnote") {
       const T = this.meta.thanks, k = T.push("") - 1, was = this.target; this.setTarget("\ufdd0" + k + "\ufdd0", "", "footnote");
-      const [h, ks] = this.captured(() => this.inline(n.kids, ctx)), own = !/^(ams|acmart)/.test(this.cls);
+      const [h, ks] = this.captured(() => this.citing(this.inTF ? [this.inTF[1]] : this.titleSeen || /^scr/.test(this.cls) ? this.citeTo : this.titleCites("thanks", 1), () => this.inline(n.kids, ctx))), own = !/^(ams|acmart)/.test(this.cls);
       T[k] = h; this.metaSage.thanks[k] = ks; this.target = was;
       // (before the title in the preamble, or with KOMA's or authblk's fields, it is one of a field not read here)
       const other = own && !this.inTF && !this.titleSeen && (this.inPreamble || /^scr/.test(this.cls) || this.loaded("pkg", "authblk"));
@@ -1111,6 +1113,8 @@ class Renderer {
       return;
     }
     const level = SEC_LEVEL[n.cmd], ams = this.ams() && n.runin === undefined;
+    // (\@startsection's afterskip by a length of the document's, \gap or -\gap: run in where its value isn't above zero)
+    const runin = n.gap ? this.gapRunin(n.gap, ctx, n.runin) : n.runin;
     let num = "", numbered = false, hide = false;
     if (n.cmd === "part") { if (!n.star) { this.ctr.part = step(this.ctr.part); this.resets(-1); num = this.numOf("part"); } }
     // (a heading \@startsection numbers by a counter of its own: that number, the renderer's counters untouched)
@@ -1145,7 +1149,7 @@ class Renderer {
     if (!num) this.target = { ...this.target, auto: n.cmd === "chapter" ? "chapter" : "section" };
     else if (this.appendix && n.cmd === (this.book ? "chapter" : "section")) this.target.auto = "appendix";
     if (hide) num = "";   // (amsbook's chapter past secnumdepth: counted, not printed)
-    const title = this.inline(n.kids, ctx);
+    const title = n.star && !/^(ams(art|proc|book)$|revtex4)/.test(this.cls) ? this.inline(n.kids, ctx) : this.listed(this.cites.toc, this.listLevel(n.cmd), n, ctx);
     this.labelName = noHt(title);
     // (an unstarred part says "Part" with its numeral, which TeX leaves empty at 0 or less)
     if (n.cmd === "part") flow.block('<h1 class="part" id="' + id + '">' + (!n.star ? '<div class="partnum">' + this.name(n, "part", "Part", " ") + num + "</div>" : "") + title + "</h1>");
@@ -1157,7 +1161,7 @@ class Renderer {
     }
     // (a run-in heading: \paragraph's, and any \@startsection's with an afterskip not above zero; in the AMS classes
     //  every level below \section, its number and its title each closed by a period, as amsart's output has them)
-    else if (n.runin ?? level >= (ams ? 2 : 4)) { flow.par(); flow.html('<span class="runin" id="' + id + '">' + (num ? esc(num) + (ams ? ". " : " ") : "") + title + (ams && /[^.,;:?!\s]$/.test(title.replace(/<[^>]*>/g, "").trim()) ? "." : "") + "</span> ", ctx.st); }
+    else if (runin ?? level >= (ams ? 2 : 4)) { flow.par(); flow.html('<span class="runin" id="' + id + '">' + (num ? esc(num) + (ams ? ". " : " ") : "") + title + (ams && /[^.,;:?!\s]$/.test(title.replace(/<[^>]*>/g, "").trim()) ? "." : "") + "</span> ", ctx.st); }
     else flow.block("<h" + (level + 1) + ' id="' + id + '">' + (num ? '<span class="secnum">' + (ams && this.cls !== "amsbook" && this.appendix && level === 1 ? this.name(n, "appendix", "Appendix", " ") : "") + esc(num) + (ams ? "." : "") + "</span>" : "") + title + "</h" + (level + 1) + ">");
     if (level <= 2 && (num || n.cmd === "chapter" || n.cmd === "part")) this.toc.push({ level, num, title: noHt(title), id });
     flow.noindent = true;
@@ -1184,7 +1188,8 @@ class Renderer {
   // (a title field's \thanks: the field's own notes, replaced when the field is (an article's second \author), added to
   //  when it adds (amsart's))
   fieldThanks(field, fn, add = false) {
-    const k0 = this.meta.thanks.length; this.inTF = true; fn(); this.inTF = false;
+    const k0 = this.meta.thanks.length, T = this.cites.tf, c = [new Map(), new Map()]; this.inTF = c; this.citing([this.fmSink ?? c[0]], fn); this.inTF = null;
+    T[field] = add ? (T[field] ?? []).concat([c]) : [c];
     const ks = [...this.meta.thanks.keys()].slice(k0), tf = this.meta.tf;
     tf[field] = add ? (tf[field] ?? []).concat(ks) : ks;
   }
@@ -1211,7 +1216,10 @@ class Renderer {
   titleMark(flow, base = this.ctr.footnote) {
     const m = this.meta, t = { ...m, tf: { ...m.tf }, from: this.tkFrom, to: m.thanks.length, base, sage: { ...this.metaSage } };
     this.titles.push(t);
-    if (this.hasTitle(m)) { this.tkFrom = t.to; delete m.tf.other; }
+    // (the fields' citations in their order, then their notes', unless the class prints none; in the AMS classes the notes'
+    //  first: the date, the subject classes, the key words, \thanks)
+    const at = (k, ...fs) => fs.flatMap((f) => (this.cites.tf[f] ?? []).map((c) => [0, c[k]])), T = ["title", "subtitle", "author", "institute", "date"], N = [...T, "thanks"];
+    if (this.hasTitle(m)) { this.citeHere(this.ams() ? [...at(0, "date", "subjclass", "keywords"), ...at(1, ...N), ...at(0, ...T)] : [...at(0, ...T), ...(this.noNotes?.() ? [] : at(1, ...N))], 0); delete this.cites.tf.thanks; this.tkFrom = t.to; delete m.tf.other; }
     // (llncs's \maketitle clears the fields; beamer's and tufte's notes step the footnote number; acmart's abstract, set after it, is numbered with the text; elsewhere it starts again)
     if (this.cls === "llncs" && !this.titling()) { m.title = m.subtitle = m.author = m.institute = null; m.tf = {}; }
     if (NUM_NOTES.test(this.cls)) for (const [k, n] of this.thanksOrder(t)) { if (this.loose[k] == null) this.ctr.footnote = n; }
@@ -1224,7 +1232,7 @@ class Renderer {
   // (\keywords and \subjclass: the title's before it (set), printed where they are written after it, as llncs's in its
   //  abstract; acmart and beamer print none there)
   lateWords(label, a, ctx, flow, set) {
-    this.inKw = true; const h = this.inline(a, ctx); this.inKw = false;
+    this.inKw = true; const h = this.citing(this.ams() && !this.titleSeen ? this.titleCites(/^K/.test(label) ? "keywords" : "subjclass") : this.citeTo, () => this.inline(a, ctx)); this.inKw = false;
     if (!this.titleSeen || /^(acmart|beamer)$/.test(this.cls)) set(h);
     else flow.block('<div class="keywords"><b>' + label + "</b> " + h + "</div>");
   }
@@ -1246,7 +1254,7 @@ class Renderer {
     const num = this.numPre(fl) + this.ctr[fl];
     const id = this.nid(fl);
     this.setTarget(num, id, fl);
-    const text = this.inline(n.kids, ctx);
+    const text = n.star ? this.inline(n.kids, ctx) : this.listed(this.cites[fl] ?? [], this.listLevel(), n, ctx);
     this.labelName = noHt(text);
     flow.block('<div class="caption" id="' + id + '"><span class="capnum">' + (fl === "table" ? this.name(n, "table", "Table", " ") : this.name(n, "figure", "Figure", " ")) + esc(num) + (docNames?.sep(this) ?? ":") + "</span> " + text + "</div>");
   }
@@ -1292,14 +1300,14 @@ class Renderer {
       }
       // (beamer: columns side by side, each a minipage of its width)
       //  [t] aligns their first lines' baselines, [T] their tops, [b] their last lines' baselines, [c] their middles (the
-      //  last of these given wins; none: the class's [t], else [c]); the other options (onlytextwidth, totalwidth=) read
-      //  and left; an overlay spec before them read (every step shown). Each column a column environment or beamer's short
+      //  last of these given wins; none: the class's [t], else [c]); an overlay spec and the row's width (onlytextwidth,
+      //  totalwidth=) are beamer.mjs's, columnsRow. Each column a column environment or beamer's short
       //  form, \column<overlay>[pos]{width} to the next \column or the end, a group of its own (its \bfseries and
       //  \color not the next one's); a column's [pos] its own alignment, its overlay its content's (its room kept)
       case "columns": {
-        const [o, j0] = this.opt(n.kids, this.spec(n.kids, -1));
+        const [o, j0, attrs = ' class="bcols"'] = this.columnsRow ? this.columnsRow(n.kids, c2) : this.opt(n.kids, this.spec(n.kids, -1));
         const al = colAlign(o ? this.str(o) : "") || (/(^|,)\s*t\s*(,|$)/.test(this.clsOpt || "") ? "t" : "c");
-        const b = flow.open("div", ' class="bcols"');
+        const b = flow.open("div", attrs);
         c2.colAl = al;
         const kids = n.kids.slice(j0 + 1), at = [];
         for (let k = 0; k < kids.length; k++) if (this.csName(kids[k]) === "column") at.push(k);
@@ -1319,7 +1327,7 @@ class Renderer {
         let j = -1; let pos = "c"; let o;
         [o, j] = this.opt(n.kids, j); if (o) pos = this.str(o).trim()[0] || "c";
         [o, j] = this.opt(n.kids, j); [o, j] = this.opt(n.kids, j);
-        const [w, j2] = this.arg(n.kids, j); const width = this.dim(w, ctx) || "100%"; c2.boxw = this.boxw(w, ctx); c2.pctw = undefined;
+        const [w, j2] = this.arg(n.kids, j); const width = this.miniCss?.(this.str(w), c2) || this.dim(w, ctx) || "100%"; c2.boxw = this.boxw(w, ctx); c2.pctw = undefined;
         const b = flow.open("div", ' class="minipage va-' + esc(pos) + '" style="width:' + width + '"');
         this.inMini = (this.inMini || 0) + 1;
         const notes0 = this.fnotes; this.fnotes = []; this.ctr.mpfootnote = 0;
@@ -1383,7 +1391,7 @@ class Renderer {
   //  centres its lines)
   column(kids, po, w, spec, act, ctx, flow) {
     const al = (po ? colAlign(this.str(po)) : "") || ctx.colAl || "c", only = spec && act === "only";
-    const bc = flow.open("div", ' class="minipage col-' + al + (only ? " ov" : "") + '"' + (only ? ' data-ov="' + esc(spec) + '" data-ovm="only"' : "") + ' style="width:' + colWidth(this.str(w), (x) => this.dim(x, ctx)) + '"');
+    const bc = flow.open("div", ' class="minipage col-' + al + (only ? " ov" : "") + '"' + (only ? ' data-ov="' + esc(spec) + '" data-ovm="only"' : "") + ' style="' + (ctx.colCss ? ctx.colCss(this.str(w), ctx, flow) : "width:" + colWidth(this.str(w), (x) => this.dim(x, ctx))) + '"');
     ctx.boxw = this.boxw(w, ctx); ctx.pctw = undefined;
     if (spec && !only && act !== "alert" && act !== "structure") { const b = flow.open("div", ' class="ov" data-ov="' + esc(spec) + '" data-ovm="' + (act === "invisible" ? "invisible" : "uncover") + '"'); this.walk(kids, ctx, flow); flow.close(b); }
     else this.walk(kids, ctx, flow);
@@ -1591,15 +1599,48 @@ class Renderer {
     if (this.inBib || !(keys !== undefined || /^cite/i.test(n?.cmd ?? ""))) return;
     // (a \DeclareMathOperator's body: its keys kept with the operator, cited where it is used, mathStr)
     if (this.citeSink) { this.citeSink.push(String(keys ?? n.key)); return; }
-    const c = (this.cites ??= { all: false, keys: new Map(), over: false });
+    const c = this.cites;
     for (const k of String(keys ?? n.key).split(",").map((x) => x.trim()).filter(Boolean)) {
       const low = k.toLowerCase();
-      // (\nocite{*}: where it comes among the citations, as BibTeX adds the .bib's other entries there)
-      if (k === "*") { c.all = true; c.allAt ??= c.keys.size; }
-      else if (c.keys.has(low)) continue;
-      else if (c.keys.size < CITE_KEYS) c.keys.set(low, k);
-      else if (!c.over) { c.over = true; this.problems.push({ kind: "cites", name: k, ...this.where() }); }   // (past the 500 problems too: never silent)
+      if (k !== "*" && !c.seen.has(low)) {
+        if (c.seen.size >= CITE_KEYS) {
+          if (!c.over) { c.over = true; this.problems.push({ kind: "cites", name: k, ...this.where() }); }   // (past the 500 problems too: never silent)
+          continue;
+        }
+        c.seen.set(low, k);
+      }
+      for (const m of this.citeTo ?? [c.seq]) if (!m.has(low)) m.set(low, k);
     }
+  }
+  // (the citations of what `fn` renders kept apart, in `to`: a title's field, printed where \maketitle is; a heading's or a
+  //  caption's, which \tableofcontents and its like print too)
+  citing(to, fn) { const was = this.citeTo; this.citeTo = to; try { return fn(); } finally { this.citeTo = was; } }
+  // (where a citation in the title block's `field` goes, or, k 1, in a note of it)
+  titleCites(field, k = 0) { const c = [new Map(), new Map()]; (this.cites.tf[field] ??= []).push(c); return [c[k]]; }
+  // (the citations in what LaTeX sets and the preview doesn't show: \marginpar's left-hand text)
+  citedIn(nodes) { nodes.forEach((n, i) => { if (n.t === "R") this.cited(n); else if (this.csName(n) === "nocite") this.cited(null, this.str(this.arg(nodes, i)[0])); else if (n.kids) this.citedIn(n.kids); }); }
+  // (a contents list's entry: level, and its citations, the short title's if there is one)
+  listed(list, level, n, ctx) {
+    const m = new Map(), was = this.citeTo ?? [this.cites.seq], h = this.citing(n.short != null ? was : [...was, m], () => this.inline(n.kids, ctx));
+    if (n.short) this.citing([m], () => { for (const c of n.short.matchAll(/\\(?:no)?cite[a-z]*\*?\s*(?:\[[^\]]*\]\s*){0,2}\{([^{}]*)\}/gi)) this.cited(null, c[1]); });
+    if (m.size) list.push([level, m]);
+    return h;
+  }
+  // (tocdepth as the class sets it, unless the document does: LaTeX's lists of figures and tables go by it too; llncs's
+  //  is 0, no sections and no figures, and its parts are listed at any depth)
+  tocDepth() { const d = this.tocdepth ?? tocDepthOf(this.cls); return this.cls === "llncs" && d < 0 ? 0 : d; }
+  // (the least tocdepth a heading is listed at, or, for no heading, a caption: in the AMS classes and acmart a \paragraph
+  //  with the \subsubsections; memoir's captions and mnras's sections at any)
+  listLevel(h) { const c = this.cls, a = /^(ams|acmart)/.test(c), l = SEC_LEVEL[h]; return l === undefined ? (c === "memoir" ? -1 : a || /^tufte/.test(c) ? 0 : 1) : c === "mnras" && l === 1 ? -1 : a ? Math.min(l, 3) : l; }
+  // (such lists' citations go here, those at most `depth` deep: with the title's, before the keys cited after)
+  citeHere(list, depth = this.tocDepth()) { const q = this.cites.seq; q.set("\n" + q.size, [list, depth]); }
+  // (the keys in the order LaTeX's last run writes them, and where \nocite{*} comes among them, as BibTeX adds the .bib's
+  //  other entries there; those only in a title or a list never printed are not cited)
+  citeKeys() {
+    const c = this.cites, keys = new Map(); let allAt;
+    const walk = (m) => { for (const [k, v] of m) if (typeof v !== "string") { for (const [d, x] of v[0]) if (d <= v[1]) walk(x); } else if (k === "*") allAt ??= keys.size; else if (!keys.has(k)) keys.set(k, v); };
+    walk(c.seq); walk(c.last);
+    return { all: allAt !== undefined, keys: [...keys.values()], over: c.over, ...(allAt !== undefined ? { allAt } : {}) };
   }
   bibliography(n, ctx, flow) {
     this.bibSeen = true; this.inBib = true;
@@ -1644,7 +1685,7 @@ class Renderer {
   ams() { return /^ams(art|book|proc)$/.test(this.cls); }
   authorInfo(nodes, i, ctx, kind) {
     const [, j0] = this.opt(nodes, i); const [a, j] = this.arg(nodes, j0);
-    (this.meta.info ??= []).push({ who: this.meta.authN ?? 0, kind, h: this.inline(a, ctx) });
+    (this.meta.info ??= []).push({ who: this.meta.authN ?? 0, kind, h: this.citing(this.ams() ? [this.cites.last] : this.citeTo, () => this.inline(a, ctx)) });
     return j;
   }
   // (the authors' addresses as amsart prints them, after everything else: each author's, in the order given)
@@ -2014,7 +2055,15 @@ const CMDS = {
   structure: function (nodes, i, ctx, flow) { const j0 = this.spec(nodes, i); const [a, j] = this.arg(nodes, j0); flow.html('<span class="structure">' + this.inline(a, this.innerCtx(ctx, true)) + "</span>", ctx.st); return j; },
   note: function (nodes, i) { const j0 = this.spec(nodes, i); const [, j1] = this.opt(nodes, j0); const [, j] = this.arg(nodes, j1); return j; },
   institute: function (nodes, i, ctx) { const [, j0] = this.opt(nodes, i); const [a, j] = this.arg(nodes, j0); this.field("institute", a, ctx); return j; },
-  tableofcontents: function (nodes, i, ctx, flow) { flow.block("\u0001TOC" + ((this.tocNames ??= []).push(this.name(nodes[i], "contents", "Contents")) - 1) + "\u0002"); return i; },
+  // (an entry of the document's own in a contents list: its citations are the list's)
+  addcontentsline(nodes, i) {
+    const [f, j0] = this.arg(nodes, i), [l, j1] = this.arg(nodes, j0), [a, j] = this.arg(nodes, j1), m = new Map(), c = this.cites;
+    this.citing([m], () => this.citedIn(a)); if (m.size) ({ toc: c.toc, lof: c.figure, lot: c.table })[this.str(f).trim()]?.push([this.listLevel(this.str(l).trim()), m]);
+    return j;
+  },
+  listoffigures(nodes, i) { this.citeHere(this.cites.figure); return i; },
+  listoftables(nodes, i) { this.citeHere(this.cites.table); return i; },
+  tableofcontents: function (nodes, i, ctx, flow) { this.citeHere(this.cites.toc); flow.block("\u0001TOC" + ((this.tocNames ??= []).push(this.name(nodes[i], "contents", "Contents")) - 1) + "\u0002"); return i; },
   // (\begingroup ... \endgroup: a group as braces are: what is set in it (the style, \tikzset's, beamer's colours and
   //  templates) is restored at its end)
   begingroup: function (nodes, i, ctx) { (this.semi ??= []).push({ ctx, st: Object.assign({}, ctx.st), bcol: ctx.bcol, btpl: ctx.btpl, lens: ctx.lens, target: this.target, ts: this.tikzStyles, tb: this.tikzBytes }); return i; },
@@ -2089,7 +2138,7 @@ const CMDS = {
   smash: function (nodes, i, ctx, flow) { const [, j0] = this.opt(nodes, i); const [a, j] = this.arg(nodes, j0); flow.html('<span class="smash">' + this.inline(a, this.innerCtx(ctx)) + "</span>", ctx.st); return j; },
   llap: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.html('<span class="tex-llap"><span>' + this.inline(a, this.innerCtx(ctx)) + "</span></span>", ctx.st); return j; },
   rlap: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.html('<span class="tex-rlap"><span>' + this.inline(a, this.innerCtx(ctx)) + "</span></span>", ctx.st); return j; },
-  marginpar: function (nodes, i, ctx, flow) { const [, j0] = this.opt(nodes, i); const [a, j] = this.arg(nodes, j0); flow.html('<span class="marginpar">' + this.inline(a, Object.assign({}, ctx, { st: { al: "" } })) + "</span>", ctx.st); return j; },
+  marginpar: function (nodes, i, ctx, flow) { const [o, j0] = this.opt(nodes, i); if (o) this.citedIn(o); const [a, j] = this.arg(nodes, j0); flow.html('<span class="marginpar">' + this.inline(a, Object.assign({}, ctx, { st: { al: "" } })) + "</span>", ctx.st); return j; },
   todo: function (nodes, i, ctx, flow) { const [, j0] = this.opt(nodes, i); const [a, j] = this.arg(nodes, j0); flow.html('<span class="marginpar todo">' + this.inline(a, Object.assign({}, ctx, { st: { al: "" } })) + "</span>", ctx.st); return j; },
   hspace: function (nodes, i, ctx, flow) { const [, j0] = this.star(nodes, i); const [a, j] = this.arg(nodes, j0); const w = this.dim(a, ctx); this.unknownLength(a, w); flow.html('<span class="hsp" style="width:' + (w || "0") + '"></span>', ctx.st); return j; },
   vspace: function (nodes, i, ctx, flow) { const [, j0] = this.star(nodes, i); const [a, j] = this.arg(nodes, j0); const h = this.dim(a, ctx, true); this.unknownLength(a, h); flow.block('<div class="vsp" style="height:' + (h && !h.startsWith("-") ? h : "0") + '"></div>'); return j; },
@@ -2212,6 +2261,8 @@ const CMDS = {
     else flow.html('<span class="imgph"' + (style ? ' style="' + style + '"' : "") + ">[image: " + esc(name) + (v && typeof v.why === "string" ? ": " + esc(v.why) : "") + "]</span>", ctx.st);
     return j2;
   },
+  // (the first one is BibTeX's, for a .bbl made from a .bib, bib.ts; not one in a title's field)
+  bibliographystyle: function (nodes, i) { const [a, j] = this.arg(nodes, i); if (!this.inTF && !this.inPreamble) this.bst ??= this.str(a).trim(); return j; },
   bibliography: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.block('<div class="placeholder">[bibliography from ' + esc(this.str(a)) + ".bib: BibTeX is not run]</div>"); return j; },
   printindex: function (nodes, i, ctx, flow) { flow.block('<div class="placeholder">[index: not generated in this prototype]</div>'); return i; },
   includepdf: function (nodes, i, ctx, flow) { const [, j0] = this.opt(nodes, i); const [a, j] = this.arg(nodes, j0); flow.block('<div class="placeholder">[included PDF: ' + esc(this.str(a)) + "]</div>"); return j; },
@@ -2259,7 +2310,7 @@ Renderer.prototype.makebox = function (nodes, i, ctx, flow, framed) {
 //  of the line, is read here)
 export function installLengths(m) { m.install(Renderer.prototype, { LENGTHS, SIZE_EM, PT, CAT, isCs, catOf, codeOf, cssDim }); }
 Object.assign(Renderer.prototype, {
-  setLen() {}, boxw() {}, dimText(s) { this.needLengths = true; return cssDim(s); }, theLen() { this.needLengths = true; return ""; },
+  setLen() {}, boxw() {}, gapRunin(s, ctx, was) { if ((s.match(/\\[A-Za-z@]+/g) ?? []).some((n) => this.lenNames.has(n))) this.needLengths = true; return was; }, dimText(s) { this.needLengths = true; return cssDim(s); }, theLen() { this.needLengths = true; return ""; },
   lengthAssign(nodes, i) { this.needLengths = true; return i; }, dimen(nodes, i) { this.needLengths = true; return ["", i]; },
 });
 // (a length for CSS, from its text. abs: a height or the like, where CSS has no share of the line)
@@ -2341,7 +2392,8 @@ export function render(events, intern, opts) {
   // (hyperref's targets: the first of each name in the page kept, later ones dropped, as a link goes to one place)
   const seen = new Set();
   for (let k = 0; k < chunks.length; k++) if (chunks[k].includes('<span id="h')) chunks[k] = chunks[k].replace(HT_SPAN, (m) => (seen.has(m) ? "" : (seen.add(m), m)));
-  const cites = R.cites ? { all: R.cites.all, keys: [...R.cites.keys.values()], over: R.cites.over, ...(R.cites.allAt !== undefined ? { allAt: R.cites.allAt } : {}) } : { all: false, keys: [], over: false };
+  const cites = R.citeKeys();
+  cites.bst = R.bst ?? "";
   // (natbib's part in a .bbl made from a .bib: undefined until its chunk is there)
   cites.nat = R.natFor ?? (R.needNatbib ? undefined : null);
   const unknown = [...R.unknown].sort((a, b) => b[1] - a[1]).slice(0, 40);

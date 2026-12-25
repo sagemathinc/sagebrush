@@ -22,6 +22,9 @@ import { safePreviewHtml } from "../safe-preview.ts";
 import { PMap } from "./core/pmap.mjs";
 import { setKatex, installTables, installLengths, render, installBeamer, installExam, installFigures, installJournals, installNatbib, NEWPAGE, BOX_MAX, BOX_KEY, boxCost, fitsBoxes } from "./engine/render.mjs";
 installTables(await import("./engine/tables.mjs"));
+// (a heading's afterskip by a length, with the lengths' code not there yet: asked for, no throw; checked below)
+const gapDoc = "\\documentclass{article}\\makeatletter\\def\\p{\\@startsection{paragraph}{4}{0pt}{1ex}{\\gap}{}}\\makeatother\\newlength{\\gap}\\setlength{\\gap}{-1em}\\begin{document}\\p{Title} Body.\\end{document}";
+const gapFirst = new Engine().update(gapDoc, { cold: true });
 installLengths(await import("./engine/lengths.mjs"));
 import { itemKey } from "./engine/sagetex.mjs";
 import * as beamerCode from "./engine/beamer.mjs";
@@ -2484,6 +2487,98 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     for (const pic of ["\\begin{tikzpicture}\\path (0,0) -- (1,1) (2,0) -- (3,1);\\path[draw] (0,0) -- (1,1);\\path |a| b;\\end{tikzpicture}", "\\tikz\\path (0,0) -- (1,1); C", "\\tikz \\path node {green}; C"]) { const [a, b] = ["tikz", "url,tikz"].map((p) => run(p, pic + " D").join()); check("url-command-tikz-path " + pic, a === b, [a, b]); }
     { const [t, e] = run("url,tikz", "\\begin{tikzpicture}\\path (0,0);\\end{tikzpicture} \\path{a_b}"); check("url-command-path-after-a-picture", t === "a_b" && !e.includes("path"), [t, e]); }
   }
+  // (a package's commands the machine reads itself, \citep, \cref, \eqref, \autoref, \py, ...: undefined until the document
+  //  loads the package or a class or package that loads it, so the document's own definition is the one used, where it was
+  //  dropped without a word; loading replaces an earlier definition, or keeps it, as pdflatex's \meaning shows for each)
+  {
+    const text = (r) => r.chunks.join("").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+    const run = (cls, pre, body, files, first = "\\documentclass" + cls) => {
+      const f = Object.fromEntries(Object.entries(files ?? {}).map(([k, v]) => ["/p/" + k, v]));
+      const inputs = { files: new Map(Object.entries(f)), resolve: (n) => (f["/p/" + n] !== undefined ? { key: "/p/" + n } : { why: "not found" }), jobname: "main" };
+      return new Engine().update(first + "\n" + pre + "\n\\begin{document}\n" + body + "\n\\end{document}\n", { cold: true, ...(files ? { inputs } : {}) });
+    };
+    const A = "{article}", kinds = (r) => r.problems.map((p) => p.kind + ":" + p.name), redefined = (r) => kinds(r).filter((k) => k.startsWith("redefined"));
+    for (const how of ["newcommand", "providecommand", "DeclareRobustCommand"])
+      for (const nm of ["citep", "citet", "cref", "Cref", "autoref", "nameref", "eqref", "hyperlink", "py", "Verb", "lstinline", "needspace", "import"]) {
+        const r = run(A, "\\" + how + "{\\" + nm + "}[1]{(see #1)}", "A \\" + nm + "{k} B.");
+        check("own-" + nm + "-by-" + how, text(r) === "A (see k) B." && !r.problems.length, [text(r), kinds(r)]);
+      }
+    const CITEP = "\\ifdefined\\citep Yes\\else No\\fi.", EQREF = "\\ifdefined\\eqref Yes\\else No\\fi.";
+    const S = "\\section{S}\\label{k}", D = "\\makeatletter\\ifdefined\\citep Yes\\else No\\fi, \\@ifundefined{cref}{no}{yes}, \\ifx\\eqref\\undefined no\\else yes\\fi.";
+    for (const [name, cls, pre, body, want, files, first] of [
+      ["owned-undefined-without-the-package", A, "", D, "No, no, no."],
+      ["owned-defined-with-the-package", A, "\\usepackage{natbib,cleveref,mathtools}", D, "Yes, yes, yes."],
+      ["owned-unloaded-still-drawn", A, "", "A \\citep{k} B \\cref{s} C \\Verb|a_b|.", "A [k] B ?? C a_b."],
+      ["owned-let-without-the-package", A, "\\let\\old\\citep\\renewcommand{\\citep}[1]{see \\old{#1}}", "A \\citep{k}.", "A see [k]."],
+      ["owned-renewed-after-the-package", A, "\\usepackage{natbib}\\renewcommand{\\citep}[1]{OWN #1}", "A \\citep{k}.", "A OWN k."],
+      ["owned-provided-after-the-package", A, "\\usepackage{natbib}\\providecommand{\\citep}[1]{OWN #1}", "A \\citep{k}.", "A (k)."],
+      ["natbib-replaces-an-earlier-citep", A, "\\providecommand{\\citep}[1]{OWN #1}\\usepackage{natbib}", "A \\citep{k}.", "A (k)."],
+      ["cleveref-replaces-an-earlier-cref", A, "\\providecommand{\\cref}[1]{OWN #1}\\usepackage{cleveref}", S + "A \\cref{k}.", "1SA section 1."],
+      ["amsmath-replaces-an-earlier-eqref", A, "\\newcommand{\\eqref}[1]{OWN #1}\\usepackage{amsmath}", S + "A \\eqref{k}.", "1SA (1)."],
+      ["hyperref-replaces-an-earlier-nameref", A, "\\providecommand{\\nameref}[1]{OWN #1}\\usepackage{hyperref}", S + "A \\nameref{k}.", "1SA S."],
+      ["hyperref-keeps-an-earlier-autoref", A, "\\providecommand{\\autoref}[1]{OWN #1}\\usepackage{hyperref}", S + "A \\autoref{k}.", "1SA OWN k."],
+      ["loaded-again-keeps-the-renewed", A, "\\usepackage{amsmath}\\renewcommand{\\eqref}[1]{R #1}\\usepackage{mathtools}\\usepackage{amsmath}", "A \\eqref{k}.", "A R k."],
+      ["amsart-has-eqref", "{amsart}", "", "\\ifdefined\\eqref Yes\\else No\\fi.", "Yes."],
+      ["amsart-nomath-has-none", "[nomath]{amsart}", "", "\\ifdefined\\eqref Yes\\else No\\fi.", "No."],
+      ["acmart-without-natbib", "[sigconf,natbib=false]{acmart}", "", "\\ifdefined\\citep Yes\\else No\\fi\\ifdefined\\autoref Yes\\else No\\fi.", "NoYes."],
+      ["revtex-has-citep", "{revtex4-2}", "", "\\ifdefined\\citep Yes\\else No\\fi\\ifdefined\\eqref Yes\\else No\\fi.", "YesNo."],
+      ["own-sty-defines-them", A, "\\usepackage{mine}", "A \\citep{k} \\cref{k}.", "A (see k) Sec k.", { "mine.sty": "\\newcommand{\\citep}[1]{(see #1)}\\providecommand{\\cref}[1]{Sec #1}" }],
+      ["own-sty-loads-the-package", A, "\\usepackage{mine}\\providecommand{\\cref}[1]{DOC}", S + "A \\cref{k}.", "1SA section 1.", { "mine.sty": "\\RequirePackage{cleveref}" }],
+      // (a class or package named by a macro, and options forwarded, taken from the class, in a macro, or turned off later)
+      ["package-named-by-a-macro", A, "\\def\\pkg{cleveref}\\usepackage{\\pkg}\\providecommand{\\cref}[1]{Mine #1}", S + "A \\cref{k}.", "1SA section 1."],
+      ["class-named-by-a-macro", "{article}", "", "\\ifdefined\\eqref Y\\else N\\fi.", "Y.", null, "\\def\\mycls{amsart}\\documentclass{\\mycls}"],
+      ["options-forwarded", A, "\\PassOptionsToPackage{natbib=true}{biblatex}\\usepackage{biblatex}", CITEP, "Yes."],
+      ["options-forwarded-to-a-class", "", "", EQREF, "No.", null, "\\PassOptionsToClass{nomath}{amsart}\\documentclass{amsart}"],
+      ["options-forwarded-then-off", A, "\\PassOptionsToPackage{natbib=true}{biblatex}\\usepackage[natbib=false]{biblatex}", CITEP, "No."],
+      ["class-options-to-tcolorbox", "[theorems]{article}", "\\usepackage{tcolorbox}", EQREF, "Yes."],
+      ["class-options-not-to-biblatex", "[natbib=true]{article}", "\\usepackage{biblatex}", CITEP, "No."],
+      ["option-in-a-macro", A, "\\def\\opt{theorems}\\usepackage[\\opt]{tcolorbox}", EQREF, "Yes."],
+      ["last-natbib-option-decides", A, "\\usepackage[natbib=true,natbib=false]{biblatex}\\providecommand{\\citep}[1]{Mine #1}", "A \\citep{k}.", "A Mine k."],
+      ["natbib-false-then-true", A, "\\usepackage[natbib=false,natbib={true}]{biblatex}", CITEP, "Yes."],
+      // (tcolorbox's libraries, as options and by \tcbuselibrary)
+      ["tcolorbox-all", A, "\\usepackage[all]{tcolorbox}", EQREF + "\\ifdefined\\autoref Yes\\fi\\ifdefined\\mintinline Yes\\fi", "Yes.YesYes"],
+      ["tcolorbox-alone", A, "\\usepackage{tcolorbox}", EQREF, "No."],
+      ["tcolorbox-listingsutf8", A, "\\usepackage[listingsutf8]{tcolorbox}", "\\ifdefined\\lstinline Yes\\else No\\fi.", "Yes."],
+      ["tcbuselibrary", A, "\\usepackage{tcolorbox}\\tcbuselibrary{skins, theorems}", EQREF, "Yes."],
+      ["own-tcbuselibrary", A, "\\newcommand{\\tcbuselibrary}[1]{(#1)}", "A \\tcbuselibrary{theorems} " + EQREF, "A (theorems) No."],
+      // (doc loads hyperref at \begin{document}, unless told not to)
+      ["doc-loads-hyperref-later", A, "\\usepackage{doc}\\ifdefined\\autoref\\def\\was{Yes}\\else\\def\\was{No}\\fi", "\\was, \\ifdefined\\autoref Yes\\else No\\fi.", "No, Yes."],
+      ["doc-nohyperref", A, "\\usepackage[nohyperref]{doc}", "\\ifdefined\\autoref Yes\\else No\\fi.", "No."],
+      ["doc-nohyperref-true", "[nohyperref=true]{ltxdoc}", "\\AtBeginDocument{\\providecommand{\\autoref}[1]{Part~\\ref{#1}}}", S + "A \\autoref{k}.", "1SA Part 1."],
+      ["doc-nohyperref-true-package", A, "\\usepackage[nohyperref=true]{doc}", "\\ifdefined\\autoref Yes\\else No\\fi.", "No."],
+      ["doc-nohyperref-false", A, "\\usepackage[nohyperref,nohyperref=false]{doc}", "\\ifdefined\\autoref Yes\\else No\\fi.", "Yes."],
+      ["doc-last-hyperref-option-decides", A, "\\usepackage[nohyperref=true,hyperref=true]{doc}", "\\ifdefined\\autoref Yes\\else No\\fi.", "Yes."],
+      ["doc-hyperref-then-off", A, "\\usepackage[hyperref=true,nohyperref=true]{doc}", "\\ifdefined\\autoref Yes\\else No\\fi.", "No."],
+      ["doc-again-without-hyperref", "{ltxdoc}", "\\usepackage[nohyperref]{doc}", "\\ifdefined\\autoref Yes\\else No\\fi.", "No."],
+      ["doc-again-keeps-nohyperref", "[nohyperref]{ltxdoc}", "\\usepackage{doc}", "\\ifdefined\\autoref Yes\\else No\\fi.", "No."],
+      ["doc-again-with-hyperref", "[nohyperref]{ltxdoc}", "\\usepackage[hyperref]{doc}\\usepackage{doc}", "\\ifdefined\\autoref Yes\\else No\\fi.", "Yes."],
+      // (memoir has a \hyperlink of its own, and provides \Cref at \begin{document})
+      ["memoir-has-hyperlink-and-Cref", "{memoir}", "\\providecommand{\\hyperlink}[2]{M#2}", "\\hyperlink{a}{T}. \\ifdefined\\Cref Yes\\else No\\fi\\ifdefined\\cref Yes\\else No\\fi\\ifdefined\\hypertarget Yes\\else No\\fi.", "T. YesNoNo."],
+      ["memoir-provides-Cref", "{memoir}", "\\providecommand{\\Cref}[1]{Mine #1}", "A \\Cref{k}.", "A Mine k."],
+      ["subfiles-the-class", "{subfiles}", "\\providecommand{\\subfile}[1]{Mine #1}", "A \\subfile{k}\\ifdefined\\import Yes\\fi.", "A Mine kYes."],
+      ["ltxdoc-loads-hyperref-later", "{ltxdoc}", "", "\\ifdefined\\autoref Yes\\else No\\fi.", "Yes."],
+      // (a \let to a name nobody defined, and a name \csname or \let made \relax: undefined to \providecommand)
+      ["let-to-undefined-is-undefined", A, "\\let\\cref\\Cref\\providecommand{\\cref}[1]{Mine #1}", S + "A \\cref{k}.", "1SA Mine k."],
+      ["let-to-undefined-ifdefined", A, "\\let\\saved\\citep\\let\\again\\saved", "\\ifdefined\\saved Yes\\else No\\fi\\ifx\\again\\undefined No\\else Yes\\fi. \\again{k}", "NoNo. [k]"],
+      ["let-to-undefined-in-a-group", A, "", "{\\let\\zz\\citep \\zz{k}} \\providecommand{\\zz}[1]{Mine #1}\\zz{k}\\let\\zz\\undefined.", "[k] Mine k."],
+      ["provided-by-csname", A, "\\expandafter\\providecommand\\csname cref\\endcsname[1]{Mine #1}", "A \\cref{k}.", "A Mine k."],
+      ["new-by-csname", A, "\\expandafter\\newcommand\\csname cref\\endcsname[1]{Mine #1}", "A \\cref{k}.", "A Mine k."],
+      ["new-over-relax", A, "\\newcommand{\\norm}[1]{A#1}\\let\\norm\\relax\\newcommand{\\norm}[1]{B#1}", "\\norm{x}.", "Bx."],
+      ["provided-over-relax", A, "\\let\\cref\\relax\\providecommand{\\cref}[1]{Mine #1}", "A \\cref{k}.", "A Mine k."],
+      ["own-sty-provides-then-natbib", A, "\\usepackage{mine,natbib}", "A \\citep{k}.", "A (k).", { "mine.sty": "\\providecommand{\\citep}[1]{OWN}" }],
+    ]) { const r = run(cls, pre, body, files, first); check(name, text(r) === want && !redefined(r).length, [text(r), kinds(r)]); }
+    for (const [name, cls, pre] of [["natbib", A, "\\usepackage{natbib}"], ["elsarticle", "{elsarticle}", ""]]) {
+      const r = run(cls, pre, "\\newcommand{\\citep}[1]{OWN #1}A \\citep{k}.");
+      check("newcommand-citep-already-defined-with-" + name, text(r).endsWith(name === "natbib" ? "A (k)." : "A [k].") && redefined(r).length === 1, [text(r), kinds(r)]);
+    }
+    // (an edit, the document expanded again from a checkpoint: as a cold run gives it)
+    const pad = Array.from({ length: 30 }, (_, i) => "\\section{S" + i + "}\\label{s" + i + "} text \\citep{a} \\cref{s1}.\n\n").join("");
+    for (const [name, text2] of [["definition", "{T}\\newcommand{\\cref}[1]{OWN #1}"], ["let", "{T}\\let\\cref\\citep"], ["title", "{T}"]]) {
+      const src = "\\documentclass{article}\n\\begin{document}\n" + pad + "\\end{document}\n", at = src.indexOf("{S15}"), after = src.slice(0, at) + text2 + src.slice(at + 5);
+      const inc = incremental(coldRun(new Map([["m.tex", src]]), "m.tex"), { start: at, end: at + 5, text: text2 }), cold = coldRun(new Map([["m.tex", after]]), "m.tex");
+      check("owned-incremental-" + name, inc.stats.mode !== "full" && JSON.stringify(inc.res.unitDigests) === JSON.stringify(cold.unitDigests), inc.stats.mode);
+    }
+  }
   // (\arabic, \roman, \Roman, \alph, \Alph and \fnsymbol of a counter in the text and in a \the of the document's own: they
   //  were unknown commands (installed where the machine never read them), so \renewcommand\theqn{\arabic{qn}} printed
   //  "\arabicqn"; the expected line is pdflatex's for this source; enumitem's \arabic* stays the item's, above)
@@ -3111,6 +3206,10 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   const ks = (n, from = 1) => Array.from({ length: n }, (_, k) => "k" + (k + from)).join(",");
   const atCap = new Engine().update(doc("\\nocite{" + ks(CITE_KEYS) + "}\\cite{K1,k1,k" + CITE_KEYS + "}"), { cold: true });
   const past = new Engine().update(doc("\\nocite{" + ks(CITE_KEYS + 2) + "}"), { cold: true });
+  const all = new Engine().update(doc("\\nocite{*}\\nocite{" + ks(CITE_KEYS) + "}"), { cold: true }).cites;
+  check("bib-nocite-all-takes-no-place", all.all && all.allAt === 0 && !all.over && all.keys.length === CITE_KEYS, [all.allAt, all.over, all.keys.length]);
+  const star = new Engine().update(doc("\\nocite{" + ks(CITE_KEYS) + "}\\nocite{*}"), { cold: true }).cites;
+  check("bib-nocite-all-past-the-bound", star.all && star.allAt === CITE_KEYS && !star.over, [star.all, star.allAt, star.over]);
   const pastP = past.problems.filter((p) => p.kind === "cites");
   check("bib-cite-keys-bound", CITE_KEYS === 4096 && atCap.cites.keys.length === CITE_KEYS && !atCap.cites.over && !atCap.problems.some((p) => p.kind === "cites")
     && past.cites.keys.length === CITE_KEYS && past.cites.over && pastP.length === 1 && pastP[0].name === "k" + (CITE_KEYS + 1)
@@ -3137,6 +3236,136 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   const CRX = "@inproceedings{c1, author={Ann Tan}, title={One}, crossref={proc}, pages={1--2}}\n@inproceedings{c2, author={Bo Tan}, title={Two}, crossref={proc}, pages={3--4}}\n@proceedings{Proc, editor={Eve Tan}, title={The Proceedings}, year=2001, publisher={P}}\n";
   const crx = plain(liveK(new Map([["/ex/paper.bbl", { absent: true }], ["/ex/refs.bib", { text: CRX }]]), doc("See \\cite{c1,c2}.")).chunks.join(""));
   check("bib-crossref-case", (crx.match(/In Tan \[\d\]/g) || []).length === 2 && !/\?/.test(crx), crx.slice(0, 500));
+  // ---- the list in the order cited, for a style that keeps it (pdfLaTeX and TeX Live's bibtex, each document; a style no one
+  // has, mystyle, by author as before): the first
+  // \bibliographystyle that runs decides, in the preamble too, by a path or with .bst, named by a macro; not one in a
+  // verbatim, in a macro never used or in a comment; and none after the first
+  {
+    const { listsAsCited } = await import("./bib-plain.ts"), { citesDiffer, citesWanted } = await import("./inputs.ts");
+    const ORD = "@misc{a, author={Ann Abel}, title={First}, year=2001}\n@misc{b, author={Bo Berg}, title={Second}, year=2002}\n@misc{c, author={Cy Cole}, title={Third}, year=2003}\n@misc{d, author={Di Dorn}, title={Fourth}, year=2004}\n";
+    const KO = new Map([["/ex/paper.bbl", { absent: true }], ["/ex/refs.bib", { text: ORD }]]);
+    const order = (body, pre = "", cls = "article") => plain(liveK(KO, "\\documentclass{" + cls + "}\n" + pre + "\n\\begin{document}\n" + body + "\n\\bibliography{refs}\n\\end{document}\n").chunks.join("")).replace(/\s*References/, " |").replace(/\. [A-Z][a-z]+, 200\d\.?/g, "").replace(/\s*(\[\d\]) ?(?=[A-Z])/g, " $1 ").trim();
+    const CB = "C \\cite{c}, A \\cite{a,b}.", BY = "C [1], A [2, 3]. | [1] Cy Cole [2] Ann Abel [3] Bo Berg", SORTED = "C [3], A [1, 2]. | [1] Ann Abel [2] Bo Berg [3] Cy Cole", bst = (s) => "\n\\bibliographystyle{" + s + "}";
+    const rows = [
+      ...["unsrt", "IEEEtran", "ieeetr", "elsarticle-num", "vancouver", "naturemag", "unsrt.bst", "styles/IEEEtran", "./bst/unsrt.bst"].map((s) => ["style-" + s, order(CB + bst(s)), BY]),
+      ...["plain", "abbrv", "siam", "IEEEtranS", "splncs04", "mystyle"].map((s) => ["style-" + s, order(CB + bst(s)), SORTED]),
+      ["preamble", order(CB, bst("unsrt")), BY],
+      ["macro-name", order(CB + bst("\\mybst"), "\\newcommand{\\mybst}{unsrt}"), BY],
+      ["macro-whole", order(CB + "\\refs{ieeetr}", "\\newcommand{\\refs}[1]{\\bibliographystyle{#1}}"), BY],
+      ["first-counts", order(CB + bst("plain") + bst("unsrt")), SORTED],
+      ["first-counts-unsrt", order(CB + bst("unsrt") + bst("plain")), BY],
+      ["never-used", order(CB + bst("plain"), "\\newcommand{\\no}{\\bibliographystyle{unsrt}}"), SORTED],
+      ["commented", order(CB + "\n%\\bibliographystyle{unsrt}" + bst("plain")), SORTED],
+      ["iffalse", order("\\iffalse\\bibliographystyle{unsrt}\\fi " + CB + bst("plain")), SORTED],
+      ["nocite", order("\\nocite{d}" + CB + bst("unsrt")), "C [2], A [3, 4]. | [1] Di Dorn [2] Cy Cole [3] Ann Abel [4] Bo Berg"],
+      ["nocite-all", order("B \\cite{b}. \\nocite{*} D \\cite{d}." + bst("unsrt")), "B [1]. D [4]. | [1] Bo Berg [2] Ann Abel [3] Cy Cole [4] Di Dorn"],
+      ["natbib-numbers", order(CB + bst("unsrtnat"), "\\usepackage[numbers]{natbib}"), BY],
+      ["elsarticle", order(CB + bst("elsarticle-num"), "", "elsarticle"), "C [1], A [2, 3]. | [1] Cy Cole [2] Ann Abel [3] Bo Berg"],
+    ];
+    for (const [n, got, want] of rows) check("bib-order-" + n, got === want, got);
+    // (the keys in the order LaTeX's last run writes them: a contents list's headings and captions where the list is, to its
+    //  depth; a title's fields where \\maketitle prints them, their notes after; \\AtEndDocument's last; what isn't printed, not
+    //  cited. Each list as latex and bibtex, run until nothing changed, make it)
+    const listOf = (cls, pre, body) => { let made; const main = "\\documentclass{" + cls + "}\n" + pre + "\n\\begin{document}\n" + body + "\n\\bibliography{refs}\n\\end{document}\n"; renderInputs((cited) => engineInputs("/ex/paper.tex", KO, false, main, (...x) => (made = B.bblFor(...x)), cited), (ei) => new Engine().update(main, { cold: true, inputs: { files: ei.files, resolve: ei.resolve, jobname: ei.jobname, version: inputsVersion(ei, 1) } })); return [...made.bbl.matchAll(/\\bibitem(?:\[[^\n]*\])?\{(\w)\}/g)].map((m) => m[1]).join(); };
+    for (const [n, cls, pre, body, want] of [
+      ["style-in-a-hook-not-run", "article", "\\AddToHook{cmd/maketitle/after}{\\bibliographystyle{unsrt}}\\bibliographystyle{plain}", "\\cite{c,a,b}", "a,b,c"],
+      ["style-natbib-cited", "article", "\\usepackage{natbib}", "\\citep{c,a,b}\n\\bibliographystyle{unsrtnat}", "c,a,b"],
+      ["style-natbib-sorted", "article", "\\usepackage[numbers]{natbib}", "\\citep{c,a,b}\n\\bibliographystyle{plainnat}", "a,b,c"],
+      ["style-natbib-plain-cited", "article", "\\usepackage[numbers]{natbib}", "\\tableofcontents\\citep{c}\\section{\\citep{b}}\n\\bibliographystyle{unsrt}", "b,c"],
+      ["style-in-title", "article", "\\title{T\\bibliographystyle{plain}}", "\\cite{c,a,b}\n\\bibliographystyle{unsrt}", "c,a,b"],
+      ["title-ams-authors", "amsart", "\\title{T}\\author{B \\cite{b}}\\author{A \\cite{a}}", "\\maketitle C \\cite{c}\n\\bibliographystyle{unsrt}", "b,a,c"],
+      ["title-authors-replaced", "article", "\\title{T}\\author{B \\cite{b}}\\author{A \\cite{a}}", "\\maketitle C \\cite{c}\n\\bibliographystyle{unsrt}", "a,c"],
+      ["figures-empty-short", "article", "", "\\listoffigures B \\cite{b}. \\begin{figure}F\\caption[]{C \\cite{c}}\\end{figure}\n\\bibliographystyle{unsrt}", "b,c"],
+      ["tables-empty-short", "article", "", "\\listoftables B \\cite{b}. \\begin{table}F\\caption[]{C \\cite{c}}\\end{table}\n\\bibliographystyle{unsrt}", "b,c"],
+      ["contents-empty-short", "article", "", "\\tableofcontents B \\cite{b}. \\section[]{C \\cite{c}}\n\\bibliographystyle{unsrt}", "b,c"],
+      ["figures-starred", "article", "\\usepackage{caption}", "\\listoffigures B \\cite{b}. \\begin{figure}F\\caption{T}\\caption*{C \\cite{c}}\\end{figure}\n\\bibliographystyle{unsrt}", "b,c"],
+      ["contents-own-line", "article", "", "\\tableofcontents B \\cite{b}. \\section*{C \\cite{c}}\\addcontentsline{toc}{section}{C \\cite{c}}\n\\bibliographystyle{unsrt}", "c,b"],
+      ["contents-own-line-deep", "article", "", "\\tableofcontents\\listoffigures B \\cite{b}. \\addcontentsline{toc}{paragraph}{C \\cite{c}}\\addcontentsline{lof}{figure}{A \\cite{a}}\n\\bibliographystyle{unsrt}", "a,b"],
+      ["contents-and-figures-own-line", "article", "", "\\tableofcontents\\listoffigures\\addcontentsline{lof}{figure}{A \\cite{a}}\\section{S \\cite{c}} B \\cite{b}.\n\\bibliographystyle{unsrt}", "c,a,b"],
+      ["nocite-all-twice", "article", "", "\\tableofcontents\\section{S \\cite{c}}\\addcontentsline{toc}{section}{S \\cite{c}\\protect\\nocite{*}} D \\cite{d}.\\nocite{*}\n\\bibliographystyle{unsrt}", "c,a,b,d"],
+      ["no-contents-own-line", "article", "", "B \\cite{b}. \\addcontentsline{toc}{section}{C \\cite{c}}\n\\bibliographystyle{unsrt}", "b"],
+      ["title-ams-notes", "amsart", "\\title{T}\\author{A \\cite{a}}\\date{B \\cite{b}}\\keywords{D \\cite{d}}\\thanks{C \\cite{c}}", "\\maketitle\n\\bibliographystyle{unsrt}", "b,d,c,a"],
+      ["title-ams-address", "amsart", "\\title{T}\\author{A}\\address{C \\cite{c}}", "\\maketitle B \\cite{b}\n\\bibliographystyle{unsrt}", "b,c"],
+      ["title-thanks-after-author", "article", "\\title{T}\\author{A \\cite{a}}", "\\thanks{B \\cite{b}}\\maketitle\n\\bibliographystyle{unsrt}", "a,b"],
+      ["style-macro-late", "article", "\\newcommand{\\sty}{unsrt}\\bibliographystyle{\\sty}\\renewcommand{\\sty}{plain}", "\\cite{c,a,b}", "a,b,c"],
+      ["style-macro-later", "article", "\\def\\sty{plain}\\bibliographystyle{\\sty}\\def\\sty{unsrt}", "\\cite{c,a,b}", "c,a,b"],
+      ["style-unbraced", "article", "\\def\\sty{unsrt}", "B \\cite{b}. A \\cite{a}. \\bibliographystyle\\sty", "b,a"],
+      ["style-alias", "article", "\\let\\bst\\bibliographystyle", "\\cite{b,a}\\bst{unsrt}", "b,a"],
+      ["contents", "article", "", "\\tableofcontents B \\cite{b}. \\section{A \\cite{a}}\n\\bibliographystyle{unsrt}", "a,b"],
+      ["contents-tocdepth", "article", "\\setcounter{tocdepth}{1}", "\\tableofcontents D \\cite{d}. \\subsection{C \\cite{c}}\\section*{B \\cite{b}}\\section{A \\cite{a}}\n\\bibliographystyle{unsrt}", "a,d,c,b"],
+      ["contents-subsubsection", "article", "", "\\tableofcontents D \\cite{d}. \\subsubsection{A \\cite{a}}\n\\bibliographystyle{unsrt}", "a,d"],
+      ["contents-report", "report", "", "\\tableofcontents D \\cite{d}. \\subsubsection{A \\cite{a}}\\chapter{B \\cite{b}}\n\\bibliographystyle{unsrt}", "b,d,a"],
+      ["contents-memoir", "memoir", "", "\\tableofcontents D \\cite{d}. \\subsection{A \\cite{a}}\\section{B \\cite{b}}\n\\bibliographystyle{unsrt}", "b,d,a"],
+      ["contents-ams", "amsart", "", "\\tableofcontents D \\cite{d}. \\section*{A \\cite{a}}\n\\bibliographystyle{unsrt}", "a,d"],
+      ["contents-amsproc", "amsproc", "", "\\tableofcontents D \\cite{d}. \\subsection{A \\cite{a}}\\section*{B \\cite{b}}\n\\bibliographystyle{unsrt}", "b,d,a"],
+      ["contents-short", "article", "", "\\tableofcontents D \\cite{d}. \\section[S \\cite{b}]{A \\cite{a}}\\section[T]{C \\cite{c}}\n\\bibliographystyle{unsrt}", "b,d,a,c"],
+      ["no-contents-short", "article", "\\pagestyle{empty}", "D \\cite{d}. \\section[S \\cite{b}]{A \\cite{a}}\n\\bibliographystyle{unsrt}", "d,a"],
+      ["figures", "article", "", "\\listoffigures B \\cite{b}. \\begin{table}T\\caption{C \\cite{c}}\\end{table}\\begin{figure}F\\caption{A \\cite{a}}\\end{figure}\n\\bibliographystyle{unsrt}", "a,b,c"],
+      ["tables", "article", "", "\\listoftables B \\cite{b}. \\begin{figure}F\\caption{C \\cite{c}}\\end{figure}\\begin{table}T\\caption{A \\cite{a}}\\end{table}\n\\bibliographystyle{unsrt}", "a,b,c"],
+      ["figures-tocdepth", "article", "\\setcounter{tocdepth}{0}", "\\listoffigures B \\cite{b}. \\begin{figure}F\\caption{A \\cite{a}}\\end{figure}\n\\bibliographystyle{unsrt}", "b,a"],
+      ["figures-memoir", "memoir", "\\setcounter{tocdepth}{0}", "\\listoffigures B \\cite{b}. \\begin{figure}F\\caption{A \\cite{a}}\\end{figure}\n\\bibliographystyle{unsrt}", "a,b"],
+      ["title-fields", "article", "\\author{B \\cite{b}}\\title{A \\cite{a}}", "\\maketitle\n\\bibliographystyle{unsrt}", "a,b"],
+      ["title-thanks", "article", "\\title{T\\thanks{B \\cite{b}}}\\author{A \\cite{a}\\thanks{C \\cite{c}}}", "\\maketitle\n\\bibliographystyle{unsrt}", "a,b,c"],
+      ["title-later", "article", "\\title{B \\cite{b}}\\date{}", "\\section{A \\cite{a}}\\maketitle\n\\bibliographystyle{unsrt}", "a,b"],
+      ["title-replaced", "article", "\\title{B \\cite{b}}\\title{C \\cite{c}}", "\\maketitle A \\cite{a}\n\\bibliographystyle{unsrt}", "c,a"],
+      ["title-unprinted", "article", "\\title{B \\cite{b}}", "A \\cite{a}\n\\bibliographystyle{unsrt}", "a"],
+      ["title-ams-date", "amsart", "\\title{T}\\author{A \\cite{a}}\\date{B \\cite{b}}", "\\maketitle\n\\bibliographystyle{unsrt}", "b,a"],
+      ["llncs-contents", "llncs", "", "\\tableofcontents A \\cite{a} \\section[S \\cite{d}]{L \\cite{c}} \\section{B \\cite{b}}\n\\bibliographystyle{unsrt}", "a,c,b"],
+      ["llncs-figures", "llncs", "", "\\listoffigures A \\cite{a} \\begin{figure}\\caption[S \\cite{d}]{L \\cite{c}}\\end{figure} B \\cite{b}\n\\bibliographystyle{unsrt}", "a,c,b"],
+      ["llncs-tables", "llncs", "", "\\listoftables A \\cite{a} \\begin{table}\\caption{L \\cite{c}}\\end{table} B \\cite{b}\n\\bibliographystyle{unsrt}", "a,c,b"],
+      ["llncs-contents-depth", "llncs", "\\setcounter{tocdepth}{1}", "\\tableofcontents A \\cite{a} \\section[S \\cite{d}]{L \\cite{c}} B \\cite{b}\n\\bibliographystyle{unsrt}", "d,a,c,b"],
+      ["llncs-figures-depth", "llncs", "\\setcounter{tocdepth}{1}", "\\listoffigures A \\cite{a} \\begin{figure}\\caption[S \\cite{d}]{L \\cite{c}}\\end{figure} B \\cite{b}\n\\bibliographystyle{unsrt}", "d,a,c,b"],
+      ["llncs-tables-added-depth", "llncs", "\\addtocounter{tocdepth}{1}", "\\listoftables A \\cite{a} \\begin{table}\\caption{L \\cite{c}}\\end{table} B \\cite{b}\n\\bibliographystyle{unsrt}", "c,a,b"],
+      ["llncs-added-depth", "llncs", "\\addtocounter{tocdepth}{1}", "\\tableofcontents A \\cite{a} \\section{P}\\subsection{L \\cite{c}} B \\cite{b}\n\\bibliographystyle{unsrt}", "a,c,b"],
+      ["llncs-stepped-depth", "llncs", "", "\\stepcounter{tocdepth}\\tableofcontents A \\cite{a}\\addcontentsline{toc}{section}{L \\cite{c}}\\addcontentsline{lof}{figure}{F \\cite{d}}\n\\bibliographystyle{unsrt}", "c,a"],
+      ["llncs-stepped-depth-preamble", "llncs", "\\stepcounter{tocdepth}", "\\tableofcontents A \\cite{a}\\addcontentsline{toc}{section}{L \\cite{c}}\\addcontentsline{lof}{figure}{F \\cite{d}}\n\\bibliographystyle{unsrt}", "c,a"],
+      ["llncs-depth-in-a-group", "llncs", "", "\\makeatletter\\begingroup\\c@tocdepth=1 \\listoffigures\\endgroup\\tableofcontents A \\cite{a}\\addcontentsline{toc}{section}{L \\cite{c}}\\addcontentsline{lof}{figure}{F \\cite{d}}\n\\bibliographystyle{unsrt}", "d,a"],
+      ["llncs-depth-set-then-local", "llncs", "\\setcounter{tocdepth}{1}", "\\makeatletter\\c@tocdepth=0 \\tableofcontents A \\cite{a}\\addcontentsline{toc}{section}{L \\cite{c}}\\addcontentsline{lof}{figure}{F \\cite{d}}\n\\bibliographystyle{unsrt}", "a"],
+      ["stepped-depth", "article", "", "\\stepcounter{tocdepth}\\tableofcontents A \\cite{a}\\addcontentsline{toc}{paragraph}{L \\cite{c}}\n\\bibliographystyle{unsrt}", "c,a"],
+      ["amsbook-contents-depth", "amsbook", "", "\\tableofcontents A \\cite{a}\\addcontentsline{toc}{subsection}{L \\cite{c}}\\addcontentsline{toc}{section}{L \\cite{d}}\n\\bibliographystyle{unsrt}", "d,a"],
+      ["depth-in-a-group", "article", "", "\\makeatletter\\begingroup\\c@tocdepth=0 \\tableofcontents\\endgroup\\listoffigures A \\cite{a}\\addcontentsline{toc}{section}{L \\cite{c}}\\addcontentsline{lof}{figure}{F \\cite{d}}\n\\bibliographystyle{unsrt}", "d,a"],
+      ["depth-set-then-local", "article", "\\setcounter{tocdepth}{0}", "\\makeatletter\\c@tocdepth=3 \\tableofcontents A \\cite{a}\\addcontentsline{toc}{section}{L \\cite{c}}\\addcontentsline{lof}{figure}{F \\cite{d}}\n\\bibliographystyle{unsrt}", "c,a"],
+      ["book-stepped-depth", "book", "", "\\stepcounter{tocdepth}\\tableofcontents A \\cite{a}\\addcontentsline{toc}{section}{L \\cite{b}}\\addcontentsline{toc}{subsection}{M \\cite{c}}\\addcontentsline{toc}{subsubsection}{N \\cite{d}}\n\\bibliographystyle{unsrt}", "b,c,d,a"],
+      ["report-stepped-depth", "report", "", "\\stepcounter{tocdepth}\\tableofcontents A \\cite{a}\\addcontentsline{toc}{section}{L \\cite{b}}\\addcontentsline{toc}{subsection}{M \\cite{c}}\\addcontentsline{toc}{subsubsection}{N \\cite{d}}\n\\bibliographystyle{unsrt}", "b,c,d,a"],
+      ["amsart-lowered-depth", "amsart", "", "\\addtocounter{tocdepth}{-1}\\tableofcontents A \\cite{a}\\addcontentsline{toc}{section}{L \\cite{b}}\\addcontentsline{toc}{subsection}{M \\cite{c}}\\addcontentsline{toc}{subsubsection}{N \\cite{d}}\n\\bibliographystyle{unsrt}", "b,a"],
+      ["amsproc-stepped-depth", "amsproc", "", "\\stepcounter{tocdepth}\\tableofcontents A \\cite{a}\\addcontentsline{toc}{section}{L \\cite{b}}\\addcontentsline{toc}{subsection}{M \\cite{c}}\\addcontentsline{toc}{subsubsection}{N \\cite{d}}\n\\bibliographystyle{unsrt}", "b,c,a"],
+      ["amsbook-depth-after-a-group", "amsbook", "", "\\makeatletter\\begingroup\\c@tocdepth=0 \\listoffigures\\endgroup\\tableofcontents A \\cite{a}\\addcontentsline{toc}{section}{L \\cite{b}}\\addcontentsline{toc}{subsection}{M \\cite{c}}\\addcontentsline{toc}{subsubsection}{N \\cite{d}}\n\\bibliographystyle{unsrt}", "b,a"],
+      ["amsart-depth-after-a-group", "amsart", "", "\\makeatletter\\begingroup\\c@tocdepth=0 \\listoffigures\\endgroup\\tableofcontents A \\cite{a}\\addcontentsline{toc}{section}{L \\cite{b}}\\addcontentsline{toc}{subsection}{M \\cite{c}}\\addcontentsline{toc}{subsubsection}{N \\cite{d}}\n\\bibliographystyle{unsrt}", "b,c,a"],
+      ["amsart-paragraph-listed", "amsart", "\\setcounter{tocdepth}{3}", "\\tableofcontents\\listoffigures A \\cite{a}\\addcontentsline{toc}{paragraph}{P \\cite{b}}\\addcontentsline{lof}{figure}{F \\cite{c}}\n\\bibliographystyle{unsrt}", "b,c,a"],
+      ["amsart-paragraph-not-listed", "amsart", "\\setcounter{tocdepth}{2}", "\\tableofcontents\\listoffigures A \\cite{a}\\addcontentsline{toc}{paragraph}{P \\cite{b}}\\addcontentsline{lof}{figure}{F \\cite{c}}\n\\bibliographystyle{unsrt}", "c,a"],
+      ["amsart-headings-listed", "amsart", "\\setcounter{tocdepth}{3}", "\\tableofcontents\\listoffigures A \\cite{a} \\section{S \\cite{d}} \\paragraph{P \\cite{b}} x \\begin{figure}\\caption{F \\cite{c}}\\end{figure}\n\\bibliographystyle{unsrt}", "d,b,c,a"],
+      ["acmart-figure-at-0", "acmart", "\\setcounter{tocdepth}{0}", "\\tableofcontents\\listoffigures A \\cite{a}\\addcontentsline{toc}{paragraph}{P \\cite{b}}\\addcontentsline{lof}{figure}{F \\cite{c}}\n\\bibliographystyle{unsrt}", "c,a"],
+      ["memoir-figure-below-0", "memoir", "\\setcounter{tocdepth}{-1}", "\\tableofcontents\\listoffigures A \\cite{a}\\addcontentsline{toc}{paragraph}{P \\cite{b}}\\addcontentsline{lof}{figure}{F \\cite{c}}\n\\bibliographystyle{unsrt}", "c,a"],
+      ["memoir-caption-below-0", "memoir", "\\setcounter{tocdepth}{-1}", "\\tableofcontents\\listoffigures A \\cite{a} \\section{S \\cite{d}} \\paragraph{P \\cite{b}} x \\begin{figure}\\caption{F \\cite{c}}\\end{figure}\n\\bibliographystyle{unsrt}", "c,a,d,b"],
+      ["mnras-section-at-0", "mnras", "\\setcounter{tocdepth}{0}", "\\tableofcontents\\listoffigures A \\cite{a}\\addcontentsline{toc}{section}{P \\cite{b}}\\addcontentsline{lof}{figure}{F \\cite{c}}\n\\bibliographystyle{unsrt}", "b,a"],
+      ["article-figure-at-0", "article", "\\setcounter{tocdepth}{0}", "\\tableofcontents\\listoffigures A \\cite{a}\\addcontentsline{toc}{paragraph}{P \\cite{b}}\\addcontentsline{lof}{figure}{F \\cite{c}}\n\\bibliographystyle{unsrt}", "a"],
+      ["no-stepped-depth", "article", "", "\\tableofcontents A \\cite{a}\\addcontentsline{toc}{paragraph}{L \\cite{c}}\n\\bibliographystyle{unsrt}", "a"],
+      ["llncs-part", "llncs", "", "\\tableofcontents A \\cite{a} \\part[S \\cite{d}]{L \\cite{c}} B \\cite{b}\n\\bibliographystyle{unsrt}", "d,a,c,b"],
+      ["llncs-part-low", "llncs", "\\setcounter{tocdepth}{-2}", "\\tableofcontents A \\cite{a} \\part{L \\cite{c}} B \\cite{b}\n\\bibliographystyle{unsrt}", "c,a,b"],
+      ["llncs-by-hand", "llncs", "", "\\tableofcontents \\listoffigures A \\cite{a} \\addcontentsline{toc}{section}{L \\cite{c}}\\addcontentsline{lof}{figure}{L \\cite{d}} B \\cite{b}\n\\bibliographystyle{unsrt}", "a,b"],
+      ["end-document", "article", "\\AtEndDocument{\\nocite{b}}\\AtEndDocument{\\nocite{d}}", "A \\cite{a}\n\\bibliographystyle{unsrt}", "a,b,d"],
+      ["end-document-in-text", "article", "", "\\AtEndDocument{\\nocite{b}} A \\cite{a}\n\\bibliographystyle{unsrt}", "a,b"],
+      ["marginpar", "article", "", "\\marginpar[A \\cite{a}]{B \\cite{b}} C \\cite{c}, \\cite{a}.\n\\bibliographystyle{unsrt}", "a,b,c"],
+      ["math-nocite", "article", "", "$x\\nocite{a}$ B \\cite{b}. A \\cite{a}.\n\\bibliographystyle{unsrt}", "a,b"]]) { const got = listOf(cls, pre, body); check("bib-order-" + n, got === want, got); }
+    const ended = plain(liveK(KO, "\\documentclass{article}\n\\AtEndDocument{Last words \\cite{b}.}\n\\begin{document}\nA \\cite{a}.\n\\bibliographystyle{unsrt}\\bibliography{refs}\n\\end{document}\n").chunks.join(""));
+    check("at-end-document-printed-once", /A \[1\]\.[\s\S]*Second[\s\S]*Last words \[2\]\.\s*$/.test(ended) && ended.split("Last words").length === 2, ended);
+    // (more keys than are kept: every entry, \\nocite{*}'s place among them kept)
+    const cw = citesWanted({ all: true, allAt: 0, keys: ["b"], over: true, bst: "unsrt" }), wide = B.bibToBbl([ORD], cw);
+    check("bib-order-over-keeps-nocite-all", cw.allAt === 0 && [...wide.matchAll(/\\bibitem\{(\w)\}/g)].map((m) => m[1]).join() === "a,b,c,d", [cw, wide]);
+    // (an edit of the style alone: rendered on the new list, not the old one's)
+    const eng2 = new Engine(), to = (s, cold) => plain(renderInputs((cited) => engineInputs("/ex/paper.tex", KO, false, doc(CB).replace("{plain}", "{" + s + "}"), B.bblFor, cited), (ei) => eng2.update(doc(CB).replace("{plain}", "{" + s + "}"), { cold, inputs: { files: ei.files, resolve: ei.resolve, jobname: ei.jobname, version: inputsVersion(ei, 3) } })).r.chunks.join(""));
+    const e1 = to("plain", true), e2 = to("unsrt", false), e3 = to("plain", false);
+    check("bib-order-style-edited", /C \[3\], A \[1, 2\]/.test(e1) && /C \[1\], A \[2, 3\]/.test(e2) && e3 === e1, [e1, e2, e3]);
+    // (a render from before the style was said, a worker still open after a deploy: the texts' first)
+    const old = B.bblFor([CB + bst("unsrt") + "\\bibliography{refs}"], () => ORD, { all: false, keys: ["c", "a"] }).bbl, over = B.bblFor([CB + bst("plain") + "\\bibliography{refs}"], () => ORD, { all: false, keys: ["c", "a"], bst: "unsrt" }).bbl;
+    check("bib-order-older-worker", /\{c\}[\s\S]*\{a\}/.test(old) && /\{c\}[\s\S]*\{a\}/.test(over), { old, over });
+    const c0 = { all: false, keys: ["a"] };
+    check("bib-order-style-kept", B.bibStyle(["% \\bibliographystyle{unsrt}\n", "\\bibliographystyle{ plain }\\bibliographystyle{unsrt}"]) === "plain" && B.bibStyle(["x"]) === ""
+      && !citesDiffer({ ...c0, bst: "unsrt" }, c0) && citesDiffer({ ...c0, bst: "unsrt" }, { ...c0, bst: "" }) && citesWanted({ ...c0, over: true, bst: "unsrt" }).bst === "unsrt", null);
+    // (the styles: TeX Live's, each as its .bst listed four entries)
+    const cited = "unsrturl aunsrt babunsrt-lf gerunsrt is-unsrt plunsrt IEEEtranM IEEEtranN IEEEtranMN jIEEEtran apsrev apsrev4-2 aipnum4-1 elsarticle-num-names iopart-num quantum achemso angew rsc naturemagdoi gbt7714-numerical gost2008l ugost2003 thuthesis-numeric ieeetr-fr".split(" "), not = "plain abbrv alpha acm siam amsplain IEEEtranSA IEEEtranSN IEEEtranS splncs04 plainnat apsrmp4-2 aipauth4-1 apalike gost2008s gost2003s ugost2008ls unsrthtml ACM-Reference-Format elsarticle-harv tugboat vancouverx myunsrt unsrt-sorted".split(" ");
+    check("bib-order-styles", cited.every(listsAsCited) && !not.some(listsAsCited), [cited.filter((x) => !listsAsCited(x)), not.filter(listsAsCited)]);
+  }
   // (Codex's final review, against BibTeX 0.99d plain and pdfLaTeX: an unused \DeclareMathOperator whose body cites a
   //  doesn't cite it (First [1], only b listed); with \nocite{*}, tied entries keep the cite order (First [1]. Then [2]:
   //  b, a, then c))
@@ -3705,6 +3934,51 @@ for (const [cls, ch, p] of [["article", "", "1."], ["scrbook", "\\chapter{C}", "
   check("a-replaced-titles-note-hidden-sage", rp.length === 1 && rp[0].err === "hidden", rp);
   const one = words(R("article", "\\title{T\\thanks{n}}\\author{A}\\date{}\\maketitle Body.\\footnote{f}"));
   check("one-title-as-before", one === "T ∗ A Body. 1 ∗ n 1 f", one);
+}
+
+// ---- \@startsection's afterskip given by a length (#13762), and a formula in a title \nameref copies as text (#16310):
+// each as pdflatex sets it
+{
+  const run = (pre, b) => new Engine().update("\\documentclass{article}\n\\usepackage{hyperref}\n" + pre + "\n\\begin{document}\n" + b + "\n\\end{document}\n", { cold: true }).chunks.join("");
+  const p = (set, skip) => "\\makeatletter\\newlength{\\gap}" + set + "\\def\\p{\\@startsection{paragraph}{4}{0pt}{1ex}{" + skip + "}{}}\\makeatother";
+  const set1 = (v) => "\\setlength{\\gap}{" + v + "}";
+  for (const [set, skip, runin] of [[set1("-1em"), "\\gap", true], [set1("1em"), "\\gap", false], [set1("1em"), "-\\gap", true], [set1("0pt"), "\\gap", true],
+    [set1("-1em"), "-\\gap", false], [set1("-1em"), "\\gap\\relax", true], [set1("-1em"), "-\\gap\\relax", false], [set1("-2pt plus 1pt"), ".5\\gap", true],
+    // (set again by what the preview may not read, or by a sum, whose sign can hang on TeX's rounding or the font: as before, by its text)
+    [set1("-1em") + "\\expandafter\\setlength\\csname gap\\endcsname{1em}", "\\gap", false], [set1("-1em") + "\\let\\sl\\setlength\\sl{\\gap}{1em}", "\\gap", false],
+    [set1("-1em") + "\\newdimen\\other\\other=1em\\let\\gap\\other", "\\gap", false], [set1("\\textwidth") + "\\addtolength{\\gap}{-340pt}", "\\gap", false],
+    [set1("1ex") + "\\addtolength{\\gap}{-4.3pt}", "\\gap", false], [set1("\\dimexpr1pt-1pt/3*3\\relax"), "\\gap", false], ["\\let\\sl\\setlength\\sl{\\gap}{1em}", "\\gap", false],
+    [set1("-1em") + "\\newcommand\\sg[1]{\\expandafter\\setlength\\csname #1\\endcsname{1em}}\\sg{gap}", "\\gap", false], [set1("-1em") + "\\def\\q{ap}\\expandafter\\setlength\\csname g\\q\\endcsname{1em}", "\\gap", false],
+    // (the word, another command it ends and a comment are none of its; other units and spellings)
+    [set1("-1em") + "\\newlength\\paragap\\setlength\\paragap{1em}% \\gap\n\\def\\n#1{\\csname the#1\\endcsname}", "\\gap", true],
+    [set1("-1dd"), "\\gap", true], [set1("-65536sp"), "\\gap", true], [set1("-1PT"), "\\gap", true], [set1("-1,5em"), "\\gap", true], [set1("-1em"), ".5\\gap plus 1pt", true]]) {
+    const h = run(p(set, skip), "\\p{Title} Body.");
+    check("heading-afterskip-by-a-length " + set + " " + skip, h.includes('class="runin"') === runin && h.includes("Title") && h.includes("Body."), h.slice(0, 300));
+  }
+  check("heading-afterskip-asks-for-the-lengths", gapFirst.needLengths === true && gapFirst.chunks.join("").includes("Title</h5>") && !new Engine().update(gapDoc, { cold: true }).needLengths, gapFirst.chunks);
+  // (a length that isn't known: as before, a heading of its own)
+  check("heading-afterskip-by-an-unread-length", !run(p("", "\\skip0"), "\\p{Title} Body.").includes('class="runin"'));
+  check("heading-afterskip-the-word-in-the-text", run(p(set1("-1em"), "\\gap"), "\\p{Title} Mind the gap, \\emph{gap}.").includes('class="runin"'));
+  check("heading-afterskip-after-a-braced-skip", run("\\makeatletter\\newlength{\\gap}" + set1("-1em") + "\\def\\p{\\@startsection{paragraph}{4}{0pt}{\\stretch{1}}{\\gap}{}}\\makeatother", "\\p{Title} Body.").includes('class="runin"'));
+  // (only from where it is set, and in its group (LaTeX runs in the other two too, at 0pt: as before here); the heading's definition over lines ended by %)
+  const late = run("\\makeatletter\\newlength{\\gap}\\newcommand\\p{\\@startsection{paragraph}{4}{\\z@}%\n  {1ex}%\n  {\\gap}%\n  {\\bfseries}}\\makeatother", "\\p{One} Body.\n\n{\\setlength{\\gap}{-2pt}\\p{Two} Text.\n\n}\\p{Three} End.");
+  check("heading-afterskip-by-a-length-as-it-stands", late.split('class="runin"').length === 2 && /class="runin"[^]*?Two/.test(late) && late.indexOf("Three</span></h5>") > 0, late.slice(0, 600));
+  // (the text searched once for a length, not for each heading)
+  {
+    const { matchAll } = String.prototype; let n = 0;
+    String.prototype.matchAll = function (re) { if (String(re.source).includes("gap(?!")) n++; return matchAll.call(this, re); };
+    let many; try { many = run(p(set1("-1em"), "\\gap"), "\\p{Title} Body.\n\n".repeat(60)); } finally { String.prototype.matchAll = matchAll; }
+    check("heading-afterskip-text-searched-once", many.split('class="runin"').length === 61 && n > 0 && n <= 4, n);
+  }
+  // (a formula in it set as in the title, once, whatever references the title has)
+  const nr = run("", "\\section{See \\ref{a} and \\emph{the} $\\frac{w}{7}\\neq\\cite{tr}$}\\label{s}X \\nameref{s} Y\\section{End <}\\label{a}\\section{In \\nameref{a}}\\label{n}V \\nameref{n} W\\begin{thebibliography}{9}\\bibitem{tr} T.\\end{thebibliography}");
+  const t = /X (<a[^>]*>[^]*?<\/a>) Y/.exec(nr)?.[1] ?? "";
+  check("nameref-title-with-a-ref-and-a-formula-once", t.split('class="katex"').length === 2 && t.split("<mfrac").length === 2 && /See 2 and /.test(t) && t.includes(">the</span>") && t.includes("[1]") && !/[\u0001\u0002]|<a [^]*<a /.test(t), t);
+  // (a link in the title: the copy is one link; a note's formula and an equation's \tag as the title has them)
+  const ln = run("\\usepackage{amsmath}", "\\hypertarget{spot}{Here}\\begin{equation}y\\tag{$q^2$}\\label{a}\\end{equation}\\section{See \\ref{a} and \\protect\\hyperlink{spot}{here}, \\cite[$\\frac{1}{2}$]{tr} then more}\\label{b}X \\nameref{b} Y\\begin{thebibliography}{9}\\bibitem{tr} T.\\end{thebibliography}");
+  const lc = /X (<a[^]*?<\/a>) Y/.exec(ln)?.[1] ?? "";
+  check("nameref-title-with-a-link-one-link", lc.split("<a ").length === 2 && lc.includes("then more") && lc.includes("<mfrac>") && lc.includes("<msup>") && !/[\u0001\u0002]/.test(lc), lc);
+  check("nameref-title-with-a-nameref-escaped", /V <a[^>]*>In End &lt;<\/a> W/.test(nr), nr.slice(-900));
 }
 
 const failed = results.filter(([, ok]) => !ok).map(([n]) => n);

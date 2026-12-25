@@ -223,7 +223,8 @@ export const LATEX_LAZY_CAPS = {
   //  Dec 23, \subtitle's notes, no \thanks mark in the furniture, and each frame's title page and footer with the date of
   //  its own place (14,713 / 6,135 measured, + 64 each)
   //  Dec 23: a box says how wide it is, for the lengths inside (14,785 / 6,162 measured + 64)
-  BEAMER: { label: "the LaTeX beamer chunk", raw: 14849, gzip: 6226 },
+  //  Dec 24, a row of columns' overlay and width, with the document's own lengths (17,523 / 7,482 measured, + 64 each)
+  BEAMER: { label: "the LaTeX beamer chunk", raw: 17587, gzip: 7546 },
   // (The exam class, fetched on first use. Measured 5,823 raw, 2,718 gzip, plus 64 bytes each.)
   EXAM: { label: "the LaTeX exam chunk", raw: 5887, gzip: 2782 },
   // (TikZ's drawing: engine/figures.mjs with tikz.mjs and tikz-plot.mjs, the worker's, fetched when a document has a
@@ -251,7 +252,9 @@ export const LATEX_LAZY_CAPS = {
   // (Dec 22 2026: 9,399 / 3,673 measured + 64)
   //  Dec 23: IEEEtran's authors and title notes, out of the main group (12,896 / 5,026 measured + 64)
   //  Dec 24: the \footnotes of IEEEtran's one-column titles (14,155 / 5,523 measured + 64)
-  FRONTMATTER: { label: "the LaTeX front matter chunk", raw: 14219, gzip: 5587 },
+  //  Dec 24: the title block's citations in the order it prints them (14,656 / 5,726 measured + 64)
+  //  Dec 24: IEEEtran's title \footnotes in boxes and minipages (15,087 / 5,897 measured + 64)
+  FRONTMATTER: { label: "the LaTeX front matter chunk", raw: 15151, gzip: 5961 },
   // (the math fix-ups: engine/mathfix.mjs, macros and column specifications for what KaTeX lacks, the worker's, fetched
   //  when a document has a formula KaTeX can't draw as written (Dec 18 2026, latex-math slice C): 1,518 / 732 measured
   //  + 64; lazy: a document whose formulas KaTeX draws as they are never pays for it)
@@ -302,15 +305,16 @@ export const LATEX_LAZY_CAPS = {
   NATBIB: { label: "the LaTeX natbib chunk", raw: 8566, gzip: 3838 },
   // (cleveref's and \nameref's texts, engine/refnames.mjs, and how code items are shown, engine/sageshow.mjs, moved out of the
   //  main group; TikZ's node text and the picture environment moved to the figures' chunk. Dec 22 2026: measured + 64)
-  REFNAMES: { label: "the LaTeX reference names chunk", raw: 3359, gzip: 1650 },
+  // (reference names: Dec 24 2026: 3,553 / 1,672 measured + 64, with formulas kept in a title \nameref copies)
+  REFNAMES: { label: "the LaTeX reference names chunk", raw: 3617, gzip: 1736 },
   SAGESHOW: { label: "the LaTeX code results chunk", raw: 8956, gzip: 3881 },
   // (tables: engine/tables.mjs, the worker's, fetched when a document has a tabular, tabular*, tabularx or longtable; moved
   //  out of the main group, whose worker fell by 10,154 B raw with it. Dec 24
   //  2026: 12,604 / 5,495 measured + 64, with the widths of columns)
   TABLES: { label: "the LaTeX tables chunk", raw: 12668, gzip: 5559 },
   // (lengths: engine/lengths.mjs, the worker's, fetched when a document has lengths of its own, expressions or \kern's:
-  //  6,643 / 3,146 measured + 64)
-  LENGTHS: { label: "the LaTeX lengths chunk", raw: 6707, gzip: 3210 },
+  //  Dec 24 2026: 8,444 / 4,008 measured + 64, with a heading's afterskip by a length)
+  LENGTHS: { label: "the LaTeX lengths chunk", raw: 8508, gzip: 4072 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)
@@ -340,7 +344,8 @@ export const LATEX_LAZY_CAPS = {
   //  14,749 / 5,987 measured (bun 1.4.4, Node v24's zlib), + 64)
   // (20,289 / 8,276: Dec 24 2026, natbib labels by style for a bibliography made from a .bib: 20,225 / 8,212 measured
   //  (bun 1.4.4, Node v26's zlib), + 64)
-  BIB: { label: "the LaTeX .bib chunk", raw: 20289, gzip: 8276 },
+  // (21,297 / 8,843: Dec 24 2026, the list as cited for the styles that do so: 21,233 / 8,779 measured, + 64)
+  BIB: { label: "the LaTeX .bib chunk", raw: 21297, gzip: 8843 },
   // (TeX Live's package and class names and LaTeX's documented command names, web/latex/tex-names.ts: the worker's,
   //  fetched when a document loads a package the preview doesn't list or uses a command it doesn't know; names only,
   //  with engine/classify.mjs. 96,791 / 36,027: Dec 7 2026, 96,727 / 35,963 measured, + 64)
