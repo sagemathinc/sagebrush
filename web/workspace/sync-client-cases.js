@@ -10203,6 +10203,48 @@ async function sealedRebuildVersions() {
   await stop(b);
 }
 
+async function requestsAtTheirCap(kitOf) {
+  // (a page with many notebooks asks for all of them at once as it connects: as many requests are out as this client sends.
+  // The change made meanwhile goes up, and its echo is read, as soon as those are answered, with nothing else happening)
+  // (`kitOf`: the sealing kit's fixture: the same with encryption)
+  for (const when of ["before a change", "as it goes up"]) {
+    const id = await account(), f = kitOf ? await kitOf(id) : null, w = await fresh(), t = `the requests at their cap ${when}${kitOf ? ", encrypted" : ""}`;
+    let link, held = null, asks = null;
+    class Slow extends WebSocket {
+      send(x) {
+        super.send(x);
+        const m = JSON.parse(x);
+        if (m.t === "pull") held?.reqs.add(m.req);
+        if ((m.t === "ops" || m.t === "sops") && asks) { const go = asks; asks = null; go(); }
+      }
+      set onmessage(g) { super.onmessage = (e) => { if (held?.reqs.has(JSON.parse(e.data).req)) held.answers.push(() => g(e)); else g(e); }; }
+    }
+    const docs = { sealed: true, connected: async (l) => { link = l; }, disconnected() {}, changed() {}, kick() {} };
+    const c = viewClient(w, { WebSocket: Slow, docs, ...(f ? sealedWith(f) : {}) });
+    try {
+      check(await until(async () => link && (await settled(w, c))), `${t}: (synced)`);
+      let answered = 0;
+      const all10 = () => { for (let i = 0; i < 10; i++) void link.ask(link.reserve(), { t: "pull", owner: link.owner, doc: crypto.randomUUID(), epoch: 1, after: 0, limit: 100 }).then(() => answered++); };
+      held = { reqs: new Set(), answers: [] };
+      if (when.startsWith("before")) all10(); else asks = all10;
+      const was = c.debug().cursor;
+      await w.mkdir("/d");
+      check(await until(() => held.answers.length === 10, 5000), `${t}: (ten requests answered, the answers held)`);
+      await sleep(300);
+      check(c.status.state !== "synced" && c.debug().cursor === was, `${t}: (its change isn't through): ` + J([c.status, c.debug()]));
+      const { answers } = held;
+      held = null;
+      for (const go of answers) go();
+      check(await until(() => settled(w, c), 5000), `${t}: through once they are answered: ` + J([answered, c.status, c.debug()]));
+      check(answered === 10 && c.debug().cursor > was, `${t}: and its echo read: ` + J([answered, was, c.debug().cursor]));
+    } finally {
+      await stop(c);
+    }
+  }
+}
+
+async function sealedRequestsAtTheirCap() { await requestsAtTheirCap(sealedFixture); }
+
 async function sealedRebuildLess() {
   // (a log read back that lost some of what this device had verified, or has it in another order, each op verifying after the
   // one before: halted before it is put in place, nothing older over the newer, the same after a reload; served whole, it ends)
@@ -12203,6 +12245,7 @@ async function editInReusedFolder() {
 }
 
 const CASES = {
+  requestsAtTheirCap, sealedRequestsAtTheirCap,
   editInReusedFolder,
   editInRemovedFolder,
   sealedNewer,
