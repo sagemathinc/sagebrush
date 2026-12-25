@@ -1,5 +1,6 @@
 // The two suites of notebooks that go on when nobody looks at them (test-agents-notebook-behind.mjs, -behind-more.mjs):
 // the site, a host with seven notebooks, headless Chrome on the Agents page's next UI paired with it, and what they press.
+import "../own-home.mjs";
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

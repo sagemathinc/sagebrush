@@ -546,17 +546,25 @@ class NumberField_absolute(_ParentMethods):
             TypeError: unable to convert sqrt(2) to Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
         """
         q = _rational(x)
+        if q is None and _is_expression(x) and x._op()[0] not in ("add", "mul", "pow"):
+            # (a real decimal is the rational that QQ takes it for, as Sage)
+            try:
+                q = x.pyobject()
+                q = _sa().QQ(q) if _sa()._real_kind(q) else None
+            except (TypeError, ValueError, OverflowError):
+                q = None
         if q is not None:
             return self(q)
         if _is_expression(x) and x._names():
             raise TypeError("unable to convert %s to %r" % (x, self))
         no = TypeError("unable to convert %s to %r" % (x, self))
         embedded = _nf_embedded(self)
-        if embedded and self._n == 2 and _is_expression(x):
+        if embedded and _is_expression(x) and (self._n == 2 or _cyclo_order(self)):
             y = _more()._from_expression(x, self)
-            if y is None:
+            if y is not None:
+                return y
+            if self._n == 2:
                 raise no
-            return y
         try:
             v = _sa().QQbar(x)
         except (TypeError, ValueError):
@@ -698,6 +706,13 @@ class NumberField_absolute(_ParentMethods):
         if _is_tower_element(x):
             # (an element of this very field held in its extension is in it, unlike Sage, where only a rational is)
             return (x.parent().base_field() == self and x._p.degree() <= 0) or _sys.modules["_sage_nf_relative"]._rational_above(x, self)
+        if type(x).__name__ == "Expression" and (self._emb is not None or hasattr(self, "_cyclotomic_order")):
+            # (sqrt(2) in QQ(sqrt(2)): the conversion is exact)
+            try:
+                self(x)
+            except (ValueError, TypeError, ArithmeticError):
+                return False
+            return True
         if _is_quotient_element(x):
             # (QQ[X]/(f)'s element when this is the same field)
             try:
@@ -2467,11 +2482,20 @@ class NumberFieldElement(_RationalValue):
             if e.base_ring().characteristic():
                 return NotImplemented
             raise NotImplementedError("matrix exponents are unavailable")
-        if isinstance(e, _F) and e.denominator != 1 or _is_expression(e):
+        if isinstance(e, _F) and type(e) is not _F and e.denominator != 1 or _is_expression(e):
             r = _more()._power(self, e)
             if r is not None:
                 return r
-        e = _exact_int(e, "an exponent")
+        if type(e) is not int:
+            if type(e) is _F or isinstance(e, str):
+                raise TypeError("no common canonical parent for objects with parents: '%r' and '%s'" % (self._K, type(e)))
+            if isinstance(e, float) or _sa()._real_kind(e) is not None:
+                # (a real exponent, 2.0 too, as Sage)
+                if self._K._emb is None and not (e == e and abs(e) != float("inf") and e == int(e)):
+                    raise TypeError("no common canonical parent for objects with parents: '%r' and '%s'"
+                                    % (self._K, type(e) if type(e) is float else _sa().parent(e)))
+                raise NotImplementedError("non-integral exponents not supported")
+            e = _exact_int(e, "an exponent")
         if e < 0:
             return (~self) ** (-e)
         r = self._K(1)

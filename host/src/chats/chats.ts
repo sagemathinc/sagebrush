@@ -351,6 +351,14 @@ export class Chats {
     const m = this.logs.get(chat)?.meta;
     return { model: m ? modelOf(m) : undefined, effort: m?.effort, mode: m?.mode, folder: m?.folder };
   }
+  /** A conversation as its agent works now: the running turn's mode and folder, as it began with them (one chosen since
+   *  is for the next turn); between turns, as it's set. */
+  asRuns(chat: string): ChatMeta | undefined {
+    const m = this.logs.get(chat)?.meta, o = this.turnOpts.get(chat);
+    if (!m || !o) return m;
+    const { mode: _m, folder: _f, ...rest } = m;
+    return { ...rest, ...(o.mode !== undefined ? { mode: o.mode } : {}), ...(o.folder !== undefined ? { folder: o.folder } : {}) };
+  }
   get folders(): Folders | null { return this.o.folders ?? null; }
   /** The folder a conversation's agent works in while it's on a mode that isn't the default, looked at now (throws if none
    *  will do); null on the default: the host's working folder. */
