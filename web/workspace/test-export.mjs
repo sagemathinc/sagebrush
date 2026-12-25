@@ -233,6 +233,7 @@ async function cancelRounds(label, once) {
     const x = await once();
     all.push(x);
     if (label) console.log((slow(x) ? "(OVER THE BOUND: " : "(evidence: ") + "Cancel " + label + ": " + Math.round(x.took) + " ms; " + x.why + ")");
+    if (label && (slow(x) || !stopped(x))) console.log("(its steps, from the click: " + x.trace + "; " + x.left + ")");
     if (!stopped(x)) break;
   }
   const times = all.map((x) => Math.round(x.took));
@@ -248,12 +249,21 @@ async function cancelRounds(label, once) {
 }
 /** In the page, before a Cancel: when it was clicked and shown (CANCEL_READY), what the page did meanwhile (a
  * loop of 10 ms runs from the click: a wait of its own as long as the Cancel's is the machine's), and the click. */
-const CANCEL_READY = `window.__clickAt = 0; window.__cancelledAt = 0; window.__timerAt = 0; window.__beat = []; clearInterval(window.__beatT); window.__since = []; window.__sinceO?.disconnect(); try { (window.__sinceO = new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__since.push([e.startTime, e.duration]); })).observe({ type: "longtask" }); } catch {} window.__shownO?.disconnect(); (window.__shownO = new MutationObserver(() => { if (!window.__cancelledAt && /The export was cancelled/.test(document.querySelector(".sbfprev")?.textContent ?? "")) window.__cancelledAt = performance.now(); })).observe(document.body, { subtree: true, childList: true, characterData: true });`;
-const CANCEL_CLICK = `const b = [...document.querySelectorAll(".sbfprev button")].find((x) => x.textContent === "Cancel"); window.__clickAt = performance.now(); window.__beat = [window.__clickAt]; window.__beatT = setInterval(() => { window.__beat.push(performance.now()); if (window.__cancelledAt) clearInterval(window.__beatT); }, 10); setTimeout(() => { window.__timerAt = performance.now(); }, 0); b?.click();`;
+const CANCEL_READY = `window.__trace = []; window.__clickAt = 0; window.__cancelledAt = 0; window.__timerAt = 0; window.__beat = []; clearInterval(window.__beatT); window.__since = []; window.__sinceO?.disconnect(); try { (window.__sinceO = new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__since.push([e.startTime, e.duration]); })).observe({ type: "longtask" }); } catch {} window.__shownO?.disconnect(); (window.__shownO = new MutationObserver(() => { if (!window.__cancelledAt && /The export was cancelled/.test(document.querySelector(".sbfprev")?.textContent ?? "")) window.__cancelledAt = performance.now(); })).observe(document.body, { subtree: true, childList: true, characterData: true });`;
+const CANCEL_CLICK = `const b = [...document.querySelectorAll(".sbfprev button")].find((x) => x.textContent === "Cancel"); window.__clickAt = performance.now(); (window.__trace ??= []).push([window.__clickAt, "click" + (b ? "" : ", NO Cancel button")]); window.__beat = [window.__clickAt]; window.__beatT = setInterval(() => { window.__beat.push(performance.now()); if (window.__cancelledAt) clearInterval(window.__beatT); }, 10); setTimeout(() => { window.__timerAt = performance.now(); }, 0); b?.click();`;
 /** After every Cancel, each round's own: the export stopped, nothing was handed over, and the last export's status is
- * as it was `before`. */
-const leftNothing = async (r, before) => !!r.stopped && !(await ev(`!!window.__exp`)) && (await lastAt()) === before;
+ * as it was `before` (lastStatus: its whole record, so a changed count or `partial` shows too, not only its time). */
+const lastStatus = () => ev(`${LAST}.then((l) => JSON.stringify(l ?? null))`);
+const leftNothing = async (r, before) => {
+  const handed = await ev(`!!window.__exp`), after = await lastStatus();
+  return { ok: !!r.stopped && !handed && after === before, left: (r.stopped ? "stopped: " + (/The export .*? saved\./.exec(r.stopped)?.[0] ?? r.stopped.slice(-160)) : "NOT stopped") + (handed ? "; HANDED OVER" : "") + (after === before ? "" : "; STATUS CHANGED: " + before + " to " + after) };
+};
+/** The steps of a Cancel's export, each with its time, for a round that fails (cancelRounds prints them): every phase
+ * hook that isn't the scenario's own, whose own calls SAW inside it. */
+const SAW = (what) => `(window.__trace ??= []).push([performance.now(), ${what}]);`;
+const PHASES = `beforePreflight: () => { ${SAW('"preflight begins"')} }, onPlan: () => { ${SAW('"preflight done"')} }, preflightMember: (p) => { ${SAW('"preflightMember " + p')} }, onMember: (p) => { ${SAW('"onMember " + p')} }, `;
 const cancelTook = async (writing) => ({
+  trace: await ev(`(() => { const t = window.__trace ?? [], c = window.__clickAt; return t.map(([at, what]) => what + " at " + Math.round(at - (c || t[0][0])) + " ms").join(", ") + (window.__cancelledAt ? ", shown at " + Math.round(window.__cancelledAt - c) + " ms" : ", never shown"); })()`),
   ...(writing ? { stop: await ev(`window.__SB_EXPORT_TEST__?.stats?.stopMs ?? -1`) } : {}),
   took: await ev(`window.__cancelledAt && window.__clickAt ? window.__cancelledAt - window.__clickAt : -1`),
   why: await ev(`(() => { const c = window.__clickAt; return "a timer set at the click ran after " + (window.__timerAt ? Math.round(window.__timerAt - c) + " ms" : "(never)") + "; a 10 ms loop's longest wait meanwhile " + Math.round(window.__beat.slice(1).reduce((g, t, i) => Math.max(g, t - window.__beat[i]), 0)) + " ms; long tasks since the click: " + JSON.stringify(window.__since.filter(([s, d]) => c && s + d >= c).map(([s, d]) => [Math.round(s - c), Math.round(d)])); })()`),
@@ -1823,11 +1833,11 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
     check(nb.over.length === 0, "…and each record's read no longer than this machine's plain read of it allows, " + JSON.stringify(nb.bounds) + " ms of CPU time (D-3's exception; plain reads " + JSON.stringify(nb.plain) + " ms): " + JSON.stringify(nb.inside) + (nb.over.length ? ", over: " + JSON.stringify(nb.over) : ""));
     const cancelIn = async (label, hook) => {
       const m = await cancelRounds(label, async () => {
-        await hooks(`${hook}: (p) => { if (!/^\\/Near\\./.test(p) || window.__clickAt) return; setTimeout(() => { ${CANCEL_CLICK} }, 150); }`);
+        await hooks(`${PHASES}${hook}: (p) => { ${SAW('"' + hook + ' " + p')} if (!/^\\/Near\\./.test(p) || window.__clickAt) return; setTimeout(() => { ${CANCEL_CLICK} }, 150); }`);
         await ev(`(() => { ${CANCEL_READY} return 1; })()`);
-        const before = await lastAt();
+        const before = await lastStatus();
         const r = await exportOnce(join(out, "ncx.zip"));
-        return { ok: await leftNothing(r, before), ...(await cancelTook(hook === "onMember")) };
+        return { ...(await leftNothing(r, before)), ...(await cancelTook(hook === "onMember")) };
       });
       check(m.ok, "Cancel " + label + " stops within 250 ms, timed in the page, nothing handed over, status unchanged: " + m.said);
     };
@@ -1838,11 +1848,11 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
     // Before capture raced its read against Cancel, these took the whole hold, about 1.4 s)
     for (const [label, writing] of [["preflight", false], ["writing", true]]) {
       const m = await cancelRounds(label + ", a read under way", async () => {
-        await hooks(`beforeReplay: () => { window.__writing = true; }, readHeld: (p) => { if (!/^\\/Near\\./.test(p) || window.__clickAt || !!window.__writing !== ${writing}) return; return new Promise((done) => { setTimeout(() => { ${CANCEL_CLICK} }, 100); setTimeout(done, 1500); }); }`);
+        await hooks(`${PHASES}beforeReplay: () => { window.__writing = true; }, readHeld: (p) => { ${SAW('"readHeld " + p')} if (!/^\\/Near\\./.test(p) || window.__clickAt || !!window.__writing !== ${writing}) return; return new Promise((done) => { setTimeout(() => { ${CANCEL_CLICK} }, 100); setTimeout(done, 1500); }); }`);
         await ev(`(() => { window.__writing = false; ${CANCEL_READY} return 1; })()`);
-        const before = await lastAt();
+        const before = await lastStatus();
         const r = await exportOnce(join(out, "ncr.zip"));
-        return { ok: await leftNothing(r, before), ...(await cancelTook(writing)) };
+        return { ...(await leftNothing(r, before)), ...(await cancelTook(writing)) };
       });
       check(m.ok, "Cancel " + label + ", while a near-cap document's read is still under way, stops within 250 ms, not when the read ends, nothing handed over, status unchanged: " + m.said);
     }
@@ -1898,11 +1908,11 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
     check(wb.over.length === 0, "…each record's read no longer than this machine's plain read of it allows, " + JSON.stringify(wb.bounds) + " ms of CPU time (plain reads " + JSON.stringify(wb.plain) + " ms): " + JSON.stringify(wb.inside) + (wb.over.length ? ", over: " + JSON.stringify(wb.over) : ""));
     const cancelIn = async (label, hook) => {
       const m = await cancelRounds(label, async () => {
-        await hooks(`${hook}: (p) => { if (!/^\\/(Wide|Many)\\./.test(p) || window.__clickAt) return; setTimeout(() => { ${CANCEL_CLICK} }, 150); }`);
+        await hooks(`${PHASES}${hook}: (p) => { ${SAW('"' + hook + ' " + p')} if (!/^\\/(Wide|Many)\\./.test(p) || window.__clickAt) return; setTimeout(() => { ${CANCEL_CLICK} }, 150); }`);
         await ev(`(() => { ${CANCEL_READY} return 1; })()`);
-        const before = await lastAt();
+        const before = await lastStatus();
         const x = await exportOnce(join(out, "nc2x.zip"));
-        return { ok: await leftNothing(x, before), ...(await cancelTook(hook === "onMember")) };
+        return { ...(await leftNothing(x, before)), ...(await cancelTook(hook === "onMember")) };
       });
       check(m.ok, "Cancel " + label + " stops within 250 ms, timed in the page, nothing handed over, status unchanged: " + m.said);
     };

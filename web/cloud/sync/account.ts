@@ -64,7 +64,7 @@ const INDEX_REFS = "CREATE TABLE IF NOT EXISTS index_refs (address TEXT NOT NULL
 const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)",
   "CREATE TABLE IF NOT EXISTS devices (device TEXT PRIMARY KEY, name TEXT, created INTEGER, last_seen INTEGER, session_hash TEXT, next_dseq INTEGER NOT NULL)",
-  "CREATE TABLE IF NOT EXISTS ops (seq INTEGER PRIMARY KEY, device TEXT NOT NULL, dseq INTEGER NOT NULL, t INTEGER, by TEXT, op TEXT, path TEXT, \"to\" TEXT, kind TEXT, ref TEXT, fid TEXT, sha256 TEXT, size INTEGER, base TEXT, recv INTEGER, parent TEXT, env TEXT, head TEXT, adds TEXT, releases TEXT, chain_gen TEXT, signer TEXT, sig TEXT, env_sha256 TEXT, UNIQUE (device, dseq))",
+  "CREATE TABLE IF NOT EXISTS ops (seq INTEGER PRIMARY KEY, device TEXT NOT NULL, dseq INTEGER NOT NULL, t INTEGER, by TEXT, op TEXT, path TEXT, \"to\" TEXT, kind TEXT, ref TEXT, fid TEXT, sha256 TEXT, size INTEGER, base TEXT, recv INTEGER, parent TEXT, env TEXT, head TEXT, adds TEXT, releases TEXT, chain_gen TEXT, signer TEXT, sig TEXT, env_sha256 TEXT, after_env TEXT, UNIQUE (device, dseq))",
   "CREATE TABLE IF NOT EXISTS refused (device TEXT NOT NULL, dseq INTEGER NOT NULL, code TEXT NOT NULL, PRIMARY KEY (device, dseq))",
   INDEX_REFS,
   "CREATE TABLE IF NOT EXISTS docs (doc TEXT PRIMARY KEY, kind TEXT NOT NULL, created INTEGER, bytes INTEGER NOT NULL DEFAULT 0, epoch INTEGER NOT NULL DEFAULT 1, head_seq INTEGER NOT NULL DEFAULT 0, deleted INTEGER, total_rev INTEGER NOT NULL DEFAULT 0)",
@@ -266,10 +266,11 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       // (an object made before sealed ops gains their columns, e2e PR 5b: the envelope (base64), the key chain's head and
       // generation it was sealed under, the blob references it adds and releases (JSON lists), the E2E device that signed
       // it and the signature (every signed value, as received, so a device that pulls can verify it again), and the
-      // envelope's hash its ack names; a plaintext op has them NULL)
+      // envelope's hash its ack names; a plaintext op has them NULL.  And the envelope it follows, "" for its device's first:
+      // NULL in one of the first signed form)
       if (this.one("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'ops'")) {
         const have = new Set(this.sql.exec("PRAGMA table_info(ops)").toArray().map((c) => String((c as Row).name)));
-        for (const c of ["env", "head", "adds", "releases", "chain_gen", "signer", "sig", "env_sha256"]) if (!have.has(c)) this.sql.exec(`ALTER TABLE ops ADD COLUMN ${c} TEXT`);
+        for (const c of ["env", "head", "adds", "releases", "chain_gen", "signer", "sig", "env_sha256", "after_env"]) if (!have.has(c)) this.sql.exec(`ALTER TABLE ops ADD COLUMN ${c} TEXT`);
         // (and the index's references, e2e PR 5d: no sealed op was accepted before it, so it starts empty)
         this.sql.exec(INDEX_REFS);
       }
@@ -999,6 +1000,8 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   private sealedCap: number = LIMITS.sealedLog;
   /** Tests only: a hold between a sealed message's checks and its commit (ms). */
   private sealedHold = 0;
+  /** Tests only: ops of the first signed form are taken, as they were before each named the one it follows. */
+  private sealedFirst = false;
   /**
    * Sealed ops from one device (design/e2e-encryption.md §4, §4.1; e2e PR 5b), decided as ops() decides plaintext ones:
    * in dseq order with no gaps, once each, a refusal kept with its code.  The server reads only each op's form, the key
@@ -1061,8 +1064,10 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       } catch {
         continue;
       }
+      // (the first form, from before each op named the one it follows: sealed again, as under a moved head; nothing decided)
+      if (op.after === undefined && !(testMode(this.env) && this.sealedFirst)) throw new SyncError("conflict", "sealed in a form no longer taken: seal again", { reason: "stale_head", head });
       const key = await store.currentSigner(op.signer);
-      const msg = await sealedOpMessage({ account: store.account, syncGeneration: gen, chainGeneration: op.chainGen, head: op.head, device, dseq: op.dseq, env: op.env, adds: op.adds, releases: op.releases, signer: op.signer });
+      const msg = await sealedOpMessage({ after: op.after, account: store.account, syncGeneration: gen, chainGeneration: op.chainGen, head: op.head, device, dseq: op.dseq, env: op.env, adds: op.adds, releases: op.releases, signer: op.signer });
       if (!key || !(await verifyStrict(key, msg, unb64(op.sig, 64)))) {
         throw new SyncError("forbidden", "a sealed op not signed by a current device of this account's key chain", { dseq: op.dseq, signer: op.signer });
       }
@@ -1096,6 +1101,8 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       if (added > 0 && kept + added > this.sealedCap) throw new SyncError("limit", "this account's sealed log is full", { limit: "sealed_log", max: this.sealedCap });
       const out: SealedAck[] = [];
       const refusedCount = () => Number(this.one("SELECT COUNT(*) AS n FROM refused WHERE device = ?", device)!.n);
+      // (this device's newest accepted envelope, "" if it has none: what its next op must name as the one it follows)
+      let last = String(this.one("SELECT env_sha256 FROM ops WHERE device = ? ORDER BY dseq DESC LIMIT 1", device)?.env_sha256 ?? "");
       let ended = false;
       for (const [at, raw] of list.entries()) {
         const dseq = (raw as { dseq?: unknown })?.dseq;
@@ -1114,6 +1121,14 @@ export class SyncAccount extends DurableObject<SyncEnv> {
         if (dseq > next) throw new SyncError("order", "a gap in this device's ops", { next_dseq: next });
         try {
           const op = checkSealedOp(raw);
+          // (sealed as following another envelope than this device's newest accepted one, as when one before it was refused:
+          // it decides nothing, nor does what comes after it; the device seals it again.  Every device that reads the log
+          // checks the same)
+          if (op.after !== undefined && op.after !== last) {
+            out.push({ dseq, undecided: true });
+            ended = true;
+            continue;
+          }
           for (const a of op.adds) if (!this.held(a)) throw new SyncError("missing", "upload the blob before the op that names it", { address: a });
           for (const r of op.releases) {
             if (!this.one("SELECT 1 AS x FROM index_refs WHERE address = ? AND add_seq = ? AND released_seq IS NULL", r.address, r.add)) {
@@ -1124,11 +1139,12 @@ export class SyncAccount extends DurableObject<SyncEnv> {
           const h = envHash.get(at);
           if (h === undefined) throw new SyncError("invalid", "op: not checked before its decision");
           this.sql.exec(
-            "INSERT INTO ops (device, dseq, recv, size, env, head, adds, releases, chain_gen, signer, sig, env_sha256) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            device, dseq, Date.now(), op.env.length, toB64(op.env), op.head, JSON.stringify(op.adds), JSON.stringify(op.releases), op.chainGen, op.signer, op.sig, h,
+            "INSERT INTO ops (device, dseq, recv, size, env, head, adds, releases, chain_gen, signer, sig, env_sha256, after_env) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            device, dseq, Date.now(), op.env.length, toB64(op.env), op.head, JSON.stringify(op.adds), JSON.stringify(op.releases), op.chainGen, op.signer, op.sig, h, op.after ?? null,
           );
           const seq = Number(this.one("SELECT last_insert_rowid() AS n")!.n);
           out.push({ dseq, seq, env_sha256: h });
+          last = h;
           this.set("sealed_ops", Number(this.get("sealed_ops") ?? 0) + 1);
           for (const a of op.adds) {
             this.sql.exec("UPDATE holdings SET refs = refs + 1 WHERE sha256 = ?", a);
@@ -1156,7 +1172,8 @@ export class SyncAccount extends DurableObject<SyncEnv> {
 
   /** The log after `after`, a page at a time (§5.2, §8). */
   private index(after: number): { ops: Row[]; more: boolean } {
-    const rows = this.sql.exec(`SELECT ${LOG_COLUMNS}, env FROM ops WHERE seq > ? ORDER BY seq LIMIT ?`, Math.max(after, this.plainSeq()), LIMITS.indexPage + 1).toArray() as Row[];
+    // (`after` isn't in the log's digest: its signature is, which covers it)
+    const rows = this.sql.exec(`SELECT ${LOG_COLUMNS}, env, after_env AS "after" FROM ops WHERE seq > ? ORDER BY seq LIMIT ?`, Math.max(after, this.plainSeq()), LIMITS.indexPage + 1).toArray() as Row[];
     const ops: Row[] = [];
     let bytes = 0;
     for (const r of rows.slice(0, LIMITS.indexPage)) {
@@ -3939,7 +3956,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   /** Tests only: the ops table as an object made before `parent` has it (the restart then adds it). */
   async testOldOps(): Promise<void> {
     if (!testMode(this.env)) return;
-    this.sql.exec("ALTER TABLE ops DROP COLUMN parent");
+    for (const c of ["parent", "after_env"]) this.sql.exec(`ALTER TABLE ops DROP COLUMN ${c}`);
   }
   /** Tests only: this object as one made before blobs had a ciphertext hash (e2e PR 3a): the column dropped. */
   async testOldBlobs(): Promise<boolean> {
@@ -4386,11 +4403,12 @@ export class SyncAccount extends DurableObject<SyncEnv> {
 
   /** Tests only: shift or freeze the E2E clock (freeze: true holds it at this moment, false lets it run), and count the
    * E2E rows. */
-  async testE2E(a: { plain?: boolean; plant?: "reservation" | "manifest"; dropBare?: boolean; sealedCap?: number; sealedHold?: number; shareRefs?: { sha256: string; n: number }; shift?: number; freeze?: boolean; failCommit?: boolean; hold?: number; bounds?: { entries?: number; reserve?: number; pageBytes?: number; volumeKeys?: number }; corrupt?: "state_hash" | "hash"; keyrings?: "drop-last" | "swap-last" | "stray-first" }): Promise<Record<string, number> | null> {
+  async testE2E(a: { plain?: boolean; plant?: "reservation" | "manifest"; dropBare?: boolean; sealedCap?: number; sealedHold?: number; sealedFirst?: boolean; shareRefs?: { sha256: string; n: number }; shift?: number; freeze?: boolean; failCommit?: boolean; hold?: number; bounds?: { entries?: number; reserve?: number; pageBytes?: number; volumeKeys?: number }; corrupt?: "state_hash" | "hash"; keyrings?: "drop-last" | "swap-last" | "stray-first" }): Promise<Record<string, number> | null> {
     if (!testMode(this.env)) return null;
     if (a.plain !== undefined) this.plainForTests = a.plain;
     if (a.sealedCap !== undefined) this.sealedCap = a.sealedCap;
     if (a.sealedHold !== undefined) this.sealedHold = a.sealedHold;
+    if (a.sealedFirst !== undefined) this.sealedFirst = a.sealedFirst;
     // (files in the clear as an upload in progress or a registered chunked file leaves them, one row each; and the bare
     // holdings dropped, so a held manifest's own check is what decides)
     if (a.plant === "reservation" && this.exists()) this.sql.exec("INSERT INTO reservations (id, sha256, bytes, key, expires, ct_sha256) VALUES (?, ?, 1, ?, ?, ?)", randomHex(16), "e".repeat(64), "s/planted/" + randomHex(8), Date.now() + 60_000, "e".repeat(64));

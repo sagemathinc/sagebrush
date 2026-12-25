@@ -76,6 +76,56 @@
   },
   "owner": "sage"
  },
+ "lib/_sage_ff_roots.py :: _nth_root_mod :: S.charge(budget, 4 * count * ((n.bit_length() + 29) // 30) ** 2, work) #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "Sage finite rings",
+  "reason": "nth_root modulo n: the multiplications of the p-adic series, of the roots of unity and of the list of roots, charged before they are done; unlimited by default, opt-in through lib/_limits.py"
+ },
+ "lib/_sage_ff_roots.py :: _nth_root_mod :: budget = [S.WORK] #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "Sage finite rings",
+  "reason": "nth_root modulo n: the multiplications of the p-adic series, of the roots of unity and of the list of roots, charged before they are done; unlimited by default, opt-in through lib/_limits.py"
+ },
+ "lib/_sage_ff_roots.py :: _nth_root_mod :: ys = _nth_root_unit(u, p, f, k, all, budget, work) if u else [0] #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "Sage finite rings",
+  "reason": "nth_root modulo n: the multiplications of the p-adic series, of the roots of unity and of the list of roots, charged before they are done; unlimited by default, opt-in through lib/_limits.py"
+ },
+ "lib/_sage_ff_roots.py :: _nth_root_unit :: S.charge(budget, cost, work) #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "Sage finite rings",
+  "reason": "nth_root modulo n: the multiplications of the p-adic series, of the roots of unity and of the list of roots, charged before they are done; unlimited by default, opt-in through lib/_limits.py"
+ },
+ "lib/_sage_ff_roots.py :: _nth_root_unit :: def _nth_root_unit(u, p, f, k, all, budget, work): #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "Sage finite rings",
+  "reason": "nth_root modulo n: the multiplications of the p-adic series, of the roots of unity and of the list of roots, charged before they are done; unlimited by default, opt-in through lib/_limits.py"
+ },
  "lib/_sage_ff_roots.py :: _sqrt_mod_all :: if count <= _SQRT_LEAST_MAX: #0": {
   "class": "none",
   "owner": "Sage finite rings",

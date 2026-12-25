@@ -27,6 +27,10 @@
 // key (DEV's derived from its SESSION_KEY, production's a secret of its own), each
 // site with its own objects and limit namespace, for the accounts its
 // allow-list names only (unset or empty, nobody: the kill switch).
+//
+// Both sites have the hosted relay for Sagebrush hosts (web/cloud/hostrelay, its README): its object class (SQLite
+// storage) and its two per-IP limits, each site with its own objects and limit namespaces, for the accounts in
+// HOST_RELAY_ACCOUNTS only (empty, nobody: the kill switch).  It keeps its tokens in SHARE_DB (migration 0023).
 import { filesOrigin } from "../../content-domains.mts";
 import { bindings, defineConfig, exports, triggers } from "cf/config";
 import * as entrypoint from "./src/prod.ts" with { type: "cf-worker" };
@@ -146,6 +150,14 @@ export default defineConfig({
               // enroll and who may not)
               REMOTE_CHAL_DERIVE: bindings.text("session-hkdf-v1"),
               REMOTE_ACCOUNTS: bindings.text("5e5e5e5e-00d5-4e5e-8e5e-5e5e5e5e5ed5,789c0bf5-f63c-4b9f-981b-5965921775ad"),
+              // the hosted relay for Sagebrush hosts (web/cloud/hostrelay): its objects, one per host; the WebSockets one
+              // address may open (120 a minute) and the hosts it may register (30 a minute), each in a namespace of its
+              // own; who may use it, reviewed here, never a secret: the remotes' two accounts above (the end-to-end
+              // check's, which smoke.mjs signs in as, and the owner's).  site/test-host-relay-accounts.mjs checks both sites'
+              HOST_RELAY: bindings.durableObject({ worker: "sagebrush-site-dev", exportName: "HostRelay" }),
+              HOST_RELAY_PREAUTH: bindings.rateLimit({ namespace: "4110", simple: { limit: 120, period: 60 } }),
+              HOST_RELAY_REG: bindings.rateLimit({ namespace: "4111", simple: { limit: 30, period: 60 } }),
+              HOST_RELAY_ACCOUNTS: bindings.text("5e5e5e5e-00d5-4e5e-8e5e-5e5e5e5e5ed5,789c0bf5-f63c-4b9f-981b-5965921775ad"),
               // (who may see /admin (src/admin/server.ts isAdmin): this deployment's own list of Sagebrush account ids,
               // reviewed here, never a secret; no call to any other service.  The owner's account on DEV, as above.
               // Production binds none yet, so its /admin admits nobody until its own list is added here)
@@ -217,15 +229,23 @@ export default defineConfig({
               REMOTE_PREAUTH: bindings.rateLimit({ namespace: "4206", simple: { limit: 60, period: 60 } }),
               REMOTE_CHAL_KEY: bindings.secret(),
               REMOTE_ACCOUNTS: bindings.text("bbaac085-3804-4b8e-afed-8301b200fd1f"),
+              // the hosted relay for Sagebrush hosts (web/cloud/hostrelay): production's own objects, and DEV's two per-IP
+              // limits in namespaces of their own (42xx, never DEV's).  Who may use it: the one account below, the
+              // owner's, as for connected computers.  Letting everyone in ("*") is a decision of its own, not made here
+              HOST_RELAY: bindings.durableObject({ worker: "sagebrush-site", exportName: "HostRelay" }),
+              HOST_RELAY_PREAUTH: bindings.rateLimit({ namespace: "4210", simple: { limit: 120, period: 60 } }),
+              HOST_RELAY_REG: bindings.rateLimit({ namespace: "4211", simple: { limit: 30, period: 60 } }),
+              HOST_RELAY_ACCOUNTS: bindings.text("bbaac085-3804-4b8e-afed-8301b200fd1f"),
             }),
       },
-      // (sync's two classes and the remotes' two on both; the probe's and the cloud volumes' on dev only)
+      // (sync's two classes, the remotes' two and the host relay's on both; the probe's and the cloud volumes' on dev only)
       exports: {
         SyncAccount: exports.durableObject({ storage: "sqlite" }),
         SyncDoc: exports.durableObject({ storage: "sqlite" }),
         ...(dev ? { SyncDocProbe: exports.durableObject({ storage: "sqlite" }), SyncVolume: exports.durableObject({ storage: "sqlite" }) } : {}),
         RemoteRelay: exports.durableObject({ storage: "sqlite" }),
         RemoteAccount: exports.durableObject({ storage: "sqlite" }),
+        HostRelay: exports.durableObject({ storage: "sqlite" }),
       },
       // (the scheduled job on both: sharing's (purges cut short, the R2 delete outbox, expired sessions) and sync's)
       triggers: [triggers.scheduled({ schedule: "17 3 * * *" })],
