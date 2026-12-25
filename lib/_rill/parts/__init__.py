@@ -3,7 +3,7 @@
 A part is a folder here, parts/<part>/, and a lazy group of its own, rill-<part>.  Its small file names/<part>.py gives
 add() the names of its functions, S3 methods and values, and how its joined.py is imported.  joined.py has the
 signatures and says which arguments are evaluated; it is read when one of the names is first used, and the part's
-modules at the first call.  adapt.py does both.  Nothing R's start loads imports any of them at module level.
+modules at the first call.  adapt.py does both.  Nothing in R's start imports any of them at module level.
 """
 
 # R name -> Joined, for functions; "generic.class" -> Joined, for S3 methods; R name -> Joined, for values
@@ -24,9 +24,8 @@ class Joined:
         from ..adapt import run, run_method, settled, view
         if not self.method:
             return run(self, sess, call, args)
-        # (called outside the evaluator's loop, as by a part's function that asked for it: its value; in it dispatch.py
-        # calls run_method)
-        return settled(view(sess).rill, run_method(self, sess, call, args))
+        # (by hand, outside the evaluator's loop: its value)
+        return settled(view(sess).rill, run_method(self, sess, call, args), call)
 
 
 def add(part, load, functions="", methods="", values=""):
@@ -67,7 +66,7 @@ def table(own, theirs):
     return out
 
 
-# (the group Ops; here, not in dispatch.py, as R's start needs it with the first part that has a method)
+# (the group Ops; here and not in dispatch.py for R's start)
 OPS = frozenset("+ - * / ^ %% %/% == != < <= > >= & | !".split())
 
 

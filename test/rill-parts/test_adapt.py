@@ -110,6 +110,59 @@ check("array_part reserves its result and its places", lambda: reserved(lambda: 
 check("array_part of a list", lambda: reserved(lambda: A.array_part(RList(list(wide.data), wide.attrs), [MISSING, i([1, 2])])), 20 * (8 + 32))
 check("take reserves its result", lambda: (reserved(lambda: A.take(named, [1] * 1000)), reserved(lambda: A.take(c(["a"]), [1] * 10))), (64000, 1360))
 
+# with little memory free every helper that builds something as long as what it is given refuses before it does (as_double
+# leaves that to its caller, and says so).  (A small operation isn't checked: here one of more than 1000 bytes is)
+def refused(use):
+    """Whether `use` is refused with 1000 bytes free, leaves nothing reserved, and works with enough."""
+    import _memguard
+    from _rill import mem
+    small, allowance = mem.SMALL_BYTES, mem._allowance
+    mem.SMALL_BYTES, mem._allowance = 1000, lambda: (1000, None)
+    try:
+        use()
+        return "goes ahead"
+    except _memguard.SagebrushMemoryError:
+        left = mem.open_bytes()
+    finally:
+        mem.SMALL_BYTES, mem._allowance = small, allowance
+    use()
+    return "refused" if left == mem.open_bytes() == 0 else "keeps %d" % left
+
+
+N = 300
+doubles, places, texts = [float(k % 7) for k in range(N)], list(range(1, N + 1)), ["s%d" % k for k in range(N)]
+D, I, T = d(doubles), i(places), c(texts)
+F, L = A.make_factor([1 + k % 3 for k in range(N)], ["a", "b", "c"]), A.make_factor([1], texts)
+Wide, Rows = RVector("double", list(doubles), {"dim": i([N, 1])}), A.make_df([I, T], ["n", "s"])
+for name, use in {
+        "dbl": lambda: d(tuple(doubles)), "int_": lambda: i(range(N)), "chr_": lambda: c(tuple(texts)), "lgl": lambda: b((True,) * N),
+        "levels_of": lambda: A.levels_of(L), "make_factor": lambda: A.make_factor(F.data, ["a", "b", "c"]),
+        "make_df, automatic row names": lambda: A.make_df([D], ["n"]), "make_df, given row names": lambda: A.make_df([D], ["n"], texts),
+        "make_df, names": lambda: A.make_df([i([1])] * N, texts),
+        "convert": lambda: A.convert(I, "double"), "to_strings": lambda: A.to_strings(D), "to_strings of a factor": lambda: A.to_strings(F),
+        "common_type": lambda: A.common_type([I, d([0.5])]), "combine": lambda: A.combine([I, D]),
+        "array_part": lambda: A.array_part(Wide, [MISSING, i([1])]), "arith": lambda: A.arith("+", I, D), "compare": lambda: A.compare("<", I, D),
+        "places": lambda: A.places(i([-1]), N), "take": lambda: A.take(D, places), "take_rows": lambda: A.take_rows(Rows, places),
+        "put": lambda: A.put(D, places, D), "factor_codes": lambda: A.factor_codes(sess, T),
+        "sorted_unique": lambda: A.sorted_unique(T), "sorted_unique of a factor": lambda: A.sorted_unique(F),
+        "sorted_unique of numbers": lambda: A.sorted_unique(doubles), "sorted_unique of strings": lambda: A.sorted_unique(texts),
+        "sort_strings": lambda: A.sort_strings(texts), "sort_order": lambda: A.sort_order(sess, [D, I]),
+        "order_values": lambda: A.order_values(sess, D), "sorted_places": lambda: A.sorted_places([1.0], doubles), "ranks": lambda: A.ranks(doubles),
+        "exact_sum": lambda: A.exact_sum(doubles), "mean_and_var": lambda: A.mean_and_var(doubles),
+        "median_values": lambda: A.median_values(doubles), "quantile_values": lambda: A.quantile_values(doubles, [0.5]),
+        "quantile_value": lambda: A.quantile_value(doubles, 0.5), "fivenum_values": lambda: A.fivenum_values(doubles),
+        "pretty_values": lambda: A.pretty_values(0.0, 1.0, N), "qr_solve": lambda: A.qr_solve([[1.0] * N], doubles),
+        "rng.uniforms": lambda: A.rng.uniforms(N), "uniforms": lambda: A.uniforms(sess, N),
+        "format_numbers": lambda: A.format_numbers(doubles), "format_common": lambda: A.format_common(doubles),
+        "numbers_as_text": lambda: A.numbers_as_text(doubles, 7), "format_pval": lambda: A.format_pval(doubles),
+        "column_widths": lambda: A.column_widths(texts), "make_names": lambda: A.make_names(texts),
+        "make_names, unique": lambda: A.make_names(texts, True), "unique_names": lambda: A.unique_names(texts),
+        **({} if sys.implementation.name == "cpython" else {"matmul": lambda: A.matmul([[1.0]] * N, [[1.0] * N])})}.items():
+    check("little memory: " + name, lambda: refused(use), "refused")
+check("what they reserve", lambda: [reserved(use) for use in (lambda: A.common_type([I, D]), lambda: A.rng.uniforms(N),
+      lambda: A.to_strings(F), lambda: A.levels_of(L), lambda: A.make_names(texts), lambda: A.format_common(doubles))],
+      [N * 64, N * 64, N * 136 + 3 * 8, N * 8, N * 136, 2 * N * 136])
+
 # order
 check("sorted_unique", lambda: (A.sorted_unique(c(["b", "a", "B", "b", None])), A.sorted_unique([3.0, 1.0, None])),
       (["a", "b", "B"], [1.0, 3.0]))
@@ -160,11 +213,45 @@ check("a formula's variables", lambda: A.names_of(A.formula_frame(sess, A.tilde(
 check("variable_value", lambda: A.variable_value(sess, A.parse("n + 1")[0], df), ("double", [2.0, 3.0, 4.0]))
 check("make_htest", lambda: A.names_of(A.make_htest(statistic=d([1.0]), method="M")), ["statistic", "method"])
 
+# what no other check calls
+check("same: identical() isn't in Rill", lambda: A.same(d([1.0]), d([1.0])), "NotSupported: this call, which needs same")
+check("read_double", lambda: (A.read_double("1.5e3"), A.read_double("0x1p-1"), A.read_double("a")), (1500.0, 0.5, None))
+check("rounded", lambda: (A.rounded(2.345, 2), A.rounded(-1.5), A.rounded(1234.0, -2)), (2.35, -2.0, 1200.0))
+check("quantile_value, tail_norm", lambda: (A.quantile_value([1.0, 2.0, 5.0], 0.25), "%.7f" % A.tail_norm(1.96)), (1.5, "0.0249979"))
+check("text_key", lambda: sorted(["b", "A", "a", "B"], key=A.text_key(sess)), ["a", "A", "b", "B"])
+sess.evaluate(A.parse("set.seed(1)")[0])
+with A.drawing(sess):
+    drawn = [A.rng.normal(), A.normal(sess), A.uniform(sess)]
+check("rng.normal, drawing: rnorm(2) and runif(1) after set.seed(1)", lambda: [round(v, 6) for v in drawn], [-0.626454, 0.183643, 0.201682])
+long = A.parse("aaaaaaaaaaaaaaaaaaaa + bbbbbbbbbbbbbbbbbbbbbbbb + cccccccccccccccccccc + dddddddddd")[0]
+check("deparse_lines, deparse_name, show_call", lambda: (A.deparse_lines(long), A.deparse_name(long), A.show_call(long), A.deparse_name(A.Name("a b"))),
+      (["aaaaaaaaaaaaaaaaaaaa + bbbbbbbbbbbbbbbbbbbbbbbb + cccccccccccccccccccc + ", "    dddddddddd"],) +
+      ("aaaaaaaaaaaaaaaaaaaa + bbbbbbbbbbbbbbbbbbbbbbbb + cccccccccccccccccccc + ",) * 2 + ("a b",))
+check("terms_formula", lambda: shown(A.terms_formula(A.tilde(A.parse("y ~ a * b")[0])).attrs["term.labels"]), ("character", ["a", "b", "a:b"]))
+del heard[:]
+A.print_value(sess, i([1, 2]))
+check("print_value", lambda: "".join(heard), "[1] 1 2\n")
+check("packages", lambda: (A.packages.known("dplyr"), A.packages.known("stats"), A.packages.known("no.such"), A.packages.attached()[0], A.packages.attached()[-1]),
+      (True, True, False, ".GlobalEnv", "package:base"))
+check("packages.attach", lambda: (type(A.packages.attach("dplyr")), "package:dplyr" in A.packages.attached()), (str, True))
+check("datasets", lambda: (A.datasets.names() == sorted(A.datasets.names()), [n in A.datasets.names() for n in ("iris", "mtcars", "women", "no.such")],
+      A.names_of(A.datasets.load("women")), A.datasets.load("no.such")), (True, [True, True, True, False], ["height", "weight"], None))
+check("is_shared", lambda: A.is_shared(D), True)
+check("force", lambda: [A.force(v) for v in (d([1.0]), A._promised(sess, A.LazyArg(A.parse("1 + 1")[0])))], [("double", [1.0]), ("double", [2.0])])
+check("frame, outside a function", lambda: A.frame(sess), None)
+check("show_svg: nothing where the host shows no figures", lambda: view.show_svg("<svg/>"), None)
+import _graphics  # noqa: E402
+figures, _graphics.host_display, sess.shows_figures = [], lambda drawing: figures.append(drawing), True
+view.show_svg("<svg/>", "a plot")
+sess.shows_figures = False
+check("show_svg", lambda: [(f._repr_mimebundle_(), repr(f)) for f in figures], [({"image/svg+xml": "<svg/>", "text/plain": "a plot"}, "a plot")])
+
 # environments, functions, the session
 env = A.new_env(A.GLOBAL_ENV)
 A.assign(env, "q", d([1.0]))
 check("an environment", lambda: (A.names_in(env), A.lookup(env, "q"), A.lookup(env, "z"), A.parent_of(env) is A.GLOBAL_ENV),
       (["q"], ("double", [1.0]), None, True))
+check("locked", lambda: A.locked(env, "q"), False)
 A.unbind(env, "q")
 check("unbind", lambda: A.names_in(env), [])
 check("unbind leaves its mark, for the order of the names", lambda: env.frame.removed, True)
@@ -174,6 +261,17 @@ check("a promise", lambda: (A.deparse(held.expr), held.done, held.value(), held.
       ("1 + 1", False, ("double", [2.0]), True, True))
 check("a constant's promise", lambda: [(p.done, shown(p.expr)) for p in (A._promised(sess, d([4.0])),
       A._promised(sess, A.LazyArg(A._Literal(d([4.0])))))], [(True, ("double", [4.0]))] * 2)
+dotted = A.new_env(A.GLOBAL_ENV)
+check("lookup: `...` where there is none", lambda: A.lookup(dotted, "..."), None)
+dotted.frame.dots = [("k", A._promised(sess, A.LazyArg(A.Name("u"))).inner), (None, d([2.0]))]
+check("lookup: `...`", lambda: [(n, A.deparse(v.expr) if isinstance(v, A.Promise) else shown(v)) for n, v in A.lookup(dotted, "...")],
+      [("k", "u"), (None, ("double", [2.0]))])
+A.assign(env, "later", A._promised(sess, A.LazyArg(A.parse("2 + 3")[0])))
+check("assign: a promise stays one, which Rill's own evaluator takes", lambda: (isinstance(env.frame.bindings["later"], A._Promise),
+      sess.evaluate(A._asked(A.Eval(A.parse("later * 2")[0], env)))), (True, ("double", [10.0])))
+sess.globals["fun"] = A._promised(sess, A.LazyArg(A.Name("sum"))).inner
+check("find_function: a promise of one", lambda: A.find_function(sess, "fun").name, "sum")
+check("find_function: one R has and Rill doesn't", lambda: A.find_function(sess, "nlminb"), "NotSupported: nlminb()")
 check("the names in base's environment", lambda: A.names_in(A.BASE_ENV), "NotSupported: the names of this environment")
 check("the names in the empty one", lambda: A.names_in(A.EMPTY_ENV), [])
 check("functions", lambda: (A.is_function(A.find_function(sess, "sum")), A.find_function(sess, "no.such")), (True, None))
@@ -203,6 +301,17 @@ view.out("c")
 view.write_out = plain
 view.out("d")
 check("write_out can be set", lambda: heard[2:], ["set c", "d"])
+plain, view.write_err = sess.write_err, lambda text: heard.append("err " + text)
+view.err("e")
+view.out("f")
+view.write_err = plain
+check("write_err can be set", lambda: heard[4:], ["err e", "f"])
+del heard[:]
+mark = view.divert(lambda text: None)
+view.restore(mark)
+view.restore(mark)
+view.out("g")
+check("restored twice", lambda: heard, ["g"])
 view.mine = 5
 check("a session has one view, which keeps a part's own names", lambda: (A.view(sess) is view, A.view(sess).mine, hasattr(sess, "mine")), (True, 5, False))
 check("options", lambda: (view.option("digits"), view.width, view.option("no.such")), (7, 80, None))
