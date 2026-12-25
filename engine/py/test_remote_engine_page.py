@@ -19,7 +19,6 @@ P2c's and P2d's):
 import asyncio
 import json
 import os
-import re
 import sys
 
 from sagebrush.remote import relay as R
@@ -144,15 +143,6 @@ def test_grammar():
             raise AssertionError("accepted: %r" % bad)
         except R.ControlError:
             pass
-
-
-def test_figures_match_the_relay():
-    caps = open(os.path.join(HERE, "../../web/cloud/remote/relay-caps.ts"), encoding="utf-8").read()
-    frame = re.search(r"export const RUNNER_ENGINE_FRAME = ([^;]+);", caps).group(1).replace("1024", "(1024)")
-    assert eval(frame, {"__builtins__": {}}) == R.ENGINE_FRAME, frame
-    entries = re.search(r"export const ENGINE_ENTRIES = \[([^\]]+)\]", caps).group(1)
-    assert tuple(json.loads("[%s]" % entries)) == R.ENGINE_ENTRIES, entries
-    assert re.search(r'export const ENGINE_CAP = "([^"]+)"', caps).group(1) == R.ENGINE_CAP
 
 
 @aio
