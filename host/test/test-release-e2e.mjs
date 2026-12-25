@@ -3,8 +3,8 @@
 // Docker entrypoint do); publish 0.1.2 with a signed manifest; `sagebrush-host upgrade --check` downloads it, `upgrade
 // --now` restarts into it and the new version marks itself healthy; `rollback` goes back to 0.1.1. Then install,
 // uninstall and pair as a person runs them, over a host already running too, systemd's part played by stand-ins; and the
-// release channel: one build for both, dev's files published in stable as they are, followed by the hosts whose
-// install said stable.
+// release channel: one build for both, dev's release promoted to stable as it is, followed by the hosts whose install
+// said stable.
 //   bun host/test/test-release-e2e.mjs
 // ci: checks.1 order=70 runner=bun
 import { generateKeyPairSync, createHash } from "node:crypto";
@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { buildHost } from "../build.ts";
 import { installScript } from "../release/install-sh.ts";
 import { unsignedManifest } from "../release/manifest.ts";
+import { promote } from "../release/promote.mjs";
 import { PLATFORMS, exeName } from "../release/publish.mjs";
 import { FORMAT, exeOf, linkVersion, layout, platformKey, readFailed, readNote, readPending, signManifest, switchTo, writePending } from "../src/release/upgrade.ts";
 import { adminCall } from "../src/release/ask.ts";
@@ -403,20 +404,18 @@ esac`);
   ok(r.code === 0 && /Already running/.test(r.out) && /from its next check on/.test(r.out) && hits > 0 && (await st()).pid === pidU, "another --update-url: the running host checks there from then on, with no restart", { out: r.out, hits });
   folder.stop(true);
 
-  // (the release channel. dev publishes 0.1.2; stable has the same files, with a manifest of its own)
+  // (the release channel. dev publishes 0.1.2; stable gets it by promote: the same files, another manifest)
   {
-    const at = {}, asked = [], put = (channel, d) => { for (const n of readdirSync(d)) at[`${channel}/${n}`] = readFileSync(join(d, n)); at[`${channel}/manifest.sig`] = Buffer.from(signManifest(at[`${channel}/manifest.json`], privateKey) + "\n"); at[`${channel}/install.sh.sig`] = Buffer.from(signManifest(at[`${channel}/install.sh`], privateKey) + "\n"); };
+    const at = {}, asked = [], put = (channel, d) => { for (const n of readdirSync(d)) at[`${channel}/${n}`] = readFileSync(join(d, n)); at[`${channel}/manifest.sig`] = Buffer.from(signManifest(at[`${channel}/manifest.json`], privateKey) + "\n"); at[`${channel}/install.sh.sig`] = Buffer.from(signManifest(at[`${channel}/install.sh`], privateKey) + "\n"); at[`${channel}/install.sh.sha256`] = Buffer.from(`${createHash("sha256").update(at[`${channel}/install.sh`]).digest("hex")}  install.sh\n`); };
     const web = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch(req) { const n = new URL(req.url).pathname.slice(1); asked.push(n); return n in at ? new Response(at[n]) : new Response("no", { status: 404 }); } });
     const W = `http://127.0.0.1:${web.port}`, d1 = join(home, "rel-dev"), d2 = join(home, "rel-stable");
     mkdirSync(d1);
     const files = Object.fromEntries(PLATFORMS.map((p) => [p, join(d1, exeName("0.1.2", p))]));
     for (const p of PLATFORMS) if (p === platformKey()) copyFileSync(v2, files[p]); else writeFileSync(files[p], `${p}'s\n`);
     writeFileSync(join(d1, "install.sh"), installScript(keys));
-    writeFileSync(join(d1, "manifest.json"), JSON.stringify(unsignedManifest({ version: "0.1.2", channel: "dev", validDays: 45, files })) + "\n");
+    writeFileSync(join(d1, "manifest.json"), JSON.stringify(unsignedManifest({ version: "0.1.2", channel: "dev", validDays: 45, files, script: readFileSync(join(d1, "install.sh")) })) + "\n");
     put("dev", d1);
-    mkdirSync(d2);
-    for (const n of readdirSync(d1)) copyFileSync(join(d1, n), join(d2, n));
-    writeFileSync(join(d2, "manifest.json"), JSON.stringify(unsignedManifest({ version: "0.1.2", channel: "stable", validDays: 45, files })) + "\n");
+    await promote({ version: "0.1.2", base: W, out: d2, keys, log: () => {} });
     put("stable", d2);
     const conf = (d = D) => { const c = JSON.parse(readFileSync(join(d, "config.json"), "utf8")).data; return [c.channel, c.update_url?.replace(W, "")].join(); };
     const kept = () => { try { return JSON.parse(readFileSync(join(D, "versions", "0.1.2", "manifest.json"), "utf8")).channel; } catch { return null; } };
