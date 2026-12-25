@@ -39,7 +39,7 @@ import { fitCells, fromNbformat, kernelMode, withCellIds } from "../notebook/nbf
 import { reserve, tryReserve, type Release } from "./reserve";
 import { keptIn, putKept } from "./sync-kept-list";
 import { lowestWatermark, syncState as ledgerState, waitSync as ledgerWait, type SyncAnswer, type SyncLevel, type WaitResult } from "./sync-ledger";
-import { entriesOf, fenceCheck, physicalOf, busyError, dropView, rewriting, under, D11, RW, FENCE_READ, STAGE, type ERecord } from "./sync-rewrite";
+import { entriesOf, fenceCheck, physicalOf, busyError, dropView, rewriting, under, D11, RW, FENCE_READ, STAGE, type ERecord, type EntriesView } from "./sync-rewrite";
 import { noteToken, chainOf, HIST_STORES, type Chain } from "../history/tokens";
 import { authorOf, type Author, type Step } from "./author";
 import { BLOB_STORES, BlobError, blobPresent, inBlobReset, readBlob } from "./blobs";
@@ -135,6 +135,16 @@ export type Op = {
 /** An entry's identity (design/sync-client.md §3): a data file's or folder's fid, a document's ref; undefined
  * where it has none yet (a folder or file from before ids were kept, until the migrator gives it one). */
 export const identOf = (e: Pick<Entry, "kind" | "fid" | "ref">): string | undefined => ((e.kind === "file" || e.kind === "folder" ? e.fid : e.ref) ?? undefined);
+/** The identity of the folder that was at `path`, now in Trash (itself, or in a folder put there), the last put there of
+ * several; null if none is. */
+async function removedFolder(ev: EntriesView, path: string): Promise<string | null> {
+  const tops = (await ev.list(TRASH)).filter((e) => e.kind === "folder" && e.trashed && within(path, e.trashed.from)).sort((a, b) => b.trashed!.at - a.trashed!.at);
+  for (const t of tops) {
+    const f = await ev.get(t.path + path.slice(t.trashed!.from.length));
+    if (f?.kind === "folder" && f.fid) return f.fid;
+  }
+  return null;
+}
 /** Whether `e` is a data file whose bytes are beside the index but whose SHA-256 isn't kept (written before it
  * was: design/sync-client.md §3): the migrator hashes it (Workspace.fillHash). */
 export const needsHash = (e: Entry): boolean => e.kind === "file" && !!e.migrated && !!e.fid && !e.sha256;
@@ -4359,7 +4369,7 @@ export class Workspace {
       }
     }
     if (now && e) {
-      const after = await this.afterOf(tx.objectStore("entries"), now, parentHint);
+      const after = await this.afterOf(tx.objectStore("entries"), now, op.op, parentHint);
       if (after) {
         id.after = after;
         // (an op whose result is in a folder is one that put it there: create, adopt, mkdir, write, rename,
@@ -4416,9 +4426,10 @@ export class Workspace {
     await this.log(tx, ops, { ...op, origin: "server" }, now, gone, undefined, false, parent);
   }
 
-  /** What an op left of `e` (OpAfter), read in `st`'s transaction; undefined when it, or the folder it is in,
-   * has no identity yet (the migrator gives them). */
-  private async afterOf(st: IDBObjectStore, e: Entry, parentHint?: string | null): Promise<OpAfter | undefined> {
+  /** What an op left of `e` (OpAfter), read in `st`'s transaction; undefined when it has no identity yet, or the folder
+   * it is in has none and the op puts it there (the migrator gives them).  A write always has one: it changes no place, and
+   * what a person saved goes up whether or not its folder can be named. */
+  private async afterOf(st: IDBObjectStore, e: Entry, op: string, parentHint?: string | null): Promise<OpAfter | undefined> {
     const id = identOf(e);
     if (!id) return undefined;
     // (never a data file's op without its hash (the correctness review's CORR-9C2-2): every path to one has it first: create and
@@ -4429,9 +4440,11 @@ export class Workspace {
     let parent: string | null = null;
     if (!e.trashed && folder !== "/" && folder !== TRASH && parentHint !== undefined) parent = parentHint;
     else if (!e.trashed && folder !== "/" && folder !== TRASH) {
-      const f: Entry | undefined = await (await entriesOf(st.transaction)).get(folder);
-      if (!f?.fid) return undefined;
-      parent = f.fid;
+      const ev = await entriesOf(st.transaction), f: Entry | undefined = await ev.get(folder);
+      if (!f?.fid && op !== "write") return undefined;
+      // (its folder in Trash, moved there by another device while an edit of the file waits here (sync-view.ts leaves the
+      // file at its place): that folder's identity, which brings it back with the text.  Else the server goes by the path)
+      parent = f ? f.fid ?? null : await removedFolder(ev, folder);
     }
     return { id, parent, name: nameOf(e.path), kind: e.kind, ...(e.kind === "file" ? { ...(e.sha256 ? { sha256: e.sha256 } : {}), ...(e.size !== undefined ? { size: e.size } : {}) } : {}), trashed: !!e.trashed };
   }

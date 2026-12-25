@@ -4655,6 +4655,7 @@ async function s5Section() {
   const w = await fresh();
   const shapes = [
     [{ available: false, reason: "not_allowlisted", state: "off" }, (el) => el.textContent === "", "not_allowlisted: hidden"],
+    [{ available: false, reason: "not_on_this_site", state: "off", message: "Files stay in this browser." }, (el) => /Files stay in this browser\./.test(text(el)) && buttons(el).length === 0, "not_on_this_site: the server's sentence, and nothing to turn on"],
     [{ available: false, reason: "plan_has_no_sync", state: "off" }, (el) => /\[x\] Turn on sync/.test(buttons(el).join()) && /Your plan doesn't include sync/.test(text(el)) && !/plan_has_no_sync/.test(text(el)), "plan_has_no_sync: disabled, in plain words (never the code)"],
     [{ available: false, reason: "cocalc_unreachable", state: "off", message: "The plan service says no" }, (el) => /The plan service says no/.test(text(el)), "cocalc_unreachable: the server's own words"],
     [{ available: false, reason: "plan_unavailable", state: "off" }, (el) => /\[x\] Turn on sync/.test(buttons(el).join()) && /plan can't be checked right now/.test(text(el)) && !/plan_unavailable|CoCalc/.test(text(el)), "plan_unavailable: disabled, in plain words (never the code, never CoCalc)"],
@@ -4681,7 +4682,7 @@ async function s5Section() {
 async function s5Reasons() {
   // (the server's reason codes in plain words, one table for the foot and the panel; the code only in the foot's tooltip;
   // the server's own sentence first; a browser that synced before told why sync stopped, and as whom)
-  const codes = ["not_allowlisted", "plan_has_no_sync", "plan_unavailable", "cocalc_unreachable", "deleted", "unavailable"];
+  const codes = ["not_allowlisted", "not_on_this_site", "plan_has_no_sync", "plan_unavailable", "cocalc_unreachable", "deleted", "unavailable"];
   const lines = codes.map((c) => W.sidebarLine({ state: "off", reason: c }));
   check(codes.every((c) => W.REASON_WORDS[c] && W.reasonWords(c).code === c) && lines.every((l, i) => l === "Sync off: " + W.REASON_WORDS[codes[i]] && !l.includes("_")), "reasons: every server code has words, and the foot never shows a code: " + J(lines));
   const unknown = W.reasonWords("email_not_listed"), phrase = W.reasonWords("sign in first");
@@ -4713,6 +4714,59 @@ async function s5Reasons() {
   check(/Sync is off here: not available for this account/.test(t1) && /signed in as someone@example\.com/.test(t1) && !/not_allowlisted/.test(t1), "reasons: not_allowlisted, this browser synced before: said, as whom, never the code: " + J(t1));
   const t2 = await panel(used, { available: false, reason: "not_allowlisted", state: "off", message: "Sync isn't available yet" });
   check(/Sync isn't available yet \(signed in as someone@example\.com\)/.test(t2), "reasons: …with the server's own sentence when it gives one: " + J(t2));
+  // (a self-hosted site that syncs nobody's files any more, and a browser that had sync on there: it turns itself off, as
+  //  "Turn off sync here" does, and lets go of what it kept to upload.  Any other answer, or none, leaves sync on.  The
+  //  answer is about the site: it counts whoever is signed in, and with nobody signed in, as after a session's end)
+  const NOT_HERE = { available: false, reason: "not_on_this_site", state: "off" }, ended = () => new Response("{}", { status: 401 });
+  for (const [what, status, off, me = () => Response.json({ account_id: "acct-reasons" })] of [
+    ["the site syncs nobody's files", NOT_HERE, true],
+    ["the site syncs nobody's files, the session having ended", NOT_HERE, true, ended],
+    ["the site syncs nobody's files, somebody else being signed in", NOT_HERE, true, () => Response.json({ account_id: "acct-other" })],
+    ["the session ended, and the status says so", 401, false, ended],
+    ["the session ended, and the status can't be read", null, false, ended],
+    ["the session ended, and the site does sync", { available: true, state: "off" }, false, ended],
+    ["the plan can't be checked", { available: false, reason: "plan_unavailable", state: "off" }, false],
+    ["the account isn't on the list", { available: false, reason: "not_allowlisted", state: "off" }, false],
+    ["the status can't be read", null, false],
+  ]) {
+    const u = await fresh(), hash = await hashOf("acct-reasons");
+    await u.create("/kept.csv", { content: new Uint8Array(70_000).fill(65) });
+    await W.switchToIf(u, `${hash}:1:${u.device}`);
+    // (deleted for good while sync was on: kept for its upload)
+    await u.create("/gone.bin", { content: new Uint8Array(70_000).fill(66) });
+    await u.remove("/gone.bin");
+    await u.emptyTrash();
+    const pins = () => new Promise((ok, no) => { const r = u.ws.transaction("pins").objectStore("pins").count(); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }), pinned = await pins();
+    // (every record of the workspace that holds the deleted file's bytes, wherever it is kept)
+    const bytes = async () => {
+      const has = (v) => v instanceof Uint8Array ? v.length === 70_000 && v[0] === 66 : v instanceof ArrayBuffer ? has(new Uint8Array(v)) : !!v && typeof v === "object" && Object.values(v).some(has);
+      let n = 0;
+      for (const s of u.ws.objectStoreNames) n += (await all(u.ws, s)).filter(has).length;
+      return n;
+    }, held = await bytes();
+    let asked = 0;
+    const o = W.SyncOwner.of(u, { origin: location.origin, clock: fakeClock(), fetch: async (url) => {
+      const path = String(url).replace(/^https?:\/\/[^/]+/, "");
+      if (path === "/api/share/me") return me();
+      if (path !== "/api/sync/v1/status") return new Response("{}", { status: 403 });
+      asked++;
+      return status === 401 ? ended() : status ? Response.json(status) : new Response("busy", { status: 503 });
+    } });
+    const was = await W.readLife(u);
+    o.start();
+    await until(async () => asked > 0 && !o.reconciling, 5000);
+    // (asked beside the start's reconcile: turned off by an answer of its own, or left on)
+    if (off) await until(async () => (await W.readLife(u)).off, 5000);
+    await sleep(50);
+    while (o.reconciling) await o.reconciling;
+    const now = await W.readLife(u), v = o.view().s;
+    check(was.off === false && now.off === off && (now.epoch > was.epoch) === off && o.client === null, `reasons: sync was on here, and ${what}: ${off ? "turned off here" : "it stays on"}: ` + J({ was, now, asked, v }));
+    if (off) check(v.used === true && W.sidebarLine(v) === "Sync off: " + W.REASON_WORDS.not_on_this_site && !o.retry, "reasons: …the foot says why, and nothing is tried again: " + J(W.sidebarLine(v)));
+    if (off) check(pinned > 0 && held > 0 && await until(async () => (await pins()) === 0 && (await bytes()) === 0, 5000), "reasons: …a file deleted for good is no longer kept for its upload, nor its bytes: " + J([pinned, await pins(), held, await bytes()]));
+    else check((await pins()) === pinned && pinned > 0 && held > 0 && (await bytes()) === held, "reasons: …and what waits for its upload is kept: " + J([pinned, await pins(), held, await bytes()]));
+    check((await u.read("/kept.csv")).content.length === 70_000, "reasons: …this browser's files stay");
+    o.destroy();
+  }
 }
 
 async function s5Delete() {
@@ -10880,7 +10934,63 @@ async function largeRenamedTwice() {
   }
 }
 
+async function editInRemovedFolder() {
+  // (another device puts a folder in Trash while an edit of a file in it waits to go up here: the file stays at its place, its
+  // folder gone, until the edit is there.  What is done there meanwhile goes up too, and is what both devices have.  A name used there makes a new
+  // folder at once, which has a free name beside the one that comes back)
+  const WHAT = {
+    "saved again": async (w) => { await w.write("/b/c/e.txt", "one two three"); return "/b/c/e.txt"; },
+    "saved again, then the page opened again": async (w) => { await w.write("/b/c/e.txt", "one two three"); return "/b/c/e.txt"; },
+    "saved again and renamed": async (w) => { await w.write("/b/c/e.txt", "one two three"); await w.rename("/b/c/e.txt", "/b/c/e2.txt"); return "/b (2)/c/e2.txt"; },
+    "renamed and saved again": async (w) => { await w.rename("/b/c/e.txt", "/b/c/e2.txt"); await w.write("/b/c/e2.txt", "one two three"); return "/b (2)/c/e2.txt"; },
+    "a new file made beside it": async (w) => { await w.write("/b/c/e.txt", "one two three"); await w.create("/b/c/new.txt", { content: "new" }); return "/b/c/e.txt"; },
+  };
+  for (const [what, act] of Object.entries(WHAT)) for (const sealed of [false, true]) {
+    const t = `a folder removed elsewhere, its file ${what}${sealed ? ", sealed" : ""}`, id = await account(), f = sealed ? await sealedFixture(id) : null, pb = f && (await f.device()), wa = await fresh(), nm = names();
+    let wb = await fresh(nm);
+    if (f) await f.provider.chain(true);
+    const e2e = (keys) => (f ? { e2e: { keys, kit: f.kit } } : {});
+    const a = viewClient(wa, e2e(f?.provider));
+    let b = viewClient(wb, e2e(pb));
+    await ctl("set", { set: { serverNotices: true } });
+    try {
+      check(await until(async () => (await settled(wa, a)) && (await settled(wb, b))), `${t}: both synced`);
+      await wb.mkdir("/b");
+      await wb.mkdir("/b/c");
+      await wb.create("/b/c/e.txt", { content: "one" });
+      check(await until(async () => (await contentOf(wa, "/b/c/e.txt")) === "one" && (await settled(wb, b)), 15_000), `${t}: (there on both)`);
+      await ctl("set", { set: { fakeHttp: [{ method: "PUT", path: "/api/sync/v1/blob/", status: 503, body: { error: "busy", retry_after: 2500 }, times: 1 }] } });
+      await wb.write("/b/c/e.txt", "one two");
+      check(await until(async () => (await outbox(wb)) === 1, 10_000), `${t}: (the edit waits)`);
+      await wa.remove("/b");
+      check(await until(async () => !(await wb.stat("/b")), 10_000), `${t}: (its folder in Trash here)`);
+      check(!!(await wb.stat("/b/c/e.txt")), `${t}: (the file is where it was): ` + J((await wb.list("/", { recursive: true })).map((x) => x.path)));
+      const at = await act(wb);
+      const texts = (await all(wb.ws, "ops")).filter((o) => o.origin !== "server" && o.op === "write");
+      check(texts.length === 2 && texts.every((o) => W.isWire(o)), `${t}: both saves are changes to send: ` + J(texts.map((o) => [o.path, o.after ?? "no after"])));
+      if (what.endsWith("opened again")) {
+        await stop(b);
+        wb.close();
+        wb = await fresh(nm);
+        b = viewClient(wb, e2e(pb));
+      }
+      const names1 = async (w) => J((await w.list("/", { recursive: true })).map((x) => x.path).filter((p) => !p.startsWith("/Trash")).sort());
+      const same = async () => (await contentOf(wa, at)) === "one two three" && (await names1(wa)) === (await names1(wb));
+      check(await until(async () => (await outbox(wb)) === 0 && (await settled(wa, a)) && (await settled(wb, b)) && a.debug().cursor === b.debug().cursor && (await same()), 20_000), `${t}: synced: ` + J([a.status, b.status]));
+      const both = [await contentOf(wa, at), await contentOf(wb, at)];
+      check(J(both) === J(["one two three", "one two three"]), `${t}: the last text on both: ` + J(both));
+      if (what.startsWith("a new")) check((await contentOf(wa, "/b (2)/c/new.txt")) === "new" && (await contentOf(wb, "/b (2)/c/new.txt")) === "new", `${t}: and the new one`);
+      check((await names1(wa)) === (await names1(wb)), `${t}: the same names on both: ` + J([await names1(wa), await names1(wb)]));
+    } finally {
+      await ctl("set", { set: { serverNotices: false, fakeHttp: [] } });
+      await stop(a);
+      await stop(b);
+    }
+  }
+}
+
 const CASES = {
+  editInRemovedFolder,
   sealedNewer,
   t14Figures,
   largeRenamedTwice,

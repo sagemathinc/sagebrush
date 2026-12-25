@@ -408,8 +408,8 @@ def _adds_in_place():
     name = dis.opname[code[i]] if 0 <= i < len(code) - 1 else ""
     if name == "BINARY_OP":
         return dis._nb_ops[code[i + 1]][0] == "NB_INPLACE_ADD"
-    # (or a call of operator.iadd)
-    return name == "INPLACE_ADD" or name.startswith("CALL") and any(n in ("iadd", "__iadd__") for n in frame.f_code.co_names)
+    # (or a call of operator.iadd: Python 3.11 makes one that has run a few times at its PRECALL)
+    return name == "INPLACE_ADD" or name.startswith(("CALL", "PRECALL")) and any(n in ("iadd", "__iadd__") for n in frame.f_code.co_names)
 
 
 def _exact_in(base, x):

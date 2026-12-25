@@ -2,7 +2,7 @@
 # The fresh-VM end-to-end: RUNBOOK on a new Ubuntu 24.04 machine, adapted for the drill, timed phase by phase, then the
 # same-VM backup DRILL (SeaweedFS on loopback: not disaster recovery).  Run as a sudoer from ~/e2e, which holds:
 #   sagebrush-server-nN-linux-x64.tar.zst and .sha256   the download (CI's artifact, copied over by scp)
-#   browser             vm/browser.ts compiled (bun build --compile): the sign-ins, the second account, sync
+#   browser             vm/browser.ts compiled (bun build --compile): the sign-ins, the second account, a published file
 #   s3up, weed          vm/s3up.ts compiled, and SeaweedFS 4.53 (its sha256 checked below against the suites' pin)
 #   e2e.sh, lib.sh      this, and its phase bookkeeping and cleanup
 # A manual, release-time test for a throwaway VM, not a CI job.  No production, account or cloud-provider credential is
@@ -125,8 +125,8 @@ CADDY
 phase caddy p_caddy || exit 1
 
 fi
-# ---- 7-8 and sync: the browser half (the admin's sign-in and forced change, a second account from the web admin
-# page, a notebook and a data file synced between two devices of one account)
+# ---- 7-8: the browser half (the admin's sign-in and forced change, a second account from the web admin
+# page, that nothing syncs, a data file published by link)
 # (the harness's own requests outside the browser trust Caddy's CA the same way: never an error ignored)
 export CHROME=/snap/bin/chromium SB_PROFILE_ROOT=$E/profiles NODE_EXTRA_CA_CERTS=$S/caddy-root.crt
 mkdir -p "$SB_PROFILE_ROOT"

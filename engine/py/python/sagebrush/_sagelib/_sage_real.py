@@ -6530,6 +6530,76 @@ class RealIntervalField_:
         """
         return False
 
+    def has_coerce_map_from(self, S):
+        """Whether S coerces into this interval field, as Sage 10.10 decides it: an
+        interval field of at least this precision, ZZ, QQ, Python's int, AA and number
+        fields embedded in the reals; never a floating-point field (its elements are not
+        intervals), Python's float, complex or bool, or a ring in variables. What these
+        rules don't decide is refused (NotImplementedError), never guessed.
+
+        EXAMPLES::
+
+            sage: RIF.has_coerce_map_from(RealIntervalField(100)), RIF.has_coerce_map_from(RealIntervalField(30))
+            (True, False)
+            sage: RIF.has_coerce_map_from(QQ), RIF.has_coerce_map_from(RR), RIF.has_coerce_map_from(AA)
+            (True, False, True)
+
+        A number field is refused for now (Sage: True for QuadraticField(2) and for a real
+        field without an embedding, False for CyclotomicField(1) and (2))::
+
+            sage: try:  # sagebrush only
+            ....:     RIF.has_coerce_map_from(QuadraticField(2, 'a'))
+            ....: except NotImplementedError:
+            ....:     print("refused")
+            refused
+        """
+        sa = _sa()
+        if isinstance(S, RealIntervalField_):
+            return S._prec >= self._prec
+        if isinstance(S, type):
+            return S is int
+        if S is sa.ZZ or S is sa.QQ:
+            return True
+        t = type(S).__name__
+        if t == "_AlgebraicRealField":
+            return True
+        if t == "_AlgebraicField":
+            return False
+        if t == "NumberField_absolute":
+            # (Sage's rule for number fields into the interval fields isn't RR's: a real field
+            # without an embedding coerces, the cyclotomic fields of order 1 and 2 don't, and
+            # the elements need a certified enclosure this field's constructor doesn't give)
+            raise NotImplementedError("whether %s coerces into %s is not known in sagebrush yet" % (S, self))
+        r = str(S)
+        if r.startswith(("Real Field", "Real Double Field", "Complex Field", "Complex Double Field",
+                         "Complex Interval Field", "Symbolic Ring")):
+            return False
+        try:
+            if S.characteristic() != 0:
+                return False
+        except Exception:
+            pass
+        import _parents
+        if _parents._in_variables_(S):
+            return False
+        raise NotImplementedError("whether %s coerces into %s is not known in sagebrush yet" % (S, self))
+
+    def coerce(self, x):
+        """x in this interval field when its parent coerces in, else TypeError.
+
+        EXAMPLES::
+
+            sage: RIF.coerce(1/3)
+            0.3333333333333334?
+        """
+        import _parents
+        P = _parents.parent_of(x)
+        if P is self or self == P:
+            return x
+        if not self.has_coerce_map_from(P):
+            raise TypeError("no canonical coercion from %s to %s" % (P, self))
+        return self(x)
+
     def pi(self):
         """An interval containing pi.
 
@@ -6618,10 +6688,14 @@ class RealIntervalField_:
             # (an expression of numbers, pi and e with + - * /, integer
             # powers and square roots: evaluated in this field's interval
             # arithmetic, so as tight as its precision, CORR-AA4-1)
+            too_large = None
             try:
                 return self._tree(x, [0], 0)
             except (_NoTree, RecursionError):
                 pass
+            except MemoryError as e:
+                # (1/(1 + e^(10^9)): the enclosure in doubles may still answer)
+                too_large = e
             import _sage_expr
             r = self._ball_box(x)
             if r is not None:
@@ -6629,6 +6703,8 @@ class RealIntervalField_:
             r = _sage_expr._call("enclose", s)
             if len(r) == 2:
                 return self._mk(_F(float(r[0])), _F(float(r[1])))
+            if too_large is not None:
+                raise too_large
             raise NotImplementedError("no certified enclosure of %r" % (x,))
         q = _F(x)
         return self._mk(q, q)
@@ -6742,6 +6818,8 @@ class RealIntervalElement:
             ....: except MemoryError as e:
             ....:     print(str(e).splitlines()[1].split(" needs")[0])
             Enclosing an exponential
+            sage: RIF(-5 * 10^5).exp().lower(), RIF(-5 * 10^5).exp() < 10^-1000  # sagebrush only
+            (0.000000000000000, True)
             sage: _capacity.heap_figure = saved_hf; _capacity.heap_figure is saved_hf  # sagebrush only
             True
         """
@@ -6760,6 +6838,10 @@ class RealIntervalElement:
         p = self._F_._prec
         need = 3 * math.ceil(abs(q)) + p
         limit = heap_figure() // 4
+        if q < 0 and (need > limit or 14427 * math.ceil(-q) // 10000 + p > _EXACT_BITS):
+            # (e^q has too many digits for the memory, or for an end of an interval at all:
+            # it is between 0 and 2^q, or 2^(-2^16))
+            return _F(0) if rnd == "RNDD" else _F(1, 2 ** min(int(-q), 2 ** 16))
         if need > limit:
             raise memory_guard("Enclosing an exponential", need, limit, "one interval computation")
         # (e^q rounded once, down for the lower end and up for the upper one, as
