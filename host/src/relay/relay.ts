@@ -5,13 +5,15 @@
 // One small program, so anyone can run their own (self-hosting); main.ts runs it.
 //
 // The protocol (WebSocket, paths under /v1):
-//   /v1/host            a host's control socket. The relay sends {"t":"challenge","nonce","origin"}; the host answers
+//   /v1/host[?host=I]   a host's control socket. The relay sends {"t":"challenge","nonce","origin"}; the host answers
 //                       {"t":"register","pub","sig","token"}: its Ed25519 public key, its signature over
 //                       registerText(origin, nonce) (wire.ts; the origin is the one the host dialed, so a signature
 //                       made for another relay fails here), and its sign-in token for admission. The host's id is
 //                       idOf(pub). One live registration per id: a newer one (proved again) replaces the older,
 //                       which is closed with 4409. Then the relay sends {"t":"open","pipe"} for each client asking.
-//   /v1/accept?pipe=P   the host's side of one pipe: its first message {"t":"accept","id","sig"} signs
+//                       (?host=I, the id the host will prove, is what the hosted relay routes by: web/cloud/hostrelay;
+//                       here it's optional, and when given, a registration proving another id is refused, 4401.)
+//   /v1/accept?pipe=P[&host=I]  the host's side of one pipe (host=I as above: when given, it must be the id accepting): its first message {"t":"accept","id","sig"} signs
 //                       acceptText(origin, P). Then every message is forwarded to the client.
 //   /v1/connect?host=I  a client's side: its first message is {"t":"connect","token"}, its sign-in token. Only once
 //                       that's admitted does a pipe open (and the host hear of it); every later message is forwarded
@@ -57,8 +59,8 @@ export type RelayOptions = {
 type Reg = { ws: Sock; pub: Uint8Array; account: string };
 type Pipe = { pipe: string; id: string; account: string; client: Sock; host?: Sock; openedAt: number; last: number; up: number; down: number; held: (string | Uint8Array)[]; heldBytes: number; timer?: ReturnType<typeof setTimeout>; done?: boolean };
 type Data = { ip: string; timer?: ReturnType<typeof setTimeout> } & (
-  | { kind: "host"; nonce: string; state: "new" | "checking" | "registered" | "closed"; id?: string }
-  | { kind: "accept"; pipe: string; p?: Pipe }
+  | { kind: "host"; nonce: string; state: "new" | "checking" | "registered" | "closed"; id?: string; want?: string }
+  | { kind: "accept"; pipe: string; want?: string; p?: Pipe }
   | { kind: "connect"; id: string; state: "new" | "checking" | "open" | "closed"; pre: (string | Uint8Array)[]; preBytes: number; p?: Pipe });
 type Sock = ServerWebSocket<Data>;
 
@@ -123,6 +125,7 @@ export function startRelay(o: RelayOptions) {
     const pub = unb64u(r?.pub, 32);
     if (r?.t !== "register" || !pub || !verifySig(pub, registerText(origin, d.nonce), r.sig)) { d.state = "closed"; close(ws, 4401, "bad registration"); log("refused a registration: bad signature"); return; }
     const id = idOf(pub);
+    if (d.want && d.want !== id) { d.state = "closed"; close(ws, 4401, "bad registration"); log("refused a registration: not the id it named"); return; }
     let who: { account: string } | null = null;
     try { who = await o.admit({ role: "host", token: typeof r.token === "string" ? r.token.slice(0, 4096) : undefined, id, ip: d.ip }); } catch { who = null; }
     if (d.state !== "checking") return; // (the socket closed while admission was asked)
@@ -140,7 +143,7 @@ export function startRelay(o: RelayOptions) {
     const r = json(m);
     const p = pipes.get(d.pipe);
     const h = typeof r?.id === "string" ? hosts.get(r.id) : undefined;
-    if (r?.t !== "accept" || !p || p.host || !h || p.id !== r.id || !verifySig(h.pub, acceptText(origin, d.pipe), r.sig)) { close(ws, 4401, "bad accept"); return; }
+    if (r?.t !== "accept" || !p || p.host || !h || p.id !== r.id || (d.want !== undefined && d.want !== r.id) || !verifySig(h.pub, acceptText(origin, d.pipe), r.sig)) { close(ws, 4401, "bad accept"); return; }
     clearTimeout(d.timer); clearTimeout(p.timer);
     d.p = p; p.host = ws; p.last = Date.now();
     for (const x of p.held) forward(p, ws, x, true);
@@ -179,8 +182,10 @@ export function startRelay(o: RelayOptions) {
       if (url.pathname === "/" && req.method === "GET") return new Response("sb-relay\n");
       const ip = (o.ipHeader ? req.headers.get(o.ipHeader)?.split(",")[0].trim() : srv.requestIP(req)?.address) || "?";
       let data: Data | null = null;
-      if (url.pathname === "/v1/host") data = { kind: "host", ip, nonce: randomBytes(24).toString("base64url"), state: "new" };
-      else if (url.pathname === "/v1/accept" && PIPE_RE.test(url.searchParams.get("pipe") ?? "")) data = { kind: "accept", ip, pipe: url.searchParams.get("pipe")! };
+      const want = url.searchParams.get("host");
+      if (want !== null && !ID_RE.test(want)) return new Response("not found", { status: 404 });
+      if (url.pathname === "/v1/host") data = { kind: "host", ip, nonce: randomBytes(24).toString("base64url"), state: "new", ...(want ? { want } : {}) };
+      else if (url.pathname === "/v1/accept" && PIPE_RE.test(url.searchParams.get("pipe") ?? "")) data = { kind: "accept", ip, pipe: url.searchParams.get("pipe")!, ...(want ? { want } : {}) };
       else if (url.pathname === "/v1/connect" && ID_RE.test(url.searchParams.get("host") ?? "")) data = { kind: "connect", ip, id: url.searchParams.get("host")!, state: "new", pre: [], preBytes: 0 };
       if (!data) return new Response("not found", { status: 404 });
       if (conns >= L.conns || (connsOf.get(ip) ?? 0) >= L.connsPerIp) return new Response("too many connections", { status: 429 });

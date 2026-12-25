@@ -145,6 +145,6 @@ try {
   try { server?.kill("SIGKILL"); } catch {}
   try { if (runner && runner.exitCode === null) runner.kill("SIGKILL"); } catch {}
   await sleep(200);
-  try { rmSync(profile, { recursive: true, force: true }); } catch {}
+  try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch {}
 }
 console.log(process.exitCode ? "FAILED" : "all passed");

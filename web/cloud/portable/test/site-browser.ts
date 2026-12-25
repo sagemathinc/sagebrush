@@ -7,6 +7,7 @@
 //   CHROME=chromium bun web/cloud/portable/test/site-browser.ts <run dir>   (after web/build.ts)
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startSyncServer } from "../sync-server";
@@ -43,11 +44,12 @@ const s = await startSyncServer({
   port, dataDir: join(dir, "data"), stateDir: join(dir, "state"), bucket: new PortableDiskBucket(join(dir, "bucket")),
   auth: { mode: "builtin", origin },
   site: {
-    origin, filesOrigin, assets: new PortableAssets(join(dir, "assets"), await buildAssetManifest(join(dir, "assets"))), engines: new PortableDiskBucket(join(dir, "engines")), filesPort: fport, dailyHourUtc: 24,
+    origin, filesOrigin, assets: new PortableAssets(join(dir, "assets"), await buildAssetManifest(join(dir, "assets"))), engines: new PortableDiskBucket(join(dir, "engines")), filesPort: fport, dailyHourUtc: 24, downloadsPerAddress: 1,
     onFilesArrival: (r) => arrived.push({ host: r.headers.get("host") ?? "", cookie: r.headers.get("cookie"), path: new URL(r.url).pathname }),
     onFilesRequest: (r) => toWorker.push({ cookie: r.headers.get("cookie") }),
   },
-  vars: { SESSION_KEY: "site-browser", SYNC_URL_KEY: "u", DEFAULT_LIMITS: JSON.stringify({ storage_bytes: 5 * 2 ** 30, max_file_bytes: 50 * 2 ** 20 }) },
+  vars: { SESSION_KEY: "site-browser", SYNC_URL_KEY: "u", SYNC_ADMIT: "all", DEFAULT_LIMITS: JSON.stringify({ storage_bytes: 5 * 2 ** 30, max_file_bytes: 50 * 2 ** 20 }),
+    SYNC_PLAN: JSON.stringify({ storage_bytes: 5 * 2 ** 30, max_file_bytes: 50 * 2 ** 20, sync: { enabled: true, version_bytes: 1 << 20, read_bytes_per_day: 1 << 30 } }) },
 });
 const ADMIN = "admin@example.org", PW = "a long enough password!!";
 const otp = makeOtp();
@@ -126,6 +128,31 @@ try {
   const atFiles = arrived.filter((a) => a.host === `files.localhost:${fport}`);
   ok(atFiles.length >= 2 && atFiles.every((a) => a.cookie === null), `the browser sends no Cookie to files.localhost, by fetch or navigation (${atFiles.length} requests, cookies ${JSON.stringify(atFiles.map((a) => a.cookie))})`);
   ok(toWorker.length >= 2 && toWorker.every((w) => w.cookie === null), "…and the files Worker sees none");
+
+  // ---- a download refused because its address has all of its own under way (one, here): the site's page reads the answer
+  // and when to ask again, and the same link serves the file then
+  // (DevTools would send the upload back over its own socket, too long a message for it)
+  await send("Network.disable");
+  await go(`${origin}/`);
+  const link = String(await ev(`(async () => {
+    await fetch("/api/sync/v1/enable", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+    const b = new Uint8Array(20_000_000).fill(7), sha = [...new Uint8Array(await crypto.subtle.digest("SHA-256", b))].map((x) => x.toString(16).padStart(2, "0")).join("");
+    const p = await fetch("/api/sync/v1/blob/" + sha, { method: "PUT", headers: { "content-type": "application/octet-stream", "x-sb-ct-sha256": sha }, body: b });
+    window.sha = sha;
+    const r = await fetch("/api/sync/v1/blob/" + sha);
+    await r.arrayBuffer();
+    return p.status + " " + r.status + " " + r.url;
+  })()`));
+  const at = new URL(link.split(" ")[2] ?? "http://none.invalid");
+  const held = connect(fport, "127.0.0.1", () => held.write(`GET ${at.pathname}${at.search} HTTP/1.1\r\nhost: files.localhost:${fport}\r\n\r\n`));
+  held.on("error", () => {});
+  await new Promise((r) => held.once("data", r));
+  held.pause();
+  const refused = String(await ev(`fetch("/api/sync/v1/blob/" + sha).then((r) => { window.kept = r.url; return [r.status, r.redirected, r.headers.get("retry-after")].join(); }, (e) => String(e))`));
+  held.destroy();
+  await Bun.sleep(300);
+  const then = String(await ev(`fetch(window.kept ?? "none", { credentials: "omit" }).then((r) => r.arrayBuffer().then((b) => r.status + "," + b.byteLength), (e) => String(e))`));
+  ok(link.startsWith("201 200 ") && refused === "503,true,5" && then === "200,20000000", `a download past the address's number: the page reads the refusal, and its link serves the file afterwards (${link.slice(0, 8)}; ${refused}; ${then})`);
 
   // ---- why hostnames: the site's hostname on the files port carries the cookie, and is refused before the Worker
   arrived.length = 0;

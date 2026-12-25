@@ -57,10 +57,17 @@ Object.assign(R, {
       if ((this.nameTaint ?? 0) === t0) memo.set(key, m);
       else { let at = memoAt.get(key); if (!at) memoAt.set(key, (at = new Map())); at.set(left, m); }
     }
-    // (in HTML: the title as made, its markup kept; one with references in it, as its text, escaped once)
+    // (in HTML: the title as made, its markup and formulas kept, the references in it as the title shows them (a \nameref
+    //  as text), its own links dropped, as the whole copy is one; worked out once)
     //  (and a title cut at NAME_MAX, references in it or not, as the text it was cut to: what is shown is what was said,
     //  the correctness review's #682 r3 note)
-    return m === null ? null : plain ? m : /\u0001R/.test(L.name) || m.length > NAME_MAX ? esc(m) : L.name;
+    if (m === null || plain) return m;
+    if (m.length > NAME_MAX) return esc(m);
+    const html = (this.nameHtml ??= new Map()), bare = (h) => h.replace(/<a\b[^>]*>|<\/a>/g, "");
+    if (!html.has(key)) html.set(key, bare(L.name).replace(/\u0001R(\d+)\u0002/g, (_, i) => {
+      const q = this.refs[+i]; return !q ? "" : q.cmd === "nameref" ? esc(this.nameText(q.key, true, new Set([key])) ?? "??") : bare(this.resolveRef(q, false));
+    }));
+    return html.get(key);
   },
   // (each kind of cut said once, as a problem)
   nameSaid(why) { (this.nameWhy ??= new Set()).has(why) || (this.nameWhy.add(why), this.problem("expansion", "\\nameref: " + why)); },

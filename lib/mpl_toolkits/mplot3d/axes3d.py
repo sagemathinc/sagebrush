@@ -62,6 +62,11 @@ _NOT_3D = ("bar", "barh", "bar3d", "hist", "hist2d", "fill", "fill_between", "fi
            "set_axisbelow")
 
 
+def _view_keys(a):
+    """a 2-D Axes' view of its a axis, among its options (pyplot's Axes)"""
+    return ["_" + a + k for k in ("view", "auto", "stale")]
+
+
 class _NotIn3D:
     def __init__(self, name):
         self._name = name
@@ -132,9 +137,9 @@ class Axes3D(Axes):
         self._labels3 = {a: "" for a in _AXES}
         # (no z margin, as Matplotlib's clear sets it in perspective; a scatter makes it 0.05)
         self._margin["z"] = 0.0
-        # (a label's pad in points, and its color: None, the theme's)
+        # (a label's pad in points, and its Text once it is set)
         self._labelpad = {a: float(rcParams.get("axes.labelpad", 4.0)) for a in _AXES}
-        self._labelcolor = {a: None for a in _AXES}
+        self._labeltexts3 = {}
         self._labelweight = {a: rcParams["axes.labelweight"] for a in _AXES}
         # (the tick labels' weights set, by axis and major (True) or minor)
         self._tickweight3 = {}
@@ -171,9 +176,7 @@ class Axes3D(Axes):
                 for a in _AXES if len(self._shared3[a]) > 1 and self.__dict__.get("_lead3", {}).get(a) is not None}
         # (and a 2-D Axes sharing this follower's axis keeps its view: Matplotlib's cla of a follower shares again
         # with its leader, emit=False)
-        kept2 = {a: [(ax, {k: ax._opts[k] for k in list(ax._opts) if k in (a + "min", a + "max", a + "invert")
-                           or k.startswith("_" + a + "view") or k in ("_" + a + "fixed", "_" + a + "auto_kept",
-                                                                      "_" + a + "off")})
+        kept2 = {a: [(ax, {k: ax._opts.get(k) for k in _view_keys(a)})
                      for ax in {id(g): g for ax3 in self._shared3[a] for g in ax3._group(a)}.values()
                      if ax is not self and not isinstance(ax, Axes3D)]
                  for a in ("x", "y") if self.__dict__.get("_lead3", {}).get(a) is not None}
@@ -181,11 +184,11 @@ class Axes3D(Axes):
         self._init3d()
         for a, axes in kept2.items():
             for ax, opts in axes:
-                for k in [k for k in list(ax._opts) if k in (a + "min", a + "max", a + "invert")
-                          or k.startswith("_" + a + "view") or k in ("_" + a + "fixed", "_" + a + "auto_kept",
-                                                                     "_" + a + "off")]:
-                    ax._opts.pop(k, None)
-                ax._opts.update(opts)
+                for k, v in opts.items():
+                    if v is None:
+                        ax._opts.pop(k, None)
+                    else:
+                        ax._opts[k] = v
         for a, others in kept.items():
             for ax, lim, auto in others:
                 ax._lim[a] = lim
@@ -382,6 +385,14 @@ class Axes3D(Axes):
         if Z is not None:
             self._datalim_update("z", _flat(Z), not had_data)
         self.autoscale_view()
+
+    def _unstale(self):
+        # (a 3-D Axes' limits are made at once: nothing asked for waits for a read or a draw; what a 2-D Axes sharing
+        # x or y was asked for, it makes when it is read)
+        for a in ("x", "y"):
+            for g in self._group(a):
+                if isinstance(g, Axes3D):
+                    g._opts["_" + a + "stale"] = False
 
     def autoscale_view(self, tight=None, scalex=True, scaley=True, scalez=True):
         for a, on in (("x", scalex), ("y", scaley), ("z", scalez)):
@@ -585,18 +596,33 @@ class Axes3D(Axes):
         return _mpl_labels(locs, lo, hi)
 
     def _set_label3(self, a, label, labelpad, kw, fontdict=None):
-        # (None clears it, as Matplotlib's; labelpad in points; color= the label's color)
+        # (None clears it, as Matplotlib's; labelpad in points; the label's Text back, its properties those given)
+        from matplotlib.text import Text as Text_, _font_size, _set_props, _weight_arg
+        from matplotlib.pyplot import _OWN_TEXT, _label_loc, _text_size_arg
+        sized, size = _text_size_arg(fontdict, kw)
+        # (x and y take loc, as Axes.set_xlabel and set_ylabel do; z has none)
+        place = None if a == "z" else _label_loc(a, kw)
         self._labels3[a] = "" if label is None else str(label)
         if labelpad is not None:
             self._labelpad[a] = float(labelpad)
-        c = kw.get("color", kw.get("c"))
-        if c is not None:
-            from _graphics import to_color
-            self._labelcolor[a] = to_color(c)
-        from matplotlib.text import _weight_arg
+        t = self._labeltexts3.get(a)
+        if t is None:
+            names = self._labels3
+            t = self._labeltexts3[a] = Text_._bound(lambda: names[a], lambda s: names.__setitem__(a, s), own=_OWN_TEXT)
+            t._size, t._ha, t._va = _font_size(rcParams["axes.labelsize"]), "center", "top"
+            t._x, t._y, t._weight, t._color = 0.5, 0.5 if a == "y" else 0, self._labelweight[a], rcParams["axes.labelcolor"]
+        if sized:
+            t._size = _font_size(size)
         given, weight = _weight_arg(fontdict, kw)
         if given:
-            self._labelweight[a] = weight
+            self._labelweight[a] = t._weight = weight
+        for d in (fontdict, {k: v for k, v in kw.items() if a == "z" or k != "loc"}):
+            if isinstance(d, dict):
+                _set_props(t, d, "'Text' object has no property %r")
+        if place is not None:
+            setattr(t, "_" + a, place[0])
+            t._ha = place[1]
+        return t
 
     def _visible_ticks(self, a):
         """the ticks drawn on axis a, (location, label, major): the major ticks and the minor ones set (unlabeled
@@ -623,13 +649,13 @@ class Axes3D(Axes):
         return self._ticklabels3("z", minor)
 
     def set_xlabel(self, xlabel, fontdict=None, labelpad=None, **kw):
-        self._set_label3("x", xlabel, labelpad, kw, fontdict)
+        return self._set_label3("x", xlabel, labelpad, kw, fontdict)
 
     def set_ylabel(self, ylabel, fontdict=None, labelpad=None, **kw):
-        self._set_label3("y", ylabel, labelpad, kw, fontdict)
+        return self._set_label3("y", ylabel, labelpad, kw, fontdict)
 
     def set_zlabel(self, zlabel, fontdict=None, labelpad=None, **kw):
-        self._set_label3("z", zlabel, labelpad, kw, fontdict)
+        return self._set_label3("z", zlabel, labelpad, kw, fontdict)
 
     def get_xlabel(self):
         return self._labels3["x"]
@@ -903,6 +929,9 @@ class Axes3D(Axes):
             return self._place()
         return self._square
 
+    def _active_position(self):
+        return self.get_position()
+
     def _square_box(self):
         from matplotlib._axes_geometry import _anchored, _shrunk_to_aspect
         pb = self._place()
@@ -917,9 +946,9 @@ class Axes3D(Axes):
         super()._apply_aspect()
         self._square = self._square_box()
 
-    def _panel(self):
+    def _panel(self, read=True, ticks=("x", "y")):
         self._square = sq = self._square_box()
-        p = super()._panel()
+        p = super()._panel(read=read, ticks=ticks)
         o = p.options
         for k in ("xlabel", "ylabel", "aspect_ratio", "fit_aspect", "grid", "xticks", "yticks", "xticklabels",
                   "yticklabels", "xminor", "yminor", "xscale", "yscale", "xinvert", "yinvert", "xsticky", "ysticky"):
@@ -974,7 +1003,7 @@ class Axes3D(Axes):
         if self._grid3:
             gc = st.get("grid_color")
             gcol, gop = (gc, float(st.get("grid_alpha", 1.0))) if gc else _gray_css(tuple(float(v) for v in to_rgba(rcParams["grid.color"])))
-            gw = float(st.get("grid_width", rcParams.get("grid.linewidth", 0.8))) * PT
+            gw = float(st["grid_width"]) if "grid_width" in st else float(rcParams.get("grid.linewidth", 0.8)) * PT
             ds = []
             for i, a in enumerate(_AXES):
                 for v, _, _ in ticks[a]:
@@ -1047,8 +1076,8 @@ class Axes3D(Axes):
                     tw = float(rcParams.get("%stick.%s.width" % (rc, "major" if major else "minor"), 0.8 if major else 0.6)) * PT
                     out.append('<path d="%s" fill="none" %s/>' % ("".join(tds[major]), stroke(tcol, 1.0, tw)))
         for i, a in enumerate(_AXES):
-            label = self._labels3[a]
-            if not label:
+            label, lt = self._labels3[a], self._labeltexts3.get(a)
+            if not label or lt is not None and not (lt._visible and (lt._alpha != 0 or lt._bbox is not None)):
                 continue
             p0, p1 = _proj.axis_line(i, minmax, maxmin)
             q0, q1 = _proj.project(M, *p0), _proj.project(M, *p1)
@@ -1057,9 +1086,15 @@ class Axes3D(Axes):
             lp = _proj.project(M, *_proj.move_from_center(mid, centers, labeldeltas, [k != i for k in range(3)]))
             # (turned along its axis when longer than 4 characters, as Matplotlib's get_rotate_label)
             angle = _proj.norm_text_angle(math.degrees(math.atan2(q1[1] - q0[1], q1[0] - q0[0]))) if len(label) > 4 else 0
-            texts.append(Text(label, lp[0], lp[1], fontsize=ls, horizontal_alignment="center",
-                              vertical_alignment="center", rotation=angle,
-                              color=self._labelcolor[a] or st.get("label_color"), weight=_weight_opt(self._labelweight[a])))
+            own = {} if lt is None else {"fontsize": lt._size * PT, "rotation": angle if len(label) > 4 else lt._rotation,
+                                         "alpha": lt._alpha, "slant": lt._slant}
+            if lt is not None and lt._bbox is not None:
+                from matplotlib._annotations import text_box
+                own["box"] = text_box(lt._bbox, lt._size)
+            texts.append(Text(label, lp[0], lp[1], **{**dict(
+                fontsize=ls, horizontal_alignment="center", vertical_alignment="center", rotation=angle,
+                color=lt._drawn_color() if lt is not None and not lt._page_color else st.get("label_color"),
+                weight=_weight_opt(self._labelweight[a] if lt is None else lt._weight)), **own}))
         # (set_axis_off: none of these drawn, as Matplotlib's)
         if not self._axis3don:
             out, texts = [], []

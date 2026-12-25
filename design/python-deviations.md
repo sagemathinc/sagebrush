@@ -172,15 +172,28 @@ with `NotImplementedError` rather than read from its str value, which would be a
 whose `__getitem__` merely forwards to `str.__getitem__` is refused too, as Sagebrush can't tell the two apart.  The
 class's own `__getitem__` is found along its MRO, as type lookup finds it (a metaclass's attribute access and a
 descriptor's `__get__` unused).  A template without a backslash is a literal, as in CPython, and `str(template)` reads
-the value.
+the value.  `Match.expand` reads every template that way in CPython, with a backslash or without, so there any template of
+such a class is refused.
 
 | Input, with `class T(str): def __getitem__(self, i): ...` | CPython | Sagebrush |
 |---|---|---|
 | `re.sub('a', T(r'\g<0>'), 'a')` | what `T.__getitem__` returns, item by item (or a cached template's result) | `NotImplementedError` |
 | `re.sub('a', T('lit'), 'a')` | `'lit'` | the same |
+| `re.match('a', 'a').expand(T('lit'))` | what `T.__getitem__` returns, item by item | `NotImplementedError` |
 
 Ruling: December 11, 2026 (refuse with a clear error and a documented difference, never a silent one; audit B2037).
 Pinned by `test/python-deviations.test.ts`.
+
+## `match` finds nothing when `endpos` is before `pos`
+
+The documentation of `Pattern.search` says of `endpos`: "If *endpos* is less than *pos*, no match will be found". CPython
+3.14.10 keeps to that in `search`, `fullmatch`, `findall` and `finditer`, and in `match` for most patterns, but its
+`match` of an empty pattern skips the check. Sagebrush finds nothing in any of them.
+
+| Input | CPython 3.14.10 | Sagebrush |
+|---|---|---|
+| `re.compile("").match("abc", 3, 1)` | `<re.Match object; span=(3, 3), match=''>` | `None` |
+| `re.compile("").search("abc", 3, 1)` | `None` | `None` |
 
 ## A memoryview never pins a bytearray's size
 
@@ -203,20 +216,94 @@ or written.
 
 Ruling: December 11, 2026 (audit B1532 P1 #6).  Pinned by `test/python-deviations.test.ts`.
 
+A method that holds a buffer only while it runs (`replace`, `join`, `translate`, `maketrans`, `find`, `re.sub`, a
+memoryview's slice assignment) does count it, as CPython does: a re-size from a callback meanwhile is a `BufferError`.
+
+## `bytes.partition` gives back the separator itself, a Python class's too
+
+Python's documentation: "Split the sequence at the first occurrence of *sep*, and return a 3-tuple containing the part
+before the separator, the separator itself or its bytearray copy, and the part after the separator."  For a separator
+whose class has its own `__buffer__` in Python, CPython 3.14 gives an internal `_buffer_wrapper` object, which has no
+use of its own; Sagebrush gives the separator.  `rpartition` likewise.
+
+| Input | CPython 3.14.10 | Sagebrush |
+|---|---|---|
+| `b'xaby'.partition(s)[1]`, `s` an object whose `__buffer__` gives `memoryview(b'ab')` | `<_buffer_wrapper object at 0x...>` | `s` |
+
+## A NumPy array never pins its buffer's size
+
+NumPy's arrays over a bytearray or an `array.array` (`np.frombuffer(b)`, `np.asarray(b)`) hold a memoryview of it, so
+CPython refuses to re-size the buffer until the last of them is freed.  Counting them here would lock the buffer after
+`np.frombuffer(b, 'u1').sum()` until JavaScript happened to collect the temporary array, if ever, so a program that
+appends to its buffer between two such calls would fail.  They follow the memoryview rule above instead: a re-size is
+accepted, the array then reads and writes the buffer's current contents, and once the buffer is too short for the
+array, every use of its data raises `BufferError`, so nothing past the end is read or written.  (An array NumPy makes
+with `np.ndarray(shape, dtype, b)` pins nothing in NumPy either.)  The difference shows only in a program that re-sizes
+a buffer while an array of it is still in use: NumPy stops it at the re-size, Sagebrush at the array's next use, or, if
+the array still fits, not at all.
+
+| Input | NumPy | Sagebrush |
+|---|---|---|
+| `b = bytearray(2); np.frombuffer(b, 'u1').sum(); b.append(1)` | accepted | accepted |
+| `b = bytearray(2); a = np.frombuffer(b, 'u1'); b.append(1)` | `BufferError` | accepted, `a` still the first two bytes |
+| `b = bytearray(2); a = np.frombuffer(b, 'u1'); del b[1:]; a.sum()` | `BufferError` at the `del` | `BufferError` at `a.sum()` |
+| `c = array.array('i', [1, 2]); a = np.asarray(c); c.pop(0); a[0]` | `BufferError` at the `pop` | `BufferError` at `a[0]` |
+
+This applies the memoryview ruling above to arrays.  Pinned by `test/python-deviations.test.ts`.
+
+## NumPy: an assignment between overlapping arrays reads its source first
+
+`a[...] = b` where `a` and `b` share memory gives what it would give if they did not.  NumPy 2.5.1 copies an overlapping
+source too, except for two 1-D arrays whose strides have the same sign: there it assigns in place, in one direction,
+which is right only for equal item sizes and strides.  For others it reads bytes it has already overwritten.
+
+| Input | NumPy 2.5.1 | Sagebrush |
+|---|---|---|
+| `b = bytearray([5, 6, 7, 8] + [0] * 12); np.ndarray(4, '<i4', b)[:] = np.ndarray(4, 'u1', b); b.hex()` | `05000000000000000000000000000000` | `05000000060000000700000008000000` |
+| the same with the source copied first | `05000000060000000700000008000000` | `05000000060000000700000008000000` |
+
+Pinned by `test/python-deviations.test.ts`.
+
+## NumPy: a sort by swapped parts, and a write outside an empty array
+
+`np.lexsort` of byte-swapped complex keys (`>c8`, `>c16`) swaps each number's bytes as one unit in NumPy 2.5.1, which
+also exchanges its real and imaginary parts, so the keys are ordered by their imaginary parts first.  NumPy's own
+`argsort` of the same array, and its `lexsort` of the same numbers in native order, order them by the real parts first.
+Sagebrush gives that order for both.
+
+`a.flat[True] = x` stores at the iterator's cursor.  For an array with no elements NumPy stores anyway, outside the
+array.  Sagebrush converts `x` first, with NumPy's error if it cannot be converted, then raises `IndexError`.
+
+| Input | NumPy 2.5.1 | Sagebrush |
+|---|---|---|
+| `np.lexsort((np.array([0, 2j, 2, 1+1j], '>c8'),))` | `[0, 2, 3, 1]` | `[0, 1, 3, 2]` |
+| `np.lexsort((np.array([0, 2j, 2, 1+1j], '<c8'),))` | `[0, 1, 3, 2]` | `[0, 1, 3, 2]` |
+| `np.argsort(np.array([0, 2j, 2, 1+1j], '>c8'))` | `[0, 1, 3, 2]` | `[0, 1, 3, 2]` |
+| `a = np.zeros(0); a.flat[True] = 1` | accepted | `IndexError` |
+
+Pinned by `test/python-deviations.test.ts`.
+
 ## A file not yet closed shows what it holds before its file is opened for reading
 
 CPython's reference counting closes a file object as soon as its last reference goes, so
 `json.dump(x, open(p, "w"))` followed by `json.load(open(p))` reads back what was written. Sagebrush has no reference
 counts, so it cannot tell a dropped file from one still held.
 
-Before a file is opened for reading (`"r"` or `"rb"`, without `+`), each unclosed writer that would write it (not an
-appender) writes what it holds there, as its `flush()` would, and stays unwritten. Its own `flush()` or `close()`, or
-the end of the cell or program, writes it again as before, so the files a program leaves are master's. Only what a read
-sees changes. Only a writer of the very file being opened shows, the file it opened (by device and inode), so a
-file removed, renamed or replaced since then is not written by a read, nor is another file now at the writer's name;
-only if the file has not been opened for writing (`"w"`, by `open()` or an `open(F, "w").write(S)` statement) since,
-which CPython's dropped writer would have been written before and truncated by; and only while the file holds what that
-writer last left there, so a file another writer or statement has written since keeps that newer data for the read.
+Before a file is opened to read, update or append (any mode but `"w"` and `"x"`), each unclosed writer that would write
+it writes what it holds there. Only a writer of the very file being opened shows: the file it opened, by device and inode, wherever
+`os.rename` has moved it, so a file removed or replaced since is not written, nor is another file now at the
+writer's name. It shows only what the file's truncations since then left of it (nothing, after an open for writing by
+`open()` or an `open(F, "w").write(S)` statement), which CPython's dropped writer would have been written before and
+truncated by; and, for one that doesn't append, only while the file holds what that writer last left there, so a file
+another writer or statement has written since keeps that newer data.
+
+At the end of the cell or program, a writer that has shown is not written again over what was written since, nor are the
+bytes a later truncation cut from a file: `json.dump(a, open(p, "w"))`, then `json.dump(b, open(p, "w"))`, leaves
+`b` alone, however much longer `a` is (#14351). An unclosed appender's bytes are always written then, before a
+newer writer's: `f = open(p, "a"); f.write("older")`, then `f = open(p, "w"); f.write("new")`, leaves `newer`, as in
+CPython, which closes the first `f` only after the truncation. With `del f` between the two CPython leaves `new`;
+Sagebrush, which cannot see the `del`, still leaves `newer`. A writer still held
+writes all it holds at its own `flush()` or `close()`, as CPython's does.
 
 For a dropped file this is CPython's result. A file still held shows too, where CPython's buffer would hold a small
 write back:
@@ -226,31 +313,13 @@ write back:
 | `json.dump({"a": 1}, open(p, "w")); json.load(open(p))` | `{'a': 1}` | the same |
 | `f = open(p, "w"); f.write("x"); del f; open(p).read()` | `'x'` | the same |
 | `h = open(p, "w"); h.write("x"); open(p).read()` (h still held) | `''` | `'x'` |
+| `h = open(p, "a"); h.write("x"); open(p).read()` (h still held) | `''` | `'x'` |
+| `h = open(p, "a"); h.write("A"); open(p, "a").write("B"); h.close()` (h held until then) | `'BA'` | `'AB'` |
 
 Ruling: December 12, 2026 (#13676, accepted: CPython's result for a held writer depends on its buffer size, and
-showing the written bytes cannot lose data). On December 13, after review rounds on #13680, the change was narrowed to
-this. A model of a writer's lifetime (writing early before a write, following renames, CPython's buffer timeline) kept
-producing data loss without a refcount-timed close; that is the lifetime design, #14002, with #14006 and #13865. A
-differential fuzzer over CPython, this change and master (test/file-fuzz.test.ts) pins that the files a program leaves
-are master's. Pinned by `test/file-dropped.test.ts` and the divergence test in `test/file-once.test.ts` (row 8).
-
-## Text-file positions are characters
-
-CPython's text files give `tell()` an opaque cookie, which is the byte offset for a stateless encoding. Sagebrush's
-`tell()`, `seek()` and `truncate(size)` count positions in the text's characters, after newline translation.
-
-These are the same for ASCII text without `"\r\n"`. In other text they differ: `'café'` is at 4 here and at 5 in
-CPython, and a `"\r\n"` read as `"\n"` is one position here and two in CPython. A position `tell()` gave is still the
-same place when it is passed back to `seek()` or `truncate()`, so saving a position and returning to it cuts nothing
-written before it.
-
-`truncate(size)` with a size counted in bytes cuts at that many characters instead. So rolling an append back to
-`os.path.getsize` keeps the size's count of characters: after `'café\n'`, `truncate(6)` keeps `'café\ne'` here, where
-CPython keeps `'café\n'`. A size from `tell()` or `seek()` is in the same units, before or after a reopen. A size past the text's end is the file's length in bytes, as CPython's, with zero bytes only past the file's bytes, so `truncate(len(s.encode()))` after a rewrite of `s` adds nothing.
-
-This was so on master already. `test/file_dropped_cases.py` pins the round trip in four encodings, and a position from
-`seek(0, 2)` or one saved before a reopen; `test/file-dropped.test.ts` pins the byte-counted results above. Making
-positions CPython's byte cookies, `tell()`, `seek()` and `truncate()` together, is its own change (#15565).
+showing the written bytes cannot lose data). A writer dropped only after a later open (`f = open(p, "w")` over an
+unclosed `f`) can still differ; the lifetime design is #14002, with #14006 and #13865. A differential fuzzer
+(test/file-fuzz.test.ts) pins the files random programs leave against CPython's. Pinned by `test/file-dropped.test.ts` and the divergence test in `test/file-once.test.ts` (rows 8 to 10).
 
 ## Drawing an infinite hist bar adds no "invalid value encountered in dot" warning
 
@@ -270,6 +339,37 @@ are Matplotlib's exactly.
 Ruling: December 14, 2026 (review of #7017, issue #4025): the bar rows stay bars and pin Sagebrush's output, with
 Matplotlib's quoted beside them, rather than being redrawn as steps.  Pinned by `test/python-deviations.test.ts`, and
 row by row in `test/pyplot-hist-numpy-rules.test.ts` (listed in `test/pyplot-hist-numpy-rules.deviations.md`).
+
+## The LU factors of an integer matrix in Fortran order multiply back to it
+
+SciPy 1.18.1's `scipy.linalg.lu` gives factors of an integer matrix in Fortran order whose product P L U is not the
+matrix.  Sagebrush's are the factors of the matrix, the same as for its C-ordered copy.
+
+| Input | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| `p, l, u = lu(np.asfortranarray([[20, 3], [7, 25]])); p @ l @ u` | `[[20, 3], [63, 32.95]]` | `[[20, 3], [7, 25]]`, to rounding |
+
+Under the standing rule of December 22, 2026 (give the provably right answer where the reference is wrong), without a
+ruling on this item.  The product is the check.  Pinned by `test/python-deviations.test.ts`.
+
+## NumPy functions that give a wrong value for a numpy.matrix
+
+Some NumPy 2.5.1 functions flatten a matrix with `ravel`, which leaves a matrix of one row, and then compute with it as
+if it had one dimension.  Sagebrush gives the value the function has for the same ndarray.  `m = np.matrix([[1, 2], [3, 4]])`:
+
+| Input | NumPy 2.5.1 | Sagebrush |
+|---|---|---|
+| `np.median(m)` | `matrix([[1., 2., 3., 4.]])` | `2.5` |
+| `np.nanmedian(m)`, `np.percentile(m, 50)`, `np.quantile(m, 0.5)` | `matrix([[1., 2., 3., 4.]])` | `2.5` |
+| `np.linalg.vector_norm(m)` | `array([1., 2., 3., 4.])` | `5.477225575051661` |
+| `np.vdot(m, m)` | `matrix([[1]])` | `30` |
+| `np.roll(m, 1)` | `matrix([[1, 2], [3, 4]])` | `matrix([[4, 1], [2, 3]])` |
+| `np.ediff1d(m)` | an empty matrix | `matrix([[1, 1, 1]])` |
+| `np.apply_along_axis(sum, 0, m)` | `matrix([[1, 2], [3, 4]])` | `matrix([[4, 6]])` |
+| `np.append(m, m)`, `np.concatenate([m, m], axis=None)` | `ValueError` | `matrix([[1, 2, 3, 4, 1, 2, 3, 4]])` |
+
+Under the standing rule of December 22, 2026 (give the provably right answer where the reference is wrong), without a
+ruling on this item.  The check is the value for `np.asarray(m)`.  Pinned by `test/python-deviations.test.ts`.
 
 ## scipy.spatial.distance: integer vectors do not wrap around
 
@@ -336,6 +436,28 @@ It shows only when `f` counts its calls or changes the state in place:
 the second. Each adds 1, so 1 becomes 3. SciPy's own `dopri5`, which sets the flag, gives `[2.]`, `[3.]`. Pinned by
 `test/python-deviations.test.ts`.
 
+## An exception is copied with its slots, and without calling its class's own `__init__`
+
+`copy.copy`, `copy.deepcopy` and `pickle` make an exception again as `type(e)(*e.args)` and then set the entries of its
+`__dict__`. In CPython this fails, or gives another exception, for ordinary kinds of class; Sagebrush copies them.
+
+| Input | CPython 3.14.10 | Sagebrush |
+|---|---|---|
+| `class E(ValueError): __slots__ = ("code",)`; `e.code = 7`; `copy.copy(e).code` | AttributeError: the value is lost | `7` |
+| `class F(Exception)` with `def __init__(self, a, b): super().__init__(a); self.b = b`; `copy.copy(F(1, 2)).b` | TypeError: `__init__()` missing 1 required positional argument | `2` |
+| `class H(Exception)` with `def __init__(self, n): super().__init__(hex(n))`; `copy.copy(H(15)).args` | TypeError: `'str'` object cannot be interpreted as an integer | `('0xf',)` |
+| `class D(Exception)` with `def __init__(self, n): super().__init__(n * 2)`; `copy.copy(D(3)).args` | `(12,)` | `(6,)` |
+
+**Rule.** The values of a class's `__slots__` are added to the state that `__reduce__` returns, whose entries
+`__setstate__` sets as attributes. An exception whose class has its own `__init__`, a Python function, is made without
+it (`copyreg.__newobj__`), as `pickle` makes any other object, and its built-in fields (`errno`, `lineno`, ...) are in the
+state too. (Not one whose own `__new__` can't take `e.args`.) Where `__dict__` has an entry with the name of a slot or
+a field, the state is `(__dict__, the rest, None)`. Any other exception is reduced as CPython's.
+
+**Proof.** `copy` documents a new object with the same contents; the copies above have the same `args`, fields, slots and
+`__dict__` as the original. The pickles load in CPython too, but those whose state is three items. Pinned by
+`test/exception-fields.test.ts`.
+
 ## SciPy: the more accurate value, and input it refuses
 
 In these cases SciPy 1.18.1 is less accurate, or refuses input that has only one sensible meaning.  The exact values
@@ -369,6 +491,7 @@ In these two cases NumPy 2.5.1's result is not the nearest one, and Sagebrush's 
 |---|---|---|---|
 | `np.complex64(2)**np.complex64(3+4j)`, imaginary part | `2.8854926` | `2.8854928` | `2.88549272551...`, and ours is the nearest float32 |
 | `(a*a)[0].real` with `a = np.array([0.1+0.1j])` | `-8.326672684688674e-19` | `0.0` | 0, as the two parts are equal |
+| `(b*b.conj())[0].imag` with `b = np.array([0.1+0.3j])` | `-1.6653345369377347e-18` | `0.0` | 0, as the two products cancel |
 
 Ruling: December 22, 2026 (where the reference is less accurate, Sagebrush keeps the right answer).  Pinned by
 `test/python-deviations.test.ts`.
@@ -398,9 +521,99 @@ Ruling: December 22, 2026 (where the reference is less accurate, Sagebrush keeps
 | `s = pd.Series([1, 2]); g = s.groupby([0, 1]); s.loc[2] = 3; g.sum()` | `1, 5` | `1, 2` | The new row has no key; pandas' own `g.size()` and the groups themselves leave it out |
 | `pd.DataFrame({'a': [3.5]}).astype('float32').pow(np.array(-2, dtype='int8'))` | `0.08163265883922577`, or `0.08163265138864517` with the AVX-512 code turned off | `0.08163265138864517` | $4/49 = 0.081632653061\ldots$, and ours is the nearest float32 |
 | `get_facecolor()` of a flat 3 by 3 `plot_surface` with a different face color for each face, `shade=False` and `view_init(0, 90)` | faces 0, 1, 3, 4, or 1, 0, 4, 3 with that code turned off | 1, 0, 4, 3 | The depths are equal, so the sort decides their order |
+| `np.unique([1., 1., 0., -0.])[0]`, and so `np.intersect1d([1., 1., 0., -0.], ['-0.0'])` | `-0.0` and `['-0.0']`, or `0.0` and `[]` with the AVX2 code turned off | `0.0` and `[]` | $0.0$ and $-0.0$ are equal, and NumPy doesn't fix which of them `np.unique` keeps: its sort decides |
 
-The references are NumPy 2.5.1, pandas 3.1.0 and Matplotlib 3.11.1. In the last row neither order is more right than
-the other; Sagebrush's doesn't depend on the CPU.
+The references are NumPy 2.5.1, pandas 3.1.0 and Matplotlib 3.11.1. In the last two rows neither answer is more right
+than the other; Sagebrush's doesn't depend on the CPU.
+
+Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
+`test/python-deviations.test.ts`.
+
+## scipy.special and scipy.stats at the edges of the doubles
+
+SciPy's formulas overflow, underflow or cancel at some extreme arguments.  Sagebrush gives the value of the function
+there, rounded, or its limit at an infinite argument.  Each value below was checked against mpmath at 400 digits.
+
+| Input | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| `binom.logpmf(1, 1e15, 5e-324)` | `-712.44` | `-709.9012955264706` |
+| `binom.logpmf(1, 1e308, 0.5)`, `chi2.logpdf(1e308, 1e308)` | `nan`, `nan` | `-6.931471805599452e+307`, `-355.86361644456764` |
+| `betainc(1e-313, 1e-313, 0.3)` | `0.0` | `0.5` |
+| `binom(1e5, 2.5)` | `951515020864.0624` | `951515020755.3062` |
+| `binom(-0.5, 1e300)`, `binom(0, 1e300)` | `-5.09e-151`, `-2.87e-301` | `5.6418958354775615e-151`, `0.0` |
+| `poch(0, -1e5)`, `poch(-1e5, 1e5)`, `poch(inf, -3)` | `nan`, `nan`, `nan` | `0.0`, `inf`, `0.0` |
+| `eval_legendre(3.0, inf)`, `eval_legendre(2.0, -inf)` | `nan`, `-inf` | `inf`, `inf` |
+| `erf(1e-310 + 27j)`, `erfc(1e-310 + 27j)` | `inf+infj`, `inf-infj` | `4499169.622955824+infj`, `-4499168.622955824-infj` |
+
+- $e^{y^2}$ is past the doubles at $y = 27$, but its product with $x = 10^{-310}$ is not: the real part of the error
+  function is about $2 x e^{y^2} / \sqrt{\pi}$ beside the imaginary axis.  The imaginary part, $8.3 \cdot 10^{314}$, is
+  past them.
+- `poch(0, nan)` is NaN; SciPy gives 0.
+
+Pinned by `test/scipy-deviations.test.ts`.
+
+## scipy.integrate.trapezoid keeps a complex path's imaginary part
+
+SciPy returns the integral in the samples' own type, so real samples at complex points lose the imaginary part of
+$\sum (x_{i+1} - x_i)(y_i + y_{i+1}) / 2$, with a `ComplexWarning`.  Sagebrush returns the sum.  Complex samples keep
+their type, as SciPy's do.
+
+| Input | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| `trapezoid([1.0, 2.0, 3.0], x=[0j, 1j, 2j])` | `0.0` | `4j` |
+
+Pinned by `test/scipy-deviations.test.ts`.
+
+## scipy.integrate.simpson: narrow integers do not wrap around
+
+For an even number of samples SciPy multiplies the spacing by itself in the common type of the samples and the spacing,
+so `int8` and `int16` products wrap around (with a RuntimeWarning).  Sagebrush gives the integral.
+
+| Input | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| `simpson([True] * 4, dx=np.int8(100))` | 541.0909... | 300.0 |
+| `simpson(np.int16([0, 1, 2, 3]), dx=np.int16(100))` | 296.0251... | 450.0 |
+
+Pinned by `test/scipy-deviations.test.ts`.
+
+## scipy.sparse: the dense answer where SciPy loses it
+
+With `s = scipy.sparse`, `R = s.csr_array` and `D = s.dok_array`. Ours is what NumPy gives for the same dense arrays.
+
+| Input | SciPy 1.18.1 | Sagebrush | Why ours is right |
+|---|---|---|---|
+| `R(np.full((1, 49), 7)).mean()`, and with `dtype="int64"` | `6.999999999999999`, `6` | `7.0`, `7` | SciPy scales each entry by 1/49 and adds the rounded terms; the mean of equal numbers is that number |
+| `(D([[1, 2], [0, 3]])/2).toarray()`, also `lil_array` and the matrix classes, for integers and booleans | `[[0, 1], [0, 1]]` | `[[0.5, 1.0], [0.0, 1.5]]` | SciPy keeps the integer dtype; its CSR, CSC and COO arrays give our answer |
+| `R([[3., 4.]])/R([[1+1j, 2j]])` | `[[1.5, 0.0]]` | `[[1.5-1.5j, -2j]]` | SciPy drops the imaginary parts, with a warning |
+| `(D([1, 0, 2]) + 1).toarray()` | `[1, 1, 1]` | `[2, 1, 3]` | SciPy forgets the entries of a vector |
+| `R([[np.nan, 1]]) >= R([[1., 1]])`, and `<=` | `[[True, True]]` | `[[False, True]]` | A NaN compares false |
+| the sum of an int8 and a float64 `dia_array` | `UFuncTypeError` | the sum | SciPy adds its other formats |
+| the product of an empty `dia_array` and another | `RuntimeError` | zeros | SciPy multiplies its other formats |
+
+Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
+`test/python-deviations.test.ts` and `test/scipy_sparse_right.py`.
+
+## SciPy: moments of Booleans, and of narrow truncated normal distributions
+
+| Input | SciPy | Sagebrush |
+|---|---|---|
+| `skew(x)`, `kurtosis(x)` with `x = [True, False, True, True, False, False, True, False, True, True]` | `212216861.4...`, `4.5e+16` | `-0.40824829...`, `-1.83333333...` |
+| `skewtest(x).pvalue`, `kurtosistest(x).pvalue` | `0.0`, `4.5e-25` | `0.4677...`, `0.0057...` |
+| `truncnorm.stats(-30, -20, moments="k")` | `5.8836...` | `5.8842...` |
+| `truncnorm.stats(100, np.inf, moments="sk")` | `2.17...`, `-1732...` | `1.9994...`, `5.9952...` |
+| `truncnorm.moment(3, 0, 1e-4)`, `moment(3, 1, 1 + 1e-9)` | `8.7e-12`, `nan` | `2.5e-13`, `1.0000000015` |
+| `truncnorm.moment(4, 1e5, np.inf)` | `nan` | `1.0000000004e20` |
+| `truncnorm.moment(5, 100, 101, loc=-100)` | `0.00177` | `1.1976...e-8` |
+| `truncnorm.moment(51, -20, 30)`, `moment(151, -39, 45)` | `5.1e-43`, `0.0` | `7.0983...e-23`, `1.0584...e-92` |
+| `scipy.special.lpmv(0, 30, 1e200)` | `nan` | `inf` |
+
+SciPy casts the exponents 3 and 4 to Boolean, which makes them 1, and divides rounding errors. Sagebrush's numbers are
+those of the same data as the numbers 0 and 1, which SciPy gives too: with $p = 6/10$ the skewness is
+$(1-2p)/\sqrt{p(1-p)}$ and the excess kurtosis $(1-6p(1-p))/(p(1-p))$. For `truncnorm` SciPy adds terms at the two ends
+that cancel, and expands the moments about `loc` in powers of it; Sagebrush integrates the central moments, and
+$(\mathrm{loc} + \mathrm{scale}\,x)^n$ itself.
+
+The reference is SciPy 1.18.1.
 
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
 `test/python-deviations.test.ts`.

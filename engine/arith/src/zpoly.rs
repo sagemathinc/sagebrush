@@ -695,6 +695,175 @@ fn primitive_sign(a: ZPoly) -> ZPoly {
     }
 }
 
+// A unit degree drop makes the next Ducos row a linear combination
+// of g, r and x*r. Amortize the divisions across the whole row on
+// wasm. With l=lc(g), b=lc(r), the three multipliers are
+//    (b^2, l*r[k-1] - b*g[k], -l*b) / (s*l).
+// Truncate each toward zero on a grid of spacing 2^-h. Each input
+// coefficient has magnitude < 2^(h-3), so the error in the sum is
+// < 3/8. The exact sum is integral: rounding recovers it, even for
+// cancellations and negative values. All operations are on integers.
+fn next_linear(g: &[BigInt], r: &[BigInt], s: &BigInt, h: u64) -> ZPoly {
+    let k = r.len() - 1;
+    let (l, b) = (&g[k + 1], &r[k]);
+    let den = l * s;
+    let u = ((b * b) << h) / &den;
+    let v = ((l * &r[k - 1] - b * &g[k]) << h) / den;
+    let w = (b << h) / s;
+    let half = BigInt::one() << (h - 1);
+    let mut t = Vec::with_capacity(k);
+    for j in 0..k {
+        if j % 256 == 0 {
+            sagebrush_interrupt::check();
+        }
+        let mut x = &u * &g[j] + &v * &r[j];
+        if j > 0 {
+            x -= &w * &r[j - 1];
+        }
+        t.push((x + &half) >> h);
+    }
+    trim(t)
+}
+
+/// Ducos' subresultant PRS, in increasing determinant index. Both
+/// arguments must be trimmed and nonzero. Keep the indices for QQ:
+/// the exponent used to undo denominator clearing depends on the
+/// index, which need not equal the degree.
+pub fn subresultants(a: ZPoly, g: ZPoly) -> Vec<(usize, ZPoly)> {
+    subresultants_impl(a, g, cfg!(target_arch = "wasm32"))
+}
+
+fn subresultants_impl(mut a: ZPoly, mut g: ZPoly, linear: bool) -> Vec<(usize, ZPoly)> {
+    use sagebrush_bigint::div_exact;
+    if a.len() < g.len() {
+        std::mem::swap(&mut a, &mut g);
+    }
+    let mut out = Vec::new();
+    if g.len() <= 1 {
+        return out;
+    }
+
+    // S_(n-1) = prem(a,-g). Count all m-n+1 factors of -lc(g),
+    // even when a cancellation drops the degree by more than one.
+    let n = g.len() - 1;
+    let mut s = const_pow(&g[n], a.len() - g.len());
+    // Horner reduction keeps just n growing coefficients even
+    // when the dividend is much longer than the divisor.
+    let mut r = a.split_off(a.len() - n);
+    let mut power = BigInt::one();
+    while let Some(x) = a.pop() {
+        sagebrush_interrupt::check();
+        let lead = std::mem::take(&mut r[n - 1]);
+        power = -(&power * &g[n]);
+        for i in (1..n).rev() {
+            if i % 256 == 0 {
+                sagebrush_interrupt::check();
+            }
+            r[i] = &lead * &g[i] - &r[i - 1] * &g[n];
+        }
+        r[0] = &lead * &g[0] + x * &power;
+    }
+    r = trim(r);
+    while !r.is_empty() {
+        sagebrush_interrupt::check();
+        let (n, k) = (g.len() - 1, r.len() - 1);
+        let d = n - k;
+        let (l, b) = (&g[n], &r[k]);
+        // Structure theorem: r=S_(n-1), S_(n-2)..S_(k+1) vanish,
+        // C=S_k=(b/s)^(d-1) r. Lazard's binary powering keeps each
+        // intermediate b^i/s^(i-1) integral and determinant-sized.
+        out.push((n - 1, r.clone()));
+        if d > 1 {
+            let e = d - 1;
+            let mut t = b.clone();
+            for bit in (0..e.ilog2()).rev() {
+                sagebrush_interrupt::check();
+                t = div_exact(&t * &t, &s);
+                if e >> bit & 1 != 0 {
+                    t = div_exact(t * b, &s);
+                }
+            }
+            let mut row = Vec::with_capacity(k + 1);
+            for (i, x) in r.iter().enumerate() {
+                if i % 256 == 0 {
+                    sagebrush_interrupt::check();
+                }
+                row.push(div_exact(x * &t, &s));
+            }
+            out.push((k, row));
+        }
+        if k == 0 {
+            break;
+        }
+        let row = &out.last().unwrap().1;
+        let c = &row[k];
+
+        // Amortize setup only on wide rows with comparable operand
+        // sizes. Keep short products short when a pivot is small.
+        if linear && d == 1 && k >= 8 {
+            let pivot = b.bits().min(l.bits()).min(s.bits());
+            let bits = max_bits(&g).max(max_bits(&r));
+            if pivot >= 256 && bits <= 2 * pivot {
+                let t = next_linear(&g, &r, &s, bits + 3);
+                s = c.clone();
+                g = r;
+                r = t;
+                continue;
+            }
+        }
+
+        // H_i = c*x^i mod r. Start at H_k=c*x^k-C and accumulate
+        // T=sum_{i<n} g_i H_i. Ducos' exact divisions give T/l
+        // and H_(i+1)=x H_i - lc_(k-1)(H_i) r/b. Leave the final
+        // shift unreduced until multiplying by b. Thus the next row
+        // is (-1)^(d+1) b*c*(g mod r)/(s*l) = prem(g,-r)/(l*s^d).
+        let mut h = Vec::with_capacity(k);
+        let mut t = Vec::with_capacity(k);
+        for j in 0..k {
+            if j % 256 == 0 {
+                sagebrush_interrupt::check();
+            }
+            h.push(-&row[j]);
+            t.push(&g[j] * c);
+        }
+        for i in k..n {
+            sagebrush_interrupt::check();
+            for j in 0..k {
+                if j % 256 == 0 {
+                    sagebrush_interrupt::check();
+                }
+                t[j] += &g[i] * &h[j];
+            }
+            if i + 1 < n {
+                let lead = h[k - 1].clone();
+                for j in (0..k).rev() {
+                    if j % 256 == 0 {
+                        sagebrush_interrupt::check();
+                    }
+                    let x = if j == 0 { BigInt::zero() } else { std::mem::take(&mut h[j - 1]) };
+                    h[j] = x - div_exact(&lead * &r[j], b);
+                }
+            }
+        }
+        for j in 0..k {
+            if j % 256 == 0 {
+                sagebrush_interrupt::check();
+            }
+            let mut x = div_exact(std::mem::take(&mut t[j]), l);
+            if j > 0 {
+                x += &h[j - 1];
+            }
+            let y = div_exact(x * b - &h[k - 1] * &r[j], &s);
+            t[j] = if d % 2 == 0 { -y } else { y };
+        }
+        s = c.clone();
+        g = r;
+        r = trim(t);
+    }
+    out.reverse();
+    out
+}
+
 /// The resultant of a and b (constant term first), multimodular: the
 /// resultant modulo primes not dividing either leading coefficient, by
 /// Euclid's algorithm with Res(a, b) = (-1)^(deg a deg b) lc(b)^(deg a -
@@ -782,14 +951,53 @@ fn resultant_tree(rows: &[(u32, u32)], weight: BigInt) -> Crt {
     Crt { x: if x >= m { x - &m } else { x }, m }
 }
 
+// Coefficients modulo 31-bit primes by a dot product of base-2^32
+// digits with the powers of 2^32. Each pair contributes < 2^64.
+// Accumulate overflows separately, worth 2^64 mod p each (at most one
+// per limb, < 2^32 on wasm).
+struct SmallReducer {
+    powers: Vec<u64>,
+    p: u64,
+}
+
+impl SmallReducer {
+    /// For coefficients of at most `bits` bits.
+    fn new(bits: u64) -> SmallReducer {
+        SmallReducer { powers: vec![1; 2 * bits.div_ceil(64) as usize], p: 1 }
+    }
+
+    fn set_prime(&mut self, p: u64) {
+        self.p = p;
+        for i in 1..self.powers.len() {
+            self.powers[i] = (self.powers[i - 1] << 32) % p;
+        }
+    }
+
+    fn reduce(&self, v: &[BigInt]) -> Vec<u64> {
+        let (powers, p) = (&self.powers, self.p);
+        let radix = powers.get(2).copied().unwrap_or(0); // one limb cannot carry
+        v.iter().map(|c| {
+            let (mut sum, mut carry, mut i) = (0u64, 0u64, 0);
+            for_each_u64_limb(c, |w| {
+                let term = (w as u32 as u64) * powers[i] + (w >> 32) * powers[i + 1];
+                let (s, overflow) = sum.overflowing_add(term);
+                sum = s;
+                carry += overflow as u64;
+                i += 2;
+            });
+            let r = if carry == 0 { sum % p } else { (sum % p + carry * radix) % p };
+            if c.is_negative() && r != 0 { p - r } else { r }
+        }).collect()
+    }
+}
+
 // A 31-bit prime lets wasm use single-word products both in
 // coefficient reduction and in the Euclidean remainder loop. Use
 // the general kernel if the supply of such primes runs out.
 #[cfg(any(test, target_arch = "wasm32"))]
 fn resultant_small_primes(a: &[BigInt], b: &[BigInt], bound: u128) -> Option<BigInt> {
     let mut rows = Vec::new();
-    let words = max_bits(a).max(max_bits(b)).div_ceil(64) as usize;
-    let mut powers = vec![1u64; 2 * words];
+    let mut red = SmallReducer::new(max_bits(a).max(max_bits(b)));
     let mut p = 1 << 31;
     // Every accepted prime exceeds 2^30, so M > 2^(bound+1)
     // before reconstruction, independent of the residues.
@@ -799,33 +1007,12 @@ fn resultant_small_primes(a: &[BigInt], b: &[BigInt], bound: u128) -> Option<Big
         if p < 1 << 30 {
             return None;
         }
-        let md = Modulus::new(p);
-        // Evaluate the base-2^32 digits by a dot product. Each pair
-        // contributes < 2^64. Accumulate overflows separately, worth
-        // 2^64 mod p each (at most one per limb, < 2^32 on wasm).
-        for i in 1..powers.len() {
-            powers[i] = (powers[i - 1] << 32) % p;
-        }
-        let radix = powers.get(2).copied().unwrap_or(0); // one limb cannot carry
-        let reduce = |v: &[BigInt]| {
-            v.iter().map(|c| {
-                let (mut sum, mut carry, mut i) = (0u64, 0u64, 0);
-                for_each_u64_limb(c, |w| {
-                    let term = (w as u32 as u64) * powers[i] + (w >> 32) * powers[i + 1];
-                    let (s, overflow) = sum.overflowing_add(term);
-                    sum = s;
-                    carry += overflow as u64;
-                    i += 2;
-                });
-                let r = if carry == 0 { sum % p } else { (sum % p + carry * radix) % p };
-                if c.is_negative() { md.neg(r) } else { r }
-            }).collect::<Vec<_>>()
-        };
-        let (aa, bb) = (reduce(a), reduce(b));
+        red.set_prime(p);
+        let (aa, bb) = (red.reduce(a), red.reduce(b));
         if aa.last() == Some(&0) || bb.last() == Some(&0) {
             continue;
         }
-        let r = nmod_poly::resultant_owned(aa, bb, &md, None);
+        let r = nmod_poly::resultant_owned(aa, bb, &Modulus::new(p), None);
         rows.push((p as u32, r as u32));
     }
     Some(resultant_tree(&rows, BigInt::one()).signed())
@@ -873,8 +1060,40 @@ fn const_pow(c: &BigInt, e: usize) -> BigInt {
     from_limbs(c.is_negative() && e & 1 == 1, &acc)
 }
 
+mod xgcd;
+pub use xgcd::{xgcd, xgcd_monic, XgcdSize, XgcdMonic};
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn subresultants_commute_with_reduction() {
+        let mut seed = 41717;
+        for (m, n, bits) in [(7, 7, 8), (11, 8, 4), (23, 18, 127), (30, 2, 16), (32, 32, 64)] {
+            for _ in 0..12 {
+                let mut a = rand_poly(m + 1, bits, &mut seed);
+                let mut b = rand_poly(n + 1, bits, &mut seed);
+                for x in a[..m].iter_mut().chain(&mut b[..n]) {
+                    if rng(&mut seed) % 3 != 0 {
+                        *x = BigInt::zero();
+                    }
+                }
+                let rows = subresultants(a.clone(), b.clone());
+                assert_eq!(subresultants_impl(a.clone(), b.clone(), true), rows);
+                let r = rows.first().filter(|(j, _)| *j == 0).map(|(_, v)| v[0].clone()).unwrap_or_default();
+                assert_eq!(r, resultant(&a, &b));
+                for p in [2, 3, 1000003, 9223372036854775783] {
+                    let md = Modulus::new(p);
+                    let (x, y) = (reduce(&a, &md), reduce(&b, &md));
+                    if x.len() != a.len() || y.len() != b.len() {
+                        continue;
+                    }
+                    let want: Vec<_> = rows.iter().map(|(j, v)| (*j, reduce(v, &md))).filter(|(_, v)| !v.is_empty()).collect();
+                    assert_eq!(nmod_poly::subresultants(x, y, &md), want);
+                }
+            }
+        }
+    }
+
     #[test]
     fn resultant_matches_sylvester() {
         use crate::zmat::{det_bareiss, ZMat};

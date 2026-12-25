@@ -4,6 +4,7 @@
 //   - noise: X25519, the Noise static key a client pins from the pairing link.
 // Version 1 keeps each private key as its 32 bytes, base64url. Version 0 is the prototype's file (each key as PKCS #8
 // DER, base64), migrated with the same keys, so the host keeps its id and its pairing links.
+import { createHmac } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { ed25519, x25519 } from "@noble/curves/ed25519.js";
@@ -40,6 +41,8 @@ export type HostKeys = {
   sign(text: string): string;
   /** the Noise static key: { raw (public), dh(peer) } */
   noise: { raw: Uint8Array; dh(peer: Uint8Array): Uint8Array | null };
+  /** a key for one purpose (an HMAC key, e.g. memory's notes), derived from the signing key, never the key itself */
+  derive(purpose: string): Uint8Array;
 };
 
 /** This host's keys, made the first time (and written before they're used). */
@@ -51,5 +54,7 @@ export function loadKeys(stateDir: string, log: (s: string) => void = () => {}):
   if (statSync(path).mode & 0o077) { chmodSync(path, 0o600); log(`${path} was readable by others: made private (0600)`); }
   const k = readState(path, HOST_KEYS);
   const s = signer(unb64u(k.sign, 32)!);
-  return Object.freeze({ id: idOf(s.pub), signPub: s.pub, sign: s.sign, noise: x25519KeyFromPrivateNoble(unb64u(k.noise, 32)!) });
+  const secret = unb64u(k.sign, 32)!;
+  const derive = (purpose: string) => new Uint8Array(createHmac("sha256", Buffer.from(secret)).update(`sagebrush host derived key v1\0${purpose}`).digest());
+  return Object.freeze({ id: idOf(s.pub), signPub: s.pub, sign: s.sign, noise: x25519KeyFromPrivateNoble(unb64u(k.noise, 32)!), derive });
 }
