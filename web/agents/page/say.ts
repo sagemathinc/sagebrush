@@ -6,7 +6,7 @@ import { errorLine } from "../../workspace/agent-chat/events";
 import type { Thread, Turn } from "../../workspace/agent-chat/events";
 import { boardPlace, fileMode } from "./home";
 import { hooks } from "./hooks";
-import { agentName } from "./session";
+import { agentName, current } from "./session";
 
 let log: HTMLElement | null = null;
 let first: string[] | null = null; // (what waits for it to be there, in the order it was said)
@@ -62,7 +62,8 @@ function drawn(thread: Thread) {
     say(e.error ? stop(errorLine(e.error.code, e.error.message, true)) : e.outcome === "error" ? `${agent}: this turn ended with an error.` : e.outcome === "interrupted" ? `${agent} stopped.` : `${agent} answered.`);
   });
 }
-hooks.threadRender.push(drawn);
+// (all of the chat, not what is drawn: a part far back is given to this one turn by turn, as it is read)
+hooks.threadRender.push(() => drawn(current()));
 
 let asking = { chat: "", ids: new Set<string>() };
 /** What the shown chat's host's agent asks, each with its id, and what is said of it: the new ones. */
