@@ -4,7 +4,7 @@
 // the person's paired clients only.
 //   bun host/test/test-chat-search.mjs
 // ci: checks.1 order=67 runner=bun
-import "../../web/test-own-home.mjs";
+import "../../web/own-home.mjs";
 import { Database } from "bun:sqlite";
 import { randomUUID } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
