@@ -1,4 +1,4 @@
-// ci: web-artifacts.2 order=30 runner=bun chrome
+// ci: web-hosts.1 order=64 runner=bun chrome
 // The Sign-ins part of a host's own page (page/host-accounts.ts), in headless Chromium against the assembled host: the
 // list; the menu of each; signing out, removing and adding, what's said when the host refuses; its place kept as the
 // list changes from elsewhere; a host from before these verbs; the terminal's part of the page there and not. The

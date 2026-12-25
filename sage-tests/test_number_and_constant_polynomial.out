@@ -1,0 +1,30 @@
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+2 Multivariate Polynomial Ring in X, Y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? ['(a + 2)', '(a - 2)', '(2*a)', '(1/2*a)', '(a + 2)', '(-a + 2)', '(2*a)'] [True, True, True, True, True, True, True] True
+1 Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? ['a + 2', 'a - 2', '2*a', '1/2*a', 'a + 2', '-a + 2', '2*a'] [True, True, True, False, True, True, True] True
+2 Multivariate Polynomial Ring in X, Y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? ['(a + 2)', '(a - 2)', '(2*a)', '(1/2*a)', '(a + 2)', '(-a + 2)', '(2*a)'] [True, True, True, True, True, True, True] True
+1 Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? ['a + 2', 'a - 2', '2*a', '1/2*a', 'a + 2', '-a + 2', '2*a'] [True, True, True, False, True, True, True] True
+2 Multivariate Polynomial Ring in X, Y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? ['(a + 2)', '(a - 2)', '(2*a)', '(1/2*a)', '(a + 2)', '(-a + 2)', '(2*a)'] [True, True, True, True, True, True, True] True
+2 Fraction Field of Multivariate Polynomial Ring in X, Y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? ['(a + 2)', '(a - 2)', '(2*a)', '(1/2*a)', '(a + 2)', '(-a + 2)', '(2*a)'] [True, True, True, True, True, True, True] True
+1 Fraction Field of Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? ['a + 2', 'a - 2', '2*a', '1/2*a', 'a + 2', '-a + 2', '2*a'] [True, True, True, True, True, True, True] True
+0 [a] a True True True
+Number Field in b with defining polynomial x^3 - 2
+2 Multivariate Polynomial Ring in X, Y over Number Field in b with defining polynomial x^3 - 2 ['(b + 2)', '(b - 2)', '(2*b)', '(1/2*b)', '(b + 2)', '(-b + 2)', '(2*b)'] [True, True, True, True, True, True, True] True
+1 Univariate Polynomial Ring in x over Number Field in b with defining polynomial x^3 - 2 ['b + 2', 'b - 2', '2*b', '1/2*b', 'b + 2', '-b + 2', '2*b'] [True, True, True, False, True, True, True] True
+2 Multivariate Polynomial Ring in X, Y over Number Field in b with defining polynomial x^3 - 2 ['(b + 2)', '(b - 2)', '(2*b)', '(1/2*b)', '(b + 2)', '(-b + 2)', '(2*b)'] [True, True, True, True, True, True, True] True
+1 Univariate Polynomial Ring in x over Number Field in b with defining polynomial x^3 - 2 ['b + 2', 'b - 2', '2*b', '1/2*b', 'b + 2', '-b + 2', '2*b'] [True, True, True, False, True, True, True] True
+2 Multivariate Polynomial Ring in X, Y over Number Field in b with defining polynomial x^3 - 2 ['(b + 2)', '(b - 2)', '(2*b)', '(1/2*b)', '(b + 2)', '(-b + 2)', '(2*b)'] [True, True, True, True, True, True, True] True
+2 Fraction Field of Multivariate Polynomial Ring in X, Y over Number Field in b with defining polynomial x^3 - 2 ['(b + 2)', '(b - 2)', '(2*b)', '(1/2*b)', '(b + 2)', '(-b + 2)', '(2*b)'] [True, True, True, True, True, True, True] True
+1 Fraction Field of Univariate Polynomial Ring in x over Number Field in b with defining polynomial x^3 - 2 ['b + 2', 'b - 2', '2*b', '1/2*b', 'b + 2', '-b + 2', '2*b'] [True, True, True, True, True, True, True] True
+0 [b] b True True True
+Cyclotomic Field of order 5 and degree 4
+2 Multivariate Polynomial Ring in X, Y over Cyclotomic Field of order 5 and degree 4 ['(zeta5 + 2)', '(zeta5 - 2)', '(2*zeta5)', '(1/2*zeta5)', '(zeta5 + 2)', '(-zeta5 + 2)', '(2*zeta5)'] [True, True, True, True, True, True, True] True
+1 Univariate Polynomial Ring in x over Cyclotomic Field of order 5 and degree 4 ['zeta5 + 2', 'zeta5 - 2', '2*zeta5', '1/2*zeta5', 'zeta5 + 2', '-zeta5 + 2', '2*zeta5'] [True, True, True, False, True, True, True] True
+2 Multivariate Polynomial Ring in X, Y over Cyclotomic Field of order 5 and degree 4 ['(zeta5 + 2)', '(zeta5 - 2)', '(2*zeta5)', '(1/2*zeta5)', '(zeta5 + 2)', '(-zeta5 + 2)', '(2*zeta5)'] [True, True, True, True, True, True, True] True
+1 Univariate Polynomial Ring in x over Cyclotomic Field of order 5 and degree 4 ['zeta5 + 2', 'zeta5 - 2', '2*zeta5', '1/2*zeta5', 'zeta5 + 2', '-zeta5 + 2', '2*zeta5'] [True, True, True, False, True, True, True] True
+2 Multivariate Polynomial Ring in X, Y over Cyclotomic Field of order 5 and degree 4 ['(zeta5 + 2)', '(zeta5 - 2)', '(2*zeta5)', '(1/2*zeta5)', '(zeta5 + 2)', '(-zeta5 + 2)', '(2*zeta5)'] [True, True, True, True, True, True, True] True
+2 Fraction Field of Multivariate Polynomial Ring in X, Y over Cyclotomic Field of order 5 and degree 4 ['(zeta5 + 2)', '(zeta5 - 2)', '(2*zeta5)', '(1/2*zeta5)', '(zeta5 + 2)', '(-zeta5 + 2)', '(2*zeta5)'] [True, True, True, True, True, True, True] True
+1 Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 5 and degree 4 ['zeta5 + 2', 'zeta5 - 2', '2*zeta5', '1/2*zeta5', 'zeta5 + 2', '-zeta5 + 2', '2*zeta5'] [True, True, True, True, True, True, True] True
+0 [zeta5] zeta5 True True True
+1 1 1/2
+0 0 False False False True
+False

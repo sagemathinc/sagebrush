@@ -14,7 +14,7 @@ import { startHost } from "../src/main.ts";
 import { checkSchedule, describeSchedule, nextAllowed, nextRun } from "../src/sensors/schedule.ts";
 import { openSensors, parseWake, shaOf, SYSTEM_PATH, validateSpec } from "../src/sensors/sensors.ts";
 import { openWatches } from "../src/watches/watches.ts";
-import { builtInChannel, builtInKeys } from "../src/release/key.ts";
+import { builtInKeys } from "../src/release/key.ts";
 import { RESTART_CODE, exeOf, layout, switchTo } from "../src/release/upgrade.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
@@ -659,7 +659,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   for (const v of ["0.1.1", "0.1.2"]) { mkdirSync(join(dir, "versions", v), { recursive: true }); writeFileSync(exeOf(dir, v), "#!/bin/sh\n", { mode: 0o755 }); }
   switchTo(dir, "0.1.1"); switchTo(dir, "0.1.2");
   const exits = [];
-  const H = startHost({ dir, name: "lite", work: join(home, "hw-r"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {}, release: { version: "0.1.2", keys: builtInKeys(), channel: builtInChannel(), service: true, exit: (c) => exits.push(c) } });
+  const H = startHost({ dir, name: "lite", work: join(home, "hw-r"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {}, release: { version: "0.1.2", keys: builtInKeys(), channel: "dev", service: true, exit: (c) => exits.push(c) } });
   try {
     const id = H.chats.create("claude", "r").id;
     const p = H.sensors.propose(id, { kind: "script", title: "slow", language: "sh", script: `sleep 1; echo done > "${marker}"`, schedule: { kind: "interval", minutes: 60 } });

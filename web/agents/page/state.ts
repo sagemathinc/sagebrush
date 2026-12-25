@@ -9,12 +9,28 @@ import type { chatHere } from "../chat-here";
 import type { DelegateTasks } from "../delegate";
 import type { mountDelegate } from "../delegate-ui";
 import type { Host } from "./pane";
-import { linuxOrigin } from "../../workspace/linux-origin";
+import { linuxGiven, linuxMayNow } from "../../workspace/linux-may";
+import { signingOut } from "../../workspace/hostlink/sign-out";
+import { uiNext } from "./ui-flag";
 
-// (Claude and Codex in the browser (page/linux.ts, linux-frame.ts), declared before anything renders: only where this
-//  page has a Linux origin to frame (workspace/linux-origin.ts: DEV, or a loopback page given one), and, while they're
-//  new, only with localStorage lp-proto=1 (or on the prototype's own ports, 41959 and 41961, as before))
-export const LINUX_PROTO = !!linuxOrigin() && ((/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && (location.port === "41959" || location.port === "41961")) || (() => { try { return localStorage.getItem("lp-proto") === "1"; } catch { return false; } })());
+// (Claude and Codex in the browser (page/linux.ts, linux-frame.ts), known before anything renders: where this page has
+//  a Linux origin to frame (workspace/linux-origin.ts) and the site lets this account use them (workspace/linux-may.ts:
+//  its last answer here; page.ts sets it as the site answers). The classic page has them only on a loopback page given a
+//  Linux origin)
+export let LINUX_PROTO = uiNext() ? linuxMayNow() : linuxGiven();
+export function setLinuxProto(v: boolean) { LINUX_PROTO = v; }
+/** Set from a click on Sign out (or a word of one from another tab) till the site has said yes again (page/linux-may.ts). */
+export let linuxHeld = false;
+export function setLinuxHeld(v: boolean) { linuxHeld = v; }
+/** Whether anything may begin in Linux here, or go to an agent there, now: an account is known since the last sign-out
+ *  that was chosen in this browser, and it may. Everything that starts or sends asks this one: the session, for a message
+ *  sent, queued or tried again (session.ts mayDemo), and the frame's port, as each goes out (agent-frame-host.ts may). */
+export const linuxOpen = (): boolean => linuxGiven() || (LINUX_PROTO && !linuxHeld && !signingOut());
+/** The chats the scripted demo is at work in though Claude and Codex have come meanwhile (page/linux-may.ts): what was
+ *  written there was for it, and it answers till nothing waits, or the person chooses an agent there. */
+export const demoStill = new Set<string>();
+/** Whether chat `id` is one for them. */
+export const linuxFor = (id: string): boolean => LINUX_PROTO && !demoStill.has(id);
 // (the in-browser agents: each chat's own agent, chosen per chat; nothing starts until a turn needs it)
 type LinuxAgents = {
   agentOf(chat: string): { name: string; short: string } | null;
@@ -23,6 +39,8 @@ type LinuxAgents = {
   showChat(chat: string): void;
   clear?(chat: string): void;
   setPreamble?(chat: string, log: string): void;
+  close?(why?: string): void;
+  release?(): void;
 };
 export let linuxClaude: LinuxAgents | null = null;
 // (an agent that runs in this page for some chats (the next UI's open models, page/open-models.ts): a chat it has goes
@@ -80,13 +98,15 @@ export type HostAgents = {
   remove(id: string): void;
   /** saves a file attached to a chat there, on its host: its path as the agent reads it */
   attach(id: string): ((name: string, bytes: Uint8Array) => Promise<string>) | null;
+  /** a picture attached to a chat there, by the path its agent has: a name for it and its bytes; null for any other path */
+  picture(id: string, path: string): { key: string; read(): Promise<Uint8Array> } | null;
   /** files are being attached to a chat (a new one there isn't let go meanwhile), or no more */
   attaching(id: string, on: boolean): void;
 };
 export let hostAgents: HostAgents | null = null;
 export function setHostAgents(v: HostAgents | null) { hostAgents = v; }
 /** The chat's in-browser agent, if it has one. */
-export const linuxOf = (chat: string) => linuxClaude?.agentOf(chat) ?? null;
+export const linuxOf = (chat: string) => (demoStill.has(chat) ? null : linuxClaude?.agentOf(chat) ?? null);
 // (the message typed before Claude in browser was running: sent once it is signed in and ready)
 export let pendingFirst: string | null = null;
 // (the composer's placeholder, once the composer is mounted: renderHeader names the agent in it, for later renders too)
