@@ -207,10 +207,12 @@ const config = src("./cloudflare.config.ts");
 const prodAt = config.search(/\n\s+: \{\n/), prodPart = config.slice(prodAt);
 ok(prodAt > config.indexOf("RELAY_EMAIL_DOMAIN"), "the production arm is found after the DEV one");
 ok(/RELAY_HMAC: bindings\.secret\(\)/.test(config) && /RELAY_EMAIL_DOMAIN: bindings\.text\(/.test(config), "the DEV config binds RELAY_HMAC (a secret) and RELAY_EMAIL_DOMAIN (reviewed text)");
-ok(!/\bRELAY_(HMAC|EMAIL_DOMAIN|ACCOUNTS|URL|LIMIT)\b/.test(prodPart), "the production config binds none of the relay\'s settings: it is off");
+ok(!/\bRELAY_EMAIL_DOMAIN\b|relay-dev|linux-dev/.test(prodPart), "production has nothing of DEV's rule, relay or Linux origin");
+for (const line of ['RELAY_URL: bindings.text("wss://relay.sagebrush.space")', "RELAY_HMAC: bindings.secret()", "RELAY_ACCOUNTS: bindings.secret()", 'LINUX_ORIGIN: bindings.text("https://linux.sagebrush.space")', "LINUX_ASSET_HMAC: bindings.secret()"]) ok(prodPart.split(line).length === 2, "production binds, once: " + line);
+const spaces = [...config.matchAll(/namespace: "(\d+)"/g)].map((m) => m[1]);
+ok(/RELAY_LIMIT: bindings\.rateLimit\(\{ namespace: "42\d\d"/.test(prodPart) && new Set(spaces).size === spaces.length, "production's token limit has a namespace no other limit here has", spaces.join());
 
 ok(config.slice(0, prodAt).includes(`LINUX_ORIGIN: bindings.text("${LINUX}")`) && config.slice(0, prodAt).includes("LINUX_ASSET_HMAC: bindings.secret()"), "DEV binds the exact Linux origin and the asset secret");
-ok(!/LINUX_/.test(prodPart), "production binds no Linux settings");
 
 console.log(failures ? `${failures} of ${count} FAILED` : `all ${count} passed`);
 process.exit(failures ? 1 : 0);
