@@ -76,7 +76,7 @@ export class Hot {
   private start = 0;
   private misses = 0;
   private saved = 0;
-  /** The compiled calls after the first check and their time, halved at each later one. */
+  /** The compiled calls after the first check and their time; halved when a check of a typical call has said something. */
   private calls = 0;
   private spent = 0;
   /** The body repeats a compiled call, to be timed against it (wide.ts). */
@@ -168,9 +168,6 @@ export class Hot {
     else {
       const average = this.spent / (this.calls || 1);
       this.saved = 0;
-      // (the last checks' calls count half as much each time: two checks can come between two large calls)
-      this.spent /= 2;
-      this.calls /= 2;
       // (one step of a coarse clock can be a very short call)
       if (held.pure && tuning.check !== Infinity && Math.max(t, held.ms) < Math.max(SHORT, 2 * clockStep())) {
         const both = this.bothTimes(args);
@@ -179,6 +176,8 @@ export class Hot {
           const measured = both.python / both.compiled;
           // (the first checks come before the engine has compiled both)
           this.ratio = this.checks > 2 ? measured : (this.ratio + measured) / 2;
+          this.spent /= 2;
+          this.calls /= 2;
         }
       } else this.ratio = (this.ratio + t / Math.max(held.ms, 1e-4)) / 2; // (half the last one: one slow moment is not the rule)
       this.on = true;
