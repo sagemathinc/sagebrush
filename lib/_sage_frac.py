@@ -785,7 +785,15 @@ class FractionFieldElement:
         return NotImplemented if o is None else o / self
 
     def __pow__(self, n):
-        n = int(n)
+        if type(n) is not int:
+            if isinstance(n, _F) and n.denominator != 1:
+                raise NotImplementedError("the power %s of a fraction of polynomials in one variable is not available in sagebrush" % n)
+            try:
+                if n is None or isinstance(n, str) or type(n) is _F:
+                    raise ValueError
+                n = int(_sa().Integer(n))  # (an integer in any form; int(n) cut 1/2 to 0)
+            except (ValueError, OverflowError):
+                raise TypeError("the exponent %r is not an integer" % (n,)) from None
         if n < 0:
             return FractionFieldElement._made(self._den ** (-n), self._num ** (-n))
         return FractionFieldElement._made(self._num ** n, self._den ** n, False)
