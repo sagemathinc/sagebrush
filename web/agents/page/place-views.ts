@@ -208,7 +208,9 @@ export function mountShownFile(box: HTMLElement, o: { loc: FileLocation; path: s
   // (a PDF: its pages, drawn by the Files preview's viewer (web/pdf/view.ts), a chunk of its own; a newer version of it
   //  takes the place of the pages shown once it's drawn, at the same page and zoom, and one that can't be read (half
   //  written, say) doesn't. Where there's no viewer, or it can't draw it: Open, a tab of its own)
-  let pages: PdfPages | null = null, loading: AbortController | null = null;
+  let pages: PdfPages | null = null, loading: AbortController | null = null, at: PdfAt | undefined;
+  /** the pages let go, also those still being drawn, as what's shown now isn't them; where they were is kept */
+  const noPages = () => { loading?.abort(); loading = null; at = pages?.at() ?? at; pages?.dispose(); pages = null; };
   const drawPages = async (f: ShownFile, else_: () => void) => {
     loading?.abort();
     const mine = (loading = new AbortController()), next = el("div", "place-view host-file host-pages");
@@ -217,7 +219,7 @@ export function mountShownFile(box: HTMLElement, o: { loc: FileLocation; path: s
       const m: PdfView = await import(new URL("../sagebrush-pdf.js", import.meta.url).href);
       mine.signal.throwIfAborted();
       if (pages) box.append(next); else box.replaceChildren(next);
-      const v = await m.mountPdfViewer(next, f.bytes, mine.signal, pages?.at());
+      const v = await m.mountPdfViewer(next, f.bytes, mine.signal, pages?.at() ?? at);
       if (mine.signal.aborted) { v.dispose(); next.remove(); return; }
       const was = pages;
       pages = v;
@@ -227,7 +229,8 @@ export function mountShownFile(box: HTMLElement, o: { loc: FileLocation; path: s
       was?.dispose();
     } catch {
       next.remove();
-      if (!mine.signal.aborted && !pages) else_();
+      if (mine.signal.aborted) return;
+      if (pages) o.head.say("The newest version can't be shown: these pages are the one before"); else else_();
     }
   };
   /** the pictures drawn now, let go */
@@ -235,11 +238,12 @@ export function mountShownFile(box: HTMLElement, o: { loc: FileLocation; path: s
   const draw = async () => {
     const n = ++drawing;
     let r: { bytes: Uint8Array };
-    try { r = await o.loc.read(o.path); } catch (e) { if (alive && n === drawing) { bytes = null; o.head.say(""); /* (the head's Download has the bytes it had) */ o.head.head.querySelector(".host-dl")?.remove(); if (isLarge(e)) drawTooLarge(box, o.loc, o.path, (e as Error).message); else box.replaceChildren(el("p", "muted place-offline", `Couldn't read it: ${String((e as Error)?.message ?? e).slice(0, 200)}`)); } return; }
+    try { r = await o.loc.read(o.path); } catch (e) { if (alive && n === drawing) { bytes = null; noPages(); o.head.say(""); /* (the head's Download has the bytes it had) */ o.head.head.querySelector(".host-dl")?.remove(); if (isLarge(e)) drawTooLarge(box, o.loc, o.path, (e as Error).message); else box.replaceChildren(el("p", "muted place-offline", `Couldn't read it: ${String((e as Error)?.message ?? e).slice(0, 200)}`)); } return; }
     if (!alive || n !== drawing || (bytes && same(bytes, r.bytes))) return;
     bytes = r.bytes;
     const f: ShownFile = { path: o.path, name, bytes: r.bytes, mime: MIME[ext] ?? "application/octet-stream", size: r.bytes.length, mtime: 0 };
     const plain = () => {
+      noPages();
       const view = el("div", "place-view host-file");
       renderShownFile(view, f, md);
       letGo();
@@ -253,6 +257,6 @@ export function mountShownFile(box: HTMLElement, o: { loc: FileLocation; path: s
   o.head.say("Reading…");
   const unwatch = o.loc.onChange(() => void draw(), o.path);
   void draw();
-  const dispose = async () => { alive = false; unwatch(); letGo(); loading?.abort(); pages?.dispose(); };
+  const dispose = async () => { alive = false; unwatch(); letGo(); noPages(); };
   return { text: () => "", flush: async () => {}, release: async () => { await dispose(); return { ok: true }; }, dispose, download: () => null };
 }

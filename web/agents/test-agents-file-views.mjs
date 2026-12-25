@@ -425,6 +425,18 @@ try {
   await ev(`(window.__testLoc.theirs("/doc.pdf", "%PDF-1.4 half"), true)`);
   await sleep(1500);
   ok("FV-pdf-half", /Page 2 of 2/.test(await ev(onPage)), "…half written: the pages before it stay", await ev(`${shown}?.textContent.slice(0, 200)`));
+  ok("FV-pdf-half-said", /newest version can't be shown/.test(await ev(`${shown}?.querySelector('.place-head')?.textContent ?? ""`)), "…and it's said that they are", await ev(`${shown}?.querySelector('.place-head')?.textContent`));
+  // (gone while a version of it is still being drawn (its worker held here till then): that one isn't put over the reason;
+  //  back again: its pages, where they were)
+  await ev(`(() => { const W = window.Worker; window.__held = []; window.Worker = class extends W { postMessage(...a) { if (window.__held) window.__held.push(() => super.postMessage(...a)); else super.postMessage(...a); } }; window.__testLoc.theirs("/doc.pdf", ${JSON.stringify(pdf("Three"))}); return true; })()`);
+  await until(`window.__held.length > 0`, 10000);
+  await ev(`(() => { const T = window.__testLoc, f = T.files.get("/doc.pdf"); T.files.delete("/doc.pdf"); T.go(false); window.__back = () => { T.files.set("/doc.pdf", f); T.go(false); }; return true; })()`);
+  const lost = await until(`/Couldn't read it/.test(${shown}?.textContent ?? "")`, 10000).catch(() => false);
+  await ev(`(() => { const h = window.__held; window.__held = null; for (const f of h) f(); return true; })()`);
+  await sleep(1500);
+  ok("FV-pdf-gone", !!lost && await ev(`/Couldn't read it/.test(${shown}?.textContent ?? "") && !${pages}`), "a PDF gone while its new version is being drawn: said, its pages not put back over that", await ev(`${shown}?.textContent.slice(0, 200)`));
+  await ev(`(window.__back(), true)`);
+  ok("FV-pdf-back", await until(`!!${pages}?.querySelector('canvas')?.width && /Page 2 of 2/.test(${onPage})`, 20000).catch(() => false), "…there again: its pages, at the page it was at", await ev(`${shown}?.textContent.slice(0, 200)`));
 
   // (✎ Edit on a Markdown file: typed at once, and the line being written all there to read)
   await press(row("words.md"));
