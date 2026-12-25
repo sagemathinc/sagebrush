@@ -89,7 +89,7 @@ export type HostAgents = {
    *  those of chats kept in this browser and not opened yet too (`shut`: nothing of theirs is on the page) */
   follow(path: string, f: (t: import("../../workspace/agent-chat/events").Thread, shut?: true) => boolean): void;
   /** whether what this browser kept of a host's chat is still being read */
-  reading(id: string): boolean;
+  keptUnread(id: string): boolean;
   /** the computer a chat is on, by its id, with its name and its agent's as that computer lists it */
   about(id: string): { host: string; title: string; agent: string } | null;
   /** the chats with a turn running, on the computers connected now */

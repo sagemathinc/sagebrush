@@ -1148,7 +1148,7 @@ const hostAgents: import("./state").HostAgents = {
     const s = summaryOf(id), c: Choice = d ? d.choice : { agent: s?.agent ?? "claude", model: s?.model }, at = stateOf(l);
     return { agent: AGENT_NAMES[c.agent] ?? "The host's agent", model: modelsOf(l, c.agent).find((m) => m.slug === (c.model || defaultModel(l, c.agent)))?.name ?? "", host: l.record.name, state: at === "off" ? "" : at, words: words(l) };
   },
-  reading: (id) => opening?.id === id || (!!hostOf(id) && !read.has(id)),
+  keptUnread: (id) => opening?.id === id || (!!hostOf(id) && !read.has(id)),
   about(id) { const l = hostOf(id), c = summaryOf(id); return l && c ? { host: l.record.id, title: titleOf(c), agent: AGENT_NAMES[c.agent] ?? "its agent" } : null; },
   running: () => [...live.values()].flatMap((l) => (l.link.client ? l.chats.chats.filter((c) => c.running).map((c) => ({ id: c.id, title: titleOf(c), agent: AGENT_NAMES[c.agent] ?? "The agent", host: l.record.name, ...(c.turn ? { turn: c.turn } : {}) })) : [])),
   async retry(id, turn) {

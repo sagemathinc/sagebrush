@@ -224,7 +224,11 @@ try {
     const LINE = `curl -fsSL ${site}/agent-host/install.sh | sh -s ${site}/agent-host --site ${site} --origin ${site}`;
     const ways = () => P.ev(`(window.hooksRun(), window.hooksRun(), Object.fromEntries([["header", ".top .top-actions"], ["files", "#side-files .sec-hrow"], ["home", "#home .start"]].map(([k, q]) => [k, [...document.querySelectorAll(q + " button:not([hidden])")].map((b) => b.textContent).join("/")])))`);
     await go(P, `${site}/agents/?ui=next`);
-    await P.ev(`localStorage.setItem("sb-hosts-preview", "0")`);
+    await P.ev(`localStorage.removeItem("sb-hosts-preview")`);
+    const here = await ways();
+    ok(here.files === "+ Host" && here.home === "Add a host", "W-0: a site with the installer: a way in, with nothing switched on", here);
+    installer = false;
+    await go(P, `${site}/agents/?ui=next`);
     const off = await ways();
     ok(Object.values(off).every((x) => x === ""), "W-1: a site without it: no way in", off);
     installer = true;
@@ -259,7 +263,7 @@ try {
     // (closed, as at S-0 below)
     await P.ev(`document.querySelector("dialog.sb-hosts-dlg[open] .sb-close").click()`);
     meAnswer = null;
-    ok(own.includes(`--relay ${site.replace("http", "ws")}/relay --site ${site} `) && /put it in SB_RELAY_TOKEN in that terminal first/.test(own) && !/read -rs/.test(own), "W-8: a site with its own relay: the line names it (this one's token route gives no list: where a token goes is said, ../../agents/test-agents-relay-tokens.mjs)", own);
+    ok(own.includes(`--relay ${site.replace("http", "ws")}/relay --site ${site} `) && /Put your relay token in SB_RELAY_TOKEN there first/.test(own) && !/read -rs/.test(own), "W-8: a site with its own relay: the line names it (this one's token route gives no list: where a token goes is said, ../../agents/test-agents-relay-tokens.mjs)", own);
     await P.ev(`localStorage.removeItem("sb-ui")`);
     ok(P.errors.length === 0, "W-7: no exceptions", P.errors);
   }
@@ -283,7 +287,7 @@ try {
     // (the records alone gone from the storage and back, as another tab's change of them, with no word of a sign-out)
     const recs = await A.ev(`localStorage.getItem("sb-hosts-v1")`);
     await A.ev(`localStorage.removeItem("sb-hosts-v1")`);
-    ok(await seen(T, `/isn't paired/.test(document.querySelector("dialog.sb-hosts-dlg[open]")?.textContent ?? "")`, 5000), "S-0: …and follows the records: gone in another tab, gone from the list");
+    ok(await seen(T, `/^Add a host/.test(document.querySelector("dialog.sb-hosts-dlg[open]")?.textContent ?? "")`, 5000), "S-0: …and follows the records: gone in another tab, gone from the list");
     await A.ev(`localStorage.setItem("sb-hosts-v1", ${JSON.stringify(recs)})`);
     ok(await seen(T, `/lab box/.test(document.querySelector("dialog.sb-hosts-dlg[open] .arts-item")?.textContent ?? "")`, 5000), "S-0: …and back");
     // (other hosts come and go in the other tab, with a Forget under way here (its key's look-up unanswered), and the focus)
@@ -321,14 +325,14 @@ try {
     ok(after.kept === null && after.records === 0 && after.db === false, "S-2: signed out, this browser keeps no host records (no pinned host keys) and no device key", after);
     // (the second tab: its link closed, its list emptied, by the sign-out in the first)
     ok(await seen(T, `h.ended()[0]?.reason === "signed out"`, 5000), "S-3: the second tab's open link to the host is closed", await T.ev(`h.ended()`));
-    ok(await seen(T, `!document.querySelector("dialog.sb-hosts-dlg[open] .arts-item") && /^Add a host/.test(document.querySelector("dialog.sb-hosts-dlg[open]")?.textContent ?? "")`, 5000), "S-3: …and its Hosts list shows no hosts");
+    ok(await seen(T, `!document.querySelector("dialog.sb-hosts-dlg[open] .arts-item") && /^Add a host/.test(document.querySelector("dialog.sb-hosts-dlg[open]")?.textContent ?? "")`, 5000), "S-3: …and its Hosts list shows no hosts", await T.ev(`document.querySelector("dialog.sb-hosts-dlg[open]")?.textContent`));
     ok((await T.ev(`h.records().length`)) === 0, "S-3: …and it finds no records either");
     // (a tab that hears of the sign-out before its own view of the storage has it: its list is drawn from the old view, and
     //  again once the storage says so)
     const late = await T.ev(`(async () => {
       h.plant(${JSON.stringify({ id: H2.keys.id, name: "box two", key: "A".repeat(43), port: 9, paired: 1 })});
       const kept = localStorage.getItem("sb-hosts-v1"), real = Storage.prototype.getItem, d = document.querySelector("dialog.sb-hosts-dlg[open]");
-      const settled = async () => { for (let i = 0; i < 100 && /Looking/.test(d.textContent); i++) await new Promise((r) => setTimeout(r, 50)); return /isn't paired/.test(d.textContent) ? "none" : d.querySelector(".sb-hosts-list").textContent; };
+      const settled = async () => { for (let i = 0; i < 100 && /Looking/.test(d.textContent); i++) await new Promise((r) => setTimeout(r, 50)); return /^Add a host/.test(d.textContent) ? "none" : d.querySelector(".sb-hosts-list").textContent; };
       localStorage.removeItem("sb-hosts-v1");
       Storage.prototype.getItem = function (k) { return k === "sb-hosts-v1" ? kept : real.call(this, k); };
       try { o.hear(); await settled(); } finally { Storage.prototype.getItem = real; }

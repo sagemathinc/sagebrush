@@ -250,7 +250,7 @@ export function paneHeld(file: boolean) {
   return paneWas;
 }
 async function letPane() {
-  for (const t0 = Date.now(); paneWas && Date.now() - t0 < 3000 && hostAgents?.reading(state.current); ) await new Promise((r) => setTimeout(r, 30));
+  for (const t0 = Date.now(); paneWas && Date.now() - t0 < 3000 && hostAgents?.keptUnread(state.current); ) await new Promise((r) => setTimeout(r, 30));
   if (!paneWas) return;
   paneWas = false;
   if (openArtifact === null) setOpenArtifact(lastOpen(current()));
