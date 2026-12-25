@@ -4741,6 +4741,8 @@ async function s5Reasons() {
     const was = await W.readLife(u);
     o.start();
     await until(async () => asked > 0 && !o.reconciling, 5000);
+    // (asked beside the start's reconcile: turned off by an answer of its own, or left on)
+    if (off) await until(async () => (await W.readLife(u)).off, 5000);
     await sleep(50);
     while (o.reconciling) await o.reconciling;
     const now = await W.readLife(u), v = o.view().s;

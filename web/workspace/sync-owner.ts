@@ -473,12 +473,14 @@ export class SyncOwner {
     if (this.suspended || this.life !== l) return;
     if (start.kind === "blocked") {
       this.started = null;
-      // (the keys can't be read: also what a site that syncs nobody's files answers)
-      if (start.retry && (await this.endIfNotHere(l))) return;
-      if (this.suspended || this.life !== l) return;
       this.own = { ...(await this.offView()), reason: start.reason };
       this.changed();
-      if (start.retry) this.later();
+      if (start.retry) {
+        this.later();
+        // (the keys can't be read: also what a site that syncs nobody's files answers.  Asked beside the retry, never before
+        // it, so an answer that doesn't come holds up neither the reason nor the next try)
+        void this.endIfNotHere(l);
+      }
       return;
     }
     this.started = start.kind === "sealed" ? start.e2e : null;
