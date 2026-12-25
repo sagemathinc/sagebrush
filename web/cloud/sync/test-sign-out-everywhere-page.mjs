@@ -31,10 +31,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const build = (file) => execFileSync("bun", ["build", file, "--format", "esm", "--target", "browser"], { encoding: "utf8", maxBuffer: 64 << 20 });
 
 // (accounts with encrypted sync: each may have four device setups at once, so there are five; one without; a bystander)
-const A = "c4c4c4c4-0021-4c4c-8c4c-c4c4c4c4c421", A2 = "c4c4c4c4-0024-4c4c-8c4c-c4c4c4c4c424", A3 = "c4c4c4c4-0025-4c4c-8c4c-c4c4c4c4c425", A4 = "c4c4c4c4-0026-4c4c-8c4c-c4c4c4c4c426", A5 = "c4c4c4c4-0027-4c4c-8c4c-c4c4c4c4c427", A6 = "c4c4c4c4-0028-4c4c-8c4c-c4c4c4c4c428", PLAIN = "c4c4c4c4-0022-4c4c-8c4c-c4c4c4c4c422", OTHER = "c4c4c4c4-0023-4c4c-8c4c-c4c4c4c4c423";
+const A = "c4c4c4c4-0021-4c4c-8c4c-c4c4c4c4c421", A2 = "c4c4c4c4-0024-4c4c-8c4c-c4c4c4c4c424", A3 = "c4c4c4c4-0025-4c4c-8c4c-c4c4c4c4c425", A4 = "c4c4c4c4-0026-4c4c-8c4c-c4c4c4c4c426", A5 = "c4c4c4c4-0027-4c4c-8c4c-c4c4c4c4c427", A6 = "c4c4c4c4-0028-4c4c-8c4c-c4c4c4c4c428", A7 = "c4c4c4c4-0029-4c4c-8c4c-c4c4c4c4c429", PLAIN = "c4c4c4c4-0022-4c4c-8c4c-c4c4c4c4c422", OTHER = "c4c4c4c4-0023-4c4c-8c4c-c4c4c4c4c423";
 const hashOf = (account) => createHash("sha256").update("sagebrush-account\n" + account).digest("hex");
 const rate = (ns) => ({ namespace_id: ns, simple: { limit: 1_000_000, period: 60 } });
-const h = await startCloud({ accounts: [A, A2, A3, A4, A5, A6, PLAIN, OTHER], cloud: true, bindings: { SYNC_E2E: "1", CLOUD_CLI: "1", CLOUD_CLI_JOIN: "1", AUTH_PROVIDER: "workos", SIGN_OUT_EVERYWHERE: "1" }, limits: { CLOUD_DEVICE_IP: rate("71303"), CLOUD_DEVICE_FAIL: rate("71304") } });
+const h = await startCloud({ accounts: [A, A2, A3, A4, A5, A6, A7, PLAIN, OTHER], cloud: true, bindings: { SYNC_E2E: "1", CLOUD_CLI: "1", CLOUD_CLI_JOIN: "1", AUTH_PROVIDER: "workos", SIGN_OUT_EVERYWHERE: "1" }, limits: { CLOUD_DEVICE_IP: rate("71303"), CLOUD_DEVICE_FAIL: rate("71304") } });
 const { ask, terminal } = startTerminal(h);
 
 const dir = mkdtempSync(join(tmpdir(), "sb-sign-out-")), entry = join(dir, "entry.ts");
@@ -473,14 +473,19 @@ try {
     ok(reads === 3 && v.text.includes(W.UNSEALED_UNREAD) && !v.text.includes(W.UNSEALED) && v.text.includes(await words("unsure", [])) && v.text.includes(W.MAYBE_ANY) && !v.names.length && J(await access()) === J(["removed", "removed"]), "one that another device removed meanwhile isn't among those it isn't sure of", { v, reads });
   }
 
+  const keys = (f) => P.ev(`(async () => { const K = await import("/sagebrush-e2e.js"), k = await K.DeviceKeys.load(e2eAccountOf(${J(hashA)})); return ${f}; })()`), left = () => keys(`(await K.unfinished(k)).length`);
+  /** `account` with keys in the page's browser, and with files: a volume whose key is sealed for its devices */
+  const withFiles = async (account, vid) => {
+    await keysFor(account);
+    const ns = await h.mf.getDurableObjectNamespace("SYNC_VOLUME", "sync");
+    await ns.get(ns.idFromName("vol:" + vid)).create({ vid, owner: hashA, device: "one", sealed_meta: "", config: Buffer.from("config").toString("base64url"), key_commitment: "kc" });
+    await keys(`!!(await new K.VolumeKeys(k).store(${J(vid)}, new Uint8Array(64).fill(7)))`);
+  };
+
   // ---- what a removal has left to do for the account's files
   {
-    await keysFor(A6);
-    const vid = "a".repeat(26), ns = await h.mf.getDurableObjectNamespace("SYNC_VOLUME", "sync");
-    await ns.get(ns.idFromName("vol:" + vid)).create({ vid, owner: hashA, device: "one", sealed_meta: "", config: Buffer.from("config").toString("base64url"), key_commitment: "kc" });
+    await withFiles(A6, "a".repeat(26));
     const s = await open(A6);
-    const keys = (f) => P.ev(`(async () => { const K = await import("/sagebrush-e2e.js"), k = await K.DeviceKeys.load(e2eAccountOf(${J(hashA)})); return ${f}; })()`), left = () => keys(`(await K.unfinished(k)).length`);
-    await keys(`!!(await new K.VolumeKeys(k).store(${J(vid)}, new Uint8Array(64).fill(7)))`);
     [build1, slow] = [await device(BUILD), await device(SLOW)];
     await dialog();
     await P.ev(`click("Sign out…")`);
@@ -540,6 +545,64 @@ try {
     ok(J(await both(s)) === J([false, false]) && J(await access()) === J(["removed", "removed"]), "Try again: finished, then every browser is signed out");
     await open(A6);
     ok((await left()) === 0, "and nothing is left to do for the files");
+  }
+
+  // ---- one device's removal whose answer is lost: what it left to do for the files is done once the device is known to be gone
+  {
+    await withFiles(A7, "b".repeat(26));
+    await open(A7);
+    [build1, slow] = [await device(BUILD), await device(SLOW)];
+    const third = await device("third"), unsaid = (v) => !v.text.includes(W.UNSEALED) && !v.text.includes(W.UNSEALED_UNREAD) && !v.buttons.includes(W.FINISH);
+    // (the server takes the removal; its answer, and the first `n` readings of the chain after it, don't get here)
+    let reads = 0;
+    const lose = (n) => {
+      reads = 0;
+      lie.chainPost = (send) => { lie.chainGet = () => (reads++ < n ? 500 : null); return send().then(() => 500); };
+    };
+    await dialog();
+    lose(2);
+    await P.ev(`click("Sign out…")`);
+    await P.until(`idle() && dlg().innerText.includes("Signed out “")`, 20000);
+    let v = await look();
+    ok(reads > 2 && (await build1.access()) === "removed" && J(v.names) === J([SLOW, "third"]) && (await left()) === 0 && unsaid(v), "one device's own button, its answer and the first readings lost, then connected again: the files are sealed without it, and nothing more is said", { v, reads, left: await left() });
+    Object.assign(lie, honest);
+
+    // (and sealing them can't be done then: said, with a button)
+    lose(2);
+    lie.seal = () => 503;
+    await P.ev(`click("Sign out…")`);
+    await P.until(`idle() && dlg().innerText.includes("Signed out “")`, 20000);
+    v = await look();
+    ok((await slow.access()) === "removed" && (await left()) === 1 && v.text.includes(W.UNSEALED) && v.buttons.includes(W.FINISH), "the same, and the files can't be sealed now: it says that the removal isn't finished", v);
+    Object.assign(lie, honest);
+    await P.ev(`click(W.FINISH)`);
+    await P.until(`idle() && dlg().innerText.includes(W.SEALED)`, 15000);
+
+    // (a longer outage: nothing can be read till the person checks again)
+    lose(Infinity);
+    await P.ev(`click("Sign out…")`);
+    await P.until(`idle() && dlg().innerText.includes("It isn't known")`, 20000);
+    v = await look();
+    ok(v.text.includes(await words("unsure", ["third"])) && v.text.includes(W.UNSEALED_UNREAD) && J(v.names) === J(["third"]) && v.buttons.includes("Check again") && (await third.access()) === "removed", "a longer outage: it isn't known whether the device was signed out, nor whether that is finished", v);
+    Object.assign(lie, honest);
+    lie.seal = () => 503;
+    await P.ev(`click("Check again")`);
+    await P.until(`idle() && dlg().innerText.includes(W.NO_DEVICES)`, 15000);
+    v = await look();
+    ok((await left()) === 1 && v.text.includes(W.UNSEALED) && v.buttons.includes(W.FINISH), "Check again, and the files can't be sealed yet: the device is gone, and it says that the removal isn't finished", v);
+    lie.seal = null;
+    const last = await device("last");
+    await P.ev(`click("Cancel")`);
+    await dialog();
+    lose(Infinity);
+    await P.ev(`click("Sign out…")`);
+    await P.until(`idle() && dlg().innerText.includes("It isn't known")`, 20000);
+    Object.assign(lie, honest);
+    await P.ev(`click("Check again")`);
+    await P.until(`idle() && dlg().innerText.includes(W.NO_DEVICES)`, 15000);
+    v = await look();
+    ok((await last.access()) === "removed" && (await left()) === 0 && unsaid(v), "connected again and Check again: the removal is finished, and nothing is left to say", { v, left: await left() });
+    await P.ev(`click("Cancel")`);
   }
 
   // ---- another account signed in here by now, with the devices to go too: before the first removal, and after the last
