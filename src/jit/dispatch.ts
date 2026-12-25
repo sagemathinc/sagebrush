@@ -4,7 +4,8 @@ import { R } from "../runtime/index";
 import * as Obj from "../runtime/object";
 import { truth } from "../runtime/ops";
 import { newBuiltinModule, sysExtras } from "../runtime/modules";
-import { always, known, dispatchers, withDefaults, type Dispatcher } from "./state";
+import { always, auto, autos, known, dispatchers, newDispatcher, plain, withDefaults, type Dispatcher } from "./state";
+import { problems, setCompiler, watched } from "./auto";
 import { loadCompiler } from "./load";
 
 // Capture identities at import, before a user can replace a module attribute.
@@ -39,7 +40,10 @@ const remove = new FinalizationRegistry<WeakRef<Dispatcher>>(ref => all.delete(r
 // undefined until the first eligible call. A failed load disables compilation
 // for the session, including calls through other decorators.
 let compiler: ReturnType<typeof loadCompiler> | undefined;
+/** The compiler, loaded once: null where it can't be. */
+export const theCompiler = () => (compiler === undefined ? (compiler = loadCompiler()) : compiler);
 let enabled = typeof process === "undefined" || process.env.SAGEBRUSH_NJIT !== "0";
+setCompiler(() => enabled ? compiler === undefined ? (compiler = loadCompiler()) : compiler : null);
 // The shim already checks config.DISABLE_JIT. Also observe changes to
 // Python's environment between import and decoration, including jit_module.
 function disabled() {
@@ -51,15 +55,14 @@ function dispatcher(py: any) {
   if (typeof py !== "function" || !py.$pyfn || py.$self !== undefined)
     return Obj.raise(Obj.T.TypeError, "njit() takes a Python function");
   if (disabled()) return py;
-  const d: Dispatcher = { py, specs: new Map(), quick: new Map(), jit: 0, python: 0, deopts: 0, undoing: false, exact: false, unfit: new Set(), bigints: 0, why: new Map() };
+  const d = newDispatcher(py);
   const ref = new WeakRef(d);
   all.add(ref);
   remove.register(d, ref);
   const call = (args: any[]) => {
-    const all = enabled && !d.undoing ? withDefaults(py, args) : null;
+    const all = enabled && !d.undoing && !plain.on ? withDefaults(py, args) : null;
     if (all) {
-      if (compiler === undefined) compiler = loadCompiler();
-      const before = d.deopts, result = compiler?.tryCall(d, all);
+      const before = d.deopts, result = theCompiler()?.tryCall(d, all);
       if (result) return result.value;
       const again = d.repeat;
       if (again) {
@@ -110,7 +113,7 @@ function dispatcher(py: any) {
     Object.defineProperty(f, k, { get: () => py[k], set: v => { py[k] = v; }, enumerable: true, configurable: true });
   f.$kwPos = true;
   f.$kw = (p: any[], names: string[], vs: any[]) => {
-    const all = enabled && !d.undoing ? withDefaults(py, p, names, vs) : null;
+    const all = enabled && !d.undoing && !plain.on ? withDefaults(py, p, names, vs) : null;
     if (all) return f(...all);
     d.python++;
     return Obj.callKw(py, p, names, vs);
@@ -118,7 +121,7 @@ function dispatcher(py: any) {
   f.$attrs = new Map([...(py.$attrs ?? []), ["py_func", py], ["__wrapped__", py]]);
   return f;
 }
-const get = (f: any) => dispatchers.get(f) ?? Obj.raise(Obj.T.TypeError, "not an njit dispatcher");
+const get = (f: any) => dispatchers.get(f) ?? autos.get(f) ?? Obj.raise(Obj.T.TypeError, "not an njit dispatcher");
 const signatures = (d: Dispatcher) => compiler?.signatures(d) ?? [];
 const times = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
 function report() {
@@ -133,7 +136,15 @@ function report() {
     for (const why of d.unfit) lines.push(`  runs as ordinary Python where ${why}`);
     for (const [why, n] of d.why) lines.push(`  undone ${n === 1 ? "once" : `${n} times`} and repeated as ordinary Python: ${why}`);
   }
-  return lines.join("\n");
+  for (const h of watched()) {
+    const { d } = h;
+    if (!d.specs.size && !d.unfit.size) continue;
+    lines.push(`${d.py.__qualname__} (not marked): ${times(d.jit, "compiled call")}, ${d.deopts} undone, ${times(h.checks, "check")} against ordinary Python`);
+    for (const [sig, ok, why] of signatures(d)) lines.push(ok ? `  (${sig}) -> ${why}: compiled` : `  (${sig}): runs as ordinary Python. ${why}`);
+    for (const why of d.unfit) lines.push(`  runs as ordinary Python where ${why}`);
+    for (const [why, n] of d.why) lines.push(`  undone ${n === 1 ? "once" : `${n} times`} and repeated as ordinary Python: ${why}`);
+  }
+  return [...lines, ...problems].join("\n");
 }
 newBuiltinModule("_njit", m => {
   m.jit_module = Obj.builtin(() => {
@@ -158,6 +169,7 @@ newBuiltinModule("_njit", m => {
     return null;
   }, "register_range");
   m.always = Obj.builtin((on: any) => { always.on = truth(on); return null; }, "always");
+  m.auto = Obj.builtin((on: any) => { const old = auto.on; auto.on = truth(on); return old; }, "auto");
   m.exact = Obj.builtin((f: any, on: any) => { get(f).exact = truth(on); return null; }, "exact");
   m.signatures = Obj.builtin((f: any) => signatures(get(f)), "signatures");
   m.bigints = Obj.builtin((f: any) => get(f).bigints, "bigints");

@@ -10,6 +10,7 @@
 //   sagebrush-server --version
 //   sagebrush-server admin --data DIR <create|reset|disable|enable|promote|demote|set-limit|list> [EMAIL] [--admin]
 //                          [--storage BYTES --max-file BYTES]
+//   sagebrush-server admin --data DIR delete EMAIL [--confirm EMAIL]
 //   sagebrush-server admin --data DIR relay-token EMAIL [--label NAME] | relay-tokens EMAIL | relay-revoke EMAIL ID
 //   sagebrush-server backup --data DIR --to DEST [--s3-endpoint URL] [--loopback-drill]
 //   sagebrush-server restore --from DEST (--id ID | --latest) --into DIR --key FILE|- [--s3-endpoint URL] [--loopback-drill]
@@ -318,7 +319,7 @@ async function admin(argv: string[]) {
     if (!c.relay) die("the relay is off: turn it on first (sagebrush-server relay --data DIR on)");
     if (c.relay!.accounts !== "*" && !c.relay!.accounts.includes(canonEmail(email ?? "") ?? "")) die("the relay isn't on for that account (sagebrush-server relay --data DIR on --accounts ...)");
   }
-  const cmd: ControlRequest = { op, email, role: argv.includes("--admin") ? "admin" : "user", storage: Number(arg(argv, "storage")), max_file: Number(arg(argv, "max-file")), label: arg(argv, "label"), id };
+  const cmd: ControlRequest = { op, email, role: argv.includes("--admin") ? "admin" : "user", storage: Number(arg(argv, "storage")), max_file: Number(arg(argv, "max-file")), label: arg(argv, "label"), id, confirm: arg(argv, "confirm") };
   const lockDb = takeLock(paths(dir).serverLock);
   let answer;
   if (lockDb) {
@@ -343,14 +344,39 @@ async function admin(argv: string[]) {
     setGate(null);
     lockDb.close();
   } else {
-    const r = await fetch("http://localhost/", { unix: paths(dir).control, method: "POST", headers: { authorization: `Bearer ${c.control_secret}`, "content-type": "application/json" }, body: JSON.stringify(cmd) } as RequestInit);
-    answer = await r.json();
+    const ask = async (c2: unknown = cmd) => (await fetch("http://localhost/", { unix: paths(dir).control, method: "POST", headers: { authorization: `Bearer ${c.control_secret}`, "content-type": "application/json" }, body: JSON.stringify(c2) } as RequestInit)).json();
+    answer = await ask();
+    // (a deletion goes on in the server; asked again until it's done, for three minutes at most: what was synced goes in
+    // steps half a minute apart)
+    if (answer.deleted?.done === false) console.log("Deleting.  This can take a minute or two.");
+    const begun = answer.deleted?.done === false;
+    for (const until = Date.now() + 180_000; answer.deleted?.done === false && Date.now() < until; ) answer = await ask();
+    // (the server's own job may have ended it between two questions: the account is then no longer there)
+    if (begun && !answer.ok) {
+      const l = await ask({ op: "list" });
+      if (l.accounts && !l.accounts.some((a: { email: string }) => a.email === canonEmail(email))) answer = { ok: true, deleted: { done: true } };
+    }
   }
   if (!answer.ok) die(answer.error);
   if (answer.accounts) for (const a of answer.accounts) console.log(`${a.email}\t${a.role}\t${a.status}${a.must_change ? "\t(password to set)" : ""}`);
   if (answer.otp) console.log(`One-time password for ${email} (shown only now): ${answer.otp}`);
   if (answer.relay_tokens) for (const t of answer.relay_tokens) console.log(`${t.id}\t${t.label}\t${t.revoked ? "revoked" : t.last_used ? `last used ${new Date(t.last_used * 1000).toISOString()}` : "not used yet"}`);
   if (answer.relay_token) console.log(`Relay token for ${email} (shown only now): ${answer.relay_token}\nIt lets a host register as that account's.  On the host, put it in SB_RELAY_TOKEN and start the host with:\n  --relay ${c.public_url.replace(/^http/, "ws")}/relay --site ${c.public_url}`);
+  if (answer.holds) {
+    const h = answer.holds, n = (k: number, what: string) => `${k} ${what}${k === 1 ? "" : "s"}`;
+    console.log(`${email} holds, on this site:
+  synced by an earlier release: ${n(h.synced_files, "data file")} (${h.synced_bytes} bytes)${h.synced_total === null ? "; its notebooks couldn't be counted" : `; with notebooks and boards ${h.synced_total} bytes in all, as storage is counted`}
+  shared: ${n(h.shares, "share")}, ${n(h.shared_files, "stored file")} (${h.shared_bytes} bytes); their links stop working
+  ${n(h.remotes, "connected computer")}, ${n(h.relay_tokens, "relay token")}, ${n(h.sessions, "session")}
+Nothing was deleted.  To delete the account and all of this, for good, run the same command with: --confirm ${email}
+Backups made before keep their copy.`);
+    return;
+  }
+  if (answer.deleted) {
+    if (!answer.deleted.done) die(`not finished: ${email} is disabled, and this is still there: ${answer.deleted.left.join("; ")}.  The server goes on by itself once a day; to go on sooner, run the same command again in five minutes`);
+    console.log(`Deleted: ${email}, and everything this site held for it.  Backups made before keep their copy.`);
+    return;
+  }
   if (!answer.accounts && !answer.otp && !answer.relay_tokens && !answer.relay_token) console.log("Done.");
 }
 
@@ -464,13 +490,17 @@ async function serve(argv: string[]) {
       dataDir: p.data, stateDir: p.state, bucket: new PortableDiskBucket(p.bucket), hostname: host, port: Number(portS),
       auth: c.auth === "builtin" ? { mode: "builtin", origin: pub.origin, signup: c.signup === true } : undefined,
       site: { origin: pub.origin, filesOrigin: new URL(c.files_url!).origin, assets, engines, filesHostname: fhost, filesPort: Number(fportS), downloadsPerAddress: c.downloads_per_address, dailyHourUtc: c.daily_hour_utc ?? 9 },
-      vars: { SESSION_KEY: c.session_key, DEFAULT_LIMITS: JSON.stringify(c.default_limits), SYNC_PLAN: JSON.stringify({ ...c.default_limits, sync: { enabled: true, version_bytes: 10 * 2 ** 20, read_bytes_per_day: 10 * GB } }), SYNC_ADMIT: "all", SYNC_URL_KEY: c.url_key, AUTH_PROVIDER: "local" },
+      vars: { SESSION_KEY: c.session_key, DEFAULT_LIMITS: JSON.stringify(c.default_limits), SYNC_PLAN: JSON.stringify({ ...c.default_limits, sync: { enabled: true, version_bytes: 10 * 2 ** 20, read_bytes_per_day: 10 * GB } }), AUTH_PROVIDER: "local" },
       trustedProxy: c.trusted_proxy ?? undefined,
+      // (nobody's files are synced on a self-hosted site: they would be readable on its server.  What an earlier release
+      // synced stays stored: SYNC_PLAN keeps sync on, as an account that reads a plan without it takes its membership as
+      // ended, and its synced files are deleted 90 days later)
+      sync: false,
       relay: c.relay,
     });
     site = s;
     const { controlHandler } = await import("./auth/control.ts");
-    ctl = Bun.serve({ unix: p.control, fetch: controlHandler(s.d1.db, s.revoke, c.control_secret, c.auth, s.relay) });
+    ctl = Bun.serve({ unix: p.control, fetch: controlHandler(s.d1.db, s.revoke, c.control_secret, c.auth, s.relay, s.del) });
     (await import("node:fs")).chmodSync(p.control, 0o600);
     console.log(`Serving ${c.public_url} (listening on ${c.listen}), files at ${c.files_url} (on ${c.listen_files}).${c.relay ? ` The relay is on, for ${relayFor(c.relay)}.` : ""}${s.locked.length ? ` ${s.locked.length} account(s) left locked by an unfinished change: run the same admin command again.` : ""}`);
   }
