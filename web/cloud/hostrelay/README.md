@@ -134,9 +134,13 @@ token's revoke, and that a socket which never says anything is closed at its dea
 can't show for Cloudflare. It cleans up after itself, and prints the query for the metering (`relay_usage`), to run in the
 site's database.
 
-On DEV, signed in as the end-to-end check's account, with a headless Chrome as the person's browser:
+On DEV, a person dispatches `cloud-dev.yml` with mode `dev-probe` and probe `host-relay`. It signs in as the end-to-end
+check's account for five minutes (`dev-session.mjs`, the only one that has DEV's sign-in token), runs the check with a
+headless Chrome as the person's browser, and signs out:
 
-    DEV_AUTH_TOKEN=... CHROME=google-chrome bun web/cloud/hostrelay/smoke.mjs
+    DEV_AUTH_TOKEN=... node web/cloud/hostrelay/dev-session.mjs open FILE
+    SMOKE_SESSION=FILE CHROME=google-chrome bun web/cloud/hostrelay/smoke.mjs
+    node web/cloud/hostrelay/dev-session.mjs close FILE
 
 On production, where there is no test sign-in (and on DEV without its token), with a person whose account is on the list:
 

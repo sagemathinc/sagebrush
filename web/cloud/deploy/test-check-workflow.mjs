@@ -37,7 +37,7 @@ test("an action by tag, a checkout keeping credentials, a cache: refused", () =>
   refuses(real.replace("actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4", "actions/setup-node@v4"), /isn't pinned/);
   refuses(real.replace(/(  build:[\s\S]*?          fetch-depth: 0\n)          persist-credentials: false\n/, "$1"), /job build: 1 checkouts, 0 with persist-credentials/);
   refuses(real.replace(/(  build:[\s\S]*?)          fetch-depth: 0\n/, "$1"), /job build checks out without fetch-depth: 0/);
-  refuses(once('          bun-version: "1.4.4"\n', '          bun-version: "1.4.4"\n          cache: true\n'), /a cache/);
+  for (const j of ["build", "dev-probe"]) refuses(inJob(real, j, (t) => { assert.equal(t.split('          bun-version: "1.4.4"\n').length, 2, j); return t.replace('          bun-version: "1.4.4"\n', '          bun-version: "1.4.4"\n          cache: true\n'); }), /a cache/);
 });
 test("a secret in another job, in a job's env, or in a script: refused", () => {
   refuses(once("          ACK_VERSION: ${{ inputs.ack_version }}\n        run: |\n          CHECKOUT_HEAD=", "          ACK_VERSION: ${{ inputs.ack_version }}\n          X: ${{ secrets.BUMP_APP_KEY }}\n        run: |\n          CHECKOUT_HEAD="), /secret BUMP_APP_KEY in job plan/);
@@ -244,9 +244,16 @@ test("dev-probe: exactly its text; another command, secret, permission, runner, 
   const VOL = "        run: node web/cloud/sync/dev-volume-check.mjs\n";
   refuses(probe(VOL, "        run: node web/cloud/sync/dev-volume-check.mjs | tee log\n"), RE);
   refuses(probe("        if: inputs.probe == 'volume-check'\n", ""), RE);
-  refuses(probe("        if: inputs.probe != 'volume-check'\n", ""), RE);
-  refuses(probe("always() && inputs.probe != 'volume-check'", "always()"), RE);
+  refuses(probe("        if: inputs.probe != 'volume-check' && inputs.probe != 'host-relay'\n", ""), RE);
+  refuses(probe("always() && inputs.probe != 'volume-check' && inputs.probe != 'host-relay'", "always()"), RE);
   refuses(probe(VOL, "          GITHUB_TOKEN: ${{ github.token }}\n" + VOL), RE);
+  // (the host relay's check: its step has no secret, its packages run no install script, and the session always ends)
+  const SMOKE = '        run: SMOKE_SESSION="$RUNNER_TEMP/relay-session" bun web/cloud/hostrelay/smoke.mjs\n';
+  refuses(probe("          CHROME: google-chrome\n", "          CHROME: google-chrome\n          DEV_AUTH_TOKEN: ${{ secrets.DEV_AUTH_TOKEN }}\n"), RE);
+  refuses(probe(SMOKE, SMOKE.replace("smoke.mjs", "other.mjs")), RE);
+  refuses(probe("--frozen-lockfile --ignore-scripts", "--frozen-lockfile"), RE);
+  refuses(probe("        if: always() && inputs.probe == 'host-relay'\n", "        if: inputs.probe == 'host-relay'\n"), RE);
+  assert.ok(!secretClosure(real, readRepo, ownedBy(CODEOWNERS)).length && /dev-session\.mjs with its secrets/.test(secretClosure(real, readRepo, ownedBy(CODEOWNERS.replace(/^\/web\/cloud\/hostrelay\/dev-session.*$/m, ""))).join()), "the command that has the token is an owned one");
   refuses(probe(" && github.ref == 'refs/heads/master'", ""), RE);
   refuses(probe("github.event_name == 'workflow_dispatch' && ", ""), RE);
   refuses(probe("inputs.mode == 'dev-probe'", "inputs.mode == 'deploy'"), RE);
@@ -360,7 +367,7 @@ test("runner policy through the lint CLI itself: a protected cloud-selfhost.yml 
     writeFileSync(join(root, ".github/workflows/cloud-dev.yml"), real);
     // (what the CLI's ownership check reads besides: CODEOWNERS, the PROD workflow and the probe scripts)
     const repo = fileURLToPath(new URL("../../../", import.meta.url));
-    for (const f of [".github/CODEOWNERS", ".github/workflows/cloud-prod.yml", ".github/workflows/cloud-dev-tick.yml", "web/cloud/sync/dev-delete-probe.mjs", "web/cloud/sync/dev-volume-check.mjs", ".github/workflows/cloud-dev-d1-inspect.yml", ".github/workflows/cloud-prod-d1.yml", ".github/workflows/cloud-dev-rollback.yml", ".github/workflows/cloud-entry.yml", "web/cloud/sync/dev-dbsize-probe.mjs", "web/cloud/sync/dev-purge-canary.mjs", "web/cloud/sync/size-fixture.mts"]) {
+    for (const f of [".github/CODEOWNERS", ".github/workflows/cloud-prod.yml", ".github/workflows/cloud-dev-tick.yml", "web/cloud/sync/dev-delete-probe.mjs", "web/cloud/sync/dev-volume-check.mjs", "web/cloud/hostrelay/dev-session.mjs", ".github/workflows/cloud-dev-d1-inspect.yml", ".github/workflows/cloud-prod-d1.yml", ".github/workflows/cloud-dev-rollback.yml", ".github/workflows/cloud-entry.yml", "web/cloud/sync/dev-dbsize-probe.mjs", "web/cloud/sync/dev-purge-canary.mjs", "web/cloud/sync/size-fixture.mts"]) {
       mkdirSync(join(root, f, ".."), { recursive: true });
       cpSync(join(repo, f), join(root, f));
     }

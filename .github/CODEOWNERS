@@ -25,6 +25,7 @@
 /web/cloud/sync/dev-delete-probe.ts    @williamstein
 /web/cloud/sync/dev-delete-probe.mjs   @williamstein
 /web/cloud/sync/dev-volume-check.mjs   @williamstein
+/web/cloud/hostrelay/dev-session.mjs   @williamstein
 /web/cloud/sync/size-fixture.mts       @williamstein
 /web/cloud/site/package-lock.json      @williamstein
 /web/cloud/files/package-lock.json     @williamstein

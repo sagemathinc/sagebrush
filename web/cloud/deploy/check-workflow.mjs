@@ -58,9 +58,10 @@ export const SECRETS = {
   "site-changes": ["CF_DEV_WORKER_TOKEN"],
   deploy: ["CF_DEV_WORKER_TOKEN", "DEV_AUTH_TOKEN", "SESSION_KEY", "SYNC_ACCOUNTS", "SYNC_URL_KEY"],
 };
-// The probes of DEV a person dispatches (dev-probe), their lines without comments and blank lines: two node commands
-// hold DEV_AUTH_TOKEN, never both in one run, another the read-only repository token; no other secret, no script, no
-// write permission.
+// The probes of DEV a person dispatches (dev-probe), their lines without comments and blank lines: three node commands
+// hold DEV_AUTH_TOKEN, never two in one run, another the read-only repository token; no other secret, no script, no
+// write permission.  The host relay's check runs the host's and the page's own code and packages from the lockfile, so
+// its step has no secret: the command before it (dev-session.mjs) leaves it a session of five minutes, the one after ends it.
 export const DEV_PROBE_JOB = [
   "    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.mode == 'dev-probe'",
   "    runs-on: ubuntu-24.04",
@@ -79,13 +80,13 @@ export const DEV_PROBE_JOB = [
   "          node-version: \"24.21.0\"",
   "      - name: the version DEV runs, by its last deploy's record (no Cloudflare credential)",
   "        id: dev",
-  "        if: inputs.probe != 'delete-cleanup' && inputs.probe != 'volume-check'",
+  "        if: inputs.probe != 'delete-cleanup' && inputs.probe != 'volume-check' && inputs.probe != 'host-relay'",
   "        env:",
   "          GITHUB_TOKEN: ${{ github.token }}",
   "          REPO: ${{ github.repository }}",
   "        run: node web/cloud/deploy/dev-version.mjs >> \"$GITHUB_OUTPUT\"",
   "      - name: the probe",
-  "        if: inputs.probe != 'volume-check'",
+  "        if: inputs.probe != 'volume-check' && inputs.probe != 'host-relay'",
   "        env:",
   "          DEV_AUTH_TOKEN: ${{ secrets.DEV_AUTH_TOKEN }}",
   "          OP: ${{ inputs.probe }}",
@@ -98,8 +99,33 @@ export const DEV_PROBE_JOB = [
   "        env:",
   "          DEV_AUTH_TOKEN: ${{ secrets.DEV_AUTH_TOKEN }}",
   "        run: node web/cloud/sync/dev-volume-check.mjs",
+  "      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0",
+  "        if: inputs.probe == 'host-relay'",
+  "        with:",
+  "          version: 11",
+  "      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0",
+  "        if: inputs.probe == 'host-relay'",
+  "        with:",
+  "          bun-version: \"1.4.4\"",
+  "          no-cache: true",
+  "      - name: the host relay's check, its packages (no install scripts)",
+  "        if: inputs.probe == 'host-relay'",
+  "        run: pnpm install --frozen-lockfile --ignore-scripts",
+  "      - name: the host relay's check, a session of five minutes",
+  "        if: inputs.probe == 'host-relay'",
+  "        env:",
+  "          DEV_AUTH_TOKEN: ${{ secrets.DEV_AUTH_TOKEN }}",
+  "        run: node web/cloud/hostrelay/dev-session.mjs open \"$RUNNER_TEMP/relay-session\"",
+  "      - name: the host relay's check",
+  "        if: inputs.probe == 'host-relay'",
+  "        env:",
+  "          CHROME: google-chrome",
+  "        run: SMOKE_SESSION=\"$RUNNER_TEMP/relay-session\" bun web/cloud/hostrelay/smoke.mjs",
+  "      - name: the host relay's check, signed out",
+  "        if: always() && inputs.probe == 'host-relay'",
+  "        run: node web/cloud/hostrelay/dev-session.mjs close \"$RUNNER_TEMP/relay-session\"",
   "      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2",
-  "        if: always() && inputs.probe != 'volume-check'",
+  "        if: always() && inputs.probe != 'volume-check' && inputs.probe != 'host-relay'",
   "        with:",
   "          name: dev-probe-${{ github.run_id }}",
   "          path: ${{ runner.temp }}/probe",
@@ -233,7 +259,7 @@ export function check(text, { enabled = false } = {}) {
   // (the probe of DEV: its whole job, to the letter; its two inputs in its own steps only)
   if ((jobs["dev-probe"] ?? []).map(([, l]) => l).filter((l) => l.trim() && !/^ *#/.test(l)).join("\n") !== DEV_PROBE_JOB) fail("job dev-probe isn't exactly DEV_PROBE_JOB");
   // (on the whole text, comments too: Actions substitutes an expression in a run: script's comment as well)
-  if (text.split("inputs.probe").length !== 8) fail("the inputs probe and probe_run are used outside dev-probe's steps");
+  if (text.split("inputs.probe").length !== 17) fail("the inputs probe and probe_run are used outside dev-probe's steps");
   if (text.split("'dev-probe'").length !== 3) fail("the mode dev-probe is named outside plan's and dev-probe's if:");
   // (an input by its own name only: inputs['probe_run'], inputs.*, toJSON(inputs) or the event itself would pass the rules above)
   if (/\binputs\s*\[|\binputs\s*\.\s*\*|\(\s*inputs\s*[,)]|\binputs\s*\}\}|\bgithub\s*(?:\[|\.\s*(?:event\b|\*))|\(\s*github\s*[,)]/.test(text)) fail("the inputs are used other than each by its name");

@@ -7,7 +7,8 @@
 // Then the check for a deployed site, smoke.mjs, against this one.
 //   node web/cloud/hostrelay/test-hostrelay-site.mjs
 import { createRequire } from "node:module";
-import { readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawn, spawnSync } from "node:child_process";
@@ -19,7 +20,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(join(here, "../../site/package.json"));
 const { Miniflare, convertV4MiniflareOptions } = require("miniflare");
 const A = "22222222-2222-4222-8222-222222222222";
-const SYNTHETIC = "5e5e5e5e-00d5-4e5e-8e5e-5e5e5e5e5ed5"; // (smoke.mjs signs in as it)
+const SYNTHETIC = "5e5e5e5e-00d5-4e5e-8e5e-5e5e5e5e5ed5"; // (dev-session.mjs signs in as it)
 const HOST = "abcdefghijklmnopqrstuvwxyz";
 
 let failures = 0, count = 0;
@@ -88,26 +89,35 @@ ok(o.up2 === true, "a host given the link's relay field itself as its relay URL 
 // ---- the check run on a deployed site (smoke.mjs), here on this one: it passes, its query finds the metering, it leaves no
 // live token, and it prints no secret.  (The page's part needs the built site and a browser: it says it's left out)
 {
-  const smoke = (env, ...args) => new Promise((r) => {
-    const p = spawn("bun", [join(here, "smoke.mjs"), ...args], { env: { PATH: process.env.PATH, HOME: process.env.HOME, SMOKE_SITE: base, ...env } });
+  const script = (cmd, [name, ...args], env) => new Promise((r) => {
+    const p = spawn(cmd, [join(here, name), ...args], { env: { PATH: process.env.PATH, HOME: process.env.HOME, SMOKE_SITE: base, ...env } });
     let out = "";
     for (const s of [p.stdout, p.stderr]) s.on("data", (b) => { out += b; });
     p.on("close", (code) => r({ code, out }));
   });
+  const smoke = (env) => script("bun", ["smoke.mjs"], env);
   await db.prepare("DELETE FROM relay_usage").run();
-  // (three at once: DEV's, signed in as the end-to-end check's account; a person's, with a token of their own; and one
-  // whose token is nobody's)
-  const [d, s, bad] = await Promise.all([smoke({ DEV_AUTH_TOKEN: "dev-token" }), smoke({ SB_RELAY_TOKEN: HOST_TOKEN }), smoke({ SB_RELAY_TOKEN: "sbr_" + "x".repeat(43) })]);
-  ok(d.code === 0 && /hostrelay-smoke: all \d+ passed/.test(d.out) && /ok +…and its host's registration ends at once/.test(d.out) && /not checked: pairing from the page/.test(d.out), "smoke.mjs, signed in as the end-to-end check's account: every check passes, and what it leaves out is said", d);
+  // (DEV's session, as the workflow has it: opened by dev-session.mjs, the test given only its file)
+  const file = join(mkdtempSync(join(tmpdir(), "hr-smoke-")), "session"), session = (op, env = {}) => script("node", ["dev-session.mjs", op, file], env);
+  const elsewhere = await session("open", { DEV_AUTH_TOKEN: "dev-token", SMOKE_SITE: "https://sagebrush.space" }), wrong = await session("open", { DEV_AUTH_TOKEN: "not-it" });
+  ok(elsewhere.code === 2 && /to DEV only/.test(elsewhere.out) && wrong.code === 1 && /: 403/.test(wrong.out) && !existsSync(file), "dev-session.mjs: DEV's token is never sent to another site; a wrong one makes no session", { elsewhere, wrong });
+  const opened = await session("open", { DEV_AUTH_TOKEN: "dev-token" });
+  const left = (await db.prepare("SELECT MAX(expires) AS e FROM sessions WHERE account_id = ?1").bind(SYNTHETIC).first()).e - Date.now() / 1000;
+  ok(opened.code === 0 && (statSync(file).mode & 0o777) === 0o600 && left > 200 && left <= 301, "dev-session.mjs open: a session of five minutes, in a file only its owner reads", { opened, left });
+  // (three at once: in that session; a person's, with a token of their own; and one whose token is nobody's)
+  const [d, s, bad] = await Promise.all([smoke({ SMOKE_SESSION: file, SMOKE_SITE: "https://sagebrush.space" }), smoke({ SB_RELAY_TOKEN: HOST_TOKEN }), smoke({ SB_RELAY_TOKEN: "sbr_" + "x".repeat(43) })]);
+  ok(d.code === 0 && /hostrelay-smoke: all \d+ passed/.test(d.out) && /ok +…and its host's registration ends at once/.test(d.out) && /not checked: pairing from the page/.test(d.out), "smoke.mjs, in that session (and only on its site): every check passes, and what it leaves out is said", d);
   ok((await db.prepare("SELECT COUNT(*) AS n FROM relay_tokens WHERE account_id = ?1 AND revoked IS NULL").bind(SYNTHETIC).first()).n === 0, "…and its token is revoked");
+  const closed = await session("close"), n = (await db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE account_id = ?1").bind(SYNTHETIC).first()).n;
+  ok(closed.code === 0 && n === 0 && !existsSync(file) && (await session("close")).code === 0, "dev-session.mjs close: signed out, the file gone; nothing to do a second time", { closed, n });
   ok(s.code === 0 && /hostrelay-smoke: all \d+ passed/.test(s.out) && /not checked: revoking the token/.test(s.out), "smoke.mjs, with a person's own token: the same, and the token is theirs still", s);
   ok(bad.code === 1 && /FAIL a host registers/.test(bad.out), "smoke.mjs with a token that admits nothing: it fails", bad);
   ok(/a silent host socket is closed at its deadline/.test(s.out) && /a silent connect socket is closed at its deadline/.test(s.out), "…the silent sockets among them", s.out);
   const q = /^ {2}(SELECT .*)$/m.exec(s.out)?.[1], row = q ? await until(async () => { const r = await db.prepare(q).first(); return r?.pipes >= 2 ? r : null; }) : null;
   ok(row?.pipes >= 2 && row.bytes_up > 0 && row.bytes_down > 0, "…and the query it prints finds the day's metering", { q, row });
-  ok(!/sbr_|dev-token|__Host-/.test(d.out + s.out + bad.out), "…and it prints no token");
-  const both = await smoke({ DEV_AUTH_TOKEN: "dev-token", SB_RELAY_TOKEN: HOST_TOKEN }), prod = await smoke({ DEV_AUTH_TOKEN: "dev-token", SMOKE_SITE: "https://sagebrush.space" });
-  ok(both.code === 2 && prod.code === 2 && /not sent to https:\/\/sagebrush\.space/.test(prod.out), "…and DEV's sign-in is never sent to another site", { both, prod });
+  ok(!/sbr_|dev-token|__Host-/.test([d, s, bad, opened, closed, elsewhere, wrong].map((x) => x.out).join()), "…and it prints no token");
+  const none = await smoke({});
+  ok(none.code === 2, "…and it does nothing with neither a session nor a token", none);
 }
 
 clearTimeout(watchdog);
