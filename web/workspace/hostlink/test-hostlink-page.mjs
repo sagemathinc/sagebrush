@@ -27,7 +27,7 @@ const page = async (...release) => {
 // (the site has the hosts' installer; `installer` false: it has none, another one does)
 const js = await page("/agent-host"), bare = await page();
 let installer = true;
-const html = `<!doctype html><html><head></head><body><div class="top"><span class="top-actions"></span><span id="acct"></span></div><div id="side-files"><div class="sec-hrow"></div></div><div id="home"><div class="start"></div></div><div id="toast" hidden></div><script type="module" src="/entry.js"></script></body></html>`;
+const html = `<!doctype html><html><head></head><body><div class="top"><span class="top-actions"></span><span id="acct"></span></div><div id="side-files"><div class="sec-hrow"></div></div><div id="home"><div class="start"><button id="sb-hosts-home" type="button" hidden>Add a host</button></div></div><div id="toast" hidden></div><script type="module" src="/entry.js"></script></body></html>`;
 // (the site's account: signed in or out, and its sign-out, as the account menu (../account.ts) asks them)
 // (`meAnswer`: the site's own answer about itself instead, and what the page dials at its origin: self-hosted sites, S- below)
 let meAnswer = null;
@@ -217,7 +217,7 @@ try {
   {
     const P = await B.tab();
     const LINE = `curl -fsSL ${site}/agent-host/install.sh | sh -s ${site}/agent-host --site ${site} --origin ${site}`;
-    const ways = () => P.ev(`(window.hooksRun(), window.hooksRun(), Object.fromEntries([["header", ".top .top-actions"], ["files", "#side-files .sec-hrow"], ["home", "#home .start"]].map(([k, q]) => [k, [...document.querySelectorAll(q + " button")].map((b) => b.textContent).join("/")])))`);
+    const ways = () => P.ev(`(window.hooksRun(), window.hooksRun(), Object.fromEntries([["header", ".top .top-actions"], ["files", "#side-files .sec-hrow"], ["home", "#home .start"]].map(([k, q]) => [k, [...document.querySelectorAll(q + " button:not([hidden])")].map((b) => b.textContent).join("/")])))`);
     await go(P, `${site}/agents/?ui=next`);
     await P.ev(`localStorage.removeItem("sb-hosts-preview")`);
     const here = await ways();

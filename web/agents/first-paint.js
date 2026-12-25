@@ -123,6 +123,11 @@
     // (Board, if a host of theirs had one: page/board.ts)
     if (S.board === true) { F.board = true; $("#side-board").hidden = false; }
     if (S.memory === true && known.size) { F.memory = true; $("#side-memory").hidden = false; }
+    // (Home as the page will have it: the 3D view's two buttons but where the page said it has none, and Add a host where
+    //  the site has a host's installer, or this browser a host: page/hosts.ts)
+    if (!S.flat && !window.__SAGEBRUSH_LOCAL__ && window.__SB_DESKTOP_APP__ !== true) for (const b of document.querySelectorAll('#home [data-home="space"], #home [data-home="explore3d"]')) b.hidden = false;
+    const add = $("#sb-hosts-home"), at = (add.dataset.at || "").split(" ");
+    add.hidden = !(at.includes("*") || at.includes(location.hostname) || known.size || get("sb-hosts-preview") === "1");
     try { chats(list); } catch { list.replaceChildren(); }
     if (here && S.w === innerWidth) { const t = num(S.topH, 0, 400); if (t) $("main > .top").style.minHeight = `${t}px`; }
     if (same) { try { head(); talk(log); } catch { clear(log); } }
@@ -240,7 +245,7 @@
     if (F.over || !(e.target instanceof Element)) return;
     const row = e.target.closest("#threads [data-was]"), more = e.target.closest("#threads .thread-more");
     if (more) { const of = more.closest(".trow")?.querySelector("[data-was]"); if (of) F.asked = { more: of.dataset.was }; return; }
-    const b = row ? null : e.target.closest("#new, #brand, #side-board, #side-memory, #sidetoggle, #menu, #home-side, nav.side .sec-h, #send, #home [data-home], #chat-close");
+    const b = row ? null : e.target.closest("#new, #brand, #side-board, #side-memory, #sidetoggle, #menu, #home-side, nav.side .sec-h, #send, #home [data-home], #sb-hosts-home, #chat-close");
     if (b?.id === "send") return send();
     if (b?.classList.contains("sec-h")) F.asked = { section: b.closest("section").id };
     else if (b?.dataset.home) F.asked = { home: b.dataset.home };

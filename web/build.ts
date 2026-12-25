@@ -1137,7 +1137,9 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
       const js = readFileSync(join(here, "agents", `${f}.js`), "utf8");
       if (/<\/script|<!--/i.test(js)) throw new Error(`agents/${f}.js: can't be put into the page`);
       return `<script>\n${js}</script>`;
-    }).replaceAll('"/agents/agents.js"', `"/agents/${agentsNamed}"`));
+    }).replaceAll('"/agents/agents.js"', `"/agents/${agentsNamed}"`)
+      // (Home's "Add a host", there from the first paint where this build has an installer: the sites it has one for)
+      .replace('id="sb-hosts-home"', `id="sb-hosts-home" data-at="${hostReleasesFrom(process.env.SAGEBRUSH_HOST_RELEASE).map((x) => (x.includes("=") ? x.slice(0, x.indexOf("=")) : "*")).join(" ")}"`));
   }
   // (the reviewed sagebrush-agent tarball the help box points to: not committed; placed in web/agents by the publisher)
   for (const f of readdirSync(join(here, "agents"))) if (/^sagebrush-agent-\d+\.\d+\.\d+\.tgz$/.test(f)) copyFileSync(join(here, "agents", f), join(DIST, "agents", f));

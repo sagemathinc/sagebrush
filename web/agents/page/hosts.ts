@@ -323,11 +323,13 @@ hooks.headerRender.push(() => {
     b.onclick = () => { (document.getElementById("who-info") as HTMLElement).hidden = true; document.getElementById("who")?.setAttribute("aria-expanded", "false"); openHostsDialog(); };
     row.prepend(b, " ");
   }
+  // (Home's is in the page's markup, shown by first-paint.js already: it holds its place from the start)
+  const home = document.getElementById("sb-hosts-home") as HTMLButtonElement | null;
+  if (home) { home.hidden = !uiNext() || !hostsOffered(); home.onclick = openHostsDialog; }
   // (in the next UI, also once a host is paired (its link works without the switch): it's shown, so it can be managed)
   if (!hostsOffered()) return;
   if (!uiNext()) return entry("sb-hosts-btn", document.querySelector(".top .top-actions"), "Hosts", "The hosts this browser is paired with", "ghost");
   entry("sb-hosts-btn", document.querySelector("#side-files .sec-hrow"), "+ Host", "Add a host, and the ones you have", "sb-hosts-plus");
-  entry("sb-hosts-home", document.querySelector("#home .start"), "Add a host", "Use Claude Code or Codex on a machine of yours from here");
 });
 
 // (the link this page was opened with, once the page is up)
