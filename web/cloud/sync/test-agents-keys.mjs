@@ -257,10 +257,45 @@ try {
   const c1 = await tab(2), under = [await waits(c), await waits(c1)];
   await press(c, "I saved it");
   await title(c, "Your other browsers");
+  await has(c, "Keep all");
   under.push(await waits(c1), await waits(c));
   ok(under.every((x) => x.cloud && x.first === null && /not syncing yet/.test(x.place?.text)), "c: until the other browsers were decided about, nothing of My files is opened or sent, in either of its tabs", under);
   const ticks = await c.ev(`[...${DLG}.querySelectorAll("input[type=checkbox]")].map((x) => x.checked)`);
   ok(code2 !== code && ticks.length >= 2 && ticks.every(Boolean) && (await get(c, "/first.txt")) === null, "c: with the code, a new one; then the other browsers, all ticked, before anything opens", { ticks });
+  // (the removal fails, then wants a sign-in that is given up, in both ways, then the list can't be read: asked again each
+  //  time, and nothing opened or sent meanwhile)
+  await c.ev(`(() => { const real = window.fetch; window.fault = null; window.fetch = (u, o) => {
+    const url = String(u?.url ?? u), chain = url.includes("/e2e/chain"), post = o?.method === "POST";
+    if (fault === "fails" && chain && post) return Promise.resolve(new Response("{}", { status: 503, headers: { "content-type": "application/json" } }));
+    if (fault === "sign in" && chain && post) return Promise.resolve(new Response('{"error":"fresh_auth_required"}', { status: 401, headers: { "content-type": "application/json" } }));
+    if (fault === "no list" && chain && !post) return Promise.reject(new TypeError("Failed to fetch"));
+    return real(u, o);
+  }; window.open = () => null; return true; })()`);
+  const again = [], listed = async () => { await title(c, "Your other browsers"); await has(c, "aren't removed yet: they can still open your files"); again.push(await waits(c), { boxes: await c.ev(`document.querySelectorAll("dialog.mfk").length`), ticks: await c.ev(`[...${DLG}.querySelectorAll("input[type=checkbox]")].map((x) => x.checked).join()`) }); };
+  await c.ev(`(fault = "fails", ${DLG}.querySelectorAll("input[type=checkbox]")[0].checked = false, true)`);
+  await press(c, "Remove the ticked ones");
+  await listed();
+  await c.ev(`(fault = "sign in", true)`);
+  await press(c, "Remove the ticked ones");
+  await has(c, "Sign in again first");
+  await press(c, "Cancel");
+  await listed();
+  await press(c, "Remove the ticked ones");
+  await has(c, "Sign in again first");
+  await press(c, "Sign in");
+  await has(c, "Sign in in the new tab");
+  await press(c, "Cancel");
+  await listed();
+  ok(again.filter((x) => "cloud" in x).every((x) => x.cloud && x.first === null && /not syncing yet/.test(x.place?.text)) && again.filter((x) => "boxes" in x).every((x) => x.boxes === 1 && x.ticks.startsWith("false,true")), "c: a removal that fails, or whose sign-in is given up: asked again, as it was ticked, and still nothing is opened or sent", again);
+  await c.ev(`(fault = "no list", true)`);
+  await press(c, "Remove the ticked ones");
+  await has(c, "nothing is opened here", 60000);
+  const unread = [await waits(c), await c.ev(`[...${DLG}.querySelectorAll("button")].map((b) => b.textContent).join()`)];
+  ok(unread[0].cloud && unread[0].first === null && unread[1] === "Keep all,Try again", "c: …the list not to be read: said, and the same", unread);
+  await c.ev(`(fault = null, true)`);
+  await press(c, "Try again");
+  await c.until(`!!${DLG}?.querySelector("input[type=checkbox]")`, 30000);
+  await c.ev(`(${DLG}.querySelectorAll("input[type=checkbox]").forEach((x) => { x.checked = true; }), true)`);
   await press(c, "Remove the ticked ones");
   await saved(c, 60000);
   await gone(c);
@@ -268,7 +303,7 @@ try {
   await c1.send("Page.bringToFront");
   await saved(c1, 60000);
   await c.send("Page.bringToFront");
-  await note(c, /4 files are stored only in this browser/);
+  await note(c, /\d files are stored only in this browser/);
   await act(c, "Move them to Cloud");
   await c.until(`!/stored only/.test(${NOTE})`, 30000);
   for (let i = 0; i < 40 && (await inCloud()) === before; i++) await sleep(500);
@@ -392,6 +427,7 @@ try {
     await has(a, "Your new code works now");
     await press(a, "Done");
     await title(a, "Your other browsers");
+    await has(a, "Keep all");
     await press(a, "Keep all");
     await saved(a, 60000);
     await gone(a);

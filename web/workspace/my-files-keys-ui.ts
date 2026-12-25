@@ -78,6 +78,9 @@ class Box {
   }
   name(title: string) { this.title.textContent = title; }
   close() { if (this.el.open) this.el.close(); this.stop.abort(); }
+  /** Closed by the page, not by the person: what it asked is over. */
+  over = false;
+  end() { this.over = true; this.close(); }
   get closed() { return this.stop.signal.aborted; }
   /** `kids` with the buttons under them; the label of the one chosen. The dialog closed: a "cancelled" error. */
   async ask(kids: Kids, buttons: Button[], o: { escape?: boolean; focus?: HTMLElement; enter?: string } = {}): Promise<string> {
@@ -214,9 +217,9 @@ export class KeysUI {
       try { await f(b); } catch (e) {
         if (codeOf(e) !== "cancelled") {
           console.warn("my files: keys", e);
-          await b.ask([p(wrong(e), "mfk-bad")], [{ label: "Close" }]).catch(() => {});
+          await (this.box ?? b).ask([p(wrong(e), "mfk-bad")], [{ label: "Close" }]).catch(() => {});
         }
-      } finally { b.close(); this.box = null; this.changed(); }
+      } finally { b.close(); this.box?.close(); this.box = null; this.changed(); }
     };
     if (navigator.locks && !here) await navigator.locks.request("sagebrush-myfiles-ask", { ifAvailable: true }, async (l) => { if (l) await run(); });
     else await run();
@@ -338,7 +341,7 @@ export class KeysUI {
     // (before anything goes up from here, or is opened: who else could still open it)
     const go = await this.mf.pause();
     try { if (!(await this.recovered(b))) return; } finally { go(); }
-    b.say([p("Opening My files…")]);
+    (this.box ?? b).say([p("Opening My files…")]);
     await this.mf.unlock();
   }
   /** Whether this browser is one of the account's now, and the others are as the person wants them. */
@@ -360,21 +363,55 @@ export class KeysUI {
     }
     const { keys, recoveryCode, confirm } = made;
     this.keys.use(keys);
-    await this.keys.finish();
-    // (null: an earlier try had been stored after all, and nobody saw its code)
-    if (recoveryCode === null) await this.replaceCode(b, keys);
-    else if (await this.showCode(b, recoveryCode)) await this.saved(keys, confirm);
-    const others = (await keys.devices()).filter((d) => !d.current);
-    if (others.length) {
-      b.name("Your other browsers");
-      const ticks = others.map((d) => ({ d, box: h("input", { type: "checkbox", checked: true }) as HTMLInputElement }));
-      const list = h("div", { className: "mfk-list" }, ...ticks.map(({ d, box }) => h("label", { className: "mfk-tick" }, box, h("span", {}, h("b", { textContent: d.device.name }), " ", h("small", { textContent: when(d.at) })))));
-      const remove = await b.ask([p("Remove the ones you lost. They can't open your files any more."), list], [{ label: "Keep all" }, { label: "Remove the ticked ones", primary: true }], { escape: false });
-      const gone = remove === "Keep all" ? [] : ticks.filter((t) => t.box.checked).map((t) => t.d.device);
-      for (const d of gone) await b.signedIn(`Removing ${d.name}…`, () => this.drop(keys, d.id));
-      if (gone.length) await this.keys.finish();
+    // (whatever comes of the code, which Files goes on asking for, the others are asked about)
+    try {
+      await this.keys.finish();
+      // (null: an earlier try had been stored after all, and nobody saw its code)
+      if (recoveryCode === null) await this.replaceCode(b, keys);
+      else if (await this.showCode(b, recoveryCode)) await this.saved(keys, confirm);
+    } catch (e) {
+      if (b.over) throw e;
+      if (codeOf(e) !== "cancelled") {
+        console.warn("my files: keys", e);
+        await b.ask([p(wrong(e), "mfk-bad")], [{ label: "Go on", primary: true }]).catch(() => {});
+      }
     }
+    // (a removal whose answer was lost is finished too)
+    if (await this.others(b, keys)) await this.keys.finish().catch((e) => console.warn("my files: keys", e));
     return true;
+  }
+  /** Which of the account's other browsers stay: asked again until the ones to go are removed, or the person keeps all.
+   *  Whether any was asked to go. */
+  private async others(b: Box, keys: Device): Promise<boolean> {
+    const keep = new Set<string>();
+    let asked = false;
+    for (let why = ""; ; ) {
+      if (b.over) throw cancelled();
+      // (closed with a sign-in given up: it comes back)
+      if (b.closed) b = this.box = new Box("Your other browsers");
+      b.name("Your other browsers");
+      let listed = false;
+      try {
+        b.say([p("Looking…")]);
+        const others = (await keys.devices()).filter((d) => !d.current);
+        listed = true;
+        if (!others.length) return asked;
+        const ticks = others.map((d) => ({ d, box: h("input", { type: "checkbox", checked: !keep.has(d.device.id) }) as HTMLInputElement }));
+        const list = h("div", { className: "mfk-list" }, ...ticks.map(({ d, box }) => h("label", { className: "mfk-tick" }, box, h("span", {}, h("b", { textContent: d.device.name }), " ", h("small", { textContent: when(d.at) })))));
+        const did = await b.ask([p("Remove the ones you lost. They can't open your files any more."), list, ...(why ? [p(why, "mfk-bad")] : [])], [{ label: "Keep all" }, { label: "Remove the ticked ones", primary: true }], { escape: false });
+        if (did === "Keep all") return asked;
+        for (const t of ticks) if (t.box.checked) keep.delete(t.d.device.id); else keep.add(t.d.device.id);
+        const gone = ticks.filter((t) => t.box.checked).map((t) => t.d.device);
+        for (const d of gone) { asked = true; await b.signedIn(`Removing ${d.name}…`, () => this.drop(keys, d.id)); }
+        return asked;
+      } catch (e) {
+        if (b.over) throw e;
+        const no = codeOf(e) === "cancelled";
+        if (!no) console.warn("my files: keys", e);
+        why = `${no ? "" : wrong(e) + " "}These browsers aren't removed yet: they can still open your files.`;
+        if (!listed && !b.closed && (await b.ask([p(wrong(e), "mfk-bad"), p("Until your other browsers are looked at, nothing is opened here.")], [{ label: "Keep all" }, { label: "Try again", primary: true }], { escape: false }).catch(() => "")) === "Keep all") return asked;
+      }
+    }
   }
   private async drop(keys: Device, id: string) {
     try { await keys.removeDevice(id); } catch (e) { if (codeOf(e) !== "device_unknown") throw e; }
@@ -568,7 +605,7 @@ export class KeysUI {
   async removed(r: { wiped: number; kept: number }): Promise<void> {
     this.offered = true; // (this dialog leads to it)
     // (whatever was asked is over: this browser can't do it any more)
-    this.box?.close();
+    this.box?.end();
     await this.ended;
     let again = false;
     return this.flow("This browser was removed", async (b) => {
@@ -629,7 +666,7 @@ export class KeysUI {
     return did === yes;
   }
 
-  stop() { if (this.timer) clearInterval(this.timer); this.timer = null; this.box?.close(); }
+  stop() { if (this.timer) clearInterval(this.timer); this.timer = null; this.box?.end(); }
 }
 
 type Sheet = { code: string; site: string; account: string; date: string };
