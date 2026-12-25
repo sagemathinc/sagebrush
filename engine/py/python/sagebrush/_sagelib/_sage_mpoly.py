@@ -6254,6 +6254,9 @@ def _quotient(a, b):
     RR(2) is in RR)."""
     if isinstance(b, MPolynomial) and b.is_constant() and isinstance(a, MPolynomial):
         return a / b.constant_coefficient()
+    if type(a).__name__ == "_TowerPolynomial" and _over_symbols(a) and type(b).__name__ not in ("FractionFieldElement", "MFraction"):
+        # (a value keeps its denominator, as Sage: t/2 in the fractions over SR[t], where the operation t/2 gives 1/2*t)
+        return a.parent().fraction_field()(a, b)
     if not (isinstance(a, (int, _F)) and isinstance(b, (int, _F))):
         return a / b
     return _sa().QQ(_F(a) / _F(b))

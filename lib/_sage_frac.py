@@ -659,20 +659,28 @@ class FractionFieldElement:
 
     @staticmethod
     def _made(num, den, reduce=True):
-        """num/den as the result of an operation: over a real or complex field with a monic denominator (the common
-        factors stay), as Sage's.
+        """num/den as the result of an operation: over a real or complex field or SR with a monic denominator (the common
+        factors stay), as Sage's.  A fraction as it was written, and the value of one at a point, keep their denominators.
 
         EXAMPLES::
 
             sage: w = RR['w'].gen(); f = 1/(4*w); f, f*1, -f, 1/f, f^2, f + w, f*f - f
             (1.00000000000000/(4.00000000000000*w), 0.250000000000000/w, -0.250000000000000/w, 4.00000000000000*w, 0.0625000000000000/w^2, (w^2 + 0.250000000000000)/w, (-0.250000000000000*w^2 + 0.0625000000000000*w)/w^3)
+            sage: t = SR['t'].gen(); T, U = SR['t,u'].gens(); f = 1/(2*t); f, f*1, f + 1, f^2, (T/U)(t, 2), (T/U)(t, 2)*1
+            (1/(2*t), 1/2/t, (t + 1/2)/t, 1/4/t^2, t/2, 1/2*t)
         """
         if type(den).__name__ == "PolynomialInexact" and den:
             lc = den.leading_coefficient()
             if lc != 1:
                 inv = 1 / lc
                 num, den = num * inv, den * inv
-        return FractionFieldElement(num, den, reduce)
+        f = FractionFieldElement(num, den, reduce)
+        if type(den).__name__ == "_TowerPolynomial" and den.parent()._symbolic:
+            # (over SR as well, after what the constructor does)
+            lc = f._den.leading_coefficient()
+            if lc != 1:
+                f._num, f._den = f._num * (1 / lc), f._den * (1 / lc)
+        return f
 
     @staticmethod
     def _monic_pair(num, den):
