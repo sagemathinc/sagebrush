@@ -37,7 +37,7 @@ export type ViewOptions = {
   things: () => Thing[];
   openThing: (key: string) => void;
   /** what went wrong, if anything did */
-  stopThing: (key: string) => Promise<string | null>;
+  stopThing: (key: string, label: string) => Promise<string | null>;
   /** the hosts asked anew which of them there are */
   look: () => void;
   /** the turns running now, on every computer and in this browser */
@@ -298,7 +298,7 @@ export function mountActivity(o: ViewOptions): View {
     if (busy.has(key)) return;
     busy.add(key); said = ""; draw();
     let no: string | null;
-    try { no = await o.stopThing(t.key); } finally { busy.delete(key); }
+    try { no = await o.stopThing(t.key, t.stop!.label); } finally { busy.delete(key); }
     said = no ?? "";
     draw();
   }
@@ -311,11 +311,11 @@ export function mountActivity(o: ViewOptions): View {
       t.open && button("Open", `show ${t.key}`, () => { win.close(); o.openThing(t.key); }, "btn", { "aria-label": `Open ${name}` }),
       s && button(s.label, `end ${t.key}`, () => stopThing(t), "btn", { title: s.title, "aria-label": `${s.label} ${name}` }));
   }
-  /** Those of one kind, a few of many until they're all asked for. */
+  /** Those of one kind; of many that are only open a few, until they're all asked for: what runs, or has, is always shown. */
   function group(kind: Thing["kind"], all: Thing[]): Kid {
-    const l = all.filter((t) => t.kind === kind), few = l.length > FEW + 1 && !shownAll.has(kind);
-    return l.length > 0 && el("section", `act-things act-${kind.toLowerCase()}`, {}, el("h4", "", {}, kind), ...(few ? l.slice(0, FEW) : l).map(thing),
-      few && button(`${l.length - FEW} more`, `more ${kind}`, () => { shownAll.add(kind); draw(); }, "act-more-of"));
+    const l = all.filter((t) => t.kind === kind), open = l.filter((t) => t.on === undefined), rest = open.length > FEW + 1 && !shownAll.has(kind) ? open.slice(FEW) : [];
+    return l.length > 0 && el("section", `act-things act-${kind.toLowerCase()}`, {}, el("h4", "", {}, kind), ...l.filter((t) => !rest.includes(t)).map(thing),
+      rest.length > 0 && button(`${rest.length} more`, `more ${kind}`, () => { shownAll.add(kind); draw(); }, "act-more-of"));
   }
   function go(w: Where | null) { where = w; opened = sure = filter = menu = said = ""; typing = null; reading = read = was = null; draw(); win.top(); win.find("[data-key='all'], [data-key='close']")?.focus(); }
   const key = (h: Host, p: Proposal) => `${h.id}/${p.id}`;

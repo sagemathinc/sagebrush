@@ -1,7 +1,8 @@
 // ci: web-artifacts.2 order=33 runner=bun chrome
 // The whiteboards in the Activity window (page/open-things.ts, activity/view.ts), in headless Chromium against the
-// assembled host: in Files and beside a chat, shown where they are; a few of many until asked for. And the day's wakes,
-// pressed to change how many. (Notebooks there: test-agents-notebook-behind.mjs)
+// assembled host: in Files and beside a chat, shown where they are; a few of many until asked for; a notebook and a
+// whiteboard's code in another tab of this browser, running or idle, stopped from here. And the day's wakes, pressed to
+// change how many. (Notebooks there: test-agents-notebook-behind.mjs)
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-open-things.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -101,6 +102,63 @@ try {
   await W.act();
   if (await P.ev(`${count} < 6`)) await W.press(`[...document.querySelectorAll("dialog.win .act-whiteboards button")].find((b) => / more$/.test(b.textContent))`);
   ok("OT-beside-closed", await W.seen(`${count} === ${N - 1}`) && !/\bb1\s/.test(await W.body()), "its tab closed there: not listed", [await P.ev(`[...document.querySelectorAll("#artifacts [data-tab]")].map((t) => t.textContent).join()`), await W.body()]);
+  await W.shut();
+
+  // ---- this browser's other tabs: a notebook of its own page, its interpreter kept; and a whiteboard's code
+  const P2 = await B.tab(), W2 = page(P2);
+  await P2.navigate(`${origin}/agents/?speed=20`);
+  await P2.until(`!!document.querySelector("#threads .thost .conn")?.classList.contains("on")`);
+  const P3 = await B.tab(), W3 = page(P3), ELSE = /in another tab/;
+  await P3.send("Page.navigate", { url: `${origin}/` }); // (the notebook page, not the Agents page)
+  await W3.seen(`!!window.sagebrush?.kernel?.ready && sagebrush.notebook.cells().length > 0`, 60_000);
+  // (a code cell of it given `code` and run; what a cell wrote)
+  const cell = (code, i = 1) => P3.ev(`(() => { const nb = sagebrush.notebook, c = nb.cells().filter((c) => c.type === "code")[${i}]; c.ta.value = ${JS(code)}; c.ta.dispatchEvent(new Event("input", { bubbles: true })); void nb.run(c); return true; })()`);
+  const wrote = (re, ms = 20_000) => W3.seen(`${re}.test(document.querySelector("#cells").innerText)`, ms);
+  await P.send("Page.bringToFront");
+  await W.act();
+  await sleep(700); // (asked, and the time an answer has)
+  ok("OT-tab-none", await W.has(/wakes used/) && !ELSE.test(await W.body()), "another tab's notebook that nothing ran in: not listed", await W.body());
+  await cell("kept = 41\nprint('ran', kept)", 0); await wrote(/ran 41/);
+  ok("OT-tab-idle", await W.has(/Notebooks[^]*Idle in another tab/) && JS(await W.buttons(ELSE)) === JS(["Restart"]), "one whose interpreter something ran in is, idle, with Restart", await W.body());
+  await cell("while True: pass");
+  ok("OT-tab-runs", await W.has(/Running in another tab/) && JS(await W.buttons(ELSE)) === JS(["Stop"]), "…running, with Stop", await W.body());
+  await W.in(ELSE, "Stop");
+  await wrote(/KeyboardInterrupt/);
+  ok("OT-tab-stop", await W.has(/Idle in another tab/), "Stop stops the cell there", [await W.body(), await P3.ev(`document.querySelector("#cells").innerText`)]);
+  await cell("print('still', kept + 1)");
+  ok("OT-tab-kept", await wrote(/still 42/), "…and its variables stay", await P3.ev(`document.querySelector("#cells").innerText`));
+  // (the cell ends as Stop is pressed: the button said Stop, so nothing else is ended)
+  await cell("while True: pass"); await W.has(/Running in another tab/);
+  await P3.ev(`(sagebrush.notebook.interrupt(), true)`);
+  await P3.until(`!document.querySelector("#cells .running, #cells .queued")`);
+  await W.in(ELSE, "Stop");
+  await W.has(/Idle in another tab/);
+  await cell("print('again', kept + 2)");
+  ok("OT-tab-late", await wrote(/again 43/), "Stop pressed as the cell has just ended: the variables stay", await P3.ev(`document.querySelector("#cells").innerText`));
+  await W.has(/Idle in another tab/);
+  await W.in(ELSE, "Restart");
+  ok("OT-tab-end", await W.seen(`!${W.row(ELSE)}`), "Restart: afresh, and not listed any more", await W.body());
+  await cell("print('kept' in globals())");
+  ok("OT-tab-gone", await wrote(/False/), "…its variables gone", await P3.ev(`document.querySelector("#cells").innerText`));
+  await P3.send("Page.navigate", { url: "about:blank" });
+  await W.shut();
+  // (a whiteboard's, in Files here: said on its own row, once; and to the other tab)
+  await P.ev(`${REG}.create("/loop.board.json", new TextEncoder().encode(${JS(JS({ format: "sagebrush-board", version: 1, title: "Loop", nodes: [{ id: "c", kind: "code", x: 0, y: 0, w: 300, h: 100, code: "print('on')\nwhile True: pass" }], edges: [] }))})).then(() => true)`);
+  await W.press(`document.querySelector("#brand")`);
+  const loop = `[...document.querySelectorAll("#side-files-body .ft-row")].find((r) => r.dataset.place === "browser" && r.dataset.path === "/loop.board.json")`;
+  await W.seen(`!!${loop}`);
+  await P.ev(`(() => { const r = ${loop}; r.scrollIntoView({ block: "center" }); r.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 })); return true; })()`);
+  await W.seen(`document.querySelector("#artifacts .board-frame")?.contentWindow?.sagebrushBoard?.kernel() === "running"`, 40_000);
+  await W.act();
+  ok("OT-board-runs", await W.has(/loop\s+Running in Files/) && JS(await W.buttons(/^loop/)) === JS(["Open", "Stop"]) && !ELSE.test(await W.body()), "a whiteboard whose code runs says so, on one row, with Stop", await W.body());
+  await P2.send("Page.bringToFront");
+  await W2.act();
+  ok("OT-board-tab", await W2.has(/loop\s+Running in another tab/) && JS(await W2.buttons(ELSE)) === JS(["Stop"]), "…and in another tab's Activity", await W2.body());
+  await W2.in(ELSE, "Stop");
+  ok("OT-board-stop", await W2.has(/loop\s+Idle in another tab/) && JS(await W2.buttons(ELSE)) === "[]", "stopped from there", await W2.body());
+  await W2.shut();
+  await P.send("Page.bringToFront");
+  ok("OT-board-idle", await W.has(/loop\s+Idle in Files/), "…and it says so here", await W.body());
   await W.shut();
 
   // ---- the wakes: the words are the way to the number
