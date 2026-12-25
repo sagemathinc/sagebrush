@@ -1,0 +1,33 @@
+(r, True, True)
+(r - 1, True)
+(0, 3, True)
+(1.41421356237309, 1.41421356237310, Real Field with 80 bits of precision)
+(0.41421356237309504880169, 2.41421356237309, 0.41421356237309504880169)
+ValueError
+IndexError
+IndexError
+(True, True, True)
+(-s, -s + 1, 2.4142135623730950488017, 0.41421356237309504880169)
+(c, True, True)
+(c - 1, c - 1, 0.44224957030740838232164, 2.1265778596983728817624)
+(c - 1, c - 1, 2.1265778596983728817624)
+(True, True)
+-d^11 + d^3 - 3*d + 7
+True
+(a - 1, 2.41421356237309, 0.414213562373095)
+TypeError
+RecursionError
+RecursionError
+(1.96145917670062, 1.96145917670062, 1.9614591767006196449709)
+RecursionError
+(sqrt5, sqrt(6), Number Field in sqrt5 with defining polynomial x^2 - 5 with sqrt5 = 2.236067977499790?, Real Field with 53 bits of precision)
+(2.4494897427831780981973, 2.44948974278318)
+Number Field in sqrt5 with defining polynomial x^2 - 5
+ValueError
+(Number Field in sqrt5 with defining polynomial x^2 - 5 with sqrt5 = 2.236067977499790?, sqrt(6), Symbolic Ring)
+RecursionError
+ValueError
+Rational Field
+2*sqrt5
+(1.00000000000000, 1.17557050458495, 1.9021130325903071442329)
+1.1755705045849462583374

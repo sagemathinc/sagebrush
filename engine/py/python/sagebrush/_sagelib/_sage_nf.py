@@ -2021,12 +2021,14 @@ class NumberFieldElement(_RationalValue):
         sage: b.norm(), b.trace(), b.minpoly()
         (1/2, 3, x^3 - 3*x^2 - 1/2)
 
-    In an imaginary quadratic field abs() is the square root of the norm,
-    with or without a chosen embedding::
+    In an imaginary quadratic field abs() takes the square root of the
+    norm. Without an embedding this can fail::
 
         sage: K.<a> = NumberField(x^2 + 5); L.<r> = NumberField(x^3 - 2)
-        sage: abs(a + 1), abs(NumberField(x^2 + 4, 'f')(2))  # sagebrush only (Sage: ValueError)
-        (sqrt(6), 2)
+        sage: abs(a + 1)
+        Traceback (most recent call last):
+        ...
+        ValueError: 6 not a square in Number Field in sqrt5 with defining polynomial x^2 - 5
         sage: abs(QuadraticField(-5).gen() + 1)
         sqrt(6)
         sage: abs(r + 1), abs(NumberField(x^3 - 2, 's', embedding=1.26).gen())
@@ -2599,7 +2601,34 @@ class NumberFieldElement(_RationalValue):
     numerical_approx = N = n
 
     def __abs__(self):
-        raise NotImplementedError("to be written")
+        """The exact absolute value in a real quadratic field or at a chosen
+        real embedding. In an imaginary quadratic field, take the square
+        root of the norm in the corresponding real field. Else use the
+        numerical absolute value.
+
+        EXAMPLES::
+
+            sage: K.<r> = QuadraticField(2, embedding=-1.4)
+            sage: v = K.maximal_order()(r + 1); abs(v), abs(v).parent() is v.parent()
+            (-r - 1, True)
+            sage: L.<a> = QuadraticField(-5); abs(a), abs(1 - a)
+            (sqrt5, sqrt(6))
+        """
+        K = self._K
+        if K._n == 2 and not _real_order(K):
+            # Q(sqrt(-d)) has the same positive radicand d for every
+            # choice of generator. An order uses the positive embedding.
+            d = _sa().squarefree_part(4 * K._f[0] - K._f[1] ** 2)
+            embedded = _nf_embedded(K) or self.parent() is not K
+            if d == 1:
+                if not embedded and list(K._uf) != [1, 0, 1]:
+                    raise ValueError("Embedding must be specified.")
+                return _sa().QQ(self.norm()).sqrt()
+            F = QuadraticField(d, "sqrt%s" % d, embedding=embedded)
+            return F(self.norm()).sqrt()
+        if K._n == 2 or K._real_embedding():
+            return -self if self._compare(0) < 0 else self
+        return self.abs(prec=53)
 
     def _totally_real(self):
         if not any(self._c[1:]):

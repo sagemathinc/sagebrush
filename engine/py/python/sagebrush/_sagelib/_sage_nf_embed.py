@@ -418,12 +418,17 @@ def _numerical_approx(self, prec, digits, algorithm):
     from _sage_nf import _cyclo_order, _q, _sa
     import _sage_qqbar, _sage_real
     sa = _sa()
-    self = self._K(self)  # (an element of an order too)
     if prec is None:
         prec = 53 if digits is None else _sage_real.digits_to_prec(digits)
     p = _sage_real._prec_int(prec)
     K = self._K
     F = sa.RealField(p) if K._real_embedding() else sa.ComplexField(p)
+    if self.parent() is not K:
+        if K._emb is None and _cyclo_order(K) is None:
+            # Match the exception for an order without an embedding, even
+            # on rational elements, without exhausting the stack.
+            raise RecursionError("maximum recursion depth exceeded")
+        self = K(self)
     if any(self._c[1:]):
         if K._emb is None and _cyclo_order(K) is None:
             K._chosen_root()  # (a TypeError: the element has no value)
