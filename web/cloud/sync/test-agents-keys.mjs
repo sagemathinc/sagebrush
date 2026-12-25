@@ -74,6 +74,19 @@ try {
   const get = (P, p) => P.ev(`${W}.read(${J(p)}).then((r) => new TextDecoder().decode(r.content), () => null)`);
   const menu = (P, label) => P.ev(`(() => { document.querySelector("#acctslot .sbacct-btn").click(); const b = [...document.querySelectorAll("#acctslot .sbacct-menu button")].find((x) => x.textContent === ${J(label)} && !x.hidden); if (!b) return false; b.click(); return true; })()`);
   const gone = (P) => P.until(`!${DLG}`, 30000);
+  /** Whoever waits to be approved now, as `by` sees it, answered with Not me in P: a browser that went in with the code
+   *  instead has left its request, for ten minutes, and the question about it would come over whatever P does next. */
+  const notMe = async (P, by = P) => {
+    const all = await by.ev(`(async () => {
+      const m = await import("/sagebrush-e2e.js"), db = await new Promise((r) => { const o = indexedDB.open("sagebrush-e2e-v1"); o.onsuccess = () => r(o.result); });
+      const [id] = await new Promise((r) => { const q = db.transaction("devices").objectStore("devices").getAllKeys(); q.onsuccess = () => r(q.result); });
+      db.close();
+      return (await m.DeviceKeys.load(id)).waitingEnrollments();
+    })()`);
+    await P.ev(`(localStorage.setItem("sagebrush-myfiles-notme", JSON.stringify([...new Set([...JSON.parse(localStorage.getItem("sagebrush-myfiles-notme") ?? "[]"), ...${J(all)}])])), true)`);
+    // (one it was just about to ask, or asks already)
+    for (let i = 0; i < 20; i++) { if (await P.ev(`${DLG}?.querySelector("h3")?.textContent === "Is this you?"`)) await press(P, "Not me"); await sleep(100); }
+  };
   /** what is kept here of recoveries whose other browsers are still to be decided about; `add`: one more, as another tab's */
   const unsaid = (P, add = false) => P.ev(`(async () => {
     const id = ${add} ? await new Promise((ok) => { const r = indexedDB.open("sagebrush-e2e-v1"); r.onsuccess = () => { const q = r.result.transaction("pins").objectStore("pins").getAllKeys(); q.onsuccess = () => { r.result.close(); ok(q.result[0]); }; }; }) : null;
@@ -157,7 +170,12 @@ try {
   await a.until(`${W}.stat("/second.txt").then((e) => !!e)`, 30000);
 
   // ---- b removed from a; its last step fails at first
-  await new Promise((r) => setTimeout(r, 7000)); // (what b sent is read back a few seconds after)
+  // (what b sent is read back a few seconds after: only those copies are deleted)
+  await b.until(`(() => {
+    const at = (p) => { for (const [k, v] of Object.entries(localStorage)) if (k.startsWith(p) && !/:(pull|copies)$/.test(k)) try { return JSON.parse(v); } catch {} return null; };
+    const base = at("sagebrush-cloud-folder:"), read = at("sagebrush-myfiles-read:");
+    return !!base?.files?.["second.txt"] && read?.generation === base.generation && read.not.length === 0;
+  })()`, 60000);
   await offline(b, true);
   await put(b, "/only-here.txt", "never got to Cloud");
   origins[0].refuse((method, url) => method === "PUT" && url.includes("/volume-key/"));
@@ -269,8 +287,11 @@ try {
   };
   const c1 = await tab(2), under = [await waits(c), await waits(c1)];
   // (the page reloaded at the sheet: the list all the same; the code, which nobody saved, is asked for after)
+  // (behind a page that isn't Sagebrush's: asked once it's looked at. Its other tab in front would ask itself)
+  const front = await browsers[2].tab();
+  await front.send("Page.bringToFront");
   await load(c, 2);
-  await sleep(3000); // (behind the other tab: asked once it's looked at)
+  await sleep(3000);
   await c.send("Page.bringToFront");
   await title(c, "Your other browsers");
   await has(c, "Keep all");
@@ -319,6 +340,7 @@ try {
   const back = [await waits(c), await unsaid(c)];
   ok(back[0].cloud && back[0].first === null && /not syncing yet/.test(back[0].place?.text) && back[1] === 1, "c: the page reloaded before it was said, its localStorage full: asked again, nothing opened or sent", back);
   await c.ev(`(Object.keys(localStorage).filter((k) => k.startsWith("full-")).forEach((k) => localStorage.removeItem(k)), true)`);
+  await notMe(c);
   await c.ev(`(${DLG}.querySelectorAll("input[type=checkbox]").forEach((x) => { x.checked = true; }), true)`);
   await press(c, "Remove the ticked ones");
   await saved(c, 60000);
@@ -341,8 +363,8 @@ try {
   await has(a, "doesn't open your files");
   ok(true, "a: the code used opens nothing any more");
   await press(a, "Cancel");
-  // (a new one, from the list; asked about a meanwhile, whose request lasts ten minutes)
-  if ((await c.until(`${DLG}?.querySelector("h3")?.textContent === "Is this you?"`, 12000).then(() => true, () => false))) await press(c, "Not me");
+  // (a new one, from the list)
+  await notMe(c);
   await c.until(`!${DLG}`);
   await menu(c, "Browsers and recovery…");
   await c.until(`(${DLG}?.querySelectorAll(".mfk-row").length ?? 0) === 1`, 30000);
@@ -430,6 +452,7 @@ try {
       await press(P, "Use my recovery code");
       await title(P, "Use my recovery code");
       await type(P, typed);
+      await notMe(P, c);
       await press(P, "Go on");
     };
     await a.until(`!${DLG}`);
