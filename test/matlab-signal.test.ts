@@ -504,14 +504,14 @@ test("the sample rate [] is 1 Hz, freqz of single coefficients is single, and si
     "M = magic(3); Y = fftn(M,[3 3 2]); disp([size(Y) isequal(Y, cat(3,fft2(M),fft2(M)))]); disp(size(fftn(1:4,[1 4 3])))",
     "Z = ifftn(M,[3 3 2]); disp([size(Z) max(abs(fftn(Z) - cat(3,M,zeros(3))),[],'all') < 1e-13])",
     "disp([size(conv2((1:5)',zeros(0,1),'valid')) size(conv2(M,[],'valid')) size(filter2([],M,'valid'))])",
-    "c = {@() fftshift(1:4,0), @() ifftshift(1:4,-1), @() unwrap([0 4 8],[],0), @() detrend([1 2 4 7],[2 1]), @() fftn(M,4), @() ifftn(M,4)};",
+    "c = {@() fftshift(1:4,0), @() ifftshift(1:4,-1), @() unwrap([0 4 8],[],0), @() detrend([1 2 4 7],[2 1]), @() detrend([2 3 5],1+1i), @() detrend([2 3 5],Inf), @() fftn(M,4), @() ifftn(M,4)};",
     "for k = 1:numel(c), try, c{k}(); disp('answered'), catch e, disp(e.message), end, end",
   ].join("\n"));
   assert.equal(r.status, 0, r.err);
   const dim = "Dimension argument must be a positive integer scalar within indexing range.";
   assert.deepEqual(r.out.trimEnd().split("\n").map((l) => l.trim().replace(/ +/g, " ")), [
     "351.0688 0.1250", "1", "1", "1.0000", "single single double", "1", "3 3 2 1", "1 4 3", "3 3 2 1", "5 1 3 3 3 3",
-    dim, dim, dim, "Polynomial degree must be a nonnegative integer.",
+    dim, dim, dim, ...Array(3).fill("Polynomial degree must be a nonnegative integer."),
     "fftn: the size vector must have at least ndims(X) = 2 elements.", "ifftn: the size vector must have at least ndims(X) = 2 elements.",
   ]);
 });

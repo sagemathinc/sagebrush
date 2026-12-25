@@ -356,10 +356,10 @@ def detrend_(x, *args):
                 raise _err("detrend: the option '%s' is not supported in Sagebrush." % _text(a))
             deg = 0 if s == "constant" else 1
         else:
-            v = _scalar(a) if _m._numel(a) == 1 else -1
-            if v != _math.floor(v) or v < 0:
+            v = _m._arr(a).reshape(-1)[0] if _m._isnumlike(a) and _m._numel(a) == 1 else -1
+            if v.imag != 0 or not 0 <= v.real < _math.inf or v.real != _math.floor(v.real):
                 raise _err("Polynomial degree must be a nonnegative integer.")
-            deg = int(v)
+            deg = int(v.real)
     if len(args) > 1:
         raise _err("detrend: breakpoints and further options are not supported in Sagebrush.")
     M = _md(x)

@@ -88,7 +88,7 @@ test("quad: values at the ends of the double range, the evaluation limit there, 
   const out = lines(run([
     // (exact: 2^1023/12; 2^-54; (1-cos(7))/7)
     "[q, n] = quad(@(x) 2^1023*(1-x.*(1-x).*(2.5+6*x)), 0, 1); fprintf('%.15g %d\\n', q/2^1019, n);",
-    "[q, n] = quad(@(x) 2^(-1074)*((x<2^1019)+(x<=2^1019)), 0, 2^1022, 1e-24); fprintf('%.17g %d\\n', q*2^54, n);",
+    "[q, n] = quad(@(x) 2^(-1074)*((x<2^1019)+(x<=2^1019)), 0, 2^1022, 1e-24); fprintf('%.6f %d\\n', q*2^54, n);",
     "[q, n] = quad(@(x) 2^1023*sin(7*x), 0, 1, 1e300); fprintf('%.10f %d\\n', q/2^1023, n < 5000);",
     // (each part of complex values by itself; a sum of the intervals that overflows only on the way)
     "q = quad(@(x) 2^1016+3e-323i+0*x, 0, 1); fprintf('%d %d\\n', real(q) == 2^1016, imag(q) == 3e-323);",
@@ -102,8 +102,8 @@ test("quad: values at the ends of the double range, the evaluation limit there, 
   ].join("\n")));
   assert.deepEqual(out.filter((l) => !l.startsWith("Warning")), [
     // (two evaluations more for the first, where quad looks at two more points of a wide interval before it accepts it;
-    // the second, a step at the midpoint of an interval, is halved until the tolerance is met)
-    "1.33333333333333 7", "1 175", ((1 - Math.cos(7)) / 7).toFixed(10) + " 1", "1 1", "1.000000000000", (1 - Math.cos(5)).toFixed(6), (1 - Math.cos(5)).toFixed(6) + " 1.2e-319", "0.800000 0.800000", "1 10001 1",
+    // the second, a step at the midpoint of an interval, is halved until each part meets the tolerance, here 2e-8 of q)
+    "1.33333333333333 7", "1.000000 307", ((1 - Math.cos(7)) / 7).toFixed(10) + " 1", "1 1", "1.000000000000", (1 - Math.cos(5)).toFixed(6), (1 - Math.cos(5)).toFixed(6) + " 1.2e-319", "0.800000 0.800000", "1 10001 1",
     ((Math.E - 1)).toFixed(14) + " 4097 1", ((Math.exp(1.5) - Math.exp(-0.75)) / 1.5).toFixed(14) + " 8193 1",
   ]);
 });

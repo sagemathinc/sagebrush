@@ -1108,9 +1108,11 @@ The rest:
   evaluations, whatever the integrand. Sagebrush's quad never goes beyond
   10001: a subinterval whose step or halves would is accepted with the
   value it has, and a warning says the tolerance may not be met;
-- quad accepts a subinterval of at least 1/16 of the whole only when the
-  integrand at two more, unequally spaced points is near the quartic
-  through its five: five equally spaced points alone gave 0 for
+- quad accepts a subinterval of at least 1/16 of the whole, or a part of one
+  that failed this check, only when the integrand at two more, unequally
+  spaced points is near the quartic through its five, in such a part by its
+  share of the tolerance, but at least 1/16 of it, as the errors of many
+  parts can add up: five equally spaced points alone gave 0 for
   sin(pi*x).^2 on [0, 4]. Two evaluations for each such subinterval; the
   value is the same;
 - the ODE solvers stop early only when a step must be smaller than the
@@ -1121,10 +1123,9 @@ The rest:
 - linprog finds no feasible point (exitflag -2) when a constraint is off by
   more than 1e-9 of the size of its own terms (or of 1), at most 1e-7
   (ConstraintTolerance's default) unless rounding needs more, 1e-12 of that
-  size, and is so again with each row divided by a power of 2 near its
-  largest coefficient. So the misfit of a row with large coefficients can be
-  more than 1e-7: 1e6*x = 1e6 and 1e6*x = 1e6 + 5e-4 together count as
-  feasible;
+  size, and no point is found with each row divided by a power of 2 near its
+  largest coefficient that satisfies the rows as given by the same rule. A
+  limit on the iterations that the user sets is for both attempts;
 - fminunc's first search starts with a step as long as the gradient. When
   the step it ends with is at least that long, or it finds none, and
   max(1, norm(x)) is shorter, the function is evaluated at that distance
