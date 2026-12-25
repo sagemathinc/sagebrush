@@ -105,16 +105,15 @@ try {
 
   // ---- a place's heading: its dot beside its name, its buttons on the same line, and nothing below moves as they show
   {
-    const at = () => ev(`(() => { const r = ${placeRow()}, t = (q) => { const b = r.querySelector(q).getBoundingClientRect(); return { y: b.top + b.height / 2, w: b.width, right: b.right }; }, n = r.querySelector(".ft-name"); return { h: r.getBoundingClientRect().height, right: r.getBoundingClientRect().right, name: t(".ft-name"), dot: t(".ft-dot"), acts: t(".ft-acts"), said: r.querySelector(".ft-status").textContent, cut: n.scrollWidth > n.clientWidth }; })()`);
+    const AT = () => `(() => { const r = ${placeRow()}, t = (q) => { const b = r.querySelector(q).getBoundingClientRect(); return { y: b.top + b.height / 2, w: b.width, right: b.right }; }, n = r.querySelector(".ft-name"); return { h: r.getBoundingClientRect().height, right: r.getBoundingClientRect().right, name: t(".ft-name"), dot: t(".ft-dot"), acts: t(".ft-acts"), said: r.querySelector(".ft-status").textContent, cut: n.scrollWidth > n.clientWidth }; })()`, at = () => ev(AT());
     const inLine = (a, h) => a.h === h && a.acts.w > 40 && Math.abs(a.dot.y - a.name.y) < 4 && Math.abs(a.acts.y - a.name.y) < 4 && a.acts.right <= a.right;
     await ev(`(document.activeElement?.blur(), true)`);
     const still = await at();
     // (all of them, as for a pointer over it: a browser with no pointer shows one, till the row is chosen)
-    await ev(`(${placeRow()}.classList.add("sel"), true)`);
-    const shown = await at();
+    const shown = await ev(`(() => { ${placeRow()}.classList.add("sel"); return ${AT()}; })()`);
     ok("FT-heading", still.acts.w < shown.acts.w && inLine(shown, still.h) && !shown.cut && shown.said === "on this device", "This browser's buttons show beside its name and its dot, its row as high as before", { still, shown });
-    await ev(`(${placeRow()}.querySelector(".ft-name").textContent = "Development workstation in the lab", true)`);
-    const long = await at();
+    // (chosen and named in one go with the look at it: the tree may be drawn again in between)
+    const long = await ev(`(() => { ${placeRow()}.classList.add("sel"); ${placeRow()}.querySelector(".ft-name").textContent = "Development workstation in the lab"; return ${AT()}; })()`);
     ok("FT-heading-long", inLine(long, still.h) && long.cut, "a long name is cut short: neither its dot nor its buttons go to another line", long);
     await ev(`(${placeRow()}.querySelector(".ft-name").textContent = "This browser", ${placeRow()}.classList.remove("sel"), true)`);
   }

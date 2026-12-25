@@ -1180,6 +1180,10 @@
     /* (an iPhone enlarges the page for a field whose words are smaller; not code, drawn twice at one size) */
     body.ui-next :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), select, textarea:not(.code-edit, .xterm-helper-textarea)) { font-size: 16px !important; }
   }
+  /* (on its side: the search over the chats takes no more than it did, so that what it found has its room) */
+  @media (pointer: coarse) and (max-height: 599.98px) {
+    body.ui-next nav.side .sb-cs { gap: 3px; } body.ui-next nav.side .sb-cs-row :is(input[type=search], select) { padding-top: 1px; padding-bottom: 1px; }
+  }
   /* (the list's, where the window is high enough: on a phone on its side the chats and the files need the room themselves) */
   @media (pointer: coarse) and (min-height: 600px) {
     body.ui-next nav.side { gap: 4px; } body.ui-next nav.side .sec-hrow { min-height: 38px; }

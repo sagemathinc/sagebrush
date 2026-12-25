@@ -72,7 +72,7 @@ await hostPage("still", { ms: 5 }, async (K) => {
   await still("ST-mic-off", "…and off again: only the words go", () => click(`[...document.querySelectorAll("#mic-status button")].find((b) => b.textContent === "Discard")`), [/mic-status/]);
 
   // ---- a window
-  await still("ST-window", "Memory opens: its window stays where it opened as its notes come", async () => { await click("#side-memory"); await until(`!!document.querySelector("dialog.win[open]")`); await sleep(600); }, [/^(?!dialog)/]);
+  await still("ST-window", "Memory opens: its window stays where it opened as its notes come", async () => { await click("#threads .thost .thost-name"); await until(`!!document.querySelector("dialog.host-page-dlg[open]")`); await click(`[...document.querySelectorAll("dialog.host-page-dlg button")].find((b) => b.textContent === "Memory…")`); await until(`!!document.querySelector("dialog.win[open]")`); await sleep(600); }, [/^(?!dialog)/]);
   await ev(`(document.querySelectorAll("dialog[open]").forEach((d) => d.close()), true)`);
 
   // ---- the files' tree, and a host going away and coming back
