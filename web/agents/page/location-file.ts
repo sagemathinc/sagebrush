@@ -509,7 +509,8 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
   };
   const off = onLocations(moved);
   const letGo = () => { gone = true; ed?.destroy(); pictures.end(); off(); ro.disconnect(); clearTimeout(timer); unsavedDocs.delete(isUnsaved); guardLeave(); };
-  function show(focus = true) {
+  // (`tried`: its editor was waited for: as it is now, whichever is here)
+  function show(focus = true, tried = false) {
     // (too large, or shown as it is: that stays; and never a field whose text the doc wouldn't keep)
     if (large || shownAsIs) return;
     if (mode === "edit" && !doc.holds()) mode = "view";
@@ -520,8 +521,8 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
     toggle.title = mode === "edit" ? "Back to reading it" : `Edit it here (saved to ${loc.label} as you type)`;
     if (mode === "edit" && isMd) {
       // (its editor still on its way: read until then)
-      const wait = mdComing();
-      if (wait) { drawView(doc.text()); inPlace(box, view, was); void wait.then(() => { if (!gone && !closing && mode === "edit" && !ed) show(focus); }); return; }
+      const wait = was || tried ? null : mdComing();
+      if (wait) { drawView(doc.text()); inPlace(box, view, was); void wait.then(() => { if (!gone && !closing && mode === "edit" && !ed) show(focus, true); }); return; }
       const f = mdFile(doc.text(), { label: path, scroller: box, pictures, changed: (t) => edited(t), turned: () => format.show() });
       ed = f;
       inPlace(box, f.el, was, f, focus);

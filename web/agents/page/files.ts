@@ -180,8 +180,9 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
         const pictures = picturesOf(locations().find((l) => l.id === "browser"), path, () => { if (ed) ed.refresh(); else read(); });
         view.className = "doc board-text place-view";
         fileLinks(box, () => locations().find((l) => l.id === "browser"), path);
-        const show = (focus = false) => {
-          const wait = mode === "edit" ? mdComing() : null;
+        // (`tried`: its editor was waited for: as it is now, whichever is here)
+        const show = (focus = false, tried = false) => {
+          const wait = mode === "edit" && !tried ? mdComing() : null;
           const was = ed;
           ed = null;
           toggle.textContent = mode === "edit" ? "View" : "✎ Edit";
@@ -195,7 +196,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
           }
           format.show();
           // (its editor still on its way: read until then)
-          void wait?.then(() => { if (alive && guard === "open" && mode === "edit" && !ed) show(focus); });
+          void wait?.then(() => { if (alive && guard === "open" && mode === "edit" && !ed) show(focus, true); });
         };
         toggle.hidden = false;
         toggle.onclick = () => turned(() => ed, () => {

@@ -1,8 +1,9 @@
 // The next UI: a Markdown file being edited in the pane, this browser's files and every other place's alike. With a mouse
-// or trackpad it's the new Markdown editor (web/agents/md-editor.ts, fetched as such a file opens); a touch screen, or a
-// page that couldn't fetch it, has the plain one, a block at a time. Either way what's saved is the Markdown source, and
+// or trackpad it's the new Markdown editor (web/agents/md-editor.ts, fetched as such a file opens); a touch screen, one who
+// turned it off, or a page that couldn't fetch it has the plain one, a block at a time. Either way what's saved is the Markdown source, and
 // what wasn't edited stays as it was in it.
 import { BlockEditor } from "../../board/blocks";
+import { mdWanted } from "../../mdedit/option";
 import { headOf, placesIn, tailOf } from "../../workspace/text-place";
 import { addressOf } from "../../workspace/address";
 import type { FileLocation } from "../../workspace/locations";
@@ -34,16 +35,21 @@ export type MdFile = {
 };
 type Editors = typeof import("../md-editor");
 let editors: Editors | null = null, coming: Promise<void> | null = null;
-/** Fetches the editor, where it's used: null once it's here, or won't be. */
+/** Fetches the editor, where it's used: null once it's here, or won't be. Done when it's here, or couldn't be fetched, or
+ *  takes too long: the file then opens in the plain one, and asks again only when Edit is pressed again. */
 export function mdComing(): Promise<void> | null {
-  if (editors || !uiNext() || matchMedia("(pointer: coarse)").matches) return null;
-  return (coming ??= (import(new URL("./md-editor.js", import.meta.url).href) as Promise<Editors>).then((m) => { editors = m; }, () => {}).finally(() => { coming = null; }));
+  if (editors || !uiNext() || !mdWanted()) return null;
+  return (coming ??= Promise.race([
+    (import(new URL("./md-editor.js", import.meta.url).href) as Promise<Editors>).then((m) => { editors = m; }, () => {}),
+    new Promise<void>((ok) => setTimeout(ok, WAIT_MS)),
+  ]).finally(() => { coming = null; }));
 }
+const WAIT_MS = 5000;
 
 /** The file's pictures (pictures.ts picturesOf). */
 export type MdPictures = { get(src: string): { url: string; w: number; h: number } | null; few(n: number): boolean; add(f: File, width?: number): Promise<string | null>; late(md: string): void };
 export function mdFile(text: string, o: { label: string; scroller: HTMLElement; pictures: MdPictures; changed(t: string): void; turned(): void }): MdFile {
-  if (editors && !matchMedia("(pointer: coarse)").matches) return editors.openFile(text, { ...o, typeset });
+  if (editors && mdWanted()) return editors.openFile(text, { ...o, typeset });
   // (the plain editor leaves out the blank lines around the text, and a line's end typed at the end is the text's last one
   //  until something follows it: both kept here)
   let from = text, head = headOf(text), tail = tailOf(text), first = "";
