@@ -12,7 +12,7 @@ import type { HostClient, Reply } from "../../workspace/hostlink/host-client";
 import type { HostRecord } from "../../workspace/hostlink/hosts";
 import { hooks } from "./hooks";
 
-type SignIn = { id: string; key: string; signedIn: boolean; who: string; removable: boolean; inUse: boolean };
+type SignIn = { id: string; key: string; signedIn: boolean; /** its program couldn't say */ unknown: boolean; who: string; removable: boolean; inUse: boolean };
 type Program = { agent: "claude" | "codex"; name: string; installed: boolean; managed: boolean; accounts: SignIn[] };
 const UNKNOWN_METHOD = -32601;
 /** (the host asks each program, which may take a while) */
@@ -25,7 +25,7 @@ export function programsOf(v: unknown): Program[] {
   return (Array.isArray(list) ? list : []).filter((a) => a && (a.agent === "claude" || a.agent === "codex")).map((a) => ({
     agent: a.agent, name: a.agent === "claude" ? "Claude Code" : "Codex", installed: a.installed === true, managed: a.managed === true,
     accounts: (Array.isArray(a.accounts) ? a.accounts : []).slice(0, 64).filter((s: any) => s && typeof s.id === "string" && s.id)
-      .map((s: any) => ({ id: s.id, key: typeof s.key === "string" ? s.key : "", signedIn: s.signedIn === true, who: text(s.who, 120), removable: s.removable === true && s.id !== "default", inUse: s.inUse === true }))
+      .map((s: any) => ({ id: s.id, key: typeof s.key === "string" ? s.key : "", signedIn: s.signedIn === true, unknown: s.unknown === true && s.signedIn !== true, who: text(s.who, 120), removable: s.removable === true && s.id !== "default", inUse: s.inUse === true }))
       .sort((a: SignIn, b: SignIn) => Number(b.id === "default") - Number(a.id === "default")),
   }));
 }
@@ -79,6 +79,7 @@ export function signIns(o: { record: HostRecord; client: () => HostClient | null
     const item = (label: string, f: () => void, danger = false) => { const b = el("button", { type: "button", textContent: label, className: danger ? "danger" : "" }); b.setAttribute("role", "menuitem"); b.onclick = () => { close(true); f(); }; m.append(b); };
     const one = { agent: p.agent, id: s.id, ...(s.key ? { key: s.key } : {}) };
     const own = s.id === "default", name = own ? "" : ` "${nameOf(s)}"`;
+    if (s.unknown) item("Check again", () => void load());
     if (!s.signedIn) item("Sign in…", () => signInTo(p, s.id));
     else item("Sign out…", () => {
       if (confirm(`Sign ${p.name}${name} out on ${host}?${own ? ` It's the computer's own sign-in: ${p.name} there is signed out for you everywhere, not only for chats here.` : ""}`)) void change("accounts.signout", one, "Not signed out");
@@ -142,7 +143,7 @@ export function signIns(o: { record: HostRecord; client: () => HostClient | null
         more.onclick = () => menu(p, s, more);
         rows.push(el("div", { className: "si-row" },
           el("span", { className: "si-agent", textContent: i ? "" : p.name }),
-          el("span", { className: "si-who" }, nameOf(s), el("span", { className: "muted", textContent: ` · ${s.signedIn ? s.who || "signed in" : "not signed in"}${s.inUse ? " · in use now" : ""}` })),
+          el("span", { className: "si-who" }, nameOf(s), el("span", { className: "muted", textContent: ` · ${s.signedIn ? s.who || "signed in" : s.unknown ? "couldn't be checked just now" : "not signed in"}${s.inUse ? " · in use now" : ""}` })),
           ...(p.managed ? [more] : [])));
       });
     }

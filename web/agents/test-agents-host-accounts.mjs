@@ -158,6 +158,15 @@ try {
   await ev(`(window.__siDone(), true)`);
   ok("HA-signed-in", await seen(`/work · lab@example\\.com, team/.test(${list})`, 5000), "its terminal closed: shown signed in", await rows());
 
+  // ---- the program couldn't say (it was too slow, or failed): not told as signed out
+  acc.claude[1] = { ...acc.claude[1], signedIn: false, unknown: true, who: undefined }; H.transport.notify("accounts.changed", {});
+  ok("HA-unknown", await seen(`/work · couldn't be checked just now/.test(${list})`, 5000) && !/not signed in/.test(await ev(list)), "whether it's signed in couldn't be checked: said so, not that it's signed out", await rows());
+  await menuOf("claude/work");
+  ok("HA-unknown-menu", (await items()).join() === "Check again,Sign in…,Remove…", "…with a way to check again", await items());
+  delete acc.claude[1].unknown; Object.assign(acc.claude[1], { signedIn: true, who: "lab@example.com, team" });
+  await choose("Check again");
+  ok("HA-unknown-again", await seen(`/work · lab@example\\.com, team/.test(${list})`, 5000), "…which asks the host again", await rows());
+
   // ---- refused, signed out, removed
   const real = at["accounts.signout"];
   at["accounts.signout"] = () => ({ error: { code: -32003, message: '"work" is in use: a chat is working on it now' } });

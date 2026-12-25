@@ -467,6 +467,8 @@ ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
     v.programs.statusAsync = async () => ({ signedIn: false, unknown: true });
     await v.A.refresh("claude", "work");
     ok(v.A.account(chat()).id === "work", "…and one that wasn't may be by now: it's tried");
+    const u = await claude(v);
+    ok(u[0].signedIn === false && !("unknown" in u[0]) && u[1].signedIn === false && u[1].unknown === true, "…the list says which one the program couldn't say it of, and never that it's signed out", u);
   }
   {
     const w = mk("swapped"); await w.A.add("claude", "work"); w.inn.other = true; await w.A.refresh("claude", "work");
