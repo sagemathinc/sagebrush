@@ -421,7 +421,7 @@ function openedAs(id: string) {
   }
   // (this browser hasn't heard of it, or it's gone)
   if (id !== state.current) return;
-  if (live.size && mayCome(id) && !words.trim()) { leave(); want(id); if (elsewhere.has(id)) toast(ELSEWHERE, 5000); } else { settle(); notOpened(); }
+  if (live.size && mayCome(id) && !words.trim()) { leave(); want(id); if (elsewhere.has(id)) toast(ELSEWHERE, 5000); } else { settle(); notOpened(document.querySelector<HTMLDialogElement>("dialog.host-gone-dlg[open]")); }
 }
 const isKnown = (id: string) => drafts.has(id) || !!hostOf(id);
 /** Whether a chat not known here may be shortly: a host's, or a new one kept by a page that has just gone. */

@@ -34,12 +34,13 @@ async function run(seed) {
   let v = 0, clock = 0;
   /** (events for the other tabs, each tab's in order, given to it at once or some steps later) */
   const tell = (from, f) => { for (const T of tabs) if (T !== from && T.open) T.inbox.push(f); };
-  const hear = async (T) => { while (T.inbox.length) T.inbox.shift()(T); await tick(); };
-  const due = async (T) => { for (let i = 0; i < 20 && T.timers.size; i++) { const [k, f] = [...T.timers][0]; T.timers.delete(k); f(); await tick(); } };
+  const hear = async (T) => { T.stale = null; while (T.inbox.length) T.inbox.shift()(T); await tick(); };
+  // (what a tab was told comes before its timers, as in a browser, where it reads another tab's change no sooner than that)
+  const due = async (T, told = true) => { for (let i = 0; i < 20 && T.timers.size; i++) { if (told) await hear(T); const [k, f] = [...T.timers][0]; T.timers.delete(k); f(); await tick(); } };
   const start = async (T, chat) => {
     Object.assign(T, { open: true, inbox: [], timers: new Map(), on: new Map(), chatStore: { storedIds: () => new Set(CHATS), save() {} }, state: { current: chat, threads: CHATS.map((id) => ({ id })) }, editor: { value: "" }, held: [], said: null, session: T.session ?? new Map() });
     const own = [];
-    const local = { getItem: (k) => store.get(k) ?? null, setItem(k, x) { if (store.get(k) !== x) { store.set(k, x); tell(T, (o) => o.on.get("storage")?.forEach((f) => f({ key: k, newValue: x }))); } }, removeItem(k) { if (store.delete(k)) tell(T, (o) => o.on.get("storage")?.forEach((f) => f({ key: k, newValue: null }))); } };
+    const local = { getItem: (k) => (T.stale?.has(k) ? T.stale.get(k) : store.get(k)) ?? null, setItem(k, x) { T.stale?.delete(k); const oldValue = store.get(k) ?? null; if (oldValue !== x) { store.set(k, x); tell(T, (o) => o.on.get("storage")?.forEach((f) => f({ key: k, oldValue, newValue: x }))); } }, removeItem(k) { T.stale?.delete(k); const oldValue = store.get(k) ?? null; if (store.delete(k)) tell(T, (o) => o.on.get("storage")?.forEach((f) => f({ key: k, oldValue, newValue: null }))); } };
     const setT = (f) => { T.timers.set(++clock, f); return clock; }, clearT = (k) => T.timers.delete(k);
     const win = { addEventListener: (k, f) => T.on.set(k, [...(T.on.get(k) ?? []), f]), setTimeout: setT, clearTimeout: clearT, setInterval: () => 0 };
     const nav = { locks: { request: (name, f) => { locks.add(name); own.push(name); return Promise.resolve(f()).finally(() => locks.delete(name)); }, query: async () => ({ held: [...locks].map((name) => ({ name })) }) } };
@@ -95,6 +96,37 @@ async function run(seed) {
   const late = seed % 3 === 0;
   for (let i = 0; i < 26; i++) {
     const T = pick(tabs);
+    if (late) await hear(T);
+    // (two tabs, each in a chat the other has no words waiting for, that write in the same moment: the second reads what was
+    //  there before the first. Where both have words waiting for one chat, one of them still wins)
+    const U = seed % 4 === 1 && rnd() < 0.3 ? tabs.find((o) => at(o) !== at(T) && !o.m.draftsPending.has(at(T)) && !T.m.draftsPending.has(at(o)) && !CHATS.some((c) => o.m.draftsPending.has(c) && T.m.draftsPending.has(c))) : null;
+    if (U) {
+      for (const o of tabs) { await hear(o); await due(o); }
+      const was = new Map(store);
+      log.push(`${T.name} and ${U.name} write at once:`);
+      await step.type(T); await due(T, false);
+      U.stale = was;
+      const its = key(box(U)); // (…or writes what is kept once more, as a tab does after every change)
+      if (rnd() < 0.5 || !its || !alive[at(U)].has(its) || JSON.parse(store.get("drafts") ?? "{}")[at(U)] !== box(U)) await step.type(U); else { log.push(`(${U.name} writes ${key(box(U)) || "nothing"} again)`); U.m.putDraft(at(U), box(U)); }
+      await due(U, false);
+      // (a busy tab reads what another wrote before it's told of it, now and then)
+      for (let n = 0; tabs.some((o) => o.inbox.length || o.timers.size); n++) { if (n > 60) fail("the tabs write to each other for ever", T); for (const o of tabs) { if (rnd() < 0.5) await hear(o); await due(o, rnd() < 0.5); } }
+      for (const o of [T, U]) { const k = key(box(o)); if (!o.said && !isStored(at(o), k)) fail(`${k}, typed in ${o.name} as another tab wrote, isn't kept, and nothing says so`, o); }
+    }
+    // (a tab reads what another wrote before it's told of it, and sends or empties that: it's gone)
+    if (seed % 4 === 1 && rnd() < 0.2) {
+      const O = pick(tabs.filter((o) => o !== T)), c = at(T);
+      for (let n = 0; n < 3; n++) for (const o of tabs) { await hear(o); await due(o); }
+      if (!tabs.some((o) => o !== T && o.m.draftsPending.has(c)) && !tabs.some((o) => o !== T && o !== O && at(o) === c)) {
+        await step.type(T); await due(T, false); const k = key(box(T));
+        if (at(O) !== c) { log.push(`${O.name} shows ${c}`); O.state.current = c; O.m.showDraft(); await tick(); }
+        if (isStored(c, k) && key(box(O)) === k) {
+          step[rnd() < 0.5 ? "send" : "clear"](O); await due(O, false);
+          for (let n = 0; tabs.some((o) => o.inbox.length || o.timers.size); n++) { if (n > 60) fail("the tabs write to each other for ever", O); for (const o of tabs) { if (rnd() < 0.5) await hear(o); await due(o, rnd() < 0.5); } }
+          if (isStored(c, k)) fail(`${k} came back in the storage, sent or emptied in ${O.name}`, O);
+        }
+      }
+    }
     await step[pick(["type", "type", "type", "shorten", "clear", "send", "go", "go", "go", "reload"])](T);
     await tick();
     // (a person's next step is seconds later: the draft's timer has run, and the other tabs have heard; or, in some

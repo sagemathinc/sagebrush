@@ -302,7 +302,28 @@ try {
     const note = await said(); asked.length = 0;
     await ev("window.__old = 1"); await send("Page.reload"); await until("!window.__old");
     ok("FT-no-storage", /lets this site store nothing/.test(note) && !/older version/.test(note) && asked.includes("beforeunload"), "a browser that keeps nothing for the site: said at the box, and asked before the page goes", { note, asked });
+    // (…and typed in and left before the page's script is there)
+    await until(REAL); asked.length = 0; let early = "", emptied = "";
+    await reload({ path: URL_("gamma"), ready: null, meanwhile: async () => { await type("early words"); early = await said(); await ev(`document.querySelector("#first-box").select()`); await key("Backspace", 8); emptied = await said(); await type("early words"); } });
+    asked.length = 0; await ev("window.__old = 1"); await send("Page.reload"); await until("!window.__old && !!document.querySelector('#first-box')");
+    ok("FT-no-storage-early", /lets this site store nothing/.test(early) && emptied === "" && asked.join() === "beforeunload", "…so too when it's left before the page's script came", { early, emptied, asked });
+    asked.length = 0; await type("early words"); await release(); await until(REAL); await sleep(700);
+    ok("FT-no-storage-on", /early words/.test(await box()) && /lets this site store nothing/.test(await said()) && (await ev(`document.querySelectorAll("#draft-unkept").length`)) === 1, "…and the page goes on with it: the words in the box, said once", { b: await box(), note: await said() });
     await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+  }
+  // ---- two tabs that wrote in the same moment: this one's write was without the other's, which it's told of only after
+  {
+    await seed(CHATS, { "sb-ui": "next" }); await go(URL_("gamma")); await other("math", "sent there"); await go(URL_("gamma")); await sleep(1300);
+    const was = await ev(`localStorage.getItem("${DRAFTS}")`);
+    await click("#editor .mb"); await type("words here"); await until(`/words here/.test(localStorage.getItem("${DRAFTS}") ?? "")`, 5000);
+    await ev(`(() => { const say = (key, oldValue, newValue) => dispatchEvent(new StorageEvent("storage", { key, oldValue, newValue, storageArea: localStorage }));
+      const d = JSON.parse(${JSON.stringify(was)}); delete d.math; d.alpha = "the other tab's words"; say("${DRAFTS}", ${JSON.stringify(was)}, JSON.stringify(d)); return true; })()`);
+    await sleep(400);
+    const d = await drafts();
+    ok("FT-both-wrote", JSON.stringify(Object.entries(d).sort()) === JSON.stringify([["alpha", "the other tab's words"], ["gamma", "words here"]]), "two tabs that wrote in the same moment: what the other put in and took out is so, beside the words typed here", d);
+    // (a change this tab's write already had, or that another came after, is left as it is)
+    await ev(`dispatchEvent(new StorageEvent("storage", { key: "${DRAFTS}", oldValue: JSON.stringify({ gamma: "older" }), newValue: JSON.stringify({ gamma: "older still" }), storageArea: localStorage }))`); await sleep(400);
+    ok("FT-both-same", (await drafts()).gamma === "words here", "…and one of the same chat isn't written over what's typed here", await drafts());
   }
   {
     await seed(CHATS, { "sb-ui": "next" }); await go(URL_("snow")); await sleep(1300);

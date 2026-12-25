@@ -18,6 +18,49 @@ import { DRAFTS_KEY, HOST_CHAT_LISTS, HOST_EARLY, HOST_NEW, isHostChat, isNewHos
 // none makes way for another.
 const DRAFTS = DRAFTS_KEY;
 // (the next UI keeps its chats in a store of their own, so the drafts have more room here; the classic page's are beside them)
+// Two tabs that write within a few hundredths of a second: the later one writes the record as it had it, without what the
+// other has just put in, and is told of that a moment after. That change is made again then, in what's stored now: what came
+// of all that was told by then, but for what this tab changed too, and only while what's stored is what this tab wrote: each
+// text written ends in spaces and tabs of its own, so the same words put back by another tab aren't taken for that. A
+// change this tab had read before it wrote (a tab may read one before it's told of it) isn't lost: what it wrote is later.
+let wrote = 0, soon = 0;
+const RACE_MS = 5000, last = new Map<string, string | null>(), told = new Map<string, Map<string, [unknown, unknown]>>(), read = new Map<string, (string | null)[]>();
+const mark = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => (n & 1 ? " " : "\t")).join("");
+/** Written by this tab (null: taken out). */
+function writes(key: string, json: string | null) {
+  const text = json && json + mark();
+  wrote = Date.now();
+  // (what was told before is in what this was made from)
+  told.delete(key);
+  last.set(key, text);
+  read.set(key, [localStorage.getItem(key), ...(read.get(key) ?? [])].slice(0, 4));
+  if (text === null) localStorage.removeItem(key); else localStorage.setItem(key, text);
+}
+const itemsOf = (s: string | null): Map<string, unknown> => { try { const v = JSON.parse(s ?? "null"); return new Map(Array.isArray(v) ? v.map((x) => [JSON.stringify(x), x]) : v && typeof v === "object" ? Object.entries(v) : []); } catch { return new Map(); } };
+if (typeof window !== "undefined") window.addEventListener("storage", (e) => {
+  if ((e.key !== DRAFTS && e.key !== HOST_EARLY) || over || Date.now() - wrote > RACE_MS) return;
+  const was = itemsOf(e.oldValue), now = itemsOf(e.newValue), all = told.get(e.key) ?? new Map<string, [unknown, unknown]>();
+  for (const k of new Set([...was.keys(), ...now.keys()])) if (all.has(k) || !alike(was.get(k), now.get(k))) all.set(k, [all.has(k) ? all.get(k)![0] : was.get(k), now.get(k)]);
+  told.set(e.key, all);
+  soon ||= window.setTimeout(putAgain, 60);
+});
+const alike = (a: unknown, b: unknown) => a === b || (!!a && !!b && typeof a === "object" && typeof b === "object");
+function putAgain() {
+  soon = 0;
+  for (const [key, all] of [...told]) {
+    told.delete(key);
+    if (over) return;
+    try {
+      const is = localStorage.getItem(key);
+      if (is !== last.get(key)) continue;
+      const now = itemsOf(is), was = (read.get(key) ?? []).map(itemsOf), had = (k: string, b: unknown) => (b === undefined ? was.slice(0, 1) : was).some((x) => alike(x.get(k), b));
+      const lost = [...all].filter(([k, [a, b]]) => !alike(a, b) && alike(now.get(k), a) && !had(k, b));
+      if (!lost.length) continue;
+      for (const [k, [, b]] of lost) if (b === undefined) now.delete(k); else now.set(k, b);
+      writes(key, key === HOST_EARLY && !now.size ? null : JSON.stringify(key === DRAFTS ? Object.fromEntries(now) : [...now.values()]));
+    } catch {}
+  }
+}
 const draftMax = () => (chatStore ? 512 : 64) * 1024;
 const draftsMax = () => (chatStore ? 1024 : 512) * 1024;
 export function readDrafts(): Record<string, string> {
@@ -56,7 +99,9 @@ function comesBack(id: string, t: string, d = readDrafts(), l = readEarly()): bo
 /** Whether a draft is in this document alone: not written, or longer than one kept, or no room for it, or (in the classic
  *  UI) of a chat that couldn't be stored, to which nothing would bring it back; or typed before it's known whose the hosts
  *  are, and refused by a full storage. */
-export const draftsUnkept = () => { const d = readDrafts(), l = readEarly(); return [...draftsPending].some(([id, t]) => !!t.trim() && !deleted(id) && !comesBack(id, t, d, l)) || (!!early.trim() && (off() || !l.some((e) => e.page === page && e.text === early))) || [...unlisted].some(unlistedWords); };
+export const draftsUnkept = () => { const d = readDrafts(), l = readEarly(); return [...draftsPending].some(([id, t]) => !!t.trim() && !deleted(id) && !comesBack(id, t, d, l)) || (!!early.trim() && (off() || !l.some((e) => e.page === page && e.text === early))) || [...unlisted].some(unlistedWords) || !!shownOnly?.(); };
+/** Whether the words of a chat that isn't here are on the screen to be copied, and nowhere else. */
+let shownOnly: (() => boolean) | null = null;
 /** Whether a chat was deleted, here or in another tab: its words went with it. */
 const deleted = (id: string) => !ofHost(id) && !state.threads.some((t) => t.id === id);
 /** New chats for a host that the storage all tabs share had no room for: their words may be stored, but once this tab is
@@ -79,10 +124,12 @@ let said: HTMLElement | null = null;
 // (leaving the page, or loading it again, with such a text in it: the browser asks first. A listener only while something
 //  typed isn't stored: a page that has one is reloaded differently by the browser)
 const leaving = (e: BeforeUnloadEvent) => { flushDrafts(); if (draftsUnkept()) { e.preventDefault(); e.returnValue = ""; } };
-const asks = () => { if (draftsPending.size || unlisted.size || early.trim()) addEventListener("beforeunload", leaving); else removeEventListener("beforeunload", leaving); };
+const asks = () => { if (draftsPending.size || unlisted.size || early.trim() || shownOnly?.()) addEventListener("beforeunload", leaving); else removeEventListener("beforeunload", leaving); };
 function sayUnkept() {
   asks();
   const why = (draftOf && (unkept.get(draftOf) || (unlistedWords(draftOf) ? UNLISTED : ""))) || "";
+  // (first-paint.js may have said so already)
+  said ??= document.querySelector("#draft-unkept");
   if (!said && !why) return;
   if (!said) {
     said = Object.assign(document.createElement("div"), { id: "draft-unkept" });
@@ -197,7 +244,7 @@ function writeDrafts() {
     writeEarly(l);
   }
   try {
-    localStorage.setItem(DRAFTS, JSON.stringify(d));
+    writes(DRAFTS, JSON.stringify(d));
     // (this page's own beside it, and closed pages' in it, once the draft has them)
     let rest = readEarly();
     const n = rest.length;
@@ -233,7 +280,7 @@ const readEarly = (): Early[] => {
   try { const v = JSON.parse(localStorage.getItem(HOST_EARLY) ?? "[]"); return Array.isArray(v) ? v.filter((e) => e && [e.chat, e.page, e.of, e.text].every((x) => typeof x === "string") && ((!!e.chat && !ofHost(e.chat)) || e.at > Date.now() - EARLY_DAYS * 86_400_000)) : []; } catch { return []; }
 };
 // (storage that is full keeps nothing new: they're in the box, as any draft then)
-const writeEarly = (l: Early[]) => { try { if (l.length) localStorage.setItem(HOST_EARLY, JSON.stringify(l)); else localStorage.removeItem(HOST_EARLY); } catch {} };
+const writeEarly = (l: Early[]) => { try { writes(HOST_EARLY, l.length ? JSON.stringify(l) : null); } catch {} };
 // (an account that never comes back: its old words go from the storage too)
 try { const n = JSON.parse(localStorage.getItem(HOST_EARLY) ?? "[]")?.length, l = readEarly(); if (n !== l.length) writeEarly(l); } catch {}
 /** Whether an account's words are for the one the hosts are of now (none known then: whose the hosts have become). */
@@ -303,8 +350,15 @@ export function openedDraft(id: string, words: string) {
   doneApart();
   void take(id, words);
 }
-/** …and it isn't there: what was typed is shown to the person, or waits in the storage for its chat. */
-export function notOpened() { early = ""; asks(); }
+/** …and it isn't there: what was typed is shown to the person, to copy (`shown`), or waits in the storage for its chat. */
+export function notOpened(shown: HTMLDialogElement | null) {
+  if (shown && early.trim() && (off() || !readEarly().some((e) => e.page === page && e.text === early))) {
+    shownOnly = () => shown.open;
+    shown.addEventListener("close", () => { shownOnly = null; asks(); }, { once: true });
+  }
+  early = "";
+  asks();
+}
 /** The words of closed pages, in the order they were typed: before this page's own (`words`), where those still end it. */
 async function take(id: string, words = "") {
   if (!readEarly().some((e) => e.chat === id && ours(e))) return;

@@ -201,9 +201,28 @@ try {
     ok("HN-address-now-left", C.asked.length === asks, "…and nothing is asked as it's left: all of it is kept", C.asked);
   });
 
+  const fill = (T, room) => T.ev(`(() => { localStorage.removeItem("x-fill"); let lo = 0, hi = 11e6; while (hi - lo > 1) { const m = (lo + hi) >> 1; try { localStorage.setItem("x-fill", "x".repeat(m)); lo = m; } catch { hi = m; } } localStorage.setItem("x-fill", "x".repeat(lo - ${room})); return lo; })()`);
+  // (its words are in the window that says so alone, the storage being full: they aren't lost by a reload without a question)
+  await part("HN-address-full", async () => {
+    const A = await tab(), a = await A.fresh("original"); await sleep(700);
+    const C = await tab(null); await C.send("Page.navigate", { url: `${origin}/agents/?speed=20&n=1` }); await C.up();
+    await A.ev(`(localStorage.removeItem("sb-first-paint-v1"), true)`); await fill(A, 5);
+    await C.send("Page.navigate", { url: `${origin}/agents/?speed=20&chat=${a}` });
+    await C.until(`new URLSearchParams(location.search).get("chat") === ${JSON.stringify(a)} && !!document.querySelector("#first-box, #editor textarea, #editor .mb-block")`);
+    // (full from here: what the page put away as it opened made room. And typed once: the box may be replaced this moment)
+    const typed = `[...document.querySelectorAll("textarea")].some((x) => x.value.includes("zzz"))`; await fill(C, 5);
+    for (let i = 0; i < 10 && !(await C.ev(typed)); i++) {
+      await C.ev(`(document.querySelector("#first-box") ?? document.querySelector("#editor textarea"))?.focus()`);
+      await C.send("Input.insertText", { text: "z".repeat(10024) }); await sleep(50);
+    }
+    const D = `document.querySelector("dialog.host-gone-dlg[open]")`, there = await C.seen(`${D}?.querySelector("textarea").value.length >= 10024`, 15000);
+    await sleep(800); C.asked.length = 0; await C.reload();
+    ok("HN-address-full", there && C.asked.includes("beforeunload"), "a text for a chat that isn't here, shown to be copied and stored nowhere: asked before the page goes", { there, asked: C.asked });
+    await A.ev(`(localStorage.removeItem("x-fill"), true)`);
+  });
+
   await part("HN-full", async () => {
     const A = await tab();
-    const fill = (T, room) => T.ev(`(() => { localStorage.removeItem("x-fill"); let lo = 0, hi = 11e6; while (hi - lo > 1) { const m = (lo + hi) >> 1; try { localStorage.setItem("x-fill", "x".repeat(m)); lo = m; } catch { hi = m; } } localStorage.setItem("x-fill", "x".repeat(lo - ${room})); return lo; })()`);
     const said = () => A.ev(`(() => { const n = document.querySelector("#draft-unkept"); return n && !n.hidden ? n.textContent : ""; })()`);
     // (the page gives up what it keeps for speed when there's no room: gone first)
     await A.ev(`(localStorage.removeItem("sb-first-paint-v1"), true)`); await fill(A, 5);
