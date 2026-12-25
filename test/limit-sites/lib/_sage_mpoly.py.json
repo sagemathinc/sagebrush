@@ -54,6 +54,11 @@
   "owner": "multivariate polynomials",
   "reason": "a doctest's expected output: Sage's own TypeError"
  },
+ "lib/_sage_mpoly.py :: MPolynomial.__rdivmod__ :: TypeError: unsupported operand parent(s) for divmod: 'Ring of integers modulo 6' and 'Multivariate Polynomial Ring in x, y over Finite Field in g of size 3^2' #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "a doctest's expected output: Sage's own TypeError"
+ },
  "lib/_sage_mpoly.py :: MPolynomial._generic_content :: raise NotImplementedError(\"the content over %s is not available in sagebrush yet\" % (B,)) #0": {
   "class": "coverage",
   "owner": "multivariate polynomials"

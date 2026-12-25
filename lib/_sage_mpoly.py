@@ -2703,6 +2703,10 @@ class MPolynomial:
             ((0, 3), (1/4, 0))
             sage: divmod(GF(5)(1), GF(5)['x,y'].gen()), divmod(RR(1), x)
             ((1/x, 0), (1.00000000000000/x, 0.000000000000000))
+            sage: divmod(Zmod(6)(2), GF(9, 'g')['x,y'].gen())
+            Traceback (most recent call last):
+            ...
+            TypeError: unsupported operand parent(s) for divmod: 'Ring of integers modulo 6' and 'Multivariate Polynomial Ring in x, y over Finite Field in g of size 3^2'
             sage: divmod(1/2, x)
             Traceback (most recent call last):
             ...
@@ -2718,7 +2722,9 @@ class MPolynomial:
             return NotImplemented
         if remainder:
             return _divmod(t[1], t[0], o)
-        if quotient:
+        A = self._ring._base
+        # (with Z/n, n composite: a constant alone, and no element of another ring by a polynomial over Z/n)
+        if quotient and (P.is_field() or self.is_constant()) and (P == A or _ring_kind(A) != "mod" or A.is_field()):
             return t[1] / t[0], P(0)
         raise _no_divmod(o, self)
 

@@ -39,6 +39,8 @@ class NumberField_relative(QuotientRing_, _ParentMethods):
             if x.parent() is self:
                 return x
             if x.parent() != self:
+                if _rational_above(x, self):
+                    return self(x._rational_())
                 raise TypeError("no natural map between relative fields")
         if getattr(x, "_is_ffmatrix", False) or type(x).__name__ in ("Polynomial_ff", "Series"):
             raise TypeError("not a scalar in this number field")

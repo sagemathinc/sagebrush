@@ -2489,7 +2489,7 @@ class NumberFieldElement(_RationalValue):
         if K._emb is not None:
             import _sage_qqbar as q
             z = q._embed_nf(K._to_user(self._c), K._chosen_root())
-            if K._real_embedding() and self.parent() is K:
+            if K._real_embedding():
                 return -self if z < 0 else self
             return abs(z.n(53))
         return abs(K.embeddings(_sa().CC)[0](self))

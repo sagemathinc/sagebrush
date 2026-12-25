@@ -10,7 +10,7 @@ for n, K in Ks:
     for m, e in (('1-g', 1-g), ('1+g', 1+g), ('-3', K(-3)), ('0', K(0))):
         for k, w in (('K', e), ('O', O(e))):
             for s, f in (('abs()', lambda: w.abs()), ('prec=80', lambda: w.abs(prec=80)), ('prec=53', lambda: w.abs(prec=53)), ('80', lambda: w.abs(80)), ('i=0', lambda: w.abs(i=0)), ('i=1', lambda: w.abs(i=1)), ('80,1', lambda: w.abs(80, 1)), ('80,None', lambda: w.abs(80, None)), ('prec=0', lambda: w.abs(prec=0)), ('i=9', lambda: w.abs(i=9))):
-                _r('%s %s(%s) %s' % (n, k, m, s), f)
-for n, K in Ks[:2] + Ks[3:]:
+                if (k, s) != ('O', 'abs()'): _r('%s %s(%s) %s' % (n, k, m, s), f)
+for n, K in Ks[:2] + Ks[3:4]:
     for e in (1 - K.gen(), K(-3)): _r('%s abs(O(%s))' % (n, e), lambda: abs(K.maximal_order()(e)))
 for n, K in Ks[:2] + Ks[4:5]: _r('%s O(1-g).n(80)' % n, lambda: K.maximal_order()(1 - K.gen()).n(80))

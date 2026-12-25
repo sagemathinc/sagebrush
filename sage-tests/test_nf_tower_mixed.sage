@@ -14,7 +14,7 @@ def both(u, v, U, V, T):
             _r('%s %s %s' % (p, n, w), lambda: f(P, W))
             if T is L: _r('  in the upper field, and equal to the lifted one', lambda: (n[-1] == '=' or f(P, W).parent() is T, f(P, W) == f(T(P), T(W))))
 both('a', 'bb', a, bb, L); both('a', 'cc', a, cc, L); both('a+1', 'bb+cc', a+1, bb+cc, L); both('L(bb)', 'bb', L(bb), bb, L)
-both('r', 'q', r, q, R); both('r', 'k', r, k, R); both('s', 'q', s, q, S); both('s+r', 'q+k', s+r, q+k, S); 
+both('r', 'q', r, q, R); both('r', 'k', r, k, R); both('s', 'q', s, q, S); both('s+r', 'q+k', s+r, q+k, S)
 _r('divmod(a, bb)', lambda: divmod(a, bb))
 _r('a / B(0)', lambda: a / B(0))
 _r('sum([a, bb, cc])', lambda: sum([a, bb, cc])); _r('prod([a, bb, cc])', lambda: prod([a, bb, cc]))
@@ -31,6 +31,7 @@ def members(els, fields):
             except NotImplementedError: v = False  # (Sage, for an irrational element two levels up)
             print(n, 'in', m, ' => ', v)
 members(els, [('L', L), ('B', B), ('C', C), ('QQ', QQ), ('ZZ', ZZ)])
+_r('B(L(2)), B(L(1/2)), C(L(2))', lambda: (B(L(2)), B(L(1/2)), C(L(2)), B(L(2)).parent() is B, C(L(2)).parent() is C)); _r('R(S(3))', lambda: (R(S(3)), Q(S(3)), K(S(3)))); _r('B(a)', lambda: B(a))
 members([('B(cc)', B(cc))], [('L', L), ('B', B), ('QQ', QQ)])
 P.<u,v> = NumberField([x^2-2, x^2-3]); D = P.base_field()
 members([('P(2)', P(2)), ('u', u), ('D.gen()', D.gen()), ('u*v', u*v)], [('P', P), ('D', D), ('QQ', QQ)])
