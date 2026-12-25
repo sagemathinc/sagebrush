@@ -189,6 +189,11 @@
   "owner": "Magma compatibility",
   "reason": "the word Maximal (a maximal order's description and its printing), not a limit: nothing is refused"
  },
+ "lib/_magma.py :: Max :: _require_order(args, \"Max\") #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "the name of the Magma intrinsic Max or Maximum: it is no cap"
+ },
  "lib/_magma.py :: Max :: _no_matrices(\"Max\", args) #0": {
   "class": "none",
   "owner": "Magma compatibility",
@@ -198,6 +203,11 @@
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "MaximalOrder is an intrinsic's name, not a cap: call-position lists, its argument dispatch and docstring"
+ },
+ "lib/_magma.py :: Maximum :: _require_order((s,) + rest, \"Maximum\") #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "the name of the Magma intrinsic Max or Maximum: it is no cap"
  },
  "lib/_magma.py :: NthPrime :: if n > _NTHPRIME_MAX: #0": {
   "class": "none",
