@@ -453,6 +453,7 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   script = () => ({ text: "second answer" });
   H.chats.send(id, { id: "i2", text: "again" });
   ok(await until(() => finished(L).length === 2) && finished(L)[1].outcome === "completed" && events(L).some((e) => e.type === "text_delta" && e.text === "second answer") && !events(L).some((e) => e.type === "text_delta" && e.text === "late"), "the next turn runs, and the interrupted turn's late reply is never delivered");
+  ok(finished(L)[0].ended?.by === "person" && /\[From this host, not the person's words: the person stopped your last turn\./.test(lastUser(seen.at(-1).body)), "…and is told, first, that the person stopped the one before", lastUser(seen.at(-1).body));
 }
 {
   // (the same call again and again: the run ends, saying why)

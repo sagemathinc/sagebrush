@@ -85,6 +85,16 @@ it included. `stopAll` (the host stopping) ends every process at once, a dropped
 starting or waiting ends "interrupted"; nothing is delivered after. A process that ends under a turn always ends that
 turn too.
 
+**Who ended it:** a turn that was cut off says who by, in its last event (`ended`: `src/chats/endings.ts`): the person,
+the host (it stopped, or restarted for an upgrade), or the agent's own program (ended by a signal, out of memory). An
+agent's own record can say that the person stopped it when nobody did, so its next turn begins with one line from the
+host that says who it was, once; never before a command. A turn with no end in the log is one the host was killed in:
+nobody stopped it. Another agent's message, a watch and a schedule never end a running turn: they wait for its end.
+
+**Isolation:** agents run as the person's own user, so any of them can end every other agent's program, and the host
+itself (one careless `pkill` is enough). Only an isolation profile (agents as separate users, in containers, or in
+microVMs) prevents that.
+
 **The host's own callbacks** (keeping a transcript or rollout, the subscription pool) never hold up a turn: a failure
 to keep something is said in the turn (`turn_error` with code `persist`), and the turn still settles. A Codex
 rollout is always kept from the turn's own process and account. The same holds for recording that a session started,

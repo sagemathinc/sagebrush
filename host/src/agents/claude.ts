@@ -18,7 +18,7 @@ import { claudeModel } from "./claude-models.ts";
 import { heldFolder } from "./folder.ts";
 import { claudeModeArgs } from "./modes.ts";
 import { BUSY_FOR_MS, busyWait, GONE_MS, isBusy, noMemory, placeFor, type Place } from "../share.ts";
-import { agentEnv, copyRecord, steerReads, tailOf, toolBody, type Account, type Emit, type Turn } from "./turn.ts";
+import { agentEnv, copyRecord, endOf, steerReads, tailOf, toolBody, type Account, type Emit, type Ended, type Turn } from "./turn.ts";
 import { callRow, HIDDEN_TOOLS, toolOutcome, toolWords, wasKilled } from "./tools.ts";
 
 const LANGS: Record<string, string> = { py: "python", sage: "python", m: "matlab", mag: "magma", js: "javascript", ts: "typescript", tex: "latex", json: "json", sh: "bash", r: "r", rs: "rust", c: "c", cpp: "cpp", go: "go", html: "html", css: "css", toml: "toml", yaml: "yaml", yml: "yaml" };
@@ -94,7 +94,7 @@ export function privateMode(mode: number, platform: string = process.platform): 
   return platform === "win32" || (mode & 0o077) === 0;
 }
 
-type TurnState = { emit: Emit; /** the folder its program works in (the host's, or the conversation's own while it's held to a mode) */ cwd: string; /** its program had no room to start: started again in a moment (false: not any more) */ again?: () => boolean; reads: ReturnType<typeof steerReads>; ended: boolean; limited: boolean; calls: Map<string, { at: number; tool: string; on: string; input: string }>; end(outcome: string, message?: string): void };
+type TurnState = { emit: Emit; /** the folder its program works in (the host's, or the conversation's own while it's held to a mode) */ cwd: string; /** its program had no room to start: started again in a moment (false: not any more) */ again?: () => boolean; reads: ReturnType<typeof steerReads>; ended: boolean; limited: boolean; calls: Map<string, { at: number; tool: string; on: string; input: string }>; end(outcome: string, message?: string, ended?: Ended): void };
 /** A callback of the host's (persistence, the pool): a throw is the host's failure, never one that stops a turn. */
 const safely = (f: () => void): string | null => { try { f(); return null; } catch (e: any) { return String(e?.message ?? e); } };
 type Proc = {
@@ -301,10 +301,10 @@ export class ClaudeDriver {
       if (me.dead || !t || t.ended) return;
       const over = await Promise.race([p.exited, Bun.sleep(2000)]) !== undefined;
       await Promise.race([errDone, Bun.sleep(500)]);
-      if (over && p.signalCode === "SIGKILL" && place.outOfMemory()) return t.end("error", noMemory("Claude Code"));
+      if (over && p.signalCode === "SIGKILL" && place.outOfMemory()) return t.end("error", noMemory("Claude Code"), { by: "program", why: "memory" });
       // (the machine had no room for its processes as it started, or for its file, being written: it has some later)
       if (!me.said && (isBusy(errTail) || place.noRoom()) && t.again?.()) return;
-      t.end("error", tailOf(errTail, "Claude Code stopped."));
+      t.end("error", tailOf(errTail, "Claude Code stopped."), endOf(p));
     })().catch(() => {});
     return me;
   }
@@ -476,13 +476,13 @@ export class ClaudeDriver {
     const before = this.last.get(chat);
     const t: TurnState = {
       emit, cwd: this.o.cwd, reads: steerReads(), ended: false, limited: false, calls: new Map(),
-      end(outcome, message) {
+      end(outcome, message, ended) {
         if (t.ended) return;
         t.ended = true;
         self.waiting.delete(t);
         if (began || !before) freeSlot(); else void before.then(freeSlot, freeSlot);
         if (outcome === "error") emit({ type: "turn_error", code: "claude", message: String(message ?? "Claude Code's turn failed.").slice(0, 2000) });
-        emit({ type: "turn_finished", outcome });
+        emit({ type: "turn_finished", outcome, ...(ended ? { ended } : {}) });
         finish(outcome);
       },
     };

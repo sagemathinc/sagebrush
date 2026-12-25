@@ -40,7 +40,8 @@ conversations open as usual.
   of a steer, `read`, once its agent is known to have it; and of an answer (or a message that carried a dismissal's
   note) whose turn a restart ended before its agent had it, `unread`: its question is open again.
 - `turn.event`: a turn's event, as the drivers emit it, with its `turn_id` and the `agent` that ran it (`claude` or
-  `codex`), so a turn read back after the conversation switched agents keeps its own.
+  `codex`), so a turn read back after the conversation switched agents keeps its own. The last event of a turn that was
+  cut off says who by: `ended`, `{by: "person" | "host" | "program", why}` ([agents.md](agents.md)).
 
 Every event carries its conversation's id.
 
