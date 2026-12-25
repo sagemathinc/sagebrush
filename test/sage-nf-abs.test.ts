@@ -1,0 +1,38 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+
+// The deviations "The last digit" of sage-tests/test_nf_order_abs.deviations.md: the absolute value is rounded once.
+const sage = (src: string) => execFileSync(process.execPath,
+  [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
+
+test("number fields: abs(prec) is the exact absolute value rounded to nearest", () => {
+  // |v|^2 is rational here: v = m 2^e is nearest when (m - 1/2)^2 4^e <= |v|^2 <= (m + 1/2)^2 4^e
+  assert.equal(sage(`
+def nearest(v, s):
+    _, m, e = v.sign_mantissa_exponent(); u = QQ(2)^e
+    # (below a power of 2 the numbers are twice as dense)
+    low = 1/4 if m == 2^(v.prec() - 1) else 1/2
+    return ((m - low)*u)^2 <= s <= ((m + 1/2)*u)^2
+bad = n = 0
+for d in (2, 7, 10007, -5, -7, -1):
+    K = QuadraticField(d); r = K.gen()
+    for c in (1, -3, 1/3, 5/107, 12345678901234567/3):
+        for p in (1, 2, 5, 20, 53, 64, 100, 200):
+            for i in (None, 0, 1):
+                n += 1; bad += not nearest((c*r).abs(prec=p, i=i), c^2*abs(d))
+                if d < 0: bad += not nearest((c*r + 3).abs(prec=p, i=i), c^2*abs(d) + 9)
+print(n, bad)
+K = CyclotomicField(4); print(((1 + K.gen())^-5).abs(), (3*K.gen() + 4).abs(prec=1), K(2^53 + 1).abs())
+`), "720 0\n0.176776695296637 4.0 9.00719925474099e15\n");
+});
+
+test("number fields: abs of numbers with a rational norm that Python holds as an int; precisions that are no numbers", () => {
+  assert.equal(sage(`
+x = polygen(QQ, 'x'); K.<j> = NumberField(x^2 + 7); print(abs(j), abs(2*j), abs(K(3)))
+r = QuadraticField(2).gen()
+for p in (bytearray(b'53'), b'53', '53'):
+    try: print(r.abs(prec=p))
+    except TypeError: print('TypeError')
+`), "sqrt7 2*sqrt7 3\nTypeError\n1.41421356237310\n1.41421356237310\n");
+});

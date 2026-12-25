@@ -2641,7 +2641,7 @@ class NumberFieldElement(_RationalValue):
                 return _sa().QQ(self.norm()).sqrt()
             # Both embeddings give the same value, so none has to be chosen:
             # a root outside Q(sqrt(d)) is the exact positive radical.
-            N = self.norm()
+            N = _sa().QQ(self.norm())
             F = QuadraticField(d, "sqrt%s" % d, embedding=embedded or not (N.is_square() or (N * d).is_square()))
             return F(N).sqrt()
         if K._n == 2 or K._real_embedding():

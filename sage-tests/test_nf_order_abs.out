@@ -1,7 +1,7 @@
 (r, True, True)
 (r - 1, True)
 (0, 3, True)
-(1.41421356237309, 1.41421356237310, Real Field with 80 bits of precision)
+(1.4142135623730950488016887242, 1.41421356237310, Real Field with 80 bits of precision)
 (0.41421356237309504880169, 2.41421356237309, 0.41421356237309504880169)
 ValueError
 IndexError
@@ -27,3 +27,66 @@ Rational Field
 1.1755705045849462583374
 7.42628069600460
 2.37219459463658
+cyclotomic 3 [1, 1] 1.0000000000000000000000000000 [True, True, True] True [True, True]
+cyclotomic 3 [1, -1] 1.7320508075688772935274463415 [True, True, True] True [True, True]
+cyclotomic 3 [2/7, 0] 0.28571428571428571428571428571 [True, True, True] True [True, True]
+cyclotomic 4 [1, 1] 1.4142135623730950488016887242 [True, True, True] True [True, True]
+cyclotomic 4 [1, -1] 1.4142135623730950488016887242 [True, True, True] True [True, True]
+cyclotomic 4 [2/7, 0] 0.28571428571428571428571428571 [True, True, True] True [True, True]
+cyclotomic 5 [1, 1, 0, 0] 1.6180339887498948482045868344 [True, True, True] True [True, True]
+cyclotomic 5 [1, -1, 0, 0] 1.1755705045849462583374119093 [True, True, True] True [True, True]
+cyclotomic 5 [2/7, 0, 3, 3] 4.5683876805353988303280462174 [True, True, True] True [True, True]
+cyclotomic 7 [1, 1, 0, 0, 0, 0] 1.8019377358048382524722046390 [True, True, True] True [True, True]
+cyclotomic 7 [1, -1, 0, 0, 0, 0] 0.86776747823511624095153666570 [True, True, True] True [True, True]
+cyclotomic 7 [2/7, 0, 3, 3, 3, 3] 6.4552245254381154688643150183 [True, True, True] True [True, True]
+cyclotomic 8 [1, 1, 0, 0] 1.8477590650225735122563663788 [True, True, True] True [True, True]
+cyclotomic 8 [1, -1, 0, 0] 0.76536686473017954345691996806 [True, True, True] True [True, True]
+cyclotomic 8 [2/7, 0, 3, 3] 5.4403466489697535660688858054 [True, True, True] True [True, True]
+cyclotomic 12 [1, 1, 0, 0] 1.9318516525781365734994863995 [True, True, True] True [True, True]
+cyclotomic 12 [1, -1, 0, 0] 0.51763809020504152469779767525 [True, True, True] True [True, True]
+cyclotomic 12 [2/7, 0, 3, 3] 5.8759878129829351505668096498 [True, True, True] True [True, True]
+cyclotomic 13 [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] 1.9418836348521040543139645526 [True, True, True] True [True, True]
+cyclotomic 13 [1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] 0.47863132857511553429750745252 [True, True, True] True [True, True]
+cyclotomic 13 [2/7, 0, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3] 8.0270218682049736611165388464 [True, True, True] True [True, True]
+cyclotomic 21 [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] 1.9776616524502570901394857659 [True, True, True] True [True, True]
+cyclotomic 21 [1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] 0.29808453235234889385870943055 [True, True, True] True [True, True]
+cyclotomic 21 [2/7, 0, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3] 19.969623038535093785393304549 [True, True, True] True [True, True]
+quadratic -5 [1, 1] 2.4494897427831780981972840747 [True, True, True] True [True, True]
+quadratic -5 [-7, 1] 7.3484692283495342945918522241 [True, True, True] True [True, True]
+quadratic -5 [1/107, 0] 0.0093457943925233644859813084112 [True, True, True] True [True, True]
+quadratic -5 [1/3, 0] 0.33333333333333333333333333333 [True, True, True] True [True, True]
+quadratic -5 [0, 1] 2.2360679774997896964091736687 [True, True, True] True [True, True]
+quadratic -5 [0, 3] 6.7082039324993690892275210062 [True, True, True] True [True, True]
+quadratic -7 [1, 1] 2.8284271247461900976033774484 [True, True, True] True [True, True]
+quadratic -7 [-7, 1] 7.4833147735478827711674974646 [True, True, True] True [True, True]
+quadratic -7 [1/107, 0] 0.0093457943925233644859813084112 [True, True, True] True [True, True]
+quadratic -7 [1/3, 0] 0.33333333333333333333333333333 [True, True, True] True [True, True]
+quadratic -7 [0, 1] 2.6457513110645905905016157536 [True, True, True] True [True, True]
+quadratic -7 [0, 3] 7.9372539331937717715048472609 [True, True, True] True [True, True]
+quadratic 2 [1, 1] 2.4142135623730950488016887242 [True, True, True] True [True, True]
+quadratic 2 [-7, 1] 5.5857864376269049511983112758 [True, True, True] True [True, True]
+quadratic 2 [1/107, 0] 0.0093457943925233644859813084112 [True, True, True] True [True, True]
+quadratic 2 [1/3, 0] 0.33333333333333333333333333333 [True, True, True] True [True, True]
+quadratic 2 [0, 1] 1.4142135623730950488016887242 [True, True, True] True [True, True]
+quadratic 2 [0, 3] 4.2426406871192851464050661726 [True, True, True] True [True, True]
+quadratic 7 [1, 1] 3.6457513110645905905016157536 [True, True, True] True [True, True]
+quadratic 7 [-7, 1] 4.3542486889354094094983842464 [True, True, True] True [True, True]
+quadratic 7 [1/107, 0] 0.0093457943925233644859813084112 [True, True, True] True [True, True]
+quadratic 7 [1/3, 0] 0.33333333333333333333333333333 [True, True, True] True [True, True]
+quadratic 7 [0, 1] 2.6457513110645905905016157536 [True, True, True] True [True, True]
+quadratic 7 [0, 3] 7.9372539331937717715048472609 [True, True, True] True [True, True]
+(x^3 - 2, 1.26000000000000) [-7, 1, 0] 5.7400789501051268352327893927 [True, True, True] True [True, True]
+(x^3 - 2, 1.26000000000000) [3, 1/3, 1/3] 3.9491073672876908798396387489 [True, True, True] True [True, True]
+(x^3 - 2, 1.26000000000000) [-4, 3, 0] 0.22023685031538050569836817817 [True, True, True] True [True, True]
+(x^3 - 2, -1.00000000000000 + 1.00000000000000*I) [-7, 1, 0] 7.7075838238213349727489294379 [True, True, True] True [True, True]
+(x^3 - 2, -1.00000000000000 + 1.00000000000000*I) [3, 1/3, 1/3] 2.5272150731803639766463354335 [True, True, True] True [True, True]
+(x^3 - 2, -1.00000000000000 + 1.00000000000000*I) [-4, 3, 0] 6.7383723603294789462973015092 [True, True, True] True [True, True]
+(x^4 - 2, 1.19000000000000) [-7, 1, 0, 0] 5.8107928849972789332825000294 [True, True, True] True [True, True]
+(x^4 - 2, 1.19000000000000) [3, 1/3, 1/3, 1/3] 4.4284045026277484005271465491 [True, True, True] True [True, True]
+(x^4 - 2, 1.19000000000000) [-4, 3, 0, 0] 0.43237865499183679984750008832 [True, True, True] True [True, True]
+(x^3 - 3*x + 1, 1.53000000000000) [-7, 1, 0] 5.4679111137620439295952146989 [True, True, True] True [True, True]
+(x^3 - 3*x + 1, 1.53000000000000) [3, 1/3, 1/3] 4.2931284138572722560360728516 [True, True, True] True [True, True]
+(x^3 - 3*x + 1, 1.53000000000000) [-4, 3, 0] 0.59626665871386821121435590333 [True, True, True] True [True, True]
+4.0
+True 2.4
+TypeError

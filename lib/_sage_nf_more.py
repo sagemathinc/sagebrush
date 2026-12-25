@@ -905,20 +905,30 @@ class ElementMethods:
 
         EXAMPLES::
 
-            sage: K.<r> = QuadraticField(2); (1 - r).abs(), r.abs(prec=53)
-            (r - 1, 1.41421356237309)
+            sage: K.<r> = QuadraticField(2); (1 - r).abs(), r.abs(prec=100)
+            (r - 1, 1.4142135623730950488016887242)
             sage: (1 - r).abs(i=0), (1 - r).abs(80, 1)
             (2.41421356237309, 0.41421356237309504880169)
+
+        The number is rounded once, so the last digit can differ from Sage's (1.41421356237309, 1.0)::
+
+            sage: r.abs(prec=53), CyclotomicField(5)([1, 1]).abs(prec=1)  # sagebrush only
+            (1.41421356237310, 2.0)
         """
         K = self._K
         if i is None and prec is None and K._real_embedding():
             return abs(self)
-        p = _sa().RealField(53 if prec is None else prec).precision()
+        if isinstance(prec, bytearray):
+            raise TypeError("an integer is required")
+        R = _sa().RealField(53 if prec is None else prec)
+        q = R.precision() + 64
+        # (rounded once, from 64 more bits: within 1/2 + 2^-50 units of the last place)
         if i is None and _nf_embedded(K):
             from _sage_nf_embed import _interval_approx
-            return abs(_interval_approx(_algebraic(K(self)), p))
-        images = K.embeddings(_sa().ComplexField(p))
-        return abs(images[0 if i is None else i](self))
+            v = _interval_approx(_algebraic(K(self)), q)
+        else:
+            v = K.embeddings(_sa().ComplexField(q))[0 if i is None else i](self)
+        return R(abs(v))
 
     def _symbolic_(self):
         """The element in SR, by the field's embedding (Sage has none without one).
