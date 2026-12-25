@@ -109,6 +109,7 @@ writeFileSync(join(dir, "entry.ts"), [
   `export { MyFiles, MY_FILES, NeedsKeys, lineOf } from ${J(join(here, "my-files.ts"))};`,
   `export { readMyFiles, MY_FILES_REASON } from ${J(join(here, "my-files-bind.ts"))};`,
   `export { DriveKeys } from ${J(join(here, "my-files-keys.ts"))};`,
+  `export * as others from ${J(join(here, "e2e", "others-stay.ts"))};`,
   `export { SyncOwner } from ${J(join(here, "sync-owner.ts"))};`,
   `export { signOutGuard } from ${J(join(here, "account.ts"))};`,
   `export { VolumeSync } from ${J(join(here, "cloud-volume.ts"))};`,
@@ -911,12 +912,20 @@ try {
       const keys = new m.DriveKeys({ account: ${J(A)}, core, client: new m.CloudClient(""), chunk: async () => ({ DeviceKeys: { load }, forgetKeys: async (...a) => { calls.push(a.slice(1)); } }) });
       window.ws = await m.Workspace.open({ name: "mf-38", mainName: "mf-38-main" });
       window.mf = new m.MyFiles({ ws, account: ${J(A)}, core, device: "dev-i", keys });
+      // (another tab's recovery, begun since: which browsers stay is still to be said)
+      const id = await keys.id(), told = [], stop = m.others.onOthersUnsaid(id, (x) => told.push(x));
+      await m.others.setOthersUnsaid(id, true);
       await mf.start();
-      const removed = calls.splice(0);
+      const removed = calls.splice(0), unsaid = [await m.others.othersUnsaid(id)];
       await keys.forget();
-      return { removed, asked: calls, need: view().need };
+      unsaid.push(await m.others.othersUnsaid(id));
+      await m.others.setOthersUnsaid(id, false);
+      for (let i = 0; i < 100 && told.length < 2; i++) await new Promise((r) => setTimeout(r, 50));
+      stop();
+      return { removed, asked: calls, need: view().need, unsaid, told, now: await m.others.othersUnsaid(id) };
     })()`);
-    ok(J(gone) === J({ removed: [["the-old-one"]], asked: [[]], need: "removed" }), "38: this browser was removed: the keys of that device go, never another's; at the person's word, whichever is here", gone);
+    ok(J([gone.removed, gone.asked, gone.need]) === J([[["the-old-one"]], [[]], "removed"]), "38: this browser was removed: the keys of that device go, never another's; at the person's word, whichever is here", gone);
+    ok(J([gone.unsaid, gone.told, gone.now]) === J([[true, true], [true, false], false]), "38: …and what another tab's recovery left to be said stays, both times, until it's said; whoever waits for it is told", gone);
     for (const x of [p, q]) await x.send("Page.close").catch(() => {});
   }
 } catch (e) {

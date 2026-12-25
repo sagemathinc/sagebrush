@@ -74,6 +74,11 @@ try {
   const get = (P, p) => P.ev(`${W}.read(${J(p)}).then((r) => new TextDecoder().decode(r.content), () => null)`);
   const menu = (P, label) => P.ev(`(() => { document.querySelector("#acctslot .sbacct-btn").click(); const b = [...document.querySelectorAll("#acctslot .sbacct-menu button")].find((x) => x.textContent === ${J(label)} && !x.hidden); if (!b) return false; b.click(); return true; })()`);
   const gone = (P) => P.until(`!${DLG}`, 30000);
+  /** what is kept here of recoveries whose other browsers are still to be decided about; `add`: one more, as another tab's */
+  const unsaid = (P, add = false) => P.ev(`(async () => {
+    const id = ${add} ? await new Promise((ok) => { const r = indexedDB.open("sagebrush-e2e-v1"); r.onsuccess = () => { const q = r.result.transaction("pins").objectStore("pins").getAllKeys(); q.onsuccess = () => { r.result.close(); ok(q.result[0]); }; }; }) : null;
+    return await new Promise((ok, no) => { const r = indexedDB.open("sagebrush-e2e-others-v1", 1); r.onerror = () => no(r.error); r.onupgradeneeded = () => r.result.createObjectStore("unsaid"); r.onsuccess = () => { const tx = r.result.transaction("unsaid", "readwrite"), s = tx.objectStore("unsaid"); if (id) s.put(1, id); const q = s.count(); tx.oncomplete = () => { r.result.close(); ok(q.result); }; }; });
+  })()`);
   /** everything this browser keeps, as text: its storage's values, the keys' own objects as what they are */
   const kept = (P) => P.ev(`(async () => {
     const out = [JSON.stringify({ ...localStorage }), JSON.stringify({ ...sessionStorage }), ...window.__said];
@@ -174,14 +179,18 @@ try {
   await a.until(`!/isn't finished/.test(${NOTE})`, 30000);
   ok(true, "a: Try again finishes it");
   await saved(a);
+  // (another tab of b's is in a recovery as this one finds b removed: what that one left to be said isn't this one's to end)
+  await unsaid(b, true);
   await offline(b, false);
   await title(b, "This browser was removed", 60000);
+  const still = await unsaid(b);
   const told = await text(b);
   ok((await get(b, "/first.txt")) === null && (await get(b, "/second.txt")) === null && (await get(b, "/only-here.txt")) === "never got to Cloud", "b: told it was removed: its copies of what is in Cloud are gone, what never got there is kept", { told, files: [await get(b, "/first.txt"), await get(b, "/second.txt"), await get(b, "/only-here.txt")] });
   ok(/2 files that are in Cloud were deleted here/.test(told) && /1 file that may be only here is kept/.test(told), "b: and how many", told);
   await a.until(`Promise.all(["/first.txt", "/second.txt"].map((p) => ${W}.stat(p))).then((x) => x.every(Boolean))`);
   await press(b, "Approve it again");
   await approveFrom(a, b);
+  ok(still === 1 && (await unsaid(b)) === 0, "b: a recovery begun in another tab still asks which browsers stay after this one was found removed, and no more once it's approved", { still, now: await unsaid(b) });
   await b.until(`${W}.stat("/second.txt").then((e) => !!e)`, 30000);
   await a.until(`${W}.stat("/only-here.txt").then((e) => !!e)`, 30000);
   ok((await get(b, "/first.txt")) === "from the first browser" && (await get(a, "/only-here.txt")) === "never got to Cloud" && (await get(a, "/first.txt")) !== null, "b: approved again, all is back, and what was only there has gone up; nothing was removed on a");
@@ -236,9 +245,13 @@ try {
   await has(c, "Open Sagebrush in a browser you already use");
   await press(c, "Use my recovery code");
   await title(c, "Use my recovery code");
+  // (a browser whose localStorage is full, until it is said)
+  const room = await c.ev(`(() => { let n = 0; for (let k = 1 << 22; k >= 1; k >>= 1) for (;;) { try { localStorage.setItem("full-" + n, "x".repeat(k)); n++; } catch { break; } } try { localStorage.setItem("sagebrush-more", "1"); return true; } catch { return false; } })()`);
+  ok(!room, "(c's localStorage is full)");
   await type(c, "not a code");
   await press(c, "Go on");
   await has(c, "doesn't open your files");
+  ok((await unsaid(c)) === 1, "c: a wrong code doesn't end what another tab's recovery left to be said");
   await type(c, code);
   await press(c, "Go on");
   await title(c, "Your recovery sheet", 40000);
@@ -303,8 +316,9 @@ try {
   await has(c, "Remove the ones you lost", 40000);
   await load(c, 2);
   await has(c, "Remove the ones you lost", 40000);
-  const back = [await waits(c), await c.ev(`Object.keys(localStorage).filter((k) => k.startsWith("sagebrush-e2e-others:")).length`)];
-  ok(back[0].cloud && back[0].first === null && /not syncing yet/.test(back[0].place?.text) && back[1] === 1, "c: the page reloaded before it was said: asked again, nothing opened or sent", back);
+  const back = [await waits(c), await unsaid(c)];
+  ok(back[0].cloud && back[0].first === null && /not syncing yet/.test(back[0].place?.text) && back[1] === 1, "c: the page reloaded before it was said, its localStorage full: asked again, nothing opened or sent", back);
+  await c.ev(`(Object.keys(localStorage).filter((k) => k.startsWith("full-")).forEach((k) => localStorage.removeItem(k)), true)`);
   await c.ev(`(${DLG}.querySelectorAll("input[type=checkbox]").forEach((x) => { x.checked = true; }), true)`);
   await press(c, "Remove the ticked ones");
   await saved(c, 60000);
@@ -313,7 +327,7 @@ try {
   await c1.send("Page.bringToFront");
   await saved(c1, 60000);
   await c.send("Page.bringToFront");
-  ok((await c.ev(`Object.keys(localStorage).filter((k) => k.startsWith("sagebrush-e2e-others:")).length`)) === 0, "c: …said: it's kept no longer");
+  ok((await unsaid(c)) === 0, "c: …said: it's kept no longer");
   await c1.send("Page.close");
   await title(a, "This browser was removed", 60000);
   ok((await get(a, "/first.txt")) === null, "a: removed with the rest, its copies gone");

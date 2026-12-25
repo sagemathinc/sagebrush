@@ -62,7 +62,7 @@ export class DriveKeys implements MyFilesKeys {
   /** Whether which of the account's other browsers stay is still to be said here, since a recovery. */
   async undecided(): Promise<boolean> { return othersUnsaid(await this.id()); }
   /** …it is from now on (before a recovery code is used), or isn't any more. */
-  async undecide(on: boolean): Promise<void> { setOthersUnsaid(await this.id(), on); }
+  async undecide(on: boolean): Promise<void> { await setOthersUnsaid(await this.id(), on); }
   /** `d`'s recovery code was saved, or a new one is: read again if another look has given this browser's device since, which
    *  may still say that it wasn't. */
   async codeSaved(d: Device): Promise<void> {
@@ -100,7 +100,7 @@ export class DriveKeys implements MyFilesKeys {
       else throw e;
     }
     // (looked for once the keys are there: the mark is older than they are)
-    const all = (x: Need | null): Need | null => x ?? (this.device_ && othersUnsaid(id) ? "others" : null);
+    const unsaid = await othersUnsaid(id), all = (x: Need | null): Need | null => x ?? (this.device_ && unsaid ? "others" : null);
     if (n <= this.answered) return all(this.said);
     const was = this.device_;
     this.answered = n;
@@ -168,11 +168,11 @@ export class DriveKeys implements MyFilesKeys {
     this.made = null;
     this.tell();
   }
-  /** `removed`: only those of the device found removed; another tab may have had this browser approved again since. */
+  /** `removed`: only those of the device found removed; another tab may have had this browser approved again since. (What a
+   *  recovery left to be said stays: e2e/others-stay.ts.) */
   async forget(removed = false): Promise<void> {
     const m = await this.chunk();
     this.close();
-    await this.undecide(false);
     if (!removed) await m.forgetKeys(await this.id());
     else if (this.gone) await m.forgetKeys(await this.id(), this.gone);
   }

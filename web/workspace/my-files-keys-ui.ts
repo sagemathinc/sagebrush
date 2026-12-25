@@ -347,14 +347,13 @@ export class KeysUI {
       input.setAttribute("aria-label", "Recovery code");
       if ((await b.ask([p("For when you can't use any of your browsers. You get a new code: this one stops working."), input, ...(bad ? [p("That code doesn't open your files.", "mfk-bad")] : [])],
         [{ label: "Cancel" }, { label: "Go on", primary: true }], { focus: input, enter: "Go on" })) === "Cancel") return;
-      const typed = input.value, before = await this.keys.undecided();
+      const typed = input.value;
       // (from before the keys are here: nothing is opened or sent until it's said who else may open it)
       await this.keys.undecide(true);
       try { made = await b.signedIn("Opening your files…", () => m.DeviceKeys.recover(typed, browserName(), id, (r) => m.openAll(r))); } catch (e) {
         // (another tab got there: this browser is one of the account's)
         if (codeOf(e) === "exists") return await this.open(b);
         if (codeOf(e) !== "recovery_failed") throw e;
-        if (!before) await this.keys.undecide(false);
       }
     }
     const { keys, recoveryCode, confirm } = made;
