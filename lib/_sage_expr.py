@@ -10672,14 +10672,14 @@ def _held_sample(f, names, fast, notes):
     def doubtful(c, r, w):
         """Whether the bound doesn't confirm the value w."""
         if c != c or not _m.isfinite(w):
-            return False
+            return c != c and not w and r == 0  # (0/0 of two parts that are too small)
         return r > (_m.log2(abs(w)) if w else -1000) - 20 or abs(c - w) > 2.0 ** r + 1e-9 * abs(w)
 
     def counted(c, r, most):
         """Count the values c whose bound 2^r matters: a quadrature that goes for ever finer digits must end."""
         if r > (_m.log2(abs(c)) if c else -_INF) - 30:
-            notes["skipped"] = notes.get("skipped", 0) + 1
-            if notes["skipped"] > most:
+            notes["blurred"] = notes.get("blurred", 0) + 1
+            if notes["blurred"] > most:
                 raise ValueError("numerical integration did not converge")  # (_held_quadrature tries exact samples)
 
     def skipped(t, c, r, v):

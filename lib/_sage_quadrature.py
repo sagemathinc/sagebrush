@@ -1171,12 +1171,13 @@ class _Ball:
     """A real number c + d + t up to 2^r, for three doubles, each below the digits of the one before. r counts what a sum
     was too coarse to keep: (3 + s) - 3 is known within 2^r for the tiny s. Rounding isn't counted there. It is the same
     in equal operations, so that exp(1/3 + s) - exp(1/3) is s*exp(1/3), and is measured by _ball_value. c is infinite for
-    a value that is certainly past 2^r, r >= 1000, and at most 2^most, and NaN when nothing is known."""
+    a value that is certainly past 2^r, r >= 1000, and at most 2^most, and NaN when nothing is known. Such a value may
+    still have ref = (sign, a, n, e, z), for sign*a^n up to 2^e of it, plus z: (7 + s)^400 - 7^400 is tiny for a tiny s."""
 
-    __slots__ = ("c", "d", "t", "r", "most")
+    __slots__ = ("c", "d", "t", "r", "most", "ref")
 
-    def __init__(self, c, r=-math.inf, d=0.0, t=0.0, most=math.inf):
-        self.most = most
+    def __init__(self, c, r=-math.inf, d=0.0, t=0.0, most=math.inf, ref=None):
+        self.most, self.ref = most, ref
         if r < 1020 and math.isfinite(c) and math.isfinite(d) and math.isfinite(t):
             self.c, self.d, self.t, self.r = c, d, t, r
             return
@@ -1213,7 +1214,7 @@ class _Ball:
         return self if not self.d else _Ball(self.c, _log_sum(self.r, _log2(self.d) + 1e-9))
 
     def __neg__(self):
-        return _Ball(-self.c, self.r, -self.d, -self.t, self.most)
+        return _Ball(-self.c, self.r, -self.d, -self.t, self.most, self.ref and (-self.ref[0], *self.ref[1:4], -self.ref[4]))
 
     def __abs__(self):
         return -self if self.c < 0 else self
@@ -1222,11 +1223,17 @@ class _Ball:
         a, b = self, _ball(o)
         c = a.c + b.c
         if not math.isfinite(c):
+            if a.ref and b.ref and a.ref[0] == -b.ref[0] and a.ref[1:3] == b.ref[1:3]:
+                off = max(a.most, b.most) + max(a.ref[3], b.ref[3]) + 1
+                if off < 900:
+                    return _Ball(0.0, off) + a.ref[4] + b.ref[4]
             # (below 2^1024 what is finite may still take away most of it)
             low = max((s.r for s in (a, b) if math.isinf(s.c)), default=1000.0)
             finite = [s for s in (a, b) if math.isfinite(s.c)]
+            ref = (a.ref or b.ref) if len(finite) == 1 else None
             return _Ball(c if len(finite) != 1 or _log2(finite[0].c) < low - 1 else math.nan, low - 1,
-                         most=1 + max(s.most if math.isinf(s.c) else max(_log2(s.c), s.r) + 1 for s in (a, b)))
+                         most=1 + max(s.most if math.isinf(s.c) else max(_log2(s.c), s.r) + 1 for s in (a, b)),
+                         ref=ref and (*ref[:4], ref[4] + finite[0]))
         c, low = _two_sum(a.c, b.c)
         return _Ball.of(c, (low, a.d, b.d, a.t, b.t), _log_sum(a.r, b.r))
 
@@ -1234,9 +1241,11 @@ class _Ball:
         a, b = self, _ball(o)
         if math.isinf(a.c) or math.isinf(b.c):
             a, b = (a, b) if math.isinf(a.c) else (b, a)
+            if abs(b.c) == 1 and b.r == -math.inf and not b.d:
+                return a if b.c > 0 else -a
             low = a.r + (b.r if math.isinf(b.c) else _log2(b.c) - (b.r > -math.inf or b.d != 0) if b.r < _log2(b.c) - 1 else -math.inf)
             most = a.most + (b.most if math.isinf(b.c) else 0.0 if math.isnan(b.c) else max(_log2(b.c), b.r) + 1)
-            if low < 1000 and most < 1000 and not math.isnan(b.c):
+            if low < 1000 and most < -20 and not math.isnan(b.c):
                 return _Ball(0.0, most)  # (exp(800) by exp(-exp(800)))
             return _Ball(a.c * b.c if low >= 1000 else math.nan, low, most=most)
         if math.isnan(a.c) or math.isnan(b.c):
@@ -1272,7 +1281,7 @@ class _Ball:
             return _Ball(0.0, -a.r)
         size = _log2(a.c)
         if not a.r < size - 1:
-            return _Ball(math.nan)
+            raise ZeroDivisionError  # (perhaps)
         r = a.r - 2 * size + 1
         c = 1 / a.c
         if not math.isfinite(c) or abs(c) < 2.0 ** -1000 or abs(c) > 2.0 ** 1000:
@@ -1335,7 +1344,8 @@ class _Ball:
             low = _log_sum(off + 1, _log2(far) + 1, _log2(top) - 50)
             if not low < _log2(top) - 1:
                 return _Ball(math.nan)
-            return _Ball(0.0, max(top, -1e299) + 2.0 ** min(low, 990.0)) if top < 0 else _Ball(math.inf, top - 2 - 2.0 ** low, most=top + 2 + 2.0 ** low)
+            return _Ball(0.0, max(top, -1e299) + 2.0 ** min(low, 990.0)) if top < 0 else _Ball(
+                math.inf, top - 2 - 2.0 ** low, most=top + 2 + 2.0 ** low, ref=None if a.d or n.d or off > -1 else (1, a.c, n.c, off + 1, _Ball(0.0)))
         if off > -1 or not abs(far) < 16:
             return _Ball(math.nan)
         v = math.pow(a.c, n.c)
@@ -1385,7 +1395,8 @@ def _digits_after(v):
 
 
 def _ball_value(f, t):
-    """f(t), f made of operations on _Ball, and log2 of a bound of its error: (NaN, 0) when none is found. The rounding
+    """f(t), f made of operations on _Ball, and log2 of a bound of its error: (NaN, oo) when none is found, (NaN, 0) where
+    a divisor may be 0. The rounding
     is measured: f is computed again with other errors in its place, the same ones in equal operations."""
     global _world
     values = []
@@ -1393,10 +1404,12 @@ def _ball_value(f, t):
         for _world in range(4):
             v = _ball(f(_Ball(t)))
             if not math.isfinite(v.c):
-                return math.nan, 0.0
+                return math.nan, math.inf
             values.append(v)
-    except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+    except ZeroDivisionError:
         return math.nan, 0.0
+    except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+        return math.nan, math.inf
     finally:
         _world = 0
     v = values[0]
