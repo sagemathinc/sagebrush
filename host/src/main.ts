@@ -123,7 +123,7 @@ export type HostOptions = {
    *  tool */
   clone?: boolean;
   /** notebooks on this host (kernels/): for tests, a stand-in sagebrush command, shorter times */
-  kernels?: Pick<KernelsOptions, "command" | "limits">;
+  kernels?: Pick<KernelsOptions, "command" | "limits" | "program">;
   /** the folder saved to the person's cloud (drive/): for tests, shorter times and a stand-in saving process */
   drive?: Pick<DriveOptions, "times" | "saver">;
   /** how programs are found and pinned (tests: a stand-in PATH or registry) */

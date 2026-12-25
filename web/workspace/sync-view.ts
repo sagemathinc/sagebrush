@@ -650,7 +650,14 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
 /** A data file's confirmed content on `n` (no local intent): its new SHA-256 listed, `remote` until fetched, the
  * fetch queued (L1: `fetch`, the index byFetch).  Returns whether it changed. */
 function contentOf(n: Entry, v: SyncEntry): boolean {
-  if (n.kind !== "file" || !v.sha256 || v.sha256 === n.sha256) return false;
+  if (n.kind !== "file" || !v.sha256) return false;
+  if (v.sha256 === n.sha256) {
+    // (its bytes weren't to be had from anywhere, and a device that has them has sent them now)
+    if (!n.remote || n.fetch || !n.fetchFailed?.away) return false;
+    n.fetch = v.sha256;
+    delete n.fetchFailed;
+    return true;
+  }
   // (the size of what is here until then, for the download's reservation: a value's length isn't known without reading it)
   if (!n.remote) n.had = n.size ?? 0;
   n.sha256 = v.sha256;

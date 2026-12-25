@@ -31,7 +31,7 @@ import { genKey, genPrefix, cursorKey, idbStore, crecordKey, ledgerNs, againNs, 
 import { VIEW_STORES, applyView, withBase, type JournalRecord, type ListedWhy } from "./sync-view";
 import { rebuildKey, wireOf, recordBytes, chargeOf, ownedSeq, isRelease, isDocKey, rechain, releaseAgain, releaseGone, type Obligation, type OutboxRecord, type ReleaseRefused, type SealedPrev } from "./sync-outbox";
 import { historyUnder } from "./sync-refs";
-import { RELEASE_STORES, release, pendingOf, stateOf, putPending, sameAgain, capNow, afterReleases, type NsState, type Pin } from "./sync-pins";
+import { RELEASE_STORES, release, pendingOf, stateOf, putPending, sameAgain, capNow, notOver, afterReleases, type NsState, type Pin } from "./sync-pins";
 import { LedgerTx, noteSkip } from "./sync-ledger";
 import { keptOut } from "./sync-kept";
 import type { PullState } from "./sync-seal";
@@ -632,6 +632,7 @@ export async function viewStep(w: Workspace, ns: string, gen: number): Promise<{
   return w.locked(() => inTx(w.ws, [...new Set([...VIEW_STORES, "syncIndex", META])], "readwrite", async (tx) => {
     const meta = tx.objectStore(META), p = await passIn(meta, ns, gen, "view");
     if (!p) return { done: true, ops: [], listed: [] };
+    await notOver(tx, ns);
     const gp = genPrefix(ns, p.gen);
     // (one past the page, to know whether this page is the last: so the walk takes exactly ⌈union / page⌉ pages)
     const peek = await nextIds(tx, gp, p.at?.key ?? "", REBUILD.page + 1);

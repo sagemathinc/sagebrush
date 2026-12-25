@@ -1,6 +1,7 @@
 {
  "about": "Magma 2.18's output for each example of lib/_magma_docsearch.py (run as a black box); made by scripts/magma-examples-table.py",
  "magma": {
+  "AbelianGroup": "> A := AbelianGroup([4, 6]); B, g := quo<A | A.1*2>; #B;\n12",
   "Abs": "> Abs(-7/3);\n7/3",
   "Alt": "> A := Alt(4);\n> #A;\n12\n> A.1;\n(1, 2)(3, 4)",
   "Alt(RngIntElt)": "> Order(Alt(5));\n60",
@@ -109,6 +110,7 @@
   "Inverse": "> f := map< Integers() -> Integers() | n :-> n + 4, m :-> m - 4 >;\n> g := Inverse(f);\n> g(10);\n6",
   "InverseMod": "> InverseMod(3, 11);\n4",
   "IsAbelian": "> IsAbelian(Alt(4));\nfalse",
+  "IsAbelian(GrpAb)": "> IsAbelian(AbelianGroup([4, 6]));\ntrue",
   "IsAbelian(GrpPerm)": "> IsAbelian(CyclicGroup(6));\ntrue",
   "IsEmpty": "> IsEmpty([]), IsEmpty({1});\ntrue false",
   "IsEven": "> IsEven(10);\ntrue",
@@ -151,6 +153,7 @@
   "Newforms": "> #Newforms(CuspForms(11, 2));\n1",
   "NextPrime": "> NextPrime(100);\n101",
   "Ngens": "> G := PermutationGroup<4 | (1,2,3,4), (1,3)>;\n> Ngens(G);\n2",
+  "Ngens(GrpAb)": "> Ngens(AbelianGroup([4, 6]));\n2",
   "Ngens(GrpPerm)": "> Ngens(Alt(4));\n2",
   "Norm": "> K<w> := QuadraticField(7);\n> Norm(3 + w);\n2",
   "Nrows": "> Nrows(Matrix(Integers(), 4, 1, [1, 2, 3, 4]));\n4",
