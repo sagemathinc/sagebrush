@@ -141,10 +141,10 @@ test("floating-point coefficients: zero, but not proved", () => {
   const rows = ["0.1*sin(x)^2 + 0.1*cos(x)^2 - 0.1", "0.3*exp(x)*cosh(x) - 0.3*exp(x)*sinh(x) - 0.3", "1.0*sin(x)^2 + cos(x)^2 - 1", "0.1*sin(2*x) - 0.2*sin(x)*cos(x)", "(x^2 - 0.3^2)/(x - 0.3) - x - 0.3", "(x^2 - 3.3^2)/(x - 3.3) - x - 3.3"];
   assert.deepEqual(answers(rows), rows.map(() => "True True False None"));
 });
-// Sage 10.10: 2 for both
-test("rows that differ by a double's rounding are independent", () => {
+// Sage 10.10: 2 for both; here a pivot has to be proved nonzero, and rounding errors prove nothing
+test("rows that differ by a double's rounding: the rank is refused", () => {
   for (const row of ["sgn(0.29*x - 29), sgn(29*x/100 - 29)", "sin(0.3*x), 3*sin(0.1*x) - 4*sin(0.1*x)^3"]) {
-    assert.deepEqual(sage(`print(matrix(SR, [[${row}], [1, 1]]).rank())`), ["2"], row);
+    assert.deepEqual(sage(`try:\n    print(matrix(SR, [[${row}], [1, 1]]).rank())\nexcept NotImplementedError as e:\n    print(e)`), ["cannot decide whether an entry in column 1 is zero; the rank is at least 1"], row);
   }
 });
 // Sage 10.10 raises an error here too

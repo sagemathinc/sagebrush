@@ -1,5 +1,4 @@
-# Matrices over SR (lane 4b): sagebrush-only checks of the guards (plan r3 R1/T5/T8, the correctness review's admission
-# contract d07cd196).  No Sage counterpart: the .out is ours, each line a structural fact.  Spies make a
+# Matrices over SR (lane 4b): sagebrush-only checks of the guards .  No Sage counterpart: the .out is ours, each line a structural fact.  Spies make a
 # helper that must not be reached raise; boundary pairs use stub matrices (only their shape), never a
 # large allocation.  One statement per line; an error prints as its type (and which guard, where it matters).
 import sys
@@ -14,7 +13,7 @@ FM._heap_limit = lambda: 4 * 134348800
 class Stub:
     def __init__(self, m, n):
         # (rows only for a small stub: a large one must be refused before its rows are read)
-        self.m, self.n = m, n
+        self.m, self.n, self._poly = m, n, None
         self._rows = [[0] * n for _ in range(m)] if m * n <= 64 else None
     def nrows(self):
         return self.m
@@ -44,122 +43,61 @@ def limited(chars, f):
         return which(f)
     finally:
         S._SR_MAX_CHARS = orig
-# _sr_guard on workspaces (n = max(rows, augmented width) <= 16): rank/rref admit 16, refuse 17; inverse admits 8, refuses 9
-print(which(lambda: matrix(SR, 16, 16, lambda i, j: sqrt(2) if i == j else 0).rank()))
-print(which(lambda: matrix(SR, 17, 17, lambda i, j: sqrt(2) if i == j else 0).rank()))
-print(which(lambda: matrix(SR, 16, 16, lambda i, j: sqrt(2) if i == j else 0).rref().rank()))
-print(which(lambda: matrix(SR, 8, 8, lambda i, j: sqrt(2) if i == j else 0).inverse()))
-print(which(lambda: matrix(SR, 9, 9, lambda i, j: sqrt(2) if i == j else 0).inverse()))
-print(spied('_identity_rows', lambda: matrix(SR, 9, 9, lambda i, j: sqrt(2) if i == j else 0).inverse()))
-print(which(lambda: matrix(SR, 8, 8, lambda i, j: x if i == j else 0).solve_right(matrix(SR, 8, 8, lambda i, j: 1))))
-print(which(lambda: matrix(SR, 8, 8, lambda i, j: x if i == j else 0).solve_right(matrix(SR, 8, 9, lambda i, j: 1))))
-# _shape on the inverse's n x 2n workspace, before the identity: n = 1449 is past the allowance, 1448 is within it
-print(spied('_identity_rows', lambda: S.inverse(Stub(1449, 1449))))
-print(spied('_identity_rows', lambda: S.inverse(Stub(1448, 1448))))
-# solve: _shape(m, n + k), then _shape(n, k), then _sr_guard, all before the workspace (one row; a vector, k = 1)
-print(spied('_echelon', lambda: S.solve_right(Stub(1, 4198398), vector([1]))))
-print(spied('_echelon', lambda: S.solve_right(Stub(1, 1399466), vector([1]))))
-print(spied('_echelon', lambda: S.solve_right(Stub(1, 15), vector([1]))))
-print(spied('_echelon', lambda: S.solve_right(Stub(1, 2048), matrix(SR, 1, 2049, 0))))
-# kernels: degree-zero spaces return early; the identity-basis orientations are refused by _shape first
-print(spied('_identity_rows', lambda: matrix(SR, 0, 100000, []).right_kernel()))
-print(spied('_identity_rows', lambda: matrix(SR, 100000, 0, []).left_kernel()))
-print(spied('Matrix', lambda: S.left_kernel(matrix(SR, 100000, 0, []))))
+# (S._la gives the module of the algorithms: with it spied, nothing is computed)
+# no limit on the size of a matrix but its number of entries and the length of the entries
+d = lambda n, e: matrix(SR, n, n, lambda i, j: e if i == j else 0)
+print(d(17, sqrt(2)).rank(), d(17, x).rref().rank(), d(9, sqrt(2)).inverse()[8, 8], d(12, x).det(), d(9, x).solve_right(matrix(SR, 9, 9, lambda i, j: 1))[0, 8])
+# _shape on the inverse's n x 2n workspace, before anything: n = 1449 is past the allowance, 1448 is within it
+print(spied('_la', lambda: S.inverse(Stub(1449, 1449))))
+print(spied('_symbolic_rows', lambda: S.inverse(Stub(1448, 1448))))
+# solve: _shape(m, n + k), then _shape(n, k), before the workspace (one row; a vector, k = 1)
+print(spied('_symbolic_rows', lambda: S.solve_right(Stub(1, 4198398), vector([1]))))
+print(spied('_la', lambda: S.solve_right(Stub(1, 15), vector([1]))))
+print(spied('_symbolic_rows', lambda: S.solve_right(Stub(1, 2048), matrix(SR, 1, 2049, 0))))
+# kernels: degree-zero spaces return early; the whole space is refused by _shape first
+print(spied('_la', lambda: matrix(SR, 0, 100000, []).right_kernel()))
+print(spied('_la', lambda: matrix(SR, 100000, 0, []).left_kernel()))
 print(which(lambda: matrix(SR, 100000, 0, []).right_kernel().degree()))
 print(which(lambda: matrix(SR, 0, 100000, []).left_kernel().degree()))
-print(spied('_echelon', lambda: matrix(SR, 100000, 0, []).right_kernel()))
-print(spied('_identity_rows', lambda: matrix(SR, 0, 2048, []).right_kernel()))
-print(spied('_identity_rows', lambda: matrix(SR, 0, 2049, []).right_kernel()))
+print(spied('_la', lambda: matrix(SR, 100000, 0, []).right_kernel()))
+print(spied('_la', lambda: matrix(SR, 0, 2048, []).right_kernel()))
+print(spied('_la', lambda: matrix(SR, 0, 2049, []).right_kernel()))
 print(which(lambda: matrix(SR, 0, 20, []).right_kernel().dimension()))
 # jacobian: _shape(functions, variables) before any derivative
-print(spied('_norm', lambda: S.jacobian([x] * 2049, [x] * 2048)))
-print(spied('_norm', lambda: S.jacobian([x] * 2048, [x] * 2048)))
-# no identity or transform for rank, rref, echelon_form, pivots
-print(spied('_identity_rows', lambda: matrix([[x, 1], [1, x]]).rank()))
-print(spied('_identity_rows', lambda: matrix([[x, 1], [1, x]]).rref()))
-print(spied('_identity_rows', lambda: matrix([[x, 1], [1, x]]).echelon_form()))
-print(spied('_identity_rows', lambda: matrix([[x, 1], [1, x]]).pivots()))
-# the expression-size check after each row operation (the measure: the engine strings' total length)
-print(S._SR_MAX_CHARS)
-print(sum(S._chars(e) for e in matrix([[x, 1, 2], [3, x, 4], [5, 6, x]]).list()))
-print(limited(sum(S._chars(e) for e in matrix([[x, 1, 2], [3, x, 4], [5, 6, x]]).list()), lambda: matrix([[x, 1, 2], [3, x, 4], [5, 6, x]]).echelon_form()))
-print(limited(sum(S._chars(e) for e in matrix(SR, [[2, x]]).list()), lambda: matrix(SR, [[2, x]]).echelon_form()))
-print(limited(10**6, lambda: matrix([[x, 1, 2], [3, x, 4], [5, 6, x]]).echelon_form() is not None))
-# the unsupported sizes are refused before any work
-print(spied('_echelon', lambda: matrix(SR, 4, 4, lambda i, j: x^(i + j)).det()))
-print(spied('det', lambda: matrix(SR, 5, 5, lambda i, j: x^(i + j)).adjugate()))
-print(spied('det', lambda: matrix(SR, 4, 4, lambda i, j: x^(i + j)).adjugate()))
-# the zero-proof stage's contract (the correctness review's A3 ruling 17cfbcee): G40-52; the reducer's one call is S._reduce_trig
-def val(f):
-    try:
-        return str(f())
-    except Exception as e:
-        return type(e).__name__
-def counted(f):
-    orig, n = S._reduce_trig, [0]
-    def spy(x):
-        n[0] += 1
-        return orig(x)
-    S._reduce_trig = spy
-    try:
-        return '%s %d' % (which(f), n[0])
-    finally:
-        S._reduce_trig = orig
+print(spied('_derivative', lambda: S.jacobian([x] * 2049, [x] * 2048)))
+print(spied('_derivative', lambda: S.jacobian([x] * 2048, [x] * 2048)))
+# the expression-size check after each step (the measure: the engine strings' total length)
+M = matrix([[x, 1, 2], [3, x, 4], [5, 6, x]])
+size = lambda a: sum(S._chars(e) for e in a.list())
+print(S._SR_MAX_CHARS, size(M))
+for f in ('echelon_form', 'inverse', 'det', 'charpoly', 'adjugate', 'rank', 'pivots', 'right_kernel', 'left_kernel'):
+    print(f, limited(size(M) // 2, lambda: getattr(M, f)()), limited(10**6, lambda: getattr(M, f)()))
+print('solve_right', limited(size(M), lambda: M.solve_right(vector(SR, [1, 2, 3]))), limited(10**6, lambda: M.solve_right(vector(SR, [1, 2, 3]))))
+# a generic matrix whose inverse is too long ends with the memory guard's error
+print(which(lambda: matrix(SR, 9, 9, lambda i, j: SR.var('m%d%d' % (i, j))).inverse()))
+# an error or an interrupt in the zero test is not taken for an answer
 def raising(exc, f):
-    orig = S._reduce_trig
-    def spy(x):
+    orig = S._Entries._nonzero_at
+    def spy(*a):
         raise exc
-    S._reduce_trig = spy
+    S._Entries._nonzero_at = spy
     try:
         f()
         return 'ok'
     except BaseException as e:
         return type(e).__name__
     finally:
-        S._reduce_trig = orig
-def outcome(f):
-    orig, log = S._reduce_trig, []
-    def spy(x):
-        try:
-            r = orig(x)
-        except NotImplementedError:
-            log.append('refused')
-            raise
-        log.append('reduced')
-        return r
-    S._reduce_trig = spy
-    try:
-        return '%s %s' % (which(f), ' '.join(log))
-    finally:
-        S._reduce_trig = orig
-def before(chars, f):
-    orig = S._reduce_trig
-    def boom(x):
-        raise RuntimeError('reached _reduce_trig')
-    S._reduce_trig = boom
-    try:
-        return limited(chars, f)
-    finally:
-        S._reduce_trig = orig
-var('a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10')
-W10 = prod(sin(v) for v in [a0, a1, a2, a3, a4, a5, a6, a7, a8, a9]); W11 = W10 * sin(a10)
-print(val(lambda: matrix([[sin(0.1*x)*cos(x)]]).rank()))
+        S._Entries._nonzero_at = orig
 print(raising(S._memory_error('a spy', 2, 1), lambda: matrix([[sin(x)*cos(x)]]).rank()))
 print(raising(KeyboardInterrupt(), lambda: matrix([[sin(x)*cos(x)]]).rank()))
-print(raising(ValueError('a spy'), lambda: matrix([[sin(x)*cos(x)]]).rank()))
-print(limited(len(SR(sin(x)^2)._s), lambda: matrix([[sin(x)^2]]).rank()))
-print(before(len(SR(sin(x)^2)._s) - 1, lambda: matrix([[sin(x)^2]]).rank()))
-print(counted(lambda: matrix([[x, 1], [1, x^2]]).rank()))
-print(counted(lambda: matrix([[sinh(x)*cosh(x)]]).rank()))
-print(counted(lambda: matrix([[arcsin(x)]]).rank()))
-print(counted(lambda: matrix([[sin(x)*cos(x), 1], [x, x^2]]).rank()))
-print(outcome(lambda: matrix([[W10]]).rank()))
-print(outcome(lambda: matrix([[W11]]).rank()))
-print(val(lambda: matrix([[(x + 1)^2 - x^2 - 2*x - 1]]).rank()))
-# the gate is structural (the correctness review's A3-STRUCT-1): a user function named like a tag, a wave nested in an argument, a name in multibyte UTF-8
-print(counted(lambda: matrix([[function('F3:sin1{')(x)]]).rank()))
-print(counted(lambda: matrix([[function('g')(sin(x)*cos(x))]]).rank()))
-print(counted(lambda: matrix([[function('ééé')(sin(x))]]).rank()))
+# what the zero test decides: False, True or None
+var('a b y t')
+def zero(e):
+    return S._Entries([e]).is_zero(e)
+u, v = function('u'), function('v')
+print('not zero:', [zero(e) for e in [x, x - 1, sin(x)*cos(x), sqrt(x) - 1, abs(x) + 1, sqrt(x^2) + 1, sin(0.1*x)*cos(x), x^a - x^b, erf(x) - x, zeta(x) - 1, factorial(x) - x, u(x), u(x) - v(x), u(x) - u(x + 1), diff(u(x), x) - u(x), log(2) + sqrt(3) - pi, function('F3:sin1{')(x), function('ééé')(sin(x))]])
+print('zero:', [zero(e) for e in [(x + 1)^2 - x^2 - 2*x - 1, sin(x)^2 + cos(x)^2 - 1, sin(2*x) - 2*sin(x)*cos(x), sqrt(2)*sqrt(3) - sqrt(6), exp(x)*exp(-x) - 1, u(x)*(x + 1) - x*u(x) - u(x), u(x) - u(x + sin(x)^2 + cos(x)^2 - 1)]])
+print('undecided:', [zero(e) for e in [sqrt(x^2) - x, abs(x) - x, sqrt(x^2) + x, abs(x) + x, abs(a*b) - a*b, sqrt((a - b)^2) - a + b, 4^x - 2^(2*x), log(x*y) - log(x) - log(y), arctan(x) + arctan(1/x) - pi/2, SR(oo)]])
 # jacobian and gradient read their inputs bounded and check the size before any derivative (audit B1409, the first review's #3, #4):
 # with an allowance of 16 entries, a callable vector of 4 components in 3 variables is refused with no derivative taken, a gradient
 # of 50 variables after reading 17, and one whose second variable is not one stops there

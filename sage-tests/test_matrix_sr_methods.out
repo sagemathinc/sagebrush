@@ -1,0 +1,545 @@
+== [(0, 0), (a, b)]
+det 0 
+charpoly x^2 - b*x 
+adjugate [ b  0] ; [-a  0] (2, 2)
+inverse ZeroDivisionError input matrix must be nonsingular
+echelon [  1 b/a] ; [  0   0] (2, 2)
+rank, pivots (1, (0,)) 
+right kernel [   1 -a/b] (1, 2)
+left kernel [1 0] (1, 2)
+solve_right ValueError matrix equation has no solutions
+unchecked (v/a, 0) 
+solve_left ValueError matrix equation has no solutions
+== [(0, a, b), (-a, 0, c), (-b, -c, 0)]
+det 0 
+charpoly x^3 + (a^2 + b^2 + c^2)*x 
+adjugate [ c^2 -b*c  a*c] ; [-b*c  b^2 -a*b] ; [ a*c -a*b  a^2] (3, 3)
+inverse ZeroDivisionError input matrix must be nonsingular
+echelon [   1    0 -c/a] ; [   0    1  b/a] ; [   0    0    0] (3, 3)
+rank, pivots (2, (0, 1)) 
+right kernel [   1 -b/c  a/c] (1, 3)
+left kernel [   1 -b/c  a/c] (1, 3)
+solve_right ValueError matrix equation has no solutions
+unchecked (-v/a, u/a, 0) 
+solve_left ValueError matrix equation has no solutions
+== [(2)]
+det 2 
+charpoly x - 2 
+adjugate [1] (1, 1)
+inverse [1/2] (1, 1)
+echelon [1] (1, 1)
+rank, pivots (1, (0,)) 
+right kernel [] (0, 1)
+left kernel [] (0, 1)
+solve_right (1/2*u) 
+unchecked (1/2*u) 
+solve_left (1/2*u) 
+== [(1, 2, 3, 4), (2, 3, 4, 1), (3, 4, 1, 2), (4, 1, 2, 3)]
+det 160 
+charpoly x^4 - 8*x^3 - 28*x^2 + 64*x + 160 
+adjugate [-36   4   4  44] ; [  4   4  44 -36] ; [  4  44 -36   4] ; [ 44 -36   4   4] (4, 4)
+inverse [-9/40  1/40  1/40 11/40] ; [ 1/40  1/40 11/40 -9/40] ; [ 1/40 11/40 -9/40  1/40] ; [11/40 -9/40  1/40  1/40] (4, 4)
+echelon [1 0 0 0] ; [0 1 0 0] ; [0 0 1 0] ; [0 0 0 1] (4, 4)
+rank, pivots (4, (0, 1, 2, 3)) 
+right kernel [] (0, 4)
+left kernel [] (0, 4)
+solve_right (11/40*s - 9/40*u + 1/40*v + 1/40*w, -9/40*s + 1/40*u + 1/40*v + 11/40*w, 1/40*s + 1/40*u + 11/40*v - 9/40*w, 1/40*s + 11/40*u - 9/40*v + 1/40*w) 
+unchecked (11/40*s - 9/40*u + 1/40*v + 1/40*w, -9/40*s + 1/40*u + 1/40*v + 11/40*w, 1/40*s + 1/40*u + 11/40*v - 9/40*w, 1/40*s + 11/40*u - 9/40*v + 1/40*w) 
+solve_left (11/40*s - 9/40*u + 1/40*v + 1/40*w, -9/40*s + 1/40*u + 1/40*v + 11/40*w, 1/40*s + 1/40*u + 11/40*v - 9/40*w, 1/40*s + 11/40*u - 9/40*v + 1/40*w) 
+== [(x^2, x), (y, y^2)]
+det x^2*y^2 - x*y 
+charpoly x^2 + (-x^2 - y^2)*x + x^2*y^2 - x*y 
+adjugate [y^2  -x] ; [ -y x^2] (2, 2)
+inverse [1/x^2 + y/((y^2 - y/x)*x^3)          -1/((y^2 - y/x)*x)] ; [       -y/((y^2 - y/x)*x^2)               1/(y^2 - y/x)] (2, 2)
+echelon [1 0] ; [0 1] (2, 2)
+rank, pivots (2, (0, 1)) 
+right kernel [] (0, 2)
+left kernel [] (0, 2)
+solve_right (u/x^2 - (v - u*y/x^2)/((y^2 - y/x)*x), (v - u*y/x^2)/(y^2 - y/x)) 
+unchecked (u/x^2 - (v - u*y/x^2)/((y^2 - y/x)*x), (v - u*y/x^2)/(y^2 - y/x)) 
+solve_left (u/x^2 - (v - u/x)*y/((y^2 - y/x)*x^2), (v - u/x)/(y^2 - y/x)) 
+== [(a, b, 0), (a, b, 0), (0, 0, 1)]
+det 0 
+charpoly x^3 + (-a - b - 1)*x^2 + (a + b)*x 
+adjugate [-a*(b + 1) + a*b + a + b         -(b + 1)*b + b^2                        0] ; [        -(a + 1)*a + a^2 -(a + 1)*b + a*b + a + b                        0] ; [                       0                        0                        0] (3, 3)
+inverse ZeroDivisionError input matrix must be nonsingular
+echelon [  1 b/a   0] ; [  0   0   1] ; [  0   0   0] (3, 3)
+rank, pivots (2, (0, 2)) 
+right kernel [   1 -a/b    0] (1, 3)
+left kernel [ 1 -1  0] (1, 3)
+solve_right ValueError matrix equation has no solutions
+unchecked (u/a, 0, w) 
+solve_left ValueError matrix equation has no solutions
+== [(a, 1), (1, 1/a)]
+det 0 
+charpoly x^2 + (-a - 1/a)*x 
+adjugate [1/a  -1] ; [ -1   a] (2, 2)
+inverse ZeroDivisionError input matrix must be nonsingular
+echelon [  1 1/a] ; [  0   0] (2, 2)
+rank, pivots (1, (0,)) 
+right kernel [ 1 -a] (1, 2)
+left kernel [ 1 -a] (1, 2)
+solve_right ValueError matrix equation has no solutions
+unchecked (u/a, 0) 
+solve_left ValueError matrix equation has no solutions
+== [(a, 0, 0), (0, b, 0), (0, 0, c)]
+det a*b*c 
+charpoly x^3 + (-a - b - c)*x^2 + (a*b + a*c + b*c)*x - a*b*c 
+adjugate [-a*(b + c) + a*b + a*c + b*c                            0                            0] ; [                           0 -(a + c)*b + a*b + a*c + b*c                            0] ; [                           0                            0  a*b - (a + b)*c + a*c + b*c] (3, 3)
+inverse [1/a   0   0] ; [  0 1/b   0] ; [  0   0 1/c] (3, 3)
+echelon [1 0 0] ; [0 1 0] ; [0 0 1] (3, 3)
+rank, pivots (3, (0, 1, 2)) 
+right kernel [] (0, 3)
+left kernel [] (0, 3)
+solve_right (u/a, v/b, w/c) 
+unchecked (u/a, v/b, w/c) 
+solve_left (u/a, v/b, w/c) 
+== [(0, a, 1), (0, b, 1)]
+echelon [0 1 0] ; [0 0 1] (2, 3)
+rank, pivots (2, (1, 2)) 
+right kernel [1 0 0] (1, 3)
+left kernel [] (0, 2)
+solve_right (0, u/a - (b*u/a - v)/(a*(b/a - 1)), (b*u/a - v)/(b/a - 1)) 
+unchecked (0, u/a - (b*u/a - v)/(a*(b/a - 1)), (b*u/a - v)/(b/a - 1)) 
+solve_left ValueError matrix equation has no solutions
+== [(0, 1), (a, 0)]
+det -a 
+charpoly x^2 - a 
+adjugate [ 0 -1] ; [-a  0] (2, 2)
+inverse [  0 1/a] ; [  1   0] (2, 2)
+echelon [1 0] ; [0 1] (2, 2)
+rank, pivots (2, (0, 1)) 
+right kernel [] (0, 2)
+left kernel [] (0, 2)
+solve_right (v/a, u) 
+unchecked (v/a, u) 
+solve_left (v, u/a) 
+== [(a/b, b/a), (b/a, a/b)]
+det a^2/b^2 - b^2/a^2 
+charpoly x^2 - 2*a/b*x + a^2/b^2 - b^2/a^2 
+adjugate [ a/b -b/a] ; [-b/a  a/b] (2, 2)
+inverse [b/a + b^4/(a^4*(a/b - b^3/a^3))      -b^2/(a^2*(a/b - b^3/a^3))] ; [     -b^2/(a^2*(a/b - b^3/a^3))               1/(a/b - b^3/a^3)] (2, 2)
+echelon [1 0] ; [0 1] (2, 2)
+rank, pivots (2, (0, 1)) 
+right kernel [] (0, 2)
+left kernel [] (0, 2)
+solve_right (b*u/a + b^2*(b^2*u/a^2 - v)/(a^2*(a/b - b^3/a^3)), -(b^2*u/a^2 - v)/(a/b - b^3/a^3)) 
+unchecked (b*u/a + b^2*(b^2*u/a^2 - v)/(a^2*(a/b - b^3/a^3)), -(b^2*u/a^2 - v)/(a/b - b^3/a^3)) 
+solve_left (b*u/a + b^2*(b^2*u/a^2 - v)/(a^2*(a/b - b^3/a^3)), -(b^2*u/a^2 - v)/(a/b - b^3/a^3)) 
+== [(0, 0, a)]
+echelon [0 0 1] (1, 3)
+rank, pivots (1, (2,)) 
+right kernel [1 0 0] ; [0 1 0] (2, 3)
+left kernel [] (0, 1)
+solve_right (0, 0, u/a) 
+unchecked (0, 0, u/a) 
+solve_left ValueError matrix equation has no solutions
+== [(0, a, 0), (0, 0, b), (0, 0, 0), (1, 0, 0)]
+echelon [1 0 0] ; [0 1 0] ; [0 0 1] ; [0 0 0] (4, 3)
+rank, pivots (3, (0, 1, 2)) 
+right kernel [] (0, 3)
+left kernel [0 0 1 0] (1, 4)
+solve_right ValueError matrix equation has no solutions
+unchecked (s, u/a, v/b) 
+solve_left (v/a, w/b, 0, u) 
+== [(1, x), (x, x^2), (x^2, x^3)]
+echelon [1 x] ; [0 0] ; [0 0] (3, 2)
+rank, pivots (1, (0,)) 
+right kernel [   1 -1/x] (1, 2)
+left kernel [     1      0 -1/x^2] ; [     0      1   -1/x] (2, 3)
+solve_right ValueError matrix equation has no solutions
+unchecked (u, 0) 
+solve_left ValueError matrix equation has no solutions
+== [(1, 1/x, 1/x^2), (0, 1, 2/x), (0, 0, 1)]
+det 1 
+charpoly x^3 - 3*x^2 + 3*x - 1 
+adjugate [     1   -1/x x^(-2)] ; [     0      1   -2/x] ; [     0      0      1] (3, 3)
+inverse [     1   -1/x x^(-2)] ; [     0      1   -2/x] ; [     0      0      1] (3, 3)
+echelon [1 0 0] ; [0 1 0] ; [0 0 1] (3, 3)
+rank, pivots (3, (0, 1, 2)) 
+right kernel [] (0, 3)
+left kernel [] (0, 3)
+solve_right (u - v/x + w/x^2, v - 2*w/x, w) 
+unchecked (u - v/x + w/x^2, v - 2*w/x, w) 
+solve_left (u, v - u/x, w - 2*(v - u/x)/x - u/x^2) 
+== [(0, a, 0, 0, 0), (b, 0, 0, 0, 0), (0, 0, 0, c, 0), (0, 0, d, 0, 0), (0, 0, 0, 0, 1)]
+det a*b*c*d 
+charpoly x^5 - x^4 + (-a*b - c*d)*x^3 + (a*b + c*d)*x^2 + a*b*c*d*x - a*b*c*d 
+adjugate [      0   a*c*d       0       0       0] ; [  b*c*d       0       0       0       0] ; [      0       0       0   a*b*c       0] ; [      0       0   a*b*d       0       0] ; [      0       0       0       0 a*b*c*d] (5, 5)
+inverse [  0 1/b   0   0   0] ; [1/a   0   0   0   0] ; [  0   0   0 1/d   0] ; [  0   0 1/c   0   0] ; [  0   0   0   0   1] (5, 5)
+echelon [1 0 0 0 0] ; [0 1 0 0 0] ; [0 0 1 0 0] ; [0 0 0 1 0] ; [0 0 0 0 1] (5, 5)
+rank, pivots (5, (0, 1, 2, 3, 4)) 
+right kernel [] (0, 5)
+left kernel [] (0, 5)
+solve_right (v/b, u/a, s/d, w/c, t) 
+unchecked (v/b, u/a, s/d, w/c, t) 
+solve_left (v/a, u/b, s/c, w/d, t) 
+== [(1, x, x^2), (x, x^2, x^3), (x^2, x^3, x^4)]
+det 0 
+charpoly x^3 + (-x^4 - x^2 - 1)*x^2 
+adjugate [                          0   x^5 + x^3 - (x^4 + x^2)*x x^6 + x^4 - (x^4 + x^2)*x^2] ; [      x^5 - (x^4 + 1)*x + x   x^6 - (x^4 + 1)*x^2 + x^2   x^7 - (x^4 + 1)*x^3 + x^3] ; [  x^4 - (x^2 + 1)*x^2 + x^2   x^5 - (x^2 + 1)*x^3 + x^3   x^6 - (x^2 + 1)*x^4 + x^4] (3, 3)
+inverse ZeroDivisionError input matrix must be nonsingular
+echelon [  1   x x^2] ; [  0   0   0] ; [  0   0   0] (3, 3)
+rank, pivots (1, (0,)) 
+right kernel [     1      0 -1/x^2] ; [     0      1   -1/x] (2, 3)
+left kernel [     1      0 -1/x^2] ; [     0      1   -1/x] (2, 3)
+solve_right ValueError matrix equation has no solutions
+unchecked (u, 0, 0) 
+solve_left ValueError matrix equation has no solutions
+== [(sqrt(2), sqrt(3)), (sqrt(6), 3)]
+det -sqrt(6)*sqrt(3) + 3*sqrt(2) 
+charpoly x^2 + (-sqrt(2) - 3)*x 
+adjugate [       3 -sqrt(3)] ; [-sqrt(6)  sqrt(2)] (2, 2)
+inverse ZeroDivisionError input matrix must be nonsingular
+echelon [                               1              1/2*sqrt(3)*sqrt(2)] ; [                               0 -1/2*sqrt(6)*sqrt(3)*sqrt(2) + 3] (2, 2)
+rank, pivots (1, (0,)) 
+right kernel [                   1 -1/3*sqrt(3)*sqrt(2)] (1, 2)
+left kernel [                   1 -1/6*sqrt(6)*sqrt(2)] (1, 2)
+solve_right ValueError matrix equation has no solutions
+unchecked (1/2*sqrt(2)*u, 0) 
+solve_left ValueError matrix equation has no solutions
+== [(0, 0, 0), (a, b, c), (2*a, 2*b, 2*c)]
+det 0 
+charpoly x^3 + (-b - 2*c)*x^2 
+adjugate [0 0 0] ; [0 0 0] ; [0 0 0] (3, 3)
+inverse ZeroDivisionError input matrix must be nonsingular
+echelon [  1 b/a c/a] ; [  0   0   0] ; [  0   0   0] (3, 3)
+rank, pivots (1, (0,)) 
+right kernel [   1    0 -a/c] ; [   0    1 -b/c] (2, 3)
+left kernel [   1    0    0] ; [   0    1 -1/2] (2, 3)
+solve_right ValueError matrix equation has no solutions
+unchecked (v/a, 0, 0) 
+solve_left ValueError matrix equation has no solutions
+== [(1, 0, a, 0, b), (0, 1, 0, a, 0), (0, 0, 0, 0, 1)]
+echelon [1 0 a 0 0] ; [0 1 0 a 0] ; [0 0 0 0 1] (3, 5)
+rank, pivots (3, (0, 1, 4)) 
+right kernel [   1    0 -1/a    0    0] ; [   0    1    0 -1/a    0] (2, 5)
+left kernel [] (0, 3)
+solve_right (-b*w + u, v, 0, 0, w) 
+unchecked (-b*w + u, v, 0, 0, w) 
+solve_left ValueError matrix equation has no solutions
+== [(e^(a+b), e^a), (e^b, 1)]
+det 0 
+charpoly x^2 + (-e^(a + b) - 1)*x 
+adjugate [        1      -e^a] ; [     -e^b e^(a + b)] (2, 2)
+inverse ZeroDivisionError input matrix must be nonsingular
+echelon [     1 e^(-b)] ; [     0      0] (2, 2)
+rank, pivots (1, (0,)) 
+right kernel [   1 -e^b] (1, 2)
+left kernel [   1 -e^a] (1, 2)
+solve_right ValueError matrix equation has no solutions
+unchecked (u*e^(-a - b), 0) 
+solve_left ValueError matrix equation has no solutions
+== [(1/x, 1/y), (1/(x*y), 1/(x+y))]
+det 1/((x + y)*x) - 1/(x*y^2) 
+charpoly x^2 + (-1/(x + y) - 1/x)*x + 1/((x + y)*x) - 1/(x*y^2) 
+adjugate [1/(x + y)      -1/y] ; [ -1/(x*y)       1/x] (2, 2)
+inverse [x + x/(y^2*(1/(x + y) - 1/y^2))      -x/(y*(1/(x + y) - 1/y^2))] ; [     -1/(y*(1/(x + y) - 1/y^2))           1/(1/(x + y) - 1/y^2)] (2, 2)
+echelon [1 0] ; [0 1] (2, 2)
+rank, pivots (2, (0, 1)) 
+right kernel [] (0, 2)
+left kernel [] (0, 2)
+solve_right (u*x - (v - u/y)*x/(y*(1/(x + y) - 1/y^2)), (v - u/y)/(1/(x + y) - 1/y^2)) 
+unchecked (u*x - (v - u/y)*x/(y*(1/(x + y) - 1/y^2)), (v - u/y)/(1/(x + y) - 1/y^2)) 
+solve_left (u*x - (v - u*x/y)/(y*(1/(x + y) - 1/y^2)), (v - u*x/y)/(1/(x + y) - 1/y^2)) 
+== [(1, 2, 0, 0, 0), (0, 1, 2, 0, 0), (0, 0, 1, 2, 0), (0, 0, 0, 1, 2), (2, 0, 0, 0, 1)]
+det 33 
+charpoly x^5 - 5*x^4 + 10*x^3 - 10*x^2 + 5*x - 33 
+adjugate [ 1 -2  4 -8 16] ; [16  1 -2  4 -8] ; [-8 16  1 -2  4] ; [ 4 -8 16  1 -2] ; [-2  4 -8 16  1] (5, 5)
+inverse [ 1/33 -2/33  4/33 -8/33 16/33] ; [16/33  1/33 -2/33  4/33 -8/33] ; [-8/33 16/33  1/33 -2/33  4/33] ; [ 4/33 -8/33 16/33  1/33 -2/33] ; [-2/33  4/33 -8/33 16/33  1/33] (5, 5)
+echelon [1 0 0 0 0] ; [0 1 0 0 0] ; [0 0 1 0 0] ; [0 0 0 1 0] ; [0 0 0 0 1] (5, 5)
+rank, pivots (5, (0, 1, 2, 3, 4)) 
+right kernel [] (0, 5)
+left kernel [] (0, 5)
+solve_right (-8/33*s + 16/33*t + 1/33*u - 2/33*v + 4/33*w, 4/33*s - 8/33*t + 16/33*u + 1/33*v - 2/33*w, -2/33*s + 4/33*t - 8/33*u + 16/33*v + 1/33*w, 1/33*s - 2/33*t + 4/33*u - 8/33*v + 16/33*w, 16/33*s + 1/33*t - 2/33*u + 4/33*v - 8/33*w) 
+unchecked (-8/33*s + 16/33*t + 1/33*u - 2/33*v + 4/33*w, 4/33*s - 8/33*t + 16/33*u + 1/33*v - 2/33*w, -2/33*s + 4/33*t - 8/33*u + 16/33*v + 1/33*w, 1/33*s - 2/33*t + 4/33*u - 8/33*v + 16/33*w, 16/33*s + 1/33*t - 2/33*u + 4/33*v - 8/33*w) 
+solve_left (4/33*s - 2/33*t + 1/33*u + 16/33*v - 8/33*w, -8/33*s + 4/33*t - 2/33*u + 1/33*v + 16/33*w, 16/33*s - 8/33*t + 4/33*u - 2/33*v + 1/33*w, 1/33*s + 16/33*t - 8/33*u + 4/33*v - 2/33*w, -2/33*s + 1/33*t + 16/33*u - 8/33*v + 4/33*w) 
+== [((x+y)/(x-y), 1), (1, (x-y)/(x+y))]
+det 0 
+charpoly x^2 + (-x/(x + y) - x/(x - y) + y/(x + y) - y/(x - y))*x 
+adjugate [-(x + y)/(x - y) + x/(x + y) + x/(x - y) - y/(x + y) + y/(x - y)                                                               -1] ; [                                                              -1 -(x - y)/(x + y) + x/(x + y) + x/(x - y) - y/(x + y) + y/(x - y)] (2, 2)
+inverse ZeroDivisionError input matrix must be nonsingular
+echelon [              1 (x - y)/(x + y)] ; [              0               0] (2, 2)
+rank, pivots (1, (0,)) 
+right kernel [               1 -(x + y)/(x - y)] (1, 2)
+left kernel [               1 -(x + y)/(x - y)] (1, 2)
+solve_right ValueError matrix equation has no solutions
+unchecked (u*(x - y)/(x + y), 0) 
+solve_left ValueError matrix equation has no solutions
+== [(1/(x^2+x), 1/x), (1/(x+1), 1)]
+det 1/(x^2 + x) - 1/((x + 1)*x) 
+charpoly x^2 + (-1/(x^2 + x) - 1)*x 
+adjugate [          1        -1/x] ; [ -1/(x + 1) 1/(x^2 + x)] (2, 2)
+inverse ZeroDivisionError input matrix must be nonsingular
+echelon [                         1                (x^2 + x)/x] ; [                         0 -(x^2 + x)/((x + 1)*x) + 1] (2, 2)
+rank, pivots (1, (0,)) 
+right kernel [           1 -x/(x^2 + x)] (1, 2)
+left kernel [                 1 -(x + 1)/(x^2 + x)] (1, 2)
+solve_right ValueError matrix equation has no solutions
+unchecked ((x^2 + x)*u, 0) 
+solve_left ValueError matrix equation has no solutions
+== [(a+b, a^2-b^2), (1, a-b)]
+det (a + b)*(a - b) - a^2 + b^2 
+charpoly x^2 - 2*a*x 
+adjugate [     a - b -a^2 + b^2] ; [        -1      a + b] (2, 2)
+inverse ZeroDivisionError input matrix must be nonsingular
+echelon [                          1         (a^2 - b^2)/(a + b)] ; [                          0 a - b - (a^2 - b^2)/(a + b)] (2, 2)
+rank, pivots (1, (0,)) 
+right kernel [                   1 -(a + b)/(a^2 - b^2)] (1, 2)
+left kernel [     1 -a - b] (1, 2)
+solve_right ValueError matrix equation has no solutions
+unchecked (u/(a + b), 0) 
+solve_left ValueError matrix equation has no solutions
+== [(I, x), (x, -I)]
+det -x^2 + 1 
+charpoly x^2 - x^2 + 1 
+adjugate [-I -x] ; [-x  I] (2, 2)
+inverse [-x^2/(I*x^2 - I) - I      I*x/(I*x^2 - I)] ; [     I*x/(I*x^2 - I)        1/(I*x^2 - I)] (2, 2)
+echelon [1 0] ; [0 1] (2, 2)
+rank, pivots (2, (0, 1)) 
+right kernel [] (0, 2)
+left kernel [] (0, 2)
+solve_right (-I*u + I*(I*u*x + v)*x/(I*x^2 - I), (I*u*x + v)/(I*x^2 - I)) 
+unchecked (-I*u + I*(I*u*x + v)*x/(I*x^2 - I), (I*u*x + v)/(I*x^2 - I)) 
+solve_left (-I*u + I*(I*u*x + v)*x/(I*x^2 - I), (I*u*x + v)/(I*x^2 - I)) 
+== [(arctan(x), x), (1, x^2)]
+det x^2*arctan(x) - x 
+charpoly x^2 + (-x^2 - arctan(x))*x + x^2*arctan(x) - x 
+adjugate [      x^2        -x] ; [       -1 arctan(x)] (2, 2)
+inverse [1/arctan(x) + x/((x^2 - x/arctan(x))*arctan(x)^2)                -x/((x^2 - x/arctan(x))*arctan(x))] ; [               -1/((x^2 - x/arctan(x))*arctan(x))                             1/(x^2 - x/arctan(x))] (2, 2)
+echelon [1 0] ; [0 1] (2, 2)
+rank, pivots (2, (0, 1)) 
+right kernel [] (0, 2)
+left kernel [] (0, 2)
+solve_right (u/arctan(x) - (v - u/arctan(x))*x/((x^2 - x/arctan(x))*arctan(x)), (v - u/arctan(x))/(x^2 - x/arctan(x))) 
+unchecked (u/arctan(x) - (v - u/arctan(x))*x/((x^2 - x/arctan(x))*arctan(x)), (v - u/arctan(x))/(x^2 - x/arctan(x))) 
+solve_left (u/arctan(x) - (v - u*x/arctan(x))/((x^2 - x/arctan(x))*arctan(x)), (v - u*x/arctan(x))/(x^2 - x/arctan(x))) 
+== [((a+b)/(a*b), 1/a), (1/b, 1/(a+b))]
+det 0 
+charpoly x^2 + (-1/(a + b) - 1/a - 1/b)*x 
+adjugate [1/(a + b) + 1/a - (a + b)/(a*b) + 1/b                                  -1/a] ; [                                 -1/b                             1/a + 1/b] (2, 2)
+inverse ZeroDivisionError input matrix must be nonsingular
+echelon [        1 b/(a + b)] ; [        0         0] (2, 2)
+rank, pivots (1, (0,)) 
+right kernel [         1 -(a + b)/b] (1, 2)
+left kernel [         1 -(a + b)/a] (1, 2)
+solve_right ValueError matrix equation has no solutions
+unchecked (a*b*u/(a + b), 0) 
+solve_left ValueError matrix equation has no solutions
+== [(sin(x), cos(x), 1, 0)]
+echelon [            1 cos(x)/sin(x)      1/sin(x)             0] (1, 4)
+rank, pivots (1, (0,)) 
+right kernel [      1       0 -sin(x)       0] ; [      0       1 -cos(x)       0] ; [      0       0       0       1] (3, 4)
+left kernel [] (0, 1)
+solve_right (u/sin(x), 0, 0, 0) 
+unchecked (u/sin(x), 0, 0, 0) 
+solve_left ValueError matrix equation has no solutions
+== [(a, a, a), (b, b, b), (c, c, c)]
+det 0 
+charpoly x^3 + (-a - b - c)*x^2 
+adjugate [-a*(b + c) + a*b + a*c -a*(b + c) + a*b + a*c -a*(b + c) + a*b + a*c] ; [-(a + c)*b + a*b + b*c -(a + c)*b + a*b + b*c -(a + c)*b + a*b + b*c] ; [-(a + b)*c + a*c + b*c -(a + b)*c + a*c + b*c -(a + b)*c + a*c + b*c] (3, 3)
+inverse ZeroDivisionError input matrix must be nonsingular
+echelon [1 1 1] ; [0 0 0] ; [0 0 0] (3, 3)
+rank, pivots (1, (0,)) 
+right kernel [ 1  0 -1] ; [ 0  1 -1] (2, 3)
+left kernel [   1    0 -a/c] ; [   0    1 -b/c] (2, 3)
+solve_right ValueError matrix equation has no solutions
+unchecked (u/a, 0, 0) 
+solve_left ValueError matrix equation has no solutions
+== [(0,), (x,), (y,)]
+echelon [1] ; [0] ; [0] (3, 1)
+rank, pivots (1, (0,)) 
+right kernel [] (0, 1)
+left kernel [   1    0    0] ; [   0    1 -x/y] (2, 3)
+solve_right ValueError matrix equation has no solutions
+unchecked (v/x) 
+solve_left (0, u/x, 0) 
+== [(1, x, y, 0), (0, 0, 1, x)]
+echelon [   1    x    0 -x*y] ; [   0    0    1    x] (2, 4)
+rank, pivots (2, (0, 2)) 
+right kernel [      1       0    -1/y 1/(x*y)] ; [      0       1    -x/y     1/y] (2, 4)
+left kernel [] (0, 2)
+solve_right (-v*y + u, 0, v, 0) 
+unchecked (-v*y + u, 0, v, 0) 
+solve_left ValueError matrix equation has no solutions
+== [(log(x), 1), (x, log(x)^2)]
+det log(x)^3 - x 
+charpoly x^2 + (-log(x)^2 - log(x))*x + log(x)^3 - x 
+adjugate [log(x)^2       -1] ; [      -x   log(x)] (2, 2)
+inverse [1/log(x) + x/((log(x)^2 - x/log(x))*log(x)^2)             -1/((log(x)^2 - x/log(x))*log(x))] ; [            -x/((log(x)^2 - x/log(x))*log(x))                       1/(log(x)^2 - x/log(x))] (2, 2)
+echelon [1 0] ; [0 1] (2, 2)
+rank, pivots (2, (0, 1)) 
+right kernel [] (0, 2)
+left kernel [] (0, 2)
+solve_right (u/log(x) - (v - u*x/log(x))/((log(x)^2 - x/log(x))*log(x)), (v - u*x/log(x))/(log(x)^2 - x/log(x))) 
+unchecked (u/log(x) - (v - u*x/log(x))/((log(x)^2 - x/log(x))*log(x)), (v - u*x/log(x))/(log(x)^2 - x/log(x))) 
+solve_left (u/log(x) - (v - u/log(x))*x/((log(x)^2 - x/log(x))*log(x)), (v - u/log(x))/(log(x)^2 - x/log(x))) 
+== [(sqrt(2), 2), (1, sqrt(2))]
+det 0 
+charpoly x^2 - 2*sqrt(2)*x 
+adjugate [sqrt(2)      -2] ; [     -1 sqrt(2)] (2, 2)
+inverse ZeroDivisionError input matrix must be nonsingular
+echelon [      1 sqrt(2)] ; [      0       0] (2, 2)
+rank, pivots (1, (0,)) 
+right kernel [           1 -1/2*sqrt(2)] (1, 2)
+left kernel [       1 -sqrt(2)] (1, 2)
+solve_right ValueError matrix equation has no solutions
+unchecked (1/2*sqrt(2)*u, 0) 
+solve_left ValueError matrix equation has no solutions
+== [(1, -1, 0, 0), (0, 1, -1, 0), (0, 0, 1, -1), (-1, 0, 0, 1)]
+det 0 
+charpoly x^4 - 4*x^3 + 6*x^2 - 4*x 
+adjugate [1 1 1 1] ; [1 1 1 1] ; [1 1 1 1] ; [1 1 1 1] (4, 4)
+inverse ZeroDivisionError input matrix must be nonsingular
+echelon [ 1  0  0 -1] ; [ 0  1  0 -1] ; [ 0  0  1 -1] ; [ 0  0  0  0] (4, 4)
+rank, pivots (3, (0, 1, 2)) 
+right kernel [1 1 1 1] (1, 4)
+left kernel [1 1 1 1] (1, 4)
+solve_right ValueError matrix equation has no solutions
+unchecked (u + v + w, v + w, w, 0) 
+solve_left ValueError matrix equation has no solutions
+== [(x^(1/3), x^(2/3)), (1, x)]
+det x^(4/3) - x^(2/3) 
+charpoly x^2 + (-x - x^(1/3))*x + x^(4/3) - x^(2/3) 
+adjugate [       x -x^(2/3)] ; [      -1  x^(1/3)] (2, 2)
+inverse [1/x^(1/3) + 1/(x - x^(1/3))      -x^(1/3)/(x - x^(1/3))] ; [ -1/((x - x^(1/3))*x^(1/3))             1/(x - x^(1/3))] (2, 2)
+echelon [1 0] ; [0 1] (2, 2)
+rank, pivots (2, (0, 1)) 
+right kernel [] (0, 2)
+left kernel [] (0, 2)
+solve_right (u/x^(1/3) - (v - u/x^(1/3))*x^(1/3)/(x - x^(1/3)), (v - u/x^(1/3))/(x - x^(1/3))) 
+unchecked (u/x^(1/3) - (v - u/x^(1/3))*x^(1/3)/(x - x^(1/3)), (v - u/x^(1/3))/(x - x^(1/3))) 
+solve_left (u/x^(1/3) + (u*x^(1/3) - v)/((x - x^(1/3))*x^(1/3)), -(u*x^(1/3) - v)/(x - x^(1/3))) 
+== [((x^2-1)/(x-1), x+1, 0), (1, 1, x)]
+echelon [                             1      (x + 1)*(x - 1)/(x^2 - 1)                              0] ; [                             0 -(x + 1)*(x - 1)/(x^2 - 1) + 1                              1] (2, 3)
+rank, pivots (2, (0, 2)) 
+right kernel [                                                           1                                 -(x^2 - 1)/((x + 1)*(x - 1)) -(x^2 - 1)*((x + 1)*(x - 1)/(x^2 - 1) - 1)/((x + 1)*(x - 1))] (1, 3)
+left kernel [] (0, 2)
+solve_right (u*(x - 1)/(x^2 - 1), 0, (v - u*(x - 1)/(x^2 - 1))/x) 
+unchecked (u*(x - 1)/(x^2 - 1), 0, (v - u*(x - 1)/(x^2 - 1))/x) 
+solve_left ValueError matrix equation has no solutions
+== [(1/x, 2/x, 3/x), (x, 2*x, 4*x)]
+echelon [1 2 0] ; [0 0 1] (2, 3)
+rank, pivots (2, (0, 2)) 
+right kernel [   1 -1/2    0] (1, 3)
+left kernel [] (0, 2)
+solve_right (u*x + 3*(u*x^2 - v)/x, 0, -(u*x^2 - v)/x) 
+unchecked (u*x + 3*(u*x^2 - v)/x, 0, -(u*x^2 - v)/x) 
+solve_left ValueError matrix equation has no solutions
+== [(x^2, x*y), (x*y, y^2)]
+det 0 
+charpoly x^2 + (-x^2 - y^2)*x 
+adjugate [ y^2 -x*y] ; [-x*y  x^2] (2, 2)
+inverse ZeroDivisionError input matrix must be nonsingular
+echelon [  1 y/x] ; [  0   0] (2, 2)
+rank, pivots (1, (0,)) 
+right kernel [   1 -x/y] (1, 2)
+left kernel [   1 -x/y] (1, 2)
+solve_right ValueError matrix equation has no solutions
+unchecked (u/x^2, 0) 
+solve_left ValueError matrix equation has no solutions
+== without a solution, unchecked: the first independent rows count
+[[0, 1], [0, 2], [1, 0]] (c, a) 
+[[1], [2], [3]] (a) 
+[[0, 1], [0, 2], [0, 3], [1, 0]] (d, a) 
+[[1, 0], [2, 0], [0, 1], [0, 3]] (a, c) 
+[[1, 1], [2, 2]] (a, 0) 
+[[0, x], [0, 2*x], [x, 0]] (c/x, a/x) 
+[[x, 0, 0], [x, 0, 0], [0, 1, 0], [0, 1, 0], [0, 0, 1]] (a/x, c, x) 
+== options and shapes
+basis echelon [   1 -1/a] (1, 2)
+basis pivot [-a  1] (1, 2)
+basis bogus ValueError matrix kernel basis format 'bogus' not recognized
+charpoly t t^2 + (-x - 1)*t - a^2 + x 
+charpoly x x^2 + (-x - 1)*x - a^2 + x 
+charpoly lam lam^2 + (-x - 1)*lam - a^2 + x 
+its ring Univariate Polynomial Ring in t over Symbolic Ring 
+an equal row in disguise 1 
+0 x 0 det 1 
+0 x 0 rank 0 
+0 x 0 pivots () 
+0 x 0 inverse [] (0, 0)
+0 x 0 echelon_form [] (0, 0)
+0 x 2 det ValueError self must be a square matrix
+0 x 2 rank 0 
+0 x 2 pivots () 
+0 x 2 inverse ArithmeticError self must be a square matrix
+0 x 2 echelon_form [] (0, 2)
+2 x 0 det ValueError self must be a square matrix
+2 x 0 rank 0 
+2 x 0 pivots () 
+2 x 0 inverse ArithmeticError self must be a square matrix
+2 x 0 echelon_form [] (2, 0)
+== jacobian
+f by x: [2*x*y] (1, 1)
+f by (y, x): [  x^2 2*x*y] (1, 2)
+f by vector: [2*x*y   x^2] (1, 2)
+f by []: [] (1, 0)
+f by (x, x): [2*x*y 2*x*y] (1, 2)
+f by (p, q): [0 0] (1, 2)
+[f, x*y] by x: [2*x*y] ; [    y] (2, 1)
+[f, x*y] by (y, x): [  x^2 2*x*y] ; [    x     y] (2, 2)
+[f, x*y] by vector: [2*x*y   x^2] ; [    y     x] (2, 2)
+[f, x*y] by []: [] (2, 0)
+[f, x*y] by (x, x): [2*x*y 2*x*y] ; [    y     y] (2, 2)
+[f, x*y] by (p, q): [0 0] ; [0 0] (2, 2)
+vector by x: [2*x*y] ; [    y] (2, 1)
+vector by (y, x): [  x^2 2*x*y] ; [    x     y] (2, 2)
+vector by vector: [2*x*y   x^2] ; [    y     x] (2, 2)
+vector by []: [] (2, 0)
+vector by (x, x): [2*x*y 2*x*y] ; [    y     y] (2, 2)
+vector by (p, q): [0 0] ; [0 0] (2, 2)
+g by x: [(x, y) |--> 2*x*y] (1, 1)
+g by (y, x): [  (x, y) |--> x^2 (x, y) |--> 2*x*y] (1, 2)
+g by vector: [(x, y) |--> 2*x*y   (x, y) |--> x^2] (1, 2)
+g by []: [] (1, 0)
+g by (x, x): [(x, y) |--> 2*x*y (x, y) |--> 2*x*y] (1, 2)
+g by (p, q): [(x, y) |--> 0 (x, y) |--> 0] (1, 2)
+[g, x] by x: [(x, y) |--> 2*x*y] ; [    (x, y) |--> 1] (2, 1)
+[g, x] by (y, x): [  (x, y) |--> x^2 (x, y) |--> 2*x*y] ; [    (x, y) |--> 0     (x, y) |--> 1] (2, 2)
+[g, x] by vector: [(x, y) |--> 2*x*y   (x, y) |--> x^2] ; [    (x, y) |--> 1     (x, y) |--> 0] (2, 2)
+[g, x] by []: [] (2, 0)
+[g, x] by (x, x): [(x, y) |--> 2*x*y (x, y) |--> 2*x*y] ; [    (x, y) |--> 1     (x, y) |--> 1] (2, 2)
+[g, x] by (p, q): [(x, y) |--> 0 (x, y) |--> 0] ; [(x, y) |--> 0 (x, y) |--> 0] (2, 2)
+[] by x: [] (0, 0)
+[] by (y, x): [] (0, 0)
+[] by vector: [] (0, 0)
+[] by []: [] (0, 0)
+[] by (x, x): [] (0, 0)
+[] by (p, q): [] (0, 0)
+5 by x: [0] (1, 1)
+5 by (y, x): [0 0] (1, 2)
+5 by vector: [0 0] (1, 2)
+5 by []: [] (1, 0)
+5 by (x, x): [0 0] (1, 2)
+5 by (p, q): [0 0] (1, 2)
+[[x, y]] by x: TypeError 
+[[x, y]] by (y, x): TypeError 
+[[x, y]] by vector: TypeError 
+[[x, y]] by []: [] (1, 0)
+[[x, y]] by (x, x): TypeError 
+[[x, y]] by (p, q): TypeError 
+a row by x: [2*x*y] ; [    1] (2, 1)
+a row by (y, x): [  x^2 2*x*y] ; [    0     1] (2, 2)
+a row by vector: [2*x*y   x^2] ; [    1     0] (2, 2)
+a row by []: [] (2, 0)
+a row by (x, x): [2*x*y 2*x*y] ; [    1     1] (2, 2)
+a row by (p, q): [0 0] ; [0 0] (2, 2)
+p^2*q by x: TypeError 
+p^2*q by (y, x): TypeError 
+p^2*q by vector: TypeError 
+p^2*q by []: [] (1, 0)
+p^2*q by (x, x): TypeError 
+p^2*q by (p, q): [2*p*q   p^2] (1, 2)
+[p, x] by x: TypeError 
+[p, x] by (y, x): TypeError 
+[p, x] by vector: TypeError 
+[p, x] by []: [] (2, 0)
+[p, x] by (x, x): TypeError 
+[p, x] by (p, q): [1 0] ; [0 0] (2, 2)
+[vector] by x: TypeError 
+[vector] by (y, x): TypeError 
+[vector] by vector: TypeError 
+[vector] by []: [] (1, 0)
+[vector] by (x, x): TypeError 
+[vector] by (p, q): TypeError 

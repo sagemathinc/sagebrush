@@ -1,0 +1,27 @@
+{
+ "lib/_sage_symbolic_linalg.py ::  :: entry is known and one is undecided, the work stops with NotImplementedError. The #0": {
+  "class": "none",
+  "owner": "symbolic linear algebra",
+  "reason": "a pivot that can't be proved nonzero, or a zero test without an answer: refused or passed on, no cap; the size itself is refused by the context (_Entries.grew)"
+ },
+ "lib/_sage_symbolic_linalg.py :: _Work :: \"\"\"The size of the living entries together; ctx.grew refuses too large a one.\"\"\" #0": {
+  "class": "none",
+  "owner": "symbolic linear algebra",
+  "reason": "a pivot that can't be proved nonzero, or a zero test without an answer: refused or passed on, no cap; the size itself is refused by the context (_Entries.grew)"
+ },
+ "lib/_sage_symbolic_linalg.py :: _undecided :: return NotImplementedError(\"cannot decide whether an entry in column %s is zero; the rank is at least %s\" % (column, rank)) #0": {
+  "class": "none",
+  "owner": "symbolic linear algebra",
+  "reason": "a pivot that can't be proved nonzero, or a zero test without an answer: refused or passed on, no cap; the size itself is refused by the context (_Entries.grew)"
+ },
+ "lib/_sage_symbolic_linalg.py :: inverse :: except NotImplementedError as doubt: #0": {
+  "class": "none",
+  "owner": "symbolic linear algebra",
+  "reason": "a pivot that can't be proved nonzero, or a zero test without an answer: refused or passed on, no cap; the size itself is refused by the context (_Entries.grew)"
+ },
+ "lib/_sage_symbolic_linalg.py :: solve :: except NotImplementedError as doubt: #0": {
+  "class": "none",
+  "owner": "symbolic linear algebra",
+  "reason": "a pivot that can't be proved nonzero, or a zero test without an answer: refused or passed on, no cap; the size itself is refused by the context (_Entries.grew)"
+ }
+}
