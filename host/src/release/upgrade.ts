@@ -56,7 +56,10 @@ export function compareVersions(a: string, b: string): number {
 }
 
 export type FileEntry = { name: string; sha256: string; size: number };
-export type Manifest = { format: typeof FORMAT; channel: Channel; version: string; created: string; valid_until: string; files: Record<string, FileEntry> };
+export type Manifest = { format: typeof FORMAT; channel: Channel; version: string; created: string; valid_until: string; files: Record<string, FileEntry>;
+  /** For who publishes it (release/publish.mjs), not looked at by a host: its programs follow the channel their install
+   *  names, and its install.sh's sha256. */
+  channel_by_install?: boolean; install_sh?: string };
 export type KeyStatement = { format: typeof KEYS_FORMAT; seq: number; active: string[]; revoked: string[] };
 
 /** A public key: an Ed25519 key's raw 32 bytes, base64 (as key.ts has it), or a KeyObject. */
