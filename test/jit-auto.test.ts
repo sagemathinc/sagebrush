@@ -36,6 +36,29 @@ print(total(a), total(a), _njit.report().split(",")[0])
   assert.ok(r.startsWith(plain.join(" ") + " total (not marked): 2 compiled calls"), r);
 });
 
+// (that the compiler is not fetched for them: web/test-jit-auto.mjs)
+test("a hot function called with a list or an object says why it stays with Python, and is left alone", () => {
+  const { stdout, stderr } = cli(["-c", `
+import _njit
+class P: pass
+def f(a, n):
+    s = 0
+    for x in range(n): s += x
+    return s
+def g(n, p):
+    s = 0
+    for x in range(n): s += x
+    return s
+for k in range(20): f([1], 200000); g(200000, P())
+print(_njit.report())
+print(f(1, 200000), _njit.stats(f)[0])
+`], true);
+  assert.equal(stderr, "");
+  assert.match(stdout, /a is of type list, which is not supported/);
+  assert.match(stdout, /p is of type P, which is not supported/);
+  assert.ok(stdout.endsWith("\n19999900000 0\n"), stdout);
+});
+
 test("what a program can see is the same: stores undone whole, errors, recursion depth, changed globals", () => {
   // (a store that ends the function is recorded too: the NaN rule can undo a call at its very end)
   assert.equal(both(`

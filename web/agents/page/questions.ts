@@ -18,7 +18,7 @@ import { marked, markIn } from "../../workspace/hostlink/hidden";
 import { HOST_ANSWERS } from "../../workspace/hostlink/sign-out";
 import { mountAttach } from "../attach";
 import { $, toast } from "./dom";
-import { setUnsent, unsentIn } from "./drafts";
+import { addUnsent } from "./drafts";
 import { md, renderedNode, typeset } from "./render";
 import { revealEntry } from "./search-turns";
 import { state } from "./session";
@@ -157,7 +157,7 @@ function drop(b: Box, box = false) {
   if (!box) put(b.key, null);
   for (const l of b.late.splice(0)) toMessage(b.chat, l);
 }
-function toMessage(chat: string, text: string) { if (!A?.who(chat)) return; const v = unsentIn(chat); setUnsent(chat, v.trim() ? `${v}\n\n${text}` : text); }
+function toMessage(chat: string, text: string) { if (!A?.who(chat)) return; addUnsent(chat, text); }
 /** Whether the caret is nowhere else now: in this box, or on nothing (a button gone, a box out of use while it sends). */
 const free = (b: Box) => !document.activeElement || document.activeElement === document.body || b.el.contains(document.activeElement);
 
@@ -370,7 +370,11 @@ function place() {
   main.style.setProperty("--ask-w", `${Math.round(Math.min(width, r.width - W.chat))}px`);
   main.style.setProperty("--ask-top", `${Math.round($(".top").getBoundingClientRect().bottom - r.top)}px`);
 }
-export function hide() { opened.delete(shownFor || state.current); A?.redraw(); }
+export function hide() {
+  // (what was typed or taken out a moment ago is kept first: the bar goes by what's kept, and nothing may draw it again soon)
+  for (const b of boxes.values()) if (b.timer) keep(b, true);
+  opened.delete(shownFor || state.current); A?.redraw();
+}
 
 /** The questions of the chat shown, its drawer opened, at `question` if it's given. */
 export function show(chat: string, question?: string) {
