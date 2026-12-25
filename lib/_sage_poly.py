@@ -239,11 +239,7 @@ class _Ring:
             sage: QQ[pi]
             Univariate Polynomial Ring in pi over Rational Field
         """
-        if isinstance(names, list):
-            # QQ[['x']]: power series
-            import _sage_series
-            return _sage_series._series_ring_from_list(self, names)
-        K = _algebraic_extension(self, names)
+        K = None if isinstance(names, list) else _algebraic_extension(self, names)
         if K is not None:
             return K
         return _bracket_ring(self, names)
@@ -944,6 +940,8 @@ class PolynomialRing_(_ParentMethods):
             if d._ring._base is self._base:
                 raise TypeError("fraction must have unit denominator")
             raise TypeError("denominator must be a unit")
+        if type(x).__name__ in ("Vector", "FFVector"):
+            raise TypeError("unable to convert %r to an element of %r" % (x, self))
         if isinstance(x, (list, tuple)):
             f = Polynomial(self, _numbers(list(x), self._base))
             if f.parent() is not self:
@@ -961,7 +959,11 @@ class PolynomialRing_(_ParentMethods):
             return p
         if self._base is ZZ and (isinstance(x, _F) or type(x) is _sa().Rational):
             x = ZZ(x)
-        return Polynomial(self, [x])
+        f = Polynomial(self, [x])
+        if self._base is ZZ and f.parent() is not self:
+            # (a decimal: ZZ['x'](1.5) was 3/2, over QQ)
+            raise TypeError("no conversion of this rational to integer")
+        return f
 
     def is_field(self):
         """False: a polynomial ring is not a field.
@@ -1173,6 +1175,17 @@ def _check_ring_names(names):
 
 
 def _bracket_ring(base, names):
+    """base['x'], base['x', 'y'] and base[]: a polynomial ring; base[['x']]
+    and base[[]]: a power series ring.
+
+    EXAMPLES::
+
+        sage: P.<p> = QQ[]; T.<w> = P[[]]; T, 1/(1 - w) + O(w^3)
+        (Power Series Ring in w over Univariate Polynomial Ring in p over Rational Field, 1 + w + w^2 + O(w^3))
+    """
+    if isinstance(names, list):
+        import _sage_series
+        return _sage_series._series_ring_from_list(base, names)
     # Brackets strip whitespace even around a single name. Pass it as
     # a name, since a positional string of digits would specify a count.
     if isinstance(names, str) and "," not in names:
@@ -2151,6 +2164,8 @@ class Polynomial:
             sage: f = x^2 + 1
             sage: f(3), f(1/2), f(x + 1)
             (10, 5/4, x^2 + 2*x + 2)
+            sage: L.<w> = LaurentSeriesRing(QQ); f(w^-2 + O(w^-1))
+            w^-4 + O(w^-3)
             sage: ZZ['x']([1, 10])(GF(7)(2)), f(GF(7)(2))
             Traceback (most recent call last):
             ...
@@ -2226,8 +2241,13 @@ class Polynomial:
                 # of the coefficients' ring and the argument's, as Sage's: R(0)(x)
                 # is R's zero, not a scalar)
                 return c0 * v ** 0
-        r = 0
-        for a in reversed(self._c):
+        c, r = self._c, 0
+        if c and type(v).__name__ == "Series":
+            # (from the leading coefficient: 0*(w^-2 + O(w^-1)) is O(w^-1), not 0; the coefficients as
+            # elements of their ring: over QQ, a series over ZZ gives one over QQ, as Sage's)
+            c = [self._out(a) for a in c]
+            r = c.pop()
+        for a in reversed(c):
             r = r * v + a
         return self._out(_norm(r)) if isinstance(r, (int, _F)) else r
 

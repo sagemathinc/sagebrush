@@ -118,7 +118,7 @@ try {
 const ci = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
 for (const line of ci.split("\n").filter(l => l.includes("node --test "))) assert(line.includes("--test-timeout=300000"), line);
 const servers = [...ci.matchAll(/python3 web\/serve\.py 8765 &[\s\S]*?kill -0 "\$server_pid"/g)];
-assert.equal(servers.length, 9);
+assert.equal(servers.length, 10);
 for (const [block] of servers) {
   assert(block.indexOf("trap cleanup_server EXIT") < block.indexOf("node scripts/wait-for-port.mjs 8765"));
   assert(block.includes("node scripts/wait-for-port.mjs 8765"));
