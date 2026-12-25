@@ -8,6 +8,7 @@ import { entryUrl } from "../../workspace/entry-url";
 import { icon as panelIcon } from "../../workspace/files-toggle";
 import { $, esc, toast } from "./dom";
 import type { Released } from "./files";
+import type { Leaving } from "../../workspace/my-files";
 import { hooks } from "./hooks";
 import { mountHost } from "./pane-hosts";
 import { textWaits } from "./location-file";
@@ -219,6 +220,28 @@ export async function releaseHosts(threadId: string | null, left = false): Promi
     renderArtifacts();
   }
   return false;
+}
+
+/** This browser's copies are about to be deleted (web/workspace/my-files.ts): every file of this browser's open here, in
+ *  whichever chat, let go of: saved, or kept in a copy; its text stays to be read until `over`, and then the pane is drawn
+ *  anew. `files`: their paths; `left`: those that couldn't be. */
+export function letFilesGo(over: Promise<void>): Leaving {
+  const here = "browser\u0000", open = [...hosts.values()].flatMap((h) => { const f = fileOf(h.key); return f?.startsWith(here) ? [{ h, path: f.slice(here.length) }] : []; });
+  const gone: Host[] = [];
+  const left = Promise.all(open.map(async ({ h, path }) => {
+    going.add(h);
+    const r: Released = h.release ? await h.release().catch((e) => ({ ok: false as const, why: String((e as Error)?.message ?? e) })) : { ok: true };
+    going.delete(h);
+    if ("why" in r) h.bar = notClosed(ownerOf(h.key), h, r.why); else gone.push(h);
+    return r.ok ? [] : [path];
+  })).then((l) => l.flat());
+  void Promise.all([over, left]).then(() => {
+    for (const h of gone) if (hosts.get(h.key) === h) { hosts.delete(h.key); h.el.remove(); }
+    setHeadKey("");
+    renderArtifacts();
+    for (const f of hooks.notebooks) f();
+  });
+  return { files: open.map((x) => x.path), left };
 }
 
 /** A file downloaded from text (a Blob and an <a download>): works where the workspace can't store anything. */

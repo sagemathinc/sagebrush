@@ -386,8 +386,9 @@ const SITE_KEY_DB = "sagebrush-site-key-v1";
  *  files' changes; `unsent` counts the changes still not in Cloud after (null: it can't be known yet); `unsaved` the open files whose edits still
  *  aren't saved after (a save refused: changed elsewhere meanwhile), which leaving the page would drop. */
 /** `close`: lets go of the workspace. `signOut`: asks whether to sign out, and does what it means here, given how many
- *  changes aren't in Cloud (null: not known), once `leave` (what's open let go of) says it may; null where that is the plain question's. */
-type PageHooks = { close?: () => void; signOut?: (unsent: number | null, leave?: () => Promise<boolean>) => Promise<boolean> | null; flush?: () => Promise<unknown>; unsent?: () => Promise<number | null>; unsaved?: () => number };
+ *  changes aren't in Cloud (null: not known), once `leave` (what's open let go of) says it may; null where that is the plain question's.
+ *  `opening`: whether that can be asked, once My files has opened here or can't; null: nothing to wait for. */
+type PageHooks = { opening?: () => Promise<boolean> | null; close?: () => void; signOut?: (unsent: number | null, leave?: () => Promise<boolean>) => Promise<boolean> | null; flush?: () => Promise<unknown>; unsent?: () => Promise<number | null>; unsaved?: () => number };
 const pageHooks = (): PageHooks => ((globalThis as { __sbAccountHooks?: PageHooks }).__sbAccountHooks ?? {});
 const flushPage = (ms: number) => { const f = pageHooks().flush; return f ? Promise.race([f().then(() => {}, () => {}), new Promise<void>((r) => setTimeout(r, ms))]) : Promise.resolve(); };
 const unsavedOpen = () => { try { return pageHooks().unsaved?.() ?? 0; } catch { return 0; } };
@@ -407,18 +408,54 @@ export const UNKNOWN_QUESTION =
   "My files is still opening, so it isn't known yet whether all your changes have reached Cloud. " +
   "Any that haven't stay in this browser and go up the next time you're signed in here. Sign out anyway?";
 
+/** My files is still opening, and only it can delete this browser's copies of the account's files: waited for, shown, for as
+ *  long as the person likes. "on": it's there. "keep": sign out, the copies left. "stay": don't sign out. */
+function untilOpen(opening: Promise<boolean>): Promise<"on" | "keep" | "stay"> {
+  return new Promise((done) => {
+    const dlg = accountDialog("Sign out?"), said = document.createElement("p"), foot = document.createElement("div");
+    const button = (text: string, plain: boolean, is: "keep" | "stay") => {
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = text; if (plain) b.className = "sbacct-plain";
+      b.onclick = () => { done(is); dlg.close(); };
+      foot.append(b);
+      return b;
+    };
+    dlg.classList.add("sbacct-out");
+    foot.className = "sbacct-foot";
+    said.setAttribute("role", "status");
+    const kept = " Changes that haven't reached Cloud stay in this browser too, and go up the next time you're signed in here.";
+    said.textContent = "My files is still opening. Once it's open, this browser's copies of files that are in Cloud can be deleted.";
+    const stay = button("Stay", true, "stay"), out = button("Sign out, keep the copies", true, "keep");
+    out.title = kept.trim();
+    dlg.append(said, foot);
+    dlg.addEventListener("close", () => done("stay"));
+    dlg.showModal();
+    stay.focus();
+    void opening.catch(() => false).then((on) => {
+      if (on) { done("on"); return dlg.close(); }
+      said.textContent = "My files couldn't be opened, so this browser's copies of your files weren't deleted: they stay here if you sign out." + kept;
+      out.textContent = "Sign out all the same";
+    });
+  });
+}
+
 /** Before a sign-out: the page's edits saved and My files' changes sent (at most 8 s); then, if some still haven't
  *  reached Cloud, the person asked. Whether to sign out. Nothing is dropped either way: what wasn't sent stays here. */
 export async function signOutGuard(o: { flush?: () => Promise<unknown>; unsent?: () => Promise<number | null>; unsaved?: () => number; confirm?: (text: string) => boolean; ms?: number; leave?: () => Promise<boolean> } = {}): Promise<boolean> {
   const hooks = pageHooks();
   const flush = o.flush ?? hooks.flush, unsent = o.unsent ?? hooks.unsent, unsaved = o.unsaved ?? hooks.unsaved;
   const ask = o.confirm ?? ((t: string) => confirm(t));
-  if (flush) await Promise.race([flush().then(() => {}, () => {}), new Promise<void>((r) => setTimeout(r, o.ms ?? 8000))]);
+  // (this browser's copies of an account's files are here, and what deletes them isn't yet)
+  const opening = o.unsent ? null : hooks.opening?.() ?? null, open = opening ? await untilOpen(opening) : "on";
+  if (open === "stay") return false;
+  if (flush && open === "on") await Promise.race([flush().then(() => {}, () => {}), new Promise<void>((r) => setTimeout(r, o.ms ?? 8000))]);
   // (an open file's edit the flush couldn't save (refused: changed elsewhere since) is lost by the reload: asked first; or
   //  once what's open is let go of, which keeps such an edit in a copy)
   const drops = () => { let k = 0; try { k = unsaved ? unsaved() : 0; } catch {} return k > 0 && !ask(unsavedQuestion(k)); };
   const leave = o.leave && (async () => (await o.leave!()) && !drops());
   if (!leave && drops()) return false;
+  // (what stays here was said, and what wasn't sent)
+  if (open === "keep") return !leave || (await leave());
   const n = unsent ? await unsent().catch(() => null) : 0;
   const asked = o.unsent ? null : hooks.signOut?.(n, leave);
   if (asked) return asked;

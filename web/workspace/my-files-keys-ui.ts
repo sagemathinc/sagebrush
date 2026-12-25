@@ -611,7 +611,7 @@ export class KeysUI {
   }
 
   /** This browser was removed: what became of what it had. */
-  async removed(r: { wiped: number; kept: number }): Promise<void> {
+  async removed(r: { wiped: number; kept: number; open?: string[] }): Promise<void> {
     this.offered = true; // (this dialog leads to it)
     // (whatever was asked is over: this browser can't do it any more)
     this.box?.end();
@@ -620,8 +620,16 @@ export class KeysUI {
     return this.flow("This browser was removed", async (b) => {
       const files = (n: number) => `${n} file${n === 1 ? "" : "s"}`;
       const text = [r.wiped ? `${files(r.wiped)} that ${r.wiped === 1 ? "is" : "are"} in Cloud ${r.wiped === 1 ? "was" : "were"} deleted here.` : "", r.kept ? `${files(r.kept)} that may be only here ${r.kept === 1 ? "is" : "are"} kept.` : ""].filter(Boolean).join(" ");
-      again = (await b.ask([p("One of your other browsers removed it, so it can't open your files."), ...(text ? [p(text)] : [])], [{ label: "Close" }, { label: "Approve it again", primary: true }])) === "Approve it again";
+      again = (await b.ask([p("One of your other browsers removed it, so it can't open your files."), ...(text ? [p(text)] : []), ...(r.open?.length ? [p("Kept too, for they're still open in a tab:"), ...names(r.open)] : [])], [{ label: "Close" }, { label: "Approve it again", primary: true }])) === "Approve it again";
     }, true).then(() => { if (again) void this.approve(); });
+  }
+
+  /** Until `over`: this browser's copies are being deleted, by this tab or another, and nothing else is done here. */
+  clearing(over: Promise<void>): void {
+    void this.flow("One moment…", async (b) => {
+      b.say([p("This browser's copies of files that are in Cloud are being deleted.")]);
+      await over;
+    }, true);
   }
 
   /** Before a sign-out, `unsent` changes still only here: whether to, and this browser's copies of what is in Cloud deleted
@@ -639,9 +647,10 @@ export class KeysUI {
       b.name("Sign out?");
       b.say([p("Signing out…")]);
       // (an edit that couldn't be saved is kept in a copy as its file closes: that goes up too)
-      if (leave) { if (!(await leave())) return; await this.mf.flush(8000).catch(() => {}); }
+      // (clear sends it)
+      if (leave && !(await leave())) return;
       const failed = (e: unknown) => { console.warn("my files: sign out", e); return false; };
-      const cleared = await this.mf.clear({ read: true, hold: true }).then((r) => r.done, failed);
+      const { done: cleared, open } = await this.mf.clear({ read: true, hold: true }).catch((e) => ({ done: failed(e), open: [] as string[] }));
       const forgot = !forgets || (await this.keys.forget().then(() => true, failed));
       if (!cleared || !forgot) {
         const left = [...(cleared ? [] : ["its copies weren't deleted"]), ...(forgot ? [] : ["it wasn't forgotten"])].join(", and ");
@@ -650,6 +659,8 @@ export class KeysUI {
           return;
         }
       }
+      else if (open.length && (await b.ask([p(`${open.length === 1 ? "This file stays" : "These files stay"} in this browser: ${open.length === 1 ? "it's" : "they're"} still open in a tab, where something may not be saved yet.`),
+        ...names(open)], [{ label: "Stay" }, { label: "Sign out", primary: true }], { escape: false })) === "Stay") { location.reload(); return; }
       // (whoever signs in here next is asked afresh)
       try { for (const n of ["setup", "approve"]) sessionStorage.removeItem(ASKED + n); } catch {}
       out = true;
@@ -669,7 +680,8 @@ export class KeysUI {
     const list = others?.length ? [p("Then only your recovery code opens your files, or a browser you approved and didn't forget:"),
       h("div", { className: "mfk-list" }, ...others.map((x) => h("div", { className: "mfk-row" }, h("b", { textContent: x.device.name }), h("small", { textContent: when(x.at) }))))]
       : [p(others ? "No other browser can open your files. Then only your recovery code can." : "Which other browsers can open your files isn't known now. Without one, only your recovery code can.")];
-    const lost = d?.recoveryUnconfirmed ? [p(`You haven't saved a recovery code.${others?.length ? "" : " Get one first: without it, nobody could open your files any more."}`, "mfk-bad")] : [];
+    // (nor is a code taken for saved because nothing here says that it wasn't: one shown in another browser, say)
+    const lost = d?.recoverySaved ? [] : [p(`${d?.recoveryUnconfirmed ? "You haven't saved a recovery code." : "This browser doesn't know whether you saved your recovery code."}${others?.length ? "" : " Get a new one here first: without one, nobody could open your files any more."}`, "mfk-bad")];
     const no = "Only sign out", yes = "Forget it too";
     const did = await b.ask([...list, ...lost], [{ label: "Stay" }, ...(lost.length && !others?.length ? [] : [{ label: yes }]), { label: no, primary: true }]);
     if (did === "Stay") throw cancelled();
@@ -696,6 +708,8 @@ function printSheet(s: Sheet) {
   document.body.append(f);
 }
 
+/** Some paths, one a line. */
+const names = (paths: string[]) => [h("div", { className: "mfk-list" }, ...paths.map((x) => h("div", { className: "mfk-row", textContent: x.replace(/^\//, "") })))];
 const when = (at: number | null) => (at === null ? "" : "added " + new Date(at).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }));
 /** what this tab asked already by itself */
 const ASKED = "sagebrush-myfiles-asked:";

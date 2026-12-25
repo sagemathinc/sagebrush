@@ -42,8 +42,8 @@ const browsers = [], origins = [];
 try {
   // (as an account that signed in with an email has it)
   await (await h.mf.getD1Database("SHARE_DB", "sync")).prepare("UPDATE accounts SET email = ?2 WHERE account_id = ?1").bind(A, "person@example.com").run();
-  for (let i = 0; i < 4; i++) {
-    origins.push(await deviceOrigin({ target: h.url, cookie: await h.signIn(i === 3 ? OLD : A), files: DIST }));
+  for (let i = 0; i < 5; i++) {
+    origins.push(await deviceOrigin({ target: h.url, cookie: await h.signIn(i >= 3 ? OLD : A), files: DIST }));
     browsers.push(await device());
   }
   const load = async (P, i, path = "/agents/?ui=next&chat&speed=20") => {
@@ -72,6 +72,23 @@ try {
   const act = (P, label) => P.ev(`(() => { [...document.querySelectorAll("#side-files-body .ft-notice button")].find((b) => b.textContent === ${J(label)}).click(); return true; })()`);
   const put = (P, p, t) => P.ev(`${W}.putFile(${J(p)}, new TextEncoder().encode(${J(t)})).then(() => true)`);
   const get = (P, p) => P.ev(`${W}.read(${J(p)}).then((r) => new TextDecoder().decode(r.content), () => null)`);
+  /** The text file at `path` opened beside the chat in P, to be written in; `js` then, with `ta` its field and `type` what types
+   *  in it. */
+  const edit = async (P, path, js) => {
+    const name = path.slice(1), pane = `document.querySelector("#artifacts")`;
+    await P.until(`(() => { const r = [...document.querySelectorAll("#side-files-body .ft-row")].find((r) => r.querySelector(".ft-name")?.textContent === ${J(name)}); r?.click(); return !!r; })()`, 30000);
+    const shown = `[...${pane}.querySelectorAll(".code-edit, .code-view")].find((x) => x.offsetParent && (x.value ?? x.textContent).includes(window.wasThere))`;
+    await P.ev(`${W}.read(${J(path)}).then((r) => { window.wasThere = new TextDecoder().decode(r.content); })`);
+    await P.until(`!!(${shown})`, 30000);
+    await P.ev(`(() => { const b = [...${pane}.querySelectorAll(".mode-toggle")].find((x) => x.offsetParent && /Edit/.test(x.textContent)); b?.click(); return true; })()`);
+    await P.until(`(${shown})?.matches(".code-edit")`, 10000);
+    return P.ev(`(async () => { const ta = ${shown}, type = (t) => { ta.value = t; ta.dispatchEvent(new Event("input", { bubbles: true })); }; ${js} return true; })()`);
+  };
+  /** …typed in, and the file changed elsewhere before that is saved: refused, the text only on the screen. */
+  const refused = async (P, path, typed, there) => {
+    await edit(P, path, `type(${J(typed)}); await ${W}.putFile(${J(path)}, new TextEncoder().encode(${J(there)}));`);
+    await P.until(`/Not saved: changed or replaced elsewhere/.test(document.querySelector("#artifacts").innerText)`, 15000);
+  };
   const menu = (P, label) => P.ev(`(() => { document.querySelector("#acctslot .sbacct-btn").click(); const b = [...document.querySelectorAll("#acctslot .sbacct-menu button")].find((x) => x.textContent === ${J(label)} && !x.hidden); if (!b) return false; b.click(); return true; })()`);
   const gone = (P) => P.until(`!${DLG}`, 30000);
   /** Whoever waits to be approved now, as `by` sees it, answered with Not me in P: a browser that went in with the code
@@ -168,14 +185,20 @@ try {
   await put(b, "/second.txt", "from the second browser");
   await saved(b);
   await a.until(`${W}.stat("/second.txt").then((e) => !!e)`, 30000);
+  // (two files open on b: what was typed in one was refused, for it changed elsewhere; in the other somebody types on)
+  await put(b, "/open.txt", "as it was"); await put(b, "/typing.txt", "one line");
+  await saved(b);
+  await refused(b, "/open.txt", "typed over it", "changed elsewhere");
+  await saved(b);
 
   // ---- b removed from a; its last step fails at first
   // (what b sent is read back a few seconds after: only those copies are deleted)
   await b.until(`(() => {
     const at = (p) => { for (const [k, v] of Object.entries(localStorage)) if (k.startsWith(p) && !/:(pull|copies)$/.test(k)) try { return JSON.parse(v); } catch {} return null; };
     const base = at("sagebrush-cloud-folder:"), read = at("sagebrush-myfiles-read:");
-    return !!base?.files?.["second.txt"] && read?.generation === base.generation && read.not.length === 0;
+    return !!base?.files?.["second.txt"] && !!base.files["typing.txt"] && read?.generation === base.generation && read.not.length === 0;
   })()`, 60000);
+  ok((await get(b, "/open.txt")) === "changed elsewhere", "(b: a file open with an edit that isn't saved, its file in Cloud)");
   await offline(b, true);
   await put(b, "/only-here.txt", "never got to Cloud");
   origins[0].refuse((method, url) => method === "PUT" && url.includes("/volume-key/"));
@@ -199,18 +222,24 @@ try {
   await saved(a);
   // (another tab of b's is in a recovery as this one finds b removed: what that one left to be said isn't this one's to end)
   await unsaid(b, true);
+  await edit(b, "/typing.txt", `let n = 0; window.typing = setInterval(() => { if (!ta.readOnly && ta.isConnected && !ta.closest("[inert]")) type("one line, and more " + "x".repeat(window.typed = ++n)); }, 100);`);
+  await b.until(`window.typed > 10`, 10000);
   await offline(b, false);
   await title(b, "This browser was removed", 60000);
   const still = await unsaid(b);
   const told = await text(b);
   ok((await get(b, "/first.txt")) === null && (await get(b, "/second.txt")) === null && (await get(b, "/only-here.txt")) === "never got to Cloud", "b: told it was removed: its copies of what is in Cloud are gone, what never got there is kept", { told, files: [await get(b, "/first.txt"), await get(b, "/second.txt"), await get(b, "/only-here.txt")] });
-  ok(/2 files that are in Cloud were deleted here/.test(told) && /1 file that may be only here is kept/.test(told), "b: and how many", told);
+  await b.ev(`(clearInterval(window.typing), true)`);
+  const words = [await get(b, "/open (copy).txt"), await get(b, "/open.txt"), (await get(b, "/typing.txt")) ?? (await get(b, "/typing (copy).txt")), "one line, and more " + "x".repeat(await b.ev(`window.typed`))];
+  ok(words[0] === "typed over it" && words[1] === null && words[2] === words[3], "b: …the files open there were let go of first: an edit that wasn't saved is in a copy, never deleted with the file; one being typed is saved, to the last letter", words);
+  ok(/3 files that are in Cloud were deleted here/.test(told) && /3 files that may be only here are kept/.test(told), "b: and how many", told);
   await a.until(`Promise.all(["/first.txt", "/second.txt"].map((p) => ${W}.stat(p))).then((x) => x.every(Boolean))`);
   await press(b, "Approve it again");
   await approveFrom(a, b);
   ok(still === 1 && (await unsaid(b)) === 0, "b: a recovery begun in another tab still asks which browsers stay after this one was found removed, and no more once it's approved", { still, now: await unsaid(b) });
   await b.until(`${W}.stat("/second.txt").then((e) => !!e)`, 30000);
   await a.until(`${W}.stat("/only-here.txt").then((e) => !!e)`, 30000);
+  await a.until(`${W}.read("/open (copy).txt").then((r) => new TextDecoder().decode(r.content) === "typed over it", () => false)`, 30000);
   ok((await get(b, "/first.txt")) === "from the first browser" && (await get(a, "/only-here.txt")) === "never got to Cloud" && (await get(a, "/first.txt")) !== null, "b: approved again, all is back, and what was only there has gone up; nothing was removed on a");
 
   // ---- signing out
@@ -236,7 +265,15 @@ try {
     await press(b, "Stay");
     ok(/^.*It isn't known whether all your changes in My files have reached Cloud yet\./s.test(unknown) && !/null/.test(unknown) && (await b.ev(`stays`)) === false, "b: …it can't be told whether changes wait: said so", unknown);
     await gone(b);
-    const n = b.loads;
+    // (another tab, with an edit in it that isn't saved)
+    const b2 = await tab(1);
+    await put(b, "/tab.txt", "as it was in the tab");
+    await saved(b);
+    await b2.send("Page.bringToFront");
+    await refused(b2, "/tab.txt", "typed in the other tab", "changed in the first");
+    await b.send("Page.bringToFront");
+    await saved(b);
+    const n = b.loads, n2t = b2.loads;
     await menu(b, "Sign out");
     await title(b, "Sign out?");
     await press(b, "Sign out");
@@ -247,6 +284,36 @@ try {
     ok(b.loads > n && !left.some((p) => /first|second|only-here/.test(p)), "b: signed out, its copies are gone", left);
     await signIn(b, 1);
     await saved(b);
+    await b.until(`${W}.stat("/tab (copy).txt").then((e) => !!e)`, 30000).catch(() => {});
+    ok(b2.loads > n2t && (await get(b, "/tab (copy).txt")) === "typed in the other tab" && (await get(b, "/tab.txt")) === "changed in the first", "b: …what another tab had typed and not saved was kept in a copy first", [await get(b, "/tab (copy).txt"), await get(b, "/tab.txt")]);
+    await b2.send("Page.close").catch(() => {});
+    // (My files slow to open, and one that can't be: not signed out in silence, the copies left)
+    const PLAIN = `document.querySelector("dialog.sbacct-dlg[open]")`, choose = (t) => b.ev(`([...${PLAIN}.querySelectorAll("button")].find((x) => x.textContent === ${J(t)}).click(), true)`);
+    await b.send("Page.addScriptToEvaluateOnNewDocument", { source: `if (sessionStorage.slowOwn) { const f = window.fetch, held = new Promise((r) => { window.letOwn = r; }); window.fetch = async (u, o) => { if (/\\/api\\/cloud\\/v1\\/own/.test(String(u?.url ?? u))) await held; return f(u, o); }; }` });
+    await b.ev(`(sessionStorage.slowOwn = "1", true)`);
+    await load(b, 1);
+    await b.until(`!!document.querySelector("#acctslot .sbacct-btn")`, 30000);
+    await menu(b, "Sign out");
+    await b.until(`!!${PLAIN}`, 5000);
+    const slowly = [await b.ev(`${PLAIN}.innerText`), await sleep(9000), await b.ev(`!!${PLAIN}`)];
+    await b.ev(`(sessionStorage.removeItem("slowOwn"), letOwn(), true)`);
+    await title(b, "Sign out?");
+    const asked = await text(b);
+    await press(b, "Stay");
+    await gone(b);
+    ok(/still opening/.test(slowly[0]) && slowly[2] && /copies of files that are in Cloud are deleted/.test(asked), "b: Sign out while My files still opens: that is said, for as long as it takes, and then its own question", { slowly, asked });
+    await b.send("Network.enable", {});
+    await b.send("Network.setBlockedURLs", { urls: ["*sagebrush-cloud.js*"] });
+    await load(b, 1);
+    await b.until(`!!document.querySelector("#acctslot .sbacct-btn")`, 30000);
+    await menu(b, "Sign out");
+    await b.until(`/couldn't be opened/.test(${PLAIN}?.innerText ?? "")`, 10000);
+    await choose("Stay");
+    await b.send("Network.setBlockedURLs", { urls: [] });
+    const here = await get(b, "/first.txt");
+    await load(b, 1);
+    await saved(b);
+    ok(here === "from the first browser", "b: …and where it can't be opened, that the copies weren't deleted; Stay stays", here);
     ok(!(await b.ev(`!!${DLG}`)) && (await get(b, "/first.txt")) === "from the first browser" && (await get(a, "/first.txt")) !== null, "b: signed in again, it opens by itself, its files back; none was removed in Cloud");
     const n2 = b.loads;
     await menu(b, "Sign out");
@@ -576,6 +643,33 @@ try {
     await load(d, 3);
     await saved(d, 40000);
     ok(/only your recovery code can/.test(then[0]) && then[1].join() === "Stay,Forget it too,Only sign out", "d: with a code saved it can be chosen, once more; Only sign out, and it opens by itself when signed in again", then);
+    // (another browser, approved from this one, which is then removed: whether there is a saved code, that one can't know)
+    const e = await tab(4);
+    await approveFrom(d, e);
+    await menu(e, "Browsers and recovery…");
+    await e.until(`(${DLG}?.querySelectorAll(".mfk-row").length ?? 0) === 2`, 30000);
+    await press(e, "Remove");
+    await e.until(`/^Remove “/.test(${DLG}?.querySelector("h3")?.textContent ?? "")`);
+    await press(e, "Remove");
+    await title(d, "This browser was removed", 60000);
+    await e.ev(`(${DLG}?.close(), true)`);
+    await gone(e);
+    await saved(e);
+    const last = async () => { await menu(e, "Sign out"); await title(e, "Sign out?"); await e.ev(`(${DLG}.querySelector("input[type=checkbox]").checked = true)`); await press(e, "Sign out"); await title(e, "Forget this browser too?"); await has(e, "No other browser can open your files"); const r = [await text(e), await e.ev(`[...${DLG}.querySelectorAll(".mfk-acts button")].map((x) => x.textContent).join()`)]; await press(e, "Stay"); await gone(e); return r; };
+    const unknown = await last();
+    ok(/doesn't know whether you saved your recovery code/.test(unknown[0]) && unknown[1] === "Stay,Only sign out" && !/haven't saved/.test(await e.ev(NOTE)), "e: a browser approved from another one, and the only one left: it isn't known to it that a code was saved, so it can't be forgotten", unknown);
+    await menu(e, "Browsers and recovery…");
+    await e.until(`(${DLG}?.querySelectorAll(".mfk-row").length ?? 0) === 1`, 30000);
+    await press(e, "New recovery code");
+    await has(e, "It replaces the one you have");
+    await press(e, "Get a new code");
+    await title(e, "Your recovery sheet");
+    await press(e, "I saved it");
+    await has(e, "Your new code works now");
+    await press(e, "Done");
+    await gone(e);
+    const known = await last();
+    ok(known[1] === "Stay,Forget it too,Only sign out", "e: …with a new one saved there it can", known);
   }
   const files = (await (await h.mf.getR2Bucket("CLOUD_BUCKET", "sync")).list({ prefix: "v/" })).objects.map((o) => o.key);
   ok(files.some((f) => f.endsWith("/HEAD")) && !files.some((f) => f.includes("/keys/")), "no drive has a key file, as one with a passphrase would", files.slice(0, 20));

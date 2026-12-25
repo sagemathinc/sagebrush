@@ -36,6 +36,7 @@ import { readMyFiles, takeMade, updateMyFiles, ownersOf, claimFor, type MyFilesB
 import { accountStill, awayFrom, forgetAway, setFilesBound, signedInHere, signedInSince, unreadSince, SIGNED_IN_EVENT, SIGNED_IN_KEY, UNREAD_KEY } from "./signed-in";
 import { WS_DB } from "./db";
 import { TRASH } from "./paths";
+import { gatherPresence } from "../shell/presence";
 import { syncOffIf } from "./sync-pins";
 import { accountHash } from "../sync-protocol/protocol";
 
@@ -61,8 +62,13 @@ export const MY_FILES = {
   keysMs: 10_000,
   /** what was sent is read back from Cloud this long after a sync ended (my-files-read.ts) */
   readMs: 5_000,
-  /** another tab given this long to end its sync, before this one deletes the copies here; none is deleted otherwise */
+  /** the other tabs given this long to let go of the files they have open, and then to end their sync, before this one
+   *  deletes the copies here; none is deleted otherwise */
   aloneMs: 15_000,
+  /** …asked again this often meanwhile (one just starting may not have heard) */
+  askMs: 1_000,
+  /** what the pages that show one document (a notebook's, a board's) have open is asked for this long */
+  pagesMs: 500,
 };
 
 /** What has to happen before My files opens in this browser. */
@@ -165,8 +171,13 @@ export type MyFilesHost = {
   nudgeWorkspaceSync?(): void;
   /** where the sync's base, aliases and conflicts are kept (localStorage) */
   store?: BaseStore;
-  /** this browser found itself removed from the account's: its copies of what is in Cloud are gone, `kept` files are left */
-  removed?(o: { wiped: number; kept: number }): Promise<void> | void;
+  /** this browser found itself removed from the account's: its copies of what is in Cloud are gone, `kept` files are left,
+   *  the ones at `open` for a tab still has them open */
+  removed?(o: { wiped: number; kept: number; open: string[] }): Promise<void> | void;
+  /** This browser's copies are about to be deleted, by this tab or another: what this page has open of these files (`files`,
+   *  their paths) is let go of, each saved or kept in a copy; `left`: those that couldn't be. Nothing is opened or written
+   *  here until `over`. */
+  leave?(over: Promise<void>): Leaving;
   locks?: LockManager | null;
   online?: () => boolean;
   /** tests: VolumeSync's hooks */
@@ -177,6 +188,8 @@ export type MyFilesHost = {
    *  account it read is the one that was signed in before it loaded); the start by default */
   since?: number;
 };
+
+export type Leaving = { files: string[]; left: Promise<string[]> };
 
 const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 /** `all` without `those` and what is in a folder at one of their names (undefined when none is left). */
@@ -231,6 +244,10 @@ type Msg =
   | { t: "changed" }
   /** this browser's keys changed in another tab (set up, approved): each looks again */
   | { t: "keys" }
+  /** another tab is about to delete this browser's copies: the files open here are let go of first… */
+  | { t: "leave"; id: string }
+  /** …which tab `tab` has open, still (`done`: it has let go of all it could) */
+  | { t: "open"; id: string; tab: string; files: string[]; done: boolean }
   /** another tab deletes this browser's copies: this one stops, and starts again once that is done */
   | { t: "clear" };
 
@@ -282,6 +299,13 @@ export class MyFiles {
   private copy: Copy | null = null;
   /** this browser's copies are being deleted: nothing syncs, and `alone` is told once no other tab does */
   private clearing: { alone: () => void } | null = null;
+  /** …which only one tab does at a time, under a lock of its own, from before the open files are let go of until it's over */
+  private cleared: (() => void) | null = null;
+  /** this tab, as the others know it, by the lock it holds for as long as it lives */
+  private readonly tab = Math.random().toString(36).slice(2);
+  private leaveTab: (() => void) | null = null;
+  /** the last such deletion this tab was asked to let go for, and what it still has open */
+  private asked: { id: string; files: string[]; done: boolean } | null = null;
   /** this account's hash */
   private me = "";
   /** files made here from this time are this account's, while it is the one signed in here */
@@ -345,6 +369,7 @@ export class MyFiles {
       this.ch = new BroadcastChannel(this.channel());
       this.ch.onmessage = (ev) => void this.heard(ev.data as Msg);
     }
+    this.liveTab();
     let bound = await readMyFiles(ws);
     if (bound === "unreadable") { this.set({ state: "error", message: "this browser's My files record can't be read; nothing is synced (reload, or see Storage)" }); return this.view; }
     // (another account's copy: nothing synced; the files made here meanwhile are this account's, never the other's)
@@ -543,12 +568,20 @@ export class MyFiles {
     })());
   }
   private async restart() {
-    this.stop();
+    this.halt();
     this.stopped = false;
     this.observing = false;
     await this.start();
   }
   private channel() { return "sagebrush-myfiles:" + this.h.ws.ws.name; }
+  private locks(): LockManager | null { return this.h.locks === undefined ? (typeof navigator !== "undefined" ? navigator.locks : null) : this.h.locks; }
+  /** This tab known to the others from now on, until it goes. */
+  private liveTab() {
+    if (this.leaveTab) return;
+    let gone = false, release: (() => void) | null = null;
+    this.leaveTab = () => { gone = true; release?.(); this.leaveTab = null; };
+    void this.locks()?.request(`${this.channel()}:tab:${this.tab}`, () => new Promise<void>((r) => { if (gone) r(); else release = r; })).catch((e) => console.warn("my files: lock", e));
+  }
 
   /** The account's own volume, as Cloud says. */
   own(): Promise<string | null> { return this.client.ownVolume(); }
@@ -564,36 +597,97 @@ export class MyFiles {
 
   // ---- the end of this browser's copy
   /** The copies here of what is in Cloud for certain (my-files-read.ts) deleted, with their history; what was never read
-   *  back from there, was changed since, or isn't My files' stays, and so does Trash. `read`: what wasn't read back yet is,
-   *  first. No tab syncs meanwhile, or nothing is deleted. Afterwards this browser is a copy that has nothing yet.
-   *  `hold`: once done, no tab goes on until this page is gone (a sign-out) or starts again. `done`: false, nothing was
-   *  deleted. */
-  async clear(o: { read?: boolean; hold?: boolean } = {}): Promise<{ done: boolean; wiped: number; kept: number }> {
-    const sync = this.sync, read = this.read, copy = this.copy, none = async () => ({ done: false, wiped: 0, kept: await this.left() });
-    if (!sync || !read || !copy || this.clearing) return none();
-    const alone = new Promise<boolean>((done) => {
-      this.clearing = { alone: () => done(true) };
-      setTimeout(() => done(false), MY_FILES.aloneMs);
-    });
-    this.post({ t: "clear" });
-    if (this.view.holder) this.clearing!.alone();
+   *  back from there, was changed since, or isn't My files' stays, and so does Trash; so does what a tab still has open
+   *  (`open`), for what is typed there may not be in it yet. Every tab lets go of its open files first, each saved or kept in
+   *  a copy, and none syncs meanwhile, or nothing is deleted. `read`: what isn't in Cloud yet is sent first, and what wasn't
+   *  read back is. Afterwards this browser is a copy that has nothing yet but what the person did and Cloud hasn't: a file
+   *  they removed is still to be removed there (VolumeSync.forget). `hold`: once done, no tab goes on until this page is gone
+   *  (a sign-out) or starts again. `done`: false, nothing was deleted. */
+  async clear(o: { read?: boolean; hold?: boolean } = {}): Promise<{ done: boolean; wiped: number; kept: number; open: string[] }> {
+    const none = async () => ({ done: false, wiped: 0, kept: await this.left(), open: [] });
+    if (!this.sync || this.clearing || !(await this.only())) return none();
     let done = false;
     try {
+      const open = await this.letGo();
+      if (!open) return await none();
+      if (o.read) await this.flush();
+      const sync = this.sync, read = this.read, copy = this.copy;
+      if (!sync || !read || !copy || this.clearing) return await none();
+      const alone = new Promise<boolean>((yes) => {
+        this.clearing = { alone: () => yes(true) };
+        setTimeout(() => yes(false), MY_FILES.aloneMs);
+      });
+      this.post({ t: "clear" });
+      // (the lock of the tab that syncs is this one's from here to the end: no other syncs without it)
+      if (this.releaseLock || !this.locks()) this.clearing!.alone();
       if (!(await alone)) return await none();
       if (this.settle) clearTimeout(this.settle);
       await sync.ended();
       if (o.read && this.online()) await Promise.race([read.check(), new Promise<void>((r) => setTimeout(r, MY_FILES.aloneMs))]).catch((e) => console.warn("my files: read back", e));
       const files = read.files();
+      const stay = open.filter((p) => files.delete(p.slice(1).normalize("NFC")));
       this.quiet();
       // (first: a file missing here is no removal from then on)
-      sync.forget();
+      await sync.forget(files);
       read.forget();
       const wiped = await copy.wipe(files);
       done = true;
-      return { done, wiped, kept: await this.left() };
+      return { done, wiped, kept: await this.left(), open: stay };
     } finally {
-      if (!o.hold || !done) { this.clearing = null; await this.restart(); }
+      if (!o.hold || !done) await this.goOn();
     }
+  }
+  /** This tab is the one that deletes, from now until `goOn` or its end: false, another one is at it. */
+  private only(): Promise<boolean> {
+    if (this.cleared) return Promise.resolve(false);
+    return new Promise((ok) => {
+      const locks = this.locks();
+      if (!locks) { this.cleared = () => {}; return ok(true); }
+      void locks.request(this.channel() + ":clear", { ifAvailable: true }, (lock) => (lock ? new Promise<void>((r) => { this.cleared = r; ok(true); }) : ok(false))).catch((e) => { console.warn("my files: lock", e); ok(false); });
+    });
+  }
+  /** Once no tab deletes. */
+  private over(): Promise<void> { return Promise.resolve(this.locks()?.request(this.channel() + ":clear", { mode: "shared" }, () => {})).then(() => {}, () => {}); }
+  /** The deletion over, done or not: every tab goes on. */
+  private async goOn() {
+    const restart = this.clearing !== null;
+    this.clearing = null;
+    this.cleared?.();
+    this.cleared = null;
+    if (restart) await this.restart();
+  }
+  /** What every tab has open of these files let go of (each saved, or kept in a copy), MY_FILES.aloneMs at most: the paths of
+   *  those still open. Null: a tab didn't say what it has open. */
+  private async letGo(): Promise<string[] | null> {
+    const id = Math.random().toString(36).slice(2), name = this.channel() + ":tab:", said = new Map<string, { files: string[]; done: boolean } | null>();
+    const deadline = new Promise<void>((r) => setTimeout(r, MY_FILES.aloneMs));
+    const own = this.h.leave?.(this.over()), here = { files: own?.files ?? [], done: !own };
+    let look = () => {};
+    const all = new Promise<void>((r) => { look = () => { if (here.done && [...said.values()].every((x) => x?.done)) r(); }; });
+    const on = (ev: MessageEvent) => { const m = ev.data as Msg; if (m?.t === "open" && m.id === id) { said.set(m.tab, m); look(); } };
+    const q = await this.locks()?.query?.();
+    for (const l of [...(q?.held ?? []), ...(q?.pending ?? [])]) if (l.name?.startsWith(name) && l.name !== name + this.tab) said.set(l.name.slice(name.length), null);
+    this.ch?.addEventListener("message", on);
+    this.post({ t: "leave", id });
+    const again = setInterval(() => this.post({ t: "leave", id }), MY_FILES.askMs);
+    void own?.left.then((l) => { here.files = l; }, () => {}).then(() => { here.done = true; look(); });
+    look();
+    await Promise.race([all, deadline]);
+    clearInterval(again);
+    this.ch?.removeEventListener("message", on);
+    const tabs = [here, ...said.values()];
+    if (tabs.includes(null)) return null;
+    // (and what the pages that show one document say they have open: nothing here tells what is typed there)
+    const pages = await gatherPresence(() => [], MY_FILES.pagesMs, this.tab).catch(() => ({ procs: [] }));
+    return [...new Set([...tabs.flatMap((x) => x!.files), ...pages.procs.flatMap((x) => (typeof x.path === "string" ? [x.path] : []))])];
+  }
+  /** Another tab is about to delete: this one's open files let go of, and said. */
+  private leaveFor(id: string) {
+    if (this.asked?.id !== id) {
+      const own = this.h.leave?.(this.over()), mine = (this.asked = { id, files: own?.files ?? [], done: !own });
+      void own?.left.then((l) => { mine.files = l; }, () => {}).then(() => { mine.done = true; if (this.asked === mine) this.post({ t: "open", tab: this.tab, ...mine }); });
+    }
+    this.post({ t: "open", tab: this.tab, ...this.asked! });
   }
   /** How many files are here, Trash's too. */
   private async left(): Promise<number> { return (await this.everything()).filter((e) => e.kind !== "folder").length; }
@@ -606,7 +700,7 @@ export class MyFiles {
     try {
       this.sync?.setRepo(null);
       this.h.keys.close();
-      let r = { wiped: 0, kept: 0 };
+      let r = { wiped: 0, kept: 0, open: [] as string[] };
       if (this.sync) {
         const c = await this.clear({ hold: true });
         // (another tab didn't let go: tried again, for its keys still say it was removed)
@@ -615,10 +709,10 @@ export class MyFiles {
       }
       await this.h.keys.forget(true);
       this.client.forget();
-      this.clearing = null;
-      await this.restart();
+      this.clearing ??= { alone: () => {} };
+      await this.goOn();
       void this.h.removed?.(r);
-    } catch (e) { console.warn("my files: removed", e); } finally { this.leaving = false; }
+    } catch (e) { console.warn("my files: removed", e); if (this.cleared) await this.goOn(); } finally { this.leaving = false; }
   }
 
   // ---- the sync, this tab's or another's
@@ -655,11 +749,11 @@ export class MyFiles {
       this.timers.push(() => { clearInterval(every); document.removeEventListener("visibilitychange", ask); });
     }
     // (the holder: one tab per browser, until it goes)
-    const locks = this.h.locks === undefined ? (typeof navigator !== "undefined" ? navigator.locks : null) : this.h.locks;
+    const locks = this.locks();
     if (locks) {
       // (one of before is let go of at once: it comes before a tab's that waits to delete)
       const turn = (this.turn = {});
-      void locks.request("sagebrush-myfiles:" + ws.ws.name, () => new Promise<void>((release) => {
+      void locks.request(this.channel(), () => new Promise<void>((release) => {
         if (this.turn !== turn) return release();
         this.releaseLock = release;
         void this.becomeHolder();
@@ -752,6 +846,11 @@ export class MyFiles {
     }, ms);
   }
 
+  /** Once My files has opened here, or can't be now: whether it has. */
+  async opened(): Promise<boolean> {
+    for (let run = this.startRun; ; run = this.startRun) { await run; if (run === this.startRun) return this.sync !== null; }
+  }
+
   /** Syncs now and waits for it, up to `ms`: the changes still waiting after (before a sign-out, a sign-in). */
   async flush(ms = 8000): Promise<number | null> {
     if (this.clearing) return 0;
@@ -811,6 +910,7 @@ export class MyFiles {
     else if (m.t === "changed") { this.recount(); this.kick(0); }
     else if (m.t === "keys") { if (!this.sync || (this.view.holder && !this.sync.unlocked)) await this.unlock(true); }
     // (stopped until the tab that deletes lets go of the lock: the start asks for it again, and has it last)
+    else if (m.t === "leave") this.leaveFor(m.id);
     else if (m.t === "clear" && !this.clearing) { this.sync?.setRepo(null); await this.restart(); }
   }
 
@@ -963,9 +1063,16 @@ export class MyFiles {
     return ids.length;
   }
 
+  /** For good, until it's started again. */
   stop() {
+    this.halt();
+    this.leaveTab?.();
+  }
+  private halt() {
     this.stopped = true;
     this.turn = null;
+    // (the lock is let go of below: another tab's from then on, until this one has it again)
+    this.view = { ...this.view, holder: false };
     this.quiet();
     // (another tab syncs only once no sync of this one's runs)
     const release = this.releaseLock;

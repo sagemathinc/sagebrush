@@ -4,9 +4,10 @@
 // (saved, waiting to sync, offline, a conflict); where it doesn't (no /api/cloud/v1, signed out), nothing changes.
 // Also here: what the account control flushes before a sign-in or a sign-out (workspace/account.ts): the open files'
 // edits, then My files' changes; and what it counts as not in Cloud yet.
-import type { MyFiles, MyFilesView } from "../../workspace/my-files";
+import type { Leaving, MyFiles, MyFilesView } from "../../workspace/my-files";
 import type { KeysUI, Notice } from "../../workspace/my-files-keys-ui";
 import { SyncOwner } from "../../workspace/sync-owner";
+import { letFilesGo } from "./pane";
 import { hosts, workspace } from "./state";
 import { uiNext } from "./ui-flag";
 import { filesBound, lockedFor, signedInHere, unreadSince } from "../../workspace/signed-in";
@@ -25,6 +26,8 @@ let mf: MyFiles | null = null;
 let ui: KeysUI | null = null;
 let view: MyFilesView | null = null;
 let starting: Promise<void> | null = null;
+/** its code couldn't be loaded */
+let failed = false;
 const subs = new Set<() => void>();
 
 /** My files' view while it's on here (null: not offered here, the tree shows This browser as before). */
@@ -44,6 +47,12 @@ export function onMyFiles(f: () => void): () => void {
 /** The open files' edits written (every pane's, at most what each needs). */
 const flushOpen = () => Promise.all([...hosts.values()].map((h) => Promise.resolve().then(() => h.flush?.()).catch(() => {})));
 
+/** Once My files has opened here, or can't: whether it has. (It starts only once the account and the workspace are there.) */
+async function opened(): Promise<boolean> {
+  while (!mf && !failed) await (starting ?? new Promise((r) => setTimeout(r, 200)));
+  return mf ? mf.opened() : false;
+}
+
 // (the account control's hooks: before a sign-in or sign-out, the open files saved and My files' changes sent; then what
 //  still isn't in Cloud, counted)
 (globalThis as { __sbAccountHooks?: unknown }).__sbAccountHooks = {
@@ -51,6 +60,8 @@ const flushOpen = () => Promise.all([...hosts.values()].map((h) => Promise.resol
   // (My files not here yet, and these files are its copy: not known, never "none")
   unsent: async () => { const b = filesBound(); return mf ? mf.pendingNow() : b !== null && !lockedFor(b) ? null : 0; },
   // (this browser holds My files' copies: the sign-out is asked in a dialog of its own, which deletes them)
+  // (…once it can be: My files still opening, and this browser's files its copy)
+  opening: () => { const b = filesBound(); return mf?.sync || !uiNext() || b === null || lockedFor(b) ? null : opened(); },
   signOut: (unsent: number | null, leave?: () => Promise<boolean>) => (mf?.sync && ui ? ui.signOut(unsent, leave) : null),
   close: () => { mf?.stop(); workspace?.close(); },
   unsaved: () => [...hosts.values()].filter((h) => { try { return !!h.unsaved?.(); } catch { return false; } }).length,
@@ -73,10 +84,10 @@ function maybeStart() {
   if (mf || starting || !account || !workspace || !uiNext()) return;
   const ws = workspace, who = account;
   const at = accountHash(who).then((h) => (h === signedInAtLoad && signedInHere() === h ? loadedAt : Date.now()), () => Date.now());
-  starting = Promise.all([import(/* @vite-ignore */ new URL("../sagebrush-cloud.js", import.meta.url).href), at]).then(([m, since]: [{ bootMyFiles(ws: unknown, o: { account: string; email: string; since?: number; nudgeWorkspaceSync?: () => void }): { mf: MyFiles; ui: KeysUI } }, number]) => {
-    ({ mf, ui } = m.bootMyFiles(ws, { account: who, email, since, nudgeWorkspaceSync: () => SyncOwner.of(ws).nudge("off") }));
+  starting = Promise.all([import(/* @vite-ignore */ new URL("../sagebrush-cloud.js", import.meta.url).href), at]).then(([m, since]: [{ bootMyFiles(ws: unknown, o: { account: string; email: string; since?: number; nudgeWorkspaceSync?: () => void; leave?: (over: Promise<void>) => Leaving }): { mf: MyFiles; ui: KeysUI } }, number]) => {
+    ({ mf, ui } = m.bootMyFiles(ws, { account: who, email, since, nudgeWorkspaceSync: () => SyncOwner.of(ws).nudge("off"), leave: letFilesGo }));
     const tell = () => { for (const f of [...subs]) try { f(); } catch (e) { console.warn("my files:", e); } };
     mf.onChange((v) => { view = v.state === "unavailable" ? null : v; tell(); });
     ui.onChange(tell);
-  }).catch((e) => console.warn("my files:", e)).finally(() => { starting = null; });
+  }).catch((e) => { failed = !mf; console.warn("my files:", e); }).finally(() => { starting = null; });
 }

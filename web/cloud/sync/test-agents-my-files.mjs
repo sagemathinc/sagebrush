@@ -224,9 +224,12 @@ try {
     dialogs.length = 0;
     answer = false;
     await a.ev(`(() => { document.querySelector("#acctslot .sbacct-btn").click(); [...document.querySelectorAll("#acctslot .sbacct-menu button")].find((x) => x.textContent === "Sign out").click(); return true; })()`);
-    for (let i = 0; i < 100 && !dialogs.length; i++) await new Promise((r) => setTimeout(r, 100));
+    const ASKS = `document.querySelector("dialog.sbacct-dlg[open]")`;
+    await a.until(`/couldn't be opened/.test(${ASKS}?.innerText ?? "")`, 10000);
+    const asks = await a.ev(`${ASKS}.innerText`);
+    await a.ev(`([...${ASKS}.querySelectorAll("button")].find((b) => b.textContent === "Stay").click(), true)`);
     await new Promise((r) => setTimeout(r, 500));
-    ok(dialogs.length === 1 && /^My files is still opening, so it isn't known yet/.test(dialogs[0]) && a.loads === n, "a: Sign out while My files isn't there to say what waits: asked, and staying keeps the page", dialogs);
+    ok(/weren't deleted/.test(asks) && /haven't reached Cloud stay in this browser too/.test(asks) && dialogs.length === 0 && a.loads === n, "a: Sign out while My files isn't there to say what waits, nor to delete its copies: said, and staying keeps the page", { asks, dialogs });
     pages["/sagebrush-cloud.js"] = { ...chunk, body: Buffer.concat([Buffer.from("await new Promise((r) => setTimeout(r, 4000));\n"), Buffer.from(chunk.body)]) };
     await again();
     const slow = await a.ev(`(async () => { const h = window.__sbAccountHooks, at = (${PLACE}).label, t = Date.now(); await h.flush(); return { at, unsent: await h.unsent(), took: Date.now() - t }; })()`);

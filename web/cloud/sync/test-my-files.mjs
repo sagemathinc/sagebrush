@@ -125,6 +125,7 @@ writeFileSync(join(dir, "entry.ts"), [
   `export * as others from ${J(join(here, "e2e", "others-stay.ts"))};`,
   `export { SyncOwner } from ${J(join(here, "sync-owner.ts"))};`,
   `export { signOutGuard } from ${J(join(here, "account.ts"))};`,
+  `export { browserName } from ${J(join(here, "browser-name.ts"))};`,
   `export { switchToIf } from ${J(join(here, "sync-outbox.ts"))};`,
   `export { VolumeSync } from ${J(join(here, "cloud-volume.ts"))};`,
   `export * as signedIn from ${J(join(here, "signed-in.ts"))};`,
@@ -906,10 +907,132 @@ try {
     const more = [];
     for (let i = 0; i < 2; i++) { const t = await devices[1].tab(); await open(t, origins[1].origin + "/"); await t.ev(`open_("mf-g").then(() => boot({ device: "dev-g" }))`); more.push(t); }
     await g.ev(`mf.read.check()`);
-    const r3 = await more[1].ev(`(m.MY_FILES.aloneMs = 4000, mf.clear())`);
-    ok(r3.done && r3.wiped > 0, "36: with more tabs open than the one that syncs, each lets go, and it's done", { r3, holders: await Promise.all([g, ...more].map((t) => t.ev(`view().holder`))) });
+    const r3 = await more[1].ev(`(m.MY_FILES.aloneMs = 4000, mf.clear({ hold: true }))`), left3 = (await more[1].ev(names)).filter((x) => cloud.includes(x));
+    ok(r3.done && r3.wiped > 0 && r3.open.length === 0 && left3.length === 0, "36: with more tabs open than the one that syncs, each lets go, it's done, and no copy is left or comes back meanwhile", { r3, left3, holders: await Promise.all([g, ...more].map((t) => t.ev(`view().holder`))) });
     for (const t of more) await t.send("Page.close").catch(() => {});
     await g.send("Page.close").catch(() => {});
+  }
+
+  // ---- 49. what is deleted at the end of a browser's copy is what was put in Trash for it, nothing that has its name by then
+  {
+    const g = await devices[1].tab(); await open(g, origins[1].origin + "/");
+    await g.ev(`open_("mf-w").then(() => (giveKey(${J(PASS)}), m.MY_FILES.readMs = 1e9, boot({ device: "dev-w" })))`);
+    await g.ev(`Promise.all([put("/w49/one.txt", "in Cloud"), put("/w49/two.txt", "in Cloud too"), nb("/w49/n.ipynb", ["x = 1"])])`);
+    await trySend(g); await g.ev(`mf.read.check()`);
+    const g2 = await devices[1].tab(); await open(g2, origins[1].origin + "/"); await g2.ev(`open_("mf-w")`);
+    // (just before Trash is emptied, another tab puts one back and puts a file of its own there under that name; and the
+    //  notebook's page saves it once more)
+    await g.ev(`(() => { const f = ws.emptyTrash; ws.emptyTrash = async function (...x) { if (x[0]?.includes("/Trash/one.txt")) { window.atTrash = true; await new Promise((r) => (window.goTrash = r)); } return f.apply(this, x); }; window.clearing = mf.clear({ read: true, hold: true }); return true; })()`);
+    await g.until(`window.atTrash === true`, 30000);
+    await g2.ev(`(async () => {
+      await ws.restore("/Trash/one.txt");
+      await put("/mine49/one.txt", "only ever here"); await ws.remove("/mine49/one.txt");
+      const n = await ws.stat("/Trash/n.ipynb");
+      const r = await ws.mainTx("notebooks", "readonly", (st) => st.get(n.ref));
+      await ws.mainTx("notebooks", "readwrite", (st) => st.put({ ...r, cells: [{ id: "c0", code: "typed since" }], rev: r.rev + 1 }));
+    })()`);
+    await g.ev(`(goTrash(), true)`);
+    const r49 = await g.ev(`clearing`);
+    const at49 = await g2.ev(`(async () => ({ one: await get("/Trash/one.txt"), back: await get("/w49/one.txt"), two: [await ws.stat("/Trash/two.txt"), await get("/w49/two.txt")], nb: (await get("/Trash/n.ipynb"))?.cells }))()`);
+    ok(r49.done && J(at49) === J({ one: "only ever here", back: "in Cloud", two: [null, null], nb: ["typed since"] }), "49: a file put back from Trash as the copies are deleted, another put there under its name, and a notebook written since: each stays; the rest is gone", { r49, at49 });
+    await g2.send("Page.close").catch(() => {});
+    await g.send("Page.close").catch(() => {});
+  }
+
+  // ---- 50. the tab that syncs stops until the deletion is over, whichever tab deletes
+  {
+    const [p, q] = [await devices[1].tab(), await devices[1].tab()];
+    for (const t of [p, q]) { await open(t, origins[1].origin + "/"); await t.ev(`open_("mf-l").then(() => (giveKey(${J(PASS)}), m.MY_FILES.readMs = 1e9, boot({ device: "dev-l" })))`); }
+    await trySend(p);
+    await p.ev(`Promise.all([put("/l50/a.txt", "a"), put("/l50/b.txt", "b")])`); await trySend(p); await p.ev(`mf.read.check()`);
+    const held = [await p.ev(`view().holder`), await q.ev(`view().holder`)];
+    // (the last step held for 1.5 s: longer than the other tab takes to start again and pull)
+    await q.ev(`(() => { const f = ws.emptyTrash; ws.emptyTrash = async function (...x) { await sleep(1500); return f.apply(this, x); }; return true; })()`);
+    const was = `ls().then((l) => l.filter((x) => !x.startsWith("/Cloud/")).length)`;
+    const r50 = await q.ev(`mf.clear({ read: true, hold: true })`), after = [await q.ev(was), await p.ev(`view().holder`), await p.ev(`sleep(1500).then(() => ${was})`)];
+    ok(J(held) === "[true,false]" && r50.done && r50.wiped > 1 && J(after) === "[0,false,0]", "50: signed out in a tab that doesn't sync, the last step slow: every copy is gone, and stays gone; the other tab doesn't sync meanwhile", { held, r50, after, ls: await p.ev(`ls()`) });
+    // (that page gone, the other one goes on)
+    await q.send("Page.close").catch(() => {});
+    await quiet(p.until(`view().holder && settled()`, 20000));
+    ok((await p.ev(`get("/l50/a.txt")`)) === "a", "50: …and once the tab that deleted them is gone, it syncs again", await p.ev(`view()`));
+    // (cut off in the middle: what is left here is this account's as before, and nothing is removed in Cloud)
+    await p.ev(`(() => { const f = ws.remove; let n = 0; ws.remove = function (...x) { if (++n === 2) { window.cut = true; return new Promise(() => {}); } return f.apply(this, x); }; void mf.read.check().then(() => mf.clear({ read: true, hold: true })); return true; })()`);
+    await p.until(`window.cut === true`, 30000);
+    await reload(p, 1);
+    await p.ev(`open_("mf-l").then(() => (giveKey(${J(PASS)}), boot({ device: "dev-l" })))`); await trySend(p); await trySend(a);
+    ok((await p.ev(`get("/l50/a.txt")`)) === "a" && (await p.ev(`get("/l50/b.txt")`)) === "b" && (await a.ev(`get("/l50/a.txt")`)) === "a" && (await a.ev(`get("/l50/b.txt")`)) === "b" && (await p.ev(`mf.heldFiles()`)).length === 0, "50: the page closed in the middle of it: all is there again, none removed in Cloud, none held, no copy made", { v: await p.ev(`view()`), ls: await p.ev(`ls()`) });
+    await p.send("Page.close").catch(() => {});
+  }
+
+  // ---- 51. what the person did offline and Cloud hasn't yet, across a sign-out that deletes the copies
+  {
+    const g = await devices[1].tab(); await open(g, origins[1].origin + "/");
+    const start = `open_("mf-d").then(() => (giveKey(${J(PASS)}), m.MY_FILES.readMs = 1e9, boot({ device: "dev-d" })))`;
+    await g.ev(start);
+    await g.ev(`Promise.all(["gone", "emptied", "named", "edited", "theirs", "kept", "both"].map((n) => put("/d51/" + n + ".txt", n + " one")))`);
+    await trySend(g); await trySend(a); await g.ev(`mf.read.check()`);
+    // (one never read back stays here; it's deleted in Cloud meanwhile)
+    await g.ev(`put("/d51/unread.txt", "unread one")`); await trySend(g); await trySend(a);
+    await offline(g, true); await g.until(`navigator.onLine === false`);
+    await g.ev(`(async () => {
+      const t = await ws.remove("/d51/emptied.txt"); await ws.emptyTrash([t.path]);
+      await ws.remove("/d51/gone.txt"); await ws.remove("/d51/theirs.txt"); await ws.remove("/d51/both.txt");
+      await ws.rename("/d51/named.txt", "/d51/renamed.txt");
+      await put("/d51/edited.txt", "edited two");
+    })()`);
+    await a.ev(`Promise.all([put("/d51/theirs.txt", "theirs two"), ws.remove("/d51/both.txt").then(() => true), ws.remove("/d51/unread.txt").then(() => true)])`); await trySend(a);
+    const n0 = await g.ev(`mf.pendingNow()`), r51 = await g.ev(`mf.clear({ read: true })`), n1 = await g.ev(`mf.pendingNow()`);
+    ok(r51.done && r51.wiped > 0 && (await g.ev(`get("/d51/kept.txt")`)) === null && (await g.ev(`get("/d51/unread.txt")`)) === "unread one" && n0 === 7 && n1 === 7, "51: files deleted, renamed and changed offline, then this browser's copies deleted: all seven changes are still counted as waiting", { r51, n0, n1 });
+    // (another account signed in here meanwhile, and the page loaded again; back online only once the first is in again)
+    await g.ev(`signAs(${J(B)}).then(() => sleep(50))`);
+    await offline(g, false);
+    await reload(g, 1);
+    const other = [await g.ev(`${start}.then(() => "opened", (e) => e.code)`), await a.ev(`mf.flush().then(() => get("/d51/gone.txt"))`)];
+    ok(J(other) === J(["locked", "gone one"]), "51: …another account signed in here meanwhile: these files don't open for it, and nothing of them goes up", other);
+    await g.ev(`signAs(${J(A)})`);
+    await g.ev(start); await trySend(g); await trySend(a);
+    const d51 = (P) => P.ev(`(async () => { const o = {}; for (const e of await ws.list("/d51")) o[e.path.slice(5)] = await get(e.path); return o; })()`), want = { "edited.txt": "edited two", "kept.txt": "kept one", "renamed.txt": "named one", "theirs.txt": "theirs two" };
+    const got51 = [await d51(a), await d51(g)];
+    ok(got51.every((x) => J(Object.fromEntries(Object.entries(x).sort())) === J(want)), "51: …signed in again, all of it goes up: the deletions, one whose Trash was emptied too, the new name, the edit (no second copy); a file changed in Cloud since comes back as it is there, one deleted there goes here", { got51, v: await g.ev(`view()`) });
+    await g.send("Page.close").catch(() => {});
+  }
+
+  // ---- 52. the files open in any tab let go of first
+  {
+    const [p, q] = [await devices[1].tab(), await devices[1].tab()];
+    const start = (leave) => `open_("mf-o").then(async () => { giveKey(${J(PASS)}); m.MY_FILES.readMs = 1e9; const b = m.MyFiles.prototype.start; m.MyFiles.prototype.start = function () { this.h.leave ??= ${leave}; return b.call(this); }; await boot({ device: "dev-52" }); })`;
+    // (one has text not saved in a file, kept in a copy as it's let go of; the other a file it can't let go of)
+    await open(p, origins[1].origin + "/"); await open(q, origins[1].origin + "/");
+    await q.ev(start(`(over) => { window.told = (window.told ?? 0) + 1; over.then(() => { window.isOver = true; }); return { files: ["/o52/typed.txt"], left: sleep(700).then(() => put("/o52/typed (copy).txt", "typed, not saved")).then(() => []) }; }`));
+    await p.ev(start(`() => ({ files: ["/o52/frame.txt", "/o52/ok.txt"], left: sleep(100).then(() => ["/o52/frame.txt"]) })`));
+    await p.ev(`Promise.all(["typed", "frame", "ok", "page"].map((n) => put("/o52/" + n + ".txt", n)))`);
+    await trySend(q); await q.ev(`mf.read.check()`); await p.ev(`mf.flush()`);
+    // (and a page of one document, which says what it has open to whoever asks)
+    const w = await devices[1].tab(); await open(w, origins[1].origin + "/");
+    await w.ev(`(() => { const ch = (window.ps = new BroadcastChannel("sagebrush-ps")); ch.onmessage = (e) => { if (e.data?.q) ch.postMessage({ a: e.data.q, from: "page", procs: [{ kind: "notebook", name: "page", path: "/o52/page.txt" }] }); }; return true; })()`);
+    const r52 = await p.ev(`mf.clear({ read: true, hold: true })`), here = await p.ev(`ls().then((l) => l.filter((x) => x.startsWith("/o52/")).map((x) => x.slice(5, -5)).sort())`);
+    const during = [await q.ev(`window.told`), await q.ev(`!!window.isOver`)];
+    ok(r52.done && J([...r52.open].sort()) === J(["/o52/frame.txt", "/o52/page.txt"]) && J(here.filter((x) => !/copy/.test(x))) === J(["frame.txt", "page.txt"]) && J(during) === "[1,false]", "52: every tab lets go of its open files first, and nothing opens there until it's over; one that couldn't be, and what a page has open, stay, and are said", { r52, here, during });
+    await w.send("Page.close").catch(() => {});
+    await p.send("Page.close").catch(() => {});
+    await quiet(q.until(`window.isOver === true && view().holder && settled()`, 20000)); await trySend(a);
+    ok((await a.ev(`get("/o52/typed (copy).txt")`)) === "typed, not saved" && (await q.ev(`get("/o52/typed (copy).txt")`)) === "typed, not saved", "52: …what was typed and not saved is in a copy, in Cloud too", await q.ev(`ls()`));
+    // (a copy made with no way to Cloud: only here, and it stays)
+    await offline(q, true); await q.until(`navigator.onLine === false`);
+    await q.ev(`mf.h.leave = () => ({ files: ["/o52/typed.txt"], left: put("/o52/typed (copy 2).txt", "typed offline").then(() => []) })`);
+    await q.ev(`mf.read.check().catch(() => {})`);
+    const r = await q.ev(`mf.clear({ read: true, hold: true })`);
+    ok(r.done && r.open.length === 0 && (await q.ev(`get("/o52/typed.txt")`)) === null && (await q.ev(`get("/o52/typed (copy 2).txt")`)) === "typed offline", "52: …made offline, it's only here: never taken for one in Cloud, it stays", { r, ls: await q.ev(`ls()`) });
+    await offline(q, false);
+    await q.send("Page.close").catch(() => {});
+    // (a tab that doesn't sync, and says nothing of what it has open)
+    const [s, u] = [await devices[1].tab(), await devices[1].tab()];
+    for (const t of [s, u]) { await open(t, origins[1].origin + "/"); await t.ev(start(`undefined`)); }
+    await trySend(s); await s.ev(`mf.read.check()`);
+    await u.ev(`(mf.ch.onmessage = null, true)`);
+    const n = `ls().then((l) => l.length)`, n52 = await s.ev(n), mute = await s.ev(`(m.MY_FILES.aloneMs = 1500, mf.clear({ hold: true }))`);
+    ok(mute.done === false && mute.wiped === 0 && (await s.ev(`view().holder`)) && (await s.ev(n)) === n52, "52: a tab that doesn't say what it has open: nothing is deleted", { mute, v: await s.ev(`view()`) });
+    for (const t of [s, u]) await t.send("Page.close").catch(() => {});
   }
 
   // ---- 46. signed out while a browser opens My files for the first time: it becomes no copy of it
@@ -1020,6 +1143,40 @@ try {
     ok(g2.at === "starting" && g2.go === true && g2.said.length === 0 && (await a.ev(`get("/edit-38.txt")`)) === "edited offline", "38: …opened while it waits: the edit sent, and nothing asked", g2);
     const unknown = await p.ev(`(async () => { const said = [], ask = (unsent) => m.signOutGuard({ flush: async () => {}, unsent, confirm: (t) => (said.push(t), false) }); return { go: [await ask(async () => null), await ask(async () => { throw new Error("no"); }), await ask(async () => 0)], said }; })()`);
     ok(J(unknown.go) === "[false,false,true]" && unknown.said.length === 2 && unknown.said.every((t) => /still opening, so it isn't known/.test(t)), "38: …where it can't be known whether anything waits: asked, never taken for nothing", unknown);
+    await closeTab(p);
+  }
+
+  // ---- 53. a sign-out while My files is still opening: waited for in sight, never passed over
+  {
+    const p = await newTab("mf-guard");
+    const DLG = `document.querySelector("dialog.sbacct-dlg[open]")`, press = (t) => p.ev(`([...${DLG}.querySelectorAll("button")].find((b) => b.textContent === ${J(t)}).click(), true)`);
+    const ask = (opening) => p.ev(`(() => { window.asked = []; window.out = undefined; window.__sbAccountHooks = { opening: () => ${opening}, flush: async () => asked.push("flush"), unsent: async () => 0, signOut: async (n) => (asked.push("copies"), true) }; void m.signOutGuard({ leave: async () => (asked.push("leave"), true) }).then((x) => { window.out = x; }); return true; })()`);
+    const end = async () => { await p.until(`window.out !== undefined`, 10000); return [await p.ev(`out`), await p.ev(`asked`), await p.ev(`!!${DLG}`)]; };
+    await ask(`new Promise((r) => { window.opened = r; })`);
+    await p.until(`!!${DLG}`, 5000);
+    const said = await p.ev(`${DLG}.innerText`), waiting = await p.ev(`sleep(9000).then(() => [window.out === undefined, !!${DLG}, asked.length])`);
+    await p.ev(`(opened(true), true)`);
+    const on = await end();
+    ok(/still opening/.test(said) && J(waiting) === "[true,true,0]" && J(on) === J([true, ["flush", "copies"], false]), "53: signing out while My files still opens: said, and waited for however long; then its own question", { said, waiting, on });
+    await ask(`Promise.resolve(false)`);
+    await p.until(`/couldn't be opened/.test(${DLG}?.innerText ?? "")`, 5000);
+    const cant = await p.ev(`${DLG}.innerText`);
+    await press("Stay");
+    const stay = await end();
+    ok(/copies of your files weren't deleted/.test(cant) && J(stay) === J([false, [], false]), "53: …it can't be opened: the copies weren't deleted, said; Stay stays", { cant, stay });
+    await ask(`Promise.reject(new Error("no"))`);
+    await p.until(`/couldn't be opened/.test(${DLG}?.innerText ?? "")`, 5000);
+    await press("Sign out all the same");
+    const same = await end();
+    ok(J(same) === J([true, ["leave"], false]), "53: …or signs out all the same, by the person's word, what is open let go of first", same);
+    await closeTab(p);
+  }
+
+  // ---- 54. a browser's name in the list of them
+  {
+    const p = await newTab("mf-guard");
+    const names = await p.ev(`["Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15", "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"].map((ua) => { Object.defineProperty(navigator, "userAgent", { value: ua, configurable: true }); return m.browserName(); })`);
+    ok(J(names) === J(["Safari on iOS", "Safari on macOS", "Chrome on Android"]), "54: a phone's browser is called by what it runs on", names);
     await closeTab(p);
   }
 
