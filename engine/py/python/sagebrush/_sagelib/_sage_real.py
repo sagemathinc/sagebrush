@@ -2686,6 +2686,8 @@ class RealNumberMP:
 
             sage: RealField(3)(4).sqrt(all=True), RealField(3)('-infinity').sqrt(all=True)
             ([2.0, -2.0], [+infinity*I, -infinity*I])
+            sage: RealField(80)('+infinity').sqrt(all=True), RealField(80)(0).sqrt(all=True)
+            ([+infinity, -infinity], [0.00000000000000000000000])
             sage: RealField(3, rnd='RNDU')(-3).sqrt().real().parent().rounding_mode()
             'RNDN'
             sage: RR('-1e-800').sqrt().imag(), RR('-1e800').sqrt().imag()
@@ -2705,7 +2707,8 @@ class RealNumberMP:
             z = _complex_result(R._prec, R(0), r)
             return [z, -z] if all else z
         if self._m == 0:
-            return [self] if all else self
+            # (0 has one root, +infinity two)
+            return ([self, -self] if self._special else [self]) if all else self
         m, e = self._m, self._e
         if e % 2:
             m <<= 1
@@ -5865,6 +5868,26 @@ def _ev(s, R, prec):
             return max(args)
         if name == "zeta" and len(args) == 1 and isinstance(a, RealNumberMP):
             return a.zeta()
+        if name == _sage_expr._BESSEL_I:
+            order = _sage_expr._py_number(op[1])
+            if len(args) != 2 or cx or args[1]._special or not isinstance(order, int):
+                raise NotImplementedError("bessel_I needs an integer order and a finite real argument")
+            # N supplies guard bits. Transfer dyadics in both directions without
+            # rounding through a Python float or changing the user's precision.
+            try:
+                from mpmath import mp
+            except ImportError:
+                raise NotImplementedError("bessel_I numerical evaluation needs mpmath") from None
+            with mp.workprec(prec):
+                t = args[1]
+                # I_-n = I_n and I_n(-x) = (-1)^n I_n(x). Stay on the
+                # positive real axis where mpmath returns an mpf.
+                n = abs(int(order))
+                v = mp.besseli(n, mp.mpf((abs(t._m), t._e)))
+                if t._m < 0 and n % 2:
+                    v = -v
+                sign, m, e, _ = v._mpf_
+                return RealNumberMP(R, *_round_int(-m if sign else m, e, prec, R._rnd))
         # the remaining special functions: gamma and log_gamma of real arguments only
         # (the other ones are 53-bit only, from lib/_special.py)
         from _sage_expr import _SPECIAL_NAMES

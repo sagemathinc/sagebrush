@@ -1231,6 +1231,7 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
     return a.T if unpack else a
 
 
+block = np._keeps_matrix(block, nested=True)  # (blocks of a numpy.matrix give one)
 for _f in (block, einsum, genfromtxt, load, loadtxt, save, savetxt):
     _f.__module__ = "numpy"
 del _f

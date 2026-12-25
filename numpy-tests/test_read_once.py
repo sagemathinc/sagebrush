@@ -251,3 +251,21 @@ for t in ("i8", "u8", "i4", "f8"):
 for v in ([[1, [2, 3]], [4, [5, 6]]], [deque([1, 2]), [3, 4]], [Objects(1, 2), [3, 4]], [[1, 2], 3]):
     for n in (0, 1, 2, 3):
         show(("ndmax", n, len(str(v)) if "Objects" not in str(v) else "objects"), lambda: (lambda a: (a.shape, a.dtype))(np.array(v, object, ndmax=n)))
+
+class Holds:
+    def __init__(self, a):
+        self.a = a
+    def __array__(self, dtype=None, copy=None):
+        return self.a
+
+
+# (an __array__ that gives a numpy.matrix, an array)
+for m in (np.matrix([[1, 2]]), np.matrix([[1.5, 2], [3, 4]])):
+    for d in (None, object, "i4"):
+        show(("a matrix from __array__", m.shape, d), lambda: np.array(Holds(m), d))
+        show(("in a list", m.shape, d), lambda: np.asarray([Holds(m), Holds(m)], d))
+        show(("ndmax", m.shape, d), lambda: np.array(Holds(m), d, ndmax=2))
+    show(("assigned", m.shape), lambda: put(np.zeros((2, 2)), slice(None), Holds(m)))
+    show(("ndmax=1", m.shape), lambda: np.array(m, ndmax=1))
+    show(("subok, ndmax=2", m.shape), lambda: type(np.array(m, subok=True, ndmax=2)).__name__)
+    show(("like=", m.shape), lambda: np.array([m, m], like=np.arange(2)))
