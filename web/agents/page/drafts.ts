@@ -298,8 +298,8 @@ function below(all: string, texts: string[]): string {
   return all;
 }
 /** In the draft, and only once that is stored let go of here. */
-function drafted(id: string, all: string, was: string, mine: Early[]) {
-  if (draftOf === id && editor.value !== all) editor.value = all;
+function drafted(id: string, all: string, was: string, mine: Early[], at?: "before") {
+  if (draftOf === id && editor.value !== all) editor.putBeside(all, at);
   if (mine.length) taken.set(id, [...(taken.get(id) ?? []), ...mine]);
   const typed = draftsPending.has(id);
   if (all !== was) putDraft(id, all, true);
@@ -337,7 +337,7 @@ async function take(id: string, words = "") {
   if (!mine.length) return;
   const was = draftOf === id ? editor.value : draftsPending.get(id) ?? kept(id), ends = !!words.trim() && `\n\n${was}`.endsWith(`\n\n${words}`);
   const texts = mine.map((e) => e.text);
-  drafted(id, ends ? below(below(was.slice(0, was.length - words.length).replace(/\n\n$/, ""), texts), [words]) : below(was, texts), was, mine);
+  drafted(id, ends ? below(below(was.slice(0, was.length - words.length).replace(/\n\n$/, ""), texts), [words]) : below(was, texts), was, mine, ends ? "before" : undefined);
 }
 /** Words typed in a chat's box before this page was there (first-paint.js), begun on the draft it had then (`from`): as if
  *  they had been typed in this page, so a newer draft another tab has saved since stays, with these beside it. */
@@ -345,7 +345,7 @@ export function typedBefore(id: string, words: string, from: string) {
   const own = !ofHost(id) && !waits(id), its = own ? taken.get(id) ?? [] : [];
   // (closed pages' words put in its box since)
   const all = below(words, its.map((e) => e.text));
-  if (draftOf === id && editor.value !== all) editor.value = all;
+  if (draftOf === id && editor.value !== all) editor.putBeside(all);
   if (own) had.set(id, from);
   putDraft(id, all);
 }
@@ -411,8 +411,8 @@ export function dropDraft(id: string) {
 }
 /** What's typed in a chat and not sent: in the box, if it's the one shown there, else its draft. */
 export const unsentIn = (id: string): string => (draftOf === id ? editor.value : waits(id) ? early : draftsPending.get(id) ?? readDrafts()[id] ?? "");
-/** Another text there, kept at once. */
-export function setUnsent(id: string, text: string) { if (draftOf === id && editor.value !== text) editor.value = text; putDraft(id, text, true); }
+/** Another text there, kept at once: what the person is writing there goes on (`at`: on which side of it what's new is). */
+export function setUnsent(id: string, text: string, at?: "before") { if (draftOf === id && editor.value !== text) editor.putBeside(text, at); putDraft(id, text, true); }
 /** The chat shown's draft in the composer, when another chat's was there. */
 export function showDraft() {
   const id = current().id;

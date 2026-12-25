@@ -194,8 +194,9 @@ export class BlockEditor {
     this.renderAll();
   }
 
-  /** The Markdown. */
-  get value() { return joinBlocks(this.blocks); }
+  /** The Markdown (without an empty block that's only there to write in below what the page put in: see putBeside). */
+  get value() { return joinBlocks(this.spare ? this.blocks.slice(0, -1) : this.blocks); }
+  private get spare() { const b = this.blocks.at(-1)!; return this.blocks.length > 1 && this.hole?.own === b && !b.src.trim(); }
   set value(v: string) {
     this.active = -1;
     this.blocks = splitOne(v);
@@ -246,14 +247,56 @@ export class BlockEditor {
       if (!ends(was)) z -= blank[1];
       if (!/^[ \t]*\n/.test(was)) s += blank[0];
     }
-    const src = v.slice(s, z), up = v.slice(0, s), down = v.slice(z);
+    const src = v.slice(s, z);
+    this.came = true;
+    this.around(v.slice(0, s), src, v.slice(z));
+    if (src === was) return;
+    // (a selection that isn't all in this block is none)
+    const [a, b] = caret.map((k) => Math.max(0, Math.min(k - s, src.length))), way = ta.selectionDirection;
+    ta.value = src;
+    ta.setSelectionRange(b - a === caret[1] - caret[0] ? a : b, b, way);
+    this.paint();
+  }
+
+  /** The page puts words in it, or takes some out (`v`: all of its text then), while a person may be writing in it: told
+   *  to nobody, and the field they write in isn't touched, so it keeps its focus, its caret or selection, its undo and
+   *  what an input method is composing. `at`: on which side of theirs, so that words like their own aren't taken for
+   *  them. An empty block being written is below what comes, so what's typed next isn't in the middle of it. */
+  putBeside(v: string, at: "before" | "after" = "after") {
+    if (v === this.value) return;
+    if (this.active < 0) { this.value = v; return; }
+    const all = joinBlocks(this.blocks);
+    const was = this.ta.value, from = this.fieldOffset, end = from + was.length, by = v.length - all.length, most = Math.min(all.length, v.length);
+    // (how much of the text there was is as it was, at its start and at its end)
+    const start = (max: number) => { let n = 0; while (n < max && all[n] === v[n]) n++; return n; };
+    const tail = (max: number) => { let n = 0; while (n < max && all[all.length - 1 - n] === v[v.length - 1 - n]) n++; return n; };
+    let p = 0, z = 0;
+    if (at === "before") { z = tail(most); p = start(most - z); } else { p = start(most); z = tail(most - p); }
+    const rest = all.length - z, up = all.slice(0, from).trimEnd(), down = all.slice(end).trimStart();
+    if (!was.trim() && !all.slice(end).trim()) this.around(v, was, "");
+    else if (from >= rest) this.around(v.slice(0, from + by), was, v.slice(end + by));
+    else if (v.startsWith(up) && !v.slice(up.length, Math.max(up.length, v.length - down.length)).trim() && v.slice(up.length).endsWith(down)) {
+      // (all of it taken out: an empty block there, so what's typed next isn't in another's words)
+      this.came = true;
+      this.around(up, "", v.slice(up.length));
+      this.ta.value = "";
+      this.paint();
+    } else {
+      // (the block as it was, what is after it changed; or changed itself: the caret at the same place in it)
+      const place = (k: number) => (k <= p ? k : k >= rest ? k + by : p);
+      this.follow(v, { at: place, near: place, range: (s, e) => [place(s), place(e)] });
+    }
+  }
+
+  /** The block being written, its text now `src`, between the blocks of `up` and those of `down`. */
+  private around(up: string, src: string, down: string) {
     const above = splitBlocks(up), below = splitBlocks(down);
+    this.keepEnd(below, down);
     // (an empty one has a blank line on both sides, so that what is typed in it is a block of its own)
     const apart = (sep: string) => (src.trim() || /\n[ \t]*\n/.test(sep) ? sep : "\n\n");
     const gap = [up.slice(/^(?:[ \t]*\n)*/.exec(up)![0].length + joinBlocks(above).length), /^(?:[ \t]*\n)*/.exec(down)![0]];
     if (above.length) above[above.length - 1].sep = apart(gap[0]);
     const own: Block = { src, sep: below.length ? apart(gap[1]) : "" };
-    this.came = true;
     // (left empty, it goes, and the text is the one that came: what's between the two around it then)
     this.hole = src.trim() ? null : { own, sep: above.length && below.length ? gap[0] + src + gap[1] : "" };
     // (a block that says what one said is that one, as it's drawn; the box never leaves the page, which would end its focus)
@@ -267,13 +310,7 @@ export class BlockEditor {
     this.box.before(...before);
     this.box.after(...after);
     this.views = [...before, this.box, ...after];
-    ta.placeholder = this.blocks.length === 1 ? this.o.placeholder ?? "" : "";
-    if (src === was) return;
-    // (a selection that isn't all in this block is none)
-    const [a, b] = caret.map((k) => Math.max(0, Math.min(k - s, src.length))), way = ta.selectionDirection;
-    ta.value = src;
-    ta.setSelectionRange(b - a === caret[1] - caret[0] ? a : b, b, way);
-    this.paint();
+    this.ta.placeholder = this.blocks.length === 1 ? this.o.placeholder ?? "" : "";
   }
 
   /** An empty block made where the one being written was taken out elsewhere, and the space there without it. */
@@ -355,7 +392,8 @@ export class BlockEditor {
     const i = this.active;
     if (i < 0) return keep;
     this.active = -1;
-    if (!this.o.keepEmpty) this.closeHole();
+    const spare = this.spare;
+    if (!this.o.keepEmpty || spare) this.closeHole();
     const b = this.blocks[i], parts = splitBlocks(b.src);
     if (parts.length) parts[parts.length - 1].sep = b.sep;
     // (nothing typed since a change elsewhere: the text is that one, the blank lines at this block's ends too)
@@ -368,11 +406,12 @@ export class BlockEditor {
     if (!b.sep) this.keepEnd(parts, b.src);
     // (an empty block goes, unless it is the only one)
     const now = parts.length || this.blocks.length === 1 || this.o.keepEmpty ? (parts.length ? parts : [{ src: "", sep: b.sep }]) : [];
+    if (spare) now.length = 0;
     this.blocks.splice(i, 1, ...now);
     const views = now.map((p) => this.view(p));
     this.views[i].replaceWith(...views);
     this.views.splice(i, 1, ...views);
-    if (now.length !== 1) this.o.onChange?.(this.value);
+    if (now.length !== 1 && !spare) this.o.onChange?.(this.value);
     return keep > i ? keep + now.length - 1 : keep;
   }
 

@@ -667,7 +667,7 @@ function back(chat: string, text: string, at: number) {
   if (!as && have.trim() === text.trim()) { came.set(id, [{ at, text }]); return; }
   const now = [...(as ? l : []), { at, text }].sort((a, b) => a.at - b.at);
   came.set(id, now);
-  setUnsent(id, rest.trim() ? `${joined(now)}\n\n${rest}` : joined(now));
+  setUnsent(id, rest.trim() ? `${joined(now)}\n\n${rest}` : joined(now), "before");
   if (id === state.current) renderComposer();
 }
 /** the last such message of each chat */
@@ -680,12 +680,12 @@ function landed(id: string, text: string) {
   if (i >= 0 && (have.trim() === start.trim() || have.startsWith(`${start}\n\n`))) {
     const left = l.filter((_, j) => j !== i), rest = have.trim() === start.trim() ? "" : have.slice(start.length + 2);
     if (left.length) came.set(id, left); else came.delete(id);
-    setUnsent(id, [joined(left), rest].filter((x) => x.trim()).join("\n\n"));
+    setUnsent(id, [joined(left), rest].filter((x) => x.trim()).join("\n\n"), "before");
     return;
   }
   // (after a reload: the messages that came back then, each at the start of a line of its own)
   const all = `\n\n${have}\n\n`, k = all.indexOf(`\n\n${text}\n\n`);
-  if (k >= 0) setUnsent(id, [have.slice(0, Math.max(0, k - 2)), have.slice(k + text.length + 2)].filter((x) => x.trim()).join("\n\n"));
+  if (k >= 0) setUnsent(id, [have.slice(0, Math.max(0, k - 2)), have.slice(k + text.length + 2)].filter((x) => x.trim()).join("\n\n"), "before");
 }
 /** messages on their way: until the host has said it has one, it's kept if the page goes */
 const held = new Set<{ id: string; text: string; mid: string; at: number; steer: boolean; turn?: string }>();
