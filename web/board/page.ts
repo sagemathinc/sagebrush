@@ -1754,6 +1754,14 @@ if (window.parent !== window && (framedPane || q.get("embed") === "1")) void mou
 //  very origin. Marked in one step with the board: from here there may be something to keep)
 if (q.get("embed") === "1" && window.parent !== window) {
   document.documentElement.dataset.asks = "may-close";
+  // (the pane has the site's name, the account and the file's name: here only a title of the board's own)
+  const at = (k: string) => document.querySelector<HTMLElement>(`#board [data-sbb="${k}"]`), title = at("title");
+  for (const k of ["home", "acct"]) at(k)?.style.setProperty("display", "none");
+  if (title) {
+    const own = () => title.style.setProperty("visibility", title.querySelector("input") || !/^(Untitled( board)?)?$/.test(title.textContent!.trim()) ? "visible" : "hidden");
+    new MutationObserver(own).observe(title, { childList: true, characterData: true, subtree: true });
+    own();
+  }
   addEventListener("message", (e) => {
     if (e.source !== parent || e.origin !== location.origin || e.data?.t !== "may-close") return;
     const id = e.data.id;

@@ -16,7 +16,7 @@
 //   a chat as in Home; a notebook's toolbar flush with the pane.
 // - ✎ Edit on a Markdown file: the caret in it at once, its words where they were, the block being written not cut off;
 // - the Files list stays where it's scrolled to when a place that was away is back;
-// - a 3D view under the same head as any file.
+// - a 3D view under the same head as any file; a whiteboard's own bar without the site's name or "Untitled" for one.
 // The classic UI (the default) keeps its pane head (☰, Open ↗, ⧉, ⤢, ✕).
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-file-views.mjs
 //   (SHOTS=<folder>: screenshots of each view there, at 1440x900)
@@ -434,6 +434,13 @@ try {
   await until(`!!${row("Mine.space.json", "browser")}`, 10000);
   await press(row("Mine.space.json", "browser"));
   ok("FV-3d-head", await until(`${shown}?.querySelector('.space-frame') && ${shown}.querySelector('.place-head .place-name')?.textContent === "Mine.space.json" && !!${shown}.querySelector('.place-head .place-copy') && !${shown}.querySelector('.file-path:not(.place-head)')`, 15000).catch(() => false), "a 3D view: its name, place and Copy address over it, as any file's", await ev(`${shown}?.innerHTML.slice(0, 300)`));
+
+  // (a whiteboard of this browser's: the pane has the site's name and the file's, its own bar neither again)
+  await ev(`(async () => { const R = globalThis[Symbol.for("sagebrush.file-locations.v1")]; await R.registered.get("browser").createByPerson("/Mine.board.json", new TextEncoder().encode(JSON.stringify({ format: "sagebrush-board", version: 1, title: "Untitled board", nodes: [], edges: [] }))); return true; })()`);
+  await until(`!!${row("Mine.board.json", "browser")}`, 10000);
+  await press(row("Mine.board.json", "browser"));
+  const own = `(() => { const d = ${shown}?.querySelector(".board-frame")?.contentDocument, at = (k) => d?.querySelector('#board [data-sbb="' + k + '"]'), vis = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility === "visible"; return { there: !!at("title") && !!at("home"), brand: vis(at("home")), title: vis(at("title")) }; })()`;
+  ok("FV-board-bar", await until(`((b) => b.there && !b.brand && !b.title)(${own})`, 20000).catch(() => false), "a whiteboard in the pane: no second brand, no \"Untitled\" for a name", await ev(own));
   ok("FV-views-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   // ---- the classic UI: its pane head as it was

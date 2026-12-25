@@ -348,7 +348,7 @@ const NEW_SPACE = JSON.stringify({
   edges: [], selected: null,
 }, null, 1) + "\n";
 const NEW_KINDS: Record<string, [base: string, ext: string, content?: string]> = {
-  notebook: ["Untitled", ".ipynb"], latex: ["Untitled", ".tex", NEW_TEX], board: ["Untitled board", ".board.json"], space: ["Untitled", ".space.json", NEW_SPACE],
+  notebook: ["Untitled", ".ipynb"], latex: ["Untitled", ".tex", NEW_TEX], board: ["Untitled", ".board.json"], space: ["Untitled", ".space.json", NEW_SPACE],
 };
 /** This browser's files, once open (a click just after the page loaded waits for them, 15 s at most). */
 async function filesOpen() {
