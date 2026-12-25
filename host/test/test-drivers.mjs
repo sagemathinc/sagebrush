@@ -408,6 +408,21 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   const tr = D.turn("x1", "t11", "ratelimited", collect().emit, A1);
   ok((await within(tr.done)) === "error" && tr.limited === true, "Codex's rateLimitExceeded (and a full window): the turn is limited");
 
+  // (the person signed in with another account, and the one this process has in memory is refused: Codex says to sign in
+  //  again for as long as it runs, so the next turn has a new one, on the same thread)
+  {
+    const h = join(home, "cx-signin"), acc = { id: "a9", configDir: h }, said = (c) => [...textOf(c.ev).values()].join(), [c0, c1, c2, c3] = [collect(), collect(), collect(), collect()];
+    mkdirSync(h, { recursive: true }); writeFileSync(join(h, "stub-signin"), "one");
+    await within(D.turn("x9", "s1", "as whom", c0.emit, acc).done);
+    const pid = logLines().filter((l) => l.argv).at(-1).pid, th = threads.get("x9");
+    writeFileSync(join(h, "stub-signin"), "two");
+    ok(said(c0) === "as one" && (await within(D.turn("x9", "s2", "as whom", c1.emit, acc).done)) === "error" && c1.ev.some((e) => e.type === "turn_error" && /sign in again/.test(e.message)), "Codex: its sign-in is refused: the turn says so", [said(c0), c1.ev]);
+    ok((await within(D.turn("x9", "s3", "as whom", c2.emit, acc).done)) === "completed" && said(c2) === "as two" && threads.get("x9") === th && !alive(pid), "…and the next one runs on the sign-in there is now, in the same thread", c2.ev);
+    const now = logLines().filter((l) => l.argv).length;
+    await within(D.turn("x9", "s4", "fail", collect().emit, acc).done); await within(D.turn("x9", "s5", "as whom", c3.emit, acc).done);
+    ok(said(c3) === "as two" && logLines().filter((l) => l.argv).length === now, "…a turn that fails for anything else keeps its process");
+  }
+
   // (Codex's error notification: its words when the turn fails without its own)
   const ce = collect();
   ok((await within(D.turn("x1", "t12", "errnote", ce.emit, A1).done)) === "error" && ce.ev.find((e) => e.type === "turn_error")?.message === "upstream broke", "Codex's error notification: the failed turn says its words", ce.ev.find((e) => e.type === "turn_error"));

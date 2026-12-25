@@ -321,6 +321,17 @@ ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
   const had = K.chats.codex.running(x.id);
   await K.accounts.signOut("codex", "default");
   ok(had && !K.chats.codex.running(x.id), "signing out of Codex ends its idle processes too");
+  // (signed in again, with another account say, while a chat's process has the one before in memory)
+  signInAt(join(defaults, "codex"));
+  const again = async (text) => { const n = finished(K.chats.get(x.id)); K.chats.send(x.id, { id: `a${n}`, text }); await until(() => K.chats.isRunning(x.id) && K.chats.codex.running(x.id)); return () => until(() => finished(K.chats.get(x.id)) > n); };
+  await (await again("hello"))();
+  const idle = K.chats.codex.running(x.id), ends = await again("slow work");
+  await K.accounts.refresh("codex", "default");
+  ok(idle && !K.chats.codex.running(x.id) && K.chats.isRunning(x.id), "a sign-in's terminal ended, and it's signed in: the processes from before it are let go, one at work once its turn ends");
+  await ends();
+  ok(completed(K.chats.get(x.id)), "…which goes through");
+  await (await again("hello"))(); rmSync(join(defaults, "codex", "secret")); await K.accounts.refresh("codex", "default");
+  ok(K.chats.codex.running(x.id), "…not signed in after it: nothing is ended");
   signInAt(join(defaults, "codex"));
   K.accounts.account(y); K.accounts.limited(y);
   K.chats.send(y.id, { id: "m", text: "hello" }); await until(() => finished(K.chats.get(y.id)) === 1);

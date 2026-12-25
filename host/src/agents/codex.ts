@@ -394,6 +394,9 @@ export class CodexDriver {
       }
     };
     const compacted = () => { try { this.o.onCompact?.(chat); } catch {} };
+    // (Codex keeps the sign-in it has in memory, also when it's refused and the person has signed in with another account
+    //  since: its process ends with this turn, and the next one reads the sign-in there is)
+    const refused = () => { if (this.procs.get(chat) === mine) this.drop(chat); };
     const hooks: Hooks = {
       end: (outcome, message, by) => finish(outcome === "error" ? "failed" : outcome, message, false, by),
       onNote(m) {
@@ -440,6 +443,7 @@ export class CodexDriver {
           if (isLimitError(pr.error)) st.limited = true;
         } else if (m.method === "turn/completed" && pr.turn && pr.turn.id === codexTurn) {
           ended = { status: pr.turn.status, err: pr.turn.error?.message, limit: isLimitError(pr.turn.error) };
+          if (pr.turn.error?.codexErrorInfo === "unauthorized") refused();
           settle();
         }
       },

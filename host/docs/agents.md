@@ -29,7 +29,8 @@ as the page sees them, the MCP tools and the subscription pool come in the next 
 - `codex login --device-auth`.
 
 The host reads `auth status` / `login status` to know whether an account is signed in. A yes is cached for 10
-minutes and a no for 5 seconds, so a fresh sign-in shows at once.
+minutes and a no for 5 seconds, so a fresh sign-in shows at once. Codex keeps the sign-in it started with in memory:
+once a sign-in's terminal has ended, or a turn failed because the sign-in was refused, the next turn has a new process.
 
 ## What an agent may do
 
