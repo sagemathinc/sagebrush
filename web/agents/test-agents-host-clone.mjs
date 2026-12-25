@@ -286,6 +286,19 @@ try {
   for (let i = 0; i < 100 && !lists; i++) await sleep(20);
   await showChat(A); await sleep(1500); delete at["chat.list"];
   ok("HC-elsewhere", lists > 0 && await ev(`document.querySelector('#threads .thread.on')?.dataset.thread === "${A}"`), "another chat opened as the clone is made: it stays shown", [lists, await ev(who)]);
+  // (two made from one chat, the second before the first is listed: the second is shown in the end)
+  await showChat(B); lists = 0; let listed = 0;
+  at["chat.list"] = async () => { lists++; await sleep(1500); listed++; };
+  for (const id of [A, C]) {
+    refuse = () => ({ result: { conversation: id, handle: null, tags: [], summary: false, sensors: 0, sensorsLeft: 0 } });
+    await menuOf(B); await choose(); await until(`!!document.querySelector("${dlg} .primary:not(:disabled)")`, 8000);
+    await click(`${dlg} .primary`); await until(`!document.querySelector("${dlg}")`);
+    if (id === A) for (let i = 0; i < 100 && !lists; i++) await sleep(20);
+  }
+  const early = listed;
+  await until(`document.querySelector('#threads .thread.on')?.dataset.thread === "${C}"`, 6000); await sleep(300);
+  refuse = null; delete at["chat.list"];
+  ok("HC-two", !early && await ev(`document.querySelector('#threads .thread.on')?.dataset.thread === "${C}"`), "two clones made one after the other: the second is shown", [early, lists, await ev(who)]);
 
   // ---- a host with cloning off, and one from before it
   for (const [name, code] of [["off", -32003], ["old", -32601]]) {
