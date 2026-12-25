@@ -18,6 +18,12 @@ Copyright (c) 2001 Python Software Foundation. See
   `IncrementalNewlineDecoder`, with `Lib/codecs.py`'s incremental codec base classes, changed (the PSF License's
   clause 3 on derivative works): each change is marked "(Sagebrush)" (C's argument checks, messages and behaviour,
   no thread locks, and codecs over `bytes.decode`).
+- `lib/_pyjs_open.py`: `BufferedWriter` and `BufferedRandom` are CPython 3.14.10's `Modules/_io/bufferedio.c`, ported
+  to Python over a descriptor and changed (the PSF License's clause 3 on derivative works: no thread locks, and
+  unwritten files are remembered and written before their file is opened again).
+- `lib/_codecs_stream.py`: CPython 3.14.10's `Lib/codecs.py` `StreamReader`, `StreamWriter` and `StreamReaderWriter`,
+  changed (the PSF License's clause 3 on derivative works): docstrings dropped, and each encoding's reader and writer
+  made over `lib/_io_text.py`'s incremental codecs.
 - `lib/_pydecimal.py`: CPython 3.14.10's `Lib/_pydecimal.py`, adapted for Sagebrush's single-threaded
   runtime and for compatibility with CPython's accelerated `decimal` module (PSF License clause 3).
 - `lib/annotationlib.py`: CPython 3.14's `Lib/annotationlib.py` (`Format`, `ForwardRef`, the stringifier,
@@ -82,6 +88,13 @@ Copyright (c) 2001 Python Software Foundation. See
   (`Modules/_csv.c`: its dialect checks, reader state machine, writer and
   dialect registry), ported to Python, for `lib/csv.py` (CPython 3.14's,
   unchanged).
+- `lib/random.py`: CPython 3.14.10's `Lib/random.py`, changed (the PSF License's clause 3 on derivative works): in a
+  reactive notebook's cell its generators start from the cell's seed, `choices` loops over a `range` and truncates with
+  `int`, and `os`, `itertools`, `bisect` and `_collections_abc` are imported at first use, each change marked, without
+  its timing test, fork hook and command line; `lib/_random_more.py`: the code of its longer distributions, unchanged,
+  loaded at their first use;
+  `src/runtime/modules.ts`'s `_random`: the interface, checks and messages of CPython 3.14's `_random` C module
+  (`Modules/_randommodule.c`).
 - `lib/pprint.py`: CPython 3.14's `Lib/pprint.py`, changed: without a
   `dataclasses` module no object is a dataclass.
 - `lib/pickle.py`: CPython 3.14's `Lib/pickle.py`, changed: protocol 4's
@@ -364,16 +377,27 @@ IN THE SOFTWARE.
 
 ### SciPy (BSD 3-Clause)
 
+The linear algebra tutorial and docstring examples in
+`test/scipy_linalg_cases.py` are adapted from SciPy 1.18.1 and the NumPy
+2.5.1 `matrix_rank`, `kron` and `LinAlgError` examples (see the NumPy notice above).
+
 The sparse direct solver wrappers in `lib/scipy/sparse/linalg/_direct.py`
 and list-of-lists operations in `lib/scipy/sparse/_arrays.py` adapt SciPy
 1.18.1's `sparse/linalg/_dsolve/linsolve.py` and `sparse/_lil.py`. The
 ordering and numerical factorization routines are independent implementations.
 
+The operators of `lib/scipy/sparse/_arrays.py` (operand checks, broadcasting,
+result classes and messages), its reductions, diagonal updates and resizing
+adapt SciPy 1.18.1's `sparse/_base.py`, `_data.py`, `_compressed.py`,
+`_coo.py`, `_dia.py`, `_dok.py`, `_bsr.py`, `_index.py` and `_sputils.py`, and
+`lib/scipy/sparse/linalg/_operator.py` adapts `sparse/linalg/_interface.py`.
+
 The filters, filter design, windows, splines, linear systems, waveforms
 and spectral analysis in `lib/scipy/signal` adapt SciPy 1.18.1's
 `scipy/signal` Python modules, identified at the top of each file.
 The array operations use NumPy, including its FFTs. The compiled signal
-kernels are replaced by Python and NumPy implementations. `upfirdn` in
+kernels are replaced by Python and NumPy implementations and by the
+typed-array loops in `src/runtime/signal.ts`. `upfirdn` in
 `_filter.py` follows `scipy/signal/_upfirdn.py` and `_upfirdn_apply.pyx`,
 which SciPy adapted from the "upfirdn" library, Copyright (c) 2009,
 Motorola, Inc, under the same BSD 3-Clause terms.
@@ -602,6 +626,63 @@ The warning defaults follow
 `_warnings_errors.py` and the discrete quantile search in `lib/scipy/stats.py`
 adapts `_drv2_ppfsingle` from `_distn_infrastructure.py`.
 
+`lib/scipy/_lsq.py` follows SciPy 1.18.1's dense least-squares driver,
+losses and trust-region reflective algorithm (`scipy/optimize/_lsq`).
+`lib/scipy/_minpack.py` follows its `_root.py` and `_minpack_py.py`
+and implements MINPACK's Powell hybrid and Levenberg-Marquardt routines
+(hybrd, hybrj, lmdif and lmder, by Jorge J. Moré, Burton S. Garbow and
+Kenneth E. Hillstrom).
+
+This product includes software developed by the University of Chicago,
+as Operator of Argonne National Laboratory.
+
+```
+Minpack Copyright Notice (1999) University of Chicago. All rights reserved
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice,
+this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+this list of conditions and the following disclaimer in the documentation
+and/or other materials provided with the distribution.
+
+3. The end-user documentation included with the redistribution, if any,
+must include the following acknowledgment:
+
+   "This product includes software developed by the University of Chicago,
+   as Operator of Argonne National Laboratory.
+
+Alternately, this acknowledgment may appear in the software itself, if and
+wherever such third-party acknowledgments normally appear.
+
+4. WARRANTY DISCLAIMER. THE SOFTWARE IS SUPPLIED "AS IS" WITHOUT WARRANTY
+OF ANY KIND. THE COPYRIGHT HOLDER, THE UNITED STATES, THE UNITED STATES
+DEPARTMENT OF ENERGY, AND THEIR EMPLOYEES: (1) DISCLAIM ANY WARRANTIES,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY IMPLIED WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, TITLE OR NON-INFRINGEMENT,
+(2) DO NOT ASSUME ANY LEGAL LIABILITY OR RESPONSIBILITY FOR THE ACCURACY,
+COMPLETENESS, OR USEFULNESS OF THE SOFTWARE, (3) DO NOT REPRESENT THAT USE
+OF THE SOFTWARE WOULD NOT INFRINGE PRIVATELY OWNED RIGHTS, (4) DO NOT WARRANT
+THAT THE SOFTWARE WILL FUNCTION UNINTERRUPTED, THAT IT IS ERROR-FREE OR THAT
+ANY ERRORS WILL BE CORRECTED.
+
+5. LIMITATION OF LIABILITY. IN NO EVENT WILL THE COPYRIGHT HOLDER, THE
+UNITED STATES, THE UNITED STATES DEPARTMENT OF ENERGY, OR THEIR EMPLOYEES:
+BE LIABLE FOR ANY INDIRECT, INCIDENTAL, CONSEQUENTIAL, SPECIAL OR PUNITIVE
+DAMAGES OF ANY KIND OR NATURE, INCLUDING BUT NOT LIMITED TO LOSS OF PROFITS
+OR LOSS OF DATA, FOR ANY REASON WHATSOEVER, WHETHER SUCH LIABILITY IS
+ASSERTED ON THE BASIS OF CONTRACT, TORT (INCLUDING NEGLIGENCE OR STRICT
+LIABILITY), OR OTHERWISE, EVEN IF ANY OF SAID PARTIES HAS BEEN WARNED OF THE
+POSSIBILITY OF SUCH LOSS OR DAMAGES.
+```
+
+`brentq`, `brenth` and `ridder` in `lib/scipy/optimize.py` take the steps of
+SciPy 1.18.1's `scipy/optimize/Zeros/brentq.c`, `brenth.c` and `ridder.c` (in
+Python, with the absolute value `ridder.c` leaves out of its tolerance).
+
 `lib/scipy/optimize.py` is SciPy 1.18's `scipy/optimize` code, docstrings
 removed and adapted to Sagebrush's NumPy (no array-API layer, dense finite
 differences only): `minimize`'s BFGS, CG and Nelder-Mead and
@@ -799,6 +880,10 @@ Incomplete elliptic integrals copyright 2014 Eric W. Moore.
 Modified Bessel functions copyright 2009 Pauli Virtanen (SciPy license)
 and copyright 2006 Xiaogang Zhang (Boost Software License 1.0 below).
 
+`src/runtime/hyp2f1.ts` takes the order of its tests at special points, and the
+values there, from the Cephes header `hyp2f1.h` (`special` and `first`); the
+numerical method is Sagebrush's own.
+
 For the Struve function:
 
 ```
@@ -841,6 +926,35 @@ mathematics and written in Sagebrush's own form, not translated from the
 paper's Fortran (Algorithm 708). The inverses are Sagebrush's. Their starting
 values are from A&S 26.2.12, 26.2.23, 26.2.29 and 26.4.17, DLMF 5.5.2, 5.7.3,
 5.11, 8.7.1, 8.9.2, 8.11.2 and 8.17.7, and from derivations given beside them.
+
+`lib/_special.py`'s `_erf_c` near the imaginary axis uses the Taylor
+polynomials of `taylor_erfi` in xsf's `include/xsf/faddeeva.h`, Steven G.
+Johnson's Faddeeva package:
+
+```
+Copyright (c) 2012 Massachusetts Institute of Technology
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+The next licence is xsf's own.
 
 ```
 BSD 3-Clause License
@@ -1001,6 +1115,12 @@ stacked; rewritten in plain Python.
 bars of `Axes.hist` and `container.py` (ported): the order and names of the checks, each bar's numbers, colors and
 label, and the container's members. The changes made: rewritten for Python lists, the bars drawn together, everything
 refused before anything is drawn, no callbacks, and dates refused (no unit conversion).
+`lib/matplotlib/pyplot.py`'s limits (`Axes._request`, `_unstale`, `autoscale_view`, `_autoscale_axis`, `_set_lim`,
+`margins` and what they use) follow matplotlib 3.11.1's `_AxesBase` (`_request_autoscale_view`, `_unstale_viewLim`,
+`autoscale_view`, `margins`, `set_xmargin`, `cla`) and `Axis._set_lim`, and `lib/_graphics.py`'s
+`_mpl_log_autoscale_fixed` its log locator's `nonsingular` for an axis with fixed ticks: which axes are stale, what
+autoscales them, sticky edges and the Axes sharing them. The changes made: rewritten in plain Python for Sagebrush's
+primitives, without units.
 `lib/matplotlib/_fill_between.py`'s `_fill_between_rings` is ported from matplotlib 3.11.1's `fill_between`
 (`FillBetweenPolyCollection._make_verts`, `_get_data_mask`, `_validate_shapes`, `_make_verts_for_region`,
 `_get_interpolating_points` and `cbook`'s `contiguous_regions` and `pts_to_prestep`, `pts_to_poststep` and
@@ -1062,6 +1182,9 @@ ported from matplotlib 3.11.1's `Axes.scatter`, `MarkerStyle.is_filled` and `Pat
 color as its edge with matplotlib's warning, alpha replacing each color's own, and the colormap's bad color for a
 point left out. The changes (clause 3 below): rewritten over Sagebrush's colors and norms, without masked arrays
 (a left-out point's value is NaN for matplotlib's Colormap call) and without matplotlib's draw-time color cache.
+`lib/matplotlib/_boxstyles.py` (the outlines of a text's `bbox=`: circle, ellipse, larrow, rarrow, darrow, round4,
+sawtooth and roundtooth) is ported from matplotlib 3.11.1's `patches.BoxStyle`: their parameters, defaults and error
+messages. The changes (clause 3 below): rewritten to give an SVG path instead of a `Path`.
 
 Copyright (c) 2012- Matplotlib Development Team; All Rights Reserved
 
@@ -1254,11 +1377,21 @@ by `test/marimo_format_oracle.py`. marimo is under the Apache License, Version 2
 Copyright 2026 Marimo. All rights reserved.
 ```
 
-### LAPACK 3.12.0 (modified BSD)
+### LAPACK 3.12 (modified BSD)
+
+`src/runtime/scipy_qr.ts` implements single and double precision real and
+complex GEQRF, GEQP3 (LAQPS and LAQP2), GERQF, ORGQR/UNGQR and ORGRQ/UNGRQ,
+including LARFG, LARF, LARFT and LARFB, following LAPACK 3.12.0.
 
 `lib/_rill/mat.py` ports LAPACK's DGECON, DLACN2, DLATRS and DRSCL (the 1-norm condition estimate that
 R's `solve()` reports) and DGETRF2 (the recursive LU that `det()` and the estimate use) from the reference
-LAPACK 3.12.0 Fortran sources (github.com/Reference-LAPACK/lapack, tag v3.12.0) to Python. Its license:
+LAPACK 3.12.0 Fortran sources (github.com/Reference-LAPACK/lapack, tag v3.12.0) to Python.
+
+`kernels/geev`, `src/runtime/geev.ts` and the balancing and normalization in
+`src/runtime/numpy_linalg.ts` port LAPACK's DGEEV and what it calls (DGEBAL, DGEBAK, DGEHD2, DORG2R, DLARF1F,
+DLARFG, DHSEQR, DLAHQR, DLAQR0 to DLAQR5, DLANV2, DTREXC, DLAEXC, DLASY2, DLARFX, DTREVC3, DLALN2, DLADIV,
+DLAPY2, DLARTG, IPARMQ) from the reference LAPACK 3.12.1 Fortran sources (tag v3.12.1) to Rust and TypeScript, for
+the eigenvalues of a general real matrix in the order NumPy gives them. Its license:
 
     Copyright (c) 1992-2023 The University of Tennessee and The University
                             of Tennessee Research Foundation.  All rights
@@ -1308,6 +1441,48 @@ LAPACK 3.12.0 Fortran sources (github.com/Reference-LAPACK/lapack, tag v3.12.0) 
     THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
     (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
     OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+### OpenBLAS: dnrm2 (BSD, The University of Texas at Austin)
+
+`dnrm2_x87` in `kernels/geev` and `nrm2x87` in `src/runtime/geev.ts` give the bits of OpenBLAS 0.3.33's
+x86-64 `dnrm2` (`kernel/x86_64/nrm2.S`, github.com/OpenMathLib/OpenBLAS): its order of summation, in software
+80-bit arithmetic. Its license:
+
+    Copyright 2009, 2010 The University of Texas at Austin.
+    All rights reserved.
+
+    Redistribution and use in source and binary forms, with or
+    without modification, are permitted provided that the following
+    conditions are met:
+
+      1. Redistributions of source code must retain the above
+         copyright notice, this list of conditions and the following
+         disclaimer.
+
+      2. Redistributions in binary form must reproduce the above
+         copyright notice, this list of conditions and the following
+         disclaimer in the documentation and/or other materials
+         provided with the distribution.
+
+       THIS SOFTWARE IS PROVIDED BY THE UNIVERSITY OF TEXAS AT
+       AUSTIN ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES,
+       INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+       MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+       DISCLAIMED. IN NO EVENT SHALL THE UNIVERSITY OF TEXAS AT
+       AUSTIN OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT,
+       INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+       (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE
+       GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+       BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+       LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+       (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT
+       OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+       POSSIBILITY OF SUCH DAMAGE.
+
+    The views and conclusions contained in the software and
+    documentation are those of the authors and should not be
+    interpreted as representing official policies, either expressed
+    or implied, of The University of Texas at Austin.
 
 ### smalljac (used with the author's permission)
 

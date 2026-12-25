@@ -80,10 +80,14 @@ import { bundleMetadata } from "./runtime/index";
 import { checkParams, type LiveAnswer, type LiveOp, type LiveParams } from "./live-data";
 import { consumeCtrlC, INTR_GRADING } from "./runtime/interrupt";
 import { listingEpoch } from "./runtime/listing-epoch";
-import { DISPLAY_ENVELOPE, displayCost } from "./output-cost";
+import { DISPLAY_ENVELOPE, displayCost, UPDATE_MAX_BYTES } from "./output-cost";
 import { startLimits, type LimitsText } from "./limits";
 import { modeOfFlags } from "./modes";
 import { rillCellSource, rillIsIncomplete, rillQuit } from "./rill";
+
+// (a widget's redraw, lib/ipywidgets' update: at most this large (a control's description, not output), and each
+//  widget's sent at most this often while a run goes on, its latest at the run's end)
+const UPDATE_EVERY_MS = 30;
 
 // __pyjs_compile_magma__: Magma for one Python driver, the LaTeX editor's Run (src/magma-builtin.ts)
 installMagmaCompile(R);
@@ -180,24 +184,22 @@ function exitNotes(exc: any, value: string): string {
 /** A SystemExit's code as CPython reads it (Python/pythonrun.c, #12672): when a class before SystemExit in the
  * exception's MRO defines code or __getattribute__, that is asked (a property, a class attribute, an override);
  * otherwise SystemExit's own member, which is never missing (deleted or never set, it is None: a __getattr__ isn't
- * asked), the status this runtime keeps (exc.code).  If the lookup raises, that kept status, as before: the runtime's
- * lookup doesn't yet model every case CPython's does (super().code, a descriptor-bound __getattribute__, #16428's
- * review), so a raise isn't taken as the program's own.  src/cli.ts, src/exit-status.ts and
+ * asked), the status this runtime keeps (exc.$code).  If the lookup raises, the
+ * status is the exception itself, written as text, as CPython's; but where a class has its own __getattribute__, that
+ * kept status: the runtime doesn't model every descriptor-bound one (#16428's review).  src/cli.ts, src/exit-status.ts and
  * src/notebook-session.ts (the cell's and the kernel's) each have this rule. */
 export function systemExitCode(exc: any): any {
-  let asked = false;
+  let asked = false, custom = false;
   for (const c of R.typeOf(exc).$mro) {
     if (c === R.T.SystemExit) break;
-    if (c.$dict.get("code") !== undefined || c.$dict.get("__getattribute__") !== undefined) {
-      asked = true;
-      break;
-    }
+    if (c.$dict.get("code") !== undefined) asked = true;
+    if (c.$dict.get("__getattribute__") !== undefined) asked = custom = true;
   }
-  if (!asked) return exc.code;
+  if (!asked) return exc.$code ?? null;
   try {
     return R.getattr(exc, "code");
   } catch {
-    return exc.code;
+    return custom ? (exc.$code ?? null) : exc;
   }
 }
 
@@ -258,7 +260,11 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
   let current: number | null = null;
   // (the Run all groups (`stopGroup`) one of whose runs failed: the last few, a group's runs being queued together)
   let failedGroups: string[] = [];
+  // (the interact whose area the output goes to, else null; one run inside another's (a widget set in its function)
+  // goes back to the outer one's when it ends)
   let target: number | null = null;
+  let targets: number[] = [];
+  const untarget = () => { target = null; targets = []; };
   // (what the text being written is, when it is a run's error or its value: said with each of its stream messages, so
   //  a page can keep it as Jupyter's error or execute_result, and one that doesn't still shows the text: tagged)
   // (`mark`: which error or value, one number per tagged write in a session, so two values in a row are two outputs)
@@ -293,6 +299,9 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
     }
   };
   const used = { item: 0, run: 0, cut: false, displays: 0 };
+  // (widgets' redraws: when each was last sent, and the latest held back since: the update host op)
+  const updatesAt = new Map<string, number>();
+  const updatesHeld = new Map<string, unknown>();
   const room = () => (opts.limit ? Math.min(opts.limit.item - used.item, opts.limit.run - used.run) : Infinity);
   const cut = (why?: "displays") => {
     if (!used.cut && current !== null) post({ id: current, cut: why ?? (opts.limit!.item - used.item <= opts.limit!.run - used.run ? "item" : "run") });
@@ -400,9 +409,38 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
       post({ id: current, target, interact: JSON.parse(spec) });
       return true;
     },
+    // a widget changed from Python (lib/ipywidgets): its controls redrawn where they are shown. A redraw isn't output
+    // (no part of the run's output limit, nor of its replay); each widget's is sent at most every UPDATE_EVERY_MS, the
+    // latest one held until then or the run's end, so a loop setting a progress bar a million times animates it and
+    // ends on its last value without flooding the page
+    update(spec: string) {
+      if (current === null) return false;
+      if (spec.length > UPDATE_MAX_BYTES) return true;
+      let u: any;
+      try {
+        u = JSON.parse(spec);
+      } catch {
+        return true;
+      }
+      if (!u || typeof u !== "object" || u.controls == null || typeof u.controls !== "object") return true;
+      const now = performance.now();
+      for (const [name, control] of Object.entries(u.controls)) {
+        const key = `${u.id}\u0000${name}`;
+        const one = { id: u.id, controls: { [name]: control } };
+        if (now - (updatesAt.get(key) ?? -Infinity) >= UPDATE_EVERY_MS) {
+          updatesAt.set(key, now);
+          updatesHeld.delete(key);
+          flush();
+          post({ id: current, update: one });
+        } else updatesHeld.set(key, one);
+      }
+      return true;
+    },
     target(t: number | null) {
       flush();
-      target = t ?? null;
+      if (t == null) targets.pop();
+      else targets.push(t);
+      target = targets.at(-1) ?? null;
     },
     clear_output() {
       flush();
@@ -571,7 +609,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
     } catch (e) {
       const exc = R.toPyExc(e);
       flush();
-      target = null;
+      untarget();
       if (R.typeOf(exc).$mro.includes(R.T.SystemExit)) {
         // Python and Sage cells: ipykernel reports even a zero or absent status as
         // an error. Use the exception's bounded text, with no stack frames.
@@ -733,7 +771,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
     current = id;
     // (a new run: the import search lists its folders again, as the page may have changed them meanwhile)
     listingEpoch.n++;
-    target = null;
+    untarget();
     used.item = 0;
     used.cut = false;
     used.displays = 0;
@@ -890,7 +928,11 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
       if (modeReady) run(FLUSH_FIGURES, host, "exec", "<figures>");
     }
     flush();
-    target = null;
+    // (the widgets' latest redraws held back: sent before the run's end)
+    for (const one of updatesHeld.values()) post({ id, update: one });
+    updatesHeld.clear();
+    updatesAt.clear();
+    untarget();
     const more = opts.runs?.end() ?? {};
     // (the Console's session ends: any exit at a Python or Sage prompt, as CPython's; Magma's quit; and MATLAB's exit,
     // not Magma's errors, which end their cell with a failing status)

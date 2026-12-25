@@ -8,6 +8,8 @@
 // And a writable location (a stand-in registered by the test in the page's own registry, as a paired machine will be):
 // an edit saved on the version it started from; a change made elsewhere while the person's text isn't saved shows the
 // pane's bar, nothing written over it; Keep mine writes theirs over; Reload theirs drops the person's by their choice.
+// A change made elsewhere leaves the caret at its words, in Markdown (the block being written stays) and in code, and the
+// next key goes there; another writer of the file, once a second while the person types without a pause: all of both kept.
 // (A text file, notes.txt: since N4 a Markdown file is edited in the block editor, as the prototype's; the doc's rules
 // are the same for both.)
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-location-files.mjs
@@ -181,13 +183,13 @@ try {
   const register = (text) => ev(`(() => {
     const enc = new TextEncoder(), dec = new TextDecoder();
     const files = new Map([["/notes.txt", { t: ${JSON.stringify(text)}, v: 1 }]]);
-    let gen = 1; const subs = new Set(), T = { files, subs, fail: false, creates: 0 };
+    let gen = 1; const subs = new Set(), T = { files, subs, follows: [], fail: false, creates: 0 };
     const may = () => { if (T.fail) throw new Error("offline"); };
     const sha = async (t) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(t))), (x) => x.toString(16).padStart(2, "0")).join("");
     const tell = () => { for (const f of [...subs]) f(); };
     const loc = {
       id: "machine:test", label: "Test machine", kind: "machine", caps: {},
-      writable: () => true, status: () => "online", onChange: (cb) => (subs.add(cb), () => subs.delete(cb)),
+      writable: () => true, status: () => "online", onChange: (cb, path) => (subs.add(cb), path && T.follows.push(path), () => subs.delete(cb)),
       async list(dir) { return dir === "/" ? [...files].map(([p, f]) => ({ path: p, kind: "file", size: f.t.length, mtime_ms: 0, version: String(f.v) })) : []; },
       async read(p) { if (window.__holdRead) await window.__holdRead; const f = files.get(p); if (!f) throw Object.assign(new Error("no such file"), { code: "missing" }); return { bytes: enc.encode(f.t), version: String(f.v), sha256: await sha(f.t) }; },
       async versions(ps) { return ps.map((p) => files.has(p) ? { path: p, version: String(files.get(p).v) } : { path: p, missing: true }); },
@@ -438,12 +440,177 @@ try {
   await settle(`!${closeX}`);
   await tap(`document.querySelector("#threads [data-thread]")`);
   await settle(`!${inHome}`);
+  // ---- a change made elsewhere while the person writes in the file: the next key goes where the last one did
+  const FIELD = `[...document.querySelectorAll('#artifacts textarea.lf-edit, #artifacts .mb-edit textarea')].find((x) => x.offsetParent !== null)`;
+  const fileText = (p) => ev(`window.__testLoc.files.get(${JSON.stringify(p)}).t`);
+  /** `p` opened beside the chat as `text`, ✎ Edit, the caret after `after` in it (in Markdown: a click on its block). */
+  await register("-");
+  const writeIn = async (p, text, after) => {
+    await ev(`(window.__testLoc.files.set(${JSON.stringify(p)}, { t: ${JSON.stringify(text)}, v: 1 }), window.__testLoc.subs.forEach((f) => f()), true)`);
+    const at = row(p.slice(1), "machine:test");
+    await until(`!!${at}`, 10000);
+    await press(at);
+    await until(`!!${toggle} && ${label} === "Saved"`, 10000);
+    await press(toggle);
+    if (p.endsWith(".md")) {
+      const block = `[...document.querySelectorAll('#artifacts .mb-block')].find((b) => b.offsetParent !== null && b.textContent.includes(${JSON.stringify(after.split("\n").at(-1))}))`;
+      await until(`!!${block}`, 5000);
+      await press(block);
+    }
+    await until(`!!${FIELD}`, 5000);
+    await ev(`(() => { const t = ${FIELD}, k = t.value.indexOf(${JSON.stringify(after)}) + ${after.length}; t.focus(); t.setSelectionRange(k, k); return true; })()`);
+  };
+  const shut = async (p) => { const x = `[...document.querySelectorAll('#artifacts [data-close="loc:machine:test:${p}"]')].find((x) => x.offsetParent !== null)`; await tap(x); await settle(`!${x}`); };
+  // (each: the text, after which words the caret is, what is typed and saved, theirs from what's there then, what's typed next, the file at the end)
+  for (const [id, p, text, after, first, theirs, next, want] of [
+    ["md-append", "/z.md", "first\n\nsecond\n", "first", " my", (t) => t + "\nfrom the agent\n", " next words", "first my next words\n\nsecond\n\nfrom the agent\n"],
+    ["md-above", "/z.md", "one\n\nfirst\n\nsecond\n", "first", " my", (t) => "# New\n\n" + t.replace("second", "2nd"), " next", "# New\n\none\n\nfirst my next\n\n2nd\n"],
+    ["md-same-block", "/z.md", "first words here\n\nsecond\n", "words", " my", (t) => t.replace("first", "The very first").replace("here", "there, now"), " next", "The very first words my next there, now\n\nsecond\n"],
+    ["md-block-gone", "/z.md", "first\n\nsecond\n\nthird\n", "second", " my", (t) => t.replace("second my\n\n", ""), "new", "first\n\nnew\n\nthird\n"],
+    ["code-append", "/z.py", "line one\nline two\n", "line one", " a", (t) => t + "# the agent added this\n", " MINE", "line one a MINE\nline two\n# the agent added this\n"],
+    ["code-above", "/z.py", "line one\nline two\n", "line one", " a", (t) => "import x\n" + t.replace("two", "2"), " MINE", "import x\nline one a MINE\nline 2\n"],
+    ["code-same-line", "/z.py", "a = one + two\n", "one", "s", (t) => t.replace("a =", "total =").replace("two", "three"), "X", "total = onesX + three\n"],
+  ]) {
+    await writeIn(p, text, after);
+    await send("Input.insertText", { text: first });
+    await settle(`window.__testLoc.files.get("${p}").t !== ${JSON.stringify(text)} && ${label} === "Saved"`);
+    const saved = await fileText(p), now = theirs(saved);
+    await ev(`(window.__testLoc.theirs("${p}", ${JSON.stringify(now)}), true)`);
+    await sleep(400);
+    const field = await ev(`document.activeElement === ${FIELD} && document.activeElement !== null`);
+    await send("Input.insertText", { text: next });
+    await settle(`window.__testLoc.files.get("${p}").t === ${JSON.stringify(want)}`, 3000);
+    ok("LF-caret-" + id, field && (await fileText(p)) === want, "a change made elsewhere, all saved here: the caret stays at its words, the next key goes there", { field, saved, now: await fileText(p) });
+    await shut(p);
+  }
+  // (Enter's new, still empty block, and a selection, are where they were too)
+  await writeIn("/z.md", "first\n\nsecond\n", "first");
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...(type === "keyDown" ? { text: "\r" } : {}) });
+  await sleep(1200);
+  await ev(`(window.__testLoc.theirs("/z.md", window.__testLoc.files.get("/z.md").t.replace("first", "the first") + "\\nend\\n"), true)`);
+  await sleep(400);
+  await send("Input.insertText", { text: "between" });
+  await settle(`/between/.test(window.__testLoc.files.get("/z.md").t) && ${label} === "Saved"`, 3000);
+  ok("LF-caret-md-empty", (await fileText("/z.md")).replace(/\n{2,}/g, "\n\n") === "the first\n\nbetween\n\nsecond\n\nend\n", "a new empty block: still there after a change elsewhere, a block of its own", await fileText("/z.md"));
+  await shut("/z.md");
+  await writeIn("/z.py", "line one\nline two\n", "line one");
+  await ev(`(${FIELD}.setSelectionRange(5, 8), window.__testLoc.theirs("/z.py", "import x\\nline one\\nline two\\n"), true)`);
+  await sleep(400);
+  const chosen = await ev(`(() => { const t = ${FIELD}; return t.value.slice(t.selectionStart, t.selectionEnd); })()`);
+  ok("LF-caret-selection", chosen === "one", "what was selected is still selected", chosen);
+  await shut("/z.py");
+  // (words put in at the edge of what's selected aren't selected; a place beside a name, and one at a line's start, though
+  //  the line changed too)
+  for (const [id, text, sel, theirs, key, want] of [
+    ["selection", "pick one now\n", [5, 8], "pick just one now\n", "two", "pick just two now\n"],
+    ["name", "x=foo+y\n", [5, 5], "total=foo+bar\n", "s", "total=foos+bar\n"],
+    ["line-start", "x = 1\ny = 2\n", [0, 0], "import os\nx = 5\ny = 2\n", "my_", "import os\nmy_x = 5\ny = 2\n"],
+    ["selection-line", "read()\n", [0, 4], "import data\ndata.read()\n", "_all", "import data\ndata.read_all()\n"],
+    ["selection-alike", "plot(x, x_fit)\n", [5, 6], "plot(x_fit, x)\n", "s", "plot(x_fit, xs)\n"],
+    ["selection-line-alike", "import sys\nimport sysconfig\n", [0, 10], "import sysconfig\nimport sys\n", "2", "import sysconfig\nimport sys2\n"],
+    ["swapped", "total = quantity*price + tax\n", [22, 22], "total = price*quantity + tax\n", "s", "total = prices*quantity + tax\n"],
+    ["swapped-selection", "total = quantity*price + tax\n", [17, 22], "total = price*quantity + tax\n", "s", "total = prices*quantity + tax\n"],
+    ["reordered-selection", "f(red, green, blue)\n", [2, 12], "f(green, red, blue)\n", "s", "f(greens, red, blue)\n"],
+    ["moved-lines-selection", "alpha\nbeta\ngamma\n", [0, 10], "alpha\ngamma\nbeta\n", "s", "alpha\ngamma\nbetas\n"],
+    ["selection-inside", "pick one now\n", [5, 12], "pick one just now\n", "two", "pick two\n"],
+    ["swapped-inside", "total = quantity*price + tax\n", [19, 19], "total = price*quantity + tax\n", "X", "total = prXice*quantity + tax\n"],
+    ["moved", "total = price * count\n", [13, 13], "total = base + price\n", "s", "total = base + prices\n"],
+  ]) for (const p of ["/z.py", "/z.md"]) {
+    await writeIn(p, text, text.split("\n")[0]);
+    await ev(`(${FIELD}.setSelectionRange(${sel}), window.__testLoc.theirs("${p}", ${JSON.stringify(theirs)}), true)`);
+    await sleep(400);
+    await send("Input.insertText", { text: key });
+    await settle(`window.__testLoc.files.get("${p}").t === ${JSON.stringify(want)} && ${label} === "Saved"`, 3000);
+    ok(`LF-place-${id}-${p.slice(3)}`, (await fileText(p)) === want, "changed around where the next key goes: it goes there, and nothing of theirs is lost", await fileText(p));
+    await shut(p);
+  }
+  // (a write whose answer is lost, undone, and theirs there too: asked, and closed then, what the person has is a copy)
+  {
+    const text = "a\nb\nc\nd\ne\n", theirs = "A\nb\nC\nd\ne\n";
+    await writeIn("/un.py", text, "a");
+    const loc = `globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("machine:test")`;
+    await ev(`(() => { const l = ${loc}, w = l.writeIfUnchanged; window.__back = () => { l.writeIfUnchanged = w; }; l.writeIfUnchanged = async (p, bytes) => { const f = window.__testLoc.files.get(p); f.t = new TextDecoder().decode(bytes); f.v += 1000; throw Object.assign(new Error("no answer"), { code: "offline" }); }; ${FIELD}.setSelectionRange(0, 1); return true; })()`);
+    await send("Input.insertText", { text: "A" });
+    await settle(`/Not saved/.test(${label})`, 4000);
+    await ev(`(window.__back(), ${FIELD}.setSelectionRange(0, 1), true)`);
+    await send("Input.insertText", { text: "a" });
+    await ev(`(window.__testLoc.theirs("/un.py", ${JSON.stringify(theirs)}), true)`);
+    await settle(`/changed elsewhere/.test(${bar})`, 4000);
+    const asked = await ev(bar);
+    await shut("/un.py");
+    await settle(`window.__testLoc.files.has("/un (copy).py")`, 5000);
+    ok("LF-undone-kept", /changed elsewhere/.test(asked) && (await ev(`window.__testLoc.files.get("/un (copy).py")?.t`)) === text && (await fileText("/un.py")) === theirs, "an unanswered write undone, theirs beside it, then closed: the text as it was is kept as a copy", { asked, files: await ev(`[...window.__testLoc.files].map(([k, v]) => [k, v.t]).filter(([k]) => /un/.test(k))`) });
+  }
+  // (an input method composing: what it has written so far isn't kept beside what it ends with)
+  for (const p of ["/z.py", "/z.md"]) {
+    const start = "start\nmiddle\nwrite here:\n\nend\n", want = start.replace("start", "new start").replace("here:", "here:你好");
+    await writeIn(p, start, "write here:");
+    await send("Input.imeSetComposition", { text: "ni", selectionStart: 2, selectionEnd: 2 });
+    await ev(`(window.__testLoc.theirs("${p}", window.__testLoc.files.get("${p}").t.replace("start", "new start")), true)`);
+    await sleep(1000);
+    await send("Input.imeSetComposition", { text: "nihao", selectionStart: 5, selectionEnd: 5 });
+    await sleep(200);
+    await send("Input.insertText", { text: "你好" });
+    await settle(`window.__testLoc.files.get("${p}").t === ${JSON.stringify(want)} && ${label} === "Saved"`, 5000);
+    const shows = await ev(`document.querySelector("#artifacts").contains(${FIELD}) && ${FIELD}.value.includes("write here:你好") && document.activeElement === ${FIELD}`);
+    ok(`LF-ime-${p.slice(3)}`, (await fileText(p)) === want && shows, "a change elsewhere while an input method composes: both are there, once", { file: await fileText(p), shows });
+    await shut(p);
+  }
+  // (the item being written taken out there: leaving its place writes nothing)
+  for (const [id, text, at, theirs] of [["middle", "- one\n- two\n- three\n", "two", "- one\n- three\n"], ["last", "- one\n- two\n", "two", "- one\n"], ["first", "- one\n- two\n", "one", "- two\n"], ["paragraph", "a\n\n\nbb\n\nc\n", "bb", "a\n\n\nc\n"]]) {
+    await writeIn("/z.md", text, at);
+    await ev(`(window.__testLoc.theirs("/z.md", ${JSON.stringify(theirs)}), true)`);
+    await sleep(300);
+    const empty = await ev(`${FIELD}.value`);
+    await ev(`(${FIELD}.blur(), true)`);
+    await sleep(1100);
+    ok("LF-gone-" + id, empty === "" && (await fileText("/z.md")) === theirs && (await ev(label)) === "Saved", "the block being written taken out elsewhere, then left: nothing is written", { empty, file: await fileText("/z.md") });
+    await shut("/z.md");
+  }
+  // (between two words, or at a new line of the last block, not saved yet: the file ends as it did)
+  for (const [id, text, after, first, next, want] of [
+    ["space", "first\n\nlast\n", "last", " ", "word", "FIRST\n\nlast word\n"],
+    ["line", "first\n\nlast\n\n", "last", "\n", "word", "FIRST\n\nlast\nword\n\n"],
+    ["no-end", "first\n\nlast", "last", " ", "word", "FIRST\n\nlast word"],
+  ]) {
+    await writeIn("/z.md", text, after);
+    await send("Input.insertText", { text: first });
+    await ev(`(window.__testLoc.theirs("/z.md", window.__testLoc.files.get("/z.md").t.replace("first", "FIRST")), true)`);
+    await settle(`window.__testLoc.files.get("/z.md").t.startsWith("FIRST\\n\\nlast" + ${JSON.stringify(first)}) && ${label} === "Saved"`, 3000);
+    await send("Input.insertText", { text: next });
+    await settle(`window.__testLoc.files.get("/z.md").t === ${JSON.stringify(want)} && ${label} === "Saved"`, 3000);
+    ok("LF-end-" + id, (await fileText("/z.md")) === want, "changed elsewhere in the middle of typing at the end: the text ends as it did", await fileText("/z.md"));
+    await shut("/z.md");
+  }
+  // (another writer, once a second, while the person types without a pause: never saved yet when it writes)
+  for (const [id, p, text] of [["md", "/w.md", "tick 0\n\nhere:\n\nlast\n"], ["code", "/w.py", "# tick 0\n\nhere = 1\n\nlast = 2\n"]]) {
+    const after = id === "md" ? "here:" : "here = 1";
+    await writeIn(p, text, after);
+    await ev(`(() => { let n = 0; const w = () => window.__testLoc.theirs("${p}", window.__testLoc.files.get("${p}").t.replace(/tick \\d+\\n(?!.*tick)/, (x) => x + "${id === "md" ? "" : "# "}tick " + ++n + "\\n").replace(/(last.*\\n)[^]*$/, "$1ends " + n + "\\n")); window.__writer = setInterval(w, 1000); window.__wrote = () => n; return true; })()`);
+    let typed = "";
+    for (const t = Date.now(); Date.now() - t < 6500; ) { const c = " the quick brown fox jumps over it,"[typed.length % 35]; typed += c; await send("Input.insertText", { text: c }); await sleep(40); }
+    const n = await ev(`(clearInterval(window.__writer), window.__wrote())`), tick = id === "md" ? "tick " : "# tick ";
+    const want = Array.from({ length: n + 1 }, (_, i) => tick + i + "\n").join("") + "\n" + after + typed + "\n\n" + (id === "md" ? "last" : "last = 2") + "\nends " + n + "\n";
+    await settle(`window.__testLoc.files.get("${p}").t === ${JSON.stringify(want)} && ${label} === "Saved"`);
+    const got = await fileText(p);
+    ok("LF-caret-writer-" + id, n >= 5 && got === want && (await ev(bar)) === "" && (await ev(`document.activeElement === ${FIELD}`)), "a writer once a second, typing without a pause: every key at its place, in order, and all the writer wrote", { n, typed: typed.length, bar: await ev(bar), got: got.slice(0, 200), end: got.slice(-60) });
+    await shut(p);
+  }
+  ok("LF-caret-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+
   // (a tab of it again, for the classic UI's case)
   await register("# Notes\n\nthere now");
   await until(`!!${row("notes.txt", "machine:test")}`, 10000);
   await tap(row("notes.txt", "machine:test"));
   await settle(`!!${closeX}`);
   await sleep(300);
+
+  // (each view says which file it follows, a LaTeX document's too: its place may tell only of the folders asked about)
+  await ev(`(window.__testLoc.files.set("/paper.tex", { t: "\\\\documentclass{article}", v: 1 }), [...window.__testLoc.subs].forEach((f) => f()), true)`);
+  await until(`!!${row("paper.tex", "machine:test")}`, 10000);
+  await press(row("paper.tex", "machine:test"));
+  await until(`!!document.querySelector('#artifacts iframe.tex-frame')`, 10000);
+  ok("LF-follows", JSON.stringify(await ev(`[...new Set(window.__testLoc.follows)].filter((p) => /tex$/.test(p))`)) === '["/paper.tex"]', "a LaTeX document of a place, open: its place is told which file is followed", await ev(`window.__testLoc.follows`));
 
   // (the classic UI: the chat's location tab never opens the workspace file at the same path)
   // (the classic UI keeps its chats in localStorage, apart from the next UI's: such a tab is in them when an earlier
@@ -471,6 +638,6 @@ try {
   chrome.kill("SIGKILL");
   server?.kill("SIGKILL");
   await sleep(200);
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 process.exit(code);

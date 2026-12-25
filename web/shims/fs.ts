@@ -13,7 +13,8 @@
 const hooks: {
   write: (fd: number, s: string) => void;
   changed: (path: string, data: Uint8Array | null) => void;
-  read: (path: string, origin?: string) => void;
+  source?: (origin: string) => void;
+  read: (path: string, origin?: string, missing?: boolean) => void;
   /** a change refused (outside what this document may change, or the permissions changed meanwhile: `why`): the page
    * shows its prompt for that path */
   refused: (path: string, what: string, why: Refusal) => void;
@@ -151,6 +152,8 @@ interface LiveFd {
   read: boolean;
   write: boolean;
   append: boolean;
+  /** open()'s (holdFd) */
+  held?: boolean;
 }
 const liveFds = new Map<number, LiveFd>();
 function liveRead(h: LiveFd, n: number): Uint8Array {
@@ -167,7 +170,16 @@ function liveWrite(h: LiveFd, data: Uint8Array): number {
   if (data.length === 0) return 0;
   // (an append to that fid's file as it is now; a positional write only over the revision this descriptor holds)
   const args = h.append ? { path: h.path, fid: h.fid, mode: "append" } : { path: h.path, fid: h.fid, mode: "at", rev: h.rev, pos: h.pos };
-  const r = ask("write", args, { body: data });
+  let r: any;
+  try {
+    r = ask("write", args, { body: data });
+  } catch (e: any) {
+    // (open()'s file, changed by another of the program's files since: written over as it is now, as a descriptor's
+    // write is)
+    if (e?.code !== "ESTALE" || !h.held || h.append) throw e;
+    h.rev = liveFile(h, "write").rev;
+    r = ask("write", { ...args, rev: h.rev }, { body: data });
+  }
   h.rev = r.rev;
   h.pos = h.append ? r.size : h.pos + data.length;
   return data.length;
@@ -344,6 +356,18 @@ function contents(r: string, f: Entry): Uint8Array {
   return f.data;
 }
 
+// Workspace folders include empty ones. Their files are updated separately, without Python write hooks.
+export function putDir(p: string, present: boolean) {
+  const r = resolve(p);
+  if (present) ensureDirs(r + "/.");
+  else if (r !== "/" && dirs.delete(r)) {
+    touch(parent(r));
+    dirIno.delete(r);
+    dirPerm.delete(r);
+    dirAtime.delete(r);
+  }
+}
+
 // Changes the page makes (an upload, a delete in the files panel), with the
 // new version's token (none: bytes no version of the page's, e.g. another
 // interpreter's write).
@@ -443,6 +467,7 @@ interface Fd {
   write: boolean;
   append: boolean;
   pos: number;
+  held?: boolean;
 }
 const fds = new Map<number, Fd>();
 // (Linux's open flags: the access mode, the effects, and those with nothing to do here; anything else is refused)
@@ -505,6 +530,70 @@ export function openSync(p: string, flags: number, _mode?: number): number {
   while (fds.has(fd) || liveFds.has(fd)) fd++;
   fds.set(fd, { entry: f, read: acc !== 1, write, append: !!(flags & O_APPEND), pos: 0 });
   return fd;
+}
+// ------------------------------------------------------------------ open()'s files (src/runtime/modules.ts's _fs.hold)
+// (fd is one: a workspace file's then follows a rename, and keeps its bytes when its file is removed or replaced, as a
+// descriptor does; and what the page gave is told read, as readFileSync tells it)
+export function holdFd(fd: number): void {
+  const h = liveFds.get(fd) ?? fdOf(fd, "open");
+  h.held = true;
+  if (h.read && !("fid" in h) && h.entry.path !== null) hooks.read(h.entry.path, h.entry.origin);
+}
+const under = (k: string, d: string) => k === d || k.startsWith(d + "/");
+// (the workspace files open under r, about to be removed or replaced, with their bytes; then, once they are, each a
+// file with no name)
+function orphans(r: string): () => void {
+  const kept: [number, LiveFd, Uint8Array][] = [];
+  for (const [fd, h] of liveFds) {
+    if (!h.held || !under(h.path, r)) continue;
+    let data = new Uint8Array(0);
+    try { data = ask("read", { path: h.path, fid: h.fid, pos: 0, max: 2 ** 31 - 1 }); } catch (e: any) { if (e?.$cls !== undefined) throw e; }
+    kept.push([fd, h, data]);
+  }
+  return () => {
+    for (const [fd, h, data] of kept) {
+      liveFds.delete(fd);
+      fds.set(fd, { entry: { data, mtime: Date.now(), path: null }, read: h.read, write: h.write, append: h.append, pos: h.pos, held: true });
+    }
+  };
+}
+export function ftruncateSync(fd: number, n: number): void {
+  if (n > FILE_MAX) fail("EFBIG", -27, "ftruncate", "");
+  const lf = liveFds.get(fd);
+  if (lf) {
+    if (!lf.write) fail("EINVAL", -22, "ftruncate", "");
+    const size = liveFile(lf, "ftruncate").size;
+    if (n === size) return;
+    const out = new Uint8Array(n);
+    if (n > 0) out.set(ask("read", { path: lf.path, fid: lf.fid, pos: 0, max: Math.min(n, size) || 1 }).subarray(0, n));
+    lf.rev = ask("write", { path: lf.path, mode: "replace" }, { body: out }).rev;
+    return;
+  }
+  const h = fdOf(fd, "ftruncate");
+  if (!h.write) fail("EINVAL", -22, "ftruncate", "");
+  const f = h.entry, old = contents(f.path ?? "", f);
+  if (n === old.length) return;
+  if (f.path !== null) mayChange(f.path, "write");
+  let out: Uint8Array;
+  try {
+    out = new Uint8Array(n);
+  } catch (e) {
+    if (e instanceof RangeError) noMemory();
+    throw e;
+  }
+  out.set(old.subarray(0, n));
+  f.data = out;
+  f.mtime = Date.now();
+  delete f.origin;
+  if (f.path !== null) hooks.changed(f.path, out);
+}
+// (what tells that fd's file has been written since: a workspace file's revision, as this descriptor has it or as the
+// page has it now, else its size and time)
+export function stampFd(fd: number, now: boolean): string {
+  const lf = liveFds.get(fd);
+  if (lf) return `r${now ? liveFile(lf, "fstat").rev : lf.rev}`;
+  const f = fdOf(fd, "fstat").entry;
+  return `${f.remote ? f.remote.size : f.data.length}:${f.mtime}`;
 }
 export function closeSync(fd: number): void {
   if (liveFds.delete(fd)) return;
@@ -572,7 +661,7 @@ function writeFd(h: Fd, data: Uint8Array): number {
   out.set(data, at);
   f.data = out;
   f.mtime = Date.now();
-  delete f.origin;
+  if (!(h.held && h.append)) delete f.origin;
   h.pos = at + data.length;
   if (f.path !== null) hooks.changed(f.path, out);
   return data.length;
@@ -680,6 +769,19 @@ export const existsSync = (p: string) => {
   }
   return files.has(r) || dirs.has(r);
 };
+// Only explicit data reads create reactive edges. In particular, the import search's existsSync,
+// readdirSync and readFileSync must never let placing a module in the workspace run a cell.
+export function existsRead(p: string) {
+  const r = resolve(p), found = existsSync(r);
+  if (!live(r)) hooks.read(r, files.get(r)?.origin, !found);
+  return found;
+}
+export function readData(p: string) {
+  const r = resolve(p), f = files.get(r);
+  // A failed open is a dependency too.
+  if (!live(r)) hooks.read(r, f?.origin, !f);
+  return readFileSync(r);
+}
 export function readFileSync(p: string, enc?: any): any {
   const r = resolve(p);
   if (live(r)) {
@@ -690,8 +792,9 @@ export function readFileSync(p: string, enc?: any): any {
     return encoding ? new TextDecoder().decode(data) : data;
   }
   const f = files.get(r);
+  // Preserve module bytes for replay independently of reactive dependencies.
+  if (f?.origin !== undefined) hooks.source?.(f.origin);
   if (!f) dirs.has(r) ? fail("EISDIR", -21, "read", p) : fail("ENOENT", -2, "open", p);
-  hooks.read(r, f!.origin);
   const data = contents(r, f!);
   const encoding = typeof enc === "string" ? enc : enc?.encoding;
   return encoding ? new TextDecoder().decode(data) : data.slice();
@@ -792,7 +895,9 @@ export function statSync(p: string) {
 export function unlinkSync(p: string) {
   const r = resolve(p);
   if (live(r)) {
+    const gone = orphans(r);
     ask("remove", { path: r, folder: false, recursive: false });
+    gone();
     return;
   }
   if (!files.has(r)) dirs.has(r) ? fail("EISDIR", -21, "unlink", p) : fail("ENOENT", -2, "unlink", p);
@@ -829,11 +934,18 @@ export function renameSync(a: string, b: string) {
     if (ra !== rb) for (const k of [...liveTimes.keys()]) if (k === ra || k.startsWith(ra + "/")) {
       try { liveStat(k); } catch (e: any) { if (e?.code === "ENOENT" || e?.code === "ENOTDIR") liveTimes.delete(k); else throw e; }
     }
+    const gone = ra === rb ? () => {} : orphans(rb);
     ask("rename", { from: ra, to: rb });
+    gone();
+    if (ra !== rb) for (const h of liveFds.values()) if (h.held && under(h.path, ra)) {
+      h.path = rb + h.path.slice(ra.length);
+      const k = statOf(h.path);
+      h.fid = k.fid;
+      h.rev = k.rev;
+    }
     // (os.utime's times go with what was renamed, as a POSIX rename keeps a file's times; anchored again at its next stat,
     // the page's fid and mtime at the new path being its own)
     if (ra !== rb) {
-      const under = (k: string, d: string) => k === d || k.startsWith(d + "/");
       const moved = [...liveTimes].filter(([k]) => under(k, ra));
       for (const k of [...liveTimes.keys()]) if (under(k, ra) || under(k, rb)) liveTimes.delete(k);
       for (const [k, t] of moved) liveTimes.set(rb + k.slice(ra.length), [t[0], t[1], t[2], ""]);
@@ -894,7 +1006,9 @@ export function rmSync(p: string, opts?: { recursive?: boolean; force?: boolean 
   const r = resolve(p);
   if (live(r)) {
     try {
+      const gone = orphans(r);
       ask("remove", { path: r, folder: null, recursive: !!opts?.recursive });
+      gone();
     } catch (e: any) {
       if (!(opts?.force && e?.code === "ENOENT")) throw e;
     }
@@ -906,4 +1020,4 @@ export function rmSync(p: string, opts?: { recursive?: boolean; force?: boolean 
   for (const f of readdirSync(r)) rmSync(r + "/" + f, opts);
   rmdirSync(r);
 }
-export default { onceOpen, onceWrite, writeSync, readSync, openSync, closeSync, fstatSync, seekFd, readFd, chmodSync, utimesMs, existsSync, readFileSync, writeFileSync, appendFileSync, mkdirSync, readdirSync, statSync, unlinkSync, rmdirSync, rmSync, renameSync };
+export default { onceOpen, onceWrite, writeSync, readSync, openSync, closeSync, fstatSync, ftruncateSync, holdFd, stampFd, seekFd, readFd, chmodSync, utimesMs, existsSync, existsRead, readData, readFileSync, writeFileSync, appendFileSync, mkdirSync, readdirSync, statSync, unlinkSync, rmdirSync, rmSync, renameSync };

@@ -19,7 +19,9 @@ import { deriveEpochKeys, type EpochKeys } from "./keys.ts";
 import { checkFloor } from "./floor.ts";
 import { fleetCore } from "../fleet/install.ts";
 import type { ChainView, OpKeys } from "../sync-seal.ts";
-import { acquire, held, EnrollError, post as mailPost, wait as mailWait, type WaitOpts } from "./enroll-mailbox.ts";
+import { CliJoinChannel, CLI_ACCOUNT, CLI_SITES, newCliCode, readCliCode } from "./cli-join.mjs";
+import { cloudTokenMessage } from "./cloud-token.mjs";
+import { acquire, held, EnrollError, post as mailPost, wait as mailWait, type Envelope, type WaitOpts } from "./enroll-mailbox.ts";
 import { addHashOf, commitOf, shortCode, type EnrollDevice, type Phase2 } from "./enroll-wire.ts";
 
 // (the fleet core's bytes and Ed25519 helpers, through the page's one way into it: fleet/install.ts)
@@ -34,7 +36,7 @@ export const GENESIS_RECHECK_MS = 1500;
 const API = "/api/sync/v1/e2e";
 
 /** How the module reaches the sync server: same-origin requests with the session cookie (tests can give another). */
-export type Transport = (method: "GET" | "POST", path: string, body?: unknown) => Promise<{ status: number; json: Record<string, unknown> }>;
+export type Transport = (method: "GET" | "POST" | "PUT", path: string, body?: unknown) => Promise<{ status: number; json: Record<string, unknown> }>;
 /** (a string body is JSON text sent exactly as given: the only raw-bytes path, used by enrollment's stored request,
  * re-sent byte for byte; every other caller passes an object) */
 export const sameOrigin: Transport = async (method, path, body) => {
@@ -46,6 +48,9 @@ export const sameOrigin: Transport = async (method, path, body) => {
 export class DeviceKeysError extends Error {
   constructor(readonly code: string, message: string) { super(message); }
 }
+/** The chain shown has something this version doesn't know (core/chain.mjs): with a pin here, a newer client of the account
+ * wrote it; with none, the server may have made the chain up. `pending`: this browser's own setup waits on it. */
+const tooOld = (pending = false) => Object.assign(new DeviceKeysError("unsupported_op", "this account's key chain has something this version of Sagebrush doesn't know"), { pending });
 
 type Signer = Awaited<ReturnType<typeof asKey>>;
 type Kem = { publicRaw: Uint8Array; privateKey: CryptoKey };
@@ -216,6 +221,9 @@ export class DeviceKeys implements OpKeys {
    * naming another is refused (wrong_account), so a device is only ever read and stored where the page's own checks look. */
   static async load(expect: string, t: Transport = sameOrigin): Promise<DeviceKeys | null> {
     const E = e2eCore();
+    // (the stored pin first, then the chain, as chain() does: a pin another tab moves on meanwhile, read after an older
+    // answer, would look like a rollback and mark this account forked for good)
+    const pin = await get<PinRecord>("pins", expect);
     const c = await fetchChain(t, expect);
     const rec = await get<DeviceRecord>("devices", c.account);
     if (!rec) {
@@ -225,7 +233,6 @@ export class DeviceKeys implements OpKeys {
       if (r.state === "pending") throw new DeviceKeysError("enroll_pending", "finishing setup: open Sagebrush on your other device, or choose Start over");
       return null;
     }
-    const pin = await get<PinRecord>("pins", c.account);
     if (pin?.forked) throw new DeviceKeysError("forked", "this device saw a forked key chain");
     // (with a pin, an empty chain is a rollback to nothing and a compacted one can't be checked against it: each marks the
     // account forked here, as a rollback does; with no pin yet, each is only refused)
@@ -266,6 +273,7 @@ export class DeviceKeys implements OpKeys {
     } catch (e) {
       const code = (e as { code?: string })?.code ?? "bad_form";
       if (code === "chain_fork" || code === "chain_reset") await markForked(account, code);
+      if (code === "unsupported_op") throw tooOld();
       throw new DeviceKeysError(code, "the account's key chain doesn't verify on this device");
     }
   }
@@ -359,6 +367,12 @@ export class DeviceKeys implements OpKeys {
     }
   }
 
+  /** This device's answer to a cloud token's challenge (cloud-token.mjs): its id and its signature. */
+  async cloudProof(challenge: string): Promise<{ device: string; sig: string }> {
+    const { id } = this.device;
+    return { device: id, sig: b64(await this.device.sign(cloudTokenMessage({ ...this.ctx, challenge, signer: id }))) };
+  }
+
   /** The verified chain as a ChainView; `refresh` reads the server's newer entries first, verified under this device's
    * pin (and the pin moves forward). */
   async chain(refresh?: boolean): Promise<ChainView> {
@@ -378,16 +392,67 @@ export class DeviceKeys implements OpKeys {
     return viewOf(this.state);
   }
 
+  /** The chain as verified here, or null if this browser has verified a newer one by now: another tab moves the stored pin,
+   *  not this client's view, and a refresh whose answer is older than that pin leaves the view behind it. Reads only the
+   *  pin, no request. */
+  async chainAsPinned(): Promise<ChainView | null> {
+    await this.live();
+    const pin = await get<PinRecord>("pins", this.account);
+    return pin && !pin.forked && pin.seq <= e2eCore().pinOf(this.state).seq ? viewOf(this.state) : null;
+  }
+
   /** Approve a new browser's enrollment from this device (E's side, notes e2e-enroll-protocol r8): reads the new
    * browser's request from the mailbox and answers with this device and the head it builds on. The page then shows
    * the code (approval.code()), and only after the person confirms it matches calls approve() and complete(). */
   async approveEnrollment(session: string, o?: WaitOpts): Promise<EnrollApproval> {
     await this.live();
-    return EnrollApproval.start(session, {
-      account: this.account, ctx: this.ctx, t: this.t, id: this.rec.id, signRaw: this.rec.signRaw, signer: this.signer,
+    return EnrollApproval.start(session, this.#approver(), o);
+  }
+  #approver(env?: Envelope, until?: number): Approver {
+    return {
+      until,
+      account: this.account, ctx: this.ctx, t: this.t, id: this.rec.id, signRaw: this.rec.signRaw, signer: this.signer, env,
       refresh: async () => { await this.chain(true); return this.state; },
       secret: async (n: number) => { await this.live(); return this.secret(n); },
-    }, o);
+    };
+  }
+
+  /** The signed-in account's id, when this site lets a command-line device join it with a one-time code; null when it
+   * doesn't, or can't say now. The id is the server's word, so it is checked to be the one this device's keys are for. */
+  async cliAccount(): Promise<string | null> {
+    if (!(Object.values(CLI_SITES) as string[]).includes(this.ctx.aud)) return null;
+    const r = await this.t("GET", `${API}/enroll-cli`).catch(() => null);
+    const id = r?.status === 200 ? r.json.account : null;
+    if (typeof id !== "string" || !CLI_ACCOUNT.test(id)) return null;
+    const F = fleetCore();
+    return F.idOfBytes((await F.sha256(F.enc("sagebrush-account\n" + id))).slice(0, 16)) === this.account ? id : null;
+  }
+  /** Make a one-time code for a command-line device (cli-join.mjs), and open it at the server, which has only a hash of
+   * what will use it. `sign_in`: the server wants the sign-in confirmed first, and no code was made. */
+  async inviteCli(): Promise<CliInvite> {
+    await this.live();
+    const id = await this.cliAccount();
+    if (id === null) throw new EnrollError("server", "command-line devices can't be added here now");
+    const text = await newCliCode({ aud: this.ctx.aud, account: id }), code = await readCliCode(text), until = Date.now() + CLI_FINISH_MS;
+    const r = await this.t("POST", `${API}/enroll-cli`, { session: code.session, access_hash: code.accessHash }).catch(() => ({ status: 0, json: {} as Record<string, unknown> }));
+    if (r.status === 401 && r.json.error === "fresh_auth_required") throw new EnrollError("sign_in", "a code needs a recent sign-in");
+    if (r.json.error === "limit") throw new EnrollError("limit", "too many device setups at once for this account; try again in a few minutes");
+    if (r.status !== 201) {
+      // (it may have been made all the same, the answer lost: ended, or it would keep its place until it lapses)
+      await this.endCode(code.session);
+      throw new EnrollError("server", `the code couldn't be made (${r.status})`);
+    }
+    return new CliInvite(text, () => this.endCode(code.session), code.session, this.#approver(new CliJoinChannel(code, "browser"), until));
+  }
+  /** End a code: nobody can use it, and a device that did gets nothing more. (It doesn't undo an add on the chain.) False
+   * when the server didn't confirm it: the code then lapses by itself, 10 minutes after it was made. */
+  async endCode(session: string): Promise<boolean> {
+    for (let i = 0; i < 2; i++) {
+      const r = await Promise.race([this.t("POST", `${API}/enroll-cli/${session}/cancel`, {}).catch(() => null), new Promise<null>((ok) => setTimeout(() => ok(null), END_MS))]);
+      // (404: there is no such code)
+      if (r?.status === 200 || r?.status === 404) return true;
+    }
+    return false;
   }
 
   /** Finish this device's enrollment approvals that reached their append (after a reload, a crash or a lost answer):
@@ -427,7 +492,7 @@ export class DeviceKeys implements OpKeys {
     await this.live();
     const tx = (await open()).transaction("pending", "readonly");
     const all = (await req(tx.objectStore("pending").getAll(IDBKeyRange.bound(eKey(this.account, ""), eKey(this.account, "\uffff"))))) as PendingE[];
-    return all.filter((p) => p.pkg?.held && approvedNow(p)).map((p) => ({ session: p.session, name: p.pkg!.held!, device: addedDevice(p.pkg!.requestBytes).id }));
+    return all.filter((p) => p.pkg?.held && approvedNow(p)).map((p) => ({ session: p.session, name: p.pkg!.held!, device: addedDevice(p.pkg!.requestBytes).id, ...(p.until !== undefined ? { cli: true as const } : {}) }));
   }
   /** Send a held add again, byte for byte: only at the person's own word, after they confirmed their sign-in. Its record
    * may be gone by now (finished or dropped in another tab, or found on the chain by a page's load): then the chain says
@@ -462,8 +527,9 @@ export class DeviceKeys implements OpKeys {
   /** The account's current devices, as this device's own verified replay of the chain lists them (read afresh
    * first): never from a server field, so what the person is shown, and what removal keys on, is what the chain's
    * signatures say (r12.1: a provisioned add's reservation and how it was approved). */
-  async devices(o: { removed?: boolean } = {}): Promise<{ device: ChainDevice; current: boolean }[]> {
-    await this.chain(true);
+  async devices(o: { removed?: boolean; asLoaded?: boolean } = {}): Promise<{ device: ChainDevice; current: boolean }[]> {
+    // (`asLoaded`: as the chain was when these keys were loaded just now, without reading it again)
+    if (!o.asLoaded) await this.chain(true);
     // (`removed`: the removed ones too, as the chain keeps them, for a report about one already gone)
     // (copies: the verified state's own key buffers are never handed out, so nothing a caller does to these changes
     //  what this device verifies with)
@@ -651,13 +717,18 @@ type PendingN = { role: "N"; session: string; phase: number; created: number; co
 /** E's in-flight record (key "E:" + account + ":" + session): {session, phase}, and from the append on the exact request
  * (`created` is then when the person approved it). `held`: the server refused it because the sign-in wasn't
  * recent; it is the new device's name, to ask the person about it by. */
-type PendingE = { role: "E"; session: string; phase: number; created: number; pkg?: { seq: number; entryHash: string; requestBytes: string; held?: string } };
+type PendingE = { role: "E"; session: string; phase: number; created: number; until?: number; pkg?: { seq: number; entryHash: string; requestBytes: string; held?: string } };
 /** How long an approval is good for: past it (or dated after now), a stored add is never sent again. */
 export const APPROVED_MS = 15 * 60_000;
-const approvedNow = (p: PendingE) => { const age = Date.now() - p.created; return age >= -60_000 && age <= APPROVED_MS; };
+/** From making a command-line device's code to its last add (a pending record's `until`): the code ends 10 minutes after
+ * it is made, and the device has to find its add on the chain before that, or it would be added and never know. */
+export const CLI_FINISH_MS = 10 * 60_000 - 30_000;
+/** How long one request to end a code may take. */
+const END_MS = 5_000;
+const approvedNow = (p: PendingE) => { const age = Date.now() - p.created; return age >= -60_000 && age <= APPROVED_MS && (p.until === undefined || Date.now() <= p.until); };
 /** What became of an append: `sign_in`, the server wants the sign-in confirmed first (an add only). */
 /** An add that waits for the person: its session, and the device it adds, by the name that device gave itself. */
-export type HeldAdd = { session: string; name: string; device: string };
+export type HeldAdd = { session: string; name: string; device: string; /** a command-line device's, under a one-time code (endCode) */ cli?: true };
 type Appended = "done" | "stale" | "pending" | "refused" | "sign_in";
 const SESSION_MS = 10 * 60_000;
 const nKey = (account: string) => `N:${account}`;
@@ -761,14 +832,16 @@ export class NewDeviceEnrollment {
     if (this.#phase !== 1) throw new EnrollError("stale", "the code was already shown");
     const E = e2eCore();
     const p2 = await mailWait(this.t, this.session, 2, o);
+    const pin = await get<PinRecord>("pins", this.account); // (before the chain, as in load)
     const c = await fetchChain(this.t, this.account);
-    const pin = await get<PinRecord>("pins", this.account);
     if (pin?.forked) throw new DeviceKeysError("forked", "this device saw a forked key chain");
     if (!e2eFirstIsGenesis(c.entries[0] ?? "")) throw new DeviceKeysError("chain_unanchored", "a compacted key chain needs its anchor (recovery)");
     let view: State;
     try {
       view = (await E.replayFrom(c.entries.map((x) => new TextEncoder().encode(x)), this.ctx, { pin: pin ? { seq: pin.seq, hash: pin.hash, generation: pin.generation } : null })) as State;
-    } catch {
+    } catch (e) {
+      // (probably a newer client's, but with no pin that can't be told from a chain the server made: its own words)
+      if ((e as { code?: string })?.code === "unsupported_op") throw tooOld();
       throw new EnrollError("mismatch", "the account's key chain doesn't verify; start again");
     }
     const d = E.currentDevice(view, p2.device.id);
@@ -871,6 +944,7 @@ async function reconcileN(account: string, t: Transport): Promise<{ state: "devi
     return { state: "none" };
   }
   const E = e2eCore();
+  const pin = await get<PinRecord>("pins", account); // (before the chain, as in load)
   const c = await fetchChain(t, account);
   const { seq, addHash, rec } = p.commit;
   const ctx = { aud: c.aud, account };
@@ -878,11 +952,12 @@ async function reconcileN(account: string, t: Transport): Promise<{ state: "devi
   //  erases the record. A compacted chain (one that starts at a reset) can't be verified until recovery (M1b): it
   //  stays pending, and the person's Start over is the way out)
   if (c.entries.length === 0 || !e2eFirstIsGenesis(c.entries[0])) return { state: "pending" };
-  const pin = await get<PinRecord>("pins", account);
   let state: State;
   try {
     state = (await E.replayFrom(c.entries.map((x) => new TextEncoder().encode(x)), ctx, { pin: pin ? { seq: pin.seq, hash: pin.hash, generation: pin.generation } : null })) as State;
-  } catch {
+  } catch (e) {
+    // (it can't finish here before an update; the pending record stays, so it goes on after one)
+    if ((e as { code?: string })?.code === "unsupported_op") throw tooOld(true);
     return { state: "pending" };
   }
   // (position h+1 by the verified state's own positions, never by array index alone)
@@ -926,9 +1001,21 @@ async function reconcileN(account: string, t: Transport): Promise<{ state: "devi
 }
 
 type Approver = {
+  /** (a command-line device's) after this nothing more is sent (CLI_FINISH_MS) */
+  until?: number;
   account: string; ctx: { aud: string; account: string }; t: Transport; id: string; signRaw: Uint8Array; signer: Signer;
   refresh: () => Promise<State>; secret: (n: number) => Promise<Uint8Array | null>;
+  /** (a command-line device's exchange only: what its messages travel in) */
+  env?: Envelope;
 };
+
+/** A one-time code for a command-line device, open at the server: made by DeviceKeys.inviteCli. The person pastes `code`
+ * there; approval() waits for the device that used it, and then goes as a new browser's does. */
+export class CliInvite {
+  /** @internal */
+  constructor(readonly code: string, /** End the code: endCode's answer */ readonly cancel: () => Promise<boolean>, private readonly session: string, private readonly a: Approver) {}
+  approval(o?: WaitOpts): Promise<EnrollApproval> { return EnrollApproval.start(this.session, this.a, o); }
+}
 
 /** An existing device's side of an enrollment: made by DeviceKeys.approveEnrollment. */
 export class EnrollApproval {
@@ -945,14 +1032,14 @@ export class EnrollApproval {
   static async start(session: string, a: Approver, o?: WaitOpts): Promise<EnrollApproval> {
     const release = await acquire(session);
     try {
-      const p1 = await mailWait(a.t, session, 1, o);
+      const p1 = await mailWait(a.t, session, 1, o, a.env);
       if (p1.account !== a.account) throw new EnrollError("mismatch", "that setup is for another account");
       const state = await a.refresh();
       if (state.devices.has(p1.device.id)) throw new EnrollError("mismatch", "that browser is already a device of this account");
       const ap = new EnrollApproval(session, p1.device, a, state, p1.commit, release);
       await pendingStep<PendingE>(eKey(a.account, session), 0, { role: "E", session, phase: 2, created: Date.now() });
       try {
-        await mailPost(a.t, session, 2, { v: 1, device: { id: a.id, sign: b64(a.signRaw) }, head: { seq: state.seq, hash: state.head }, nE: b64(ap.#nE) });
+        await mailPost(a.t, session, 2, { v: 1, device: { id: a.id, sign: b64(a.signRaw) }, head: { seq: state.seq, hash: state.head }, nE: b64(ap.#nE) }, a.env);
       } catch (e) {
         // (nothing was sent that anyone can act on: the record goes with the failed start)
         await pendingDelete(eKey(a.account, session)).catch(() => {});
@@ -968,7 +1055,7 @@ export class EnrollApproval {
   /** Wait for the new browser's reveal (phase 3), check it opens its commitment, and return the code to compare. */
   async code(o?: WaitOpts): Promise<string> {
     if (this.#phase !== 2) throw new EnrollError("stale", "the code was already shown");
-    const p3 = await mailWait(this.a.t, this.session, 3, o);
+    const p3 = await mailWait(this.a.t, this.session, 3, o, this.a.env);
     const nN = fleetCore().unb64(p3.nN, 32);
     if ((await commitOf(this.device, nN)) !== this.commit) throw new EnrollError("mismatch", "the new browser's setup doesn't check out; start again");
     this.#phase = 3;
@@ -988,7 +1075,7 @@ export class EnrollApproval {
     const ch = await E.challenge(hpke, fleetCore().unb64(this.device.kem, 32), pre);
     this.#challenge = { draft, pre, enc: ch.enc, secret: ch.secret };
     await pendingStep<PendingE>(eKey(this.a.account, this.session), 2, { role: "E", session: this.session, phase: 4, created: Date.now() });
-    await mailPost(this.a.t, this.session, 4, { v: 1, draft, enc: b64(ch.enc) });
+    await mailPost(this.a.t, this.session, 4, { v: 1, draft, enc: b64(ch.enc) }, this.a.env);
     this.#phase = 4;
   }
 
@@ -998,7 +1085,7 @@ export class EnrollApproval {
     if (this.#phase !== 4 || !this.#challenge) throw new EnrollError("stale", "approve first");
     const E = e2eCore();
     const F = fleetCore();
-    const p5 = await mailWait(this.a.t, this.session, 5, o);
+    const p5 = await mailWait(this.a.t, this.session, 5, o, this.a.env);
     if (o?.signal?.aborted) throw new EnrollError("cancelled", "setup was cancelled");
     const { draft, pre, enc, secret } = this.#challenge;
     this.#challenge = null;
@@ -1018,10 +1105,11 @@ export class EnrollApproval {
     // (a Cancel up to here, through all the signing and wrapping above, is honoured: past this line nothing cancels, and
     //  the page is told so in the same tick)
     if (o?.signal?.aborted) throw new EnrollError("cancelled", "setup was cancelled");
+    if (this.a.until !== undefined && Date.now() > this.a.until) throw new EnrollError("expired", "the code is about to end; start again");
     o?.onCommit?.();
     // (the exact request, durably, before the first append: every retry re-sends these bytes, SEC A H2)
     await pendingStep<PendingE>(eKey(this.a.account, this.session), 4, {
-      role: "E", session: this.session, phase: 6, created: this.#approvedAt,
+      role: "E", session: this.session, phase: 6, created: this.#approvedAt, ...(this.a.until !== undefined ? { until: this.a.until } : {}),
       pkg: { seq: this.state.seq + 1, entryHash: F.b64(await F.sha256(F.enc(text))), requestBytes },
     });
     this.#phase = 6;

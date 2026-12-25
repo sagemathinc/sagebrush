@@ -5,9 +5,12 @@ import { BOARD_DRAFTS, HOSTS_FORGOTTEN } from "../../workspace/hostlink/sign-out
 import { HOSTS_CHANGED } from "../../workspace/hostlink/hosts";
 import { openBoards } from "../board/data";
 import { $, toast } from "./dom";
-import { boardPlace, syncPlaceUrl } from "./home";
+import { boardPlace, fileMode, syncPlaceUrl } from "./home";
+import { boardWaits } from "./first-paint";
 import { linkOf, onOurs, openLink, ourHosts } from "./host-live";
+import { over } from "./left";
 import { md, typeset } from "./render";
+import { state } from "./session";
 import { openArtifact } from "./state";
 import { uiNext } from "./ui-flag";
 
@@ -20,7 +23,7 @@ const boards = openBoards({ hosts: ourHosts, link: linkOf, open: (r) => openLink
 /** The sidebar's row: there once one of the computers has a board. */
 function drawRow() {
   const b = row(), all = boards.all(), n = boards.need();
-  b.hidden = !boardPlace.on && !all.some((x) => x.has || (x.has === undefined && !!x.failed));
+  b.hidden = !boardPlace.on && !all.some((x) => x.has || (x.has === undefined && !!x.failed)) && !boardWaits(all.some((x) => x.has === undefined));
   b.classList.toggle("on", boardPlace.on);
   if (boardPlace.on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   const c = $(".bcount", b), text = n ? String(n) : "", title = n ? `${n} ${n === 1 ? "thread needs" : "threads need"} you` : "";
@@ -42,6 +45,7 @@ async function load(): Promise<View | null> {
   return opening;
 }
 function address(push: boolean) {
+  if (over) return; // (as home.ts's: a document that is over no longer moves the address)
   const q = new URLSearchParams(location.search);
   for (const k of ["home", "chat", "file", "new", "board"]) q.delete(k);
   const extra = q.toString(), url = `${location.pathname}?board${at ? `=${encodeURIComponent(at).replace("%2F", "/")}` : ""}${extra ? `&${extra}` : ""}${location.hash}`;
@@ -71,6 +75,9 @@ function hide(say = true) {
   drawRow();
   if (say) syncPlaceUrl();
 }
+/** (a chat opened from elsewhere than the sidebar; `same`: the one behind the board, which nothing else draws: the
+ *  address says it again) */
+export const leaveBoard = (same = false) => hide(same);
 let under: string | null = null;
 boardPlace.pop = (q) => {
   if (!q.has("board")) { hide(false); return false; }
@@ -85,7 +92,9 @@ export function mountBoardPlace() {
   row().onclick = () => { if (boardPlace.on && !at) document.body.classList.remove("nav-open"); else void show(); };
   // (whatever opens a chat or a file from the sidebar leaves the board, also the one that is shown behind it)
   $("nav.side").addEventListener("click", (e) => {
-    if (boardPlace.on && (e.target as Element).closest?.("#brand, #new, #threads .thread, #threads .asks-row, #side-files .ft-row:not(.ft-dir)")) hide(false);
+    const t = (e.target as Element).closest?.<HTMLElement>("#threads .thread");
+    if (boardPlace.on && t?.dataset.thread === state.current && !fileMode) hide();
+    else if (boardPlace.on && (e.target as Element).closest?.("#brand, #new, #threads .thread, #threads .asks-row, #side-files .ft-row:not(.ft-dir)")) hide(false);
   }, true);
   const sync = () => boards.sync();
   onOurs.add(sync);

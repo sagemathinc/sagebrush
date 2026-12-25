@@ -3,6 +3,7 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { isAccountFolder } from "../agents/accounts.ts";
 import { placeOf, TMP_FILES, TMP_RE } from "../kernels/copy.ts";
 import { EXE, FORMAT, MANIFEST_MAX, SIG_MAX, VERSION_RE, isLink, isSignature, layout, linkVersion } from "./upgrade.ts";
 
@@ -28,10 +29,15 @@ const FOLDERS: Record<string, (name: string, path: string) => boolean> = {
   messages: files("agents.json", "rates.json"),
   board: (n, p) => files("told.json", "person.json")(n, p) || (/^(threads|old)$/.test(n) && isFolder(p) && every(p, (c) => THREAD_FILE.test(c) && isFile(join(p, c)))),
   xchat: files("settings.json"),
+  search: files("index.db", "index.db-wal", "index.db-shm", "index.db-journal"),
   watches: files("watches.json", "budget.json"),
   sensors: (n, p) => files("sensors.json")(n, p) || (/^(approved|state)$/.test(n) && isFolder(p) && every(p, (c) => SENSOR_FILE.test(c) && isFile(join(p, c)))),
   agents: (n, p) => (TMP_RE.test(n) ? isRealFolder(p) && every(p, (c) => TMP_FILES.includes(c) && isFile(join(p, c))) : /^(claude|codex)-\d|^\.install-/.test(n) ? isFolder(p) : /^sagebrush-\d+\.\d+\.\d+$/.test(n) && placeOf(p) === "own"),
+  accounts: (_n, p) => !isLink(dirname(p)) && isAccountFolder(p),
+  programs: (n, p) => /^\d{1,10}-[0-9a-f]{8}\.json(\.part)?$/.test(n) && isFile(p),
   logs: files("host.log"),
+  // (its folder saved in the person's cloud: what's turned on, the list of what's saved, and the objects it keeps at hand)
+  drive: (n, p) => (/^(drive\.json|saved\.sqlite(-wal|-shm)?|start\.json(\.part)?)$/.test(n) && isFile(p)) || (n === "cache" && isFolder(p) && every(p, (c) => /^[0-9a-f]{64}(\.part)?$/.test(c) && isFile(join(p, c)))),
 };
 const list = (p: string) => { try { return readdirSync(p); } catch { return []; } };
 /** Is it so for all that's in the folder `p`? Not when it can't be read: what's in there isn't known. (No folder: nothing in it) */
@@ -97,7 +103,7 @@ function onlyUnfinished(dir: string): boolean {
     const p = join(dir, n);
     if (NOTHING.test(n)) return true;
     if (n === "versions" && isFolder(p)) return every(p, (v) => FOLDERS.versions(v, join(p, v)));
-    if (Object.hasOwn(may, n) && isFolder(p)) return every(p, (c) => (LOCK.test(c) ? n === "state" && lockIsOurs(join(p, c)) : (may[n].test(c) && (n === "bin" || isFile(join(p, c)))) || (placed && TMP.test(c) && isFile(join(p, c)))));
+    if (Object.hasOwn(may, n) && isFolder(p)) return every(p, (c) => (LOCK.test(c) ? n === "state" && lockIsOurs(join(p, c)) : (may[n].test(c) && (n === "bin" ? linkVersion(join(p, c)) !== null : isFile(join(p, c)))) || (placed && TMP.test(c) && isFile(join(p, c)))));
     return placed && isFile(p) && (n === "config.json" || TMP.test(n));
   });
 }

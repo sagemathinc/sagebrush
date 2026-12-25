@@ -1,0 +1,64 @@
+/* The color picker's popover (color-picker.ts), in <body>: the page's colors where it sets them (--bg, --fg, --line,
+   --cell, --accent), else these. Its own colors (the hue strip, the square's white and black) are what they show. */
+.sbcp {
+  --sbcp-w: 248px;
+  position: fixed; z-index: 2147483000; width: var(--sbcp-w); padding: 10px; box-sizing: border-box;
+  background: var(--cell, #ffffff); color: var(--fg, #1f2421); border: 1px solid var(--line, #d4d4cb); border-radius: 10px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18); font: 13px/1.3 system-ui, sans-serif; display: flex; flex-direction: column; gap: 9px;
+  user-select: none; -webkit-user-select: none;
+}
+.sbcp *, .sbcp *::before, .sbcp *::after { box-sizing: border-box; }
+.sbcp-sv {
+  position: relative; height: 150px; border-radius: 6px; cursor: crosshair; touch-action: none; outline: none;
+  background: linear-gradient(to top, #000000, transparent), linear-gradient(to right, #ffffff, var(--hue, #ff0000));
+}
+.sbcp-sv:focus-visible { box-shadow: 0 0 0 2px var(--accent, #4a6b49); }
+.sbcp-knob {
+  position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; pointer-events: none;
+  border: 2px solid #ffffff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(0, 0, 0, 0.25);
+}
+.sbcp-row { display: flex; align-items: center; gap: 8px; }
+.sbcp button { font: inherit; color: inherit; cursor: pointer; }
+.sbcp-eye {
+  flex: none; width: 30px; height: 30px; padding: 0; display: grid; place-items: center; border-radius: 6px;
+  border: 1px solid var(--line, #d4d4cb); background: var(--cell, #ffffff);
+}
+.sbcp-eye:hover { border-color: var(--accent, #4a6b49); }
+.sbcp-preview { flex: none; display: flex; width: 44px; height: 30px; border-radius: 6px; overflow: hidden; border: 1px solid var(--line, #d4d4cb); }
+.sbcp-was { flex: 1; border: 0; padding: 0; border-radius: 0; }
+.sbcp-now { flex: 1; }
+.sbcp-hue {
+  flex: 1; min-width: 0; height: 14px; margin: 0; border-radius: 7px; -webkit-appearance: none; appearance: none; outline: none;
+  background: linear-gradient(to right, #ff0000, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000);
+}
+.sbcp-hue::-webkit-slider-runnable-track { background: none; height: 14px; }
+.sbcp-hue::-moz-range-track { background: none; height: 14px; }
+.sbcp-hue::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: 18px; height: 18px; margin-top: -2px; border-radius: 50%; cursor: pointer;
+  background: var(--hue, #ff0000); border: 2px solid #ffffff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
+}
+.sbcp-hue::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; cursor: pointer; background: var(--hue, #ff0000); border: 2px solid #ffffff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5); }
+.sbcp-hue:focus-visible { box-shadow: 0 0 0 2px var(--accent, #4a6b49); }
+.sbcp-fields { display: grid; grid-template-columns: 1fr 44px 44px 44px; gap: 5px; }
+.sbcp-f { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
+.sbcp-f span { font-size: 11px; color: var(--muted, #5d645f); }
+.sbcp-f input {
+  width: 100%; min-width: 0; padding: 4px 5px; font: 12px/1.3 ui-monospace, monospace; text-align: center; color: inherit;
+  background: var(--edbg, var(--cell, #ffffff)); border: 1px solid var(--line, #d4d4cb); border-radius: 5px; user-select: text; -webkit-user-select: text;
+  -moz-appearance: textfield;
+}
+.sbcp-f input::-webkit-inner-spin-button, .sbcp-f input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.sbcp-f input:focus { outline: none; border-color: var(--accent, #4a6b49); }
+.sbcp-sw { display: grid; grid-template-columns: repeat(12, 1fr); gap: 3px; align-items: center; }
+.sbcp-swl { grid-column: 1 / -1; font-size: 11px; color: var(--muted, #5d645f); }
+.sbcp-s {
+  aspect-ratio: 1; width: 100%; padding: 0; border-radius: 4px; border: 1px solid rgba(0, 0, 0, 0.15);
+}
+.sbcp-s:hover, .sbcp-s:focus-visible { outline: 2px solid var(--accent, #4a6b49); outline-offset: 1px; }
+/* a button showing a color the picker chose, ringed with the hue circle (a board's pen row: pen.ts) */
+.sbcp-rainbow {
+  background: conic-gradient(#ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff, #ff0000);
+}
+@media (forced-colors: active) {
+  .sbcp-sv, .sbcp-hue, .sbcp-s, .sbcp-now, .sbcp-was, .sbcp-knob, .sbcp-rainbow { forced-color-adjust: none; }
+}

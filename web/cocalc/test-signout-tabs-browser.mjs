@@ -315,7 +315,7 @@ try {
 } finally {
   chrome.kill("SIGKILL"); server.kill("SIGKILL");
   await sleep(200);
-  rmSync(profile, { recursive: true, force: true }); rmSync(dir, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); rmSync(dir, { recursive: true, force: true });
 }
 console.log(failures ? `FAIL: ${failures} of ${count} checks` : `ok: sign-out across tabs with native IndexedDB, ${count} checks`);
 process.exit(failures ? 1 : 0);
