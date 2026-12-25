@@ -61,7 +61,9 @@ try {
   await P.until(`!!document.getElementById("sb-hosts-btn")`);
   await P.ev(`(document.getElementById("sb-hosts-btn").click(), true)`);
   const add = await P.ev(`({ text: document.querySelector("dialog.sb-hosts-dlg[open] .sb-hosts-add").innerText, copy: !!document.querySelector("dialog.sb-hosts-dlg .sb-copy") })`);
-  ok(/can't be added from this site yet/.test(add.text) && !/curl|sagebrush host\b/.test(add.text) && !add.copy, "HU-add-none: a build that names no installer: hosts can't be added from here yet, and no command that wouldn't work", add);
+  // (a preview build serves its own beside the page, and says that one line)
+  const its = `curl -fsSL ${site}/host/install.sh | sh`, bare = add.text.replace(its, "");
+  ok((bare === add.text ? /can't be added from this site yet/.test(bare) && !add.copy : add.copy) && !/curl|sagebrush host\b/.test(bare), "HU-add-none: a build that names no installer: hosts can't be added from here yet, and no command that wouldn't work", add);
   await shot("add-none");
   await close();
 

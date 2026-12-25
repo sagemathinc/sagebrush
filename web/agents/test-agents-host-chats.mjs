@@ -101,7 +101,7 @@ try {
 
   // ---- no host: nothing of it
   await go(`${origin}/agents/?speed=20&setup=1`);
-  await ev(`(localStorage.clear(), localStorage.setItem("sb-ui", "next"), true)`);
+  await ev(`(localStorage.clear(), localStorage.setItem("sb-ui", "next"), localStorage.setItem("sb-hosts-preview", "0"), true)`);
   exceptions = [];
   await go(`${origin}/agents/?speed=20&home`);
   ok("HC-none", !(await ev(`!!document.querySelector("#threads .thost, #sb-hosts-btn")`)), "no host paired: no section in the list, no way in");

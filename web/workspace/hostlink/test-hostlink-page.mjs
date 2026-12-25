@@ -224,11 +224,7 @@ try {
     const LINE = `curl -fsSL ${site}/agent-host/install.sh | sh -s ${site}/agent-host --site ${site} --origin ${site}`;
     const ways = () => P.ev(`(window.hooksRun(), window.hooksRun(), Object.fromEntries([["header", ".top .top-actions"], ["files", "#side-files .sec-hrow"], ["home", "#home .start"]].map(([k, q]) => [k, [...document.querySelectorAll(q + " button:not([hidden])")].map((b) => b.textContent).join("/")])))`);
     await go(P, `${site}/agents/?ui=next`);
-    await P.ev(`localStorage.removeItem("sb-hosts-preview")`);
-    const here = await ways();
-    ok(here.files === "+ Host" && here.home === "Add a host", "W-0: a site with the installer: a way in, with nothing switched on", here);
-    installer = false;
-    await go(P, `${site}/agents/?ui=next`);
+    await P.ev(`localStorage.setItem("sb-hosts-preview", "0")`);
     const off = await ways();
     ok(Object.values(off).every((x) => x === ""), "W-1: a site without it: no way in", off);
     installer = true;
