@@ -314,6 +314,11 @@
   "owner": "Sage-mode vectors (operands that are no vectors)",
   "reason": "Sage's TypeError for a list or tuple as a vector operand: not a limit"
  },
+ "lib/_sage_matrix.py :: _AmbientOther.__repr__ :: if self._R.degree() == 2 and self._R.is_maximal(): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Identifies a quadratic maximal order for its module description. All degrees are accepted."
+ },
  "lib/_sage_matrix.py :: _EigenSpace._module :: raise NotImplementedError(\"this method of an eigenspace over %s is not available in sagebrush yet\" % (self._base_name,)) #0": {
   "class": "coverage",
   "owner": "Sage linear algebra",
@@ -614,6 +619,11 @@
   "class": "none",
   "owner": "Sage kernel",
   "reason": "An algebraic number that SR doesn't take stays an entry as it is."
+ },
+ "lib/_sage_matrix.py :: _vector_inputs :: raise NotImplementedError(\"infinite set\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "An infinite family cannot supply the entries of a finite vector."
  },
  "lib/_sage_matrix.py :: block_matrix :: ....: except NotImplementedError: #0": {
   "class": "coverage",
