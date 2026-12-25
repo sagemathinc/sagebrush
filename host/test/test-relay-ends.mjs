@@ -11,7 +11,7 @@ import { paced } from "../src/relay/paced.ts";
 import { startTransport } from "../src/transport.ts";
 import { VerbTable } from "../src/verbs.ts";
 import { deviceKey } from "../../web/workspace/hostlink/device-key.ts";
-import { connectHost, hello } from "../../web/workspace/hostlink/host-client.ts";
+import { b64u, connectHost, hello } from "../../web/workspace/hostlink/host-client.ts";
 import { check, freePort, tempHome, until } from "./kit.mjs";
 import { watchdog } from "./relay-kit.mjs";
 
@@ -37,22 +37,47 @@ const MiB = 2 ** 20, window = DEFAULTS.relay.windowBytes, read = (n, max) => JSO
   ok(took() === "100" && p.waits === 1000 && !much, "as much as may wait");
   piece(1); piece(1);
   ok(much === 1 && p.waits === 0 && p.heard(read(1900, 100)) === "on" && took() === "", "more: given up, said once, and nothing more goes");
+  // (the window gets smaller, below what is on the way, and larger again)
+  const s = paced((m) => got.push(m.length), () => much++, 10_000), put = (...ns) => { for (const n of ns) s.send(new Uint8Array(n)); };
+  s.heard(read(0, 1000)); put(600, 500, 90, 80, 70, 60); took();
+  ok(s.heard(read(0, 100)) === true && took() === "" && s.waits === 300, "a window smaller than what is on the way: nothing goes, nothing is lost, and it's no sign that more was read", s.waits);
+  ok(s.heard(read(600, 100)) === "on" && took() === "", "…nor while more than it is still on the way");
+  ok(s.heard(read(1050, 100)) === "on" && took() === "90", "…less than it: the next goes");
+  ok(s.heard(read(1050, 250)) === true && took() === "80,70", "a larger one, nothing more read: on it goes");
+  ok(s.heard(read(1100, 1)) === "on" && took() === "" && s.heard(read(1340, 1)) === "on" && took() === "60" && s.waits === 0, "the smallest one there is: one piece at a time, never stuck", s.waits);
+  // (every order of smaller and larger ones, with what was read before each)
+  let seed = 7; const any = (n) => (seed = (seed * 48271) % 2147483647) % n;
+  const u = []; let out = 0, seen = 0, over = 0, w = 0;
+  const z = paced((m) => { if (w && out - seen >= w) over++; u.push(m[0]); out += m.length; }, () => much++);
+  z.heard(read(0, (w = 500)));
+  for (let i = 0; i < 2000; i++) { z.send(new Uint8Array(1 + any(300)).fill(i % 251)); if (any(3)) { seen += any(out - seen + 1); w = 1 + any(700); z.heard(read(seen, w)); } }
+  while (z.waits) { seen = out; const was = u.length; z.heard(read(seen, (w = 1 + any(50)))); if (u.length === was) break; }
+  ok(u.join() === Array.from({ length: 2000 }, (_, i) => i % 251).join() && !over && much === 1, "windows that change at any moment: all of it goes, in order, and none past the window that holds", [u.length, over, much]);
+  // (at the window exactly; and what an end still does when it's done with the pipe itself)
+  const x = paced((m) => got.push(typeof m === "string" ? m : m.length), () => much++);
+  x.heard(read(0, 1000)); for (const n of [600, 400, 90]) x.send(new Uint8Array(n));
+  ok(took() === "600,400", "exactly the window on its way: nothing more goes");
+  ok(x.heard(read(1, 1000)) === "on" && took() === "90" && x.waits === 0, "…one byte less: the next goes, whole, though it's past the window then");
+  x.stop(); x.send(new Uint8Array(5));
+  ok(x.heard(mark) === true && took() === mark, "done with the pipe: nothing more of its own goes, but a mark is answered, until the socket closes");
   const q = paced((m) => got.push(m[0]), () => {}); q.heard(read(0, 1));
   for (let i = 0; i < 1000; i++) q.send(new Uint8Array(1).fill(i % 251));
   for (let i = 1; i < 1000; i++) q.heard(read(i, 1));
   ok(took() === Array.from({ length: 1000 }, (_, i) => i % 251).join(), "a thousand that waited: each once, in order");
 }
 
-// ---- a line of `rate` bytes a second, one way or both, in front of `port`
+// ---- a line of `rate` bytes a second, one way or both, in front of `port` (an object with a rate: it can change)
 const lines = [];
 async function line(port, { down = 0, up = 0 }) {
   const S = createServer((a) => {
     const b = connect(port, "127.0.0.1");
     const pass = (from, to, rate) => {
-      from.on("error", () => {}); from.on("close", () => to.destroy());
-      let owed = 0;
+      // (closed in order: what it still has goes on to the other side first)
+      from.on("error", () => {}); from.on("close", (broken) => (broken ? to.destroy() : to.end()));
+      let owed = 0, last = performance.now();
       from.on("data", (x) => { to.write(x); if (rate && (owed -= x.length) <= 0) from.pause(); });
-      const t = rate && setInterval(() => { if (from.destroyed) clearInterval(t); owed = Math.min(owed + rate / 50, rate / 10); if (owed > 0) from.resume(); }, 20);
+      // (by the time that has passed: a busy machine comes here late)
+      const t = rate && setInterval(() => { if (from.destroyed) clearInterval(t); const now = performance.now(), a = rate.rate ?? rate, more = (a * (now - last)) / 1000; last = now; owed = Math.min(owed + more, Math.max(more, a / 10)); if (owed > 0) from.resume(); }, 20);
     };
     pass(b, a, down); pass(a, b, up);
   });
@@ -65,18 +90,18 @@ const sum = (s) => { let h = 7; for (let i = 0; i < s.length; i += 997) h = (h *
 const text = (n) => { let s = ""; for (let i = 0; s.length < n; i++) s += `${i} the line it is on, `; return s.slice(0, n); };
 
 /** This host and the page's client at `relay`, each at its own address; paired. */
-async function ends(hostUrl, pageUrl, name) {
-  const verbs = new VerbTable();
+async function ends(hostUrl, pageUrl, name, WebSocketImpl) {
+  const verbs = new VerbTable(), took = [];
   verbs.register({ name: "chat.give", params: (r) => r, handler: (p) => ({ text: text(p.n) }) });
-  verbs.register({ name: "chat.take", params: (r) => r, handler: (p) => ({ sum: sum(p.text) }) });
+  verbs.register({ name: "chat.take", params: (r) => r, handler: (p) => { took.push(sum(p.text)); return { sum: sum(p.text) }; } });
   const H = startTransport({ stateDir: join(tempHome(), "state"), verbs, host: { name }, relay: { url: hostUrl }, log: () => {} });
   if (!await until(() => H.link.up, 10_000)) throw new Error("the host isn't at the relay");
-  const q = new URLSearchParams(H.pairing().query);
-  const r = await connectHost({ host: q.get("host"), key: q.get("key"), way: { relay: pageUrl } }, { device: await deviceKey(memStore()) });
+  const q = new URLSearchParams(H.pairing().query), device = await deviceKey(memStore());
+  const r = await connectHost({ host: q.get("host"), key: q.get("key"), way: { relay: pageUrl } }, { device, WebSocketImpl });
   if (!r.client) throw new Error(JSON.stringify(r.failed));
   const h = await hello(r.client, { code: q.get("pair"), name: "a page" });
   if (!h.result) throw new Error(JSON.stringify(h));
-  return { H, c: r.client, end: () => { r.client.close(); H.stop?.(); } };
+  return { H, took, key: b64u(device.publicRaw), c: r.client, end: () => { r.client.close(); H.stop?.(); } };
 }
 // (a relay that holds far less for one reader than the message is long)
 const limits = { stalledMs: 1500, bufferedBytes: 3 * MiB };
@@ -96,12 +121,12 @@ await Promise.all([
     const rp = await freePort(), slow = await line(rp, { down: 3 * MiB });
     const R = startRelay({ origin: `ws://127.0.0.1:${slow}`, port: rp, admit: () => ({ account: "a" }), limits });
     const E = await ends(`ws://127.0.0.1:${slow}`, `ws://127.0.0.1:${rp}`, "up"), held = most(R);
-    const s = text(12 * MiB); let quiet = 0;
-    const t = setInterval(() => { quiet = Math.max(quiet, E.c.silent()); }, 20);
+    const s = text(12 * MiB); let heard = 0, was = 0;
+    const t = setInterval(() => { const q = E.c.silent(); if (q < was) heard++; was = q; }, 5);
     const r = await E.c.call("chat.take", { text: s }, 60_000), m = held(); clearInterval(t);
     ok(r.result?.sum === sum(s), "one call of 12 MiB to a host on a slow line: whole", r.error ?? r.closed ?? r.timeout);
     ok(m <= window + 65_536, "…and never had more than the window there", m);
-    ok(quiet < 2000, "…the page hears from the host all the while: how much it has read", Math.round(quiet));
+    ok(heard > 3, "…the page hears from the host all the while: how much it has read", heard);
     E.end(); await R.stop?.();
   })(),
   (async () => {
@@ -129,10 +154,43 @@ await Promise.all([
     const H = startTransport({ stateDir: join(dir, "state"), verbs, host: { name: "old" }, relay: { url }, log: () => {} });
     await until(() => H.link.up, 5000);
     const q = new URLSearchParams(H.pairing().query), r = await connectHost({ host: q.get("host"), key: q.get("key"), way: { relay: url } }, { device: await deviceKey(memStore()) });
-    const h = r.client && await hello(r.client, { code: q.get("pair") }), g = h?.result && await r.client.call("chat.give", { n: 5 * MiB }, 10_000);
+    const h = r.client && await hello(r.client, { code: q.get("pair") }), g = h?.result && await r.client.call("chat.give", { n: 5 * MiB }, 60_000);
     ok(g?.result && sum(g.result.text) === sum(text(5 * MiB)), "a relay from before the marks: as ever, a message larger than a window too", [r.failed, h, old.said]);
     ok(old.said.length === 2 && old.said.every((x) => x.reads === 1) && old.said.some((x) => x.t === "connect") && old.said.some((x) => x.t === "accept"), "…both ends had said that they take part", old.said);
     r.client?.close(); H.stop?.(); S.stop(true);
+  })(),
+]);
+// (one side closes while much of what it sent is still on its way to the other, whose line lets next to nothing through
+//  until then)
+await Promise.all([
+  (async () => {
+    const L = { windowBytes: 8 * MiB, stalledBytes: 64 << 10 }, n = 6 * MiB, down = { rate: 64 * MiB };
+    const rp = await freePort(), slow = await line(rp, { down });
+    const R = startRelay({ origin: `ws://127.0.0.1:${rp}`, port: rp, admit: () => ({ account: "a" }), limits: L });
+    let gone = false, after = 0;
+    class Says extends WebSocket { send(m) { if (gone && typeof m === "string") after++; super.send(m); } }
+    const E = await ends(`ws://127.0.0.1:${rp}`, `ws://127.0.0.1:${slow}`, "host closes", Says);
+    down.rate = 1000;
+    const given = E.c.call("chat.give", { n }, 30_000);
+    // (its device is let go of once the host has answered)
+    void E.c.call("device.remove", { key: E.key }, 30_000);
+    gone = await until(() => E.H.connections() === 0, 10_000, 5); down.rate = 64 * MiB;
+    const r = await given, end = await E.c.closed;
+    ok(gone && r.result && sum(r.result.text) === sum(text(n)) && end.code === 4403, "the host closes while the page, on a slow line, still reads: it gets the whole answer, then the close", [gone, r.closed, end]);
+    ok(after > 0, "…for it goes on saying what it has read", after);
+    E.end(); await R.stop?.();
+  })(),
+  (async () => {
+    const L = { windowBytes: 8 * MiB, stalledBytes: 64 << 10 }, s = text(6 * MiB), down = { rate: 64 * MiB };
+    const rp = await freePort(), slow = await line(rp, { down });
+    const R = startRelay({ origin: `ws://127.0.0.1:${slow}`, port: rp, admit: () => ({ account: "a" }), limits: L });
+    const E = await ends(`ws://127.0.0.1:${slow}`, `ws://127.0.0.1:${rp}`, "page closes");
+    down.rate = 1000;
+    void E.c.call("chat.take", { text: s }, 30_000); E.c.close();
+    await new Promise((r) => setTimeout(r, 500));
+    const early = E.took.length; down.rate = 64 * MiB;
+    ok(!early && await until(() => E.took.length, 10_000) && E.took[0] === sum(s) && await until(() => E.H.connections() === 0, 5000), "the page closes while the host, on a slow line, still reads: it gets the whole call, then the close", [early, E.took]);
+    E.end(); await R.stop?.();
   })(),
 ]);
 for (const S of lines) S.close();

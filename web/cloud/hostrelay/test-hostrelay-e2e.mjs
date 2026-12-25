@@ -2,6 +2,7 @@
 // End to end through the hosted relay: its Worker and HostRelay object in Miniflare, listening on a real port, a real
 // Sagebrush host (host/src/transport.ts, its relay link) registered with a relay token made on the site, and a client
 // pairing and calling over Noise through it with its own token (host/test/hostrelay-e2e-host.mjs runs both, in Bun).
+// Then twenty connections of the page's own client at once, large answers and calls on several; and the relay starting again.
 // What the relay saw is checked too: its metering, and that no payload, code or token reached its output.
 //   node web/cloud/hostrelay/test-hostrelay-e2e.mjs
 import { createRequire } from "node:module";
@@ -55,6 +56,9 @@ ok(o.paired === "new", "a client pairs with the code, over Noise, through the ho
 ok(o.echo === true, "a call and its answer, end to end");
 ok(o.fat === true, "a text larger than one relay frame (in channel pieces)");
 ok(o.known === "known", "the paired device again, with its key alone", o.known);
+ok(o.many?.whole === 20 && o.many.closed === 0 && o.many.ms < 40_000, "twenty connections at once, 6 MiB to seven of them and from four: all of it arrives whole, and none is cut", o.many ?? run.stderr?.slice(-2000));
+ok(o.many?.first === 2 << 20 && o.many.least < 500_000, "…each has less on its way than one alone may", o.many);
+ok(o.again?.ended === 1006 && o.again.echo === true, "the relay starts again: the host and the page come back by themselves, and calls go on", o.again);
 await new Promise((r) => setTimeout(r, 300));
 const use = await db.prepare("SELECT pipes, bytes_up, bytes_down FROM relay_usage WHERE account_id = ?1").bind(A).first();
 ok(use && use.pipes >= 2 && use.bytes_up > 200_000, "the pipes are metered to the host's account", use);

@@ -3,7 +3,8 @@
 // It asks for them with READS in its connect or accept. A relay from before them sends none: then all goes out at once.
 //   - A mark is sent straight back, before anything that waits: it says what has come here, not what has been done with it.
 //   - "read" says how much of what this end sent has been read, and how much more may be on the way. What's past that
-//     waits here, piece by piece and in order: a message can be larger than all that may be on the way.
+//     waits here, piece by piece and in order: a message can be larger than all that may be on the way. How much may be
+//     can become less at any moment, also less than is on the way already: then nothing goes until enough of it is read.
 // No Node or Bun module: a page takes this file as it is.
 
 /** What an end's connect or accept has in it, to take part. */
