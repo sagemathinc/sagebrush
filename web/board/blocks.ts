@@ -271,9 +271,18 @@ export class BlockEditor {
   /** The textarea of the block being written, if any. */
   get field(): HTMLTextAreaElement | null { return this.active >= 0 ? this.ta : null; }
 
+  /** The empty block kept to write in, no part of the text while it's empty: where it is in that, and whether it's the one written in. */
+  get room(): { at: number; on: boolean } | null {
+    const e = this.empty, i = e && !e.own.src ? this.blocks.indexOf(e.own) : -1;
+    return i < 0 || this.blocks.length < 2 ? null : { at: joinBlocks(this.blocks.slice(0, i)).length, on: this.active === i };
+  }
+
   /** Start of the active field in the whole Markdown source. */
   private offset?: number;
   get fieldOffset() {
+    const e = this.empty, k = e && !e.own.src ? this.blocks.indexOf(e.own) : -1;
+    // (the empty one kept to write in is no part of it)
+    if (k >= 0 && k <= this.active) return joinBlocks(this.blocks.slice(0, k)).length + e!.sep.length + (k < this.active ? this.blocks.slice(k + 1, this.active).reduce((n, b) => n + b.src.length + b.sep.length, 0) : 0);
     if (this.offset === undefined) {
       this.offset = 0;
       for (let i = 0; i < this.active; i++) this.offset += this.blocks[i].src.length + this.blocks[i].sep.length;

@@ -94,9 +94,12 @@ try {
   const w = await P.ev(`({ sizes: [...window.__cards], said: [...window.__said] })`);
   ok(w.sizes.length === 1 && w.said.some((x) => x === "Unpacking Claude Code"), "HI-still: the card is the same size from the first of it to unpacking", w);
   await front(Q);
-  ok(await seenIn(Q, `/stub reply to: hi/.test(${log}) && !/Working/.test(${log})`), "HI-other-runs: …and in the other page");
+  ok(await seenIn(Q, `/stub reply to: hi/.test(${log})`), "HI-other-runs: …and in the other page");
+  // (the answer's words come before its turn has ended)
+  await front(P);
+  await seen(`!/Working/.test(${log})`);
   ok(await noError(), "HI-end: no error said anywhere", await P.ev(log));
-  await shot(Q, "install-phone-2-answered"); await front(P); await shot(P, "install-wide-2-answered");
+  await shot(P, "install-wide-2-answered"); await front(Q); await shot(Q, "install-phone-2-answered"); await front(P);
 
   // ---- a download that fails
   R.status = 404;
@@ -104,7 +107,8 @@ try {
   const asked0 = modelsAsked;
   await say("write a haiku");
   ok(await seen(`${card} === "Couldn't install Codex: the registry answered 404"`), "HI-failed: why, in one short line", await P.ev(log));
-  ok(!/didn't say why|Error:/.test(await P.ev(log)) && await P.ev(`document.querySelector("#log .retry")?.textContent === "Try again"`), "HI-again: with Try again, and nothing more", await P.ev(log));
+  // (the host says why, then that the turn has ended: the button is there from then on)
+  ok(await seen(`document.querySelector("#log .retry")?.textContent === "Try again"`) && !/didn't say why|Error:/.test(await P.ev(log)), "HI-again: with Try again, and nothing more", await P.ev(log));
   await shot(P, "install-wide-3-failed");
   if (process.env.SHOTS) { await front(Q); await Q.navigate(`${site}/agents/?speed=20&chat=${c}`); await seenIn(Q, `!!document.querySelector("#log .retry")`); await shot(Q, "install-phone-3-failed"); await front(P); }
   R.status = 200; R.limit = Math.round(bytes * 0.505);

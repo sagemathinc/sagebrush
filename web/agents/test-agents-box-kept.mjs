@@ -12,13 +12,13 @@ import { browser } from "./a14-cases.mjs";
 import { withHostLine } from "./host-line.mjs";
 import { startServe } from "../test-port.mjs";
 
-const { ok, done } = check("agents-box-kept");
+const { ok, done } = check("agents-box-kept"), okay = ok;
 const ROUNDS = +(process.argv[2] ?? 60), SEED = +(process.argv[3] ?? 1);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const J = JSON.stringify, FIELD = `document.querySelector("#editor textarea")`;
 /** a person's keys in a tab */
 const hands = (P) => {
-  const CODES = { Enter: 13, ArrowLeft: 37, ArrowRight: 39, End: 35, Backspace: 8 };
+  const CODES = { Enter: 13, Home: 36, ArrowLeft: 37, ArrowRight: 39, End: 35, Backspace: 8 };
   return {
     key: async (k, modifiers = 0, commands) => { for (const type of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: k, code: k, windowsVirtualKeyCode: CODES[k] ?? k.toUpperCase().charCodeAt(0), modifiers, ...(commands && type === "keyDown" ? { commands } : {}) }); },
     type: (text) => P.send("Input.insertText", { text }),
@@ -26,8 +26,9 @@ const hands = (P) => {
   };
 };
 /** the field being written in: marked as the one it is now; then whether it's that one still, with the focus */
-const mark = (P) => P.ev(`(window.__field = ${FIELD}, window.__blurs = 0, __field.addEventListener("blur", () => __blurs++), window.__ends = [], __field.addEventListener("compositionend", (e) => __ends.push(e.data)), true)`);
-const same = (P) => P.ev(`!!window.__field && __field === ${FIELD} && document.activeElement === __field && __blurs === 0`);
+const marked = (FIELD) => `(window.__field = ${FIELD}, window.__blurs = 0, __field.addEventListener("blur", () => __blurs++), window.__ends = [], __field.addEventListener("compositionend", (e) => __ends.push(e.data)), true)`;
+const kept = (FIELD) => `!!window.__field && __field === ${FIELD} && document.activeElement === __field && __blurs === 0`;
+const mark = (P) => P.ev(marked(FIELD)), same = (P) => P.ev(kept(FIELD));
 
 /** (in the page) `steps` steps of a person's and the page's on window.ed: null, or what went wrong */
 async function random(seed, steps) {
@@ -141,10 +142,82 @@ async function random(seed, steps) {
   return null;
 }
 
+/** The same for the new Markdown editor: the text, and the caret or selection, are where the places alone say; and
+ *  undoing all of it leaves what the page put there. `raw`: its source view. */
+async function random2(seed, steps, raw) {
+  let x = seed * 2654435761 >>> 0;
+  const log = [], rnd = (n) => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x % n; }, pick = (l) => l[rnd(l.length)];
+  const WORDS = ["a", "b", "ab", "a b", "go", "a\nb", "- a", "a\n\nb", "# a", "```\na\nb\n```", "**a** b"];
+  if (raw) { ed.setRaw(true); ed.focus(); }
+  const m = ed.m;
+  for (let n = 0; n < steps; n++) {
+    const v = ed.value, T = m.T, room = v !== T ? ed.room.g : null, k = rnd(12), { a, f } = m;
+    const bad = (why, more) => ({ seed, n, raw, why, v, T, a, f, now: ed.value, T1: m.T, a1: m.a, f1: m.f, more, log: log.slice(-1) });
+    if (k < 4) {
+      const t = pick(["a", "b", " x", "a", "go"]);
+      log.push(["type", t, a, f]);
+      ed.edit("type", (m) => (raw ? (m.T = m.T.slice(0, m.lo) + t + m.T.slice(m.hi), m.a = m.f = m.lo + t.length) : m.insert(t)));
+      const letters = (s) => s.replace(/[^a-z]/g, ""), rest = letters(T.slice(0, Math.min(a, f)) + t + T.slice(Math.max(a, f)));
+      if (letters(ed.value) !== rest) return bad("typed", rest);
+    } else if (k === 4) {
+      const p = rnd(T.length + 1), q = rnd(2) ? p : rnd(T.length + 1);
+      log.push(["select", p, q]);
+      if (raw) ed.ta.setSelectionRange(Math.min(p, q), Math.max(p, q)), ed.readRaw(); else { m.set(p, q); ed.draw(); }
+    } else if (k === 5 && a === f && !raw) {
+      log.push(["enter"]);
+      ed.edit("enter", (m) => m.enter());
+    } else {
+      const all = `\n\n${v}\n\n`, starts = [];
+      for (let i = all.indexOf("\n\n"); i >= 0 && i <= v.length; i = all.indexOf("\n\n", i + 1)) if (!i || i === v.length || v[i - 1] !== "\n" || v[i] !== "\n") starts.push(i);
+      let at = pick(starts), gone = 0, w = "";
+      if (k < 10 || v.length < 3) {
+        w = pick(WORDS);
+        if (v && (at === v.length || (rnd(2) && at >= 2))) { if (at !== v.length) at -= 2; w = `\n\n${w}`; } else if (v) w += "\n\n";
+      } else {
+        let z = v.indexOf("\n\n", at);
+        if (z < 0) z = v.length;
+        if (z === at || v[at] === "\n") continue;
+        if (v.startsWith("\n\n", z)) z += 2; else if (at >= 2) at -= 2;
+        gone = z - at;
+      }
+      log.push(["put", at, gone, w]);
+      const real = (p) => (room === null || (room && p <= room) ? p : Math.max(room, p - 2)), lo = real(Math.min(a, f)), hi = real(Math.max(a, f)), within = !gone && lo < at && at < hi, x0 = v.slice(at, at + gone), s0 = at && at + gone - x0.replace(/^\n+/, "").length, e0 = at + gone < v.length ? at + x0.replace(/\n+$/, "").length : v.length, hit = gone && ((lo <= e0 && hi >= s0) || (lo < at + gone && hi > at));
+      const inRoom = room !== null && a === f && (room ? a > room && a <= room + 2 : !a), sel = v.slice(lo, hi);
+      ed.beside(at, gone, w);
+      const want = v.slice(0, at) + w + v.slice(at + gone), now = ed.value;
+      if (within) { if (now.length !== v.length + w.replace(/^\n+|\n+$/g, "").length + 2) return bad("put above", want); } else if (now !== want) return bad("put", want);
+      const free = m.T !== now, g = free ? ed.room.g : null, back = (p) => (g === null || (g && p <= g) ? p : Math.max(g, p - 2)), lo1 = back(m.lo), hi1 = back(m.hi);
+      if (inRoom && now && !(free && m.a === m.f && (g ? m.a > g && m.a <= g + 2 : !m.a))) return bad("not in the empty one");
+      if (hit && lo >= s0 && hi <= e0 && now && !(free && m.a === m.f && (g ? m.a > g && m.a <= g + 2 : !m.a))) return bad("not in an empty one");
+      if (!inRoom && !hit && v) {
+        // (a code block typed into so that it doesn't end takes in what's below it, and lets it go again)
+        const open = (t) => (t.match(/^`{3,}/gm) ?? []).length % 2;
+        // (what isn't raw has no place in a marker or a blank line: the ends are beside it)
+        const said = (t) => (raw ? t : t.replace(/[^a-z]/g, ""));
+        if ((raw || (!open(v) && !open(now))) && said(now.slice(lo1, hi1)) !== said(sel)) return bad("the selection", [sel, now.slice(lo1, hi1)]);
+        // (what is around it in its paragraph too)
+        const near = (t, p, q) => [t.slice(0, p).split("\n\n").at(-1).replace(/^\n+/, ""), t.slice(q).split("\n\n")[0].replace(/\n+$/, "")].join("|");
+        if (lo === hi && !(v[lo - 1] === "\n" && v[lo] === "\n") && !open(v) && !open(now) && near(now, lo1, hi1) !== near(v, lo, hi)) return bad("the caret", [near(v, lo, hi), near(now, lo1, hi1)]);
+      }
+      if (ed.ta && ed.ta.value !== m.T) return bad("what's shown");
+    }
+    if (n % 40 === 0) await new Promise((r) => setTimeout(r, 0));
+  }
+  // (all of it undone and done again)
+  const T = m.T, v = ed.value;
+  for (let i = 0; ed.undos.length && i < 1000; i++) ed.undo();
+  const T0 = m.T;
+  for (let i = 0; ed.redos.length && i < 1000; i++) ed.redo();
+  return m.T === T && ed.value === v ? null : { seed, why: "undone and done again", T0, T, T1: m.T, log: log.slice(-8) };
+}
+
 // ---- the editor by itself
 const out = await Bun.build({ entrypoints: [new URL("../board/blocks.ts", import.meta.url).pathname], format: "esm", target: "browser" });
 if (!out.success) { console.log("FAIL the editor builds", out.logs.join("\n")); process.exit(1); }
 const code = await out.outputs[0].text();
+const out2 = await Bun.build({ entrypoints: [new URL("../mdedit/editor.ts", import.meta.url).pathname], format: "esm", target: "browser" });
+if (!out2.success) { console.log("FAIL the new editor builds", out2.logs.join("\n")); process.exit(1); }
+const code2 = await out2.outputs[0].text();
 const B = await browser();
 try {
   const P = await B.tab(), H = hands(P);
@@ -155,7 +228,7 @@ try {
   const select = (a, b, way = "forward") => P.ev(`(${FIELD}.setSelectionRange(${a}, ${b}, ${J(way)}), true)`);
   /** `v` with the caret at `at`; the page takes out and puts in; typed "X" then: the text, and the same once it's left */
   const once = async (v, at, ...what) => { await start(v, at); await mark(P); for (const w of what) await put(...w); const kept = await same(P); await H.type("X"); const got = await value(), left = await blur(); return `${kept} ${got}${left === got ? "" : ` LEFT ${left}`}`; };
-  for (const [what, args, want] of [
+  const ALIKE = [
     ["words before one's own", ["my words", 3, [0, 0, "one.\n\n"]], "one.\n\nmy Xwords"],
     ["…that begin and end as one's own do", ["one more", 8, [0, 0, "one\n\none more\n\n"]], "one\n\none more\n\none moreX"],
     ["words after one's own", ["my words", 8, [8, 0, "\n\noh my words"]], "my wordsX\n\noh my words"],
@@ -175,7 +248,8 @@ try {
     ["a message of several blocks, one of them code with blank lines", ["mine", 2, [0, 0, "- a\n- b\n\n```\nx\n\n\ny\n```\n\n"]], "- a\n- b\n\n```\nx\n\n\ny\n```\n\nmiXne"],
     ["code being written, blank lines in it", ["```\nx\n\ny\n```", 7, [0, 0, "x\n\n"], [0, 3]], "```\nx\n\nXy\n```"],
     ["a picture being written about", ["![a](b.png)", 3, [0, 0, "![a](b.png)\n\n"]], "![a](b.png)\n\n![aX](b.png)"],
-  ]) { const got = await once(...args); ok(got === `true ${want}`, what, { got, want: `true ${want}` }); }
+  ];
+  for (const [what, args, want] of ALIKE) { const got = await once(...args); ok(got === `true ${want}`, what, { got, want: `true ${want}` }); }
   // (blanks and line breaks typed)
   await start("mine", 4); await H.key("Enter"); await H.type("  "); await put(0, 0, "msg\n\n"); await H.type("X");
   ok((await value()) === "msg\n\nmine\n\n  X" && (await blur()) === "msg\n\nmine\n\n  X", "a new paragraph's own spaces are there once", await value());
@@ -243,7 +317,7 @@ try {
   await mouse(await spot(0)); const at0 = await where(), v0 = await value(); await H.key("End"); await H.type("X"); await mouse(await spot(2)); await H.type("Y");
   ok(at0 === "one." && v0 === "one.\n\ntwo." && (await value()) === "one.X\n\ntwo.\n\nY", "…in a message above it: written there; and then below them again", [at0, v0, await value()]);
   await start("", 0); await put(0, 0, "one."); await put(4, 0, "\n\ntwo.");
-  await mouse(await P.ev(`(() => { const [a, b] = [...document.querySelectorAll("#editor .mb > *")].map((x) => x.getBoundingClientRect()); return [a.left + 12, (a.bottom + b.top) / 2]; })()`)); 
+  await mouse(await P.ev(`(() => { const [a, b] = [...document.querySelectorAll("#editor .mb > *")].map((x) => x.getBoundingClientRect()); return [a.left + 12, (a.bottom + b.top) / 2]; })()`));
   ok((await where()) !== null, "…between two: one of them is written in", await where());
   await start("", 0); await put(0, 0, "one.");
   await mouse(await spot(0), () => put(4, 0, "\n\ntwo.")); const at1 = await where(); await H.key("End"); await H.type("X");
@@ -281,20 +355,23 @@ try {
   }
   ok(!off, "…and with a mouse, a message coming while its button is down: the block pressed is written in", off);
   // (…with an input method at work in any of them, its caret anywhere: messages come and go between its steps)
+  const composing = async (name, start, put, FIELD) => {
+  const mark = () => P.ev(marked(FIELD)), same = () => P.ev(kept(FIELD));
   let cut = null;
   for (let r = 0; r < Math.min(40, ROUNDS) && !cut; r++) {
     let x = (SEED + r) * 2654435761 >>> 0; const rnd = (n) => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x % n; };
     const all = [["ab"], ["go", "ab"], ["go", "ab", "```\na\n\nb\n```"], ["![a](b.png)", "- a", "go"], ["one", "", "ab"]][rnd(5)].map((t) => ({ t })), own = all[rnd(all.length)];
-    if (!own.t) continue;
+    // (in the new editor itself a caret has no place in a picture, a list's marker or a code block's first line)
+    if (!own.t || (name === "the new editor: " && /^[!`-]/.test(own.t))) continue;
     const c = rnd(own.t.length + 1), text = () => all.map((b) => b.t).join("\n\n"), was = text(), log = [];
     let from = 0; for (const b of all) { if (b === own) break; from += b.t.length + 2; }
-    await start(was, from + c); await P.ev(`(${FIELD}.setSelectionRange(${c}, ${c}), true)`); await mark(P);
+    await start(was, from + c); await mark();
     const word = "にほんごで", steps = 2 + rnd(3);
     for (let i = 1; i <= steps; i++) {
       await H.compose(word.slice(0, i));
       for (let n = rnd(3); n > 0; n--) {
-        // (the text now has what is composed)
-        const at = (k) => all.slice(0, k).reduce((m, b) => m + (b === own ? b.t.length + i : b.t.length) + 2, 0);
+        // (the plain box's text has what is composed already)
+        const at = (k) => all.slice(0, k).reduce((m, b) => m + (b === own && !name ? b.t.length + i : b.t.length) + 2, 0);
         const k = rnd(all.length + 1), others = all.filter((b) => b !== own && b.t);
         if (rnd(3) || !others.length) {
           const t = ["go", "ab", "a\nb", "にほ", "# a"][rnd(5)];
@@ -309,17 +386,57 @@ try {
         }
       }
     }
-    const ends = await P.ev(`__ends.length`), kept = await same(P);
+    const ends = await P.ev(`__ends.length`), kept = await same();
     await H.type("日本"); own.t = own.t.slice(0, c) + "日本" + own.t.slice(c);
     const now = await value(), left = await blur();
     if (ends || !kept || now !== text() || left !== now) cut = { seed: SEED + r, was, c, log, ends, kept, now, left, want: text() };
   }
-  ok(!cut, "…and with an input method at work: what it has is never cut short, and lands where it was", cut);
+  ok(!cut, `${name}…and with an input method at work: what it has is never cut short, and lands where it was`, cut);
+  };
+  await composing("", start, put, FIELD);
+
+  // ---- the new Markdown editor by itself: the same places, the same text
+  const FIELD2 = `document.querySelector("#editor .me-c")`;
+  const start2 = (v, a, f = a) => P.ev(`import(__me).then(({ Editor }) => { window.ed?.destroy?.(); document.querySelector("#editor").replaceChildren(); window.told = []; window.ed = new Editor(document.querySelector("#editor"), { value: ${J(v)}, breaks: true, onChange: (x) => told.push(x) }); ed.focus(); ed.m.set(${a}, ${f}); ed.focus(); return true; })`);
+  const put2 = (at, gone, words = "") => P.ev(`(ed.beside(${at}, ${gone}, ${J(words)}), true)`);
+  await P.ev(`(window.__me = URL.createObjectURL(new Blob([${J(code2)}], { type: "text/javascript" })), true)`);
+  // (but in a picture, which is one thing there)
+  for (const [what, [v, at, ...puts], want] of ALIKE.filter((c) => !c[0].includes("picture"))) {
+    await start2(v, at); await P.ev(marked(FIELD2)); for (const w of puts) await put2(...w);
+    const stays = await P.ev(kept(FIELD2)), told = await P.ev(`told.length`); await H.type("X"); const got = await value();
+    ok(stays && !told && got === want, `the new editor: ${what}`, { stays, told, got, want });
+  }
+  // (undo, an input method, a press: as in the plain one)
+  const raw = async (v, at) => { await start2(v, at); await P.ev(`(ed.setRaw(true), ed.ta.setSelectionRange(${at}, ${at}), true)`); }, RAW = `document.querySelector("#editor .me textarea")`;
+  await start2("", 0); await H.type("abc"); await sleep(20); await put2(0, 0, "one.\n\n"); await H.key("z", 2); const un1 = await value(); await H.key("z", 10);
+  ok(un1.trim() === "one." && (await value()) === "one.\n\nabc", "the new editor: undo takes back what was typed, and leaves the page's words; redo has it again below them", [un1, await value()]);
+  await start2("my words", 8); await H.type(" X"); await put2(0, 0, "one.\n\n"); await put2(4, 0, "\n\ntwo."); await put2(0, 6); await H.key("z", 2); const un2 = await value(); await H.key("z", 10);
+  ok(un2 === "two.\n\nmy words" && (await value()) === "two.\n\nmy words X", "the new editor: …also after more of them", [un2, await value()]);
+  await start2("one\n\ntwo\n\nthree", 6); await put2(5, 5); const gap2 = await value(); await H.type("a"); await H.key("Backspace");
+  ok(gap2 === "one\n\nthree" && (await value()) === gap2 && (await blur()) === gap2, "the new editor: the empty paragraph where a message was is none of the text, also once what was typed in it is gone", [gap2, await value()]);
+  for (const [what, v, at, w] of [["before them", "mine", 4, "one.\n\n"], ["below them", "", 0, "one."]]) {
+    await start2(v, at); await put2(0, 0, w); if (!v) await H.type("mine"); await H.key("Enter"); await H.type("X");
+    ok((await value()) === "one.\n\nmine\n\nX", `the new editor, Enter as words had come, in a paragraph begun ${what}: a new one`, await value());
+  }
+  await composing("the new editor: ", start2, put2, FIELD2);
+  await composing("the new editor's source: ", raw, put2, RAW);
+  await start2("", 0); await put2(0, 0, "one."); await put2(4, 0, "\n\ntwo.");
+  const spot2 = (i) => P.ev(`(() => { const r = ${FIELD2}.children[${i}].getBoundingClientRect(); return [r.left + 60, r.top + r.height / 2]; })()`);
+  await mouse(await spot2(0), () => put2(0, 0, "zero.\n\n")); await H.type("X"); await mouse(await spot2(3)); await H.type("Y");
+  ok((await value()).replace("X", "") === "zero.\n\none.\n\ntwo.\n\nY" && /X/.test(await value()), "the new editor: pressed as a message comes, and in the empty paragraph below them: written in", await value());
+  await P.ev(`(window.__random2 = ${random2}, true)`);
+  let bad2 = null;
+  for (let r = 0; r < ROUNDS && !bad2; r++) { await start2(["", "", "go\n\nhello", "mine"][r % 4], 0); bad2 = await P.ev(`__random2(${SEED + r}, 60, ${r % 3 === 2})`); }
+  ok(!bad2, `the new editor, ${ROUNDS} times at random: the same, and undo has only what the person did`, bad2);
 } finally { await B.close(); }
 
-// ---- the page: ten messages on their way, and the host refuses each while the person writes the next one
-await withHostLine(async (T) => {
-  const P = T.P, H = hands(P), box = () => P.ev(`(document.querySelector("#editor .mb") ? [...document.querySelectorAll("#editor .mb > *")].map((v) => v.querySelector("textarea")?.value ?? v.innerText.trim()).join("\\n\\n") : "")`);
+// ---- the page: ten messages on their way, and the host refuses each while the person writes the next one; in the plain box
+//      and in the new Markdown editor
+for (const md of [false, true]) await withHostLine(async (T) => {
+  const FIELD = `document.querySelector("#editor ${md ? ".me-c" : "textarea"}")`, ok = (c, what, d) => okay(c, md ? `the new editor: ${what}` : what, d);
+  const mark = (P) => P.ev(marked(FIELD)), same = (P) => P.ev(kept(FIELD));
+  const P = T.P, H = hands(P), box = () => P.ev(md ? `[...(${FIELD}?.children ?? [])].map((v) => v.innerText.replace(/[\\u200b\\ufeff]/g, "").replace(/\\n$/, "")).join("\\n\\n")` : `(document.querySelector("#editor .mb") ? [...document.querySelectorAll("#editor .mb > *")].map((v) => v.querySelector("textarea")?.value ?? v.innerText.trim()).join("\\n\\n") : "")`);
+  await P.ev(`(localStorage.${md ? "setItem" : "removeItem"}("sagebrush-md-editor", "1"), true)`);
   await T.pair();
   const c = T.H.chats.create("claude", "kept").id;
   T.H.chats.send(c, { id: "m-first", text: "hello" });
@@ -337,8 +454,14 @@ await withHostLine(async (T) => {
     for (const t = Date.now(); Date.now() - t < 10_000; await sleep(10)) { const b = `\n\n${await box()}\n\n`; if (l.every((r) => b.includes(`\n\n${r.text}\n\n`))) break; }
     await P.ev(`new Promise((r) => setTimeout(r, 30))`);
   };
+  const BLOCK = `[...document.querySelectorAll("#editor ${md ? ".me-c > *" : ".mb-block"}")]`;
   /** the box written in, at its end */
-  const write = () => P.ev(`(${FIELD} || [...document.querySelectorAll("#editor .mb-block")].at(-1).click(), ${FIELD}.focus(), ${FIELD}.setSelectionRange(1e6, 1e6), true)`);
+  const write = async () => {
+    // (the new editor takes the box over once its file is there, at the first key or press)
+    if (md && !(await P.ev(`!!${FIELD}`))) { await P.ev(`([...document.querySelectorAll("#editor .mb-block")].at(-1)?.click(), true)`); await H.key("ArrowLeft"); await P.until(`!!${FIELD}`); }
+    if (md) { await P.ev(`(${FIELD}.focus(), true)`); await H.key("End", 2); }
+    else await P.ev(`(${FIELD} || ${BLOCK}.at(-1).click(), ${FIELD}.focus(), ${FIELD}.setSelectionRange(1e6, 1e6), true)`);
+  };
   /** ten sent, all on their way, the box empty and written in */
   const ten = async (word) => {
     for (let i = 1; i <= 10; i++) {
@@ -350,8 +473,19 @@ await withHostLine(async (T) => {
     return held.length === 10 && (await box()).trim() === "";
   };
   const all = (word) => Array.from({ length: 10 }, (_, i) => `${word} ${i + 1}.`).join("\n\n");
-  const empty = async () => { await P.ev(`(document.querySelector("#editor textarea")?.focus(), true)`); for (let i = 0; i < 40 && (await box()).trim(); i++) { await H.key("a", 2, ["selectAll"]); await H.key("Backspace"); await H.key("Backspace"); } };
+  const empty = async () => { await P.ev(`(${FIELD}?.focus(), true)`); for (let i = 0; i < 40 && (await box()).trim(); i++) { await H.key("a", 2, ["selectAll"]); await H.key("Backspace"); await H.key("Backspace"); } };
 
+  // (a message back in the plain box, before the first key: the new editor takes over the empty paragraph below it too)
+  if (md) {
+    await P.ev(`([...document.querySelectorAll("#editor .mb-block")].at(-1)?.click(), true)`); await H.type("msg"); await P.ev(`(document.querySelector("#send").click(), true)`);
+    for (const t = Date.now(); !held.length && Date.now() - t < 10_000; ) await sleep(10);
+    for (const r of held.splice(0)) r({ error: { code: -32000, message: "not now" } });
+    const back = await T.seen(`/msg/.test(document.querySelector("#editor .mb")?.innerText ?? "")`, 5000), plain = await P.ev(`document.querySelector("#editor textarea")?.value ?? null`);
+    await H.key("Shift", 8); await P.until(`!!${FIELD}`); await H.type("X");
+    const now = await box();
+    ok(back && plain === "" && now === "msg\n\nX", "taking over a box a message is back in: what's typed next is below it", [back, plain, now]);
+    await empty();
+  }
   // (a key, a message back, a key, …; the caret in the middle of a word)
   let sent = await ten("fast");
   await H.type("fast own word"); await H.key("ArrowLeft"); await H.key("ArrowLeft");
@@ -389,27 +523,30 @@ await withHostLine(async (T) => {
     T.at["chat.send"] = (raw) => { heard = raw.text; return { error: { code: -32000, message: "not now" } }; };
     await H.key("Enter", 8);
     for (const t = Date.now(); heard === null && Date.now() - t < 10_000; ) await sleep(20);
-    await T.seen(`document.querySelector("#editor").innerText.trim() !== ""`, 5000);
+    for (const t = Date.now(); !(await box()).trim() && Date.now() - t < 5000; ) await sleep(20);
     hold(); await empty();
     return heard;
   };
+  /** the paragraph written in */
+  const into = () => P.ev(md ? `(() => { let n = getSelection().focusNode; while (n && n.parentElement !== ${FIELD}) n = n.parentElement; return n?.innerText.trim(); })()` : `${FIELD}?.value`);
   /** these sent, all on their way */
   const away = async (...l) => { for (const [i, t] of l.entries()) { await write(); await H.type(t); await H.key("Enter", 8); for (const t0 = Date.now(); held.length <= i && Date.now() - t0 < 10_000; ) await sleep(10); } };
   await away("go", "hello"); await refuse(1);
   {
-    const at = await P.ev(`(() => { const r = document.querySelector("#editor .mb-block").getBoundingClientRect(); return { x: r.left + 8, y: r.top + r.height / 2 }; })()`);
+    const at = await P.ev(`(() => { const r = ${BLOCK}[0].getBoundingClientRect(); return { x: r.left + 8, y: r.top + r.height / 2 }; })()`);
     for (const type of ["mousePressed", "mouseReleased"]) { await P.send("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount: 1 }); await sleep(30); }
   }
-  const pressed = await P.ev(`${FIELD}?.value`);
-  await P.ev(`(${FIELD}?.setSelectionRange(0, 2), true)`); await mark(P); await refuse(1); const stays = await same(P); await H.type("X");
+  const pressed = await into();
+  if (md) { await H.key("Home"); await H.key("End", 8); } else await P.ev(`(${FIELD}?.setSelectionRange(0, 2), true)`);
+  await mark(P); await refuse(1); const stays = await same(P); await H.type("X");
   const x1 = await box(), h1 = await sentAs();
   ok(pressed === "go" && stays && x1.trim() === "X\n\nhello" && h1 === "X\n\nhello", "a message that came back pressed and selected as the next comes: typing replaces that one, and both are sent as they are", [pressed, stays, x1, h1]);
   // (a real press in the box once a message is back: the empty line below it, the message, the box's middle, its lower edge)
   const lost = [];
   for (const [what, place, want] of [
-    ["the empty line", `at(document.querySelector("#editor .mb").lastElementChild, 0.5)`, "msg\n\nX"],
-    ["the message", `at([...document.querySelectorAll("#editor .mb-block")].find((b) => b.innerText.trim() === "msg"), 0.5)`, "msgX"],
-    ["the middle", `at(document.querySelector("#editor .mb"), 0.5)`, null],
+    ["the empty line", `at(document.querySelector("#editor ${md ? ".me-c" : ".mb"}").lastElementChild, 0.5)`, "msg\n\nX"],
+    ["the message", `at(${BLOCK}.find((b) => b.innerText.trim() === "msg"), 0.5)`, "msgX"],
+    ["the middle", `at(document.querySelector("#editor ${md ? ".me-c" : ".mb"}"), 0.5)`, null],
     ["below the text", `at(document.querySelector("#editor"), 0.98)`, null],
   ]) for (const wrote of [false, true]) {
     await away("msg"); if (wrote) { await H.type("m"); await H.key("Backspace"); } else await P.ev(`(document.activeElement.blur(), true)`);
@@ -424,7 +561,8 @@ await withHostLine(async (T) => {
   ok(!lost.length, "a press anywhere in the box once a message is back: it's written in there", lost);
   await away("msg"); await H.type("mine"); await H.key("Enter"); await H.type("  "); await refuse(1); await H.type("X");
   const h2 = await sentAs();
-  ok(h2 === "msg\n\nmine\n\n  X", "a paragraph's own spaces are sent once", h2);
+  // (the new editor puts no spaces at a paragraph's start)
+  ok(h2 === `msg\n\nmine\n\n${md ? "" : "  "}X`, "a paragraph's own spaces are sent once", h2);
   await away("first", "second"); await H.type("mine"); await H.key("Enter"); await H.key("Enter"); await refuse(1); await refuse(1); await H.type("X");
   const h3 = await sentAs();
   ok(h3 === "first\n\nsecond\n\nmine\n\n\n\nX", "…and the empty paragraphs made with Enter are sent", h3);
@@ -449,8 +587,9 @@ await withHostLine(async (T) => {
   await T.run(60_000, `!!${back}`);
   await P.ev(`(${back}?.click(), true)`);
   const there = await T.seen(`/gone\\./.test(document.querySelector("#editor").innerText)`, 5000);
-  await P.ev(`([...document.querySelectorAll("#editor .mb-block")].find((b) => b.innerText.trim() === "gone.")?.click(), true)`);
-  await write(); const in1 = await P.ev(`${FIELD}.value`); await H.key("Enter"); // (a paragraph below it)
+  if (md) { await P.ev(`(${FIELD}.focus(), true)`); await H.key("Home", 2); await H.key("End"); }
+  else { await P.ev(`([...document.querySelectorAll("#editor .mb-block")].find((b) => b.innerText.trim() === "gone.")?.click(), true)`); await write(); }
+  const in1 = await into(); await H.key("Enter"); // (a paragraph below it)
   await H.type("mi"); await mark(P);
   late(); told();
   const left = await T.seen(`!/gone\\./.test(document.querySelector("#editor").innerText)`, 10_000);
@@ -459,14 +598,14 @@ await withHostLine(async (T) => {
   ok(there && in1 === "gone." && left && got.trimEnd() === "mine" && await same(P), "a message taken back that had arrived leaves the box between two keys: what's typed stays", { there, in1, left, got });
   await empty();
   // (two sent: the second refused, the first taken back and pressed, and then it had arrived after all)
-  const lates = [], tolds = [], md = false;
+  const lates = [], tolds = [];
   T.at["chat.send"] = (raw, real) => new Promise((r) => lates.push({ text: raw.text, real: () => r(real()), refuse: () => r({ error: { code: -32000, message: "not now" } }) }));
   T.at["chat.cancel"] = (_, real) => new Promise((r) => tolds.push(() => r(real())));
   for (const [i, t] of ["gone.", "mine"].entries()) { await write(); await H.type(t); await H.key("Enter", 8); for (const t0 = Date.now(); lates.length <= i && Date.now() - t0 < 10_000; ) await sleep(10); }
   lates[1].refuse(); await T.seen(`/mine/.test(document.querySelector("#editor").innerText)`, 5000);
   await T.run(60_000, `!!${back}`); await P.ev(`(${back}?.click(), true)`);
   const there2 = await T.seen(`/gone\\./.test(document.querySelector("#editor").innerText)`, 5000);
-  const on = await P.ev(`(() => { const r = [...document.querySelectorAll("#editor .mb-block")].find((b) => b.innerText.trim() === "gone.").getBoundingClientRect(); return { x: r.left + 8, y: r.top + r.height / 2 }; })()`);
+  const on = await P.ev(`(() => { const r = [...(${md ? `${FIELD}.children` : `document.querySelectorAll("#editor .mb-block")`})].find((b) => b.innerText.trim() === "gone.").getBoundingClientRect(); return { x: r.left + 8, y: r.top + r.height / 2 }; })()`);
   for (const type of ["mousePressed", "mouseReleased"]) { await P.send("Input.dispatchMouseEvent", { type, ...on, button: "left", clickCount: 1 }); await sleep(30); }
   lates[0].real(); for (const t = Date.now(); !tolds.length && Date.now() - t < 5000; ) await sleep(20);
   tolds.forEach((f) => f());
@@ -552,7 +691,7 @@ await withHostLine(async (T) => {
   for (const t = Date.now(); !heard && Date.now() - t < 10_000; ) await sleep(20);
   ok(heard === `${all("then")}\n\nnext`, "…and it's all sent, as it stands", heard);
   ok(!P.errors.length, "no errors on the page", P.errors);
-}).catch((e) => ok(false, "stopped", String(e?.stack ?? e).slice(0, 600)));
+}).catch((e) => ok(false, md ? "the new editor: stopped" : "stopped", String(e?.stack ?? e).slice(0, 600)));
 
 // ---- a tab loaded again, the draft another's: its own words come below that one while its box has the keyboard already
 {

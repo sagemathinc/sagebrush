@@ -22,6 +22,26 @@ export interface ComposerHooks {
   smartPaste?: boolean;
 }
 
+/** The message box as the page uses it, whichever editor it is. */
+export interface MessageBox {
+  value: string;
+  /** what the person is writing in now, if they are */
+  readonly field: HTMLElement | null;
+  focus(): void;
+  /** writes in it, the caret at a place of the text (or that much selected) */
+  focusAt?(a: number, f?: number): void;
+  setPlaceholder(text: string): void;
+  /** the text with words added at its end, the caret left where it is; without it, setting `value` does */
+  add?(text: string): void;
+  /** Takes `gone` characters out of the text at `at`, or puts `words` there: what the person writes in stays, with its caret
+   *  or selection and what an input method is composing. */
+  putBeside(at: number, gone: number, words: string): void;
+  /** takes files where the caret is, each shown in the text; not there in a box that can't */
+  addFiles?(files: File[]): void;
+}
+/** What an editor that takes the box over is given. */
+export type BoxParts = { value: string; /** the caret in it, or what is selected (from a to f), if the person is writing there */ caret: { a: number; f: number } | null; /** an empty paragraph to write in that is no part of the text: where, and whether the caret is there */ room: { at: number; on: boolean } | null; placeholder: string; typed(v: string): void; key(e: KeyboardEvent): boolean };
+
 // (whether the thread shown has a turn running, as last rendered: then the primary action steers it where its agent
 //  takes steers, and queues otherwise; it never interrupts)
 let running = false;
@@ -36,35 +56,78 @@ let asked: { turn: string; close(): void } | null = null;
 /** The editor in #editor (Shift+Enter sends, or while a turn runs steers it (queues where the agent can't be steered);
  *  Alt+Enter queues; Ctrl/Cmd+Enter adds a note) and the buttons' wiring. Only Send now and Stop interrupt the agent.
  *  With `smartPaste`, a block of text pasted into it offers Markdown, a code block or its language guessed. */
-export function mountComposer(h: ComposerHooks): BlockEditor {
+export function mountComposer(h: ComposerHooks): MessageBox & { swap(make: (p: BoxParts) => MessageBox): void } {
   let paste: SmartPaste | null = null;
   const primary = () => h.submit(running ? (steer ? "steer" : nowFirst ? "sent" : "queued") : "sent");
+  // (the text as the page set it: the plain box reads it back without its blank lines at the ends. `ends`: those, still
+  //  the draft's when the person types in the plain box, which another editor then takes over)
+  let as: string | null = null, ends = ["", ""], wrote = false;
+  const typed = (v: string) => { wrote = true; if (!v.trim()) ends = ["", ""]; as = now === editor ? ends[0] + v + ends[1] : null; keysShown(v); paste?.changed(); h.changed?.(v, false); };
+  let placeholder = "Message Claude…";
+  const key = (e: KeyboardEvent): boolean => {
+    if (e.key !== "Enter") return false;
+    if (e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) return (e.preventDefault(), primary(), true);
+    if (e.altKey) return (e.preventDefault(), h.submit("queued"), true);
+    if (e.ctrlKey || e.metaKey) return (e.preventDefault(), h.submit("note"), true);
+    return false;
+  };
   const editor = new BlockEditor("", {
     render: h.render,
     ...(h.highlight ? { highlight: h.highlight } : {}),
     typeset: h.typeset,
-    placeholder: "Message Claude…",
+    placeholder,
     keepEmpty: true,
-    onChange: (v) => { keysShown(v); paste?.changed(); h.changed?.(v, false); },
-    onKey(e) {
-      if (e.key !== "Enter") return false;
-      if (e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) return (e.preventDefault(), primary(), true);
-      if (e.altKey) return (e.preventDefault(), h.submit("queued"), true);
-      if (e.ctrlKey || e.metaKey) return (e.preventDefault(), h.submit("note"), true);
-      return false;
-    },
+    onChange: typed,
+    onKey: key,
   });
   $("#editor").append(editor.el);
   // (a block pasted: [Markdown] [Code block] [its language], over the composer; Ctrl/Cmd+Shift+V pastes plain, as ever)
   if (h.smartPaste) paste = mountSmartPaste(editor, $("#editor").closest<HTMLElement>(".composer") ?? $("#editor"));
   // (the keys row under the prompt shows once there's something to send, #1806: also when the page sets the text, a
   //  draft brought back or the box cleared after a send)
-  const proto = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(editor), "value")!;
-  Object.defineProperty(editor, "value", { get: () => proto.get!.call(editor), set: (v: string) => { paste?.dismiss(); proto.set!.call(editor, v); keysShown(v); h.changed?.(v, true); }, configurable: true });
-  // (…and words it puts there beside what the person is writing)
-  const beside = editor.putBeside;
-  editor.putBeside = (at, gone, words) => { paste?.dismiss(); beside.call(editor, at, gone, words); keysShown(editor.value); h.changed?.(editor.value, true); };
-  keysShown(editor.value);
+  let now: MessageBox = editor;
+  const box = {
+    get value() { return now.value; },
+    set value(v: string) {
+      paste?.dismiss(); now.value = as = v; keysShown(v);
+      const plain = now === editor ? editor.value : v, at = plain.trim() === v.trim() && plain ? v.indexOf(plain) : -1;
+      wrote = false;
+      ends = at < 0 ? ["", ""] : [v.slice(0, at), v.slice(at + plain.length)];
+      h.changed?.(v, true);
+    },
+    get field() { return now.field; },
+    add(v: string) { if (now.add) { now.add(v); keysShown(v); h.changed?.(now.value, true); } else box.value = v; },
+    putBeside(at: number, gone: number, words: string) {
+      paste?.dismiss();
+      now.putBeside(at, gone, words);
+      const v = now.value;
+      if (now === editor) { if (!v.trim()) ends = ["", ""]; as = ends[0] + v + ends[1]; wrote = false; }
+      keysShown(v);
+      h.changed?.(v, true);
+    },
+    get addFiles() { const b = now; return b.addFiles && ((files: File[]) => b.addFiles!(files)); },
+    focus: () => now.focus(),
+    focusAt(a: number, f = a) {
+      if (now !== editor) { if (now.focusAt) now.focusAt(a, f); else now.focus(); return; }
+      editor.focusAt(a);
+      const ta = editor.field;
+      if (ta && f > a) ta.setSelectionRange(ta.selectionStart, Math.min(ta.value.length, ta.selectionStart + f - a));
+    },
+    setPlaceholder(t: string) { placeholder = t; now.setPlaceholder(t); },
+    // (another editor in the box's place, with its text, caret and focus. This one goes only once the other is there)
+    swap(make: (p: BoxParts) => MessageBox) {
+      const ta = editor.field, was = editor.value, at = as?.trim() === was.trim() ? as.indexOf(was) : -1, value = at < 0 ? was : as!, writing = !!ta && document.activeElement === ta;
+      const [a, f] = writing ? [ta.selectionStart, ta.selectionEnd].map((x) => Math.max(0, at) + editor.fieldOffset + x) : [0, 0];
+      const room = editor.room && { at: editor.room.at + Math.max(0, at), on: writing && editor.room.on };
+      now = make({ value, caret: !writing ? null : ta.selectionDirection === "backward" ? { a: f, f: a } : { a, f }, room, placeholder, typed, key });
+      paste?.dismiss();
+      paste = null;
+      editor.el.remove();
+      // (what was typed meanwhile was kept without them)
+      if (wrote && value !== was) h.changed?.(value, false);
+    },
+  };
+  keysShown(box.value);
   $("#send").onclick = primary;
   // (beside Steer, the second button queues; beside Queue, it is Send now, which interrupts)
   // (the send mode's menu: Send now or Queue, Note, and the keys; it closes on a choice, Escape or a click outside)
@@ -96,7 +159,7 @@ export function mountComposer(h: ComposerHooks): BlockEditor {
   //  turn for good. A mouse click and Escape stop at once)
   turnNow = h.turn;
   $("#stop").onclick = () => (coarse() ? confirmStop(h.stop) : h.stop());
-  return editor;
+  return box;
 }
 
 /** How long after the question opens its Stop takes no press (ms): a double tap on Stop is still one stray tap. */
