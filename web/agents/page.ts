@@ -81,7 +81,7 @@ import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, toFiles 
 import { bootCloudFromAddress, locationsUnsaved } from "./page/location-file";
 import { loadAfresh, loading, onCalledOff, say, setHold } from "./page/afresh";
 import { over, setOver, started } from "./page/left";
-import { fileMode, leaveFiles, mountHome, startPlace } from "./page/home";
+import { fileMode, leaveFiles, mountHome, placeMoves, startPlace } from "./page/home";
 import { mountSideAccount } from "./page/account";
 import { mountBoardPlace } from "./page/board";
 import "./page/activity";
@@ -324,9 +324,9 @@ const delegateUi = mountDelegate({
   turnNode: (thread, turn) => viewTurnNode(thread, { ...turn, agent: turn.agent ?? agentName() }, { answer: () => {}, openArtifact: () => {}, md }),
   shown: (on) => {
     document.body.classList.toggle("task-shown", on);
-    if (!on) renderAll();
+    if (on) placeMoves(); else renderAll();
     // (the next UI: a task's view is in the chat's place: Home is left for it, or, if the person stays there, it closes)
-    else if (fileMode) void leaveFiles().then((ok) => { if (ok) renderAll(); else delegateUi.close(); });
+    if (on && fileMode) void leaveFiles().then((ok) => { if (ok) renderAll(); else delegateUi.close(); });
   },
   site: new URL("../", import.meta.url),
   // (a proposal's .tex rendered under its diff, where this page has the LaTeX editor, as an artifact's .tex is)

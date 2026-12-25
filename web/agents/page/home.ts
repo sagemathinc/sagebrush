@@ -171,7 +171,20 @@ export async function openInHome(a: Artifact) {
  *  another entry (true: it was the board's); `moved`: the place under it was drawn. */
 export const boardPlace: { on: boolean; pop: (q: URLSearchParams) => boolean; moved: () => void } = { on: startQ.has("board") && uiNext(), pop: () => false, moved: () => {} };
 const placeKey = () => (fileMode ? "home" : `chat:${state.current}`);
+let placeWas = "", moves = 0, brought: string[] = [];
+/** How often another place was gone to (a chat, Home, the board, a task's view), so that what comes late doesn't take
+ *  the person from where they went. A chat the page itself brings isn't counted (nor the one left for it, drawn on the way). */
+export function placeMoves() {
+  const task = delegateUi?.showing() ?? null, key = boardPlace.on ? "board" : task !== null ? `task:${task}` : placeKey();
+  if (key !== placeWas) { placeWas = key; if (!brought.includes(key)) moves++; }
+  return moves;
+}
+export async function bringChat(id: string, show: (id: string) => Promise<void>) {
+  brought = [`chat:${id}`, `chat:${state.current}`];
+  try { await show(id); placeMoves(); } finally { brought = []; }
+}
 export function syncPlaceUrl() {
+  placeMoves();
   // (a document that is over loads afresh where the address says: it no longer moves it)
   if (!placeReady || over) return;
   if (boardPlace.on) boardPlace.moved();
