@@ -60,24 +60,32 @@ export function hostSearch(cache: Pick<ReturnType<typeof chatCache>, "list" | "g
   async function readAll(hosts: () => HostToSearch[]) {
     const mine = turn, rows = (await cache.list()).sort((a, b) => b.at - a.at), now = new Set(rows.map((r) => key(r.host, r.chat)));
     for (const k of [...kept.keys()]) if (!now.has(k)) kept.delete(k);
-    let size = 0;
-    for (const r of rows) {
+    // (no more than KEEP_MAX at any time: those seen longest ago make room, and one that doesn't fit ends it, unless it
+    //  alone is too much)
+    let size = 0, all = held(), full = false;
+    const leave = (k: string) => { all -= kept.get(k)?.size ?? 0; kept.delete(k); };
+    for (const [i, r] of rows.entries()) {
       const k = key(r.host, r.chat), had = kept.get(k);
-      if (had?.at === r.at) { size += had.size; continue; }
-      if (size > KEEP_MAX) { kept.delete(k); continue; }
+      if (full) { leave(k); continue; }
       // (one open here is searched as it is)
-      if (hosts().find((h) => h.id === r.host)?.open(r.chat)) continue;
+      const open = !!hosts().find((h) => h.id === r.host)?.open(r.chat);
+      if (had && (open || had.at === r.at)) { size += had.size; continue; }
+      if (open) continue;
       const c = await cache.get(r.host, r.chat);
       // (let go meanwhile, or the hosts were forgotten)
       if (turn !== mine) return;
+      leave(k);
       if (!c) continue;
       const fields = [...fieldsOf(c.thread)].map(short), n = fields.reduce((s, f) => s + f.text.length, 0);
+      if (size + n > KEEP_MAX) { full = n <= KEEP_MAX; continue; }
+      for (let j = rows.length - 1; j > i && all + n > KEEP_MAX; j--) leave(key(rows[j].host, rows[j].chat));
       kept.set(k, { at: r.at, fields, size: n });
-      size += n;
+      size += n; all += n;
       await new Promise((f) => setTimeout(f));
     }
     read = true;
   }
+  const held = () => [...kept.values()].reduce((s, t) => s + t.size, 0);
   const drop = () => { turn++; kept.clear(); reading = null; read = false; };
 
   return {
@@ -124,6 +132,6 @@ export function hostSearch(cache: Pick<ReturnType<typeof chatCache>, "list" | "g
     /** The hosts were forgotten, or one was: nothing of theirs stays. */
     drop,
     /** (tests) the characters kept */
-    size: () => [...kept.values()].reduce((s, t) => s + t.size, 0),
+    size: held,
   };
 }

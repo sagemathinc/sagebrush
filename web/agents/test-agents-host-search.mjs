@@ -13,6 +13,7 @@ import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
 import { VerbTable } from "../../host/src/verbs.ts";
 import { chatId, synthChat } from "../../host/test/synth-chats.mjs";
+import { hostSearch, KEEP_MAX } from "./page/host-search.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -22,6 +23,24 @@ const ok = (id, cond, msg, detail) => {
   if (!cond) fails++;
   console.log(`${cond ? "ok  " : "FAIL"} ${id}: ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 700) : ""}`);
 };
+
+// ---- what's read of the kept chats: at most KEEP_MAX characters, those seen last first, however often the box is opened
+{
+  const rows = [], big = 6_000_000, add = (i, size = big) => rows.push({ host: "h", chat: `c${i}`, at: i, size });
+  let most = 0, asked = 0;
+  const S = hostSearch({ list: async () => [...rows], get: async (_h, chat) => { asked++; most = Math.max(most, S.size()); const r = rows.find((x) => x.chat === chat); return { thread: { entries: [{ kind: "user", id: "u", text: `word${r.at} `.padEnd(r.size, "x") }], artifacts: [] } }; } });
+  const host = { id: "h", name: "h", get chats() { return rows.map((r) => ({ id: r.chat, title: r.chat, updated: r.at })); }, open: () => undefined, away: () => false };
+  const open = async () => { asked = 0; const [p] = S.places(() => [host]); await p.ready(); most = Math.max(most, S.size()); const has = rows.filter((r) => p.here(`word${r.at} `, {}).hits.length).map((r) => r.at); S.closed(); return has.join(); };
+  for (let i = 1; i <= 10; i++) add(i);
+  const got = [await open()];
+  for (const from of [11, 16]) { for (let i = from; i < from + 5; i++) add(i); got.push(await open(), S.size()); }
+  ok("HS-room", most <= KEEP_MAX && got.join("|") === `1,2,3,4,5,6,7,8,9,10|6,7,8,9,10,11,12,13,14,15|${KEEP_MAX}|11,12,13,14,15,16,17,18,19,20|${KEEP_MAX}`, "the kept chats read for a search never go over their room; those seen last stay", { most, got });
+  const again = await open(), n = asked;
+  add(21, KEEP_MAX + 1); add(22, 10);
+  const one = await open();
+  ok("HS-room-one", again === "11,12,13,14,15,16,17,18,19,20" && n <= 1 && one === "12,13,14,15,16,17,18,19,20,22" && S.size() <= KEEP_MAX, "…opened again with nothing new, they aren't read again; one that is too much alone leaves the others there", { again, n, one, size: S.size() });
+  S.places(() => []); S.drop();
+}
 
 let server;
 const port = await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
