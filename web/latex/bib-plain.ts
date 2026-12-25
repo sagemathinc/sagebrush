@@ -663,13 +663,13 @@ function prefix(s: string, n: number): string {
 // three letters of a manual's or proceedings' organization, or of the citation key. As plainnat writes them.
 function labelParts(type: string, f: Field, key: string, style: LabelStyle): { short: string; long: string; year: string } {
   const author = names(f("author")), editor = names(f("editor"));
-  const y = style.year4 ? sortText(f("year"), true).slice(-4).trim() : f("year"), none = style.noYear ?? "";
+  const y = style.year4 ? new TextDecoder().decode(Uint8Array.from(sortText(f("year"), true).slice(-4), (c) => c.charCodeAt(0))).trim() : f("year"), none = f("year") && !style.acm ? "" : style.noYear ?? "", dated = y || none;
   const people = type === "proceedings" ? editor : author.length || !edited(type, style) ? author : editor;
   if (!people.length) {
     const orged = style.org !== "key" && (type === "manual" || type === "proceedings" || (style.misc && type === "misc"));
-    if (f("key") && !(orged && style.org === "full" && f("organization"))) return { short: f("key"), long: "", year: (style.keyYear ? y : "") || none };
+    if (f("key") && !(orged && style.org === "full" && f("organization"))) return { short: f("key"), long: "", year: style.keyYear ? dated : style.noYear ?? "" };
     const org = orged ? f("organization") : "";
-    return { short: org && style.org === "full" ? org : prefix(org.replace(/^The /, "") || key, 3), long: "", year: y || none };
+    return { short: org && style.org === "full" ? org : prefix(org.replace(/^The /, "") || key, 3), long: "", year: dated };
   }
   const and = style.amp ? "\\&" : "and";
   const name = (s: string, full = false) => {
@@ -684,7 +684,7 @@ function labelParts(type: string, f: Field, key: string, style: LabelStyle): { s
   const long = style.noLong ? "" : most ? (style.rev ? full([...people.slice(0, 10), "others"], 11, true) : style.amp ? `${name(people[0])} et~al.,` : "") : n > 2 || style.initials ? full(people, n, others) : "";
   // (such a style leaves the year out when the entry's key is the label as it stands, "Young" or "Fox and Lee", too)
   const same = f("key") === short && !style.keyYear && style.fonts !== "all" && !(style.fonts && (others || n > 2));
-  return { short, long, year: same ? "" : y || none };
+  return { short, long, year: same ? style.noYear ?? "" : dated };
 }
 
 /**
@@ -710,7 +710,7 @@ export function plainBbl(chosen: Entry[], all: Map<string, Entry>, keyOf: (lower
     // A black-box BibTeX probe with 500-character keys leaves longer ties in reading order.
     const tie = !style || style.tie === "title" ? sortText(withoutArticle(f("title"))) : style.tie === "key" ? keyOf(lowerKey) : "";
     const sort = [sortAuthor(type, f, style), sortText(f("year")), tie].join("    ").slice(0, 500);
-    return { key: keyOf(lowerKey), type, f, cite, sort, at };
+    return { key: keyOf(lowerKey), type, f, cite, sort, tie, at };
   });
   if (style ? style.sort : !asCited) entries.sort((a, b) => a.sort < b.sort ? -1 : a.sort > b.sort ? 1 : 0);
   // With equal-width labels, the first one supplies the bibliography's label width.
@@ -721,13 +721,17 @@ export function plainBbl(chosen: Entry[], all: Map<string, Entry>, keyOf: (lower
   const labels = style ? entries.map(({ type, f, key }) => labelParts(type, f, key, style)) : [];
   const id = (l: { short: string; long: string; year: string }) => l.short + "\n" + l.year + (style?.org === "full" ? "\n" + l.long : "");
   const letters = new Map<number, number>(), runs = new Map<string, number[]>();
-  // (ACM's letters go by the last names alone, then as listed)
-  const last = style?.acm ? entries.map(({ type, f }) => sortAuthor(type, f, { ...style, first: "none" })) : [], order = labels.map((_, i) => i);
-  if (last.length) order.sort((i, j) => last[i] < last[j] ? -1 : last[i] > last[j] ? 1 : i - j);
-  if (style?.cited) order.sort((i, j) => entries[i].at - entries[j].at);
+  // (the letters of a sorted list go by the authors, ACM's by the last names alone, then the year as the label has it, cut
+  //  or "n.d.", where the list goes by the whole year, then the title or key; `cited`: in the order cited)
+  const by = style?.sort ? entries.map(({ type, f, tie }, i) => {
+    const year = style.acm && labels[i].year === style.noYear ? "n d" : sortText(labels[i].year || f("year")), who = sortAuthor(type, f, style);
+    return [...(style.acm ? [sortAuthor(type, f, { ...style, first: "none" }), year, who] : [who, year]), tie].join("    ");
+  }) : [], order = labels.map((_, i) => i);
+  if (style?.sort) order.sort((i, j) => (style.cited || by[i] === by[j] ? entries[i].at - entries[j].at : by[i] < by[j] ? -1 : 1));
   order.forEach((i) => {
-    const l = labels[i], year = style?.cited ? sortText(entries[i].f("year")) : sortText(l.year), group = sortText(l.short) + "\n" + year, run = runs.get(group);
-    if (!run || id(labels[run[0]]) !== id(l)) { runs.set(group, [i]); return; }
+    // (`cited`: the names as they print, in either case, and the year as written)
+    const l = labels[i], group = style?.cited ? sortText(l.short, true) + "\n" + entries[i].f("year") : sortText(l.short) + "\n" + sortText(l.year), run = runs.get(group);
+    if (!run || (!style?.cited && id(labels[run[0]]) !== id(l))) { runs.set(group, [i]); return; }
     if (run.length === 1) letters.set(run[0], 0);
     letters.set(i, run.push(i) - 1);
   });
