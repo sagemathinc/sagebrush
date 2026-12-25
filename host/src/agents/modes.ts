@@ -56,6 +56,26 @@ export const knowsMode = (agent: ChatAgent, mode: string) => { try { modeOf(agen
 /** The mode a conversation held back gets on another agent: one that asks (none: that agent has no modes). */
 export const carried = (to: ChatAgent) => MODES[to]?.careful;
 
+/** What an agent may do: its program, its mode there (none: everything), whether it's held back on a program without
+ *  modes, and the folder it works in. */
+export type May = { agent: ChatAgent; mode?: string; held?: true; folder: string };
+/** The modes of Claude Code known to allow nothing that the one named doesn't, or doesn't ask for first. */
+const WITHIN: Record<string, readonly string[]> = { default: ["plan", "dontAsk"], acceptEdits: ["plan", "dontAsk", "default"], auto: ["plan", "dontAsk", "default"] };
+const SANDBOXES = ["read-only", "workspace-write", "danger-full-access"];
+/** May `a` do something without asking that `b` can't? No only where it's known: `b` may do everything, or both are on
+ *  the same program, in the same folder, and `a`'s mode is within `b`'s. */
+export function mayDoMore(a: May, b: May): boolean {
+  if (!b.mode && !b.held) return false;
+  if (!a.mode || !b.mode || a.agent !== b.agent || a.folder !== b.folder) return true;
+  if (a.mode === b.mode) return false;
+  if (a.agent === "claude") return !(Object.hasOwn(WITHIN, b.mode) && WITHIN[b.mode].includes(a.mode));
+  if (a.agent !== "codex") return true;
+  const [as, ap] = a.mode.split("/"), [bs, bp] = b.mode.split("/"), ai = SANDBOXES.indexOf(as), bi = SANDBOXES.indexOf(bs);
+  if (ai < 0 || bi < 0 || ai > bi) return true;
+  // (the same approvals in a narrower sandbox; or approvals that ask no later than b's do)
+  return !(ap === bp || (bp === "on-request" && (ap === "untrusted" || (ap === "never" && as !== "danger-full-access"))));
+}
+
 /** Claude Code's flags for a mode. `quiet`: the host's own tools that are never asked about. Its own question tool goes
  *  (the host's ask_person is there for that): no one could answer it. */
 export function claudeModeArgs(mode: string | undefined, quiet: readonly string[]): string[] {

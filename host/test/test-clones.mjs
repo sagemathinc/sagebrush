@@ -1,10 +1,11 @@
-// Cloning an agent (clones/clones.ts, verbs/clone.ts, tools/clone-tools.ts): off by default, and off means refused; on,
+// Cloning an agent (clones/clones.ts, verbs/clone.ts, tools/clone-tools.ts): on unless a host is started with it off, and off means refused;
 // the person clones a conversation of theirs, and an agent can only ask. What the person approves is exactly what they
 // saw: any change since voids it, they can only narrow it, and it's decided once, a restart in the middle included.
 //   bun host/test/test-clones.mjs
 // ci: checks.1 order=77 runner=bun
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { mayDoMore, MODES } from "../src/agents/modes.ts";
 import { CLONE_LIMITS, openClones } from "../src/clones/clones.ts";
 import { startHost } from "../src/main.ts";
 import { ownEntries } from "../src/release/own.ts";
@@ -30,8 +31,8 @@ const open = async (dir, more = {}) => {
 };
 const SPEC = { kind: "script", title: "disk", purpose: "watch the disk", language: "sh", script: "echo hi", schedule: { kind: "interval", minutes: 60 } };
 
-// ---- off, as every host is unless it's started with it on
-for (const [name, more] of [["by default", {}], ["with clone: false", { clone: false }], ["with a value that isn't true", { clone: "yes" }]]) {
+// ---- off
+for (const [name, more] of [["with clone: false", { clone: false }]]) {
   const { H, client } = await open(`off-${name.length}`, more);
   const c = (await client.call("chat.create", { agent: "claude", title: "a" })).result.conversation.id;
   const before = (await client.call("chat.list", {})).result.chats.length;
@@ -46,7 +47,8 @@ for (const [name, more] of [["by default", {}], ["with clone: false", { clone: f
 }
 
 // ---- on
-let { H, client } = await open("state", { clone: true });
+let { H, client } = await open("state");
+ok(H.clones !== null && H.tools.names().includes("clone_agent"), "on, unless it's said otherwise");
 const call = async (m, p = {}) => { const r = await client.call(m, p); return r.error ? { error: r.error.message, code: r.error.code } : r.result; };
 const mk = async (title, agent = "claude") => (await call("chat.create", { agent, title })).conversation.id;
 const tool = async (chat, args) => H.tools.call(chat, "clone_agent", args);
@@ -182,6 +184,51 @@ H.sensors.propose(b, SPEC);
 }
 
 // anything different since it was shown: void (on another host: an hour's agents may ask ten times)
+H.stop();
+({ H, client } = await open("state-may"));
+{
+  // (what the clone may do, beside what the agent that asks may)
+  const at = (d) => { mkdirSync(join(home, "work", d), { recursive: true }); return realpathSync(join(home, "work", d)); }, folder = at("one"), other = at("two");
+  const free = await mk("Free"), low = await mk("Low");
+  await call("messages.set", { conversation: free, handle: "free", tags: ["proj"] }); await call("messages.set", { conversation: low, handle: "low", tags: ["proj"] });
+  await call("chat.set", { conversation: low, mode: "plan", folder });
+  const r = await ask(low, { reason: "more hands", source: "free" }), q = await get(r.id), before = await count();
+  ok(q.facts.freer === true && q.facts.requester.mode === "plan" && q.facts.requester.agent === "claude" && q.facts.requester.folder === folder && !("mode" in q.facts.source), "an agent that asks before acting asks for a clone of one that doesn't: the request says so, with both", q.facts);
+  const no = [await call("clone.approve", { id: r.id, sha: q.sha }), await call("clone.approve", { id: r.id, sha: q.sha, freer: false }), await call("clone.approve", { id: r.id, sha: q.sha, freer: "yes" })];
+  ok(no.slice(0, 2).every((x) => /the approval has to say so/.test(x.error)) && /true or false/.test(no[2].error) && (await count()) === before && (await get(r.id)).state === "waiting", "…an approval that doesn't say so makes nothing, and it still waits", no);
+  const y = await call("clone.approve", { id: r.id, sha: q.sha, freer: true });
+  ok(y.handle === "free-2" && !(await call("chat.list")).chats.find((c) => c.id === y.conversation).mode, "…one that does: made as the source is", y);
+  // (its own mode is a fact: a change voids the request)
+  const r2 = await ask(low, { reason: "again", source: "free" }), q2 = await get(r2.id);
+  await call("chat.set", { conversation: low, mode: "default" });
+  ok(/decided already/.test((await call("clone.approve", { id: r2.id, sha: q2.sha, freer: true })).error) && (await get(r2.id)).state === "void", "the mode of the agent that asks changed: void");
+  await call("chat.set", { conversation: free, mode: "plan", folder });
+  const less = await get((await ask(low, { reason: "less", source: "free" })).id), own = await get((await ask(low, { reason: "me" })).id);
+  await call("chat.set", { conversation: free, folder: other });
+  const away = await get((await ask(low, { reason: "elsewhere", source: "free" })).id);
+  ok(!less.facts.freer && !own.facts.freer && away.facts.freer, "one that may do less in the same folder, or its own clone: no more than it may; the same in another folder: more", [less, own, away].map((x) => x.facts.freer));
+  ok((await call("clone.approve", { id: own.id, sha: own.sha })).handle === "low-2", "…and that one needs no such word");
+
+  // (held back on an agent without modes: said, and kept)
+  const m = (await call("models.add", { provider: "endpoint", model: "small", base: "http://127.0.0.1:9/v1", key: "not-a-real-key" })), id = m.model?.id ?? m.id;
+  await call("chat.set", { conversation: free, agent: "open", model: id });
+  const top = await mk("Top"); await call("messages.set", { conversation: top, handle: "top", tags: ["proj"] });
+  const h = await get((await ask(top, { reason: "the open one", source: "free" })).id);
+  ok(h.facts.source.held === true && h.facts.freer === false, "one held back on an open model: the request says that too; for an agent that may do everything it's no more", h.facts);
+
+  const M = (agent, mode, f = "/w") => ({ agent, ...(mode ? { mode } : {}), folder: f }), odd = [];
+  const is = (a, b, want) => { if (mayDoMore(a, b) !== want) odd.push([a, b, want]); };
+  for (const agent of ["claude", "codex"]) {
+    const all = MODES[agent].parts.reduce((l, p) => l.flatMap((x) => p.choices.map((c) => [...x, c.id])), [[]]).map((x) => x.join("/")).slice(1);
+    for (const x of all) { is(M(agent, x), M(agent), false); is(M(agent), M(agent, x), true); is(M(agent, x), M(agent, x), false); is(M(agent, x, "/v"), M(agent, x), true); is(M(agent === "claude" ? "codex" : "claude", "plan"), M(agent, x), true); is(M(agent, "newer"), M(agent, x), true); is(M("open"), M(agent, x), true); }
+    // (never both ways, but for the same)
+    for (const x of all) for (const y of all) if (x !== y && !mayDoMore(M(agent, x), M(agent, y)) && !mayDoMore(M(agent, y), M(agent, x))) odd.push([x, y, "both within"]);
+  }
+  for (const [a, b, want] of [["plan", "default", false], ["dontAsk", "default", false], ["default", "plan", true], ["acceptEdits", "default", true], ["default", "acceptEdits", false], ["auto", "acceptEdits", true], ["acceptEdits", "auto", true]]) is(M("claude", a), M("claude", b), want);
+  for (const [a, b, want] of [["read-only/never", "workspace-write/on-request", false], ["read-only/never", "workspace-write/never", false], ["workspace-write/never", "read-only/on-request", true], ["workspace-write/never", "workspace-write/untrusted", true], ["read-only/on-request", "read-only/never", true], ["workspace-write/untrusted", "workspace-write/on-request", false], ["danger-full-access/on-request", "workspace-write/on-request", true], ["workspace-write/on-request", "danger-full-access/on-request", false]]) is(M("codex", a), M("codex", b), want);
+  is({ agent: "open", folder: "/w" }, { agent: "open", held: true, folder: "/w" }, true);
+  ok(!odd.length, "may do more: every pair of modes, and no only where it's known", odd.slice(0, 5));
+}
 H.stop();
 ({ H, client } = await open("state-void", { clone: true }));
 {
