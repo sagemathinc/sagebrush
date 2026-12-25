@@ -1,6 +1,7 @@
 // The Agents page (web/agents/page.ts): the chat list.
 import { putMarker, type Thread, type UserEntry } from "../../workspace/agent-chat/events";
 import { $, toast } from "./dom";
+import { blankAsks, blankHosts, blankRows } from "./first-paint";
 import { hooks } from "./hooks";
 import { lastOpen, mayLeaveThread, renderArtifacts } from "./pane";
 import { fileMode, showChat } from "./home";
@@ -141,7 +142,7 @@ export function renderSidebar() {
   // (a chat being renamed: the list isn't redrawn under the person's typing; the rename's own end redraws it)
   if (list.querySelector("input.trename")) return;
   if (sidebarPressed) { sidebarPending = true; return; }
-  const key = JSON.stringify([state.current, fileMode, state.threads.map((t) => [t.id, t.title, !!t.pinned, isRunning(t)]), hostAgents?.hosts() ?? null, folded(), sideOrder()]);
+  const key = JSON.stringify([state.current, fileMode, state.threads.map((t) => [t.id, t.title, !!t.pinned, isRunning(t)]), hostAgents?.hosts() ?? null, folded(), sideOrder(), blankHosts()]);
   if (key === sidebarKey) return;
   sidebarKey = key;
   // (the row or heading button the keyboard was on: found again by what it's of, once the list is drawn anew)
@@ -156,18 +157,23 @@ export function renderSidebar() {
   // (the next UI, with paired hosts: a section for each, then this browser's own chats; each folds to its heading, and a
   //  heading is dragged where the person wants it)
   const hosts = hostAgents?.hosts() ?? [];
+  // (whose they are isn't known yet, as the page starts: bars in their place, as many as they had; page/first-paint.ts)
+  const blank = hosts.length ? [] : blankHosts();
   inbox();
-  if (!hosts.length) mine();
+  if (blank.length) list.append(...blankAsks());
+  if (!hosts.length && !blank.length) mine();
   else {
     const none = () => list.append(Object.assign(document.createElement("div"), { className: "tnone", textContent: "No chats yet" }));
     const shut = folded(), sections = [
-      ...hosts.map((h) => ({ key: `host:${h.id}`, name: `On ${h.name}`, title: `${h.name}: ${h.words}. Click for this host's page; drag to move it.`, dot: h.state as string, update: h.update, count: h.chats.length, name2: h.name, open: () => hostAgents!.panel(h.id), add: () => hostAgents!.create(h.id),
+      ...blank.map((h) => ({ key: h.key, blank: h.n, name: "", title: "", dot: "", update: undefined as string | undefined, count: h.n, name2: "", open() {}, add: (): unknown => null, body() {} })),
+      ...hosts.map((h) => ({ key: `host:${h.id}`, blank: -1, name: `On ${h.name}`, title: `${h.name}: ${h.words}. Click for this host's page; drag to move it.`, dot: h.state as string, update: h.update, count: h.chats.length, name2: h.name, open: () => hostAgents!.panel(h.id), add: () => hostAgents!.create(h.id),
         body: () => { h.chats.forEach((c) => row({ id: c.id, title: c.title, pinned: c.pinned, entries: [], artifacts: [], applied_seq: 0 } as Thread, c)); if (!h.chats.length) none(); } })),
-      { key: "browser", name: "In this browser", title: "Chats with an agent in this browser. Drag to move.", dot: "", update: undefined, count: all.length, name2: "this browser", open: () => fold("browser"), add: () => newHere(), body: () => { mine(); if (!all.length) none(); } },
+      { key: "browser", blank: -1, name: "In this browser", title: "Chats with an agent in this browser. Drag to move.", dot: "", update: undefined, count: all.length, name2: "this browser", open: () => fold("browser"), add: () => newHere(), body: () => { mine(); if (!all.length) none(); } },
     ];
     const order = sideOrder(), at = (k: string) => { const i = order.indexOf(k); return i < 0 ? 1e9 : i; };
     sections.sort((a, b) => at(a.key) - at(b.key));
     for (const s of sections) {
+      if (s.blank >= 0) { list.append(...blankRows(s.blank, !!shut[s.key])); continue; }
       const closed = !!shut[s.key], head = Object.assign(document.createElement("div"), { className: "tgroup thost", draggable: true });
       head.dataset.key = s.key;
       const caret = Object.assign(document.createElement("button"), { type: "button", className: "tcaret", textContent: closed ? "▸" : "▾", title: closed ? "Show its chats" : "Hide its chats" });

@@ -49,6 +49,8 @@ export const DRAFTS_KEY = "sagebrush-agents-drafts-v1", HOME_TABS_KEY = "sb-home
 /** The Files tree's own (files-tree.ts): the listings last seen, the folders open, the places seen, the large folders,
  *  and the addresses of the files opened last. */
 export const FILES_KEEP_KEY = "sb-files-v1", FILES_OPEN_KEY = "sb-files-open-v1", FILES_SEEN_KEY = "sb-files-seen-v1", FILES_BIG_KEY = "sb-files-big-v1", FILES_RECENT_KEY = "sb-files-recent-v1";
+/** The Agents page as it was last shown, for its first paint (agents/first-paint.js, page/first-paint.ts): goes whole. */
+export const FIRST_PAINT_KEY = "sb-first-paint-v1";
 /** A new chat for a host, not made there yet: its id. */
 export const newHostChat = () => `host-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 export const isNewHostChat = (id: string) => id.startsWith("host-");
@@ -60,6 +62,7 @@ export const isHostChat = (id: string) => /^[a-z2-7]{16}$/.test(id);
  *  their ids, whose drafts go. */
 export function forgetKept(host?: string, tab = false, chat: (id: string) => boolean = () => false): void {
   const local = () => localStorage;
+  try { localStorage.removeItem(FIRST_PAINT_KEY); } catch {}
   const edit = (k: string, f: (v: any) => any, s: () => Storage = local) => {
     if (tab && s === local) return;
     try {
@@ -231,9 +234,10 @@ function forgetNow(id?: string) {
   try { sessionStorage.removeItem(HOST_DRAFT); sessionStorage.removeItem(BOARD_DRAFTS); } catch {}
   if (!other) {
     try { localStorage.removeItem(OWNER_KEY); } catch {}
-    // (this browser's own chats' words in it stay, as their drafts do)
+    // (this browser's own chats' words in it stay, as their drafts do; those for a chat that wasn't made yet, a host's
+    //  maybe, go)
     let own: unknown[] = [];
-    try { const v = JSON.parse(localStorage.getItem(HOST_EARLY) ?? "[]"); if (Array.isArray(v)) own = v.filter((x) => typeof x?.chat === "string" && !isNewHostChat(x.chat) && !isHostChat(x.chat)); } catch {}
+    try { const v = JSON.parse(localStorage.getItem(HOST_EARLY) ?? "[]"); if (Array.isArray(v)) own = v.filter((x) => typeof x?.chat === "string" && !!x.chat && !isNewHostChat(x.chat) && !isHostChat(x.chat)); } catch {}
     try { if (own.length) localStorage.setItem(HOST_EARLY, JSON.stringify(own)); else localStorage.removeItem(HOST_EARLY); } catch {}
   }
   dropLinks(false, other ? "other" : "signed out");
