@@ -9,6 +9,7 @@
 // back; paired again on another port, an open tab follows the new link; a Trash item is restored from the tree. In
 // the classic UI, no host node (checked with the host still paired); the next UI shows it with or without the preview.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-files.mjs
+import "../own-home.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import { chmodSync, readdirSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
