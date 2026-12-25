@@ -1,0 +1,67 @@
+QQ[s][t] QQbar[t] (True, True, False, False, True, True, False, True, True)
+QQ[s][t] QQbar[t] in (t, True, True)
+QQ[s][t] QQbar[t] vectors (True, True, False, False, False, False, False)
+QQ[s][t] AA[t] (True, True, False, False, True, True, False, True, True)
+QQ[s][t] AA[t] in (t, True, True)
+QQ[x][t] QQbar[t] (True, True, False, False, True, True, False, True, True)
+QQ[x][t] QQbar[t] in (t, True, True)
+QQ[x][t] QQbar[t] vectors (True, True, False, False, False, False, False)
+QQ[x][t] AA[t] (True, True, False, False, True, True, False, True, True)
+QQ[x][t] AA[t] in (t, True, True)
+ZZ[s][t] QQbar[t] (True, True, False, False, True, True, False, True, True)
+ZZ[s][t] QQbar[t] in (t, True, False)
+ZZ[s][t] QQbar[t] vectors (True, True, False, False, False, False, False)
+ZZ[s][t] AA[t] (True, True, False, False, True, True, False, True, True)
+ZZ[s][t] AA[t] in (t, True, False)
+QQ[s,u][t] QQbar[t] (True, True, False, False, True, True, False, True, True)
+QQ[s,u][t] QQbar[t] in (t, True, True)
+QQ[s,u][t] QQbar[t] vectors (True, True, False, False, False, False, False)
+QQ[s,u][t] AA[t] (True, True, False, False, True, True, False, True, True)
+QQ[s,u][t] AA[t] in (t, True, True)
+QQbar[s] (True, True)
+QQbar[s] into QQ[s][t] 1
+QQbar[s] into AA[s][t] t
+QQbar[s] into QQbar[s][t] s
+QQbar[s] = QQbar[s][t] (True, False)
+AA[s] (True, True)
+AA[s] into QQ[s][t] 1
+AA[s] into AA[s][t] s
+AA[s] into QQbar[s][t] s
+AA[s] = QQbar[s][t] (True, False)
+K[s] (True, True)
+K[s] into QQ[s][t] 1
+K[s] into AA[s][t] s
+K[s] into QQbar[s][t] s
+K[s] = QQbar[s][t] (True, False)
+Q(i)[s] (True, True)
+Q(i)[s] into QQ[s][t] 1
+Q(i)[s] into AA[s][t] t
+Q(i)[s] into QQbar[s][t] s
+Q(i)[s] = QQbar[s][t] (True, False)
+RR[s] (True, True)
+RR[s] into QQ[s][t] 1
+RR[s] into AA[s][t] TypeError
+RR[s] into QQbar[s][t] TypeError
+RR[s] = QQbar[s][t] (True, False)
+QQ[s] (True, True)
+QQ[s] into QQ[s][t] 1
+QQ[s] into AA[s][t] s
+QQ[s] into QQbar[s][t] s
+QQ[s] = QQbar[s][t] (True, False)
+QQ[u] (t, 2*t + 1, False, False)
+ZZ[u] (t, 2*t + 1, False, False)
+QQbar[u] (t, 2*t + 1, False, False)
+RR[u] (t, 2*t + 1, False, False)
+members (False, True, True, True, False, True)
+no members (False, False, False, False, False, False)
+over SR (True, True, False, True)
+GF(49)[t] (t, 3, 1)
+GF(7)[t] into AA TypeError
+GF(7)[t] zero into AA 0
+GF(7)[t] into QQbar TypeError
+GF(7)[t] zero into QQbar 0
+Rational Field [('us', True, True, True, False), ('tu', True, True, True, False), ('st', True, True, True, True), ('su', False, False, False, False), ('ut', False, False, False, False), ('ts', False, False, False, False), ('uv', False, False, False, False)]
+Integer Ring [('us', True, True, True, False), ('tu', True, True, True, False), ('st', True, True, True, True), ('su', False, False, False, False), ('ut', False, False, False, False), ('ts', False, False, False, False), ('uv', False, False, False, False)]
+Algebraic Field [('us', True, True, True, False), ('tu', True, True, True, False), ('st', True, True, True, True), ('su', False, False, False, False), ('ut', False, False, False, False), ('ts', False, False, False, False), ('uv', False, False, False, False)]
+Algebraic Real Field [('us', True, True, True, False), ('tu', True, True, True, False), ('st', True, True, True, True), ('su', False, False, False, False), ('ut', False, False, False, False), ('ts', False, False, False, False), ('uv', False, False, False, False)]
+False False False True
