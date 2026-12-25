@@ -61,40 +61,188 @@ def _IntegerMod_nth_root(self, n, extend=False, all=False, algorithm=None, cunni
         if _m.gcd(self._v, modulus) != 1:
             if all:
                 return []
-            raise ValueError("")
+            # (Sage 10.10's error is that of the least prime without a root)
+            for p, e in _factor_int(modulus):
+                if self._v % p == 0:
+                    raise ValueError("")
+                if not _nth_root_mod(self._v % p ** e, p ** e, -k, False, None, _ff_work("nth_root", self)):
+                    raise ValueError("no nth root")
         return (~self).nth_root(-k, all=all, algorithm=algorithm, cunningham=cunningham)
     if k == 2:
         rs = _sqrt_mod_all(self._v, modulus, first=not all, algorithm=algorithm)
     else:
-        S = _ffsub()
-        S.charge([S.WORK], modulus * k.bit_length(), _ff_work("nth_root", self))
-        if self._v and algorithm not in (None, "Johnston"):
-            # Only nontrivial roots of the unit modulo p use an algorithm.
-            for p, e in _factor_int(modulus):
-                unit = self._v % (p ** e)
-                if not unit:
-                    continue
-                v = 0
-                while unit % p == 0:
-                    unit //= p
-                    v += 1
-                if v % k == 0:
-                    residue = unit % p
-                    d = _m.gcd(k, p - 1)
-                    if residue != 1 and d > 1 and pow(residue, (p - 1) // d, p) == 1:
-                        raise ValueError("unknown algorithm")
-        rs = []
-        for v in range(modulus):
-            if pow(v, k, modulus) == self._v:
-                if not all:
-                    return _elt(K, v)
-                _guard_residue_list(len(rs) + 1, modulus, "The nth roots")
-                rs.append(v)
+        rs = _nth_root_mod(self._v, modulus, k, all, algorithm, _ff_work("nth_root", self))
     if all:
         return [_elt(K, v) for v in rs]
     if not rs:
         raise ValueError("no nth root")
     return _elt(K, rs[0])
+
+def _padic_log(c, p, f):
+    """log(c) modulo p^f, for c = 1 modulo p (modulo 4 when p = 2)."""
+    pf = p ** f
+    x = (c - 1) % pf
+    if not x:
+        return 0
+    v = _Integer(x).valuation(p)
+    # (x^n/n is 0 modulo p^f once n v - log_p(n) >= f; the extra digits are
+    # those the divisions by n lose)
+    last, lost = 1, 0
+    while last * v - lost < f:
+        last += 1
+        while p ** (lost + 1) <= last:
+            lost += 1
+    work = pf * p ** lost
+    total, power = 0, 1
+    for n in range(1, last):
+        power = power * x % work
+        d, q = n, 1
+        while d % p == 0:
+            d //= p
+            q *= p
+        term = power // q * pow(d, -1, pf)
+        total += term if n % 2 else -term
+    return total % pf
+
+
+def _padic_exp(l, p, f):
+    """exp(l) modulo p^f, for p | l (4 | l when p = 2)."""
+    pf = p ** f
+    l %= pf
+    if not l:
+        return 1
+    v = _Integer(l).valuation(p)
+    last, lost = 1, 0  # (lost: the valuation of last!)
+    while last * v - lost < f:
+        last += 1
+        lost += int(_Integer(last).valuation(p))
+    work = pf * p ** lost
+    total, power, unit, q = 1, 1, 1, 1
+    for n in range(1, last):
+        power = power * l % work
+        d = n
+        while d % p == 0:
+            d //= p
+            q *= p
+        unit = unit * d % pf
+        total += power // q * pow(unit, -1, pf)
+    return total % pf
+
+
+def _nth_root_unit(u, p, f, k, all, work):
+    """The k-th roots modulo p^f of the unit u, in Sage 10.10's order (all=
+    False: at most one).  A unit is a root of unity z, of order dividing
+    p - 1 (+-1 when p = 2), times exp(l), p | l (4 | l): z's roots are those
+    in the field with p elements, and those of exp(l) are the exp(l/k), l/k
+    being determined modulo p^(f - s), p^s || k.  No residue is searched for."""
+    pf = p ** f
+    u %= pf
+    s = 0
+    while s < f and k % p ** (s + 1) == 0:
+        s += 1
+    if p == 2:
+        if not s:
+            return [pow(u, pow(k, -1, max(pf // 2, 1)), pf)]
+        if u % min(pf, 4) != 1:
+            return []
+        if f <= 2:
+            return [1, 3][:f] if all else [1]
+        zs, c, t0 = [1, pf - 1], u, 2
+    else:
+        F = GF(p)
+        try:
+            zs = _ff_nth_root(F(u % p), k, all, None)
+        except ValueError:
+            return []
+        zs = [z._v for z in (zs if all else [zs])]
+        if f == 1 or not zs:
+            return zs
+        c, t0 = None, 1
+    if not all:
+        zs = zs[:1]
+    S = _ffsub()
+    cost = (2 * pf.bit_length() * (len(zs) + 1) + 4 * f) * ((pf.bit_length() + 29) // 30) ** 2
+    S.charge([S.WORK], cost, work)
+    residues = zs
+    if p > 2:
+        # (the roots of unity of the classes z: z^(p^(f-1)))
+        zs = [pow(z, pf // p, pf) for z in zs]
+        c = u * pow(u, -(pf // p), pf) % pf
+        if not s:
+            y = pow(c, pow(k, -1, pf // p), pf)
+            return [y * z % pf for z in zs]
+    l, ps = _padic_log(c, p, f), p ** s
+    if l % min(pf, ps * p ** t0):
+        return []
+    free = max(f - s, t0)
+    times = p ** (f - free) if all else 1
+    _guard_residue_list(times * len(zs), pf, "The nth roots")
+    if p == 2 and s >= f - 1:
+        # (all odd residues, l = 0: Sage gives 1, -1, 3, -3, ...)
+        return [y * z % pf for y in range(1, 2 * times, 2) for z in zs]
+    if p > 2 and s >= f:
+        return [z + j for j in range(0, times * p, p) for z in residues]
+    y, step, ys = _padic_exp(l // ps * pow(k // ps, -1, pf), p, f), _padic_exp(p ** free, p, f), []
+    for _ in range(times):
+        ys.extend(y * z % pf for z in zs)
+        y = y * step % pf
+    return ys
+
+
+def _nth_root_mod(a, n, k, all, algorithm, work):
+    """The k-th roots of a modulo n (all=False: at most one), k > 2, through
+    the prime powers of n, in Sage 10.10's order: modulo p^e as below, and
+    those of the largest prime varying fastest."""
+    if n == 1:
+        return [0]
+    if not a and not all:
+        return [0]
+    local, count = [], 1
+    factors = _factor_int(n)
+    if algorithm not in (None, "Johnston"):
+        # Only nontrivial roots of the unit modulo p use an algorithm.
+        for p, e in factors:
+            unit = a % p ** e
+            v = 0
+            while unit and unit % p == 0:
+                unit //= p
+                v += 1
+            d = _m.gcd(k, p - 1)
+            if unit and v % k == 0 and unit % p != 1 and d > 1 and pow(unit, (p - 1) // d, p) == 1:
+                raise ValueError("unknown algorithm")
+    for p, e in factors:
+        pe = p ** e
+        u = a % pe
+        if not u:
+            m = p ** ((e + k - 1) // k)
+            local.append((pe, 1, [0], pe // m, m))
+            count *= pe // m
+            continue
+        v = 0
+        while u % p == 0:
+            u //= p
+            v += 1
+        if v % k:
+            return []
+        # x = p^w y, y^k = u modulo p^(e - v): y is taken modulo p^(e - w)
+        w = v // k
+        if all:
+            _guard_residue_list(count * _m.gcd(k, p - 1) * p ** (v - w), n, "The nth roots")
+        ys = _nth_root_unit(u, p, e - v, k, all, work)
+        if not ys:
+            return []
+        local.append((pe, p ** w, ys, p ** (v - w), p ** (e - v + w)))
+        count *= len(ys) * p ** (v - w)
+    if all:
+        _guard_residue_list(count, n, "The nth roots")
+    out, M = [0], 1
+    for pe, pw, ys, shifts, m in local:
+        rs = [pw * y + j * m for y in ys for j in range(shifts)] if all else [pw * ys[0]]
+        inv = pow(M, -1, pe)
+        out = [x + M * ((r - x) * inv % pe) for x in out for r in rs]
+        M *= pe
+    return out
+
 
 # (IntegerMod.log, moved from _sage_ff: its docstring is there)
 def _IntegerMod_log(self, b=None, order=None, check=False):

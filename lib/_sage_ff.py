@@ -1289,8 +1289,10 @@ class IntegerMod:
 
             sage: Mod(8, 11).nth_root(3), Mod(2, 7).nth_root(3, all=True)
             (2, [])
-            sage: sorted(Mod(1, 9).nth_root(3, all=True))
+            sage: Mod(1, 9).nth_root(3, all=True)
             [1, 4, 7]
+            sage: Mod(5, (2^61 - 1)^2).nth_root(7)^7
+            5
         """
         return _ff_roots()._IntegerMod_nth_root(self, n, extend, all, algorithm, cunningham)
 

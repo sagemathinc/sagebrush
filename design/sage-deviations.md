@@ -753,6 +753,22 @@ Sagebrush returns `[]`. `sqrt(all=True)` refuses to list more than $2^{22}$ root
 The guarantee is $r^2 \equiv a \pmod n$, and the tests check it. Ruling: December 22, 2026 (match Sage's choice where
 its rule is determinable from its outputs, else record it here). Pinned by `test/sqrt-mod-pe.test.ts`.
 
+## The nth root modulo n
+
+`Mod(a, n).nth_root(k, all=True)` gives the same roots as Sage 10.10, in the same order except modulo a few high prime
+powers, where the list starts at another root of the same cycle. When $a$ has several roots, `nth_root(k)` gives
+Sage's root in most cases, and else another valid one. (Sage's own choice is not fixed: `Mod(1, 7^30).nth_root(3)`
+gave two different roots in two runs, and `Mod(1, 7).nth_root(3)` is `4` in one call and can be `2` later.)
+On 53,178 rows (every residue modulo each $n \le 129$ and residues modulo
+prime powers and composites up to 2401, $|k| \le 147$) the sets of roots always agree, and 55 rows differ in the root chosen
+or in the order.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `Mod(8, 729).nth_root(3, all=True)` | `[245, 2, 488]` | `[2, 488, 245]` |
+
+The guarantee is $r^k \equiv a \pmod n$. Pinned by `sage-tests/test_zmod_nth_root_large`.
+
 ## Exact answers where Sage 10.10 gives none, or one that is not right
 
 Sagebrush gives the answer that can be proved, and Sage 10.10 gives an error, an unfinished result or a wrong value:
