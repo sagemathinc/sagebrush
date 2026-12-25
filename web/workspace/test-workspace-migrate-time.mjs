@@ -31,6 +31,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { browserCall } from "../test-deadline.mjs";
 import { devtoolsPort } from "../test-port.mjs";
 
 const MAX_MS = Number(process.env.MAX_MS) || 1000;
@@ -129,6 +130,8 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req) => {
   return new Response(Bun.file(join(site, p === "/" ? "index.html" : "ws.js")), { headers: { "content-type": p.endsWith(".js") ? "text/javascript" : "text/html" } });
 } });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// (a call that writes or reads the 200 MB file: a busy disk, or THROTTLE, may need more than a call's 30 s)
+const LONG_MS = 120_000;
 const profile = mkdtempSync(join(tmpdir(), "sb-ws-time-"));
 let port = Number(process.env.CDP_PORT) || 0;
 const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
@@ -141,8 +144,8 @@ try {
   await new Promise((r) => (ws.onopen = r));
   let n = 0; const waiting = new Map();
   ws.onmessage = (ev) => { const m = JSON.parse(ev.data); if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); } };
-  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
-  const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 800)); return r.result?.value; };
+  const send = (method, params = {}, ms) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); }, ms);
+  const ev = async (expression, ms) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, ms); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 800)); return r.result?.value; };
   await send("Runtime.enable");
   await send("Page.navigate", { url: `http://127.0.0.1:${server.port}/` });
   for (let i = 0; i < 200 && !(await ev("window.ready === true").catch(() => false)); i++) await sleep(50);
@@ -151,10 +154,10 @@ try {
   // migrator is slow both times, and a load spike between the calibration and the measure (calibration 111 ms,
   // longest task 1208 ms on a merge group runner, Dec 5 2026) isn't. Anything but time fails at once.)
   for (let k = 1; k <= 2; k++) {
-    const cal = await ev("window.calibrate()");
+    const cal = await ev("window.calibrate()", LONG_MS);
     const limit = Math.max(MAX_MS, Math.round(TASK_RATIO * cal)), lateLimit = Math.max(MAX_MS, Math.round(LATE_RATIO * cal));
-    await ev(`window.setup(${k})`);
-    const r = await ev(`window.measure(${k})`);
+    await ev(`window.setup(${k})`, LONG_MS);
+    const r = await ev(`window.measure(${k})`, LONG_MS);
     console.log(`attempt ${k}: calibration ${cal} ms, so the limits are ${limit} ms (task) and ${lateLimit} ms (timer); 200 MB file migrated in ${r.ms} ms: longest task ${r.longest} ms (${r.tasks} long tasks), a 10 ms timer at most ${r.late} ms late`);
     const hard = [], time = [];
     if (!(cal > 0)) hard.push(`no calibration: ${cal}`);

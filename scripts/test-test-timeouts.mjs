@@ -2,12 +2,12 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:net";
 import { once } from "node:events";
-import { spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { deadline, runChild, waitFor, WAIT_MS, TestTimeout } from "../web/test-deadline.mjs";
+import { browserCall, clearDatabases, deadline, runChild, waitFor, WAIT_MS, TestTimeout } from "../web/test-deadline.mjs";
 import { until } from "../web/test-broker-lib.mjs";
 import { waitForPort } from "./wait-for-port.mjs";
 
@@ -26,6 +26,30 @@ await assert.rejects(waitFor("waitFor", "bar visible", () => false, 30), /waitFo
 await assert.rejects(until(() => new Promise(() => {}), 30, "hung evaluation"), /broker.until\(hung evaluation\) timed out/);
 // An explicitly longer legitimate operation succeeds.
 assert.equal(await deadline("evaluate", "slow but legitimate", () => new Promise(r => setTimeout(() => r(7), 60)), 250), 7);
+
+// browserCall: a suite's DevTools call. Sent at once; one Chrome never answers (an evaluated promise that never settles,
+// an indexedDB.deleteDatabase without an event) fails naming the method and the expression, and one nobody waits for
+// (`void send(…)`) isn't an unhandled rejection when it expires.
+{
+  const sent = [], asks = [], send = (method, params = {}) => browserCall(method, params, (r) => { sent.push(method); asks.push(r); }, 30);
+  const answered = send("Page.enable");
+  assert.deepEqual(sent, ["Page.enable"]);
+  asks[0]({ ok: 1 });
+  assert.deepEqual(await answered, { ok: 1 });
+  await assert.rejects(send("Runtime.evaluate", { expression: "never()" }), e => e instanceof TestTimeout && /^send\(Runtime\.evaluate never\(\)\) timed out after/.test(e.message));
+  await assert.rejects(send("Page.navigate", { url: "http://x/" }), /^TestTimeout: send\(Page\.navigate http:\/\/x\/\) timed out/);
+  void send("Page.reload");
+  await new Promise(r => setTimeout(r, 60));
+  let asked;
+  await clearDatabases(async (method, params) => { asked = [method, params]; return {}; }, "http://x");
+  assert.deepEqual(asked, ["Storage.clearDataForOrigin", { origin: "http://x", storageTypes: "indexeddb,file_systems" }]);
+  await assert.rejects(clearDatabases(async () => ({ code: -32601, message: "not found" }), "http://x"), /clearDataForOrigin http:\/\/x: not found/);
+  // (a suite that has a page delete a database, which Chrome may never answer, makes no call without a limit)
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const suites = execFileSync("git", ["ls-files", "web/*test-*.mjs"], { cwd: root, encoding: "utf8" }).trim().split("\n").map(f => [f, readFileSync(join(root, f), "utf8")]).filter(([, src]) => /\bdeleteDatabase\(|\bclearDatabases\(/.test(src));
+  assert(suites.length > 20, `${suites.length} suites`);
+  for (const [f, src] of suites) assert(!/send = \(method[^\n]*?=> new Promise\(\(r\) =>/.test(src), `${f}: its browser calls have no limit (browserCall, web/test-deadline.mjs)`);
+}
 
 const server = createServer();
 server.listen(0, "127.0.0.1"); await once(server, "listening");
@@ -124,4 +148,4 @@ for (const [block] of servers) {
   assert(block.includes("node scripts/wait-for-port.mjs 8765"));
   assert(!block.includes("sleep 1"));
 }
-console.log("test-test-timeouts: deadlines, hung polls, awaited children, readiness, node per-test override and CI wiring pass");
+console.log("test-test-timeouts: deadlines, browser calls, hung polls, awaited children, readiness, node per-test override and CI wiring pass");

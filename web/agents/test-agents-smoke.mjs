@@ -18,6 +18,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { browserCall, clearDatabases } from "../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -59,7 +60,7 @@ try {
       cdp.send(JSON.stringify({ id: ++n, method: "Fetch.fulfillRequest", params: { requestId: m.params.requestId, responseCode: a.responseCode, responseHeaders: [{ name: "content-type", value: a.type ?? "application/json" }], body: Buffer.from(a.body).toString("base64") } }));
     }
   };
-  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+  const send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
   const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
   const size = (width, height = 900) => send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
@@ -72,9 +73,11 @@ try {
   const fresh = async (width, { stored = null, query = "", speed = 20 } = {}) => {
     await size(width);
     const url = `${origin}/agents/?speed=${speed}${query}`;
-    await send("Page.navigate", { url });
-    await until(`location.origin === ${JSON.stringify(origin)} && document.readyState === 'complete'`);
-    await ev(`(async () => { localStorage.clear(); sessionStorage.clear(); ${stored == null ? "" : `localStorage.setItem(${JSON.stringify(KEY)}, ${JSON.stringify(stored)});`} await new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-agents-chats"); q.onsuccess = q.onerror = q.onblocked = () => r(); }); })()`);
+    // (cleared from a page of the site that has no database open)
+    await send("Page.navigate", { url: `${origin}/agents/connect/` });
+    await until(`location.pathname === '/agents/connect/' && document.readyState === 'complete'`);
+    await clearDatabases(send, origin);
+    await ev(`(async () => { localStorage.clear(); sessionStorage.clear(); ${stored == null ? "" : `localStorage.setItem(${JSON.stringify(KEY)}, ${JSON.stringify(stored)});`} })()`);
     exceptions = [];
     await send("Page.navigate", { url });
     await sleep(300);
@@ -319,7 +322,7 @@ try {
     await new Promise((r) => (b.onopen = r));
     let bn = 0; const bw = new Map();
     b.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && bw.has(m.id)) (bw.get(m.id)(m.result ?? m.error), bw.delete(m.id)); };
-    const bsend = (method, params = {}) => new Promise((r) => { const id = ++bn; bw.set(id, r); b.send(JSON.stringify({ id, method, params })); });
+    const bsend = (method, params = {}) => browserCall(method, params, (r) => { const id = ++bn; bw.set(id, r); b.send(JSON.stringify({ id, method, params })); });
     await bsend("Page.enable");
     await bsend("Page.navigate", { url: `${origin}/agents/?speed=0.1&ui=next&chat` });
     await send("Page.bringToFront");
@@ -482,7 +485,7 @@ try {
       await new Promise((r) => (b.onopen = r));
       let bn = 0; const bw = new Map();
       b.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && bw.has(m.id)) (bw.get(m.id)(m.result ?? m.error), bw.delete(m.id)); };
-      const bsend = (method, params = {}) => new Promise((r) => { const id = ++bn; bw.set(id, r); b.send(JSON.stringify({ id, method, params })); });
+      const bsend = (method, params = {}) => browserCall(method, params, (r) => { const id = ++bn; bw.set(id, r); b.send(JSON.stringify({ id, method, params })); });
       const bev = async (expression) => (await bsend("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })).result?.value;
       await bsend("Page.enable");
       await bsend("Page.navigate", { url: `${origin}/agents/?speed=20&ui=next&home` });

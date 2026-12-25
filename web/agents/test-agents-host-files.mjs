@@ -15,6 +15,7 @@ import { chmodSync, readdirSync, existsSync, mkdirSync, mkdtempSync, readFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { browserCall } from "../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
 import { copyPath } from "../workspace/copy-name.ts";
@@ -65,7 +66,7 @@ try {
     // (the page's "leave this page?" on a reload: counted, and accepted)
     else if (m.method === "Page.javascriptDialogOpening") { if (m.params.type === "beforeunload") leaveAsked++; cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } })); }
   };
-  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+  const send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
   // (an error of the expression's own may be a page on its way; if it lasts, it's what is said)
   const until = async (expr, ms = 20000) => { const t = Date.now(); let bad = null; while (Date.now() - t < ms) { if (await ev(expr).then((v) => { bad = null; return v; }, (e) => { bad = e; })) return true; await sleep(50); } throw new Error(`timeout: ${expr}${bad ? `: ${bad.message}` : ""}`); };
@@ -222,7 +223,7 @@ try {
       await new Promise((r) => (w.onopen = r));
       let k = 0;
       w.onmessage = (e) => { const m = JSON.parse(e.data); wait.get(m.id)?.(m.result ?? { refused: m.error }); if (m.method === "Page.downloadWillBegin") downloads.push(m.params.suggestedFilename); if (m.method === "Page.javascriptDialogOpening") w.send(JSON.stringify({ id: ++k, method: "Page.handleJavaScriptDialog", params: { accept: true } })); if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); };
-      const send = (method, params = {}) => new Promise((r) => { wait.set(++k, r); w.send(JSON.stringify({ id: k, method, params })); });
+      const send = (method, params = {}) => browserCall(method, params, (r) => { wait.set(++k, r); w.send(JSON.stringify({ id: k, method, params })); });
       const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true, userGesture: true }), bad = r?.exceptionDetails ?? r?.refused; if (bad) throw new Error(`in another tab: ${JSON.stringify(bad).slice(0, 300)}`); return r?.result?.value; };
       const until = async (expr, ms = 15000) => { let bad = null; for (const t = Date.now(); Date.now() - t < ms; await sleep(50)) if (await ev(expr).then((v) => { bad = null; return v; }, (e) => { bad = e; })) return true; throw new Error(`timeout in another tab: ${expr}${bad ? `: ${bad.message}` : ""}`); };
       const press = (sel) => until(pressing(sel));

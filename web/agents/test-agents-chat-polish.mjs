@@ -12,6 +12,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { browserCall, clearDatabases } from "../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -119,7 +120,7 @@ try {
     if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
     else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
   };
-  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+  const send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
   const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
   const maybe = (expr, ms) => until(expr, ms).then(() => true, () => false);
@@ -139,7 +140,8 @@ try {
     await ev(`window.__sbChatStore?.flush().then(() => true)`);
     await send("Page.navigate", { url: `${origin}/sagebrush-math.js` });
     await until(`location.pathname === "/sagebrush-math.js" && document.readyState === "complete"`);
-    await ev(`(async () => { localStorage.clear(); sessionStorage.clear(); ${threads ? `localStorage.setItem(${JSON.stringify(STORE)}, ${JSON.stringify(JSON.stringify(threads))});` : ""} localStorage.setItem("sb-open-model-openrouter", "http://127.0.0.1:${stub.address().port}/api/v1"); localStorage.setItem("sb-open-model-keys-v1", JSON.stringify({ openrouter: "sk-or-v1-${"0123456789abcdef".repeat(4)}" })); await new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-agents-chats"); q.onsuccess = q.onerror = q.onblocked = () => r(); }); })()`);
+    await clearDatabases(send, origin);
+    await ev(`(async () => { localStorage.clear(); sessionStorage.clear(); ${threads ? `localStorage.setItem(${JSON.stringify(STORE)}, ${JSON.stringify(JSON.stringify(threads))});` : ""} localStorage.setItem("sb-open-model-openrouter", "http://127.0.0.1:${stub.address().port}/api/v1"); localStorage.setItem("sb-open-model-keys-v1", JSON.stringify({ openrouter: "sk-or-v1-${"0123456789abcdef".repeat(4)}" })); })()`);
     exceptions = [];
     await send("Page.navigate", { url });
     await sleep(300);

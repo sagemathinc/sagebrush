@@ -10,6 +10,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { browserCall, clearDatabases } from "../test-deadline.mjs";
 import { devtoolsPort, pageError, startServe } from "../test-port.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -44,7 +45,7 @@ try {
       else if (m.method === "Page.javascriptDialogOpening") void T.send("Page.handleJavaScriptDialog", { accept: true });
       else if (m.method === "Runtime.exceptionThrown") T.exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
     };
-    T.send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+    T.send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
     T.ev = async (expression) => { const r = await T.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw pageError(r.exceptionDetails, expression); return r.result?.value; };
     T.until = async (expr, ms = 20000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await T.ev(expr).catch(() => false)) return true; await sleep(50); } return false; };
     T.size = (width, height = 900) => T.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
@@ -62,9 +63,9 @@ try {
   /** A chat put in the store by a page of the site that opens no database of its own, everything else cleared. */
   const seed = async (T, ids) => {
     await T.go(BLANK, "true");
+    await clearDatabases(T.send, origin);
     await T.ev(`(async () => {
       localStorage.clear(); sessionStorage.clear();
-      await new Promise((r) => { const q = indexedDB.deleteDatabase("${DB}"); q.onsuccess = q.onerror = q.onblocked = () => r(); });
       const db = await new Promise((r, no) => { const q = indexedDB.open("${DB}", 1); q.onupgradeneeded = () => { q.result.createObjectStore("threads", { keyPath: "id" }); q.result.createObjectStore("meta", { keyPath: "key" }); }; q.onsuccess = () => r(q.result); q.onerror = () => no(q.error); });
       await new Promise((r) => { const tx = db.transaction("threads", "readwrite"); for (const id of ${JSON.stringify(ids)}) tx.objectStore("threads").put({ id, rev: 1, at: 1, json: JSON.stringify({ id, title: id, entries: [{ kind: "user", id: id + "1", text: "hello " + id, mode: "note", time: 1 }], artifacts: [], applied_seq: 0 }) }); tx.oncomplete = r; });
       db.close();

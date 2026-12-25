@@ -19,6 +19,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { browserCall } from "../../test-deadline.mjs";
 import { devtoolsPort } from "../../test-port.mjs";
 import { PAGE_CSS, PAGE_HTML, PAGE_JS } from "./page.gen.ts";
 import { PAGE_CSP } from "./keys.ts";
@@ -205,7 +206,7 @@ const page = async () => {
     else if (m.method === "Runtime.exceptionThrown") P.errors.push(String(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text).slice(0, 300));
     else if (m.method === "Network.requestWillBeSent") sent.push((m.params.request.url ?? "") + " " + (m.params.request.postData ?? ""));
   };
-  P.send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
+  P.send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
   await P.send("Page.enable"); await P.send("Runtime.enable"); await P.send("Network.enable", { maxPostDataSize: 1 << 20 });
   P.ev = async (expression) => { const r = await P.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r?.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r?.result?.value; };
   P.until = async (expr, ms = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await P.ev(expr).catch(() => false)) return; await sleep(100); } const st = await P.ev(`document.getElementById("status")?.textContent ?? ""`).catch(() => "?"); throw new Error(`timeout: ${expr} (status: ${st})`); };

@@ -9,6 +9,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { browserCall } from "../test-deadline.mjs";
 import { devtoolsPort, launchChrome } from "../test-port.mjs";
 
 const here = new URL(".", import.meta.url).pathname, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -99,7 +100,7 @@ try {
     let n = 0, why = "";
     const waiting = new Map();
     ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.method === "Page.backForwardCacheNotUsed") why = (m.params.notRestoredExplanations ?? []).map((x) => x.reason).join(); waiting.get(m.id)?.(m.result ?? m); waiting.delete(m.id); };
-    const send = (method, params = {}) => new Promise((r) => { waiting.set(++n, r); ws.send(JSON.stringify({ id: n, method, params })); });
+    const send = (method, params = {}) => browserCall(method, params, (r) => { waiting.set(++n, r); ws.send(JSON.stringify({ id: n, method, params })); });
     const ev = async (expression, ms = 15000) => {
       const r = await Promise.race([send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }), sleep(ms).then(() => null)]);
       return r?.exceptionDetails ? "threw: " + (r.exceptionDetails.exception?.description ?? r.exceptionDetails.text) : r?.result?.value;

@@ -9,6 +9,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { browserCall, clearDatabases } from "../test-deadline.mjs";
 import { devtoolsPort, pageError, startServe } from "../test-port.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -36,7 +37,7 @@ try {
   await new Promise((r) => (cdp.onopen = r));
   let n = 0, hold = false, mathWait = 0, who = null, whoHeld = null;
   const waiting = new Map(), held = [], exceptions = [], asked = [];
-  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+  const send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
   cdp.onmessage = async (e) => {
     const m = JSON.parse(e.data);
     if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
@@ -81,9 +82,9 @@ try {
   ]).flat() });
   const seed = async (threads, local = {}) => {
     await go(BLANK, "true");
+    await clearDatabases(send, origin);
     await ev(`(async () => {
       localStorage.clear(); sessionStorage.clear();
-      await new Promise((r) => { const q = indexedDB.deleteDatabase("${DB}"); q.onsuccess = q.onerror = q.onblocked = () => r(); });
       if (!${threads.length}) return;
       const db = await new Promise((r) => { const q = indexedDB.open("${DB}", 1); q.onupgradeneeded = () => { q.result.createObjectStore("threads", { keyPath: "id" }); q.result.createObjectStore("meta", { keyPath: "key" }); }; q.onsuccess = () => r(q.result); });
       await new Promise((r) => { const tx = db.transaction("threads", "readwrite"); let i = 0; for (const t of ${JSON.stringify(threads)}) tx.objectStore("threads").put({ id: t.id, rev: 1, at: ++i, json: JSON.stringify(t) }); tx.oncomplete = r; });
