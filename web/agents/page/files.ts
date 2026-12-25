@@ -9,6 +9,8 @@ import type { Artifact } from "../../workspace/agent-chat/events";
 import { guardGestures, type Guard } from "../notebook-artifact";
 import { toast } from "./dom";
 import { md, typeset } from "./render";
+import { picturesOf } from "./pictures";
+import { inPlace, mdButtons, mdComing, mdFile, type MdFile } from "./md-file";
 import { hosts, openArtifact, workspace } from "./state";
 import { FILES, paneOf, saveHome } from "./home";
 import { hostKey, renderArtifacts, type Host } from "./pane";
@@ -61,6 +63,7 @@ type FileHost = { text: () => string; flush: () => Promise<void>; leave: () => P
 const FILE_COLOR_MAX = 256 * 1024;
 export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): FileHost {
   const path = a.path!;
+  if (a.kind === "markdown") void mdComing();
   // (✎ Edit / View, before the status: shown for a code or text file, below)
   const toggle = Object.assign(document.createElement("button"), { type: "button", className: "mode-toggle", hidden: true });
   saved.before(toggle);
@@ -169,7 +172,43 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
       fid = r.entry.kind === "file" ? r.entry.fid : undefined;
       text = savedText = content;
       say("Saved");
-      if (a.kind === "markdown") {
+      if (a.kind === "markdown" && uiNext()) {
+        // (the next UI: as in every other place, read, and written in after ✎ Edit, as the person last left it)
+        const key = fid ? modeKey("file", fid) : null, format = mdButtons(toggle, () => ed);
+        let mode: DocMode = key ? modeOf(key) : "view", ed: MdFile | null = null;
+        const view = document.createElement("div"), read = () => { view.innerHTML = md(text, pictures.get); typeset(view); };
+        const pictures = picturesOf(locations().find((l) => l.id === "browser"), path, () => { if (ed) ed.refresh(); else read(); });
+        view.className = "doc board-text place-view";
+        const show = (focus = false) => {
+          const wait = mode === "edit" ? mdComing() : null;
+          const was = ed;
+          ed = null;
+          toggle.textContent = mode === "edit" ? "View" : "✎ Edit";
+          toggle.title = mode === "edit" ? "Back to reading it" : "Edit it here (saved as you type)";
+          if (mode === "edit" && !wait) {
+            const f = (ed = mdFile(text, { label: path, scroller: box, picture: pictures.get, changed, turned: () => format.show() }));
+            inPlace(box, f.el, was, f, focus);
+          } else {
+            read();
+            inPlace(box, view, was);
+          }
+          format.show();
+          // (its editor still on its way: read until then)
+          void wait?.then(() => { if (alive && guard === "open" && mode === "edit" && !ed) show(focus); });
+        };
+        toggle.hidden = false;
+        toggle.onclick = () => {
+          if (guard !== "open") return;
+          text = latest();
+          mode = mode === "edit" ? "view" : "edit";
+          if (key) rememberMode(key, mode);
+          show(true);
+        };
+        latest = () => ed?.value ?? text;
+        draw = (t) => { if (ed) ed.follow(t); else show(); };
+        destroyEditor = () => { ed?.destroy(); pictures.end(); };
+        show();
+      } else if (a.kind === "markdown") {
         const ed = new BlockEditor(text, { render: md, typeset: (el) => typeset(el), onChange: changed });
         ed.el.classList.add("doc");
         box.append(ed.el);

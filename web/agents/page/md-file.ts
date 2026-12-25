@@ -1,0 +1,97 @@
+// The next UI: a Markdown file being edited in the pane, this browser's files and every other place's alike. With a mouse
+// or trackpad it's the new Markdown editor (web/agents/md-editor.ts, fetched as such a file opens); a touch screen, or a
+// page that couldn't fetch it, has the plain one, a block at a time. Either way what's saved is the Markdown source, and
+// what wasn't edited stays as it was in it.
+import { BlockEditor } from "../../board/blocks";
+import { headOf, placesIn, tailOf } from "../../workspace/text-place";
+import { md, typeset } from "./render";
+import { uiNext } from "./ui-flag";
+
+export type MdFile = {
+  el: HTMLElement;
+  /** the file's text as it is now */
+  readonly value: string;
+  /** the file's text changed elsewhere: the caret, the selection and what's being written stay at their words */
+  follow(t: string): void;
+  /** a picture of it has come */
+  refresh(): void;
+  /** written in, from its start, or from what's at the top of `box`, scrolled, so nothing moves */
+  focus(box: HTMLElement): void;
+  /** in its place on the page: its Markdown itself is shown, if that's how the person has it */
+  settled?(): void;
+  /** whether its Markdown itself is shown, as plain text, and the other way (none: the plain editor, which shows that) */
+  source?: { readonly on: boolean; turn(): void };
+  /** the menu of what can be done to the text, at that button (none: the plain editor) */
+  menu?(at: HTMLElement, byKey: boolean): void;
+  destroy(): void;
+};
+type Editors = typeof import("../md-editor");
+let editors: Editors | null = null, coming: Promise<void> | null = null;
+/** Fetches the editor, where it's used: null once it's here, or won't be. */
+export function mdComing(): Promise<void> | null {
+  if (editors || !uiNext() || matchMedia("(pointer: coarse)").matches) return null;
+  return (coming ??= (import(new URL("./md-editor.js", import.meta.url).href) as Promise<Editors>).then((m) => { editors = m; }, () => {}).finally(() => { coming = null; }));
+}
+
+export type MdPictures = (src: string) => { url: string; w: number; h: number } | null;
+export function mdFile(text: string, o: { label: string; scroller: HTMLElement; picture: MdPictures; changed(t: string): void; turned(): void }): MdFile {
+  if (editors && !matchMedia("(pointer: coarse)").matches) return editors.openFile(text, { ...o, typeset });
+  // (the plain editor leaves out the blank lines around the text, and a line's end typed at the end is the text's last one
+  //  until something follows it: both kept here)
+  let from = text, head = headOf(text), tail = tailOf(text), first = "";
+  const whole = (v: string) => head + v + (tailOf(v) ? "" : tail);
+  // (`from`: the text it began with, what an undo back to its start is)
+  const value = () => (ed.value === first ? from : whole(ed.value));
+  const ed: BlockEditor = new BlockEditor(text, { render: (t) => md(t, o.picture), typeset: (e) => typeset(e), onChange: () => o.changed(value()) });
+  first = ed.value;
+  ed.el.classList.add("doc");
+  return {
+    el: ed.el,
+    get value() { return value(); },
+    follow(t) {
+      if (value() === t) return;
+      const was = whole(ed.value), p = placesIn(was, t), k = head.length;
+      ed.follow(t, { at: (x) => p.at(x + k), near: (x) => p.near(x + k), range: (s, e) => p.range(s + k, e + k) });
+      // (the blank lines around it, as they are there now; theirs unchanged: as they were before what's being typed)
+      if (headOf(t) !== headOf(was)) head = headOf(t);
+      if (tailOf(t) !== tailOf(was)) tail = tailOf(t);
+      from = t;
+      first = ed.value;
+    },
+    focus(box) { const r = box.getBoundingClientRect(); ed.focus(box.scrollTop > 0 ? { x: r.x, y: r.y } : "start"); },
+    refresh() {},
+    destroy() {},
+  };
+}
+/** `el` in `box`, which scrolls it, in place of what was there (`was`: its editor, which is let go); `f`: the editor it is
+ *  of, written in if `focus`: what is read stays where it is. */
+export function inPlace(box: HTMLElement, el: HTMLElement, was: MdFile | null, f: MdFile | null = null, focus = false) {
+  const y = box.scrollTop;
+  box.replaceChildren(el);
+  box.scrollTop = y;
+  was?.destroy();
+  if (focus) f?.focus(box);
+  f?.settled?.();
+}
+/** The buttons beside `toggle` (Edit, View) while it's edited: its Markdown itself, one click either way, and its menu of
+ *  formatting. `show`: as the editor is now; false: none. */
+export function mdButtons(toggle: HTMLElement, ed: () => MdFile | null): { show(on?: boolean): void } {
+  const make = (className: string, textContent: string, title: string) => {
+    const b = Object.assign(document.createElement("button"), { type: "button", className: `mode-toggle ${className}`, textContent, title, hidden: true });
+    b.onmousedown = (e) => e.preventDefault(); // (the caret stays in the text)
+    return b;
+  };
+  const plain = make("md-plain", "Markdown", ""), format = make("md-format", "…", "Formatting");
+  plain.onclick = () => ed()?.source?.turn();
+  format.setAttribute("aria-label", "Formatting"); format.setAttribute("aria-haspopup", "menu"); format.setAttribute("aria-expanded", "false");
+  format.onclick = (e) => ed()?.menu?.(format, e.detail === 0);
+  toggle.after(plain, format);
+  return {
+    show(on = true) {
+      const e = on ? ed() : null, raw = !!e?.source?.on;
+      plain.hidden = !e?.source; format.hidden = !e?.menu;
+      plain.setAttribute("aria-pressed", String(raw));
+      plain.title = raw ? "Show it as it looks" : "Show the Markdown";
+    },
+  };
+}

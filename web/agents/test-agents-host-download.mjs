@@ -175,7 +175,7 @@ try {
     ok(await seen(`${looks} && !/Too large/.test(${ART})`, 20_000), "\u2026small again: shown", await P.ev(`${ART}.slice(0, 200)`));
   }
   // ---- too large while it's edited: no field till it can be edited again, whatever is pressed
-  const FIELD = `!!document.querySelector("#artifacts .pane-host:not([hidden]) :is(.code-edit, .mb)")`;
+  const FIELD = `!!document.querySelector("#artifacts .pane-host:not([hidden]) :is(.code-edit, .mb, .me)")`;
   const RELOAD = `document.querySelector("#artifacts .pane-host:not([hidden]) .place-head .place-reload:not([hidden])")`;
   const large = `/Too large to open here \\(66 MB\\)/.test(${ART}) && ${DLS}.length === 1`;
   for (const n of ["notes.csv", "notes.md"]) {

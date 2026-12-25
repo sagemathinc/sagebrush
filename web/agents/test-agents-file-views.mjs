@@ -361,6 +361,88 @@ try {
   await shot("17-tex-in-home");
   ok("FV-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
+  // ---- a Markdown file: read, and edited where it's read
+  await fresh(1440, "&ui=next");
+  await register();
+  await ev(`(window.__testLoc.files.set("/words.md", { b: new TextEncoder().encode("# Words\\n\\nSome of them.\\n"), v: 1 }), true)`);
+  await until(`!!${row("words.md")}`, 10000);
+
+  // (✎ Edit on a Markdown file: typed at once, and the line being written all there to read)
+  await press(row("words.md"));
+  await until(`/Some of them/.test(${shown}?.textContent ?? "")`, 10000);
+  const top = `(() => { const e = [...${shown}.querySelectorAll('p')].find((x) => /Some of them/.test(x.textContent)), r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().top; })()`, read = await ev(top);
+  await press(`[...${shown}.querySelectorAll('.place-head .mode-toggle')].find((b) => !b.hidden && /Edit/.test(b.textContent))`);
+  await until(`!!${shown}.querySelector('.me-c')`, 5000);
+  ok("FV-md-still", Math.abs((await ev(top)) - read) < 1, "✎ Edit on a Markdown file: its words stay where they are", { read, now: await ev(top) });
+  await send("Input.insertText", { text: "My " });
+  ok("FV-md-caret", await until(`/^# My Words/.test(window.__testLoc.text("/words.md"))`, 5000).catch(() => false), "✎ Edit on a Markdown file: what's typed next is written in it, where it's read", await ev(`window.__testLoc.text("/words.md")`));
+
+  // (every kind of block: each where it was and as large as Edit is pressed, wherever the text is scrolled to; only what's
+  //  typed changes in the file, its line ends and the way it's written stay; a change made elsewhere is shown, the caret
+  //  at its words; the Markdown itself from the menu)
+  const toggle = `[...${shown}.querySelectorAll('.place-head .mode-toggle')].find((b) => !b.hidden && /Edit|^View$/.test(b.textContent))`, body = `${shown}.querySelector('.file-body')`;
+  const many = "Title\n=====\n\nSome *text* with $x^2$, `code` and a [link](https://example.com/), and it\ngoes on in the next line.\n\n## Lists\n\n* one\n* two\n  * inner\n* three\n\n1. first\n\n2. second\n\n- [ ] to do\n- [x] done\n\n### Code\n\n```python\ndef f(x):\n    return x\n```\n\n> A quotation\n> of two lines.\n\n| a | b |\n|--|:-:|\n| 1 | $\\alpha$ |\n\n***\n\n$$\\int_0^1 x\\,dx = \\frac12$$\n\n![a dot](pic.png)\n\n#### Four\n\n".replaceAll("\n", "\r\n") + Array.from({ length: 40 }, (_, i) => `Paragraph ${i} of many.\r\n\r\n`).join("") + "__The end.__\r\n";
+  const spots = () => ev(`(() => [...${shown}.querySelector('.place-view, .me-c').children].map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height)]; }))()`);
+  const text = () => ev(`window.__testLoc.text("/words.md")`), theirs = (t) => ev(`(window.__testLoc.theirs("/words.md", ${JSON.stringify(t)}), true)`);
+  await press(toggle); await theirs(many);
+  await until(`!!${shown}.querySelector('.place-view .katex-display') && !!${shown}.querySelector('.place-view td .katex')`, 10000);
+  const dot = (at) => until(`${shown}.querySelector('${at} img')?.naturalWidth > 0 && /^blob:/.test(${shown}.querySelector('${at} img').src)`, 5000).then(() => true, () => false);
+  const dots = [await dot(".place-view")];
+  const was = await spots(); await press(toggle); await until(`!!${shown}.querySelector('.me-c .katex-display')`, 5000); await sleep(200);
+  const are = await spots(), off = was.map((x, i) => [i, x, are[i]]).filter(([, x, y]) => !y || Math.abs(x[0] - y[0]) > 1 || Math.abs(x[1] - y[1]) > 1);
+  ok("FV-md-blocks", was.length > 50 && are.length === was.length && !off.length, "✎ Edit: every kind of block where it was, and as large", off.slice(0, 6));
+  dots.push(await dot(".me-c"));
+  ok("FV-md-picture", dots[0] && dots[1], "…a picture beside the file: shown, read and edited", dots);
+  await shot("md-edit");
+  await press(toggle); await ev(`(${body}.scrollTop = 900, true)`); await sleep(100);
+  const mid = await spots(); await press(toggle); await until(`document.activeElement?.className === "me-c"`, 5000).catch(() => {}); await sleep(200);
+  const midEdit = await spots(); await send("Input.insertText", { text: "My " });
+  await until(`/My Paragraph/.test(window.__testLoc.text("/words.md"))`, 5000).catch(() => {});
+  const typed = /My Paragraph (\d+)/.exec(await text())?.[1], at = await ev(`(() => { const e = [...${shown}.querySelectorAll('.me-c > p')].find((e) => /^My /.test(e.textContent)), h = ${shown}.querySelector('.place-head').getBoundingClientRect().bottom, t = e?.getBoundingClientRect().top; return e ? t - h : null; })()`);
+  ok("FV-md-mid", mid[0][0] < -500 && Math.abs(mid[0][0] - midEdit[0][0]) <= 1 && at !== null && at >= 0 && at < 60, "…scrolled: the same, the head still there, and what's typed goes into the first line shown", { view: mid[0], edit: midEdit[0], at });
+  ok("FV-md-exact", (await text()) === many.replace(`Paragraph ${typed} `, `My Paragraph ${typed} `), "…only that changed in the file: its line ends, and how the rest is written, as they were");
+  await theirs((await text()).replace("Title\r\n", "Their title\r\n").replace(`Paragraph ${typed} of`, `Paragraph ${typed} of very`));
+  await until(`/Their title/.test(${body}.textContent)`, 5000).catch(() => {}); await send("Input.insertText", { text: "own " });
+  await until(`/own /.test(window.__testLoc.text("/words.md"))`, 5000).catch(() => {});
+  ok("FV-md-theirs", (await text()) === many.replace("Title\r\n", "Their title\r\n").replace(`Paragraph ${typed} `, `My own Paragraph ${typed} `).replace(`Paragraph ${typed} of`, `Paragraph ${typed} of very`), "…changed elsewhere meanwhile: shown, and the next word goes where the last one did", (await text()).slice(0, 40) + " … " + /.*own.*/.exec(await text())?.[0]);
+  // (one click to the Markdown itself and one back: the line being written stays where it is; kept for the next file)
+  const caret = () => ev(`(() => { const ta = ${shown}.querySelector('.me textarea'), r = document.createRange(), s = getSelection(); if (ta) { const t = ${shown}.querySelector('.me pre').firstChild; r.setStart(t, ta.selectionStart); r.setEnd(t, ta.selectionStart + 1); } else { r.setStart(s.focusNode, s.focusOffset); r.collapse(true); } return r.getClientRects()[0]?.top ?? null; })()`);
+  const plain = `${shown}.querySelector('.md-plain')`, c0 = await caret();
+  await press(plain); await sleep(100);
+  const src = await ev(`({ text: ${shown}.querySelector('.me textarea')?.value.slice(0, 18), on: ${plain}.getAttribute("aria-pressed"), focus: document.activeElement === ${shown}.querySelector('.me textarea') })`), c1 = await caret();
+  ok("FV-md-source", src.text === "Their title\n=====\n" && src.on === "true" && src.focus, "Markdown: one click, and the file is there as plain text, written in", src);
+  ok("FV-md-source-still", c0 !== null && Math.abs(c1 - c0) < 8, "…the line being written stays at its height", { c0, c1 });
+  // (the field's letters are see-through, and those under it are what's read: the two are at the same places)
+  const same = await ev(`(() => { const ta = ${shown}.querySelector('.me textarea'), h = ${shown}.querySelector('.me pre'), a = getComputedStyle(ta), b = getComputedStyle(h), r = ta.getBoundingClientRect(), q = h.getBoundingClientRect(); return { by: [q.left - r.left, q.top - r.top, q.width - r.width], pad: [a.padding, b.padding], font: a.font === b.font, bg: b.backgroundColor }; })()`);
+  ok("FV-md-source-caret", same.by.every((x) => Math.abs(x) < 0.5) && same.pad[0] === same.pad[1] && same.font && /, 0\)$/.test(same.bg), "…the caret is where the letters are, on the page's own ground", same);
+  await shot("md-source");
+  await press(toggle); await press(toggle); await until(`!!${shown}.querySelector('.me')`, 5000).catch(() => {});
+  ok("FV-md-source-kept", await ev(`!!${shown}.querySelector('.me textarea')`), "…read, and edited again: plain text, as it was left");
+  const c2 = await caret(); await press(plain); await sleep(100);
+  const c3 = await caret();
+  ok("FV-md-source-back", (await ev(`!${shown}.querySelector('.me textarea') && !!${shown}.querySelector('.me-c h1') && ${plain}.getAttribute("aria-pressed") === "false"`)) && Math.abs(c3 - c2) < 8, "Markdown again: as it looks, the line where it was", { c2, c3 });
+  await press(toggle);
+  ok("FV-md-view", (await ev(`!${shown}.querySelector('.me') && !!${shown}.querySelector('.place-view') && ${shown}.querySelector('.md-format').hidden && ${plain}.hidden`)), "View: read again");
+
+  // (this browser's own Markdown file: the same buttons, the same editor)
+  await ev(`(async () => { await globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser").createByPerson("/Own.md", new TextEncoder().encode("# Own\\n\\nWords.\\n")); return true; })()`);
+  await until(`!!${row("Own.md", "browser")}`, 10000);
+  await press(row("Own.md", "browser")); await until(`/Words/.test(${shown}?.querySelector('.place-view')?.textContent ?? "")`, 5000).catch(() => {});
+  const own = await ev(`({ read: !!${shown}.querySelector('.place-view h1'), edit: ${toggle}?.textContent })`);
+  await press(toggle); await until(`!!${shown}.querySelector('.me-c')`, 5000).catch(() => {}); await send("Input.insertText", { text: "My " });
+  const file = `(async () => new TextDecoder().decode((await globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser").read("/Own.md")).bytes))()`;
+  await until(`(${file}).then((t) => /My/.test(t))`, 5000).catch(() => {});
+  ok("FV-md-browser", own.read && /Edit/.test(own.edit ?? "") && (await ev(file)) === "# My Own\n\nWords.\n", "This browser's Markdown file: read, ✎ Edit, and written in, as any other place's", { own, file: await ev(file) });
+
+  // (a touch screen: the plain editor, a block at a time, its line being written all there to read)
+  await send("Emulation.setTouchEmulationEnabled", { enabled: true }); await send("Emulation.setEmitTouchEventsForMouse", { enabled: false }).catch(() => {});
+  await press(row("words.md")); await until(`!!${shown}?.querySelector('.place-view')`, 5000); await press(toggle);
+  await until(`!!${shown}.querySelector('.mb, .me')`, 5000).catch(() => {});
+  const touch = await ev(`({ coarse: matchMedia("(pointer: coarse)").matches, plain: !!${shown}.querySelector('.mb-edit textarea'), menu: !${shown}.querySelector('.md-format').hidden || !${plain}.hidden })`);
+  ok("FV-md-touch", touch.coarse && touch.plain && !touch.menu, "a touch screen: the plain editor", touch);
+  const line = await ev(`(() => { const e = ${shown}.querySelector('.mb-edit'), p = e?.querySelector('pre'), c = p && getComputedStyle(p); return e && { box: e.clientHeight, text: p.scrollHeight, bg: c.backgroundColor }; })()`);
+  ok("FV-md-line", !!line && line.text <= line.box + 1 && /, 0\)$/.test(line.bg), "…the block being written isn't cut off, nor on grey", line);
+
   // ---- the classic UI: its pane head as it was
   await fresh(1440, "&ui=classic");
   ok("FV-classic", (await ev(`document.body.classList.contains('ui-next')`)) === false, "the classic UI is the one shown");

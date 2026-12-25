@@ -1024,7 +1024,12 @@
    "owner": "phase-4",
    "readers": []
   },
-  "web/agents/page/location-file.ts :: drawView :: if (isMd) { view.className = \"doc board-text place-view\"; view.innerHTML = md(t); typeset(view); } #0": {
+  "web/agents/page/files.ts :: look :: const view = document.createElement(\"div\"), read = () => { view.innerHTML = md(text, pictures.get); typeset(view); }; #0": {
+   "kind": "rich",
+   "owner": "phase-4",
+   "readers": []
+  },
+  "web/agents/page/location-file.ts :: drawView :: if (isMd) { view.className = \"doc board-text place-view\"; view.innerHTML = md(t, pictures.get); typeset(view); } #0": {
    "kind": "rich",
    "owner": "phase-5",
    "readers": []

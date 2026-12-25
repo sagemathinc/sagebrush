@@ -15,8 +15,7 @@ import { locations, onLocations } from "../../workspace/locations";
 import { copyPath } from "../../workspace/copy-name";
 import { LocationDoc, type DocState, type Sent } from "../../workspace/location-doc";
 import { mergeText, resolveText } from "../../workspace/review/merge3";
-import { headOf, placesIn, tailOf } from "../../workspace/text-place";
-import { BlockEditor } from "../../board/blocks";
+import { placesIn } from "../../workspace/text-place";
 import { drawTokens, tokensOf } from "../../code/tokens";
 import { langOf } from "../../code/langs";
 import { blockLang } from "../code-color";
@@ -26,6 +25,8 @@ import { esc, toast } from "./dom";
 import { hooks } from "./hooks";
 import { closeTab, type Host, hostKey, kernelChanged, ranOrStopped, saveDownload, renderBar, shownHost, leavingThread } from "./pane";
 import { md, typeset } from "./render";
+import { picturesOf } from "./pictures";
+import { inPlace, mdButtons, mdComing, mdFile, type MdFile } from "./md-file";
 import { save, session, state } from "./session";
 import { FILES, paneOf, saveHome } from "./home";
 import { kindOf } from "../../workspace/paths";
@@ -440,17 +441,13 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
   ta.onscroll = fit;
   const ro = new ResizeObserver(fit);
   ro.observe(ta);
-  // (Markdown: the block editor, as the prototype's; its leading and trailing blank lines kept)
-  let ed: BlockEditor | null = null, edInitial = "", edFrom = "", edHead = "", edTail = "";
-  // (a line's end typed at the end is the text's last one, until something follows it)
-  const whole = (v: string) => edHead + v + (tailOf(v) ? "" : edTail);
-  const mdValue = () => {
-    if (!ed) return doc.text();
-    const v = ed.value;
-    return v === edInitial ? edFrom : whole(v); // (edFrom: the text this editor began with, what an undo back to its start is)
-  };
+  // (Markdown: its editor, and the button for its menu; fetched while the file is read)
+  let ed: MdFile | null = null;
+  if (isMd) void mdComing();
+  const format = mdButtons(toggle, () => ed);
+  const pictures = picturesOf(loc, path, () => { if (ed) ed.refresh(); else if (isMd && !shownAsIs && !large) drawView(doc.text()); });
   const drawView = (t: string) => {
-    if (isMd) { view.className = "doc board-text place-view"; view.innerHTML = md(t); typeset(view); }
+    if (isMd) { view.className = "doc board-text place-view"; view.innerHTML = md(t, pictures.get); typeset(view); }
     else { view.className = "place-view"; const pre = document.createElement("pre"); pre.className = "code code-view"; paint(pre, t); view.replaceChildren(pre); }
   };
   const key = keptKey(loc.id, path);
@@ -479,16 +476,8 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
         paint(hl, t + "\n");
         ta.scrollTop = y; ta.scrollLeft = x;
         fit();
-      } else if (mode === "edit" && ed) {
-        if (mdValue() === t) return;
-        const was = whole(ed.value), p = placesIn(was, t), k = edHead.length;
-        ed.follow(t, { at: (x) => p.at(x + k), near: (x) => p.near(x + k), range: (s, e) => p.range(s + k, e + k) });
-        // (the blank lines around it, as they are there now; theirs unchanged: as they were before what's being typed)
-        if (headOf(t) !== headOf(was)) edHead = headOf(t);
-        if (tailOf(t) !== tailOf(was)) edTail = tailOf(t);
-        edFrom = t;
-        edInitial = ed.value;
-      } else if (mode === "edit") show();
+      } else if (mode === "edit" && ed) ed.follow(t);
+      else if (mode === "edit") show();
       else drawView(t);
     },
     // (by lines, as an agent's proposal is; the same or touching lines changed on both sides: asked)
@@ -519,24 +508,26 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
     again(c);
   };
   const off = onLocations(moved);
-  const letGo = () => { gone = true; off(); ro.disconnect(); clearTimeout(timer); unsavedDocs.delete(isUnsaved); guardLeave(); };
+  const letGo = () => { gone = true; ed?.destroy(); pictures.end(); off(); ro.disconnect(); clearTimeout(timer); unsavedDocs.delete(isUnsaved); guardLeave(); };
   function show(focus = true) {
     // (too large, or shown as it is: that stays; and never a field whose text the doc wouldn't keep)
     if (large || shownAsIs) return;
     if (mode === "edit" && !doc.holds()) mode = "view";
+    const was = ed;
+    ed = null;
+    format.show(false);
     toggle.textContent = mode === "edit" ? "View" : "✎ Edit";
     toggle.title = mode === "edit" ? "Back to reading it" : `Edit it here (saved to ${loc.label} as you type)`;
     if (mode === "edit" && isMd) {
-      edInitial = "";
-      edFrom = doc.text();
-      edHead = headOf(edFrom);
-      edTail = tailOf(edFrom);
-      ed = new BlockEditor(edFrom, { render: md, typeset: (e) => typeset(e), onChange: () => edited(mdValue()) });
-      edInitial = ed.value;
-      ed.el.classList.add("doc");
-      box.replaceChildren(ed.el);
-    } else if (mode === "edit") { ed = null; ta.value = doc.text(); paint(hl, ta.value + "\n"); box.replaceChildren(wrap); fit(); if (focus) ta.focus(); }
-    else { ed = null; drawView(doc.text()); box.replaceChildren(view); }
+      // (its editor still on its way: read until then)
+      const wait = mdComing();
+      if (wait) { drawView(doc.text()); inPlace(box, view, was); void wait.then(() => { if (!gone && !closing && mode === "edit" && !ed) show(focus); }); return; }
+      const f = mdFile(doc.text(), { label: path, scroller: box, picture: pictures.get, changed: (t) => edited(t), turned: () => format.show() });
+      ed = f;
+      inPlace(box, f.el, was, f, focus);
+      format.show();
+    } else if (mode === "edit") { ta.value = doc.text(); paint(hl, ta.value + "\n"); box.replaceChildren(wrap); fit(); if (focus) ta.focus(); }
+    else { drawView(doc.text()); inPlace(box, view, was); }
   }
   toggle.onclick = () => { if (closing) return; mode = mode === "edit" ? "view" : "edit"; show(); };
   // (Reload: read again from where it is; the person's unsaved text dropped only if they say so)
@@ -559,7 +550,7 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
     if (shownAsIs) return;
     if (dl) dl.hidden = !doc.holds();
     // (too large to be shown, now and at every try: said, with Download)
-    if (st.kind === "gone" && st.large) { large = toggle.hidden = true; saved.textContent = ""; drawTooLarge(box, following(loc), path, st.why); setBar(null); return; }
+    if (st.kind === "gone" && st.large) { large = toggle.hidden = true; format.show(false); saved.textContent = ""; drawTooLarge(box, following(loc), path, st.why); setBar(null); return; }
     if (large && st.kind !== "loading") { large = false; show(false); }
     // (a place that's away for now takes nobody out of what they're writing)
     const writing = mode === "edit" && doc.waits();

@@ -60,6 +60,33 @@ export function load(chat: string, src: string): Promise<boolean> {
   return p;
 }
 
+// ---- a Markdown file's own pictures, those that are files beside it ("plots/a.png") or anywhere else in its place
+let docs = 0;
+/** `get`: one that's at hand; one that isn't is read from `loc`, and `ready` told once it's there. `end`: all let go. */
+export function picturesOf(loc: FileLocation | undefined, path: string, ready: () => void) {
+  const id = `file ${++docs}\n`, asked = new Set<string>();
+  let over = false, frame = 0;
+  const where = (src: string): string | null => {
+    if (/^[a-z][a-z0-9+.-]*:|^\/\//i.test(src)) return null;
+    let p = src.split(/[?#]/)[0];
+    try { p = decodeURIComponent(p); } catch {}
+    const at = p.startsWith("/") ? [] : path.split("/").slice(1, -1);
+    for (const n of p.split("/")) if (n === "..") { if (!at.length) return null; at.pop(); } else if (n && n !== ".") at.push(n);
+    return IMAGE_NAME.test(p) ? `/${at.join("/")}` : null;
+  };
+  return {
+    get(src: string): Shown | null {
+      const p = where(src), it = p === null ? null : held.get(id + p);
+      if (it || p === null || !loc || over || asked.has(p) || asked.size >= KEEP) return it ?? null;
+      asked.add(p);
+      const e = epoch;
+      loc.read(p).then(({ bytes }) => { if (!over && e === epoch && hold(id + p, bytes)) frame ||= requestAnimationFrame(() => { frame = 0; if (!over) ready(); }); }, () => asked.delete(p));
+      return null;
+    },
+    end() { over = true; for (const k of [...held.keys()]) if (k.startsWith(id)) drop(k); },
+  };
+}
+
 // ---- a message being drawn: what it asks for, and drawn again once what was missing is read
 let now: { chat: string; missing: Set<string> } | null = null;
 /** For the Markdown of the message being drawn (safe-html.ts's `picture`). */
