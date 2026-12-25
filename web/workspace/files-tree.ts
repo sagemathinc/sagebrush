@@ -689,6 +689,23 @@ export function createFiles(hooks: TreeHooks) {
   }
   /** The rows changed: the focus and the selection on the same files, under their new names; what's gone from the tree
    *  no longer in them (what's selected is what's shown selected). */
+  /** The names (as rows' keys) of files whose new name is being looked up before their rename begins. */
+  const naming = new Set<string>();
+  /** A row clicked, still to be opened (a file) or opened or shut (a folder): done with the row as it is drawn once no
+   *  rename of it is under way, and not at all if the person has gone elsewhere since (`at`: `picks` then). */
+  let clicked: { at: number; kind: Row["kind"]; depth: number; how: { preview?: boolean; pin?: boolean } } | null = null;
+  function doClicked() {
+    const c = clicked;
+    if (!c) return;
+    if (c.at !== picks || !focusKey) { clicked = null; return; }
+    const key = focusKey;
+    if ([...naming].some((n) => within(key, n)) || renames.some((r) => within(key, r.own) || (!r.taken && within(key, r.was)))) return;
+    clicked = null;
+    const r = rowOf(key);
+    // (its folder shut meanwhile: the focus is on that, which wasn't clicked)
+    if (!r || r.kind !== c.kind || r.depth !== c.depth) return;
+    if (r.kind === "dir" || r.kind === "place") toggle(r); else openFile(r, c.how);
+  }
   function followRows() {
     for (const r of renames) setApart(r);
     const f = focusKey ? nameNow(focusKey) : { key: null };
@@ -829,6 +846,7 @@ export function createFiles(hooks: TreeHooks) {
     if (ed >= 0) scrollToIndex(ed);
     else if (revealWanted && indexOfKey(revealWanted) >= 0) { scrollToIndex(indexOfKey(revealWanted)); revealWanted = null; }
     paint();
+    doClicked();
   }
 
   // ---- drawn: only the rows in view (Dec 19 2026: a folder of 100,000 entries drew 100,000 rows). Every row is in
@@ -1219,7 +1237,10 @@ export function createFiles(hooks: TreeHooks) {
       return;
     }
     try {
-      if (await io.exists(to)) { hooks.toast(`${name} is already there`, { ms: 3000 }); return draw(); }
+      const old = k(ed.place, ed.path!);
+      naming.add(old);
+      const there = await Promise.resolve(io.exists(to)).finally(() => naming.delete(old));
+      if (there) { hooks.toast(`${name} is already there`, { ms: 3000 }); return draw(); }
       let id: string | undefined;
       await renamed(ed.place, ed.path!, to, ed.id, since, async () => { id = await move(io, ed.path!, to, rows.find((r) => r.key === k(ed.place, ed.path!))?.kind ?? "file", ed.id); }, () => load(ed.place, ed.dir, name));
       // (Undo: named back, if that name is still free)
@@ -1690,15 +1711,17 @@ export function createFiles(hooks: TreeHooks) {
       for (const { place, io } of hooks.places()) if (!io.live()) void load(place, "/", undefined, true);
     };
     window.addEventListener("online", online);
-    root.addEventListener("pointerdown", (e) => { if (e.button === 0) pressed = true; });
+    // (`typing`: the press was on the row whose name was being typed, and ended that: no click on the file)
+    let typing = false;
+    root.addEventListener("pointerdown", (e) => { if (e.button === 0) pressed = true; typing = !!editing && !!(e.target as Element).closest(".ft-row")?.querySelector(TYPING); }, true);
     // (a press on one row takes the keyboard from another: that blur isn't the window's, and the button is still held)
     const released = (e: Event) => { if (!pressed || (e.type === "blur" && e.target !== window)) return; pressed = false; drawSoon(); };
     for (const t of ["pointerup", "pointercancel", "dragend", "drop", "blur"]) window.addEventListener(t, released, true);
     root.addEventListener("click", (e) => {
       const re = (e.target as Element).closest<HTMLElement>(".ft-row");
       const r = rowOf(re?.dataset.key);
-      // (a row whose name is being typed: not once that's done, though it's drawn so until the place answers)
-      if (!r || r.kind === "note" || (r.editing && editing)) return;
+      // (a row whose name is being typed; one whose new name was given, still drawn so until the place answers, counts)
+      if (!r || r.kind === "note" || (r.editing && (editing || typing || r.editing.kind !== "rename"))) return;
       if (r.kind === "slot") { focusRow(r.key); return; }
       if (r.kind === "trash") { focusRow(r.key); void showTrash(r); return; }
       if (e.metaKey || e.ctrlKey) {
@@ -1714,12 +1737,12 @@ export function createFiles(hooks: TreeHooks) {
       focusRow(r.key);
       // (a file: a single click opens it in the preview tab; the click of a double click, nothing more: its dblclick
       //  keeps it)
-      if (r.kind === "dir" || r.kind === "place") toggle(r); else if (e.detail < 2) openFile(r, { preview: true });
+      if (r.kind === "dir" || r.kind === "place" || e.detail < 2) { clicked = { at: picks, kind: r.kind, depth: r.depth, how: { preview: true } }; doClicked(); }
     });
     root.addEventListener("dblclick", (e) => {
       const r = rowOf((e.target as Element).closest<HTMLElement>(".ft-row")?.dataset.key);
-      if (!r || (r.editing && editing) || e.metaKey || e.ctrlKey || e.shiftKey || (r.kind !== "file" && r.kind !== "link")) return;
-      openFile(r, { pin: true });
+      if (!r || (r.editing && (editing || typing || r.editing.kind !== "rename")) || e.metaKey || e.ctrlKey || e.shiftKey || (r.kind !== "file" && r.kind !== "link")) return;
+      clicked = { at: picks, kind: r.kind, depth: r.depth, how: { pin: true } }; doClicked();
     });
     root.addEventListener("contextmenu", (e) => {
       const r = rowOf((e.target as Element).closest<HTMLElement>(".ft-row")?.dataset.key);

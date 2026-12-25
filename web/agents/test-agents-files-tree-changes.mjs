@@ -286,6 +286,50 @@ try {
     const then = await both("/qc.txt");
     ok("SF-rename-clicked", field && on.join() === "/qa.txt,/qa.txt" && then.ok, "the file clicked while its new name is on its way to the host: the keyboard and the selection are on it at once, and under its new name after", { field, on, then: then.is });
   });
+  /** The renamed row's own element pressed with the button held while the place answers and lists it, then let go. */
+  const heldOver = async (path, meanwhile) => {
+    const at = await ev(`(() => { const b = (window.__held = ${row(path, M)}).getBoundingClientRect(); return { x: b.left + Math.min(60, b.width / 2), y: b.top + 8 }; })()`);
+    await send("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", buttons: 1, clickCount: 1 });
+    await meanwhile();
+    await send("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", buttons: 0, clickCount: 1 });
+  };
+  const paneText = () => ev(`document.querySelector('#artifacts')?.innerText ?? ""`);
+  for (const again of [false, true]) await far(`SF-rename-click-opens${again ? "-replaced" : ""}`, ["/qa.txt"], { hold: true, quiet: true }, async () => {
+    await rename("/qa.txt", "qc.txt"); await until(`!!${m}.answer`, 5000);
+    await ev(`(${m}.files.get("/qa.txt") || ${m}.files.get("/qc.txt")).b = new TextEncoder().encode("the renamed one"), true`);
+    await heldOver("/qa.txt", async () => { if (again) await ev(`(${m}.put("/qa.txt", "the other one"), true)`); await ev(`(${m}.quiet = false, ${m}.tell(), ${m}.answer(), true)`); await said("/Renamed qa/"); await sleep(200); });
+    const on = await both("/qc.txt"), opened = await soon(`/the renamed one/.test(document.querySelector('#artifacts')?.innerText ?? "")`, 4000), pane = await paneText();
+    ok(`SF-rename-click-opens${again ? "-replaced" : ""}`, on.ok && opened && !/the other one|no such file/.test(pane), `a renamed file pressed before the answer and let go after it${again ? ", another made at its old name" : ""}: the renamed one opens`, { on: on.is, pane: pane.slice(0, 200) });
+  });
+  await far("SF-rename-click-folder", ["/qdir/x.txt"], { hold: true, quiet: true }, async () => {
+    await rename("/qdir", "qnew"); await until(`!!${m}.answer`, 5000);
+    await heldOver("/qdir", async () => { await ev(`(${m}.quiet = false, ${m}.tell(), ${m}.answer(), true)`); await said("/Renamed qdir/"); await sleep(200); });
+    const open = await soon(`!!${row("/qnew/x.txt", M)}`, 5000);
+    await ev(`(${m}.put("/qdir/y.txt", "y"), ${m}.tell(), true)`); await rowSoon("/qdir", M); await sleep(500);
+    const other = await ev(`!!${row("/qdir/y.txt", M)}`);
+    ok("SF-rename-click-folder", open && !other, "a renamed folder pressed before the answer and let go after it: it opens, and one made at its old name stays shut", { open, other });
+  });
+  await far("SF-rename-click-later", ["/qa.txt", "/qb.txt"], { hold: true, quiet: true }, async () => {
+    await rename("/qa.txt", "qc.txt"); await until(`!!${m}.answer`, 5000);
+    await mouse(row("/qa.txt", M)); await mouse(row("/qb.txt", M));
+    await ev(`(${m}.quiet = false, ${m}.tell(), ${m}.answer(), true)`); await said("/Renamed qa/"); await sleep(500);
+    const on = await both("/qb.txt"), tab = await ev(`document.querySelector('#artifacts .tab-wrap.on')?.textContent ?? ""`);
+    ok("SF-rename-click-later", on.ok && /qb\.txt/.test(tab), "a file clicked during its rename, then another: the other one is opened, and stays", { on: on.is, tab });
+  });
+  await far("SF-rename-click-twice", ["/qa.txt"], { hold: true, quiet: true }, async () => {
+    await rename("/qa.txt", "qc.txt"); await until(`!!${m}.answer`, 5000);
+    const at = await ev(`(() => { const b = ${row("/qa.txt", M)}.getBoundingClientRect(); return { x: b.left + Math.min(60, b.width / 2), y: b.top + 8 }; })()`);
+    for (const clickCount of [1, 2]) for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...at, button: "left", buttons: type === "mousePressed" ? 1 : 0, clickCount });
+    await ev(`(${m}.quiet = false, ${m}.tell(), ${m}.answer(), true)`); await said("/Renamed qa/");
+    const TAB = `document.querySelector('#artifacts .tab-wrap.on')`, opened = await soon(`/qc\\.txt/.test(${TAB}?.textContent ?? "")`, 4000), tab = await ev(`${TAB}?.outerHTML.slice(0, 300) ?? ""`);
+    ok("SF-rename-click-twice", opened && !/preview/.test(tab), "a file double-clicked during its rename: opened under its new name, to stay", tab);
+  });
+  await far("SF-new-icon", ["/qfolder/x.txt"], {}, async () => {
+    await focused(row("/qfolder", M)); await ev(`(${row("/qfolder", M)}.querySelector('.ft-plus').click(), true)`); await pick("New file…"); await typeOnly("try.txt");
+    await mouse(`document.querySelector('#side-files-body input.ft-input').closest('.ft-row').querySelector('.ft-ic')`);
+    await rowSoon("/qfolder/try.txt", M); const on = await soon(`[...document.querySelectorAll("#side-files-body .ft-row.sel")].map((r) => r.dataset.path).join() === "/qfolder/try.txt"`, 3000), opened = await soon(`/try\\.txt/.test(document.querySelector('#artifacts .tab-wrap.on')?.textContent ?? "")`, 4000), pane = await paneText();
+    ok("SF-new-icon", on && opened && !/no such file/.test(pane), "a new file's name typed, then its own icon clicked: it's made, selected and opened", { on: await marked(), pane: pane.slice(0, 200) });
+  });
   // (the other way round: the file itself clicked again, and only then another made at its old name; `far` places may
   //  have no ids to tell files by)
   for (const noIds of [false, true]) {
