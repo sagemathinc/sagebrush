@@ -312,8 +312,7 @@ try {
     const box = await ev(`!!document.querySelector(${JSON.stringify(mine + " textarea")})`), bs = await ev(`[...document.querySelectorAll(${JSON.stringify(mine + " button")})].length`); go1(); delete before["board.edit"];
     ok("B-edit-reopened", shut && !box && bs === 0 && await has(mine, /alone, please\.[^]*changed just now/, 8000) && !(await ev(`!!document.querySelector(${JSON.stringify(mine + " textarea")})`)), "a change being saved, its thread left and opened again: nothing to type in until it's saved, then the new words", [shut, box, bs, await text(mine)]); }
   // (changed in another browser while its editor is open here: said, both texts shown, nothing saved until one is chosen;
-  //  the same with a host that doesn't know `seen` yet. "Not saved" comes first, the other text and the choice once the
-  //  thread has been read again)
+  //  the same with a host that doesn't know `seen` yet)
   for (const old of [false, true]) {
     const id = old ? "B-edit-both-older" : "B-edit-both", post = (await read(rank))[0].id, theirs = `Theirs${old ? " again" : ""}: leave the archive folder alone.`, own = `Mine${old ? " again" : ""}: @builder has the empty matrix.`, T = mine + " textarea";
     if (old) before["board.edit"] = (raw) => ("seen" in raw ? { error: { code: -32602, message: "there's no field seen" } } : undefined);
@@ -359,6 +358,17 @@ try {
     delete before["board.edit"];
     await verb(c1, "board.edit", { post, until: null }); await seen(`!/ · until /.test(document.querySelector(${JSON.stringify(mine)})?.innerText ?? "")`, 5000);
   }
+  // (the choices come with the sentence, not once the thread has been read again, which takes long on a slow line)
+  { const theirs = "Theirs, on a slow line.", own = "Mine, on a slow line.", post = (await first()).id; let go, n = 0; const slow = new Promise((r) => (go = r));
+    await press("Edit", mine); await type(T1, own); await unheard(theirs);
+    before["board.thread"] = () => (n++ ? slow : undefined);
+    await press("Save", mine);
+    const said = await has(mine, /Not saved: it was changed elsewhere since you began this/, 5000) && await has(mine, /Keep theirs/, 5000) && await has(mine, /Keep mine/, 5000), t = await text(mine), late = n; go(); delete before["board.thread"];
+    ok("B-edit-at-once", said && late > 1 && t.includes(theirs) && (await val(T1)) === own, "a refused Save shows the other text and the choices at once, the thread still being read again", [said, late, t]);
+    await sleep(700); await press("Keep mine", mine);
+    ok("B-edit-at-once-kept", await closed() && (await first()).text === own, "...and Keep mine keeps the person's words", (await first()).text);
+    // (its date had passed elsewhere: it holds again)
+    await verb(c1, "board.edit", { post, until: null }); await has(mine, /Edit/, 5000); }
   // (what it says now can't be read: said, and nothing is written)
   for (const old of [false, true]) {
     const was = await first(), own = `Mine, unchecked${old ? " there" : ""}.`;
