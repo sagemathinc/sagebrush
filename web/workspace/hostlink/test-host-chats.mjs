@@ -298,10 +298,15 @@ try {
 
   // ---- a question in short: plain text, without the signs of its Markdown, and nothing else of it changed
   const short = [["May I **delete** the folder `old-results`? It has 40 files.\nMore.", "May I delete the folder old-results? It has 40 files."], ["Is 2**3 or x**2 + y**2 meant?", "Is 2**3 or x**2 + y**2 meant?"],
-    ["Run `a**b**c` **with `y`**?", "Run a**b**c with y?"], ["`` a`b `` or ** no ** or *one*", "a`b or ** no ** or *one*"], ["unclosed **bold and `code", "unclosed **bold and `code"]];
+    ["Run `a**b**c` **with `y`**?", "Run a**b**c with y?"], ["`` a`b `` or ** no ** or *one*", "a`b or ** no ** or *one*"], ["unclosed **bold and `code", "unclosed **bold and `code"],
+    ["Keep **the `x**-1` term**?", "Keep the x**-1 term?"], ["Use (x+y)**2 or **expand**?", "Use (x+y)**2 or expand?"], ["Is (a)**2 + (b)**2 right?", "Is (a)**2 + (b)**2 right?"], ["Keep **open and **closed**?", "Keep **open and closed?"],
+    ["Keep foo`**bar**`?", "Keep foo**bar**?"], ["Keep **literal\\**?", "Keep **literal**?"], ["Use **an **important** file**?", "Use an important file?"], ["Delete __old files__?", "Delete old files?"],
+    ["Edit __init__.py or a__b__c?", "Edit __init__.py or a__b__c?"], ["Apply **fix**es?", "Apply fixes?"], ["C:\\\\dir and `a\\`b", "C:\\\\dir and a\\b"], ["**ééé** 🌲**x**", "ééé 🌲x"]];
   for (const [text, want] of short) ok(inShort({ text }) === want, `in short: ${want}`, inShort({ text }));
   ok(inShort({ text: "which?", title: "The **name**" }) === "The name: which?", "…its title too", inShort({ text: "which?", title: "The **name**" }));
-  const t0 = performance.now(); inShort({ text: "**a `b ".repeat(100000) }); const took = performance.now() - t0;
+  ok(inShort({ text: "once**?", title: "**Retry" }) === "**Retry: once**?", "…a sign in the title and one in the question aren't a pair", inShort({ text: "once**?", title: "**Retry" }));
+  ok(inShort({ text: `A${" ".repeat(3993)}or B?`, title: "Plan" }) === "Plan: A or B?", "…all of the line is read", inShort({ text: `A${" ".repeat(3993)}or B?`, title: "Plan" }));
+  const t0 = performance.now(); for (const x of ["**a `b ", "`a ``b ", "**a", "a** ", "\\\\", "`"]) inShort({ text: x.repeat(100000) }); const took = performance.now() - t0;
   ok(took < 500, "…a very long one at once", took);
 } finally {
   clearInterval(pump);

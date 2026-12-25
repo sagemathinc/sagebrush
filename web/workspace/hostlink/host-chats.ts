@@ -26,6 +26,7 @@
 //   question had an id says only the last one's words (`asking`), which the person's next message answers.
 // - Nothing here touches the page: it calls `on.list` and `on.change(conversation)` and the page draws.
 import { writtenOut } from "./hidden";
+import { unmarked } from "./unmarked";
 import { apply, newThread, runningTurn, type Thread, type Turn, type UserEntry } from "../agent-chat/events";
 import type { Reply } from "./host-client";
 import type { Fate } from "./sent-record";
@@ -101,12 +102,8 @@ const isQuestion = (q: any): q is Question => !!q && QUESTION_ID_RE.test(q.id) &
   && (q.options === undefined || (Array.isArray(q.options) && q.options.every((o: any) => typeof o?.label === "string" && (o.description === undefined || typeof o.description === "string"))));
 /** The open questions a host's list has for a chat. */
 export const questionsOf = (c: ChatSummary): ShortQuestion[] => (Array.isArray(c.questions) ? c.questions.filter(isQuestion) : []);
-/** A line of Markdown without the signs around its bold words and its code, for where it's shown as plain text. A sign
- *  inside a word or beside a number (2**3, a power) is no such sign, and code keeps what is in it. */
-export const unmarked = (s: string): string => s.replace(/(?<![\w`\\])(`+)(?!`)(.+?)(?<!`)\1(?!`)|(?<![\w*\\])\*\*(?![\s*])(.+?)(?<![\s*])\*\*(?![\w*])/g,
-  (_all, _ticks, code?: string, bold?: string) => code !== undefined ? (/^ .*\S.* $/.test(code) ? code.slice(1, -1) : code) : unmarked(bold!));
 /** A question's first line, with its title, in short. */
-export const inShort = (q: { text: string; title?: string }, max = ASKED_MAX) => { const s = [...writtenOut(unmarked(`${q.title ? `${q.title}: ` : ""}${q.text.trim().split("\n")[0]}`.slice(0, 4000))).replace(/\s+/g, " ")]; return s.length > max ? `${s.slice(0, max - 1).join("")}…` : s.join(""); };
+export const inShort = (q: { text: string; title?: string }, max = ASKED_MAX) => { const s = [...writtenOut(`${q.title ? `${unmarked(q.title)}: ` : ""}${unmarked(q.text.trim().split("\n")[0])}`).replace(/\s+/g, " ")]; return s.length > max ? `${s.slice(0, max - 1).join("")}…` : s.join(""); };
 const isEvent = (e: any): e is LogEvent => !!e && Number.isSafeInteger(e.seq) && e.seq >= 1 && typeof e.method === "string"
   && !!e.params && typeof e.params === "object" && typeof e.params.conversation === "string" && CHAT_ID_RE.test(e.params.conversation);
 
