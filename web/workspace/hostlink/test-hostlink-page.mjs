@@ -224,7 +224,7 @@ try {
       await P.ev(`document.getElementById(${JSON.stringify(id)}).click()`);
       await seen(P, `!!document.querySelector("dialog.sb-hosts-dlg[open] .sb-hosts-cmd")`, 5000);
       const d = await P.ev(`(() => { const d = document.querySelector("dialog.sb-hosts-dlg[open]"); return d && { h: d.querySelector("h3").textContent, cmd: d.querySelector(".sb-hosts-cmd code").textContent, text: d.textContent }; })()`);
-      ok(d?.h === "Add a host" && d.cmd === LINE && /pairing link/.test(d.text) && /same computer/.test(d.text), `W-3: ${id} opens the dialog: the line that installs a host of this page's, and that its link pairs`, d);
+      ok(d?.h === "Add a host" && d.cmd === LINE && /pairing link/.test(d.text) && /same machine/.test(d.text) && /current pair/.test(d.text) && !/computer/.test(d.text), `W-3: ${id} opens the dialog: the line that installs a host of this page's, that its link pairs, and how to get one from a host there is already`, d);
       await P.ev(`document.querySelector("dialog.sb-hosts-dlg[open] .sb-close").click()`);
     }
     await P.ev(`document.getElementById("sb-hosts-btn").click()`);
@@ -239,7 +239,7 @@ try {
     // (a self-hosted site that serves its own relay: the host is to come through it)
     meAnswer = () => Response.json({ relay: "self" }, { headers: { "cache-control": "no-store" } });
     await P.ev(`document.getElementById("sb-hosts-btn").click()`);
-    await seen(P, `!!document.querySelector("dialog[open] .sb-hosts-cmd")`, 5000);
+    await seen(P, `!!document.querySelector("dialog[open] .sb-hosts-cmd") && !document.querySelector("dialog[open] .sb-hosts-wait")`, 5000);
     const own = await P.ev(`document.querySelector("dialog[open] .sb-hosts-add").textContent`);
     meAnswer = null;
     ok(own.includes(`--relay ${site.replace("http", "ws")}/relay --site ${site} `) && !/relay token/i.test(own), "W-8: a site with its own relay: the line names it (this one's token route gives no list: nothing about tokens, ../../agents/test-agents-relay-tokens.mjs)", own);

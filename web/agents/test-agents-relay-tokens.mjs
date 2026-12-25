@@ -23,7 +23,7 @@ const styles = [...readFileSync(join(here, "index.html"), "utf8").matchAll(/<sty
 const page = (entry) => `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">${styles}</head><body><div class="top"><span class="top-actions"></span><span id="acct"></span></div><div id="side-files"><div class="sec-hrow"></div></div><div id="home"><div class="start"></div></div><div id="toast" hidden></div><script type="module" src="${entry}"></script></body></html>`;
 
 // (the site: who is signed in, whom its relay admits, and each account's tokens)
-let who = "acct-1", admits = true, silent = false, refuse = 0, held = null, n = 0;
+let who = "acct-1", admits = true, silent = false, slow = null, refuse = 0, held = null, n = 0;
 const kept = { "acct-1": [], "acct-2": [] }, made = [], posts = [];
 const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: async (r) => {
   const u = new URL(r.url), nostore = { headers: { "cache-control": "no-store" } }, me = who;
@@ -31,6 +31,7 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: async (r) => {
   if (u.pathname === "/api/share/me") return Response.json({ account_id: me, name: "Ada", email: "ada@example.com", usage: 0, limits: null, relay: "self" }, nostore);
   if (u.pathname === "/auth/logout") { who = null; return Response.json({ ok: true }); }
   if (u.pathname.startsWith("/api/relay/v1/tokens")) {
+    await slow;
     if (silent) return new Response("<h1>busy</h1>", { status: 403, headers: { "content-type": "text/html" } });
     const body = r.method === "POST" ? await r.json() : null;
     if (body) posts.push({ path: u.pathname, body, origin: r.headers.get("origin") });
@@ -58,7 +59,7 @@ try {
     for (const t = Date.now(); T.loads === l && Date.now() - t < 10_000; ) await new Promise((r) => setTimeout(r, 30));
     await T.until(`window.ready === true`, 10_000);
     await T.ev(`(localStorage.setItem("sb-hosts-preview", "1"), window.hooksRun(), document.getElementById("sb-hosts-btn").click(), true)`);
-    await seen(`!!${D}?.querySelector(".sb-hosts-add")?.textContent`, 8000, T);
+    await seen(`!!${D} && !${D}.querySelector(".sb-hosts-wait")`, 8000, T);
   };
   const text = (sel, T = P) => T.ev(`${D}?.querySelector(${JSON.stringify(sel)})?.textContent ?? null`);
   const press = (label, T = P) => T.ev(`(() => { const b = [...${D}.querySelectorAll("button")].find((b) => b.textContent === ${JSON.stringify(label)}); b?.click(); return !!b; })()`);
@@ -104,6 +105,21 @@ try {
   ok((await text(".sb-relay-tokens summary")) === "Relay tokens (1)" && !(await P.ev(`${D}.querySelector(".sb-relay-tokens").open`)), "the list says how many, folded");
   await P.ev(`(${D}.querySelector(".sb-close").click(), true)`);
   ok(await seen(`!document.documentElement.outerHTML.includes("sbr_")`, 3000), "closed: the token is gone from the page");
+
+  // (while the site is asked, slowly: "…" at once, and the dialog as high as it is with the answer, whatever that is)
+  for (const [what, set, q] of [["a line and a token", () => {}, ""], ["not open to the account", () => { admits = false; }, ""], ["signed out", () => { who = null; }, ""], ["no installer", () => {}, "&bare"]]) for (const width of [1280, 360]) {
+    set();
+    await P.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width < 500 });
+    let go; slow = new Promise((r) => { go = r; });
+    const at = open(P, q);
+    await seen(`!!${D}?.querySelector(".sb-hosts-wait")`);
+    const first = await P.ev(`({ h: ${D}.getBoundingClientRect().height, wait: ${D}.querySelector(".sb-hosts-add").innerText.trim() })`);
+    go(); slow = null; await at;
+    const h = await height(), says = await P.ev(`${D}.querySelector(".sb-hosts-add").innerText.trim()`);
+    ok(first.wait === "…" && says !== "…" && h === first.h, `waiting, then ${what}, ${width} px wide: "…" at once, and the dialog keeps its height`, { first, h, says });
+    admits = true; who = "acct-1";
+  }
+  await P.send("Emulation.clearDeviceMetricsOverride", {});
 
   // (one that a host of this browser's uses, one unused, one revoked)
   kept["acct-1"][0].last_used = 1766600000; kept["acct-1"][0].last_host = HOSTID;

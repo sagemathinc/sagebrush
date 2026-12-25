@@ -6,6 +6,7 @@
 //   browser's storage or an address, and it goes with the dialog, or at a sign-out in any tab.
 // - The line the person copies never has it: it asks for it in the terminal (install-line.ts, askToken), so it isn't in
 //   the shell's history.
+import { TOKEN_ONCE } from "./host-install";
 import { hostRecords } from "../../workspace/hostlink/hosts";
 import { HOSTS_FORGOTTEN, linkEpoch } from "../../workspace/hostlink/sign-out";
 
@@ -44,8 +45,7 @@ export async function relayTokens(line: boolean): Promise<{ make: HTMLElement; l
   do { at = linkEpoch(); first = await tokens(); } while (linkEpoch() !== at);
   if (!Array.isArray(first)) return first;
   let all = first;
-  const MORE = "A token is shown once. Make one for each host.";
-  const row = el("div", "sb-relay-row"), msg = el("p", "sb-relay-msg muted small", MORE), make = el("div", "sb-relay-make", row, msg);
+  const row = el("div", "sb-relay-row"), msg = el("p", "sb-relay-msg muted small", TOKEN_ONCE), make = el("div", "sb-relay-make", row, msg);
   msg.setAttribute("role", "status");
   const asks = () => el("span", "", line ? "It asks for a relay token:" : "A host needs a relay token, in SB_RELAY_TOKEN:");
   const list = el("details", "sb-relay-tokens") as HTMLDetailsElement, count = el("summary", "small"), rows = el("div", "sb-relay-list");
@@ -69,7 +69,7 @@ export async function relayTokens(line: boolean): Promise<{ make: HTMLElement; l
       catch { getSelection()?.selectAllChildren(code); copy.textContent = "Selected: copy it"; }
     });
     row.replaceChildren(code, copy);
-    msg.textContent = MORE;
+    msg.textContent = TOKEN_ONCE;
     copy.focus();
     await again();
   };
@@ -101,7 +101,7 @@ export async function relayTokens(line: boolean): Promise<{ make: HTMLElement; l
     calm();
     return el("div", "sb-relay-one", el("span", "", el("b", "", host ?? t.label), " ", about), acts);
   };
-  const fresh = () => { const b: HTMLButtonElement = button("", "Make a token", () => makeOne(b)); row.replaceChildren(asks(), b); msg.textContent = MORE; };
+  const fresh = () => { const b: HTMLButtonElement = button("", "Make a token", () => makeOne(b)); row.replaceChildren(asks(), b); msg.textContent = TOKEN_ONCE; };
   fresh();
   show();
   const forgotten = (e: Event) => {

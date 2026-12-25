@@ -148,6 +148,15 @@ const rejects = async (p) => { try { await p; return false; } catch { return tru
   const mine = pageRelays([], ["dev.sagebrush.example"], dev);
   ok(JSON.stringify(mine) === '["wss://dev.sagebrush.example"]' && allowedRelay(site.relay, mine), "on a host named for it, the page's own origin is an allowed relay (wss://<host>/relay)", mine);
   ok(pageRelays(["wss://r.example"], ["dev.sagebrush.example"], { protocol: "https:", host: "sagebrush.example", hostname: "sagebrush.example" }).join() === "wss://r.example" && !allowedRelay("wss://sagebrush.example/relay", pageRelays([], ["dev.sagebrush.example"], { protocol: "https:", host: "sagebrush.example", hostname: "sagebrush.example" })), "on any other host, only the named origins (production's page doesn't use its own)");
+  {
+    // (the two sites one build serves: each page allows its own origin's relay, never the other's)
+    const { DEFAULT_RELAY_SELF_HOSTS, relaySelfHostsFrom } = await import("../../csp-policy.mts");
+    const names = relaySelfHostsFrom(DEFAULT_RELAY_SELF_HOSTS), at = (h) => ({ protocol: "https:", host: h, hostname: h });
+    const [d, p] = ["dev.sagebrush.space", "sagebrush.space"].map((h) => ({ h, allowed: pageRelays([], names, at(h)) }));
+    ok(names.length === 2 && d.allowed.join() === "wss://dev.sagebrush.space" && p.allowed.join() === "wss://sagebrush.space", "one build serves DEV and production: each page allows the relay on its own origin alone", { d, p });
+    ok(allowedRelay("wss://sagebrush.space/relay", p.allowed, at(p.h)) && !allowedRelay("wss://dev.sagebrush.space/relay", p.allowed, at(p.h)) && !allowedRelay("wss://sagebrush.space/relay", d.allowed, at(d.h)), "…production's page never uses DEV's relay, nor DEV's page production's");
+    ok(["www.sagebrush.space", "sagebrush.space.example", "linux-dev.sagebrush.space"].every((h) => pageRelays([], names, at(h)).length === 0), "…and a page on any other host allows none");
+  }
   ok(pageRelays([], ["dev.sagebrush.example"], { ...dev, protocol: "http:" }).length === 0 && pageRelays([], ["dev.sagebrush.example"], undefined).length === 0, "…and not over http:, nor with no location");
   ok(JSON.stringify(pageRelays([], ["dev.sagebrush.example"], { protocol: "https:", host: "dev.sagebrush.example:8443", hostname: "dev.sagebrush.example" })) === '["wss://dev.sagebrush.example:8443"]', "…its own origin exactly, port and all");
   // (Codex #21808 r1: a link's relay that the URL parser would resolve to another base, or that has an empty query or
