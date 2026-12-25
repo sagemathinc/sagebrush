@@ -19,9 +19,14 @@ import { check, cleanup, freePort, spawnTracked, tempHome, until } from "../../.
 const here = new URL(".", import.meta.url).pathname;
 const { ok, done } = check("hostlink-page");
 const entry = join(here, "test-hostlink-page-entry.ts");
-const built = await Bun.build({ entrypoints: [entry], target: "browser", format: "esm", define: { __SB_RELAYS__: "[]", __SB_HOST_RELEASE__: JSON.stringify(["elsewhere.example=https://get.example/no", "/agent-host"]) } });
-if (!built.success) throw new Error("the test entry didn't build: " + built.logs.join("\n"));
-const js = await built.outputs[0].text();
+const page = async (...release) => {
+  const built = await Bun.build({ entrypoints: [entry], target: "browser", format: "esm", define: { __SB_RELAYS__: "[]", __SB_HOST_RELEASE__: JSON.stringify(["elsewhere.example=https://get.example/no", ...release]) } });
+  if (!built.success) throw new Error("the test entry didn't build: " + built.logs.join("\n"));
+  return built.outputs[0].text();
+};
+// (the site has the hosts' installer; `installer` false: it has none, another one does)
+const js = await page("/agent-host"), bare = await page();
+let installer = true;
 const html = `<!doctype html><html><head></head><body><div class="top"><span class="top-actions"></span><span id="acct"></span></div><div id="side-files"><div class="sec-hrow"></div></div><div id="home"><div class="start"></div></div><div id="toast" hidden></div><script type="module" src="/entry.js"></script></body></html>`;
 // (the site's account: signed in or out, and its sign-out, as the account menu (../account.ts) asks them)
 // (`meAnswer`: the site's own answer about itself instead, and what the page dials at its origin: self-hosted sites, S- below)
@@ -32,7 +37,7 @@ let signedIn = false, acct = "acct-1", logouts = 0, logoutFails = false;
 let logoutWait = null, logoutLate = null, failLate = false; // (`failLate`: it fails, once it's let go)
 const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: async (r) => {
   const path = new URL(r.url).pathname;
-  if (path === "/entry.js") return new Response(js, { headers: { "content-type": "text/javascript" } });
+  if (path === "/entry.js") return new Response(installer ? js : bare, { headers: { "content-type": "text/javascript" } });
   if (r.headers.get("upgrade")) { dialed.push(r.url); return new Response("no", { status: 503 }); }
   if (path === "/api/share/me") asked.push(r.url);
   if (path === "/api/share/me" && meAnswer) return meAnswer();
@@ -208,15 +213,21 @@ try {
     ok(await seen(P, `!document.querySelector("dialog.sb-hosts-dlg[open] .arts-item")`, 5000), "C9: …and the list shows it gone");
     ok(P.errors.length === 0, "C9: no exceptions on the page through pairing and Forget", P.errors);
   }
-  // ---- the way in: hidden without the preview switch; with it, seen in each UI; the dialog says how to add a host
+  // ---- the way in: where the site has the installer, or with the switch; none elsewhere; the dialog says how to add a host
   {
     const P = await B.tab();
     const LINE = `curl -fsSL ${site}/agent-host/install.sh | sh -s ${site}/agent-host --site ${site} --origin ${site}`;
     const ways = () => P.ev(`(window.hooksRun(), window.hooksRun(), Object.fromEntries([["header", ".top .top-actions"], ["files", "#side-files .sec-hrow"], ["home", "#home .start"]].map(([k, q]) => [k, [...document.querySelectorAll(q + " button")].map((b) => b.textContent).join("/")])))`);
     await go(P, `${site}/agents/?ui=next`);
     await P.ev(`localStorage.removeItem("sb-hosts-preview")`);
+    const here = await ways();
+    ok(here.files === "+ Host" && here.home === "Add a host", "W-0: a site with the installer: a way in, with nothing switched on", here);
+    installer = false;
+    await go(P, `${site}/agents/?ui=next`);
     const off = await ways();
-    ok(Object.values(off).every((x) => x === ""), "W-1: without the preview switch: no way in, in the next UI", off);
+    ok(Object.values(off).every((x) => x === ""), "W-1: a site without it: no way in", off);
+    installer = true;
+    await go(P, `${site}/agents/?ui=next`);
     await P.ev(`localStorage.setItem("sb-hosts-preview", "1")`);
     const next = await ways();
     ok(next.files === "+ Host" && next.home === "Add a host" && next.header === "", "W-2: the switch on, the next UI: beside the Files heading and on Home, each once, none in its hidden header", next);
@@ -245,6 +256,7 @@ try {
     await P.ev(`document.querySelector("dialog.sb-hosts-dlg[open] .sb-close").click()`);
     meAnswer = null;
     ok(own.includes(`--relay ${site.replace("http", "ws")}/relay --site ${site} `) && /put it in SB_RELAY_TOKEN in that terminal first/.test(own) && !/read -rs/.test(own), "W-8: a site with its own relay: the line names it (this one's token route gives no list: where a token goes is said, ../../agents/test-agents-relay-tokens.mjs)", own);
+    await P.ev(`localStorage.removeItem("sb-ui")`);
     ok(P.errors.length === 0, "W-7: no exceptions", P.errors);
   }
   // ---- signing out forgets this browser's hosts, in every tab

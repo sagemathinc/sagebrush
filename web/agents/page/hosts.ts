@@ -1,7 +1,7 @@
 // The Agents page's hosts (P1): pairing this browser with one of the person's hosts from the link the host shows in its
 // own terminal or panel, and the hosts this browser is paired with (web/workspace/hostlink), each with its chats
-// (host-chats.ts), and how to add one. The way in is behind the "Agent hosts (preview)" switch (localStorage
-// sb-hosts-preview = 1), while a pairing link always works.
+// (host-chats.ts), and how to add one. The way in is shown where the site has the hosts' installer, once this browser has
+// a host, or with localStorage sb-hosts-preview = 1; a pairing link always works.
 //
 // - The link's fields are in its fragment (never sent to a server); they are taken out of the address bar as soon as
 //   this module runs, before anything else can read or report the URL.
@@ -301,8 +301,9 @@ function browserName(): string {
   return os ? `${b} on ${os}` : b;
 }
 
-/** Whether this page offers a way to its hosts, and to add one (below). */
-export const hostsOffered = () => preview() || (uiNext() && !!hostRecords().length);
+/** Whether this page offers a way to its hosts, and to add one (below): where the site has their installer (host-install.ts
+ *  RELEASE), or this browser is paired with one. */
+export const hostsOffered = () => preview() || (uiNext() && (!!RELEASE || !!hostRecords().length));
 const preview = () => { try { return localStorage.getItem("sb-hosts-preview") === "1"; } catch { return false; } };
 
 // (the way in, behind the preview switch, each once. The next UI: "+ Host" beside the Files heading, where a host's files
