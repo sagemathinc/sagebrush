@@ -2788,7 +2788,7 @@ class Panel:
     edgecolor and frame_width (the frame), grid_color, grid_dash (an SVG
     dasharray), grid_width, grid_alpha, grid_above (the grid over the
     data), xtick_color/ytick_color (ticks and their labels; tick_colors:
-    each part's own), label_color
+    each part's own; tick_geo: their lengths, widths, directions and pads), label_color
     (axis labels), title_color.
     """
 
@@ -3136,16 +3136,58 @@ class Panel:
         except Exception:
             return 0.6 * ts * len(t)
 
-    def _top_label_svg(self, s, x, P, ts, rot):
+    def _tick_reach(self, a, kind="major"):
+        # (tick_geo, matplotlib's tick_params length, width, direction and pad: how far out of the plot area axis a's
+        # ticks end, and their labels begin, in points; None: as usual)
+        g = (self.options.get("tick_geo") or {}).get((a, kind))
+        if g is None:
+            return None
+        out = g[0] * {"in": 0.0, "inout": 0.5, "out": 1.0}[g[2]]
+        return out, out + g[3]
+
+    def _tick_shift(self, a, kind="major"):
+        # (how much farther from the plot area than usual (matplotlib's 7 points) its tick labels are, px)
+        g = self._tick_reach(a, kind)
+        return 0.0 if g is None else (g[1] - 7.0) * 100 / 72
+
+    def _ytick_gap(self, kind="major"):
+        # (the px between the plot area and the y tick labels: 6 usually, matplotlib's own distance with tick_geo)
+        g = self._tick_reach("y", kind)
+        return 6 if g is None else g[1] * 100 / 72
+
+    def _xtick_base(self, ts, kind="major"):
+        # (how far below the plot area the baseline of the x tick labels is, px, likewise)
+        g = self._tick_reach("x", kind)
+        return ts * 1.43 if g is None else g[1] * 100 / 72 + 0.76 * ts
+
+    def _label_room(self, a, room):
+        # (the room beside axis a its axis label starts beyond, of the usual one: with its ticks and labels as they are)
+        g = self._tick_reach(a)
+        if g is None:
+            return room
+        o, far, out = self.options, [], g[0]
+        if o.get(a + "tick_labels") is not False or o.get(a + "axis_side") == "top":
+            far.append(self._tick_shift(a))
+        if o.get(a + "minor") and o.get(a + "minor_labels") is not False and (
+                any(o.get(a + "minor_seq") or ()) or any(s for _, s in o[a + "minor"])):
+            far.append(self._tick_shift(a, "minor"))
+        if o.get(a + "minor"):
+            out = max(out, self._tick_reach(a, "minor")[0])
+        if a == "x":
+            room = 7 * 100 / 72 + 1.05 * self._font("x", "tick")
+        return max([room + v for v in far] + [out * 100 / 72])
+
+    def _top_label_svg(self, s, x, P, ts, rot, kind="major"):
         """an x tick label above the plot area, as matplotlib's label2: its box from 7 points (0.7 tick sizes) above
         the axes, turned by rot as a bottom label is, the turned box's bottom there"""
+        far = self._tick_shift("x", kind)
         if rot:
             t = math.radians(rot)
             H = self._label_width(s, ts, self.options.get("xtick_weight") == "bold") * abs(math.sin(t)) + 1.03 * ts * abs(math.cos(t))
-            cy = P.top - 0.7 * ts - H / 2
+            cy = P.top - far - 0.7 * ts - H / 2
             return '<text x="%s" y="%s" text-anchor="middle" dominant-baseline="central" transform="rotate(%s %s %s)">%s</text>' % (
                 _fmt(x), _fmt(cy), _fmt(-rot), _fmt(x), _fmt(cy), s)
-        return '<text x="%s" y="%s" text-anchor="middle">%s</text>' % (_fmt(x), _fmt(P.top - 0.94 * ts), s)
+        return '<text x="%s" y="%s" text-anchor="middle">%s</text>' % (_fmt(x), _fmt(P.top - far - 0.94 * ts), s)
 
     def _top_labels_room(self, xt, minor=()):
         """the height above the plot area x tick labels drawn above it take (labeltop, major and minor), as drawn: 0
@@ -3153,15 +3195,16 @@ class Panel:
         o = self.options
         ts = self._font("x", "tick")
         room = 0
-        for on, labs, rot, heavy in (
-                (o.get("xtick_labels_top"), [s for _, s in xt], o.get("xtick_rotation"), o.get("xtick_weight") == "bold"),
-                (o.get("xminor_labels_top"), [s for _, s in minor if s], o.get("xminor_rotation"), o.get("xminor_weight") == "bold")):
+        for on, labs, rot, heavy, far in (
+                (o.get("xtick_labels_top"), [s for _, s in xt], o.get("xtick_rotation"), o.get("xtick_weight") == "bold", self._tick_shift("x")),
+                (o.get("xminor_labels_top"), [s for _, s in minor if s], o.get("xminor_rotation"), o.get("xminor_weight") == "bold",
+                 self._tick_shift("x", "minor"))):
             rot = float(rot or 0) % 360
             if not on or not labs or not math.isfinite(rot):
                 continue
             t = math.radians(rot)
             w = max(self._label_width(s, ts, heavy) for s in labs)
-            room = max(room, 0.7 * ts + w * abs(math.sin(t)) + 1.03 * ts * abs(math.cos(t)))
+            room = max(room, far + 0.7 * ts + w * abs(math.sin(t)) + 1.03 * ts * abs(math.cos(t)))
         return room
 
     def _margins(self, x, y, w, h):
@@ -3179,7 +3222,7 @@ class Panel:
         if o.get("frame_hidden"):
             # (frameless, its ticks drawn (a pie's): room only for an axis with a tick in view, _axes_room)
             show_axes = self._axes_room("x", self.ranges(max(w - 70, 50), max(h - top - 8, 50)))
-        bottom = (ts * 1.75 + (ls * 1.3 + 4 + self._label_far("x") if xlabel else 6)) if show_axes else 8
+        bottom = (self._label_room("x", ts * 1.75) + (ls * 1.3 + 4 + self._label_far("x") if xlabel else 6)) if show_axes else 8
         right = 14
         guess = self.ranges(max(w - 70, 50), max(h - top - bottom, 50))
         if show_axes and not xlabel and o.get("tick_format") == "matplotlib":
@@ -3188,7 +3231,7 @@ class Panel:
             if getattr(self, "_offset_text", {}).get("x") and o.get("xtick_labels") is not False:
                 # (its baseline 2.9 tick-label sizes below the axis, as drawn: room for its descent too, larger
                 # tick labels included)
-                bottom = max(ts * 1.75 + ls * 1.3 + 4, ts * 3.2 + 2)
+                bottom = max(self._label_room("x", ts * 1.75) + ls * 1.3 + 4, self._label_room("x", ts * 3.2) + 2)
                 guess = self.ranges(max(w - 70, 50), max(h - top - bottom, 50))
         yt = self.ticks(guess[2], guess[3], guess[5], o.get("yticks"), o.get("yticklabels"), max(3, int(h / 70)), "y")
         if show_axes and o.get("tick_format") == "matplotlib" and getattr(self, "_offset_text", {}).get("y") \
@@ -3292,7 +3335,7 @@ class Panel:
             majors = getattr(self, "_majors", {}).get("y") or [v for v, _ in yt]
             rooms += [self._turned_room(lab, ts, mrot) if mrot else len(_strip_tags(lab)) * ts * 0.61 + 10
                       for v, lab in self._minor_labels("y", majors, lo, hi, log) if lab and min(lo, hi) <= v <= max(lo, hi)]
-        return max(rooms), up
+        return self._label_room("y", max(rooms)), self._label_room("y", up)
 
     def _ytick_turned(self, s, ts, rot, x, y, right, bold=None):
         return _ytick_turned(s, rot, x, y, right, self._text_extent(s, ts, bold))
@@ -3368,7 +3411,8 @@ class Panel:
         if o.get("yminor") and o.get("yminor_labels") is not False and _tick_angle(o.get("yminor_rotation")) == 0:
             majors = getattr(self, "_majors", {}).get("y") or [v for v, _ in yt]
             labs += [lab for v, lab in self._minor_labels("y", majors, lo, hi, log) if min(lo, hi) <= v <= max(lo, hi)]
-        return max([r for r in (6 + self._text_extent(s, ts)[0] for s in labs if s) if r <= within] + [0])
+        gap = self._ytick_gap()
+        return max([r for r in (gap + self._text_extent(s, ts)[0] for s in labs if s) if r <= within] + [0])
 
     def _right_room(self, yt, lo=None, hi=None, log=False):
         # (a y axis on the right: its tick labels' room, 4 if a twin's are hidden (labelright=False))
@@ -3378,14 +3422,16 @@ class Panel:
             lo, hi, log = (P.ylo, P.yhi, P.ylog) if P is not None else (0.0, 0.0, False)
         return self._yroom(yt, lo, hi, log)[0]
 
-    def _right_label(self, P, yt):
-        # (how far right of its bar a colorbar's label starts, as matplotlib places it: 4 points beyond the widest tick
-        # label drawn, major (7 points out: a tick's 3.5 and its pad's 3.5) or minor (5.4), measured, turned or not)
-        o, pt, ts, end = self.options, 100 / 72, self._font("y", "tick"), 0.0
-        sets = [(yt, "ytick", 7.0)] if self._ylabels_shown() else []
+    def _ylabel_start(self, P, yt):
+        # (how far from its bar a vertical colorbar's label starts, or a y label with tick_geo from the plot area, as matplotlib places it: 4 points beyond the widest tick
+        # label drawn, major (7 points out: a tick's 3.5 and its pad's 3.5) or minor (5.4), or the ticks where none is, measured, turned or not)
+        o, pt, ts = self.options, 100 / 72, self._font("y", "tick")
+        (reach, far), (_, near) = (self._tick_reach("y", k) or d for k, d in (("major", (3.5, 7.0)), ("minor", (2.0, 5.4))))
+        end = max([reach] * bool(yt) + [self._tick_reach("y", "minor")[0] if o.get("yminor") and o.get("tick_geo") and self._tick_reach("y", "minor") else 0.0]) * pt
+        sets = [(yt, "ytick", far)] if self._ylabels_shown() else []
         if o.get("yminor") and o.get("yminor_labels") is not False:
             majors = getattr(self, "_majors", {}).get("y") or [v for v, _ in yt]
-            sets.append((self._minor_labels("y", majors, P.ylo, P.yhi, P.ylog), "yminor", 5.4))
+            sets.append((self._minor_labels("y", majors, P.ylo, P.yhi, P.ylog), "yminor", near))
         lo, hi = sorted((P.ylo, P.yhi))
         slack = 1e-9 * (hi - lo)
         for labs, kind, out in sets:
@@ -3646,7 +3692,11 @@ class Panel:
         # (what draws under the rest, unclipped: matplotlib's tables, zorder 0)
         # (grid_z: the grid among the primitives by its zorder, matplotlib's axisbelow='line')
         grid_z = o.get("grid_z") if o.get("grid") else None
-        z_mode = _z_order(self.primitives) is not self.primitives or grid_z is not None
+        # (ticks pointing into the plot area: above images and filled regions, below lines, as matplotlib's axis, zorder
+        # 1.5)
+        over = any(g[2] != "out" for g in (o.get("tick_geo") or {}).values()) and any(_z_of(p) < 1.5 for p in self.primitives)
+        self._marks_over = [] if over and show_axes else None
+        z_mode = _z_order(self.primitives) is not self.primitives or grid_z is not None or over
         if z_mode and grid_z is None and o.get("grid"):
             # (a zorder given: the grid at its own level, pyplot's 0.5 under everything or 2.5 over the lines)
             grid_z = o.get("grid_level")
@@ -3706,6 +3756,10 @@ class Panel:
             clipped = False
             if grid_z is not None:
                 order = sorted(order + [_GridAt(grid, grid_z)], key=_z_of)
+            if self._marks_over:
+                marks = _GridAt("".join(self._marks_over), 1.5)
+                marks.options["clip"] = False
+                order = sorted(order + [marks], key=_z_of)
             for p in order:
                 c = p.options.get("clip") is not False and not p.options.get("under")
                 if c != clipped:
@@ -3725,9 +3779,9 @@ class Panel:
             if xlabel:
                 has_xt = bool(xt)
                 bx = o.get("xlabel_weight") == "bold"
-                by = (P.top - (ts * 1.75 if has_xt else 4) - ls * 0.3 - float(o.get("xlabel_pad", 0))
+                by = (P.top - self._label_room("x", ts * 1.75 if has_xt else 4) - ls * 0.3 - float(o.get("xlabel_pad", 0))
                       if o.get("xaxis_side") == "top" else
-                      P.top + ph + (ts * 1.75 if has_xt else 4) + ls * 1.0 + float(o.get("xlabel_pad", 0)))
+                      P.top + ph + self._label_room("x", ts * 1.75 if has_xt else 4) + ls * 1.0 + float(o.get("xlabel_pad", 0)))
                 # (own_texts: pyplot's titles and labels with a place, color, turn or box of their own)
                 out.append(own["x"].svg(P, 0, by, o) if own.get("x") else
                            '<text x="%s" y="%s" text-anchor="middle" font-size="%s"%s%s>%s</text>' % (
@@ -3736,11 +3790,11 @@ class Panel:
                 lwr = self._left_room(yt, P.ylo, P.yhi, P.ylog)
                 pad = float(o.get("ylabel_pad", 0))
                 if right_y:
-                    cx = P.left + pw + (self._right_label(P, yt) + yls / 2 if o.get("colorbar") else
+                    cx = P.left + pw + (self._ylabel_start(P, yt) + yls / 2 if o.get("colorbar") or self._tick_reach("y") else
                                         self._right_room(yt) + yls * 0.55) + pad
                     rot = 90 if o.get("ylabel_rotation") == 90 else -90
                 else:
-                    cx, rot = P.left - lwr - yls * 0.55 - pad, -90
+                    cx, rot = P.left - (self._ylabel_start(P, yt) + yls / 2 if self._tick_reach("y") else lwr + yls * 0.55) - pad, -90
                 cy, by = P.top + ph / 2, o.get("ylabel_weight") == "bold"
                 out.append(own["y"].svg(P, cx, cy, o) if own.get("y") else '<text x="%s" y="%s" text-anchor="middle" dominant-baseline="middle" font-size="%s" transform="rotate(%s %s %s)"%s%s>%s</text>' % (
                     _fmt(cx), _fmt(cy), _fmt(yls), rot, _fmt(cx), _fmt(cy), _BOLD if by else "", _fill(o.get("label_color")),
@@ -3798,7 +3852,7 @@ class Panel:
         # (tick_colors: the marks' and the labels' colors where given (matplotlib's tick_params), else the axis's; the
         # major labels' their group's, another's its own)
         tc = o.get("tick_colors") or {}
-        apart = tc or o.get("xtick_label_color") or o.get("ytick_label_color")
+        apart = tc or o.get("tick_geo") or o.get("xtick_label_color") or o.get("ytick_label_color")
         color = lambda a, *part: tc.get((a,) + part) or (
             None if part[-1] == "mark" else o.get(a + "tick_label_color")) or o.get(a + "tick_color")
 
@@ -3806,6 +3860,18 @@ class Panel:
             bold, c = o.get(key) == "bold", color(a, *part)
             return ("" if bold == (xw if a == "x" else yw) else _BOLD if bold else ' font-weight="normal"') + \
                 ("" if c == color(a, "major", "label") else _fill(c or "currentColor"))
+        geo = o.get("tick_geo") or {}
+
+        def mark(a, kind, sign, usual):
+            # (a tick's mark from the axis's edge, outwards sign's way along the page: usual px long, or tick_geo's)
+            g, go = geo.get((a, kind)), "v" if a == "x" else "h"
+            if g is None or g[0::2][:2] == ((3.5, "out") if kind == "major" else (2.0, "out")):
+                return go + _fmt(sign * usual)
+            n = sign * g[0] * 100 / 72
+            if g[2] == "inout":
+                return ("m0 %s" if a == "x" else "m%s 0") % _fmt(-n / 2) + go + _fmt(n)
+            return go + _fmt(-n if g[2] == "in" else n)
+        xfar, xnear, ygap, ynear = self._tick_shift("x"), self._tick_shift("x", "minor"), self._ytick_gap(), self._ytick_gap("minor")
         xrot = float(o.get("xtick_rotation") or 0) % 360
         # (turned y labels: _ytick_turned, matplotlib's rotation= and labelrotation; upright ones as before; none at a
         # non-finite angle)
@@ -3818,18 +3884,18 @@ class Panel:
                 continue
             if top_x:
                 # (the x axis above the panel, as a colorbar above its Axes has it: the ticks up, their labels above)
-                tick.append("M%s %sv-4" % (_fmt(p[0]), _fmt(P.top)))
+                tick.append("M%s %s%s" % (_fmt(p[0]), _fmt(P.top), mark("x", "major", -1, 4)))
                 if (o.get("xtick_label2") if o.get("xtick_label2") is not None else o.get("xtick_labels") is not False) \
                         and math.isfinite(xrot):
                     labels.append(self._top_label_svg(s, p[0], P, ts, xrot) if xrot else
-                                  '<text x="%s" y="%s" text-anchor="middle">%s</text>' % (_fmt(p[0]), _fmt(P.top - ts * 0.6), s))
+                                  '<text x="%s" y="%s" text-anchor="middle">%s</text>' % (_fmt(p[0]), _fmt(P.top - xfar - ts * 0.6), s))
                 if o.get("xtick_labels") is True and math.isfinite(xrot):
                     # (labelbottom=True on a top axis: matplotlib's label1 below the plot too)
                     labels.append('<text x="%s" y="%s" text-anchor="middle">%s</text>' % (
-                        _fmt(p[0]), _fmt(P.top + P.h + ts * 1.43), s))
+                        _fmt(p[0]), _fmt(P.top + P.h + self._xtick_base(ts)), s))
                 continue
             if o.get("xtick_marks") is not False:  # (matplotlib's bottom=False: no mark)
-                tick.append("M%s %sv%s" % (_fmt(p[0]), _fmt(ax_y), "4" if frame else "3"))
+                tick.append("M%s %s%s" % (_fmt(p[0]), _fmt(ax_y), mark("x", "major", 1, 4 if frame else 3)))
             if o.get("xtick_labels_top") and math.isfinite(xrot):
                 # (labeltop: the label above the panel too, as matplotlib's label2)
                 labels.append(self._top_label_svg(s, p[0], P, ts, xrot))
@@ -3838,7 +3904,7 @@ class Panel:
             # (matplotlib's labelbottom=False: the tick, no label; nor one turned a non-finite angle, drawn nowhere)
             if o.get("xtick_labels") is False or not math.isfinite(xrot):
                 continue
-            ly = (P.top + P.h if frame else min(max(ax_y, P.top), P.top + P.h)) + ts * 1.43
+            ly = (P.top + P.h if frame else min(max(ax_y, P.top), P.top + P.h)) + self._xtick_base(ts)
             if xrot:
                 # (turned as matplotlib's default rotation_mode places it:
                 # the turned label's box centred under the tick, its top
@@ -3858,18 +3924,18 @@ class Panel:
                 continue
             if right_y:
                 if o.get("ytick_marks") is not False:
-                    ytick.append("M%s %sh4" % (_fmt(P.left + P.w), _fmt(p[1])))
+                    ytick.append("M%s %s%s" % (_fmt(P.left + P.w), _fmt(p[1]), mark("y", "major", 1, 4)))
                 if yshown:
-                    ylabels.append(self._ytick_turned(s, ys, yrot, P.left + P.w + 6, p[1], True) if yrot else
-                                   '<text x="%s" y="%s" text-anchor="start" dominant-baseline="middle">%s</text>' % (_fmt(P.left + P.w + 6), _fmt(p[1]), s))
+                    ylabels.append(self._ytick_turned(s, ys, yrot, P.left + P.w + ygap, p[1], True) if yrot else
+                                   '<text x="%s" y="%s" text-anchor="start" dominant-baseline="middle">%s</text>' % (_fmt(P.left + P.w + ygap), _fmt(p[1]), s))
                 continue
             if o.get("ytick_marks") is not False:  # (left=False)
-                ytick.append("M%s %sh%s" % (_fmt(ax_x), _fmt(p[1]), "-4" if frame else "-3"))
+                ytick.append("M%s %s%s" % (_fmt(ax_x), _fmt(p[1]), mark("y", "major", -1, 4 if frame else 3)))
             if skip_y is not None and abs(v - skip_y) < 1e-12:
                 continue
             if not yshown:  # (labelleft=False)
                 continue
-            lx = (P.left if frame else min(max(ax_x, P.left), P.left + P.w)) - 6
+            lx = (P.left if frame else min(max(ax_x, P.left), P.left + P.w)) - ygap
             ylabels.append(self._ytick_turned(s, ys, yrot, lx, p[1], False) if yrot else
                            '<text x="%s" y="%s" text-anchor="end" dominant-baseline="middle">%s</text>' % (_fmt(lx), _fmt(p[1]), s))
         # (minor ticks set: shorter marks, 2 points to the major ticks' 3.5, as matplotlib's, with their labels; none
@@ -3893,28 +3959,28 @@ class Panel:
                     continue
                 if a == "x":
                     if o.get("xminor_marks") is not False:
-                        mt.append("M%s %sv%s" % (_fmt(p[0]), _fmt(ax_y), "2.3" if frame else "1.7"))
+                        mt.append("M%s %s%s" % (_fmt(p[0]), _fmt(ax_y), mark("x", "minor", 1, 2.3 if frame else 1.7)))
                     if lab and o.get("xminor_labels_top") and mangle is not None:
                         # (labeltop for the minor ticks: their labels above the panel too, as matplotlib's label2)
-                        rot = ' transform="rotate(%s %s %s)"' % (_fmt(-mrot), _fmt(p[0]), _fmt(P.top - 0.94 * ts)) if mrot else ""
+                        rot = ' transform="rotate(%s %s %s)"' % (_fmt(-mrot), _fmt(p[0]), _fmt(P.top - xnear - 0.94 * ts)) if mrot else ""
                         labels.append('<text x="%s" y="%s" text-anchor="middle"%s%s>%s</text>' % (
-                            _fmt(p[0]), _fmt(P.top - 0.94 * ts), rot, mw, lab))
+                            _fmt(p[0]), _fmt(P.top - xnear - 0.94 * ts), rot, mw, lab))
                     if lab and o.get("xminor_labels") is not False and mangle is not None:
-                        ly = (P.top + P.h if frame else min(max(ax_y, P.top), P.top + P.h)) + ts * 1.43
+                        ly = (P.top + P.h if frame else min(max(ax_y, P.top), P.top + P.h)) + self._xtick_base(ts, "minor")
                         rot = ' transform="rotate(%s %s %s)"' % (_fmt(-mrot), _fmt(p[0]), _fmt(ly - ts * 0.35)) if mrot else ""
                         labels.append('<text x="%s" y="%s" text-anchor="middle"%s%s>%s</text>' % (_fmt(p[0]), _fmt(ly), rot, mw, lab))
                 elif right_y:
                     if o.get("yminor_marks") is not False:
-                        mt.append("M%s %sh2.3" % (_fmt(P.left + P.w), _fmt(p[1])))
+                        mt.append("M%s %s%s" % (_fmt(P.left + P.w), _fmt(p[1]), mark("y", "minor", 1, 2.3)))
                     if lab and o.get("yminor_labels") is not False and mangle is not None:
-                        ylabels.append(self._ytick_turned(lab, ys, mangle, P.left + P.w + 6, p[1], True, heavy).replace("<text", "<text" + mw, 1) if mangle else
+                        ylabels.append(self._ytick_turned(lab, ys, mangle, P.left + P.w + ynear, p[1], True, heavy).replace("<text", "<text" + mw, 1) if mangle else
                                        '<text x="%s" y="%s" text-anchor="start" dominant-baseline="middle"%s>%s</text>' % (
-                                           _fmt(P.left + P.w + 6), _fmt(p[1]), mw, lab))
+                                           _fmt(P.left + P.w + ynear), _fmt(p[1]), mw, lab))
                 else:
                     if o.get("yminor_marks") is not False:
-                        mt.append("M%s %sh%s" % (_fmt(ax_x), _fmt(p[1]), "-2.3" if frame else "-1.7"))
+                        mt.append("M%s %s%s" % (_fmt(ax_x), _fmt(p[1]), mark("y", "minor", -1, 2.3 if frame else 1.7)))
                     if lab and o.get("yminor_labels") is not False and mangle is not None:
-                        lx = (P.left if frame else min(max(ax_x, P.left), P.left + P.w)) - 6
+                        lx = (P.left if frame else min(max(ax_x, P.left), P.left + P.w)) - ynear
                         ylabels.append(self._ytick_turned(lab, ys, mangle, lx, p[1], False, heavy).replace("<text", "<text" + mw, 1) if mangle else
                                        '<text x="%s" y="%s" text-anchor="end" dominant-baseline="middle"%s>%s</text>' % (
                                            _fmt(lx), _fmt(p[1]), mw, lab))
@@ -3923,8 +3989,8 @@ class Panel:
         offs = getattr(self, "_offset_text", {})
         if offs.get("x") and (o.get("xtick_labels") is not False or o.get("xtick_labels_top")):
             # (shown with the labels above only too: just below the axis then, where no labels are, as matplotlib's)
-            oy = (P.top - ts * 1.9 if o.get("xaxis_side") == "top" else
-                  P.top + P.h + ts * (1.06 if o.get("xtick_labels") is False else 2.9))
+            oy = (P.top - xfar - ts * 1.9 if o.get("xaxis_side") == "top" else
+                  P.top + P.h + ts * (1.06 if o.get("xtick_labels") is False else 2.9) + xfar)
             labels.append('<text x="%s" y="%s" text-anchor="end"%s>%s</text>' % (
                 _fmt(P.left + P.w), _fmt(oy), weighted("x", "offset_weight", "offset"), offs["x"]))
         # (ticks on the right, as a colorbar's: the y one above the axis's top right, right-aligned there, as
@@ -3938,8 +4004,11 @@ class Panel:
             for a, tk in (("x", tick), ("y", ytick)):
                 for kind, d in (("major", tk), ("minor", minors[a])):
                     if d:
-                        out.append('<path d="%s" stroke="%s" stroke-width="0.8"/>' % (
-                            "".join(d), _esc(color(a, kind, "mark") or "currentColor")))
+                        g, usual = geo.get((a, kind)), 0.8 if kind == "major" else 0.6
+                        to = out if getattr(self, "_marks_over", None) is None else self._marks_over
+                        to.append('<path d="%s" stroke="%s" stroke-width="%s"/>' % (
+                            "".join(d), _esc(color(a, kind, "mark") or "currentColor"),
+                            "0.8" if g is None or g[1] == usual else _fmt(g[1] * 100 / 72)))
             for c, w, lb, size in ((xc, xw, labels, ts), (yc, yw, ylabels, ys)):
                 out.append('<g font-size="%s"%s%s>%s</g>' % (_fmt(size), _BOLD if w else "", _fill(c), "".join(lb)))
         elif xc is None and yc is None and xw == yw and ts == ys:

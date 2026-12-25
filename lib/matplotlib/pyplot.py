@@ -3331,7 +3331,24 @@ def _axes_style():
     if rcParams.get("ytick.labelsize", "medium") != rcParams.get("xtick.labelsize", "medium"):
         st["_sizes"]["ytick_size"] = _rc_size("ytick.labelsize", "medium")
     st["_tick_weight"] = _rc_weights()
+    st["_tick_geo"] = _rc_tick_geo()
     return st
+
+
+# (a tick's length, width, direction and pad by default, as matplotlib's rcParams have them)
+_TICK_GEO = {"major": (3.5, 0.8, "out", 3.5), "minor": (2.0, 0.6, "out", 3.4)}
+
+
+def _rc_tick_geo():
+    """{(axis, kind): {name: value}} of the ticks' rcParams that aren't their defaults, None for none"""
+    out = {}
+    for a in "xy":
+        for kind, usual in _TICK_GEO.items():
+            now = [rcParams["%stick.%s" % (a, k)] for k in (kind + ".size", kind + ".width", "direction", kind + ".pad")]
+            g = {n: v if n == "tickdir" else float(v) for n, v, d in zip(("size", "width", "tickdir", "pad"), now, usual) if v != d}
+            if g:
+                out[a, kind] = g
+    return out or None
 
 
 def _rc_weights():
@@ -6257,6 +6274,28 @@ class Axes:
                 now[a, "offset"] = lab
         self._opts["_tick_colors"] = now
 
+    def _tick_geo_set(self, axes, which, kw):
+        # (tick_params' length= (size=), width=, direction= (tickdir=) and pad= in points, of the major ticks, the minor
+        # ones or both: {(axis, kind): {name: value}}; reset=True: rcParams' again for those of which=)
+        new = {n: kw[k] for k, n in (("length", "size"), ("size", "size"), ("width", "width"), ("direction", "tickdir"),
+                                     ("tickdir", "tickdir"), ("pad", "pad")) if k in kw}
+        if new.get("tickdir", "in") not in ("in", "out", "inout"):
+            raise ValueError("%r is not a valid value for tickdir. Supported values are 'in', 'out', 'inout'" % (new["tickdir"],))
+        new = {n: v if n == "tickdir" else float(v) for n, v in new.items()}
+        if new or kw.get("reset") and self._opts.get("_tick_geo"):
+            now = dict(self._opts.get("_tick_geo") or {})
+            for a in axes:
+                for kind in ("major", "minor"):
+                    if which in (kind, "both"):
+                        now[a, kind] = {**({} if kw.get("reset") else now.get((a, kind), {})), **new}
+            self._opts["_tick_geo"] = now
+
+    def _tick_geometry(self, a, kind="major"):
+        """(length, width, direction, pad) of axis a's ticks of a kind, in points: tick_params', else rcParams' as the
+        Axes was made"""
+        g = {**(self._style.get("_tick_geo") or {}).get((a, kind), {}), **(self._opts.get("_tick_geo") or {}).get((a, kind), {})}
+        return tuple(g.get(n, d) for n, d in zip(("size", "width", "tickdir", "pad"), _TICK_GEO[kind]))
+
     def _label_color_set(self, a, minor, kw):
         # (the color= or c= set_xticks, set_xticklabels or pyplot's xticks give the axis's labels)
         from matplotlib.text import _tick_css
@@ -6309,6 +6348,7 @@ class Axes:
         rot = _labelrotation(kw["labelrotation"]) if "labelrotation" in kw else None
         if kw.get("reset") or any(k in kw for k in ("color", "labelcolor", "colors")):
             self._tick_colors_set("xy" if axis == "both" else axis, which, kw)
+        self._tick_geo_set("xy" if axis == "both" else axis, which, kw)
         # (grid_color, grid_alpha, grid_linewidth, grid_linestyle...: the grid lines' style)
         gs = {k[5:]: v for k, v in kw.items() if k.startswith("grid_")}
         if gs or kw.get("reset"):
@@ -7522,9 +7562,11 @@ class Axes:
         for a in self.__dict__.pop("_live_artists", ()):
             a._prim, a.axes = None, None  # (cleared: no longer drawn, as matplotlib's cla removes its artists)
         # (a pie's frame stays off (_frameon, which matplotlib's cla keeps); the ticks are drawn again)
-        colors = self._opts.get("_tick_colors")
+        colors, geo = self._opts.get("_tick_colors"), self._opts.get("_tick_geo")
         self._opts = {k: v for k, v in self._opts.items() if k in (
             "_adjustable", "aspect_ratio", "fit_aspect", "exact", "_xview", "_yview", "_xstale", "_ystale", "_xauto", "_yauto")}
+        if geo:
+            self._opts["_tick_geo"] = geo
         if colors:
             # (tick_params' colors stay, a color set_xticks gave the labels and the offset text's don't, as matplotlib's)
             colors = {k: v for k, v in colors.items() if k[-1] in ("mark", "kept")}
@@ -7533,7 +7575,7 @@ class Axes:
         _rc_margins(self._opts)
         self._label_fs, self._label_fw = _label_font_now(), rcParams["axes.labelweight"]
         self._label_c, self._label_st = rcParams["axes.labelcolor"], rcParams["font.style"]
-        self._style["_tick_weight"] = _rc_weights()
+        self._style["_tick_weight"], self._style["_tick_geo"] = _rc_weights(), _rc_tick_geo()
         self._reset_label_texts()
         self.__dict__.pop("_legend_obj", None)
         # (a shared axis keeps its sharing, as matplotlib's: the ticks set, major and minor, cleared for all the Axes sharing
@@ -7733,6 +7775,12 @@ class Axes:
         colors = {k: v for k, v in (self._opts.get("_tick_colors") or {}).items() if v is not None}
         if colors:
             o["tick_colors"] = colors
+        if self._opts.get("_tick_geo") or self._style.get("_tick_geo"):
+            # (of an axis whose ticks aren't all as usual)
+            geo = {a: {(a, k): self._tick_geometry(a, k) for k in _TICK_GEO} for a in "xy"}
+            geo = {k: g for by in geo.values() if any(g != _TICK_GEO[k[1]] for k, g in by.items()) for k, g in by.items()}
+            if geo:
+                o["tick_geo"] = geo
         o.setdefault("tick_format", "matplotlib")
         # (labeltop: the x tick labels drawn above the panel too, as matplotlib's label2)
         if self._opts.get("_xtick_labels_other"):

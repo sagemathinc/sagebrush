@@ -26,7 +26,7 @@
 "Axes.set_yticks": "agg_filter alpha antialiased backgroundcolor bbox clip_box clip_on clip_path family fontfamily fontfeatures fontname fontsize fontstretch fontstyle fontvariant ha horizontalalignment in_layout label language linespacing ma math_fontfamily multialignment name parse_math path_effects position rotation_mode size sketch_params snap stretch style text transform transform_rotates_text usetex va variant verticalalignment visible wrap x y zorder zz_bogus",
 "Axes.stem": "data zz_bogus",
 "Axes.step": "aa agg_filter antialiased clip_box clip_on clip_path dash_capstyle dash_joinstyle dashes data drawstyle fillstyle gapcolor in_layout markerfacecoloralt mfcalt path_effects sketch_params snap solid_capstyle solid_joinstyle transform visible zz_bogus",
-"Axes.tick_params": "direction gridOn label1On label2On labelfontfamily labelrotation_mode length pad rotation rotation_mode size tick1On tick2On tickdir top width zorder zz_bogus",
+"Axes.tick_params": "gridOn label1On label2On labelfontfamily labelrotation_mode rotation rotation_mode tick1On tick2On top zorder zz_bogus",
 "Axes.vlines": "aa antialiased antialiaseds in_layout snap",
 "Axes3D.get_xticklabels": "which",
 "Axes3D.get_yticklabels": "which",
