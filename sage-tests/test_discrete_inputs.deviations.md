@@ -21,8 +21,8 @@ Rows left out of test_discrete_inputs.sage, with the reason.
   has a NotImplementedError and an IndexError, though it gives 1 for the others.
 - `stirling_number2(n, k)` with k near n is computed for every n: `stirling_number2(10^12, 10^12 - 2)` is a MemoryError in
   Sage, `stirling_number2(10^30, 10^30)` an OverflowError.
-- `GF(9, 'a', impl='pari_ffelt')` is a field of its own, as in Sage, but `list()` and `sorted()` give the orders of `GF(9, 'a')`; an
-  element of `GF(9, 'a')` is converted into it by its coefficients (a TypeError in Sage).
+- `GF(9, 'a', impl='pari_ffelt')` is a field of its own, as in Sage; an element of `GF(9, 'a')` is converted into it by its
+  coefficients (a TypeError in Sage).
 
 `test_discrete_exact.sage` has a row, with its reason, for each of these.
 - `stirling_number2` of negative numbers is an OverflowError of Sage's library for some arguments and a number for
@@ -35,4 +35,3 @@ Rows left out of test_discrete_inputs.sage, with the reason.
   is the same set.
 - A count that would need more than a quarter of the memory (`Partitions(10^12, length=5).cardinality()`,
   `stirling_number1(10^9, 5*10^8)`) is refused with a MemoryError before it is begun; Sage computes on.
-- `Mod(1, 9) < GF(9, 'a').gen()` and comparing a vector over GF(4) with one over GF(8) are TypeErrors; Sage compares them.
