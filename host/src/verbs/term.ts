@@ -19,7 +19,8 @@
 //   term.end {id, run?, device?} → {ended}    (run: that run of it only, not one started since; device: another
 //       browser's, by the fingerprint term.list gives. Neither: also a sign-in of this browser's still being opened,
 //       which then never starts)
-//   term.list {} → {now, terminals: [{id, kind, since, attached, mine, device}]}
+//   term.list {} → {now, terminals: [{id, run, kind, since, attached, mine, device, folder?}]}   (every one that runs here;
+//       folder: a folder's shell's, to the browser it's of)
 // To the pages attached: term.data {id, run, at, data (base64)}, at its end term.exit {id, run, code, why?},
 // and as it changes term.pages {id, run, yours, attached}: is this page the one in use (the only one that may answer what a
 // program asks of its terminal), and how many show it.

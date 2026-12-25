@@ -12,7 +12,7 @@ import { $, toast } from "./dom";
 import { fileMode, showChat } from "./home";
 import { hooks } from "./hooks";
 import { linkOf, onOurs, openLink, ourHosts } from "./host-live";
-import { openThing, runningCells, stopThing, things } from "./open-things";
+import { openThings } from "./open-things";
 import { session, state } from "./session";
 import { hostAgents } from "./state";
 import { uiNext } from "./ui-flag";
@@ -23,6 +23,8 @@ type Where = import("../activity/view").Where;
 let view: View | null = null, opening: Promise<View | null> | null = null;
 let side: HTMLButtonElement, mine: HTMLButtonElement, strip: HTMLElement, wakes: HTMLButtonElement;
 const activity = openActivity({ hosts: ourHosts, link: linkOf, open: (r) => openLink(r), changed: () => changed() });
+/** the notebooks, terminals and whiteboards there are (page/open-things.ts) */
+const things = openThings({ call: activity.call, changed: () => changed() });
 
 const running = () => [
   ...state.threads.filter((t) => session.isRunning(t)).map((t) => ({ id: t.id, title: t.title, agent: "The agent" })),
@@ -31,7 +33,7 @@ const running = () => [
 async function load(): Promise<View | null> {
   if (view) return view;
   opening ??= (import(new URL("./activity.js", import.meta.url).href) as Promise<Mod>).then((m) => (view = m.mountActivity({
-    activity, running, things, openThing, stopThing,
+    activity, running, things: things.list, look: () => void things.look(), openThing: things.open, stopThing: things.stop,
     async stop(r) {
       const l = hostAgents?.about(r.id);
       if (!l) { const t = state.threads.find((x) => x.id === r.id); if (t) session.interrupt(t); return null; }
@@ -58,8 +60,8 @@ function here() {
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const set = (b: HTMLElement, title: string) => { if (b.title !== title) { b.title = title; b.setAttribute("aria-label", title); } };
 function draw() {
-  const hosts = activity.all(), wait = activity.waiting(), now = running().length + runningCells(), live = hosts.reduce((n, h) => n + h.items.filter((i) => !ended(i) && !i.state.startsWith("waiting") && !asleep(h, i)).length, 0);
-  side.hidden = !hosts.length && !now && !things().length;
+  const hosts = activity.all(), wait = activity.waiting(), now = running().length + things.running(), live = hosts.reduce((n, h) => n + h.items.filter((i) => !ended(i) && !i.state.startsWith("waiting") && !asleep(h, i)).length, 0);
+  side.hidden = !hosts.length && !now && !things.any();
   side.classList.toggle("on", now > 0);
   const badge = $(".bcount", side);
   badge.hidden = !wait;

@@ -1,47 +1,109 @@
 // What the person has open or running besides their agents' turns, for the Activity window (page/activity.ts): the
-// notebooks with a kernel started, in the pane or behind another chat, and the whiteboards open beside a chat or in Files.
-// Each is shown where it is with Open; a notebook's cell is stopped there, and its kernel shut down.
+// notebooks with a kernel started, in the pane or behind another chat; the terminals of each host; and the whiteboards open
+// beside a chat or in Files. Each is shown where it is with Open; a notebook's cell is stopped there, its kernel shut down
+// and a terminal ended: one another of the person's browsers opened can be ended here, never looked into. The terminals
+// are asked of the hosts while the window is open; nothing of it is kept.
+import { hostRecords } from "../../workspace/hostlink/hosts";
 import type { Thing } from "../activity/view";
+import type { Answer } from "../window/computers";
 import { leaveBoard } from "./board";
+import { toast } from "./dom";
 import { FILES, fileMode, goHome, showChat } from "./home";
+import { openHostShell, openHostTerminal } from "./host-term";
 import { hooks } from "./hooks";
 import { closedOf, renderArtifacts, runningNotebooks } from "./pane";
 import { session, state } from "./session";
 import { hostAgents, setOpenArtifact } from "./state";
 
+type Call = <T>(host: string, method: string, params?: unknown) => Promise<Answer<T>>;
+type Term = { id: string; run?: string; kind: string; since: number; attached: number; mine: boolean; device: string; folder?: string };
+const isTerm = (t: Term) => [t?.id, t?.kind, t?.device].every((x) => typeof x === "string") && [t.since, t.attached].every(Number.isFinite);
 const last = (path: string) => path.split("/").filter(Boolean).at(-1) ?? "/";
-const chatTitle = (id: string) => (id === FILES.id ? undefined : hostAgents?.about(id)?.title ?? state.threads.find((t) => t.id === id)?.title);
-const beside = (thread: string) => { const t = chatTitle(thread); return t ? { chat: t } : {}; };
-/** A tab beside a chat, or in Files: shown. */
-async function showTab(thread: string, id: string) {
-  // (the board gone from over it, as for a chat)
-  leaveBoard(thread === FILES.id ? fileMode : thread === state.current && !fileMode);
-  if (thread === FILES.id) return void goHome(true, id);
-  if (hostAgents?.about(thread)) hostAgents.open(thread); else await showChat(thread);
-  // (shown once its chat is: one that was left asks first)
-  for (let i = 0; i < 100 && (state.current !== thread || fileMode); i++) await new Promise((r) => setTimeout(r, 50));
-  if (state.current === thread && !fileMode) { setOpenArtifact(id); renderArtifacts(); }
-}
+/** how many one host is taken at its word for */
+const MOST = 100;
 
-type Entry = Thing & { show: () => unknown; end?: () => void };
-const notebooks = (): Entry[] => runningNotebooks().map((m) => ({
-  key: `notebook ${m.key}`, kind: "Notebooks", title: m.title, on: m.running, words: `${m.running ? "Running" : "Idle"} in this browser`, ...beside(m.thread),
-  stop: m.running ? { label: "Stop", title: "Stops the running cell. Variables stay." } : { label: "Shut down", title: "Ends its kernel. Its variables are gone, the notebook stays." },
-  show: () => showTab(m.thread, m.id), end: () => { if (m.running) m.h.nb!.interrupt(); else m.h.nb!.stopKernel(); for (const f of hooks.notebooks) f(); },
-}));
-/** The person's own tabs of whiteboards: those in Files, then beside this browser's chats, the newest first, and the hosts'. */
-function boards(): Entry[] {
-  return [...new Set([FILES.id, ...state.threads.map((t) => t.id).reverse(), ...(hostAgents?.ids() ?? [])])].flatMap((id) => {
-    const t = id === FILES.id ? FILES : hostAgents?.has(id) ? hostAgents.here(id) : session.chat(id), shut = t && closedOf(t);
-    return (t?.artifacts ?? []).filter((a) => a.kind === "board" && a.path && !a.turn_id && !shut!.has(a.id)).map((a): Entry => ({
-      key: `board ${id}/${a.id}`, kind: "Whiteboards", title: last(a.path!).replace(/\.board\.json$/i, ""), words: id === FILES.id ? "in Files" : "", ...beside(id), show: () => showTab(id, a.id),
+export function openThings(o: { call: Call; changed: () => void }) {
+  const terms = new Map<string, (Term & { at: number })[]>(), homes = new Map<string, string>();
+  let looks = 0;
+  /** The hosts asked anew. One that can't be asked now, or is too old to say: nothing of it is listed. */
+  async function look() {
+    const n = ++looks;
+    await Promise.all(hostRecords().map(async (r) => {
+      const t = await o.call<{ now?: number; terminals?: unknown }>(r.id, "term.list");
+      if (n !== looks) return;
+      // (by this browser's clock, and as it was said first: an answer a little slower doesn't move it)
+      const had = terms.get(r.id) ?? [], late = "ok" in t && Number.isFinite(t.ok.now) ? Date.now() - t.ok.now! : 0;
+      terms.set(r.id, "ok" in t && Array.isArray(t.ok.terminals) ? (t.ok.terminals as Term[]).filter(isTerm).slice(0, MOST).map((x) => ({ ...x, at: had.find((y) => y.id === x.id && y.device === x.device && y.since === x.since)?.at ?? x.since + late })) : []);
     }));
-  });
+    if (n === looks) o.changed();
+  }
+  const homeOf = async (host: string) => {
+    if (!homes.has(host)) { const h = await o.call<{ home?: unknown }>(host, "fs.home"); if ("ok" in h && typeof h.ok.home === "string") homes.set(host, h.ok.home.replace(/\/+$/, "")); }
+    return homes.get(host);
+  };
+  /** A path of the host's as Files has it, from its home folder; null outside it. */
+  const inHome = (home: string | undefined, path: string) => (home === undefined ? null : path === home ? "/" : path.startsWith(`${home}/`) ? path.slice(home.length) : null);
+
+  const chatTitle = (id: string) => (id === FILES.id ? undefined : hostAgents?.about(id)?.title ?? state.threads.find((t) => t.id === id)?.title);
+  const beside = (thread: string) => { const t = chatTitle(thread); return t ? { chat: t } : {}; };
+  /** A tab beside a chat, or in Files: shown. */
+  async function showTab(thread: string, id: string) {
+    // (the board gone from over it, as for a chat)
+    leaveBoard(thread === FILES.id ? fileMode : thread === state.current && !fileMode);
+    if (thread === FILES.id) return void goHome(true, id);
+    if (hostAgents?.about(thread)) hostAgents.open(thread); else await showChat(thread);
+    // (shown once its chat is: one that was left asks first)
+    for (let i = 0; i < 100 && (state.current !== thread || fileMode); i++) await new Promise((r) => setTimeout(r, 50));
+    if (state.current === thread && !fileMode) { setOpenArtifact(id); renderArtifacts(); }
+  }
+
+  type Entry = Thing & { show?: () => unknown; end?: () => Promise<string | null> };
+  const notebooks = (): Entry[] => runningNotebooks().map((m) => ({
+    key: `notebook ${m.key}`, kind: "Notebooks", title: m.title, on: m.running, words: `${m.running ? "Running" : "Idle"} in this browser`, ...beside(m.thread), open: true,
+    stop: m.running ? { label: "Stop", title: "Stops the running cell. Variables stay." } : { label: "Shut down", title: "Ends its kernel. Its variables are gone, the notebook stays." },
+    show: () => showTab(m.thread, m.id),
+    async end() { if (m.running) m.h.nb!.interrupt(); else m.h.nb!.stopKernel(); for (const f of hooks.notebooks) f(); return null; },
+  }));
+  function terminals(): Entry[] {
+    return hostRecords().flatMap((r) => (terms.get(r.id) ?? []).map((t): Entry => {
+      const shell = t.id === "main", signIn = t.kind === "sign-in", folder = t.mine ? t.folder : undefined;
+      return {
+        key: `terminal ${r.id}/${t.device}/${t.id}`, kind: "Terminals", title: shell ? "Shell" : signIn ? "Sign-in" : folder ? `Shell in ${last(folder)}` : "Shell in a folder",
+        words: `on ${r.name}${shell || t.mine ? "" : ", in another browser"}`, at: t.at,
+        stop: { label: "End", title: signIn ? "Stops the sign-in." : "Ends the shell, and what runs in it.", sure: signIn ? "Stop this sign-in?" : `End this shell on ${r.name}? What runs in it stops.` },
+        // (another browser's own is its alone: it can only be ended)
+        ...(shell ? { open: true, show: () => openHostShell(r) } : folder ? { open: true, async show() {
+          const at = inHome(await homeOf(r.id), folder);
+          if (at) openHostTerminal(r, t.id, at); else toast(`That terminal can't be opened now: ${r.name} isn't connected.`, 5000);
+        } } : {}),
+        async end() { const a = await o.call<{ ended: boolean }>(r.id, "term.end", { id: t.id, device: t.device, ...(t.run ? { run: t.run } : {}) }); return "no" in a ? a.no : a.ok.ended ? null : "It had ended already."; },
+      };
+    }));
+  }
+  /** The person's own tabs of whiteboards: those in Files, then beside this browser's chats, the newest first, and the hosts'. */
+  function boards(): Entry[] {
+    return [...new Set([FILES.id, ...state.threads.map((t) => t.id).reverse(), ...(hostAgents?.ids() ?? [])])].flatMap((id) => {
+      const t = id === FILES.id ? FILES : hostAgents?.has(id) ? hostAgents.here(id) : session.chat(id), shut = t && closedOf(t);
+      return (t?.artifacts ?? []).filter((a) => a.kind === "board" && a.path && !a.turn_id && !shut!.has(a.id)).map((a): Entry => ({
+        key: `board ${id}/${a.id}`, kind: "Whiteboards", title: last(a.path!).replace(/\.board\.json$/i, ""), words: id === FILES.id ? "in Files" : "", ...beside(id), open: true, show: () => showTab(id, a.id),
+      }));
+    });
+  }
+  const all = (): Entry[] => [...notebooks(), ...terminals(), ...boards()];
+  return {
+    look,
+    list: (): Thing[] => all().map(({ show: _, end: __, ...t }) => t),
+    /** how many notebooks run a cell now; and whether there's anything at all */
+    running: () => notebooks().filter((x) => x.on).length,
+    any: () => all().length > 0,
+    open: (key: string) => void all().find((x) => x.key === key)?.show?.(),
+    /** what went wrong, if anything did */
+    async stop(key: string): Promise<string | null> {
+      const x = all().find((y) => y.key === key);
+      if (!x?.end) return "It isn't there any more.";
+      const no = await x.end();
+      if (x.kind === "Terminals") await look();
+      return no;
+    },
+  };
 }
-const all = (): Entry[] => [...notebooks(), ...boards()];
-/** The list, to be shown. */
-export const things = (): Thing[] => all().map(({ show: _, end: __, ...t }) => t);
-/** How many notebooks run a cell now. */
-export const runningCells = () => notebooks().filter((x) => x.on).length;
-export const openThing = (key: string) => void all().find((x) => x.key === key)?.show();
-export const stopThing = (key: string) => all().find((x) => x.key === key)?.end?.();

@@ -16,26 +16,30 @@ import { folded, lineDiff } from "./diff";
 import { ago, cut, el, type Kid, makeWindow, plural, type Props, when, whole, written } from "../window/window";
 import css from "./activity.css" with { type: "text" };
 
-export type Running = { id: string; title: string; agent: string; /** its computer's name; none: this browser */ host?: string };
-/** Something the person has open, or that runs: a notebook or a whiteboard. */
+export type Running = { id: string; title: string; agent: string; /** its computer's name; none: this browser */ host?: string; /** the turn there, as that computer lists it */ turn?: string };
+/** Something the person has open, or that runs: a notebook, a terminal, a whiteboard. */
 export type Thing = {
-  key: string; kind: "Notebooks" | "Whiteboards"; title: string;
-  /** what it does and where, in words; the chat it's beside */
-  words: string; chat?: string;
+  key: string; kind: "Notebooks" | "Terminals" | "Whiteboards"; title: string;
+  /** what it does and where, in words; the chat it's beside; since when */
+  words: string; chat?: string; at?: number;
   /** a dot: it runs now, or doesn't (none: it isn't said) */
   on?: boolean;
-  /** ends what runs in it */
-  stop?: { label: string; title: string };
+  open?: true;
+  /** ends it, or what runs in it; `sure`: asked first */
+  stop?: { label: string; title: string; sure?: string };
 };
-const KINDS: Thing["kind"][] = ["Notebooks", "Whiteboards"];
+const KINDS: Thing["kind"][] = ["Notebooks", "Terminals", "Whiteboards"];
 /** how many of one kind are shown before "more" */
 const FEW = 5;
 export type ViewOptions = {
   activity: Activity;
-  /** the notebooks and whiteboards there are */
+  /** the notebooks, terminals and whiteboards there are */
   things: () => Thing[];
   openThing: (key: string) => void;
-  stopThing: (key: string) => void;
+  /** what went wrong, if anything did */
+  stopThing: (key: string) => Promise<string | null>;
+  /** the hosts asked anew which of them there are */
+  look: () => void;
   /** the turns running now, on every computer and in this browser */
   running: () => Running[];
   /** stops one: what went wrong, if anything did */
@@ -289,15 +293,25 @@ export function mountActivity(o: ViewOptions): View {
     return [search, ...l.map((i) => row(h, i)), h.has && !l.length && el("p", "act-none", {}, q ? "None of them says that." : h.held.some((x) => x.conversation === where!.conversation) ? "Nothing else wakes this chat's agent by itself." : "Nothing wakes this chat's agent by itself.")];
   }
 
-  function stopThing(t: Thing) { said = ""; o.stopThing(t.key); draw(); }
+  async function stopThing(t: Thing) {
+    const key = `end ${t.key}`;
+    if (busy.has(key)) return;
+    busy.add(key); said = sure = ""; draw();
+    let no: string | null;
+    try { no = await o.stopThing(t.key); } finally { busy.delete(key); }
+    said = no ?? "";
+    draw();
+  }
   function thing(t: Thing): HTMLElement {
     const s = t.stop, name = `${t.title}, ${t.words}`;
+    if (s?.sure && sure === t.key) return el("div", "act-run act-sure", { role: "alertdialog", "aria-label": s.sure }, el("span", "", {}, s.sure),
+      button(s.label, `end ${t.key}`, () => stopThing(t), "btn danger"), button("Keep", `keep ${t.key}`, () => { sure = ""; draw(); }));
     return el("div", "act-run", { "data-thing": t.key },
       t.on !== undefined && el("span", `act-dot${t.on ? " on" : ""}`, { "aria-hidden": "true" }),
       el("span", "act-t", { title: t.title }, t.title),
-      el("span", "act-sub", {}, [t.words, t.chat ? `beside “${cut(t.chat, 40)}”` : ""].filter(Boolean).join(", ")),
-      button("Open", `show ${t.key}`, () => { win.close(); o.openThing(t.key); }, "btn", { "aria-label": `Open ${name}` }),
-      s && button(s.label, `end ${t.key}`, () => stopThing(t), "btn", { title: s.title, "aria-label": `${s.label} ${name}` }));
+      el("span", "act-sub", {}, [t.words, t.chat ? `beside “${cut(t.chat, 40)}”` : "", t.at ? `opened ${ago(t.at)}` : ""].filter(Boolean).join(", ")),
+      t.open && button("Open", `show ${t.key}`, () => { win.close(); o.openThing(t.key); }, "btn", { "aria-label": `Open ${name}` }),
+      s && button(s.label, s.sure ? `ask ${t.key}` : `end ${t.key}`, () => { if (!s.sure) return stopThing(t); sure = t.key; draw(); win.find(`[data-key="keep ${CSS.escape(t.key)}"]`)?.focus(); }, "btn", { title: s.title, "aria-label": `${s.label} ${name}` }));
   }
   /** Those of one kind, a few of many until they're all asked for. */
   function group(kind: Thing["kind"], all: Thing[]): Kid {
@@ -361,6 +375,7 @@ export function mountActivity(o: ViewOptions): View {
     clearInterval(timer); clearInterval(clock);
     let n = 0;
     timer = setInterval(() => activity.refresh(), 60_000);
+    // (the terminals too, every 5 s)
     clock = setInterval(() => { tick(); if (!where && ++n % 5 === 0) o.look(); }, 1000);
     o.look();
     activity.refresh(true);

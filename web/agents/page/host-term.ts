@@ -593,11 +593,12 @@ function makeDock() {
   addEventListener("resize", () => { if (!root.hidden) place(); });
   dress();
   return {
-    async open(record: HostRecord, what: What, name: string, done?: () => void) {
+    /** `id`: that one of this browser's, which runs already; gone meanwhile, nothing is opened in its place */
+    async open(record: HostRecord, what: What, name: string, done?: () => void, id?: string) {
       root.hidden = false; place();
       // (the shell, here already: shown; pressed while it's shown: hidden)
       const link = linkOf(record), main = what.folder === undefined && !what.signIn;
-      const had = main ? sessions.find((s) => s.shell && s.record?.id === record.id && !s.over) : undefined;
+      const had = main || id ? sessions.find((s) => (id ? s instanceof Session && s.key === id : s.shell) && s.record?.id === record.id && !s.over) : undefined;
       if (had) { show(had); return; }
       say.textContent = "Loading…";
       const at = hidden;
@@ -607,14 +608,15 @@ function makeDock() {
       k.ensureXtermCss();
       if (!document.getElementById("ht-keys-css")) document.head.append(el("style", { id: "ht-keys-css", textContent: k.KEYS_CSS(".ht-keys") }));
       // (opened twice while it loaded)
-      const now = main ? sessions.find((s) => s.shell && s.record?.id === record.id) : undefined;
+      const now = main || id ? sessions.find((s) => (id ? s instanceof Session && s.key === id : s.shell) && s.record?.id === record.id) : undefined;
       if (now && !now.over) { show(now); return; }
       if (now) { remove(now); root.hidden = false; }
       const two = (ourHosts()?.length ?? 1) > 1;
       // (from before a reload: this same one, and the others of this tab's on that host beside it)
-      const mine = kept().filter((x) => x.host === record.id && !sessions.some((s) => s instanceof Session && s.key === x.id)), back = main ? undefined : mine.find((x) => same(x.what, what));
+      const mine = kept().filter((x) => x.host === record.id && !sessions.some((s) => s instanceof Session && s.key === x.id)), back = main ? undefined : mine.find((x) => (id ? x.id === id : same(x.what, what)));
       for (const x of mine) if (x !== back) { const s: Session = new Session(record, link, x.what, x.name, draw, undefined, x.id, () => remove(s)); put(s, undefined, false); }
-      put(new Session(record, link, what, two && main ? record.name : name, draw, done, back?.id));
+      const it: Session = new Session(record, link, back?.what ?? what, two && main ? record.name : back?.name ?? name, draw, done, id ?? back?.id, id ? () => { remove(it); toast("That terminal has ended.", 4000); } : undefined);
+      put(it);
     },
     shows: (id: string) => !root.hidden && !!shown && shown.shell && shown.record?.id === id,
     hide: hideIt,
@@ -665,6 +667,8 @@ export { icon as terminalIcon };
 
 /** The host's shell: opened, or joined as it was left. */
 export const openHostShell = (record: HostRecord) => void theDock().open(record, {}, `Terminal on ${record.name}`);
+/** One that runs on the host, of this browser's own: shown here. `folder`: as Files has it ("/proj"). */
+export const openHostTerminal = (record: HostRecord, id: string, folder: string) => void theDock().open(record, { folder }, folder.split("/").filter(Boolean).at(-1) ?? "/", undefined, id);
 /** A shell in a folder of the host's (`place`: its Files location). */
 export function openShellIn(place: string, path: string) {
   const r = ourHosts()?.find((x) => `machine:${x.id}` === place);

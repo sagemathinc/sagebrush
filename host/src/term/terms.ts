@@ -74,6 +74,8 @@ type Kind = "shell" | "folder" | "sign-in";
 type Sub = { v: Viewer; me: string; sent: number; acked: number; size?: Size; told?: string };
 type Term = {
   id: string; run: string; kind: Kind; dev: string; since: number; size: Size; signIn?: SignIn;
+  /** a folder's shell: the folder it was opened in */
+  folder?: string;
   p: { pid: number; exitCode: number | null; signalCode: unknown; exited: Promise<number>; kill(s?: number): void };
   pty: { write(b: Uint8Array): number; resize(c: number, r: number): void; close(): void; localFlags?: number | bigint } | null;
   ring: Buffer; total: number; subs: Map<string, Sub>;
@@ -148,6 +150,7 @@ export class Terms {
     if (id !== MAIN) this.room(v.key, this.at(v.key, id));
     this.drop(this.at(v.key, id));
     const t = this.start(id, kind, v.key, size, argv, extra, cwd, from.signIn);
+    if (kind === "folder") t.folder = cwd;
     return { ...this.join(v, t, null), joined: false, cwd, ...(note ? { note } : {}) };
   }
 
@@ -248,8 +251,9 @@ export class Terms {
     this.end(t, "ended by the person, in this or another browser");
     return true;
   }
+  /** Those running now. The folder of one is said to its own browser only. */
   list(v: Pick<Viewer, "key">) {
-    return [...this.terms.values()].filter((t) => !t.over).map((t) => ({ id: t.id, kind: t.kind, since: t.since, attached: t.subs.size, mine: t.dev === v.key, device: fingerprint(t.dev) }));
+    return [...this.terms.values()].filter((t) => !t.over).map((t) => ({ id: t.id, run: t.run, kind: t.kind, since: t.since, attached: t.subs.size, mine: t.dev === v.key, device: fingerprint(t.dev), ...(t.folder !== undefined && t.dev === v.key ? { folder: t.folder } : {}) }));
   }
   /** How many run now, everybody's. */
   running() { return [...this.terms.values()].filter((t) => !t.over).length; }
