@@ -487,6 +487,22 @@ try {
     await press(btn("Type again", D));
     await line("echo go''on");
     ok("HT-end-lost-typed", await has(/^goon$/m) && !/forit/.test(await ev(text)), "…and what was typed after End isn't typed into it", await ev(text));
+    // (typed and on its way when End was pressed, and the connection breaks before either is answered: it ran)
+    const ran = join(home, "ran");
+    link.ms = 250;
+    await line(`echo x >> ${ran}`);
+    await sleep(305);
+    await more("End this shell");
+    await sleep(60);
+    cut();
+    await sleep(600);
+    const once = () => { try { return readFileSync(ran, "utf8"); } catch { return ""; } };
+    ok("HT-end-sent", once() === "x\n" && await seen(`/What you typed last may have run\\./.test(${said}) && !/Not typed/.test(${said})`, 5000), "typed, on its way when End was pressed, and unanswered: it says that it may have run, as it did", [once(), await ev(said)]);
+    link.ms = 60; link.down = false;
+    ok("HT-end-sent-back", await seen(`/^The shell wasn't ended: it's still running\\. What you typed last may have run\\./.test(${said})`, 25000), "…and so when it's back", await ev(said));
+    await press(btn("Type again", D));
+    await line("echo af''ter");
+    ok("HT-end-sent-once", await has(/^after$/m) && once() === "x\n", "…and it isn't typed a second time", once());
     // (…and another browser starts the next meanwhile)
     link.ms = 600;
     await more("End this shell");

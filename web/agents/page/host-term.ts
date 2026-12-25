@@ -88,11 +88,12 @@ class Session {
   private drawing: boolean[] = [];
   private client: HostClient | null = null;
   // (this page's typing: `queue` holds the bytes from `at` on that the host hasn't said it took; `sent`: up to where
-  //  they're on their way now)
+  //  they're on their way now; `far`: up to where any ever were, so the host may have taken them)
   private src = rid();
   private queue = new Uint8Array(0);
   private at = 0;
   private sent = 0;
+  private far = 0;
   private calls = 0;
   private hold: ReturnType<typeof setTimeout> | undefined;
   private tries = 0;
@@ -167,7 +168,7 @@ class Session {
       // (it wasn't here yet: it isn't opened again to end it)
       if (!this.run) { this.maybe = true; this.end(`The connection broke before the shell was ended: it may still be running on ${this.record.name}.`, "Open again"); return; }
       this.endLost = true;
-      if (typed) this.refuse("you had pressed End");
+      this.lose("you had pressed End", typed);
     }
     if (c) { this.client = c; void this.join(c); return; }
     if (this.link.dropped) { this.end(`${this.record.name} was forgotten in this browser.`, null); return; }
@@ -233,9 +234,15 @@ class Session {
     if (this.run) { this.term!.reset(); this.lose("this is another shell than it was for"); }
     this.run = run; this.have = this.acked = this.replayTo = 0; this.unsure = this.endLost = this.skipped = false; this.me = undefined;
   }
-  /** What's waiting to go is let go, and said if there was any. */
-  private lose(why: string) { if (this.queue.length) this.refuse(why); this.letGo(); }
-  private letGo() { this.queue = new Uint8Array(0); this.src = rid(); this.at = this.sent = this.calls = 0; }
+  /** What's waiting to go is let go, and said if there was any (`rest`: also some that isn't in the queue any more). What was
+   *  on its way and never answered may have run: that isn't said to be not typed. `none`: the host said it took none of it. */
+  private lose(why: string, rest = false, none = false) {
+    const way = none ? 0 : Math.max(0, Math.min(this.queue.length, this.far - this.at));
+    rest ||= this.queue.length > way;
+    this.queue = new Uint8Array(0); this.src = rid(); this.at = this.sent = this.far = this.calls = 0;
+    if (way) { this.held = `What you typed last may have run${rest ? ", and what came after it wasn't typed" : ""}. What you type now isn't typed until you press Type again.`; this.changed(); }
+    else if (rest) this.refuse(why);
+  }
   private refuse(why: string) { this.held = `Not typed: ${why}. Nor is what you type now, until you press Type again.`; this.changed(); }
   /** The person has seen that a part wasn't typed. */
   goOn() { this.held = ""; this.changed(); }
@@ -305,7 +312,7 @@ class Session {
     if (!c || !this.run || this.opening || this.ending || this.hold !== undefined) return;
     while (this.calls < AT_ONCE && this.sent < this.at + this.queue.length) {
       const from = this.sent, d = this.queue.slice(from - this.at, from - this.at + CALL_MAX);
-      this.sent += d.length; this.calls++;
+      this.sent += d.length; this.far = Math.max(this.far, this.sent); this.calls++;
       void c.call("term.input", { id: this.id, src, from, data: b64(d) }, ANSWER_MS).then((r) => {
         if (this.client !== c || this.src !== src || this.over) return; // (sent again once it's joined again, and typed once)
         this.calls--;
@@ -319,7 +326,7 @@ class Session {
           this.sent = this.at;
           this.say("The program isn't reading what you type.");
           this.hold ??= setTimeout(() => { this.hold = undefined; this.sent = this.at; this.pump(); }, 500);
-        } else if (r.error && !r.closed && reasonOf(r) !== "gone") this.lose(reasonOf(r) === "late" ? "the connection was held up for too long" : r.error.message);
+        } else if (r.error && !r.closed && reasonOf(r) !== "gone") this.lose(reasonOf(r) === "late" ? "the connection was held up for too long" : r.error.message, false, true);
         // (gone: its end is told by itself, after its last output)
       });
     }
@@ -344,8 +351,10 @@ class Session {
     if (!c) { toast(`${this.record.name} isn't connected: the shell goes on there.`, 4000); return; }
     // (the host hasn't been asked for it yet, and won't be)
     if (!this.run && !this.sentOpen && !this.back) { this.end("Ended.", "New shell"); return; }
-    this.ending = { at: Date.now(), early: !this.run, typed: this.queue.length > 0 };
-    this.letGo();
+    // (what never left is let go; what's on its way may be answered yet)
+    const way = Math.max(0, this.far - this.at);
+    this.ending = { at: Date.now(), early: !this.run, typed: this.queue.length > way };
+    this.queue = this.queue.slice(0, way);
     if (this.run) await this.endNow(c); else this.say("ending…");
   }
   /** It goes on: `words` say why. What was typed for it before End, or since, isn't. */
@@ -353,8 +362,7 @@ class Session {
     const typed = this.ending?.typed;
     this.ending = null;
     this.say(words, true);
-    if (typed) this.refuse("you had pressed End");
-    this.pump();
+    this.lose("you had pressed End", typed);
   }
   /** End the run this page has, and say what came of it; not before the host has answered. */
   private async endNow(c: HostClient) {
