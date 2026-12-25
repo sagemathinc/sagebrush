@@ -186,6 +186,8 @@ class Session {
     link.notify.add(note); link.state.add(state);
     this.off = () => { link.notify.delete(note); link.state.delete(state); };
   }
+  /** Asked for again: opened anew if the host has it no more, and `done` told too as it's over. */
+  goesOn(done?: () => void) { this.quiet = undefined; const f = this.done; if (done) this.done = f ? () => { try { f(); } catch {} done(); } : done; }
   get shell() { return this.id === "main"; }
   get key() { return this.id; }
   get signIn() { return !!this.what.signIn; }
@@ -619,10 +621,12 @@ function makeDock() {
       root.hidden = false; place();
       if (!was) wanted = undefined;
       else if (was.full) { root.classList.add("full"); dress(); }
-      // (the shell, here already: shown; pressed while it's shown: hidden)
+      // (the shell, here already: shown; pressed while it's shown: hidden. A sign-in that still runs, back by itself after a
+      //  reload say: that one goes on, never a second for the same)
       const link = linkOf(record), main = what.folder === undefined && !what.signIn;
-      const had = main || id ? sessions.find((s) => (id ? s instanceof Session && s.key === id : s.shell) && s.record?.id === record.id && !s.over) : undefined;
-      if (had) { show(had); return; }
+      const is = (s: Session | Own) => s.record?.id === record.id && (id ? s instanceof Session && s.key === id : main ? s.shell : !!what.signIn && s instanceof Session && !s.over && same(s.what, what));
+      const had = sessions.find((s) => is(s) && !s.over);
+      if (had) { if (had instanceof Session && had.signIn) had.goesOn(done); show(had); return; }
       say.textContent = "Loading…";
       const at = hidden;
       try { k = await loadKit(); } catch (e) { wanted = undefined; say.textContent = `The terminal didn't load: ${String((e as Error)?.message ?? e).slice(0, 200)}`; try { done?.(); } catch {} return; }
@@ -631,8 +635,8 @@ function makeDock() {
       k.ensureXtermCss();
       if (!document.getElementById("ht-keys-css")) document.head.append(el("style", { id: "ht-keys-css", textContent: k.KEYS_CSS(".ht-keys") }));
       // (opened twice while it loaded)
-      const now = main || id ? sessions.find((s) => (id ? s instanceof Session && s.key === id : s.shell) && s.record?.id === record.id) : undefined;
-      if (now && !now.over) { show(now); return; }
+      const now = sessions.find(is);
+      if (now && !now.over) { if (now instanceof Session && now.signIn) now.goesOn(done); show(now); return; }
       if (now) { remove(now); root.hidden = false; }
       const two = (ourHosts()?.length ?? 1) > 1;
       // (from before a reload: this same one, and the others of this tab's on that host beside it)

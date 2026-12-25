@@ -191,14 +191,14 @@ try {
   // ---- a reload, and stopped as the page joins it again (a slow answer)
   await signIn("claude/third");
   await has(/Paste the code:/, 15000);
-  await ev(`(window.before = 1, true)`);
-  await send("Page.reload");
-  await until(`window.before === undefined && document.readyState === "complete" && !!document.querySelector("#threads .thost .conn.on")`);
   {
     const attach = H.terms.attach;
     let joined = 0;
-    // (answered as ever, but the page is told late: as on a slow link)
+    // (answered as ever, but the page is told late: as on a slow link; the page joins it by itself)
     H.terms.attach = function (...a) { joined++; const r = attach.apply(this, a); return new Promise((y) => setTimeout(() => y(r), 1500)); };
+    await ev(`(window.before = 1, true)`);
+    await send("Page.reload");
+    await until(`window.before === undefined && document.readyState === "complete" && !!document.querySelector("#threads .thost .conn.on")`);
     await signIn("claude/third");
     await until(`${D}?.querySelector(".ht-tab[aria-selected=true]")?.textContent === "Sign in to Claude Code: third"`);
     for (let i = 0; i < 100 && !joined; i++) await sleep(20);
