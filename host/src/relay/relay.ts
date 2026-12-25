@@ -88,6 +88,7 @@ export function startRelay(o: RelayOptions) {
   }
 
   const size = (m: string | Uint8Array) => (typeof m === "string" ? Buffer.byteLength(m) : m.byteLength);
+  const UNSURE = "couldn't be checked: try again";
   const json = (m: string | Uint8Array) => { if (typeof m !== "string" || m.length > 16_384) return null; try { const v = JSON.parse(m); return v && typeof v === "object" ? v : null; } catch { return null; } };
   const close = (ws: Sock | undefined, code: number, reason: string) => { try { ws?.close(code, reason); } catch {} };
 
@@ -126,9 +127,11 @@ export function startRelay(o: RelayOptions) {
     if (r?.t !== "register" || !pub || !verifySig(pub, registerText(origin, d.nonce), r.sig)) { d.state = "closed"; close(ws, 4401, "bad registration"); log("refused a registration: bad signature"); return; }
     const id = idOf(pub);
     if (d.want && d.want !== id) { d.state = "closed"; close(ws, 4401, "bad registration"); log("refused a registration: not the id it named"); return; }
-    let who: { account: string } | null = null;
-    try { who = await o.admit({ role: "host", token: typeof r.token === "string" ? r.token.slice(0, 4096) : undefined, id, ip: d.ip }); } catch { who = null; }
+    // (a check that fails says nothing about the token: not admitted now, and told to come again)
+    let who: { account: string } | null = null, unsure = false;
+    try { who = await o.admit({ role: "host", token: typeof r.token === "string" ? r.token.slice(0, 4096) : undefined, id, ip: d.ip }); } catch { unsure = true; }
     if (d.state !== "checking") return; // (the socket closed while admission was asked)
+    if (unsure) { d.state = "closed"; close(ws, 4408, UNSURE); log(`host ${id} not registered: whether it's admitted couldn't be checked`); return; }
     if (!who || typeof who.account !== "string") { d.state = "closed"; close(ws, 4403, "not admitted: sign in"); log(`refused host ${id}: not admitted`); return; }
     clearTimeout(d.timer);
     d.state = "registered"; d.id = id;
@@ -154,10 +157,11 @@ export function startRelay(o: RelayOptions) {
   async function connect(ws: Sock, d: Extract<Data, { kind: "connect" }>, m: string | Uint8Array) {
     const r = json(m);
     if (r?.t !== "connect") { d.state = "closed"; close(ws, 4400, "say connect first"); return; }
-    let who: { account: string } | null = null;
-    try { who = await o.admit({ role: "client", token: typeof r.token === "string" ? r.token.slice(0, 4096) : undefined, id: d.id, ip: d.ip }); } catch { who = null; }
+    let who: { account: string } | null = null, unsure = false;
+    try { who = await o.admit({ role: "client", token: typeof r.token === "string" ? r.token.slice(0, 4096) : undefined, id: d.id, ip: d.ip }); } catch { unsure = true; }
     if (d.state !== "checking") return; // (the socket closed, or ran out of time, while admission was asked)
     const no = (code: number, why: string) => { d.state = "closed"; close(ws, code, why); };
+    if (unsure) return no(4408, UNSURE);
     if (!who || typeof who.account !== "string") return no(4403, "not admitted: sign in");
     const h = hosts.get(d.id);
     if (!h) return no(4404, "host not connected");
