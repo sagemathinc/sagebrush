@@ -99,8 +99,18 @@ const bump = (p: Pass, k: keyof NonNullable<Pass["pages"]>) => {
 };
 
 export async function passOf(w: Workspace, ns: string): Promise<Pass | undefined> {
-  return inTx(w.ws, META, "readonly", (tx) => req(tx.objectStore(META).get(passKey(ns)))) as Promise<Pass | undefined>;
+  return inTx(w.ws, META, "readonly", (tx) => soundPass(tx.objectStore(META), ns));
 }
+/** The pass kept, if it can go on.  A build before this one could leave two that can't, its ended connection's driver
+ * writing late: a rest of a pass already dropped, without a phase; and a later pass, moved past its `done` without it,
+ * whose index was never put in place (its replaced records would go with nothing captured).  `stage` drops those. */
+async function soundPass(meta: IDBObjectStore, ns: string): Promise<Pass | undefined> {
+  const p = (await req(meta.get(passKey(ns)))) as Pass | undefined;
+  if (!p || !Number.isSafeInteger(p.gen) || !PHASES.includes(p.phase)) return undefined;
+  if (PHASES.indexOf(p.phase) > PHASES.indexOf("done") && (((await req(meta.get(genKey(ns)))) as number | undefined) ?? 0) !== p.gen) return undefined;
+  return p;
+}
+const PHASES: Phase[] = ["log", "capture", "done", "view", "retire", "announce"];
 export async function obligationOf(w: Workspace, ns: string): Promise<Obligation | undefined> {
   return inTx(w.ws, META, "readonly", (tx) => req(tx.objectStore(META).get(rebuildKey(ns)))) as Promise<Obligation | undefined>;
 }
@@ -143,8 +153,16 @@ export async function cleanStep(w: Workspace, ns: string): Promise<boolean> {
 export async function stage(w: Workspace, ns: string, serverNext: number): Promise<Pass | "halt" | "clean" | "none"> {
   return inTx(w.ws, [META, "outbox"], "readwrite", async (tx) => {
     const meta = tx.objectStore(META);
-    const cur = (await req(meta.get(passKey(ns)))) as Pass | undefined;
+    const cur = await soundPass(meta, ns);
     if (cur) return cur;
+    const rest = (await req(meta.get(passKey(ns)))) as Partial<Pass> | undefined;
+    if (rest) {
+      // (one that can't go on (soundPass): what it staged is cleaned, and the obligation gets a pass of its own)
+      if (Number.isSafeInteger(rest.gen)) meta.put([...(((await req(meta.get(cleanKey(ns)))) as string[] | undefined) ?? []), "i:" + genPrefix(ns, rest.gen!), "j:" + journalPrefix(ns, rest.gen!)], cleanKey(ns));
+      meta.delete(passKey(ns));
+      meta.delete(passCursorKey(ns));
+      return "clean";
+    }
     const flag = (await req(meta.get(rebuildKey(ns)))) as Obligation | undefined;
     if (!flag) return "none";
     if (((await req(meta.get(cleanKey(ns)))) as string[] | undefined)?.length) return "clean";
@@ -200,7 +218,7 @@ async function setPass(w: Workspace, ns: string, f: (p: Pass) => Pass) {
 /** Pass `gen`, if it is the one kept and still in `phase`: asked in a step's own transaction, as the driver of a
  * connection that ended may come after its successor's (it then does nothing). */
 async function passIn(meta: IDBObjectStore, ns: string, gen: number, phase: Phase): Promise<Pass | undefined> {
-  const p = (await req(meta.get(passKey(ns)))) as Pass | undefined;
+  const p = await soundPass(meta, ns);
   return p?.gen === gen && p.phase === phase ? p : undefined;
 }
 /** Where a step goes on from: `p`'s position if it is one of this phase's, else the phase's start.  (A build before this
@@ -315,7 +333,7 @@ export async function captureStep(w: Workspace, ns: string, gen: number): Promis
     const jp = journalPrefix(ns, p.gen), n = { requests: 3 };
     // (the journal still draining, if any: an earlier pass's reissue journal, or the first sync's adoption journal)
     const active = (await req(meta.get(journalKey(ns)))) as string | undefined;
-    const at = placeIn(p, ["records", "journals", "replay"], { step: "records", dseq: 0 });
+    const at = placeIn(p, p.captured ? ["records", "journals", "replay"] : ["records", "journals"], { step: "records", dseq: 0 });
     // (a notebook kept off sync, which only a tab of an older build's ops name: left out)
     const kept = await keptOut(tx, ns);
     n.requests += 1 + (kept.size && 2 + 3 * kept.size);

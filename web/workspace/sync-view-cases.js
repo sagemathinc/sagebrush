@@ -183,6 +183,7 @@ async function pass(w, ns, serverNext, log, opts = {}) {
     d = await W.rebuildDone(w, ns, p.gen);
   }
   if (d !== "committed") return d;
+  if (opts.beforeView) await opts.beforeView(await W.passOf(w, ns));
   while (!(await W.viewStep(w, ns, p.gen)).done);
   if (opts.beforeRetire) await opts.beforeRetire(await W.passOf(w, ns));
   while (!(await W.retireStep(w, ns, p.gen)));
@@ -223,7 +224,7 @@ async function traceA4() {
 async function strayPosition() {
   // (what a build before could leave: a late capture's closing wrote its own position and a later W1 into the phase after.
   // The rebuild runs to its end, and an edit made since the capture isn't taken for one that went up)
-  for (const [phase, at] of [["done", { step: "replay" }], ["retire", { step: "replay" }], ["retire", { step: "records", dseq: 0 }], ["retire", { key: "0" }]]) {
+  for (const [phase, at] of [["done", { step: "replay" }], ["view", { step: "replay" }], ["retire", { step: "replay" }], ["retire", { step: "records", dseq: 0 }], ["retire", { key: "0" }]]) {
     const { w, ns, ob } = await setup(), what = `a stray position in ${phase} ${J(at)}`;
     const f = await w.create("/f.txt", { content: "one" });
     await ob.scan();
@@ -237,10 +238,10 @@ async function strayPosition() {
       check(p.phase === phase && last > scanned, `${what}: (an edit after the capture)`);
       await new Promise((ok) => { const tx = w.ws.transaction("meta", "readwrite"); tx.objectStore("meta").put({ ...p, W0: scanned, W1: last, at: at.step === "replay" ? { ...at, seq: scanned } : at }, `sync:${ns}:pass`); tx.oncomplete = ok; });
     };
-    const d = await pass(w, ns, r.dseq + 1, [], phase === "done" ? { beforeDone: stray } : { beforeRetire: stray });
+    const d = await pass(w, ns, r.dseq + 1, [], { [{ done: "beforeDone", view: "beforeView", retire: "beforeRetire" }[phase]]: stray });
     const p = await W.passOf(w, ns), pend = (await all(w.ws, "pending")).find((x) => J(x).includes('"cutoff"'));
     check(d === "committed" && p.phase === "announce" && !(await all(w.ws, "outbox")).some((x) => x.dseq === r.dseq), `${what}: the rebuild ran to its end: ` + J([d, p]));
-    if (phase === "retire") check(pend?.byNs?.[ns]?.cutoff === scanned, `${what}: cut off at what was scanned (${scanned}), not at the edit after it (${last}): ` + J(pend));
+    if (phase !== "done") check(pend?.byNs?.[ns]?.cutoff === scanned, `${what}: cut off at what was scanned (${scanned}), not at the edit after it (${last}): ` + J(pend));
     // (all of it sent, and each record answered: the rebuild's journal first, then what was held behind it)
     const sent = [];
     for (let i = 0; i < 5; i++) {
@@ -251,6 +252,34 @@ async function strayPosition() {
       for (const x of recs) await ob.confirmed([x.dseq]);
     }
     check(sent.at(-1) === (await w.stat("/f.txt")).sha256, `${what}: the edit goes up: ` + J(sent));
+  }
+}
+
+async function strayPass() {
+  // (what a build before could leave of a pass, as strayPosition: the rest of one already dropped, without a phase; a
+  // later one moved to a phase after its `done` without it; and one said to be at its replay with nothing captured)
+  for (const kind of ["rest", "view", "retire", "announce", "replay"]) {
+    const { w, ns, ob } = await setup(), what = `a stray pass (${kind})`;
+    const f = await w.create("/f.txt", { content: "one" });
+    await ob.scan();
+    const [r] = await ob.records(), scanned = await metaGet(w.ws, `sync:${ns}:scanned`);
+    await obligateNow(w, ns);
+    const p = await W.stage(w, ns, r.dseq + 1), at = { step: "replay", seq: scanned }, W0 = scanned, W1 = scanned;
+    if (kind === "replay") await W.logDone(w, ns, p.gen);
+    const left = { rest: { W0, W1, at }, replay: { ...(await W.passOf(w, ns)), W0, W1, at } }[kind] ?? { ...p, phase: kind, at: { step: "echoes", key: "" }, through: r.dseq };
+    await new Promise((ok) => { const tx = w.ws.transaction("meta", "readwrite"); tx.objectStore("meta").put(left, `sync:${ns}:pass`); tx.oncomplete = ok; });
+    if (kind !== "replay") {
+      check((await W.passOf(w, ns)) === undefined && (await W.retireStep(w, ns, p.gen)) && (await ob.records()).length === 1, `${what}: not taken up, nothing removed`);
+      const again = await W.stage(w, ns, r.dseq + 1);
+      check(again === "clean", `${what}: dropped: ` + J(again));
+      const d = await pass(w, ns, r.dseq + 1, []);
+      check(d === "committed" && (await W.passOf(w, ns))?.gen > p.gen, `${what}: another one runs to its end: ` + J([d, await W.passOf(w, ns)]));
+    } else {
+      while (!(await W.captureStep(w, ns, p.gen)));
+      check((await W.passOf(w, ns)).captured === true, `${what}: captured from the start: ` + J(await W.passOf(w, ns)));
+    }
+    const kept = (await all(w.ws, "adoptJournal")).some((x) => x.id === f.fid);
+    check(kept, `${what}: the file whose record is replaced is in the journal, to go up again`);
   }
 }
 
@@ -1138,7 +1167,7 @@ export async function run(wide = "") {
     try { await bigForget(wide === "forget-wide"); } catch (e) { check(false, `bigForget: threw ${e?.stack ?? e}`); }
     return results;
   }
-  for (const t of [remoteCreate, remoteMoves, collisions, theirRenameNotOurs, intentsKept, keptNotDeleted, traceA4, strayPosition, lateEchoes, resetGenerations, traceA3, nCasRestartPins, drainOrder, journalCursorReplaced, writeBases, writeBasesMore, rebuildBases, heldRebuilds, doubtKept, keptThenMoved, modelRuns, () => bigMove(wide)]) {
+  for (const t of [remoteCreate, remoteMoves, collisions, theirRenameNotOurs, intentsKept, keptNotDeleted, traceA4, strayPosition, strayPass, lateEchoes, resetGenerations, traceA3, nCasRestartPins, drainOrder, journalCursorReplaced, writeBases, writeBasesMore, rebuildBases, heldRebuilds, doubtKept, keptThenMoved, modelRuns, () => bigMove(wide)]) {
     try { await t(); } catch (e) { check(false, `${t.name}: threw ${e?.stack ?? e}`); }
   }
   return results;
