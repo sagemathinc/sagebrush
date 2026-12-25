@@ -459,8 +459,14 @@ try {
     await ev(`(() => { window.__here = true; const full = () => { throw new DOMException("full", "QuotaExceededError"); }; const db = IDBDatabase.prototype.transaction; IDBDatabase.prototype.transaction = function (s, mode, o) { if (mode === "readwrite" && this.name !== "sagebrush-agents-chats") full(); return db.call(this, s, mode, o); }; const t = ${EDIT}; t.focus(); t.setSelectionRange(0, 0); return true; })()`);
     await send("Input.insertText", { text: "typed with no room " });
     await sleep(300); site.asked.length = 0;
+    // (the site's answer held back: what waits goes on its new yes alone, not on the one from before the sign-out)
+    let yes; site.hold = new Promise((r) => (yes = r));
     await signOut();
     const stopped = await until(`[...document.querySelectorAll("#artifacts .pane-bar button")].some((b) => b.textContent === "Close without keeping")`, 8000), p0 = await chat();
+    await until(`document.getElementById("stop").hidden`, 9000); await sleep(600);
+    const over = await chat(), early = said().includes(SUMMARY), asks = tokenAsks().length;
+    site.hold = null; yes();
+    ok("LO-sign-out-stopped-asked", !over.busy && !early && asks >= 1 && /Queued/.test(over.log), "  ...its turn ends while the site is asked anew, unanswered: nothing goes", { over, early, asks });
     ok("LO-sign-out-stopped", stopped && /Queued/.test(p0.log) && await until(`document.getElementById("log").innerText.includes("frame: ${SUMMARY}")`, 9000) && !site.asked.some((x) => /logout/.test(x)) && await ev(`window.__here === true`) && await ev(BUTTON), "Sign out, stopped by the page as a file beside the chat can't be saved: the page stays, the site isn't asked to sign out, and what waits goes once it has said yes", { stopped, p0, now: await chat(), bar: await ev(`document.querySelector("#artifacts .pane-bar")?.innerText`), said: said(), asked: site.asked });
   }
   // (Sign out everywhere…, refused: the page stays. The turn ends meanwhile, and what waits isn't sent before the site's yes)
