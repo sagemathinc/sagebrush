@@ -23,6 +23,8 @@ const MISSES = 8;
 const CHECK = 0.01;
 /** How much faster a compiled call is taken to be until a check has measured it. */
 const ASSUMED = 5;
+/** The time saved by a compiled call counts as at least this part of its own: where it gains next to nothing, the next check must come too. */
+const LEAST = 0.5;
 /** A check of a call shorter than this (ms), both ways, times it so many times each way. */
 const SHORT = 0.02, TIMES = 8;
 
@@ -76,7 +78,7 @@ export class Hot {
       const t = performance.now() - t0;
       // (a check costs the interpreter's time and the compiled call's)
       if (check >= t * (this.ratio + 1)) (kept.held = make()).ms = t;
-      else this.saved += t * (this.ratio - 1);
+      else this.saved += t * Math.max(this.ratio - 1, LEAST);
     });
     if (r && kept.held) return this.compare(args, kept.held);
     if (r) { this.misses = 0; return r; }
