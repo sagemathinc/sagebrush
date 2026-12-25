@@ -3,16 +3,18 @@
 // notebook of one of the person's hosts runs on that host (page/host-kernel.ts), or in this browser if the person says so
 // (⋯) or the host can't; another place's runs in this browser (its own worker). Its file is read and written through
 // the place's LocationDoc (web/workspace/location-doc.ts): every save written on the version it started from; a change
-// made elsewhere meanwhile (an agent's write, another tab's) shown in place when nothing typed here is unsaved, cells
-// matched by id so the others keep their outputs; else the pane's bar asks (Keep mine / Reload theirs), never a silent
-// overwrite either way. On Close: saved, or what couldn't be written kept as a copy beside it, or (neither) it stays,
-// downloadable. Its outputs are another place's: drawn isolated (the component's hostOutputs), never in this page's DOM.
+// made elsewhere meanwhile (an agent's write, another tab's) shown in place, cells matched by id so the others keep
+// their outputs, and merged by cell with what isn't saved here (notebook-merge.ts); where both changed one cell the
+// pane's bar asks (Keep mine / Reload theirs), never a silent overwrite either way. On Close: saved, or what couldn't
+// be written kept as a copy beside it, or (neither) it stays, downloadable. Its outputs are another place's: drawn
+// isolated (the component's hostOutputs), never in this page's DOM.
 import { addressOf } from "../workspace/address";
 import type { FileLocation } from "../workspace/locations";
 import { LocationDoc, type Sent } from "../workspace/location-doc";
 import { emptyNotebook } from "../workspace/files-tree";
 import { historyOf, notebookChrome, notebookModule } from "./notebook-chrome";
 import { type DownloadFile, wholeNotebook } from "./notebook-whole";
+import { mergeNotebookText } from "./notebook-merge";
 import { analyzer, reactiveHere } from "./nb-analyzer";
 import { HostKernelWorker, installProgram, ranMark, runsHere, sameSent, sameText, setRunsHere, stopsThere, stopThere, takeBack, textMark, type HostPlace, type Run, type Taken } from "./page/host-kernel";
 
@@ -109,6 +111,9 @@ export function mountPlaceNotebook(o: {
   // (a save the component was told didn't go; written since by the document itself (Try again, Keep mine, its place back):
   //  the component told)
   let owed = false;
+  // (each time the file's text was shown, counted, and the notebook as it was then: a save that was merged on its way with
+  //  a change there says so)
+  let shows = 0, asShown: unknown = null, merged: string | null = null;
   const caughtUp = () => {
     if (!alive || closing || !owed || !comp || !mod || doc.state().kind !== "clean" || doc.unsaved()) return;
     owed = false;
@@ -246,6 +251,8 @@ export function mountPlaceNotebook(o: {
     },
     state: said,
     typed,
+    // (changed there and here: merged by cell; asked only where both changed one)
+    merge: (base, mine, there) => (merged = comp && mod ? mergeNotebookText(mod, name, base, mine, there) : null),
   });
   if (o.kept) { void doc.restore(o.kept.text, o.kept.base, o.kept.sent ?? null); const f = first! as (t: string) => void; first = null; f(doc.text()); }
 
@@ -290,13 +297,16 @@ export function mountPlaceNotebook(o: {
     chrome.unwarn();
     warned = false;
     // (a result that came just now isn't in the file yet, and stays: what's shown is more than the file then)
-    const more = !reloading && now() !== shownText;
+    // (merged with it: the doc has it, and saves it)
+    const more = !reloading && text !== merged && now() !== shownText;
+    merged = null;
     if (reloading) { reloading = false; comp.adopt({ ...d, rev: ++rev }); }
     else remote?.({ ...d, rev: ++rev });
     shownText = now();
     dirty = more && shownText !== text;
     if (dirty) shownText = MORE;
     fileText = good = text;
+    shows++; asShown = comp.snapshot();
     chrome.mode();
     chrome.saved("Updated from the file");
     o.edited?.(dirty);
@@ -404,12 +414,14 @@ export function mountPlaceNotebook(o: {
         //  on the pane's bar, never written over)
         doc.edit(text);
         if (doc.unshown() && doc.unsaved()) doc.dispute();
+        const before = shows;
         await doc.save();
         const st = doc.state();
         owed = st.kind !== "clean";
         if (st.kind === "conflict") return { policy: "ask", conflict: null };
         if (st.kind === "loading") return "not saved: its file isn't read yet";
         if (st.kind === "failed" || st.kind === "away" || st.kind === "gone") return `not saved: ${st.why}`;
+        if (shows !== before) { dirty = now() !== shownText; o.edited?.(dirty); return { saved: "saved", rev: ++rev, doc: asShown }; }
         shownText = out;
         fileText = text;
         if (text === out) good = out; // (else nothing was edited: the file's own text, a notebook or not)
@@ -467,7 +479,7 @@ export function mountPlaceNotebook(o: {
     // ("Saving…" from the first keystroke; a flush that finds nothing changed saves nothing and says nothing: then it's
     //  back to what it said)
     let back = 0, changedSince = false;
-    comp.on("dirty", () => { if (closing) return; o.touched?.(); queueMicrotask(() => { if (alive && comp && !dirty && now() !== shownText) { dirty = true; o.edited?.(true); } }); chrome.saved("Saving…"); changedSince = false; clearTimeout(back); back = window.setTimeout(() => { if (!alive || closing || changedSince || now() !== shownText) return; dirty = false; o.edited?.(false); if (doc.state().kind === "clean") chrome.saved(`Saved in ${loc.label}`); }, 1500); });
+    comp.on("dirty", () => { if (closing) return; o.touched?.(); queueMicrotask(() => { if (alive && comp && !dirty && now() !== shownText) { dirty = true; o.edited?.(true); } }); if (["clean", "saving", "failed"].includes(doc.state().kind)) chrome.saved("Saving…"); changedSince = false; clearTimeout(back); back = window.setTimeout(() => { if (!alive || closing || changedSince || now() !== shownText) return; dirty = false; o.edited?.(false); if (doc.state().kind === "clean") chrome.saved(`Saved in ${loc.label}`); }, 1500); });
     comp.on("change", (dd: any, base: any) => { changedSince = true; if (now() !== shownText) { dirty = true; o.edited?.(true); } chrome.record(dd, base); });
     chrome.startHistory();
     comp.on("saved", (t: unknown) => { if (typeof t === "string" && t.startsWith("not saved")) chrome.saved(`Not saved: ${t.replace(/^not saved:?\s*/, "")}`); });
