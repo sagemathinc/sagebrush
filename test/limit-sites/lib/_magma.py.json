@@ -189,20 +189,30 @@
   "owner": "Magma compatibility",
   "reason": "the word Maximal (a maximal order's description and its printing), not a limit: nothing is refused"
  },
- "lib/_magma.py :: Max :: _no_matrices(\"Max\", args) #0": {
+ "lib/_magma.py :: Max :: _no_made(\"Max\", args) #0": {
   "class": "none",
   "owner": "Magma compatibility",
-  "reason": "Max is an intrinsic's name, in its refusal of matrices, not a cap"
+  "reason": "Max is an intrinsic's name, not a cap"
  },
  "lib/_magma.py :: Max :: _require_order(args, \"Max\") #0": {
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "the name of the Magma intrinsic Max or Maximum: it is no cap"
  },
+ "lib/_magma.py :: Max :: _no_matrices(\"Max\", args) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Max is an intrinsic's name, in its refusal of matrices, not a cap"
+ },
  "lib/_magma.py :: MaximalOrder :: return _field(K, \"MaximalOrder\")._maximal_order() #0": {
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "MaximalOrder is an intrinsic's name, not a cap: call-position lists, its argument dispatch and docstring"
+ },
+ "lib/_magma.py :: Maximum :: _no_made(\"Maximum\", (s,) + rest) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Maximum is an intrinsic's name, not a cap"
  },
  "lib/_magma.py :: Maximum :: _require_order((s,) + rest, \"Maximum\") #0": {
   "class": "none",
@@ -377,6 +387,16 @@
   "owner": "Magma compatibility",
   "reason": "the word Maximal (a maximal order's description and its printing), not a limit: nothing is refused"
  },
+ "lib/_magma.py :: _MOrderField.__repr__ :: O = self.K._maximal_order() #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "The maximal order supplies the name and basis for its fraction field."
+ },
+ "lib/_magma.py :: _MOrderField._magma_gen :: return self._magma_coerce(self.K._maximal_order()._integral_basis()[i - 1]) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "The maximal order supplies the name and basis for its fraction field."
+ },
  "lib/_magma.py :: _MPairUniverse._magma_coerce :: def _magma_coerce(self, x, budget=None): #0": {
   "class": "none",
   "owner": "Magma compatibility",
@@ -427,6 +447,11 @@
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "shares the existing ff.work budget across the finite field coordinates of a product"
+ },
+ "lib/_magma.py :: _MPrime.__repr__ :: O = self.P._K._maximal_order() #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "The maximal order provides the integral basis and parent of a prime ideal or its generators."
  },
  "lib/_magma.py :: _admit_field_cat :: allow = _COLLECT_MAX * _COLLECT_COST #0": {
   "class": "2",
@@ -668,21 +693,6 @@
   "class": "none",
   "owner": "Magma compatibility/finite fields",
   "reason": "the engine-route eligibility that lifts the Python loops' work bound (lib/_sage_ff.py / _sage_ffmat.py routes, with their own memory admission): it refuses nothing"
- },
- "lib/_magma.py :: _ffm_from_sequence :: budget = [_ffsub.WORK] # (one allowance for all entries) #0": {
-  "class": "none",
-  "owner": "Magma compatibility",
-  "reason": "one existing ff.work budget shared by all entries of a sequence coerced into a KMatrixSpace"
- },
- "lib/_magma.py :: _ffm_from_sequence.entry :: return F._magma_coerce(x, budget) #0": {
-  "class": "none",
-  "owner": "Magma compatibility",
-  "reason": "passes the shared ff.work allowance through every entry"
- },
- "lib/_magma.py :: _ffm_from_sequence.entry :: return _ff_into(F, x, budget, \"'!'\") #0": {
-  "class": "none",
-  "owner": "Magma compatibility",
-  "reason": "passes the shared ff.work allowance through every entry"
  },
  "lib/_magma.py :: _ffm_matrix :: budget = [_ffsub.WORK] #0": {
   "class": "none",
@@ -926,11 +936,6 @@
   "owner": "Magma compatibility",
   "row": "inv-25"
  },
- "lib/_magma.py :: _ideal :: return _unsupported(\"ideal\", pos) #0": {
-  "class": "coverage",
-  "owner": "Magma compatibility",
-  "reason": "Only ideals of multivariate polynomial rings without parameters are supported."
- },
  "lib/_magma.py :: _into_universe :: budget = [] #0": {
   "class": "none",
   "owner": "Magma compatibility",
@@ -993,6 +998,11 @@
  "lib/_magma.py :: _memory_error :: for k in (\"what\", \"need_bytes\", \"limit_bytes\", \"allowance_for\", \"record\", \"partial\", \"checkpoint\", \"fixed\"): #0": {
   "class": "none",
   "owner": "memory guards' message (item D)"
+ },
+ "lib/_magma.py :: _no_made :: \"\"\"Max, Min and Sort of what the constructors make: Magma's error for abelian groups' elements; quotients', which it #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Max is an intrinsic's name in a docstring, not a cap"
  },
  "lib/_magma.py :: _order_tuple :: \"\"\"Whether the tuple v (its tuples too) holds a maximal order, laid out by _order_tuple_str; None where it holds #0": {
   "class": "none",
@@ -1078,6 +1088,11 @@
   },
   "explained": true,
   "owner": "Magma compatibility/runtime memory"
+ },
+ "lib/_magma.py :: _prime_generator :: basis = P._K._maximal_order()._integral_basis() #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "The maximal order provides the integral basis and parent of a prime ideal or its generators."
  },
  "lib/_magma.py :: _quadratic_field :: _ffsub.charge(budget, cost, refuse) #0": {
   "class": "none",

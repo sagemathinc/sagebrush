@@ -166,7 +166,11 @@ export const LATEX_LAZY_CAPS = {
   //  taken again as it's shown (agent-pair.ts, agent-ui.ts). Measured on master bb263dc0 with it: 72,651 / 24,812, + 64)
   // (72,894 / 24,943: Dec 25 2026, a host's pairing link pasted into the agent's field is said as that (agent-ui.ts):
   //  72,830 / 24,879 measured on a fresh build merged with master 36ea7e8b, + 64; was 72,715 / 24,876)
-  AGENT: { label: "the LaTeX agent pairing's chunk", raw: 72894, gzip: 24943 },
+  // (73,092 / 24,991: Dec 25 2026, #24317 (an agent's write is of the very file it was given; agent-pair.ts) with the
+  //  hosts' waves 1 to 3: the chunk built from wave 3 at d8cb7a1f8d7 merged with #24317 at c4fa0730, bun 1.4.4: 73,028 /
+  //  24,927 measured, + 64; master b6bd3c20 72,793 / 24,854, with #24317 alone 72,888 / 24,891, wave 1 and #24317
+  //  72,926 / 24,899; was 72,894 / 24,943)
+  AGENT: { label: "the LaTeX agent pairing's chunk", raw: 73092, gzip: 24991 },
   // (the agent tools' work: web/latex/tools.ts, latex_check's report and latex_render's pictures, on an agent's first call)
   // (16,546 / 6,950: Nov 11 2026: latex_build's own code (build.ts, the
   //  engine driven from a snapshot, and the pages' fit) here, out of the eager group, its shared rules handed in by the
@@ -251,9 +255,12 @@ export const LATEX_LAZY_CAPS = {
   //  Dec 23: rounded corners, styles with their own tips, labels (75,975 / 29,207 measured + 64)
   //  77,863 / 30,045: Dec 25, \cite, \ref and \label in a picture; reversed tips on curves and at every line width (77,799 / 29,981
   //  measured + 64)
+  //  92,115 / 35,569: Dec 25, the references of a picture that isn't drawn, its structure read (engine/tikz-cites.mjs;
+  //  92,051 / 35,505 measured + 64)
   //  77,331 / 29,962: Dec 25, every arrow tip drawn from pdflatex's measurements, the approximate shapes gone (77,267 / 29,898
   //  measured + 64)
-  FIGURES: { label: "the LaTeX figures chunk", raw: 77331, gzip: 29962 },
+  //  91,600 / 35,476: Dec 25, both together (91,536 / 35,412 measured + 64)
+  FIGURES: { label: "the LaTeX figures chunk", raw: 91600, gzip: 35476 },
   // Framed and tcolorbox, fetched on first use. Measured 4,856 / 2,220 bytes, plus 64.
   // Dec 20, brackets inside declared values (braced values kept as they are) and \tcbox in math (5,131 / 2,333 measured,
   //  + 64 each)
@@ -339,8 +346,8 @@ export const LATEX_LAZY_CAPS = {
   //  2026: 12,604 / 5,495 measured + 64, with the widths of columns)
   TABLES: { label: "the LaTeX tables chunk", raw: 12668, gzip: 5559 },
   // (lengths: engine/lengths.mjs, the worker's, fetched when a document has lengths of its own, expressions or \kern's:
-  //  Dec 24 2026: 8,444 / 4,008 measured + 64, with a heading's afterskip by a length)
-  LENGTHS: { label: "the LaTeX lengths chunk", raw: 8508, gzip: 4072 },
+  //  Dec 25 2026: 8,550 / 4,056 measured + 64, with \numexpr before a unit or a length)
+  LENGTHS: { label: "the LaTeX lengths chunk", raw: 8614, gzip: 4120 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)

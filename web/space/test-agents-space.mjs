@@ -7,7 +7,7 @@
 // agent's write between a click and its saving is kept, the selection put on it; a note's HTML is only formatting;
 // the pane reads no files for the view.
 //   (after a site build: bun web/build.ts)   CHROME=chromium bun web/space/test-agents-space.mjs
-// (condensed from web/agents/test-agents-artifacts.mjs: its pairing and stand-in)
+// (condensed from web/agents/test-artifacts-kit.mjs: its pairing and stand-in)
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";

@@ -513,6 +513,35 @@ def _plain_repr(p):
     return repr(p)
 
 
+# The numbers, besides int and QQ's, that may stand for an integer exponent when they equal one
+_EXPONENTS = frozenset(["float", "RealNumber", "AlgebraicNumber", "NumberFieldElement", "IntegerMod", "integer", "ndarray"])
+
+
+def _integer_exponent(n):
+    """The int that the exponent n of a fraction equals: 4/2, 2.0, SR(2), GF(7)(2).  Never a truncated one."""
+    v = n
+    if type(n).__name__ == "Expression":
+        try:
+            v = n.pyobject()
+        except TypeError:
+            v = None
+    if isinstance(v, int):
+        return int(v)
+    if isinstance(v, _F) and type(v) is not _F:  # (QQ's, not Python's own)
+        if v.denominator == 1:
+            return int(v)
+        if v is n:
+            raise NotImplementedError("the power %s of a fraction of polynomials in one variable is not available in sagebrush" % n)
+    elif any(c.__name__ in _EXPONENTS for c in type(v).__mro__):
+        try:
+            k = int(v)
+            if v == k:
+                return k
+        except (TypeError, ValueError, OverflowError):
+            pass
+    raise TypeError("the exponent %r is not an integer" % (n,))
+
+
 class FractionFieldElement:
     """A quotient of polynomials in lowest terms, the denominator monic
     (over a field; over ZZ the gcd, content included, is cancelled).
@@ -785,7 +814,8 @@ class FractionFieldElement:
         return NotImplemented if o is None else o / self
 
     def __pow__(self, n):
-        n = int(n)
+        if type(n) is not int:
+            n = _integer_exponent(n)
         if n < 0:
             return FractionFieldElement._made(self._den ** (-n), self._num ** (-n))
         return FractionFieldElement._made(self._num ** n, self._den ** n, False)
@@ -1994,7 +2024,14 @@ class QuotientElement:
         return self.__mul__(o)
 
     def __pow__(self, n, mod=None):
-        n = int(n)
+        if type(n) is not int:
+            if n is None or isinstance(n, str) or type(n).__module__ == "_sage_padic":
+                raise TypeError("unsupported operand type(s) for ** or pow(): '%s' and '%s'" % (type(self).__name__, type(n).__name__))
+            try:
+                # (an integral value of any kind; int(n) truncated 1/2 to 0)
+                n = int(_sa().Integer(n))
+            except ValueError:
+                raise TypeError("the exponent %s is not an integer" % (n,)) from None
         if n < 0:
             return (~self) ** (-n)
         f = self._S._f

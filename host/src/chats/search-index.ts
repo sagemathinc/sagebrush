@@ -26,11 +26,12 @@ import { join } from "node:path";
 import { apply, newThread, type Thread, type Turn } from "../../../web/workspace/agent-chat/events.ts";
 import { fieldsOf, matcher, matches, snippet, type Field, type SearchOptions } from "../../../web/workspace/agent-chat/search.ts";
 import { CREDENTIAL, scrubCredentials, scrubPieces } from "../secrets.ts";
+import { INVISIBLE_SRC } from "../checks/checks.ts";
 import { addText, noTexts, shownOf, takenBack, type Text } from "../xchat/texts.ts";
 import type { LogEvent } from "./log.ts";
 
-/** the version of its file: another one's is made again (so is one made when other things looked like a credential) */
-export const INDEX_VERSION = 1 + (Number(hash(`3\n${CREDENTIAL.source}`)) % 0x7ffffffe);
+/** the version of its file: another one's is made again (so is one made when other things looked like a credential, or other characters were invisible) */
+export const INDEX_VERSION = 1 + (Number(hash(`4\n${CREDENTIAL.source}\n${INVISIBLE_SRC}`)) % 0x7ffffffe);
 export const QUERY_MAX = 500;
 /** a doc is this much of a text, at most, and begins again so far before the last one's end that a match is whole in one */
 export const DOC = 32_000, OVER = 2 * QUERY_MAX + 2;
@@ -159,7 +160,7 @@ export class ChatIndex {
   private lost: string | null = null;
   private retry: ReturnType<typeof setTimeout> | null = null;
   /** when it was last made anew because of damage */
-  private made = -Infinity;
+  private anew = -Infinity;
   private q = new Map<string, Statement>();
   private asks = new Map<string, number>();
   /** each search under way: the units an event touched since it began */
@@ -174,7 +175,7 @@ export class ChatIndex {
 
   // ---- the file
   private get file() { return join(this.o.dir, "index.db"); }
-  private wipe() { this.made = performance.now(); for (const x of ["", "-wal", "-shm", "-journal"]) rmSync(this.file + x, { force: true }); }
+  private wipe() { this.anew = performance.now(); for (const x of ["", "-wal", "-shm", "-journal"]) rmSync(this.file + x, { force: true }); }
   private open(again = false) {
     mkdirSync(this.o.dir, { recursive: true, mode: 0o700 });
     let db: Database | null = null;
@@ -223,7 +224,7 @@ export class ChatIndex {
     if (this.stopped) return;
     try { this.db?.close(); } catch {}
     this.db = null; this.q.clear(); this.queue = []; this.chats.clear();
-    if (damaged(e) && performance.now() - this.made > AGAIN_MS) {
+    if (damaged(e) && performance.now() - this.anew > AGAIN_MS) {
       this.o.log?.(`[search] the index is damaged (${(e as Error).message}): it's made again from the logs`);
       try { this.wipe(); this.open(true); setTimeout(() => void this.work()); return; } catch (x) { e = x; }
     }
@@ -440,13 +441,25 @@ export class ChatIndex {
     });
   }
   /** Its texts as they are now, as the page has them and as the agents' reading has them, each with what looks like a
-   *  credential replaced. One the two have alike is there once. */
+   *  credential replaced. One the two have alike is there once. None of a unit whose events aren't as they should be. */
   private textsOf(u: Unit): Said[] {
+    try { return this.made(u); }
+    catch (e) {
+      if (!(e instanceof TypeError)) throw e;
+      this.o.log?.(`[search] ${u.c.id}: left out what began at event ${u.spans[0]} (${e.message})`);
+      return [];
+    }
+  }
+  private made(u: Unit): Said[] {
     const evs = this.events(u), theirs = noTexts(), when = new Map(evs.map((e) => [e.seq, e.t]));
     if (u.kind === USER) {
       for (const e of evs) addText(theirs, e);
       const mine = u.e ? evs.findLast((e) => e.params.author === "person")?.seq : undefined;
-      return theirs.texts.map((x) => ({ kind: WORDS, by: x.seq === mine ? PAGE | AGENTS : AGENTS, seq: x.seq, t: x.t, piece: 0, p: u.p, who: x.who, text: shownOf(x), raw: x.text }));
+      return theirs.texts.flatMap((x) => {
+        const said = (by: number, text: string): Said => ({ kind: WORDS, by, seq: x.seq, t: x.t, piece: 0, p: u.p, who: x.who, text, raw: x.text }), page = x.seq === mine ? scrubCredentials(x.text) : null, told = shownOf(x);
+        // (the page's reading has what can't be seen, the agents' has it left out)
+        return page === null ? [said(AGENTS, told)] : page === told ? [said(PAGE | AGENTS, told)] : [said(PAGE, page), said(AGENTS, told)];
+      });
     }
     const at = this.turn(u.c, u.entry)!, from = u.spans[0], to = u.spans.at(-1)!, thread: Thread = newThread("", ""), began = new Map<unknown, number>();
     let n = 0;
@@ -468,7 +481,7 @@ export class ChatIndex {
       const last = parts().at(-1);
       if (last && !began.has(last)) began.set(last, e.seq);
     }
-    const mine = [...fieldsOf(thread)].map((f) => ({ field: f.field, text: f.text, p: began.get(parts()[f.part]) ?? from }));
+    const mine = [...fieldsOf(thread)].map((f) => ({ field: f.field, text: typeof f.text === "string" ? f.text : JSON.stringify(f.text) ?? "", p: began.get(parts()[f.part]) ?? from }));
     const told = theirs.texts.map((x): Said => ({ kind: u.kind === CALL ? TOLD : WORDS, by: AGENTS, seq: x.seq, t: x.t, piece: 0, p: 0, who: x.who, text: shownOf(x), raw: x.text }));
     if (u.kind === CALL) {
       const first = mine[0]?.p ?? from;
@@ -715,8 +728,8 @@ export class ChatIndex {
   }
 
   /** The agents' search (xchat.ts): the texts of their reading that hold the query (any case), newest first, but not the
-   *  tool calls' bodies; of the conversations `may` allows. `also`: what else is asked of one that holds it. The texts are
-   *  given as the log has them: who asked cleans each whole before any of it is shown. */
+   *  tool calls' bodies; of the conversations `may` allows. `also`: what else is asked of one that holds it. It's given
+   *  the texts as the log has them, and so is who asked, who cleans each whole before any of it is shown. */
   texts(query: string, may: (id: string) => boolean, max: number, also: (text: string) => boolean = () => true): Promise<{ hits: IndexText[]; more: boolean; whole: boolean; unread: string[] }> { return this.guarded(() => this.textsNow(query, may, max, also)); }
   private async textsNow(query: string, may: (id: string) => boolean, max: number, also: (text: string) => boolean) {
     if (!this.db) throw new Error(this.problem!);
@@ -725,7 +738,7 @@ export class ChatIndex {
     for (const table of ["words", "lines"] as const) {
       let n = 0, full = false;
       const done = await this.scan(query, {}, table, AGENTS, chats, until, () => this.stopped, (u, x) => {
-        if (!also(x.text)) return;
+        if (!also(x.raw!)) return;
         if (++n > max) { more = full = true; return "stop"; }
         hits.push({ conversation: u.c.id, seq: x.seq, t: x.t, who: x.who, text: x.raw! });
       });

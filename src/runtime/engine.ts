@@ -979,7 +979,7 @@ export function symCall(request: string): string {
  *  (sagebrush_mpoly::call_framed); errors come back in band ("er..."). */
 export function mpCall(req: Uint8Array): Uint8Array {
   const n = native();
-  if (n) return new Uint8Array(nativeCall(n, () => n.mpCall(req)));
+  if (n) return nativeCall(n, () => n.mpCall(req)); // (a fresh Uint8Array over its own ArrayBuffer)
   const e = engine();
   pushShare(e);
   const p = e.sb_alloc(req.length);
@@ -1007,7 +1007,7 @@ export function mpCall(req: Uint8Array): Uint8Array {
  *  caller keeps its JSON path). */
 export function binCall(req: Uint8Array): Uint8Array | null {
   const n = native();
-  if (n) return new Uint8Array(nativeCall(n, () => n.binCall(req)));
+  if (n) return nativeCall(n, () => n.binCall(req)); // (a fresh Uint8Array over its own ArrayBuffer)
   const e = engine();
   if (!e.sb_bin_call) return null;
   pushShare(e);
