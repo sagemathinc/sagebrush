@@ -21,6 +21,8 @@ _SR_MAX = 16
 # the most characters of engine strings a workspace may hold after a row
 # operation (expression swell is not bounded by the number of operations)
 _SR_MAX_CHARS = 4 << 20
+# the tries of _Entries._by_decimals
+_TRIES = 8
 
 
 def _memory_error(what, need, limit):
@@ -146,7 +148,7 @@ class _Entries:
     away e may still vanish, as abs(x - 5) - x + 5 does for x > 5).  An
     undefined function u(x) stands for a number of its own.  A function
     without an enclosure (erf, zeta) is taken by its decimal value, where
-    rounding can't have decided it (_decimal).
+    rounding can't have decided it (_by_decimals).
 
     EXAMPLES::
 
@@ -231,7 +233,7 @@ class _Entries:
             z = e._zero_status()
             if z is not None and (z or not self.branches):
                 return z
-            return True if e.is_zero() else None
+            return True if e.is_zero() or self.size(e) < 10000 and e.simplify_trig().is_trivial_zero() else None
         except (NotImplementedError, ValueError, ArithmeticError):
             return None
 
@@ -279,42 +281,55 @@ class _Entries:
             name += "_"
         return e.subs({c: _sa().SR.var("%s%d" % (name, i)) for i, c in enumerate(calls.values())})
 
-    def _by_decimals(self, e, bits=256):
-        """Whether e isn't zero, where a function in it has no enclosure: by
-        its decimal value, if that can be trusted (_decimal)."""
-        kind = e._op()[0]
-        if kind in ("mul", "pow"):
-            return all(self._by_decimals(t, bits) for t in (e.operands() if kind == "mul" else e.operands()[:1]))
-        b = self.x._ball(e, bits)
-        if b != "base":
-            return b is not None and any(lo[0] > 0 or hi[0] < 0 for lo, hi in b)
-        return bool(self._decimal(e, bits, {}))
+    def _by_decimals(self, e):
+        """Whether e isn't zero, where a function in it has no enclosure: the
+        parts that aren't exact doubles are varied in the 13th digit
+        together, _TRIES times, and neither e nor a part of it that has such
+        a function may change much; no proof, but rounding can't pass."""
+        v = self._values(e, {}, 0)
+        return v is not None and v[0] != 0
 
-    def _decimal(self, e, bits, known, depth=0):
-        """The value of the constant e as a complex double, None if rounding
-        may have decided it: a part with an enclosure has to agree with it; a
-        sum must not nearly cancel; the value of a function without an
-        enclosure, at arguments that pass, must not be tiny beside them (it
-        may be zero there)."""
+    def _values(self, e, known, depth):
+        """The values of the constant e as complex doubles, one for each try;
+        None where they vary too much or can't be had."""
         if e._s in known:
             return known[e._s]
-        v, b, known[e._s] = complex(e.n()), self.x._ball(e, bits), None
-        if not abs(v) < float("inf") or b is None or depth > 50:
+        known[e._s] = None
+        b = None if depth > 50 else self.x._ball(e, 256)
+        if b is None:
             return None
         if b != "base":
-            w = complex(*(float(_F(lo[0]) * _F(2) ** lo[1] + _F(hi[0]) * _F(2) ** hi[1]) / 2 for lo, hi in b))
-            near = max(float((_F(hi[0]) * _F(2) ** hi[1]) - _F(lo[0]) * _F(2) ** lo[1]) for lo, hi in b) + abs(v - w)
-            if near > 1e-9 * abs(w):
-                return None
+            ends = [[_F(m) * _F(2) ** k for m, k in part] for part in b]
+            v = complex(*(float((lo + hi) / 2) for lo, hi in ends))
+            width = float(max(hi - lo for lo, hi in ends))
+            if width == 0 and (v.real, v.imag) == (ends[0][0], ends[1][0]):
+                error = 0
+            else:
+                error = 1e-13 * abs(v) + width
+            values = [v + error * w for w in self._waves(len(known))]
         else:
-            parts = [self._decimal(t, bits, known, depth + 1) for t in e.operands()]
-            if None in parts:
+            kind, parts = e._op()[0], [self._values(t, known, depth + 1) for t in e.operands()]
+            if not parts or None in parts:
                 return None
-            most, kind = max(map(abs, parts), default=1), e._op()[0]
-            if kind not in ("mul", "pow") and abs(v) <= 1e-9 * (most if kind == "add" else min(1, most)):
-                return None
-        known[e._s] = v
-        return v
+            if kind == "add":
+                values = [sum(p) for p in zip(*parts)]
+            elif kind == "mul":
+                values = [_math.prod(p) for p in zip(*parts)]
+            elif kind == "pow":
+                values = [a ** b for a, b in zip(*parts)]
+            else:
+                f, number = e.operator(), lambda z: _sr(z.real if z.imag == 0 else _sa().CDF(z))
+                values = [complex(_sr(f(*map(number, p))).n()) * (1 + 1e-13 * w) for p, w in zip(zip(*parts), self._waves(len(known)))]
+        least = min(map(abs, values))
+        if not max(map(abs, values)) < float("inf") or max(abs(v - values[0]) for v in values) > 1e-3 * least:
+            return None
+        known[e._s] = values
+        return values
+
+    @staticmethod
+    def _waves(k):
+        """_TRIES numbers in [-1, 1] for the k-th part."""
+        return [_point("%d,%d" % (k, t), 0) / 504 - 2.006 for t in range(_TRIES)]
 
 
 class _RingEntries:

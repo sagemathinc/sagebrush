@@ -34,6 +34,8 @@ not zero: [False, False, False, False, False, False, False, False, False, False,
 zero: [True, True, True, True, True, True, True]
 not zero, a function without an enclosure: [False, False, False, False, False, False, False, False, False]
 undecided, noise inside one: [None, None, None, None, None, None, None, None, None]
+magnified noise is not nonzero: [True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+not zero: [False, False, False, False, False, False, False]
 NotImplementedError NotImplementedError
 undecided: [None, None, None, None, None, None, None, None, None, None]
 SagebrushMemoryError shape 0

@@ -105,6 +105,10 @@ print('zero:', [zero(e) for e in [(x + 1)^2 - x^2 - 2*x - 1, sin(x)^2 + cos(x)^2
 O = (sqrt(2) + sqrt(3))^2 - 5 - 2*sqrt(6)   # (0, and rounding noise in decimals)
 print('not zero, a function without an enclosure:', [zero(e) for e in [erf(x), erf(10^-12*x), erf(x) + 1, x*erf(x)^2, erf(sqrt(2) - 1), zeta(x + sin(x)), zeta(erf(x) + 3) + x, erf(10^20*x), gamma(I + x)]])
 print('undecided, noise inside one:', [zero(e) for e in [erf(10^20*O), erf(10^20*(sin(x)^2 + cos(x)^2 - 1) + O), x*erf(10^20*O), erf(erf(10^20*O)), zeta(O - 2), erf(x + O) - erf(x), 1 - erf(x) - 1 + erf(x + O), erf(x) + erf(-x), erf(10^20*sin(10^20*pi + O))]])
+# (Z is pi^2/6, so all of these are 0; sin, cos and tan have an enclosure, zeta(2*W) has none)
+W = sin(1)^2 + cos(1)^2; Z = zeta(2*W); T = sin(6*10^12*Z/pi)
+print('magnified noise is not nonzero:', [zero(e) is not False for e in [T, sin(6*10^9*Z/pi), sin(6*10^20*Z/pi), cos(6*10^12*Z/pi) - 1, x*T, tan(6*10^14*Z/pi), sin(6*10^12*Z/pi + x) - sin(x), sin(10^12*pi*erf(x)/erf(x*W)), erf(T), erf(10^20*T^2), sgn(T)^2, erf(10^9*T^2), Z - pi^2/6, abs(Z - pi^2/6)]])
+print('not zero:', [zero(e) for e in [sin(Z), cos(6*Z/pi) - 1, sin(erf(x)) - x, exp(zeta(x + 2)), erf(x)^2 + erf(x) - 1, log(2 + zeta(3)), erf(x)*zeta(x + 2) - 10^-6]])
 print(val(lambda: matrix(SR, [[erf(10^20*O)]]).rank()), val(lambda: ~matrix(SR, [[erf(10^20*O), 1], [0, 1]])))
 print('undecided:', [zero(e) for e in [sqrt(x^2) - x, abs(x) - x, sqrt(x^2) + x, abs(x) + x, abs(a*b) - a*b, sqrt((a - b)^2) - a + b, 4^x - 2^(2*x), log(x*y) - log(x) - log(y), arctan(x) + arctan(1/x) - pi/2, SR(oo)]])
 # jacobian and gradient read their inputs bounded and check the size before any derivative (audit B1409, the first review's #3, #4):
