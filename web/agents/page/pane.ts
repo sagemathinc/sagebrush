@@ -10,7 +10,7 @@ import { $, esc, toast } from "./dom";
 import type { Released } from "./files";
 import type { Leaving } from "../../workspace/my-files";
 import { hooks } from "./hooks";
-import { mountHost } from "./pane-hosts";
+import { closedHere, mountHost } from "./pane-hosts";
 import { textWaits } from "./location-file";
 import { FILES, fileMode, leaveFiles, openInHome, paneOf, placeRender, saveHome, toHomeable } from "./home";
 import { fileOpened } from "./hooks";
@@ -634,7 +634,7 @@ export function renderArtifacts() {
   // this artifact's host: mounted once; the others of this thread hidden (kept)
   const key = hostKey(thread.id, a.id);
   let h = hosts.get(key);
-  const staticBody = a.path && workspace ? "" : a.body;
+  const staticBody = closedHere(a) ? "closed here" : a.path && workspace ? "" : a.body;
   if (h && !h.nb && !h.dispose && h.body !== staticBody) {
     h.el.remove();
     hosts.delete(key);
