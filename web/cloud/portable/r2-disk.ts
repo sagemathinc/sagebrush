@@ -17,7 +17,7 @@ import { Database } from "bun:sqlite";
 import { createHash, randomBytes } from "node:crypto";
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
-import { DiskPoisoned, gate, openDatabase } from "./disk-gate";
+import { DiskPoisoned, emptyLog, gate, openDatabase } from "./disk-gate";
 import { writeAll } from "./write-all";
 import {
   PortableR2Object,
@@ -263,7 +263,13 @@ export class PortableDiskBucket implements PortableR2Bucket {
     return { objects, truncated, ...(truncated && last !== undefined ? { cursor: last } : {}), delimitedPrefixes: [...delimited] };
   }
 
-  /** Remove data files no row names (left by a crash between a data file and its row); returns how many. */
+  /** The index's log emptied (disk-gate.ts emptyLog); false: not now */
+  emptyLog(): boolean {
+    return emptyLog(this.db);
+  }
+
+  /** Remove data files no row names (left by a crash between a data file and its row, or between a deleted row and its
+   * file), durably; returns how many.  A put's file and row are made in one go, so none under way is taken for one. */
   sweep(): number {
     const live = new Set((this.db.query("SELECT id FROM objects").all() as { id: string }[]).map((r) => r.id));
     let n = 0;
@@ -274,6 +280,7 @@ export class PortableDiskBucket implements PortableR2Bucket {
         n++;
       }
     }
+    onDisk("sweep-sync", true, () => fsyncDir(this.data));
     return n;
   }
 

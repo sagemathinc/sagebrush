@@ -6,6 +6,7 @@
 //     server goes on at its next start, after a SIGKILL too, and the same command ends it;
 //   - then no row of the site's database names the account, no stored file is left of it, and its links are gone; the
 //     other person's rows and files are the same, byte for byte, and their link works;
+//   - stored files that a killed server had only taken out of the index are removed too;
 //   - once it is over, what the account synced and shared is nowhere on the disk as text: not in the databases' logs
 //     either, while the server still runs, and after a SIGKILL.
 //
@@ -257,7 +258,24 @@ ok(onDisk(b.words).length === 1, `the other person's are where they were (${onDi
   for (const [i, [t, rows]] of (was[0] as [string, Row[]][]).entries()) ok(JSON.stringify(rows) === JSON.stringify(is[0][i][1]) || ["accounts", "sessions"].includes(t), `their rows in ${t}: ${JSON.stringify(rows).slice(0, 200)} -> ${JSON.stringify(is[0][i][1]).slice(0, 200)}`);
 }
 
-// ---- a database's log that can't be emptied, as something else reads it: it isn't done till then, and the next server ends it
+// ---- as a kill between the index's change and the files' removal leaves it: the files there, and nothing naming them; and
+// a database's log that can't be emptied, as something else reads it: it isn't done till then, and the next server ends it
+const unnamed = () => {
+  const d = new Database(join(site, "bucket", "index.sqlite"), { readonly: true });
+  try {
+    const ids = new Set((d.query("SELECT id FROM objects").all() as Row[]).map((r) => r.id));
+    return readdirSync(join(site, "bucket", "data")).filter((f) => !ids.has(f));
+  } finally {
+    d.close();
+  }
+};
+ok(!unnamed().length, `after the first deletion, every stored file is one the index names (${unnamed()})`);
+{
+  const d = new Database(join(site, "bucket", "index.sqlite"), { readwrite: true });
+  for (const k of ["s", "a"]) d.query("DELETE FROM objects WHERE CAST(key AS TEXT) LIKE ?").run(`${k}/${hash(c).slice(0, 32)}/%`);
+  d.close();
+  ok(unnamed().length >= 3 && !(await bucketOf(c)).length, `the files of the next are there, and the index names none (${unnamed().length})`);
+}
 stop = await serve();
 {
   const [file] = onDisk(c.words).filter((f) => /SyncDoc/.test(f)), reader = new Database(join(site, file.replace(/-wal$/, "")), { readonly: true });
@@ -274,6 +292,7 @@ stop = await serve();
   const there = () => db((d) => !!d.query("SELECT 1 FROM selfhost_accounts WHERE account_id = ?").get(c.id));
   for (let i = 0; i < 600 && there(); i++) await Bun.sleep(100);
   ok(!there() && !textsLeft(c).length, `the next server empties it, and ends the deletion (${textsLeft(c)})`);
+  ok(!unnamed().length, `and the files nothing named are gone (${unnamed()})`);
 }
 await stop();
 

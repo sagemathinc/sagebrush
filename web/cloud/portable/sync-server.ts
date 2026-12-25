@@ -13,6 +13,7 @@ import { ActorRefused, installFetchGate, PortableWebSocket, type PortableState, 
 import { PortableRuntime } from "./runtime";
 import { PortableD1, gatedD1 } from "./d1";
 import { gatedBucket, type PortableR2Bucket } from "./r2";
+import { PortableDiskBucket } from "./r2-disk";
 import type { PortableAssets } from "./assets";
 import type { HostRelay } from "../hostrelay/relay.ts";
 import type { Ending, HostRelaySelf } from "../hostrelay/tokens.ts";
@@ -422,13 +423,15 @@ export async function startSyncServer(opts: SyncServerOptions) {
   }) : null;
   runtime.start();
   // (one account's deletion, as the host's command asks: auth/delete.ts.  One cut short goes on now, and with the daily jobs)
+  const disk = opts.bucket instanceof PortableDiskBucket ? opts.bucket : null;
   const del = deleter(d1.db, workerEnv as never, revoke, {
     usedBytes: async (hash, account) => {
       const ns = workerEnv.SYNC_ACCOUNT as unknown as { idFromName(n: string): unknown; get(id: unknown): { usage(a: { account: string }): Promise<{ files: number; documents: number } | null> } };
       const u = await ns.get(ns.idFromName("acct:" + hash)).usage({ account });
       return u && u.files + u.documents;
     },
-    emptyLogs: () => runtime.emptyLogs(),
+    emptyLogs: () => runtime.emptyLogs() + (disk && !disk.emptyLog() ? 1 : 0),
+    sweepFiles: () => void disk?.sweep(),
   });
   ctx.waitUntil(del.resume());
   // (the site's daily jobs, under their durable claim: daily.ts)

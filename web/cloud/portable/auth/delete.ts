@@ -6,8 +6,8 @@
 //   1. the account is disabled, as `disable` does it: every session ended, its sync sockets first, and no new sign-in.
 //      The last active admin is refused here, before anything is deleted.
 //   2. the purge is recorded and run.
-//   3. only once nothing of it is left in the store, nor in the databases' write-ahead logs, where what was deleted
-//      stays as it was until they are emptied: this site's own rows, the email with them, and the log they were in.
+//   3. only once nothing of it is left in the store (nor a file there that a killed server had only taken out of the
+//      index), nor in the databases' write-ahead logs, where what was deleted stays as it was until they are emptied: this site's own rows, the email with them, and the log they were in.
 // Kept: the log of what admins did (selfhost_audit), with the email it was done to; and every backup made before.
 import type { Database } from "bun:sqlite";
 import { bindPurge, scheduled, type ShareEnv } from "../../share/server.ts";
@@ -30,8 +30,11 @@ export interface Deleter { plan(account: string): Promise<Holdings>; run(account
   resume(): Promise<void> }
 
 export function deleter(db: Database, env: ShareEnv, revoke: Revoke, o: { usedBytes: (hash: string, account: string) => Promise<number | null>;
-  /** the logs of the databases an earlier release synced into, emptied: how many aren't (runtime.ts) */
-  emptyLogs: () => number; waitMs?: number }): Deleter {
+  /** the logs of the databases an earlier release synced into, and of the stored files' index, emptied: how many aren't
+   *  (runtime.ts, r2-disk.ts) */
+  emptyLogs: () => number;
+  /** stored files that the index no longer names, removed: a server killed while it deleted leaves them (r2-disk.ts) */
+  sweepFiles: () => void; waitMs?: number }): Deleter {
   const num = (sql: string, v: string) => Number((db.query(sql).get(v) as { n: number }).n);
   const stored = async (prefix: string) => {
     let files = 0, bytes = 0, cursor: string | undefined;
@@ -87,7 +90,10 @@ export function deleter(db: Database, env: ShareEnv, revoke: Revoke, o: { usedBy
       const l = await left(account);
       // (the last, while the account's row still says that there is something to go on with)
       if (!l.length && (o.emptyLogs() || !emptyLog(db))) l.push("deleted text in a database's log, which something (a backup?) is reading");
-      if (!l.length) break;
+      if (!l.length) {
+        o.sweepFiles();
+        break;
+      }
       if (Date.now() >= until) return { done: false, left: l };
       await new Promise((r) => setTimeout(r, 200));
     }
