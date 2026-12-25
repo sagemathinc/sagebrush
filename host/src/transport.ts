@@ -81,6 +81,7 @@ export function startTransport(o: TransportOptions) {
       // (closed once what is already running has had its turn: a device removing itself still gets its reply)
       for (const l of [...(set ?? [])]) setTimeout(() => kill(l, 4403, "this device was removed"), 0);
       try { o.onDeviceRemoved?.(e.key); } catch (err) { log(`a removed device's things didn't all end: ${(err as Error)?.message ?? err}`); }
+      for (const l of states.values()) if (l.paired && l.conn.key !== e.key) send(l, { jsonrpc: "2.0", method: "device.removed", params: { fingerprint: fingerprint(e.key) } });
     } else log("pairing locked after too many wrong codes: make a new link on the host (its pair command) to unlock it");
   }
   const sessions = new Sessions({ ...o.sessions, path: join(o.stateDir, "sessions.json"), onChange });

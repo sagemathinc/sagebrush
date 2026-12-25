@@ -19,6 +19,7 @@ import array as _array
 import math as _m
 import collections as _collections
 from fractions import Fraction as _F
+from _parents import FactorizationOrder as _FactorizationOrder
 import sys as _sys
 import struct as _struct
 
@@ -126,6 +127,31 @@ def refuse_inexact(a, b, op, rev=False):
     return _sage_ff_inexact.refuse(a, b, k, B, is_poly, op, rev)
 
 
+def is_generic_polynomial(o):
+    """Whether o is a polynomial over AA, QQbar or a relative number field: it
+    compares itself with a number of, or a polynomial over, an inexact field."""
+    return isinstance(o, Polynomial_ff) and getattr(o._ring._base, "_use_generic_polynomials", False)
+
+
+def equals_inexact(a, b):
+    """a == b for a polynomial a over AA, QQbar or a relative number field, and b a
+    number of, or a polynomial over, RR, CC, ...: over AA and QQbar as exact numbers,
+    each coefficient of b by its binary value; False over a relative number field,
+    which has no embedding here (as Sage, for all of these)."""
+    if "AlgebraicField" not in type(a._ring._base).__name__ and "AlgebraicRealField" not in type(a._ring._base).__name__:
+        return False
+    import _sage_qqbar
+    if _inexact_polynomial(b):
+        if b.parent().variable_name() != a._ring._name:
+            return False
+        c = b.list()
+    else:
+        c = [b]
+        if not a._c:
+            return bool(b == 0)
+    return len(c) == len(a._c) and all(_sage_qqbar.equals_inexact(x, y) for x, y in zip(a._c, c))
+
+
 def is_exact_algebraic(o):
     """Whether o is an element of Zmod(n), a finite field or a number field, or a
     polynomial over one (CC and CDF hand those back, so that refuse_inexact decides)."""
@@ -220,8 +246,7 @@ def _ring_exponent_error(e):
 
 
 import _parents
-from _parents import FactorizationOrder as _FactorizationOrder
-from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+from _parents import ParentMethods as _ParentMethods, member as _member  # Sage's generic parent methods (defaults)
 class IntegerModRing_(_ParentMethods):
     """The ring Z/nZ: Integers(n), IntegerModRing(n), Zmod(n); GF(p) is the
     prime field (printed as a finite field).
@@ -629,11 +654,14 @@ class IntegerModRing_(_ParentMethods):
         return list(self)
 
     def __contains__(self, x):
-        try:
-            self(x)
-            return True
-        except (TypeError, ValueError, ZeroDivisionError):
-            return False
+        if isinstance(x, (IntegerMod, FiniteFieldElement)) and x._parent is not self:
+            # (an integer's residue is in every ring whose characteristic meets its own, as in Sage)
+            v = x if isinstance(x, IntegerMod) else _ffsub().prime_value(x)
+            if v is not None:
+                m, n = x._parent.characteristic(), self.characteristic()
+                # (Zmod(1) is the zero ring: every residue is 0 there; its 0 is in Zmod(n), not in a field GF(p))
+                return _m.gcd(m, n) != 1 or isinstance(x, IntegerMod) and (n == 1 or m == 1 and not self._is_gf)
+        return _member(self, x)
 
     def random_element(self, *args, **kwds):
         """A random element.
@@ -1380,6 +1408,17 @@ class IntegerMod:
             Traceback (most recent call last):
             ...
             ValueError: no logarithm of 3 found to base 6 modulo 7
+
+        Both must be units::
+
+            sage: Mod(0, 7).log(Mod(0, 7))
+            Traceback (most recent call last):
+            ...
+            ValueError: logarithm of 0 is not defined since it is not a unit modulo 7
+            sage: Mod(1, 8).log(Mod(2, 8))
+            Traceback (most recent call last):
+            ...
+            ValueError: logarithm with base 2 is not defined since it is not a unit modulo 8
         """
         return _ff_roots()._IntegerMod_log(self, b, order, check)
 
@@ -2878,18 +2917,19 @@ class FiniteField_ext(_ParentMethods):
             2
 
         A polynomial converts by its coefficients, but no other object with
-        list() and degree(), nor a parent::
+        list() and degree() (a power series), nor a parent::
 
             sage: k(ZZ['x']([1, 2]))
             2*a + 1
             sage: class Coefficients:
             ....:     def degree(self): return 1
             ....:     def list(self): return [1, 2]
-            sage: for v in (Coefficients(), Integers(9), GF(27, 'b')):
+            sage: for v in (Coefficients(), Integers(9), GF(27, 'b'), ZZ[['x']].gen()):
             ....:     try:
             ....:         k(v)
             ....:     except TypeError:
             ....:         print("TypeError")
+            TypeError
             TypeError
             TypeError
             TypeError
@@ -2957,6 +2997,8 @@ class FiniteField_ext(_ParentMethods):
         if type(x).__name__ == "Expression" and _is_symbolic(x):
             # (Sage refuses every symbolic value here, SR(2) too; an Expression's list() and degree() made it
             # look like a polynomial, and SR(1/2) became 2)
+            raise TypeError("unable to convert %r to %r" % (x, self))
+        if type(x).__name__ == "Series" and hasattr(x, "prec"):
             raise TypeError("unable to convert %r to %r" % (x, self))
         if _has_coefficients(x):
             # (coefficients in ZZ, QQ or Z/n with p | n, as Sage: the power basis; over this field itself a constant
@@ -3124,11 +3166,12 @@ class FiniteField_ext(_ParentMethods):
         return list(self)
 
     def __contains__(self, x):
-        try:
-            self(x)
-            return True
-        except (TypeError, ValueError):
-            return False
+        if isinstance(x, IntegerMod):
+            # (an integer's residue is in every ring whose characteristic meets its own, as in Sage)
+            return _m.gcd(x._parent.characteristic(), self.characteristic()) != 1
+        if type(x).__name__ in ("FractionFieldElement", "MFraction"):
+            return False  # (in GF(p), but in no larger field, as in Sage)
+        return _member(self, x)
 
     def random_element(self, *args, **kwds):
         """A random element.
@@ -5552,6 +5595,26 @@ class Polynomial_ff:
                         (self._ring, _parent_name(mod)))
 
     def __pow__(self, e, mod=None):
+        """self^e, modulo mod with three arguments.
+
+        Over AA, QQbar and a relative number field a negative power modulo a polynomial is the power of
+        the inverse modulo it, or an error where there is none::
+
+            sage: t = AA['t'].gen(); m = t^2 + 1
+            sage: pow(t, -1, m), pow(t + 1, -2, m)  # sagebrush only
+            (-t, -1/2*t)
+            sage: pow(t - 1, -1, t^2 - 1)  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            ZeroDivisionError: t - 1 is not invertible modulo t^2 - 1
+
+        The zero polynomial has none, whatever the modulus::
+
+            sage: pow(t - t, -1, AA['t'](1))
+            Traceback (most recent call last):
+            ...
+            ZeroDivisionError: division by zero in algebraic field
+        """
         B = self._ring._base
         binary = isinstance(B, IntegerModRing_) and B._n == 2
         if binary and isinstance(e, str):
@@ -5588,9 +5651,17 @@ class Polynomial_ff:
         # A zero base after initial reduction stays zero (except in
         # GF2X). A nonzero base whose power vanishes has no reciprocal.
         if e < 0:
-            if not b and mod is None and getattr(B, "_use_generic_polynomials", False):
-                # (over a field such as AA or QQbar a zero polynomial has no reciprocal, as Sage's)
-                raise ZeroDivisionError("division by zero in algebraic field")
+            if getattr(B, "_use_generic_polynomials", False):
+                if not self:
+                    # (over a field such as AA or QQbar a zero polynomial has no reciprocal, whatever the modulus, as Sage's)
+                    raise ZeroDivisionError("division by zero in algebraic field")
+                if mod is not None:
+                    # (the inverse modulo mod, or an error where there is none. Known difference: Sage 10.10
+                    # ignores the modulus of a negative power and gives 1/t for pow(t, -1, t^2 + 1), not -t)
+                    g, s, _ = b.xgcd(mod)
+                    if g.degree() > 0:
+                        raise ZeroDivisionError("%s is not invertible modulo %s" % (b, mod))
+                    return ((s * (1 / g[0])) % mod)._nonnegative_power(-e, mod)
             if not b and not binary:
                 return b
             if not self._ring.is_integral_domain():
@@ -5813,7 +5884,10 @@ class Polynomial_ff:
             # (a Python float or complex is in no ring with these polynomials: only the zeros are equal, as in Sage)
             return b == 0 and not self
         if _inexact(b) is not None:
-            return refuse_inexact(self, b, "==")
+            r = refuse_inexact(self, b, "==")
+            return equals_inexact(self, b) if r is None else r
+        if is_generic_polynomial(self) and _inexact_polynomial(b):
+            return equals_inexact(self, b)
         if isinstance(b, Polynomial_ff) and b._ring._name != self._ring._name:
             return False
         if isinstance(b, Polynomial_ff) and _both_algebraic(self, b):

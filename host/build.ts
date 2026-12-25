@@ -11,6 +11,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { moduleState, pinsState, readPins } from "../scripts/wasm-modules.mjs";
 import { PRODUCTION, isKey, releaseKeysProblem } from "./src/release/key.ts";
 import { VERSION_RE } from "./src/release/upgrade.ts";
 
@@ -29,20 +30,27 @@ export function buildKeys(given?: { active: string; recovery: string }, producti
 }
 
 /** The core that saves a host's folder (src/drive/core-module.ts) goes into the executable: its bytes are the pinned ones,
- *  fetched first where they aren't here yet. */
-export function checkCore(root = join(here, "..")): void {
+ *  fetched first where they aren't here yet. `own`: a build with keys of its own, a test's or a developer's, which no
+ *  released host trusts, may carry the core built here instead, while the pin is another source's (a change of the core,
+ *  until master's pin commit), or where its builder's sidecar names it. A release never does. */
+export function checkCore(root = join(here, ".."), own = false): void {
   const name = "sagebrush-cloud-core.wasm", file = join(root, "wasm", name);
   const pin = (JSON.parse(readFileSync(join(root, "wasm", "pins.json"), "utf8")) as { modules: Record<string, { sha256: string }> }).modules[name].sha256;
   const good = () => existsSync(file) && createHash("sha256").update(readFileSync(file)).digest("hex") === pin;
-  if (good()) return;
+  if (good() || (own && builtHere(name, root))) return;
   const r = Bun.spawnSync(["node", join(root, "scripts", "wasm-fetch.mjs")], { cwd: root, stdout: "pipe", stderr: "pipe" });
   if (!good()) throw new Error(`wasm/${name} isn't the one wasm/pins.json names, and it couldn't be fetched:\n${r.stdout}${r.stderr}`);
+}
+
+function builtHere(name: string, root: string): boolean {
+  const { state } = moduleState(name, readPins(root, { source: null }).pins[name], root);
+  return state === "local" || (state === "unidentified" && pinsState(root) === "pending");
 }
 
 export function buildHost(o: { version?: string; out: string; targets: string[]; keys?: { active: string; recovery: string }; /** the program (a test's own) */ entry?: string }): string[] {
   if (o.version !== undefined && !VERSION_RE.test(o.version)) throw new Error(`not a version: ${o.version}`);
   const keys = buildKeys(o.keys);
-  if (!o.entry) checkCore();
+  if (!o.entry) checkCore(undefined, !!o.keys);
   mkdirSync(o.out, { recursive: true });
   const made: string[] = [];
   for (const t of o.targets) {
