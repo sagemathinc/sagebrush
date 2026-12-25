@@ -191,6 +191,12 @@ function writeDrafts() {
   }
   const there = onHosts();
   if (stored) for (const id of Object.keys(d)) if (!stored.has(id) && !state.threads.some((t) => t.id === id) && !there(id)) delete d[id];
+  // (a chat of this browser's that was deleted, here or in another tab: its words go with it, and don't keep the person
+  //  from leaving the page)
+  if (stored) for (const id of [...draftsPending.keys()]) if (!ofHost(id) && !stored.has(id) && !state.threads.some((t) => t.id === id) && !there(id)) {
+    for (const m of [draftsPending, refused, taken, homeless]) m.delete(id);
+    l = letGo(l, id);
+  }
   if (stored) l = l.filter((e) => !e.chat || ofHost(e.chat) || stored!.has(e.chat) || state.threads.some((t) => t.id === e.chat) || there(e.chat));
   // (each if there's room for it beside all that's stored, the shown chat's first, then as they were typed, the last one
   //  first; no room, or too long: the last copy that had stays. Words the draft has now (typed for a new chat before there was one, too) go once
