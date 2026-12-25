@@ -23,6 +23,29 @@ for n, a, k in [(p^2, 1, 6), ((10^9 + 7)*(10^9 + 9), 8, 3), (7^30, 8, 3), (3^50,
     print(n, a, k, r^k == x, r.parent() is x.parent())
 print(Mod(0, 10^18).nth_root(3))
 
+# high prime powers: the powers of a few numbers, their roots checked and counted, and listed when they are few
+for p in [2, 3, 5, 7, 13]:
+    for e in range(4, 41 if p < 5 else 21):
+        n, row = p^e, []
+        for k in [3, 4, 6, 9, 10, 14, 27, 32, 50, -3, -4]:
+            for t in [2, 3, 5, 6, 7, 10, 11, n - 2, 1 + p, 1 + p^(e // 2)]:
+                if k < 0 and t % p == 0:
+                    continue
+                x = Mod(t, n)^k
+                r = x.nth_root(k)
+                assert r^k == x, (n, k, t, r)
+                if t % p:
+                    R = sorted(x.nth_root(k, all=True))
+                    assert Mod(t, n) in R and all(r^k == x for r in R) and len(set(R)) == len(R), (n, k, t)
+                    row.append(repr(R))
+        print(p, e, zlib.crc32(" ".join(row).encode()))
+
+# no root: an empty list, whatever the number of roots others have; an unknown algorithm is an error only where one is used
+for g in [lambda: Mod(2, 1000003).nth_root(1000002, all=True), lambda: Mod(2, 998244353).nth_root(998244352, all=True),
+          lambda: Mod(2, 3^40).nth_root(3^30, all=True), lambda: Mod(14, 15).nth_root(6, algorithm="bad"),
+          lambda: Mod(9, 15).nth_root(-6, all=True, algorithm="bad"), lambda: Mod(4, 15).nth_root(4, algorithm="bad")]:
+    print(f(g))
+
 # every residue: the roots are all of them, and in this order
 for n in list(range(1, 65)) + [81, 100, 121, 125, 128, 144, 180, 243, 256, 343]:
     row = []

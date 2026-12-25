@@ -755,17 +755,11 @@ its rule is determinable from its outputs, else record it here). Pinned by `test
 
 ## The nth root modulo n
 
-`Mod(a, n).nth_root(k, all=True)` gives the same roots as Sage 10.10, in the same order except modulo a few high prime
-powers, where the list starts at another root of the same cycle. When $a$ has several roots, `nth_root(k)` gives
-Sage's root in most cases, and else another valid one. (Sage's own choice is not fixed: `Mod(1, 7^30).nth_root(3)`
-gave two different roots in two runs, and `Mod(1, 7).nth_root(3)` is `4` in one call and can be `2` later.)
-On 53,178 rows (every residue modulo each $n \le 129$ and residues modulo
-prime powers and composites up to 2401, $|k| \le 147$) the sets of roots always agree, and 55 rows differ in the root chosen
-or in the order.
-
-| Input | Sage 10.10 | Sagebrush |
-|---|---|---|
-| `Mod(8, 729).nth_root(3, all=True)` | `[245, 2, 488]` | `[2, 488, 245]` |
+`Mod(a, n).nth_root(k, all=True)` lists the same roots as Sage 10.10, in the same order, on all 53,178 rows compared: every
+residue modulo each $n \le 129$, and residues modulo prime powers and composites up to 2401, $|k| \le 147$.
+When $a$ has several roots, `nth_root(k)` gives one of them, and Sage's own choice is not fixed: `Mod(1, 7).nth_root(3)` is `4`
+in the first call of a session and `2` in later ones, and `Mod(1, 7^30).nth_root(3)` gave two different roots in two runs.
+Sagebrush always gives the same one, which differed from Sage's in 16 of those rows.
 
 The guarantee is $r^k \equiv a \pmod n$. Pinned by `sage-tests/test_zmod_nth_root_large`.
 
