@@ -82,6 +82,7 @@ for (const core of BOTH ? [mockCore, wasmCore] : [mockCore]) {
       ok(await has("d/big.bin", big) && await has("a.txt", enc.encode("by key")) && await has("empty", empty), "a snapshot holds a file's exact bytes: of many chunks, one, none");
       ok(!(await has("d/big.bin", off)) && !(await has("d/big.bin", big.subarray(1))) && !(await has("d/big.bin", big.subarray(0, big.length - 1))) && !(await has("a.txt", empty)) && !(await has("empty", enc.encode("x"))), "and not one byte else, fewer or more");
       ok(!(await has("b.txt", empty)) && !(await has("d/none", empty)) && !(await has("no/such/folder", empty)) && !(await has("d", empty)), "nor what isn't a file there");
+      ok(!(await has("a.txt/c", empty)) && !(await has("d/big.bin/x/y", empty)), "nor a path below a file");
       const packs = new Set(w.objects.filter((o) => o.role === "data").map((o) => o.key));
       const sizes = [...packs].filter((k) => asked.includes(k)).map((k) => b.m.get(k)?.length ?? 0);
       ok(sizes.every((n) => n < 1024 * 1024), "without fetching its contents", sizes);
