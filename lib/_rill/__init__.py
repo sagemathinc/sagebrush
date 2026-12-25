@@ -20,7 +20,7 @@ import sys
 import _memguard
 
 from . import mem
-from .eval import NotSupported, RError, Session, Shortened
+from .eval import NotSupported, RError, Sentence, Session, Shortened
 from .parse import ParseError, Parser
 
 # "Error in <call> : <message>" stays on one line up to this many characters (R 4.5.3,
@@ -106,6 +106,8 @@ def _warning_lines(warnings, scipen=None):
 
 
 def _not_supported(what):
+    if isinstance(what, Sentence):
+        return "Error: " + what
     return "Error: Sagebrush's R doesn't support %s yet" % what
 
 

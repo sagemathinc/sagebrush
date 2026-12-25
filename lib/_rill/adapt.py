@@ -13,10 +13,11 @@ import math
 
 from . import mem
 from .args import DOTS, Closure, Primitive, match
-from .eval import (UNFORCED, Callback, EnvFrame, LazyArg, NotSupported, RError, _Literal, _Promise, force_arg)
+from .eval import (UNFORCED, Callback, EnvFrame, Jump, LazyArg, NotSupported, RError, Sentence, Target, _Literal,
+                   _Promise, force_arg)
 from .mem import reserve
 from .values import (BASE_ENV, EMPTY_ENV, GLOBAL_ENV, MISSING, NULL, Formals, Lang, RBuiltin, RClosure, REnv, RList,
-                     RVector, SpecialFrame, Sym, sym)
+                     RVector, ShownCall, SpecialFrame, Sym, sym)
 
 INF = math.inf
 EMPTY = MISSING
@@ -46,6 +47,11 @@ class Function:
 _RUNNING = []
 
 
+class _Call(tuple):
+    """An entry of _RUNNING; ended: whether the call is over, and with it the targets it made (jump_target)."""
+    ended = False
+
+
 def _here():
     if not _RUNNING:
         raise NotSupported("this helper outside a call")
@@ -60,7 +66,7 @@ class View:
 
     def __init__(self, sess):
         object.__setattr__(self, "rill", sess)
-        object.__setattr__(self, "own", {"figure": None, "handlers": [], "marks": []})
+        object.__setattr__(self, "own", {"figure": None, "handlers": [], "marks": [], "leave_frame": None})
 
     def __getattr__(self, name):
         return self.own[name] if name in self.own else getattr(self.rill, name)
@@ -73,6 +79,11 @@ class View:
             self.rill.write_out = value
         elif name == "write_err":
             self.rill.write_err = value
+        elif name == "path":
+            self.path[:] = value
+        elif name == "leave_frame":
+            self.own[name] = value
+            self.rill.leave_frame = None if value is None else self._leaving
         elif name not in self.own and hasattr(self.rill, name):
             raise NotSupported("setting the session's %s" % name)
         else:
@@ -112,12 +123,21 @@ class View:
             import _graphics
             _graphics.host_display(_Drawing(text, described))
 
+    def _leaving(self, inner, outer, passing):
+        """The evaluator's Callback for leave_frame(sess, frame, passing), a part's generator: it runs when a function's
+        frame with a record in .on_exit ends; passing: whether a jump or an error goes on beyond the frame."""
+        steps = self.own["leave_frame"](self, Frame(inner, outer, self.rill), passing)
+        return Callback(_driven(steps, self, inner.call), preserve_visibility=True, jumps=True)
+
     def clock(self):
-        raise _refusal("sess.clock()")
+        """User, system and elapsed seconds: the first two are measured apart by none of Rill's hosts, so it refuses."""
+        raise NotSupported(Sentence("Sagebrush's R can't measure the session's user and system time here"))
 
     @property
     def path(self):
-        raise _refusal("sess.path")
+        """The environments between the global one and base, in search()'s order, a list that may be changed."""
+        from .envs import search_path
+        return search_path(self.rill)
 
 
 class _Drawing:
@@ -163,14 +183,18 @@ def run(joined, sess, call, args):
     else:
         args = [(name, force_arg(seen.rill, v)) for name, v in args]
     extra = (_env_of(seen.rill),) if spec.env else ()
-    _RUNNING.append((seen, call))
+    here = _Call((seen, call))
+    _RUNNING.append(here)
     try:
         result = function(seen, call, args, *extra)
+    except Jump as jump:
+        result = _arrived(jump, here)
     finally:
+        here.ended = True
         _RUNNING.pop()
     if hasattr(result, "send"):
         shown = getattr(call, "written", call) if isinstance(spec.signature, Closure) else None
-        return Callback(_driven(result, seen, call), preserve_visibility=True, frame_call=shown)
+        return Callback(_driven(result, seen, call), preserve_visibility=True, frame_call=shown, jumps=True)
     return _given(seen.rill, result)
 
 
@@ -193,14 +217,20 @@ def run_matched(joined, sess, call, args):
 
 def settled(sess, callback):
     """The value of a Callback outside the evaluator's loop."""
-    value = None
+    value = jump = None
     try:
         while True:
             try:
-                step = callback.steps.send(value)
+                step = callback.steps.send(value) if jump is None else callback.steps.throw(jump)
             except StopIteration as end:
                 return end.value
-            value = sess.evaluate(step)
+            value = jump = None
+            try:
+                value = sess.evaluate(step)
+            except Jump as thrown:
+                if not callback.jumps:
+                    raise
+                jump = thrown
     finally:
         callback.steps.close()
 
@@ -216,23 +246,49 @@ def _given(sess, result):
 
 
 def _driven(steps, seen, call):
-    """A part's generator as the evaluator's: each thing it yields evaluated, its value handed back."""
-    value = None
+    """A part's generator as the evaluator's: each thing it yields evaluated, its value handed back, or the jump that
+    came instead raised there."""
+    here = _Call((seen, call))
+    value = jump = None
     try:
         while True:
-            _RUNNING.append((seen, call))
+            _RUNNING.append(here)
             try:
-                step = steps.send(value)
+                step = steps.send(value) if jump is None else steps.throw(jump)
             except StopIteration as end:
                 seen.rill.visible = True
                 return _given(seen.rill, end.value)
+            except Jump as thrown:
+                return _given(seen.rill, _arrived(thrown, here))
             finally:
                 _RUNNING.pop()
-            value = yield _asked(step)
+            asked, jump = _asked(step), None
+            try:
+                value = yield asked
+            except Jump as thrown:
+                jump = thrown
+                continue
             if isinstance(step, Visible):
                 value = value, seen.rill.visible
     finally:
+        here.ended = True
         steps.close()
+
+
+def jump_target():
+    """A target of the running call, for `raise Jump(target, value)` in anything it runs, however deep: every frame in
+    between is left as by an error.  The jump comes out of the call's yield, where it may catch it; if it doesn't,
+    value is what the call gives.  Once the call is over the jump is refused, before any frame is left."""
+    _here()
+    return Target(_RUNNING[-1])
+
+
+def _arrived(jump, here):
+    """The value of a jump that nothing in the call `here` caught, if that is where it leads."""
+    if isinstance(jump.target, Target) and jump.target.maker is here:
+        here[0].rill.visible = True
+        return jump.value
+    raise jump
 
 
 # ---------------------------------------------------------------- what a generator yields, and arguments not evaluated
@@ -246,7 +302,7 @@ class Eval:
 
 class Run:
     """yield Run(function, args, note, call): the value of the function for these pairs (name or None, value or
-    Promise); call: the call its errors name."""
+    Promise); its frame, if the program wrote the function, has this .note and .call, which its errors name."""
 
     def __init__(self, function, args, note=None, call=None):
         self.function, self.args, self.note, self.call = function, args, note, call
@@ -303,7 +359,17 @@ class Promise:
 def _promised(sess, value):
     """A Promise for an argument as the evaluator gives it; EMPTY as it is."""
     inner = value.expr if isinstance(value, LazyArg) else _Literal(value)
-    return inner if inner is MISSING else Promise(sess._promise(inner), sess)
+    return inner if inner is MISSING else _seen(sess._promise(inner), sess)
+
+
+def _seen(inner, sess):
+    """The one Promise that stands for one of the evaluator's: an argument is the same object in .args and as the
+    formal's binding."""
+    try:
+        return inner.shown
+    except AttributeError:
+        inner.shown = Promise(inner, sess)
+        return inner.shown
 
 
 def _expression(value):
@@ -327,11 +393,8 @@ def _asked(step):
                 raise NotSupported("evaluating in this kind of environment")
         return Callback.in_environment(step.expression, step.env, step.own_return)
     if isinstance(step, Run):
-        if step.note is not None:
-            raise _refusal("Run(note = )")
         args = [(name, v.inner if isinstance(v, Promise) else v) for name, v in step.args]
-        shown = step.call if isinstance(step.call, Lang) and isinstance(step.call.fn, Sym) else None
-        return Callback.call(step.function, args, shown)
+        return Callback.run(step.function, args, step.note, step.call if isinstance(step.call, Lang) else None)
     raise NotSupported("what this function asked of the evaluator")
 
 
@@ -359,7 +422,7 @@ def _bindings(env, what):
 
 
 def _bound(value):
-    return Promise(value, _here()[0].rill) if isinstance(value, _Promise) else value
+    return _seen(value, _here()[0].rill) if isinstance(value, _Promise) else value
 
 
 def new_env(parent=GLOBAL_ENV):
@@ -376,6 +439,9 @@ def lookup(env, name):
     if name == DOTS and isinstance(env, REnv) and not isinstance(env.frame, SpecialFrame) and env.frame is not None:
         dots = env.frame.dots
         return None if dots is None else [(tag, _bound(v)) for tag, v in dots]
+    if isinstance(env, REnv) and isinstance(env.frame, SpecialFrame) and env is not EMPTY_ENV:
+        from .envs import own_binding
+        return _bound(own_binding(_here()[0].rill, env, name))
     return _bound(_bindings(env, "a variable").get(name))
 
 
@@ -403,10 +469,16 @@ def unbind(env, name):
 
 
 def parent_of(env):
-    """The next environment out; the empty one after base's."""
-    if env is GLOBAL_ENV or env is EMPTY_ENV:
+    """The next environment out: after the global one those of the search path, then base's, then the empty one."""
+    if env is EMPTY_ENV:
         raise NotSupported("the parent of this environment")
-    return EMPTY_ENV if env is BASE_ENV else _env(env.frame.parent)
+    if env is BASE_ENV:
+        return EMPTY_ENV
+    if env is GLOBAL_ENV or env.label is not None:
+        following = _here()[0].path.after(env)
+        if following is not None:
+            return following
+    return _env(env.frame.parent)
 
 
 def locked(env, name):
@@ -416,15 +488,53 @@ def locked(env, name):
 
 
 class Frame:
-    """The call of a function of the program that is running."""
+    """The call of a function of the program that is running.  Two of one call are equal."""
     __slots__ = ("inner", "outer", "sess")
 
     def __init__(self, inner, outer, sess):
         self.inner, self.outer, self.sess = inner, outer, sess
 
+    def __eq__(self, other):
+        return isinstance(other, Frame) and other.inner is self.inner
+
+    def __hash__(self):
+        return id(self.inner)
+
     @property
     def call(self):
-        return self.inner.call
+        """The call the program wrote, the one Run was given, or what R shows for a call of its own (FUN(X[[i]], ...));
+        None for another call that Rill made."""
+        call = self.inner.call
+        return call.shown if isinstance(call, ShownCall) else call
+
+    @property
+    def args(self):
+        """The pairs (name or None, Promise or EMPTY) as the caller gave them, before matching, those of its `...` one
+        by one: a list of its own, of the Promises the formals are bound to."""
+        return [(name, v if v is MISSING else _seen(v, self.sess)) for name, v in self.inner.args]
+
+    @property
+    def note(self):
+        """The note of the Run that made the call, or None; a part may set it."""
+        return self.inner.note
+
+    @note.setter
+    def note(self, value):
+        self.inner.note = value
+
+    @property
+    def on_exit(self):
+        """None, or a part's own record; with one, the session's leave_frame runs when the frame ends."""
+        return self.inner.on_exit
+
+    @on_exit.setter
+    def on_exit(self, value):
+        self.inner.on_exit = value
+
+    @property
+    def by_program(self):
+        """Whether the program wrote the call; False for one that a function of Rill, Recall() or a Run made."""
+        return not (isinstance(self.inner.call, ShownCall) or self.inner.via_recall)
 
     @property
     def env(self):
@@ -443,7 +553,7 @@ class Frame:
         return _frame(self.sess, self.outer)
 
     def __getattr__(self, name):
-        """What Rill's frames don't keep: .args, .note, .by_program, .on_exit."""
+        """What Rill's frames don't keep."""
         raise _refusal("frame." + name)
 
 
@@ -458,7 +568,7 @@ def _frame(rill, inner):
         return None
     for konts in reversed(rill.stacks):
         for k in reversed(konts):
-            if k[0] == "closure" and k[1] is inner:
+            if k[0] in ("closure", "closure_exit") and k[1] is inner:
                 return Frame(inner, k[2], rill)
     raise NotSupported("the running function of this environment")
 
@@ -1330,7 +1440,7 @@ def __getattr__(name):
 
 
 def _no_file(sess, name, mode):
-    raise _refusal("a file on the disk")
+    raise NotSupported(Sentence("reading and writing files isn't available in R yet"))
 
 
 class files:

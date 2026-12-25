@@ -66,10 +66,12 @@ EMPTY_DOT = object()
 
 
 class _Frame:
-    """A closure invocation. The lexical parent can outlive its invocation."""
-    __slots__ = ("parent", "bindings", "missing", "dots", "exits", "closure", "call", "via_recall")
+    """A closure invocation. The lexical parent can outlive its invocation.  args: the (name, promise or MISSING) pairs
+    its caller gave, unmatched; note, on_exit: the parts' own records (adapt.Frame)."""
+    __slots__ = ("parent", "bindings", "missing", "dots", "exits", "closure", "call", "via_recall", "args", "note",
+                 "on_exit")
 
-    def __init__(self, closure, call, via_recall):
+    def __init__(self, closure, call, via_recall, args):
         self.parent = closure.enclosing
         self.bindings = {}
         self.missing = set()
@@ -78,14 +80,17 @@ class _Frame:
         self.closure = closure
         self.call = call
         self.via_recall = via_recall
+        self.args = args
+        self.note = self.on_exit = None
 
 
 class EnvFrame:
     """An environment new.env(), local(), list2env() or as.environment() made (envs.py), in _Frame's shape: its
     bindings and parent (a frame, None for the global environment, or a SpecialFrame).  size is R's hash table
     size, None for an environment that isn't hashed; removed, whether rm() has taken a binding out (which the order
-    of a hashed one's names then depends on)."""
-    __slots__ = ("parent", "bindings", "missing", "dots", "exits", "closure", "call", "via_recall", "size", "removed")
+    of a hashed one's names then depends on); label, its name on the search path (envs.SearchPath)."""
+    __slots__ = ("parent", "bindings", "missing", "dots", "exits", "closure", "call", "via_recall", "size", "removed",
+                 "label")
 
     def __init__(self, parent, size):
         self.parent = parent
@@ -98,11 +103,13 @@ class EnvFrame:
         self.via_recall = False
         self.size = size
         self.removed = False
+        self.label = None
 
 
 class _Promise:
-    """An expression in its original environment, forced at most once successfully."""
-    __slots__ = ("expr", "env", "value", "forcing", "interrupted")
+    """An expression in its original environment, forced at most once successfully.  shown: the one adapt.Promise that
+    stands for it, once a part has asked."""
+    __slots__ = ("expr", "env", "value", "forcing", "interrupted", "shown")
 
     def __init__(self, expr, env):
         self.expr = expr
@@ -111,10 +118,33 @@ class _Promise:
         self.forcing = self.interrupted = False
 
 
-class _ReturnJump(Exception):
-    def __init__(self, frame, value, visible):
-        self.frame = frame
+class Jump(Exception):
+    """A way out of calls that are running, to `target`: raised by a part to a Target it made, by the evaluator for
+    return() (its target the frame it ends), break and next (none).  The frames on the way are left as by an error,
+    and the generators of parts see it at their yield (Callback.jumps): one that catches it has ended the jump."""
+
+    def __init__(self, target, value=NULL):
+        Exception.__init__(self)
+        self.target = target
         self.value = value
+
+
+class Target:
+    """Where a Jump may lead: the call `maker` that was running when it was made, as long as that runs."""
+    __slots__ = ("maker",)
+
+    def __init__(self, maker):
+        self.maker = maker
+
+    @property
+    def ended(self):
+        return self.maker.ended
+
+
+class _ReturnJump(Jump):
+    def __init__(self, frame, value, visible):
+        Jump.__init__(self, frame, value)
+        self.frame = frame
         self.visible = visible
 
 
@@ -142,25 +172,39 @@ class _ErrorCondition:
         self.message = message
 
 
+class _RunCall(ShownCall):
+    """The call a part's Run makes: shown is the call its frame has, note that frame's note."""
+    __slots__ = ("note",)
+
+    def __init__(self, fn, args, shown, note):
+        ShownCall.__init__(self, fn, args, shown)
+        self.note = note
+
+
 class Callback:
     """A builtin's suspended work, yielding calls to the evaluator's trampoline.  frame_call: for a builtin that is a
     closure in R (library, require), the call of the innermost frame what its yields evaluate run under: a stop() or
     a call-less warning in them names it; frame_names, its frames on an error's "Calls:" line (frame_call's own
-    function's name by default)."""
-    __slots__ = ("steps", "preserve_visibility", "frame_call", "frame_names")
+    function's name by default); jumps, whether a Jump through it is thrown into its steps (a part's)."""
+    __slots__ = ("steps", "preserve_visibility", "frame_call", "frame_names", "jumps")
 
-    def __init__(self, steps, preserve_visibility=False, frame_call=None, frame_names=None):
+    def __init__(self, steps, preserve_visibility=False, frame_call=None, frame_names=None, jumps=False):
         self.steps = steps
         self.preserve_visibility = preserve_visibility
         self.frame_call = frame_call
         self.frame_names = frame_names
+        self.jumps = jumps
 
     @staticmethod
     def call(target, args, shown=None):
-        """target applied to args; shown, the call R's own code makes instead, which names it (ShownCall)."""
-        args = [(tag, value if isinstance(value, _Promise) or value is MISSING else _Literal(value))
-                for tag, value in args]
-        return Lang(target, args) if shown is None else ShownCall(target, args, shown)
+        """target applied to args; shown, the call R's own code makes instead, which names it.  Always a ShownCall,
+        which no program writes: a frame with one is of a call Rill made (adapt.Frame.by_program)."""
+        return ShownCall(target, _given(args), shown)
+
+    @staticmethod
+    def run(target, args, note, shown):
+        """target applied to args for a part: a closure's frame has this note and the call shown."""
+        return _RunCall(target, _given(args), shown, note)
 
     @staticmethod
     def in_environment(expr, env, returns=False):
@@ -173,6 +217,10 @@ class Callback:
                 raise NotSupported("evaluating in an environment whose parents end at base or the empty environment")
             f = f.parent
         return _InEnvironment(expr, env.frame, returns)
+
+
+def _given(args):
+    return [(tag, value if isinstance(value, _Promise) or value is MISSING else _Literal(value)) for tag, value in args]
 
 
 class LazyArg:
@@ -201,6 +249,11 @@ class RError(Exception):
         self.scipen = None
 
 
+class Sentence(str):
+    """What a refusal says when it isn't "Sagebrush's R doesn't support ... yet" but a sentence of its own."""
+    __slots__ = ()
+
+
 class NotSupported(Exception):
     """Something Rill doesn't evaluate yet; its message is Rill's, not R's."""
 
@@ -209,13 +262,16 @@ class NotSupported(Exception):
         self.what = what
 
 
-class _LoopJump(Exception):
-    """A break or next crossing a builtin's nested evaluation of a lazy argument."""
+class _LoopJump(Jump):
+    """A break or next on its way to `loop`, its loop's continuation; None while it crosses a builtin's nested
+    evaluation of a lazy argument."""
 
-    def __init__(self, call, scope, state=None):
+    def __init__(self, call, scope, state=None, loop=None):
+        Jump.__init__(self, None)
         self.call = call
         self.scope = scope
         self.state = state
+        self.loop = loop
 
 
 # (the datasets package's names, also on R 4.5.3's search path and locked, recorded from R as a black box:
@@ -254,6 +310,12 @@ class Session:
         self.namespaces = {}
         self.s3_methods = dict(parts.METHODS)
         self.suppress_startup = 0       # (suppressPackageStartupMessages() running: packages.py)
+        # (the search path as a list, envs.SearchPath, once a part has asked for it; and the bindings of its entries
+        # between the global environment and R's own packages, in order: values' maps but the last)
+        self.search_path = None
+        self.searched = []
+        # (what leaves a frame with a record in .on_exit, once a part has given it: adapt.View.leave_frame)
+        self.leave_frame = None
         self.options = {"expressions": 5000, "digits": 7, "scipen": 0, "width": 80, "max.print": 99999, "OutDec": ".",
                         "show.signif.stars": True, "show.coef.Pvalues": True, "useFancyQuotes": True}
         self.warnings = []      # (call or None, message), printed after the statement
@@ -317,6 +379,8 @@ class Session:
         binding for 'pi'" (sum <- 2; sum <<- 3 too); any other name is assigned in the global environment.  A
         name starting with "." may be one of base's internals, which Rill doesn't list: refused."""
         from .r_names import NAMES
+        if self.search_path is not None and self.search_path.holder(name) is not None:
+            raise NotSupported("<<- to a variable on the search path here")
         if name in NAMES or name in DATASETS or name in self.values or name in self.builtins:
             raise RError("cannot change value of locked binding for '%s'" % name)
         if name.startswith("."):
@@ -335,7 +399,10 @@ class Session:
                 while frame is not None and name not in frame.bindings:
                     frame = frame.parent
             if frame is None and (self.frame is None or name not in self.globals):
-                self._superassign_check(name)
+                if self.search_path is not None:
+                    frame = self.search_path.holder(name)
+                if frame is None:
+                    self._superassign_check(name)
         return frame
 
     def _store(self, name, value, superassign=False):
@@ -461,6 +528,12 @@ class Session:
                             if e.items:
                                 raise NotSupported("a function's formal arguments as a value (a pairlist)")
                             val, self.visible, mode = NULL, True, "return"
+                        elif isinstance(e, Callback):
+                            # (what leaves a frame, _leave)
+                            mode, expr, val = self._resume(e, None, konts)
+                        elif isinstance(e, (RError, Jump)):
+                            # (what a part's generator made of a jump, _transfer)
+                            raise e
                         else:
                             raise NotSupported("evaluating this kind of value")
                         continue
@@ -475,6 +548,9 @@ class Session:
                         self.frame, self.scopes, self.data_columns = k[1:4]
                     elif kind == "closure":
                         _, frame, caller = k
+                        if frame.on_exit is not None and self.leave_frame is not None:
+                            mode, expr, val = self._leave(frame, caller, val, self.visible, None, konts)
+                            continue
                         exits, frame.exits = iter(frame.exits), []
                         mode, expr, val = self._next_exit(frame, caller, val, self.visible, exits, None, konts)
                         continue
@@ -488,7 +564,10 @@ class Session:
                         continue
                     elif kind == "call_head":
                         _, e = k
-                        mode, expr, val = self._invoke(val, e, konts)
+                        target = val
+                        mode, expr, val = self._invoke(target, e, konts)
+                        if type(e) is _RunCall and isinstance(target, RClosure):
+                            konts[-1][1].note = e.note
                         continue
                     elif kind == "find_function":
                         _, e, frame, syntax = k
@@ -620,6 +699,19 @@ class Session:
                         if self._eval_level == 1:
                             raise RError("no function to return from, jumping to top level")
                         raise
+                except Jump as jump:
+                    stop = 0
+                    if isinstance(jump, _LoopJump):
+                        stop = next((i for i, k in enumerate(konts) if k is jump.loop), None)
+                        if stop is None:
+                            if self._eval_level == 1:
+                                raise NotSupported("%s in this argument" % jump.call.fn.name)
+                            raise
+                    elif jump.target.ended:
+                        raise NotSupported("a jump to a call that has ended")
+                    elif not konts:
+                        raise
+                    mode, expr, val = self._transfer(jump, stop, getattr(jump, "loop", None), konts)
                 except RError as err:
                     if self.scopes:
                         err.pending = tuple(k[1] for k in konts if k[0] == "args") + (getattr(err, "pending", None) or ())
@@ -632,6 +724,10 @@ class Session:
                             stop, handler = i, k[1]
                             break
                     mode, expr, val = self._transfer(err, stop, handler, konts)
+        except KeyboardInterrupt:
+            if self.leave_frame is not None:
+                self._leave_stopped(konts)
+            raise
         finally:
             self._discard(konts, 0)
             self.frame = frame0
@@ -727,7 +823,7 @@ class Session:
                 err.call = call
                 raise
             actuals = [(tag, self._promise(arg)) for tag, arg in actuals]
-            frame = _Frame(closure, call, recall is not None)
+            frame = _Frame(closure, call, recall is not None, actuals)
             for name, default in formals:
                 if name == "...":
                     frame.dots = []
@@ -897,15 +993,65 @@ class Session:
             return "return", None, result
         return self._transfer(*transfer, konts)
 
+    def _leave(self, frame, caller, result, visible, transfer, konts):
+        """End a frame whose exit code a part keeps: the part's steps run on this stack, above the frame's own exit
+        with none of today's expressions left to run, which then gives the result or goes on with the transfer."""
+        if frame.exits:
+            raise NotSupported("two kinds of on.exit() in one function")
+        self.frame = frame
+        konts.append(("closure_exit", frame, caller, result, visible, iter(()), transfer))
+        # (whether a jump or an error goes on past this frame: not for its own return())
+        passing = transfer is not None and getattr(transfer[0], "target", None) is not frame
+        return "eval", self.leave_frame(frame, caller, passing), None
+
+    def _leave_stopped(self, konts):
+        """Stop goes through (design section 8.2): each frame whose exit code a part keeps is left, innermost first.  An
+        error there ends that frame's exit code only; a second Stop ends all of it."""
+        import _memguard
+        while konts:
+            k = konts.pop()
+            self._discard_one(k)
+            if k[0] == "closure" and k[1].on_exit is not None:
+                _, self.frame, caller = k
+                # (still a running call while its exit code runs)
+                konts.append(("closure_exit", self.frame, caller, NULL, False, iter(()), None))
+                try:
+                    self.evaluate(self.leave_frame(self.frame, caller, True))
+                except (RError, NotSupported, Jump, _memguard.SagebrushMemoryError):
+                    pass
+                konts.pop()
+            if k[0] in ("closure", "closure_exit"):
+                self.frame = k[2]
+
+    def _thrown(self, callback, jump, konts):
+        """A jump at the yield of a part's generator: how the evaluator goes on where that ends it, else None."""
+        try:
+            expr = callback.steps.throw(jump)
+        except StopIteration as end:
+            self.depth -= 1
+            return "return", None, end.value
+        except (RError, Jump) as err:
+            self.depth -= 1
+            return None if err is jump else ("eval", err, None)
+        konts.append(("callback", callback))
+        return "eval", expr, None
+
     def _transfer(self, signal, stop, handler, konts):
         """Unwind to a return or handler, running exit expressions on the same stack."""
         while len(konts) > stop:
             k = konts.pop()
             if k[0] == "closure":
                 _, frame, caller = k
+                if frame.on_exit is not None and self.leave_frame is not None:
+                    return self._leave(frame, caller, NULL, False, (signal, stop, handler), konts)
                 exits, frame.exits = iter(frame.exits), []
             elif k[0] == "closure_exit":
                 _, frame, caller, _, _, exits, _ = k
+            elif k[0] == "callback" and k[1].jumps and isinstance(signal, Jump):
+                step = self._thrown(k[1], signal, konts)
+                if step is not None:
+                    return step
+                continue
             else:
                 self._discard_one(k)
                 continue
@@ -1033,6 +1179,8 @@ class Session:
                     # (the call as written: f(), (function() x)(), fs$f(), (h)(), mk()(); a call a builtin made
                     # for a callback has a function value, not an expression, and isn't named)
                     c = k[1].call
+                    if type(c) is _RunCall:
+                        return c.shown
                     return c if isinstance(c.fn, (Sym, Lang)) else None
                 if k[0] == "args" and isinstance(k[1].fn, Sym) and self._r_closure(k[1].fn.name):
                     # (an argument of a builtin that is a closure in R runs in that closure's context: R 4.5.3,
@@ -1055,12 +1203,13 @@ class Session:
         return None
 
     def attached_function(self, name):
-        """The newest attached package's function `name` (packages.py), or None."""
-        if self.attached:
-            for m in self.values.maps[:-1]:
-                v = m.get(name)
-                if isinstance(v, (RClosure, RBuiltin)):
-                    return v
+        """The function `name` first on the search path before R's own packages (packages.py, envs.SearchPath), or None."""
+        for m in self.searched:
+            v = m.get(name)
+            if isinstance(v, _Promise):
+                v = self.evaluate(v)
+            if isinstance(v, (RClosure, RBuiltin)):
+                return v
         return None
 
     # ---------------------------------------------------------------- replacement
@@ -1410,7 +1559,7 @@ class Session:
         for i in range(len(konts) - 1, -1, -1):
             frame = konts[i]
             if frame[0] in LOOP_FRAMES and current is scope and not (sequence and opaque):
-                return self._transfer(_LoopJump(call, scope), i, frame, konts)
+                return self._transfer(_LoopJump(call, scope, loop=frame), i, frame, konts)
             if frame[0] in ("closure", "closure_exit", "promise"):
                 current = frame[2]
                 if frame[0] != "promise" and current is scope:
@@ -1705,8 +1854,8 @@ class _AliasCall(ShownCall):
 
 def _named_call(name, call):
     """call, which reached builtin `name`, as the builtin's own call named as its caller named it (_AliasCall)."""
-    if isinstance(call, ShownCall):
-        alias, shown = call.shown.fn.name, call.shown
+    if isinstance(call, ShownCall) and call.shown is not None:
+        alias, shown = getattr(call.shown.fn, "name", "<Anonymous>"), call.shown
     elif isinstance(call.fn, Sym):
         alias, shown = call.fn.name, call
     else:

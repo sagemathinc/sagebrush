@@ -1,0 +1,9 @@
+"""probe: its names (parts/probe/joined.py has their signatures)."""
+from .. import add
+
+def load():
+    from ..probe import joined
+    return joined
+
+add("probe", load, "given force_given call_shown caller_call by_program note run_noted run_plain call_by leaving start_leaving start_quiet stop_leaving "
+    "escape escape_caught leap leap_late last_of put_on take_off path_labels path_bad parents seen_on path_set open_file read_clock same_args")

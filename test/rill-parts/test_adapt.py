@@ -150,7 +150,7 @@ check("the session's own names", lambda: setattr(view, "globals", {}), "NotSuppo
 check("a helper of a part not joined", lambda: A._Later("minimize", "no-such-part")(1), "NotSupported: this call, which needs minimize of the part no-such-part")
 check("one nobody writes", lambda: A.compile_pattern(1), "NotSupported: this call, which needs compile_pattern")
 check("no helper at all", lambda: A.no_such_helper, "AttributeError: no_such_helper")
-check("a file", lambda: A.files.open(sess, "a", "r"), "NotSupported: this call, which needs a file on the disk")
+check("a file", lambda: A.files.open(sess, "a", "r"), "NotSupported: reading and writing files isn't available in R yet")
 
 print("%d of %d pass, %d fail" % (passed, passed + len(failed), len(failed)))
 sys.exit(1 if failed else 0)

@@ -1,0 +1,224 @@
+"""probe: the code (joined.py says what for)."""
+from ...adapt import (BASE_ENV, EMPTY, GLOBAL_ENV, NULL, Eval, Force, Jump, NotSupported, RError, Run, assign, binding,
+                      chr_, deparse, files, frame, int_, invisible, jump_target, lgl, make_call, names_in, names_of,
+                      new_env, parent_of)
+
+
+def _text(value):
+    return "<empty>" if value is EMPTY else deparse(value.expr) + ("!" if value.done else "")
+
+
+def given(sess, call, args):
+    """The caller's arguments as name=expression, "!" behind one that has been evaluated."""
+    return chr_(["%s=%s" % (n or "", _text(v)) for n, v in frame(sess).args])
+
+
+def force_given(sess, call, args):
+    f = frame(sess)
+    held = f.args
+    for _, value in held:
+        if value is not EMPTY:
+            yield Force(value)
+    held.clear()
+    return int_([len(f.args)])
+
+
+def same_args(sess, call, args):
+    """Whether each formal is bound to the very object .args has."""
+    f = frame(sess)
+    return lgl([any(v is binding(f.env, name) for _, v in f.args) for name in f.formals if name != "..."])
+
+
+def call_shown(sess, call, args):
+    shown = frame(sess).call
+    return NULL if shown is None else chr_([deparse(shown)])
+
+
+def caller_call(sess, call, args):
+    outer = frame(sess).caller
+    return NULL if outer is None else chr_([deparse(outer.call)])
+
+
+def by_program(sess, call, args):
+    return lgl([frame(sess).by_program])
+
+
+def note(sess, call, args):
+    f = frame(sess)
+    was, f.note = f.note, "set"
+    assert frame(sess).note == "set" and frame(sess) == f
+    return NULL if was is None else chr_([was])
+
+
+def run_noted(sess, call, args):
+    f = yield Force(args[0][1])
+    value = yield Run(f, args[1:], "noted", call)
+    return value
+
+
+def run_plain(sess, call, args):
+    return (yield Run(args[0][1], args[1:]))
+
+
+def call_by(sess, call, args):
+    return sess.apply(args[0][1], [])
+
+
+# ---- leaving a frame
+
+def leave(sess, f, passing):
+    sess.out("<%s" % ("passing" if passing else "ending"))
+    while f.on_exit:
+        try:
+            yield Eval(f.on_exit.pop(0), f.env)
+        except Jump:
+            sess.out(" jumped")
+    sess.out(">\n")
+
+
+def leave_quietly(sess, f, passing):
+    while f.on_exit:
+        yield Eval(f.on_exit.pop(0), f.env)
+
+
+def start_quiet(sess, call, args):
+    sess.leave_frame = leave_quietly
+    return invisible()
+
+
+def start_leaving(sess, call, args):
+    sess.leave_frame = leave
+    return invisible()
+
+
+def stop_leaving(sess, call, args):
+    sess.leave_frame = None
+    return invisible()
+
+
+def leaving(sess, call, args):
+    f = frame(sess)
+    f.on_exit = (f.on_exit or []) + [args[0][1].expr]
+    return invisible()
+
+
+def escape(sess, call, args):
+    sess.handlers.append(jump_target())
+    try:
+        return (yield Force(args[0][1]))
+    finally:
+        sess.handlers.pop()
+
+
+def escape_caught(sess, call, args):
+    target = jump_target()
+    sess.handlers.append(target)
+    try:
+        return (yield Force(args[0][1]))
+    except Jump as jump:
+        if jump.target is not target:
+            raise
+        return (yield Eval(make_call("c", chr_(["caught"]), jump.value), GLOBAL_ENV))
+    finally:
+        sess.late = sess.handlers.pop()
+
+
+def leap(sess, call, args):
+    raise Jump(sess.handlers[-1], args[0][1])
+
+
+def leap_late(sess, call, args):
+    raise Jump(sess.late, args[0][1])
+
+
+def last_of(sess, call, args):
+    try:
+        value = yield Force(args[0][1])
+    except Jump:
+        yield Force(args[1][1])
+        raise
+    yield Force(args[1][1])
+    return value
+
+
+# ---- the search path
+
+def path_labels(sess, call, args):
+    return chr_([place.label for place in sess.path])
+
+
+def put_on(sess, call, args):
+    held = dict(args)
+    place = new_env(BASE_ENV)
+    place.label = held["name"].data[0]
+    for name, value in zip(names_of(held["what"]) or [], held["what"].data):
+        assign(place, name, value)
+    sess.path.insert(int(held["pos"].data[0]) - 2 if "pos" in held else 0, place)
+    return invisible()
+
+
+def _place(sess, label):
+    return next(p for p in sess.path if p.label == label)
+
+
+def take_off(sess, call, args):
+    sess.path.remove(_place(sess, args[0][1].data[0]))
+    return invisible()
+
+
+def path_set(sess, call, args):
+    assign(_place(sess, args[0][1].data[0]), args[1][1].data[0], args[2][1])
+    return invisible()
+
+
+def path_bad(sess, call, args):
+    """Changes that are refused, each from the list as it was."""
+    was = list(sess.path)
+    how = args[0][1].data[0]
+    if how == "own out":
+        change = lambda: sess.path.pop()
+    elif how == "clear":
+        change = lambda: sess.path.clear()
+    elif how == "turned":
+        change = lambda: sess.path.reverse()
+    elif how == "no label":
+        change = lambda: sess.path.append(new_env(BASE_ENV))
+    elif how == "twice":
+        change = lambda: sess.path.extend([sess.path[0]])
+    elif how == "global":
+        change = lambda: sess.path.insert(0, GLOBAL_ENV)
+    else:
+        change = lambda: sess.path.insert(0, 1)
+    try:
+        change()
+    except NotSupported as e:
+        assert was == list(sess.path)
+        return chr_([e.what])
+
+
+def parents(sess, call, args):
+    """From the global environment on, each environment's parent."""
+    out, env = [], GLOBAL_ENV
+    while env is not BASE_ENV:
+        env = parent_of(env)
+        out.append(env.label or "base")
+    return chr_(out)
+
+
+def seen_on(sess, call, args):
+    """What binding() and names_in() say of an entry of the path."""
+    place = _place(sess, args[0][1].data[0])
+    found = binding(place, args[1][1].data[0])
+    try:
+        count = len(names_in(place))
+    except NotSupported:
+        count = None
+    return chr_(["nothing" if found is None else "found", "names refused" if count is None else str(count)])
+
+
+def open_file(sess, call, args):
+    return files.open(sess, args[0][1].data[0], args[1][1].data[0])
+
+
+def read_clock(sess, call, args):
+    return sess.clock()

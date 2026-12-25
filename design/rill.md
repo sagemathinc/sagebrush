@@ -223,6 +223,13 @@ environment; part 2), environments that aren't new.env()'s, the global one, base
 function's, printing an environment R prints by its address, and code evaluated in an environment whose parents
 end at base or the empty environment.
 
+The search path for the parts (`sess.path`, envs.SearchPath): the environments between the global one and base, in
+search()'s order, each with its `.label`, a list a part may change. An environment put in or taken out counts at once,
+because lookups go through the list's own bindings (`Session.values`), one step for each environment; `<<-` changes the
+variable where it is found (observed, R 4.5.3). R's own packages stand in the list by label only, since Rill doesn't
+keep their names apart from base's: their names are refused, taking one out or moving it is refused, and so is a name
+that an environment behind one of them shares with R. A refused change leaves the list as it was.
+
 Memory (design section 8.5): every result that holds one element per binding is reserved before it is built.
 
 ## 6. Lazy loading and size (the hardening review)
@@ -395,6 +402,8 @@ A1 establishes the invariants below, with their pins, before A2 starts.
 - **A handler that raises an R error** stops that frame's remaining handlers, and the error replaces the frame's outcome, as R does. Its text and order are recorded from the oracle in A1.
 - **A second Stop during a handler** stops the remaining handlers, and Stop propagates. The interrupted frame's handlers are never resumed.
 - **State.** Variables bound before Stop are kept, as in the other modes.
+- **A part's exit code.** A part that keeps the exit code itself puts its record on the frame (`.on_exit`) and gives the session one generator, `leave_frame(sess, frame, passing)`. The evaluator runs it on its own stack when such a frame ends: at a normal return, `return()`, an R error, a jump, and at Stop, which goes on afterwards. `passing` says whether something goes on beyond the frame. `frame.exits`, the evaluator's own list, isn't run at Stop yet; a part's code is.
+- **Jumps.** `return()`, `break`, `next` and a part's `Jump` to a target of a running call are one kind of exception. The frames on the way are left as above, and a part's generator sees the jump at its `yield`, so that it can do its last work or end the jump. A jump to a call that is over is refused before any frame is left.
 
 ### 8.3 Replacement is transactional
 
