@@ -1594,16 +1594,24 @@ try {
   await Ld.call("unreadNext", 4);
   await Ld.call("kick", NK, true);
   const now4 = async (d) => (await d.call("record", NK).catch(() => null))?.codes ?? "";
-  for (let i = 0; i < 100 && !(await now4(Ld)).includes("SECRET-K2"); i++) await sleep(100);
+  // (all that is on the server read, then the notebook opened: its record is made from that)
+  for (let i = 0; i < 100 && ((await Ld.call("unreadLeft")) || !(await Ld.call("journal", NK)).cursor); i++) await sleep(100);
+  await Ld.call("idle");
+  await Ld.call("open", NK);
   const [ls4, lr4, left4] = [await Ld.call("stopped"), await now4(Ld), await Ld.call("unreadLeft")];
   check(!ls4[NK] && lr4 === J([["a", "SECRET-K2"], ["b", "SECRET-I1"]]) && left4 === 0, "K-4: keys not read for a moment: the notebook is asked for again, and comes: " + J([ls4[NK], lr4, left4]));
   // (a new epoch, whose keys the next sealing asks for)
   for (const d of [Hd, Ld]) await d.call("setChain", "h3", 3);
-  await Ld.call("open", NK);
   await Ld.call("unreadNext", 3);
   check(await Ld.call("edit", NK, [["a", "SECRET-K2"], ["b", "SECRET-L4"]]) === true, "K-4: L's edit saved");
   for (let i = 0; i < 100 && !(await now4(Hd)).includes("SECRET-L4"); i++) await sleep(100);
   check((await now4(Hd)).includes("SECRET-L4") && !(await Ld.call("stopped"))[NK] && (await Ld.call("unreadLeft")) === 0, "K-4: …and one that couldn't be sealed at once goes: " + J([await now4(Hd), (await Ld.call("stopped"))[NK], await Ld.call("unreadLeft")]));
+  // K-5: a sealing whose keys never come: asked for a few times, then the notebook stops and says so, its edit kept
+  await Ld.call("setChain", "h4", 4);
+  check(await Ld.call("edit", NK, [["a", "SECRET-K2"], ["b", "SECRET-L5"]]) === true, "K-5: L's edit saved");
+  for (let i = 0; i < 100 && !(await Ld.call("stopped"))[NK]; i++) await sleep(100);
+  const ls5 = (await Ld.call("stopped"))[NK];
+  check(ls5?.code === "e2e" && /epoch 4's keys/.test(ls5.detail ?? "") && (await now4(Ld)).includes("SECRET-L5") && !(await now4(Hd)).includes("SECRET-L5"), "K-5: stopped, said, the edit here: " + J([ls5, await now4(Ld)]));
   for (const d of [Hd, Id, Jd, Ld]) await d.call("disconnect");
 
   progress("case C");
