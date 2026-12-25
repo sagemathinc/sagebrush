@@ -82,6 +82,7 @@ conversations themselves, and their verbs, are in `src/chats/` and `src/verbs/ch
 | `src/agents/turn.ts`, `tools.ts` | the turn events' shapes, and tool calls in words |
 | `src/chats/log.ts`, `chats.ts` | conversations: the numbered event log on disk, messages starting, steering or queueing turns ([docs/chats.md](docs/chats.md)) |
 | `src/chats/questions.ts` | the agents' open questions to the person ([docs/tools.md](docs/tools.md)) |
+| `src/chats/endings.ts` | who ended a turn that was cut off, and the line its agent is told once ([docs/agents.md](docs/agents.md)) |
 | `src/system-text.ts` | what every agent on the host is told as it starts |
 | `src/verbs/chat.ts` | `chat.create`, `chat.list`, `chat.send`, `chat.questions`, `chat.answer`, `chat.dismiss`, `chat.events`, `chat.interrupt`, `chat.retry`, `chat.set`, `chat.remove`, and the `chat.event` / `chat.list` notifications |
 | `src/memory/store.ts`, `src/checks/checks.ts` | memory: notes as files, the person's word vs an agent's, what a turn is given; checks: the one allowlisted, cached way to check a PR, a run or a file ([docs/memory.md](docs/memory.md)) |

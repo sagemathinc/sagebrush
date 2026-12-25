@@ -51,8 +51,8 @@ function oracleSeal(text, at) {
   return Buffer.concat([Buffer.from([at.version ?? 1]), u64(o.epoch), sealId, ct]);
 }
 // (the signed bytes, by hand: the domain line, then the fields with their keys sorted and no spaces)
-const signedByHand = (c, env) => s8("sagebrush.e2e.sealed-op.v1\n" + JSON.stringify({
-  account: c.account, adds: c.adds, chain_generation: c.chainGeneration, device: c.device, dseq: c.dseq,
+const signedByHand = (c, env) => s8("sagebrush.e2e.sealed-op.v2\n" + JSON.stringify({
+  account: c.account, adds: c.adds, after: c.after, chain_generation: c.chainGeneration, device: c.device, dseq: c.dseq,
   env: createHash("sha256").update(env).digest("base64url"), head: c.head, releases: c.releases.map((r) => ({ add: r.add, address: r.address })), signer: c.signer, sync_generation: c.syncGeneration,
 }));
 const edPublic = (raw) => createPublicKey({ key: Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), Buffer.from(raw)]), format: "der", type: "spki" });
@@ -62,7 +62,7 @@ const PREV = createHash("sha256").update("the previous envelope").digest();
 const OP = { kind: "put", path: "notes/a.txt", sha: "x", size: 5 }; // (keys in canonical order: it opens as canon parsed it)
 const CTX = {
   account: "aaaaaaaaaaaaaaaaaaaaaaaaaa", syncGeneration: 3, chainGeneration: "g".repeat(26), head: "A".repeat(43), device: DEV, dseq: 4,
-  adds: [A(1), A(2)], releases: [{ address: A(3), add: 7 }], signer: "bbbbbbbbbbbbbbbbbbbbbbbbba",
+  adds: [A(1), A(2)], releases: [{ address: A(3), add: 7 }], signer: "bbbbbbbbbbbbbbbbbbbbbbbbba", after: "",
 };
 const hx = (b) => Buffer.from(b).toString("hex");
 const unhx = (h) => Buffer.from(h, "hex");
@@ -174,7 +174,7 @@ try {
     ok(verify(null, signedByHand(CTX, env), edPublic(unhx(r.raw)), sigBytes) === true, "S-1: Node's Ed25519 verifies the page's signature over the bytes written out by hand");
     const changes = {
       account: "aaaaaaaaaaaaaaaaaaaaaaaaae", syncGeneration: 4, chainGeneration: "f".repeat(26), head: "B".repeat(43), device: "dev-b", dseq: 5,
-      adds: [A(2), A(1)], releases: [], signer: "bbbbbbbbbbbbbbbbbbbbbbbbbe",
+      adds: [A(2), A(1)], releases: [], signer: "bbbbbbbbbbbbbbbbbbbbbbbbbe", after: "D".repeat(43),
     };
     const v = await P.ev(`(async () => {
       const k = await signer(), env = unhx(${J(hx(env))}), ctx = ${J(CTX)}, sig = ${J(r.sig)}, out = {};
@@ -189,9 +189,10 @@ try {
       out.releaseAdd = await e2e.verifyIndexOp(k.raw, { ...ctx, releases: [{ address: ctx.releases[0].address, add: ctx.releases[0].add + 1 }] }, env, sig);
       return out;
     })()`);
-    ok(Object.values(v).every((x) => x === false) && Object.keys(v).length === 15, "S-2: the signature fails for any other account, sync or chain generation, head, device, dseq, adds (order too), releases (a release's add seq too), signer or envelope byte, another key, and a malformed, short or flipped sig", v);
+    ok(Object.values(v).every((x) => x === false) && Object.keys(v).length === 16, "S-2: the signature fails for any other account, sync or chain generation, head, device, dseq, adds (order too), releases (a release's add seq too), signer, the envelope it follows or envelope byte, another key, and a malformed, short or flipped sig", v);
     const signed = await P.ev(`(async () => {
       const k = await signer(), env = unhx(${J(hx(env))}), ctx = ${J(CTX)}, out = {};
+      out.noAfter = await e2e.signIndexOp(k, { ...ctx, after: undefined }, env).then(() => "signed", (e) => e.constructor.name);
       out.dupAdds = await code(() => e2e.signIndexOp(k, { ...ctx, adds: [ctx.adds[0], ctx.adds[0]] }, env));
       out.badRef = await code(() => e2e.signIndexOp(k, { ...ctx, releases: ["0".repeat(63)] }, env));
       out.many = await code(() => e2e.signIndexOp(k, { ...ctx, adds: Array.from({ length: 65 }, (_, i) => "a1:" + i.toString(16).padStart(64, "0")) }, env));
@@ -206,8 +207,8 @@ try {
       out.twoAddsOneAddress = await e2e.verifyIndexOp(k.raw, { ...ctx, releases: [r0, { address: r0.address, add: r0.add + 1 }] }, env, await e2e.signIndexOp(k, { ...ctx, releases: [r0, { address: r0.address, add: r0.add + 1 }] }, env));
       return out;
     })()`);
-    ok(J(signed) === J({ dupAdds: "bad_form", badRef: "bad_form", many: "limit", notBytes: "bad_form", bareRelease: "bad_form", noAdd: "bad_form", addZero: "bad_form", extraField: "bad_form", dupRelease: "bad_form", manyReleases: "limit", twoAddsOneAddress: true }),
-      "S-3: nothing is signed for references the server would refuse (a duplicate, a malformed address, 65; a release that isn't exactly { address, add } with an add seq from 1, one add twice, 65 releases), or an envelope that isn't bytes; one address released twice, by two adds, is signed", signed);
+    ok(J(signed) === J({ noAfter: "TypeError", dupAdds: "bad_form", badRef: "bad_form", many: "limit", notBytes: "bad_form", bareRelease: "bad_form", noAdd: "bad_form", addZero: "bad_form", extraField: "bad_form", dupRelease: "bad_form", manyReleases: "limit", twoAddsOneAddress: true }),
+      "S-3: nothing is signed for references the server would refuse (a duplicate, a malformed address, 65; a release that isn't exactly { address, add } with an add seq from 1, one add twice, 65 releases), an envelope that isn't bytes, or an op that names no envelope to follow; one address released twice, by two adds, is signed", signed);
     // (sealedOpMessage reads the lists after hashing the envelope: a caller's array changed meanwhile must not be what is signed)
     const late = await P.ev(`(async () => {
       const k = await signer(), env = unhx(${J(hx(env))}), ctx = ${J(CTX)}, adds = [...ctx.adds];
@@ -225,7 +226,7 @@ try {
     const pad = room - J({ adds: [], op: "", prev: null, releases: [] }).length;
     const fit = await P.ev(`(async () => { const env = await e2e.sealIndexOp(await keys(), { device: "d", dseq: 1 }, "x".repeat(${pad}), { prev: null, adds: [], releases: [] }); return { n: env.length, hex: hx(env) }; })()`);
     ok(fit.n === LIMITS.sealedOpBytes, "L-2: the largest op seals to an envelope of exactly the server's limit", fit.n);
-    const form = (() => { try { return checkSealedOp({ dseq: 1, head: "A".repeat(43), chain_gen: "A".repeat(43), env: Buffer.from(unhx(fit.hex)).toString("base64"), adds: [], releases: [], signer: CTX.signer, sig: "A".repeat(86) }).env.length; } catch (e) { return String(e?.message ?? e); } })();
+    const form = (() => { try { return checkSealedOp({ dseq: 1, head: "A".repeat(43), chain_gen: "A".repeat(43), env: Buffer.from(unhx(fit.hex)).toString("base64"), adds: [], releases: [], signer: CTX.signer, sig: "A".repeat(86), after: "" }).env.length; } catch (e) { return String(e?.message ?? e); } })();
     ok(form === LIMITS.sealedOpBytes, "L-2: and the server's checkSealedOp takes it", form);
     const over = await P.ev(`code(async () => e2e.sealIndexOp(await keys(), { device: "d", dseq: 1 }, "x".repeat(${pad + 1}), { prev: null, adds: [], releases: [] }))`);
     ok(over === "limit", "L-2: one byte more is refused (limit) before anything is sealed", over);
