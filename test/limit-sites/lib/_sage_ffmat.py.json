@@ -345,6 +345,11 @@
   "class": "2",
   "owner": "python"
  },
+ "lib/_sage_ffmat.py :: _beside_polynomials :: missing = NotImplementedError(\"vectors over %r and %r are not available together in sagebrush yet\" % (R, S)) #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (shape and exponent checks)",
+  "reason": "two rings without a common ring here, or one that sagebrush doesn't have: an unsupported feature, not a limit"
+ },
  "lib/_sage_ffmat.py :: _check_field_work :: lambda: NotImplementedError(\"%s exceeds the finite field work budget\" % what)) #0": {
   "class": "3",
   "disposition": {
@@ -428,6 +433,11 @@
   "class": "none",
   "owner": "linear algebra/runtime memory",
   "reason": "the wide product's choice of route: past n's size, the frame, the host's budget or its crossover the memory-admitted loop runs, as before the route; refuses nothing"
+ },
+ "lib/_sage_ffmat.py :: _never_meet :: TypeError: unsupported operand parent(s) for +: 'Ambient free module of rank 2 over the principal ideal domain Power Series Ring in s over Rational Field' and 'Vector space of dimension 2 over Finite Field of size 7' #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (shape and exponent checks)",
+  "reason": "a documentation example of Sage's refusal (rings without a common ring), not a limit"
  },
  "lib/_sage_ffmat.py :: _poly_meet :: raise NotImplementedError(\"matrices over %r and %r are not available together in sagebrush yet\" % (R, S)) #0": {
   "class": "coverage",
