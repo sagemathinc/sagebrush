@@ -87,7 +87,7 @@
 "seaborn.set": "color_codes font",
 "seaborn.set_palette": "color_codes",
 "seaborn.set_theme": "color_codes font",
-"seaborn.stripplot": "aa agg_filter antialiased antialiaseds array capstyle clim clip_box clip_on clip_path colorizer dashes formatter hatch hatch_linewidth hatchcolor in_layout joinstyle linestyle linestyles ls lw offset_transform offsets palette path_effects paths sizes sketch_params snap transOffset transform visible zz_bogus",
+"seaborn.stripplot": "aa agg_filter antialiased antialiaseds array capstyle clim clip_box clip_on clip_path colorizer dashes formatter hatch hatch_linewidth hatchcolor in_layout joinstyle linestyle linestyles ls offset_transform offsets palette path_effects paths sizes sketch_params snap transOffset transform visible zz_bogus",
 "seaborn.swarmplot": "aa agg_filter antialiased antialiaseds array capstyle clim clip_box clip_on clip_path colorizer dashes edgecolor formatter hatch hatch_linewidth hatchcolor in_layout joinstyle linestyle linestyles linewidth ls offset_transform offsets palette path_effects paths sizes sketch_params snap transOffset transform visible zz_bogus",
 "seaborn.violinplot": "common_norm formatter gap linewidth palette saturation"
 }

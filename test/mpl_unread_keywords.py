@@ -47,6 +47,9 @@ FILES = ["_graphics.py"] + sorted(
 NO_PICTURE = frozenset("gid url urls picker pickradius mouseover rasterized animated return_kwargs figure axes navigate "
                        "navigate_mode forward_navigation_events".split())
 
+# Functions whose answer only decides the data limits: a value that reaches nothing else is drawn as if not given.
+LIMITS_ONLY = frozenset(["_off_data"])
+
 # Keywords not read, rightly: what they choose doesn't exist here, or can't change what the function does.
 _AXES_LABEL = "label"  # (a Figure's label is a name for the program: it is in no legend)
 # (each refused by its Axes.set_ method; the path without it is an Axes given in place of a rectangle, whose keywords
@@ -60,7 +63,6 @@ EXEMPT = {
     "FuncAnimation": "blit cache_frame_data",    # how fast it is made, not what it shows
     "ArtistAnimation": "blit",
     "Animation": "blit",
-    "Axes.autoscale_view": "tight",              # matters to matplotlib only with axes.autolimit_mode 'round_numbers'
     "Axes.set_anchor": "share",                  # it chooses the Axes the anchor is set on
     "Axes.set_clip_path": "transform",           # the path's, and a path is refused
     "Axes.set_sketch_params": "length randomness",  # the scale's, and a scale is refused
@@ -240,13 +242,26 @@ class Program:
                 named = n.func.attr if isinstance(n.func, ast.Attribute) else getattr(n.func, "id", "")
                 if named in ("get", "pop", "getattr", "hasattr"):
                     for a in n.args:
-                        if isinstance(a, ast.Constant):
-                            self.strings.add(a.value)
-                            self.loads.add(a.value)
+                        for key in self.axis_keys(a) if isinstance(a, ast.BinOp) else [a.value] if isinstance(a, ast.Constant) else ():
+                            self.strings.add(key)
+                            self.loads.add(key)
             elif isinstance(n, (ast.Tuple, ast.List, ast.Set)):  # (for k in ("a", "b"): o.get(k))
                 self.strings.update(e.value for e in n.elts if isinstance(e, ast.Constant) and isinstance(e.value, str))
             elif isinstance(n, ast.Compare) and isinstance(n.left, ast.Constant):
                 self.strings.add(n.left.value)
+
+    @staticmethod
+    def axis_keys(n):
+        """a key made of an axis's name, "_" + a + "subs": that of x and that of y; none for another expression"""
+        parts = []
+        while isinstance(n, ast.BinOp) and isinstance(n.op, ast.Add):
+            parts.insert(0, n.right)
+            n = n.left
+        parts.insert(0, n)
+        if any(not (isinstance(q, ast.Name) or isinstance(q, ast.Constant) and isinstance(q.value, str)) for q in parts) \
+                or sum(isinstance(q, ast.Name) for q in parts) != 1:
+            return []
+        return ["".join(axis if isinstance(q, ast.Name) else q.value for q in parts) for axis in "xy"]
 
     def mro(self, c):
         out = [c]
@@ -1156,6 +1171,8 @@ class Frame:
                 loose = True
         dirty = loose or any(map(tainted, args)) or any(map(tainted, kwargs.values())) or (star is not None and tainted(star))
         name = n.func.id if isinstance(n.func, ast.Name) else n.func.attr if isinstance(n.func, ast.Attribute) else ""
+        if name in LIMITS_ONLY:
+            return UNK()
         if name in ("_not_drawn", "warn") and self.run.followed and any(
                 a.kind == "const" and isinstance(a.v, str) and re.search(r"\b%s\b" % re.escape(self.run.followed), a.v) for a in args):
             self.run.sink("named in a warning", n)
@@ -1592,6 +1609,11 @@ def maybe_none(ax, **kw):                  # unread: b c d e
     if g is None and p is None:
         ax.draw_it(a)
 
+def only_limits(ax, **kw):                 # unread: a c d e
+    if "a" in kw and ax._off_data(kw["a"]):
+        ax.no_limits()
+    ax.draw_it(kw.get("b"))
+
 def in_closure(ax, **kw):                  # unread: b c d e
     a = kw.get("a")
     ax.on_draw(lambda: ax.draw_it(a))
@@ -1614,6 +1636,13 @@ def self_test():
         if have != want:
             bad += 1
             print("%s: unread, refused %r, want %r" % (name, have, want))
+    for text, want in (('"_" + a + "subs"', ["_xsubs", "_ysubs"]), ('a + "scale"', ["xscale", "yscale"]),
+                       ('"x" + "y"', []), ('a + b', []), ('"_" + f(a)', []), ('"_" + str(1)', []), ('a * 2', [])):
+        n += 1
+        have = Program.axis_keys(ast.parse(text, mode="eval").body)
+        if have != want:
+            bad += 1
+            print("the keys of %s: %r, want %r" % (text, have, want))
     print("%d of %d right" % (n - bad, n))
     return 1 if bad else 0
 
