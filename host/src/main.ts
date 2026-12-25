@@ -371,7 +371,7 @@ export function startHost(o: HostOptions) {
     registerModelVerbs(verbs, { models, strict: hostStrict, log });
     if (o.release) {
       const r = o.release, ch = chats, from = r.updateUrl;
-      if (from) updater = new Updater({ dir: o.dir, version: r.version, url: typeof from === "function" ? from : () => from, keys: r.keys, channel: r.channel, log, failed: () => readFailed(o.dir, log), onStatus: () => transport?.notify("host.status", admin?.status()) });
+      if (from) updater = new Updater({ dir: o.dir, version: r.version, url: typeof from === "function" ? from : () => from, keys: r.keys, channel: r.channel, log, failed: () => readFailed(o.dir, log), installed: () => { try { return readConfig(o.dir).service?.version; } catch { return undefined; } }, onStatus: () => transport?.notify("host.status", admin?.status()) });
       admin = startAdmin({ dir: o.dir, version: r.version, chats: ch, notebooks: () => ks.holding(), updater, terminals: () => terms?.running() ?? 0, service: r.service, exit: r.exit, log, port: () => transport?.loopbackPort,
         pair: () => { if (!transport) return null; const { link, expires } = pairingLink(transport); return { link, expires, relay: !!o.relay, port: transport.loopbackPort }; },
         onStatus: (s) => transport?.notify("host.status", s), beforeRestart: () => { drive?.close(); terms?.stop(); ks.stopAll("the host is restarting"); transport?.stop(); try { sensors?.stop(); } catch {} try { watches?.stop(); } catch {} ch.stopAll(); endpoint.stop(); } });
