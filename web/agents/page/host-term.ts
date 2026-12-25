@@ -588,11 +588,13 @@ function makeDock() {
     for (const s of sessions.filter((x) => x.over)) remove(s);
     draw();
   };
-  const remove = (s: Session | Own, stop = false) => {
+  /** `asked`: by the person, here: the keyboard goes to the one shown in its place. Else it stays where it is: what they go
+   *  on typing, for the one that's gone say, isn't another shell's. */
+  const remove = (s: Session | Own, stop = false, asked = false) => {
     if (s instanceof Own) s.drop(); else s.drop(stop);
     sessions.splice(sessions.indexOf(s), 1);
     const next = sessions.findLast((x) => !(x instanceof Own) || x.listed);
-    if (shown === s) { shown = null; if (next && !root.hidden) show(next); else if (!next) hideIt(); }
+    if (shown === s) { shown = null; if (next && !root.hidden) show(next, asked); else if (!next) hideIt(); }
     draw();
   };
   const put = (s: Session, at = sessions.length, front = true, focus = true) => { sessions.splice(at, 0, s); tabs.insertBefore(s.tab, tabs.children[at] ?? null); s.tab.onclick = () => show(s); stage.append(s.box); s.box.hidden = !front; s.mount(k!); if (front) show(s, focus); else draw(); };
@@ -606,8 +608,8 @@ function makeDock() {
     const out = (e: Event) => { if (!m.contains(e.target as Node) && e.target !== more) close(); };
     const close = () => { m.remove(); removeEventListener("pointerdown", out, true); };
     m.onkeydown = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); more.focus(); } };
-    if (s && !s.over) m.append(s.signIn ? item("Stop the sign-in", () => { if (!s.reached) toast(`${s.record.name} isn't connected: the sign-in goes on there, 10 minutes at most.`, 5000); remove(s, true); }) : item("End this shell", () => { if (confirm(`End this shell on ${s.record.name}? What runs in it stops.`)) void s.stop(); }));
-    if (s?.over) m.append(item("Close this one", () => remove(s)));
+    if (s && !s.over) m.append(s.signIn ? item("Stop the sign-in", () => { if (!s.reached) toast(`${s.record.name} isn't connected: the sign-in goes on there, 10 minutes at most.`, 5000); remove(s, true, true); }) : item("End this shell", () => { if (confirm(`End this shell on ${s.record.name}? What runs in it stops.`)) void s.stop(); }));
+    if (s?.over) m.append(item("Close this one", () => remove(s, false, true)));
     root.append(m);
     addEventListener("pointerdown", out, true);
     (m.firstElementChild as HTMLElement | null)?.focus();
@@ -628,15 +630,19 @@ function makeDock() {
       const had = sessions.find((s) => is(s) && !s.over);
       if (had) { if (had instanceof Session && had.signIn) had.goesOn(done); show(had); return; }
       say.textContent = "Loading…";
-      const at = hidden;
+      const at = hidden, from = document.activeElement;
+      // (its script may take a while: the person may be typing elsewhere by then, and an Enter there isn't for a shell)
+      const free = () => { const a = document.activeElement; return !a || a === document.body || a === from || root.contains(a); };
       try { k = await loadKit(); } catch (e) { wanted = undefined; say.textContent = `The terminal didn't load: ${String((e as Error)?.message ?? e).slice(0, 200)}`; try { done?.(); } catch {} return; }
       // (hidden while it loaded: it stays so, and nothing is opened)
       if (hidden !== at) { try { done?.(); } catch {} return; }
+      // (…or its host forgotten, signed out in another tab say: neither its name nor a terminal of it comes)
+      if (link.dropped) { wanted = undefined; hideIt(); try { done?.(); } catch {} return; }
       k.ensureXtermCss();
       if (!document.getElementById("ht-keys-css")) document.head.append(el("style", { id: "ht-keys-css", textContent: k.KEYS_CSS(".ht-keys") }));
       // (opened twice while it loaded)
       const now = sessions.find(is);
-      if (now && !now.over) { if (now instanceof Session && now.signIn) now.goesOn(done); show(now); return; }
+      if (now && !now.over) { if (now instanceof Session && now.signIn) now.goesOn(done); show(now, free()); return; }
       if (now) { remove(now); root.hidden = false; }
       const two = (ourHosts()?.length ?? 1) > 1;
       // (from before a reload: this same one, and the others of this tab's on that host beside it)
@@ -644,7 +650,7 @@ function makeDock() {
       for (const x of mine) if (x !== back) { const s: Session = new Session(record, link, x.what, x.name, draw, undefined, x.id, () => remove(s)); put(s, undefined, false); }
       const it: Session = new Session(record, link, back?.what ?? what, two && main ? record.name : back?.name ?? name, draw, done, id ?? back?.id, id ? () => { remove(it); toast("That terminal has ended.", 4000); } : undefined);
       wanted = undefined;
-      put(it, undefined, true, !was);
+      put(it, undefined, true, !was && free());
     },
     shows: (id: string) => !root.hidden && !!shown && shown.shell && shown.record?.id === id,
     hide: hideIt,

@@ -128,17 +128,37 @@ try {
   await until(`!!${btn("New chat")} || true`);
   await ev(`(document.querySelector('dialog[open]')?.close(), true)`);
   ok("HT-button", await seen(`!!document.querySelector('.ht-open') && !document.querySelector('.ht-open').hidden`, 10000), "a chat on the host has one in its header", await ev(`document.querySelector('.ht-open')?.outerHTML ?? "none"`));
-  // (hidden again while the terminal's script still loads: it stays hidden, and nothing is opened)
-  await send("Fetch.enable", { patterns: [{ urlPattern: "*sagebrush-remote-terminal.js*" }] });
+  // (the terminal's script, held on its way; past the browser's cache, where nothing is)
+  const hold = async () => { paused = null; await send("Network.enable"); await send("Network.setCacheDisabled", { cacheDisabled: true }); await send("Fetch.enable", { patterns: [{ urlPattern: "*sagebrush-remote-terminal.js*" }] }); };
+  const held = async () => { for (let i = 0; i < 100 && !paused; i++) await sleep(50); };
+  const letGo = async () => { await send("Fetch.continueRequest", { requestId: paused }); await send("Fetch.disable"); await send("Network.setCacheDisabled", { cacheDisabled: false }); };
+  // (hidden again while it still loads: it stays hidden, and nothing is opened)
+  await hold();
   await press(`document.querySelector('.ht-open')`);
   await until(`/Loading/.test(${said})`, 5000);
   await press(`${D}.querySelector('.ht-hide')`);
-  for (let i = 0; i < 100 && !paused; i++) await sleep(50);
-  await send("Fetch.continueRequest", { requestId: paused });
-  await send("Fetch.disable");
+  await held();
+  await letGo();
   await until(`performance.getEntriesByType('resource').some((e) => e.name.includes('sagebrush-remote-terminal.js'))`);
   await sleep(700);
   ok("HT-load-hidden", !!paused && await ev(`${D}.hidden && !${D}.querySelector('.ht-tab')`) && H.terms.list({ key: "" }).length === 0, "hidden while it loads: it stays hidden, and no shell is started");
+  // (…and the person typing elsewhere by the time it has: the keyboard stays there, or the rest of it would be the shell's)
+  await ev(`(window.before = 1, true)`);
+  await send("Page.reload");
+  await until(`window.before === undefined && document.readyState === "complete" && document.querySelector('.ht-open')?.hidden === false && !!document.querySelector('#editor textarea')`);
+  await hold();
+  await ev(`(document.querySelector('.ht-open').focus(), document.querySelector('.ht-open').click(), true)`);
+  await held();
+  await ev(`(document.querySelector('#editor textarea').focus(), true)`);
+  await type("echo to the ");
+  await letGo();
+  const opened = await has(/^\$/m, 15000);
+  await sleep(300);
+  await type("agent");
+  await sleep(300);
+  ok("HT-load-typing", opened && !!paused && /echo to the agent$/.test(await ev(`document.querySelector('#editor').innerText + (document.querySelector('#editor textarea')?.value ?? "")`)) && !/agent/.test(await ev(text)), "opened once its script is there, the person typing a message by then: the message has it all, the shell nothing", [!!paused, opened, await ev(`[document.activeElement?.className, document.querySelector("#editor").innerText, document.querySelector("#editor textarea")?.value]`), await ev(text)]);
+  await ev(`(() => { const t = document.querySelector('#editor textarea'); if (!t) return false; t.value = ""; t.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+  await press(`${D}.querySelector('.ht-hide')`);
   ok("HT-button-hides", await ev(`(() => { const b = document.querySelector('.ht-open'), was = b.hidden; b.hidden = true; const d = getComputedStyle(b).display; b.hidden = was; return d; })()`) === "none", "with the terminal's styles in the page its button still goes where there's none");
   await press(`document.querySelector('.ht-open')`);
   ok("HT-open", await has(/^\$/m, 15000), "it opens the host's shell", await ev(text).catch(() => "?"));
@@ -326,6 +346,10 @@ try {
   ok("HT-back-ended", await has(/^final=42/m, 15000) && await seen(`/The shell ended \\(7\\)/.test(${said})`), "a folder's shell that ended during a reload: Terminal here shows the last of its output, and how it ended", [await ev(text), await ev(said)]);
   await press(btn("New shell", D));
   ok("HT-back-new", await has(/^\$/m) && !/final/.test(await ev(text)) && (await ev(said)) === "", "…and New shell starts one there", await ev(text));
+  // (the one shown is gone from the host by the time the page is back, and another takes its place: not the keyboard too)
+  await ev(`(() => { const k = "sb-host-terms-v1", l = JSON.parse(sessionStorage.getItem(k)).filter((x) => !x.up), h = l[0].host; sessionStorage.setItem(k, JSON.stringify([...l, { host: h, id: "tgone", name: "gone", what: { folder: "/proj/sub" } }, { host: h, up: "tgone" }])); return true; })()`);
+  await reload();
+  ok("HT-back-gone", await seen(`!${D}?.hidden && ${D}.querySelectorAll('.ht-tab').length === 1 && ${D}.querySelector('.ht-tab[aria-selected=true]')?.textContent === "proj"`, 15000) && await has(/^\$/m) && await ev(`!${D}.contains(document.activeElement)`), "after a reload the one that was shown has ended: another is shown, the keyboard left where it is", await ev(`[${D}?.innerText, document.activeElement?.className]`));
   await press(`document.querySelector('.ht-open')`);
   await until(`${D}.querySelectorAll('.ht-tab').length === 2`);
   await press(`[...${D}.querySelectorAll('.ht-tab')].find((x) => x.textContent === "proj")`);
@@ -666,8 +690,23 @@ try {
   ok("HT-old", await seen(`/older version/.test(${said}) && /sagebrush-host upgrade/.test(${said})`, 15000), "it says to update the host, and how", await ev(said));
 
   // ---- forgotten: its screen goes
-  await ev(`(localStorage.setItem("sb-hosts-v1", "[]"), window.dispatchEvent(new StorageEvent("storage", { key: "sb-hosts-v1" })), true)`);
+  const records = await ev(`localStorage.getItem("sb-hosts-v1")`), forget = () => ev(`(localStorage.setItem("sb-hosts-v1", "[]"), window.dispatchEvent(new StorageEvent("storage", { key: "sb-hosts-v1" })), true)`);
+  await forget();
   ok("HT-forgotten", await seen(`${D}.hidden && !${D}.querySelector('.ht-body')`, 5000), "the hosts forgotten: their screens go from the page");
+  // (…also one whose script still loads by then)
+  await ev(`(localStorage.setItem("sb-hosts-v1", ${JSON.stringify(records)}), window.before = 1, true)`);
+  await send("Page.reload");
+  await until(`window.before === undefined && !!document.querySelector('.thost .tnew-host')`, 20000);
+  await press(`document.querySelector('.thost .tnew-host')`);
+  await until(`document.querySelector('.ht-open')?.hidden === false`, 10000);
+  await hold();
+  await press(`document.querySelector('.ht-open')`);
+  await held();
+  await forget();
+  await letGo();
+  await until(`performance.getEntriesByType('resource').some((e) => e.name.includes('sagebrush-remote-terminal.js') && e.responseEnd)`);
+  await sleep(700);
+  ok("HT-load-forgotten", !!paused && await ev(`${D}.hidden && !${D}.querySelector('.ht-body, .ht-tab')`), "…also one whose script still loads by then: nothing of it comes", [!!paused, await ev(`${D}.outerHTML.slice(0, 900)`)]);
   ok("HT-errors", exceptions.length === 0, "no error in the page", exceptions);
   code = fails ? 1 : 0;
 } catch (e) {
