@@ -108,5 +108,15 @@
   "class": "none",
   "owner": "sage kernel",
   "reason": "a TypeError for a number whose field has no common ring with the coefficients (Sage's coercion refusal); refuses nothing for size"
+ },
+ "lib/_sage_series_coerce.py :: unmet :: NotImplementedError: a common ring of ... #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "a docstring's printed example of a missing common ring; refuses nothing for size"
+ },
+ "lib/_sage_series_coerce.py :: unmet :: NotImplementedError: a common ring of ... #1": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "a docstring's printed example of a missing common ring; refuses nothing for size"
  }
 }

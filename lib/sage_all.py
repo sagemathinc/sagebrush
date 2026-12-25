@@ -3879,7 +3879,7 @@ def factor(n, proof=None, **kwds):
     if kwds:
         from _sagebrush_lib import records as _records
         _records.refuse_later_options("factor", kwds)
-    if _residue(n):
+    if _residue(n) and limit is None:
         return _residues().residue_factor(n)
     if isinstance(n, int):
         if n == 0:
@@ -4455,16 +4455,6 @@ def _nf_gcd(args, listed, op):
     return getattr(args[i], op)(args[1 - i])
 
 
-def _gcd_field(K, args):
-    """K, the common parent of args, elements of finite fields among them, if it is a finite field or a
-    field of Laurent series of their characteristic: there gcd and lcm are 0 or 1.  TypeError for another
-    ring: in a power series ring lcm(GF(5)(2), t) is t, and a fraction field has a gcd of its own."""
-    if not (type(K).__name__ == "SeriesRing_" or _ff_element(K(0))) or not K.is_field() or any(
-            _ff_element(a) and parent(a).characteristic() != K.characteristic() for a in args):
-        raise TypeError("gcd and lcm are not available in %s" % K)
-    return K
-
-
 def gcd(*args):
     """The greatest common divisor.
 
@@ -4757,10 +4747,6 @@ def xgcd(a, b=None):
     if _inexact(a) or _inexact(b):
         from _sage_nt_more import _xgcd_inexact
         return _xgcd_inexact(a, b)
-    if _ff_element(a) or _ff_element(b):
-        K = parent(a + b)
-        from _sage_nt_more import _xgcd_field
-        return _xgcd_field(K, K(a), K(b))
     if isinstance(a, _Fraction) or isinstance(b, _Fraction):
         _no_other_ring((a, b))
         # QQ is not Euclidean under // and %: Rational.xgcd scales the
@@ -4783,12 +4769,6 @@ def _complex_kind(x):
 
 def _inexact(x):
     return _real_kind(x) is not None or _complex_kind(x)
-
-
-def _ff_element(x):
-    """Whether x is an element of a finite field."""
-    n = type(x).__name__
-    return n == "FiniteFieldElement" or n.startswith("IntegerMod") and getattr(x.parent(), "_is_gf", False)
 
 
 _DL_MUL_NAMES = ("multiplication", "times", "product", "*")

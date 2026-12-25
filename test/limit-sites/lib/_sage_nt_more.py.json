@@ -101,6 +101,11 @@
   "class": "coverage",
   "owner": "sage"
  },
+ "lib/_sage_nt_more.py :: _residue_meet :: except (TypeError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "integers",
+  "reason": "two values without a common ring: the caller raises its own TypeError; refuses nothing for size"
+ },
  "lib/_sage_nt_more.py :: _residue_meet :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "coercion between rings",

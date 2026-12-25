@@ -1604,6 +1604,14 @@ def _residue_meet(a, b):
         R = _vector_pushout(A.base_ring() if polys[0] else A, B.base_ring() if polys[1] else B)
     except NotImplementedError:
         R = None
+    if R is None and not any(polys):
+        # (GF(4) and GF(8) meet in GF(64), GF(5) and the Laurent series over it in their field)
+        try:
+            R = _sa.parent(a + b)
+        except (TypeError, ArithmeticError, NotImplementedError):
+            return None, a, b
+        if type(R).__name__ == "SeriesRing_" and R.is_field():
+            return R, R(a), R(b)
     if R is None or not _mod_ring(R):
         return None, a, b
     if polys[0] and polys[1] and A.variable_name() != B.variable_name():
@@ -1659,6 +1667,8 @@ def residue_gcd(a, b):
     R, x, y = _residue_meet(a, b)
     if R is None:
         raise _no_common_parent(a, b)
+    if type(R).__name__ == "SeriesRing_":
+        return R(1 if x or y else 0)
     if hasattr(x, "gcd"):
         try:
             return x.gcd(y)
@@ -1697,7 +1707,7 @@ def residue_lcm(a, b):
     except TypeError:
         R = None
     if R is not None:
-        if hasattr(x, "lcm"):
+        if hasattr(x, "lcm") and type(R).__name__ != "SeriesRing_":
             return x.lcm(y)
         if R.is_field() and not _in_z_mod_n(x):
             return R(1 if x and y else 0)
@@ -1747,7 +1757,7 @@ def residue_xgcd(a, b):
     R, x, y = _residue_meet(a, b)
     if R is None:
         raise _no_common_parent(a, b)
-    if hasattr(x, "xgcd"):
+    if hasattr(x, "xgcd") and type(R).__name__ != "SeriesRing_":
         return x.xgcd(y)
     if not R.is_field():
         raise AttributeError("%r object has no attribute 'xgcd'" % type(x).__name__)

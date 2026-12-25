@@ -488,6 +488,11 @@
   "owner": "Sage kernel",
   "reason": "factor(n, limit=L): Sage's option, the caller's own bound on the primes tried; the 2^20 only chooses between trial division and the full factorization, with the same answer; not a cap"
  },
+ "lib/sage_all.py :: factor :: if _residue(n) and limit is None: #0": {
+  "class": "none",
+  "owner": "integers",
+  "reason": "factor(n, limit=L) of a residue goes on to the integers' own check of the argument: Sage's option, not a size limit"
+ },
  "lib/sage_all.py :: factor :: if isinstance(limit, str): #0": {
   "class": "none",
   "owner": "Sage kernel",
