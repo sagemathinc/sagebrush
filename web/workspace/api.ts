@@ -44,6 +44,8 @@ import { noteToken, chainOf, HIST_STORES, type Chain } from "../history/tokens";
 import { authorOf, type Author, type Step } from "./author";
 import { BLOB_STORES, BlobError, blobPresent, inBlobReset, readBlob } from "./blobs";
 import type { NoRooms } from "./sync-fetch";
+import { Given, type GivenFile } from "./given";
+import { FIRST_REV, newIdent } from "./ident";
 import { VDUE, VOVER, PINS, SYNC_STORES, RELEASE_STORES, noteChange, unsentOf, pendingOf, pinOfCurrent, charge, release, collapse, scheduleClean, capNow, liveLease, pinTotal, epochOf, finishBackfillFor, afterReleases, GONE, filePage, type Pin } from "./sync-pins";
 
 export type Entry = {
@@ -59,6 +61,8 @@ export type Entry = {
   updated: number;
   /** a data file's revision (a document's is its record's) */
   rev?: number;
+  /** (only as an agent is given it, forAgent) its real revision, where `rev` is a number of its own (given.ts) */
+  realRev?: number;
   /** a data file's or folder's own id, which a rename keeps: a file's versions' (§2.5) and its bytes' key in
    * fileBytes; a folder's, what a grant names (design/capabilities.md §6).  Never reused: a folder removed
    * and made again is a new one */
@@ -426,6 +430,8 @@ function admitOf(a: unknown): ((c: AdmitCheck) => void) | undefined {
 const ROOT_REFUSED = Symbol("the grant changed"), PUBLISH_REFUSED = Symbol("the grant changed"), REVIEW_REFUSED = Symbol("the grant changed"), RUN_NOTE_REFUSED = Symbol("the grant changed");
 /** The longest the workspace's lock is held for an agent's edit (holdChange) before it is let go regardless. */
 const HOLD_MS = 5_000;
+/** How many files of one listing an agent is given with their identities (forAgent; given.ts). */
+const GIVEN_LISTED = 5_000;
 /** (tests) dropVersions: run just before its request is logged, the deletion done (e2e PR 5d: a namespace switch then
  * must not rebind the request) */
 export const DROP_HOOK: { beforeLog?: () => Promise<void> | void } = {};
@@ -597,6 +603,9 @@ export class Workspace {
   private nbWrites = new Map<string, { run: Promise<{ entry: Entry; rev: number }> }>();
   private channel: BroadcastChannel | null = null;
   private tab = hex(8);
+  /** The files agents here were given, by path and revision (forAgent). */
+  private given = new Given();
+  private readonly since = Date.now();
   /** Who makes the changes from here: "person", or "agent:<name>" (§8.3); in the operation log and on versions. */
   actor = "person";
   /** Where this workspace's witnesses are kept, and its identity as this page knows it. */
@@ -1620,7 +1629,9 @@ export class Workspace {
    * language.  A path that's taken is refused, never written over. */
   /** Its provenance: "elsewhere" (`made` given here is not read: only the host's createByPerson says "person"). */
   /** `opts.admit` (the host's, AdmitCheck): asked holding the lock, before anything is made. */
-  async create(p: string, opts: { content?: unknown; mode?: string; signal?: AbortSignal } & Collect & Admitted = {}): Promise<Entry> {
+  /** `opts.ident` (the page's own sync's, newIdent): the new file's identity, chosen before it is made, so that a sync cut
+   * off just after making it knows the file for its own. One in use is refused; never an agent's to give (forAgent). */
+  async create(p: string, opts: { content?: unknown; mode?: string; signal?: AbortSignal; ident?: string } & Collect & Admitted = {}): Promise<Entry> {
     return this.createAs(p, opts, "elsewhere");
   }
   /** create(), made by the person in this site's own UI: provenance "person" (design/capabilities.md §6).
@@ -1651,13 +1662,13 @@ export class Workspace {
       throw e;
     }
   }
-  private async createAs(p: string, opts: { content?: unknown; mode?: string; signal?: AbortSignal } & Collect & Admitted, made: Entry["made"], guard?: SaveGuard): Promise<Entry> {
+  private async createAs(p: string, opts: { content?: unknown; mode?: string; signal?: AbortSignal; ident?: string } & Collect & Admitted, made: Entry["made"], guard?: SaveGuard): Promise<Entry> {
     const q = path(p), kind = kindOf(q), content = owned(opts.content, this.limits.maxFileBytes), collect = sinkOf(opts.collect), admit = admitOf(opts.admit);
     if (q === "/" || within(q, TRASH)) throw new WorkspaceError("invalid", `can't make ${q}`);
     return this.locked(async () => {
       await this.admitAt(admit, "create", "target", q);
       // (a guard: checked in the entry's own transaction, make()'s gate)
-      return this.make(q, kind, content, opts.mode, undefined, made, guard ? async (tx) => { await guardIn(tx, guard); return () => {}; } : undefined);
+      return this.make(q, kind, content, opts.mode, undefined, made, guard ? async (tx) => { await guardIn(tx, guard); return () => {}; } : undefined, opts.ident);
     }, opts.signal, { collect }).then((e) => { this.askToKeep(); return e; });
   }
 
@@ -3083,19 +3094,44 @@ export class Workspace {
     const bound: Record<string, unknown> = Object.fromEntries(verbs.map((v) => [v, (as as any)[v].bind(as)]));
     // (an agent writes with base only: a board's tag says which page session wrote it, and isn't an agent's to claim)
     const authored = () => { const a = host.author?.() ?? null; return a ? { author: a } : {}; };
-    bound.write = (p: string, content: unknown, opts: { base?: number } = {}) => as.write(p, content, { ...(opts?.base !== undefined ? { base: opts.base } : {}), admit, ...authored() });
+    // (what an agent was given at a path and a revision: its write at that revision is of that very file, or refused
+    //  (given.ts). One this page never gave (it was loaded since, or the agent knows it another way) is of the file there
+    //  now, unless that is newer than the page and another was there before it)
+    const { given } = this;
+    // (`e` as the agent has it: its revision as it is to say it; the real one beside it, where that is another)
+    const gaveFile = <E extends Entry | undefined>(e: E): E => {
+      if (e?.kind !== "file") return e;
+      const rev = e.rev ?? 0, n = given.gave(e, rev);
+      return n === rev ? e : { ...e, rev: n, realRev: rev };
+    };
+    const gaveAt = <R extends { entry: Entry; rev: number }>(r: R): R => (r.entry.kind === "folder" ? r : r.entry.kind === "file" ? { ...r, rev: given.gave(r.entry, r.rev), entry: gaveFile(r.entry) } : { ...r, rev: given.gave(r.entry, r.rev) });
+    const real = <O,>(o: O): O => { const x = (o as { expect?: Entry & { realRev?: number } } | undefined)?.expect; return x?.realRev === undefined ? o : { ...o, expect: { ...x, rev: x.realRev } }; };
+    const asGiven = async (p: string, base: number): Promise<{ base: number; expect?: GivenFile }> => {
+      const was = given.at(path(p), base);
+      if (was) { const { rev, ...expect } = was; return { base: rev, expect }; }
+      const e = await as.stat(p);
+      if (!e) return { base }; // (nothing there: the write says so, or is of the file made there before its turn came)
+      // (no file's: the write is refused as of another, once the agent is known to be allowed there)
+      if (e.created >= this.since && (await this.replacedAt(e))) return { base, expect: { kind: e.kind, created: -1, ref: "" } };
+      return { base, expect: { kind: e.kind, fid: e.fid, created: e.created, ref: e.ref } };
+    };
+    bound.write = async (p: string, content: unknown, opts: { base?: number } = {}) => {
+      const c = owned(content, as.limits.maxFileBytes), base = opts?.base; // (as given at the call)
+      return gaveAt(await as.write(p, c, { ...(base !== undefined ? await asGiven(p, base) : {}), admit, ...authored() }));
+    };
     // (a call's collector is the host's (task #14): never an agent's)
-    // (nor its admit, the host's check at use: plan-bash-shell r3 §2.3)
-    const bare = <O,>(o: O): O => { if (o && typeof o === "object" && ("collect" in o || "admit" in o)) { const { collect: _c, admit: _a, ...rest } = o as Record<string, unknown>; return rest as O; } return o; };
-    bound.list = (folder?: string, opts?: { recursive?: boolean }) => as.list(folder, opts?.recursive ? { recursive: true } : {});
-    bound.read = (p: string) => as.read(p);
-    bound.stat = (p: string) => as.stat(p);
+    // (nor its admit, the host's check at use: plan-bash-shell r3 §2.3; nor a new file's identity, the page's sync's)
+    const bare = <O,>(o: O): O => { if (o && typeof o === "object" && ("collect" in o || "admit" in o || "ident" in o)) { const { collect: _c, admit: _a, ident: _i, ...rest } = o as Record<string, unknown>; return rest as O; } return o; };
+    bound.list = async (folder?: string, opts?: { recursive?: boolean }) => { const l = await as.list(folder, opts?.recursive ? { recursive: true } : {}); return l.map((e, i) => (i < GIVEN_LISTED ? gaveFile(e) : e)); };
+    bound.read = async (p: string) => gaveAt(await as.read(p));
+    bound.stat = async (p: string) => gaveFile(await as.stat(p));
     bound.mkdir = (p: string) => as.mkdir(p, { admit });
-    bound.create = (p: string, opts?: Parameters<Workspace["create"]>[1]) => as.create(p, { ...bare(opts), admit });
-    bound.rename = (from: string, to: string, opts?: Parameters<Workspace["rename"]>[2]) => as.rename(from, to, { ...bare(opts), admit } as any);
-    bound.duplicate = (p: string, to?: string) => as.duplicate(p, to, { admit });
-    bound.remove = (p: string, expect?: Parameters<Workspace["remove"]>[1], signal?: AbortSignal) => as.remove(p, expect, signal, { admit });
-    bound.restore = (p: string, expect?: Entry) => as.restore(p, expect, { admit });
+    // (a document just made, at its first revision)
+    bound.create = async (p: string, opts?: Parameters<Workspace["create"]>[1]) => { const e = await as.create(p, { ...bare(opts), admit }); if (e.kind !== "file") given.gave(e, FIRST_REV); return gaveFile(e); };
+    bound.rename = async (from: string, to: string, opts?: Parameters<Workspace["rename"]>[2]) => gaveFile(await as.rename(from, to, { ...real(bare(opts)), admit } as any));
+    bound.duplicate = async (p: string, to?: string) => gaveFile(await as.duplicate(p, to, { admit }));
+    bound.remove = (p: string, expect?: Parameters<Workspace["remove"]>[1], signal?: AbortSignal) => as.remove(p, real({ expect }).expect, signal, { admit });
+    bound.restore = async (p: string, expect?: Entry) => gaveFile(await as.restore(p, real({ expect }).expect, { admit }));
     // (the same rule for a change made elsewhere, notebook.edit's: asked holding the lock, which is then kept until the
     //  caller's release (its synchronous apply), so nothing moves the branch between the check and the change; let go
     //  after HOLD_MS whatever happens, so a caller that never releases can't keep the workspace from changing)
@@ -3105,7 +3141,10 @@ export class Workspace {
       // (its time counted from when the lock is had, not while it is waited for)
       as.locked(async () => { await as.admitAt(admit, "write", "target", path(p)); setTimeout(release, HOLD_MS); ok(release); await held; }, undefined, { quiet: true }).catch(no);
     });
-    return Object.freeze(bound) as Pick<Workspace, (typeof verbs)[number]> & { holdChange(p: string): Promise<() => void> };
+    // (the real revision of a number an agent was given, for a change made elsewhere: notebook.edit's, which names the
+    //  notebook by its own ref)
+    bound.realRev = (p: string, n: number) => given.at(path(p), n)?.rev ?? n;
+    return Object.freeze(bound) as Pick<Workspace, (typeof verbs)[number]> & { holdChange(p: string): Promise<() => void>; realRev(p: string, n: number): number };
   }
 
   // ------------------------------------------------------------ an agent's branches (chat plan PR 3)
@@ -3477,6 +3516,22 @@ export class Workspace {
       };
       r.onerror = () => ok("unknown");
     });
+  }
+  /** Whether another entry than `e` was at its path before it, and left (moved, or into Trash; itself or with a folder), as
+   *  the latest LAST_WRITER_SCAN operations say. */
+  private replacedAt(e: Entry): Promise<boolean> {
+    const id = identOf(e);
+    return inTx(this.ws, "ops", "readonly", (tx) => new Promise((ok, no) => {
+      let n = 0;
+      const r = tx.objectStore("ops").openCursor(null, "prev");
+      r.onsuccess = () => {
+        const c = r.result, o = c?.value as Op | undefined;
+        if (!c || !o || ++n > LAST_WRITER_SCAN) return ok(false);
+        if ((o.to !== undefined || o.after === null) && within(e.path, o.path) && (o.kind === "folder" || (o.fid ?? o.ref) !== id)) return ok(true);
+        c.continue();
+      };
+      r.onerror = () => no(r.error);
+    }));
   }
   /** The version `v` (its `bytes`) kept in `tx` (with VERSION_STORES), and the oldest dropped past the bounds:
    * a bounded few, the rest left to the cleanup (versionsSlice). */
@@ -4116,8 +4171,9 @@ export class Workspace {
    * the entry's writes: its reads, then the synchronous check it returns, called as the transaction's last act, after
    * every write and wait (if it throws, nothing is kept: the transaction aborted, the folders above with it, the
    * contents taken back). */
-  async make(q: string, kind: Exclude<Kind, "folder">, content: unknown, mode?: string, origin?: string, made?: Entry["made"], gate?: (tx: IDBTransaction) => Promise<() => void>): Promise<Entry> {
+  async make(q: string, kind: Exclude<Kind, "folder">, content: unknown, mode?: string, origin?: string, made?: Entry["made"], gate?: (tx: IDBTransaction) => Promise<() => void>, ident?: string): Promise<Entry> {
     if (await this.stat(q)) throw new WorkspaceError("exists", `${q} is there already`);
+    if (ident !== undefined && (await inTx(this.ws, "entries", "readonly", (tx) => req(tx.objectStore("entries").index("byIdent").getKey(ident)))) !== undefined) throw new WorkspaceError("storage", "that identity is another file's");
     const t = this.now();
     let ref: string, size: number | undefined, undo: () => Promise<unknown>, fileBytes: Uint8Array | undefined, sha256: string | undefined;
     if (kind === "notebook") {
@@ -4126,7 +4182,7 @@ export class Workspace {
       const given = nbDoc(content ?? {}) as any;
       if (typeof given !== "object" || (given.cells !== undefined && !Array.isArray(given.cells))) throw new WorkspaceError("invalid", "a notebook is {cells: [...]}");
       const { id: _i, rev: _r, updated: _u, baseRev: _b, ...doc } = given;
-      ref = crypto.randomUUID();
+      ref = ident ?? newIdent(kind);
       mode = mode ?? doc.mode ?? kernelMode(doc) ?? "python";
       // (with the journal active (the notebooks' fence says "journal": plan-sync-slice2-client r4 §1a), the record is
       // written as the journal's own store leaves a save whose T1 isn't made yet: marked unjournaled, with no j, so the
@@ -4143,9 +4199,10 @@ export class Workspace {
       ref = await inTx(this.ws, withBoard(), "readwrite", async (tx) => {
         const st = tx.objectStore("boards");
         for (;;) {
-          const id = hex(6);
-          if ((await req(st.getKey(id))) === undefined) {
-            await boardRowWrite(tx, id, { id, doc, rev: 1, updated: t, ...(origin ? { origin } : {}) } satisfies BoardRecord, 1, true);
+          const id = ident ?? newIdent(kind);
+          if ((await req(st.getKey(id))) !== undefined) { if (ident !== undefined) throw new WorkspaceError("storage", "that identity is another board's"); }
+          else {
+            await boardRowWrite(tx, id, { id, doc, rev: FIRST_REV, updated: t, ...(origin ? { origin } : {}) } satisfies BoardRecord, 1, true);
             return id;
           }
         }
@@ -4165,7 +4222,7 @@ export class Workspace {
     }
     const ops: Op[] = [];
     try {
-      const fid = kind === "file" ? hex(8) : undefined;
+      const fid = kind === "file" ? ident ?? newIdent(kind) : undefined;
       const entry = await inTx(this.ws, withSync("entries", "ops", ...(fileBytes ? ["fileBytes"] : [])), "readwrite", async (tx) => {
         await fenceCheck(tx, [q]);
         const st = tx.objectStore("entries");

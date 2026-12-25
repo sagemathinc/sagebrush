@@ -121,6 +121,14 @@ export async function chooseOpenModel(t = current()) {
   renderHeader();
 }
 
+/** An open model for one of the person's hosts: chosen in the same picker, with its key (`_key`: given to the host
+ *  once, kept nowhere here). `gone`: the host was forgotten, so the picker closes. */
+export async function pickForHost(host: string, gone: AbortSignal): Promise<(OpenModel & { _key?: string }) | null> {
+  let got: Awaited<ReturnType<typeof load>>;
+  try { got = await load(); } catch (e) { toast(`Couldn't load the open models: ${String((e as Error)?.message ?? e).slice(0, 200)}`, 8000); return null; }
+  return gone.aborted ? null : got.c.pickOpenModel(null, { host, gone });
+}
+
 /** The chat back to the page's usual agent: its open model forgotten (its key stays in this browser). */
 export function stopOpenModel(t = current()) {
   const tt = t as OMThread;

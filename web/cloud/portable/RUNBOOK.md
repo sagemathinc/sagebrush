@@ -227,7 +227,19 @@ $S disable someone@example.edu         # ends their sessions; they can't sign in
 $S enable someone@example.edu
 $S promote someone@example.edu
 $S demote someone@example.edu
+$S delete someone@example.edu          # shows what the account holds; deletes nothing
 ```
+
+**Deleting an account** needs the server running, and the email a second time:
+
+```sh
+$S delete someone@example.edu --confirm someone@example.edu
+```
+
+- It ends the account's sessions and disables it. Then it deletes its shared files (their links stop working), its connected computers and relay tokens, and everything an earlier release synced for it. Nobody else's files are touched. It can't be undone.
+- If something couldn't be deleted yet, the command says what is still there and exits with an error. The account stays disabled. The server goes on by itself once a day; to go on sooner, run the same command again after five minutes.
+- The last active admin can't be deleted: promote somebody else first.
+- What stays: backups made before, and the site's log of admin commands, which keeps the email. Files in the person's own browser aren't on the site.
 
 ## 9. Storage
 
@@ -413,7 +425,7 @@ The restore doesn't put the backup key on the new machine. The next backup doesn
 
 ### Files that an earlier release synced
 
-Earlier releases could sync people's files to the server, where whoever runs the server could read them. This release doesn't: nobody can turn sync on, and nothing goes up or comes down. What was synced before is still on the server's disk, in the backups made since, and in every new one; this release doesn't delete it. There is no command yet that deletes one person's synced files, for them or for the site's admin. A file that a browser had only listed, and not downloaded yet, can't be downloaded there any more. A browser that had sync on turns it off by itself, and keeps its files.
+Earlier releases could sync people's files to the server, where whoever runs the server could read them. This release doesn't: nobody can turn sync on, and nothing goes up or comes down. What was synced before is still on the server's disk, in the backups made since, and in every new one; this release doesn't delete it. To delete one account with everything synced for it, use `delete` (section 8). A file that a browser had only listed, and not downloaded yet, can't be downloaded there any more. A browser that had sync on turns it off by itself, and keeps its files.
 
 An earlier release offers sync again. If you have to go back to one, tell your people not to turn sync on there: their files would go to the server as before.
 
