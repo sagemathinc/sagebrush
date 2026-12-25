@@ -2282,7 +2282,8 @@ class Expression:
         if v is None:
             v = _exact_integer(self)
         if isinstance(v, int):
-            return v
+            from sage_all import Integer
+            return Integer(v)  # (ZZ(x) is this: under CPython an int has no parent())
         # (a float too: floor(imag_part(z)) is the floor of a rounded part)
         raise TypeError("unable to convert %s to an integer" % self)
 
