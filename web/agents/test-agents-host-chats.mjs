@@ -188,9 +188,22 @@ try {
   // ---- deleted there; then the host forgotten: its section gone
   await go(`${origin}/agents/?speed=20&ui=next&chat=${id}`);
   await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000);
+  // (another chat there, deleted while it's shown: on to the one beside it; then the last: a new one there)
+  const place = `document.querySelector("#threads .thread.on")?.dataset.thread`, sure = `([...document.querySelectorAll("dialog[open] button")].find((b) => /^Delete/.test(b.textContent.trim()))?.click(), true)`;
+  await click("#threads .thost .tnew-host");
+  await until(`${place} !== ${JSON.stringify(id)}`);
+  await say("a second chat");
+  await until(turns(1), 20000);
+  const second = await ev(place), rowOf = `document.querySelector('#threads .thread[data-thread="${second}"]')`;
+  await ev(`(${rowOf}.closest(".trow").querySelector(".thread-more").click(), true)`);
+  await until(`!!document.querySelector(".tmenu")`);
+  await ev(`([...document.querySelectorAll(".tmenu button")].find((b) => b.textContent === "Delete").click(), true)`);
+  await sleep(300); await ev(sure);
+  ok("HC-deleted-next", (await seen(`!${rowOf} && ${place} === ${JSON.stringify(id)} && /hello host/.test(${log}) && /on lab box/.test(${who})`, 8000)), "a chat deleted while it's shown: the host's chat beside it is shown, not one of another place", { place: await ev(place), who: await ev(who) });
   await more("Delete");
   await sleep(300);
-  await ev(`([...document.querySelectorAll("dialog[open] button")].find((b) => /^Delete/.test(b.textContent.trim()))?.click(), true)`);
+  await ev(sure);
+  ok("HC-deleted-last", await seen(`/on lab box/.test(${who}) && ${place} !== ${JSON.stringify(id)} && !document.querySelector("#log .turn")`, 8000), "…the last one: a new chat on the same host", await ev(who));
   ok("HC-deleted", (await seen(`!/Renamed there/.test(${side})`, 8000)) && !onHost(), "deleted: gone from the list and from the host", { side: await ev(side), there: onHost() });
   await click("#threads .thost .thost-name");
   await until(`!!document.querySelector("dialog.host-page-dlg[open]")`, 5000);

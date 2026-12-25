@@ -163,12 +163,21 @@ function gone(id: string, t: Thread | undefined) {
  *  Home, if that's what is shown). The box is then that chat's, so the caret leaves it: what's typed next isn't for that
  *  one; and the words that were in it are shown, to copy (`words`: not at a sign-out, which leaves nothing). */
 let removing: string | null = null; // (a chat being deleted here: no news to its person)
+/** Where its person goes on then: the chat below it in its host's list, or above it; with none left there, a new one there. */
+let onward: { host: string; next?: string } | null = null;
+const nextTo = (host: string, id: string) => { const l = hostAgents.hosts().find((h) => h.id === host)?.chats.map((c) => c.id) ?? [], i = l.indexOf(id); return { host, next: i < 0 ? l[0] : l[i + 1] ?? l[i - 1] }; };
+function goOn() {
+  const to = onward;
+  onward = null;
+  leave(to?.next);
+  if (to && state.current !== to.next && !fileMode && live.has(to.host)) void create(to.host);
+}
 function settle(words = true) {
   const was = state.current, typed = answers?.chat === was ? answers.words : [];
   answers = null;
   if (session.chat(was)) return;
   forgetAnswers(was, true);
-  if (was === removing) { leave(); return; }
+  if (was === removing) { goOn(); return; }
   // (what was on its way to it too: whether it went isn't known)
   const left = [...[...held].filter((x) => nowId(x.id) === was).map((x) => x.text), draftOf === was ? editor.value.trim() : "", ...typed].filter(Boolean).join("\n\n"), typing = !!document.activeElement?.closest("#editor");
   leave();
@@ -300,7 +309,7 @@ const isHere = (id: string) => !!session.chat(id);
 function begin() { begun = true; sync(); restoreDrafts(); restoreSent(); }
 function unpin(...ids: string[]) { const p = readJson<Record<string, true>>(PINS, {}); if (ids.some((x) => p[x])) { for (const x of ids) delete p[x]; writeJson(PINS, p); } }
 const titleOf = (c: ChatSummary) => c.title || "New chat";
-function leave() { if (!state.threads.length) session.newThread(); state.current = state.threads.at(-1)!.id; if (!fileMode) setOpenArtifact(lastOpen(current())); save(); if (up) renderAll(); else showDraft(); }
+function leave(to?: string) { if (to && session.chat(to)) state.current = to; else { if (!state.threads.length) session.newThread(); state.current = state.threads.at(-1)!.id; } if (!fileMode) setOpenArtifact(lastOpen(current())); save(); if (up) renderAll(); else showDraft(); }
 
 const keeping = new Map<string, ReturnType<typeof setTimeout>>();
 function keep(l: Live, id: string) {
@@ -839,8 +848,9 @@ const hostAgents: import("./state").HostAgents = {
     if (drafts.get(id)?.making) { toast("This chat is being made on its host: delete it once it is.", 4000); return; }
     const d = drafts.get(id);
     if (d) {
+      onward = state.current === id ? nextTo(d.host, id) : null;
       drafts.delete(id); unpin(id); putDraft(id, "", true); keepDrafts();
-      if (state.current === id) leave(); else redraw();
+      if (state.current === id) goOn(); else redraw();
       return;
     }
     const l = hostOf(id), s = summaryOf(id);
@@ -852,11 +862,12 @@ const hostAgents: import("./state").HostAgents = {
       if (state.current === id && !(await mayLeaveThread())) return;
       if (!(await ensure(l))) return;
       const was = state.current === id;
+      onward = was ? nextTo(l.record.id, id) : null;
       removing = id;
       const e = await l.chats.remove(id).finally(() => { removing = null; });
-      if (e) { toast(e, 4000); return; }
+      if (e) { onward = null; toast(e, 4000); return; }
       cache.drop(l.record.id, id); looked.delete(id); putDraft(id, "", true); forgetAnswers(id, true); unpin(id);
-      if (was && state.current === id) leave(); else redraw();
+      if (was && state.current === id) goOn(); else redraw();
     })();
   },
 };
