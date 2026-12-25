@@ -320,6 +320,19 @@ try {
     conn.call = call;
     ok(said.code === "too_large" && said.message === "too large to open here (64 MB)" && twice.code === "too_large" && !calls.includes("fs.read"), "too large to open: said with its size, and its bytes not asked for again", { said: said.message, calls });
 
+    // (no more of it than is wanted: a larger one is refused by its first part, and it's opened all the same by who takes it)
+    writeFileSync(join(home, "big.bin"), big);
+    {
+      const lens = []; conn.call = (m, p, ms) => { if (m === "fs.read") lens.push(p.length ?? 0); return call(m, p, ms); };
+      const over = await L.read("/big.bin", { max: big.length - 1 }).catch((e) => e), asked = lens.length;
+      ok(over.code === "too_large" && asked === 1 && lens[0] > 0 && lens[0] <= 1 << 17, "larger than is wanted: refused by its size, one small part read", { over: over.message, lens });
+      ok(big.equals(Buffer.from((await L.read("/big.bin", { max: big.length })).bytes)) && lens.length === 3 && big.equals(Buffer.from((await L.read("/big.bin")).bytes)), "…as large as that, or with no limit: every byte", lens);
+      const s0 = new AbortController(); conn.call = (m, p, ms) => { if (m === "fs.read") { lens.push(0); s0.abort(); } return call(m, p, ms); };
+      const n0 = lens.length;
+      ok((await reason(L.read("/big.bin", { max: big.length, signal: s0.signal }))) === "stopped" && lens.length === n0 + 1, "stopped: no other part is asked for", lens.length - n0);
+      conn.call = call;
+    }
+
     const tree = join(home, "tree");
     mkdirSync(join(tree, "a", "empty"), { recursive: true });
     writeFileSync(join(tree, "a", "b.bin"), big);

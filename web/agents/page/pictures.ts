@@ -75,9 +75,23 @@ export function besideFile(path: string, src: string): string | null {
 }
 // ---- a Markdown file's own pictures, those that are files beside it ("plots/a.png") or anywhere else in its place
 let docs = 0;
+/** …read a few at a time of each place, the others in line (a line's next: null when it isn't wanted any more). */
+const AT_ONCE = 4, lines = new Map<string, { on: number; next: (() => Promise<unknown> | null)[] }>();
+function inLine(place: string, read: () => Promise<unknown> | null) {
+  let l = lines.get(place);
+  if (!l) lines.set(place, l = { on: 0, next: [] });
+  const line = l, go = () => {
+    while (line.on < AT_ONCE && line.next.length) {
+      const p = line.next.shift()!();
+      if (p) { line.on++; void p.finally(() => { line.on--; go(); }); }
+    }
+  };
+  line.next.push(read);
+  go();
+}
 /** `get`: one that's at hand; one that isn't is read from `loc`, and `ready` told once it's there. `end`: all let go. */
 export function picturesOf(loc: FileLocation | undefined, path: string, ready: () => void) {
-  const id = `file ${++docs}\n`, asked = new Set<string>();
+  const id = `file ${++docs}\n`, asked = new Set<string>(), stop = new AbortController();
   let over = false, frame = 0;
   const where = (src: string): string | null => {
     const p = besideFile(path, src);
@@ -89,7 +103,8 @@ export function picturesOf(loc: FileLocation | undefined, path: string, ready: (
       if (it || p === null || !loc || over || asked.has(p) || asked.size >= KEEP) return it ?? null;
       asked.add(p);
       const e = epoch;
-      loc.read(p).then(({ bytes }) => { if (!over && e === epoch && hold(id + p, bytes)) frame ||= requestAnimationFrame(() => { frame = 0; if (!over) ready(); }); }, () => asked.delete(p));
+      // (one that's too large isn't asked for again; one that couldn't be read is, when the text is drawn anew)
+      inLine(loc.id, () => (over || e !== epoch ? null : loc.read(p, { max: FILE_BYTES_MAX, signal: stop.signal }).then(({ bytes }) => { if (!over && e === epoch && hold(id + p, bytes)) frame ||= requestAnimationFrame(() => { frame = 0; if (!over) ready(); }); }, (err) => { if (err?.code !== "too_large") asked.delete(p); })));
       return null;
     },
     /** as many as may be added at once (false: said) */
@@ -118,7 +133,7 @@ export function picturesOf(loc: FileLocation | undefined, path: string, ready: (
     },
     /** One saved when its text was no longer being written in: said, as it's in no text. */
     late(md: string) { toast(`Saved beside ${path.slice(path.lastIndexOf("/") + 1)}, but not put in its text: ${md}`, 8000); },
-    end() { over = true; for (const k of [...held.keys()]) if (k.startsWith(id)) drop(k); },
+    end() { over = true; stop.abort(); for (const k of [...held.keys()]) if (k.startsWith(id)) drop(k); },
   };
 }
 
