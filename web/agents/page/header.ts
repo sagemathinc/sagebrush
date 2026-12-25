@@ -1,13 +1,13 @@
 // The Agents page (web/agents/page.ts): the header's agent status, and its popover.
 import { stopLabel, stopTitle } from "../../workspace/agent-chat/composer";
 import { ATTACH_COPY } from "../attach";
-import { RUNNER, connBar, inert, otherTabLive } from "./connection";
+import { connBar, inert, otherTabLive } from "./connection";
 import { $, esc } from "./dom";
 import { firstPlaceholder, headerWaits } from "./first-paint";
 import { hooks } from "./hooks";
 import { chooseLinuxAgent } from "./linux";
 import { agentName, current, live } from "./session";
-import { LINUX_PROTO, connectingTo, hostAgents, linuxClaude, linuxOf, pageAgent, pairing, placeholderTo, waitingFor, workspace } from "./state";
+import { LINUX_PROTO, hostAgents, linuxClaude, linuxOf, pageAgent, pairing, placeholderTo, workspace } from "./state";
 import { uiNext } from "./ui-flag";
 
 /** The header's agent line from text only (an agent's and a computer's names are text, never markup). */
@@ -38,17 +38,13 @@ export function renderHeader() {
   // (a chat on one of the person's hosts: its agent there, and how the host is reached)
   const on = hostAgents?.label(current().id);
   // (as the page starts: nothing said of an agent until it's known, page/first-paint.ts)
-  const waits = headerWaits(!!on || !!live() || connectingTo !== null || !!linuxOf(current().id) || !!pageAgent?.label(current().id), connBar?.kind === "restoring");
+  const waits = headerWaits(!!on || !!live() || !!linuxOf(current().id) || !!pageAgent?.label(current().id), connBar?.kind === "restoring");
   if (waits) {
     // (as it is)
   } else if (on) {
     whoText(who, on.state, on.agent + (on.model ? ` · ${on.model}` : ""), on.state === "on" ? `on ${on.host}` : on.state === "wait" ? `on ${on.host}: connecting…` : `on ${on.host}: not connected`);
-  } else if (live() && pairing?.link) {
-    whoText(who, "on", agentName(), `on ${pairing.computer}`);
   } else if (live()) {
     who.innerHTML = `<span class="conn on"></span>${esc(agentName())} <small>on your computer</small>`;
-  } else if (connectingTo !== null) {
-    whoText(who, "wait", "", waitingFor ? RUNNER.waiting(connectingTo) : RUNNER.connecting(connectingTo));
   } else if (pairing && pairing.state === "paired") {
     whoText(who, "wait", agentName(), "waiting: allow it in the dialog");
   } else if (otherTabLive) {
@@ -76,7 +72,7 @@ export function renderHeader() {
     ? `Connected to ${esc(agentName())} on your computer (your own login). Its files are in this browser's workspace; chats are kept in this browser.`
     : connBar?.kind === "restoring"
     ? "Reconnecting to Claude on your computer…"
-    : pairing && pairing.state === "paired" && connectingTo === null
+    : pairing && pairing.state === "paired"
     ? `${esc(agentName())} is waiting for you to allow it in the dialog. ${keptWhere()}`
     : inert(current())
     ? `Claude isn't connected to this page. ${keptWhere()}`
