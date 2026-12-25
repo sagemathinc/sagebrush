@@ -5881,7 +5881,7 @@ _CYCLO_COMPOSITUM_DEGREE = 1000
 
 def _entries_number_field(entries):
     """The number field of entries that are all rational or in one number
-    field (a relative one and its base field; or cyclotomic fields: the one
+    field (a relative one and its base fields; or cyclotomic fields: the one
     that holds the others, else Q(zeta_n) for the least common multiple n of
     their orders), at least one of them in the field; None otherwise.
 
@@ -5910,14 +5910,15 @@ def _entries_number_field(entries):
                 fields.append(F)
         elif rel is not None and isinstance(x, rel._RelativeElement):
             F = x.parent()
-            if L is not None and F is not L:
+            if L is None or F is not L and rel._below(F, L):
+                L = F
+            elif F is not L and not rel._below(L, F):
                 return None
-            L = F
         elif not isinstance(x, (int, _F)):
             return None
     if L is not None:
         B = L.base_field()
-        return L if all(F is B or nf._cyclo_maps(F, B) for F in fields) else None
+        return L if all(rel._below(L, F) or not isinstance(B, rel.NumberField_relative) and nf._cyclo_maps(F, B) for F in fields) else None
     if len(fields) < 2:
         return fields[0] if fields else None
     if not all(nf._cyclo_order(F) for F in fields):

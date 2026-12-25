@@ -94,7 +94,8 @@ try {
   await gone();
   exceptions = [];
   const page = "dialog.host-page-dlg[open]", list = text(`${page} .si`);
-  const open = () => click(`#threads .thost[data-key="host:${ID}"] .thost-name`);
+  // (the host's own window, and its sign-ins in it)
+  const open = async () => { await click(`#threads .thost[data-key="host:${ID}"] .thost-name`); await ev(`([...document.querySelectorAll("${page} .hp-in button")].find((b) => b.textContent === "Manage…").click(), true)`); };
   const close = () => ev(`(document.querySelector("${page}").close(), true)`);
   const rows = () => ev(`[...document.querySelectorAll("${page} .si-row")].map((r) => r.innerText.replace(/\\s*\\n\\s*/g, " | ").trim())`);
   const items = () => ev(`[...document.querySelectorAll("${page} .tmenu button")].map((b) => b.textContent)`);
@@ -280,7 +281,7 @@ try {
   // ---- a host from before these verbs
   at["accounts.list"] = () => ({ error: { code: -32601, message: 'no method "accounts.list"' } });
   await open();
-  ok("HA-old-host", await seen(`/Update the host on lab box/.test(${list})`, 5000) && await ev(`/connected/.test(document.querySelector("${page} dl").innerText) && !document.querySelector("${page} .si-new")`), "an older host: said to update it, the rest of its page as it was", await ev(list));
+  ok("HA-old-host", await seen(`/Update the host on lab box/.test(${list})`, 5000) && await ev(`/connected/.test(document.querySelector("${page} .hp-state").textContent) && !document.querySelector("${page} .si-new")`), "an older host: said to update it, the rest of its page as it was", await ev(list));
   await close();
   ok("HA-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
