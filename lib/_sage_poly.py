@@ -1600,6 +1600,7 @@ class Polynomial:
     def __getitem__(self, i):
         if isinstance(i, slice):
             return _polynomial_slice(self, i)
+        i = _parents.coefficient_index(i)
         return self._out(self._c[i] if 0 <= i < len(self._c) else 0)
 
     def __len__(self):
@@ -1973,6 +1974,29 @@ class Polynomial:
                 raise ValueError("cannot take even root of negative number")
             return self if p % 2 else Polynomial(self._ring, [1])
         raise NotImplementedError("a polynomial to a fractional power (an n-th root) is not implemented in Sagebrush")
+
+    def _order(self, other, op):
+        """self op other: by degree, then by the coefficients from the leading one down.
+
+        EXAMPLES::
+
+            sage: R.<t> = ZZ[]; t < t + 1, t^2 > 5*t, R(-1) < 0, t < 100
+            (True, True, True, False)
+            sage: sorted([t^2, 2*t, t, R(3)]), max(t, t/2), factor(12) < factor(t)
+            ([3, t, 2*t, t^2], t, True)
+        """
+        if type(other) is Polynomial:
+            if other._ring._name != self._ring._name:
+                raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (_parents.SIGNS[op], self._ring, other._ring))
+        elif not _parents.is_exact_number(other):
+            # (a real, complex or number field element takes this to its field; the class of any other operand
+            # decides, or Python's TypeError)
+            L, other = (None, other) if type(other).__name__ == "Expression" else self._scalar_lift(other)
+            return NotImplemented if L is None else op(L, other)
+        o = self._coerce(other)
+        return NotImplemented if o is None else _parents.polynomial_order(self._c, o._c, op)
+
+    __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, other):
         try:
@@ -2982,7 +3006,7 @@ class Polynomial:
             unit *= _F(lc) ** e
             # (each factor made monic in the engine: qpoly_scale by 1/lc)
             items.append((_from_tokens(self._ring, poly.qscale(g, _F(1, lc), raw=True)), e))
-        return PolyFactorization(items, _norm(unit), field=True)
+        return PolyFactorization(items, sa.QQ(unit), field=True)
 
     def is_irreducible(self):
         """Whether the polynomial is irreducible.

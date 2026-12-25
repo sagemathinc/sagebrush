@@ -9,6 +9,8 @@ probed as a black box: /scratch/sage2-notes/rpoly/RULES.md.
 import sys as _sys
 from fractions import Fraction as _F
 
+import _parents
+
 
 def _sa():
     import sage_all
@@ -692,6 +694,7 @@ class PolynomialInexact:
         if isinstance(i, slice):
             from _sage_poly import _polynomial_slice
             return _polynomial_slice(self, i)
+        i = _parents.coefficient_index(i)
         return self._c[i] if 0 <= i < len(self._c) else self._ring._base(0)
 
     def __iter__(self):
@@ -971,6 +974,23 @@ class PolynomialInexact:
 
     def __xor__(self, other):
         raise RuntimeError("Use ** for exponentiation, not '^', which means xor\nin Python, and has the wrong precedence.")
+
+    def _order(self, other, op):
+        """self op other: by degree, then by the coefficients from the leading one down.
+
+        EXAMPLES::
+
+            sage: R.<t> = RR[]; t < t + 1, t^2 > 5*t, t < 1.5*t
+            (True, True, True)
+        """
+        import _sage_poly
+        if type(other) not in (PolynomialInexact, _sage_poly.Polynomial) and (
+                type(other).__name__ == "Expression" or _scalar(other) is None):
+            return NotImplemented
+        p = self._operands(other, False, _parents.SIGNS[op])
+        return NotImplemented if p is None else _parents.polynomial_order(p[0]._c, p[1]._c, op)
+
+    __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, other):
         try:

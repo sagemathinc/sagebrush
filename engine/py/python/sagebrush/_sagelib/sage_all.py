@@ -1003,6 +1003,8 @@ def _rational_cmp(name):
         if issubclass(t, float) and _real_kind(b) == "float":
             return cmp(_q_double(a), b if t is float else float.__float__(b))
         if issubclass(t, complex):
+            if t is not complex and cmp not in (_operator.eq, _operator.ne):
+                return NotImplemented  # (an element of CC has an order, by its parts; a Python complex has none)
             return cmp(complex(_q_double(a)), b if t is complex else complex(complex.real.__get__(b), complex.imag.__get__(b)))
         r = fop(a, b)
         if r is not NotImplemented:
@@ -6059,14 +6061,14 @@ def srange(start, end=None, step=1, universe=None, *, coerce=True, include_endpo
 
 
 def _progression(start, end, step, universe, coerce, endpoint, room, tolerance):
-    from _sage_lang import _common, progression
+    from _sage_lang import _common, _counted, progression
     if end is None:
         start, end = 0, start
     if coerce and universe is not None:
         start, end, step = universe(start), universe(end), universe(step)
     elif not step:
         step = 0  # (progression refuses it)
-    elif coerce:
+    elif coerce and _counted((start, end, step)) is None:  # (else progression converts them)
         convert = _common([start, end, step])
         start, end, step = convert(start), convert(end), convert(step)
     return progression(start, end, step, endpoint, room, tolerance)

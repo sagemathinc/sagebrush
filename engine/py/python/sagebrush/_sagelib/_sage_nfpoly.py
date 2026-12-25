@@ -24,6 +24,7 @@ is negative (_element_key).
 from fractions import Fraction as _F
 from functools import cmp_to_key as _cmp_to_key
 import sys as _sys
+import _parents
 from _parents import FactorizationOrder as _FactorizationOrder
 
 
@@ -553,7 +554,7 @@ class Polynomial_nf:
         if isinstance(i, slice):
             from _sage_poly import _polynomial_slice
             return _polynomial_slice(self, i)
-        i = int(i)
+        i = _parents.coefficient_index(i)
         return self._c[i] if 0 <= i < len(self._c) else self._ring._base(0)
 
     def __iter__(self):
@@ -891,6 +892,30 @@ class Polynomial_nf:
             return NotImplemented
         import _sage_frac
         return _sage_frac.FractionFieldElement(self._ring(b), self)
+
+    def _order(self, b, op):
+        """self op b: by degree, then by the coefficients from the leading one down.  Two coefficients that
+        differ compare as elements of the field do.
+
+        EXAMPLES::
+
+            sage: K.<a> = QuadraticField(2); R.<t> = K[]; t < a*t, t^2 > 9*t, sorted([a*t, t, R(a)])
+            (True, True, [a, t, a*t])
+        """
+        R = self._ring
+        if type(b) is not Polynomial_nf:
+            from _sage_poly import Polynomial
+            if type(b) is Polynomial:
+                if b.variable_name() != R._name:
+                    return NotImplemented
+            elif not (_parents.is_exact_number(b) or getattr(b, "_K", None) is R._base):
+                return NotImplemented
+            b = self._coerce(b)
+        elif b._ring is not R and b._ring != R:
+            return NotImplemented
+        return NotImplemented if b is None else _parents.polynomial_order(self._c, b._c, op)
+
+    __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, b):
         if _inexact_number(b):
