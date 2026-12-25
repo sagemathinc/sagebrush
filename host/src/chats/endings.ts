@@ -19,7 +19,7 @@ type Cut = (Ended | { by: "nobody" }) & { /** the person's stop, which the agent
 
 const WHY: Record<NonNullable<Ended["why"]>, string> = {
   stopped: "this host stopped or restarted", upgrade: "this host restarted for an upgrade", disk: "this host couldn't write the conversation to its disk",
-  memory: "your program ran out of memory", signal: "something on this computer ended your program", exit: "your program ended",
+  memory: "your program was ended, probably as memory ran out", signal: "something on this computer ended your program", exit: "your program ended",
 };
 /** The line for `cut`; `person`: the message after it is the person's own. */
 export const cutLine = (cut: Cut, person: boolean) => `[From this host, not the person's words: ${cut.by === "person"

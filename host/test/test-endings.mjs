@@ -74,10 +74,12 @@ for (const agent of ["claude", "codex"]) {
 
   // ---- its program ended by something else on this computer
   for (const sig of ["SIGTERM", "SIGKILL", "SIGINT"]) {
-    const why = "something on this computer ended your program";
     await running();
     process.kill(pids.get(agent), sig); await idle();
-    ok(ends().at(-1).outcome === "error" && ends().at(-1).ended?.by === "program" && ends().at(-1).ended.why === "signal", `${agent}: its program ended by ${sig}: the log says so`, ends().at(-1));
+    ok(ends().at(-1).outcome === "error" && ends().at(-1).ended?.by === "program" && ["signal", ...(sig === "SIGKILL" ? ["memory"] : [])].includes(ends().at(-1).ended.why), `${agent}: its program ended by ${sig}: the log says so`, ends().at(-1));
+    // (a SIGKILL while something else here runs out of memory is taken for that: the count is the whole computer's, where a
+    //  program has no memory group of its own)
+    const why = ends().at(-1).ended?.why === "memory" ? "your program was ended, probably as memory ran out" : "something on this computer ended your program";
     t = await next("go on");
     ok(NOBODY(why)(t) && t.endsWith("]\n\ngo on"), `${agent}: …and its agent hears that nobody stopped it`, t);
     await only("said");
