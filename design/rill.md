@@ -241,9 +241,12 @@ The routing lands in A1's first PR, with the first `lib/_rill/` source, so later
   | `_rill/dplyr/**`, `_rill/tibble.py` | `rill-dplyr` |
   | the dataset payload, `_rill/data/**` | `rill-data` |
   | `_rill/spread.py`, `_rill/median.py` (`var()`, `sd()`, `cov()`, `cor()`, `median()`, each imported at its first call) | `rill-stats` |
+  | a part's folder, `_rill/parts/<part>/**` | `rill-<part>`, with `-` for `_` |
   | any other `_rill/**` | `rill-more` |
 
-- **Offline ownership.** `web/offline-inventory.mts` `MODES` gains `{ id: "rill", title: "R (Rill)", prefix: "rill", needs: ["python"] }`. Because every Rill group is named with the `rill-` prefix, the Rill item owns all six, and none falls into "Other Python modules". If a measured start closure turns out to import scientific modules, `needs` names them, and the PR says why.
+- **Parts.** Functions written apart from Rill's core join as parts, each a folder `_rill/parts/<part>/` with a group and a CLI family of its own. R's start has their names only, `_rill/parts/names/<part>.py`; the signatures (`joined.py`) come with the first use of a name and the part's modules with the first call. `_rill/adapt.py` has the helpers they share. No module of R's start may import a part: `web/lib-chunks.mts` refuses such a build. A part listed in `web/build.ts`'s `ONLINE_ONLY` is in no offline item, and its functions say offline that they need a connection.
+
+- **Offline ownership.** `web/offline-inventory.mts` `MODES` gains `{ id: "rill", title: "R (Rill)", prefix: "rill", needs: ["python"] }`. Because every Rill group is named with the `rill-` prefix, the Rill item owns them all, and none falls into "Other Python modules". If a measured start closure turns out to import scientific modules, `needs` names them, and the PR says why.
 
 ### 6.2 Budget rows and markers
 

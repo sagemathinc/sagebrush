@@ -14,7 +14,8 @@ export function isLazyLib(p) {
 // The keyed family blobs beyond pathlib's (design/rill.md §6.3, daybreak2's ruling for Rill A1.1): each family is a
 // blob of its own, decoded only by the first read of one of its files, so a Python or Sage start decodes none and a
 // Rill start only Rill's. A family is listed here only once it has files (rill-more, rill-ggplot2, rill-dplyr and
-// rill-data join as their first files land); its files are exactly those its entries name.  Sprig's (design/sprig-mvp.md
+// rill-data join as their first files land); its files are exactly those its entries name (Rill's parts have no entry:
+// familyOf's rule names theirs).  Sprig's (design/sprig-mvp.md
 // §6.3) holds its start's files; sprig-more and sprig-plot join as their first files land.
 export const LAZY_FAMILIES = {
   "magma-more": ["_magma_coeffpoly.py", "_magma_matrix.py", "_magma_mpoly.py"],
@@ -26,8 +27,12 @@ export const LAZY_FAMILIES = {
   sprig: ["_sprig/"],
 };
 
-/** The keyed family of library path `p`, or null (pathlib's blob, isLazyLib, is the unkeyed one). */
+/** The keyed family of library path `p`, or null (pathlib's blob, isLazyLib, is the unkeyed one). Each of Rill's parts,
+ * _rill/parts/<part>/, is a family of its own, rill-<part> (web/lib-chunks.mts partGroup names its group the same);
+ * their names, _rill/parts/names/, are Rill's start's. */
 export function familyOf(p) {
+  const part = /^_rill\/parts\/([^/]+)\//.exec(p)?.[1];
+  if (part !== undefined && part !== "names") return "rill-" + part.replace(/_/g, "-");
   for (const [key, entries] of Object.entries(LAZY_FAMILIES)) if (entries.some((e) => (e.endsWith("/") ? p.startsWith(e) : p === e))) return key;
   return null;
 }
