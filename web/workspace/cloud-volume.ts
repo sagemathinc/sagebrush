@@ -133,8 +133,14 @@ export type SyncState =
  *  `twins`: of `files`, those whose path here is held by a file that isn't the volume's (`owned`) with the same bytes: the
  *  volume's own isn't here, so what becomes of the other (changed, moved, deleted) says nothing of it.
  *  `time`: the snapshot's own, which each commit makes later than the one it's made on. `removed`: of `files`, those the
- *  person had removed or renamed here when this device let go of its copies (`forget`): theirs, whoever was signed in since. */
-type Base = { generation: number; snapshot: string | null; time?: number; files: Record<string, string>; owed?: Record<string, string | string[]>; away?: string[]; unread?: Record<string, string>; twins?: string[]; removed?: string[] };
+ *  person had removed or renamed here when this device let go of its copies (`forget`): theirs, whoever was signed in since.
+ *  `seen`: the snapshot it had last agreed with then, `snapshot` being null since: HEAD has to be that one or a later one,
+ *  and nothing else is known of it. */
+type Base = { generation: number; snapshot: string | null; time?: number; files: Record<string, string>; owed?: Record<string, string | string[]>; away?: string[]; unread?: Record<string, string>; twins?: string[]; removed?: string[]; seen?: Seen };
+/** A snapshot, and its time. */
+type Seen = { snapshot: string; time: number };
+/** What HEAD has to follow, as `b` has it. */
+const seenIn = (b: Base | null): Seen | undefined => (b?.snapshot ? (b.time === undefined ? undefined : { snapshot: b.snapshot, time: b.time }) : b?.seen);
 /** What p may be here as `b` has it. */
 const stateIn = (b: Base | null, p: string): States => [b?.files[p] ?? b?.owed?.[p] ?? null, b?.twins?.includes(p) ? null : []].flat();
 
@@ -802,10 +808,10 @@ export class VolumeSync {
     return b && { generation: b.generation, files: b.files };
   }
   /** The copies here of the files `wiped`, at these SHA-256s, are about to be deleted (no sync may run, in any tab): none of
-   *  them missing from here on was deleted by the person. What the person did and the volume hasn't yet stays known, with the version it was
-   *  done to: a file they removed or renamed is still to be removed there, unless it is changed there first; one they
-   *  changed is still a change of that version. The next sync reads the volume from the start. Throws, with everything as it
-   *  was, when that can't be kept. */
+   *  them missing from here on was deleted by the person. What the person did and the volume hasn't yet stays known, with the
+   *  version it was done to: a file they removed or renamed is still to be removed there, unless it is changed there first;
+   *  one they changed is still a change of that version. The next sync reads the volume from the start, once that's no older
+   *  than what this device has seen (`seen`). Throws, with everything as it was, when that can't be kept. */
   async forget(wiped: ReadonlyMap<string, string>): Promise<void> {
     const { base, local, skipped, known, missing } = await this.look(), files: Record<string, string> = Object.create(null), removed: string[] = [];
     for (const p of new Set([...Object.keys(base?.files ?? {}), ...(base ? this.journal.states(base).keys() : [])])) {
@@ -818,8 +824,9 @@ export class VolumeSync {
       else if (missing.includes(p) && (base!.removed?.includes(p) || !(await this.files.foreign?.(p)))) { files[p] = agreed; removed.push(p); }
     }
     const owed = Object.fromEntries(Object.entries(base?.owed ?? {}).filter(([p]) => local.has(p)));
-    const next: Base = { generation: 0, snapshot: null, files, ...(Object.keys(owed).length ? { owed } : {}), ...(removed.length ? { removed } : {}) };
-    const text = Object.keys(files).length || next.owed ? JSON.stringify(next) : "";
+    const seen = seenIn(base);
+    const next: Base = { generation: 0, snapshot: null, files, ...(Object.keys(owed).length ? { owed } : {}), ...(removed.length ? { removed } : {}), ...(seen ? { seen } : {}) };
+    const text = Object.keys(files).length || next.owed || seen ? JSON.stringify(next) : "";
     // (the record first: the journal of another says nothing)
     this.store.set(this.baseKey(), text);
     if ((this.store.get(this.baseKey()) ?? "") !== text) throw new Error("this browser's record of the volume couldn't be changed");
@@ -879,6 +886,7 @@ export class VolumeSync {
       b.twins = Array.isArray(b.twins) ? b.twins : [];
       b.removed = Array.isArray(b.removed) ? b.removed : [];
       b.unread = Object.assign(Object.create(null), b.unread);
+      if (typeof b.seen?.snapshot !== "string" || typeof b.seen.time !== "number") delete b.seen;
       return b;
     } catch {
       return null;
@@ -1006,7 +1014,9 @@ export class VolumeSync {
     }
     // (a HEAD's number is only what the server says: which of two snapshots is the later one is in the snapshots. One from
     //  before the base would undo here, and on each device, everything since)
-    if (base?.snapshot && base.time !== undefined && headSnap && !(await this.follows(headSnap, base.snapshot, base.time))) throw new Error("Cloud gave an older version of these files than this device has seen, so nothing was changed here");
+    //  (nor one with nothing in it yet, for a device that let go of its copies)
+    const seen = seenIn(base);
+    if (seen && (headSnap ? !(await this.follows(headSnap, seen.snapshot, seen.time)) : !base!.snapshot)) throw new Error("Cloud gave an older version of these files than this device has seen, so nothing was changed here");
     const baseFiles: Record<string, string> = base?.files ?? Object.create(null);
     const owed: Record<string, string | string[]> = Object.assign(Object.create(null), base?.owed);
     // (what p may have here without the person having changed it)

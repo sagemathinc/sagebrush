@@ -994,6 +994,22 @@ try {
     const d51 = (P) => P.ev(`(async () => { const o = {}; for (const e of await ws.list("/d51")) o[e.path.slice(5)] = await get(e.path); return o; })()`), want = { "edited.txt": "edited two", "kept.txt": "kept one", "renamed.txt": "named one", "theirs.txt": "theirs two" };
     const got51 = [await d51(a), await d51(g)];
     ok(got51.every((x) => J(Object.fromEntries(Object.entries(x).sort())) === J(want)), "51: …signed in again, all of it goes up: the deletions, one whose Trash was emptied too, the new name, the edit (no second copy); a file changed in Cloud since comes back as it is there, one deleted there goes here", { got51, v: await g.ev(`view()`) });
+    // (the same of a browser with nothing to send: what it still has isn't taken back to an older version, nor removed for not
+    //  being in one)
+    const heads = `(older) => { const f = window.fetch; window.fetch = async (u, o) => { const r = await f(u, o); if (!/\\/head$/.test(String(u?.url ?? u)) || !r.ok) return r; const h = await r.json(); return Response.json(older === undefined ? (window.headNow = h) : window.old ? { ...older, generation: h.generation + 1 } : h); }; }`;
+    await g.ev(`(${heads})()`);
+    await g.ev(`put("/d51/seen.txt", "seen one")`); await trySend(g); await g.ev(`mf.client.head(view().vid)`);
+    const older = await g.ev(`headNow`);
+    await g.ev(`Promise.all([put("/d51/seen.txt", "seen two"), put("/d51/since.txt", "since")])`); await trySend(g); await trySend(a);
+    const let51 = await g.ev(`mf.clear({ hold: true })`);
+    await reload(g, 1);
+    await g.ev(`(window.old = true, (${heads})(${J(older)}))`);
+    await g.ev(start);
+    await quiet(g.until(`view().state === "error"`, 20000));
+    const seen51 = async (P) => [await P.ev(`get("/d51/seen.txt")`), await P.ev(`get("/d51/since.txt")`)], back = { let51, v: await g.ev(`view()`), here: await seen51(g), there: await seen51(a) };
+    ok(let51.done && back.v.state === "error" && /older version/.test(back.v.line) && J([back.here, back.there]) === J([["seen two", "since"], ["seen two", "since"]]), "51: …then Cloud answers with an older version of the files: that is said, and nothing here is changed", back);
+    await g.ev(`(window.old = false, true)`); await trySend(g); await trySend(a);
+    ok(J([await d51(g), await d51(a)].map((x) => Object.keys(x).sort().join())) === J(Array(2).fill([...Object.keys(want), "seen.txt", "since.txt"].sort().join())) && J(await seen51(g)) === J(["seen two", "since"]), "51: …and with the right one again it goes on, each file once", { ls: await d51(g), v: await g.ev(`view()`) });
     await g.send("Page.close").catch(() => {});
   }
 
