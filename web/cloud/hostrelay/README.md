@@ -117,7 +117,10 @@ in `connect-src`. (`SAGEBRUSH_RELAY_ORIGINS` is for relays on other origins, whi
 need a relay token, "Known gap" above.)
 
 **Production's `HOST_RELAY_ACCOUNTS_PRIVATE` is a secret of the Worker** `sagebrush-site`: account ids, comma-separated, set by
-hand before the first deploy that has it (a deploy is refused while it's unset) and changed the same way, with no deploy.
+hand before the first deploy that has it (a deploy is refused while it's unset) and changed the same way, with no release
+of the site: setting it makes a new version of the Worker with the same code, live at once (in Cloudflare's dashboard, once
+"Deploy" is pressed too). Each entry is compared whole, spaces around it aside: one that isn't an account's id, or two ids
+joined by anything but a comma, admits nobody, and the other entries count as they are.
 It's a secret so that who is on it isn't public, not because an id opens anything. A person finds their own id by
 opening `https://sagebrush.space/api/share/me` in the browser they're signed in with: it's `account_id`. (It's made at
 their first sign-in there; DEV's ids are others.)
