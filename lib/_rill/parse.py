@@ -422,6 +422,12 @@ class Parser:
             self.push(2)
             args = self.args({"(": ")", "[": "]", "[[": "]]"}[op])
             self.units -= 2
+            if op == "(" and isinstance(left, RVector) and left.type == "character":
+                # (a string before the bracket is the function's name: "["(x, 1) is x[1], and quote() shows sum(1) for
+                # "sum"(1), R 4.5.3)
+                if left.data[0] == "":
+                    raise ParseError("attempt to use zero-length variable name")
+                left = sym(left.data[0])
             return Lang(left, args) if op == "(" else Lang(sym(op), [(None, left)] + args)
         nt = self.peek()
         if nt.kind == "SYMBOL":

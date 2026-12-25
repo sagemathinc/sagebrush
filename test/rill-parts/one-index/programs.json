@@ -48,6 +48,18 @@
 "x drop i \nu \n2 \n"
 ],
 [
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\n\"[\"(say(\"x\", m), say(\"i\", 3))",
+"x i [1] 3\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\n\"[\"(say(\"x\", m), say(\"i\", 1), say(\"j\", 2:3))",
+"x i j [1] 3 5\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\n\"[\"(say(\"x\", a), say(\"i\", 1), say(\"j\", 2:3), drop = say(\"d\", FALSE), say(\"k\", 1))",
+"x i j d k , , 1\n\n     [,1] [,2]\n[1,]    3    5\n\n"
+],
+[
 "say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nset.seed(1); m[sample(2, 1), sample(3, 2)]",
 "[1] 5 1\n"
 ],
@@ -324,6 +336,10 @@
 "[1] 1 3 5\n[1] 3 4\n     [,1]\n[1,]    3\n[2,]    4\n[1] 4 6\n"
 ],
 [
+"\"[\"(matrix(1:6, 2), 1:3)",
+"[1] 1 2 3\n"
+],
+[
 "sapply(list(matrix(1:4,2), matrix(5:8,2)), \"[\", 3)",
 "[1] 3 7\n"
 ],
@@ -394,6 +410,14 @@
 [
 "state.x77[1:3]; state.x77[\"Alabama\", ]",
 "[1] 3615  365 2212\nPopulation     Income Illiteracy   Life Exp     Murder    HS Grad      Frost \n   3615.00    3624.00       2.10      69.05      15.10      41.30      20.00 \n      Area \n  50708.00 \n"
+],
+[
+"\"\"(1)",
+"Error: attempt to use zero-length variable name\n"
+],
+[
+"\"sum\"(1:3); quote(\"sum\"(1:3))",
+"[1] 6\nsum(1:3)\n"
 ],
 [
 "str(matrix(1:6,2)[1,]); str(table(c(1,1,2))[1])",

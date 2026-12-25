@@ -54,6 +54,7 @@
 | 54 | Adds to row 36: numbers as subscripts reserve their places, and beside them the whole numbers made of doubles; the table of labels reserves a dict's entries with their growth | measured, `peaks.py` | 22:43 UTC, join |
 | 55 | The warning of row 17 names no call of `[`; inside a function it names that function's call | observed: `matrix(1:6, 2)[2^31, 1:2]` alone and in a function | 22:43 UTC, join |
 | 56 | One cell, `m[i, j]`, which Rill's own `[` reads: it has the label of the one side that has labels, and no name if both or neither has. A place from 2^31 on is row 17's, not an error | drop, Value; observed: `cbind(a = 1:2, b = 3:4)[1, 2]` is named b, a matrix with row labels alone, one with both; `matrix(1:6, 2)[2^31, 1]` | 22:43 UTC, join |
+| 57 | A string before the bracket of a call is the function's name, `"["(m, 1:3)`; `quote()` shows it as a name. An empty one is an error | observed: `"sum"(1:3)`, `quote("sum"(1:3))`, `"no such"(1)`, `""(1)`; other side: `("sum")(1:3)` and `c("a")("b")` are no function. It is in Rill's parser, `parse.py` | 22:43 UTC, join |
 
 Rows 42 to 46 (the rule for time series) were taken out in round 3. The numbers aren't used again.
 
