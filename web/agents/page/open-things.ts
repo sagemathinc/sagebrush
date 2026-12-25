@@ -70,7 +70,7 @@ export function openThings(o: { call: Call; changed: () => void }) {
       return {
         key: `terminal ${r.id}/${t.device}/${t.id}`, kind: "Terminals", title: shell ? "Shell" : signIn ? "Sign-in" : folder ? `Shell in ${last(folder)}` : "Shell in a folder",
         words: `on ${r.name}${shell || t.mine ? "" : ", in another browser"}`, at: t.at,
-        stop: { label: "End", title: signIn ? "Stops the sign-in." : "Ends the shell, and what runs in it.", sure: signIn ? "Stop this sign-in?" : `End this shell on ${r.name}? What runs in it stops.` },
+        stop: { label: "End", title: signIn ? "Stops the sign-in." : "Ends the shell, and what runs in it.", sure: signIn ? "Stop this sign-in?" : `End ${folder ? `the shell in ${last(folder)}` : "this shell"} on ${r.name}? What runs in it stops.` },
         // (another browser's own is its alone: it can only be ended)
         ...(shell ? { open: true, show: () => openHostShell(r) } : folder ? { open: true, async show() {
           const at = inHome(await homeOf(r.id), folder);
@@ -97,10 +97,12 @@ export function openThings(o: { call: Call; changed: () => void }) {
     running: () => notebooks().filter((x) => x.on).length,
     any: () => all().length > 0,
     open: (key: string) => void all().find((x) => x.key === key)?.show?.(),
-    /** what went wrong, if anything did */
-    async stop(key: string): Promise<string | null> {
+    /** what went wrong, if anything did. `label`: the button's, as it was pressed: one that says something else by now (the
+     *  cell ended as Stop was pressed: it would shut its kernel down) does nothing */
+    async stop(key: string, label: string): Promise<string | null> {
       const x = all().find((y) => y.key === key);
       if (!x?.end) return "It isn't there any more.";
+      if (x.stop?.label !== label) return label === "Stop" ? "It had stopped already." : "It runs a cell now, so it wasn't shut down.";
       const no = await x.end();
       if (x.kind === "Terminals") await look();
       return no;

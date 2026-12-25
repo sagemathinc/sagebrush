@@ -36,8 +36,8 @@ export type ViewOptions = {
   /** the notebooks, terminals and whiteboards there are */
   things: () => Thing[];
   openThing: (key: string) => void;
-  /** what went wrong, if anything did */
-  stopThing: (key: string) => Promise<string | null>;
+  /** what went wrong, if anything did; `label`: its button's words as they were pressed */
+  stopThing: (key: string, label: string) => Promise<string | null>;
   /** the hosts asked anew which of them there are */
   look: () => void;
   /** the turns running now, on every computer and in this browser */
@@ -293,12 +293,17 @@ export function mountActivity(o: ViewOptions): View {
     return [search, ...l.map((i) => row(h, i)), h.has && !l.length && el("p", "act-none", {}, q ? "None of them says that." : h.held.some((x) => x.conversation === where!.conversation) ? "Nothing else wakes this chat's agent by itself." : "Nothing wakes this chat's agent by itself.")];
   }
 
+  /** the last pressed, and when */
+  let last = { key: "", label: "", at: 0 };
   async function stopThing(t: Thing) {
     const key = `end ${t.key}`;
-    if (busy.has(key)) return;
+    const { label } = t.stop!;
+    // (the second click of a double one, on what the button has become: "Stop", now "Shut down")
+    if (busy.has(key) || (last.key === key && last.label !== label && performance.now() - last.at < 500)) return;
+    last = { key, label, at: performance.now() };
     busy.add(key); said = sure = ""; draw();
     let no: string | null;
-    try { no = await o.stopThing(t.key); } finally { busy.delete(key); }
+    try { no = await o.stopThing(t.key, label); } finally { busy.delete(key); }
     said = no ?? "";
     draw();
   }

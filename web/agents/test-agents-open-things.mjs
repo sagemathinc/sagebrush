@@ -105,6 +105,9 @@ try {
   ok("OT-sure", await W.has(/End this shell on lab box\? What runs in it stops\./) && terms().length === 3 && await P.ev(`document.activeElement?.textContent === "Keep"`), "End asks first, with Keep under the caret", await W.body());
   await W.in(/What runs in it stops/, "Keep");
   ok("OT-keep", await W.seen(`!/What runs in it stops/.test(document.querySelector("dialog.win").innerText)`) && terms().length === 3, "Keep: nothing is ended");
+  await W.in(MINE, "End");
+  ok("OT-sure-which", await W.has(/End the shell in proj on lab box\?/), "a folder's shell is named as it's asked", await W.body());
+  await W.in(/What runs in it stops/, "Keep");
   await W.in(THEIRS, "End"); await W.in(/What runs in it stops/, "End");
   ok("OT-end", await W.seen(`!${W.row(THEIRS)}`) && !terms().some((t) => t.id === "theirs") && terms().length === 2, "another browser's ended from here, and only it", terms());
   // (the shell ends, and another starts in its place, as End is on its way: not the one that was meant)
