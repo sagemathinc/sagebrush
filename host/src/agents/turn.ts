@@ -25,6 +25,11 @@ export function copyRecord(from: string, to: string, mode?: number) {
  *  before that never had it. */
 export type Turn = { id: string; readonly ended: boolean; readonly limited: boolean; canSteer(): boolean; steer(text: string, read?: () => void): boolean; interrupt(): void; done: Promise<string> };
 
+/** Who ended a turn that didn't complete, and why, as its last event says (chats/endings.ts). */
+export type Ended = { by: "person" | "host" | "program"; why?: "stopped" | "upgrade" | "disk" | "memory" | "signal" | "exit" };
+/** What a program's end was, by how it exited: a signal's number over 128 is one it caught (143: SIGTERM). */
+export const endOf = (p: { exitCode: number | null; signalCode?: string | null }): Ended => ({ by: "program", why: p.signalCode || [129, 130, 137, 143].includes(p.exitCode ?? 0) ? "signal" : "exit" });
+
 /** A subscription: its id, and its own config folder (CLAUDE_CONFIG_DIR, CODEX_HOME), or none for the program's
  *  default. */
 export type Account = { id: string; configDir?: string };

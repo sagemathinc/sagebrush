@@ -10,6 +10,8 @@
 //   - a removal isn't finished until the keys of the account's files are sealed for the devices left: it does that, or says
 //     that it isn't done, and can try again;
 //   - this browser's paired hosts are forgotten once it is signed out, as with Sign out, and not before;
+//   - My files of the account, open in this browser: changes not in Cloud yet are asked about first, and the files close
+//     in every tab once it is signed out;
 //   - Stop, a page that must keep its edits, a server that fails: nothing is signed out that isn't said to be;
 //   - a browser that isn't one of the account's devices, or a key chain that can't be read: no list, and it says so.
 //   CHROME=google-chrome node web/cloud/sync/test-sign-out-everywhere-page.mjs        (SHOTS=dir: also some states as PNGs)
@@ -58,7 +60,7 @@ await mountAccount(document.getElementById("slot"), { beforeNavigate: async () =
 window.ready = true;</script>`;
 // (what the page asks: `log`, the posts that end or change something; `lie`, the answers that differ from the server's)
 let cookie = null, log = [];
-const honest = { offer: true, sign: null, chainPost: null, chainGet: null, seal: null, status: null };
+const honest = { offer: true, me: null, sign: null, chainPost: null, chainGet: null, seal: null, status: null };
 const lie = { ...honest };
 const server = createServer(async (req, res) => {
   const u = new URL(req.url, "http://x");
@@ -73,6 +75,7 @@ const server = createServer(async (req, res) => {
   // (an answer of the server's own, given later)
   if (typeof said === "object" && said) return res.writeHead(said.status, { "content-type": "application/json" }).end(await said.text());
   if (said) return res.writeHead(said, { "content-type": "application/json" }).end(said === 200 ? `{"entries":[]}` : `{"error":"no"}`);
+  if (u.pathname === "/api/share/me" && lie.me) return res.writeHead(lie.me, { "content-type": "application/json" }).end(`{"error":"no"}`);
   const r = await send();
   let body = await r.text();
   if (u.pathname === "/api/share/me" && !lie.offer) { const { sign_out_everywhere, ...rest } = JSON.parse(body); body = J(rest); }
@@ -213,6 +216,57 @@ try {
     await P.until(`!idle()`, 5000).catch(() => {});
     await P.until(out, 20000);
     ok(!(await begun()) && J(await paired()) === J([false, false, false]), "and it is over once the key is gone", [await begun(), await paired()]);
+  }
+
+  // ---- this browser's files are the account's My files: asked about first, and closed once signed out, as with Sign out
+  {
+    const bind = () => P.ev(`(localStorage.setItem("sagebrush-myfiles-bound", ${J(hashOf(PLAIN))}), window.__sbAccountHooks = { flush: async () => { T.flushed = (T.flushed ?? 0) + 1; }, unsent: async () => 2 }, true)`);
+    const here = (p) => p.ev(`localStorage.getItem("sagebrush-signed-in")`);
+    const s = await open(PLAIN);
+    await bind();
+    ok((await here(P)) === hashOf(PLAIN), "the account is the one signed in here");
+    // (another tab of this browser, with the files open)
+    const Q = await B.tab();
+    await Q.send("Page.enable");
+    await Q.send("Page.navigate", { url: HOME });
+    await Q.until(`window.ready === true && location.href === ${J(HOME)}`, 15000);
+    await Q.ev(`(window.before = true)`);
+    await dialog();
+    await P.ev(`(T.answer = false, click(${J(EVERY)}))`);
+    await P.until(`T.stayed > 0 && idle()`, 15000);
+    const asked = await P.ev(`[T.confirms, T.flushed]`);
+    ok(asked[0].length === 1 && asked[0][0].startsWith("2 changes in My files haven't reached Cloud yet") && asked[1] === 1, "changes in My files that aren't in Cloud: sent if they can be, else asked about", asked);
+    ok(J(await both(s)) === J([true, true]) && !log.length && (await here(P)) === hashOf(PLAIN), "answered no: nobody is signed out, and the page is told that it stays", log);
+    // (closed while the edits are still being saved: stopped, and nothing is asked after)
+    await P.ev(`(T.confirms = [], T.stayed = 0, T.answer = true, __sbAccountHooks.flush = () => new Promise((r) => { T.saveDone = r; }), click(${J(EVERY)}))`);
+    await P.until(`!!T.saveDone`, 10000);
+    await P.ev(`(click("Stop"), T.saveDone(), true)`);
+    await P.until(`T.stayed > 0`, 10000);
+    ok(!(await P.ev(`T.confirms.length`)) && J(await both(s)) === J([true, true]) && !log.length, "stopped while the edits are being saved: nothing is asked or signed out", log);
+    // (signed out, and the page can't read the account after: the files close all the same, in every tab)
+    await P.ev(`(__sbAccountHooks.flush = async () => {}, true)`);
+    await dialog();
+    await P.ev(`(window.before = true)`);
+    lie.me = 503;
+    await P.ev(`click(${J(EVERY)})`);
+    await P.until(`window.ready === true && !window.before`, 20000);
+    ok(J(await both(s)) === J([false, false]) && (await here(P)) === "", "answered yes: signed out, and nobody is signed in here any more, though the page can't ask", await here(P));
+    await Q.until(`window.ready === true && !window.before`, 15000).then(() => ok(true, "the other tab lets go of the files"), () => ok(false, "the other tab lets go of the files"));
+    await B.send("Target.closeTarget", { targetId: Q.targetId });
+
+    // (signed out already, found out only now: the dialog says so, and the files close when it does)
+    await P.ev(`(localStorage.removeItem("sagebrush-myfiles-bound"), true)`);
+    await open(PLAIN);
+    await bind();
+    await P.ev(`(__sbAccountHooks.unsent = async () => 0, window.before = true)`);
+    await dialog();
+    cookie = null;
+    await P.ev(`click(${J(EVERY)})`);
+    await P.until(`idle() && dlg().innerText.includes(W.POST_SIGNED_OUT)`, 20000);
+    ok((await P.ev(`window.before`)) === true && (await here(P)) === "", "signed out already: nobody is signed in here, and what the dialog says can be read", await here(P));
+    await P.ev(`click("Cancel")`);
+    await P.until(`window.ready === true && !window.before`, 15000).then(() => ok(true, "closed, the page lets go of the files"), () => ok(false, "closed, the page lets go of the files"));
+    await P.ev(`(localStorage.removeItem("sagebrush-myfiles-bound"), true)`);
   }
 
   // ---- another account signed in to this browser since the page loaded (in another tab)

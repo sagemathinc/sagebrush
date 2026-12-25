@@ -289,7 +289,7 @@ export async function openHostChats(id: string) {
       if ("failed" in r) toast(r.failed, 4000); else await show(r.id);
     } finally { fresh.disabled = false; }
   };
-  q<HTMLButtonElement>(".hc-stop").onclick = async () => { if (shown && (await ensure())) { const err = await l!.chats.interrupt(shown); if (err) toast(err, 4000); } };
+  q<HTMLButtonElement>(".hc-stop").onclick = async () => { const id = shown, turn = id ? l?.chats.turnIn(id) : undefined; if (id && (await ensure())) { const err = await l!.chats.interrupt(id, turn); if (err) toast(err, 4000); } };
   text.addEventListener("input", () => { if (shown) drafts.set(draftKey(shown), text.value); });
   q<HTMLFormElement>(".hc-compose").onsubmit = async (ev) => {
     ev.preventDefault();
