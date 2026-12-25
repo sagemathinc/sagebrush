@@ -4,6 +4,8 @@
 // in Miniflare:
 //   - recovery with the code: a new browser, a new code and a new epoch, the drive opened first; a code that isn't it, and
 //     one replaced since, get the same refusal, and nothing changes;
+//   - a recovery whose entry is stored late: its keys are kept until the chain has it or another in its place, whatever the
+//     person does meanwhile, and only one tab does one at a time;
 //   - a new recovery code: whichever step fails, one of the two codes opens what the page says it does, over a reload;
 //   - a removal whose drive key couldn't be sealed for the next epoch is unfinished, for every browser, until it is;
 //   - an account whose key chain this browser has seen isn't begun anew because the server has none;
@@ -23,7 +25,7 @@ const here = dirname(fileURLToPath(import.meta.url)), J = JSON.stringify;
 let failures = 0, count = 0;
 const ok = (c, msg, detail) => { count++; console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + J(detail)?.slice(0, 700) : "")); if (!c) failures++; };
 const acct = (n) => `9b7f0000-00${String(n).padStart(2, "0")}-4e2e-8e2e-e2e2e2e2e2${String(n).padStart(2, "0")}`;
-const ACCOUNTS = [1, 2, 3, 4, 5, 6].map(acct);
+const ACCOUNTS = [1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12].map(acct);
 const R2 = { R2_ACCOUNT_ID: "f".repeat(32), R2_PARENT_ACCESS_KEY_ID: "e".repeat(32), R2_PARENT_SECRET_ACCESS_KEY: "d".repeat(64) };
 const C = await startCloud({ accounts: ACCOUNTS, cloud: true, bindings: { SYNC_E2E: "1", ...R2 } });
 
@@ -147,8 +149,70 @@ try {
     // (one that never got there: this browser isn't a device, and wasn't removed either)
     const never = await open(await site(A), vid), last = (await four.run(`await sealAgain(await load()); const c = (await load()).recoveryCode(), code = await c.begin(); await c.finish(code); return code`)).ok;
     r = await never.run(recover(last, undefined, `via((m, p) => { if (m === "POST" && p.endsWith("/e2e/chain")) window.lost = true; if (window.lost) throw new Error("lost"); })`));
-    const gone = await never.run(`await load(); return 1`);
-    ok(r.code === "unconfirmed" && gone.code === "no_device" && gone.removed === false, "a recovery that never reached the server: no device here, and not said to have been removed", { r, gone });
+    const gone = await never.run(`return [await load(), await K.DeviceKeys.standing(acct)]`);
+    ok(r.code === "unconfirmed" && J(gone.ok) === J([null, "exists"]), "a recovery that never reached the server: no device here, and not said to have been removed", { r, gone });
+  }
+
+  // ---- a recovery whose entry is stored late
+  {
+    const recover = (typed, t, name = "two") => `const r = await K.DeviceKeys.recover(${J(typed)}, ${J(name)}, acct, (r) => openAll(r), ${t}); window.rec = r; return { code: r.recoveryCode, unconfirmed: r.keys.recoveryUnconfirmed }`;
+    // (its request kept, and everything after it lost)
+    const kept = `via((m, p, b) => { if (m === "POST" && p.endsWith("/e2e/chain")) { window.kept = b; window.lost = true; } if (window.lost) throw new Error("lost"); })`;
+    const late = `window.lost = false; const s = (await K.sameOrigin("POST", "/api/sync/v1/e2e/chain", window.kept)).status; window.kept = null;`;
+    const tries = `(await new Promise((ok) => { const r = indexedDB.open("sagebrush-e2e-v1"); r.onsuccess = () => { const q = r.result.transaction("pending").objectStore("pending").getAllKeys(); q.onsuccess = () => { r.result.close(); ok(q.result); }; }; })).filter((k) => k.startsWith("R:")).length`;
+    {
+      const A = acct(8), vid = await volume(A), one = await open(await site(A), vid), two = await open(await site(A), vid), code = (await begin(one)).ok;
+      r = await two.run(recover(code, kept));
+      ok(r.code === "unconfirmed", "(a recovery whose request got no answer)", r);
+      r = await two.run(recover(code, `via(async (m, p) => { if (m === "POST" && p.endsWith("/e2e/chain") && window.kept) { ${late} window.lateStatus = s; } })`));
+      ok(J(r.ok) === J({ code: null, unconfirmed: true }), "tried again, and the first one stored just before the second: this browser is in with the first, its code said to be one nobody saw", r);
+      r = await two.run(`const s = await sealAgain(await load()); return { lateStatus, chain: await chain(), left: s.left, o: await opened(), tries: ${tries} }`);
+      ok(J(r.ok) === J({ lateStatus: 201, chain: ["genesis", "recover"], left: 0, o: { mk: true, current: true }, tries: 0 }), "its files open, now and at the next load, and no other try is left here", r);
+      const fresh = (await two.run(`const c = (await load()).recoveryCode(), code = await c.begin(); await c.finish(code); return code`)).ok, three = await open(await site(A), vid);
+      r = await three.run(recover(fresh, "K.sameOrigin", "three"));
+      ok(!!r.ok?.code, "and a new code from there opens them in another browser", r);
+    }
+    {
+      // (the first stored only after the person went for an approval instead)
+      const A = acct(9), vid = await volume(A), one = await open(await site(A), vid), two = await open(await site(A), vid), code = (await begin(one)).ok;
+      await two.run(recover(code, kept));
+      r = await two.run(`const en = await K.DeviceKeys.enroll("two", acct), n = ${tries}; await en.cancel(); ${late} const k = await load(); await sealAgain(k); return { n, s, unconfirmed: k.recoveryUnconfirmed, o: await opened() }`);
+      ok(J(r.ok) === J({ n: 1, s: 201, unconfirmed: true, o: { mk: true, current: true } }), "stored after an approval was begun here: found at the next load", r);
+    }
+    {
+      // (approved while the first is under way: what comes too late is refused, and its keys go)
+      const A = acct(10), vid = await volume(A), one = await open(await site(A), vid), two = await open(await site(A), vid), code = (await begin(one)).ok;
+      await two.run(recover(code, kept));
+      await enroll(one, two, "two");
+      r = await two.run(`${late} const k = await load(); return { s, unconfirmed: k.recoveryUnconfirmed, o: await opened() }`);
+      ok(J(r.ok) === J({ s: 409, unconfirmed: false, o: { mk: true, current: true } }), "approved instead: the late one is refused, and nothing changes", r);
+      await two.run(`await K.forgetKeys(acct); return 1`);
+      r = await two.run(`const before = ${tries}, k = await load(); return { before, k, after: ${tries} }`);
+      ok(J(r.ok) === J({ before: 1, k: null, after: 0 }), "its keys go once the chain has another entry in its place", r);
+    }
+    {
+      // (stored while an approval is under way: the approval begins anew on it)
+      const A = acct(11), vid = await volume(A), one = await open(await site(A), vid), two = await open(await site(A), vid), code = (await begin(one)).ok;
+      await two.run(recover(code, kept));
+      await two.run(`window.en = await K.DeviceKeys.enroll("two", acct); ${late} return s`);
+      await one.run(`await sealAgain(await load()); return 1`);
+      await one.run(`window.ap = await (await load()).approveEnrollment(${J((await two.run(`return en.session`)).ok)}, { pollMs: 50 }); return 1`);
+      const six = (await two.run(`return en.code({ pollMs: 50 })`)).ok;
+      await one.run(`await ap.code({ pollMs: 50 }); await ap.approve(); window.added = ap.complete({ pollMs: 50 }); return 1`);
+      r = await two.run(`en.confirmCode(${J(six)}); await en.approved({ pollMs: 50 }); const k = await en.finish({ pollMs: 50 }); return { a: k.recoveryUnconfirmed, b: (await load()).recoveryUnconfirmed, chain: await chain() }`);
+      ok(J(r.ok) === J({ a: true, b: true, chain: ["genesis", "recover", "add"] }), "stored while this browser was being approved: in, and the code said to be one nobody saw", r);
+    }
+    {
+      // (two tabs of one browser)
+      const A = acct(12), vid = await volume(A), one = await open(await site(A), vid), url = await site(A), a = await open(url, vid), b = await open(url, vid), code = (await begin(one)).ok;
+      const going = a.run(recover(code, `via(async (m, p) => { if (m === "POST" && p.endsWith("/e2e/chain")) { window.at = 1; while (!window.go) await new Promise((r) => setTimeout(r, 20)); } })`));
+      for (let i = 0; i < 200 && (await a.run(`return window.at ?? 0`)).ok !== 1; i++) await new Promise((r) => setTimeout(r, 50));
+      const second = await b.run(recover(code, "K.sameOrigin"));
+      await a.run(`window.go = 1; return 1`);
+      const first = await going;
+      r = await a.run(`await rec.confirm(); await rec.keys.chain(true); const k = await load(); await sealAgain(k); return { same: k.device.id === rec.keys.device.id, unconfirmed: k.recoveryUnconfirmed, o: await opened(), chain: await chain() }`);
+      ok(second.code === "busy" && !!first.ok?.code && J(r.ok) === J({ same: true, unconfirmed: false, o: { mk: true, current: true }, chain: ["genesis", "recover"] }), "two tabs at once: the second is told that another does it, and the first one's keys and code are good", { first, second, r });
+    }
   }
 
   // ---- a removal, its last step failing; every browser sees it
