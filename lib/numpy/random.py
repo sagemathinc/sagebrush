@@ -45,7 +45,7 @@ def _doubles(x):
     x = _buffer_array(x)
     if isinstance(x, _np.complexfloating):
         return _np.asarray(_double(x))
-    if isinstance(x, (_np.ndarray, _np.generic)):
+    if isinstance(x, (_np.ndarray, _np.generic)) and not isinstance(x, _np.str_):
         a = _np.asarray(x)
         if not _safe_cast(a.dtype, _np.float64):
             raise _cast_error(a, "float64")
@@ -63,8 +63,8 @@ def _double(x):
         _warnings.warn("Casting complex values to real discards the imaginary part", _np.exceptions.ComplexWarning,
                        stacklevel=2)
         x = x.real
-    if x is None or type(x) is complex or isinstance(x, (str, _builtins.bytes)) and not isinstance(x, _np.generic):
-        raise TypeError("must be real number, not %s" % type(x).__name__)
+    if x is None or type(x) is complex or isinstance(x, (str, _builtins.bytes)):
+        raise TypeError("must be real number, not %s%s" % ("numpy." * isinstance(x, _np.generic), type(x).__name__))
     if isinstance(x, float):
         return float.__float__(x)  # (a float subclass by its own value, its __float__ unused)
     if not hasattr(type(x), "__float__") and not hasattr(type(x), "__index__"):

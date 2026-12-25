@@ -78,3 +78,13 @@ for i, n in enumerate([(9 * 10**8, 10**6, 10**5), (10**6, 9 * 10**8, 10**5), (5 
     g = np.random.default_rng(i)
     r = g.hypergeometric(*n, 5000)
     print("hypergeometric", n, int(r.sum()), r[:5].tolist(), g.random())
+
+# NumPy text as a parameter: refused alone, a number beside an array or in a list
+for v in (np.str_("1"), "1", b"1"):
+    t(f"text {v!r}", lambda r: r.normal(v))
+    t(f"text {v!r} scale", lambda r: r.uniform(0., v))
+    t(f"text {v!r} beside an array", lambda r: r.normal(v, [1., 2.]))
+    t(f"text {v!r} in a list", lambda r: r.exponential([v, v]))
+    t(f"text {v!r} lam", lambda r: r.poisson(v, 2))
+    t(f"text {v!r} p", lambda r: r.binomial(5, v))
+t("text 0-d", lambda r: r.normal(np.array("1")))
