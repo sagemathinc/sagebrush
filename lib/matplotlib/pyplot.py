@@ -8201,6 +8201,9 @@ class Figure:
         if facecolor is not None:
             _css_color(facecolor)  # (an invalid one is matplotlib's ValueError here)
         self._facecolor = facecolor if facecolor is not None else rcParams.get("figure.facecolor", "white")
+        if not isinstance(self._facecolor, str):
+            from matplotlib.colors import to_rgba
+            self._facecolor = to_rgba(self._facecolor)  # (numbers read now, as floats)
         # (the edge color as the figure is made: edgecolor= or rcParams' figure.edgecolor, Figure.patch's)
         from matplotlib.colors import to_rgba as _to_rgba_
         # (read now: an invalid one matplotlib's ValueError, a list changed later not followed)
@@ -8566,7 +8569,8 @@ class Figure:
     def get_facecolor(self):
         """The figure's facecolor as an RGBA tuple, as matplotlib's."""
         from matplotlib.colors import to_rgba
-        return tuple(float(v) for v in to_rgba(self._facecolor))
+        f = self._facecolor
+        return f if isinstance(f, tuple) and len(f) == 4 and not isinstance(f[0], str) else to_rgba(f)
 
     def get_size_inches(self):
         import numpy as np
@@ -9839,7 +9843,8 @@ def sca(ax):
 
 
 def close(fig=None):
-    if fig is not None and not isinstance(fig, (Figure, int, str)) or type(fig).__module__ == "numpy":
+    if fig is not None and not isinstance(fig, (Figure, str)) and (
+            not isinstance(fig, int) or type(fig).__module__ == "numpy"):
         # (NumPy's integers aren't ints)
         name = type(fig).__name__
         raise TypeError("'fig' must be an instance of matplotlib.figure.Figure, int, str or None, not a %s"

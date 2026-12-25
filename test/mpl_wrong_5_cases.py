@@ -213,6 +213,9 @@ for kw in ({}, dict(frameon=False), dict(frameon=True), dict(frameon=None), dict
         b.seek(0)
         return [round(float(v), 2) for v in plt.imread(b)[2, 2]]
     t("corner %s" % kw, f)
+t("close np.str_", lambda: (plt.figure("n"), plt.figure("m"), plt.fignum_exists(np.str_("n")), plt.close(np.str_("n")), plt.get_figlabels())[2:])
+
+
 def corner(g, **kw):
     b = io.BytesIO()
     g.savefig(b, format="png", dpi=50, **kw)
