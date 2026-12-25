@@ -2619,7 +2619,6 @@ class FiniteField_ext(_ParentMethods):
 
     _impl = None
     _prefix = None  # (the prefix of a prefix field, GF made it; None for a named one)
-    _pari = False  # (made with impl='pari_ffelt' where that is not Sage's default)
 
     def __init__(self, p, n, name, modulus):
         self._p, self._n, self._name = p, n, name
@@ -3130,7 +3129,7 @@ class FiniteField_ext(_ParentMethods):
         """0, then the powers of the generator (Sage's order below 2^16
         elements, its givaro fields), or all polynomials in the order of
         to_integer (Sage's generic order, its fields of 2^16 elements or more,
-        and here a modulus that is not primitive or impl='pari_ffelt').
+        and here a modulus that is not primitive).
 
         EXAMPLES::
 
@@ -3139,10 +3138,9 @@ class FiniteField_ext(_ParentMethods):
             [0, 1, 2, 3]
         """
         yield self.zero()
-        powers = self._q < 2 ** 16 and not self._pari
-        if powers and self._primitive is None:
+        if self._primitive is None and self._q < 2 ** 16:
             self.multiplicative_generator()
-        if powers and self._primitive:
+        if self._primitive and self._q < 2 ** 16:
             g = self.gen()
             x = g
             for _ in range(self._q - 1):
@@ -3433,7 +3431,9 @@ class FiniteFieldElement:
         return K._make(_ppowmod(_ptrim(list(self._c)), e, K._f, K._p))
 
     def _order(self, b, op):
-        """self op b, by _order_key.  Finite fields have no order of their own: this one is for sorting.
+        """self op b: by to_integer(), so by the coefficients from the highest power of the generator down.
+        For odd q from 2^16 on (Sage's PARI fields) two elements of the same degree in the generator compare from
+        the constant term up instead.  Finite fields have no order of their own: this one is for sorting.
 
         EXAMPLES::
 
@@ -3451,7 +3451,10 @@ class FiniteFieldElement:
             b = self._coerce(b, _parents.SIGNS[op])
         else:
             return NotImplemented
-        return op(self._order_key(), b._order_key())
+        a, b = _ptrim(list(self._c)), _ptrim(list(b._c))
+        if len(a) == len(b) and not (self._parent._p > 2 and self._parent._q >= 1 << 16):
+            a, b = a[::-1], b[::-1]
+        return op((len(a), a), (len(b), b))
 
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
@@ -3480,28 +3483,6 @@ class FiniteFieldElement:
     def __ne__(self, b):
         r = self.__eq__(b)
         return r if r is NotImplemented else not r
-
-    def _order_key(self):
-        """What orders the elements of one field in Sage 10.9: to_integer()
-        (0, 1, 2, a, a + 1, ... in GF(9)), except in its fields made with
-        PARI, the default in odd characteristic from 2^16 elements on. There
-        the degree comes first, then the coefficients from the constant one
-        up (0, 1, 2, a, 2*a, a + 1, ...); in characteristic 2 the 64-bit words
-        of to_integer(), their number first, then from the lowest up. Words,
-        and coefficients of a p < 2^64, are compared as signed integers."""
-        K = self._parent
-        if not (K._pari or (K._p > 2 and K._q >= 65536)):
-            return self.to_integer()
-        if K._p > 2:
-            c = _ptrim(list(self._c))
-        else:
-            v, c = int(self.to_integer()), []
-            while v:
-                c.append(v & 0xffffffffffffffff)
-                v >>= 64
-        if K._p == 2 or 1 << 63 < K._p < 1 << 64:
-            c = [w - (1 << 64) if w >> 63 else w for w in c]
-        return (len(c), c)
 
     # ---- field functions
     def polynomial(self, name=None):
@@ -3807,13 +3788,10 @@ def GF(order, name=None, modulus=None, names=None, impl=None, proof=None, **kwds
         mod_key = None
     if mod_key is not None:
         prefix = None  # (a field with a modulus of its own: no coercions)
-    # (a field of its own in Sage too, whose elements have another order)
-    pari = impl == "pari_ffelt" and (p == 2 or q < 65536)
     key = ("GFext", p, n, name, mod_key, prefix, key_impl)
     if key not in _RINGS:
         _RINGS[key] = FiniteField_ext(p, n, name, f)
         _RINGS[key]._prefix = prefix
-        _RINGS[key]._pari = pari
         _RINGS[key]._impl = impl
         pickle_name = name if mod_key is not None else given
         _RINGS[key]._pickle_args = (q, pickle_name, mod_key, key_impl, prefix)

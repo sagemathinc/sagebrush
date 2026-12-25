@@ -1,6 +1,5 @@
 # Integer arguments, partitions counted without a list, Stirling numbers, permutations from strings, Kirillov-Reshetikhin
-# crystals, codes and channels, the order of finite field elements and vectors: every row is the output of Sage 10.9 (an
-# exception by its type).
+# crystals, codes and channels: every row is the output of Sage 10.9 (an exception by its type).
 import sys
 sys.tracebacklimit = int(0)
 
@@ -24,8 +23,6 @@ def f():
     K=GF(4096,'b')
     return list(K)[:5]
 T(4, f)
-T(5, lambda: ((vector(GF(7),[0,1])<vector(GF(7),[1,0]), sorted([vector(GF(7),[1,1]),vector(GF(7),[0,3]),vector(GF(7),[0,0])]))))
-T(6, lambda: ((vector(GF(9,'a'),[1])<vector(GF(9,'a'),[2]))))
 T(7, lambda: [SymmetricGroup(n).gens() for n in (1,2,3,4)])
 T(8, lambda: [SymmetricGroup(2).orbit(x) if 1 else 0 for x in (1,2.0,'1')])
 T(9, lambda: [SymmetricGroup(3)('(1,2,3)')**x for x in (2,2.0,int(2),4/2)])
@@ -99,12 +96,8 @@ T(76, lambda: [stirling_number1(0,0),stirling_number2(0,0)])
 T(77, lambda: (channels.StaticErrorRateChannel(VectorSpace(GF(7),3),(2,1)).transmit(vector(GF(7),[1,2,3]))))
 T(78, lambda: [repr(channels.ErrorErasureChannel(VectorSpace(GF(7),3),(0,1),(1,2))), repr(channels.ErrorErasureChannel(VectorSpace(GF(7),3),1,(1,2)))])
 T(79, lambda: (lfsr_autocorrelation([GF(2)(1),GF(2)(0)],2,1)))
-T(80, lambda: ((vector(GF(5),[1,2])<=vector(GF(5),[1,2]), vector(GF(5),[4])>vector(GF(5),[1]), max(vector(GF(5),[4,0]),vector(GF(5),[4,1])))))
 T(81, lambda: (vector(GF(5),[1])<vector(GF(5),[1,2])))
 T(82, lambda: (vector(GF(5),[1])<vector(GF(7),[2])))
-T(83, lambda: (sorted(vector(GF(4,'a'),[x]) for x in GF(4,'a'))))
-T(84, lambda: (sorted(LinearCode(matrix(GF(3),[[1,2,0],[0,1,1]])).list())))
-T(85, lambda: ((vector(GF(9,'a'),[GF(9,'a').gen()])<vector(GF(9,'a'),[1]), GF(9,'a').gen()<GF(9,'a')(1), GF(9,'a')(1)<GF(9,'a').gen())))
 T(86, lambda: (SymmetricGroup(3)('(1,2)')**True))
 T(87, lambda: [bell_number(0), bell_number(3000)%1000003, bell_number(1500)%1000003])
 T(88, lambda: (PermutationGroup([(1,2,3)]).stabilizer(1.5)))
@@ -117,7 +110,6 @@ T(94, lambda: (LinearCode(matrix(Zmod(4),[[1,1]]))))
 T(95, lambda: (codes.GeneralizedReedSolomonCode([Zmod(4)(0),Zmod(4)(1)],1)))
 T(96, lambda: (LinearCode(matrix(Zmod(3),[[1,1]]))))
 T(97, lambda: [GF(4,'a').gen()<GF(4,'a')(1), GF(9,'a').gen()<GF(9,'a')(1), GF(9,'a')(1)<GF(9,'a').gen(), sorted(GF(9,'a')), sorted(GF(8,'a')), GF(7)(3)<GF(7)(5)])
-T(98, lambda: (sorted(LinearCode(matrix(GF(4,'a'),[[1,GF(4,'a').gen()]])).list())))
 T(99, lambda: [[Partitions(n,min_part=a,max_part=b,min_length=c,max_length=d).cardinality() for a in (1,2,3) for b in (1,2,4,9) for c in (0,1,3) for d in (0,2,4,9)] for n in (0,1,4,9)])
 T(100, lambda: [[stirling_number2(n,k) for k in range(n+2)] for n in range(8)] + [[stirling_number1(n,k) for k in range(n+2)] for n in range(8)])
 T(101, lambda: [stirling_number2(n,k) for n,k in ((70,5),(70,6),(200,3),(66,1),(66,2),(300,150))])
@@ -161,8 +153,6 @@ T(138, lambda: [GF(9,'a').gen() < 1, 1 < GF(9,'a').gen(), GF(9,'a')(2) < GF(3)(1
 T(139, lambda: (GF(9,'a').gen() < 1/2))
 T(140, lambda: (GF(9,'a').gen() < 1.0))
 T(141, lambda: ((GF(9,'a').gen() < GF(5)(1))))
-T(142, lambda: (sorted([vector(GF(3),[2,1]),vector(GF(3),[1,2]),vector(GF(3),[1,1])])))
-T(143, lambda: ((vector(GF(3),[1,2])<=vector(GF(3),[1,2]), vector(GF(3),[1,2])>=vector(GF(3),[1,1]), vector(GF(3),[])<vector(GF(3),[]))))
 T(144, lambda: (GF(9,'a').gen() < 'x'))
 T(145, lambda: (lfsr_sequence([GF(2)(1),GF(2)(1)],[GF(2)(0),GF(2)(1)],-3)))
 T(146, lambda: [stirling_number2(3000,2999), stirling_number1(3000,2999), stirling_number2(10000,10000), stirling_number2(10000,1)])

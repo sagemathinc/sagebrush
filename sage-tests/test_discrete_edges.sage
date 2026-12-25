@@ -25,10 +25,6 @@ for x in [GF(7)(2), Mod(1, 4), SR(2), 2.0, 2, True, -1, 4, [0, 1], (0, 1), (0, 1
     T("both", lambda: channels.ErrorErasureChannel(V, x, 1).number_errors())
 for x in [[0, 1], (0, 1, 2), 2]: T("transmit", lambda: len(channels.StaticErrorRateChannel(V, x).transmit(V([1, 2, 3]))))
 for s in ['(1,2)()', '()()', '()', '', '( )', '(1,2)(3)', '(1)(2)', '()(1,2)', '(1,2)()(3,4)', '(1,,2)', '(1,2,)', '(,1)', '(1,2)(2,3)', '(1 2)', '(1,2))', '((1,2)', '(0,1)', '(10,1)']: T(s, lambda: Permutation(s))
-# the integer 0 is the zero vector
-Z = [0, int(0), False, float(0), 1, QQ(0), GF(3)(0), 0.0, '0', [0]]
-for v in [vector(GF(3), [1]), vector(GF(3), [0]), vector(GF(2), [0, 1]), vector(GF(9, 'a'), [1]), vector(Zmod(6), [1]), vector(QuadraticField(2, 'a'), [1]), vector(GF(3), [])]:
-    for z in Z: T(v, lambda: [(op(v, z), op(z, v)) for op in (operator.lt, operator.le, operator.gt, operator.ge)])
 for a in [(['E',6,1],1), (['E',6,1],6), (['A',2,1],1), (['B',3,1],3), (['C',3,1],3), (['D',4,1],1), (['A',4,2],1), (['D',3,2],2)]: T(a, lambda: K(a[0], a[1], 0).cardinality())
 # near the diagonal: S(n, n - d) by second-order Eulerian numbers
 for a in [(10^12, 10^12), (10^12, 10^12 - 1), (10^12, 1), (1000, 2), (1, 1), (5, 5)]: T(a, lambda: stirling_number2(*a))

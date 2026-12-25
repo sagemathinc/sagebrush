@@ -2289,34 +2289,13 @@ class FFVector:
             raise TypeError("mutable vectors are unhashable")
         return hash(tuple(self._e))
 
-    def _first_difference(self, o, sign):
-        """The entries of self and o that decide their order, or None if they
-        are equal. The first that differ, except over GF(2): there the last,
-        as in Sage, whose vectors over GF(2) are bits with the last on top.
-        Vectors over two rings are compared over the one where they meet."""
-        R, S = self._base, _vec_base(o)
-        P = R if R is S else None if S is None or len(self) != len(o) else _vector_pushout(R, S)
-        if P is None or P is _sa().SR or len(self) != len(o):
-            raise TypeError("unsupported operand parent(s) for %s: %r and %r" % (sign, _sa().parent(self), _sa().parent(o)))
-        a, b = _in_ring(P, self, R), _in_ring(P, o, S)
-        pairs = zip(a, b)
-        if P.order() == 2:
-            pairs = zip(reversed(a), reversed(b))
-        return next(((a, b) for a, b in pairs if a != b), None)
-
     def _order(self, o, op):
-        """self op o for "<", "<=", ">", ">="; the integer 0 is the zero
-        vector, as in Sage."""
-        if (isinstance(o, int) or type(o) is float) and o == 0:
-            zero = self._base(0)
-            o = type(self)(self._base, [zero] * len(self._e))
+        """self op o for "<", "<=", ">", ">=", when either is over a number
+        field; NotImplemented otherwise."""
         S = _vec_base(o)
-        if S is not None and (_nf_ring(self._base) or _nf_ring(S)):
-            return NotImplemented if len(o) != len(self._e) else _nf()._vector_order(self, o, op)
-        d = self._first_difference(o, op)
-        if d is None:
-            return len(op) == 2
-        return bool(d[0] < d[1]) if op[0] == "<" else bool(d[1] < d[0])
+        if S is None or not (_nf_ring(self._base) or _nf_ring(S)) or len(o) != len(self._e):
+            return NotImplemented
+        return _nf()._vector_order(self, o, op)
 
     def __lt__(self, o):
         return self._order(o, "<")

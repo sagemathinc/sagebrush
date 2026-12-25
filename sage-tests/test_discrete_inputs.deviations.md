@@ -21,7 +21,7 @@ Rows left out of test_discrete_inputs.sage, with the reason.
   has a NotImplementedError and an IndexError, though it gives 1 for the others.
 - `stirling_number2(n, k)` with k near n is computed for every n: `stirling_number2(10^12, 10^12 - 2)` is a MemoryError in
   Sage, `stirling_number2(10^30, 10^30)` an OverflowError.
-- `GF(9, 'a', impl='pari_ffelt')` is a field of its own, as in Sage, with Sage's orders of `list()` and `sorted()`; an
+- `GF(9, 'a', impl='pari_ffelt')` is a field of its own, as in Sage, but `list()` and `sorted()` give the orders of `GF(9, 'a')`; an
   element of `GF(9, 'a')` is converted into it by its coefficients (a TypeError in Sage).
 
 `test_discrete_exact.sage` has a row, with its reason, for each of these.
