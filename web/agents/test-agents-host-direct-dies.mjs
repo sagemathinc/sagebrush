@@ -2,7 +2,8 @@
 // The ways to a host dying under the person's hands (page/host-way.ts, host-live.ts, hostlink/direct.ts), in headless
 // Chromium against the assembled host and a relay that is 100 ms away each way:
 //   - a message sent as the direct connection is killed, or goes silent, or the relay's is cut, time and again: the host
-//     gets each of them once and in order; and many in a row: none is lost, none doubled
+//     gets each of them once and in order, one that never left once it's sent again, for it's back in the box and that's
+//     said; and many in a row: none is lost, none doubled
 //   - the relay gone while the page is direct: nothing is noticed; then the direct one too: said, and all of it is there
 //     once the relay is back
 //   - the laptop asleep for longer than a connection lasts, with a chat going on all the while
@@ -51,17 +52,24 @@ await hostPage("host-direct-dies page", { ms: 100 }, async (K) => {
     if (how === "silent") process.kill(pid, "SIGKILL");
     return true;
   };
-  const sent = [], deaths = [], log = `document.querySelector("#log").innerText`, notes = () => said(H, id).filter((x) => x.startsWith("note"));
+  await ev(`(() => { window.told = []; const t = document.querySelector("#toast"); new MutationObserver(() => window.told.push(t.textContent)).observe(t, { childList: true }); return true; })()`);
+  const sent = [], deaths = [], back = [], log = `document.querySelector("#log").innerText`, notes = () => said(H, id).filter((x) => x.startsWith("note"));
   for (const [i, how] of ["killed", "silent", "relay cut", "killed", "both", "relay cut", "silent"].entries()) {
     const note = `note ${i + 1}.`, before = i % 2 === 0;
+    await ev(`(window.told = [], true)`);
     if (!(await die(how, async () => { if (!before) return () => K.say(note); await K.say(note); }))) break;
     deaths.push(how); sent.push(note);
-    if (!(await K.seen(`${log}.includes("stub reply to: ${note}")`, 30000))) break;
+    // (cut before it left this browser, it's back in the box, and the person is told: they send it again)
+    const answered = `${log}.includes("stub reply to: ${note}")`, boxed = `document.querySelector("#editor").innerText.trim() === "${note}"`, told = `window.told.some((x) => /^(Not sent|Not connected): |^Your message never reached /.test(x))`;
+    await K.seen(`${answered} || (${boxed} && ${told})`, 30000);
+    if (!(await ev(answered)) && (await ev(`${boxed} && ${told}`))) { back.push({ note, how, atHost: notes().includes(note), told: await ev(`window.told`) }); await K.say(""); }
+    if (!(await K.seen(answered, 30000))) break;
   }
   await sleep(1000);
   const shown = async () => [...(await ev(`[...document.querySelectorAll("#log .user")].map((x) => x.innerText).join(" ")`)).matchAll(/note \d+\./g)].map((m) => m[0]);
   ok("HDD-deaths", deaths.length === 7, "the ways died seven times, each with a message", [deaths, await ev(`${log}.slice(-300)`)]);
-  ok("HDD-notes", notes().join() === sent.join() && (await shown()).join() === sent.join(), "each message arrived once, in order, and is in the chat once", [notes(), await shown()]);
+  ok("HDD-notes", notes().join() === sent.join() && (await shown()).join() === sent.join(), "each message arrived once, in order, and is in the chat once", { host: notes(), chat: await shown(), back, box: await ev(`document.querySelector("#editor").innerText`), told: await ev(`window.told`) });
+  ok("HDD-notes-back", back.every((x) => !x.atHost), "one that came back to the box wasn't at the host", back);
 
   // ---- messages one after another, faster than anybody writes: what was guidance for a turn that ended as the way died is
   //      in the box again (host-agents.ts), and may go with a later one; every one is somewhere, once
