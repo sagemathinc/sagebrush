@@ -114,7 +114,7 @@ Object.assign(R, {
       Ls.sort(cmp);
       const show = (L) => {
         // (an equation's \tag: typeset, as \ref does)
-        if (L.tex !== undefined) { const h = "(" + this.tagRef(L, plain) + ")"; return plain ? h : L.id ? '<a class="ref" href="#' + L.id + '">' + h + "</a>" : h; }
+        if (L.tex !== undefined) { const r = this.tagRef(L, plain), h = kind === "equation" ? "(" + r + ")" : r; return plain ? h : L.id ? '<a class="ref" href="#' + L.id + '">' + h + "</a>" : h; }
         const t = kind === "equation" ? "(" + L.text + ")" : L.text; return plain ? t : L.id ? '<a class="ref" href="#' + L.id + '">' + esc(t) + "</a>" : esc(t);
       };
       const items = [];

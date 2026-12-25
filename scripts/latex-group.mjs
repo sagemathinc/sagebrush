@@ -25,6 +25,8 @@ export const LATEX_LAZY = {
   FRONTMATTER: "dist/sagebrush-latex-frontmatter.js",
   GEOMETRY: "dist/sagebrush-latex-geometry.js",
   JOURNALS: "dist/sagebrush-latex-journals.js",
+  LISTS: "dist/sagebrush-latex-lists.js",
+  INTERNALS: "dist/sagebrush-latex-internals.js",
   DOCNAMES: "dist/sagebrush-latex-docnames.js",
   NATBIB: "dist/sagebrush-latex-natbib.js",
   REFNAMES: "dist/sagebrush-latex-refnames.js",
@@ -224,11 +226,13 @@ export const LATEX_LAZY_CAPS = {
   //  Dec 19, theorem and proof blocks with overlays (13,335 / 5,548 measured, + 64 each)
   // Dec 20, theorem templates, overlay normalization and labels; one step per relative specification (14,508 / 6,038
   //  measured, + 64 each)
+  // Dec 22, enumerate's numbers and labels by level, theme and template (#17912; 16,915 / 6,982 measured, + 64 each)
   //  Dec 23, \subtitle's notes, no \thanks mark in the furniture, and each frame's title page and footer with the date of
   //  its own place (14,713 / 6,135 measured, + 64 each)
   //  Dec 23: a box says how wide it is, for the lengths inside (14,785 / 6,162 measured + 64)
   //  Dec 24, a row of columns' overlay and width, with the document's own lengths (17,523 / 7,482 measured, + 64 each)
-  BEAMER: { label: "the LaTeX beamer chunk", raw: 17587, gzip: 7546 },
+  //  Dec 25, templates with the counters of the document (20,202 / 8,524 measured + 64)
+  BEAMER: { label: "the LaTeX beamer chunk", raw: 20266, gzip: 8588 },
   // (The exam class, fetched on first use. Measured 5,823 raw, 2,718 gzip, plus 64 bytes each.)
   EXAM: { label: "the LaTeX exam chunk", raw: 5887, gzip: 2782 },
   // (TikZ's drawing: engine/figures.mjs with tikz.mjs and tikz-plot.mjs, the worker's, fetched when a document has a
@@ -322,7 +326,16 @@ export const LATEX_LAZY_CAPS = {
   //  17,269 / 7,312: Dec 23, a title's names as they are where \maketitle prints it, \autoref's own next choice of a name,
   //  run only for its label's kind (17,205 / 7,248 measured + 64)
   //  Dec 23, as the final build measures it (17,159 / 7,251 measured + 64)
-  DOCNAMES: { label: "the LaTeX document names chunk", raw: 17223, gzip: 7315 },
+  //  Dec 23, with the counters (17,257 / 7,295 measured + 64)
+  DOCNAMES: { label: "the LaTeX document names chunk", raw: 17321, gzip: 7359 },
+  // (the lists' options, engine/lists.mjs, the worker's: enumitem's and the enumerate package's labels, resume and
+  //  series, \setlist and \newlist, and calc's expressions; fetched when a document loads one of them: 5,655 / 2,581
+  //  measured + 64 each)
+  //  Dec 25, with the classes that number their own way (12,430 / 5,340 measured + 64)
+  LISTS: { label: "the LaTeX lists chunk", raw: 12494, gzip: 5404 },
+  // (LaTeX's own programming commands, engine/internals.mjs, the worker's: \@startsection, \@for, a package's options, short
+  //  verbatim characters; moved out of the main group Dec 25 2026: 7,843 / 3,004 measured + 64)
+  INTERNALS: { label: "the LaTeX programming commands chunk", raw: 7907, gzip: 3068 },
   // (natbib's citations: engine/natbib.mjs, the worker's, fetched when a document loads natbib (#22269, its numeric ones
   //  moved out of the main group). Dec 24 2026: 12,616 B / 5,478 B (Node v26's zlib,
   //  level 9) measured + 64)

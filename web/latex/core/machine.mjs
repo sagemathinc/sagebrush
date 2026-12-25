@@ -91,7 +91,7 @@ function computeVh(m) {
 
 const COUNTER_CLASS = /^(c@|the|p@|cl@)/;
 const MKEY_CLASS = new Map();
-const FORMAT_PRIMS = new Set(["arabic", "roman", "Roman", "alph", "Alph", "fnsymbol"]);
+const FORMAT_PRIMS = new Set(["arabic", "roman", "Roman", "alph", "Alph", "fnsymbol", "value"]);
 // (\fnsymbol's nine marks, as pdfLaTeX prints them; past 9 or below 1, nothing, as \alph past 26)
 const FNSYMBOL = ["\u2217", "\u2020", "\u2021", "\u00a7", "\u00b6", "\u2016", "\u2217\u2217", "\u2020\u2020", "\u2021\u2021"];
 
@@ -339,6 +339,13 @@ export class Machine {
     if (t === null) return [];
     if (!isCs(t) && catOf(t) === CAT.BGROUP) return this.readGroupRaw();
     return [t];
+  }
+  readArgShortRaw() { return this.readArgRaw(); }   // (one that isn't \long: the engine's stops at a blank line)
+  // (a counter's name, expanded as \csname reads it: \setcounter{\target}{5})
+  readCounterName(raw = this.readArgShortRaw()) {
+    if (!raw.some(isCs)) return this.toks2str(raw).trim();
+    this.pushList([mkChar(CAT.BGROUP, 123), ...raw, mkChar(CAT.EGROUP, 125)]);
+    return this.toks2str(this.readGroupExpanded()).trim();
   }
   readArgString() { return this.toks2str(this.readArgRaw()).trim(); }
   readOptRaw() {               // [ ... ] if present, else null
@@ -640,9 +647,11 @@ export class Machine {
     const n = this.counterReg(name);
     if (n < 0) { this.d("E-NO-COUNTER"); return; }
     this.regSet(n, this.regGet(n) + 1, true);
-    // (and the counters it resets, each resetting its own: a chapter's step the sections' and so the subsections')
-    const all = new Set([name]);
-    for (const c of all) for (const sub of this.getS("cl:" + c)?.data ?? []) { const r = this.counterReg(sub); if (r >= 0 && !all.has(sub)) this.regSet(r, 0, true); all.add(sub); }
+    this.resetSubs(name, new Set([name]));
+  }
+  // (the counters reset within it, and those within them: LaTeX steps each from -1, which resets its own in turn)
+  resetSubs(name, seen) {
+    for (const sub of this.getS("cl:" + name)?.data ?? []) if (!seen.has(sub)) { seen.add(sub); const r = this.counterReg(sub); if (r >= 0) this.regSet(r, 0, true); this.resetSubs(sub, seen); }
   }
 
   // ---------------- the stomach (main loop)
@@ -766,7 +775,7 @@ export class Machine {
   // (\arabic and the other formats are counter-class keys, read from C (isCounterKey): installed there, or getS never
   //  finds them and they reach the renderer as unknown commands. \value stays where it was: without \the, the register
   //  it gives would be read as an assignment from the text after it, a silently changed counter)
-  xprim(name, fn, cond = false) { const k = "m:" + name, v = meaning("xprim", { name, fn, cond }); if (FORMAT_PRIMS.has(name)) this.C = this.C.set(k, v); else this.A = this.A.set(k, v); }
+  xprim(name, fn, cond = false) { const k = "m:" + name, v = meaning("xprim", { name, fn, cond }); if ((FORMAT_PRIMS.has(name) && name !== "value") || /^the./.test(name)) this.C = this.C.set(k, v); else this.A = this.A.set(k, v); }
   installPrimitives() {
     const P = this;
     // --- expandable
@@ -999,14 +1008,14 @@ export class Machine {
         this.localPkgs = (this.localPkgs || 0) + 1;
       }
     });
-    P.prim("newcounter", function () { const name = this.readArgString(); const w = this.readOptRaw(); this.newCounter(name, w ? this.toks2str(w).trim() : null); });
-    P.prim("stepcounter", function () { this.stepCounter(this.readArgString()); });
-    P.prim("refstepcounter", function () { this.stepCounterRef(this.readArgString()); });
+    P.prim("newcounter", function () { const name = this.readCounterName(); const w = this.readOptRaw(); this.newCounter(name, w ? this.toks2str(w).trim() : null); });
+    P.prim("stepcounter", function () { this.stepCounter(this.readCounterName()); });
+    P.prim("refstepcounter", function () { this.stepCounterRef(this.readCounterName()); });
     // (the value ends at the argument's end, as LaTeX's \relax ends it: a number formatted right after, \arabic{q}'s
     //  digits, is never read into it)
-    P.prim("setcounter", function () { const name = this.readArgString(); const g = this.readArgRaw(); this.pushList(g.concat([this.csTok("relax")])); const v = this.scanInt(); const n = this.counterReg(name); if (n >= 0) this.regSet(n, v, true); else this.d("E-NO-COUNTER"); });
-    P.prim("addtocounter", function () { const name = this.readArgString(); const g = this.readArgRaw(); this.pushList(g.concat([this.csTok("relax")])); const v = this.scanInt(); const n = this.counterReg(name); if (n >= 0) this.regSet(n, this.regGet(n) + v, true); else this.d("E-NO-COUNTER"); });
-    P.xprim("value", function () { const name = this.readArgString(); const n = this.counterReg(name); this.back(n >= 0 ? this.csTok("c@" + name) : this.csTok("relax")); });
+    P.prim("setcounter", function () { const name = this.readCounterName(); const g = this.readArgRaw(); this.pushList(g.concat([this.csTok("relax")])); const v = this.scanInt(); const n = this.counterReg(name); if (n >= 0) this.regSet(n, v, true); else this.d("E-NO-COUNTER"); });
+    P.prim("addtocounter", function () { const name = this.readCounterName(); const g = this.readArgRaw(); this.pushList(g.concat([this.csTok("relax")])); const v = this.scanInt(); const n = this.counterReg(name); if (n >= 0) this.regSet(n, this.regGet(n) + v, true); else this.d("E-NO-COUNTER"); });
+    P.xprim("value", function () { const name = this.readCounterName(); const n = this.counterReg(name); this.back(n >= 0 ? this.csTok("c@" + name) : this.csTok("relax")); });
     // (each format: its text, or null where LaTeX stops with "Counter too large" (\alph past 26, \fnsymbol past 9, a
     //  negative one), or past the Roman numerals' bound: then the command is left as it was, said, never a made-up value)
     const az = (base) => (n) => n === 0 ? "" : n >= 1 && n <= 26 ? String.fromCharCode(base + n) : null;
@@ -1016,10 +1025,14 @@ export class Machine {
         const s = this.skipSpacesRaw();
         if (s === mkChar(CAT.OTHER, 42) && this.counterReg("*") < 0) { this.back(s); this.pushList([t], "back", { noexpand: true }); return; }
         if (s !== null) this.back(s);
-        const arg = this.readArgRaw(), name = this.toks2str(arg).trim(), r = this.counterReg(name);
+        const arg = this.readArgRaw(), name = this.readCounterName(arg), r = this.counterReg(name);
         // (left as it was, and so said: a counter the renderer numbers itself (an item's, a figure's, the page's), whose
         //  value here is stale; a name that isn't a counter (or names one through a macro); a value LaTeX refuses)
         const text = r >= 0 && !this.rendererCounts?.(name) ? f(this.regGet(r)) : null;
+        // (where a number is read, \ifodd\arabic{page}: no number, said by the engine)
+        if (text === null && this.inNum && this.noNumber) { this.noNumber(); return; }
+        // (in an \edef: its number at this point, kept by the engine)
+        if (text === null && this.snapshot?.(t, name)) return;
         if (text === null) { this.pushList([mkChar(CAT.BGROUP, 123), ...arg, mkChar(CAT.EGROUP, 125)]); this.pushList([t], "back", { noexpand: true }); return; }
         this.pushList(this.str2toks(text));
       });
