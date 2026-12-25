@@ -212,7 +212,7 @@ const del = (...x: string[]) => run("admin", "--data", site, "delete", ...x);
 {
   const r = del(A);
   console.log(r.stdout.trim());
-  ok(r.status === 0 && /1 data file \(70000 bytes\); with notebooks and boards \d+ bytes in all/.test(r.stdout) && Number(r.stdout.match(/boards (\d+) bytes/)?.[1]) > 70_000 && /1 share, 2 stored files/.test(r.stdout) && /1 connected computer, 1 relay token, 1 session/.test(r.stdout) && /Nothing was deleted/.test(r.stdout), `it says what the account holds: ${r.stdout}${r.stderr}`);
+  ok(r.status === 0 && /1 data file \(70000 bytes\); with notebooks and boards \d+ bytes in all/.test(r.stdout) && Number(r.stdout.match(/boards (\d+) bytes/)?.[1]) > 70_000 && /1 share, 2 stored files/.test(r.stdout) && /saved by its hosts, encrypted: 0 folders \(0 bytes\)/.test(r.stdout) && /1 connected computer, 1 relay token, 1 session/.test(r.stdout) && /Nothing was deleted/.test(r.stdout), `it says what the account holds: ${r.stdout}${r.stderr}`);
   const w = del(A, "--confirm", B), v = del(A, "--confirm");
   ok(w.status !== 0 && /nothing was deleted/.test(w.stderr), `another email in --confirm: refused (${w.stderr.trim()})`);
   ok(/Nothing was deleted/.test(v.stdout), "--confirm with no email: only the preview");

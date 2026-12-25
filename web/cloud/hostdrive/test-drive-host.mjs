@@ -7,7 +7,7 @@ import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Drive } from "../../../host/src/drive/drive.ts";
+import { Drive, siteOrigin } from "../../../host/src/drive/drive.ts";
 import { Pace, VolumeStore } from "../../../host/src/drive/s3.ts";
 import { startHost } from "../../../host/src/main.ts";
 import { ERR } from "../../../host/src/protocol.ts";
@@ -56,6 +56,7 @@ const { store, put, copyOf, same } = await workshop(root);
     const taken = async (site, endpoint) => { answer(endpoint); try { return "creds" in (await d.credsFrom(site, grant)); } finally { globalThis.fetch = real; } };
     const got = []; for (const e of ["http://localhost:9000", "https://localhost./x", "https://127.0.0.2", "http://[::1]:9000", "https://[::ffff:127.0.0.1]"]) got.push(await taken("https://site.example", e));
     ok(got.every((x) => x === false) && await taken("https://site.example", "https://store.example") && await taken("http://localhost:8080", "http://127.0.0.1:9000"), "a site elsewhere can't name this computer as its store; one on this computer can", got);
+    ok(siteOrigin("http://127.a.example") === null && siteOrigin("http://127.0.0.1:8080") !== null && !(await taken("https://127.a.example", "http://127.0.0.1:9000")), "…and a name that only starts like this computer's address isn't it");
     d.close();
   }
   const dead = await call("drive.on", { ...on, site: "http://127.0.0.1:1" }), ungiven = await call("drive.on", { ...on, grant: "hd_" + "z".repeat(43) });
