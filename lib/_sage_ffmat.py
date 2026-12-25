@@ -896,6 +896,27 @@ def _complexified(R):
     return R if k[0] else sa.ComplexField(k[2])
 
 
+def _entries_equal(rows, others):
+    """Whether two vectors agree entry by entry in the entries' own comparison, a fraction with denominator 1 as
+    its numerator.  A Laurent series takes the other side's entry, whichever side it is on."""
+    flat = lambda x: x.numerator() if type(x).__name__ == "FractionFieldElement" and x.denominator() == 1 else x
+    return all(bool(flat(v) == flat(u) if getattr(v.parent(), "_laurent", False) else flat(u) == flat(v))
+               for u, v in zip(_entries(rows), _entries(others)))
+
+
+def _without_common_vectors(B, S):
+    """Whether Sage has no vectors over a ring that takes Laurent series over B and elements of S, for the real
+    algebraic numbers beside a ring that needs an extension of the series' coefficients."""
+    sa = _sa()
+    AA = sa.AA
+    if (B is AA) == (S is AA) or type(S).__name__ == "SeriesRing_":
+        return False
+    if S is AA:
+        return B is not sa.QQbar and B.is_exact()
+    C = S.base_ring() if type(S).__name__.startswith("PolynomialRing") else S
+    return C is sa.QQbar or not C.is_exact()
+
+
 def _never_meet(R, S):
     """Whether no ring takes both R and S: 1 would have two characteristics without a common factor there, or a
     prime of the one is invertible in the other.
@@ -1805,12 +1826,22 @@ def _coerced_eq(x, y):
         return all(_sage_matrix._mp()._equal_beside_symbolic(u, v) for u, v in zip(_entries(rows), _entries(b[2])))
     if _symbolic_several(R) and "_TowerRing" in (type(_numerators(R)).__name__, type(_numerators(b[1])).__name__):
         return _sage_matrix._mp()._equal_over_symbolic(R, b[1], zip(_entries(rows), _entries(b[2])))
+    if kind == "vector" and "PolynomialRing_padic_" in (N := {type(_numerators(S)).__name__ for S in (R, b[1])}) and "MPolynomialRing_" not in N:
+        # (p-adic polynomials, which _compare_over doesn't model)
+        return _entries_equal(rows, b[2])
     try:
         P, field = _compare_over(R, b[1])
     except NotImplementedError:
         # (a residue or a Laurent series may equal a polynomial of another degree)
         if not {type(R).__name__, type(b[1]).__name__} & {"QuotientRing_", "SeriesRing_"} and _degrees_differ(R, b[1], _entries(rows), _entries(b[2])):
             return False
+        if kind == "vector" and (getattr(R, "_laurent", False) or getattr(b[1], "_laurent", False)):
+            L, S = (R, b[1]) if getattr(R, "_laurent", False) else (b[1], R)
+            tower = type(S).__name__ == "_TowerRing"
+            if S is _sa().SR or tower and S.variable_name() == L.variable_name() or _without_common_vectors(L.base_ring(), S):
+                return False  # (no ring takes both)
+            if not tower and not (type(S).__name__ == "QuotientRing_" and type(L.base_ring()).__name__ in ("IntegerModRing_", "FiniteField_ext")):
+                return _entries_equal(rows, b[2])
         raise
     if P is None:
         return False

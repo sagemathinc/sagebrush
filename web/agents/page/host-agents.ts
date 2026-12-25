@@ -19,7 +19,7 @@ import { claim, fates, readSent, shareFate, writeSent, type KeptSent } from "../
 import { forgetKept, HOST_CHAT_CHOICE, HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_DRAFT, HOST_SENT, HOSTS_FORGOTTEN, ownerSettled, isHostChat, isNewHostChat, linkEpoch, newHostChat } from "../../workspace/hostlink/sign-out";
 import { esc, toast } from "./dom";
 import { locations } from "../../workspace/locations";
-import { hooks } from "./hooks";
+import { hooks, saysWaits } from "./hooks";
 import { fileMode, leaveFiles, toHomeUnsaved } from "./home";
 import { signIns } from "./host-accounts";
 import { callerOf, linkOf, onOurs, openLink, ourHosts, type HostLink } from "./host-live";
@@ -737,7 +737,7 @@ function panel(id: string) {
     acts.replaceChildren(
       el("button", { type: "button", className: "primary", textContent: `New chat on ${r.name}`, onclick: () => { d.close(); void create(id); } }),
       ...(l.link.client ? [] : [el("button", { type: "button", textContent: "Reconnect now", onclick: () => { void openLink(r, l.link).then(ask); draw(); } })]),
-      ...hooks.hostPanel.map((b) => el("button", { type: "button", textContent: b.label, onclick: () => { d.close(); b.run(id); } })),
+      ...hooks.hostPanel.map((b) => el("button", { type: "button", name: b.label, value: id, textContent: saysWaits(b, id), onclick: () => { d.close(); b.run(id); } })),
       el("button", { type: "button", textContent: "Forget this host", onclick: () => void forget(l, d) }),
       el("button", { type: "button", textContent: "Close", onclick: () => d.close() }),
     );
@@ -958,13 +958,25 @@ export function newChatMenu(anchor: HTMLElement, here: () => void): boolean {
   return true;
 }
 
+/** The clones the person has made here, counted, and the last one shown for that. */
+let clones = 0, cloneShown = { n: 0, id: "" };
 // (with no host paired there is nothing here: no section, no menu)
 if (typeof window !== "undefined" && uiNext()) {
   setHostAgents(hostAgents);
   mountClones({
     of(id) { const l = drafts.has(id) ? undefined : hostOf(id), s = summaryOf(id); return l && s ? { record: l.record, link: l.link, title: titleOf(s) } : null; },
     model: (host, agent, slug) => { const l = live.get(host); return (l && modelsOf(l, agent).find((m) => m.slug === slug)?.name) ?? ""; },
-    made(host, id) { const l = live.get(host); if (l) void l.chats.refresh().then(() => (session.chat(id) ? show(id) : undefined)); },
+    // (shown once its host has listed it, unless the person has gone elsewhere meanwhile: the last of several made shortly
+    //  after each other, so one shown since for an earlier of them is no such move)
+    made(host, id) {
+      const l = live.get(host), n = ++clones, from = state.current, home = fileMode, was = cloneShown;
+      if (l) void l.chats.refresh().then(() => {
+        const put = cloneShown, stayed = (state.current === from && fileMode === home) || (put !== was && state.current === put.id && !fileMode);
+        if (!session.chat(id) || put.n > n || !stayed) return;
+        cloneShown = { n, id };
+        return show(id);
+      });
+    },
     dialog, redraw,
   });
   mountQuestions({
