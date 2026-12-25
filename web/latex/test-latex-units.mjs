@@ -1714,6 +1714,16 @@ check("selftest-latex-desktop-rows", deskRows.length === 4 && deskRows.every((r,
     ["unclosed", "\\number\\numexpr((1+2 x", "3x", "a ) is missing"],
     ["in-math", "$x_{\\number\\numexpr1/0\\relax}$", null, over],
   ]) { const r = out(b); check("numexpr-" + id, (want === null || txt(r).replace(/\s+/g, " ") === want) && said(r) === err, [txt(r).slice(0, 200), r.problems.slice(0, 5)]); }
+  // (before a unit or a register in a length, and after \\the: each width and text pdflatex's)
+  {
+    const wide = [["\\hspace{\\numexpr2+3\\relax pt}", "5.00pt"], ["\\hspace{-\\numexpr-2-3\\relax pt}", "5.00pt"], ["\\hspace{\\numexpr-2-3\\relax pt}", "-5.00pt"], ["\\hspace{\\numexpr2*\\value{q}\\relax pt}", "14.00pt"], ["\\hspace{\\the\\numexpr\\value{q}*2\\relax pt}", "14.00pt"], ["\\hskip\\numexpr2+3\\relax pt ", "5.00pt"], ["\\kern\\numexpr2 + 3 pt ", "5.00pt"],
+      ["\\rule{\\numexpr20+30\\relax pt}{5pt}", "50.00pt"], ["\\hspace{\\dimexpr2pt*\\numexpr2+1\\relax\\relax}", "6.00pt"], ["\\hspace{\\dimexpr\\textwidth/\\numexpr2+3\\relax\\relax}", "20.00%"], ["\\hspace{\\numexpr3\\relax\\lx}", "9.00pt"], ["\\lx=\\numexpr4*2\\relax pt \\hspace{\\lx}", "8.00pt"], ["\\multiply\\lx by \\numexpr2+3\\relax \\hspace{\\lx}", "15.00pt"]];
+    const r = wide.map(([b]) => new Engine().update("\\documentclass{article}\\newcounter{q}\\setcounter{q}{7}\\newlength{\\lx}\\setlength{\\lx}{3pt}\\begin{document}\nA{" + b + "}B\n\\end{document}", { cold: true }));
+    const off = wide.map(([b, w], k) => [b, w, /width:([^;"]*)/.exec(r[k].chunks.join(""))?.[1], r[k].problems.length, txt(r[k])]).filter(([, w, g, n, t]) => g !== w || n || t !== "AB"); check("numexpr-in-a-length", off.length === 0, off);
+    const the = [["\\the\\numexpr2+3\\relax B", "5B"], ["\\the\\numexpr\\value{x}*2 \\relax C", "0C"], ["\\edef\\z{\\the\\numexpr3*4\\relax}\\z{} D", "12 D"], ["\\the\\numexpr 7/2\\relax pt", "4pt"], ["\\the\\numexpr-2-3 I", "-5I"], ["\\the\\numexpr1/0\\relax x", "0x", over]].map(([b, w, e]) => { const o = out(b); return [b, w, txt(o), said(o), e]; }).filter(([, w, g, s, e]) => g !== w || (s || undefined) !== e);
+    const pi = out("A\\hspace{\\numexpr2+3\\relax\\parindent}B"); check("numexpr-of-a-length-not-known-is-said", pi.problems.some((x) => x.name === "parindent"), pi.problems);
+    check("numexpr-after-the", the.length === 0, the);
+  }
   const bare = out("a \\numexpr b"); check("numexpr-where-no-number-is-read", bare.problems.some((x) => x.kind === "command" && x.name === "numexpr"), bare.problems);
   const pe = new Engine().update("\\documentclass{article}\\begingroup\\begin{center}\\end{quote}\\endgroup\\begin{document}x\\end{document}", { cold: true }).problems.filter((x) => x.kind === "envend"); check("envend-not-said-in-preamble", pe.length === 0, pe);
   const pre = new Engine().update("\\documentclass{article}\\newcounter{x}\\setcounter{x}{\\numexpr1/0\\relax}\\begin{document}\\arabic{x}\\end{document}", { cold: true });

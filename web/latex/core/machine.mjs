@@ -802,6 +802,7 @@ export class Machine {
       else if (m && m.type === "prim" && m.name === "count") { const n = this.scanInt(); if (this.rendererReg?.(n) || n === 0) { this.pushList(this.str2toks(String(n)), "back", { noexpand: true }); leave(); return; } toks = this.str2toks(String(this.regGet(n))); }
       else if (m && m.type === "prim" && m.name === "catcode") toks = this.str2toks(String(this.cat(this.scanInt())));
       else if (m && m.type === "prim" && m.name === "toks") toks = (this.getS("t:" + this.scanInt()) || { data: [] }).data;
+      else if (m && m.type === "prim" && m.name === "numexpr") toks = this.str2toks(String(this.numExpr()));
       else { this.d("E-THE-UNSUPPORTED"); leave(); return; }
       this.pushList(toks, "back", this.edefDepth ? { noexpand: true } : undefined);
     });
@@ -844,7 +845,9 @@ export class Machine {
     P.xprim("fi", function () { if (!this.conds.length) { this.d("E-EXTRA-FI"); return; } this.conds.pop(); this.condPopped?.(); });
     // --- unexpandable
     P.prim("relax", function () {});
-    P.prim("numexpr", function (t) { this.emit(t); });   // (where no number is read: left as written, and so said)
+    // (where no number is read, before a length's unit or a register, as in \hspace{\numexpr2*\value{q}\relax pt}, or in text:
+    //  its value kept with it, for a length (lengths.mjs scan) and to say it)
+    P.prim("numexpr", function (t) { const n = this.str2toks(String(this.numExpr())); this.emit(t); for (const x of n) this.emit(x); this.emit(this.csTok("relax")); });
     P.prim("par", function (t) { this.emit(t); });
     P.prim("global", function () { this.prefix |= 1; });
     P.prim("long", function () { this.prefix |= 2; });
