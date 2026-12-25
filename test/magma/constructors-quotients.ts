@@ -549,3 +549,55 @@ test("collections of quotients' and subgroups' elements meet in one structure (M
     "A := AbelianGroup([4,6]); H := sub<A | 2*A.1>; print {H.1} join {A.1} eq {A.1,2*A.1}, {H.1} meet {2*A.1}, [H.1] cat [A.1], [H.1] eq [2*A.1];"])
     .replace(/\s+/g, " "), "2 { 1 } { a } { a } true false false true true false true [ 2, a ] true { 2*A.1 } [ 2*A.1, A.1 ] true ");
 });
+
+test("the symmetric group on a quotient's points is refused by every intrinsic that takes a group (Magma 2.18-5)", () => {
+  const set = "G := Sym(4); Q,f := quo<G | (1,2)(3,4),(1,3)(2,4)>; H := sub<Q|Q.1>; K := sub<Q|Q.2>; S := Parent(H.1*K.1); U := Universe([Q.1,H.1]); T := Sym(3);";
+  const refused = /the points on which Magma lets a quotient of a permutation group act/g;
+  // (Magma's answers: true, 6, 1 and so on, for a group of three points; the internal ones are six)
+  const one = ["Order", "#", "Degree", "IsAbelian", "IsSolvable", "IsTransitive", "Orbits", "Ngens", "Generators", "DerivedSubgroup", "IsEven", "Random", "Sprint", "Set",
+    "Factorization", "IsPrime"];
+  const calls = one.map(n => n === "#" ? "print #S;" : `print ${n}(S);`).concat(
+    ["S,T", "T,S", "U,T", "S,S", "Codomain(m),T", "Domain(n),T", "Universe({k} join {h}),T", "Universe([k] cat [h]),T"].map(a => `print IsIsomorphic(${a});`),
+    ["Index(S,H)", "Orbit(S,1)", "Stabilizer(S,1)", "#{S,T}", "#{T,S}", "#{S}", "S eq T", "T eq S", "S subset T", "T subset S", "T.1 in S", "k in T", "[k] cat [T.1]", "{k} join {T.1}",
+      "S meet T", "S*T", "S^T", "S.1", "S![1,2,3]", "quo<S|h>"].map(c => `print ${c};`));
+  const out = session([set, "h := H.1; k := H.1*K.1; m := hom<Q -> S | x :-> x>; n := hom<S -> S | x :-> x>;", ...calls]).replace(/\s+/g, " ");
+  assert.equal(out.match(refused)?.length, calls.length, out);
+  assert.equal(out.replace(/In file.*?refused/g, "").match(/\b720\b|\bfalse\b|\btrue\b/), null, out);
+  // what tells only the kind of thing it is, its elements' own values, and the subgroups made in it
+  assert.equal(session([set, "print Type(S), ISA(Type(S), GrpPerm), H.1 in S, Parent(H.1*K.1) eq S, S!1 eq H.1^2, #sub<S | H.1, K.1>, #sub<S | H.1>, Order(H.1*K.1);"]),
+    "GrpPerm true true true true 6 2 3\n");
+});
+
+test("&+ and &* of quotients' and abelian groups' elements (Magma 2.18-5)", () => {
+  assert.equal(session(["P<x> := PolynomialRing(Rationals()); K<a> := quo<P | x^2-2>; A := AbelianGroup([4,6]); C<c> := AbelianGroup([12]); H := sub<C|2*c>;",
+    "print &+[a,1], &+[a,a], &+{a,2}, &+[K|1,2], &*[a,a], &*[K|2,3], &+[A.1,A.2], &*[A.1,A.2], &+[H.1,c], &+[A.1];"]).replace(/\s+/g, " "),
+    "a + 1 2*a a + 2 3 2 6 A.1 + A.2 A.1 + A.2 3*c A.1 ");
+});
+
+test("sets and sequences over two quotients or groups with no common structure are Magma's errors (Magma 2.18-5)", () => {
+  const set = "P<x> := PolynomialRing(Rationals()); K<a> := quo<P | x^2-2>; R<b> := quo<P | x^2-3>; A := AbelianGroup([4,6]); B := AbelianGroup([4,6]); C<c> := AbelianGroup([12]); Q,f := quo<C|4*c>;";
+  const pairs = [["a", "x"], ["a", "b"], ["A.1", "B.1"], ["Q.1", "c"], ["A.1", "1"], ["1", "A.1"], ["a", '"s"'], ["A.1", "a"]];
+  const seq = ["cat", "eq", "ne"], sets = ["join", "meet", "diff", "sdiff", "eq", "ne", "subset", "notsubset"], others = ["join", "meet", "eq"];
+  const lines: string[] = [], want: string[] = [];
+  for (const [u, v] of pairs) {
+    for (const o of seq) { lines.push(`[${u}] ${o} [${v}];`); want.push(`Runtime error in '${o}': Incompatible sequences`); }
+    for (const o of sets) {
+      lines.push(`{${u}} ${o} {${v}};`);
+      want.push(`Runtime error in '${o}': ${sets.indexOf(o) < 4 ? "No valid universe containing all elements" : "Arguments 1 and 2 have incompatible universal sets"}`);
+    }
+    for (const o of others) { lines.push(`{*${u}*} ${o} {*${v}*};`); want.push(`Runtime error in '${o}': Arguments 1 and 2 have incompatible universes`); }
+  }
+  for (const e of ["[A.1] cat [K|]", "[K|] cat [A.1]", "[a] cat [R|]"]) { lines.push(e + ";"); want.push("Runtime error in 'cat': Incompatible sequences"); }
+  const out = session([set, ...lines]).split("\n").filter(l => /^Runtime error/.test(l) || /^[a-z]/.test(l)).join(" ").replace(/\s+/g, " ").trim();
+  assert.equal(out, want.join(" "));
+  assert.equal(session([set, "H := sub<C|2*c>; J := sub<C|3*c>; s := [H|] cat [J.1]; print s[1] in Universe(s), Universe(s) eq C, {H|} join {J.1}, [a] cat [Integers()|], [1] cat [a], {a} cmpeq {x}, {a} cmpeq {b}, a in [x], a in {1,2};"])
+    .replace(/\s+/g, " "), "true true { 3*c } [ a ] [ 1, a ] false false true false ");
+});
+
+test("a quotient's element in a ring of polynomials or numbers (Magma 2.18-5)", () => {
+  const out = session(["P<x> := PolynomialRing(Rationals()); K<a> := quo<P | x^2-2>; R<b> := quo<P | x^2-3>; A := AbelianGroup([4]);",
+    "print P!a, P!(a+1), P!(K!3), P!b, Rationals()!(K!(1/2)), Integers()!(K!3), GF(5)!(K!3);", "Integers()!a;", "Integers()!(K!(1/2));", "P!A.1;"]).replace(/\s+/g, " ");
+  assert.ok(out.startsWith("x x + 1 3 x 1/2 3 3 "), out);
+  assert.equal(out.match(/Runtime error in '!'/g)?.length, 3, out);
+  assert.doesNotMatch(out, /TypeError/);
+});

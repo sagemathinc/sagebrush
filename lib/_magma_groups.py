@@ -201,8 +201,15 @@ class MPermGroup:
     _lazy_ext_type = "GrpPerm"
 
     def __init__(self, n, gens, order=None, kind="Permutation group", up=None):
-        self.n, self.gens, self._order, self.kind = n, [tuple(g) for g in gens], order, kind
+        self._n, self.gens, self._order, self.kind = n, [tuple(g) for g in gens], order, kind
         self.up = up  # (the group it was made in as a subgroup, sub< G | ... >'s G; None for one made alone)
+
+    @property
+    def n(self):
+        """The degree, for whatever shows it or compares it with another group's: refused for a quotient and what is made
+        in one (show_points).  What may work on the points without showing them reads _n."""
+        show_points(self)
+        return self._n
 
     def __repr__(self):
         show_points(self)
@@ -216,24 +223,24 @@ class MPermGroup:
         return "\n".join(lines)
 
     def __hash__(self):
-        return hash(("GrpPerm", self.n))
+        return hash("GrpPerm")  # (not by its degree, which a quotient's isn't known to be)
 
     def _order_value(self):
         if self._order is None:
-            self._order = int(_call(["order"], self.n, self.gens)["order"])
+            self._order = int(_call(["order"], self._n, self.gens)["order"])
         return self._order
 
     def _magma_card(self):
         return self._order_value()
 
     def _identity(self):
-        return _MPerm(self, tuple(range(1, self.n + 1)))
+        return _MPerm(self, tuple(range(1, self._n + 1)))
 
     def _magma_gen(self, i):
         return generator(self, self.gens, i)
 
     def _has(self, images):
-        return bool(_call(["contains"], self.n, self.gens, g=[x - 1 for x in images])["contains"])
+        return bool(_call(["contains"], self._n, self.gens, g=[x - 1 for x in images])["contains"])
 
     def _magma_contains(self, x):
         if isinstance(x, (_m._MCycle, _m._MCycles)):
@@ -250,10 +257,10 @@ class MPermGroup:
             same_points(self, x.G)
         elif type(x) is not int:
             show_points(self)
-        p = x if isinstance(x, _MPerm) else _MSymGroup(self.n)._magma_coerce(x)
+        p = x if isinstance(x, _MPerm) else self._identity() if x == 1 and type(x) is int else _MSymGroup(self._n)._magma_coerce(x)
         if p.G is self:
             return p
-        if p.G.n != self.n:
+        if p.G._n != self._n:
             raise _m._no_covering_group()
         if type(x) is int or above(self, p.G):
             return _MPerm(self, p.images)  # (G!1, and a subgroup's element: no membership test)
@@ -276,7 +283,11 @@ def show_points(x):
     """Before anything that shows the points of a group or permutation: refused where a quotient acts on them, which
     Magma chooses by no rule it documents (three for Sym(4) by its normal subgroup of order 4)."""
     if quotient_above(x.G if isinstance(x, _MPerm) else x) is not None:
-        raise _m._MMRefusal("the points on which Magma lets a quotient of a permutation group act, and so its elements as permutations, "
+        raise points_refusal()
+
+
+def points_refusal():
+    return _m._MMRefusal("the points on which Magma lets a quotient of a permutation group act, and so its elements as permutations, "
                          "are not supported yet: orders, products, membership and the map are")
 
 
@@ -319,17 +330,26 @@ def above(G, H):
 
 class _QuotientSym(_MSymGroup):
     """The symmetric group on the points of a quotient, in which elements of two of its subgroups meet.  Its degree, and
-    so its order, generators and everything else but its elements' own values, are the points' (show_points)."""
+    so its order, generators and everything else but its elements' own values, are the points' (show_points).  Its degree
+    refuses, and every intrinsic refuses it (_marked, lib/_magma.py _guarded) but those of _m._MARKED_TAKEN."""
+
+    _marked = True
 
     def __init__(self, G):
-        _MSymGroup.__init__(self, G.n)
+        self._n = G._n
         self.quotient = quotient_above(G)
+
+    @property
+    def n(self):
+        show_points(self)
 
     def _refuse(self, *args):
         show_points(self)
 
     __repr__ = __iter__ = _magma_card = _magma_gen = _refuse
-    __hash__ = _MSymGroup.__hash__
+
+    def __hash__(self):
+        return hash("GrpPerm")
 
     def __eq__(self, other):
         # (the two on one quotient's points are one group; whether a subgroup is all of it, its degree tells)
@@ -403,7 +423,7 @@ def collected(items, kind, comp, pos=None):
             x = _m._cyc_value(x)
             if isinstance(x, _MPerm) and U is not None:
                 same_points(U, x.G)  # (before their degrees are compared)
-            if not isinstance(x, _MPerm) or (U is not None and x.G.n != U.n):
+            if not isinstance(x, _MPerm) or (U is not None and x.G._n != U._n):
                 U = None
             elif U is None:
                 U = x.G if all(y is _m._UNDEF for y in out) else None
@@ -447,7 +467,7 @@ def pair_universe(a, b, message, op, pos):
     U, V = universe(a), universe(b)
     if U is not None and V is not None:
         same_points(U, V)
-    if U is not None and V is not None and U.n == V.n:
+    if U is not None and V is not None and U._n == V._n:
         return gather(U, V)
     if (U is None) != (V is None):
         s = a if U is None else b
@@ -466,7 +486,7 @@ def member(x, s, U, op, pos):
             x = None
     if x is not None:
         same_points(U, x.G)
-    if x is None or x.G.n != U.n:
+    if x is None or x.G._n != U._n:
         raise MagmaError(_NONE_IN_COMMON, "'%s'" % op, True, pos)
     return x in s if isinstance(s, MSet) else any(y is not _m._UNDEF and x.images == y.images for y in s)
 
@@ -490,7 +510,7 @@ def _has(G, images):
 
 class GroupKey:
     """A permutation group as a set or dictionary key: equal groups (the
-    same degree and elements, eq) are one key, as Magma's {Alt(4), Alt(4)}
+    same elements, eq) are one key, as Magma's {Alt(4), Alt(4)}
     has one element.  Being a key makes the group's order known, as in
     Magma."""
 
@@ -498,7 +518,7 @@ class GroupKey:
 
     def __init__(self, G):
         _known(G)
-        self.G, self._h = G, hash(("GrpPerm", G.n, order(G)))
+        self.G, self._h = G, hash(("GrpPerm", order(G)))  # (a quotient has an order, not a degree: eq refuses it)
 
     def __hash__(self):
         return self._h
@@ -510,7 +530,7 @@ class GroupKey:
 def subset(H, G):
     """H subset G for permutation groups; never for two degrees, as Magma's."""
     same_points(H, G)
-    if H.n != G.n:
+    if H._n != G._n:
         return False
     _known(G)
     return contains_all(G, H)
@@ -520,7 +540,7 @@ def equal(G, H):
     if G is H:
         return True
     same_points(G, H)
-    if G.n != H.n:
+    if G._n != H._n:
         return False
     _known(G)
     _known(H)
@@ -543,14 +563,15 @@ def _generators(G, gens, where, pos):
 
     for g in gens:
         if is_group(g):
-            ok = g.n == G.n and contains_all(G, g)
+            same_points(G, g)
+            ok = g._n == G._n and contains_all(G, g)
             if ok:
-                _admit_points((len(out) + len(_used(g)) + 1) * G.n)
+                _admit_points((len(out) + len(_used(g)) + 1) * G._n)
                 out.extend(_used(g))
         else:
             ok = one(g)
             if not ok and isinstance(g, (MSeq, MSet)):
-                _admit_points((len(out) + len(g) + 1) * G.n)
+                _admit_points((len(out) + len(g) + 1) * G._n)
                 ok = all(one(x) for x in (g.items if isinstance(g, MSet) else g))
         if not ok:
             raise MagmaError("Can not build a generator from the arguments given", where, True, pos)
@@ -579,9 +600,9 @@ def sub(G, gens, pos=None):
         raise MagmaError("sub< ... > of this structure is not supported yet", "sub< ... >", True, pos)
     if len(gens) == 1 and isinstance(gens[0], MSeq) and (not gens[0] or isinstance(gens[0][0], _MPerm)):
         gens = gens[0]
-    _admit_points((len(gens) + 1) * G.n)
+    _admit_points((len(gens) + 1) * G._n)
     ims = _generators(G, gens, "sub< ... >", pos)
-    H = MPermGroup(G.n, ims, up=G)
+    H = MPermGroup(G._n, ims, up=G)
     return _m._multi([H, _m._MNaturalMap(H, G, rule=lambda x: _MPerm(G, x.images))])
 
 
@@ -595,7 +616,7 @@ def _images(G, B, images, pos):
     gens = gens_of(G)
     if len(gens) != len(images):
         return _m._unsupported("hom", pos)
-    n = G.n + B.n
+    n = G._n + B._n
     _admit_points((len(gens) + 1) * n)
     todo = [G._identity().images]
     table = {todo[0]: B._identity().images}
@@ -613,7 +634,7 @@ def _images(G, B, images, pos):
 
 
 def hom(G, B, images, pos):
-    _admit_points((len(images) + 1) * (G.n + B.n))
+    _admit_points((len(images) + 1) * (G._n + B._n))
     images = [B._magma_coerce(x) for x in images]
     table = _images(G, B, [x.images for x in images], pos)
     return _Hom(G, B, images, lambda x: _MPerm(B, table[x.images]))
@@ -623,15 +644,16 @@ def quotient(G, gens, pos):
     """The regular action on right cosets. The kernel must be the given
     subgroup: refuse a non-normal subgroup instead of returning its core."""
     H = gens[0] if len(gens) == 1 and is_group(gens[0]) else sub(G, gens, pos)[0]
-    if H.n != G.n or not contains_all(G, H):
+    same_points(G, H)
+    if H._n != G._n or not contains_all(G, H):
         return _m._unsupported("quo", pos)
-    _admit_points(G.n)
+    _admit_points(G._n)
     gs, hs = gens_of(G), gens_of(H)
     # Bound the points in the coset table and in the quotient generators
     # before enumerating either. Each element occurs in exactly one coset.
     size = order(G)
     index = size // order(H)
-    _admit_points((size + len(hs)) * G.n + (len(gs) + 1) * index)
+    _admit_points((size + len(hs)) * G._n + (len(gs) + 1) * index)
     reps, coset = [], {}
 
     def add(r):
@@ -732,7 +754,7 @@ def is_transitive(G):
 
 
 def _engine_group(G, what, **extra):
-    return _call([what], G.n, gens_of(G), **extra)[what]
+    return _call([what], G._n, gens_of(G), **extra)[what]
 
 
 def stabilizer(G, x, name="Stabilizer"):
@@ -749,7 +771,7 @@ def index(G, H):
     """Index(G, H): #G / #H for H a subgroup of G, as Magma's; groups of two degrees, or H not in G, Magma's errors,
     at the call."""
     same_points(G, H)
-    if G.n != H.n:
+    if G._n != H._n:
         raise MagmaError("Could not find a covering group", "'Index'", True, _m._call_pos("Index"))
     # (a group's index in itself, the one object: 1, no order learned; else G's order is learned first, then H's only
     # if H is in G, as Magma prints them afterwards)
@@ -766,7 +788,7 @@ def derived_subgroup(G):
     _known(G)
     _used(G)
     r = _engine_group(G, "derived_subgroup")
-    return MPermGroup(G.n, [tuple(y + 1 for y in g) for g in r["gens"]], int(r["order"]), up=G)
+    return MPermGroup(G._n, [tuple(y + 1 for y in g) for g in r["gens"]], int(r["order"]), up=G)
 
 
 def is_even(G):

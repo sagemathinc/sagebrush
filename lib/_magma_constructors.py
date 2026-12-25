@@ -371,8 +371,8 @@ def _incompatible_types(op, a, b, pos):
 
 
 def binary(op, a, b, pos):
-    """a op b for the elements, groups and ideals made here; op also with := at its end."""
-    o = op[:-2] if op.endswith(":=") else op
+    """a op b for the elements, groups and ideals made here; op also with := at its end, or & before it (&+[a, b])."""
+    o = op.removeprefix("&").removesuffix(":=")
     if any(isinstance(x, _sfrac.QuotientElement) for x in (a, b)):
         if o == "^" and not (isinstance(a, _sfrac.QuotientElement) and _int(b)):
             if type(b) is _m._Fraction:  # (Magma puts it into the quotient first)
@@ -396,9 +396,13 @@ def binary(op, a, b, pos):
             bits = b * (_fun_poly_meta(r)[3] + max(0, r.degree()) * _fun_poly_meta(f)[3])
             _heap_admit(32 * f.degree() * (8 + (bits + 7) // 8), "A polynomial quotient power")
             return x ** b
-        return x + y if o == "+" else x - y if o == "-" else x * y
+        if o in ("+", "-", "*"):
+            return x + y if o == "+" else x - y if o == "-" else x * y
+        raise _bad_types(op, (x, y), pos)
     if any(isinstance(x, _AbElt) for x in (a, b)):
         both = isinstance(a, _AbElt) and isinstance(b, _AbElt)
+        if op == "&*":
+            o = "+"  # (the product of a sequence of them is their sum in Magma)
         if both and o in ("+", "-"):
             if a.A is not b.A and a.A._common_ambient(b.A)[0] is None:
                 raise _incompatible_types(op, a, b, pos)
@@ -424,26 +428,136 @@ def _ideal(ring, f):
     return (_ZZ if ring is _sp.ZZ else ring) if f == 1 else _MPrincipalIdeal(ring, f)
 
 
-def common_operands(a, b):
-    """The sets or sequences a and b with their elements in one structure, as Magma compares and combines them: numbers go into
-    the polynomial quotient of the other's elements, elements of two abelian groups into the group both lie in."""
-    firsts = [next((x for x in s if x is not _m._UNDEF), None) if not isinstance(s, _m.MRange) else s.a if s.size() else None for s in (a, b)]
-    R = next((x.parent() for x in firsts if isinstance(x, _sfrac.QuotientElement)), None)
-    if R is not None:
-        into = [R if _num(x) else None for x in firsts]
-    elif all(isinstance(x, _AbElt) for x in firsts) and firsts[0].A is not firsts[1].A:
-        common, _ = firsts[0].A._common_ambient(firsts[1].A)
-        into = [None if common is None or x.A is common else common._element for x in firsts]
-    else:
-        return a, b
-    return tuple(s if f is None else _converted(s, f) for s, f in zip((a, b), into))
+_NUMBERS, _OTHER = object(), object()
 
 
-def _converted(s, f):
+def _over(s):
+    """What the set or sequence s is over: the quotient or abelian group of its universe or elements, _NUMBERS, _OTHER, or
+    None for an empty one without a universe."""
+    u = getattr(s, "universe", None)
+    if u is None and not isinstance(s, _m.MRange):
+        x = next((x for x in (s.items if isinstance(s, _m.MSet) else s) if x is not _m._UNDEF), None)
+        if x is None:
+            return None
+        if isinstance(x, (_sfrac.QuotientElement, _AbElt)):
+            return x.parent()
+        return _NUMBERS if _num(x) else _OTHER
+    if isinstance(u, (_MPolyQuotient, _AbGroup)):
+        return u
+    return _NUMBERS if u is None or u is _ZZ or u is _QQ else _OTHER
+
+
+def common_operands(a, b, op, pos):
+    """The sets or sequences a and b with their elements in one structure U, and U, as Magma compares and combines them: numbers
+    go into the polynomial quotient of the other's elements, elements of two abelian groups into the group both lie in; Magma's
+    error for op where there is none.  U is None when neither is over a quotient or an abelian group, or one is empty and over
+    nothing: a and b are then as they were."""
+    A, B = _over(a), _over(b)
+    if A is None or B is None or not (isinstance(A, _STRUCTURES) or isinstance(B, _STRUCTURES)):
+        return a, b, None
+    U = None
+    if A is B or isinstance(A, _MPolyQuotient) and B is _NUMBERS:
+        U = A
+    elif isinstance(B, _MPolyQuotient) and A is _NUMBERS:
+        U = B
+    elif isinstance(A, _AbGroup) and isinstance(B, _AbGroup):
+        U = A._common_ambient(B)[0]
+    if U is None:
+        sets = isinstance(a, _m.MSet) and a.kind == "set" and b.kind == "set"
+        text = ("Incompatible sequences" if not isinstance(a, _m.MSet) else "Arguments 1 and 2 have incompatible universes" if not sets
+                else "No valid universe containing all elements" if op in ("join", "meet", "diff", "sdiff")
+                else "Arguments 1 and 2 have incompatible universal sets")
+        raise MagmaError(text, "'%s'" % op, True, pos)
+    return a if A is U else _converted(a, U), b if B is U else _converted(b, U), U
+
+
+def _converted(s, U):
+    """The set or sequence s with its elements in U."""
     if isinstance(s, _m.MRange) and s.size() > _m._COLLECT_MAX:
         raise _m._collect_refusal()
+    f = U._element if isinstance(U, _AbGroup) else U
     items = [x if x is _m._UNDEF else f(x) for x in (_m._ff_walk(s) if isinstance(s, _m.MSet) else s)]
-    return _m.MSet(items, s.kind) if isinstance(s, _m.MSet) else MSeq(items)
+    return _m.MSet(items, s.kind, U) if isinstance(s, _m.MSet) else MSeq(items, U)
+
+
+def member_operands(x, s):
+    """x, an element of a polynomial quotient, and the set or sequence s it is looked for in: the numbers of s go into the
+    quotient, and x into a polynomial ring as its representative, as Magma 2.18-5's."""
+    S = _over(s)
+    if S is _NUMBERS:
+        return x, _converted(s, x.parent())
+    if S is _OTHER:
+        first = next((y for y in (s.items if isinstance(s, _m.MSet) else s) if y is not _m._UNDEF), None)
+        if isinstance(first, _sp.Polynomial) and first.parent() is x.parent()._R:
+            return x.lift(), s
+    return x, s
+
+
+def representative(R, x, pos):
+    """R!x for an element x made here and a ring R that isn't: a quotient's element by the polynomial of least degree that
+    stands for it, in a ring of polynomials, or one of numbers when it is constant."""
+    if R is x.parent() or isinstance(R, _STRUCTURES) or not (
+            R is _ZZ or R is _QQ or isinstance(R, (_sp.PolynomialRing_, _m._MFFPolyRing, _MFinField, _m.RealField_))):
+        return x
+    if isinstance(x, _sfrac.QuotientElement):
+        f = x.lift()
+        if isinstance(R, (_sp.PolynomialRing_, _m._MFFPolyRing)):
+            return f
+        if f.degree() <= 0:
+            c = f.list()[0] if f else 0
+            return _m._qelt(c) if R is _QQ else c
+    if isinstance(x, (_sfrac.QuotientElement, _AbElt)):
+        raise MagmaError("Illegal coercion\nLHS: %s\nRHS: %s" % (_m._ext_type(R), _m._ext_type(x)), "'!'", False)
+    return x
+
+
+def _subspace_of(V, gens, where, pos):
+    """The subspace of V, over a finite field, that a constructor's generators
+    span: vectors, sequences of entries, 0, or spaces (for their generators)."""
+    if len(gens) == 1 and isinstance(gens[0], MSeq) and (not gens[0] or isinstance(gens[0][0], (_MFFVec, MSeq))):
+        gens = gens[0]
+    spaces = (_MSubspace, _MFFVecSpace)
+    _vspace_admit(V, sum(_ngens_of_space(g) if isinstance(g, spaces) else 1 for g in gens), where)
+    # Rows use the full space's coordinates, but the inclusion still targets V.
+    A = V.A if isinstance(V, _MSubspace) else V
+    refusal = MagmaError("%s with these generators is not supported yet" % where, where, True, pos)
+    vectors = []
+    for g in gens:
+        if isinstance(g, spaces):
+            if (g.base if isinstance(g, _MSubspace) else g.F) is not A.F or g.n != A.n:
+                raise refusal
+            vectors += [g._magma_gen(i) for i in range(1, _ngens_of_space(g) + 1)]
+        elif isinstance(g, _MFFVec):
+            if g.F is not A.F or len(g.v) != A.n:
+                raise refusal
+            vectors.append(g)
+        else:
+            try:
+                vectors.append(_m._ffvec_coerce(A, g))
+            except MagmaError:
+                raise refusal
+    gens = [g for g in vectors if any(x != 0 for x in g.v)]
+    if isinstance(V, _MSubspace):
+        check = [g for g in gens if _m._space_of(g) is not V]
+        _m._matrix_admit(len(check) * V.d * V.n, A.F, where, where)
+        if any(not V._reduce(g.v) for g in check):
+            raise MagmaError("%s with generators outside the given space is not supported yet" % where, where, True, pos)
+    rows = []
+    if gens:
+        M = _ffm_new(A.F, [g.v for g in gens])
+        _m._ffm_elim(M, where)
+        rows = [r for r in M.M.echelon_form()._rows if any(x != 0 for x in r)]
+    return _MSubspace(A, rows, gens)
+
+
+def _ngens_of_space(V):
+    return V._gen_count() if isinstance(V, _MSubspace) else V.n
+
+
+def _vector_subspace(V, gens, pos):
+    """sub<V | ...> over a finite field, with the inclusion into V."""
+    S = _subspace_of(V, gens, "sub< ... >", pos)
+    return _multi([S, _m._MInclusion(S, V)])
 
 
 def subset(a, b, pos):
@@ -511,7 +625,7 @@ def _ideal_or_quotient(kind, R, gens, pos):
 
 
 def _vector_quotient(V, gens, pos):
-    W = _m._subspace_of(V, gens, "quo< ... >", pos)
+    W = _subspace_of(V, gens, "quo< ... >", pos)
     # In reduced echelon form, eliminating the pivot columns gives a
     # unique representative of each coset in the remaining coordinates.
     pivots = [next(i for i, c in enumerate(r) if c != 0) for r in W.rows]
@@ -611,7 +725,7 @@ def _group_built(kind, first, gens, pos, params):
     if kind == "ideal" or kind == "quo" and (first is _ZZ or _qq_polynomials(first)):
         return _ideal_or_quotient(kind, first, gens, pos)
     if kind == "sub" and vectors:
-        return _m._vector_subspace(first, gens, pos)
+        return _vector_subspace(first, gens, pos)
     if kind == "quo" and isinstance(first, _MFFVecSpace) and first.F.n == 1:
         return _vector_quotient(first, gens, pos)
     if isinstance(first, _AbGroup) and 0 not in first.invs:
@@ -638,4 +752,5 @@ def _group_built(kind, first, gens, pos, params):
 _m._AbGroup = _AbGroup
 _m._AbElt = _AbElt
 _m._MPolyQuotient = _MPolyQuotient
+_STRUCTURES = (_MPolyQuotient, _AbGroup)
 _m._MADE = (_AbGroup, _AbElt, _sfrac.QuotientElement, _sfrac.PrincipalIdeal)
