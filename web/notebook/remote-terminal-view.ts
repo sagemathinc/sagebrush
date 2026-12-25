@@ -11,6 +11,8 @@ import { Terminal, FitAddon, TOOLBAR_CSS, BUTTON_CSS, ensureXtermCss, safeTermin
 export { webHref, webLinksIn } from "../term/xterm-view.ts";
 // (and what the Agents page's terminal on a host is made of: web/agents/page/host-term.ts, which loads this chunk)
 export { ensureXtermCss, extraKeysRow } from "../term/xterm-view.ts";
+// (what's typed far away, shown before its echo is here)
+export { predictor } from "../term/predict.ts";
 /** The extra-keys row's look, for the row of this class. */
 export const KEYS_CSS = (row: string) => `${row}{${TOOLBAR_CSS} flex:none}${row} button{${BUTTON_CSS}}`;
 

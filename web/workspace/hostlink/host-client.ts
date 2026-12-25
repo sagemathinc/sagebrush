@@ -64,6 +64,9 @@ const moment = (): Moment => ({ steady: clocks.steady(), wall: clocks.wall() });
 /** How long ago a moment was, at the least and at the most, by the two clocks. */
 const since = (m: Moment) => { const a = clocks.steady() - m.steady, b = clocks.wall() - m.wall; return { least: Math.max(0, Math.min(a, b)), most: Math.max(0, a, b) }; };
 export type HostClient = {
+  /** the round trip to the host in ms, as its quick answers have shown it lately, and when the last of them came
+   *  (performance.now()); undefined before the first */
+  readonly trip: { ms: number; at: number } | undefined;
   /** whether the host refuses a call that comes after this has stopped waiting for it */
   readonly dated: boolean;
   call(method: string, params?: unknown, ms?: number): Promise<Reply>;
@@ -75,6 +78,12 @@ export type HostClient = {
   close(code?: number, reason?: string): void;
   readonly closed: Promise<{ code: number; reason: string }>;
 };
+
+/** Calls a host answers at once, so the time to the answer is the way there and back. (A host that doesn't know one says so
+ *  as quickly.) */
+const QUICK = new Set(["ping", "term.input", "term.resize"]);
+/** …and how many of the last ones count: the middle one of them, so that a single slow one changes nothing. */
+const TRIPS = 7;
 
 const unb64u = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 export const b64u = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -190,6 +199,8 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
   ws.onerror = () => {};
   ws.onclose = (e: CloseEvent) => end(e.code, e.reason);
 
+  const trips: number[] = [];
+  let tripAt = 0;
   // (the host's time, as last given, and when it came here: it was that late there, or later)
   let beat: { e: string; t: number; came: Moment } | null = null;
   const learn = (v: unknown) => { const b = v as { e?: unknown; t?: unknown } | null | undefined; if (typeof b?.e === "string" && Number.isSafeInteger(b.t)) beat = { e: b.e, t: b.t as number, came: moment() }; };
@@ -198,6 +209,7 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
   const anew = (ms: number) => (asking ??= client.call("ping", {}, ms).finally(() => { asking = null; }));
   const client: HostClient = {
     closed,
+    get trip() { return trips.length ? { ms: [...trips].sort((a, b) => a - b)[trips.length >> 1], at: tripAt } : undefined; },
     get dated() { return !!beat; },
     call(method, params = {}, ms = 15_000) {
       if (ended) return Promise.resolve({ closed: ended, unsent: true });
@@ -211,8 +223,10 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
           id = ++n;
           // (until this stops waiting, in the host's time: what's left of `ms`, from now)
           const by = beat && { e: beat.e, t: Math.floor(beat.t + since(beat.came).least + ms - since(began).most - MARGIN_MS) };
+          const sent = performance.now();
           waiting.set(id, (r) => {
             const e = r.error;
+            if (!r.closed && QUICK.has(method)) { tripAt = performance.now(); trips.push(tripAt - sent); if (trips.length > TRIPS) trips.shift(); }
             if (e?.code !== LATE) { if (method === "hello" || method === "ping") learn((r.result as { beat?: unknown } | undefined)?.beat); done(r); return; }
             learn((e.data as { beat?: unknown } | undefined)?.beat);
             // (refused, so not done: once more, while it's still waited for)

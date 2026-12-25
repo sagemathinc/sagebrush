@@ -28,7 +28,7 @@ import { linkOf, openLink, ourHosts, type HostLink } from "./host-live";
 import { hostAgents } from "./state";
 import { uiNext } from "./ui-flag";
 
-type Kit = Pick<typeof import("../../notebook/remote-terminal-view"), "attachXterm" | "ensureXtermCss" | "extraKeysRow" | "KEYS_CSS">;
+type Kit = Pick<typeof import("../../notebook/remote-terminal-view"), "attachXterm" | "predictor" | "ensureXtermCss" | "extraKeysRow" | "KEYS_CSS">;
 /** the most bytes of one call, the most waiting to go, and how much output is taken before the host is told */
 const CALL_MAX = 32 << 10, WAIT_MAX = 64 << 10, ACK_EVERY = 64 << 10;
 /** calls of typing on their way at once: a slow link's keys go out as they're typed, not one at a time */
@@ -102,7 +102,7 @@ const loadKit = () => (kit ??= import(/* @vite-ignore */ new URL("../sagebrush-r
 
 /** `folder`: from the host's home folder, as Files has it ("/proj"). */
 type What = { folder?: string; signIn?: { agent: string; id: string } };
-type Joined = { run: string; total: number; joined: boolean; asked?: number; lost?: number; by?: string; me?: string; age?: number; cwd?: string; note?: string };
+type Joined = { run: string; total: number; joined: boolean; hidden?: boolean; cwd?: string; note?: string };
 /** This tab's own terminals on its hosts (never the shell: every page finds that one), so that a reload finds them again. */
 type Kept = { host: string; id: string; name: string; what: What };
 const kept = (): Kept[] => { try { const l = JSON.parse(sessionStorage.getItem(HOST_TERMS) ?? "[]"); return Array.isArray(l) ? l.filter((x) => typeof x?.host === "string" && typeof x.id === "string" && typeof x.name === "string" && x.what && typeof x.what === "object") : []; } catch { return []; } };
@@ -127,6 +127,8 @@ class Session {
    *  meanwhile is sent, for the rest of a line without its beginning would be another command */
   held = "";
   private view: ReturnType<Kit["attachXterm"]> | null = null;
+  /** what's typed far from the host, shown before its echo is here (web/term/predict.ts) */
+  private ahead: ReturnType<Kit["predictor"]> | null = null;
   private id: string;
   private run = "";
   private have = 0;
@@ -189,6 +191,7 @@ class Session {
       onResize: () => this.sized(false),
     });
     this.term = this.view.term;
+    this.ahead = k.predictor(this.term, { rtt: () => this.client?.trip?.ms });
     this.term.textarea?.addEventListener("focus", () => this.sized(true));
     const keys = k.extraKeysRow("ht-keys", (d) => this.type(new TextEncoder().encode(d)), () => this.term?.focus());
     if (keys) this.box.after(keys);
@@ -256,17 +259,9 @@ class Session {
     this.whole = !j.joined || j.run === this.run || this.unsure;
     const other = this.endLost && j.run !== this.run, mine = this.me !== undefined && j.by === this.me;
     if (j.run !== this.run) this.begin(j.run);
-    // (what's asked in the output before this has been answered, or won't be. A host from before it said so: all there is)
-    this.replayTo = Math.max(this.replayTo, !j.joined ? 0 : mine && j.lost !== undefined ? Math.max(this.have, j.lost) : j.asked ?? j.total);
-    this.me = j.me;
-    this.say(j.note ?? (other ? "The shell you pressed End on has ended: this is another one." : this.endLost ? "The shell wasn't ended: it's still running." : ""), other || this.endLost);
-    this.endLost = false;
-    // (the shell of the host's is everybody's: was this one there when End was pressed? Its age is by the host's own clock,
-    //  so it began at least that long before now. One that may be newer than End isn't ended)
-    if (this.ending?.early) {
-      if (j.joined && !(j.age !== undefined && Date.now() - j.age <= this.ending.at)) this.notEnded("This shell may have started after you pressed End, so it goes on. Press End again to end it.");
-      else void this.endNow(c);
-    }
+    this.replayTo = Math.max(this.replayTo, j.joined ? j.total : 0);
+    this.ahead?.hide(j.hidden);
+    this.say(j.note ?? "");
     for (const [m, p] of this.early.splice(0)) this.told(m, p);
     this.sized(this.focused());
     this.pump();
@@ -295,6 +290,8 @@ class Session {
     if (way) { this.held = `What you typed last may have run${rest ? ", and what came after it wasn't typed" : ""}. What you type now isn't typed until you press Type again.`; this.changed(); }
     else if (rest) this.refuse(why);
   }
+  /** What's waiting to go is let go, and said if there was any. */
+  private lose(why: string) { if (this.queue.length) this.refuse(why); this.queue = new Uint8Array(0); this.src = rid(); this.at = this.sent = this.calls = 0; this.ahead?.clear(); }
   private refuse(why: string) { this.held = `Not typed: ${why}. Nor is what you type now, until you press Type again.`; this.changed(); }
   /** The person has seen that a part wasn't typed. */
   goOn() { this.held = ""; this.changed(); }
@@ -309,6 +306,7 @@ class Session {
     // (told before the answer that says which run it is)
     if (p.run !== this.run) { if (this.opening && this.early.length < 64) this.early.push([m, p]); return; }
     if (m === "term.data") this.output(p);
+    else if (m === "term.hidden") this.ahead?.hide(p.hidden === true);
     else if (m === "term.pages") {
       this.yours = p.yours === true; this.asked = false;
       if (this.attached !== p.attached) { this.attached = Number(p.attached) || 1; this.changed(); }
@@ -334,6 +332,7 @@ class Session {
     this.drawing.push(this.yours && at >= this.replayTo);
     this.term!.write(b, () => {
       this.drawing.shift();
+      if (run === this.run) this.ahead?.wrote();
       if (run === this.run && end - this.acked >= ACK_EVERY) { this.acked = end; this.call("term.ack", { at: end }); }
     });
   }
@@ -356,7 +355,8 @@ class Session {
     const q = new Uint8Array(this.queue.length + d.length);
     q.set(this.queue); q.set(d, this.queue.length);
     this.queue = q;
-    if (!this.client) this.gone();
+    if (this.client && this.run) this.ahead?.typed(new TextDecoder().decode(d), this.at + q.length);
+    if (!this.client) this.say("reconnecting… what you typed goes when it's back");
     this.pump();
   }
   private pump() {
@@ -368,8 +368,10 @@ class Session {
       void c.call("term.input", { id: this.id, src, from, data: b64(d) }, ANSWER_MS).then((r) => {
         if (this.client !== c || this.src !== src || this.over) return; // (sent again once it's joined again, and typed once)
         this.calls--;
-        const typed = (r.result as { typed?: number } | undefined)?.typed;
+        const { typed, hidden } = (r.result ?? {}) as { typed?: number; hidden?: boolean };
         if (typed !== undefined) {
+          this.ahead?.taken(typed);
+          if (hidden) this.ahead?.hide(true);
           if (typed > this.at) { this.queue = this.queue.slice(typed - this.at); this.at = typed; this.sent = Math.max(this.sent, typed); }
           if (this.words.startsWith("The program isn't")) this.say("");
           this.pump();
@@ -388,7 +390,8 @@ class Session {
   private end(words: string, again: string | null) {
     if (this.over) return;
     this.over = true; this.again = again;
-    if (!this.maybe) this.forget();
+    this.ahead?.clear();
+    this.forget();
     clearTimeout(this.retry); clearTimeout(this.hold);
     this.say(words);
     this.changed();
@@ -442,6 +445,7 @@ class Session {
     this.off();
     try { this.done?.(); } catch {}
     this.view?.observer.disconnect();
+    this.ahead?.dispose();
     this.view?.term.dispose();
     this.box.nextElementSibling?.classList.contains("ht-keys") && this.box.nextElementSibling.remove();
     this.box.remove(); this.tab.remove();
