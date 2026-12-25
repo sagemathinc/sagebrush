@@ -5382,6 +5382,8 @@ class ComplexNumberMP:
             return NotImplemented  # (the array answers for each of its values)
         if type(o).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement"):
             return NotImplemented  # (the element knows its embedding: C(3) == K(3) as K(3) == C(3))
+        if type(o).__name__ == "Polynomial":
+            return NotImplemented  # (the polynomial compares: C(3) == R(3) as R(3) == C(3))
         if isinstance(o, (str, bytes)):
             # (a string is never a number in a comparison: ComplexField(54)(1) == "1" is False, as Sage's, though
             # ComplexField(54)("1") reads it, B1931)
@@ -7087,6 +7089,8 @@ class RealIntervalElement:
     def __eq__(self, o):
         if type(o).__name__ in ("ndarray", "Series"):
             return NotImplemented  # (the array answers for each of its values, a series by its constant term)
+        if type(o).__name__ == "Polynomial":
+            return NotImplemented  # (the polynomial compares)
         try:
             o = self._o(o)
         except (TypeError, ValueError):
@@ -7104,6 +7108,8 @@ class RealIntervalElement:
         """
         if type(o).__name__ in ("ndarray", "Series"):
             return NotImplemented  # (the array answers for each of its values, a series by its constant term)
+        if type(o).__name__ == "Polynomial":
+            return NotImplemented  # (the polynomial compares)
         try:
             o = self._o(o)
         except (TypeError, ValueError):

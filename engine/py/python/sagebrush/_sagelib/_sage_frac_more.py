@@ -117,26 +117,31 @@ def mfraction_reduce(num, den):
     sr = R._base is _sa().SR
     if sr and not num._d:
         return num, R.one()
+    own = _nested(R._base)
+    if own and not own[1] and any(_is_fraction(v) for f in (num, den) for v in f._d.values()):
+        # (the x of QQ[t][x] comes with the coefficient 1/1)
+        A, m = R._base, R._base(1)
+        for f in (num, den):
+            for v in f._d.values():
+                if _is_fraction(v):
+                    m = m.lcm(A(v.denominator()))
+
+        def whole(v):
+            v = v * m
+            return A(v.numerator()) // A(v.denominator()) if _is_fraction(v) else A(v)
+        num, den = (MPolynomial(R, {e: whole(v) for e, v in f._d.items()}) for f in (num, den))
     # (over SR nothing is cancelled, as Sage: t/t stays; the remainders of a
     # gcd need to know which expressions are 0, and may never end)
     g = R.one() if sr else _gcd_shown(num, den)
     if (g != 1) if zz else not g.is_constant():
         num, den = _exact_div(num, g), _exact_div(den, g)
-    own = _nested(R._base)
     if own and not own[1]:
         # (over QQ[t], no field: the coefficients' common divisor too, and only a unit moves up)
-        A, cs = R._base, list(den._d.values()) + list(num._d.values())
-        g, m = A(0), A(1)
-        for v in cs:
-            if _is_fraction(v):  # (the division above leaves c/1)
-                m = m.lcm(A(v.denominator()))
-
-        def whole(v):
-            v = v * m
-            return A(v.numerator()) // A(v.denominator()) if _is_fraction(v) else A(v)
-        for v in cs:
-            g = g.gcd(whole(v))
-        num, den = (MPolynomial(R, {e: whole(v) // g for e, v in f._d.items()}) for f in (num, den))
+        g = R._base(0)
+        for f in (den, num):
+            for v in f._d.values():
+                g = g.gcd(v)
+        num, den = (MPolynomial(R, {e: v // g for e, v in f._d.items()}) for f in (num, den))
     if den.is_constant():
         c = den._leading()[1]
         if c == -1 or not zz and (not own or own[1] or c.degree() == 0 and own[0].base_ring().is_field()):

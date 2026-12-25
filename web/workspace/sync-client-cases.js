@@ -11016,6 +11016,8 @@ async function editInRemovedFolder() {
       const at = await act(wb);
       const texts = (await all(wb.ws, "ops")).filter((o) => o.origin !== "server" && o.op === "write");
       check(texts.length === 2 && texts.every((o) => W.isWire(o)), `${t}: both saves are changes to send: ` + J(texts.map((o) => [o.path, o.after ?? "no after"])));
+      // (a rename makes the folders of its new name first: from then on it is in those)
+      if (!what.startsWith("renamed")) check(!!texts[0]?.after.parent && texts[1]?.after?.parent === texts[0].after.parent && texts[1].parent === texts[0].parent, `${t}: the later save names the folder the file was in: ` + J(texts.map((o) => [o.parent, o.after?.parent])));
       if (what.endsWith("opened again")) {
         await stop(b);
         wb.close();
@@ -11037,7 +11039,140 @@ async function editInRemovedFolder() {
   }
 }
 
+async function editInReusedFolder() {
+  // (the same, where the folder's path was used by others too: the save goes with its own folder, never with another that was at
+  // that path, and costs the same whatever Trash holds)
+  const t0 = "a save in a folder removed elsewhere";
+  const setUp = async (t, before) => {
+    await account();
+    const wa = await fresh(), wb = await fresh(), a = viewClient(wa), b = viewClient(wb);
+    await ctl("set", { set: { serverNotices: true } });
+    const both = async () => (await settled(wa, a)) && (await settled(wb, b)) && a.debug().cursor === b.debug().cursor;
+    check(await until(both), `${t}: both synced`);
+    await before?.(wa);
+    await wa.mkdir("/b");
+    await wa.mkdir("/b/c");
+    await wa.create("/b/c/e.txt", { content: "one" });
+    check(await until(async () => (await contentOf(wb, "/b/c/e.txt")) === "one" && (await both()), 15_000), `${t}: (there on both)`);
+    const own = { b: (await wa.stat("/b")).fid, c: (await wa.stat("/b/c")).fid, e: (await wa.stat("/b/c/e.txt")).fid };
+    await ctl("set", { set: { fakeHttp: [{ method: "PUT", path: "/api/sync/v1/blob/", status: 503, body: { error: "busy", retry_after: 1000 }, times: 1000 }] } });
+    await wb.write("/b/c/e.txt", "one two");
+    check(await until(async () => (await outbox(wb)) === 1, 10_000), `${t}: (the edit waits)`);
+    return { wa, wb, a, b, own };
+  };
+  const inTrash = async (w, fid) => (await w.list("/Trash", { recursive: true })).find((e) => e.fid === fid);
+  const tree = async (w) => J(await Promise.all((await w.list("/", { recursive: true })).concat(await w.list("/Trash", { recursive: true })).map(async (e) => [e.path, e.kind === "file" ? await contentOf(w, e.path) : 0])));
+  const end = async ({ wa, wb, a }, b2, t) => {
+    check(await until(async () => (await outbox(wb)) === 0 && (await settled(wa, a)) && (await settled(wb, b2)) && a.debug().cursor === b2.debug().cursor && (await tree(wa)) === (await tree(wb)), 20_000), `${t}: synced, the same on both: ` + J([b2.status, await tree(wa), await tree(wb)]));
+  };
+  // (the same browser as an older copy of it left the account: a second one with its device made two changes, so this one
+  // reads the log again and sends what it has as new)
+  const again = async (w) => {
+    const nm = names(), had = await W.Workspace.open(nm);
+    had.close();
+    await new Promise((ok, no) => { const q = indexedDB.open(nm.name); q.onsuccess = () => { const db = q.result, tx = db.transaction("meta", "readwrite"); tx.objectStore("meta").put(w.device, "device"); tx.oncomplete = () => { db.close(); ok(); }; tx.onerror = () => no(tx.error); }; q.onerror = () => no(q.error); });
+    const w2 = await W.Workspace.open(nm), c = viewClient(w2);
+    used.push(w2);
+    try {
+      check(await until(() => settled(w2, c), 20_000), `${t0}: (the copy synced)`);
+      for (const d of ["/z1", "/z2"]) await w2.mkdir(d);
+      check(await until(() => settled(w2, c), 20_000), `${t0}: (its two changes up)`);
+    } finally { await stop(c); w2.close(); }
+    return viewClient(w);
+  };
+
+  for (const rebuild of [false, true]) {
+    const r = rebuild ? ", then a rebuild" : "";
+    {
+      const t = `${t0}, an older folder of its path in Trash, its own deleted for good${r}`;
+      let old;
+      const x = await setUp(t, async (w) => {
+        await w.mkdir("/b");
+        await w.mkdir("/b/c");
+        await w.create("/b/c/old.txt", { content: "old" });
+        old = (await w.stat("/b")).fid;
+        await w.remove("/b");
+      });
+      let b2 = x.b;
+      try {
+        await x.wa.remove("/b");
+        await x.wa.emptyTrash([(await inTrash(x.wa, x.own.b)).path]);
+        check(await until(async () => !(await x.wb.stat("/b")) && !(await inTrash(x.wb, x.own.b)), 10_000), `${t}: (its folder gone here)`);
+        await x.wb.write("/b/c/e.txt", "one two three");
+        const op = (await all(x.wb.ws, "ops")).at(-1);
+        check(op.after?.parent === x.own.c, `${t}: the save names its own folder, not the older one: ` + J([op.after, x.own]));
+        await stop(x.b);
+        await ctl("set", { set: { fakeHttp: [] } });
+        b2 = rebuild ? await again(x.wb) : viewClient(x.wb);
+        await end(x, b2, t);
+        if (rebuild) check(b2.stats.rebuildPasses > 0, `${t}: (rebuilt)`);
+        for (const w of [x.wa, x.wb]) {
+          const o = await inTrash(w, old), files = (await w.list("/", { recursive: true })).filter((e) => e.kind === "file" && !e.path.startsWith("/Trash"));
+          check(!!o && (await contentOf(w, o.path + "/c/old.txt")) === "old", `${t}: the older folder still in Trash, with its file: ` + (await tree(w)));
+          check((await Promise.all(files.map((e) => contentOf(w, e.path)))).includes("one two three"), `${t}: the last text is there: ` + (await tree(w)));
+        }
+      } finally { await ctl("set", { set: { serverNotices: false, fakeHttp: [] } }); await stop(x.a); await stop(b2); }
+    }
+    {
+      const t = `${t0}, another made at its path, put in Trash and taken back${r}`, x = await setUp(t);
+      let b2 = x.b;
+      try {
+        // (all of it read here at once)
+        await stop(x.b);
+        await x.wa.remove("/b");
+        await x.wa.mkdir("/b");
+        await x.wa.mkdir("/b/c");
+        const other = { b: (await x.wa.stat("/b")).fid, c: (await x.wa.stat("/b/c")).fid };
+        await x.wa.remove("/b");
+        check(await until(() => settled(x.wa, x.a), 10_000), `${t}: (the other one put in Trash)`);
+        b2 = viewClient(x.wb);
+        check(await until(async () => !(await x.wb.stat("/b")) && !!(await inTrash(x.wb, other.b)) && (await outbox(x.wb)) === 1, 10_000), `${t}: (and here)`);
+        await stop(b2);
+        await x.wb.write("/b/c/e.txt", "one two three");
+        const op = (await all(x.wb.ws, "ops")).at(-1);
+        check(op.after?.parent === x.own.c, `${t}: the save names its own folder: ` + J([op.after, x.own, other]));
+        await x.wa.restore((await inTrash(x.wa, other.b)).path);
+        await ctl("set", { set: { fakeHttp: [] } });
+        b2 = rebuild ? await again(x.wb) : viewClient(x.wb);
+        await end(x, b2, t);
+        if (rebuild) check(b2.stats.rebuildPasses > 0, `${t}: (rebuilt)`);
+        for (const w of [x.wa, x.wb]) {
+          const es = (await w.list("/", { recursive: true })).filter((e) => !e.path.startsWith("/Trash")), e = es.find((q) => q.fid === x.own.e), c = e && es.find((q) => q.path === e.path.slice(0, e.path.lastIndexOf("/")));
+          check(!!e && (await contentOf(w, e.path)) === "one two three" && c?.fid === x.own.c, `${t}: the last text in the file, in its own folder: ` + (await tree(w)));
+          const o = es.find((q) => q.fid === other.c);
+          check(!!o && !es.some((q) => q.path.startsWith(o.path + "/")), `${t}: the other one as it was: ` + (await tree(w)));
+        }
+      } finally { await ctl("set", { set: { serverNotices: false, fakeHttp: [] } }); await stop(x.a); await stop(b2); }
+    }
+  }
+  // (what a save costs)
+  const cost = async (many) => {
+    const t = `${t0}, ${many} older ones of its path in Trash`, kept = [];
+    const x = await setUp(t, async (w) => { for (let i = 0; i < many; i++) { await w.mkdir("/b"); await w.remove("/b"); } });
+    let n = 0;
+    try {
+      await x.wa.remove("/b");
+      await x.wa.emptyTrash([(await inTrash(x.wa, x.own.b)).path]);
+      check(await until(async () => !(await x.wb.stat("/b")) && !(await inTrash(x.wb, x.own.b)), 10_000), `${t}: (its folder gone here)`);
+      await stop(x.b);
+      for (const proto of [IDBObjectStore.prototype, IDBIndex.prototype]) for (const m of ["get", "getAll", "getAllKeys", "getKey", "put", "add", "delete", "count", "openCursor", "openKeyCursor"]) {
+        const f = proto[m];
+        if (!f) continue;
+        kept.push(() => { proto[m] = f; });
+        proto[m] = function (...y) { if ((this.transaction ?? this.objectStore.transaction).db === x.wb.ws) n++; return f.apply(this, y); };
+      }
+      const of = [];
+      for (const text of ["s1", "s2", "s3"]) { n = 0; await x.wb.write("/b/c/e.txt", text); of.push(n); }
+      return of;
+    } finally { for (const f of kept) f(); await ctl("set", { set: { serverNotices: false, fakeHttp: [] } }); await stop(x.a); await stop(x.b); }
+  };
+  const few = await cost(0), many = await cost(30);
+  // (the first may still do what was left from before)
+  check(few[2] > 0 && J(few.slice(1)) === J(many.slice(1)), `${t0}: a save costs the same whatever Trash holds: ` + J([few, many]));
+}
+
 const CASES = {
+  editInReusedFolder,
   editInRemovedFolder,
   sealedNewer,
   t14Figures,
