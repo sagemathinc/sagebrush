@@ -1023,9 +1023,10 @@ export function createFiles(hooks: TreeHooks) {
     const label = r.name;
     const name = el("span", "ft-name", label);
     if (r.kind === "place") { const at = placeOf(r.place)?.io.address?.("/"); name.title = at ? `${label}: its files' addresses are ${at.replace(/\/$/, "")}/…` : label; }
-    d.append(name);
+    // (a place's name and its dot together take what room the buttons leave, the name cut short: neither gets a line of its own)
+    const head = r.kind === "place" ? el("span", "ft-head") : null;
+    if (head) { head.append(name); d.append(head); } else d.append(name);
     if (r.kind === "place") {
-      d.append(el("span", "ft-root", ""));
       const acts = el("span", "ft-acts");
       const act = (t: string, title: string, f: () => void) => { const b = el("button", "ft-act", t); b.type = "button"; b.title = title; b.setAttribute("aria-label", title); b.tabIndex = -1; b.onclick = (e) => { e.stopPropagation(); f(); }; return b; };
       const plus = act("＋", `${newWords()} (in the folder selected here)`, () => newMenu(plusTarget(r), plus));
@@ -1033,9 +1034,9 @@ export function createFiles(hooks: TreeHooks) {
       // (a place the person can't change files in (Cloud, for now): no "+", no upload)
       if (placeOf(r.place)?.pl.writable !== false) acts.append(plus, act("🗀", "New folder", () => startNew(plusTarget(r), "folder")), act("⇪", "Upload", () => pickUpload(plusTarget(r))));
       d.append(acts);
-      const st = el("span", `ft-status${r.off ? " off" : ""}`, statusOf(r));
-      { const pl = placeOf(r.place)?.pl, state = pl?.state; const dot = el("span", `ft-dot ${state === "connected" ? (pl?.slow ? "wait" : "on") : state === "connecting" ? "wait" : "off"}`); st.prepend(dot); }
-      d.append(st);
+      // (its dot and its words beside its name, on the same line: a host that goes away or comes back moves no row)
+      const pl = placeOf(r.place)?.pl, dot = el("span", `ft-dot ${pl?.state === "connected" ? (pl.slow ? "wait" : "on") : pl?.state === "connecting" ? "wait" : "off"}`);
+      const st = el("span", `ft-status${r.off ? " off" : ""}`, statusOf(r)); st.title = statusOf(r); name.after(dot, st);
     }
     // (every folder (a host's, one in Cloud, My files, a subfolder): its own "+", on hover or focus (William, Dec 19:
     //  "there's no way to make a new file on a host")), the same New menu, into that folder
