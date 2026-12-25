@@ -421,6 +421,18 @@ try {
   const c2 = await caret(); await press(plain); await sleep(100);
   const c3 = await caret();
   ok("FV-md-source-back", (await ev(`!${shown}.querySelector('.me textarea') && !!${shown}.querySelector('.me-c h1') && ${plain}.getAttribute("aria-pressed") === "false"`)) && Math.abs(c3 - c2) < 8, "Markdown again: as it looks, the line where it was", { c2, c3 });
+  // (a picture pasted there: a file beside it, under a name that's free, shown at once; a file that's no picture: said, nothing written)
+  const put = (name, b64, type) => ev(`(() => { const dt = new DataTransfer(); dt.items.add(new File([Uint8Array.from(atob(${JSON.stringify(b64)}), (c) => c.charCodeAt(0))], ${JSON.stringify(name)}, { type: ${JSON.stringify(type)} })); ${shown}.querySelector('.me-c').dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); return true; })()`);
+  const files = () => ev(`[...window.__testLoc.files.keys()].filter((p) => /pic|image|note/.test(p) && !/ipynb/.test(p)).sort()`), before = await text(), had = await files();
+  await put("pic.png", PNG, "image/png");
+  await until(`/pic-2\\.png/.test(window.__testLoc.text("/words.md")) && ${shown}.querySelector('.me-c img[src^="blob:"]')`, 5000).catch(() => {});
+  const with1 = await text(), added = /!\[pic\]\(pic-2\.png\)|<img src="pic-2\.png" alt="pic" width="\d+">/.exec(with1)?.[0];
+  ok("FV-md-paste", !!added && with1.replace(added, "").replace(/\s+/g, "") === before.replace(/\s+/g, "") && (await files()).join() === [...had, "/pic-2.png"].sort().join() && await until(`[...${shown}.querySelectorAll('.me-c img')].filter((i) => i.naturalWidth === 8).length >= 2`, 3000).catch(() => false), "a picture pasted: a file beside it, and shown in the text", { added, files: await files() });
+  await put("note.txt", btoa("words"), "text/plain"); await sleep(400);
+  ok("FV-md-paste-other", (await text()) === with1 && (await files()).length === had.length + 1 && await ev(`/Only PNG/.test(document.querySelector("#toast")?.textContent ?? "")`), "…a file that isn't one: said, nothing written", await ev(`document.querySelector("#toast")?.textContent`));
+  await press(toggle);
+  ok("FV-md-paste-read", await until(`[...${shown}.querySelectorAll('.place-view img')].filter((i) => i.naturalWidth === 8).length >= 2`, 5000).catch(() => false), "…and read: both pictures are there");
+  await press(toggle); await until(`!!${shown}.querySelector('.me')`, 5000).catch(() => {});
   await press(toggle);
   ok("FV-md-view", (await ev(`!${shown}.querySelector('.me') && !!${shown}.querySelector('.place-view') && ${shown}.querySelector('.md-format').hidden && ${plain}.hidden`)), "View: read again");
 

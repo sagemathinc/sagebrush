@@ -186,7 +186,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
           toggle.textContent = mode === "edit" ? "View" : "✎ Edit";
           toggle.title = mode === "edit" ? "Back to reading it" : "Edit it here (saved as you type)";
           if (mode === "edit" && !wait) {
-            const f = (ed = mdFile(text, { label: path, scroller: box, picture: pictures.get, changed, turned: () => format.show() }));
+            const f = (ed = mdFile(text, { label: path, scroller: box, pictures, changed, turned: () => format.show() }));
             inPlace(box, f.el, was, f, focus);
           } else {
             read();

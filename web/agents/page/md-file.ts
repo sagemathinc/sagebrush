@@ -33,8 +33,9 @@ export function mdComing(): Promise<void> | null {
   return (coming ??= (import(new URL("./md-editor.js", import.meta.url).href) as Promise<Editors>).then((m) => { editors = m; }, () => {}).finally(() => { coming = null; }));
 }
 
-export type MdPictures = (src: string) => { url: string; w: number; h: number } | null;
-export function mdFile(text: string, o: { label: string; scroller: HTMLElement; picture: MdPictures; changed(t: string): void; turned(): void }): MdFile {
+/** The file's pictures (pictures.ts picturesOf). */
+export type MdPictures = { get(src: string): { url: string; w: number; h: number } | null; few(n: number): boolean; add(f: File, width?: number): Promise<string | null> };
+export function mdFile(text: string, o: { label: string; scroller: HTMLElement; pictures: MdPictures; changed(t: string): void; turned(): void }): MdFile {
   if (editors && !matchMedia("(pointer: coarse)").matches) return editors.openFile(text, { ...o, typeset });
   // (the plain editor leaves out the blank lines around the text, and a line's end typed at the end is the text's last one
   //  until something follows it: both kept here)
@@ -42,7 +43,7 @@ export function mdFile(text: string, o: { label: string; scroller: HTMLElement; 
   const whole = (v: string) => head + v + (tailOf(v) ? "" : tail);
   // (`from`: the text it began with, what an undo back to its start is)
   const value = () => (ed.value === first ? from : whole(ed.value));
-  const ed: BlockEditor = new BlockEditor(text, { render: (t) => md(t, o.picture), typeset: (e) => typeset(e), onChange: () => o.changed(value()) });
+  const ed: BlockEditor = new BlockEditor(text, { render: (t) => md(t, o.pictures.get), typeset: (e) => typeset(e), onChange: () => o.changed(value()) });
   first = ed.value;
   ed.el.classList.add("doc");
   return {

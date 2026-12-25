@@ -13,13 +13,13 @@ const el = (tag: string, cls = "", ...kids: any[]): any => { const e = document.
 const button = (text: any, title: string, f: () => void) => { const b = el("button", "", text); b.type = "button"; if (title) { b.title = title; b.setAttribute("aria-label", title); } b.tabIndex = -1; b.onmousedown = (e) => e.preventDefault(); b.onclick = f; return b; };
 
 /** Does what the item `k` does; `at`: where the colors open. */
-export function press(e: Editor, k: string, at?: HTMLElement) {
+export function press(e: Editor, k: string, at?: HTMLElement, accept = "") {
   const slot = e.m.slot;
   e.focus();
   if (k === "source") return e.setRaw(!e.ta);
   if (slot && !e.ta) e.toSlot(slot);
   if (k === "color") { if (at) colors(e, at); }
-  else if (k === "file") { const i = el("input"); i.type = "file"; i.multiple = true; i.onchange = () => e.pasted({ files: i.files, getData: () => "" }); i.click(); }
+  else if (k === "file") { const i = el("input"); i.type = "file"; i.multiple = true; i.accept = accept; i.onchange = () => e.pasted({ files: i.files, getData: () => "" }); i.click(); }
   else e.act(k);
 }
 
@@ -75,8 +75,8 @@ export function plain(): HTMLButtonElement & { of(e: Editor | null): void } {
 }
 /** Opens the menu for `e` at the button `at`, or closes it if it's open there. `byKey`: the button was pressed with a key,
  *  so the first item gets the focus. `file`: false leaves out "Picture or file…" where the page has a button of its own
- *  for that; a page that takes no files has none anyway. */
-export function menu(e: Editor, at: HTMLElement, { byKey = false, file = true } = {}) {
+ *  for that, "Picture…" is for a page that takes pictures only; one that takes no files has none anyway. */
+export function menu(e: Editor, at: HTMLElement, { byKey = false, file = true }: { byKey?: boolean; file?: boolean | "Picture…" } = {}) {
   if (open?.at === at) return open.close();
   e.readRaw();
   const p = el("div", "me-menu"), m = e.m, spaced = m.spaced();
@@ -86,7 +86,7 @@ export function menu(e: Editor, at: HTMLElement, { byKey = false, file = true } 
     const [k, text, key] = t;
     if ((k === "file" && !(file && e.o.addFile)) || (k === "space" && spaced === null)) continue;
     const on = k === "source" ? !!e.ta : MARKS.includes(k) ? m.has(k) : k === "space" ? !!spaced : null;
-    const b = button(el("span", "", text), "", () => { const key = p.contains(document.activeElement); close(); if (k === "color") { e.focus(); colors(e, at, key); } else press(e, k, at); });
+    const b = button(el("span", "", k === "file" && typeof file === "string" ? file : text), "", () => { const key = p.contains(document.activeElement); close(); if (k === "color") { e.focus(); colors(e, at, key); } else press(e, k, at, typeof file === "string" ? "image/*" : ""); });
     b.dataset.k = k;
     b.append(el("kbd", "", key));
     b.setAttribute("role", on === null ? "menuitem" : "menuitemcheckbox");

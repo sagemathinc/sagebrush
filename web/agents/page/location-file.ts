@@ -522,7 +522,7 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
       // (its editor still on its way: read until then)
       const wait = mdComing();
       if (wait) { drawView(doc.text()); inPlace(box, view, was); void wait.then(() => { if (!gone && !closing && mode === "edit" && !ed) show(focus); }); return; }
-      const f = mdFile(doc.text(), { label: path, scroller: box, picture: pictures.get, changed: (t) => edited(t), turned: () => format.show() });
+      const f = mdFile(doc.text(), { label: path, scroller: box, pictures, changed: (t) => edited(t), turned: () => format.show() });
       ed = f;
       inPlace(box, f.el, was, f, focus);
       format.show();

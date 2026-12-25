@@ -2,7 +2,8 @@
 // this browser's files (/Attachments/<chat>/) or from the chat's host (its Attachments folder), never from the site, and
 // shown from memory (blob:). Only what the page attached itself is followed: any other path is left as its words. Each
 // is judged by its bytes (a raster picture, its size within image-size.ts's bounds), and at most KEEP are held.
-import { FILE_BYTES_MAX } from "../attach";
+import { ATTACH_COPY, ATTACH_MAX, FILE_BYTES_MAX, safeName } from "../attach";
+import { toast } from "./dom";
 import { imageSizeOf, PixelBudget } from "../../image-size";
 import { IMAGE_NAME, imageType } from "../../workspace/image-store";
 import { HOSTS_FORGOTTEN } from "../../workspace/hostlink/sign-out";
@@ -82,6 +83,30 @@ export function picturesOf(loc: FileLocation | undefined, path: string, ready: (
       const e = epoch;
       loc.read(p).then(({ bytes }) => { if (!over && e === epoch && hold(id + p, bytes)) frame ||= requestAnimationFrame(() => { frame = 0; if (!over) ready(); }); }, () => asked.delete(p));
       return null;
+    },
+    /** as many as may be added at once (false: said) */
+    few: (n: number) => n <= ATTACH_MAX || (toast(ATTACH_COPY.tooMany), false),
+    /** One pasted or dropped, saved beside the file under a name that's free: its Markdown; null: said why not. */
+    async add(f: File, width?: number): Promise<string | null> {
+      if (f.size > FILE_BYTES_MAX) return toast(ATTACH_COPY.fileTooBig(f.size)), null;
+      let u: Uint8Array;
+      try { u = new Uint8Array(await f.arrayBuffer()); } catch { return toast(ATTACH_COPY.failed(ATTACH_COPY.why.read)), null; }
+      const type = imageType(u);
+      if (!type) return toast(ATTACH_COPY.notImage), null;
+      if (!loc) return toast(ATTACH_COPY.failed(ATTACH_COPY.why.other)), null;
+      // (nothing in its name that means something in the text or in an address)
+      const name = safeName(f.name).replace(/[&<>"\\#?%]/g, "_").replace(IMAGE_NAME, "") || "image", dir = path.slice(0, path.lastIndexOf("/") + 1), e = epoch;
+      for (let n = 1; n <= 200; n++) {
+        const own = `${name}${n > 1 ? `-${n}` : ""}.${type.ext}`;
+        try { await (loc.createByPerson ?? loc.create).call(loc, dir + own, u); }
+        catch (err: any) {
+          if (err?.code === "exists") continue;
+          return toast(ATTACH_COPY.failed(Object.hasOwn(ATTACH_COPY.why, err?.code ?? "") ? ATTACH_COPY.why[err.code] : `${loc.label} didn't take it.`)), null;
+        }
+        if (!over && e === epoch) hold(id + dir + own, u);
+        return ATTACH_COPY.picture(name, own, width);
+      }
+      return toast(ATTACH_COPY.failed(ATTACH_COPY.why.exists)), null;
     },
     end() { over = true; for (const k of [...held.keys()]) if (k.startsWith(id)) drop(k); },
   };

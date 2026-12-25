@@ -55,14 +55,17 @@ function formula(tex: string, display: boolean, into: HTMLElement) {
 const tabs = (ed: Editor) => /^(code|cell|math)$/.test(ed.m.leafAt(ed.m.f).type) || ed.m.items().length > 0;
 
 /** A Markdown file's text, edited where it's read. */
-export function openFile(text: string, o: { label: string; scroller: HTMLElement; picture: MdPictures; changed(t: string): void; turned(): void; typeset(el: Element): void }): MdFile {
+export function openFile(text: string, o: { label: string; scroller: HTMLElement; pictures: MdPictures; changed(t: string): void; turned(): void; typeset(el: Element): void }): MdFile {
   styled();
   // (formulas drawn together are typeset together; all of them where the text defines commands, which the others may use)
   let drawn: HTMLElement[] = [];
   const typeset = () => { const l = drawn; drawn = []; if (/\\(?:(?:re)?new|provide)command|\\[gx]?def\b/.test(ed.value)) o.typeset(ed.c); else for (const e of l) o.typeset(e); };
   let ed: Editor = null as unknown as Editor;
   ed = new Editor(document.createDocumentFragment() as unknown as Element, {
-    value: text, label: o.label, breaks: false, fromHtml, still: true, scroller: o.scroller, onChange: o.changed, onMode: (on: boolean) => { keepSource(on); o.turned(); }, picture: (src: string) => o.picture(src)?.url ?? null,
+    value: text, label: o.label, breaks: false, fromHtml, still: true, scroller: o.scroller, onChange: o.changed, onMode: (on: boolean) => { keepSource(on); o.turned(); }, picture: (src: string) => o.pictures.get(src)?.url ?? null,
+    // (a picture pasted or dropped goes beside the file; where its place in the text is gone meanwhile, it goes where the caret is)
+    addFile: (f: Blob, about: { width?: number }) => o.pictures.add(f as File, about.width), asFile: () => false,
+    batch: (n: number) => (o.pictures.few(n) ? { stray: (md: string) => ed.insert(md, true), end() {} } : null),
     // (Tab leaves the text, but where it means something there; the way out from that is Escape, then Tab)
     onKey: (e: KeyboardEvent) => {
       if (ed.ta || ed.leave) return false;
@@ -94,7 +97,7 @@ export function openFile(text: string, o: { label: string; scroller: HTMLElement
     },
     settled() { if (mdSource()) ed.setRaw(true); },
     source: { get on() { return !!ed.ta; }, turn() { ed.focus(); ed.setRaw(!ed.ta); } },
-    menu: (at, byKey) => menu(ed, at, { byKey, file: false }),
+    menu: (at, byKey) => menu(ed, at, { byKey, file: "Picture…" }),
     destroy: () => ed.destroy(),
   };
 }
