@@ -13234,9 +13234,12 @@ def _cis(x, y, half=1.0):
     c, s = _math.cos(y), _math.sin(y)
     if x == _math.inf:
         return (_math.inf * c if c else 0.0), (_math.inf * s if s else s)
-    # (exp(x) in four factors, the smallest sine times the first before the half)
-    h = _math.inf if x > 2800 else _math.exp(x / 4)
-    return (c * h * half * h * h * h if c else 0.0), (s * h * half * h * h * h if s else s)
+    # (exp(x) in two factors, or four where exp(x / 2) is past the range too; the sine, which may be the smallest
+    # number, times the first before the half)
+    k = 2 if x <= 1418 else 4
+    h = _math.inf if x > 2800 else _math.exp(x / k)
+    c, s = (v * h * half * h if v else v for v in (c, s))
+    return (c, s) if k == 2 else (c * h * h, s * h * h)
 
 
 def _ieee_sinhcosh(z):

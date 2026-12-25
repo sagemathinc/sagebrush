@@ -67,11 +67,18 @@ refused(@() [1 1; -1 -1]^0.5); refused(@() [1 1; -1 -1]^0.3); refused(@() 0^[1 1
 % a repeated eigenvalue beside badly scaled ones; complex matrices
 show(round([1 1e8 0; 0 2 0; 0 0 1]^0.3 * 1e3)); show(r([1i 0; 0 1]^1i)); show(r(2^[1i 0; 0 1])); show(r([1i 1; 0 1i]^0.5));
 B = [1i 2; 3 1]; show(norm((B^0.4)^5 - B^2) < 1e-12);
+% negative eigenvalues that rounding moves off the axis: a double one at -4, a Hermitian matrix's; and one truly below it
+A = [2 4; -9 -10]; N = A + 4*eye(2);
+show(norm(A^0.25 - (1+1i)*(eye(2) - N/16)) < 1e-12); show(norm(A^0.5 - 1i*[0.5 -1; 2.25 3.5]) < 1e-12);
+show(norm(A^1i - (-4)^1i*(eye(2) - 1i*N/4)) < 1e-12); show(norm(A^-1.5 * A^1.5 - eye(2)) < 1e-12);
+H = [-2 1+1i; 1-1i -2]; show(abs(norm(H^1i) - exp(-pi)) < 1e-14); show(norm(H^0.5 - 1i*sqrtm(-H)) < 1e-12);
+X = [1 2i; 3 1]; D = [-1-1e-5i 2]; show(norm((X*diag(D)/X)^0.3 - X*diag(D.^0.3)/X) < 1e-10);
 % single ranges of one element; ranges that end just before or after a step
 show(single(1):single(0.5):single(1+2^-22)); show(single(1000000):single(1.5):single(1000001.375)); show(1:0.5:1+2^-52);
-show([numel(single(4.9):single(0.3):single(5.2)) numel(single(100.1):single(0.1):single(100.95)) numel(single(7.3):single(-0.1):single(5))]);
+show([numel(single(4.9):single(0.3):single(5.2)) numel(single(100.1):single(0.1):single(100.95)) numel(single(7.3):single(-0.1):single(5)) numel(single(1000):single(0.001):single(1000.1))]);
 % parts of a complex result past the range, and infinite parts, alone and in an array
 show(expm1(complex(710, 0.1))); show(sinh(complex([711 -711], 0.1))); show(cosh(complex([711 -711], 0.1)));
+show(exp(complex(1410, 1e-305))); show(sinh(complex(711, 5e-324)));
 show(tanh(complex(0, Inf))); show(sinh(complex(Inf, Inf))); show(expm1(complex(Inf, Inf))); show(exp(complex([-Inf NaN 1], [Inf 0 0])));
 show(sin(complex(0, Inf))); show(cos(complex(0, Inf)));
 % classes and counts
