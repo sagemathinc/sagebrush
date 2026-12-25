@@ -20,14 +20,33 @@ const WAITING_MAX = 40 << 20;
 const PAST_WINDOW = 1 << 20;
 /** How long finding out its addresses may take; how long a last word gets to arrive. */
 const GATHER_MS = 1500, LAST_MS = 300;
+/** Addresses a page's checks may come from, of one connection: its networks', and a new one each time a router renews its. */
+const FROM_MAX = 64;
 /** Errors nobody caught, after which it starts afresh. */
 const ERRORS_MAX = 50;
 
 export async function runDirect() {
   // (its output is the host's: no library writes there)
   for (const k of ["log", "info", "debug", "warn", "error", "trace"] as const) console[k] = () => {};
-  const { RTCPeerConnection } = await import("werift");
-  const all = new Map<number, { pc: RTCPeerConnection; dc?: RTCDataChannel }>();
+  const { parseMessage, RTCPeerConnection, StunProtocol } = await import("werift");
+  /** `mine`: what the page was told to show in its checks; `from`: where they came from */
+  type Held = { pc: RTCPeerConnection; dc?: RTCDataChannel; mine?: { ufrag: string; pwd: Buffer }; from: Set<string> };
+  const all = new Map<number, Held>();
+  // (the library answers a connection check, and checks back, whoever sent it: here only one made with the password of the
+  //  answer that the page was given reaches it)
+  type Takes = { datagramReceived(b: Buffer, from: readonly [string, number]): void };
+  const checked = StunProtocol.prototype as unknown as Takes, take = checked.datagramReceived;
+  if (typeof take !== "function") throw new Error("another library than the one this was written for");
+  checked.datagramReceived = function (b, from) {
+    // (a request, of whatever method: RFC 8489, 5)
+    if (b.length >= 2 && (b[0] & 0xc1) === 0 && (b[1] & 0x10) === 0) {
+      const name = parseMessage(b)?.getAttributeValue("USERNAME"), ufrag = typeof name === "string" ? name.split(":")[0] : "";
+      const p = [...all.values()].find((x) => x.mine?.ufrag === ufrag), at = from.join(" ");
+      if (!p || !parseMessage(b, p.mine!.pwd) || (!p.from.has(at) && p.from.size >= FROM_MAX)) return;
+      p.from.add(at);
+    }
+    take.call(this, b, from);
+  };
   const out = new Out(Bun.stdout.writer()), tell = (kind: number, n: number, body?: Uint8Array | string) => out.say(frame(kind, n, body));
   const end = (n: number) => {
     const p = all.get(n);
@@ -39,7 +58,7 @@ export async function runDirect() {
   async function offer(n: number, side: Side, stun: boolean) {
     // (without a server it would ask one of its own choosing, unless told not to)
     const pc = new RTCPeerConnection({ iceServers: stun ? [{ urls: STUN }] : [], iceUseDefaultStunServer: false, iceStunGatherTimeout: GATHER_MS, maxMessageSize: MAX_MESSAGE });
-    const p: { pc: RTCPeerConnection; dc?: RTCDataChannel } = { pc };
+    const p: Held = { pc, from: new Set() };
     all.set(n, p);
     pc.connectionStateChange.subscribe((s: string) => { if (s === "failed" || s === "closed") end(n); });
     pc.onDataChannel.subscribe((c) => {
@@ -69,7 +88,10 @@ export async function runDirect() {
     const gathered = new Promise<void>((r) => { pc.iceGatheringStateChange.subscribe((s: string) => { if (s === "complete") r(); }); setTimeout(r, GATHER_MS + 500); });
     await pc.setLocalDescription(await pc.createAnswer());
     if (pc.iceGatheringState !== "complete") await gathered;
-    if (all.get(n) === p) tell(KIND.answer, n, JSON.stringify(sideOf(pc.localDescription!.sdp)));
+    if (all.get(n) !== p) return;
+    const mine = sideOf(pc.localDescription!.sdp);
+    p.mine = { ufrag: mine.ufrag, pwd: Buffer.from(mine.pwd) };
+    tell(KIND.answer, n, JSON.stringify(mine));
   }
   async function close(n: number, code: number, reason: string) {
     const p = all.get(n);

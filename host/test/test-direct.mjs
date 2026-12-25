@@ -8,7 +8,7 @@ import { createSocket } from "node:dgram";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { rmSync, writeFileSync } from "node:fs";
-import { RTCPeerConnection } from "werift";
+import { classes, Message, methods, RTCPeerConnection } from "werift";
 import { ipOf, mayReach, readSide, sdpOf, sideOf } from "../src/link/direct-offer.ts";
 import { Frames, frame, KIND } from "../src/link/direct-pipe.ts";
 import { startDirect } from "../src/link/direct.ts";
@@ -134,6 +134,25 @@ ok(A.hello.result?.direct === "local", "a host that takes direct connections say
   await sleep(300);
   ok((await d.client.call("chat.echo", { text: "still" })).result?.said === "still", "what a stranger sends to its ports changes nothing");
   u.close();
+  // (a connection check, well-formed: from anybody, and as the page makes it, with the password it was told)
+  const { ufrag, pwd } = d.reply.result;
+  const checks = async (n, name, key) => {
+    const socks = Array.from({ length: n }, () => createSocket("udp4")), back = new Set();
+    for (const s of socks) {
+      s.on("message", () => back.add(s));
+      const m = new Message(methods.BINDING, classes.REQUEST).setAttribute("USERNAME", name).setAttribute("PRIORITY", 1);
+      if (key) m.addMessageIntegrity(Buffer.from(key));
+      s.send(m.addFingerprint().bytes, port.port, port.ip);
+    }
+    await sleep(500);
+    for (const s of socks) s.close();
+    return back.size;
+  };
+  const strangers = [await checks(1, "nobody:x"), await checks(1, `${ufrag}:x`), await checks(1, `${ufrag}:x`, "another password, of 22+"), await checks(1, "nobody:x", pwd)];
+  ok(strangers.join() === "0,0,0,0", "a stranger's connection check gets no answer, and none of the host's own checks", strangers);
+  const own = [await checks(1, `${ufrag}:x`, pwd), await checks(100, `${ufrag}:x`, pwd)];
+  ok(own[0] === 1 && own[1] > 50 && own[1] < 64, "…one with the password does, from so many addresses at most", own);
+  ok((await d.client.call("chat.echo", { text: "on" })).result?.said === "on", "…and the connection goes on");
   d.socket.send("a text");
   ok((await Promise.race([d.client.closed, sleep(3000)]))?.code === 4400, "a message that isn't the channel's: closed", d.client.closeInfo);
   ok((await A.client.call("chat.echo", { text: "x" })).result?.via === "relay", "…the relay's connection goes on");
