@@ -23,6 +23,8 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathS
 import { homedir, hostname } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { accountChoice } from "./agents/accounts.ts";
+import { modelChoices } from "./agents/models.ts";
+import { agentEnv } from "./agents/turn.ts";
 import { agentName, agentPrograms, MIN_VERSION, type AgentKind, type ProgramsOptions, type ChatAgent } from "./agents/programs.ts";
 import { Chats } from "./chats/chats.ts";
 import { claudeMcpConfig, codexMcpEnv, codexMcpOverrides, defaultServer, type ServerCommand } from "./tools/agent-config.ts";
@@ -30,6 +32,8 @@ import { registerChatTools } from "./tools/chat-tools.ts";
 import { registerFileTools } from "./tools/file-tools.ts";
 import { Place } from "./files/place.ts";
 import { registerFsVerbs } from "./verbs/fs.ts";
+import { openKernels, type Kernels, type KernelsOptions } from "./kernels/kernels.ts";
+import { registerKernelVerbs } from "./verbs/kernel.ts";
 import { placeOf } from "./address.ts";
 import { agentPaths } from "./files/agent-path.ts";
 import { PROGRAMS, systemText } from "./system-text.ts";
@@ -47,6 +51,7 @@ import { DEFAULT_ORIGINS, dirOf, runOptions, siteNotAllowed } from "./options.ts
 import { readConfig, relayTokenFile } from "./release/service.ts";
 import { RESTART_CODE, Updater, markHealthy, readFailed, readNote, startFailed, startupCheck, trialWaits } from "./release/upgrade.ts";
 import { VERSION } from "./release/version.ts";
+import { registerAccountVerbs } from "./verbs/accounts.ts";
 import { registerChatVerbs } from "./verbs/chat.ts";
 import { registerMemoryVerbs } from "./verbs/memory.ts";
 import { registerMemoryTools } from "./tools/memory-tools.ts";
@@ -55,6 +60,11 @@ import { gardener as makeGardener } from "./memory/gardener.ts";
 import { openMessages, type Messages } from "./messages/messages.ts";
 import { registerMessageTools } from "./tools/message-tools.ts";
 import { registerMessageVerbs } from "./verbs/messages.ts";
+import { keptNote } from "./board/kept.ts";
+import { openBoard } from "./board/store.ts";
+import { openPerson } from "./board/person.ts";
+import { registerBoardTools } from "./tools/board-tools.ts";
+import { registerBoardVerbs } from "./verbs/board.ts";
 import { openXchat, type Xchat } from "./xchat/xchat.ts";
 import { registerXchatTools } from "./tools/xchat-tools.ts";
 import { registerXchatVerbs } from "./verbs/xchat.ts";
@@ -97,6 +107,8 @@ export type HostOptions = {
   /** open models (agents/openmodel/): strict mode (the person's per-host opt-in), the step cap, and for tests a
    *  stand-in OpenRouter or model */
   openModels?: { strict?: boolean; maxSteps?: number; openRouterBase?: string; spec?: (m: ModelEntry, web: () => boolean) => PiSpec };
+  /** notebooks on this host (kernels/): for tests, a stand-in sagebrush command, shorter times */
+  kernels?: Pick<KernelsOptions, "command" | "limits">;
   /** how programs are found and pinned (tests: a stand-in PATH or registry) */
   programs?: Pick<ProgramsOptions, "which" | "pins" | "platform">;
   log?: (s: string) => void;
@@ -106,6 +118,13 @@ const within = (root: string, p: string) => p === root || p.startsWith(root + se
 /** A check's path ("/notes/x.md", from the working folder's root) as a real path under it, or null: no "..", a link
  *  that leads out of the folder isn't followed, and nothing under the host's own folders (`hidden`: its state, its
  *  keys) is ever looked at, even when the working folder holds them (it's the home folder by default). */
+/** Where the agents work, for a client that shows this host's files: the home folder's path, and the working folder's as
+ *  a path of those files ("/" for the home folder itself), null when it isn't in the home folder. */
+export function workIn(homeDir: string, work: string): { home: string; work: string | null } {
+  let home = resolve(homeDir);
+  try { home = realpathSync(home); } catch {}
+  return { home, work: work === home ? "/" : work.startsWith(home === sep ? sep : home + sep) ? "/" + work.slice(home === sep ? 1 : home.length + 1).split(sep).join("/") : null };
+}
 export function underWork(work: string, p: string, hidden: string[] = []): string | null {
   // (a path is from the folder's top, with or without its leading "/": "app.log" is /app.log, never /.app.log)
   const abs = resolve(work, "./" + p);
@@ -135,7 +154,10 @@ export function startHost(o: HostOptions) {
     throw new Error(`${agentName(k)} isn't installed here (or the one on the PATH is older than ${MIN_VERSION[k]}): the host is installing its pinned version now; send again in a minute`);
   };
   const dirs = (k: AgentKind) => () => programs.find(k)?.pathDirs ?? [];
-  const accounts = accountChoice(o.dir, log);
+  const accounts = accountChoice(o.dir, log, {
+    programs, work: o.work, running: (chat) => !!chats?.isRunning(chat), drop: (agent, id) => chats?.[agent].dropAccount(id),
+    changed: () => transport?.notify("accounts.changed", {}),
+  });
   const models = new ModelStore(o.dir, { openRouterBase: o.openModels?.openRouterBase });
   // (open models are strict unless the person turned run on for that model; this host may refuse run to all of them)
   const hostStrict = () => !!o.openModels?.strict;
@@ -188,6 +210,14 @@ export function startHost(o: HostOptions) {
   const memory = openMemory({ dir: join(o.dir, "memory"), host: o.name, checker, showPath: paths.show, macKey: loadKeys(o.dir, log).derive("memory notes"), handleExists: (h) => !!messages?.handleExists(h), mayHandOff: (conv, to) => !!messages?.mayHandOff(conv, to), tagsOfHandle: (h) => messages?.tagsOfHandle(h) ?? [], tagsOf: (c) => messages?.tagsOf(c) ?? [], known: knownSecrets, log });
   // (what a conversation's agent sees of memory: global, this host's, and the groups its tags name (messages.ts))
   const scopesOf = (chat: string) => memory.scopesFor(messages?.tagsOf(chat) ?? []);
+  // (the message board: what the person's agents tell all the others now; a conversation sees this host's threads and its
+  //  groups'. An open model is given the person's posts, as it is their messages, and none of the agents' unasked)
+  mkdirSync(join(o.dir, "board"), { recursive: true, mode: 0o700 });
+  mkdirSync(join(o.dir, "state"), { recursive: true, mode: 0o700 });
+  const hostKeys = loadKeys(o.dir, log);
+  const person = openPerson({ dir: join(o.dir, "board"), seqFile: join(o.dir, "state", "board-seq.json"), macKey: hostKeys.derive("board posts by the person"), host: hostKeys.id, log });
+  const board = openBoard({ dir: join(o.dir, "board"), macKey: hostKeys.derive("message board"), person, kept: (p) => keptNote(memory, p), reaches: (h, scope) => !!messages?.handleExists(h) && (scope === "host" || messages.tagsOfHandle(h).includes(scope.slice("group:".length))), known: knownSecrets, log, alert: (conv, text) => { try { chats?.notice(conv, text); } catch (e) { log(`[board] the person couldn't be told: ${(e as Error).message}`); } } });
+  const boardScopes = (chat: string) => board.scopesFor(messages?.tagsOf(chat) ?? []);
   // (a Codex conversation's standing notes go with its next message whenever they change; Claude Code's are in its
   //  system prompt, which it reads at each turn)
   const standingSent = new Map<string, string>();
@@ -196,7 +226,7 @@ export function startHost(o: HostOptions) {
   /** each conversation's agent when it was last given anything */
   const givenTo = new Map<string, ChatAgent>();
   // (text: the messages as sent, for memory to match; given: with each one's context note, what the agent gets)
-  const augment = (meta: { id: string; agent: ChatAgent }, text: string, given: string) => {
+  const augment = (meta: { id: string; agent: ChatAgent; model?: string }, text: string, given: string) => {
     // (another agent now: it starts from a new context)
     if ((givenTo.get(meta.id) ?? meta.agent) !== meta.agent) compacted(meta.id);
     givenTo.set(meta.id, meta.agent);
@@ -208,18 +238,18 @@ export function startHost(o: HostOptions) {
         pre = st ? `[The person's standing notes from memory, as they are now (quoted, theirs):]${st}\n\n---\n` : "[The person's standing notes from memory: none now; the ones given before no longer stand.]\n\n---\n";
       }
     }
-    return pre + given + memory.forTurn(meta.id, text, scopesOf(meta.id), { handle: messages?.handleOf(meta.id), index: meta.agent !== "open", open: meta.agent === "open" });
+    return pre + given + memory.forTurn(meta.id, text, scopesOf(meta.id), { handle: messages?.handleOf(meta.id), index: meta.agent !== "open", open: meta.agent === "open" }) + board.forTurn(meta.id, boardScopes(meta.id), messages?.handleOf(meta.id), meta.agent === "open", meta.agent === "open" ? `open ${meta.model ?? ""}` : meta.agent);
   };
   // (what was given with a message may be gone from an agent's context once it's compacted: given again)
-  const compacted = (chat: string) => { memory.compacted(chat); standingSent.delete(chat); standingGiven.delete(chat); };
+  const compacted = (chat: string) => { memory.compacted(chat); board.compacted(chat); standingSent.delete(chat); standingGiven.delete(chat); };
   // (the tool endpoint first: the drivers give each conversation its address and token; anything that fails after it
   //  started stops it again, and whatever else had started)
   const endpoint = startToolEndpoint({ tools, known: (c) => !!chats?.get(c), log });
-  // (upgrades: the updater downloads, the admin endpoint and host.upgrade install; host.status for the page)
+  // (upgrades: the updater downloads, the admin endpoint and host.upgrade install; host.status and host.check for the page)
   let updater: Updater | null = null, admin: Admin | null = null;
   // (a pairing link: the pairing goes in the fragment, never the query)
   const pairingLink = (t: ReturnType<typeof startTransport>) => { const p = t.pairing(); return { link: pairingUrl(o.site, p.query), code: p.code, expires: p.expires }; };
-  let place: Place | null = null, files: ReturnType<typeof registerFsVerbs> | null = null;
+  let place: Place | null = null, files: ReturnType<typeof registerFsVerbs> | null = null, kernels: Kernels | null = null;
   try {
     const verbs = new VerbTable(log);
     chats = new Chats({
@@ -246,7 +276,7 @@ export function startHost(o: HostOptions) {
         onCompact: compacted,
       },
       open: {
-        models, standing: openText, hostName: o.name, strict, maxSteps: o.openModels?.maxSteps, secrets, log,
+        models, standing: openText, onTrim: (chat, left) => board.compacted(chat, left), hostName: o.name, strict, maxSteps: o.openModels?.maxSteps, secrets, log,
         ...(o.openModels?.spec ? { spec: o.openModels.spec } : {}),
         tools: (chat, isStrict, m) => {
           const t = { ...openReach(m, isStrict), strict: () => isStrict, chat, table: tools, secrets };
@@ -259,24 +289,42 @@ export function startHost(o: HostOptions) {
       onList: () => transport?.notify("chat.list", { chats: chats!.list() }),
       augment,
       contextNote: (_meta, context) => { const v = validateContext(context); return v.ok ? contextNote(v.value) : ""; },
-      onStarted: (meta, ok) => { memory.startedTurn(meta.id, ok); const h = standingGiven.get(meta.id); standingGiven.delete(meta.id); if (ok && h !== undefined) standingSent.set(meta.id, h); },
-      onRemove: (chat) => { memory.forget(chat); standingSent.delete(chat); standingGiven.delete(chat); givenTo.delete(chat); messages?.forget(chat); xchat?.forget(chat); watches?.forget(chat); sensors?.forget(chat); },
+      onStarted: (meta, ok) => { memory.startedTurn(meta.id, ok); board.startedTurn(meta.id, ok); const h = standingGiven.get(meta.id); standingGiven.delete(meta.id); if (ok && h !== undefined) standingSent.set(meta.id, h); },
+      onRemove: (chat) => { accounts.forget(chat); memory.forget(chat); board.forget(chat); standingSent.delete(chat); standingGiven.delete(chat); givenTo.delete(chat); messages?.forget(chat); xchat?.forget(chat); watches?.forget(chat); sensors?.forget(chat); },
       log,
     });
     registerChatTools(tools, chats);
-    registerChatVerbs(verbs, chats);
+    registerChatVerbs(verbs, chats, modelChoices({ codexBin: bin("codex"), env: () => agentEnv(), log }), workIn(o.home ?? homedir(), work));
+    registerAccountVerbs(verbs, accounts, log);
     // (this host's files: the person's clients (fs.*) and the agents' tools; the host's own folder is never reachable)
     place = new Place({ home, dir: o.dir });
     const placeName = () => placeOf(o.name);
     files = registerFsVerbs(verbs, { place, placeName, log });
     registerFileTools(tools, { place, placeName });
     const ch = chats;
+    // (notebooks run here (P5), for the person's browsers: none starts while an upgrade is about to restart the host)
+    const ks = (kernels = openKernels({ dir: o.dir, home, place, log, paused: () => ch.paused, ...o.kernels }));
+    registerKernelVerbs(verbs, ks);
     messages = openMessages({ dir: join(o.dir, "messages"), chats, log, known: knownSecrets, alert: (conv, text) => { try { ch.notice(conv, text); } catch (e) { log(`[messages] the person couldn't be told: ${(e as Error).message}`); } } });
+    const msgs = messages;
     registerMemoryTools(tools, memory, checker, (chat) => messages!.handleOf(chat), scopesOf, (chat) => (watches!.files(chat) === "host" ? paths : undefined), (chat) => chats!.openModelsOf(chat) !== null);
     registerMemoryVerbs(verbs, memory);
     registerMessageTools(tools, messages);
     registerMessageVerbs(verbs, messages);
-    const msgs = messages;
+    registerBoardTools(tools, board, (chat) => messages!.handleOf(chat), boardScopes);
+    registerBoardVerbs(verbs, board, {
+      paired: (device) => !!transport?.sessions.list().devices.some((d) => d.key === device),
+      memory,
+      // (woken: each agent the person named; else those it's for that did anything in the last week. Never a conversation
+      //  nobody has written in yet)
+      reach: (x) => {
+        const it = ch.list().filter((m) => m.last > 0 && board.isFor(x, { scopes: boardScopes(m.id), handle: msgs.handleOf(m.id) }));
+        return { agents: it.map((m) => m.id), wakes: it.filter((m) => x.to.length || m.updated > Date.now() - 7 * 86_400_000).map((m) => m.id) };
+      },
+      woken: (chat, key) => !!watches?.hasWake(chat, key),
+      wake: (chat, text, key) => { const had = !!watches?.hasWake(chat, key); return !!watches?.wakeSaved(chat, text, key) && (had ? "had" : "sent"); },
+    });
+    board.onChange((thread) => transport?.notify("board.changed", { thread }));
     xchat = openXchat({ dir: join(o.dir, "xchat"), chats, handleOf: (c) => msgs.handleOf(c), known: knownSecrets, log });
     registerXchatTools(tools, xchat);
     registerXchatVerbs(verbs, xchat);
@@ -293,7 +341,7 @@ export function startHost(o: HostOptions) {
     };
     // (and only what the conversation's own agent may read now, for an open model)
     const reach = watchReach({ models: (chat) => ch.openModelsOf(chat), reach: (id) => { const m = models.get(id); return m ? openReach(m) : null; }, work, hostPath, uses: WATCH_USES });
-    watches = openWatches({ dir: wdir, checker, hostPath, names: paths, reach, inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), budget, deliver: (chat, id, text) => ch.wake(chat, { id, text }), others: () => sensors?.live() ?? 0, log, changed: () => transport?.notify("sensor.changed", {}) });
+    watches = openWatches({ dir: wdir, checker, hostPath, names: paths, reach, inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), budget, deliver: (chat, id, text) => ch.wake(chat, { id, text }), had: (chat, id) => ch.had(chat, id), gaveUp: (chat, id, n) => ch.sayGaveUp(chat, id, n), others: () => sensors?.live() ?? 0, log, changed: () => transport?.notify("sensor.changed", {}) });
     registerWatchTools(tools, watches);
     // (sensors: an agent proposes, the person approves the exact spec, and only the host's approved copy runs)
     const ss = (sensors = openSensors({ dir: join(o.dir, "sensors"), watches, cwd: work, macKey: loadKeys(o.dir, log).derive("sensor approvals"), log, changed: () => transport?.notify("sensor.changed", {}) }));
@@ -304,17 +352,18 @@ export function startHost(o: HostOptions) {
     if (o.release) {
       const r = o.release, ch = chats, from = r.updateUrl;
       if (from) updater = new Updater({ dir: o.dir, version: r.version, url: typeof from === "function" ? from : () => from, keys: r.keys, channel: r.channel, log, failed: () => readFailed(o.dir, log), onStatus: () => transport?.notify("host.status", admin?.status()) });
-      admin = startAdmin({ dir: o.dir, version: r.version, chats: ch, updater, service: r.service, exit: r.exit, log, port: () => transport?.loopbackPort,
+      admin = startAdmin({ dir: o.dir, version: r.version, chats: ch, notebooks: () => ks.holding(), updater, service: r.service, exit: r.exit, log, port: () => transport?.loopbackPort,
         pair: () => { if (!transport) return null; const { link, expires } = pairingLink(transport); return { link, expires, relay: !!o.relay, port: transport.loopbackPort }; },
-        onStatus: (s) => transport?.notify("host.status", s), beforeRestart: () => { transport?.stop(); try { sensors?.stop(); } catch {} try { watches?.stop(); } catch {} ch.stopAll(); endpoint.stop(); } });
+        onStatus: (s) => transport?.notify("host.status", s), beforeRestart: () => { ks.stopAll("the host is restarting"); transport?.stop(); try { sensors?.stop(); } catch {} try { watches?.stop(); } catch {} ch.stopAll(); endpoint.stop(); } });
       verbs.register({ name: "host.status", params: () => ({}), handler: () => admin!.status() });
+      verbs.register({ name: "host.check", params: () => ({}), handler: () => admin!.check() });
       verbs.register({
         name: "host.upgrade",
         params: (raw) => {
           const p = obj(raw), when = str(p, "when", { max: 8, def: "idle" });
           if (when !== "idle" && when !== "now") throw new VerbError(ERR.BAD_PARAMS, "when: idle or now");
           for (const k of ["rollback", "cancel"]) if (p[k] !== undefined && typeof p[k] !== "boolean") throw new VerbError(ERR.BAD_PARAMS, `${k}: true or false`);
-          return { when: when as "idle" | "now", rollback: p.rollback === true, cancel: p.cancel === true };
+          return { when: when as "idle" | "now", rollback: p.rollback === true, cancel: p.cancel === true, ...(p.version === undefined ? {} : { expect: str(p, "version", { max: 60 }) }) };
         },
         handler: (p) => admin!.upgrade(p),
       });
@@ -327,6 +376,7 @@ export function startHost(o: HostOptions) {
     try { admin?.stop(); } catch {}
     try { transport?.stop(); } catch {}
     try { files?.stop(); } catch {}
+    try { kernels?.stopAll(); } catch {}
     try { chats?.stopAll(); } catch {}
     endpoint.stop();
     throw e;
@@ -336,10 +386,10 @@ export function startHost(o: HostOptions) {
   garden.start();
   updater?.start(o.release?.checkAfterMs ?? 60_000);
   return {
-    transport: t, chats: c, tools, endpoint, programs, accounts, admin, updater, memory, checker, messages: messages!, xchat: xchat!, watches: watches!, sensors: sensors!, garden, models, place: place!, files: files!,
+    transport: t, chats: c, tools, endpoint, programs, accounts, admin, updater, memory, board, checker, messages: messages!, xchat: xchat!, watches: watches!, sensors: sensors!, garden, models, place: place!, files: files!, kernels: kernels!,
     /** A one-time pairing link for this terminal only. */
     pairingLink: () => pairingLink(t),
-    stop() { garden.stop(); messages?.stop(); sensors?.stop(); watches?.stop(); updater?.stop(); admin?.stop(); t.stop(); files?.stop(); c.stopAll(); endpoint.stop(); },
+    stop() { garden.stop(); messages?.stop(); sensors?.stop(); watches?.stop(); updater?.stop(); admin?.stop(); kernels?.stopAll(); t.stop(); files?.stop(); c.stopAll(); endpoint.stop(); },
   };
 }
 

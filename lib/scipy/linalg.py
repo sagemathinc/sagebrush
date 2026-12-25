@@ -167,17 +167,6 @@ def _dense_solve(a, b):
 
 # ---------------------------------------------------------------- eigenvalues
 
-def _match(w, target):
-    """Pair two computations of the same spectrum without reusing columns."""
-    available = list(range(len(w)))
-    indices = []
-    for value in target:
-        j = min(available, key=lambda k: abs(w[k] - value))
-        indices.append(j)
-        available.remove(j)
-    return indices
-
-
 def _in_range(a):
     """(a / 2**k, k), k an exponent for each matrix of the stack a: 0 unless
     the squares of its entries would overflow or underflow.  Entries that are
@@ -351,6 +340,10 @@ def _eig_uneven(a):
     return w, v
 
 
+# (the largest matrix that LAPACK's dhseqr gives to dlahqr)
+_DOUBLE_SHIFT = 75
+
+
 def _eig_both(a):
     single = _single(a)
     a1 = _work(a)
@@ -364,25 +357,6 @@ def _eig_both(a):
     v = np.asarray(v)
     if a.dtype.kind != "c" and v.dtype.kind == "c" and not w.imag.any():
         v = v.real.copy()
-    # Follow the real double-shift QR deflation order. Keep eigenvectors
-    # computed with balancing, particularly for poorly scaled problems.
-    if a.dtype.kind != "c" and len(a) > 2:
-        t, z = schur(_work(a))
-        order = []
-        i = 0
-        while i < len(t):
-            if i+1 < len(t) and t[i+1, i]:
-                b = _math.sqrt(abs(t[i, i+1])) * _math.sqrt(abs(t[i+1, i]))
-                order.extend([complex(t[i, i], b), complex(t[i, i], -b)])
-                i += 2
-            else:
-                order.append(t[i, i])
-                i += 1
-        ix = _match(w, order)
-        w, v = w[ix], v[:, ix]
-        for i in range(len(w)):
-            if w[i].imag == 0 and (z[:, i] @ v[:, i]).real < 0:
-                v[:, i] *= -1
     return _back(w, single), _back(v, single)
 
 
@@ -514,12 +488,13 @@ def eig(a, b=None, left=False, right=True, overwrite_a=False, overwrite_b=False,
             beta *= abs(b[0, 0])
             alpha = w * beta
         if left:
+            import _nplinalg
             u, vl = _eig_both(_adj(m))
-            vl = vl[:, _match(u, w.conj())] if len(w) else vl
+            vl = vl[:, _nplinalg.pair_spectra(u.astype(np.complex128), w.conj().astype(np.complex128))] if len(w) else vl
             if b is not None:
                 vl = _dense_solve(_adj(_work(b)), vl)
                 vl /= norm(vl, axis=0)
-            elif m.dtype.kind != "c" and len(w):
+            elif m.dtype.kind != "c" and 0 < len(w) <= _DOUBLE_SHIFT:
                 # Orient each real eigenvector along the corresponding
                 # Schur vector. In a conjugate pair use the larger component.
                 t, z = schur(m)
@@ -682,13 +657,16 @@ def eigh(a, b=None, *, lower=True, eigvals_only=False, overwrite_a=False, overwr
             l = _chol(l)
         except LinAlgError:
             raise LinAlgError("The leading minor of order %d of B is not positive definite. The factorization of B "
-                              "could not be completed and no eigenvalues or eigenvectors were computed." % _pd_info(l)) from None
+                              "could not be completed and no eigenvalues or eigenvectors were computed." % _posdef_info(l)) from None
         m = _structured(m, "her", lower)
         if type == 1:
             tmp = solve_triangular(l, m, lower=True)
             m = _adj(solve_triangular(l, _adj(tmp), lower=True))
         else:
             m = _adj(l) @ m @ l
+    if m.dtype.kind == "c":
+        # (LAPACK doesn't look at the diagonal's imaginary parts)
+        m[range(n), range(n)] = np.diag(m).real
     graded = np.tril(m) if lower else np.triu(m)
     if b is None and _graded(graded):
         w, v = _eigh_uneven(graded, lower)
@@ -914,7 +892,7 @@ def _banded(ab, b, bands, lower, check_finite, overwrite_b=False):
             f = cho_factor(a, lower, check_finite=False)
         except LinAlgError:
             raise LinAlgError("%dth leading minor not positive definite" %
-                              _pd_info(_work(a if lower else _adj(a)))) from None
+                              _posdef_info(_work(a if lower else _adj(a)))) from None
         return cho_solve(f, b, overwrite_b=overwrite_b, check_finite=False)
     try:
         return solve(a, b, overwrite_b=overwrite_b, check_finite=False)
@@ -1310,7 +1288,7 @@ def svdvals(a, overwrite_a=False, check_finite=True):
 
 # ---------------------------------------------------------------- Cholesky, LU, QR
 
-def _pd_info(m):
+def _posdef_info(m):
     """the order of m's first leading minor that is not positive definite
     (LAPACK potrf's info), m not positive definite: by bisection, as each
     leading minor past the first such one is not either"""
@@ -1344,7 +1322,7 @@ def cholesky(a, lower=False, overwrite_a=False, check_finite=True):
             try:
                 _chol(m)
             except LinAlgError:
-                raise LinAlgError("Internal potrf return info = [%d] for slices [%d]." % (_pd_info(m), i)) from None
+                raise LinAlgError("Internal potrf return info = [%d] for slices [%d]." % (_posdef_info(m), i)) from None
         raise
     return _reuse(a1, _back(r, _single(a1)), overwrite_a, allow_c=True)
 

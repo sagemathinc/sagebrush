@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=23 runner=bun chrome
+// ci: web-runner-sync.1 order=42 runner=bun chrome
 // The next UI's open models in the Agents page, against a stand-in for OpenRouter (and for an endpoint of one's own)
 // on this computer: no real key, no network. A provider's error is shown and kept without any key in it; a key stays
 // with the endpoint it was typed or kept for, and as the person said to keep it; the picker gives the model on the tab
@@ -384,6 +384,6 @@ try {
   server?.kill("SIGKILL");
   stub.close();
   await sleep(200);
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 process.exit(code);

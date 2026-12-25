@@ -4,8 +4,9 @@
 import type { Artifact, Thread, Turn, UserEntry } from "../../workspace/agent-chat/events";
 import type { Host } from "./pane";
 
-/** An item of a chat's ⋯ menu in the chat list, before Delete: shown where `shows` says (always without it). */
-export type SideMenuItem = { label: string; shows?: (t: Thread) => boolean; run: (t: Thread) => void };
+/** An item of a chat's ⋯ menu in the chat list, before Delete: shown where `shows` says (always without it). `host`: one
+ *  for the chats on the person's hosts, and only those; else for this browser's. */
+export type SideMenuItem = { label: string; host?: boolean; shows?: (t: Thread) => boolean; run: (t: Thread) => void };
 /** A pane host for the artifacts it claims, asked before the page's own (notebook, board, 3D, LaTeX, file, text): it
  *  fills `h.el`, and sets on `h` what it can do (copy, flush, release, dispose, download), as mountHost's own do. */
 export type PaneHost = { claims: (a: Artifact) => boolean; mount: (threadId: string, a: Artifact, h: Host) => void };
@@ -23,14 +24,20 @@ export const hooks = {
   threadEntries: [] as ((thread: Thread) => (UserEntry | Turn)[] | null)[],
   /** After the person sent a message or a note from the composer, before the chat is drawn, with its chat. */
   sent: [] as ((thread: Thread) => void)[],
+  /** After the composer's draft changes. */
+  draftChange: [] as (() => void)[],
   /** Each entry's node of the chat shown as it's made (a person's message or a turn), before it's typeset, with its chat. */
-  entryNode: [] as ((node: HTMLElement, thread: Thread) => void)[],
+  entryNode: [] as ((node: HTMLElement, thread: Thread, entry: UserEntry | Turn) => void)[],
   /** After the chat shown is drawn (renderThread), with that chat. */
   threadRender: [] as ((thread: Thread) => void)[],
   /** After the header is drawn (renderHeader), with the chat shown. */
   headerRender: [] as ((thread: Thread) => void)[],
   /** Once, as the page starts, after the composer and its attachments are mounted: the composer's element. */
   composerExtras: [] as ((composer: HTMLElement) => void)[],
+  /** Buttons of a computer's own page (host-agents.ts panel), each given the computer's id once it's pressed. */
+  hostPanel: [] as { label: string; run: (host: string) => void }[],
+  /** Whenever the chat list may have changed (renderSidebar), before it's drawn. */
+  sideRender: [] as (() => void)[],
   /** A chat's ⋯ menu's items. */
   sideMenuItems: [] as SideMenuItem[],
   /** After the person opened a file beside a chat (its tab, its card in the log, the Files tree), with the artifact's id. */

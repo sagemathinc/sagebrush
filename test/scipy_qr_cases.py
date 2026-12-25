@@ -1,6 +1,7 @@
 """Exact SciPy 1.18.1 output, Haswell, one BLAS thread (scipy-tests/run.py settings)."""
 import sys
 sys.tracebacklimit = 0
+import json
 import zlib
 import numpy as np
 from scipy import linalg as la
@@ -14,6 +15,20 @@ def bits(x):
     # Include every byte of the large arrays, including zero signs.
     data = x.tobytes()
     return x.dtype.name, x.shape, zlib.crc32(data), zlib.adler32(data)
+
+
+def sums(x):
+    # A real matrix without pivoting runs numpy.linalg.qr's compiled routine
+    # (blocked in another way than SciPy's OpenBLAS, float32 in double): the
+    # same factors and signs, but for rounding. Every entry counts in two sums.
+    if isinstance(x, tuple):
+        return [sums(y) for y in x]
+    d = x.astype("f8")
+    return [x.dtype.name, x.shape, int((x == 0).sum()), d.sum(axis=0).tolist(), d.sum(axis=1).tolist() if d.ndim > 1 else d.tolist()]
+
+
+def near(label, a, mode):
+    print("near", label, mode, json.dumps(sums(la.qr(a, mode=mode, check_finite=False))))
 
 
 def case(label, a, mode="full", rq=False, pivoting=True):
@@ -162,8 +177,11 @@ for dt in ("f4", "c8", "f8", "c16"):
             a = a + 1j * rng.standard_normal((m, n))
         a = a.astype(dt)
         label = "%s-%dx%d" % (dt, m, n)
-        case("plain-" + label, a, "economic", pivoting=False)
-        case("plain-" + label, a, "raw", pivoting=False)
+        for mode in ("economic", "raw"):
+            if dt.startswith("f"):
+                near("plain-" + label, a, mode)
+            else:
+                case("plain-" + label, a, mode, pivoting=False)
         if dt in ("f4", "c8"):
             case("pivot-" + label, a, "full")
             case("right-" + label, a, "economic", rq=True)

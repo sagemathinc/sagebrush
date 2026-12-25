@@ -44,6 +44,8 @@ def grid_bbox(nrows, ncols, row, col, pars=None):
 def _uses_grid(ax, bounds=True):
     """whether an Axes is placed by its grid (the subplot parameters); bounds=False: whether it was before
     set_position gave it a box (its grid cell kept)"""
+    if getattr(ax, "_spec", None) is not None:  # (on a GridSpec's grid)
+        return not bounds or getattr(ax, "_bounds", None) is None
     if not bounds and getattr(ax, "_bounds", None) is not None:
         kept = getattr(ax, "_grid_cell", None)
         return getattr(ax, "_grid", None) is not None and kept is not None and not kept[1]
@@ -57,6 +59,8 @@ def _cell(ax, bounds=True):
     outside a grid)."""
     if bounds and getattr(ax, "_bounds", None) is not None:
         return Bbox.from_bounds(*ax._bounds)
+    if getattr(ax, "_spec", None) is not None:
+        return ax._spec_box  # (where its spec put it when it was made, or last moved)
     rect = getattr(ax, "_cb_rect", None) or ax._rect
     grid = _uses_grid(ax, bounds)
     if not bounds and getattr(ax, "_bounds", None) is not None:
@@ -155,17 +159,15 @@ def _colorbar_split(pb, g, grid):
 def extend_ends(ax, extend, vertical):
     """(lower, upper): whether a colorbar's extension is at its axes' start (bottom or left) and end, as matplotlib's
     _extend_lower/_extend_upper: an inverted long axis has its 'max' extension at the start"""
-    # (its view's direction from the limits set (a colorbar's always are; inverting swaps them), or the invert flag:
-    # not its panel, which asks this box for its tick space)
+    # (its view's direction, not its panel's, which asks this box for its tick space)
     first, last = ("max", "min") if extend_inverted(ax, vertical) else ("min", "max")
     return extend in ("both", first), extend in ("both", last)
 
 
 def extend_inverted(ax, vertical):
-    """whether a colorbar's long axis is inverted (its limits set high to low, or the invert flag)"""
-    a = "y" if vertical else "x"
-    lo, hi = ax._opts.get(a + "min"), ax._opts.get(a + "max")
-    return lo > hi if lo is not None and hi is not None else bool(ax._opts.get(a + "invert"))
+    """whether a colorbar's long axis is inverted (its limits high to low)"""
+    lo, hi = ax._shown("y" if vertical else "x")
+    return lo > hi
 
 
 def extend_box(ax, pb, extend, vertical, frac=(0.05, 0.05)):
@@ -244,17 +246,18 @@ def position(ax, original=False):
         # (an explicit cax's extensions: its box shortened alike, its aspect its own)
         extend, vertical, frac = ax._cb_extend
         return extend_box(ax, pb, extend, vertical, frac)[0]
-    # (the last colorbar's panchor; panchor=False keeps the one before it, as matplotlib leaves the anchor alone; else
-    # set_anchor's)
-    anchor = next((g["panchor"] for g in reversed(cbs) if g["panchor"] is not False), ax._anchor_xy() or (0.5, 0.5))
+    # (set_anchor's, or a later colorbar's panchor)
+    anchor = ax._anchor_xy() or (0.5, 0.5)
     ar = ax._opts.get("aspect_ratio")
     if ar is None or ax.get_adjustable() != "box":
         if ax.__dict__.get("_box_aspect") is not None:
             return _anchored(_shrunk_to_aspect(pb, ax._box_aspect, fig_aspect), anchor, pb)
         return pb
     (x0, x1), (y0, y1) = ax._xlim(), ax._ylim()
-    tx = math.log10 if ax.get_xscale() == "log" else (lambda v: v)
-    ty = math.log10 if ax.get_yscale() == "log" else (lambda v: v)
+    # (a limit at or below 0 of a log axis is -1000 there, as matplotlib's log transform clips it)
+    tlog = lambda v: math.log10(v) if v > 0 else -1000.0
+    tx = tlog if ax.get_xscale() == "log" else (lambda v: v)
+    ty = tlog if ax.get_yscale() == "log" else (lambda v: v)
     xsize, ysize = abs(tx(x1) - tx(x0)), abs(ty(y1) - ty(y0))
     if not (xsize > 0 and ysize > 0):
         return pb
@@ -267,11 +270,20 @@ _CB_LOCATIONS = {"left": ((1.0, 0.5), (0.0, 0.5), 0.10), "right": ((0.0, 0.5), (
                  "top": ((0.5, 0.0), (0.5, 1.0), 0.05), "bottom": ((0.5, 1.0), (0.5, 0.0), 0.15)}
 
 
+def checked_location(location, orientation=None, places=(None, "left", "right", "top", "bottom")):
+    """a colorbar's location= and orientation= checked, as matplotlib's _api.getitem_checked"""
+    for name, v, known in (("orientation", orientation, (None, "vertical", "horizontal")), ("location", location, places)):
+        if v not in known:
+            raise ValueError("%r is not a valid value for %s. Supported values are %s"
+                             % (v, name, ", ".join(repr(k) for k in known)))
+
+
 def colorbar_geometry(kw):
     """The make_axes arguments of fig.colorbar(...), as matplotlib reads them."""
     location, orientation = kw.get("location"), kw.get("orientation")
     if location is None:
-        location = {None: "right", "vertical": "right", "horizontal": "bottom"}[orientation]
+        location = {None: "right", "vertical": "right", "horizontal": "bottom"}.get(orientation, orientation)
+    checked_location(location, orientation, ("left", "right", "top", "bottom"))
     anchor, panchor, pad = _CB_LOCATIONS[location]
     if orientation is not None and orientation != ("vertical" if location in ("left", "right") else "horizontal"):
         raise TypeError("location and orientation are mutually exclusive")
@@ -311,8 +323,7 @@ def apply_aspect(ax):
     the axes' scales (a log axis in decades), and kept, as its set_ybound
     keeps it; fixed limits move with its warning."""
     from _graphics import Panel
-    # (the data limits: an image's extent too when it has no pixels (hidden for that), as matplotlib's dataLim)
-    bb = Panel([p for p in ax._prims if not p.options.get("hidden") or p.kind == "image"]).data_bbox()
+    bb = Panel(ax._lim_prims()).data_bbox()  # (hidden artists' too, as matplotlib's dataLim)
     (fx, ix), (fy, iy) = _scale(ax, "x"), _scale(ax, "y")
     try:
         (x0, x1), (y0, y1) = [fx(v) for v in ax._xlim()], [fy(v) for v in ax._ylim()]
@@ -330,8 +341,8 @@ def apply_aspect(ax):
     if len(ax._group("x")) > 1 and len(ax._group("y")) > 1:
         raise RuntimeError("set_aspect(..., adjustable='datalim') or axis('equal') are not allowed when both axes are "
                            "shared.  Try set_aspect(..., adjustable='box').")
-    if bb is None or None in bb:
-        return
+    # (no data: matplotlib's null data limits, inf to -inf)
+    bb = [none if v is None else v for v, none in zip(bb or (None,) * 4, (math.inf, -math.inf) * 2)]
     # (the data, as matplotlib's log transform takes it: at or below 0 is
     # clipped to -1000)
     clip = lambda f, v: -1000.0 if f is math.log10 and v <= 0 else f(v)
@@ -360,34 +371,10 @@ def apply_aspect(ax):
         raise ValueError("Axis limits cannot be NaN or Inf") from None
     if not all(math.isfinite(v) for v in new):
         raise ValueError("Axis limits cannot be NaN or Inf")
-    if ax._opts.get(a + "min") is not None or ax._opts.get(a + "max") is not None:
+    if not ax._autoscale_on(a):
         import sys
         sys.stderr.write("Ignoring fixed %s limits to fulfill fixed data aspect with adjustable data limits.\n" % a)
-        ax._opts[a + "min"], ax._opts[a + "max"] = new
-    else:
-        ax._opts["_" + a + "view"] = new
-    ax._sync(a)
-
-
-def ticks_view(ax, a, ticks):
-    """matplotlib's set_ticks: the view widened, now, to take in the ticks
-    (never narrowed; its direction kept).  Limits that were set are
-    widened; an autoscaled view is widened until new data, a set_xlim or
-    autoscale() scales it again."""
-    if not ticks:
-        return
-    lo, hi = ax._xlim() if a == "x" else ax._ylim()
-    inv = hi < lo
-    vlo, vhi = (hi, lo) if inv else (lo, hi)
-    nlo, nhi = min(vlo, min(ticks)), max(vhi, max(ticks))
-    if (nlo, nhi) == (vlo, vhi):
-        return
-    new = (nhi, nlo) if inv else (nlo, nhi)
-    if ax._opts.get(a + "min") is not None or ax._opts.get(a + "max") is not None:
-        ax._opts[a + "min"], ax._opts[a + "max"] = new
-        ax._opts.pop(a + "invert", None)
-    else:
-        ax._opts["_" + a + "view"] = new
+    ax._set_lim(a, *new, auto=None)
 
 
 class TickText:
@@ -441,12 +428,12 @@ def _log_decades(vmin, vmax, n_request):
 def _tick_space(ax, a):
     """matplotlib's Axis.get_tick_space: how many tick labels fit along the
     axis (its length in points over 3 label sizes for x, 2 for y), 2 to 9."""
-    from matplotlib.pyplot import _size_px, PT
-    p = position(ax)
+    # (of the Axes whose locator it is, in the box an aspect left when it was last applied)
+    ax = ax._locator_axes(a)
+    p = ax._active_position()
     w, h = ax.figure._size
     length = (p.width * w if a == "x" else p.height * h) * 72
-    size = _size_px(rcParams.get(a + "tick.labelsize", "medium"), 10) / PT
-    return max(2, min(9, int(math.floor(length / (size * (3 if a == "x" else 2))))))
+    return max(2, min(9, int(math.floor(length / (ax._tick_size(a) * (3 if a == "x" else 2))))))
 
 
 def ticklabels(ax, a):
@@ -455,7 +442,7 @@ def ticklabels(ax, a):
     formatter's, or the labels set) and rotation."""
     import re
     from _graphics import mpl_ticks, _mpl_labels
-    p = ax._panel()
+    p = ax._panel(ticks=(a,))
     xlo, xhi, ylo, yhi, xlog, ylog = p.ranges(500, 400)
     lo, hi, log = (xlo, xhi, xlog) if a == "x" else (ylo, yhi, ylog)
     pos, labs = ax._opts.get(a + "ticks"), ax._opts.get(a + "ticklabels")
@@ -469,7 +456,7 @@ def ticklabels(ax, a):
             labs = [seq[i] if i < len(seq) else "" for i in range(len(pos))]
     if pos is None and log and min(lo, hi) > 0:
         # (matplotlib's LogLocator and LogFormatterSciNotation: decades, as 10^k)
-        ks = _log_decades(min(lo, hi), max(lo, hi), _tick_space(ax, a))
+        ks = _log_decades(*(p.options.get(a + "locator_range") or (min(lo, hi), max(lo, hi))), _tick_space(ax, a))
         pos, texts = [10.0 ** k for k in ks], ["$\\mathdefault{10^{%d}}$" % k for k in ks]
         # (labels set without ticks: by position among the locator's, as matplotlib's FixedFormatter)
         seq = ax._opts.get(a + "ticklabels_pos")
@@ -514,12 +501,11 @@ class FigureCanvas:
         self.figure = figure
 
     def draw(self):
+        # (each Axes' aspect applied, then the view of each one shown read, as matplotlib's draw does)
         for ax in self.figure.axes:
-            # (drawn: a pending autoscale taken and the limits read, as matplotlib's draw does: a later join has nothing
-            # of theirs pending)
-            ax._xlim()
-            ax._ylim()
             ax._apply_aspect()
+        for ax in self.figure._drawn_axes():
+            ax._unstale()
             for p in ax._prims:
                 if p.kind == "table" and p.table.get_visible():
                     p.table._update_positions()  # (its cells laid out, as matplotlib's draw lays them out)
@@ -543,7 +529,8 @@ class FigureCanvas:
 
     def get_width_height(self, physical=False):
         w, h = self.figure._size
-        return (int(round(w * self.figure.dpi)), int(round(h * self.figure.dpi)))
+        # (a size just under a whole pixel that whole pixel, as matplotlib's: 2.3 inches at 100 dpi, 229.99999999999997)
+        return (int(w * self.figure.dpi + 1e-8), int(h * self.figure.dpi + 1e-8))
 
 
 def set_aspect(ax, aspect, adjustable=None):
@@ -568,108 +555,6 @@ def set_adjustable(ax, adjustable):
     ax._opts["_adjustable"] = adjustable
 
 
-def autoscale(ax, enable, axis, tight=None):
-    """Axes.autoscale: on (the limits from the data again, in the axis's
-    current direction) or off (the current limits kept); None leaves it on or
-    off as it is (and both axes, as matplotlib's, whatever axis says);
-    tight=True: that axis's margins 0 first, as matplotlib's.
-    An axis shared with other Axes changes for all of them; one without data
-    keeps its view, as matplotlib's autoscale_view."""
-    # (autoscaling again gives matplotlib's once-per-autoscale warnings again, of the axes autoscaled)
-    from matplotlib.pyplot import _unwarn
-    if enable is not None and not enable:
-        # (the flags alone, the view the last one read, as matplotlib's; tight not read)
-        for a in ("x", "y"):
-            if axis in ("both", a):
-                ax._set_autoscale(a, False)
-        return
-    for a in ("x", "y"):
-        if axis in ("both", a) or enable is None:
-            ax._keep_view(a)
-    _unwarn(ax, "xy" if axis == "both" or enable is None else axis)
-    # (the views as they are before tight changes the margins: a view autoscaled with them is still the view; which
-    # of them only autoscaling made and nothing has read, before reading them)
-    # (tight is set before the views are read: a view still pending is computed lazily in matplotlib, so with the
-    # _tight given here (no rounding to the ticks or decades))
-    if tight is not None:
-        ax._opts["_tight"] = bool(tight)
-    auto_made = {a: ax._opts.get("_" + a + "view_auto") for a in ("x", "y")}
-    # (reads matplotlib's autoscale doesn't make: a sibling's limits set apart left as they are, Axes._settle)
-    from matplotlib.pyplot import _SETTLE_OFF
-    _SETTLE_OFF[0] += 1
-    # (and not a read: matplotlib's autoscale reads no limits, so an autoscale pending on either axis stays pending,
-    # for a later join to see)
-    marks = {(id(g), k): (g, g.__dict__.get(k)) for b in ("x", "y") for g in ax._group(b) for k in ("_aread_x", "_aread_y")}
-    try:
-        views = {a: (ax._xlim() if a == "x" else ax._ylim()) for a in ("x", "y")}
-    finally:
-        for a in ("x", "y"):
-            if auto_made[a]:
-                ax._opts["_" + a + "view_auto"] = True  # (still unread)
-        _SETTLE_OFF[0] -= 1
-        for (_, k), (g, v) in marks.items():
-            if v is None:
-                g.__dict__.pop(k, None)
-            else:
-                g.__dict__[k] = v
-    for a in ("x", "y"):
-        # (enable None: both axes, whatever axis says, as matplotlib's)
-        if axis not in ("both", a) and enable is not None:
-            continue
-        group = ax._group(a)
-        if tight:
-            # (this Axes' margin, as matplotlib's; a shared axis autoscales with the margins of the Axes that asked)
-            ax._opts[a + "margin"] = 0.0
-        if tight is not None:
-            ax._opts["_tight"] = bool(tight)  # (matplotlib's _tight: no rounding of the view to its ticks)
-        ax._request(a)
-        for g in group:
-            g.__dict__["_mfrom_" + a] = ax
-        if enable is None and ax._opts.get("_" + a + "fixed"):
-            continue
-        if (enable or enable is None) and any(g._opts.get("_" + a + "fixed") for g in group if g is not ax):
-            # (another Axes sharing the axis keeps its limits: this one autoscales again, and the view is autoscaled
-            # when first read, by the Axes read, as matplotlib's lazy autoscale_view)
-            for k in ("_" + a + "fixed", "_" + a + "off", "_" + a + "auto_kept"):
-                ax._opts.pop(k, None)
-            # (the view it shows now held, not limits set, as matplotlib's viewLim with autoscaling on: autoscaled
-            # again by the first Axes to read it after new data if that one autoscales, else kept)
-            lo, hi = ax._opts.pop(a + "min", None), ax._opts.pop(a + "max", None)
-            if lo is not None or hi is not None or ax._opts.get("_" + a + "view") is None:
-                lo, hi = ax.__dict__.get("_viewat_" + a, views[a])
-                ax._opts[a + "invert"] = bool(hi < lo)
-                ax._opts["_" + a + "view"] = (min(lo, hi), max(lo, hi))
-                ax._opts.pop("_" + a + "view_auto", None)
-            for g in group:
-                g._opts["_" + a + "stale"] = True
-            continue
-        if enable or enable is None:
-            # (an inverted axis stays inverted, as matplotlib's autoscale_view keeps the direction)
-            lo, hi = views[a]
-            # (a view only autoscaling made, never set: matplotlib computes it once, lazily, so with tight's margins;
-            # a log axis's was made when its scale was set, as matplotlib's set_xscale autoscales it then)
-            unset = auto_made[a] or (
-                ax._opts.get("_" + a + "view") is None and ax._opts.get(a + "min") is None
-                and ax._opts.get(a + "max") is None and ax._opts.get(a + "scale") != "log"
-                and not ax._opts.get(a + "invert"))
-            for k in (a + "min", a + "max", "_" + a + "view", "_" + a + "fixed", "_" + a + "view_auto", "_" + a + "off",
-                      "_" + a + "auto_kept"):
-                ax._opts.pop(k, None)
-            ax._opts[a + "invert"] = bool(hi < lo)
-            if not ax._has_data(a):
-                # (no data: a view set before kept, as matplotlib's mutated viewLim; the initial 0 to 1, or a view
-                # only this autoscaling made, autoscaled from nothing finite: -0.05 to 0.05 and the margins, a view
-                # that stays one autoscaling made, as matplotlib computes it once, lazily)
-                if (lo, hi) == (0.0, 1.0) or unset:
-                    from _graphics import _mpl_autoscale
-                    m = ax._opts.get(a + "margin")
-                    lo, hi = _mpl_autoscale(None, None, ax._opts.get("margins", 0.05) if m is None else m, (), True)
-                    ax._opts[a + "invert"] = False
-                    ax._opts["_" + a + "view_auto"] = True
-                ax._opts["_" + a + "view"] = (min(lo, hi), max(lo, hi))
-        ax._sync(a)
-
-
 def set_position(ax, pos):
     """Axes.set_position: [left, bottom, width, height] or a Bbox, in figure
     coordinates (kept as given: no float lost)."""
@@ -679,23 +564,11 @@ def set_position(ax, pos):
         l, b, w, h = (float(v) for v in pos)
     ax = root(ax)
     # (a grid subplot's cell kept, so subplots_adjust can put it back there, as matplotlib's does)
-    if getattr(ax, "_grid", None) is not None and getattr(ax, "_grid_cell", None) is None:
+    if (getattr(ax, "_grid", None) or getattr(ax, "_spec", None)) is not None and getattr(ax, "_grid_cell", None) is None:
         ax._grid_cell = (ax._rect, ax._opts.get("exact"))
     ax._rect = (l, 1 - b - h, w, h)
     ax._bounds = (l, b, w, h)
     # (the colorbars made before: their room taken from the box this replaces)
     ax._bounds_cbs = len(getattr(ax, "_cbs", []))
     ax._opts["exact"] = True
-
-
-def _autoscale_now(ax, a):
-    """the a axis autoscaled again from its data, in its current direction, for the whole group sharing it (the
-    view a stale autoscale request leaves to its first reader)"""
-    lo, hi = ax._opts.get(a + "min"), ax._opts.get(a + "max")
-    inverted = lo is not None and hi is not None and hi < lo
-    for g in ax._group(a):
-        for k in (a + "min", a + "max", "_" + a + "view", "_" + a + "view_auto"):
-            g._opts.pop(k, None)
-        if inverted:
-            g._opts[a + "invert"] = True
-    ax._sync(a)
+    ax.__dict__.pop("_applied", None)

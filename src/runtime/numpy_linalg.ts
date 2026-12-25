@@ -1,9 +1,8 @@
 // Dense linear algebra for numpy.linalg, on row-major Float64Arrays:
 // LU with partial pivoting (det, solve, inv), Householder QR, Cholesky,
 // symmetric eigenproblems (Householder tridiagonalization + implicit QL,
-// EISPACK's tred2/tql2 in JAMA's form), general eigenproblems (Hessenberg reduction + shifted
-// QR with eigenvectors, as EISPACK orthes/hqr2, the algorithm of JAMA), and
-// the SVD by one-sided Jacobi.  Batched (stacked) matrices are handled in
+// EISPACK's tred2/tql2 in JAMA's form), general eigenproblems (LAPACK's dgeev: balancing and
+// normalization here, the rest in geev.ts), and the SVD by one-sided Jacobi.  Batched (stacked) matrices are handled in
 // lib/numpy/linalg.py, which calls these on one matrix at a time.
 
 import { qrPanelWork, scipyQR } from "./scipy_qr";
@@ -13,6 +12,7 @@ import { newBuiltinModule } from "./modules";
 import { NDArray, empty, toDtype, ascontig, fma64, gemvT, gemvN, copy as npcopy, admitWork } from "./numpy";
 import { glibcLog, glibcExp, fmaExact } from "./libm";
 import { gemmBuffers, wasmFusedFMA, wasmKernels, wasmLU, wasmLuSolve, wasmQr, wasmQrUnits, wasmSymEig, wasmGenEig, wasmSVD } from "./kernels";
+import { geev, nrm2x87 } from "./geev";
 import * as FD from "./fdlibm";
 import { useNd, ndCholesky, ndLu, ndMatlabSolve, ndUpperInverse, ndMemoryMax, ndPath, ndProducts, ndRequestWarm, ndScratch, ndThreads, ndWarmState } from "./nd";
 import { ndHasUpperInverse, ndUpperInverseCalls } from "./nd";
@@ -397,6 +397,8 @@ function cholSolve1(R: Float64Array, n: number, x: Float64Array): void {
 // call would be slower by the module's loading (as LU_ND_MIN's rule). For the factors alone (modes "r" and "raw") and
 // lstsq, whose unblocked code is slower, from 96 x 96 on.
 const QR_ND_MIN = 160 ** 3, QR_RAW_ND_MIN = 96 ** 3;
+// Up to this m n min(m, n) scipy.linalg.qr computes a real QR in SciPy's summation orders
+const SCIPY_QR_WORK = 512;
 const qrNd = (m: number, n: number, min = QR_RAW_ND_MIN) => m * n * Math.min(m, n) >= min && useNd() && ndHasQr();
 
 // ndQr between two polls: the module can't be interrupted while it runs,
@@ -1415,7 +1417,12 @@ function symEig(A: Float64Array, n: number): [Float64Array, Float64Array] {
     if (!found) {
       part.sort((i, j) => i - j);
       const B = entries(part);
-      found = uneven ? qlSymEig(B, m) : evenSymEig(B, m, high);
+      // (scaled down, small rows beside entries over 2^400 would vanish: only if the numbers overflow as they are)
+      if (uneven && high > 1) {
+        found = qlSymEig(B, m);
+        if (found.some((x) => x.some((v) => !Number.isFinite(v)))) found = null;
+      }
+      found ??= evenSymEig(B, m, high);
     }
     const [w, V] = found;
     for (let c = 0; c < m; c++) {
@@ -1656,6 +1663,9 @@ function rotate(A: Float64Array, o: number, p: number, n: number, c: number, s: 
   }
 }
 
+// (TINY, FAINT and UP as in kernels/src/eigen.rs, which says what they are for: numbers that have lost digits, below
+// 2^-1022, make neither a rotation nor a reflection)
+const TINY = 2 ** -966, FAINT = 2 ** -900, UP = 2 ** 600;
 function qlSymEig(A: Float64Array, n: number): [Float64Array, Float64Array] {
   const ws = wasmSymEig(A, n);
   if (ws === "noconv") linalgError("Eigenvalues did not converge");
@@ -1752,7 +1762,7 @@ function qlSymEig(A: Float64Array, n: number): [Float64Array, Float64Array] {
     tst1 = Math.max(tst1, Math.abs(d[l]) + Math.abs(e[l]));
     let m = l;
     while (m < n) {
-      if (Math.abs(e[m]) <= eps * tst1) break;
+      if (Math.abs(e[m]) <= eps * tst1 + TINY) break;
       m++;
     }
     if (m > l) {
@@ -1795,7 +1805,7 @@ function qlSymEig(A: Float64Array, n: number): [Float64Array, Float64Array] {
         p = (-s * s2 * c3 * el1 * e[l]) / dl1;
         e[l] = s * p;
         d[l] = c * p;
-      } while (Math.abs(e[l]) > eps * tst1);
+      } while (Math.abs(e[l]) > eps * tst1 + TINY);
     }
     d[l] = d[l] + f;
     e[l] = 0;
@@ -1810,540 +1820,224 @@ function qlSymEig(A: Float64Array, n: number): [Float64Array, Float64Array] {
   return [w, vec];
 }
 
-// ------------------------------------------------------------------ general eigenproblem (orthes + hqr2)
+// ------------------------------------------------------------------ general eigenproblem
 
-// Balancing, as LAPACK's dgebal with job 'B' does it: first a permutation P that moves rows
-// and columns isolating an eigenvalue (all other entries in the active block zero) to the
-// bottom and top, then a diagonal similarity D^-1 B D of the remaining block by powers of two
-// (EISPACK balanc's iteration), both exact, making its rows and columns of comparable size.
-// LAPACK's dgeev, so NumPy's eig, and MATLAB's eig balance by default; without it a badly
-// scaled companion matrix loses its small eigenvalues ((x^2 + 1e20 x + 1)(x^2 + 3x + 2) gave 0
-// for -1e-20).  A scaling that would take an entry out of [2^-1000, 2^1000], or a row's
-// cumulative scale D[i] out of [2^-500, 2^500], is skipped, and at most BALANCE_SWEEPS sweeps are
-// made.  (So unscaling the eigenvectors stays exact: hqr2's own overflow control keeps their
-// entries below about 1/sqrt(eps), so times D[i] they stay finite, and they only lose bits below
-// 2^-522 of the largest.)  Interrupts are polled at each row or column searched and scaled.  Returns B = D^-1 P' A P D, the permutation p (B's row k
-// is A's row p[k], scaled) and D.
-const BALANCE_SWEEPS = 100;
-function balance(A: Float64Array, n: number, permuteOnly = false): [Float64Array, Int32Array, Float64Array] {
-  const B = Float64Array.from(A), D = new Float64Array(n).fill(1);
-  const p = new Int32Array(n);
-  for (let i = 0; i < n; i++) p[i] = i;
-  const exchange = (i: number, j: number) => {
-    if (i === j) return;
-    for (let k = 0; k < n; k++) [B[k * n + i], B[k * n + j]] = [B[k * n + j], B[k * n + i]];
-    for (let k = 0; k < n; k++) [B[i * n + k], B[j * n + k]] = [B[j * n + k], B[i * n + k]];
-    [p[i], p[j]] = [p[j], p[i]];
+// Balancing, as LAPACK 3.12's dgebal with job 'B' (ported from its Fortran, modified BSD: NOTICE.md): first a
+// permutation P that moves rows and columns isolating an eigenvalue (all other entries in the active block zero) to
+// the bottom and top, then a diagonal similarity D^-1 B D of the remaining block lo..hi by powers of two, making its
+// rows and columns of comparable size. LAPACK's dgeev, so NumPy's eig, and MATLAB's eig balance by default; without it
+// a badly scaled companion matrix loses its small eigenvalues ((x^2 + 1e20 x + 1)(x^2 + 3x + 2) gave 0 for -1e-20).
+// a: n x n by columns, overwritten. Returns lo, hi (from 1) and scale: D(j) for j in lo..hi, else the row and column
+// exchanged with j. A sweep that changes nothing ends it, as dgebal (each change makes a row and its column together 5%
+// smaller, so one comes); interrupts are polled at each row or column searched and scaled. permuteOnly: job 'P'.
+function balance(a: Float64Array, n: number, permuteOnly = false): { lo: number; hi: number; scale: Float64Array } {
+  const scale = new Float64Array(n + 1).fill(1), o = -1 - n;
+  // (columns i and m of rows 1..l, rows i and m of columns k..n)
+  const exchange = (i: number, m: number, k: number, l: number) => {
+    scale[m] = i;
+    if (i === m) return;
+    for (let r = 1; r <= l; r++) {
+      const p = o + r + i * n, q = o + r + m * n, t = a[p];
+      a[p] = a[q];
+      a[q] = t;
+    }
+    for (let c = k; c <= n; c++) {
+      const p = o + i + c * n, q = o + m + c * n, t = a[p];
+      a[p] = a[q];
+      a[q] = t;
+    }
   };
-  let lo = 0, hi = n - 1;
+  let k = 1, l = n;
   // (rows isolating an eigenvalue, to the bottom)
-  for (let found = true; found && hi > 0;) {
-    found = false;
-    for (let j = hi; j >= 0; j--) {
+  for (let again = true; again;) {
+    again = false;
+    for (let i = l; i >= 1; i--) {
       pollInterrupt();
-      let zero = true;
-      for (let k = lo; k <= hi; k++) if (k !== j && B[j * n + k] !== 0) { zero = false; break; }
-      if (zero) {
-        exchange(j, hi);
-        hi--;
-        found = true;
-        break;
-      }
+      let j = 1;
+      while (j <= l && (j === i || a[o + i + j * n] === 0)) j++;
+      if (j <= l) continue;
+      exchange(i, l, k, l);
+      again = true;
+      if (l === 1) return { lo: 1, hi: 1, scale };
+      l--;
     }
   }
   // (columns isolating one, to the top)
-  for (let found = true; found && lo < hi;) {
-    found = false;
-    for (let j = lo; j <= hi; j++) {
-      pollInterrupt();
-      let zero = true;
-      for (let k = lo; k <= hi; k++) if (k !== j && B[k * n + j] !== 0) { zero = false; break; }
-      if (zero) {
-        exchange(j, lo);
-        lo++;
-        found = true;
-        break;
-      }
-    }
-  }
-  if (permuteOnly) return [B, p, D];
-  const HI = 2 ** 1000, LO = 2 ** -1000;
-  for (let sweep = 0, again = true; again && sweep < BALANCE_SWEEPS; sweep++) {
+  for (let again = true; again;) {
     again = false;
-    for (let i = lo; i <= hi; i++) {
+    for (let j = k; j <= l; j++) {
       pollInterrupt();
-      // (the norms over the active block; the scaling applies to the whole row and column)
-      let c = 0, r = 0;
-      for (let j = lo; j <= hi; j++) {
-        if (j === i) continue;
-        c += Math.abs(B[j * n + i]);
-        r += Math.abs(B[i * n + j]);
-      }
-      if (c === 0 || r === 0) continue;
-      const s = c + r;
-      let f = 1, g = r / 2;
-      while (c < g && f < HI) {
-        f *= 2;
-        c *= 4;
-      }
-      g = r * 2;
-      while (c >= g && f > LO) {
-        f /= 2;
-        c /= 4;
-      }
-      if (f === 1 || (c + r) / f >= 0.95 * s) continue;
-      // (the row's cumulative scale stays in [2^-500, 2^500])
-      const Di = D[i] * f;
-      if (Di > 2 ** 500 || Di < 2 ** -500) continue;
-      // (column i is multiplied by f and row i divided by it: every entry must stay in range)
-      let ok = true;
-      for (let j = 0; j < n && ok; j++) {
-        if (j === i) continue;
-        const cv = Math.abs(B[j * n + i]) * f, rv = Math.abs(B[i * n + j]) / f;
-        if (cv > HI || rv > HI || (cv !== 0 && cv < LO) || (rv !== 0 && rv < LO)) ok = false;
-      }
-      if (!ok) continue;
-      D[i] = Di;
+      let i = k;
+      while (i <= l && (i === j || a[o + i + j * n] === 0)) i++;
+      if (i <= l) continue;
+      exchange(j, k, k, l);
       again = true;
-      for (let j = 0; j < n; j++) {
-        if (j === i) continue;
-        B[j * n + i] *= f;
-        B[i * n + j] /= f;
-      }
+      k++;
     }
   }
-  return [B, p, D];
+  if (permuteOnly) return { lo: k, hi: l, scale };
+  const sfmin1 = 2 ** -970, sfmax1 = 2 ** 970, sfmin2 = 2 ** -969, sfmax2 = 2 ** 969;
+  for (let again = true; again;) {
+    again = false;
+    for (let i = k; i <= l; i++) {
+      pollInterrupt();
+      // (the norms over the active block; ca and ra, the largest entries of the whole column and row, which the
+      // scaling applies to)
+      let c = nrm2x87(a, o + k + i * n, l - k + 1, 1), r = nrm2x87(a, o + i + k * n, l - k + 1, n), ca = 0, ra = 0;
+      for (let j = 1; j <= l; j++) ca = Math.max(ca, Math.abs(a[o + j + i * n]));
+      for (let j = k; j <= n; j++) ra = Math.max(ra, Math.abs(a[o + i + j * n]));
+      if (c === 0 || r === 0) continue;
+      let g = r / 2, f = 1;
+      const s = c + r;
+      while (c < g && Math.max(f, c, ca) < sfmax2 && Math.min(r, g, ra) > sfmin2) {
+        f *= 2;
+        c *= 2;
+        ca *= 2;
+        r /= 2;
+        g /= 2;
+        ra /= 2;
+      }
+      g = c / 2;
+      while (g >= r && Math.max(r, ra) < sfmax2 && Math.min(f, c, g, ca) > sfmin2) {
+        f /= 2;
+        c /= 2;
+        g /= 2;
+        ca /= 2;
+        r *= 2;
+        ra *= 2;
+      }
+      if (c + r >= 0.95 * s) continue;
+      if (f < 1 && scale[i] < 1 && f * scale[i] <= sfmin1) continue;
+      if (f > 1 && scale[i] > 1 && scale[i] >= sfmax1 / f) continue;
+      scale[i] *= f;
+      again = true;
+      for (let j = k; j <= n; j++) a[o + i + j * n] *= 1 / f;
+      for (let j = 1; j <= l; j++) a[o + j + i * n] *= f;
+    }
+  }
+  return { lo: k, hi: l, scale };
 }
 
-// Eigenvalues and eigenvectors of the general matrix A, balanced first unless nobalance:
-// [real parts, imaginary parts, the vectors as eigNormalize gives them].
-function genEig(A: Float64Array, n: number, nobalance = false): [Float64Array, Float64Array, Float64Array] {
-  if (nobalance) {
-    const [d, e, V] = genEigCore(A, n);
-    return eigNormalize(n, d, e, V);
-  }
-  const [B, p, D] = balance(A, n);
-  const [d, e, W] = genEigCore(B, n);
-  // (A's eigenvectors are P D times B's: exact, a permutation and powers of two)
-  const V: number[][] = Array.from({ length: n }, () => new Array(n).fill(0));
-  for (let k = 0; k < n; k++) for (let j = 0; j < n; j++) V[p[k]][j] = W[k][j] * D[k];
-  return eigNormalize(n, d, e, V);
-}
-
-function genEigCore(A: Float64Array, n: number, schur?: Float64Array): [number[], number[], number[][]] {
-  const g = schur ? null : wasmGenEig(A, n);
-  if (g === "noconv") linalgError("Eigenvalues did not converge");
-  if (g) {
-    const V = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => g.W[j * n + i]));
-    return [Array.from(g.d), Array.from(g.e), V];
-  }
-  const H: number[][] = [];
-  for (let i = 0; i < n; i++) H.push(Array.from(A.subarray(i * n, i * n + n)));
-  const V: number[][] = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => (i === j ? 1 : 0)));
-  const ort = new Array(n).fill(0);
-  const d = new Array(n).fill(0), e = new Array(n).fill(0);
-  // reduce to Hessenberg form (orthes)
-  const low = 0, high = n - 1;
-  for (let m = low + 1; m <= high - 1; m++) {
-    pollInterrupt();
-    let scale = 0;
-    for (let i = m; i <= high; i++) scale += Math.abs(H[i][m - 1]);
-    if (scale !== 0) {
-      let h = 0;
-      for (let i = high; i >= m; i--) {
-        ort[i] = H[i][m - 1] / scale;
-        h += ort[i] * ort[i];
-      }
-      let g = Math.sqrt(h);
-      if (schur && scale === Math.abs(H[m][m - 1]) && H.slice(m + 1).every(row => row[m - 1] === 0)) {
-        ort[m] = 0;
-        continue;
-      }
-      if (schur ? ort[m] >= 0 : ort[m] > 0) g = -g;
-      h -= ort[m] * g;
-      ort[m] -= g;
-      for (let j = m; j < n; j++) {
-        let f = 0;
-        for (let i = high; i >= m; i--) f += ort[i] * H[i][j];
-        f /= h;
-        for (let i = m; i <= high; i++) H[i][j] -= f * ort[i];
-      }
-      for (let i = 0; i <= high; i++) {
-        let f = 0;
-        for (let j = high; j >= m; j--) f += ort[j] * H[i][j];
-        f /= h;
-        for (let j = m; j <= high; j++) H[i][j] -= f * ort[j];
-      }
-      ort[m] = scale * ort[m];
-      H[m][m - 1] = scale * g;
-    }
-  }
-  for (let m = high - 1; m >= low + 1; m--) {
-    pollInterrupt();
-    if (H[m][m - 1] !== 0 && (!schur || ort[m] !== 0)) {
-      for (let i = m + 1; i <= high; i++) ort[i] = H[i][m - 1];
-      for (let j = m; j <= high; j++) {
-        let g = 0;
-        for (let i = m; i <= high; i++) g += ort[i] * V[i][j];
-        g = g / ort[m] / H[m][m - 1];
-        for (let i = m; i <= high; i++) V[i][j] += g * ort[i];
-      }
-    }
-  }
-  // hqr2: real Schur form and eigenvectors
-  let nn = n, N = nn - 1;
-  const eps = 2 ** -52;
-  // (the smallest number safely treated as negligible, as dlahqr's smlnum: safmin n / ulp)
-  const smlnum = 2 ** -1022 * (n / eps);
-  let exshift = 0, p = 0, q = 0, r = 0, s = 0, z = 0, t: number, w: number, x: number, y: number;
-  let norm = 0;
-  for (let i = 0; i < nn; i++) for (let j = Math.max(i - 1, 0); j < nn; j++) norm += Math.abs(H[i][j]);
-  let iter = 0;
-  let cdivr = 0, cdivi = 0;
-  const cdiv = (xr: number, xi: number, yr: number, yi: number) => {
-    let rr: number, dd: number;
-    if (Math.abs(yr) > Math.abs(yi)) {
-      rr = yi / yr;
-      dd = yr + rr * yi;
-      cdivr = (xr + rr * xi) / dd;
-      cdivi = (xi - rr * xr) / dd;
-    } else {
-      rr = yr / yi;
-      dd = yi + rr * yr;
-      cdivr = (rr * xr + xi) / dd;
-      cdivi = (rr * xi - xr) / dd;
+// z (by columns) = P z, P balance's permutation
+function unpermute(z: Float64Array, n: number, lo: number, hi: number, scale: Float64Array): void {
+  const back = (i: number) => {
+    for (let j = 0, p = i - 1, q = scale[i] - 1; j < n; j++, p += n, q += n) {
+      const t = z[p];
+      z[p] = z[q];
+      z[q] = t;
     }
   };
-  while (N >= low) {
-    pollInterrupt();
-    let l = N;
-    while (l > low) {
-      s = Math.abs(H[l - 1][l - 1]) + Math.abs(H[l][l]);
-      // (both diagonal entries 0: the neighbouring subdiagonal entries, as dlahqr does, not the
-      // whole matrix's norm, which split a balanced companion matrix at once and returned its 0
-      // diagonal entry for -1e-12)
-      if (s === 0) {
-        if (l - 2 >= low) s += Math.abs(H[l - 1][l - 2]);
-        if (l + 1 <= N) s += Math.abs(H[l + 1][l]);
-      }
-      if (H[l][l - 1] === 0) break; // (JAMA misses the zero matrix)
-      if (Math.abs(H[l][l - 1]) < eps * s) {
-        // (a small subdiagonal splits the matrix only if the product of the two off-diagonal
-        // entries is negligible too: the Ahues-Tisseur test, LAPACK dlahqr's. Otherwise a
-        // well-separated small eigenvalue is lost: [-1e20 -1; 1 0] gave 0 for -1e-20)
-        const sub = Math.abs(H[l][l - 1]), sup = Math.abs(H[l - 1][l]);
-        const ab = Math.max(sub, sup), ba = Math.min(sub, sup);
-        const dg = Math.abs(H[l][l]), df = Math.abs(H[l - 1][l - 1] - H[l][l]);
-        const aa = Math.max(dg, df), bb = Math.min(dg, df);
-        const s2 = aa + ab;
-        if (ba * (ab / s2) <= Math.max(smlnum, eps * (bb * (aa / s2)))) break;
-      }
-      l--;
-    }
-    if (l === N) {
-      H[N][N] = H[N][N] + exshift;
-      d[N] = H[N][N];
-      e[N] = 0;
-      N--;
-      iter = 0;
-    } else if (l === N - 1) {
-      w = H[N][N - 1] * H[N - 1][N];
-      p = (H[N - 1][N - 1] - H[N][N]) / 2;
-      q = p * p + w;
-      z = Math.sqrt(Math.abs(q));
-      H[N][N] = H[N][N] + exshift;
-      H[N - 1][N - 1] = H[N - 1][N - 1] + exshift;
-      x = H[N][N];
-      if (q >= 0) {
-        z = p >= 0 ? p + z : p - z;
-        d[N - 1] = x + z;
-        d[N] = d[N - 1];
-        if (z !== 0) d[N] = x - w / z;
-        e[N - 1] = 0;
-        e[N] = 0;
-        x = H[N][N - 1];
-        s = Math.abs(x) + Math.abs(z);
-        p = x / s;
-        q = z / s;
-        r = Math.sqrt(p * p + q * q);
-        p /= r;
-        q /= r;
-        for (let j = N - 1; j < nn; j++) {
-          z = H[N - 1][j];
-          H[N - 1][j] = q * z + p * H[N][j];
-          H[N][j] = q * H[N][j] - p * z;
-        }
-        for (let i = 0; i <= N; i++) {
-          z = H[i][N - 1];
-          H[i][N - 1] = q * z + p * H[i][N];
-          H[i][N] = q * H[i][N] - p * z;
-        }
-        for (let i = low; i <= high; i++) {
-          z = V[i][N - 1];
-          V[i][N - 1] = q * z + p * V[i][N];
-          V[i][N] = q * V[i][N] - p * z;
-        }
-      } else {
-        d[N - 1] = x + p;
-        d[N] = x + p;
-        e[N - 1] = z;
-        e[N] = -z;
-      }
-      N -= 2;
-      iter = 0;
-    } else {
-      x = H[N][N];
-      y = 0;
-      w = 0;
-      if (l < N) {
-        y = H[N - 1][N - 1];
-        w = H[N][N - 1] * H[N - 1][N];
-      }
-      if (schur) {
-        // A real trailing pair gives two equal shifts at the root closest
-        // to the bottom diagonal, as in the Francis step of DLAHQR.
-        const half = (y - x) / 2, delta = half * half + w;
-        if (delta >= 0) {
-          const root = half + fsign(Math.sqrt(delta), half);
-          if (root) x -= w / root;
-          y = x;
-          w = 0;
-        }
-      }
-      if (iter === 10) {
-        exshift += x;
-        for (let i = low; i <= N; i++) H[i][i] -= x;
-        s = Math.abs(H[N][N - 1]) + Math.abs(H[N - 1][N - 2]);
-        x = y = 0.75 * s;
-        w = -0.4375 * s * s;
-      }
-      if (iter === 30) {
-        s = (y - x) / 2;
-        s = s * s + w;
-        if (s > 0) {
-          s = Math.sqrt(s);
-          if (y < x) s = -s;
-          s = x - w / ((y - x) / 2 + s);
-          for (let i = low; i <= N; i++) H[i][i] -= s;
-          exshift += s;
-          x = y = w = 0.964;
-        }
-      }
-      iter++;
-      if (iter > 1000) linalgError("Eigenvalues did not converge");
-      let m = N - 2;
-      while (m >= l) {
-        z = H[m][m];
-        r = x - z;
-        s = y - z;
-        p = (r * s - w) / H[m + 1][m] + H[m][m + 1];
-        q = H[m + 1][m + 1] - z - r - s;
-        r = H[m + 2][m + 1];
-        s = Math.abs(p) + Math.abs(q) + Math.abs(r);
-        p /= s;
-        q /= s;
-        r /= s;
-        if (m === l) break;
-        if (Math.abs(H[m][m - 1]) * (Math.abs(q) + Math.abs(r)) < eps * (Math.abs(p) * (Math.abs(H[m - 1][m - 1]) + Math.abs(z) + Math.abs(H[m + 1][m + 1])))) break;
-        m--;
-      }
-      for (let i = m + 2; i <= N; i++) {
-        H[i][i - 2] = 0;
-        if (i > m + 2) H[i][i - 3] = 0;
-      }
-      for (let k = m; k <= N - 1; k++) {
-        const notlast = k !== N - 1;
-        if (k !== m) {
-          p = H[k][k - 1];
-          q = H[k + 1][k - 1];
-          r = notlast ? H[k + 2][k - 1] : 0;
-          x = Math.abs(p) + Math.abs(q) + Math.abs(r);
-          if (x === 0) continue;
-          p /= x;
-          q /= x;
-          r /= x;
-        }
-        s = Math.sqrt(p * p + q * q + r * r);
-        if (p < 0) s = -s;
-        if (s !== 0) {
-          if (k !== m) H[k][k - 1] = -s * x!;
-          else if (l !== m) H[k][k - 1] = -H[k][k - 1];
-          p += s;
-          x = p / s;
-          y = q / s;
-          z = r / s;
-          q /= p;
-          r /= p;
-          for (let j = k; j < nn; j++) {
-            p = H[k][j] + q * H[k + 1][j];
-            if (notlast) {
-              p += r * H[k + 2][j];
-              H[k + 2][j] -= p * z;
-            }
-            H[k][j] -= p * x;
-            H[k + 1][j] -= p * y;
-          }
-          for (let i = 0; i <= Math.min(N, k + 3); i++) {
-            p = x * H[i][k] + y * H[i][k + 1];
-            if (notlast) {
-              p += z * H[i][k + 2];
-              H[i][k + 2] -= p * r;
-            }
-            H[i][k] -= p;
-            H[i][k + 1] -= p * q;
-          }
-          for (let i = low; i <= high; i++) {
-            p = x * V[i][k] + y * V[i][k + 1];
-            if (notlast) {
-              p += z * V[i][k + 2];
-              V[i][k + 2] -= p * r;
-            }
-            V[i][k] -= p;
-            V[i][k + 1] -= p * q;
-          }
-        }
-      }
-    }
-  }
-  if (schur) {
-    for (let i = 0; i < n; i++) {
-      for (let j = i; j < n; j++) schur[i * n + j] = H[i][j];
-      if (e[i] < 0) schur[i * n + i - 1] = H[i][i - 1];
-    }
-    return [d, e, V];
-  }
-  // back substitution for the eigenvectors of the Schur form
-  if (norm !== 0) {
-    for (N = nn - 1; N >= 0; N--) {
-      p = d[N];
-      q = e[N];
-      if (q === 0) {
-        let l = N;
-        H[N][N] = 1;
-        for (let i = N - 1; i >= 0; i--) {
-          w = H[i][i] - p;
-          r = 0;
-          for (let j = l; j <= N; j++) r += H[i][j] * H[j][N];
-          if (e[i] < 0) {
-            z = w;
-            s = r;
-          } else {
-            l = i;
-            if (e[i] === 0) H[i][N] = w !== 0 ? -r / w : -r / (eps * norm);
-            else {
-              x = H[i][i + 1];
-              y = H[i + 1][i];
-              q = (d[i] - p) * (d[i] - p) + e[i] * e[i];
-              t = (x * s - z * r) / q;
-              H[i][N] = t;
-              H[i + 1][N] = Math.abs(x) > Math.abs(z) ? (-r - w * t) / x : (-s - y * t) / z;
-            }
-            t = Math.abs(H[i][N]);
-            if (eps * t * t > 1) for (let j = i; j <= N; j++) H[j][N] /= t;
-          }
-        }
-      } else if (q < 0) {
-        let l = N - 1;
-        if (Math.abs(H[N][N - 1]) > Math.abs(H[N - 1][N])) {
-          H[N - 1][N - 1] = q / H[N][N - 1];
-          H[N - 1][N] = -(H[N][N] - p) / H[N][N - 1];
-        } else {
-          cdiv(0, -H[N - 1][N], H[N - 1][N - 1] - p, q);
-          H[N - 1][N - 1] = cdivr;
-          H[N - 1][N] = cdivi;
-        }
-        H[N][N - 1] = 0;
-        H[N][N] = 1;
-        for (let i = N - 2; i >= 0; i--) {
-          let ra = 0, sa = 0;
-          for (let j = l; j <= N; j++) {
-            ra += H[i][j] * H[j][N - 1];
-            sa += H[i][j] * H[j][N];
-          }
-          w = H[i][i] - p;
-          if (e[i] < 0) {
-            z = w;
-            r = ra;
-            s = sa;
-          } else {
-            l = i;
-            if (e[i] === 0) {
-              cdiv(-ra, -sa, w, q);
-              H[i][N - 1] = cdivr;
-              H[i][N] = cdivi;
-            } else {
-              x = H[i][i + 1];
-              y = H[i + 1][i];
-              let vr = (d[i] - p) * (d[i] - p) + e[i] * e[i] - q * q;
-              const vi = (d[i] - p) * 2 * q;
-              if (vr === 0 && vi === 0) vr = eps * norm * (Math.abs(w) + Math.abs(q) + Math.abs(x) + Math.abs(y) + Math.abs(z));
-              cdiv(x * r - z * ra + q * sa, x * s - z * sa - q * ra, vr, vi);
-              H[i][N - 1] = cdivr;
-              H[i][N] = cdivi;
-              if (Math.abs(x) > Math.abs(z) + Math.abs(q)) {
-                H[i + 1][N - 1] = (-ra - w * H[i][N - 1] + q * H[i][N]) / x;
-                H[i + 1][N] = (-sa - w * H[i][N] - q * H[i][N - 1]) / x;
-              } else {
-                cdiv(-r - y * H[i][N - 1], -s - y * H[i][N], z, q);
-                H[i + 1][N - 1] = cdivr;
-                H[i + 1][N] = cdivi;
-              }
-            }
-            t = Math.max(Math.abs(H[i][N - 1]), Math.abs(H[i][N]));
-            if (eps * t * t > 1) for (let j = i; j <= N; j++) {
-              H[j][N - 1] /= t;
-              H[j][N] /= t;
-            }
-          }
-        }
-      }
-    }
-    for (let j = nn - 1; j >= low; j--) {
-      for (let i = low; i <= high; i++) {
-        z = 0;
-        for (let k = low; k <= Math.min(j, high); k++) z += V[i][k] * H[k][j];
-        V[i][j] = z;
-      }
-    }
-  }
-  return [d, e, V];
+  for (let i = lo - 1; i >= 1; i--) back(i);
+  for (let i = hi + 1; i <= n; i++) back(i);
 }
 
-// complex eigenvectors: columns (re, im) pairs; normalize each to unit norm as LAPACK
-function eigNormalize(n: number, d: number[], e: number[], V: number[][]): [Float64Array, Float64Array, Float64Array] {
-  const wr = Float64Array.from(d), wi = Float64Array.from(e);
-  const vecs = new Float64Array(2 * n * n); // interleaved complex, row-major
-  for (let j = 0; j < n; j++) {
-    if (wi[j] === 0) {
-      let nrm = 0;
-      for (let i = 0; i < n; i++) nrm = FD.v8hypot(nrm, V[i][j]);
-      for (let i = 0; i < n; i++) vecs[2 * (i * n + j)] = nrm ? V[i][j] / nrm : V[i][j];
-    } else if (wi[j] > 0) {
-      let nrm = 0;
-      for (let i = 0; i < n; i++) nrm = FD.v8hypot(nrm, V[i][j], V[i][j + 1]);
-      // LAPACK makes the component of largest modulus real
-      let big = 0, bi = 0;
+function transposed(a: Float64Array, n: number): Float64Array {
+  const r = new Float64Array(n * n);
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) r[j * n + i] = a[i * n + j];
+  return r;
+}
+
+// The index in w of the number nearest to each of `target`, none used twice, the first of equals (n complex numbers,
+// interleaved, in each)
+function pairSpectra(w: Float64Array, target: Float64Array, n: number): Int32Array {
+  const left = Array.from({ length: n }, (_, i) => i), out = new Int32Array(n);
+  for (let i = 0; i < n; i++) {
+    if ((i & 255) === 255) pollInterrupt();
+    let best = 0, least = Infinity;
+    for (let h = 0; h < left.length; h++) {
+      const j = left[h], x = FD.v8hypot(w[2 * j] - target[2 * i], w[2 * j + 1] - target[2 * i + 1]);
+      if (x < least) {
+        least = x;
+        best = h;
+      }
+    }
+    out[i] = left[best];
+    left.splice(best, 1);
+  }
+  return out;
+}
+
+function indices(ix: Int32Array): NDArray {
+  const r = empty([ix.length], toDtype("int64"));
+  r.data.set(ix);
+  return r;
+}
+
+// Eigenvalues and eigenvectors of the general matrix A as LAPACK's dgeev gives them, in its order, balanced first
+// unless nobalance: the real parts, the imaginary parts, and with `vectors` the eigenvectors by columns, each of length
+// 1 (a pair's two columns are the real and the imaginary part of the vector of the eigenvalue above the axis, its
+// largest component made real).
+function genEig(A: Float64Array, n: number, nobalance: boolean, vectors: boolean): { d: Float64Array; e: Float64Array; z: Float64Array | null } {
+  const h = new Float64Array(n * n);
+  let anrm = 0;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    const x = A[i * n + j];
+    h[j * n + i] = x;
+    anrm = Math.max(anrm, Math.abs(x));
+  }
+  const smlnum = 2 ** -459, bignum = 2 ** 459;
+  const cscale = anrm > 0 && anrm < smlnum ? smlnum : anrm > bignum ? bignum : 0;
+  if (cscale) lascl(h, anrm, cscale);
+  const { lo, hi, scale } = nobalance ? { lo: 1, hi: n, scale: null } : balance(h, n);
+  const g = wasmGenEig(h, n, lo, hi, vectors) ?? geev(h, n, lo, hi, vectors);
+  if (!g || g === "noconv") return linalgError("Eigenvalues did not converge");
+  const { d, e, z } = g;
+  if (z) {
+    const times = (j: number, s: number) => {
+      for (let i = j * n; i < j * n + n; i++) z[i] *= s;
+    };
+    for (let j = 0; j < n; j++) {
+      const pair = e[j] !== 0, x = j * n, y = x + n;
+      // (first to a largest element of 1, as dtrevc3: undoing the balancing then stays in range)
+      let big = 0;
+      for (let i = 0; i < n; i++) big = Math.max(big, Math.abs(z[x + i]) + (pair ? Math.abs(z[y + i]) : 0));
+      times(j, 1 / big);
+      if (pair) times(++j, 1 / big);
+    }
+    if (scale) {
+      for (let i = lo; i <= hi; i++) if (scale[i] !== 1) for (let j = 0; j < n; j++) z[j * n + i - 1] *= scale[i];
+      unpermute(z, n, lo, hi, scale);
+    }
+    for (let j = 0; j < n; j++) {
+      const x = j * n, y = x + n;
+      if (e[j] === 0) {
+        times(j, 1 / nrm2x87(z, x, n, 1));
+        continue;
+      }
+      const s = 1 / lapy2(nrm2x87(z, x, n, 1), nrm2x87(z, y, n, 1));
+      times(j, s);
+      times(++j, s);
+      let k = 0, most = 0;
       for (let i = 0; i < n; i++) {
-        const mod = V[i][j] ** 2 + V[i][j + 1] ** 2;
-        if (mod > big) {
-          big = mod;
-          bi = i;
+        const m = z[x + i] * z[x + i] + z[y + i] * z[y + i];
+        if (m > most) {
+          most = m;
+          k = i;
         }
       }
-      const [pr, pi] = [V[bi][j], -V[bi][j + 1]];
-      const pm = FD.v8hypot(pr, pi);
-      const [ur, ui] = pm ? [pr / pm, pi / pm] : [1, 0];
+      const [cs, sn] = lartg(z[x + k], z[y + k]);
       for (let i = 0; i < n; i++) {
-        const re = (V[i][j] * ur - V[i][j + 1] * ui) / nrm, im = (V[i][j] * ui + V[i][j + 1] * ur) / nrm;
-        vecs[2 * (i * n + j)] = re;
-        vecs[2 * (i * n + j) + 1] = im;
-        vecs[2 * (i * n + j + 1)] = re;
-        vecs[2 * (i * n + j + 1) + 1] = -im;
+        const t = cs * z[x + i] + sn * z[y + i];
+        z[y + i] = cs * z[y + i] - sn * z[x + i];
+        z[x + i] = t;
       }
-      j++;
+      z[y + k] = 0;
     }
   }
-  return [wr, wi, vecs];
+  if (cscale) {
+    lascl(d, cscale, anrm);
+    lascl(e, cscale, anrm);
+    // (an eigenvalue the exchanges isolate is a diagonal entry: that entry, not what the scaling and back leave of it,
+    // which can be 0: NumPy's eigvals(diag([1e300, 1e-300])) is [1e300, 0])
+    if (scale && hi - lo + 1 < n) {
+      const at = Array.from({ length: n + 1 }, (_, i) => i);
+      const swap = (i: number) => { [at[i], at[scale[i]]] = [at[scale[i]], at[i]]; };
+      for (let i = n; i > hi; i--) swap(i);
+      for (let i = 1; i < lo; i++) swap(i);
+      for (let i = 1; i <= n; i++) if (i < lo || i > hi || lo === hi) d[i - 1] = A[(at[i] - 1) * (n + 1)];
+    }
+  }
+  return { d, e, z };
 }
 
 // ------------------------------------------------------------------ SVD (one-sided Jacobi)
@@ -2367,10 +2061,16 @@ function gkrSVD(Ain: Float64Array, m: number, n: number): [Float64Array[], Float
     if (k < nct) {
       for (let i = k; i < m; i++) work[i] = A[i][k];
       s[k] = nrm2(work, k, m - k, 1);
+      const faint = s[k] < FAINT;
       if (s[k] !== 0) {
+        if (faint) {
+          for (let i = k; i < m; i++) work[i] = A[i][k] *= UP;
+          s[k] = nrm2(work, k, m - k, 1);
+        }
         if (A[k][k] < 0) s[k] = -s[k];
         for (let i = k; i < m; i++) A[i][k] /= s[k];
         A[k][k] += 1;
+        if (faint) s[k] /= UP;
       }
       s[k] = -s[k];
     }
@@ -2386,10 +2086,16 @@ function gkrSVD(Ain: Float64Array, m: number, n: number): [Float64Array[], Float
     if (k < nct) for (let i = k; i < m; i++) U[i][k] = A[i][k];
     if (k < nrt) {
       e[k] = nrm2(e, k + 1, n - k - 1, 1);
+      const faint = e[k] < FAINT;
       if (e[k] !== 0) {
+        if (faint) {
+          for (let i = k + 1; i < n; i++) e[i] *= UP;
+          e[k] = nrm2(e, k + 1, n - k - 1, 1);
+        }
         if (e[k + 1] < 0) e[k] = -e[k];
         for (let i = k + 1; i < n; i++) e[i] /= e[k];
         e[k + 1] += 1;
+        if (faint) e[k] /= UP;
       }
       e[k] = -e[k];
       if (k + 1 < m && e[k] !== 0) {
@@ -2440,7 +2146,7 @@ function gkrSVD(Ain: Float64Array, m: number, n: number): [Float64Array[], Float
     for (let i = 0; i < n; i++) V[i][k] = 0;
     V[k][k] = 1;
   }
-  const pp = p - 1, eps = 2 ** -52, tiny = 2 ** -966;
+  const pp = p - 1, eps = 2 ** -52, tiny = TINY;
   let iter = 0;
   while (p > 0) {
     let k: number, kase: number;
@@ -2619,26 +2325,7 @@ function svd(A: Float64Array, m: number, n: number): [Float64Array, Float64Array
     for (let i = 0; i < M; i++) Uo[i * N + dst] = Wcols[src][i];
     for (let i = 0; i < N; i++) Vo[i * N + dst] = Vcols[src][i];
   });
-  // complete zero columns of U to an orthonormal set
-  for (let j = 0; j < N; j++) {
-    if (So[j] > 0) continue;
-    for (let e = 0; e < M; e++) {
-      const col = new Float64Array(M);
-      col[e] = 1;
-      for (let k = 0; k < N; k++) {
-        if (k === j || (So[k] === 0 && k > j)) continue;
-        let dot = 0;
-        for (let i = 0; i < M; i++) dot += Uo[i * N + k] * col[i];
-        for (let i = 0; i < M; i++) col[i] -= dot * Uo[i * N + k];
-      }
-      let nrm = 0;
-      for (let i = 0; i < M; i++) nrm = FD.v8hypot(nrm, col[i]);
-      if (nrm > 1e-8) {
-        for (let i = 0; i < M; i++) Uo[i * N + j] = col[i] / nrm;
-        break;
-      }
-    }
-  }
+  // (the columns of zero singular values are orthonormal too: products of reflections and rotations like the others)
   return trans ? [Vo, So, Uo] : [Uo, So, Vo];
 }
 
@@ -3017,6 +2704,19 @@ newBuiltinModule("_nplinalg", (m) => {
       raise(T.TypeError, "expected a real or complex floating-point matrix");
     const d = a.dt.cplx ? 2 : 1;
     const nq = mode === "raw" || mode === "r" ? 0 : mode === "economic" ? k : size;
+    // A real matrix, without pivoting: the QR that numpy.linalg.qr runs (float32 computed in double, and rounded). A
+    // very small one takes SciPy's own summation orders below, so a pivot that is rounding error has SciPy's sign.
+    if (d === 1 && !rq && !pivoting && m * n * k > SCIPY_QR_WORK) {
+      const min = nq ? QR_ND_MIN : QR_RAW_ND_MIN;
+      work(m * n + qrUnits(m, n, nq, min) + 2 * m * n + m * nq + n + k, "qr");
+      const [A] = mat(a), F = qrJob(nq ? "q" : "r", A, m, n, nq, min);
+      const [h, t, p, Q] = [empty([m, n], a.dt), empty([k], a.dt), empty([n], toDtype("int32")), empty([m, nq], a.dt)];
+      ndTranspose(F.f64, F.a, n, m, h.data as Float64Array, 0);
+      if (nq) ndTranspose(F.f64, F.c, nq, m, Q.data as Float64Array, 0);
+      t.data.set(F.f64.subarray(F.tau, F.tau + k));
+      for (let i = 0; i < n; i++) p.data[i] = i;
+      return tuple([h, t, p, Q]);
+    }
     // Contiguous input, packed copy and output, Q and its output,
     // permutation, norms, tau, matrix-vector and panel workspaces.
     work(d * (3 * m * n + 2 * nq * size + 8 * (m + n) + qrPanelWork(m, n)), rq ? "rq" : "qr");
@@ -3183,42 +2883,61 @@ newBuiltinModule("_nplinalg", (m) => {
     const [w, v] = n ? symEig(S, n) : [new Float64Array(0), new Float64Array(0)];
     return tuple([out(w, [n]), out(v, [n, n])]);
   });
-  fn("eig", (a: NDArray, nobalance: any) => {
-    // (mat's copies, balancing, the Hessenberg and Schur work (JS arrays of
-    // rows), the complex eigenvectors, WebAssembly's buffers, the outputs)
+  // the eigenvalues of a, with `vectors` (them, the eigenvectors); real arrays where the eigenvalues are real
+  const eig = (a: NDArray, nobalance: any, vectors: boolean) => {
+    // (mat's copies, the balanced matrix, the vectors, WebAssembly's buffers and workspace, the outputs)
     const [r0, c0] = dims(a);
-    work(20 * r0 * c0 + 16 * r0, "eig");
+    work(20 * r0 * c0 + 300 * r0, "eig");
     const [A, n, c] = mat(a);
     if (n !== c) linalgError("Last 2 dimensions of the array must be square");
     for (const v of A) if (!Number.isFinite(v)) linalgError("Array must not contain infs or NaNs");
-    const [wr, wi, vecs] = genEig(A, n, nobalance === true);
-    const cplx = wi.some((v) => v !== 0);
-    if (!cplx) {
-      const vr = new Float64Array(n * n);
-      for (let k = 0; k < n * n; k++) vr[k] = vecs[2 * k];
-      return tuple([out(wr, [n]), out(vr, [n, n])]);
+    const { d, e, z } = genEig(A, n, nobalance === true, vectors);
+    const cplx = e.some((v) => v !== 0), cdt = toDtype("complex128");
+    let w: NDArray;
+    if (cplx) {
+      w = empty([n], cdt);
+      for (let i = 0; i < n; i++) {
+        w.data[2 * i] = d[i];
+        w.data[2 * i + 1] = e[i];
+      }
+    } else w = out(d, [n]);
+    if (!z) return w;
+    const v = empty([n, n], cplx ? cdt : F64()), V = v.data;
+    for (let j = 0; j < n; j++) {
+      const x = j * n, y = x + n;
+      if (!cplx) for (let i = 0; i < n; i++) V[i * n + j] = z[x + i];
+      else if (e[j] === 0) for (let i = 0; i < n; i++) V[2 * (i * n + j)] = z[x + i];
+      else {
+        for (let i = 0; i < n; i++) {
+          const p = 2 * (i * n + j);
+          V[p] = V[p + 2] = z[x + i];
+          V[p + 1] = z[y + i];
+          V[p + 3] = -z[y + i];
+        }
+        j++;
+      }
     }
-    const cdt = toDtype("complex128");
-    const w = empty([n], cdt);
-    for (let i = 0; i < n; i++) {
-      w.data[2 * i] = wr[i];
-      w.data[2 * i + 1] = wi[i];
-    }
-    const v = empty([n, n], cdt);
-    v.data.set(vecs);
     return tuple([w, v]);
-  });
-  // scipy.linalg: keep the orthogonal transformations before hqr2 back-substitution.
+  };
+  fn("eig", (a: NDArray, nobalance: any) => eig(a, nobalance, true));
+  fn("eigvals", (a: NDArray, nobalance: any) => eig(a, nobalance, false));
+  // scipy.linalg.schur: (T, Z), as LAPACK's dgees
   fn("real_schur", (a: NDArray) => {
     const [m, n] = dims(a);
     if (m !== n) linalgError("expected square matrix");
-    work(16 * n * n + 16 * n, "schur");
-    const [A] = mat(a);
-    const T = new Float64Array(n * n), Z = new Float64Array(n * n);
-    const [B, p] = balance(A, n, true);
-    const [, , v] = genEigCore(B, n, T);
-    for (let i = 0; i < n; i++) Z.set(v[i], p[i] * n);
-    return tuple([out(T, [n, n]), out(Z, [n, n])]);
+    work(16 * n * n + 300 * n, "schur");
+    const [A] = mat(a), h = transposed(A, n), { lo, hi, scale } = balance(h, n, true);
+    const g = geev(h, n, lo, hi, "schur");
+    if (!g) return linalgError("Schur form not found. Possibly ill-conditioned.");
+    unpermute(g.z!, n, lo, hi, scale);
+    return tuple([out(transposed(h, n), [n, n]), out(transposed(g.z!, n), [n, n])]);
+  });
+  // For each of the complex numbers `target`, the index of the nearest one in w not taken before (the first of equals)
+  fn("pair_spectra", (w: NDArray, target: NDArray) => {
+    const n = w.size;
+    if (target.size !== n || w.dt.name !== "complex128" || target.dt.name !== "complex128") raise(T.ValueError, "pair_spectra: two complex128 arrays of one size expected");
+    work(6 * n, "eig");
+    return indices(pairSpectra(npcopy(w).data as Float64Array, npcopy(target).data as Float64Array, n));
   });
   // Upper bidiagonal reduction for scipy.linalg.svd. Apply the reflectors to
   // identity columns in reverse order, then rotate their transposes in bdsqr.
@@ -3379,7 +3098,7 @@ newBuiltinModule("_nplinalg", (m) => {
     if (norm && norm !== scale) lascl(d, scale, norm);
     return tuple([out(u, [n, n]), out(d, [n]), out(v, [n, n])]);
   });
-  fn("svd", (a: NDArray, fullMatrices: any, computeUV: any) => {
+  fn("svd", (a: NDArray, fullMatrices: any, computeUV: any, hermitian?: any) => {
     // (mat's copies, U and V as rows and as columns, the transpose work,
     // WebAssembly's buffers, the completed bases and the outputs; and a tall matrix's QR)
     const [r0, c0] = dims(a);
@@ -3396,6 +3115,9 @@ newBuiltinModule("_nplinalg", (m) => {
         ? tuple([out(eye(r), [r, r]), s0, out(eye(c), [c, c])])
         : tuple([out(new Float64Array(0), [r, 0]), s0, out(new Float64Array(0), [0, c])]);
     }
+    // (LAPACK's refuses every matrix with a NaN; a column that begins with one passed for a zero column here.  NumPy
+    // takes hermitian=True to the eigenvalues instead: [nan] for [[nan]], and a NaN above the diagonal isn't read)
+    if (!hermitian && A.some(Number.isNaN)) linalgError("SVD did not converge");
     const [U, S, V] = svd(A, r, c);
     const k = Math.min(r, c);
     const s = out(S.subarray(0, k), [k]);

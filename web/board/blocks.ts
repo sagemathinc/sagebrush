@@ -128,12 +128,15 @@ export interface BlockEditorOptions {
   highlight?: (src: string) => string;
   placeholder?: string;
   /** Keep empty blocks (blank lines) where Enter makes them, rather than dropping them: the agents page's composer,
-   *  where space between parts of a message is wanted while writing it (William, Dec 15) */
+   *  where space between parts of a message is wanted while writing it (William, Dec 15). The line breaks its text ends
+   *  with stay too: what comes next goes on a new line. */
   keepEmpty?: boolean;
   /** after every change of the text */
   onChange?: (value: string) => void;
   /** a key in the block being written, before the editor's own: true if the host took it (a notebook's Shift+Enter) */
   onKey?: (e: KeyboardEvent) => boolean;
+  /** a key that split, joined or unmarked a block, so changed the text with no input event: the text before and after */
+  onBlockKey?: (e: KeyboardEvent, from: string, to: string) => void;
   /** Tab/Shift+Tab indent/outdent the touched lines (a notebook text cell). */
   tabIndents?: boolean;
   /** ↑ on the first line of the first block, ↓ on the last of the last: true if the host moved on (to another cell) */
@@ -192,7 +195,13 @@ export class BlockEditor {
   set value(v: string) {
     this.active = -1;
     this.blocks = splitOne(v);
+    this.keepEnd(this.blocks, v);
     this.renderAll();
+  }
+  // the line breaks at a text's end, kept in its last block (keepEmpty)
+  private keepEnd(blocks: Block[], text: string) {
+    const last = blocks.at(-1), end = /(?:\n[ \t]*)+$/.exec(text)?.[0];
+    if (this.o.keepEmpty && end && last?.src.trim() && !last.src.endsWith(end)) last.src += end;
   }
   /** The textarea of the block being written, if any. */
   get field(): HTMLTextAreaElement | null { return this.active >= 0 ? this.ta : null; }
@@ -271,6 +280,7 @@ export class BlockEditor {
     this.active = -1;
     const b = this.blocks[i], parts = splitBlocks(b.src);
     if (parts.length) parts[parts.length - 1].sep = b.sep;
+    if (!b.sep) this.keepEnd(parts, b.src);
     // (an empty block goes, unless it is the only one)
     const now = parts.length || this.blocks.length === 1 || this.o.keepEmpty ? (parts.length ? parts : [{ src: "", sep: b.sep }]) : [];
     this.blocks.splice(i, 1, ...now);
@@ -326,14 +336,12 @@ export class BlockEditor {
         } else ta.setSelectionRange(a, a + next.length);
       }
     } else if (e.key === "Enter" && !e.shiftKey && none && s === n && this.closed()) {
-      e.preventDefault();
-      this.split();
+      this.blockKey(e, () => this.split());
     } else if (e.key === "Backspace" && none && s === 0) {
-      if (i > 0) { e.preventDefault(); this.join(i - 1); }
-      else if (marker(ta.value)) { e.preventDefault(); ta.setRangeText("", 0, marker(ta.value)!.length, "start"); this.input(); }
+      if (i > 0) this.blockKey(e, () => this.join(i - 1));
+      else if (marker(ta.value)) this.blockKey(e, () => { ta.setRangeText("", 0, marker(ta.value)!.length, "start"); this.input(); });
     } else if (e.key === "Delete" && none && s === n && i < this.blocks.length - 1) {
-      e.preventDefault();
-      this.join(i);
+      this.blockKey(e, () => this.join(i));
     } else if (e.key === "ArrowLeft" && !e.shiftKey && none && s === 0 && i > 0) go(i - 1, Infinity);
     else if (e.key === "ArrowRight" && !e.shiftKey && none && s === n && i < this.blocks.length - 1) go(i + 1, 0);
     else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !e.shiftKey && none) {
@@ -349,6 +357,13 @@ export class BlockEditor {
       const t = this.caretRect(up ? this.ta.value.length : 0);
       if (t) { const k = this.caretAt(x, t.top + t.height / 2); if (k !== null) this.ta.setSelectionRange(k, k); }
     }
+  }
+
+  private blockKey(e: KeyboardEvent, change: () => void) {
+    e.preventDefault();
+    const from = this.value;
+    change();
+    this.o.onBlockKey?.(e, from, this.value);
   }
 
   // whether Enter at the end ends the block (fenced code and display math: only once closed)

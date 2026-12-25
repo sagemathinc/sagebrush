@@ -27,7 +27,8 @@ const heard = async (method, n = 1) => {
   for (const t = Date.now(); Date.now() - t < 20000; await sleep(25)) { const ms = got.filter((m) => m.method === method); if (ms.length >= n) return ms[n - 1].params; }
   throw new Error(`the page never sent ${method} (${n})`);
 };
-const B = await browser();
+// (without Chrome's back/forward cache, as test-agents-old-waiting.mjs)
+const B = await browser({ args: ["--disable-features=BackForwardCache"] });
 try {
   const P = await B.tab();
   await P.navigate(`${site}/agents/?ui=next&chat`);

@@ -171,7 +171,7 @@ try {
   // (its whole process group: the renderer and GPU processes too, not only the main one)
   try { if (chrome?.pid) process.kill(-chrome.pid, "SIGKILL"); } catch {}
   server?.kill("SIGKILL");
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 {
   console.log(`\nE5.5 gates, ${RUNS} runs per control; screenReaderMode ${process.env.SRM === "0" ? "off (the diagnostic arm)" : "on (the binding arm)"}; ${browser}; ${cpus().length} x ${cpus()[0]?.model}, ${(totalmem() / 2 ** 30).toFixed(0)} GiB`);

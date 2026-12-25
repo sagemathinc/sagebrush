@@ -9,7 +9,7 @@ import { addressOf } from "../../workspace/address";
 import { downloadButton, MIME, renderShownFile, type ShownFile } from "../../workspace/file-show";
 import { toast } from "./dom";
 import { md } from "./render";
-import type { Released } from "./files";
+import { askFrame, type Released } from "./files";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") => Object.assign(document.createElement(tag), { className: cls, textContent: text });
 const folderOf = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
@@ -37,7 +37,7 @@ export function placeHead(o: { name: string; place: string; path: string; addres
 /** A place's file's address, as shown and copied (null: the place has none). */
 export const placeAddress = (loc: FileLocation, path: string) => addressOf(loc, path);
 
-type FileHost = { text: () => string; flush: () => Promise<void>; release: () => Promise<Released>; dispose: () => Promise<void>; download: () => { name: string; text: string; type: string } | null };
+type FileHost = { text: () => string; flush: () => Promise<void>; leave?: () => Promise<boolean>; release: () => Promise<Released>; dispose: () => Promise<void>; download: () => { name: string; text: string; type: string } | null };
 
 // A .tex of another place in the pane: the LaTeX editor's own page, /?tex=<fid>&place=1&embed=1, in a frame of this
 // site, as a workspace .tex is (files.ts mountTexFrame), the same page with its toolbar and its File menu. The file is
@@ -45,10 +45,9 @@ type FileHost = { text: () => string; flush: () => Promise<void>; release: () =>
 // that sha), asked by message ({t: "place", fid, id, op}) and answered only to that frame, of this very origin; only
 // within the document's folder (reads: it and what's under it, as \input and pictures need; writes: the document and
 // the files beside it, its results and comments). A change to the place's files is told to the frame.
-const TEX_CLOSE_MS = 30_000;
 export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; path: string; address: string; edited?: () => void }): FileHost & { settle: () => Promise<void>; stay: () => void } {
   let alive = true;
-  const writing = new Set<Promise<unknown>>();
+  const writing = new Set<Promise<boolean>>(); // (each: whether it was written)
   const loc = o.loc;
   const fid = [...crypto.getRandomValues(new Uint8Array(8))].map((x) => x.toString(16).padStart(2, "0")).join("");
   const folder = folderOf(o.path);
@@ -115,31 +114,23 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
     // (the document written: the person edited it)
     if (d.op === "write" && d.path === o.path) o.edited?.();
     const p = ops[d.op](d);
-    if (d.op === "write") { const w = p.catch(() => {}).finally(() => writing.delete(w)); writing.add(w); }
+    if (d.op === "write") { const w: Promise<boolean> = p.then((v) => !(v as { conflict?: boolean })?.conflict, () => false).finally(() => writing.delete(w)); writing.add(w); }
     p.then((value) => reply(d.id, { value }), (err) => reply(d.id, { error: String((err as Error)?.message ?? err).slice(0, 300), ...((err as any)?.code ? { code: String((err as any).code) } : {}) }));
   };
   addEventListener("message", onMessage);
   // (the place says something changed, not which file: the document's folder told, so what the page read there is looked
   //  at again)
   const unwatch = loc.onChange(() => { if (alive && loc.status() === "online") frame.contentWindow?.postMessage({ t: "place-changed", fid, path: folder }, location.origin); });
-  const mayClose = (): Promise<boolean> => new Promise((done) => {
-    const w = frame.contentWindow;
-    if (!w || !frame.contentDocument?.querySelector(".tex-page .tex-main")) return done(true);
-    const id = crypto.randomUUID();
-    const t = setTimeout(() => { removeEventListener("message", on); done(false); }, TEX_CLOSE_MS);
-    const on = (e: MessageEvent) => {
-      if (e.source !== w || e.origin !== location.origin || e.data?.t !== "may-close" || e.data.id !== id) return;
-      clearTimeout(t); removeEventListener("message", on); done(e.data.ok === true);
-    };
-    addEventListener("message", on);
-    w.postMessage({ t: "may-close", id }, location.origin);
-  });
+  // (as a workspace .tex: files.ts mountTexFrame)
+  const mayClose = () => askFrame(frame, ".tex-page[data-view] .tex-main");
   const dispose = async () => { alive = false; removeEventListener("message", onMessage); unwatch(); frame.remove(); };
   let releasing: Promise<Released> | null = null;
   return {
     text: () => frame.contentDocument?.querySelector<HTMLTextAreaElement>(".tex-src")?.value ?? "",
     flush: async () => {},
     settle: async () => { if (!(await mayClose())) throw new Error(`${o.path.split("/").pop()}'s last edit isn't written yet`); await Promise.all(writing); },
+    // (kept: the editor says so, and what it was still writing through this page is written, not only sent)
+    leave: async () => (await mayClose()) && (await Promise.all(writing)).every(Boolean),
     stay: () => frame.contentWindow?.postMessage({ t: "stay" }, location.origin),
     release: () => (releasing ??= mayClose().then(async (ok): Promise<Released> => {
       if (!ok) return { ok: false, why: `${o.address}: the LaTeX editor didn't confirm it could close (its last edit isn't written yet, you chose to stay, or it didn't answer within 30 seconds).` };
@@ -198,6 +189,8 @@ export function mountShownFile(box: HTMLElement, o: { loc: FileLocation; path: s
   const name = o.path.split("/").pop() || o.path;
   const ext = (/\.([A-Za-z0-9]+)$/.exec(name)?.[1] ?? "").toLowerCase();
   const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
+  /** the pictures drawn now, let go */
+  const letGo = () => { for (const img of box.querySelectorAll<HTMLImageElement>("img[src^='blob:']")) URL.revokeObjectURL(img.src); };
   const draw = async () => {
     const n = ++drawing;
     let r: { bytes: Uint8Array };
@@ -207,6 +200,7 @@ export function mountShownFile(box: HTMLElement, o: { loc: FileLocation; path: s
     const f: ShownFile = { path: o.path, name, bytes: r.bytes, mime: MIME[ext] ?? "application/octet-stream", size: r.bytes.length, mtime: 0 };
     const view = el("div", "place-view host-file");
     renderShownFile(view, f, md);
+    letGo();
     box.replaceChildren(view);
     o.head.head.querySelector(".host-dl")?.remove();
     o.head.head.append(" ", downloadButton(f));
@@ -215,6 +209,6 @@ export function mountShownFile(box: HTMLElement, o: { loc: FileLocation; path: s
   o.head.say("Reading…");
   void draw();
   const unwatch = o.loc.onChange(() => void draw());
-  const dispose = async () => { alive = false; unwatch(); for (const img of box.querySelectorAll<HTMLImageElement>("img[src^='blob:']")) URL.revokeObjectURL(img.src); };
+  const dispose = async () => { alive = false; unwatch(); letGo(); };
   return { text: () => "", flush: async () => {}, release: async () => { await dispose(); return { ok: true }; }, dispose, download: () => null };
 }
