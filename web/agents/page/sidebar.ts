@@ -2,7 +2,7 @@
 import { putMarker, type Thread, type UserEntry } from "../../workspace/agent-chat/events";
 import { $, toast } from "./dom";
 import { hooks } from "./hooks";
-import { lastOpen, mayLeaveThread, renderArtifacts } from "./pane";
+import { lastOpen, mayEndThread, mayLeaveThread, renderArtifacts } from "./pane";
 import { fileMode, showChat } from "./home";
 import { renderAll, scrollToEnd } from "./render";
 import { current, isRunning, save, session, state } from "./session";
@@ -96,6 +96,8 @@ async function deleteThread(t: Thread) {
   if (isRunning(t)) { toast("Stop this chat's agent before deleting the chat.", 5000); return; }
   if (!confirm(`Delete the chat "${t.title}"? Its messages are removed from this browser; files it made stay.`)) return;
   // (the next UI: from Home the chat isn't shown, so there is nothing of it to leave, and Home stays as it is)
+  // (asked before anything of it is put away: Cancel leaves it as it was)
+  if (!(await mayEndThread(t.id))) return;
   if (t.id === state.current && !fileMode && !(await mayLeaveThread())) return;
   session.remove(t);
   try { localStorage.removeItem(`lp-chat-${t.id}`); } catch {}

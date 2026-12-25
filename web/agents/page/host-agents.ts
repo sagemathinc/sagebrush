@@ -25,7 +25,7 @@ import { callerOf, linkOf, onOurs, openLink, ourHosts, type HostLink } from "./h
 import { updatesOf, versionLine } from "./host-update";
 import { forget as forgetIt, openHostsDialog } from "./hosts";
 import { RELEASE } from "./host-install";
-import { lastOpen, mayLeaveThread } from "./pane";
+import { lastOpen, mayEndThread, mayLeaveThread } from "./pane";
 import { submit as sendNow } from "./send";
 import { copyText, renderAll, renderComposer, schedule, scrollToEnd } from "./render";
 import { current, save, session, state } from "./session";
@@ -849,12 +849,13 @@ const hostAgents: import("./state").HostAgents = {
     const unsent = answersIn(id).length;
     if (!confirm(`Delete the chat "${s ? titleOf(s) : "New chat"}" from ${l.record.name}? Files it made stay; the chat's own folder is kept aside there.${unsent ? ` ${unsent === 1 ? "An answer" : `${unsent} answers`} you wrote there and didn't send ${unsent === 1 ? "goes" : "go"} too.` : ""}`)) return;
     void (async () => {
+      // (asked before anything of it is put away: Cancel leaves it as it was)
+      if (!(await ensure(l)) || !(await mayEndThread(id))) return;
       if (state.current === id && !(await mayLeaveThread())) return;
-      if (!(await ensure(l))) return;
       const was = state.current === id;
       removing = id;
       const e = await l.chats.remove(id).finally(() => { removing = null; });
-      if (e) { toast(e, 4000); return; }
+      if (e) { toast(e, 4000); if (was) renderAll(); return; } // (still there: its files opened again)
       cache.drop(l.record.id, id); looked.delete(id); putDraft(id, "", true); forgetAnswers(id, true); unpin(id);
       if (was && state.current === id) leave(); else redraw();
     })();
