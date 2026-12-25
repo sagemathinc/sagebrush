@@ -140,7 +140,7 @@ Written 2026-12-24, 22:40 UTC, before the change of the code. Rows 118 (new word
 | 96 | Diagonal, y left out: 1 from two rows on, all methods, also without any value; by pairs like any other cell | 57, 58, 59 |
 | 97 | Constant before infinite: NA with the warning | 48 |
 | 98 | Class and shape: without exactly two dims a plain vector; a class other than those of row 99 doesn't matter | 49 |
-| 99 | cov, cor: factor, Date, POSIXct, difftime are errors, as vectors and as columns of a frame with rows. The class POSIXct without POSIXt is an error too (R gives a value for such an object; real date-times are an error in both) | 49 |
+| 99 | cov, cor: factor, Date, POSIXct, difftime are errors, as vectors and as columns of a frame with rows. The class POSIXct without POSIXt is an error too (R gives a value for such an object; real date-times are an error in both) | 49; 51 (a factor column without rows gives NA: observed, a-I3) |
 | 100 | var, x and y; sd: text into numbers; a value is lost if it is there, isn't blank and doesn't read as a number, "NA" included; one warning for each argument | 8, 45, 68, 82 |
 | 101 | var, x and y; sd: complex numbers, vector, matrix or frame of numbers with complex ones: real parts, one warning if an imaginary part isn't 0 | 44, 83, 85 |
 | 102 | var of a frame in which a column is neither number nor logical nor complex: all columns by way of text. Numbers: OUT (now row 162), see ANSWERS.md, after round 15, point 7 | 68, 69, 77 |

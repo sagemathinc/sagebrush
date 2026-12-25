@@ -5384,7 +5384,7 @@ s = Session(lambda t: None, lambda t: None)
 out = []
 for src in ("cor(longley)", "cov(swiss)", "cor(matrix(c(1, 2, 3, 4, 2, 4, 6, 9), 4))", "cor(1:3)", "cov(c(1, 2, 3))",
             "cor(data.frame(x = character(0)))", "cor(data.frame(x = numeric(0), y = character(0)))",
-            # (no recorded case has a factor column without rows)
+            # a factor column without rows is no error: R 4.5.3 prints NA for cor() of such a frame
             "cov(data.frame(x = factor(character(0))))",
             "cor(matrix(c(NA, 2, 3, 4), 2), use = 'all.obs')", "cov(matrix(c(NA, NA, 1, 2), 2), use = 'complete.obs')",
             "cor(data.frame(x = character(0)), use = 'all.obs')", "cor(matrix(c(NA, 2, 3, 4), 2), use = 'complete.obs')"):
@@ -5398,5 +5398,5 @@ for src in ("cor(longley)", "cov(swiss)", "cor(matrix(c(1, 2, 3, 4, 2, 4, 6, 9),
 print(json.dumps(out))
 `);
   assert.deepEqual(got, ["ran", "ran", "ran", "supply both 'x' and 'y' or a matrix-like 'x'", "supply both 'x' and 'y' or a matrix-like 'x'",
-    "ran", "ran", "refused", "missing observations in cov/cor", "no complete element pairs", "'x' is empty", "ran"]);
+    "ran", "ran", "ran", "missing observations in cov/cor", "no complete element pairs", "'x' is empty", "ran"]);
 });
