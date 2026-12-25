@@ -48,3 +48,16 @@ print('-- symbolic numbers that were rounded')
 for c in (SR(RR(1)), SR(RR(0.5)), SR(RDF(1)), SR(CC(1)), SR(RealField(100)(1)), SR(RR(0)), sqrt(SR(2))^2):
     for S in (PowerSeriesRing(SR, 't'), LaurentSeriesRing(SR, 't')):
         print(c, [(T(lambda: S(c) == j), T(lambda: j == S(c)), T(lambda: S(c) != j)) for j in (RIF(1), RIF(0), RIF(2), RIF(3))])
+print('-- a constant term that is unknown')
+for name, B in (('ZZ', ZZ), ('QQ', QQ), ('RIF', RIF), ('U', U), ('V', V), ('AA', AA), ('QQ[x]', QQ['x']), ('QQ[x,y]', QQ['x,y']), ('IU', IU), ('IV', IV), ('SR', SR)):
+    for kind, S in (('P', PowerSeriesRing(B, 't')), ('L', LaurentSeriesRing(B, 't'))):
+        t = S.gen()
+        fs = [((1 + O(t)) - 1)/t, (1 + O(t^2) - 1 - t)/t^2, O(t^-1), 1 + O(t^-2), t^-1 + O(t^0), t^-1 + O(t^-1), 1 + O(t)]
+        for n, f in enumerate(fs):
+            print(name, kind, n, [(T(lambda: f == j), T(lambda: j == f), T(lambda: f != j)) for j in (J if name != 'SR' else [RIF(1), RIF(0), RIF(2)])])
+print('-- an interval with 0 in it, in a nested Laurent series')
+for name, B in (('IU', IU), ('IV', IV)):
+    S = LaurentSeriesRing(B, 't'); t = S.gen()
+    for c in (RIF(0, 1), RIF(-1, 1), RIF(1, 2)):
+        for n, f in enumerate((S(B(c)), S([1, B(c)]), S(B(c)) + O(t^3), S([1, B(c)]) + O(t^3))):
+            print(name, c, n, [(T(lambda: f == j), T(lambda: j == f), T(lambda: f != j)) for j in J])

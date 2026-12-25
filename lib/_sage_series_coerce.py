@@ -546,8 +546,6 @@ def _constant_number(c, strict):
 def _constant_term(f, strict):
     """The number that the series f is, up to its precision, or None."""
     strict = strict or not f._R._laurent
-    if f._prec is not None and f._prec <= 0:
-        return 0
     interval = type(f._R._base).__name__ == "RealIntervalField_"
     r = 0
     for k, c in enumerate(f._c, f._v):
@@ -562,11 +560,12 @@ def _constant_term(f, strict):
             if series and known and _constant_term(c, strict) is None:
                 return None  # (O(u^2)*w, a power series in w known exactly)
             continue
-        if k:
+        n = _constant_number(_s._out(c), strict) if series or not k else None
+        if series and c._R._laurent and not strict and (k or f._prec is not None) and type(n).__name__ == "RealIntervalElement" and not n != 0:
+            continue  # (an interval with 0 in it, as the coefficient of a Laurent series)
+        if k or n is None:
             return None
-        r = _constant_number(_s._out(c), strict)
-        if r is None:
-            return None
+        r = n
     return r
 
 
@@ -588,6 +587,11 @@ def equal_interval(f, i):
         (True, False, False)
         sage: U.<u> = QQ[[]]; c = 1 + O(u^3); PowerSeriesRing(U, 't')(c) == RIF(1), LaurentSeriesRing(U, 't')(c) == RIF(1)
         (False, True)
+
+    A constant term that is unknown may be any number::
+
+        sage: t = S.gen(); f = 1 + O(t); (f - 1)/t, (f - 1)/t == RIF(1)
+        (O(t^0), True)
     """
     B, loose, multi = _descent(f._R._base, f._R._laurent)
     if B is None or B is not _s._sa().SR and type(B).__name__ != "RealIntervalField_" and (B.characteristic() or not B.is_exact()):
@@ -599,6 +603,8 @@ def equal_interval(f, i):
     c = _constant_term(f, False)
     if c is None:
         return False
+    if f._prec is not None and f._prec <= 0:
+        return True  # (O(t^0): nothing is known of the constant term)
     if type(c).__name__ == "Expression":
         if c.is_numeric() and (i._lo != i._hi if i._lo <= 0 <= i._hi and not f._R._laurent else not i._lo <= 0 <= i._hi):
             from _sage_expr import _call
