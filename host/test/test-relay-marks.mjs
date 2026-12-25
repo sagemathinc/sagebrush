@@ -5,7 +5,7 @@
 import { DEFAULTS } from "../src/defaults.ts";
 import { answered, ask, dueAt, share, told, windowOf } from "../src/relay/marks.ts";
 import { startRelay } from "../src/relay/relay.ts";
-import { idOf } from "../src/relay/wire.ts";
+import { acceptText, idOf } from "../src/relay/wire.ts";
 import { check, until } from "./kit.mjs";
 import { acceptRaw, connectRaw, newSigner, registerRaw, sleep, watchdog } from "./relay-kit.mjs";
 import { slowLine } from "./slow-line.mjs";
@@ -52,6 +52,8 @@ async function hostAt(L) {
     h,
     pipe: async (client, host) => { const c = connectRaw(L.url, id, "c".repeat(32), client); return { c, hs: await taken(host) }; },
     slow: async (rate, client, host) => { const c = await slowLine(L.port, `/v1/connect?host=${id}`, JSON.stringify({ t: "connect", token: "c".repeat(32), ...client }), { rate }); const texts = []; c.onText = (t) => texts.push(t); return { c, texts, hs: await taken(host) }; },
+    /** the same with the host's side as the slow one: `c`, and `hs` the client that sends to it */
+    slowHost: async (rate, client, host) => { const hs = connectRaw(L.url, id, "c".repeat(32), client), { pipe } = await h.c.json(); return { hs, c: await slowLine(L.port, `/v1/accept?pipe=${pipe}`, JSON.stringify({ t: "accept", id, sig: s.sign(acceptText(L.origin, pipe)), ...host }), { rate }) }; },
   };
 }
 /** Sends `bytes` in the channel's pieces, as an end does: no more while what the relay said is on the way (so a frame may go past it); the most it had there */
@@ -132,6 +134,17 @@ await Promise.all([
     ok(await until(() => p.c.gone, 15_000) && p.c.bytes === n && p.c.code === 4001, "the sender closes while much waits: a reader that answers gets the rest, then the close", [p.c.bytes, n, p.c.code]);
     H.h.c.close();
   })(),
+  ...["slow", "slowHost"].map(async (side) => {
+    // (…one so slow that its first mark's time is up before it has read all: its answers are what keeps it)
+    const L = relay({ stalledMs: 300, slowestBytesPerS: 100_000 }), H = await hostAt(L), p = await H[side](MiB / 4, side === "slow" ? READS : {}, side === "slow" ? {} : READS);
+    p.c.onText = (t) => { if (isMark(t)) p.c.say(t); };
+    await sleep(100);
+    let n = 0; for (; n < 14 * MiB; n += 60_000) p.hs.send(new Uint8Array(60_000));
+    await sleep(300); p.hs.close(4001);
+    await sleep(5000); p.c.rate = 64 * MiB;
+    ok(await until(() => p.c.gone, 15_000) && p.c.bytes === n && p.c.code === 4001, `the same with a very slow reader, ${side === "slow" ? "a client" : "a host"}`, [p.c.bytes, n, p.c.code]);
+    H.h.c.close();
+  }),
   (async () => {
     // (twenty at once, each with 2 MiB for a reader that takes it slowly and answers: less may wait in all than twenty windows)
     const total = 16 * MiB, L = relay({ bufferedBytesPerId: total }), H = await hostAt(L), ps = [];

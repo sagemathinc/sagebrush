@@ -974,8 +974,9 @@ for (const [kind, F] of [["admin", "66666666-6666-4666-8666-666666666666"], ["se
       send(p.a, 60); await sleep(300);
       ok(p.a.closed === null, "…and what it had counts no more", p.a.closed);
       const s = await open({ unprovenBytesPerId: 4 * MiB }, READS, {}), r = reader(s.c, true);
-      for (let i = 0; i < 10; i++) { send(s.a, 32); await sleep(60); }
-      ok(await (async () => { for (let i = 0; i < 40 && r.bytes < 320 * F; i++) await sleep(50); return r.bytes === 320 * F && s.a.closed === null; })(), "a reader that answers gets far more than that in all", [r.bytes, s.a.closed]);
+      // (each MiB once the last is read)
+      for (let i = 1; i <= 10; i++) { send(s.a, 32); for (let j = 0; j < 100 && r.bytes < i * 32 * F && s.a.closed === null; j++) await sleep(20); }
+      ok(r.bytes === 320 * F && s.a.closed === null, "a reader that answers gets far more than that in all", [r.bytes, s.a.closed]);
       p.h.L.close(); s.h.L.close();
     })(),
   ]);
