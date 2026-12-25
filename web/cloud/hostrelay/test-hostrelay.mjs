@@ -407,10 +407,12 @@ const tokB = (await newToken(cb, "host B")).body;
   const s = newSigner(), id = idOf(s.pub);
   const lim = { "x-test-limits": JSON.stringify({ heldFrames: 30, acceptMs: 300 }) };
   const h = await register(s, tokA.token, { headers: lim });
-  const c = await connect(id, { cookie: ca, headers: lim }); await h.L.json();
+  // (time for its messages to be seen held; the ones after it have acceptMs 300)
+  const c = await connect(id, { cookie: ca, headers: { "x-test-limits": JSON.stringify({ heldFrames: 30, acceptMs: 5000 }) } }); await h.L.json();
   for (let i = 0; i < 20; i++) c.leg.send("");
-  await new Promise((r) => setTimeout(r, 100));
-  ok(await (await dispatch(mf, `${SITE}/__held?host=${id}`)).text() === "20", "(20 empty messages held)");
+  const heldNow = async () => (await dispatch(mf, `${SITE}/__held?host=${id}`)).text();
+  for (let i = 0; i < 40 && (await heldNow()) !== "20"; i++) await sleep(50);
+  ok((await heldNow()) === "20", "(20 empty messages held)");
   c.leg.close();
   await c.leg.closedWith();
   await new Promise((r) => setTimeout(r, 200));
@@ -482,7 +484,7 @@ const tokB = (await newToken(cb, "host B")).body;
 
 // ---- what an object stores: nothing for sockets nobody admitted, and nothing once the last socket is gone
 {
-  const lim = { "x-test-limits": JSON.stringify({ registerMs: 300, pipeOpensPerMinute: 60_000 }) };
+  const lim = { "x-test-limits": JSON.stringify({ registerMs: 1000, pipeOpensPerMinute: 60_000 }) };
   const stored = async (id) => (await dispatch(mf, `${SITE}/__stored?host=${id}`)).text();
   const until = async (id) => { let s = "?"; for (let i = 0; i < 80 && (s = await stored(id)) !== ""; i++) await sleep(50); return s; };
   const s = newSigner(), id = idOf(s.pub), out = {};
@@ -491,16 +493,23 @@ const tokB = (await newToken(cb, "host B")).body;
   const refused = await connect(id, { headers: lim });
   await refused.leg.closedWith();
   out.refused = await stored(id);
-  await sleep(600);
+  await sleep(1300);
   out.late = await stored(id);
   ok(Object.values(out).every((x) => x === ""), "sockets that never spoke, and one refused: nothing stored, while open and after their deadline", out);
   for (const l of silent) l.close();
+  // (a request that opens no socket: what a release before this one stored for the id goes)
+  const [old, fresh] = [idOf(newSigner().pub), idOf(newSigner().pub)], noPipe = "A".repeat(22);
+  await dispatch(mf, `${SITE}/__old?host=${old}`);
+  const before = await stored(old), no = [];
+  for (const x of [old, fresh]) no.push((await dial(`/relay/v1/accept?host=${x}&pipe=${noPipe}`, lim)).status);
+  const left2 = [await until(`${old}&alarm=1`), await until(`${fresh}&alarm=1`)];
+  ok(before === "id" && no.every((x) => x === 404) && left2.every((x) => x === ""), "an accept refused (404): what an earlier release stored for that id is cleared, and for a new id nothing stays, no alarm either", { before, no, left2 });
   const h = await register(s, tokA.token, { headers: lim });
   const c = await connect(id, { cookie: ca, headers: lim }), open = await h.L.json();
   const a = await accept(s, id, open?.pipe, { headers: lim });
   c.leg.send("hello");
   const got = await a.leg.next(), had = await stored(id);
-  await sleep(500); // (an alarm meanwhile, the host registered: it stays)
+  await sleep(1200); // (an alarm meanwhile, the host registered: it stays)
   ok(open?.t === "open" && got === "hello" && had.includes("bucket") && (await stored(id)).includes("bucket"), "a pipe, its host's id kept on the sockets: its opening is counted in storage, while the host is there", { got, had });
   c.leg.close(); h.L.close();
   const left = await until(id);
@@ -509,10 +518,10 @@ const tokB = (await newToken(cb, "host B")).body;
   ok(again.okMsg?.t === "ok", "the host comes back to an empty object: registered");
   again.L.close();
   // (the bucket isn't refilled by leaving: it's kept until it would be full again)
-  const slow = { "x-test-limits": JSON.stringify({ registerMs: 200, pipeOpensPerMinute: 1, pipeOpenBurst: 1 }) }, s2 = newSigner(), id2 = idOf(s2.pub);
+  const slow = { "x-test-limits": JSON.stringify({ registerMs: 1000, pipeOpensPerMinute: 1, pipeOpenBurst: 1 }) }, s2 = newSigner(), id2 = idOf(s2.pub);
   const h2 = await register(s2, tokA.token, { headers: slow }), c2 = await connect(id2, { cookie: ca, headers: slow });
   await h2.L.json(); c2.leg.close(); h2.L.close();
-  await sleep(700);
+  await sleep(1300);
   const h3 = await register(s2, tokA.token, { headers: slow }), c3 = await connect(id2, { cookie: ca, headers: slow });
   // (but not in the portable server's own setup, where an object with nothing connected is let go, memory and all)
   const letGo = !!process.versions.bun && process.env.RELAY_ON_DISK !== "1", r3 = letGo ? (await h3.L.json())?.t : await c3.leg.closedWith();

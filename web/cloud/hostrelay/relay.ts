@@ -164,7 +164,11 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
       const pipe = url.searchParams.get("pipe") ?? "";
       const c = PIPE_RE.test(pipe) ? this.clientOf(pipe) : undefined;
       const ca = c ? (this.att(c) as ConnAtt) : null;
-      if (!ca || ca.state !== "open" || ca.taken || this.live("accept").some((w) => (this.att(w) as AcceptAtt).pipe === pipe)) return new Response("no such pipe", { status: 404 });
+      if (!ca || ca.state !== "open" || ca.taken || this.live("accept").some((w) => (this.att(w) as AcceptAtt).pipe === pipe)) {
+        // (no socket opens, so none will close here: what an earlier release stored for this id goes by the alarm all the same)
+        await this.gone();
+        return new Response("no such pipe", { status: 404 });
+      }
     }
     const origin = req.headers.get("x-hr-origin") ?? "";
     const pair = new WebSocketPair();
