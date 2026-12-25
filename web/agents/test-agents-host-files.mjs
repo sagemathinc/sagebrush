@@ -83,8 +83,10 @@ try {
   const place = `[...document.querySelectorAll("#side-files-body .ft-row.ft-place")].find((r) => r.dataset.place === ${JSON.stringify(LOC)})`;
   const says = (word) => `/${word}/.test(${place}?.textContent ?? "")`;
   const names = (loc = LOC) => ev(`[...document.querySelectorAll(${JSON.stringify(ROWS)})].filter((r) => r.dataset.place === ${JSON.stringify(loc)}).map((r) => r.dataset.path.split("/").pop())`);
-  // (once it's there: a row is drawn when its folder's listing comes)
-  const press = async (sel) => { await until(`!!(${sel})`, 10000); return ev(`(${sel}.click(), true)`); };
+  // (found and clicked in one go, once it's there: a row is drawn when its folder's listing comes, and drawn again as its
+  //  host connects)
+  const pressing = (sel) => `(() => { const x = ${sel}; x?.click(); return !!x; })()`;
+  const press = (sel) => until(pressing(sel), 10000);
 
   // ---- the next UI and the hosts preview on, then the host's link opened: paired
   // (set on another address of the page: the link's address differs in more than its fragment, so it loads afresh)
@@ -219,8 +221,9 @@ try {
       let k = 0;
       w.onmessage = (e) => { const m = JSON.parse(e.data); wait.get(m.id)?.(m.result); if (m.method === "Page.javascriptDialogOpening") w.send(JSON.stringify({ id: ++k, method: "Page.handleJavaScriptDialog", params: { accept: true } })); if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); };
       const send = (method, params = {}) => new Promise((r) => { wait.set(++k, r); w.send(JSON.stringify({ id: k, method, params })); });
-      const ev = async (expression) => (await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true, userGesture: true })).result?.value;
-      const until = async (expr, ms = 15000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(50)) if (await ev(expr)) return true; throw new Error("timeout in another tab: " + expr); };
+      const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true, userGesture: true }); if (r?.exceptionDetails) throw new Error(`in another tab: ${JSON.stringify(r.exceptionDetails).slice(0, 300)}`); return r?.result?.value; };
+      const until = async (expr, ms = 15000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(50)) if (await ev(expr).catch(() => false)) return true; throw new Error("timeout in another tab: " + expr); };
+      const press = (sel) => until(pressing(sel));
       // (ended for good: a slow computer may take seconds over a crash, in which the tab still counts as open)
       const die = async () => {
         const its = (await ev(`navigator.locks?.request("whose", async () => { const l = (await navigator.locks.query()).held, me = l.find((x) => x.name === "whose").clientId; return l.filter((x) => x.clientId === me && x.name.startsWith("sb-file-kept-")).map((x) => x.name); })`)) ?? [];
@@ -233,15 +236,14 @@ try {
       if (script) await send("Page.addScriptToEvaluateOnNewDocument", { source: script });
       await send("Page.navigate", { url: `${origin}/agents/?speed=20&home` });
       await until(`document.readyState === "complete" && !!${row("proj/")} && ${says("connected")}`);
-      return { send, ev, until, die };
+      return { send, ev, until, press, die };
     };
     const typedElsewhere = async (name, words, { alive = false, script = "" } = {}) => {
-      const { send, ev, until, die } = await anotherTab(script);
-      if (!(await until(`!!${row(name)}`, 4000).catch(() => false))) await ev(`(${row("proj/")}.click(), true)`);
-      await until(`!!${row(name)}`);
-      await ev(`(${row(name)}.click(), true)`);
+      const { send, ev, until, press, die } = await anotherTab(script);
+      if (!(await until(`!!${row(name)}`, 4000).catch(() => false))) await press(row("proj/"));
+      await press(row(name));
       const at = /ipynb$/.test(name) ? cell : box;
-      if (at === box) { await until(`!!${toggle}`); await ev(`(${toggle}.click(), true)`); }
+      if (at === box) await press(toggle);
       await until(`!!${at}`, 30000); await sleep(500);
       const p = H.transport.loopbackPort;
       H.stop();
@@ -545,7 +547,7 @@ try {
         await openSix(); await Y.until(`/^base6/.test(${ask})`, 8000);
         await Y.ev(`([...document.querySelectorAll('.pane-bar button')].find((b) => /theirs/i.test(b.textContent)).click(), true)`);
         await Y.until(`${ask} === "" && !/base closed draft/.test(${shown})`, 8000); await sleep(800);
-        if (!(await Y.ev(`!!${box}`))) { await Y.ev(`(${toggle}.click(), true)`); await Y.until(`!!${box}`); }
+        if (!(await Y.ev(`!!${box}`))) { await Y.press(toggle); await Y.until(`!!${box}`); }
         await Y.ev(`(${box}.focus(), ${box}.setSelectionRange(0, 0), true)`);
         await Y.send("Input.insertText", { text: "typed since " });
         // (and a third, where such a text waits that the view can't show, words of this browser's own saved beside it, and
@@ -556,7 +558,7 @@ try {
         const Z = await anotherTab(), waits = `/can't be shown in this view/.test(${ask})`, held = `[localStorage, sessionStorage].map((s) => Object.keys(s).map((k) => s.getItem(k)).filter((v) => /waiting notebook words/.test(v)).join()).join("|")`;
         await opened(Z, row("base17.csv", "browser"));
         const third = [await Z.until(waits, 8000).then(() => true, () => false)];
-        if (!(await Z.ev(`!!${box}`))) { await Z.ev(`(${toggle}.click(), true)`); await Z.until(`!!${box}`); }
+        if (!(await Z.ev(`!!${box}`))) { await Z.press(toggle); await Z.until(`!!${box}`); }
         await Z.ev(`(${box}.focus(), true)`); await Z.send("Input.insertText", { text: "own " }); await Z.until(`/^Saved/.test(${word})`, 8000).catch(() => {}); await sleep(800);
         await rename(Z, row("base17.csv", "browser"), "base17b.csv"); await Z.until(`!!${row("base17b.csv", "browser")}`, 8000); await sleep(2500);
         third.push(await Z.ev(held));
@@ -661,7 +663,7 @@ try {
         chmodSync(at(""), 0o555);
         let saw;
         try {
-          await X.ev(`(${toggle}.click(), true)`); await X.until(`!!${box}`);
+          await X.press(toggle); await X.until(`!!${box}`);
           await X.ev(`(${box}.focus(), ${box}.setSelectionRange(0, 0), true)`); await X.send("Input.insertText", { text: "new edit " });
           await X.until(`/^Not saved/.test(${ask})`, 10000).catch(() => {}); await sleep(800);
           const both = await kept();
@@ -693,7 +695,7 @@ try {
         await Y.send("Page.reload"); await sleep(500); await Y.until(`document.readyState === "complete" && !!${row("proj/")} && ${says("connected")}`);
         await inProj(Y, "base20.ipynb"); await Y.ev(`(${row("base20.ipynb")}.click(), true)`); saw.push(await Y.until(OFFERS, 10000).catch(() => false)); await sleep(1500);
         const file = read("base20.ipynb") === nb, kept = await rec(X, "base20");
-        await Y.ev(`([...document.querySelectorAll(".pane-bar button")].find((b) => b.textContent === "Download a copy")?.click(), true)`);
+        await Y.press(`[...document.querySelectorAll(".pane-bar button")].find((b) => b.textContent === "Download a copy")`);
         const over = await X.until(`!(${OFFERS})`, 5000).catch(() => false), rest = await rec(X, "base20");
         await X.die(); await Y.die();
         ok("HF-moved-to-notebook", saw.every(Boolean) && file && kept === "/proj/base20.ipynb=unfinished JSON", "a file's text, the file named as a notebook since: offered in each tab that has it open, also after a reload, and never written into the notebook", { saw, file, kept });
@@ -731,7 +733,7 @@ try {
           for (const C of [WebSocket, RTCDataChannel]) { const send = C.prototype.send; C.prototype.send = function (m) { setTimeout(() => { try { send.call(this, m); } catch {} }, 40); }; } })()`);
         let saw;
         try {
-          if (!(await O.ev(`!!${box}`))) { await O.ev(`(${toggle}.click(), true)`); await O.until(`!!${box}`); }
+          if (!(await O.ev(`!!${box}`))) { await O.press(toggle); await O.until(`!!${box}`); }
           await O.ev(`(${box}.focus(), ${box}.setSelectionRange(0, 0), true)`); await O.send("Input.insertText", { text: "open b " });
           await O.until(`/^Not saved/.test(${ask})`, 10000).catch(() => {}); await sleep(800);
         } finally { chmodSync(at(""), 0o755); }
@@ -767,7 +769,7 @@ try {
         await inProj(X, "base26.py"); await X.ev(`(${row("base26.py")}.click(), true)`); await X.until(`/base/.test(${shown})`, 10000);
         chmodSync(at("base26.py"), 0o444); chmodSync(at(""), 0o555);
         try {
-          if (!(await X.ev(`!!${box}`))) { await X.ev(`(${toggle}.click(), true)`); await X.until(`!!${box}`); }
+          if (!(await X.ev(`!!${box}`))) { await X.press(toggle); await X.until(`!!${box}`); }
           await X.ev(`(${box}.focus(), ${box}.setSelectionRange(0, 0), true)`); await X.send("Input.insertText", { text: "open code draft " });
           await X.until(`/^Not saved/.test(${ask})`, 10000).catch(() => {});
           chmodSync(at("base26.py"), 0o644); writeFileSync(at("base26.py"), "theirs");
@@ -793,7 +795,8 @@ try {
         const Y = await anotherTab(); await openB(Y, "base27.py"); saw.push(await Y.until(OFFERS, 10000).catch(() => false));
         await Y.send("Page.reload"); await sleep(500); await Y.until(`document.readyState === "complete" && !!${mine}`); await openB(Y, "base27.py"); saw.push(await Y.until(OFFERS, 10000).catch(() => false));
         await openB(X, "base27.py"); await X.until(OFFERS, 10000).catch(() => {});
-        await Y.ev(`(() => { const c = URL.createObjectURL; window.__saved = ""; URL.createObjectURL = (b) => { void b.text().then((t) => { window.__saved = t; }); return c.call(URL, b); }; [...document.querySelectorAll(".pane-bar button")].find((b) => b.textContent === "Download a copy")?.click(); })(), true`);
+        await Y.ev(`(() => { const c = URL.createObjectURL; window.__saved = ""; URL.createObjectURL = (b) => { void b.text().then((t) => { window.__saved = t; }); return c.call(URL, b); }; })(), true`);
+        await Y.press(`[...document.querySelectorAll(".pane-bar button")].find((b) => b.textContent === "Download a copy")`);
         const got = await Y.until(`window.__saved === "no copy draft"`, 5000).catch(() => false), over = [await X.until(`!(${OFFERS})`, 5000).catch(() => false), await Y.until(`!(${OFFERS})`, 5000).catch(() => false)], rest = await rec(X, "base27");
         ok("HF-moved-own-offer", saw.every(Boolean) && got && over.every(Boolean) && rest === "", "…no copy can be made: kept, and offered as a download in the code editor and the notebook, in each tab, also after a reload; downloaded in one, no more", { saw, got, over, rest });
         await X.die(); await Y.die(); await forget("base28");
