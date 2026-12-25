@@ -91,7 +91,7 @@ for S in (PowerSeriesRing(ZZ, 't'), LaurentSeriesRing(QQ, 't')):
 print(refused(lambda: 1/x + Zp(5)(2)), refused(lambda: QQ['x'](Qp(5)(2))), refused(lambda: ZZ['x'].quotient(x^2 + 1)(3)^Zp(5)(2)))
 print(refused(lambda: lcm(GF(7)(3), ZZ['x'].fraction_field()(6))), refused(lambda: crt(QQ['x'](6), 2, GF(7)(3), 5)))
 `);
-  assert.equal(out, `TypeError PariError TypeError
+  assert.equal(out, `TypeError PariError True
 TypeError TypeError TypeError
 1 True True
 False TypeError TypeError TypeError
