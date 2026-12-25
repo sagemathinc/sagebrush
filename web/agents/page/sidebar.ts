@@ -3,7 +3,7 @@ import { putMarker, type Thread, type UserEntry } from "../../workspace/agent-ch
 import { $, toast } from "./dom";
 import { hooks } from "./hooks";
 import { lastOpen, mayLeaveThread, renderArtifacts } from "./pane";
-import { fileMode, showChat } from "./home";
+import { boardPlace, fileMode, showChat } from "./home";
 import { renderAll, scrollToEnd } from "./render";
 import { current, isRunning, save, session, state } from "./session";
 import { LINUX_PROTO, artifactsPending, delegateUi, hostAgents, linuxClaude, linuxOf, setArtifactsPending, setOpenArtifact } from "./state";
@@ -134,14 +134,35 @@ export function listPlace(): () => void {
   return () => { if (was && document.activeElement === document.body) buttonLike(was)?.focus({ preventScroll: true }); };
 }
 const inSight = (e: HTMLElement, list: HTMLElement) => { const r = e.getBoundingClientRect(), l = list.getBoundingClientRect(); return r.bottom > l.top && r.top < l.bottom; };
+/** A chat of this browser's own whose agent asked for the person's Allow and still waits for it. */
+const asksHere = (t: Thread) => isRunning(t) && t.entries.some((e) => e.kind === "turn" && e.state === "running" && Object.values(e.attention ?? {}).some((a) => a.state === "open"));
+/** The browser tab's name: the chat shown, so several tabs of the page can be told apart. */
+export function sayTitle() {
+  const was = document.documentElement.dataset.title ??= document.title;
+  const name = boardPlace.on ? "Board" : fileMode ? "" : current().title;
+  const title = name ? `${name} · Sagebrush` : was;
+  if (document.title !== title) document.title = title;
+}
+/** The chat whose row the list was last scrolled to: once for each chat shown, then the list is the person's to scroll. */
+let scrolledTo = "";
+/** (the list alone scrolled: scrollIntoView would move the page too, for a list that is off a narrow screen) */
+function bringUp(row: HTMLElement) {
+  for (let p = row.parentElement; p && p.tagName !== "NAV"; p = p.parentElement) {
+    if (p.scrollHeight <= p.clientHeight || !/auto|scroll/.test(getComputedStyle(p).overflowY)) continue;
+    const r = row.getBoundingClientRect(), box = p.getBoundingClientRect();
+    if (r.top < box.top || r.bottom > box.bottom) p.scrollTop += (r.top + r.bottom - box.top - box.bottom) / 2;
+    return;
+  }
+}
 export let sidebarKey = "", sidebarPressed = false, sidebarPending = false;
 export function renderSidebar() {
   for (const f of hooks.sideRender) f();
+  sayTitle();
   const list = $("#threads");
   // (a chat being renamed: the list isn't redrawn under the person's typing; the rename's own end redraws it)
   if (list.querySelector("input.trename")) return;
   if (sidebarPressed) { sidebarPending = true; return; }
-  const key = JSON.stringify([state.current, fileMode, state.threads.map((t) => [t.id, t.title, !!t.pinned, isRunning(t)]), hostAgents?.hosts() ?? null, folded(), sideOrder()]);
+  const key = JSON.stringify([state.current, fileMode, state.threads.map((t) => [t.id, t.title, !!t.pinned, isRunning(t), asksHere(t)]), hostAgents?.hosts() ?? null, folded(), sideOrder()]);
   if (key === sidebarKey) return;
   sidebarKey = key;
   // (the row or heading button the keyboard was on: found again by what it's of, once the list is drawn anew)
@@ -207,6 +228,12 @@ export function renderSidebar() {
     // (in sight before, and moved in the list, as when it's pinned: still in sight)
     if (to && seen && list.contains(to) && rows().findIndex((r) => r.parentElement!.contains(to)) !== nth) to.scrollIntoView({ block: "nearest" });
   }
+  // (the shown chat's row in sight: opened by its address, from elsewhere, or found again after a reload)
+  if (fileMode) scrolledTo = "";
+  else if (scrolledTo !== state.current) {
+    const shown = list.querySelector<HTMLElement>(".thread.on");
+    if (shown) { scrolledTo = state.current; bringUp(shown); }
+  }
   /** The agents waiting for the person, on every host, the one waiting longest first: a click shows its chat with its
    *  questions beside it. */
   function inbox() {
@@ -236,9 +263,10 @@ export function renderSidebar() {
     const a = document.createElement("button");
     a.className = "thread" + (t.id === state.current && !fileMode ? " on" : "");
     a.dataset.thread = t.id;
-    a.textContent = t.title;
+    a.append(Object.assign(document.createElement("span"), { className: "tname", textContent: t.title }));
+    a.title = t.title;
     // (before its name: a long one would push it out of sight)
-    if (on?.waiting) a.prepend(Object.assign(document.createElement("span"), { className: "twait", textContent: "?", title: "Waiting for you: the agent asked you something" }));
+    if (on ? on.waiting : asksHere(t)) a.prepend(Object.assign(document.createElement("span"), { className: "twait", textContent: "?", title: "Waiting for you: the agent asked you something" }));
     if (on ? on.running : isRunning(t)) a.append(Object.assign(document.createElement("span"), { className: "dot", title: "working" }));
     a.onclick = () => {
       if (on) { hostAgents!.open(t.id); return; }
