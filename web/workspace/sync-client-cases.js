@@ -11293,13 +11293,17 @@ async function rebuildDeletes() {
   await ctl("set", { set: { serverNotices: false } });
 }
 
-async function editInReusedFolder() {
+async function editInReusedFolder(kitOf) {
   // (the same, where the folder's path was used by others too: the save goes with its own folder, never with another that was at
   // that path, and costs the same whatever Trash holds)
-  const t0 = "a save in a folder removed elsewhere";
+  // (`kitOf`: the sealing kit's fixture: the same with encryption, only the saves a rebuild finds)
+  const t0 = "a save in a folder removed elsewhere" + (kitOf ? ", encrypted" : "");
+  let kit, keysB;
+  const e2e = (keys) => (kitOf ? { e2e: { keys, kit } } : {});
   const setUp = async (t, before) => {
-    await account();
-    const wa = await fresh(), wb = await fresh(), a = viewClient(wa), b = viewClient(wb);
+    const id = await account(), f = await kitOf?.(id);
+    if (f) { kit = f.kit; keysB = await f.device(); await f.provider.chain(true); }
+    const wa = await fresh(), wb = await fresh(), a = viewClient(wa, e2e(f?.provider)), b = viewClient(wb, e2e(keysB));
     await ctl("set", { set: { serverNotices: true } });
     const both = async () => (await settled(wa, a)) && (await settled(wb, b)) && a.debug().cursor === b.debug().cursor;
     check(await until(both), `${t}: both synced`);
@@ -11325,24 +11329,24 @@ async function editInReusedFolder() {
     const nm = names(), had = await W.Workspace.open(nm);
     had.close();
     await new Promise((ok, no) => { const q = indexedDB.open(nm.name); q.onsuccess = () => { const db = q.result, tx = db.transaction("meta", "readwrite"); tx.objectStore("meta").put(w.device, "device"); tx.oncomplete = () => { db.close(); ok(); }; tx.onerror = () => no(tx.error); }; q.onerror = () => no(q.error); });
-    const w2 = await W.Workspace.open(nm), c = viewClient(w2);
+    const w2 = await W.Workspace.open(nm), c = viewClient(w2, e2e(keysB));
     used.push(w2);
     try {
       check(await until(() => settled(w2, c), 20_000), `${t0}: (the copy synced)`);
       for (const d of ["/z1", "/z2"]) await w2.mkdir(d);
       check(await until(() => settled(w2, c), 20_000), `${t0}: (its two changes up)`);
     } finally { await stop(c); w2.close(); }
-    if (!held) return viewClient(w);
+    if (!held) return viewClient(w, e2e(keysB));
     const max = W.OUTBOX.maxRecords;
     W.OUTBOX.maxRecords = 0;
     try {
-      const b = viewClient(w);
+      const b = viewClient(w, e2e(keysB));
       check(await until(() => b.stats.rebuildPasses > 0 && b.stats.rebuildDoneAt > 0, 20_000), `${t0}: (rebuilt, nothing looked at before) ` + J(b.status));
       return b;
     } finally { W.OUTBOX.maxRecords = max; }
   };
 
-  for (const rebuild of [false, true]) {
+  for (const rebuild of kitOf ? [] : [false, true]) {
     const r = rebuild ? ", then a rebuild" : "";
     {
       const t = `${t0}, an older folder of its path in Trash, its own deleted for good${r}`;
@@ -11364,7 +11368,7 @@ async function editInReusedFolder() {
         check(!!op.after && op.after.parent === null, `${t}: the save names no folder, its own is gone for good: ` + J([op.after, x.own]));
         await stop(x.b);
         await ctl("set", { set: { fakeHttp: [] } });
-        b2 = rebuild ? await again(x.wb) : viewClient(x.wb);
+        b2 = rebuild ? await again(x.wb) : viewClient(x.wb, e2e(keysB));
         await end(x, b2, t);
         if (rebuild) check(b2.stats.rebuildPasses > 0, `${t}: (rebuilt)`);
         for (const w of [x.wa, x.wb]) {
@@ -11394,7 +11398,7 @@ async function editInReusedFolder() {
         check(op.after?.parent === x.own.c, `${t}: the save names its own folder: ` + J([op.after, x.own, other]));
         await x.wa.restore((await inTrash(x.wa, other.b)).path);
         await ctl("set", { set: { fakeHttp: [] } });
-        b2 = rebuild ? await again(x.wb) : viewClient(x.wb);
+        b2 = rebuild ? await again(x.wb) : viewClient(x.wb, e2e(keysB));
         await end(x, b2, t);
         if (rebuild) check(b2.stats.rebuildPasses > 0, `${t}: (rebuilt)`);
         for (const w of [x.wa, x.wb]) {
@@ -11414,7 +11418,7 @@ async function editInReusedFolder() {
     ["then renamed here", { own: true }, "d"],
     ["that one deleted for good here after the save", { drop: true }, null],
     ["that one deleted for good on both before the save", { gone: true }, null],
-  ]) for (const rebuild of act.own ? ["queued before it", "queued after it", false] : act.drop ? [true] : [true, false]) {
+  ].filter(([, act]) => !kitOf || act.own)) for (const rebuild of act.own ? ["queued before it", "queued after it", false] : act.drop ? [true] : [true, false]) {
     const t = `${t0}, its file moved there by the other device, ${how}${rebuild ? ", then a rebuild" + (act.own ? ", the save " + rebuild : "") : ""}`, x = await setUp(t);
     let b2 = x.b, at = "/d/e.txt", dir = "/d";
     try {
@@ -11441,10 +11445,12 @@ async function editInReusedFolder() {
       await ctl("set", { set: { fakeHttp: [] } });
       // (in the queue as the rebuild begins, after two whose numbers are taken by then; or not looked at until it is done)
       if (rebuild === "queued before it") {
-        await new W.Outbox(x.wb, await W.switchTo(x.wb, nsOf(x.b))).scan();
+        const out = new W.Outbox(x.wb, await W.switchTo(x.wb, nsOf(x.b)));
+        out.sealing = !!kitOf;
+        await out.scan();
         check(J((await all(x.wb.ws, "outbox")).map((r) => r.op.op)) === J(["write", "rename", "write"]), `${t}: (queued)`);
       }
-      b2 = rebuild ? await again(x.wb, rebuild === "queued after it") : viewClient(x.wb);
+      b2 = rebuild ? await again(x.wb, rebuild === "queued after it") : viewClient(x.wb, e2e(keysB));
       await end(x, b2, t);
       if (rebuild) check(b2.stats.rebuildPasses > 0, `${t}: (rebuilt)`);
       for (const w of [x.wa, x.wb]) {
@@ -11455,6 +11461,7 @@ async function editInReusedFolder() {
       }
     } finally { await ctl("set", { set: { serverNotices: false, fakeHttp: [] } }); await stop(x.a); await stop(b2); }
   }
+  if (kitOf) return;
   // (what a save costs)
   const cost = async (many) => {
     const t = `${t0}, ${many} older ones of its path in Trash`, kept = [];
@@ -11481,9 +11488,11 @@ async function editInReusedFolder() {
   const few = await cost(0), many = await cost(30);
   check(few[0] > 0 && few[0] === many[0], `${t0}: a save costs the same whatever Trash holds: ` + J([few, many]));
 }
+// (its queue sealed again: a record sealed before the start over names the text before it, too)
+async function sealedInReusedFolder() { await editInReusedFolder(sealedFixture); }
 
 const CASES = {
-  editInReusedFolder,
+  editInReusedFolder, sealedInReusedFolder,
   goneWhileRebuilding,
   rebuildDeletes,
   foldersCrossed,
