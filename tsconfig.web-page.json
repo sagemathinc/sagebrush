@@ -1,6 +1,13 @@
 {
-  "//": "The Agents page as the bundler takes it: every script of its own (web/build.ts) with all it imports. scripts/page-names.mjs runs this: a name, an export or a module that isn't there fails, and knownErrors, the count of the other type errors, may only go down. (tsconfig.web.json's files have no error at all.)",
-  "knownErrors": 37,
+  "//": "The Agents page as the bundler takes it: every script of its own (web/build.ts) with all it imports. scripts/page-names.mjs runs this: a name, an export or a module that isn't there fails, and knownErrors, the count of the other type errors, may only go down; build, nodeTypes and elsewhere are explained there. (tsconfig.web.json's files have no error at all.)",
+  "knownErrors": 36,
+  "build": "web/build.ts",
+  "nodeTypes": ["@earendil-works/pi-ai", "@earendil-works/pi-ai/api/openai-completions.lazy"],
+  "elsewhere": {
+    "host/src/checks/checks.ts": ["Bun", "process", "node:child_process", "node:fs"],
+    "web/csp-policy.mts": ["process"],
+    "web/workspace/verbs-page.ts": ["process", "node:fs"]
+  },
   "compilerOptions": {
     "noEmit": true,
     "target": "es2023",

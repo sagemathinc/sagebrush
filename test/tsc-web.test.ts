@@ -86,11 +86,21 @@ test("the Agents page uses no name, export or module that isn't there, and has n
   assert.equal(r.status, 0, r.out);
 });
 
-test("the page's control: a missing name (in a file only imported, and in a .js one), export, module and near name each fail, and so does one more type error", () => {
+test("the page's control: a missing name (in a file only imported, and in a .js one), export, module and near name each fail, and so do a name only Node has, a script the list hasn't, and one more type error", () => {
   const r = names(join("test", "fixtures", "page-names"));
   assert.equal(r.status, 1, r.out);
-  for (const want of [/styles\.mts\(2,\d+\): error TS2304: .*'TOOLBAR_CSS'/, /plain\.js\(2,\d+\): error TS2304: .*'LOST_IN_JS'/, /entry\.mts\(1,\d+\): error TS2305: .*'taken'/, /entry\.mts\(2,\d+\): error TS2307: .*'\.\/not-there'/, /entry\.mts\(6,\d+\): error TS2551: .*'putBesides'/, /entry\.mts\(7,\d+\): error TS2322/, /^1 type errors in the page's scripts, 0 before/m]) assert.match(r.out, want);
+  for (const want of [
+    /styles\.mts\(2,\d+\): error TS2304: .*'TOOLBAR_CSS'/, /plain\.js\(2,\d+\): error TS2304: .*'LOST_IN_JS'/, /entry\.mts\(1,\d+\): error TS2305: .*'taken'/,
+    /entry\.mts\(2,\d+\): error TS2307: .*'\.\/not-there'/, /entry\.mts\(7,\d+\): error TS2551: .*'putBesides'/, /entry\.mts\(8,\d+\): error TS2322/, /^1 type errors in the page's scripts, 0 before/m,
+    // (each of its own number in tsc: names it has advice for, an export taken away, a module only run)
+    /plain\.js\(2,\d+\): error TS2592: .*'\$'/, /plain\.js\(2,\d+\): error TS2868: .*'Bun'/, /entry\.mts\(1,\d+\): error TS2459: .*'unshared'/, /entry\.mts\(4,\d+\): error TS2882: .*'\.\/no-effect'/,
+    // (Node has it, a browser hasn't)
+    /entry\.mts\(9,\d+\): error TS2304: .*'setImmediate'.*a browser hasn't/, /plain\.js: doesn't use Buffer any more/,
+    // (the build's scripts, in whatever lines they are written)
+    /^web\/agents\/new-worker\.ts: built for the page, so it belongs in/m, /^build\.txt: a script of the page that this check can't read \(join\(here, "agents", entry\)\)/m,
+  ]) assert.match(r.out, want);
   assert.doesNotMatch(r.out, /plain\.js.*TS2339/, "what tsc only guesses of a .js file isn't counted");
+  assert.doesNotMatch(r.out, /'process'/, "a name asked for first is fine");
 });
 
 test("the negative control: a planted error in a root, and one in a file it only imports, both fail the check", () => {
