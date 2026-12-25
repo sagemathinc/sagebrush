@@ -4914,6 +4914,22 @@ def _set_title(ax, mx):
         mx.set_title(_tex(ax.subtitle, st), fontweight=weight(ax.subtitle))
 
 
+def _shown_ticks(ax, k, ticks, labs):
+    """(ticks, labels) as set, without those at or below 0 on a log axis: MATLAB shows none there"""
+    if _m._text(ax.props[k + "Scale"]) == "log" and any(t <= 0 for t in ticks):
+        keep = [i for i, t in enumerate(ticks) if t > 0]
+        return [ticks[i] for i in keep], [labs[i] for i in keep]
+    return ticks, labs
+
+
+def _log_span(ax, k, span):
+    """the axis' (lower, upper) ends to draw; refused on a log axis when they reach 0 or below, which it can't show"""
+    if _m._text(ax.props[k + "Scale"]) == "log" and not span[0] > 0:
+        raise _m._err("The %s axis is logarithmic, but its range [%s %s] is not all positive. Set a positive one, such as %slim([1 10])."
+                      % (k.lower(), _m._text(_m.num2str_(span[0])), _m._text(_m.num2str_(span[1])), k.lower()))
+    return span
+
+
 def _draw_axes(ax, mx, mfig):
     cmap = _MCmap(ax.get_prop("Colormap"))
     clim = _vec(ax.get_prop("CLim"))
@@ -5009,7 +5025,7 @@ def _draw_axes(ax, mx, mfig):
     yl = _vec(ax.get_prop("YLim"))
     # (the axes' own limits, MATLAB's, not the shim's padded ones: whenever there is data to bound)
     if _m._text(ax.props["XLimMode"]) != "auto" or ax.data_range("x") is not None:
-        mx.set_xlim(xl[0], xl[1])
+        mx.set_xlim(*_log_span(ax, "X", xl))
     if _FLIP:
         mx.set_ylim(-yl[1], -yl[0])
         if _m._text(ax.props["YTickMode"]) != "manual":
@@ -5018,7 +5034,7 @@ def _draw_axes(ax, mx, mfig):
             ts = [t for t in ts if yl[0] <= t <= yl[1]]
             mx.set_yticks([-t for t in ts], [_m._text(_m.num2str_(float(t))) for t in ts])
     elif _m._text(ax.props["YLimMode"]) != "auto" or ax.data_range("y") is not None:
-        mx.set_ylim(yl[0], yl[1])
+        mx.set_ylim(*_log_span(ax, "Y", yl))
     for k, put in (("X", mx.set_xticks), ("Y", mx.set_yticks)):
         # (ticks set, at a chart's bars, or where the labels given go; the others are the renderer's own)
         named = _m._text(ax.props[k + "TickLabelMode"]) == "manual"
@@ -5026,7 +5042,7 @@ def _draw_axes(ax, mx, mfig):
             continue
         at = _vec(ax.get_prop(k + "Tick"))
         labs = _ticklabels(ax.get_prop(k + "TickLabel"))
-        labs = _cycled(labs, len(at))
+        at, labs = _shown_ticks(ax, k, at, _cycled(labs, len(at)))
         put([_fy(t) for t in at] if k == "Y" else at, [_tex(ax, l, "TickLabelInterpreter") for l in labs])
     _draw_line_labels(ax, mx, xl, yl)
     if _m._text(ax.props["XGrid"]) == "on" or _m._text(ax.props["YGrid"]) == "on":

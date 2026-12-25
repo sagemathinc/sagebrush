@@ -350,6 +350,13 @@ class PolynomialRing_nf_:
         return FractionField_(self)
 
     def __getitem__(self, names):
+        """The polynomial ring over this ring, and with double brackets the power series ring.
+
+        EXAMPLES::
+
+            sage: QuadraticField(5)['z'][['y']].base_ring()
+            Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
+        """
         import _sage_poly
         return _sage_poly._bracket_ring(self, names)
 

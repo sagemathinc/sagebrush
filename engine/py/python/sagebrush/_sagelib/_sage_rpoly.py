@@ -467,6 +467,13 @@ class PolynomialRingInexact:
         return 0
 
     def __getitem__(self, names):
+        """The polynomial ring over this ring, and with double brackets the power series ring.
+
+        EXAMPLES::
+
+            sage: RR['x'][['y']]
+            Power Series Ring in y over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+        """
         import _sage_poly
         return _sage_poly._bracket_ring(self, names)
 

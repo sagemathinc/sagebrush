@@ -365,7 +365,7 @@ export const GENERATED = {
         "0d3aee62cdf29befbaa8ae944223661267dcac57a3a6897fb822581080cfba34",
 
       "scripts/build-cli.mjs":
-        "502484341acfc3afb6aa98abc80fb7a37cc2524ab8090f518c76fd0f0cf7fc5a",
+        "703f6f3f2a6804d0b3c3f54c1194405a208e7fb11e41d91d70ed71d126351c82",
 
       "scripts/build-id.mjs":
         "147c4fa164bf8b76e1be83f4ce48caf720dfbc1b2bae6419c929e771038f7536",
