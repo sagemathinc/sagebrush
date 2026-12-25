@@ -554,12 +554,12 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
   // (a board: the board's own frame, edited there and saved here as any text; its place followed, so one that's back is
   //  no new frame, and what's being written in it stays)
   const board = other && /\.board\.json$/i.test(path);
-  mountText(a, h, board ? following(loc) : loc, head, box, setBar, before, carry, again, board);
+  mountText(a, h, board ? following(loc) : loc, head, box, setBar, before, carry, again, put, board);
 }
 
 /** Markdown and code (any text): drawn (Markdown) or in colour (code), with ✎ Edit where the place is writable (the
  *  block editor, or the code editor with its colours behind the text); what isn't text is shown as it is. */
-function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typeof placeHead>, box: HTMLElement, setBar: (b: Host["bar"]) => void, before: Kept | null, carry: Carry | null, again: (c: Carry | null) => void, isBoard = false) {
+function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typeof placeHead>, box: HTMLElement, setBar: (b: Host["bar"]) => void, before: Kept | null, carry: Carry | null, again: (c: Carry | null) => void, put: (v: Kept | null) => void, isBoard = false) {
   const path = a.path!, name = path.split("/").pop() || path, ext = extOf(path);
   const isMd = a.kind === "markdown" || TEXT_KINDS.has(ext);
   const toggle = head.toggle, saved = head.status;
@@ -670,10 +670,13 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
     again(c);
   };
   const off = onLocations(moved);
+  onUnkept.add(paintState);
   // (its place connected, or lost: what the head says of it, though nothing of the file changed)
   const offWay = loc.onChange(() => { if (!gone && !closing) paintState(); });
-  const letGo = () => { gone = true; off(); offWay(); ro.disconnect(); clearTimeout(timer); bd?.dispose(); unsavedDocs.delete(isUnsaved); guardLeave(); };
-  function show(focus = true) {
+  const letGo = () => { gone = true; ed?.destroy(); pictures.end(); off(); offWay(); onUnkept.delete(paintState); ro.disconnect(); clearTimeout(timer); bd?.dispose(); unsavedDocs.delete(isUnsaved); guardLeave(); };
+  drops.get(h)!.end = () => { letGo(); doc.dispose(); void shownAsIs?.dispose(); };
+  // (`tried`: its editor was waited for: as it is now, whichever is here)
+  function show(focus = true, tried = false) {
     // (too large, or shown as it is: that stays; and never a field whose text the doc wouldn't keep)
     if (large || shownAsIs) return;
     if (bd) { if (bd.el.parentNode !== box) box.replaceChildren(bd.el); if (doc.holds() && !bd.show(doc.text()) && !doc.unsaved()) doc.cantShow(); return; }
@@ -723,7 +726,8 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
     toggle.hidden = !!bd || (!doc.writable() && !writing) || st.kind === "loading";
     if (!doc.writable() && !writing && mode === "edit") { mode = "view"; show(); }
     saved.textContent = boardSay && st.kind === "clean" ? boardSay : st.kind === "gone" ? `(${st.why})` : st.kind === "away" ? `Can't reach it: ${st.why}` : st.kind === "clean" && !loc.writable() ? (doc.waits() ? "Not connected" : "Read only") : st.kind === "failed" ? `Not saved: ${st.why}` : SAY[st.kind];
-    docBar(doc, name, setBar, g, { ask: () => askFor(a) });
+    if (st.kind === "clean") old = false;
+    docBar(doc, name, setBar, g, { ask: () => askFor(a), unkept: fileUnkept(key), old });
   }
   // (text kept from before a reload of the page, or from the place as it was: put back, and in the editor and the view at
   //  once, before its save answers: an editor opened meanwhile never starts empty; shown in the editor once the file's
