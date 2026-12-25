@@ -1,4 +1,4 @@
-// ci: web-runner-sync.1 order=53 runner=bun chrome
+// ci: web-hosts.1 order=58 runner=bun chrome
 // A connection to a computer that freezes with a message in it (a laptop asleep, a network gone), in the real page
 // (page/host-agents.ts, host-live.ts), in headless Chromium against the assembled host with stand-ins for its agents,
 // through a line that can be frozen and let go. The message stays in its chat, in doubt, with Take back; it's never said

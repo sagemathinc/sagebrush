@@ -297,6 +297,8 @@ export class Chats {
   }
   /** A conversation's open questions, whole, in the order asked. */
   openQuestions(id: string): Question[] { return this.questions.get(id)?.open() ?? []; }
+  /** Every conversation's id, in no order. */
+  ids(): string[] { return [...this.logs.keys()]; }
   get(id: string): ConversationLog | null { return this.logs.get(id) ?? null; }
   isRunning(id: string) { return this.running.has(id); }
   /** The open models a conversation's words go to now: the running turn's (if one runs), then the one chosen for the next
