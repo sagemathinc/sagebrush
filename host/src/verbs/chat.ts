@@ -202,8 +202,8 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
   });
   t.register({
     name: "chat.interrupt",
-    params: (raw) => ({ conversation: convOf(obj(raw)) }),
-    handler: (p) => { known(p.conversation); return { interrupted: chats.interrupt(p.conversation) }; },
+    params: (raw) => { const o = obj(raw); return { conversation: convOf(o), turn: o.turn === undefined ? undefined : str(o, "turn", { max: 64 }) }; },
+    handler: (p) => { known(p.conversation); return { interrupted: chats.interrupt(p.conversation, p.turn) }; },
   });
   t.register({
     name: "chat.retry",

@@ -2280,6 +2280,41 @@ function gkrSVD(Ain: Float64Array, m: number, n: number): [Float64Array[], Float
   return [Ucols, s.slice(0, n), Vcols];
 }
 
+// gkrSVD, which takes what is small beside the largest singular value for 0, so svd([[1e-50, 1, 0], [0, 1, 1], [0, 0,
+// 1]]) had 0 for 5.77e-51.  So where its singular values span GRADED or more, they are found again by dbdsqr's iteration
+// (bdsqr), which keeps each one's own digits.  Of GRADED_COLUMNS columns at most, as this runs outside WebAssembly.
+const GRADED = 2 ** 30, GRADED_COLUMNS = 50;
+function gradedSVD(A: Float64Array, m: number, n: number): [Float64Array[], Float64Array, Float64Array[]] {
+  const found = gkrSVD(A, m, n);
+  if (n > GRADED_COLUMNS) return found;
+  let least = Infinity, most = 0;
+  for (const x of found[1]) {
+    least = Math.min(least, x);
+    most = Math.max(most, x);
+  }
+  if (!(most < Infinity && most > 0 && least * GRADED <= most)) return found;
+  const { d, e, ut, vt } = bidiagonal(A, m, n, n, false);
+  if (!bdsqr(n, d, e, vt, n, ut, m, true)) return found;
+  const rows = (x: Float64Array, len: number) => Array.from({ length: n }, (_, j) => x.slice(j * len, j * len + len));
+  return [rows(ut, m), d, rows(vt, n)];
+}
+
+// the m x n A (row-major, m >= n) as U B V^T: B's diagonal d and the one above it e, k rows of U^T and all of V^T
+function bidiagonal(A: Float64Array, m: number, n: number, k: number, fused: boolean) {
+  const W = new Float64Array(m * n);
+  for (let j = 0; j < n; j++) for (let i = 0; i < m; i++) W[j * m + i] = A[i * n + j];
+  const { d, e, tq, tp } = gebd2(W, m, n, fused);
+  const ut = new Float64Array(k * m), vt = new Float64Array(n * n);
+  for (let i = 0; i < k; i++) ut[i * m + i] = 1;
+  for (let i = 0; i < n; i++) vt[i * n + i] = 1;
+  for (let i = n - 1; i >= 0; i--) {
+    pollInterrupt();
+    larfLeft(W, i * m + i, 1, m - i, tq[i], ut, m, i, i, k);
+    if (i < n - 1) larfLeft(W, (i + 1) * m + i, m, n - i - 1, tp[i], vt, n, i + 1, i + 1, n);
+  }
+  return { d, e, ut, vt };
+}
+
 function svd(A: Float64Array, m: number, n: number): [Float64Array, Float64Array, Float64Array] {
   // work on the transpose when m < n, so that the matrix is tall
   const trans = m < n;
@@ -2293,7 +2328,7 @@ function svd(A: Float64Array, m: number, n: number): [Float64Array, Float64Array
   let Wcols: Float64Array[], S: Float64Array, Vcols: Float64Array[];
   if (M > N + N / 2) {
     const [Q, R] = qr(T, M, N, false);
-    const [Wr, Sr, Vr] = gkrSVD(R, N, N);
+    const [Wr, Sr, Vr] = gradedSVD(R, N, N);
     // U = Q W, by matmul when it pays (the same sums in the same order)
     const G = gemmBuffers(M, N, N);
     if (G) {
@@ -2316,7 +2351,7 @@ function svd(A: Float64Array, m: number, n: number): [Float64Array, Float64Array
     });
     S = Sr;
     Vcols = Vr;
-  } else [Wcols, S, Vcols] = gkrSVD(T, M, N);
+  } else [Wcols, S, Vcols] = gradedSVD(T, M, N);
   // descending singular values
   const order = Array.from(S.keys()).sort((a, b) => S[b] - S[a]);
   const So = Float64Array.from(order.map((i) => S[i]));
@@ -2945,17 +2980,7 @@ newBuiltinModule("_nplinalg", (m) => {
     const [m, n] = dims(a), k = full ? m : n;
     if (!n || m < n) linalgError("expected a nonempty tall matrix");
     work(6 * m * k + 6 * m * n + 32 * m, "svd");
-    const [A] = mat(a), W = new Float64Array(m * n);
-    for (let j = 0; j < n; j++) for (let i = 0; i < m; i++) W[j * m + i] = A[i * n + j];
-    const { d, e, tq, tp } = gebd2(W, m, n, true);
-    const ut = new Float64Array(k * m), vt = new Float64Array(n * n);
-    for (let i = 0; i < k; i++) ut[i * m + i] = 1;
-    for (let i = 0; i < n; i++) vt[i * n + i] = 1;
-    for (let i = n - 1; i >= 0; i--) {
-      pollInterrupt();
-      larfLeft(W, i * m + i, 1, m - i, tq[i], ut, m, i, i, k);
-      if (i < n - 1) larfLeft(W, (i + 1) * m + i, m, n - i - 1, tp[i], vt, n, i + 1, i + 1, n);
-    }
+    const { d, e, ut, vt } = bidiagonal(mat(a)[0], m, n, k, true);
     if (transposed) {
       // The original wide matrix has a lower bidiagonal. Rotate it to
       // upper form on the left, accumulating those rotations in U^T.

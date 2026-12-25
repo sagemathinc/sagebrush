@@ -14,6 +14,11 @@
   "owner": "number fields",
   "reason": "Cyclotomic fields carry the standard complex embedding; another embedding, or none, needs embeddings on cyclotomic fields."
  },
+ "lib/_sage_nf.py :: NumberFieldElement.__abs__ :: sage: v = K.maximal_order()(r + 1); abs(v), abs(v).parent() is v.parent() #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "The example constructs a maximal order."
+ },
  "lib/_sage_nf.py :: NumberFieldElement.__ne__ :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "number fields",
@@ -37,6 +42,11 @@
   "class": "coverage",
   "owner": "number fields",
   "reason": "Conjugates currently require a supported exact target field."
+ },
+ "lib/_sage_nf.py :: NumberFieldElement.n :: sage: K.<a> = NumberField(polygen(QQ)^2 + 5); O = K.maximal_order() #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "The example constructs a maximal order."
  },
  "lib/_sage_nf.py :: NumberFieldElement.norm :: raise NotImplementedError(\"norm to an intermediate field is unavailable\") #0": {
   "class": "coverage",

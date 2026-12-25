@@ -324,7 +324,7 @@ function headShape() {
   return { name: [...who.childNodes].filter((n) => n.nodeType === 3).map((n) => (n as Text).data).join("").trim(), where: who.querySelector("small")?.textContent ?? "" };
 }
 
-let ready = false, stopped = false, timer = 0, wrote = 0, ids: string[] = [];
+let ready = false, stopped = false, /** in the browser's back/forward cache, or shown again from it: a newer page may have kept its own since */ cached = over, timer = 0, wrote = 0, ids: string[] = [];
 const drop = () => { ids = []; try { localStorage.removeItem(FIRST_PAINT_KEY); } catch {} };
 function write() {
   clearTimeout(timer); timer = 0;
@@ -356,7 +356,7 @@ function write() {
 const sidebarOff = () => !!document.querySelector("#threads input.trename") || $("#threads").hidden;
 /** Kept again in a moment: a second after a drawing, every five at most while an answer comes. */
 function soon() {
-  if (stopped) return;
+  if (stopped || cached) return;
   // (a chat of the record's is gone: at once it's in no record any more)
   if (ids.length) { const now = new Set(state.threads.map((t) => t.id)); if (ids.some((x) => !now.has(x))) drop(); }
   if (!ready) return;
@@ -364,8 +364,8 @@ function soon() {
 }
 if (F && uiNext()) {
   for (const l of [hooks.threadRender, hooks.sideRender, hooks.headerRender, hooks.paneShown] as (() => void)[][]) l.push(soon);
-  // (after page.ts's own, by which the page has kept what it had)
-  addEventListener("pagehide", write);
+  // (as it goes, into the cache too; nothing after that)
+  addEventListener("pagehide", (e) => { if (!cached) write(); if (e.persisted) cached = true; });
   // (signed out, or somebody else is signed in now, here or in another tab: this page keeps nothing more)
   addEventListener(HOSTS_FORGOTTEN, () => { stopped = true; clearTimeout(timer); drop(); });
 }
