@@ -251,7 +251,7 @@ export const LATEX_LAZY_CAPS = {
   //  Dec 23: rounded corners, styles with their own tips, labels (75,975 / 29,207 measured + 64)
   //  77,863 / 30,045: Dec 25, \cite, \ref and \label in a picture; reversed tips on curves and at every line width (77,799 / 29,981
   //  measured + 64)
-  FIGURES: { label: "the LaTeX figures chunk", raw: 77863, gzip: 30045 },
+  FIGURES: { label: "the LaTeX figures chunk", raw: 78083, gzip: 30139 },
   // Framed and tcolorbox, fetched on first use. Measured 4,856 / 2,220 bytes, plus 64.
   // Dec 20, brackets inside declared values (braced values kept as they are) and \tcbox in math (5,131 / 2,333 measured,
   //  + 64 each)
@@ -326,7 +326,7 @@ export const LATEX_LAZY_CAPS = {
   // (natbib's citations: engine/natbib.mjs, the worker's, fetched when a document loads natbib (#22269, its numeric ones
   //  moved out of the main group). Dec 25 2026: 14,067 B / 6,031 B (Node v26's zlib,
   //  level 9) measured + 64)
-  NATBIB: { label: "the LaTeX natbib chunk", raw: 14131, gzip: 6095 },
+  NATBIB: { label: "the LaTeX natbib chunk", raw: 14163, gzip: 6108 },
   // (cleveref's and \nameref's texts, engine/refnames.mjs, and how code items are shown, engine/sageshow.mjs, moved out of the
   //  main group; TikZ's node text and the picture environment moved to the figures' chunk. Dec 22 2026: measured + 64)
   // (reference names: Dec 25 2026: 4,655 / 2,209 measured + 64, with footnotes' own formats and formulas kept in a title \nameref copies)

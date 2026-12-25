@@ -3959,12 +3959,17 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
         ["punctuation-in-math", "{natbib}", "\\bibpunct{\\(|\\)}{$!$}{;}{a}{:}{,}\\defcitealias{b}{Two}$\\mbox{\\citepalias{b}}$, $\\mbox{\\citep{b}}$", "\\mbox {\\text{$|$Two$!$}}, \\mbox {\\text{$|$Bob: 2001$!$}}"],
         ["punctuation-in-math-raised", "{natbib}", "\\setcitestyle{super,open={$|$},close={$!$},citesep={$+$}}$\\mbox{\\citep{a,b}}$", "\\mbox {\\text{$^{|1+2!}$}}"],
         ["settings-all-in-braces", "[numbers]{natbib}", "\\setcitestyle{{authoryear,round}}\\citep{c}", "(Doe, 2001a)"],
+        ["mode-deep-in-braces", "{natbib}", "\\setcitestyle{notesep={,numbers,{{p}}}}\\citep{c}", "(Doe, 2001a)"],
+        ["bibpunct-braces-in-the-mode", "{natbib}", "\\bibpunct{[}{]}{;}{{n}}{,}{,}\\citep{c}", "[Doe, 2001a]"],
+        ["punctuation-control-words-raised", "{natbib}", "\\setcitestyle{super,open={$\\langle$},close={$\\rangle$},citesep={$\\cdot$}}\\defcitealias{a}{One}\\defcitealias{b}{Two}$\\mbox{\\citepalias{a,b}}$", "\\mbox {\\text{$^{\\langle One. Two\\rangle }$}}"],
         ["alias-key-twice", "{natbib}", "\\newcounter{p}\\defcitealias{a}{\\stepcounter{p}P\\arabic{p}}\\citepalias{a,a}, \\citetalias{a,z,a}", "(P1; P2), P3; ?; P4"],
         ["alias-keys-from-macros", "{natbib}", "\\newcommand{\\mykey}{a}\\defcitealias{\\mykey}{P}\\citetalias{a}, \\citetalias{\\mykey}", "P, P"],
         ["alias-text-under-super", "[super]{natbib}", "\\defcitealias{a}{First}\\defcitealias{b}{Second}\\citetalias{a,b} \\citepalias{a,b}", "First; Second First;Second"],
         ["yearpar-note-once-super", "{natbib}", "\\setcitestyle{super}\\citestyle{aa}\\citeyearpar[see][p.~5]{a,b}", "2000; 2001, p. 5"],
         ["yearpar-note-under-super", "{natbib}", "\\setcitestyle{super}\\citeyearpar[p.~5]{a,b}", "2000; 2001"],
       ]) { const got = line(pre, body); check("natbib-more-" + name, got === want, got); }
+      // (an alias cited by a macro that isn't defined: no other alias's text is typeset for it, so nothing in one is cited)
+      { const c = new Engine().update("\\documentclass{article}\\usepackage{natbib}\\begin{document}\\defcitealias{c}{\\citeauthor{c} model}\\citetalias{\\nokey}\\citep{b}\\bibliography{r}\\end{document}", { cold: true }).cites?.keys.join(); check("natbib-more-alias-unread-key-cites-nothing-else", c === "\\nokey,b", c); }
       // (past the last private character, a setting's text as it is)
       { const R = {}; (await import("./engine/natbib.mjs")).install(R, {}); const at = (n) => R.natText.call({ natKeys: new Map(), natOwn: { length: n, push() {} }, labelHtml: (s) => s }, "$x$"); check("natbib-more-settings-past-the-last-character", at(0xFFFD) === "\u{FFFFD}" && at(0xFFFE) === "$x$", [at(0xFFFD), at(0xFFFE)]); }
       // (thousands of different settings, each typeset once: every citation is there, in its own)

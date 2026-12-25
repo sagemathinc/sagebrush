@@ -1268,12 +1268,12 @@ export class Machine extends CoreMachine {
     //  outlives the group (natbib.mjs natSet). One given again in the same group, or after its group ended with none still open
     //  given since (which may have read what it left), counts where it is last, so the list doesn't grow with the source; an argument past 1,000 characters is cut)
     for (const nm in NAT_SET) P.prim("sb@" + nm, function () {
-      const o = nm === "bibpunct" ? this.readOptRaw() : null, a = Array.from({ length: NAT_SET[nm] }, () => ungroup(this.readArgShortRaw())), g = nm !== "setcitestyle", bp = nm === "bibpunct", s = a.map((t) => { const r = bp ? this.toks2str(t) : ""; return (bp && !r.includes("@") ? r : this.toks2str(this.expanded(t))).slice(0, 1000); }), x = bp ? this.toks2str(a[3]).slice(0, 1000) : s[0];   // (expanded; \bibpunct's where it is used, natNow, unless a name has an @)
+      const o = nm === "bibpunct" ? this.readOptRaw() : null, g = nm !== "setcitestyle", a = Array.from({ length: NAT_SET[nm] }, () => { const t = this.readArgShortRaw(); return g ? t : ungroup(t); }), bp = nm === "bibpunct", s = a.map((t) => { const r = bp ? this.toks2str(t) : ""; return (bp && !r.includes("@") ? r : this.toks2str(this.expanded(t))).slice(0, 1000); }), x = bp ? this.toks2str(a[3]).slice(0, 1000) : s[0];   // (expanded; \bibpunct's where it is used, natNow, unless a name has an @)
       if (bp) s[3] = x;
-      let v;   // (the mode it sets, undefined for none; null for a \citestyle natbib doesn't know, which changes nothing)
+      let v, d = 0;   // (the mode it sets, undefined for none; null for a \citestyle natbib doesn't know, which changes nothing)
       if (nm === "bibpunct") v = /^[ns]$/.test(x);
       else if (nm === "citestyle") { const s = NAT_STYLES.exec(x) ?? (this.getS("sb:acm") && /^acm(?:(numeric)|authoryear)$/.exec(x)); v = s ? !!s[1] : null; }
-      else for (const o of x.match(/(?:\{(?:[^{}]|\{[^{}]*\})*\}|[^,{}])+/g) ?? []) if (/^{?authoryear}?$/.test(o)) v = false; else if (/^{?(numbers|super)}?$/.test(o)) v = true;
+      else for (const o of x.replace(/\\[^]|[^]/g, (c) => { d += (c === "{") - (c === "}"); return c === "," && d > 0 ? ";" : c; }).split(",")) if (/^{?authoryear}?$/.test(o)) v = false; else if (/^{?(numbers|super)}?$/.test(o)) v = true;
       if (v !== null) { if (v !== undefined) { this.setS("sb:natset", "1", g); this.setS("sb:natnum", v ? "1" : "", g); } if (this.getS("sb:indoc")) natLab(this); }
       const op = JSON.stringify([nm, this.getS("sb:indoc") ? 1 : 0, o && this.toks2str(o).slice(0, 1000), ...s]), depth = this.groups.length;
       const all = JSON.parse(this.getS("sb:nst") || "[]"), here = JSON.parse(this.getS("sb:nsl") || "[]"), id = 1 + (all.at(-1)?.[0] ?? 0);
@@ -1478,7 +1478,7 @@ export class Machine extends CoreMachine {
     });
     // (\defcitealias{key}{Paper~I}: what \citetalias and \citepalias print for it; the key's macros expanded)
     const aliasKey = (m) => m.toks2str(m.expanded(m.readArgRaw())).trim();
-    P.prim("sb@defcitealias", function () { const key = aliasKey(this); this.setS("sb:cal:" + key, meaning("data", { data: this.readArgRaw() })); this.setS("sb:cals", JSON.stringify([...JSON.parse(this.getS("sb:cals") || "[]").filter((k) => k !== key), key].slice(-64))); });
+    P.prim("sb@defcitealias", function () { const key = aliasKey(this); this.setS("sb:cal:" + key, meaning("data", { data: this.readArgRaw() })); this.setS("sb:cals", JSON.stringify([...JSON.parse(this.getS("sb:cals") || "[]").filter((k) => k !== key), key].slice(-500))); });
     // (natbib's \citetext{see \citealp{k}}: its text between the citations' brackets, each a citation without a key)
     P.prim("sb@citetext", function () {
       const a = this.readArgRaw(); this.citeBracket(0); this.pushList([...a, this.csTok("sb@citetextend")]);

@@ -706,7 +706,19 @@ section("references", () => {
       ["style", String.raw`\tikzset{l/.style={label=above:{\citetalias{b}}}}\node[l] {A};`, "AP2"], ["capital", String.raw`\node {Q \Citet{b} Z};`, "QDeBob(2001)Z"],
       ["loop", String.raw`\foreach \i/\k in {1/a,2/b,3/c} \node at (\i,0) {\citetalias{\k}};`, "PaperIP2?"], ["loop-undefined", String.raw`\defcitealias{a}{}\foreach \i/\k in {1/b,2/a} \node at (\i,0) {[\citetalias{\k}]};`, "[P2][]"],
       ["loop-in-a-style", String.raw`\tikzset{l/.style={label=above:{\citepalias[p. \i]{\k}}}}\foreach \i/\k in {1/a,2/b} \node[l] at (\i,0) {};`, "(PaperI,p.1)(P2,p.2)"],
+      ["loop-key-beside-another", String.raw`\foreach \i/\k in {1/a,2/b} \node at (\i,0) {\citepalias{b,\k}};`, "(P2;PaperI)(P2;P2)"],
+      ["loop-after-many", "\\defcitealias{k}{X}".repeat(3) + Array.from({ length: 70 }, (_, i) => "\\defcitealias{k" + i + "}{X}").join("") + String.raw`\foreach \i/\k in {1/a,2/b} \node at (\i,0) {\citetalias{\k}};`, "PaperIP2"],
     ]) { const g = pic(b); check("references-alias-" + n, g === want, g); }
+    // (a loop's citations of aliases cite what those say, and nothing another alias does: the list's order is BibTeX's)
+    for (const [n, b, want] of [
+      ["order", String.raw`\foreach \x/\k in {0/a,3/b,6/c} \node at (\x,0) {\citetalias{\k}};`, "a,b,c"], ["not-cited", String.raw`\foreach \x/\k in {0/a,3/b} \node at (\x,0) {\citetalias{\k}};`, "a,b"],
+      ["inside", String.raw`\foreach \x/\k in {0/d,3/a} \node at (\x,0) {\citetalias{\k}};`, "d,e,f,a,b"], ["style", String.raw`\tikzset{l/.style={label=above:{\citetalias{\k}}}}\foreach \x/\k in {0/b,3/d} \node[l] at (\x,0) {};`, "b,d,e,f"],
+    ]) {
+      const v = new Engine().update(String.raw`\documentclass{article}\usepackage[numbers]{natbib}\usepackage{tikz}\begin{document}\defcitealias{a}{Baseline}\defcitealias{b}{Follow-up}\defcitealias{c}{\citeauthor{c} model}\defcitealias{d}{\citeauthor{e} by \citeauthor{f}}\begin{tikzpicture}` + b + String.raw`\end{tikzpicture} See \citep{b}.\bibliographystyle{unsrtnat}\bibliography{r}\end{document}`, { cold: true }), g = v.cites?.keys.join();
+      check("references-alias-cites-" + n, g === want, g);
+    }
+    const none = text(new Engine().update(String.raw`\documentclass{article}\usepackage{natbib}\usepackage{tikz}\begin{document}\begin{tikzpicture}\foreach \i/\k in {1/a,2/b} \node at (\i,0) {\citetalias{\k}};\end{tikzpicture}\begin{thebibliography}{4}\bibitem[Ann(2000)]{a} J.\bibitem[Bob(2001)]{b} K.\end{thebibliography}\end{document}`, { cold: true }).chunks.find((q) => q.includes("<svg")) ?? "");
+    check("references-alias-loop-none-defined", none === "(alias?)(alias?)", none);
   }
   // (a plot's variable a style declares is the plot's in a loop too)
   { const p = (o) => draw(String.raw`[curve/.style={domain=0:2,samples=5,variable=\x,thick}]\foreach \x in {1,2} \draw[` + o + String.raw`] plot (\x,{\x*\x});`).replace(/tk\d+/g, ""); check("plot-variable-in-a-style", p("curve") === p("domain=0:2,samples=5,variable=\\x,thick"), p("curve")); }

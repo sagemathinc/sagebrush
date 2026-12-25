@@ -242,10 +242,10 @@ class Natbib {
     // (\defcitealias's texts, "(alias?)" for a key without one: \citetalias's one as \citeauthor's, \citepalias's as
     //  \citep's, raised under super)
     if (r.as) {
-      const { sup, ay, sep, supSep, noted } = this.nat, raise = sup && r.cmd === "citepalias", E = (s) => this.natPunct(s, raise ? !!plain : plain);
+      const { sup, ay, sep, supSep, noted } = this.nat, raise = sup && r.cmd === "citepalias", E = (s) => (raise && plain === "tex" ? this.natPunct(s, true).replace(/\\[a-z]+$/i, "$& ") : this.natPunct(s, raise ? !!plain : plain));
       // (a citation inside an alias, resolved in its place)
       const inner = (h) => h.replace(/\u0001R(\d+)\u0002/g, (_, k) => this.resolveRef(this.refs[k], false));
-      const ts = this.natFound(r).map(({ k, n, b }) => { if (!b) return this.citeMiss(k, plain); const [t, ks] = r.html?.[r.al ? r.al.indexOf(k) : n] ?? ["(alias?)", []], h = inner(t); for (const x of ks) this.sageSeen(x); return plain ? htmlPlain(h) : /<a\b/.test(h) ? h : '<a href="#' + b.id + '">' + h + "</a>"; }).join(E(!sup ? sep : raise ? supSep : spaced(supSep)));
+      const ts = this.natFound(r).map(({ k, n, b }) => { if (!b) return this.citeMiss(k, plain); const [t, ks] = r.html?.[n] ?? ["", []], h = inner(t); for (const x of ks) this.sageSeen(x); return plain ? htmlPlain(h) : /<a\b/.test(h) ? h : '<a href="#' + b.id + '">' + h + "</a>"; }).join(E(!sup ? sep : raise ? supSep : spaced(supSep)));
       if (r.cmd === "citetalias") return ts + (ay ? this.postNote(r, plain) : "");
       const [bo, bc] = [...(!sup ? this.nat.br : noted ? "" : this.nat.supBr)].map(E), t = (bo ?? "") + (sup ? "" : this.preNote(r, plain)) + ts + (sup ? "" : this.postNote(r, plain)) + (bc ?? "");
       if (!sup) return t;
