@@ -28,11 +28,7 @@ try {
     const [x, y] = await P.ev(`(() => { const r = document.querySelector(${JSON.stringify(q)}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
     for (const type of ["mousePressed", "mouseReleased"]) await P.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
   };
-  const write = async (t) => {
-    if (!(await P.ev(`!!document.querySelector("#editor textarea")`))) { await press("#editor .mb-block"); await P.until(`!!document.querySelector("#editor textarea")`); }
-    await P.ev(`(document.querySelector("#editor textarea").focus(), true)`);
-    await P.send("Input.insertText", { text: t });
-  };
+  const write = (t) => P.draft(t);
   const enter = async () => { for (const type of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 8 }); };
   const entries = () => P.ev(`window.__sbChatStore.flush().then(() => window.__sbChatStore.read()).then((r) => r.threads.find((t) => t.id === r.current)?.entries.map((e) => e.kind + ":" + (e.text ?? "")) ?? [])`);
   const waysOpen = `!document.querySelector("#who-info").hidden && !!document.querySelector("#who-info .om-who-use")`;

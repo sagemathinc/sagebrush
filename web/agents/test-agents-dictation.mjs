@@ -39,7 +39,15 @@ const mic = (P) => P.ev(`(() => { const b = document.querySelector('#mic'); cons
 const draftOf = (P) => P.ev(`document.querySelector('#editor textarea')?.value ?? document.querySelector('#editor')?.textContent ?? ''`);
 const toast = (P) => P.ev(`document.querySelector('#toast')?.textContent ?? ''`);
 const heardNow = (P) => P.ev(`document.querySelector('#mic-status:not([hidden]) .mic-heard')?.textContent ?? null`);
-const setDraft = async (P, v) => { await P.draft(""); await P.ev(`(() => { const t = document.querySelector('#editor textarea'); t.value = ${JSON.stringify(v)}; t.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`); };
+// (in the box the page has: the plain one's textarea, or the Markdown editor, where all is selected and typed over)
+const setDraft = async (P, v) => {
+  await P.draft("");
+  if (await P.ev(`(() => { const t = document.querySelector('#editor textarea'); if (!t) return false; t.value = ${JSON.stringify(v)}; t.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`)) return;
+  await P.key("a", { modifiers: 2, commands: ["selectAll"] });
+  await P.key("Backspace", { windowsVirtualKeyCode: 8 });
+  if (v) await P.send("Input.insertText", { text: v });
+  if (v) await P.until(`document.querySelector('#editor').textContent.trim() === ${JSON.stringify(v.trim())}`);
+};
 const clickMic = (P) => P.ev(`(document.querySelector('#mic').click(), true)`);
 const statusBtn = (P, name) => P.ev(`([...document.querySelectorAll('#mic-status button')].find((b) => b.textContent === ${JSON.stringify(name)}).click(), true)`);
 try {
