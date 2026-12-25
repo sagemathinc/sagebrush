@@ -232,7 +232,8 @@ export function hostPast(g: PastGlue) {
         #past-jump button { bottom: 10px; padding: 7px 14px; border: 1px solid var(--line); color: var(--ink); box-shadow: 0 2px 8px rgba(0,0,0,.15); cursor: pointer; }
         #past-jump button:disabled { color: var(--muted); cursor: progress; } #past-jump button:focus-visible { outline: 2px solid var(--accent2); }
         #past-above span { top: 6px; padding: 2px 10px; color: var(--muted); font-size: 12px; }
-        body.past-shown .rd-toggle[hidden] { display: inline-flex !important; visibility: hidden; }`;
+        body.past-shown .rd-toggle[hidden] { display: inline-flex !important; visibility: hidden; }
+        body.past-shown .to-end-at { display: none; }`;
       document.head.append(s);
       const over = (id: string, el: HTMLElement) => { const d = document.createElement("div"); d.id = id; d.className = "past-over"; d.append(el); return d; };
       const b = document.createElement("button");

@@ -187,6 +187,9 @@ try {
   const p4 = await past(), l4 = await answers();
   ok("HP-down", p4.to >= p3.to + 2000 && gapless(l4), "scrolling down loads what's after it, without a gap", { p3, p4 });
   ok("HP-down-still", still, "…and what's on the screen stays where it is", moved);
+  const said = await ev(`[...document.querySelectorAll("#said > *")].map((x) => x.textContent)`);
+  ok("HP-quiet", !said.length, "…and nothing of what is loaded is said to a screen reader as if it had just happened", said);
+  ok("HP-one-way", await ev(`(() => { const r = (q) => document.querySelector(q)?.getClientRects().length ?? 0; return r("#past-jump button") === 1 && r("#to-end") === 0; })()`), "one button to the latest message, not two on top of each other");
 
   // ---- the live chat goes on meanwhile
   await ev(`(document.querySelector("#log").scrollTop = 3000, true)`);
