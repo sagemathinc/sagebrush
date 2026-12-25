@@ -672,6 +672,16 @@ diff(exp((1 + (r*x**(-1)))),r)
 (sin((pi*p))).subs(x,0)
 expand((p/sin(y)))
 ((cos(2) + (R(1,2)*-2))).subs(x,log(y))
+sqrt((1/(1 - exp(r)))**2)
+sqrt(1/(1 - exp(r))**2)
+sqrt((p/(E - p))**2).subs(p, 1)
+sqrt((1/sin(exp(r)))**2)
+sqrt((exp(r)/(1 - exp(r)))**2)
+sqrt((r/(1 - exp(r)))**4)
+sqrt((-exp(r)/sin(E))**2)
+((-exp(x))**R(1,2))**4
+((-exp(x)*sin(x))**R(1,3))**6
+(-E*x)**2
 """.strip().split("\n"):
     show(source)
 

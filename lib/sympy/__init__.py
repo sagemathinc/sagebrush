@@ -3186,6 +3186,11 @@ def _exps(s):
     return _FN + "exp" in s or "{ce}" in s or s == "ce"
 
 
+def _is_exp(e):
+    """Whether e is an exp, or e itself."""
+    return e._s == "ce" or _is_fn(e, "exp")
+
+
 def _signed(e, kinds):
     """The factors of e by sign: the product of the signs of those known, the
     nonnegative ones, those others made positive, and the rest."""
@@ -3407,8 +3412,9 @@ def _power(b, x, kinds):
         if kb == "mul" and "P{n" in b._s:
             return _tidy(_prod([_power(f, x, kinds) for f in b.operands()]), kinds)
         r = b ** x
-        # (an even power of -exp(x) is a power of exp(x), so exp's)
-        return _tidy(r, kinds) if r._s[0] == "M" or r._s[0] == "P" and _exps(r._s) \
+        # (an even power of -exp(x) is a power of exp(x), so exp's; Abs(exp(x) - 1)**2 is itself, and _tidy would ask
+        # for it again)
+        return _tidy(r, kinds) if r._s[0] == "M" or r._s[0] == "P" and _is_exp(r.operands()[0]) \
             or kinds and r._s.startswith("P{F3:abs1") and kb != "abs" else r
     if kb == "num":
         if b._s[0] not in "nf" or b.is_zero():
