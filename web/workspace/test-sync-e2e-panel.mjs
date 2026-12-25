@@ -926,10 +926,24 @@ try {
     ok(back.text.includes("desk") && back.buttons.includes("Remove…") && back.buttons.includes("Approve a new device…"), "the account's other devices are listed there, each with Remove", back);
     ok((await P.ev(`(async () => { await section().refresh(); return text(); })()`)).includes("found again"), "and the new one in theirs");
     // (the lost one removed: asked first, by its name)
-    const gone = await Q.ev(`(async () => { const rm = () => [...document.querySelectorAll("#box li")].find((l) => l.textContent.startsWith("desk ")).querySelector("button").click(); T.answer = false; rm(); await new Promise((r) => setTimeout(r, 300)); const kept = text().includes("desk");
-      T.answer = true; rm(); await wait(() => idle() && text().includes("Removed “desk”")); return { kept, confirm: T.confirms.at(-1) === Panel.deviceRemoveConfirm("desk"), listed: [...document.querySelectorAll("#box li")].some((l) => l.textContent.startsWith("desk ")) }; })()`);
-    ok(gone.kept && gone.confirm && !gone.listed, "a lost browser removed from the list, after a confirm that names it", gone);
+    const gone = await Q.ev(`(async () => { const rm = () => [...document.querySelectorAll("#box li")].find((l) => l.textContent.startsWith("desk, added ")).querySelector("button").click(); T.answer = false; rm(); await new Promise((r) => setTimeout(r, 300)); const kept = text().includes("desk");
+      T.answer = true; rm(); await wait(() => idle() && text().includes("Removed “desk”")); return { kept, confirm: /^Remove the device “desk”, added .*[0-9]/.test(T.confirms.at(-1)), listed: [...document.querySelectorAll("#box li")].some((l) => l.textContent.startsWith("desk, added ")) }; })()`);
+    ok(gone.kept && gone.confirm && !gone.listed, "a lost browser removed from the list, after a confirm that names it and says when it was added", gone);
     ok((await P.ev(`(async () => { await section().refresh(); return text(); })()`)).includes("removed from your account"), "and it says so itself when it opens again");
+  }
+
+  // ---- a recovery whose earlier try had gone through: no code to show, said so, and sync on; one that another tab is doing
+  {
+    const o = await P.ev(`(async () => {
+      await as("ENR"); const now = { device: { id: "d" }, recoveryUnconfirmed: true, resumeEnrollments: async () => [], heldEnrollments: async () => [], devices: async () => [], recoveryCode: () => ({ status: async () => null }) };
+      let there = null, answer = async () => { throw Object.assign(new Error("x"), { code: "busy" }); };
+      const chunk = async () => ({ ...K, unfinished: async () => [], DeviceKeys: { ...K.DeviceKeys, load: async () => there, recover: (...a) => answer(...a) } });
+      T.enabled = 0; await section({ chunk }).refresh(); const go = async () => { click("Use your recovery code…"); await wait(() => dlg()?.querySelector("textarea")); typeRecovery("abc", "Set up this browser"); };
+      await go(); const busy = await wait(() => idle() && /Another tab/.test(text())), none = T.enabled;
+      answer = async () => { there = now; return { keys: now, recoveryCode: null, confirm: async () => {} }; };
+      await go(); const said = await wait(() => idle() && text().includes(Panel.RECOVER_BEFORE)); return { busy, none, said, on: text().includes(Panel.ON_LINE), warned: text().includes(Panel.UNCONFIRMED_LINE), enabled: T.enabled, buttons: buttons() }; })()`);
+    ok(o.busy && o.none === 0, "another tab is recovering this browser: said, and nothing is on", o);
+    ok(o.said && o.on && o.warned && o.enabled === 1 && o.buttons.includes("Replace recovery code…"), "an earlier try that went through: sync is on, no code is shown, and it says to get a new one", o);
   }
 
   // ---- the E2E routes off: no section at all

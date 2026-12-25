@@ -334,7 +334,7 @@ try {
     await P.ev(`${mine}; true`);
     await P.until(`idle() && text().includes("Removed")`, 20000);
     const after = await look();
-    ok(J(after.buttons) === J(["Approve a new device…", "Replace recovery code…", "Remove…"]) && !after.text.split("Removed")[0].includes("build server") && (await P.ev(`T.confirms.at(-1)`)) === (await P.ev(`Panel.cliRemoveConfirm(${J(NAME)})`)), "removed: off the list", after);
+    ok(J(after.buttons) === J(["Approve a new device…", "Replace recovery code…", "Remove…"]) && !after.text.split("Removed")[0].includes("build server") && (await P.ev(`T.confirms.at(-1).startsWith("Remove the command-line device “" + ${J(NAME)} + "”, added ")`)), "removed: off the list", after);
     const r = await ask(kept.token, "GET", "device/wrapper");
     ok(r.status === 403 && r.error?.code === "removed" && (await chain()) === n + 1, "and its access has ended", r);
   }

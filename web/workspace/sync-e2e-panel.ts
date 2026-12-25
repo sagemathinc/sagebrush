@@ -112,14 +112,15 @@ export const CLI_NOT_ENDED = "The code couldn't be ended, so it may still work u
 export const CLI_SIGN_IN = "To add a command-line device, first confirm that it's you by signing in again (this opens a new tab). Then choose Add a command-line device again.";
 const cliAdded = (name: string) => `Added the command-line device “${name}”.`;
 export const DEVICE_LIST = "Your account's other devices. Remove one you've lost or don't use any more:";
-export const deviceRemoveConfirm = (name: string) => `Remove the device “${name}”?\n\nIt won't be able to open or change your account's encrypted files any more. Files already on it stay there. To use it again, set it up again from another device or with your recovery code.`;
-export const cliRemoveConfirm = (name: string) => `Remove the command-line device “${name}”?\n\nIt won't be able to open or change your account's encrypted files any more. Files already on that computer stay there. To use it again, add it with a new code.`;
+export const deviceRemoveConfirm = (name: string, added = "") => `Remove the device “${name}”${added && `, added ${added}`}?\n\nIt won't be able to open or change your account's encrypted files any more. Files already on it stay there. To use it again, set it up again from another device or with your recovery code.`;
+export const cliRemoveConfirm = (name: string, added = "") => `Remove the command-line device “${name}”${added && `, added ${added}`}?\n\nIt won't be able to open or change your account's encrypted files any more. Files already on that computer stay there. To use it again, add it with a new code.`;
 /** The recovery code typed into a new browser, and replaced. */
 export const RECOVER_INTRO = "Enter your recovery code. It sets up this browser without another device, and your files come back here. You then get a new recovery code: the one you enter stops working.";
 export const RECOVER_WRONG = "That recovery code doesn't open this account. Check it, and that you're signed in to the right account. If you replaced it since, only the newest one works.";
 export const RECOVER_SIGN_IN = "To use your recovery code, first confirm that it's you by signing in again (this opens a new tab). Then choose Use your recovery code again.";
 export const RECOVER_UNFINISHED = "Removing a device wasn't finished, so your recovery code can't be used yet. Open Sagebrush in a browser that has your files: it finishes by itself. Nothing was changed, and your code still works.";
 export const RECOVER_DONE = "This browser is set up. If you lost a device, remove it from the list here.";
+export const RECOVER_BEFORE = "This browser is set up: an earlier try had gone through after all. Its new recovery code was never shown, and the one you entered may not work any more. Choose Replace recovery code to get one that does.";
 export const REPLACE_CONFIRM = "Replace your recovery code?\n\nYou get a new code, shown once. The one you have works until you've saved the new one, and then stops working.";
 export const REPLACE_LEFT = "Your recovery code wasn't replaced: the one you have still works.";
 export const REPLACE_HALF = "Your new recovery code isn't in use yet, so the old one still works. To finish, enter the new one.";
@@ -155,6 +156,7 @@ function recoverWords(e: unknown): string {
   if (code === "older_epoch_unseen" || code === "no_row_for_epoch") return RECOVER_UNFINISHED;
   if (code === "unconfirmed" || /reload/.test(message)) return "It isn't known whether this browser was set up. Reload the page to see, and keep the code you entered until then.";
   if (code === "stale") return "Your account's devices changed meanwhile. Try again.";
+  if (code === "busy") return "Another tab is setting up this browser. Go on there, or close it and try again.";
   if (["exists", "no_chain", "wrong_account", "forked", "chain_fork", "chain_reset", "chain_unanchored", "no_crypto"].includes(code)) return enrollWords(e);
   if (code === "unsupported_op") return UPDATE_NEEDED;
   return "This browser couldn't be set up, and nothing was changed. Check your connection and try again.";
@@ -435,7 +437,7 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
     const label = [...(typed.trim() || "This browser")].slice(0, LABEL_MAX).join("");
     working = true;
     const stop = new AbortController();
-    let d: ReturnType<typeof stepDialog> | null = null, signIn = false, done = false, outcome: string | null = null;
+    let d: ReturnType<typeof stepDialog> | null = null, signIn = false, done = false, before = false, outcome: string | null = null;
     try {
       const hash = await deps.hash();
       if (!hash) throw new Error("the signed-in account isn't known yet");
@@ -458,9 +460,19 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
         }
         d.close();
         // (as at turn-on: the section gone, or another account signed in: the new code kept for this account's next open)
-        if (disposed || (await deps.hash()) !== hash) { pendingCode = { hash, device: made.keys.device.id, code: made.recoveryCode, confirm: made.confirm }; break; }
+        if (disposed || (await deps.hash()) !== hash) {
+          if (made.recoveryCode !== null) pendingCode = { hash, device: made.keys.device.id, code: made.recoveryCode, confirm: made.confirm };
+          break;
+        }
         done = true;
-        await finish(hash, made.recoveryCode, made.confirm);
+        // (an earlier try's, found in the account: nobody was shown its code, so there is none to show)
+        if (made.recoveryCode === null) {
+          before = true;
+          await deps.enable(hash);
+          deps.reconcile();
+          working = false;
+          await refresh();
+        } else await finish(hash, made.recoveryCode, made.confirm);
       }
     } catch (e) {
       if (wantsSignIn(e)) signIn = true; else if (!done) outcome = recoverWords(e); else outcome = failWords(e);
@@ -471,7 +483,7 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
     if (!done || outcome) await refresh();
     if (signIn) into.append(line(RECOVER_SIGN_IN, "note warn"), h("p", {}, reauth()));
     else if (outcome) fail(outcome);
-    else if (done) into.append(line(RECOVER_DONE));
+    else if (done) into.append(before ? line(RECOVER_BEFORE, "note warn") : line(RECOVER_DONE));
   }
 
   /** "Replace recovery code…", and what is left of one begun before: the old code works until the new one is saved and in
@@ -804,7 +816,7 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
         const mineKeys = k as { resumeEnrollments?: () => Promise<{ session: string; outcome: string }[]>; heldEnrollments?: () => Promise<HeldAdd[]> };
         const heldNow = async () => (await mineKeys.heldEnrollments?.().catch(() => [])) ?? [];
         // (listed also where none can be added now: a device that is there can always be removed)
-        const forCli = k as { cliAccount?: () => Promise<string | null>; devices?: (o: { asLoaded: boolean }) => Promise<{ device: { id: string; name: string; kind: string }; current: boolean }[]>; recoveryCode?: () => { status(): Promise<{ has: string[]; left: string[] } | null> } };
+        const forCli = k as { cliAccount?: () => Promise<string | null>; devices?: (o: { asLoaded: boolean }) => Promise<{ device: { id: string; name: string; kind: string }; current: boolean; at?: number | null }[]>; recoveryCode?: () => { status(): Promise<{ has: string[]; left: string[] } | null> } };
         const [stored, others, half] = await Promise.all([heldNow(),
           (forCli.devices?.({ asLoaded: true }).catch(() => []) ?? Promise.resolve([])).then((l) => l.filter((x) => !x.current)),
           forCli.recoveryCode?.().status().catch(() => null)]);
@@ -845,8 +857,10 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
         out.push(adds, h("p", {}, btn(half ? "Finish replacing recovery code…" : "Replace recovery code…", () => void replaceCode())));
         // (the site is asked whether it offers this while the rest is shown)
         void forCli.cliAccount?.().then((id) => { if (id && mine === gen && !disposed) adds.append(" ", btn("Add a command-line device…", () => void addCli())); }, () => {});
-        if (others.length) out.push(line(DEVICE_LIST), h("ul", {}, ...others.map(({ device: c }) => {
-          const cli = c.kind === "cli", li = h("li", {}, `${c.name}${cli ? " (command line)" : ""} `, btn("Remove…", () => void removeOther(c.id, c.name, (cli ? cliRemoveConfirm : deviceRemoveConfirm)(c.name))));
+        if (others.length) out.push(line(DEVICE_LIST), h("ul", {}, ...others.map(({ device: c, at }) => {
+          // (when each was added, in the list and the confirm: two can have the same name)
+          const cli = c.kind === "cli", when = at ? new Date(at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "", words = (cli ? cliRemoveConfirm : deviceRemoveConfirm)(c.name, when);
+          const li = h("li", {}, `${c.name}${cli ? " (command line)" : ""}${when ? `, added ${when}` : ""} `, btn("Remove…", () => void removeOther(c.id, c.name, words)));
           li.style.overflowWrap = "anywhere";
           return li;
         })));
