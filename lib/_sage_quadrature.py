@@ -998,6 +998,16 @@ def _wide_erfc(t, err=0.0):
     return _wide_exp_fixed(-(p * p << 100) // (q * q), 2 * t * t * err + 4 * _EPS) * (total / (t * math.sqrt(math.pi)))
 
 
+def _wide_Ei(t, err=0.0):
+    """Ei(t) for a double |t| >= 50 with the relative error err, by its asymptotic series."""
+    p, q = t.as_integer_ratio()
+    total, term = 1.0, 1.0
+    for k in range(1, 31):
+        term *= k / t
+        total += term
+    return _wide_exp_fixed((p << 100) // q, abs(t) * err + 4 * _EPS) * (total / t)
+
+
 # the slopes at 0 of the functions that are 0 there, with no term in t^2
 _SMALL = dict.fromkeys(("sin", "tan", "asin", "atan", "sinh", "tanh", "asinh", "atanh"), 1.0) | {"erf": 2 / math.sqrt(math.pi)}
 
@@ -1031,6 +1041,8 @@ class _WideMath:
                 return _wide_gamma(v, t.err + (0.0 if t.exact else 0.5 * _EPS))
             if name == "erfc" and 26 <= v < math.inf and not t.off:
                 return _wide_erfc(v, t.err + (0.0 if t.exact else 0.5 * _EPS))
+            if name == "Ei" and (-math.inf < v <= -50 or 700 <= v < math.inf) and not t.off:
+                return _wide_Ei(v, t.err + (0.0 if t.exact else 0.5 * _EPS))
             if t.lost and name in ("log", "sqrt") or t.off and (name != "log" or abs(t.e) < 2 ** 20 * t.off):
                 return _Wide(math.nan)
             if name in _SMALL and t.m and t.e < -60 and len(args) == 1:

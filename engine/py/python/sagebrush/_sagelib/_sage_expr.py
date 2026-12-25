@@ -10750,7 +10750,7 @@ def _wide_callable(f, names):
     from _sage_quadrature import _wide, _Wide, _WideMath
     m = _WideMath(_M)
     env = dict(_FAST_GLOBALS, inf=_Wide(_m.nan), _m=m, _gamma=m.of(_gamma, "gamma"),
-               _sp=lambda name, *v: m.of(lambda *w: _sp(name, *w), name if name in ("gamma", "erf", "erfc") and len(v) == 1 else None)(*v),
+               _sp=lambda name, *v: m.of(lambda *w: _sp(name, *w), name if name in ("gamma", "erf", "erfc", "Ei") and len(v) == 1 else None)(*v),
                _sgn=m.of(_sgn), __builtins__={"abs": abs, "float": float, "complex": m.number})
     fast = eval("lambda _v_%s: %s" % (names[0], _call("pysrc", f._s)[0]), env)
 
@@ -10758,6 +10758,9 @@ def _wide_callable(f, names):
         # (the value, and whether its last digits are noise, which a quadrature would subdivide for)
         v = _wide(fast(_Wide(t, exact=True)))
         w = float(v) if v.err < 1e-11 else _m.nan
+        if w != w and _m.isfinite(v.m) and v.err <= 1 and v.e + v.off < -1000:
+            # (few digits are known, but it is tiny: Ei(-740))
+            return _m.ldexp(v.m, max(v.e, -1100)), False
         return w, v.err > 2e-14 and w != 0
     return at
 
