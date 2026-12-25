@@ -26,7 +26,10 @@
 //   - a steered turn's usage is the sum of its lines' results; a thinking level Claude Code doesn't take is neither on its
 //     command line nor reported;
 //   - Clear while a resumed process is still starting: the next message goes to a fresh session;
-//   - a steer the agent doesn't take (Claude Code's stdin, Codex's turn/steer) is said lost, never quietly dropped;
+//   - a steer is said to be delivered once its agent has it; one the agent doesn't take (Claude Code's stdin, Codex's
+//     turn/steer) is said not to be, never quietly dropped;
+//   - each thing given to an agent is asked for right before it goes, however long it waited there, and nothing goes while
+//     the page says that a sign-out was chosen;
 //   - at most two Claude Code processes at once: a third chat's turn waits for one to end;
 //   - two agents signing in at once: one sign-in in the terminal at a time, none stranded; a retry shows it again; a
 //     sign-in no turn waits for any more (Stop) is given up, so the other agent's takes the terminal, in either order;
@@ -43,6 +46,7 @@ import worker from "./src/dev.ts";
 import production from "./src/prod.ts";
 import { DEPLOYMENTS } from "./deployments.ts";
 import { devtoolsPort } from "../../test-port.mjs";
+import { hostFrame } from "../../workspace/agent-frame-host.ts";
 import { cleanPictures } from "../../workspace/message-pictures.ts";
 
 let failures = 0, count = 0;
@@ -458,14 +462,18 @@ try {
   ok(/at most 4 MiB/.test(big) && /must be an object/.test(notObj), "arguments over 4 MiB, or not an object: refused", [big.slice(0, 120), notObj]);
   ok((await ev("__h.calls.length")) === callsBefore + 1, "  ...none of them reached the page");
   // steer into it, which ends it
-  await ev(`__h.port.postMessage({ steer: { turn: 3, text: "and more" } })`);
+  await ev(`__h.port.postMessage({ steer: { turn: 3, text: "and more", n: 1 } })`);
   ok(await until(() => ev("__h.log.some((m) => m.event?.turn === 3 && m.event.draft.type === 'turn_finished' && m.event.draft.outcome === 'completed')")), "steer: the message goes into the running turn, which completes");
+  const saidOf = (i) => ev(`JSON.stringify(__h.log.flatMap((m) => (m.steered?.turn === ${i} ? [[m.steered.n, m.steered.ok]] : [])))`);
+  ok(await until(async () => (await saidOf(3)) === "[[1,true]]", 2000) && await ev("__h.log.findIndex((m) => m.tells?.steers === true) >= 0"), "  ...the page is told that its agent has it, by its number", await saidOf(3));
   ok((await evalIn(F, "JSON.stringify(__fake.prompts.slice(-2))")) === JSON.stringify(["wait", "and more"]), "  ...as one more line to the same Claude Code process");
   // (each line had its own result, (1 in, 1 out) then (3, 5): the chat keeps a turn's last usage, so that is their sum)
   const u3 = JSON.parse(await ev("JSON.stringify(__h.log.filter((m) => m.event?.turn === 3 && m.event.draft.type === 'turn_usage').at(-1)?.event.draft.usage ?? null)"));
   ok(u3?.input_tokens === 4 && u3?.output_tokens === 6, "a steered turn's usage: the sum of its lines' results (10 tokens), not the last one's", u3);
+  await ev(`__h.port.postMessage({ steer: { turn: 3, text: "late", n: 2 } })`);
+  ok(await until(async () => (await saidOf(3)) === "[[1,true],[2,false]]", 3000) && !(await ev("__h.log.some((m) => m.steerLost)")), "a steer after its turn ended: said not to be delivered, never quietly dropped", await saidOf(3));
   await ev(`__h.port.postMessage({ steer: { turn: 3, text: "late" } })`);
-  ok(await until(() => ev("__h.log.some((m) => m.steerLost?.turn === 3)")), "a steer after its turn ended: said lost, never quietly dropped");
+  ok(await until(() => ev("__h.log.some((m) => m.steerLost?.turn === 3)")), "  ...and to a page that gives no number, said lost");
   // Stop
   await ev(`__h.port.postMessage({ turn: { id: 4, chat: "c4", agent: "claude", model: "", effort: "", prompt: "wait" } })`);
   await until(() => ev("__h.log.some((m) => m.steerable?.turn === 4 && m.steerable.on)"));
@@ -534,10 +542,10 @@ try {
   // ---- a steer Claude Code's stdin doesn't take: said lost; the turn ends with its prompt's result
   await turn(54, "s1", "", "wait");
   await until(() => steerOn(54));
-  await ev(`__h.port.postMessage({ steer: { turn: 54, text: "unwritable" } })`);
+  await ev(`__h.port.postMessage({ steer: { turn: 54, text: "unwritable", n: 7 } })`);
   await sleep(200);
   await evalIn(F, "__fake.claude.s1.flush(); true");
-  ok(await until(() => ev("__h.log.some((m) => m.steerLost?.turn === 54)"), 4000) && await finished(54, "completed"), "a steer Claude Code's stdin refused: said lost, and the turn completes with its prompt's result (not after the steer wait)");
+  ok(await until(async () => (await saidOf(54)) === "[[7,false]]", 4000) && await finished(54, "completed"), "a steer Claude Code's stdin refused: said not delivered, and the turn completes with its prompt's result (not after the steer wait)");
 
   // ---- three chats' turns at once: at most two Claude Code processes; the third waits for one to end
   for (const [i, c] of [[60, "q1"], [61, "q2"], [62, "q3"]]) await turn(i, c, "", "wait");
@@ -589,10 +597,10 @@ try {
   await evalIn(G, "globalThis.__codexSteer = 'reject'; true");
   await turn(73, "a2", "", "wait", "codex");
   ok(await until(() => steerOn(73), 5000), "a Codex turn that waits: steerable");
-  await ev(`__h.port.postMessage({ steer: { turn: 73, text: "more" } })`);
+  await ev(`__h.port.postMessage({ steer: { turn: 73, text: "more", n: 1 } })`);
   await sleep(300);
   await evalIn(G, "__fake.codex.a2.end('failed', 'boom'); true");
-  ok(await until(() => finished(73), 3000) && await until(() => ev("__h.log.some((m) => m.steerLost?.turn === 73)"), 1000), "a steer Codex refused, then the turn failed: said lost, not quietly dropped");
+  ok(await until(() => finished(73), 3000) && await until(async () => (await saidOf(73)) === "[[1,false]]", 1000), "a steer Codex refused, then the turn failed: said not delivered, not quietly dropped", await saidOf(73));
 
   // ---- Codex keeps a turn's model and thinking level for the thread's next turns: a turn with neither reports the thread's
   const codexTurn = (id, chat, model, effort, prompt) => ev(`__h.port.postMessage({ turn: ${JSON.stringify({ id, chat, agent: "codex", model, effort, prompt })} })`);
@@ -609,11 +617,13 @@ try {
   // ---- pictures given to Codex: a turn's, a steer's, and a refused steer's in the follow-up turn it goes in
   await ev(`__h.port.postMessage({ turn: { id: 78, chat: "p2", agent: "codex", model: "", effort: "", prompt: "wait", pictures: ${JSON.stringify([pic(1)])} } })`);
   await until(() => steerOn(78), 5000);
-  await ev(`__h.port.postMessage({ steer: { turn: 78, text: "this too", pictures: ${JSON.stringify([pic(2)])} } })`);
+  await ev(`__h.port.postMessage({ steer: { turn: 78, text: "this too", n: 1, pictures: ${JSON.stringify([pic(2)])} } })`);
   await until(() => evalIn(G, "__fake.codexInputs.at(-1).at(-1).text === 'this too'"));
   await sleep(200);
+  const waits78 = await saidOf(78);
   await evalIn(G, "__fake.codex.p2.end('completed'); true");
   ok(await until(() => finished(78, "completed"), 5000), "a Codex turn with a picture, a steer with one that Codex refuses, then its follow-up: completed");
+  ok(waits78 === "[]" && (await saidOf(78)) === "[[1,true]]", "  ...said to be delivered as the follow-up has it, not before", [waits78, await saidOf(78)]);
   const inputs = JSON.parse(await evalIn(G, "JSON.stringify(__fake.codexInputs.slice(-3))"));
   const given = (n, text) => [{ type: "text", text: `Picture 1 of 1 in the person's message: /Attachments/c1/${n}.png` }, { type: "image", url: `data:image/png;base64,${PNG}` }, { type: "text", text }];
   ok(JSON.stringify(inputs) === JSON.stringify([given(1, "wait"), given(2, "this too"), given(2, "this too")]), "  ...each an image input after a line with its path, the refused steer's kept for the follow-up", inputs);
@@ -799,8 +809,8 @@ try {
       await turn(971, "n5", "", "hello"); await until(() => finished(971, "completed"));
       const was = await got(N.X);
       if (account) as(account); else site.answer = () => 401;
-      await ev(`__h.port.postMessage({ steer: { turn: 970, text: "a word" } })`);
-      const steered = await ends(970, words) && await until(() => ev("__h.log.some((m) => m.steerLost?.turn === 970)"), 3000);
+      await ev(`__h.port.postMessage({ steer: { turn: 970, text: "a word", n: 1 } })`);
+      const steered = await ends(970, words) && await until(async () => (await saidOf(970)) === "[[1,false]]", 3000);
       await turn(972, "n5", "", "for whom");
       const next = await ends(972, words), now = await got(N.X);
       ok(steered && next && now.prompts === was.prompts && (account ? now.closed : now.seen === "hidden"), `${what}, a word to a running turn, then a message: neither reaches the first one's agent, and its terminal isn't shown`, { steered, next, was, now, out: await outcome(972) });
@@ -808,6 +818,63 @@ try {
       as("acct_1");
       await turn(973, "n5", "", "back again");
       ok(await until(() => finished(973, "completed"), 4000) && (await got(N.X)).seen === "visible", "  ...the same account signed in again: it goes on", await outcome(973));
+    }
+    // (an error of the site's is no such answer; a word to a turn is given, as the turn itself would be)
+    as("acct_1");
+    N = await started(974);
+    await until(() => steerOn(974));
+    site.answer = () => 503;
+    await ev(`__h.port.postMessage({ steer: { turn: 974, text: "all the same", n: 1 } })`);
+    ok(await until(async () => (await saidOf(974)) === "[[1,true]]", 4000) && await evalIn(N.X, "__fake.prompts.at(-1) === 'all the same'"), "a word to a running turn as the site answers 503: its agent has it, and that's what is said", await saidOf(974));
+    // (a message that waited in Linux, for one of the two Claude Codes: asked again as it is about to go)
+    site.answer = (t) => t; as("acct_1");
+    N = await started(975);
+    await turn(976, "n5", "", "wait"); await turn(977, "n6", "", "it waited");
+    await until(async () => (await steerOn(975)) && (await steerOn(976)));
+    await sleep(300);
+    const waited = !(await steerOn(977));
+    site.answer = () => 401;
+    await ev("__h.port.postMessage({ interrupt: { turn: 976 } })");
+    ok(waited && await ends(977, OUT_IN) && await ends(975, OUT_IN) && !(await evalIn(N.X, "__fake.prompts.includes('it waited')")), "signed out while a message waits there for its Claude Code to start: it isn't given it", { waited, out: await outcome(977) });
+    // (and one Codex refused to take into its turn, kept for the next: asked again before that)
+    as("acct_1");
+    N = await started(978);
+    await until(() => steerOn(978));
+    await evalIn(N.X, "globalThis.__codexSteer = 'reject'; true");
+    await turn(979, "n7", "", "wait", "codex");
+    await until(() => steerOn(979));
+    await ev(`__h.port.postMessage({ steer: { turn: 979, text: "for its next", n: 4 } })`);
+    await until(() => evalIn(N.X, "__fake.codexInputs.some((i) => i.at(-1).text === 'for its next')"));
+    await sleep(200);
+    const cturns = await evalIn(N.X, "__fake.codexTurns.length");
+    site.answer = () => 401;
+    await evalIn(N.X, "__fake.codex.n7.end('completed'); true");
+    ok(await until(async () => (await saidOf(979)) === "[[4,false]]", 4000) && (await evalIn(N.X, "__fake.codexTurns.length")) === cturns && await ends(979, OUT_IN), "signed out while a word waits for Codex's next turn: that turn never starts, and it is said not to be delivered", [await saidOf(979), await outcome(979)]);
+    // ---- a sign-out chosen in the page: from then on nothing new goes to an agent, till the page says it may
+    as("acct_1");
+    N = await started(985);
+    await until(() => steerOn(985));
+    const hold = (on) => ev(`__h.port.postMessage({ hold: { on: ${on} } })`);
+    const held0 = await got(N.X);
+    await hold(true);
+    await ev(`__h.port.postMessage({ steer: { turn: 985, text: "held word", n: 1 } })`);
+    await turn(986, "n5", "", "held message"); await turn(987, "n6", "", "stopped meanwhile");
+    await sleep(1500);
+    const held1 = await got(N.X), quiet = (await saidOf(985)) === "[]" && !(await finished(985)) && !(await finished(986));
+    await ev("__h.port.postMessage({ interrupt: { turn: 987 } })");
+    ok(held1.prompts === held0.prompts && quiet && await until(() => finished(987, "interrupted"), 3000), "a sign-out chosen in the page: no word and no message goes to an agent meanwhile, and nothing is said of them; one can be stopped", { held0, held1, said: await saidOf(985) });
+    await hold(false);
+    ok(await until(async () => (await saidOf(985)) === "[[1,true]]", 4000) && await until(() => evalIn(N.X, "__fake.prompts.includes('held word') && __fake.prompts.includes('held message') && !__fake.prompts.includes('stopped meanwhile')"), 5000), "  ...the page says that they may again: both go, but not the one stopped", await got(N.X));
+    // (every word the frame said there is one that the page's side takes)
+    {
+      const heard = JSON.parse(await ev("JSON.stringify(__h.log.filter((m) => !m.call))")), dropped = [];
+      let hello, side;
+      const w = { postMessage() {} };
+      const h = hostFrame({ win: { addEventListener: (_t, f) => { hello = f; }, removeEventListener() {} }, frame: { contentWindow: w }, origin: LINUX, grant: () => ({ tools: [], instructions: "" }), call: async () => ({ content: [] }), dropped: (x) => { if (x !== "event for no running turn") dropped.push(x); }, channel: () => ({ port1: (side = { postMessage() {}, onmessage: null }), port2: {} }) });
+      hello({ source: w, origin: LINUX, data: { hello: { v: 1 } } });
+      for (const m of heard) side.onmessage({ data: m });
+      h.close();
+      ok(["tells", "ready", "steerable", "steered", "event"].every((k) => heard.some((m) => k in m)) && !dropped.length, "all that the frame says to the page is what the page's side of the port takes", { dropped, kinds: [...new Set(heard.map((m) => Object.keys(m)[0]))] });
     }
     // (another account while Linux starts)
     as("acct_1");
@@ -827,12 +894,12 @@ try {
     await evalIn(N.X, "globalThis.__codexSteer = 'reject'; true");
     await turn(940, "n2", "", "wait", "codex");
     await until(() => steerOn(940));
-    await ev(`__h.port.postMessage({ steer: { turn: 940, text: "and this" } })`);
+    await ev(`__h.port.postMessage({ steer: { turn: 940, text: "and this", n: 1 } })`);
     await until(() => evalIn(N.X, "__fake.codexInputs.some((i) => i.at(-1).text === 'and this')"));
     await sleep(100); set();
     k = await N.dial();
-    const lost = () => ev("__h.log.filter((m) => m.steerLost?.turn === 940).length");
-    ok(await N.saw(k, "closed") && await until(() => finished(940, "error"), 3000) && JSON.stringify(await outcome(940)).includes(OFF) && await until(async () => (await lost()) === 1, 1000), `${what}: a message still waiting in a Codex turn is said lost, once`, [await outcome(940), await lost()]);
+    const lost = () => saidOf(940);
+    ok(await N.saw(k, "closed") && await until(() => finished(940, "error"), 3000) && JSON.stringify(await outcome(940)).includes(OFF) && await until(async () => (await lost()) === "[[1,false]]", 1000), `${what}: a message still waiting in a Codex turn is said not to be delivered, once`, [await outcome(940), await lost()]);
     site.answer = (t) => t;
   }
   // (at the start: no Linux for an account the site says no to)

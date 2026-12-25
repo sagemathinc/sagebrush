@@ -29,9 +29,11 @@ function keptWhere() {
 export function renderHeader() {
   const who = $("#who");
   // (the prototype: the header's status is where this chat's agent is chosen; the other ways to connect are in its
-  //  chooser, so the page's own Connect, "Use your own Claude" and the composer's not-connected row aren't shown (B4))
+  //  chooser, so the page's own Connect, "Use your own Claude" and the composer's not-connected row aren't shown (B4),
+  //  but as it says that the agent can't be used now (after a sign-out that failed, say))
   if (LINUX_PROTO) {
-    $("#howto").hidden = true; $("#connect").hidden = true; $("#send-hint").hidden = true;
+    $("#howto").hidden = true; $("#connect").hidden = true;
+    if (!goneHere(current())) $("#send-hint").hidden = true;
     if (linuxFor(current().id)) linuxClaude?.showChat(current().id); else $("#agent-opts").hidden = true;
   }
   // (the next UI: no classic "Use your own Claude" or "Connect Claude" in the header (the prototype's B4); Connect is the

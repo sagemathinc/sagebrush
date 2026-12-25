@@ -28,6 +28,7 @@ export type LinuxAgents = {
   running(): string[];
   /** no longer offered: the frame, its button, its menus and an open chooser go; a turn of its ends (`why`: in words) */
   close(why?: string): void;
+  release(): void;
 };
 export type LinuxFrameDeps = {
   /** the Linux origin, exactly */
@@ -40,6 +41,8 @@ export type LinuxFrameDeps = {
   terminal?(): boolean;
   /** a short notice to the person */
   say?(text: string): void;
+  /** whether anything new may go to an agent now (page/linux-may.ts); release: that has changed */
+  may?(): boolean;
   /** the frame is made: Linux is this account's from here on */
   begun?(): void;
   /** the site says to the frame that it can't be used now (agent-frame-host.ts) */
@@ -142,7 +145,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       show,
       off: d.off,
       catalog: (m) => { codexModels = m; try { localStorage.setItem("lp-codex-models", JSON.stringify(m)); } catch {} if (shownChat) drawOptions(shownChat); },
-      steerLost: () => d.say?.("Your message reached the agent after its turn had ended, so it wasn't delivered: send it again."),
+      ...(d.may ? { may: d.may } : {}),
       unsaid: () => d.say?.("A picture in your message couldn't be shown to the agent, and the message is too long for a line telling it so: send the picture again on its own."),
       lost: () => d.say?.("Linux in this tab restarted: the agent's turn stopped."),
       dropped: (why) => console.warn(`linux frame: ${why}`),
@@ -150,7 +153,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     return host;
   }
   termBtn.onclick = () => {
-    if (d.terminal?.()) return;
+    if (d.terminal?.() || d.may?.() === false) return;
     if (!host) { ensure().terminal(); show(true); return; }
     const on = panel!.classList.contains("min");
     if (on) host.terminal();
@@ -316,6 +319,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       putChat(id, c);
     },
     running: busy,
+    release: () => host?.release(),
     close(why) {
       host?.close(why); host = null;
       panel?.remove(); panel = null;

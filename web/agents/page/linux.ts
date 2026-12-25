@@ -27,7 +27,7 @@ import { renderComposer } from "./render";
 import { submit } from "./send";
 import { current, state } from "./session";
 import { addMarker } from "./sidebar";
-import { demoStill, editor, linuxClaude, linuxOf, pageAgent, pendingFirst, setLinuxClaude, setPendingFirst, workspace } from "./state";
+import { demoStill, editor, linuxClaude, linuxOf, linuxOpen, pageAgent, pendingFirst, setLinuxClaude, setPendingFirst, workspace } from "./state";
 import { chooseOpenModel, hasOpenModel, runCellsHere, stopOpenModel } from "./open-models";
 import { uiNext } from "./ui-flag";
 import { PI_MARK, PI_TITLE } from "../../workspace/agent-chat/pi-mark";
@@ -114,7 +114,7 @@ export async function offerLinuxClaude(): Promise<void> {
   const origin = linuxOrigin();
   if (!origin) return;
   try {
-    setLinuxClaude(linuxAgents({ origin, grant: linuxGrant, call: frameCall, pictures: picturesOf, say: (t) => toast(t, 8000), begun: linuxBegun, off: linuxOff }));
+    setLinuxClaude(linuxAgents({ origin, grant: linuxGrant, call: frameCall, pictures: picturesOf, say: (t) => toast(t, 8000), may: linuxOpen, begun: linuxBegun, off: linuxOff }));
     renderComposer();
     renderHeader(); // (after the composer: its placeholder names the agent, "Message Codex…")
   } catch (e) {

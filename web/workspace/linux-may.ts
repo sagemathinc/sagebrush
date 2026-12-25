@@ -5,11 +5,13 @@
 // The last yes is kept in this browser, for the account it was given to, so a page is drawn right from its first moment:
 // good only while that account is still this browser's (hostlink/sign-out.ts keeps whose it is, and a sign-out takes
 // that away). Every page load asks again; a no, or a site without the route, takes it back. An answer that couldn't be
-// had (offline, an error of the site's) changes nothing.
+// had (offline, an error of the site's) changes nothing: what was offered stays, and what was taken back stays so.
+// While a sign-out is under way, in any tab, nothing counts as a yes, neither the one kept nor the site's, which still says
+// who was signed in.
 //
 // A loopback page given a Linux origin (./linux-origin.ts: a developer's own server, the tests) offers them unasked.
 import { knowOwner } from "./account";
-import { ownerNow } from "./hostlink/sign-out";
+import { linkEpoch, ownerNow, signingOut } from "./hostlink/sign-out";
 import { LINUX_FRAME_ORIGIN, linuxOrigin } from "./linux-origin";
 
 const KEY = "sb-linux-may", URL_PATH = "/api/relay/token";
@@ -23,17 +25,20 @@ export const linuxGiven = (): boolean => !hosted() && !!linuxOrigin();
 export function linuxMayNow(): boolean {
   if (!hosted()) return linuxGiven();
   const id = ownerNow();
-  return !!id && kept() === id;
+  return !!id && kept() === id && !signingOut();
 }
+/** The yes that was kept is taken back: the next one is the site's own. */
+export const linuxNoMore = () => keep(null);
 
 /** Asks the site, for the account signed in here: whether to offer them. `anew`: also who that is (a page that is open
- *  for a while knows it from before: it may be somebody else by now, or the site couldn't say then). */
-export async function askLinuxMay(anew = false): Promise<boolean> {
+ *  for a while knows it from before: it may be somebody else by now, or the site couldn't say then). Null: no answer, or one
+ *  from before a sign-out that was chosen meanwhile. */
+export async function askLinuxMay(anew = false): Promise<boolean | null> {
   if (!hosted()) return linuxGiven();
   const whose = await knowOwner(anew);
-  if (whose === "out") keep(null);
-  const id = ownerNow();
-  if (whose !== "in" || !id) return linuxMayNow();
+  if (whose === "out") { keep(null); return false; }
+  const id = ownerNow(), at = linkEpoch();
+  if (whose !== "in" || !id || signingOut()) return null;
   let may: boolean | null = null;
   try {
     const r = await fetch(URL_PATH, { credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(10_000) });
@@ -41,8 +46,7 @@ export async function askLinuxMay(anew = false): Promise<boolean> {
     else if (r.status < 500 && r.status !== 429) may = false;
   } catch {}
   // (somebody else's browser by now: the answer was for the one before)
-  if (ownerNow() !== id) return linuxMayNow();
-  if (may === null) return linuxMayNow();
+  if (may === null || ownerNow() !== id || linkEpoch() !== at || signingOut()) return null;
   keep(may ? id : null);
   return may;
 }

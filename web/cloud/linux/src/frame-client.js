@@ -20,23 +20,28 @@
 //   page -> frame:
 //     grant      { tools: [{ name, description, inputSchema }], instructions }   what the guest's MCP servers offer
 //     turn       { id, chat, agent: "claude"|"codex", model, effort, prompt, pictures? }    start a chat's turn
-//     steer      { turn, text, pictures? }   the person's message into a running turn
+//     steer      { turn, text, pictures?, n? }   the person's message into a running turn (n: its number, for steered)
 //                                        pictures: [{ name, mimeType, data }], the message's own: 1 to 8, each a PNG or
 //                                        JPEG in base64 (2 MiB; 8 MiB together), name its path as the message has it
 //     interrupt  { turn }                Stop
+//     hold       { on }                  a sign-out was chosen there: nothing new goes to an agent while it's on
 //     clear      { chat }                the chat's agent forgets (a new session or thread at its next turn)
 //     result     { id, content: [{ type: "text", text } | { type: "image", data, mimeType }], isError }   a tool call's answer
 //     terminal   { }                     >_ : boot Linux if needed and show the terminal
 //   frame -> page:
 //     takes      { pictures: true }      this frame takes a message's pictures (said before ready; an older page, which
 //                                        doesn't know it, refuses it and sends none)
+//     tells      { steers: true }        this frame says of each steer that has a number whether its agent was given it, and
+//                                        knows hold (said before ready, as takes)
 //     ready      { v, claude, codex }    the port is taken; the pinned versions
 //     status     { text, frac, short }   the panel's status line
 //     show       { on }                  show or hide the frame's panel (sign-in, Hide)
 //     event      { turn, draft }         one of a turn's events (the chat's Draft)
 //     steerable  { turn, on }            whether a steer can go into the turn now
-//     steerLost  { turn }                a steer not delivered: it arrived after its turn ended, or the agent didn't take
-//                                        it (one message per such steer, after the turn's end when the turn was running)
+//     steered    { turn, n, ok }         a steer with a number: its agent was given it, or won't be. Once for each
+//     steerLost  { turn }                a steer without one (an older page's) not delivered: it arrived after its turn ended, or
+//                                        the agent didn't take it (one message per such steer, after the turn's end when
+//                                        the turn was running)
 //     catalog    { codex: [{ slug, name, efforts, isDefault, defaultEffort }] }   Codex's models, from Codex itself
 //     call       { id, chat, actor, name, args }   a guest's tool call, only a granted tool, only during that chat's turn
 //     refused    { why }
@@ -235,7 +240,8 @@ const IN = {
     new Set(g.tools.map((t) => t.name)).size === g.tools.length,
   turn: (t) => keysAre(t, ["id", "chat", "agent", "model", "effort", "prompt"], ["pictures"]) && picturesOk(t) && int(t.id) && okChat(t.chat) && typeof t.agent === "string" && Object.hasOwn(AGENTS, t.agent) &&
     (t.model === "" || okArg(t.model)) && (t.effort === "" || okArg(t.effort)) && str(t.prompt, 1 << 20) && t.prompt.length > 0,
-  steer: (s) => keysAre(s, ["turn", "text"], ["pictures"]) && picturesOk(s) && int(s.turn) && str(s.text, 1 << 20) && s.text.length > 0,
+  hold: (h) => keysAre(h, ["on"]) && typeof h.on === "boolean",
+  steer: (s) => keysAre(s, ["turn", "text"], ["pictures", "n"]) && (s.n === undefined || int(s.n)) && picturesOk(s) && int(s.turn) && str(s.text, 1 << 20) && s.text.length > 0,
   interrupt: (s) => keysAre(s, ["turn"]) && int(s.turn),
   clear: (s) => keysAre(s, ["chat"]) && okChat(s.chat),
   result: (r) => keysAre(r, ["id", "content"], ["isError"]) && int(r.id) && (r.isError === undefined || typeof r.isError === "boolean") &&
@@ -247,11 +253,17 @@ const IN = {
 const ON = {
   grant: (g) => { grant = { tools: g.tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })), instructions: g.instructions }; },
   turn: (t) => startTurn(t),
-  steer: (s) => { const lost = () => post({ steerLost: { turn: s.turn } }); void same().then(() => { if (!handles.get(s.turn)?.steer(s.text, s.pictures)) lost(); }, lost); },
+  hold: (h) => holding(h.on),
+  steer: (s) => {
+    // (said once: its agent has it, or won't. A page that gave no number hears only of one that is lost)
+    let told = false;
+    const said = (ok) => { if (told) return; told = true; if (s.n !== undefined) post({ steered: { turn: s.turn, n: s.n, ok } }); else if (!ok) post({ steerLost: { turn: s.turn } }); };
+    void may().then(() => { if (!handles.get(s.turn)?.steer(s.text, s.pictures, said)) said(false); }).catch(() => said(false));
+  },
   interrupt: (s) => handles.get(s.turn)?.interrupt(),
   clear: (s) => clearChat(s.chat),
   result: (r) => { const w = calls.get(r.id); if (w) { calls.delete(r.id); w({ content: r.content, ...(r.isError ? { isError: true } : {}) }); } },
-  terminal: () => { void same().then(bootLinux).then(() => show(true), (e) => failed(e)); },
+  terminal: () => { void may().then(bootLinux).then(() => show(true), (e) => failed(e)); },
 };
 function onPort(e) {
   const m = e.data, k = oneKey(m);
@@ -268,6 +280,7 @@ function listen() {
     port = e.ports[0];
     port.onmessage = onPort;
     post({ takes: { pictures: true } });
+    post({ tells: { steers: true } });
     post({ ready: { v: V, claude: CLAUDE_VERSION, codex: CODEX_VERSION } });
   });
   window.parent.postMessage({ hello: { v: V } }, APP);
@@ -299,7 +312,7 @@ let over = null;
 const relayToken = () => (over ? Promise.reject(new Error(over)) : askSite()).catch((e) => { if (ENDS.has(e?.message)) turnedOff(e.message); throw e; });
 async function askSite() {
   const r = await fetch(APP + "/api/relay/token", { method: "POST", credentials: "include" });
-  if (r.status === 401) throw new Error(whose ? OUT : `Sign in on ${APP} first, then try again.`);
+  if (r.status === 401) throw new Error(whose ? OUT : FIRST);
   if (r.status === 403) throw new Error(OFF);
   if (!r.ok) throw new Error(`The relay token: HTTP ${r.status}.`);
   const { pass, ...t } = await r.json();
@@ -324,10 +337,21 @@ async function askSite() {
 let checking = null;
 const same = () => (checking ??= (whose ? Promise.race([relayToken(), new Promise((r) => setTimeout(r, 10_000))]) : Promise.resolve())
   .catch((e) => { if (ENDS.has(e?.message)) throw e; }).finally(() => { checking = null; }));
+/** The one way to an agent: asked right before each thing it is given (a message, a word to its running turn, one kept for
+ *  its next), however long it waited for Linux; and not while the page says that a sign-out was chosen there. */
+const may = async () => { await same(); while (kept) await kept.over; };
+let kept = null;
+function holding(on) {
+  if (on === !!kept) return;
+  if (!on) { const k = kept; kept = null; return k.go(); }
+  const k = (kept = {});
+  k.over = new Promise((r) => { k.go = r; });
+}
 const OFF = "Claude and Codex in the browser are turned off for this account.";
 const OTHER = "Another account is signed in here now. Reload the page.";
 const OUT = "You're signed out here now. Sign in again to use Claude and Codex in the browser.";
-const ENDS = new Set([OFF, OTHER, OUT]);
+const FIRST = `Sign in on ${APP} first, then try again.`;
+const ENDS = new Set([OFF, OTHER, OUT, FIRST]);
 const NETWORK = "Network: Sagebrush's relay. Connections stay encrypted end to end inside Linux; the relay sees only host names.";
 const net = (s) => { $("net").textContent = s; };
 // (each connection to the relay takes a token of its own, asked for when it is made, so the site decides each time whether
@@ -356,7 +380,7 @@ function answerDials() {
  *  there isn't to come here), and the turns under way end now, not after the agent's retries. What the terminal shows is
  *  the account's: covered while it isn't the one here; and another's page ends that Linux. */
 function turnedOff(why = OFF) {
-  post({ off: { why: why === OTHER ? "other" : why === OUT ? "out" : "off", text: why } });
+  post({ off: { why: why === OTHER ? "other" : why === OFF ? "off" : "out", text: why } });
   net(why);
   status(why, null, "turned off");
   if (why !== OFF) $("term").style.visibility = "hidden";
@@ -655,21 +679,22 @@ function newTurn(id, code, chat, agent) {
   const done = new Promise((r) => (finish = r));
   const emit = (draft) => post({ event: { turn: id, draft } });
   const t = {
-    // (lost: the steers the agent didn't take, each said lost once the turn has ended)
+    // (lost: the steers the agent didn't take (what says it, of each): said lost once the turn has ended)
     // (cleared: the chat's clears when the turn was sent; a clear since then means its process and session or thread
     //  serve this turn only, never the chat's next one)
-    id, agent, emit, calls: new Map(), ended: false, done, lost: 0, cleared: clears.get(chat) ?? 0,
+    id, agent, emit, calls: new Map(), ended: false, done, lost: [], cleared: clears.get(chat) ?? 0,
     end(outcome, message) {
       if (t.ended) return;
       t.ended = true;
       post({ steerable: { turn: id, on: false } });
       if (message && outcome === "error") emit({ type: "turn_error", code, message: String(message).slice(0, 2000) });
       emit({ type: "turn_finished", outcome });
-      for (; t.lost > 0; t.lost--) post({ steerLost: { turn: id } });
+      for (const said of t.lost.splice(0)) said(false);
       if (turns.get(chat) === t) turns.delete(chat);
       handles.delete(id);
       finish();
     },
+    lose(said) { if (t.ended) said(false); else t.lost.push(said); },
     steerable(on) { if (!t.ended) post({ steerable: { turn: id, on } }); },
     started(cid, tool, summary) {
       if (t.calls.has(cid) || HIDDEN_TOOLS.has(tool)) return;
@@ -841,6 +866,7 @@ function claudeTurn({ id: tid, chat: id, model: wanted, effort: asked, prompt, p
     if (t.ended) return;
     mine = await ensureClaude(vm, t, id, model, effort);
     if (!mine) return;
+    if (!t.ended) await may();
     if (t.ended) { release(mine); return; }
     t.steerable(true);
     mine.pending++;
@@ -852,17 +878,17 @@ function claudeTurn({ id: tid, chat: id, model: wanted, effort: asked, prompt, p
   });
   return {
     interrupt(outcome = "interrupted", message) { const me = mine; if (me && me.owner === t) { if (procs.get(id) === me) procs.delete(id); me.owner = null; clearTimeout(me.idle); killClaude(me); } t.end(outcome, message); },
-    steer(text, pictures) {
+    steer(text, pictures, said) {
       const me = mine;
       if (t.ended || !me || me.owner !== t || me.broken) return false;
       me.pending++;
       clearTimeout(me.idle);
-      writeLine(me, text, pictures).catch(() => {
+      writeLine(me, text, pictures).then(() => said(!t.ended), () => {
         // (not delivered: said lost, and the turn no longer waits for its answer; the process isn't kept)
         me.broken = true;
         if (procs.get(id) === me) procs.delete(id);
-        if (t.ended || me.owner !== t) { post({ steerLost: { turn: tid } }); return; }
-        t.lost++;
+        if (t.ended || me.owner !== t) return said(false);
+        t.lose(said);
         me.pending = Math.max(0, me.pending - 1);
         if (me.pending === 0) { release(me); t.end("completed"); }
       });
@@ -947,7 +973,7 @@ function codexTurn({ id: tid, chat: id, model, effort: wanted, prompt, pictures:
   const finish = (st, err) => {
     if (t.ended) return;
     // (follow-ups not delivered (their steer refused, and the turn didn't complete): said lost)
-    if (st !== "completed") t.lost += followUps.splice(0).length;
+    if (st !== "completed") for (const f of followUps.splice(0)) t.lose(f.said);
     if (mine?.turn === hooks) mine.turn = null;
     if (mine?.stale && !mine.turn) { mine.dead = true; try { mine.p.kill("SIGKILL"); } catch {} }
     if (usedAny) {
@@ -985,16 +1011,20 @@ function codexTurn({ id: tid, chat: id, model, effort: wanted, prompt, pictures:
   };
   function settle() {
     if (t.ended || !ended || steering > 0) return;
-    if (ended.status === "completed" && followUps.length) { ended = null; const f = followUps.splice(0); void start(f.map((x) => x.text).join("\n\n"), f.flatMap((x) => x.pictures ?? []), f.length); return; }
+    if (ended.status === "completed" && followUps.length) { ended = null; const f = followUps.splice(0); void start(f.map((x) => x.text).join("\n\n"), f.flatMap((x) => x.pictures ?? []), f.map((x) => x.said)); return; }
     finish(ended.status, ended.err);
   }
-  // (carried: how many steers text carries, said lost if it doesn't start)
-  async function start(text, pictures, carried = 0) {
+  // (carried: the steers text carries, said lost if it doesn't start)
+  async function start(text, pictures, carried = []) {
     turnId = null; early = [];
+    const no = (why) => { for (const said of carried) t.lose(said); finish("failed", why); };
+    try { await may(); } catch (e) { return no(e.message); }
+    if (t.ended) return no();
     const r = await mine.req("turn/start", { threadId: mine.thread, input: codexInput(text, pictures), ...(okArg(model) ? { model } : {}), ...(effort ? { effort } : {}) });
-    if (r.error) { t.lost += carried; return finish("failed", r.error.message); }
+    if (r.error) return no(r.error.message);
     turnId = r.result?.turn?.id ?? null;
-    if (!turnId) { t.lost += carried; return finish("failed", "Codex didn't start a turn"); }
+    if (!turnId) return no("Codex didn't start a turn");
+    for (const said of carried) said(true);
     // (Codex keeps a turn's overrides for the thread's next turns)
     if (okArg(model)) mine.model = model;
     if (effort) mine.effort = effort;
@@ -1028,16 +1058,16 @@ function codexTurn({ id: tid, chat: id, model, effort: wanted, prompt, pictures:
       else if (me) { try { me.p.kill("SIGKILL"); } catch {} }
       if (me?.turn === hooks) me.turn = null;
       if (me?.stale && !me.turn) { me.dead = true; try { me.p.kill("SIGKILL"); } catch {} }
-      t.lost += followUps.splice(0).length;
+      for (const f of followUps.splice(0)) t.lose(f.said);
       t.end(outcome, message);
     },
-    steer(text, pictures) {
+    steer(text, pictures, said) {
       if (t.ended || !mine || mine.dead || mine.turn !== hooks || !turnId) return false;
       steering++;
       mine.req("turn/steer", { threadId: mine.thread, expectedTurnId: turnId, input: codexInput(text, pictures) }).then((r) => {
         steering--;
         // (refused: kept for a follow-up turn if this one completes; said lost if the turn is over or ends otherwise)
-        if (r.error) { if (t.ended) post({ steerLost: { turn: tid } }); else followUps.push({ text, pictures }); }
+        if (!r.error) said(true); else if (t.ended) said(false); else followUps.push({ text, pictures, said });
         settle();
       });
       return true;

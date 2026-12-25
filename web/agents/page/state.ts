@@ -10,6 +10,7 @@ import type { DelegateTasks } from "../delegate";
 import type { mountDelegate } from "../delegate-ui";
 import type { Host } from "./pane";
 import { linuxGiven, linuxMayNow } from "../../workspace/linux-may";
+import { signingOut } from "../../workspace/hostlink/sign-out";
 import { uiNext } from "./ui-flag";
 
 // (Claude and Codex in the browser (page/linux.ts, linux-frame.ts), known before anything renders: where this page has
@@ -18,6 +19,13 @@ import { uiNext } from "./ui-flag";
 //  Linux origin)
 export let LINUX_PROTO = uiNext() ? linuxMayNow() : linuxGiven();
 export function setLinuxProto(v: boolean) { LINUX_PROTO = v; }
+/** Set from a click on Sign out (or a word of one from another tab) till the site has said yes again (page/linux-may.ts). */
+export let linuxHeld = false;
+export function setLinuxHeld(v: boolean) { linuxHeld = v; }
+/** Whether anything may begin in Linux here, or go to an agent there, now: an account is known since the last sign-out
+ *  that was chosen in this browser, and it may. Everything that starts or sends asks this one: the session, for a message
+ *  sent, queued or tried again (session.ts mayDemo), and the frame's port, as each goes out (agent-frame-host.ts may). */
+export const linuxOpen = (): boolean => linuxGiven() || (LINUX_PROTO && !linuxHeld && !signingOut());
 /** The chats the scripted demo is at work in though Claude and Codex have come meanwhile (page/linux-may.ts): what was
  *  written there was for it, and it answers till nothing waits, or the person chooses an agent there. */
 export const demoStill = new Set<string>();
@@ -32,6 +40,7 @@ type LinuxAgents = {
   clear?(chat: string): void;
   setPreamble?(chat: string, log: string): void;
   close?(why?: string): void;
+  release?(): void;
 };
 export let linuxClaude: LinuxAgents | null = null;
 // (an agent that runs in this page for some chats (the next UI's open models, page/open-models.ts): a chat it has goes

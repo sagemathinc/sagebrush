@@ -33,14 +33,14 @@ function setup(over = {}) {
   const seen = [];
   const contentWindow = { postMessage(m, origin, transfer) { posted.push({ m, origin, n: transfer?.length ?? 0 }); if (transfer?.[0]) { framePort = transfer[0]; framePort.onmessage = (e) => seen.push(e.data); } } };
   const frame = { contentWindow };
-  const log = { calls: [], ready: [], status: [], show: [], catalog: [], lost: 0, steerLost: [], unsaid: [], dropped: [], refused: [] };
+  const log = { calls: [], ready: [], status: [], show: [], catalog: [], lost: 0, unsaid: [], dropped: [], refused: [] };
   const grant = { tools: [{ name: "read", description: "a file", inputSchema: { type: "object" } }, { name: "run_file", description: "run", inputSchema: { type: "object" } }], instructions: "GRANT" };
   let answer = async (c) => ({ content: [{ type: "text", text: `answer to ${c.name}` }] });
   const host = hostFrame({
     win, frame, origin: LINUX, grant: () => grant,
     call: (c, signal) => { log.calls.push({ ...c, signal }); return answer(c, signal); },
     ready: (v) => log.ready.push(v), status: (s) => log.status.push(s), show: (on) => log.show.push(on), catalog: (m) => log.catalog.push(m),
-    lost: () => log.lost++, steerLost: (c) => log.steerLost.push(c), unsaid: (c) => log.unsaid.push(c), dropped: (w) => log.dropped.push(w), refused: (w) => log.refused.push(w),
+    lost: () => log.lost++, unsaid: (c) => log.unsaid.push(c), dropped: (w) => log.dropped.push(w), refused: (w) => log.refused.push(w),
     ...over,
   });
   const hello = (data = { hello: { v: 1 } }, origin = LINUX, source = contentWindow) => { for (const f of listeners) f({ data, origin, source }); };
@@ -195,16 +195,87 @@ function setup(over = {}) {
   ok(turn.steer("more") === false, "before the frame says the turn takes steers: refused (queued by the session instead)");
   t.fromFrame({ steerable: { turn: id, on: true } });
   await tick();
-  const steered = turn.steer("more");
+  ok(turn.steer("more") === false && !t.seen.some((m) => m.steer), "a frame that doesn't say what becomes of a steer (an older one): none is sent to it");
+  t.fromFrame({ tells: { steers: true } });
   await tick();
-  ok(steered === true && JSON.stringify(t.seen.at(-1)) === JSON.stringify({ steer: { turn: id, text: "more" } }), "once steerable: the steer goes to the frame");
-  t.fromFrame({ steerLost: { turn: id } });
+  const told = [], steer = (text) => { const g = turn.steer(text); void Promise.resolve(g).then((ok) => told.push([text, ok])); return g; };
+  const steered = steer("more");
   await tick();
-  ok(t.log.steerLost.at(-1) === "c3", "a steer the frame couldn't deliver: said, for its chat");
+  ok(steered instanceof Promise && JSON.stringify(t.seen.at(-1)) === JSON.stringify({ steer: { turn: id, n: 1, text: "more" } }) && !told.length, "once steerable: the steer goes to the frame, numbered, and isn't said to be delivered yet", told);
+  steer("and more"); steer("the last");
+  t.fromFrame({ steered: { turn: id, n: 2, ok: false } }); t.fromFrame({ steered: { turn: id, n: 1, ok: true } }); t.fromFrame({ steered: { turn: id, n: 1, ok: false } }); t.fromFrame({ steered: { turn: id, n: 9, ok: true } });
+  await tick();
+  ok(JSON.stringify(told) === JSON.stringify([["and more", false], ["more", true]]), "each is delivered, or not, as the frame says of its number, once", told);
+  for (const bad of [{ turn: id, n: 3 }, { turn: id, n: 3, ok: "yes" }, { turn: id, n: -1, ok: true }, { turn: id, n: 3, ok: true, x: 1 }]) t.fromFrame({ steered: bad });
+  t.fromFrame({ tells: { steers: false } });
+  await tick();
+  ok(told.length === 2 && t.log.dropped.length === 5, "a malformed word of one: refused, and it says nothing", [told, t.log.dropped]);
   turn.interrupt();
   await tick();
   ok(JSON.stringify(t.seen.at(-1)) === JSON.stringify({ interrupt: { turn: id } }), "Stop: interrupt sent");
   ok(t.host.running().length === 0, "  ...and from then on it isn't a running turn that a reload would stop");
+  t.host.close();
+  await tick();
+  ok(JSON.stringify(told.at(-1)) === JSON.stringify(["the last", false]) && told.length === 3, "the frame closed before it said anything of a steer: not delivered", told);
+}
+
+// ---- what may not go (somebody is signing out): it waits here, and the frame is told to give nothing new
+{
+  let may = false;
+  const t = setup({ may: () => may }), ended = [];
+  const kinds = () => t.seen.map((m) => Object.keys(m)[0]).join();
+  t.host.turn({ chat: "c1", agent: "claude", model: "", effort: "", prompt: "asked before" }, (d) => ended.push(d));
+  t.hello();
+  t.fromFrame({ tells: { steers: true } });
+  await tick();
+  ok(kinds() === "grant,hold" && t.seen.at(-1).hold.on === true, "the frame connects while nothing may go: the turn waits, and the frame is told", t.seen);
+  t.host.terminal(); t.host.clear("c9"); t.host.release?.();
+  await tick();
+  ok(kinds() === "grant,hold,clear", "...nor does its terminal start, but a chat is forgotten at once; said once", kinds());
+  may = true; t.host.release?.();
+  await tick();
+  ok(kinds() === "grant,hold,clear,hold,turn,terminal" && t.seen[3].hold.on === false, "it may again: the frame is told, and what waited goes, in order", kinds());
+  const id = t.seen.find((m) => m.turn).turn.id;
+  t.fromFrame({ steerable: { turn: id, on: true } });
+  await tick();
+  // (no release yet: asked as each goes out)
+  may = false;
+  const h = t.host.turn({ chat: "c2", agent: "claude", model: "", effort: "", prompt: "asked after" }, (d) => ended.push(d));
+  await tick();
+  ok(!t.seen.some((m) => m.turn?.chat === "c2") && t.seen.at(-1).hold?.on === true, "from then on nothing goes, though nobody has said so to the port yet", t.seen.slice(-2));
+  h.interrupt();
+  ok(ended.at(-1)?.outcome === "interrupted", "...one stopped while it waits ends");
+  t.host.turn({ chat: "c3", agent: "claude", model: "", effort: "", prompt: "asked last" }, (d) => ended.push(d));
+  t.host.close("Linux in this tab was closed.");
+  may = true; t.host.release?.();
+  await tick();
+  ok(!t.seen.some((m) => /asked (after|last)/.test(m.turn?.prompt ?? "")) && ended.at(-1)?.type === "turn_finished" && ended.at(-1).outcome === "error", "...and the frame closed meanwhile: what waited never goes, its turn ends", ended.slice(-2));
+}
+{
+  let may = true;
+  const t = setup({ may: () => may });
+  t.hello(); t.fromFrame({ tells: { steers: true } });
+  await tick();
+  const turn = t.host.turn({ chat: "c1", agent: "claude", model: "", effort: "", prompt: "go" }, () => {});
+  await tick();
+  const id = t.seen.find((m) => m.turn).turn.id;
+  t.fromFrame({ steerable: { turn: id, on: true } });
+  await tick();
+  may = false;
+  ok(turn.steer("no") === false, "a steer while nothing may go: not taken");
+  turn.interrupt();
+  await tick();
+  ok(JSON.stringify(t.seen.at(-1)) === JSON.stringify({ interrupt: { turn: id } }), "...but Stop goes at once");
+}
+{
+  const t = setup(), emitted = [];
+  t.hello();
+  await tick();
+  const turn = t.host.turn({ chat: "c3", agent: "codex", model: "", effort: "", prompt: "go" }, (d) => emitted.push(d));
+  await tick();
+  const id = t.seen.find((m) => m.turn)?.turn.id;
+  turn.interrupt();
+  await tick();
   t.fromFrame({ event: { turn: id, draft: { type: "turn_finished", outcome: "interrupted" } } });
   await tick();
   ok(emitted.at(-1)?.outcome === "interrupted" && t.host.running().length === 0, "  ...and the frame's turn_finished ends it");
@@ -385,7 +456,7 @@ const pic = (n, over = {}) => ({ name: `/Attachments/c1/${n}.png`, mimeType: "im
 {
   const later = () => { let done; const p = new Promise((r) => (done = r)); return { p, done }; };
   const turnOf = (t) => t.seen.filter((m) => m.turn).at(-1)?.turn;
-  const start = (o = {}) => { const t = setup(); t.hello(); if (o.takes !== false) t.fromFrame({ takes: { pictures: true } }); if (o.ready !== false) t.fromFrame({ ready: { v: 1, claude: "2.1.354", codex: "0.177.4" } }); return t; };
+  const start = (o = {}) => { const t = setup(); t.hello(); t.fromFrame({ tells: { steers: true } }); if (o.takes !== false) t.fromFrame({ takes: { pictures: true } }); if (o.ready !== false) t.fromFrame({ ready: { v: 1, claude: "2.1.354", codex: "0.177.4" } }); return t; };
   const ask = (t, pictures, prompt = "look", emit = () => {}) => t.host.turn({ chat: "c1", agent: "claude", model: "", effort: "", prompt, pictures }, emit);
   let t = start(), w = later();
   await tick();
@@ -408,21 +479,22 @@ const pic = (n, over = {}) => ({ name: `/Attachments/c1/${n}.png`, mimeType: "im
   const steers = () => t.seen.filter((m) => m.steer).map((m) => m.steer);
   const running = start(); await tick(); const h = ask(running, null); await tick(); running.fromFrame({ steerable: { turn: turnOf(running).id, on: true } }); await tick();
   t = running; w = later();
-  ok(h.steer("one", w.p) === true && h.steer("two") === true, "a steer with pictures, then one without: both taken");
+  const gone = [], follow = (h, text, p) => { const g = h.steer(text, p); void Promise.resolve(g).then((ok) => gone.push(`${text} ${ok}`)); return g instanceof Promise; };
+  ok(follow(h, "one", w.p) && follow(h, "two"), "a steer with pictures, then one without: both taken");
   await tick();
   ok(steers().length === 0, "  ...neither sent before the first's pictures are read");
   w.done({ pictures: [pic(1)], left: [] });
   await tick();
   ok(steers().map((s) => s.text).join() === "one,two" && steers()[0].pictures?.length === 1 && !("pictures" in steers()[1]), "  ...then both, in order, the pictures with their own", steers().map((s) => [s.text, s.pictures?.length]));
-  w = later(); h.steer("late", w.p);
+  w = later(); follow(h, "late", w.p);
   t.fromFrame({ event: { turn: turnOf(t).id, draft: { type: "turn_finished", outcome: "completed" } } });
   await tick(); w.done({ pictures: [pic(1)], left: [] }); await tick();
-  ok(steers().length === 2 && t.log.steerLost.at(-1) === "c1", "a steer whose turn ended while its pictures were read: not sent, said lost");
+  ok(steers().length === 2 && gone.join() === "late false", "a steer whose turn ended while its pictures were read: not sent, and said so", gone);
   // (Stop, before the frame says the turn is over: a steer waiting for its pictures doesn't go, nor one after it)
   {
     const t = start(); await tick(); const h = ask(t, null); await tick(); t.fromFrame({ steerable: { turn: turnOf(t).id, on: true } }); await tick();
-    const w = later(); h.steer("waiting", w.p); h.steer("after it"); h.interrupt(); w.done({ pictures: [pic(1)], left: [] }); await tick();
-    ok(!t.seen.some((m) => m.steer) && t.seen.some((m) => m.interrupt) && t.log.steerLost.length === 2, "Stop while a steer's pictures are read: it isn't sent, nor the one after it; both said lost", t.seen.map((m) => Object.keys(m)[0]));
+    const w = later(); follow(h, "waiting", w.p); follow(h, "after it"); h.interrupt(); w.done({ pictures: [pic(1)], left: [] }); await tick();
+    ok(!t.seen.some((m) => m.steer) && t.seen.some((m) => m.interrupt) && gone.slice(1).join() === "waiting false,after it false", "Stop while a steer's pictures are read: it isn't sent, nor the one after it; both said so", t.seen.map((m) => Object.keys(m)[0]));
   }
   // (turns stopped before any frame is ready keep nothing of their pictures)
   if (typeof Bun !== "undefined") {

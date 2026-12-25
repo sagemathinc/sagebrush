@@ -7,7 +7,7 @@ import { toast } from "./dom";
 import { renderAll, renderComposer, schedule } from "./render";
 import { speed } from "./send";
 import { hooks } from "./hooks";
-import { STORE, agentCellsByPath, demoStill, hostAgents, linuxClaude, linuxFor, linuxOf, pageAgent, pairing, setOpenArtifact, workspace } from "./state";
+import { linuxOpen, STORE, agentCellsByPath, demoStill, hostAgents, linuxClaude, linuxFor, linuxOf, pageAgent, pairing, setOpenArtifact, workspace } from "./state";
 import { uiNext } from "./ui-flag";
 import { over } from "./left";
 import { fileMode } from "./home";
@@ -109,7 +109,7 @@ export const session = new ChatSession({
   elsewhere: () => chatStore?.liveElsewhere() ?? new Set(),
   opened: (chat) => (pageAgent?.has(chat) ? pageAgent.opened(chat) : undefined),
   // (the /linux/ prototype: no scripted reply ever; a chat goes to Claude in browser or waits for it)
-  mayDemo: (t) => !!pageAgent?.has(t.id) || (linuxFor(t.id) ? !!linuxOf(t.id) : mayDemo(t)),
+  mayDemo: (t) => !!pageAgent?.has(t.id) || (linuxFor(t.id) ? !!linuxOf(t.id) && linuxOpen() : mayDemo(t)),
   localAgent: (threadId) => pageAgent?.name(threadId) ?? linuxOf(threadId)?.name ?? null,
   emitted(thread, d, replayed) {
     if (d.type === "artifact") {

@@ -9,8 +9,13 @@
 // Linux in this tab is the account's that was signed in as it began, and so is what waits for it. Somebody signed in or out
 // since, as this page hears of it (hostlink/sign-out.ts) or as the frame does: it ends, and for another account there is
 // none here until the page is loaded again.
-import { askLinuxMay, linuxGiven } from "../../workspace/linux-may";
-import { HOSTS_FORGOTTEN, ownerNow } from "../../workspace/hostlink/sign-out";
+//
+// From a click on Sign out on, in any tab, nothing begins there and nothing is sent, till that sign-out is over (made or
+// failed) and the site has said yes after it: while it's under way the site still says who was signed in. The same once
+// they were taken back: only a yes of the site's own brings them again, never one kept from before, nor an error
+// (state.ts linuxOpen, the one place that says whether anything may go).
+import { askLinuxMay, linuxGiven, linuxMayNow, linuxNoMore } from "../../workspace/linux-may";
+import { HOSTS_FORGOTTEN, LEAVING_KEY, LEAVING_MS, ownerNow, signingOut } from "../../workspace/hostlink/sign-out";
 import { goneHere, ranHere } from "./connection";
 import { newChatWords } from "./host-agents";
 import { over } from "./left";
@@ -18,13 +23,13 @@ import { offerLinuxClaude } from "./linux";
 import { renderHeader } from "./header";
 import { renderAll, renderComposer } from "./render";
 import { current, session, state } from "./session";
-import { LINUX_PROTO, demoStill, hostAgents, linuxClaude, pageAgent, setLinuxClaude, setLinuxProto, workspace } from "./state";
+import { LINUX_PROTO, demoStill, hostAgents, linuxClaude, linuxHeld, pageAgent, setLinuxClaude, setLinuxHeld, setLinuxProto, workspace } from "./state";
 import { uiNext } from "./ui-flag";
 
 /** An empty chat's words where a real agent answers: none of the demo's tries. */
 export const onlyAsk = () => { document.querySelector("#empty .tries")?.remove(); const sub = document.querySelector("#empty > div"); if (sub) sub.textContent = "Ask anything."; };
 
-let asking: Promise<void> | null = null, asked = 0;
+let asking: Promise<void> | null = null, asked = 0, anewNext = false;
 /** The answer is on its way. */
 export const linuxAsked = () => !!asking;
 /** Whose Linux this tab's is, or was (undefined: none has begun). */
@@ -34,6 +39,12 @@ let ended = false;
 /** It was another account's: none here till the page is loaded again. */
 export const linuxOver = () => ended;
 const drawn = () => { if (goneHere(current())) { renderComposer(); renderHeader(); } };
+/** Nothing begins there now (`on`), or it may again. */
+function hold(on: boolean) {
+  if (linuxHeld === on) return;
+  setLinuxHeld(on);
+  linuxClaude?.release?.();
+}
 /** They go from the page (`why`: what a turn that ends with that says). */
 function none(why?: string) {
   setLinuxProto(false);
@@ -44,31 +55,60 @@ function none(why?: string) {
  *  another (the relay has a list of its own), and each message waiting would go and fail. */
 export function linuxOff(why: "other" | "off" | "out", text: string) {
   if (why === "other") ended = true;
+  linuxNoMore();
   asked = Date.now();
   none(text);
   newChatWords();
   renderAll();
 }
-export function followLinuxMay(anew = false): Promise<void> {
+/** Sign out (or Sign in) was chosen here: from the click on. */
+let leavingHere = false;
+export function leaveLinux() {
+  if (linuxGiven()) return;
+  leavingHere = true;
+  hold(true);
+  renderComposer(); renderHeader();
+}
+/** …and the page isn't left: the person stopped it, or the sign-out failed. The site says who is here now. */
+export function stayedLinux() {
+  if (!leavingHere) return;
+  leavingHere = false;
+  if (LINUX_PROTO) void followLinuxMay(true); else hold(false);
+}
+/** What waits for them goes on, but what the demo has. */
+function goOn() {
+  for (const t of state.threads) if (t.queue?.length && !demoStill.has(t.id) && ranHere(t)) {
+    session.agentChanged(t);
+    // (one from a page that is gone: a moment later, for another tab of this browser may have it, and send it now)
+    setTimeout(() => session.strays(t), 3000);
+  }
+}
+/** (`again`: the person asks. One stopped on its way out is here still) */
+export function followLinuxMay(anew = false, again = false): Promise<void> {
   if (ended) return Promise.resolve();
-  if (asking) return asking;
+  if (again) leavingHere = false;
+  // (what is asked already may have been answered before what this is asked for)
+  if (asking) { anewNext ||= anew; return asking; }
   asking = (async () => {
-    let may = LINUX_PROTO;
-    try { may = await askLinuxMay(anew); } finally { asking = null; asked = Date.now(); }
+    let may: boolean | null = null;
+    try {
+      do { anewNext = false; may = await askLinuxMay(anew); anew = true; } while (anewNext && !over && !ended);
+    } finally { asking = null; asked = Date.now(); }
     if (over || ended) return;
     const who = ownerNow();
     if (mine && !linuxGiven() && who && who !== mine) return linuxOff("other", "Another account is signed in here now. Reload the page.");
-    if (may === LINUX_PROTO) return drawn();
-    if (may) {
+    if (signingOut() || leavingHere) { later(); return drawn(); }
+    // (no answer: what is offered stays, if it is this account's; nothing taken back or held comes of it)
+    if (may === null && (!LINUX_PROTO || linuxHeld || linuxMayNow())) return drawn();
+    if (may ? LINUX_PROTO && !linuxHeld : !LINUX_PROTO) return drawn();
+    if (may && LINUX_PROTO) { hold(false); goOn(); }
+    else if (may) {
+      hold(false);
       for (const t of state.threads) if (session.isRunning(t) && !hostAgents?.remote(t) && !pageAgent?.has(t.id) && !session.marked(t) && !ranHere(t)) demoStill.add(t.id);
       setLinuxProto(true);
       onlyAsk();
       if (workspace) await offerLinuxClaude();
-      for (const t of state.threads) if (t.queue?.length && !demoStill.has(t.id) && ranHere(t)) {
-        session.agentChanged(t);
-        // (one from a page that is gone: a moment later, for another tab of this browser may have it, and send it now)
-        setTimeout(() => session.strays(t), 3000);
-      }
+      goOn();
     } else none();
     newChatWords();
     renderAll();
@@ -76,16 +116,22 @@ export function followLinuxMay(anew = false): Promise<void> {
   drawn();
   return asking;
 }
+/** A sign-out under way whose tab doesn't say how it ended: asked once it counts for none any more. */
+let timer: ReturnType<typeof setTimeout> | undefined;
+function later() { clearTimeout(timer); timer = setTimeout(() => void followLinuxMay(true), LEAVING_MS + 1000); }
 /** …asked again by itself, twice a minute at most. */
 function again() { if (!document.hidden && Date.now() - asked > 30_000 && goneHere(current())) void followLinuxMay(true); }
 if (typeof window !== "undefined" && uiNext()) {
   document.addEventListener("visibilitychange", again);
   window.addEventListener("online", again);
-  // (somebody signed out, or in, in another tab: a Linux that runs is the last one's, and ends at once. Who it is now, the
-  //  site says; "other" says only that it is somebody, maybe the same)
+  // (somebody signed out, or in, in this browser: a Linux that runs is the last one's, and ends at once. Who it is now, the
+  //  site says, once a sign-out is over; "other" says only that it is somebody, maybe the same)
   window.addEventListener(HOSTS_FORGOTTEN, (e) => {
     if (linuxGiven() || !LINUX_PROTO) return;
-    if (mine && (e as CustomEvent).detail !== "other") linuxOff("out", "Somebody signed out or in, in another tab, so Linux in this tab was closed.");
-    void followLinuxMay(true);
+    hold(true);
+    if ((e as CustomEvent).detail !== "other") linuxOff("out", "Somebody signed out or in here, so Linux in this tab was closed.");
+    if (signingOut()) later(); else void followLinuxMay(true);
   });
+  // (another tab's sign-out is over: it failed, or that tab has forgotten everything)
+  window.addEventListener("storage", (e) => { if (e.key === LEAVING_KEY && e.newValue === null && !linuxGiven() && (linuxHeld || goneHere(current()))) void followLinuxMay(true); });
 }

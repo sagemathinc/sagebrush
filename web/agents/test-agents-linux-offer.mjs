@@ -13,6 +13,9 @@
 //   - what was written to the demo stays the demo's when a yes comes later; an open chooser goes with a no;
 //   - a message that waited as the page was loaded again is said to be not sent, with Send and Remove, none goes ahead of it;
 //   - another account signed in, or nobody, as this page or its frame hears of it: nothing goes on, and nothing waiting goes;
+//   - from a click on Sign out on, in this tab or another, nothing begins and nothing is sent till the site has said who is
+//     here after it, however long it takes, also where it fails; nor by an error of the site's once a yes was taken back;
+//   - a word to a running turn is said to be delivered once its agent has it, and not sent where it hasn't, also after a reload;
 //   - the classic page neither asks nor offers.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=/usr/bin/chromium bun web/agents/test-agents-linux-offer.mjs
 import { spawn } from "node:child_process";
@@ -32,17 +35,25 @@ let server;
 const port = await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
 const PROD = "https://sagebrush.space", DEV = "https://dev.sagebrush.space";
 // (the site: who is signed in, what the token route answers (a function: a body, or a status), and what was asked)
-const site = { me: null, may: () => 404, asked: [], hold: null, frame: "<!doctype html><p>stand-in frame</p>" };
+// (out: how it signs out: after how long, or once `held` is over, and whether it does)
+const site = { me: null, may: () => 404, asked: [], hold: null, out: { ms: 0, ok: true, held: null }, frame: "<!doctype html><p>stand-in frame</p>" };
 // (a frame that answers, web/workspace/agent-frame-host.ts: each message with "frame: " and its words, but one that begins
-//  with "wait"; and "say off WHY" as the real one says that it can't be used)
+//  with "wait" ("wait 3000": it ends then); and "say off WHY" as the real one says that it can't be used. A turn that
+//  begins with "wait steer" takes words: each said to be given to the agent, but "no answer" and "say off WHY")
 const SPEAKS = `<!doctype html><script>
-addEventListener("message", (e) => { const p = e.ports[0]; if (!p) return; p.postMessage({ ready: { v: 1, claude: "2.1.354", codex: "0.177.4" } });
-  p.onmessage = ({ data: { turn: t } }) => { if (!t) return; fetch("/said?" + encodeURIComponent(t.prompt)).catch(() => {});
+addEventListener("message", (e) => { const p = e.ports[0]; if (!p) return; p.postMessage({ tells: { steers: true } }); p.postMessage({ ready: { v: 1, claude: "2.1.354", codex: "0.177.4" } });
+  p.onmessage = ({ data: { turn: t, steer: s } }) => {
+    // (what it was given is told to this test first: the page takes the frame away as it hears "off", its requests too)
+    const heard = (text) => fetch("/said?" + encodeURIComponent(text)).catch(() => {});
+    const offs = (text, told) => { const off = /say off (\\w+)/.exec(text); if (off) void told.then(() => p.postMessage({ off: { why: off[1], text: "Said by the frame: " + off[1] } })); return !!off; };
+    if (s) { const told = heard(s.text); if (!offs(s.text, told) && !s.text.startsWith("no answer")) setTimeout(() => p.postMessage({ steered: { turn: s.turn, n: s.n, ok: true } }), 300); return; }
+    if (!t) return; const told = heard(t.prompt);
     const say = (draft) => p.postMessage({ event: { turn: t.id, draft } });
     say({ type: "turn_started" });
-    const off = /^say off (\\w+)/.exec(t.prompt);
-    if (off) p.postMessage({ off: { why: off[1], text: "Said by the frame: " + off[1] } });
-    else if (!t.prompt.startsWith("wait")) { say({ type: "message_revised", message: "m", revision: 1 }); say({ type: "text_delta", message: "m", revision: 1, text: "frame: " + t.prompt }); say({ type: "turn_finished", outcome: "completed" }); }
+    if (t.prompt.startsWith("wait steer")) p.postMessage({ steerable: { turn: t.id, on: true } });
+    const ms = /^wait (\\d+)/.exec(t.prompt);
+    if (ms) setTimeout(() => say({ type: "turn_finished", outcome: "completed" }), +ms[1]);
+    if (!offs(t.prompt, told) && !t.prompt.startsWith("wait")) { say({ type: "message_revised", message: "m", revision: 1 }); say({ type: "text_delta", message: "m", revision: 1, text: "frame: " + t.prompt }); say({ type: "turn_finished", outcome: "completed" }); }
   }; });
 parent.postMessage({ hello: { v: 1 } }, "*");
 </` + `script>`;
@@ -55,12 +66,9 @@ try {
   const cdpPort = await devtoolsPort(profile, undefined, { child: chrome });
   let targets;
   for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
-  const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
-  await new Promise((r) => (cdp.onopen = r));
   let n = 0;
-  const waiting = new Map(), exceptions = [];
-  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
-  async function answer({ requestId, request }) {
+  const exceptions = [];
+  async function answer({ requestId, request }, send) {
     const u = new URL(request.url);
     const give = (status, type, body, headers = {}) => send("Fetch.fulfillRequest", { requestId, responseCode: status, responseHeaders: Object.entries({ "content-type": type, ...headers }).map(([name, value]) => ({ name, value })), body: Buffer.from(body).toString("base64") });
     const json = (status, v) => give(status, "application/json", JSON.stringify(v), { "cache-control": "no-store" });
@@ -76,26 +84,44 @@ try {
       const a = site.may();
       return typeof a === "number" ? json(a, null) : json(200, a);
     }
+    if (u.pathname === "/auth/logout" || u.pathname === "/auth/logout-everywhere") {
+      site.asked.push(`${request.method} ${u.pathname}`);
+      const { ms, ok: done, held } = site.out;
+      await sleep(ms);
+      if (held) await held;
+      if (done) signIn(null);
+      site.asked.push(`answered ${u.pathname}`);
+      return json(done ? 200 : 503, {});
+    }
     if (u.pathname.startsWith("/api/") || u.pathname.startsWith("/auth/")) return json(404, null);
     const r = await fetch(`http://127.0.0.1:${port}${u.pathname}${u.search}`), type = r.headers.get("content-type") ?? "application/octet-stream";
     // (the page's own policy, as the site sends it with it; its inline scripts' hashes are in the page's other tests)
     const policy = u.pathname === "/agents/" ? { "content-security-policy": agentsPagePolicy().replace("script-src ", "script-src 'unsafe-inline' ") } : {};
     return give(r.status, type, new Uint8Array(await r.arrayBuffer()), { "cross-origin-opener-policy": "same-origin", "cross-origin-embedder-policy": "require-corp", ...policy });
   }
-  cdp.onmessage = (e) => {
-    const m = JSON.parse(e.data);
-    if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); return; }
-    if (m.method === "Fetch.requestPaused") void answer(m.params).catch((err) => console.log("  (request failed:", m.params.request.url, String(err), ")"));
-    // (a turn at work in this tab: the page asks before it is left)
-    else if (m.method === "Page.javascriptDialogOpening") void send("Page.handleJavaScriptDialog", { accept: true });
-    else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
-  };
-  const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r?.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r?.result?.value; };
-  const until = async (expr, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } return false; };
-  await send("Page.enable");
-  await send("Runtime.enable");
-  await send("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
-  await send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false });
+  /** A tab of this browser: its page's DevTools, the site answered from here. */
+  async function tab(target) {
+    const cdp = new WebSocket(target.webSocketDebuggerUrl), waiting = new Map();
+    await new Promise((r) => (cdp.onopen = r));
+    let n = 0;
+    const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+    cdp.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); return; }
+      if (m.method === "Fetch.requestPaused") void answer(m.params, send).catch((err) => console.log("  (request failed:", m.params.request.url, String(err), ")"));
+      // (a turn at work in this tab: the page asks before it is left)
+      else if (m.method === "Page.javascriptDialogOpening") void send("Page.handleJavaScriptDialog", { accept: true });
+      else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+    };
+    const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r?.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r?.result?.value; };
+    const until = async (expr, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } return false; };
+    await send("Page.enable");
+    await send("Runtime.enable");
+    await send("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
+    await send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false });
+    return { send, ev, until };
+  }
+  const { send, ev, until } = await tab(targets.find((t) => t.type === "page"));
 
   const READY = `document.readyState === 'complete' && !!document.querySelector('#editor .mb') && !!document.querySelector('#acctslot')`;
   /** The page loaded anew at `origin`, once it is drawn (and, unless `held`, once the site has answered everything). */
@@ -302,6 +328,18 @@ try {
   await reopen(mineId);
   const o4 = await chat();
   ok("LO-account-reload", await until(BUTTON, 5000) && /Not sent/.test(await mine("waits behind it")) && !said().includes("waits behind it"), "...loaded again, that account has it, and what waited isn't sent to its Claude", { o4, said: said() });
+  // (another tab's word that doesn't say who it is: the turn goes on, and nothing more goes before the site has said who)
+  signIn("a");
+  await fresh();
+  await say("wait 2500 or so"); await say("behind that one");
+  site.hold = new Promise((r) => (release = r));
+  await ev(`(new BroadcastChannel("sagebrush-hosts-forget").postMessage("other " + Date.now().toString(36) + " "), true)`);
+  await sleep(300);
+  const o5 = await chat();
+  await until(`document.getElementById("stop").hidden`, 6000); await sleep(1200);
+  const o6 = await chat(), s6 = said().includes("behind that one");
+  release(); site.hold = null;
+  ok("LO-account-asked", o5.busy && !s6 && /behind that one\s+Queued/.test(o6.log) && await until(`document.getElementById("log").innerText.includes("frame: behind that one")`, 6000), "another tab's word that somebody signed in, not who: what waits doesn't go as the turn before it ends, and goes once the site has said that it's the same person, who may", { o5, o6, said: said() });
   signIn("a");
   for (const why of ["other", "off", "out"]) {
     await fresh();
@@ -324,6 +362,148 @@ try {
     else ok("LO-frame-back-other", !said().includes("later words") && g.hint === RELOAD && !(await ev(BUTTON)), "...Try again with another account signed in, who may too: what the first one wrote isn't sent to that one's Claude, and the page is to be loaded again", { g, said: said() });
   }
   signIn("a");
+  // ---- a word to the running turn: the frame asks the site before its agent is given it
+  const tag = (words) => ev(`[...document.querySelectorAll("#log .user")].find((u) => u.innerText.includes(${JSON.stringify(words)}))?.querySelector(".tag")?.innerText ?? ""`);
+  const NOT_HAD = "Not sent: the turn ended before the agent had it";
+  await fresh();
+  await say("wait steer"); await sleep(300);
+  await say("use metric units"); const way = [await tag("use metric units")];
+  await sleep(800); way.push(await tag("use metric units"));
+  await say("no answer to this"); await sleep(800); way.push(await tag("no answer to this"));
+  const wid = await shown();
+  await ev(`__sbChatStore.flush()`); await reopen(wid);
+  way.push(await tag("use metric units"), await tag("no answer to this"));
+  ok("LO-steer", said().includes("use metric units") && way[1] === "Delivered to the running turn" && /^Steering/.test(way[2]) && way[3] === way[1] && /^Not sent: the agent can't say whether/.test(way[4]), "a word to the running turn: delivered once the frame says that its agent has it, not before; and one it hadn't said anything of as the page was loaded again isn't said to be delivered", way);
+  for (const [why, what] of [["out", "401"], ["off", "403"]]) {
+    await fresh();
+    await say("wait steer"); await sleep(300);
+    const w = `use metric units, say off ${why}`, id = await shown();
+    await say(w); await sleep(600);
+    const now = await tag(w), c = await chat();
+    await ev(`__sbChatStore.flush()`); await reopen(id);
+    const after = await tag(w);
+    ok("LO-steer-not", now === NOT_HAD && c.log.includes(`Said by the frame: ${why}`) && !/Delivered/.test(c.log) && after === NOT_HAD, `...the site answers the frame's question ${what}: the turn ends, and the word is said not to be sent, also after a reload`, { now, after, log: c.log });
+    if (why === "out") continue;
+    site.asked.length = 0;
+    await until(`${BUTTON} && !!([...${act(w, "Send")})`);
+    await ev(`(([...${act(w, "Send")})?.click(), true)`);
+    ok("LO-steer-send", await until(`document.getElementById("log").innerText.split("Said by the frame: off").length === 3 && !document.getElementById("log").innerText.includes(${JSON.stringify(NOT_HAD)})`) && said().join() === w, "...Send: it goes", { said: said(), tag: await tag(w), now: await chat(), asked: site.asked });
+  }
+  // ---- a yes taken back stays so: no error of the site's brings it again, in whatever way it is asked
+  await fresh();
+  await say("wait for it"); await say("behind it");
+  const tid = await shown();
+  await newChat(); await say("say off off"); await sleep(600);
+  await ev(`(document.querySelector('#threads .thread[data-thread="${tid}"]').click(), true)`); await sleep(300);
+  site.may = () => 503;
+  await ev(`(() => { const now = Date.now; Date.now = () => now() + 31000; dispatchEvent(new Event("online")); return true; })()`); await sleep(2500);
+  const e1 = await chat(), asks1 = tokenAsks().filter((x) => x.startsWith("GET")).length;
+  await ev(`(document.getElementById('send-hint-act').click(), true)`); await sleep(2500);
+  const e2 = await chat(), asks2 = tokenAsks().filter((x) => x.startsWith("GET")).length;
+  ok("LO-taken", asks2 > asks1 && [e1, e2].every((c) => c.hint === NOW && /behind it\s+Queued: Claude can't be used here now/.test(c.log)) && !(await ev(BUTTON)) && !said().includes("behind it"), "the frame was told no, then the site answers 503, as the network is back and at Try again: Claude stays gone, and what waits stays", { e1, e2, asks1, asks2, said: said() });
+  await ev(`__sbChatStore.flush()`); await reopen(tid);
+  const e3 = await chat();
+  ok("LO-taken-load", e3.hint === NOW && !(await ev(BUTTON)) && /behind it\s+Queued: Claude can't be used here now/.test(e3.log) && (await ev(`!([...${act("behind it", "Send")}) && !!([...${act("behind it", "Remove")})`)) && !said().includes("behind it"), "...nor at the next load, where what waited is said to wait for Claude", e3);
+  site.may = () => ({ may: true });
+  await ev(`(document.getElementById('send-hint-act').click(), true)`); await until(BUTTON, 5000); await sleep(3500);
+  ok("LO-taken-yes", /^Not sent: the page was closed/.test(await tag("behind it")) && !said().includes("behind it"), "...and with a yes it is the person's to send", { tag: await tag("behind it"), said: said() });
+  // ---- Sign out, with a message waiting: from the click on nothing goes, whatever the site still says
+  const signOut = (t = { ev }, label = "Sign out") => t.ev(`(document.querySelector('#acctslot .sbacct-btn').click(), [...document.querySelectorAll('#acctslot [role=menuitem]')].find((b) => b.textContent === ${JSON.stringify(label)}).click(), true)`);
+  const frames = () => site.asked.filter((x) => x.endsWith("/linux/frame")).length;
+  const SUMMARY = "send me a summary";
+  const pageGone = async () => { await until(`!window.__here`, 9000); await until(READY, 30000); await sleep(1500); };
+  for (const ms of [500, 2500]) {
+    signIn("a"); site.out = { ms, ok: true, held: null };
+    await fresh();
+    await say("wait a while"); await say(SUMMARY);
+    const id = await shown();
+    await ev(`(window.__here = true)`);
+    const was = frames();
+    await signOut();
+    await sleep(Math.min(ms, 1500) - 200);
+    const during = await chat().catch(() => null);
+    await pageGone();
+    ok("LO-sign-out", site.asked.includes("answered /auth/logout") && !said().includes(SUMMARY) && frames() === was && (ms < 1000 || (during && !during.busy && during.log.includes("Queued: Claude can't be used here now"))) && !(await ev(BUTTON)), `Sign out, answered after ${ms} ms, a message waiting: the turn ends, no frame is made again and the message isn't sent`, { during, said: said(), frames: frames() - was });
+    signIn("a"); await reopen(id);
+    ok("LO-sign-out-in", await until(BUTTON, 5000) && /^Not sent/.test(await tag(SUMMARY)) && !said().includes(SUMMARY), "...signed in again: it is there, not sent, for the person to send", { tag: await tag(SUMMARY), said: said() });
+  }
+  // (one that fails: the site still has them, and says so after it; what it said before counts for nothing)
+  for (const may of [503, 200]) {
+    signIn("a"); site.may = () => ({ may: true }); site.out = { ms: 800, ok: false, held: null };
+    await fresh();
+    await say("wait a while"); await say(SUMMARY);
+    const id = await shown();
+    await ev(`(window.__here = true)`);
+    await signOut();
+    await sleep(500);
+    if (may !== 200) site.may = () => may;
+    await pageGone(); await reopen(id);
+    const c = await chat(), there = await ev(BUTTON), t = await tag(SUMMARY);
+    ok("LO-sign-out-failed", site.me !== null && !said().includes(SUMMARY) && (may === 200 ? there && /^Not sent/.test(t) : !there && c.hint === NOW && /can't be used here now/.test(t)), may === 200 ? "a sign-out that fails: nothing went meanwhile, and once the site says yes again it's there, the message not sent" : "...while the site can't say whether they may: not offered, though it was before", { c, there, t, said: said() });
+  }
+  // (Sign out everywhere…, refused: the page stays. The turn ends meanwhile, and what waits isn't sent before the site's yes)
+  for (const may of [200, 503]) {
+    signIn("a"); site.me.sign_out_everywhere = true; site.may = () => ({ may: true });
+    let refuse; site.out = { ms: 0, ok: false, held: new Promise((r) => (refuse = r)) };
+    await fresh();
+    await say("wait 5000 or so"); await say(SUMMARY);
+    await signOut(undefined, "Sign out everywhere…");
+    const MAIN = `[...document.querySelectorAll('dialog.sbacct-dlg[open] button')].find((b) => b.textContent === 'Sign out everywhere' && !b.disabled)`;
+    await until(`!!${MAIN}`, 8000);
+    await ev(`(${MAIN}.click(), true)`);
+    await until(`document.getElementById("stop").hidden`, 9000);
+    // (the network back meanwhile: asked, the site still says yes)
+    await ev(`(() => { const now = Date.now; Date.now = () => now() + 31000; dispatchEvent(new Event("online")); return true; })()`); await sleep(1200);
+    const w0 = await chat(), s0 = said().includes(SUMMARY);
+    if (may !== 200) site.may = () => may;
+    refuse();
+    const went = () => until(`document.getElementById("log").innerText.includes("frame: ${SUMMARY}")`, 8000);
+    if (may !== 200) {
+      await sleep(3000);
+      const w1 = await chat(), s1 = said().includes(SUMMARY);
+      await ev(`([...document.querySelectorAll('dialog.sbacct-dlg[open] button')].find((b) => b.textContent === 'Cancel').click(), true)`);
+      site.may = () => ({ may: true });
+      await ev(`(document.getElementById('send-hint-act').click(), true)`);
+      ok("LO-everywhere-error", !s1 && w1.hint === NOW && /Queued: Claude can't be used here now/.test(w1.log) && await went(), "...refused, and the site can't say whether they may: what waits stays, till Try again gets a yes", { w1, s1, said: said() });
+    } else ok("LO-everywhere", site.asked.includes("POST /auth/logout-everywhere") && !s0 && !w0.busy && /Queued/.test(w0.log) && await went(), "Sign out everywhere, under way and then refused: what waits doesn't go as the turn ends, and goes once the site has said yes after it", { w0, s0, said: said(), asked: site.asked.slice(-8) });
+    delete site.me.sign_out_everywhere;
+  }
+  // (in another tab, with this one at work: told by it, and asked for itself once that is over)
+  const { targetId } = await send("Target.createTarget", { url: "about:blank" });
+  const other = await tab((await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json())).find((t) => t.id === targetId));
+  for (const done of [true, false]) {
+    signIn("a"); site.out = { ms: 2500, ok: done, held: null };
+    await fresh();
+    await say("wait a while"); await say(SUMMARY);
+    const asked = site.asked.length;
+    await other.send("Page.navigate", { url: `${PROD}/agents/?speed=20&ui=next&chat&t=other${done}` });
+    await other.until(`location.search.endsWith("t=other${done}") && ${READY} && !!document.querySelector('#acctslot .sbacct-btn')`, 30000); await sleep(1000);
+    await signOut(other);
+    await sleep(1800);
+    const c = await chat(), was = said().includes(SUMMARY);
+    for (let i = 0; i < 200 && !site.asked.slice(asked).includes("answered /auth/logout"); i++) await sleep(50);
+    const went = done ? (await sleep(4500), said().includes(SUMMARY)) : await until(`document.getElementById("log").innerText.includes("frame: ${SUMMARY}")`, 9000), after = await chat();
+    ok("LO-sign-out-tab", !was && !c.busy && /Queued/.test(c.log) && went === !done && (done ? after.hint === NOW : true), done ? "Sign out in another tab: this one's turn ends at once, and what waits isn't sent, before the answer or after" : "...one that fails there: nothing goes till it is over, then it goes on here with the site's yes", { was, c, went, after, asked: site.asked.slice(asked) });
+  }
+  await send("Target.closeTarget", { targetId });
+  // (another tab's, begun this moment: its word isn't here yet, but the browser has it)
+  signIn("a"); site.out = { ms: 0, ok: true, held: null };
+  await fresh();
+  await say("hello there"); await until(`document.getElementById("log").innerText.includes("frame: hello there")`, 5000);
+  await ev(`(localStorage.setItem("sb-hosts-leaving", JSON.stringify({ at: Date.now(), of: "a" })), true)`);
+  await say("typed as it began"); await sleep(500);
+  const g0 = await chat();
+  ok("LO-sign-out-begun", !said().includes("typed as it began") && g0.box === "typed as it began", "a sign-out that has just begun in another tab, before its word is here: nothing is sent", { g0, said: said() });
+  await ev(`(localStorage.removeItem("sb-hosts-leaving"), true)`);
+  // (the site's yes to what was asked before the click)
+  await ev(`(localStorage.removeItem("sb-linux-may"), true)`);
+  site.hold = new Promise((r) => (release = r));
+  await open(PROD, { held: true });
+  await ev(`(localStorage.setItem("sb-hosts-leaving", JSON.stringify({ at: Date.now(), of: "a" })), true)`);
+  release(); site.hold = null; await sleep(800);
+  ok("LO-sign-out-asked", !(await ev(BUTTON)) && await ev(`localStorage.getItem("sb-linux-may") === null`), "a yes to what was asked before a sign-out began: it counts for nothing, and isn't kept", await ev(`localStorage.getItem("sb-linux-may")`));
+  await ev(`(localStorage.removeItem("sb-hosts-leaving"), true)`);
+  signIn("a"); site.out = { ms: 0, ok: true, held: null };
   // ---- a yes that comes late: what was written to the demo is answered by it, also what waits there
   await ev(`(localStorage.setItem("lp-agent", "claude"), true)`);
   for (const how of ["as it ends", "stopped"]) {

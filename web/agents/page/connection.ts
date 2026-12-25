@@ -21,7 +21,7 @@ import { hooks } from "./hooks";
 import { agentChosen } from "./linux-frame";
 import { followLinuxMay, linuxAsked, linuxOver } from "./linux-may";
 import { uiNext } from "./ui-flag";
-import { LINUX_PROTO, chatHereSection, linuxFor, linuxOf, connectedHere, delegateTasks, editor, hostAgents, pageAgent, pairing, setConnectedHere, setConnectingTo, setPairing } from "./state";
+import { LINUX_PROTO, chatHereSection, linuxFor, linuxOf, linuxOpen, connectedHere, delegateTasks, editor, hostAgents, pageAgent, pairing, setConnectedHere, setConnectingTo, setPairing } from "./state";
 
 // ---------------------------------------------------------------------------
 // The connection (A14): a reload reconnects; a lost connection is never silent; a chat Claude was in never falls back
@@ -46,9 +46,9 @@ export function ranHere(t: Thread): string | null {
   return null;
 }
 /** The agent in this browser that chat `t` waits for, by its short name: it can't be used here now (page/linux-may.ts), and
- *  nothing is sent. (A new chat too, where another account has signed in: nothing begins till the page is loaded again.)
- *  Null for any other chat. (The next UI) */
-export const goneHere = (t: Thread): string | null => (!uiNext() || LINUX_PROTO || live() || marked(t) || hostAgents?.remote(t) || pageAgent?.has(t.id) ? null : ranHere(t) ?? (linuxOver() && !t.entries.length ? "Claude" : null));
+ *  nothing is sent. (Also from a click on Sign out on, before they go. A new chat too, where another account has signed in:
+ *  nothing begins till the page is loaded again.) Null for any other chat. (The next UI) */
+export const goneHere = (t: Thread): string | null => (!uiNext() || live() || marked(t) || hostAgents?.remote(t) || pageAgent?.has(t.id) ? null : LINUX_PROTO ? (linuxOpen() ? null : linuxOf(t.id)?.short ?? null) : ranHere(t) ?? (linuxOver() && !t.entries.length ? "Claude" : null));
 export const inert = (t: Thread) => !hostAgents?.remote(t) && !live() && !mayDemo(t);
 
 type ConnBar = { kind: keyof typeof CONN | "runner"; text?: string; alert: boolean; action: "reconnect" | "connect" | "here" | null };
@@ -221,7 +221,7 @@ $("#send-hint-act").onclick = () => {
   if (!goneHere(current())) return void doAct($("#send-hint-act"));
   if (linuxOver()) return location.reload();
   editor.focus();
-  void followLinuxMay(true);
+  void followLinuxMay(true, true);
 };
 $("#conn-remembered").onclick = async () => {
   if (reconnecting || rememberBusy || !agentUi) return;
