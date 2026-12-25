@@ -11,6 +11,7 @@ import { leftWords, tabsOfClone } from "../om/folder";
 import type { OMThread } from "../om/label";
 import { toast } from "./dom";
 import { mountFoldCode } from "./fold-code";
+import { offerLinuxClaude } from "./linux";
 import { chooseOpenModel, hasOpenModel } from "./open-models";
 import { lastOpen, mayLeaveThread } from "./pane";
 import { renderAll } from "./render";
@@ -79,6 +80,8 @@ function clearableAgent(t: Thread): string | null {
 export const clearable = (t: Thread) => uiNext() && !!clearableAgent(t) && t.entries.some((e) => e.kind === "turn");
 
 export async function clearContext(t: Thread) {
+  // (typed as the page starts: the agents of this browser are made once its files are open, or here, so the chat's is known)
+  if (LINUX_PROTO && !clearableAgent(t)) await offerLinuxClaude();
   const who = clearableAgent(t);
   if (!who) {
     toast(session.marked(t) ? `${agentName()} on your computer keeps its own session: start a new chat for a fresh one.` : "This chat has no agent of its own yet: nothing to clear.", 5000);
