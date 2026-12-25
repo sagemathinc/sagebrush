@@ -15,7 +15,7 @@ export function openCarry(copy: Copy, laterMs = LATER_MS) {
   async function exchange(w: With): Promise<void> {
     const ask = async (method: string, params: unknown) => { const a = await w.peer.call(method, params); if (a.error?.code === -32601) w.old = true; if (!a.result) throw new Error(a.error?.message ?? "no answer"); return a.result; };
     // (what a host has: not lost with this browser's copy)
-    const has = async (which: (id: string) => boolean) => { const l = [...copy.rows()].filter((r) => !r.there && which(r.id)).map((r) => ({ ...r, there: true as const })); if (l.length) await copy.mark(l); };
+    const has = async (which: (id: string) => boolean) => { const l = [...copy.rows()].filter((r) => !r.there && which(r.id)).map((r) => ({ ...r, there: true as const })); if (l.length) try { await copy.mark(l); } catch (e) { later(w); throw e; } };
     const hello = await ask("global.hello", { key: copy.key });
     if (hello.digest === copy.digest()) return has(() => true);
     const theirs = new Set<string>();

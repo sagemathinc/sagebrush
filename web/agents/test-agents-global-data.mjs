@@ -79,6 +79,20 @@ const nid = (i) => `${Date.now().toString(36)}-${i.toString(16).padStart(8, "0")
   carry.stop(); P.carry.stop();
 }
 
+{
+  // (…nor room to note that a host took what was written here: noted later, by itself)
+  const P = await browser(), k = await P.copy.make("note", nid(3), note({ description: "Written with no room left" }), "person"), put = P.db.put, carry = openCarry(P.copy, 700), theirs = new Set(), n = { hello: 0 };
+  const peer = { id: "hostA", call: async (m, p) => { if (m === "global.hello") n.hello++; if (m === "global.give") for (const r of p.records) theirs.add(idOf(r)); return { result: m === "global.hello" ? { digest: "x" } : m === "global.have" ? { ids: [...theirs], more: false } : { took: [], had: 0, refused: [] } }; } };
+  const there = () => [...P.copy.rows()].find((r) => r.id === k.id)?.there === true;
+  P.db.put = async () => { throw new Error("no room"); };
+  await carry.met(peer); await new Promise((r) => setTimeout(r, 400));
+  const first = [n.hello, theirs.has(k.id), there()];
+  P.db.put = put;
+  for (let i = 0; i < 60 && !there(); i++) await new Promise((r) => setTimeout(r, 100));
+  ok(first.join() === "1,true,false" && there(), "no room here to note that a host has what was written here: it's noted later", [first, n]);
+  carry.stop(); P.carry.stop();
+}
+
 // ================= the Memory window's lists, of a host and of the page itself (memory/data.ts)
 {
   const later = (ms = 60) => new Promise((r) => setTimeout(r, ms)), n = (id, x = {}) => ({ id, kind: "fact", scope: "host", description: id, body: "", created: 1, updated: 1_000_000, version: 1, author: { by: "agent", host: "h" }, provenance: "agent", ...x });
