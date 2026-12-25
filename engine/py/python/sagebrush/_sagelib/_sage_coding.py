@@ -2829,7 +2829,7 @@ def lfsr_autocorrelation(L, p, k):
     """
     if p is None or k is None:
         raise TypeError("the period and the shift must be integers, not None")
-    p, k = int(_sa()._int_value(p)), int(_sa()._int_value(k))
+    p, k = int(_sa()._index_value(p)), int(_sa()._index_value(k))
     if p <= 0:
         return _sa().Integer(0)
     from fractions import Fraction

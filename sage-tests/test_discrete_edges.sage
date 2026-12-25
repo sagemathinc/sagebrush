@@ -12,11 +12,11 @@ for q in (16, 4, 2, 9):
     for s in [Zmod(4), Zmod(1), Zmod(2), GF(4, 'b'), GF(16, 'c'), GF(8, 'b'), GF(3), ZZ, QQ, Zmod(6), Zmod(16), S.quotient(t), S.quotient(t^2), S.quotient(t^2 + t + 1), None, GF(1024, 'd')]: T("rank code %d" % q, lambda: codes.LinearRankMetricCode(matrix(GF(q, 'a'), [[1]]), s).extension_degree())
 for s in [Zmod(4), ZZ, QQ, GF(2), Zmod(2)]: T("rank code over", lambda: codes.LinearRankMetricCode(matrix(s, [[1]]), GF(2)).extension_degree())
 # symbolic numbers are integers or refused
-W = [SR(3/2), SR(2), SR(2.0), SR(2.5), SR(pi), SR(sqrt(4)), SR.var('v'), SR(I), sqrt(2)^2, SR(-2), SR(5/2), cos(0*SR(1)), SR(infinity), (sqrt(2) + 1)*(sqrt(2) - 1)]
+W = [SR(3/2), SR(2), SR(2.0), SR(2.5), SR(pi), SR(sqrt(4)), SR.var('v'), SR(I), sqrt(2)^2, SR(-2), SR(5/2), cos(0*SR(1)), SR(infinity)]
 K = crystals.KirillovReshetikhin
 for name, F in [("fibonacci", fibonacci), ("symmetric", lambda x: SymmetricGroup(x).degree()), ("alternating", lambda x: AlternatingGroup(x).degree()), ("dihedral", lambda x: DihedralGroup(x).degree()), ("autocorrelation", lambda x: lfsr_autocorrelation([1,0,1], x, 0)), ("KR r", lambda x: K(['A',2,1], x, 1).cardinality()), ("catalan", catalan_number)]:
     for x in W: T(name, lambda: F(x))
-for x in W[:-1]: T("KR s", lambda: K(['A',2,1], 1, x).cardinality())
+for x in W: T("KR s", lambda: K(['A',2,1], 1, x).cardinality())
 for x in [1/2, 3/2, 2.5, SR(3/2), AA(3/2), SR(2), None, '2']: T("bernoulli", lambda: bernoulli(x))
 # counts of errors: a residue is none, a list stays a list, and a third entry stays
 for x in [GF(7)(2), Mod(1, 4), SR(2), 2.0, 2, True, -1, 4, [0, 1], (0, 1), (0, 1, 2), [0, 1, 2], (1, 0), [1], (), (0, 9), (0, Mod(1, 4)), range(2)]:

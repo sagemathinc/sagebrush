@@ -2386,7 +2386,7 @@ def KirillovReshetikhin(ct, r, s, model=None):
             if v is None or isinstance(v, str):
                 raise TypeError
             # (3.0 is 3 here, as in Sage; 1/2 is refused, not cut to 0)
-            values.append(int(_sa()._int_value(v)))
+            values.append(int(_sa()._index_value(v)))
         except (TypeError, ValueError):
             # (the exception Sage has: a ValueError for the width of a rectangle of type A)
             raise (ValueError if a and name == "s" else TypeError)("%s must be an integer, not %r" % (name, v)) from None

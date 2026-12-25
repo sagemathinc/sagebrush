@@ -2284,13 +2284,7 @@ class Expression:
         if isinstance(v, int):
             from sage_all import Integer
             return Integer(v)  # (ZZ(x) is this: under CPython an int has no parent())
-        if v is not None and _inexact(v):
-            # (SR(2.0) is 2, as in Sage; a float too: floor(imag_part(z)) is the floor of a rounded part)
-            from sage_all import Integer, _int_value
-            try:
-                return Integer(_int_value(v))
-            except (TypeError, ValueError, OverflowError):
-                pass
+        # (a float too: floor(imag_part(z)) is the floor of a rounded part)
         raise TypeError("unable to convert %s to an integer" % self)
 
     def _rational_(self):

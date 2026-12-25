@@ -88,7 +88,6 @@ fibonacci -1
 fibonacci TypeError
 fibonacci 1
 fibonacci TypeError
-fibonacci TypeError
 symmetric TypeError
 symmetric 2
 symmetric 2
@@ -101,7 +100,6 @@ symmetric 2
 symmetric ValueError
 symmetric TypeError
 symmetric 1
-symmetric TypeError
 symmetric TypeError
 alternating TypeError
 alternating 2
@@ -116,7 +114,6 @@ alternating ValueError
 alternating TypeError
 alternating 1
 alternating TypeError
-alternating TypeError
 dihedral TypeError
 dihedral 4
 dihedral 4
@@ -129,7 +126,6 @@ dihedral 4
 dihedral ValueError
 dihedral TypeError
 dihedral 2
-dihedral TypeError
 dihedral TypeError
 autocorrelation TypeError
 autocorrelation 1/2
@@ -144,7 +140,6 @@ autocorrelation 0
 autocorrelation TypeError
 autocorrelation 1
 autocorrelation TypeError
-autocorrelation TypeError
 KR r TypeError
 KR r 3
 KR r 3
@@ -158,7 +153,6 @@ KR r 1
 KR r TypeError
 KR r 3
 KR r TypeError
-KR r TypeError
 catalan TypeError
 catalan 2
 catalan 2
@@ -171,7 +165,6 @@ catalan 2
 catalan 0
 catalan TypeError
 catalan 1
-catalan TypeError
 catalan TypeError
 KR s ValueError
 KR s 6

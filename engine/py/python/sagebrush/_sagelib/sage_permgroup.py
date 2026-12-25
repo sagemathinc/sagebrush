@@ -103,8 +103,8 @@ def _named_degree(n, double=False):
                 raise TypeError("%s is not an integer" % (n,)) from None
             if not abs(float(n) - k) <= 2.0**-40:
                 raise TypeError("%s is not an integer" % (n,))
-        return sage_all._int_value(n) if k is None else k
-    value = sage_all._int_value(n)
+        return sage_all._index_value(n) if k is None else k
+    value = sage_all._index_value(n)
     if n is not None and not isinstance(n, (str, bytes)) and not bool(n == value):
         # (the symbolic 1/2 is 0 to int())
         raise TypeError("%s is not an integer" % (n,))
