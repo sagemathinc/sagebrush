@@ -4922,11 +4922,12 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   }
   /** A document an end-to-end account synced in the clear, before its key chain: still stored, never served or written
    * again. The same notebook syncs on as a new document (`plain_doc`), unless the person had deleted it for good: then it
-   * is a deleted one, as any. Asked on every path that names a document. */
+   * is a deleted one, as any. Asked on every path that names a document. `head`: the seq of its last stored change, 0 for
+   * none, so a device that hasn't seen that far knows that another one has newer text. */
   private notPlain(doc: unknown) {
-    const p = this.get("plain_seq") === undefined ? undefined : this.one("SELECT gone FROM plain_docs WHERE doc = ?", String(doc));
+    const p = this.get("plain_seq") === undefined ? undefined : this.one("SELECT p.gone, COALESCE(d.head_seq, 0) AS head FROM plain_docs p LEFT JOIN docs d ON d.doc = p.doc WHERE p.doc = ?", String(doc));
     if (p && Number(p.gone)) throw new SyncError("unknown_doc", "this document was deleted");
-    if (p) throw new SyncError("unknown_doc", "this document was synced before the account was end-to-end encrypted: sync it as a new one", { reason: "plain_doc" });
+    if (p) throw new SyncError("unknown_doc", "this document was synced before the account was end-to-end encrypted: sync it as a new one", { reason: "plain_doc", head: Number(p.head) });
   }
   /** The same of a file: one at its bare SHA-256. `write`: one that isn't whole here yet (sealedHere). */
   private plainFile(address: unknown, write = false) {
