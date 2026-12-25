@@ -13,6 +13,7 @@ export class StoreError extends Error {
   constructor(readonly status: number, readonly code: string, message?: string) { super(message ?? `the store answered ${status} ${code}`); }
 }
 
+const md5 = (b: Uint8Array) => createHash("md5").update(b).digest("hex"), bare = (etag: string) => etag.replace(/^W\/|"/g, "");
 const sha = (b: string | Uint8Array) => createHash("sha256").update(b).digest("hex");
 const mac = (k: string | Buffer, s: string) => createHmac("sha256", k).update(s).digest();
 const enc = (s: string) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase());
@@ -103,17 +104,23 @@ export class VolumeStore {
         continue;
       }
       this.o.sent?.(body?.length ?? 0); this.o.got?.(r.body.length);
-      // (what was read or stored comes with its version, and a list is one: a "200 OK" without that, a sign-in
-      //  page's, stored nothing)
+      // (what was read or stored comes with its version, and a list is one: a "200 OK" without that, a sign-in page's,
+      //  stored nothing. A page may have a version of its own: one that isn't the hash of what was sent is believed
+      //  only when what was sent is read back)
       const text = new TextDecoder().decode(r.body.subarray(0, 2000));
-      if (r.status < 300 && (query ? /<ListBucketResult[\s>]/.test(text) : ETAG.test(r.etag))) return r;
+      if (r.status < 300 && (query ? /<ListBucketResult[\s>]/.test(text) : ETAG.test(r.etag)) && (method !== "PUT" || bare(r.etag) === payload || bare(r.etag) === md5(body!) || (await this.has(path, body!)))) return r;
       const code = /<Code>([A-Za-z0-9]{1,60})<\/Code>/.exec(text)?.[1] ?? "Error";
-      // (only the store's own word that there's none: another program's 404 at its address says nothing of what's there)
-      if ((r.status === 404 && code === "NoSuchKey") || (r.status === 412 && code === "PreconditionFailed")) return r;
+      // (only the store's own word that there's none: another program's 404 at its address says nothing of what's there.
+      //  And only of what was read: a write that's answered so stored nothing, and a list has no such answer)
+      if ((r.status === 404 && code === "NoSuchKey" && method === "GET" && !query) || (r.status === 412 && code === "PreconditionFailed" && method === "PUT")) return r;
       if (tries < 3 && (r.status >= 500 || r.status < 300)) { await this.nap(1000 * 2 ** tries); continue; }
       if (tries < 1 && r.status === 403 && code !== "QuotaExceeded") { fresh = true; continue; }
       throw new StoreError(r.status, code, r.status < 300 ? "something else answers in the store's place" : undefined);
     }
+  }
+  private async has(path: string, body: Uint8Array): Promise<boolean> {
+    const r = await this.call("GET", path, null);
+    return r.status === 200 && Buffer.compare(r.body, body) === 0;
   }
   private nap(ms: number) { return new Promise<void>((r) => { const t = setTimeout(r, ms); this.o.signal?.addEventListener("abort", () => { clearTimeout(t); r(); }, { once: true }); }); }
   private at(path: string) { return `/vols/${this.o.volume}/${path}`; }

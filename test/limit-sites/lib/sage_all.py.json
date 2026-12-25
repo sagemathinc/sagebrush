@@ -553,5 +553,10 @@
   "class": "none",
   "owner": "sage layer (prime_pi engine route)",
   "reason": "the engine route's range and its tables' fit in the prime sieve's heap share: otherwise the sieve answers, with its own admission (_admit_prime_sieve); refuses nothing"
+ },
+ "lib/sage_all.py :: view :: raise NotImplementedError(\"view requires an external LaTeX installation and viewer\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Offline Sage mode has no network service or external viewer."
  }
 }

@@ -79,6 +79,8 @@ if (!checkOnly) {
     "sagebrush-latex-hl.js",
     "sagebrush-latex-interact.js",
     "sagebrush-latex-journals.js",
+    "sagebrush-latex-lists.js",
+    "sagebrush-latex-internals.js",
     "sagebrush-latex-math.js",
     "sagebrush-latex-names.js",
     "sagebrush-latex-natbib.js",
