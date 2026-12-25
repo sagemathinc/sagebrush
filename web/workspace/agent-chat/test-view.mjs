@@ -282,6 +282,10 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   e({ type: "thinking_delta", text: " Then plot." });
   const html = turnNode(th, turn, { ...hooks, next: true }).innerHTML;
   check(/<details class="thinking" data-k="think:\d+"><summary>Thinking<\/summary><div>Let me look at the files\. Then plot\.<\/div><\/details>/.test(html), "#1789: once text comes, the disclosure shows it", html);
+  // (a host puts a blank line before a thought that follows another; the person's steer may have come between them)
+  apply(th, { seq: ++n, type: "user_message", id: "s1", text: "also", mode: "steer", turn_id: "k1" }, 1000);
+  const two = { ...turn, parts: [{ kind: "thinking", text: "\n\nThen plot.", at: 9 }] };
+  check(/<div>Then plot\.<\/div><\/details>/.test(turnNode(th, two, { ...hooks, next: true }).innerHTML), "a thought drawn with no empty lines above it", turnNode(th, two, { ...hooks, next: true }).innerHTML);
   const kept = newThread("t-th2", "T");
   apply(kept, { seq: 1, turn_id: "k2", type: "turn_started" }, 1000);
   const kt = kept.entries.find((x) => x.kind === "turn");

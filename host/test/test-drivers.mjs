@@ -22,6 +22,8 @@ const logLines = () => (existsSync(STUB_LOG) ? readFileSync(STUB_LOG, "utf8").tr
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const within = (p, ms = 15_000) => Promise.race([p, sleep(ms).then(() => "timeout")]);
 const collect = () => { const ev = []; return { ev, emit: (e) => ev.push(e), types: () => ev.map((e) => e.type) }; };
+/** a turn's thoughts as the page puts them together: deltas with nothing between them are one */
+const thoughts = (ev) => { const out = []; let on = false; for (const e of ev) if (e.type === "thinking_delta") { if (on) out[out.length - 1] += e.text; else out.push(e.text); on = true; } else if ((e.type === "message_revised" && e.revision === 1) || e.type === "tool_call_started") on = false; return out; };
 const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type === "text_delta") { const k = `${e.message}@${e.revision}`; by.set(k, (by.get(k) ?? "") + e.text); } return by; };
 
 // ================= Claude Code
@@ -131,6 +133,9 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   const th = collect();
   await within(D.turn("c7", "t9", "think first", th.emit).done);
   ok(th.ev.some((e) => e.type === "thinking_delta" && e.text === "stub thinking"), "thinking: a thinking_delta");
+  const tt = collect();
+  await within(D.turn("c7", "t9b", "think twice", tt.emit).done);
+  ok(JSON.stringify(thoughts(tt.ev)) === JSON.stringify(["thought one\n\nthought two"]), "two thoughts in a row: a blank line between them, never run together", thoughts(tt.ev));
 
   // (a tool call, and the file it wrote shown beside the chat; one outside the folder isn't)
   const w = collect();
@@ -426,6 +431,10 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   // (Codex's error notification: its words when the turn fails without its own)
   const ce = collect();
   ok((await within(D.turn("x1", "t12", "errnote", ce.emit, A1).done)) === "error" && ce.ev.find((e) => e.type === "turn_error")?.message === "upstream broke", "Codex's error notification: the failed turn says its words", ce.ev.find((e) => e.type === "turn_error"));
+
+  const cw = collect();
+  await within(D.turn("x1", "t11b", "think twice", cw.emit, A1).done);
+  ok(JSON.stringify(thoughts(cw.ev)) === JSON.stringify(["**Thought one**\n\n**Thought two**", "**Thought three**"]), "Codex: two thoughts in a row: a blank line between them; one after a command stands alone", thoughts(cw.ev));
 
   // (item 7: a passing resume failure keeps the conversation's thread; the turn says why)
   D.stopAll();

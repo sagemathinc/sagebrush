@@ -12,6 +12,7 @@
 //              does it, asks for it and waits for the answer, or doesn't; "patch P" the same with a change to the file P,
 //              "patchlate P" with one that grows while it waits,
 //              "usetool T" with a call of the MCP tool T, "perms" with a wider set of permissions
+//   "think twice"  two thoughts in a row, a command, and another
 //   "errnote"  an error notification, then the turn fails with no words of its own
 //   "as whom"  the reply names the sign-in it began with ($CODEX_HOME/stub-signin); with another one there by now, that
 //              one is refused, as Codex says it ("unauthorized"), on this process for good
@@ -123,6 +124,12 @@ async function runTurn(id, text) {
     const r = await want(id, `${id}-w`, asked[1], asked[2] ?? "");
     if (t.interrupted) return;
     note("item/completed", { turnId: id, item: { type: "agentMessage", id: `${id}-w2`, text: `asked: ${r}` } });
+  }
+  if (text === "think twice") {
+    const item = (x, k) => note("item/completed", { turnId: id, item: { id: `${id}-${k}`, ...x } });
+    ["one", "two"].forEach((s) => item({ type: "reasoning", summary: [`**Thought ${s}**`] }, s));
+    item({ type: "commandExecution", command: "true", aggregatedOutput: "", exitCode: 0, status: "completed" }, "c");
+    item({ type: "reasoning", summary: ["**Thought three**"] }, "three");
   }
   if (text.startsWith("slow")) await sleep(text.startsWith("slower") ? 5000 : 1500);
   // (one answer with a web search in it, then a command, then the next answer, which has what was steered meanwhile)

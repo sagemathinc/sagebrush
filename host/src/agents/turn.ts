@@ -7,6 +7,17 @@ import { chmodSync, copyFileSync, renameSync, statSync, utimesSync } from "node:
 
 export type Emit = (event: Record<string, unknown>) => void;
 
+/** A program's thoughts come whole, one event each, and the page joins those with nothing between them: a blank line goes
+ *  before each that follows another. */
+export function thoughtsApart(emit: Emit): Emit {
+  let thought = false;
+  return (e) => {
+    if (e.type === "thinking_delta") { emit(thought ? { ...e, text: `\n\n${e.text}` } : e); thought = true; return; }
+    if ((e.type === "message_revised" && e.revision === 1) || e.type === "tool_call_started" || e.type === "artifact") thought = false;
+    emit(e);
+  };
+}
+
 /** An agent's own record of a conversation, copied whole (never half of it under its name) and as old as it is: of two,
  *  the one written in last is the newer, not the one copied last. */
 export function copyRecord(from: string, to: string, mode?: number) {

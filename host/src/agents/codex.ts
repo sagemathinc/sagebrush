@@ -15,7 +15,7 @@ import { Asks, codexApproval, codexChanges, type Approve } from "./approvals.ts"
 import { heldFolder } from "./folder.ts";
 import { codexDiffers, codexModeArgs, codexModeOpts } from "./modes.ts";
 import { BUSY_FOR_MS, busyWait, GONE_MS, isBusy, noMemory, placeFor, type Place } from "../share.ts";
-import { agentEnv, copyRecord, endOf, steerReads, tailOf, toolBody, type Account, type Emit, type Ended, type Turn } from "./turn.ts";
+import { agentEnv, copyRecord, endOf, steerReads, tailOf, thoughtsApart, toolBody, type Account, type Emit, type Ended, type Turn } from "./turn.ts";
 import { callRow, toolOutcome, toolWords, wasKilled } from "./tools.ts";
 
 export const THREAD_RE = /^[0-9A-Za-z][0-9A-Za-z_-]{0,127}$/;
@@ -318,6 +318,7 @@ export class CodexDriver {
    *  same conversation waits for it to end. `anew` makes the prompt again, for a thread that replaced a lost one (it has
    *  nothing of what the conversation was given before). */
   turn(chat: string, turnId: string, prompt: string, emit: Emit, account: Account = { id: "default" }, anew?: () => string, handing?: () => void): Turn {
+    emit = thoughtsApart(emit);
     let finishP!: (o: string) => void;
     const done = new Promise<string>((r) => (finishP = r));
     const calls = new Map<string, { at: number; tool: string; on: string; input: string }>();
