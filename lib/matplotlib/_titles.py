@@ -44,7 +44,10 @@ def titles(ax, o):
     if opts.get("_title_drawn") not in [k for k, _ in shown]:
         o["title"] = strings[loc]
     o["title_size"] = max(t._size for _, t in shown) * _PT
-    return [_Drawn("title", t, strings[k], pad, y[k]) for k, t in shown]
+    out = [_Drawn("title", t, strings[k], pad, y[k]) for k, t in shown]
+    for d in out:
+        d.all = out
+    return out
 
 
 def drawn(t):
@@ -65,18 +68,13 @@ def label(ax, a, o):
     return _Drawn(a, t, o[a + "label"])
 
 
-def add_room(own, o):
-    """the room their lines after the first take in the panel's margins, added to o["label_far"]"""
-    far = dict(o.get("label_far") or {})
-    for a, turn in (("x", 0), ("y", 90), ("title", 0)):
-        # (one turned otherwise, or a title at a y of its own, has the usual room)
+def add_room(own, o, height):
+    """o["text_far"]: how far each reaches out of the room the panel leaves for a usual one; height, about the plot's"""
+    far = {}
+    for a in ("x", "y", "title"):
         texts = (own[a] or []) if a == "title" else [own[a]] if own.get(a) else []
-        more = max([d.string.count("\n") * d.text._size * _PT * 1.2 for d in texts
-                    if d.text._rotation % 360 == turn and d.y is None], default=0)
-        if more:
-            far[a] = far.get(a, 0) + more
-    if far:
-        o["label_far"] = far
+        far[a] = max([d.beyond(o, height) for d in texts], default=0)
+    o["text_far"] = far
 
 
 class _Drawn:
@@ -84,6 +82,30 @@ class _Drawn:
 
     def __init__(self, kind, text, string, pad=None, y=None):
         self.kind, self.text, self.string, self.pad, self.y = kind, text, string, pad, y
+
+    def extent(self, va):
+        """the box of its lines about its place, (x0, y0, x1, y1)"""
+        from matplotlib._annotations import _measured_extent
+        t = self.text
+        return _measured_extent(_text(t, self.string, None, va, t._mode or ("anchor" if self.kind == "y" else None)), (0, 0))
+
+    def beyond(self, o, height):
+        """how far it reaches out of the panel's room for a usual title or label, and 2 pixels, if it does"""
+        t, kind = self.text, self.kind
+        if not drawn(t):
+            return 0
+        right, over = o.get("yaxis_side") == "right", o.get("xaxis_side") == "top"
+        va = t._va if kind == "title" or t._va_given else ("baseline" if over else "top") if kind == "x" else "top" if right else "bottom"
+        x0, y0, x1, y1 = self.extent(va)
+        if kind == "title":
+            size = float(o.get("title_size", 14))
+            off = 14 if self.pad is None and self.y is None else (6 if self.pad is None else self.pad) * _PT
+            off = max(off, y1) if self.y is None else off + (self.y - 1) * height
+            return max(0, off - y0 + 2 - (size + 18))
+        size = float(o.get(kind + "label_size", o.get("label_size", 12)))
+        if kind == "x":
+            return 0 if over else max(0, (1 - _ASCENT) * size + y1 + 2 - (size * 1.3 + 4))
+        return max(0, (x1 if right else -x0) + 2 - (size + 6))
 
     def svg(self, P, x, y, o):
         t, kind, va, mode, above = self.text, self.kind, self.text._va, self.text._mode, None
@@ -96,9 +118,12 @@ class _Drawn:
                 # (above what the panel's title clears, the tick labels over the plot, and never into it)
                 above = y + max(8, size * 0.6 + 4)
                 # (a title larger than usual no farther off than the usual one)
-                # (one of several lines at matplotlib's own distance, so that its first is in the figure where it is there)
-                pad = 6 if self.pad is None and "\n" in self.string else self.pad
-                py = max(y, above - 14) if pad is None else above - pad * _PT
+                py = max(y, above - 14) if self.pad is None else above - self.pad * _PT
+                if self.pad is None:
+                    # (all of the Axes' titles as much nearer, to matplotlib's 6 points, as the highest needs to be in the
+                    # figure: an Axes placed exactly has no room of its own for one)
+                    high = max(-d.extent(d.text._va)[1] for d in self.all if d.y is None)
+                    py += min(max(0, high + 1 - py), max(0, above - 6 * _PT - py))
             usual = o.get("title_color")
         else:
             size, usual = float(o.get(kind + "label_size", o.get("label_size", 12))), o.get("label_color")
@@ -117,15 +142,19 @@ class _Drawn:
         return _text_svg(t, self.string, px, py, usual, va, mode, P, above)
 
 
+def _text(t, string, usual, va, mode):
+    """the Text t as _graphics' own"""
+    return _GText(string, 0, 0, fontsize=t._size * _PT, color=usual if t._page_color else t._drawn_color(), horizontal_alignment=t._ha,
+                  vertical_alignment=va, rotation=t._rotation, rotation_mode=mode or "default",
+                  weight="bold" if _is_bold(t._weight) else None, alpha=t._alpha, slant=t._slant)
+
+
 def _text_svg(t, string, px, py, usual, va, mode, P=None, above=None):
     """the Text t drawn at the pixel (px, py) as matplotlib draws it there: its color, or usual where none is given;
     above, the pixel its lowest one stays over"""
     if not t._visible:
         return ""
-    color = usual if t._page_color else t._drawn_color()
-    g = _GText(string, 0, 0, fontsize=t._size * _PT, color=color, horizontal_alignment=t._ha, vertical_alignment=va,
-               rotation=t._rotation, rotation_mode=mode or "default", weight="bold" if _is_bold(t._weight) else None,
-               alpha=t._alpha, slant=t._slant)
+    g = _text(t, string, usual, va, mode)
     from matplotlib._annotations import annotation_svg, text_box, _measured_extent
     if above is not None:
         py = min(py, py + above - _measured_extent(g, (px, py))[3])

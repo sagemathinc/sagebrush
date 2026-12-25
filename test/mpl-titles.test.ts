@@ -62,3 +62,42 @@ print("3-D", down(p, 16.67), p[0][1] > 12)
 `], { encoding: "utf8" });
   assert.deepEqual(out.trim().split("\n"), ["title True True", "xlabel True True", "ylabel True", "left True", "3-D True True"]);
 });
+
+test("a title or label has room by its own size, turn and place, a twin's too, and leaves the plot its own", () => {
+  const out = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "-c", `
+import re
+import matplotlib.pyplot as plt
+def case(name, size, draw, words):
+    fig, ax = plt.subplots(figsize=size)
+    ax.plot([0, 1], [0, 1])
+    draw(ax)
+    s = fig._repr_svg_()
+    plt.close(fig)
+    left, top, w, h = map(float, re.search(r'data-box="([^"]*)"', s)[1].split())
+    W, H = size[0] * 100, size[1] * 100
+    at = [(float(x), float(y)) for word in words for x, y in re.findall(r'<text x="([-0-9.]+)" y="([-0-9.]+)"[^>]*>%s</text>' % word, s)]
+    plot = left >= 0 and left + w <= W and w >= W / 5 and h >= H / 5
+    print(name, len(at), all(3 < x < W - 3 and 10 < y < H - 3 for x, y in at), plot)
+    below.append(H - top - h)
+    return at
+below = []
+three = ["First", "Middle", "Last"]
+text = "First\\nMiddle\\nLast"
+case("narrow", (1.5, 4), lambda ax: ax.set_ylabel("A\\nB\\nC\\nD", fontsize=20), [])
+case("twin label", (10, 6), lambda ax: ax.twinx().set_ylabel(text), three)
+case("twin title", (8, 5), lambda ax: ax.twinx().set_title(text), three)
+p = case("mixed", (7, 6), lambda ax: (ax.set_title("First\\nLast", loc="left"), ax.set_title("Last", loc="right")), ["Last"])
+print("one baseline", p[0][1] == p[1][1])
+case("y", (7, 6), lambda ax: ax.set_title(text, y=1), three)
+case("pad", (7, 6), lambda ax: ax.set_title(text, pad=24), three)
+p = case("level", (7, 6), lambda ax: ax.set_ylabel("Revenue\\nGrowth", rotation=0), ["Revenue", "Growth"])
+print("whole word", p[0][0] > 26)
+case("turned", (7, 10), lambda ax: ax.set_xlabel("Revenue\\nGrowth", rotation=30), [])
+# (30 degrees: "Revenue", 57 pixels wide, reaches down over half its width more than a level label)
+print("room below", below[-1] > 75)
+case("larger", (7, 11), lambda ax: ax.set_xlabel(text).set_fontsize(20), three)
+`], { encoding: "utf8" });
+  assert.deepEqual(out.trim().split("\n"), ["narrow 0 True True", "twin label 3 True True", "twin title 3 True True", "mixed 2 True True",
+    "one baseline True", "y 3 True True", "pad 3 True True", "level 2 True True", "whole word True", "turned 0 True True", "room below True",
+    "larger 3 True True"]);
+});
