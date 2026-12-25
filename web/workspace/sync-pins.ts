@@ -119,7 +119,7 @@ const own = (p: Pin) => "version" in p.storage || !!p.orphan;
 /** How many pins name storage `s` (one index count). */
 export const refs = async (pins: IDBObjectStore, s: Storage) => req(pins.index("byStorage").count(skeyOf(s)));
 
-type Lease = { ns: string; gen: number; off?: boolean };
+export type Lease = { ns: string; gen: number; off?: boolean };
 // (a save's sync bookkeeping reads the lease, the epoch and the pins' total once per transaction, not once per
 // rule: each kept with its transaction, every write of one in that transaction going through metaWrite, which
 // keeps it right; never outliving the transaction: dropped when it completes or aborts, so a read after it
@@ -153,7 +153,11 @@ export class ReplayHalted extends Error {}
  * at.  Such a change isn't known to sync: it is noted only while a lease is live. */
 export async function changedOff(tx: IDBTransaction, ns: string): Promise<boolean> {
   const meta = tx.objectStore("meta"), cur = (await req(meta.get("sync:current"))) as Partial<Lease> | undefined;
-  if (!cur || (cur.ns === ns && !cur.off)) return false;
+  return !!cur && (cur.ns !== ns || !!cur.off) && changedPast(tx, ns);
+}
+/** …whether anything was, whatever the lease says. */
+export async function changedPast(tx: IDBTransaction, ns: string): Promise<boolean> {
+  const meta = tx.objectStore("meta");
   const scanned = ((await req(meta.get(`sync:${ns}:scanned`))) as number | undefined) ?? 0;
   return new Promise<boolean>((ok, no) => {
     const c = tx.objectStore("ops").openCursor(IDBKeyRange.lowerBound(scanned, true), "prev");
@@ -168,8 +172,9 @@ export async function changedOff(tx: IDBTransaction, ns: string): Promise<boolea
 /** Asked in every transaction that applies what `ns` had read to the files here (with meta and ops), before it changes
  * anything: what was changed here since sync was turned off stays as it is. */
 export async function notOver(tx: IDBTransaction, ns: string): Promise<void> {
-  if (await changedOff(tx, ns)) throw new ReplayHalted("sync was turned off here, and something was changed since");
+  if (await changedOff(tx, ns)) throw changedSince();
 }
+export const changedSince = () => new ReplayHalted("sync was turned off here, and something was changed since");
 export const syncOn = async (meta: IDBObjectStore) => (await liveLease(meta)) !== undefined;
 export const epochOf = async (meta: IDBObjectStore) => (await readOnce<number>(meta, "sync:epoch")) ?? 0;
 

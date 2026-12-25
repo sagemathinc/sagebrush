@@ -28,7 +28,7 @@ import { noteToken, chainOf, historyActive, indexGeneration } from "../history/t
 import { D11, RW, MAPS, MapSet, mapKey, queueKey, stageOf, under, nkeyOf, entriesOf, recordOf, dropView, FENCE_READ, type ERecord, type Mapping } from "./sync-rewrite";
 import { genKey, genPrefix, idbStore, crecordKey, markerKey, keepOvertaken, ledgerNs, againNs, type CRecord } from "./sync-confirmed";
 import { VIEW_STORES, applyView, viewer, noteListed, type FolderViews, type ListedWhy, type Viewer } from "./sync-view";
-import { ReplayHalted, capNow, notOver } from "./sync-pins";
+import { ReplayHalted, capNow, changedPast, changedSince, notOver, type Lease } from "./sync-pins";
 import { intentRevKey } from "./sync-outbox";
 import type { SyncEntry, SyncOp } from "./sync-reduce";
 
@@ -281,8 +281,8 @@ type Claimant = { map: number } | { row: Entry; at: string };
 // than are left (one that could is made for what is left, then counted: more is over).  Writes are counted.
 
 /** (LIMIT-D11-IMPL-3) A closure or validation transaction's own state, read before its work, at most: the marker (3
- * requests), the record and the closure's control row, every mapping row (one request), the intent revision at
- * publication; its rows bounded by the plan's size (D11.large + D11.small mappings), not by its work's budget.  Its
+ * requests), the record and the closure's control row, every mapping row (one request), the lease and the intent
+ * revision at publication; its rows bounded by the plan's size (D11.large + D11.small mappings), not by its work's budget.  Its
  * writes, after its work: each mapping row at most once, the control row, the record and the marker. */
 export const PLAN_STATE = {
   /** (LIMIT-D11-IMPL-4) a transaction's reads before it knows what is left of the plan's: the marker, and (the
@@ -782,7 +782,6 @@ async function step(w: Workspace, ns: string, m0: Marker, cap: number): Promise<
           throw e instanceof Over ? over(e) : e;
         }
       };
-      await notOver(tx0, ns);
       const m = await metered(() => marker(tx, ns, rid, "close"));
       if (!m) return "next";
       const meta = tx.objectStore(META), st = tx.objectStore("entries");
@@ -897,7 +896,6 @@ async function step(w: Workspace, ns: string, m0: Marker, cap: number): Promise<
           throw e instanceof Over ? over(e) : e;
         }
       };
-      await notOver(tx0, ns);
       const m = await metered(() => marker(tx, ns, rid, "validate"));
       if (!m) return "next";
       // (what is left of the plan's reads (LIMIT-D11-IMPL-4): the settled closure's and validation's so far, from this
@@ -929,6 +927,9 @@ async function step(w: Workspace, ns: string, m0: Marker, cap: number): Promise<
       const last = vi + checked.length >= maps.length;
       // (the publication (r6 §2): the sender's intent revision unchanged since the pass began, else a fault: stable)
       M.state = true;
+      // (what `notOver` asks, as the plan is published: before that nothing of it is seen.  With sync on, one read, counted)
+      const cur = last ? ((await metered(() => req(meta.get("sync:current")))) as Partial<Lease> | undefined) : undefined;
+      if (cur && (cur.ns !== ns || cur.off) && (await changedPast(tx0, ns))) throw changedSince();
       const rev = last ? (((await metered(() => req(meta.get(intentRevKey(ns))))) as number | undefined) ?? 0) : undefined;
       // (the ledger: every read of this transaction, and its writes next: its checked mappings, the marker (and the
       // record, at publication))
