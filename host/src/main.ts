@@ -37,6 +37,7 @@ import { openKernels, type Kernels, type KernelsOptions } from "./kernels/kernel
 import { registerKernelVerbs } from "./verbs/kernel.ts";
 import { placeOf } from "./address.ts";
 import { agentPaths } from "./files/agent-path.ts";
+import { protectHost } from "./share.ts";
 import { PROGRAMS, systemText } from "./system-text.ts";
 import { startToolEndpoint } from "./tools/endpoint.ts";
 import { ToolTable } from "./tools/table.ts";
@@ -399,6 +400,7 @@ const RETRY_MS = 3000, SAY_MS = 3_600_000;
 /** `sagebrush-host [run]`: the host in this terminal, or under its service (service.ts). Before anything else, a pending
  *  upgrade is counted (release/upgrade.ts startupCheck), and one that never came up healthy is rolled back. */
 export async function runHost(argv: string[]) {
+  protectHost((s) => console.log(s));
   // (a pending upgrade counted first, before the options are even read: every failed start counts)
   const service = !!process.env.SB_HOST_SERVICE, dir = dirOf(argv);
   const start = startupCheck(dir, VERSION);

@@ -203,8 +203,10 @@ function unsentWords(text: string) {
   // (in the words, not on a button: a person still typing closes nothing)
   box.focus();
 }
+/** What may be chosen there, asked for till the host has Codex's too: a slow machine answers without them first. */
 function askModels(l: Live) {
-  const over = () => { l.asking = null; if (l.again) { l.again = false; if (!l.models?.codex.models.length) askModels(l); } };
+  if (l.models?.codex.models.length) return;
+  const over = () => { l.asking = null; if (l.again) { l.again = false; askModels(l); } };
   l.asking ??= l.chats.models().then((m) => { if (m) { l.models = m; redraw(); } over(); }, over);
 }
 /** After the connection (re)opened: the list, each open chat's events since, and what may be chosen. */
@@ -213,7 +215,7 @@ function catchUp(l: Live): Promise<void> {
   if (!l.link.client || l.gen === l.link.gen) return Promise.resolve();
   l.gen = l.link.gen;
   // (what may be chosen is asked beside it: a slow answer holds up no message)
-  if (!l.models) askModels(l);
+  askModels(l);
   l.catching = l.chats.resume().finally(() => { l.catching = null; if (l.link.client && l.gen !== l.link.gen) void catchUp(l); else redraw(); });
   return l.catching;
 }
@@ -693,7 +695,7 @@ function settings(chat: string) {
     );
   };
   draw();
-  if (!l.link.client || !l.models) void ensure(l).then(async () => { if (d.isConnected) draw(); await l.asking; if (d.isConnected) draw(); });
+  if (!l.link.client || !l.models?.codex.models.length) void ensure(l).then(async (up) => { if (up) askModels(l); if (d.isConnected) draw(); await l.asking; if (d.isConnected) draw(); });
   const ok = el("button", { type: "button", className: "primary", textContent: "Done" });
   ok.onclick = async () => {
     if (dr && drafts.has(id)) { dr.choice = c; keepDrafts(); const all = readJson<Record<string, Choice>>(LAST, {}); all[dr.host] = c; writeJson(LAST, all); d.close(); redraw(); return; }

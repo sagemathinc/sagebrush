@@ -357,13 +357,15 @@ async function readCapped(res: Response, max: number): Promise<Uint8Array> {
   for await (const c of res.body as any as AsyncIterable<Uint8Array>) { n += c.length; if (n > max) throw new Error(`more than ${max} bytes`); parts.push(c); }
   return Buffer.concat(parts);
 }
+/** How long a download may take: a slow line is let be, one that brings nothing is stopped by its own, shorter time. */
+export const DOWNLOAD_MS = 6 * 3_600_000;
 /** `url` downloaded to <dest>.part (0600), its size and sha256 checked against `e` while it comes and at the end, then
  *  made executable and renamed to `dest`. A failure throws and leaves `dest` as it was. */
 export async function downloadVerified(url: string, e: FileEntry, dest: string, o: { maxBytes?: number; timeoutMs?: number; idleMs?: number } = {}) {
   const maxBytes = o.maxBytes ?? MAX_BYTES, part = `${dest}.part`;
   mkdirSync(join(dest, ".."), { recursive: true, mode: 0o700 });
   const ac = new AbortController();
-  const all = setTimeout(() => ac.abort(new Error("the download took too long")), o.timeoutMs ?? 20 * 60_000);
+  const all = setTimeout(() => ac.abort(new Error("the download took too long")), o.timeoutMs ?? DOWNLOAD_MS);
   let idle: ReturnType<typeof setTimeout> | undefined;
   const poke = () => { clearTimeout(idle); idle = setTimeout(() => ac.abort(new Error("the download stalled")), o.idleMs ?? 60_000); };
   const fd = openSync(part, "w", 0o600);
