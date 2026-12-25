@@ -177,6 +177,16 @@ test("split prime indexing, identity and ramification survive generator formatti
   assert.match(out.replace(/\s+/g, " "), /Runtime error in 'Decomposition': generators for this residue degree are not supported yet/);
 });
 
+test("Decomposition refuses a number that isn't prime (Magma 2.18-5)", () => {
+  const out = run("Decomposition(O,4);", "Decomposition(O,6);", "Decomposition(O,1);", "Decomposition(O,0);", "Decomposition(O,-3);",
+    "Decomposition(K,4);", "Decomposition(K,1);", "#Decomposition(O,7);").replace(/\s+/g, " ");
+  assert.deepEqual(out.match(/Runtime error[^>]*?(number|prime)(?= |$)(?! number)/g), [
+    ...Array(5).fill("Runtime error in 'Decomposition': The second argument must be a positive prime number"),
+    "Runtime error in 'Decomposition': Argument 2 (4) should be prime",
+    "Runtime error in 'Decomposition': Argument 2 (1) should be prime"]);
+  assert.match(out, / 2 $/);
+});
+
 test("Decomposition orders equal-norm primes by the generator's residues mod p, before a lift by p (Magma 2.18-5)", () => {
   // (x^2 - 10 above 3: [1, 1] needs the lift to [4, 1], which Magma still lists first; x^2 + 5 above 3 likewise)
   assert.equal(run("O10 := MaximalOrder(NumberField(x^2-10)); Decomposition(O10,3);"),
