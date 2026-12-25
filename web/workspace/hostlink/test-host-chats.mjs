@@ -301,13 +301,19 @@ try {
     ["Run `a**b**c` **with `y`**?", "Run a**b**c with y?"], ["`` a`b `` or ** no ** or *one*", "a`b or ** no ** or *one*"], ["unclosed **bold and `code", "unclosed **bold and `code"],
     ["Keep **the `x**-1` term**?", "Keep the x**-1 term?"], ["Use (x+y)**2 or **expand**?", "Use (x+y)**2 or expand?"], ["Is (a)**2 + (b)**2 right?", "Is (a)**2 + (b)**2 right?"], ["Keep **open and **closed**?", "Keep **open and closed?"],
     ["Keep foo`**bar**`?", "Keep foo**bar**?"], ["Keep **literal\\**?", "Keep **literal**?"], ["Use **an **important** file**?", "Use an important file?"], ["Delete __old files__?", "Delete old files?"],
-    ["Edit __init__.py or a__b__c?", "Edit __init__.py or a__b__c?"], ["Apply **fix**es?", "Apply fixes?"], ["C:\\\\dir and `a\\`b", "C:\\\\dir and a\\b"], ["**ééé** 🌲**x**", "ééé 🌲x"]];
+    ["Edit __init__.py or a__b__c?", "Edit __init__.py or a__b__c?"], ["Apply **fix**es?", "Apply fixes?"], ["C:\\\\dir and `a\\`b", "C:\\\\dir and a\\b"], ["**ééé** 🌲**x**", "ééé 🌲x"],
+    // (powers beside powers: the first mustn't open, nor the second close)
+    ...["Compare $(x+1)**2$ with $2**x$?", "Is (x+1)**2 larger than 2**x?", "Is (x+1)**n larger than n**x?", "Is a[0]**2 or (b)**(n-1) or 2.5**x?", "Is **x**2 + 2**y large?", "Is 2**-n more than n**(1/2)?"].map((x) => [x, x]),
+    ["Is **the 2**x table** the one?", "Is the 2**x table the one?"], ["Pick **2** or **a**?", "Pick 2 or a?"], ["Use **f(x)** or **a[0]**, **Option A**?", "Use f(x) or a[0], Option A?"],
+    // (a formula whole; dollars that aren't one)
+    ...["Use $\\text{train\\_loss}$?", "Is $a**b$ or $$c**d$$ meant?", "Keep __变量__ and __init__?", "Use [__old](a) or [new__](b)?", "Is \\$5 or \\[a\\] fine?"].map((x) => [x, x]),
+    ["Pay $5 for **this** or $10?", "Pay $5 for this or $10?"], ["Set $HOME or `$PATH` to **a**?", "Set $HOME or $PATH to a?"], ["See **[the __old__ file](a)** and [**b**](c)?", "See [the __old__ file](a) and [b](c)?"], ["Is **a [b** c] it?", "Is a [b c] it?"]];
   for (const [text, want] of short) ok(inShort({ text }) === want, `in short: ${want}`, inShort({ text }));
   ok(inShort({ text: "which?", title: "The **name**" }) === "The name: which?", "…its title too", inShort({ text: "which?", title: "The **name**" }));
   ok(inShort({ text: "once**?", title: "**Retry" }) === "**Retry: once**?", "…a sign in the title and one in the question aren't a pair", inShort({ text: "once**?", title: "**Retry" }));
   ok(inShort({ text: `A${" ".repeat(3993)}or B?`, title: "Plan" }) === "Plan: A or B?", "…all of the line is read", inShort({ text: `A${" ".repeat(3993)}or B?`, title: "Plan" }));
-  const t0 = performance.now(); for (const x of ["**a `b ", "`a ``b ", "**a", "a** ", "\\\\", "`"]) inShort({ text: x.repeat(100000) }); const took = performance.now() - t0;
-  ok(took < 500, "…a very long one at once", took);
+  const t0 = performance.now(); for (const x of ["**a `b ", "`a ``b ", "**a", "a** ", "\\\\", "`", "[", "[**a](", "$a ", "$", "__a ** [", ")**a "]) inShort({ text: x.repeat(100000) }); const took = performance.now() - t0;
+  ok(took < 4000, "…a very long one without a wait that grows with its square", took);
 } finally {
   clearInterval(pump);
   client.close?.();
