@@ -2,6 +2,10 @@
 // files, host-files.ts): opened when first needed, opened again by whatever needs it next after it drops. Each user of
 // it is told the host's notifications and when the connection opens or closes; `gen` counts the openings, so a user
 // that missed one (it was opened by another) knows to catch up.
+// It can move to a better way in while it's open (host-way.ts): the new connection is ready before the old one is let go,
+// and its users are told as of an opening (`gen`), never that it was closed. The old one stays until its calls are
+// answered, and says nothing here any more. A better way that breaks is followed by the relay again: for a moment calls
+// wait for that, and only if it takes longer is anybody told that the host isn't connected.
 // A connection can freeze without closing (a laptop asleep, a network gone), so while the page is looked at the host is
 // asked whether it's there once nothing was heard from it for BEAT_MS, and at once when a call gets no answer, the
 // network is back or the page is looked at again. One that doesn't answer within seconds is shown so (`quiet`), till it
@@ -10,13 +14,14 @@
 // moments of its own (never all of them at once), seldom while the page is in the background, and right away when the
 // network is back, the page is looked at again or the computer wakes. Not one that refused this browser, until the person
 // asks for it or pairs it again; nor one forgotten; nor so that the browser would ask the person something.
-import { HOSTS_CHANGED, hostRecords, openHost, type HostRecord } from "../../workspace/hostlink/hosts";
+import { HOSTS_CHANGED, hostRecords, keepPort, openHost, type HostRecord } from "../../workspace/hostlink/hosts";
 import { knowOwner } from "../../workspace/account";
 import { HOSTS_FORGOTTEN, HOSTS_KEY, ownerAsked, ownerSettled } from "../../workspace/hostlink/sign-out";
-import type { HostClient, Reply } from "../../workspace/hostlink/host-client";
+import { portOf, type HostClient, type Reply } from "../../workspace/hostlink/host-client";
 import type { HostConn } from "../../workspace/hostlink/host-location";
 import { hostLinkAuth, relaysFor } from "./hosts";
 
+export type WayIn = "near" | "relay";
 export type HostLink = {
   record: HostRecord;
   client: HostClient | null;
@@ -34,6 +39,13 @@ export type HostLink = {
    *  as it stops answering or does again (`quiet`) */
   readonly tried: Set<() => void>;
   opening: Promise<void> | null;
+  /** how the open connection reaches the host: on this device, or through the relay */
+  way: WayIn | null;
+  /** what the host said of its own port at the last opening, and the port that opening tried */
+  port: { port: number; refused: boolean } | null;
+  triedPort?: number;
+  /** connections it has moved from, until they're closed */
+  readonly left: Set<HostClient>;
   /** stops the attempt under way */
   stop?: AbortController;
   /** the last attempt was the page's own, and left out a way in that the browser would ask the person about */
@@ -87,10 +99,93 @@ const waiting = (on: boolean) => document.body.classList.toggle("hosts-ask", on)
 /** The host's link (not opened by this). */
 export function linkOf(record: HostRecord): HostLink {
   let l = links.get(record.id);
-  if (!l) { l = { record, client: null, gen: 0, notify: new Set(), state: new Set(), tried: new Set(), opening: null, tries: 0, since: 0, refused: false, quiet: false, missed: false, answers: new Set(), dropped: false, skipped: false }; links.set(record.id, l); }
+  if (!l) { l = { record, client: null, gen: 0, notify: new Set(), state: new Set(), tried: new Set(), opening: null, tries: 0, since: 0, refused: false, quiet: false, missed: false, answers: new Set(), way: null, port: null, left: new Set(), dropped: false, skipped: false }; links.set(record.id, l); }
   // (paired again since: its ways in may be others)
   else if (record.paired > l.record.paired) l.record = record;
   return l;
+}
+
+/** Told of each opening, a move to another way too; and as one that wasn't the relay's broke, after how long. */
+export const openings = new Set<(L: HostLink) => void>(), breaks = new Set<(L: HostLink, lived: number) => void>();
+/** How long calls wait for the relay when a better way broke, before anybody is told. */
+const QUIET_MS = 4000;
+/** A connection moved from is closed once its calls are answered, this long after at the least and at the most. */
+const LEAVE_MS = 1000, LEFT_MAX_MS = 300_000;
+
+/** A connection for this link: what it tells goes to the link's users while it's the link's own. (One that's still being
+ *  opened, or tried beside the open one, or moved from, isn't: only its own client's close counts, and a notification
+ *  comes once.) */
+export function connection(L: HostLink) {
+  let mine: HostClient | null = null, since = 0;
+  return {
+    onNotify: (method: string, params: unknown) => { if (mine && L.client === mine) each(L.notify, method, params); },
+    onClose: (c: { code: number; reason: string }) => {
+      if (!mine || L.client !== mine) return;
+      const why = L.away ?? (c.reason || `closed (${c.code})`), better = L.way !== "relay";
+      if (better) each(breaks, L, performance.now() - since);
+      // (it broke, or stopped answering: not ended by the host, nor by a sign-out)
+      if (better && L.record.relay && !L.dropped && (c.code === 1006 || c.code === 4408)) { quietly(L, why); return; }
+      L.client = null; L.way = null; L.quiet = false; L.down = why;
+      // (4403: this browser was let go there; or a relay's own, which says what it doesn't admit now, and may later)
+      L.refused = c.code === 4403 && !/^not admitted/.test(c.reason);
+      // (one that closes as soon as it's open is tried ever less often too)
+      if (Date.now() - L.since > STEADY_MS) L.tries = 0;
+      again(L);
+      each(L.state);
+    },
+    onTimeout: () => { if (mine && L.client === mine) { L.missed = true; void check(L); } },
+    /** It's the link's from now on. */
+    take(c: HostClient, way: WayIn, hello: Reply) {
+      const was = L.client;
+      mine = c; since = performance.now();
+      L.client = c; L.way = way; L.down = undefined; L.gen++; L.since = Date.now(); L.refused = L.missed = L.quiet = false; clearTimeout(L.timer);
+      L.port = portOf(hello);
+      // (one that works is kept as it is: it may be a tunnel's)
+      if (L.port && !L.port.refused && way !== "near") keepPort(L.record.id, L.record.key, L.port.port);
+      if (was) leave(L, was);
+      each(L.state);
+      each(openings, L);
+    },
+  };
+}
+function leave(L: HostLink, c: HostClient) {
+  L.left.add(c);
+  const t0 = performance.now(), t = setInterval(() => {
+    if (c.waiting && performance.now() - t0 < LEFT_MAX_MS) return;
+    clearInterval(t);
+    L.left.delete(c);
+    c.close(1000, "moved");
+  }, LEAVE_MS);
+  void c.closed.then(() => { clearInterval(t); L.left.delete(c); });
+}
+/** A better way broke: the relay is dialed at once. Until then the link is held by a stand-in, whose calls wait. */
+function quietly(L: HostLink, why: string) {
+  let over!: (c: HostClient | null) => void, end!: (c: { code: number; reason: string }) => void, n = 0;
+  const next = new Promise<HostClient | null>((r) => { over = r; }), closed = new Promise<{ code: number; reason: string }>((r) => { end = r; });
+  const gone = { code: 1006, reason: why }, dated = !!L.client?.dated;
+  const held: HostClient = {
+    closed, dated, trip: undefined, alive: async () => true, silent: () => 0,
+    get waiting() { return n; },
+    async call(method, params, ms = 15_000) {
+      n++;
+      const t0 = performance.now(), c = await Promise.race([next, closed.then(() => null)]);
+      n--;
+      return c ? c.call(method, params, Math.max(1000, ms - (performance.now() - t0))) : { closed: gone, unsent: true };
+    },
+    close(code = 1000, reason = "") { over(null); end({ code, reason }); },
+  };
+  const drop = () => {
+    clearTimeout(t); L.state.delete(moved);
+    if (L.client !== held) { over(L.client); return; }
+    L.client = null; L.way = null; L.down = why;
+    held.close(1006, why);
+    each(L.state);
+  };
+  const moved = () => { if (L.client !== held) drop(); };
+  const t = setTimeout(drop, QUIET_MS);
+  L.client = held; L.quiet = false;
+  L.state.add(moved);
+  void open(L, true).then(drop);
 }
 
 /** Open the host's link if it isn't open (one attempt at a time, shared): true when it's open. `quiet`: nobody asked for
@@ -100,40 +195,30 @@ export async function openLink(record: HostRecord, link?: HostLink, quiet = fals
   const L = link ?? linkOf(record);
   if (L.dropped) return false;
   if (L.client) return true;
+  const joined = !!L.opening;
+  await open(L, quiet);
+  if (joined && !quiet && !L.client && L.skipped) return openLink(record, L);
+  return !!L.client;
+}
+async function open(L: HostLink, quiet: boolean): Promise<void> {
   const first = !L.opening;
   L.opening ??= (async () => {
-    // (a way tried and dropped while opening closes a client this link never took: only its own client's close counts)
-    let c2: HostClient | null = null;
-    const relays = await relaysFor(record.relay);
-    if (L.dropped) return;
+    // (as it's kept now: the host may have said another port since)
+    const record = hostRecords().find((r) => r.id === L.record.id && r.key === L.record.key) ?? L.record;
+    const { take, ...on } = connection(L);
+    L.triedPort = record.port;
+    // (the site is asked for its relays only when it comes to the relay: the host's own port on this device doesn't wait
+    //  for a site that doesn't answer)
     const stop = (L.stop = new AbortController());
-    const h = await openHost(record, {
-      relays, token: hostLinkAuth.token, quiet, signal: stop.signal,
-      onNotify: (method, params) => each(L.notify, method, params),
-      onClose: (c) => {
-        if (!c2 || L.client !== c2) return;
-        L.client = null; L.quiet = false; L.down = L.away ?? (c.reason || `closed (${c.code})`);
-        // (4403: this browser was let go there; or a relay's own, which says what it doesn't admit now, and may later)
-        L.refused = c.code === 4403 && !/^not admitted/.test(c.reason);
-        // (one that closes as soon as it's open is tried ever less often too)
-        if (Date.now() - L.since > STEADY_MS) L.tries = 0;
-        again(L);
-        each(L.state);
-      },
-      onTimeout: () => { L.missed = true; void check(L); },
-    });
+    const h = await openHost(record, { relays: async () => { const l = await relaysFor(record.relay); return L.dropped ? [] : l; }, token: hostLinkAuth.token, quiet, signal: stop.signal, ...on });
     // (forgotten while it was opening: the new connection closed at once, never kept)
     if (L.dropped) { if ("client" in h) { try { h.client.close(1000, "forgotten"); } catch {} } return; }
     L.skipped = "failed" in h && !!h.skipped;
     if ("failed" in h) { L.down = L.away ?? (h.blocked ? "your browser doesn't let this site reach apps on this device" : h.failed); L.refused = !!h.refused; again(L); return; }
-    c2 = h.client;
-    L.client = h.client; L.down = undefined; L.gen++; L.since = Date.now(); L.refused = L.missed = false; clearTimeout(L.timer);
-    each(L.state);
+    take(h.client, "port" in h.way ? "near" : "relay", h.hello);
   })().finally(() => { L.opening = null; each(L.tried); });
   if (first) each(L.tried);
   await L.opening;
-  if (!first && !quiet && !L.client && L.skipped) return openLink(record, L);
-  return !!L.client;
 }
 
 /** Why the host "name" isn't connected, in words for the person: `down` is what the connection ended with, which may be a
@@ -147,7 +232,7 @@ export function whyAway(name: string, down = ""): string {
   return down;
 }
 
-const BEAT_MS = 5000, TICK_MS = 2000, STEADY_MS = 30_000;
+const BEAT_MS = 5000, TICK_MS = 2000, STEADY_MS = 30_000, BETTER_MS = 3000;
 /** the first wait before another try, and the longest: while the page is looked at (the longest a person waits once the
  *  host is back), and in the background */
 const LOOKED_MS = [1000, 15_000], BEHIND_MS = [30_000, 300_000];
@@ -157,7 +242,9 @@ function check(L: HostLink, ms?: number): Promise<void> {
   const c = L.client;
   if (!c) return Promise.resolve();
   const quiet = (on: boolean) => { if (L.client !== c || L.quiet === on) return; L.quiet = on; each(L.tried); each(onQuiet); };
-  return (L.asked ??= c.alive(ms, () => quiet(true)).then((yes) => {
+  // (a better way than the relay isn't waited for: it's left for the relay, and nothing need be said)
+  const better = L.way !== "relay" && !!L.record.relay;
+  return (L.asked ??= c.alive(better ? BETTER_MS : ms, () => { if (!better) quiet(true); }).then((yes) => {
     if (L.client !== c) return;
     if (!yes) { c.close(4408, "it stopped answering"); return; }
     quiet(false);
@@ -217,7 +304,8 @@ export function dropLink(id: string) {
   clearTimeout(L.timer);
   L.stop?.abort();
   const c = L.client;
-  L.client = null; L.down = "forgotten";
+  L.client = null; L.way = null; L.down = "forgotten";
+  for (const o of [...L.left]) try { o.close(1000, "forgotten"); } catch {}
   each(L.state);
   L.notify.clear(); L.state.clear(); L.tried.clear(); L.answers.clear();
   try { c?.close(1000, "forgotten"); } catch {}
@@ -252,6 +340,7 @@ export function hostConn(record: HostRecord): HostConn {
   return {
     call: callerOf(L).call,
     online: () => !!L.client,
+    gen: () => L.gen,
     // (this link only: one dropped (the host forgotten) is never opened again from here)
     // (asked for by the page's own parts, over and over: never one that refused this browser, but for a try the person
     //  asked for, under way)

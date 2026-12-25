@@ -84,6 +84,23 @@ let A;
   ok(/^HTTP\/1\.1 421/.test(reply), "a Host header that isn't a loopback name (a DNS rebinding): refused (421)", reply.slice(0, 40));
 }
 
+// ---- the port it listens on for its own device, and whether it takes a page there
+{
+  const say = async (extra) => (await (await connectClient({ ...at, device: A.device })).client.call("hello", { protocol: 1, client: { kind: "cli" }, ...extra })).result?.loopback;
+  const none = await say({}), yes = await say({ page: "https://sagebrush.example" }), no = await say({ page: "https://other.example" });
+  ok(none.port === T.loopbackPort && !("page" in none) && yes.port === T.loopbackPort && yes.page === true && no.page === false, "hello says the host's own port, and whether the page that asks is taken there", { none, yes, no });
+  ok((await say({ page: 7 }))?.port === T.loopbackPort && !("page" in (await say({ page: "x".repeat(300) }))), "…a page that isn't one, or is too long, isn't read");
+  const from = (origin) => fetch(`http://127.0.0.1:${T.loopbackPort}/sagebrush`, { headers: { origin } });
+  const count = (s) => lines.filter((l) => l.includes(s)).length;
+  for (let i = 0; i < 3; i++) await from("http://localhost:41961");
+  await say({ page: "http://localhost:41961" });
+  ok(count("a page of http://localhost:41961 was refused") === 1 && lines.some((l) => l.includes("--origin=https://sagebrush.example --origin=http://localhost:41961")), "a page refused there is in the log once, with how to allow it beside the ones there are", lines);
+  await from("null"); await from("https://a.example/evil; rm");
+  for (let i = 0; i < 40; i++) await from(`https://p${i}.example`);
+  ok(count(" was refused: it isn't one") === 20 && count("other.example was refused") === 1 && !lines.some((l) => /example\/evil|page of null/.test(l)), "…at most twenty of them, and only what is a page's address", count(" was refused: it isn't one"));
+  ok((await A.client.call("ping", {})).result !== undefined, "ping is answered");
+}
+
 // ---- device.add: never without the person's confirmation
 {
   const B = newDevice(), kb = keyOf(B);

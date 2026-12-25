@@ -8,7 +8,12 @@ what it may do. Nothing under the channel is trusted, on any way.
 - **The host's own port** (`src/link/loopback.ts`): for a browser on the same device.
 - **A direct connection** (`src/link/direct.ts`): a WebRTC data channel, straight over the network between the two.
 
-Over the relay the host says, in its answer to `hello`, whether it takes direct connections.
+A page starts with the relay, or with the port where the browser lets it without asking. The host says in its answer to
+`hello` which port it listens on and whether it takes that page there, and over the relay whether it takes direct
+connections. The page then tries the port, goes over to it if it works, and back to the relay when it breaks. The page's
+rules are in `web/agents/page/host-way.ts` and `host-live.ts`.
+
+If the host refuses the page on its own port, its log says so once, with the `--origin` options that would allow it.
 
 ## Direct connections
 

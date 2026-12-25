@@ -15,9 +15,9 @@ import { startTransport } from "../../../host/src/transport.ts";
 import { VerbTable } from "../../../host/src/verbs.ts";
 import { check, cleanup, freePort, spawnTracked, tempHome, until } from "../../../host/test/kit.mjs";
 import { deviceKey } from "./device-key.ts";
-import { ASK_MS, b64u, connectHost, hello, socketUrl } from "./host-client.ts";
+import { ASK_MS, b64u, connectHost, hello, portOf, socketUrl } from "./host-client.ts";
 import { askNote, loopbackState, whyNot } from "./loopback.ts";
-import { forgetHost, hostRecords, openHost, pairFromLink } from "./hosts.ts";
+import { forgetHost, hostRecords, keepPort, openHost, pairFromLink } from "./hosts.ts";
 import { forgetHosts, linkEpoch } from "./sign-out.ts";
 import { hostReleasesFrom, installLine, maySite, releaseFolder } from "./install-line.ts";
 import { compare, losses, plain, readStatus, troubleWords, versionWords } from "./host-update.ts";
@@ -257,11 +257,48 @@ const rec = hostRecords(storage)[0];
 {
   const o = await openHost(rec, opts);
   ok("client" in o && o.hello.result?.paired === "known", "reconnecting by the device key alone, through the relay", o);
+  ok("relay" in o.way && portOf(o.hello)?.port === H.loopbackPort && !portOf(o.hello).refused, "…it says which way it came, and the host its own port", { way: o.way, hello: o.hello });
+  ok([{ port: 0 }, { port: 70000 }, { port: "80" }, { port: 1.5 }, null, 7].every((loopback) => portOf({ result: { loopback } }) === null) && portOf({}) === null, "…a port that isn't one is none");
+  {
+    const s = memStorage(), old = { ...rec, port: undefined };
+    s.setItem("sb-hosts-v1", JSON.stringify([old, { ...rec, id: "b".repeat(26) }]));
+    const learned = keepPort(rec.id, rec.key, 4321, s), twice = keepPort(rec.id, rec.key, 4321, s), moved = keepPort(rec.id, rec.key, 4322, s);
+    const other = keepPort(rec.id, "A".repeat(43), 99, s), gone = keepPort("c".repeat(26), rec.key, 99, s), odd = keepPort(rec.id, rec.key, 70000, s), l = hostRecords(s);
+    ok(learned && !twice && moved && !other && !gone && !odd && l.length === 2 && l.find((r) => r.id === rec.id).port === 4322 && l.find((r) => r.id !== rec.id).port === rec.port, "the port a host says is kept in its record, a new one too; never for another key, a forgotten host, or a number that isn't a port", l);
+  }
+  ok(o.client.trip === undefined && o.client.waiting === 0, "no round trip is known before one was measured");
+  await o.client.call("chat.echo", { text: "slow" });
+  ok(o.client.trip === undefined, "…and a call that may take its time says nothing of it");
+  for (let i = 0; i < 3; i++) await o.client.call("ping", {});
+  ok(o.client.trip?.ms > 0 && o.client.trip.ms < 1000 && performance.now() - o.client.trip.at < 1000, "…a ping does", o.client.trip);
   const list = await o.client.call("device.list");
   ok(list.result?.devices?.some((d) => d.current && d.name === "test browser" && d.kind === "browser"), "the host lists this browser, kind browser, by its name", list.result);
   ok((await o.client.call("chat.echo", { text: "hi" })).result?.said === "hi", "and a call goes through");
   o.client.close();
   const ways = [], seenBy = (a, o) => { ways.push("port" in a.way ? "port" : "relay"); return connectHost(a, o); }, may = async () => "granted";
+  // (a page that may reach this device without asking: the host's own port first; not there, or not this host's: the relay)
+  const direct = await openHost({ ...rec, port: H.loopbackPort }, { ...opts, connect: seenBy, loopback: may });
+  ok(!!direct.client && ways.join() === "port", "a host on this device, where the browser won't ask: reached by its port, not through the relay", ways);
+  direct.client?.close(); ways.length = 0;
+  // (which relays the site allows is asked of the site, which may not answer: only once it comes to the relay)
+  let asked1 = 0;
+  const relays = async () => { asked1++; return opts.relays; };
+  const near = await openHost({ ...rec, port: H.loopbackPort }, { ...opts, relays, connect: seenBy, loopback: may });
+  ok(!!near.client && ways.join() === "port" && asked1 === 0, "…and the site isn't asked for its relays first", { ways, asked1 });
+  near.client?.close(); ways.length = 0;
+  const over1 = await openHost(rec, { ...opts, relays, connect: seenBy }), none = await openHost({ ...rec, port: undefined, relay: "wss://far.example" }, { ...opts, relays: async () => ["wss://other.example"], connect: seenBy });
+  ok(!!over1.client && "failed" in none && ways.join() === "relay" && asked1 === 1, "…it is for the relay, and one that it doesn't allow isn't dialed", { ways, asked1, none });
+  over1.client?.close(); ways.length = 0;
+  const silent = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
+  for (const port of [await freePort(), silent.port]) {
+    const t0 = Date.now(), far = await openHost({ ...rec, port }, { ...opts, connect: seenBy, loopback: may });
+    ok(!!far.client && ways.join() === "port,relay" && Date.now() - t0 < 4000, "…it isn't on this device (nothing at that port, or something that never answers): the relay, soon", { ways, ms: Date.now() - t0 });
+    far.client?.close(); ways.length = 0;
+  }
+  silent.stop(true);
+  const asks = await openHost({ ...rec, port: H.loopbackPort }, { ...opts, connect: seenBy, loopback: async () => "prompt" });
+  ok(!!asks.client && ways.join() === "relay", "…where the browser would ask the person: the relay first, as ever", ways);
+  asks.client?.close(); ways.length = 0;
   // (tried by the page itself, nobody having asked for it: the person isn't asked about this device either)
   const asked = await openHost({ ...rec, relay: undefined, port: H.loopbackPort }, { ...opts, connect: seenBy, loopback: async () => "prompt", quiet: true });
   ok("failed" in asked && !ways.length, "tried by the page itself: no way in that the browser would ask the person about", { ways, asked });

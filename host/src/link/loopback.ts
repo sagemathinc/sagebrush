@@ -8,6 +8,7 @@ import type { Server } from "bun";
 import { DEFAULTS } from "../defaults.ts";
 import { noiseServer, type ConnHandlers } from "./conn.ts";
 import type { HostKeys } from "./keys.ts";
+import { originOf } from "../options.ts";
 
 export type LoopbackOptions = {
   keys: HostKeys;
@@ -22,8 +23,19 @@ export type LoopbackOptions = {
 
 type Data = { h?: ReturnType<typeof noiseServer> };
 
+/** pages refused that the log names, at most (each once): any program here can say it's any page */
+const SAID_MAX = 20;
+
 export function startLoopback(o: LoopbackOptions) {
   let n = 0;
+  const said = new Set<string>();
+  // (the page itself can't see why its socket didn't open)
+  const refused = (given: string) => {
+    const page = originOf(given);
+    if (!page || said.has(page) || said.size >= SAID_MAX) return;
+    said.add(page);
+    o.log(`[loopback] a page of ${page} was refused: it isn't one of those that may connect to this port from this device (${o.origins.join(" ") || "none"}). To allow it, install again with every page's address: ${[...o.origins, page].map((x) => `--origin=${x}`).join(" ")}`);
+  };
   const server: Server = Bun.serve<Data, never>({
     hostname: "127.0.0.1",
     port: o.port,
@@ -32,7 +44,7 @@ export function startLoopback(o: LoopbackOptions) {
       if (url.pathname !== "/sagebrush") return new Response("not found", { status: 404 });
       if (!/^(127\.0\.0\.1|localhost|\[::1\]):\d{1,5}$/.test(req.headers.get("host") ?? "")) return new Response("a loopback host name only", { status: 421 });
       const origin = req.headers.get("origin");
-      if (origin !== null && !o.origins.includes(origin)) return new Response("origin", { status: 403 });
+      if (origin !== null && !o.origins.includes(origin)) { refused(origin); return new Response("origin", { status: 403 }); }
       if (n >= (o.maxConns ?? DEFAULTS.loopbackConns)) return new Response("too many connections", { status: 429 });
       if (srv.upgrade(req, { data: {} })) return;
       return new Response("a WebSocket upgrade", { status: 426 });
@@ -49,5 +61,5 @@ export function startLoopback(o: LoopbackOptions) {
       close(ws) { n--; ws.data.h?.closed(); },
     },
   });
-  return { port: server.port as number, stop: () => server.stop(true) };
+  return { port: server.port as number, /** whether a page of this origin may connect here (if not, the log says how to allow it) */ takes: (page: string) => { const yes = o.origins.includes(page); if (!yes) refused(page); return yes; }, stop: () => server.stop(true) };
 }
