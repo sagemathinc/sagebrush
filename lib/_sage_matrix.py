@@ -5203,16 +5203,6 @@ class _AmbientOther:
     def __repr__(self):
         if repr(self._R) == "Symbolic Ring":
             return "Vector space of dimension %d over Symbolic Ring" % self._n
-        if _ffmat()._order_field(self._R) is not self._R:
-            kind = "integral domain"
-            # For a quadratic maximal order, Minkowski's bound below
-            # two proves every ideal class trivial without a class group
-            # computation just to print the parent.
-            if self._R.degree() == 2 and self._R.is_maximal():
-                d = self._R.discriminant()
-                if -_math.pi**2 < d < 16:
-                    kind = "principal ideal domain"
-            return "Ambient free module of rank %d over the %s %r" % (self._n, kind, self._R)
         several = type(self._R).__name__ == "MPolynomialRing_"
         if several or type(self._R).__name__ in ("PolynomialRingInexact", "PolynomialRing_padic_") or _ffmat()._poly_ring(self._R) and not hasattr(self._R, "ring"):
             field = getattr(self._R.base_ring(), "is_field", None)
@@ -5502,7 +5492,7 @@ def _vector_ring(R):
     callable vector (which also has base_ring)."""
     if not callable(R):
         return False
-    if isinstance(R, _ParentMethods) or _ffmat()._order_field(R) is not R:
+    if isinstance(R, _ParentMethods) or _ffmat()._order_field(R) is not R or type(R).__name__ == "WeightRing_":
         return True
     if callable(getattr(R, "is_field", None)) or callable(getattr(R, "characteristic", None)):
         return True
@@ -5605,6 +5595,11 @@ def vector(*args, **kwds):
         # conversion of Z/nZ into ZZ or QQ; the book's 12-Factorization)
         import _sage_ff
         entries = [x._v if isinstance(x, _sage_ff.IntegerMod) else _exact_entry(ring, x) if type(x).__name__ in _POLYNOMIALS else _nf_rational(x) for x in entries]
+        # (an exact algebraic number in QQ or ZZ is that number: vector(QQ, [AA(1/2)]) is (1/2))
+        entries = [ring(x) if _algebraic_element(x) else x for x in entries]
+    if type(ring).__name__ == "Order" and hasattr(ring, "_K"):
+        # (over an order: each entry must be in it, and the vector is over the order's field)
+        return _sage_ffmat.vector(ring._K, [ring(x) for x in entries])
     if type(ring).__name__ == "SeriesRing_" and not ring._laurent:
         # a vector of power series (the D_p-valued p-adic L-series): the
         # entries in the ring, the ring kept through arithmetic

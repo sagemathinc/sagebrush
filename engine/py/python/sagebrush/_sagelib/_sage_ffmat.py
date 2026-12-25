@@ -1909,9 +1909,7 @@ def _vec_base(v):
         return v._base
     import _sage_matrix
     if isinstance(v, _sage_matrix.Vector) and not isinstance(v, _sage_matrix.SeriesVector):
-        # An explicit order stays on the vector. Mixed arithmetic
-        # uses its number field, as for matrices in _meet_ring.
-        return _order_field(v.base_ring())
+        return v.base_ring()
     return None
 
 

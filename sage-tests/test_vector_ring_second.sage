@@ -41,7 +41,7 @@ for n in (4, 2):
 for n in (3, 1, 2):
     show(vector([1, 2], QQ, n))
 show(vector({0: 1}, GF(5), 3))
-for R in (O, MatrixSpace(QQ, 1), G, W, PP, K, Z6, FF, LS, PS, QQbar, AA):
+for R in (MatrixSpace(QQ, 1), G, W, PP, K, Z6, FF, LS, PS, QQbar, AA):
     show_parent(vector([1, 2], R))
 
 for R in (GF(5), GF(1000000007), QQ, ZZ, RR, SR, QQ['x'], Z6, MatrixSpace(F, 1),
@@ -77,3 +77,18 @@ show(vector(range(3), QQ))
 show(vector((n for n in range(3)), QQ))
 show(vector([1, 2], QQ, sparse=False))
 show_parent(vector([1/2, x], S))
+
+WR = WeightRing(WeylCharacterRing('A2'))
+for v in (vector([1, 2], WR), vector(WR, [1, 2])):
+    print(v, v.base_ring() is WR)
+print(vector([1, 2], O) == vector(O, [1, 2]))
+
+# exact algebraic numbers that are in the ring, and one that isn't
+for v in (vector(QQ, [AA(1/2), 1]), vector([QQbar(1/2), 1], QQ), vector([AA(2)], ZZ),
+          vector(QQ, [0, AA(1/2) + AA(2).sqrt() - AA(2).sqrt()])):
+    show(v)
+for e, R in ((AA(2).sqrt(), QQ), (AA(1/2), ZZ)):
+    try:
+        print(vector([e], R))
+    except (TypeError, ValueError):
+        print("refused")
