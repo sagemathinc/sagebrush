@@ -314,6 +314,30 @@ try {
   await pick(A); await newThere();
   ok("HM-named", (await shownId()) !== R && (await ev(onPage)).includes(R) && /Kept for later/.test(await ev(side)), "a new chat the person named: + starts another, and the named one stays", { shown: await shownId(), R, side: await ev(side) });
 
+  // ---- the keyboard alone, from a chat's ⋯: its settings closed, though the list was drawn anew meanwhile, and Delete
+  {
+    const press = async (key, vk = { Enter: 13, Escape: 27, Tab: 9, ArrowDown: 40, ArrowUp: 38 }[key]) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: vk, ...(type === "keyDown" && key === "Enter" ? { text: "\r" } : {}) }); await sleep(120); };
+    // (where the keyboard is: a chat's row, else the element's id, label or name)
+    const on = () => ev(`(() => { const e = document.activeElement; return e.closest("#threads .trow")?.querySelector(".thread")?.dataset.thread ?? (e.id || e.getAttribute("aria-label") || e.tagName); })()`);
+    // (a chat's ⋯ opened with Enter, gone down to `label`, Enter)
+    const keyed = async (id, label) => {
+      await ev(`(document.querySelector('#threads .thread[data-thread="${id}"]').closest(".trow").querySelector(".thread-more").focus(), true)`);
+      await press("Enter");
+      for (let i = 0; i < 12 && (await ev(`document.activeElement.textContent`)) !== label; i++) await press("ArrowDown");
+      await press("Enter");
+    };
+    await keyed(W, "Agent and model…");
+    await until(`!!${dlg}`, 5000);
+    await there("chat.set", { conversation: W, title: "Named meanwhile" });
+    await until(`/Named meanwhile/.test(${side})`, 5000);
+    await press("Escape");
+    ok("HM-key-settings", !(await ev(`!!${dlg}`)) && (await on()) === W, "a chat's settings closed with Escape: the focus on its row again", { W, on: await on() });
+    const l = await ev(onPage), next = l[l.indexOf(T) + 1] ?? l[l.indexOf(T) - 1];
+    await keyed(T, "Delete");
+    await until(`!${onPage}.includes("${T}")`, 8000); await sleep(200);
+    ok("HM-key-delete", (await on()) === next, "…deleted: on the next chat's row", { T, next, on: await on(), l });
+  }
+
   // ---- where a new chat runs, asked though its button isn't on the screen
   const where = `document.querySelector("dialog.new-where[open]")`, shownWhole = `(() => { const r = ${where}?.getBoundingClientRect(); return !!r && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && r.width > 100; })()`;
   await pick(A);

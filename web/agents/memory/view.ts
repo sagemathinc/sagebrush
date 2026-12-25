@@ -27,6 +27,8 @@ type Draft = Words & { kind?: string; scope?: string; replaces?: string; base?: 
 const FIELDS = ["description", "body"] as const;
 /** a note's words as its computer keeps them */
 const kept = (f: (typeof FIELDS)[number], s: string) => (f === "body" ? s : s.replace(/\s+/g, " ")).trim();
+/** what its computer adds to an answer */
+const also = (warn?: string) => (warn ? ` ${warn[0].toUpperCase()}${warn.slice(1)}.` : "");
 const SHOWN = 200;
 
 export function mountMemory(o: ViewOptions): View {
@@ -110,7 +112,7 @@ export function mountMemory(o: ViewOptions): View {
           return ask<{ note: Note; warn?: string }>(h.id, `save ${key}`, "memory.edit", { id: n.id, ...patch }, async (r) => {
             await memory.took(h.id, r.note);
             if (saved(d, r.note)) { if (drafts.get(key) === d) drafts.delete(key); if (opened === key && edits === "note") edits = ""; } else return "Saved, but for what you typed since: save that too.";
-            return `Saved.${r.warn ? ` ${r.warn[0].toUpperCase()}${r.warn.slice(1)}.` : ""}`;
+            return `Saved.${also(r.warn)}`;
           }, n.version).finally(() => { d.sent = undefined; });
         }, "btn primary", { disabled: !h.on || busy.has(`save ${key}`) }),
         button("Cancel", `cancel ${key}`, () => { drafts.delete(key); edits = ""; draw(); }, "btn", { disabled: busy.has(`save ${key}`) })));
@@ -118,7 +120,7 @@ export function mountMemory(o: ViewOptions): View {
     }
     const before = n.replaces ? h.notes.get(n.replaces) : undefined, checks = checksOf(n), hidden = [...written(n.description), ...written(n.body), ...written((n.triggers ?? []).join(" ")), ...checks.flatMap((c) => (c.kind === "file-exists" ? written(c.path) : []))].filter((x) => x.hidden).length;
     const facts = [n.kind === "brief" && n.name ? `brief “${n.name}”${approvedNow(n) ? ", approved" : n.approved ? ", changed since you approved it" : ", not approved"}` : "", `for ${n.to ? `@${n.to}` : scopeWords(h, n.scope)}`, `by ${who(n)}`, when(n.updated), n.private ? "stays on that computer" : "", n.pr ? `${n.pr.repo}#${n.pr.number}` : "", n.triggers?.length ? `shown with: ${n.triggers.join(", ")}` : ""].filter(Boolean).join(" · ");
-    const change = (label: string, what: Record<string, boolean>, done: string, cls = "btn", real = false) => { const k = `${Object.keys(what)[0]} ${key}`; return button(label, k, (e) => { if (!real || e.isTrusted) return ask(h.id, k, "memory.change", { id: n.id, ...what }, async (r: { note: Note }) => { await memory.took(h.id, r.note); return done; }, n.version); }, cls, { disabled: !h.on || busy.has(k) }); };
+    const change = (label: string, what: Record<string, boolean>, done: string, cls = "btn", real = false) => { const k = `${Object.keys(what)[0]} ${key}`; return button(label, k, (e) => { if (!real || e.isTrusted) return ask(h.id, k, "memory.change", { id: n.id, ...what }, async (r: { note: Note; warn?: string }) => { await memory.took(h.id, r.note); return done + also(r.warn); }, n.version); }, cls, { disabled: !h.on || busy.has(k) }); };
     const now = current(h, n);
     box.append(
       n.untrusted ? el("p", "", {}, `${h.name} didn't write this file: something else on it did. Agents don't take it as your word.`) : "",
@@ -204,7 +206,7 @@ export function mountMemory(o: ViewOptions): View {
     const key = `${h.id}/${e.id}`, lines = e.changes.flatMap((c) => (["description", "body"] as const).flatMap((f) => (c.before && c.after && c.before[f] !== c.after[f] ? [el("div", "mem-text", { "data-scroll": `log ${key} ${f}`, tabIndex: 0 }, el("del", "", {}, ...whole([["", c.before[f]]])), "\n", el("ins", "", {}, ...whole([["", c.after[f]]])))] : [])));
     const line = e.changes.map((c) => c.after?.description ?? c.before?.description).filter(Boolean).join("; ");
     return el("div", "mem-log", {}, el("div", "", {}, el("span", "mem-t", {}, ...whole([["", cut(line || e.summary, 140)]])), el("span", "mem-when", {}, `${e.action === "undo" ? "put back" : e.by === "gardener" ? "tidied" : "edited"}${e.undone ? ", undone" : ""} · ${memory.all().length > 1 ? `${h.name} · ` : ""}${ago(e.at)}`)), ...lines,
-      !e.undone && !e.undoes && el("div", "mem-acts", {}, button("Undo", `undo ${key}`, () => ask(h.id, `undo ${key}`, "memory.undo", { entry: e.id }, () => "Put back as it was."), "btn", { disabled: !h.on || busy.has(`undo ${key}`) })));
+      !e.undone && !e.undoes && el("div", "mem-acts", {}, button("Undo", `undo ${key}`, () => ask(h.id, `undo ${key}`, "memory.undo", { entry: e.id }, (r: { warn?: string }) => `Put back as it was.${also(r.warn)}`), "btn", { disabled: !h.on || busy.has(`undo ${key}`) })));
   }
 
   function found(): { h: Host; n: Note }[] {
