@@ -53,7 +53,7 @@ concurrency:
   group: ci-${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && format('master-push-{0}', github.run_id) || github.event_name == 'push' && startsWith(github.ref, 'refs/heads/track/') && format('track-push-{0}', github.run_id) || format('{0}-{1}{2}', github.event.pull_request.number || github.ref, github.event_name == 'pull_request' && 'pr' || github.event_name, github.event_name == 'workflow_dispatch' && format('-{0}', github.sha) || '') }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' && !startsWith(github.ref, 'refs/heads/track/') }}
 
-# The runners (William, Nov 22 2026: self-hosted runners labelled sagebrush-ci; @sagebrush's ruling on astra4's review
+# The runners (William, Nov 22 2026: self-hosted runners labelled sagebrush-ci; the coordinator's ruling on a review
 # of the runner plan): with the repository variable SB_CI_RUNNER set (their label), the jobs named in
 # scripts/ci-runner-jobs.json run there, and only for trusted events: a merge-queue group and a push to master or a
 # track (reviewed code).  And with SB_CI_RUNNER_PR set (a second label, its own pool and budget: William, Dec 1 2026,
@@ -84,6 +84,7 @@ jobs:
       app_only: ${{ steps.paths.outputs.app_only }}
       node: ${{ steps.paths.outputs.node }}
       node_tests: ${{ steps.paths.outputs.node_tests }}
+      magma_gates: ${{ steps.paths.outputs.magma_gates }}
       node_tests_shards: ${{ steps.paths.outputs.node_tests_shards }}
       pr_fast: ${{ steps.paths.outputs.pr_fast }}
       web: ${{ steps.paths.outputs.web }}
@@ -307,9 +308,11 @@ jobs:
         #  quarantine.mjs packs the files by the seconds in test/node-test-weights.json (every Nth file left them 8 to
         #  15 min apart); setup is about a minute on the spot VMs, so the count is changed here alone.
         #  5 shards, Dec 6 2026, a measured experiment: with 4 the slowest shard averaged 16.9 min of tests over 10 merge
-        #  groups; kept only if 5 brings that down 2 min or more over 10 groups, for about 1 runner-minute more a group)
-        # (all five, or under PR CI fast shard 1 alone, scripts/ci-paths.mjs node_tests_shards; the shard is always K of
-        #  5, so a fast pull request runs exactly shard 1's files)
+        #  groups; kept only if 5 brings that down 2 min or more over 10 groups, for about 1 runner-minute more a group.
+        #  8 shards, Dec 24 2026: with 5 the longest shard took 30 min on the slowest runners, by the weights measured
+        #  Dec 23; with 8, and the pandas corpus in a file of its own, about 21)
+        # (all eight, or under PR CI fast shards 1 and 2 alone, scripts/ci-paths.mjs node_tests_shards; the shard is always K
+        #  of 8, so a fast pull request runs exactly those shards' files)
         shard: ${{ fromJSON(needs.changes.outputs.node_tests_shards) }}
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && (vars.SB_CI_RUNNER_TRAIN || 'sagebrush-spot-pr') || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (40: shard 1 took 28-29 min on some runners on Dec 3 2026, with 2 shards by file position; the packed shards
@@ -367,7 +370,7 @@ jobs:
       - name: numeric-corpus gains directory
         if: ${{ env.NUMERIC_CORPUS_GAINS == 'report' }}
         run: echo "NUMERIC_CORPUS_GAINS_DIR=$RUNNER_TEMP/numeric-gains-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}" >> "$GITHUB_ENV"
-      - name: Node tests, shard ${{ matrix.shard }}/5
+      - name: Node tests, shard ${{ matrix.shard }}/8
         # CI 44540774555: slowest ordinary test 169 s. Default 300 s per
         # test; seven long sweeps observed at 205-432 s in 44487308167
         # explicitly request 900 s in their test definitions.
@@ -388,7 +391,7 @@ jobs:
           files=(); while IFS= read -r -d '' f; do files+=("$f"); done < <(find dist/test target -maxdepth 1 -type f -name '*.test.js' ! -name 'magma.test.js' ! -name 'matlab.test.js' ! -name 'sprig*.test.js' -print0 | sort -z)
           # (the flake quarantine, test/quarantine.json: each quarantined test skipped in a run of its own file only, run in
           # the long tier; scripts/quarantine.mjs)
-          node scripts/quarantine.mjs run --shard ${{ matrix.shard }}/5 -- node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --files "${files[@]}"
+          node scripts/quarantine.mjs run --shard ${{ matrix.shard }}/8 -- node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --files "${files[@]}"
       # (A1: the shard's gains, <corpus>.json each (numpy, scipy, scipy-long), for the train lander's catch-up PR; the lander
       #  takes the union over shards.  None written: nothing uploaded)
       - name: numeric-corpus gains, for the train lander
@@ -523,16 +526,18 @@ jobs:
     needs: [changes, wasm-modules]
     if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && (needs.changes.outputs.node == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.size_inputs == 'true')) }}
     # (GitHub's runners, except a train's pull request (this repository's, head branch batch/*) under SB_CI_Q7_SPOT ==
-    #  'on': the PR pool, whose hook admits this job only for a batch/ head (scripts/ci-runner-jobs.json pr_head_prefix).
+    #  'on': the PR pool; and this repository's own pull requests under SB_CI_Q7_PR_SPOT == 'on' while SB_CI_RUNNER_PR is
+    #  sagebrush-spot-pr: the PR pool too (William, Dec 15 2026).  Either variable, cleared, sends them back.
     #  It failed its Q7 canary on r18.9, run 46456216150; the variable is the canary's switch, William, Dec 14 2026.
     #  A fork's pull request always gets GitHub's label, never CI_RUNNER: #13154)
     # (master's push runs checks on the main spot pool when SB_CI_RUNNER is set: the coordinator, Dec 20 2026, because
     #  master's hosted queue was the bottleneck; checks is about 14-17 hosted minutes per push and uses no secrets.
     #  Rollback: clear SB_CI_RUNNER.  Fork pull requests still run on hosted runners)
-    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && github.event_name == 'push' && github.ref == 'refs/heads/master' && vars.SB_CI_RUNNER != '' && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_Q7_SPOT == 'on' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && 'sagebrush-spot-pr' || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && github.event_name == 'push' && github.ref == 'refs/heads/master' && vars.SB_CI_RUNNER != '' && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_Q7_SPOT == 'on' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && 'sagebrush-spot-pr' || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_Q7_PR_SPOT == 'on' && vars.SB_CI_RUNNER_PR == 'sagebrush-spot-pr' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && 'sagebrush-spot-pr' || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (25: it ran 661-908 s on GitHub's runners on Dec 3 2026, and at 15 a run whose suites had all passed was cancelled,
-    #  failing the size gate closed)
-    timeout-minutes: 25
+    #  failing the size gate closed.  35 since Dec 23 2026: it took 20-21 minutes on master, and one slow hosted machine
+    #  was cut off at 25, run 51199612914)
+    timeout-minutes: 35
     steps:
       # (depth 2: the merge commit's base, for core-api-surface.mjs --verify-stamp)
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -614,24 +619,6 @@ jobs:
           # (the architecture article: its links pinned and present at their commit, its pages current, its board on the built site)
           node scripts/architecture-article.mjs --check
           node scripts/web-tests.mjs run checks.7
-      # The tested merge's size record, measured from the build above.
-      - name: the size record
-        run: |
-          mkdir -p "$RUNNER_TEMP/size-record"
-          node scripts/size-measure.mjs --record --out "$RUNNER_TEMP/size-record/sizes.json"
-      # The npm package's packed and unpacked bytes, beside the record and never
-      # part of the gate (plan-npm-pack-metrics-r3): report-only, so a failure
-      # here is a reason in the summary, not a failed job
-      - name: the npm package metrics
-        continue-on-error: true
-        timeout-minutes: 2
-        run: node scripts/npm-pack-metrics.mjs --record --out "$RUNNER_TEMP/size-record/npm-pack.json"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: sizes-${{ github.sha }}
-          path: ${{ runner.temp }}/size-record/
-          retention-days: 90
-          if-no-files-found: error
       - name: Mermaid flowcharts against Mermaid's parser
         run: |
           mermaid_src="$(mktemp -d "${RUNNER_TEMP}/sagebrush-mermaid-src.XXXXXX")"
@@ -664,6 +651,61 @@ jobs:
         run: |
           git fetch --quiet --unshallow origin master || git fetch --quiet origin master
           node scripts/wasm-pins.mjs --pending-age --max-hours 24
+
+  # The tested commit's size record and offline totals, in a job of their own, which ends as soon as they are known: a
+  # landing on master waits for the `offline: ... totals` line web/build.ts prints here, and GitHub gives out a job's log
+  # only when the job has ended.  In checks, which runs the suites on the same build, they came about 20 minutes later.
+  # The build is size-base's: the same four commands, toolchain and measuring script, so the two records compare.  Keep
+  # tests out of this job.  (Always a GitHub runner: the self-hosted ones' admission list, scripts/ci-runner-jobs.json,
+  # doesn't have it)
+  size-totals:
+    needs: [changes, wasm-modules]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && (needs.changes.outputs.node == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.size_inputs == 'true')) }}
+    runs-on: ${{ (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: detect CI CPU quota
+        run: scripts/ci-cpus.sh
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # branch stable
+        with:
+          toolchain: "1.99.1"
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 11
+      # (the same pins as size-base and checks: size-measure.mjs toolchain)
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .node-version
+          cache: ${{ github.event_name != 'merge_group' && 'pnpm' || '' }}
+      # (the five modules: this run's wasm-modules artifact when it built them, else the published pins)
+      - uses: ./.github/actions/wasm-modules
+        with:
+          artifact: ${{ needs.wasm-modules.result == 'success' }}
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+      - run: pnpm install --frozen-lockfile
+      - name: build
+        run: pnpm run build && node scripts/build-cli.mjs && bun web/build.ts && node scripts/build-cli.mjs
+      # The tested merge's size record, measured from the build above.
+      - name: the size record
+        run: |
+          mkdir -p "$RUNNER_TEMP/size-record"
+          node scripts/size-measure.mjs --record --out "$RUNNER_TEMP/size-record/sizes.json"
+      # The npm package's packed and unpacked bytes, beside the record and never
+      # part of the gate (plan-npm-pack-metrics-r3): report-only, so a failure
+      # here is a reason in the summary, not a failed job
+      - name: the npm package metrics
+        continue-on-error: true
+        timeout-minutes: 2
+        run: node scripts/npm-pack-metrics.mjs --record --out "$RUNNER_TEMP/size-record/npm-pack.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sizes-${{ github.sha }}
+          path: ${{ runner.temp }}/size-record/
+          retention-days: 90
+          if-no-files-found: error
 
   # The tested base's size record (plan-growth-budget-r5 §1.1, §1.5): the
   # base's own push record when one is usable, else the base rebuilt once, in
@@ -785,7 +827,7 @@ jobs:
   # Stateless per-change backstop. Missing measurement jobs fail closed,
   # except when the classifier certifies no measured or gate input changed.
   size-gate:
-    needs: [changes, checks, size-base]
+    needs: [changes, size-totals, size-base]
     if: always() && (github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '')
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && (vars.SB_CI_RUNNER_TRAIN || 'sagebrush-spot-pr') || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 5
@@ -803,13 +845,13 @@ jobs:
         with:
           node-version-file: .node-version
       - uses: ./.github/actions/download-artifact-retry
-        if: needs.checks.result == 'success' && needs.size-base.result == 'success'
+        if: needs.size-totals.result == 'success' && needs.size-base.result == 'success'
         with:
           name: sizes-${{ github.sha }}
           path: ${{ runner.temp }}/size-merge
       # Absolute runs have no base records.
       - uses: ./.github/actions/download-artifact-retry
-        if: needs.checks.result == 'success' && needs.size-base.result == 'success' && needs.size-base.outputs.mode != 'absolute'
+        if: needs.size-totals.result == 'success' && needs.size-base.result == 'success' && needs.size-base.outputs.mode != 'absolute'
         with:
           name: size-base-${{ github.sha }}
           path: ${{ runner.temp }}/size-records
@@ -933,7 +975,7 @@ jobs:
         env:
           TRACK_PULL: ${{ steps.track.outputs.pull }}
           CHANGES: ${{ needs.changes.result }}
-          CHECKS: ${{ needs.checks.result }}
+          TOTALS: ${{ needs.size-totals.result }}
           BASE: ${{ needs.size-base.result }}
           SIZE_GATE_NODE: ${{ needs.changes.outputs.node }}
           SIZE_GATE_WEB: ${{ needs.changes.outputs.web }}
@@ -947,10 +989,10 @@ jobs:
           mkdir -p "$RUNNER_TEMP/size-records"
           if [ "$CHANGES" = success ] && [ "$QUEUE_TESTED" = true ]; then
             echo "size gate: this exact commit passed it in its merge_group run (scripts/ci-queue-tested.mjs)" | tee -a "$GITHUB_STEP_SUMMARY"
-          elif [ "$CHANGES" = success ] && [ "$CHECKS" = skipped ] && [ "$BASE" = skipped ] && [ "$SIZE_GATE_NODE" != true ] && [ "$SIZE_GATE_WEB" != true ] && [ "$SIZE_INPUTS" != true ]; then
+          elif [ "$CHANGES" = success ] && [ "$TOTALS" = skipped ] && [ "$BASE" = skipped ] && [ "$SIZE_GATE_NODE" != true ] && [ "$SIZE_GATE_WEB" != true ] && [ "$SIZE_INPUTS" != true ]; then
             node scripts/size-measure.mjs --gate --docs-only --out "$RUNNER_TEMP/size-records/size-gate.json"
-          elif [ "$CHECKS" != success ] || [ "$BASE" != success ]; then
-            echo "size-gate fails closed: changes $CHANGES, checks $CHECKS, size-base $BASE"
+          elif [ "$TOTALS" != success ] || [ "$BASE" != success ]; then
+            echo "size-gate fails closed: changes $CHANGES, size-totals $TOTALS, size-base $BASE"
             exit 1
           else
             cp "$RUNNER_TEMP/size-merge/sizes.json" "$RUNNER_TEMP/size-records/merge-record.json"
@@ -990,7 +1032,9 @@ jobs:
     # processes with their own Miniflare and Chromium, so no shard depends on another's state)
     # (and on every master push, its seven hosted and LTI shards at least: the DEV deploy's gate, ci-paths deploy_gate)
     if: ${{ !contains(needs.changes.outputs.plan_skip, ',web-sync,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && ((needs.changes.outputs.web == 'true' && needs.changes.outputs.full == 'true') || needs.changes.outputs.deploy_gate == 'true'))) }}
-    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && (vars.SB_CI_RUNNER_TRAIN || 'sagebrush-spot-pr') || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    # (hosted-portable always on GitHub's runner: the self-hosting suite's disk tests need an ext4 with a journal, and
+    # our machines' job disk has none)
+    runs-on: ${{ matrix.shard == 'hosted-portable' && 'ubuntu-24.04' || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && (vars.SB_CI_RUNNER_TRAIN || 'sagebrush-spot-pr') || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 40
     strategy:
       fail-fast: false
@@ -1235,6 +1279,13 @@ jobs:
         with:
           python-version: "3.14.10"
       - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
+      # (a second build, the test build, in its own folder: the workspace's test seams in (web/build.ts
+      # SAGEBRUSH_TEST_HOOKS), for the notebook journal write test (W13b-c), whose header serves web/dist-hooks
+      # (SB_TEST_SITE); web/dist above stays the build that ships, and every other suite uses it)
+      - run: bun web/build.ts
+        env:
+          SAGEBRUSH_TEST_HOOKS: "1"
+          SAGEBRUSH_OUT_DIR: web/dist-hooks
       - name: runner, workspace and board frame
         run: |
           python3 web/serve.py 8765 &
@@ -1405,6 +1456,51 @@ jobs:
       - name: the Numbl corpus
         if: needs.changes.outputs.long == 'true'
         run: node scripts/web-tests.mjs run web-runner-sync.2
+
+  # The Agents page with the person's own computers (hosts), in Chrome against the assembled host: their own job, split from
+  # web-runner-sync before the suites that come with hosts would take it past its 20 minutes. The same setup and tier.
+  web-hosts:
+    needs: [changes, wasm-modules]
+    # (the full tier only, as web-runner-sync)
+    if: ${{ !contains(needs.changes.outputs.plan_skip, ',web-hosts,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.web == 'true' && needs.changes.outputs.full == 'true')) }}
+    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && (vars.SB_CI_RUNNER_TRAIN || 'sagebrush-spot-pr') || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: detect CI CPU quota
+        run: scripts/ci-cpus.sh
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 11
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .node-version
+          cache: ${{ github.event_name != 'merge_group' && 'pnpm' || '' }}
+      # (the five modules: this run's wasm-modules artifact when it built them, else the published pins)
+      - uses: ./.github/actions/wasm-modules
+        with:
+          artifact: ${{ needs.wasm-modules.result == 'success' }}
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.14.10"
+      - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
+      - name: the Agents page with a person's own computers
+        run: |
+          python3 web/serve.py 8765 &
+          server_pid=$!
+          cleanup_server() {
+            kill "$server_pid" 2>/dev/null || true
+            wait "$server_pid" 2>/dev/null || true
+          }
+          trap cleanup_server EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          node scripts/wait-for-port.mjs 8765
+          kill -0 "$server_pid"
+          node scripts/web-tests.mjs run web-hosts.1
 
   # The agents chat's artifacts: their own job (split from web-runner-sync on Nov 2: with A14's cases the two steps
   # together passed that job's 20 minutes). The same setup and tier as web-runner-sync.
@@ -1668,10 +1764,11 @@ jobs:
         # remote-preview, terminal (with space) and latex, since Dec 1 2026)
         include: ${{ fromJSON(needs.changes.outputs.web_matrix) }}
     # (GitHub's runners, except a train's pull request (this repository's, head branch batch/*) under SB_CI_Q7_SPOT ==
-    #  'on': the PR pool, whose hook admits this job only for a batch/ head (scripts/ci-runner-jobs.json pr_head_prefix).
+    #  'on': the PR pool; and this repository's own pull requests under SB_CI_Q7_PR_SPOT == 'on' while SB_CI_RUNNER_PR is
+    #  sagebrush-spot-pr: the PR pool too (William, Dec 15 2026).  Either variable, cleared, sends them back.
     #  It failed its Q7 canary on r18.9, run 46456216150; the variable is the canary's switch, William, Dec 14 2026.
     #  A fork's pull request always gets GitHub's label, never CI_RUNNER: #13154)
-    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_Q7_SPOT == 'on' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && 'sagebrush-spot-pr' || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_Q7_SPOT == 'on' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && 'sagebrush-spot-pr' || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_Q7_PR_SPOT == 'on' && vars.SB_CI_RUNNER_PR == 'sagebrush-spot-pr' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && 'sagebrush-spot-pr' || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (each job's groups about 10 min or less since Dec 1 2026: notebook about 10, remote compute's preview about 9,
     # board about 8, board-b about 9, latex about 7.5, space and the terminal about 6)
     timeout-minutes: 30
@@ -1855,8 +1952,14 @@ jobs:
     needs: [changes, wasm-modules]
     if: ${{ !contains(needs.changes.outputs.plan_skip, ',modes,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.modes == 'true')) }}
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && (vars.SB_CI_RUNNER_TRAIN || 'sagebrush-spot-pr') || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
-    # (one job for its four groups, the CI capacity ruling, Nov 22 2026: each was about 1-5 min, mostly setup)
-    timeout-minutes: 30
+    # (one job id for its four groups, the CI capacity ruling, Nov 22 2026: each was about 1-5 min, mostly setup)
+    timeout-minutes: 40  # (17 to 20 minutes on most machines; 30 cut off two runs in their last group, Dec 23 2026)
+    strategy:
+      fail-fast: false
+      matrix:
+        # (2 parts, Dec 24 2026: on the slower machines the whole took more than 40 min and was cut off in two runs that
+        #  day with no test failing; there the .sage files take 25 min and the other groups about 15)
+        part: [sage, "magma, matlab, numeric, aux"]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: detect CI CPU quota
@@ -1882,17 +1985,22 @@ jobs:
           cache-dependency-path: .github/requirements-ci.txt
       - run: python3 -m pip install scipy==1.18.1 numpy==2.5.1 mpmath==1.3.0
       - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs
-      - name: mode groups sage, magma-matlab, numeric and aux
+      - name: mode group sage
+        if: matrix.part == 'sage'
+        env:
+          NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
+        run: python3 sage-tests/run.py -v
+      - name: mode groups magma-matlab, numeric and aux
+        if: matrix.part == 'magma, matlab, numeric, aux'
         env:
           NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
         run: |
           failed=""
           # (its own status, local: the caller's rc must keep an earlier command's failure)
           group() { local status=0; echo "::group::$1"; shift; "$@" || status=$?; echo "::endgroup::"; return $status; }
-          for GROUP in sage magma-matlab numeric aux; do
+          for GROUP in magma-matlab numeric aux; do
             rc=0
             case "$GROUP" in
-              sage) group sage python3 sage-tests/run.py -v || rc=$? ;;
               magma-matlab)
                 group magma python3 magma-tests/run.py -v || rc=$?
                 group matlab python3 matlab-tests/run.py -v || rc=$?
@@ -2670,8 +2778,16 @@ jobs:
     if: ${{ !contains(needs.changes.outputs.plan_skip, ',engine-modes,') && (!cancelled() && needs.changes.result == 'success' && needs.engine-wasm.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_full == 'true')) }}
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && (vars.SB_CI_RUNNER_TRAIN || 'sagebrush-spot-pr') || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (18 until Dec 7: master's runs took 18.0, 17.3, 14.4, 11.7 and 13.9 min, and #5366's passed every step, then hit
-    #  the limit in post-job cleanup)
-    timeout-minutes: 25
+    #  the limit in post-job cleanup; 25 until Dec 23: on GitHub's slower machines the Sage programs take about 900 s and
+    #  the Magma ones 420 s, where others need 550 to 670 s and 256 to 306 s, and four runs in one night were cut off with
+    #  every test passing so far)
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        # (2 parts, Dec 24 2026: the whole took 34 min on the slower machines and was cut off at 35 in five runs that day
+        #  with no test failing; there the .sage files take 23 to 25 min, the .m files and the Octave ones about 11)
+        part: [sage, "magma, matlab"]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: detect CI CPU quota
@@ -2697,13 +2813,20 @@ jobs:
           cache-dependency-path: .github/requirements-ci.txt
       - run: python3 -m pip install scipy==1.18.1 numpy==2.5.1
       - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs
-      - name: Sage, calculus, Magma and MATLAB on the fresh engine
+      - name: Sage and calculus on the fresh engine
+        if: matrix.part == 'sage'
         env:
           SAGEBRUSH_TIME_SCALE: "3"
           NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
         run: |
           python3 sage-tests/run.py -v
           python3 sage-tests/run_calculus.py
+      - name: Magma and MATLAB on the fresh engine
+        if: matrix.part == 'magma, matlab'
+        env:
+          SAGEBRUSH_TIME_SCALE: "3"
+          NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
+        run: |
           python3 magma-tests/run.py -v
           python3 matlab-tests/run.py -v
 
@@ -3094,6 +3217,38 @@ jobs:
           kill -0 "$server_pid"
           node scripts/web-tests.mjs run lookalike-controls
 
+  # (the Magma consistency gates in the PR tier, the coordinator's ruling (b), Dec 20 2026: a pull request touching Magma's
+  #  bindings or catalog (scripts/ci-paths.mjs magma_gates) runs the two gates a train otherwise first meets -- catalog
+  #  gate 2 for magma mode and the Magma docsearch index -- so a missing catalog or index entry fails on its own run, not
+  #  in a train.  #21241, #21120, #20896.  On GitHub's runners: a few minutes, free for a public repository)
+  magma-gates:
+    needs: [changes, wasm-modules]
+    if: ${{ !contains(needs.changes.outputs.plan_skip, ',magma-gates,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && (github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.magma_gates == 'true') }}
+    runs-on: ${{ (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 11
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .node-version
+          cache: ${{ github.event_name != 'merge_group' && 'pnpm' || '' }}
+      - uses: ./.github/actions/wasm-modules
+        with:
+          artifact: ${{ needs.wasm-modules.result == 'success' }}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.14.10"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      - name: "Magma gates: catalog gate 2 (magma mode) and the Magma docsearch index"
+        env:
+          SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
+        run: |
+          node scripts/quarantine.mjs run -- node --test --test-timeout=300000 --test-name-pattern='^(catalog.gate.2:.every.public.name.of.magma.mode.|every.intrinsic.Magma.mode.binds.)' --files dist/test/catalog.test.js dist/test/docsearch.test.js
+
   ci:
     # (under PR CI fast the aggregate reports as ci-fast, never as ci, the check master's ruleset requires: a fast run
     #  is never the last CI before master, so a fast pull request lands only inside a train, whose batch/* run is the full
@@ -3103,16 +3258,19 @@ jobs:
     needs:
       - changes
       - census
+      - magma-gates
       - records
       - node-tests
       - language-node
       - sprig
       - checks
+      - size-totals
       - size-gate
       - web-sync
       - web-runner
       - web-export
       - web-runner-sync
+      - web-hosts
       - web-artifacts
       - web-lookalike
       - web-sync-ops
@@ -3145,13 +3303,13 @@ jobs:
         env:
           CHANGES: ${{ needs.changes.result }}
           RESULTS: >-
-            ${{ needs.changes.result }} ${{ needs.census.result }} ${{ needs.records.result }}
+            ${{ needs.changes.result }} ${{ needs.census.result }} ${{ needs.magma-gates.result }} ${{ needs.records.result }}
             ${{ needs.node-tests.result }}
             ${{ needs.language-node.result }}
             ${{ needs.sprig.result }}
-            ${{ needs.checks.result }} ${{ needs.size-gate.result }}
+            ${{ needs.checks.result }} ${{ needs.size-totals.result }} ${{ needs.size-gate.result }}
             ${{ needs.web-sync.result }}
-            ${{ needs.web-runner.result }} ${{ needs.web-export.result }} ${{ needs.web-runner-sync.result }} ${{ needs.web-artifacts.result }}
+            ${{ needs.web-runner.result }} ${{ needs.web-export.result }} ${{ needs.web-runner-sync.result }} ${{ needs.web-hosts.result }} ${{ needs.web-artifacts.result }}
             ${{ needs.web-lookalike.result }} ${{ needs.web-sync-ops.result }}
             ${{ needs.web-browser.result }}
             ${{ needs.interrupt-matrix.result }}

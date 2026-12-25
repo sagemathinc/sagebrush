@@ -55,6 +55,48 @@ test("notebook: a cell's syntax error is IPython's, Cell In[N] with the count th
   assert.equal((await run("x = 1\ny = (1 2)", { count: 4, sage: true })).text, ["  Cell In[4], line 2", "    y = (1 2)", "         ^", "SyntaxError: invalid syntax. Perhaps you forgot a comma?", ""].join("\n"));
 });
 
+test("notebook: a traceback through a function of an earlier cell: each frame's line in its own cell, its source shown (#15968)", async () => {
+  // (IPython 9.15.0: lines 1 and 2; web/cocalc/input-journal.js tells the frames apart by the source lines)
+  const run = await session();
+  for (const sage of [false, true]) {
+    await run("\n\n\ndef fail():\n    raise ValueError", { sage });
+    assert.equal((await run("\n\nfail()", { sage })).text, 'Traceback (most recent call last):\n  File "<cell>", line 1, in <module>\n    fail()\n  File "<cell>", line 2, in fail\n    raise ValueError\nValueError\n');
+  }
+});
+
+test("notebook: a cell's leading blank lines aren't counted in its errors' lines, as IPython drops them (#15968)", async () => {
+  const run = await session();
+  // (IPython 9.15.0: leading_empty_lines, lines of only whitespace too)
+  for (const [code, line] of [["\n\n1 +", 1], ["   \n\t\n1 +", 1], ["\u00a0\n\u3000\n1 +", 1], ["\r\n\r\n1 +", 1], ["\n\nx = 1\n\n1 +", 3], ["1 +", 1], ["# c\n\n1 +", 3]] as const) {
+    for (const sage of [false, true]) {
+      const r = await run(code, { count: 1, sage });
+      assert.equal(r.text, [`  Cell In[1], line ${line}`, "    1 +", "       ^", "SyntaxError: invalid syntax", ""].join("\n"), JSON.stringify([code, sage]));
+    }
+  }
+  for (const [code, line] of [["\n\nx = 1\nraise ValueError", 2], ["  \n\nx = 1\nraise ValueError", 2], ["\n\n  x = 1\n  raise ValueError", 2], ["x = 1\nraise ValueError", 2], ["x = 1\n\nraise ValueError", 3]] as const) {
+    for (const sage of [false, true]) {
+      const r = await run(code, { count: 2, sage });
+      assert.equal(r.text, `Traceback (most recent call last):\n  File "<cell>", line ${line}, in <module>\n    raise ValueError\nValueError\n`, JSON.stringify([code, sage]));
+    }
+  }
+  // (a function's first line and an assigned magic's line are the same text's)
+  assert.equal((await run("\n\ndef f():\n    return 1\nprint(f.__code__.co_firstlineno)")).text, "1\n");
+  // (its code in the cell's own tree, so it sees a function's names: only when its line is the one marked)
+  assert.match((await run("\n\ndef g():\n    z = 6\n    v = %time z * 7\n    return v\nprint(g())")).text, /^42$/m);
+  // (page-order scoping's initialization line keeps its place, before the statement after it)
+  const init = "if 'x' in (lambda: 0).__globals__ or 'x' in (lambda: 0).__builtins__: x\u02b92 = (lambda: x)()  # page-order scoping";
+  await run("x = 5");
+  assert.equal((await run(`\n\nprint('a')\nx = 6\n${init}\nprint(x\u02b92)`, { scoped: { "x\u02b92": "x" } })).text, "a\n6\n");
+  // (and inside a line, after a docstring a form feed comes before, which ends a line for IPython: by its column there)
+  await run("y = 7");
+  const split = await run(`\n\n\f"doc"; # page-order scoping: the line goes on after the next\n${init.replaceAll("x", "y")}\nprint(y\u02b92)`, { scoped: { "y\u02b92": "y" } });
+  assert.equal(split.text, "7\n");
+  // (the Console's input is as given; Magma and MATLAB count their own cells' lines)
+  assert.match((await run("\n\nx = (1 2)", { repl: true })).text, /line 3\n/);
+  assert.match((await run("\n\nx := ;", { magma: true })).text, /\(line 3\)/);
+  assert.match((await run("\n\ny = (1", { matlab: true })).text, /line 3\n/);
+});
+
 test("notebook: no count, a console line, or a SyntaxError raised running the cell keep CPython's form", async () => {
   const run = await session();
   // (no count sent: a board's run)
@@ -95,6 +137,9 @@ test("Jupyter kernel: a cell's syntax error is IPython's, Cell In[N] with its ex
     reply = await k.exec("def g():\n\tif 1:\n\t\treturn (1 2)");
     assert.deepEqual([reply.execution_count, reply.traceback], [4, tb(4, 3, "return (1 2)", 12, comma)]);
     assert.deepEqual((await k.exec("print('hi'")).traceback, tb(5, 1, "print('hi'", 14, "_IncompleteInputError: incomplete input"));
+    // (leading blank lines aren't counted, #15968)
+    assert.equal((await k.exec("\n \n1 +")).traceback[0], "  Cell In[6], line 1");
+    assert.match((await k.exec("\n\nx = 1\nraise ValueError")).traceback.join("\n"), /File "<cell>", line 2, in <module>\n {4}raise ValueError/);
     // (raised running the cell: CPython's traceback)
     assert.match((await k.exec("exec('1 +')")).traceback[0], /^Traceback/);
   } finally {

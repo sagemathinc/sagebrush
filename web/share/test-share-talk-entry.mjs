@@ -12,16 +12,15 @@ import { mkdtempSync, rmSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { devtoolsPort } from "../test-port.mjs";
+import { devtoolsPort, launchChrome } from "../test-port.mjs";
 
 const WHY = "Sharing isn't available here: upload this file, and the files it uses, to sagebrush.space and share it there";
 const web = join(dirname(fileURLToPath(import.meta.url)), "..");
 const server = spawn("python3", [join(web, "serve.py"), "0"], { stdio: ["ignore", "pipe", "ignore"] });
 const port = await new Promise((r) => server.stdout.once("data", (d) => r(Number(String(d).match(/\d+/)[0]))));
 const site = `http://127.0.0.1:${port}/`;
-const profile = mkdtempSync(join(tmpdir(), "sb-talk-entry-"));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", "--window-size=1200,800", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
+const { profile, close } = launchChrome("sb-talk-entry-", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", "--window-size=1200,800", "about:blank"]);
 let failures = 0;
 const ok = (c, msg) => { console.log((c ? "ok   " : "FAIL ") + msg); if (!c) failures++; };
 const J = JSON.stringify;
@@ -101,7 +100,7 @@ try {
   await ev(`(() => { globalThis.__sbTexSaveWrite = async () => { throw new Error("the test's failed write"); }; const t = document.querySelector(".tex-src"); t.value = t.value.replace("Hello", "Hello, unsaved"); t.dispatchEvent(new Event("input")); return true; })()`);
   await ev(`(document.querySelector('.tex-filemenu [data-item="share"]').click(), true)`);
   await until("document.querySelector('#sbfolderdlg')?.open", 20000);
-  await until("!/^Checking|^Listing/.test(document.querySelector('#sbfolderdlg [role=status]').textContent)", 20000);
+  await until("!/^(Checking|Listing|Finding)/.test(document.querySelector('#sbfolderdlg [role=status]').textContent)", 20000);
   const sf = await ev("({ status: document.querySelector('#sbfolderdlg [role=status]').textContent, rows: document.querySelectorAll('#sbfolderdlg .row').length })");
   ok(sf.status === "Couldn't save the document, so nothing was shared. Try again in a moment." && sf.rows === 0, "an edit the editor can't save: Share… stops at the save, board's line, nothing listed (" + J(sf) + ")");
   await ev("(delete globalThis.__sbTexSaveWrite, document.querySelector('#sbfolderdlg').close(), true)");
@@ -125,11 +124,8 @@ try {
 } catch (e) {
   ok(false, "the test failed: " + (e?.stack ?? e));
 } finally {
-  const exited = new Promise((r) => (chrome.exitCode !== null ? r() : chrome.once("exit", r)));
-  chrome.kill();
   server.kill();
-  await exited;
-  rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  await close();
 }
 console.log(failures ? `${failures} FAILED` : "all ok");
 process.exit(failures ? 1 : 0);

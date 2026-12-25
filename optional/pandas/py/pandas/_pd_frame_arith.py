@@ -407,7 +407,22 @@ def _row_compare_columns(f, s):
     vals = s._pd_col.tolist()
     if isinstance(d, str) and d != "object":
         return [Column(d, np.full(n, s._pd_col._pd_values[j], dtype=d)) for j in range(len(vals))]
-    return [column_from([vals[j]] * n) for j in range(len(vals))]
+    # (values of several kinds stay objects: a date's string is not equal to a Timestamp, as a column of times would read it)
+    return [column_from([vals[j]] * n, d) for j in range(len(vals))]
+
+
+def _row_compare(f, s, op):
+    # (each column compared with the row's value there; a frame of times alone is one array in pandas, which infers the
+    # row as a whole: beside a row of several kinds it is compared value by value, and a string in the row is not parsed)
+    from . import _pd_reduce as R
+    from ._pd_datetime import DT
+    from ._pd_index import inferred_times
+    mixed = False
+    if s._pd_col.dtype == "object" and all(c.dtype is DT for c in f._pd_cols):
+        vals = [v for v in s._pd_col.tolist() if not is_missing(v) or type(v).__name__ == "NaTType"]
+        mixed = not all(isinstance(v, str) for v in vals) and not inferred_times([v for v in vals if not is_missing(v)])
+    return [R.compare(column_from(c.tolist(), "object") if mixed else c, r, op)
+            for c, r in zip(f._pd_cols, _row_compare_columns(f, s))]
 
 
 def compare(f, other, op, axis="columns", level=None, method=False):
@@ -428,7 +443,7 @@ def compare(f, other, op, axis="columns", level=None, method=False):
         if not method or same:
             if not same:
                 raise ValueError("Can only compare identically-labeled (both index and columns) DataFrame objects")
-            return _frame([R.compare(a, b, op) for a, b in zip(f._pd_cols, other._pd_cols)], f._pd_columns.copy(),
+            return _frame([R.compare(a, b, op, R.array_name_of(b)) for a, b in zip(f._pd_cols, other._pd_cols)], f._pd_columns.copy(),
                           f._pd_index.copy())
         _unique_columns(f, owner)
         _unique_columns(other, owner)
@@ -460,7 +475,7 @@ def compare(f, other, op, axis="columns", level=None, method=False):
             if not other._pd_index.equals(f._pd_columns):
                 raise ValueError("Operands are not aligned. Do `left, right = left.align(right, axis=1)` before "
                                  "operating.")
-            return _frame([R.compare(c, r, op) for c, r in zip(f._pd_cols, _row_compare_columns(f, other))],
+            return _frame(_row_compare(f, other, op),
                           f._pd_columns.copy(), f._pd_index.copy())
         _unique_columns(f, owner)
         if not other._pd_index.is_unique:
@@ -493,7 +508,5 @@ def compare(f, other, op, axis="columns", level=None, method=False):
             return _frame([R.compare(c, s._pd_col, op) for c in f._pd_cols], f._pd_columns.copy(), f._pd_index.copy())
         if len(values) != k:
             raise ValueError("Unable to coerce to Series, length must be %d: given %d" % (k, len(values)))
-        rights = _row_compare_columns(f, _operand_series(values))
-        return _frame([R.compare(c, r, op) for c, r in zip(f._pd_cols, rights)], f._pd_columns.copy(),
-                      f._pd_index.copy())
+        return _frame(_row_compare(f, _operand_series(values), op), f._pd_columns.copy(), f._pd_index.copy())
     return _frame([R.compare(c, other, op) for c in f._pd_cols], f._pd_columns.copy(), f._pd_index.copy())

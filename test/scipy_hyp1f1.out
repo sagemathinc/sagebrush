@@ -1,0 +1,77 @@
+hyp1f1
+bool_ float32 float32 float64 float64 float32 float32
+int8 float32 float32 float64 float32 float32 float32
+uint8 float32 float32 float64 float32 float32 float32
+int16 float32 float32 float64 float32 float32 float32
+uint16 float32 float32 float64 float32 float32 float32
+int32 float64 float64 float64 float64 float64 float64
+uint32 float64 float64 float64 float64 float64 float64
+int64 float64 float64 float64 float64 float64 float64
+float32 float32 float32 float32 float32 float32 float32
+float64 float64 float64 float64 float64 float64 float64
+float64 float32 float64 float32
+(2, 3) float32 ['7.3801', '3.4415', '1.7534', '-2', '-1', '0']
+(0, 3) (2, 2)
+ValueError
+TypeError
+hyperu
+bool_ float32 float32 float64 float64 float32 float32
+int8 float32 float32 float64 float32 float32 float32
+uint8 float32 float32 float64 float32 float32 float32
+int16 float32 float32 float64 float32 float32 float32
+uint16 float32 float32 float64 float32 float32 float32
+int32 float64 float64 float64 float64 float64 float64
+uint32 float64 float64 float64 float64 float64 float64
+int64 float64 float64 float64 float64 float64 float64
+float32 float32 float32 float32 float32 float32 float32
+float64 float64 float64 float64 float64 float64 float64
+float64 float32 float64 float32
+(2, 3) float32 ['0.54061', '0.64569', '0.85989', '2', '1', '0']
+(0, 3) (2, 2)
+ValueError
+TypeError
+values
+hyp1f1 (-1, -2, 1) 1.5
+hyp1f1 (-2, -2, 1.5) 3.625
+hyp1f1 (3, 3, 1) 2.71828183
+hyp1f1 (1, 2, 800) inf
+hyp1f1 (1, 2, -800) 0.00125
+hyp1f1 (2, 3, 0) 1
+hyp1f1 (-3, -2, 1) inf
+hyp1f1 (1, -2, 0) inf
+hyp1f1 (1, 0, 2) inf
+hyp1f1 (nan, 0, 0) nan
+hyp1f1 (0, nan, 1) nan
+hyp1f1 (1, 2, nan) nan
+hyp1f1 (-7.25, 3.5, 7.5) 0.0456272133
+hyp1f1 (4.5, 13, -47) 0.000506810487
+hyp1f1 (115.5, 55.75, -3.125) 0.00124201223
+hyp1f1 (-3.5, -245.5, 74) 11.9541241
+hyp1f1 (-0.5, -258.5, 82) 2.7162075e+15
+hyp1f1 (33.56140033338977, -1425.7213253549207, -968.98140537922) 3.9736947e+17
+hyp1f1 (1937.8881889645168, -24.208750152907974, -1221.1762127959057) 1.88577573e-212
+hyp1f1 (-848.6660657749179, 976.8948900654539, 569.4485320266373) -2.43690858e-248
+hyperu (0, 1, 0) 1
+hyperu (-1, 1, 0) -1
+hyperu (-2, 1, 0) 2
+hyperu (1, 0, 0) 1
+hyperu (-1, 0, 0) 0
+hyperu (-2, -3, 0) 6
+hyperu (2, 1, 0) inf
+hyperu (1, 2, inf) 0
+hyperu (1, 3, inf) 0
+hyperu (2, 3, inf) 0
+hyperu (2, 3, -1) nan
+hyperu (nan, 1, 0) nan
+hyperu (0, nan, 2) nan
+hyperu (0, 1, nan) nan
+hyperu (-2, -3, 1) 11
+hyperu (-9, -8, 0.1) 1e-09
+hyperu (-12, -8, 0.1) -1.280759e-06
+hyperu (-20, -12, 0.01) -3.88751199e-18
+hyperu (-30, -21, 0.01) 2.35170298e-33
+hyperu (-30, -18.5, 0.25) -1.57798322e+23
+hyperu (-39.5, -39.75, 1) 9.64540957e+47
+hyperu (-69.5, -69.75, 1) 1.2358193e+100
+hyperu (-127.5, -127.75, 1) 3.42893984e+215
+hyperu (0.3, 1.25, 400) 0.165716497

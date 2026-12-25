@@ -14,7 +14,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hasSite, SITE_GENERATED_ROOTS } from "../site-dir.mts";
-import { DOC_SYNC_ORIGINS, SYNC_CONFIRM_DOCS, SYNC_CONFIRM_FILES_ONLY, SYNC_CONFIRM_MAYBE, syncConfirmDocs, selfHostedAnswer, DOC_SYNC_RELOAD, docSyncOrigin, docSyncAvailable, docSyncSelfHosted, docSyncAllowed, untilAllowed, enableDocSync, followDocSync, docSyncChannel } from "./doc-sync-switch.ts";
+import { DOC_SYNC_ORIGINS, SYNC_CONFIRM_DOCS, SYNC_CONFIRM_FILES_ONLY, SYNC_CONFIRM_MAYBE, syncConfirmDocs, selfHostedAnswer, DOC_SYNC_RELOAD, docSyncOrigin, docSyncAvailable, docSyncSelfHosted, docSyncAllowed, untilAllowed, stayAsker, STAY_GAP_MS, enableDocSync, followDocSync, docSyncChannel } from "./doc-sync-switch.ts";
 
 const here = dirname(fileURLToPath(import.meta.url)), web = join(here, "..");
 const results = [];
@@ -166,6 +166,24 @@ check(/notebooks' code and text sync too, but not their outputs/.test(SYNC_CONFI
   check((await docSyncSelfHosted(SELF, async () => reply({ body: { available: true } }))) === false && (await docSyncSelfHosted(SELF, async () => reply({ body: { available: false, public_url: SELF } }))) === false && (await docSyncSelfHosted(SELF, async () => reply())) === true, "docSyncSelfHosted is selfHostedAnswer's yes");
 }
 
+// (whether notebooks stay on the device that made them, as the Files list asks it)
+{
+  let asked = 0, t = 0, body = { available: true };
+  const status = async () => { asked++; if (!body) throw new TypeError("network"); return reply({ body }); };
+  const own = stayAsker(PROD, status);
+  check((await own()) === false && asked === 0, "stayAsker on PROD's origin: no, nothing asked");
+  const a = stayAsker(SELF, status, DOC_SYNC_ORIGINS, () => t);
+  check((await Promise.all([a(), a()])).join() === "true,true" && (t += 10 * STAY_GAP_MS, await a()) === true && asked === 1, "…a site whose status doesn't name it: yes, asked once a page: " + asked);
+  asked = 0; body = null;
+  const b = stayAsker(SELF, status, DOC_SYNC_ORIGINS, () => t);
+  check((await b()) === false && (t += STAY_GAP_MS - 1, await b()) === false && asked === 1, "…a status that can't be read: no, and not asked again within a minute: " + asked);
+  body = { available: true };
+  t += 1;
+  check((await Promise.all([b(), b(), b()])).join() === "true,true,true" && asked === 2, "…then asked again, once however many ask at the same time: " + asked);
+  body = { available: true, public_url: SELF };
+  check((await stayAsker(SELF, status)()) === false, "…a site that syncs notebooks: no");
+}
+
 // ---- from the sources: no reachable override
 const files = [];
 // (core's authored sources only.  Skipped by name: dependencies (node_modules) and dot-directories anywhere; the
@@ -221,7 +239,7 @@ check(J(using(/DOC_SYNC\.on = true/)) === J(["workspace/doc-sync-switch.ts"]) &&
 // `replaying` only through the setter it gives it, beside its declaration)
 const session = src(join(web, "page", "session.ts"));
 check(page.split("await recreating(").length === 3 && page.split("replaying = ").length === 3 && page.includes("let db = null, replaying = false;") && page.includes("set replaying(v) { replaying = v; }") && session.split("p.replaying = ").length === 3 && session.split("    p.replaying = true;\n").length === 2 && session.split("      p.replaying = false;\n").length === 2 && /async function recreating\(run: \(\) => Promise<any>\) \{\n    while \(p\.docSwitch\) await p\.docSwitch;\n    if \(p\.docSyncNeedsReload\) \{/.test(session), "the page's two session recreations (replay, recompute) go through recreating (web/page/session.ts), the one place replaying is set: after the switch, never once it needs a reload (astra's DEVSW-2-R2, R3)");
-check(page.split("  nb.setReadOnly(c.readOnly || !!ws?.quarantined || docSyncNeedsReload);").length === 2, "the page's showWriter keeps the switch's reload read-only (astra's DEVSW-2-R3)");
+check(page.split("  nb.setReadOnly(c.readOnly || !!ws?.quarantined || docSyncNeedsReload || !!docSwitch);").length === 2, "the page's showWriter keeps the switch's reload read-only, and an open while the switch holds the notebook (astra's DEVSW-2-R3)");
 check(["    own: ownNotebook,", "    readOnlyNow: shownReadOnly,", "    reopen: reopenJournaled,", "    needReload: docSyncReload,", "    begun: () => w.journalBegun(),", "    setDocs: (docs) => owner.setDocs(docs),"].every((l) => page.split(l).length === 2), "the notebook page's switch uses its own read-only rule, reopen and reload (tested in test-journal.mjs), and the workspace's journalBegun");
 check(J(using(/activateJournal\(\)/).filter((p) => p !== "workspace/api.ts")) === J(["index.html"]) && new RegExp(PAGE_THEN.source + "[\\s\\S]*activate: \\(\\) => w\\.activateJournal\\(\\)").test(page), "only the page's switch activates the journal, after the gate");
 check(J(using(/followDocSync(<[^>]*>)?\(/)) === J(["board/page.ts", "workspace/doc-sync-switch.ts"]) && /if \(!allowed\) return;\s*await followDocSync\(\{/.test(board) && /if \(!NO_SYNC\) void docSyncHere\(ws\)/.test(board), "the board page carries notebooks (followDocSync) only after the gate");

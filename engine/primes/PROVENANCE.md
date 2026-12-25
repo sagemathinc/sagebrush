@@ -6,8 +6,14 @@ Boost, GSL, Cephes, primecount or any other library is copied, translated or sha
 **The logarithmic integral (`src/li.rs`).** It uses these formulas:
 
 - the series for $\mathrm{Ei}$: Abramowitz and Stegun, *Handbook of Mathematical Functions*, 5.1.10;
-- the continued fraction for $E_1$: A&S 5.1.22, in the even form given in Press, Teukolsky, Vetterling and
-  Flannery, *Numerical Recipes*, 3rd ed., section 6.3, evaluated by the modified Lentz method;
+- the continued fraction for $E_1$: A&S 5.1.22, the even part of DLMF 6.9.1,
+  $e^t E_1(t) = 1/(b_0 - c_1/(b_1 - c_2/(b_2 - \cdots)))$ with $b_n = t + 2n + 1$, $c_n = n^2$, cut off after $b_N$ and
+  evaluated backward by the recurrence $Q_{n-1} = b_{n-1} Q_n - c_n Q_{n+1}$. The number of terms $N$ is known
+  beforehand: the convergents' denominators are $B_n = (n+1)!\,L_{n+1}(-t)$ with the Laguerre polynomials $L_n$, so by the
+  determinant formula (DLMF 1.12(ii)) the $n$-th difference of the convergents is $1/((n+1) L_n L_{n+1})$, all positive;
+  with $(n+1)(L_{n+1} - L_n) = t S_n$, $S_n = L_0 + \cdots + L_n$ (all at $-t$), those from $n = M = N + 1$ on add up to at
+  most $1/(t S_M L_M)$, and $e^t E_1(t) \ge 1/(t + 1)$ makes the relative error at most $(t + 1)/(t S_M L_M)$. That
+  decreases in $t$, and is at most $2^{-57}$ at the least $t$ of each $N$ the code uses;
 - the asymptotic expansion of $\mathrm{li}$: A&S 5.1.51.
 
 The Chebyshev coefficients in `src/li_cheb.rs` are fitted by `gen/li_cheb.py`. It interpolates

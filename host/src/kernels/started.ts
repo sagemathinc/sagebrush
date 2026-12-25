@@ -1,0 +1,28 @@
+// When a process started: together with its id it tells one process from every other, also from a later one that was
+// given the same id.
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+
+let boot = "";
+/** Linux: process `pid`'s parent, and when it started (with the boot it was in); null: no such process, or one that has
+ *  ended and only waits to be collected. */
+export function statOf(pid: number): { parent: number; started: string } | null {
+  try {
+    const s = readFileSync(`/proc/${pid}/stat`, "utf8");
+    // (after the name, which may hold spaces and parentheses: state, parent, …; the 22nd field, starttime, is the 20th)
+    const f = s.slice(s.lastIndexOf(")") + 2).split(" ");
+    if (!f[19] || f[0] === "Z" || f[0] === "X") return null;
+    boot ||= readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim();
+    return { parent: Number(f[1]), started: `${boot} ${f[19]}` };
+  } catch { return null; }
+}
+/** When process `pid` started, as this system tells it (with the boot it was in, on Linux); null: no such process, one
+ *  that has ended, or the system doesn't say. Two processes with the same id never have the same one. */
+export function startedAt(pid: number): string | null {
+  if (process.platform === "linux") return statOf(pid)?.started ?? null;
+  try {
+    const r = spawnSync("ps", ["-o", "stat=,lstart=", "-p", String(pid)], { encoding: "utf8", env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }, timeout: 5000 });
+    const m = r.status === 0 ? /^\s*(\S+)\s+(\S.*?)\s*$/.exec(r.stdout.trim()) : null;
+    return m && !m[1].startsWith("Z") ? m[2] : null;
+  } catch { return null; }
+}

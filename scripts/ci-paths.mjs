@@ -10,7 +10,8 @@ import { BUILD_INPUT_PATHS } from "./build-inputs.mjs";
 import { listExamples, select as selectExamples, shardCount } from "./examples-lib.mjs";
 import { onTrack, runRefs } from "./pin-policy.mjs";
 import { MODULES, ROOT, pinsTextState, sourceOf } from "./wasm-modules.mjs";
-import { pathShards } from "./node-test-shards.mjs";
+import { changedRuns, fastPull, payload, reviewed, switchOn } from "./changed-suites.mjs";
+import { FAST_SHARDS, SHARDS, pathShards } from "./node-test-shards.mjs";
 
 const event = process.env.GITHUB_EVENT_NAME ?? "local";
 const ref = process.env.GITHUB_REF ?? "";
@@ -183,7 +184,7 @@ const fullTierPaths = [
 // neither): its `// ci:` header names its job, read as scripts/web-tests.mjs reads it, from the checkout (or
 // CI_PATHS_ROOT, for the tests).  A suite of a job only the full tier runs selects the full tier; a web-browser
 // suite selects its group, and a web-runner, export or lookalike suite its job.  (a deleted suite runs nowhere)
-const fullOnlyJobs = ["web-sync", "web-sync-ops", "web-runner-sync", "web-artifacts"];
+const fullOnlyJobs = ["web-sync", "web-sync-ops", "web-runner-sync", "web-hosts", "web-artifacts"];
 const suitePaths = [/^web\/(?:.*\/)?test-[^/]*\.mjs$/, /^scripts\/test-[^/]*\.mjs$/];
 const suiteRoot = process.env.CI_PATHS_ROOT ?? ".";
 // Some wheel tests also run through the CLI in checks. Derive those inputs
@@ -210,11 +211,21 @@ const suiteTargets = files.filter((file) => suitePaths.some((pattern) => pattern
   }
   return headers(file, text).filter((h) => h.kind === "run").map((h) => h.target);
 });
+// The Agents page with hosts: its suites (`ci: web-hosts.1`) run only in the full tier, and a train is the last run before
+// master, so a train that changes the page, its link to a host, its terminal or the host's program selects the full tier.
+// (web/agents whole: the page is built from all of it. A suite there selects its own job, above, and a .md none; the
+// helpers of host/test are those these suites start. An ordinary pull request keeps its selection)
+const trainFullPaths = [
+  /^web\/agents\/(?!(?:.*\/)?test-[^/]*\.mjs$)(?!.*\.md$)/, /^web\/workspace\/hostlink\/(?!test-[^/]*\.mjs$)/,
+  /^web\/notebook\/remote-terminal(?:-view)?\.[jt]s$/, /^host\/(?:src|test\/stubs)\//, /^host\/test\/(?:client|kit|relay-kit|test-kit)\.mjs$/,
+];
+const headRef = process.env.GITHUB_HEAD_REF ?? "";
+const trainPr = event === "pull_request" && headRef.startsWith("batch/");
 const suiteJobs = new Set(suiteTargets.map((target) => target.split(/[./]/)[0]));
 const suiteGroups = new Set(suiteTargets.filter((target) => target.startsWith("web-browser/")).map((target) => target.slice("web-browser/".length).split(".")[0]));
 const labels = (process.env.CI_PR_LABELS ?? "").split(",").map((label) => label.trim());
 const fullTier = event === "pull_request" &&
-  (labels.includes("full-ci") || matches(fullTierPaths) || fullOnlyJobs.some((job) => suiteJobs.has(job)));
+  (labels.includes("full-ci") || matches(fullTierPaths) || (trainPr && matches(trainFullPaths)) || fullOnlyJobs.some((job) => suiteJobs.has(job)));
 const integrationPush = event === "push" &&
   (ref === "refs/heads/master" || ref.startsWith("refs/heads/track/"));
 // Queue payloads carry no PR labels: a merge group runs the full tier, including every full-ci request.
@@ -305,8 +316,8 @@ const cpythonPaths = [
   /^scripts\/sync-python-package\.sh$/, /^scripts\/docs-index-lines\.mjs$/, /^scripts\/ci-cpus\.sh$/, /^test\/limit-sites(\.json$|\/)/, /^scripts\/clippy\//,
   /^web\/workspace\/schema\.json$/, /^web\/workspace\/paths\.ts$/,
   // (the page's own modules that test_pairing.py's remote tests run under bun: the page tunnel's end-to-end case
-  // (web/notebook/test-pair-runner.mjs) and the terminal page (engine/py/remote_terminal_page.mjs), and what they import)
-  /^web\/notebook\/(?:pair-tunnel|remote-client|remote-kernel|remote-terminal)\.js$/, /^web\/notebook\/test-pair-runner\.mjs$/,
+  // (web/notebook/test-pair-runner.mjs), and what it imports)
+  /^web\/notebook\/(?:pair-tunnel|remote-client|remote-kernel)\.js$/, /^web\/notebook\/test-pair-runner\.mjs$/,
   /^src\/wave-policy\.ts$/,
   // (bench/core: its tests run in engine-cpython, test_expected_inputs.py against the engine wheel)
   /^bench\/core\//,
@@ -547,9 +558,10 @@ const outputs = {
   slow_scope: slowScope,
   // (the size comparison's own inputs: never docs-only)
   // (a dispatch or a schedule has no file list: its gate always runs on the measurement, never docs-only)
-  // (on a track the engine ships as built, not as pinned (scripts/pin-policy.mjs), so an engine source moves the
-  // measured bytes there and is a gate input too)
-  size_inputs: event === "workflow_dispatch" || event === "schedule" || gateInputs(files).length > 0 ||
+  // (and an engine change, on master as on a track: its run builds the modules and size-totals measures that build, so
+  // the engine's growth is counted by the change that makes it.  Before Dec 24 2026 a change to engine sources alone
+  // skipped size-totals on master, and its train, with no totals to add up, was rebuilt each time master moved: #23336)
+  size_inputs: event === "workflow_dispatch" || event === "schedule" || gateInputs(files).length > 0 || engineChange ||
     (onTrack(runRefs(process.env)) && files.some((file) => enginePaths.some((p) => p.test(file)))),
   files: files.length,
   // (the examples job: the ids it runs and its shard matrix, at most 64 examples a shard (SHARD_MAX); plan U7 section 2)
@@ -613,34 +625,35 @@ if (outputs.deploy_gate) outputs.web_sync_shards = JSON.stringify(DEPLOY_GATE_SH
 const lightKeepsFull = fullTierPaths.filter((re) => !latexBudgetPaths.includes(re));
 // (a train's pull request, a batch/* head, is never light: its run is the full path-selected set that gates the
 // train's merge, the coordinator's decision of Dec 11 2026 below)
-const headRef = process.env.GITHUB_HEAD_REF ?? "";
-const trainPr = event === "pull_request" && headRef.startsWith("batch/");
 const prLight = event === "pull_request" && !trainPr && process.env.CI_PR_LIGHT === "true" && !labels.includes("full-ci") && !matches(lightKeepsFull);
 // PR CI fast (the checked-in switch .github/pr-ci-fast, exactly "true"; ci.yml's changes job names the file in
 // CI_PR_FAST_FILE, so the replays in test/ci-paths.test.ts, which don't, keep today's selection): an ordinary pull
 // request runs only the gates (changes, census, records, checks, size-base and the size gate, the modules' build when
-// its changes need one) and one node-tests shard of five, and nothing else, full-tier paths included; every change
+// its changes need one), some of node-tests' shards and the browser suites it changes itself (scripts/changed-suites.mjs),
+// and nothing else, full-tier paths included; every change
 // reaches master only inside a train (a batch/* pull request), whose run is the full path-selected set, and the hourly
 // run on next is the whole suite.  A pull request labelled full-ci still runs everything it selected.  (The
 // coordinator's decision, Dec 11 2026, under William's goal of 200 merges a day at under $100 a day: about 22 job-minutes
 // a head instead of about 176)
-const fastSwitch = (() => {
-  const f = process.env.CI_PR_FAST_FILE;
-  if (!f) return false;
-  // (exactly "true" on the first line, a CRLF ending allowed; no other spacing)
-  try { return readFileSync(f, "utf8").split("\n")[0].replace(/\r$/, "") === "true"; } catch { return false; }
-})();
+const fastSwitch = switchOn(process.env.CI_PR_FAST_FILE);
 // (into master only: a pull request into another base (track/r, say) merges on its own run, so it keeps today's
 // selection; and a fast run reports its aggregate as ci-fast, never the required ci (ci.yml's ci job), so a fast pull
 // request can't be merged into master by anything but a train: the security review's condition on #12183, Dec 11 2026)
 // (what engine/py/test_audit.py checks Sage behaviour of: kept in engine-cpython even on a fast pull request)
 const sageAuditPaths = [/^lib\/_sage/, /^lib\/sage_all\.py$/, /^engine\/py\/test_audit\.py$/];
-const prFast = event === "pull_request" && process.env.GITHUB_BASE_REF === "master" && !trainPr && fastSwitch && !labels.includes("full-ci");
+const prFast = fastPull({ event, base: process.env.GITHUB_BASE_REF, headRef, labels, on: fastSwitch });
+// (light and fast both keep the engine's Rust jobs when a Rust source, a crate manifest or the lock file changed, test-only
+// changes included: they skip unaffected suites, they must not leave a Rust change uncompiled until its train; the
+// coordinator, Dec 21 2026.  An ordinary pull request into master is light and fast at once, so it is decided once, here,
+// before either clears its outputs)
+const rustPaths = [/^engine\/.*\.rs$/, /^engine\/(?:.*\/)?Cargo\.toml$/, /^Cargo\.lock$/, /^engine\/Cargo\.lock$/];
+const keepRust = outputs.engine_smoke === true && matches(rustPaths);
 if (prLight) {
   const checksRan = outputs.node === true || outputs.web === true || outputs.size_inputs === true;
   for (const key of ["full", "node", "web", "modes", "engine_smoke", "engine_full", "engine_cpython", "webkit", "web_runner", "web_export",
     "web_lookalike", "web_share", "census", "unsafe_sweep", "slow_tests"]) outputs[key] = false;
   outputs.engine_cpython = matches(cpythonPaths);
+  outputs.engine_smoke = keepRust;
   Object.assign(outputs, { web_runner: webRunner, web_export: webExport, web_lookalike: webLookalike, slow_scope: "" });
   // (checks and size-base run on size_inputs; where checks would have run, they still do, and the gate measures)
   outputs.size_inputs = checksRan;
@@ -653,7 +666,11 @@ if (prFast) {
   // (but a Sage library change keeps engine-cpython: its test_audit.py pins Sage behaviour that only trains ran before,
   // and #6665 and #15515 each broke two trains that way)
   outputs.engine_cpython = matches(sageAuditPaths);
+  outputs.engine_smoke = keepRust;
   outputs.size_inputs = checksRan;
+  // (and a pull request that changes a browser suite runs that file, of whatever job: the web-runner job does it, with
+  // the changed suites in place of its own list, scripts/changed-suites.mjs.  A new suite's first run was a train's)
+  outputs.web_runner = changedRuns(files, headers, suiteRoot).length > 0;
 }
 // (the LaTeX group's caps, checked only in web-artifacts: a pull request changing the group's inputs keeps that job,
 // light or not; elsewhere it follows the full tier, as before)
@@ -664,27 +681,36 @@ outputs.latex_budget = event === "pull_request" && !prFast && matches(latexBudge
 // for a public repository).  Elsewhere it follows node and engine_full as before.  A pull request that doesn't rebuild
 // the engine runs it on the published pins, which are its engine byte for byte.
 outputs.node_tests = outputs.node || outputs.engine_full || event === "pull_request";
+// The Magma consistency gates (ci.yml magma-gates, the coordinator's ruling (b), Dec 20 2026): a pull request touching
+// Magma's bindings or catalog runs catalog gate 2 (magma mode) and the docsearch index test, light, fast or not, so a
+// missing entry fails on its own run instead of in a train (#21241, #21120, #20896).  Never a push, a group or the schedule.
+export const MAGMA_GATE_PATHS = [/^lib\/_magma[^/]*\.py$/, /^src\/magma\.ts$/, /^catalog\/magma\//];
+outputs.magma_gates = event === "pull_request" && files.some((f) => MAGMA_GATE_PATHS.some((re) => re.test(f)));
 // The census job on every pull request too, light or not (the coordinator, Dec 3 2026): seconds, with no build, and it
 // was 33 of 80 failed merge groups on Dec 2-3, each a failure its pull request could have shown (a web/ test the
 // temp-dir census refused, an allowed unsafe item changed without its inventory) had light CI not skipped it.
 if (event === "pull_request") outputs.census = true;
 outputs.pr_light = prLight;
 outputs.pr_fast = prFast;
-// (node-tests' shards: all five, or under PR CI fast the first alone (unless the change touches R, below), still 1 of
-// 5 by the packed weights, so a fast shard is the same files as shard 1 of a full run)
+// (node-tests' shards: all of them, or under PR CI fast FAST_SHARDS alone (unless the change touches R, below), still K of
+// SHARDS by the packed weights, so a fast shard is the same files as that shard of a full run)
 // A fast pull request touching R (Rill's modules, its recorded R outputs, the R conformance profile, Rill's tests and their data, src/rill.ts, the R gates or the R catalog) runs
-// all five: R's tests are spread over every shard by weight (the conf-r-001 module-hash test sat in shard 2), so a
+// all of them: R's tests are spread over every shard by weight (the conf-r-001 module-hash test sat in shard 2), so a
 // shard-1 run left a Rill module change green alone and red in every train it joined (#10798, #8234, Dec 13 2026).
 export const RILL_SHARD_PATHS = [/^lib\/_rill\//, /^rill-tests\//, /^test\/conformance\/r\//, /^test\/(?:precompile-)?rill[^/]*$/,
   /^src\/rill\.ts$/, /^scripts\/rill-/, /^catalog\/rill\//];
-outputs.node_tests_shards = JSON.stringify(prFast && !matches(RILL_SHARD_PATHS) ? [1] : [1, 2, 3, 4, 5]);
+const allShards = Array.from({ length: SHARDS }, (_, i) => i + 1);
+outputs.node_tests_shards = JSON.stringify(prFast && !matches(RILL_SHARD_PATHS) ? FAST_SHARDS : allShards);
 // (under PR CI fast without R, plus the shards holding the tests its paths can trip, test/node-test-paths.json: shard 1
 // alone let #7659 and #11098 board trains untested against the shard-3 tests they broke (the queue's 17:30Z analysis,
 // Dec 14 2026; the coordinator's ruling).  A mapping or weights file that can't be read selects every shard, never fewer)
-if (prFast && !matches(RILL_SHARD_PATHS)) {
+// (and all of them in the run that the label reviews-complete starts: its reviews are done and a train is next)
+const allReviewed = prFast && reviewed(labels, payload());
+if (allReviewed) outputs.node_tests_shards = JSON.stringify(allShards);
+else if (prFast && !matches(RILL_SHARD_PATHS)) {
   let extra;
-  try { extra = pathShards(files); } catch { extra = [1, 2, 3, 4, 5]; }
-  outputs.node_tests_shards = JSON.stringify([...new Set([1, ...extra])].sort((a, b) => a - b));
+  try { extra = pathShards(files); } catch { extra = allShards; }
+  outputs.node_tests_shards = JSON.stringify([...new Set([...FAST_SHARDS, ...extra])].sort((a, b) => a - b));
 }
 // engine-clippy's own flag: engine-cpython's selection, but never under PR CI light (light keeps engine-cpython for
 // its tests, #5267's lesson; clippy's lint passes stay with the master push, as before)
@@ -714,7 +740,7 @@ outputs.app_build = !appSkip || matches(appBuildPaths);
 // (the gates every pull request keeps whatever it changes: the plan, the census, checks and the size gate)
 // (always kept: the classifier, the gates every PR runs, and the required aggregate "ci" (Codex on #10082))
 // (records and size-gate too: GitHub-run required checks by design, never skipped by a plan (the coordinator, Dec 11 2026))
-export const SHADOW_ALWAYS = ["changes", "census", "records", "checks", "size-base", "size-gate", "ci"];
+export const SHADOW_ALWAYS = ["changes", "census", "records", "checks", "size-totals", "size-base", "size-gate", "ci"];
 // (path -> the jobs its changes need; the first matching rule of each path counts; a path no rule matches is unmapped)
 export const SHADOW_MAP = [
   { name: "matlab", re: /^lib\/_matlab/, jobs: ["language-node", "node-tests", "conformance"] },
@@ -726,10 +752,10 @@ export const SHADOW_MAP = [
   { name: "latex-webkit", re: /^web\/latex\/test-[^/]*webkit[^/]*$/, jobs: ["web-browser", "web-artifacts", "webkit"] },
   { name: "latex", re: /^(web\/latex|articles\/latex|bench\/latex)\//, jobs: ["web-browser", "web-artifacts"] },
 ];
-export const SHADOW_JOBS = ["ci", "census", "records", "node-tests", "sprig", "language-node", "checks", "size-base", "size-gate", "web-sync", "web-export",
-  "web-runner", "web-lookalike", "web-sync-ops", "web-runner-sync", "web-artifacts", "interrupt-matrix", "webkit", "web-browser", "conformance", "modes",
+export const SHADOW_JOBS = ["ci", "census", "records", "node-tests", "sprig", "language-node", "checks", "size-totals", "size-base", "size-gate", "web-sync", "web-export",
+  "web-runner", "web-lookalike", "web-sync-ops", "web-runner-sync", "web-hosts", "web-artifacts", "interrupt-matrix", "webkit", "web-browser", "conformance", "modes",
   "mpmath-suite", "engine-rust", "engine-nd-neon", "cloud-core", "windows-smoke", "engine-unsafe-sweep", "wasm-modules", "engine-wasm", "engine-modes",
-  "engine-native", "engine-cpython", "engine-clippy", "examples", "examples-census"];
+  "engine-native", "engine-cpython", "engine-clippy", "examples", "examples-census", "magma-gates"];
 export function shadowPlan(ev, list) {
   if (ev !== "pull_request") return { mapped: false, why: `not a pull request (${ev})` };
   if (!Array.isArray(list) || list.length === 0) return { mapped: false, why: "no changed paths" };
@@ -765,12 +791,14 @@ outputs.shadow_plan = JSON.stringify(plan);
 //  53 examples and browser notebook group, a lib/_sage_padic change's WebKit worker test))
 export const PLAN_NEVER_SKIP = ["wasm-modules", "engine-wasm", "examples", "examples-census", "web-browser", "webkit"];
 // (a full-tier run (full=true: a full-tier path, the full-ci label, ...) gets no plan at all (Codex on #11957))
-export function planSkip(ev, p, env, lbls, fullTier) {
+// (chosen: the jobs a fast pull request was given by what it changes or by its label: its changed suites', all the shards')
+export function planSkip(ev, p, env, lbls, fullTier, chosen = []) {
   if (ev !== "pull_request" || env.CI_PATH_AWARE !== "true" || lbls.includes("full-ci") || fullTier || !p.mapped) return "";
-  const skip = p.would_skip.filter((j) => !PLAN_NEVER_SKIP.includes(j));
+  const skip = p.would_skip.filter((j) => !PLAN_NEVER_SKIP.includes(j) && !chosen.includes(j));
   return skip.length ? `,${skip.join(",")},` : "";
 }
-outputs.plan_skip = planSkip(event, plan, process.env, labels, outputs.full === true || matches(lightKeepsFull));
+outputs.plan_skip = planSkip(event, plan, process.env, labels, outputs.full === true || matches(lightKeepsFull),
+  [...(prFast && outputs.web_runner ? ["web-runner"] : []), ...(allReviewed ? ["node-tests"] : [])]);
 // engine-native under full-ci (the coordinator's ruling (d), Dec 14 2026): a pull request labelled full-ci ran the
 // native addon's whole CI (three legs, GitHub's runners only: not on the runner list, #7784/#7917) whatever it changed,
 // and with 124 full-ci pull requests that crowded master's own GitHub-runner jobs out for an hour.  Native and wasm differ

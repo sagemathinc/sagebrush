@@ -14,6 +14,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { withMark } from "../src/exact-json.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 let failures = 0;
@@ -52,7 +53,6 @@ const ALLOWED = {
   "notebook/remote-kernel.js": [],
   "notebook/remote-gate.js": [],
   "notebook/remote-ui.js": [],
-  "notebook/remote-terminal.js": [],
   "notebook/remote-terminal-view.ts": [],
   "workspace/fleet-channel.ts": [],
   // (the frame itself: its height, a number this page measured; the shell's page, a constant built in)
@@ -95,17 +95,20 @@ for (const [file, allowed] of Object.entries(ALLOWED)) {
   //  own metadata, which no kernel writes: a reload or a synced copy, with this browser's interpreter bound, still draws
   //  it isolated, and output metadata is never changed)
   {
+    // (withMark, run: the mark set, and taken out, whatever metadata the cell's file has)
+    const marks = [undefined, null, {}, { a: 1 }, ...["x", 3, null, {}, [], [1], { own: 1 }, { hostOutputs: "yes" }, { hostOutputs: false }, { replaced: '"x"' }, { v: [1], numbers: { '["metadata","sagebrush"]': '{"v":[1]}' } }, { numbers: { '["metadata","sagebrush"]': '"x"' } }].map((sagebrush) => ({ sagebrush }))]
+      .every((md) => { const on = withMark(md, "hostOutputs", true); return on?.sagebrush?.hostOutputs === true && withMark(on, "failed", true)?.sagebrush?.hostOutputs === true && withMark(withMark(on, "failed", true), "failed", undefined)?.sagebrush?.hostOutputs === true && withMark(on, "hostOutputs", undefined)?.sagebrush?.hostOutputs === undefined; });
     const b = body("appendDisplay") ?? "", run = body("execCell") ?? "", mark = body("setHostOutputs") ?? "";
     const set = b.indexOf("const host = sinkHost || hostCell(box);"), use = b.indexOf("drawingHost = host;"), draw = b.indexOf("drawDisplay(box, b, md)");
     ok(set >= 0 && use > set && draw > use && /finally \{\s*drawingHost = outer;/.test(b) && !/sbMd = \{|HOST_MARK/.test(b)
-      && /setHostOutputs\(cell, !!runK\?\.remote\)/.test(run) && /const k = runK;/.test(run) && /\}, k, keep \? clear : null\),/.test(run) && /display\(b, md, result\) \{ beforeDisplay\?\.\(\); return appendDisplay\(box, b, md, result, !!k\?\.remote\); \}/.test(src) && /areaSink\(interactBox\(target\), undefined, k\)/.test(src) && /appendDisplay\(box\(\), b, md, false, !!ik\?\.remote\)/.test(src) && /execCell\(cell, code, forget, scoped, extra, null, k\)/.test(src) && /\}, k\) : Promise\.resolve\(undefined\)/.test(src) && /sb\.hostOutputs = true/.test(mark) && /hostOutputs === true/.test(src)
-      && /parked \?\?= new Map\(\)\)\.set\(cell\.id, \{[^\n]*host: !!k\?\.remote \}\)/.test(run) && /live\.out\.replaceChildren\(\.\.\.cell\.out\.childNodes\);\s*setHostOutputs\(live, !!k\?\.remote\);/.test(run) && /c\.out\.replaceChildren\(\.\.\.r\.nodes\);\s*setHostOutputs\(c, r\.host\);/.test(src)
-      && /const mark = baseMark === null \? localMark \|\| remoteMark : localMark !== baseMark \? localMark : remoteMark;\s*(\/\/[^\n]*\s*)*setHostOutputs\(c, mark\);\s*if \(mark !== localMark\) redrawAs\(c\.out, mark, rc\.outputs\);/.test(src)
+      && /setHostOutputs\(cell, !!runK\?\.remote\)/.test(run) && /const k = runK;/.test(run) && /\}, k, keep \? replaceOutput : null\),/.test(run) && /display\(b, md, result\) \{ beforeDisplay\?\.\(\); return appendDisplay\(box, b, md, result, !!k\?\.remote\); \}/.test(src) && /areaSink\(interactBox\(target, k\), undefined, k\)/.test(src) && /appendDisplay\(box\(\), b, md, false, !!ik\?\.remote\)/.test(src) && /execCell\(cell, code, forget, scoped, extra, null, k\)/.test(src) && /\}, k\) : Promise\.resolve\(undefined\)/.test(src) && /^\s*if \(on === \(cell\.metadata\?\.sagebrush\?\.hostOutputs === true\)\) return;\s*cell\.metadata = withMark\(cell\.metadata, "hostOutputs", on \|\| undefined\);\s*$/.test(mark.replace(/^[^{]*\{|\}\s*$/g, "")) && marks && /hostOutputs === true/.test(src)
+      && /parked \?\?= new Map\(\)\)\.set\(cell\.id, \{[^\n]*host: !!k\?\.remote \}\)/.test(run) && /live\.out\.replaceChildren\(\.\.\.cell\.out\.childNodes\);\s*adoptInteracts\(live\.out\);\s*setHostOutputs\(live, !!k\?\.remote\);/.test(run) && /c\.out\.replaceChildren\(\.\.\.r\.nodes\);\s*adoptInteracts\(c\.out\);\s*setHostOutputs\(c, r\.host\);/.test(src)
+      && /const mark = !keepLocal && "metadata" in rc \? remoteMark : baseMark === null \? localMark \|\| remoteMark : localMark !== baseMark \? localMark : remoteMark;\s*(\/\/[^\n]*\s*)*setHostOutputs\(c, mark\);\s*if \(mark !== localMark\) redrawAs\(c\.out, mark, rc\.outputs\);/.test(src)
       && /if \(host \? el\.tagName === "FIGURE" && !el\.querySelector\("svg"\) : !\(el\.matches\(HOST_DRAWN\) \|\| el\.querySelector\(HOST_DRAWN\)\)\) continue;\s*(\/\/[^\n]*\s*)*const tmp = document\.createElement\("div"\);\s*el\.replaceWith\(tmp\);\s*appendDisplay\(tmp, \{ \.\.\.\(el\.sbBundle \?\? \{\}\), \.\.\.\(el\.sbFull \?\? \{\}\) \}, el\.sbMd \?\? \{\}, !!el\.sbResult, host\);/.test(src)
       && /if \(host && els\.some\(\(el\) => !el\.sbFull && !el\.sbBundle && el\.tagName !== "PRE"\)\) \{\s*forgetInteracts\(box\);\s*box\.replaceChildren\(\);\s*return loadOutputs\(box, outs\);/.test(src)
       && /const HOST_DRAWN = "sb-host-output, \.latex-out > \.math:not\(\[data-tex\]\)";/.test(src)
       && /const remoteMark = "metadata" in rc \|\| \(keepLocal && c\.type === "code"\) \? sbOf\(rc\)\.hostOutputs === true : localMark;/.test(src),
-      "S-2 notebook.js appendDisplay: an output is drawn as a host's when the run it came from is on a remote kernel (carried by every sink: a cell run, a wave, an interact, a target), or its cell is marked a host's (sagebrush.hostOutputs, set from the run's own kernel, and with a run that ended while its notebook was away when it is put back; in a synced copy with equal outputs, merged against the base and drawn again when it changes, element by element from its own bundle (redrawAs: marked, all but pictures, isolated; unmarked, where a host's drawing differs); a synced copy's cell without metadata has none); output metadata is never stamped", { set, use, draw });
+      "S-2 notebook.js appendDisplay: an output is drawn as a host's when the run it came from is on a remote kernel (carried by every sink: a cell run, a wave, an interact, a target), or its cell is marked a host's (sagebrush.hostOutputs, set from the run's own kernel, and with a run that ended while its notebook was away when it is put back; in a synced copy with equal outputs, merged against the base and drawn again when it changes, element by element from its own bundle (redrawAs: marked, all but pictures, isolated; unmarked, where a host's drawing differs); a synced copy's cell without metadata has none; a replacement that names the metadata brings its mark, or none); output metadata is never stamped", { set, use, draw });
   }
   // (every markup sink in notebook.js, by its line's start, and what it carries: never a kernel's string unescaped)
   const MARKUP = [
@@ -119,10 +122,13 @@ for (const [file, allowed] of Object.entries(ALLOWED)) {
     "el.innerHTML = `<div class=\"gutter\" draggable=\"true\" title=\"Drag to move the cell\">", // (a constant)
     "cell.md.innerHTML = cell.ta.value.trim() ? renderMarkdown(cell.ta.value", // (the person's own Markdown cell)
     "code.innerHTML = html;", // (a rendered Markdown cell's own fence text, highlighted again: escaped)
+    "d.innerHTML = safeHtml(String(c.value ?? \"\"), { remote: false, pixels: null });", // (an HTML widget: a local kernel's, sanitized (in the else of the line above: a remote one's set as text); HTMLMath's math marked in its text after)
   ];
   const html = src.split("\n").map((l) => l.trim()).filter((l) => code(l) && /innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(l));
   const extra = html.filter((l) => !MARKUP.some((m) => l.startsWith(m))), gone = MARKUP.filter((m) => !html.some((l) => l.startsWith(m)));
   ok(!extra.length && !gone.length, `S-2 notebook.js: its ${html.length} markup sinks are the ${MARKUP.length} listed (constants, the person's own text, a local kernel's output); a kernel's completions are text`, { extra, gone });
+  // (the HTML widget's sink: a remote kernel's value set as text on the line before it, never as markup)
+  ok(/if \(it\.remote\) d\.textContent = String\(c\.value \?\? ""\);\s*else \{\s*d\.innerHTML = safeHtml\(/.test(src) && /renderInteract\(box, spec, !!k\?\.remote, k \?\? kernel\)/.test(src) && /renderInteract\(box\(\), spec, !!ik\?\.remote, ik\)/.test(src), "S-2 notebook.js: an HTML widget of a remote kernel is drawn as text (its interact knows its kernel is remote, from either sink that draws it)");
 }
 
 // S-3: output-frames.js, imported by notebook.js only, its frames sandboxed "allow-scripts" exactly
@@ -181,9 +187,9 @@ for (const [file, allowed] of Object.entries(ALLOWED)) {
       "S-5: the math script's hash is in exactly the policies that list the shell's script, the math stylesheet's in exactly those that list the shell's style", { script: has(shell.scriptHash), math: has(m.scriptHash), style: has(shell.styleHash), mathStyle: has(m.styleHash) });
   } finally { rmSync(dir, { recursive: true, force: true }); }
   const shellSrc = readFileSync(join(here, "output-shell", "shell.js"), "utf8"), nb = readFileSync(join(here, "notebook", "notebook.js"), "utf8");
-  ok(/self\.katex\.render\(tex, el, \{ \.\.\.MATH_OPTIONS \}\)/.test(shellSrc) && !/renderToString|__renderToHTMLTree/.test(shellSrc)
+  ok(/self\.katex\.render\(tex, el, \{ \.\.\.sharedMacros\(tex, macros\), \.\.\.MATH_OPTIONS \}\)/.test(shellSrc) && /return \{ macros, globalGroup: true \};/.test(readFileSync(join(here, "math-macros.js"), "utf8")) && !/renderToString|__renderToHTMLTree/.test(shellSrc)
     && /MATH_OPTIONS = Object\.freeze\(\{ displayMode: true, trust: false, throwOnError: false, strict: "ignore", maxExpand: 1000, maxSize: 50 \}\)/.test(shellSrc),
-    "S-5 shell.js: math is katex.render into a node (never an HTML string), with the pinned options (trust false, maxExpand 1000, maxSize 50)");
+    "S-5 shell.js: math is katex.render into a node (never an HTML string), with the pinned options (trust false, maxExpand 1000, maxSize 50), and nothing beside them but one render's own macros");
   ok(/if \(drawingHost && PACKAGED_SHELL && OUTPUT_MATH && tex\.length <= FRAME_PROTOCOL\.mathChars\) return appendHostOutput\(box, b, "math", tex\);/.test(nb)
     && /export const MATH_FRAME_CAP = 8;/.test(nb) && /createOutputFrames\(\{ srcdoc, cap: MATH_FRAME_CAP \}\)/.test(nb)
     && /if \(!srcdoc\) \{ mathFramesP = null; return null; \}/.test(nb),

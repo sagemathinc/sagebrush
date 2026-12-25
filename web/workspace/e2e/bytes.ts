@@ -15,6 +15,10 @@ export function concat(...parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
   return out;
 }
 
+/** A copy in memory of its own, whatever kind of byte array `b` is. Not `b.slice()`: a Node Buffer is a Uint8Array whose
+ * slice() shares its memory, so clearing that "copy" would clear the caller's bytes. */
+export const copyOf = (b: Uint8Array): Uint8Array<ArrayBuffer> => new Uint8Array(b);
+
 export function u32(n: number): Uint8Array {
   if (!Number.isInteger(n) || n < 0 || n > 0xffffffff) refuse("bad_form", "a u32 is an integer from 0 to 2^32 - 1");
   const b = new Uint8Array(4);

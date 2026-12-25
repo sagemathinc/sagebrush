@@ -1,0 +1,444 @@
+[
+  {
+    "name": "scipy.signal.windows.barthann",
+    "kind": "function",
+    "signature": "(M, sym=True, *, xp=None, device=None)",
+    "summary": "Return a modified Bartlett-Hann window.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.windows.barthann(7)",
+        "expected": "array([0.  , 0.27, 0.73, 1.  , 0.73, 0.27, 0.  ])\n"
+      }
+    ],
+    "differs": [
+      "Uses the NumPy backend. Other array libraries and devices are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.windows.bartlett",
+    "kind": "function",
+    "signature": "(M, sym=True, *, xp=None, device=None)",
+    "summary": "Return a Bartlett window.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.windows.bartlett(7)",
+        "expected": "array([0.        , 0.33333333, 0.66666667, 1.        , 0.66666667,\n       0.33333333, 0.        ])\n"
+      }
+    ],
+    "differs": [
+      "Uses the NumPy backend. Other array libraries and devices are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.windows.blackman",
+    "kind": "function",
+    "signature": "(M, sym=True, *, xp=None, device=None)",
+    "summary": "Return a Blackman window.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.windows.blackman(7)",
+        "expected": "array([-1.38777878e-17,  1.30000000e-01,  6.30000000e-01,  1.00000000e+00,\n        6.30000000e-01,  1.30000000e-01, -1.38777878e-17])\n"
+      }
+    ],
+    "differs": [
+      "Uses the NumPy backend. Other array libraries and devices are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.windows.blackmanharris",
+    "kind": "function",
+    "signature": "(M, sym=True, *, xp=None, device=None)",
+    "summary": "Return a minimum 4-term Blackman-Harris window.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.windows.blackmanharris(7)",
+        "expected": "array([6.00000e-05, 5.56450e-02, 5.20575e-01, 1.00000e+00, 5.20575e-01,\n       5.56450e-02, 6.00000e-05])\n"
+      }
+    ],
+    "differs": [
+      "Uses the NumPy backend. Other array libraries and devices are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.windows.bohman",
+    "kind": "function",
+    "signature": "(M, sym=True, *, xp=None, device=None)",
+    "summary": "Return a Bohman window.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.windows.bohman(7)",
+        "expected": "array([0.        , 0.10899778, 0.60899778, 1.        , 0.60899778,\n       0.10899778, 0.        ])\n"
+      }
+    ],
+    "differs": [
+      "Uses the NumPy backend. Other array libraries and devices are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.windows.boxcar",
+    "kind": "function",
+    "signature": "(M, sym=True, *, xp=None, device=None)",
+    "summary": "Return a boxcar or rectangular window.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.windows.boxcar(7)",
+        "expected": "array([1., 1., 1., 1., 1., 1., 1.])\n"
+      }
+    ],
+    "differs": [
+      "Uses the NumPy backend. Other array libraries and devices are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.windows.chebwin",
+    "kind": "function",
+    "signature": "(M, at, sym=True, *, xp=None, device=None)",
+    "summary": "Return a Dolph-Chebyshev window.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.windows.chebwin(7, 60)",
+        "expected": "array([0.08706263, 0.38002526, 0.79472445, 1.        , 0.79472445,\n       0.38002526, 0.08706263])\n"
+      }
+    ],
+    "differs": [
+      "Uses the NumPy backend. Other array libraries and devices are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.windows.cosine",
+    "kind": "function",
+    "signature": "(M, sym=True, *, xp=None, device=None)",
+    "summary": "Return a window with a simple cosine shape.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.windows.cosine(7)",
+        "expected": "array([0.22252093, 0.6234898 , 0.90096887, 1.        , 0.90096887,\n       0.6234898 , 0.22252093])\n"
+      }
+    ],
+    "differs": [
+      "Uses the NumPy backend. Other array libraries and devices are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.windows.dpss",
+    "kind": "function",
+    "signature": "(M, NW, Kmax=None, sym=True, norm=None, return_ratios=False, *, xp=None, device=None)",
+    "summary": "Compute the Discrete Prolate Spheroidal Sequences (DPSS).",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.windows.dpss(8, 2, 2, return_ratios=True)",
+        "expected": "(array([[ 0.04986699,  0.19047208,  0.39530206,  0.55224085,  0.55224085,\n         0.39530206,  0.19047208,  0.04986699],\n       [ 0.17263019,  0.41946338,  0.49384873,  0.22441641, -0.22441641,\n        -0.49384873, -0.41946338, -0.17263019]]), array([0.99998385, 0.99886186]))\n"
+      }
+    ],
+    "differs": [
+      "Uses a dense symmetric eigensolver."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.windows.exponential",
+    "kind": "function",
+    "signature": "(M, center=None, tau=1.0, sym=True, *, xp=None, device=None)",
+    "summary": "Return an exponential (or Poisson) window.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.windows.exponential(7, tau=2)",
+        "expected": "array([0.22313016, 0.36787944, 0.60653066, 1.        , 0.60653066,\n       0.36787944, 0.22313016])\n"
+      }
+    ],
+    "differs": [
+      "Uses the NumPy backend. Other array libraries and devices are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.windows.flattop",
+    "kind": "function",
+    "signature": "(M, sym=True, *, xp=None, device=None)",
+    "summary": "Return a flat top window.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.windows.flattop(7)",
+        "expected": "array([-4.2105100e-04, -5.1263156e-02,  1.9821053e-01,  1.0000000e+00,\n        1.9821053e-01, -5.1263156e-02, -4.2105100e-04])\n"
+      }
+    ],
+    "differs": [
+      "Uses the NumPy backend. Other array libraries and devices are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.windows.gaussian",
+    "kind": "function",
+    "signature": "(M, std, sym=True, *, xp=None, device=None)",
+    "summary": "Return a Gaussian window.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.windows.gaussian(6, 1.2)",
+        "expected": "array([0.11416176, 0.45783336, 0.91685536, 0.91685536, 0.45783336,\n       0.11416176])\n"
+      }
+    ],
+    "differs": [
+      "Uses the NumPy backend. Other array libraries and devices are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.windows.general_cosine",
+    "kind": "function",
+    "signature": "(M, a, sym=True)",
+    "summary": "Generic weighted sum of cosine terms window.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.windows.general_cosine(7, [0.5, 0.5])",
+        "expected": "array([0.  , 0.25, 0.75, 1.  , 0.75, 0.25, 0.  ])\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.windows.general_gaussian",
+    "kind": "function",
+    "signature": "(M, p, sig, sym=True, *, xp=None, device=None)",
+    "summary": "Return a window with a generalized Gaussian shape.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.windows.general_gaussian(6, 1, 2)",
+        "expected": "array([0.45783336, 0.7548396 , 0.96923323, 0.96923323, 0.7548396 ,\n       0.45783336])\n"
+      }
+    ],
+    "differs": [
+      "Uses the NumPy backend. Other array libraries and devices are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.windows.general_hamming",
+    "kind": "function",
+    "signature": "(M, alpha, sym=True, *, xp=None, device=None)",
+    "summary": "Return a generalized Hamming window.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.windows.general_hamming(7, 0.6)",
+        "expected": "array([0.2, 0.4, 0.8, 1. , 0.8, 0.4, 0.2])\n"
+      }
+    ],
+    "differs": [
+      "Uses the NumPy backend. Other array libraries and devices are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.windows.get_window",
+    "kind": "function",
+    "signature": "(window, Nx, fftbins=True, *, xp=None, device=None)",
+    "summary": "Convenience function for creating various windows.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.windows.get_window('hann', 6)",
+        "expected": "array([0.  , 0.25, 0.75, 1.  , 0.75, 0.25])\n"
+      }
+    ],
+    "differs": [
+      "Uses the NumPy backend. Other array libraries and devices are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.windows.hamming",
+    "kind": "function",
+    "signature": "(M, sym=True, *, xp=None, device=None)",
+    "summary": "Return a Hamming window.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.windows.hamming(7)",
+        "expected": "array([0.08, 0.31, 0.77, 1.  , 0.77, 0.31, 0.08])\n"
+      }
+    ],
+    "differs": [
+      "Uses the NumPy backend. Other array libraries and devices are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.windows.hann",
+    "kind": "function",
+    "signature": "(M, sym=True, *, xp=None, device=None)",
+    "summary": "Return a Hann window.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.windows.hann(7)",
+        "expected": "array([0.  , 0.25, 0.75, 1.  , 0.75, 0.25, 0.  ])\n"
+      }
+    ],
+    "differs": [
+      "Uses the NumPy backend. Other array libraries and devices are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.windows.kaiser",
+    "kind": "function",
+    "signature": "(M, beta, sym=True, *, xp=None, device=None)",
+    "summary": "Return a Kaiser window.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.windows.kaiser(7, 4)",
+        "expected": "array([0.08848053, 0.42541136, 0.82160913, 1.        , 0.82160913,\n       0.42541136, 0.08848053])\n"
+      }
+    ],
+    "differs": [
+      "Uses the NumPy backend. Other array libraries and devices are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.windows.kaiser_bessel_derived",
+    "kind": "function",
+    "signature": "(M, beta, *, sym=True, xp=None, device=None)",
+    "summary": "Return a Kaiser-Bessel derived window.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.windows.kaiser_bessel_derived(8, 4)",
+        "expected": "array([0.19027811, 0.54350958, 0.83940296, 0.98173023, 0.98173023,\n       0.83940296, 0.54350958, 0.19027811])\n"
+      }
+    ],
+    "differs": [
+      "Uses the NumPy backend. Other array libraries and devices are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.windows.lanczos",
+    "kind": "function",
+    "signature": "(M, *, sym=True, xp=None, device=None)",
+    "summary": "Return a Lanczos window also known as a sinc window.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.windows.lanczos(7)",
+        "expected": "array([3.89817183e-17, 4.13496672e-01, 8.26993343e-01, 1.00000000e+00,\n       8.26993343e-01, 4.13496672e-01, 3.89817183e-17])\n"
+      }
+    ],
+    "differs": [
+      "Uses the NumPy backend. Other array libraries and devices are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.windows.nuttall",
+    "kind": "function",
+    "signature": "(M, sym=True, *, xp=None, device=None)",
+    "summary": "Return a minimum 4-term Blackman-Harris window according to Nuttall.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.windows.nuttall(7)",
+        "expected": "array([3.628000e-04, 6.133450e-02, 5.292298e-01, 1.000000e+00,\n       5.292298e-01, 6.133450e-02, 3.628000e-04])\n"
+      }
+    ],
+    "differs": [
+      "Uses the NumPy backend. Other array libraries and devices are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.windows.parzen",
+    "kind": "function",
+    "signature": "(M, sym=True, *, xp=None, device=None)",
+    "summary": "Return a Parzen window.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.windows.parzen(7)",
+        "expected": "array([0.0058309 , 0.1574344 , 0.65014577, 1.        , 0.65014577,\n       0.1574344 , 0.0058309 ])\n"
+      }
+    ],
+    "differs": [
+      "Uses the NumPy backend. Other array libraries and devices are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.windows.taylor",
+    "kind": "function",
+    "signature": "(M, nbar=4, sll=30, norm=True, sym=True, *, xp=None, device=None)",
+    "summary": "Return a Taylor window.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.windows.taylor(7)",
+        "expected": "array([0.29009531, 0.5782126 , 0.87800822, 1.        , 0.87800822,\n       0.5782126 , 0.29009531])\n"
+      }
+    ],
+    "differs": [
+      "Uses the NumPy backend. Other array libraries and devices are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.windows.triang",
+    "kind": "function",
+    "signature": "(M, sym=True, *, xp=None, device=None)",
+    "summary": "Return a triangular window.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.windows.triang(6)",
+        "expected": "array([0.16666667, 0.5       , 0.83333333, 0.83333333, 0.5       ,\n       0.16666667])\n"
+      }
+    ],
+    "differs": [
+      "Uses the NumPy backend. Other array libraries and devices are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.windows.tukey",
+    "kind": "function",
+    "signature": "(M, alpha=0.5, sym=True, *, xp=None, device=None)",
+    "summary": "Return a Tukey window, also known as a tapered cosine window.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.windows.tukey(7, 0.6)",
+        "expected": "array([0.        , 0.58682409, 1.        , 1.        , 1.        ,\n       0.58682409, 0.        ])\n"
+      }
+    ],
+    "differs": [
+      "Uses the NumPy backend. Other array libraries and devices are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  }
+]

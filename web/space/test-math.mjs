@@ -307,6 +307,65 @@ ok(await until('q("[data-c=runall]").textContent === "Run all"') &&
   await ev('created === before + 2 && q("[data-c=status]").textContent === "ran 2 of 2, 1 failed" && !!space3d.objects[1].userData.plot'),
   "Run all continues after a math error", await ev('q("[data-c=status]").textContent'));
 
+// Run all while the starter is refining: it waits for that run, which counts, and starts no other; Stop stops it.
+// (each on a grid of its own: nothing kept of it)
+for (const [stop, resolution] of [[false, 38], [true, 39]]) {
+  await ev("window.before = created");
+  await load({ ...cubic, resolution });
+  await ev('space3d.select("m")');
+  ok(await until('created === before + 1 && /refining/.test(state())', 10000), "the starter is refining", await ev("[state(), created - before]"));
+  await ev('click("runall")');
+  await sleep(100);
+  ok(await ev('q("[data-c=runall]").textContent.startsWith("Stop")'), "Run all waits for it", await ev('q("[data-c=status]").textContent'));
+  if (stop) await ev('click("runall")');
+  ok(await until('q("[data-c=runall]").textContent === "Run all"', 30000) && await ev(`q("[data-c=status]").textContent === ${JSON.stringify(stop ? "stopped after 0 of 1" : "ran 1 of 1")} && created === before + 1`),
+    stop ? "...and Stop ends both" : "...and counts it", await ev('[q("[data-c=status]").textContent, created - before]'));
+}
+// ... and one its own Run is refining
+await ev("window.before = created");
+await load({ ...cubic, code: cubic.code + "\n# its own", resolution: 37 });
+await ev('space3d.select("m")');
+await sleep(300);
+ok(await ev("created === before"), "a changed program doesn't start by itself");
+await ev('q(".run").click()');
+ok(await until('created === before + 1 && /refining/.test(state())', 10000), "its own Run is refining it", await ev("[state(), created - before]"));
+await ev('click("runall")');
+ok(await until('q("[data-c=runall]").textContent === "Run all"', 30000) && await ev('q("[data-c=status]").textContent === "ran 1 of 1" && created === before + 1'),
+  "Run all waits for that too", await ev('[q("[data-c=status]").textContent, created - before]'));
+// ... also after the space was drawn anew, and when it comes later in the order: it goes on meanwhile
+const sleepy = { ...py, code: "import time\nif plot_points > 10: time.sleep(3)\n" + py.code };
+for (const how of ["redrawn", "later"]) {
+  await ev("window.before = created");
+  if (how === "later") await ev(`space3d.load(${JSON.stringify({ ...space(), nodes: [{ ...py, id: "first", title: "Plane", resolution: 5, position: [-3, 0, 2] }, { ...py, id: "second", title: "Plane 2", resolution: 6, position: [-6, 0, 2] }, { ...sleepy, resolution: 36 }] })}, "Surfaces")`);
+  else await load({ ...sleepy, resolution: 35 });
+  await ev('space3d.select("m")');
+  await ev('q(".run").click()');
+  ok(await until('created === before + 1 && /refining/.test(state())', 10000), "its own Run is refining", await ev("[state(), created - before]"));
+  if (how === "redrawn") await ev(addNote.replace("space3d.space.nodes[0].id", '"m"'));
+  await ev('window.said = []; window.saying = setInterval(() => { if (said.at(-1) !== state()) said.push(state()); }, 5); click("runall")');
+  ok(await until('q("[data-c=runall]").textContent === "Run all"', 30000) && await ev(`clearInterval(saying), q("[data-c=status]").textContent === ${JSON.stringify(how === "later" ? "ran 3 of 3" : "ran 1 of 1")} && created === before + ${how === "later" ? 3 : 1} && !said.includes("Stopped")`),
+    how === "later" ? "Run all runs two others first, and it goes on" : "Run all waits for it after a note was added", await ev('[q("[data-c=status]").textContent, created - before, said]'));
+}
+// ... and Stop, before Run all came to it, ends it too
+await ev("window.before = created");
+await ev(`space3d.load(${JSON.stringify({ ...space(), nodes: [{ ...sleepy, id: "first", title: "Plane", resolution: 34, position: [-3, 0, 2] }, { ...sleepy, resolution: 33 }] })}, "Surfaces")`);
+await ev('space3d.select("m")');
+await ev('q(".run").click()');
+ok(await until('created === before + 1 && /refining/.test(state())', 10000), "its own Run is refining");
+await ev('click("runall")');
+ok(await until("created === before + 2", 5000), "Run all runs the first");
+await ev('click("runall")');
+ok(await until('state() === "Stopped" && closedJobs === created && q("[data-c=runall]").textContent === "Run all"', 1500), "Stop ends both", await ev('[state(), created - before, q("[data-c=status]").textContent]'));
+// A math object's program is searched, as other objects' code is.
+await load(py);
+await ev('(() => { const s = space3d.space.nodes.length && q("[data-c=q]"); s.value = "LAMBDA"; s.dispatchEvent(new Event("input", { bubbles: true })); })()');
+ok(await until('/Cayley cubic/.test(q("[data-c=results]").textContent) && /lambda/.test(q("[data-c=results]").textContent)', 3000), "search finds a word of its code", await ev('q("[data-c=results]")?.textContent'));
+// (and as it is now, once edited)
+await ev('space3d.select("m")');
+await ev('(() => { const t = q(".code-edit textarea"); t.value = t.value + "\\n# newtoken"; t.dispatchEvent(new Event("input", { bubbles: true })); })()');
+await ev('(() => { q(".close").click(); const s = q("[data-c=q]"); s.value = "newtoken"; s.dispatchEvent(new Event("input", { bubbles: true })); })()');
+ok(await ev('/Cayley cubic/.test(q("[data-c=results]").textContent)'), "...and one just typed into it", await ev('[q("[data-c=results]")?.textContent, space3d.space.nodes[0].code]'));
+
 // Seed the actual storage key on its first read, without duplicating the build hash.
 async function fresh() {
   await ev("localStorage.clear(); window.oldPage = true");

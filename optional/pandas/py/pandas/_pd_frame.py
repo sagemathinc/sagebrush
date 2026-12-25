@@ -12,7 +12,7 @@ import numpy as np
 
 from ._pd_errors import unsupported_name, hint, NotInSagebrushYet, context
 from ._pd_column import Column, column_from, column_of_rows, refuse_complex_column, set_values, check_hold, enlarge_column, enlarge_empty, enlarge_warn
-from ._pd_dtypes import STR, INTS, SMALL_INTS, FLOATS, infer, is_missing, refuse_complex, resolve_dtype, listed
+from ._pd_dtypes import STR, INTS, SMALL_INTS, FLOATS, infer, is_missing, refuse_complex, resolve_dtype, listed, unzero
 from ._pd_index import Index, RangeIndex, default_index, ensure_index, appended
 from ._pd_series import Series, aligned, _ctor_aligned, _hold_value, _astype, _broadcast, _head_positions, _tail_positions, _sample_positions, dtype_object, diff_column, \
     with_na_value, object_filled, export_as, is_int_target, take_positions, numeric_target, holds_as, NO_COPY, interleaved, common_dtype, numeric_na_value, na_kept, filled_cast, set_na, numeric_kind, numpy_into_float32
@@ -433,6 +433,9 @@ class DataFrame(object):
 
     def _pd_unicode_one_block(self):
         """True/False only for a proved layout, None for an unknown derived frame."""
+        if self._pd_split:
+            # (held in more than one block, as recorded (read_csv's frame, a concat): proved not one block)
+            return False
         b = self._pd_block
         if b is None:
             return None
@@ -494,7 +497,8 @@ class DataFrame(object):
                 data = data.reshape((len(data), 1))
             if data.ndim != 2:
                 raise ValueError("Must pass 2-d input. shape=%r" % (tuple(data.shape),))
-            if str(data.dtype) not in ("int64", "float64", "float32", "bool"):
+            # (every numeric dtype of the subset, the smaller integers included, as a Series of one takes them)
+            if str(data.dtype) not in INTS + FLOATS + ("bool",):
                 raise _unsupported("DataFrame of an array of dtype %s" % data.dtype)
             n, m = data.shape
             cols = [column_from(data[:, j].copy(), want) for j in range(m)]
@@ -563,6 +567,7 @@ class DataFrame(object):
         vals = dict((k, listed(v) if k in keys else v) for k, v in data.items())
         # (the Series given as Series, not made from dicts: pandas casts those to the dtype before aligning them)
         given = set(k for k, v in vals.items() if isinstance(v, Series))
+        vals = dict((k, unzero(v)) for k, v in vals.items())
         series = [v for k, v in vals.items() if k in keys and isinstance(v, Series)]
         dicts = [v for k, v in vals.items() if k in keys and isinstance(v, dict)]
         if dicts:
@@ -572,6 +577,13 @@ class DataFrame(object):
         index_listed = index is not None and not isinstance(index, Index)
         if index is not None:
             idx = ensure_index(index)
+        elif dicts and len(dicts) == len(series):
+            # (dicts alone: their keys as they come, not sorted as Series' labels are)
+            if any(not isinstance(v, Series) and not _is_scalar(v) for k, v in vals.items() if k in keys):
+                raise ValueError("Mixing dicts with non-Series may lead to ambiguous ordering.")
+            from ._pd_series import _keys_index
+            seen = dict((lab, True) for k in keys if isinstance(data.get(k), dict) for lab in data[k])
+            idx = _keys_index(list(seen)) if seen else default_index(0)
         elif series:
             first = series[0].index
             idx = first.copy() if all(s.index.equals(first) for s in series) else _union([s.index for s in series])
@@ -608,7 +620,7 @@ class DataFrame(object):
             elif _is_scalar(v):
                 if not want:
                     pending.append([v])
-                cols.append(column_from([v] * n, want))
+                cols.append(column_from([v] * n, want) if n or want else column_from([v]).take([]))
             else:
                 # (an empty list is float64 here, numpy's empty array; a Series of one is object)
                 col = column_from(v, want if want or not isinstance(v, (list, tuple)) or len(v) else "float64")
@@ -821,6 +833,11 @@ class DataFrame(object):
             a.flags.writeable = False
         return a
 
+    # (pandas': an array's operator with a frame is the frame's reflected one)
+    __array_priority__ = 1000
+    # (but an array's in-place operator writes into the array)
+    _pyjs_inplace_operand = True
+
     def __array__(self, dtype=None, copy=None):
         if dtype is not None:
             cols, n, what = self._pd_cols, len(self), "numpy.asarray(DataFrame, dtype=)"
@@ -920,6 +937,14 @@ class DataFrame(object):
             out._pd_block = ()
         out = self._pd_carry_rowblk(out, range(len(self._pd_cols)))
         return out._pd_merge_rowblk() if deep else out
+
+    def merge(self, *args, **kwargs):
+        """A callable method even with a column named merge; joins remain outside the subset."""
+        raise _unsupported("DataFrame.merge")
+
+    def to_csv(self, *args, **kwargs):
+        """A callable method even with a column named to_csv; export remains outside the subset."""
+        raise _unsupported("DataFrame.to_csv")
 
     def assign(self, **kwargs):
         """A new frame with each keyword set as a column, in order, a callable
@@ -1034,6 +1059,9 @@ class DataFrame(object):
         elif vals and all(isinstance(v, np.float32) for v in vals):
             # (float32 results alone stay float32, as pandas' frame of float32 sums)
             col = Column("float32", np.array([float(v) for v in vals], dtype=np.float32))
+        elif R.numeric_scalars_column(vals) is not None:
+            # (numbers of different dtypes, uint64 sums with int64 ones say: NumPy's promotion of them, as pandas')
+            col = R.numeric_scalars_column(vals)
         else:
             col = column_from(vals) if vals else Column("float64" if op != "count" else "int64", np.array([], dtype=np.float64))
         return Series._pd_new(col, labels)
@@ -1264,10 +1292,15 @@ class DataFrame(object):
         return self._pd_reduce("count", axis, True, numeric_only, {})
 
     def _pd_truth(self, op, axis, bool_only, skipna, kwargs):
-        if kwargs or axis not in (0, "index"):
-            raise _unsupported("DataFrame.%s(axis=, **kwargs)" % op)
+        if kwargs:
+            R.numpy_keywords(op, kwargs)
+        if axis not in (0, "index", None):
+            raise _unsupported("DataFrame.%s(axis=%r)" % (op, axis))
         js = [j for j, c in enumerate(self._pd_cols) if not bool_only or c.dtype == "bool"]
         vals = [bool(R.truth_column(self._pd_cols[j], op, skipna)) for j in js]
+        if axis is None:
+            # (over both axes, as pandas 3.1: one np.bool_, False for any and True for all of no values)
+            return np.bool_(any(vals) if op == "any" else all(vals))
         return Series._pd_new(Column("bool", np.array(vals, dtype=bool)), self._pd_columns._pd_take(js))
 
     def any(self, *, axis=0, bool_only=False, skipna=True, **kwargs):
@@ -1278,21 +1311,99 @@ class DataFrame(object):
         """Whether every value of each column is true: a bool Series."""
         return self._pd_truth("all", axis, bool_only, skipna, kwargs)
 
+    def prod(self, axis=0, skipna=True, numeric_only=False, min_count=0, **kwargs):
+        """Each column's product (axis=0), or all the values' (axis=None) (see _pd_reduce.moment_column)."""
+        return self._pd_moment("prod", axis, skipna, numeric_only, kwargs, min_count=min_count)
+
+    product = prod
+
+    def std(self, axis=0, skipna=True, ddof=1, numeric_only=False, **kwargs):
+        """Each column's standard deviation (axis=0), or all the values' (axis=None)."""
+        return self._pd_moment("std", axis, skipna, numeric_only, kwargs, ddof=ddof)
+
+    def var(self, axis=0, skipna=True, ddof=1, numeric_only=False, **kwargs):
+        """Each column's variance (axis=0), or all the values' (axis=None)."""
+        return self._pd_moment("var", axis, skipna, numeric_only, kwargs, ddof=ddof)
+
+    def _pd_moment(self, op, axis, skipna, numeric_only, kwargs, ddof=1, min_count=0):
+        # (prod, std and var as pandas 3.1's: each column's as a Series of it, in a Series of the column labels typed
+        # as the frame's sums are; over both axes the values in their common dtype, in the order pandas' frame values
+        # hold them (as the sum's); along the rows refused)
+        R.check_args("DataFrame.%s" % op, axis, kwargs, 0, (None, 0, "index"))
+        skipna = R.bool_skipna(skipna)
+        keep = [j for j, c in enumerate(self._pd_cols)
+                if not numeric_only or c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool"]
+        sel = [self._pd_cols[j] for j in keep]
+        if axis is None:
+            ds = [c.dtype for c in sel]
+            if not ds or not (all(d in INTS or d in FLOATS for d in ds) or all(d == "bool" for d in ds)):
+                raise _unsupported("DataFrame.%s(axis=None) of a frame without columns or with non-numeric ones" % op)
+            d = "bool" if ds[0] == "bool" else str(np.result_type(*ds))
+            # (pandas' nanprod and nanvar copy a float frame's values to mask them whenever skipna, missing values or
+            # not: a C-ordered copy, so they multiply and sum row by row)
+            flat = self._pd_values_in_block_order(sel, d, True if d in FLOATS and skipna else None)
+            return R.moment_column(Column(d, flat), op, skipna, ddof, min_count)
+        vals = [R.moment_column(c, op, skipna, ddof, min_count) for c in sel]
+        col = R.numeric_scalars_column(vals)
+        if col is not None:
+            pass
+        elif vals and all(isinstance(v, np.float32) for v in vals):
+            col = Column("float32", np.array([float(v) for v in vals], dtype=np.float32))
+        else:
+            col = column_from(vals) if vals else Column("float64", np.array([], dtype=np.float64))
+        return Series._pd_new(col, self._pd_columns._pd_take(keep))
+
+    def cumsum(self, axis=None, skipna=True, *args, **kwargs):
+        """Each column's running sum (see _pd_reduce.cumulative_column)."""
+        return self._pd_cumulative("sum", axis, skipna, args, kwargs)
+
+    def cumprod(self, axis=None, skipna=True, *args, **kwargs):
+        """Each column's running product (see _pd_reduce.cumulative_column)."""
+        return self._pd_cumulative("prod", axis, skipna, args, kwargs)
+
+    def _pd_cumulative(self, op, axis, skipna, args, kwargs):
+        # (axis None is the rows', as pandas'; along each row refused)
+        name = "DataFrame.cum" + op
+        if args:
+            raise _unsupported("%s(*args)" % name)
+        skipna = R.cumulative_skipna(skipna, "cum" + op)
+        R.check_args(name, axis, kwargs)
+        cols = [R.cumulative_column(c, op, skipna, name) for c in self._pd_cols]
+        return DataFrame._pd_new(cols, self._pd_columns.copy(), self._pd_index.copy())
+
+    def round(self, decimals=0, *args, **kwargs):
+        """Each numeric column rounded to decimals places (an int), the others
+        as they are (see _pd_reduce.round_column)."""
+        if args:
+            raise _unsupported("DataFrame.round(*args)")
+        if kwargs:
+            R.numpy_keywords("round", kwargs)
+        if isinstance(decimals, dict) or isinstance(decimals, Series):
+            raise _unsupported("DataFrame.round(decimals=) of a dict or Series")
+        if not isinstance(decimals, (int, np.integer)) or isinstance(decimals, (bool, np.bool_)):
+            # (pandas' TypeError: NumPy's np.round then falls back to the frame's values)
+            raise TypeError("decimals must be an integer, a dict-like or a Series")
+        cols = [R.round_column(c, int(decimals), True) for c in self._pd_cols]
+        return DataFrame._pd_new(cols, self._pd_columns.copy(), self._pd_index.copy())
+
     def take(self, indices, axis=0, **kwargs):
         """The rows (axis=0) or columns (axis=1) at positions indices
         (negative from the end), labels kept."""
         if kwargs:
             raise _unsupported("DataFrame.take(**kwargs)")
         if axis in (0, "index", "rows"):
-            return self._pd_take_rows(take_positions(indices, len(self)))
+            return self._pd_take_rows(take_positions(indices, self._pd_index))
         if axis in (1, "columns"):
-            return self._pd_take_cols(take_positions(indices, len(self._pd_cols)))
+            return self._pd_take_cols(take_positions(indices, self._pd_columns))
         raise ValueError("No axis named %s for object type DataFrame" % (axis,))
 
     # --- selection ---------------------------------------------------------
 
     def _pd_column_series(self, j):
-        return Series._pd_new(self._pd_cols[j].copy(), self._pd_index.copy(), self._pd_columns[j] if not isinstance(self._pd_columns, RangeIndex) else int(self._pd_columns[j]))
+        src = self._pd_cols[j]
+        col = src.copy()
+        col._pd_source = (src, src._pd_writes)
+        return Series._pd_new(col, self._pd_index.copy(), self._pd_columns[j] if not isinstance(self._pd_columns, RangeIndex) else int(self._pd_columns[j]))
 
     def _pd_take_rows(self, positions):
         out = DataFrame._pd_new([c.take(positions) for c in self._pd_cols], self._pd_columns.copy(), self._pd_index._pd_take(positions))
@@ -1388,18 +1499,23 @@ class DataFrame(object):
         return out
 
     def _pd_row_series(self, i, cols=None, d=None):
+        # (d given: a row as apply passes it, taken from the whole frame's values: Python's scalars in a mixed one, but
+        # NumPy's in one of a single kind, an object row here only for an integer or bool category's missing value)
         js = list(range(len(self._pd_cols))) if cols is None else cols
         sel = [self._pd_cols[j] for j in js]
+        ds = [c._pd_dtype.categories._pd_column().dtype if _is_cat_column(c) else c.dtype for c in sel]
+        python = d is not None and not (all(t in INTS for t in ds) or all(t == "bool" for t in ds))
         if d is None:
             d = _common_dtype(sel, i)
-        return Series._pd_new(_column_of(_row_values(sel, i, d), d), self._pd_columns._pd_take(js), self._pd_index[i])
+        return Series._pd_new(_column_of(_row_values(sel, i, d, python), d), self._pd_columns._pd_take(js), self._pd_index[i])
 
-    def _pd_select(self, rows, rscalar, cols, cscalar, rows_slice=False):
+    def _pd_select(self, rows, rscalar, cols, cscalar, rows_slice=False, mask=False):
         if rscalar and cscalar:
             return self._pd_cols[cols[0]].value(rows[0])
         if cscalar:
             s = self._pd_column_series(cols[0])
-            return s._pd_take(rows)
+            # (every row by a slice or a mask: the frame's own column, which groupby then leaves out)
+            return s if (rows_slice or mask) and rows == list(range(len(self))) else s._pd_take(rows)
         if rscalar:
             return self._pd_row_series(rows[0], cols)
         out = DataFrame._pd_new([self._pd_cols[j].take(rows) for j in cols], self._pd_columns._pd_take(cols), self._pd_index._pd_take(rows))
@@ -1427,10 +1543,12 @@ class DataFrame(object):
             return X.loc_positions(self._pd_columns, key)
         if isinstance(key, tuple):
             raise _unsupported("DataFrame[tuple]")
-        p = self._pd_columns._pd_positions(key)
+        # (a string names the columns of a period, a month's, as in .loc)
+        p = self._pd_columns._pd_scalar_positions(key)
         return ([p], True) if not isinstance(p, list) else (p, False)
 
     def __getitem__(self, key):
+        key = unzero(key)
         if isinstance(key, DataFrame):
             raise _unsupported("DataFrame[DataFrame] (where)")
         if isinstance(key, slice):
@@ -1445,16 +1563,16 @@ class DataFrame(object):
 
     # --- time series (design-pandas-xlsx-timeseries PR A) --------------------
 
-    def dropna(self, *, axis=0, how=None, thresh=None, subset=None, inplace=_INPLACE, ignore_index=False):
+    def dropna(self, *, axis=0, how=RS.NO_VALUE, thresh=RS.NO_VALUE, subset=None, inplace=_INPLACE, ignore_index=False):
         """The rows without a missing value (how='any'), with at least one
         value (how='all'), or with at least `thresh` values, counting the
         `subset` columns only if given."""
         inplace = inplace_given(inplace, "DataFrame.dropna")
         if axis not in (0, "index", "rows") or ignore_index:
             raise _unsupported("DataFrame.dropna(axis=, ignore_index=)")
-        if how is not None and thresh is not None:
+        if how is not RS.NO_VALUE and thresh is not RS.NO_VALUE:
             raise TypeError("You cannot set both the how and thresh arguments at the same time.")
-        if how is None:
+        if how is RS.NO_VALUE:
             how = "any"
         if how not in ("any", "all"):
             raise ValueError("invalid how option: %s" % (how,))
@@ -1476,8 +1594,9 @@ class DataFrame(object):
         present = np.zeros(len(self), dtype=np.int64)
         for j in js:
             present = present + (~self._pd_cols[j].isna()).astype(np.int64)
-        need = len(js) if thresh is None and how == "any" else 1 if thresh is None else int(thresh)
-        keep = [i for i, k in enumerate(present.tolist()) if k >= need]
+        need = thresh if thresh is not RS.NO_VALUE else len(js) if how == "any" else 1
+        # (thresh=None: no count is >= None)
+        keep = [i for i, k in enumerate(present.tolist()) if need is not None and k >= need]
         out = self._pd_take_rows(keep)
         if inplace:
             self._pd_init(out._pd_cols, out._pd_columns, out._pd_index)
@@ -1585,22 +1704,28 @@ class DataFrame(object):
         """The missing values replaced by value: a scalar for every column,
         or a dict of column -> value (columns it doesn't name, and names that
         aren't columns, left alone)."""
+        value = unzero(value)
         if value is RS.NO_VALUE:
             raise TypeError("NDFrame.fillna() missing 1 required positional argument: 'value'")
-        inplace = inplace_given(inplace, "DataFrame.fillna")
+        inplace = RS.fill_inplace(inplace)
         if axis not in (None, 0, "index", "rows") or limit is not None:
             raise _unsupported("DataFrame.fillna(axis=, limit=)")
         labels = self._pd_columns.tolist()
         if isinstance(value, dict):
-            cols = [RS.fill_column(c, value[lab]) if RS.hashable(lab) and lab in value else c.copy()
-                    for c, lab in zip(self._pd_cols, labels)]
+            if any(isinstance(v, (Series, DataFrame)) for v in value.values()):
+                raise _unsupported("DataFrame.fillna(a dict holding a Series)")
+            cols = [c.copy() if not RS.hashable(lab) or lab not in value else
+                    RS.fill_mapped(c, self._pd_index, value[lab]) if isinstance(value[lab], dict) else
+                    RS.fill_column(c, value[lab]) for c, lab in zip(self._pd_cols, labels)]
         elif value is not None and not _is_scalar(value):
             raise _unsupported("DataFrame.fillna(a %s)" % type(value).__name__)
         else:
-            cols = [RS.fill_column(c, value) for c in self._pd_cols]
+            cols = [RS.fill_column(c, value, inplace) for c in self._pd_cols]
+            if inplace:
+                RS.check_filled(self._pd_cols, cols, value)
         if inplace:
             self._pd_cols = cols
-            return None
+            return self
         return self._pd_keep_split(DataFrame._pd_new(cols, self._pd_columns.copy(), self._pd_index.copy()))
 
     def rename(self, mapper=None, *, index=None, columns=None, axis=None, copy=None, inplace=_INPLACE, level=None,
@@ -1974,7 +2099,36 @@ class DataFrame(object):
         raise _unsupported("DataFrame.__matmul__ (a matrix product)")
 
     def __rmatmul__(self, other):
-        raise _unsupported("DataFrame.__rmatmul__ (a matrix product)")
+        if not isinstance(other, np.ndarray):
+            raise _unsupported("DataFrame.__rmatmul__ (a matrix product)")
+        # (an array times a frame: on the frame's columns)
+        r = np.matmul(other, np.asarray(self))
+        return Series(r, index=self.columns) if r.ndim == 1 else DataFrame(r, columns=self.columns)
+
+    def _pd_bits(self, other, op):
+        from ._pd_series import bits
+        values, other = np.asarray(self), unzero(other)
+        kind = np.asarray(other).dtype.kind
+        if not isinstance(other, (np.ndarray, np.generic)) or kind not in "biu" or values.dtype.kind not in "biu":
+            return NotImplemented
+        if np.ndim(other) == 1 and len(other) != len(self.columns):
+            raise ValueError("Unable to coerce to Series, length must be %d: given %d" % (len(self.columns), len(other)))
+        if np.ndim(other) == 2 and other.shape in ((1, self.shape[1]), (self.shape[0], 1)):
+            other = np.broadcast_to(other, self.shape)  # (one row or one column stretched, as pandas')
+        if np.ndim(other) == 2 and other.shape != self.shape:
+            raise ValueError("Unable to coerce to DataFrame, shape must be %s: given %s" % (self.shape, other.shape))
+        return DataFrame(bits(values, other, kind, op), index=self.index, columns=self.columns)
+
+    def __and__(self, other):
+        return self._pd_bits(other, "and")
+
+    def __or__(self, other):
+        return self._pd_bits(other, "or")
+
+    def __xor__(self, other):
+        return self._pd_bits(other, "xor")
+
+    __rand__, __ror__, __rxor__ = __and__, __or__, __xor__
 
     def __divmod__(self, other):
         # (pandas' own: self // other, and self - (self // other) * other, so divmod(1.0, inf) leaves NaN)
@@ -2201,6 +2355,7 @@ class DataFrame(object):
 
 
     def __setitem__(self, key, value):
+        key, value = unzero(key), unzero(value)
         if isinstance(key, DataFrame):
             raise _unsupported("DataFrame[DataFrame] = value (where)")
         X.refuse_categorical_key(key)
@@ -2229,7 +2384,7 @@ class DataFrame(object):
         if isinstance(value, DataFrame):
             raise _unsupported("DataFrame[label] = DataFrame")
         try:
-            p = self._pd_columns._pd_positions(label)
+            p = X.label_position(self._pd_columns, label)
         except KeyError:
             p = None
         if isinstance(p, list):
@@ -2576,7 +2731,7 @@ class DataFrame(object):
     def to_string(self, *args, **kwargs):
         if args or kwargs:
             raise _unsupported("DataFrame.to_string arguments")
-        return _pd_repr.frame_repr(self)
+        return _pd_repr.frame_text(self)
 
     __hash__ = None
 
@@ -2611,8 +2766,8 @@ def _split(key):
         if len(key) != 2:
             from .errors import IndexingError
             raise IndexingError("Too many indexers")
-        return key[0], key[1]
-    return key, slice(None)
+        return unzero(key[0]), unzero(key[1])
+    return unzero(key), slice(None)
 
 
 class _FrameILoc(object):
@@ -2624,19 +2779,23 @@ class _FrameILoc(object):
     def __getitem__(self, key):
         f = self._pd_obj
         rk, ck = _split(key)
-        rows, rs = X.iloc_positions(rk, len(f))
+        in_tuple = isinstance(key, tuple)
+        rows, rs = X.iloc_positions(rk, len(f), in_tuple=in_tuple)
         # (a column out of bounds says numpy's message only after a scalar row, as pandas: df.iloc[0, 5];
         # after a slice or a list it is pandas' own: df.iloc[:, 5])
-        cols, cs = X.iloc_positions(ck, len(f._pd_cols), axis=1 if rs else 0)
-        out = f._pd_select(rows, rs, cols, cs, isinstance(rk, slice))
+        cols, cs = X.iloc_positions(ck, len(f._pd_cols), axis=1 if rs else 0, in_tuple=in_tuple)
+        out = f._pd_select(rows, rs, cols, cs, isinstance(rk, slice), X.is_bool_key(rk))
         if isinstance(out, DataFrame) and rows and cols and isinstance(rk, slice) and isinstance(ck, slice) and f._pd_shared is False:
             # A possible live view makes Unicode layout uncertain. Keep the base's sharing truth value unchanged.
             f._pd_shared = None
         return out
 
     def __setitem__(self, key, value):
+        value = unzero(value)
         f = self._pd_obj
         rk, ck = _split(key)
+        X.check_iloc_set_key(rk)
+        X.check_iloc_set_key(ck)
         rows, rs = X.iloc_set_positions(rk, len(f))
         try:
             cols, cs = X.iloc_set_positions(ck, len(f._pd_cols), axis=1)
@@ -2659,17 +2818,22 @@ class _FrameLoc(object):
     def __getitem__(self, key):
         f = self._pd_obj
         rk, ck = _split(key)
-        rows, rs = X.loc_positions(f._pd_index, rk)
-        cols, cs = X.loc_positions(f._pd_columns, ck)
-        out = f._pd_select(rows, rs, cols, cs, isinstance(rk, slice))
+        # (one cell, df.loc[row, column], is looked up as it is)
+        loc = not (isinstance(key, tuple) and (isinstance(rk, bool) or isinstance(ck, bool)) and X.is_scalar_key(rk) and X.is_scalar_key(ck))
+        rows, rs = X.loc_positions(f._pd_index, rk, loc)
+        cols, cs = X.loc_positions(f._pd_columns, ck, loc)
+        out = f._pd_select(rows, rs, cols, cs, isinstance(rk, slice), X.is_bool_key(rk))
         if isinstance(out, DataFrame) and rows and cols and isinstance(rk, slice) and isinstance(ck, slice) and f._pd_shared is False:
             # A possible live view makes Unicode layout uncertain. Keep the base's sharing truth value unchanged.
             f._pd_shared = None
         return out
 
     def __setitem__(self, key, value):
+        value = unzero(value)
         f = self._pd_obj
         rk, ck = _split(key)
+        X.refuse_bool_setter(f._pd_index, rk)
+        X.refuse_bool_setter(f._pd_columns, ck)
         # (a new column label with all rows: added, as df[label] = value)
         if X.is_scalar_key(ck) and ck not in f._pd_columns:
             if _is_all(rk):

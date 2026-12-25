@@ -173,7 +173,34 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 //  the sums add): 181,813 / 66,456, + 64)
 // (181,971 / 66,562: Dec 18 2026, #5837 merged with master after #18185: 181,907 / 66,498 measured by CI on the shipped
 //  build at 4ab99d6c (checks job 155517634524), + 64)
-const AGG_RAW = 181971, AGG_GZIP = 66562;
+// (182,191 / 66,658: Dec 20 2026, #19488 (the document's page, engine/page.mjs in the main LaTeX group; #19960 moves
+//  geometry's reader to a lazy chunk): 182,127 / 66,594 measured by CI on the shipped build of its merge with master
+//  at 2d14524e, + 64)
+// (182,705 / 66,805: Dec 20 2026, #19573 (a package file beside the .tex that stops the preview: said in latex_check, the
+//  localpkg warning and its \usepackage line, in the tools chunk) merged with master after #19488: 182,641 / 66,741
+//  measured by CI on the shipped build at 9836a7cb (checks job 156371392398), + 64)
+// (184,965 / 67,640: Dec 21 2026, #19470 (latex_build's page count: pages.ts's measurePage and pageSlices, and the
+//  page's measuring frame, in the tools chunk) merged with master after #19573: 184,901 / 67,576 measured by CI on the
+//  shipped build at b509f0b2 (checks job 156870596134), + 64)
+// (185,035 / 67,672: Dec 22 2026, #22072's permitted-image placement hook: 184,971 / 67,608 measured by CI on the
+//  shipped build at head b25abffd (checks job 157429534797, core 93c07bda3d4c), + 64 each)
+// (185,588 / 67,919: Dec 22 2026, #21953 (latex_build's page cuts and title pages) merged with master after #22072:
+//  185,524 / 67,855 measured by CI on the shipped build at d09fac22 (checks job 157759930074), + 64 each)
+// (185,916 / 68,021: Dec 23 2026, #19379's environment check (#19368) in the expander and the renderer, merged with master at
+//  1749b0ef: 185,852 / 67,957 measured on the shipped build, + 64 each)
+// (186,064 / 68,063: Dec 23 2026, #22889 (a document's own names, a lazy chunk; its wiring in the first use) merged with
+//  master after #19379: 186,000 / 67,999 measured on the shipped build of the merge, + 64 each)
+// (186,294 / 68,168: Dec 23 2026, #9161 (safe-markup.ts, shared with the preview's sanitizer: a link's address read as the
+//  browser's URL parser reads it, its name kept) merged with master after #22889: 186,230 / 68,104 measured by Node on
+//  the shipped build of that merge, + 64 each)
+// (186,406 / 68,204: Dec 23 2026, #23013 (two style rules for the marks and columns of a title's authors) merged with
+//  master after #9161: 186,342 / 68,140 measured by Node on the shipped build of that merge, + 64 each;
+//  Dec 24 2026: 186,429 / 68,181, the preview's last HTML pass lets a sum of lengths through (web/safe-preview.ts))
+// (186,608 / 68,273: Dec 24 2026, the style of a row of beamer columns with a width, in the page's: 186,544 / 68,209 measured by
+//  Node on the shipped build, + 64 each)
+// (186,796 / 68,356: Dec 24 2026, the boxes' two messages in the agent tools' check, merged with master after beamer's
+//  columns: 186,732 / 68,292 measured by Node on the shipped build of that merge, + 64 each)
+const AGG_RAW = 186796, AGG_GZIP = 68356;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)

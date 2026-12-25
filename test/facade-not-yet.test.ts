@@ -19,7 +19,10 @@ const run = (code: string) => execFileSync(process.execPath, [join(__dirname, ".
 const FACADES = ["matplotlib", "mpl_toolkits", "numpy", "plotly", "scipy", "seaborn", "sympy"];
 // (a facade module whose own __getattr__ answers every name it lacks, as before the hook: seaborn's NotImplementedError
 // naming what it has; its classes have the hook)
-const OWN_MISS = ["seaborn"];
+// scipy.constants.codata and scipy.constants.constants: SciPy's deprecated namespaces, whose own __getattr__ answers
+// a miss with SciPy's message ("`scipy.constants.codata` has no attribute `x`; furthermore, ... deprecated"),
+// pinned against SciPy 1.18.1 in test/scipy_constants_cases.py
+const OWN_MISS = ["seaborn", "scipy.constants.codata", "scipy.constants.constants"];
 const OTHER: Record<string, string[]> = {
   // (CPython's standard library, written or kept for Sagebrush: not a library it stands in for)
   stdlib: ["abc", "annotationlib", "ast", "base64", "bisect", "bz2", "calendar", "codecs", "collections", "colorsys", "compression", "contextlib", "copy", "copyreg", "csv", "ctypes",
@@ -182,7 +185,7 @@ err.add_note("n")
 for r in (pickle.loads(pickle.dumps(err)), copy.copy(err), copy.deepcopy(err)):
     print(type(r) is builtins.AttributeError, r.args == (str(err),), r.extra, r.__notes__, r.name, sorted(r.__dict__))
 `);
-  const row = "True True 1 ['n'] sagebrush_no_such_name ['__notes__', 'args', 'extra', 'name']";
+  const row = "True True 1 ['n'] sagebrush_no_such_name ['__notes__', 'extra']";
   assert.equal(out, [row, row, row, ""].join("\n"));
 });
 
@@ -395,7 +398,7 @@ for path, obj in (("numpy.ndarray", np.zeros(2)), ("numpy.int64", np.int64(3)), 
         except AttributeError as e:
             if type(e) is not builtins.AttributeError or "not in Sagebrush" in str(e):
                 print(path, probe, repr(str(e)))
-print(hasattr(np.zeros(2), "shape"), hasattr(np.zeros(2), "__array__"), hasattr(np.int64(1), "dtype"), np.int64(3).cumsum if hasattr(np.int64(3), "cumsum") else "no cumsum")
+print(hasattr(np.zeros(2), "shape"), hasattr(np.zeros(2), "__array__"), hasattr(np.int64(1), "dtype"), np.int64(3).cumsum().tolist() if hasattr(np.int64(3), "cumsum") else "no cumsum", repr(np.int64(3).sum()) if hasattr(np.int64(3), "sum") else "no sum")
 class Mine(sympy.Symbol):
     pass
 try:
@@ -403,17 +406,17 @@ try:
 except AttributeError as e:
     print(type(e) is builtins.AttributeError, e, e.name)
 `);
-  assert.equal(out, ["True True True no cumsum", "True 'Mine' object has no attribute 'sagebrush_no_such_name' sagebrush_no_such_name", ""].join("\n"));
+  assert.equal(out, ["True True True [3] np.int64(3)", "True 'Mine' object has no attribute 'sagebrush_no_such_name' sagebrush_no_such_name", ""].join("\n"));
 });
 
 test("the error shown: a traceback reads AttributeError, with the hint", () => {
   let err = "";
   try {
-    run("import numpy as np\nnp.fill_diagonal");
+    run("import numpy as np\nnp.busday_count");
   } catch (e: any) {
     err = String(e.stderr);
   }
-  assert.match(err, /\nAttributeError: module 'numpy' has no attribute 'fill_diagonal': numpy\.fill_diagonal is not in Sagebrush yet \(to find what is: sagebrush --search fill_diagonal --mode python, or the search box\)\n$/);
+  assert.match(err, /\nAttributeError: module 'numpy' has no attribute 'busday_count': numpy\.busday_count is not in Sagebrush yet \(to find what is: sagebrush --search busday_count --mode python, or the search box\)\n$/);
 });
 
 test("every name the modules had still resolves: a private helper (scipy.optimize._admit), a module's own __getattr__, a lazy submodule", () => {

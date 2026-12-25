@@ -13,6 +13,8 @@
 // other site can show it in a frame and steer its clicks (its Allow, and
 // "Remember this agent").  The pages made to be embedded have policies of
 // their own: framePolicy below, and the cloud's LTI pages.
+import { LINUX_ORIGINS } from "./linux-origins.mts";
+
 /**
  * The secure WebSocket origins a page may open a machine's channel to (Dec 12 GPU path): a machine's ways in are
  * host-signed wss URLs, verified against the host's certificate before use, and the channel is Noise to the host key
@@ -21,8 +23,62 @@
  * (the demo and Plan B way in). Every other page's connect-src is pagePolicy's, without any wss: source.
  */
 export const MACHINE_WAYS = Object.freeze(["wss://*.proxy.runpod.net", "wss://*.trycloudflare.com"]);
+/**
+ * The Linux origins the Agents page may frame: /linux/frame there runs Claude and Codex in the browser in Linux in a tab
+ * (launch gate O1, #16718: never on the app origin; web/agents/page/linux-frame.ts, web/workspace/linux-origin.ts).
+ * Exact origins, never a pattern. One build serves DEV and PROD, so each one's /agents/ policy names both; a page makes
+ * the frame of its own deployment's only (linux-origin.ts), and each frame's own frame-ancestors admits only its own app
+ * origin, so it can't render under the other.
+ */
+export const LINUX_FRAME_ORIGINS = Object.freeze([LINUX_ORIGINS.dev.linux, LINUX_ORIGINS.prod.linux]);
 export function machinePagePolicy(scriptHashes: string[] = [], frameAncestors: "'self'" | "'none'" = "'self'"): string {
   return pagePolicy(scriptHashes, frameAncestors).replace(/(^|; )connect-src ([^;]*)/, (_m, at: string, sources: string) => `${at}connect-src ${sources} ${MACHINE_WAYS.join(" ")}`);
+}
+
+/**
+ * The relays the Agents page may reach the person's hosts through (P1, host/src/relay): exact wss: origins only, no
+ * wildcard, from the build's SAGEBRUSH_RELAY_ORIGINS (comma-separated; a self-hosted site names its own relay). The
+ * page refuses a pairing link naming any other remote relay (web/workspace/hostlink/pair-url.ts allowedRelay, given
+ * the same list as __SB_RELAYS__); a relay on this computer's loopback (ws://127.0.0.1) is allowed as the policy
+ * already allows loopback.
+ */
+export function relayOriginsFrom(v: string | undefined): string[] {
+  const out: string[] = [];
+  for (const raw of (v ?? "").split(",").map((x) => x.trim()).filter(Boolean)) {
+    let u: URL;
+    try { u = new URL(raw); } catch { throw new Error(`SAGEBRUSH_RELAY_ORIGINS: ${raw} isn't a URL`); }
+    if (u.protocol !== "wss:" || u.origin !== raw.replace(/\/$/, "") || /\*/.test(raw)) throw new Error(`SAGEBRUSH_RELAY_ORIGINS: ${raw} isn't an exact wss: origin`);
+    if (!out.includes(u.origin)) out.push(u.origin);
+  }
+  return out;
+}
+export const RELAY_ORIGINS: readonly string[] = Object.freeze(relayOriginsFrom(typeof process === "undefined" ? undefined : process.env.SAGEBRUSH_RELAY_ORIGINS));
+/**
+ * The site hosts whose Agents page may use the relay on its own origin (the hosted relay, web/cloud/hostrelay, mounted
+ * on the site under /relay: wss://<host>/relay). Host names, matched exactly against the page's own location when it
+ * runs (pair-url.ts pageRelays), from the build's SAGEBRUSH_RELAY_SELF_HOSTS (comma-separated; set it empty for none),
+ * by default DEV's host and production's. It is a list of hosts and not a per-mode build constant because one build
+ * serves DEV and is then promoted to production byte for byte (web/cloud/deploy/build-release.sh, cloud-prod.yml). Each
+ * page allows only the relay on its own origin: DEV's never production's, nor the other way round. The policy needs
+ * nothing added: the page's own origin as wss: is 'self' in connect-src (CSP Level 3).
+ */
+export const DEFAULT_RELAY_SELF_HOSTS = "dev.sagebrush.space,sagebrush.space";
+export function relaySelfHostsFrom(v: string | undefined): string[] {
+  const out: string[] = [];
+  for (const raw of (v ?? DEFAULT_RELAY_SELF_HOSTS).split(",").map((x) => x.trim()).filter(Boolean)) {
+    if (!/^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/.test(raw)) throw new Error(`SAGEBRUSH_RELAY_SELF_HOSTS: ${raw} isn't a host name (lower case, no scheme, port or wildcard)`);
+    if (!out.includes(raw)) out.push(raw);
+  }
+  return out;
+}
+export const RELAY_SELF_HOSTS: readonly string[] = Object.freeze(relaySelfHostsFrom(typeof process === "undefined" ? undefined : process.env.SAGEBRUSH_RELAY_SELF_HOSTS));
+/**
+ * The Agents page's policy (/agents/*): the machine pages' policy, framed by no page, which may frame the Linux origins,
+ * plus the relays' exact origins.
+ */
+export function agentsPagePolicy(scriptHashes: string[] = [], relays: readonly string[] = RELAY_ORIGINS): string {
+  const p = machinePagePolicy(scriptHashes, "'none'").replace(/(^|; )frame-src 'self'(?=;|$)/, (_m, at: string) => `${at}frame-src 'self' ${LINUX_FRAME_ORIGINS.join(" ")}`);
+  return relays.length ? p.replace(/(^|; )connect-src ([^;]*)/, (_m, at: string, sources: string) => `${at}connect-src ${sources} ${relays.join(" ")}`) : p;
 }
 
 export function pagePolicy(scriptHashes: string[] = [], frameAncestors: "'self'" | "'none'" = "'self'"): string {
@@ -141,7 +197,7 @@ export function shellWorkerPolicy(): string {
 // The fallback runtimes' page (web/fallback/index.html; prototype, Dec 11 2026): standard CPython (Pyodide) and GNU R
 // (webR) in a frame sandboxed with allow-scripts only (an opaque origin, by this policy's sandbox too). Its scripts only from the two pinned version
 // directories (and blob: URLs of bytes it has checked against pinned hashes), its own inline script by hash; it
-// connects only to those directories and webR's binary package repository.
+// connects only to those directories and webR's binary package repository, and loads Octave's side modules from blob URLs.
 export const FALLBACK_SOURCES = Object.freeze(["https://cdn.jsdelivr.net/pyodide/v314.0.8/full/", "https://webr.r-wasm.org/v0.6.1/"]);
 export const WEBR_PACKAGE_REPO = "https://repo.r-wasm.org/";
 export function fallbackPolicy(scriptHashes: string[] = []): string {
@@ -149,7 +205,7 @@ export function fallbackPolicy(scriptHashes: string[] = []): string {
     "default-src 'none'",
     ["script-src 'unsafe-eval' 'wasm-unsafe-eval' blob:", ...FALLBACK_SOURCES, ...scriptHashes].join(" "),
     ["worker-src blob:", ...FALLBACK_SOURCES].join(" "),
-    ["connect-src", ...FALLBACK_SOURCES, WEBR_PACKAGE_REPO].join(" "),
+    ["connect-src blob:", ...FALLBACK_SOURCES, WEBR_PACKAGE_REPO].join(" "),
     "img-src blob: data:",
     "base-uri 'none'",
     "form-action 'none'",
@@ -196,6 +252,53 @@ export function outputShellPolicy(scriptHashes: string[], styleHashes: string[],
     "form-action 'none'",
     ...(ancestors.length ? [["frame-ancestors", ...ancestors].join(" ")] : []),
   ].join("; ");
+}
+
+/** The text of each inline script a page runs, as the browser reads it (a line ending is a newline, a NUL is U+FFFD);
+ * data blocks, such as JSON-LD, never run. */
+export function inlineScripts(html: string): string[] {
+  const out: string[] = [];
+  for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+    if (/\bsrc\s*=/i.test(m[1])) continue;
+    const type = /\btype\s*=\s*["']?([^"'\s>]+)/i.exec(m[1])?.[1].toLowerCase();
+    if (type && !["module", "text/javascript", "application/javascript"].includes(type)) continue;
+    out.push(m[2].replace(/\r\n?/g, "\n").replace(/\0/g, "\uFFFD"));
+  }
+  return out;
+}
+
+// A board downloaded as one HTML file (web/board/export.ts), which states its policy itself, in a <meta>: everything
+// is in the file, so no source is 'self'.  Its scripts are its own inline ones and the runner's files-mode frame's (a
+// srcdoc, which inherits this policy), by their hashes, and the modules and workers it makes from its parts (blob:);
+// Python is compiled to JavaScript and WebAssembly (eval).  Styles are inline (KaTeX's, the board's), fonts and
+// pictures data: or blob:.  `sites`: where its engine is fetched from; `pictures`: the sites its board's pictures are at.
+export function boardFilePolicy(scriptHashes: string[], sites: string[] = [], pictures: string[] = []): string {
+  return [
+    "default-src 'none'",
+    ["script-src blob: 'unsafe-eval' 'wasm-unsafe-eval'", ...scriptHashes].join(" "),
+    "style-src 'unsafe-inline'",
+    ["img-src data: blob:", ...pictures].join(" "),
+    "font-src data:",
+    ["connect-src blob:", ...sites].join(" "),
+    "worker-src blob:",
+    "media-src data: blob:",
+    "frame-src 'none'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join("; ");
+}
+/** The origins of `urls` that a policy can name, each once, in order: http(s), the host letters, digits, "." and "-", all
+ * that a policy's host may have (an address with "_" or "~" in its host, or an IPv6 one, no browser takes there). A "." at
+ * the host's end is part of its name (Chrome and Safari take it, Firefox doesn't). */
+export function policyOrigins(urls: Iterable<string>): string[] {
+  const out = new Set<string>();
+  for (const url of urls) {
+    let u: URL;
+    try { u = new URL(url); } catch { continue; }
+    if (/^https?:$/.test(u.protocol) && /^[a-z0-9-]+(\.[a-z0-9-]+)*\.?$/.test(u.hostname)) out.add(u.origin);
+  }
+  return [...out].sort();
 }
 
 // The frame other sites show a board in (/frame/board/; design/frame.md): a

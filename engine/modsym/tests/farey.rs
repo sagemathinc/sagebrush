@@ -180,3 +180,35 @@ fn printed_basis() {
         assert_eq!(f.sage_basis(sign, &mut Free).unwrap(), expected, "{n} {sign}");
     }
 }
+
+#[test]
+fn integer_charpoly() {
+    use sagebrush_arith::{nmod::Modulus, zmat::{charpoly, ZMat}};
+    use sagebrush_bigint::BigInt;
+    use sagebrush_modsym::{general::Character, general_exact};
+
+    // Sage 10.10, ModularSymbols(N, 2, 1).hecke_matrix(2).charpoly().list().
+    let rows: Vec<_> = include_str!("fixtures/farey_charpoly.txt")
+        .lines()
+        .map(|r| {
+            let (n, c) = r.split_once(' ').unwrap();
+            (n.parse::<u64>().unwrap(), Some(c))
+        })
+        .collect();
+    assert_eq!(rows.len(), 30);
+    let more = [166, 187, 210, 225, 256, 299, 310, 343, 385, 432, 527, 609, 625, 729, 819, 997, 1001, 1155, 1297, 1500];
+    for (n, fixture) in rows.into_iter().chain(more.map(|n| (n, None))) {
+        let rows = farey_hecke(n, 1, 2, &mut Free).unwrap();
+        let a = ZMat::from_rows(rows.into_iter().map(|r| r.into_iter().map(BigInt::from).collect()).collect());
+        let got = charpoly(&a);
+        let exact = general_exact::exact_charpoly(n, 2, &Character::trivial(n), 1, 2).unwrap();
+        let want: Vec<_> = exact.coeffs.into_iter().map(|mut c| c.remove(0)).collect();
+        assert_eq!(got, want, "N={n}");
+        if let Some(c) = fixture {
+            assert_eq!(got.iter().map(ToString::to_string).collect::<Vec<_>>().join(","), c, "N={n}");
+        } else {
+            let b = a.reduce(&Modulus::new(67108859));
+            assert_eq!(b.charpoly(), b.charpoly_hessenberg(), "N={n}");
+        }
+    }
+}

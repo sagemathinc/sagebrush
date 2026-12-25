@@ -154,6 +154,28 @@ const now = () => clock;
   db.close();
   clock = DAY1;
 }
+
+// ---- its record locked for a moment: said, the server goes on, and the next check runs the day's job
+{
+  let runs = 0;
+  const db = open(), other = open();
+  db.exec("PRAGMA busy_timeout = 20");
+  other.exec("BEGIN IMMEDIATE");
+  const logs: string[] = [], left: unknown[] = [];
+  const onLeft = (e: unknown) => void left.push(e);
+  process.on("unhandledRejection", onLeft);
+  const d = startDaily(db, "j7", async () => void runs++, { hourUtc: 0, everyMs: 50, now, log: (m) => logs.push(m) });
+  await Bun.sleep(150);
+  const locked = runs;
+  other.exec("ROLLBACK");
+  await Bun.sleep(150);
+  process.off("unhandledRejection", onLeft);
+  ok(locked === 0 && left.length === 0 && logs.some((l) => /looked at again/.test(l) && /lock/.test(l)), `a locked record: said, no error left to itself (${left.length} left: ${String(left[0])})`);
+  ok(runs === 1, `…and the job runs once the lock is gone (${runs})`);
+  d.stop();
+  db.close();
+  other.close();
+}
 void recordResult;
 
 console.log(`${count - failures}/${count} checks passed`);

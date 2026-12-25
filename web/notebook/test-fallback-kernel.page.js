@@ -4,7 +4,7 @@
 //   set NAME VALUE | get NAME (a value, or a NameError) | partial TEXT (no newline) | fail (an error)
 //   loop (runs until interrupted: KeyboardInterrupt) | stuck (never ends, an interrupt or not) | big (17 MB of output)
 //   slow MS (ends after MS milliseconds)
-import { createNotebook, FallbackKernel, routeFallback, fallbackOf, restartFallbacks } from "./all.js";
+import { createNotebook, FallbackKernel, routeFallback, fallbackOf, restartFallbacks, registerOctaveNames } from "./all.js";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -36,6 +36,12 @@ function fakeConnect({ silent = false } = {}) {
       else if (cmd === "fail") { post({ t: "out", id: m.id, text: "ValueError: boom\n", err: true }); done({ error: true }); }
       else if (cmd === "slow") { setTimeout(() => done(), Number(a) || 100); }
       else if (cmd === "big") { const s = "x".repeat(2 ** 20); for (let i = 0; i < 17; i++) post({ t: "out", id: m.id, text: s, err: false }); done(); }
+      else if (cmd === "widget") {
+        // (as the page's Python: an @interact drawn, its spec's id the runtime's own)
+        post({ t: "interact", id: m.id, target: null, spec: { id: 1, name: "f", controls: [{ kind: "slider", min: 1, max: 10, step: 1, value: 3, ints: true, name: "n", label: "n" }] } });
+        post({ t: "out", id: m.id, text: "square 9\n", err: false, target: 1 });
+        done();
+      }
       else if (cmd === "loop" || cmd === "stuck" || cmd === "rstuck") { /* (until interrupted, or never) */ }
       else done();
     };
@@ -66,6 +72,13 @@ function fakeConnect({ silent = false } = {}) {
         // (as webR's page: a run it can't interrupt, said at once)
         if (r && r.cmd === "rstuck" && r.id <= m.through) post({ t: "uninterruptible" });
         for (let i = queue.length - 1; i >= 0; i--) if (queue[i].op === "run" && queue[i].id <= m.through) { post({ t: "done", id: queue[i].id, ms: 0, interrupted: true }); queue.splice(i, 1); }
+        return;
+      }
+      // (a control moved: its function's output to the interact's area, the globals it changed reported)
+      if (m.op === "interact") {
+        page.moves = [...(page.moves ?? []), { iid: m.iid, values: m.values }];
+        post({ t: "out", id: m.id, text: `square ${m.values.n * m.values.n}\n`, err: false, target: m.iid });
+        post({ t: "done", id: m.id, ms: 1, names: ["n_value", 7] });
         return;
       }
       queue.push(m);
@@ -175,8 +188,60 @@ window.prepareTabs = () => {
   };
 };
 
+// GNU Octave through the kernel's own frame and downloads (the server answers them), beside Sagebrush's cells and
+// Python (CPython)'s, which stay on the stand-in: `again` is a second cell run after the first failed.
+window.octaveCells = async (o = {}, only = null) => {
+  const direct = window.fetch;
+  if (only) window.fetch = (url, init) => (String(url).startsWith("/vendor/octave/") && url !== only
+    ? Promise.resolve(new Response(new ReadableStream({}))) : direct(url, init));
+  const real = new FallbackKernel(o), stub = maker()();
+  const connect = real.connect;
+  real.connect = (runtime, ...rest) => (runtime === "octave" ? connect(runtime, ...rest) : stub.connect(runtime, ...rest));
+  const router = routeFallback(innerKernel(), () => real);
+  const frames = () => document.querySelectorAll('iframe[src="/fallback/"]').length;
+  router.warm("octave");
+  const nb = notebook(router, "octave", ["disp(1)", "disp(2)"]);
+  await runCell(nb, 0);
+  const r = { out: outOf(nb, 0), state: stateOf(nb, 0), frames: frames() };
+  await runCell(nb, 1);
+  r.again = outOf(nb, 1);
+  const py = notebook(router, "python", ["1"]), cp = notebook(router, "cpython", ["set v 42", "get v"]);
+  await runCell(py, 0);
+  await runCell(cp, 0);
+  await runCell(cp, 1);
+  Object.assign(r, { inner: outOf(py, 0), innerState: stateOf(py, 0), cpython: outOf(cp, 1), cpythonState: stateOf(cp, 1) });
+  router.restart();
+  await sleep(300); // (its frame closed)
+  window.fetch = direct;
+  return r;
+};
+
 window.run = async () => {
   const r = {};
+
+  {
+    const router = routeFallback(innerKernel(), maker());
+    const nb = notebook(router, "octave", ["kʹ2 = 1", "disp(1)"]);
+    await runCell(nb, 0);
+    const forgetError = await new Promise((resolve) => router.execute("", { mode: "octave", forget: ["oldʹ10"] },
+      { out() {}, done: (_, info) => resolve(info?.error) }));
+    await runCell(nb, 1);
+    r.octaveMissing = { state: stateOf(nb, 0), out: outOf(nb, 0), forgetError, sent: pages.at(-1).got.map(m => m.code) };
+  }
+
+  await registerOctaveNames();
+  {
+    const nb = notebook(routeFallback(innerKernel(), maker()), "octave", [
+      "kʹ2 = [1 2]'; # kʹ2\n%{\nkʹ2\n%}\ndisp('kʹ2'); disp(kʹ2)",
+    ]);
+    await runCell(nb, 0);
+    const page = pages.at(-1);
+    const run = page.got.find(m => m.op === "run");
+    r.octave = run?.code;
+    r.octaveScoped = run?.scoped;
+    await new Promise((done) => nb.kernel.execute("", { mode: "octave", forget: ["oldʹ10", "x"] }, { done }));
+    r.octaveForget = page.got.find(m => m.op === "forget" && m.names.length)?.names;
+  }
 
   // 1. separate notebooks: each interpreter's router its own fallback kernel, and so its own runtime
   {
@@ -537,6 +602,32 @@ window.run = async () => {
     trap();
     await restarted;
     r.otherDoc = outOf(nb, 0);
+  }
+
+  // 15. widgets: an interact drawn in its cell (its id the fallback's, prefixed), its function's output in its own area;
+  //     a move goes to the runtime that drew it, its output to that area, the changed names reported; Sagebrush's
+  //     interpreter keeps its own interacts
+  {
+    const inner = innerKernel();
+    inner.interact = (iid, values, sink) => { inner.asked.push("interact " + iid); sink.done(0, {}); };
+    const rk = routeFallback(inner, maker());
+    const nb = notebook(rk, "cpython", ["widget"]);
+    await runCell(nb, 0);
+    const cell = nb.cells()[0];
+    const drawn = !!cell.out.querySelector(".interact");
+    const areaText = cell.out.querySelector(".interact")?.textContent ?? "";
+    const page = pages.at(-1);
+    let info = null, out = "";
+    await new Promise((res) => rk.interact("f1", { n: 7 }, { start() {}, out(t) { out += t; }, display() {}, interact() {}, clear() {}, done(ms, i) { info = i; res(); }, stopped: res }));
+    await sleep(10);
+    let innerDone = false;
+    await new Promise((res) => rk.interact("1", { n: 2 }, { start() {}, out() {}, display() {}, done() { innerDone = true; res(); }, stopped: res }));
+    // (after a restart, a move of the old interact: said, never sent)
+    rk.restart();
+    await sleep(10);
+    let gone = "";
+    await new Promise((res) => rk.interact("f1", { n: 5 }, { start() {}, out(t) { gone += t; }, display() {}, done: res, stopped: res }));
+    r.widgets = { drawn, area: areaText.includes("square 9"), moves: page.moves, info, innerAsked: inner.asked, innerDone, gone, owns: fallbackOf(rk)?.owns("f1") };
   }
 
   return r;

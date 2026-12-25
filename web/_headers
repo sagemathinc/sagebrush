@@ -23,6 +23,10 @@
 # change, and a browser keeps it until the page names another
 /sagebrush-app.js
   Cache-Control: public, max-age=31536000, immutable
+# (the Agents page's script, named by its build: web/build.ts. These headers go on a 404 at such a name too, so the site's
+# Worker, which answers for a file that isn't here, takes them off that: web/site/src/index.ts)
+/agents/agents-*
+  Cache-Control: public, max-age=31536000, immutable
 # the interpreter's files, which the runner (an opaque origin: web/runner/)
 # fetches with CORS
 /sagebrush-worker.js
@@ -58,6 +62,9 @@
   Access-Control-Allow-Origin: *
 /alpha-banner.js
   Cross-Origin-Resource-Policy: cross-origin
+# Octave runtime files are named by the SHA-256 of their compressed bytes.
+/vendor/octave/*
+  Cache-Control: public, max-age=31536000, immutable, no-transform
 /lib/*
   Access-Control-Allow-Origin: *
   Cache-Control: public, max-age=31536000, immutable

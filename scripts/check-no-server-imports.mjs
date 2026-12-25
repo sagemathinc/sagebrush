@@ -105,10 +105,21 @@ export const CLOUD_WORD_AS_DATA = [
   { path: "web/workspace/test-doc-sync.mjs", text: 'CLOUD ? "cloud" : "reference"' },
   // (an HTTP route's prefix, which the browser's client fetches over the network; no module of web/cloud/ is loaded)
   { path: "web/workspace/cloud-client.ts", text: 'const PREFIX = "/api/cloud/v1/";' },
+  // (the same route's prefix in the cloud drive's fault rows: a device's origin answers 410 for that volume's paths;
+  // no module of web/cloud/ is loaded)
+  { path: "web/workspace/cloud-rows.mjs", text: "path.startsWith(`/api/cloud/v1/volumes/${vid}`)" },
   // (the page's ?cloud= query parameter's name, read from the address bar; no module of web/cloud/ is loaded)
   { path: "web/workspace/cloud-mount.ts", text: 'URLSearchParams(search).get("cloud")' },
   { path: "web/index.html", text: 'URLSearchParams(location.search).has("cloud")' },
   { path: "web/workspace/cloud-boot.ts", text: 'url.searchParams.set("cloud", vid);' },
+  // (the Cloud drive's place name in addresses, cloud:/path; no module of web/cloud/ is loaded)
+  { path: "host/src/address.ts", text: 'export const CLOUD_PLACE = "cloud";' },
+  // (its test pins the reserved name on its own, not only through the constant)
+  { path: "host/test/test-address.mjs", text: 'const RESERVED_PLACE = "cloud";' },
+  // (the same parameter's DEV value ?cloud=mock: the mock Cloud's volumes in the Files section; no module of web/cloud/)
+  { path: "web/workspace/cloud-boot.ts", text: 'URLSearchParams(o.search).get("cloud") === "mock"' },
+  // (a Files location's kind, FileLocation.kind "cloud": a word shown and compared, written once; no module of web/cloud/)
+  { path: "web/cloud-volume/location.ts", text: 'export const CLOUD_KIND = "cloud";' },
 ];
 const SEGMENT = /(^|["'`\/])cloud($|["'`\/])/m;
 const CONFIG = /(^|\/)(package\.json|tsconfig[^/]*\.json|jsconfig[^/]*\.json|pnpm-workspace\.yaml)$/;

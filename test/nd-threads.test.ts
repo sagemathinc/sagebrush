@@ -141,7 +141,7 @@ out.teams = T.teams;
 out.again = [];
 for (let i = 0; i < 5; i++) out.again.push(fnv(product()));
 out.counts = [T.teams, T.failovers, T.made, T.terminated, T.abandoned.length];
-// (the helpers really end: each Worker's exit event, not only the count of terminate calls; grader D3)
+// (the helpers really end: each Worker's exit event, not only the count of terminate calls; the test review D3)
 for (let i = 0; i < 500 && T.exited < T.made; i++) await sleep(10);
 out.exited = T.exited;`);
   assert.equal(r.error, undefined);

@@ -283,6 +283,17 @@ _p = 296744956686855105501541746429053327307719917998530433509950755312768387531
 _N = _p * (313 * (_p - 1) + 1) * (353 * (_p - 1) + 1)
 assert not nf.is_prime(_N)
 assert nf.factor_integer(2**64 + 1) == [(274177, 1), (67280421310721, 1)]
+# discrete logarithms in a subgroup of prime order: the scan (2 has order 11
+# modulo 23) and rho (4 has order q modulo the safe prime 2 q + 1), and the
+# refusals as ValueError
+assert nf.dlog(9, 2, 23, 11) == 5
+_q = 1000000000061
+assert nf.dlog(pow(4, 987654321, 2 * _q + 1), 4, 2 * _q + 1, _q) == 987654321
+assert "h is not a power of g" in raises(ValueError, nf.dlog, 5, 2, 23, 11)
+assert "p must be an odd prime" in raises(ValueError, nf.dlog, 9, 2, 25, 11)
+from sagebrush.sage import Mod as _Mod
+_g = _Mod(4, 2 * _q + 1)
+assert (_g**123456789012).log(_g) == 123456789012
 print("arith ok")
 # systematic review G1/G2/ASR: inhomogeneous Groebner bases proven through
 # the homogenized ideal; the cache keeps its proof status; bases immutable
@@ -338,10 +349,8 @@ assert str(_R.ideal(_x*_x - _y, _x*_y - 2147483647).groebner_basis()) == "[x - 1
 _R = PolynomialRing(GF(2), "x,y"); _x, _y = _R.gens()
 assert str(_R.ideal(_x*_x, _y).radical().gens()) in ("[y, x]", "(y, x)")
 _R = PolynomialRing(ZZ, "x,y"); _x, _y = _R.gens()
-try:
-    _x in _R.ideal(2*_x); assert False
-except NotImplementedError:
-    pass
+assert _x not in _R.ideal(2*_x) and 2*_x*_y in _R.ideal(2*_x)
+assert str(_R.ideal(2*_x, 3*_y).groebner_basis()) == "[x*y, 2*x, 3*y]"
 print("groebner2 ok")
 # systematic review ROOT-F1..F3
 from sagebrush.sage import QQbar, AA, RIF, exp, sin, polygen as _pg
@@ -403,7 +412,7 @@ _t = SR("1/10^400")
 assert (bool(_t == 0), bool(_t != 0), bool(_t > 0)) == (False, True, True)
 assert bool(SR(10**20 + 1) > SR(10**20))
 _s = sin(SR(10**20 + 1))
-assert str(floor(_s)).startswith("floor(")  # undecided, not a wrong integer
+assert str(floor(_s)) == "0"  # sin(10^20 + 1) = 0.294..., where a double says -0.645
 raises(ValueError, limit, exp(_s * var("x")), x=oo)
 _x = var("x")
 assert diff(abs(1 + I * _x), _x).subs(x=0) == 0
@@ -498,9 +507,11 @@ assert _R("-inf").exp() == 0 and _R("nan").exp().is_NaN() and _R("+inf").sin().i
 import warnings as _w
 with _w.catch_warnings(record=True) as _ws:
     _w.simplefilter("always")
-    numerical_integral(sin(100000 * var("x")), 0, 1, eps_abs=1e-10, eps_rel=1e-10)
-    assert any("tolerance was not met" in str(w.message) for w in _ws)
-assert numerical_integral(lambda t, c: c * t, 0, 1, params=[3])[0] == 1.5
+    # Sage 10.10 returns the last QAG estimate without warning even when the tolerance is unmet.
+    _value, _err = numerical_integral(sin(100000 * var("x")), 0, 1, eps_abs=1e-10, eps_rel=1e-10)
+    assert not _ws
+    assert abs(_value - (-0.0003661339562170771)) < 1e-15 and abs(_err - 0.6030334146550822) < 1e-15
+assert abs(numerical_integral(lambda t, c: c[0] * t, 0, 1, params=[3])[0] - 1.5) < 1e-15
 print("numerics ok")
 
 # Systematic review, extended areas (EXT-F1..F22)
@@ -743,7 +754,7 @@ assert _K != _M and not (_K.gen() == _M.gen()) and _K(1) == _L(1) and _K(QQ(2) /
 print("nf parents ok")
 _R, _S = PolynomialRing(QQ, "x,y"), PolynomialRing(QQ, "y,x"); _x, _y = _R.gens(); _sy, _sx = _S.gens(); _f = 2 * _x * _x * _y + 3 * _x * _x + _x * _y
 assert _f.coefficient(_sx**2) == 2 * _y + 3; raises(TypeError, _f.monomial_coefficient, _sx**2 * _sy)  # R2-MUL-F6; monomial_coefficient as Sage
-_D = PolynomialRing(QQ, names=("x", "x")); _da, _db = _D.gens(); _g = 7 * _x**5 + 11 * _x**3
+_D = PolynomialRing(QQ, names=("x", "z")); _da, _db = _D.gens(); _g = 7 * _x**5 + 11 * _x**3  # (a foreign ring; duplicate names now raise ValueError, as in Sage)
 raises(TypeError, _g.coefficient, _da**2 * _db**3); raises(TypeError, _g.monomial_coefficient, _da**2 * _db**3)  # CORR-F61-1
 _h = 2 * _x**2 * _y + 3 * _x**2 + 5; raises(ValueError, _h.monomial_coefficient, _R(0))  # as Sage: mon must not be equal to 0
 assert (_h.monomial_coefficient(_R(1)), _h.monomial_coefficient(2 * _x**2), _h.monomial_coefficient(_x**2 * _y), _R(0).monomial_coefficient(_x)) == (5, 3, 2, 0)

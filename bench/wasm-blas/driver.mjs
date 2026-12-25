@@ -1,4 +1,4 @@
-// One job = one freshly launched headless Chrome with a fresh user-data dir (daybreak2 a678e252 + the SIZE
+// One job = one freshly launched headless Chrome with a fresh user-data dir (the hardening review a678e252 + the SIZE
 // addendum): cache disabled and service workers bypassed BEFORE navigation; every CDP event kept (OUT.cdp.jsonl);
 // a URL -> bytes ledger from Network.loadingFinished encodedDataLength up to the page's result marker
 // ("SBRESULT" on the console; the page is never polled).
@@ -15,7 +15,7 @@
 // program name or a pattern). Both use the one matcher below: the watchdog runs this file as
 //   node driver.mjs --kill-naming DIR SKIP_PID
 // which reads each /proc/PID/cmdline split at its NUL argument boundaries (a newline inside one argument is part
-// of that argument, never a boundary: astra, #645 DRIVER645-ARGV-1).
+// of that argument, never a boundary: the correctness review, #645 DRIVER645-ARGV-1).
 // One scan is not enough: a crash handler Chrome forked just before G was killed may still be on its way to the
 // exec that gives it those arguments (a forked child shows its parent's, and mid-exec /proc/PID/cmdline reads
 // empty), so it names nothing at that instant and is missed for good once G, the watchdog included, is gone.
@@ -29,7 +29,7 @@ import { fileURLToPath } from "node:url";
 
 // Does one argument name the profile dir: the dir itself, a path inside it, or --flag= either? "Inside" is
 // lexical containment after resolving "." and ".." (posix.normalize), so <dir>/../elsewhere is not inside
-// (astra, #645 DRIVER645-PATH-2).
+// (the correctness review, #645 DRIVER645-PATH-2).
 function namesProfile(arg, dir) {
   return [arg, arg.replace(/^-[^=]*=/, "")].some((a) => {
     if (a !== dir && !a.startsWith(dir + "/")) return false;
@@ -126,13 +126,14 @@ const cdpLog = out + ".cdp.jsonl";
 writeFileSync(cdpLog, "");
 
 async function main() {
+  // (the port counts once its whole line is there: the file exists, empty, before Chrome writes it. Taken as read then,
+  // it gave port 0 and used up every try within a few milliseconds, with no sleep: Dec 23, master CI)
   let port;
   for (let i = 0; i < 200 && !port; i++) {
-    const f = join(udd, "DevToolsActivePort");
-    if (existsSync(f)) port = Number(readFileSync(f, "utf8").split("\n")[0]);
-    else await sleep(50);
+    try { port = Number(/^(\d{1,5})\r?\n/.exec(readFileSync(join(udd, "DevToolsActivePort"), "utf8"))?.[1] ?? 0); } catch { /* (not there yet) */ }
+    if (!port) await sleep(50);
   }
-  if (!port) throw new Error("no DevToolsActivePort");
+  if (!port) throw new Error("no DevTools port: Chrome didn't start, or announced none, in 10 s");
   const version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
   const page = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find((t) => t.type === "page");
   const ws = new WebSocket(page.webSocketDebuggerUrl);

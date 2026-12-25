@@ -253,7 +253,8 @@ test("opaque cells: each cell's descendants are the all-pairs rule's, on mixed R
   const R = (code: string) => analyzeCell(code, "c", { mode: "r", rNames: false });
   // (a seeded generator: the same pages every run)
   let seed = 12345;
-  const rnd = (n: number) => ((seed = (seed * 1103515245 + 12345) % 2147483648), seed % n);
+  // (mulberry32: the low bits of a linear congruential generator repeat after a few draws)
+  const rnd = (n: number) => { let t = (seed = (seed + 0x6d2b79f5) | 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) % n; };
   const names = ["a", "b", "c", "d"];
   for (let trial = 0; trial < 300; trial++) {
     const n = 2 + rnd(9);

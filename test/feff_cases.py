@@ -1,0 +1,36 @@
+# U+FEFF in the source where a token or a literal part starts (#17782): kept, as CPython does. test/feff.test.ts; the .out is
+# CPython 3.14.10's (python3 -I).
+F = "\ufeff"; x = "q"; n = 7
+def show(label, f):
+    try: print(label, ascii(f()))
+    except Exception as e: print(label, type(e).__name__, ascii(str(e)), getattr(e, "lineno", None), getattr(e, "offset", None))
+def ev(s): return lambda: eval(s)
+show("f middle", ev(f"f'{F}abc{{x}}'"))
+show("f after field", ev(f"f'{{x}}{F}abc'"))
+show("f only", ev(f"f'{F}'"))
+show("f two", ev(f"f'{F}{F}a{{x}}'"))
+show("f inner", ev(f"f'a{F}b{{x}}'"))
+show("f fill", ev(f"f'{{n:{F}>5}}'"))
+show("f nested spec", ev(f"f'{{n:{{\"{F}\"}}>5}}'"))
+show("f after brace", ev(f"f'{{{{{F}a{{x}}'"))
+show("f raw", ev(f"rf'{F}\\d{{x}}'"))
+show("f triple line", ev(f"f'''a\n{F}b{{x}}'''"))
+show("f inside str", ev(f"f'{{\"{F}z\"}}'"))
+show("f debug", ev(f"f'{{x = }}{F}'"))
+show("concat", ev(f"'{F}a' f'{F}b{{x}}'"))
+show("t strings", lambda: eval(f"t'{F}abc{{x}}{F}'").strings)
+show("t spec", lambda: eval(f"t'{{n:{F}>5}}'").interpolations[0].format_spec)
+show("plain", ev(f"'{F}a'"))
+show("bad token", ev(f"1 + {F}2"))
+show("bad later line", lambda: compile(f"a = 1\nb = f'''\n{F}q''' $ 2\n", "s", "exec"))
+show("bad after feff line", lambda: compile(f"s = '''\n{F}z''' + $\n", "s", "exec"))
+# (an unexpected indent stands, whatever invalid character comes after it)
+for c in (F, "\u200b", "\u00a0", "$", "\u20ac"):
+    show("indent then " + ascii(c), lambda: compile(f"x = 1\n    {c}x = 2\n", "s", "exec"))
+    show("indent, later " + ascii(c), lambda: compile(f"x = 1\n    y\nz = {c}1\n", "s", "exec"))
+    show("no indent " + ascii(c), lambda: compile(f"if 1:\n{c}x = 2\n", "s", "exec"))
+show("comment", lambda: compile(f"#{F}hi\n{'y'} = 1\n", "s", "exec") and "ok")
+import ast
+show("ast", lambda: ast.dump(ast.parse(f"f'{F}abc{{x}}'")))
+show("ast cols", lambda: [(c.col_offset, c.end_col_offset) for c in ast.parse(f"f'{F}abc{{x}}'").body[0].value.values])
+show("segment", lambda: ast.get_source_segment(f"v = f'{F}abc{{x}}'", ast.parse(f"v = f'{F}abc{{x}}'").body[0].value))

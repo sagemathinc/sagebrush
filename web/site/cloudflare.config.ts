@@ -20,6 +20,8 @@ import * as devEntrypoint from "./src/dev.ts" with { type: "cf-worker" };
 export default defineConfig({
   worker: ({ mode }) => {
     const dev = mode === "dev";
+    // (this folder's production config has the live site's name but not all its parts: deployed, it would replace the site)
+    if (!dev) throw new Error("web/site builds only with --mode dev: the hosted site is deployed only by its GitHub workflows (cloud-dev, cloud-prod)");
     return {
       name: dev ? "sagebrush-site-dev" : "sagebrush-site",
       compatibilityDate: "2026-10-01",
@@ -36,7 +38,7 @@ export default defineConfig({
               SHARE_DB: bindings.d1({ name: "sagebrush-share-dev", id: "94675861-6f72-4cbc-a419-b28647eb9e9e" }),
               SHARE_BUCKET: bindings.r2({ name: "sagebrush-share-dev" }),
               FILES_ORIGIN: bindings.text(filesOrigin("dev")),
-              // (lite4b: the dev CoCalc, its seed bay, with this site registered as a client)
+              // (a dev setup: the dev CoCalc, its seed bay, with this site registered as a client)
               COCALC_ORIGIN: bindings.text("https://lite4b.cocalc.ai"),
               SHARE_DEV: bindings.text("1"),
               COCALC_CLIENT_SECRET: bindings.secret(),

@@ -2179,7 +2179,7 @@ class xmlparser:
         try:
             chunk = raw[a:b] if a or b < len(raw) or type(raw) is not bytes else raw
             if type(chunk) is not bytes:
-                chunk = bytes(chunk)
+                chunk = bytes(memoryview(chunk))
         except BaseException:
             self._acc[3] -= c
             raise

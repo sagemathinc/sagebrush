@@ -91,7 +91,7 @@ try {
     t.onKey({ key: "Enter" }, null);
     for (let i = 0; i < 1200 && !(document.querySelector(".sb-term-status").textContent && performance.getEntriesByName("sb-term:last-paint").length > n0); i++) await new Promise((r) => setTimeout(r, 50));
     // (then the writer's own barrier: the prompt and any redraw queued after the output drawn too, so a run's
-    // measures and Long Tasks are collected only once all its work is on the screen; daybreak4)
+    // measures and Long Tasks are collected only once all its work is on the screen; the hardening review)
     await Promise.race([t.writer.idle(), new Promise((r) => setTimeout(r, 60000))]);
     if (t.writer.writing) return "timeout (the writer didn't drain in 60 s)";
     return performance.getEntriesByName("sb-term:last-paint").length > n0 ? document.querySelector(".sb-term-status").textContent : "timeout (no last paint in 60 s)";
@@ -171,7 +171,7 @@ try {
   // (its whole process group: the renderer and GPU processes too, not only the main one)
   try { if (chrome?.pid) process.kill(-chrome.pid, "SIGKILL"); } catch {}
   server?.kill("SIGKILL");
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 {
   console.log(`\nE5.5 gates, ${RUNS} runs per control; screenReaderMode ${process.env.SRM === "0" ? "off (the diagnostic arm)" : "on (the binding arm)"}; ${browser}; ${cpus().length} x ${cpus()[0]?.model}, ${(totalmem() / 2 ** 30).toFixed(0)} GiB`);

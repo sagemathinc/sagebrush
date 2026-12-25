@@ -108,6 +108,7 @@ writeFileSync(entry, `export { startShell } from ${JSON.stringify(join(here, "lo
 export { ShellHost, MAX_PENDING, STOP_GRACE_MS, WATCHDOG_SLACK_MS } from ${JSON.stringify(join(here, "host.ts"))};
 export * as L from ${JSON.stringify(join(here, "limits.ts"))};
 export { boundedJson, boundedJsonSize, TooLarge } from ${JSON.stringify(join(here, "bounded-json.ts"))};
+export { exactNotebook as mark, numberText as text, parseNotebook as parse } from ${JSON.stringify(join(here, "..", "..", "src", "exact-json.ts"))};
 export * as W from ${JSON.stringify(join(here, "..", "workspace", "index.ts"))};
 `);
 execFileSync("bun", ["build", entry, "--target=browser", "--format=esm", `--outfile=${join(dir, "host-bundle.js")}`], { stdio: ["ignore", "ignore", "inherit"] });
@@ -191,7 +192,7 @@ try {
   chrome.kill();
   server.close();
   await new Promise((r) => setTimeout(r, 200));
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   rmSync(dir, { recursive: true, force: true });
 }
 process.exit(code);

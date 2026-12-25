@@ -23,7 +23,8 @@ export const KILL_SWITCH_RETRY_MS = 5 * 60_000;
 
 const retryOf = (w) => {
   const v = w?.retry_after_ms ?? w?.retryMs;
-  return Number.isFinite(v) && v >= 0 ? Math.min(Math.round(v), RETRY_MAX_MS) : DEFAULT_RETRY_MS;
+  // (0 is no delay to wait: a renew refused with it would be sent again without pause)
+  return Number.isFinite(v) && v > 0 ? Math.min(Math.ceil(v), RETRY_MAX_MS) : DEFAULT_RETRY_MS;
 };
 
 /** A wire refusal (an object with code, a number or a string; or anything thrown) as the contract's error. */

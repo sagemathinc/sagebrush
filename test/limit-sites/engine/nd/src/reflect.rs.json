@@ -1,0 +1,7 @@
+{
+ "engine/nd/src/reflect.rs :: lapy2 :: if z == 0.0 || w > f64::MAX { #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "dlapy2's own test for an infinite argument (hypot of an Inf is that Inf); refuses no user work"
+ }
+}

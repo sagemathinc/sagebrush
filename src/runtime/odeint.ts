@@ -129,6 +129,10 @@ class Common {
   hmin = 0.0; hmxi = 0.0;
   // (h0 was shrunk below tcrit - t, as t + (tcrit - t) rounded past tcrit; mirrors _State.h0_short)
   h0Short = false;
+  // (the first step is 0, along an infinite derivative; and whether SciPy's first call ignores tcrit; mirrors
+  // _State.no_start and crit_passed)
+  noStart = false;
+  critPassed = false;
   el = new Float64Array(13);
   // (the exit block's snapshot: hu, tn, tsw, nst, nfe, nje, nqu, mused)
   sHu = 0.0; sTn = 0.0; sTsw = 0.0; sNst = 0; sNfe = 0; sNje = 0; sNqu = 0; sMused = 0;
@@ -946,7 +950,13 @@ function lsoda(S: Common, tb: Tables, t: number, tout: number, itask: number, is
       let sm = vmnorm(n, yh, ewt, n);
       sm = div(1.0, tol * w0 * w0) + tol * sm * sm;
       h0 = div(1.0, msqrt(sm));
-      if (!Number.isFinite(h0) || h0 <= 0.0) {
+      let infinite = false;
+      for (let i = 0; i < n; i++) infinite ||= Math.abs(yh[i + n]) === Infinity && ewt[i] > 0.0;
+      if (infinite) {
+        // As in LSODA: the first step along an infinite derivative is 0, which can't reach a later time.
+        h0 = 0.0;
+        S.noStart = true;
+      } else if (!Number.isFinite(h0) || h0 <= 0.0) {
         // Keep finite master results when the formula underflows or
         // overflows; hmax=0 retains the existing unlimited convention.
         h0 = opt.hmax > 0.0 ? fmin(tdist, opt.hmax) : tdist;
@@ -1069,6 +1079,7 @@ function lsoda(S: Common, tb: Tables, t: number, tout: number, itask: number, is
       return finish(S, 2);
     }
     // itask 4
+    if (S.noStart && S.critPassed) return markError(S); // (SciPy's call has itask 1 here)
     if ((S.tn - tout) * S.h >= 0.0) {
       intdy(S, tout, y);
       ret.t = tout;
@@ -1125,7 +1136,7 @@ export function odeintDrive(func: any, args: any, tfirst: any, jac: any, y0: any
   let inf: any[] | null = null;
   if (info !== null) {
     if (!Array.isArray(info) || info.length !== 9) raise(T.SystemError, "odeint core: info");
-    for (let i = 0; i < 9; i++) if (!contiguous(info[i], FL[i]) || info[i].shape.length !== 1 || info[i].shape[0] !== m - 1) raise(T.SystemError, "odeint core: info");
+    for (let i = 0; i < 9; i++) if (!contiguous(info[i], FL[i]) || info[i].shape.length !== 1 || info[i].shape[0] !== Math.max(0, m - 1)) raise(T.SystemError, "odeint core: info");
     inf = info.map((a: any) => a.data);
   }
   S.n = n;
@@ -1163,6 +1174,8 @@ export function odeintDrive(func: any, args: any, tfirst: any, jac: any, y0: any
   let ci = 0, tc = crit.length ? crit[0] : NaN;
   const direction = descending ? -1.0 : 1.0;
   let itask = crit.length ? 4 : 1;
+  // (SciPy moves on from a tcrit below the output, whichever way time runs, and has no other here)
+  S.critPassed = crit.length === 1 && k < m && tt[k] > crit[0];
   let istate = 1;
   let imxer = 0;
   const ret = { t: 0.0 };
@@ -1237,6 +1250,8 @@ export function odeintDrive(func: any, args: any, tfirst: any, jac: any, y0: any
     imxer = istate === -4 || istate === -5 ? S.imxer : -1;
     k = end;
   }
+  // (SciPy takes the step of 0 for the only output reached, and a success, with the start's values there)
+  if (istate > 0 && S.noStart) istate = -3;
   return Obj.tuple([istate, imxer, S.lenrw, S.leniw]);
 }
 

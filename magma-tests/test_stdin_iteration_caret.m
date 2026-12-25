@@ -1,0 +1,27 @@
+gens := 3;
+[ Order(g) : g in gens ];
+x := 5; S := [ y^2 : y in x ];
+{ y : y in 7 };
+gens := 3;
+[ <i, j> : i in [1..2], j in gens ];
+[ [ j : j in i ] : i in [1, 2] ];
+&+[ g : g in gens ];
+exists(t){ g : g in gens | g gt 0 };
+forall{ g : g in gens | g gt 0 };
+#{ g : g in gens };
+{* g : g in gens *};
+for g in gens do g; end for;
+[ g :   g    in   gens ];
+f := func< x | [ y : y in x ] >; f(4);
+for a, b in 5 do a; end for;
+for a,
+   b in 5 do a; end for;
+fab := function(x) for a, b in x do a; end for; return 0; end function;
+fab(3);
+for a, b in [1,2] do <a, b>; end for;
+u := func< x | x >;
+[ a : a in u ];
+for a in u do a; end for;
+for a in Gcd do a; end for;
+mm := map< Integers() -> Integers() | x :-> x >;
+[ a : a in mm ];
