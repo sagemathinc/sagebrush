@@ -65,6 +65,18 @@ for op in general:
         ok(shown(RVector(got.type, list(got.data), got.attrs)) == shown(BUILTINS[op](Session(), None, [(None, a), (None, b)])), ("packed", op))
         ok(hasattr(got.data, "take"), ("packed result", op))
 
+# abs() in one pass beside its definition, and what sends it the general way: an element of another Python type (row 75)
+for kind, data in (("double", many), ("double", hole), ("double", [-0.0, math.nan, -math.inf, None]), ("integer", whole), ("integer", [None, -3, 0]),
+                   ("double", [1, -2.5]), ("double", [True, None]), ("integer", [True, -2.0]), ("double", []), ("integer", [])):
+    v = BUILTINS["abs"](Session(), None, [(None, RVector(kind, data))])
+    want = [None if x is None else (float if kind == "double" else int)(abs(x)) for x in data]
+    ok(v.type == kind and [(type(x), repr(x)) for x in v.data] == [(type(x), repr(x)) for x in want], ("abs", kind, data[:4]))
+for data in ([2 ** 31, 1], [None, -2 ** 31]):
+    try:
+        ok(False, ("abs", BUILTINS["abs"](Session(), None, [(None, int_(data))]).data))
+    except NotSupported:
+        ok(True, None)
+
 # names of a longer vector beside an array of one element, "K" kept, "." dropped, as R 4.5.3 printed them for each type of
 # the vector and, within it, of the array: logical, integer, double, complex (row 58)
 IN_PLACE = {op: "..KK KK.K KKKK KKKK" for op in ("+", "-", "*", "%%", "%/%")} | {op: "..KK ...K KKKK KKKK" for op in "/^"}

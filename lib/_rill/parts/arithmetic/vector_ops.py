@@ -7,7 +7,7 @@ import math
 import operator
 
 from ...adapt import has_class, reserve, to_strings
-from ...elementwise import LOOPS, census, each, holds, holds_nan, stretch, text_order
+from ...elementwise import LOOPS, absolutes, census, each, holds, holds_nan, stretch, text_order
 from ...eval import NotSupported, RError
 from ...values import NULL, Lang, PartNA, RList, RVector, Sym, cplx_of, cplx_parts, sym
 
@@ -822,10 +822,24 @@ def modulus(z):                                                                 
         return math.inf
 
 
+def beyond(sizes):
+    """whether one of these is larger than a whole number of R's; None is none"""
+    for x in sizes:
+        if x is not None and x > LARGEST:
+            return True
+    return False
+
+
 def r_abs(sess, call, args):                                                        # [50]
     value = one_number("abs", call, args)
     kind = "integer" if value.type in ("logical", "integer") else "double"
     with reserve(len(value.data), kind):
+        if value.type == kind:                                                      # [75]
+            data = value.data if type(value.data) is list else list(value.data)
+            made = absolutes(data, PLAIN[kind])
+            if made is not None and (kind == "double" or not beyond(made)):
+                return RVector(kind, made, kept(value, True))
+            del made
         c = Column(value)
         if value.type == "complex":
             data = list(map(modulus, c.data))

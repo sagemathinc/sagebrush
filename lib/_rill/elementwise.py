@@ -37,6 +37,17 @@ def holds_nan(data):
     return False
 
 
+def absolutes(data, kind):
+    """abs() of the elements and None for None, in one pass; None in all if one has another Python type than this"""
+    def stray(x):
+        raise TypeError
+    size = abs                                                      # (a local name is read much faster than a builtin)
+    try:
+        return [size(x) if type(x) is kind else None if x is None else stray(x) for x in data]
+    except TypeError:
+        return None
+
+
 # an operator's loops: two vectors, a vector and one number, one number and a vector
 LOOPS = {
     "+": (lambda x, y: [p + q for p, q in zip(x, y)], lambda x, c: [p + c for p in x], lambda c, y: [c + q for q in y]),
