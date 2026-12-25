@@ -54,7 +54,7 @@ export type NotebookHost = {
   download(): DownloadFile | null;
   isRunning(): boolean;
   /** Its interpreter now: null, none (not started, or ended). */
-  kernel(): { running: boolean } | null;
+  kernel(): { running: boolean; /** the host it runs on; none: this browser */ on?: string } | null;
   /** Its kernel ended, its variables gone; the notebook stays as it is. */
   stopKernel(): void;
   /** An agent's edit by cell (A12 step 1): checked whole against what's shown, then applied, then saved once; or

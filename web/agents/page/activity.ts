@@ -30,7 +30,7 @@ const running = () => [
 ];
 // ---- the notebooks that run, of every chat and Home
 const chatTitle = (id: string) => (id === FILES.id ? undefined : hostAgents?.about(id)?.title ?? state.threads.find((t) => t.id === id)?.title);
-const notebooks = () => runningNotebooks().map((m) => ({ key: m.key, title: m.title, running: m.running, chat: chatTitle(m.thread) }));
+const notebooks = () => runningNotebooks().map((m) => ({ key: m.key, title: m.title, running: m.running, on: m.on, chat: chatTitle(m.thread) }));
 async function openNotebook(key: string) {
   const m = runningNotebooks().find((x) => x.key === key);
   if (!m) return;

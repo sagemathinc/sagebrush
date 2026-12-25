@@ -128,10 +128,10 @@ export function takeOver(key: string): Host | undefined {
 /** Whether a cell runs in the notebook of a tab: here, or where it goes on. */
 const runsIn = (key: string) => (hosts.get(key) ?? elsewhere(key))?.running ?? false;
 /** The notebooks with an interpreter started, shown or not: what Activity lists. */
-export function runningNotebooks(): { key: string; thread: string; id: string; title: string; running: boolean; h: Host }[] {
+export function runningNotebooks(): { key: string; thread: string; id: string; title: string; running: boolean; on?: string; h: Host }[] {
   return [...hosts].flatMap(([key, h]) => {
     const n = goesOn(h) ? h.nb!.kernel() : null, id = key.slice(key.indexOf("\u0000") + 1), a = threadOf(ownerOf(key))?.artifacts.find((x) => x.id === id);
-    return n && a ? [{ key, thread: ownerOf(key), id, title: a.title, running: n.running, h }] : [];
+    return n && a ? [{ key, thread: ownerOf(key), id, title: a.title, running: n.running, on: n.on, h }] : [];
   });
 }
 /** A cell of a host's notebook started, or the last one stopped. */

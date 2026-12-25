@@ -38,6 +38,8 @@ process.env.STUB_LOG = join(home, "stub.log");
 const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
 export const H = startHost({ ...hostOpts, port: 0 });
 const LOC = `machine:${H.transport.keys.id}`;
+// (its notebooks run in this browser, as its person chose: one that runs on its host is test-agents-host-notebook.mjs's)
+const HERE = JSON.stringify(Object.fromEntries(["run", "n1", "n2", "n3", "n4", "n5"].map((f) => [`${LOC}\u0000/proj/${f}.ipynb`, { here: true }])));
 
 /** The page, paired with the host, and what a suite does with it. */
 export async function openPage() {
@@ -103,7 +105,7 @@ export async function openPage() {
   const shut = () => press(`document.querySelector('.win [data-key="close"]')`);
 
   await go(`${origin}/agents/?speed=20&setup=1`);
-  await ev(`(localStorage.clear(), localStorage.setItem("sb-ui", "next"), localStorage.setItem("sb-hosts-preview", "1"), true)`);
+  await ev(`(localStorage.clear(), localStorage.setItem("sb-ui", "next"), localStorage.setItem("sb-hosts-preview", "1"), localStorage.setItem("sb-host-kernels-v1", ${JSON.stringify(HERE)}), true)`);
   await go(`${origin}/agents/?editor=plain&speed=20#${H.transport.pairing().query}`);
   await until(`!!document.querySelector('dialog[open] .sb-yes')`, 10000);
   await press(`document.querySelector('dialog[open] .sb-yes')`);

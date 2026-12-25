@@ -4,7 +4,7 @@
 // notebook's folder on the host, and what it prints is saved to the host's file. Stop interrupts it and keeps its
 // variables. A connection that drops while a cell runs loses none of its output and runs nothing twice. A reloaded page
 // has its kernel again, with its variables. "Run in this browser" ends the kernel there and runs here, and back again.
-// Closing the notebook ends its kernel. A host too old for notebooks, or without the program, is said, and the notebook
+// Its chat left, it goes on there, and Activity lists it with its host. Closing the notebook ends its kernel. A host too old for notebooks, or without the program, is said, and the notebook
 // runs in this browser if the person says so.
 //   pnpm run build && SAGEBRUSH_AGENTS=1 bun web/build.ts && node scripts/build-cli.mjs   (in that order: the program holds the page)
 //   CHROME=google-chrome bun web/agents/test-agents-host-notebook.mjs      (SB_SAGEBRUSH: another sagebrush command)
@@ -238,6 +238,37 @@ try {
   await run("first");
   ok("HN-there-run", await seen(`${out("first")}.trim() === "proj only-on-the-host" && ${idle("first")}`, 20000) && H.kernels.count() === 1, "…which runs its cells", await ev(out("first")));
 
+  // ---- its chat left while a cell runs: it goes on on its host, Activity says where, and it's there again
+  const act = async () => { await press(`document.querySelector("#activity-btn")`); await until(`!!document.querySelector(".win")?.offsetParent || !!document.querySelector("dialog.win[open]")`, 10000); };
+  const book = `document.querySelector(".act-books .act-run")`, bookButton = (t) => `[...(${book}?.querySelectorAll("button") ?? [])].find((b) => b.textContent === ${JSON.stringify(t)})`;
+  const chat = () => ev(`new URLSearchParams(location.search).get("chat")`);
+  const leave = async () => {
+    const was = await chat();
+    await press(`document.querySelector("#new")`);
+    if (await seen(`!!document.querySelector(".new-menu")`, 1500)) await press(`[...document.querySelectorAll(".new-menu button")].find((b) => /^In this browser/.test(b.innerText))`);
+    await until(`new URLSearchParams(location.search).get("chat") !== ${JSON.stringify(was)} && !${nb}`, 10000);
+  };
+  await run("ticks");
+  await until(`/t2;/.test(${out("ticks")}) && ${cell("ticks")}.classList.contains("running")`, 20000);
+  await leave();
+  ok("HN-left", H.kernels.count() === 1, "its chat left while a cell runs: its kernel goes on", H.kernels.count());
+  await act();
+  ok("HN-left-listed", await seen(`/run\\.ipynb/.test(${book}?.innerText) && /(Running|Idle) on lab box/.test(${book}.innerText)`, 8000), "Activity lists it, on its host", await ev(`document.querySelector(".win")?.innerText`));
+  await shot("activity");
+  await press(bookButton("Open"));
+  await opened();
+  ok("HN-left-back", await seen(`${out("ticks")}.trim() === ${JSON.stringify(ticks)} && ${idle("ticks")}`, 20000) && H.kernels.count() === 1, "opened from there: all the cell printed meanwhile, once", await ev(out("ticks")));
+  await leave();
+  await act();
+  await until(`!!${bookButton("Shut down")}`, 10000);
+  await press(bookButton("Shut down"));
+  ok("HN-left-end", await onHost(() => H.kernels.count() === 0) && await seen(`!${book}`, 5000), "Shut down there ends its kernel on the host, and it's no longer listed", [H.kernels.count(), await ev(`document.querySelector(".act-books")?.innerText`)]);
+  await press(`document.querySelector('.win [data-key="close"]')`);
+  await show();
+  await run("first");
+  await until(`${idle("first")} && ${out("first")}.trim() === "proj only-on-the-host"`, 60000);
+  await onHost(() => H.kernels.count() === 1, 30000);
+
   // ---- a host too old for notebooks, then one without the program: said, and run here if the person says so
   const restart = async (o, old = false) => {
     const p = H.transport.loopbackPort, reg = VerbTable.prototype.register;
@@ -250,6 +281,9 @@ try {
   const pin = release(STUB_VERSION);
   await restart({ kernels: { command: () => (there ? sagebrushCommand(hostOpts.dir, {}, () => null, home) : null), program: { pinned: pin.pinned, url: pin.url } } });
   ok("HN-ended", await seen(`/ended|isn't running/.test(${word("hnb-kstate")} + ${word("hnb-warn")} + ${pane}.innerText) || /error/.test(${word("hnb-kstate")})`, 30000), "the host restarted: its kernel is gone, and that's shown", await ev(word("hnb-kstate")));
+  await act();
+  ok("HN-ended-listed", await seen(`!${book}`, 15000), "…and Activity no longer lists it", await ev(`${book}?.innerText`));
+  await press(`document.querySelector('.win [data-key="close"]')`);
   await sleep(1000);
   await run("first");
   ok("HN-no-program", await seen(`/sagebrush program/.test(${word("hnb-warn")})`, 20000), "a host without the program: said, with what to do", await ev(`[${word("hnb-warn")}, ${out("first")}]`));

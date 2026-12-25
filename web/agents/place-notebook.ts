@@ -37,7 +37,7 @@ export type PlaceNotebook = {
   isRunning(): boolean;
   interrupt(): void;
   /** Its interpreter now (notebook-artifact.ts NotebookHost). */
-  kernel(): { running: boolean } | null;
+  kernel(): { running: boolean; on?: string } | null;
   stopKernel(): void;
   /** Some of the person's edits aren't in the file (typed, refused, or asked about): leaving the page asks first. */
   unsaved(): boolean;
@@ -446,7 +446,7 @@ export function mountPlaceNotebook(o: {
     text: () => (comp && mod ? mod.toIpynb(comp.snapshot()) : doc.text()),
     isRunning: () => running > 0,
     // (one of its host that has ended stays in `worker` till the next Run)
-    kernel: () => (alive && kernel?.worker && !kernel.worker.dead ? { running: running > 0 } : null),
+    kernel: () => (alive && kernel?.worker && !kernel.worker.dead ? { running: running > 0, ...(onHost ? { on: host!.label } : {}) } : null),
     stopKernel() { if (alive && kernel?.worker) { kernel.close("\nStopped.\n"); kernel.emit("restart"); chrome.kernelStatus("ended"); } },
     interrupt: () => comp?.interrupt(),
     baseSha: () => doc.baseSha(),

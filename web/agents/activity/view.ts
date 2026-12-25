@@ -17,7 +17,7 @@ import css from "./activity.css" with { type: "text" };
 
 export type Running = { id: string; title: string; agent: string; /** its computer's name; none: this browser */ host?: string };
 /** A notebook with an interpreter started. `chat`: the one it's open beside. */
-export type Notebook = { key: string; title: string; running: boolean; chat?: string };
+export type Notebook = { key: string; title: string; running: boolean; /** its host's name; none: this browser */ on?: string; chat?: string };
 export type ViewOptions = {
   activity: Activity;
   notebooks: () => Notebook[];
@@ -239,7 +239,7 @@ export function mountActivity(o: ViewOptions): View {
         books.length > 0 && el("section", "act-books", {}, el("h4", "", {}, "Notebooks"), ...books.map((b) => el("div", "act-run", { "data-notebook": b.key },
           el("span", `act-dot${b.running ? " on" : ""}`, { "aria-hidden": "true" }),
           el("span", "act-t", { title: b.title }, b.title),
-          el("span", "act-sub", {}, `${b.running ? "Running" : "Idle"} in this browser${b.chat ? `, beside “${cut(b.chat, 40)}”` : ""}`),
+          el("span", "act-sub", {}, `${b.running ? "Running" : "Idle"} ${b.on ? `on ${b.on}` : "in this browser"}${b.chat ? `, beside “${cut(b.chat, 40)}”` : ""}`),
           button("Open", `nb-open ${b.key}`, () => { win.close(); o.openNotebook(b); }),
           b.running ? button("Stop", `nb-stop ${b.key}`, () => stopBook(b), "btn", { title: "Stops the running cell. Variables stay." })
             : button("Shut down", `nb-stop ${b.key}`, () => stopBook(b), "btn", { title: "Ends its kernel. Its variables are gone, the notebook stays." })))),
