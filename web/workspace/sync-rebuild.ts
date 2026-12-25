@@ -172,7 +172,9 @@ export async function stage(w: Workspace, ns: string, serverNext: number): Promi
 export async function stageEchoes(w: Workspace, ns: string, p: Pass, echoes: { dseq: number; seq: number }[]) {
   if (!echoes.length) return;
   const jp = journalPrefix(ns, p.gen);
-  await inTx(w.ws, "adoptJournal", "readwrite", async (tx) => {
+  await inTx(w.ws, [META, "adoptJournal"], "readwrite", async (tx) => {
+    // (a page still being read for a connection that ended: the pass has gone on, and its journal may be cleaned already)
+    if (!(await passIn(tx.objectStore(META), ns, p.gen, "log"))) return;
     const st = tx.objectStore("adoptJournal");
     for (const e of echoes) st.put({ ns: jp, id: echoId(e.dseq), dseq: e.dseq, seq: e.seq });
   });
@@ -201,6 +203,10 @@ async function passIn(meta: IDBObjectStore, ns: string, gen: number, phase: Phas
   const p = (await req(meta.get(passKey(ns)))) as Pass | undefined;
   return p?.gen === gen && p.phase === phase ? p : undefined;
 }
+/** Where a step goes on from: `p`'s position if it is one of this phase's, else the phase's start.  (A build before this
+ * one could leave another phase's position here, its ended connection's driver writing late: no step was ever its next,
+ * and it went round forever.) */
+const placeIn = (p: Pass, steps: string[], start: NonNullable<Pass["at"]>): NonNullable<Pass["at"]> => ({ ...(p.at?.step && steps.includes(p.at.step) ? p.at : start) });
 
 // ---- capture
 
@@ -309,8 +315,7 @@ export async function captureStep(w: Workspace, ns: string, gen: number): Promis
     const jp = journalPrefix(ns, p.gen), n = { requests: 3 };
     // (the journal still draining, if any: an earlier pass's reissue journal, or the first sync's adoption journal)
     const active = (await req(meta.get(journalKey(ns)))) as string | undefined;
-    // (no step: a position of the view's, which a build before this one could leave here: from its start again)
-    const at: NonNullable<Pass["at"]> = p.at?.step ? { ...p.at } : { step: "records", dseq: 0 };
+    const at = placeIn(p, ["records", "journals", "replay"], { step: "records", dseq: 0 });
     // (a notebook kept off sync, which only a tab of an older build's ops name: left out)
     const kept = await keptOut(tx, ns);
     n.requests += 1 + (kept.size && 2 + 3 * kept.size);
@@ -423,6 +428,12 @@ export async function done(w: Workspace, ns: string, gen: number): Promise<"comm
     const p = await passIn(meta, ns, gen, "done");
     // (switched already: once more would put the generation now in use on the cleanup list)
     if (!p) return "passed";
+    // (that late write of a build before this one (placeIn), here: W1 moved on past what was captured.  The capture
+    // replays from the watermark again, or the scan would pass over the edits between)
+    if (p.at?.step === "replay") {
+      meta.put({ ...p, phase: "capture" } satisfies Pass, passKey(ns));
+      return "passed";
+    }
     // (D11 r4 §4: the timed interval starts with no entries record pending: a local large move made since `stage`
     // is waited for (its own 300 s), this compare-and-swap retried after it; a published plan likewise)
     FENCE_READ.add(tx);
@@ -544,8 +555,7 @@ export async function retireStep(w: Workspace, ns: string, gen: number): Promise
     const lg = new LedgerTx(tx, ns);
     const why = (((await req(meta.get(rebuildKey(ns)))) as Obligation | undefined)?.why) ?? "invalid";
     const jp = journalPrefix(ns, p.gen);
-    // (no step: as in captureStep)
-    const at: NonNullable<Pass["at"]> = p.at?.step ? { ...p.at } : { step: "echoes", key: "" };
+    const at = placeIn(p, ["echoes", "replaced", "old"], { step: "echoes", key: "" });
     const totalsKey = `sync:${ns}:outbox`;
     const t = { count: 0, bytes: 0, charged: 0, ...((await req(meta.get(totalsKey))) as object | undefined) } as { count: number; bytes: number; charged: number };
     const scanned = (await req(meta.get(`sync:${ns}:scanned`))) as number | undefined;
@@ -584,7 +594,9 @@ export async function retireStep(w: Workspace, ns: string, gen: number): Promise
       delete st.again;
       delete st.goes;
       delete st.unsent;
-      if (p.W1 !== undefined) st.cutoff = Math.max(st.cutoff ?? 0, p.W1);
+      // (never past what is scanned, which is at W1 or after it since `done`: that late write could move W1 on too, and an
+      // edit made since the capture would count as sent)
+      if (p.W1 !== undefined) st.cutoff = Math.max(st.cutoff ?? 0, Math.min(p.W1, scanned ?? p.W1));
       putPending(tx, pd, ns, st, scanned);
     };
     // (a page takes REBUILD.page items across its steps, in order; each step's read asks for one more than the room
