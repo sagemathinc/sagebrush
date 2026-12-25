@@ -12,7 +12,6 @@
 #   SAGEBRUSH_VERSION       a release tag (v0.10.9, or 0.10.9); default: the latest release
 #   SAGEBRUSH_INSTALL_DIR   where to put `sagebrush`; default: ~/.local/bin
 # Windows: the .zip on https://github.com/sagemathinc/sagebrush/releases.  With Python instead: pip install sagebrush.
-# (The paired runner for "Your computer (paired)" is remote.sh, beside this file: scripts/remote.sh.)
 set -eu
 
 # The whole script is one function, called on the last line with a word it checks, so a download cut off anywhere

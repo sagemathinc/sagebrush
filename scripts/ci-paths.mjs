@@ -306,8 +306,8 @@ const cpythonPaths = [
   /^scripts\/sync-python-package\.sh$/, /^scripts\/docs-index-lines\.mjs$/, /^scripts\/ci-cpus\.sh$/, /^test\/limit-sites(\.json$|\/)/, /^scripts\/clippy\//,
   /^web\/workspace\/schema\.json$/, /^web\/workspace\/paths\.ts$/,
   // (the page's own modules that test_pairing.py's remote tests run under bun: the page's proofs,
-  // engine/py/remote_test_signer.mjs, and the version table)
-  /^web\/notebook\/remote-client\.js$/, /^web\/notebook\/version-cases\.json$/,
+  // engine/py/remote_test_signer.mjs)
+  /^web\/notebook\/remote-client\.js$/,
   /^src\/wave-policy\.ts$/,
   // (bench/core: its tests run in engine-cpython, test_expected_inputs.py against the engine wheel)
   /^bench\/core\//,
