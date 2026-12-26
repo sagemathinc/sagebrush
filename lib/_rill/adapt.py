@@ -13,12 +13,13 @@ import math
 
 from . import mem
 from .args import DOTS, Closure, Primitive, check_required, match
-from .eval import (NESTED_TOO_DEEPLY, UNFORCED, Callback, EnvFrame, LazyArg, NotSupported, RError, _alias_frames,
-                   _AliasCall, _aliased, _as_method, _dollar_name, _ErrorCondition, _Literal, _named, _Promise)
+from .eval import (EMPTY_DOT, NESTED_TOO_DEEPLY, UNFORCED, Callback, EnvFrame, LazyArg, NotSupported, RError,
+                   _alias_frames, _AliasCall, _aliased, _as_method, _dollar_name, _ErrorCondition, _Literal, _named,
+                   _Promise)
 from .mem import reserve
 from .statjoin import QUANTILE_BYTES, as_double, has_class, sort_strings
 from .parts import FUNCTIONS, OPS, PARTS
-from .unused import spelled
+from .unused import spelled, unused_args
 from .values import (BASE_ENV, EMPTY_ENV, GLOBAL_ENV, MISSING, NULL, Formals, Lang, RBuiltin, RClosure, REnv, RList,
                      RVector, SpecialFrame, Sym, sym)
 
@@ -85,6 +86,30 @@ def _with(e, args):
     return _AliasCall(e.fn.name, args, e.alias, e.shown) if isinstance(e, _AliasCall) else Lang(e.fn, args)
 
 
+def is_empty(v):
+    """Whether an argument was written empty, in the call or in the `...` it came through."""
+    return v is MISSING or v is EMPTY_DOT
+
+
+def match_empty(call, sig, name, options=None):
+    """args.match(), where an empty argument with a name takes no place: its formal goes to the next value without a
+    name, sample(5, size = , 3) (R 4.5.3).  That formal is then in the plan twice.  An empty one without a name keeps
+    its place."""
+    args = call.args
+    if not isinstance(sig, Closure) or not any(tag is not None and is_empty(v) for tag, v in args):
+        return match(call, sig, name, options)
+    formals = sig.formals
+    dots = DOTS in formals
+    # (the names first, with their errors; an empty argument's name counts there)
+    plan = match(call, sig if dots else Closure(*formals, DOTS), name, options)
+    held = {f for f, (tag, v) in zip(plan, args) if tag is not None and not is_empty(v)}
+    free = iter([f for f in formals[:formals.index(DOTS) if dots else None] if f not in held])
+    plan = [next(free, None) if tag is None else f for f, (tag, _) in zip(plan, args)]
+    if None in plan and not dots:
+        raise RError("unused " + unused_args([a for a, f in zip(args, plan) if f is None], options), call)
+    return plan
+
+
 def enter(sess, name, written, e, f, konts):
     """Start a call of a part's function (parts/): its own registration, joined.py, says what eval.py's sets of
     names say for base's."""
@@ -93,12 +118,13 @@ def enter(sess, name, written, e, f, konts):
     if name in ("$", "@") and how.evaluated and len(e.args) == 2:
         e = _with(e, [e.args[0], (None, _field(e.args[1][1]))])
     try:
-        plan = [None] * len(e.args) if sig is None else match(e, sig, name, sess.options)
-        if isinstance(sig, Closure) and not how.empty:
+        plan = [None] * len(e.args) if sig is None else match_empty(e, sig, name, sess.options)
+        if isinstance(sig, Closure):
             # (an empty argument is a missing one, R Language Definition, 4.3.3; one for `...` is refused)
-            if any(v is MISSING and plan[j] is None for j, (_, v) in enumerate(e.args)):
+            if not how.empty and any(v is MISSING and plan[j] is None for j, (_, v) in enumerate(e.args)):
                 raise NotSupported("an empty argument")
-            given = [j for j, (_, v) in enumerate(e.args) if v is not MISSING]
+            given = [j for j, (_, v) in enumerate(e.args) if not is_empty(v) or plan[j] is None
+                     or how.empty and v is MISSING and plan.count(plan[j]) == 1]
             if len(given) < len(plan):
                 e = _with(e, [e.args[j] for j in given])
                 plan = [plan[j] for j in given]

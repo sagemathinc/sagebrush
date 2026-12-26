@@ -177,6 +177,41 @@ const WIDE: [string, string][] = [
   ["quiet(1 + 1); (quiet(1 + 1)); loud(invisible(3)); loud(v <- 4); f <- function() quiet(1 + 1); f(); shows(quiet(1 + 1), 1 + 1)", "[1] 2\n[1] 3\n[1] 4\n[1] FALSE  TRUE  TRUE  TRUE\n"],
 ];
 
+// An empty argument with a name takes no place: its formal goes to the next value without a name.  One without a name keeps
+// its place.  (what R 4.5.3 gives for functions of a program with the formals of clamp(), order3() and holes())
+const EMPTY: [string, string][] = [
+  ["clamp(1:5, lo = , 3); clamp(1:5, lo = , 3, 4); clamp(1:5, lo = , , 3)", "[1] 3 3 3 4 5\n[1] 3 3 3 4 4\n[1] 1 2 3 3 3\n"],
+  ["clamp(1:5, l = , 3); clamp(1:5, lo = , hi = , 3); clamp(lo = , 1:5, 3)", "[1] 3 3 3 4 5\n[1] 3 3 3 4 5\n[1] 3 3 3 4 5\n"],
+  // (the first, a required one; an error only where no value comes)
+  ["clamp(x = , 1:3); clamp(x = , lo = , 1:3, 2)", "[1] 1 2 3\n[1] 2 2 3\n"],
+  ["clamp(x = )", "Error in clamp(x = ) : argument \"x\" is missing, with no default\n"],
+  ["clamp(x = , lo = 3)", "Error in clamp(x = , lo = 3) : argument \"x\" is missing, with no default\n"],
+  // (the last, also after the values that fill all formals)
+  ["clamp(1:5, 3, hi = ); clamp(1:5, 2, 3, lo = )", "[1] 3 3 3 4 5\n[1] 2 2 3 3 3\n"],
+  // (after `...`: a formal there, which no value without a name reaches; and in a call that passes `...` on)
+  ["order3(1, b = , 2); order3(a = , 1, 2)", "[1] \"order3\" \"a=1\"    \"=2\"    \n[1] \"order3\" \"a=1\"    \"=2\"    \n"],
+  ["f <- function(...) clamp(..., lo = , 3); f(1:5); f <- function(...) clamp(lo = , ...); f(1:5, 3)", "[1] 3 3 3 4 5\n[1] 3 3 3 4 5\n"],
+  // (through `...`)
+  ["f <- function(...) clamp(...); f(1:5, lo = , 3); f(1:5, , 3); f(x = , 1:3); f(1:5, 3, hi = )", "[1] 3 3 3 4 5\n[1] 1 2 3 3 3\n[1] 1 2 3\n[1] 3 3 3 4 5\n"],
+  ["f <- function(...) clamp(...); g <- function(...) f(...); g(1:5, lo = , 3); f <- function(x, ...) clamp(x, ...); f(1:5, lo = , 3)", "[1] 3 3 3 4 5\n[1] 3 3 3 4 5\n"],
+  ["f <- function(...) order3(...); tryCatch(f(1, , 2), error = function(e) conditionMessage(e))", "[1] \"argument is missing, with no default\"\n"],
+  // (inside do.call())
+  ["do.call(clamp, list(clamp(1:5, lo = , 3), 4)); do.call(function(...) clamp(..., lo = , 3), list(1:5))", "[1] 4 4 4 4 5\n[1] 3 3 3 4 5\n"],
+  // (its name counts where names are matched)
+  ["clamp(1, lo = , lo = 2)", "Error in clamp(1, lo = , lo = 2) : \n  formal argument \"lo\" matched by multiple actual arguments\n"],
+  ["clamp(1, lo = , l = 2)", "Error in clamp(1, lo = , l = 2) : unused argument (l = 2)\n"],
+  ["clamp(cat(\"no\"), lo = , 2, 3, 4, 5)", "Error in clamp(cat(\"no\"), lo = , 2, 3, 4, 5) : unused arguments (4, 5)\n"],
+  // (a function that is given its empty arguments gets no second one for the same formal)
+  ["holes(x = , 1 + 1, 2); holes(1, , 3); holes(x = )", "[1] \"holes\"           \"x=promise 1 + 1\" \"=promise 2\"     \n[1] \"holes\"       \"x=promise 1\" \"=empty\"      \"=promise 3\" \n[1] \"holes\"   \"x=empty\"\n"],
+];
+
+test("an empty argument with a name leaves its place to the next value without one", { timeout: 240000 }, () => {
+  beside((run) => {
+    const got = outputs(run, EMPTY.map(([src]) => src));
+    for (const [i, [src, want]] of EMPTY.entries()) assert.equal(got[i], want, src);
+  });
+});
+
 test("a part's generators as methods and replacement functions, and every kind of signature, argument and result", { timeout: 240000 }, () => {
   beside((run) => {
     const got = outputs(run, WIDE.map(([src]) => src));
