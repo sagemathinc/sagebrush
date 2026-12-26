@@ -170,7 +170,7 @@ try {
   await a.until(`(${PLACE}).line === "offline · 1 change waiting to sync"`, 20000);
   const loads = a.loads;
   answer = false;
-  await a.ev(`(() => { document.querySelector("#acctslot .sbacct-btn").click(); [...document.querySelectorAll("#acctslot .sbacct-menu button")].find((x) => x.textContent === "Sign out").click(); return true; })()`);
+  await a.ev(`(() => { document.querySelector("#acctslot .sbacct-btn").click(); [...document.querySelectorAll("#acctslot .sbacct-menu button")].find((x) => x.textContent === "Sign out").click(); document.querySelector("dialog.sbacct-ask .sbacct-foot button:last-child").click(); return true; })()`);
   await a.until(`true`).then(() => new Promise((r) => setTimeout(r, 200)));
   for (let i = 0; i < 100 && !dialogs.length; i++) await new Promise((r) => setTimeout(r, 100));
   ok(dialogs.length === 1 && /^1 change in My files hasn't reached Cloud yet/.test(dialogs[0]), "a: Sign out offline with a change not in Cloud: asked first", dialogs);
@@ -229,7 +229,7 @@ try {
     const n = a.loads;
     dialogs.length = 0;
     answer = false;
-    await a.ev(`(() => { document.querySelector("#acctslot .sbacct-btn").click(); [...document.querySelectorAll("#acctslot .sbacct-menu button")].find((x) => x.textContent === "Sign out").click(); return true; })()`);
+    await a.ev(`(() => { document.querySelector("#acctslot .sbacct-btn").click(); [...document.querySelectorAll("#acctslot .sbacct-menu button")].find((x) => x.textContent === "Sign out").click(); document.querySelector("dialog.sbacct-ask .sbacct-foot button:last-child").click(); return true; })()`);
     for (let i = 0; i < 100 && !dialogs.length; i++) await new Promise((r) => setTimeout(r, 100));
     await new Promise((r) => setTimeout(r, 500));
     ok(dialogs.length === 1 && /^My files is still opening, so it isn't known yet/.test(dialogs[0]) && a.loads === n, "a: Sign out while My files isn't there to say what waits: asked, and staying keeps the page", dialogs);
@@ -272,7 +272,7 @@ try {
     await a.ev(`(() => { const ta = document.querySelector('#artifacts textarea.code-edit'); ta.value += " plus my edit"; ta.dispatchEvent(new Event("input")); return ${W}.putFile("/stale.txt", new TextEncoder().encode("changed elsewhere")).then(() => true); })()`);
     await a.until(`[...document.querySelectorAll('#artifacts .saved')].some((s) => /^Not saved/.test(s.textContent)) || [...document.querySelectorAll('#artifacts .pane-bar')].some((x) => !x.hidden && /changed elsewhere/.test(x.textContent))`, 10000);
     const loads0 = a.loads;
-    await a.ev(`(() => { document.querySelector("#acctslot .sbacct-btn").click(); [...document.querySelectorAll("#acctslot .sbacct-menu button")].find((x) => x.textContent === "Sign out").click(); return true; })()`);
+    await a.ev(`(() => { document.querySelector("#acctslot .sbacct-btn").click(); [...document.querySelectorAll("#acctslot .sbacct-menu button")].find((x) => x.textContent === "Sign out").click(); document.querySelector("dialog.sbacct-ask .sbacct-foot button:last-child").click(); return true; })()`);
     for (let i = 0; i < 150 && a.loads === loads0; i++) await new Promise((r) => setTimeout(r, 100));
     // (the open files are closed first, and what couldn't be saved is kept beside its file, sent as the account's changes are)
     const KEPT = `${W}.list("/").then(async (l) => { for (const e of l) { const p = e.path ?? "/" + e.name; if (/stale/.test(p) && p !== "/stale.txt" && new TextDecoder().decode((await ${W}.read(p)).content) === "first version plus my edit") return p; } return null; })`;
