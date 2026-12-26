@@ -3332,6 +3332,21 @@ try {
     ok(s3.state === "idle" && texts.includes("made here") && texts.includes(there.text(only)) && there.text(only) !== "made here", "…a file made here under such a name: both are kept: " + JSON.stringify([s2.conflicts, there.names(), d.names(), s3.no_room]));
   }
 
+  // (one deleted here, another made in its place; the one deleted was changed there, and changed back or not)
+  for (const back of [true, false]) {
+    const base = memClient(), pass = "correct horse battery staple", vid = await VolumeSync.create(base, mockCore, pass), there = memFiles(), d = FOLDERS.mine("later");
+    const open = async (files, device) => new VolumeSync(files, { vid, client: base, repo: await VolumeSync.open(base, mockCore, vid, pass), device, store: memStore() });
+    const o = await open(there, "dev-b"), s = await open(d.sync, "dev-a");
+    d.sync.most = 2;
+    there.put("a", "a"); there.put("b", "b");
+    await o.sync(); await s.sync();
+    d.del("a"); d.put("c", "c");
+    there.put("a", "changed there"); await o.sync();
+    if (back) { there.put("a", "a"); await o.sync(); }
+    const s1 = await s.sync(); await s.sync(); await o.sync();
+    ok(s1.state === "idle" && d.paths().join() === "b,c" && there.paths().join() === (back ? "b,c" : "a,b,c") && (back || there.text("a") === "changed there"), `My files, full: a file deleted here, changed there${back ? " and changed back: it is deleted there too" : ": what was changed stays in Cloud"}: ` + JSON.stringify([s1.state, d.paths(), there.paths()]));
+  }
+
   // ---- a My files copy whose page storage has no room for the sync's note of a file it is about to make, and the sync cut off
   // just after making it: the file isn't made without its note, so it is the account's once there is room, never held back
   {
@@ -3748,6 +3763,63 @@ try {
       const x = await older(), was = x.text(), names = x.d.names(), none = { open: () => { const r = { onerror: null, error: Object.assign(new Error("denied by the user"), { name: "SecurityError" }) }; setTimeout(() => r.onerror?.()); return r; } };
       const s = new VolumeSync(x.d.sync, { vid: "a".repeat(26), client: x.base, repo: await VolumeSync.open(x.base, mockCore, "a".repeat(26), "correct horse battery staple"), device: "dev-a", record: (key) => new RecordStore(key, x.old, none) }), r = await s.sync();
       ok(r.state === "error" && /didn't open its storage for My files \(denied by the user\)/.test(r.message) && x.text() === was && x.d.names() === names, "a browser that refuses IndexedDB: said, and nothing is changed: " + JSON.stringify(r));
+    }
+    // a browser that is full, once it has moved: nothing is done, here or in Cloud, that isn't written first
+    for (const what of ["removed here", "changed here", "changed there", "removed there"]) {
+      let full = false;
+      const x = await setUp(fakeIndexedDB({ full: () => full }));
+      x.there.put("a", "one"); x.there.put("b", "b"); await x.other.sync();
+      const s = await x.page(); await s.sync();
+      if (what === "removed here") x.d.del("a"); else if (what === "changed here") x.d.edit("a", "two"); else { if (what === "removed there") x.there.del("a"); else x.there.put("a", "two"); await x.other.sync(); }
+      const was = [x.d.text("a"), (await x.base.head("a".repeat(26))).generation];
+      full = true;
+      const r = await s.sync(), now = [x.d.text("a"), (await x.base.head("a".repeat(26))).generation];
+      full = false;
+      ok(r.state === "error" && r.quota && JSON.stringify(now) === JSON.stringify(was), `a file ${what}, this browser full: said, and nothing is done: ` + JSON.stringify([r, was, now]));
+      // (…so what the person does then is known for theirs by the next page)
+      if (what !== "changed there" && what !== "removed there") x.d.put("a", "one"); else x.d.edit("a", "mine");
+      const r2 = await (await x.page()).sync(); await x.other.sync();
+      const texts = x.there.paths().map((p) => x.there.text(p));
+      ok(r2.state === "idle" && x.d.names() === x.there.names() && (what.endsWith(" here") ? x.d.names() === "a,b" && x.there.text("a") === "one" : texts.includes("mine")), "…and what is done here after that is kept by the next page: " + JSON.stringify([x.d.names(), texts]));
+    }
+    // two tabs that move it at the same time, the later one with an older record; from a record of before, and from none
+    for (const from of [JSON.stringify({ generation: 1, snapshot: "s1", files: { a: "1" } }), ""]) {
+      const idb = fakeIndexedDB(), old = memStore(), at = (generation) => ({ generation, snapshot: "s" + generation, files: { a: String(generation) } });
+      if (from) old.set("k", from);
+      const a = new RecordStore("k", old, idb.page()), b = new RecordStore("k", old, idb.page());
+      await a.fresh(); await b.fresh();
+      a.keep(at(3)); b.keep(at(2));
+      const done = await Promise.allSettled([a.kept(), b.kept()]), then = recordIn(idb);
+      await b.fresh();
+      const seen = b.base();
+      b.keep(at(4)); await b.kept();
+      await a.fresh();
+      ok(done[0].status === "fulfilled" && done[1].status === "rejected" && then.generation === 3 && seen.generation === 3 && a.base().generation === 4 && old.get("k") === MARK, `two tabs move ${from ? "a record of before" : "none"} at once: the first one's stands, and the other goes on from it: ` + JSON.stringify([done.map((d) => d.status), then?.generation, seen?.generation]));
+    }
+    // a conflict copy made by a page that was closed: said by the next one, once
+    {
+      const x = await setUp();
+      x.there.put("a", "one"); await x.other.sync(); await (await x.page()).sync();
+      x.there.put("a", "there"); await x.other.sync(); x.d.edit("a", "here");
+      let gone = false;
+      const s = await x.page({ gone: () => gone });
+      s.o.hooks = { beforeCommit: async () => { gone = true; await new Promise(() => {}); } };
+      await Promise.race([s.sync(), new Promise((r) => setTimeout(r, 100))]);
+      const t = await x.page(), r1 = await t.sync(), r2 = await t.sync();
+      ok(gone && r1.conflicts?.join() === "a (conflict, dev-a)" && r2.conflicts?.length === 0, "a conflict copy of a page closed before it was sent: the next one says it, once: " + JSON.stringify([r1.conflicts, r2.conflicts]));
+    }
+    // this browser's copies about to be deleted, and no room to write that down: all is as it was
+    {
+      let full = false;
+      const x = await setUp(fakeIndexedDB({ full: () => full }));
+      x.there.put("a", "one"); x.there.put("b", "b"); await x.other.sync();
+      const s = await x.page(); await s.sync();
+      full = true;
+      const e = await s.forget(new Map([["a", await sha256(enc.encode("one"))]])).then(() => null, (e) => e);
+      full = false;
+      x.d.del("a");
+      const p = await s.pending(), r = await s.sync(); await x.other.sync();
+      ok(e?.name === "QuotaExceededError" && p.paths.join() === "a" && r.state === "idle" && x.there.names() === "b" && x.d.names() === "b", "letting go of the copies refused for want of room: a file deleted then is deleted, there too: " + JSON.stringify([e?.name, p.paths, x.there.names()]));
     }
     // two tabs: one that has read it, and another that syncs meanwhile
     {

@@ -154,16 +154,18 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
     return e && e.kind !== "folder" ? e : null;
   };
   // (how many entries there were at the last listing, in all and in each folder: `fits`. Counted when first asked)
-  let last: { entries: Entry[]; total: number } | null = null, room: { left: number; folders: Set<string>; in: Map<string, number> } | null = null;
+  let last: { entries: Entry[]; total: number; trash: boolean } | null = null, room: { left: number; folders: Set<string>; in: Map<string, number> } | null = null;
   const up = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
   const fits = (rel: string): boolean => {
     if (last) {
-      room = { left: ws.limits.maxEntries - last.total, folders: new Set(["/"]), in: new Map() };
+      // (Trash isn't listed, and has a place at the top)
+      room = { left: ws.limits.maxEntries - last.total, folders: new Set(["/"]), in: new Map([["/", last.trash ? 1 : 0]]) };
       for (const e of last.entries) { room.in.set(up(e.path), (room.in.get(up(e.path)) ?? 0) + 1); if (e.kind === "folder") room.folders.add(e.path); }
       last = null;
     }
     if (!room) return true;
     const { folders, in: held } = room, p = at(rel), made: string[] = [];
+    if (folders.has(p)) return true; // (in a folder's place: it takes that one)
     let d = up(p);
     for (; !folders.has(d); d = up(d)) made.push(d);
     // (its folders that aren't there yet have room for it)
@@ -206,7 +208,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
     async list(skipped, _others, apart) {
       const out = new Map<string, string>();
       const entries = await ws.list("/", { recursive: true });
-      last = { entries, total: await ws.entryCount() };
+      last = { entries, total: await ws.entryCount(), trash: !!(await ws.stat(TRASH)) };
       here();
       const ours = await owned(entries);
       odd = new Map(entries.filter((e) => e.path.normalize("NFC") !== e.path).map((e) => [e.path.normalize("NFC"), e.path]));
