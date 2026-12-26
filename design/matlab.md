@@ -522,7 +522,8 @@ both directions:
   during `--regen`, and its expected output is Octave's reading of the same
   file.
 
-Not supported: MATLAB 7.3 (HDF5) files and objects (strings are saved as
+Not supported: MATLAB 7.3 files (`load` doesn't use the HDF5 reader of
+lib/_matlab_hdf5.py yet) and objects (strings are saved as
 char arrays, with a warning). Single sparse matrices are saved as double.
 
 ## JSON
@@ -537,8 +538,8 @@ call) follow MATLAB's documentation of them and are checked against Octave
   as integers where they are, else as the shortest text that reads back as
   the double, as Octave writes them. `ConvertInfAndNaN` and `PrettyPrint`
   are supported. Complex and sparse values are refused, as MATLAB refuses them;
-  so are object arrays, and MATLAB's tables, datetime, categorical,
-  containers.Map and enumerations, which Sagebrush lacks.
+  so are object arrays, datetime, categorical, containers.Map and
+  enumerations; MATLAB's tables are missing in Sagebrush.
 - **Decoding:** arrays of numbers become column vectors (nulls NaN), arrays of
   numeric (or of logical) arrays of one size an array of one more dimension,
   arrays of objects with the same names in the same order struct arrays,
@@ -759,7 +760,8 @@ Sagebrush's matplotlib (lib/matplotlib, SVG):
   1.2 times the radius, as Octave does ("0%" for a sliver).
 - **Not yet:**
   - lighting (`camlight`, `lighting` and `material` do nothing);
-  - polar axes, `uifigure` and apps;
+  - `uifigure` and apps, and what a person does with the mouse in a figure
+    (data tips, brushing and toolbars are settings that are kept, not drawn);
   - raster output: `print`, `saveas` and `exportgraphics` write SVG;
   - an interactive view of the figures that show the SVG alone (see the
     interactive 3-D view above).
@@ -1093,7 +1095,7 @@ something plausible. Examples:
   - `join` of an array with no elements along the joined dimension.
 
 The rest:
-- polar axes, lighting and apps (see Graphics);
+- lighting and apps (see Graphics);
 - MATLAB in the notebook's and the board's language menus (the session and the Jupyter kernel run it);
 - `eval`;
 - nested functions in `classdef` methods, and `classdef` beyond value classes (see Classes);
