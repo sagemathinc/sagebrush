@@ -272,7 +272,8 @@ const socketsOf = async (hostId = id) => (await objects()).find((o) => o.name ==
     HOST_RELAY_LIMITS.stalledMs = 400; HOST_RELAY_LIMITS.slowestBytesPerS = 100_000;
     // (`reader`: the side that reads slowly, the client or the host's)
     const says = async (reader: "client" | "host", answers: boolean) => {
-      const opts = { rate: MiB / 4, host };
+      // (each at a host of its own: what may wait for one host is 64 MiB in all)
+      const opts = { rate: MiB / 4, host }, K = newHost(), H = await register(K, annT.token);
       let c: Awaited<ReturnType<typeof slowLine>>, a: Sock;
       if (reader === "client") {
         c = await slowLine(port, `/relay/v1/connect?host=${idOf(K.pub)}`, JSON.stringify({ t: "connect", reads: 1 }), { ...opts, headers: { origin, cookie: annC } });
@@ -283,17 +284,18 @@ const socketsOf = async (hostId = id) => (await objects()).find((o) => o.name ==
         c = await slowLine(port, `/relay/v1/accept?pipe=${pipe}&host=${idOf(K.pub)}`, JSON.stringify({ t: "accept", id: idOf(K.pub), sig: K.sign(acceptText(wsOrigin, pipe)), reads: 1 }), opts);
       }
       await Bun.sleep(100);
-      return { answers, a, c };
+      return { answers, a, c, H };
     };
-    const run = async ({ answers, a, c }: Awaited<ReturnType<typeof says>>) => {
+    const run = async ({ answers, a, c, H }: Awaited<ReturnType<typeof says>>) => {
       let marks = 0;
       c.onText = (t: string) => { if (t.startsWith('{"t":"mark"')) { marks++; if (answers) c.say(t); } };
-      // (much more than this machine's own buffers take, 7 MB and more: with 1 MiB or less left here it's an ordinary close)
-      const n = send(a, 14 * MiB);
+      // (as much as may wait for one reader: a machine's own buffers take 7 MB of it, or 14 MB and more, and with 1 MiB or
+      // less left here it's an ordinary close)
+      const n = send(a, HOST_RELAY_LIMITS.bufferedBytes - MiB / 8);
       await Bun.sleep(300); a.ws.close(4001, "done"); const early = marks;
       // (its first mark is due after 0.4 s, and 3 s for the 300 kB before it)
       await Bun.sleep(7000); c.rate = 64 * MiB;
-      await until(() => c.gone, 15_000);
+      await until(() => c.gone, 15_000); H.c.ws.close();
       return { n, bytes: c.bytes, code: c.code, early, marks };
     };
     const [yes, no, hostYes, hostNo] = await Promise.all([await says("client", true), await says("client", false), await says("host", true), await says("host", false)].map(run));
