@@ -38,7 +38,7 @@ labels are refused.
 import numpy as np
 
 from ._pd_column import Column
-from ._pd_dtypes import INTS, FLOATS, is_missing
+from ._pd_dtypes import INTS, FLOATS, is_missing, tuple_key
 
 
 def _unsupported(what):
@@ -285,7 +285,7 @@ def _aligned(s, labels, owner):
 
 def _keyed(labels):
     # (labels as set keys, every missing one the same)
-    return [None if is_missing(v) else v for v in labels]
+    return [None if is_missing(v) else tuple_key(v) for v in labels]
 
 
 def _as_series(values, index):
