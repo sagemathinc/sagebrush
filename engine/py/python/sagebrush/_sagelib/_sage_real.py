@@ -4194,6 +4194,10 @@ def _log_base(C, R, base):
     symbolic real number as the base; the others take SR(2), but not pi."""
     if base is None or isinstance(base, str) and base == "e":
         return None
+    if C is None and R._prec < 3 and not isinstance(base, str) and (
+            _tree_q(base) if type(base).__name__ == "Expression" else base) == 10:
+        # (10 has 3 bits; of a real number >= 0 its logarithm to base 10 is taken exactly all the same)
+        return 1, 5, 1
     if type(base).__name__ == "Expression":
         if C is None:
             if str(base) == "e":
@@ -5161,8 +5165,13 @@ class ComplexNumberMP:
         if isinstance(n, int) or type(n).__name__ == "Integer":
             return self._apply("power_int", int(n))
         if type(n).__name__ == "Expression":
+            if n._s[:1] == "z":
+                # (I, 1 + 2*I: numbers of the field)
+                return self ** self._C(n)
             q = _tree_q(n)
             return (self.log() * n).exp() if q is None else self ** (int(q) if q.denominator == 1 else q)
+        if self._C._prec > 53 and type(n) is complex:
+            raise TypeError("unsupported operand type(s) for ^: '%s' and 'complex'" % self._C)
         d = self._double(n)
         if d is not None:
             return d ** n
@@ -5173,6 +5182,9 @@ class ComplexNumberMP:
         return x._apply("power", y._numbers())
 
     def __rpow__(self, b):
+        if type(b) in (float, complex) or _user_float(b):
+            # (Python's own numbers as a base come into the field of the exponent, whatever its precision)
+            return self._C(b)._apply("power", self._numbers())
         d = self._double(b)
         if d is not None and not isinstance(b, _rr_class()):
             return b ** d

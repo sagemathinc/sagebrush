@@ -7173,7 +7173,14 @@ def floor(*args, **kwds):
     # arguments bind as Sage's Function_floor.__call__(x, **kwds): _floor_ceil_bind)
     if len(args) == 1 and not kwds and type(args[0]).__name__ == "NumberFieldElement" and args[0]._K._n > 2 and args[0]._K._real_embedding():
         return args[0].floor()  # (by the field's embedding, NumberField(f, 'a', embedding=z))
+    if len(args) == 1 and not kwds and _on_real_axis(args[0]):
+        return args[0].real().floor()
     return _integer_if_constant(_floor_sym(*args, **kwds), "floor")
+
+
+def _on_real_axis(z):
+    """Whether z is a finite number of CC or ComplexField(p) with the imaginary part 0."""
+    return type(z).__name__ in ("ComplexNumber", "_WideComplex", "ComplexNumberMP") and z.imag() == 0 and z.real() - z.real() == 0
 
 
 def ceil(*args, **kwds):
@@ -7191,6 +7198,8 @@ def ceil(*args, **kwds):
     # arguments bind as Sage's Function_ceil.__call__(x, **kwds): _floor_ceil_bind)
     if len(args) == 1 and not kwds and type(args[0]).__name__ == "NumberFieldElement" and args[0]._K._n > 2 and args[0]._K._real_embedding():
         return args[0].ceil()  # (by the field's embedding, NumberField(f, 'a', embedding=z))
+    if len(args) == 1 and not kwds and _on_real_axis(args[0]):
+        return args[0].real().ceil()
     return _integer_if_constant(_ceil_sym(*args, **kwds), "ceil")
 
 
@@ -7662,6 +7671,12 @@ def _complex_log_quotient(v, b):
         b = b.real()
     if not isinstance(b, (Expression, complex)) and _is_real_element(b) and b > 0:
         return v.log(b)
+    if not isinstance(b, (Expression, complex)) and _exp_in_own_field(b) and _is_real_element(b) and b < 0:
+        from sage_all import CC, CDF, ComplexField
+        if type(b).__name__ == "RealDoubleElement" and v.prec() > 53:
+            # (more bits meet RDF in CDF)
+            return CDF(_complex_log_quotient(CC(v), b))
+        b = ComplexField(b.parent().precision())(b)
     if type(b).__name__ in ("ComplexNumber", "_WideComplex", "ComplexNumberMP") and b and v:
         # (a negative number of either sign of zero has the logarithm above the cut)
         v, b = (z.parent()(z.real()) if z.imag() == 0 else z for z in (v, b))

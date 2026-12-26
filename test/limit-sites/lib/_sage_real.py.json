@@ -4,6 +4,11 @@
   "owner": "real/complex arithmetic",
   "row": "inv-17"
  },
+ "lib/_sage_real.py :: ComplexNumberMP.__pow__ :: raise TypeError(\"unsupported operand type(s) for ^: '%s' and 'complex'\" % self._C) #0": {
+  "class": "none",
+  "owner": "ordinary error or text",
+  "reason": "a Python complex is no exponent for ComplexField(p) with p > 53, as in Sage: refuses no size"
+ },
  "lib/_sage_real.py :: RealField :: raise NotImplementedError(\"RealField(%d): a precision past the limit of %d bits is not available in sagebrush yet\" % (prec, _EXACT_BITS)) #0": {
   "class": "2+3",
   "owner": "real/complex arithmetic",

@@ -152,7 +152,7 @@ class Element:
 
     def __pow__(self, n, mod=None):
         # (pow(z, n, m): Sage's CC ignores the modulus)
-        if type(n).__name__ == "Expression":
+        if type(n).__name__ == "Expression" and _gaussian(n) is None:
             # (a symbolic exponent, as Sage: CC(1, 2)^x is e^(log(CC(1, 2))*x))
             import sage_all
             return sage_all.exp(self.log() * n)
