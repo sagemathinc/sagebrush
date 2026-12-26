@@ -7675,7 +7675,7 @@ def _complex_log_quotient(v, b):
     if not isinstance(b, (Expression, complex)) and _is_real_element(b) and b > 0:
         if _is_mp_real(b) and b.prec() > v.prec():
             from _sage_real import _log_of_two_fields
-            return _log_of_two_fields(v, b)
+            return _log_of_two_fields(v, b, below=True)
         return v.log(b)
     if not isinstance(b, (Expression, complex)) and _exp_in_own_field(b) and _is_real_element(b) and b < 0:
         from sage_all import CC, CDF, ComplexField

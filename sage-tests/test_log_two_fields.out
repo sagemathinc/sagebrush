@@ -131,3 +131,231 @@ log(RR(3), RR(1.00000001)) -> 1.09861230083796e8 | Real Field with 53 bits of pr
 log(RR(3), R100(1+2^-60)) -> 1.26661373283081e18 | Real Field with 53 bits of precision
 log(RR(3), R100(-1-2^-60)) -> 9.65483747220318e-20 - 0.349699152566060*I | Complex Field with 53 bits of precision
 log(RR(3), 1+2^-60) -> +infinity | Real Field with 53 bits of precision
+log(-C24(2), 2.0) -> 1.00000 - 4.53236*I | Complex Field with 24 bits of precision
+log(-C24(2), R100(3)) -> 0.630930 - 2.85960*I | Complex Field with 24 bits of precision
+log(-C24(2), R24(2)) -> 1.00000 - 4.53236*I | Complex Field with 24 bits of precision
+log(-C24(2), CC(2)) -> 1.00000 - 4.53236*I | Complex Field with 24 bits of precision
+log(-C24(2), C100(3)) -> 0.630930 - 2.85960*I | Complex Field with 24 bits of precision
+log(-C24(2), CC(2,1)) -> 2.33540 + 2.55840*I | Complex Field with 24 bits of precision
+log(-C24(2), C100(0,3)) -> 1.55029 + 0.642998*I | Complex Field with 24 bits of precision
+log(-C24(2), CC(-3)) -> 0.959785 + 0.115000*I | Complex Field with 24 bits of precision
+log(-C24(2), RR(-3)) -> 0.959785 + 0.115000*I | Complex Field with 24 bits of precision
+log(-C24(2), C24(0,2)) -> 1.83702 + 0.369351*I | Complex Field with 24 bits of precision
+log(-C24(2), RDF(2)) -> 1.00000 - 4.53236*I | Complex Field with 24 bits of precision
+log(-C24(2), 2) -> 1.00000 - 4.53236*I | Complex Field with 24 bits of precision
+log(C24(-2), 2.0) -> 1.00000 + 4.53236*I | Complex Field with 24 bits of precision
+log(C24(-2), R100(3)) -> 0.630930 + 2.85960*I | Complex Field with 24 bits of precision
+log(C24(-2), R24(2)) -> 1.00000 + 4.53236*I | Complex Field with 24 bits of precision
+log(C24(-2), CC(2)) -> 1.00000 + 4.53236*I | Complex Field with 24 bits of precision
+log(C24(-2), C100(3)) -> 0.630930 + 2.85960*I | Complex Field with 24 bits of precision
+log(C24(-2), CC(2,1)) -> 2.33540 + 2.55840*I | Complex Field with 24 bits of precision
+log(C24(-2), C100(0,3)) -> 1.55029 + 0.642998*I | Complex Field with 24 bits of precision
+log(C24(-2), CC(-3)) -> 0.959785 + 0.115000*I | Complex Field with 24 bits of precision
+log(C24(-2), RR(-3)) -> 0.959785 + 0.115000*I | Complex Field with 24 bits of precision
+log(C24(-2), C24(0,2)) -> 1.83702 + 0.369351*I | Complex Field with 24 bits of precision
+log(C24(-2), RDF(2)) -> 1.00000 + 4.53236*I | Complex Field with 24 bits of precision
+log(C24(-2), 2) -> 1.00000 + 4.53236*I | Complex Field with 24 bits of precision
+log(-C24(1), 2.0) -> -4.53236*I | Complex Field with 24 bits of precision
+log(-C24(1), R100(3)) -> -2.85960*I | Complex Field with 24 bits of precision
+log(-C24(1), R24(2)) -> -4.53236*I | Complex Field with 24 bits of precision
+log(-C24(1), CC(2)) -> -4.53236*I | Complex Field with 24 bits of precision
+log(-C24(1), C100(3)) -> -2.85960*I | Complex Field with 24 bits of precision
+log(-C24(1), CC(2,1)) -> 1.68872 + 2.93099*I | Complex Field with 24 bits of precision
+log(-C24(1), C100(0,3)) -> 1.34304 + 0.939321*I | Complex Field with 24 bits of precision
+log(-C24(1), CC(-3)) -> 0.891036 + 0.311594*I | Complex Field with 24 bits of precision
+log(-C24(1), RR(-3)) -> 0.891036 + 0.311594*I | Complex Field with 24 bits of precision
+log(-C24(1), C24(0,2)) -> 1.67403 + 0.738702*I | Complex Field with 24 bits of precision
+log(-C24(1), RDF(2)) -> -4.53236*I | Complex Field with 24 bits of precision
+log(-C24(1), 2) -> -4.53236*I | Complex Field with 24 bits of precision
+log(C24(-1), 2.0) -> 4.53236*I | Complex Field with 24 bits of precision
+log(C24(-1), R100(3)) -> 2.85960*I | Complex Field with 24 bits of precision
+log(C24(-1), R24(2)) -> 4.53236*I | Complex Field with 24 bits of precision
+log(C24(-1), CC(2)) -> 4.53236*I | Complex Field with 24 bits of precision
+log(C24(-1), C100(3)) -> 2.85960*I | Complex Field with 24 bits of precision
+log(C24(-1), CC(2,1)) -> 1.68872 + 2.93099*I | Complex Field with 24 bits of precision
+log(C24(-1), C100(0,3)) -> 1.34304 + 0.939321*I | Complex Field with 24 bits of precision
+log(C24(-1), CC(-3)) -> 0.891036 + 0.311594*I | Complex Field with 24 bits of precision
+log(C24(-1), RR(-3)) -> 0.891036 + 0.311594*I | Complex Field with 24 bits of precision
+log(C24(-1), C24(0,2)) -> 1.67403 + 0.738702*I | Complex Field with 24 bits of precision
+log(C24(-1), RDF(2)) -> 4.53236*I | Complex Field with 24 bits of precision
+log(C24(-1), 2) -> 4.53236*I | Complex Field with 24 bits of precision
+log(-CC(2), 2.0) -> 1.00000000000000 - 4.53236014182719*I | Complex Field with 53 bits of precision
+log(-CC(2), R100(3)) -> 0.630929753571457 - 2.85960086738013*I | Complex Field with 53 bits of precision
+log(-CC(2), R24(2)) -> 1.00000000000000 - 4.53236014182719*I | Complex Field with 53 bits of precision
+log(-CC(2), CC(2)) -> 1.00000000000000 - 4.53236014182719*I | Complex Field with 53 bits of precision
+log(-CC(2), C100(3)) -> 0.630929753571457 - 2.85960086738013*I | Complex Field with 53 bits of precision
+log(-CC(2), CC(2,1)) -> 2.33540081482240 + 2.55839586458499*I | Complex Field with 53 bits of precision
+log(-CC(2), C100(0,3)) -> 1.55028838196259 + 0.642997866505349*I | Complex Field with 53 bits of precision
+log(-CC(2), CC(-3)) -> 0.959784516370778 + 0.115000231868235*I | Complex Field with 53 bits of precision
+log(-CC(2), RR(-3)) -> 0.959784516370778 + 0.115000231868235*I | Complex Field with 53 bits of precision
+log(-CC(2), C24(0,2)) -> 1.83702 + 0.369351*I | Complex Field with 24 bits of precision
+log(-CC(2), RDF(2)) -> 1.00000000000000 - 4.53236014182719*I | Complex Field with 53 bits of precision
+log(-CC(2), 2) -> 1.00000000000000 - 4.53236014182719*I | Complex Field with 53 bits of precision
+log(CC(-2), 2.0) -> 1.00000000000000 + 4.53236014182719*I | Complex Field with 53 bits of precision
+log(CC(-2), R100(3)) -> 0.630929753571457 + 2.85960086738013*I | Complex Field with 53 bits of precision
+log(CC(-2), R24(2)) -> 1.00000000000000 + 4.53236014182719*I | Complex Field with 53 bits of precision
+log(CC(-2), CC(2)) -> 1.00000000000000 + 4.53236014182719*I | Complex Field with 53 bits of precision
+log(CC(-2), C100(3)) -> 0.630929753571457 + 2.85960086738013*I | Complex Field with 53 bits of precision
+log(CC(-2), CC(2,1)) -> 2.33540081482240 + 2.55839586458499*I | Complex Field with 53 bits of precision
+log(CC(-2), C100(0,3)) -> 1.55028838196259 + 0.642997866505349*I | Complex Field with 53 bits of precision
+log(CC(-2), CC(-3)) -> 0.959784516370778 + 0.115000231868235*I | Complex Field with 53 bits of precision
+log(CC(-2), RR(-3)) -> 0.959784516370778 + 0.115000231868235*I | Complex Field with 53 bits of precision
+log(CC(-2), C24(0,2)) -> 1.83702 + 0.369351*I | Complex Field with 24 bits of precision
+log(CC(-2), RDF(2)) -> 1.00000000000000 + 4.53236014182719*I | Complex Field with 53 bits of precision
+log(CC(-2), 2) -> 1.00000000000000 + 4.53236014182719*I | Complex Field with 53 bits of precision
+log(-CC(1), 2.0) -> -4.53236014182719*I | Complex Field with 53 bits of precision
+log(-CC(1), R100(3)) -> -2.85960086738013*I | Complex Field with 53 bits of precision
+log(-CC(1), R24(2)) -> -4.53236014182719*I | Complex Field with 53 bits of precision
+log(-CC(1), CC(2)) -> -4.53236014182719*I | Complex Field with 53 bits of precision
+log(-CC(1), C100(3)) -> -2.85960086738013*I | Complex Field with 53 bits of precision
+log(-CC(1), CC(2,1)) -> 1.68872057528151 + 2.93098774220236*I | Complex Field with 53 bits of precision
+log(-CC(1), C100(0,3)) -> 1.34304084219117 + 0.939320488751720*I | Complex Field with 53 bits of precision
+log(-CC(1), CC(-3)) -> 0.891035693019463 + 0.311594426755018*I | Complex Field with 53 bits of precision
+log(-CC(1), RR(-3)) -> 0.891035693019463 + 0.311594426755018*I | Complex Field with 53 bits of precision
+log(-CC(1), C24(0,2)) -> 1.67403 + 0.738702*I | Complex Field with 24 bits of precision
+log(-CC(1), RDF(2)) -> -4.53236014182719*I | Complex Field with 53 bits of precision
+log(-CC(1), 2) -> -4.53236014182719*I | Complex Field with 53 bits of precision
+log(-CC(0,1)*CC(0,1), 2.0) -> 0.000000000000000 | Complex Field with 53 bits of precision
+log(-CC(0,1)*CC(0,1), R100(3)) -> 0.000000000000000 | Complex Field with 53 bits of precision
+log(-CC(0,1)*CC(0,1), R24(2)) -> 0.000000000000000 | Complex Field with 53 bits of precision
+log(-CC(0,1)*CC(0,1), CC(2)) -> 0.000000000000000 | Complex Field with 53 bits of precision
+log(-CC(0,1)*CC(0,1), C100(3)) -> 0.000000000000000 | Complex Field with 53 bits of precision
+log(-CC(0,1)*CC(0,1), CC(2,1)) -> 0.000000000000000 | Complex Field with 53 bits of precision
+log(-CC(0,1)*CC(0,1), C100(0,3)) -> 0.000000000000000 | Complex Field with 53 bits of precision
+log(-CC(0,1)*CC(0,1), CC(-3)) -> 0.000000000000000 | Complex Field with 53 bits of precision
+log(-CC(0,1)*CC(0,1), RR(-3)) -> 0.000000000000000 | Complex Field with 53 bits of precision
+log(-CC(0,1)*CC(0,1), C24(0,2)) -> 0.000000 | Complex Field with 24 bits of precision
+log(-CC(0,1)*CC(0,1), RDF(2)) -> 0.000000000000000 | Complex Field with 53 bits of precision
+log(-CC(0,1)*CC(0,1), 2) -> 0.000000000000000 | Complex Field with 53 bits of precision
+log(R24(2), RDF(1.000001)) -> 693148. | Real Field with 24 bits of precision
+R24(2).log(RDF(1.000001)) -> 693148. | Real Field with 24 bits of precision
+log(R24(2), RDF(1.00000001)) -> 6.93147e7 | Real Field with 24 bits of precision
+R24(2).log(RDF(1.00000001)) -> 6.93147e7 | Real Field with 24 bits of precision
+log(R24(2), RDF(0.999999)) -> -693147. | Real Field with 24 bits of precision
+R24(2).log(RDF(0.999999)) -> -693147. | Real Field with 24 bits of precision
+log(R24(2), RDF(-1.000001)) -> 7.02305e-8 - 0.220636*I | Complex Field with 24 bits of precision
+R24(2).log(RDF(-1.000001)) -> 7.02305e-8 - 0.220636*I | Complex Field with 24 bits of precision
+log(R24(2), CDF(1.000001)) -> 693148. | Symbolic Ring
+R24(2).log(CDF(1.000001)) -> 693148. | Real Field with 24 bits of precision
+log(R24(2), CDF(1,1e-9)) -> 0.346574 - 6.93147e8*I | Symbolic Ring
+R24(2).log(CDF(1,1e-9)) -> 0.346574 - 6.93147e8*I | Complex Field with 24 bits of precision
+log(R24(2), float(1.000001)) -> 693148. | Real Field with 24 bits of precision
+R24(2).log(float(1.000001)) -> 693148. | Real Field with 24 bits of precision
+log(R24(2), RDF(3)) -> 0.630930 | Real Field with 24 bits of precision
+R24(2).log(RDF(3)) -> 0.630930 | Real Field with 24 bits of precision
+log(R24(2), RDF(1)) -> +infinity | Real Field with 24 bits of precision
+R24(2).log(RDF(1)) -> +infinity | Real Field with 24 bits of precision
+log(R24(2), RDF(0)) -> -0.000000 | Real Field with 24 bits of precision
+R24(2).log(RDF(0)) -> -0.000000 | Real Field with 24 bits of precision
+log(R24(2), RDF(oo)) -> 0.000000 | Real Field with 24 bits of precision
+R24(2).log(RDF(oo)) -> 0.000000 | Real Field with 24 bits of precision
+log(C24(2), RDF(1.000001)) -> 693148. | Complex Field with 24 bits of precision
+C24(2).log(RDF(1.000001)) -> 693148. | Complex Field with 24 bits of precision
+log(C24(2), RDF(1.00000001)) -> 6.93147e7 | Complex Field with 24 bits of precision
+C24(2).log(RDF(1.00000001)) -> 6.93147e7 | Complex Field with 24 bits of precision
+log(C24(2), RDF(0.999999)) -> -693147. | Complex Field with 24 bits of precision
+C24(2).log(RDF(0.999999)) -> -693147. | Complex Field with 24 bits of precision
+log(C24(2), RDF(-1.000001)) -> 7.02305e-8 - 0.220636*I | Complex Field with 24 bits of precision
+C24(2).log(RDF(-1.000001)) -> 7.02305e-8 - 0.220636*I | Complex Field with 24 bits of precision
+log(C24(2), CDF(1.000001)) -> 693148. | Complex Field with 24 bits of precision
+C24(2).log(CDF(1.000001)) -> 693148. | Complex Field with 24 bits of precision
+log(C24(2), CDF(1,1e-9)) -> 0.346574 - 6.93147e8*I | Complex Field with 24 bits of precision
+C24(2).log(CDF(1,1e-9)) -> 0.346574 - 6.93147e8*I | Complex Field with 24 bits of precision
+log(C24(2), float(1.000001)) -> 693148. | Complex Field with 24 bits of precision
+C24(2).log(float(1.000001)) -> 693148. | Complex Field with 24 bits of precision
+log(C24(2), RDF(3)) -> 0.630930 | Complex Field with 24 bits of precision
+C24(2).log(RDF(3)) -> 0.630930 | Complex Field with 24 bits of precision
+log(C24(2), RDF(1)) -> +infinity + NaN*I | Complex Field with 24 bits of precision
+C24(2).log(RDF(1)) -> +infinity + NaN*I | Complex Field with 24 bits of precision
+log(C24(2), RDF(0)) -> -0.000000 | Complex Field with 24 bits of precision
+C24(2).log(RDF(0)) -> -0.000000 | Complex Field with 24 bits of precision
+log(C24(2), RDF(oo)) -> 0.000000 | Complex Field with 24 bits of precision
+C24(2).log(RDF(oo)) -> 0.000000 | Complex Field with 24 bits of precision
+log(-C24(2), RDF(1.000001)) -> 693148. - 3.14159e6*I | Complex Field with 24 bits of precision
+-C24(2).log(RDF(1.000001)) -> 693148. - 3.14159e6*I | Complex Field with 24 bits of precision
+log(-C24(2), RDF(1.00000001)) -> 6.93147e7 - 3.14159e8*I | Complex Field with 24 bits of precision
+-C24(2).log(RDF(1.00000001)) -> 6.93147e7 - 3.14159e8*I | Complex Field with 24 bits of precision
+log(-C24(2), RDF(0.999999)) -> -693147. + 3.14159e6*I | Complex Field with 24 bits of precision
+-C24(2).log(RDF(0.999999)) -> -693147. + 3.14159e6*I | Complex Field with 24 bits of precision
+log(-C24(2), RDF(-1.000001)) -> 1.00000 - 0.220635*I | Complex Field with 24 bits of precision
+-C24(2).log(RDF(-1.000001)) -> -1.00000 - 0.220636*I | Complex Field with 24 bits of precision
+log(-C24(2), CDF(1.000001)) -> 693148. - 3.14159e6*I | Complex Field with 24 bits of precision
+-C24(2).log(CDF(1.000001)) -> 693148. - 3.14159e6*I | Complex Field with 24 bits of precision
+log(-C24(2), CDF(1,1e-9)) -> 3.14159e9 - 6.93147e8*I | Complex Field with 24 bits of precision
+-C24(2).log(CDF(1,1e-9)) -> -3.14159e9 - 6.93147e8*I | Complex Field with 24 bits of precision
+log(-C24(2), float(1.000001)) -> 693148. - 3.14159e6*I | Complex Field with 24 bits of precision
+-C24(2).log(float(1.000001)) -> 693148. - 3.14159e6*I | Complex Field with 24 bits of precision
+log(-C24(2), RDF(3)) -> 0.630930 - 2.85960*I | Complex Field with 24 bits of precision
+-C24(2).log(RDF(3)) -> 0.630930 - 2.85960*I | Complex Field with 24 bits of precision
+log(-C24(2), RDF(1)) -> +infinity - +infinity*I | Complex Field with 24 bits of precision
+-C24(2).log(RDF(1)) -> +infinity - +infinity*I | Complex Field with 24 bits of precision
+log(-C24(2), RDF(0)) -> -0.000000 | Complex Field with 24 bits of precision
+-C24(2).log(RDF(0)) -> -0.000000 | Complex Field with 24 bits of precision
+log(-C24(2), RDF(oo)) -> 0.000000 | Complex Field with 24 bits of precision
+-C24(2).log(RDF(oo)) -> 0.000000 | Complex Field with 24 bits of precision
+log(C24(2,1), RDF(1.000001)) -> 804719. + 463648.*I | Complex Field with 24 bits of precision
+C24(2,1).log(RDF(1.000001)) -> 804719. + 463648.*I | Complex Field with 24 bits of precision
+log(C24(2,1), RDF(1.00000001)) -> 8.04719e7 + 4.63648e7*I | Complex Field with 24 bits of precision
+C24(2,1).log(RDF(1.00000001)) -> 8.04719e7 + 4.63648e7*I | Complex Field with 24 bits of precision
+log(C24(2,1), RDF(0.999999)) -> -804719. - 463647.*I | Complex Field with 24 bits of precision
+C24(2,1).log(RDF(0.999999)) -> -804719. - 463647.*I | Complex Field with 24 bits of precision
+log(C24(2,1), RDF(-1.000001)) -> 0.147584 - 0.256150*I | Complex Field with 24 bits of precision
+C24(2,1).log(RDF(-1.000001)) -> 0.147584 - 0.256150*I | Complex Field with 24 bits of precision
+log(C24(2,1), CDF(1.000001)) -> 804719. + 463648.*I | Complex Field with 24 bits of precision
+C24(2,1).log(CDF(1.000001)) -> 804719. + 463648.*I | Complex Field with 24 bits of precision
+log(C24(2,1), CDF(1,1e-9)) -> 4.63648e8 - 8.04719e8*I | Complex Field with 24 bits of precision
+C24(2,1).log(CDF(1,1e-9)) -> 4.63648e8 - 8.04719e8*I | Complex Field with 24 bits of precision
+log(C24(2,1), float(1.000001)) -> 804719. + 463648.*I | Complex Field with 24 bits of precision
+C24(2,1).log(float(1.000001)) -> 804719. + 463648.*I | Complex Field with 24 bits of precision
+log(C24(2,1), RDF(3)) -> 0.732487 + 0.422030*I | Complex Field with 24 bits of precision
+C24(2,1).log(RDF(3)) -> 0.732487 + 0.422030*I | Complex Field with 24 bits of precision
+log(C24(2,1), RDF(1)) -> +infinity + +infinity*I | Complex Field with 24 bits of precision
+C24(2,1).log(RDF(1)) -> +infinity + +infinity*I | Complex Field with 24 bits of precision
+log(C24(2,1), RDF(0)) -> -0.000000 | Complex Field with 24 bits of precision
+C24(2,1).log(RDF(0)) -> -0.000000 | Complex Field with 24 bits of precision
+log(C24(2,1), RDF(oo)) -> 0.000000 | Complex Field with 24 bits of precision
+C24(2,1).log(RDF(oo)) -> 0.000000 | Complex Field with 24 bits of precision
+log(R24(-2), RDF(1.000001)) -> 693148. + 3.14159e6*I | Complex Field with 24 bits of precision
+R24(-2).log(RDF(1.000001)) -> 693148. + 3.14159e6*I | Complex Field with 24 bits of precision
+log(R24(-2), RDF(1.00000001)) -> 6.93147e7 + 3.14159e8*I | Complex Field with 24 bits of precision
+R24(-2).log(RDF(1.00000001)) -> 6.93147e7 + 3.14159e8*I | Complex Field with 24 bits of precision
+log(R24(-2), RDF(0.999999)) -> -693147. - 3.14159e6*I | Complex Field with 24 bits of precision
+R24(-2).log(RDF(0.999999)) -> -693147. - 3.14159e6*I | Complex Field with 24 bits of precision
+log(R24(-2), RDF(-1.000001)) -> 1.00000 - 0.220635*I | Complex Field with 24 bits of precision
+R24(-2).log(RDF(-1.000001)) -> 1.00000 - 0.220635*I | Complex Field with 24 bits of precision
+log(R24(-2), CDF(1.000001)) -> 693148. + 3.14159e6*I | Complex Field with 24 bits of precision
+R24(-2).log(CDF(1.000001)) -> 693148. + 3.14159e6*I | Complex Field with 24 bits of precision
+log(R24(-2), CDF(1,1e-9)) -> 3.14159e9 - 6.93147e8*I | Complex Field with 24 bits of precision
+R24(-2).log(CDF(1,1e-9)) -> 3.14159e9 - 6.93147e8*I | Complex Field with 24 bits of precision
+log(R24(-2), float(1.000001)) -> 693148. + 3.14159e6*I | Complex Field with 24 bits of precision
+R24(-2).log(float(1.000001)) -> 693148. + 3.14159e6*I | Complex Field with 24 bits of precision
+log(R24(-2), RDF(3)) -> 0.630930 + 2.85960*I | Complex Field with 24 bits of precision
+R24(-2).log(RDF(3)) -> 0.630930 + 2.85960*I | Complex Field with 24 bits of precision
+log(R24(-2), RDF(1)) -> +infinity + +infinity*I | Complex Field with 24 bits of precision
+R24(-2).log(RDF(1)) -> +infinity + +infinity*I | Complex Field with 24 bits of precision
+log(R24(-2), RDF(0)) -> -0.000000 | Complex Field with 24 bits of precision
+R24(-2).log(RDF(0)) -> -0.000000 | Complex Field with 24 bits of precision
+log(R24(-2), RDF(oo)) -> 0.000000 | Complex Field with 24 bits of precision
+R24(-2).log(RDF(oo)) -> 0.000000 | Complex Field with 24 bits of precision
+log(RealField(10)(5), RDF(1.000001)) -> 1.6e6 | Real Field with 10 bits of precision
+RealField(10)(5).log(RDF(1.000001)) -> 1.6e6 | Real Field with 10 bits of precision
+log(RealField(10)(5), RDF(1.00000001)) -> 1.6e8 | Real Field with 10 bits of precision
+RealField(10)(5).log(RDF(1.00000001)) -> 1.6e8 | Real Field with 10 bits of precision
+log(RealField(10)(5), RDF(0.999999)) -> -1.6e6 | Real Field with 10 bits of precision
+RealField(10)(5).log(RDF(0.999999)) -> -1.6e6 | Real Field with 10 bits of precision
+log(RealField(10)(5), RDF(-1.000001)) -> 1.6e-7 - 0.51*I | Complex Field with 10 bits of precision
+RealField(10)(5).log(RDF(-1.000001)) -> 1.6e-7 - 0.51*I | Complex Field with 10 bits of precision
+log(RealField(10)(5), CDF(1.000001)) -> 1.6e6 | Symbolic Ring
+RealField(10)(5).log(CDF(1.000001)) -> 1.6e6 | Real Field with 10 bits of precision
+log(RealField(10)(5), CDF(1,1e-9)) -> 0.80 - 1.6e9*I | Symbolic Ring
+RealField(10)(5).log(CDF(1,1e-9)) -> 0.80 - 1.6e9*I | Complex Field with 10 bits of precision
+log(RealField(10)(5), float(1.000001)) -> 1.6e6 | Real Field with 10 bits of precision
+RealField(10)(5).log(float(1.000001)) -> 1.6e6 | Real Field with 10 bits of precision
+log(RealField(10)(5), RDF(3)) -> 1.5 | Real Field with 10 bits of precision
+RealField(10)(5).log(RDF(3)) -> 1.5 | Real Field with 10 bits of precision
+log(RealField(10)(5), RDF(1)) -> +infinity | Real Field with 10 bits of precision
+RealField(10)(5).log(RDF(1)) -> +infinity | Real Field with 10 bits of precision
+log(RealField(10)(5), RDF(0)) -> -0.00 | Real Field with 10 bits of precision
+RealField(10)(5).log(RDF(0)) -> -0.00 | Real Field with 10 bits of precision
+log(RealField(10)(5), RDF(oo)) -> 0.00 | Real Field with 10 bits of precision
+RealField(10)(5).log(RDF(oo)) -> 0.00 | Real Field with 10 bits of precision
