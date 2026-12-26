@@ -1461,7 +1461,7 @@ export class VolumeSync {
       if (j.is !== undefined) this.isJoined(base, p, j);
     }
     /** where a pull cut short may have written another version than the one both had: what the person changed isn't known */
-    const unsure = new Set([...journal.did].filter(([p, was]) => was.length !== 1 || was[0] !== baseFiles[p]).map(([p]) => p));
+    const unsure = new Set([...journal.did].filter(([p, was]) => was.length !== 1 || was[0] !== (baseFiles[p] ?? null)).map(([p]) => p));
     const away = new Set(base?.away);
     // (the folders whose files aren't all listed here, for there are more than this copy holds: `Base.over`. What the volume
     //  has in one and this copy doesn't is neither gone nor made here: asked of the volume itself. Once one has room again it

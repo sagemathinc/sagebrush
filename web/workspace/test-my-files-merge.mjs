@@ -14,7 +14,7 @@
 import { VolumeSync, sha256 } from "./cloud-volume.ts";
 import { CloudError } from "./cloud-client.ts";
 import { mockCore } from "./cloud-core-mock.ts";
-import { mergeBoth } from "./merge-both.ts";
+import { lacking, mergeBoth } from "./merge-both.ts";
 import { RecordStore } from "./record-store.ts";
 import { fakeIndexedDB, KeyRange } from "./fake-idb.mjs";
 import { fromFile, toIpynb } from "../notebook/ipynb.js";
@@ -79,6 +79,14 @@ const brief = (t) => t && fromFile("n.ipynb", t).cells.map((c) => `${c.id}:${c.c
   ok(both("n.ipynb", base, book([cell("p", "other"), cell("q", "book")]), book([cell("a", "x = 11"), b])) === null && both("n.ipynb", base, book([cell("p", "other")]), book([a, b, cell("t", "theirs")])) === null
     && both("n.ipynb", base, book([a, b, cell("t", "theirs")]), book([cell("p", "other")])) === null, "a notebook that is another one as a whole on one side: two files");
   ok(both("n.ipynb", base, "{", book([a])) === null, "a notebook that can't be read: two files");
+  // (what both were made from isn't known: each came by another way)
+  const ran = (x, y) => book([cell("a", "x = 1", { out: x, n: x ? 1 : null }), cell("b", "y = 2", { out: y, n: y ? 2 : null })]);
+  ok(brief(both("n.ipynb", null, ran("mine", ""), ran("theirs", "also"))) === "a:x = 1:mine / b:y = 2:also", "nothing known of before, a notebook with the same cells: one, this browser's results, and the other's where it has none");
+  ok([book([b, a]), book([a]), book([cell("a", "x = 2"), b]), book([a, b], { mode: "sage" })].every((x) => both("n.ipynb", null, base, x) === null) && both("a.txt", null, "1\n", "1\n2\n") === null, "…other cells, another order or another kernel, or no notebook: two files");
+  const was = (mine, x) => !!lacking("n.ipynb", enc.encode(mine))?.(enc.encode(x));
+  const failed = book([{ ...cell("a", "x = 1"), metadata: { sagebrush: { failed: true } } }, cell("b", "y = 2")]);
+  ok(was(ran("", ""), ran("1", "2")) && was(ran("", ""), ran("", "")), "a notebook without results is an earlier one with them");
+  ok(!was(ran("1", ""), ran("1", "2")) && !was(failed, ran("1", "2")) && !was(ran("", ""), book([cell("a", "x = 9"), cell("b", "y = 2")])) && !lacking("a.txt", enc.encode("1")), "…not one with a result of its own, or a run that failed, nor of other cells");
   // (a run that prints nothing, by a kernel that gives no time: only its count. One that is the cell's place, where there was
   //  none, is what opening a notebook leaves)
   const x1 = (n) => book([cell("a", "x = 1", { n }), b]), x3 = (n) => book([cell("a", "x = 3", { n }), b]);
