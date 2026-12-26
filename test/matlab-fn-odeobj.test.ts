@@ -27,7 +27,7 @@ G.Jacobian = []; disp(string(G.SelectedSolver));
 G.MassMatrix = diag([1 1 0]); disp(string(G.SelectedSolver)); disp(string(G.MassMatrix.Singular));
 G.MassMatrix = []; G.Solver = "ode23"; G.SolverOptions.MaxStep = 0.5; disp(G.SolverOptions.MaxStep);
 G.Solver = "ode15i"; disp(string(G.EquationType));
-`), `F = 
+`), `F = ${""}
   ode with properties:
    Problem definition
                ODEFcn: @(t,y)-7*y
