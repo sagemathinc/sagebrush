@@ -1,0 +1,283 @@
+[1 t]
+[t 0]
+[1 t]
+[t 0]
+[        1 (t + 1)/t]
+[        t         1]
+[2 t]
+[1 0]
+[(t^2 + 1)/t           2]
+[          1           1]
+[(-t^2 + 1)/t            0]
+[           1           -1]
+[(t^2 - 1)/t           0]
+[         -1           1]
+[1 t]
+[t 0]
+[t^2   t]
+[  0   t]
+[  1 1/t]
+[  0 1/t]
+[  1 1/t]
+[  0 1/t]
+[3/t   3]
+[  3   0]
+[3/t   3]
+[  3   0]
+[1/2/t   1/2]
+[  1/2     0]
+[1/2/t   1/2]
+[  1/2     0]
+[1/t^2   1/t]
+[  1/t     0]
+[-1/t   -1]
+[  -1    0]
+[1/t   1]
+[  1   0]
+[(t^2 + 1)/t^2           1/t]
+[          1/t             1]
+false
+true
+true
+[(3*t + 1)/t (4*t + 2)/t]
+[          1           2]
+[(2*t + 1)/t           1]
+[(4*t + 3)/t           3]
+[(t + 1)/t         3]
+[        4         4]
+[(3*t + 1/2)/t   (4*t + 2)/t]
+[          1/2             2]
+1/t
+1/z
+1/g
+-1/t
+t
+1
+true
+true
+1
+true
+true
+1
+true
+true
+1
+true
+true
+true
+true
+1
+1
+true
+1
+true
+3*g
+g
+3*g
+
+>> h := g^2; h /:= g; h; Type(h);
+               ^
+Runtime error in '/:=': Argument 1 is not invertible
+
+g^2
+RngUPolElt
+1/2*t
+RngUPolElt
+
+>> h := t^2; h /:= t; h; Type(h);
+               ^
+Runtime error in '/:=': Argument 1 is not invertible
+
+t^2
+RngUPolElt
+
+>> h := z; h /:= Z!2; h; Type(h);
+             ^
+Runtime error in '/:=': Argument 1 is not invertible
+
+z
+RngUPolElt
+
+>> h := t^2; h /:= t+1; h; Type(h);
+               ^
+Runtime error in '/:=': Argument 1 is not invertible
+
+t^2
+RngUPolElt
+g + 1
+true
+-1
+true
+false
+true
+0
+-2
+3
+g
+[
+    1/g,
+    3
+]
+1
+3
+true
+true
+true
+false
+true
+false
+false
+false
+
+>> Parent(1/t)!(z/3);
+                 ^
+Runtime error in '/': Argument 2 is not a unit
+
+true
+t + 1
+z + 1
+1
+3
+
+>> P!(1/t);
+    ^
+Runtime error in '!': Illegal coercion
+[2/t   1]
+[  1 1/t]
+[(t + 1)/t         1]
+[        1         1]
+[(t^2 + 1)/t           1]
+[          1           t]
+[   0    1]
+[   1 -1/t]
+-t
+[1 t]
+[t 0]
+[(2*t^2 + 1)/t^3   (t^2 + 1)/t^2]
+[  (t^2 + 1)/t^2             1/t]
+-1
+t
+FldFunRatUElt
+2
+1
+0
+1
+-2
+[2/t   2   0]
+[  2   2   2]
+[2/t   2   0]
+[  2   2   2]
+
+>> Matrix(2,3,[1/t,1,0,1,1,1])*M;
+                              ^
+Runtime error in '*': Arguments have incompatible degrees
+
+[0 0]
+[0 0]
+[0 0]
+[0 0]
+[0 0]
+[0 0]
+true
+
+>> M/0;
+    ^
+Runtime error in '/': Argument 2 is not a unit
+
+
+>> M/(t-t);
+    ^
+Runtime error in '/': Argument 2 is not a unit
+
+[2/t   1]
+[  1 1/t]
+[(1/2*t + 1)/t             1]
+[            1           1/2]
+[(-2*t + 1)/t            1]
+[           1           -2]
+[(2*t - 1)/t          -1]
+[         -1           2]
+[(t^2 - 1)/t          -1]
+[         -1           t]
+[        0      -1/t]
+[        0 (t - 1)/t]
+[(t^2 + 1)/t           1]
+[          0   (t + 1)/t]
+[    t + 1 (t + 1)/t]
+[        0 (t + 1)/t]
+[1 t]
+[t 0]
+[  t t^2]
+[t^2   0]
+[    2*t t^2 + 1]
+[    t^2       1]
+[(2*t^2 - 1)/t       t^2 + 1]
+[          t^2     (t - 1)/t]
+{
+    <t>,
+    <1/t>
+}
+2
+true
+true
+true
+true
+true
+true
+true
+2
+true
+true
+true
+1
+true
+1
+1
+
+>> h := 2; h /:= G!2; h; h := g; h /:= G!0; h;
+                                   ^
+Runtime error in '/:=': Argument 1 is not invertible
+
+g
+
+>> h := g; h /:= g; h;
+             ^
+Runtime error in '/:=': Argument 1 is not invertible
+
+g
+4
+
+>> G!(1/g);
+    ^
+Runtime error in '!': Illegal coercion
+1
+
+>> P!(g/g);
+    ^
+Runtime error in '!': Illegal coercion
+false
+true
+true
+true
+false
+true
+false
+true
+true
+true
+[1 0]
+[0 1]
+[     0    1/t]
+[   1/t -1/t^2]
+true
+[2*t^2 + 1   t^3 + t]
+[  t^3 + t       t^2]
+[     -1/t^2 (t + 1)/t^3]
+[        1/t      -1/t^2]
+[1 0]
+[0 1]
+2
+2
+-4*t^2
+[1 0]
+[0 1]
