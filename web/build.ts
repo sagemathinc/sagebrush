@@ -79,6 +79,7 @@ const LATEX_BUNDLES = [
   ["engine/refnames.mjs", "sagebrush-latex-refnames.js"],
   ["engine/sageshow.mjs", "sagebrush-latex-sageshow.js"],
   ["present.ts", "sagebrush-latex-present.js"],
+  ["engine/programming.mjs", "sagebrush-latex-programming.js"],
   ["engine/pythontex.mjs", "sagebrush-latex-pythontex.js"],
   ["run-core.mjs", "sagebrush-latex-run.js"],
   ["share.ts", "sagebrush-latex-share.js"],

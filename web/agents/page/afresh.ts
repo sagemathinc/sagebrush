@@ -76,7 +76,7 @@ export function onCalledOff(f: typeof calledOff) { calledOff = f; }
 
 /** Whether anything in the page asks before it goes. (No beforeunload listener of our own: a page that has one is
  * reloaded differently.) */
-function asks(): boolean {
+export function asks(): boolean {
   return documents().some((d) => { const e = new Event("beforeunload", { cancelable: true }); d.defaultView?.dispatchEvent(e); return e.defaultPrevented; });
 }
 

@@ -19,14 +19,16 @@ const mounted = new Map<string, Mounted>();
 const keyOf = (r: HostRecord) => JSON.stringify([r.name, r.key, r.relay ?? "", r.port ?? 0]);
 
 export function syncHostFiles() {
+  // (signed out, or not known yet whose they are: away, and their files' tabs stay for when they're back)
   const ours = ourHosts(), now = new Map((ours ?? []).map((r) => [r.id, r]));
-  // (not while it isn't known yet whose they are: nothing is forgotten for that)
+  // (…and nothing kept of a copy in Cloud is forgotten for that)
   if (ours) void keepCopies(new Set(now.keys()));
   for (const [id, m] of mounted) {
     const r = now.get(id);
     if (r && keyOf(r) === m.key) continue;
     m.off(); m.close(); mounted.delete(id);
-    if (!r) { dropLink(id); dropTabsOf((p) => p === `machine:${id}`, false); forgetPlaces((p) => p === `machine:${id}`); }
+    if (!r) dropLink(id);
+    if (!r && ours) { dropTabsOf((p) => p === `machine:${id}`, false); forgetPlaces((p) => p === `machine:${id}`); }
   }
   for (const [id, r] of now) {
     if (mounted.has(id)) continue;

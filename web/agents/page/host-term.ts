@@ -735,7 +735,7 @@ if (typeof window !== "undefined" && uiNext()) {
       b.hidden = !of;
       // (the in-browser agents' own terminal isn't this chat's)
       document.body.classList.toggle("chat-on-host", !!of);
-      if (of) { b.title = `Terminal on ${of.name}`; b.setAttribute("aria-label", b.title); }
+      b.title = of ? `Terminal on ${of.name}` : ""; b.setAttribute("aria-label", b.title);
     });
     b.onclick = () => { if (!of) return; if (dock?.shows(of.id)) dock.hide(); else openHostShell(of); };
     (document.getElementById("who") ?? document.body).after(b);
@@ -754,6 +754,7 @@ if (typeof window !== "undefined" && uiNext()) {
   // (as the page starts it may not know yet whose the hosts are: nothing is forgotten for that)
   const gone = () => { const now = ourHosts(); if (now) keep((l) => l.filter((x) => now.some((r) => r.id === x.host))); dock?.gone(); };
   for (const e of [HOSTS_CHANGED, HOSTS_FORGOTTEN]) window.addEventListener(e, gone);
+  onOurs.add(gone);
   // (in another tab too)
   window.addEventListener("storage", (e) => { if (e.key === null || e.key === HOSTS_KEY) gone(); });
 }

@@ -898,6 +898,8 @@ class MPolynomialRing_(_ParentMethods):
             NotImplementedError: converting 1000 terms into a ring of 1100 generators exceeds sagebrush's limit of 1048576 exponent entries
         """
         dom = self._dom
+        if type(getattr(x, "_num", x)).__name__ == "_SeriesPolynomial" and getattr(x, "_den", 1) == 1:
+            return getattr(x, "_num", x)._flatten(self)
         if type(x).__name__ == "_TowerPolynomial":
             return x._flatten(self)
         if isinstance(x, MPolynomial):
