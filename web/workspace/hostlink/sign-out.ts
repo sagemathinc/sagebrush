@@ -162,11 +162,16 @@ export const LEAVING_KEY = "sb-hosts-leaving", LEAVING_MS = 60_000;
 type Leaving = { at: number; of: string };
 /** Set as an account is first seen signed in here with none known before: what the global copy (GLOBAL_DB) has from this
  *  browser was written while nobody was signed in. Whose it is the person says first (agents/page/global-whose.ts); until
- *  then it's given to no host and no agent, and only their answer, or a sign-out they chose, deletes it. */
+ *  then it's given to no host and no agent, and only their answer, or a sign-out they chose, deletes it. Or OF and an
+ *  account's id: what that account wrote and no host had, as a host was paired once its sign-in had run out (ownerLeft).
+ *  It's shut for everybody but that account, and goes when another one signs in. */
 export const COPY_WHOSE = "sb-global-whose", COPY_ASK = "sb-global-ask";
 /** that an agent in this page is given the person's decisions: said once (agents/page/global.ts) */
 export const COPY_TOLD = "sb-global-told";
 export const copyWaits = (): boolean => { if (links.unmarked?.waits) return true; try { return localStorage.getItem(COPY_WHOSE) !== null; } catch { return false; } };
+const OF = "of:";
+/** The account that what waits is known to be of; null: nobody's yet (or nothing waits). */
+export const copyOf = (): string | null => { try { const m = localStorage.getItem(COPY_WHOSE); return m?.startsWith(OF) ? m.slice(OF.length) : null; } catch { return null; } };
 /** They have answered (or there was nothing to ask about). */
 export const copySettled = () => { if (links.unmarked) links.unmarked.waits = false; try { localStorage.removeItem(COPY_WHOSE); } catch {} };
 /** They said to delete it. True when it's known to be gone. */
@@ -321,9 +326,27 @@ export const onlyHere = (): Promise<boolean | null> => within(new Promise<boolea
   } catch { done(false); }
 }), 3000, null);
 
+/** Of the global records only what no host has stays in this browser: true when that's done. */
+const keepOnlyHere = (): Promise<boolean> => within(new Promise<boolean>((done) => {
+  try {
+    const r = indexedDB.open(GLOBAL_DB);
+    r.onerror = () => done(false);
+    r.onsuccess = () => {
+      const db = r.result, over = (x: boolean) => { db.close(); done(x); };
+      try {
+        const t = db.transaction(["records", "meta"], "readwrite"), c = t.objectStore("records").openCursor();
+        t.oncomplete = () => over(true); t.onabort = t.onerror = () => over(false);
+        c.onsuccess = () => { const at = c.result; if (!at) return; if (at.value.from || at.value.there) at.delete(); at.continue(); };
+        // (what this browser's chats were told of the board)
+        t.objectStore("meta").delete("told");
+      } catch { over(false); }
+    };
+  } catch { done(false); }
+}), 3000, false);
+
 /** The keys, the copies of the chats and of the global records: true when all are known to be gone (`sure`, as for deleteDb).
  *  Records whose they are the person hasn't said yet stay, but at a sign-out, which has asked about them. */
-const deleteAll = async (sure = false) => (await Promise.all([deleteDb(DEVICE_DB, sure), deleteDb(HOST_CHATS_DB, sure), copyWaits() || deleteDb(GLOBAL_DB, sure)])).every(Boolean);
+const deleteAll = async (sure = false, stays = copyWaits() && copyOf() === null) => (await Promise.all([deleteDb(DEVICE_DB, sure), deleteDb(HOST_CHATS_DB, sure), stays || deleteDb(GLOBAL_DB, sure)])).every(Boolean);
 
 /** This tab's part at once, and the other tabs told: `id`, the account that is signed in now (none: a sign-out; "":
  *  nobody, for what is about to be paired here, which goes on). */
@@ -439,6 +462,14 @@ const ownerSeen = (id: string, at: string) => inTurn(async (): Promise<boolean |
     if (!(await deleteAll(true))) return false;
     if (stamp() !== now) return "changed";
   }
+  // (what waits for one account goes as another one is here)
+  const of = copyOf();
+  if (of !== null && of !== id) {
+    const now = stamp();
+    if (!(await dropCopy())) return false;
+    if (stamp() !== now) return "changed";
+    copySettled();
+  }
   // (none known before: what was written here till now, nobody was signed in for)
   if (was === null && links.unmarked?.waits) links.unmarked.id = id;
   else if (was === null && !copyWaits() && links.unmarked?.id !== id) {
@@ -448,6 +479,7 @@ const ownerSeen = (id: string, at: string) => inTurn(async (): Promise<boolean |
   }
   // (a full storage: the last one's id goes all the same, and the hosts are the first account's seen after)
   if (kept !== id && !(was === null && links.unmarked?.waits)) try { localStorage.removeItem(OWNER_KEY); localStorage.setItem(OWNER_KEY, id); } catch {}
+  if (of === id) try { if (typeof window !== "undefined") window.dispatchEvent(new Event(COPY_ASK)); } catch {}
   if (p && (other || Date.now() - p.at > LEAVING_MS)) stay();
   links.kept = { id, at: Date.now() };
   return true;
@@ -458,14 +490,17 @@ const ownerSeen = (id: string, at: string) => inTurn(async (): Promise<boolean |
 export const ownerLeft = (): Promise<boolean> => inTurn(async () => {
   const was = ownerNow(), whose = links.whose;
   try { if (was === null || JSON.parse(localStorage.getItem(HOSTS_KEY) ?? "[]").length) return true; } catch {}
-  // (what they wrote for all their agents and no host has stays, and the page asks whose it is; the rest of the copy goes)
+  // (what they wrote for all their agents and no host has stays, shut, for them alone; the rest of the copy goes)
   if (!copyWaits()) {
     const here = await onlyHere();
     if (here === null || ownerNow() !== was) return false;
-    if (here) try { localStorage.setItem(COPY_WHOSE, "1"); } catch { return false; }
+    if (here) {
+      try { localStorage.setItem(COPY_WHOSE, OF + was); } catch { return false; }
+      if (!(await keepOnlyHere())) { copySettled(); return false; }
+    }
   }
   forgetNow("");
-  if (!(await deleteAll(true)) || ownerNow() !== was) return false;
+  if (!(await deleteAll(true, copyWaits())) || ownerNow() !== was) return false;
   try { localStorage.removeItem(OWNER_KEY); } catch {}
   links.whose = whose;
   return true;

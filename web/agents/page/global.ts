@@ -5,7 +5,7 @@
 import { knowOwner } from "../../workspace/account";
 import type { FrameCall, ToolResult, ToolSchema } from "../../workspace/agent-frame-host";
 import { HOSTS_CHANGED, type HostRecord } from "../../workspace/hostlink/hosts";
-import { CHAT_MEMORY_OFF, COPY_ASK, COPY_TOLD, COPY_WHOSE, copySettled, copyWaits, dropCopy, HOSTS_FORGOTTEN, ownerSettled } from "../../workspace/hostlink/sign-out";
+import { CHAT_MEMORY_OFF, COPY_ASK, COPY_TOLD, COPY_WHOSE, copyOf, copySettled, copyWaits, dropCopy, HOSTS_FORGOTTEN, ownerNow, ownerSettled } from "../../workspace/hostlink/sign-out";
 import { dropSignKey } from "../../workspace/hostlink/sign-key";
 import type { GlobalPart } from "../global/index";
 import { type HostLink, linkOf, onOurs, ourHosts } from "./host-live";
@@ -19,7 +19,8 @@ let part: GlobalPart | null = null, opening: Promise<GlobalPart | null> | null =
 let waits: "" | "asked" | "later" = "";
 /** what an agent's call does then, as it can't wait for that */
 const onWaits = new Set<() => void>();
-const WAITS = "it waits for your answer: whose the notes are that were already written in this browser";
+const WAITS = "it waits for your answer: whose the notes are that were written in this browser before you signed in";
+const SHUT = "this browser keeps notes for who was signed in before: sign in as before, or delete them";
 const watched = new Map<HostLink, () => void>();
 
 // ---- one more host for the windows: every host
@@ -74,9 +75,13 @@ async function theirs(open: () => Promise<GlobalPart>, over: () => boolean): Pro
     const p = await open();
     if (over() || !copyWaits()) return p;
     if (!p.writtenHere()) { copySettled(); return p; }
-    waits = "asked"; link.down = WAITS; changed();
+    // (or it's known whose: theirs again once the site says that they're signed in, and shut till then)
+    const other = copyOf() !== null, why = other ? SHUT : WAITS, back = other && (await knowOwner()) === "in" && copyOf() === ownerNow();
+    if (over()) { p.stop(); return null; }
+    if (back) { try { await p.keepAsMine(); } catch (e) { p.stop(); throw e; } copySettled(); return p; }
+    waits = "asked"; link.down = why; changed();
     for (const f of [...onWaits]) f();
-    const said = await askWhose(p.here());
+    const said = await askWhose(p.here(), other);
     if (over()) { p.stop(); return null; }
     waits = "";
     if (said === true) { try { await p.keepAsMine(); } catch (e) { p.stop(); throw e; } copySettled(); return p; }
@@ -84,7 +89,7 @@ async function theirs(open: () => Promise<GlobalPart>, over: () => boolean): Pro
     if (said === false) {
       if (await dropCopy()) { await dropSignKey(); copySettled(); } else { toast("They couldn't be deleted: close this site's other tabs, then try again.", 6000); await new Promise((r) => setTimeout(r, 1000)); }
     }
-    if (said === null) { waits = "later"; opening = null; link.down = WAITS; changed(); return null; }
+    if (said === null) { waits = "later"; opening = null; link.down = why; changed(); return null; }
   }
 }
 /** The hosts there are, each given what it lacks as it connects. */
@@ -117,7 +122,7 @@ if (typeof window !== "undefined" && uiNext()) {
   window.addEventListener(HOSTS_FORGOTTEN, () => { forget(); setTimeout(() => void globalPart(), 1500); });
   window.addEventListener(HOSTS_CHANGED, meet);
   // (somebody has signed in, here or in another tab, with something written here before: shut until they say whose it is)
-  const ask = () => { if (!part || !copyWaits()) return; if (!part.writtenHere()) return copySettled(); forget(WAITS); void globalPart(); };
+  const ask = () => { if (!copyWaits() || (!part && copyOf() === null)) return; if (part && !part.writtenHere()) return copySettled(); forget(WAITS); void globalPart(); };
   window.addEventListener(COPY_ASK, ask);
   window.addEventListener("storage", (e) => { if (e.key !== COPY_WHOSE) return; if (e.newValue !== null) ask(); else if (waits === "later") { waits = ""; void globalPart(); } });
   onOurs.add(meet);
@@ -154,7 +159,8 @@ export async function globalCall(c: Pick<FrameCall, "chat" | "name" | "args">): 
   const say = (text: string, isError = false): ToolResult => ({ content: [{ type: "text", text }], ...(isError ? { isError: true } : {}) });
   if (!chatMemory(c.chat)) return say("The person turned memory and the board off for this chat.", true);
   const p = await partNow();
-  if (waits) return say("The person hasn't said yet whether what was already written in this browser is theirs. Until then their memory and the board aren't open here.", true);
+  if (waits && copyOf() !== null) return say("This browser keeps notes for the person who was signed in before. Until they sign in again, or delete them, memory and the board aren't open here.", true);
+  if (waits) return say("The person hasn't said yet whether what was written in this browser before they signed in is theirs. Until then their memory and the board aren't open here.", true);
   if (!p) return say(`The person's memory can't be opened in this browser now${failed ? ` (${failed})` : ""}.`, true);
   try { const r = await p.tools.call(c.chat, c.name, c.args); return part === p ? say(r.text, r.isError) : say("The person signed out.", true); } catch (e) { return say(String((e as Error)?.message ?? e), true); }
 }

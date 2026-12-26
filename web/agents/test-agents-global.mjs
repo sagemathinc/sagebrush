@@ -253,7 +253,7 @@ try {
   const onHost = () => H1.memory.all().filter((n) => /Releases need/.test(n.description) && !n.archived).length, was = onHost();
   await remember(); await ev(`(localStorage.setItem("sb-global-whose", "1"), true)`);
   await load(`${APP}/agents/?speed=20&ui=next&n=whose#${H1.transport.pairing().query}`);
-  ok("G-whose", await seen(`/Already written in this browser: 1 note\\. Keep them as yours, or delete them\\?[^]*Releases need/.test(document.querySelector("${Q.trim()}")?.innerText ?? "")`), "written here before they signed in: they're asked whose it is", await text(Q));
+  ok("G-whose", await seen(`/Written in this browser before you signed in: 1 note\\. Keep them as yours, or delete them\\?[^]*Releases need/.test(document.querySelector("${Q.trim()}")?.innerText ?? "")`), "written here before they signed in: they're asked whose it is", await text(Q));
   await until(`!!document.querySelector('dialog[open]:not(.sb-whose) .sb-yes')`, 15000);
   await ev(`(document.querySelector('dialog[open]:not(.sb-whose) .sb-yes').click(), true)`);
   await until(`/lite/.test(document.querySelector("#threads").innerText)`, 15000);
@@ -285,18 +285,33 @@ try {
   await until(`!!document.querySelector("${Q}.sb-no")`); await mouse(`${Q}.sb-no`);
   ok("G-whose-delete", await seen(`localStorage.getItem("sb-global-whose") === null && !document.querySelector("${Q.trim()}")`) && await soon(async () => (await count()) === 0, 5000), "…deleted: it's gone from this browser", await count());
 
-  // (their sign-in ran out, and the first host is paired: what only this browser has isn't deleted, nor given to it unasked)
-  for (const n of H1.memory.all()) if (/Releases need/.test(n.description)) H1.memory.change(n.id, { archived: true }, { by: "person" });
-  await load(); await remember(); await ev(`(localStorage.removeItem("sb-hosts-v1"), localStorage.setItem("sb-hosts-owner", "acct-1"), true)`);
-  const had1 = onHost(), nobody = (await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const f = window.fetch; window.fetch = (u, ...a) => (String(u?.url ?? u).endsWith("/api/share/me") ? Promise.resolve(new Response("{}", { status: 401 })) : f(u, ...a)); })()` })).identifier;
-  await load(`${APP}/agents/?speed=20&ui=next&n=ranout#${H1.transport.pairing().query}`);
-  await until(`!!document.querySelector('dialog[open]:not(.sb-whose) .sb-yes')`, 15000); const before = await count();
-  await ev(`(document.querySelector('dialog[open]:not(.sb-whose) .sb-yes').click(), true)`);
-  await until(`/lite/.test(document.querySelector("#threads").innerText)`, 15000);
-  ok("G-ranout", await seen(`/Already written in this browser: 1 note\\.[^]*Releases need/.test(document.querySelector("${Q.trim()}[open]")?.innerText ?? "")`) && before > 0 && (await count()) === before && onHost() === had1, "signed out by itself, and a first host paired: the note is still here, they're asked whose it is, and the host has none of it", [await text(D), before, await count(), had1, onHost()]);
-  await mouse(`${Q}.sb-yes`);
-  ok("G-ranout-keep", await soon(() => onHost() === had1 + 1), "…kept: the host has it", onHost());
-  await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: nobody });
+  // (their sign-in ran out, and a first host is paired: what only this browser has waits for them. Nobody else sees a word of
+  //  it, and no host has any; signed in as before it's theirs again; another account finds nothing)
+  const me = (who) => `(() => { const f = window.fetch.bind(window); window.fetch = (u, ...a) => (String(u?.url ?? u).endsWith("/api/share/me") ? Promise.resolve(new Response(${JSON.stringify(who ? JSON.stringify({ account_id: who, email: `${who}@example.org`, name: who }) : "{}")}, { status: ${who ? 200 : 401}, headers: { "Content-Type": "application/json" } })) : f(u, ...a)); })()`;
+  let asMe; const signIn = async (who) => { if (asMe) await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: asMe }); asMe = (await send("Page.addScriptToEvaluateOnNewDocument", { source: me(who) })).identifier; };
+  // (written here, not come from the host)
+  const madeHere = () => ev(`new Promise((r) => { const q = indexedDB.open("sagebrush-global-v1"); q.onsuccess = () => { const d = q.result; if (!d.objectStoreNames.contains("records")) { d.close(); return r(0); } const c = d.transaction("records").objectStore("records").getAll(); c.onsuccess = () => { d.close(); r(c.result.filter((x) => !x.from).length); }; }; })`);
+  for (const back of ["acct-1", "acct-2"]) {
+    const had1 = onHost();
+    await ev(`(["sb-hosts-v1", "sb-global-whose"].forEach((k) => localStorage.removeItem(k)), localStorage.setItem("sb-hosts-owner", "acct-1"), new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-global-v1"); q.onsuccess = q.onerror = () => r(true); }))`);
+    await signIn("acct-1"); await load(); await remember();
+    await signIn(null); await load(`${APP}/agents/?speed=20&ui=next&n=out-${back}#${H1.transport.pairing().query}`);
+    await until(`!!document.querySelector('dialog[open]:not(.sb-whose) .sb-yes')`, 15000); const before = await count();
+    await ev(`(document.querySelector('dialog[open]:not(.sb-whose) .sb-yes').click(), true)`);
+    await until(`/lite/.test(document.querySelector("#threads").innerText)`, 15000);
+    const said = await seen(`/Only this browser has them: 1 note\\. Sign in as before/.test(document.querySelector("${Q.trim()}[open]")?.innerText ?? "")`), shown = await text(Q);
+    if (back === "acct-1") ok("G-ranout", said && !/Releases need|Keep them/.test(shown) && before > 0 && (await count()) === before && onHost() === had1, "a sign-in that ran out, and a first host paired: the note is kept, how much there is said and not a word of it, and the host has none", [shown, before, await count(), had1, onHost()]);
+    await mouse(`${Q}.sb-yes`); await ev(`(document.querySelector("#side-memory").click(), true)`); await seen(`!!document.querySelector("${Q.trim()}[open]")`);
+    if (back === "acct-1") ok("G-ranout-shut", !/Releases need[^\n]*\n(?!lite)/.test(await text("dialog.win .win-body")) && (await count()) === before, "…nor in Memory, opened by whoever is there: only what the host itself has", await text(D));
+    await signIn(back); await load();
+    if (back === "acct-1") {
+      ok("G-ranout-back", await soon(() => onHost() === had1 + 1) && (await ev(`localStorage.getItem("sb-global-whose") === null && !document.querySelector("${Q.trim()}")`)), "…signed in as before: theirs again, unasked, and the host has it", [onHost(), await text(Q)]);
+    } else {
+      await seen(`localStorage.getItem("sb-hosts-owner") === "acct-2"`); await openMem(); await sleep(2500);
+      ok("G-ranout-other", (await ev(`localStorage.getItem("sb-hosts-owner") === "acct-2" && !document.querySelector("${Q.trim()}")`)) && (await madeHere()) === 0 && onHost() === had1, "…another account signed in: it isn't asked, this browser has none of it, and neither has the host", [await madeHere(), onHost(), had1, await text(Q)]);
+    }
+  }
+  await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: asMe });
 
   // (a database that never answers: said where the notes are, instead of a list that stays empty for good)
   await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const open = IDBFactory.prototype.open; IDBFactory.prototype.open = function (name, ...a) { return name === "sagebrush-global-v1" ? new EventTarget() : open.call(this, name, ...a); }; })()` });
