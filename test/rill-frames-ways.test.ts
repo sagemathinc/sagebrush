@@ -42,7 +42,7 @@ test("return() whose function has ended is R's error where it stands, with and w
     ...forms.map((use): [string, string] => [made + `h <- function() { on.exit(cat("exit\\n")); ${use} }; tryCatch(h(), error = function(e) conditionMessage(e))`, `exit\n[1] "${NONE}"\n`]),
     [made + "tryCatch(g(), error = function(e) 'caught')", '[1] "caught"\n'],
     [made + "f <- function() tryCatch(g(), error = function(e) 'inner'); f(); 3", '[1] "inner"\n[1] 3\n'],
-    [made + "h <- function() { on.exit(return(4)); g() }; h(); cat('on\\n')", "[1] 4\non\n"],
+    [made + "h <- function() { on.exit(return(4)); g() }; h(); cat('on\\n')", "[1] 4\non\n" + error],
     [made + "caught(g())", `[1] "caught ${NONE}"\n`],
     ["d <- function(x) function() x; g <- function() d(return(1)); x <- g(); x()", error],
     ["delayedAssign('z', return(1), assign.env = globalenv()); z", error],
@@ -57,6 +57,73 @@ test("return() whose function has ended is R's error where it stands, with and w
 print(_rill.run_cell(${JSON.stringify(made + "g()")}), _rill.run_cell("k <- 2"), len(_rill.session().stacks), mem.open_bytes())
 `);
     assert.equal(out.split("\n").slice(-2)[0], "1 0 0 0");
+  });
+});
+
+test("inside with() and a formula's data, return() whose function has ended is the same error, naming no call", { timeout: 240000 }, () => {
+  const NONE = "no function to return from, jumping to top level";
+  const made = "mk <- function() delayedAssign('z', return('late'), assign.env = globalenv()); mk(); ";
+  const uses = ["with(data.frame(u = 1:2), z)", "x <- data.frame(u = 1:2); x$w <- with(x, u * z)", "with(mtcars, if (z) 1)", "with(mtcars, mean(mpg) + z)",
+    "with(mtcars, with(iris, z))", "aggregate(mpg ~ cyl, z, mean)", "aggregate(mpg ~ z, mtcars, mean)", "model.frame(~ z)", "model.matrix(~ z)"];
+  check([
+    ...uses.map((use): [string, string] => [made + use, `Error: ${NONE}\n`]),
+    ...uses.map((use): [string, string] => [made + `tryCatch({ ${use} }, error = function(e) conditionMessage(e))`, `[1] "${NONE}"\n`]),
+    ...["mutate(mtcars, a = z)", "filter(mtcars, z)"].map((use): [string, string] => ["library(dplyr, warn.conflicts = FALSE); " + made + use, `Error: ${NONE}\n`]),
+    // (as.list() of a running function's environment)
+    ["d <- function(v) function() v; mk <- function() d(return(1)); x <- mk(); g <- function(v) environment(); as.list(g(x()))", `Error: ${NONE}\n`],
+  ]);
+});
+
+test("an error that exit code ends is still written, with the warnings before it, unless something may catch it", { timeout: 240000 }, () => {
+  // (observed, R 4.5.3, but for the last three)
+  const f = "f <- function() { on.exit(return(4)); stop('a') }; ", a = "Error in f() : a\n", nan = "Warning message:\nIn log(-1) : NaNs produced\n";
+  check([
+    [f + "f(); cat('on\\n')", "[1] 4\non\n" + a],
+    [f + "g <- function() { f(); 5 }; g()", "[1] 5\n" + a + "Calls: g -> f\n"],
+    [f + "for (i in 1:2) f()", a + a],
+    ["f <- function() { on.exit(stop('b')); stop('a') }; f()", a + "Error in f() : b\n"],
+    ["f <- function() { on.exit(stop('b')); stop('a') }; g <- function() { on.exit(return(7)); f() }; g()", `[1] 7\n${a}Calls: g -> f\nError in f() : b\nCalls: g -> f\n`],
+    ["f <- function(v) { on.exit(v); stop('a') }; for (i in 1:3) { cat(i, ''); f(break) }; i", "1 [1] 1\nError in f(break) : a\n"],
+    ["f <- function() { on.exit(return(4)); nosuch }; f()", "[1] 4\nError in f() : object 'nosuch' not found\n"],
+    // (the warnings: those before the error go with it, a later one is the statement's)
+    ["f <- function() { on.exit({ sqrt(-1); return(4) }); log(-1); stop('a') }; f(); 3", `[1] 4\n[1] 3\n${a}In addition: ${nan}Warning message:\nIn sqrt(-1) : NaNs produced\n`],
+    ["f <- function() { on.exit({ sqrt(-1); stop('b') }); log(-1); stop('a') }; f()", `${a}In addition: ${nan}Error in f() : b\nIn addition: Warning message:\nIn sqrt(-1) : NaNs produced\n`],
+    // (nothing where tryCatch() is around it, near or in an evaluation further out)
+    [f + "tryCatch(f(), error = function(e) 'caught')", "[1] 4\n"],
+    [f + "g <- function() { f(); 5 }; tryCatch(sapply(1:2, function(i) g()), error = function(e) 'caught')", "[1] 5 5\n"],
+    ["f <- function() { on.exit(stop('b')); stop('a') }; tryCatch(f(), error = function(e) conditionMessage(e))", '[1] "b"\n'],
+    // (nor where tryCatch() inside the function has taken it)
+    ["f <- function() { on.exit(return(4)); tryCatch(stop('a'), error = function(e) 'c') }; f()", "[1] 4\n"],
+    // (in exit code that an error runs, the inner error is written first: R writes the outer one first)
+    [f + "g <- function() { on.exit({ f(); return(6) }); stop('z') }; g()", `[1] 6\n${a}Calls: g -> f\nError in g() : z\n`],
+    // (a part's function around it may catch it)
+    [f + "caught(f())", "[1] 4\n"],
+    [f + "call_by(function() f())", "[1] 4\n"],
+  ]);
+  beside((run) => {
+    // (where the host shows a cell's error itself, this one is still a message: the cell hasn't failed)
+    const out = run(`_rill.host_shows_errors()
+s = _rill.session()
+s.write_err = lambda t: print("message", repr(t))
+print(_rill.run_cell(${JSON.stringify(f + "x <- f()")}), _rill.cell_error())
+`);
+    assert.equal(out, "message 'Error in f() : a\\n'\n0 None\n");
+  });
+});
+
+test("return() from the exit code of a function that still runs, an error raised once at a yield, a call closed by an error", { timeout: 240000 }, () => {
+  check([
+    // (observed, R 4.5.3)
+    ["h <- function(v) mget('v'); f <- function() { on.exit(h(return(5))); 1 }; f()", "[1] 5\n"],
+    ["d <- function(v) function() v; g <- function(q) get('q'); f <- function() { h <- d(return(1)); on.exit({ cat('x '); g(h()) }); 3 }; f()", "x [1] 1\n"],
+    ["caught_then(stop('x'), 5)", "[1] 5\n"],
+  ]);
+  beside((run) => {
+    const out = run(`s = _rill.session()
+s.write_out = s.write_err = lambda t: print("wrote", repr(t))
+print(_rill.run_cell("escape_caught({ open_file('a', 'r'); 1 })"), _rill.run_cell("leap_late(3)"))
+`);
+    assert.equal(out, `wrote "Error: reading and writing files isn't available in R yet\\n"\nwrote "${refused("a jump to a call that has ended").trimEnd()}\\n"\n1 1\n`);
   });
 });
 

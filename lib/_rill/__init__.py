@@ -107,6 +107,15 @@ def _warning_lines(warnings, scipen=None):
     return "".join(out)
 
 
+def _failure(sess, e, warnings):
+    """R's text of an error no handler catches, with its final newline; warnings: those raised before it."""
+    # (a package's rlang-style error: its own header and bullets, dplyr/rlang.py's RlangError)
+    text = (e.top_level() if hasattr(e, "top_level") else
+            _error_text(e.message, e.call, e.frames, sess.options["scipen"] if e.scipen is None else e.scipen)) + "\n"
+    # (a warning raised before the error is reported after it, R 4.5.3: "In addition: Warning message:")
+    return text + "In addition: " + _warning_lines(warnings, sess.options["scipen"]) if warnings else text
+
+
 def _not_supported(what):
     if isinstance(what, Sentence):
         return "Error: " + what
@@ -340,19 +349,10 @@ def _run(sess, src, write_err, error=None, room=None):
                 from .base import print_value
                 print_value(sess, value)
         except RError as e:
-            # (a package's rlang-style error: its own header and bullets, dplyr/rlang.py's RlangError)
-            text = (e.top_level() if hasattr(e, "top_level") else
-                    _error_text(e.message, e.call, e.frames, sess.options["scipen"] if e.scipen is None else e.scipen)) + "\n"
-            message = e.message
-            if sess.warnings:
-                # (a warning raised before the error is reported after it, R 4.5.3: "In addition: Warning
-                # message:")
-                try:
-                    text += "In addition: " + _warning_lines(sess.warnings, sess.options["scipen"])
-                except NotSupported as n:
-                    text = _not_supported(n.what) + "\n"
-                    message = text[len("Error: "):-1]
-            return fail(message, text)
+            try:
+                return fail(e.message, _failure(sess, e, sess.warnings))
+            except NotSupported as n:
+                return fail(_not_supported(n.what)[len("Error: "):], _not_supported(n.what) + "\n")
         except NotSupported as e:
             return fail(_not_supported(e.what)[len("Error: "):], _not_supported(e.what) + "\n")
         except _memguard.SagebrushMemoryError as e:

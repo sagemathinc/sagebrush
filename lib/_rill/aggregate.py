@@ -595,7 +595,7 @@ def _formula_method(sess, call, x, rest):
     try:
         data = force_arg(sess, data_arg) if data_arg is not MISSING else NULL
     except RError as err:
-        if err.call is None and err.frames is None:
+        if err.call is None and err.frames is None and not err.bare:
             # (R evaluates data as eval(m$data, parent.frame()))
             err.call = Lang(sym("eval"), [(None, Lang(sym("$"), [(None, sym("m")), (None, sym("data"))])),
                                           (None, Lang(sym("parent.frame"), []))])

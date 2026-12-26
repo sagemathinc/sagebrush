@@ -5,7 +5,7 @@ This file belongs to no single function. It names what a user can meet in any pr
 ## Refused, where R gives an answer
 | Input | What R does | What Rill says, and why |
 |---|---|---|
-| `break` or `next` in an argument that `get()` or `get0()` evaluates: `g <- function(f) { get("f"); cat("lost") }; for (i in 1:3) { cat(i, ""); g(break) }; i` | The loop ends: `1 [1] 1`; with `next` it goes on to `3` (observed) | "doesn't support break in this argument yet". The loop is outside the evaluation that meets the `break`, and isn't looked for there. With `mget("f")` it works |
+| `break` or `next` in an argument that `get()`, `get0()` or `e$a` evaluates: `g <- function(f) { get("f"); cat("lost") }; for (i in 1:3) { cat(i, ""); g(break) }; i` | The loop ends: `1 [1] 1`; with `next` it goes on to `3` (observed) | "doesn't support break in this argument yet". The loop is outside the evaluation that meets the `break`, and isn't looked for there. With `mget("f")` it works |
 | `break` or `next` in an argument of `delayedAssign()`: `for (i in 1:2) { cat(i, ""); delayedAssign("x", 1, eval.env = break) }; i`, also `delayedAssign(break, 1)` | The loop ends: `1 [1] 1` (observed) | The same words and reason |
 | A program too long for the memory there is, about 5 MB of source where 3.4 GB are free for one operation | Not asked | "this program, 6.0 MB of source, is too long to be read with the memory there is", before anything runs. Reading takes up to 700 bytes a character; without the check a long program ends the whole process |
 | A program of more than 1,048,576 characters where the memory can't be measured (the browser's JavaScript heap) | Not asked | "this program, 1.1 MB of source, is too long to be read here". The limit there is fixed |
@@ -20,6 +20,10 @@ This file belongs to no single function. It names what a user can meet in any pr
 | Input | R | Rill |
 |---|---|---|
 | `return()` in an argument that is evaluated after its function has ended | An error that `tryCatch()` catches, `Error in h() : no function to return from, jumping to top level` (observed) | The same error, and `tryCatch()` catches it too, but no call is named: `Error: no function to return from, jumping to top level`. Exit code runs in both |
+| An error in exit code that another error runs, where exit code ends the inner one: `f <- function() { on.exit(return(4)); stop("a") }; g <- function() { on.exit({ f(); return(6) }); stop("z") }; g()` | `[1] 6`; the messages are written in the order of the errors, `z` and then `a` (observed) | `[1] 6`; an error's message is written when exit code ends it, so `a` comes first, and a warning in between may stand under another of the messages |
+| An error that exit code ends inside a function that is written as a part: `f <- function() { on.exit(return(4)); stop("a") }`, called by such a function | Not asked. Outside `tryCatch()` and `try()` R writes the message, `Error in f() : a`, and goes on | The value is the same, but no message is written: Rill can't tell whether the part would have caught the error |
+| `tryCatch(g(), error = function(e) conditionMessage(e))` with `f` as above and `g <- function() { on.exit(f()); stop("z") }` | `[1] "a"` (observed) | `[1] "z"` |
+| `return()` that arrives in a `local()` around another: `d <- function(v) function() v; local({ h <- d(return(1)); local({ h(); 3 }); 2 })` | It ends the inner `local()` only: `[1] 2` (observed) | It ends the one it was written in: `[1] 1` |
 | An error in a function the user gave, if the part names it | Not asked | Only the argument's name: `Error in f : boom` |
 
 "Sagebrush's R made a mistake: return() was lost in the call of f()" is no difference but a fault of the part `f`: its code has caught a `return()`, `break`, `next` or jump and hasn't let it go on.

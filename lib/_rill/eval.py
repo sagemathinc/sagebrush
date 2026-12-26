@@ -252,6 +252,7 @@ class RError(Exception):
         self.contextualized = False
         # (options(scipen) when the evaluator first saw it: R writes "Error in <call> :" before on.exit runs)
         self.scipen = None
+        self.warned = None  # (how many warnings the statement had raised before it)
 
 
 class Sentence(str):
@@ -753,6 +754,8 @@ class Session:
 
     def _failed(self, err, konts):
         """An R error in this evaluation: on to its tryCatch(), or out."""
+        if err.warned is None:
+            err.warned = len(self.warnings)
         if self.scopes and getattr(err, "passed", None) is not konts:
             # (once in each evaluation: a part's generator may raise again an error it caught)
             err.passed = konts
@@ -1085,7 +1088,9 @@ class Session:
                     return self._leave(frame, caller, NULL, False, (signal, stop, handler), konts)
                 exits, frame.exits = iter(frame.exits), []
             elif k[0] == "closure_exit":
-                _, frame, caller, _, _, exits, _ = k
+                _, frame, caller, _, _, exits, ended = k
+                if ended is not None and ended[2] is None and isinstance(ended[0], RError):
+                    self._write_ended(ended[0], signal, konts)
             elif k[0] == "callback" and k[1].jumps:
                 step = self._thrown(k[1], signal, konts)
                 if step is not None:
@@ -1113,6 +1118,18 @@ class Session:
             self.visible = False
             return "return", None, NULL
         return "eval", Callback.call(handler, [(None, _ErrorCondition(signal.message))]), None
+
+    def _write_ended(self, err, signal, konts):
+        """The message of an error that signal, from exit code, takes the place of: R 4.5.3 writes it, with the warnings
+        raised before it, and goes on; not where a tryCatch() is around it, or a part's function, which may catch it."""
+        if self.asked or any(k[0] == "catch_error" or k[0] == "callback" and k[1].jumps
+                             for stack in self.stacks[:-1] + [konts] for k in stack):
+            return
+        from . import _failure
+        told, self.warnings[:err.warned] = self.warnings[:err.warned], []
+        if isinstance(signal, RError):
+            signal.warned -= len(told)
+        self.write_err(_failure(self, err, told))
 
     def _discard(self, konts, stop):
         while len(konts) > stop:

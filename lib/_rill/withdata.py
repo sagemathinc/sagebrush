@@ -172,6 +172,8 @@ def with_(sess, call, args):
             err.frames = FRAMES
             raise err
         except RError as err:
+            if err.bare:
+                raise
             frames = list(FRAMES) + _closure_frames(getattr(err, "pending", None) or ())
             if err.call is None:
                 if not err.message.startswith("object '"):
