@@ -44,3 +44,39 @@ option display.max_colwidth 50
 2
 == None, NaN and NaT
 4
+lists unique TypeError
+lists groupby column TypeError
+lists groupby Series TypeError
+lists category TypeError
+lists Categorical TypeError
+lists get_dummies TypeError
+dicts unique TypeError
+dicts groupby column TypeError
+dicts groupby Series TypeError
+dicts category TypeError
+dicts Categorical TypeError
+dicts get_dummies TypeError
+tuples with lists unique TypeError
+tuples with lists groupby column TypeError
+tuples with lists groupby Series TypeError
+tuples with lists category TypeError
+tuples with lists Categorical TypeError
+tuples with lists get_dummies TypeError
+sets unique TypeError
+sets groupby column TypeError
+sets groupby Series TypeError
+sets category TypeError
+sets Categorical TypeError
+sets get_dummies TypeError
+a list among others unique TypeError
+a list among others groupby column TypeError
+a list among others groupby Series TypeError
+a list among others category TypeError
+a list among others Categorical TypeError
+a list among others get_dummies TypeError
+NaN beside a list unique TypeError
+NaN beside a list groupby column TypeError
+NaN beside a list groupby Series TypeError
+NaN beside a list category TypeError
+NaN beside a list Categorical TypeError
+NaN beside a list get_dummies TypeError

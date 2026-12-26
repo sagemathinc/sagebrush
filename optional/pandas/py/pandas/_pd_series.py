@@ -1629,6 +1629,7 @@ class Series(object):
         apart = col.dtype == "object"
         for i, v in enumerate(col.tolist()):
             k = label_key(v) if apart else None if is_missing(v) else v
+            hash(v)  # (a list, or a tuple with one in it, is pandas' TypeError; label_key takes it as itself)
             if k not in seen:
                 seen.add(k)
                 keep.append(i)

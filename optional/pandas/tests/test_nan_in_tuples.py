@@ -27,3 +27,14 @@ case("None and NaN apart", lambda: len(pd.Series([(1, None), (1, nan()), (1, Non
 case("frozensets", lambda: len(pd.Series([frozenset([nan()]), frozenset([nan()])]).unique()))
 case("numpy's NaN", lambda: len(pd.Series([(np.float64("nan"),), (np.float64("nan"),)]).unique()))
 case("None, NaN and NaT", lambda: len(pd.Series([None, nan(), pd.NaT, nan(), None, 1], dtype=object).unique()))
+# values without a hash are refused, whatever else is in the column
+for name, v in [("lists", [["red"], ["red"]]), ("dicts", [{"a": 1}, {"a": 1}]), ("tuples with lists", [(1, [2]), (1, [2])]),
+                ("sets", [{1}, {1}]), ("a list among others", [1, nan(), ["red"]]), ("NaN beside a list", [(nan(), [1]), 1])]:
+    u = pd.Series(v, dtype=object)
+    f = pd.DataFrame({"k": u, "v": range(len(v))})
+    for what, run in [("unique", lambda: len(u.unique())), ("groupby column", lambda: f.groupby("k").v.sum().tolist()), ("groupby Series", lambda: f.groupby(u).v.sum().tolist()),
+                      ("category", lambda: u.astype("category").cat.codes.tolist()), ("Categorical", lambda: len(pd.Categorical(v).categories)), ("get_dummies", lambda: pd.get_dummies(u).shape)]:
+        try:
+            print(name, what, run())
+        except TypeError:
+            print(name, what, "TypeError")
