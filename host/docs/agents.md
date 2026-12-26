@@ -86,7 +86,7 @@ for the agents in the page:
 - Codex repeats a request's tokens after an interrupt, a compaction and a resume: only what its total grew by counts.
 - A subagent's tokens are under the model it ran on.
 
-**All of it, added up:** `src/chats/usage-book.ts` keeps a sum per conversation, half hour, agent, model and way of paying
+**All of it, added up:** `src/chats/usage-book.ts` keeps a sum per conversation, quarter hour, agent, model and way of paying
 (`usage/usage.db`, numbers and ids only), made again from the logs whenever it's missing or damaged. `usage.get` gives
 the days and the conversations of a stretch of time, `usage.rows` every row of it. The Agents page's Usage window
 (`web/agents/usage/`) adds up all of the person's hosts and this browser's own chats, by the same lines
