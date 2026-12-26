@@ -187,6 +187,11 @@
   "owner": "elliptic curves/modular arithmetic",
   "reason": "The Selmer dimension needs a certified cubic count with no outstanding assumptions."
  },
+ "lib/_sage_modular.py :: HeckeOperator.__eq__ :: except NotImplementedError: # (no matrix with a character: the polynomials can still tell them apart) #0": {
+  "class": "none",
+  "owner": "modular forms (Sage mode)",
+  "reason": "where a matrix is not available the characteristic polynomials decide, and if they agree the refusal is passed on; catching, not a limit"
+ },
  "lib/_sage_modular.py :: ModularFormElement.__mul__ :: raise NotImplementedError(\"products of modular forms: not yet\") #0": {
   "class": "coverage",
   "owner": "modular forms (Sage mode)",
