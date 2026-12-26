@@ -9,6 +9,17 @@
 #marks-page .k-side { display: none; place-items: center; width: 40px; height: 40px; margin-left: -8px; padding: 0; border: 0; border-radius: 8px; background: none; color: #5d645f; }
 body.side-hidden #marks-page .k-side { display: inline-grid; }
 @media (max-width: 900px) { #marks-page .k-side { display: inline-grid; } }
+#marks-page .k-tabs { display: flex; gap: 18px; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+#marks-page .k-tabs button { border: 0; border-bottom: 2px solid transparent; background: none; padding: 5px 1px 8px; margin-bottom: -1px; color: var(--muted); }
+#marks-page .k-tabs button[aria-selected="true"] { color: var(--ink); font-weight: 600; border-color: var(--accent2); }
+#marks-page .k-day { font-size: 12px; font-weight: 600; color: var(--muted); margin: 0; padding: 14px 10px 4px; }
+#marks-page .k-one { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; } #marks-page .k-one .k-w { display: inline; } #marks-page .k-one .k-s { display: inline; margin: 0; }
+#marks-page .k-t { flex: none; font-size: 12.5px; color: var(--muted); padding-top: 2px; }
+#marks-page .k-e:has(.k-one) .k-go { padding-top: 6px; padding-bottom: 6px; } #marks-page .k-e:has(.k-one) > .mark-b { margin-top: 4px; }
+#marks-page .k-del { flex: none; width: 26px; height: 28px; margin-top: 4px; border: 0; border-radius: 6px; background: none; color: var(--muted) !important; font-size: 17px; line-height: 1; } #marks-page .k-del:hover { background: #0000000d; }
+@media (hover: hover) { #marks-page .k-e:not(:hover, :focus-within) > .k-del { opacity: 0; } #marks-page .k-e:has(.k-one):not(:hover, :focus-within) > .mark-b[aria-pressed="false"] { opacity: 0; } }
+#marks-page .k-foot:not(:empty) { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 18px; padding: 10px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+#marks-page .k-foot label { display: inline-flex; align-items: center; gap: 6px; } #marks-page .k-foot .k-more { padding: 4px 2px; }
 #marks-page .k-find { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 #marks-page .k-find input { flex: 1 1 220px; min-width: 0; font: inherit; font-size: 14px; padding: 7px 12px; border: 1px solid #d5d1c4; border-radius: 10px; background: var(--card); color: inherit; }
 #marks-page ::placeholder { color: var(--muted); opacity: 1; }

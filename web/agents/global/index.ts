@@ -6,6 +6,7 @@ import { openBoard } from "./board";
 import { openCarry } from "../../../host/src/global/carry";
 import { openCopy } from "./copy";
 import { browserDb } from "./db";
+import { type History, openHistory } from "./history";
 import { openMarks } from "./marks";
 import { openNotes } from "./notes";
 import { openProjects } from "./projects";
@@ -24,8 +25,9 @@ export async function openGlobal() {
   if (early.length) heard(early);
   const notes = openNotes(copy), carry = openCarry(copy), board = await openBoard(copy, notes, { peers: carry.peers, flush: carry.flush, told: db.told });
   const marks = openMarks(copy);
+  let history: History | null = null;
   return {
-    copy, notes, board, carry, projects: openProjects(copy), marks, together: openTogether(copy), call: openServe(notes, board), tools: openTools(notes, board),
+    copy, notes, board, carry, projects: openProjects(copy), marks, /** what they opened; `name`: what this browser is called there */ historyOf: (name: string) => (history ??= openHistory(copy, { name })), together: openTogether(copy), call: openServe(notes, board), tools: openTools(notes, board),
     /** whether something here was written in this browser (not what it says of its hosts by itself) */
     writtenHere: () => [...copy.rows()].some((r) => !r.from && r.rec.kind !== "host"),
     /** …how many notes, posts and bookmarks, and the words of each: what's signed as the person's first (their yes makes that their
@@ -39,7 +41,7 @@ export async function openGlobal() {
     },
     /** The person says that what was written here is theirs: also what a key this browser had before signed. */
     async keepAsMine() { for (const key of new Set([...copy.rows()].filter((r) => !r.from && isSigned(r.rec.by)).map((r) => (r.rec.by as { key: string }).key))) if (key !== copy.key) await copy.vouch(key, true); },
-    stop() { carry.stop(); copy.stop(); chan?.close(); },
+    stop() { history?.stop(); carry.stop(); copy.stop(); chan?.close(); },
   };
 }
 export type GlobalPart = Awaited<ReturnType<typeof openGlobal>>;

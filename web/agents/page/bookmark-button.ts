@@ -74,6 +74,12 @@ function about(chat: Thread): Pick<Thing, "where" | "project" | "host" | "title"
 }
 const agentOf = (chat: Thread, e?: Turn) => (e?.agent ?? hostAgents?.about(chat.id)?.agent ?? "Claude").replace(/ in browser$/, "");
 
+/** What is kept of a chat: its title, and what was asked in it first. */
+export function chatThing(t: Thread): Thing | null {
+  const id = nowId(t.id), first = t.entries.find((e): e is UserEntry => e.kind === "user" && !e.marker);
+  return isNewHostChat(id) ? null : { kind: "chat", to: id, who: agentOf(t), ...about(t), ...(first?.text.trim() ? { lines: first.text } : {}) };
+}
+
 /** The icon beside a message's Copy (after it, as Copy link is). */
 function onMessage(node: HTMLElement, chat: Thread, e: UserEntry | Turn) {
   const selected = (): number | undefined => {
@@ -108,10 +114,7 @@ if (typeof window !== "undefined" && uiNext()) {
   hooks.start.push(({ headerTools }) => {
     const b = markButton({
       key: () => (isNewHostChat(nowId(current().id)) ? null : nowId(current().id)),
-      thing() {
-        const t = current(), id = nowId(t.id), first = t.entries.find((e): e is UserEntry => e.kind === "user" && !e.marker);
-        return isNewHostChat(id) ? null : { kind: "chat", to: id, who: agentOf(t), ...about(t), ...(first?.text.trim() ? { lines: first.text } : {}) };
-      },
+      thing: () => chatThing(current()),
     }, "mark-chat");
     headerTools.prepend(b);
     // (nothing said yet: nothing to come back to)

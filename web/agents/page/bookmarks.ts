@@ -12,6 +12,7 @@ import { fileNow, isFile, lookFor, openFile } from "./bookmark-files";
 import { $, toast } from "./dom";
 import { globalNow, globalPart, isKnown, knownHere, onBack, onMarks, onProjects, onShut } from "./global";
 import { fileMode, leavePlaces, marksPlace, onlyPlace, placeMoves, showChat, stateOfNew, syncPlaceUrl } from "./home";
+import { forget, historyNow, historyOff, onHistory, setHistoryOff } from "./history";
 import { hooks } from "./hooks";
 import { onOurs, ourHosts } from "./host-live";
 import { over } from "./left";
@@ -23,7 +24,7 @@ import { hostAgents, openArtifact } from "./state";
 import { uiNext } from "./ui-flag";
 
 type View = import("../bookmarks/view").View;
-let view: View | null = null, opening: Promise<View | null> | null = null;
+let view: View | null = null, opening: Promise<View | null> | null = null, at = ""; // (at: the tab, "history" or "")
 const row = () => $<HTMLButtonElement>("#side-marks"), root = () => $("#marks-page");
 
 function drawRow() {
@@ -77,6 +78,8 @@ async function load(): Promise<View | null> {
       marksChanged();
     },
     now, go,
+    history: { all: historyNow, off: historyOff, setOff: setHistoryOff, async remove(to) { const why = await forget(to); if (why) toast(`It wasn't ${to === null ? "cleared" : "removed"}: ${why}.`, 5000); } },
+    at: (tab) => { at = tab; address(false); },
     projects: () => projectNames().filter((p) => !p.gone).map((p) => ({ id: p.id, name: p.name })),
     side: () => $("#home-side").click(),
   })), () => { opening = null; return null; });
@@ -86,16 +89,16 @@ function address(push: boolean) {
   if (over) return;
   const q = new URLSearchParams(location.search);
   for (const k of ["home", "chat", "msg", "file", "task", "new", "board", "bookmarks"]) q.delete(k);
-  const extra = q.toString(), url = `${location.pathname}?bookmarks${extra ? `&${extra}` : ""}${location.hash}`;
+  const extra = q.toString(), url = `${location.pathname}?bookmarks${at ? `=${at}` : ""}${extra ? `&${extra}` : ""}${location.hash}`;
   if (url === location.pathname + location.search + location.hash) return;
   if (push) history.pushState(stateOfNew(), "", url); else history.replaceState(history.state, "", url);
 }
 /** Show them: what was shown stays as it is behind. */
-async function show(push = true) {
+async function show(push = true, tab = "") {
   if (view && !isKnown() && !(await knownHere())) return;
   const was = marksPlace.on;
   onlyPlace(marksPlace);
-  marksPlace.on = true; under = openArtifact; placeMoves();
+  marksPlace.on = true; at = tab === "history" ? tab : ""; under = openArtifact; placeMoves();
   keepPlace();
   document.body.classList.add("marks-on");
   document.body.classList.remove("nav-open");
@@ -109,8 +112,8 @@ async function show(push = true) {
   if (!marksPlace.on) return;
   if (!isKnown()) return gone();
   if (!v) { root().textContent = "Your bookmarks couldn't be loaded. Check your connection, then click Bookmarks again."; return; }
-  v.open();
-  void lookFor(globalNow()?.marks.all() ?? []).then((news) => { if (news && marksPlace.on) v.changed(); });
+  v.open(at);
+  void lookFor([...(globalNow()?.marks.all() ?? []), ...(historyNow() ?? []).slice(0, 300)]).then((news) => { if (news && marksPlace.on) v.changed(); });
 }
 /** Signed out, here or in another tab: nothing of them stays on the page. */
 function gone() { view?.gone(); hide(); drawRow(); }
@@ -126,7 +129,7 @@ let under: string | null = null;
 marksPlace.hide = hide;
 marksPlace.pop = (q) => {
   if (!q.has("bookmarks") || q.has("board")) { hide(false); return false; }
-  void show(false);
+  void show(false, q.get("bookmarks") ?? "");
   return true;
 };
 marksPlace.moved = () => { if (openArtifact !== under) hide(false); };
@@ -141,14 +144,14 @@ export function mountBookmarksPlace() {
     else if ((e.target as Element).closest?.("#brand, #new, #threads .thread, #threads .asks-row, #tasks button.task, #side-files .ft-row:not(.ft-dir)")) hide(false);
   }, true);
   const draw = () => { if (marksPlace.on) view?.changed(); };
-  onMarks.add(draw); onProjects.add(draw);
+  onMarks.add(draw); onProjects.add(draw); onHistory.add(draw);
   hooks.sideRender.push(() => setTimeout(draw));
   onOurs.add(drawRow);
   onLocations(draw);
   window.addEventListener(HOSTS_CHANGED, draw);
   window.addEventListener(HOSTS_FORGOTTEN, gone);
   onShut.add(() => { if (!marksPlace.on || view) return gone(); waitsHere(); drawRow(); });
-  onBack.add(() => { drawRow(); if (marksPlace.on && !view) void show(false); });
+  onBack.add(() => { drawRow(); if (marksPlace.on && !view) void show(false, at); });
   drawRow();
-  if (marksPlace.on) void show(false);
+  if (marksPlace.on) void show(false, new URLSearchParams(location.search).get("bookmarks") ?? "");
 }
