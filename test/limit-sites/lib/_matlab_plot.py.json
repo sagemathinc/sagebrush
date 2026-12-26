@@ -201,6 +201,11 @@
   "owner": "MATLAB graphics (linkaxes)",
   "reason": "docstrings about axis limits (XLim/YLim/ZLim), no resource limit or refusal"
  },
+ "lib/_matlab_plot.py :: render :: ax.draw_polar(max_, mfig) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "max_ is the renderer's axes, not a resource limit"
+ },
  "lib/_matlab_plot.py :: render :: max_ = mfig.add_axes([l + 0.08 * (r - l), 1 - b + 0.1 * (b - t), 0.84 * (r - l), h]) #0": {
   "class": "none",
   "owner": "MATLAB front end",

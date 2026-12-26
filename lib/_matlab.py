@@ -15379,10 +15379,11 @@ def _handle_blocks(v):
     keys = list(v.props)[:12]
     if name == "Line":
         # (a Line's short display in the order its page shows: the style first, then the data)
-        first = ["Color", "LineStyle", "LineWidth", "Marker", "MarkerSize", "MarkerFaceColor", "XData", "YData", "ZData"]
+        first = ["Color", "LineStyle", "LineWidth", "Marker", "MarkerSize", "MarkerFaceColor", "XData", "YData", "ZData", "ThetaData", "RData"]
         keys = [k for k in first if k in v.props]
     w = max([len(k) for k in keys] + [0])
-    lines = ["    %s: %s" % (k.rjust(w), _brief(v.props[k], False) if v.props[k] is not None else "[]") for k in keys]
+    lines = ["    %s: %s" % (k.rjust(w), _brief(p, False) if p is not None else "[]") for k in keys
+             for p in [getattr(v, "get_prop", v.props.get)(k) if v.props[k] is None else v.props[k]]]
     return ["  %s with properties:" % name], ["\n".join(lines)] if lines else []
 
 # (lib/_matlab_validate.py: the validation functions, in the chunk matlab-more)

@@ -2044,6 +2044,10 @@ class _MCmap:
 # ------------------------------------------------------------------ the functions
 
 
+# (lib/_matlab_fn/graphics_polar.py's, once it is loaded: what a function does when the axes are polar)
+_around = None
+
+
 def call(name, nargout, args):
     if _m._latex[0] and name in ("print", "saveas", "exportgraphics"):
         # (a LaTeX run writes no picture file: refused by the name called, before anything is drawn or written)
@@ -2051,7 +2055,7 @@ def call(name, nargout, args):
     f = _FUNCS.get(name)
     if f is None:
         raise _m._err("'%s' is not supported yet." % name)
-    r = f(nargout, list(args))
+    r = f(nargout, list(args)) if _around is None else _around(f, name, nargout, list(args))
     if nargout == 0 and name not in _RETURN_ALWAYS and not (name in _QUERIES and r is not None):
         return _m.NOVAL
     return _m.NOVAL if r is None else r
@@ -4960,7 +4964,9 @@ def render(fig):
         max_._opts["markup"] = _mtex.MARKUP
         # (MATLAB's log axes: its own log-domain rule, not matplotlib's log autoscaling and nonpositive-limit warning)
         max_._opts["log_autoscale"] = "domain"
-        if ax.is3d():
+        if hasattr(ax, "draw_polar"):
+            ax.draw_polar(max_, mfig)
+        elif ax.is3d():
             _draw_axes3d(ax, max_, mfig, _MCmap(ax.get_prop("Colormap")), _vec(ax.get_prop("CLim")))
         else:
             _draw_axes(ax, max_, mfig)
