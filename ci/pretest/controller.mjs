@@ -62,8 +62,11 @@ export const DURATIONS = (() => {
 //  2026, the setup included; whole: the job's before the split.  It holds only for medians recorded before `since`, for
 //  as many parts, and for a timeout no longer than the one here: after a refresh, or for a part added or a timeout
 //  raised, each part weighs as any other job's combination does)
-// (none now: engine-modes and modes, split Dec 24 2026, have had medians of their parts since the refresh of Dec 25)
-export const SPLITS = {};
+// (engine-modes and modes, split Dec 24 2026, have had medians of their parts since the refresh of Dec 25.  checks: from
+//  the suites' and commands' times in three green runs of Dec 26 2026, the setup and each part's own builds included)
+export const SPLITS = {
+  checks: { since: "2026-12-26", timeout_minutes: 20, whole: 1895, parts: { "host-1": 443, "host-2": 378, "host-3": 432, "site-1": 446, "site-2": 472 } },
+};
 // (a job newer than durations.json's window: it has no median, so until the next refresh it weighs these minutes, an
 //  estimate, instead of its timeout.  from: what they are.  It holds only without a median of its own, for medians
 //  recorded before `since`, for as many runs, and for a timeout no longer than the one here; else the job weighs its

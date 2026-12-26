@@ -359,6 +359,24 @@ test("web-tests shards partition a target exactly once, in stable plan order", (
     assert.equal(cli(dir, "plan", "web", "--shard", bad).status, 2, bad);
 });
 
+test("web-tests check: a target run in shards has each shard once, and a step's matrix part is one the job has", () => {
+  const files = { "web/test-1.mjs": suite("// ci: web"), "web/test-2.mjs": suite("// ci: web") };
+  const problems = (text: string) => {
+    const r = cli(repo({ ...files, ".github/workflows/ci.yml": text }), "check");
+    assert.equal(r.status, r.stderr ? 1 : 0, r.stderr);
+    return r.stderr;
+  };
+  assert.equal(problems(workflow("web --shard 1/2", "web --shard 2/2")), "");
+  assert.equal(problems(workflow("web --shard ${{ matrix.shard }}/2")), "");
+  for (const bad of [["web --shard 1/2"], ["web --shard 1/2", "web --shard 1/2"], ["web --shard 1/2", "web --shard 2/3"], ["web --shard 1/2", "web --shard 2/2", "web"]])
+    assert.match(problems(workflow(...bad)), /ci\.yml: target web is run as .*: want each of 1\/2, 2\/2 once/, bad.join("; "));
+  const parts = (list: string) =>
+    `jobs:\n  web:\n    strategy:\n      matrix:\n        part: [${list}]\n    steps:\n` +
+    ["a", "b, c"].map((p, i) => `      - if: matrix.part == '${p}'\n        run: |\n          node scripts/web-tests.mjs run web --shard ${i + 1}/2\n`).join("");
+  assert.equal(problems(parts('a, "b, c"')), "");
+  assert.match(problems(parts("a, d")), /ci\.yml: a step of web runs for matrix\.part 'b, c', which its matrix doesn't have/);
+});
+
 test("web-tests run: a quarantined web suite is skipped in a pull request's, a merge group's and a push's run, and runs in every other", () => {
   const dir = repo({
     "web/test-1.mjs": suite("// ci: web order=10"),

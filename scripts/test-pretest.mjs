@@ -2094,7 +2094,8 @@ try {
       const t = Number(jobText(n).match(/^ {4}timeout-minutes: (\d+)/m)?.[1]);
       ok(parts.length > 1 && JSON.stringify(parts) === JSON.stringify(Object.keys(x.parts)) && t === x.timeout_minutes, `SPLITS.${n} has ci.yml's parts in its order, and its timeout (${JSON.stringify(parts)}, ${t})`);
       const sum = Object.values(x.parts).reduce((a, b) => a + b, 0);
-      ok(sum >= x.whole && sum < 1.1 * x.whole, `... which add up to the whole and one more setup (${sum} of ${x.whole} s)`);
+      // (a setup is under a tenth of the whole: one more for each part after the first)
+      ok(sum >= x.whole && sum < (1 + 0.1 * (parts.length - 1)) * x.whole, `... which add up to the whole and ${parts.length - 1} more setups (${sum} of ${x.whole} s)`);
     }
   }
   {

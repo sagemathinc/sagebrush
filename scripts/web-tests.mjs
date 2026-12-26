@@ -24,7 +24,9 @@
 //   node scripts/web-tests.mjs plan [TARGET] [--shard K/N] [--json]   the commands, without running them
 //   node scripts/web-tests.mjs check          every suite has a header; every target is run by a workflow
 //                                             and every workflow target has a suite; inline suites are
-//                                             named in a workflow, and a workflow names no other suite
+//                                             named in a workflow, and a workflow names no other suite;
+//                                             a target run in shards has every shard once, and a step
+//                                             for one matrix part names a part its matrix has
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { readFileSync, readdirSync, realpathSync } from "node:fs";
 import { constants } from "node:os";
@@ -163,6 +165,35 @@ function workflowText() {
     .map((f) => ({ f, text: readFileSync(join(WORKFLOWS, f), "utf8") }));
 }
 
+// A workflow that runs a target by literal shards (--shard 2/3, each in a job or matrix part of its own) runs every
+// shard of one N exactly once, and never the whole target beside them: a shard left out would be suites that no job runs.
+// (--shard ${{ ... }} is a matrix over the shards: its job's own business)
+function shardProblems(f, code) {
+  const by = new Map();
+  for (const m of code.matchAll(/node scripts\/web-tests\.mjs run ([^\s"']+)(?:[ \t]+--shard[ \t]+(\S+))?/g)) by.set(m[1], [...(by.get(m[1]) ?? []), m[2] ?? "whole"]);
+  const problems = [];
+  for (const [target, specs] of by) {
+    const n = specs.map((s) => /^[0-9]+\/([0-9]+)$/.exec(s)?.[1]).find((x) => x !== undefined);
+    if (n === undefined) continue;
+    const want = Array.from({ length: Number(n) }, (_, i) => `${i + 1}/${n}`);
+    if ([...specs].sort().join() !== [...want].sort().join()) problems.push(`${f}: target ${target} is run as ${specs.join(", ")}: want each of ${want.join(", ")} once`);
+  }
+  return problems;
+}
+
+// A step whose if: wants a matrix part (or shard) that the job's literal list doesn't have never runs, and nothing says so.
+function matrixProblems(f, code) {
+  const problems = [];
+  for (const job of code.split(/\n(?= {2}[a-z][a-z0-9-]*:[ \t]*\n)/)) {
+    for (const [, key, list] of job.matchAll(/^ {8}(part|shard): \[(.*)\][ \t]*$/gm)) {
+      const has = new Set([...list.matchAll(/"([^"]*)"|'([^']*)'|([^\s,"'][^,"']*)/g)].map((m) => (m[1] ?? m[2] ?? m[3]).trim()));
+      for (const [, want] of job.matchAll(new RegExp(`\\bmatrix\\.${key} == '([^']*)'`, "g")))
+        if (!has.has(want)) problems.push(`${f}: a step of ${/^ {2}([a-z][a-z0-9-]*):/m.exec(job)?.[1]} runs for matrix.${key} '${want}', which its matrix doesn't have`);
+    }
+  }
+  return problems;
+}
+
 export function check(all, workflows) {
   const problems = [];
   const ran = new Map();
@@ -177,6 +208,7 @@ export function check(all, workflows) {
       /node scripts\/web-tests\.mjs run ([^\s"']+)/g,
     ))
       ran.set(m[1], f);
+    problems.push(...shardProblems(f, code), ...matrixProblems(f, code));
     for (const m of code.matchAll(
       /(?:web|scripts)\/[A-Za-z0-9_./-]*test-[A-Za-z0-9_.-]+\.mjs/g,
     ))

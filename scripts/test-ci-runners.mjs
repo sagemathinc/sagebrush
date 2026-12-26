@@ -757,6 +757,35 @@ for (const w of ["ci", "app"]) {
   assert.deepEqual([...steps[0].run.matchAll(/--(?:test-)?shard[= ](\$\{\{[^}]*\}\}\S*|\S+)/g)].map((m) => m[1]), [`\${{ matrix.shard }}/${SHARDS}`], "the test step's one --shard is over the same N");
   n += 5;
 }
+// ---- checks' parts: every command and every suite of the job in exactly one.  (A suite's shard left out, or a step for a
+// part the matrix doesn't have, also fails scripts/web-tests.mjs check, in the changes job, which no part's loss can skip)
+{
+  const job = ci.jobs.checks, parts = job.strategy.matrix.part;
+  assert.deepEqual(job.strategy, { "fail-fast": false, matrix: { part: ["host-1", "host-2", "host-3", "site-1", "site-2"] } }, "checks: its parts, nothing included or excluded, none cancelling another");
+  assert.ok(job["continue-on-error"] === undefined && job.steps.every((s) => s["continue-on-error"] === undefined), "checks: no part's or step's failure is let pass");
+  // (each step is every part's, the setup, or one part's; the schedule's alarm is one part's too)
+  const own = job.steps.flatMap((s) => {
+    if (s.if === undefined) { assert.ok(s.uses || ["scripts/ci-cpus.sh", "pnpm install --frozen-lockfile", "pnpm run build"].includes(s.run), `checks: a step for every part is setup: ${s.name ?? s.run}`); return []; }
+    const m = /^(?:\$\{\{ !cancelled\(\) && github\.event_name == 'schedule' && )?matrix\.part == '([a-z0-9-]+)'(?: \}\})?$/.exec(s.if);
+    assert.ok(m && parts.includes(m[1]), `checks: a step's part: ${s.if}`);
+    return [[m[1], s]];
+  });
+  assert.deepEqual([...new Set(own.map(([p]) => p))].sort(), [...parts].sort(), "checks: every part has a step of its own");
+  // (the builds are made in each part that needs them; every other command is there once)
+  const BUILDS = ["node scripts/build-cli.mjs", "bun web/build.ts", "node app/build-frontend.mjs"];
+  const lines = own.flatMap(([, s]) => (s.run ?? "").split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#") && !BUILDS.includes(l)));
+  assert.deepEqual(lines.filter((l, i) => lines.indexOf(l) !== i), [], "checks: no command in two parts");
+  const plan = (...a) => execFileSync(process.execPath, [join(root, "scripts", "web-tests.mjs"), "plan", ...a], { cwd: root, encoding: "utf8" }).split("\n").filter(Boolean);
+  const runs = lines.map((l) => /^node scripts\/web-tests\.mjs run (\S+)(?: --shard (\S+))?$/.exec(l)).filter(Boolean);
+  assert.deepEqual(runs.flatMap(([, t, k]) => plan(t, ...(k ? ["--shard", k] : []))).sort(), plan().filter((l) => l.startsWith("checks.")).sort(), "checks: every suite of its targets, each in one part");
+  // (ci: red when a part failed or was cancelled, which is what the matrix's result then is; green only past it)
+  assert.ok(ci.jobs.ci.needs.includes("checks") && ci.jobs.ci.if.startsWith("always()"), "ci waits for every part, and always runs");
+  const last = ci.jobs.ci.steps.find((s) => s.env?.RESULTS);
+  assert.match(last.env.RESULTS, /\$\{\{ needs\.checks\.result \}\}/, "ci reads checks' result");
+  for (const [result, code] of [["success", 0], ["failure", 1], ["cancelled", 1]])
+    assert.equal(spawnSync("bash", ["-e", "-c", last.run], { env: { PATH: process.env.PATH, CHANGES: "success", RESULTS: last.env.RESULTS.replace(/\$\{\{ needs\.checks\.result \}\}/, result).replace(/\$\{\{[^}]*\}\}/g, "success") } }).status, code, `ci, with checks ${result}: exit ${code}`);
+  n += 11;
+}
 // node-tests (with the former engine-node, #3290) runs on every pull request (William, Dec 2 2026): gated on ci-paths'
 // node_tests, which the changes job passes on, and evaluated, not only matched
 assert.match(ci.jobs["node-tests"].if, /needs\.changes\.outputs\.node_tests == 'true'/, "node-tests: gated on node_tests");
