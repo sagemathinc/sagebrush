@@ -788,3 +788,61 @@ def normal_subgroups(G):
 
 
 # ------------------------------------------------- a group's own admission
+
+
+def cyclic_orbits(g):
+    """The orbits under one permutation that fixes a point, in the order Sage
+    10.10 lists them (a rule found by comparing orbits): breadth first, under
+    g, g^p, g^(pq), ... for the primes of g's order, least first, each reduced
+    by the stabilizer chain of those after it.
+
+    A power of g is its exponent e here: it moves a cycle of length k by e
+    places, so nothing is as long as the order, which can be enormous.
+    """
+    from math import lcm
+    seen, cycles = set(), []
+    for i in range(len(g)):
+        if i not in seen:
+            c, x = [], i
+            while x not in seen:
+                seen.add(x)
+                c.append(x)
+                x = g[x]
+            cycles.append(c)
+    n = lcm(*map(len, cycles))
+    powers, e, m, p = [], 1, n, 2
+    while m > 1:
+        while m % p:
+            p += 1
+        powers.append((e, p))
+        e, m = e * p, m // p
+    # chain: (length of the base point's cycle, {place reached: exponent})
+    chain, steps = [], []
+    for e, p in reversed(powers):
+        for k, trans in chain:
+            if e % k not in trans:
+                break
+            e = (e - trans[e % k]) % n
+        else:
+            k, trans = next(len(c) for c in cycles if e % len(c)), {0: 0}
+            chain.append((k, trans))
+        old = list(trans.values())
+        for j in range(1, p):
+            for t in old:
+                t = (t - j * e) % n
+                trans[t % k] = t
+        steps.append(e)
+    steps.reverse()
+    out = []
+    for c in cycles:
+        k = len(c)
+        moves = [e % k for e in steps]
+        places, found = [0], {0}
+        for x in places:
+            for e in moves:
+                y = (x + e) % k
+                if y not in found:
+                    found.add(y)
+                    places.append(y)
+        out.append([c[x] for x in places])
+    return out

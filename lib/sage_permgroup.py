@@ -1987,6 +1987,19 @@ class PermutationGroup:
 
     one = identity
 
+    def an_element(self):
+        """The product of the generators, in their order.
+
+        EXAMPLES::
+
+            sage: PermutationGroup([(1,2,3),(3,4)]).an_element()
+            (1,2,3,4)
+        """
+        result = self.identity()
+        for g in self.gens():
+            result *= g
+        return result
+
     def __call__(self, x=None, check=True):
         """The permutation written as x, as an element of this group.
 
@@ -2539,15 +2552,7 @@ class PermutationGroup:
     def _label_orbit(self, start, inverse=False):
         # Visit images in generator order. A stabilizer chain records a
         # transversal in the reverse direction from its base.
-        gens = [(g.inverse() if inverse else g)._im for g in self.gens()]
-        seen = {start}
-        orbit = [start]
-        for i in orbit:
-            for g in gens:
-                if g[i] not in seen:
-                    seen.add(g[i])
-                    orbit.append(g[i])
-        return orbit
+        return _orbit_positions([(g.inverse() if inverse else g)._im for g in self.gens()], start)
 
     @staticmethod
     def _cyclic_transversal(orbit):
@@ -2571,17 +2576,19 @@ class PermutationGroup:
         EXAMPLES::
 
             sage: PermutationGroup(['(1,2)(3,4)', '(5,6)']).orbits()
-            [(1, 2), (3, 4), (5, 6)]
+            ((1, 2), (3, 4), (5, 6))
         """
-        if self._labels is not None:
-            seen, result = set(), []
-            for i in range(self._n):
-                if i not in seen:
-                    orbit = self._label_orbit(i)
-                    seen.update(orbit)
-                    result.append(tuple(self._point(x) for x in orbit))
-            return tuple(result)
-        return [tuple(self._point(x) for x in o) for o in self._cached("orbits", "orbits")]
+        gens = [g._im for g in self.gens()]
+        if len(gens) == 1 and any(x == i for i, x in enumerate(gens[0])):
+            from _sage_permgroup_more import cyclic_orbits
+            return tuple(tuple(self._point(x) for x in o) for o in cyclic_orbits(gens[0]))
+        seen, result = set(), []
+        for i in range(self._n):
+            if i not in seen:
+                orbit = _orbit_positions(gens, i)
+                seen.update(orbit)
+                result.append(tuple(self._point(x) for x in orbit))
+        return tuple(result)
 
     def orbit(self, point, action="OnPoints"):
         """The orbit of a point, or with action='OnTuples' or 'OnSets' of a
@@ -2591,6 +2598,8 @@ class PermutationGroup:
 
             sage: PermutationGroup(['(1,2)(3,4)', '(2,3)']).orbit(1)
             (1, 2, 3, 4)
+            sage: SymmetricGroup(4).orbit(3)
+            (3, 4, 1, 2)
             sage: S = SymmetricGroup(3); S.orbit((1, 2), action='OnSets')
             ({1, 2}, {2, 3}, {1, 3})
             sage: SymmetricGroup(2).orbit((1, 2), action='OnTuples')
@@ -2600,10 +2609,13 @@ class PermutationGroup:
             from _sage_permgroup_more import orbit
             return orbit(self, point, action)
         pos = self._position(point)
+        if not 0 <= pos < self._n:
+            raise ValueError("%s is not part of the domain" % (point,))
         if self._labels is None:
-            return tuple(self._point(x) for x in self._q("orbit", point=pos))
-        # The engine sorts the orbit. For labelled actions visit images in
-        # generator order, starting with the requested point, or with the base
+            # (Sage's order in a group whose stabilizer chain has not been
+            # computed yet; there it can change after a call of order())
+            return tuple(self._point(x) for x in self._label_orbit(pos))
+        # For labelled actions visit images in generator order, starting with the requested point, or with the base
         # of the group's stabilizer chain once it has one. A previously
         # queried point keeps its traversal order.
         base, coerced = self._cache.setdefault(("orbit", pos), self._cache.get("orbit_base", (None, False)))
@@ -2898,6 +2910,18 @@ class PermutationGroup:
         return CycleTypeSample(d, int(samples))
 
 
+def _orbit_positions(gens, start):
+    """The orbit of a 0-based point under image tuples, in order of discovery."""
+    orbit, seen = [start], {start}
+    for x in orbit:
+        for g in gens:
+            y = g[x]
+            if y not in seen:
+                seen.add(y)
+                orbit.append(y)
+    return orbit
+
+
 def _bare(cls):
     return object.__new__(cls)
 
@@ -3146,12 +3170,6 @@ class SymmetricGroup(_Named):
         from _sage_enumerated import _admit_list
         _admit_list(int(self.order()), self._n)
         return list(self)
-
-    def an_element(self):
-        result = self.identity()
-        for g in self.gens():
-            result *= g
-        return result
 
     def conjugacy_classes(self):
         """Classes in ascending order of cycle type, without enumerating the group."""
