@@ -3221,6 +3221,12 @@ def _the_integer(n):
     if type(n) is int:
         return n
     kind = type(n).__name__
+    if type(n).__module__ == "numpy":
+        # (its integers have a fixed width: they go on as int; of the others Sage takes float64 and str_)
+        if _parents._numpy_kind(type(n)) == "int":
+            return int.__index__(n) if isinstance(n, int) else int(n)
+        if kind not in ("float64", "str_"):
+            raise TypeError("unable to coerce %s to an integer" % type(n))
     if kind == "pAdicCappedRelativeElement":
         # (known to finitely many digits only: no integer is singled out)
         raise TypeError("a p-adic number is not exactly an integer")
@@ -3228,6 +3234,8 @@ def _the_integer(n):
         if n._lo != n._hi or n._lo.denominator != 1:
             raise ValueError("unable to convert interval %s to an integer" % n)
         return int(n._lo)
+    if kind == "_TowerPolynomial" and n.degree() <= 0:
+        return _the_integer(n.constant_coefficient())
     if kind == "FiniteFieldElement":
         f = n.polynomial()
         if f.degree() > 0:
@@ -4282,6 +4290,8 @@ def valuation(n, p=_NO_P):
         (1, 1)
         sage: valuation(Mod(2, 12), 2), valuation(Mod(8, 12), 2)  # by the ideals of Z/12Z
         (1, +Infinity)
+        sage: R.<t> = RR[]; valuation(2.5*t^3 + t^2)
+        2
         sage: valuation(48, 1)
         Traceback (most recent call last):
         ...
@@ -4296,9 +4306,42 @@ def valuation(n, p=_NO_P):
             # (ZZ(None) is 0, which would be taken as p)
             raise ValueError("the valuation of a residue class needs an integer p, not None")
         return _residues().residue_valuation(n, p)
+    if type(n).__module__ == "numpy":
+        n = Integer(_the_integer(n))
+    if type(n).__name__ in ("PolynomialInexact", "_TowerPolynomial"):
+        return _polynomial_valuation(n, None if p is _NO_P else p)
     if not hasattr(n, "valuation"):
         n = Integer(_the_integer(n))
     return n.valuation() if p is _NO_P else n.valuation(p)
+
+
+def _polynomial_valuation(f, p):
+    """valuation(f, p) for f over RR, CC, SR, ..., whose types have no such
+    method: the exponent of the lowest term (p None), or how often the
+    polynomial p divides f with a remainder that is exactly 0."""
+    R = f.parent()
+    if not f:
+        return oo
+    if p is None:
+        return Integer(next(i for i, c in enumerate(f.list()) if c))
+    if type(p).__name__ == "Expression" and str(p) == "+Infinity":
+        return Integer(-f.degree())
+    if type(p) is not type(f) and type(p).__name__ != "Polynomial":
+        raise TypeError("The polynomial, p, must have the same parent as self.")
+    if p.parent() != R:
+        if type(p) is type(f) or p.parent().variable_name() != R.variable_name():
+            raise TypeError("no canonical coercion from %s to %s" % (p.parent(), R))
+        p = R(p)
+    if not p:
+        raise ZeroDivisionError("division by zero polynomial")
+    if p.degree() == 0:
+        raise ArithmeticError("The polynomial, p, must be non-constant.")
+    k = 0
+    while True:
+        q, r = f.quo_rem(p)
+        if r:
+            return Integer(k)
+        f, k = q, k + 1
 
 
 def _padding_index(n):
@@ -6085,10 +6128,21 @@ def _factorial_rounded(x, p, out):
     given to out (a conversion that rounds to nearest), correctly rounded:
     bounds of the value, closer and closer, until out gives one answer."""
     if abs(x) < QQ(1) / (1 << p + 4):
-        # (|x! - 1| < |x|, below half a last place of 1; x + 1 would need many bits)
-        return out(1)
-    if x >= 1 << 70:
-        return out(oo)
+        # (0 < 1 - x! < x for x > 0 and 0 < x! - 1 < -2 x for x < 0: a number that close to 1 on the same side is
+        # rounded alike in every direction, where x + 1 itself would need many bits)
+        return out(1 - QQ((x > 0) - (x < 0)) / (1 << p + 4))
+    def largest():
+        # (past every exponent: +infinity or, rounding down, the largest number)
+        return out(2) ** (1 << 63) if getattr(out, "_rnd", "RNDN") in ("RNDD", "RNDZ") else out(oo)
+    if x >= 1 << 58:
+        return largest()
+    if x <= -(1 << 57):
+        # (below every exponent: 0, or the number next to it where the rounding leads away from 0)
+        neg = int(_math.floor(-x)) % 2 == 1
+        if getattr(out, "_rnd", "RNDN") == "RNDN":
+            return -out(0) if neg else out(0)
+        from _sage_real import RealNumberMP, _underflow
+        return RealNumberMP(out, *_underflow(neg, 1, 1, -(1 << 63), out._rnd, p))
     # (enough bits for x + 1 exactly)
     prec = 2 * p + 80
     while True:
@@ -6097,7 +6151,27 @@ def _factorial_rounded(x, p, out):
         lo, hi = (out(RealField(prec)((RealField(prec, rnd=r)(x) + 1).gamma())) for r in ("RNDD", "RNDU"))
         if lo == hi:
             return lo
+        if x > 1 << 50 and hi == out(oo):
+            return largest()
         prec *= 2
+
+
+def _increasing_gamma(G, lo, hi):
+    """Gamma on [lo, hi], lo >= 2, in the interval field G."""
+    need = int(G.prec()) + (lo.denominator * hi.denominator).bit_length() + int(lo + hi).bit_length()
+    a, b = (RealField(need, rnd=r)(y).gamma() for r, y in (("RNDD", lo), ("RNDU", hi)))
+    return G(a.exact_rational(), b.exact_rational())
+
+
+def _sine_of_pi(G, lo, hi):
+    """sin(pi t) for t in [lo, hi], inside of (0, 1), in the interval field G."""
+    half = QQ(1) / 2
+    down, up = (RealField(int(G.prec()) + 10, rnd=r) for r in ("RNDD", "RNDU"))
+    # (it increases up to 1/2 and is that of 1 - t)
+    u, v = sorted((min(lo, 1 - lo), min(hi, 1 - hi)))
+    low = (down.pi() * down(u)).sin()
+    top = up(1) if lo <= half <= hi else (up.pi() * up(v)).sin()
+    return G(low.exact_rational(), top.exact_rational())
 
 
 def _interval_factorial(x):
@@ -6109,13 +6183,27 @@ def _interval_factorial(x):
         raise NotImplementedError("the factorial of the interval %s, which holds a pole, is not available in Sagebrush yet" % x)
     # (Gamma increases from 2 on; Gamma(y) = Gamma(y + k)/(y (y + 1) ... (y + k - 1)), DLMF 5.5.1)
     k = max(0, _math.ceil(2 - lo))
-    if k > 10000 or hi > 10 ** 7:
+    if max(k, hi) > 70000:
+        # (this field's ends are exact fractions of at most 2^20 bits)
         raise NotImplementedError("the factorial of the interval %s is not available in Sagebrush yet" % x)
     p = F.prec() + 30 + 2 * k.bit_length()
-    need = p + (lo.denominator * hi.denominator).bit_length() + int(abs(lo) + abs(hi)).bit_length()
+    if k > 200 and hi < 0:
+        # (Gamma(y) = pi/(sin(pi y) Gamma(1 - y)), DLMF 5.5.3, where Gamma(1 - y) increases with -y)
+        G = RealIntervalField(p + 20)
+        n = _math.floor(lo)
+        s = _sine_of_pi(G, lo - n, hi - n) * _increasing_gamma(G, 1 - hi, 1 - lo)
+        r = G(pi) / (-s if n % 2 else s)
+        return F(r.lower().exact_rational(), r.upper().exact_rational())
     G = RealIntervalField(p)
-    a, b = (RealField(need, rnd=r)(y + k).gamma() for r, y in (("RNDD", lo), ("RNDU", hi)))
-    r = G(a.exact_rational(), b.exact_rational())
+    if 0 < lo < 2:
+        # (Gamma decreases up to x0 = 1.4616321449..., where it is 0.885603194410888..., and increases from there,
+        # DLMF 5.4.19 and 5.4.20)
+        ends = [_increasing_gamma(G, y + 2, y + 2) / G(y) / G(y + 1) for y in (lo, hi)]
+        low = min(e.lower().exact_rational() for e in ends)
+        if 100 * lo < 147 and 100 * hi > 146:
+            low = min(low, QQ(885603194410888) / 10**15)
+        return F(low, max(e.upper().exact_rational() for e in ends))
+    r = _increasing_gamma(G, lo + k, hi + k)
     for i in range(k):
         r = r / G(QQ(lo + i), QQ(hi + i))
     return F(r.lower().exact_rational(), r.upper().exact_rational())
@@ -6150,23 +6238,181 @@ def _real_factorial(x):
     return v
 
 
+def _complex_gamma(X, Y, W):
+    """Gamma(X + i Y) for rational X and Y != 0 as (real part, imaginary part,
+    modulus), in RealField(W + ...), each with an error below modulus/2^W;
+    None where the working field's exponents don't suffice."""
+    from _sage_real import _bernoulli_list
+    reflect = X < QQ(1) / 2
+    if reflect:
+        # (Gamma(z) Gamma(1 - z) = pi/sin(pi z), DLMF 5.5.3)
+        X0, Y0, X, Y = X, Y, 1 - X, -Y
+    size = max(abs(X), abs(Y))
+    size = max(0, int(size.numerator).bit_length() - int(size.denominator).bit_length() + 1)
+    # (log Gamma(z) is about z log z: that many bits stand before its point)
+    P = W + 40 + 2 * size + size.bit_length()
+    R = RealField(P)
+    N = int(P * 0.35) + 10
+    # (z (z + 1) ... until |z| >= N, in integers: a + i b over 2^k)
+    unit = 1 << P
+    x, y = int(_math.floor(X * unit)), int(_math.floor(Y * unit))
+    a, b, k, big = unit, 0, P, N * unit
+    while x * x + y * y < big * big:
+        a, b, k = a * x - b * y, a * y + b * x, k + P
+        cut = max(abs(a), abs(b)).bit_length() - P - 20
+        if cut > 0:
+            a, b, k = a >> cut, b >> cut, k - cut
+        x += unit
+    # Stirling's series, DLMF 5.11.1: (z - 1/2) log z - z + log(2 pi)/2 + sum of B_2k/(2k (2k - 1) z^(2k - 1))
+    # (the powers of N/z, which stay below 1, and the coefficients over those of N: B_2k alone is large)
+    n = x * x + y * y
+    u, v = (N * x << 2 * P) // n, -(N * y << 2 * P) // n
+    u2, v2 = (u * u - v * v) >> P, (2 * u * v) >> P
+    sr = si = 0
+    bern = _bernoulli_list(2 * N + 2)
+    for j in range(1, N):
+        q = bern[2 * j]
+        c, d = int(q.numerator), int(q.denominator) * 2 * j * (2 * j - 1) * N ** (2 * j - 1)
+        tr, ti = u * c // d, v * c // d
+        sr, si = sr + tr, si + ti
+        if abs(tr) + abs(ti) < 3:
+            break
+        u, v = (u * u2 - v * v2) >> P, (u * v2 + v * u2) >> P
+    scale = R(2) ** -P
+    x, y = R(x) * scale, R(y) * scale
+    lx, arg = (x * x + y * y).log() / 2, _angle(y, x)
+    h = x - R(1) / 2
+    lr = h * lx - y * arg - x + (2 * R.pi()).log() / 2 + R(sr) * scale
+    li = h * arg + y * lx - y + R(si) * scale
+    # exp(lr + i li)/((a + i b)/2^k)
+    a, b = R(a) * R(2) ** -k, R(b) * R(2) ** -k
+    c, d = li.cos(), li.sin()
+    g, h = (c * a + d * b), (d * a - c * b)
+    if not reflect:
+        m = lr.exp() / (a * a + b * b)
+        re, im, mod = m * g, m * h, m * (a * a + b * b).sqrt()
+    else:
+        # (sin(pi (n + t + i Y)) = (-1)^n (sin(pi t) cosh(pi Y) + i cos(pi t) sinh(pi Y)), t exact)
+        n = int(_math.floor(X0 + QQ(1) / 2))
+        t, w = R.pi() * R(X0 - n), R.pi() * R(Y0)
+        p, q = t.sin() * w.cosh(), t.cos() * w.sinh()
+        if n % 2:
+            p, q = -p, -q
+        # pi (a + i b)/((p + i q) exp(lr + i li))
+        m = R.pi() / (lr.exp() * (p * p + q * q))
+        g, h = c * a + d * b, c * b - d * a
+        re, im = m * (g * p + h * q), m * (h * p - g * q)
+        mod = m * ((a * a + b * b) * (p * p + q * q)).sqrt()
+    if not (mod.is_infinity() or mod.is_NaN() or not mod or re.is_infinity() or im.is_infinity()):
+        return re, im, mod
+
+
+def _angle(y, x):
+    """The angle of x + i y, x > 0."""
+    return (y / x).arctan() if abs(y) <= x else (y.parent().pi() / 2 - (x / abs(y)).arctan()) * (1 if y > 0 else -1)
+
+
+def _complex_factorial_parts(x, y, p):
+    """(re, im) in RealField(p) of Gamma(x + 1 + i y) for rational x and y != 0
+    with p bits, each part correctly rounded to nearest; "large" or "small"
+    where its modulus is outside of every exponent."""
+    F = RealField(p) if p != 53 else __import__("_sage_lang")._rr_mp()
+    X = x + 1
+    size = max(abs(X), abs(y))
+    if size >= 1 << 50:
+        # (log |Gamma(z)| = (X - 1/2) log |z| - |y| arg z - X + O(1), but next to the negative axis, where it is
+        # less than the logarithm of 1/|y| more)
+        R = RealField(100)
+        m = R(size)
+        a, b = R(X) / m, R(abs(y)) / m
+        arg = _angle(b, abs(a)) if a else R.pi() / 2
+        if a < 0:
+            arg = R.pi() - arg
+        log = a * (m.log() + (a * a + b * b).log() / 2 - 1) - b * arg
+        if abs(log * m) > R(2) ** 61.55:
+            return "large" if log > 0 else "small"
+    near = QQ(1) / (1 << 2 * p + 60)
+    sr = si = 1
+    if abs(y) < near:
+        # (Gamma(X + i y) is real part + i y (derivative) but for a relative y^2/2^(-2 p), and at a pole
+        # c/(i y) + c' likewise: from a larger y, one part scaled)
+        near = near if y > 0 else -near
+        si = near / y if X <= 0 and X.denominator() == 1 else y / near
+        exact, y = y, near
+    small = max(0, int(y.denominator()).bit_length() - int(abs(y.numerator())).bit_length())
+    W = p + 40 + 2 * small
+    while True:
+        g = _complex_gamma(X, y, W)
+        if g is None:
+            raise NotImplementedError("the factorial of a number of this size is not available in Sagebrush yet")
+        parts = []
+        for v, s in zip(g, (sr, si)):
+            R = v.parent()
+            e = g[2] * R(2) ** -W
+            if si != 1:
+                e = e + abs(v) * R(2) ** -(2 * p + 50)
+            lo, hi = F((v - e) * R(s)), F((v + e) * R(s))
+            if lo != hi or not lo and v:
+                break
+            parts.append(lo)
+        else:
+            return parts
+        if si != 1 and W > 8 * p + 1000:
+            # (next to a rounding boundary: at the number itself)
+            y, si = exact, 1
+            W = p + 40 + 2 * (int(y.denominator()).bit_length() - int(abs(y.numerator())).bit_length())
+        W += W // 2
+
+
 def _complex_factorial(z):
-    """The factorial of z in CC, CDF or complex, there."""
+    """The factorial of z in CC, CDF, ComplexField(p) or complex, there."""
     make = z.parent() if hasattr(z, "parent") else complex
     re, im = _part(z, "real"), _part(z, "imag")
+    from _sage_real import ComplexNumberMP, _cc_from_mp, _cc_mp
+    double = make is complex or type(z).__name__ == "ComplexDoubleElement"
+    p = 53 if double else int(make.prec())
     if im == 0:
+        if type(z).__name__ == "ComplexDoubleElement" and re in (float("inf"), float("-inf")):
+            raise OverflowError("cannot convert float infinity to integer")
+        if not double and (re != re or re.is_infinity()):
+            raise ValueError("cannot convert NaN or infinity to Pari float")
         v = _real_factorial(re if hasattr(re, "parent") else RR(re))
-        if isinstance(v, _Expr) or v in (float("inf"), float("-inf")) or v != v and re == re:
+        if double and not isinstance(v, _Expr) and v == v and re < float("inf") and abs(float(v)) == float("inf"):
+            raise _double_overflow()
+        if isinstance(v, _Expr) or v.is_infinity() or v != v and re == re:
             # (a pole or past the range: the unsigned infinity)
             from _sage_expr import Expression
             return Expression("cu")
-        return make(v)
-    if "MP" in type(z).__name__ or "Wide" in type(z).__name__:
-        raise NotImplementedError("the factorial of an element of %s is not available in Sagebrush yet" % make)
-    # (exp(log Gamma) in doubles: a relative error of at most about 4e-14 for |z| <= 40, then in proportion to |log Gamma|)
-    from _special import gamma as _g
-    w = _g(complex(re, im) + 1)
-    return make(w) if make is complex else make(w.real, w.imag)
+        if double or p != 53:
+            return make(v)
+        # (an element of RR may be past the doubles)
+        parts = [_cc_mp()._R(v), _cc_mp()._R(0)]
+        return _cc_from_mp(ComplexNumberMP(_cc_mp(), *parts), allow_wide=True)
+    if double and not (abs(float(re)) < float("inf") and abs(float(im)) < float("inf")):
+        raise ValueError("cannot convert float %s to integer" % ("NaN" if re != re or im != im else "infinity"))
+    try:
+        x, y = (RR(float(t)).exact_rational() if double else t.exact_rational() for t in (re, im))
+    except ValueError:
+        raise ValueError("cannot convert NaN or infinity to Pari float") from None
+    parts = _complex_factorial_parts(x, y, p)
+    if parts == "large":
+        if double:
+            raise _double_overflow()
+        from _sage_expr import Expression
+        return Expression("cu")
+    if parts == "small":
+        return make(0, 0)
+    if double:
+        a, b = (float(t) for t in parts)
+        if max(abs(a), abs(b)) == float("inf"):
+            raise _double_overflow()
+        return make(a, b)
+    return ComplexNumberMP(make, *parts) if p != 53 else _cc_from_mp(ComplexNumberMP(_cc_mp(), *parts), allow_wide=True)
+
+
+def _double_overflow():
+    from _sage_numfun import PariError
+    return PariError("overflow in t_REAL->double conversion")
 
 
 def _no_factorial(n):
@@ -6178,11 +6424,21 @@ def _no_factorial(n):
     return TypeError("cannot coerce arguments: no canonical coercion from %s to Symbolic Ring" % (P,))
 
 
+def _symbolic_polynomial(f):
+    """The polynomial f as an expression, or factorial's TypeError."""
+    try:
+        return SR(f)
+    except TypeError:
+        c = f.constant_coefficient()
+        raise _no_factorial(c if _residue(c) else f) from None
+
+
 def factorial(n, algorithm=None, hold=False):
     """n! = Gamma(n + 1): the exact product for an integer n >= 0, Gamma's
     value for another number, factorial(n) unevaluated for a symbolic n.
     With algorithm= ('gmp' or 'pari'; both the same product here) n must be an
-    integer.  In RR, RealField(p), RDF and float the result is correctly rounded.
+    integer.  In the real and complex fields the result is correctly rounded,
+    in RealField(p) in the direction of the field.
 
     EXAMPLES::
 
@@ -6192,6 +6448,8 @@ def factorial(n, algorithm=None, hold=False):
         (factorial(x + 2), factorial(5))
         sage: factorial(4.0), factorial(RealField(100)(1/2))
         (24.0000000000000, 0.88622692545275801364908374167)
+        sage: factorial(ComplexField(100)(200)), factorial(CC(0, 500))
+        (7.8865786736479050355236321393e374, 3.80605627411819e-340 + 2.42550773402737e-340*I)
         sage: factorial(-4)
         Traceback (most recent call last):
         ...
@@ -6209,12 +6467,14 @@ def factorial(n, algorithm=None, hold=False):
         # (SR would read a text as an expression)
         raise _no_factorial(n) if algorithm is None else TypeError("factorial of a number, not of %s" % type(n))
     if algorithm is not None:
+        if hold:
+            raise TypeError("factorial() got an unexpected keyword argument 'hold'")
         if (isinstance(n, (int, _Fraction)) or _real_kind(n)) and n < 0:
             # (the sign before the rest, as Sage: -5/2 too)
             raise ValueError("factorial -- must be nonnegative")
-        n = _the_integer(n)
-        if n >= 0 and algorithm not in ("gmp", "pari"):
+        if algorithm not in ("gmp", "pari"):
             raise ValueError("unknown algorithm")
+        n = _the_integer(n)
         if n >= 1 << 64:
             raise OverflowError("argument too large for factorial")
         return _int_factorial(n, "factorial -- must be nonnegative")
@@ -6223,6 +6483,18 @@ def factorial(n, algorithm=None, hold=False):
     if type(n).__module__ == "numpy":
         # (arrays too)
         raise NotImplementedError("The Function factorial does not support numpy arrays as arguments")
+    kind = type(n).__name__
+    if kind in ("MPolynomial", "_TowerPolynomial") and n.parent().base_ring() is SR:
+        raise _no_factorial(n)
+    if kind in ("MPolynomial", "PolynomialInexact", "Polynomial_ff", "Polynomial_nf"):
+        if n.degree() > 0:
+            n = _symbolic_polynomial(n)
+        elif kind == "MPolynomial" and not n:
+            return Integer(1)
+        else:
+            c = n.constant_coefficient()
+            if not isinstance(c, _Fraction):
+                return factorial(c)
     if type(n).__name__ in ("Polynomial", "MPolynomial", "NumberFieldElement"):
         # (a constant is the number it is, as Sage: an integer of a number field in ZZ, of a polynomial ring in its
         # coefficients' ring)
@@ -6250,8 +6522,8 @@ def factorial(n, algorithm=None, hold=False):
             raise _no_factorial(n)
         if n.denominator() == 1 and n >= 0:
             return factorial(int(n))
-        _check_factorial_size(abs(n))
         if n.denominator() == 2:
+            _check_factorial_size(abs(n))
             # (Gamma(1/2) = sqrt(pi) and Gamma(z + 1) = z Gamma(z), DLMF 5.4.6 and 5.5.1, give
             # Gamma(m + 1/2) = (2 m)!/(4^m m!) sqrt(pi) and Gamma(1/2 - m) = (-4)^m m!/(2 m)! sqrt(pi))
             m = int(n + 1/QQ(2))

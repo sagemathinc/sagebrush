@@ -357,20 +357,20 @@
   "owner": "number theory",
   "reason": "the largest integer of the JavaScript runtime has 2^30 bits: a factorial past that has no representation there, and is refused before it is multiplied"
  },
- "lib/sage_all.py :: _complex_factorial :: raise NotImplementedError(\"the factorial of an element of %s is not available in Sagebrush yet\" % make) #0": {
+ "lib/sage_all.py :: _complex_factorial_parts :: raise NotImplementedError(\"the factorial of a number of this size is not available in Sagebrush yet\") #0": {
   "class": "coverage",
   "owner": "number theory",
-  "reason": "a factorial off the real line in ComplexField(p), or of an interval that holds a pole or is far out, isn't available yet: a missing feature, no size bound on a computation"
+  "reason": "a factorial whose modulus lies at the end of the number type's exponents isn't available yet: a missing feature, no size bound on a computation"
  },
  "lib/sage_all.py :: _interval_factorial :: raise NotImplementedError(\"the factorial of the interval %s is not available in Sagebrush yet\" % x) #0": {
   "class": "coverage",
   "owner": "number theory",
-  "reason": "a factorial off the real line in ComplexField(p), or of an interval that holds a pole or is far out, isn't available yet: a missing feature, no size bound on a computation"
+  "reason": "a factorial of an interval that holds a pole or is far out isn't available yet: a missing feature, no size bound on a computation"
  },
  "lib/sage_all.py :: _interval_factorial :: raise NotImplementedError(\"the factorial of the interval %s, which holds a pole, is not available in Sagebrush yet\" % x) #0": {
   "class": "coverage",
   "owner": "number theory",
-  "reason": "a factorial off the real line in ComplexField(p), or of an interval that holds a pole or is far out, isn't available yet: a missing feature, no size bound on a computation"
+  "reason": "a factorial of an interval that holds a pole or is far out isn't available yet: a missing feature, no size bound on a computation"
  },
  "lib/sage_all.py :: _load_file :: raise NotImplementedError(\"load() of a Cython file (%s) is not available in Sagebrush\" % ext) #0": {
   "class": "coverage",

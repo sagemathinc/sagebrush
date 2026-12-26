@@ -336,7 +336,8 @@ def _valuation_base(p):
 
 def _valuation(n, p):
     """The largest e with p^e dividing n != 0, for p >= 2."""
-    n = _b.abs(n)
+    # (a plain int: the products of a NumPy integer would have its width)
+    n = _b.abs(_b.int.__index__(n))
     if p == 2:
         return (n & -n).bit_length() - 1
     # (by p, p^2, p^4, ... while they divide, then back down through them:
