@@ -22,7 +22,7 @@ import { errText, type Msg, type Step } from "./harness";
 import { NEW_MESSAGE, SUMMARY_END, piOpenAI, piOverBackend, runAgentPi, trimSession, WEB_TURN_MAX, type PiSpec, type WebUse, userTextOf } from "./pi-harness";
 import { CONTEXTS, contextFor, ensureLocal, recoveringLocal, withEngine, type Prep } from "./webllm/engine";
 import { pinned } from "./webllm/pins";
-import { fileTools, FILE_TOOLS, FILE_TOOLS_LEAN, FILES_INSTRUCTION, type FileToolsDeps } from "./file-tools";
+import { fileTools, FILE_TOOLS, FILE_TOOLS_LEAN, FILES_INSTRUCTION, missedNotice, type FileToolsDeps } from "./file-tools";
 import { FOLDER_DEPTH, FOLDER_FILES, FOLDER_MAX, PY_TOOLS, PY_TOOLS_LEAN, runCells, runPython, search, type PyFolder } from "./py-tools";
 import { PAGE_READ_MAX } from "./read-format";
 import { contextNote, type OpenItem } from "./context-note";
@@ -35,6 +35,7 @@ import { filesMade, folderFor, folderOf, lastClear, leftOut, nameFolder } from "
 import { batchOnly, labelOf, normalizeSaved, whereOf, type OMThread, type OpenModel } from "./label";
 export { isBatch, isFree, labelOf, normalizeSaved, unbatch, whereOf, type OMThread, type OpenModel, type OMSession, type Provider } from "./label";
 import { sinceClear, type Draft, type Thread, type Turn, type UserEntry } from "../../workspace/agent-chat/events";
+import { messageKey } from "../../workspace/agent-chat/preface";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
 import { drawLine, leftWords, lineOf, lineWarnings, note, row, settingsDialog, tick, type Section } from "./settings";
 
@@ -64,11 +65,6 @@ export const stepsWords = (m: Pick<OpenModel, "maxSteps">) => (m.maxSteps === UN
 export const shortName = (name: string, id: string) => (name.replace(/^[^:]{1,40}:\s*/, "").replace(/\s*\(free\)\s*$/i, "").trim() || id.split("/").pop() || id).slice(0, 60);
 /** Who the model is, in one line, before its system prompt. */
 export const identityOf = (m: OpenModel) => `You are ${m.name.replace(/\s*\(free\)\s*$/i, "")} (${m.model}), served by ${m.provider === "openrouter" ? "OpenRouter" : m.provider === "webllm" ? "this browser's GPU (WebLLM)" : `your endpoint ${whereOf(m)}`}, working as a Sagebrush agent in the person's browser.`;
-
-/** What the person is told, on the agent's turn, when a change was written but its file's history missed its result's
- *  version (S6): plain text, the file's address as code (its backticks dropped). */
-export const missedNotice = (shown: string) =>
-  `⚠ The change to \`${shown.replace(/[`\n\r]/g, "")}\` was made, but TimeTravel didn't keep a version of its result; the state before it is there. The notebook's next open records the result.`;
 
 /** Who an open model's changes are by, in the files' history (S6, web/workspace/author.ts): its name as the person
  * configured it (its id where that isn't plain text), "agent:" its id as a name, this browser, the person; null if no
@@ -199,6 +195,8 @@ export type OMDeps = {
   save(): void;
   /** the file tools' page side (where they open files, what they tell); none: a model gets no file tools (nor Python) */
   files?: FileToolsDeps;
+  /** which places a chat may use now, as the file tools ask it (page/may-use.ts); none: as they do by themselves */
+  places?(chat: string): Pick<FileToolsDeps, "locations" | "closed" | "may">;
   /** the files open beside a chat now (its context note: the shown one marked); none: no note */
   context?(chat: string): OpenItem[];
 };
@@ -291,10 +289,10 @@ export function historyOf(t: Thread): Msg[] {
   const lastTurn = es.map((e) => e.kind === "turn" && !!e.outcome).lastIndexOf(true);
   // (nor when it's sent again (Retry), its first turn failed and finished; nor a message still queued, not sent yet)
   //  (the page's own turn, not one of the paired agent's still running beside it)
-  const open = es.filter((e): e is Turn => e.kind === "turn" && !e.outcome), now = (open.findLast((e) => e.here) ?? open.at(-1))?.answers;
+  const open = es.filter((e): e is Turn => e.kind === "turn" && !e.outcome), now = messageKey((open.findLast((e) => e.here) ?? open.at(-1))?.answers ?? "");
   const out: Msg[] = [];
   for (const e of es.slice(0, lastTurn + 1)) {
-    if (e.kind === "user") { if (e.mode !== "note" && e.mode !== "queued" && !e.marker && e.id !== now && e.text.trim()) out.push({ role: "user", content: e.text }); continue; }
+    if (e.kind === "user") { if (e.mode !== "note" && e.mode !== "queued" && !e.marker && messageKey(e.id) !== now && e.text.trim()) out.push({ role: "user", content: e.text }); continue; }
     // (a completed turn's answer only: a failed or interrupted one, and our own "_I stopped …_" notes, aren't history)
     if (e.outcome !== "completed") continue;
     const text = textOf(e).split("\n\n").filter((x) => !/^_.*_$/s.test(x.trim())).join("\n\n").trim();
@@ -456,13 +454,12 @@ export function openModels(d: OMDeps) {
         ? `${identityOf(m)} Your working folder is ${folderAddr}${local ? "." : `: Python runs there (open("data.csv"), savefig("plot.png")); files it saves there are kept and the person can open them; give their address to open, read and ls (${folderAddr}plot.png).`}`
         : identityOf(m);
       // (the file tools, for a model that calls tools and a page that gives them; each call a row in the turn)
-      // (changes outside this browser only as this chat's model's setting says now, read at each call: off by default)
+      // (each place only as the person has it for this chat, read at each call)
       // (a file the agent opens goes to this turn's chat, whichever chat is shown when the call answers; who its changes
       //  are by, in the files' history (S6): this chat's model as the person configured it, in this browser, for the
       //  signed-in person; never anything the model says)
       const files: FileToolsDeps | null = d.files && m.tools !== false ? {
-        ...d.files, seen: seenOf(`${chat}\u0000${modelKey(m)}`),
-        writeHosts: () => { const now = of(chat); return !!now && modelKey(now) === modelKey(m) && now.writeHosts === true; },
+        ...d.files, ...d.places?.(chat), seen: seenOf(`${chat}\u0000${modelKey(m)}`),
         author: () => authorFor(m, d.files?.person?.() ?? null),
         missed: (shown: string) => say(missedNotice(shown)),
         ...(d.files.open ? { open: (loc, e, shown) => d.files!.open!(loc, e, shown, chat) } : {}),
@@ -670,11 +667,6 @@ export function openModels(d: OMDeps) {
           note(`OpenRouter's search (about $0.007 a search, from your key), at most ${WEB_TURN_MAX} a turn; each shown in the chat with its pages. Off: to save money, for privacy, or to benchmark the model alone.`)]
         : [(() => { const l = tick("om-web", "Let the model search the web", false, () => {}); l.querySelector("input")!.disabled = true; return l; })(), note("Needs an OpenRouter model with tool calling.")] },
     ];
-    // (its file tools outside this browser: off unless turned on here, for this model; a warning beside it)
-    if (d.files) sections.push({ title: "Files", cls: "om-set-files", body: m.tools !== false
-      ? [tick("om-write-hosts", "Let it change files outside this browser", m.writeHosts === true, (v) => { m.writeHosts = v; kept(); }),
-        note("Off: it reads files on your machines and Cloud volumes but changes only this browser's. On: it can change and replace files there too (never hidden ones, such as .ssh or .bashrc). A file's text can try to steer a model: turn this on only for a model you trust, while you need it.", "om-warn")]
-      : [(() => { const l = tick("om-write-hosts", "Let it change files outside this browser", false, () => {}); l.querySelector("input")!.disabled = true; return l; })(), note("Needs a model with tool calling.")] });
     // (a model on this browser's GPU: how much conversation it holds; "auto" picks from the device (contextFor): 4,096
     //  tokens for a 4B-class model on a laptop's GPU, where the KV cache's memory is what pushes it over)
     const pin = m.provider === "webllm" ? pinned(m.model) : null;

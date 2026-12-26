@@ -29,14 +29,35 @@ ws.onmessage = (ev) => {
   if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); }
   // (the control below: the account's path answered 500, any other path 404)
   if (m.method === "Fetch.requestPaused") send("Fetch.fulfillRequest", { requestId: m.params.requestId, responseCode: new URL(m.params.request.url).pathname === "/api/share/me" ? 500 : 404 }).catch(() => {});
+  if (m.method === "Inspector.targetCrashed") die("the page crashed");
+  if (m.method === "Debugger.paused") paused?.(m.params.callFrames);
   if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails?.exception?.description ?? JSON.stringify(m.params.exceptionDetails));
   // (a static host's 404 for the sync status or the site's account is expected: test-load-errors-lib.mjs)
   if (m.method === "Log.entryAdded" && m.params.entry.level === "error" && !/favicon/.test(m.params.entry.url ?? "") && !expectedLoadError(m.params.entry)) errors.push(m.params.entry.text + " " + (m.params.entry.url ?? ""));
 };
-// (an answer that never comes, the page or the browser gone, fails by name instead of leaving node nothing to wait for)
-const send = (method, params = {}, ms = 60000) => new Promise((resolve, reject) => { const id = ++n, timer = setTimeout(() => { waiting.delete(id); reject(new Error(`${method}: no answer within ${ms / 1000} s`)); }, ms); waiting.set(id, (r) => { clearTimeout(timer); resolve(r); }); ws.send(JSON.stringify({ id, method, params })); });
+// (an answer that never comes, the page or the browser gone, fails by name instead of leaving node nothing to wait for;
+// and ends the run at once, saying whether the page crashed or where its own code is: a page that stopped answering here
+// left only four waits of 60 s and no cause, job 160023861450)
+let dead = "", paused = null;
+function die(why) {
+  dead ||= why;
+  for (const [id, w] of waiting) { waiting.delete(id); w({ exceptionDetails: dead }); }
+}
+ws.onclose = () => die("the DevTools socket closed");
+async function hung(what) {
+  // (Debugger.pause reaches a page whose code never returns; one that is stopped elsewhere gives no frames)
+  const frames = await new Promise((r) => { paused = r; ws.send(JSON.stringify({ id: ++n, method: "Debugger.pause" })); setTimeout(() => r(null), 5000); });
+  paused = null;
+  die(`${what}; ${!frames ? "its own code can't be paused, so none of it is running" : "paused, its code is at " + frames.slice(0, 8).map((f) => `${f.functionName || "(anonymous)"} ${f.url.split("/").pop()}:${f.location.lineNumber + 1}:${f.location.columnNumber + 1}`).join(" < ")}`);
+}
+const send = (method, params = {}, ms = 60000) => new Promise((resolve, reject) => {
+  if (dead) return reject(new Error(dead));
+  const id = ++n, timer = setTimeout(() => hung(`${method}: no answer within ${ms / 1000} s`), ms);
+  waiting.set(id, (r) => { clearTimeout(timer); if (dead) reject(new Error(dead)); else resolve(r); });
+  ws.send(JSON.stringify({ id, method, params }));
+});
 const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 400)); return r.result.value; };
-const until = async (expr, ms = 30000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } return false; };
+const until = async (expr, ms = 30000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch((e) => { if (dead) throw e; return false; })) return true; await sleep(50); } return false; };
 const fails = [];
 let checks = 0;
 const check = (ok, what) => { checks++; if (!ok) fails.push(what); };
@@ -45,10 +66,11 @@ const item = (id) => ev(`window.sagebrush.board.snapshot().items.find((it) => it
 const show = (id) => ev(`window.board.focus([${JSON.stringify(id)}], true), window.board.render(), 1`);
 const setCode = (id, code) => ev(`window.sagebrush.board.edit((d) => { const walk = (ns) => { for (const x of ns) { if (x.id === ${JSON.stringify(id)}) x.code = ${JSON.stringify(code)}; if (x.children) walk(x.children); } }; walk(d.nodes); })`);
 try {
-  for (const m of ["Page.enable", "Runtime.enable", "Log.enable"]) await send(m);
+  for (const m of ["Page.enable", "Runtime.enable", "Log.enable", "Debugger.enable"]) await send(m);
   // (SLOW=1: a slow network, as a first visit)
   if (process.env.SLOW) { await send("Network.enable"); await send("Network.setCacheDisabled", { cacheDisabled: true }); await send("Network.emulateNetworkConditions", { offline: false, latency: 300, downloadThroughput: 400000, uploadThroughput: 100000 }); }
-  await send("Page.navigate", { url: `${base}board/?doc=${encodeURIComponent("examples/live.board.json")}` });
+  // (what a note is written in here is the plain box; the Markdown editor has a suite of its own, test-md-notes.mjs)
+  await send("Page.navigate", { url: `${base}board/?editor=plain&doc=${encodeURIComponent("examples/live.board.json")}` });
   await until("window.sagebrush?.board?.snapshot().items.length > 0", 60000);
   await ev("localStorage.clear()");
   // everything runs on load, in reading order

@@ -75,25 +75,26 @@ for (const name of ["FUND_DB", "FUND_LEDGER", "FUND_ADMIN_KEY", "FundLedger"]) {
   ok(at.every((i) => i > envDev && i < envEnd), `the config names ${name} only inside the dev env branch (${at.length} mention(s))`);
 }
 
-// connected computers (web/cloud/remote) on both sites, each with its own: both entries reach the relay's and the
+// connected computers (web/cloud/remote) and the host relay (web/cloud/hostrelay; its own rows are
+// test-host-relay-accounts.mjs's) on both sites, each with its own: both entries reach the relay's and the
 // account's modules and their bundles have both classes; the config exports both classes on both modes, and binds the
 // objects, the per-IP limit and the allow-list once in each env branch, production's objects on its
 // own Worker and its limit in its own namespace.  DEV's own parts (the derive mode, the synthetic account) stay in the
 // dev env branch
-for (const f of ["web/cloud/remote/relay.ts", "web/cloud/remote/account.ts"]) {
+for (const f of ["web/cloud/remote/relay.ts", "web/cloud/remote/account.ts", "web/cloud/hostrelay/relay.ts"]) {
   ok(reached(prod, f), `production's import graph reaches ${f}`);
   ok(reached(dev, f), `the dev entry's graph reaches ${f}`);
 }
-for (const s of ["class RemoteRelay", "class RemoteAccount"]) {
+for (const s of ["class RemoteRelay", "class RemoteAccount", "class HostRelay"]) {
   ok(prod.text.includes(s), `production's bundle has ${JSON.stringify(s)}`);
   ok(dev.text.includes(s), `the dev bundle has ${JSON.stringify(s)}`);
 }
 ok(!cfg.includes("...(dev ? { RemoteRelay:"), "the config exports the remotes' classes on both modes, not only on dev");
-for (const c of ["RemoteRelay", "RemoteAccount"]) ok(cfg.includes(`        ${c}: exports.durableObject({ storage: "sqlite" }),`), `the config exports ${c} with SQLite storage`);
+for (const c of ["RemoteRelay", "RemoteAccount", "HostRelay"]) ok(cfg.includes(`        ${c}: exports.durableObject({ storage: "sqlite" }),`), `the config exports ${c} with SQLite storage`);
 const prodEnv = envEnd, prodEnd = cfg.indexOf("\n            }),", prodEnv);
 ok(prodEnd > prodEnv, "the config's production env branch is where this test expects it");
 const count1 = (name, a, b) => [...cfg.matchAll(new RegExp(`\\b${name}: bindings\\.`, "g"))].filter((m) => m.index > a && m.index < b).length;
-for (const name of ["REMOTE_RELAY", "REMOTE_ACCOUNT", "REMOTE_PREAUTH", "REMOTE_ACCOUNTS"]) {
+for (const name of ["REMOTE_RELAY", "REMOTE_ACCOUNT", "REMOTE_PREAUTH", "REMOTE_ACCOUNTS", "HOST_RELAY", "HOST_RELAY_PREAUTH", "HOST_RELAY_REG", "HOST_RELAY_ACCOUNTS"]) {
   ok(count1(name, envDev, envEnd) === 1 && count1(name, prodEnv, prodEnd) === 1, `the config binds ${name} once in each env branch`);
 }
 const prodPart = cfg.slice(prodEnv, prodEnd);
@@ -111,11 +112,15 @@ for (const name of ["REMOTE_CHAL_DERIVE", "session-hkdf-v1", "5e5e5e5e-00d5-4e5e
   const at = [...cfg.matchAll(new RegExp(name, "g"))].map((m) => m.index);
   ok(at.length > 0 && at.every((i) => i > envDev && i < envEnd), `the config names ${name} only inside the dev env branch (${at.length} mention(s))`);
 }
-// agents (release n19): on, DEV only.  Their switch, their failed-authentication limit and the grant tag key are named
-// only inside the dev env branch, so production binds none of them and agentOn() stays false there
-for (const name of ["SYNC_AGENT", "SYNC_AGENT_FAIL", "GRANT_TAG_KEY"]) {
-  const at = [...cfg.matchAll(new RegExp(`\\b${name}\\b`, "g"))].map((m) => m.index);
-  ok(at.length > 0 && at.every((i) => i > envDev && i < envEnd), `the config names ${name} only inside a dev branch (${at.length} mention(s))`);
+// (a secret nothing reads any more, still declared on DEV: never in production)
+{
+  const at = [...cfg.matchAll(/\bGRANT_TAG_KEY\b/g)].map((m) => m.index);
+  ok(at.length === 1 && at[0] > envDev && at[0] < envEnd, `the config names GRANT_TAG_KEY only inside a dev branch (${at.length} mention(s))`);
+}
+// ("Sign out everywhere…": offered on DEV only)
+{
+  const at = [...cfg.matchAll(/\bSIGN_OUT_EVERYWHERE\b/g)].map((m) => m.index);
+  ok(at.length > 0 && at.every((i) => i > envDev && i < envEnd), `the config names SIGN_OUT_EVERYWHERE only inside a dev branch (${at.length} mention(s))`);
 }
 // the challenge key: DEV derives its own (above); production's is a secret of its own, bound once, in its branch only
 const keyAt = [...cfg.matchAll(/\bREMOTE_CHAL_KEY\b/g)].map((m) => m.index);

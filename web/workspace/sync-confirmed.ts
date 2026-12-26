@@ -17,7 +17,7 @@ import { OVERLAY, runPage, rowsOf, Halt, type Hidden, type Overlay, type Store }
 import { D11, RW, entriesOf, type Mapping } from "./sync-rewrite";
 import { VIEW_STORES, applyView, type ListedWhy } from "./sync-view";
 import { trashedHere } from "./sync-adopt";
-import { capNow, pendingOf, putPending, sendsText, stateOf } from "./sync-pins";
+import { capNow, notOver, pendingOf, putPending, sendsText, stateOf } from "./sync-pins";
 import { ledgerPage } from "./sync-refs";
 import { docKeyPage, type DocKeyVerdict } from "./sync-dockeys";
 import type { Entry, Op, SyncRenamed } from "./api";
@@ -490,19 +490,8 @@ export async function applyConfirmed(w: Workspace, ns: string, ops: SyncOp[], ho
         end: (at) => emptiedEnd(ops, at, w.device),
         onPage: async (tx, changed, prefix, large, taken, outcomes) => {
           keep();
-          // (e2e PR 5d: the index's references, from this page's sealed ops, in the transaction that moves the cursor; a
-          // release op that can't be accepted throws here, so nothing of its page is kept)
-          if (hooks.sealed && taken?.length) await ledgerPage(tx.objectStore(META), idbStore(tx, prefix), prefix, taken, outcomes ?? [], (seq) => hooks.sealed!.has(seq));
-          // (and its document key declarations, each by the verdict its row's verification found, in log order)
-          if (hooks.sealed && taken?.length) await docKeyPage(tx.objectStore(META), prefix, taken, (seq) => (hooks.sealed!.has(seq) ? hooks.docKeys?.get(seq) : undefined));
-          // (e2e PR 5c: what pull had verified as of this page's last op, kept in the transaction that moves the cursor
-          // past it, so a reload resumes verifying from exactly there)
-          if (hooks.sealed && taken?.length) {
-            const top = taken[taken.length - 1].seq;
-            let at = -1, state: unknown;
-            for (const [s, st] of hooks.sealed) if (s <= top && s > at) [at, state] = [s, st];
-            if (at >= 0) tx.objectStore(META).put(state, sealedPullKey(ns));
-          }
+          await notOver(tx, ns);
+          if (hooks.sealed) await sealedPage(tx, prefix, taken ?? [], outcomes ?? [], { sealed: hooks.sealed, docKeys: hooks.docKeys, stateAt: sealedPullKey(ns) });
           // (a large move's view: its tops and everything under their new places are the replay's (D11 r4 §3), the
           // rest of the page's view applied as usual)
           if (large && hooks.onLarge) await hooks.onLarge(tx, large);
@@ -760,6 +749,27 @@ async function noteAgain(tx: IDBTransaction, ns: string, ids: string[]) {
  * fence refuses (`busy`: a local large move is being applied under it) waits for that move, then applies. */
 /** What pull has verified (e2e PR 5c, sync-seal.ts PullState), kept with the cursor. */
 export const sealedPullKey = (ns: string) => `sync:${ns}:sealedPull`;
+/** (e2e PR 3b-2) A file's blob address and the epoch it is under, by the file's SHA-256, per index generation (`gen`: its
+ * prefix): written only from a verified op (verifyRow derives it), read by a download, which an end-to-end client makes
+ * from nothing else. */
+export const addrKey = (gen: string, sha: string) => `sync:${gen}:addr:${sha}`;
+
+/**
+ * What a page of verified ops leaves beside its rows, in the transaction that moves the cursor, for index generation
+ * `prefix` (the active one, or a rebuild's own): the index's references (e2e PR 5d; a release op that can't be accepted
+ * throws, so nothing of its page is kept), its document key declarations, each by the verdict its row's verification
+ * found, in log order, and what had been verified as of its last op (e2e PR 5c), at `stateAt`, so that a reload resumes
+ * verifying from exactly there.
+ */
+export async function sealedPage(tx: IDBTransaction, prefix: string, taken: SyncOp[], outcomes: Outcome[], p: { sealed: ReadonlyMap<number, unknown>; docKeys?: ReadonlyMap<number, DocKeyVerdict>; stateAt: string }) {
+  if (!taken.length) return;
+  const meta = tx.objectStore(META), top = taken[taken.length - 1].seq;
+  await ledgerPage(meta, idbStore(tx, prefix), prefix, taken, outcomes, (seq) => p.sealed.has(seq));
+  await docKeyPage(meta, prefix, taken, (seq) => (p.sealed.has(seq) ? p.docKeys?.get(seq) : undefined));
+  let at = -1, state: unknown;
+  for (const [s, st] of p.sealed) if (s <= top && s > at) [at, state] = [s, st];
+  if (at >= 0) meta.put(state, p.stateAt);
+}
 
 export const confirmedIndex = (w: Workspace) => async (page: { ns: string; ops: SyncOp[]; after?: number; sealed?: ReadonlyMap<number, unknown>; docKeys?: ReadonlyMap<number, DocKeyVerdict> }) => {
   const { runReplay, startReplay, startForget, comingKey } = await import("./sync-replay.ts");

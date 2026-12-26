@@ -73,12 +73,16 @@ export interface FileLocation {
   readonly place?: { name: string; dir?: string };
   writable(): boolean;
   status(): LocationStatus;
+  /** The person asks for something of it (a file pressed, Reload): connected now if it isn't, also where the page no
+   *  longer tries by itself. Whether it is. */
+  reach?(): Promise<boolean>;
   /** Told when anything shown may have changed (its files, its status, a pending state); returns the unsubscribe.
    *  `path`: the file that's open, for a place that tells only of folders it has been asked about. */
   onChange(cb: () => void, path?: string): () => void;
 
   list(dir: string): Promise<LocationEntry[]>;
-  read(path: string): Promise<{ bytes: Uint8Array; version: string; sha256: string }>;
+  /** `max`: a larger file is refused by its size ("too_large"), the rest of it not read; `signal`: nothing more is read. */
+  read(path: string, o?: { max?: number; signal?: AbortSignal }): Promise<{ bytes: Uint8Array; version: string; sha256: string }>;
   /** caps.range: bytes [start, end) of a file, without reading the rest */
   readRange?(path: string, start: number, end: number): Promise<Uint8Array>;
   /** a file of any size for a download: its bytes in order, a part at a time, with the size of the whole; rejects if it

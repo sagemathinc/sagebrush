@@ -16,8 +16,9 @@ export type Item = {
 export type Spec =
   | { kind: "script"; title: string; purpose: string; language: string; script: string; schedule: Schedule; timeout_seconds: number }
   | { kind: "prompt"; title: string; prompt: string; schedule: Schedule };
-/** What an agent proposed, whole: `sha` is what the person approves. */
-export type Proposal = { id: string; conversation: string; replaces: boolean; sha: string; spec: Spec; at: number; invisible: { n: number; marks: { line: number; column: number; code: string }[] } };
+/** What an agent proposed, whole: `sha` is what the person approves. slot: the last time on its schedule of the one it
+ *  replaces. */
+export type Proposal = { id: string; slot?: number; conversation: string; replaces: boolean; sha: string; spec: Spec; at: number; invisible: { n: number; marks: { line: number; column: number; code: string }[] } };
 export type Held = { conversation: string; n: number; oldest: number; why: string };
 export type Budget = { limit: number; used: number; daily: number | null; formula: string };
 /** One computer's. */
@@ -30,6 +31,12 @@ export type Host = {
 };
 /** A watch that ended is listed for a day: it can wake no one. */
 export const ended = (i: Item) => i.state.startsWith("ended");
+/** Paused itself (with the computer's wake-ups all are, which is said once): it wakes no one until it's resumed. */
+export const resting = (h: Host, i: Item) => i.state.startsWith("paused") && (!h.paused || i.state !== "paused");
+/** Whether it wakes no one now: paused by itself, or with all of its computer's. */
+export const asleep = (h: Host, i: Item) => h.paused || i.state.startsWith("paused");
+/** A watched file that isn't there (yet): the watch works, and waits for it. */
+export const awaits = (i: Item) => i.source === "watch" && /^the file isn't there/.test(i.checked?.error ?? "");
 
 export function openActivity(o: Computers & { changed: () => void }) {
   type Mine = { h: Host; link: HostLink; gen: number; off: () => void; soon?: ReturnType<typeof setTimeout>; retry?: ReturnType<typeof setTimeout>; tries: number; asking?: Promise<void>; again: boolean };
@@ -86,6 +93,17 @@ export function openActivity(o: Computers & { changed: () => void }) {
     /** how many proposals wait for the person */
     waiting: () => list().reduce((n, h) => n + h.proposals.length, 0),
   };
+}
+/** What can start an idle agent by itself, in one line ("" for nothing): wakes kept for it, then what watches or runs on a
+ *  schedule, the next to run first. Nothing can while its computer's wake-ups are paused, and what it can't say now (it
+ *  isn't connected) isn't said. */
+export function wakesLine(h: Host | undefined, conversation: string, now = Date.now()): string {
+  if (!h?.on || h.paused) return "";
+  // (one just come, about to be sent, isn't kept)
+  const held = h.held.find((x) => x.conversation === conversation && (now - x.oldest > 60_000 || !x.why.startsWith("waiting")));
+  const live = inChat(h, conversation).items.filter((i) => !asleep(h, i) && !i.state.startsWith("waiting")).sort((a, b) => (a.next ?? Infinity) - (b.next ?? Infinity));
+  const l = [...(held ? [`${held.n === 1 ? "a wake" : `${held.n} wakes`} kept for it (${held.why})`] : []), ...live.map((i) => i.what)];
+  return l.length ? `Can start by itself: ${l[0]}${l.length > 1 ? `, and ${l.length - 1} more` : ""}` : "";
 }
 export type Activity = ReturnType<typeof openActivity>;
 /** What can wake one conversation, on its computer: the proposals, and what's live. */

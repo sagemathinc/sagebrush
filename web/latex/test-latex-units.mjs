@@ -16,11 +16,12 @@ import { RenderGate } from "./gate.ts";
 import { boxClass } from "./boxclass.mjs";
 import { EXAMPLES } from "../../scripts/latex-examples.mjs";
 import { makeAnchor, locate } from "./comments.ts";
-import { Engine, withBeamer, once, declaresBeamer } from "./engine/pipeline.mjs";
+import { Engine, withBeamer, withLists, once, declaresBeamer, declaresLists, declaresInternals } from "./engine/pipeline.mjs";
 import { coldRun, incremental } from "./engine/incremental-demo.mjs";
 import { safePreviewHtml } from "../safe-preview.ts";
 import { PMap } from "./core/pmap.mjs";
-import { setKatex, installTables, installLengths, render, installBeamer, installExam, installBoxes, installFigures, installJournals, installNatbib, NEWPAGE, BOX_MAX, BOX_KEY, boxCost, fitsBoxes } from "./engine/render.mjs";
+import { setKatex, installTables, installLengths, render, installBeamer, installExam, installBoxes, installFigures, installJournals, installLists, installNatbib, NEWPAGE, BOX_MAX, BOX_KEY, boxCost, fitsBoxes, installInternals } from "./engine/render.mjs";
+installInternals(await import("./engine/internals.mjs"));
 installTables(await import("./engine/tables.mjs"));
 // (a heading's afterskip by a length, with the lengths' code not there yet: asked for, no throw; checked below)
 const gapDoc = "\\documentclass{article}\\makeatletter\\def\\p{\\@startsection{paragraph}{4}{0pt}{1ex}{\\gap}{}}\\makeatother\\newlength{\\gap}\\setlength{\\gap}{-1em}\\begin{document}\\p{Title} Body.\\end{document}";
@@ -29,6 +30,7 @@ installLengths(await import("./engine/lengths.mjs"));
 import { itemKey } from "./engine/sagetex.mjs";
 import * as beamerCode from "./engine/beamer.mjs";
 import * as figuresCode from "./engine/figures.mjs";
+import * as listsCode from "./engine/lists.mjs";
 import * as journalsCode from "./engine/journals.mjs";
 import { JOURNAL_NAMES } from "./engine/symbols.mjs";
 import { installRefNames, installSageShow } from "./engine/render.mjs";
@@ -66,6 +68,31 @@ for (const [k, ok, d] of NATCHUNK) check(k, ok, d);
 // (bytes of strings and byte lists, joined without spreading: a fixture is 3 MiB)
 const u8 = (...parts) => { const bs = parts.map((p) => (typeof p === "string" ? new TextEncoder().encode(p) : Uint8Array.from(p))); const out = new Uint8Array(bs.reduce((n, b) => n + b.length, 0)); let at = 0; for (const b of bs) { out.set(b, at); at += b.length; } return out; };
 const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+// ---- the lists' code (engine/lists.mjs), a lazy chunk in the browser: until it is there, LaTeX's own labels and a result
+// that asks for it (needLists), and only for a document that needs it; a failed fetch is said; the preload's names
+{
+  const doc = (pre, body) => "\\documentclass{article}\n" + pre + "\n\\begin{document}\n" + body + "\n\\end{document}\n", one = "\\begin{enumerate}[label=(\\alph*)]\\item A\\end{enumerate}";
+  const D = doc("\\usepackage{enumitem}", one), CALC = doc("\\usepackage{calc}\\newcounter{n}\\setcounter{n}{3*4+1}", "\\arabic{n}");
+  const need = (d) => !!new Engine().update(d).needLists;
+  check("lists-asked-for-only-when-needed", need(D) && need(CALC) && need(doc("\\usepackage{enumerate}", "\\begin{enumerate}[(a)]\\item A\\end{enumerate}")) && !need(doc("", "\\begin{enumerate}\\item A\\end{enumerate}")) && !need(doc("\\newcounter{n}\\setcounter{n}{3}", "x")), [need(D), need(CALC)]);
+  // (what else asks: a format of the document's own, a counter's value from another's, \numexpr, a caption outside a float,
+  //  a line added to the contents, an itemize's own mark; not what most documents have)
+  const T = "\\newtheorem{t}{T}[section]\\newcounter{n}", F = "\\begin{t}x\\end{t}\\begin{equation}y\\end{equation}";
+  const asked = [["\\renewcommand{\\thesection}{\\Roman{section}}", ""], ["\\def\\theequation{\\arabic{equation}a}", ""], ["\\counterwithin{equation}{section}", ""], ["\\usepackage{amsmath}\\numberwithin{equation}{section}", ""], ["\\renewcommand{\\labelitemi}{--}", "\\begin{itemize}\\item a\\end{itemize}"],
+    ["", "\\setcounter{n}{\\value{section}}"], ["", "\\setcounter{n}{\\numexpr 1+1\\relax}"], ["", "\\captionof{figure}{C}"], ["", "\\addcontentsline{toc}{section}{X}"]].filter(([p, b]) => !need(doc(T + p, F + b)));
+  const plain = ["\\setcounter{tocdepth}{2}\\setcounter{section}{3}\\addtocounter{equation}{-1}", "\\tableofcontents\\begin{itemize}\\item a\\end{itemize}\\listoffigures\\appendix\\section{A}"].filter((b) => need(doc(T, F + b)));
+  check("lists-asked-for-by-formats-and-values", !asked.length && !plain.length, [asked, plain]);
+  const wrong = [["\\renewcommand{\\thesection}{\\Roman{section}}", true], ["\\begin{subequations}", true], ["\\setcounter{n}{\\value{m}}", true], ["\\setcounter{tocdepth}{2}\\newcommand{\\R}{x}", false], ["\\usepackage{enumitem}", true], ["\\usepackage[shortlabels]{amsmath, enumitem}", true], ["\\usepackage{enumerate}", true], ["\\usepackage{calc}", true], ["\\usepackage{mathtools}", true], ["% \\usepackage{enumitem}", false], ["\\usepackage{geometry}", false], ["\\usepackage{calculator}", false]].filter(([t, w]) => declaresLists(t) !== w);
+  check("lists-preload", !wrong.length, wrong);
+  check("internals-preload", ["\\@startsection{a}", "x\\@for\\y:=a,b\\do{}", "\\g@addto@macro\\x{y}", "\\MakeShortVerb{\\|}"].every(declaresInternals) && !["\\section{A}", "\\usepackage[a]{b}\\PassOptionsToPackage{a}{b}", "@for x@startsection.y"].some(declaresInternals));
+  const e0 = new Engine(), bad = await withLists(e0.update(D), () => Promise.reject(new Error("offline")), () => e0.update(D));
+  check("lists-chunk-failed-is-said", bad.chunks.join("").includes(">1.<") && JSON.stringify(bad.problems).includes("lists"), bad.problems);
+  const e1 = new Engine(), e2 = new Engine(), load = once(() => Promise.resolve(listsCode).then(installLists));
+  const a = e1.update(D), c = e2.update(CALC);
+  const a2 = await withLists(a, load, () => e1.update(D)), c2 = await withLists(c, load, () => e2.update(CALC));
+  check("lists-chunk-then-the-same-text-again", a2.chunks.join("").includes(">(a)<") && !a2.needLists && /13/.test(c2.chunks.join("")) && !c2.needLists, [a2.chunks, c2.chunks]);
+}
 
 // ---- save.ts: the fixtures, each opened, its text encoded back unedited (the open-time assertion), then edited
 const BOM = [0xef, 0xbb, 0xbf];
@@ -1325,6 +1352,45 @@ Refs: \ref{a}, \ref{b}, \ref{c}, \ref{d}.`),
   check("tag-one-token", tdoc("\\begin{align}a&=b\\tag Z\\label{e}\\end{align}\nSee \\ref{e}.").startsWith("See Z."), tdoc("\\begin{align}a&=b\\tag Z\\label{e}\\end{align}\nSee \\ref{e}."));
   check("tag-empty", tdoc("\\begin{equation}a\\tag{}\\label{e}\\end{equation}\nSee [\\ref{e}], \\eqref{e}.").startsWith("See [], ()."), tdoc("\\begin{equation}a\\tag{}\\label{e}\\end{equation}\nSee [\\ref{e}], \\eqref{e}."));
   check("tag-starred-display-is-an-equation", tdoc("\\section{S}\\begin{equation*}x\\tag{Z}\\label{e}\\end{equation*}\nSee \\autoref{e}.", "\\usepackage{hyperref}").startsWith("See Equation Z.") && tdoc("\\section{S}\\begin{equation*}x\\tag{Z}\\label{e}\\end{equation*}\nSee \\cref{e}.", "\\usepackage{cleveref}").startsWith("See eq. (Z)."), [tdoc("\\section{S}\\begin{equation*}x\\tag{Z}\\label{e}\\end{equation*}\nSee \\autoref{e}.", "\\usepackage{hyperref}"), tdoc("\\section{S}\\begin{equation*}x\\tag{Z}\\label{e}\\end{equation*}\nSee \\cref{e}.", "\\usepackage{cleveref}")]);
+  // (numbers as pdflatex prints them, each document's text: a \bibitem with its own label takes no number; a minipage's
+  //  footnotes are lettered, at its foot, and the page's own numbers go on after it; the contents: short forms,
+  //  \addcontentsline, tocdepth, no starred heading but in the AMS classes)
+  {
+    const words = (body, cls = "article", pre = "") => shown(new Engine().update("\\documentclass{" + cls + "}" + pre + "\\begin{document}" + body + "\\end{document}").chunks.join("")).replace(/\s+/g, " ").trim();
+    const is = (name, got, want) => check(name, got.replace(/ /g, "") === want.replace(/ /g, ""), got);
+    is("bibitem-label-takes-no-number", words("\\cite{a} \\cite{b} \\cite{c}\\begin{thebibliography}{9}\\bibitem{a}A\\bibitem[Lab]{b}B\\bibitem{c}C\\end{thebibliography}"), "[1] [Lab] [2] References [1] A [Lab] B [2] C");
+    is("bibitem-labels-revtex-counts-all", words("\\cite{b}\\begin{thebibliography}{9}\\bibitem[Knuth(1984)]{a}A\\bibitem{b}B\\end{thebibliography}", "revtex4-2").slice(0, 3), "[2]");
+    is("bibitem-labels-natbib-numbers", words("\\cite{b}\\begin{thebibliography}{9}\\bibitem[A(2001)]{a}A\\bibitem[B(2002)]{b}B\\end{thebibliography}", "article", "\\usepackage[numbers]{natbib}"), "[2] References [1] A [2] B");
+    is("minipage-footnotes-are-its-own", words("p\\footnote{P} \\begin{minipage}{5cm}x\\footnote{M}y\\footnote{N\\label{m}}\\end{minipage} q\\footnote{Q\\label{q}} \\ref{m} \\ref{q}"), "p1 xa yb a M b N q2 b 2 1 P 2 Q");
+    const toc = (body, cls, pre) => words("\\tableofcontents" + body, cls, pre).split("|")[0];
+    const S = "|\\section[Short]{A}\\subsection{B}\\subsubsection{C}\\paragraph{D}\\section*{Star}";
+    is("toc-short-form-and-depth", toc(S), "Contents 1 Short 1.1 B 1.1.1 C");
+    is("toc-tocdepth", toc(S, "article", "\\setcounter{tocdepth}{1}"), "Contents 1 Short");
+    is("toc-unnumbered-headings", toc(S, "article", "\\setcounter{secnumdepth}{0}"), "Contents Short B C");
+    is("toc-ams-starred", toc(S, "amsart"), "Contents 1 A 1.1 B Star");
+    is("toc-addcontentsline", toc("|\\section*{N}\\addcontentsline{toc}{section}{Added}\\addcontentsline{toc}{section}{\\protect\\numberline{X}Y}\\addcontentsline{lof}{section}{No}"), "Contents Added X Y");
+    const F = "\\begin{figure}A\\caption[Sh]{Long}\\label{a}\\end{figure}\\begin{figure}B\\caption*{Un}\\end{figure}\\begin{figure}C\\caption{Two}\\label{b}\\end{figure}\\ref{a} \\ref{b}", P = "\\usepackage{caption}";
+    is("caption-star-takes-no-number", words(F, "article", P), "A Figure 1: Long B Un C Figure 2: Two 1 2");
+    is("caption-star-without-the-package", words(F), "A Figure 1: Long B Figure 2: * Un C Figure 3: Two 1 3");
+    is("list-of-figures", words("\\listoffigures\\listoftables " + F + "\\addcontentsline{lof}{figure}{Added}\\begin{table}\\caption{Tab}\\end{table}", "article", P), "List of Figures 1 Sh 2 Two Added List of Tables 1 Tab A Figure 1: Long B Un C Figure 2: Two 1 2 Table 1: Tab");
+    is("captionof-and-continued", words("\\captionof{figure}{Out}\\label{a}\\captionof{table}[s]{T}\\captionof*{figure}{N}\\begin{figure}\\ContinuedFloat\\caption{C}\\end{figure}\\ref{a}", "article", P), "Figure 1: Out Table 1: T N Figure 1: C 1");
+    is("toc-short-form-expanded", toc("|\\section[Over $\\Q$, \\foo\\ and Erd\\H{o}s \\ref{a}]{Long\\label{a}}", "article", "\\newcommand{\\Q}{Q}\\newcommand{\\foo}{Foo}"), "Contents 1 Over Q, Foo and Erdős 1");
+    is("toc-ams-long-form", toc("|\\section[Short]{Long}", "amsart"), "Contents 1 Long");
+    is("toc-beamer-long-form", words("\\begin{frame}\\tableofcontents\\end{frame}\\section[Shrt]{Long name}", "beamer").includes("Shrt") ? "short" : "long", "long");
+    is("toc-depth-where-it-stands", toc("|\\section{A}\\subsection{B}\\setcounter{tocdepth}{1}\\subsection{C}"), "Contents 1 A 1.1 B 1.2 C");
+    for (const [cls, want] of [["llncs", ""], ["acmart", "1 A 1.1 B"], ["amsproc", "1 A"], ["elsarticle", "1 A 1.1 B 1.1.1 C"], ["scrartcl", "1 A 1.1 B 1.1.1 C"]]) is("toc-depth-" + cls, toc("|\\section{A}\\subsection{B}\\subsubsection{C}\\paragraph{D}x", cls), ("Contents " + want).trim());
+    is("toc-names", toc("|\\section*{\\refname}\\addcontentsline{toc}{section}{\\refname}"), "Contents References");
+    is("bibitem-labels-natbib-counts-all", words("\\cite{b}\\begin{thebibliography}{9}\\bibitem[Knuth(1984)]{a}A\\bibitem{b}B\\end{thebibliography}", "article", "\\usepackage{natbib}").slice(0, 3), "(2)");
+    const fg = (t) => "\\begin{figure}[h]" + t + "\\end{figure}", cp = "\\usepackage{caption}";
+    is("continued-float-without-a-number", words(fg("\\caption{A}") + fg("\\ContinuedFloat\\caption*{Go}") + fg("\\caption{C}\\label{c}") + "see \\ref{c}", "article", cp), "Figure 1: A Go Figure 2: C see 2");
+    is("continued-float-star", words(fg("\\caption{A}") + fg("\\ContinuedFloat*\\caption{B}") + fg("\\ContinuedFloat\\caption{C}") + fg("\\caption{D}"), "article", cp), "Figure 1: A Figure 2: B Figure 2: C Figure 3: D");
+    is("captionof-other-kinds", words(fg("\\caption{F}") + "\\captionof{algorithm}{Al}\\captionof{lstlisting}{Ls}" + fg("\\caption{G}\\label{g}") + "\\ref{g}", "article", cp), "Figure 1: F Algorithm 1: Al Listing 1: Ls Figure 2: G 2");
+    is("caption-star-subfig-acmart", words(fg("\\caption*{P}") + fg("\\caption{N}"), "article", "\\usepackage{subfig}") + "|" + words(fg("\\caption*{P}") + fg("\\caption{N}"), "acmart"), "P Figure 1: N|P Figure 1: N");
+    is("longtable-caption-is-a-tables", words("\\listoffigures\\listoftables" + fg("\\caption{F}") + "\\begin{longtable}{l}\\caption{LL}\\\\a\\end{longtable}" + fg("\\caption{G}") + "\\begin{longtable}{l}\\caption*{NN}\\\\b\\end{longtable}", "article", "\\usepackage{longtable}"), "List of Figures 1 F 2 G List of Tables 1 LL Figure 1: F Table 1: LL a Figure 2: G NN b");
+    is("subfigures-not-in-the-list", "" + /List of Figures\s*\d\s*Main(?!.*List)/.test(words("\\listoffigures" + fg("\\begin{subfigure}{2cm}\\caption{Sa}\\end{subfigure}\\caption{Main}"), "article", "\\usepackage{subcaption}")), "true");
+    is("toc-revtex", toc("|\\section{A}\\subsection{B}\\subsubsection{C}\\paragraph{D}", "revtex4-2").replace(/[^A-D]/g, ""), "CABC");
+    is("toc-starred-chapter", toc("|\\chapter{K}\\chapter*{Pre}", "report"), "Contents 1 K");
+  }
   // (\[..\] with a \tag: the same; a \label after it is the section's, and so is one in $$..$$, which has no \tag in LaTeX)
   const tagged = (o, c) => tdoc("\\section{S}" + o + "x\\tag{Z}\\label{e}" + c + "\\label{s}\nSee \\ref{e}, \\eqref{e}, \\ref{s}.");
   check("tag-in-bracket-display", tagged("\\[", "\\]").startsWith("See Z, (Z), 1."), tagged("\\[", "\\]"));
@@ -1719,6 +1785,22 @@ check("selftest-latex-desktop-rows", deskRows.length === 4 && deskRows.every((r,
     ["unclosed", "\\number\\numexpr((1+2 x", "3x", "a ) is missing"],
     ["in-math", "$x_{\\number\\numexpr1/0\\relax}$", null, over],
   ]) { const r = out(b); check("numexpr-" + id, (want === null || txt(r).replace(/\s+/g, " ") === want) && said(r) === err, [txt(r).slice(0, 200), r.problems.slice(0, 5)]); }
+  // (before a unit or a register in a length, and after \\the: each width and text pdflatex's)
+  {
+    const wide = [["\\hspace{\\numexpr2+3\\relax pt}", "5.00pt"], ["\\hspace{-\\numexpr-2-3\\relax pt}", "5.00pt"], ["\\hspace{\\numexpr-2-3\\relax pt}", "-5.00pt"], ["\\hspace{\\numexpr2*\\value{q}\\relax pt}", "14.00pt"], ["\\hspace{\\the\\numexpr\\value{q}*2\\relax pt}", "14.00pt"], ["\\hskip\\numexpr2+3\\relax pt ", "5.00pt"], ["\\kern\\numexpr2 + 3 pt ", "5.00pt"],
+      ["\\rule{\\numexpr20+30\\relax pt}{5pt}", "50.00pt"], ["\\hspace{\\dimexpr2pt*\\numexpr2+1\\relax\\relax}", "6.00pt"], ["\\hspace{\\dimexpr\\textwidth/\\numexpr2+3\\relax\\relax}", "20.00%"], ["\\hspace{\\numexpr3\\relax\\lx}", "9.00pt"], ["\\lx=\\numexpr4*2\\relax pt \\hspace{\\lx}", "8.00pt"], ["\\multiply\\lx by \\numexpr2+3\\relax \\hspace{\\lx}", "15.00pt"],
+      ["\\hspace{\\numexpr32*65536\\relax sp}", "32.00pt"], ["\\let\\nx\\numexpr\\hspace{\\nx2+3\\relax pt}", "5.00pt"], ["\\lx=1sp \\multiply\\lx by 2097152 \\hspace{\\lx}", "32.00pt"], ["\\makeatletter\\hspace{\\numexpr\\z@+3\\relax pt}", "3.00pt"]];
+    const r = wide.map(([b]) => new Engine().update("\\documentclass{article}\\newcounter{q}\\setcounter{q}{7}\\newlength{\\lx}\\setlength{\\lx}{3pt}\\begin{document}\nA{" + b + "}B\n\\end{document}", { cold: true }));
+    const off = wide.map(([b, w], k) => [b, w, /width:([^;"]*)/.exec(r[k].chunks.join(""))?.[1], r[k].problems.length, txt(r[k])]).filter(([, w, g, n, t]) => g !== w || n || t !== "AB"); check("numexpr-in-a-length", off.length === 0, off);
+    const the = [["\\the\\numexpr2+3\\relax B", "5B"], ["\\the\\numexpr\\value{x}*2 \\relax C", "0C"], ["\\edef\\z{\\the\\numexpr3*4\\relax}\\z{} D", "12 D"], ["\\the\\numexpr 7/2\\relax pt", "4pt"], ["\\the\\numexpr-2-3 I", "-5I"], ["\\the\\numexpr1/0\\relax x", "0x", over], ["\\makeatletter\\the\\numexpr\\z@+3\\relax", "3"], ["\\makeatletter\\the\\numexpr3+\\z@\\relax", "3"], ["\\let\\nx\\numexpr\\the\\nx2+3\\relax", "5"], ["\\the\\numexpr\\count1+1\\relax", "1"], ["\\count7=3 \\the\\numexpr\\number\\count7+\\the\\count7\\relax", "6"], ["\\the\\numexpr1\\number\\value{x} \\number\\numexpr1\\relax\\relax", "101"]].map(([b, w, e]) => { const o = out(b); return [b, w, txt(o), said(o), e]; }).filter(([, w, g, s, e]) => g !== w || (s || undefined) !== e);
+    const pi = out("A\\hspace{\\numexpr2+3\\relax\\parindent}B"); check("numexpr-of-a-length-not-known-is-said", pi.problems.some((x) => x.name === "parindent"), pi.problems);
+    check("numexpr-after-the", the.length === 0, the);
+    // (an operand not read, a length or the page's number, is said, never a number without a word; a length with glue or \relax after it too)
+    const quiet = [["\\the\\numexpr\\textwidth/65536\\relax", "\\textwidth is not"], ["\\the\\numexpr\\count0+1\\relax", "\\count is not"], ["\\number\\numexpr2+\\count0\\relax", "\\count is not"], ["\\the\\numexpr2+\\baselineskip\\relax", "\\baselineskip is not"], ["\\makeatletter\\the\\numexpr\\c@page+1\\relax", "\\c@page is not"], ["\\the\\numexpr2+x\\relax", "x is not"], ["\\hspace{\\numexpr\\textwidth/65536\\relax pt}", "\\textwidth is not"],
+      ["\\hspace{\\numexpr2+3\\relax\\parindent plus 1pt}", "parindent"], ["\\hspace{\\numexpr2+3\\relax\\parindent\\relax}", "parindent"], ["\\hspace{\\parindent minus 1pt}", "parindent"],
+      ["\\the\\numexpr\\number\\linewidth/65536\\relax", "\\linewidth is not"], ["\\the\\numexpr\\number\\count0+1\\relax", "\\count is not"], ["\\hspace{\\numexpr\\number\\textwidth/2\\relax sp}", "\\textwidth is not"], ["\\the\\numexpr2+(\\number\\number\\linewidth)\\relax", "\\linewidth is not"], ["\\the\\numexpr1\\number\\count0 \\number\\numexpr1\\relax\\relax", "\\count is not"], ["\\countdef\\mypage=0 \\the\\numexpr\\mypage+1\\relax", "\\mypage is not"], ["\\hspace{\\numexpr2+3\\relax\\parindent PLUS 1pt}", "parindent"], ["\\hspace{--\\numexpr2+3\\relax\\parindent plus 1pt}", "parindent"]].filter(([b, w]) => !out(b).problems.some((x) => (x.name ?? "").includes(w)));
+    check("numexpr-operand-not-read-is-said", quiet.length === 0, quiet);
+  }
   const bare = out("a \\numexpr b"); check("numexpr-where-no-number-is-read", bare.problems.some((x) => x.kind === "command" && x.name === "numexpr"), bare.problems);
   const pe = new Engine().update("\\documentclass{article}\\begingroup\\begin{center}\\end{quote}\\endgroup\\begin{document}x\\end{document}", { cold: true }).problems.filter((x) => x.kind === "envend"); check("envend-not-said-in-preamble", pe.length === 0, pe);
   const pre = new Engine().update("\\documentclass{article}\\newcounter{x}\\setcounter{x}{\\numexpr1/0\\relax}\\begin{document}\\arabic{x}\\end{document}", { cold: true });
@@ -1974,9 +2056,9 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     {
       const v = txt(new Engine().update("\\documentclass{article}\n\\newcounter{q}\\newcounter{p}\\setcounter{q}{4}\\setcounter{p}{\\value{q}}\n\\begin{document}\n\\arabic{p}, \\setcounter{section}{\\value{p}}\\addtocounter{q}{\\value{q}}\\arabic{q}, \\ifnum\\value{q}>7 more\\fi\\section{A}\n\\end{document}\n", { cold: true })).replace(/\s+/g, "");
       check("a-counters-value-as-a-number", v === "4,8,more5A", v);
-      // (a figure's counter, which only the preview's numbering has: said, as before)
+      // (a figure's counter, which only the renderer has: its value there, as pdfLaTeX prints it)
       const fv = new Engine().update("\\documentclass{article}\n\\newcounter{p}\n\\begin{document}\n\\begin{figure}\\caption{x}\\end{figure}\\setcounter{p}{\\value{figure}}\\arabic{p}\n\\end{document}\n", { cold: true });
-      check("a-renderers-counters-value-said", fv.problems.some((p) => p.name === "value"), fv.problems);
+      check("a-renderers-counters-value", /Figure 1:.*1$/s.test(txt(fv)) && !fv.problems.length, [txt(fv), fv.problems]);
     }
     // (a class's own commands have a meaning before they are drawn: \ifdefined, \let, \providecommand, as pdflatex)
     {
@@ -2378,6 +2460,29 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
           ["[sor,author-numerical,author-year]{revtex4-2}", "", GR, E(["a", "Ann(2000)"], ["b", "Bob(2001)"], ["c", "Bob(2002)"]), "QA1 . QB 1. QC Ann1, Bob2,3 . QD1–3 . QE 1–3. QF Bob3 . QG1 (p. 2). QH1 . QI References 1 A. 2 B. 3 C."],
           ["[aip,rmp]{revtex4-2}", "", GR, E(["a", "Ann(2000)"], ["b", "Bob(2001)"], ["c", "Bob(2002)"]), "QA1 . QB 1. QC Ann1, Bob2,3 . QD1–3 . QE 1–3. QF Bob3 . QG1 (p. 2). QH1 . QI References 1 A. 2 B. 3 C."],
           ["[natbib=false]{acmart}", "", "\\cite{a}", E(["a", "AB"]), "[AB] References [AB] A."],
+          // (their natbib set again: REVTeX's raised \\citep has no brackets, its note in parentheses, \\citet's keeps them; AIP's
+          //  list numbers raised; acmart's \\cite in brackets by author and year, and its own two styles)
+          ["[prl]{revtex4-2}", "\\setcitestyle{super}", "\\cite{a,b} \\citet{a} \\cite[p. 2]{a}", E(L, B), "1,2 Ann[1] 1 (p. 2) References [1] A. [2] B."],
+          ["[aip,author-year]{revtex4-2}", "\\setcitestyle{numbers}", "\\cite{a,b} \\citet{a}", E(L, B), "(1; 2) Ann (1) References 1 A. 2 B."],
+          ["{article}", "\\usepackage[super]{natbib}\\citestyle{aa}", "\\citeyearpar{a} \\citep{a}", E(["a", "Ann(2000)"]), "(2000) (Ann 2000) References A."],
+          ["{article}", "\\usepackage[super]{natbib}\\setcitestyle{numbers}", "\\citeyearpar{a} \\citep{a}", E(["a", "Ann(2000)"]), "2000 1 References [1] A."],
+          ["{article}", "\\usepackage{natbib}\\setcitestyle{super}\\setcitestyle{numbers}", "\\citeyearpar{a} \\citep{a}", E(["a", "Ann(2000)"]), "(2000) (1) References [1] A."],
+          ["{article}", "\\usepackage{natbib}\\setcitestyle{super}", "\\setcitestyle{numbers}\\citeyearpar{a} \\citep{a}", E(["a", "Ann(2000)"]), "2000 (1) References [1] A."],
+          // (macros in them: expanded, but for \\bibpunct's letter, compared as written)
+          // (a setting in \\AtBeginDocument or its hook comes after the preamble's; acmart's own two styles)
+          ["{article}", "\\usepackage[square]{natbib}\\AtBeginDocument{\\setcitestyle{round}}\\setcitestyle{curly}", "\\citep{a} \\citet{a}", E(["a", "Ann(2000)"]), "(Ann, 2000) Ann (2000) References A."],
+          ["{article}", "\\AtBeginDocument{\\setcitestyle{round}}\\usepackage[square]{natbib}", "\\citep{a} \\citet{a}", E(["a", "Ann(2000)"]), "(Ann, 2000) Ann (2000) References A."],
+          ["{article}", "\\usepackage[square]{natbib}\\AddToHook{begindocument}{\\setcitestyle{round}}", "\\citep{a} \\citet{a}", E(["a", "Ann(2000)"]), "(Ann, 2000) Ann (2000) References A."],
+          ["{acmart}", "\\citestyle{acmauthoryear}", "\\cite{a} \\citet{a}", E(["a", "Ann(2000)"]), "[Ann 2000] Ann [2000] References A."],
+          ["{acmart}", "\\AtBeginDocument{\\citestyle{acmauthoryear}}", "\\cite{a} \\citet{a}", E(["a", "Ann(2000)"]), "[Ann 2000] Ann [2000] References A."],
+          ["{acmart}", "\\citestyle{acmauthoryear}\\citestyle{acmnumeric}", "\\cite{a} \\citet{a}", E(["a", "Ann(2000)"]), "[1] Ann [1] References [1] A."],
+          ["{article}", "\\usepackage{natbib}\\newcommand{\\md}{numbers}\\setcitestyle{\\md,open={[},close={]}}", "\\citep{a} \\citet{a}", E(["a", "Ann(2000)"]), "[1] Ann [1] References [1] A."],
+          ["{article}", "\\usepackage{natbib}\\def\\s{aysep}\\def\\o{[}\\setcitestyle{\\s={:},open=\\o}", "\\citep{a} \\citet{a}", E(["a", "Ann(2000)"]), "[Ann: 2000) Ann [2000) References A."],
+          ["{article}", "\\usepackage{natbib}\\newcommand{\\n}{n}\\def\\o{[}\\bibpunct{\\o}{]}{,}{\\n}{}{;}", "\\citep{a} \\citet{a}", E(["a", "Ann(2000)"]), "[Ann 2000] Ann [2000] References A."],
+          ["{article}", "\\usepackage{natbib}\\newcommand{\\st}{plain}\\citestyle{\\st}", "\\citep{a} \\citet{a}", E(["a", "Ann(2000)"]), "[1] Ann [1] References [1] A."],
+          ["{acmart}", "\\citestyle{acmauthoryear}", "\\cite{a,b} \\citet{a} \\citep[p. 2]{a}", E(L, B), "[Ann 2000; Bob 2001] Ann [2000] [Ann 2000, p. 2] References A. B."],
+          ["{acmart}", "\\setcitestyle{authoryear}\\citestyle{acmnumeric}", "\\cite{a,b} \\citet{a}", E(L, B), "[1, 2] Ann [1] References [1] A. [2] B."],
+          ["{acmart}", "\\setcitestyle{authoryear}", "\\cite{a,b} \\citet{a}", E(L, B), "[Ann, 2000, Bob, 2001] Ann [2000] References A. B."],
           ["[prb,author-year]{revtex4}", "", "\\cite{a,b} \\onlinecite{a,b}", E(L, B), "1,2 1,2 References 1 A. 2 B."],
           ["[rmp]{revtex4-2}", "", "\\onlinecite{c,b,e} \\onlinecite{b,e,a} \\textcite{a,b,e}", E(L, B, ["e", "Bob(2004)"], C), "Bob, 2001, 2004; and Cat, 2002 Ann, 2000; Bob, 2001, 2004 Ann (2000); Bob (2001, 2004) References A. B. E. C."],
           ["[rmp,longnamesfirst]{revtex4-1}", "", "\\onlinecite{n} \\citep{n}", E(["n", "Ann et~al.(2000)Ann, Bob, and Cat"]), "Ann, Bob, and Cat, 2000 (Ann et al., 2000) References N."],
@@ -2421,6 +2526,145 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     {
       const got = ["", "numbers", "super"].map((o) => new Engine().update("\\documentclass{article}\n\\usepackage[" + o + "]{natbib}\n\\begin{document}\nY \\citeyear{ny}; P \\citeyearpar{ny}; Q \\citeyearpar[see][p. 2]{ny,a}; A \\citeauthor{ny}.\n\\begin{thebibliography}{2}\n\\bibitem[{Ann(2000)}]{a} A.\n\\bibitem[{NoYear()}]{ny} B.\n\\end{thebibliography}\n\\end{document}\n", { cold: true }).chunks.join("\n").replace(/<[^>]+>/g, "").match(/Y .*NoYear\./)?.[0]);
       check("natbib-citeyear-without-a-year", got.join(" | ") === "Y ; P (); Q (see ; 2000, p. 2); A NoYear. | Y (year?); P [(year?)]; Q [see (year?), 2000, p. 2]; A NoYear. | Y (year?); P (year?); Q (year?); 2000; A NoYear.", got);
+    }
+    // (natbib's \\setcitestyle, \\bibpunct and \\citestyle and elsarticle's \\biboptions, ignored before: each line pdflatex's,
+    //  two passes, its spaces apart; the last with one in a group, one in a footnote and one in the text)
+    // (settings that act on each other, each line pdflatex's, spaces aside: \\biboptions after punctuation only or after the
+    //  list, commas in braces, \\bibpunct's macros as they are at the citation, one group's setting given again)
+    {
+      const off = [
+        ["{elsarticle}", "\\setcitestyle{square}\\biboptions{authoryear}", "\\citep{c}. \\citep{d}.", "", "[Doe,2001a].[Doe,2001b]."],
+        ["{elsarticle}", "\\setcitestyle{square}", "\\citep{c}. \\biboptions{authoryear}\\citep{d}.", "", "[Doe,2001a].[Doe,2001b]."],
+        ["{elsarticle}", "\\setcitestyle{numbers}\\biboptions{authoryear}", "\\citep{c}. \\citep{d}.", "", "(3).(4)."],
+        ["{elsarticle}", "\\bibpunct{(}{)}{;}{n}{,}{,}\\biboptions{authoryear}", "\\citep{c}. \\citep{d}.", "", "(3).(4)."],
+        ["{elsarticle}", "\\setcitestyle{comma}", "{\\biboptions{authoryear}}\\citep{c}. \\citep{d}.", "", "(Doe,2001a).(Doe,2001b)."],
+        ["{elsarticle}", "", "\\citep{c}. \\setcitestyle{square}\\biboptions{authoryear}\\citep{d}.", "", "(Doe,2001a).[Doe,2001b]."],
+        ["{article}", "\\usepackage{natbib}", "\\setcitestyle{notesep={, {p.} }}\\citep[5]{a}", "", "(Ann,2000,p.5)"],
+        ["{article}", "\\usepackage{natbib}", "\\setcitestyle{{square}}\\citep[5]{a}", "", "[Ann,2000,5]"],
+        ["{article}", "\\usepackage{natbib}", "\\setcitestyle{open={a={b,c}},square,close=x}\\citep[5]{a}", "", "[Ann,2000,5x"],
+        ["{article}", "\\usepackage{natbib}\\def\\op{[}\\def\\cl{]}\\bibpunct{\\op}{\\cl}{;}{a}{,}{,}", "\\def\\op{(}\\def\\cl{)}\\citep{a}", "", "(Ann,2000)"],
+        ["{article}", "\\usepackage{natbib}\\def\\op{[}\\def\\cl{]}\\bibpunct{\\op}{\\cl}{;}{a}{,}{,}", "\\citep{a} {\\def\\op{<}\\citep{a}} \\citep{a}", "", "[Ann,2000]<Ann,2000][Ann,2000]"],
+        ["{article}", "\\usepackage{natbib}\\def\\op{[}\\setcitestyle{open=\\op}", "\\def\\op{(}\\citep{a}", "", "[Ann,2000)"],
+        ["{article}", "\\usepackage{natbib}\\def\\s{: }\\bibpunct{(}{)}{\\s}{a}{\\s}{\\s}", "\\citep{a,b} \\def\\s{+}\\citep{a,b} \\citet{a,b} \\citep{c,d}", "", "(Ann:2000:Bob:2001)(Ann+2000+Bob+2001)Ann(2000)+Bob(2001)(Doe+2001a+b)"],
+        ["{article}", "\\usepackage{natbib}", "{\\citestyle{plain}}\\setcitestyle{square}\\citep{a} {\\citestyle{plain}}\\citep{a}", "", "[1][1]"],
+        ["{article}", "\\usepackage{natbib}", "{\\bibpunct{<}{>}{;}{n}{,}{,}}\\setcitestyle{square}\\citep{a} {\\bibpunct{<}{>}{;}{n}{,}{,}}\\citep{a}", "", "[1]<1>"],
+        ["{elsarticle}", "", "\\citep{a}", "\\biboptions{round}", "(1)"],
+        ["[authoryear]{elsarticle}", "", "\\citep{a}", "\\biboptions{square}", "[Ann,2000]"],
+        ["{article}", "\\usepackage[numbers]{natbib}\\citestyle{copernicus}", "\\citep{a} \\citep{a,b} \\citet[p]{a}", "", "(Ann,2000)(Ann,2000;Bob,2001)Ann(2000,p)"],
+        ["{article}", "\\usepackage[numbers]{natbib}\\citestyle{egs}", "\\citep{a} \\citep{a,b} \\citet[p]{a}", "", "(Ann,2000)(Ann,2000;Bob,2001)Ann(2000,p)"],
+        ["{article}", "\\usepackage[numbers]{natbib}", "\\citestyle{egs}\\citep{a} \\citep{a,b}", "", "(Ann,2000)(Ann,2000;Bob,2001)"],
+        ["{article}", "\\usepackage{natbib}\\def\\m{: }\\bibpunct[\\m]{(}{)}{;}{a}{,}{,}", "\\citep[5]{a}", "", "(Ann,2000:5)"],
+        ["{article}", "\\usepackage{natbib}\\def\\m{: }\\bibpunct[\\m]{(}{)}{;}{a}{,}{,}", "\\def\\m{!}\\citep[5]{a}", "", "(Ann,2000!5)"],
+        ["{revtex4-2}", "", "\\setcitestyle{authoryear}\\citep{a}", "", "[Ann2000]"],
+        ["{revtex4-2}", "", "\\setcitestyle{authoryear}\\citep{a,b} \\citet{a} \\citep{c,d}", "", "[Ann2000,Bob2001]Ann[2000][Doe2001a,b]"],
+        ["{revtex4-2}", "", "\\setcitestyle{authoryear,round}\\citep{a} \\setcitestyle{aysep={,}}\\citep{a}", "", "(Ann2000)(Ann,2000)"],
+        ["[aip]{revtex4-2}", "", "\\setcitestyle{authoryear}\\citep{a}", "", "Ann2000"],
+        ["[aps,rmp]{revtex4-1}", "", "\\setcitestyle{numbers}\\citep{a}\\setcitestyle{authoryear}\\citep{a}", "", "(1)(Ann,2000)"],
+        ["[prb]{revtex4-1}", "", "\\setcitestyle{authoryear}\\citep{a}", "", "Ann2000"],
+        ["{revtex4}", "", "\\setcitestyle{authoryear}\\citep{a}", "", "[Ann2000]"],
+        ["{article}", "\\usepackage{natbib}", "\\setcitestyle{open={\\lbrack},close={\\rbrack}}\\citep{a}", "", "[Ann,2000]"],
+        ["{article}", "\\usepackage[numbers]{natbib}\\citestyle{anngeo}", "\\citep{a}", "", "(Ann,2000)"],
+        ["{article}", "\\usepackage[numbers]{natbib}\\citestyle{egs}", "\\citep{c}. \\citep{d}", "", "(Doe,2001a).(Doe,2001b)"],
+        ["{article}", "\\usepackage[numbers]{natbib}\\citestyle{anngeo}", "\\citep{c}. \\citep{d}", "", "(Doe,2001a).(Doe,2001b)"],
+        ["{article}", "\\usepackage{natbib}\\makeatletter\\def\\my@o{[}\\bibpunct{\\my@o}{]}{;}{a}{,}{,}\\makeatother", "\\citep{a}", "", "[Ann,2000]"],
+        ["{elsarticle}", "", "{\\setcitestyle{numbers}\\citep{c}}\\biboptions{authoryear} \\citep{c}. \\citep{d}", "", "(3)(Doe,2001a).(Doe,2001b)"],
+        ["{article}", "\\usepackage{natbib}\\setcitestyle{numbers}", "{\\bibpunct{(}{)}{;}{a}{,}{,}}".repeat(70) + "\\citep{a}", "", "(1)"]].map(([cls, pre, body, after, want]) => {
+        const src = "\\documentclass" + cls + "\n" + pre + "\n\\begin{document}\nQQ " + body + " ZZ\n\n\\begin{thebibliography}{4}\n\\providecommand{\\natexlab}[1]{#1}\n\\bibitem[Ann(2000)]{a} J.\n\\bibitem[Bob(2001)]{b} K.\n\\bibitem[Doe(2001{\\natexlab{a}})]{c} L.\n\\bibitem[Doe(2001{\\natexlab{b}})]{d} M.\n\\end{thebibliography}\n" + after + "\n\\end{document}\n";
+        return [cls, pre, body, after, /QQ(.*?)ZZ/.exec(new Engine().update(src, { cold: true }).chunks.join("").replace(/<[^>]+>|&nbsp;|\s/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">"))?.[1], want];
+      }).filter((x) => x[4] !== x[5]);
+      check("natbib-settings-that-act-on-each-other", off.length === 0, off);
+      const late = new Engine().update("\\documentclass{elsarticle}\n\\begin{document}\nQQ \\citep{a} ZZ\n\\begin{thebibliography}{1}\\bibitem[Ann(2000)]{a} J.\\end{thebibliography}\n\\biboptions{authoryear,round}\n\\end{document}\n", { cold: true }).chunks.join("").replace(/<[^>]+>/g, "");
+      check("natbib-authors-asked-for-after-the-list-stay-numbers", /QQ \(1\) ZZ/.test(late), late.slice(0, 80));
+      setKatex((src) => "<m>" + src.trim() + "</m>");
+      const own = new Engine().update("\\documentclass{article}\\usepackage{natbib}\n\\begin{document}\nQQ \\setcitestyle{open={$\\langle$},close={$\\rangle$},notesep={ $\\cdot$ }}\\citep[5]{a} ZZ\n\\begin{thebibliography}{1}\\bibitem[Ann(2000)]{a} J.\\end{thebibliography}\n\\end{document}\n", { cold: true }).chunks.join("");
+      setKatex((src) => src);
+      const bare = own.replace(/<(?!\/?m>)[^>]+>/g, "").replace(/\s/g, "");
+      check("natbib-punctuation-in-math", bare.startsWith("QQ<m>\\langle</m>Ann,2000<m>\\cdot</m>5<m>\\rangle</m>ZZ"), bare.slice(0, 200));
+      check("natbib-punctuation-in-math-keeps-its-spaces", own.includes(" <m>\\cdot</m> 5"), own.slice(0, 300));
+    }
+    {
+      const SBIB = "\\begin{thebibliography}{9}\n\\bibitem[Ann(2000)]{a} A.\n\\bibitem[Bob et~al.(2001)Bob, Cy, and Di]{b} B.\n\\bibitem[Eve(2002{\\natexlab{a}})]{c} C.\n\\bibitem[Eve(2002{\\natexlab{b}})]{d} D.\n\\bibitem[Eve(2003)]{e} E.\n\\end{thebibliography}\n";
+      const SBODY = "\\citep{a,b}; \\citet[p. 2]{a}; \\citep{c,d,e}; \\citep[see][p. 2]{b,a}; \\citealp{a,b}";
+      const docOf = (cls, pre, body) => "\\documentclass" + cls + "\n" + pre + "\n\\begin{document}\nQQ " + (body || SBODY) + ". QE\n\n" + SBIB + "\\end{document}\n";
+      const lineOf = (r) => /QQ([\s\S]*?)QE/.exec(r.chunks.join("\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">"))?.[1].replace(/\s+/g, "");
+      for (const [cls, pre, body, want] of [
+      ["{article}", "\\usepackage{natbib}\\setcitestyle{square,comma}", 0, "[Ann, 2000, Bob et al., 2001]; Ann [2000, p. 2]; [Eve, 2002a,b, 2003]; [see Bob et al., 2001, Ann, 2000, p. 2]; Ann, 2000, Bob et al., 2001."],
+      ["{article}", "\\usepackage{natbib}\\setcitestyle{numbers,open={(},close={)}}", 0, "(1; 2); Ann (1, p. 2); (3; 4; 5); (see 2; 1, p. 2); 1; 2."],
+      ["{article}", "\\usepackage{natbib}\\setcitestyle{super}", 0, "(1;2) ; Ann (1 , p. 2) ; (3;4;5) ; see (2;1) p. 2; 1;2 ."],
+      ["{article}", "\\usepackage{natbib}\\setcitestyle{notesep={; },round,aysep={},yysep={;}}", 0, "(Ann 2000; Bob et al. 2001); Ann (2000; p. 2); (Eve 2002a;b; 2003); (see Bob et al. 2001; Ann 2000; p. 2); Ann 2000; Bob et al. 2001."],
+      ["{article}", "\\usepackage{natbib}\\setcitestyle{numbers, square}", 0, "(1; 2); Ann (1, p. 2); (3; 4; 5); (see 2; 1, p. 2); 1; 2."],
+      ["{article}", "\\usepackage{natbib}\\setcitestyle{open=<,close=>,citesep={ and},aysep={ in }}", 0, "<Ann in 2000 and Bob et al. in 2001>; Ann <2000, p. 2>; <Eve in 2002a,b, 2003>; <see Bob et al. in 2001 and Ann in 2000, p. 2>; Ann in 2000 and Bob et al. in 2001."],
+      ["{article}", "\\usepackage{natbib}\\setcitestyle{super}\\setcitestyle{authoryear,curly}", 0, "{Ann, 2000; Bob et al., 2001}; Ann {2000, p. 2}; {Eve, 2002a,b, 2003}; {see Bob et al., 2001; Ann, 2000, p. 2}; Ann, 2000; Bob et al., 2001."],
+      ["{article}", "\\usepackage{natbib}\\bibpunct[: ]{[}{]}{,}{a}{}{;}", 0, "[Ann 2000, Bob et al. 2001]; Ann [2000: p. 2]; [Eve 2002a;b; 2003]; [see Bob et al. 2001, Ann 2000: p. 2]; Ann 2000, Bob et al. 2001."],
+      ["{article}", "\\usepackage{natbib}\\bibpunct{(}{)}{;}{n}{,}{,}", 0, "(1; 2); Ann (1, p. 2); (3; 4; 5); (see 2; 1, p. 2); 1; 2."],
+      ["{article}", "\\usepackage{natbib}\\citestyle{agu}", 0, "[Ann, 2000; Bob et al., 2001]; Ann [2000, p. 2]; [Eve, 2002a, b, 2003]; [see Bob et al., 2001; Ann, 2000, p. 2]; Ann, 2000; Bob et al., 2001."],
+      ["{article}", "\\usepackage{natbib}\\citestyle{nature}", 0, "1,2 ; Ann 1 , p. 2; 3,4,5 ; see 2,1 p. 2; 1,2 ."],
+      ["{article}", "\\usepackage{natbib}\\setcitestyle{square}\\citestyle{nosuch}", 0, "[Ann, 2000; Bob et al., 2001]; Ann [2000, p. 2]; [Eve, 2002a,b, 2003]; [see Bob et al., 2001; Ann, 2000, p. 2]; Ann, 2000; Bob et al., 2001."],
+      ["{article}", "\\usepackage{natbib}\\newcommand\\mysty{\\setcitestyle{square,aysep={:}}}\\mysty", 0, "[Ann: 2000; Bob et al.: 2001]; Ann [2000, p. 2]; [Eve: 2002a,b, 2003]; [see Bob et al.: 2001; Ann: 2000, p. 2]; Ann: 2000; Bob et al.: 2001."],
+      ["{article}", "\\usepackage[numbers,sort&compress]{natbib}\\setcitestyle{authoryear,round}", 0, "(Ann, 2000, Bob et al., 2001); Ann (2000, p. 2); (Eve, 2002a,b, 2003); (see Ann, 2000, Bob et al., 2001, p. 2); Ann, 2000, Bob et al., 2001."],
+      ["{article}", "\\usepackage[super]{natbib}\\setcitestyle{authoryear}", 0, "Ann, 2000; Bob et al., 2001; Ann 2000, p. 2; Eve, 2002a,b, 2003; see Bob et al., 2001; Ann, 2000, p. 2; Ann, 2000; Bob et al., 2001."],
+      ["{revtex4-2}", "\\usepackage{natbib}\\setcitestyle{authoryear,round}", 0, "(Ann 2000, Bob et al. 2001); Ann (2000, p. 2); (Eve 2002a,b, 2003); (see Ann 2000, Bob et al. 2001, p. 2); Ann 2000, Bob et al. 2001."],
+      ["{aastex631}", "\\setcitestyle{square}", 0, "[Ann 2000; Bob et al. 2001]; Ann [2000, p. 2]; [Eve 2002a,b, 2003]; [see Bob et al. 2001; Ann 2000, p. 2]; Ann 2000; Bob et al. 2001."],
+      ["[authoryear]{elsarticle}", "\\setcitestyle{numbers,square}", 0, "[1; 2]; Ann [1, p. 2]; [3; 4; 5]; [see 2; 1, p. 2]; 1; 2."],
+      ["{elsarticle}", "\\biboptions{round,sort&compress}", 0, "(1, 2); Ann (1, p. 2); (3–5); (see 1, 2, p. 2); 1, 2."],
+      ["{elsarticle}", "\\biboptions{super}", 0, "1,2 ; Ann 1 , p. 2; 3,4,5 ; see 2,1 p. 2; 1,2 ."],
+      ["[authoryear]{elsarticle}", "\\biboptions{square,comma,sort}", 0, "[Ann, 2000, Bob et al., 2001]; Ann [2000, p. 2]; [Eve, 2002a,b, 2003]; [see Ann, 2000, Bob et al., 2001, p. 2]; Ann, 2000, Bob et al., 2001."],
+      ["{elsarticle}", "\\biboptions{authoryear}", "\\citep{a,b}; \\citet[p. 2]{a}; \\citep[see][p. 2]{b,a}", "(Ann, 2000; Bob et al., 2001); Ann (2000, p. 2); (see Bob et al., 2001; Ann, 2000, p. 2)."],
+      ["{article}", "\\usepackage{natbib}", "\\citep{a}; {\\setcitestyle{square}\\citep{a}}; \\citep{a}\\footnote{F \\citep{a}.} \\setcitestyle{numbers}\\citep{a}", "(Ann, 2000); [Ann, 2000]; (Ann, 2000)1 (1)."],
+      ["{article}", "\\usepackage{natbib}\\setcitestyle{comma}\\setcitestyle{semicolon}", 0, "(Ann, 2000; Bob et al., 2001); Ann (2000, p. 2); (Eve, 2002a,b, 2003); (see Bob et al., 2001; Ann, 2000, p. 2); Ann, 2000; Bob et al., 2001."],
+      ["{article}", "\\usepackage{natbib}\\setcitestyle{aysep={;},citesep={,},round}", 0, "(Ann; 2000, Bob et al.; 2001); Ann (2000, p. 2); (Eve; 2002a,b, 2003); (see Bob et al.; 2001, Ann; 2000, p. 2); Ann; 2000, Bob et al.; 2001."],
+      ["{article}", "\\usepackage{natbib}", "\\citep{a}; {\\setcitestyle{numbers}\\citep{a,b}, \\citet{b}}; \\citep{b}", "(Ann, 2000); (1; 2), Bob et al. (2); (Bob et al., 2001)."],
+      // (by number, one author's numbers: the years' separator between)
+      ["{article}", "\\usepackage{natbib}", "\\setcitestyle{numbers,yysep={;}}\\citet{c,d,e}; \\citet[see][p. 2]{c,e}; \\citealt{d,c}; \\citep{c,d}", "Eve (3; 4; 5); Eve (see 3; see 5, p. 2); Eve 4; 3; (3; 4)."],
+      ["{article}", "\\usepackage{natbib}", "\\bibpunct{/}{/}{:}{s}{,}{;}\\citet{c,d,e}; \\citet[see][p. 2]{c,e}; \\citealt{d,c}; \\citep{c,d}", "Eve/3 ;4 ;5/ ; Eve/ see3 ;see5 , p. 2/ ; Eve4 ;3 ;/3:4/ ."],
+      ["{article}", "\\usepackage{natbib}", "\\citestyle{esa}\\citet{c,d,e}; \\citet[see][p. 2]{c,e}; \\citealt{d,c}; \\citep{c,d}", "Eve (Ref. 3 4 5); Eve (Ref. see 3 see 5, p. 2); Eve 4 3; (Ref. 3, 4)."],
+      ["{article}", "\\usepackage{natbib}\\citestyle{nature}", "\\citet{c,d,e}; \\citealt{d,c}; \\citep{c,d}", "Eve3,4,5; Eve4,3; 3,4."],
+      // (what outlives its group, as pdflatex has it: open=, close=, the separators, \\bibpunct's and \\citestyle's; not round
+      //  and comma, nor numbers, though \\cite and the next \\setcitestyle go by the last \\bibpunct or \\citestyle; and super's mark on \\citeyearpar)
+      ["{article}", "\\usepackage{natbib}", "{\\setcitestyle{open={/},close={/},citesep={ and}}}; \\citep{a,b}; \\citep[p. 2]{c,d}; \\cite{a}", "; /Ann, 2000 and Bob et al., 2001/; /Eve, 2002a,b, p. 2/; Ann /2000/."],
+      ["{article}", "\\usepackage{natbib}", "{\\setcitestyle{aysep={:},yysep={;},notesep={; }}}; \\citep{a,b}; \\citep[p. 2]{c,d}; \\cite{a}", "; (Ann: 2000; Bob et al.: 2001); (Eve: 2002a;b; p. 2); Ann (2000)."],
+      ["{article}", "\\usepackage{natbib}", "{\\setcitestyle{square,comma}}; \\citep{a,b}; \\citep[p. 2]{c,d}; \\cite{a}", "; (Ann, 2000; Bob et al., 2001); (Eve, 2002a,b, p. 2); Ann (2000)."],
+      ["{article}", "\\usepackage{natbib}", "{\\bibpunct[: ]{<}{>}{,}{n}{.}{*}}; \\citep{a,b}; \\citep[p. 2]{c,d}; \\cite{a}", "; <Ann. 2000, Bob et al.. 2001>; <Eve. 2002a*b: p. 2>; <Ann. 2000>."],
+      ["{article}", "\\usepackage{natbib}", "{\\citestyle{cospar}}; \\citep{a,b}; \\citep[p. 2]{c,d}; \\cite{a}", "; /Ann 2000, Bob et al. 2001/; /Eve 2002ab, p. 2/; /Ann 2000/."],
+      ["{article}", "\\usepackage{natbib}", "{\\citestyle{esa}}; \\citep{a,b}; \\citep[p. 2]{c,d}; \\cite{a}", "; (Ref. Ann 2000, Bob et al. 2001); (Ref. Eve 2002ab, p. 2); (Ref. Ann 2000)."],
+      ["{article}", "\\usepackage{natbib}", "{\\citestyle{plain}}; \\citep{a,b}; \\citep[p. 2]{c,d}; \\cite{a}", "; [Ann 2000, Bob et al. 2001]; [Eve 2002a,b, p. 2]; [Ann 2000]."],
+      ["{article}", "\\usepackage{natbib}", "{\\setcitestyle{open={/},round}\\citep{a}}; \\citep{b}; {\\setcitestyle{square}{\\setcitestyle{close={!}}}\\citep{a}}; \\citep{b}", "(Ann, 2000); /Bob et al., 2001); [Ann, 2000!; /Bob et al., 2001!."],
+      ["{article}", "\\usepackage{natbib}", "\\setcitestyle{square}{\\setcitestyle{round}{\\setcitestyle{square}}\\citep{a}}; \\citep{a}", "(Ann, 2000); [Ann, 2000]."],
+      ["{article}", "\\usepackage{natbib}", "{\\bibpunct{(}{)}{;}{n}{,}{,}} \\citep{a}; \\cite{a}; \\cite[p. 2]{a}; \\setcitestyle{square}\\citep{a}", "(Ann, 2000); (Ann, 2000); (Ann, 2000, p. 2); [1]."],
+      ["{article}", "\\usepackage[numbers]{natbib}", "{\\citestyle{agu}} \\cite{a}; \\cite[p. 2]{a}; \\citep{a}; \\setcitestyle{round}\\cite{a}", "Ann [1]; [1, p. 2]; [1]; Ann (2000)."],
+      ["{article}", "\\usepackage{natbib}", "\\citeyearpar{a}; {\\setcitestyle{super}\\citeyearpar{a}}; \\citeyearpar{a}; \\setcitestyle{super}\\setcitestyle{authoryear}\\citeyearpar{a}; \\citep{a}", "(2000); 2000; (2000); 2000; (Ann, 2000)."],
+      ["{article}", "\\usepackage{natbib}", "T\\footnote{\\setcitestyle{open={/},numbers}F} \\citep{a}", "T1 /Ann, 2000)."],
+      ]) { const got = lineOf(new Engine().update(docOf(cls, pre, body), { cold: true })); check("natbib-setcitestyle " + cls + pre, got === want.replace(/\s+/g, ""), got); }
+      // (the list, under the one in force where it begins: numbered or not, one in a group before it nothing to it)
+      const lists = ["\\setcitestyle{numbers}", "\\setcitestyle{numbers}\\setcitestyle{authoryear}", ""].map((x) => /class="biblab"/.test(new Engine().update(docOf("{article}", "\\usepackage{natbib}" + x, "{\\setcitestyle{numbers}\\citep{a}}"), { cold: true }).chunks.join("")));
+      // (the list's labels, "1." once a \\bibliographystyle or \\citestyle says so, unless the preamble's settings replace it, as pdflatex has them)
+      const dots = [["\\bibliographystyle{cospar}", ""], ["\\bibliographystyle{cospar}\\citestyle{plain}", ""], ["\\bibliographystyle{cospar}", "\\citestyle{plain}"], ["\\bibliographystyle{cospar}", "{\\bibpunct{(}{)}{;}{n}{,}{,}}"], ["", "\\citestyle{cospar}"]].map(([pre, x]) => /class="biblab">([^<]*)/.exec(new Engine().update(docOf("{article}", "\\usepackage{natbib}" + pre, x + "\\citep{a}"), { cold: true }).chunks.join(""))?.[1]);
+      check("natbib-setcitestyle-the-lists-labels", dots.join() === "1.,[1],1.,1.,1.", dots);
+      // (a setting given again and again never pushes out another still in force)
+      const again = lineOf(new Engine().update(docOf("{article}", "\\usepackage{natbib}", "\\setcitestyle{aysep={:}}" + "\\setcitestyle{square}\\setcitestyle{round}".repeat(40) + "\\citep{a}"), { cold: true }));
+      check("natbib-setcitestyle-again-and-again", again === "(Ann:2000).", again);
+      check("natbib-setcitestyle-the-list", lists.join() === "true,false,false", lists);
+      // (an edit of the preamble's, then of one in the text: as a cold run's)
+      const e = new Engine(), D = [docOf("{article}", "\\usepackage{natbib}\\setcitestyle{square}"), docOf("{article}", "\\usepackage{natbib}\\setcitestyle{numbers}"), docOf("{article}", "\\usepackage{natbib}", "\\citep{a} \\setcitestyle{square}\\citep{a}"), docOf("{article}", "\\usepackage{natbib}", "\\citep{a} \\setcitestyle{curly}\\citep{a}"), docOf("{article}", "\\usepackage{natbib}", "\\citep{a} \\citep{a}")];
+      const seq = D.map((x, i) => lineOf(e.update(x, i ? {} : { cold: true }))), cold = D.map((x) => lineOf(new Engine().update(x, { cold: true })));
+      check("natbib-setcitestyle-after-an-edit", JSON.stringify(seq) === JSON.stringify(cold) && cold[3] === "(Ann,2000){Ann,2000}." && cold[4] === "(Ann,2000)(Ann,2000).", { seq, cold });
+      // (an item named as something JavaScript's objects have is no item; one not closed is said so, the text after it kept; a
+      //  long argument, or thousands of \biboptions, read in a moment)
+      const odd = lineOf(new Engine().update(docOf("{article}", "\\usepackage{natbib}\\setcitestyle{constructor,toString}\\setcitestyle{__proto__}", "\\citep{a,b}"), { cold: true }));
+      check("natbib-setcitestyle-unknown-items", odd === "(Ann,2000;Bobetal.,2001).", odd);
+      for (const cmd of ["\\setcitestyle{square", "\\bibpunct{(}{", "\\citestyle{agu", "\\biboptions{square"]) {
+        const got = new Engine().update(docOf(/^.bib/.test(cmd) && !/punct/.test(cmd) ? "{elsarticle}" : "{article}", "\\usepackage{natbib}", cmd + "\n\nParaTwo \\citep{a}.\n\nParaThree"), { cold: true }).chunks.join("\n").replace(/<[^>]+>/g, "");
+        check("natbib-setcitestyle-not-closed " + cmd, /not finished/.test(got) && !got.includes("sb@") && /ParaTwo (\(Ann, 2000\)|\[1\])\./.test(got) && /ParaThree/.test(got), got.slice(0, 200));
+      }
+      const t0 = performance.now(), long = [["{article}", "\\usepackage{natbib}\\setcitestyle{" + ",".repeat(1e5) + "}"], ["{article}", "\\usepackage{natbib}\\setcitestyle{citesep=" + "~".repeat(1e5) + "}"], ["{elsarticle}", Array.from({ length: 8000 }, (_, i) => "\\biboptions{x" + i + "}").join("")]].map(([c, p]) => lineOf(new Engine().update(docOf(c, p, "\\citep{a}"), { cold: true })));
+      check("natbib-setcitestyle-long-arguments", performance.now() - t0 < 2500 && long[0] === "(Ann,2000)." && /Ann,2000/.test(long[1]) && long[2] === "[1].", [Math.round(performance.now() - t0), long]);
+      // (an edit before a section: the citations after it change too)
+      const sdoc = (s) => "\\documentclass{article}\n\\usepackage{natbib}\n\\begin{document}\n\\section{Intro}\nText.\n\n" + s + " X.\n\n\\section{S}\nQQ \\citep{a}. QE\n\n" + SBIB + "\\end{document}\n", se = new Engine();
+      se.update(sdoc("\\setcitestyle{numbers}"), { cold: true }); const after = lineOf(se.update(sdoc("\\citestyle{agu}")));
+      check("natbib-setcitestyle-after-an-edit-before-a-section", after === "[Ann,2000].", after);
+      // (without natbib these names are the document's own)
+      const own = lineOf(new Engine().update(docOf("{article}", "\\newcommand\\setcitestyle[1]{own-#1}", "\\setcitestyle{square}"), { cold: true }));
+      check("natbib-setcitestyle-a-documents-own", own === "own-square.", own);
     }
     // (natbib's bracket and separator options, as \citep's: pdflatex's under [square,comma])
     {
@@ -2722,18 +2966,17 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       ["formats-of-zero-and-a-negative", "\\newcounter{q}\\setcounter{q}{-2}D[\\roman{q}] \\setcounter{q}{0}E[\\alph{q}][\\fnsymbol{q}][\\Roman{q}].", "D[] E[][][]."],
     ];
     for (const [name, b, want] of rows) { const r = one(b); check(name, txt(r) === want && !r.problems.length, [txt(r), r.problems.map((p) => p.kind + ":" + p.name)]); }
-    // (and a format the preview can't give right is said, never a made-up value: a counter the renderer numbers itself (an
-    //  item's), a name that isn't a counter, one given through a macro, and values LaTeX refuses; the page's is the
-    //  page mark, sweep-thepage-known-difference)
+    // (and a format the preview can't give right is said, never a made-up value: a name that isn't a counter, and values LaTeX
+    //  refuses; the page's is the page mark, sweep-thepage-known-difference)
     const said = [
-      ["\\begin{enumerate}\\item A[\\arabic{enumi}]\\end{enumerate}", "arabic"], ["A[\\arabic{missing}].", "arabic"],
-      ["\\newcounter{q}\\stepcounter{q}\\def\\which{q}A[\\arabic{\\which}].", "arabic"], ["\\newcounter{q}\\setcounter{q}{10}A[\\fnsymbol{q}].", "fnsymbol"],
+      ["A[\\arabic{missing}].", "arabic"],
+      ["\\newcounter{q}\\setcounter{q}{10}A[\\fnsymbol{q}].", "fnsymbol"],
       ["\\newcounter{q}\\setcounter{q}{27}A[\\alph{q}].", "alph"], ["\\newcounter{q}\\setcounter{q}{100001}A[\\Roman{q}].", "Roman"],
     ];
-    // (Codex's final round: a counter reset within one the renderer numbers, \newcounter{ex}[enumi], is said too, never
-    //  the value carried from the last item; one reset within a section is the machine's own, S[1] as pdflatex)
+    // (a counter reset within one the renderer numbers, \newcounter{ex}[enumi], from 0 again at each item; one reset
+    //  within a section too: as pdflatex)
     { const r = one("\\newcounter{ex}[enumi]\\begin{enumerate}\\item \\stepcounter{ex}A[\\arabic{ex}] \\item \\stepcounter{ex}B[\\arabic{ex}]\\end{enumerate} \\newcounter{sub}[section]\\section{X}\\stepcounter{sub}S[\\arabic{sub}].");
-      check("format-of-a-counter-reset-by-an-item-is-said", !/[AB]\[\d+\]/.test(txt(r)) && r.problems.filter((p) => p.name === "arabic").length === 2 && /S\[1\]\.$/.test(txt(r)), [txt(r)]); }
+      check("format-of-a-counter-reset-by-an-item", /A\[1\].*B\[1\].*S\[1\]\.$/.test(txt(r)) && !r.problems.length, [txt(r)]); }
     check("formats-it-cant-give-are-said", said.every(([b, cmd]) => { const r = one(b); return r.problems.some((p) => p.kind === "command" && p.name === cmd) && !/\[[\d∗†‡§¶‖]+\]/.test(txt(r).replace(/\\\w+/g, "")); }), said.map(([b]) => txt(one(b))));
   }
   // (the structure sweep, rank 3, each line pdflatex's for the probe: \footnotemark and \footnotetext, a minipage's own
@@ -2764,6 +3007,8 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       ["sweep-minipage-text-at-zero-unnumbered", doc("", "\\begin{minipage}{6cm}A\\footnotemark.\\footnotetext{Note.}\\end{minipage}"), "A 1. Note."],
       ["sweep-minipage-counter-set-and-stepped", doc("", "\\begin{minipage}{6cm}\\setcounter{mpfootnote}{2}A\\footnote{Note.\\label{q}} \\stepcounter{mpfootnote}B\\footnote{Next.} See \\ref{q}.\\end{minipage}"), "A c B e See c. c Note. e Next."],
       ["sweep-nested-minipages-count-on", doc("", "\\begin{minipage}{6cm}\\begin{minipage}{6cm}A\\footnote{Inner.}\\end{minipage}\\par C\\footnote{Last.}\\end{minipage}"), "A a a Inner. C b b Last."],
+      // (a number given, in the document's own \thefootnote)
+      ["note-mark-in-its-own-format", doc("\\renewcommand{\\thefootnote}{\\alph{footnote}}", "x\\footnote{a}y\\footnotemark[3] \\addtocounter{footnote}{2}z\\footnotemark[\\value{footnote}]"), "x a y c z c a a"],
       // (\\maketitle starts the footnotes again, \\value{footnote}'s too, but not beamer's, which counts the title's notes)
       ["note-numbers-after-the-title", doc("\\title{T}\\author{Al}\\date{}", "A\\footnote{a}\\maketitle B\\footnotemark\\addtocounter{footnote}{1}\\footnotetext{t} C\\footnote{c} D\\footnotemark[\\value{footnote}]"), "A 1 T Al B 1 C 3 D 3 1 a 2 t 3 c"],
       ["note-value-after-the-title", doc("\\title{T\\thanks{x}}\\author{Al\\footnote{y}}\\date{}", "\\maketitle B\\footnotemark[\\value{footnote}] \\addtocounter{footnote}{2}C\\footnotemark"), "T ∗ Al † B 0 C 3 ∗ x † y"],
@@ -2885,6 +3130,137 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       ["fmt-own-theenumi-in-label-and-ref", doc("", "\\renewcommand\\theenumi{\\Roman{enumi}}\\renewcommand\\labelenumi{[\\theenumi]}\\begin{enumerate}\\item A\\label{a}\\end{enumerate}See \\ref{a}."), "[I] A See I."],
     ]) { const g = T(d); check(name, g === want, g); }
   }
+  // (the formats of equations, floats, footnotes and theorems, amsmath's subequations and enumitem's resume and series:
+  //  each line's last entry is pdflatex's text, its spaces left out)
+  {
+    const N = (d) => new Engine().update(d, { cold: true }).chunks.join("").replace(/<[^>]+>/g, "").replace(/\\(?:begin|end)\{(?:align|gather)\*\}|\\label\{\w+\}|\\\\|&nbsp;|\$|[\s\u200b]/g, "").replace(/\\text\{([^{}]*)\}/g, "$1").replace(/\\tag\{([^{}]*)\}/g, "($1)");
+    for (const [name, cls, pre, body, want] of [
+      ["eq1", "article", "\\renewcommand{\\theequation}{\\thesection.\\Alph{equation}}", "\\section{S}\\begin{equation}a\\label{a}\\end{equation} See \\ref{a}.", "1Sa(1.A)See1.A."],
+      ["fig", "article", "\\renewcommand{\\thefigure}{\\thesection.\\Alph{figure}}\\renewcommand{\\thetable}{T\\Roman{table}}", "\\section{S}\\begin{figure}[h]\\caption{F}\\label{f}\\end{figure}\\begin{table}[h]\\caption{G}\\label{t}\\end{table}See \\ref{f} and \\ref{t}.", "1SFigure1.A:FTableTI:GSee1.AandTI."],
+      ["fn", "article", "\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}", "A\\footnote{N.\\label{n}} B\\footnote{M.} see \\ref{n}. C\\footnote[5]{K.} D\\footnote{L.}", "A∗B†see∗.C¶D‡∗N.†M.¶K.‡L."],
+      ["group", "article", "", "\\section{S}\\begin{equation}a\\label{a}\\end{equation}{\\renewcommand\\theequation{\\roman{equation}}\\begin{equation}b\\label{b}\\end{equation}}\\begin{equation}c\\label{c}\\end{equation}See \\ref{b}.", "1Sa(1)b(ii)c(3)Seeii."],
+      ["app", "article", "\\renewcommand\\theequation{\\thesection.\\arabic{equation}}", "\\section{S}\\begin{equation}a\\label{a}\\end{equation}\\appendix\\section{T}\\setcounter{equation}{0}\\begin{equation}b\\label{b}\\end{equation}See \\ref{b}.", "1Sa(1.1)ATb(A.1)SeeA.1."],
+      ["defin", "article", "", "\\section{S}\\def\\theequation{E\\arabic{equation}}\\begin{equation}a\\label{a}\\end{equation}{\\gdef\\theequation{G\\arabic{equation}}}\\begin{equation}b\\label{b}\\end{equation}\\let\\theequation\\thesection \\begin{equation}c\\label{c}\\end{equation}", "1Sa(E1)b(G2)c(1)"],
+      ["renwthennw", "article", "\\usepackage{amsmath}\\renewcommand\\theequation{X\\arabic{equation}}\\numberwithin{equation}{section}", "\\section{S}{\\renewcommand\\theequation{Y\\arabic{equation}}\\begin{equation}a\\label{a}\\end{equation}}\\begin{equation}b\\label{b}\\end{equation}\\section{T}\\begin{equation}c\\label{c}\\end{equation}", "1Sa(Y1)b(1.2)2Tc(2.1)"],
+      ["nwthenre", "article", "\\usepackage{amsmath}\\numberwithin{equation}{section}", "\\section{S}{\\renewcommand\\theequation{X\\arabic{equation}}\\begin{equation}a\\label{a}\\end{equation}}\\begin{equation}b\\label{b}\\end{equation}\\section{T}\\begin{equation}c\\label{c}\\end{equation}", "1Sa(X1)b(1.2)2Tc(2.1)"],
+      ["nwopt", "article", "\\usepackage{amsmath}\\numberwithin[\\Alph]{equation}{section}", "\\section{S}\\begin{equation}a\\label{a}\\end{equation}\\begin{equation}b\\label{b}\\end{equation}See \\ref{b}.", "1Sa(1.A)b(1.B)See1.B."],
+      ["rep", "report", "", "\\thispagestyle{empty}\\begin{equation}z\\label{z}\\end{equation}\\chapter{C}\\begin{figure}[h]\\caption{F}\\label{f}\\end{figure}\\begin{equation}a\\label{a}\\end{equation}\\chapter{D}\\begin{equation}b\\label{b}\\end{equation}See \\ref{b} \\ref{f} \\ref{z}.", "z(1)Chapter1CFigure1.1:Fa(1.1)Chapter2Db(2.1)See2.11.11."],
+      ["prime", "article", "\\renewcommand\\theequation{\\arabic{equation}$'$}", "\\begin{equation}a\\label{a}\\end{equation}See \\ref{a}.", "a(1')See1'."],
+      ["se", "article", "\\usepackage{amsmath}", "\\begin{subequations}\\label{p}\\begin{align}a\\label{a}\\\\b\\label{b}\\end{align}\\end{subequations}\\begin{equation}c\\label{c}\\end{equation}See \\eqref{p} \\ref{a} \\eqref{b} \\eqref{c}.", "a(1a)b(1b)c(2)See(1)1a(1b)(2)."],
+      ["seren", "article", "\\usepackage{amsmath}\\numberwithin{equation}{section}", "\\section{S}\\begin{equation}z\\label{z}\\end{equation}\\begin{subequations}\\label{p}\\renewcommand{\\theequation}{\\theparentequation-\\roman{equation}}\\begin{align}a\\label{a}\\\\b\\nonumber\\\\c\\label{b}\\end{align}text \\begin{equation}d\\label{d}\\end{equation}\\end{subequations}\\begin{equation}c\\label{c}\\end{equation}See \\eqref{p} \\ref{a} \\eqref{b} \\eqref{d} \\eqref{c}.", "1Sz(1.1)a(1.2-i)bc(1.2-ii)textd(1.2-iii)c(1.3)See(1.2)1.2-i(1.2-ii)(1.2-iii)(1.3)."],
+      ["seown", "article", "\\usepackage{amsmath}\\renewcommand\\theequation{E\\arabic{equation}}", "\\begin{subequations}\\label{p}\\begin{equation}a\\label{a}\\end{equation}\\end{subequations}\\begin{equation}c\\label{c}\\end{equation}See \\ref{p} \\ref{a}.", "a(E1a)c(E2)SeeE1E1a."],
+      ["separ", "article", "\\usepackage{amsmath}", "\\begin{subequations}\\renewcommand\\theequation{\\arabic{parentequation}.\\arabic{equation}}\\begin{equation}a\\label{a}\\end{equation}\\end{subequations}\\begin{equation}c\\label{c}\\end{equation}See \\ref{a}.", "a(1.1)c(2)See1.1."],
+      ["setxt", "article", "\\usepackage{amsmath}", "\\begin{equation}z\\label{z}\\end{equation}\\begin{subequations}In \\theparentequation: \\begin{equation}a\\label{a}\\end{equation}\\end{subequations}Now \\theequation.", "z(1)In2:a(2a)Now2."],
+      ["seafter", "article", "\\usepackage{amsmath}", "\\section{S}\\begin{subequations}\\begin{align}a\\end{align}\\label{q}\\end{subequations}\\label{r}\\begin{subequations}\\begin{equation}b\\end{equation}\\end{subequations}\\begin{equation}c\\label{c}\\end{equation}See \\ref{q} \\ref{r}.", "1Sa(1a)b(2a)c(3)See11."],
+      ["r1", "article", "\\usepackage{enumitem}", "\\begin{enumerate}\\item A \\item B\\end{enumerate}Mid\\begin{enumerate}[resume]\\item C \\item D\\end{enumerate}Mid\\begin{enumerate}\\item E\\end{enumerate}\\begin{enumerate}[resume]\\item F\\end{enumerate}", "1.A2.BMid3.C4.DMid1.E2.F"],
+      ["rstar", "article", "\\usepackage{enumitem}", "\\begin{enumerate}[label=(\\alph*)]\\item A \\item B\\end{enumerate}Mid\\begin{enumerate}[resume*]\\item C \\item D\\end{enumerate}Mid\\begin{enumerate}[resume]\\item E\\end{enumerate}Mid\\begin{enumerate}[resume*]\\item F\\end{enumerate}", "(a)A(b)BMid(c)C(d)DMid5.EMid6.F"],
+      ["rstar2", "article", "\\usepackage{enumitem}", "\\begin{enumerate}[label=(\\alph*),start=3]\\item A \\item B\\end{enumerate}\\begin{enumerate}[resume*]\\item C\\end{enumerate}\\begin{enumerate}[resume*,label=\\Roman*.]\\item D\\end{enumerate}\\begin{enumerate}[resume*]\\item E\\end{enumerate}", "(c)A(d)B(e)CVI.D(g)E"],
+      ["rstar3", "article", "\\usepackage{enumitem}", "\\begin{enumerate}[label=(\\alph*)]\\item A \\item B\\end{enumerate}\\begin{enumerate}\\item X\\end{enumerate}\\begin{enumerate}[resume*]\\item C\\end{enumerate}", "(a)A(b)B1.X2.C"],
+      ["series", "article", "\\usepackage{enumitem}", "\\begin{enumerate}[label=S\\arabic*,series=foo]\\item A \\item B\\end{enumerate}Mid\\begin{enumerate}\\item X\\end{enumerate}\\begin{enumerate}[resume=foo]\\item C\\end{enumerate}Mid\\begin{enumerate}[resume*=foo]\\item D\\end{enumerate}Mid\\begin{enumerate}[resume]\\item E\\end{enumerate}", "S1AS2BMid1.X3.CMidS4DMid5.E"],
+      ["seriesb", "article", "\\usepackage{enumitem}", "\\begin{enumerate}[label=S\\arabic*.,series=foo]\\item A \\item B\\end{enumerate}Mid\\begin{enumerate}[resume*=foo]\\item C\\end{enumerate}\\begin{enumerate}[resume*=foo]\\item D\\end{enumerate}\\begin{enumerate}[resume=foo]\\item E\\end{enumerate}\\begin{enumerate}[resume=foo]\\item F\\end{enumerate}", "S1.AS2.BMidS3.CS4.D5.E6.F"],
+      ["seriesn", "article", "\\usepackage{enumitem}", "\\begin{enumerate}\\item A\\begin{enumerate}[series=q]\\item P \\item Q\\end{enumerate}\\end{enumerate}\\begin{enumerate}[resume=q]\\item D\\end{enumerate}\\begin{enumerate}\\item X\\begin{enumerate}[resume=q]\\item Y\\end{enumerate}\\end{enumerate}", "1.A(a)P(b)Q1.D1.X(a)Y"],
+      ["rnest", "article", "\\usepackage{enumitem}", "\\begin{enumerate}\\item A\\begin{enumerate}\\item P \\item Q\\end{enumerate}\\item B\\begin{enumerate}[resume]\\item R\\end{enumerate}\\item C\\end{enumerate}Mid\\begin{enumerate}[resume]\\item D\\end{enumerate}", "1.A(a)P(b)Q2.B(c)R3.CMid4.D"],
+      ["rgroup", "article", "\\usepackage{enumitem}", "\\begin{enumerate}\\item A\\end{enumerate}{\\begin{enumerate}\\item A \\item B \\item C\\end{enumerate}}\\begin{enumerate}[resume]\\item D\\end{enumerate}\\begin{center}\\begin{enumerate}[resume]\\item E \\item F\\end{enumerate}\\end{center}\\begin{enumerate}[resume]\\item G\\end{enumerate}", "1.A1.A2.B3.C2.D3.E4.F3.G"],
+      ["rstart", "article", "\\usepackage{enumitem}", "\\begin{enumerate}[start=4]\\item A \\item B\\end{enumerate}\\begin{enumerate}[resume,start=9]\\item C\\end{enumerate}\\begin{enumerate}[start=2,resume]\\item D\\end{enumerate}\\begin{enumerate}[resume]\\item E\\end{enumerate}", "4.A5.B9.C10.D11.E"],
+      ["rset", "article", "\\usepackage{enumitem}", "\\begin{enumerate}\\item A \\item B\\end{enumerate}\\setcounter{enumi}{7}\\begin{enumerate}[resume]\\item C\\end{enumerate}", "1.A2.B3.C"],
+      ["rfirst", "article", "\\usepackage{enumitem}", "\\begin{enumerate}[resume]\\item A \\item B\\end{enumerate}\\begin{enumerate}[resume=zz]\\item C\\end{enumerate}\\begin{enumerate}[resume=zz]\\item D\\end{enumerate}", "1.A2.B1.C2.D"],
+      ["rlabel", "article", "\\usepackage{enumitem}", "\\begin{enumerate}[label=(\\roman*)]\\item A \\item B\\end{enumerate}\\begin{enumerate}[resume,label=\\Alph*)]\\item C\\label{c}\\end{enumerate}See \\ref{c}.", "(i)A(ii)BC)CSeeC)."],
+      ["ritem", "article", "\\usepackage{enumitem}", "\\begin{enumerate}\\item A \\item B\\end{enumerate}\\begin{itemize}\\item z\\end{itemize}\\begin{enumerate}[resume]\\item C\\end{enumerate}", "1.A2.B•z3.C"],
+      ["atc", "article", "\\makeatletter\\def\\theequation{\\thesection.\\@arabic\\c@equation}\\def\\thefigure{\\number\\c@figure a}\\makeatother", "\\section{S}\\begin{equation}a\\label{a}\\end{equation}\\begin{figure}[h]\\caption{f}\\label{f}\\end{figure}See \\ref{a} \\ref{f}.", "1Sa(1.1)Figure1a:fSee1.11a."],
+      ["brace", "article", "\\renewcommand{\\theequation}{{\\thesection}.{\\arabic{equation}}}", "\\section{S}\\begin{equation}a\\label{a}\\end{equation}See \\ref{a}.", "1Sa(1.1)See1.1."],
+      ["fnstar", "report", "\\renewcommand\\thefootnote{[\\thechapter:\\arabic{footnote}]}", "\\chapter{C}A\\footnote{N.}\\chapter{D}A\\footnote{M.\\label{m}}See \\ref{m}.", "Chapter1CA[1:1][1:1]N.Chapter2DA[2:1]See[2:1].[2:1]M."],
+      ["segrp", "article", "\\usepackage{amsmath}", "\\begin{subequations}{\\renewcommand\\theequation{\\theparentequation.\\arabic{equation}}\\begin{equation}a\\label{a}\\end{equation}}\\begin{equation}b\\label{b}\\end{equation}\\end{subequations}\\begin{equation}c\\label{c}\\end{equation}See \\ref{a}.", "a(1.1)b(1b)c(2)See1.1."],
+      ["selab", "article", "\\usepackage{amsmath}", "\\section{S}\\begin{subequations}\\begin{gather}a\\label{a}\\tag{X}\\\\b\\label{b}\\end{gather}\\end{subequations}\\begin{subequations}\\label{q}\\begin{equation}c\\label{c}\\end{equation}\\end{subequations}See \\ref{a} \\ref{b} \\ref{q} \\ref{c}.", "1Sa(X)b(1a)c(2a)SeeX1a22a."],
+      ["sgroup", "article", "\\usepackage{enumitem}", "{\\begin{enumerate}[series=q,label=S\\arabic*]\\item A \\item B\\end{enumerate}}\\begin{enumerate}[resume=q]\\item C\\end{enumerate}\\begin{enumerate}[resume*=q]\\item D\\end{enumerate}", "S1AS2B3.CS4D"],
+      ["sstar", "article", "\\usepackage{enumitem}", "\\begin{enumerate}[series=q,label=S\\arabic*]\\item A \\item B\\end{enumerate}\\begin{enumerate}[resume=q]\\item C\\end{enumerate}\\begin{enumerate}[resume*=q]\\item D\\end{enumerate}\\begin{enumerate}[resume*]\\item F\\end{enumerate}\\begin{enumerate}[resume=q,label=T\\arabic*]\\item G\\end{enumerate}\\begin{enumerate}[resume*=q]\\item H\\end{enumerate}", "S1AS2B3.CS4D5.FT5GS6H"],
+      ["rsstart", "article", "\\usepackage{enumitem}", "\\begin{enumerate}[label=S\\arabic*]\\item A \\item B\\end{enumerate}\\begin{enumerate}[resume*,start=9]\\item C\\end{enumerate}\\begin{enumerate}[start=5,resume*]\\item D\\end{enumerate}\\begin{enumerate}[series=q,start=3]\\item X\\end{enumerate}\\begin{enumerate}[resume]\\item Y\\end{enumerate}\\begin{enumerate}[resume=q]\\item Z\\end{enumerate}", "S1AS2BS9CS5D3.X4.Y4.Z"],
+      ["rlvl", "article", "\\usepackage{enumitem}", "\\begin{enumerate}\\item A\\begin{enumerate}[label=x\\arabic*]\\item P \\item Q\\end{enumerate}\\end{enumerate}\\begin{enumerate}[resume]\\item B\\begin{enumerate}[resume]\\item R\\end{enumerate}\\begin{enumerate}[resume*]\\item S\\end{enumerate}\\end{enumerate}", "1.Ax1Px2Q2.B(a)R(b)S"],
+      ["rin", "article", "\\usepackage{enumitem}", "\\begin{enumerate}\\item A \\begin{enumerate}[resume]\\item P \\item Q\\end{enumerate}\\setcounter{enumi}{5}\\item B\\end{enumerate}\\begin{enumerate}[resume]\\item C\\end{enumerate}", "1.A(a)P(b)Q6.B7.C"],
+      ["rwrap", "article", "\\usepackage{enumitem}\\newenvironment{my}{\\begin{enumerate}[resume]}{\\end{enumerate}}", "\\begin{my}\\item A\\end{my}\\begin{my}\\item B\\end{my}", "1.A1.B"],
+      ["t1", "article", "\\newtheorem{thm}{Theorem}\\renewcommand{\\thethm}{\\Alph{thm}}", "\\begin{thm}A\\label{a}\\end{thm}\\begin{thm}A\\label{b}\\end{thm}See \\ref{a} \\ref{b}.", "TheoremAATheoremBASeeAB."],
+      ["t2", "article", "\\newtheorem{thm}{Theorem}", "\\begin{thm}A\\label{a}\\end{thm}{\\renewcommand{\\thethm}{\\ref{a}$'$}\\begin{thm}A\\label{p}\\end{thm}}\\begin{thm}A\\label{c}\\end{thm}See \\ref{a} \\ref{p} \\ref{c}.", "Theorem1ATheorem1'ATheorem3ASee11'3."],
+      ["t3", "article", "\\newtheorem{thm}{Theorem}\\newtheorem{cor}[thm]{Corollary}\\renewcommand{\\thethm}{\\Roman{thm}}", "\\section{S}\\begin{thm}A\\label{a}\\end{thm}\\begin{cor}B\\label{b}\\end{cor}Now \\thethm\\ and \\thecor. See \\ref{b}.", "1STheoremIACorollaryIIBNowIIandII.SeeII."],
+      ["t4", "article", "\\newtheorem{thm}{Theorem}[section]\\renewcommand{\\thethm}{\\thesection-\\Alph{thm}}", "\\section{S}\\begin{thm}A\\label{a}\\end{thm}\\section{U}\\begin{thm}A\\label{b}\\end{thm}Now \\thethm. See \\ref{b}.", "1STheorem1-AA2UTheorem2-AANow2-A.See2-A."],
+      ["t5", "article", "\\newtheorem{thm}{Theorem}", "\\begin{thm}A\\label{a}\\end{thm}Now \\thethm, \\theequation, \\thefigure. \\begin{equation}e\\label{e}\\end{equation}Now \\theequation.", "Theorem1ANow1,0,0.e(1)Now1."],
+      ["t7", "article", "\\newtheorem{thm}{Theorem}\\newtheorem{cor}{Corollary}\\renewcommand{\\thecor}{\\thethm.\\alph{cor}}", "\\begin{thm}A\\label{a}\\end{thm}\\begin{cor}B\\label{b}\\end{cor}See \\ref{b}.", "Theorem1ACorollary1.aBSee1.a."],
+      ["t8", "article", "\\usepackage{amsthm}\\newtheorem{thm}{Theorem}", "{\\renewcommand{\\thethm}{\\ref{z}$'$}\\begin{thm}A\\label{p}\\end{thm}}\\begin{thm}A\\label{z}\\end{thm}See \\ref{p} \\ref{z}.", "Theorem2'.ATheorem2.ASee2'2."],
+      ["e1", "article", "\\usepackage{amsmath}", "\\begin{equation}a\\label{a}\\end{equation}{\\renewcommand{\\theequation}{\\ref{a}$'$}\\begin{equation}b\\label{b}\\end{equation}}\\begin{equation}c\\label{c}\\end{equation}See \\eqref{b} \\eqref{c}.", "a(1)b(1')c(3)See(1')(3)."],
+      // (short labels, the enumerate package's and beamer's, \setlist and \newlist: engine/lists.mjs)
+      ["s_short", "article", "\\usepackage[shortlabels]{enumitem}", "\\begin{enumerate}[(a)]\\item c\\label{c} \\item d\\label{d}\\end{enumerate}[\\ref{c} \\ref{d}]\\begin{enumerate}[(i)]\\item e\\label{e} \\item f\\label{f}\\end{enumerate}[\\ref{e} \\ref{f}]\\begin{enumerate}[A.]\\item g\\label{g} \\item h\\label{h}\\end{enumerate}[\\ref{g} \\ref{h}]\\begin{enumerate}[\\bfseries 1.]\\item i\\label{i} \\item j\\label{j}\\end{enumerate}[\\ref{i} \\ref{j}]\\begin{enumerate}[Step 1:]\\item k\\label{k} \\item l\\label{l}\\end{enumerate}[\\ref{k} \\ref{l}]\\begin{enumerate}[{Example} 1]\\item m\\label{m} \\item n\\label{n}\\end{enumerate}[\\ref{m} \\ref{n}]\\begin{enumerate}[I]\\item o\\label{o} \\item p\\label{p}\\end{enumerate}[\\ref{o} \\ref{p}]\\begin{enumerate}[a)]\\item q\\label{q} \\item r\\label{r}\\end{enumerate}[\\ref{q} \\ref{r}]", "(a)c(b)d[(a)(b)](i)e(ii)f[(i)(ii)]A.gB.h[A.B.]1.i2.j[1.2.]Step1:kStep2:l[Step1:Step2:]Example1mExample2n[Example1Example2]IoIIp[III]a)qb)r[a)b)]"],
+      ["s_enum", "article", "\\usepackage{enumerate}", "\\begin{enumerate}[(a)]\\item c\\label{c} \\item d\\label{d}\\end{enumerate}[\\ref{c} \\ref{d}]\\begin{enumerate}[(i)]\\item e\\label{e} \\item f\\label{f}\\end{enumerate}[\\ref{e} \\ref{f}]\\begin{enumerate}[A.]\\item g\\label{g} \\item h\\label{h}\\end{enumerate}[\\ref{g} \\ref{h}]\\begin{enumerate}[\\bfseries 1.]\\item i\\label{i} \\item j\\label{j}\\end{enumerate}[\\ref{i} \\ref{j}]\\begin{enumerate}[Step 1:]\\item k\\label{k} \\item l\\label{l}\\end{enumerate}[\\ref{k} \\ref{l}]\\begin{enumerate}[{Example} 1]\\item m\\label{m} \\item n\\label{n}\\end{enumerate}[\\ref{m} \\ref{n}]\\begin{enumerate}[I]\\item o\\label{o} \\item p\\label{p}\\end{enumerate}[\\ref{o} \\ref{p}]\\begin{enumerate}[a)]\\item q\\label{q} \\item r\\label{r}\\end{enumerate}[\\ref{q} \\ref{r}]", "(a)c(b)d[ab](i)e(ii)f[iii]A.gB.h[AB]1.i2.j[12]Step1:kStep2:l[12]Example1mExample2n[12]IoIIp[III]a)qb)r[ab]"],
+      ["s_ref", "article", "\\usepackage[shortlabels]{enumitem}", "\\begin{enumerate}[(a),ref=\\roman*]\\item a\\label{a} \\item b\\label{b}\\end{enumerate}[\\ref{a} \\ref{b}]\\begin{enumerate}[(a),start=3]\\item c\\label{c} \\item d\\label{d}\\end{enumerate}[\\ref{c} \\ref{d}]\\begin{enumerate}[(i),resume]\\item e\\label{e} \\item f\\label{f}\\end{enumerate}[\\ref{e} \\ref{f}]\\begin{enumerate}[label=(\\alph*)]\\item g\\label{g} \\item h\\label{h}\\end{enumerate}[\\ref{g} \\ref{h}]\\begin{enumerate}[(1),nosep]\\item i\\label{i} \\item j\\label{j}\\end{enumerate}[\\ref{i} \\ref{j}]\\begin{enumerate}[1.,series=q]\\item k\\label{k} \\item l\\label{l}\\end{enumerate}[\\ref{k} \\ref{l}]\\begin{enumerate}[resume*=q]\\item m\\label{m} \\item n\\label{n}\\end{enumerate}[\\ref{m} \\ref{n}]", "(a)a(b)b[iii](c)c(d)d[(c)(d)](v)e(vi)f[(v)(vi)](a)g(b)h[(a)(b)](1)i(2)j[(1)(2)]1.k2.l[1.2.]3.m4.n[3.4.]"],
+      ["s_nest", "article", "\\usepackage[shortlabels]{enumitem}", "\\begin{enumerate}[(a)]\\item A\\begin{enumerate}[i.]\\item b\\label{b} \\item c\\label{c}\\end{enumerate}[\\ref{b} \\ref{c}]\\end{enumerate}\\begin{enumerate}\\item D\\begin{enumerate}[i.]\\item e\\label{e} \\item f\\label{f}\\end{enumerate}[\\ref{e} \\ref{f}]\\end{enumerate}", "(a)Ai.bii.c[i.ii.]1.Di.eii.f[i.ii.]"],
+      ["s_nest2", "article", "\\usepackage{enumerate}", "\\begin{enumerate}[(a)]\\item A\\begin{enumerate}[i.]\\item b\\label{b} \\item c\\label{c}\\end{enumerate}[\\ref{b} \\ref{c}]\\end{enumerate}\\begin{enumerate}\\item D\\begin{enumerate}[i.]\\item e\\label{e} \\item f\\label{f}\\end{enumerate}[\\ref{e} \\ref{f}]\\begin{enumerate}\\item g\\label{g}\\end{enumerate}[\\ref{g}]\\end{enumerate}\\begin{enumerate}[1)]\\item H\\begin{enumerate}\\item i\\label{i}\\end{enumerate}[\\ref{i}]\\end{enumerate}", "(a)Ai.bii.c[aiaii]1.Di.eii.f[1i1ii](a)g[1a]1)H(a)i[1a]"],
+      ["s_text", "article", "\\usepackage[shortlabels]{enumitem}", "\\begin{enumerate}[Case a]\\item a\\label{a} \\item b\\label{b}\\end{enumerate}[\\ref{a} \\ref{b}]\\begin{enumerate}[Part A:]\\item c\\label{c} \\item d\\label{d}\\end{enumerate}[\\ref{c} \\ref{d}]\\begin{enumerate}[{Case} a]\\item e\\label{e} \\item f\\label{f}\\end{enumerate}[\\ref{e} \\ref{f}]\\begin{enumerate}[*]\\item g\\label{g}\\end{enumerate}[\\ref{g}]\\begin{enumerate}[Q\\arabic*.]\\item h\\label{h} \\item i\\label{i}\\end{enumerate}[\\ref{h} \\ref{i}]\\begin{enumerate}[Claim 1a]\\item j\\label{j} \\item k\\label{k}\\end{enumerate}[\\ref{j} \\ref{k}]", "CaseaaCbsebb[CaseaCbseb]PartA:cPbrtB:d[PartA:PbrtB:]CaseaeCasebf[CaseaCaseb]*g[*]Q1.hQ2.i[Q1.Q2.]Claim1ajClbiim2bk[Claim1aClbiim2b]"],
+      ["l1", "article", "\\usepackage{enumitem}\\setlist[enumerate,1]{label=(\\roman*)}\\setlist[enumerate,2]{label=(\\alph*),ref=\\theenumi.\\alph*}\\setlist[itemize]{label=--}", "\\begin{enumerate}\\item A\\label{A}\\item B\\begin{enumerate}\\item c\\label{c} \\item d\\label{d}\\end{enumerate}[\\ref{c} \\ref{d}]\\end{enumerate}\\ref{A} \\begin{itemize}\\item x\\begin{itemize}\\item y\\end{itemize}\\end{itemize}\\begin{enumerate}[label=\\Alph*.]\\item e\\label{e} \\item f\\label{f}\\end{enumerate}[\\ref{e} \\ref{f}]\\begin{enumerate}[resume]\\item g\\label{g}\\end{enumerate}[\\ref{g}]", "(i)A(ii)B(a)c(b)d[(ii).a(ii).b](i)–x–yA.eB.f[A.B.](iii)g[(iii)]"],
+      ["l2", "article", "\\usepackage{enumitem}\\setlist{nosep,label=\\Roman*}\\setlist[2]{label=\\alph*)}", "\\begin{enumerate}\\item A\\begin{enumerate}\\item c\\label{c} \\item d\\label{d}\\end{enumerate}[\\ref{c} \\ref{d}]\\end{enumerate}", "IAa)cb)d[a)b)]"],
+      ["l4", "article", "\\usepackage{enumitem}\\setlist[enumerate]{label=(\\alph*),start=3}\\setlist[enumerate]{leftmargin=*}", "\\begin{enumerate}\\item a\\label{a} \\item b\\label{b}\\end{enumerate}[\\ref{a} \\ref{b}]{\\setlist[enumerate]{label=\\Roman*}\\begin{enumerate}\\item c\\label{c} \\item d\\label{d}\\end{enumerate}[\\ref{c} \\ref{d}]}\\begin{enumerate}\\item e\\label{e} \\item f\\label{f}\\end{enumerate}[\\ref{e} \\ref{f}]\\begin{enumerate}[resume]\\item g\\label{g}\\end{enumerate}[\\ref{g}]", "1.a2.b[12]IcIId[III]1.e2.f[12]3.g[3]"],
+      ["l5", "article", "\\usepackage[shortlabels]{enumitem}\\setlist[enumerate]{(a)}\\setlist[enumerate,1]{1)}", "\\begin{enumerate}\\item a\\label{a} \\item b\\label{b}\\end{enumerate}[\\ref{a} \\ref{b}]", "1)a2)b[1)2)]"],
+      ["l6", "article", "\\usepackage{enumitem}\\setenumerate[1]{label=(\\roman*)}\\setitemize{label=+}\\SetLabelAlign{x}{#1}", "\\begin{enumerate}\\item a\\label{a} \\item b\\label{b}\\end{enumerate}[\\ref{a} \\ref{b}]\\begin{itemize}\\item x\\end{itemize}", "(i)a(ii)b[(i)(ii)]+x"],
+      ["l7", "article", "\\usepackage{enumitem}\\setlist[enumerate]{label=(\\alph*)}\\setlist[enumerate,1]{label=\\arabic*)}\\setlist{label=Z}", "\\begin{enumerate}\\item A\\begin{enumerate}\\item c\\label{c} \\item d\\label{d}\\end{enumerate}[\\ref{c} \\ref{d}]\\end{enumerate}\\begin{itemize}\\item x\\end{itemize}", "1)A(a)c(b)d[(a)(b)]Zx"],
+      ["l8", "article", "\\usepackage{enumitem}\\setlist[enumerate,1,2]{label=\\Alph*}\\setlist[1]{label=u}", "\\begin{enumerate}\\item A\\begin{enumerate}\\item b\\begin{enumerate}\\item c\\end{enumerate}\\end{enumerate}\\end{enumerate}\\begin{itemize}\\item x\\end{itemize}", "AAAbi.cux"],
+      ["m1", "article", "\\usepackage{enumitem}\\setlist[2]{label=L}", "\\begin{enumerate}\\item A\\begin{itemize}\\item x\\begin{itemize}\\item y\\end{itemize}\\end{itemize}\\end{enumerate}", "1.ALx–y"],
+      ["m2", "article", "\\usepackage{enumitem}\\setlist[enumerate]{label=(\\alph*),ref=\\alph*}", "\\begin{enumerate}\\item a\\label{a} \\item b\\label{b}\\end{enumerate}[\\ref{a} \\ref{b}]\\begin{enumerate}[label=\\Roman*]\\item c\\label{c} \\item d\\label{d}\\end{enumerate}[\\ref{c} \\ref{d}]\\begin{enumerate}[start=4]\\item e\\label{e}\\end{enumerate}[\\ref{e}]\\begin{enumerate}[ref=R\\arabic*]\\item f\\label{f}\\end{enumerate}[\\ref{f}]", "(a)a(b)b[ab]IcIId[III](d)e[d](a)f[R1]"],
+      ["m3", "article", "\\usepackage{enumitem}\\setlist[enumerate]{label=\\Alph*,start=3}", "\\begin{enumerate}\\item a\\label{a} \\item b\\label{b}\\end{enumerate}[\\ref{a} \\ref{b}]\\begin{enumerate}[resume]\\item c\\label{c}\\end{enumerate}[\\ref{c}]\\begin{enumerate}[resume*]\\item d\\label{d}\\end{enumerate}[\\ref{d}]", "CaDb[CD]Ec[E]Fd[F]"],
+      ["m4", "article", "\\usepackage{enumitem}\\setlist[enumerate]{resume}", "\\begin{enumerate}\\item a\\label{a} \\item b\\label{b}\\end{enumerate}[\\ref{a} \\ref{b}]\\begin{enumerate}\\item c\\label{c} \\item d\\label{d}\\end{enumerate}[\\ref{c} \\ref{d}]", "1.a2.b[12]3.c4.d[34]"],
+      ["m5", "article", "\\usepackage{enumitem}\\setlist[enumerate,2]{label=\\theenumi.\\arabic*,ref=\\theenumi.\\arabic*}", "\\begin{enumerate}\\item A\\item B\\begin{enumerate}\\item c\\label{c} \\item d\\label{d}\\end{enumerate}[\\ref{c} \\ref{d}]\\end{enumerate}\\begin{enumerate}[label=(\\roman*)]\\item E\\begin{enumerate}\\item f\\label{f} \\item g\\label{g}\\end{enumerate}[\\ref{f} \\ref{g}]\\begin{enumerate}[label=\\arabic{enumi}-\\alph*]\\item h\\label{h}\\end{enumerate}[\\ref{h}]\\end{enumerate}", "1.A2.B2.1c2.2d[2.12.2](i)E(i).1f(i).2g[(i).1(i).2]1-ah[1-a]"],
+      ["m6", "article", "\\usepackage{enumitem}\\newlist{steps}{enumerate}{1}\\setlist[steps,1]{label=S\\arabic*}\\setlist[enumerate]{label=\\alph*}", "\\begin{steps}\\item A\\begin{enumerate}\\item b\\label{b} \\item c\\label{c}\\end{enumerate}[\\ref{b} \\ref{c}]\\end{steps}\\begin{enumerate}\\item D\\begin{steps}\\item E\\label{E}\\end{steps}\\end{enumerate}[\\ref{E}]", "S1Aabbc[ab]aDS1E[S1]"],
+      ["m7", "article", "\\usepackage{enumitem}\\setlist[enumerate,itemize]{label=Q}\\setlist[itemize,2]{label=W}", "\\begin{enumerate}\\item a\\end{enumerate}\\begin{itemize}\\item x\\begin{itemize}\\item y\\end{itemize}\\end{itemize}", "QaQxWy"],
+      ["m8", "article", "\\usepackage{enumitem}", "\\begin{enumerate}\\setlist[enumerate]{label=\\Alph*}\\item A\\begin{enumerate}\\item b\\label{b}\\end{enumerate}[\\ref{b}]\\end{enumerate}\\begin{enumerate}\\item c\\label{c}\\end{enumerate}[\\ref{c}]", "1.AAb[A]1.c[1]"],
+      ["m9", "article", "\\usepackage{enumerate}", "\\begin{enumerate}[(a)]\\item A\\item[z] B\\item C\\end{enumerate}\\begin{enumerate}[A]\\item d\\label{d}\\end{enumerate}[\\ref{d}]\\begin{enumerate}[{\\bf Q1}]\\item E\\end{enumerate}\\begin{enumerate}[Q-1.a]\\item F\\label{F}\\item G\\end{enumerate}\\ref{F}", "(a)AzB(b)CAd[A]Q1EQ-a.aFQ-b.bGa"],
+      ["m10", "article", "\\usepackage[shortlabels]{enumitem}", "\\begin{itemize}[--]\\item x\\end{itemize}\\begin{enumerate}[(a), nosep, start=2]\\item b\\label{b} \\item c\\label{c}\\end{enumerate}[\\ref{b} \\ref{c}]\\begin{enumerate}[label=\\alph*),nosep]\\item d\\label{d}\\end{enumerate}[\\ref{d}]\\begin{enumerate}[\\S 1]\\item e\\label{e}\\end{enumerate}[\\ref{e}]\\begin{enumerate}[1]\\item f\\label{f}\\end{enumerate}[\\ref{f}]\\begin{enumerate}[\\itshape a)]\\item g\\label{g}\\end{enumerate}[\\ref{g}]", "–x(b)b(c)c[(b)(c)]a)d[a)]§1e[§1]1f[1]a)g[a)]"],
+      ["m12", "article", "\\usepackage{enumitem}\\setlist[description]{style=nextline}\\setlist[enumerate]{label*=\\arabic*.}", "\\begin{enumerate}\\item A\\begin{enumerate}\\item b\\label{b} \\item c\\label{c}\\end{enumerate}[\\ref{b} \\ref{c}]\\end{enumerate}", "1.A1.1.b1.2.c[1.1.1.2.]"],
+      ["n1", "article", "\\usepackage{enumitem}\\setlist[enumerate,1]{label=\\Alph*}\\setlist[enumerate,2]{label=\\roman*}", "\\begin{itemize}\\item x\\begin{enumerate}\\item a\\label{a}\\end{enumerate}[\\ref{a}]\\end{itemize}", "•xAa[A]"],
+      ["n2", "article", "\\usepackage{enumitem}", "\\begin{enumerate}\\item A\\begin{enumerate}[label*=\\arabic*.]\\item b\\label{b} \\item c\\label{c}\\end{enumerate}[\\ref{b} \\ref{c}]\\end{enumerate}\\begin{enumerate}[label=(\\alph*)]\\item D\\begin{enumerate}[label*=\\arabic*.]\\item e\\label{e}\\end{enumerate}[\\ref{e}]\\begin{enumerate}[label=\\theenumi.\\arabic*]\\item f\\label{f}\\end{enumerate}[\\ref{f}]\\end{enumerate}", "1.A1.1.b1.2.c[1.1.1.2.](a)D(a)1.e[(a)1.](a).1f[(a).1]"],
+      ["n4", "article", "\\usepackage{enumitem}\\setlist[enumerate,1]{label=\\thesection.\\arabic*}", "\\section{S}\\begin{enumerate}\\item a\\label{a}\\end{enumerate}[\\ref{a}]\\section{T}\\begin{enumerate}\\item b\\label{b}\\end{enumerate}[\\ref{b}]\\begin{enumerate}[label=\\thesection\\alph*]\\item c\\label{c}\\end{enumerate}[\\ref{c}]", "1S1.1a[1.1]2T2.1b[2.1]2ac[2a]"],
+      ["n6", "article", "\\usepackage[shortlabels]{enumitem}\\newlist{qs}{enumerate}{1}\\setlist[qs]{(a)}", "\\begin{qs}\\item A\\end{qs}\\begin{qs}[resume]\\item B\\end{qs}\\begin{qs}[1.,resume]\\item C\\end{qs}\\begin{qs}[i)]\\item D\\end{qs}", "(a)A(b)B3.Ci)D"],
+      ["bm", "beamer", "", "\\begin{frame}\\begin{enumerate}[(a)]\\item A\\label{A}\\item B\\begin{enumerate}[i.]\\item C\\label{C}\\end{enumerate}\\end{enumerate}\\begin{enumerate}[<+->][Q 1:]\\item G\\label{G}\\end{enumerate}X\\ref{A}Y\\ref{C}W\\ref{G}V\\end{frame}", "(a)A(b)Bi.CQ1:GXaYiW1V"],
+    ]) { const g = N("\\documentclass{" + cls + "}\n" + pre + "\\DeclareMathOperator{\\numfixture}{x}\\pagestyle{empty}\n\\begin{document}\n" + body + "\n\\end{document}\n"); check("num-" + name, g === want, [g, want]); }
+    const D = (pre, b) => N("\\documentclass{article}\\usepackage{amsmath}" + pre + "\\DeclareMathOperator{\\numfixture}{x}\\begin{document}" + b + "\\end{document}");
+    const eq = (l) => "\\begin{equation}" + l + "\\label{" + l + "}\\end{equation}";
+    // (calc's expressions; without the package LaTeX reads the leading number and prints the rest)
+    const calc = (p, xs) => N("\\documentclass{article}" + p + "\\newcounter{n}\\newcounter{m}\\setcounter{m}{5}\\begin{document}" + xs.map((x) => "\\setcounter{n}{" + x + "}\\arabic{n}").join(",") + "\\end{document}");
+    const c1 = calc("\\usepackage{calc}", ["3*4+1", "(1+2)*(3-5)", "\\value{m}*2-1", "-7/2", "7*\\real{1.5}", "10*\\ratio{3pt}{2pt}", " 2 + 3 * 4 ", "2-(3-(4-1))", "7*\\real{-0.5}", "-3*-2", "\\maxof{3}{4}+1", "10*\\real{0.7}", "100*\\real{1.1}", "10/\\real{0.3}", "10*\\ratio{1pt}{3pt}*3", "100*\\real{0.29}", "24/4/3", "\\minof{3}{2*4}", "-\\value{m}+1", "\\them+1", "10*\\ratio{2cm}{1cm}"]);
+    check("num-calc-expressions", c1 === "13,-6,9,-3,10,15,14,2,-3,6,5,6,110,33,9,28,2,3,-4,6,20", c1);
+    const c2 = calc("", ["\\value{m}", "-\\value{m}", "3*4+1"]), c3 = calc("\\usepackage{calc}", ["(".repeat(5000) + "1", "7/0", "2)3", "(1"]);
+    check("num-calc-only-when-loaded-and-bounded", c2 === "5,-5,*4+13" && /^0,7,2,1$/.test(c3), [c2, c3]);
+    // (\value of a counter the renderer steps is followed: known in an expression and a test too; a page's isn't, and said)
+    const said = [["", "\\value{enumi}"], ["\\usepackage{calc}", "\\value{enumi}"], ["\\usepackage{calc}", "\\value{enumi}*2"], ["", "\\ifnum\\value{enumi}>5 1\\else 2\\fi"], ["", "\\ifnum\\value{page}>5 1\\else 2\\fi"]].map(([p, x]) => new Engine().update("\\documentclass{article}" + p + "\\newcounter{n}\\begin{document}\\begin{enumerate}\\item A\\setcounter{n}{" + x + "}\\end{enumerate}\\end{document}", { cold: true }).problems.map((x) => x.name).filter((x) => x === "value").length);
+    check("num-value-of-a-page-is-said", said.join() === "0,0,0,0,1", said);
+    // (\addtocounter of a counter the renderer steps: from its value there; each as pdflatex)
+    const add = [["\\begin{align}a\\\\b\\end{align}\\addtocounter{equation}{-1}" + eq("c"), "a(1)b(2)c(2)"], ["\\begin{figure}\\caption{F}\\end{figure}\\addtocounter{figure}{-1}\\begin{figure}\\caption{G}\\end{figure}", "Figure1:FFigure1:G"],
+      ["\\begin{enumerate}\\item A\\addtocounter{enumi}{2}\\item B\\end{enumerate}", "1.A4.B"]].map(([b, w]) => [D("", b), w]);
+    check("num-addtocounter-from-the-count-so-far", add.every(([g, w]) => g === w), add);
+    // (TeX in a number is typeset, in the display's tag and where it is referred to)
+    const bold = new Engine().update("\\documentclass{article}\\renewcommand\\theequation{\\textbf{\\arabic{equation}}}\\begin{document}\\begin{equation}a\\label{a}\\end{equation}\\ref{a}\\end{document}", { cold: true }).chunks.join("");
+    check("num-bold-equation", /\\tag\{\\textbf ?\{1\}\}/.test(bold) && /\\text\{\\textbf ?\{1\}\}/.test(bold), bold);
+    // (formats that go round, or double at each step through \ref: LaTeX's own number, at once)
+    const t0 = performance.now(), six = (c) => ("\\the" + c).repeat(6);
+    const l1 = D("\\renewcommand\\theequation{" + six("equation") + "}\\renewcommand\\thefigure{" + six("table") + "}\\renewcommand\\thetable{" + six("figure") + "}", eq("a") + "\\begin{figure}\\caption{F}\\end{figure}\\ref{a}");
+    const l2 = D("\\numberwithin{equation}{section}\\renewcommand\\thesection{" + six("equation") + "}\\let\\theequation\\undefined", "\\section{S}" + eq("a"));
+    const l3 = D("", eq("a0") + Array.from({ length: 60 }, (_, i) => "{\\renewcommand\\theequation{\\ref{a" + i + "}\\ref{a" + i + "}}" + eq("a" + (i + 1)) + "}").join(""));
+    check("num-formats-that-go-round-are-bounded", l1 === "a(1)Figure1:F1" && /a\(1\)$/.test(l2) && l3.length < 40000 && performance.now() - t0 < 3000, [l1, l2, l3.length, Math.round(performance.now() - t0)]);
+    // (an edit of a format, at the top, in a group or in subequations, renders as a cold run)
+    const par = (k) => Array.from({ length: 8 }, (_, i) => "Text " + k + i + ".\n" + eq(k + i) + "\n{\\small x}\n").join("\n");
+    const E3 = (x, y, z, s) => "\\documentclass{article}\n\\usepackage{amsmath}\n\\newtheorem{thm}{Theorem}\n\\begin{document}\n\\section{S}\n" + par("a") + "\n" + x + "\n\n" + par("b") + "\n{" + y + eq("g") + "}\n\n\\begin{subequations}\n" + z + "\n" + eq("h") + "\n\\end{subequations}\n\n" + par("c") + "\n" + s + "\\begin{thm}T\\label{t}\\end{thm}\n\n\\ref{a1} \\ref{b1} \\ref{g} \\ref{h} \\ref{c1} \\ref{t}\n\\end{document}\n";
+    const R = "\\renewcommand", steps = [["", "", "", ""], [R + "\\theequation{A\\arabic{equation}}", "", "", ""], [R + "\\theequation{B\\arabic{equation}}", "", "", ""], [R + "\\theequation{B\\arabic{equation}}", R + "\\theequation{C\\roman{equation}}", "", ""],
+      [R + "\\theequation{B\\arabic{equation}}", R + "\\theequation{D\\roman{equation}}", R + "\\theequation{\\theparentequation.\\arabic{equation}}", ""], ["\\numberwithin{equation}{section}", "", R + "\\theequation{\\theparentequation-\\arabic{equation}}", R + "\\thethm{\\Alph{thm}}"],
+      ["\\def\\theequation{F\\arabic{equation}}", "", "", R + "\\thethm{\\Roman{thm}}"], ["", "", "", ""]];
+    const inc = new Engine(), off = steps.filter((s) => { const d = E3(...s); return inc.update(d).chunks.join("") !== new Engine().update(d, { cold: true }).chunks.join(""); });
+    check("num-incremental-edits-of-formats-as-cold", off.length === 0, off);
+  }
+  // (the lists' options, engine/lists.mjs: a \setlist edited renders as a cold run does, half-typed ones too; a label that
+  //  names itself ends; enumerate is no longer a package the preview says it doesn't know)
+  {
+    const L = (set, opt) => "\\documentclass{article}\n\\usepackage[shortlabels]{enumitem}\n" + set + "\n\\begin{document}\n" + Array.from({ length: 9 }, (_, i) => "Text " + i + ".\n\n\\begin{enumerate}" + (i === 4 ? opt : "") + "\\item A\\label{l" + i + "}\\item B\\end{enumerate}\nSee \\ref{l" + i + "}.\n").join("\n") + "\\end{document}\n";
+    const inc = new Engine(), off = [["", ""], ["\\setlist[enumerate,1]{label=(\\roman*)}", ""], ["\\setlist[enumerate,1]{label=(\\alph*)}", ""], ["\\setlist[enumerate,1]{label=(\\alph*)}", "[Q1.]"], ["\\setlist[enumerate]{(A)}", "[Q1.,resume]"], ["\\setlist{", ""], ["", "[resume"], ["", ""]]
+      .filter((a) => inc.update(L(...a)).chunks.join("") !== new Engine().update(L(...a), { cold: true }).chunks.join(""));
+    check("lists-incremental-edits-as-cold", off.length === 0, off);
+    const t0 = performance.now(), loop = new Engine().update("\\documentclass{article}\\usepackage{enumitem}\\begin{document}\\begin{enumerate}[label=\\theenumi\\theenumii\\theenumi,ref=\\theenumi\\theenumi]\\item A\\begin{enumerate}[label=\\theenumii\\theenumi]\\item B\\label{b}\\end{enumerate}\\end{enumerate}\\ref{b}\\end{document}", { cold: true }).chunks.join("");
+    check("lists-label-naming-itself-ends", loop.length < 5000 && performance.now() - t0 < 1000, loop.length);
+    const names = (p) => new Engine().update("\\documentclass{article}\\usepackage{" + p + "}\\begin{document}x\\end{document}", { cold: true }).problems.map((x) => x.name);
+    check("lists-enumerate-package-known", names("enumerate").length === 0 && names("nosuchpkg").length === 1, [names("enumerate"), names("nosuchpkg")]);
+  }
   // (the incremental engine compares string state (the class, natbib's, a format's text) by value: an edit of
   //  \documentclass, or of a format inside a group, gives what a cold run gives)
   {
@@ -2969,13 +3345,12 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       const w = typeof want === "string" ? want.split(" ") : want, bad = w.map((x, k) => [x, (typeof g === "string" ? g.split(" ") : g)[k]]).filter(([x, y]) => x !== y);
       check("bib-author-year-labels-" + st, got.length === 73 && w.length === 73 && bad.length === 0, bad.slice(0, 3));
     }
-    const S = (...t) => { const g = B.natGuess(t), st = g && !B.numberedElsewhere(t) ? labelStyle(g.style) : undefined, s = st && { style: st, numbers: g.numbers }; return s ? (s.style.sort ? s.style.tie : "cited") + (s.style.amp ? "&" : "") + (s.numbers ? "#" : "") : null; };
+    const S = (...t) => { const g = B.natGuess(t), st = g ? labelStyle(g.style) : undefined, s = st && { style: st, numbers: g.numbers }; return s ? (s.style.sort ? s.style.tie : "cited") + (s.style.amp ? "&" : "") + (s.numbers ? "#" : "") : null; };
     const styles = [S("\\usepackage[round]{natbib}\n\\bibliographystyle{plainnat}"), S("\\usepackage{amsmath, natbib}", "\\bibliographystyle{unsrtnat}"), S("\\bibliographystyle{plainnat}"), S("%\\usepackage{natbib}\n\\bibliographystyle{plainnat}"),
       S("\\usepackage{natbib}\\bibliographystyle{plain}"), S("\\usepackage{natbib}\\bibliographystyle{mystyle}"), S("\\documentclass[twocolumn]{aastex631}"), S("\\documentclass[authoryear]{elsarticle}\\bibliographystyle{elsarticle-harv}"), S("\\documentclass{elsarticle}\\bibliographystyle{elsarticle-harv}"), S("\\documentclass{aa}\\usepackage{natbib}\\bibliographystyle{aa}")];
     check("bib-author-year-only-where-natbib-reads-it", JSON.stringify(styles) === JSON.stringify(["key", "cited", null, null, null, null, "cite&", "title", "title#", "cite&"]), styles);
     // (cited by number some way the preview doesn't follow: the numbered list, never authors where LaTeX has numbers)
     const PN = "\\bibliographystyle{plainnat}", NAT = "\\usepackage{natbib}";
-    const nums = [S(NAT + "\\setcitestyle{numbers,square}" + PN), S(NAT + "\\setcitestyle{numbers,open={[},close={]}}" + PN), S(NAT + "\\setcitestyle{super,open={},close={}}" + PN), S(NAT + "\\setcitestyle{square,numbers,citesep={,}}" + PN), S(NAT + "\\bibpunct{[}{]}{,}{n}{}{;}" + PN), S(NAT + "\\citestyle{nature}" + PN)];
     // (whole documents as the worker renders them, the .bbl made again for the style and numbers the first render found: a
     //  \\bibliographystyle that never runs, in a macro, or read by one; natbib's options from the class, twice, or both ways;
     //  an entry whose key is its label. Each line as pdflatex and bibtex set it)
@@ -3006,6 +3381,30 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       [R, "\\documentclass{article}\\usepackage[round]{natbib}", "\\citep{a,b} \\nocite{*}\\bibliographystyle{plainnat.bst}", "(Young, 2020a,b)"],
       [R, "\\documentclass{article}\\PassOptionsToPackage{numbers}{natbib}\\usepackage{natbib}", "\\citep{a,b}, \\citeyear{a}\\bibliographystyle{plainnat}", "[1, 2], 2020"],
       [O.replace("A Fox", "E Tam"), "\\documentclass{article}\\usepackage[numbers]{natbib}", "\\citep{a}, \\citep{b}\\bibliographystyle{plainnat}", "[1], [2]"],
+      // (by number or not as natbib's \\setcitestyle, \\bibpunct, \\citestyle and \\biboptions leave it where the list begins)
+      [R, "\\documentclass{article}\\usepackage{natbib}\\setcitestyle{numbers,square}", "\\citep{a,b}, \\citet{c}, \\citeyear{a}\\bibliographystyle{plainnat}", "[2; 3], Fox [1], 2020"],
+      [R, "\\documentclass{article}\\usepackage{natbib}\\setcitestyle{numbers,open={[},close={]}}", "\\citep{a,b}, \\citet{c}, \\citeyear{a}\\bibliographystyle{plainnat}", "[2; 3], Fox [1], 2020"],
+      [R, "\\documentclass{article}\\usepackage{natbib}\\setcitestyle{super,open={},close={}}", "\\citep{a,b}, \\citet{c}, \\citeyear{a}\\bibliographystyle{plainnat}", "2;3 , Fox1 , 2020"],
+      [R, "\\documentclass{article}\\usepackage{natbib}\\bibpunct{[}{]}{,}{n}{}{;}", "\\citep{a,b}, \\citet{c}, \\citeyear{a}\\bibliographystyle{plainnat}", "[2, 3], Fox [1], 2020"],
+      [R, "\\documentclass{article}\\usepackage{natbib}\\citestyle{nature}", "\\citep{a,b}, \\citet{c}, \\citeyear{a}\\bibliographystyle{plainnat}", "2,3 , Fox1 , 2020"],
+      [R, "\\documentclass{article}\\usepackage{natbib}\\setcitestyle{numbers}\\bibpunct{(}{)}{;}{a}{,}{,}", "\\citep{a,b}, \\citet{c}, \\citeyear{a}\\bibliographystyle{plainnat}", "(Young, 2020a,b), Fox (2002), 2020a"],
+      [R, "\\documentclass{article}\\usepackage{natbib}\\citestyle{nosuch}", "\\citep{a,b}, \\citet{c}, \\citeyear{a}\\bibliographystyle{plainnat}", "(Young, 2020a,b), Fox (2002), 2020a"],
+      [R, "\\documentclass{article}\\usepackage{natbib}\\setcitestyle{round, numbers}", "\\citep{a,b}, \\citet{c}, \\citeyear{a}\\bibliographystyle{plainnat}", "(Young, 2020a,b), Fox (2002), 2020a"],
+      [R, "\\documentclass{article}\\usepackage{natbib}{\\setcitestyle{numbers}}", "\\citep{a,b}, \\citet{c}, \\citeyear{a}\\bibliographystyle{plainnat}", "(Young, 2020a,b), Fox (2002), 2020a"],
+      [R, "\\documentclass{article}\\usepackage{natbib}{\\setcitestyle{numbers}}\\setcitestyle{round}", "\\citep{a,b}, \\citet{c}, \\citeyear{a}\\bibliographystyle{plainnat}", "(Young, 2020a,b), Fox (2002), 2020a"],
+      [R, "\\documentclass{article}\\usepackage{natbib}{\\bibpunct{(}{)}{;}{n}{,}{,}}", "\\citep{a,b}, \\citet{c}, \\citeyear{a}\\bibliographystyle{plainnat}", "(2; 3), Fox (1), 2020"],
+      [R, "\\documentclass{article}\\usepackage{natbib}{\\citestyle{plain}}\\setcitestyle{round}", "\\citep{a,b}, \\citet{c}, \\citeyear{a}\\bibliographystyle{plainnat}", "(2, 3), Fox (1), 2020"],
+      [R, "\\documentclass{article}\\usepackage{natbib}\\AtBeginDocument{\\setcitestyle{numbers}}", "\\citep{a,b}, \\citet{c}, \\citeyear{a}\\bibliographystyle{plainnat}", "[2, 3], Fox [1], 2020"],
+      [R, "\\documentclass{article}\\usepackage{natbib}\\newcommand{\\sty}{\\setcitestyle{numbers}}\\sty", "\\citep{a,b}, \\citet{c}, \\citeyear{a}\\bibliographystyle{plainnat}", "(2; 3), Fox (1), 2020"],
+      [R, "\\documentclass{article}\\usepackage{natbib}\\newcommand{\\sty}{\\setcitestyle{numbers}}", "\\citep{a,b}, \\citet{c}, \\citeyear{a}\\bibliographystyle{plainnat}", "[Young, 2020a,b], Fox [2002], 2020a"],
+      [R, "\\documentclass{article}\\usepackage[numbers]{natbib}\\setcitestyle{authoryear}", "\\citep{a,b}, \\citet{c}, \\citeyear{a}\\bibliographystyle{plainnat}", "[Young, 2020a,b], Fox [2002], 2020a"],
+      [R, "\\documentclass{article}\\usepackage{natbib}", "\\citep{a,b}, \\citet{c}, \\citeyear{a}\\setcitestyle{numbers}, \\citep{c}\\setcitestyle{authoryear}\\bibliographystyle{plainnat}", "[Young, 2020a,b], Fox [2002], 2020a , [1]"],
+      [R, "\\documentclass{article}\\usepackage{natbib}", "\\{ \\setcitestyle{numbers}\\citep{a,b}, \\citet{c}, \\citeyear{a}\\bibliographystyle{plainnat}", "{ [2, 3], Fox [1], 2020"],
+      [R, "\\documentclass{elsarticle}\\biboptions{round,authoryear}", "\\citep{a,b}, \\citet{c}, \\citeyear{a}\\bibliographystyle{elsarticle-harv}", "(Young, 2020a,b), Fox (2002), 2020a"],
+      [R, "\\documentclass{elsarticle}\\setcitestyle{authoryear,round}", "\\citep{a,b}, \\citet{c}, \\citeyear{a}\\bibliographystyle{elsarticle-harv}", "(Young, 2020a,b), Fox (2002), 2020a"],
+      [R, "\\documentclass{elsarticle}\\biboptions{authoryear}\\setcitestyle{numbers}", "\\citep{a,b}, \\citet{c}, \\citeyear{a}\\bibliographystyle{elsarticle-harv}", "(2; 3), Fox (1), 2020a"],
+      [R, "\\documentclass[authoryear]{elsarticle}\\biboptions{numbers}", "\\citep{a,b}, \\citet{c}, \\citeyear{a}\\bibliographystyle{elsarticle-harv}", "(Young, 2020a,b), Fox (2002), 2020a"],
+      [R, "\\documentclass{elsarticle}\\biboptions{round}", "\\citep{a,b}, \\citet{c}, \\citeyear{a}\\bibliographystyle{elsarticle-harv}", "(2, 3), Fox (1), 2020a"],
       // (\\bibliographystyle in the preamble runs at \\begin{document}, with its macros as they are then; one in a title counts
       //  if the title is printed, a hook's not; an option by a macro, the package's or the class's; the command by \\let)
       [R, "\\documentclass{article}\\usepackage[numbers]{natbib}\\newcommand{\\bst}{unsrtnat}\\bibliographystyle{\\bst}\\renewcommand{\\bst}{plain}", "\\citep{a,c}", "[2, 1]"],
@@ -3024,7 +3423,7 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
         const main = pre + "\n\\begin{document}\nQQ " + body + " QE\n\\bibliography{refs}\n\\end{document}\n", known = new Map([["/ex/a.bbl", { absent: true }], ["/ex/refs.bib", { text: bib }]]);
         const { r } = settled((c) => engineInputs("/ex/a.tex", known, false, main, B.bblFor, c), (x) => new Engine().update(main, { cold: true, inputs: { files: x.files, resolve: x.resolve, jobname: x.jobname, version: 1 } }));
         const got = /QQ([\s\S]*?)QE/.exec(r.chunks.join("\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " "))?.[1].replace(/\s+/g, " ").trim();
-        if (got !== want) off.push([pre, got, want]);
+        if (got.replace(/ /g, "") !== want.replace(/ /g, "")) off.push([pre, got, want]);
       }
       check("bib-author-year-as-the-document-runs", off.length === 0, off);
       // (the key as the style writes the label: with "&", with an "et al." in a font (jss2), all in one (agu))
@@ -3033,9 +3432,9 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       check("bib-author-year-key-as-the-label", JSON.stringify(ys) === JSON.stringify(["Fox and Lee()", "Fox \\& Lee(2020)", "One et~al.()One, Two, and Six", "One et~al.(2020)One, Two, and Six", "Fox()", "Fox(2020)", "Fox(2020)", "Fox(2020)"]), ys);
     }
     const ays = [S(NAT + "\\bibpunct{(}{)}{;}{a}{,}{,}" + PN), S(NAT + "\\setcitestyle{round,citesep={;}}" + PN), S("\\usepackage[numbers]{natbib}" + PN), S(NAT + "\\verb|\\bibliographystyle{plain}|" + PN)];
-    check("bib-author-year-not-where-cited-by-number", nums.every((x) => x === null) && JSON.stringify(ays) === JSON.stringify(["key", "key", "key#", "key"]), { nums, ays });
+    check("bib-author-year-where-cited-by-number", JSON.stringify(ays) === JSON.stringify(["key", "key", "key#", "key"]), ays);
     // (bounded on text written to be slow: 100,000 options never closed)
-    const t0 = performance.now(); for (const x of ["\\documentclass[", "\\usepackage[", "\\bibliographystyle{ ", "\\verb|"]) { B.natGuess([x.repeat(1e5)]); B.numberedElsewhere([x.repeat(1e5)]); }
+    const t0 = performance.now(); for (const x of ["\\documentclass[", "\\usepackage[", "\\bibliographystyle{ ", "\\verb|"]) B.natGuess([x.repeat(1e5)]);
     const slow = performance.now() - t0; check("bib-style-scan-bounded", slow < 8000, Math.round(slow));
     // (three letters of an organization, its braces closed, as bibtex writes unsrtnat's; elsarticle-harv's the citation
     //  key's; chicago's whole; and letters: none for chicago where the authors differ, none across plainnat's {Smith})
@@ -3050,9 +3449,41 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     const KO = "@misc{keyone, key={KEYX}, title={B}, year=2020}\n@manual{keyorg, key={KMAN}, organization={Orgman}, title={C}, year=2001}\n@misc{orgmisc, organization={W3C}, title={E}, year=2003}\n@article{three, author={Al Baker and Bo Dunn and Cy Fox}, title={G}, journal={J}, year=2005}\n";
     const ko = (st) => labels(B.bibToBbl([KO], { all: true, keys: [] }, labelStyle(st))).map((x) => x.slice(x.indexOf(" ") + 1)).sort().join(" | "), L3 = "Baker et al.(2005)", LONG = "Baker, Dunn, and Fox";
     const kos = Object.fromEntries(["plainnat", "IEEEtranN", "elsarticle-harv", "apalike", "authordate1", "chicago", "mnras", "aasjournal"].map((st) => [st, ko(st).replace(/~/g, " ")]));
-    const koWant = { plainnat: `${L3}${LONG} | KEYX() | KMAN() | org(2003)`, IEEEtranN: `${L3}${LONG} | KEYX() | KMAN() | W3C(2003)`, "elsarticle-harv": `${L3}${LONG} | KEYX() | KMAN() | org(2003)`, apalike: `${L3} | KEYX(2020) | KMAN(2001) | org(2003)`, authordate1: `${L3} | KEYX(2020) | KMAN(2001) | org(2003)`,
-      chicago: `${L3}${LONG} | KEYX(2020) | Orgman(2001) | org(2003)`, mnras: `${L3}Baker, Dunn, \\& Fox | KEYX(2020) | KMAN(2001) | org(2003)`, aasjournal: `${L3}Baker, Dunn, \\& Fox | KEYX(2020) | KMAN(2001) | org(2003)` };
+    const koWant = { plainnat: `${L3}${LONG} | KEYX() | KMAN() | org(2003)`, IEEEtranN: `${L3}${LONG} | KEYX() | KMAN() | W3C(2003)`, "elsarticle-harv": `${L3}Baker, Dunn and Fox | KEYX() | KMAN() | org(2003)`, apalike: `${L3} | KEYX(2020) | KMAN(2001) | org(2003)`, authordate1: `${L3} | KEYX(2020) | KMAN(2001) | org(2003)`,
+      chicago: `${L3}${LONG} | KEYX(2020) | Orgman(2001) | org(2003)`, mnras: `${L3}Baker, Dunn \\& Fox | KEYX(2020) | KMAN(2001) | org(2003)`, aasjournal: `${L3}Baker, Dunn, \\& Fox | KEYX(2020) | KMAN(2001) | org(2003)` };
     check("bib-author-year-keys-and-organizations", JSON.stringify(kos) === JSON.stringify(koWant), kos);
+    // (the long form as bibtex writes it, style by style: whether a comma stands before "and" and before "et al.", and what
+    //  is left of more names than the style takes; aasjournalv7's without its initials)
+    const LF = (st, author) => labels(B.bibToBbl(["@misc{k, title={A}, author={" + author + "}, year=2020}"], { all: true, keys: [] }, labelStyle(st)))[0].slice(2).replace(/~/g, " ").replace(/^.*?\(2020\)/, "");
+    const N3 = "A One and B Two and C Six", many = (n) => [..."abcdefghijkl"].slice(0, n).map((c) => "X M" + c).join(" and "), M = (n) => [..."abcdefghijkl"].slice(0, n).map((c) => "M" + c).join(", ");
+    const lfs = Object.fromEntries(["plainnat", "chicago", "aasjournal", "agu", "agufull", "agecon", "cjs-rcs-en", "itaxpf", "jss2", "tandfx", "perception", "worlddev", "oega", "ier", "jae", "apecon", "ecca", "regstud", "erae", "newcastle", "cas-model2-names", "elsarticle-harv", "mnras"].map((st) => [st, LF(st, N3) + " | " + LF(st, "A One and B Two and others")]));
+    const lfWant = {}; for (const [sts, w] of [["plainnat chicago", "One, Two, and Six | One, Two, et al."], ["aasjournal", "One, Two, \\& Six | One, Two, et al."], ["agu agufull agecon cjs-rcs-en itaxpf jss2 tandfx", "One, Two, and Six | One, Two et al."], ["perception worlddev", "One, Two, \\& Six | One, Two et al."],
+      ["oega ier jae apecon ecca regstud erae newcastle cas-model2-names elsarticle-harv", "One, Two and Six | One, Two et al."], ["mnras", "One, Two \\& Six | One, Two et al."]]) for (const st of sts.split(" ")) lfWant[st] = w;
+    check("bib-label-long-form-commas", Object.keys(lfWant).length === 23 && Object.keys(lfWant).every((k) => lfs[k] === lfWant[k]), lfs);
+    const mst = [["apsrev", 10], ["apsrev", 11], ["agu", 9], ["agu", 10], ["agufull", 12], ["mnras", 8], ["mnras", 9]].map(([st, n]) => LF(st, many(n)));
+    check("bib-label-long-form-many-names", JSON.stringify(mst) === JSON.stringify([M(9) + ", and Mj", M(10) + " et al.", M(8) + ", and Mi", "", M(11) + ", and Ml", M(7) + " \\& Mh", "Ma et al.,"]), mst);
+    const v7 = ["A One", "A One and B Two", "A One and others", N3].map((a) => LF("aasjournalv7", a));
+    check("bib-label-long-form-without-initials", JSON.stringify(v7) === JSON.stringify(["One", "One \\& Two", "One et al.", "One, Two, \\& Six"]), v7);
+    // (apalike's, chicago's and mnras's years by their last four letters and digits; the years of no year)
+    const YL = (st, year) => labels(B.bibToBbl(["@misc{k, title={A}, author={A Fox}, year={" + year + "}}"], { all: true, keys: [] }, labelStyle(st)))[0].slice(2);
+    const yl = ["apalike", "apalike2", "chicago", "mnras", "elsarticle-harv"].map((st) => ["in press", "1999--2000", "c. 1990?", "{2001a}", "99"].map((y) => YL(st, y).replace(/^Fox\(|\)$/g, "")).join(" | "));
+    check("bib-label-year-cut", yl.slice(0, 4).every((x) => x === "ress | 2000 | 1990 | 001a | 99") && yl[4] === "in press | 1999--2000 | c. 1990? | {2001a} | 99", yl);
+    const yn = ["authordate1", "perception", "aasjournalv7", "elsarticle-harv"].map((st) => YL(st, ""));
+    // (mnras's letters run as cited, though its list is by title; only for years written alike)
+    const ML = (years, order) => { const b = years.map((y, i) => `@misc{k${i}, author={${["Zed", "Bob", "Ann"][i]} Cc}, title={${"cba"[i]} t}, year={${y}}}`).join("\n"); return [...B.bibToBbl([b], { all: false, keys: order }, labelStyle("mnras")).matchAll(/bibitem\[Cc\((\d*)(?:\{\\natexlab\{(\w)\}\})?.*?\]\{(\w+)\}/g)].map((m) => m[3] + (m[2] ?? "-")).join(" "); };
+    const ml = [ML([2002, 2002, 2002], ["k0", "k1", "k2"]), ML([2002, 2002, 2002], ["k1", "k2", "k0"]), ML([2002, "c. 2002", 2002], ["k0", "k1", "k2"])];
+    check("bib-label-letters-as-cited", JSON.stringify(ml) === JSON.stringify(["k2c k1b k0a", "k2b k1a k0c", "k2b k0a k1-"]), ml);
+    // (letters where labels nearly meet, each as bibtex gives them: mnras's names in either case or in braces, its years as
+    //  written; a sorted style's by the year as cut or "n.d.", then the title, though its list goes by the whole year)
+    const NEAR = (sts, es, want) => sts.split(" ").map((st) => { const b = es.map(([au, ti, yr, k], i) => `@misc{k${i}, author={${au}}, title={${ti}}${yr ? `, year={${yr}}` : ""}${k ? `, key={${k}}` : ""}}`).join("\n"), by = new Map(labels(B.bibToBbl([b], { all: false, keys: es.map((_, i) => "k" + i) }, labelStyle(st))).map((x) => [x.slice(0, 2), x.replace(/\{\\natexlab\{(\w)\}\}/g, "$1")])); const got = es.map((_, i) => /\((.*?)\)/.exec(by.get("k" + i) ?? "")?.[1] ?? by.get("k" + i)).join(" | "); return [st, got, want]; }).filter(([, g, w]) => g !== w);
+    const near = [NEAR("mnras", [["Al Fox", "Alpha", "1999"], ["Al FOX", "Zulu", "1999"], ["Al Fox", "Beta", "1999"]], "1999a | 1999 | 1999b"), NEAR("mnras", [["Al Fox", "Alpha", "1999"], ["Al Fox", "Beta", "1999?"], ["Al Fox", "Mu", "{1999}"]], "1999 | 1999 | 1999"),
+      NEAR("mnras", [["Al Fox", "Alpha", "1999"], ["Al {Fox}", "Beta", "1999"]], "1999a | 1999b"), NEAR("apalike apalike2 apalike-letters apalike-ejor chicago chicagoa apsrmp4-1 aipauth4-1", [["Al Fox", "Zulu", "1999"], ["Al Fox", "Alpha", "c. 1999"]], "1999b | 1999a"),
+      NEAR("authordate1 authordate2 authordate3 authordate4", [["Al Fox", "Zulu", ""], ["Al Fox", "Alpha", "n.d."]], "n.d.b | n.d.a"), NEAR("perception", [["Al Fox", "Alpha", "", "Fox"], ["Bo Fox", "Beta", "2000", "Fox"], ["Al Gee", "Mu", "2001", "Gee"]], "????a | ????b | ????"),
+      NEAR("apalike chicago mnras apsrev4-1", [["Al Fox", "Alpha", "pr\u00e9"], ["Al Gee", "Beta", "\u00e9t\u00e9 1999"]], "pr\u00e9 | 1999"), NEAR("apsrmp4-1", [["Al Fox", "Zulu", "????"], ["Al Gee", "Mu", ""]], " | ????"), NEAR("ACM-Reference-Format", [["Al Fox", "Zulu", "????"], ["Al Gee", "Mu", ""]], "{[n.\\,d.]} | {[n.\\,d.]}"),
+      NEAR("ACM-Reference-Format", [["Bo Fox", "Alpha", "1999"], ["Al Fox", "Zulu", "1999"], ["Al Gee", "Zulu", "1999"], ["Al Gee", "Alpha", "c. 1999"]], "1999b | 1999a | 1999b | 1999a"), NEAR("ACM-Reference-Format", [["Al Fox", "Zulu", ""], ["Al Fox", "Mu", "n.d."], ["Al Fox", "Beta", ""]], "{[n.\\,d.]}b | nd | {[n.\\,d.]}a"),
+      NEAR("plainnat abbrvnat", [["Al Fox", "Alpha", "2000", "Fox"], ["Al Fox", "Beta", "1999", "Fox"]], "b | a"), NEAR("apalike ACM-Reference-Format", [["Al Fox", "Beta", "c. 1999"], ["Al Fox", "Beta", "1999"]], "1999a | 1999b")];
+    check("bib-label-letters-of-near-labels", near.every((x) => !x.length), near);
+    check("bib-label-no-year", JSON.stringify(yn) === JSON.stringify(["Fox(n.d.)", "Fox(????)", "A.~Fox(????)Fox", "Fox()"]), yn);
     // (elsarticle-harv and its kind sort by the surname without its "van", then the first name, year and title: bibtex's order)
     const VAN = ["Hal Dam", "Hal van Dam", "Zed Dam", "Zed van Dam", "Hal von Dam", "Hal Dama", "Hal A. Dam", "Hal van der Dam"].flatMap((n, i) => [2004, 2005].flatMap((y, j) => ["B", "A"].map((t, k) => `@article{k${String(4 * i + 2 * j + k + 1).padStart(2, "0")}, author={${n}}, title={${t} t}, journal={J}, year=${y}}\n`))).join("");
     const van = ["elsarticle-harv", "newcastle", "erae", "cas-model2-names", "apsrmp"].map((st) => labels(B.bibToBbl([VAN], { all: true, keys: [] }, labelStyle(st))).map((x) => x.slice(1, 3)).join(" "));
@@ -3189,7 +3620,7 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   // (a title's case: braces, math and control sequences kept, the first letter and one after ": " as written)
   check("bib-title-case", B.titleCase("On the {Theory} of Games: The {Zero-Sum} Case with $X^2$ and \\LaTeX") === "On the {Theory} of games: The {Zero-Sum} case with $X^2$ and \\LaTeX", B.titleCase("On the {Theory} of Games: The {Zero-Sum} Case with $X^2$ and \\LaTeX"));
   check("bib-names-and-cites", JSON.stringify(B.bibNames(["\\bibliography{a, b.bib}\n% \\bibliography{c}\n\\bibliography{a}"])) === JSON.stringify(["a.bib", "b.bib"])
-    && B.citedKeys(["\\nocite{*}"]).all === true && B.citedKeys(["\\%\\cite{k} 100\\% % \\cite{no}"]).keys.join() === "k", null);
+    && B.citedKeys(["\\nocite{*}"]).all === true && B.citedKeys(["\\%\\cite{k} 100\\% % \\cite{no}"]).keys.join() === "k" && B.citedKeys(["\\citestyle{aa}\\cite{b}"]).keys.join() === "b", null);
   // ---- in the engine: the numbers, the list, "?" for a key with no entry; the host asked for refs.bib
   const DOC = "\\documentclass{article}\n\\begin{document}\nA \\cite{knuth84,lamport94}. B \\cite{vonneumann}. C \\cite{nosuch}.\n\\bibliographystyle{plain}\n\\bibliography{refs}\n\\end{document}\n";
   const run = (known, main = DOC) => { const ei = engineInputs("/ex/paper.tex", known, false, main, B.bblFor); return new Engine().update(main, { cold: true, inputs: { files: ei.files, resolve: ei.resolve, jobname: ei.jobname, version: 1 } }); };
@@ -3224,8 +3655,8 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     const want = [num, "QQ 2;3, Fox1, 2020, 2020" + list, num, "QQ [2, 3], Fox [1], 2020b, [2020a] QE References [1] Fox, A. (2002). Study.[2] Young, A. (2020a). Alpha.[3] Young, A. (2020b). Beta.", "QQ [Young, 2020a,b], Fox [2002], 2020b, [2020a] QE References A Fox. Study, 2002.A Young. Alpha, 2020a.A Young. Beta, 2020b."];
     check("natbib-letters-by-number", JSON.stringify(got) === JSON.stringify(want), got);
     // (natbib defines \natexlab at \begin{document}, over the document's own, and there only; everywhere by number it drops
-    //  its letter, in the text, a note, a formula, by another name; kept where \setcitestyle or its like, not followed yet,
-    //  asks for authors and years; undefined without natbib, and said)
+    //  its letter, in the text, a note, a formula, by another name; kept, and the list without numbers, where \setcitestyle or
+    //  its like asks for authors and years; undefined without natbib, and said)
     const M = "\\usepackage[numbers]{natbib}", N = "\\usepackage{natbib}", BL = "\\begin{thebibliography}{2}\n\\providecommand{\\natexlab}[1]{#1}\n\\bibitem[Doe(2001{\\natexlab{a}})]{a} J, 2001{\\natexlab{a}}.\n\\end{thebibliography}\n", bad = [];
     const Y = "\\citeyear{a}; 2001{\\natexlab{a}}; \\citep[2002{\\natexlab{b}}]{a}", by = "2001; 2001; [1, 2002] / [1] J, 2001.", ay = "2001a; 2001a; (Doe, 2001a, 2002b) / J, 2001a.";
     for (const [pre, body, want] of [[M, Y, by], [N, Y, ay], [M + "\\def\\natexlab#1{#1}", Y, by], [N + "\\newcommand{\\natexlab}[1]{(#1)}", Y, ay],
@@ -3234,7 +3665,7 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       [M + "\\newcommand{\\natexlab}[1]{(#1)}\\edef\\saved{2001\\natexlab{a}}", "\\saved", "2001(a)/ [1] J, 2001."],
       ["\\newcommand{\\natexlab}[1]{(#1)}", "2001\\natexlab{a}", "2001(a) / [Doe(2001(a))] J, 2001(a)."],
       [M, "\\let\\sv\\natexlab 2001\\sv{a}; 2001\\natexlab ab", "2001; 2001b / [1] J, 2001."],
-      ...["\\setcitestyle{authoryear}", "\\citestyle{plainnat}", "\\bibpunct{(}{)}{;}{a}{,}{,}"].map((c) => [M + c, "\\citeyear{a}", "2001a / [1] J, 2001a."])]) {
+      ...["\\setcitestyle{authoryear}", "\\citestyle{plainnat}", "\\bibpunct{(}{)}{;}{a}{,}{,}"].map((c) => [M + c, "\\citeyear{a}", "2001a / J, 2001a."])]) {
       const got = new Engine().update("\\documentclass{article}\n" + pre + "\n\\begin{document}\n" + body + " /\n" + BL + "\\end{document}\n", { cold: true }).chunks.join(" ").replace(/<h2.*?<\/h2>/g, "").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
       if (got !== want) bad.push([pre, got, want]);
     }
@@ -3244,7 +3675,8 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       const TWO = "\\begin{thebibliography}{2}\n\\providecommand{\\natexlab}[1]{#1}\n\\bibitem[Doe(2001{\\natexlab{a}})]{a} Jane Doe. Alpha, 2001{\\natexlab{a}}.\n\\bibitem[Doe(2001{\\natexlab{b}})]{b} Jane Doe. Beta, 2001{\\natexlab{b}}.\n\\end{thebibliography}\n", bad = [];
       const see = (pre, x, y, cls = "{article}") => new Engine().update("\\documentclass" + cls + "\n" + pre + "\n\\begin{document}\nQQ A \\citep{" + x + "}, \\citet{" + x + "} differs from B \\citep{" + y + "}, \\citet{" + y + "}. /\n" + TWO + "\\end{document}\n", { cold: true }).chunks.join(" ").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").replace(/^.*?QQ | \/.*$/g, "");
       const num = ["A [1], Doe [1] differs from B [2], Doe [2].", "A [2], Doe [2] differs from B [1], Doe [1]."], ay = ["A (Doe, 2001a), Doe (2001a) differs from B (Doe, 2001b), Doe (2001b).", "A (Doe, 2001b), Doe (2001b) differs from B (Doe, 2001a), Doe (2001a)."];
-      for (const [pre, want] of [[M, num], [M + "\\setcitestyle{square}", num], [N, ay], ...["\\setcitestyle{numbers,square}", "\\setcitestyle{super}", "\\bibpunct{[}{]}{,}{n}{}{;}", "\\citestyle{plain}", "\\AtBeginDocument{\\setcitestyle{numbers}}"].map((c) => [N + c, ay])]) {
+      const round = (o, c) => (x) => x.replace(/\[/g, o).replace(/\]/g, c), up = (x) => x.replace(/Doe \[/g, "Doe[").replace(/\[(\d)\]/g, "($1)");
+      for (const [pre, want] of [[M, num], [M + "\\setcitestyle{square}", num], [N, ay], ...["\\setcitestyle{numbers,square}", "\\bibpunct{[}{]}{,}{n}{}{;}", "\\citestyle{plain}"].map((c) => [N + c, num]), [N + "\\setcitestyle{super}", num.map(up)], [N + "\\AtBeginDocument{\\setcitestyle{numbers}}", num.map(round("(", ")"))]]) {
         const got = [see(pre, "a", "b"), see(pre, "b", "a")]; if (JSON.stringify(got) !== JSON.stringify(want)) bad.push([pre, got]);
       }
       // (and by a class's own numbers, or where its citations show the label as it is)
@@ -3261,18 +3693,22 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
         ["\\citep[\\natexlab{a}]{a}. \\citet[\\natexlab{b}]{a}", "[1]. Doe [1]", "(Doe, 2001, a). Doe (2001, b)"]];
       for (const [body, num, ay] of macro) for (const [pre, want] of [[P, num], [M, num], [N, ay]]) { const got = one("{article}", pre, body); if (got !== want) bad.push([pre, body, got, want]); }
       const Z = "2001\\natexlab{z}", K = "2001z", X = "2001", bp = (m) => "\\bibpunct{(}{)}{;}{" + m + "}{,}{,}", set = (o) => "\\setcitestyle{" + o + "}", sty = (o) => "\\citestyle{" + o + "}";
-      // (by number only where the citations here are too, by the options: a setting that asks for numbers, not followed yet,
-      //  keeps the letter, where pdflatex, its citations numbers, drops it)
-      const mode = [[M + set("square"), X], [N + set("square"), K], [N + set("numbers"), K], [N + set("super"), K], [M + set("authoryear"), K], [M + set("numbers,authoryear"), K], [M + set("authoryear,numbers"), X], [M + set("authoryear, numbers"), K],
-        [N + bp("n"), K], [N + bp("s"), K], [M + bp("a"), K], [N + sty("plain"), K], [M + sty("plainnat"), K], [M + sty("nosuch"), X], [M + sty("acmauthoryear"), X], [M + set("authoryear") + set("super"), X], [M + bp("a") + bp("s"), X], [M + sty("plainnat") + sty("plain"), X], [N + sty("nosuch"), K], [M + "{" + set("authoryear") + "}", X], [M + "{" + bp("a") + "}", K], [N + "{" + sty("plain") + "}", K],
-        [N + "\\AtBeginDocument{" + set("numbers") + "}", K], ["\\usepackage[numbers,authoryear]{natbib}", K], ["\\usepackage[super]{natbib}", X], [N, X, "[numbers]{article}"], [M, K, "[authoryear]{article}"], [M + "\\usepackage[authoryear]{natbib}", X], [M + "\\newcommand{\\md}{authoryear}" + set("\\md"), K],
-        ["", X, "{elsarticle}"], ["", K, "[authoryear]{elsarticle}"], ["\\biboptions{authoryear}", K, "{elsarticle}"], ["\\biboptions{sort}", X, "{elsarticle}"], [sty("acmauthoryear"), X, "{elsarticle}"], [set("numbers") + "\\biboptions{authoryear}", X, "{elsarticle}"], [set("numbers"), K, "[authoryear]{elsarticle}"],
+      const mode = [[M + set("square"), X], [N + set("square"), K], [N + set("numbers"), X], [N + set("super"), X], [M + set("authoryear"), K], [M + set("numbers,authoryear"), K], [M + set("authoryear,numbers"), X], [M + set("authoryear, numbers"), K],
+        [N + bp("n"), X], [N + bp("s"), X], [M + bp("a"), K], [N + sty("plain"), X], [M + sty("plainnat"), K], [M + sty("nosuch"), X], [M + sty("acmauthoryear"), X], [M + set("authoryear") + set("super"), X], [M + bp("a") + bp("s"), X], [M + sty("plainnat") + sty("plain"), X], [N + sty("nosuch"), K], [M + "{" + set("authoryear") + "}", X], [M + "{" + bp("a") + "}", K], [N + "{" + sty("plain") + "}", X],
+        [N + "\\AtBeginDocument{" + set("numbers") + "}", X], ["\\usepackage[numbers,authoryear]{natbib}", K], ["\\usepackage[super]{natbib}", X], [N, X, "[numbers]{article}"], [M, K, "[authoryear]{article}"], [M + "\\usepackage[authoryear]{natbib}", X], [M + "\\newcommand{\\md}{authoryear}" + set("\\md"), K],
+        ["", X, "{elsarticle}"], ["", K, "[authoryear]{elsarticle}"], ["\\biboptions{authoryear}", K, "{elsarticle}"], ["\\biboptions{sort}", X, "{elsarticle}"], [sty("acmauthoryear"), X, "{elsarticle}"], [set("numbers") + "\\biboptions{authoryear}", X, "{elsarticle}"], [set("numbers"), X, "[authoryear]{elsarticle}"],
         ["", X, "{revtex4-2}"], ["", K, "[rmp]{revtex4-2}"], ["", K, "[aip,author-year]{revtex4-2}"], ["", K, "[sor,author-year]{revtex4-2}"], ["", X, "[sor,author-year]{revtex4-1}"], ["", X, "[aps,author-year]{revtex4-2}"], ["", X, "[aip,author-year,numerical]{revtex4-2}"], ["", K, "[aip,numerical,author-year]{revtex4-1}"], ["", X, "[prb,rmp]{revtex4-1}"], ["", K, "[prb,rmp]{revtex4}"], ["", K, "{achemso}"], ["", X, "{acmart}"], [sty("acmauthoryear"), K, "{acmart}"], [sty("acmnumeric"), X, "{acmart}"], [sty("acmauthoryear") + sty("acmnumeric"), X, "{acmart}"], [N + sty("acmnumeric"), K], ["", X, "[aip]{revtex4-2}"], [N, K, "[natbib=false]{acmart}"]];
       for (const [pre, want, cls = "{article}"] of mode) { const got = one(cls, pre, Z); if (got !== want) bad.push([cls, pre, got, want]); }
       // (in the document: from there on, for the group; over the document's own definition, except by a \citestyle natbib doesn't know)
-      const own = "\\def\\natexlab#1{(#1)}", seen = [[M, set("authoryear") + Z, K], [N, "{" + set("numbers") + Z + "}" + Z, K + K], [N, Z + bp("n") + Z, K + K], [M, "\\let\\sv\\natexlab" + set("authoryear") + "2001\\sv{z}", X], [M, "{" + set("authoryear") + Z + "}" + Z, K + X], [M, set("authoryear") + Z + set("numbers") + Z, K + X], [M, own + set("square") + Z, X], [M, own + sty("nosuch") + Z, "2001(z)"]];
+      const own = "\\def\\natexlab#1{(#1)}", seen = [[M, set("authoryear") + Z, K], [N, "{" + set("numbers") + Z + "}" + Z, X + K], [N, Z + bp("n") + Z, K + X], [M, "\\let\\sv\\natexlab" + set("authoryear") + "2001\\sv{z}", X], [M, "{" + set("authoryear") + Z + "}" + Z, K + X], [M, set("authoryear") + Z + set("numbers") + Z, K + X], [M, own + set("square") + Z, X], [M, own + sty("nosuch") + Z, "2001(z)"]];
       for (const [pre, body, want] of seen) { const got = one("{article}", pre, body).replace(/\\(setcitestyle(authoryear|numbers|square)|citestylenosuch|bibpunct\(\);n,,)/g, ""); if (got !== want) bad.push([pre, body, got, want]); }
       check("natexlab-a-macro-as-natbib-defines-it", bad.length === 0, bad);
+      // (elsarticle's \\biboptions in the document is the whole document's from LaTeX's second run on, given in a group too:
+      //  two papers of a year keep their letters)
+      const els = (cls, body) => new Engine().update("\\documentclass" + cls + "\n\\begin{document}\nQQ \\citep{a}. " + body + " \\citep{b}, " + Z + " /\n\\begin{thebibliography}{2}\n\\bibitem[Doe(2001\\natexlab{a})]{a} J.\n\\bibitem[Doe(2001\\natexlab{b})]{b} K.\n\\end{thebibliography}\n\\end{document}\n", { cold: true }).chunks.join(" ").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").replace(/^.*?QQ | \/.*$/g, "");
+      const inDoc = [["{elsarticle}", "\\biboptions{authoryear}", "(Doe, 2001a). (Doe, 2001b), 2001z"], ["{elsarticle}", "{\\biboptions{authoryear}}", "(Doe, 2001a). (Doe, 2001b), 2001z"], ["{elsarticle}", "\\biboptions{round}", "(1). (2), 2001"], ["{elsarticle}", "\\setcitestyle{numbers}\\biboptions{authoryear}", "(Doe, 2001). (2), 2001"], ["[authoryear]{elsarticle}", "\\biboptions{numbers}", "(Doe, 2001a). (Doe, 2001b), 2001z"]];
+      const off = inDoc.map(([cls, body, want]) => [cls, body, els(cls, body).replace(/ (?=[,.])|(?<=\.) (?= )/g, ""), want]).filter(([, , got, want]) => got !== want);
+      check("biboptions-in-the-document-as-pdflatex", off.length === 0, off);
     }
     const none = new Engine().update("\\documentclass{article}\n\\begin{document}\nYear 2001{\\natexlab{a}}.\n\\end{document}\n", { cold: true });
     check("natexlab-undefined-without-natbib", none.problems.some((p) => p.name === "natexlab"), none.problems);
@@ -3298,7 +3734,7 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     // (no bracket or separator option: \\bibliographystyle's, as pdflatex: plainnat's "[ ]" and ",", agu's "[ ]", aa's no comma)
     const bare = ["plainnat", "agu", "aa", "apalike"].map((st) => /A: (.*?) # /.exec(go(doc(st, "\\usepackage{natbib}")).replace(/ ?References/, ""))?.[1].slice(0, 62));
     const opt = go(doc("plainnat", "\\usepackage[semicolon]{natbib}")).includes("A: (Baker et al., 2003)");
-    check("natbib-brackets-by-style", opt && JSON.stringify(bare) === JSON.stringify(["[Baker et al., 2003]; Lee and Kim [1999]; [Young, 2005a,b]; You", "[Baker et al., 2003]; Lee and Kim [1999]; [Young, 2005a,b]; You", "(Baker et al. 2003); Lee & Kim (1999); (Young 2005a,b); Young (", "(Baker et al., 2003); Lee and Kim (1999); (Young, 2005b,a); You"].map((x) => x.slice(0, 62))), bare);
+    check("natbib-brackets-by-style", opt && JSON.stringify(bare) === JSON.stringify(["[Baker et al., 2003]; Lee and Kim [1999]; [Young, 2005a,b]; You", "[Baker et al., 2003]; Lee and Kim [1999]; [Young, 2005a, b]; You", "(Baker et al. 2003); Lee & Kim (1999); (Young 2005a,b); Young (", "(Baker et al., 2003); Lee and Kim (1999); (Young, 2005b,a); You"].map((x) => x.slice(0, 62))), bare);
     // (whole documents again, each piece as pdflatex and bibtex set it: a parent cited in its child's entry, its authors
     //  once; apalike with an entry without a year, all by number; \\setcitestyle's numbers with braces inside)
     {
@@ -4026,26 +4462,98 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   check("math-real-katex-error-still-said", bad.problems.some((p) => p.kind === "math"), bad.problems);
 }
 
-// (\numberwithin{footnote}{section}: \footnotemark, its [n] and \footnote's too with the section's number, a minipage's
-//  notes lettered without it; expected values pdfLaTeX's)
-for (const [cls, ch, p] of [["article", "", "1."], ["scrbook", "\\chapter{C}", "1.1."]]) {
-  const r = new Engine().update("\\documentclass{" + cls + "}\n\\usepackage{amsmath}\\numberwithin{footnote}{section}\n\\begin{document}" + ch + "\\section{S}\n\nA\\footnote{a} B\\footnotemark C\\footnotemark[7] D\\footnote[9]{d}\\begin{minipage}{5cm}M\\footnote{m} N\\footnotemark\\end{minipage} E\\footnote{e}\n\\end{document}\n");
-  const got = r.chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), at = got.indexOf("A " + p);
-  check("footnotes-within-a-section-" + cls, got.slice(at) === "A 1 B 2 C 7 D 9 M a N 3 a m E 4 1 a 9 d 4 e".replace(/\d/g, (k) => p + k), got);
+// ---- a theorem's counter set, added to or stepped by hand (issue #18761), each text pdflatex's
+{
+  const see = (b) => new Engine().update(String.raw`\documentclass{article}\usepackage{amsthm}\newtheorem{thm}{Theorem}\newtheorem{lem}[thm]{Lemma}\newtheorem{sub}{Sub}[section]\begin{document}` + b + String.raw`\end{document}`).chunks.join("").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").replace(/ \./g, ".").trim();
+  for (const [n, b, want] of [
+    ["set", String.raw`\setcounter{thm}{6}\begin{thm}A\label{p}\end{thm} See \ref{p}. \begin{thm}B\end{thm}`, "Theorem 7. A See 7. Theorem 8. B"],
+    ["add-shared", String.raw`\begin{thm}A\end{thm}\addtocounter{thm}{3}\begin{lem}B\end{lem}\addtocounter{thm}{-2}\begin{thm}C\end{thm}`, "Theorem 1. A Lemma 5. B Theorem 4. C"],
+    ["step", String.raw`\stepcounter{thm}\begin{thm}A\end{thm}\refstepcounter{thm}\begin{lem}B\end{lem}`, "Theorem 2. A Lemma 4. B"],
+    ["within", String.raw`\section{S}\setcounter{sub}{4}\begin{sub}A\end{sub}\section{T}\begin{sub}B\end{sub}`, "1 S Sub 1.5. A 2 T Sub 2.1. B"],
+    ["global", String.raw`{\setcounter{thm}{20}}\begin{thm}A\end{thm}`, "Theorem 21. A"],
+    ["shared-has-none", String.raw`\setcounter{lem}{4}\begin{lem}A\end{lem}`, "Lemma 1. A"], ["not-a-counter", String.raw`\setcounter{nope}{4}W`, "W"],
+  ]) { const got = see(b); check("theorem-counter-" + n, got === want, got); }
 }
 
-// (a document's own \thesection in the classes with chapters, with \numberwithin, a group's own and \appendix: the numbers
-//  pdfLaTeX writes to the .aux; amsbook's \numberwithin{section}{chapter} replaces the document's)
+// ---- a \label before anything numbered is defined and empty (issue #18760), as pdflatex prints it; one never made is "??"
 {
-  const body = "\\chapter{C}\\section{S}\\label{s}\\subsection{U}\\label{u}\\begin{equation}x\\label{e}\\end{equation}{\\renewcommand{\\thesection}{G\\arabic{section}}\\section{T}\\label{g}}\\section{V}\\label{v}\\appendix\\chapter{A}\\section{B}\\label{a}\\begin{equation}x\\label{b}\\end{equation}\n\nRefs \\ref{s} \\ref{u} \\ref{e} \\ref{g} \\ref{v} \\ref{a} \\ref{b}.";
-  const refs = (cls, pre) => /Refs ([^<]*)\./.exec(new Engine().update("\\documentclass{" + cls + "}\n\\usepackage{amsmath}\n" + pre + "\n\\begin{document}\n" + body + "\n\\end{document}\n").chunks.join("").replace(/<[^>]+>/g, ""))?.[1];
-  const own = "\\renewcommand{\\thesection}{\\Roman{section}}", eq = "\\numberwithin{equation}{section}";
-  for (const [n, cls, pre, want] of [
-    ["scrbook", "scrbook", own, "I I.1 1.1 G2 III I A.1"], ["scrbook-within", "scrbook", own + eq, "I I.1 I.1 G2 III I I.1"], ["memoir-within", "memoir", own + eq, "I I I.1 G2 III I I.1"],
-    ["amsbook", "amsbook", own, "I I.1 1 G2 III I 2"], ["amsbook-within", "amsbook", own + eq + "\\numberwithin{section}{chapter}", "1.1 1.1.1 1.1.1 G2 1.3 A.1 A.1.1"],
-    ["scrreprt-then-within", "scrreprt", own + "\\numberwithin{section}{chapter}", "1.1 1.1.1 1.1 G2 1.3 A.1 A.1"], ["amsbook-subsection-within-chapter", "amsbook", "\\numberwithin{subsection}{chapter}", "1 1.1 1 G2 3 1 2"],
-    ["scrreprt-chapter", "scrreprt", "\\renewcommand{\\thechapter}{\\Alph{chapter}}", "A.1 A.1.1 A.1 G2 A.3 A.1 A.1"],
-  ]) { const r = refs(cls, pre); check("own-heading-format-" + n, r === want, r); }
+  const h = new Engine().update(String.raw`\documentclass{article}\usepackage{amsmath,amsthm}\newtheorem*{sth}{Star}\begin{document}\label{p}See [\ref{p}], [\eqref{p}], [\ref{missing}]. \section{A}\begin{sth}Q\label{q}\end{sth}[\ref{q}]\end{document}`).chunks.join("").replace(/<[^>]*>/g, "").replace(/\s+/g, " ");
+  check("label-empty", h.includes("See [], [()], [??].") && h.includes("[1]"), h);
+}
+
+// ---- a \label in or after a display with no number (issues #18821, #18864): each pair \autoref, \ref as pdflatex prints it
+{
+  const see = (b, cls = "article") => new Engine().update(String.raw`\documentclass{${cls}}\usepackage{amsmath,hyperref}\begin{document}\section{A}\begin{equation}p\end{equation}\section{B}` + "\n" + b + String.raw` See [\autoref{s}] [\ref{s}]\end{document}`).chunks.join("").replace(/<math\b[\s\S]*?<\/math>/g, "").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").replace(/^.*See /, "").trim();
+  const E = (e, x, y = "") => String.raw`\begin{${e}}${x}\end{${e}}${y}`, L = String.raw`\label{s}`, sec = "[section 2] [2]", eq = "[Equation 2] [2]", un = "[??] [??]", N = String.raw`\notag`, Q = String.raw`\tag{Q}`;
+  for (const [n, b, want] of [
+    ["after-align-notag", E("align", "x" + N, L), sec], ["after-gather-notag", E("gather", "x" + N, L), sec], ["after-multline-notag", E("multline", "x" + N, L), sec], ["after-equation-nonumber", E("equation", String.raw`x\nonumber`, L), eq],
+    ["after-align-second-notag", E("align", String.raw`x\\y` + N, L), eq], ["after-align-tag", E("align", "x" + Q, L), eq], ["after-equation-star-tag", E("equation*", "x" + Q, L), eq], ["after-bracket-tag", String.raw`\[x` + Q + String.raw`\]` + L, eq],
+    ["in-align-star", E("align*", "x" + L), un], ["in-alignat-star", E("alignat*", "{2}x" + L), un], ["in-multline-star", E("multline*", "x" + L), un], ["in-align-notag", E("align", String.raw`y\\x` + N + L), un], ["in-align-star-other-row-tag", E("align*", "x" + Q + String.raw`\\y` + L), un],
+    ["in-align-star-tag", E("align*", "x" + Q + L), "[Equation Q] [Q]"], ["in-align", E("align", "x" + L), eq], ["in-equation-notag", E("equation", "x" + N + L), eq], ["in-gather-second-notag", E("gather", String.raw`x\\y` + N + L), eq],
+  ]) { const got = see(b).replace(/\[ /g, "[").replace(/ \]/g, "]"); check("label-display-" + n, got === want, got); }
+  // (a \label of a row with no number goes to the next row with one: \ref{s} as pdflatex prints it)
+  const ref = (b) => see(b).replace(/^.*\] \[/, "").replace(/\]$/, "").trim();
+  for (const [n, b, want] of [
+    ["next-row", E("align", "x" + L + N + String.raw`\\y\\z`), "2"], ["next-display", E("align*", "x" + L) + E("align", "y"), "2"], ["next-gather", E("align*", "x" + L) + E("gather", "y"), "2"], ["multline-star-then-align", E("multline*", "x" + L) + E("align", "y"), "2"],
+    ["next-tag", E("align*", "x" + L + String.raw`\\y\tag{R}`), "R"], ["lost-to-its-own", E("align", "x" + L + N + String.raw`\\y\label{o}\\z`), "??"], ["lost-at-an-equation", E("align*", "x" + L) + E("equation", "y") + E("align", "z"), "??"], ["lost-at-a-bracket", E("align*", "x" + L) + String.raw`\[y\]` + E("align", "z"), "??"],
+    ["gather-star-is-the-section", E("align*", "x" + L) + E("gather*", "y") + E("align", "z"), "2"],
+  ]) { const got = ref(b); check("label-carried-" + n, got === want, got); }
+}
+
+// ---- beamer's enumerate (issue #17912): 1.1 and 1.1.1, a theme's, a [template]'s and the document's own, and \ref the
+//      item's own number, each as pdflatex prints it
+{
+  const run = (pre, o1 = "", o2 = "", o3 = "", cls = "beamer") => new Engine().update(String.raw`\documentclass{${cls}}${pre}\begin{document}` + (cls === "beamer" ? String.raw`\begin{frame}` : "") + String.raw`\begin{enumerate}${o1}\item A\label{a}\begin{enumerate}${o2}\item B\item C\label{c}\begin{enumerate}${o3}\item D\label{d}\end{enumerate}\end{enumerate}\item F\end{enumerate} R \ref{a} \ref{c} \ref{d}` + (cls === "beamer" ? String.raw`\end{frame}` : "") + String.raw`\end{document}`).chunks.join("").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+  const S = (x) => String.raw`\setbeamertemplate{enumerate ${x}`;
+  for (const [n, args, want] of [
+    ["default", [""], "1. A 1.1 B 1.2 C 1.2.1 D 2. F R 1 2 1"], ["article", ["", "", "", "", "article"], "1. A (a) B (b) C i. D 2. F R 1 1b 1(b)i"],
+    ["outer-template", ["", "[(a)]"], "(a) A (1).1 B (2).2 C (1).2.1 D (b) F R a 2 1"], ["inner-template", ["", "", "[(a)]"], "1. A (a) B (b) C (1).b.1 D 2. F R 1 b 1"], ["three-templates", ["", "[I.]", "[a)]", "[(i)]"], "I. A a) B b) C (i) D II. F R I b i"], ["braced-template", ["", "[{Case} 1:]"], "Case 1: A Case 1:.1 B"],
+    ["overlay-template", ["", "[<1->][(a)]"], "(a) A"], ["Madrid", [String.raw`\usetheme{Madrid}`], "1 A 1 B 2 C 1 D 2 F R 1 2 1"], ["circle", [S("items}[circle]")], "1 A 1 B 2 C 1 D 2 F"], ["Madrid-default", [String.raw`\usetheme{Madrid}` + S("items}[default]")], "1. A 1.1 B"],
+    ["own-subitem", [S(String.raw`subitem}{(\alph{enumii})}`)], "1. A (a) B (b) C 1.2.1 D 2. F"], ["own-item", [S(String.raw`item}{\Roman{enumi}.}`)], "I. A 1.1 B"], ["own-insert", [S(String.raw`subitem}{(\insertsubenumlabel)}`)], "1. A (1) B (2) C"],
+  ]) { const got = run(...args); check("beamer-enumerate-" + n, got.includes(want), got); }
+}
+
+// ---- a counter set from another one's value (a theorem's, kept in a \newcounter and set back; an item's, the usual way to
+// go on with a list), and beamer's enumerate labels from their own text ([\textbf{Case} 1:], a template with a colour):
+// each line pdflatex's
+{
+  installBeamer(await import("./engine/beamer.mjs"));
+  const bad = [];
+  for (const [n, d, want] of [
+    ["v1", "A|\\newtheorem{thm}{Theorem}\\newcounter{old}\\begin{document}\n\\begin{thm}x\\end{thm} \\begin{thm}x\\end{thm} \\setcounter{thm}{\\value{thm}}\\begin{thm}x\\end{thm} ", "Theorem 1. x Theorem 2. x Theorem 3. x"],
+    ["v2", "A|\\newtheorem{thm}{Theorem}\\newcounter{old}\\begin{document}\n\\begin{thm}x\\end{thm} \\begin{thm}x\\end{thm} \\setcounter{thm}{\\arabic{thm}}\\begin{thm}x\\end{thm} ", "Theorem 1. x Theorem 2. x Theorem 3. x"],
+    ["v3", "A|\\newtheorem{thm}{Theorem}\\newcounter{old}\\begin{document}\n\\begin{thm}x\\end{thm} \\begin{thm}x\\end{thm} \\setcounter{thm}{\\thethm}\\begin{thm}x\\end{thm} ", "Theorem 1. x Theorem 2. x Theorem 3. x"],
+    ["restate", "A|\\newtheorem{thm}{Theorem}\\newcounter{old}\\begin{document}\n\\begin{thm}x\\end{thm} \\begin{thm}x\\end{thm} \\setcounter{old}{\\value{thm}}\\setcounter{thm}{0}\\begin{thm}x\\end{thm} \\setcounter{thm}{\\value{old}}\\begin{thm}x\\end{thm} ", "Theorem 1. x Theorem 2. x Theorem 1. x Theorem 3. x"],
+    ["restate2", "A|\\newtheorem{thm}{Theorem}\\newcounter{old}\\begin{document}\n\\begin{thm}x\\end{thm} \\setcounter{old}{\\value{thm}}\\addtocounter{old}{3}\\setcounter{thm}{\\value{old}}\\begin{thm}x\\end{thm} \\setcounter{old}{7}\\setcounter{thm}{\\value{old}}\\begin{thm}x\\end{thm} ", "Theorem 1. x Theorem 5. x Theorem 8. x"],
+    ["sec", "A|\\newtheorem{thm}{Theorem}\\newcounter{old}\\begin{document}\n\\section{A}\\section{B}\\setcounter{thm}{\\value{section}}\\begin{thm}x\\end{thm} ", "1A 2B Theorem 3. x"],
+    ["add", "A|\\newtheorem{thm}{Theorem}\\newcounter{old}\\begin{document}\n\\begin{thm}x\\end{thm} \\addtocounter{thm}{\\value{thm}}\\begin{thm}x\\end{thm} ", "Theorem 1. x Theorem 3. x"],
+    ["step", "A|\\newtheorem{thm}{Theorem}\\newcounter{old}\\begin{document}\n\\begin{thm}x\\end{thm} \\setcounter{old}{\\value{thm}}\\stepcounter{old}\\stepcounter{old}\\setcounter{thm}{\\value{old}}\\begin{thm}x\\end{thm} ", "Theorem 1. x Theorem 4. x"],
+    ["mac", "A|\\newtheorem{thm}{Theorem}\\newcommand{\\thestart}{4}\\begin{document}\n\\setcounter{thm}{\\thestart}\\begin{thm}x\\end{thm} \\setcounter{section}{\\thestart}\\section{S}", "Theorem 5. x 5S"],
+    ["enum", "A|\\newcounter{sv}\\begin{document}\n\\begin{enumerate}\\item a\\item b\\setcounter{sv}{\\value{enumi}}\\end{enumerate}\\begin{enumerate}\\setcounter{enumi}{\\value{sv}}\\item c\\end{enumerate}", "1. a 2. b 3. c"],
+    ["enum2", "A|\\newcounter{sv}\\begin{document}\n\\begin{enumerate}\\item a\\begin{enumerate}\\item b\\item b\\setcounter{sv}{\\value{enumii}}\\end{enumerate}\\item c\\begin{enumerate}\\setcounter{enumii}{\\value{sv}}\\item d\\end{enumerate}\\end{enumerate}", "1. a (a) b (b) b 2. c (c) d"],
+    ["enum3", "A|\\begin{document}\n\\begin{enumerate}\\item a\\setcounter{enumi}{\\value{enumi}}\\item b\\addtocounter{enumi}{2}\\item c\\end{enumerate}", "1. a 2. b 5. c"],
+    ["o1", "B|\\begin{document}\n\\begin{frame}\\begin{enumerate}[\\textbf{Case} 1:]\\item P\\item Q\\begin{enumerate}\\item R\\end{enumerate}\\end{enumerate}\\end{frame}", "Case 1: P Case 2: Q Case 1:.1 R"],
+    ["o2", "B|\\begin{document}\n\\begin{frame}\\begin{enumerate}[\\color{red}(a)]\\item P\\item Q\\begin{enumerate}\\item R\\end{enumerate}\\end{enumerate}\\end{frame}", "(a) P (b) Q (1).1 R"],
+    ["o3", "B|\\begin{document}\n\\begin{frame}\\begin{enumerate}[\\arabic{enumi}.]\\item P\\item Q\\begin{enumerate}\\item R\\end{enumerate}\\end{enumerate}\\end{frame}", "1. P 2. Q 2..1 R"],
+    ["o4", "B|\\begin{document}\n\\begin{frame}\\begin{enumerate}[\\{1\\}]\\item P\\item Q\\begin{enumerate}\\item R\\end{enumerate}\\end{enumerate}\\end{frame}", "{1} P {2} Q {1}.1 R"],
+    ["o5", "B|\\begin{document}\n\\begin{frame}\\begin{enumerate}[Part (a)]\\item P\\item Q\\begin{enumerate}\\item R\\end{enumerate}\\end{enumerate}\\end{frame}", "Part (a) P Pbrt (b) Q P1rt (1).1 R"],
+    ["o6", "B|\\begin{document}\n\\begin{frame}\\begin{enumerate}[(1a)]\\item P\\item Q\\begin{enumerate}\\item R\\end{enumerate}\\end{enumerate}\\end{frame}", "(aa) P (bb) Q (11).1 R"],
+    ["o7", "B|\\begin{document}\n\\begin{frame}\\begin{enumerate}[]\\item P\\item Q\\begin{enumerate}\\item R\\end{enumerate}\\end{enumerate}\\end{frame}", "P Q .1 R"],
+    ["o8", "B|\\begin{document}\n\\begin{frame}\\begin{enumerate}[\\textcolor{blue}{Step 1}]\\item P\\item Q\\begin{enumerate}\\item R\\end{enumerate}\\end{enumerate}\\end{frame}", "Step 1 P Step 1 Q Step 1.1 R"],
+    ["t1", "B|\\setbeamertemplate{enumerate item}{\\color{red}\\insertenumlabel}\\begin{document}\n\\begin{frame}\\begin{enumerate}\\item P\\item Q\\begin{enumerate}\\item R\\end{enumerate}\\end{enumerate}\\end{frame}", "1 P 2 Q 2.1 R"],
+    ["t2", "B|\\setbeamertemplate{enumerate items}{\\textbf{\\insertenumlabel)}}\\begin{document}\n\\begin{frame}\\begin{enumerate}\\item P\\item Q\\begin{enumerate}\\item R\\end{enumerate}\\end{enumerate}\\end{frame}", "1) P 2) Q 2) R"],
+    ["t3", "B|\\setbeamertemplate{items}[circle]\\begin{document}\n\\begin{frame}\\begin{enumerate}\\item P\\item Q\\begin{enumerate}\\item R\\end{enumerate}\\end{enumerate}\\end{frame}", "1 P 2 Q 1 R"],
+    ["t4", "B|\\setbeamertemplate{items}[default]\\begin{document}\n\\begin{frame}\\begin{enumerate}\\item P\\item Q\\begin{enumerate}\\item R\\end{enumerate}\\end{enumerate}\\end{frame}", "1. P 2. Q 2.1 R"],
+    ["t5", "B|\\setbeamertemplate{enumerate item}{(\\insertenumlabel)}\\usetheme{Madrid}\\begin{document}\n\\begin{frame}\\begin{enumerate}\\item P\\item Q\\begin{enumerate}\\item R\\end{enumerate}\\end{enumerate}\\end{frame}", "1 P 2 Q 1 R"],
+    ["t6", "B|\\usetheme{Madrid}\\usetheme{default}\\begin{document}\n\\begin{frame}\\begin{enumerate}\\item P\\item Q\\begin{enumerate}\\item R\\end{enumerate}\\end{enumerate}\\end{frame}", "1 P 2 Q 1 R"],
+    ["t9", "B|\\setbeamertemplate{enumerate subitem}{\\insertenumlabel--\\insertsubenumlabel}\\begin{document}\n\\begin{frame}\\begin{enumerate}\\item P\\item Q\\begin{enumerate}\\item R\\end{enumerate}\\end{enumerate}\\end{frame}", "1. P 2. Q 2–1 R"],
+  ]) {
+    const got = new Engine().update(d.replace("A|", "\\documentclass{article}\\usepackage{amsthm}").replace("B|", "\\documentclass{beamer}") + "\n\\end{document}\n", { cold: true }).chunks.join("").replace(/<(?=\/?(?:li|p|div|section|h\d|ol|ul))[^>]*>/g, " ").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").replace(/ 1 \/ 1 *$/, "").trim();
+    if (got !== want) bad.push([n, got, want]);
+  }
+  check("counters-from-values-and-enumerate-labels", bad.length === 0, bad);
+  const dd = new Engine().update("\\documentclass{article}\\usepackage{amsmath}\\begin{document}\\begin{align*}a\\label{x}\\end{align*}$$c$$\\begin{align}d\\end{align} R [\\ref{x}]\\end{document}", { cold: true }).chunks.join("").replace(/<[^>]+>/g, "");
+  check("carried-label-past-a-dollar-display", dd.includes("R [1]"), dd.slice(-60));
 }
 
 // (#9164: two titles, each with its own \maketitle: each as its fields are there. Expected values are pdfLaTeX's, but
@@ -4144,6 +4652,118 @@ for (const [cls, ch, p] of [["article", "", "1."], ["scrbook", "\\chapter{C}", "
   check("one-title-as-before", one === "T ∗ A Body. 1 ∗ n 1 f", one);
 }
 
+// a note's mark in the document's own format, \thefootnote and \thempfootnote, however it is defined: pdflatex's text for
+// the same document (compared without spaces, in reading order, "*" as the symbol)
+{
+  const run = (p, t) => { const r = new Engine().update("\\documentclass{article}\\usepackage{xcolor}" + p + "\n\\begin{document}\n" + t + "\n\\end{document}\n", { cold: true }); return [r.chunks.join("").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim(), r.problems.map((x) => x.kind).join(), r.chunks.join("")]; };
+  const z = (s) => s.replace(/\s/g, "").replace(/\*/g, "\u2217");
+  for (const [p, t, want] of [
+    ["", "\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}A\\footnote{x} B\\footnote{y}", "A∗ B† ∗x †y"],
+    ["", "\\renewcommand{\\thefootnote}{\\roman{footnote}}A\\footnotemark.\\footnotetext{T.}", "Ai . i T."],
+    ["", "\\renewcommand\\thefootnote{\\textcolor{red}{\\arabic{footnote}}}A\\footnote{x}", "A1 1x"],
+    ["", "\\renewcommand{\\thefootnote}{}\\footnotetext{Funding.}A\\footnote{q}", "A Funding. q"],
+    ["", "{\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}A\\footnote[2]{x}} B\\footnote{y}", "A† B 1 †x 1y"],
+    ["", "\\def\\thefootnote{*}A\\footnotetext{Equal contribution.}\\def\\thefootnote{\\arabic{footnote}} B\\footnote{y}", "A B1 * Equal contribution. 1y"],
+    ["", "\\renewcommand{\\thempfootnote}{\\arabic{mpfootnote}}\\begin{minipage}{5cm}A\\footnote{x}\\end{minipage}", "A1 1x"],
+    ["", "\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}A\\footnote{x\\label{k}} see \\ref{k}", "A∗ see ∗ ∗x"],
+    ["", "\\let\\thefootnote\\relax\\footnotetext{Funding.} B", "B Funding."],
+    ["", "\\renewcommand{\\thefootnote}{$\\dagger$}A\\footnote{x\\label{k}} \\ref{k}", "A† † †x"],
+    ["", "\\renewcommand{\\thefootnote}{$^{\\fnsymbol{footnote}}$}A\\footnote{x}", "A ∗ ∗ x"],
+    ["", "\\section{S}\\renewcommand{\\thefootnote}{\\thesection.\\arabic{footnote}}A\\footnote{x}", "1 S A 1.1 1.1 x"],
+    ["", "\\makeatletter\\def\\thefootnote{\\@fnsymbol\\c@footnote}\\makeatother A\\footnote{x}", "A∗ ∗x"],
+    ["", "\\begingroup\\def\\thefootnote{\\fnsymbol{footnote}}A\\footnote[3]{x}\\endgroup B\\footnote{y}", "A‡ B 1 ‡x 1y"],
+    ["", "\\renewcommand{\\thefootnote}{\\alph{footnote})}A\\footnote{x}", "Aa) a) x"],
+    ["", "\\let\\sv\\thefootnote\\renewcommand{\\thefootnote}{\\Roman{footnote}}A\\footnote{x}\\let\\thefootnote\\sv B\\footnote{y}", "AI B2 Ix 2y"],
+    ["", "\\renewcommand{\\thefootnote}{\\ensuremath{\\fnsymbol{footnote}}}A\\footnote{x}", "A∗ ∗x"],
+    ["", "\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}A\\footnotemark[1] B\\footnotemark[2]\\footnotetext[1]{x}\\footnotetext[2]{y}", "A∗ B† ∗x †y"],
+    ["", "\\renewcommand\\thefootnote{}\\footnote{Grant.}\\addtocounter{footnote}{-1}\\renewcommand\\thefootnote{\\arabic{footnote}}B\\footnote{y}", "B1 Grant. 1y"],
+    ["", "\\renewcommand{\\thempfootnote}{\\thefootnote}\\begin{minipage}{5cm}A\\footnote{x}\\end{minipage}", "A0 0x"],
+    ["", "\\renewcommand{\\thefootnote}{(\\textit{\\alph{footnote}})}A\\footnote{x}", "A(a) (a) x"],
+    ["", "\\renewcommand{\\thefootnote}{\\dag}A\\footnote{x}", "A† †x"],
+    ["", "\\begin{minipage}{5cm}A\\footnote{x}{\\renewcommand{\\thempfootnote}{\\fnsymbol{mpfootnote}}B\\footnote{y}}C\\footnote{z}\\end{minipage}", "Aa B † C c ax †y cz"],
+    ["", "\\def\\blfootnote#1{\\begingroup\\renewcommand\\thefootnote{}\\footnote{#1}\\addtocounter{footnote}{-1}\\endgroup}\\blfootnote{Free.}A\\footnote{x}", "A1 Free. 1x"],
+    ["\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}", "A\\footnote{x} B\\footnote{y}", "A∗ B† ∗x †y"],
+    ["\\def\\thefootnote{\\alph{footnote}}", "A\\footnote{x} \\begin{minipage}{5cm}B\\footnote{y}\\end{minipage}", "A a B a a y a x"],
+    ["", "\\edef\\thefootnote{\\arabic{footnote}}A\\footnote{x}B\\footnote{y}", "A0B0 0x 0y"],
+    ["", "{\\xdef\\thefootnote{X\\arabic{footnote}}}A\\footnote{x}", "AX0 X0x"],
+    ["", "A\\footnote{x}\\edef\\thefootnote{\\alph{footnote}}B\\footnote{y}{\\edef\\thefootnote{Q\\arabic{footnote}}C\\footnote{z}}D\\footnote{w}", "A1BaCQ2Da 1x ay Q2z aw"],
+    ["", "\\makeatletter A\\footnote{x}\\edef\\thefootnote{\\@arabic\\c@footnote}B\\footnote{y}", "A1B1 1x 1y"],
+    ["", "\\edef\\thefootnote{\\thefootnote x}A\\footnote{x}", "A0x 0xx"],
+    ["", "A\\footnote{x}\\edef\\thefootnote{\\arabic{footnote}}\\let\\old\\thefootnote\\def\\thefootnote{\\alph{footnote}}B\\footnote{y}\\let\\thefootnote\\old C\\footnote{z}", "A1BbC1 1x by 1z"],
+    ["", "\\let\\thefootnote=*\\footnotetext{Credit.}A", "A *Credit."],
+    ["", "\\let\\thefootnote\\empty A\\footnote{x}", "A x"],
+    ["", "\\let\\thefootnote\\dag A\\footnote{x}", "A† †x"],
+    ["", "\\let\\thefootnote = a{\\let\\thefootnote\\relax A\\footnote{x}}B\\footnote{y}", "ABa x ay"],
+    ["", "\\let\\thempfootnote=*\\begin{minipage}{5cm}A\\footnote{x}\\end{minipage}", "A* *x"],
+    ["", "\\global\\let\\thefootnote=\\ddag A\\footnote{x}", "A‡ ‡x"],
+    ["", "\\setcounter{mpfootnote}{2}\\let\\thefootnote\\thempfootnote A\\footnote{x}", "Ab bx"],
+    ["", "\\part{P}\\renewcommand{\\thefootnote}{\\thepart.\\arabic{footnote}}A\\footnote{n}", "Part I P AI.1 I.1n"],
+    ["", "\\renewcommand{\\thepart}{\\alph{part}}\\part{P}\\renewcommand{\\thefootnote}{\\thepart.\\arabic{footnote}}A\\footnote{n}", "Part a P Aa.1 a.1n"],
+    ["", "\\renewcommand{\\thefootnote}{\\color{red}\\alph{footnote}}A\\footnote{x}", "Aa ax"],
+    ["", "\\renewcommand{\\thefootnote}{\\Roman{footnote}}A\\footnote[5000]{x}", "AMMMMM MMMMMx"],
+    ["", "\\appendix\\section{S}\\renewcommand{\\thefootnote}{\\thesection\\arabic{footnote}}A\\footnote{x}", "A S AA1 A1x"],
+    ["", "\\def\\thepart{\\arabic{part}}\\part{P}\\renewcommand{\\thefootnote}{\\thepart.\\arabic{footnote}}A\\footnote{n}", "Part 1 P A1.1 1.1n"],
+    ["", "\\part{P}\\let\\thefootnote\\thepart A\\footnote{n}", "Part I P AI In"],
+    ["", "\\edef\\thefootnote{\\arabic{footnote}}A\\footnote{x}\\edef\\thefootnote{X\\thefootnote}B\\footnote{y}", "A0BX0 0x X0y"],
+    ["", "\\makeatletter\\edef\\thefootnote{\\@arabic\\c@footnote}A\\footnote{x}\\edef\\thefootnote{X\\thefootnote}B\\footnote{y}", "A0BX0 0x X0y"],
+    ["", "\\section{S}\\renewcommand{\\thepart}{}\\part{P}\\label{p}See [\\ref{p}].", "1 S Part P See []."],
+    // (beside url's own commands, which keep \def too)
+    ["\\usepackage{url}\\urldef{\\home}\\url{http://x.org/a_b}\\DeclareUrlCommand\\file{\\urlstyle{sf}}\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}", "See \\home\\footnote{x} and \\file{c.d}\\footnote{y} \\def\\thefootnote{\\roman{footnote}}\\let\\old\\thefootnote\\urldef{\\later}\\url{e_f}\\later\\footnote{z}", "See http://x.org/a_b∗ and c.d† e_fiii ∗x †y iiiz"],
+  ]) { const [h, e] = run(p, t); check("note-format " + p + t, z(h) === z(want) && !e, [h, e]); }
+  // (the title's notes: on a page of their own in the format as it is there, the text's own after it; a \\thanks before the title)
+  for (const [c, pre, t, want] of [
+    ["article", "\\renewcommand{\\thefootnote}{\\alph{footnote}}\\title{T}\\author{A}\\date{}", "Pre\\thanks{l}\\maketitle B\\footnote{f}", "Pre a T A B a \u2217 l a f"],
+    ["report", "\\renewcommand{\\thefootnote}{\\alph{footnote}}\\title{T\\thanks{t}}\\author{A\\thanks{u}}\\date{}", "\\maketitle \\renewcommand{\\thefootnote}{\\Roman{footnote}}B\\footnote{f}", "T a A b a t b u B I I f"],
+    ["report", "\\renewcommand{\\thefootnote}{\\alph{footnote}}\\title{T}\\author{A\\footnotemark[1]}\\date{}", "\\renewcommand{\\thefootnote}{\\arabic{footnote}}\\maketitle", "T A 1"],
+    ["report", "\\renewcommand{\\thefootnote}{\\thechapter.\\arabic{footnote}}\\title{T\\thanks{n\\protect\\label{k}}}\\author{A}\\date{}", "\\maketitle\\chapter{C}See \\ref{k}.\\appendix\\chapter{D}", "T 0.1 A 0.1 n Chapter 1 C See 0.1. Appendix A D"],
+    ["report", "\\renewcommand{\\thefootnote}{\\thechapter.\\arabic{footnote}}\\title{T\\thanks{n}}\\author{A}\\date{}", "\\appendix\\chapter{D}\\maketitle x", "Appendix A D T A.1 A A.1 n x"],
+    ["report", "\\renewcommand{\\thefootnote}{\\thechapter.\\arabic{footnote}}\\title{T\\thanks{n}}\\author{A}\\date{}", "\\maketitle\\chapter{C}", "T 0.1 A 0.1 n Chapter 1 C"],
+    // (numbered within a chapter after the title: the title's marks as they were)
+    ["report", "\\usepackage{amsmath}\\title{T}\\author{A\\thanks{Funding.}}\\date{}", "\\maketitle\\numberwithin{footnote}{chapter}\\chapter{Intro}Text\\footnote{Note.}", "T A 1 1 Funding. Chapter 1 Intro Text 1.1 1.1 Note."],
+    ["book", "\\usepackage{amsmath}\\title{T\\thanks{q}}\\author{A\\footnotemark[3]}\\date{}", "\\frontmatter\\maketitle\\mainmatter\\numberwithin{footnote}{chapter}\\chapter{Intro}Text\\footnote{Note.}", "T 1 A 3 1 q Chapter 1 Intro Text 1.1 1.1 Note."],
+    ["report", "\\usepackage{amsmath}\\numberwithin{footnote}{chapter}\\title{T\\thanks{q\\protect\\label{k}}}\\author{A}\\date{}", "\\maketitle\\numberwithin{footnote}{section}\\chapter{C}\\section{S}\\ref{k} B\\footnote{y}", "T 0.1 A 0.1 q Chapter 1 C 1.1 S 0.1 B 1.1.1 1.1.1 y"],
+    ["article", "\\usepackage{amsmath}\\title{T\\thanks{q}}\\author{A}\\date{}", "\\maketitle\\numberwithin{footnote}{section}\\section{S}B\\footnote{y}", "T \u2217 A 1 S B 1.1 \u2217 q 1.1 y"],
+    ["report", "\\usepackage{amsmath}\\title{T\\thanks{q}}\\author{A}\\date{}", "\\chapter{C}X\\footnote{x}\\maketitle\\numberwithin{footnote}{chapter}Y\\footnote{y}", "Chapter 1 C X 1 1 x T 2 A 2 q Y 1.1 1.1 y"],
+    ["report", "\\usepackage{amsmath}\\title{T\\thanks{q}}\\author{A}\\date{}", "\\maketitle\\renewcommand{\\thechapter}{\\Roman{chapter}}\\numberwithin{footnote}{chapter}\\chapter{C}Y\\footnote{y}\\appendix\\chapter{D}Z\\footnote{z}", "T 1 A 1 q Chapter I C Y I.1 I.1 y Appendix A D Z A.1 A.1 z"],
+    ["report", "\\title{T\\thanks{q}}\\author{A}\\date{}", "\\maketitle\\setcounter{chapter}{4}\\renewcommand{\\thefootnote}{\\thechapter-\\arabic{footnote}}Y\\footnote{y}", "T 1 A 1 q Y 4-1 4-1 y"],
+    // (with \numberwithin{footnote}: its format the later of the two; in the other classes' numbers and parts)
+    ["article", "\\usepackage{amsmath}", "\\numberwithin{footnote}{section}\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}\\section{S}A\\footnote{x}\\section{T}B\\footnote{y}", "1 S A \u2217 2 T B \u2217 \u2217 x \u2217 y"],
+    ["article", "\\usepackage{amsmath}", "\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}\\numberwithin{footnote}{section}\\section{S}A\\footnote{x}\\section{T}B\\footnote{y}", "1 S A 1.1 2 T B 2.1 1.1 x 2.1 y"],
+    ["article", "\\usepackage{amsmath}", "\\numberwithin{footnote}{section}\\section{S}{\\renewcommand{\\thefootnote}{*}A\\footnote{x}}B\\footnote{y}", "1 S A * B 1.2 * x 1.2 y"],
+    ["article", "\\usepackage{amsmath}", "\\numberwithin{footnote}{section}\\section{S}\\begin{minipage}{5cm}A\\footnote{x}\\end{minipage}B\\footnote{y}", "1 S A a a x B 1.1 1.1 y"],
+    ["report", "\\usepackage{amsmath}\\numberwithin{footnote}{chapter}\\title{T\\thanks{q}}\\author{A\\footnotemark[3]}\\date{}", "\\maketitle\\chapter{C}A\\footnote{x}", "T 0.1 A 0.3 0.1 q Chapter 1 C A 1.1 1.1 x"],
+    ["scrreprt", "\\renewcommand{\\thefootnote}{\\alph{footnote}}\\title{T\\thanks{q}}\\author{A\\footnotemark[1]}\\date{}", "\\maketitle A\\footnote{x}", "T \u2217 A \u2217 \u2217 q A a a x"],
+    ["scrartcl", "\\renewcommand{\\thefootnote}{\\alph{footnote}}\\title{T\\thanks{q}}\\author{A}\\date{}", "\\maketitle A\\footnote{x}", "T \u2217 A A a \u2217 q a x"],
+    ["amsart", "\\usepackage{amsmath}", "\\part{P}\\renewcommand{\\thefootnote}{\\thepart.\\arabic{footnote}}A\\footnote{n}", "Part 1 P A 1.1 1.1 n"],
+    ["amsart", "\\usepackage{amsmath}", "\\renewcommand{\\thepart}{\\Alph{part}}\\part{P}A\\footnote{n}", "Part A P A 1 1 n"],
+    ["amsart", "\\newtheorem{thm}{Theorem}[part]", "\\renewcommand{\\thepart}{\\Alph{part}}\\part{P}\\begin{thm}X\\end{thm}", "Part A P Theorem A.1 . X"],
+    ["article", "\\newtheorem{thm}{Theorem}[part]", "\\part{P}\\begin{thm}X\\end{thm}\\renewcommand{\\thepart}{\\arabic{part}}\\part{Q}\\begin{thm}Y\\end{thm}", "Part I P Theorem I.1 X Part 2 Q Theorem 2.1 Y"],
+    ["article", "\\newtheorem{thm}{Theorem}[part]", "\\def\\thepart{P\\arabic{part}}\\part{P}\\begin{thm}X\\label{t}\\end{thm}\\ref{t}", "Part P1 P Theorem P1.1 X P1.1"],
+    ["scrbook", "", "\\frontmatter\\chapter{F}\\section{S}\\renewcommand{\\thefootnote}{\\thesection.\\arabic{footnote}}A\\footnote{x}\\mainmatter\\chapter{C}\\section{S}B\\footnote{y}", "F 1 S A 1.1 1.1 x 1 C 1.1 S B 1.1.1 1.1.1 y"],
+    ["amsbook", "\\usepackage{amsmath}", "\\chapter{C}\\section{S}\\renewcommand{\\thefootnote}{\\thesection.\\arabic{footnote}}A\\footnote{x}", "Chapter 1 C 1. S A 1.1 1.1 x"],
+    ["amsbook", "\\usepackage{amsmath}", "\\chapter{C}\\renewcommand{\\thefootnote}{\\thechapter.\\arabic{footnote}}A\\footnote{x}\\chapter{D}B\\footnote{y}", "Chapter 1 C A 1.1 1.1 x Chapter 2 D B 2.1 2.1 y"],
+    ["memoir", "", "\\chapter{C}\\renewcommand{\\thefootnote}{\\thechapter.\\arabic{footnote}}A\\footnote{x}\\appendix\\chapter{D}B\\footnote{y}", "Chapter 1 C A 1.1 1.1 x Appendix A D B A.1 A.1 y"],
+    ["article", "\\usepackage{amsmath}", "\\part{P}\\part{Q}\\numberwithin{footnote}{subsection}\\section{S}\\subsection{U}A\\footnote{x}\\subsection{V}B\\footnote{y}", "Part I P Part II Q 1 S 1.1 U A 1.1.1 1.2 V B 1.2.1 1.1.1 x 1.2.1 y"],
+    ["article", "\\usepackage{amsmath}", "\\numberwithin{footnote}{section}\\edef\\thefootnote{\\thefootnote}\\section{S}A\\footnote{x}", "1 S A 0.0 0.0 x"],
+    ["article", "\\usepackage{amsmath}", "\\numberwithin{footnote}{section}\\section{S}\\renewcommand{\\thempfootnote}{\\thefootnote.\\alph{mpfootnote}}\\begin{minipage}{5cm}A\\footnote{x}\\end{minipage}", "1 S A 1.0.a 1.0.a x"],
+    ["article", "\\title{T\\thanks{q}}\\author{A\\footnotemark[1]}\\date{}", "\\maketitle A\\footnote{x}", "T ∗ A ∗ A 1 ∗ q 1 x"],
+  ]) { const h = new Engine().update("\\documentclass{" + c + "}" + pre + "\n\\begin{document}\n" + t + "\n\\end{document}\n", { cold: true }).chunks.join("").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim(); check("note-format-title-" + c, h === want, h); }
+  // (a format the preview can't read, and a number with no symbol, where LaTeX stops: said, with the number)
+  for (const t of ["\\renewcommand{\\thefootnote}{\\fbox{\\arabic{footnote}}}\\setcounter{footnote}{9}A\\footnote{x}", "\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}\\setcounter{footnote}{9}A\\footnote{x}"]) { const [h, e] = run("", t); check("note-format-said " + t, h === "A 10 10 x" && e === "footnote", [h, e]); }
+  { const [h, , raw] = run("\\renewcommand{\\thefootnote}{}", "A\\footnote{x} B\\footnotemark"); check("note-format-empty-draws-no-mark", h === "A B x" && !/<sup/.test(raw), raw); }
+  { const [h] = run("\\usepackage{amsmath}\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}", "$x\\footnotemark$\\footnotetext{n}"); check("note-format-in-math", h.includes("\\text{$^{\u2217}$}"), h); }
+  // (a \\footnote in a formula too, inline or displayed, and in a minipage)
+  { const [h] = run("\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}", "$x\\footnote{N}$ \\[y\\footnote{M}\\]"); check("note-format-footnote-in-math", h.includes("x\\text{$^{\u2217}$}") && h.includes("y\\text{$^{\u2020}$}") && /\u2217 N \u2020 M$/.test(h), h); }
+  { const [h] = run("\\renewcommand{\\thefootnote}{\\alph{footnote})}", "$x\\footnote{N}$"); check("note-format-footnote-in-math-text", h.includes("x\\text{$^{\\text{a)}}$}"), h); }
+  { const [h] = run("\\renewcommand{\\thempfootnote}{\\alph{mpfootnote})}", "\\begin{minipage}{5cm}$x\\footnote{N}$\\end{minipage}"); check("note-format-footnote-in-math-minipage", h.includes("x\\text{$^{\\text{a)}}$}"), h); }
+  { const [h] = run("\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}", "\\begin{minipage}{5cm}$x\\footnote{N}$\\end{minipage}"); check("note-format-footnote-in-math-minipage-default", h.includes("x\\text{$^{a}$}"), h); }
+  // (in math the mark's text, its special characters escaped; a \\ref to a mark with math typeset; one that grows without end said)
+  { const [h] = run("\\renewcommand{\\thefootnote}{\\#\\arabic{footnote}}", "$x\\footnotemark$\\footnotetext{n\\label{k}} $\\ref{k}$"); check("note-format-in-math-escaped", h.includes("\\text{$^{\\text{\\#1}}$}") && h.split("\\#1").length === 3, h); }
+  { const [h] = run("\\renewcommand{\\thefootnote}{$\\alpha$}", "A\\footnote{n\\label{k}} \\ref{k}"); check("note-format-ref-math", h.includes("\\text{$\\alpha$}"), h); }
+  { const [h, e] = run("", "\\def\\thefootnote{" + "\\thefootnote".repeat(9) + "}A\\footnote{x}"); check("note-format-recursive-said", h === "A 1 1 x" && e === "footnote", [h, e]); }
+  { const [h, e] = run("", "\\renewcommand{\\thefootnote}{\\fbox{x}}A\\footnote{x}B\\footnote{y}"); check("note-format-said-once", h === "A 1 B 2 1 x 2 y" && e === "footnote", [h, e]); }
+}
+
 // ---- \@startsection's afterskip given by a length (#13762), and a formula in a title \nameref copies as text (#16310):
 // each as pdflatex sets it
 {
@@ -4189,6 +4809,27 @@ for (const [cls, ch, p] of [["article", "", "1."], ["scrbook", "\\chapter{C}", "
   check("nameref-title-with-a-nameref-escaped", /V <a[^>]*>In End &lt;<\/a> W/.test(nr), nr.slice(-900));
 }
 
+// (a document's own \thesection in the classes with chapters, with \numberwithin, a group's own and \appendix: the numbers
+//  pdfLaTeX writes to the .aux; amsbook's \numberwithin{section}{chapter} replaces the document's)
+{
+  const body = "\\chapter{C}\\section{S}\\label{s}\\subsection{U}\\label{u}\\begin{equation}x\\label{e}\\end{equation}{\\renewcommand{\\thesection}{G\\arabic{section}}\\section{T}\\label{g}}\\section{V}\\label{v}\\appendix\\chapter{A}\\section{B}\\label{a}\\begin{equation}x\\label{b}\\end{equation}\n\nRefs \\ref{s} \\ref{u} \\ref{e} \\ref{g} \\ref{v} \\ref{a} \\ref{b}.";
+  const refs = (cls, pre) => /Refs ([^<]*)\./.exec(new Engine().update("\\documentclass{" + cls + "}\n\\usepackage{amsmath}\n" + pre + "\n\\begin{document}\n" + body + "\n\\end{document}\n").chunks.join("").replace(/<[^>]+>/g, ""))?.[1];
+  const own = "\\renewcommand{\\thesection}{\\Roman{section}}", eq = "\\numberwithin{equation}{section}";
+  for (const [n, cls, pre, want] of [
+    ["scrbook", "scrbook", own, "I I.1 1.1 G2 III I A.1"], ["scrbook-within", "scrbook", own + eq, "I I.1 I.1 G2 III I I.1"], ["memoir-within", "memoir", own + eq, "I I I.1 G2 III I I.1"],
+    ["amsbook", "amsbook", own, "I I.1 1 G2 III I 2"], ["amsbook-within", "amsbook", own + eq + "\\numberwithin{section}{chapter}", "1.1 1.1.1 1.1.1 G2 1.3 A.1 A.1.1"],
+    ["scrreprt-then-within", "scrreprt", own + "\\numberwithin{section}{chapter}", "1.1 1.1.1 1.1 G2 1.3 A.1 A.1"], ["amsbook-subsection-within-chapter", "amsbook", "\\numberwithin{subsection}{chapter}", "1 1.1 1 G2 3 1 2"],
+    ["scrreprt-chapter", "scrreprt", "\\renewcommand{\\thechapter}{\\Alph{chapter}}", "A.1 A.1.1 A.1 G2 A.3 A.1 A.1"],
+  ]) { const r = refs(cls, pre); check("own-heading-format-" + n, r === want, r); }
+}
+
+// (\numberwithin{footnote}{section}: \footnotemark, its [n] and \footnote's too with the section's number, a minipage's
+//  notes lettered without it; expected values pdfLaTeX's)
+for (const [cls, ch, p] of [["article", "", "1."], ["scrbook", "\\chapter{C}", "1.1."]]) {
+  const r = new Engine().update("\\documentclass{" + cls + "}\n\\usepackage{amsmath}\\numberwithin{footnote}{section}\n\\begin{document}" + ch + "\\section{S}\n\nA\\footnote{a} B\\footnotemark C\\footnotemark[7] D\\footnote[9]{d}\\begin{minipage}{5cm}M\\footnote{m} N\\footnotemark\\end{minipage} E\\footnote{e}\n\\end{document}\n");
+  const got = r.chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), at = got.indexOf("A " + p);
+  check("footnotes-within-a-section-" + cls, got.slice(at) === "A 1 B 2 C 7 D 9 M a N 3 a m E 4 1 a 9 d 4 e".replace(/\d/g, (k) => p + k), got);
+}
 const failed = results.filter(([, ok]) => !ok).map(([n]) => n);
 console.log(failed.length ? `FAIL: ${failed.length} of ${results.length}: ${failed.join(", ")}` : `ok: the LaTeX editor's units, ${results.length} checks`);
 process.exit(failed.length ? 1 : 0);

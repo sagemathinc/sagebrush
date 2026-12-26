@@ -611,7 +611,16 @@ function numPrim(x: any): boolean {
 // for binaryDunder's message (#3473)
 let iopOp: string | undefined, iopA: any, iopB: any;
 function inplace(a: any, b: any, op: string, iname: string): any {
-  if (!(numPrim(a) && numPrim(b))) {
+  if ((numPrim(a) || a instanceof FloatBox) && (numPrim(b) || b instanceof FloatBox)) {
+    // (two builtin numbers, an integral float's box too: the binary operator at once, every `x += 1`, no method of
+    // theirs being Python code; only its TypeError (True @= 1) runs it again below, under the in-place operator's
+    // name for binaryDunder's message, numbers having no side effect to repeat)
+    try {
+      return BIN[op](a, b);
+    } catch (e) {
+      if (!(e !== null && typeof e === "object" && isinstance(e, T.TypeError))) throw e;
+    }
+  } else {
     const f = special(a, iname);
     if (f !== undefined) {
       const r = f(a, b);
@@ -2687,7 +2696,7 @@ export function stopIteration(value: any): any {
 // math.fsum(range(10**12)) say, can be interrupted)
 // (an array: by its items when it is an exact list or tuple, or a subclass keeping the base __iter__; a subclass with
 // its own __iter__ through the iteration protocol, as CPython's PySequence_Fast and PySequence_Tuple iterate it)
-const arrayByItems = (x: any): boolean => Array.isArray(x) && ((x as any).$cls === undefined || plainSubclassUnpackArr((x as any).$cls, (x as any).$t === true));
+export const arrayByItems = (x: any): boolean => Array.isArray(x) && ((x as any).$cls === undefined || plainSubclassUnpackArr((x as any).$cls, (x as any).$t === true));
 export function forEach(x: any, f: (v: any) => void) {
   if (arrayByItems(x)) {
     for (let i = 0; i < x.length; i++) {

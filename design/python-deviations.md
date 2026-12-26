@@ -352,6 +352,23 @@ matrix.  Sagebrush's are the factors of the matrix, the same as for its C-ordere
 Under the standing rule of December 22, 2026 (give the provably right answer where the reference is wrong), without a
 ruling on this item.  The product is the check.  Pinned by `test/python-deviations.test.ts`.
 
+## Generalized Schur forms where LAPACK over- or underflows, stalls or refuses
+
+`scipy.linalg.qz` and `ordqz` follow SciPy 1.18.1, but for pencils where its answer is wrong or missing.
+`notes/scipy-qz-design.md` has the whole list, with the reason and the check for each. The main ones:
+
+| Input | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| `ordqz([[1e-200, 2e-200], [0, -3e-200]], 1e200*np.eye(2), sort="lhp")[2].real` | `[1e-200, -3e-200]`: `alpha / beta` underflows, so nothing is selected | `[-3e-200, 1e-200]` |
+| `ordqz(np.diag([1., 2.]), np.diag([1e-309, 2.]), sort="iuc", output="complex")[3].real.min()` | `0.0`: a finite eigenvalue becomes infinite | `1e-309` |
+| `ordqz(np.diag([1., -1e-309]), np.diag([1e160, 1e-309]))[3]` | `[1e160, 0.0]`: scaling the matrix makes a finite eigenvalue, -1, infinite | `[1e-309, 1e160]`, the eigenvalue -1 first |
+| `ordqz([[1e308, -1e308], [1e308, 1e308]], 1e308*np.eye(2))[2:4]` | `alpha` and `beta` are all 0: a sum overflows | `alpha / beta` is 1+1j and 1-1j |
+| `qz([[1, 1, 0], [0, 1, 1], [1, 0, 1]], np.eye(3))` | warns that the iteration failed | converges |
+
+Under the standing rule of December 22, 2026 (give the provably right answer where the reference is wrong), without a
+ruling on this item.  The factors reproduce the pencil, and `Q` and `Z` are orthogonal, to a small
+multiple of n times the unit roundoff.  Pinned by `test/python-deviations.test.ts` and `test/scipy_qz_properties.py`.
+
 ## NumPy functions that give a wrong value for a numpy.matrix
 
 Some NumPy 2.5.1 functions flatten a matrix with `ravel`, which leaves a matrix of one row, and then compute with it as
@@ -511,6 +528,19 @@ Sagebrush's sum is the nearer one for these inputs, and pandas' is for some othe
 
 Ruling: December 22, 2026 (where the reference is less accurate, Sagebrush keeps the right answer).  Pinned by
 `test/python-deviations.test.ts`.
+
+## `sin` and `cos`: the nearest float
+
+`math.sin`, `math.cos`, `np.sin` and `np.cos` give the float nearest to the exact value. The C library that CPython
+calls, and NumPy 2.5.1, are sometimes one float beside it: in 20 of 12,000 values, for arguments with three decimals
+between -7 and 7.
+
+| Input | CPython 3.14.10 and NumPy 2.5.1 (Linux, glibc) | Sagebrush |
+|---|---|---|
+| `math.cos(1.31)`, `np.cos(1.31)` | `0.2578500325326696` | `0.25785003253266964` |
+| `math.sin(-6.501)`, `np.sin(-6.501)` | `-0.21609646799079418` | `-0.2160964679907942` |
+
+Pinned by `test/python-deviations.test.ts`, which compares with a Taylor series in exact fractions.
 
 ## NumPy, pandas and Matplotlib: answers the definition decides, or that depend on the CPU
 

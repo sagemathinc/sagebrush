@@ -1,7 +1,8 @@
 // The agents chat's turn view (web/agents, and the chat panel to come): a person's message and an agent's turn as DOM
 // nodes, its tool calls, permission prompts and artifact cards, as the Agents page has always drawn them. What a click
 // does (answering a prompt, opening an artifact) and how Markdown is rendered are the caller's, passed in.
-import { ATTENTION_STATES, TOOL_STATUSES, codeLine, count, errorLine, langOf, own, toolInput, type Artifact, type Attention, type Thread, type ToolCall, type Turn, type UserEntry } from "./events";
+import { messageKey } from "./preface";
+import { ATTENTION_STATES, TOOL_STATUSES, asText, codeLine, count, errorLine, installOf, langOf, own, toolInput, type Artifact, type Attention, type Thread, type ToolCall, type Turn, type UserEntry } from "./events";
 import { PI_MARK, PI_TITLE } from "./pi-mark";
 
 // (a class name from a known set only, whatever the thread holds: a stored thread from before apply checked it included)
@@ -19,15 +20,25 @@ export interface TurnHooks {
   inOtherTab?(turn: Turn): boolean;
   openArtifact(id: string): void;
   md(src: string): string;
+  /** the same for a message of the person's own inside a turn, its lines kept as written; without it, md */
+  said?(src: string): string;
   /** the next UI (web/agents ?ui=next): what the person opened in a turn stays open as it's drawn again, an empty code
    *  chip isn't drawn, and the turn's speeds and cost are said. Absent: the view exactly as before. */
   next?: boolean;
   /** Retry on a failed or interrupted turn (the next UI): what it offers (null: none; `other`: "Retry with another
-   *  model…" too) */
-  retryable?(turn: Turn): { other: boolean } | null;
+   *  model…" too; `words`: the button's own) */
+  retryable?(turn: Turn): { other: boolean; words?: string } | null;
   retry?(turn: Turn, other: boolean): void;
+  /** a turn that was cut off, not by the person, and that the agent's next one would go on with: the person's Stop for it
+   *  (null: none is offered) */
+  dontGoOn?(turn: Turn): (() => Promise<void>) | null;
 }
 
+const CUT: Record<string, string> = { stopped: "the host stopped or restarted", upgrade: "the host restarted for an upgrade", disk: "the host couldn't write to its disk", memory: "its program was ended, probably as memory ran out", signal: "something on the host ended its program", exit: "its program ended" };
+/** Who ended a turn that didn't complete, where that's known; the person's Stop is said of any, whatever else is. */
+const cutWords = (t: Turn): string => (t.outcome === "completed" ? "" : t.cut?.by === "person" ? "You stopped this turn" : t.cut && t.error?.code !== "unfinished" ? `Cut off: ${(typeof t.cut.why === "string" && Object.hasOwn(CUT, t.cut.why) && CUT[t.cut.why]) || "it ended early"}` : "");
+
+const STEERING = "Steering: the agent reads it at its next step";
 /** A steer's line under the person's message: what the agent said happened to it. */
 export function steerTag(e: UserEntry): string {
   if (e.receipt === "delivered") return "Delivered to the running turn";
@@ -37,7 +48,15 @@ export function steerTag(e: UserEntry): string {
   //  next; "ended", the turn ended first)
   if (e.receipt === "queued") return e.receipt_reason === "no_steer" || e.receipt_reason === "codex" ? "Queued until this turn ends: this agent can't take guidance mid-turn" : e.receipt_reason === "not_steerable" ? "Queued until this turn ends: this turn can't take guidance" : e.receipt_reason === "ended" ? "Queued, runs next: the turn ended first" : "Queued, runs next";
   if (e.settled && (!e.receipt || e.receipt === "steering")) return "Sent during the turn";
-  return "Steering: the agent reads it at its next step";
+  return STEERING;
+}
+
+function disclosure(e: UserEntry) {
+  if (typeof e.context !== "string" || !e.context) return "";
+  const label = e.receipt === "rejected" ? "Task updates weren’t sent to the agent"
+    : e.mode === "steer" && e.receipt !== "delivered" && e.receipt !== "queued" ? "Task updates awaiting confirmation"
+    : "Sagebrush also told the agent: task updates (from the task agents' work)";
+  return `<details class="told" data-k="told:${esc(messageKey(e.id))}"><summary>${label}</summary><pre>${esc(e.context.slice(0, 4000))}</pre></details>`;
 }
 
 /** Which question of the agent's a message answers. */
@@ -49,11 +68,15 @@ const UNSENT = {
   over: "Not sent: it's over this connection's limit",
   disconnected: "Not sent: the agent was disconnected",
   run: "Not sent: the agent has started again since",
+  page: "Not sent: the page was closed before its turn came",
+  turn: "Not sent: the turn ended before the agent had it",
 };
 /** What the person can do with a message the page won't send by itself: one marked not sent, or one written for an agent
  *  that isn't connected here (`waitsFor`, its name). `to`: the agent it would go to instead. */
 export interface Unsent {
   waitsFor?: string;
+  /** the agent in this browser it waits for, which can't be used here now */
+  gone?: string;
   to?: string;
   send?: () => void;
   remove?: () => void;
@@ -72,9 +95,10 @@ export function userNode(e: UserEntry, md: (src: string) => string, un: Unsent =
   div.innerHTML =
     `<div class="bubble board-text">${md(e.text)}</div>` +
     answersTag(e) +
-    (e.doubt ? `<div class="tag" role="status">No answer${un.doubt ? ` from ${esc(un.doubt.host)}` : ""} yet: it may have arrived</div>` : e.unsent ? `<div class="tag">${UNSENT[cls(e.unsent_why ?? "", ["full", "over", "disconnected", "run"]) as "full"] ?? UNSENT.unknown}</div>` : e.mode === "queued" ? `<div class="tag">${un.waitsFor === undefined ? "Queued: sent when the current turn ends" : `Queued for ${esc(un.waitsFor)}: sent once ${esc(un.waitsFor)} is connected and says it doesn't have it`}</div>` : "") +
+    (e.doubt ? `<div class="tag" role="status">No answer${un.doubt ? ` from ${esc(un.doubt.host)}` : ""} yet: it may have arrived</div>` : e.unsent && !(un.gone !== undefined && e.unsent_why === "page") ? `<div class="tag">${UNSENT[cls(e.unsent_why ?? "", ["full", "over", "disconnected", "run", "page", "turn"]) as "full"] ?? UNSENT.unknown}</div>` : e.steers && un.gone === undefined ? `<div class="tag">${STEERING}</div>` : e.mode === "queued" ? `<div class="tag">${un.gone !== undefined ? `Queued: ${esc(un.gone)} can't be used here now` : un.waitsFor === undefined ? "Queued: sent when the current turn ends" : `Queued for ${esc(un.waitsFor)}: sent once ${esc(un.waitsFor)} is connected and says it doesn't have it`}</div>` : "") +
     (e.mode === "note" ? `<div class="tag">Note: not sent to the agent</div>` : "") +
-    (e.mode === "steer" ? `<div class="tag">${steerTag(e)}</div>` : "");
+    (e.mode === "steer" ? `<div class="tag">${steerTag(e)}</div>` : "") +
+    disclosure(e);
   const doubt = e.doubt && un.doubt;
   if (doubt || (e.mode === "queued" && (un.send || un.remove))) {
     const row = document.createElement("div");
@@ -116,7 +140,8 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
       parts.push(`<details class="thinking"${k(`think:${typeof p.at === "number" ? p.at : `n${thinkN}`}`)}><summary>Thinking</summary><div>${esc(p.text)}</div></details>`);
     } else if (p.kind === "prep") {
       // (a model getting ready on this browser's GPU: the next UI's card; the classic view draws nothing new)
-      if (h.next) parts.push(prepHtml(p, !!turn.outcome || !!turn.away));
+      // (a program that couldn't be installed, tried again since: no longer what's wrong)
+      if (h.next) parts.push(p.program && p.state === "failed" && !h.retryable?.(turn) ? `<div class="model-prep stopped" data-prep="retried">${esc(p.text)}</div>` : prepHtml(p, !!turn.outcome || !!turn.away));
     } else if (p.kind === "message") {
       parts.push(`<div class="msg board-text" data-part="${pi}">${h.md(p.text)}${p.truncated ? `<div class="tag">(cut at 256 KiB)</div>` : ""}</div>`);
     } else if (p.kind === "tool") {
@@ -144,17 +169,25 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
     } else if (p.kind === "steer") {
       // (the person's steer, where it went into the turn)
       const u = thread.entries.find((x): x is UserEntry => x.kind === "user" && x.id === p.id);
-      if (u) parts.push(`<div class="user steer inline-steer" data-steer="${esc(u.id)}" data-part="${pi}"><div class="bubble board-text">${h.md(u.text)}</div>${answersTag(u)}<div class="tag">${steerTag(u)}</div></div>`);
+      if (u) parts.push(`<div class="user steer inline-steer" data-steer="${esc(u.id)}" data-part="${pi}"><div class="bubble board-text">${(h.said ?? h.md)(u.text)}</div>${answersTag(u)}<div class="tag">${steerTag(u)}</div>${disclosure(u)}</div>`);
     } else if (p.kind === "artifact") {
       const a = thread.artifacts.find((x) => x.id === p.id);
       if (a) parts.push(`<button class="artifact-card" data-artifact="${esc(a.id)}"><span class="ai">${artifactIcon(a)}</span><span><b>${esc(a.title)}</b><small>${artifactLabel(a)} · click to open</small></span></button>`);
     }
   }
-  if (turn.error) parts.push(`<div class="turn-error">${esc(errorLine(turn.error.code, turn.error.message, !!h.next))}</div>`);
+  // (a program not on its host yet is no error: its card says it all)
+  const install = installOf(turn), prep = turn.parts.find((p) => p.kind === "prep"), older = turn.error && OLD_INSTALL.exec(turn.error.message)?.[1];
+  if (older) parts.push(`<div class="model-prep">${older} is being installed on this host. Send your message again in a minute.</div>`);
+  else if (install === "failed") { if (!h.next && prep?.kind === "prep") parts.push(prepHtml(prep)); }
+  else if (turn.error) parts.push(`<div class="turn-error">${esc(errorLine(turn.error.code, turn.error.message, !!h.next))}</div>`);
   // (an agent may end a turn in error and say no more: never drawn as one that went well)
   else if (turn.outcome === "error") parts.push(`<div class="turn-error">This turn ended with an error. The agent didn't say why.</div>`);
   const status =
-    turn.outcome === "interrupted"
+    install && !turn.away && (h.next ? turn.outcome !== "error" : !turn.outcome)
+      ? h.next ? "" : `<div class="status working"><span class="spinner"></span>Installing…</div>`
+      : turn.outcome && cutWords(turn)
+      ? `<div class="status">${esc(cutWords(turn))}</div>`
+      : turn.outcome === "interrupted"
       ? `<div class="status">Interrupted</div>`
       : !turn.outcome && turn.away
         ? `<div class="status">The connection to the agent was lost while this ran. Connect again to see how it went.</div>`
@@ -166,7 +199,9 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   // (a failed or interrupted turn: Retry, which sends the same message again as a new turn below; once retried, said so)
   const failed = turn.outcome === "error" || turn.outcome === "interrupted";
   const rt = failed && !turn.retried ? h.retryable?.(turn) ?? null : null;
-  const retryLine = !failed ? "" : turn.retried && h.retryable ? `<div class="status retried">Retried below</div>` : rt ? `<div class="retry-row"><button type="button" class="retry" data-retry="same">Retry</button>${rt.other ? ` <button type="button" class="retry" data-retry="other">Retry with another model…</button>` : ""}</div>` : "";
+  const goesOn = turn.outcome ? h.dontGoOn?.(turn) ?? null : null;
+  const goesOnLine = goesOn ? `<div class="retry-row"><button type="button" class="retry" data-dont title="The agent's next turn is told that you stopped this one">Don't go on</button></div>` : "";
+  const retryLine = goesOnLine + (!failed ? "" : turn.retried && h.retryable ? `<div class="status retried">Retried below</div>` : rt ? `<div class="retry-row"><button type="button" class="retry" data-retry="same">${esc(rt.words ?? "Retry")}</button>${rt.other ? ` <button type="button" class="retry" data-retry="other">Retry with another model…</button>` : ""}</div>` : "");
   // (an agent in this tab: just its name, as William asked (Dec 14, C17): the header already says where it runs)
   const inTab = / in browser$/.test(turn.agent ?? "");
   const tag = inTab ? "" : turn.agent ? `<span class="demo live">${esc(h.place ?? "on your computer")}</span>` : `<span class="demo">demo</span>`;
@@ -190,6 +225,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-artifact]")) {
     b.onclick = () => h.openArtifact(b.dataset.artifact!);
   }
+  for (const b of div.querySelectorAll<HTMLButtonElement>("[data-dont]")) b.onclick = (e) => { if (e.isTrusted) { b.disabled = true; void goesOn!().finally(() => { b.disabled = false; }); } };
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-retry]")) b.onclick = (e) => { if (e.isTrusted) h.retry?.(turn, b.dataset.retry === "other"); };
   return div;
 }
@@ -257,7 +293,7 @@ export function toolHtml(t: ToolCall, next = false, part?: number): string {
   // (what it ran (a Python call's code), then what came back; its leading blank lines dropped: a model's code may start
   //  with some, and a pre's first newline is lost anyway)
   const input = ran?.trim() ? `<pre class="in">${esc(ran.replace(/^(?:[ \t]*(?:\r\n|\n|\r))+/, ""))}</pre>` : "";
-  const body = input + (t.diff ? diffHtml(t.diff.before, t.diff.after) : t.output ? `<pre class="out">${esc(t.output)}${t.body_cut ? "\n… (cut)" : ""}</pre>` : "");
+  const body = input + (t.diff ? diffHtml(t.diff.before, t.diff.after) : t.output ? `<pre class="out">${esc(asText(t.output))}${t.body_cut ? "\n… (cut)" : ""}</pre>` : "");
   // (open while it runs, so its output streams in view; closed once it's done)
   return `<details class="tool ${cls(t.status, TOOL_STATUSES)}"${next ? ` data-k="tool:${esc(String(t.call))}"` : ""}${part !== undefined ? ` data-part="${part}"` : ""}${t.status === "running" ? " open" : ""}><summary>${state}<span class="ti">${icon}</span>${label}${meta ? `<span class="meta">${esc(meta)}</span>` : ""}</summary>${body}</details>`;
 }
@@ -346,6 +382,17 @@ export function liveWords(turn: Turn): string {
   return esc(` · ${l.phase === "generating" ? "generating" : "waiting for the model"}${secs ? ` · ${secs}` : ""}`);
 }
 
+/** What a host from before it waited for its agent's program says while it installs it. */
+const OLD_INSTALL = /^Couldn't start (Claude Code|Codex): \1 isn't installed here \(or /;
+/** An agent's program being installed on its host: what it is, how far (its size first of all), and a bar. Its lines are
+ *  the same height from start to end, so nothing below it moves. */
+function installHtml(p: Extract<Turn["parts"][number], { kind: "prep" }>, stopped: boolean): string {
+  if (stopped) return `<div class="model-prep stopped" data-prep="stopped">Stopped before ${esc(p.program!)} was installed: it didn't get your message.</div>`;
+  const mb = (n: number) => String(Math.round(n / 1e6)), frac = p.unpack ? undefined : p.done !== undefined && p.total ? Math.min(1, p.done / p.total) : p.frac;
+  const far = p.unpack || p.done === undefined ? "" : !p.total ? `${mb(p.done)} MB` : p.done < 1e6 ? `${mb(p.total)} MB` : `${Math.floor(p.done / p.total * 100)}% · ${mb(p.done)} of ${mb(p.total)} MB`;
+  const what = `${p.unpack ? "Unpacking" : "Installing"} ${p.program}`;
+  return `<div class="model-prep install" data-prep="${p.unpack ? "unpack" : "install"}"><div class="prep-line"><b class="prep-text">${esc(what)}</b><span class="prep-far">${far}</span></div><progress aria-label="${esc(what)}"${frac === undefined ? "" : ` max="1" value="${frac.toFixed(4)}"`}></progress></div>`;
+}
 const GB = (n: number) => `${(n / 1e9).toFixed(2)}\u00a0GB`;
 /** A model getting ready on this browser's GPU: its one line and a bar while it downloads and loads; then one quiet line
  *  (ready, how long, downloaded or loaded from this browser); or what went wrong. `stopped`: its turn ended (or its agent
@@ -353,6 +400,7 @@ const GB = (n: number) => `${(n / 1e9).toFixed(2)}\u00a0GB`;
 export function prepHtml(p: Extract<Turn["parts"][number], { kind: "prep" }>, stopped = false): string {
   if (p.state === "ready") return `<div class="model-prep ready" data-prep="ready">${esc(p.text)}</div>`;
   if (p.state === "failed") return `<div class="model-prep failed" data-prep="failed" role="alert">${esc(p.text)}</div>`;
+  if (p.program) return installHtml(p, stopped);
   // (how far: the bytes where they're said, else the fraction)
   const total = p.state === "download" && p.total ? p.total : 0;
   const byBytes = total > 0 && p.done !== undefined;

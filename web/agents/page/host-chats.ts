@@ -10,11 +10,11 @@ import { hostRecords, type HostRecord } from "../../workspace/hostlink/hosts";
 import { HOSTS_FORGOTTEN, linkEpoch } from "../../workspace/hostlink/sign-out";
 import type { HostClient } from "../../workspace/hostlink/host-client";
 import { turnNode, userNode } from "../../workspace/agent-chat/view";
-import type { Thread, UserEntry } from "../../workspace/agent-chat/events";
+import type { Thread, Turn, UserEntry } from "../../workspace/agent-chat/events";
 import { esc, toast } from "./dom";
 import { render as markdown } from "../../markdown";
 import { colorBlock } from "../code-color";
-import { callerOf, linkOf, openLink, type HostLink } from "./host-live";
+import { callerOf, linkOf, openLink, type HostLink, whyAway } from "./host-live";
 import { updatesOf } from "./host-update";
 
 // (redraw: the window shown now; a window opened again takes it over, so its chats stay live. The connection is the
@@ -89,6 +89,7 @@ async function connect(record: HostRecord, redraw: () => void): Promise<Live> {
     link.notify.add((method, params) => L.chats.notify(method, params));
     // (opened or closed, by these chats or by anything else using the link: drawn, and caught up if it opened)
     link.state.add(() => { if (link.dropped) { forgotten(record.id); return; } L.redraw(); void catchUp(L, link); });
+    link.answers.add(() => void L.chats.recheck());
     link.busy ??= () => L.chats.chats.filter((c) => c.running).length;
     live.set(record.id, L);
     l = L;
@@ -102,7 +103,8 @@ async function connect(record: HostRecord, redraw: () => void): Promise<Live> {
 }
 
 // (the page's Markdown, as render.ts's md: code blocks in colour up to 64k characters, remote pictures click-to-load)
-const md = (src: string) => markdown(src, { remote: "click", highlight: (code, lang) => (code.length <= 65536 ? colorBlock(code, lang) : null) });
+const md = (src: string, lines = false) => markdown(src, { lines, remote: "click", highlight: (code, lang) => (code.length <= 65536 ? colorBlock(code, lang) : null) });
+const mine = (src: string) => md(src, true);
 const when = (t: number) => new Date(t).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 /** The window of one host's chats. */
@@ -143,7 +145,7 @@ export async function openHostChats(id: string) {
     if (gone()) return false;
     l = await connect(record!, redraw);
     if (gone()) return false;
-    if (!l.client) { toast(`Can't reach ${record!.name}: ${l.down}`, 4000); draw(); return false; }
+    if (!l.client) { toast(`Not connected: ${whyAway(record!.name, l.down)}`, 4000); draw(); return false; }
     return true;
   };
   const draftKey = (conv: string) => `${record!.id}:${conv}`;
@@ -153,7 +155,7 @@ export async function openHostChats(id: string) {
     if (!l) return;
     box();
     const problem = shown ? l.chats.problem(shown) : undefined;
-    state.textContent = l.client ? problem ?? "" : link.away ? `${record!.name} is ${link.away}…` : `Not connected: ${l.down ?? "connecting…"}`;
+    state.textContent = l.client ? problem ?? "" : link.away ? `${record!.name} is ${link.away}…` : l.down ? `Not connected: ${whyAway(record!.name, l.down)}` : "Connecting…";
     state.classList.toggle("hc-down", !l.client);
     const chats = [...l.chats.chats].sort((a, b) => b.updated - a.updated);
     list.innerHTML = chats.length
@@ -208,11 +210,11 @@ export async function openHostChats(id: string) {
       if (err) toast(err, 4000); else { shown = null; draw(); }
     };
     const stick = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
-    const hooks = { answer: () => {}, openArtifact: (aid: string) => openArtifact(t, aid), md };
+    const hooks = { answer: () => {}, openArtifact: (aid: string) => openArtifact(t, aid), md: (s: string) => md(s), said: mine, dontGoOn: (x: Turn) => (l!.chats.mayGoOn(c.id, x) ? async () => { const no = (await ensure()) ? await l!.chats.dontGoOn(c.id, x.turn_id) : null; if (no) toast(`Not stopped: ${no}.`, 4000); draw(); } : null) };
     // (a steer shown inside the turn it went into isn't shown again on its own)
     const inline = new Set<string>();
     for (const e of t.entries) if (e.kind === "turn") for (const p of e.parts) if (p.kind === "steer") inline.add(p.id);
-    log.replaceChildren(...t.entries.filter((e) => !(e.kind === "user" && inline.has(e.id))).map((e) => (e.kind === "user" ? userNode(e as UserEntry, md, e.doubt ? { doubt: doubtOf(e) } : {}) : turnNode(t, e, hooks))));
+    log.replaceChildren(...t.entries.filter((e) => !(e.kind === "user" && inline.has(e.id))).map((e) => (e.kind === "user" ? userNode(e as UserEntry, mine, e.doubt ? { doubt: doubtOf(e) } : {}) : turnNode(t, e, hooks))));
     if (stick) log.scrollTop = log.scrollHeight;
     // (the host says whether a turn runs; while it can't be asked, the thread's last turn)
     const running = l!.client ? !!c.running : t.entries.some((e) => e.kind === "turn" && e.state === "running");
@@ -287,7 +289,7 @@ export async function openHostChats(id: string) {
       if ("failed" in r) toast(r.failed, 4000); else await show(r.id);
     } finally { fresh.disabled = false; }
   };
-  q<HTMLButtonElement>(".hc-stop").onclick = async () => { if (shown && (await ensure())) { const err = await l!.chats.interrupt(shown); if (err) toast(err, 4000); } };
+  q<HTMLButtonElement>(".hc-stop").onclick = async () => { const id = shown, turn = id ? l?.chats.turnIn(id) : undefined; if (id && (await ensure())) { const err = await l!.chats.interrupt(id, turn); if (err) toast(err, 4000); } };
   text.addEventListener("input", () => { if (shown) drafts.set(draftKey(shown), text.value); });
   q<HTMLFormElement>(".hc-compose").onsubmit = async (ev) => {
     ev.preventDefault();

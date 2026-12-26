@@ -24,22 +24,12 @@
   "owner": "continued fractions",
   "row": "inv-16"
  },
- "lib/sage_all.py ::  :: _CF_MAX_DISC_BITS = 20000 #0": {
-  "class": "2+3",
-  "owner": "continued fractions",
-  "row": "inv-16"
- },
  "lib/sage_all.py ::  :: _CF_MAX_EXPR_CHARS = 800 #0": {
   "class": "2+3",
   "owner": "continued fractions",
   "row": "inv-16"
  },
  "lib/sage_all.py ::  :: _CF_MAX_INDEX = 100000 #0": {
-  "class": "2+3",
-  "owner": "continued fractions",
-  "row": "inv-16"
- },
- "lib/sage_all.py ::  :: _CF_MAX_PERIOD = 100000 #0": {
   "class": "2+3",
   "owner": "continued fractions",
   "row": "inv-16"
@@ -73,6 +63,11 @@
   "class": "none",
   "owner": "Sage numerics",
   "reason": "The symbolic maximum is a mathematical operation."
+ },
+ "lib/sage_all.py ::  :: desolve_rk4, piecewise, taylor, limit, #0": {
+  "class": "none",
+  "owner": "Sage symbolic ring",
+  "reason": "Import of the symbolic limit function."
  },
  "lib/sage_all.py :: Primes.__getitem__ :: raise NotImplementedError(\"Primes()[a:b] needs 0 <= a <= b (a finite slice)\") #0": {
   "class": "coverage",
@@ -326,35 +321,36 @@
   "owner": "continued fractions",
   "row": "inv-16"
  },
- "lib/sage_all.py :: _cf_quadratic :: if D.bit_length() > _CF_MAX_DISC_BITS: #0": {
-  "class": "2+3",
-  "owner": "continued fractions",
-  "row": "inv-16"
+ "lib/sage_all.py :: _cf_quadratic :: if held > limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "sage",
+  "reason": "The estimated working allocation is checked against a share of the available heap."
  },
- "lib/sage_all.py :: _cf_quadratic :: if held > _CF_MAX_TOTAL_BITS: #0": {
-  "class": "2+3",
-  "owner": "continued fractions",
-  "row": "inv-16"
+ "lib/sage_all.py :: _cf_quadratic :: limit = heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "sage",
+  "reason": "The estimated working allocation is checked against a share of the available heap."
  },
- "lib/sage_all.py :: _cf_quadratic :: if len(qs) >= _CF_MAX_PERIOD: #0": {
-  "class": "2+3",
-  "owner": "continued fractions",
-  "row": "inv-16"
- },
- "lib/sage_all.py :: _cf_quadratic :: raise NotImplementedError(\"a quadratic irrational whose discriminant has more than %d bits\" % _CF_MAX_DISC_BITS) #0": {
-  "class": "2+3",
-  "owner": "continued fractions",
-  "row": "inv-16"
- },
- "lib/sage_all.py :: _cf_quadratic :: raise NotImplementedError(\"a quadratic irrational whose period is longer than %d\" % _CF_MAX_PERIOD) #0": {
-  "class": "2+3",
-  "owner": "continued fractions",
-  "row": "inv-16"
- },
- "lib/sage_all.py :: _cf_quadratic :: raise NotImplementedError(\"a quadratic irrational whose period states exceed %d bits\" % _CF_MAX_TOTAL_BITS) #0": {
-  "class": "2+3",
-  "owner": "continued fractions",
-  "row": "inv-16"
+ "lib/sage_all.py :: _cf_quadratic :: raise memory_guard(\"Computing a continued fraction period\", held, limit, \"one continued fraction\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "sage",
+  "reason": "The estimated working allocation is checked against a share of the available heap."
  },
  "lib/sage_all.py :: _load_file :: raise NotImplementedError(\"load() of a Cython file (%s) is not available in Sagebrush\" % ext) #0": {
   "class": "coverage",
@@ -443,6 +439,10 @@
   "owner": "Sage layer (binomial)",
   "reason": "a real k whose exact rational can't be had (exact_rational's exponent limit) counts as not fractional, as Sage's binomial(True, RR(2)^-2097152): catches, refuses nothing"
  },
+ "lib/sage_all.py :: charpoly :: raise NotImplementedError(\"computation of charpoly of M (=%s) not implemented\" % (x,)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
+ },
  "lib/sage_all.py :: digits :: if 40 * count > limit: #0": {
   "class": "2",
   "disposition": {
@@ -473,19 +473,44 @@
   "explained": true,
   "owner": "Sage arithmetic"
  },
+ "lib/sage_all.py :: flatten :: \"\"\"Flatten nested containers of the given types, up to max_level deep.\"\"\" #0": {
+  "class": "none",
+  "owner": "Sage kernel"
+ },
+ "lib/sage_all.py :: flatten :: def flatten(in_list, ltypes=(list, tuple), max_level=_sys_limit.maxsize): #0": {
+  "class": "none",
+  "owner": "Sage kernel"
+ },
+ "lib/sage_all.py :: flatten :: descend = len(stack) - 1 < max_level and isinstance(item, ltypes) #0": {
+  "class": "none",
+  "owner": "Sage kernel"
+ },
+ "lib/sage_all.py :: flatten :: if max_level == _sys_limit.maxsize and id(item) in active: #0": {
+  "class": "none",
+  "owner": "Sage kernel"
+ },
  "lib/sage_all.py :: is_prime :: raises a resource error. #0": {
   "class": "none",
   "owner": "number theory",
   "reason": "Primality documentation (is_prime's docstring names the resource error), not a site"
+ },
+ "lib/sage_all.py :: is_square :: raise NotImplementedError(\"whether %s is a square in the Symbolic Ring is not decided for an expression with variables or a relation\" % n) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
+ },
+ "lib/sage_all.py :: is_square :: raise NotImplementedError(\"whether %s is a square is not decided\" % n) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "An infinity is no element of a ring in which it could be a square, and Sage refuses it too; refuses nothing for size"
  },
  "lib/sage_all.py :: prime_pi :: if _PRIME_PI_ENGINE_MIN <= n <= _PRIME_PI_ENGINE_MAX and _prime_pi_engine_bytes(n) <= _prime_cells(): #0": {
   "class": "none",
   "owner": "sage layer (prime_pi engine route)",
   "reason": "the engine route's range and its tables' fit in the prime sieve's heap share: otherwise the sieve answers, with its own admission (_admit_prime_sieve); refuses nothing"
  },
- "lib/sage_all.py ::  :: desolve_rk4, piecewise, taylor, limit, #0": {
-  "class": "none",
-  "owner": "Sage symbolic ring",
-  "reason": "Import of the symbolic limit function."
+ "lib/sage_all.py :: view :: raise NotImplementedError(\"view requires an external LaTeX installation and viewer\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Offline Sage mode has no network service or external viewer."
  }
 }

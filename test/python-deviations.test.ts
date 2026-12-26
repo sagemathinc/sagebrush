@@ -151,6 +151,23 @@ test("NumPy functions that give a wrong value for a numpy.matrix: the ndarray's 
   assert.equal(of("np.concatenate([m, m], axis=None)"), "[[1, 2, 3, 4, 1, 2, 3, 4]]"); // (NumPy 2.5.1: ValueError)
 });
 
+test("scipy.linalg.ordqz and qz where SciPy 1.18.1 underflows or its iteration cycles", () => {
+  const code = [
+    "import warnings, numpy as np",
+    "from scipy.linalg import ordqz, qz",
+    "warnings.simplefilter('error')",
+    "print(ordqz([[1e-200, 2e-200], [0, -3e-200]], 1e200*np.eye(2), sort='lhp')[2].real)",
+    "print(ordqz(np.diag([1., 2.]), np.diag([1e-309, 2.]), sort='iuc', output='complex')[3].real.min() == 1e-309)",
+    "print(ordqz(np.diag([1., -1e-309]), np.diag([1e160, 1e-309]))[3].tolist())",
+    "alpha, beta = ordqz([[1e308, -1e308], [1e308, 1e308]], 1e308*np.eye(2))[2:4]",
+    "print(np.round(alpha / beta, 14).tolist())",
+    "a = np.array([[1, 1, 0], [0, 1, 1], [1, 0, 1]])",
+    "s, t, q, z = qz(a, np.eye(3))",
+    "print(abs(q @ s @ z.T - a).max() < 1e-14, abs(q @ t @ z.T - np.eye(3)).max() < 1e-14)",
+  ].join("\n");
+  assert.equal(run(code), "[-3.e-200  1.e-200]\nTrue\n[1e-309, 1e+160]\n[(1+1j), (1-1j)]\nTrue True");
+});
+
 test("ode's dop853 calls f once per stage (SciPy 1.18.1 reads an uninitialised flag and calls it again from the second run on)", () => {
   const prog = (name: string) => `from scipy.integrate import ode\nout = []\nfor k in range(3):\n    calls = [0]\n    def f(t, y):\n        calls[0] += 1\n        if t == .5: y[0] += 1\n        return [0.]\n    q = ode(f).set_integrator('${name}', first_step=.25, max_step=.25).set_initial_value([1.])\n    out.append((q.integrate(.5).tolist(), calls[0], q.integrate(1.).tolist()))\nprint(out[0], out[0] == out[1] == out[2])`;
   // (the deviation: SciPy 1.18.1 prints ([2.0], 25, [4.0]) False)
@@ -302,4 +319,25 @@ test("SciPy: moments of Booleans, and of narrow truncated normal distributions",
     2.4999999958333336e-13, 1.9999999999996187e-25, 1.0000000015000001, 16.000160000266664, 1.0000000004e20, 1.1976042522152277e-8,
     7.0983198582735555e-23, 7.0983198582735555e-23, 1.0584498964091390e-92, -1.2, 1, 1];
   out.map(Number).forEach((v, i) => assert.ok(Math.abs(v - exact[i]) < 1e-9 * Math.abs(exact[i]), `${i}: ${v}`));
+});
+
+test("sin and cos give the float nearest to the exact value, also where glibc and NumPy do not", () => {
+  const out = run([
+    "import math, numpy as np",
+    "from fractions import Fraction",
+    "def exact(x, sine):",
+    "    X, s, n = Fraction(x), Fraction(0), int(sine)",
+    "    t = X if sine else Fraction(1)",
+    "    while abs(t) > Fraction(1, 2**140):",
+    "        s += t",
+    "        t = Fraction(round(-t * X * X / ((n + 1) * (n + 2)) * 2**200), 2**200)",
+    "        n += 2",
+    "    return float(s)",
+    "for f, x in ((np.cos, 1.31), (math.cos, 1.31), (np.sin, -6.501), (math.sin, -6.501), (math.cos, -1.764)):",
+    "    print(float(f(x)), float(f(x)) == exact(x, f in (np.sin, math.sin)))",
+  ].join("\n")).split("\n");
+  assert.deepEqual(out, [ // CPython and NumPy: 0.2578500325326696, -0.21609646799079418, -0.19200394107242125
+    "0.25785003253266964 True", "0.25785003253266964 True",
+    "-0.2160964679907942 True", "-0.2160964679907942 True", "-0.19200394107242127 True",
+  ]);
 });

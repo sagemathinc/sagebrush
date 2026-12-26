@@ -4,6 +4,7 @@
 // the person's paired clients only.
 //   bun host/test/test-chat-search.mjs
 // ci: checks.1 order=67 runner=bun
+import "../../web/own-home.mjs";
 import { Database } from "bun:sqlite";
 import { randomUUID } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
@@ -153,6 +154,9 @@ await w.start();
     ends.push(await new Promise((r) => p.on("exit", (code, signal) => r(signal ?? code))));
     sizes.push(x.rows().length);
   }
+  // (opened only: it's given no log to go on with)
+  new ChatIndex({ dir: x.idx, ids: () => [...x.logs.keys()], get: () => null, log: (t) => x.said.push(t) }).stop();
+  const opened = x.rows().length;
   await x.start(); await x.quiet();
   x.I.stop();
   const after = x.rows();
@@ -161,9 +165,35 @@ await w.start();
   await y.start(); await y.quiet();
   y.I.stop();
   ok(ends.every((e) => e === "SIGKILL") && sizes[0] > 0 && sizes.every((n, i) => n >= (sizes[i - 1] ?? 0) && n < after.length), `killed ${ends.length} times on its way: what was in stays in`, { ends, sizes, all: after.length });
+  ok(opened === sizes.at(-1) && !x.said.length, "…and is there as it's opened again, before anything is read anew", { opened, sizes, said: x.said });
   ok(JSON.stringify(after) === JSON.stringify(y.rows()), "…then all of it is, each text once, as in one made at once", { after: after.length, fresh: y.rows().length });
   await y.start();
   ok((await y.find("Question 7:")).hits.length > 10 && !y.said.length, "opened again with nothing new: as it was", y.said);
+
+  // ---- killed with texts to be written again: those not in yet, as a turn goes on in the next part of the log; and one
+  //      that was in, of a call that ends long after another began
+  const long = (i, turn_id = `t${i}`, ev = (event) => ["turn.event", { turn_id, agent: "claude", event }], call = (call, o) => ev({ type: "tool_call_finished", call, status: "ok", duration_ms: 1, ...o })) => [
+    ["chat.message", { id: `p${i}`, author: "person", text: "go", turn_id }], ev({ type: "turn_started" }),
+    ...["a", "b"].map((c) => ev({ type: "tool_call_started", call: c, tool: "terminal", name: "Bash", summary: `run ${c}` })),
+    ...Array.from({ length: 496 }, (_, n) => ev({ type: "tool_output", call: "b", text: `line ${n}\n` })),
+    call("b", { body: "done" }), call("a", { body: "x".repeat(135_000) + "tailword" }), ev({ type: "turn_finished", outcome: "completed" }),
+  ];
+  for (const [what, make, nth, had] of [
+    ["not in yet", { turns: 3, say: (i) => ({ calls: 4, ...(i === 2 ? { person: "x".repeat(1_048_600) } : {}) }) }, 2, false],
+    ["that were in", { turns: 1, events: long }, 3, true],
+  ]) {
+    const big = world((d) => synthChat(d, { id: A, title: "long", ...make }));
+    const p = spawnTracked(process.execPath, [import.meta.filename, "child", big.chats, big.idx, String(nth)], { stdio: ["ignore", "inherit", "inherit"] });
+    const end = await new Promise((r) => p.on("exit", (code, signal) => r(signal ?? code)));
+    const torn = new Database(join(big.idx, "index.db"), { readonly: true }), n = (sql) => torn.query(sql).get().n;
+    const stale = n("SELECT count(*) AS n FROM units WHERE stale = 1"), docs = n("SELECT count(*) AS n FROM docs WHERE unit IN (SELECT n FROM units WHERE stale = 1)");
+    torn.close();
+    await big.start(); await big.quiet(); big.I.stop();
+    const z = world(() => {});
+    z.logs = big.logs;
+    await z.start(); await z.quiet(); z.I.stop();
+    ok(end === "SIGKILL" && stale > 0 && docs > 0 === had && JSON.stringify(big.rows()) === JSON.stringify(z.rows()), `killed with texts ${what}, to be written again: they are, as in one made at once`, { end, stale, docs, rows: big.rows().length, fresh: z.rows().length });
+  }
 
   // ---- damaged
   y.I.stop();
@@ -266,6 +296,12 @@ await w.start();
   call("c7", "long"); over("c7", { body: `${"b".repeat(4200)}dragonfruit${"b".repeat(9000)}` }); call("c8", "a's"); over("c8", { body: "a".repeat(8050) }); await x.quiet();
   ok(await n("dragonfruit") === 1 && await n("…") === 0, "all of a long body, and nothing that isn't in it");
 
+  // (a result of another kind than text)
+  for (const [i, body] of [7, true, ["papaya"], { a: "papaya" }, { toString: 1 }].entries()) { call(`odd${i}`, `odd ${i}`); over(`odd${i}`, { body }); }
+  call("odd9", "odd 9"); over("odd9", { diff: { path: { toString: 1 }, before: "", after: "" } });
+  tell("odd", "after the papaya"); await x.quiet();
+  ok(!x.I.problem && x.I.ready && await n("after the papaya") === 1 && await n("papaya") === 3 && await n("odd 3") === 1, "a tool's result that isn't text, and one that can't be read as one: everything else is found", x.said);
+
   // (the index holds the redacted text: whole first, then in parts)
   for (const [id, at] of [["k1", 5990], ["k2", 31_985], ["k3", 30_990]]) { call(id, id); over(id, { body: `${"c".repeat(at)} ${KEY} the ${id} end${"c".repeat(3000)}` }); }
   write("k4", KEY.slice(0, 20)); x.turn(A, "t1", { type: "text_delta", message: "k4", revision: 1, text: `${KEY.slice(20)} was it` }); await x.quiet();
@@ -273,6 +309,33 @@ await w.start();
   ok(parts.every((k) => k === 0) && await n("[key] the k") === 3 && await n("[key] was it") === 1, "no part of a credential, wherever a long text is cut", parts);
   x.I.stop();
   ok(!x.rows().some((r) => r.text.includes(KEY.slice(0, 12))) && !readFileSync(join(x.idx, "index.db")).includes(KEY.slice(0, 12)), "…nor in its file");
+}
+
+// ---- an agent finds a text by what chat_read shows of it
+{
+  const x = blank(), KEY = `sk-ant-${"Ab1".repeat(12)}`, tell = (id, text) => x.logs.get(A).append("chat.message", { id, author: "person", text });
+  await x.start();
+  const inside = `${KEY.slice(0, 12)}\u200b${KEY.slice(12)}`, tail = `${KEY}\u200bplum`;
+  tell("i1", `the lychee ${inside}`); tell("i2", `the lychee ${tail}`); tell("i3", "the \u{1f469}\u200d\u{1f680} lychee"); await x.quiet();
+  for (const by of [() => x.I, null]) {
+    const got = await x.agents("lychee", A, by), none = [await x.agents(KEY.slice(0, 10), A, by), await x.agents("plum", A, by)], astro = await x.agents("\u{1f469}\u200d\u{1f680} lychee", A, by);
+    ok(got.split("the lychee [key]\n").length + (got.endsWith("the lychee [key]") ? 1 : 0) === 3 && none.every((r) => r.includes("(nothing found)")) && astro.includes("\u{1f469}\u{1f680} lychee"), `an agent finds a text by what it would read of it, ${by ? "through the index" : "or by reading every chat"}`, { got, none, astro });
+  }
+  // (hidden characters in a word: it's found by the word that is read; and in the query too)
+  tell("i4", "the blue\u200bberry\r\npie"); x.turn(A, "t9", { type: "turn_started" });
+  x.turn(A, "t9", { type: "message_revised", message: "m1", revision: 1 }); x.turn(A, "t9", { type: "text_delta", message: "m1", revision: 1, text: "a goose\u00ad" }); x.turn(A, "t9", { type: "text_delta", message: "m1", revision: 1, text: "\u2060berry too" });
+  x.turn(A, "t9", { type: "tool_call_started", call: "k1", tool: "terminal", name: "Bash", summary: "pick rasp\ufeffberry" });
+  for (const state of ["as it's written", "done"]) {
+    if (state === "done") x.turn(A, "t9", { type: "turn_finished", outcome: "completed" });
+    await x.quiet();
+    for (const by of [() => x.I, null]) {
+      const got = []; for (const q of ["blueberry", "BLUE\u200bberry", "blueberry\npie", "gooseberry too", "raspberry"]) got.push(await x.agents(q, A, by));
+      const none = await x.agents("\u200b\u200b\u200b", A, by);
+      ok(got.slice(0, 3).every((r) => r.includes("> the blueberry\n> pie") && r.split("UTC:").length === 2) && got[3].includes("> a gooseberry too") && got[4].includes("pick raspberry") && none.includes("(nothing found)"), `a word with hidden characters in it, ${state}: found as it's read, once, ${by ? "through the index" : "or by reading every chat"}`, { got, none });
+    }
+  }
+  ok((await x.find("blue\u200bberry")).hits.length === 1 && (await x.find("berry")).hits.length === 3, "…the person's own search has each text once, as the page has it", (await x.find("berry")).hits);
+  x.I.stop();
 }
 
 // ---- searched while it reads, and as conversations go

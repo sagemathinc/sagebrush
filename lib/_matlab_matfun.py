@@ -734,6 +734,15 @@ def _unperm(F, p):
     return np.array(np.array(F[q])[:, q])
 
 
+def _off_cut(A, w, exact=None):
+    """(w, t) for the branch cut of log and sqrt (_cut_turn) where rounding left an eigenvalue in the third
+    quadrant, else (w, 0): a double one at -4 comes out as a pair about the axis, whose square roots are 2i and -2i. exact: eig's eigenvalues, if known"""
+    w = np.asarray(w, dtype=np.complex128)
+    if not np.any((np.real(w) < 0) & (np.imag(w) < 0)):
+        return w, 0.0
+    return _cut_turn(A, w, np.linalg.eig(A)[0] if exact is None else exact)
+
+
 def _finish_real(F, A, real):
     """F as the result for A: real when A is real and f(A) is real in exact arithmetic (real), F's imaginary
     parts then rounding errors"""
@@ -761,6 +770,8 @@ def _fun_of_matrix(x, f, name, cut=False, keep=None):
         w, V = np.linalg._eig(A)
         w = np.asarray(w).astype(np.complex128)
         V = np.asarray(V).astype(np.complex128)
+        if cut and np.all(np.isfinite(w)):
+            w, _t = _off_cut(A, w, w)
         F = _cdiv_right(V * f(w).reshape((1, -1)), V)
     F = np.asarray(F)
     if not cplx and cut and _neg_real(w):
@@ -768,6 +779,11 @@ def _fun_of_matrix(x, f, name, cut=False, keep=None):
     if keep is not None and keep():
         return _box(np.array(F.T))
     return _box(np.array(_real_if(F, cplx, n).T))
+
+
+def _as_input(F, x):
+    """f(A), computed in double, in the class of the input x: single for a single A"""
+    return _m._finish(_m._farr(F), "single") if _m.class_(x) == "single" else F
 
 
 def sqrtm(nargout, x):
@@ -787,16 +803,24 @@ def sqrtm(nargout, x):
         Q, T = _triangular_form(A)
         lam = np.array(np.diag(T))
         singular = bool(np.any(lam == 0))
+        # (T turned by the angle t, so that no eigenvalue is at the cut; its root turned back by t / 2)
+        w, t = _off_cut(A, lam)
+        if t:
+            lam = w
+            T = T * _cmath.exp(-1j * t)
         Z = None
         if singular:
             Z = _zeros_together(T)
         R = _back(Q, _sqrtm_tri(T), Z)
+        if t:
+            R = R * _cmath.exp(0.5j * t)
         X = _box(np.array(_finish_real(R, A, not _neg_real(lam)).T))
+    X = _as_input(X, x)
     if singular and nargout < 2:
         _m.warning_("Matrix is singular and may not have a square root.", "MATLAB:sqrtm:SingularMatrix")
     if nargout < 2:
         return X
-    return [X, _sqrtm_residual(A, _mat(X))]
+    return [X, _as_input(_sqrtm_residual(A, _mat(X)), x)]
 
 
 def _sqrtm_residual(A, X):
@@ -913,12 +937,20 @@ def _logm(A):
     negative real axis)"""
     Q, T = _triangular_form(A)
     lam = np.array(np.diag(T))
-    if np.any(lam == 0):
+    singular = np.any(lam == 0)
+    w, t = _off_cut(A, lam)
+    if t:
+        # (log(A) = log(exp(-i t) A) + i t, with no eigenvalue at the cut)
+        lam = w
+        T = T * _cmath.exp(-1j * t)
+    if singular:
         F, Z, ok, _t = _parlett(T, _deriv_log, _close_log, _EPS, 250)
         F = _back(Q, F, Z)
     else:
         F, ok = _logm_tri(T)
         F = _back(Q, F)
+    if t:
+        F = F + 1j * t * np.eye(A.shape[0])
     return _finish_real(F, A, not _neg_real(lam)), ok, _on_cut(lam)
 
 
@@ -941,6 +973,7 @@ def logm(nargout, x):
     if cut:
         _m.warning_("Principal matrix logarithm is not defined for A with nonpositive real eigenvalues. "
                     "A non-principal matrix logarithm is returned.", "MATLAB:logm:nonPosRealEig")
+    L = _as_input(L, x)
     return L if nargout < 2 else [L, 0.0 if ok else 1.0]
 
 
@@ -1041,7 +1074,7 @@ def funm(nargout, x, f, options=None):
                 nonreal[0] = True
             return r.reshape(z.shape)
     if n == 0:
-        F = _unmat(A)
+        F = _as_input(_unmat(A), x)
         return F if nargout < 2 else [F, 0.0]
     ok = True
     route = _route(A)
@@ -1068,4 +1101,113 @@ def funm(nargout, x, f, options=None):
     if not ok and nargout < 2:
         _m.warning_("funm: the result may be inaccurate: a Taylor series did not converge in %d terms, or eigenvalues "
                     "just over TolBlk apart made a block Parlett step ill-conditioned (a larger TolBlk may help)." % maxterms)
+    F = _as_input(F, x)
     return F if nargout < 2 else [F, 0.0 if ok else 1.0]
+
+
+# ---- A^p for a p that is not a whole number, and the branch cut it shares with sqrtm and logm (lib/_matlab.py's mpower)
+
+def _evened(A):
+    """D^-1 A D for the diagonal D of powers of 2 that evens out the sizes of A's rows and columns (LAPACK's balancing,
+    which eig starts with): the same eigenvalues, and [-1 1e8;-1e-8 -1] is no longer far from its rounding"""
+    n = A.shape[0]
+    A = np.array(A)
+    out = 1.0 - np.eye(n)
+    for _ in range(40):
+        size = np.abs(A) * out
+        c, r = np.sum(size, axis=0), np.sum(size, axis=1)
+        d = np.where((c > 0) & (r > 0), np.round(np.log2(np.where(r > 0, r, 1.0) / np.where(c > 0, c, 1.0)) / 2), 0.0)
+        if not np.any(d):
+            break
+        # (one row and column at a time: the largest)
+        k = int(np.argmax(np.abs(d)))
+        A[:, k] = A[:, k] * 2.0 ** float(d[k])
+        A[k, :] = A[k, :] * 2.0 ** -float(d[k])
+    return A
+
+
+def _from_axis(B, z):
+    """whether rounding may have moved the eigenvalue z of B (_evened) there from the real axis. A number is an eigenvalue
+    of a matrix within e of B where B - x I's least singular value is at most e, however sensitive the eigenvalue: so for
+    z's real part, and halfway to it (else the real part is only another eigenvalue: -1 for the pair -1+-0.05i beside
+    a -1). e is 2 n eps |B|; what eig moves stays under half that"""
+    n = B.shape[0]
+    e = 2 * n * 2.220446049250313e-16 * float(np.sqrt(np.sum(np.abs(B) ** 2)))
+    return all(_m._svals(B - x * np.eye(n))[-1] <= e for x in (z.real, complex(z.real, z.imag / 2)))
+
+
+def _cut_turn(A, w, exact=None):
+    """(w, t) for the branch cut of A^p, sqrtm(A) and logm(A), the negative real axis: rounding may leave a negative
+    eigenvalue just under the axis, and a double one at -4 as a pair about it, whose logarithms are 2 pi i apart. Those
+    that can't be told from negative ones have the angle pi, as negative numbers do: w with them on the axis, and the
+    angle t to turn the cut by so that it passes under all of them (0 where none is under it). That is decided for
+    eig's eigenvalues: the ones nearest to w's, given as exact where w are the less accurate ones of the Schur form,
+    computed without balancing. A triangular A's eigenvalues are its diagonal, as given"""
+    w = np.array(w, dtype=np.complex128)
+    if _tri_perm(A) is not None:
+        return w, 0.0
+    exact = w if exact is None else exact
+    B = None
+    known = {}
+    near = 0.0
+    rest = _math.pi
+    turned = False
+    for k in range(w.shape[0]):
+        z = complex(w[k])
+        e = complex(exact[int(np.argmin(np.abs(exact - z)))])
+        if e.real < 0 and abs(e.imag) <= 0.1 * abs(e):
+            if e.imag != 0 and e not in known:
+                if B is None:
+                    B = _evened(A)
+                known[e] = _from_axis(B, e)
+                if A.dtype.kind != "c":
+                    known[e.conjugate()] = known[e]
+            if e.imag == 0 or known[e]:
+                w[k] = -abs(z)
+                if z.imag < 0:
+                    near = max(near, _cmath.phase(z) + _math.pi)
+                turned = True
+                continue
+        if z.imag < 0:
+            rest = min(rest, _cmath.phase(z) + _math.pi)
+    if not turned:
+        return w, 0.0
+    if near >= rest:
+        raise _err("Powers and logarithms of a matrix with eigenvalues this near the negative real axis are not supported in Sagebrush.")
+    return w, near + min((rest - near) / 2, 0.1)
+
+
+def _frac_power(A, p):
+    """A^p for a p that is not a real integer: V diag(w.^p) inv(V), as mpower's page has it, where the eigenvectors
+    are clearly independent; else, as rounding would decide that product, A^floor(p) times the rest of the power as
+    exp(r log(A)), or sqrtm(A) for r = 1/2 (the same matrix, with no eigenvectors needed). A singular A without
+    such eigenvectors has no power defined this way: refused, but for square roots that check"""
+    if A.dtype.name in ("float32", "complex64"):
+        A = A.astype(np.complex128 if A.dtype.kind == "c" else np.float64)
+    basis = _m._eig_basis(A)
+    if basis is not None:
+        w, V, W = basis
+        if w.shape[0]:
+            w, _ = _cut_turn(A, w)
+        with np.errstate(all="ignore"):
+            d = w ** p
+        if not np.all(np.isfinite(d)):
+            raise _err("This matrix power is not finite at one of the matrix's eigenvalues: not supported in Sagebrush.")
+        return V @ np.diag(d) @ W
+    k = _math.floor(p.real)
+    r = p - k
+    sv = _m._svals(A)
+    singular = not sv[-1] > A.shape[0] * 2.220446049250313e-16 * sv[0]
+    if singular and (r != 0.5 or k < 0):
+        raise _err("This power of a singular matrix without a full set of independent eigenvectors is not supported in Sagebrush.")
+    if r == 0.5:
+        S, residual = sqrtm(2, _unmat(A))
+        R = _mat(S)
+        ok = np.all(np.isfinite(R)) and residual <= 1e-10 and np.max(np.abs(R)) ** 2 <= 1e6 * sv[0]
+    else:
+        L, ok, _ = _logm(A)
+        R = _mat(_m.expm_(_unmat(r * L)))
+        ok = ok and np.all(np.isfinite(R))
+    if not ok:
+        raise _err("This power of a matrix without a full set of independent eigenvectors can't be computed accurately in Sagebrush.")
+    return R if k == 0 else _mat(_m.mpower(_unmat(A), float(k))) @ R
