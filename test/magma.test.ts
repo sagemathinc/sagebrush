@@ -1254,13 +1254,13 @@ test("the intrinsics agents reached for refuse as Magma does, and a missing one 
   assert.match(out, /\nend\n$/);
   // Sagebrush's own refusals, in words
   const own = run("Integers(1);\nSolution(Matrix(Rationals(), 2, 2, [1, 2, 2, 4]), Vector(Rationals(), [1, 2]));\n" +
-    "G := Graph<3 | [ {1, 2} ]>;\nLegendreSymbol(3, 7);\n\"end\";\n");
+    "G := Graph<3 | [ {1, 2} ]>;\nIsSquarefree(12);\n\"end\";\n");
   // (long messages wrap at 80 columns: compared unwrapped)
   assert.ok(own.replace(/\s+/g, " ").includes("Integers(1), the zero ring, is not supported yet"), own);
   assert.ok(own.replace(/\s+/g, " ").includes("Solution of a system with more than one solution is not supported yet"), own);
   // (a missing function's refusal names what to use instead: agents read refusals)
   assert.ok(own.replace(/\s+/g, " ").includes("Graph< ... > is not supported yet; instead: Sage mode's Graph"), own);
-  assert.ok(own.replace(/\s+/g, " ").includes("'LegendreSymbol' is a Magma intrinsic not implemented in Sagebrush; instead: Modexp(n, (m - 1) div 2, m)"), own);
+  assert.ok(own.replace(/\s+/g, " ").includes("'IsSquarefree' is a Magma intrinsic not implemented in Sagebrush; instead: forall{t : t in Factorization(x) | t[2] eq 1}"), own);
   assert.match(own, /\nend\n$/);
 });
 
