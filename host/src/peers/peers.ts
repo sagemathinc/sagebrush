@@ -5,6 +5,7 @@
 //   - Each host dials every other one and calls only over the connection it dialed (link/dialhost.ts). What it's asked
 //     over the other's is what verbs.ts AND_HOSTS names: records it has. So it takes records, and none are pushed on it.
 //   - One that isn't there is tried again now and then; it dials this one as it comes back, and is dialed back at once.
+import { createHmac } from "node:crypto";
 import { DEFAULTS } from "../defaults.ts";
 import { openCarry } from "../global/carry.ts";
 import { everTheirs, type HostData, linkedHosts } from "../global/hostword.ts";
@@ -14,7 +15,7 @@ import { dialHost, type HostCall, type Reply } from "../link/dialhost.ts";
 import { budget, type Budget } from "../link/budget.ts";
 import type { HostKeys } from "../link/keys.ts";
 import { theirLine } from "../memory/read.ts";
-import { b64u } from "../relay/wire.ts";
+import { b64u, unb64u } from "../relay/wire.ts";
 
 export type PeersOptions = {
   keys: HostKeys;
@@ -125,12 +126,25 @@ export function openPeers(o: PeersOptions) {
     o.changed();
     o.connected?.(x.host.id);
   }
+  /** What only that host and this one can know (both have it the same, from their channels' keys), for one use. */
+  const secrets = new Map<string, Buffer | null>();
+  function secret(id: string, use: string): Buffer | null {
+    const key = [...others()].find(([, h]) => h.id === id)?.[0];
+    if (!key) return null;
+    let s = secrets.get(`${key} ${use}`);
+    if (s === undefined) {
+      const raw = unb64u(key, 32), dh = raw && o.keys.noise.dh(raw);
+      secrets.set(`${key} ${use}`, (s = dh ? createHmac("sha256", dh).update(`sagebrush two hosts, v1\0${use}\0${[me, key].sort().join("\0")}`).digest() : null));
+    }
+    return s;
+  }
   global.onChange((came) => { if (came.some((k) => k.rec.kind === "host" || k.rec.kind === "browser")) look(); });
   return {
     look,
     /** Whether a key is that of a host this one works with now. */
     linked: (key: string) => others().has(key),
     host: (key: string): HostData | undefined => others().get(key),
+    secret,
     /** A call to one of them, by its id; closed: it isn't connected. */
     call: async (id: string, method: string, params: unknown, within?: number): Promise<Reply> => { const x = [...outs.values()].find((y) => y.host.id === id && y.call); return x ? ask(x, method, params, within) : { closed: { code: 4404, reason: "not connected" } }; },
     /** One of them connected to this one: it's there, so it's dialed too. */
