@@ -1,0 +1,42 @@
+{
+ "engine/algo-partition-kmeans-variants/src/mini_batch.rs ::  :: use crate::{Error, Points, MAX_SQUARES}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/src/mini_batch.rs :: default :: MiniBatchOptions { tol: 0.0, max_no_improvement: Some(10), reassignment_ratio: 0.01, weighted_steps: true } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/src/mini_batch.rs :: lightest_both_ways :: assert_eq!(run(usize::MAX), run(0), \"{light:?} {room}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/src/mini_batch.rs :: mini_batch :: if batches.rows.len() as u128 * d as u128 > MAX_SQUARES { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/src/mini_batch.rs :: mini_batch :: if moved.value() <= limit { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/src/mini_batch.rs :: mini_batch :: if o.max_no_improvement.is_some_and(|m| idle >= m) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/src/mini_batch.rs :: mini_batch :: let limit = if o.tol > 0.0 { o.tol * mean_variance(&x, d, meter)? } else { 0.0 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/src/mini_batch.rs :: picks_needed :: pub max_no_improvement: Option<u32>, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

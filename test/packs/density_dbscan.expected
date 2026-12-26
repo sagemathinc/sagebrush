@@ -1,0 +1,93 @@
+example [0, 1, 2, 3, 4] [0, 0, 0, 1, 1, -1] 5 1 int64 int64
+5000x2 [517875025566, 1015609718] [0, -1, 1, -1, 2, 0, 2, 3, 0, 0, 0, 2] 3929 39 int64 int64
+whole weights [431410583216, 1440683825] [0, -1, -1, -1, 1, 0, 1, 2, 0, 0, 0, 3] 3278 64 int64 int64
+real weights [433200949107, 922200872] [0, -1, -1, -1, 1, 2, 1, -1, 0, 0, 0, 20] 3290 34 int64 int64
+4000x3 [264097741969, 798821021] [0, 2, 1, 2, 3, 4, 5, -1, 5, 2, -1, -1] 2548 23 int64 int64
+whole weights [213727084891, 976808892] [0, 2, 1, 2, 3, 4, 5, -1, 5, 6, -1, -1] 2053 44 int64 int64
+real weights [202148299426, 806519921] [0, -1, 1, 2, 3, 4, 5, -1, 5, 6, -1, -1] 1947 22 int64 int64
+1500x6 [29879706129, 340360016] [3, 0, 6, 0, -1, 5, 1, -1, 7, -1, 4, -1] 756 9 int64 int64
+whole weights [24300115828, 331277405] [3, 0, -1, 0, -1, 6, 1, -1, 7, -1, -1, -1] 605 13 int64 int64
+real weights [21039521728, 321021741] [-1, 0, -1, 0, -1, 5, 1, -1, 7, -1, -1, -1] 539 8 int64 int64
+500x20 [2796320521, 120896724] [1, -1, 1, 5, 7, 0, 1, 2, 0, -1, -1, 2] 217 7 int64 int64
+whole weights [1792058458, 122556369] [9, -1, 0, -1, 8, 1, 0, 4, 1, 2, -1, -1] 138 10 int64 int64
+real weights [1866468415, 107987864] [-1, -1, 1, 3, 7, 0, 1, 2, 0, -1, -1, -1] 143 7 int64 int64
+60x2 [32563414, 5488132] [-1, -1, -1, -1, 0, -1, -1, -1, 1, -1, 0, -1] 14 3 int64 int64
+whole weights [4490220, 4261467] [-1, -1, -1, -1, -1, -1, -1, -1, 0, -1, -1, 1] 7 2 int64 int64
+real weights [12369781, 4994373] [-1, -1, -1, -1, 2, -1, -1, -1, 0, -1, 2, -1] 9 2 int64 int64
+1500x1 [442481811, 87824892] [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1] 11 6 int64 int64
+whole weights [1308649811, 96944622] [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1] 27 13 int64 int64
+real weights [0, 78471710] [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1] 0 -1 int64 int64
+l1 [1028768092, 61484273] [3, -1, 0, 1, -1, 0, 1, 2, 2, 1, 1, 1] 151 8 int64 int64
+cityblock [759855587, 55751841] [2, -1, 7, 1, -1, 7, 1, 0, 10, 1, 1, 1] 110 11 int64 int64
+chebyshev [464794391, 43819796] [2, 9, -1, -1, -1, 6, 1, 0, -1, 1, 1, 1] 70 9 int64 int64
+sqeuclidean [733326541, 54903779] [3, -1, 0, 1, -1, 0, 1, 2, 9, 1, 1, 1] 105 9 int64 int64
+cosine [1428898539, 57189491] [0, 1, 2, 3, 0, 2, 3, 4, 4, 3, 3, 3] 216 5 int64 int64
+canberra [1050095853, 58054798] [4, 0, -1, -1, -1, 1, 3, 2, 2, -1, 3, 3] 153 7 int64 int64
+correlation [1648030516, 38545153] [0, 0, 0, 1, 0, 0, 1, 2, 2, 1, 1, 1] 248 2 int64 int64
+p=1 [1671524431, 58920921] [0, 1, 2, 3, 0, 2, 3, 4, 4, 3, 3, 3] 250 5 int64 int64
+p=1.5 [714008729, 54478656] [2, -1, 7, 0, -1, 7, 0, 1, -1, 0, 0, 0] 102 10 int64 int64
+p=3 [1107498534, 52129175] [0, 4, 2, 1, 0, 2, 1, 3, 3, 1, 1, 1] 166 5 int64 int64
+p=0.5 [759961506, 55968486] [2, 3, 6, 1, -1, 6, 1, 0, 8, 1, 1, 1] 112 9 int64 int64 Mind that for 0 < p < 1, Minkowski metrics are not distance metrics. Continuing the execution with `algorithm='brute'`.
+jaccard [1629461955, 64584489] [0, 1, 2, 3, 4, 4, 3, 5, 5, 3, 3, 3] 246 6 int64 int64
+dice [1428750058, 33725375] [0, -1, 1, 2, 0, 0, 2, 0, 0, 2, 2, 2] 216 3 int64 int64
+rogerstanimoto [1629461955, 64584489] [0, 1, 2, 3, 4, 4, 3, 5, 5, 3, 3, 3] 246 6 int64 int64
+russellrao [337111042, 15561324] [0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1] 51 0 int64 int64
+sokalsneath [1446666272, 52162581] [0, -1, 1, 2, 3, 3, 2, 4, 4, 2, 2, 2] 212 5 int64 int64
+yule [1671524431, 26076368] [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] 250 0 int64 int64
+hamming [1436274092, 27620946] [0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] 214 1 int64 int64
+both signs [1671524431, 42025697] [0, 1, 0, 2, 0, 0, 2, 2, 2, 2, 2, 2] 250 2 int64 int64
+zero vectors [1671524431, 948833933] [0, 1, 2, 3, 4, 5, 6, 0, 7, 8, 9, 10] 250 183 int64 int64
+weighted p [284903362, 44953757] [3, -1, -1, -1, -1, 5, 0, -1, -1, 7, -1, 0] 45 12 int64 int64
+haversine [556507551, 56908701] [-1, 9, -1, 0, 1, -1, 0, 2, 5, 0, 0, 0] 89 12 int64 int64
+callable [43908499, 9246285] [-1, -1, -1, 0, -1, -1, 0, -1, -1, 0, 0, 0] 20 3 int64 int64
+mahalanobis [739051243, 54204231] [3, -1, -1, 1, -1, 0, 1, 2, -1, 1, 1, 1] 111 10 int64 int64
+float32 [750905060, 54903779] [3, -1, 0, 1, -1, 0, 1, 2, 9, 1, 1, 1] 108 9 int64 int64
+whole [807478589, 48740566] [2, 5, 6, 0, 2, 6, 0, 1, 1, 0, 0, 0] 122 6 int64 int64
+fortran [750905060, 54903779] [3, -1, 0, 1, -1, 0, 1, 2, 9, 1, 1, 1] 108 9 int64 int64
+view [750905060, 54903779] [3, -1, 0, 1, -1, 0, 1, 2, 9, 1, 1, 1] 108 9 int64 int64
+list [750905060, 54903779] [3, -1, 0, 1, -1, 0, 1, 2, 9, 1, 1, 1] 108 9 int64 int64
+one [] [-1] 0 -1 int64 int64
+tie [0, 1] [0, 0] 2 0 int64 int64
+lattice 0.1 [107245318, 34535379] [-1, 0, -1, -1, 1, -1, -1, 2, 2, 2, -1, -1] 25 8 int64 int64
+lattice 0.2 [552557350, 14981530] [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] 143 0 int64 int64
+lattice 0.30000000000000004 [564900910, 14981530] [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] 144 0 int64 int64
+matrix [750905060, 54903779] [3, -1, 0, 1, -1, 0, 1, 2, 9, 1, 1, 1] 108 9 int64 int64
+float32 matrix [0, 1] [0, 0] 2 0 int64 int64
+rounded matrix [750905060, 54903779] [3, -1, 0, 1, -1, 0, 1, 2, 9, 1, 1, 1] 108 9 int64 int64
+far from itself [999200072, 57172662] [3, -1, 7, 0, -1, 7, 0, 1, 2, 0, 0, 0] 143 11 int64 int64
+lists [750905060, 54903779] [3, -1, 0, 1, -1, 0, 1, 2, 9, 1, 1, 1] 108 9 int64 int64
+lists by columns [750905060, 54903779] [3, -1, 0, 1, -1, 0, 1, 2, 9, 1, 1, 1] 108 9 int64 int64
+sparse points [924349682, 56778112] [3, 0, 6, 1, -1, 6, 1, 2, 10, 1, -1, 1] 132 10 int64 int64
+min_samples [] [-1, -1, -1, -1, -1, -1] 0 -1 int64 int64
+beyond float64 [] [-1, -1, -1, -1, -1, -1] 0 -1 int64 int64
+huge weights [0, 1, 2] [0, 0, 0, -1, -1, -1] 3 0 int64 int64
+ten tenths [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] 10 0 int64 int64
+just below [] [-1, -1, -1, -1, -1, -1] 0 -1 int64 int64
+{'eps': 0} InvalidParameterError The 'eps' parameter of dbscan must be a float in the range (0.0, inf). Got 0 instead.
+{'eps': nan} InvalidParameterError The 'eps' parameter of dbscan must be a float in the range (0.0, inf). Got nan instead.
+{'min_samples': 2.0} InvalidParameterError The 'min_samples' parameter of dbscan must be an int in the range [1, inf). Got 2.0 instead.
+{'p': -1} InvalidParameterError The 'p' parameter of dbscan must be a float in the range [0.0, inf) or None. Got -1 instead.
+{'leaf_size': 0} InvalidParameterError The 'leaf_size' parameter of dbscan must be an int in the range [1, inf). Got 0 instead.
+{'n_jobs': 1.5} InvalidParameterError The 'n_jobs' parameter of dbscan must be an instance of 'int' or None. Got 1.5 instead.
+{'sample_weight': [1, 2]} ValueError sample_weight.shape == (2,), expected (6,)!
+{'sample_weight': [0, 0, 0, 0, 0, 0]} ValueError Sample weights must contain at least one non-zero number.
+{'sample_weight': [nan, nan, nan, nan, nan, nan]} ValueError Input sample_weight contains NaN.
+{'metric': 'precomputed'} ValueError Precomputed matrix must be square. Input is a 6x2 matrix.
+{'metric': 'cosine', 'algorithm': 'kd_tree'} ValueError Metric 'cosine' not valid. Use sorted(sklearn.neighbors.VALID_METRICS['kd_tree']) to get valid options. Metric can also be a callable function.
+{'p': 0.5, 'algorithm': 'ball_tree'} ValueError algorithm="ball_tree" does not support 0 < p < 1 for the Minkowski metric. To resolve this problem either set p >= 1 or algorithm="brute".
+[] ValueError Expected 2D array, got 1D array instead: array=[]. Reshape your data either using array.reshape(-1, 1) if your data has a single feature or array.resh
+[[]] ValueError Found array with 0 feature(s) (shape=(1, 0)) while a minimum of 1 is required by DBSCAN.
+[1, 2] ValueError Expected 2D array, got 1D array instead: array=[1 2]. Reshape your data either using array.reshape(-1, 1) if your data has a single feature or array.r
+3 InvalidParameterError The 'X' parameter of dbscan must be an array-like or a sparse array or matrix. Got 3 instead.
+array([], shape=(0, 2), dtype=float64) ValueError Found array with 0 sample(s) (shape=(0, 2)) while a minimum of 1 is required by DBSCAN.
+array([[[0., 0.],        [0., 0.]],       [[0., 0.],        [0., 0.]]]) ValueError Found array with dim 3, while dim <= 2 is required by DBSCAN.
+[[nan, 1]] ValueError Input X contains NaN. DBSCAN does not accept missing values encoded as NaN natively. For supervised learning, you might want to consider sklearn.ensem
+[[inf, 1]] ValueError Input X contains infinity or a value too large for dtype('float64').
+[[1j, 1]] ValueError Complex data not supported [[0.+1.j 1.+0.j]]
+[['1', '2']] ValueError dtype='numeric' is not compatible with arrays of bytes/strings.Convert your data to numeric values explicitly instead.
+negative ValueError Negative values in data passed to X.
+weights, p=2000 [1, 2] [-1, 0, 0] 2 0 int64 int64
+weights, p=2000, far [0, 1] [0, 0] 2 0 int64 int64
+weights, p=inf ValueError MinkowskiDistance requires finite p. For p=inf, use ChebyshevDistance.
+indefinite VI ValueError metric_params: VI isn't positive semidefinite, so it defines no distance
+negative V ValueError metric_params: a variance in V is negative or NaN

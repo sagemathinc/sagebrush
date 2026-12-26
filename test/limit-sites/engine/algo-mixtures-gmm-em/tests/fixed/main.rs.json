@@ -1,0 +1,42 @@
+{
+ "engine/algo-mixtures-gmm-em/tests/fixed/main.rs :: defaults_and_constants :: assert_eq!((MAX_ABS, MIN_VARIANCE, MASS_FLOOR), (1e140, 1e-280, 10.0 / 2f64.powi(52))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/tests/fixed/main.rs :: defaults_and_constants :: assert_eq!((o.kind, o.reg, o.tol, o.max_iter, o.mass_floor, o.strict_singular), (Kind::Full, 1e-6, 1e-3, 100, 10.0 / 2f64.powi(52), true)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/tests/fixed/main.rs :: errors :: assert_eq!(huge.to_string(), \"too large: n d, n K or K d^2\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/tests/fixed/main.rs :: starts :: let o = Options { kind: Kind::Diag, reg: 0.0, mass_floor: 0.0, max_iter: 0, strict_singular: false, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/tests/fixed/main.rs :: starts :: let o = Options { max_iter: 0, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/tests/fixed/main.rs :: starts :: let o = Options { reg: 0.25, max_iter: 0, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/tests/fixed/main.rs :: threshold_of_the_pivot :: let o = Options { reg: 0.0, mass_floor: 0.0, max_iter: 0, strict_singular: false, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/tests/fixed/main.rs :: weighted_fits :: let o = Options { kind, reg: 0.0625, tol: 0.0, max_iter: 3, mass_floor: 0.5, sample_weight: Some(W), ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

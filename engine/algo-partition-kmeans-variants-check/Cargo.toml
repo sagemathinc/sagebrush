@@ -1,0 +1,12 @@
+[package]
+name = "sagebrush-algos-partition-kmeans-variants-check"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Independent check of mini-batch, bisecting and spherical k-means"
+
+[lib]
+name = "kmeans_variants_check"
+
+[lints]
+workspace = true

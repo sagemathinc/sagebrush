@@ -1,0 +1,12 @@
+{
+ "engine/algo-density-hdbscan/tests/common/mod.rs :: question :: max_size: p.max_cluster_size, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/common/mod.rs :: settings :: max_cluster_size: (r.below(4) == 0).then(|| 2 + r.below(n)), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

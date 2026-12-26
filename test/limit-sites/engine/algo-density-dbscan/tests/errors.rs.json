@@ -1,0 +1,77 @@
+{
+ "engine/algo-density-dbscan/tests/errors.rs ::  :: const MANY: usize = if usize::BITS > 40 { (1u64 << 40) as usize } else { usize::MAX }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-dbscan/tests/errors.rs :: bad_input :: assert_eq!(go(&[0.0; 80], 20, 4, Params { search: Search::Grid, ..p }), Err(Error::GridUnsupported)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-dbscan/tests/errors.rs :: bad_input :: assert_eq!(go(&[0.0], 1, 1, Params { min_samples: usize::MAX, ..p }).unwrap().labels, [-1]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-dbscan/tests/errors.rs :: bad_input :: assert_eq!(go(&[], usize::MAX, 1, p), Err(Error::TooLarge)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-dbscan/tests/errors.rs :: bad_input :: let most = dbscan(&[0.0], 1, 1, &Params { min_samples: usize::MAX, ..p }, Some(&[1.0]), &mut || false); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-dbscan/tests/errors.rs :: bad_matrices_and_graphs :: assert_eq!(dbscan_matrix(&[], u32::MAX as usize, 1.0, 1, None, &mut || false), Err(Error::TooLarge)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-dbscan/tests/errors.rs :: bad_matrices_and_graphs :: for (n, p, i) in [(2, &[0, 1][..], &[1][..]), (2, &[1, 1, 1], &[0]), (2, &[0, 2, 1], &[0]), (2, &[0, 0, 1], &[2]), (usize::MAX - 1, &[0], &[]), (1, &[0, 1], &[])] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-dbscan/tests/errors.rs :: random_shapes_never_panic :: let metric = [IntMetric::Chebyshev, IntMetric::Power(r.below(4) as u32), IntMetric::Power(u32::MAX)][r.below(3)]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-dbscan/tests/errors.rs :: random_shapes_never_panic :: let odd = [0.0, -0.0, 1.0, -1.0, f64::NAN, f64::INFINITY, f64::MAX, f64::MIN, f64::MIN_POSITIVE, 5e-324, 1e-160, 1e160, 0.1]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-dbscan/tests/errors.rs :: random_shapes_never_panic :: let radius = IntRadius { num: [0, 1, 9, u128::MAX][r.below(4)], den: [0, 1, 3, u128::MAX][r.below(4)] }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-dbscan/tests/errors.rs :: when_the_grid_is_refused :: assert_eq!(g == Err(Error::GridUnsupported), refused, \"{metric:?} {arithmetic:?} {eps}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-dbscan/tests/errors.rs :: when_the_grid_is_refused :: assert_eq!(go(&far, 1, 1.0, metric, arithmetic, Search::Grid), Err(Error::GridUnsupported)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-dbscan/tests/errors.rs :: when_the_grid_is_refused :: assert_eq!(go(&far, 1, f64::MAX, metric, arithmetic, Search::Grid), Err(Error::GridUnsupported)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-dbscan/tests/errors.rs :: when_the_grid_is_refused :: assert_eq!(r, Err(Error::GridUnsupported)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-dbscan/tests/errors.rs :: when_the_grid_is_refused :: let far = [vec![-f64::MAX; 50], vec![f64::MAX; 50]].concat(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -1,9 +1,14 @@
-//! The kernels for mixtures, density-based and spectral clustering: the area's wasm module (engine/algo-host says what a row of the table is).
+//! The kernels for mixtures and spectral clustering: the area's wasm module (engine/algo-host says what a row of the table is).
 //! Written by scripts/packs.mjs sync, from the files beside this one.
 #![cfg(target_arch = "wasm32")]
 
+mod gmm_em;
+
 /// The module's kernels, a line each.
-const KERNELS: &[algohost::Kernel] = &[];
+const KERNELS: &[algohost::Kernel] = &[
+    gmm_em::FIT,
+    gmm_em::SCORE,
+];
 
 #[no_mangle]
 // SAFETY: an export of the kernels' wasm ABI (no_mangle; the alg_ prefix keeps the symbol

@@ -1,0 +1,92 @@
+{
+ "engine/algo-density-hdbscan/tests/errors.rs :: bad_input :: assert_eq!(go(&[], usize::MAX, 2, p), Err(Error::TooLarge)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/errors.rs :: bad_input :: assert_eq!(go(&four, 4, 1, Params { min_cluster_size: usize::MAX, min_samples: Some(1), ..p }).unwrap().labels, [-1; 4]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/errors.rs :: bad_input :: assert_eq!(go(&four, 4, 1, Params { search: Search::Tree, convention: Convention::ScikitLearn(path), ..p }), Err(Error::Unsupported)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/errors.rs :: bad_input :: assert_eq!(hdbscan_matrix(&[0.; 4], 2, &Params { search: Search::Tree, ..p }, &mut || false), Err(Error::Unsupported)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/errors.rs :: bad_input :: for k in [0, 5, usize::MAX] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/errors.rs :: check_refuses_broken_answers :: for (selection, allow_single_cluster, epsilon, max) in #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/errors.rs :: check_refuses_broken_answers :: let p = Params { min_cluster_size: 4, selection, allow_single_cluster, epsilon, max_cluster_size: max, convention, alpha: 1.25, ..Params::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/errors.rs :: nodes_that_do_not_exist :: assert_eq!((h.children(0), h.children(6), h.children(7), h.children(usize::MAX)), (Some(&[][..]), Some(&[4, 5][..]), None, None)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/errors.rs :: nodes_that_do_not_exist :: assert_eq!((h.size(0), h.size(6), h.size(7), h.size(usize::MAX)), (Some(1), Some(4), None, None)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/errors.rs :: overflow_is_an_error_only_where_it_matters :: assert!(c.mst.iter().all(|e| e.weight == f64::MAX)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/errors.rs :: overflow_is_an_error_only_where_it_matters :: assert_eq!(go(&[-f64::MAX, f64::MAX], 2, 1, p), Err(Error::Overflow), \"{search:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/errors.rs :: overflow_is_an_error_only_where_it_matters :: let c = go(&[-f64::MAX, 0.0, f64::MAX], 3, 1, p).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/errors.rs :: overflow_of_one_entry :: assert_eq!((run(a, a), run(a, b), run(b, a)), (Ok(f64::MAX), Err(Error::Overflow), Err(Error::Overflow))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/errors.rs :: overflow_of_one_entry :: let a = f64::MAX / 2.0; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/errors.rs :: random_shapes_never_panic :: let odd = [0.0, -0.0, 1.0, -1.0, f64::NAN, f64::INFINITY, f64::MAX, f64::MIN, f64::MIN_POSITIVE, 5e-324, 1e-160, 1e160, 0.1]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/errors.rs :: random_shapes_never_panic :: max_cluster_size: if r.below(3) == 0 { Some(r.below(30)) } else { None }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/errors.rs :: the_root :: assert_eq!(labels(Params { max_cluster_size: Some(5), ..one }), limited); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/errors.rs :: the_root :: let limited = if merged { [-1; 6] } else { [0, 0, 0, 0, -1, -1] }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

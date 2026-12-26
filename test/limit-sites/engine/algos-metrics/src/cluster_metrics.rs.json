@@ -1,0 +1,7 @@
+{
+ "engine/algos-metrics/src/cluster_metrics.rs :: ordering :: let mean = || [Mean::Arithmetic, Mean::Geometric, Mean::Min, Mean::Max].get(option as usize).copied().ok_or(HOST); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

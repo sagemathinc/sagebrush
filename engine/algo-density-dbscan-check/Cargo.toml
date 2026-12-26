@@ -1,0 +1,11 @@
+[package]
+name = "sagebrush-algos-density-dbscan-check"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+
+[lib]
+name = "dbscan_check"
+
+[lints]
+workspace = true

@@ -254,7 +254,7 @@ sys.modules["_packs"] = None
 from scipy.cluster import hierarchy
 from scipy.optimize import differential_evolution
 from scipy.spatial.distance import cdist, pdist
-from sagebrush import kmeans
+from sagebrush import kmeans, ml
 from scipy import optimize, differentiate
 import numpy as np
 print(pdist([[0, 0], [3, 4]]).tolist(), cdist([[0]], [[3]], "sqeuclidean").tolist())
@@ -265,13 +265,16 @@ print(hierarchy.is_valid_linkage(Z), hierarchy.is_monotonic(Z), hierarchy.num_ob
 for f in (lambda: hierarchy.linkage([[0.0], [3.0]]), lambda: differential_evolution(lambda x: 1.0, [(0, 1)]), lambda: kmeans.fit([[0.0], [1.0]], [[0.0]]),
           lambda: optimize.dual_annealing(abs, [(0, 1)]), lambda: optimize.basinhopping(abs, [1.0]), lambda: optimize.direct(abs, [(0, 1)]),
           lambda: optimize.quadratic_assignment(np.eye(2), np.eye(2)), lambda: optimize.fmin_tnc(lambda x: x @ x, [1.0], approx_grad=True),
-          lambda: optimize.minimize(lambda x: x @ x, [1.0], method="TNC"), lambda: optimize.curve_fit(lambda x, a: a * x, [0.0, 1.0], [0.0, 2.0]), lambda: differentiate.derivative(np.exp, 1.0)):
+          lambda: optimize.minimize(lambda x: x @ x, [1.0], method="TNC"), lambda: optimize.curve_fit(lambda x, a: a * x, [0.0, 1.0], [0.0, 2.0]), lambda: differentiate.derivative(np.exp, 1.0),
+          lambda: ml.dbscan([[0.0]]), lambda: ml.hdbscan([[0.0], [1.0]]), lambda: ml.birch_tree(), lambda: ml.bisecting_kmeans([[0.0], [1.0]], 2, [0.1, 0.9]),
+          lambda: ml.rand_score([0, 1], [0, 1]), lambda: ml.ranking_pairs([0, 1], [[1, 0], [0, 1]]),
+          lambda: ml.gaussian_mixture([[0.0], [1.0]])):
     try:
         f()
     except ImportError:
         print("ImportError")
 `], { encoding: "utf8" });
-  assert.equal(got, "[5.0] [[9.0]]\nMatch(a=1, b=0, size=14999)\nTrue True 3 (2, 3) 3\n" + "ImportError\n".repeat(11));
+  assert.equal(got, "[5.0] [[9.0]]\nMatch(a=1, b=0, size=14999)\nTrue True 3 (2, 3) 3\n" + "ImportError\n".repeat(18));
 });
 
 test("a call after smaller ones of other sizes: the idle instance's free pieces are not taken for one", () => {
@@ -526,6 +529,11 @@ from scipy.spatial.distance import pdist
 o = hierarchy.leaves_list(hierarchy.optimal_leaf_ordering(Z, pdist(x[:, None])))
 assert np.isclose(np.abs(np.diff(x[o])).sum(), x.max() - x.min(), rtol=1e-12)
 `);
+});
+
+test("sagebrush.ml: each function, through its kernel", () => {
+  const got = execFileSync(process.execPath, [join(DIST, "src/cli.js"), join(root, "test/ml_core.py")], { encoding: "utf8" });
+  assert.equal(got, readFileSync(join(root, "test/ml_core.expected"), "utf8"));
 });
 
 test("sagebrush.kmeans: Lloyd's and Elkan's give the same, float32 is taken, and its refusals", () => {

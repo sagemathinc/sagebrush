@@ -1,0 +1,37 @@
+{
+ "engine/algo-mixtures-gmm-em/src/fit.rs ::  :: pub max_iter: u32, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/src/fit.rs ::  :: use crate::{Cancel, Data, Error, Kind, Model, MASS_FLOOR, MAX_ABS, PART}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/src/fit.rs :: default :: Options { kind: Kind::Full, reg: 1e-6, tol: 1e-3, max_iter: 100, mass_floor: MASS_FLOOR, strict_singular: true, sample_weight: None } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/src/fit.rs :: fit :: if !(options.reg >= 0.0 && options.reg <= MAX_ABS) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/src/fit.rs :: fit :: if init.factors.is_some() && (init.resp.is_some() || init.precisions.is_some() || options.max_iter == 0) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/src/fit.rs :: fit :: return Err(Error::Option(\"factors go without responsibilities and precisions, and with max_iter > 0\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/src/fit.rs :: fit :: while !converged && (history.len() as u32) < options.max_iter { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -1,0 +1,22 @@
+{
+ "engine/algos-partition/src/birch.rs :: code :: BadDimension | BadShape(_) | BadWeight { .. } | BadLimit | BadLabels(_) | Broken | Internal(_) => HOST, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-partition/src/birch.rs :: for_points :: let [rows, columns, threshold, branching, leaves, room] = call.numbers()?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-partition/src/birch.rs :: for_points :: let params = Params { threshold, branching: branching as usize, form: FeatureForm::Betula }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-partition/src/birch.rs :: for_points :: tree.set_max_bytes(room as u64); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

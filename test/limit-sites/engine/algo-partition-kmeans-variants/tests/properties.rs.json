@@ -1,0 +1,107 @@
+{
+ "engine/algo-partition-kmeans-variants/tests/properties.rs :: a_heavy_row_elsewhere :: for max_iter in 1..5 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/properties.rs :: a_heavy_row_elsewhere :: let b = Ball { x: x.clone(), n: 7, d, k: 3, w: Some(w.clone()), start: start.clone(), o: SphericalOptions { max_iter, tol: 0.0 } }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/properties.rs :: a_look_every_ten_k_rows :: let o = MiniBatchOptions { reassignment_ratio: 0.5, max_no_improvement: None, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/properties.rs :: equal_points :: let o = MiniBatchOptions { max_no_improvement: None, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/properties.rs :: long :: let o = MiniBatchOptions { tol: 0.0, max_no_improvement: Some(10), ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/properties.rs :: long :: let p = Bi { x: x.clone(), n, d, k, w: Some(w.clone()), draws, o: BisectingOptions { max_iter: 8, ..Default::default() } }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/properties.rs :: long :: let s = Ball { start: x[..k * d].to_vec(), x, n, d, k, w: Some(w), o: SphericalOptions { max_iter: 6, tol: 0.0 } }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/properties.rs :: means_rounded_together :: b.cuts[0].why = kmeans_variants_check::Why::MaxIter; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/properties.rs :: means_rounded_together :: let q = kmeans_variants_check::Cuts { k: 2, draws: &p.draws, trials: 1, max_iter: 300, tol: 0.0, absolute: false, by_size: false }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/properties.rs :: no_variance :: let m = Mini { x: vec![2.0; 8], n: 8, d: 1, k: 1, w: None, start: vec![2.0], counts: None, rows: (0..8).collect(), ends: vec![2, 4, 6, 8], picks: vec![], o: MiniBatchOptions { tol: 1e-3, reassignment_ratio: 0.0, max_no_improvement: None, weighted_steps: true } }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/properties.rs :: objective_rises :: for max_iter in 1..30 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/properties.rs :: objective_rises :: p.o.max_iter = max_iter; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/properties.rs :: orthogonal_rows :: let p = Ball { x, n: 2, d, k: 2, w: None, start, o: SphericalOptions { max_iter: 1, tol: 0.0 } }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/properties.rs :: predictions_row_by_row :: for huge in [1e100, 1e160, 1e163, 1e170, 1e200, f64::MAX, -f64::MAX] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/properties.rs :: predictions_row_by_row :: let y: Vec<f64> = (0..12).flat_map(|_| { let e = if r.below(3) == 0 { r.below(2000) as i32 - 1000 } else { 0 }; let i = r.below(p.n); power(&p.x[i * p.d..(i + 1) * p.d], e) }).map(|x| x.clamp(-f64::MAX, f64::MAX)).collect(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/properties.rs :: replacements :: let o = MiniBatchOptions { reassignment_ratio: 0.5, max_no_improvement: None, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/properties.rs :: runs_can_be_continued :: (m.o.tol, m.o.max_no_improvement, m.o.reassignment_ratio, m.picks) = (0.0, None, 0.0, vec![]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/properties.rs :: runs_can_be_continued :: let stopped = Mini { o: MiniBatchOptions { max_no_improvement: Some(1), ..m.o }, ..m.clone() }.run(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/properties.rs :: tolerance_far_from_zero :: let o = MiniBatchOptions { tol, max_no_improvement: None, reassignment_ratio: 0.0, weighted_steps: true }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/properties.rs :: wide_ranges :: let none = MiniBatchOptions { reassignment_ratio: 0.0, max_no_improvement: None, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/properties.rs :: wide_ranges :: let x = [vec![f64::MAX; 200], vec![-f64::MAX; 200], vec![f64::MAX; 200]].concat(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

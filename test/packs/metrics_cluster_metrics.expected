@@ -1,0 +1,165 @@
+lists: silhouette_samples | float64[60] 0.1516846561 0.1365915669 0.4965761458 -0.1008415207 0.4932740493 0.4929949432
+lists: silhouette_score | 0.1658843018
+lists: calinski_harabasz_score | 54.69740067
+lists: davies_bouldin_score | 0.8995074932
+strided: silhouette_samples | float64[60] 0.1516846561 0.1365915669 0.4965761458 -0.1008415207 0.4932740493 0.4929949432
+strided: silhouette_score | 0.1658843018
+strided: calinski_harabasz_score | 54.69740067
+strided: davies_bouldin_score | 0.8995074932
+Fortran: silhouette_samples | float64[60] 0.1516846561 0.1365915669 0.4965761458 -0.1008415207 0.4932740493 0.4929949432
+Fortran: silhouette_score | 0.1658843018
+Fortran: calinski_harabasz_score | 54.69740067
+Fortran: davies_bouldin_score | 0.8995074932
+read-only: silhouette_samples | float64[60] 0.1516846561 0.1365915669 0.4965761458 -0.1008415207 0.4932740493 0.4929949432
+read-only: silhouette_score | 0.1658843018
+read-only: calinski_harabasz_score | 54.69740067
+read-only: davies_bouldin_score | 0.8995074932
+integers: silhouette_samples | float64[60] 0.1856589266 0.1031830481 0.5519042402 -0.1928647433 0.4773395219 0.5246240789
+integers: silhouette_score | 0.219752709
+integers: calinski_harabasz_score | 52.72296868
+integers: davies_bouldin_score | 0.8516429825
+labels far apart: silhouette_samples | float64[60] 0.1516846561 0.1365915669 0.4965761458 -0.1008415207 0.4932740493 0.4929949432
+labels far apart: silhouette_score | 0.1658843018
+labels far apart: calinski_harabasz_score | 54.69740067
+labels far apart: davies_bouldin_score | 0.8995074932
+int8: silhouette_samples | float64[60] 0.1516846561 0.1365915669 0.4965761458 -0.1008415207 0.4932740493 0.4929949432
+int8: silhouette_score | 0.1658843018
+int8: calinski_harabasz_score | 54.69740067
+int8: davies_bouldin_score | 0.8995074932
+a column: silhouette_samples | float64[60] 0.1516846561 0.1365915669 0.4965761458 -0.1008415207 0.4932740493 0.4929949432 | DataConversionWarning: A column-vector y was passed when a 1d array was expected. P
+a column: silhouette_score | 0.1658843018 | DataConversionWarning: A column-vector y was passed when a 1d array was expected. P
+a column: calinski_harabasz_score | 54.69740067 | DataConversionWarning: A column-vector y was passed when a 1d array was expected. P
+a column: davies_bouldin_score | 0.8995074932 | DataConversionWarning: A column-vector y was passed when a 1d array was expected. P
+float32 | float32 0.15168 0.13659 0.49658 -0.10084 0.49327 0.49299
+l1 | float64[60] 0.2425326747 0.09995849147 0.5166558118 -0.0620925506 0.4498142328 0.4838957195
+sqeuclidean | float64[60] 0.1220855437 0.1777315985 0.6852275154 -0.04945371575 0.7061633475 0.6966359454
+cosine | float64[60] -0.03397815144 -0.05467193364 0.4452568763 -0.9074316662 -0.1119783659 0.3153857106
+chebyshev | float64[60] -0.03220927152 0.2002317134 0.4933911377 -0.1613780412 0.5034113596 0.5132459297
+seuclidean | float64[60] -0.03037897511 -0.08141465973 0.3994390726 0.09559067519 0.2780428041 0.4043630287
+canberra | float64[60] 0.1172924923 0.1610356188 0.5813080379 -0.2961964932 0.2250872148 0.5443862555
+minkowski | float64[60] 0.09458524587 0.159417507 0.4910964124 -0.1222942919 0.5082354672 0.5003119595
+a function | float64[12] -0.145335928 -0.002267160461 0.6038453948 -0.3102132993 0.5061198096 0.6189699718
+distances | float64[60] 0.1516846561 0.1365915669 0.4965761458 -0.1008415207 0.4932740493 0.4929949432
+almost 0 on the diagonal | 0.1658843018
+not 0 on the diagonal | ValueError: The precomputed distance matrix contains non-zero elements on the diagonal. Use np.fill_diagonal(X, 0).
+a sample | 0.2826712871
+a sample of distances | 0.2826712871
+a point alone | float64[3] 0.8 0.75 0
+no rows: calinski_harabasz_score | ValueError: Found array with 0 sample(s) (shape=(0, 2)) while a minimum of 1 is required.
+one row: calinski_harabasz_score | ValueError: Number of labels is 1. Valid values are 2 to n_samples - 1 (inclusive)
+one cluster: calinski_harabasz_score | ValueError: Number of labels is 1. Valid values are 2 to n_samples - 1 (inclusive)
+each its own: calinski_harabasz_score | ValueError: Number of labels is 4. Valid values are 2 to n_samples - 1 (inclusive)
+NaN: calinski_harabasz_score | ValueError: Input X contains NaN.
+infinity: calinski_harabasz_score | ValueError: Input X contains infinity or a value too large for dtype('float64').
+lengths: calinski_harabasz_score | ValueError: Found input variables with inconsistent numbers of samples: [4, 2]
+one dimension: calinski_harabasz_score | ValueError: Expected 2D array, got 1D array instead:
+text: calinski_harabasz_score | ValueError: dtype='numeric' is not compatible with arrays of bytes/strings.Convert your data to numeric values explicitly instead.
+NaN label: calinski_harabasz_score | ValueError: Input y contains NaN.
+None: calinski_harabasz_score | InvalidParameterError: The 'X' parameter of calinski_harabasz_score must be an array-like. Got None instead.
+each its own | ValueError: Number of labels is 4. Valid values are 2 to n_samples - 1 (inclusive)
+sample_size | InvalidParameterError: The 'sample_size' parameter of silhouette_score must be an int in the range [1, inf) or None. Got 0 instead.
+400 labels: rand_score | 0.8085463659
+400 labels: adjusted_rand_score | 0.3588340927
+400 labels: fowlkes_mallows_score | 0.4767844306
+400 labels: mutual_info_score | 0.5895293853
+400 labels: homogeneity_completeness_v_measure | (0.3673174426, 0.31841511, 0.3411225658)
+400 labels: normalized_mutual_info_score | 0.3411225658
+400 labels: adjusted_mutual_info_score | 0.3290939066
+400 labels: pair_confusion_matrix | int64[2, 2] int 115246 int 12466 int 18090 int 13798
+text: rand_score | 0.8085463659
+text: adjusted_rand_score | 0.3588340927
+text: fowlkes_mallows_score | 0.4767844306
+text: mutual_info_score | 0.5895293853
+text: homogeneity_completeness_v_measure | (0.3673174426, 0.31841511, 0.3411225658)
+text: normalized_mutual_info_score | 0.3411225658
+text: adjusted_mutual_info_score | 0.3290939066
+text: pair_confusion_matrix | int64[2, 2] int 115246 int 12466 int 18090 int 13798
+equal: rand_score | 1
+equal: adjusted_rand_score | 1
+equal: fowlkes_mallows_score | 1
+equal: mutual_info_score | 1.604958864
+equal: homogeneity_completeness_v_measure | (1, 1, 1)
+equal: normalized_mutual_info_score | 1
+equal: adjusted_mutual_info_score | 1
+equal: pair_confusion_matrix | int64[2, 2] int 127712 int 0 int 0 int 31888
+one cluster: rand_score | 0.3333333333
+one cluster: adjusted_rand_score | 0
+one cluster: fowlkes_mallows_score | 0.5773502692
+one cluster: mutual_info_score | 0
+one cluster: homogeneity_completeness_v_measure | (1, 0, 0)
+one cluster: normalized_mutual_info_score | 0
+one cluster: adjusted_mutual_info_score | 0
+one cluster: pair_confusion_matrix | int64[2, 2] int 0 int 0 int 8 int 4
+empty: rand_score | 1
+empty: adjusted_rand_score | 1
+empty: fowlkes_mallows_score | 0
+empty: mutual_info_score | ValueError: expected a positive input, got 0.0
+empty: homogeneity_completeness_v_measure | (1, 1, 1)
+empty: normalized_mutual_info_score | 1
+empty: adjusted_mutual_info_score | 1
+empty: pair_confusion_matrix | int64[2, 2] int 0 int 0 int 0 int 0
+halves: rand_score | 0.8333333333 | UserWarning: Clustering metrics expects discrete values but received cont
+halves: adjusted_rand_score | 0.5714285714 | UserWarning: Clustering metrics expects discrete values but received cont
+halves: fowlkes_mallows_score | 0.7071067812 | UserWarning: Clustering metrics expects discrete values but received cont
+halves: mutual_info_score | 0.6931471806 | UserWarning: Clustering metrics expects discrete values but received cont
+halves: homogeneity_completeness_v_measure | (0.6666666667, 1, 0.8) | UserWarning: Clustering metrics expects discrete values but received cont
+halves: normalized_mutual_info_score | 0.8 | UserWarning: Clustering metrics expects discrete values but received cont
+halves: adjusted_mutual_info_score | 0.5714285714 | UserWarning: Clustering metrics expects discrete values but received cont
+halves: pair_confusion_matrix | int64[2, 2] int 8 int 2 int 0 int 2 | UserWarning: Clustering metrics expects discrete values but received cont
+NaN: rand_score | ValueError: Input contains NaN.
+NaN: adjusted_rand_score | ValueError: Input contains NaN.
+NaN: fowlkes_mallows_score | ValueError: Input contains NaN.
+NaN: mutual_info_score | ValueError: Input contains NaN.
+NaN: homogeneity_completeness_v_measure | ValueError: Input contains NaN.
+NaN: normalized_mutual_info_score | ValueError: Input contains NaN.
+NaN: adjusted_mutual_info_score | ValueError: Input contains NaN.
+NaN: pair_confusion_matrix | ValueError: Input contains NaN.
+lengths: rand_score | ValueError: Found input variables with inconsistent numbers of samples: [2, 1]
+lengths: adjusted_rand_score | ValueError: Found input variables with inconsistent numbers of samples: [2, 1]
+lengths: fowlkes_mallows_score | ValueError: Found input variables with inconsistent numbers of samples: [2, 1]
+lengths: mutual_info_score | ValueError: Found input variables with inconsistent numbers of samples: [2, 1]
+lengths: homogeneity_completeness_v_measure | ValueError: Found input variables with inconsistent numbers of samples: [2, 1]
+lengths: normalized_mutual_info_score | ValueError: Found input variables with inconsistent numbers of samples: [2, 1]
+lengths: adjusted_mutual_info_score | ValueError: Found input variables with inconsistent numbers of samples: [2, 1]
+lengths: pair_confusion_matrix | ValueError: Found input variables with inconsistent numbers of samples: [2, 1]
+2-D: rand_score | ValueError: labels_true must be 1D: shape is (2, 1)
+2-D: adjusted_rand_score | ValueError: labels_true must be 1D: shape is (2, 1)
+2-D: fowlkes_mallows_score | ValueError: labels_true must be 1D: shape is (2, 1)
+2-D: mutual_info_score | ValueError: labels_true must be 1D: shape is (2, 1)
+2-D: homogeneity_completeness_v_measure | ValueError: labels_true must be 1D: shape is (2, 1)
+2-D: normalized_mutual_info_score | ValueError: labels_true must be 1D: shape is (2, 1)
+2-D: adjusted_mutual_info_score | ValueError: labels_true must be 1D: shape is (2, 1)
+2-D: pair_confusion_matrix | ValueError: labels_true must be 1D: shape is (2, 1)
+None: rand_score | InvalidParameterError: The 'labels_true' parameter of rand_score must be an array-like. Got None instead.
+None: adjusted_rand_score | InvalidParameterError: The 'labels_true' parameter of adjusted_rand_score must be an array-like. Got None instead.
+None: fowlkes_mallows_score | InvalidParameterError: The 'labels_true' parameter of fowlkes_mallows_score must be an array-like. Got None instead.
+None: mutual_info_score | ValueError: labels_true must be 1D: shape is ()
+None: homogeneity_completeness_v_measure | InvalidParameterError: The 'labels_true' parameter of homogeneity_completeness_v_measure must be an array-like. Got None instead.
+None: normalized_mutual_info_score | InvalidParameterError: The 'labels_true' parameter of normalized_mutual_info_score must be an array-like. Got None instead.
+None: adjusted_mutual_info_score | InvalidParameterError: The 'labels_true' parameter of adjusted_mutual_info_score must be an array-like. Got None instead.
+None: pair_confusion_matrix | InvalidParameterError: The 'labels_true' parameter of pair_confusion_matrix must be an array-like. Got None instead.
+min | 0.3673174426
+min | 0.3548625835
+max | 0.31841511
+max | 0.3068143004
+geometric | 0.3419933097
+geometric | 0.3299493222
+beta | 0.3563711161
+beta | InvalidParameterError: The 'beta' parameter of v_measure_score must be a float in the range [0.0, inf). Got -1 instead.
+table | int64[2, 2] int 0 int 1 int 1 int 1
+table, eps | float32[2, 2] 1.5 0.5 1.5 1.5
+from a table | 0.1239686396
+expected | 0.01532043619
+exact:
+equal to the last digit True
+far from the origin True
+tiny numbers True
+Calinski-Harabasz True
+constant clusters True
+agreement of chance True
+beta 0, one cluster True
+not defined True
+not a distance True
+half a point True
+too many points True
+no room for all distances True

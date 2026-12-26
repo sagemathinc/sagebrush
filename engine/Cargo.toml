@@ -56,6 +56,12 @@ members = [
     "algos-cylinder",
     # dates
     "algos-dates",
+    # density
+    "algos-density",
+    "algo-density-dbscan",
+    "algo-density-dbscan-check",
+    "algo-density-hdbscan",
+    "algo-density-hdbscan-check",
     # descent
     "algos-descent",
     "algo-descent-curve-fit",
@@ -126,12 +132,16 @@ members = [
     "algos-mesh",
     # metrics
     "algos-metrics",
+    "algo-metrics-cluster-metrics",
+    "algo-metrics-rank-metrics",
     # mip
     "algos-mip",
     # mixed
     "algos-mixed",
     # mixtures
     "algos-mixtures",
+    "algo-mixtures-gmm-em",
+    "algo-mixtures-gmm-em-check",
     # multiple
     "algos-multiple",
     # multivariate
@@ -157,6 +167,11 @@ members = [
     "algos-orthogonal",
     # panel
     "algos-panel",
+    # partition
+    "algos-partition",
+    "algo-partition-birch",
+    "algo-partition-kmeans-variants",
+    "algo-partition-kmeans-variants-check",
     # pde
     "algos-pde",
     # penalised

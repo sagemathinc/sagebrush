@@ -1,0 +1,12 @@
+[package]
+name = "sagebrush-algos-metrics-cluster-metrics"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Cluster validity: silhouette, Calinski-Harabasz, Davies-Bouldin, pair counting and mutual information"
+
+[lib]
+name = "cluster_metrics"
+
+[lints]
+workspace = true

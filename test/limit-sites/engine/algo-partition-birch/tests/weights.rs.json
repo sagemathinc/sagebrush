@@ -1,0 +1,17 @@
+{
+ "engine/algo-partition-birch/tests/weights.rs :: a_far_point_of_tiny_weight_does_not_destroy_the_mean :: let mut t = Tree::new(Params { threshold: 0.5, branching: 50, form: FeatureForm::Betula }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-birch/tests/weights.rs :: weight_equals_consecutive_copies_in_a_single_leaf_with_small_t :: let p = Params { threshold: t, branching: 200, form: FeatureForm::Betula }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-birch/tests/weights.rs :: weight_is_not_repetition_in_general :: let p = Params { threshold: 0.45, branching: 50, form: FeatureForm::Betula }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

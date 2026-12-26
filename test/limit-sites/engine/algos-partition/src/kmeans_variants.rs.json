@@ -1,0 +1,32 @@
+{
+ "engine/algos-partition/src/kmeans_variants.rs :: groups :: Node::Leaf(j) => [j, u32::MAX], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-partition/src/kmeans_variants.rs :: groups :: let [rows, columns, k, by_size, trials, max_iter, tol, absolute] = call.numbers()?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-partition/src/kmeans_variants.rs :: groups :: let options = MiniBatchOptions { tol, max_no_improvement: (patience >= 0.0).then_some(patience as u32), reassignment_ratio, weighted_steps: weighted == 1.0 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-partition/src/kmeans_variants.rs :: groups :: max_iter: max_iter as u32, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-partition/src/kmeans_variants.rs :: groups :: nodes.extend(part.chunks_exact(2).map(|v| if v[1] == u32::MAX { Node::Leaf(v[0]) } else { Node::Split([v[0], v[1]]) })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-partition/src/kmeans_variants.rs :: stopped_by :: Stop::MaxIter => 2, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

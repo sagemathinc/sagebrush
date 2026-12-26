@@ -1,0 +1,62 @@
+{
+ "engine/algo-partition-kmeans-variants/tests/broken.rs :: bisections :: for why in [Why::Fixed, Why::Tolerance, Why::MaxIter, Why::Rounding] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/broken.rs :: bisections :: let q = Cuts { k: p.k, draws: &p.draws, trials: p.o.trials, max_iter: p.o.max_iter, tol: p.o.tol, absolute: p.o.absolute_tol, by_size: p.o.split == kmeans_variants::Largest::Size }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/broken.rs :: directions :: for why in [Why::Fixed, Why::Tolerance, Why::MaxIter, Why::Rounding] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/broken.rs :: directions :: if p.d > 1 && !matches!(p.o.max_iter, 1 | 2) && good.labels.contains(&(j as u32)) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/broken.rs :: directions :: let q = Turns { start: &p.start, k: p.k, max_iter: p.o.max_iter, tol: p.o.tol }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/broken.rs :: mini_batches :: (m.o.tol, m.o.max_no_improvement) = (0.0, None); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/broken.rs :: once_accepted :: let p = Ball { x, n: 5, d: 3, k: 2, w: None, start: vec![0.0, 0.8, 0.6, 0.0, -1.0, 0.0], o: kmeans_variants::SphericalOptions { max_iter: 1, tol: 0.0 } }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/broken.rs :: once_accepted :: let q = Cuts { k: 4, draws: &p.draws, trials: 1, max_iter: 300, tol: 0.0, absolute: false, by_size: false }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/broken.rs :: once_accepted :: let q = Turns { start: &[0.0, 1.0, 1.0, 0.0, -1.0, 0.0], k: 2, max_iter: 300, tol: 0.0 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/broken.rs :: once_accepted :: let q = Turns { start: &p.start, k: 2, max_iter: 1, tol: 0.0 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/broken.rs :: once_accepted :: refused(check_spherical(&p, &Turns { max_iter: 1, ..q }, &b), \"a centre that should turn, one iteration\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/broken.rs :: plain :: let bar = m.o.reassignment_ratio * w.iter().copied().fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}
