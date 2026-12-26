@@ -114,6 +114,12 @@ try {
   ok(H.transport.connections() === 0 && await P.ev(`!document.querySelector(".conn.on")`), "…and no connection to the host is open");
 
   const R = await tab("R");
+  // (one that isn't the site's own page, which would load again as another account signs in, and let go of the turn with that)
+  const turn = async (p) => {
+    await p.send("Page.navigate", { url: `${origin}/agents/build.json` });
+    await seen(p, `location.pathname === "/agents/build.json" && document.readyState === "complete"`);
+    return p.ev(`new Promise((r) => { void navigator.locks.request("sb-hosts-owner", () => { r(true); return new Promise((f) => { window.__free = f; }); }); })`);
+  };
   await R.send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__shown = false; new MutationObserver(() => { if (document.body && /first words|lab box/.test(document.body.innerText)) window.__shown = true; }).observe(document, { childList: true, subtree: true, characterData: true });` });
   await R.go(`&chat=${chat}`);
   await sleep(2500);
@@ -352,7 +358,7 @@ try {
   await N.ev(`(window.addEventListener("beforeunload", (e) => { e.preventDefault(); e.returnValue = ""; }), true)`);
   const n5 = N.loads;
   who = null; await P.go("&home"); await N.send("Page.bringToFront"); await seen(N, `document.querySelector("#side-memory").hidden`, 8000);
-  ok(await R.ev(`new Promise((r) => { void navigator.locks.request("sb-hosts-owner", () => { r(true); return new Promise((f) => { window.__free = f; }); }); })`), "(another page has the turn)");
+  ok(await turn(R), "(another page has the turn)");
   await N.ev(`(window.__saw = 0, setInterval(() => { if (${WORDS}) window.__saw++; }, 30), true)`);
   who = "acct-2"; await P.go("&home");
   await seen(P, `!!localStorage.getItem("sagebrush-signed-in")`, 3000);
@@ -388,7 +394,7 @@ try {
       ok(back && await seen(N, `document.querySelector("#board-page .b-main textarea")?.value === "Feed the zebras at noon"`, 5000) && N.loads === n6, "…the same account signed in again has both back", said);
       continue;
     }
-    await R.go("&home"); await R.ev(`new Promise((r) => { void navigator.locks.request("sb-hosts-owner", () => { r(true); return new Promise((f) => { window.__free = f; }); }); })`);
+    await turn(R);
     await N.ev(WATCH);
     who = "acct-2"; await P.go("&home"); await seen(P, `!!localStorage.getItem("sagebrush-signed-in")`, 3000); await N.send("Page.bringToFront");
     for (let i = 0; i < 3; i++) { await shutMem(N); await N.ev(`(document.querySelector("#side-memory").click(), true)`); await sleep(500); await N.ev(`(document.querySelector("#side-board").click(), true)`); await sleep(500); await N.ev(`(document.body.classList.contains("board-on") && document.querySelector("#board-page .b-post")?.click(), true)`); await sleep(200); }
