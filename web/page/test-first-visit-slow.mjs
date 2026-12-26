@@ -73,8 +73,9 @@ class Tab {
     await this.send("Page.navigate", { url: base });
     check(await this.until(`!window.__before`), "(the next page is there)");
   }
-  /** Typed at the end of the first cell that takes it (a Welcome begins with text cells, shown, not edited). */
-  async type(text) { await this.ev(`(() => { const t = [...document.querySelectorAll("#cells .cell textarea")].find((t) => (t.focus(), document.activeElement === t)); t.setSelectionRange(t.value.length, t.value.length); })()`); await this.send("Input.insertText", { text }); }
+  /** Typed at the end of the first cell that takes it (a Welcome begins with text cells, shown, not edited), once one does: a
+   * cell can be edited some ms before the page is shown. */
+  async type(text) { check(await this.until(`(() => { const t = [...document.querySelectorAll("#cells .cell textarea")].find((t) => (t.focus(), document.activeElement === t)); t?.setSelectionRange(t.value.length, t.value.length); return !!t; })()`, 10000), "(a cell takes typing)"); await this.send("Input.insertText", { text }); }
   /** What this browser has: its stored notebooks (id, name, code), its listed ones, and what this tab shows. */
   has() {
     return this.ev(`(async () => {
@@ -119,6 +120,7 @@ const slow = async () => {
   const title = await t.ev(`(() => { const i = document.querySelector("#nbname"); i.focus(); return i.readOnly; })()`);
   await t.send("Input.insertText", { text: "typed too early" });
   check(title && !(await t.ev(`document.querySelector("#nbname").value + document.querySelector("#cells").textContent`)).includes("too early"), "1. …and no typing is taken meanwhile", title);
+  await t.until(`window.__said`, 5000);
   const now = await t.ev(`({ said: window.__said, free: window.__free ?? null })`);
   check(said && cells === 0, "1. files not set up after 5 s: said, and no notebook opened yet", { said, cells });
   check(now.said >= 4000 && now.said < 8000, "1. …said within 8 s of asking for them, by the page's clock", now);
@@ -206,8 +208,20 @@ const over = async () => {
   h = await t.settled((h) => one(h) && h.shown.includes("typed_here"));
   check(one(h) && h.shown.includes("typed_here"), "5. …and shown after a reload, in the one notebook", h);
 };
+const waits = async () => {
+  // (another tab is making the first visit's notebook: this one, its files set up, waits for it with nothing to type in)
+  const t = await Tab.open(await visit());
+  await t.send("Page.addScriptToEvaluateOnNewDocument", { source: `navigator.locks.request("sagebrush-first-notebook", () => new Promise((ok) => (window.__done = ok)))` });
+  await t.go();
+  const waiting = await t.until(`!!window.sagebrush?.workspace && (async () => (await navigator.locks.query()).pending.some((l) => l.name === "sagebrush-first-notebook"))()`);
+  const title = await t.ev(`(() => { const i = document.querySelector("#nbname"); i.focus(); return [i.readOnly, !!${NB}?.store]; })()`);
+  await t.send("Input.insertText", { text: "typed too early" });
+  await t.ev(`__done()`);
+  const up = await t.until(editable), after = await t.ev(`(() => { const i = document.querySelector("#nbname"); return [i.readOnly, i.value]; })()`);
+  check(waiting && title[0] && !title[1] && up && !after[0] && !after[1].includes("too early"), "6. a tab that waits for another's first notebook: no title taken before it is there", { waiting, title, up, after });
+};
 try {
-  const cases = { 1: slow, 2: between, 3: async () => { await together(); await together(true); }, 4: failed, 5: over };
+  const cases = { 1: slow, 2: between, 3: async () => { await together(); await together(true); }, 4: failed, 5: over, 6: waits };
   for (const k of Object.keys(cases)) going.add(k);
   await Promise.all(Object.entries(cases).map(([k, f]) => f().catch((e) => check(false, `${k}. threw`, String(e?.stack ?? e))).finally(() => going.delete(k))));
   check(errors.length === 0, "no page errors", errors);

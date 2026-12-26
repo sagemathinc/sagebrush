@@ -6909,7 +6909,8 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => {
 // else one opened for the write)
 agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => historyDbReady.catch(() => null), IdbPatchStore, IdbStore, shown: (ref) => (current?.id === ref && nbHistory && !nbHistory.store?.journal && typeof nbHistory.keep === "function" ? nbHistory : null) });
 (async () => {
-  // (no title or cell typed in the placeholder, shown after 4 s, which the notebook opened below would replace)
+  // (no title or cell typed in the placeholder, shown after 4 s, which the notebook opened below would replace: till that is
+  // attached (showWriter))
   nb.setReadOnly(true);
   db = await dbReady;
   // (the workspace opened first, at most a few seconds: its fence in the notebooks' store is there before any
@@ -6925,7 +6926,8 @@ agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => histor
     await Promise.race([wsReady, new Promise((r) => setTimeout(r, 60000))]);
     if (statusEl.textContent === said) statusEl.textContent = was;
   }
-  nb.setReadOnly(false);
+  // (on CoCalc's page none may open: what is typed there counts as one)
+  if (ENTRY) nb.setReadOnly(false);
   // (an editor's own page, /?code= or /?tex=, shows nothing but its file, so it waits for the workspace however long
   // it takes to open, rather than taking the few seconds above as "your files can't be opened here"; wsReady settles
   // to null only when the workspace really can't be opened; it may never settle while another tab holds the
