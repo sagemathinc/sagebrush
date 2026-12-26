@@ -5,7 +5,7 @@
 //   - the E2E routes off (404, asked through the owner's own fetch and origin): no client, sync not available here;
 //   - an empty chain: no client, and that sync is to be set up; startSync itself makes no client without keys;
 //   - a chain and no device here (the real chunk path: sagebrush-e2e.js fetched, its DeviceKeys.load giving none): no
-//     client, and the reason shown, never plain;
+//     client, and the reason shown, never plain; approved, or in with the recovery code, later: a client at once;
 //   - as shipped, a chain and a device is a sealed client, with the device's keys and the whole kit;
 //   - this browser's E2E state for the account (a device record): the server answering 404 or an empty chain gets no
 //     client either, with the reason (a downgrade refused);
@@ -139,6 +139,18 @@ try {
     const r = await P.ev(`(async () => { chain = { status: 200, body: { entries: ["genesis"] } }; return { ...(await owned()), loads: window.chunkLoads ?? 0 }; })()`);
     ok(!r.client && r.own.state === "off" && r.own.reason === S.NO_DEVICE && r.loads === 1 && r.waiting.length === 0,
       "a chain and no device in this browser (the chunk fetched, its load giving none): no client, never plain, and the reason shown; no try again", r);
+    // (the keys there now, and what a recovery leaves to be said; then that)
+    const t = await P.ev(`(async () => {
+      window.chunkKeys = { account: "a", device: { id: "d", sign: async () => new Uint8Array(64) }, recoveryUnconfirmed: false, chain: async () => ({}), epochKeys: async () => null };
+      const me = e2eAccountOf(await accountHash(${J(ACCOUNT)})), wait = async (f) => { for (let i = 0; i < 250 && !f(); i++) await new Promise((r) => setTimeout(r, 20)); await o.reconciling; };
+      await setOthersUnsaid(me, true);
+      await new Promise((r) => setTimeout(r, 300));
+      const first = state();
+      await setOthersUnsaid(me, false);
+      await wait(() => o.client);
+      return { first, then: state() };
+    })()`);
+    ok(!t.first.client && t.first.retries === 0 && t.then.client && t.then.e2e?.keys !== undefined && t.then.waiting.length === 0, "this browser approved, or in with the recovery code, afterwards: a sealed client at once, with no other try", t);
   }
 
   // ---- a chain and a device, as shipped (file contents sealed): a sealed client, with the device's keys and the whole kit

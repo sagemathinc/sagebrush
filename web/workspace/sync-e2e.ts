@@ -23,7 +23,7 @@ import { onOthersUnsaid, othersUnsaid } from "./e2e/others-stay";
 export type E2EStart =
   | { kind: "setup" }
   | { kind: "sealed"; e2e: NonNullable<ClientOptions["e2e"]>; recoveryUnconfirmed: boolean }
-  /** `until`: calls back once what it waits for may be over, sooner than the next try; returns how to stop */
+  /** `until`: calls back once what it waits for may be over, sooner than the next try, if there is one; returns how to stop */
   | { kind: "blocked"; reason: string; retry: boolean; until?: (f: () => void) => () => void };
 
 /** What the page's E2E chunk gives (e2e-start.ts). */
@@ -109,6 +109,8 @@ export async function e2eStart({
   if (body.account !== expect) return { kind: "blocked", reason: WRONG_ACCOUNT, retry: false };
   // (no chain, as the server says: to be set up, only for an account this browser has no keys for)
   if (body.entries.length === 0) return sealedHere ? { kind: "blocked", reason: DOWNGRADED, retry: false } : { kind: "setup" };
+  // (approved, or in with the recovery code, later: said once My files is done asking)
+  const noDevice = { kind: "blocked", reason: NO_DEVICE, retry: false, until: (f: () => void) => others.on(expect, (unsaid) => { if (!unsaid) f(); }) } as const;
   let m: E2EChunk;
   try {
     m = await chunk();
@@ -117,7 +119,7 @@ export async function e2eStart({
   }
   try {
     const keys = await m.DeviceKeys.load(expect);
-    if (!keys) return { kind: "blocked", reason: NO_DEVICE, retry: false };
+    if (!keys) return noDevice;
     // (looked for once the keys are there: the mark is older than they are)
     if (await others.unsaid(expect)) return { kind: "blocked", reason: OTHERS_UNSAID, retry: true, until: (f) => {
       const said = (unsaid: boolean) => { if (!unsaid) f(); }, stop = others.on(expect, said);
@@ -135,7 +137,8 @@ export async function e2eStart({
     if (code === "wrong_account") return { kind: "blocked", reason: WRONG_ACCOUNT, retry: false };
     if (code === "enroll_pending") return { kind: "blocked", reason: SETUP_PENDING, retry: true };
     if (code === "unsupported_op") return { kind: "blocked", reason: UPDATE_NEEDED, retry: false };
-    if (code === "forked" || code === "chain_fork" || code === "chain_reset" || code === "chain_unanchored" || code === "no_device") return { kind: "blocked", reason: code === "no_device" ? NO_DEVICE : FORKED, retry: false };
+    if (code === "no_device") return noDevice;
+    if (code === "forked" || code === "chain_fork" || code === "chain_reset" || code === "chain_unanchored") return { kind: "blocked", reason: FORKED, retry: false };
     return unreadable;
   }
 }

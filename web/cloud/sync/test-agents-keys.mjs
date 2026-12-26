@@ -16,6 +16,7 @@
 //   - a removal never finished whose browser is lost: with the recovery code the files can be looked at and saved, after a
 //     warning, and nothing else; once a browser that has them finishes it, they open as before;
 //   - the server names another account's volume as this one's: never opened, and nothing here is made its copy;
+//   - reloaded while it waits to be approved, no browser is asked about it; signed out while it's being added, that is said;
 //   - signed in long ago: asked to sign in again first; the code put off with Later is said until there is a saved one.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome node web/cloud/sync/test-agents-keys.mjs
 import { createHash } from "node:crypto";
@@ -45,8 +46,8 @@ const browsers = [], origins = [];
 try {
   // (as an account that signed in with an email has it)
   await (await h.mf.getD1Database("SHARE_DB", "sync")).prepare("UPDATE accounts SET email = ?2 WHERE account_id = ?1").bind(A, "person@example.com").run();
-  for (let i = 0; i < 9; i++) {
-    origins.push(await deviceOrigin({ target: h.url, cookie: await h.signIn(i === 3 || i === 8 ? OLD : i > 6 ? NAMED : i > 3 ? LEFT : A), files: DIST }));
+  for (let i = 0; i < 10; i++) {
+    origins.push(await deviceOrigin({ target: h.url, cookie: await h.signIn(i === 3 || i === 8 ? OLD : i > 6 && i < 9 ? NAMED : i > 3 ? LEFT : A), files: DIST }));
     browsers.push(await device());
   }
   const load = async (P, i, path = "/agents/?ui=next&chat&speed=20") => {
@@ -820,7 +821,36 @@ try {
     while (!done(last) && Date.now() < far) { await new Promise((r) => setTimeout(r, 1000)); last = await sealed(); }
     await n.until(`!/isn't finished/.test(${NOTE})`, 60000);
     ok(done(last), "n: one that couldn't be looked up for a while: said, and finished by itself once it can be", last);
-    for (const P of [e, g, n]) a.errors.push(...P.errors);
+    // (a browser reloaded while it waits; then one that says yes, reloaded and signed out before the other has added it)
+    const q = await tab(9), waiting = () => q.ev(`fetch("/api/sync/v1/e2e/enroll").then((r) => r.json()).then((x) => x.waiting.map((w) => w.session))`);
+    await has(q, "It asks there about this one");
+    const mine = (await waiting()).at(-1);
+    let left;
+    await load(q, 9);
+    for (const t = Date.now(); (left = await waiting()).includes(mine) && Date.now() - t < 20000; ) await sleep(200);
+    ok(!!mine && !left.includes(mine), "q: reloaded while it waits, no browser is asked about it any more", { mine, left });
+    if (await n.ev(`!!${DLG}`)) await press(n, "Not me");
+    await gone(n);
+    origins[6].refuse((method, url) => method === "POST" && url === CHAIN);
+    await act(q, "Approve this browser");
+    await title(n, "Is this you?", 40000);
+    await press(n, "Show code");
+    await q.until(`!!${DLG}?.querySelector(".mfk-digits")`, 30000);
+    await has(n, "Type the six digits");
+    await type(n, await q.ev(`${DLG}.querySelector(".mfk-digits").textContent.replace(/\\D/g, "")`));
+    await press(n, "Go on");
+    await has(n, "They match");
+    await press(q, "They match");
+    await has(q, "is adding this one", 30000);
+    await load(q, 9);
+    await note(q, /is adding this one/);
+    const at = q.loads;
+    await q.ev(`(window.asks = [], window.confirm = (t) => { asks.push(t); return false; }, true)`);
+    await menu(q, "Sign out");
+    await q.until(`asks.length > 0`, 30000);
+    const asks = await q.ev(`asks`);
+    ok(asks.length === 1 && /begun here, may still finish/.test(asks[0]) && q.loads === at, "q: signed out while the other browser is adding it: said that this may still finish, and asked first", asks);
+    for (const P of [e, g, n, q]) a.errors.push(...P.errors);
   }
   // ---- the server names another account's volume as this account's own
   {
