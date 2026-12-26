@@ -3298,6 +3298,21 @@ try {
     ok(s3.state === "idle" && texts.includes("made here") && texts.includes(there.text(only)) && there.text(only) !== "made here", "…a file made here under such a name: both are kept: " + JSON.stringify([s2.conflicts, there.names(), d.names(), s3.no_room]));
   }
 
+  // (one deleted here, another made in its place; the one deleted was changed there, and changed back or not)
+  for (const back of [true, false]) {
+    const base = memClient(), pass = "correct horse battery staple", vid = await VolumeSync.create(base, mockCore, pass), there = memFiles(), d = FOLDERS.mine("later");
+    const open = async (files, device) => new VolumeSync(files, { vid, client: base, repo: await VolumeSync.open(base, mockCore, vid, pass), device, store: memStore() });
+    const o = await open(there, "dev-b"), s = await open(d.sync, "dev-a");
+    d.sync.most = 2;
+    there.put("a", "a"); there.put("b", "b");
+    await o.sync(); await s.sync();
+    d.del("a"); d.put("c", "c");
+    there.put("a", "changed there"); await o.sync();
+    if (back) { there.put("a", "a"); await o.sync(); }
+    const s1 = await s.sync(); await s.sync(); await o.sync();
+    ok(s1.state === "idle" && d.paths().join() === "b,c" && there.paths().join() === (back ? "b,c" : "a,b,c") && (back || there.text("a") === "changed there"), `My files, full: a file deleted here, changed there${back ? " and changed back: it is deleted there too" : ": what was changed stays in Cloud"}: ` + JSON.stringify([s1.state, d.paths(), there.paths()]));
+  }
+
   // ---- a My files copy whose page storage has no room for the sync's note of a file it is about to make, and the sync cut off
   // just after making it: the file isn't made without its note, so it is the account's once there is room, never held back
   {

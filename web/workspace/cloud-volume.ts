@@ -1268,7 +1268,8 @@ export class VolumeSync {
       //  some after all: looked at again)
       const vain = retry.some((p) => diff.some((d) => d.path === p && d.kind === "removed"));
       diff = diff.filter(({ path: p, kind }) => {
-        if (kind === "removed" || local.has(p) || skipped.has(p) || apart.has(p) || others.has(p) || fits(p)) return true;
+        // (one removed here is read, once: only if it is another than the one removed does it come back)
+        if (kind === "removed" || local.has(p) || skipped.has(p) || apart.has(p) || others.has(p) || Object.hasOwn(agreed, p) || fits(p)) return true;
         unread[p] = "";
         if (vain) this.again = true;
         for (const l of [away, twins, redo]) l.delete(p);
