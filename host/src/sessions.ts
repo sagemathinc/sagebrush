@@ -24,11 +24,11 @@ import { readState, writeState, type StateFormat } from "./state-file.ts";
 import { b32lower, unb64u } from "./relay/wire.ts";
 import { CLIENT_KINDS, type ClientKind } from "./verbs.ts";
 
-export type Device = { key: string; kind: ClientKind; name: string; via: "pair" | "device"; added: number; lastUsed: number; addedBy?: string };
+export type Device = { key: string; kind: ClientKind; name: string; via: "pair" | "device"; added: number; lastUsed: number; addedBy?: string; /** its signing key (verbs/global.ts), once it said it: what it signs is the person's */ signer?: string };
 type SessionsFile = { devices: Device[]; removed: string[] };
 
-const KEY_RE = /^[A-Za-z0-9_-]{43}$/;
-const isDevice = (d: any): d is Device => !!d && KEY_RE.test(d.key) && CLIENT_KINDS.includes(d.kind) && typeof d.name === "string" && d.name.length <= 80 && (d.via === "pair" || d.via === "device") && Number.isSafeInteger(d.added) && Number.isSafeInteger(d.lastUsed) && (d.addedBy === undefined || typeof d.addedBy === "string");
+const KEY_RE = /^[A-Za-z0-9_-]{43}$/, SIGNER_RE = /^B[A-Za-z0-9_-]{86}$/;
+const isDevice = (d: any): d is Device => !!d && KEY_RE.test(d.key) && CLIENT_KINDS.includes(d.kind) && typeof d.name === "string" && d.name.length <= 80 && (d.via === "pair" || d.via === "device") && Number.isSafeInteger(d.added) && Number.isSafeInteger(d.lastUsed) && (d.addedBy === undefined || typeof d.addedBy === "string") && (d.signer === undefined || (typeof d.signer === "string" && SIGNER_RE.test(d.signer)));
 
 export const SESSIONS: StateFormat<SessionsFile> = {
   name: "sessions",
@@ -187,6 +187,17 @@ export class Sessions {
     this.touch(d);
     return d;
   }
+
+  /** A paired device says its signing key, over its own channel. True when that's new. */
+  setSigner(key: string, signer: string): boolean {
+    this.mustBe(key);
+    const d = this.devices.get(key)!;
+    if (d.signer === signer) return false;
+    if (!SIGNER_RE.test(signer)) throw new DeviceError("a signing key is 65 bytes, base64url");
+    this.commit(new Map(this.devices).set(key, { ...d, signer }), this.removed);
+    return true;
+  }
+  signers(): string[] { this.prune(); return [...this.devices.values()].flatMap((d) => (d.signer ? [d.signer] : [])); }
 
   // ---- device.add's two steps, device.remove, device.list (verbs/device.ts); `by` is the calling device's key
 

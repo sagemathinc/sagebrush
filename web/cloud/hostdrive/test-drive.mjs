@@ -222,6 +222,8 @@ let state;
   const fresh = await saveIn(v, F, R);
   ok(now !== was && !fresh.error && same((await copyOf(v)).files, WANT), "…and a change made meanwhile that kept the size and the time is found", fresh.error?.message);
   await saveIn(v, F, { ...R, state });
+  // (a file changed less than 2 s before it's read is read once more at the next save: a.md isn't one of those any more)
+  await until(() => Date.now() - statSync(join(F, "notes/a.md")).ctimeMs > 2100);
   writeFileSync(join(state, "saved.sqlite"), "not a database");
   const d = await saveIn(v, F, { ...R, state });
   ok(!d.error && d.sent === 0, "a damaged one too", d.error?.message);

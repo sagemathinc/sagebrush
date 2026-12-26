@@ -192,11 +192,11 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
       const id = String((this.getS("sb:snap") ?? 0) + 1), v = this.ctrNow(c), item = /^enum/.test(c) && /^\s/.test(this.toks2str(arg ?? [])); this.setS("sb:snap", +id, true);
       this.mark({ k: "snap", id, text: (item ? "\u0003" + c + "\u0003" : "") + "\u0001" + this.intern.name(t) + ":@" + c + "\u0002" });
       this.pushList([this.csTok("sb@snap"), ...group(this.str2toks(id))], "back", { noexpand: true });
-      if (v !== null && this.intern.name(t) === "arabic") this.setS("snv:" + id, v, true);
+      if (v !== null) { this.setS("snv:" + id, v, true); if (this.intern.name(t) !== "arabic") this.setS("snf:" + id, this.intern.name(t), true); }
       return true;
     };
     const SNAP = meaning("xprim", { name: "sb@snap", cond: false, fn: function () {
-      const v = this.getS("snv:" + this.toks2str(this.readArgRaw()).trim());
+      const id = this.toks2str(this.readArgRaw()).trim(), v = this.getS("snf:" + id) === undefined ? this.getS("snv:" + id) : undefined;
       if (v === undefined) this.said("value"); this.pushList(this.str2toks(String(v ?? 0)));
     } });
     M.numCs = function (t) { return isCs(t) && this.intern.name(t) === "sb@snap" ? SNAP : undefined; };

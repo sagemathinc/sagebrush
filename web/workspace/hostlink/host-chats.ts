@@ -426,6 +426,11 @@ export class HostChats {
   /** Guidance whose turn isn't the one that runs: it's for no other. */
   private over(p: Sent): boolean { return !!p.steer && (!p.turn || p.turn !== this.turnIn(p.conversation)); }
   private entry(p: Sent): UserEntry | undefined { return this.convs.get(p.conversation)?.thread.entries.find((x): x is UserEntry => x.kind === "user" && x.id === p.id); }
+  /** The first of the person's messages in a conversation that its host took and that stands, as far as it's read here. */
+  firstOf(conversation: string): UserEntry | undefined {
+    const c = this.convs.get(conversation);
+    return c?.thread.entries.find((x): x is UserEntry => x.kind === "user" && x.mode !== "note" && x.receipt !== "rejected" && !x.answers && !c.sending?.has(x.id));
+  }
   /** Whether the host's log, as far as it's read here, has it. */
   private logged(p: Sent): boolean { return !!this.entry(p) && !this.convs.get(p.conversation)!.sending?.has(p.id); }
   /** In its conversation, if that's open and it isn't there. */
