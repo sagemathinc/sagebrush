@@ -3,6 +3,7 @@
 // log line has a credential, a folder or a program's output.
 //   bun host/test/test-accounts.mjs
 // ci: checks.1 order=76 runner=bun
+import "../../web/own-home.mjs";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { ACCOUNTS, accountChoice } from "../src/agents/accounts.ts";

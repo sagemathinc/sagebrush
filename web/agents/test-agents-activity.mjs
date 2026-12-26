@@ -7,6 +7,7 @@
 // markup makes no element; a computer that stops is shown as it was, with nothing to press; one forgotten leaves nothing.
 // What it says is what the computer does: the budget with what was raised, the next runs, a paused version, a wake kept.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-activity.mjs
+import "../own-home.mjs";
 import { nextAllowed } from "../../host/src/sensors/schedule.ts";
 import { when } from "./window/window.ts";
 import { spawn } from "node:child_process";
@@ -115,7 +116,19 @@ try {
   const D = "dialog.win ", has = (q, re, ms) => seen(`${re}.test(document.querySelector(${JSON.stringify(q)})?.innerText ?? "")`, ms);
   /** the person's own click (what a script's click isn't), on the button whose key starts so */
   const at = (q) => ev(`(() => { const e = document.querySelector(${JSON.stringify(q)}); if (!e || e.disabled) return null; e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
-  const mouse = async (q) => { const p = await at(q); if (!p) return false; for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: p[0], y: p[1], button: "left", clickCount: 1 }); return true; };
+  //  (a list drawn anew between the look and the click can put something else there: such a click is caught before it does
+  //   anything, and made again)
+  const mouse = async (q) => {
+    for (let i = 0; i < 20; i++) {
+      const p = await at(q);
+      if (!p) return false;
+      await ev(`(window.aim?.abort(), window.aim = new AbortController(), window.hit = null, window.addEventListener("click", (e) => { window.aim.abort(); window.hit = !!document.querySelector(${JSON.stringify(q)})?.contains(e.target); if (!window.hit) { e.stopImmediatePropagation(); e.preventDefault(); } }, { capture: true, signal: window.aim.signal }), true)`);
+      for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: p[0], y: p[1], button: "left", clickCount: 1 });
+      if (await ev(`(window.aim.abort(), window.hit)`)) return true;
+      await sleep(50);
+    }
+    return false;
+  };
   const key = (k) => `${D}[data-key^="${k}"]`;
   const press = async (k) => (await seen(`!!document.querySelector(${JSON.stringify(key(k))}) && !document.querySelector(${JSON.stringify(key(k))}).disabled`, 5000)) && mouse(key(k));
   const said = (re, ms) => has(D + ".win-said", re, ms), body = () => text(D + ".win-body");
@@ -359,8 +372,10 @@ try {
   await verb(c1, "chat.send", { conversation: docs.id, id: "m-long-0000001", text: "echo a long one" });
   if (await seen(`/Running now[^]*docs/.test(document.querySelector("dialog.win .win-body").innerText)`, 8000)) {
     ok("A-running", await ev(`document.querySelector("#activity-btn").classList.contains("on")`), "a turn that runs is listed, and the button is lit");
+    let asked = null; before["chat.interrupt"] = (p) => { asked = p; }; const runs = H.chats.list().find((c) => c.id === docs.id).turn;
     await press(`stop ${docs.id}`);
     ok("A-stop", await seen(`!/Running now/.test(document.querySelector("dialog.win .win-body").innerText)`, 15000), "Stop stops it", await body());
+    ok("A-stop-turn", !!runs && asked?.turn === runs, "…naming the turn that was shown: a later one isn't ended by it", { asked, runs }); delete before["chat.interrupt"];
   } else ok("A-running", false, "a turn that runs is listed", await body());
   rmSync(process.env.STUB_HOLD, { force: true });
 
@@ -395,6 +410,38 @@ try {
   ok("A-folded", await seen(`!document.querySelector("dialog.win") && new URLSearchParams(location.search).get("chat") === ${JSON.stringify(own)}`), "Open shows it all the same", await ev("location.search"));
   await mouse("#activity-btn"); await press(`stop ${own}`);
   await seen(`!/Running now/.test(document.querySelector("dialog.win .win-body").innerText)`);
+
+  // ---- an idle agent whose turn was cut off: what can start it by itself, and the person's Stop for that turn
+  await shut();
+  // (a chat of its own: nothing else wakes it meanwhile)
+  const idle = await agent(H, c1, "idle", []);
+  const cutId = await propose(idle, { kind: "prompt", title: "Tidy the notes", prompt: "Tidy." }), cutSha = (await verb(c1, "sensor.pending")).proposals.find((p) => p.id === cutId).sha;
+  await verb(c1, "sensor.approve", { id: cutId, sha: cutSha });
+  await go(`${origin}/agents/?speed=20&chat=${idle.id}`);
+  ok("A-wakes", await has("#activity-wakes", /^Can start by itself: "Tidy the notes", /), "an idle agent: one line over the message box says what can start it", await text("#activity-wakes"));
+  const stopsOf = () => H.chats.get(idle.id).after(0, 1e9).filter((e) => e.method === "chat.stop").map((e) => e.params.turn_id);
+  ok("A-dont-none", !(await ev(`!!document.querySelector("#log [data-dont]")`)), "its last turn completed: nothing to stop");
+  await verb(c1, "chat.send", { conversation: idle.id, id: "m-idle-cut-1", text: "hold it" });
+  ok("A-wakes-busy", await seen(`document.querySelector("#activity-wakes").hidden`), "while it works, the line is gone");
+  for (let i = 0; i < 200 && H.chats.isRunning(idle.id); i++) await sleep(50);
+  await verb(c1, "chat.send", { conversation: idle.id, id: "m-idle-cut-2", text: "exits 3" });
+  ok("A-dont", await seen(`document.querySelectorAll("#log [data-dont]").length === 1`) && await has("#activity-wakes", /Tidy the notes/) && await has("#log", /Cut off: /), "its program ended under a turn: that turn says so, and offers “Don't go on”, and the line is back", [H.chats.list().find((c) => c.id === idle.id)?.cut, await text("#activity-wakes"), (await text("#log")).slice(-200)]);
+  const stopped0 = stopsOf().length;
+  await shot("cut-off"); await shot("cut-off-phone", 390, 844, true); await wide();
+  await ev(`(document.querySelector("#log [data-dont]").click(), true)`); await sleep(300);
+  ok("A-dont-script", stopsOf().length === stopped0, "a script's click does nothing");
+  const last = H.chats.list().find((c) => c.id === idle.id).cut;
+  await mouse("#log [data-dont]");
+  ok("A-dont-done", await seen(`!document.querySelector("#log [data-dont]") && /You stopped this turn/.test(document.querySelector("#log").innerText)`) && stopsOf().slice(stopped0).join() === last.turn && !H.chats.isRunning(idle.id), "pressed: the host has the person's Stop for that turn, and the turn says so", { stops: stopsOf(), last, log: await text("#log") });
+  await shot("cut-stopped"); await wide();
+  await go(`${origin}/agents/?speed=20&again=1&chat=${idle.id}`);
+  ok("A-dont-kept", await seen(`/You stopped this turn/.test(document.querySelector("#log").innerText)`) && !(await ev(`!!document.querySelector("#log [data-dont]")`)), "after a reload too");
+  H.chats.wake(idle.id, { id: "w-idle-cut-1", text: "a wake" });
+  let told = ""; for (let i = 0; i < 100 && !(told = readFileSync(process.env.STUB_REQUESTS, "utf8").trim().split("\n").map((l) => JSON.parse(l).text).find((t) => t.endsWith("a wake")) ?? ""); i++) await sleep(50);
+  ok("A-dont-told", /the person stopped your last turn, and hasn't written since/.test(told), "a wake after that: its agent is told that the person stopped it", told);
+  await verb(c1, "sensor.end", { id: cutId });
+  ok("A-wakes-gone", await seen(`!/Tidy the notes/.test(document.querySelector("#activity-wakes").innerText)`), "the schedule deleted: the line no longer says it");
+  await mouse("#activity-btn");
 
   // ---- a computer that stops
   await H2.stop();

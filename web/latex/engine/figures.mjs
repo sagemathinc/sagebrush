@@ -4,6 +4,7 @@
 // installFigures) and then rendered again; the CLI and the tests install it at once. Until it is, a picture is the
 // placeholder [tikzpicture] or [picture].
 import { renderTikz } from "./tikz.mjs";
+import { tikzCount } from "./tikz-cites.mjs";
 import { setPictureHost, tikzLabel, tikzRefs, pictureHtml } from "./picture.mjs";
 
 /** Called once by render.mjs installFigures: the renderer's drawing of a picture; host: what picture.mjs uses of it. */
@@ -12,5 +13,6 @@ export function install(proto, host) {
   proto.drawTikz = renderTikz;
   proto.tikzLabel = tikzLabel;
   proto.tikzRefs = tikzRefs;
+  proto.tikzCount = tikzCount;   // (render.mjs's own, simpler, until this is here)
   proto.pictureHtml = function (kids, ctx) { return pictureHtml(this, kids, ctx); };
 }

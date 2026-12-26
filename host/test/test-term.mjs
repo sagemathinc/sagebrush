@@ -163,8 +163,54 @@ function slow(ms, piece) {
   const first = C.notes.length;
   await until(() => C.notes.length > first);
   ok(wrong.result?.run === o.result.run && C.notes.slice(first).find((n) => n.method === "term.data")?.params.at === 0, "a count from another run of it says nothing: all that's kept is sent, from its start");
+  // (what a program asks with no page connected: the page that was in use may answer it when it's back, for a few seconds)
+  await sleep(100);
+  const sent = (await C.call("term.attach", { id: "cut", have: 0, run: o.result.run })).result;
+  ok(sent.asked === sent.total && sent.lost === undefined, "joined again by the page in use: what was asked in the output it was sent isn't asked again", sent);
+  sc = screen(C, "cut"); await until(() => sc.take().at === sent.total);
+  await type(C, "cut", "sleep 0.3; printf 'ASK''ING'\n");
+  C.close();
+  await sleep(700);
+  C = await again(D1);
+  const soon = (await C.call("term.attach", { id: "cut", have: sent.total, run: o.result.run })).result;
+  ok(soon.lost <= sent.total && soon.asked === sent.total && soon.total > sent.total, "its connection broke: from which byte on it may answer what was asked meanwhile", { sent, soon });
+  C.close();
+  await sleep(5700);
+  C = await again(D1);
+  const later = (await C.call("term.attach", { id: "cut", have: sent.total, run: o.result.run })).result;
+  ok(later.lost === later.total && later.asked === later.total, "seconds later that isn't answered any more: it would be typed into what reads next", later);
+  // (5 seconds are 5 seconds, not a half more)
+  const t = H.terms.terms.get([...H.terms.terms.keys()].find((k) => k.endsWith("/cut")));
+  t.marks = [{ at: 0, ms: performance.now() - 5001 }, { at: 7, ms: performance.now() - 4000 }];
+  ok(H.terms.old(t) === 7, "what came over 5 seconds ago is too old, by a millisecond too", t.marks);
   await C.call("term.end", { id: "cut" });
   C.close();
+}
+{
+  // (the shell, in two browsers: one's connection breaks, and the other is the one in use)
+  const P = await again(D1), Q = await again(D2);
+  await P.call("term.open", { id: "main", ...S });
+  await Q.call("term.open", { id: "main", ...S });
+  await P.call("term.resize", { id: "main", ...S, use: true });
+  P.close();
+  ok(await until(() => Q.notes.some((n) => n.method === "term.pages" && n.params.yours)), "one's connection breaks: the other is told it's the one in use", Q.notes.filter((n) => n.method === "term.pages").map((n) => n.params));
+  const P2 = await again(D1), r = (await P2.call("term.open", { id: "main", ...S })).result;
+  ok(r.joined && r.lost === undefined && r.asked <= r.total, "another page has been in use since: it answers, not the one that's back", r);
+  P2.close(); Q.close();
+}
+{
+  // (two pages of one browser: the first's connection breaks, the second comes and breaks too: only the second may answer)
+  const M = await again(D1), m = (await M.call("term.open", { id: "tabs", ...S, cwd: home })).result;
+  M.close();
+  await sleep(200);
+  const N = await again(D1), n = (await N.call("term.attach", { id: "tabs", have: 0, run: m.run })).result;
+  ok(m.me && n.me && m.me !== n.me && n.by === m.me && n.lost !== undefined, "a page of this browser's that comes is told which page was in use when its connection broke", { m, n });
+  N.close();
+  await sleep(200);
+  const M2 = await again(D1), back = (await M2.call("term.attach", { id: "tabs", have: 0, run: m.run })).result;
+  ok(back.by === n.me && back.age >= 400 && back.age < 60_000, "…and the first, back again, that it was the second; and how long ago the shell began", back);
+  await M2.call("term.end", { id: "tabs" });
+  M2.close();
 }
 
 // ================= whose it is

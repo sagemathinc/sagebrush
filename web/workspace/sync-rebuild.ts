@@ -27,12 +27,14 @@ import { inTx, req, hex } from "./db";
 import { entriesOf, D11, RW, MAPS, queueKey, FENCE_READ, type EntriesView, type ERecord } from "./sync-rewrite";
 import { markerKey, type Marker } from "./sync-replay";
 import { TRASH, nameOf, parentOf } from "./paths";
-import { genKey, genPrefix, cursorKey, idbStore, crecordKey, ledgerNs, againNs } from "./sync-confirmed";
+import { genKey, genPrefix, cursorKey, idbStore, crecordKey, ledgerNs, againNs, sealedPullKey } from "./sync-confirmed";
 import { VIEW_STORES, applyView, withBase, type JournalRecord, type ListedWhy } from "./sync-view";
-import { rebuildKey, wireOf, recordBytes, chargeOf, ownedSeq, type Obligation, type OutboxRecord } from "./sync-outbox";
-import { RELEASE_STORES, release, pendingOf, stateOf, putPending, sameAgain, capNow, afterReleases, type NsState, type Pin } from "./sync-pins";
+import { rebuildKey, wireOf, recordBytes, chargeOf, ownedSeq, isRelease, isDocKey, rechain, releaseAgain, releaseGone, type Obligation, type OutboxRecord, type ReleaseRefused, type SealedPrev } from "./sync-outbox";
+import { historyUnder } from "./sync-refs";
+import { RELEASE_STORES, release, pendingOf, stateOf, putPending, sameAgain, capNow, notOver, afterReleases, type NsState, type Pin } from "./sync-pins";
 import { LedgerTx, noteSkip } from "./sync-ledger";
 import { keptOut } from "./sync-kept";
+import type { PullState } from "./sync-seal";
 
 /** A rebuild page's transaction: each writes its own position with its effect, so a page an OS crash loses (relaxed
  * durability: committed to the browser, not yet flushed) is simply done again; a tab's crash loses nothing committed. */
@@ -84,6 +86,15 @@ export type Pass = {
 
 const passKey = (ns: string) => `sync:${ns}:pass`;
 const passCursorKey = (ns: string) => `sync:${ns}:pass:cursor`;
+/** (sealed) What the pass has verified of the log it reads back (sync-seal.ts PullState), kept with its cursor: never the
+ * live index's, which it replaces at `done`. */
+export const passSealedKey = (ns: string) => `sync:${ns}:pass:sealedPull`;
+/** (sealed) The person's "delete old versions" the capture's replay came to, as releases: made once the pass is committed. */
+const passReleasesKey = (ns: string) => `sync:${ns}:pass:releases`;
+/** The pass gone (ended or given up), and what is kept only for it. */
+const dropPass = (meta: IDBObjectStore, ns: string) => {
+  for (const k of [passKey(ns), passCursorKey(ns), passSealedKey(ns), passReleasesKey(ns)]) meta.delete(k);
+};
 const genNextKey = (ns: string) => `sync:${ns}:genNext`;
 /** The highest generation any namespace had when sync was last reset here (sync-reset.ts): every one after is above it. */
 const GEN_TOP = "sync:genTop";
@@ -138,8 +149,15 @@ export async function cleanStep(w: Workspace, ns: string): Promise<boolean> {
     for (const k of keys) st.delete(k);
     cut("clean");
     if (keys.length < REBUILD.cleanPage) {
-      // (a generation's large-move record goes with it (D11 r2 §5))
-      if (what === "i") meta.delete(crecordKey(prefix));
+      if (what === "i") {
+        // (a generation's large-move record goes with it (D11 r2 §5))
+        meta.delete(crecordKey(prefix));
+        // (and what a sealed log leaves in meta by generation: its references, key declarations and addresses, as many a
+        // page as the rows)
+        const beside = (await req(meta.getAllKeys(IDBKeyRange.bound(`sync:${prefix}:`, `sync:${prefix};`, false, true), REBUILD.cleanPage))) as string[];
+        for (const k of beside) meta.delete(k);
+        if (beside.length === REBUILD.cleanPage) return true;
+      }
       list.shift();
       if (list.length) meta.put(list, cleanKey(ns));
       else meta.delete(cleanKey(ns));
@@ -164,8 +182,7 @@ export async function stage(w: Workspace, ns: string, serverNext: number): Promi
     if (rest) {
       // (one that can't go on (soundPass): what it staged is cleaned, and the obligation gets a pass of its own)
       if (Number.isSafeInteger(rest.gen)) meta.put([...(((await req(meta.get(cleanKey(ns)))) as string[] | undefined) ?? []), "i:" + genPrefix(ns, rest.gen!), "j:" + journalPrefix(ns, rest.gen!)], cleanKey(ns));
-      meta.delete(passKey(ns));
-      meta.delete(passCursorKey(ns));
+      dropPass(meta, ns);
       return "clean";
     }
     const flag = (await req(meta.get(rebuildKey(ns)))) as Obligation | undefined;
@@ -183,6 +200,7 @@ export async function stage(w: Workspace, ns: string, serverNext: number): Promi
     const gen = Math.max(last, ((await req(meta.get(GEN_TOP))) as number | undefined) ?? 0) + 1;
     meta.put(gen, genNextKey(ns));
     const p: Pass = { phase: "log", gen, n0: flag.n, serverNext, pages: { log: 0, capture: 0, view: 0, retire: 0, clean: 0 } };
+    dropPass(meta, ns);
     meta.put(p, passKey(ns));
     meta.put(0, passCursorKey(ns));
     return p;
@@ -190,6 +208,39 @@ export async function stage(w: Workspace, ns: string, serverNext: number): Promi
 }
 
 // ---- log
+
+/** What a pull has verified, and whose op it ended at (`by`: none in one kept by a build before this). */
+export type Verified = PullState & { by?: string };
+/** Whether `now`, the state after a log's op `had.seq`, is the one `had` that this device had verified there: the same op, after
+ * the same ones in the same order (`log`; a state kept by a build before that says each device's newest only). */
+function samePlace(now: Verified | undefined, had: Verified): boolean {
+  if (!now || now.seq !== had.seq || now.floor !== had.floor || now.chainGen !== had.chainGen || (had.by !== undefined && now.by !== had.by) || (had.log !== undefined && now.log !== undefined && now.log !== had.log)) return false;
+  const a = Object.keys(now.devices), b = Object.keys(had.devices);
+  return a.length === b.length && b.every((d) => Object.hasOwn(now.devices, d) && now.devices[d].dseq === had.devices[d].dseq && now.devices[d].hash === had.devices[d].hash);
+}
+/**
+ * Whether the log a pass reads back still is the one this device knows, asked of each page before it is kept: the op at the
+ * place its live index had verified up to is the same one, after the same; `prev`, the newest envelope of its own the server
+ * accepted, is in it; and at its end (`ended`) it reaches both, and the head the server itself named.  What is wrong, or
+ * undefined.  `before`, `after`: the pass's state around the page; `states`: after each of its ops.  (A log with no sealed op
+ * may end short of the head: the plain ones before an account's first sealed one aren't served, and are no loss: none of them
+ * was verified.)
+ */
+export function logBroken(x: { had?: Verified; prev?: SealedPrev; device: string; before?: PullState; after?: PullState; states: ReadonlyMap<number, unknown>; last: number; head: number; ended: boolean }): string | undefined {
+  const { had, prev, device, before, after } = x, own = (s?: PullState) => s?.devices[device]?.dseq ?? 0;
+  if (had && had.seq > 0 && (before?.seq ?? 0) < had.seq) {
+    if ((after?.seq ?? 0) >= had.seq) {
+      if (!samePlace(x.states.get(had.seq) as Verified | undefined, had)) return `the server's log has other changes than those this device had verified, up to ${had.seq}`;
+    } else if (x.ended) return `the server's log ends at ${after?.seq ?? 0}, before ${had.seq}, which this device had verified`;
+  }
+  if (prev && own(before) < prev.dseq) {
+    if (own(after) >= prev.dseq) {
+      if (![...x.states.values()].some((s) => { const d = (s as PullState).devices[device]; return d?.dseq === prev.dseq && d.hash === prev.hash; })) return `the server's log has another change of this device's than the one it accepted, ${prev.dseq}`;
+    } else if (x.ended) return `the server's log lacks this device's change ${prev.dseq}, which it had accepted`;
+  }
+  if (x.ended && after && after.seq > 0 && x.last < x.head) return `the server's log ends at ${x.last}, before its own newest change, ${x.head}`;
+  return undefined;
+}
 
 /** Echoes matched by the client in a log page, staged in the pass's journal (D6 r5): `{dseq, seq}`, never applied to
  * the live outbox before `done`.  A failed pass discards them with its generation. */
@@ -201,6 +252,22 @@ export async function stageEchoes(w: Workspace, ns: string, p: Pass, echoes: { d
     if (!(await passIn(tx.objectStore(META), ns, p.gen, "log"))) return;
     const st = tx.objectStore("adoptJournal");
     for (const e of echoes) st.put({ ns: jp, id: echoId(e.dseq), dseq: e.dseq, seq: e.seq });
+  });
+}
+
+/** Of the echoes staged, those whose op gave a file its bytes there, the file itself or a copy beside it (Outcome.holder): only
+ * these count as the server's own (basesOf).  An op in the log may have done nothing, as one whose copy's name doesn't fit.
+ * Kept after its page: if the browser closes in between, the bytes only count as this device's, which keeps both. */
+export async function stageHeld(w: Workspace, ns: string, p: Pass, dseqs: number[]) {
+  if (!dseqs.length) return;
+  const jp = journalPrefix(ns, p.gen);
+  await inTx(w.ws, [META, "adoptJournal"], "readwrite", async (tx) => {
+    if (!(await passIn(tx.objectStore(META), ns, p.gen, "log"))) return;
+    const st = tx.objectStore("adoptJournal");
+    for (const d of dseqs) {
+      const e = (await req(st.get([jp, echoId(d)]))) as object | undefined;
+      if (e) st.put({ ...e, held: true });
+    }
   });
 }
 
@@ -261,8 +328,10 @@ async function serversOwn(tx: IDBTransaction, ns: string, id: string, st: NsStat
 /** The versions data file `id`'s bytes here were made from (#22836, JournalRecord.bases), from its records not yet
  * confirmed, what of it never went up, and the earlier journal's (`old`) record of it, not yet drained.  Empty ("not
  * edited here": this device's bytes are given up without a word) only when nothing says they were edited AND they are a
- * version the server had (serversOwn); in any doubt undefined, which keeps both. */
-async function basesOf(tx: IDBTransaction, ns: string, old: string | undefined, id: string, n: { requests: number }): Promise<string[] | undefined> {
+ * version the server had (serversOwn); in any doubt undefined, which keeps both.  `now`: the bytes here, and the journal of
+ * the pass that read the log: if its newest edit gave a file those bytes there (stageHeld), the server has them too: as the file,
+ * in a copy beside it, or written over by a device that had read them.  Sent once more, they would make another copy. */
+async function basesOf(tx: IDBTransaction, ns: string, old: string | undefined, id: string, n: { requests: number }, now?: { sha256?: string; jp: string }): Promise<string[] | undefined> {
   n.requests += old ? 3 : 2;
   const was = old ? ((await req(tx.objectStore("adoptJournal").get([old, id]))) as JournalRecord | undefined) : undefined;
   // (the earlier journal's, `[]` too: shown then to be the server's, and an edit since has a record or an op of its own)
@@ -271,6 +340,11 @@ async function basesOf(tx: IDBTransaction, ns: string, old: string | undefined, 
   const recs = (await req(tx.objectStore("outbox").index("byIdent").getAll([ns, id]))) as OutboxRecord[];
   for (const r of recs.sort((a, b) => a.dseq - b.dseq)) if (editsBytes(r.op)) bases = withBase(withBase(bases, r.op.base), r.op.sha256);
   const st = stateOf(await pendingOf(tx, id), ns), { unsent, held, successor } = st;
+  const edit = recs.filter((r) => editsBytes(r.op)).at(-1);
+  if (now?.sha256 && edit?.op.sha256 === now.sha256 && !held && !successor && (!unsent || unsent.sha256 === now.sha256)) {
+    n.requests++;
+    if (((await req(tx.objectStore("adoptJournal").get([now.jp, echoId(edit.dseq)]))) as { held?: true } | undefined)?.held) return [];
+  }
   if (unsent) return withBase(bases, unsent.base);
   // (a write an earlier build held: it has no `unsent`, and its records may be gone; made on its successor's base)
   if (held || successor) return withBase(bases, successor?.base);
@@ -292,7 +366,7 @@ async function captureId(tx: IDBTransaction, ns: string, old: string | undefined
     return;
   }
   n.requests++;
-  const rec = await stateRecord(ev, jp, e, n), bases = e.kind === "file" ? await basesOf(tx, ns, old, id, n) : undefined;
+  const rec = await stateRecord(ev, jp, e, n), bases = e.kind === "file" ? await basesOf(tx, ns, old, id, n, { sha256: e.sha256, jp }) : undefined;
   j.put({ ...rec, ...(bases ? { bases } : {}) } satisfies JournalRecord);
   // (its folders, to the root: a folder made or moved here and not yet confirmed is where its entries go)
   if (e.trashed) return;
@@ -352,8 +426,10 @@ export async function captureStep(w: Workspace, ns: string, gen: number): Promis
       n.requests++;
       for (const r of recs) {
         if (n.requests > REBUILD.requests - 40) break;
-        if (!kept.has(r.id)) await captureId(tx, ns, active, jp, r.id, r.op.kind, n);
         at.dseq = r.dseq;
+        // (a release's or a key declaration's record is of no entry: nothing to capture; `retire` sees to it)
+        if (isRelease(r) || isDocKey(r)) continue;
+        if (!kept.has(r.id)) await captureId(tx, ns, active, jp, r.id, r.op.kind, n);
         p.captured = true;
       }
       if (recs.length === 0 || (recs.length < REBUILD.page && at.dseq === recs[recs.length - 1].dseq)) Object.assign(at, { step: "journals", key: "", dseq: undefined });
@@ -407,7 +483,18 @@ export async function captureStep(w: Workspace, ns: string, gen: number): Promis
       for (const o of ops) {
         if ((stopped = n.requests > REBUILD.requests - 40)) break;
         at.seq = o.seq;
-        // (own intents only: what the server applied, dropVersions, and ops without an identity yet pass (D6 r4))
+        // (the person's "delete old versions", which the scan would have come to: what it releases, as the scan finds it
+        // (sync-outbox.ts), by the log just read; an edit of this device's not there yet is no version they saw)
+        if (o.op === "dropVersions" && !o.partial && o.viewNs === ns && (await req(meta.getKey(passSealedKey(ns)))) !== undefined) {
+          const gp = genPrefix(ns, p.gen), below = ((await req(meta.get(`sync:${ns}:dseq`))) as number | undefined) ?? 1;
+          const pairs = await historyUnder(meta, idbStore(tx, gp), gp, o.path, o.keep ?? 0, { view: o.view ?? 0, device: ns.split(":")[2], dseqBelow: below, ...(o.fids ? { fids: o.fids } : {}) });
+          if (pairs.length) {
+            const had = ((await req(meta.get(passReleasesKey(ns)))) as ReleaseRefused[] | undefined) ?? [];
+            meta.put([...had, { pairs, retried: false, person: true, at: ((await req(meta.get(passCursorKey(ns)))) as number | undefined) ?? 0, checked: true } satisfies ReleaseRefused], passReleasesKey(ns));
+          }
+          continue;
+        }
+        // (own intents only: what the server applied, and ops without an identity yet pass (D6 r4))
         if (wireOf(o, 0) === null) continue;
         const id = (o.after?.id ?? o.fid ?? o.ref)!;
         if (kept.has(id)) continue;
@@ -475,8 +562,7 @@ export async function done(w: Workspace, ns: string, gen: number): Promise<"comm
     cut("done");
     if (!flag || flag.n !== p.n0) {
       meta.put([...clean, "i:" + genPrefix(ns, p.gen), "j:" + jp], cleanKey(ns));
-      meta.delete(passKey(ns));
-      meta.delete(passCursorKey(ns));
+      dropPass(meta, ns);
       return "failed";
     }
     const old = ((await req(meta.get(genKey(ns)))) as number | undefined) ?? 0;
@@ -495,6 +581,14 @@ export async function done(w: Workspace, ns: string, gen: number): Promise<"comm
     // (with it, its large forget's ledgers, if any (N6 §3): cleaned with their generation)
     meta.put([...clean, "i:" + genPrefix(ns, old), "i:" + ledgerNs(genPrefix(ns, old)), "i:" + againNs(genPrefix(ns, old))], cleanKey(ns));
     meta.put((await req(meta.get(passCursorKey(ns)))) ?? 0, cursorKey(ns));
+    // (sealed: what the pass verified goes with its index and its cursor, and this device's envelope chain goes on from
+    // its newest op in that log, whatever this device took to be the last.  None verified: a log with no sealed op)
+    const verified = (await req(meta.get(passSealedKey(ns)))) as { devices?: Record<string, SealedPrev> } | undefined;
+    if (verified) meta.put(verified, sealedPullKey(ns));
+    else meta.delete(sealedPullKey(ns));
+    rechain(meta, ns, verified?.devices?.[ns.split(":")[2]]);
+    await releaseAgain(meta, ns, ((await req(meta.get(passReleasesKey(ns)))) as ReleaseRefused[] | undefined) ?? []);
+    meta.delete(passReleasesKey(ns));
     const next: Pass = { ...p, phase: "view", at: { key: "" } };
     if (p.captured) {
       // (the local ops past the old watermark go up through this journal, not as records of their own: their ledger
@@ -530,6 +624,7 @@ export async function viewStep(w: Workspace, ns: string, gen: number): Promise<{
   return w.locked(() => inTx(w.ws, [...new Set([...VIEW_STORES, "syncIndex", META])], "readwrite", async (tx) => {
     const meta = tx.objectStore(META), p = await passIn(meta, ns, gen, "view");
     if (!p) return { done: true, ops: [], listed: [] };
+    await notOver(tx, ns);
     const gp = genPrefix(ns, p.gen);
     // (one past the page, to know whether this page is the last: so the walk takes exactly ⌈union / page⌉ pages)
     const peek = await nextIds(tx, gp, p.at?.key ?? "", REBUILD.page + 1);
@@ -605,6 +700,14 @@ export async function retireStep(w: Workspace, ns: string, gen: number): Promise
       t.count--;
       t.bytes -= recordBytes(rec);
       t.charged -= chargeOf(rec);
+      // (a release or a key declaration is of no entry.  One the log doesn't have: the person's release is made again from
+      // the index as it is now; a sweep finds its own again; a declaration's page is told (sync-client.ts dkSettle))
+      if (isRelease(rec)) {
+        await releaseGone(meta, ns, rec.dseq);
+        if (rec.person && !echoed) await releaseAgain(meta, ns, [{ pairs: rec.op.releases ?? [], retried: !!rec.retry, person: true, at: rec.at ?? 0, checked: true }]);
+        return;
+      }
+      if (isDocKey(rec)) return;
       if (rec.pin !== undefined) {
         const pin = (await req(pins.get([rec.id, rec.pin]))) as Pin | undefined;
         if (pin && pin.owner?.ns === ns && pin.owner.dseq === rec.dseq) {
@@ -728,8 +831,7 @@ export async function acked(w: Workspace, ns: string, gen: number, floor: number
       const st = tx.objectStore("entries");
       if ((await req(st.getKey(RW))) === undefined) st.put({ path: RW, rid, kind: "reserved", published: false, rev: 1, n: 0, fails: 0, at: now } satisfies ERecord);
     }
-    meta.delete(passKey(ns));
-    meta.delete(passCursorKey(ns));
+    dropPass(meta, ns);
     const flag = (await req(meta.get(rebuildKey(ns)))) as Obligation | undefined;
     if (p && flag && flag.n === p.n0) {
       meta.delete(rebuildKey(ns));
@@ -745,7 +847,6 @@ export async function announceInvalid(w: Workspace, ns: string, gen: number) {
   await inTx(w.ws, META, "readwrite", async (tx) => {
     const meta = tx.objectStore(META);
     if (((await req(meta.get(passKey(ns)))) as Pass | undefined)?.gen !== gen) return;
-    meta.delete(passKey(ns));
-    meta.delete(passCursorKey(ns));
+    dropPass(meta, ns);
   });
 }

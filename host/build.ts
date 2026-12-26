@@ -1,10 +1,9 @@
 // The sagebrush-host executables: one self-contained program per platform (bun build --compile: the Bun runtime and
 // the host's code in one file, nothing else to install).
-//   bun host/build.ts [--version 0.1.N] [--channel dev|stable] [--out DIR] [--targets linux-x64,...|native]
-//                     [--keys ACTIVE,RECOVERY]
+//   bun host/build.ts [--version 0.1.N] [--out DIR] [--targets linux-x64,...|native] [--keys ACTIVE,RECOVERY]
 // Each is written as DIR/sagebrush-host-<platform>; --version stamps release/version.ts (without it: 0.1.0-dev, older than
-// every release), --channel the release channel the host follows (default dev). The default targets are the four a
-// release publishes; a test builds only this computer's.
+// every release). The default targets are the four a release publishes; a test builds only this computer's. No channel is
+// built in: a release tried in dev goes to stable as it is, the same files (release/promote.mjs).
 // The keys the host trusts (release/key.ts): without --keys, the production keys, and the build refuses while they're
 // unset, or if one is the prototype's key (a released host must never trust it). --keys (a test's or a developer's
 // own keys) is never used by the release workflow.
@@ -12,7 +11,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { moduleState, pinsState, readPins } from "../scripts/wasm-modules.mjs";
-import { CHANNELS, PRODUCTION, isKey, releaseKeysProblem } from "./src/release/key.ts";
+import { PRODUCTION, isKey, releaseKeysProblem } from "./src/release/key.ts";
 import { VERSION_RE } from "./src/release/upgrade.ts";
 
 export const RELEASE_TARGETS = ["linux-x64", "linux-arm64", "darwin-arm64", "darwin-x64"];
@@ -47,10 +46,8 @@ function builtHere(name: string, root: string): boolean {
   return state === "local" || (state === "unidentified" && pinsState(root) === "pending");
 }
 
-export function buildHost(o: { version?: string; channel?: string; out: string; targets: string[]; keys?: { active: string; recovery: string }; /** the program (a test's own) */ entry?: string }): string[] {
+export function buildHost(o: { version?: string; out: string; targets: string[]; keys?: { active: string; recovery: string }; /** the program (a test's own) */ entry?: string }): string[] {
   if (o.version !== undefined && !VERSION_RE.test(o.version)) throw new Error(`not a version: ${o.version}`);
-  const channel = o.channel ?? "dev";
-  if (!(CHANNELS as readonly string[]).includes(channel)) throw new Error(`--channel: ${CHANNELS.join(" or ")}`);
   const keys = buildKeys(o.keys);
   if (!o.entry) checkCore(undefined, !!o.keys);
   mkdirSync(o.out, { recursive: true });
@@ -62,7 +59,6 @@ export function buildHost(o: { version?: string; channel?: string; out: string; 
     const args = ["build", "--compile", "--no-compile-autoload-bunfig", "--no-compile-autoload-dotenv", `--target=bun-${t}`, "--minify-syntax", "--minify-whitespace",
       ...(o.version ? ["--define", `SB_BUILD_VERSION=${JSON.stringify(o.version)}`] : []),
       "--define", `SB_ACTIVE_KEY=${JSON.stringify(keys.active)}`, "--define", `SB_RECOVERY_KEY=${JSON.stringify(keys.recovery)}`,
-      "--define", `SB_CHANNEL=${JSON.stringify(channel)}`,
       o.entry ?? join(here, "src", "cli.ts"), "--outfile", exe];
     const r = Bun.spawnSync([process.execPath, ...args], { stdout: "pipe", stderr: "pipe" });
     if (r.exitCode !== 0) throw new Error(`bun build for ${t} failed (exit ${r.exitCode}):\n${r.stdout}${r.stderr}`);
@@ -74,8 +70,9 @@ export function buildHost(o: { version?: string; channel?: string; out: string; 
 if (import.meta.main) {
   const argv = process.argv.slice(2);
   const arg = (k: string) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined; };
+  if (argv.some((a) => /^--channel(=|$)/.test(a))) throw new Error("--channel: a build is for every channel; the manifest names one (release/manifest.ts, release/promote.mjs)");
   const native = `${process.platform === "win32" ? "windows" : process.platform}-${process.arch}`;
   const targets = (arg("--targets") ?? RELEASE_TARGETS.join(",")).split(",").map((t) => (t === "native" ? native : t));
   const k = arg("--keys")?.split(",");
-  for (const f of buildHost({ version: arg("--version"), channel: arg("--channel"), out: resolve(arg("--out") ?? "dist/host"), targets, keys: k ? { active: k[0] ?? "", recovery: k[1] ?? "" } : undefined })) console.log(f);
+  for (const f of buildHost({ version: arg("--version"), out: resolve(arg("--out") ?? "dist/host"), targets, keys: k ? { active: k[0] ?? "", recovery: k[1] ?? "" } : undefined })) console.log(f);
 }

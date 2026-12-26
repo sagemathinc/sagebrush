@@ -115,3 +115,66 @@ for w in [vector(L1, [1, 2]), vector(AA, [1, 2]), vector(QQbar, [1, 2]), vector(
     T('%s * K1' % w.base_ring(), lambda: w * vector(K1, [c, 1]))
 T('K1 mat L1 vec', lambda: matrix(K1, [[1, 0], [0, 1]]) * vector(L1, [1, 2]))
 T('L1 vec K1 mat', lambda: vector(L1, [1, 2]) * matrix(K1, [[1, 0], [0, 1]]))
+# vectors of a subspace over SR: parent and membership; a cross product leaves the subspace
+def show(tag, f):
+    try: print(tag, '@', f())
+    except Exception as e: print(tag, '@', type(e).__name__)
+a, b = var('a b')
+Ms = [('num', matrix(SR, [[1, 2], [2, 4]])), ('sqrt', matrix(SR, [[sqrt(2), 2], [2, 2*sqrt(2)]])), ('pi', matrix(SR, [[1, pi, 0], [2, 2*pi, 0], [0, 0, 0]])), ('sym', matrix(SR, [[a, b], [2*a, 2*b]]))]
+for n, M in Ms:
+    V = M.right_kernel()
+    for v in V.basis():
+        show(n + ' v', lambda: (v, v.parent() == V, v in V, v.base_ring()))
+        for s, w in [('3*v', 3*v), ('v + v', v + v), ('v - v', v - v), ('v/2', v/2), ('-v', -v)]:
+            show(n + ' ' + s, lambda: (w, w.parent() == V, w in V))
+        show(n + ' ones', lambda: vector(SR, [1]*len(v)) in V)
+        show(n + ' v + ones', lambda: (v + vector(SR, [1]*len(v))).parent())
+for V in [matrix(SR, [[1, pi, 0], [2, 2*pi, 0], [0, 0, 0]]).right_kernel(), (QQ^3).subspace([[1, 0, 2], [0, 1, 1]])]:
+    v, w = V.basis()
+    show('cross', lambda: (v.cross_product(w), v.cross_product(w).parent(), v.cross_product(w) in V))
+# vectors made by the space, and membership by the vector's ring
+for n, M in Ms + [('zero', matrix(SR, [[1, 0], [0, 1]])), ('full', matrix(SR, 2, 2))]:
+    V = M.right_kernel()
+    z = V.zero()
+    show(n + ' 0', lambda: (z, z.base_ring(), z.parent() == V, V(0) == z, 0 in V, 1 in V, z in V))
+    for v in V.basis():
+        w = V(list(2*v))
+        show(n + ' V(list)', lambda: (w, w.base_ring(), w[0].parent(), w.parent() == V, (w + w).parent() == V, w in V, list(w) in V, tuple(w) in V))
+V = matrix(SR, [[1, 2], [2, 4]]).right_kernel()
+for R in [ZZ, QQ, SR, RR, AA, QQbar, CC, RDF, GF(5), QQ['t']]:
+    show('member %s' % R, lambda: (vector(R, [2, -1]) in V, vector(R, [0, 0]) in V))
+    show('V(v) %s' % R, lambda: (V(vector(R, [2, -1])).base_ring(), V(vector(R, [2, -1])).parent() == V))
+V = matrix(SR, [[a, b]]).right_kernel(); v = V.basis()[0]; W = matrix(QQ, [[1, 2]]).right_kernel(); w = W.basis()[0]
+for s, u in [('a*v', a*v), ('v*sqrt(2)', v*sqrt(2)), ('v/a', v/a), ('a*v + v', a*v + v), ('v*I', v*I)]:
+    show(s, lambda: (u, u.parent() == V, u in V))
+for s, u in [('2*w', 2*w), ('sqrt(2)*w', sqrt(2)*w), ('w*a', w*a), ('w/2', w/2)]:
+    show(s, lambda: (u, u.parent()))
+
+# The bases of eigenspaces are immutable, their parent is the eigenspace; gen, zero and hash of the spaces
+for A in (matrix(QQ, [[2, 0], [0, 3]]), matrix(ZZ, [[2, 1], [0, 2]]), matrix(QuadraticField(5), [[2, 0], [0, 3]]), matrix(GF(7), [[2, 0], [0, 3]])):
+    for r in A.eigenspaces_right():
+        E = r[1]; v = E.basis()[0]
+        print(E.basis(), v.is_immutable(), all(w.is_immutable() for w in E.gens()), type(E.gens()).__name__, E.gens()[0] == v)
+E = matrix(QQ, [[2, 0], [0, 3]]).eigenspaces_right()[0][1]; W = matrix(QQ, [[1, 2, 3]]).right_kernel()
+print(E.gen(0), E.basis()[0].parent() is E, copy(E.basis()[0]).is_immutable(), W.gen(0), W.gen(1), W.zero(), W.zero().is_immutable())
+for f in (lambda: W.gen(2), lambda: W.gen(-1), lambda: E.gen(1), lambda: W([1, 2, 4]), lambda: W([1])):
+    try: print(f())
+    except Exception as ex: print(type(ex).__name__, ex)
+print(hash(vector([1, 2]).parent()) == hash(vector([3, 4]).parent()), hash(W) == hash(matrix(QQ, [[2, 4, 6]]).right_kernel()))
+# an eigenvector's parent is the kernel, in the basis of the eigenvectors
+def eigen(name, A):
+    for side in ('right', 'left'):
+        vectors, spaces = getattr(A, 'eigenvectors_' + side)(), getattr(A, 'eigenspaces_' + side)()
+        for (c, basis, m), (d, E) in zip(vectors, spaces):
+            K = getattr((A - c).change_ring(QQ), side + '_kernel')()
+            for v in basis:
+                P = v.parent()
+                print(name, side, c, m, v, [P == K, K == P, P != K, K != P, hash(P) == hash(K), P == E, E == K, K == E, hash(E) == hash(K)])
+                print([copy(v).parent() == K, (2*v).parent() == K, (v + v).parent() == K, v in K, v in E], P.coordinate_vector(v), P.coordinate_vector(-3*v), E.coordinate_vector(v), P)
+for name, A in [('nilpotent', matrix(QQ, [[0, 1], [0, 0]])), ('scalar', matrix(QQ, [[2, 0], [0, 2]])), ('plane', matrix(QQ, [[2, 0, 1], [0, 2, 3], [0, 0, 3]])),
+                ('repeated', matrix(QQ, [[1, 1, 0], [0, 1, 0], [1, 2, 1]])), ('singular', matrix(QQ, [[1, 2, 3], [2, 4, 6], [3, 6, 9]])), ('fractions', matrix(QQ, [[1/2, 1/3], [0, 1/3]])), ('integers', matrix(ZZ, [[2, 1], [1, 2]]))]:
+    eigen(name, A)
+P, Q = [e[1][0].parent() for e in matrix(QQ, [[2, 1], [1, 2]]).eigenvectors_right()]
+print(P == Q, P == QQ^2, matrix(QQ, 2, 2, 1).eigenvectors_right()[0][1][0].parent() == QQ^2, len({P, Q, P}))
+P = matrix(QQ, [[2, 0, 1], [0, 2, 3], [0, 0, 3]]).eigenvectors_right()[1][1][0].parent()
+print(P.dimension(), P.span([[1, 1, 0]]).basis(), P.subspace([[1, 1, 0], [0, 2, 0]]) == P, P.span([]).dimension())
