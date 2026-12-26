@@ -42,12 +42,14 @@ const projectName = (cwd: string) => { try { return dashed(realpathSync(cwd)); }
  *  letter or digit as ->/<session>.jsonl (on Windows too: C:\Users\x -> C--Users-x). For a folder whose name is longer
  *  than Claude Code keeps, its project folder is the one already there that starts with the cut name, or null if there
  *  isn't one yet (its hash isn't ours to guess). */
-export function transcriptPath(cwd: string, session: string, configDir?: string): string | null {
+export const transcriptPath = (cwd: string, session: string, configDir?: string): string | null => transcriptPaths(cwd, session, configDir)[0] ?? null;
+/** Every place that may be it: more than one only where folders with long names begin alike, which the hash alone tells
+ *  apart. */
+function transcriptPaths(cwd: string, session: string, configDir?: string): string[] {
   const projects = join(configBase(configDir), "projects"), name = projectName(cwd);
-  if (name.length <= PROJECT_NAME_MAX) return join(projects, name, `${session}.jsonl`);
+  if (name.length <= PROJECT_NAME_MAX) return [join(projects, name, `${session}.jsonl`)];
   const cut = name.slice(0, PROJECT_NAME_MAX);
-  try { for (const d of readdirSync(projects)) if (d.startsWith(cut + "-") && d.length > cut.length + 1) return join(projects, d, `${session}.jsonl`); } catch {}
-  return null;
+  try { return readdirSync(projects).filter((d) => d.startsWith(cut + "-") && d.length > cut.length + 1).map((d) => join(projects, d, `${session}.jsonl`)); } catch { return []; }
 }
 /** The session's transcript wherever Claude Code put it (projects/<any>/<session>.jsonl, the newest), or null. `cwd`: the
  *  working folder, whose own is found also where the folder of them all can't be listed (and one that an older host put
@@ -77,17 +79,22 @@ const PROJECT_RE = /^[A-Za-z0-9-]{1,255}$/;
  *  conversation). False when there's nowhere it can go (never a throw). */
 export function placeTranscript(from: string, cwd: string, session: string, configDir?: string): boolean {
   try {
-    let to = transcriptPath(cwd, session, configDir);
-    // (a long folder new to this account: the project folder named as where the transcript came from, if that's this
-    //  folder's cut name and a hash)
-    if (!to) {
-      const name = existsSync(projectNote(from)) ? readFileSync(projectNote(from), "utf8").trim() : basename(dirname(from)), cut = projectName(cwd).slice(0, PROJECT_NAME_MAX);
-      if (PROJECT_RE.test(name) && name.startsWith(cut + "-")) to = join(configBase(configDir), "projects", name, `${session}.jsonl`);
+    if (!existsSync(from)) return false;
+    const to = new Set(transcriptPaths(cwd, session, configDir)), cut = projectName(cwd);
+    // (a long folder: also the project folder named as where the transcript came from, if that's this folder's cut name
+    //  and a hash: it may be new to this account, which may have another's that begins alike)
+    if (cut.length > PROJECT_NAME_MAX) {
+      const name = existsSync(projectNote(from)) ? readFileSync(projectNote(from), "utf8").trim() : basename(dirname(from));
+      if (PROJECT_RE.test(name) && name.startsWith(cut.slice(0, PROJECT_NAME_MAX) + "-")) to.add(join(configBase(configDir), "projects", name, `${session}.jsonl`));
     }
-    if (!to || !existsSync(from)) return false;
-    mkdirSync(join(to, ".."), { recursive: true });
-    if (!existsSync(to) || statSync(from).mtimeMs > statSync(to).mtimeMs) copyRecord(from, to);
-    return true;
+    let put = false;
+    // (another folder's place that can't be written keeps nothing from this one's)
+    for (const f of to) try {
+      mkdirSync(join(f, ".."), { recursive: true });
+      if (!existsSync(f) || statSync(from).mtimeMs > statSync(f).mtimeMs) copyRecord(from, f);
+      put = true;
+    } catch {}
+    return put;
   } catch { return false; }
 }
 
@@ -240,7 +247,10 @@ export class ClaudeDriver {
     //  folder, and has more than the copy after a turn that was cut short, or that a host was killed in; or another
     //  account's, when that ran it last)
     const from: { f: string; at: number }[] = [], may = (f: string | null) => { try { if (f) from.push({ f, at: statSync(f).mtimeMs }); } catch {} };
-    if (s.started && this.o.kept) { may(this.o.kept(chat)); may(findTranscript(s.id, account.configDir, cwd)); }
+    if (s.started && this.o.kept) may(this.o.kept(chat));
+    // (this account's own too where the start wasn't noted: an older host may have put it under a linked folder's given path)
+    const mine = findTranscript(s.id, account.configDir, cwd);
+    if (s.started ? this.o.kept : hasBegun(mine)) may(mine);
     for (const d of new Set((this.o.configDirs?.() ?? []).map((c) => configBase(c)))) {
       const f = d === configBase(account.configDir) ? null : findTranscript(s.id, d, cwd);
       if (f && (s.started || hasBegun(f))) may(f);
