@@ -26,6 +26,8 @@ export type OpenModel = {
    *  this browser's GPU: unset is "auto", by the device) */
   temperature?: number;
   maxSteps?: number;
+  /** the thinking level the person chose, of caps.levels (unset: its usual one) */
+  effort?: string;
   maxTokens?: number;
   context?: number;
   /** OpenRouter's prices of it, as its list last had them: what a turn is estimated by when OpenRouter doesn't say its cost */

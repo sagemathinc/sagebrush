@@ -14,6 +14,7 @@ globalThis.localStorage ??= { getItem: (k) => kept.get(k) ?? null, setItem: (k, 
 globalThis.__sbRetryMs = 5;
 const { openModels, setKey, toolRow, OM_TOOLS } = await import("./open-model.ts");
 const { capsOf, ROOM_MAX } = await import("./core-backends.ts");
+const { trimSession } = await import("./pi-harness.ts");
 const { help, placeMap, BOARD_FORM, SPACE_FORM } = await import("./place-map.ts");
 const { search } = await import("./py-tools.ts");
 const { setIndexSource } = await import("./search.ts");
@@ -211,6 +212,31 @@ const docOf = (L, p) => JSON.parse(L.text(p));
   ok(none.turn.models[0].cost_usd === undefined && none.turn.models[0].est_usd === 0.00028 && none.turn.models[0].prices === today, "one request it says nothing of: the whole turn an estimate, with the day of the prices, never half a sum", none.turn.models);
   ok(c.t.openModel.price?.in === 0.1 && c.t.openModel.price.out === 0.4, "…by the list its picker shows, read for a model chosen before it was kept", c.t.openModel.price);
   ok(!/sk-or|Look/.test(JSON.stringify([none.turn.models, kept.get("sb-open-model-prices-v1")])) && JSON.parse(kept.get("sb-open-model-prices-v1")).of["maker/thinks"][0] === 0.1, "no key and no words in what's kept of it");
+}
+// ---- thinking levels: those OpenRouter's list says a model has, read at each message, kept with the turn; its thinking
+//      shown, and sent back as it came with the results of the calls it was for
+{
+  const of = (reasoning, sp = ["reasoning", "tools"]) => capsOf({ supported_parameters: sp, reasoning }).levels;
+  ok(JSON.stringify([of({ mandatory: true, supported_efforts: ["max", "high", "low"] }), of({ mandatory: false, supported_efforts: ["high", "medium"] }), of({ mandatory: false, supported_efforts: null }).of, of({ mandatory: false })])
+    === JSON.stringify([{ of: ["low", "high", "max"], usual: "low" }, { of: ["none", "medium", "high"], usual: "none" }, ["none", "minimal", "low", "medium", "high", "xhigh", "max"], { of: ["none", "on"], usual: "none" }]), "a model's levels, least first, with off unless it always thinks; one with no efforts: off or on");
+  ok([of({ mandatory: true }), of({ mandatory: true, supported_efforts: ["high"] }), of(null), of({ supported_efforts: ["low", "high"] }, ["tools"])].every((x) => x === null), "one with no choice, or that doesn't think: none");
+  const c = chat(), info = async (text, ...a) => { const r = await c.say(text, ...a); return { ...r, sent: r.bodies.map((b) => [b.reasoning, b.max_tokens]), said: [r.turn.info?.effort, r.turn.models?.[0]?.effort] }; };
+  const first = await info("Hello", says("Hi."));
+  ok(JSON.stringify(first.sent) === '[[{"effort":"low"},32000]]' && first.said.join() === "low,low", "none chosen: the least, said with the turn and with what it used", [first.sent, first.said]);
+  c.t.openModel.effort = "max";
+  const det = [{ type: "reasoning.text", text: "Look at the ", id: "r1", format: "maker-v1", index: 0 }, { type: "reasoning.text", text: "files first.", id: "r1", format: "maker-v1", index: 0 }, { type: "reasoning.encrypted", data: "b64==", id: "r2", format: "maker-v1", index: 1 }];
+  const think = det.map((d) => sse({ role: "assistant", content: "", reasoning: d.text ?? null, reasoning_details: [d] })).join("");
+  const next = await info("What's here?", think + makes("ls", { path: "browser:/" }), says("Nothing."));
+  ok(JSON.stringify(next.sent) === '[[{"effort":"max"},64000],[{"effort":"max"},64000]]' && next.said.join() === "max,max", "another chosen: from the next message on, in all its requests, with room for it", [next.sent, next.said]);
+  ok(next.turn.parts[0]?.kind === "thinking" && next.turn.parts[0].text === "Look at the files first.", "its thinking is shown in the turn, before what it did", next.turn.parts);
+  const back = next.bodies[1].messages.findLast((m) => m.role === "assistant");
+  ok((back.reasoning_details ?? []).filter((d) => d.type === "reasoning.text").map((d) => d.text).join("") === "Look at the files first." && back.reasoning_details.some((d) => d.type === "reasoning.encrypted" && d.data === "b64==") && back.tool_calls?.length === 1, "…and goes back with its call's result, as it came", back);
+  c.t.openModel.effort = "medium";
+  ok(JSON.stringify((await info("Again", says("Yes."))).sent) === '[[{"effort":"low"},32000]]', "a level the model hasn't: its usual one");
+  const off = await chat({ model: { effort: "high", caps: capsOf({ context_length: 200000, supported_parameters: ["tools"] }) } }).say("Hello", says("Hi."));
+  ok(!("reasoning" in off.bodies[0]) && off.turn.info?.effort === undefined && off.turn.models[0].effort === undefined, "a model that has none: nothing sent, nothing said", off.turn.info);
+  const long = [{ role: "user", content: "a" }, { role: "assistant", content: [{ type: "thinking", thinking: "x".repeat(70_000) }, { type: "text", text: "yes" }] }], kept2 = trimSession(long);
+  ok(kept2.length === 2 && kept2[1].content.length === 1 && kept2[1].content[0].text === "yes" && trimSession(long.slice(0, 1)).length === 1, "a long thinking isn't kept in place of the conversation", kept2.length);
 }
 srv.close();
 console.log(fails ? `${fails} of ${n} failed` : `ok: what an open model is told, ${n} checks`);

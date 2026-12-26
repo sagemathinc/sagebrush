@@ -5,6 +5,7 @@
 // expired or expires within a day, less than a fifth of its credit left, providers that may train on the prompts.
 // Used for a chat's model in this browser (open-model.ts drawOptions) and on a host (page.ts drawHostOpenOptions).
 import { focusBack } from "../../workspace/focus-back";
+import { rowOf, rows } from "../page/runs-on";
 import type { KeyInfo } from "./core-backends";
 
 const DAY = 86_400_000;
@@ -34,7 +35,7 @@ function style() {
   if (styled) return; styled = true;
   const s = document.createElement("style");
   s.textContent = `
-  #agent-opts:has(> .om-line) { gap: 0; }
+  #agent-opts:has(> .om-line) { gap: 0; } #agent-opts > .om-level { font-size: 12.5px; margin-right: 8px; flex: none; }
   .om-line { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; max-width: 100%; min-width: 0; font-size: 12.5px; line-height: 1.7; color: var(--muted, #6b6a63); cursor: pointer; white-space: nowrap; padding: 0 6px; border-radius: 6px; }
   .om-line:hover, .om-line:focus-visible { color: var(--ink, #24231f); background: rgba(0,0,0,.045); }
   .om-line:focus-visible { outline: 2px solid var(--accent2, #4a6b49); outline-offset: 1px; }
@@ -76,6 +77,8 @@ export type LineParts = {
   /** short facts after it ("temp 0", "12 steps", "$1.73 left"); empty ones are left out */
   bits: string[];
   warns: string[];
+  /** the model's thinking levels, beside the line as Claude's and Codex's are: none for a model that has none */
+  level?: { of: string[]; usual: string; chosen?: string; set: (v: string) => void };
   /** which chat it's of (a late repaint of another chat's line never lands) */
   chat: string;
 };
@@ -84,9 +87,11 @@ export function drawLine(box: HTMLElement, p: LineParts, open: () => void): HTML
   style();
   // (the same line again (the page redraws as an answer streams): the button kept, so a click on it, pressed while a
   //  redraw comes, still lands)
-  const sig = JSON.stringify([p.chat, p.label, p.bits.filter(Boolean), p.warns]);
+  const sig = JSON.stringify([p.chat, p.label, p.bits.filter(Boolean), p.warns, p.level?.of, p.level?.usual]);
+  const word = (v: string) => (v === "none" ? "Off" : v[0].toUpperCase() + v.slice(1));
+  const tune = (s: HTMLSelectElement | null) => { if (!s || !p.level) return; const { chosen, of, usual, set } = p.level; s.value = chosen && of.includes(chosen) ? rowOf(chosen, usual) : ""; s.onchange = () => set(s.value); };
   const was = box.querySelector<HTMLButtonElement>(":scope > .om-line");
-  if (was && was.dataset.sig === sig) { was.onclick = open; box.hidden = false; return was; }
+  if (was && was.dataset.sig === sig) { was.onclick = open; tune(box.querySelector(":scope > .om-level")); box.hidden = false; return was; }
   const span = (cls: string, text: string) => Object.assign(document.createElement("span"), { className: cls, textContent: text });
   const [name, ...where] = p.label.split(" · ");
   const b = Object.assign(document.createElement("button"), { type: "button", className: "om-line" });
@@ -101,7 +106,9 @@ export function drawLine(box: HTMLElement, p: LineParts, open: () => void): HTML
   const gear = span("om-l-gear", ""); gear.innerHTML = GEAR;
   b.append(text, ...p.warns.map((w) => span("om-l-warn", w)), gear);
   b.onclick = open;
-  box.replaceChildren(b);
+  const s = p.level ? Object.assign(document.createElement("select"), { className: "om-level" }) : null;
+  if (s) { s.title = "Thinking level"; s.setAttribute("aria-label", "Thinking level"); for (const r of rows(p.level!.of.map((v) => ({ v, t: word(v) })), { v: p.level!.usual, t: word(p.level!.usual) }, "")) s.append(new Option(r.t, r.v)); tune(s); }
+  box.replaceChildren(...(s ? [s] : []), b);
   box.hidden = false;
   return b;
 }

@@ -17,7 +17,7 @@
 //     if they say not to remember it), sent only to the endpoint they're for, in its Authorization header; never in a
 //     chat, never logged, never to a host.
 import type { RawModel } from "./model-rank";
-import { capsOf, CREDIT_LIMIT, DEFAULT_CAPS, FREE_LIMITED, keyInfoOf, NO_CREDITS, NO_PROVIDER, OPENROUTER, ROOM, scrubSecrets, type Caps, type KeyInfo } from "./core-backends";
+import { atLevel, capsOf, CREDIT_LIMIT, DEFAULT_CAPS, FREE_LIMITED, keyInfoOf, levelIn, NO_CREDITS, NO_PROVIDER, OPENROUTER, ROOM, scrubSecrets, type Caps, type KeyInfo } from "./core-backends";
 import { errText, type Msg, type Step } from "./harness";
 import { NEW_MESSAGE, SUMMARY_END, piOpenAI, piOverBackend, runAgentPi, trimSession, WEB_TURN_MAX, type PiSpec, type WebUse, userTextOf } from "./pi-harness";
 import { CONTEXTS, contextFor, ensureLocal, recoveringLocal, withEngine, type Prep } from "./webllm/engine";
@@ -283,7 +283,7 @@ export function piSpecOf(m: OpenModel): PiSpec {
   const base = m.provider === "openrouter" ? openRouterBase() : endpointBase(String(m.base ?? ""));
   if (!base) throw new Error("This chat's endpoint URL isn't allowed (https, or http only to this computer or a private address): choose its model again.");
   const slot = keySlot(m);
-  return piOpenAI({ base, key: () => keyFor(slot), model: m.model, caps: m.caps ?? DEFAULT_CAPS, name: m.name, label: labelOf(m), context: m.context ?? m.caps?.context, openrouter: m.provider === "openrouter", ...(m.provider === "openrouter" ? { privacy: () => ({ allowCollection: m.allowCollection, zdr: m.zdr }), web: () => webOn(m) } : {}) });
+  return piOpenAI({ base, key: () => keyFor(slot), model: m.model, caps: atLevel(m.caps ?? DEFAULT_CAPS, m.effort), name: m.name, label: labelOf(m), context: m.context ?? m.caps?.context, openrouter: m.provider === "openrouter", ...(m.provider === "openrouter" ? { privacy: () => ({ allowCollection: m.allowCollection, zdr: m.zdr }), web: () => webOn(m) } : {}) });
 }
 /** The model's own transcript kept with a chat, when it's of this model since the last "Context cleared" and not empty
  *  (a trimmed-away one: the chat's plain history is given instead, so the model is never left with nothing), and it holds
@@ -401,6 +401,9 @@ export function openModels(d: OMDeps) {
       // (a model chosen before the page kept what it can do, or a while ago: read again from OpenRouter's public list)
       await orStop(freshen(m)).then((changed) => { if (changed) d.save(); }).catch(() => {});
       if (ac.signal.aborted) return finish("interrupted");
+      // (the thinking level of this turn: read once, now; kept with the turn and with what it used)
+      const level = levelIn(m.caps, m.effort), effort = level === "none" ? "off" : level;
+      if (effort) emit({ type: "turn_info", effort });
       let mid = 0;
       const tidy = (x: string) => tidyReply(x, isAddress((d.files?.locations ?? allLocations)()));
       const say = (text: string) => { const id = `m${++mid}`; emit({ type: "message_revised", message: id, revision: 1 }); emit({ type: "text_delta", message: id, revision: 1, text: tidy(text) }); };
@@ -600,7 +603,7 @@ export function openModels(d: OMDeps) {
       const run = async (msg: string, session: AgentMessage[] | undefined) => {
         runs++;
         const r = await runAgentPi(spec, tools, msg, {
-          maxSteps: stepCap(m), maxTokens: m.maxTokens ?? (local ? LOCAL_MAX_TOKENS : m.caps?.room ?? ROOM), temperature: m.temperature ?? 0, signal: ac.signal,
+          maxSteps: stepCap(m), maxTokens: m.maxTokens ?? (local ? LOCAL_MAX_TOKENS : atLevel(m.caps ?? DEFAULT_CAPS, m.effort).room ?? ROOM), temperature: m.temperature ?? 0, signal: ac.signal,
           // (this browser's model has the same file tools as any other; the lean prompt only when it has none, as every
           //  prompt token is prefill time on a laptop)
           // (the same tools whichever: on this browser's GPU said in a few words each, with the lean prompt that uses them)
@@ -613,8 +616,8 @@ export function openModels(d: OMDeps) {
             const code = s.tool === "run_python" && typeof s.args?.code === "string" ? s.args.code : "";
             emit({ type: "tool_call_started", call: id, tool: s.tool, name: w.name, summary: w.summary, ...(code ? { input: code } : {}) });
           },
-          steer: () => steers.splice(0), onText: stream,
-          onUse: (u) => sum.add({ model: m.model, from: local ? "browser" : m.provider === "openrouter" ? "openrouter" : "own", ...u }, u.input_tokens + (u.cache_read_tokens ?? 0) + (u.cache_write_tokens ?? 0)),
+          steer: () => steers.splice(0), onText: stream, onThinking: (x: string) => { if (!ended && x) emit({ type: "thinking_delta", text: scrubKeys(x) }); },
+          onUse: (u) => sum.add({ model: m.model, from: local ? "browser" : m.provider === "openrouter" ? "openrouter" : "own", ...(effort ? { effort } : {}), ...u }, u.input_tokens + (u.cache_read_tokens ?? 0) + (u.cache_write_tokens ?? 0)),
           onPhase: setPhase, onDelta: (n: number) => { chars += n; },
           // (a streamed model's speeds from its timing; this browser's come from its own figures, above)
           ...(local ? {} : { onSpeed: (x: { input: number; output: number; prefillMs: number; decodeMs: number }) => addSpeed(x.input, x.prefillMs, x.output, x.decodeMs > 50 ? x.decodeMs : 0) }),
@@ -710,6 +713,7 @@ export function openModels(d: OMDeps) {
     };
   }
 
+  const asked = new WeakSet<OpenModel>();
   /** Under the composer: one quiet line (the model, its temperature and steps, what's left of its key, a warning only
    *  when it matters) that opens the "Model settings" dialog (settings.ts). */
   function drawOptions(box: HTMLElement, chat: string, change: () => void) {
@@ -717,11 +721,13 @@ export function openModels(d: OMDeps) {
     if (!m) { box.replaceChildren(); box.hidden = true; return; }
     const or = m.provider === "openrouter";
     const ctx = m.provider === "webllm" ? [m.context ? `context ${m.context.toLocaleString()}` : "context auto"] : [];
-    const paint = (i: KeyInfo | null) => drawLine(box, { chat, label: labelOf(m), bits: [`temp ${m.temperature ?? 0}`, stepsWords(m), ...ctx, ...(webOn(m) ? ["web"] : []), leftWords(i)], warns: lineWarnings({ keyInfo: i, allowCollection: or && !!m.allowCollection }) }, () => openSettings(box, chat, change, i));
+    const paint = (i: KeyInfo | null) => drawLine(box, { chat, label: labelOf(m), bits: [`temp ${m.temperature ?? 0}`, stepsWords(m), ...ctx, ...(webOn(m) ? ["web"] : []), leftWords(i)], warns: lineWarnings({ keyInfo: i, allowCollection: or && !!m.allowCollection }), ...(m.caps?.levels ? { level: { ...m.caps.levels, chosen: m.effort, set: (v: string) => { const now = of(chat); if (now) { if (v) now.effort = v; else delete now.effort; d.save(); } } } } : {}) }, () => openSettings(box, chat, change, i));
     // (what's already known of the key's limit, at once: a redraw paints the line as it was)
     paint(or ? keyInfoKnown(keyFor("openrouter")) : null);
     // (an OpenRouter key's limit: asked of OpenRouter with the key, which stays in this browser; the line repainted if
     //  it's still this chat's)
+    // (a model chosen before its thinking levels were kept: they're read once, and the line drawn again with them)
+    if (or && m.caps?.levels === undefined && !asked.has(m)) { asked.add(m); void freshen(m).then((yes) => { if (yes) { d.save(); if (lineOf(box, chat) && of(chat) === m) drawOptions(box, chat, change); } }); }
     if (or) void keyInfoCached(keyFor("openrouter")).then((i) => { if (lineOf(box, chat) && of(chat) === m) paint(i); });
   }
   /** The dialog: the model (Change…), its temperature, its step cap, web search, its key's limit and OpenRouter's
@@ -869,7 +875,7 @@ export function knownCatalogue(base = openRouterBase()): Promise<CatModel[]> {
  *  with none of that yet waits for it (FRESH_MS at most: then it goes as it is). True: something changed. */
 const FRESH_MS = 4000;
 export async function freshen(m: OpenModel): Promise<boolean> {
-  if (m.provider !== "openrouter" || m.caps?.room) {
+  if (m.provider !== "openrouter" || (m.caps?.room && m.caps.levels !== undefined)) {
     // (its prices of today: for this turn if they come in time, never waited for)
     if (m.provider === "openrouter" && m.price?.at !== new Date().toISOString().slice(0, 10)) void knownCatalogue().then((l) => { const p = l.find((x) => x.id === m.model)?.price; if (p) m.price = p; }, () => {});
     return false;

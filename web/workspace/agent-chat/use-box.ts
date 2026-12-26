@@ -61,7 +61,8 @@ export function useBox(turn: Turn, time: string): string {
   const named = (m: ModelUse) => `${m.model ? modelWords(m.model) : "Unknown model"}${m.effort ? `, ${m.effort}` : ""}${m.by ? " (subagent)" : ""}`;
   const cost = costOfTurn(turn), rows: [string, string, string?][] = [
     ["Model", model ? modelWords(model) : "not known", model],
-    ["Thinking level", effort ?? "not known"],
+    // (an open model that has no levels has nothing here)
+    ...(effort || !main.some((m) => m.from) ? [["Thinking level", effort ?? "not known"] as [string, string]] : []),
     ["New input", n(num(u.input_tokens))],
     ...(u.cache_read_tokens !== undefined ? [["Read from cache", n(num(u.cache_read_tokens))] as [string, string]] : []),
     ...(u.cache_write_tokens !== undefined ? [["Written to cache", n(num(u.cache_write_tokens))] as [string, string]] : []),

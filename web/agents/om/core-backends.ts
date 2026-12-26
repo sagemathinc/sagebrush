@@ -8,22 +8,48 @@
 export const OPENROUTER = "https://openrouter.ai/api/v1";
 /** What a model takes: how a schema is given (json_schema, json_object, or none: plain text, the first valid object
  *  read from it), whether stop sequences are, and its reasoning settings (off where it may be, else the least). */
-export type Caps = { json: "json_schema" | "json_object" | "none"; stop: boolean; reasoning?: Record<string, unknown>; /** the tokens a reply may have, its thinking and its tool calls' arguments in them */ room?: number; /** its context, in tokens */ context?: number };
+export type Caps = { json: "json_schema" | "json_object" | "none"; stop: boolean; reasoning?: Record<string, unknown>; /** the tokens a reply may have, its thinking and its tool calls' arguments in them */ room?: number; /** its context, in tokens */ context?: number;
+  /** the thinking levels there are to choose from (null: none; not there: saved before they were read), and room for the high ones */ levels?: Levels | null; more?: number };
+/** A model's thinking levels, least first ("none": off; "on": one that's only on or off), and which it runs with when
+ *  none is chosen: `usual`. */
+export type Levels = { of: string[]; usual: string };
 /** The most a reply may have (ROOM_MAX; less for a model that can't): thinking, words and a tool call's arguments share
  *  it, so one that's too small ends a reply in the middle of a sentence or a call, or, all of it spent on thinking, with
  *  nothing at all. What isn't used costs nothing. ROOM: a model of which it isn't known. */
 export const ROOM_MAX = 32_000, ROOM = 8192;
+/** …and for a level that spends most of a reply on thinking (OpenRouter: high, 80% of the room; xhigh and max, 95%). */
+export const ROOM_THINKING = 64_000;
+const LEVELS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+/** What OpenRouter's list says of a model's thinking, as levels: its supported_efforts (null: it takes any; none given: no
+ *  choice of them, only on or off), "none" too unless it always thinks. One level isn't a choice. The usual: off, or the
+ *  least it has, as an agent's many short steps are quick and cheap that way. */
+function levelsOf(r: { mandatory?: boolean; supported_efforts?: string[] | null }): Levels | null {
+  const efforts = r.supported_efforts === null ? LEVELS.slice(1) : Array.isArray(r.supported_efforts) ? LEVELS.filter((e) => r.supported_efforts!.includes(e)) : [];
+  const of = !efforts.some((e) => e !== "none") ? (r.mandatory ? [] : ["none", "on"]) : r.mandatory ? efforts.filter((e) => e !== "none") : ["none", ...efforts.filter((e) => e !== "none")];
+  return of.length > 1 ? { of, usual: of[0] === "minimal" || of[0] === "none" ? of[0] : of.find((e) => e === "low" || e === "medium") ?? of[0] } : null;
+}
+/** The level a turn runs with: the one chosen, if the model has it, else its usual one; "" for a model with none. */
+export const levelIn = (caps: Caps | undefined, chosen: string | undefined): string => (caps?.levels ? (chosen && caps.levels.of.includes(chosen) ? chosen : caps.levels.usual) : "");
+/** …and what a request says for it (OpenRouter's `reasoning`), and the room its replies have. */
+export function atLevel(caps: Caps, chosen: string | undefined): Caps {
+  const l = levelIn(caps, chosen);
+  if (!l) return caps;
+  const reasoning = l === "none" ? (caps.reasoning && "effort" in caps.reasoning && caps.reasoning.effort === "none" ? { effort: "none" } : { enabled: false }) : l === "on" ? { enabled: true } : { effort: l };
+  return { ...caps, reasoning, ...(caps.more && ["high", "xhigh", "max"].includes(l) ? { room: caps.more } : {}) };
+}
 /** OpenRouter's model metadata (GET /api/v1/models), as Caps. */
-export function capsOf(m: { supported_parameters?: string[]; context_length?: unknown; top_provider?: { max_completion_tokens?: unknown } | null; reasoning?: { mandatory?: boolean; supported_efforts?: string[] } | null } | null | undefined): Caps {
+export function capsOf(m: { supported_parameters?: string[]; context_length?: unknown; top_provider?: { max_completion_tokens?: unknown } | null; reasoning?: { mandatory?: boolean; supported_efforts?: string[] | null } | null } | null | undefined): Caps {
   const sp = new Set(m?.supported_parameters ?? []);
   const json = sp.has("structured_outputs") ? "json_schema" : sp.has("response_format") ? "json_object" : "none";
   let reasoning: Record<string, unknown> | undefined;
   if (sp.has("reasoning") && m?.reasoning) {
     const efforts = m.reasoning.supported_efforts ?? [];
-    reasoning = !m.reasoning.mandatory ? (efforts.includes("none") ? { effort: "none" } : { enabled: false }) : { ...(efforts.length ? { effort: ["minimal", "low", "medium"].find((e) => efforts.includes(e)) ?? efforts.at(-1) } : {}), exclude: true };
+    reasoning = !m.reasoning.mandatory ? (efforts.includes("none") ? { effort: "none" } : { enabled: false }) : { ...(efforts.length ? { effort: ["minimal", "low", "medium"].find((e) => efforts.includes(e)) ?? efforts.at(-1) } : {}) };
+    if (!Object.keys(reasoning).length) reasoning = undefined;
   }
   const most = Number(m?.top_provider?.max_completion_tokens) || ROOM_MAX, context = Number(m?.context_length) || 0;
-  return { json, stop: sp.has("stop"), ...(reasoning ? { reasoning } : {}), room: Math.max(1024, Math.min(ROOM_MAX, most, context ? Math.floor(context / 3) : ROOM_MAX)), ...(context ? { context } : {}) };
+  const room = (max: number) => Math.max(1024, Math.min(max, most, context ? Math.floor(context / 3) : max)), levels = sp.has("reasoning") && m?.reasoning ? levelsOf(m.reasoning) : null;
+  return { json, stop: sp.has("stop"), ...(reasoning ? { reasoning } : {}), room: room(ROOM_MAX), levels, ...(levels && most > ROOM_MAX ? { more: room(ROOM_THINKING) } : {}), ...(context ? { context } : {}) };
 }
 export const DEFAULT_CAPS: Caps = { json: "json_schema", stop: true };
 /** The words for a key whose credit limit is used up (OpenRouter's 402, or 403, with limit_source openrouter_key_limit),

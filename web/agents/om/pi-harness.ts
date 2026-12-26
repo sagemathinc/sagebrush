@@ -223,6 +223,8 @@ export function textToolCall(text: string, names: Set<string>): { name: string; 
 
 export type PiRunOpts = RunOpts & {
   /** each piece of the model's text as it streams (the chat's message), by the model turn it is in */
+  /** the model's thinking, as it comes */
+  onThinking?: (delta: string) => void;
   onText?: (turn: number, delta: string) => void;
   /** the text streamed for that model turn is taken back (it was a tool call written as text, run for it instead) */
   onRetract?: (turn: number) => void;
@@ -339,6 +341,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
       if (!firstAt && ae?.type !== "start") { firstAt = performance.now(); o.onPhase?.("streaming"); }
       if (typeof ae?.delta === "string" && ae.delta) o.onDelta?.(ae.delta.length);
     }
+    if (e.type === "message_update" && (e.assistantMessageEvent as any).type === "thinking_delta") o.onThinking?.(String((e.assistantMessageEvent as any).delta ?? ""));
     if (e.type === "message_update" && (e.assistantMessageEvent as any).type === "text_delta") o.onText?.(calls + 1, (e.assistantMessageEvent as any).delta);
     if (e.type === "message_end" && (e.message as AssistantMessage).role === "assistant") {
       const m = e.message as AssistantMessage;
@@ -430,6 +433,9 @@ const NOT_A_START = new Set([EMPTY_NUDGE, CUT_NUDGE, TEXT_CALL_NUDGE, ONE_LEFT])
 const STEER = "The person adds, while you work: ";
 export function trimSession(s: AgentMessage[], chars = 60_000): AgentMessage[] {
   let out = s;
+  // (the model's thinking goes back with what it said, whole, while there's room; too much of it goes first: a model needs
+  //  it for the calls of the turn it's in, and that turn is over)
+  if (JSON.stringify(out).length > chars) out = out.map((m) => ((m as { role?: string }).role === "assistant" && Array.isArray((m as AssistantMessage).content) ? { ...m, content: (m as AssistantMessage).content.filter((c) => c.type !== "thinking") } as AgentMessage : m));
   while (JSON.stringify(out).length > chars) {
     const next = out.findIndex((m, i) => { if (i === 0) return false; const t = userTextOf(m); return t !== null && !t.startsWith(STEER) && !NOT_A_START.has(t); });
     if (next <= 0) return [];
