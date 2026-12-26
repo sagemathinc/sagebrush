@@ -7,7 +7,7 @@ import { join } from "node:path";
 // m[1:3], m[m > 2], a[1, 2, 3], a[, , 1] and table(x)[1]: the part one-index (lib/_rill/parts/one_index/, written from
 // public documentation; rill-tests/basis/one-index/ has the basis of each step).  Its author's tests on Rill's values;
 // what programs print, as R 4.5.3 did; that reads Rill's own `[` answers don't load the part; that assignments and what
-// was refused before stay as they were; and the measured memory.
+// was refused before stay as they were; what a missing argument is; and the measured memory.
 
 const ROOT = join(__dirname, "..", "..");
 const CLI = join(__dirname, "..", "src", "cli.js");
@@ -84,6 +84,37 @@ test("refused in words: what belongs to other parts, a class with its own way of
     // (a method of the program's own isn't called yet, and its value is never replaced by another)
     ["\"[.table\" <- function(x, i) 'mine'; table(1:2)[1]", no("a method of the program's own for `[`")],
     ["f <- function() { `[.AsIs` <- function(x, i) 'mine'; I(1:3)[1] }; f()", no("a method of the program's own for `[`")],
+    ["\"[.table\" <- function(x, ...) 'mine'; summary(c(1, 2, 3))[1]", no("a method of the program's own for `[`")],
+    // (a column number may have a name, and no other attribute)
+    ["mtcars[1:2, I(2)]", no("selecting columns with this index")],
+    ["print(summary(c('a', 'b'))[], quote = TRUE)", no("print(quote =) of this kind of value")],
+    ["print(summary(c(1, 2))[], na.print = '-')", no("print(na.print =) of this kind of value")],
+  ]);
+});
+
+test("a function's own missing argument is an empty subscript of `[`, and an error anywhere else", { timeout: 60000 }, () => {
+  // (as in R 4.5.3, whose header names the call that has the argument; what is empty is in programs.json)
+  const missing = (name: string, call: string, calls = "") =>
+    `Error in ${call} : argument "${name}" is missing, with no default\n${calls}`;
+  same([
+    ["f <- function(x, i) x[i]; f(factor(1))", missing("i", "f(factor(1))")],
+    ["f <- function(x, i) x[i]; f(table(1))", missing("i", "f(table(1))")],
+    ["f <- function(x, i) x[i]; f(I(1))", missing("i", "f(I(1))")],
+    ["f <- function(x, i) x[i]; f(as.Date(1))", missing("i", "f(as.Date(1))")],
+    ["f <- function(d, drop) d[1, drop = drop]; f(factor(1))", missing("drop", "f(factor(1))")],
+    ["f <- function(d, drop) d[1, 1, drop = drop]; f(mtcars)", missing("drop", "f(mtcars)")],
+    ["f <- function(m, i) { g <- function() m[i]; g() }; f(1:3)", missing("i", "g()", "Calls: f -> g\n")],
+    ["f <- function(m, i) g(m, i); g <- function(m, ...) m[...]; f(1:3)", missing("i", "f(1:3)", "Calls: f -> g\n")],
+    ["f <- function(x, i) sapply(list(x), \"[\", i); f(1:3)", missing("i", "f(1:3)", "Calls: f -> sapply -> lapply\n")],
+    ["f <- function(x, i) paste(x, i); f(1)", missing("i", "f(1)")],
+    ["f <- function(x, i) mean(i); f(1)", missing("i", "f(1)")],
+    ["f <- function(x, i) seq(x, i); f(1)", missing("i", "f(1)")],
+    // (R says "missing subscript" for `[[`, and assigns to all of x; Rill did and does stop here)
+    ["f <- function(x, i) x[[i]]; f(1:3)", missing("i", "f(1:3)")],
+    ["f <- function(x, i) { x[i] <- 0L; x }; f(1:3)", missing("i", "f(1:3)")],
+    // (a second drop for a table: R's message, without a header of its own there)
+    ["t <- table(c(1, 1, 2)); t[1, drop = TRUE, drop = FALSE]",
+      'Error in t[1, drop = TRUE, drop = FALSE] : \n  formal argument "drop" matched by multiple actual arguments\n'],
   ]);
 });
 
@@ -106,4 +137,7 @@ test("§8.5: the measured peak of each form stays within what it reserves", { ti
   const r = spawnSync("python3", [join(DIR, "peaks.py")], { encoding: "utf8", timeout: 110000 });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /\n\d+ reads, none above its reservation, 0 bytes still open\n$/);
+  // (the engine measures no memory: that a read of one value makes no copy of x is checked on the host)
+  const checks = spawnSync("python3", [join(DIR, "test_one_index.py"), "checks"], { encoding: "utf8", timeout: 110000 });
+  assert.match(checks.stdout, /checks 349 failed 0 ;/, checks.stdout + checks.stderr);
 });

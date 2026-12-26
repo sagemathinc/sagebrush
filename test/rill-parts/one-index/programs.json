@@ -434,5 +434,517 @@
 [
 "a <- array(1:8, c(2,2,2)); names(a[1,1,])",
 "NULL\n"
+],
+[
+"matrix(1:6, 2)[1, 1:2, drop = \"F\"]",
+"     [,1] [,2]\n[1,]    1    3\n"
+],
+[
+"matrix(1:6, 2)[-6]",
+"[1] 1 2 3 4 5\n"
+],
+[
+"matrix(1:6, 2)[c(0, 6)]",
+"[1] 6\n"
+],
+[
+"m <- matrix(1:6, 2, dimnames = list(c(\"a\", \"a\"), NULL)); m[c(\"a\", \"a\", \"a\", \"a\", \"a\"), ]",
+"  [,1] [,2] [,3]\na    1    3    5\na    1    3    5\na    1    3    5\na    1    3    5\na    1    3    5\n"
+],
+[
+"m <- matrix(1:6, 2, dimnames = list(c(\"a\", \"\"), NULL)); m[\"\", ]",
+"Error in m[\"\", ] : subscript out of bounds\n"
+],
+[
+"x <- table(c(\"\", \"b\", \"c\")); x[c(\"\", \"b\", \"c\", \"b\", \"c\")]",
+"\n<NA>    b    c    b    c \n        1    1    1    1 \n"
+],
+[
+"m <- matrix(1:6, 2, dimnames = list(c(\"a\", NA), NULL)); m[c(\"a\", NA, \"a\", \"a\", \"a\"), ]",
+"Error in m[c(\"a\", NA, \"a\", \"a\", \"a\"), ] : subscript out of bounds\n"
+],
+[
+"(as.Date(\"2024-01-05\") - as.Date(\"2024-01-01\"))[]",
+"Time difference of 4 days\n"
+],
+[
+"m <- matrix(1:6, 2); m[1, drop = 2]",
+"[1] 1\n"
+],
+[
+"rbind(a = 1:2, b = 3:4)[1, 2]",
+"a \n2 \n"
+],
+[
+"matrix(1:6, 2)[1, 4]",
+"Error in matrix(1:6, 2)[1, 4] : subscript out of bounds\n"
+],
+[
+"e <- globalenv(); e[1]",
+"Error in e[1] : object of type 'environment' is not subsettable\n"
+],
+[
+"(1:3)[1, drop = FALSE, drop = TRUE]",
+"Error in (1:3)[1, drop = FALSE, drop = TRUE] : \n  incorrect number of dimensions\n"
+],
+[
+"a <- array(1:8, c(2, 2, 2), dimnames = list(c(\"a\", \"b\"), NULL, NULL)); a[0, , 1]",
+"     [,1] [,2]\n"
+],
+[
+"m <- matrix(1:6, 2, dimnames = list(c(\"a\", \"b\"), NULL)); m[0, 1]",
+"integer(0)\n"
+],
+[
+"\"abc\"[1]",
+"[1] \"abc\"\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]\nmtcars[1:2, v]",
+"[1] 6 6\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]\nmtcars[1, v]",
+"[1] 6\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]\nhead(mtcars[v], 3)",
+"              cyl\nMazda RX4       6\nMazda RX4 Wag   6\nDatsun 710      4\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]\nmtcars[1:3, c(1, v)]",
+"               mpg cyl\nMazda RX4     21.0   6\nMazda RX4 Wag 21.0   6\nDatsun 710    22.8   4\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]\nmtcars[1:2, -v]",
+"              mpg disp  hp drat    wt  qsec vs am gear carb\nMazda RX4      21  160 110  3.9 2.620 16.46  0  1    4    4\nMazda RX4 Wag  21  160 110  3.9 2.875 17.02  0  1    4    4\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]\nr <- cbind(col = 1:3); for (k in 1:3) print(mean(mtcars[, r[k, 1]]))",
+"[1] 20.09062\n[1] 6.1875\n[1] 230.7219\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]\np <- cbind(i = 1:2, j = 3:4); for (k in 1:2) print(cor(mtcars[, p[k, 1]], mtcars[, p[k, 2]]))",
+"[1] -0.8475514\n[1] 0.8324475\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]\nall.equal(1, 1.1, tolerance = v)",
+"[1] TRUE\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]\nall.equal(1, 1.5, scale = v)",
+"[1] \"Mean scaled difference: 0.25\"\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]\nas.Date(1:3, origin = v)",
+"[1] \"1970-01-04\" \"1970-01-05\" \"1970-01-06\"\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]\nmget(\"aa\", ifnotfound = v)",
+"$aa\n[1] 2\n\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]\nSys.getenv(\"NOPE_X\", unset = v)",
+"[1] \"2\"\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]\narray(1:4, c(2, 2), dimnames = list(c(v, 5), NULL))",
+"  [,1] [,2]\n2    1    3\n5    2    4\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]\ndata.frame(z = 1:2, row.names = c(v, 5L))",
+"  z\n2 1\n5 2\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]\ntable(c(1, 2), deparse.level = v)",
+"c(1, 2)\n1 2 \n1 1 \n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]\nprop.table(table(c(1, 2, 2), c(1, 1, 2)), v)",
+"   \n      1   2\n  1 0.5 0.0\n  2 0.5 1.0\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]\nexists(\"aa\", where = v - 1)",
+"[1] FALSE\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]\nget(\"pi\", pos = v - 1)",
+"[1] 3.141593\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]\n(y ~ x)[[v]]",
+"y\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]\nprettyNum(v, big.mark = \",\")",
+"  a \n\"2\" \n"
+],
+[
+"v <- cbind(a = c('mpg', 'cyl'), b = c('hp', 'x'))[1, 1]\nmtcars[1:3, v]",
+"[1] 21.0 21.0 22.8\n"
+],
+[
+"v <- cbind(a = c('mpg', 'cyl'), b = c('hp', 'x'))[1, 1]\nmean(mtcars[, v])",
+"[1] 20.09062\n"
+],
+[
+"v <- cbind(a = c('mpg', 'cyl'), b = c('hp', 'x'))[1, 1]\nmtcars[v][1:2, , drop = FALSE]",
+"              mpg\nMazda RX4      21\nMazda RX4 Wag  21\n"
+],
+[
+"v <- cbind(a = c('mpg', 'cyl'), b = c('hp', 'x'))[1, 1]\ntable(c(1, 2, 2), c(1, 1, 2), dnn = c(v, \"x\"))",
+"   x\nmpg 1 2\n  1 1 0\n  2 1 1\n"
+],
+[
+"v <- cbind(a = c('mpg', 'cyl'), b = c('hp', 'x'))[1, 1]\ntable(c(1, 2, 2), dnn = v)",
+"mpg\n1 2 \n1 2 \n"
+],
+[
+"v <- cbind(a = c(TRUE, FALSE), b = c(NA, TRUE))[1, 1]\nmtcars[1:2, 1, drop = v]",
+"[1] 21 21\n"
+],
+[
+"v <- cbind(a = c(TRUE, FALSE), b = c(NA, TRUE))[1, 1]\ncut(1:4, c(0, 2, 4), right = v)",
+"[1] (0,2] (0,2] (2,4] (2,4]\nLevels: (0,2] (2,4]\n"
+],
+[
+"v <- cbind(a = c(TRUE, FALSE), b = c(NA, TRUE))[1, 1]\nfactor(c(\"a\", \"b\"), ordered = v)",
+"[1] a b\nLevels: a < b\n"
+],
+[
+"v <- cbind(a = c(TRUE, FALSE), b = c(NA, TRUE))[1, 1]\ndata.frame(a = \"x\", stringsAsFactors = v)",
+"  a\n1 x\n"
+],
+[
+"v <- cbind(a = c(TRUE, FALSE), b = c(NA, TRUE))[1, 1]\nmerge(data.frame(k = 1:2, a = 1), data.frame(k = 2:3, b = 2), all = v)",
+"  k  a  b\n1 1  1 NA\n2 2  1  2\n3 3 NA  2\n"
+],
+[
+"v <- cbind(a = c(TRUE, FALSE), b = c(NA, TRUE))[1, 1]\nread.csv(text = \"a,b\\n1,2\", header = v)",
+"  a b\n1 1 2\n"
+],
+[
+"v <- cbind(a = \"x\")[1, 1]; x <- 3; rm(list = v); exists(\"x\")",
+"[1] FALSE\n"
+],
+[
+"summary(c(1, 2, 3))[]",
+"   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.0     1.5     2.0     2.0     2.5     3.0 \n"
+],
+[
+"summary(mtcars$mpg)[]",
+"    Min.  1st Qu.   Median     Mean  3rd Qu.     Max. \n10.40000 15.42500 19.20000 20.09062 22.80000 33.90000 \n"
+],
+[
+"summary(c(1, NA, 3))[]",
+"   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n    1.0     1.5     2.0     2.0     2.5     3.0     1.0 \n"
+],
+[
+"summary(c(TRUE, FALSE, NA))[]",
+"   Mode   FALSE    TRUE    NA's \nlogical       1       1       1 \n"
+],
+[
+"summary(c('a', 'b'))[]",
+"   Length     Class      Mode \n        2 character character \n"
+],
+[
+"summary(c('a', 'b'))[drop = TRUE]",
+"   Length     Class      Mode \n        2 character character \n"
+],
+[
+"summary(numeric(0))[]",
+"   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n                                                \n"
+],
+[
+"y <- summary(mtcars$mpg)[]; y[['Mean']]",
+"[1] 20.09062\n"
+],
+[
+"y <- summary(mtcars$mpg)[]; y[[4]]",
+"[1] 20.09062\n"
+],
+[
+"y <- summary(c(\"a\", \"b\"))[]; y[[\"Mode\"]]",
+"[1] \"character\"\n"
+],
+[
+"y <- summary(c(1, 2))[]; y[[9]]",
+"Error in y[[9]] : subscript out of bounds\n"
+],
+[
+"summary(mtcars$mpg)[\"Mean\"]",
+"    Mean \n20.09062 \n"
+],
+[
+"summary(c('a', 'b'))[c(1, NA)]",
+"Length   <NA> \n     2        \n"
+],
+[
+"print(summary(c(1.2345678, 2))[], max = 2)",
+"    Min.  1st Qu. \n1.234568 1.425926 \n [ reached 'max' / getOption(\"max.print\") -- omitted 4 entries ]\n"
+],
+[
+"print(summary(c(1.2345678, 2))[], digits = 3)",
+"   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   1.23    1.43    1.62    1.62    1.81    2.00 \n"
+],
+[
+"NA_character_(1)",
+"Error in `NA`(1) : could not find function \"NA\"\n"
+],
+[
+"quote(NA_character_(1))",
+"`NA`(1)\n"
+],
+[
+"`NA` <- function(x) 7; NA_character_(1)",
+"[1] 7\n"
+],
+[
+"NULL(1)",
+"Error: attempt to apply non-function\n"
+],
+[
+"TRUE(1)",
+"Error: attempt to apply non-function\n"
+],
+[
+"NA(1)",
+"Error: attempt to apply non-function\n"
+],
+[
+"1(2)",
+"Error: attempt to apply non-function\n"
+],
+[
+"Inf(1)",
+"Error: attempt to apply non-function\n"
+],
+[
+"as.character(quote(\"f\"(1))[[1]])",
+"[1] \"f\"\n"
+],
+[
+"quote(\"f\"(1))[[1]] == \"f\"",
+"[1] TRUE\n"
+],
+[
+"quote(\"f\"(1))[[1]] != \"f\"",
+"[1] FALSE\n"
+],
+[
+"paste(quote(\"f\"(1))[[1]])",
+"[1] \"f\"\n"
+],
+[
+"nchar(quote(\"f\"(1))[[1]])",
+"[1] 1\n"
+],
+[
+"toupper(quote(\"f\"(1))[[1]])",
+"[1] \"F\"\n"
+],
+[
+"cat(quote(\"f\"(1))[[1]], \"\\n\")",
+"f \n"
+],
+[
+"as.character(quote(f(1))[[1]])",
+"[1] \"f\"\n"
+],
+[
+"quote(f(1))[[1]] == \"f\"",
+"[1] TRUE\n"
+],
+[
+"NULL[1, 2]",
+"NULL\n"
+],
+[
+"NULL[, 1]",
+"NULL\n"
+],
+[
+"x <- NULL; x[1, ]",
+"NULL\n"
+],
+[
+"sum[1, 2]",
+"Error in sum[1, 2] : object of type 'builtin' is not subsettable\n"
+],
+[
+"f <- function(x) x; f[1, 2]",
+"Error in f[1, 2] : object of type 'closure' is not subsettable\n"
+],
+[
+"quote(a)[1, 2]",
+"Error in quote(a)[1, 2] : object of type 'symbol' is not subsettable\n"
+],
+[
+"f <- function(m, i, j) m[i, j]; f(matrix(1:6, 2), 1)",
+"[1] 1 3 5\n"
+],
+[
+"f <- function(m, i, j) m[i, j]; f(matrix(1:6, 2), , 2)",
+"[1] 3 4\n"
+],
+[
+"f <- function(m, i, j) m[i, j]; f(matrix(1:6, 2), j = 2)",
+"[1] 3 4\n"
+],
+[
+"f <- function(m, i, j) m[i, j]; f(matrix(1:6, 2))",
+"     [,1] [,2] [,3]\n[1,]    1    3    5\n[2,]    2    4    6\n"
+],
+[
+"f <- function(x, i) x[i]; f(1:3)",
+"[1] 1 2 3\n"
+],
+[
+"f <- function(x, i) x[i]; f(list(1, \"a\"))",
+"[[1]]\n[1] 1\n\n[[2]]\n[1] \"a\"\n\n"
+],
+[
+"f <- function(x, i) x[i]; f(NULL)",
+"NULL\n"
+],
+[
+"f <- function(a, i, j, k) a[i, j, k]; f(array(1:8, c(2, 2, 2)), 1, 2)",
+"[1] 3 7\n"
+],
+[
+"f <- function(d, i, j) d[i, j]; f(data.frame(a = 1:2, b = 3:4), 1)",
+"  a b\n1 1 3\n"
+],
+[
+"f <- function(d, i, j) d[i, j]; f(data.frame(a = 1:2, b = 3:4), , 2)",
+"[1] 3 4\n"
+],
+[
+"f <- function(d, j) d[j]; f(data.frame(a = 1:2, b = 3:4))",
+"  a b\n1 1 3\n2 2 4\n"
+],
+[
+"f <- function(m, i, drop) m[i, , drop = drop]; f(matrix(1:6, 2), 1)",
+"[1] 1 3 5\n"
+],
+[
+"f <- function(m, i, drop) m[i, , drop = drop]; f(matrix(1:6, 2), 1, FALSE)",
+"     [,1] [,2] [,3]\n[1,]    1    3    5\n"
+],
+[
+"f <- function(m, ...) m[...]; f(matrix(1:6, 2), 1, )",
+"[1] 1 3 5\n"
+],
+[
+"f <- function(m, ...) m[...]; f(matrix(1:6, 2), 1, , drop = FALSE)",
+"     [,1] [,2] [,3]\n[1,]    1    3    5\n"
+],
+[
+"f <- function(x, ...) x[..1]; f(1:3, )",
+"[1] 1 2 3\n"
+],
+[
+"f <- function(m, i, j) g(m, i, j); g <- function(m, a, b) m[a, b]; f(matrix(1:6, 2), , 2)",
+"[1] 3 4\n"
+],
+[
+"f <- function(x, i, j) g(x, i, j); g <- function(x, i, j) { a <- x[i, j]; b <- x[i, j]; a + b }; f(matrix(1:6, 2), 1)",
+"[1]  2  6 10\n"
+],
+[
+"f <- function(x, i, j) g(x, i, j); g <- function(x, i, j) { r <- x[i, j]; c(missing(i), missing(j)) }; f(matrix(1:6, 2), 1)",
+"[1] FALSE  TRUE\n"
+],
+[
+"f <- function(x, i, j) { r <- x[i, j]; j <- 2; c(r, x[i, j]) }; f(matrix(1:6, 2), 1)",
+"[1] 1 3 5 3\n"
+],
+[
+"f <- function(x, i, j) x[{j <- 2; 1}, j]; f(matrix(1:6, 2))",
+"[1] 3\n"
+],
+[
+"f <- function(x, i = j, j) x[i]; f(1:3)",
+"[1] 1 2 3\n"
+],
+[
+"f <- function(m, i, j) \"[\"(m, i, j); f(matrix(1:6, 2), 1)",
+"[1] 1 3 5\n"
+],
+[
+"f <- function(m, i, j) m[i, j + 1]; f(matrix(1:6, 2), 1)",
+"Error in f(matrix(1:6, 2), 1) : argument \"j\" is missing, with no default\n"
+],
+[
+"f <- function(m, i, j) m[i, (j)]; f(matrix(1:6, 2), 1)",
+"Error in f(matrix(1:6, 2), 1) : argument \"j\" is missing, with no default\n"
+],
+[
+"f <- function(m, i, j) m[i, c(j)]; f(matrix(1:6, 2), 1)",
+"Error in f(matrix(1:6, 2), 1) : argument \"j\" is missing, with no default\n"
+],
+[
+"f <- function(m, i, j) m[i, -j]; f(matrix(1:6, 2), 1)",
+"Error in f(matrix(1:6, 2), 1) : argument \"j\" is missing, with no default\n"
+],
+[
+"f <- function(m, i) i[1]; f(matrix(1:6, 2))",
+"Error in f(matrix(1:6, 2)) : argument \"i\" is missing, with no default\n"
+],
+[
+"f <- function(m, i) m[i]; f()",
+"Error in f() : argument \"m\" is missing, with no default\n"
+],
+[
+"f <- function(x, i) i; f(1)",
+"Error in f(1) : argument \"i\" is missing, with no default\n"
+],
+[
+"f <- function(x, i) i + 1; f(1)",
+"Error in f(1) : argument \"i\" is missing, with no default\n"
+],
+[
+"f <- function(x, i) c(x, i); f(1)",
+"Error in f(1) : argument \"i\" is missing, with no default\n"
+],
+[
+"f <- function(x, i) sum(x, i); f(1)",
+"Error in f(1) : argument \"i\" is missing, with no default\n"
+],
+[
+"f <- function(x, i) if (i) 1; f(1)",
+"Error in f(1) : argument \"i\" is missing, with no default\n"
+],
+[
+"f <- function(x, i) { y <- i; y }; f(1)",
+"Error in f(1) : argument \"i\" is missing, with no default\n"
+],
+[
+"f <- function(x, i) list(x, i); f(1)",
+"Error in f(1) : argument \"i\" is missing, with no default\n"
+],
+[
+"f <- function(x, i) length(i); f(1)",
+"Error in f(1) : argument \"i\" is missing, with no default\n"
+],
+[
+"f <- function(x, i) x == i; f(1)",
+"Error in f(1) : argument \"i\" is missing, with no default\n"
+],
+[
+"f <- function(x, i) for (k in i) 1; f(1)",
+"Error in f(1) : argument \"i\" is missing, with no default\n"
+],
+[
+"f <- function(x, ...) c(...); f(1, 2, )",
+"Error in f(1, 2, ) : argument is missing, with no default\n"
+],
+[
+"a <- array(1:8, c(2, 2, 2), dimnames = list(c(\"a\", \"b\"), NULL, NULL)); dimnames(a[0, , 1])",
+"NULL\n"
+],
+[
+"summary(c(1, 2, 3))[, drop = FALSE]",
+"   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.0     1.5     2.0     2.0     2.5     3.0 \n"
 ]
 ]

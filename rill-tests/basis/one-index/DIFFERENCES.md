@@ -11,11 +11,13 @@ Since round 2 `noquote()` and `I()` values work.
 
 6. **`t[t > 2]`**: this part reads it, but Rill refuses the comparison `t > 2` of a table before. The same for `names(t)[t == max(t)]`.
 7. **Survival times and shingles** (`Surv`, package survival; `shingle`, package lattice): their part keeps the class in R, and the general rule would drop it.
-8. **`summary(x)[1]`** for numbers has R's value here, but Rill's `print()` refuses a table without extents, so it isn't shown. `summary(x)[]` was printed before, with a class and digits R doesn't give; it is refused now for the same reason.
+8. **A part of a call by a missing subscript**: `f <- function(x, i) x[i]; f(quote(a + b))` is refused like `quote(a + b)[1]`; R gives the call.
 9. **`sapply(l, "[", , 1)`**: Rill's `sapply()` and `lapply()` refuse an empty argument. `sapply(l, "[", 1, TRUE)` works.
 
 ## Refused, rare
-- A program's own method for `[`, such as `"[.table" <- function(x, i) ...`: Rill doesn't call it yet, and doesn't answer in its place.
+- A program's own method for `[`, such as `"[.table" <- function(x, i) ...`: Rill doesn't call it yet. Where the part would read the value, it refuses. **For a factor, a date or a data frame, which Rill's own `[` reads, such a method is passed over without a word**, and Rill's own answer comes; it was so before this part.
+- A summary's part printed when it is empty or has lost its names (`summary(x)[0]`), or with `quote = TRUE` or `na.print =`.
+- The head of a quoted call, `quote(f(1))[[1]]`, in `format()`, `names()`, `sprintf()` and other functions that aren't in row 60 of BASIS.md. With a string, `quote("f"(1))[[1]]`, `format()`, `names()` and an operator's error (`+ 1`) worked before, since the head was text then.
 - A step of an assignment that reads a part of a matrix, `m[1:3][2] <- 0`, as before.
 - A subscript called `x` for a one-way table, `t[x = 1]`: R then handles the class differently (b71, d77, d78).
 - Three or more subscripts for a time series with as many extents (made up; `ts()` doesn't make them).
@@ -24,6 +26,8 @@ Since round 2 `noquote()` and `I()` values work.
 - `[` called without any object.
 
 ## Still printed differently
+- **An array without rows and columns**, `array(1:8, c(2, 2, 2))[0, 0, ]`: the value is R's, but each layer prints as `<0 x 0 matrix>`, where R prints an empty line of labels. `array(integer(0), c(0, 0, 2))` printed so before.
+- **A missing argument in other places than a read with `[`**: `x[[i]]` says that the argument is missing (R: "missing subscript"), and `x[i] <- v` stops with that error where R assigns to all of x. Both as before.
 - A class from a package that has its own way of reading and isn't in the list of refused classes: we give the general result. 274 class names were tried in round 2 (g1261 to g1534), with R's standard packages loaded; the two found by the second reader, `Surv` and `shingle`, are refused now.
 - Too many subscripts, an error in both, with another text: `x[1, , 2]` for a series with fewer extents (R: "unused argument ...", ours: "incorrect number of dimensions"), 30 of 3,900 series programs, 32 of the reader's; `t[i = 1, i = 2]` for a table (R names the argument given twice), 2 of 7,900 odd ones.
 
