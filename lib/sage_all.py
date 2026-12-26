@@ -5689,7 +5689,7 @@ def binomial(n, k):
         raise TypeError("cannot coerce arguments: positive characteristic not allowed in symbolic computations")
     if isinstance(k, str) and isinstance(n, int):
         try:
-            k = ZZ(k)
+            k = int(ZZ(k))  # (a text has no type of number, the result has n's)
         except (ValueError, TypeError):
             pass
     if isinstance(n, str) or isinstance(k, str):
@@ -5708,7 +5708,7 @@ def _binomial_order(n, k):
     value = _any_number(k._s) if isinstance(k, _Expr) and k.is_numeric() else k
     try:
         order = _int_value(value)
-    except (TypeError, ValueError, OverflowError):
+    except (TypeError, ValueError, OverflowError, NotImplementedError):  # (the last: a real too close to 0 or too large)
         if _real_kind(value) in ("rr", "float") and value != value and _real_kind(n) != "rdf":
             return None
         # A real field admits a complement with AA, but not with QQbar.
@@ -5751,10 +5751,18 @@ def _binomial_order(n, k):
 
 
 def _int_kind(n, k=None):
-    """The type of an integer result from an integer n and k: Python ints
-    give an int, an Integer n or k an Integer, as Sage's binomial(int(5),
-    Integer(2)) is Integer(10) (#4673)."""
-    return int if type(n) is int and type(k) is not _Integer else Integer
+    """The type of an integer result from an integer n and k: Python's own
+    numbers give an int, anything of Sage's an Integer, as Sage's
+    binomial(int(5), Integer(2)) is Integer(10) and binomial(int(5), 2.0r) is 10."""
+    from _sage_lang import RealNumber
+    from _sage_rdf import RealDoubleElement
+    own = type(k) in (int, bool) or isinstance(k, float) and not isinstance(k, (RealNumber, RealDoubleElement))
+    if not own and _real_kind(k):
+        try:
+            _int_value(k)
+        except (TypeError, ValueError, OverflowError, NotImplementedError):
+            return type(n)  # (the order was n - k, rounded: Sage gives n's own type)
+    return int if own and type(n) in (int, bool) else Integer
 
 
 def _symbolic(a):
@@ -5855,11 +5863,17 @@ def _binom_general(n, k):
         return n if order == 1 else n.parent()(int(order == 0))
     if _poly_like(n) and n.parent().base_ring() is ZZ:
         n = _expr(n)
+    if order > 10**4 and isinstance(n, _Expr):
+        # (so long a product stays unexpanded: the same value, and a number put in for n is quick)
+        return _symbolic_fun("binomial", n, order)
     _choose_room(order * (512 + order.bit_length()))
-    product = n
-    for i in range(1, order):
-        product *= n - i
-    return product / _math.factorial(order)
+    def product(low, high):
+        # (in halves: factor by factor the time would grow with the square of their number)
+        if high - low == 1:
+            return n - low if low else n
+        middle = (low + high) // 2
+        return product(low, middle) * product(middle, high)
+    return product(0, order) / _math.factorial(order)
 
 
 def _choose_room(bits):

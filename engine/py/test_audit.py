@@ -928,7 +928,8 @@ assert bool(_binom(_x, _n2 - 1).subs(x=_n2) == _SR(_n2))
 assert bool(_binom(_x, 0).subs(x=_n2) == 1)
 assert bool(_binom(_x, 2).subs(x=_n2) == _SR(_n2 * (_n2 - 1) // 2))
 assert bool(_binom(_x, 1000).subs(x=_n2) == _SR(_math.comb(_n2, 1000)))
-assert "at least" in raises(NotImplementedError, lambda: _binom(_x, 2000).subs(x=_n2))
+# (2,000 factors are multiplied out, as in Sage, so the size is known exactly)
+assert "3980948 bits in a symbolic expression" in raises(NotImplementedError, lambda: _binom(_x, 2000).subs(x=_n2))
 # CORR-684-1: any n past the doubles, small k or small n - k
 for _n3 in [10**309, 10**400, 2**5000 + 12345]:
     for _k in [2, 3, 7, 50]:
