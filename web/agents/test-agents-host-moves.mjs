@@ -247,6 +247,15 @@ const { updatesOf } = await import("./page/host-update.ts");
     dropLink(l.record.id);
   }
   {
+    // (…while something else is done first, only messages wait for it: what it waits for may be a call after it)
+    const { l, h, over, send, chats } = await page(); over(); await sleep(50);
+    const place = chats.place(chat), two = send("second"), t = performance.now();
+    await chats.dismiss(chat, "q"); const ms = performance.now() - t, before = h.came.join();
+    const said = [(await chats.send(chat, "first", { place })).state, await two];
+    ok(ms < 200 && before === "chat.dismiss" && said.join() === "queued,queued" && h.came.join() === "chat.dismiss,first,second", "a message that isn't ready to go yet: one after it waits, another call doesn't", [ms, before, said, h.came]);
+    dropLink(l.record.id);
+  }
+  {
     // (on one way: its answer isn't there yet as the page hears that its turn has ended)
     const { l, h, over, send, chats } = await page();
     h.turn("t1"); await chats.catchUp(chat); over(); await sleep(50);

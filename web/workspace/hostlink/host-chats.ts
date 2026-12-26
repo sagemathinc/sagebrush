@@ -161,7 +161,7 @@ export class HostChats {
   }
   /** The place of a message that is about to be sent (`send`'s `place`), whatever is still to be done before: those after
    *  it wait for it. */
-  place(conversation: string): Place { return this.order.begin([conversation]); }
+  place(conversation: string): Place { return Object.assign(this.order.begin([conversation]), { early: true }); }
   /** …which isn't sent after all: its words are in the box. */
   notSent(p: Place) { p.gave = true; this.order.over(p); }
   /** Nothing waits for this message any more. */
@@ -382,7 +382,7 @@ export class HostChats {
     // (one that goes again keeps its place: those sent after it wait for it)
     if (p.place) { p.place.after = this.order.earlier(p.place); if (o.place && o.place !== p.place) this.order.over(o.place); }
     const place = (p.place ??= o.place ?? this.order.begin([conversation]));
-    place.way = undefined; place.lost = false;
+    place.way = undefined; place.lost = place.early = false;
     // (guidance whose turn is over is refused, most likely: what was written after it doesn't go before that's known)
     place.asks = () => !!p.refused || this.over(p);
     let held = "";

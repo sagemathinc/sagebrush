@@ -7,8 +7,9 @@
 /** A place in the order: what it's about, and the connection it went on (none: it hasn't gone). `lost`: it went, no answer
  *  came and it isn't known whether it arrived. `asks`: whether it may well be refused, so that a message after it waits
  *  for its answer on the same connection too. `gave`: what it was for came back to the person. `after`: those before it,
- *  until it goes. */
-export type Place = { readonly n: number; readonly about: readonly string[]; way?: unknown; lost?: boolean; asks?: () => boolean; gave?: true; after: readonly Place[] };
+ *  until it goes. `early`: a message still held up by something else (a choice being kept, say): only messages wait for it,
+ *  for that something may be a call after it. */
+export type Place = { readonly n: number; readonly about: readonly string[]; way?: unknown; lost?: boolean; asks?: () => boolean; gave?: true; early?: boolean; after: readonly Place[] };
 
 /** Paths, or other names: the same one, or a folder and what's in it. */
 const same = (a: string, b: string) => a === b || a.startsWith(b.endsWith("/") ? b : `${b}/`) || b.startsWith(a.endsWith("/") ? a : `${a}/`);
@@ -41,7 +42,7 @@ export class InTurn {
     const way = this.way();
     // (without a link the call fails at once, and says so)
     if (!way) return false;
-    return this.earlier(p).some((x) => (x.way !== way ? lost || !x.lost : lost && !!x.asks?.()));
+    return this.earlier(p).some((x) => (!lost && x.early ? false : x.way !== way ? lost || !x.lost : lost && !!x.asks?.()));
   }
   /** Until it may go: null at once when nothing is before it (so the call is made as if there were no order), else whether
    *  its turn came in time. */
