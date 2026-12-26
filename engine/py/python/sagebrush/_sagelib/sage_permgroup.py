@@ -1432,18 +1432,49 @@ def _iso_orders(S):
     return out
 
 
+def _partitions(n):
+    # Descending lexicographic order on descending partitions.
+    if n == 0:
+        yield ()
+        return
+    a = [n]
+    while True:
+        yield tuple(a)
+        rem = 1
+        while a and a[-1] == 1:
+            a.pop()
+            rem += 1
+        if not a:
+            return
+        a[-1] -= 1
+        q, r = divmod(rem, a[-1])
+        a.extend([a[-1]] * q)
+        if r:
+            a.append(r)
+
+
+def _admit_partitions(n, table, degree=None):
+    if degree is None:
+        degree = n
+    # Count partitions first. Stop as soon as even the partial count
+    # for parts of size at most m exceeds the session's budget.
+    _admit("Partition counts", (n+1)*40)
+    counts = [1] + [0]*n
+    for m in range(1, n+1):
+        for j in range(m, n+1):
+            counts[j] += counts[j-m]
+        if table:
+            _admit("Character table", counts[n]**2*256)
+        else:
+            _admit("Symmetric group classes", counts[n]*(256+40*degree))
+
+
 def _symmetric_types(n, degree=None):
     """Cycle types with their multiplicities in S_n."""
     from math import factorial
-    from _sage_combinat import Partitions
-    from _sage_groups import _admit
-    if degree is None:
-        degree = n
-    parts = Partitions(n)
-    _admit("Symmetric group conjugacy classes", int(parts.cardinality()) * (128 + 40*degree))
+    _admit_partitions(n, False, degree)
     order = factorial(n)
-    for p in parts:
-        t = tuple(map(int, p))
+    for t in _partitions(n):
         size, seen = order, {}
         for k in t:
             seen[k] = seen.get(k, 0) + 1
@@ -1691,18 +1722,18 @@ class PermutationGroup:
     def _classes(self):
         if "classes" in self._cache:
             return self._cache["classes"]
-        action = self._natural_action()
-        if action is None:
-            data = self._q("classes")
+        if not isinstance(self, (SymmetricGroup, AlternatingGroup)):
+            # The same stabilizer chain gives both the classes and the order.
+            reply = self._q("classes", "order")
+            data = reply["classes"]
+            self._cache["order"] = reply["order"]
             _admit_images(self._n, len(data))
             classes = [(self._elt(g), _Int(size)) for g, size in data]
             order = self.order()
         else:
             from math import factorial
-            from _sage_characters import _admit_partitions
             n = self._n
-            _admit_partitions(n, False)
-            alt = action == "alternating"
+            alt = isinstance(self, AlternatingGroup) and n >= 2
             order = factorial(n) // (2 if alt else 1)
             classes, types = [], {}
             for parts, size in reversed(list(_symmetric_types(n))):
@@ -1732,7 +1763,7 @@ class PermutationGroup:
             raise NotImplementedError("Class indices require the same ordering of labelled points")
         x = self(g)
         classes = self._classes()
-        if self._natural_action():
+        if "class_types" in self._cache:
             cycles = sorted(x.cycle_tuples(singletons=True), key=len, reverse=True)
             info = self._cache["class_types"].get(tuple(map(len, cycles)))
             if info is None:
@@ -1796,19 +1827,43 @@ class PermutationGroup:
 
     def _stabilizing(self, other, name):
         if isinstance(other, PermutationGroupElement):
-            generators, degree = [other._im], len(other._im)
+            generators, degree, labels = [other._im], len(other._im), other._labels()
         elif isinstance(other, PermutationGroup):
-            generators, degree = other._gens, other._n
+            generators, degree, labels = other._gens, other._n, other._labels
         else:
             from sage_all import GAPError
             raise GAPError("Error, no method found! Error, no 1st choice method found for `%sOp' on 2 arguments" % name.capitalize())
         n = max(self._n, degree)
+        places = None
+        if labels is not self._labels:
+            # Keep the ambient domain first. Both actions fix every extra point.
+            _admit_images(degree)
+            table = self._positions if self._labels is not None else None
+            twins = _twins(self._labels + labels) if table is not None and labels is not None else {}
+            places, n = [], self._n
+            for i in range(degree):
+                point = i + 1 if labels is None else labels[i]
+                j = _found(twins.get(point, point), self._n, table)
+                if j is None:
+                    j = n
+                    n += 1
+                places.append(j)
+            if len(set(places)) != degree:
+                raise ValueError("distinct points coincide in the common domain")
         _admit_images(n, len(self._gens) + len(generators) + 2)
 
-        def pad(gens):
-            return [list(g) + list(range(len(g), n)) for g in gens] or [list(range(n))]
+        def pad(gens, positions=None):
+            if positions is None:
+                return [list(g) + list(range(len(g), n)) for g in gens] or [list(range(n))]
+            out = []
+            for g in gens:
+                im = list(range(n))
+                for i, j in enumerate(g):
+                    im[positions[i]] = positions[j]
+                out.append(im)
+            return out or [list(range(n))]
 
-        result = _call("perm_group", n=n, gens=pad(self._gens), sub=pad(generators), what=[name])[name]
+        result = _call("perm_group", n=n, gens=pad(self._gens), sub=pad(generators, places), what=[name])[name]
         return _Subgroup(self, [self._elt(g[:self._n]) for g in result])
 
     def centralizer(self, other):
@@ -3166,12 +3221,8 @@ class SymmetricGroup(_Named):
 
     def conjugacy_classes(self):
         """Classes in ascending order of cycle type, without enumerating the group."""
-        from _sage_characters import _admit_partitions
-        from _sage_combinat import Partitions, _admit_depth
         _admit_partitions(self._n, False)
-        types = Partitions(self._n)
-        _admit_depth(int(types.cardinality()) & ~1023, "The conjugacy classes of %s" % self)
-        return [_SymmetricClass(self, p) for p in types][::-1]
+        return [_SymmetricClass(self, list(p)) for p in _partitions(self._n)][::-1]
 
 
 class _SymmetricClass(_ClassOrbit):

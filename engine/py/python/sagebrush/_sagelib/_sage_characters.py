@@ -4,6 +4,7 @@ from functools import lru_cache
 from math import lcm
 
 from _sage_nf import _cyclotomic_coordinates, _prime_divisors
+from sage_permgroup import _admit_partitions, _partitions
 
 
 def admit(what, size):
@@ -12,40 +13,6 @@ def admit(what, size):
     budget = heap_figure() // 4
     if size > budget:
         raise memory_guard(what, size, budget, "one character calculation")
-
-
-def _partitions(n):
-    # Descending lexicographic order on descending partitions.
-    if n == 0:
-        yield ()
-        return
-    a = [n]
-    while True:
-        yield tuple(a)
-        rem = 1
-        while a and a[-1] == 1:
-            a.pop()
-            rem += 1
-        if not a:
-            return
-        a[-1] -= 1
-        q, r = divmod(rem, a[-1])
-        a.extend([a[-1]] * q)
-        if r:
-            a.append(r)
-
-
-def _admit_partitions(n, table):
-    # Count partitions first. Stop as soon as even the partial count
-    # for parts of size at most m exceeds the session's budget.
-    counts = [1] + [0]*n
-    for m in range(1, n+1):
-        for j in range(m, n+1):
-            counts[j] += counts[j-m]
-        if table:
-            admit("Character table", counts[n]**2*256)
-        else:
-            admit("Symmetric group classes", counts[n]*(256+40*n))
 
 
 # rewritten from public sources: Macdonald, Symmetric Functions and Hall
@@ -157,14 +124,18 @@ def _linear_order(m):
     return order
 
 
-def _row_order(group, orders, spectra, rows):
+def _row_order(group, orders, spectra, rows, coords):
     n = group._n
     size = int(group.order())
     if len(orders) > 1 and orders[1] == size:
         ranks = {e: i for i, e in enumerate(_linear_order(size))}
         return sorted(range(len(rows)), key=lambda i: ranks[spectra[i][1].index(1)])
 
+    linear = [i for i, row in enumerate(spectra) if row[0][0] == 1]
+
     def fallback(i):
+        if len(linear) == 1:
+            return spectra[i][0][0], tuple((len(c), c if len(c) > 1 else (-c[0],)) for c in coords[i])
         return spectra[i][0][0], tuple(tuple(-x for x in s) for s in spectra[i])
 
     if group._natural_action() == "alternating":
@@ -197,7 +168,20 @@ def _row_order(group, orders, spectra, rows):
 
         return sorted(range(len(rows)), key=signs)
 
-    return sorted(range(len(rows)), key=fallback)
+    result = sorted(range(len(rows)), key=fallback)
+    # Linear characters separate points of the abelianization. Distinct
+    # values on a single class certify a cyclic quotient and a generator.
+    m = len(linear)
+    if m > 1:
+        for j, order in enumerate(orders):
+            if order % m:
+                continue
+            exponents = [spectra[i][j].index(1) for i in linear]
+            if len(set(exponents)) == m:
+                ranks = {e*(order//m): k for k, e in enumerate(_linear_order(m))}
+                result[:m] = sorted(linear, key=lambda i: ranks[spectra[i][j].index(1)])
+                break
+    return result
 
 
 def character_data(group):
@@ -209,7 +193,8 @@ def character_data(group):
         raise ArithmeticError("inconsistent class equation")
     admit("Character table", 256*k*k)
     if group._natural_action() == "symmetric":
-        types = [tuple(map(int, g.cycle_type())) for g, _ in classes]
+        types = group._cache.get("class_types")
+        types = list(types) if types else [tuple(map(int, g.cycle_type())) for g, _ in classes]
         rows = _symmetric_rows(group._n, types)
         _check_integer_table(rows, sizes, order)
         return _values([[(x,) for x in row] for row in rows], 1)
@@ -217,7 +202,7 @@ def character_data(group):
     # The engine checks degree squares and the exact Gram matrix on spectra.
     orders = [int(g.order()) for g, _ in classes]
     admit("Character spectra", k * (64*k + 40*sum(orders)))
-    spectra = group._q("characters")
+    spectra = group._q("characters", natural="class_types" in group._cache)
     if len(spectra) != k or any(len(row) != k for row in spectra):
         raise ArithmeticError("incomplete character table")
     traces = {}
@@ -237,7 +222,7 @@ def character_data(group):
             n = lcm(n, len(c))
         coords.append(out)
     field, rows = _values(coords, n)
-    return field, [rows[i] for i in _row_order(group, orders, spectra, rows)]
+    return field, [rows[i] for i in _row_order(group, orders, spectra, rows, coords)]
 
 
 def _need_group(G):
@@ -493,11 +478,17 @@ class ClassFunction:
         return any(self._entries == row for row in self._group._character_data()[1])
 
     def decompose(self):
+        # rewritten from public sources: Sage 10.10 printed answers
+        def value_order(part):
+            # Lexicographic by values, each by conductor then root coefficients.
+            return tuple((len(c), c) for c in map(_cyclotomic_coordinates, part[1]))
+
         parts = []
         for f in self._group.irreducible_characters():
             coefficient = self.scalar_product(f)
             if coefficient:
                 parts.append((coefficient, f))
+        parts.sort(key=value_order)
         return tuple(parts)
 
     def irreducible_constituents(self):

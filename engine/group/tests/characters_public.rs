@@ -183,6 +183,8 @@ fn random_groups() {
                         let r = Perm((*r).clone());
                         let orbit = classes.orbit(&r).unwrap();
                         assert_eq!(orbit.len() as u64, s.to_u64().unwrap());
+                        assert_eq!(orbit.iter().min(), Some(&r));
+                        assert!(j == 0 || summary[j - 1].0 < &r.0);
                         assert_eq!(classes.locate(&r).unwrap(), j);
                         for x in orbit {
                             assert!(seen.insert(x))

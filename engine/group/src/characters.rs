@@ -344,7 +344,7 @@ pub struct Classes<'a> {
 
 // Fix the least moved point at each level, then minimize each transversal
 // element over its left coset of the next stabilizer.
-fn canonical_transversals(g: &Group) -> Result<Vec<Vec<Perm>>, String> {
+fn canonical_transversals(g: &Group) -> Result<Vec<(u32, Vec<Perm>)>, String> {
     let mut prefix = vec![];
     let mut rebuilt = None;
     loop {
@@ -380,14 +380,43 @@ fn canonical_transversals(g: &Group) -> Result<Vec<Vec<Perm>>, String> {
                 }
                 row.push(u);
             }
-            out.push(row);
+            out.push((l.base, row));
         }
         return Ok(out);
     }
 }
 
+// rewritten from public sources: Holt, Eick and O'Brien, §§4.6–4.7.
+// Write the inverse conjugator as a product of transversal elements.
+// The remaining subgroup fixes every point before b. An image outside
+// this prefix is at least b, giving a lower bound on every completion.
+fn least_conjugate(x: &Perm, chain: &[(u32, Vec<Perm>)], best: &mut Perm) {
+    check();
+    let Some(((b, row), rest)) = chain.split_first() else {
+        if x < best {
+            best.clone_from(x);
+        }
+        return;
+    };
+    let prefix = &x.0[..*b as usize];
+    let bound = prefix.iter().map(|&j| j.min(*b));
+    if bound.cmp(best.0[..prefix.len()].iter().copied()).is_gt() {
+        return;
+    }
+    if let Some(&j) = prefix.iter().find(|&&j| j >= *b) {
+        // Attaining b at the first unresolved image beats every other branch.
+        if let Ok(k) = row.binary_search_by_key(&j, |u| u.image(*b)) {
+            least_conjugate(&x.conj(&row[k].inv()), rest, best);
+            return;
+        }
+    }
+    for u in row {
+        least_conjugate(&x.conj(&u.inv()), rest, best);
+    }
+}
+
 impl<'a> Classes<'a> {
-    pub fn new(g: &'a Group, _natural: bool) -> Result<Self, String> {
+    pub fn new(g: &'a Group, named: bool) -> Result<Self, String> {
         let order = g.order();
         let _scratch = reserve(
             "class search",
@@ -419,7 +448,10 @@ impl<'a> Classes<'a> {
         let alt = factorial == twice && g.gens.iter().all(|s| s.sign() == 1);
         if sym || alt {
             c.natural = true;
-            c.partitions(g.n, g.n, &mut vec![], alt, &factorial)?;
+            c.partitions(g.n, g.n, &mut vec![], alt, &factorial, named)?;
+            if !named {
+                c.sort_classes();
+            }
         } else if !c.polygon()? {
             c.discover()?;
         }
@@ -451,6 +483,21 @@ impl<'a> Classes<'a> {
         Ok(())
     }
 
+    fn sort_classes(&mut self) {
+        let mut pairs: Vec<_> = self.reps.drain(..).zip(self.sizes.drain(..)).collect();
+        pairs.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+        self.by_type.clear();
+        for (x, size) in pairs {
+            check();
+            self.by_type
+                .entry(x.cycle_type())
+                .or_default()
+                .push(self.reps.len());
+            self.reps.push(x);
+            self.sizes.push(size);
+        }
+    }
+
     fn partitions(
         &mut self,
         left: usize,
@@ -458,12 +505,13 @@ impl<'a> Classes<'a> {
         parts: &mut Vec<usize>,
         alt: bool,
         fact: &BigInt,
+        named: bool,
     ) -> Result<(), String> {
         check();
         if left > 0 {
             for r in 1..=max.min(left) {
                 parts.push(r);
-                self.partitions(left - r, r, parts, alt, fact)?;
+                self.partitions(left - r, r, parts, alt, fact, named)?;
                 parts.pop();
             }
             return Ok(());
@@ -476,7 +524,10 @@ impl<'a> Classes<'a> {
         let (mut offset, mut last, mut count) = (0, 0, 0);
         let mut size = fact.clone();
         let mut split = alt;
-        for &r in parts.iter() {
+        // Shortest cycles first minimize images. Named actions instead
+        // use the partition itself, in decreasing order.
+        for i in 0..parts.len() {
+            let r = parts[if named { i } else { parts.len() - 1 - i }];
             count = if last == r { count + 1 } else { 1 };
             last = r;
             split &= r % 2 == 1 && count == 1;
@@ -537,11 +588,22 @@ impl<'a> Classes<'a> {
             slots.saturating_mul(64 + 8 * self.g.n as u64),
         )?;
         let chain = canonical_transversals(self.g)?;
+        self.sample(&chain)?;
+        for (x, size) in self.reps.iter_mut().zip(&self.sizes) {
+            if !size.is_one() {
+                least_conjugate(&x.clone(), &chain, x);
+            }
+        }
+        self.sort_classes();
+        Ok(())
+    }
+
+    fn sample(&mut self, chain: &[(u32, Vec<Perm>)]) -> Result<(), String> {
         let mut rng = Rng::new(1);
         let mut digits = vec![0; chain.len()];
         loop {
             let mut carry = true;
-            for (digit, row) in digits.iter_mut().zip(&chain).rev() {
+            for (digit, (_, row)) in digits.iter_mut().zip(chain).rev() {
                 *digit += 1;
                 if *digit < row.len() {
                     carry = false;
@@ -561,7 +623,7 @@ impl<'a> Classes<'a> {
                     continue;
                 }
                 let mut x = Perm::identity(self.g.n);
-                for (&digit, row) in digits.iter().zip(&chain).rev() {
+                for (&digit, (_, row)) in digits.iter().zip(chain).rev() {
                     let i = if sample { rng.below(row.len()) } else { digit };
                     x = x.mul(&row[i]);
                 }
