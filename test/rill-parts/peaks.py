@@ -63,6 +63,7 @@ sys.modules["_nplinalg"] = types.SimpleNamespace(lu_factors=_lu_factors)
 SMALL = 60000       # a call's own frames and small objects, whatever its size
 _peak, _enter = [0], mem.Reservation.__enter__
 worst = [0.0, ""]
+seen = [0]          # the measured peak of the last call
 
 
 def _spy(self):
@@ -102,6 +103,7 @@ def measure(label, function, args):
     else:
         assert got <= _peak[0] + SMALL, (label, got, _peak[0])
     assert mem.open_bytes() == 0, label
+    seen[0] = got
     worst[:] = max(worst, [got / (_peak[0] + SMALL), label])
     return _peak[0]
 

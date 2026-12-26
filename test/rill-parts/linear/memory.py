@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from peaks import Late, V, done, measure, packed  # noqa: E402
+from peaks import Late, V, done, measure, packed, seen  # noqa: E402
 
 from _rill.adapt import RError  # noqa: E402
 from _rill.parts.linear import joined  # noqa: E402
@@ -54,6 +54,9 @@ for n, k in ((1, 20000), (2, 50000), (5, 6000), (10, 4000), (30, 900), (100, 200
     whole = measure("solve, order %d, %d columns" % (n, k), call["solve"], [("a", x), ("b", Late(packed(b)))])
     if n == 2:                  # (the list made of a packed b is reserved until the end)
         assert whole >= measure("solve, order 2, a list", call["solve"], [("a", x), ("b", Late(b))]) + 64 * n * k
+# a wide b goes in blocks: at once this one takes 30,000,000 bytes, in blocks 18,000,000
+measure("solve, order 2, in blocks", call["solve"], [("a", heavy(2)), ("b", matrix(2, 66000))])
+assert seen[0] < 24000000, seen
 for kind, draw in (("integer", lambda: rnd.randint(-9, 9)), ("logical", lambda: rnd.random() < .5),
                    ("character", lambda: "%.3f" % rnd.random()), ("complex", lambda: complex(rnd.random(), 1))):
     measure("solve, order 2, wide b, " + kind, call["solve"], [("a", heavy(2)), ("b", Late(matrix(2, 8000, kind, draw)))])
