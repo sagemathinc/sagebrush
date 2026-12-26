@@ -566,6 +566,11 @@ def rank(a):
     return _la().rank(rows, a.nrows(), a.ncols(), ctx)
 
 
+def _ffmat_loose(a):
+    from _sage_ffmat import _loose
+    return _loose(a)
+
+
 def _square_rows(a):
     """(the rows, their context, the ring of polynomials or None).  The
     entries of a matrix whose ring sagebrush doesn't record (elements of a
@@ -575,7 +580,8 @@ def _square_rows(a):
     from _sage_ffmat import _loose
     if P is None and _loose(a):
         e = next(x for r in a._rows for x in r if not isinstance(x, (int, _F)))
-        return a._rows, _RingEntries(e.parent() if hasattr(e, 'parent') else lambda n: e * 0 + n), None
+        R = e.parent() if hasattr(e, "parent") else None
+        return a._rows, _RingEntries(R if callable(R) else lambda n: e * 0 + n), None
     return (*(_symbolic_rows(a._rows) if P is None else _ring_rows(a._rows, P)), P)
 
 
@@ -589,6 +595,8 @@ def det(a):
         sage: matrix([[a, b], [b, a]]).det(), matrix(SR, 4, 4, lambda i, j: x if i == j else i - j).det()
         (a^2 - b^2, x^4 + 20*x^2)
     """
+    if a.nrows() == 1 and getattr(a, "_poly", None) is None and _ffmat_loose(a):
+        return a._rows[0][0]   # (an entry of any ring, even one without its 0 and 1)
     rows, ctx, P = _square_rows(a)
     d = _la().determinant(rows, a.nrows(), ctx)
     return _sr(d) if P is None and isinstance(ctx, _Entries) else d
