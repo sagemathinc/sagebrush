@@ -349,8 +349,8 @@ export const deleteDb = (name: string, sure = false): Promise<boolean> => within
  *  or can't read what it has; then the person is asked too. (Not that a host works with the others: this page said that by
  *  itself, and says it again.) */
 export const onlyHere = (): Promise<boolean | null> => ofCopy(false, (s) => s.getAll(), (l: { from?: unknown; there?: unknown; rec?: { data?: { linked?: unknown } } }[]) => l.some((x) => !x.from && !x.there && !x.rec?.data?.linked));
-/** Whether this browser has any of what all the person's agents share. Null: as above. */
-export const copyKept = (): Promise<boolean | null> => ofCopy(false, (s) => s.count(), (n: number) => n > 0);
+/** Whether this browser has any of what all the person's agents share, but what this page said by itself. Null: as above. */
+export const copyKept = (): Promise<boolean | null> => ofCopy(false, (s) => s.getAll(), (l: { rec?: { data?: { linked?: unknown } } }[]) => l.some((x) => !x.rec?.data?.linked));
 const ofCopy = <R, T>(nothing: T, ask: (s: IDBObjectStore) => IDBRequest<any>, say: (r: R) => T): Promise<T | null> => within(new Promise<T | null>((done) => {
   try {
     const r = indexedDB.open(GLOBAL_DB);
