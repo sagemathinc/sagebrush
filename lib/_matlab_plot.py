@@ -122,6 +122,15 @@ def _islinespec(v):
 
 # ------------------------------------------------------------------ the objects
 
+# (properties whose objects lib/_matlab_fn/graphics_interactions.py makes, loaded when one is first used)
+_PARTS = ("interactions", "toolbar", "datatiptemplate")
+
+
+def _interactions():
+    import _matlab_fn.graphics_interactions as g
+    return g
+
+
 class GObj(_m.HandleObj):
     """A graphics object: its type, parent, children and properties."""
     _mclass = "matlab.graphics.Graphics"
@@ -210,6 +219,10 @@ class GObj(_m.HandleObj):
             return _harr([c for c in reversed(self.children) if c.shown_handle()])
         if low.startswith("default") and len(low) > 7:
             return self.get_default(name)
+        if low in _PARTS:
+            v = _interactions().part(self, low)
+            if v is not None:
+                return v
         return self.get_prop(self._key(name))
 
     def get_default(self, name):
@@ -277,6 +290,9 @@ class GObj(_m.HandleObj):
             raise _m._err("The 'Type' property is read-only.", "MATLAB:class:SetProhibited")
         if low.startswith("default") and len(low) > 7:
             self.set_default(name, value)
+            return
+        if low in _PARTS and _interactions().set_part(self, low, value):
+            self.touch()
             return
         try:
             k = self._key(name)
@@ -4692,7 +4708,10 @@ def fplot_(nargout, args):
         xs, ys = ev(fs[0]), ev(fs[1])
     else:
         xs, ys = [float(x) for x in t], ev(fs[0])
-    return _harr(_line_args(ax, [_colvec(xs), _colvec(ys)] + rest))
+    lines = _line_args(ax, [_colvec(xs), _colvec(ys)] + rest)
+    for ln in lines:
+        ln.sampled = True
+    return _harr(lines)
 
 
 @_fn("quiver")

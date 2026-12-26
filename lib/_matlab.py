@@ -4782,13 +4782,11 @@ def _resize(cur, dims, filled=None):
     # containers: positions of the old elements in the new layout
     fill = (lambda: _empty_double()) if t is Cell else None
     total = _prod(nw)
-    if t is HandleArr:
-        raise _err("Unable to grow an array of graphics objects with gaps: assign every element in order.")
     if t is ObjArr:
         return _cd().resize_array(cur, o, nw, total, filled)
     if t is Struct:
         items = [{f: _empty_double() for f in cur.fields} for _ in range(total)]
-    elif t is StrArr:
+    elif t is StrArr or t is HandleArr:
         items = [None] * total
     elif isinstance(cur, ValueObj):
         items = [cur.fill] * total
@@ -4805,6 +4803,11 @@ def _resize(cur, dims, filled=None):
         pos = _combine(vecs, nw).reshape(-1)
         for k, p in enumerate(pos):
             items[int(p)] = cur.a[k]
+    if t is HandleArr:
+        # (only where every new element is assigned)
+        if {i for i, x in enumerate(items) if x is None} - set(() if filled is None else filled.tolist()):
+            raise _err("Unable to grow an array of graphics objects with gaps: assign every element in order.")
+        return HandleArr(items, tuple(nw))
     return cur._like(items, tuple(nw))
 
 
