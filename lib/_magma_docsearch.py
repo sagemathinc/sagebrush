@@ -286,6 +286,11 @@ TABLE = {
     "Codomain": (["maps"], "The codomain of a map."),
     "Image": (["maps"], "The set of images of a map given by its graph."),
     "Inverse": (["maps"], "The inverse of a map given by a rule; applying it needs an inverse rule."),
+    "Eigenvalues": (["matrices"], "The eigenvalues of A in its own ring, with their multiplicities."),
+    "Eigenspace": (["matrices"], "The space of the row vectors v with v*A = e*v."),
+    "CompanionMatrix": (["matrices"], "The companion matrix of a monic polynomial."),
+    "FactoredCharacteristicPolynomial": (["matrices"], "The characteristic polynomial of A, factored."),
+    "FactoredMinimalPolynomial": (["matrices"], "The minimal polynomial of A, factored."),
 }
 
 # name -> an example, written for Sagebrush: Magma input after the prompt
@@ -1347,6 +1352,29 @@ Rational Field""",
 > g := Inverse(f);
 > g(10);
 6""",
+    "Eigenvalues": """\
+> Eigenvalues(Matrix(2,2,[2,0,0,3])) eq {<2,1>,<3,1>};
+true""",
+    "Eigenspace": """\
+> Eigenspace(Matrix(2,2,[2,0,0,3]), 2);
+RSpace of degree 2, dimension 1 over Integer Ring
+Echelonized basis:
+(1 0)""",
+    "CompanionMatrix": """\
+> P<x> := PolynomialRing(Integers()); CompanionMatrix(x^2 - 3*x + 5);
+[ 0  1]
+[-5  3]""",
+    "FactoredCharacteristicPolynomial": """\
+> P<x> := PolynomialRing(Integers()); FactoredCharacteristicPolynomial(Matrix(2,2,[2,0,0,3]));
+[
+    <x - 3, 1>,
+    <x - 2, 1>
+]""",
+    "FactoredMinimalPolynomial": """\
+> P<x> := PolynomialRing(Integers()); FactoredMinimalPolynomial(Matrix(2,2,[2,0,0,2]));
+[
+    <x - 2, 1>
+]""",
 }
 
 
