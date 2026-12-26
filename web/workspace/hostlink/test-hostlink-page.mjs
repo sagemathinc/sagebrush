@@ -124,7 +124,7 @@ try {
     const { query, code } = L.pairing();
     const P = await open(query);
     const d = await P.ev(`(() => { const d = ${DLG}, bold = [...d.querySelectorAll("b")]; return { bold: bold.map((b) => b.textContent), after: !!(bold[0].compareDocumentPosition(d.querySelector(".sb-hosts-ask")) & 4) }; })()`);
-    ok(/^Your browser may ask .*Choose Allow/.test(await note(P)), "N-1: a link to this device: told, before Pair, that the browser may ask", await note(P));
+    ok(/^Your browser may ask .*Click "Allow"/.test(await note(P)), "N-1: a link to this device: told, before Pair, that the browser may ask", await note(P));
     ok(d.bold.length === 1 && /^Only use a pairing link/.test(d.bold[0]) && d.after, "N-2: the warning about links stays first and the only bold text", d);
     const kept = await P.ev(`JSON.stringify([{ ...localStorage }, { ...sessionStorage }, history.state, location.href, document.documentElement.outerHTML])`);
     ok(!kept.includes(code) && L.sessions.list().devices.length === 0, "N-3: the code is nowhere in the page, its address or its storage, and nothing is dialed yet");

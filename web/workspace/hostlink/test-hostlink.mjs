@@ -692,7 +692,7 @@ const deadRelay = `ws://127.0.0.1:${dead.port}`;
   const local = ["localhost", "site.localhost", "127.0.0.1", "[::1]"];
   ok((await Promise.all(local.map((h) => loopbackState(at(h), says("denied"))))).every((s) => s === "granted"), "N-12: a page served from this device isn't restricted, whatever the permission says");
   const R = { ...only, port: undefined, relay: "wss://relay.example" }, site = at("sagebrush.example");
-  ok(/^Your browser may ask .*Choose Allow/.test(askNote(only, site)) && ["ws://127.0.0.1:41970", "wss://127.0.0.1:41970", "wss://localhost/relay", "wss://[::1]:8443"].every((relay) => askNote({ ...R, relay }, site) === askNote(only, site)) && askNote({ ...R, relay: "wss://localhost.example" }, site) === "", "N-13: a link to this device (its port, or a relay on it): told the browser may ask");
+  ok(/^Your browser may ask .*Click "Allow"/.test(askNote(only, site)) && ["ws://127.0.0.1:41970", "wss://127.0.0.1:41970", "wss://localhost/relay", "wss://[::1]:8443"].every((relay) => askNote({ ...R, relay }, site) === askNote(only, site)) && askNote({ ...R, relay: "wss://localhost.example" }, site) === "", "N-13: a link to this device (its port, or a relay on it): told the browser may ask");
   ok(askNote(R, site) === "" && /^If the relay can't be reached/.test(askNote({ ...R, port: 1 }, site)), "N-14: through a remote relay only: nothing; with a port too: only if the relay can't be reached");
   ok(local.every((h) => askNote(only, at(h)) === "") && ["notlocalhost", "127.0.0.1.example", "192.168.1.5"].every((h) => askNote(only, at(h)) !== ""), "N-15: nothing on a page served from this device, which is never asked");
 }

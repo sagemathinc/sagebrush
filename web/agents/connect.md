@@ -23,7 +23,7 @@ On the testing site, run this in a terminal, in the folder the notebook's code s
 SAGEBRUSH_KERNEL_DEV_ORIGIN=https://dev.sagebrush.space uvx sagebrush@latest remote --loopback
 ```
 
-It prints a link and a one-time code. Open the link in Chrome and click Connect. The browser asks once whether this site may reach apps on this computer: click Allow. If you blocked it, allow it again in the site's settings.
+It prints a link and a one-time code. Open the link in Chrome and click "Connect". The browser asks once whether this site may reach apps on this computer: click "Allow". If you blocked it, allow it again in the site's settings.
 
 There is also a relayed version, with a terminal on your computer: open [Connect a computer](https://sagebrush.space/remote/connect) on this site. It says first whether your account can use it, and only then shows the commands for it.
 
@@ -107,7 +107,7 @@ Other agents take a configuration like:
 { "mcpServers": { "sagebrush": { "command": "uvx", "args": ["sagebrush-mcp@latest"] } } }
 ```
 
-To let it work in your Sagebrush files, ask your agent to connect to Sagebrush, or just ask for what you want: until a page is connected, the Sagebrush tools that need your page (the workspace, LaTeX-comment and chat tools) answer with the same link, and once it is connected but before you press Allow, they ask for Allow. Open it in Chrome or Firefox: it opens the notebook page with Connect, the code and port in the link, nothing to type. Press Connect, then Allow. The link works once, for 5 minutes. Chrome and Edge ask once whether this site may reach apps on this computer: click Allow. If you blocked it, allow it again in the site's settings.
+To let it work in your Sagebrush files, ask your agent to connect to Sagebrush, or just ask for what you want: until a page is connected, the Sagebrush tools that need your page (the workspace, LaTeX-comment and chat tools) answer with the same link, and once it is connected but before you press Allow, they ask for Allow. Open it in Chrome or Firefox: it opens the notebook page with Connect, the code and port in the link, nothing to type. Press Connect, then Allow. The link works once, for 5 minutes. Chrome and Edge ask once whether this site may reach apps on this computer: click "Allow". If you blocked it, allow it again in the site's settings.
 
 ### What it touches
 

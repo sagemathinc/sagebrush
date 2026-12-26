@@ -38,7 +38,7 @@ export const CONTENTS_PENDING = "This account is end-to-end encrypted, and this 
  * page starts a client for an end-to-end account (startSync refuses one too). */
 export const CONTENT_SEALED = true;
 /** This browser's setup from another device reached its last step, and the other device's add isn't on the chain yet. */
-export const SETUP_PENDING = "This browser is finishing its setup from your other device. Keep Sagebrush open there, or choose Start over in the Sync panel.";
+export const SETUP_PENDING = "This browser is finishing its setup from your other device. Keep Sagebrush open there, or click \"Start over\" in the Sync panel.";
 /** In with the recovery code: My files asks which of the other browsers stay. */
 export const OTHERS_UNSAID = "Sync starts here once you've said which of your other browsers stay.";
 export const WRONG_ACCOUNT = "The server answered with another account's encryption keys, so this browser stopped syncing to keep your files safe.";

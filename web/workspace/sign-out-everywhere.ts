@@ -24,7 +24,7 @@ const WHO_MS = 10_000;
 export const TITLE = "Sign out everywhere";
 export const INTRO = "This signs you out in every browser, including this one. This browser removes its copies of your computers' chats, and is no longer paired with them. Other browsers keep their copies: to remove them, open the Agents page in that browser and choose “Remove these chats from this browser”. Files already in a browser stay on that computer.";
 /** (the other browsers' pairings aren't this browser's to end, nor known here) */
-export const PAIRED = "If your other browsers are paired with computers of yours, they stay paired. Through this site they can't reach them until you sign in there again. A browser that is connected to a computer directly, on that same computer, stays connected until you choose Remove for it in the computer's window. A program that uses a relay token stays connected until you revoke the token.";
+export const PAIRED = "If your other browsers are paired with computers of yours, they stay paired. Through this site they can't reach them until you sign in there again. A browser that is connected to a computer directly, on that same computer, stays connected until you click \"Remove\" for it in the computer's window. A program that uses a relay token stays connected until you revoke the token.";
 export const CHECKING = "Command-line devices, if you have any, stay signed in. Checking for them…";
 export const STAY = "These command-line devices stay signed in:";
 export const GO_TOO = "These command-line devices will be signed out too:";
@@ -35,7 +35,7 @@ export const GO_NOTE = "They will no longer be able to open or change your accou
 export const NOT_HERE = "Command-line devices, if you have any, stay signed in. This browser can't list them or sign them out, because your encrypted sync isn't set up in it. Use a browser where it is.";
 export const UNREAD = "Your command-line devices couldn't be checked. If you have any, they stay signed in.";
 export const POST_FAILED = "Signing out didn't finish, so some browsers may still be signed in. Try again.";
-export const POST_SIGNED_OUT = "This browser is already signed out. To be sure that the others are too, sign in here and choose Sign out everywhere again.";
+export const POST_SIGNED_OUT = "This browser is already signed out. To be sure that the others are too, sign in here and click \"Sign out everywhere\" again.";
 export const POST_OTHER = "Another account is signed in to this browser now, so this didn't sign out any browser. Reload the page to see which.";
 export const NONE_OUT = "This didn't sign out any command-line device.";
 export const oneConfirm = (name: string) => `Sign out the command-line device “${name}”?\n\nIt will no longer be able to open or change your account's encrypted files. Files already on that computer stay there. To use it again, add it with a new code.`;
