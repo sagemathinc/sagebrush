@@ -115,3 +115,24 @@ def _reduces_to_infinity(x, y, field):
         return not field(x / y) and not field(1 / y)
     except (ZeroDivisionError, TypeError, ValueError):
         return False
+
+
+def points_over(ring, field, natural_map, group, text):
+    """What E(ring) gives: the group of points over the curve's own field.
+
+    ring         a ring, given between the parentheses in place of coordinates
+    field        the curve's field
+    natural_map  natural_map(ring): whether the field has a natural map into it
+    group        group(): the group of points over the field
+    text         the curve's printed description
+
+    Without a natural map the curve has no equation over the ring: ValueError.
+    Points over any other ring are not available: NotImplementedError.
+    """
+    if ring == field:
+        return group()
+    if not natural_map(ring):
+        raise ValueError(
+            "There must be a natural map S --> R, but S = %s and R = %s" % (field, ring)
+        )
+    raise NotImplementedError("the points of %s over %s aren't available yet" % (text, ring))

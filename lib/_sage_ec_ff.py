@@ -18,7 +18,7 @@ field or Zmod(p), or a coefficient is an element of one.
 import math as _m
 import random as _random
 
-from _sage_ecpoint import affine_point
+from _sage_ecpoint import affine_point, points_over
 
 
 def _sa():
@@ -1486,12 +1486,7 @@ class EllipticCurve_finite_field:
             if isinstance(t, EllipticCurvePoint_finite_field) and t._E == self:
                 return t
             if not isinstance(t, (tuple, list)) and _is_ring(t):
-                # (E(K): the group of points over K)
-                if t == self._R:
-                    return point_set(self)
-                if not _coerces(t, self._R(1)):
-                    raise ValueError("There must be a natural map S --> R, but S = %s and R = %s" % (self._R, t))
-                raise NotImplementedError("the points of %s over %s are not available in Sagebrush yet" % (self, t))
+                return points_over(t, self._R, lambda K: _natural_map(self._R, K), lambda: point_set(self), self)
             args = (_one_argument(t),)
         found = affine_point(args, self._R, self._holds, _point_data, self)
         if found is None:
@@ -1809,7 +1804,21 @@ def _one_argument(t):
 def _is_ring(t):
     from _sage_poly import QQ, ZZ
     from _sage_modular import _is_RR
-    return t is QQ or t is ZZ or isinstance(t, (_ff().IntegerModRing_, _ff().FiniteField_ext)) or _is_RR(t)
+    return (t is QQ or t is ZZ or isinstance(t, (_ff().IntegerModRing_, _ff().FiniteField_ext)) or _is_RR(t)
+            or hasattr(t, "has_coerce_map_from") and hasattr(t, "characteristic"))
+
+
+def _natural_map(field, K):
+    """Whether the field has a natural map into the ring K.  1 has additive
+    order p in the field, so K must have characteristic p; then integers
+    modulo p map into K in one way.  A larger field needs a map we know, and
+    Sage 10.10 has none from GF(p) into Integers(p)."""
+    if int(K.characteristic()) != int(field.characteristic()):
+        return False
+    if isinstance(field, _ff().IntegerModRing_):
+        return not (getattr(field, "_prime", False) and isinstance(K, _ff().IntegerModRing_) and not getattr(K, "_prime", False))
+    f = getattr(K, "has_coerce_map_from", None)
+    return f is not None and bool(f(field))
 
 
 def _coerces(R, x):

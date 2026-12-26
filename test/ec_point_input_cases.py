@@ -5,7 +5,7 @@ from fractions import Fraction as Q
 from itertools import product
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
-from _sage_ecpoint import affine_point
+from _sage_ecpoint import affine_point, points_over
 
 fails = checks = 0
 
@@ -206,30 +206,30 @@ class Vec:
 
 
 for C, n in ((E, "GF(7)"), (E2, "GF(49)")):
-    # S1: which arguments are the coordinates
+    # which arguments are the coordinates
     for args in ((4, 1), ([4, 1],), ((4, 1),), (4, 1, 1), ([4, 1, 1],), ((4, 1, 1),)):
-        printed(C, "S1 " + n, (4, 1), *args)
-    printed(C, "S1 none " + n, I)
+        printed(C, "" + n, (4, 1), *args)
+    printed(C, "none " + n, I)
     for arg in ([], (), [0], [4], [4, 1, 1, 1], [0, 0, 0, 0], [[4, 1]], ((4, 1),), {4, 1},
                 {4: 1}, {}, range(4, 6), iter([4, 1]), "41", "4,1", "0", "", "abc"):
-        printed(C, "S1 %r %s" % (arg, n), T, arg)
-    printed(C, "S1 four " + n, T, 4, 1, 1, 1)
-    printed(C, "S1 nested " + n, T, (4, 1), (1, 1))
-    # S2: one argument that is no list, tuple or point
+        printed(C, "%r %s" % (arg, n), T, arg)
+    printed(C, "four " + n, T, 4, 1, 1, 1)
+    printed(C, "nested " + n, T, (4, 1), (1, 1))
+    # one argument that is no list, tuple or point
     for zero in (0, 0.0, False, Q(0), F7(0), F49(0), F49b(0), F5(0)):
-        printed(C, "S2 %r %s" % (zero, n), None, zero)
+        printed(C, "%r %s" % (zero, n), None, zero)
     for arg in (7, 1, 4, True, Q(1, 2), F7(4), F49(4)):
-        printed(C, "S2 %r %s" % (arg, n), T, arg)
-    # S3: conversion, and its errors going through
+        printed(C, "%r %s" % (arg, n), T, arg)
+    # conversion, and its errors going through
     for args in ((-3, 8), (11, -13), (Q(1, 2), 1), (F7(4), F7(1)), ("4", "1"), (F7(4), 1, 1)):
-        printed(C, "S3 %r %s" % (args, n), (4, 1), *args)
+        printed(C, "%r %s" % (args, n), (4, 1), *args)
     for args in ((Q(1, 7), 1), ((Q(1, 7), 1),), (Q(4, 7), Q(1, 7), Q(1, 7)), (4, Q(1, 7), 1)):
-        printed(C, "S3 %r %s" % (args, n), Z, *args)
-    printed(C, "S3 no map " + n, T, F9.gen, 1)
-    printed(C, "S3 string " + n, T, "z", 1)
+        printed(C, "%r %s" % (args, n), Z, *args)
+    printed(C, "no map " + n, T, F9.gen, 1)
+    printed(C, "string " + n, T, "z", 1)
     # S4, S5
-    printed(C, "S4 " + n, (4, 6), 4, -1)
-    printed(C, "S4 off " + n, T, 4, 2)
+    printed(C, "" + n, (4, 6), 4, -1)
+    printed(C, "off " + n, T, 4, 2)
     for t in ((1, 2, 2), (8, 2, 2), (12, 3, 3), (2, 4, 4), (Q(1, 2), 1, 8), (Q(4, 3), Q(1, 3), Q(1, 3))):
         printed(C, "S5b %r %s" % (t, n), (4, 1), t)
     for t in ((0, 1, 0), (0, 5, 0), (7, 1, 7)):
@@ -238,12 +238,12 @@ for C, n in ((E, "GF(7)"), (E2, "GF(49)")):
         printed(C, "S5c %r %s" % (t, n), T, t)
     for t in ((0, 0, 0), (7, 7, 7), (7, 0, 0)):
         printed(C, "S5a %r %s" % (t, n), V, t)
-printed(E, "S3 not in GF(7)", V, F49.gen, 1)
+printed(E, "not in GF(7)", V, F49.gen, 1)
 a = F49.gen
 printed(E2, "S5b by a", (4, 1), (F49(4) * a, a, a))
 printed(E2, "S5c by a", None, (0, a, 0))
 printed(E2, "S5c a:1:0", T, (a, 1, 0))
-printed(E0, "S4 origin", (0, 0), [0, 0])
+printed(E0, "origin", (0, 0), [0, 0])
 printed(E0, "S5b origin", (0, 0), (0, 0, 5))
 printed(E0, "S5a origin", V, (0, 0, 7))
 
@@ -256,7 +256,7 @@ check("long scaled by a", ask(L, (a * x, a * y, a)), (x, y))
 check("long negative", ask(L, x, El(F49, (1, 5))), (x, El(F49, (1, 5))))
 check("long off", ask(L, x, y + F49(1)), T)
 
-# S6: points
+# points
 P = Point(E, 4, 1, 1)
 printed(E, "S6a", (4, 1), P)
 printed(E, "S6a equal curve", (4, 1), Point(Curve(F7, 0, 0, 0, 1, 3), 4, 1, 1))
@@ -400,5 +400,61 @@ for args in ((None, 1), (4, 1, None)):
 E.log.clear()
 E(F7(4), F7(1))
 check("ordinary case", E.log, ["field", "field", "on"])
+
+# E(K) for a ring K.  Rings are known by their printed form here; the natural
+# maps and the error texts are the printed ones.
+class Ring:
+    def __init__(self, name):
+        self.name = name
+
+    def __eq__(self, o):
+        return isinstance(o, Ring) and self.name == o.name
+
+    def __str__(self):
+        return self.name
+
+
+def over(ring, field, targets, name, log):
+    def natural_map(r):
+        log.append("natural_map")
+        return r.name in targets
+
+    def group():
+        log.append("group")
+        return "the group"
+
+    try:
+        return points_over(ring, field, natural_map, group, name)
+    except Exception as e:
+        return "%s: %s" % (type(e).__name__, e)
+
+
+G7, G49 = "Finite Field of size 7", "Finite Field in a of size 7^2"
+G49b, G49z, G74 = ("Finite Field in b of size 7^2", "Finite Field in z2 of size 7^2",
+                   "Finite Field in z4 of size 7^4")
+G7t = "Univariate Polynomial Ring in t over " + G7
+G49t = "Univariate Polynomial Ring in t over " + G49
+never = ("Finite Field of size 11", "Integer Ring", "Rational Field",
+         "Ring of integers modulo 49", "Ring of integers modulo 7")
+L3_NAME = "Elliptic Curve defined by y^2 = x^3 + x + 3 over " + G49
+for own, name, mapped, unmapped in (
+        (G7, E_NAME, (G49, G49b, G49z, G74, G7t, G49t), never),
+        (G49, L3_NAME, (G49t,), never + (G7, G49b, G49z, G74, G7t))):
+    f = Ring(own)
+    for same in (f, Ring(own)):
+        log = []
+        check("own field", over(same, f, mapped, name, log), "the group")
+        check("own field asks nothing more", log, ["group"])
+    for r in unmapped:
+        log = []
+        check("no natural map", over(Ring(r), f, mapped, name, log),
+              "ValueError: There must be a natural map S --> R, but S = %s and R = %s" % (own, r))
+        check("no group made", log, ["natural_map"])
+    for r in mapped:
+        log = []
+        check("other ring", over(Ring(r), f, mapped, name, log),
+              "NotImplementedError: the points of %s over %s aren't available yet" % (name, r))
+        check("no group made", log, ["natural_map"])
+
 print("%d checks, %d FAIL" % (checks, fails))
 sys.exit(1 if fails else 0)

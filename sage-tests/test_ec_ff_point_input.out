@@ -82,6 +82,28 @@ E(Q(-1, 1)) -> (6 : 1 : 1) over Finite Field of size 7
 E(T) -> (0 : 1 : 0) over Finite Field of size 7
 E0(EllipticCurve([1, 0])(0, 0)) -> (0 : 0 : 1) over Finite Field of size 7
 E(EllipticCurve([1, 0])(0, 0)) -> TypeError
+-- E(K) for a ring K
+Abelian group of points on Elliptic Curve defined by y^2 = x^3 + x + 3 over Finite Field of size 7 True True
+Abelian group of points on Elliptic Curve defined by y^2 = x^3 + x + 3 over Finite Field in a of size 7^2 True
+E(Finite Field of size 11) -> ValueError
+E(Finite Field in z2 of size 11^2) -> ValueError
+E(Integer Ring) -> ValueError
+E(Rational Field) -> ValueError
+E(Real Field with 53 bits of precision) -> ValueError
+E(Ring of integers modulo 49) -> ValueError
+E(Ring of integers modulo 7) -> ValueError
+E(Univariate Polynomial Ring in t over Rational Field) -> ValueError
+E(Number Field in s with defining polynomial x^2 - 2) -> ValueError
+E2(Finite Field of size 7) -> ValueError
+E2(Finite Field in b of size 7^2) -> ValueError
+E2(Finite Field in z2 of size 7^2) -> ValueError
+E2(Finite Field in z4 of size 7^4) -> ValueError
+E2(Finite Field of size 11) -> ValueError
+E2(Integer Ring) -> ValueError
+E2(Rational Field) -> ValueError
+E2(Ring of integers modulo 7) -> ValueError
+E2(Univariate Polynomial Ring in t over Finite Field of size 7) -> ValueError
+E2(Univariate Polynomial Ring in t over Rational Field) -> ValueError
 -- where we differ
 E2(T) -> (0 : 1 : 0) over Finite Field in a of size 7^2
 EllipticCurve(GF(7), [1, 4])(T) -> (0 : 1 : 0) over Finite Field of size 7
@@ -91,3 +113,6 @@ E0(None, None) -> TypeError
 E(vector([0, 0, 0])) -> (0 : 1 : 0) over Finite Field of size 7
 E(matrix(2, 2)) -> (0 : 1 : 0) over Finite Field of size 7
 E(infinity) -> TypeError
+E(GF(49, 'b')) -> NotImplementedError
+E(GF(7)['t']) -> NotImplementedError
+E2(K['t']) -> NotImplementedError
