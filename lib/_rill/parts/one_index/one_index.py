@@ -12,6 +12,7 @@ import itertools
 
 from ...adapt import (MISSING, NULL, NotSupported, RError, RList, RVector, array_part, chr_,
                       has_class, int_, is_df, is_factor, reserve, type_of)
+from ...mem import Held
 
 TOO_WIDE = 2 ** 31                     # the first whole number R's integers don't hold
 FEW = 4                                # up to so many names are looked up one by one
@@ -123,6 +124,11 @@ def is_places_matrix(i, dim):
 
 # ------------------------------------------------- from a subscript to places
 
+def room(n, lists=1):
+    """A reservation for lists of n places, each a number and its slot in a list that grew, with an eighth to spare (36)."""
+    return reserve(n, "integer", ((lists - 1) * n, "integer"), (lists * (n + n // 8), "list"))
+
+
 class Extent:
     """What a subscript chooses from: n places, perhaps with labels.
 
@@ -195,7 +201,7 @@ def by_number(i, extent):
 def all_but(numbers, extent):
     """The places that no negative number names (13)."""
     n = extent.n
-    with reserve(n, "integer"):
+    with room(n):
         stays = bytearray(b"\1") * n
         for v in numbers:
             if -n <= v < 0:
@@ -211,7 +217,7 @@ def by_mask(mask, extent):
     if not size:
         return []
     length = max(n, size)
-    with reserve(length, "integer"):
+    with room(length):
         full = mask if size == length else itertools.islice(itertools.cycle(mask), length)
         if None in mask or size > n:
             return [p if m is not None and p < n else None
@@ -225,11 +231,12 @@ def by_label(texts, extent):
         extent.fail("no 'dimnames' attribute for array")
     labels = extent.labels
     if labels is None:
-        found = [None] * len(texts)
+        with room(len(texts)):
+            found = [None] * len(texts)
     elif len(texts) <= FEW:
         found = [labels.index(t) if t and t in labels else None for t in texts]
     else:
-        with reserve(len(labels), "integer", (5 * len(labels), "integer")):           # (36)
+        with reserve(len(texts), "integer", (6 * len(labels), "integer")):            # (36)
             first = dict(zip(reversed(labels), range(len(labels) - 1, -1, -1)))
             first.pop(None, None)
             first.pop("", None)
@@ -259,8 +266,9 @@ def line(x, dim, i, drop, sess, call):
     labels = labels.data if isinstance(labels, RVector) else None
 
     places = Extent(len(x.data), labels, True, False, sess, call).places(i)
-    result = RVector(x.type, pick(x.data, places, x.type), {})
-    chosen = None if labels is None else chr_(pick(labels, places, "character"))
+    with room(len(places)):
+        result = RVector(x.type, pick(x.data, places, x.type), {})
+        chosen = None if labels is None else chr_(pick(labels, places, "character"))
     if len(dim) == 1 and not (drop and len(places) < 2):
         result.attrs["dim"] = int_([len(places)])
         if dimnames is not None:
@@ -274,21 +282,30 @@ def line(x, dim, i, drop, sess, call):
 def block(x, dim, subscripts, drop, sess, call):
     """The part one subscript per extent names, from left to right (10, 31)."""
     dimnames = attribute(x, "dimnames")
-    clean, size = [], 1
-    for k, (_, i) in enumerate(subscripts):
-        if i is MISSING:
-            clean.append(MISSING)
-            size *= dim[k]
-            continue
-        labels = dimnames.data[k] if dimnames is not None else None
-        labels = labels.data if isinstance(labels, RVector) else None
-        places = Extent(dim[k], labels, False, dimnames is None, sess, call).places(i)
-        clean.append(int_([None if p is None else p + 1 for p in places]))
-        size *= len(places)
-    plain = RVector(x.type, x.data, {"dim": x.attrs["dim"]})
-    if dimnames is not None:
-        plain.attrs["dimnames"] = dimnames
-    with reserve(size, x.type):
+    clean, size, count, most = [], 1, 0, 0
+    with Held() as held:
+        for k, (_, i) in enumerate(subscripts):
+            before = count
+            if i is MISSING:
+                clean.append(MISSING)
+                count = dim[k]
+            else:
+                labels = dimnames.data[k] if dimnames is not None else None
+                labels = labels.data if isinstance(labels, RVector) else None
+                places = Extent(dim[k], labels, False, dimnames is None, sess, call).places(i)
+                count = len(places)
+                # (the places, the same from 1, and array_part()'s own list of them, 36)
+                held.add(room(count, 3))
+                clean.append(int_([None if p is None else p + 1 for p in places]))
+            # (it makes a list of offsets for each extent and joins them one extent after the other: these are there too
+            # if the part has no values, as in m[, integer(0)])
+            most = max(most, size + before + count, size + size * count + count)
+            size *= count
+        plain = RVector(x.type, x.data, {"dim": x.attrs["dim"]})
+        if dimnames is not None:
+            plain.attrs["dimnames"] = dimnames
+        # (array_part() reserves the values and their places itself)
+        held.add(reserve(size, x.type, (most - size, "integer"), (most, "list")) if size else room(most))
         return array_part(plain, clean, drop)
 
 

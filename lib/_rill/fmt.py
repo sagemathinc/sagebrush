@@ -414,6 +414,21 @@ def _bracketed(e, op, place):
                                                 (side == "right" or op in _COMPARISONS))
 
 
+def _bracketed_head(e):
+    """Whether e has brackets as the head of a call: an operator's call but for `$`, `@`, `::` and `[`, one of a word
+    such as `if`, and a call whose own head is a call, (a + b)(c), (f(a)(b))(c) (observed, R 4.5.3)."""
+    if not isinstance(e, Lang):
+        return False
+    f = head_of(e)
+    if f is None:
+        return isinstance(e.fn, Lang)
+    return (f in BINARY_SPACED or f in ARITH_TIGHT or f in _BRACKETED_HEADS or f in _OPEN or f in UNARY or
+            len(f) > 1 and f[0] == f[-1] == "%")
+
+
+_BRACKETED_HEADS = ("^", ":", "break", "next", "return", "[<-", "[[<-", "$<-", "@<-")
+
+
 def _closed(e, op):
     """e as op's first operand: what is open to the right at its very end, an operator with one operand that binds
     less than op or a loop or `if`, has brackets: a - (!b) - 1 (observed, R 4.5.3)."""
@@ -583,6 +598,8 @@ def _expand(e, scipen=None, closure_block=False):
         return ["(", fn, ")", "("] + _arg_parts(args) + [")"]
     else:
         head = fn
+        if _bracketed_head(fn):
+            return ["(", fn, ")("] + _arg_parts(args) + [")"]
     return [head, "("] + _arg_parts(args) + ([BREAK] if isinstance(e, VectorCall) else []) + [")"]
 
 
