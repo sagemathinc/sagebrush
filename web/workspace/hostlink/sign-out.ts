@@ -458,6 +458,12 @@ const ownerSeen = (id: string, at: string) => inTurn(async (): Promise<boolean |
 export const ownerLeft = (): Promise<boolean> => inTurn(async () => {
   const was = ownerNow(), whose = links.whose;
   try { if (was === null || JSON.parse(localStorage.getItem(HOSTS_KEY) ?? "[]").length) return true; } catch {}
+  // (what they wrote for all their agents and no host has stays, and the page asks whose it is; the rest of the copy goes)
+  if (!copyWaits()) {
+    const here = await onlyHere();
+    if (here === null || ownerNow() !== was) return false;
+    if (here) try { localStorage.setItem(COPY_WHOSE, "1"); } catch { return false; }
+  }
   forgetNow("");
   if (!(await deleteAll(true)) || ownerNow() !== was) return false;
   try { localStorage.removeItem(OWNER_KEY); } catch {}

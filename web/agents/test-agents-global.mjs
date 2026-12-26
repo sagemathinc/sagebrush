@@ -253,7 +253,7 @@ try {
   const onHost = () => H1.memory.all().filter((n) => /Releases need/.test(n.description) && !n.archived).length, was = onHost();
   await remember(); await ev(`(localStorage.setItem("sb-global-whose", "1"), true)`);
   await load(`${APP}/agents/?speed=20&ui=next&n=whose#${H1.transport.pairing().query}`);
-  ok("G-whose", await seen(`/Written in this browser before you signed in: 1 note\\. Keep them as yours, or delete them\\?[^]*Releases need/.test(document.querySelector("${Q.trim()}")?.innerText ?? "")`), "written here before they signed in: they're asked whose it is", await text(Q));
+  ok("G-whose", await seen(`/Already written in this browser: 1 note\\. Keep them as yours, or delete them\\?[^]*Releases need/.test(document.querySelector("${Q.trim()}")?.innerText ?? "")`), "written here before they signed in: they're asked whose it is", await text(Q));
   await until(`!!document.querySelector('dialog[open]:not(.sb-whose) .sb-yes')`, 15000);
   await ev(`(document.querySelector('dialog[open]:not(.sb-whose) .sb-yes').click(), true)`);
   await until(`/lite/.test(document.querySelector("#threads").innerText)`, 15000);
@@ -284,6 +284,19 @@ try {
   ok("G-whose-what", /: 2 notes and 2 posts\. Keep/.test(await text(Q)) && lines.length === 3 && /^Releases need/.test(lines[0]) && lines[1] === "<img src=x onerror=window.__ran=1>abc" && /^Long: y+…$/.test(lines[2]) && lines[2].length === 90 && !(await ev(`!!window.__ran || !!document.querySelector("${Q}img")`)), "…how many notes and posts, and the first lines of three as plain text, their own first", [await text(Q), lines]);
   await until(`!!document.querySelector("${Q}.sb-no")`); await mouse(`${Q}.sb-no`);
   ok("G-whose-delete", await seen(`localStorage.getItem("sb-global-whose") === null && !document.querySelector("${Q.trim()}")`) && await soon(async () => (await count()) === 0, 5000), "…deleted: it's gone from this browser", await count());
+
+  // (their sign-in ran out, and the first host is paired: what only this browser has isn't deleted, nor given to it unasked)
+  for (const n of H1.memory.all()) if (/Releases need/.test(n.description)) H1.memory.change(n.id, { archived: true }, { by: "person" });
+  await load(); await remember(); await ev(`(localStorage.removeItem("sb-hosts-v1"), localStorage.setItem("sb-hosts-owner", "acct-1"), true)`);
+  const had1 = onHost(), nobody = (await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const f = window.fetch; window.fetch = (u, ...a) => (String(u?.url ?? u).endsWith("/api/share/me") ? Promise.resolve(new Response("{}", { status: 401 })) : f(u, ...a)); })()` })).identifier;
+  await load(`${APP}/agents/?speed=20&ui=next&n=ranout#${H1.transport.pairing().query}`);
+  await until(`!!document.querySelector('dialog[open]:not(.sb-whose) .sb-yes')`, 15000); const before = await count();
+  await ev(`(document.querySelector('dialog[open]:not(.sb-whose) .sb-yes').click(), true)`);
+  await until(`/lite/.test(document.querySelector("#threads").innerText)`, 15000);
+  ok("G-ranout", await seen(`/Already written in this browser: 1 note\\.[^]*Releases need/.test(document.querySelector("${Q.trim()}[open]")?.innerText ?? "")`) && before > 0 && (await count()) === before && onHost() === had1, "signed out by itself, and a first host paired: the note is still here, they're asked whose it is, and the host has none of it", [await text(D), before, await count(), had1, onHost()]);
+  await mouse(`${Q}.sb-yes`);
+  ok("G-ranout-keep", await soon(() => onHost() === had1 + 1), "…kept: the host has it", onHost());
+  await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: nobody });
 
   // (a database that never answers: said where the notes are, instead of a list that stays empty for good)
   await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const open = IDBFactory.prototype.open; IDBFactory.prototype.open = function (name, ...a) { return name === "sagebrush-global-v1" ? new EventTarget() : open.call(this, name, ...a); }; })()` });

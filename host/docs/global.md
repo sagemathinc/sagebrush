@@ -24,7 +24,7 @@ Memory shows these as one more place, "Every host", and so does the Board. The p
 
 There's no copy on Sagebrush's servers. Hosts don't talk to each other for this. **The open page carries records**: when it connects to a host each gives what the other lacks (`global.have`, `global.take`, `global.give`), and what's new goes on at once (`global.new`). A host that isn't connected is tried again by itself while the page is open.
 
-A sign-out clears the page's copy, as it does the page's hosts. If something in it is on no host yet, the person is asked first; also when the browser can't tell in 3 seconds, or can't read it. **What was written while nobody was signed in** is asked about at the next sign-in: "Are these yours?", with how many notes and posts there are and the first lines of three. Until the person answers, no host and no agent is given any of it, and nothing deletes it but their answer or a sign-out they choose.
+A sign-out clears the page's copy, as it does the page's hosts. If something in it is on no host yet, the person is asked first; also when the browser can't tell in 3 seconds, or can't read it. **What was written while nobody was signed in** is asked about at the next sign-in: "Are these yours?", with how many notes and posts there are and the first lines of three. So is what is on no host yet when a first host is paired after a sign-in has run out. Until the person answers, no host and no agent is given any of it, and nothing deletes it but their answer or a sign-out they choose.
 
 Two browsers of the person's have each other's records through a host both are paired with.
 

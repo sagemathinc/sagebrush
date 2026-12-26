@@ -1,5 +1,6 @@
-// What was written in this browser for all the person's agents while nobody was signed in, asked about once somebody is
-// (hostlink/sign-out.ts, COPY_WHOSE): theirs, or deleted. Until they say, no host and no agent is given it.
+// What was written in this browser for all the person's agents while nobody was signed in, asked about once somebody is; or
+// by someone whose sign-in is over, as a first host is paired (hostlink/sign-out.ts, COPY_WHOSE): theirs, or deleted. Until
+// they say, no host and no agent is given it.
 import { COPY_WHOSE, HOSTS_FORGOTTEN } from "../../workspace/hostlink/sign-out";
 import { cut, el, HIDDEN, plural } from "../window/window";
 
@@ -17,7 +18,7 @@ export function askWhose(here: Here): Promise<boolean | null | "elsewhere"> {
     const lines = here.words.map(firstLine).filter(Boolean).slice(0, 3), title = el("h3", "", { id: "sb-whose-t", tabIndex: -1 }, "Are these yours?");
     const d = el("dialog", "arts-dlg sb-hosts-dlg sb-whose", { "aria-labelledby": "sb-whose-t", "aria-describedby": "sb-whose-p" },
       title,
-      el("p", "", { id: "sb-whose-p" }, `Written in this browser before you signed in: ${what}. Keep them as yours, or delete them?`),
+      el("p", "", { id: "sb-whose-p" }, `Already written in this browser: ${what}. Keep them as yours, or delete them?`),
       lines.length > 0 && el("ul", "", {}, ...lines.map((l) => el("li", "", { dir: "auto" }, l))),
       el("div", "row", {}, say("Delete them", false, "sb-no"), " ", say("Keep them", true, "sb-yes")));
     let said = false;

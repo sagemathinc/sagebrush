@@ -19,7 +19,7 @@ let part: GlobalPart | null = null, opening: Promise<GlobalPart | null> | null =
 let waits: "" | "asked" | "later" = "";
 /** what an agent's call does then, as it can't wait for that */
 const onWaits = new Set<() => void>();
-const WAITS = "it waits for your answer: whose the notes are that were written in this browser before you signed in";
+const WAITS = "it waits for your answer: whose the notes are that were already written in this browser";
 const watched = new Map<HostLink, () => void>();
 
 // ---- one more host for the windows: every host
@@ -154,7 +154,7 @@ export async function globalCall(c: Pick<FrameCall, "chat" | "name" | "args">): 
   const say = (text: string, isError = false): ToolResult => ({ content: [{ type: "text", text }], ...(isError ? { isError: true } : {}) });
   if (!chatMemory(c.chat)) return say("The person turned memory and the board off for this chat.", true);
   const p = await partNow();
-  if (waits) return say("The person hasn't said yet whether what was written in this browser before they signed in is theirs. Until then their memory and the board aren't open here.", true);
+  if (waits) return say("The person hasn't said yet whether what was already written in this browser is theirs. Until then their memory and the board aren't open here.", true);
   if (!p) return say(`The person's memory can't be opened in this browser now${failed ? ` (${failed})` : ""}.`, true);
   try { const r = await p.tools.call(c.chat, c.name, c.args); return part === p ? say(r.text, r.isError) : say("The person signed out.", true); } catch (e) { return say(String((e as Error)?.message ?? e), true); }
 }

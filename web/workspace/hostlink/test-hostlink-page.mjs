@@ -618,6 +618,14 @@ try {
       signedIn = true; acct = "acct-2"; await reload(P);
       ok(await seen(P, `localStorage.getItem("sb-hosts-owner") === "acct-2"`, 5000) && (await P.ev(`h.records().length`)) === 1 && (await P.ev(`h.publicKey()`)) === k, "E-9: …and the first account's seen signed in after", await owner(P));
     }
+    // (what they wrote for all their agents: kept where no host has it, and asked about)
+    for (const [id, more, kept] of [["E-9a", {}, true], ["E-9b", { there: true }, false], ["E-9c", { from: "h" }, false]]) {
+      const P = await fresh("acct-1"); acct = "acct-1"; signedIn = false; await reload(P);
+      await P.ev(`new Promise((r, no) => { const q = indexedDB.open("sagebrush-global-v1", 1); q.onupgradeneeded = () => { q.result.createObjectStore("records", { keyPath: "id" }); q.result.createObjectStore("meta"); }; q.onerror = no; q.onsuccess = () => { const t = q.result.transaction("records", "readwrite"); t.objectStore("records").put(${JSON.stringify({ id: "a", rec: {}, got: 1, ...more })}); t.oncomplete = () => { q.result.close(); r(true); }; }; })`);
+      const paired = await pairIn(P), now = await P.ev(`indexedDB.databases().then((l) => [l.some((d) => d.name === "sagebrush-global-v1"), h.waits(), localStorage.getItem("sb-hosts-owner")])`);
+      ok(paired && now.join() === [kept, kept, ""].join(), `${id}: …a sign-in that has run out, then a first host paired: ${kept ? "a note that's in this browser alone stays, and waits to be asked about" : more.from ? "what a host had said goes" : "a note a host has goes from here"}`, now);
+      await P.ev(`(localStorage.removeItem("sb-global-whose"), h.forget())`);
+    }
     // (the same, in a page open since before the sign-in ended, and a second link open in another tab)
     {
       const P = await fresh("acct-1"); acct = "acct-1"; signedIn = true; await P.ev(`h.publicKey()`); await reload(P);
