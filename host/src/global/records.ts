@@ -223,31 +223,64 @@ export function oldVersions(l: Kept[], any = false): Kept[] {
 }
 /** A thread in which nobody has said anything for so long is cleared out: one that was ended, and any other. */
 export const DONE_KEEP_MS = 14 * 86_400_000, QUIET_KEEP_MS = 60 * 86_400_000;
-/** …and a day before, it's given to nobody any more: two copies don't count the time to the second. */
-export const GIVE_LESS_MS = 86_400_000;
-/** Whether a thread is over for good by `now`, this copy's own clock. Never one in which something the person said still
- *  holds; also not where this copy doesn't know the browser that signed it. */
-export function threadOver(l: Kept[], now: number): boolean {
-  const quiet = now - l.reduce((t, k) => Math.max(t, k.since), 0);
-  if (!l.length || quiet < DONE_KEEP_MS) return false;
+/** How long a copy has lived, as it was looked at last: `wall` is what the clock said then. That alone is counted for what
+ *  goes, never a date: between two looks at most a day, and never less than nothing. So a clock that is wrong, or is set,
+ *  makes nothing old; a copy that was off for months is a day older. */
+export type Lived = { lived: number; wall: number };
+export const LOOK_MS = 86_400_000;
+export const livedAt = (l: Lived, now: number): Lived => ({ lived: l.lived + Math.min(Math.max(now - l.wall, 0), LOOK_MS), wall: now });
+/** Whether a question or a suggested rule there waits for an answer. */
+export const waitsIn = (t: GThread): boolean => !t.done && t.posts.some((p, i) => p.kind === "question" && !t.posts.slice(i + 1).some((q) => !sameBy(q.by, p.by)));
+const rulesIn = (t: GThread): boolean => t.posts.some((p) => p.kind === "proposal" && !p.decided && p.by !== "person");
+/** Whether a thread is over for good; `had`: for how long this copy has had a record, of the time it has lived. Never one in
+ *  which the person said something they haven't ended (that it was to hold until a day is no end: a clock may be wrong), also
+ *  where this copy doesn't know the browser that signed it; nor one that asks something that wasn't answered. */
+export function threadOver(l: Kept[], had: (k: Kept) => number): boolean {
+  const quiet = l.reduce((t, k) => Math.min(t, had(k)), Infinity);
+  if (!l.length || !(quiet >= DONE_KEEP_MS)) return false;
   const o = inOrder(l), before = seenBy(o), at = new Map(o.map((k, i) => [k.id, 1n << BigInt(i)])), sees = (a: Kept, b: Kept) => ((before.get(a.id) ?? 0n) & at.get(b.id)!) !== 0n;
   const whose = (k: Kept) => (k.person ? "" : isSigned(k.rec.by) ? k.rec.by.key : undefined), ends = o.filter((k) => k.rec.kind === "done" && k.rec.data.open !== true), said = new Map<string, Kept[]>();
   for (const k of o) if (k.rec.kind === "post" && whose(k) !== undefined) { const id = `${whose(k)} ${k.rec.data.post}`, x = said.get(id); if (x) x.push(k); else said.set(id, [k]); }
   for (const v of said.values()) {
     const c = last(v)!, d = c.rec.data as unknown as PostData;
-    if (!d.ended && !(d.until !== undefined && d.until <= now) && !ends.some((e) => whose(e) === whose(c) && sees(e, c))) return false;
+    if (!d.ended && !ends.some((e) => whose(e) === whose(c) && sees(e, c))) return false;
   }
   const words = o.filter((k) => (k.rec.kind === "post" && k.rec.data.ended === undefined) || (k.rec.kind === "done" && k.rec.data.open === true));
-  return quiet >= QUIET_KEEP_MS || ends.some((e) => words.every((w) => sees(e, w)));
+  if (quiet < QUIET_KEEP_MS && !ends.some((e) => words.every((w) => sees(e, w)))) return false;
+  return ![...boardOf(l, 0).values()].some((t) => waitsIn(t) || rulesIn(t));
 }
 /** Which of those a copy has by what they're of (a note, a thread, a key) aren't kept any more. */
-export function overOf(l: Kept[], now: number): Kept[] {
+export function overOf(l: Kept[], had: (k: Kept) => number): Kept[] {
   const kind = l[0]?.rec.kind;
-  return !kind || kind === "browser" ? [] : kind === "note" ? oldVersions(l) : threadOver(l, now) ? l : [];
+  return !kind || kind === "browser" ? [] : kind === "note" ? oldVersions(l) : threadOver(l, had) ? l : [];
 }
-/** …and which aren't given to others: these, and the threads that go within a day. */
-export function notGiven(l: Kept[], now: number): Kept[] {
-  return l[0]?.rec.kind === "note" ? oldVersions(l, true) : overOf(l, now + GIVE_LESS_MS);
+/** …and which aren't given to others. */
+export const notGiven = (l: Kept[]): Kept[] => (l[0]?.rec.kind === "note" ? oldVersions(l, true) : []);
+/** The threads that went from a copy, with their records' ids: one of those that comes again (from a copy that was away, or
+ *  counts slower) is had. Once there's something else in the thread it's a thread again, and all of it is taken. As many
+ *  ids as a copy holds records, the latest. */
+export class Gone {
+  private of = new Map<string, string[]>();
+  private ids = new Set<string>();
+  constructor(l: [string, string[]][] = []) { for (const [of, ids] of l) this.add(of, ids); }
+  add(of: string, ids: string[]) {
+    this.back(of);
+    this.of.set(of, ids);
+    for (const id of ids) this.ids.add(id);
+    for (const old of this.of.keys()) { if (this.ids.size <= COPY_MAX) break; this.back(old); }
+  }
+  has(id: string): boolean { return this.ids.has(id); }
+  /** the thread is here again: what was known of it */
+  back(of: string): string[] | undefined {
+    const l = this.of.get(of);
+    if (l) { this.of.delete(of); for (const id of l) this.ids.delete(id); }
+    return l;
+  }
+  list(): [string, string[]][] { return [...this.of]; }
+  static check(d: unknown): [string, string[]][] {
+    if (!Array.isArray(d) || !d.every((x) => Array.isArray(x) && x.length === 2 && typeof x[0] === "string" && Array.isArray(x[1]) && x[1].every((id: unknown) => typeof id === "string" && REC_ID.test(id)))) throw new Error("not threads and their records");
+    return d as [string, string[]][];
+  }
 }
 
 /** The version that says whose a note is: the current one, but for one that says it doesn't know (`waits`): then the
@@ -255,8 +288,10 @@ export function notGiven(l: Kept[], now: number): Kept[] {
 const whose = (l: Kept[], c: Kept): Kept | undefined => (c.person && c.rec.data.waits === true ? inOrder(l.filter((k) => k.person && k.rec.data.waits !== true)).at(-1) : c);
 
 /** A note's number: it grows with every version that is kept, also as older ones are cleared out for it (two at most), and
- *  when one comes late. By each who wrote any: how far the last two go, and the last two that say whose words they are. */
-function numberOf(l: Kept[]): number {
+ *  when one comes late. By each who wrote any: how far the last two go, and the last two that say whose words they are.
+ *  Those that are to go and are still here don't count, so that it stays as they go. */
+function numberOf(l0: Kept[]): number {
+  const old = new Set(l0.length > 2 ? oldVersions(l0) : []), l = l0.filter((k) => !old.has(k));
   const by = new Map<string, Kept[]>(), two = (x: Kept[]) => x.map((k) => k.rec.n).sort((a, b) => b - a).slice(0, 2).reduce((s, n) => s + n, 0);
   for (const k of l) { const w = writerOf(k.rec), x = by.get(w); if (x) x.push(k); else by.set(w, [k]); }
   return [...by.values()].reduce((s, x) => s + 3 * (two(x) + two(x.filter((k) => k.rec.data.waits !== true))), -6) + l.length + l.filter((k) => k.person).length;
@@ -336,6 +371,7 @@ export type GClaim = { by: Said; at: number; until: number };
 export type GThread = { id: string; title: string; created: number; updated: number; posts: GPost[]; claim?: GClaim; /** who claimed it at the same time, and has to leave it */ beaten?: GClaim[]; done?: { by: "person" | Said; at: number } };
 const byOf = (k: Kept): GBy => (k.person ? "person" : isSigned(k.rec.by) ? { unknown: k.rec.by.key } : k.rec.by);
 const agentIs = (a: Said) => `${a.host}/${a.conversation ?? ""}`;
+const sameBy = (a: GBy, b: GBy) => { const [x, y] = [a, b].map((w) => (w === "person" ? w : "unknown" in w ? `key ${w.unknown}` : agentIs(w))); return x === y; };
 /** The threads the records make, by id. A thread whose first post hasn't come yet isn't among them.
  *  - Its first post is the one with its title; the others follow, each after all that its maker had seen.
  *  - Only the person's own later version changes or withdraws a post of theirs (one signed with a key that isn't known: a

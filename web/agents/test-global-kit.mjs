@@ -5,6 +5,7 @@ import { webcrypto } from "node:crypto";
 import { join } from "node:path";
 import { startHost } from "../../host/src/main.ts";
 import { newDevice, pairedClient } from "../../host/test/client.mjs";
+import { Gone, livedAt } from "../../host/src/global/records.ts";
 import { openBoard } from "./global/board.ts";
 import { openCarry } from "./global/carry.ts";
 import { idOf, openCopy } from "./global/copy.ts";
@@ -22,8 +23,8 @@ export const signer = async () => {
 let ids = 0;
 const memDb = () => {
   const rows = new Map(), id = `page-${String(++ids).padStart(12, "0")}`;
-  let told;
-  return { rows, told: async (next) => (next === undefined ? structuredClone(told) : void (told = structuredClone(next))), load: async () => ({ id, rows: [...rows.values()] }), put: async (l) => { for (const r of l) rows.set(r.id, structuredClone(r)); }, remove: async (l) => { for (const id of l) rows.delete(id); } };
+  let told, lived, gone = new Gone();
+  return { rows, told: async (next) => (next === undefined ? structuredClone(told) : void (told = structuredClone(next))), load: async () => ({ id, rows: [...rows.values()], lived, gone: gone.list() }), put: async (l, back = []) => { for (const r of l) rows.set(r.id, structuredClone(r)); for (const of of back) gone.back(of); }, remove: async (l, went = []) => { for (const id of l) rows.delete(id); for (const [of, ids] of went) gone.add(of, ids); }, lived: async (now) => (lived = lived ? livedAt(lived, now) : { lived: 0, wall: now }) };
 };
 /** the page's clock: ms ahead of the real one */
 export const clock = { ahead: 0 };

@@ -4,8 +4,8 @@
 // reaches the other through the page; whose word it is; what a host that lies or floods can put here; two browsers of one
 // person's.
 //   bun web/agents/test-agents-global-data.mjs
-import { idOf as hostId } from "../../host/src/global/store.ts";
-import { COPY_MAX, textOf, THREAD_MAX, WORDS_MAX } from "../../host/src/global/records.ts";
+import { idOf as hostId, openGlobal } from "../../host/src/global/store.ts";
+import { COPY_MAX, notesOf, textOf, THREAD_MAX, WORDS_MAX } from "../../host/src/global/records.ts";
 import { check, tempHome } from "../../host/test/kit.mjs";
 import { openCarry } from "./global/carry.ts";
 import { codeOf, HOST_BYTES, HOST_HOUR, idOf } from "./global/copy.ts";
@@ -152,11 +152,12 @@ const nid = (i) => `${Date.now().toString(36)}-${i.toString(16).padStart(8, "0")
   }
   // (older versions are cleared out: an undo goes back one change, or isn't offered)
   {
-    const id = nid(3), edits = async () => (await P.call("memory.changes", {})).result.entries.filter((x) => x.action === "edit" && x.changes[0].id === id), edit = (body) => P.call("memory.edit", { id, body }), last = async () => (await edits()).sort((a, b) => a.changes[0].after.version - b.changes[0].after.version).at(-1);
+    const id = nid(3), edits = async () => (await P.call("memory.changes", {})).result.entries.filter((x) => x.action === "edit" && x.changes[0].id === id), edit = (body) => P.call("memory.edit", { id, body }), toHost = async () => { await P.copy.mark([...P.copy.rows()].filter((r) => r.rec.of === id).map((r) => ({ ...r, there: true }))); await P.copy.clear(); }, last = async () => (await edits()).sort((a, b) => a.changes[0].after.version - b.changes[0].after.version).at(-1);
     const agent = (body) => { const r = said("note", id, note({ description: "Many versions", body }), {}, ...P.copy.of(id).filter((k) => !k.rec.sig).map((k) => k.rec).reverse()); return P.copy.add([r], "hostA"); };
     await agent("one"); await agent("two"); await agent("three");
     await edit("mine 1"); const a = await last();
-    await edit("mine 2"); await edit("mine 3"); const b = await last(), all = await edits();
+    await edit("mine 2"); await edit("mine 3"); const before = await edits(), number = P.notes.get(id).version; await toHost(); const b = await last(), all = await edits();
+    ok(before.length === 3 && P.notes.get(id).version === number, "what the person wrote and no host has is all there, and can be undone one after another; once a host has it the older ones go, and the note's number stays", [before.length, number, P.notes.get(id).version]);
     ok(a.changes[0].before.body === "three" && b.changes[0].before.body === "mine 2" && all.length === 1, "of many versions: a change has what was there just before it, and one whose isn't kept any more isn't offered", [a, all]);
     const u = await P.call("memory.undo", { entry: b.id });
     ok(u.result && P.notes.get(id).body === "mine 2", "…and undone, that is there again, not something older", [u, P.notes.get(id).body]);
@@ -166,13 +167,6 @@ const nid = (i) => `${Date.now().toString(36)}-${i.toString(16).padStart(8, "0")
     await put("four"); await put("five"); const gone = (await P.call("memory.changes", {})).result.entries.filter((x) => x.changes[0].id === other);
     clock.ahead -= 2000;
     ok(there.length === 1 && there[0].changes[0].before.body === "two" && !gone.length, "an agent's words that were changed: told while they're kept, and not something else after", [there, gone]);
-  }
-  // (a thread that is over goes, but for one that no host has yet)
-  {
-    const id = `t${"1".repeat(10)}`, was = clock.ahead; await P.copy.make("post", id, { post: `p${"1".repeat(10)}`, title: "Quiet", kind: "note", text: "x" }, { conversation: "aaaaaaaaaaaaaaaa" });
-    clock.ahead += 61 * 86_400_000; await P.copy.clear(); const only = P.copy.of(id).length;
-    await P.copy.mark([...P.copy.rows()].filter((x) => x.id === P.copy.of(id)[0]?.id).map((x) => ({ ...x, there: true }))); await P.copy.clear(); clock.ahead = was;
-    ok(only === 1 && P.copy.of(id).length === 0 && ![...P.db.rows.values()].some((x) => x.rec.of === id), "a quiet thread that only this browser has stays; once a host has it, it goes", [only, P.copy.of(id).length]);
   }
   // the same again from its store
   const Q = await browser({ db: P.db, key: P.key });
@@ -188,6 +182,51 @@ const nid = (i) => `${Date.now().toString(36)}-${i.toString(16).padStart(8, "0")
   for (let i = 0; i < 200_000 && !/sk-[\w-]{32}/.test(r?.sig ?? ""); i++) { r = { v: 2, kind: "note", of: nid(3), after: [], n: i + 1, by: { key: Q.key }, data: note({ confirmed: true, description: "Signed by chance" }) }; r.sig = await Q.sign(textOf(r)); }
   const got = await P.copy.add([r], "hostA");
   ok(/sk-/.test(r.sig) && got.took.length === 1, "a signature that looks like a key by chance: taken all the same", got);
+}
+
+// ================= what goes from this browser's copy, and what doesn't
+{
+  const DAY = 86_400_000, was = clock.ahead, P = await browser(), at = () => Date.now() + clock.ahead, th = (i) => `t${String(i).padStart(10, "0")}`, po = (i) => `p${String(i).padStart(10, "0")}`, who = { host: "hostA", name: "lite", conversation: "x" };
+  const words = (i, text, title) => ({ post: po(i), kind: "note", text, ...(title ? { title } : {}) }), home = tempHome();
+  // (a host's own copy, by this same clock, as the page meets it)
+  const mk = (name) => openGlobal({ dir: `${home}/${name}`, macKey: new Uint8Array(32).fill(7), signers: () => [P.key.key], now: at });
+  const peer = (id, G) => { const n = { gave: 0, G }; return { n, id, call: async (m, p) => { if (m === "global.give") n.gave += p.records.length; const l = m === "global.take" ? p.ids.map((x) => n.G.get(x)).filter(Boolean) : []; return { result: m === "global.hello" ? { digest: n.G.digest() } : m === "global.have" ? { ids: n.G.ids(), more: false } : m === "global.take" ? { records: l.map((k) => k.rec), ages: l.map(n.G.age), left: 0 } : n.G.add(p.records, "page", p.ages) }; } }; };
+  const days = async (n, ...l) => { for (let i = 0; i < n; i++) { clock.ahead += DAY; for (const c of l) await c.clear(); } }, count = (i) => P.copy.of(th(i)).length;
+  const news = async (p) => { for (let i = 0; i < 3; i++) { P.carry.news(p.id); await P.carry.settled(); } };
+  await P.copy.make("post", th(1), words(1, "x", "Quiet"), { conversation: chat });
+  clock.ahead += 365 * DAY; for (let i = 0; i < 3; i++) await P.copy.clear(); clock.ahead -= 365 * DAY; await P.copy.clear();
+  await P.copy.mark([...P.copy.rows()].map((r) => ({ ...r, there: true })));
+  ok(count(1) === 1, "a clock a year ahead, and right again: nothing went");
+  const one = [...P.copy.rows()].find((r) => r.rec.of === th(1)); await days(58, P.copy); const last = count(1); await days(2, P.copy); await P.copy.mark([one]);
+  ok(last === 1 && count(1) === 0 && ![...P.db.rows.values()].some((x) => x.rec.of === th(1)), "a quiet thread goes in its time, and what is still to be noted of it doesn't bring it back", [last, count(1)]);
+  await P.copy.make("post", th(2), words(2, "x", "Only here"), { conversation: chat }); await days(70, P.copy);
+  ok(count(2) === 1, "one that only this browser has stays");
+  // (what the person wrote with no host there: every version, whatever its age, till one has it)
+  const id = nid(5), pinned = nid(6); let first = null; for (const body of ["one", "two", "three", "four", "five"]) { const k = await P.copy.make("note", id, note({ description: "Mine", body, confirmed: true }), "person"); first ??= k; }
+  await P.copy.make("note", pinned, note({ description: "Pinned", confirmed: true, pinned: true }), "person"); await P.copy.make("post", th(3), words(3, "Do it so", "Mine"), "person");
+  await days(100, P.copy); const Q = await browser({ db: P.db, key: P.key }); await days(1, Q.copy);
+  ok([P, Q].every((x) => x.copy.of(id).length === 5 && x.copy.of(th(3)).length === 1 && x.notes.get(pinned).pinned) && P.copy.ids().includes(first.id), "what the person wrote and no host has: all there after months, older versions too, also opened again", [P.copy.of(id).length, Q.copy.of(id).length]);
+  Q.copy.stop();
+  const A = mk("a"), a = peer("hostA", A); await P.carry.met(a); await P.carry.settled();
+  const there = P.copy.of(id).length; await P.copy.clear();
+  ok(there === 5 && P.copy.of(id).length === 2 && [P.copy.of(id), A.of(id)].every((l) => l.length === 2) && notesOf(A.all()).get(id).body === "five" && notesOf(A.all()).get(pinned).pinned && P.copy.of(id).every((k) => A.get(k.id)), "…once a host has them its older ones go, and both have the same", [there, P.copy.of(id).length, A.of(id).length]);
+  // (a new version that can't be stored: nothing goes for it)
+  const put = P.db.put, rows = () => [...P.db.rows.values()].filter((r) => r.rec.of === id).map((r) => r.rec.data.body).sort().join(); P.db.put = async () => { throw new Error("no room"); };
+  const no = await P.copy.make("note", id, note({ description: "Mine", body: "six", confirmed: true }), "person").then(() => false, () => true), later = await P.key.sign("x") && await P.copy.add([said("note", id, note({ description: "Mine", body: "its" }))], "hostA").then(() => false, () => true); P.db.put = put;
+  ok(no && later && rows() === "five,four" && P.copy.of(id).length === 2, "a new version that can't be stored: the older ones are all still there", [no, later, rows()]);
+  // (threads that went here, or there, and something written there since)
+  A.make("post", th(4), words(41, "first", "What broke"), who); A.make("post", th(4), words(42, "second"), who); A.make("done", th(4), {}, who); await news(a);
+  const both = count(4); await days(15, P.copy); const went = count(4); await news(a);
+  ok(both === 3 && went === 0 && count(4) === 0 && A.of(th(4)).length === 3, "a thread that went here and a host still has: not taken again", [both, went, count(4)]);
+  const R = await browser({ db: P.db, key: P.key }), a2 = peer("hostA", A); await R.carry.met(a2); await R.carry.settled();
+  ok(!R.copy.of(th(4)).length, "…nor by the page opened again"); R.carry.stop(); R.copy.stop();
+  A.make("post", th(4), words(43, "I know it"), who); await news(a);
+  ok(P.board.get(th(4))?.posts.map((p) => p.text).join() === "first,second,I know it" && P.board.get(th(4)).title === "What broke", "…and once somebody writes in it there, all of it comes, its start too", P.board.get(th(4)));
+  A.make("done", th(4), {}, who); await news(a); await days(15, A); const gone = A.of(th(4)).length, gave = a.n.gave; await news(a); await news(a);
+  ok(gone === 0 && count(4) === 5 && !A.of(th(4)).length && a.n.gave - gave <= 5, "one that went at a host and is still here: given once, had, and not given again and again", [gone, count(4), a.n.gave - gave]);
+  await P.copy.make("post", th(4), words(44, "So do I"), { conversation: chat }); await news(a);
+  ok(A.of(th(4)).length === 6 && P.carry.peers().length === 1, "…and with something new in it the host has all of it", A.of(th(4)).length);
+  P.carry.stop(); P.copy.stop(); A.stop(); clock.ahead = was;
 }
 
 // ================= a browser that comes back with a new key; and another's notes, before it's known

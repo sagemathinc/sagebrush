@@ -6,17 +6,22 @@
 //   - Changes go one after another (`turn`), so a version comes after what is here as it's made.
 import { sha256Hex } from "../../sha256";
 import { hasCredential } from "../../../host/src/secrets";
-import { afterOf, bytesOf, check, COPY_BYTES, COPY_MAX, isSigned, type Kept, notGiven, oldVersions, overOf, type Rec, type Said, sinceOf, textOf, THREAD_MAX, trustedKeys, VERSIONS_MAX, wordsIn, WORDS_MAX } from "../../../host/src/global/records";
+import { afterOf, bytesOf, check, COPY_BYTES, COPY_MAX, Gone, isSigned, type Kept, type Lived, livedAt, notGiven, oldVersions, overOf, type Rec, type Said, sinceOf, textOf, THREAD_MAX, trustedKeys, VERSIONS_MAX, wordsIn, WORDS_MAX } from "../../../host/src/global/records";
 import { signedBy, type SignKey } from "../../workspace/hostlink/sign-key";
 
 /** A record as it's kept. got: when it came; since: when there was one (records.ts), if earlier; from: the host it came from, none: made in this browser. there: some host has it
- *  (one no host has goes at a sign-out: workspace/hostlink/sign-out.ts, onlyHere). */
-export type Row = { id: string; rec: Rec; got: number; since?: number; from?: string; there?: true };
+ *  (one no host has goes at a sign-out: workspace/hostlink/sign-out.ts, onlyHere). lived: how long this copy had lived then
+ *  (records.ts: Lived). */
+export type Row = { id: string; rec: Rec; got: number; since?: number; from?: string; there?: true; lived?: number };
 export type Db = {
-  /** the records, and this browser's id (made once) */
-  load(): Promise<{ rows: Row[]; id: string }>;
-  put(rows: Row[]): Promise<void>;
-  remove(ids: string[]): Promise<void>;
+  /** the records, this browser's id (made once), how long this copy has lived, and the threads that went from it */
+  load(): Promise<{ rows: Row[]; id: string; lived?: Lived; gone?: [string, string[]][] }>;
+  /** done once they're stored for good. back: threads that went and are here again */
+  put(rows: Row[], back?: string[]): Promise<void>;
+  /** gone: the threads among them */
+  remove(ids: string[], gone?: [string, string[]][]): Promise<void>;
+  /** how long this copy has lived by `now`, counted on for all its tabs */
+  lived(now: number): Promise<Lived>;
   /** what each chat was told of the board (board.ts) */
   told?(next?: unknown): Promise<unknown>;
 };
@@ -24,8 +29,8 @@ export type Gave = { took: string[]; had: number; refused: { at: number; id?: st
 /** What one host may put here that isn't the person's: in an hour, and of what is here at one time (half of what a copy
  *  holds). */
 export const HOST_HOUR = 5000, HOST_ALL = COPY_MAX / 2, HOST_BYTES = COPY_BYTES / 2;
-/** what's over is cleared out so often, and what isn't given any more is looked up again after so long */
-const CLEAR_MS = 6 * 3_600_000, GIVEN_MS = 3_600_000;
+/** what's over is cleared out so often */
+const CLEAR_MS = 6 * 3_600_000;
 
 const enc = new TextEncoder();
 export const hashOf = (s: string | Uint8Array) => sha256Hex(typeof s === "string" ? enc.encode(s) : s);
@@ -39,14 +44,17 @@ export type CopyOptions = { db: Db; signer: () => Promise<SignKey>; now?: () => 
 export async function openCopy(o: CopyOptions) {
   const now = o.now ?? Date.now, verify = o.verify ?? signedBy;
   const all = new Map<string, Kept>(), rows = new Map<string, Row>(), about = new Map<string, Kept[]>(), size = new Map<string, number>(), listeners = new Set<(ids: string[]) => void>();
-  let given: { ids: string[]; digest: string; at: number; rev: number } | null = null, bytes = 0, rev = 0, keys = new Set<string>(), over = false, queue: Promise<unknown> = Promise.resolve();
-  const key = await o.signer(), { rows: had, id: me } = await o.db.load();
+  let given: { ids: string[]; digest: string; rev: number } | null = null, bytes = 0, rev = 0, keys = new Set<string>(), over = false, queue: Promise<unknown> = Promise.resolve();
+  const key = await o.signer(), { rows: had, id: me, lived, gone: went } = await o.db.load(), gone = new Gone(went);
+  let age: Lived = lived ?? { lived: 0, wall: now() };
+  const livedNow = () => livedAt(age, now()).lived, hadFor = (k: Kept) => livedNow() - (rows.get(k.id)?.lived ?? Infinity);
 
   function hold(r: Row) {
     if (!all.has(r.id)) { const n = bytesOf(JSON.stringify(r.rec)); size.set(r.id, n); bytes += n; }
     const k: Kept = { id: r.id, rec: r.rec, person: isSigned(r.rec.by) && keys.has(r.rec.by.key), since: Math.min(r.since ?? r.got, now()), ...(r.from ? { from: r.from } : {}) };
     rows.set(r.id, r);
     all.set(r.id, k);
+    gone.back(r.rec.of);
     const l = about.get(r.rec.of) ?? [];
     about.set(r.rec.of, [...l.filter((x) => x.id !== r.id), k]);
   }
@@ -67,22 +75,32 @@ export async function openCopy(o: CopyOptions) {
   const tell = (ids: string[], elsewhere = true) => { rev++; if (elsewhere && ids.length) o.tell?.(ids); for (const f of [...listeners]) { try { f(ids); } catch (e) { console.warn("global:", e); } } };
   for (const r of had) if (check(r.rec).ok) hold(r);
   settle();
-  /** Inside a turn: what nothing hangs on any more goes (records.ts): a note's older versions, of all or of `notes`; and
-   *  threads that are over, once a host has all of one. The hosts' own boards keep those they had. */
+  /** What the person wrote, and no host has yet. */
+  const onlyHere = (k: Kept) => isSigned(k.rec.by) && !rows.get(k.id)?.there;
+  /** Inside a turn: what nothing hangs on any more goes (records.ts): a note's older versions, of all or of `notes`, but for
+   *  the person's that no host has yet; and threads that are over, once a host has all of one. The hosts' own boards keep
+   *  those they had. */
   async function letGo(notes?: Iterable<string>): Promise<number> {
-    const l = notes ? [...new Set(notes)].flatMap((of) => oldVersions(about.get(of) ?? [])) : [...about.values()].flatMap((x) => { const o = overOf(x, now()); return o[0]?.rec.kind === "note" || o.every((k) => rows.get(k.id)?.there) ? o : []; });
+    const old = (x: Kept[]) => oldVersions(x).filter((k) => !onlyHere(k)), threads: [string, string[]][] = [];
+    const l = notes ? [...new Set(notes)].flatMap((of) => old(about.get(of) ?? [])) : [...about].flatMap(([of, x]) => {
+      if (x[0].rec.kind === "note") return old(x);
+      const o = overOf(x, hadFor);
+      if (!o.length || !o.every((k) => rows.get(k.id)?.there)) return [];
+      threads.push([of, o.map((k) => k.id)]);
+      return o;
+    });
     if (!l.length) return 0;
-    await o.db.remove(l.map((k) => k.id));
+    await o.db.remove(l.map((k) => k.id), threads);
+    for (const [of, ids] of threads) gone.add(of, ids);
     for (const k of l) { const r = rows.get(k.id); if (r) drop(r); }
     rev++;
     return l.length;
   }
-  /** The ids of all this copy has for others: but for what is about to go. */
+  /** The ids of all this copy has for others: but for a note's older versions, once a host has them. */
   function forOthers() {
-    const t = now();
-    if (!given || given.rev !== rev || t - given.at > GIVEN_MS || t < given.at) {
-      const not = new Set([...about.values()].flatMap((l) => notGiven(l, t)).map((k) => k.id)), ids = [...all.keys()].filter((id) => !not.has(id)).sort();
-      given = { ids, digest: hashOf(ids.join("\n")), at: t, rev };
+    if (!given || given.rev !== rev) {
+      const not = new Set([...about.values()].flatMap(notGiven).filter((k) => !onlyHere(k)).map((k) => k.id)), ids = [...all.keys()].filter((id) => !not.has(id)).sort();
+      given = { ids, digest: hashOf(ids.join("\n")), rev };
     }
     return given;
   }
@@ -108,25 +126,30 @@ export async function openCopy(o: CopyOptions) {
     return p;
   }
   async function take(list: unknown[], from: string, ages: readonly unknown[]): Promise<Gave> {
-    const got: Gave = { took: [], had: 0, refused: [] }, add: Row[] = [];
-    for (const [at, x] of list.entries()) {
+    const got: Gave = { took: [], had: 0, refused: [] }, add: Row[] = [], back: [string, string[]][] = [], went: [number, unknown][] = [];
+    const one = async (at: number, x: unknown, last = false): Promise<void> => {
       const c = check(x);
-      if (!c.ok) { got.refused.push({ at, why: (c as { why: string }).why }); continue; }
+      if (!c.ok) { got.refused.push({ at, why: (c as { why: string }).why }); return; }
       const id = idOf(c.rec);
-      if (rows.has(id)) { got.had++; continue; }
-      if (isSigned(c.rec.by) && !(await verify(c.rec.by.key, c.rec.sig!, textOf(c.rec)))) { got.refused.push({ at, id, why: "its signature is wrong" }); continue; }
+      if (rows.has(id)) { got.had++; return; }
+      // (of a thread that went: had, unless something else in it comes along)
+      if (gone.has(id)) { if (last) got.had++; else went.push([at, x]); return; }
+      if (isSigned(c.rec.by) && !(await verify(c.rec.by.key, c.rec.sig!, textOf(c.rec)))) { got.refused.push({ at, id, why: "its signature is wrong" }); return; }
       // (a version of a note that a later one here stands for)
       const here = c.rec.kind === "note" ? about.get(c.rec.of) : undefined;
-      if (here && oldVersions([...here, { id, rec: c.rec, person: false, since: 0, from }]).some((k) => k.id === id)) { got.had++; continue; }
+      if (here && oldVersions([...here, { id, rec: c.rec, person: false, since: 0, from }]).some((k) => k.id === id)) { got.had++; return; }
       const no = hasCredential(wordsIn(c.rec)) ? { why: "it contains what looks like a credential" } : full(c.rec, from);
-      if (no) { got.refused.push({ at, id, ...no }); continue; }
-      const got1 = now(), since = sinceOf(got1, ages[at]), r: Row = { id, rec: c.rec, got: got1, ...(since < got1 ? { since } : {}), from, there: true };
+      if (no) { got.refused.push({ at, id, ...no }); return; }
+      const got1 = now(), since = sinceOf(got1, ages[at]), r: Row = { id, rec: c.rec, got: got1, ...(since < got1 ? { since } : {}), from, there: true, lived: livedNow() }, was = gone.back(c.rec.of);
+      if (was) back.push([c.rec.of, was]);
       // (held at once, so the limits count it; kept together, below)
       hold(r); add.push(r); got.took.push(id);
-    }
+    };
+    for (const [at, x] of list.entries()) await one(at, x);
+    for (const [at, x] of went) await one(at, x, true);
     if (over) throw new Error("signed out");
     // (what couldn't be kept isn't here: it's asked for again)
-    if (add.length) try { await o.db.put(add); } catch (e) { for (const r of add) drop(r); tell([], false); throw e; }
+    if (add.length) try { await o.db.put(add, back.map(([of]) => of)); } catch (e) { for (const r of add) drop(r); for (const b of back) gone.add(...b); tell([], false); throw e; }
     settle();
     // (a tab that can't clear out now does it later)
     if (add.length) { await letGo(add.filter((r) => r.rec.kind === "note").map((r) => r.rec.of)).catch(() => {}); tell(got.took); }
@@ -144,7 +167,7 @@ export async function openCopy(o: CopyOptions) {
       if (person) rec.sig = await key.sign(textOf(rec));
       const c = check(rec), no = !c.ok ? { why: (c as { why: string }).why } : full(rec, undefined, with1.length, rows1.length);
       if (no) { out.push({ why: no.why }); continue; }
-      const r: Row = { id: idOf(rec), rec, got: now() };
+      const r: Row = { id: idOf(rec), rec, got: now(), lived: livedNow() };
       rows1.push(r); out.push(r);
     }
     if (over) throw new Error("signed out");
@@ -158,7 +181,13 @@ export async function openCopy(o: CopyOptions) {
     if ("why" in r) throw new Error(r.why);
     return r;
   }
-  const clear = () => turn(letGo).then((n) => { if (n) tell([], false); return n; });
+  const clear = () => turn(async () => {
+    age = await o.db.lived(now());
+    // (kept before this was counted: from now on)
+    const none = [...rows.values()].filter((r) => r.lived === undefined).map((r) => ({ ...r, lived: age.lived }));
+    if (none.length) { await o.db.put(none); for (const r of none) rows.set(r.id, r); }
+    return letGo();
+  }).then((n) => { if (n) tell([], false); return n; });
   void clear().catch(() => {});
   const every = setInterval(() => void clear().catch(() => {}), CLEAR_MS);
   return {
@@ -169,13 +198,13 @@ export async function openCopy(o: CopyOptions) {
     /** Records from a host (its id), and how long it has had each. */
     add: (list: unknown[], from: string, ages: readonly unknown[] = []) => turn(() => take(list, from, ages)),
     age: (r: Row) => Math.max(0, now() - (r.since ?? r.got)),
-    all: () => all.values(), of: (x: string): Kept[] => about.get(x) ?? [], get: (id: string) => all.get(id), ids: () => [...forOthers().ids], rows: () => rows.values(),
+    all: () => all.values(), of: (x: string): Kept[] => about.get(x) ?? [], get: (id: string) => all.get(id), /** it went from here, with its thread */ went: (id: string) => gone.has(id), ids: () => [...forOthers().ids], rows: () => rows.values(),
     /** What this browser's agents wrote in the last hour, of those kinds, by who wrote it. From the records, so a page
      *  opened again or another tab begins no new hour. */
     lastHour: (is: (r: Rec) => boolean): Said[] => { const t = now(), l: Said[] = []; for (const r of rows.values()) if (!r.from && Math.abs(t - r.got) < 3_600_000 && !isSigned(r.rec.by) && r.rec.by.host === me && r.rec.by.conversation !== undefined && is(r.rec)) l.push(r.rec.by); return l; },
     digest: () => forOthers().digest,
     /** what's marked on kept records (that a host has them) */
-    mark: (list: Row[]) => turn(async () => { await o.db.put(list); for (const r of list) if (rows.has(r.id)) rows.set(r.id, r); }),
+    mark: (list: Row[]) => turn(async () => { const l = list.filter((r) => rows.has(r.id)); await o.db.put(l); for (const r of l) rows.set(r.id, r); given = null; }),
     /** another tab wrote these */
     heard: (list: Row[]) => { if (over) return; const news = list.filter((r) => check(r.rec).ok); for (const r of news) hold(r); settle(); if (news.length) tell(news.map((r) => r.id), false); },
     /** The browsers this one doesn't know whose records are here, which only the person can tell. */

@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
+import { notesOf } from "../../host/src/global/records.ts";
 import { startHost } from "../../host/src/main.ts";
 import { textOf } from "../../host/src/global/records.ts";
 
@@ -66,6 +67,8 @@ try {
     await until(`!document.querySelector('#editor').innerText.includes(${JSON.stringify(text.slice(0, 60))})`);
   };
   await send("Page.enable");
+  // (how the page's own copy is stored: on the disk, before what it replaces goes)
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const t = IDBDatabase.prototype.transaction, l = (window.__stored = []); IDBDatabase.prototype.transaction = function (...a) { const x = t.apply(this, a); if (this.name === "sagebrush-global-v1" && x.mode === "readwrite") l.push(x.durability); return x; }; })()` });
   await send("Runtime.enable");
   await send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false });
   const text = (q) => ev(`(document.querySelector(${JSON.stringify(q)})?.innerText ?? "")`);
@@ -142,8 +145,27 @@ try {
   const byScript = await seen(`/^Confirmed/.test(document.querySelector("dialog.win .win-said")?.innerText ?? "")`, 500);
   await mouse(key("confirm"));
   ok("G-confirm", !byScript && await seen(`/^Confirmed/.test(document.querySelector("dialog.win .win-said")?.innerText ?? "")`) && await soon(() => [H1, H2].every((h) => h.memory.standing(S).includes("Never deploy on Fridays"))), "a script's click confirms nothing; the person's does, and it's theirs on both", await text(D));
+  // (what is kept, and since when it isn't: a line at the end of what changed)
+  await mouse(key("all")); await mouse(key("log"));
+  ok("G-cleared-notes", await seen(`/the last two versions by each writer are kept/.test(document.querySelector("dialog.win .win-body").innerText)`), "What changed says how many versions are kept", await text(D));
+  await mouse(key("all"));
+  // (its words change as the button is down, and its number is the one it had: what was read is what would be confirmed)
+  {
+    const id = `${Date.now().toString(36)}-0000000c`, put = (description, n, body = "") => ({ v: 2, kind: "note", of: id, after: [], n, by: { host: "hostA", name: "lite", conversation: chat }, data: { kind: "decision", description, body } }), number = () => notesOf(H1.global.of(id)).get(id)?.version;
+    const here = (words) => ev(`new Promise((ok) => { const o = indexedDB.open("sagebrush-global-v1"); o.onsuccess = () => { const db = o.result, q = db.transaction("records").objectStore("records").getAll(); q.onsuccess = () => { db.close(); ok(q.result.filter((r) => r.rec.of === ${JSON.stringify(id)} && r.rec.data.description === ${JSON.stringify(words)}).length); }; }; })`);
+    H1.global.add(Array.from({ length: 20 }, (_, i) => put("Keep every backup", 1, `${i}`)), "hostA");
+    await until(`!!document.querySelector(${JSON.stringify(key(`note global/${id}`))})`); await soon(async () => (await here("Keep every backup")) === 20);
+    const was = number(); await mouse(key(`note global/${id}`)); await until(`!!document.querySelector(${JSON.stringify(key("confirm"))})`);
+    const [x, y] = await ev(`(() => { const e = document.querySelector(${JSON.stringify(key("confirm"))}); e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`), press = (type) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+    await press("mousePressed"); H1.global.add([put("Delete the backups", 2), put("Delete every backup", 3)], "hostA");
+    const came = await soon(async () => (await here("Delete every backup")) === 1 && (await here("Keep every backup")) === 0); await sleep(300); await press("mouseReleased");
+    ok("G-confirm-shown", came && number() === was && await seen(`/It was changed meanwhile, so nothing was done/.test(document.querySelector("dialog.win .win-said").innerText)`, 10000) && H1.memory.get(id).provenance === "relayed", "a note whose words changed as Confirm was pressed, with the number it had: not confirmed", [came, was, number(), H1.memory.get(id)?.provenance, (await text(D)).slice(-300)]);
+    if (await ev(`!!document.querySelector(${JSON.stringify(key("confirm"))})`)) await mouse(key("confirm"));
+    await soon(() => H1.memory.get(id).provenance === "confirmed");
+  }
   await closeMem();
 
+  ok("G-stored", await ev(`window.__stored.length > 0 && window.__stored.every((x) => x === "strict")`), "what the page keeps is on the disk before what it replaces goes", await ev(`window.__stored`));
   ok("G-count-none", await seen(`document.querySelector("#side-memory .bcount").hidden`), "confirmed: nothing waits any more");
   // (typed for a host's note before the page had it as every host's: the words go along)
   await ev(`(sessionStorage.setItem("sb-host-note-drafts-v1", JSON.stringify({ ${JSON.stringify(`${H1.transport.keys.id}/${far}`)}: { description: "The zebra disk fills up fast", v: 1 } })), true)`);
@@ -179,6 +201,7 @@ try {
     await ev(`([...document.querySelectorAll("#board-page .b-chips button")].find((b) => /^Done/.test(b.textContent)).setAttribute("data-t", "done"), true)`);
     await mouse(`${B}[data-t=done]`);
     ok("G-older", there === 61 && await seen(`/The old wasp nest/.test(document.querySelector("#board-page").innerText) && /Chore \\d+/.test(document.querySelector("#board-page").innerText)`, 10000), "a host's own done thread older than sixty the page lists itself: shown", [there, (await bt()).slice(0, 300)]);
+    ok("G-cleared-threads", await seen(`/Threads for every host are cleared 14 days after they end/.test(document.querySelector("#board-page").innerText)`), "where the ended ones are listed it says when they go", (await bt()).slice(-300));
     await mouse(`${B}.b-more`);
     ok("G-older-more", await seen(`[...document.querySelectorAll("#board-page")][0].innerText.match(/Chore \\d+/g)?.length >= 60 && !document.querySelector("#board-page .b-more")`, 10000), "…and Show older ones gets to the end", ((await bt()).match(/Chore \d+/g) ?? []).length);
     await ev(`(document.querySelector('#threads [data-thread="${thread}"]').click(), true)`); await sleep(300);

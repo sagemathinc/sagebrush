@@ -419,7 +419,8 @@ export function mountMemory(o: ViewOptions): View {
     if (log) {
       const all = hosts.flatMap((h) => (h.log ?? []).map((e) => ({ h, e }))).sort((a, b) => b.e.at - a.e.at);
       return [...say, ...hosts.filter((h) => h.on && h.has && !h.log).map((h) => el("p", "mem-none", {}, h.logFailed ? `${h.name} didn't answer: ${h.logFailed}` : `Reading what changed on ${h.name}…`)), ...all.slice(0, more).map(({ h, e }) => entry(h, e)), showMore(all.length),
-        all.length <= more && hosts.filter((h) => h.older).map((h) => `${h.name} has older changes than these, which aren't shown.`).map((x) => el("p", "mem-none", {}, x)), hosts.every((h) => h.log && !h.log.length) && el("p", "mem-none", {}, "No note's words were changed.")].flat();
+        all.length <= more && hosts.filter((h) => h.older).map((h) => `${h.name} has older changes than these, which aren't shown.`).map((x) => el("p", "mem-none", {}, x)), hosts.every((h) => h.log && !h.log.length) && el("p", "mem-none", {}, "No note's words were changed."),
+        hosts.some((h) => h.id === EVERY && h.has) && el("p", "mem-none", {}, "Of a note for every host, the last two versions by each writer are kept.")].flat();
     }
     const d = edits === "new" ? fresh() : undefined;
     // (which notes are being read isn't said over the words begun: a line that goes a moment later would move the button)

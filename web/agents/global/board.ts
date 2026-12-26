@@ -7,7 +7,7 @@
 //   - What an agent of this page posts is stamped with this browser and its chat, whatever its call says.
 import { FROM, headOf, KEEP_MAX, keepable, keptNote } from "../../../host/src/board/kept";
 import { cut, DIGEST_LINES, DIGEST_WORDS, INSTRUCTIONS_BUDGET, line, nameOf, PER_HOUR, POST_KINDS, type PostKind, POSTS_MAX, QUIET_DAYS, quoted, READ_BUDGET, standingOf, TEXT_MAX, TITLE_MAX, words } from "../../../host/src/board/words";
-import { boardOf, CLAIM_MS, type GBy, type GPost, type GThread, type Kept, type PostData } from "../../../host/src/global/records";
+import { boardOf, CLAIM_MS, type GBy, type GPost, type GThread, type Kept, type PostData, waitsIn } from "../../../host/src/global/records";
 import type { R } from "../../../host/src/memory/read";
 import { hasCredential } from "../../../host/src/secrets";
 import type { Peer, Reply } from "./carry";
@@ -56,10 +56,9 @@ export async function openBoard(copy: Copy, notes: Notes, o: BoardOptions) {
   /** One to ask the person about: signed as theirs, with a key nobody here knows. */
   const doubt = (p: GPost) => p.by !== "person" && "unknown" in p.by && !p.ended && !notTheirs(p.by.unknown);
   const who = (b: GBy) => (b === "person" ? { person: true as const } : "unknown" in b ? { conversation: `key-${b.unknown.slice(1, 13)}/`, place: "a browser that isn't known", claims: true as const } : { conversation: `${b.host}/${b.conversation ?? ""}`, ...(b.handle ? { handle: b.handle } : {}), place: b.name });
-  const same = (a: GBy, b: GBy) => JSON.stringify(who(a)) === JSON.stringify(who(b));
   const isMine = (b: GBy, chat: string) => b !== "person" && !("unknown" in b) && b.host === copy.me && b.conversation === chat;
   const stateOf = (t: GThread): State => (t.done ? "done" : t.claim ? "claimed" : t.updated + QUIET_DAYS * 86_400_000 <= now() ? "quiet" : "open");
-  const waiting = (t: GThread) => !t.done && t.posts.some((p, i) => p.kind === "question" && !t.posts.slice(i + 1).some((q) => !same(q.by, p.by)));
+  const waiting = waitsIn;
   const holds = (p: GPost) => p.by === "person" && !p.ended && (p.until === undefined || p.until > now());
   const list = (states: readonly State[] = SHOW.open) => [...all().values()].filter((t) => states.includes(stateOf(t))).sort((a, b) => b.updated - a.updated || (a.id < b.id ? 1 : -1));
   const memory = { all: () => [...notes.all().values()], get: (id: string) => notes.get(id) };

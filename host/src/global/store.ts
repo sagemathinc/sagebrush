@@ -9,14 +9,25 @@ import { createHash, createHmac, createPublicKey, timingSafeEqual, verify } from
 import { mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { hasCredential, inName, scrubCredentials } from "../secrets.ts";
-import { writeFileAtomic } from "../state-file.ts";
-import { afterOf, bytesOf, check, COPY_BYTES, COPY_MAX, isSigned, type Kept, notGiven, oldVersions, overOf, type Rec, REC_ID, type Said, sinceOf, textOf, THREAD_MAX, trustedKeys, VERSIONS_MAX, wordsIn, WORDS_MAX } from "./records.ts";
+import { readState, type StateFormat, writeFileAtomic, writeState } from "../state-file.ts";
+import { afterOf, bytesOf, check, COPY_BYTES, COPY_MAX, Gone, isSigned, type Kept, type Lived, livedAt, notGiven, oldVersions, overOf, type Rec, REC_ID, type Said, sinceOf, textOf, THREAD_MAX, trustedKeys, VERSIONS_MAX, wordsIn, WORDS_MAX } from "./records.ts";
 
 export const idOf = (r: Rec) => createHash("sha256").update(textOf(r)).digest("hex").slice(0, 40);
 /** (less than this isn't looked at: setBack) */
 const BACK_MS = 60_000;
-/** what's over is cleared out so often, and what isn't given any more is looked up again after so long */
-const CLEAR_MS = 6 * 3_600_000, GIVEN_MS = 3_600_000;
+/** what's over is cleared out so often */
+const CLEAR_MS = 6 * 3_600_000;
+/** What that goes by, beside the records: how long this copy has lived, how long it had when it got each record (one that
+ *  isn't there: now), and the threads that went. */
+type Ages = Lived & { had: Record<string, number>; gone: [string, string[]][] };
+const isNum = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x) && x >= 0;
+const AGES: StateFormat<Ages | null> = {
+  name: "ages of the global records", version: 1, initial: () => null,
+  check: (d: any) => {
+    if (!d || typeof d !== "object" || !isNum(d.lived) || !isNum(d.wall) || !d.had || typeof d.had !== "object" || !Object.values(d.had).every(isNum)) throw new Error("not ages");
+    return { lived: d.lived, wall: d.wall, had: d.had, gone: Gone.check(d.gone) };
+  },
+};
 /** (a P-256 public key's DER, up to its point) */
 const SPKI = Buffer.from("3059301306072a8648ce3d020106082a8648ce3d030107034200", "hex");
 /** Whether a record's signature is its key's over its text. */
@@ -48,8 +59,14 @@ export function openGlobal(o: GlobalOptions) {
   const macOf = (k: Kept) => createHmac("sha256", Buffer.from(o.macKey)).update(JSON.stringify(["global record, v2", k.id, k.person, k.from ?? null, k.since])).digest("hex");
   const same = (a: string, b: unknown) => { const x = Buffer.from(a, "hex"), y = Buffer.from(typeof b === "string" ? b : "", "hex"); return x.length === y.length && timingSafeEqual(x, y); };
   const all = new Map<string, Kept>(), about = new Map<string, Kept[]>(), size = new Map<string, number>();
-  let bytes = 0, rev = 0, digest: string | null = null, newest = 0, given: { ids: string[]; at: number } | null = null;
-  const listeners: ((came: Kept[]) => void)[] = [];
+  let bytes = 0, rev = 0, digest: string | null = null, newest = 0, given: string[] | null = null;
+  const listeners: ((came: Kept[]) => void)[] = [], agesAt = join(o.dir, "ages.json");
+  let was: Ages | null = null;
+  try { was = readState(agesAt, AGES); } catch (e) { log(`[global] how long each record has been here is counted from now: ${(e as Error).message}`); }
+  let age: Lived = was ?? { lived: 0, wall: now() };
+  const had = new Map<string, number>(), hadBefore = new Map(Object.entries(was?.had ?? {})), gone = new Gone(was?.gone);
+  /** for how long this copy has had one, of the time it has lived */
+  const hadFor = (k: Kept) => livedAt(age, now()).lived - (had.get(k.id) ?? Infinity);
 
   function keep(k: Kept, len: number) {
     const was = all.get(k.id);
@@ -58,7 +75,7 @@ export function openGlobal(o: GlobalOptions) {
     all.set(k.id, k);
     const l = about.get(k.rec.of) ?? [];
     about.set(k.rec.of, was ? l.map((x) => (x.id === k.id ? k : x)) : [...l, k]);
-    if (!was) { size.set(k.id, len); bytes += len; digest = null; given = null; }
+    if (!was) { size.set(k.id, len); bytes += len; digest = null; given = null; had.set(k.id, hadBefore.get(k.id) ?? livedAt(age, now()).lived); gone.back(k.rec.of); }
   }
   /** Not kept any more. (One whose file can't be removed stays till the next time.) */
   function let_go(l: Kept[]): number {
@@ -67,7 +84,7 @@ export function openGlobal(o: GlobalOptions) {
       try { rmSync(join(dir, `${k.id}.json`), { force: true }); } catch (e) { log(`[global] ${k.id} couldn't be cleared out: ${(e as Error).message}`); continue; }
       const left = (about.get(k.rec.of) ?? []).filter((x) => x.id !== k.id);
       if (left.length) about.set(k.rec.of, left); else about.delete(k.rec.of);
-      bytes -= size.get(k.id) ?? 0; size.delete(k.id); all.delete(k.id); n++;
+      bytes -= size.get(k.id) ?? 0; size.delete(k.id); all.delete(k.id); had.delete(k.id); n++;
     }
     if (n) { rev++; digest = null; given = null; }
     return n;
@@ -76,19 +93,20 @@ export function openGlobal(o: GlobalOptions) {
    *  board keeps those threads, and its agents find them there. */
   function clear(): number {
     setBack();
-    const n = let_go([...about.values()].flatMap((l) => overOf(l, now())));
+    age = livedAt(age, now());
+    const l = [...about.values()].flatMap((l) => overOf(l, hadFor)), threads = new Map<string, string[]>();
+    for (const k of l) if (k.rec.kind !== "note") { const ids = threads.get(k.rec.of); if (ids) ids.push(k.id); else threads.set(k.rec.of, [k.id]); }
+    for (const [of, ids] of threads) gone.add(of, ids);
+    // (before anything goes: a thread that is here is none that went, whatever that says)
+    try { writeState(agesAt, AGES, { ...age, had: Object.fromEntries(had), gone: gone.list() }); } catch (e) { log(`[global] how long each record has been here couldn't be saved: ${(e as Error).message}`); }
+    const n = let_go(l);
     if (n) log(`[global] cleared out ${n} records that nothing hangs on any more`);
     return n;
   }
-  /** The ids of all this host has for others: but for what is about to go. */
+  /** The ids of all this host has for others: but for a note's older versions. */
   function forOthers(): string[] {
-    const t = now();
-    if (!given || t - given.at > GIVEN_MS || t < given.at) {
-      const not = new Set([...about.values()].flatMap((l) => notGiven(l, t)).map((k) => k.id)), ids = [...all.keys()].filter((id) => !not.has(id)).sort();
-      if (ids.length !== given?.ids.length || ids.some((id, i) => id !== given!.ids[i])) digest = null;
-      given = { ids, at: t };
-    }
-    return given.ids;
+    if (!given) { const not = new Set([...about.values()].flatMap(notGiven).map((k) => k.id)); given = [...all.keys()].filter((id) => !not.has(id)).sort(); }
+    return given;
   }
   /** This host's clock was put back: what would now be from later is from now, or a claim would hold for as long as the
    *  clock was ahead. */
@@ -118,6 +136,7 @@ export function openGlobal(o: GlobalOptions) {
     } catch (e) { log(`[global] ${f} is left out: ${(e as Error).message}`); }
   }
   if (older) log(`[global] ${older} records of an earlier kind aren't read`);
+  hadBefore.clear();
 
   /** Which of the signed ones are the person's now: those that weren't known for it before. */
   function settle(): Kept[] {
@@ -140,15 +159,16 @@ export function openGlobal(o: GlobalOptions) {
   /** Records from elsewhere: each checked by itself, so one bad one stops none of the others. ages: how long where they come
    *  from has had each, in ms. */
   function add(list: unknown[], from?: string, ages: readonly unknown[] = []): Gave {
-    const got: Gave = { took: [], had: 0, refused: [] }, came: Kept[] = [];
+    const got: Gave = { took: [], had: 0, refused: [] }, came: Kept[] = [], went: { x: unknown; at: number; id: string }[] = [];
     // (whose word is the person's, with what these say of other browsers: one they take back here counts for none of them)
     const said = list.flatMap((x) => { const c = check(x); return c.ok && c.rec.kind === "browser" && signedRight(c.rec) ? [{ id: idOf(c.rec), rec: c.rec, person: false, since: 0 }] : []; });
     const keys = trustedKeys(o.signers(), [...all.values(), ...said]);
-    list.forEach((x, at) => {
+    const one = (x: unknown, at: number) => {
       const c = check(x);
       if (!c.ok) { got.refused.push({ at, why: c.why }); return; }
       const id = idOf(c.rec), no = (why: string) => { got.refused.push({ at, id, why }); };
       if (all.has(id)) { got.had++; return; }
+      if (gone.has(id)) { went.push({ x, at, id }); return; }
       // (a version of a note that a later one here stands for)
       const here = c.rec.kind === "note" ? about.get(c.rec.of) : undefined;
       if (here && (!isSigned(c.rec.by) || signedRight(c.rec)) && oldVersions([...here, { id, rec: c.rec, person: false, since: 0, from: from ?? "elsewhere" }]).some((k) => k.id === id)) { got.had++; return; }
@@ -159,7 +179,10 @@ export function openGlobal(o: GlobalOptions) {
       try { save(k); } catch (e) { return no(`it couldn't be saved: ${(e as Error).message}`); }
       got.took.push(id);
       came.push(k);
-    });
+    };
+    list.forEach(one);
+    // (of a thread that went: had, unless something else in it came along)
+    for (const w of went) if (gone.has(w.id)) got.had++; else one(w.x, w.at);
     const turned = came.length ? settle() : [];
     for (const of of new Set(came.filter((k) => k.rec.kind === "note").map((k) => k.rec.of))) let_go(oldVersions(about.get(of) ?? []));
     tell([...came.map((k) => all.get(k.id) ?? k), ...turned.filter((k) => !got.took.includes(k.id))]);

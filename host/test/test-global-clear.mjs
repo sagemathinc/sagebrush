@@ -3,13 +3,13 @@
 // that keeps all there ever was; what goes doesn't come back; and nothing goes that the person said and that still holds.
 //   bun host/test/test-global-clear.mjs [seed]
 // ci: checks.1 order=63 runner=bun
-import { readdirSync } from "node:fs";
+import { cpSync, mkdirSync, readdirSync, rmdirSync, writeFileSync } from "node:fs";
 import { webcrypto } from "node:crypto";
 import { join } from "node:path";
 import { openBoard } from "../src/board/store.ts";
 import { bridgeBoard } from "../src/global/board.ts";
 import { idOf, openGlobal } from "../src/global/store.ts";
-import { afterOf, boardOf, DONE_KEEP_MS, GIVE_LESS_MS, isSigned, notesOf, QUIET_KEEP_MS, textOf } from "../src/global/records.ts";
+import { afterOf, boardOf, COPY_MAX, Gone, isSigned, notesOf, QUIET_KEEP_MS, textOf } from "../src/global/records.ts";
 import { check, tempHome } from "./kit.mjs";
 
 const { ok, done } = check("global-clear");
@@ -91,56 +91,131 @@ const words = (m) => JSON.stringify([...m].sort((a, b) => (a[0] < b[0] ? -1 : 1)
   ok(K.digest() === U.digest() && K.ids().length === 2, "…and copies that know different browsers have the same for others", [K.ids(), U.ids()]);
 }
 
-// ---- threads
+// ---- a note's version in force, and what is stored before anything goes
 {
-  const p = await browser(), q = await browser(), t = { now: T0 }, now = () => t.now, a = agent("hostA"), of = (i) => `t${String(i).padStart(10, "0")}`, post = (i) => `p${String(i).padStart(10, "0")}`;
+  const p = await browser(), of = "mfqz1234-00000004", rule = "mfqz1234-00000005", G = open("force", [p.key], () => T0);
+  await signed(G, p, "note", of, { kind: "fact", description: "pinned", body: "", confirmed: true, pinned: true });
+  await signed(G, p, "note", rule, { kind: "decision", description: "decided", body: "", confirmed: true });
+  for (let i = 0; i < 30; i++) for (const id of [of, rule]) { G.make("note", id, { kind: "decision", description: `later ${i}`, body: "" }, agent("hostA")); if (i % 3 === 0) await signed(G, p, "note", id, { ...G.of(id).filter((k) => k.person)[0].rec.data, waits: true, confirmed: undefined }); }
+  G.clear(); const m = notesOf(G.all());
+  ok(m.get(of).description === "pinned" && m.get(of).pinned && m.get(rule).description === "decided" && G.of(of).length <= 6, "a pinned note's version in force and a decision's stay, however many come after", [m.get(of), m.get(rule), G.of(of).length]);
+}
+{
+  const p = await browser(), of = "mfqz1234-00000006", dir = join(home, "safe", "records"), G = open("safe", [p.key], () => T0), next = (d) => p.sign({ v: 2, kind: "note", of, ...afterOf("note", { key: p.key }, G.of(of)), by: { key: p.key }, data: { kind: "fact", description: d, body: "", confirmed: true } });
+  G.add([await next("one")]); G.add([await next("two")]);
+  const was = readdirSync(dir).sort().join(), rec = await next("three"), at = join(dir, `${idOf(rec)}.json`);
+  cpSync(dir, join(home, "safe-was"), { recursive: true });
+  mkdirSync(at); const no = G.add([rec]), left = readdirSync(dir).filter((f) => f !== `${idOf(rec)}.json`).sort().join(); rmdirSync(at);
+  ok(no.refused.length === 1 && left === was && G.of(of).length === 2 && notesOf(G.all()).get(of).description === "two", "a new version that can't be stored: the older ones are all still there", [no, left, was]);
+  // (killed once the new one was stored and before the older one went)
+  G.add([rec]); cpSync(join(home, "safe-was"), dir, { recursive: true }); const three = readdirSync(dir).length, again = open("safe", [p.key], () => T0);
+  ok(three === 3 && again.of(of).length === 2 && notesOf(again.all()).get(of).description === "three", "…and ended between the two: the new one is there, and the oldest goes at the next start", [three, again.of(of).length]);
+}
+
+// ---- threads: what goes is by how long a copy has lived with it, a day at most from one look to the next
+const DAY = 24 * H, of = (i) => `t${String(i).padStart(10, "0")}`, post = (i) => `p${String(i).padStart(10, "0")}`, bare = (id, text, title) => ({ post: id, kind: "note", text, ...(title ? { title } : {}) });
+/** so many days, each copy looking once in each */
+const pass = (t, n, ...copies) => { for (let i = 0; i < n; i++) { t.now += DAY; for (const g of copies) g.clear(); } };
+{
+  const p = await browser(), q = await browser(), t = { now: T0 }, now = () => t.now, a = agent("hostA"), b = agent("hostB", "b");
   let n = 0;
-  const G = open("t-1", [p.key], now), K = open("t-2", [p.key], () => t.now + 20 * 60_000);
-  const say = (i, title = `T ${i}`) => { const id = post(++n); return G.make("post", of(i), { post: id, kind: "note", text: `x${n}`, ...(title ? { title } : {}) }, a) && id; };
+  const G = open("t-1", [p.key], now), K = open("t-2", [p.key], now);
+  const say = (i, title = `T ${i}`, kind = "note", by = a) => { const id = post(++n); return G.make("post", of(i), { post: id, kind, text: `x${n}`, ...(title ? { title } : {}) }, by) && id; };
   const person = async (i, data, who = p) => { const id = data.post ?? post(++n); await signed(G, who, "post", of(i), { post: id, kind: "note", text: "do it", title: `T ${i}`, ...data }); return id; };
   say(1); G.make("done", of(1), {}, a);                                        // ended
   say(2);                                                                      // left open
   say(3); G.make("done", of(3), {}, a); say(3, "");                            // …said more after the end
   say(4); await person(4, {}); G.make("done", of(4), {}, a);                   // ended by an agent; the person's word holds
   await person(5, {}); await signed(G, p, "done", of(5), {});                  // ended by the person
-  await person(6, { until: T0 + 20 * 24 * H });                                // holds for twenty days
+  await person(6, { until: T0 + 20 * DAY });                                   // was to hold for twenty days
   const w = await person(7, {}); await person(7, { post: w, ended: "withdrawn" }); // withdrawn
   await person(8, {}, q); G.make("done", of(8), {}, a);                        // by a browser this copy doesn't know
   say(9); G.make("done", of(9), {}, a); await signed(G, p, "done", of(9), { open: true }); // opened again
   say(10); G.make("done", of(10), {}, a);
+  say(11, "T 11", "question"); say(11, "");                                    // a question nobody answered
+  say(12, "T 12", "question"); say(12, "", "note", b);                         // …and one that was
+  say(13, "T 13", "proposal"); G.make("done", of(13), {}, a);                  // a rule the person hasn't kept or dropped
+  const rule = say(14, "T 14", "proposal"); await signed(G, p, "decide", of(14), { post: rule, how: "dropped" }); G.make("done", of(14), {}, a); // …and one they dropped
   give(G, K);
-  const has = (g) => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].filter((i) => g.of(of(i)).length).join(), at = (ms) => { t.now = T0 + ms; };
-  const offered = (g) => { const ids = new Set(g.ids()); return [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].filter((i) => g.of(of(i)).some((k) => ids.has(k.id))).join(); };
-  const every = "1,2,3,4,5,6,7,8,9,10";
-  ok(has(G) === every && has(K) === every, "ten threads", [has(G), has(K)]);
-  at(DONE_KEEP_MS - GIVE_LESS_MS - 2 * H); G.clear();
-  ok(has(G) === every && offered(G) === every, "two weeks less a day: all there, and given", [has(G), offered(G)]);
-  at(DONE_KEEP_MS - 2 * H); say(10, ""); G.make("done", of(10), {}, a); G.clear();
-  ok(has(G) === every && offered(G) === "2,3,4,6,7,8,9,10" && G.digest() !== K.digest(), "the last day: those that were ended aren't given any more", [has(G), offered(G)]);
-  ok(give(G, open("t-new", [p.key], now)).took.length > 0, "(the others are)");
-  at(DONE_KEEP_MS + H); const cleared = G.clear();
-  ok(has(G) === "2,3,4,6,7,8,9,10" && cleared === 4 && !readdirSync(join(home, "t-1", "records")).some((f) => !G.get(f.replace(".json", ""))), "two weeks: they're gone, their files too; one with a word since stays", [has(G), cleared]);
-  give(K, G); K.clear();
-  ok(has(G) === "2,3,4,6,7,8,9,10" && has(K) === "2,3,4,6,7,8,9", "a copy whose clock is twenty minutes on doesn't bring them back (it hadn't heard the last word in the tenth)", [has(G), has(K)]);
-  at(QUIET_KEEP_MS + H); G.clear();
-  ok(has(G) === "4,8", "two months: those that were left open too, but for what the person said and still holds, also where this copy doesn't know who signed it", has(G));
-  // (a copy where somebody answered in time has it all)
-  const L = open("t-late", [p.key], now); at(0); const M = open("t-far", [p.key], now); M.make("post", of(1), { post: post(900), kind: "note", text: "first", title: "T 1" }, a); M.make("done", of(1), {}, a);
-  give(M, L); at(DONE_KEEP_MS - H); M.make("post", of(1), { post: post(901), kind: "note", text: "answered" }, a);
-  at(DONE_KEEP_MS + H); L.clear(); const none = L.of(of(1)).length; give(M, L);
-  ok(none === 0 && boardOf(L.all(), t.now).get(of(1))?.posts.length === 2, "answered elsewhere just before it went here: all of it comes again", [none, L.of(of(1)).length]);
+  const N = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], has = (g) => N.filter((i) => g.of(of(i)).length).join(), every = N.join();
+  ok(has(G) === every && has(K) === every, "fourteen threads", [has(G), has(K)]);
+  pass(t, 13, G);
+  ok(has(G) === every, "thirteen days: all there", has(G));
+  say(10, ""); G.make("done", of(10), {}, a); pass(t, 1, G);
+  ok(has(G) === "2,3,4,6,7,8,9,10,11,12,13" && !readdirSync(join(home, "t-1", "records")).some((f) => !G.get(f.replace(".json", ""))), "two weeks: those that were ended are gone, their files too; one with a word since stays", has(G));
+  const back = give(K, G);
+  ok(!back.took.length && back.had > 0 && has(G) === "2,3,4,6,7,8,9,10,11,12,13", "a copy that still has them doesn't bring them back", [back, has(G)]);
+  pass(t, 45, G); ok(has(G) === "2,3,4,6,7,8,9,11,12,13", "59 days: those that were left open are there", has(G));
+  pass(t, 1, G);
+  ok(has(G) === "4,6,8,11,13", "two months: they go too. What the person said and didn't end stays, also with its day past, and where this copy doesn't know who signed it; and so does what still asks something", has(G));
+  // (an answer, and it goes as any other)
+  say(11, "", "note", b); pass(t, 59, G); const till = has(G); pass(t, 1, G);
+  ok(till === "4,6,8,11,13" && has(G) === "4,6,8,13", "a question that was answered: two months after that", [till, has(G)]);
   // (words on browsers never go)
-  await signed(G, p, "browser", q.key, { mine: true }); at(400 * 24 * H); G.clear(); ok(G.of(q.key).length === 1, "what the person said of a browser stays for good");
-  ok([...G.all()].every((k) => k.rec.kind !== "post" || isSigned(k.rec.by) || k.rec.of === of(4) || k.rec.of === of(8)), "(nothing else does)");
+  await signed(G, p, "browser", q.key, { mine: true }); pass(t, 400, G); ok(G.of(q.key).length === 1 && has(G) === "4,6,8,13", "what the person said of a browser stays for good");
+}
+// ---- a clock that is wrong
+{
+  const t = { now: T0 }, now = () => t.now, a = agent("hostA"), YEAR = 365 * DAY, has = (g) => [1, 2, 3].filter((i) => g.of(of(i)).length).join();
+  const fill = (g) => { g.make("post", of(1), { ...bare(post(1), "What broke?", "Asks"), kind: "question" }, a); g.make("post", of(2), bare(post(2), "x", "Open"), a); g.make("post", of(3), bare(post(3), "x", "Ended"), a); g.make("done", of(3), {}, a); };
+  let G = open("wrong", [], now); fill(G);
+  t.now += YEAR; for (let i = 0; i < 5; i++) G.clear(); const ahead = has(G);
+  G.stop(); G = open("wrong", [], now); const started = has(G);
+  t.now = T0 + H; G.clear(); const right = has(G), ids = G.ids().length;
+  ok([ahead, started, right].every((x) => x === "1,2,3") && ids === 4, "a clock a year ahead, also as the host starts, and right again: nothing went", [ahead, started, right, ids]);
+  t.now = T0 - YEAR; G.clear(); G.make("post", of(4), bare(post(4), "x", "Made then"), a); G.make("done", of(4), {}, a);
+  t.now = T0 + 2 * H; G.clear();
+  ok(has(G) === "1,2,3" && G.of(of(4)).length === 2, "…a year behind, and right again: nor did what was made then", [has(G), G.of(of(4)).length]);
+  pass(t, 10, G); const ten = has(G); pass(t, 4, G);
+  ok(ten === "1,2,3" && has(G) === "1,2", "…and what was ended goes in its time", [ten, has(G)]);
+  // (looked at once in three months; and one whose count was lost)
+  const S = open("seldom", [], now); fill(S); for (let i = 0; i < 10; i++) { t.now += 90 * DAY; S.clear(); }
+  ok(has(S) === "1,2,3", "a computer that is on for a moment every three months: ten times aren't two weeks", has(S));
+  S.stop(); writeFileSync(join(home, "seldom", "ages.json"), "{"); const L = open("seldom", [], now); pass(t, 13, L); const kept = has(L); pass(t, 1, L);
+  ok(kept === "1,2,3" && has(L) === "1,2", "how long it has been here can't be read: counted from then", [kept, has(L)]);
+  // (what somebody else says of how old it is makes nothing go)
+  const O = open("said-old", [], now), l = [...open("said-by", [], now).all()]; const M = open("said-by", [], now); fill(M); O.add([...M.all()].map((k) => k.rec), "hostB", [...M.all()].map(() => 50 * YEAR / 5)); O.clear();
+  ok(!l.length && has(O) === "1,2,3", "whoever gives a thread says that it's ten years old: it's here for as long as any other", has(O));
+}
+// ---- copies that were away
+{
+  const t = { now: T0 }, now = () => t.now, a = agent("hostA"), b = agent("hostB", "b"), A = open("on-a", [], now);
+  A.make("post", of(1), bare(post(1), "first", "What broke"), a); A.make("post", of(1), bare(post(2), "second"), a); A.make("done", of(1), {}, a);
+  A.make("post", of(2), bare(post(3), "first", "Quiet"), a); A.make("done", of(2), {}, a);
+  let B = open("off-b", [], now), C = open("off-c", [], now); give(A, B); give(A, C); B.stop(); C.stop();
+  pass(t, 100, A); const none = A.count();
+  B = open("off-b", [], now); const there = B.count(), back = give(B, A);
+  ok(none === 0 && there === 5 && back.had === 5 && A.count() === 0 && !A.ids().length, "a host that was off for months has what went elsewhere: it doesn't come back", [none, there, back]);
+  const again = open("on-a", [], now); give(B, again); ok(again.count() === 0, "…nor after a restart", again.count());
+  // (somebody wrote there while it was away)
+  C = open("off-c", [], now); C.make("post", of(1), bare(post(4), "I know it"), b);
+  const got = give(C, A), g = boardOf(A.all(), now()).get(of(1));
+  ok(got.took.length === 4 && g?.posts.map((p) => p.text).join() === "first,second,I know it" && g.title === "What broke" && !A.of(of(2)).length, "…somebody wrote in one of them there: that thread comes whole, its start too, and the other doesn't", [got, g]);
+  A.clear(); give(A, B); pass(t, 13, A, B, C); give(B, A); give(C, B); const last = [A, B, C].map((x) => x.of(of(1)).length); pass(t, 1, A, B, C);
+  ok(last.join() === "4,4,4" && [A, B, C].every((x) => x.of(of(1)).length === 4), "…and it's there for as long as any other", last);
+  pass(t, 60, A, B, C); ok([A, B, C].every((x) => !x.count()), "…then gone from all", [A, B, C].map((x) => x.count()));
+}
+{
+  // (three that count at different paces, and give each other all they have every day)
+  const t = { now: T0 }, now = () => t.now, a = agent("hostA"), l = [0, 1, 2].map((i) => open(`pace-${i}`, [], now)), gone = [0, 0, 0], back = [];
+  for (let i = 1; i <= 5; i++) { l[0].make("post", of(i), bare(post(i), "x", `T ${i}`), a); l[0].make("done", of(i), {}, a); }
+  for (let d = 1; d <= 120; d++) {
+    t.now += DAY; for (const [i, g] of l.entries()) if (d % (i + 1) === 0) g.clear();
+    for (const x of l) for (const y of l) if (x !== y) give(x, y);
+    for (const [i, g] of l.entries()) { if (gone[i] && g.count()) back.push([d, i]); if (!g.count()) gone[i] ||= d; }
+  }
+  ok(gone.every(Boolean) && gone[2] > gone[0] && !back.length, "three copies that count at different paces: it goes from each once, and doesn't come back", [gone, back]);
+  const G = new Gone(); for (let i = 0; i < COPY_MAX + 10; i++) G.add(`t${i}`, [i.toString(16).padStart(40, "0")]);
+  ok(G.list().length === COPY_MAX && !G.has("0".repeat(40)) && G.has((COPY_MAX + 9).toString(16).padStart(40, "0")), "of what went, as many are known as a copy holds: the latest", G.list().length);
 }
 // ---- an agent that answers in a thread only this host still has
 {
   const t = { now: T0 }, now = () => t.now, G = open("answer", [], now), me = { host: "hostA", name: "a" }, who = { conversation: "a".repeat(16) }, scopes = new Set(["global", "host"]);
   let board; const B = bridgeBoard({ global: G, board: () => board, me: () => me, now });
   board = openBoard({ dir: join(home, "answer-board"), macKey: new Uint8Array(32), global: B.write, claims: B.claims, over: B.over, now }); B.start();
-  const id = board.post({ title: "What broke", text: "x", kind: "question", scope: "global" }, who, scopes).thread.id;
+  const id = board.post({ title: "What broke", text: "x", scope: "global" }, who, scopes).thread.id;
   ok(board.reply(id, { text: "y" }, who, scopes).ok, "(a thread for every host, answered)");
-  t.now += QUIET_KEEP_MS + H; G.clear();
+  pass(t, QUIET_KEEP_MS / DAY, G);
   const l = [board.reply(id, { text: "z" }, who, scopes), board.claim(id, who, scopes), board.done(id, "z", who, scopes)];
   ok(l.every((x) => !x.ok && /only this host still has it: start a new one/.test(x.why)) && !G.of(id).length, "a reply, a claim or an end there is refused, with what to do instead", l.map((x) => x.why ?? x.ok));
   ok(JSON.stringify(board.search("What broke", scopes)).includes(id), "…and the thread is still found on this host");
