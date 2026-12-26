@@ -91,6 +91,16 @@ const home = tempHome(), H1 = host(home, "lite"), H2 = host(home, "dev");
 try {
   const P = await browser(), p1 = await pair(H1), p2 = await pair(H2);
   await P.carry.met(p1); await P.carry.met(p2);
+  // ---- two browsers that know nothing of each other yet, at one moment and the next
+  {
+    const H = host(home, "between"), still = Date.now(); let ms = 0; const now = () => still + ms;
+    const A = await browser({ now }), B = await browser({ now }), a = await pair(H), b = await pair(H), up = async (P, ...l) => (await P.call("memory.import", { notes: l.map((description) => ({ kind: "fact", description })) })).result.entry;
+    const ups = [await up(A, "Nine", "Ten"), await up(B, "Eleven")]; ms = 1; ups.push(await up(B, "Twelve"));
+    await A.carry.met(a); await B.carry.met(b); await settle(B, b); await settle(A, a);
+    const is = (d) => [...A.notes.all().values()].find((x) => x.description === d), there = is("Eleven") && is("Twelve"), gone = await A.call("memory.undo", { entry: ups[1] });
+    ok(new Set(ups).size === 3 && there && gone.result && is("Eleven").archived && ["Nine", "Ten", "Twelve"].every((d) => !is(d).archived), "uploads of one moment in two browsers: one undone, the others stay", [ups, gone]);
+    a.client.close?.(); b.client.close?.(); await H.stop();
+  }
   // ---- a file's marks, when the person says as they upload it that they hold
   {
     const many = (name, n, k) => Array.from({ length: n }, (_, i) => ({ kind: i < k ? "decision" : "lesson", scope: "host", description: `${name} ${i}`, body: "b".repeat(300), ...(i < k ? { provenance: "confirmed" } : {}), id: "x", version: 4, pinned: true }));
