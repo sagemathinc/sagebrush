@@ -5,6 +5,7 @@
 // clock days off and put forward and back.
 //   bun web/agents/test-agents-global-order.mjs [first seed] [seeds]
 import { join } from "node:path";
+import { registerGlobalVerbs } from "../../host/src/verbs/global.ts";
 import { openGlobal } from "../../host/src/global/store.ts";
 import { bridgeBoard, withSigned } from "../../host/src/global/board.ts";
 import { bridgeMemory } from "../../host/src/global/memory.ts";
@@ -14,7 +15,7 @@ import { openBoard } from "../../host/src/board/store.ts";
 import { openPerson } from "../../host/src/board/person.ts";
 import { check, tempHome } from "../../host/test/kit.mjs";
 import { browser, said, signer } from "./test-global-kit.mjs";
-import { openCarry } from "./global/carry.ts";
+import { openCarry } from "../../host/src/global/carry.ts";
 import { openCopy } from "./global/copy.ts";
 import { openNotes } from "./global/notes.ts";
 import { openBoard as openPageBoard } from "./global/board.ts";
@@ -42,6 +43,14 @@ async function openPage(n, now) {
   const db = { rows, told: async () => undefined, load: async () => ({ id: `page-order-${n}`.padEnd(17, "0"), rows: [...rows.values()] }), put: async (l) => { for (const x of l) rows.set(x.id, structuredClone(x)); } };
   const copy = await openCopy({ db, signer: async () => key, now }), notes = openNotes(copy, now), board = await openPageBoard(copy, notes, { peers: () => [], flush: async () => {}, now });
   return { key, copy, notes, board, call: openServe(notes, board), tools: openTools(notes, board) };
+}
+/** What one host lacks of another's, taken over the link between them (peers/peers.ts, verbs/global.ts). */
+async function link(to, from) {
+  const t = new Map(), ctx = { peer: { kind: "host", id: "k" }, conn: { paired: true, key: "k" } }, g = to.global;
+  registerGlobalVerbs({ register: (v) => t.set(v.name, v) }, { global: from.global, sessions: () => ({}), host: () => ({ id: "other", name: "other" }) });
+  const carry = openCarry({ digest: g.digest, get: g.get, gone: g.gone, add: (l, id, ages) => g.addAll(l, id, ages), onChange: () => () => {} });
+  await carry.met({ id: "other", call: async (m, p) => ({ result: await t.get(m).handler(t.get(m).params(p), ctx) }) });
+  carry.stop();
 }
 /** …but for how long ago something was, which is each copy's own to say, and a mark made anew each time. */
 const words = (s) => s.replace(/\d+ (min|h|days?)( ago)?|\btoday\b|\bnow\b|just now|1 day ago/g, "~").replace(/\bm[0-9a-f]{12}\b/g, "m");
@@ -92,7 +101,9 @@ async function round(seed) {
     else if (x < 0.84 && hostThread) h.board.reply(hostThread.id, { text: w }, { conversation: who.conversation }, h.board.scopesFor([]));
     else { const a = pick(all), b = pick(all); if (a !== b) await give(a, b, r()); }
   }
-  for (let k = 0; k < 2; k++) for (const a of all) for (const b of all) if (a !== b) await give(a, b, 1);
+  // (one of the hosts that read has the rest over a link with the other)
+  for (let k = 0; k < 2; k++) for (const a of all) for (const b of all) if (a !== b && b !== all[3]) await give(a, b, 1);
+  await link(hosts[1], hosts[0]);
   // (so no claim is held, in whichever copy)
   real.t += 5 * H;
   const ofHost = (h) => { const s = new Set(["global", "host"]), b = h.memory.brief("deploy", s), sb = h.board.scopesFor([]), l = h.board.latest(h.board.list(sb, ["open", "claimed", "quiet", "done"])); return { standing: h.memory.standing(s), index: h.memory.index(s, { conversation: "reader" }), turn: h.memory.forTurn("reader", "which word is it", s, { index: true }), brief: b.text ?? b.why, instructions: h.board.forTurn("reader", sb), threads: l.map((t) => `- ${h.board.head(t)}`).join("\n"), posts: l.map((t) => h.board.render(t).text).join("\n") }; };

@@ -10,6 +10,7 @@
 // isolated (the component's hostOutputs), never in this page's DOM.
 import { addressOf } from "../workspace/address";
 import type { FileLocation } from "../workspace/locations";
+import { readOnlyWords } from "../workspace/copied";
 import { LocationDoc, type Sent } from "../workspace/location-doc";
 import { emptyNotebook } from "../workspace/files-tree";
 import { historyOf, notebookChrome, notebookModule } from "./notebook-chrome";
@@ -124,7 +125,8 @@ export function mountPlaceNotebook(o: {
   };
   // (its place gone for now, or connected: said where "Saved" is, as the notebook takes no typing meanwhile)
   const away = () => !loc.writable() && loc.status() !== "online";
-  const kept = () => (loc.writable() ? `Saved in ${loc.label}` : away() ? `Read only while ${loc.label} is away` : "Read only");
+  // (…or shown from the place's saved copy: that, and when it was saved)
+  const kept = () => (loc.writable() ? `Saved in ${loc.label}` : away() && !loc.copied?.(o.path) ? `Read only while ${loc.label} is away` : readOnlyWords(loc, o.path));
   // (gone for some seconds, not only a moment: known before anything is typed)
   let gone = 0, offWay = () => {};
   const way = () => { clearTimeout(gone); if (loc.writable()) lock(); else gone = window.setTimeout(lock, AWAY_MS); };

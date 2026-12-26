@@ -9,6 +9,7 @@ import { HOSTS_FORGOTTEN } from "../../workspace/hostlink/sign-out";
 import { hostLocation } from "../../workspace/hostlink/host-location";
 import { placeOf } from "../../../host/src/address";
 import { dropLink, hostConn, onOurs, ourHosts } from "./host-live";
+import { copyOf, followDrive, keepCopies } from "./host-drive";
 import { uiNext } from "./ui-flag";
 import { dropFilesBeside, dropTabsOf, unnameHosts } from "./home";
 
@@ -21,6 +22,8 @@ const keyOf = (r: HostRecord) => JSON.stringify([r.name, r.key, r.relay ?? ""]);
 export function syncHostFiles() {
   // (signed out, or not known yet whose they are: away, and their files' tabs stay for when they're back)
   const ours = ourHosts(), now = new Map((ours ?? []).map((r) => [r.id, r]));
+  // (…and nothing kept of a copy in Cloud is forgotten for that)
+  if (ours) void keepCopies(new Set(now.keys()));
   for (const [id, m] of mounted) {
     const r = now.get(id);
     if (r && keyOf(r) === m.key) continue;
@@ -30,10 +33,11 @@ export function syncHostFiles() {
   }
   for (const [id, r] of now) {
     if (mounted.has(id)) continue;
-    const loc = hostLocation(hostConn(r), { id, label: r.name, place: placeOf(r.name) });
+    const loc = hostLocation(hostConn(r), { id, label: r.name, place: placeOf(r.name), copy: copyOf(id) });
     let off: () => void;
     try { off = registerLocation(loc); } catch (e) { console.warn("host files:", e); loc.close(); continue; }
-    mounted.set(id, { key: keyOf(r), off, close: () => loc.close() });
+    const unfollow = followDrive(r);
+    mounted.set(id, { key: keyOf(r), off, close: () => { unfollow(); loc.close(); } });
   }
 }
 
