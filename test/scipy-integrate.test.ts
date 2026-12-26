@@ -724,8 +724,8 @@ original reuse (0.01723208378880283, 0.0)
 no full_output True
 converted False 0.0 True
 converted False 0.0 True
-half order 0.44867797200534365
-Bessel integral (0.8871608212456304, 1.4255834463297322e-08) float float
+half order 0.4486779720053
+Bessel integral (0.8871608210807833, 1.4256831950692378e-08) float float
 range (0.5, 4.163336342344337e-15) float float
 index (0.8414709848078964, 9.342204618877319e-15) float float
 float maxp1 TypeError 'float' object cannot be interpreted as an integer
