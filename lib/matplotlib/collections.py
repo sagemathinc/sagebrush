@@ -40,7 +40,7 @@ class LineCollection(_LineCollection):
             name = names.get(k, k)
             f = getattr(self, "set_" + name, None)
             if f is not None:
-                if v is not None:
+                if v is not None or name == "transform":  # (None: the figure's pixels)
                     f(v)
             elif k not in _LC_PROPS:
                 raise AttributeError("LineCollection.set() got an unexpected keyword argument '%s'" % k)

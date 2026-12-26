@@ -619,11 +619,12 @@ export class SyncOwner {
       this.own = { ...(await this.offView()), reason: start.reason };
       this.changed();
       if (start.retry) {
-        this.later();
+        this.later(start.until);
         // (the keys can't be read: also what a site that syncs nobody's files answers.  Asked beside the retry, never before
         // it, so an answer that doesn't come holds up neither the reason nor the next try)
         void this.endIfNotHere(l);
-      } else if (start.reason === NO_KEYS_HERE) void this.endIfNotHere(l);
+      } else if (start.until) this.later(start.until, false);
+      else if (start.reason === NO_KEYS_HERE) void this.endIfNotHere(l);
       return;
     }
     // (not set up for the account: no client; the Sync panel sets it up)
@@ -723,17 +724,21 @@ export class SyncOwner {
       cancel();
     }
   }
-  /** Tries again after the current wait (doubling it, to OWNER.retryMaxMs): one waiting try at most, none once
-   * suspended. */
-  private later() {
+  /** Tries again after the current wait (doubling it, to OWNER.retryMaxMs; `timed` false: no wait), or as soon as `until`
+   * says: one waiting try at most, none once suspended. */
+  private later(until?: (f: () => void) => () => void, timed = true) {
     if (this.retry || this.suspended) return;
     const ms = this.retryWait;
-    this.retryWait = Math.min(ms * 2, OWNER.retryMaxMs);
-    this.retry = (this.opts.clock ?? realClock).after(ms, () => {
-      this.retry = null;
+    if (timed) this.retryWait = Math.min(ms * 2, OWNER.retryMaxMs);
+    let over = false;
+    const again = () => {
+      if (over) return;
+      this.clearRetry();
       this.stats.retries++;
       void this.reconcile();
-    });
+    };
+    const stop = timed ? (this.opts.clock ?? realClock).after(ms, again) : null, off = until?.(again);
+    this.retry = () => { over = true; stop?.(); off?.(); };
   }
   private clearRetry() {
     this.retry?.();
