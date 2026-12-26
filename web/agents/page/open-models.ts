@@ -68,6 +68,9 @@ const stillOpen = (chat: string, files: { address: string; shown?: boolean }[]) 
  *  in the notebook's language (`mode`), as an open model's are (the chunk fetched if it isn't here yet; null if it can't be: they aren't run). */
 export const runCellsHere = (cells: string[], signal?: AbortSignal, mode?: string) =>
   (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then((c) => c.runCells(cells, signal, mode), () => null);
+/** My files as Claude's or Codex's Linux has them (page/linux.ts), in the same chunk. */
+export const linuxCloudHere = (...a: ConstructorParameters<Chunk["LinuxCloud"]>) =>
+  (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then((c) => new c.LinuxCloud(...a));
 /** The person opened a file beside a chat (its tab, its card, the Files tree). */
 hooks.fileOpened.push((t, id) => { if (openedAgain(t as OMThread, t.artifacts.find((a) => a.id === id)?.path)) save(); });
 let chunk: Promise<{ c: Chunk; om: ReturnType<Chunk["openModels"]> }> | null = null;

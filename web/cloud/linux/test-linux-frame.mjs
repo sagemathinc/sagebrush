@@ -70,6 +70,8 @@ const CATALOG = { models: [
 ] };
 export async function checkSupport() { return { ok: true, problems: [] }; }
 export class MemoryFs { writeFile() {} }
+export class FsError extends Error { constructor(code, message) { super(message); this.code = code; } }
+F.mounts = [];
 function stream() { let c; const s = new ReadableStream({ start(x) { c = x; } }); return { s, c }; }
 /** A session with one of the frame's MCP commands, as the guest runs it: JSON-RPC lines both ways. */
 F.mcp = (name, args = [], env = {}) => {
@@ -189,7 +191,7 @@ export async function createKernel(opts) {
       return { output: new ReadableStream(), write() {}, resize() {}, kill() { rec.killed = true; } };
     },
     async addCommand(name, h) { commands.set(name, h); },
-    async mount() { return { unmount: async () => {} }; },
+    async mount(at, fs, o) { if (globalThis.__noMount && at === "/cloud") { F.refused = (F.refused ?? 0) + 1; throw new Error("no 9p"); } F.mounts.push({ at, fs, o }); return { unmount: async () => {} }; },
     async sync() { return true; },
     close() { F.closed = true; },
   };
@@ -223,9 +225,10 @@ __h.frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-popups 
 document.body.append(__h.frame);
 __h.connect = () => {
   const ch = new MessageChannel();
-  ch.port1.onmessage = (e) => { __h.log.push(e.data); if (e.data.call && __h.answer) ch.port1.postMessage({ result: { id: e.data.call.id, ...__h.answer(e.data.call) } }); if (e.data.call) __h.calls.push(e.data.call); };
+  ch.port1.onmessage = (e) => { __h.log.push(e.data); if (e.data.call && __h.answer) ch.port1.postMessage({ result: { id: e.data.call.id, ...__h.answer(e.data.call) } }); if (e.data.call) __h.calls.push(e.data.call); if (e.data.file && __h.file) { const a = __h.file(e.data.file); if (a) ch.port1.postMessage({ filed: { id: e.data.file.id, ...a } }); } };
   __h.frame.contentWindow.postMessage({ connect: { v: 1 } }, __h.linux, [ch.port2]);
   __h.port = ch.port1;
+  if (__h.cloud) ch.port1.postMessage({ mount: { on: true } });
 };
 // (a window of the app origin that isn't the frame's parent)
 __h.sibling = Object.assign(document.createElement("iframe"), { src: "/sibling" });
@@ -668,12 +671,12 @@ try {
 
   // ---- the guest's network: every connection its own token, as a subprotocol
   /** A fresh Agents page with Linux started by a turn that waits (`id`): the frame's context, and its network. */
-  const started = async (id, before = "") => {
+  const started = async (id, before = "", cloud = false) => {
     contexts.clear();
     await send("Page.navigate", { url: APP + "/agents/" });
     await until(() => ev("__h.hello.length > 0"));
     const X = await frameOf("/linux/frame");
-    await ev("__h.connect()");
+    await ev(`(__h.cloud = ${cloud}, __h.connect(), true)`);
     await until(() => ev("__h.log.some((m) => m.ready)"));
     if (before) await evalIn(X, `${before}; true`);
     relay.got.length = relay.open.length = 0;
@@ -933,6 +936,38 @@ try {
   k = await N.dial();
   ok(await N.saw(k, "got") && relay.got.length === 1 && relay.got[0].url === `/?t=acct_1.${site.made}.sig` && relay.got[0].offered.length === 0, "RELAY_BY_QUERY: the token in the address, no subprotocol", relay.got);
   ok(await evalIn(N.X, "__fake.spawns.findLast((s) => s.cmd.endsWith('/claude')).args.join(' ').includes('a few package servers (Debian, PyPI, npm, GitHub)')"), "RELAY_INSTALLS: the agents are told of the package servers");
+
+  // ---- My files at /cloud: mounted when the page offers it, each operation asked of the page
+  const mounts = () => evalIn(N.X, "__fake.mounts.filter((m) => m.at === '/cloud').length");
+  ok((await ev("__h.log.some((m) => m.mount?.can === true)")) && (await mounts()) === 0, "the frame says it can mount /cloud; not offered: not mounted");
+  await ev("__h.port.postMessage({ mount: { on: true } }); __h.port.postMessage({ mount: { on: true } })");
+  ok(await until(async () => (await mounts()) === 1) && (await evalIn(N.X, "__fake.mounts.find((m) => m.at === '/cloud').o.readOnly")) !== true, "offered while Linux runs: mounted, once");
+  // (what Linux asks of the file system, as the page gets it; the page's answers, as Linux gets them)
+  const fsop = (expr) => evalIn(N.X, `(async () => { const fs = __fake.mounts.findLast((m) => m.at === "/cloud").fs, enc = new TextEncoder(); try { return JSON.stringify(await (${expr})) ?? "done"; } catch (e) { return e.code + ": " + e.message; } })()`);
+  const asked = async (expr, answer) => { await ev(`(__h.log.length = 0, __h.file = ${answer}, true)`); const got = await fsop(expr); return { got, ops: JSON.parse(await ev(`JSON.stringify(__h.log.filter((m) => m.file).map((m) => [m.file.op, m.file.args, m.file.body ? [...m.file.body] : 0]))`)) }; };
+  let c = await asked(`fs.getattr("/My files/a.txt")`, `() => ({ value: { kind: "file", size: 3, mtime: 5000, ro: true } })`);
+  ok(c.got === JSON.stringify({ type: "file", mode: 0o444, size: 3, mtimeMs: 5000 }) && JSON.stringify(c.ops) === JSON.stringify([["stat", { path: "/cloud/My files/a.txt" }, 0]]), "a file's attributes: its path below /cloud asked; one that can't be changed is read only", c);
+  c = await asked(`fs.readdir("/")`, `() => ({ value: [{ name: "My files", folder: true }, { name: "x", folder: false }] })`);
+  ok(c.got === JSON.stringify([{ name: "My files", type: "dir" }, { name: "x", type: "file" }]) && c.ops[0][1].path === "/cloud", "a listing", c);
+  c = await asked(`(async () => { const f = await fs.open("/a", { read: true, write: false }); const b = await f.read(2, 1e9); await f.close(); return [[...b], "write" in f]; })()`, `(f) => (f.op === "open" ? { value: { h: 7 } } : f.op === "read" ? { bytes: new Uint8Array([1, 2]) } : { value: null })`);
+  ok(c.got === "[[1,2],false]" && JSON.stringify(c.ops) === JSON.stringify([["open", { path: "/cloud/a", write: false, trunc: false }, 0], ["read", { h: 7, pos: 2, max: 4 << 20 }, 0], ["close", { h: 7 }, 0]]), "opened to read: read a part at a time, closed, and it can't be written", c);
+  c = await asked(`(async () => { const f = await fs.create("/a", 0o644); const n = await f.write(4, new Uint8Array([9, 8, 7]).subarray(1)); await f.setattr({ size: 2 }); await f.setattr({ mode: 0o600, mtimeMs: 1 }); await f.fsync(); return n; })()`, `(f) => ({ value: f.op === "create" ? { h: 8 } : null })`);
+  ok(c.got === "2" && JSON.stringify(c.ops) === JSON.stringify([["create", { path: "/cloud/a" }, 0], ["write", { h: 8, pos: 4 }, [8, 7]], ["size", { h: 8, size: 2 }, 0], ["sync", { h: 8 }, 0]]), "made and written: only those bytes, its size, its fsync; a mode or a time asks nothing", c);
+  c = await asked(`(async () => { await fs.mkdir("/d", 0o755); await fs.rename("/a", "/d/b"); await fs.remove("/d/b", false); await fs.setattr("/c", { size: 0 }); })()`, `() => ({ value: null })`);
+  ok(JSON.stringify(c.ops.map((o) => [o[0], ...Object.values(o[1])])) === JSON.stringify([["mkdir", "/cloud/d"], ["rename", "/cloud/a", "/cloud/d/b"], ["remove", "/cloud/d/b"], ["truncate", "/cloud/c", 0]]), "folders and names", c);
+  c = await asked(`fs.getattr("/gone")`, `() => ({ code: "ENOENT", message: "no such file" })`);
+  ok(c.got === "ENOENT: no such file", "the page's error is Linux's, by its name", c);
+  // (answers the frame doesn't take: refused, and the operation still waits for a good one)
+  await ev(`(__h.log.length = 0, __h.file = (f) => { for (const bad of [{ id: f.id }, { id: f.id, value: 1, bytes: new Uint8Array(1) }, { id: f.id, code: "no such", message: "" }, { id: f.id, bytes: "text" }]) __h.port.postMessage({ filed: bad }); return { value: { kind: "folder", size: 0, mtime: 1 } }; }, true)`);
+  ok(/"dir"/.test(await fsop(`fs.getattr("/x")`)) && (await until(async () => (await ev("__h.log.filter((m) => m.refused?.why === 'malformed filed').length")) === 4)), "malformed answers: refused, one by one");
+  await ev("__h.port.postMessage({ mount: { on: false } })");
+  c = await asked(`fs.getattr("/x")`, "() => ({ value: 1 })");
+  ok(/^EACCES/.test(c.got) && !c.ops.length, "no longer offered: refused in the frame, the page not asked", c);
+  // (offered before Linux starts: there before the agent does; one that can't be mounted keeps no agent from starting)
+  N = await started(99, "", true);
+  ok(await until(() => steerOn(99)) && (await mounts()) === 1, "offered before Linux starts: mounted as it starts");
+  N = await started(100, "globalThis.__noMount = true", true);
+  ok(await until(() => steerOn(100)) && (await mounts()) === 0 && (await evalIn(N.X, "__fake.refused")) === 1, "a Linux that can't mount it: the agent works without");
   code = failures ? 1 : 0;
 } catch (e) {
   console.log("FAIL " + (e?.stack ?? e));

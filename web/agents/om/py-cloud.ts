@@ -33,40 +33,40 @@ export type PyCloudOptions = {
   may(loc: FileLocation, path: string): "off" | "read" | "write";
   /** why nothing is there, when My files isn't open to the chat */
   closed(): string;
-  /** the chat's own working folder ("/Agents/x 1a2b") */
-  folder: string;
+  /** the chat's own working folder ("/Agents/x 1a2b"); null: none to keep apart */
+  folder: string | null;
   /** keeps what a run wrote (file-tools.ts save, by path): over the version of that sha256, or null, a new file */
   save(path: string, bytes: Uint8Array, base: string | null, signal?: AbortSignal): Promise<{ shown: string; ok: boolean; why?: string }>;
 };
 
-class FsError extends Error {
+export class FsError extends Error {
   constructor(readonly code: string, message: string) { super(message); }
 }
-type Got = { bytes: Uint8Array; sha256: string };
+export type Got = { bytes: Uint8Array; sha256: string };
 /** A file the run opened to write: its bytes now, and the sha256 it had before (null: the run made it). */
-type Kept = { bytes: Uint8Array; rev: number; dirty: boolean; was: Got | null; at: number };
-type Stat = { kind: "file" | "folder"; size: number; mtime: number; fid: string; rev: number };
+export type Kept = { bytes: Uint8Array; rev: number; dirty: boolean; was: Got | null; at: number };
+export type Stat = { kind: "file" | "folder"; size: number; mtime: number; fid: string; rev: number };
 
-const under = (p: string, dir: string) => p === dir || p.startsWith(dir + "/");
-const parentOf = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
-const nameOf = (p: string) => p.slice(p.lastIndexOf("/") + 1);
+export const under = (p: string, dir: string) => p === dir || p.startsWith(dir + "/");
+export const parentOf = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
+export const nameOf = (p: string) => p.slice(p.lastIndexOf("/") + 1);
 const MB = (n: number) => `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)} MB`;
-const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
+export const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 // (a file's id for Python, never one an earlier run had: a file left open since then is no longer that one)
 let ids = 0;
 
 /** One run's /cloud. Every path below is Python's ("/cloud/My files/x"). */
 export class PyCloud {
-  private kept = new Map<string, Kept>();
+  protected kept = new Map<string, Kept>();
   /** the folders the run made: there for it before a file is saved in them */
-  private made = new Set<string>();
-  private listings = new Map<string, Promise<LocationEntry[]>>();
-  private got = new Map<string, Promise<Got>>();
+  protected made = new Set<string>();
+  protected listings = new Map<string, Promise<LocationEntry[]>>();
+  protected got = new Map<string, Promise<Got>>();
   private held = new Map<string, number>();
   private shas = new Map<string, string>();
-  private fids = new Map<string, string>();
-  private over = false;
-  constructor(private o: PyCloudOptions) {}
+  protected fids = new Map<string, string>();
+  protected over = false;
+  constructor(protected o: PyCloudOptions) {}
 
   /** One of the worker's requests, answered (always: Python waits for it). */
   async answer(m: { fileReq: { op: string; args: any; length?: number }; body?: Uint8Array | null; buffer: SharedArrayBuffer }): Promise<void> {
@@ -96,7 +96,7 @@ export class PyCloud {
     return { saved, failed };
   }
 
-  private async op(op: string, a: any, body: Uint8Array): Promise<unknown> {
+  protected async op(op: string, a: any, body: Uint8Array): Promise<unknown> {
     switch (op) {
       case "stat": return this.stat(a.path);
       case "list": return this.list(a.path);
@@ -121,22 +121,22 @@ export class PyCloud {
     throw new FsError("EINVAL", `no operation ${op}`);
   }
 
-  private fidOf(p: string) { let f = this.fids.get(p); if (!f) this.fids.set(p, (f = `c${++ids}`)); return f; }
-  private fits(p: string, n: number) { if (n > PY_READ_MAX) throw new FsError("EFBIG", `${p} is ${MB(n)}: files of at most ${MB(PY_READ_MAX)} are opened there`); }
+  protected fidOf(p: string) { let f = this.fids.get(p); if (!f) this.fids.set(p, (f = `c${++ids}`)); return f; }
+  protected fits(p: string, n: number) { if (n > PY_READ_MAX) throw new FsError("EFBIG", `${p} is ${MB(n)}: files of at most ${MB(PY_READ_MAX)} are opened there`); }
   /** Its path in My files. */
-  private there(p: string) { return p.slice(MY_FILES_AT.length) || "/"; }
+  protected there(p: string) { return p.slice(MY_FILES_AT.length) || "/"; }
   /** My files, if the chat may read `p` there now. (What it may not read is as if it weren't there.) */
-  private place(p: string): FileLocation {
+  protected place(p: string): FileLocation {
     const loc = this.o.location();
     if (!loc) throw new FsError("EACCES", this.o.closed());
     const q = this.there(p);
     if (!under(p, MY_FILES_AT) || under(q, TRASH) || this.o.may(loc, q) === "off") throw new FsError("ENOENT", `${p}: no such file or folder`);
-    if (under(q, this.o.folder) && q !== this.o.folder) throw this.own(p);
+    if (this.o.folder !== null && under(q, this.o.folder) && q !== this.o.folder) throw this.own(p);
     return loc;
   }
-  private own(p: string) { return new FsError("EACCES", `${p} is in your working folder: open it by its relative path there (${JSON.stringify(this.there(p).slice(this.o.folder.length + 1) || ".")})`); }
+  protected own(p: string) { return new FsError("EACCES", `${p} is in your working folder: open it by its relative path there (${JSON.stringify(this.there(p).slice(this.o.folder!.length + 1) || ".")})`); }
   /** A folder's entries, once a run (one the run made: none before it). */
-  private entries(d: string): Promise<LocationEntry[]> {
+  protected entries(d: string): Promise<LocationEntry[]> {
     let l = this.listings.get(d);
     if (!l) {
       const loc = this.place(d);
@@ -145,12 +145,12 @@ export class PyCloud {
     }
     return l;
   }
-  private async entry(p: string): Promise<LocationEntry | null> {
+  protected async entry(p: string): Promise<LocationEntry | null> {
     const loc = this.place(p), q = this.there(p);
     const es = await this.entries(parentOf(p)).catch((e) => { if (e instanceof FsError && e.code !== "ENOENT") throw e; return []; });
     return this.o.may(loc, q) === "off" ? null : es.find((e) => e.path === q) ?? null;
   }
-  private async stat(p: string): Promise<Stat> {
+  protected async stat(p: string): Promise<Stat> {
     const folder = (mtime = Date.now()): Stat => ({ kind: "folder", size: 0, mtime, fid: "d:" + p, rev: 0 });
     if (p === CLOUD_ROOT) return folder();
     const loc = this.place(p), k = this.kept.get(p);
@@ -160,23 +160,25 @@ export class PyCloud {
     if (!e) throw new FsError("ENOENT", `${p}: no such file or folder`);
     if (e.kind === "folder") return folder(e.mtime_ms || undefined);
     // (a notebook's or a board's size: its file's, which is made to be read)
-    const size = kindOf(e.path) !== "file" && loc.readOut ? (await this.now(p)).bytes.length : e.size;
-    return { kind: "file", size, mtime: e.mtime_ms || Date.now(), fid: this.fidOf(p), rev: 1 };
+    const size = kindOf(e.path) !== "file" && loc.readOut ? await this.sizeOut(p, e) : e.size;
+    return { kind: "file", size, mtime: this.timeOf(p, e), fid: this.fidOf(p), rev: 1 };
   }
-  private async statOrNull(p: string): Promise<Stat | null> {
+  protected async sizeOut(p: string, _e: LocationEntry) { return (await this.now(p)).bytes.length; }
+  protected timeOf(_p: string, e: LocationEntry) { return e.mtime_ms || Date.now(); }
+  protected async statOrNull(p: string): Promise<Stat | null> {
     try { return await this.stat(p); } catch (e) { if (e instanceof FsError && e.code === "ENOENT") return null; throw e; }
   }
-  private async list(d: string): Promise<string[]> {
+  protected async list(d: string): Promise<string[]> {
     if (d === CLOUD_ROOT) return this.o.location() ? [nameOf(MY_FILES_AT)] : [];
     if ((await this.stat(d)).kind !== "folder") throw new FsError("ENOTDIR", `${d} is a file`);
     if (this.there(d) === this.o.folder) throw this.own(d);
     const loc = this.place(d), names = new Set<string>();
-    if (!this.made.has(d)) for (const e of await this.entries(d)) if (!under(e.path, TRASH) && this.o.may(loc, e.path) !== "off") names.add(nameOf(e.path));
+    for (const e of await this.entries(d).catch((x) => { if (this.made.has(d)) return []; throw x; })) if (!under(e.path, TRASH) && this.o.may(loc, e.path) !== "off") names.add(nameOf(e.path));
     for (const p of [...this.kept.keys(), ...this.made]) if (parentOf(p) === d) names.add(nameOf(p));
     return [...names];
   }
   /** A file's bytes as the run has them. */
-  private async now(p: string): Promise<Got> {
+  protected async now(p: string): Promise<Got> {
     const loc = this.place(p), k = this.kept.get(p);
     if (k) return { bytes: k.bytes, sha256: "" };
     let f = this.got.get(p);
@@ -209,25 +211,25 @@ export class PyCloud {
     for (const [q, m] of this.held) { if (all <= READ_KEPT || q === p) break; this.held.delete(q); this.got.delete(q); all -= m; }
   }
 
-  private mustWrite(p: string) {
+  protected mustWrite(p: string) {
     if (p === CLOUD_ROOT || p === MY_FILES_AT || !under(p, MY_FILES_AT)) throw new FsError("EACCES", `${p}: files are saved below ${MY_FILES_AT}`);
     const loc = this.place(p), q = this.there(p);
     if (q === this.o.folder) throw this.own(p);
     if (under(q, MOUNTS)) throw new FsError("EACCES", `${p}: agents don't change files there yet`);
     if (!loc.writable() || this.o.may(loc, q) !== "write") throw new FsError("EACCES", `${p}: this chat may read files there, not change them`);
   }
-  private mustWriteFile(p: string) {
+  protected mustWriteFile(p: string) {
     this.mustWrite(p);
     const kind = kindOf(this.there(p));
     if (kind !== "file") throw new FsError("EACCES", `${p}: a ${kind} isn't written this way: use the write or edit tool`);
   }
-  private async needFolder(d: string) {
+  protected async needFolder(d: string) {
     const s = await this.stat(d);
     if (s.kind !== "folder") throw new FsError("ENOTDIR", `${d} is a file`);
   }
-  private saves(p: string, n: number) { if (n > PAGE_READ_MAX) throw new FsError("EFBIG", `${p}: that would make it ${MB(n)}, over the ${MB(PAGE_READ_MAX)} saved there`); }
+  protected saves(p: string, n: number) { if (n > PAGE_READ_MAX) throw new FsError("EFBIG", `${p}: that would make it ${MB(n)}, over the ${MB(PAGE_READ_MAX)} saved there`); }
   /** `bytes` are the file's now (kept until the run ends). */
-  private keep(p: string, bytes: Uint8Array, was: Got | null) {
+  protected keep(p: string, bytes: Uint8Array, was: Got | null) {
     this.saves(p, bytes.length);
     const k = this.kept.get(p), next: Kept = { bytes, rev: (k?.rev ?? 1) + 1, dirty: true, was: k ? k.was : was, at: Date.now() };
     let all = bytes.length;
@@ -237,13 +239,13 @@ export class PyCloud {
     return { fid: this.fidOf(p), rev: next.rev, size: bytes.length };
   }
   /** The file at `p` before the run's first write to it, or null; its folder must be there. */
-  private async before(p: string): Promise<{ s: Stat; was: Got | null } | null> {
+  protected async before(p: string): Promise<{ s: Stat; was: Got | null } | null> {
     const s = await this.statOrNull(p);
     if (!s) { await this.needFolder(parentOf(p)); return null; }
     if (s.kind === "folder") throw new FsError("EISDIR", `${p} is a folder`);
     return { s, was: this.kept.has(p) ? this.kept.get(p)!.was : await this.now(p) };
   }
-  private async openw(p: string, create: boolean, trunc: boolean, excl: boolean) {
+  protected async openw(p: string, create: boolean, trunc: boolean, excl: boolean) {
     this.mustWriteFile(p);
     const b = await this.before(p);
     if (b && excl) throw new FsError("EEXIST", `${p} is there already`);
@@ -255,7 +257,7 @@ export class PyCloud {
     const k = this.kept.get(p)!;
     return { fid: this.fidOf(p), rev: k.rev, size: k.bytes.length };
   }
-  private async write(a: { path: string; mode: string; fid?: string; rev?: number; pos?: number }, body: Uint8Array) {
+  protected async write(a: { path: string; mode: string; fid?: string; rev?: number; pos?: number }, body: Uint8Array) {
     const p = a.path;
     this.mustWriteFile(p);
     const b = await this.before(p);
@@ -269,7 +271,7 @@ export class PyCloud {
     out.set(old); out.set(body, at);
     return this.keep(p, out, b.was);
   }
-  private async mkdir(p: string, recursive: boolean) {
+  protected async mkdir(p: string, recursive: boolean) {
     this.mustWrite(p);
     const s = await this.statOrNull(p);
     if (s) { if (recursive && s.kind === "folder") return {}; throw new FsError("EEXIST", `${p} is there already`); }
@@ -284,8 +286,8 @@ export class PyCloud {
     for (const d of add) this.made.add(d);
     return {};
   }
-  private theirs(p: string, what: string) { return new FsError("EACCES", `${p}: a file that was there before isn't ${what}d this way; the person can, in Files`); }
-  private async remove(p: string) {
+  protected theirs(p: string, what: string) { return new FsError("EACCES", `${p}: a file that was there before isn't ${what}d this way; the person can, in Files`); }
+  protected async remove(p: string) {
     this.mustWrite(p);
     if (this.kept.get(p)?.was === null) { this.kept.delete(p); this.fids.delete(p); return {}; }
     if (this.made.has(p)) {
@@ -296,7 +298,7 @@ export class PyCloud {
     await this.stat(p);
     throw this.theirs(p, "remove");
   }
-  private async rename(from: string, to: string) {
+  protected async rename(from: string, to: string) {
     this.mustWriteFile(from);
     this.mustWriteFile(to);
     const k = this.kept.get(from);

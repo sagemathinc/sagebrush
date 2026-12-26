@@ -9,7 +9,7 @@
 // Each chat's choice (agent, model, thinking level, a carried conversation, a clear the frame hasn't had yet) is kept in
 // this origin's localStorage, as before (lp-chat-<id>); its agent's own session or thread is the frame's, on the Linux
 // origin. A new chat starts with the agent last chosen, and keeps it as its own from its first turn.
-import { hostFrame, okArg, okChat, type AgentId, type CodexModel, type FrameCall, type FrameHost, type ToolGrant, type ToolResult } from "../../workspace/agent-frame-host";
+import { hostFrame, okArg, okChat, type AgentId, type CodexModel, type FrameCall, type FrameHost, type FrameHostOptions, type ToolGrant, type ToolResult } from "../../workspace/agent-frame-host";
 import type { Draft as ChatDraft } from "../../workspace/agent-chat/events";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
 import type { MessagePictures } from "../../workspace/message-pictures";
@@ -30,6 +30,8 @@ export type LinuxAgents = {
   setPreamble(chat: string, log: string): void;
   /** the chats with an in-tab turn running now (the reload guard) */
   running(): string[];
+  /** what an agent may use changed: the frame told again */
+  regrant(): void;
   /** no longer offered: the frame, its button, its menus and an open chooser go; a turn of its ends (`why`: in words) */
   close(why?: string): void;
   release(): void;
@@ -39,6 +41,8 @@ export type LinuxFrameDeps = {
   origin: string;
   grant(): ToolGrant;
   call(c: FrameCall, signal: AbortSignal): Promise<ToolResult>;
+  /** My files at /cloud in that Linux */
+  cloud?: FrameHostOptions["cloud"];
   /** the pictures a message of the person's shows, being read (null: it shows none), to go with it */
   pictures?(message: string): Promise<MessagePictures> | null;
   /** what goes to the agent after a message of the person's (their memory: page/global.ts); given: whether it did; afresh:
@@ -148,7 +152,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     panel = box;
     d.begun?.();
     host = hostFrame({
-      win: window, frame, origin: d.origin, grant: d.grant, call: d.call,
+      win: window, frame, origin: d.origin, grant: d.grant, call: d.call, ...(d.cloud ? { cloud: d.cloud } : {}),
       ready: (v) => { version.claude = v.claude; version.codex = v.codex; if (shownChat) drawOptions(shownChat); },
       status: (s) => { termBtn.title = `Linux in this tab: ${s.short || s.text}`.slice(0, 200); },
       show,
@@ -351,6 +355,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     },
     running: busy,
     release: () => host?.release(),
+    regrant() { host?.regrant(); },
     close(why) {
       host?.close(why); host = null;
       panel?.remove(); panel = null;

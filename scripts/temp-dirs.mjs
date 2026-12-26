@@ -14,6 +14,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { CLOUD_ROOT } from "./check-no-server-imports.mjs";
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -36,6 +37,7 @@ export const UNPLACED = {
   "web/test-app-agent-bundle.mjs :: mkdirSync(part)": "fetchChecked's fill callback: part is the .part path beside dest, under the test's mkdtempSync(join(tmpdir(), ...)) root",
   "web/test-board.mjs :: mkdirSync(process.env.SHOT)": "$SHOT, the screenshots' dir the person running it names",
   "web/latex/test-latex-run.mjs :: mkdirSync(d)": "a loop over A, A/pkg and B, all under its mkdtempSync(join(tmpdir(), ...)) root",
+  [`${CLOUD_ROOT}linux/test-linux-frame.mjs :: mkdir("/d")`]: "the mounted file system's method, asked of the stand-in page in the frame: not on disk",
   "web/share/test-download-deps.mjs :: mkdir(\"/_code\")": "a folder in the page's workspace (IndexedDB), not on disk",
   "web/share/test-download-deps.mjs :: mkdir(\"/data\")": "a folder in the page's workspace (IndexedDB), not on disk",
   "web/share/test-download-deps.mjs :: mkdir(\"/proj\")": "a folder in the page's workspace (IndexedDB), not on disk",
@@ -54,6 +56,7 @@ export const UNPLACED = {
   "web/agents/test-agents-host-install.mjs :: mkdirSync(process.env.SHOTS)": "$SHOTS, the screenshots' dir the person running it names",
   "web/agents/om/test-file-tools.mjs :: mkdir()": "a stand-in location's method (it throws): not a call, no dir",
   "web/agents/om/test-om-python.mjs :: mkdir()": "a stand-in location's method (it throws): not a call, no dir",
+  "web/agents/om/test-om-linux-cloud.mjs :: mkdir(p)": "a stand-in location's method (a Set), not a call",
   "web/agents/om/test-om-py-cloud.mjs :: mkdir()": "a stand-in location's method (it throws): not a call, no dir",
   "web/agents/om/test-om-py-cloud.mjs :: mkdirSync(\"/w\")": "a run's code, in a worker with the page's file shim: a folder of its in-memory disk, not on disk",
   "web/agents/om/test-om-py-cloud.mjs :: mkdirSync(\"${M}/many\")": "a run's code, in a worker with the page's file shim: a folder asked of the stand-in page, not on disk",
