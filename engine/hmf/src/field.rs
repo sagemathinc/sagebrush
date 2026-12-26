@@ -236,6 +236,7 @@ impl Hnf {
     }
 }
 
+/// b^e mod m, for a modulus m >= 1 (m = 0 panics).
 pub fn pow_mod(b: u64, mut e: u64, m: u64) -> u64 {
     let m = m as u128;
     let (mut r, mut x) = (1 % m, b as u128 % m);
@@ -249,7 +250,12 @@ pub fn pow_mod(b: u64, mut e: u64, m: u64) -> u64 {
     r as u64
 }
 
+/// The inverse of a modulo m in [0, m), or None when a is not a unit mod m
+/// (and for m = 0, where Z has no residues to return).
 pub fn inv_mod(a: u64, m: u64) -> Option<u64> {
+    if m == 0 {
+        return None;
+    }
     let (g, s, _) = xgcd(a as i128, m as i128);
     if g != 1 {
         return None;
@@ -731,6 +737,20 @@ mod tests {
         let (x, y) = (Elt::new(1 << 31, 3), Elt::new(-(1 << 31), 5));
         let p = x.mul(y);
         assert_eq!((p.a as i128, p.b as i128), (-(1i128 << 62) + 15, (1i128 << 31) * 5 - 3 * (1i128 << 31) + 15));
+    }
+
+    #[test]
+    fn inv_mod_refuses_modulus_zero() {
+        for a in [0, 1, 2, u64::MAX] {
+            assert_eq!(inv_mod(a, 0), None, "inv_mod({a}, 0)");
+        }
+        assert_eq!(inv_mod(3, 7), Some(5));
+        assert_eq!(inv_mod(0, 1), Some(0));
+        assert_eq!(inv_mod(5, 1), Some(0));
+        assert_eq!(inv_mod(0, 7), None);
+        assert_eq!(inv_mod(4, 6), None);
+        assert_eq!(inv_mod(u64::MAX - 1, u64::MAX), Some(u64::MAX - 1));
+        assert_eq!(inv_mod(10, 7), Some(5));
     }
 
     #[test]
