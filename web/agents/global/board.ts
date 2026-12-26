@@ -138,13 +138,13 @@ export async function openBoard(copy: Copy, notes: Notes, o: BoardOptions) {
     let note = k?.note, warn: string | undefined;
     if (is && read !== undefined && read !== (note && (was || note.archived) ? k!.words : keepable(p.text))) return no(CHANGED);
     if (!is) {
-      if (note && !k!.replaced && !note.archived) { const r = await notes.change({ id: note.id, archived: true }); if (r.ok === false) return r; note = r.note; }
+      if (note && !k!.replaced && !note.archived) { const r = await notes.change({ id: note.id, shown: note.shown, archived: true }); if (r.ok === false) return r; note = r.note; }
       const r = await settle("dropped", note?.id);
       return r.ok ? { ...r, ...(note ? { note } : {}), ...(k?.replaced && k.holds ? { stands: k.now } : {}) } : r;
     }
     if (k?.replaced) return no(`you've replaced it in memory since, with ${k.now.id}${k.now.archived ? " (archived)" : ""}: change that one there`);
     if (note && text !== undefined) return no(`it's kept already, as ${note.id}: change it in memory`);
-    if (note?.archived) { const r = await notes.change({ id: note.id, archived: false }); if (r.ok === false) return r; note = r.note; }
+    if (note?.archived) { const r = await notes.change({ id: note.id, shown: note.shown, archived: false }); if (r.ok === false) return r; note = r.note; }
     if (!note) {
       const said = keepable(text ?? p.text), first = headOf(said);
       if (!said) return no("a decision needs a text");

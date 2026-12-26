@@ -53,9 +53,9 @@ export async function importAll(ask: Asks, notes: unknown[], o: { confirmed?: bo
   return out;
 }
 /** Confirm notes that wait (a brief: approve), each as the person was shown it. */
-export async function confirmAll(ask: Asks, notes: { id: string; version: number }[], progress?: (done: number, of: number) => void): Promise<{ confirmed: number; refused: number; stopped?: string }> {
+export async function confirmAll(ask: Asks, notes: { id: string; version: number; shown?: string }[], progress?: (done: number, of: number) => void): Promise<{ confirmed: number; refused: number; stopped?: string }> {
   const out: { confirmed: number; refused: number; stopped?: string } = { confirmed: 0, refused: 0 };
-  for (const { from, part } of parts(notes.map(({ id, version }) => ({ id, version })))) {
+  for (const { from, part } of parts(notes.map(({ id, version, shown }) => ({ id, version, ...(shown ? { shown } : {}) })))) {
     const r = await ask<{ confirmed: string[]; refused: unknown[] }>("memory.confirm", { notes: part }, 120_000);
     if ("no" in r) { out.stopped = r.no; break; }
     out.confirmed += r.ok.confirmed.length; out.refused += r.ok.refused.length;

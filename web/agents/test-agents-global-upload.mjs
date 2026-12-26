@@ -163,7 +163,7 @@ try {
     ok((await Q.call("memory.undo", { entry: no.entry })).result && here("Plain").every((n) => n.archived), "…one undo puts them away");
     const t1 = Date.now(), yes = await importAll(ask, many("Marked", 2500, 300), { scope: "global", confirmed: true });
     ok(yes.made === 2500 && yes.confirmed === 300 && of(here("Marked")) === 300 && [...Q.copy.all()].filter((k) => k.rec.sig && k.rec.data.description.startsWith("Marked ")).length === 300 && here("Marked").every((n) => n.imported && !n.pinned && n.author.by === "agent"), `the choice made: 300 signed as the person's, no others (${Date.now() - t1} ms)`, { ...yes, refused: yes.refused.slice(0, 2) });
-    const wait = (await importAll(ask, many("Bulk", 450, 420), { scope: "global" }), here("Bulk").filter((n) => n.kind === "decision").map(({ id, version }) => ({ id, version })));
+    const wait = (await importAll(ask, many("Bulk", 450, 420), { scope: "global" }), here("Bulk").filter((n) => n.kind === "decision").map(({ id, version, shown }) => ({ id, version, shown })));
     await Q.call("memory.edit", { id: wait[7].id, body: "else" }); await Q.call("memory.change", { id: wait[8].id, archived: true });
     const bulk = await confirmAll(ask, wait);
     ok(bulk.confirmed === 418 && bulk.refused === 2, "420 that wait, confirmed at once: but for those that changed since they were shown", bulk);

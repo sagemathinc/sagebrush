@@ -151,7 +151,7 @@ export function openGlobal(o: GlobalOptions) {
       if (all.has(id)) { got.had++; return; }
       // (a version of a note that a later one here stands for)
       const here = c.rec.kind === "note" ? about.get(c.rec.of) : undefined;
-      if (here && (!isSigned(c.rec.by) || signedRight(c.rec)) && oldVersions([...here, { id, rec: c.rec, person: false, since: 0 }]).some((k) => k.id === id)) { got.had++; return; }
+      if (here && (!isSigned(c.rec.by) || signedRight(c.rec)) && oldVersions([...here, { id, rec: c.rec, person: false, since: 0, from: from ?? "elsewhere" }]).some((k) => k.id === id)) { got.had++; return; }
       if (isSigned(c.rec.by) && !signedRight(c.rec)) return no("its signature is wrong");
       const t = JSON.stringify(c.rec), person = isSigned(c.rec.by) && keys.has(c.rec.by.key), why = hasCredential(wordsIn(c.rec), o.known?.() ?? []) ? "it contains what looks like a credential" : full(c.rec, person, bytesOf(t));
       if (why) return no(why);

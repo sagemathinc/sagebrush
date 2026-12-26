@@ -117,7 +117,7 @@ export async function openCopy(o: CopyOptions) {
       if (isSigned(c.rec.by) && !(await verify(c.rec.by.key, c.rec.sig!, textOf(c.rec)))) { got.refused.push({ at, id, why: "its signature is wrong" }); continue; }
       // (a version of a note that a later one here stands for)
       const here = c.rec.kind === "note" ? about.get(c.rec.of) : undefined;
-      if (here && oldVersions([...here, { id, rec: c.rec, person: false, since: 0 }]).some((k) => k.id === id)) { got.had++; continue; }
+      if (here && oldVersions([...here, { id, rec: c.rec, person: false, since: 0, from }]).some((k) => k.id === id)) { got.had++; continue; }
       const no = hasCredential(wordsIn(c.rec)) ? { why: "it contains what looks like a credential" } : full(c.rec, from);
       if (no) { got.refused.push({ at, id, ...no }); continue; }
       const got1 = now(), since = sinceOf(got1, ages[at]), r: Row = { id, rec: c.rec, got: got1, ...(since < got1 ? { since } : {}), from, there: true };

@@ -72,7 +72,7 @@ Only the person's later version replaces one of theirs, whatever another record 
 
 **A compromised host** can:
 - read everything global, and every record it's given;
-- write records as any agent, under any host's name, and say of its own record that it comes after any other;
+- write records as any agent, under any host's name, and say of its own record that it comes after any other. Two such versions of a note, under the name of the agent that wrote it, take its place in every other copy; the host (or the page) it was written on keeps its own last two;
 - tell its own agents anything, as it could before;
 - keep back what it has.
 

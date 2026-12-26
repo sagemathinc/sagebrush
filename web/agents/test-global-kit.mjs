@@ -11,6 +11,8 @@ import { idOf, openCopy } from "./global/copy.ts";
 import { openNotes } from "./global/notes.ts";
 import { openServe } from "./global/serve.ts";
 import { openTools } from "./global/tools.ts";
+/** Asked as the window asks: a change names the records the note is shown from, as it is now where the test names none. */
+const asWindow = (serve, notes) => { const as = (x) => (x && x.shown === undefined && notes.get(x.id) ? { ...x, shown: notes.get(x.id).shown } : x); return (m, p) => serve(m, /^memory\.(edit|change)$/.test(m) ? as(p) : m === "memory.confirm" && Array.isArray(p?.notes) ? { ...p, notes: p.notes.map(as) } : p); };
 
 export const signer = async () => {
   const k = await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]);
@@ -30,7 +32,7 @@ const now = () => Date.now() + clock.ahead;
 export const browser = async (o = {}) => {
   const db = o.db ?? memDb(), key = o.key ?? (await signer()), copy = await openCopy({ db, signer: async () => key, now }), notes = openNotes(copy, now);
   const carry = openCarry(copy), board = await openBoard(copy, notes, { peers: carry.peers, flush: carry.flush, told: db.told, now });
-  return { db, key, copy, notes, board, carry, tools: openTools(notes, board), call: openServe(notes, board) };
+  return { db, key, copy, notes, board, carry, tools: openTools(notes, board), call: asWindow(openServe(notes, board), notes) };
 };
 export const host = (home, name) => startHost({ dir: join(home, name), name, work: join(home, `${name}-w`), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: null, codex: null }, log: () => {} });
 /** A page's connection to a host, as carry.ts has it. */

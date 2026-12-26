@@ -52,16 +52,18 @@ export function openNotes(copy: Copy, now: () => number = Date.now) {
   });
 
   /** (what the person read is what they change) */
-  const noteAt = (id: unknown, version: unknown): Note => {
+  const noteAt = (id: unknown, shown?: unknown): Note => {
     const n = all().get(String(id));
     if (!n) throw new Error(`no note ${String(id).slice(0, 40)}`);
-    if (version !== undefined && version !== n.version) throw new Error(`the note changed since it was shown (version ${n.version}, not ${String(version).slice(0, 20)}): look again`);
+    if (shown !== undefined && shown !== n.shown) throw new Error("the note changed since it was shown: look again");
     return n;
   };
+  /** …which the person's change has to say. */
+  const asShown = (p: Record<string, unknown>): Note => { if (typeof p.shown !== "string") throw new Error("shown: which records of the note were shown"); return noteAt(p.id, p.shown); };
   const guarded = <T>(run: () => Promise<R<T>>): Promise<R<T>> => copy.turn(async () => { try { return await run(); } catch (e) { return no((e as Error).message); } });
 
   const edit = (p: Record<string, unknown>) => guarded<{ note: Note; warn?: string }>(async () => {
-    const n = noteAt(p.id, p.version), next: Note = { ...n };
+    const n = asShown(p), next: Note = { ...n };
     if (p.description !== undefined) { if (typeof p.description !== "string" || !oneLine(p.description)) return no("a one-line description is required"); next.description = cutLine(p.description, DESC_MAX); }
     if (p.body !== undefined) { if (typeof p.body !== "string") return no("body is text"); next.body = p.body.trim(); }
     if (p.triggers !== undefined) { if (n.kind !== "lesson") return no("triggers are for lessons"); next.triggers = triggersOf(p.triggers); }
@@ -73,7 +75,7 @@ export function openNotes(copy: Copy, now: () => number = Date.now) {
     return r.ok && n.approved ? { ...r, warn: "its text changed, so its approval no longer matches: agents don't get it until you approve it again" } : r;
   });
   const change = (p: Record<string, unknown>) => guarded<{ note: Note }>(async () => {
-    const n = noteAt(p.id, p.version), next: Note = { ...n }, old = n.replaces ? all().get(n.replaces) : undefined, waits = !!old && !old.superseded_by;
+    const n = asShown(p), next: Note = { ...n }, old = n.replaces ? all().get(n.replaces) : undefined, waits = !!old && !old.superseded_by;
     if (p.confirm === true && !OWN_WORD(n.kind) && !waits && !n.claims) return no("only a decision or profile note, or a new version waiting to replace another, is confirmed");
     if (p.approve !== undefined && n.kind !== "brief") return no("only a brief is approved");
     if (p.pinned !== undefined) next.pinned = p.pinned === true;
@@ -87,7 +89,7 @@ export function openNotes(copy: Copy, now: () => number = Date.now) {
   });
   /** An agent puts away a note its own conversation wrote. */
   const archive = (id: string, who: { conversation: string }) => guarded<{ note: Note }>(async () => {
-    const n = noteAt(id, undefined), l = copy.of(n.id), by = currentOf(l)!.rec.by;
+    const n = noteAt(id), l = copy.of(n.id), by = currentOf(l)!.rec.by;
     if (isSigned(by)) return no("a note the person wrote, changed, confirmed or pinned is theirs to change");
     if (by.host !== copy.me || by.conversation !== who.conversation) return no(`an agent archives only notes its own conversation wrote; ${n.id} is another conversation's`);
     return tried(() => copy.make("note", n.id, dataOf({ ...n, archived: true }, false, now()), who));
@@ -122,7 +124,7 @@ export function openNotes(copy: Copy, now: () => number = Date.now) {
     const r = await tried(() => sign({ ...n, description: before!.description, body: before!.body, edits: sameTriggers(before!.triggers, n.triggers) ? before!.edits : n.edits }));
     return r.ok === false ? r : { ok: true, entry: { id: currentOf(copy.of(n.id))!.id } };
   });
-  const upload = openUpload(copy, { all, noteAt }, now);
+  const upload = openUpload(copy, { all, asShown }, now);
   return {
     ...reader, all, get: (id: string) => all().get(id), write, edit, change,
     archive,

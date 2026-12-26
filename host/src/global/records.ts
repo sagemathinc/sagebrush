@@ -213,12 +213,13 @@ export function besideOf(l: Kept[]): Kept[] {
 /** Of a note's versions, those nothing hangs on: of each one who wrote any, all but the last two (the one before the last is
  *  what an undo goes back to), and of a browser's the last two that say whose words they are. The rule looks at nothing but
  *  the versions, so a copy that has these and the later ones clears the same whenever it does. What a browser signed that
- *  isn't known for the person's clears nothing: one that was removed goes on signing. `any`: it does too (for what isn't
- *  given to others any more, which is the same in every copy, whoever it knows). */
+ *  isn't known for the person's clears nothing: one that was removed goes on signing. Nor does what came from elsewhere
+ *  clear what an agent wrote here (made in this copy, so without `from`): who wrote it is only what its record says.
+ *  `any`: both do too (for what isn't given to others any more, which is the same in every copy, whoever it knows). */
 export function oldVersions(l: Kept[], any = false): Kept[] {
   const by = new Map<string, Kept[]>();
   for (const k of l) { const w = writerOf(k.rec), x = by.get(w); if (x) x.push(k); else by.set(w, [k]); }
-  return [...by.values()].flatMap((own) => own.filter((k) => own.filter((x) => later(x, k) && (any || x.person || !isSigned(x.rec.by)) && !(x.rec.data.waits === true && k.rec.data.waits !== true && isSigned(k.rec.by))).length >= 2));
+  return [...by.values()].flatMap((own) => own.filter((k) => own.filter((x) => later(x, k) && (any || (isSigned(x.rec.by) ? x.person : !x.from || !!k.from)) && !(x.rec.data.waits === true && k.rec.data.waits !== true && isSigned(k.rec.by))).length >= 2));
 }
 /** A thread in which nobody has said anything for so long is cleared out: one that was ended, and any other. */
 export const DONE_KEEP_MS = 14 * 86_400_000, QUIET_KEEP_MS = 60 * 86_400_000;
@@ -272,7 +273,7 @@ export function notesOf(records: Iterable<Kept>): Map<string, Note> {
     const claims = !w || (!person && isSigned(by1));
     const theirs = person && !!w && !said, edited = person && !!(d.edited || own.edited), approved = d.approved ?? own.approved;
     out.set(id, {
-      id, kind: d.kind, scope: "global", description: d.description, body: d.body, created: c.since - (d.age ?? 0), updated: c.since, version: numberOf(l),
+      id, kind: d.kind, scope: "global", description: d.description, body: d.body, created: c.since - (d.age ?? 0), updated: c.since, version: numberOf(l), shown: w && w !== c ? `${c.id} ${w.id}` : c.id,
       author: { by: theirs ? "person" : "agent", host: said?.name ?? "" },
       ...(said?.conversation ? { source: { conversation: said.conversation } } : {}),
       ...(said?.handle ? { from: said.handle } : {}),

@@ -16,6 +16,8 @@ export type Note = {
   checks?: Check[];
   /** (this page's own look at it, not the computer's word) a brief approved in the words it has now */
   asApproved?: boolean;
+  /** (a note for every host) which of its records it's shown from: what a change of it names */
+  shown?: string;
   /** a note for every host that the person changed in two browsers at once: what the other one says */
   beside?: { description: string; body: string; at: number; archived?: true }[];
 };

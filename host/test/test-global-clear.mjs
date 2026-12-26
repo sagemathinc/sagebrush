@@ -68,6 +68,18 @@ const words = (m) => JSON.stringify([...m].sort((a, b) => (a[0] < b[0] ? -1 : 1)
   ok(was.author.host === "host1" && now.author.host === "host2" && now.version > was.version, "a version that comes late, and changes whose words they are: the number grows", [was, now]);
 }
 {
+  // (who wrote it is only what an unsigned record says: what an agent wrote here stays here, whatever comes under its name)
+  const A = open("own-a", [], () => T0), B = open("own-b", [], () => T0), of = "mfqz1234-00000003", a = agent("host1"), say = (d) => A.make("note", of, { kind: "fact", description: d, body: "" }, a);
+  const mine = [say("one"), say("two"), say("three")]; give(A, B);
+  const like = (n, d) => ({ v: 2, kind: "note", of, after: [], n, by: a, data: { kind: "fact", description: d, body: "" } });
+  for (const g of [A, B]) g.add([like(100, "not theirs"), like(101, "nor this")], "other");
+  const here = (g) => mine.map((k) => (g.get(k.id) ? 1 : 0)).join("");
+  ok(here(A) === "011" && here(B) === "000" && A.of(of).length === 4, "two versions that came under an agent's name: its own last two stay where it wrote them", [here(A), here(B), A.of(of).length]);
+  const again = open("own-a", [], () => T0); again.clear();
+  ok(here(again) === "011" && again.digest() === B.digest() && A.digest() === B.digest(), "…after a restart too, and all have the same for others", [here(again), again.ids(), B.ids()]);
+  const next = say("four"); ok(here(A) === "001" && A.get(next.id) && notesOf(A.all()).get(of).description === "four", "…and the next it writes is the note", [here(A), notesOf(A.all()).get(of)]);
+}
+{
   // (one that was removed goes on signing: what the person said before stays)
   const p = await browser(), signers = [p.key], G = open("removed", signers, () => T0), of = "mfqz1234-00000001";
   await signed(G, p, "note", of, { kind: "fact", description: "said", body: "", confirmed: true });

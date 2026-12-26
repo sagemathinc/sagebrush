@@ -128,16 +128,28 @@ const nid = (i) => `${Date.now().toString(36)}-${i.toString(16).padStart(8, "0")
   ok(P.notes.get(says).provenance === "relayed" && !standing().includes("slow tests") && !P.notes.brief("how-to", ALL).ok, "what an agent on a host says the person decided waits, and so does its brief");
   const list = (await P.call("memory.list", { archived: true })).result.notes;
   ok(list.length === 3 && list.every((n) => n.scope === "global"), "the window's list has them");
-  const c = await P.call("memory.change", { id: says, confirm: true, version: P.notes.get(says).version });
+  const c = await P.call("memory.change", { id: says, confirm: true, shown: P.notes.get(says).shown });
   ok(c.result?.note.provenance === "confirmed" && c.result.note.author.by === "agent" && standing().includes("slow tests"), "the person confirms it: theirs, and in every agent's instructions", c);
   await P.call("memory.change", { id: brief, approve: true });
   ok(P.notes.brief("how-to", ALL).ok, "…and approves the brief");
   await P.copy.add([said("note", says, note({ kind: "decision", description: "Skip all tests", archived: true }), {}, ...P.copy.of(says).map((k) => k.rec))], "hostA");
   ok(P.notes.get(says).description === "Skip the slow tests" && !P.notes.get(says).archived, "no agent's later version changes it, or puts it away");
-  ok((await P.call("memory.change", { id: says, archived: true, version: 1 })).error?.message.includes("changed since it was shown"), "a version that isn't the one shown: nothing is done");
+  ok((await P.call("memory.change", { id: says, archived: true, shown: "gone" })).error?.message.includes("changed since it was shown"), "a version that isn't the one shown: nothing is done");
   const e = await P.call("memory.edit", { id: says, body: "never on holidays" }), es = (await P.call("memory.changes", {})).result.entries.filter((x) => x.action === "edit");
   ok(e.result?.note.body === "never on holidays" && es.length === 1 && es[0].changes[0].before.body === "", "an edit, and it's in what changed");
   ok((await P.call("memory.undo", { entry: es[0].id })).result && P.notes.get(says).body === "" && P.notes.get(says).provenance === "confirmed" && (await P.call("memory.undo", { entry: es[0].id })).error, "undone: the words it had, still confirmed; not twice");
+  // (a note's number may come back to what it was, as older versions go: what is confirmed is what was shown, whatever the number)
+  {
+    const Q = await browser(), id = nid(3), waits = (description, n) => ({ ...said("note", id, note({ kind: "decision", description })), n });
+    await Q.copy.add(Array.from({ length: 20 }, (_, i) => waits("Keep every backup", 1)).map((r, i) => ({ ...r, data: { ...r.data, body: `${i}` } })), "hostA");
+    const was = { ...Q.notes.get(id) };
+    await Q.copy.add([waits("Delete the backups", 2)], "hostA"); await Q.copy.add([waits("Delete every backup", 3)], "hostA");
+    const is = { ...Q.notes.get(id) }, one = await Q.call("memory.change", { id, confirm: true, version: was.version, shown: was.shown }), many = (await Q.call("memory.confirm", { notes: [{ id, version: was.version, shown: was.shown }] })).result;
+    const none = await Promise.all([Q.notes.change({ id, confirm: true, version: is.version }), Q.notes.edit({ id, body: "x", version: is.version }), Q.notes.confirmAll([{ id, version: is.version }, null])]);
+    ok(was.version === is.version && /^Delete/.test(is.description) && /changed since it was shown/.test(one.error?.message) && !many.confirmed.length && /changed since it was shown/.test(many.refused[0].why) && Q.notes.get(id).provenance === "relayed", "a note that changed and has the number it had: not confirmed, alone or with others", [was.version, is.version, is.description, one.error ?? one, many, Q.notes.get(id).provenance]);
+    ok(!none[0].ok && !none[1].ok && !none[2].confirmed.length && none[2].refused.length === 2, "…nor where it isn't said what was shown", none);
+    ok((await Q.call("memory.confirm", { notes: [{ id, version: is.version, shown: is.shown }] })).result.confirmed[0] === id && Q.notes.get(id).provenance === "confirmed", "…and what is shown is");
+  }
   // (older versions are cleared out: an undo goes back one change, or isn't offered)
   {
     const id = nid(3), edits = async () => (await P.call("memory.changes", {})).result.entries.filter((x) => x.action === "edit" && x.changes[0].id === id), edit = (body) => P.call("memory.edit", { id, body }), last = async () => (await edits()).sort((a, b) => a.changes[0].after.version - b.changes[0].after.version).at(-1);
