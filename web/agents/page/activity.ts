@@ -1,12 +1,12 @@
 // The Agents page (web/agents/page.ts): what runs now and what can start the person's agents by itself, on their computers
 // (the next UI only). A button beside the sidebar's Agents heading, with how many proposals wait for the person; one by
 // the message box of a chat that has any of its own; a line over that box while one of the chat's waits, so it can't
-// scroll out of sight; and the window they open (activity/view.ts), a file fetched when it's first opened.
+// scroll out of sight; a line there of what can start the chat's agent by itself, while it's idle; and the window they open (activity/view.ts), a file fetched when it's first opened.
 import { hostRecords, HOSTS_CHANGED } from "../../workspace/hostlink/hosts";
 import { HOSTS_FORGOTTEN, HOSTS_KEY } from "../../workspace/hostlink/sign-out";
 import { tokensOf } from "../../code/tokens";
 import { locations } from "../../workspace/locations";
-import { asleep, ended, inChat, openActivity, type Host } from "../activity/data";
+import { asleep, ended, inChat, openActivity, wakesLine, type Host } from "../activity/data";
 import { blockLang } from "../code-color";
 import { leaveBoard } from "./board";
 import { $, toast } from "./dom";
@@ -23,7 +23,7 @@ type Mod = typeof import("../activity/view");
 type View = import("../activity/view").View;
 type Where = import("../activity/view").Where;
 let view: View | null = null, opening: Promise<View | null> | null = null;
-let side: HTMLButtonElement, mine: HTMLButtonElement, strip: HTMLElement;
+let side: HTMLButtonElement, mine: HTMLButtonElement, strip: HTMLElement, wakes: HTMLButtonElement;
 const activity = openActivity({ hosts: ourHosts, link: linkOf, open: (r) => openLink(r), changed: () => changed() });
 
 const running = () => [
@@ -88,7 +88,7 @@ async function load(): Promise<View | null> {
     async stop(r) {
       const l = hostAgents?.about(r.id);
       if (!l) { const t = state.threads.find((x) => x.id === r.id); if (t) session.interrupt(t); return null; }
-      const a = await activity.call(l.host, "chat.interrupt", { conversation: r.id });
+      const a = await activity.call(l.host, "chat.interrupt", { conversation: r.id, ...(r.turn ? { turn: r.turn } : {}) });
       return "no" in a ? a.no : null;
     },
     openChat(id) { leaveBoard(id === state.current && !fileMode); if (hostAgents?.about(id)) hostAgents.open(id); else void showChat(id); },
@@ -127,6 +127,10 @@ function draw() {
   const words = asks.length === 1 ? `The agent wants “${asks[0].spec.title}” to run by itself.` : asks.length ? `The agent wants ${asks.length} things to run by themselves.` : "";
   const text = $("span", strip);
   if (text.textContent !== words) text.textContent = words;
+  // (while it works, what could start it says nothing)
+  const line = l && !hostAgents?.running().some((r) => r.id === state.current) ? wakesLine(l.host, state.current) : "";
+  wakes.hidden = !line;
+  if (wakes.textContent !== line) wakes.textContent = wakes.title = line;
 }
 let due = false;
 /** Drawn once for all that changed together. */
@@ -155,9 +159,11 @@ if (typeof window !== "undefined" && uiNext()) {
   strip.append(document.createElement("span"), review);
   side.onclick = () => void show();
   const chat = (first = false) => { const l = here(); if (l) void show({ host: l.host.id, conversation: state.current }, first ? l.proposals[0]?.id : undefined); };
-  mine.onclick = () => chat();
+  wakes = Object.assign(document.createElement("button"), { id: "activity-wakes", type: "button", hidden: true });
+  wakes.setAttribute("aria-haspopup", "dialog");
+  mine.onclick = wakes.onclick = () => chat();
   review.onclick = () => chat(true);
-  hooks.composerExtras.push((composer) => { $("#row-gap", composer).before(mine); composer.before(strip); });
+  hooks.composerExtras.push((composer) => { $("#row-gap", composer).before(mine); composer.before(strip, wakes); });
   hooks.start.push(() => { $("#side-agents .sec-hrow").append(side); sync(); });
   hooks.sideRender.push(changed);
   hooks.threadRender.push(changed);

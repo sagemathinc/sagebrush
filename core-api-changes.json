@@ -1074,6 +1074,13 @@
    "pr": 22961
   },
   {
+   "name": "sage_all.IntegerListsLex.rank",
+   "old": "(self, c)",
+   "new": "(self, x)",
+   "reason": "Sage 10.10's own parameter name, probed: P = IntegerListsLex(4, length=2); P.rank(x=P([3, 1])) is 1 and P.rank(c=P([3, 1])) is a TypeError there, so a call by keyword c= was never Sage code. By position nothing changes.",
+   "pr": 19924
+  },
+  {
    "name": "numpy.vectorize",
    "kind": true,
    "old": "(function)",

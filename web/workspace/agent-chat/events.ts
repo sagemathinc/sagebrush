@@ -183,6 +183,9 @@ export interface Turn {
   attention: Record<string, Attention>;
   outcome?: TurnOutcome;
   error?: { code: string; message: string };
+  /** (a chat on one of the person's hosts) who ended a turn that was cut off, as the host's log says: the person (Stop), the
+   *  host, the agent's program, or nobody (the host was killed); `why` for the middle two */
+  cut?: { by: "person" | "host" | "program" | "nobody"; why?: string };
   usage?: { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number; cost_usd?: number; prefill_tps?: number; decode_tps?: number };
   /** the time this turn spent getting its model ready (model_prep's ready events): not counted as the turn's own time */
   prep_ms?: number;
