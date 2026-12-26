@@ -1626,8 +1626,9 @@ class Parser {
     const { own, scope, before, u0 } = this.loopVars.pop()!;
     if (this.atTop()) return;
     own.forEach((v, k) => before[k] === undefined ? scope.delete(v.name) : scope.set(v.name, before[k]!));
-    // (of two variables of one name, the last, which is the one running)
-    const py = new Map(own.map((v) => [v.name, v.py]));
+    // (of two variables of one name, the last, which is the one running; an error's is recorded as its Python name
+    // where it is a target's: assigned e, e`Object := v)
+    const py = new Map(own.flatMap((v) => (v.error ? [[v.name, v.py], [v.py, v.py]] : [[v.name, v.py]]) as [string, string][]));
     for (const u of this.uses.slice(u0)) {
       const name = py.get(u.name);
       if (name === undefined || u.done || u.bound || !["r", "a", "s"].includes(u.kind)) continue;
@@ -1886,12 +1887,14 @@ class Parser {
           this.block(() => {
             this.emit(`${r} = ${err}[1][${JSON.stringify(r)}]`);
             this.wrote(r);
+            this.emit(`if ${r} is _m._NOVAL: del ${r}`); // (a quantifier there found no witness)
           });
           saveRefs?.add(r);
         }
         const [own, restore] = this.loopVar(name);
         this.emit(`${own.py} = ${err}[0]`);
         this.enterBody([{ ...own, error: true }]);
+        if (this.capturing) this.uses.push({ name: own.py, bound: false, kind: "w" });
         this.statements(["end"]);
         this.leaveBody();
         restore();

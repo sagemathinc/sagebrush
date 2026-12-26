@@ -288,6 +288,12 @@ def _refs_back(e, params, loc):
     pend = getattr(e, "_mpend", None)
     if pend:
         loc = {**loc, **pend}
+        mal = loc.get("_mal")
+        if mal is not None:  # (references that are one variable: each has what the call did to one)
+            refs = [py for _, py, ref in params if ref]
+            for j, py in enumerate(refs):
+                if py in pend:
+                    loc.update((q, pend[py]) for i, q in enumerate(refs) if mal[i] == mal[j])
     back = {k: loc[py] for k, (_, py, ref) in enumerate(params) if ref and py in loc}
     if back or pend or hasattr(e, "_mback"):
         try:
@@ -308,10 +314,16 @@ def _refs_given(e, refs, to):
     if g is None:
         e._mpend = got  # (the function's that called: its handler or its try takes them)
         return
-    g.update(got)
     s = g.get("_magma_session")
-    if isinstance(s, dict):
-        s.update(got)
+    for n, v in got.items():
+        if v is _NOVAL:  # (a quantifier that found no witness: the variable has no value now)
+            if n in g:
+                del g[n]
+            _forget(g, n)
+            continue
+        g[n] = v
+        if isinstance(s, dict):
+            s[n] = v
 
 
 def _frame_put(e, label, line, lines, values, pos):
@@ -9388,7 +9400,7 @@ class _Cat(str):
 # Categories bound as names (RngIntElt, SeqEnum, ...), for Type(x) eq
 # RngIntElt and record formats such as recformat< n : RngIntElt >.
 _CATEGORIES = ("BoolElt RngIntElt FldRatElt FldReElt MonStgElt SeqEnum RngIntEltFact SetEnum SetIndx GSetIndx SetMulti Tup "
-               "List Rec RecFrmt RngUPolElt RngUPol RngMPolElt RngMPol RngInt FldRat Map FldFin FldFinElt "
+               "List Rec RecFrmt RngUPolElt RngUPol RngMPolElt RngMPol RngInt FldRat Map FldFin FldFinElt Err "
                # (and those of signatures: ISA(AlgMatElt, MtrxS))
                "GrpPermElt GrpPerm RngIntResElt RngIntRes ModTupRngElt ModTupFldElt ModTupRng ModTupFld AlgMatElt ModMatRngElt ModMatFldElt MtrxS Mtrx RngElt FldElt FldAlgElt FldNumElt FldQuadElt "
                "FldNum FldQuad FldCyc FldCycElt FldAlg FldRe FldFunRat FldFunRatUElt FldFunRatElt RngOrd RngOrdIdl RngOrdElt RngQuad Rng Fld Str Cat Any "
@@ -19429,7 +19441,7 @@ _STR_ARGS = {"Error": None, "Sprint": None, "Sprintf": None, "Type": None, "Pare
 _INT_ARGS = {"Factorial": {0}, "Binomial": {0, 1}, "IsEven": {0}, "IsOdd": {0}, "Factorization": {0}, "Factorisation": {0},
              "Divisors": {0}, "PrimeDivisors": {0}, "NumberOfDivisors": {0}, "NextPrime": {0},
              "PreviousPrime": {0}, "IsProbablePrime": {0}, "Isqrt": {0}, "Fibonacci": {0}, "PrimesUpTo": {0}}
-_BOOL_ARGS = {"Sprint": None, "Sprintf": None, "Type": None, "Parent": None,
+_BOOL_ARGS = {"Error": None, "Sprint": None, "Sprintf": None, "Type": None, "Parent": None,
               "Append": {1}, "Include": {1}, "Exclude": {1}, "Insert": {2}, "Index": {1}, "Position": {1}}
 
 

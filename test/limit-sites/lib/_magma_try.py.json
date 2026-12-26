@@ -1,4 +1,9 @@
 {
+ "lib/_magma_try.py ::  :: _MAGMAS = _re.compile(r\"(?:Integer is|Limits are|Argument \\d+ \\(-?\\d+\\) is) too large|String \\\".*\\\" does not represent an? .*\", _re.S) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "the words of Magma's own errors, which a program's catch takes; not a limit"
+ },
  "lib/_magma_try.py ::  :: r\"|more than \\d|limit of|not (?:yet|made|known|computed|decided) |can't|bytes|budget|^[a-z]|^\\w+: |of a boolean\") #0": {
   "class": "none",
   "owner": "Magma compatibility",
