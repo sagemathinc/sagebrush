@@ -40,6 +40,7 @@ try {
   ws.onmessage = (ev) => {
     const m = JSON.parse(ev.data);
     if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); }
+    if (process.env.SHOW_CONSOLE && m.method === "Runtime.consoleAPICalled") console.log("page:", ...m.params.args.map((x) => x.value ?? x.description));
     if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails?.exception?.description ?? JSON.stringify(m.params.exceptionDetails));
   };
   const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
@@ -47,7 +48,7 @@ try {
   await send("Runtime.enable");
   await send("Page.navigate", { url: `http://127.0.0.1:${server.port}/` });
   for (let i = 0; i < 200 && !(await ev("window.ready === true").catch(() => false)); i++) await sleep(50);
-  const results = await ev(`window.run(${JSON.stringify(process.env.WIDE ?? "")})`);
+  const results = await ev(`window.run(${JSON.stringify(process.env.ONLY ? "only:" + process.env.ONLY : process.env.WIDE ?? "")})`);
   const fails = results.filter(([ok]) => !ok).map(([, what]) => what);
   // (measurements, printed pass or fail)
   for (const [, what] of results) if (/figures/.test(what)) console.log("  " + what);
