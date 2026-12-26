@@ -18,8 +18,9 @@ import { hostRecords, HOSTS_CHANGED, type HostRecord } from "../../workspace/hos
 import { IMAGE_NAME } from "../../workspace/image-store";
 import { claim, fates, readSent, shareFate, writeSent, type KeptSent } from "../../workspace/hostlink/sent-record";
 import { forgetKept, HOST_CHAT_CHOICE, HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_DRAFT, HOST_NEW, HOST_SENT, HOSTS_FORGOTTEN, ownerSettled, isHostChat, isNewHostChat, linkEpoch, newHostChat } from "../../workspace/hostlink/sign-out";
-import { esc, toast } from "./dom";
+import { $, esc, toast } from "./dom";
 import { locations } from "../../workspace/locations";
+import { NOT_SENT, unsentShown } from "./first-paint";
 import { hooks, saysWaits } from "./hooks";
 import { bringChat, fileMode, leaveFiles, placeMoves, syncPlaceUrl, toHomeUnsaved } from "./home";
 import { over, ran } from "./left";
@@ -32,6 +33,7 @@ import { forget as forgetIt, openHostsDialog } from "./hosts";
 import { RELEASE } from "./host-install";
 import { lastOpen, mayEndThread, mayLeaveThread } from "./pane";
 import { submit as sendNow } from "./send";
+import { forgetPlace, placeCame, toPlace } from "./read-place";
 import { copyText, renderAll, renderComposer, schedule, scrollToEnd } from "./render";
 import { current, save, session, state } from "./session";
 import { before, draftsPending, dropDraft, dropOwnEarly, earlyDrafts, holdNew, left as closed, notOpened, openedDraft, page, putDraft, readDrafts, setUnlisted, setUnsent, addUnsent, changeUnsent, showDraft, typedAt, unsentIn, wordsKept } from "./drafts";
@@ -312,6 +314,7 @@ let out = false;
 function gone(id: string, t: Thread | undefined) {
   for (const m of [looked, arts, loads, came, arrived, waits, restored]) m.delete(id);
   past.gone(id);
+  forgetPlace(id);
   // (the chat shown: what's written for its questions, taken before the record of them goes, is seen to in settle)
   if (id === state.current) answers = { chat: id, words: answersIn(id) }; else forgetAnswers(id);
   const files = (t?.artifacts ?? []).filter((a) => a.path);
@@ -361,7 +364,7 @@ function settle(words = true) {
   for (const x of held) if (nowId(x.id) === was) told.add(x.at);
   if (fileMode && !left) return;
   if (left && words) unsentWords(left);
-  else toast("That chat is no longer in this browser.", 5000);
+  else toast(live.size && words ? "That chat isn't on its host any more: it was deleted there, or its host was forgotten here." : "That chat is no longer in this browser.", 5000);
 }
 /** messages on their way as their chat went, whose words were shown already; and those from before a sign-out: said
  *  nothing more of */
@@ -446,7 +449,7 @@ function listed(l: Live) {
   for (const c of left) l.chats.close(c);
   if (ask.length) void letGo(l, ask);
   earlyDrafts(isHere);
-  if (first) goWanted();
+  if (first) { goWanted(); saySought(); }
   redraw();
   if (up) past.look();
   // (whether the shown chat's last turn can still be stopped is the list's to say: dontGoOn)
@@ -470,6 +473,8 @@ const used = (l: Live, id: string | undefined) => !!id && !!l.chats.chats.find((
 /** the chat the address asked for as the page opened, when this browser had never heard of it: shown once its host has
  *  listed it, within a minute, if the person is still where the page opened, with nothing typed or sent since */
 let wanted: { id: string; from: string; text: string; said: number; till: number } | null = null;
+/** Whether that chat is waited for. */
+export const awaited = (id: string) => wanted?.id === id;
 function goWanted() {
   // (before the page is up, it goes there itself: page.ts)
   if (!wanted || !up || !isKnown(wanted.id)) return;
@@ -477,6 +482,28 @@ function goWanted() {
   wanted = null;
   if (state.current === w.from && !fileMode && delegateUi.showing() === null && Date.now() < w.till && unsentIn(w.from) === w.text && current().entries.length === w.said) void show(w.id);
 }
+/** the same chat, until it's shown or the person is told why it isn't: a link to it is never let go of without a word */
+let sought = "", soughtLate = false, soughtSaid = "";
+function saySought() {
+  if (!sought || !up) return;
+  if (session.chat(sought)) {
+    // (it came after all: nothing more of that it isn't here)
+    if (soughtSaid && !$("#toast").hidden && $("#toast").textContent === soughtSaid) { if (soughtSaid.endsWith(NOT_SENT)) toast("Your message wasn't sent. Its words are kept.", 8000); else $("#toast").hidden = true; }
+    sought = soughtSaid = "";
+    return;
+  }
+  if (soughtSaid) return;
+  // (a host that is connected and hasn't sent its list yet is only slow: waited for)
+  const hosts = [...live.values()], away = hosts.filter((l) => !l.link.client).map((l) => l.record.name);
+  if (hosts.some((l) => l.link.client && !l.listed) || (away.length && !soughtLate)) return;
+  soughtSaid = !live.size ? "The chat this link names is on a host this browser isn't paired with. Pair it with that host to see the chat."
+    : away.length ? `The chat this link names isn't here. It may be on a host that isn't connected now: ${away.join(", ")}.`
+    : "The chat this link names isn't on any host this browser is paired with: it was deleted, or its host isn't paired here.";
+  // (a message sent as the page opened, for that chat: that it wasn't is still said)
+  if (unsentShown()) soughtSaid += ` ${NOT_SENT}`;
+  toast(soughtSaid, 10_000);
+}
+const seek = (id: string) => { sought = id; soughtSaid = ""; soughtLate = false; setTimeout(() => { if (sought !== id) return; soughtLate = true; saySought(); }, 10_000); };
 /** The page opened at a chat of a host, and it isn't known yet whose the hosts are: that chat, blank, stays the one shown
  *  (never another's place, for what's typed is its), nothing is sent from it, and the words wait in its box. */
 let opening: Thread | null = null;
@@ -506,12 +533,17 @@ function openedAs(id: string) {
   earlyDrafts(isHere);
   if (session.chat(id)) {
     openedDraft(id, words);
-    if (id === state.current && !fileMode) { setOpenArtifact(lastOpen(current())); renderAll(); scrollToEnd(true); }
+    if (id === state.current && !fileMode) { setOpenArtifact(lastOpen(current())); renderAll(); toPlace(id); }
     return;
   }
   // (this browser hasn't heard of it, or it's gone)
   if (id !== state.current) return;
-  if (live.size && mayCome(id) && !words.trim()) { leave(); want(id); if (elsewhere.has(id)) toast(ELSEWHERE, 5000); } else { settle(); notOpened(document.querySelector<HTMLDialogElement>("dialog.host-gone-dlg[open]")); }
+  if (live.size && mayCome(id) && !words.trim()) {
+    leave();
+    want(id);
+    if (elsewhere.has(id)) toast(ELSEWHERE, 5000);
+    else if (isHostChat(id)) { seek(id); saySought(); }
+  } else { settle(); notOpened(document.querySelector<HTMLDialogElement>("dialog.host-gone-dlg[open]")); }
 }
 const isKnown = (id: string) => drafts.has(id) || !!hostOf(id);
 /** Whether a chat not known here may be shortly: a host's, or a new one kept by a page that has just gone. */
@@ -581,14 +613,14 @@ async function loadIt(l: Live, id: string) {
       const t = l.chats.thread(id);
       placed(l, k.thread);
       if (t) l.chats.adopt(id, k); else l.chats.seed(id, k);
-      if (up && id === state.current) { renderAll(); if (!past.thread()) scrollToEnd(true); }
+      if (up && id === state.current) { renderAll(); if (!past.thread()) toPlace(id); }
     }
   }
   // (drawn by the page: a click on it has asked already (show))
   if ((l.link.refused && !l.link.opening) || !(await openLink(l.record, l.link, true))) { redraw(); return; }
   await catchUp(l);
   await l.chats.open(id);
-  if (up && id === state.current) { renderAll(); if (!past.thread()) scrollToEnd(false); }
+  if (up && id === state.current) { renderAll(); if (!past.thread()) placeCame(id); }
 }
 
 async function show(id: string) {
@@ -608,7 +640,7 @@ async function show(id: string) {
   const l = hostOf(id);
   if (l && !l.link.client) void openLink(l.record, l.link);
   renderAll();
-  scrollToEnd(true);
+  toPlace(id);
 }
 
 /** The agent, model and thinking level last chosen for a new chat on a host: the next one's too. What its agent may do,
@@ -1371,7 +1403,7 @@ if (typeof window !== "undefined" && uiNext()) {
   });
   // (a chat there has no notes: none offered)
   hooks.threadRender.push((t) => { const n = document.querySelector<HTMLElement>("#note"); if (n) n.hidden = drafts.has(t.id) || !!hostOf(t.id); });
-  hooks.threadRender.push((t) => { if (!up) { up = true; queueMicrotask(goWanted); } asks(t); });
+  hooks.threadRender.push((t) => { if (!up) { up = true; queueMicrotask(() => { goWanted(); saySought(); }); } asks(t); });
   // (a file opened beside a host's chat is a tab of it, kept with it here)
   hooks.paneShown.push(() => { if (!fileMode && drafts.has(state.current)) keepDrafts(); const l = !fileMode && openArtifact !== undefined ? hostOf(state.current) : undefined; if (l) keep(l, state.current); });
   hooks.start.push(() => {
@@ -1382,7 +1414,10 @@ if (typeof window !== "undefined" && uiNext()) {
       if (isHostChat(id) || isNewHostChat(id)) setOpening(newThread(id, "New chat"));
     }
     if (!session.chat(state.current)) leave();
-    if (asked && live.size && mayCome(asked) && !session.chat(asked)) { want(asked); void taking.then(() => { if (wanted?.id === asked && elsewhere.has(asked)) toast(ELSEWHERE, 5000); }); }
+    if (asked && !session.chat(asked)) {
+      if (live.size && mayCome(asked)) { want(asked); void taking.then(() => { if (wanted?.id === asked && elsewhere.has(asked)) toast(ELSEWHERE, 5000); }); }
+      if (begun && isHostChat(asked)) seek(asked);
+    }
     // (whatever the person does in the page meanwhile is where they are)
     for (const e of ["pointerdown", "keydown", "popstate"]) window.addEventListener(e, (x) => { if (!(x instanceof KeyboardEvent && ["Shift", "Control", "Alt", "Meta"].includes(x.key))) wanted = null; }, { capture: true, once: false });
   });
@@ -1398,7 +1433,7 @@ if (typeof window !== "undefined" && uiNext()) {
   window.addEventListener(HOSTS_FORGOTTEN, (e) => {
     signedOut = sends;
     if ((e as CustomEvent).detail === "other") dropOwnEarly();
-    wanted = null; setOpening(null);
+    wanted = null; sought = soughtSaid = ""; setOpening(null);
     out = true;
     try { sync(); } finally { out = false; }
     if (ran) settle(false);
