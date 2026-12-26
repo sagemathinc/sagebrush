@@ -426,8 +426,8 @@ try {
   }
   next.push({ tab: "P", who: "acct-2" }); who = "?";
   await P.look();
-  const none = await seen(P, `${HID} && ${CHECKS}`, 5000); await sleep(1500);
-  ok(none && !next.length && await P.ev(`${HID} && ${CHECKS}`) && await Q.ev(HID) && H.transport.connections() === 0 && !(await stays()), "…no answer to the second question: it stays hidden, and nothing is deleted", { said, left: next.length, k: await stays() });
+  const noWord = await seen(P, `${HID} && ${CHECKS}`, 5000); await sleep(1500);
+  ok(noWord && !next.length && await P.ev(`${HID} && ${CHECKS}`) && await Q.ev(HID) && H.transport.connections() === 0 && !(await stays()), "…no answer to the second question: it stays hidden, and nothing is deleted", { said, left: next.length, k: await stays() });
   await R.go("&home"); await sleep(500);
   ok(await R.ev(`${HID} && ${CHECKS}`), "…nor is it seen in a page opened then", (await R.ev(ALL)).slice(0, 300));
   await P.send("Page.bringToFront"); who = "acct-1";
