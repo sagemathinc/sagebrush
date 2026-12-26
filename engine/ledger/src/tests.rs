@@ -1018,9 +1018,9 @@ fn a_cgroup_rows_inactive_file_pages_are_not_live() {
     assert!(case("cache-v2", "memory.current", Some(v2)), "page cache is not live use");
     let v1 = "cache 991000\nrss 9000\ninactive_file 0\ntotal_cache 991000\ntotal_rss 9000\ntotal_inactive_file 990000\n";
     assert!(case("cache-v1", "memory.usage_in_bytes", Some(v1)), "v1: total_inactive_file");
-    let shmem = "anon 9000\nfile 991000\nshmem 990000\nactive_anon 999000\ninactive_anon 0\nactive_file 0\ninactive_file 1000\n";
+    let shmem = "anon 9000\nfile 991000\nshmem 990000\nactive_anon 999000\ninactive_anon 0\nactive_file 1000\ninactive_file 0\n";
     assert!(!case("shmem", "memory.current", Some(shmem)), "tmpfs pages stay counted");
-    let anon = "anon 990000\nfile 10000\nshmem 0\nactive_anon 990000\nactive_file 0\ninactive_file 10000\n";
+    let anon = "anon 990000\nfile 10000\nshmem 0\nactive_anon 990000\nactive_file 10000\ninactive_file 0\n";
     assert!(!case("anon", "memory.current", Some(anon)), "anonymous memory stays counted");
     assert!(!case("no-stat", "memory.current", None), "no memory.stat: the full usage");
     assert!(!case("bad-stat", "memory.current", Some("inactive_file lots\n")), "no number: the full usage");
