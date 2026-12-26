@@ -146,6 +146,18 @@ try {
   for (let i = 0; i < 50 && next.length; i++) await sleep(100);
   await sleep(1500);
   ok(!next.length && await Q.ev(HID) && !(await Q.ev("window.__shown")) && H.transport.connections() === 0, "asked only whose the hosts are, and told that nobody is signed in: hidden, and not connected", { left: next.length, open: H.transport.connections(), all: (await Q.ev(ALL)).slice(0, 300) });
+  // (the same question again, answered late and with another account, when another page has read who it is since)
+  {
+    let go, asked1; const held = new Promise((r) => { go = r; }), asked = new Promise((r) => { asked1 = r; });
+    who = "acct-1"; next.push({ tab: "Q", who: "acct-2", held, asked: asked1 });
+    await S.ev(`(localStorage.setItem("sagebrush-signed-in", ${JSON.stringify(hash)}), true)`);
+    await Promise.race([asked, sleep(5000)]);
+    await sleep(300); await P.go(); await seen(P, `/first words/.test(${SIDE})`, 15_000);
+    go();
+    const back = await seen(Q, `!${NOTICE} && /first words/.test(${SIDE})`, 10_000); await sleep(1000);
+    const k = await kept(Q);
+    ok(!next.length && back && k.hosts === 1 && k.lists && k.dbs === 2, "…and told late that it's another account, after a newer answer: nothing is deleted, it asks again and has them back", { said, left: next.length, k });
+  }
   who = "acct-1";
   await P.go();
   ok(await seen(Q, `!${NOTICE} && /first words/.test(${SIDE})`, 10_000) && Q.loads === n1, "…and has them back when signed in, without a load", said);
@@ -192,6 +204,21 @@ try {
     go(); await sleep(1500);
     const k = await kept(P), words = await P.ev(`/still mine/.test(JSON.stringify({ ...localStorage }))`);
     ok(!next.length && k.hosts === 1 && k.lists && k.dbs === 2 && words, "…nor when the newer one only said that nothing has changed: the pairing, the chats and what was typed stay", { left: next.length, k, words });
+  }
+
+  // (a page's own first question, answered that late)
+  {
+    let go, asked1; const held = new Promise((r) => { go = r; }), asked = new Promise((r) => { asked1 = r; });
+    await sleep(5100); next.push({ tab: "R", who: "acct-2", held, asked: asked1 });
+    const loads = R.go("&home");
+    await Promise.race([asked, sleep(5000)]);
+    const was = await P.ev(`localStorage.getItem("sagebrush-signed-in-asked")`);
+    await sleep(300); await P.send("Page.bringToFront"); await P.ev(`(window.dispatchEvent(new Event("focus")), true)`);
+    const newer = await seen(P, `localStorage.getItem("sagebrush-signed-in-asked") !== ${JSON.stringify(was)}`, 5000);
+    go(); await loads;
+    const there = await seen(R, `!${NOTICE} && /first words/.test(${SIDE})`, 10_000); await sleep(1000);
+    const k = await kept(P);
+    ok(newer && !next.length && there && k.hosts === 1 && k.lists && k.dbs === 2, "…nor when it's the first answer of a page that starts", { said, newer, left: next.length, k });
   }
 
   // ---- taken out of this browser

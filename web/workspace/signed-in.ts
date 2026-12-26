@@ -83,6 +83,12 @@ export async function setSignedInHere(account: string | null, asked = Date.now()
 const lastAsked = (now = Date.now()): number => { const t = Number(get(ASKED_KEY)); return t <= now ? t : 0; };
 /** Whether who is signed in here has been read anew since `asked`: an answer to what was asked then is out of date. */
 export const olderThanKnown = (asked: number): boolean => Math.max(turns().at(-1)?.read ?? 0, lastAsked()) > asked;
+/** Whether an answer to what was asked at `asked` is out of date and says something else than what is known now: nothing
+ *  may go by it. (Asked before it's written, which makes it the newest.) */
+export const outdated = async (account: string | null, asked: number): Promise<boolean> => {
+  const who = account ? await accountHash(account) : "";
+  return olderThanKnown(asked) && signedInHere() !== who;
+};
 /** Cloud answered as the account `who` to what was asked at `asked`: it is still the one signed in. Whether that decided
  *  anything. */
 export function accountStill(who: string, asked: number): boolean {
