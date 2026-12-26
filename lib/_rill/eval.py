@@ -644,8 +644,8 @@ class Session:
                     mode, expr, val = self._transfer(err, stop, handler, konts)
                 except _LoopJump as jump:
                     level, i = jump.at or (0, 0)
-                    here = level == len(self.stacks)
-                    mode, expr, val = self._transfer(jump, i if here else 0, here and konts[i], konts)
+                    k = level == len(self.stacks) and konts[i]
+                    mode, expr, val = self._transfer(jump, k and i, k, konts)
         finally:
             self._discard(konts, 0)
             self.frame = frame0
@@ -736,9 +736,8 @@ class Session:
         with reserve(len(formals) + len(actuals), "list", extra_bytes=160 * (len(formals) + len(actuals))):
             matching_call = Lang(call.fn, [(tag, a.expr if isinstance(a, _Promise) else a) for tag, a in actuals])
             for tag, a in actuals:
-                if a is MISSING and tag is not None:
-                    from .adapt import match_empty
-                    match = match_empty
+                if a is MISSING and tag:
+                    from .adapt import match_empty as match
             try:
                 plan = match(matching_call, closure.signature, None, self.options)
             except RError as err:
@@ -916,8 +915,7 @@ class Session:
         return self._transfer(*transfer, konts)
 
     def _transfer(self, signal, stop, handler, konts):
-        """Unwind to a return or handler, running exit expressions on the same stack.  handler False: the signal goes
-        on to an evaluation around this one."""
+        """Unwind to a return or handler, running exit expressions on the same stack."""
         while len(konts) > stop:
             k = konts.pop()
             if k[0] == "closure":
@@ -1100,8 +1098,8 @@ class Session:
             while isinstance(t, Lang):
                 if not isinstance(t.fn, Sym) or not t.args:
                     raise NotSupported("this replacement target")
-                args = self._expand_dots(t.args)
-                levels.append(t if args is t.args else Lang(t.fn, args))
+                a = self._expand_dots(t.args)
+                levels.append(t if a is t.args else Lang(t.fn, a))
                 t = t.args[0][1]
             if isinstance(t, Sym):
                 var = t.name
@@ -1530,14 +1528,6 @@ class Session:
             return self._resume(v, None, konts)
         self.depth -= 1
         return "return", None, v
-
-    def called(self, f, e, args):
-        """_apply()'s value for a builtin that calls f itself (outer(), aggregate()), a part's generator's run to its end."""
-        v = self._apply(f, e, args)
-        if isinstance(v, Callback):
-            from .adapt import settled
-            return settled(self, v, e, True)
-        return v
 
     def _apply(self, f, e, args):
         self.visible = True

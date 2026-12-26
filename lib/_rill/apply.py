@@ -17,6 +17,16 @@ FRAMES = {"lapply": ("lapply",), "sapply": ("sapply", "lapply"), "vapply": ("vap
           "mapply": ("mapply",), "do.call": ("do.call",)}
 
 
+def called(sess, f, e, args):
+    """sess._apply()'s value for a builtin that calls f itself (outer(), aggregate()), a part's generator run to its
+    end."""
+    v = sess._apply(f, e, args)
+    if isinstance(v, Callback):
+        from .adapt import settled
+        return settled(sess, v, e, True)
+    return v
+
+
 def _data(value, caller):
     if value is NULL:
         return RList([])

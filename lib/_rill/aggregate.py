@@ -470,6 +470,7 @@ def _apply_fun(sess, path, name, xcols, rows, starts, extra):
 
 
 def _results(sess, path, name, f, plan, fun_call, as_call, xcols, rows, starts, extra, held):
+    from .apply import called
     from .base import coerce_elt
     from .eval import _named
     columns = []
@@ -481,7 +482,7 @@ def _results(sess, path, name, f, plan, fun_call, as_call, xcols, rows, starts, 
             actual = _named([(None, part)] + extra, plan)
             seen = len(sess.warnings)
             try:
-                r = sess.called(f, as_call, actual)
+                r = called(sess, f, as_call, actual)
             except RError as err:
                 if err.call is as_call or err.call is None:
                     err.call = fun_call
