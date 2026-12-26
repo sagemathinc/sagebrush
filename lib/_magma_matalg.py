@@ -5,12 +5,17 @@ without one does not hold it."""
 
 from _magma import (MRange, MSeq, MSet, MTuple, MagmaError, Parent, _FFLIN, _Fraction, _MFFMat, _MFFMatSpace, _MFFPoly, _MFFVec, _MFinField,
                     _MMatrix, _MModMat, _NOINF, _QQ, _UNDEF, _UNIVERSE_FAIL, _ZZ, _admit_matrix_lifts,
-                    _as_inferred, _cmpeq, _collection_universe, _common_algebra, _ff_into, _ff_norm, _ffm_like, _ffm_matrix, _ffm_scalar,
+                    _as_inferred, _cmpeq, _collection_universe, _common_algebra, _ff_into, _ff_norm, _ff_unrelated, _ffm_like, _ffm_matrix, _ffm_scalar,
                     _ffwrap, _first_defined, _fixed_universe, _int, _is_ff, _is_matrix_algebra, _key, _m_num,
                     _matrix_algebra, _matrix_coerce, _matrix_space_data, _members, _provenance, _sa,
                     _set_kind, _smat, _unified, _universe)
 
 _COLLECTIONS = (MSet, MSeq, MRange)
+
+
+def _apart(F, K):
+    """Whether no field holds both F and K: another characteristic, or two presentations not on one tower."""
+    return F.p != K.p or _ff_unrelated(F, K)
 
 
 def ff_meet(c, x):
@@ -21,7 +26,7 @@ def ff_meet(c, x):
     if not isinstance(c, _FFLIN):
         c, x = x, c
     if isinstance(x, _FFLIN):
-        if type(x) is not type(c) or x.F.p != c.F.p:
+        if type(x) is not type(c) or _apart(x.F, c.F):
             return None
         if isinstance(c, _MFFVec):
             return c if len(x.v) == len(c.v) else None
@@ -38,7 +43,7 @@ def ff_meet(c, x):
         return None
     if isinstance(x, _MFFPoly) and x.R.F.p == c.F.p:
         raise MagmaError("a collection of matrices and polynomials over a finite field is not supported yet")
-    return c if _int(x) or _is_ff(x) and _ffwrap(x.parent()).p == c.F.p else None
+    return c if _int(x) or _is_ff(x) and not _apart(_ffwrap(x.parent()), c.F) else None
 
 
 def ff_unify(items, NoUniverse):
@@ -414,7 +419,7 @@ def contains(x, s, U, op="in", pos=None):
         # collection's field by value, and a matrix that doesn't go in is not
         # there, as Magma: F.1 of GF(9) is in no collection over GF(3))
         F, m, n = _matrix_space_data(U)
-        if (x.nrows(), x.ncols()) != (m, n) or x.F.p != F.p:
+        if (x.nrows(), x.ncols()) != (m, n) or _apart(x.F, F):
             raise MagmaError("No valid universe containing all elements", "'%s'" % op, True, pos)
         if x.F is not F:
             rows, paid = [], []  # (paid from the first entry on that needs an embedding)

@@ -188,3 +188,33 @@ test("Matrix(n, Q) and Matrix(m, n, Q) take ring elements", () => {
 test("a multiset of matrices over finite fields has as many elements as are written (Magma 2.18-5 loses one: magma-tests/collections.deviations.md)", () => {
   same([["#{* X, XX *}; #{* XX, X *}; #{* P, Q *}; #{* P, Q, 1 *};", "2\n2\n2\n3"]]);
 });
+
+test("a square KMatrixSpace is a module: what goes in, and matrices over two presentations of one field", () => {
+  same([
+    ["F<w> := GF(9); M := KMatrixSpace(F, 2, 2); A := Matrix(F, 2, 2, [1, 0, 0, 1]); B := M![1, 0, 0, w]; B; Type(B); Parent(B) eq M; M![[1, 0], [0, w]] eq B; Type(M!A); A in M;", "[  1   0]\n[  0   w]\nModMatFldElt\ntrue\ntrue\nModMatFldElt\ntrue"],
+    ["Type(B*A); Type(B + A); B + 1;", "ModMatFldElt\nAlgMatEltRuntime error in '+': Bad argument types\nArgument types given: ModMatFldElt[FldFin], RngIntElt"],
+    ["M!1;", "Runtime error in '!': Illegal coercion\nLHS: ModMatFld\nRHS: RngIntElt"],
+    ["M!Matrix(Integers(), 2, 2, [1, 2, 3, 4]);", "[  1   2]\n[  0   1]"],
+    ["P<x> := PolynomialRing(GF(3)); K<v> := ext<GF(3) | x^2 + 1>; C := Matrix(K, 2, 2, [1, 0, 0, 1]);", ""],
+    ["A eq C; A + C; A*C; {A} eq {C};", "Runtime error in 'eq': Arguments are not compatible\nArgument types given: AlgMatElt[FldFin], AlgMatElt[FldFin]Runtime error in '+': Arguments are not compatible\nArgument types given: AlgMatElt[FldFin], AlgMatElt[FldFin]Runtime error in '*': Arguments are not compatible\nArgument types given: AlgMatElt[FldFin], AlgMatElt[FldFin]Runtime error in 'eq': Arguments 1 and 2 have incompatible universal sets"],
+  ]);
+});
+
+test("matrices over two presentations of one field have no common universe, at any depth", () => {
+  same([
+    ["P<x> := PolynomialRing(GF(3)); F<w> := ext<GF(3) | x^2 + 1>; K<v> := GF(9); A := Matrix(F, 1, 1, [1]); C := Matrix(K, 1, 1, [1]); D := Matrix(GF(3), 1, 1, [1]); A eq D; [A] eq [D]; D in {A}; <A> eq <D>;", "true\ntrue\ntrue\ntrue"],
+    ["{A, C};", "Runtime error in { ... }: Cannot coerce argument 2 into the universe"],
+    ["{@ A, C @};", "Runtime error in {@ ... @}: Cannot coerce argument 2 into the universe"],
+    ["C in [A];", "Runtime error in 'in': No valid universe containing all elements"],
+    ["C in {A};", "Runtime error in 'in': No valid universe containing all elements"],
+    ["[A] eq [C];", "Runtime error in 'eq': Incompatible sequences"],
+    ["{<A, 1>} eq {<C, 1>};", "Runtime error in 'eq': Arguments 1 and 2 have incompatible universal sets"],
+    ["{* A *} meet {* C *};", "Runtime error in 'meet': Arguments 1 and 2 have incompatible universes"],
+    ["{A} join {C};", "Runtime error in 'join': No valid universe containing all elements"],
+    ["[A] cat [C];", "Runtime error in 'cat': Incompatible sequences"],
+    ["Index([A], C);", "Runtime error in 'Index': Cannot coerce element into the universe"],
+    ["v in {A};", "Runtime error in 'in': No valid universe containing all elements"],
+    ["A*v;", "Runtime error in '*': Arguments are not compatible\nArgument types given: AlgMatElt[FldFin], FldFinElt"],
+    ["[* A *] eq [* C *];", "false"],
+  ]);
+});
