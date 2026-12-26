@@ -410,3 +410,60 @@ call attempted)
 5
 5
 9
+1
+2
+3
+true false true
+1
+3
+
+>> b;
+   ^
+User error: Identifier 'b' has not been declared or assigned
+false
+1
+3
+
+>> b;
+   ^
+User error: Identifier 'b' has not been declared or assigned
+false
+1
+2
+
+>> c;
+   ^
+User error: Identifier 'c' has not been declared or assigned
+false
+false
+1
+false
+3
+3
+true false true 3
+[ <true, true, true>, <true, false, true>, <true, true, false>, <true, false, 
+false> ]
+[ <true, true, true>, <true, false, true>, <true, true, false>, <true, false, 
+false> ]
+3
+
+>> b where a,b,c is C(2);
+   ^
+Runtime error: Variable 'b' has not been initialized
+
+
+>> c where a,b,c is C(3);
+   ^
+Runtime error: Variable 'c' has not been initialized
+
+2
+4
+[ 1, 3 ]
+3
+false
+
+>> b := 8; b where a,b,c is C(2);
+           ^
+Runtime error: Variable 'b' has not been initialized
+
+[ 2, 0, 2, 0 ]
