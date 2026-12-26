@@ -424,6 +424,10 @@
   "workspace/hostlink/sign-key.ts|1|try { return await run(db.transaction(STORE, \"readwrite\").objectStore(STORE)); } finally { db.close(); }": {
    "class": "NOT-SOURCE",
    "why": "this browser's key for signing what the person says to all their agents, kept in the same database as the pairing key: no source store"
+  },
+  "workspace/my-files-bind.ts|1|const tx = may ? w.ws.transaction([\"meta\", \"entries\"], \"readwrite\") : w.ws.transaction(\"meta\", \"readwrite\"), st = tx.objectStore(\"meta\");": {
+   "class": "READ-ONLY",
+   "why": "this browser made My files' copy: meta's binding written; entries only counted (files still on their way)"
   }
  }
 }

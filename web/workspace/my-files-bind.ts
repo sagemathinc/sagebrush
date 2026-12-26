@@ -84,17 +84,18 @@ export function takeMade(w: Pick<Workspace, "ws">): Promise<void> {
 }
 
 /** The binding changed by `f` in one transaction: `f` gets what's there now and returns what to keep (undefined: leave it
- *  as it is). The binding after. */
-export function updateMyFiles(w: Pick<Workspace, "ws">, f: (cur: MyFilesBinding | "unreadable" | null) => MyFilesBinding | undefined): Promise<MyFilesBinding | "unreadable" | null> {
+ *  as it is). The binding after. `may`: asked first, in the same transaction (the entries can be read there too); false:
+ *  it stays as it is. */
+export function updateMyFiles(w: Pick<Workspace, "ws">, f: (cur: MyFilesBinding | "unreadable" | null) => MyFilesBinding | undefined, may?: (tx: IDBTransaction) => Promise<boolean>): Promise<MyFilesBinding | "unreadable" | null> {
   return new Promise((ok, no) => {
-    const tx = w.ws.transaction("meta", "readwrite"), st = tx.objectStore("meta");
+    const tx = may ? w.ws.transaction(["meta", "entries"], "readwrite") : w.ws.transaction("meta", "readwrite"), st = tx.objectStore("meta");
     let after: MyFilesBinding | "unreadable" | null = null;
-    req(st.get(MY_FILES_KEY)).then((v) => {
+    req(st.get(MY_FILES_KEY)).then(async (v) => {
       const cur = v === undefined ? null : valid(v) ? v : "unreadable";
-      const next = f(cur);
+      const next = !may || (await may(tx)) ? f(cur) : undefined;
       after = cur;
       if (next !== undefined) { st.put(next, MY_FILES_KEY); after = next; }
-    }, no);
+    }).catch((e) => { no(e); try { tx.abort(); } catch {} });
     tx.oncomplete = () => ok(after);
     tx.onerror = tx.onabort = () => no(tx.error);
   });

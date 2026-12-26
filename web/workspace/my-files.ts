@@ -38,6 +38,7 @@ import { WS_DB } from "./db";
 import { TRASH } from "./paths";
 import { gatherPresence } from "../shell/presence";
 import { syncOffIf } from "./sync-pins";
+import { mayBind, otherSync, sayInstead, type OtherSync } from "./my-files-other";
 import { accountHash } from "../sync-protocol/protocol";
 
 export const MY_FILES = {
@@ -128,6 +129,8 @@ export type MyFilesState =
   | "unavailable"
   /** this browser's files are another account's My files copy: nothing synced for this one */
   | "other-account"
+  /** the notebook page's own sync has these files (`other`): this browser is no copy of My files until the person says so */
+  | "other-sync"
   /** not opened here yet (`need`: what for): changes are kept here and wait */
   | "locked"
   | "saved" | "waiting" | "syncing" | "offline" | "error" | "missing" | "compaction";
@@ -136,6 +139,8 @@ export type MyFilesView = {
   state: MyFilesState;
   /** (locked) what it waits for */
   need?: Need;
+  /** (other-sync) what that sync is */
+  other?: OtherSync;
   /** changes here the volume doesn't have yet */
   pending: number;
   /** conflict copies made by a sync, still there: both versions kept */
@@ -209,13 +214,14 @@ const LOCKED: Record<Need, string> = {
 };
 
 /** The status line: saved, waiting to sync, offline, a conflict; and why it can't sync, when it can't. */
-export function lineOf(v: Pick<MyFilesView, "state" | "need" | "pending" | "conflicts" | "message" | "quota" | "tooLarge" | "unread" | "nameTaken" | "tooLong">): string {
+export function lineOf(v: Pick<MyFilesView, "state" | "need" | "other" | "pending" | "conflicts" | "message" | "quota" | "tooLarge" | "unread" | "nameTaken" | "tooLong">): string {
   const waiting = v.pending > 0 ? `${plural(v.pending, "change")} waiting to sync` : "";
   let s: string;
   switch (v.state) {
     case "starting": s = "opening…"; break;
     case "unavailable": s = "on this device"; break;
     case "other-account": s = "this browser holds another account's My files: nothing is synced for you here"; break;
+    case "other-sync": s = v.other?.on ? "synced by the notebook page" : "not synced"; break;
     case "locked": s = `${v.need ? LOCKED[v.need] : "not syncing yet"}${waiting ? ` · ${waiting}` : ""}`; break;
     case "offline": s = `offline · ${waiting || "everything is saved in this browser"}`; break;
     case "syncing": s = v.pending > 0 ? `saving ${plural(v.pending, "change")} to Cloud…` : "checking Cloud…"; break;
@@ -311,6 +317,8 @@ export class MyFiles {
   /** files made here from this time are this account's, while it is the one signed in here */
   private since: number | null = null;
   private observing = false;
+  /** (other-sync) what that sync was when it was last looked at */
+  private seen = "";
   private claiming: ReturnType<typeof setTimeout> | null = null;
   private retrying = false;
   /** the start now running */
@@ -331,6 +339,7 @@ export class MyFiles {
   }
   private set(v: Partial<MyFilesView>) {
     const next = { ...this.view, ...v };
+    if (next.state !== "other-sync") delete next.other;
     next.line = lineOf(next);
     this.view = next;
     // (as it was: nobody is told, and nothing is drawn again)
@@ -376,17 +385,22 @@ export class MyFiles {
     if (bound && bound.account !== me) { this.observe(); this.set({ state: "other-account" }); return this.view; }
     // (the account's own volume, asked once: no route here (404) is "unavailable", unless this browser is its copy
     //  already, which stays My files offline too; any other failure (offline) is retried as the browser comes back)
-    let own: string | null | undefined;
+    let own: string | null | undefined, stranger = false;
     try { own = await this.client.ownVolume(); }
     catch (e) {
       // (an account with keys, in a browser that has none of them: said, with what to do)
-      if (noAccess(e) && !bound) return await this.waitFor(await this.h.keys.need());
-      if (e instanceof CloudError && (e.status === 404 || e.status === 401 || (e.status === 403 && e.code !== "account")) && !bound) { this.set({ state: "unavailable" }); return this.view; }
-      if (!bound) { this.set({ state: "offline", message: e instanceof Error ? e.message : String(e) }); this.retryStart(); return this.view; }
+      if (noAccess(e) && !bound) stranger = true;
+      else if (e instanceof CloudError && (e.status === 404 || e.status === 401 || (e.status === 403 && e.code !== "account")) && !bound) { this.set({ state: "unavailable" }); return this.view; }
+      else if (!bound) { this.set({ state: "offline", message: e instanceof Error ? e.message : String(e) }); this.retryStart(); return this.view; }
     }
     let repo: Repo | null = null;
     let vid = bound?.vid ?? own ?? null;
     if (!bound) {
+      // (the notebook page's sync is on here, or an earlier version left one: nothing of these files changes, and nothing is
+      //  asked about keys, until the person says that My files takes its place here, and what that one is bringing is here)
+      const was = await otherSync(ws, me);
+      if (was.other && (!was.yes || was.other.coming)) return this.waitForOther(was);
+      if (stranger) return await this.waitFor(await this.h.keys.need());
       // (not this account's copy yet: it becomes one only once its volume is open here, so a browser never set up or
       //  approved stays as it was, its workspace sync too)
       // (nor when another account, or nobody, is signed in here by the time it's open)
@@ -398,7 +412,10 @@ export class MyFiles {
         if (need === undefined) throw e;
         return await this.waitFor(need);
       }
-      bound = await this.bindNow(me, vid);
+      const made = await this.bindNow(me, vid, was);
+      // (a sync was turned on here, or off, meanwhile: looked at again)
+      if (made === "changed") return await this.startOnce();
+      bound = made;
       // (signed out meanwhile: it isn't one)
       if (!bound) return await left();
       if (bound === "unreadable" || bound.account !== me) { this.set({ state: bound !== "unreadable" ? "other-account" : "error" }); return this.view; }
@@ -421,6 +438,31 @@ export class MyFiles {
     this.set({ state: "locked", need: need ?? undefined });
     if (need === "removed") await this.removed();
     this.retryStart(need === null || need === "finishing" ? MY_FILES.retryMs : 2 * MY_FILES.retryMs);
+    return this.view;
+  }
+
+  /** These files are the notebook page's sync's, looked at again after a while: it may have been turned off, or have brought
+   *  all its files by then. */
+  private waitForOther(was: { seen: string; other: OtherSync | null }): MyFilesView {
+    this.seen = was.seen;
+    this.set({ state: "other-sync", need: undefined, message: undefined, other: was.other! });
+    this.retryStart(2 * MY_FILES.retryMs);
+    return this.view;
+  }
+  /** (other-sync) that sync as it is now, for who asks about it; null: there is none any more. */
+  async lookOther(): Promise<OtherSync | null> {
+    const was = await otherSync(this.h.ws, this.me);
+    if (was.other && this.view.state === "other-sync") { this.seen = was.seen; this.set({ other: was.other }); }
+    return was.other;
+  }
+  /** The person says that My files takes that sync's place in this browser, as the view shows it: it goes on opening here,
+   *  and that sync ends once this browser is My files' copy (endOldSync), not before. */
+  async useHere(): Promise<MyFilesView> {
+    if (this.view.state !== "other-sync") return this.view;
+    // (it changed since: nothing is said for what is there now)
+    await sayInstead(this.h.ws, this.me, this.seen);
+    await this.unlocking;
+    if (!(await this.unlock())) this.post({ t: "keys" });
     return this.view;
   }
 
@@ -524,13 +566,15 @@ export class MyFiles {
     return [...(await ws.list("/", { recursive: true })), ...(await ws.list(TRASH, { recursive: true }))];
   }
   /** This workspace made the account's copy of `vid`, in one transaction: the files here now held back, those in Trash too
-   *  (one restored later is held, like any other from before). Null: another account, or nobody, is signed in by then. */
-  private async bindNow(account: string, vid: string): Promise<MyFilesBinding | "unreadable" | null> {
+   *  (one restored later is held, like any other from before). Null: another account, or nobody, is signed in by then;
+   *  "changed": another sync here isn't as `was` any more, read in that transaction. */
+  private async bindNow(account: string, vid: string, was: { seen: string; other: OtherSync | null }): Promise<MyFilesBinding | "unreadable" | "changed" | null> {
     const { ws } = this.h;
     await this.withIds();
     const here = (await this.everything()).filter((e) => e.kind !== "folder" && !DRIVE_FOLDER.test(e.path.slice(1))).map((e) => identOf(e));
-    const after = await updateMyFiles(ws, (cur) => (cur === null && !this.away() ? { account, vid, at: Date.now(), held: here } : undefined));
-    return after;
+    let as = true;
+    const after = await updateMyFiles(ws, (cur) => (cur === null && !this.away() ? { account, vid, at: Date.now(), held: here } : undefined), async (tx) => (as = await mayBind(tx, was)));
+    return after === null && !as ? "changed" : after;
   }
   /** The workspace's own sync ended here: its lease turned off, so that no save is noted or kept for it any more, what it
    *  kept let go, and its owners, in every tab, told to look again (bound, they stop). At each start: one cut off between
