@@ -129,6 +129,17 @@ def refused(use):
     return "refused" if left == mem.open_bytes() == 0 else "keeps %d" % left
 
 
+def too_long(use, n):
+    """Whether use(n) is Rill's own memory error with the memory there is, and leaves nothing reserved."""
+    import _memguard
+    from _rill import mem
+    try:
+        use(n)
+        return "goes ahead"
+    except _memguard.SagebrushMemoryError:
+        return "refused" if mem.open_bytes() == 0 else "keeps %d" % mem.open_bytes()
+
+
 N = 300
 doubles, places, texts = [float(k % 7) for k in range(N)], list(range(1, N + 1)), ["s%d" % k for k in range(N)]
 D, I, T = d(doubles), i(places), c(texts)
@@ -200,6 +211,19 @@ for name, (use, values) in {
         "column_widths": (A.column_widths, texts), "make_names": (A.make_names, texts), "unique_names": (A.unique_names, texts)}.items():
     check("little memory, values that don't say how many: " + name, lambda: stopped(use, values), ("refused", "refused"))
 check("places of a long extent", lambda: refused(lambda: A.places(i([1]), 100000, map(str, range(100000)))), "refused")
+# (many rows and no column: the places are counted, though nothing comes out)
+Tall = RVector("integer", [1] * 2000000, {"dim": i([2000000, 1])})
+check("array_part of many rows and no column", lambda: (refused(lambda: A.array_part(Tall, [MISSING, i([])])),
+      A.array_part(Tall, [MISSING, i([])])), ("refused", ("integer", [], {"dim": ("integer", [2000000, 0])})))
+check("places: none of many", lambda: (refused(lambda: A.places(i([]), 2000000)), A.places(i([]), 2000000)), ("refused", []))
+# (a text as long as a number asks for; past the engine's longest string it is refused whatever memory there is)
+for name, use in {"exact_decimal": lambda n: A.exact_decimal(1.1, n), "significant_digits": lambda n: A.significant_digits(1.1, n),
+                  "fixed_digits": lambda n: A.fixed_digits(1.1, n), "format_numbers": lambda n: A.format_numbers([1.1], n),
+                  "numbers_as_text": lambda n: A.numbers_as_text([1.1], n)}.items():
+    check("little memory, many digits: " + name, lambda: refused(lambda: use(100000)), "refused")
+    check("more digits than a text can have: " + name, lambda: [too_long(use, n) for n in (2 ** 29, 2 ** 31, 10 ** 20)], ["refused"] * 3)
+    check("what many digits reserve: " + name, lambda: reserved(lambda: use(100000)) >= 400000, True)
+check("few digits reserve nothing", lambda: reserved(lambda: (A.exact_decimal(1.1, 1000), A.fixed_digits(1.1, 1000))), 0)
 none = RVector("integer", [], {"dim": i([100000, 0])})
 check("array_part of a matrix with an extent of 0", lambda: (refused(lambda: A.array_part(none, [MISSING, MISSING])), refused(lambda: A.array_part(none, [i([-1]), MISSING])),
       A.array_part(none, [MISSING, MISSING]).attrs["dim"], reserved(lambda: A.array_part(none, [MISSING, MISSING])) >= 100000 * 32),
@@ -250,6 +274,29 @@ check("numbers as text", lambda: (A.format_numbers([1.0, 2.25, None]), A.format_
       A.numbers_as_text([1.0, 1e10, None], 7)), (["1.00", "2.25", "  NA"], ["1.00", "2.25"], ["1", "1e+10", "NA"]))
 check("p values", lambda: A.format_pval([0.05, 1e-20], 3), ["0.05", "<2e-16"])
 check("digits", lambda: (A.exact_decimal(1234.5, 3), A.fixed_digits(2.5, 0), A.formatted(3.14159, 3)), (("123", 3), "2", "3.14"))
+def by_hand(x, n):
+    """(exact_decimal(x, n), fixed_digits(x, n)) in whole numbers."""
+    import fractions
+    import math
+    exact, sign = fractions.Fraction(abs(x)), "-" if math.copysign(1.0, x) < 0 else ""
+    whole = str(round(exact * 10 ** n)).rjust(n + 1, "0")
+    fixed = sign + whole[:-n] + "." + whole[-n:]
+    if x == 0:
+        return ("0" * n, 0), fixed
+    e = 400
+    while fractions.Fraction(10) ** e > exact:
+        e -= 1
+    digits = str(round(exact * fractions.Fraction(10) ** (n - 1 - e)))
+    return ((digits, e) if len(digits) == n else (digits[:-1], e + 1)), fixed
+
+
+for x in (0.0, -0.0, 5e-324, 1.7976931348623157e308, 0.1, -2.5, 9.995, 1234.5):
+    for n in (1, 15, 22, 400):
+        check("%d digits of %r" % (n, x), lambda: ((A.exact_decimal(x, n), A.fixed_digits(x, n)), A.significant_digits(x, n)),
+              (by_hand(x, n), by_hand(x, n)[0]))
+check("1500 digits", lambda: (A.exact_decimal(0.1, 1500), A.fixed_digits(0.1, 1500)), by_hand(0.1, 1500))
+check("many digits as text", lambda: [A.numbers_as_text([0.5, 0.1], n) for n in (22, 400)],
+      [["0.5", "0.1000000000000000055511"], ["0.5", "0.1000000000000000055511151231257827021181583404541015625"]])
 check("widths", lambda: A.column_widths(["ab", "\u00e9", "\u65e5"]), [2, 1, 2])
 check("names", lambda: (A.make_names(["a b", "1x", "a b"], True), A.unique_names(["a", "a"])), (["a.b", "X1x", "a.b.1"], ["a", "a.1"]))
 check("deparse", lambda: A.deparse(A.make_call("+", A.Name("x"), d([1.0]))), "x + 1")

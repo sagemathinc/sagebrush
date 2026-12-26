@@ -1616,11 +1616,29 @@ def _scipen():
     return _RUNNING[-1][0].options["scipen"] if _RUNNING else None
 
 
+# the longest text the host makes: a JavaScript engine's largest string (V8's, 2**29 - 24 characters)
+LONGEST_TEXT = 2 ** 29 - 24
+
+
+def _digits(n, texts=0):
+    """The reservation for writing numbers with n digits, more than R's 22: the text and its copies while it is made
+    (3 bytes a digit measured in the CLI's engine), and what `texts` of them keep, which end in no zeros (a double has
+    767 digits at most)."""
+    if not n or n <= 22:
+        return mem.NOTHING
+    if n > LONGEST_TEXT:
+        import _memguard
+        refused = _memguard.memory_guard("A text of %d digits" % n, n, LONGEST_TEXT, "one text", fixed=True)
+        refused.r_bytes = n
+        raise refused
+    return reserve(0, "character", extra_bytes=4 * n + texts * min(n, 800))
+
+
 def format_numbers(values, digits=7):
     """Numbers in their common form with this many significant digits, padded to one width."""
     from .fmt import format_real
     values = _sized(values, "double")
-    with reserve(len(values), "character"):
+    with reserve(len(values), "character"), _digits(digits, len(values)):
         return format_real(list(values), digits, _scipen())
 
 
@@ -1635,7 +1653,7 @@ def numbers_as_text(values, digits):
     """Each number for itself, with up to this many significant digits."""
     from .fmt import format_real
     values = _sized(values, "double")
-    with reserve(len(values), "character"):
+    with reserve(len(values), "character"), _digits(digits, len(values)):
         return [str(v) if type(v) is int else format_real([v], digits, _scipen())[0] for v in values]
 
 
@@ -1652,6 +1670,11 @@ def formatted(x, n):
 
 def exact_decimal(x, n):
     """(digits, exponent): |x| rounded once to n significant digits, half to even, as d.ddd times 10**exponent."""
+    if n > 1000:
+        # (counted; few digits cost no reservation)
+        with _digits(n):
+            mantissa, exponent = ("%.*e" % (n - 1, abs(x))).split("e")
+            return mantissa.replace(".", ""), int(exponent)
     mantissa, exponent = ("%.*e" % (n - 1, abs(x))).split("e")
     return mantissa.replace(".", ""), int(exponent)
 
@@ -1661,6 +1684,10 @@ significant_digits = exact_decimal
 
 def fixed_digits(x, places):
     """The exact value rounded once to this many places, without exponent."""
+    if places > 1000:
+        # (and up to 309 digits before the point)
+        with _digits(places + 309):
+            return "%.*f" % (places, x)
     return "%.*f" % (places, x)
 
 
