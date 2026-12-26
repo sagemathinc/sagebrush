@@ -969,7 +969,8 @@ def print_(sess, call, args):
                 raise _print_error("'gap' must be non-negative integer", method)
     table = _is_table_class(v)
     for name, _ in args:
-        if name in ("print.gap", "na.print") and not table:
+        if name in ("print.gap", "na.print") and not table or table and "dim" not in v.attrs and (
+                name == "na.print" or name == "quote" and quote) and list(v.attrs["class"].data) == ["table"]:
             raise NotSupported("print(%s =) of this kind of value" % name)
     if not quote and not date and not table and (not isinstance(v, RVector) or v.type == "character" or v.attrs) and not (
             # (a non-character matrix whose element names are empty prints the same either way: R 4.5.3,

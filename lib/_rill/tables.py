@@ -285,7 +285,10 @@ def is_table(v):
 
 
 def _parts(v):
-    """A table's (extents, the levels of each factor, the factors' names or None)."""
+    """A table's (extents, the levels of each factor, the factors' names or None).  One without extents, summary(x)[],
+    prints as its named values do, and so as one factor without a name (R 4.5.3)."""
+    if set(v.attrs) == {"names", "class"} and list(v.attrs["class"].data) == ["table"] and v.data:
+        return [len(v.data)], [v.attrs["names"].data], None
     if set(v.attrs) != {"dim", "dimnames", "class"} or list(v.attrs["class"].data) != ["table"]:
         raise NotSupported("printing a table with attributes other than dim and dimnames")
     d, dn = v.attrs["dim"], v.attrs["dimnames"]
@@ -321,7 +324,7 @@ def print_table(sess, v, opts, max_print=None, gap=1):
     as a matrix of the counts formatted together, the row factor's name over its levels, which are indented by
     two, and the column factor's name over the column heads.  An NA or NaN count prints blank."""
     extents, levels, names = _parts(v)
-    if v.type not in ("logical", "integer", "double"):
+    if v.type not in ("logical", "integer", "double") and not (v.type == "character" and "dim" not in v.attrs):
         raise NotSupported("printing a table of %s values" % v.type)
     write = sess.write_out
     if 0 in extents:
