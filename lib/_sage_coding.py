@@ -547,6 +547,11 @@ def _check_positions(positions, n, k):
     return given
 
 
+def _columns(M, js):
+    # (matrices over QQ and ZZ have no matrix_from_columns)
+    return M.matrix_from_columns(js) if hasattr(M, "matrix_from_columns") else M[:, js]
+
+
 def _systematic(G, positions):
     """The generator matrix with the row space of the matrix G whose columns at the positions are the unit vectors
     in this order; without positions the reduced echelon form (as many rows as G has).
@@ -561,7 +566,7 @@ def _systematic(G, positions):
     first = [p for p, _ in places]
     taken = set(first)
     order = first + [j for j in range(n) if j not in taken]
-    E = G.matrix_from_columns(order).echelon_form()
+    E = _columns(G, order).echelon_form()
     if [int(j) for j in E.pivots()] != list(range(len(first))):
         raise ValueError(_NOT_INFORMATION_SET)
     if any(kind for _, kind in places):
@@ -569,7 +574,7 @@ def _systematic(G, positions):
     back = [0] * n
     for i, j in enumerate(order):
         back[j] = i
-    return E.matrix_from_columns(back)
+    return _columns(E, back)
 
 
 # ------------------------------------------------------------------ BCH codes

@@ -93,7 +93,9 @@ row("word floats",lambda:(C5.decode_to_code([1.0]*15),C5.decode_to_message([1.0]
 row("word 0.5",lambda:C5.decode_to_code(vector(RR,[0.5]*15))); row("word CC",lambda:C5.decode_to_code(vector(CC,v))); row("word x",lambda:C5.decode_to_code(vector(QQ['x'],[QQ['x'].gen()]*15)))
 row("sgm bch",lambda:C.systematic_generator_matrix()); row("sgm ham",lambda:codes.HammingCode(F,3).systematic_generator_matrix())
 row("spos",lambda:(S(C).systematic_positions(),S(C).systematic_permutation(),S(C,[6,1,3,0]).generator_matrix()))
-row("sgm gf4",lambda:B(GF(4,'a'),15,5).systematic_generator_matrix([14,0,3,2,7,8,9,10])); row("sgm QQ",lambda:LinearCode(matrix(GF(7),[[2,4,1],[4,1,3]])).systematic_generator_matrix((2,1)))
+row("sgm gf4",lambda:B(GF(4,'a'),15,5).systematic_generator_matrix([14,0,3,2,7,8,9,10])); row("sgm GF7",lambda:LinearCode(matrix(GF(7),[[2,4,1],[4,1,3]])).systematic_generator_matrix((2,1)))
+row("sgm QQ",lambda:LinearCode(matrix(QQ,[[2,4,1],[4,1,3]])).systematic_generator_matrix((2,1))); row("sgm QQ first",lambda:LinearCode(matrix(QQ,[[2,4,1],[4,1,3]])).systematic_generator_matrix())
+row("sgm QQ half",lambda:LinearCode(matrix(QQ,[[1/2,1,0,3],[1,2,1,1],[0,0,1/3,5]])).systematic_generator_matrix([3,0,2]))
 row("gme",lambda:codes.encoders.LinearCodeGeneratorMatrixEncoder(C).encode(m)); row("Rep",lambda:Rep(F,3,"Systematic","Syndrome").systematic_generator_matrix())
 row("r=",lambda:C.decoder().decode_to_message(r=w)); row("m=",lambda:S(C)(m=m))
 for n,x in [("float",float(2)),("Mod",Mod(2,7)),("RR",RR(2)),("QQ",QQ(2)),("ZZx",ZZ['x'](2)),("RDF",RDF(2)),("Mod15",Mod(2,15))]:
