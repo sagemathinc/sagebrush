@@ -10,16 +10,10 @@
   "owner": "poly_compose",
   "reason": "The shared series request and work budgets. The composition reserves its own peak on the memory ledger."
  },
- "engine/web/src/series_ops.rs ::  :: SeriesOp { name: \"poly_mul\", max_request: zmul::REQUEST_MAX as usize, peak: zmul::PEAK_MAX, work: zmul::WORK_MAX, run: poly_mul }, #0": {
-  "class": "1+3",
-  "disposition": {
-   "1": "shared",
-   "3": {
-    "followup": "FU-B18-2"
-   }
-  },
+ "engine/web/src/series_ops.rs ::  :: SeriesOp { name: \"poly_mul\", max_request: usize::MAX, peak: u64::MAX, work: u64::MAX, run: poly_mul }, #0": {
+  "class": "none",
   "owner": "poly_mul",
-  "reason": "poly_mul's fixed caps (request bytes <= 2^24, transform points <= 2^19, product bits <= 2^25, peak <= 64 MiB, work <= 2^28 word operations), admitted before any allocation; each refusal names the cap and the way around it"
+  "reason": "no cap: a product of polynomials is admitted by the memory ledger alone (#25226)"
  },
  "engine/web/src/series_ops.rs ::  :: SeriesOp { name: \"qpoly_add\", max_request: zmul::REQUEST_MAX as usize, peak: zmul::PEAK_MAX, work: zmul::WORK_MAX, run: qpoly_add }, #0": {
   "class": "1+3",
@@ -87,16 +81,10 @@
   "owner": "qpoly_scale",
   "reason": "qpoly_scale's, qpoly_derivative's and qpoly_integral's fixed caps (zmul's request, work and peak, and the reply's closed-form bound within qpoly's REPLY_MAX) with their work metered and their memory on the live word ledger; each refusal names the cap and the way around it"
  },
- "engine/web/src/series_ops.rs ::  :: SeriesOp { name: \"qpoly_mul\", max_request: zmul::REQUEST_MAX as usize, peak: zmul::PEAK_MAX, work: zmul::WORK_MAX, run: qpoly_mul }, #0": {
-  "class": "1+3",
-  "disposition": {
-   "1": "shared",
-   "3": {
-    "followup": "FU-B18-3"
-   }
-  },
-  "owner": "qpoly_mul",
-  "reason": "qpoly_mul's fixed caps (zmul's five, and the reply's bytes <= 64 MiB) and phase A's metered lcm work within them, admitted before what they size; each refusal names the cap and the way around it"
+ "engine/web/src/series_ops.rs ::  :: SeriesOp { name: \"qpoly_mul\", max_request: usize::MAX, peak: u64::MAX, work: u64::MAX, run: qpoly_mul }, #0": {
+  "class": "none",
+  "owner": "poly_mul",
+  "reason": "no cap: a product of polynomials is admitted by the memory ledger alone (#25226)"
  },
  "engine/web/src/series_ops.rs ::  :: SeriesOp { name: \"qpoly_scale\", max_request: zmul::REQUEST_MAX as usize, peak: zmul::PEAK_MAX, work: zmul::WORK_MAX, run: qpoly_scale }, #0": {
   "class": "1+3",
@@ -240,6 +228,11 @@
   },
   "owner": "series ops",
   "reason": "the series ops' fixed caps (series n <= 2^17, sigma and Euler n <= 2^20, input bits <= 2^12, output bits <= 2^14, n beta <= 2^26, work <= 2^34, request bytes), admitted before any allocation; each refusal names the cap and the way around it"
+ },
+ "engine/web/src/series_ops.rs :: hold :: if bytes <= zmul::PEAK_MAX { #0": {
+  "class": "none",
+  "owner": "poly_mul",
+  "reason": "the number at which a reservation is made with the memory ledger (hold) or the transform changes (32-bit to 64-bit on wasm32): refuses nothing itself"
  },
  "engine/web/src/series_ops.rs :: series_euler :: let n = get_size(n, \"n\", zseries::EULER_N_MAX as u64, \"fewer coefficients per call\", name)? as usize; #0": {
   "class": "1+3",

@@ -76,10 +76,11 @@ pub static OPS: [SeriesOp; 17] = [
     SeriesOp { name: "series_pow", max_request: SERIES_MAX_REQUEST, peak: 64 * MIB, work: zseries::WORK_MAX, run: series_pow },
     SeriesOp { name: "series_euler", max_request: SMALL_MAX_REQUEST, peak: 8 * MIB, work: zseries::WORK_MAX, run: series_euler },
     SeriesOp { name: "sigma_table", max_request: SMALL_MAX_REQUEST, peak: 32 * MIB, work: zseries::WORK_MAX, run: sigma_table },
-    // (each request is admitted on its own closed-form peak and work, zmul::admit)
-    SeriesOp { name: "poly_mul", max_request: zmul::REQUEST_MAX as usize, peak: zmul::PEAK_MAX, work: zmul::WORK_MAX, run: poly_mul },
+    // (products in Z[x] and Q[x] have no limit of size: a call's own closed-form peak, zmul::admit, is reserved with
+    // the memory ledger, `hold`)
+    SeriesOp { name: "poly_mul", max_request: usize::MAX, peak: u64::MAX, work: u64::MAX, run: poly_mul },
     // (each request admitted in two phases, qpoly::admit_a and admit_b)
-    SeriesOp { name: "qpoly_mul", max_request: zmul::REQUEST_MAX as usize, peak: zmul::PEAK_MAX, work: zmul::WORK_MAX, run: qpoly_mul },
+    SeriesOp { name: "qpoly_mul", max_request: usize::MAX, peak: u64::MAX, work: u64::MAX, run: qpoly_mul },
     // (one factor's denominators cleared: qpoly's phase A and scaling)
     SeriesOp { name: "qpoly_clear", max_request: zmul::REQUEST_MAX as usize, peak: zmul::PEAK_MAX, work: zmul::WORK_MAX, run: qpoly_clear },
     // (division with remainder in Z[x], Sage's rule: the work metered and the
@@ -372,23 +373,31 @@ fn sigma_table(req: &str, op: &SeriesOp) -> Result<String, String> {
     reply(&adm, op, |out| zseries::sigma(k, n, &adm, out).map_err(pre))
 }
 
+/// A product's peak, reserved while it runs: refused, the ledger's typed
+/// memory reply.  Up to zmul's PEAK_MAX (64 MiB) nothing is asked, as for the
+/// ops with that cap: small products are the most frequent calls.
+fn hold(bytes: u64) -> Result<Option<sagebrush_ledger::Reservation>, String> {
+    if bytes <= zmul::PEAK_MAX {
+        return Ok(None);
+    }
+    super::op_reserve("this product of polynomials", bytes).map(Some)
+}
+
 /// poly_mul: {a, b} -> a b in Z[x] (hex coefficients, constant first).
 fn poly_mul(req: &str, op: &SeriesOp) -> Result<String, String> {
     let name = op.name;
     let [a, b] = fields(req, ["a", "b"], name)?;
     let (a, b) = (need(get_str(a, "a", name)?, "a", name)?, need(get_str(b, "b", name)?, "b", name)?);
     let pre = |e: String| format!("{}: {}", name, e);
-    let ca = zmul::scan(a).map_err(pre)?;
-    let cb = zmul::scan(b).map_err(pre)?;
-    match zmul::admit(&ca, &cb, req.len() as u64, &zmul::CAPS).map_err(pre)? {
+    let ca = zmul::scan_any(a).map_err(pre)?;
+    let cb = zmul::scan_any(b).map_err(pre)?;
+    match zmul::admit(&ca, &cb, req.len() as u64, &zmul::NO_CAPS).map_err(pre)? {
         // (an empty or all-zero factor: the zero polynomial)
         None => Ok("{\"ok\":\"\"}".to_string()),
         Some(plan) => {
-            // (the row's caps first, then the product, then the reply reserved:
-            // the transforms and the reply are never live together)
-            if plan.admitted.peak > op.peak || plan.admitted.work > op.work {
-                return reply(&plan.admitted, op, |_| Ok(()));
-            }
+            // (the peak reserved first, then the product, then the reply's own
+            // String: the transforms and the reply are never live together)
+            let _held = hold(plan.admitted.peak)?;
             let product = zmul::product(&ca, &cb, &plan);
             reply(&plan.admitted, op, |out| {
                 out.push('"');
@@ -407,8 +416,8 @@ fn qpoly_mul(req: &str, op: &SeriesOp) -> Result<String, String> {
     let [a, b] = fields(req, ["a", "b"], name)?;
     let (a, b) = (need(get_str(a, "a", name)?, "a", name)?, need(get_str(b, "b", name)?, "b", name)?);
     let pre = |e: String| format!("{}: {}", name, e);
-    let (ca, cb) = (qpoly::scan(a).map_err(pre)?, qpoly::scan(b).map_err(pre)?);
-    qpoly::reply(&ca, &cb, req.len() as u64, &qpoly::CAPS).map_err(pre)
+    let (ca, cb) = (qpoly::scan_any(a).map_err(pre)?, qpoly::scan_any(b).map_err(pre)?);
+    qpoly::reply_reserved(&ca, &cb, req.len() as u64, &qpoly::NO_CAPS, hold).map_err(pre)
 }
 
 /// qpoly_clear: {a} -> {"d": the lcm of the nonzero numerators'

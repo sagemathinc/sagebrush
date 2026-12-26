@@ -26,11 +26,11 @@
 
 use crate::coprime::{self, divexact_in_place, gcd_in_place, Fault, Meter};
 use crate::counted;
-use crate::zmul::{self, hex, mul_words_schoolbook, schoolbook_work, unpack_digits, SCHOOLBOOK_WORDS};
+use crate::zmul::{self, hex, mul_words_schoolbook, schoolbook_work, schoolbook_work64, unpack_digits, SCHOOLBOOK_WORDS};
 use crate::zseries::{bl, preview, INTERNAL_PREFIX};
 use crate::zpoly::{self, compose_charge, ZPoly, COMPOSE_WORK};
 use num_traits::{One, Zero};
-use sagebrush_bigint::ntt::{mul_words_local, mul_words_local_peak, mul_words_local_work};
+use sagebrush_bigint::ntt::{mul_words_local, mul_words_local_peak, mul_words_local_peak64, mul_words_local_work64};
 use sagebrush_bigint::{for_each_u64_limb, from_limbs, BigInt, Sign};
 
 /// The reply's bytes (the reply is also within the peak; its own cap makes
@@ -45,6 +45,9 @@ pub struct Caps {
 }
 
 pub const CAPS: Caps = Caps { int: zmul::CAPS, reply: REPLY_MAX };
+
+/// No caps ([`zmul::NO_CAPS`]): qpoly_mul's, whose peak is reserved instead.
+pub const NO_CAPS: Caps = Caps { int: zmul::NO_CAPS, reply: u64::MAX };
 
 const HOW: &str = "a smaller product per call";
 const MIB: u64 = 1 << 20;
@@ -164,16 +167,21 @@ fn nibble(c: u8) -> u64 {
 /// ("-0" refused), at most 2^24 of them (the request bounds them), each part
 /// at most zmul's TOKEN_DIGITS_MAX digits.  One pass; nothing allocated.
 pub fn scan(text: &str) -> Result<Factor<'_>, String> {
-    scan_with(text, false)
+    scan_with(text, false, zmul::REQUEST_MAX, zmul::TOKEN_DIGITS_MAX)
+}
+
+/// [`scan`] with any number of tokens of any length ([`NO_CAPS`]).
+pub fn scan_any(text: &str) -> Result<Factor<'_>, String> {
+    scan_with(text, false, u64::MAX, usize::MAX)
 }
 
 /// [`scan`] for integer tokens only, `-?(0|[1-9a-f][0-9a-f]*)` (zpoly_divrem's
 /// grammar, poly_mul's).
 pub fn scan_ints(text: &str) -> Result<Factor<'_>, String> {
-    scan_with(text, true)
+    scan_with(text, true, zmul::REQUEST_MAX, zmul::TOKEN_DIGITS_MAX)
 }
 
-fn scan_with(text: &str, ints: bool) -> Result<Factor<'_>, String> {
+fn scan_with(text: &str, ints: bool, max_tokens: u64, max_digits: usize) -> Result<Factor<'_>, String> {
     let mut f = Factor { text, tokens: 0, all_zero: true, num_bits: 0, n_max: 0, d_max: 0, sd: 0, n_sum: 0, d_sum: 0, a1: 0, a2: 0, nz_tokens: 0, nz_d_sum: 0, nz_a1: 0, nz_a2: 0 };
     if text.is_empty() {
         return Ok(f);
@@ -185,19 +193,26 @@ fn scan_with(text: &str, ints: bool) -> Result<Factor<'_>, String> {
             format!("{:?} is not a hex rational (-?(0|[1-9a-f][0-9a-f]*)(/[1-9a-f][0-9a-f]*)?)", preview(tok, 40))
         }
     };
+    // (the text since the last check, for long tokens)
+    let mut since = 0usize;
     for (i, tok) in text.split(',').enumerate() {
         if i & 0xfff == 0 {
             sagebrush_interrupt::check_coarse();
         }
-        if i as u64 >= zmul::REQUEST_MAX {
-            return Err(format!("more than {} coefficients", zmul::REQUEST_MAX));
+        if i as u64 >= max_tokens {
+            return Err(format!("more than {} coefficients", max_tokens));
+        }
+        since += tok.len();
+        if since >= 1 << 20 {
+            since = 0;
+            sagebrush_interrupt::check_coarse();
         }
         let (neg, n, d) = parts(tok);
         if (ints && tok.contains('/')) || !canonical(n, true) || (neg && n == "0") || !canonical(d, false) {
             return Err(bad(tok));
         }
-        if n.len() > zmul::TOKEN_DIGITS_MAX || d.len() > zmul::TOKEN_DIGITS_MAX {
-            return Err(format!("a coefficient of more than {} hex digits", zmul::TOKEN_DIGITS_MAX));
+        if n.len() > max_digits || d.len() > max_digits {
+            return Err(format!("a coefficient of more than {} hex digits", max_digits));
         }
         let (ln, ld) = (limbs(n), limbs(d));
         let bits_d = 4 * (d.len() as u64 - 1) + (8 - (nibble(d.as_bytes()[0]) as u8).leading_zeros() as u64);
@@ -510,7 +525,7 @@ pub fn admit_b(a: &Factor, b: &Factor, l: &Lcms, plan: &PlanA, r: u64, caps: &Ca
     let reply = terms.checked_mul(per).and_then(|x| x.checked_add(terms - 1 + 9)).ok_or_else(ovf)?;
     over("the reply's bytes", reply, caps.reply)?;
     let schoolbook = wa.min(wb) <= SCHOOLBOOK_WORDS;
-    let backend = if schoolbook { schoolbook_work(wa as usize, wb as usize) } else { mul_words_local_work(wa as usize, wb as usize) }.ok_or_else(ovf)?;
+    let backend = if schoolbook { schoolbook_work64(wa, wb) } else { mul_words_local_work64(wa, wb) }.ok_or_else(ovf)?;
     let lc = ws + 2;
     // (the parts the meter doesn't count, then those it does)
     let unmetered = sum(&[Some(4 * m), Some(backend), terms.checked_mul(8 * (ws + 1) + 8)]).ok_or_else(ovf)?;
@@ -529,7 +544,7 @@ pub fn admit_b(a: &Factor, b: &Factor, l: &Lcms, plan: &PlanA, r: u64, caps: &Ca
     let (lam, ns, ds) = (lam_a.max(lam_b), a.n_max.max(b.n_max), a.d_max.max(b.d_max));
     let scale = sum(&[lam.checked_mul(3), ns.checked_mul(2), ds.checked_mul(2), Some(3)]).and_then(|x| x.checked_mul(8)).ok_or_else(ovf)?;
     let row_scale = sum(&[Some(base), Some(scale), Some(16 * m)]).ok_or_else(ovf)?;
-    let backend_peak = if schoolbook { Some(8 * m) } else { mul_words_local_peak(wa as usize, wb as usize) }.ok_or_else(ovf)?;
+    let backend_peak = if schoolbook { Some(8 * m) } else { mul_words_local_peak64(wa, wb) }.ok_or_else(ovf)?;
     let row_product = sum(&[Some(base), Some(8 * m), Some(backend_peak)]).ok_or_else(ovf)?;
     let hi = lc.max(ld);
     let red = sum(&[
@@ -739,13 +754,22 @@ pub fn emit(p: &mut Scaled, plan: &PlanB, out: &mut String) -> Result<u64, Strin
 /// bound only after the product (the transforms and the reply are never
 /// live together), or the refusal.  `r` is the request's bytes.
 pub fn reply(a: &Factor, b: &Factor, r: u64, caps: &Caps) -> Result<String, String> {
+    reply_reserved(a, b, r, caps, |_| Ok(()))
+}
+
+/// [`reply`], each phase's peak given to `reserve` before anything of that
+/// phase is allocated, and what it returns held while the phase runs.
+pub fn reply_reserved<H>(a: &Factor, b: &Factor, r: u64, caps: &Caps, mut reserve: impl FnMut(u64) -> Result<H, String>) -> Result<String, String> {
     // (an empty or all-zero factor: the zero polynomial, before any length
     // arithmetic)
     let Some(plan_a) = admit_a(a, b, r, caps)? else {
         return Ok("{\"ok\":\"\"}".to_string());
     };
+    let held = reserve(plan_a.peak)?;
     let l = lcms(a, b, &plan_a)?;
     let plan = admit_b(a, b, &l, &plan_a, r, caps)?;
+    drop(held);
+    let _held = reserve(plan.peak)?;
     let mut p = product(a, b, l, &plan)?;
     sagebrush_interrupt::check_coarse();
     let mut out = String::with_capacity(plan.reply as usize);

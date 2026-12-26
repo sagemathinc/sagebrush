@@ -188,12 +188,19 @@ pub fn scan_with<'a>(text: &'a str, max_tokens: usize, signed: bool, max_digits:
     if text.is_empty() {
         return Ok(c);
     }
+    // (the text since the last check, for long tokens)
+    let mut since = 0usize;
     for (i, tok) in text.split(',').enumerate() {
         if i & 0xfff == 0 {
             sagebrush_interrupt::check_coarse();
         }
         if i >= max_tokens {
             return Err(format!("more than {} coefficients", max_tokens));
+        }
+        since += tok.len();
+        if since >= 1 << 20 {
+            since = 0;
+            sagebrush_interrupt::check_coarse();
         }
         let digits = match tok.strip_prefix('-') {
             Some(d) if signed => d,
