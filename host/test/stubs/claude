@@ -110,7 +110,9 @@ async function handle(given) {
   }
   if (text === "crash") { process.stderr.write("stub: something broke\n"); process.exit(3); }
   if (text === "eat everything") for (const held = []; ;) held.push(Buffer.alloc(16 << 20, 1));
-  if (text.startsWith("slow")) await sleep(text.startsWith("slower") ? 5000 : 1500);
+  // (another agent's message comes quoted, after a line that says whose it is)
+  const waits = /^(?:\[A message from @[^\]]*\]\n> )?slow(er)?/.exec(text);
+  if (waits) await sleep(waits[1] ? 5000 : 1500);
   const rest = text.replace(/^slow(er)?\s*/, "");
   if (rest.startsWith("limit")) {
     out({ type: "rate_limit_event", rate_limit_info: { status: "rejected", rateLimitType: "five_hour", resetsAt: 1800000000 } });
