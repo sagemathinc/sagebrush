@@ -664,7 +664,7 @@ try {
       // (a page just loaded, or a host just back, shows an open folder's rows from before: they stay there while its host is
       //  asked for them again. One may be another thing by then: it's deleted, renamed or cut only once the host has said)
       {
-        const put = (n) => writeFileSync(at(n), "a file"), swap = (n) => { rmSync(at(n)); mkdirSync(at(n)); writeFileSync(at(`${n}/important.txt`), "kept"); };
+        const put = (n) => writeFileSync(at(n), "a file"), swap = (n) => { rmSync(at(n)); mkdirSync(join(home, "proj", n)); writeFileSync(at(`${n}/important.txt`), "kept"); };
         put("swap.txt"); put("same.txt"); put("swap2.txt"); put("swap3.txt"); put("menu.txt"); put("drag.txt");
         const X = await anotherTab(); await inProj(X, "swap2.txt"); await sleep(1500); await X.die();
         swap("swap.txt"); swap("swap3.txt"); swap("menu.txt");
