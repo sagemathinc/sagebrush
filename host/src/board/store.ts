@@ -82,7 +82,7 @@ export type BoardOptions = {
   /** who claimed a global thread, as its records say now (global/board.ts): the one that has it, then the later ones */
   claims?: (thread: string) => (Claim & { until: number })[];
   /** where a global thread, or a post in one ("thread post"), stands among all (global/store.ts, place) */
-  place?: (id: string) => readonly [number, number] | undefined;
+  place?: (id: string) => readonly [string, string] | undefined;
   /** what a kept proposal's note is now (board/kept.ts) */
   kept?: (p: Post) => { now: { id: string }; replaced: boolean; holds: boolean; /** in the person's own words, not the proposal's */ other: boolean } | undefined;
   /** whether a handle is an agent's that a post in this scope reaches */
@@ -393,7 +393,7 @@ export function openBoard(o: BoardOptions) {
 
   /** Global threads in the order every copy has them in, as an agent is given them (the person's lists go by the clock);
    *  the latest first. */
-  const latest = (l: Thread[]) => everywhere([...l].sort((a, b) => a.updated - b.updated || (a.id < b.id ? -1 : 1)), (t) => (t.scope === "global" ? o.place?.(t.id)?.[1] : undefined), (t) => t.id).reverse();
+  const latest = (l: Thread[]) => everywhere([...l].sort((a, b) => a.updated - b.updated || (a.id < b.id ? -1 : 1)), (t) => (t.scope === "global" ? o.place?.(t.id)?.[1] : undefined)).reverse();
   /** The threads in `scopes` (all of them for the person), the latest first. */
   const list = (scopes?: Set<string>, states: readonly State[] = ["open", "claimed"]) =>
     [...threads.values()].filter((t) => (!scopes || scopes.has(t.scope)) && states.includes(stateOf(t))).sort((a, b) => b.updated - a.updated || (a.id < b.id ? 1 : -1));
@@ -483,7 +483,7 @@ export function openBoard(o: BoardOptions) {
       delete had[id];
       over.push(`- ${id}${x ? `${knew ? ` ${words1(x.text, 80)}` : ""}: ${x.ended?.how === "done" ? "the person marked its thread done" : x.ended ? "the person withdrew it" : x.doubt ? "this host can't vouch for it now" : isFor(x, r) ? "its date has passed" : "it's no longer for you"}` : ""}`);
     }
-    const due = everywhere(all.filter((x) => o.person!.holds(x) && isFor(x, r) && had[x.id] !== x.version).sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1)), (x) => (x.scope === "global" ? o.place?.(`${x.thread} ${x.id}`)?.[0] : undefined), (x) => x.id);
+    const due = everywhere(all.filter((x) => o.person!.holds(x) && isFor(x, r) && had[x.id] !== x.version).sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1)), (x) => (x.scope === "global" ? o.place?.(`${x.thread} ${x.id}`)?.[0] : undefined));
     const mark = `m${randomBytes(6).toString("hex")}`, mine = marks.get(chat) ?? new Map<string, string>();
     let left = INSTRUCTIONS_BUDGET, later = 0;
     for (const x of due) {

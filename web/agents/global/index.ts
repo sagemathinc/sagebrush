@@ -32,7 +32,7 @@ export async function openGlobal() {
       // (of each its latest version, as its records say: a signed one if there is any)
       for (const r of l) {
         const k = `${r.of} ${r.data.post ?? ""}`, was = each.get(k);
-        if (!was || signed(r) > signed(was) || (signed(r) === signed(was) && inOrder([copy.get(was.id)!, copy.get(r.id)!])[1].id === r.id)) each.set(k, r);
+        if (!was || signed(r) > signed(was) || (signed(r) === signed(was) && inOrder([copy.get(was.id)!, copy.get(r.id)!], copy.of(r.of))[1].id === r.id)) each.set(k, r);
       }
       const all = [...each.values()].sort((a, b) => signed(b) - signed(a) || b.at - a.at), notes = all.filter((r) => r.kind === "note").length;
       return { notes, posts: all.length - notes, words: all.map((r) => (r.kind === "note" ? String(r.data.description) : [r.data.title, String(r.data.text).trim()].filter(Boolean).join(": "))) };

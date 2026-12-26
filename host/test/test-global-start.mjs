@@ -87,6 +87,21 @@ const one = start(copied(base, "one")), want = state(one), s = new Set(["global"
   ok(w1.ok && /it couldn't be saved/.test(w1.warn) && /a note for every host is on that one only/.test(was) && !none && R.global.of(w1.note.id).length === 1 && R.bridge.trouble() === null, "written while there's no room: kept, with a word of it; and shared with the next one there is room for", [w1.warn, was, none, R.bridge.trouble()]);
 }
 
+// ================= the notes' folder can't be written, the records' can
+if (process.getuid?.() !== 0) {
+  const start1 = (name) => { const d = copied(base, name), notes = join(d, "memory", "notes"); chmodSync(notes, 0o500); const S = start(d); return { d, S, was: S.memory.get(N.pinned), back: () => chmodSync(notes, 0o700) }; };
+  const A = start1("notes-shut"), said = A.S.logs.filter((x) => /stay as they were in this one's memory, what the person said of them too/.test(x)).length;
+  A.back(); A.S.memory.write({ kind: "fact", scope: "host", description: "One more here", body: "" }, a);
+  const B = start1("notes-shut2"); B.back();
+  const less = (x) => JSON.stringify(JSON.parse(state(x)).filter((n) => n[1] !== "One more here"));
+  ok(A.was.pinned && said === 1 && !A.S.memory.get(N.pinned).pinned && less(A.S) === want && less(start(A.d)) === want, "started while no note can be written: a pin from before there were records stays till then, which the log says once; the next note that can be written, a host's own too, ends it for all of them", [said, A.S.memory.get(N.pinned)]);
+  ok(state(start(B.d)) === want, "…and so does the next start");
+  const C = start1("both-shut"), rec = join(C.d, "global", "records");
+  C.back(); rmSync(join(C.d, "global"), { recursive: true }); const D1 = (() => { chmodSync(join(C.d, "memory", "notes"), 0o500); return start(C.d, (g) => { const mk = g.make; g.make = (...x) => (shut ? full() : mk(...x)); }); }); let shut = true; const E = D1();
+  shut = false; C.back(); E.memory.write({ kind: "fact", scope: "host", description: "One more here", body: "" }, a);
+  ok(less(E) === want && readdirSync(rec).length > 20, "…and with neither to be written at first", E.logs);
+}
+
 // ================= the host whole, where a folder isn't there yet and can't be made (one a newer host has, say)
 if (process.getuid?.() !== 0) {
   const dir = join(home, "whole"), logs = [], open = () => startHost({ dir, name: "lite", work: join(home, "whole-w"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: null, codex: null }, log: (x) => logs.push(String(x)) });

@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { openGlobal } from "../../host/src/global/store.ts";
 import { bridgeBoard, withSigned } from "../../host/src/global/board.ts";
 import { bridgeMemory } from "../../host/src/global/memory.ts";
-import { openMemory } from "../../host/src/memory/store.ts";
+import { fingerprint, openMemory } from "../../host/src/memory/store.ts";
 import { openFolder } from "../../host/src/state-file.ts";
 import { openBoard } from "../../host/src/board/store.ts";
 import { openPerson } from "../../host/src/board/person.ts";
@@ -21,6 +21,7 @@ import { openBoard as openPageBoard } from "./global/board.ts";
 import { openServe } from "./global/serve.ts";
 import { openTools } from "./global/tools.ts";
 import { CLAIM_MS } from "../../host/src/global/records.ts";
+import { replaced } from "./memory/data.ts";
 
 const { ok, done } = check("global-order");
 const home = tempHome(), first = Number(process.argv[2] ?? 0), SEEDS = Number(process.argv[3] ?? 24), H = 3_600_000, D = 24 * H;
@@ -49,7 +50,16 @@ const jumped = (s) => words(s.split(/\n+\[The message board now/)[0]).replace(/,
 /** from where they differ */
 const apart = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return [a, b].map((s) => s.slice(Math.max(0, i - 150), i + 250)); };
 const ids = (s, re) => [...s.matchAll(re)].map((x) => x[1]).join();
+/** The one order as docs/global.md has it, said here once more: each record's number, or one more than any it comes after,
+ *  then its id. Every reader in one copy is asked against it, and so against each other. */
+function placed(recs) {
+  const by = new Map(recs.map((k) => [k.id, k])), at = new Map(), num = (k) => { if (!at.has(k.id)) { at.set(k.id, 0); at.set(k.id, Math.max(k.rec.n, ...k.rec.after.flatMap((a) => (by.get(a)?.rec.of === k.rec.of ? 1 + num(by.get(a)) : [])))); } return at.get(k.id); };
+  const later = (a, b) => num(a) - num(b) || (a.id < b.id ? -1 : 1);
+  /** the ids of what those are of, by the record that began each, the person's own first of all */
+  return { later, begun: (keep, name) => { const first = new Map(); for (const k of recs.filter(keep)) { const id = name(k), was = first.get(id); if (!was || (k.person && !was.person) || (k.person === was.person && later(k, was) < 0)) first.set(id, k); } return [...first].sort((a, b) => later(a[1], b[1])).map(([id]) => id); } };
+}
 
+const approved = (n) => !!n.approved && n.approved.fingerprint === fingerprint(n), reads = {};
 async function round(seed) {
   const jumps = seed % 2 === 1, plain = jumps ? jumped : words;
   const r = rng(seed * 6271 + 5), pick = (l) => l[Math.floor(r() * l.length)], real = { t: Date.UTC(2026, 11, 26) };
@@ -74,7 +84,10 @@ async function round(seed) {
     else if (x < 0.48 && hostNote) h.memory.write({ kind: hostNote.kind, ...(hostNote.name ? { name: hostNote.name } : {}), scope: "global", description: `${w} instead`, body: "", replaces: hostNote.id }, who);
     else if (x < 0.58) await p.call("board.post", { title: `T ${w}`, text: w });
     else if (x < 0.68 && thread) await p.call("board.post", { thread: thread.id, text: w });
-    else if (x < 0.72 && thread) await p.call("board.done", { thread: thread.id, done: !thread.done });
+    // (both at once, neither having the other's: at equal numbers, once each has what the other had)
+    else if (x < 0.7 && thread) { await give(all[0], all[1], 1); await give(all[1], all[0], 1); for (const q of pages) await q.call("board.post", { thread: thread.id, text: `${w} at once` }); }
+    else if (x < 0.71) { await give(all[0], all[1], 1); await give(all[1], all[0], 1); const l = []; for (const q of pages) l.push([q, (await q.call("memory.write", { kind: "brief", name: "deploy", description: `${w} at once`, body: `${w} by ${q.copy.me}` })).result?.note]); for (const [q, m] of l) if (m && !m.approved) await q.call("memory.change", { id: m.id, version: m.version, approve: true }); }
+    else if (x < 0.74 && thread) await p.call("board.done", { thread: thread.id, done: !thread.done });
     else if (x < 0.78) h.board.post({ title: `T ${w}`, text: w, scope: "global" }, { conversation: who.conversation }, h.board.scopesFor([]));
     else if (x < 0.84 && hostThread) h.board.reply(hostThread.id, { text: w }, { conversation: who.conversation }, h.board.scopesFor([]));
     else { const a = pick(all), b = pick(all); if (a !== b) await give(a, b, r()); }
@@ -84,11 +97,27 @@ async function round(seed) {
   real.t += 5 * H;
   const ofHost = (h) => { const s = new Set(["global", "host"]), b = h.memory.brief("deploy", s), sb = h.board.scopesFor([]), l = h.board.latest(h.board.list(sb, ["open", "claimed", "quiet", "done"])); return { standing: h.memory.standing(s), index: h.memory.index(s, { conversation: "reader" }), turn: h.memory.forTurn("reader", "which word is it", s, { index: true }), brief: b.text ?? b.why, instructions: h.board.forTurn("reader", sb), threads: l.map((t) => `- ${h.board.head(t)}`).join("\n"), posts: l.map((t) => h.board.render(t).text).join("\n") }; };
   const ofPage = async (p) => { const s = new Set(["global"]), b = p.notes.brief("deploy", s), l = await p.board.tool("reader", "board_read", { show: "all" }); return { standing: p.notes.standing(s), index: p.notes.index(s, { conversation: "reader" }), turn: p.tools.forMessage("reader", "which word is it"), brief: b.text ?? b.why, instructions: p.board.forMessage("other"), threads: l.text, posts: (await Promise.all([...p.board.list(["open", "claimed", "quiet", "done"])].map((t) => t.id).sort().map(async (id) => (await p.board.tool("reader", "board_read", { thread: id })).text))).join("\n") }; };
+  /** In one copy: what its readers say in some order, which is the one order or it isn't; and the brief that counts. */
+  const inside = (name, recs, notes, posts, given, brief, bad) => {
+    const o = placed(recs), order = (what, got, all) => { const want = all.filter((x) => got.includes(x)); if (got.join() !== want.join()) bad.push(`${name}: ${what}`, got.join(), want.join()); if (got.length > 1) reads[what] = (reads[what] ?? 0) + 1; };
+    const noteIds = o.begun((k) => k.rec.kind === "note", (k) => k.rec.of), postIds = o.begun((k) => k.rec.kind === "post", (k) => k.rec.data.post);
+    order("instructions", [...given.instructions.matchAll(/^- (p\w+), in thread/gm)].map((x) => x[1]), postIds);
+    for (const l of posts) order("a thread", l.slice(1), postIds);
+    order("standing", [...given.standing.matchAll(/^(?:- )?\[(\w+-\w+)\]/gm)].map((x) => x[1]), noteIds);
+    const ok1 = notes.filter((n) => n.kind === "brief" && n.name === "deploy" && !n.archived && approved(n)).map((n) => n.id), want = noteIds.filter((x) => ok1.includes(x)).at(-1);
+    if (ok1.length > 1) reads.brief = (reads.brief ?? 0) + 1;
+    if (brief !== want) bad.push(`${name}: brief`, brief, want);
+    // (…and the one Memory's window shows as current)
+    const h = { notes: new Map(notes.map((n) => [n.id, { ...n, asApproved: approved(n) }])) }, cur = ok1.filter((x) => !replaced(h, h.notes.get(x)));
+    if (cur.join() !== (want ?? "")) bad.push(`${name}: the window's brief`, cur.join(), want);
+  };
   const hs = hosts.slice(0, 2).map(ofHost), ps = await Promise.all(pages.map(ofPage)), out = { size: all.map((a) => a.recs().length), bad: [], long: 0 };
   for (const k of Object.keys(hs[0])) {
     if (plain(hs[0][k]) !== plain(hs[1][k])) out.bad.push(`hosts: ${k}`, ...apart(plain(hs[0][k]), plain(hs[1][k])));
     if (plain(ps[0][k]) !== plain(ps[1][k])) out.bad.push(`pages: ${k}`, ...apart(plain(ps[0][k]), plain(ps[1][k])));
   }
+  for (const [i, h] of hosts.slice(0, 2).entries()) { const b = h.memory.brief("deploy", new Set(["global", "host"])); inside(`host ${i}`, [...h.global.all()], h.memory.all().map((n) => ({ ...n, place: h.global.place(n.id)?.[0] })), h.board.list(h.board.scopesFor([]), ["open", "claimed", "quiet", "done"]).map((t) => t.posts.map((p) => p.id)), hs[i], b.note?.id, out.bad); }
+  for (const [i, p] of pages.entries()) { const b = p.notes.brief("deploy", new Set(["global"])); inside(`page ${i}`, [...p.copy.all()], (await p.call("memory.list", { archived: true, max: 5000 })).result.notes, p.board.list(["open", "claimed", "quiet", "done"]).map((t) => t.posts.map((x) => x.id)), ps[i], b.note?.id, out.bad); }
   // (a page and a host word some of it their own way: the same notes, posts and threads in the same order)
   const NOTE = /^(?:- )?\[(\w+-\w+)\]/gm, POST = /^- (p\w+), in thread/gm;
   for (const [k, f] of [["standing", (s) => ids(s, NOTE)], ["index", (s) => ids(s, NOTE)], ["instructions", (s) => ids(s, POST)], ["brief", words], ["threads", (s) => ids(s, /^- \[?(t\w{10})\b/gm)]]) if (f(hs[0][k]) !== f(ps[0][k])) out.bad.push(`a host and a page: ${k}`, f(hs[0][k]).slice(0, 900), f(ps[0][k]).slice(0, 900));
@@ -104,6 +133,8 @@ if (process.env.SHOW) for (const [s, x] of got) if (x.bad.length) console.log(s,
 const bad = got.filter(([, x]) => x.bad.length);
 ok(!bad.length, `the same records, the same words: ${SEEDS} runs of two hosts and two browsers whose clocks are weeks apart`, bad.slice(0, 2).map(([s, x]) => [s, ...x.bad.slice(0, 3)]));
 ok(got.reduce((a, [, x]) => a + x.long, 0) > 6 * SEEDS && got.every(([, x]) => x.size[0] > 25), "(and there was much to say)", got.map(([, x]) => [x.size[0], x.long]).join(" "));
+
+ok(["instructions", "a thread", "standing", "brief"].every((k) => reads[k] >= SEEDS), "(…and in each copy more than one of each, which its own readers have in the one order: instructions, posts, standing notes, briefs)", reads);
 
 // ================= two of the person's browsers, by turns
 const give = async (from, to) => { const l = [...from.copy.rows()]; return to.copy.add(l.map((r) => r.rec), from.copy.me, l.map(from.copy.age)); }, both = async (x, y) => { await give(x, y); await give(y, x); };

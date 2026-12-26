@@ -67,7 +67,7 @@ A global note that only one host has (one too large for a record, or a file the 
 
 **Uploading a file.** Its marks are the person's word only if they say so then, and the page signs those. A brief's mark holds only if its words are those it was approved in. A note there twice counts as marked if either is, in any order. Uploaded notes that wait can be confirmed all at once, in the browser they were uploaded in: a record that only says it was uploaded isn't among them. An upload can be undone in any browser of theirs: that is signed too. One made on a host before there were records, with notes of both kinds, is undone there for the host's own, and says how many are left under Every host.
 
-Only the person's later version replaces one of theirs, whatever another record says it comes after. That another browser isn't theirs holds until a yes that comes after it: a yes by a browser that hadn't heard of the no doesn't undo it.
+Only the person's later version replaces one of theirs, whatever another record says it comes after. That another browser isn't theirs holds until a yes that comes after it: a yes by a browser that hadn't heard of the no doesn't undo it. A no by a browser that was itself removed, or that came in only through one that was, doesn't count any more: then it has to be said again, from a browser that stays.
 
 **A removed device.** What a host took from it before stays, as board posts do. Nothing it signs later is taken. The person can put a note away, or withdraw a post, from any browser.
 

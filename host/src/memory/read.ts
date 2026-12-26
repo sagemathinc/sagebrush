@@ -86,11 +86,11 @@ export const sameTriggers = (a: string[] = [], b: string[] = []) => JSON.stringi
 const byAge = (a: { created: number; id: string }, b: { created: number; id: string }) => a.created - b.created || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 /** Where a note for every host stands among them, as its records say (global/records.ts, placesOf): as it began, and as it
  *  was last changed. */
-export type Places = (id: string) => readonly [number, number] | undefined;
+export type Places = (id: string) => readonly [string, string] | undefined;
 /** Notes, the oldest first, or by their last change: those for every host in the same order in every copy, whatever its
  *  clock says. */
 export const inTurn = <N extends { id: string; created: number; updated: number }>(l: N[], place?: Places, changed = false): N[] =>
-  everywhere([...l].sort((a, b) => (changed ? a.updated - b.updated : 0) || byAge(a, b)), (n) => place?.(n.id)?.[changed ? 1 : 0], (n) => n.id);
+  everywhere([...l].sort((a, b) => (changed ? a.updated - b.updated : 0) || byAge(a, b)), (n) => place?.(n.id)?.[changed ? 1 : 0]);
 /** notes in one import */
 export const IMPORT_MAX = 200;
 /** The text whose hash is a brief's fingerprint. */

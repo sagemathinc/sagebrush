@@ -189,7 +189,7 @@ export function startHost(o: HostOptions) {
   // (strict mode's working folder: never the whole home folder (its dotfiles are what other programs run and trust),
   //  so a host working in the home folder gives open models a folder of their own in it)
   const omStrictWork = resolve(o.work) === resolve(o.home ?? homedir()) ? join(o.home ?? homedir(), "sagebrush-open-models") : o.work;
-  if (!existsSync(omStrictWork)) openFolder(omStrictWork, log);
+  openFolder(omStrictWork, log);
   // (an open model's folder, and the host's tools it may get: those that reach nothing beyond the conversation, and
   //  those whose every reach the person turned on for this model; none of them on a host that refuses all reaches. Its
   //  tools and its conversation's watches (watches/reach.ts) both go by this)

@@ -19,7 +19,7 @@ export type Note = {
   /** a note for every host that the person changed in two browsers at once: what the other one says */
   beside?: { description: string; body: string; triggers?: string[]; at: number; archived?: true }[];
   /** …where it stands among those, as their records say (host/src/global/records.ts, placesOf) */
-  place?: number;
+  place?: string;
 };
 export type Entry = { id: string; at: number; action: string; summary: string; changes: { id: string; before: Note | null; after: Note | null }[]; undone?: number; undoes?: string; by?: "person" | "gardener" };
 export type Host = { id: string; name: string; on: boolean; /** whether that computer has a memory to show; undefined until it was asked */ has?: boolean; failed?: string; /** what it says is wrong with its memory */ trouble?: string; /** its notes are being asked for: those here may be older */ reading?: boolean; notes: Map<string, Note>; /** the changes to notes, newest first, once they're asked for */ log?: Entry[]; /** there are older ones than these */ older?: boolean; logFailed?: string };

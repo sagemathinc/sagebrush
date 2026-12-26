@@ -64,7 +64,7 @@ export async function openBoard(copy: Copy, notes: Notes, o: BoardOptions) {
   const holds = (p: GPost) => p.by === "person" && !p.ended && (p.until === undefined || p.until > now());
   const list = (states: readonly State[] = SHOW.open) => [...all().values()].filter((t) => states.includes(stateOf(t))).sort((a, b) => b.updated - a.updated || (a.id < b.id ? 1 : -1));
   /** …in the order every copy has them in, as an agent is given them; the latest first */
-  const latest = (l: GThread[]) => everywhere([...l].sort((a, b) => a.updated - b.updated || (a.id < b.id ? -1 : 1)), (t) => copy.place(t.id)?.[1], (t) => t.id).reverse();
+  const latest = (l: GThread[]) => everywhere([...l].sort((a, b) => a.updated - b.updated || (a.id < b.id ? -1 : 1)), (t) => copy.place(t.id)?.[1]).reverse();
   const memory = { all: () => [...notes.all().values()], get: (id: string) => notes.get(id) };
   const kept = (p: GPost) => (p.decided ? keptNote(memory, p) : undefined);
   function search(query: string): { thread: GThread; post: GPost }[] {
@@ -299,7 +299,7 @@ export async function openBoard(copy: Copy, notes: Notes, o: BoardOptions) {
     if (anew) for (const id of Object.keys(had)) had[id] = 0;
     let left = INSTRUCTIONS_BUDGET, later = 0;
     const due = [...ts.values()].flatMap((t) => t.posts.filter((p) => holds(p) && had[p.id] !== p.version && own.get(p.id)?.t.id === t.id).map((p) => ({ t, p })));
-    for (const { t, p } of everywhere(due, (x) => copy.place(`${x.t.id} ${x.p.id}`)?.[0], (x) => x.p.id)) {
+    for (const { t, p } of everywhere(due, (x) => copy.place(`${x.t.id} ${x.p.id}`)?.[0])) {
       const s = `- ${p.id}, in thread ${t.id}${t.posts[0].by === "person" ? ` ${JSON.stringify(line(t.title))}` : " (an agent started it: board_read shows what this answers)"}, ${age(p.at)}, ${FOR}${ends(p)}${had[p.id] ? " (CHANGED: this replaces what you were given)" : had[p.id] === 0 ? " (you may have had this before: don't do again what you've done)" : ""}:\n${quoted(p.text)}`;
       if (now1.length && s.length > left) { later++; continue; }
       left -= s.length; had[p.id] = p.version; now1.push(s);

@@ -27,24 +27,35 @@ export function bridgeMemory(o: { global: Global; memory: Memory; /** this host'
   };
   /** Those notes, and all that hang together with them. */
   const around = (ids: Iterable<string>) => { const got = new Set(ids); for (const id of got) for (const x of kin.get(id) ?? []) got.add(x); return got; };
-  /** What the records say, put into memory: of these notes, or of all. */
+  /** from before there were records, and replaced here: put away (see below) */
+  const away = new Set<string>(), putAway = (n: Note): Note => (away.has(n.id) ? { ...n, archived: true } : n);
+  /** notes whose file the disk didn't take as the records have them: this host's agents have them as they were till then */
+  const behind = new Set<string>();
+  function adopt(n: Note) {
+    try { memory.adopt(n); behind.delete(n.id); } catch (e) {
+      if (!behind.size) log(`[global] notes for every host stay as they were in this one's memory, what the person said of them too, until its disk takes them: ${n.id}: ${(e as Error).message}`);
+      behind.add(n.id);
+    }
+  }
+  /** What the records say, put into memory: of these notes and those that are behind, or of all. */
   function sync(ids?: Iterable<string>) {
     const was = adopting;
     adopting = true;
     try {
-      const said = notesOf(ids ? [...around(ids)].flatMap((x) => global.of(x)) : global.all());
-      const adopt = (n: Note) => { try { memory.adopt(n); } catch (e) { log(`[global] ${n.id}: ${(e as Error).message}`); } };
+      const said = notesOf(ids ? [...around([...ids, ...behind])].flatMap((x) => global.of(x)) : global.all());
       for (const [id, n] of said) {
         // (what this host knows of its own note and a record doesn't say stays)
         const here = memory.get(id), own = here?.untrusted ? undefined : here;
         adopt({ ...n, ...(own?.checks ? { checks: own.checks } : {}), ...(own?.pr ? { pr: own.pr } : {}) });
       }
+      // (one from before there were records that can't be one, or isn't yet)
+      for (const id of [...behind]) if (!global.of(id).length) { const n = memory.get(id); if (n) adopt(byAgent(putAway(n))); else behind.delete(id); }
     } finally { adopting = was; }
   }
   /** notes whose record the disk didn't take (full, say): made with the next one it does take, or at the next start */
   const left = new Set<string>();
   let told = false;
-  const again = () => { for (const id of [...left]) { const n = memory.get(id); if (!n) left.delete(id); else { put(n); if (left.has(id)) return; } } told = false; };
+  const again = () => { for (const id of [...left]) { const n = memory.get(id); if (!n) left.delete(id); else { put(putAway(n)); if (left.has(id)) return; } } told = false; };
   /** A note of this host's as a record, if there's anything new in it; or why it can't be one. */
   function put(n: Note): string | undefined {
     if (!mine(n)) return;
@@ -62,7 +73,7 @@ export function bridgeMemory(o: { global: Global; memory: Memory; /** this host'
     left.delete(n.id);
     return no;
   }
-  memory.onChange((n) => { if (adopting || !mine(n)) return; const why = put(n); if (left.size && !left.has(n.id)) again(); sync([n.id]); return why && `${memory.get(n.id)?.version === n.version ? "it stays on this host, the others don't get it" : "it stays as it was, here too"}: ${why}`; });
+  memory.onChange((n) => { if (adopting) return; if (!mine(n)) { if (behind.size) { again(); sync([]); } return; } const why = put(n); if (left.size && !left.has(n.id)) again(); sync([n.id]); return why && `${memory.get(n.id)?.version === n.version ? "it stays on this host, the others don't get it" : "it stays as it was, here too"}: ${why}`; });
   global.onChange((came) => {
     link(came);
     if (came.some((k) => k.rec.kind === "browser")) return sync();
@@ -74,10 +85,11 @@ export function bridgeMemory(o: { global: Global; memory: Memory; /** this host'
   //  In the order they were written. One that was replaced here is put away: what replaced it is only an agent's word
   //  now, and both would count)
   for (const n0 of inTurn(memory.all())) if (mine(n0) && !global.of(n0.id).length) {
-    const n: Note = n0.superseded_by ? { ...n0, archived: true } : n0;
+    if (n0.superseded_by) away.add(n0.id);
+    const n = putAway(n0);
     // (also where it can't be a record: too large, say)
     adopting = true;
-    try { memory.adopt(byAgent(n)); } catch (e) { log(`[global] ${n.id}: ${(e as Error).message}`); } finally { adopting = false; }
+    try { adopt(byAgent(n)); } finally { adopting = false; }
     put(n);
   }
   sync();
