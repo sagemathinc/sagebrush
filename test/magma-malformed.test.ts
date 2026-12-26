@@ -344,7 +344,7 @@ test("the parser's recursion: every cycle passes a charge, and at most 12 calls 
     assert.throws(() => auditParser(src.replace(from, to)), /a cycle with no charge/, to);
   }
   // (a charge that only shortens the runs between two: a statement's expression, which would leave a run of 13 calls)
-  const whole = "const refs: Target[] = [];\n    this.refSink = refs;\n\n    try {\n      const e = this.deeper(() => this.selectExpr());";
+  const whole = "let from = this.i;\n    try {\n      const e = this.deeper(() => this.selectExpr());";
   assert.ok(src.includes(whole));
   assert.ok(auditParser(src.replace(whole, whole.replace("this.deeper(() => this.selectExpr())", "this.selectExpr()"))).longest.length > 12);
 });
