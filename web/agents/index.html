@@ -77,7 +77,7 @@
   #threads .tgroup { font-size: 12px; color: var(--muted); padding: 8px 9px 2px; }
   /* (the next UI: a section for each paired host, and this browser's own; page/sidebar.ts) */
   #threads .thost { display: flex; align-items: center; padding: 8px 4px 3px 5px; font-size: 13px; }
-  #threads .thost[draggable="true"] { cursor: grab; } #threads .thost.dragging { opacity: .4; } #threads .thost.dropto { box-shadow: 0 -2px 0 var(--accent, #3d6e3e) inset; }
+  #threads .thost[draggable="true"] { cursor: grab; } #threads .thost.dragging { opacity: .4; } #threads .thost.dropto { box-shadow: 0 -2px 0 var(--accent, #3d6e3e) inset; } #threads .thost.dropto.up { box-shadow: 0 2px 0 var(--accent, #3d6e3e) inset; }
   /* (a chat dragged: the part of the list it would land in, whole, and what that does) */
   #threads { position: relative; } #threads .trow.dragging { opacity: .4; }
   html.row-drags, html.row-drags * { cursor: grabbing !important; user-select: none !important; -webkit-user-select: none !important; }
@@ -1017,6 +1017,7 @@
   .ft-hist-cell { margin: 0 0 2px; } .ft-hist-cell.markdown { background: none; } .ft-hist-out { margin: 0 0 8px; padding-left: 12px; border-left: 2px solid var(--line, #ddd); font-size: 12px; white-space: pre-wrap; }
   .ft-trash-view { border-top: 1px solid var(--line, #ddd); margin-top: 8px; padding-top: 8px; max-height: 36vh; overflow: auto; } .ft-trash-view-head { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
   .ft-row.droparea { background: rgba(26,115,232,.09); } /* the rows shown under the folder a drop goes into */
+  .ft-row.ft-above { box-shadow: inset 0 2px 0 var(--accent2); } .ft-row.ft-below { box-shadow: inset 0 -2px 0 var(--accent2); } /* where a dragged place would stand */
   .ft-row.dragging { opacity: .45; } .ft-row.pending .ft-name { color: var(--muted); } .ft-row.pending .ft-ic { opacity: .6; }
   .ft-caret { width: 12px; flex: none; font-size: 10px; color: var(--muted); text-align: center; }
   .ft-ic { width: 18px; flex: none; text-align: center; font-size: 13px; color: var(--muted); } .ft-lock { color: var(--muted); }

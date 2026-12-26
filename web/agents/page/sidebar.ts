@@ -16,7 +16,8 @@ import { filesOnWay } from "./md-composer";
 import { UNTITLED } from "../../workspace/agent-chat/title";
 import { uiNext } from "./ui-flag";
 import { agoNode } from "./questions";
-import { SIDE_FOLDED_KEY, SIDE_ORDER_KEY } from "../../workspace/hostlink/sign-out";
+import { SIDE_FOLDED_KEY } from "../../workspace/hostlink/sign-out";
+import { bySideOrder, moveSection, onSideOrder, sideOrder } from "./side-order";
 import { listedIn, projectNames } from "../project-names";
 import { newChatMenu } from "./host-agents";
 import { openProjectPage } from "./project-page";
@@ -143,9 +144,8 @@ async function deleteThread(t: Thread) {
 // which is working): a streaming reply asks for a redraw on every chunk, and a redraw replaces every row's buttons, so a
 // press on a chat or its ⋯ would lose its button before the release and the browser would dispatch no click (#18052).
 // And while the pointer is pressed in the list, a redraw waits for the release.
-const SIDE_ORDER = SIDE_ORDER_KEY, SIDE_FOLDED = SIDE_FOLDED_KEY;
+const SIDE_FOLDED = SIDE_FOLDED_KEY;
 const kept = <T>(k: string, def: T): T => { try { const v = JSON.parse(localStorage.getItem(k) ?? "null"); return v && typeof v === "object" ? (v as T) : def; } catch { return def; } };
-const sideOrder = () => { const v = kept<unknown>(SIDE_ORDER, []); return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []; };
 const folded = () => kept<Record<string, boolean>>(SIDE_FOLDED, {});
 function fold(key: string) { const f = folded(); if (f[key]) delete f[key]; else f[key] = true; try { localStorage.setItem(SIDE_FOLDED, JSON.stringify(f)); } catch {} renderSidebar(); }
 /** A new chat in this browser, from its section's + or a project's (page.ts sets it: what ＋ New chat did before there were
@@ -272,8 +272,7 @@ export function renderSidebar() {
       { key: "browser", blank: -1, name: "In this browser", title: "Chats with an agent in this browser. Drag to move.", dot: "", update: undefined, count: all.length, name2: "this browser", open: () => fold("browser"), add: () => newHere(), body: () => { mine(); if (!state.threads.length) none(); } },
     ];
     // (one not dragged yet: a project above the others, anything else below)
-    const order = sideOrder(), at = (k: string) => { const i = order.indexOf(k); return i >= 0 ? i : k.startsWith("project:") ? -1 : 1e9; };
-    sections.sort((a, b) => at(a.key) - at(b.key));
+    sections.sort((a, b) => bySideOrder(a.key, b.key));
     for (const s of sections) {
       if (s.blank >= 0) { list.append(...blankRows(s.blank, !!shut[s.key])); continue; }
       const closed = !!shut[s.key], head = Object.assign(document.createElement("div"), { className: "tgroup thost", draggable: true });
@@ -308,16 +307,16 @@ export function renderSidebar() {
       head.ondragstart = (e) => { e.dataTransfer?.setData("text/sb-section", s.key); head.classList.add("dragging"); };
       head.ondragend = () => head.classList.remove("dragging");
       const takes = (e: DragEvent) => !!e.dataTransfer?.types.includes("text/sb-section");
-      head.ondragover = (e) => { if (takes(e)) { e.preventDefault(); head.classList.add("dropto"); } };
+      head.ondragover = (e) => { if (!takes(e)) return;
+        e.preventDefault(); head.classList.add("dropto");
+        // (the line on the side it would come to)
+        const from = list.querySelector(".thost.dragging"); head.classList.toggle("up", !!from && !!(head.compareDocumentPosition(from) & Node.DOCUMENT_POSITION_FOLLOWING));
+      };
       head.ondragleave = () => head.classList.remove("dropto");
       head.ondrop = (e) => {
         if (!takes(e)) return;
         e.preventDefault(); head.classList.remove("dropto");
-        const from = e.dataTransfer?.getData("text/sb-section"), keys = sections.map((x) => x.key), i = keys.indexOf(from ?? ""), j = keys.indexOf(s.key);
-        if (i < 0 || i === j) return;
-        keys.splice(i, 1); keys.splice(j, 0, from!);
-        try { localStorage.setItem(SIDE_ORDER, JSON.stringify(keys)); } catch {}
-        renderSidebar();
+        moveSection(e.dataTransfer?.getData("text/sb-section") ?? "", s.key, sections.map((x) => x.key));
       };
       list.append(head);
       if (!closed) s.body();
@@ -499,6 +498,7 @@ export function leadSign(project: string): HTMLElement {
 }
 export function watchSidebarPress() {
   watchDrag();
+  onSideOrder(renderSidebar);
   new ResizeObserver(() => bringUp()).observe($("#threads"));
   // (a primary-button press in the list holds its redraws and the pane; the release lets what was asked for meanwhile
   //  happen, after the click the release makes has been dispatched to the button it was pressed on. A press that never
