@@ -130,6 +130,14 @@ def _alpha(alpha):
     return alpha
 
 
+def _tick_css(c):
+    """a tick mark's or label's color c as drawn, checked as matplotlib checks it"""
+    from matplotlib.colors import to_rgba
+    from matplotlib.pyplot import _css_own_alpha
+    _check_color(c)
+    return _css_own_alpha(to_rgba(c))
+
+
 def _check_color(color):
     # (an invalid colour its ValueError, as matplotlib's set_color; one Sagebrush's converter cannot read yet (an
     # xkcd: name) kept as given, as before)
