@@ -3,8 +3,13 @@
 //   chat.create {agent: "claude"|"codex"|"open", title?, key?} -> {conversation}   (its meta; "open": an open model,
 //                                                             chat.set model: its id; key: the client's own name for
 //                                                             it: the same one again gives the conversation it made)
-//   chat.list {}                                           -> {chats: [meta + last, running, queued], claudeModels,
-//                                                             modes, folder, home, work}   (home: the home folder's path; work: the
+//   chat.list {}                                           -> {chats: [meta + last, running, turn?, queued, cut?],
+//                                                             claudeModels,
+//                                                             modes, folder, home, work}   (turn: the one that runs; cut: {turn, by, why?}, the
+//                                                             last turn, if it was cut off and none has run since, and
+//                                                             who did it: person, host, program or nobody (the host was
+//                                                             killed);
+//                                                             home: the home folder's path; work: the
 //                                                             folder the agents work in, as a path of the host's
 //                                                             files, fs.*; null when it's outside the home folder)
 //                                                             (claudeModels: the Claude models the host offers, for the
@@ -42,7 +47,8 @@
 //                                                             with more; reading: {done, total}, while the index is still
 //                                                             being made; unread: the conversations whose logs can't be
 //                                                             read to their end)
-//   chat.interrupt {conversation}                          -> {interrupted}   (an error: it's stopped, but the host can't
+//   chat.interrupt {conversation, turn?}                   -> {interrupted}   (turn: the one the person saw: a later one
+//                                                             goes on; one that was cut off isn't gone on with. An error: it's stopped, but the host can't
 //                                                             write that down, so a restart may run it)
 //   chat.retry {conversation, turn}                        -> {retried}   (the conversation's last turn, whose agent's
 //                                                             program couldn't be installed: its messages, in a new
@@ -202,8 +208,8 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
   });
   t.register({
     name: "chat.interrupt",
-    params: (raw) => ({ conversation: convOf(obj(raw)) }),
-    handler: (p) => { known(p.conversation); return { interrupted: chats.interrupt(p.conversation) }; },
+    params: (raw) => { const o = obj(raw); return { conversation: convOf(o), turn: o.turn === undefined ? undefined : str(o, "turn", { max: 64 }) }; },
+    handler: (p) => { known(p.conversation); return { interrupted: chats.interrupt(p.conversation, p.turn) }; },
   });
   t.register({
     name: "chat.retry",

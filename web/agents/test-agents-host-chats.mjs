@@ -17,6 +17,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
+import { plainBox } from "./plain-box.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -66,7 +67,7 @@ try {
   const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
   const seen = async (expr, ms = 10000) => { try { await until(expr, ms); return true; } catch { return false; } };
   await send("Runtime.enable");
-  await send("Page.enable");
+  await send("Page.enable"); await plainBox(send);
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
   const go = async (url) => {
     await send("Page.navigate", { url });
@@ -166,7 +167,7 @@ try {
   await say("slow one");
   ok("HC-running", await seen(`!document.querySelector("#stop").hidden && !!document.querySelector('#threads .thread[data-thread="${id}"] .dot')`, 5000), "a turn runs: Stop is there, the list marks it", await ev(side));
   await click("#stop");
-  ok("HC-stopped", await seen(`/Interrupted/.test(${log}) && document.querySelector("#stop").hidden`, 10000), "…Stop stops it", await ev(log));
+  ok("HC-stopped", await seen(`/You stopped this turn/.test(${log}) && !/Don't go on/.test(${log}) && document.querySelector("#stop").hidden`, 10000), "…Stop stops it, and the turn says that the person did", await ev(log));
   ok("HC-told-stopped", await seen(`${told} === "Claude Code stopped."`, 3000), "…and a screen reader is told so", await ev(told));
 
   // ---- renamed, pinned, deleted, there
@@ -251,6 +252,30 @@ try {
   const silent = await heard();
   H = startHost({ ...hostOpts, port: hostPort });
   ok("HC-told-opened", silent === "[]" && (await seen(`${told} === "lab box: connected again."`, 40000)), "its host went while another chat was shown: opening it says nothing; that it's back is said", { silent, now: await heard(), who: await ev(who) });
+  }
+
+  // ---- Claude and Codex offered in this tab too, Codex chosen last there: its version and menus stand under this
+  //  browser's own chats, never under the host's, whose agent and model the header says; nor once its frame has started
+  {
+  const FRAME = `<!doctype html><script>addEventListener("message", (e) => { if (e.source === parent && e.data?.connect) { window.p = e.ports[0]; p.postMessage({ ready: { v: 1, claude: "2.1.354", codex: "0.177.4" } }); p.postMessage({ catalog: { codex: [{ slug: "gpt-x", name: "GPT-X", efforts: ["low"], isDefault: true, defaultEffort: "low" }] } }); } }); parent.postMessage({ hello: { v: 1 } }, "*");</script>`;
+  const linux = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response(FRAME, { headers: { "content-type": "text/html", "cross-origin-opener-policy": "same-origin", "cross-origin-embedder-policy": "require-corp", "cross-origin-resource-policy": "cross-origin" } }) });
+  try {
+  const row = `(() => { const b = document.querySelector("#agent-opts"); return b.hidden ? "" : b.textContent; })()`;
+  await send("Page.setBypassCSP", { enabled: true });
+  await ev(`(localStorage.setItem("lp-linux-origin", "http://localhost:${linux.port}"), localStorage.setItem("lp-agent", "codex"), true)`);
+  await go(`${origin}/agents/?speed=20&ui=next&chat=${id}`);
+  await until(`/Claude Code[^]*on lab box/.test(${who}) && !!document.querySelector("#lp-term-btn")`, 15000);
+  ok("HC-menus-none", (await ev(row)) === "", "a host's chat: no menus of the agent last chosen in this tab", await ev(row));
+  await click("#new"); await until(`!!document.querySelector(".new-menu")`, 5000);
+  await ev(`([...document.querySelectorAll(".new-menu button")].find((b) => /In this browser/.test(b.textContent)).click(), true)`);
+  ok("HC-menus-here", await seen(`/^Codex 0\\.177\\.4/.test(${row})`, 5000), "…under one in this browser they are there", await ev(row));
+  await click(`#threads .thread[data-thread="${id}"]`);
+  await until(`/on lab box/.test(${who})`, 5000);
+  const back = await ev(row);
+  await ev(`(localStorage.removeItem("lp-codex-models"), document.querySelector("#lp-term-btn").click(), true)`);
+  await until(`/GPT-X/.test(localStorage.getItem("lp-codex-models") ?? "")`, 15000);
+  ok("HC-menus-back", back === "" && (await ev(row)) === "", "back to the host's: gone, also once the tab's agent has started and said its models", { back, now: await ev(row) });
+  } finally { await ev(`(localStorage.removeItem("lp-linux-origin"), localStorage.removeItem("lp-agent"), true)`).catch(() => {}); await send("Page.setBypassCSP", { enabled: false }); linux.stop(true); }
   }
 
   // ---- the classic UI: none of it, with the host still paired
