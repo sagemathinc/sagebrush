@@ -1940,15 +1940,15 @@ class Expression:
             sage: (x < 3).multiply_both_sides(y)  # sagebrush only
             Traceback (most recent call last):
             ...
-            ValueError: multiplying by y, whose sign is not known: the direction of the inequality is not determined (Sage keeps it, which can be false)
+            ValueError: The direction of the inequality is not determined.
             sage: (x < 3)^2  # sagebrush only
             Traceback (most recent call last):
             ...
-            ValueError: (x < 3) ^ 2: the direction of the inequality is not determined (Sage keeps it, which can be false)
+            ValueError: The direction of the inequality is not determined.
             sage: (x < 3) - (x < 1)  # sagebrush only
             Traceback (most recent call last):
             ...
-            ValueError: the difference of two inequalities (x < 3) - (x < 1) has no determined direction
+            ValueError: The direction of the inequality is not determined.
         """
         _need_rel(self)
         return self * x

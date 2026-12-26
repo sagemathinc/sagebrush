@@ -1568,6 +1568,16 @@ class Polyhedron_:
 
     # -- constructions
     def polar(self, in_affine_span=False):
+        """The polar: every w with <w, v - c> <= 1 for all v of the polytope, c its
+        center. A lattice polytope is taken about the origin, with <w, v> >= -1.
+
+        EXAMPLES::
+
+            sage: polytopes.cube().polar().n_vertices()
+            6
+            sage: Polyhedron([(0, 0), (4, 0), (0, 4)], base_ring=QQ).polar().vertices()
+            (A vertex at (3/4, 3/4), A vertex at (0, -3/4), A vertex at (-3/4, 0))
+        """
         lattice = self._ring == "ZZ"
         if lattice:
             if in_affine_span:
@@ -2466,6 +2476,15 @@ class _Polytopes:
         return _with_backend(P, backend)
 
     def regular_polygon(self, n, exact=True, base_ring=None, backend=None):
+        """The regular polygon with n vertices on the unit circle, one of them (0, 1).
+
+        EXAMPLES::
+
+            sage: P = polytopes.regular_polygon(4); P.n_vertices(), P.volume()
+            (4, 2)
+            sage: polytopes.regular_polygon(5, base_ring=RDF).n_vertices()
+            5
+        """
         sa = _sa()
         n = int(sa.ZZ(n))
         if n < 3:

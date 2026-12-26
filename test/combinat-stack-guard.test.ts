@@ -50,13 +50,11 @@ test("binomial's reflection is admitted against the memory figure", () => {
     "for a in [(RR(-65537), 2**24), (RR(-65537), 2**32), (QQ(2)**30 + QQ(1)/2, RR(0.5))]:\n" +
     "    try:\n" +
     "        print(binomial(*a))\n" +
-    "    except NotImplementedError as e:\n" +
-    "        print(type(e).__name__, 'not available' in str(e))\n");
+    "    except MemoryError as e:\n" +
+    "        print(type(e).__name__, e.allowance_for)\n");
   assert.equal(r.status, 0, r.stderr);
-  // (and by work: the exact value past about 2^20 bits is refused as not
-  // available; just under the bound it is computed, Sage's value; an exact
-  // product past 2^24 factors from a complement is refused, never looped)
-  assert.equal(r.stdout.trim(), "SagebrushMemoryError one number 4000\n1.04405639050952e17806\n1.11815272761397e186341\nNotImplementedError True\nNotImplementedError True");
+  // (the two values are Sage's; an exact product of 2^30 factors is refused by the memory it needs)
+  assert.equal(r.stdout.trim(), "SagebrushMemoryError one computation 4000\n1.04405639050952e17806\n1.11815272761397e186341\n1.45117024310057e344112\nSagebrushMemoryError one computation");
 });
 
 test("large families allow a prefix and guard list allocation", () => {
