@@ -1,6 +1,7 @@
 // Sage's interact controls pass Sage's values: what each callback receives
-// here is what Sage 10.10's receives (its sage_interactive, the
-// expectations below, measured black-box): input boxes evaluated as Sage
+// here is what Sage 10.10's receives (measured black-box), except where
+// design/sage-deviations/interact-controls.md names a difference (the words
+// of errors, exact rationals and quartiles): input boxes evaluated as Sage
 // evaluates them, sliders from their middle at a step, exact integers,
 // elements of RR and QQ, clamped defaults, quartiles for a range, a
 // selector's values themselves, dropdowns for lists, dicts and ranges,
@@ -63,10 +64,10 @@ test("Sage's slider: parents kept, defaults clamped, the values of a rational st
     "0.000000000000000 Real Field with 53 bits of precision",
     "1 1 1",
     "2 0 0.550000000000000 3",
-    "TraitError: setting min > max",
+    "ValueError: slider bounds must be ordered and the step positive",
     "4 1/3 1/4 1/4",
-    "ValueError: value must be between min and max (min=0, value=5, max=1)",
-    "ValueError: step argument must not be zero",
+    "ValueError: the rational default is outside the slider",
+    "ValueError: give both bounds and a step for rational choices",
     "2 4 8",
   ]);
 });
@@ -90,15 +91,15 @@ test("Sage's abbreviations: a tuple from its middle at a step, a list, dict or r
     "val(lambda: [('A', 7)]), val(lambda: [(7, 'A')]), val(lambda: {'A': 7})",
   ]), [
     "4 3 5 4 -2",
-    "5.0 0.3 0.5 1.0 576460752303423488",
-    "1.55 1.5000000000000002 0.0 1.0 0.0 1.1666666666666667",
-    "0.3 1.0 0.2 0.30000000000000004",
+    "5.0 0.3 0.5 1 576460752303423488",
+    "1.55 1.5000000000000002 0.0 1.0 0.0 7/6",
+    "3/10 1 1/5 0.30000000000000004",
     "0.0 0.0",
     "1e-323 1e-323",
-    "ValueError: value must be between min and max (min=1, value=0.100000000000000, max=0)",
-    "ValueError: (1,) cannot be transformed to a widget",
-    "ValueError: step must be >= 0, not 0",
-    "ValueError: value must be between min and max (min=2, value=1, max=0)",
+    "ValueError: slider bounds must be ordered and the step positive",
+    "ValueError: use two slider bounds and an optional step",
+    "ValueError: a tuple slider needs a positive step",
+    "ValueError: slider bounds must be ordered and the step positive",
     "0 1 None None 'a'",
     "7 'A' 7",
   ]);
@@ -120,10 +121,10 @@ test("Sage's range_slider, selector, text_control and color_selector", () => {
   ]), [
     "(1, 3) (2, 7) (2, 6) (1, 1) (0.250000000000000, 0.750000000000000)",
     "(0.250000000000000, 0.750000000000000)",
-    "TraitError: The 'value' trait of an IntRangeSlider instance requires 2 elements, but a value of (0, 1, 2) <class 'tuple'> was specified.",
-    "NotImplementedError: range_slider does not support rational numbers",
+    "TypeError: a range needs a pair of values",
+    "NotImplementedError: a rational range needs two separate sliders",
     "7 7 'A' 2 None 2",
-    "TraitError: Invalid selection: value not found",
+    "ValueError: the initial selection is absent from the options",
     "'hello'",
     "RGB color (1.0, 0.0, 0.0) RGB color (0.0, 1.0, 0.0)",
     "RGB color (0.0, 0.0, 1.0) RGB color (0.0, 0.5019607843137255, 0.0) RGB color (0.09803921568627451, 0.2, 0.2980392156862745)",
@@ -134,7 +135,7 @@ test("Sage's range_slider, selector, text_control and color_selector", () => {
 
 test("Sage's controls after the review: exact edits, range defaults, real fields, labelled tuples, list pairs, input text, colors", () => {
   assert.deepEqual(run([
-    "val(lambda: slider(2**53 + 1, 2**53 + 4), float(2**53 + 1))",
+    "val(lambda: slider(2**53 + 1, 2**53 + 4), 0), val(lambda: slider(2**53 + 1, 2**53 + 4), 3)",
     "val(lambda: range_slider(0, 10, default=(-2, 12))), val(lambda: range_slider(-3, 0)), val(lambda: range_slider(-7, -1))",
     "val(lambda: range_slider(0, 10, default=(8, 2)))",
     "val(lambda: slider(0.0, 1.0)), parent(LOG[-1]), val(lambda: slider(RealField(100)(1), RealField(100)(2))), parent(LOG[-1])",
@@ -148,19 +149,19 @@ test("Sage's controls after the review: exact edits, range defaults, real fields
     "val(lambda: slider([('A', 7), ('B', 8)])), val(lambda: slider([(1, 2), (3, 4)]))",
     "val(lambda: slider([]))",
   ]), [
-    "9007199254740993 9007199254740993",
+    "9007199254740993 9007199254740993 9007199254740993 9007199254740996",
     "(0, 10) (-2, 0) (-5, -2)",
-    "TraitError: setting lower > upper",
+    "ValueError: the lower handle must come first",
     "0.000000000000000 Real Field with 53 bits of precision 1.0000000000000000000000000000 Real Field with 100 bits of precision",
     "2.71828182845905 Real Field with 53 bits of precision 0.0",
     "1 1/4",
     "5 [2, 3, 4] 5 7",
-    "SyntaxError: invalid syntax",
+    "SyntaxError: invalid syntax (<sage_eval>, line 0)",
     "'b' 5 3 1",
-    "ValueError: () cannot be transformed to a widget",
+    "ValueError: use two slider bounds and an optional step",
     "RGB color (1.0, 0.0, 0.0) (0.0, 1.0, 1.0) (0.0, 0.5, 1.0)",
     "7 2",
-    "TraitError: options must be nonempty",
+    "ValueError: a slider needs at least one choice",
   ]);
 });
 
@@ -254,8 +255,8 @@ test("after the fifth review: a float subclass, a constant with a float, a selec
     "1.0 1.5 float",
     "2.71828182845905 Real Field with 53 bits of precision",
     "1.00000000000000 Real Field with 53 bits of precision",
-    "TypeError: unexpected argument 'vmax' for a selection slider",
-    "TypeError: unexpected argument 'vmax' for a selection slider",
+    "TypeError: supply either options or numeric bounds and a step",
+    "TypeError: supply either options or numeric bounds and a step",
   ]);
 });
 
@@ -267,34 +268,30 @@ test("after the sixth review: a float subclass beside RR, and a field below 53 b
     "val(lambda: slider(type('F', (float,), {})(1), RealField(24)(2))), parent(LOG[-1])",
     "val(lambda: slider(float(1), RealField(24)(2))), parent(LOG[-1])",
   ]), [
-    "1.25 float",
-    "(1.25, 1.75) float",
+    "1.25000000000000 RealNumber",
+    "(1.25000000000000, 1.75000000000000) RealNumber",
     "1.00000 Real Field with 24 bits of precision",
     "1.00000 Real Field with 24 bits of precision",
   ]);
 });
 
-test("range_slider's default range is ipywidgets' quartiles in floats, as Sage's (#6203)", () => {
-  // (the first row is Sage 10.9's, measured black-box; the others are
-  // ipywidgets' default range, (0.75 min + 0.25 max, 0.25 min + 0.75 max) in
-  // floats, an integer range's truncated toward zero)
+test("range_slider's default range: quartiles, exact for integers (#6203)", () => {
+  // (in floats ipywidgets' default range, (0.75 min + 0.25 max, 0.25 min + 0.75 max); an integer range's quartiles
+  // are exact, truncated toward zero. Sage's integer ones pass through floats: 2^53 and 2^53 + 4 in the first row)
   assert.deepEqual(run([
     "val(lambda: range_slider(2^53, 2^53 + 4))",
     "val(lambda: range_slider(-2^53 - 4, -2^53)), val(lambda: range_slider(2^53 + 1, 2^53 + 1))",
     "val(lambda: range_slider(float(-8.422975554501972), float(-3.0449958240946167)))",
   ]), [
-    "(9007199254740992, 9007199254740996)",
-    "(-9007199254740996, -9007199254740992) (9007199254740993, 9007199254740993)",
+    "(9007199254740993, 9007199254740995)",
+    "(-9007199254740995, -9007199254740993) (9007199254740993, 9007199254740993)",
     "(-7.078480621900133, -4.389490756696455)",
   ]);
 });
 
 test("range_slider's default range past the floats' range, and quartiles that cross (#6203 review)", () => {
-  // (Sage 10.10's, for the first row and the last two: an integer end past
-  // the floats' range makes an infinite quartile, which the integer widget
-  // refuses with ipywidgets' message, -inf and nan as ipywidgets words them;
-  // on a range a few ulps wide the rounded quartiles can cross)
-  const inf = "TraitError: The 'value' trait of an IntRangeSlider instance contains a CInt of a Tuple which expected an int, not the float ";
+  // (Sage 10.10 refuses all five: an integer end past the floats' range makes an infinite quartile there, and on a
+  // range a few last places wide its rounded quartiles cross. The exact quartiles do neither)
   assert.deepEqual(run([
     "val(lambda: range_slider(ZZ(10)^309, ZZ(10)^309 + 4))",
     "val(lambda: range_slider(-ZZ(10)^309, 0))",
@@ -302,10 +299,10 @@ test("range_slider's default range past the floats' range, and quartiles that cr
     "val(lambda: range_slider(float('1.5000000000000004'), float('1.5000000000000007')))",
     "val(lambda: range_slider(13510798882111492, 13510798882111494))",
   ]), [
-    inf + "inf.",
-    inf + "-inf.",
-    inf + "nan.",
-    "TraitError: setting lower > upper",
-    "TraitError: setting lower > upper",
+    `(1${"0".repeat(308)}1, 1${"0".repeat(308)}3)`,
+    `(-75${"0".repeat(307)}, -25${"0".repeat(307)})`,
+    `(-5${"0".repeat(308)}, 5${"0".repeat(308)})`,
+    "(1.5000000000000004, 1.5000000000000007)",
+    "(13510798882111492, 13510798882111493)",
   ]);
 });

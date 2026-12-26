@@ -200,7 +200,7 @@ for bad in [lambda: slider([]), lambda: slider([1,2],4), lambda: slider([1,2],st
     except (TypeError, ValueError, NotImplementedError):
         continue
     raise AssertionError("invalid arguments accepted")
-for huge in [lambda: slider(0,1,1/10^15),lambda: slider(0,10^25),lambda: selector(range(10^12))]:
+for huge in [lambda: slider(0,1,1/10^15),lambda: selector(range(10^12))]:
     try:
         huge()
     except MemoryError:
@@ -225,6 +225,10 @@ assert slider(0,1,1/3,0.6666666666666666)._initial() == 1/3
 assert range_slider(-10,-1).convert([-7,-3]) == (-7,-3)
 assert slider(2^60+1,2^60+8,3,2^60+2).convert(1) == 2^60+2
 assert ui._snap(2^60+8,2^60+1,3,2^60+10) == 2^60+7
+assert slider(0,10^25,default=10^24+1)._initial() == 10^24+1
+assert slider(0,2^60).convert(2.0^59) == 2^59
+assert parent(ui._sage_control("x",(0,2^60))._initial()) is ZZ
+assert slider({"A":7,"B":8}).convert(1) == "B" and slider({("a",7):1,"b":2})._initial() == ("a",7)
 
 import ipywidgets as iw
 for widget,kind,wire,result in [

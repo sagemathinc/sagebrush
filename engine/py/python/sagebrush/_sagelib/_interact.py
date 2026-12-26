@@ -69,7 +69,11 @@ def _wide(n):
 
 def _snap(x, lo, step, hi):
     x = min(hi, max(lo, x))
-    return lo + int((x - lo) // step) * step
+    q = (x - lo) / step if isinstance(x - lo, float) or isinstance(step, float) else None
+    # (0.1, 0.5, 0.2) starts at 0.1 + 0.2: a quotient of floats a few last
+    # places below a whole number is that number.
+    k = round(q) if q is not None and math.isfinite(q) and abs(q - round(q)) <= 1e-12 * max(1, abs(q)) else int((x - lo) // step)
+    return lo + k * step
 
 
 def _room(count, size=128):
@@ -163,11 +167,16 @@ class _Slider(Control):
         self.vmin, self.vmax, self.step = a, b, step
         if self.kind == "range":
             if default is None:
-                default = (_quarter(a, b, self.ints), _quarter(b, a, self.ints))
+                # (on a range a few last places wide the rounded quartiles can cross)
+                default = tuple(sorted((_quarter(a, b, self.ints), _quarter(b, a, self.ints))))
             start = tuple(self._coordinate(x) for x in _pair(default))
         else:
             start = self._coordinate(0 if default is None else default)
-        if self.ints and any(_wide(x) for x in (a, b, step)):
+        # Past 2^53 two integers can share a page coordinate. A slider of up
+        # to a thousand such values sends their places instead. On a longer
+        # one the handle can't be set to single integers anyway: it sends a
+        # double, and the start stays exact.
+        if self.ints and any(_wide(x) for x in (a, b, step)) and (b - a) // step < 1000:
             self._indexed(a, b, step, start, label)
         else:
             super().__init__(start, label)
@@ -196,7 +205,13 @@ class _Slider(Control):
         self.default = indices if self.kind == "range" else indices[0]
 
     def _coordinate(self, x):
-        x = int(x) if self.ints else _num(float(x))
+        if self.ints:
+            x = int(x)
+        else:
+            try:
+                x = _num(float(x))
+            except OverflowError:
+                x = self.vmax if x > 0 else self.vmin
         return min(self.vmax, max(self.vmin, x))
 
     def spec(self):
@@ -433,6 +448,8 @@ def _field(numbers):
         if x is None or isinstance(x, int):
             continue
         p = sa.parent(x)
+        if isinstance(p, type) and issubclass(p, float):
+            p = float
         if p is sa.QQ:
             if field is None:
                 field = p
@@ -457,7 +474,8 @@ def _sage_slider(c, vmin, vmax, step_size, default, label, display_value):
             raise NotImplementedError("a range control requires numeric bounds")
         if vmax is not None or step_size is not None:
             raise TypeError("supply either options or numeric bounds and a step")
-        values, c.spec_labels = _options(vmin, True)
+        # (a dict's keys are the choices here: Sage 10.10 passes 'A' for {'A': 7})
+        values, c.spec_labels = (_items(vmin), None) if isinstance(vmin, dict) else _options(vmin, True)
         c._choices(values, default, label)
         return
     c.field = _field((vmin, vmax, step_size))
@@ -514,7 +532,7 @@ class input_box(_InputBox):
         from sage_all import sage_eval
         if self.type is str:
             return str(v)
-        value = sage_eval(str(v), locals=vars(__main__))
+        value = sage_eval(str(v).strip(), locals=vars(__main__))
         return value if self.type is None else self.type(value)
 
 

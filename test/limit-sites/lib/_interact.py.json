@@ -29,6 +29,11 @@
   "owner": "interact",
   "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
  },
+ "lib/_interact.py :: _Slider._coordinate :: x = self.vmax if x > 0 else self.vmin #0": {
+  "class": "none",
+  "owner": "sagebrush-gpu1",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ },
  "lib/_interact.py :: _Slider.spec :: s.update(min=self.vmin, max=self.vmax, step=self.step, ints=self.ints, #0": {
   "class": "none",
   "owner": "interact",
