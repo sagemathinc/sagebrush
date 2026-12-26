@@ -258,7 +258,8 @@ def in_turn(f, times, n):
 test("a clock that moves in steps, as a browser's, does not end the compiling of a loop that gains", () => {
   const r = spawnSync(process.execPath, ["-e", `
 const real = performance.now.bind(performance), step = Number(process.argv[1]);
-performance.now = () => Math.floor(real() / step) * step;
+let reads = 0;
+performance.now = () => { reads++; return Math.floor(real() / step) * step; };
 const C = require(process.argv[2] + "/compile"), { auto } = require(process.argv[2] + "/jit/state");
 C.initParser().then(() => {
   C.R.importModule("sys").path.push(C.libDir());
@@ -266,12 +267,61 @@ C.initParser().then(() => {
   const m = C.execModule("def longer(n):\\n    s = 0.5\\n    for i in range(n): s = s * 0.5 + i\\n    return s\\ndef run(times):\\n    for k in range(times): longer(400)\\n", "<steps>", "steps");
   m.run(100000);
   const h = m.longer.$hot;
-  console.log(h.on, h.checks, h.d.jit);
+  // (then the clock is asked a few times a call, not until it moves)
+  reads = 0;
+  const { checks } = h;
+  let calls = 0;
+  while (calls < 1000 && h.checks === checks) { m.run(1); calls++; }
+  console.log(h.on, h.checks, h.d.jit, reads / calls);
 });`, "0.02", join(__dirname, "..", "src")], { encoding: "utf8" });
-  const [on, checks, compiled] = r.stdout.trim().split(" ");
+  const [on, checks, compiled, reads] = r.stdout.trim().split(" ");
   assert.equal(on, "true", r.stdout + r.stderr);
   // (not nearly every call, as when a time of 0 allowed a check)
   assert.ok(Number(checks) > 0 && Number(checks) < 1000 && Number(compiled) > 80_000, r.stdout);
+  assert.ok(Number(reads) < 100, `the clock is read ${reads} times a call`);
+});
+
+test("on a busy machine, calls that were interrupted are not taken for long ones, nor long ones for interrupted", () => {
+  // (a clock as a process sees it that runs for 1 ms and then waits for 3 ms, again and again; at most 1 ms from one look
+  //  to the next, so that this machine's own load doesn't count)
+  const r = spawnSync(process.execPath, ["-e", `
+const real = performance.now.bind(performance);
+let last = real(), run = 0;
+performance.now = () => { const t = real(); run += Math.min(t - last, 1); last = t; return run + 3 * Math.floor(run); };
+const C = require(process.argv[1] + "/compile"), { auto } = require(process.argv[1] + "/jit/state");
+C.initParser().then(() => {
+  C.R.importModule("sys").path.push(C.libDir());
+  auto.on = true;
+  const m = C.execModule(process.argv[2], "<busy>", "busy");
+  // (called from here: a Python loop around them would soon be compiled with them in it)
+  for (let i = 0; i < 2_000_000 && m.tiny.$hot.on; i++) m.tiny(3);
+  for (let i = 0; i < 2_000_000 && m.tiny_float.$hot.on; i++) m.tiny_float(m.one, 3);
+  m.in_turn(400);
+  console.log(["tiny", "tiny_float", "mixed"].map(f => m[f].$hot.on + " " + m[f].$hot.checks).join(", "));
+});`, join(__dirname, "..", "src"), `
+def tiny(n):
+    s = 0
+    for i in range(n): s += i
+    return s
+def tiny_float(x, n):
+    s = 0
+    for i in range(n): s += i
+    return s
+one = 1.0
+size = 3
+def mixed(x):
+    s = 0.5
+    for i in range(size): s = s * x + i
+    return s
+def in_turn(times):
+    global size
+    for k in range(times):
+        size = 3
+        for i in range(50): mixed(0.5)
+        size = 100000
+        mixed(0.5)
+`], { encoding: "utf8" });
+  assert.match(r.stdout, /^false \d+, false \d+, true \d+\n$/, r.stdout + r.stderr);
 });
 
 test("calls that a check makes to time them are not counted", async () => {

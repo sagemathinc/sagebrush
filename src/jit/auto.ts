@@ -52,8 +52,16 @@ function clockStep(): number {
   }
   return step;
 }
-/** From here on (ms) a call is much longer than one of `ms`, and longer than one step of the clock. */
-const muchLonger = (ms: number) => Math.max(LONGER * ms, 1.5 * clockStep());
+/** From here on (ms) a call is much longer than one of `ms`, and longer than one step of the clock (as last measured: every compiled call asks). */
+const muchLonger = (ms: number) => Math.max(LONGER * ms, 1.5 * step);
+/** The lengths of calls are kept in classes, four to each doubling of the nanoseconds. */
+const CLASSES = 128;
+function classOf(ms: number): number {
+  const ns = Math.max(4, Math.min(ms * 1e6, 2 ** 31 - 1)) | 0, e = 31 - Math.clz32(ns);
+  return 4 * e + (ns >> e - 2 & 3);
+}
+/** The end of a class in ms. */
+const classEnd = (b: number) => (5 + (b & 3)) * 2 ** ((b >> 2) - 2) / 1e6;
 /** The time of one call of `run`, the shorter of two rounds, and that of all of them. null where the clock is too coarse to tell. */
 function timed(run: () => void): { one: number; all: number } | null {
   const enough = STEPS * clockStep();
@@ -90,11 +98,13 @@ export class Hot {
   /** The compiled calls after the first check and their time; halved when a check of a typical call has said something. */
   private calls = 0;
   private spent = 0;
-  /** That time by the length of a call: at b, the calls of 2^b to 2^(b + 1) ns. */
-  private lengths: Float64Array | null = null;
-  /** The arguments of the last call that was timed in a check, and its compiled time. */
-  private timedArgs: any[] | null = null;
+  /** That time by the length of a call (classOf). */
+  private lengths: number[] | null = null;
+  /** The compiled time of the call that was timed last in a check. */
   private timedMs = 0;
+  /** So many long calls are taken as they are, before one is run again; and how many the next time one was long again. */
+  private believe = 0;
+  private believed = 1;
   /** A check runs compiled calls to time them. */
   private timing = false;
   /** The check before which the interpreter runs a while. */
@@ -130,20 +140,21 @@ export class Hot {
     if (jit === null) return null;
     ready = true;
     const t0 = performance.now(), check = tuning.check === Infinity ? Infinity : this.saved * tuning.check, kept: { held: Held | null } = { held: null };
+    let doubt = 0;
     const r = jit.tryCall(d, args, make => {
       if (this.timing) return;
       const t = performance.now() - t0;
       // (a check costs the interpreter's time and the compiled call's)
       // (not the first: it compiled, and may have loaded the compiler)
-      if (this.checks > 0 && !this.interrupted(args, t)) {
-        this.calls++;
-        this.spent += t;
-        (this.lengths ??= new Float64Array(32))[31 - Math.clz32(Math.min(t * 1e6, 2 ** 31) | 1)] += t;
+      if (this.checks > 0) {
+        if (this.timedMs > 0 && t < PAUSE && t >= muchLonger(this.timedMs) && --this.believe < 0 && make().pure) doubt = t;
+        else this.count(t);
       }
       // (no time at all: the clock has not moved. Over many calls the times still add up)
       if (check === Infinity || t > 0 && check >= t * (this.ratio + 1)) (kept.held = make()).ms = t;
       else this.saved += t * Math.max(this.ratio - 1, LEAST);
     });
+    if (doubt) this.count(this.shortest(args, doubt));
     if (r && kept.held) return this.compare(args, kept.held);
     if (r) { this.misses = 0; return r; }
     this.start = 0;
@@ -193,7 +204,7 @@ export class Hot {
       // (one step of a coarse clock can be a very short call)
       if (held.pure && tuning.check !== Infinity && t < Math.max(SHORT, 2 * clockStep()) && held.ms < PAUSE) {
         const both = this.bothTimes(args);
-        if (both) { this.timedArgs = args; this.timedMs = both.compiled; }
+        if (both) this.timedMs = both.compiled;
         // (small calls are checked first, and large ones may be what the function is for)
         if (both && both.compiled >= average * TYPICAL && this.longer(both.compiled) <= this.spent * SHARE) {
           const measured = both.python / both.compiled;
@@ -201,7 +212,7 @@ export class Hot {
           this.ratio = this.checks > 2 ? measured : (this.ratio + measured) / 2;
           this.spent /= 2;
           this.calls /= 2;
-          if (this.lengths) for (let b = 0; b < 32; b++) this.lengths[b] /= 2;
+          if (this.lengths) for (let b = 0; b < CLASSES; b++) this.lengths[b] /= 2;
         }
       } else this.ratio = (this.ratio + t / Math.max(held.ms, 1e-4)) / 2; // (half the last one: one slow moment is not the rule)
       this.on = true;
@@ -209,19 +220,41 @@ export class Hot {
     }
     return { value };
   }
-  /**
-   * A call with the same numbers as the one timed last that took much longer: a busy machine did something else in
-   * between, which can be most of the time. It is no long call. (an array's elements may have changed)
-   */
-  private interrupted(args: any[], t: number): boolean {
-    const a = this.timedArgs;
-    return a !== null && t >= muchLonger(this.timedMs) && a.length === args.length && args.every((x, i) => x === a[i] && typeof x !== "object");
+  private count(t: number) {
+    this.calls++;
+    this.spent += t;
+    (this.lengths ??= Array(CLASSES).fill(0))[classOf(t)] += t;
   }
-  /** The compiled time in calls that were much longer than one of `ms`. */
+  /**
+   * A compiled call took `t`, much longer than the one timed last. It may do more; or a busy machine did something else
+   * in between, which can be most of the time. So it is run again, twice at most: the shortest time is its own. Where
+   * such calls are long again, this is done for one in 2, 4, 8, ... of them.
+   */
+  private shortest(args: any[], t: number): number {
+    const { d } = this, { jit, python, bigints } = d, least = muchLonger(this.timedMs);
+    this.timing = true;
+    try {
+      for (let i = 0; i < 2 && t >= least; i++) {
+        const t0 = performance.now(), before = d.jit;
+        this.f(...args);
+        if (d.jit === before + 1) t = Math.min(t, performance.now() - t0);
+      }
+    } finally {
+      this.timing = false;
+      // (nobody has seen these results: they are not counted)
+      d.jit = jit;
+      d.python = python;
+      d.bigints = bigints;
+    }
+    this.believed = t >= least ? Math.min(this.believed * 2, 1024) : Math.max(this.believed / 2, 1);
+    this.believe = this.believed - 1;
+    return t;
+  }
+  /** The compiled time in calls that were much longer than one of `ms` (a class that such calls share with shorter ones counts). */
   private longer(ms: number): number {
-    const least = muchLonger(ms) * 1e6;
+    const least = muchLonger(ms);
     let sum = 0;
-    for (let b = 0; this.lengths && b < 32; b++) if (2 ** b >= least) sum += this.lengths[b];
+    for (let b = 0; this.lengths && b < CLASSES; b++) if (classEnd(b) >= least) sum += this.lengths[b];
     return sum;
   }
   /**
