@@ -100,8 +100,9 @@ def _linespec(s):
             ls = ch
         elif ch in "rgbcmykw":
             color = _NAMED[ch]
-        elif ch in _MARKERS:
-            marker = ch
+        elif ch in _MARKERS or ch == "V":
+            # (the pages of xtickformat and ytickformat write the triangle V too)
+            marker = ch.lower()
         else:
             raise _m._err("Error in color/linetype argument.")
         i += 1
@@ -642,6 +643,7 @@ class Axes(GObj):
                 "FontSize": 10.0, "XTick": np.zeros((0, 0)), "YTick": np.zeros((0, 0)), "XTickMode": _m.Char("auto"),
                 "YTickMode": _m.Char("auto"), "XTickLabel": _m.Cell([], (0, 1)), "YTickLabel": _m.Cell([], (0, 1)),
                 "XTickLabelMode": _m.Char("auto"), "YTickLabelMode": _m.Char("auto"),
+                "XTickLabelRotation": 0.0, "YTickLabelRotation": 0.0, "ZTickLabelRotation": 0.0,
                 "CLim": np.array([[0.0], [1.0]]), "CLimMode": _m.Char("auto"), "Colormap": None,
                 "DataAspectRatioMode": _m.Char("auto"), "CameraViewAngleMode": _m.Char("auto"), "Visible": _m.Char("on"), "XDir": _m.Char("normal"),
                 "YDir": _m.Char("normal"), "Position": np.array([[0.13], [0.11], [0.775], [0.815]]),
@@ -694,6 +696,11 @@ class Axes(GObj):
             return _colvec(_tick_values(l[0], l[1], 3 if k == "ZTick" and self.is3d() else 5))
         if k in ("XTickLabel", "YTickLabel", "ZTickLabel") and _m._text(self.props[k + "Mode"]) == "auto":
             t = _vec(self.get_prop(k[0] + "Tick"))
+            label = self.rulers[k[0]].get("label")
+            if label is not None:
+                if _m._text(self.props[k[0] + "Scale"]) == "log":
+                    raise _m._err("A tick label format on a logarithmic axis is not supported in Sagebrush: use %stickformat('auto')." % k[0].lower())
+                return _m.Cell([_m.Char(label(v)) for v in t], (len(t), 1))
             if _m._text(self.props[k[0] + "Scale"]) == "log" and t and all(v > 0 and v == 10.0 ** round(math.log10(v)) for v in t):
                 return _m.Cell([_m.Char("10^{%d}" % round(math.log10(v))) for v in t], (len(t), 1))
             return _m.Cell([_m.Char(_m._text(_m.num2str_(v))) for v in t], (len(t), 1))
@@ -735,6 +742,12 @@ class Axes(GObj):
         if k in ("XTickLabel", "YTickLabel", "ZTickLabel"):
             self.props[k] = _m.cp(value)
             self.props[k + "Mode"] = _m.Char("manual")
+            return
+        if k in ("XTickLabelRotation", "YTickLabelRotation", "ZTickLabelRotation"):
+            v = _vec(value) if _m._isnumlike(value) and not _m._istext(value) and np.asarray(value).dtype.kind != "c" else []
+            if len(v) != 1 or not math.isfinite(v[0]):
+                raise _m._err("%s must be a finite real number of degrees." % k)
+            self.props[k] = float(v[0])
             return
         if k == "ColorOrderIndex":
             self.color_index = self.first_at(int(_f(value)) - 1)
@@ -876,6 +889,8 @@ class Axes(GObj):
 
     def reset_props(self):
         GObj.reset_props(self)
+        # (tick formats and secondary labels: lib/_matlab_fn/graphics_ticks.py)
+        self.rulers = {"X": {}, "Y": {}, "Z": {}}
         f = self.figure()
         if getattr(f, "color_order", None) is not None:
             # (colororder(C): the figure's, for its axes from then on)
@@ -967,6 +982,11 @@ class Axes(GObj):
         # it changes, MathWorks' XLimitMethod)
         tight = tight or any(a.tight_method(axis) for a in group)
         log = any(_m._text(a.props.get(axis.upper() + "Scale", _m.Char("linear"))) == "log" for a in group)
+        if log and lo <= 0 < hi and any(a.is3d() for a in group):
+            # (a log axis shows the positive values only, as the page of xscale says; in 2-D such data is refused when
+            # drawn, _log_span)
+            k = axis.upper() + "Data"
+            lo = min((t for a in group for c in a.children if k in c.props for t in _vec(c.props[k]) if 0 < t < math.inf), default=lo)
         if lo == hi:
             lo, hi = (lo / 10, hi * 10) if log and lo > 0 else (lo - 1, hi + 1)
         elif any(_m._text(a.props[axis.upper() + "LimitMethod"]) == "padded" for a in group):
@@ -5010,6 +5030,12 @@ def _log_span(ax, k, span):
     return span
 
 
+def _second_label(ax, k):
+    """the axis' secondary label as TeX markup, "" when it has none or it is hidden"""
+    r = ax.rulers[k]
+    return "" if r.get("hidden") else _tex(None, r.get("second", ""))
+
+
 def _draw_axes(ax, mx, mfig):
     cmap = _MCmap(ax.get_prop("Colormap"))
     clim = _vec(ax.get_prop("CLim"))
@@ -5118,12 +5144,19 @@ def _draw_axes(ax, mx, mfig):
     for k, put in (("X", mx.set_xticks), ("Y", mx.set_yticks)):
         # (ticks set, at a chart's bars, or where the labels given go; the others are the renderer's own)
         named = _m._text(ax.props[k + "TickLabelMode"]) == "manual"
-        if _m._text(ax.props[k + "TickMode"]) != "manual" and not named and not ax.bar_ticks(k):
+        if _m._text(ax.props[k + "TickMode"]) != "manual" and not named and not ax.bar_ticks(k) and "label" not in ax.rulers[k]:
             continue
         at = _vec(ax.get_prop(k + "Tick"))
         labs = _ticklabels(ax.get_prop(k + "TickLabel"))
         at, labs = _shown_ticks(ax, k, at, _cycled(labs, len(at)))
         put([_fy(t) for t in at] if k == "Y" else at, [_tex(ax, l, "TickLabelInterpreter") for l in labs])
+    # (x's under the tick labels, farther down when they are turned; y's above the axis)
+    below = -(60 if ax.props["XTickLabelRotation"] else 30) / max(1.0, mx._rect[3] * _fig_size(ax.figure())[1])
+    for k, x, y, ha, va in (("X", 1.0, below, "right", "top"), ("Y", 0.0, 1.01, "left", "bottom")):
+        if ax.props[k + "TickLabelRotation"]:
+            mx.tick_params(axis=k.lower(), labelrotation=ax.props[k + "TickLabelRotation"])
+        if _second_label(ax, k):
+            mx.text(x, y, _second_label(ax, k), transform=mx.transAxes, fontsize=9, color=_INK, ha=ha, va=va)
     _draw_line_labels(ax, mx, xl, yl)
     if _m._text(ax.props["XGrid"]) == "on" or _m._text(ax.props["YGrid"]) == "on":
         mx.set_axisbelow(True)  # (MATLAB's Layer 'bottom': under every plot, which are drawn as they were added)
@@ -5580,8 +5613,11 @@ class _Proj:
     box (a cube, or the data's proportions with axis equal), then viewed"""
 
     def __init__(self, ax):
-        self.lim = [_vec(ax.get_prop(k + "Lim")) for k in "XYZ"]
-        spans = [(l[1] - l[0]) or 1.0 for l in self.lim]
+        self.lim = [_log_span(ax, k, _vec(ax.get_prop(k + "Lim"))) for k in "XYZ"]
+        self.log = [_m._text(ax.props[k + "Scale"]) == "log" for k in "XYZ"]
+        # (where the limits are along each axis: on a log axis, by decades)
+        self.ends = [[math.log10(t) for t in l] if g else l for l, g in zip(self.lim, self.log)]
+        spans = [(l[1] - l[0]) or 1.0 for l in self.ends]
         if _m._text(ax.props["DataAspectRatioMode"]) == "manual":
             d = _vec(ax.props.get("DataAspectRatio", _colvec([1.0, 1.0, 1.0])))
             if len(d) != 3:
@@ -5596,7 +5632,10 @@ class _Proj:
         self.T = _viewmtx(v[0], v[1])
 
     def __call__(self, x, y, z):
-        u = [((x, y, z)[i] - self.lim[i][0]) / self.spans[i] - 0.5 for i in range(3)]
+        if any(self.log):
+            # (nothing at or below 0 is shown on a log axis)
+            x, y, z = [(math.log10(t) if t > 0 else math.nan) if g else t for t, g in zip((x, y, z), self.log)]
+        u = [((x, y, z)[i] - self.ends[i][0]) / self.spans[i] - 0.5 for i in range(3)]
         u = [u[i] * self.size[i] for i in range(3)]
         T = self.T
         return (T[0][0] * u[0] + T[0][1] * u[1] + T[0][2] * u[2],
@@ -5806,6 +5845,8 @@ def _shader(ax, proj, c):
     lights = _lights(ax)
     if not lights or _m._text(c.props.get("FaceLighting", _m.Char("flat"))).lower() == "none":
         return None
+    if any(proj.log):
+        raise _m._err("Lights in an axes with a logarithmic axis are not supported in Sagebrush.")
     o = proj(*[(l[0] + l[1]) / 2 for l in proj.lim])
     dirs = []
     for d, col in lights:
@@ -5911,7 +5952,7 @@ def _draw_axes3d(ax, mx, mfig, cmap, clim):
     proj = _Proj(ax)
     (x0, x1), (y0, y1), (z0, z1) = [(l[0], l[1]) for l in proj.lim]
     lims = [(x0, x1), (y0, y1), (z0, z1)]
-    mid = [(a + b) / 2 for a, b in lims]
+    mid = [math.sqrt(a) * math.sqrt(b) if g else (a + b) / 2 for (a, b), g in zip(lims, proj.log)]
 
     def at(i, v, base):
         p = list(base)
@@ -5986,7 +6027,7 @@ def _draw_axes3d(ax, mx, mfig, cmap, clim):
             col = _hex(_rgbof(c.props["Color"]))
             sx, sy, px, py = [], [], [], []
             for x, y, z in zip(_vec(c.props["XData"]), _vec(c.props["YData"]), _vec(c.props["ZData"])):
-                a, b = proj(x, y, 0.0), proj(x, y, z)
+                a, b = proj(x, y, z0 if proj.log[2] else 0.0), proj(x, y, z)
                 sx += [a[0], b[0], None]
                 sy += [a[1], b[1], None]
                 px.append(b[0])
@@ -6009,6 +6050,8 @@ def _draw_axes3d(ax, mx, mfig, cmap, clim):
         elif isinstance(c, Text):
             p = _vec(c.props["Position"]) + [0.0, 0.0]
             q = proj(p[0], p[1], p[2])
+            if q[0] != q[0]:
+                continue
             mx.text(q[0], q[1], _tex(c, _text_value(c.props["String"])), fontsize=_f(c.props["FontSize"]),
                     color=_hex(_rgbof(c.props["Color"])), ha=_m._text(c.props["HorizontalAlignment"]),
                     va=_VA.get(_m._text(c.props["VerticalAlignment"]).lower(), "center"))
@@ -6043,7 +6086,13 @@ def _draw_axes3d(ax, mx, mfig, cmap, clim):
             q = proj(*p)
             k = all_ticks.index(t) if t in all_ticks else -1
             lab = ticklabels[i][k] if 0 <= k < len(ticklabels[i]) else _m._text(_m.num2str_(float(t)))
-            mx.text(q[0] + 0.04 * dx, q[1] + 0.04 * dy, _tex(ax, lab, "TickLabelInterpreter"), fontsize=9, color="#262626", ha=ha, va=va)
+            mx.text(q[0] + 0.04 * dx, q[1] + 0.04 * dy, _tex(ax, lab, "TickLabelInterpreter"), fontsize=9, color="#262626", ha=ha, va=va,
+                    rotation=ax.props["XYZ"[i] + "TickLabelRotation"])
+        if _second_label(ax, "XYZ"[i]):
+            # (past the axis' upper end: above it for z, beyond the tick labels for x and y)
+            q = proj(*at(i, lims[i][1], base))
+            mx.text(q[0] + 0.16 * dx * (i < 2), q[1] + (0.16 * dy if i < 2 else 0.06), _second_label(ax, "XYZ"[i]), fontsize=9, color=_INK, ha=ha,
+                    va=va if i < 2 else "bottom")
         lab = _text_value(labels[i].props["String"])
         if lab:
             p = list(base)
@@ -6370,6 +6419,9 @@ def figure_scene(fig):
         return None
     ax = axes[0]
     if getattr(ax, "legend", None) is not None and _m._text(ax.legend.props.get("Visible", _m.Char("on"))) == "on":
+        return None
+    if any(_m._text(ax.props[k + "Scale"]) == "log" or ax.props[k + "TickLabelRotation"] or _second_label(ax, k) for k in "XYZ"):
+        # (the viewer has linear axes, upright tick labels and no secondary labels)
         return None
     cmap = _MCmap(ax.get_prop("Colormap"))
     clim = _vec(ax.get_prop("CLim"))
