@@ -1,5 +1,6 @@
 """Magma matrix constructors, block operations and linear algebra, loaded on first use."""
 
+import _magma as _m
 from _magma import (Determinant, MRange, MSeq, MagmaError, _COLLECT_MAX, _FF_POWERS_MAX, _Fraction, _MFFMat,
                     _MFFMatSpace, _MFFVecSpace, _MFinField, _MMatrix, _MSubspace, _MVectorSpace, _NOVAL, _QQ,
                     _ZZ, _arg_error, _base_ring, _coefficient_ring, _collect_refusal, _coords_denominator,
@@ -277,3 +278,72 @@ def IsConsistent(A, B):
     # Full row rank already tells us the entire kernel.
     V = _MFFVecSpace(base, m) if isinstance(base, _MFinField) else _MVectorSpace(base, m)
     return _multi([True, _matrix_rows(base, X._rows, m), _MSubspace(V, [])])
+
+
+def _square_of(name, A):
+    """A, a square matrix over the integers, the rationals or a finite field: Magma's errors for anything else."""
+    if isinstance(A, _MFFMat):
+        _m._ffm_square(A, name)
+        return A
+    if not isinstance(A, _smat.Matrix):
+        raise _m._bad_types(name, (A,))
+    if A.nrows() != A.ncols():
+        raise _m._arg_error(name, "Argument 1 is not square")
+    if A._base not in (_m._sa.ZZ, _m._sa.QQ):
+        raise MagmaError("%s of a matrix over this ring is not supported yet" % name, "'%s'" % name)
+    return A
+
+
+def _over(A, f):
+    """The polynomial f of the matrix A in the session's one ring over A's base, as Magma's: in that ring's name."""
+    return _m._zq_ring(_m._sp.ZZ if A._base is _m._sa.ZZ else _m._sp.QQ)(f.list())
+
+
+def characteristic(A):
+    A = _square_of("CharacteristicPolynomial", A)
+    return _over(A, A.charpoly())
+
+
+def minimal(A, name="MinimalPolynomial"):
+    A = _square_of(name, A)
+    if isinstance(A, _MFFMat):
+        _m._ffm_elim(A, name)
+        R = _m._ffpoly_ring(A.F)
+        return _m._MFFPoly(R, R.P(A.M.minpoly()))
+    return _over(A, A.minpoly())
+
+
+def factored(name, A):
+    A = _square_of(name, A)
+    return _m._first(_m.Factorization(_m.CharacteristicPolynomial(A) if name == "FactoredCharacteristicPolynomial" else minimal(A, name)))
+
+
+def eigenvalues(A):
+    """The set of <eigenvalue, multiplicity>, the eigenvalues in the matrix's own ring."""
+    A = _square_of("Eigenvalues", A)
+    f = _m.CharacteristicPolynomial(A)
+    return _m._set(_m.Roots(f))
+
+
+def eigenspace(A, e):
+    A = _square_of("Eigenspace", A)
+    if isinstance(A, _MFFMat):
+        e = A.F._magma_coerce(e)
+    elif not _m._num(e) or isinstance(e, bool) or A._base is _m._sa.ZZ and not _m._int(e):
+        raise MagmaError("Arguments are not compatible\nArgument types given: %s, %s" % (_m._ext_type(A), _m._ext_type(e)), "'Eigenspace'")
+    return _m.Kernel(_m._sub(A, _m._mul(e, _m._pow(A, 0))))
+
+
+def companion(f):
+    ff = isinstance(f, _m._MFFPoly)
+    if not ff and not _m._zq_poly(f):
+        raise _m._bad_types("CompanionMatrix", (f,))
+    n = f.p.degree() if ff else f.degree()
+    if n < 1:
+        raise _m._arg_error("CompanionMatrix", "Argument 1 is not non-constant")
+    if _m.LeadingCoefficient(f) != 1:
+        raise _m._arg_error("CompanionMatrix", "Argument 1 is not monic")
+    c = _m.Coefficients(f)
+    zero = c[0] - c[0]
+    rows = [zero + (1 if j == i + 1 else 0) for i in range(n - 1) for j in range(n)] + [-x for x in list(c)[:n]]
+    return _m.Matrix(_m.BaseRing(_m.Parent(f)), n, n, _m._seq(rows))

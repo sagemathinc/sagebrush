@@ -1,0 +1,109 @@
+$.1^2 - 5*$.1 - 2
+$.1^3 - 6*$.1^2 + 12*$.1 - 8
+$.1^2 - 4*$.1 + 4
+$.1^3 - 4*$.1^2 + 13/4*$.1 - 3/4
+$.1^3 - 4*$.1^2 + 13/4*$.1 - 3/4
+[
+    <$.1 - 3, 1>,
+    <$.1 - 1/2, 2>
+]
+[
+    <$.1 - 3, 1>,
+    <$.1 - 1/2, 2>
+]
+[
+    <$.1 - 2, 3>
+]
+{}
+{ <2, 3> }
+{ <1/2, 2>, <3, 1> }
+{}
+{ <-3, 1>, <2, 1> }
+SetEnum
+RSpace of degree 3, dimension 2 over Integer Ring
+Echelonized basis:
+(1 0 0)
+(0 0 1)
+Vector space of degree 3, dimension 1 over Rational Field
+Echelonized basis:
+(0 1 0)
+Vector space of degree 3, dimension 1 over Rational Field
+Echelonized basis:
+(0 0 1)
+Vector space of degree 3, dimension 0 over Rational Field
+RSpace of degree 2, dimension 0 over Integer Ring
+
+>> Eigenspace(B,1/2);
+             ^
+Runtime error in 'Eigenspace': Arguments are not compatible
+Argument types given: AlgMatElt[RngInt], FldRatElt
+
+
+>> Eigenvalues(Matrix(2,3,[1,2,3,4,5,6]));
+              ^
+Runtime error in 'Eigenvalues': Argument 1 is not square
+
+
+>> Eigenspace(Matrix(2,3,[1,2,3,4,5,6]),1);
+             ^
+Runtime error in 'Eigenspace': Argument 1 is not square
+
+
+>> MinimalPolynomial(Matrix(2,3,[1,2,3,4,5,6]));
+                    ^
+Runtime error in 'MinimalPolynomial': Argument 1 is not square
+
+
+>> FactoredCharacteristicPolynomial(Matrix(2,3,[1,2,3,4,5,6]));
+                                   ^
+Runtime error in 'FactoredCharacteristicPolynomial': Argument 1 is not square
+
+$.1^2 + 3
+$.1^2 + 3
+{}
+[
+    <$.1^2 + 3, 1>
+]
+Vector space of degree 2, dimension 0 over GF(5)
+x^2 - 5*x - 2
+[ 0  1  0]
+[ 0  0  1]
+[-5 -2  0]
+
+>> CompanionMatrix(2*x^2+1);
+                  ^
+Runtime error in 'CompanionMatrix': Argument 1 is not monic
+
+
+>> CompanionMatrix(P!3);
+                  ^
+Runtime error in 'CompanionMatrix': Argument 1 is not non-constant
+
+[4]
+[  0   1]
+[1/2   0]
+t^3 - 4*t^2 + 13/4*t - 3/4
+
+>> CompanionMatrix(3);
+                  ^
+Runtime error in 'CompanionMatrix': Bad argument types
+Argument types given: RngIntElt
+
+[0 0]
+[0 0]
+[0 1]
+[3 0]
+x
+t - 1
+x - 7
+x - 3
+t - 3/2
+
+>> Eigenvalues(3);
+              ^
+Runtime error in 'Eigenvalues': Bad argument types
+Argument types given: RngIntElt
+
+{ <1, 2>, <2, 1> }
+Full RSpace of degree 2 over Integer Ring
+RngUPolElt

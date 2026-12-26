@@ -72,6 +72,14 @@ class _MMRing(_MMValue):
         return "Polynomial ring of rank %d over %s\nOrder: Lexicographical\nVariables: %s" % (
             self.n, base, ", ".join(self.names))
 
+    def has_scalar(self, x):
+        if isinstance(self.base, _MFinField):
+            return _int(x) or _is_ff(x) and x.parent() is self.base.K
+        return _int(x) if self.base is _ZZ else _num(x) and not isinstance(x, bool)
+
+    def base_scalar(self, c):
+        return self.scalar(c if isinstance(self.base, _MFinField) else int(c) if self.base is _ZZ else c)
+
     def scalar(self, x):
         if self.base is _QQ and _num(x):
             return _qelt(x)
@@ -236,13 +244,52 @@ class _MMPoly(_MMValue):
         return _MMPoly(self.R, self.p.lt())
 
     def evaluate(self, xs):
-        if not isinstance(xs, (MRange, MSeq)) or len(xs) != self.R.n:
-            _refuse("Evaluate", "evaluation without one value per variable")
+        if not isinstance(xs, (MRange, MSeq, MTuple)):
+            raise _m._bad_types("Evaluate", (self, xs))
+        if len(xs) != self.R.n:
+            raise _m._arg_error("Evaluate", "Argument 2 must have length %d" % self.R.n)
+        if not all(self.R.has_scalar(x) for x in xs):
+            return self._evaluate_in(list(xs))
         vals = [self.R.scalar(x) for x in xs]
         if not isinstance(self.R.base, _MFinField):
             bits = max(_bits(x) for x in vals) * max(0, self._magma_degree())
             _admit(self.R.n, len(self.p), bits=bits)
         return self.R.scalar(self.p(vals))
+
+    def _evaluate_in(self, xs):
+        """The value at elements of other rings (rationals for a polynomial over the integers, polynomials, reals):
+        in the ring where they and the coefficients meet, a constant polynomial's too."""
+        for k, x in enumerate(xs, 1):
+            if isinstance(x, (bool, str, MSeq, MRange, MTuple)):
+                raise _m._arg_error("Evaluate", "Tuple entry %d is not a ring element" % k)
+            if isinstance(self.R.base, _MFinField) and _num(x) and not _int(x):
+                raise _m._arg_error("Evaluate", "Tuple entry %d is not compatible" % k)
+        total = _m._mul(self.R.base_scalar(0), xs[0])
+        for x in xs[1:]:
+            total = _m._add(total, _m._mul(0, x))
+        for exps, c in self.p._d.items():
+            t = self.R.base_scalar(c)
+            for x, e in zip(xs, exps):
+                if e:
+                    t = _m._mul(t, _m._pow(x, int(e)))
+            total = _m._add(total, t)
+        return total
+
+    def evaluate_one(self, var, x):
+        """The polynomial with x for one variable, given by its number or itself: in the same ring."""
+        n = self.R.n
+        if isinstance(var, _MMPoly) and var.R is self.R and var.p.is_monomial() and var.p.degree() == 1:
+            var = next(i for i in range(1, n + 1) if var.p == self.R._magma_gen(i).p)
+        if isinstance(var, _MMPoly):
+            raise _m._arg_error("Evaluate", "Argument 2 is not a variable")
+        if not _int(var):
+            raise _m._bad_types("Evaluate", (self, var, x))
+        if not 1 <= var <= n:
+            raise _m._arg_error("Evaluate", "Value for variable number (%d) should be in the range [1..%d]" % (var, n))
+        if not (self.R.has_scalar(x) or isinstance(x, _MMPoly) and x.R is self.R):
+            raise _m._arg_error("Evaluate", "Argument 3 not coercible into coefficient ring")
+        x = self.R._magma_coerce(x)
+        return self.R._magma_coerce(self._evaluate_in([x if i == var else self.R._magma_gen(i) for i in range(1, n + 1)]))
 
     def derivative(self, var):
         if not (isinstance(var, _MMPoly) and var.R is self.R and var.p.is_monomial() and var.p.degree() == 1):

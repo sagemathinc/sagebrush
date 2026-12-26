@@ -1,0 +1,145 @@
+7
+5/2
+5/2
+7
+
+>> Evaluate(f, [* 1, 1/2 *]);
+           ^
+Runtime error in 'Evaluate': Bad argument types
+Argument types given: RngMPolElt, List
+
+
+>> Evaluate(f, <1>);
+           ^
+Runtime error in 'Evaluate': Argument 2 must have length 2
+
+
+>> Evaluate(f, [1]);
+           ^
+Runtime error in 'Evaluate': Argument 2 must have length 2
+
+
+>> Evaluate(f, <1,2,3>);
+           ^
+Runtime error in 'Evaluate': Argument 2 must have length 2
+
+x^2 + 2*x*y + y^2 + 6
+x^2 + 2*x*y + y^2 + 6
+3*x + y^2
+0
+0
+
+>> Evaluate(f, {1,2});
+           ^
+Runtime error in 'Evaluate': Bad argument types
+Argument types given: RngMPolElt, SetEnum[RngIntElt]
+
+3*y + 9
+3*y + 9
+x^2 + 3*x + 3
+x^2 + 3*x + 3
+
+>> Evaluate(f, 3, 1);
+           ^
+Runtime error in 'Evaluate': Value for variable number (3) should be in the 
+range [1..2]
+
+
+>> Evaluate(f, 0, 1);
+           ^
+Runtime error in 'Evaluate': Value for variable number (0) should be in the 
+range [1..2]
+
+
+>> Evaluate(f, x+1, 1);
+           ^
+Runtime error in 'Evaluate': Argument 2 is not a variable
+
+
+>> Evaluate(f, x, 1/2);
+           ^
+Runtime error in 'Evaluate': Argument 3 not coercible into coefficient ring
+
+Polynomial ring of rank 2 over Integer Ring
+Order: Lexicographical
+Variables: x, y
+
+>> Evaluate(f, 3);
+           ^
+Runtime error in 'Evaluate': Bad argument types
+Argument types given: RngMPolElt, RngIntElt
+
+
+>> Evaluate(f, <"a",3>);
+           ^
+Runtime error in 'Evaluate': Tuple entry 1 is not a ring element
+
+8.50000000000000000000000000000
+7
+Rational Field
+Rational Field
+17/4
+3
+2
+Rational Field
+1/3*a
+1/3*b
+6
+5*v + 3
+6
+
+>> Evaluate(u*v+3, <1/2,1>);
+           ^
+Runtime error in 'Evaluate': Tuple entry 1 is not compatible
+
+4*t^2
+4*t^2
+t^2 + 6
+RngIntElt
+0
+true
+
+>> Random(-2);
+         ^
+Runtime error in 'Random': Argument 1 (-2) should be >= 0
+
+
+>> Random(4,2);
+         ^
+Runtime error in 'Random': Argument 2 (2) should be >= argument 1 (4)
+
+
+>> Random(1/2);
+         ^
+Runtime error in 'Random': Bad argument types
+Argument types given: FldRatElt
+
+
+>> Random(3.0);
+         ^
+Runtime error in 'Random': Bad argument types
+Argument types given: FldReElt
+
+
+>> Random(Integers());
+         ^
+Runtime error in 'Random': Bad argument types
+Argument types given: RngInt
+
+true
+{ 0, 1 }
+3
+4
+2
+
+>> Random(true);
+         ^
+Runtime error in 'Random': Bad argument types
+Argument types given: BoolElt
+
+
+>> Random("a");
+         ^
+Runtime error in 'Random': Bad argument types
+Argument types given: MonStgElt
+

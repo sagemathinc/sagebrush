@@ -10725,8 +10725,8 @@ def LeadingCoefficient(f):
 
 
 def Evaluate(*args):
-    if len(args) == 2 and isinstance(args[0], _MMPoly):
-        return args[0].evaluate(args[1])
+    if len(args) in (2, 3) and isinstance(args[0], _MMPoly):
+        return args[0].evaluate(args[1]) if len(args) == 2 else args[0].evaluate_one(args[1], args[2])
     # (fewer than two arguments, or a first one that isn't a function, a
     # map or a polynomial: Magma's "Bad argument types", said at the call)
     if len(args) > 2:
@@ -12591,6 +12591,7 @@ def Sqrt(x):
 # calls being made, innermost last: an argument's call has returned before
 # its caller's is entered, so a nested or repeated call is told apart.
 _CALL_POS_NAMES = frozenset((
+    "Eigenvalues Eigenspace CompanionMatrix FactoredCharacteristicPolynomial FactoredMinimalPolynomial Random "
     "Alt Append Center ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed "
     "FiniteField GF GaloisField Generator Identity Include Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm "
     "NthPrime PrimesInInterval PrimesUpTo "
@@ -15034,12 +15035,24 @@ def Random(s, b=None):
     if _SEEDED:
         raise MagmaError("Random after SetSeed or GetSeed is not supported yet: Sagebrush can't reproduce Magma's random numbers", "'Random'")
     if b is None:
+        if _int(s):
+            # (Random(n): an integer from 0 to n)
+            if s < 0:
+                raise _arg_error("Random", "Argument 1 (%d) should be >= 0" % s)
+            return random.randint(0, s)
+        if s is _ZZ or s is _QQ or isinstance(s, (_Fraction, MReal)):
+            raise _bad_types("Random", (s,))
         return _random_elt(s, random)
+    if s is _ZZ and _int(b):
+        # (Random(Integers(), n): from -n to n)
+        if b < 0:
+            raise MagmaError("Random(Integers(), n) with n < 0 is not supported yet", "'Random'")
+        return random.randint(-b, b)
     # Random(a, b): an integer in [a, b]
     if not all(isinstance(v, int) and not isinstance(v, bool) for v in (s, b)):
         raise MagmaError("Bad argument types\nArgument types given: %s, %s" % (_type_of(s), _type_of(b)), "'Random'")
     if s > b:
-        raise MagmaError("Random(a, b) with a > b is not supported yet", "'Random'")
+        raise _arg_error("Random", "Argument 2 (%d) should be >= argument 1 (%d)" % (b, s))
     return random.randint(s, b)
 
 
@@ -15225,7 +15238,33 @@ def CharacteristicPolynomial(T, sub=None):
         return _MFFPoly(R, R.P(T.M.charpoly()))
     if isinstance(T, _HeckeOp):
         return HeckePolynomial(T.M, T.p)
-    raise MagmaError("CharacteristicPolynomial: matrices are not supported yet")
+    import _magma_matrix
+    return _magma_matrix.characteristic(T)
+
+
+def FactoredCharacteristicPolynomial(A):
+    import _magma_matrix
+    return _magma_matrix.factored("FactoredCharacteristicPolynomial", A)
+
+
+def FactoredMinimalPolynomial(A):
+    import _magma_matrix
+    return _magma_matrix.factored("FactoredMinimalPolynomial", A)
+
+
+def Eigenvalues(A):
+    import _magma_matrix
+    return _magma_matrix.eigenvalues(A)
+
+
+def Eigenspace(A, e):
+    import _magma_matrix
+    return _magma_matrix.eigenspace(A, e)
+
+
+def CompanionMatrix(f):
+    import _magma_matrix
+    return _magma_matrix.companion(f)
 
 
 def NewformDecomposition(M):
@@ -16415,7 +16454,12 @@ def MinimalPolynomial(x, sub=None):
         f = x.minpoly()
         # (in the session's one ring over Q, as Magma's: printed in the name that ring has now, _<x> := ...)
         return _zq_ring(_sp.QQ)(f.list())
-    raise MagmaError("MinimalPolynomial: bad argument")
+    if _num(x) and not isinstance(x, bool):
+        # (an integer or a rational: x - n over its ring)
+        R = _zq_ring(_sp.ZZ if _int(x) else _sp.QQ)
+        return R([-x, 1])
+    import _magma_matrix
+    return _magma_matrix.minimal(x)
 
 
 class _MMatrix(_smat.Matrix):
@@ -18273,7 +18317,9 @@ _FF_SIGS = {
     # Magma has one Sagebrush doesn't: refused in words)
     "Eltseq": lambda a: (len(a) == 1 and isinstance(a[0], (_MFFMat, _MFFVec))) or None,
     "Determinant": _M1, "Rank": _M1, "EchelonForm": _M1, "Kernel": _M1, "NullSpace": _M1, "Nullspace": _M1, "Transpose": _M1, "NumberOfRows": _M1, "NumberOfColumns": _M1,
-    "Nrows": _M1, "Ncols": _M1, "CharacteristicPolynomial": _M1, "Trace": lambda a: _M1(a) or None,
+    "Nrows": _M1, "Ncols": _M1, "CharacteristicPolynomial": _M1, "FactoredCharacteristicPolynomial": _M1, "MinimalPolynomial": _M1,
+    "FactoredMinimalPolynomial": _M1, "Eigenvalues": _M1, "CompanionMatrix": _P1,
+    "Eigenspace": lambda a: len(a) == 2 and isinstance(a[0], _MFFMat) and (_int(a[1]) or _is_ff(a[1])), "Trace": lambda a: _M1(a) or None,
     # (of a polynomial or its ring: its signatures check the rest; of a
     # matrix, Magma has one: refused in words)
     "ChangeRing": lambda a: (len(a) >= 1 and isinstance(a[0], (_MFFPoly, _MFFPolyRing))) or None,
