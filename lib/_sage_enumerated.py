@@ -449,27 +449,48 @@ class _Wrapped:
         return hash(self.value)
 
 
-def _cached_parent(cache, key, create):
-    # Keep only a weak reference so creating parents in a loop does not
-    # retain every factor forever.
-    from weakref import ref
-    try:
-        entry = cache.get(key)
-    except TypeError:
-        return create()
-    parent = entry() if entry is not None else None
-    if parent is None:
-        parent = create()
-
-        def discard(old):
-            if cache.get(key) is old:
-                del cache[key]
-
-        cache[key] = ref(parent, discard)
-    return parent
+_LIVE_SIZE = 1 << 20
 
 
-_unions = {}
+class _Parents:
+    """The parents made last, by key, up to a total size: one made again soon
+    is the same object, and parents made in a loop are freed. (A weak
+    reference would keep each until the program ends: JavaScript frees
+    nothing that one has read before the running job is over.)"""
+
+    def __init__(self):
+        self._kept, self._sizes, self._total = {}, {}, 0
+
+    def get(self, key, create):
+        try:
+            parent = self._kept.pop(key, None)
+        except TypeError:
+            return create()
+        if parent is None:
+            parent = create()
+            self._sizes[key] = size = 64 + len(getattr(parent, "_m", ()))
+            self._total += size
+        self._kept[key] = parent
+        self._trim()
+        return parent
+
+    def grown(self, parent, size):
+        """parent keeps a list of this size from now on."""
+        for key in reversed(self._kept):
+            if self._kept[key] is parent:
+                self._sizes[key] += size
+                self._total += size
+                self._trim()
+                return
+
+    def _trim(self):
+        while self._total > _LIVE_SIZE:
+            key = next(iter(self._kept))
+            del self._kept[key]
+            self._total -= self._sizes.pop(key)
+
+
+_unions = _Parents()
 
 
 class DisjointUnionEnumeratedSets(_Enumerated):
@@ -484,7 +505,7 @@ class DisjointUnionEnumeratedSets(_Enumerated):
             return parent
 
         # Equal dict families share the first live parent's iteration order.
-        return _cached_parent(_unions, (cls, family, facade, keepkey), create)
+        return _unions.get((cls, family, facade, keepkey), create)
 
     def __getnewargs__(self):
         return self._family, self._facade, self._keepkey
@@ -657,7 +678,9 @@ def _size(factor):
 def _factor_key(f):
     """Compare independently constructed combinatorial parents by their parameters."""
     if isinstance(f, _Permutations):
-        return type(f), tuple(f._m), f._k
+        n = len(f._m)
+        # (those of 1, ..., n by n alone, which takes no time for a large n)
+        return type(f), n if f._natural or f._m == list(range(1, n + 1)) else tuple(f._m), f._k
     if isinstance(f, (_Compositions, _Partitions)):
         return f._key()
     if isinstance(f, _Subsets):
@@ -666,7 +689,8 @@ def _factor_key(f):
     return (f,)
 
 
-_products = {}
+_products = _Parents()
+_families = _Parents()  # (of _sage_combinat)
 
 
 def cartesian_product(sets):
@@ -684,7 +708,7 @@ def cartesian_product(sets):
     else:
         cls = _FiniteProduct
     key = tuple(_factor_key(f) for f in factors)
-    return _cached_parent(_products, key, lambda: cls(factors, sizes, key))
+    return _products.get(key, lambda: cls(factors, sizes, key))
 
 
 class _Product:

@@ -604,7 +604,7 @@ class Partition(_Element):
         _admit_parts(self._p[0])
         heights = []
         for i in range(len(self._p) - 1, -1, -1):
-            heights.extend(_it.repeat(i + 1, self._p[i] - len(heights)))
+            heights.extend([i + 1] * (self._p[i] - len(heights)))
         return self._sized(heights)
 
     def _sized(self, parts):
@@ -779,6 +779,8 @@ class Partition(_Element):
 
 def _admit_parts(n):
     # A short input can expand into a diagram or sequence of arbitrary size.
+    if n < 1024:
+        return
     from _sage_enumerated import _admit_list
     _admit_list(n)
 
@@ -887,9 +889,10 @@ class _FiniteFamily(_Family):
         # An explicit list freezes positional lookup, but not iteration or
         # rank. Keep a private tuple so editing the returned list is harmless.
         if not hasattr(self, "_listed"):
-            from _sage_enumerated import _admit_list
+            from _sage_enumerated import _admit_list, _families
             _admit_list(int(self.cardinality()) if count is None else count, width)
             self._listed = tuple(iter(self))
+            _families.grown(self, len(self._listed) * (1 + int(width)))
             if not self._keep_unrank:
                 self.unrank = self._listed_unrank
         return list(self._listed)
@@ -1348,9 +1351,6 @@ def _constraints(bounds):
     return ", ".join("%s=%s" % (key, bounds[key]) for key in sorted(bounds))
 
 
-_parents = {}
-
-
 class _ParentType(type):
     """Share canonical parents, but keep iterator-defined constraints local."""
 
@@ -1366,8 +1366,8 @@ class _ParentType(type):
         if (cls is Permutations or
                 cls is Compositions and not parent._bounds or
                 cls is Partitions and not parent._slope_bounds):
-            from _sage_enumerated import _cached_parent, _factor_key
-            return _cached_parent(_parents, _factor_key(parent), lambda: parent)
+            from _sage_enumerated import _factor_key, _families
+            return _families.get(_factor_key(parent), lambda: parent)
         return parent
 
 

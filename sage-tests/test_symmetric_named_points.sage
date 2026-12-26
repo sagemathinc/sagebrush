@@ -12,3 +12,7 @@ show(lambda: (G.list()[:12], G.list()[-7:], len(set(G))))
 G = SymmetricGroup([5, 3, 1, 2, 4])
 show(lambda: (G.list()[:12], G.list()[-7:], len(set(G))))
 show(lambda: (Partitions().rank(Composition([4, 2])), Partitions().rank(Permutation([2, 1])), Partitions().rank([4, 2])))
+for d in ([2, 5, 7], [0, 1, 2, 3], [3, 1, 4, 9], ['a', 1, 2], [3, 2, 1], [2, 3, 1, 4]):
+    G = SymmetricGroup(d)
+    show(lambda: (G.list(), [G(g) for g in G] == G.list(), G.subgroup([G.list()[-1]]).order()))
+show(lambda: [Partition([4, 2, 1]).conjugate(), Partition([]).conjugate(), Partition([5]).conjugate(), Partition([3, 3]).conjugate()])
