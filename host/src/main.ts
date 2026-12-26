@@ -68,6 +68,7 @@ import { oneLine, openMemory } from "./memory/store.ts";
 import { gardener as makeGardener } from "./memory/gardener.ts";
 import { openGlobal } from "./global/store.ts";
 import { bridgeMemory } from "./global/memory.ts";
+import { openFolder } from "./state-file.ts";
 import { bridgeBoard, SIGNED, withSigned } from "./global/board.ts";
 import { registerGlobalVerbs } from "./verbs/global.ts";
 import { openMessages, type Messages } from "./messages/messages.ts";
@@ -188,7 +189,7 @@ export function startHost(o: HostOptions) {
   // (strict mode's working folder: never the whole home folder (its dotfiles are what other programs run and trust),
   //  so a host working in the home folder gives open models a folder of their own in it)
   const omStrictWork = resolve(o.work) === resolve(o.home ?? homedir()) ? join(o.home ?? homedir(), "sagebrush-open-models") : o.work;
-  mkdirSync(omStrictWork, { recursive: true });
+  if (!existsSync(omStrictWork)) openFolder(omStrictWork, log);
   // (an open model's folder, and the host's tools it may get: those that reach nothing beyond the conversation, and
   //  those whose every reach the person turned on for this model; none of them on a host that refuses all reaches. Its
   //  tools and its conversation's watches (watches/reach.ts) both go by this)
@@ -238,8 +239,8 @@ export function startHost(o: HostOptions) {
   const scopesOf = (chat: string) => memory.scopesFor(messages?.tagsOf(chat) ?? []);
   // (the message board: what the person's agents tell all the others now; a conversation sees this host's threads and its
   //  groups'. An open model is given the person's posts, as it is their messages, and none of the agents' unasked)
-  mkdirSync(join(o.dir, "board"), { recursive: true, mode: 0o700 });
-  mkdirSync(join(o.dir, "state"), { recursive: true, mode: 0o700 });
+  openFolder(join(o.dir, "board"), log);
+  openFolder(join(o.dir, "state"), log);
   const hostKeys = loadKeys(o.dir, log);
   const person = withSigned(openPerson({ dir: join(o.dir, "board"), seqFile: join(o.dir, "state", "board-seq.json"), macKey: hostKeys.derive("board posts by the person"), host: hostKeys.id, log }), global);
   const globalBoard = bridgeBoard({ global, board: () => board, me: globalMe, log });
@@ -373,7 +374,7 @@ export function startHost(o: HostOptions) {
     // (watches (P7): what can wake an agent, read through the one checker; a file watch's path only under the agents'
     //  folder, never the host's own; wakes are the host's messages, held by the person's pause and the wake budget)
     const wdir = join(o.dir, "watches");
-    mkdirSync(wdir, { recursive: true, mode: 0o700 });
+    openFolder(wdir, log);
     const budget = new WakeBudget({ file: join(wdir, "budget.json"), active: () => [...new Set([...(watches?.liveChats() ?? []), ...(sensors?.liveChats() ?? [])])], log });
     const hostPath = (p: string) => {
       const abs = underWork(work, p, hidden);

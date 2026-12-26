@@ -3,10 +3,11 @@
 // handoff; and an upload with both kinds undone.
 //   bun host/test/test-global-start.mjs
 // ci: checks.1 order=63 runner=bun
-import { chmodSync, cpSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { bridgeMemory } from "../src/global/memory.ts";
 import { openGlobal } from "../src/global/store.ts";
+import { startHost } from "../src/main.ts";
 import { openMemory } from "../src/memory/store.ts";
 import { check, tempHome } from "./kit.mjs";
 
@@ -72,6 +73,20 @@ const one = start(copied(base, "one")), want = state(one), s = new Set(["global"
   no = true; const w1 = R.memory.write({ kind: "fact", scope: "global", description: "Written with no room", body: "" }, a), was = R.bridge.trouble(), none = R.global.of(w1.note.id).length;
   no = false; R.memory.write({ kind: "fact", scope: "global", description: "Written with room again", body: "" }, a);
   ok(w1.ok && /it couldn't be saved/.test(w1.warn) && /a note for every host is on that one only/.test(was) && !none && R.global.of(w1.note.id).length === 1 && R.bridge.trouble() === null, "written while there's no room: kept, with a word of it; and shared with the next one there is room for", [w1.warn, was, none, R.bridge.trouble()]);
+}
+
+// ================= the host whole, where a folder isn't there yet and can't be made (one a newer host has, say)
+if (process.getuid?.() !== 0) {
+  const dir = join(home, "whole"), logs = [], open = () => startHost({ dir, name: "lite", work: join(home, "whole-w"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: null, codex: null }, log: (x) => logs.push(String(x)) });
+  const H = open(); H.memory.write({ kind: "fact", scope: "host", description: "Kept", body: "" }, a); await H.stop();
+  const bad = [], made = readdirSync(dir, { withFileTypes: true }).filter((x) => x.isDirectory()).map((x) => x.name);
+  for (const f of made) {
+    renameSync(join(dir, f), join(home, "aside")); chmodSync(dir, 0o500); logs.length = 0;
+    try { const S = open(); const n = S.memory.all().length; if (n !== (f === "memory" ? 0 : 1)) bad.push([f, `${n} notes`]); if (f === "global") { const w = S.memory.write({ kind: "fact", scope: "global", description: "Later", body: "" }, a); if (!w.ok || !/couldn't be saved/.test(w.warn)) bad.push([f, w]); chmodSync(dir, 0o700); S.memory.write({ kind: "fact", scope: "global", description: "Now", body: "" }, a); if (S.global.of(w.note.id).length !== 1) bad.push([f, "not shared once there was room"]); } await S.stop(); } catch (e) { bad.push([f, e.stack.split("\n").slice(0, 4).join(" ")]); }
+    chmodSync(dir, 0o700); rmSync(join(dir, f), { recursive: true, force: true }); renameSync(join(home, "aside"), join(dir, f));
+    if (f === "global") for (const x of readdirSync(join(dir, "memory", "notes"))) if (/Later|Now/.test(readFileSync(join(dir, "memory", "notes", x), "utf8"))) rmSync(join(dir, "memory", "notes", x));
+  }
+  ok(made.length > 8 && !bad.length, "a host with a folder it can't make starts all the same, whichever it is, and makes it once it can", [made, bad]);
 }
 
 // ================= what isn't in a record

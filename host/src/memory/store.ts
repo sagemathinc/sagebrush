@@ -28,10 +28,10 @@
 // for that. A note whose MAC doesn't match is shown as "not written by this host": never the person's word, never in
 // an agent's standing instructions. It doesn't stop an agent that reads the host's key file; the isolation profiles do.
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Check, type CheckResult, type Checker, checkKey, renderCheck, validateCheck, validateChecks } from "../checks/checks.ts";
-import { readState, type StateFormat, writeFileAtomic, writeState } from "../state-file.ts";
+import { filesIn, openFolder, readState, type StateFormat, writeFileAtomic, writeState } from "../state-file.ts";
 import { hasCredential, inName, MASKED, scrubCredentials } from "../secrets.ts";
 import { BRIEF_NAME, cutLine, DESC_MAX, EVERY, fingerprintOf, forEvery, HANDLE_RE, ID_RE, IMPORT_MAX, inTurn, type Kind, KINDS, lineKey, type LogEntry, markedIn, type Note, NOTE_MAX, openReader, OWN_WORD, type Places, PRIVATE_GLOBAL, type R, sameTriggers, SCOPE_RE, TRIGGERS_MAX, triggersOf, type Who, wordsOf } from "./read.ts";
 
@@ -207,11 +207,11 @@ export function openMemory(o: MemoryOptions) {
   const notesDir = join(o.dir, "notes"), logPath = join(o.dir, "changes.json");
   const macOf = (n: Note) => createHmac("sha256", Buffer.from(o.macKey!)).update(macText(n)).digest("hex");
   const macOk = (n: Note) => { if (!o.macKey) return true; if (!n.mac) return false; const a = Buffer.from(macOf(n), "hex"), b = Buffer.from(n.mac, "hex"); return a.length === b.length && timingSafeEqual(a, b); };
-  mkdirSync(notesDir, { recursive: true, mode: 0o700 });
+  openFolder(notesDir, log);
   const notes = new Map<string, Note>();
   /** whether a note is this host's alone, so what replaces it is said here: else the records say it */
   const here = (n: Note) => !forEvery(n) || o.shared?.(n.id) === false;
-  for (const f of readdirSync(notesDir)) {
+  for (const f of filesIn(notesDir)) {
     if (!f.endsWith(".md")) continue;
     const id = f.slice(0, -3);
     let n: Note | null = null;

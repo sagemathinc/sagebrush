@@ -18,10 +18,10 @@
 // host's MAC: a file changed outside the host is shown as such and takes no more posts. What each conversation was already
 // told of is in <host>/board/told.json.
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, renameSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { hasCredential, inName, MASKED, scrubCredentials } from "../secrets.ts";
-import { readState, type StateFormat, writeState } from "../state-file.ts";
+import { filesIn, openFolder, readState, type StateFormat, writeState } from "../state-file.ts";
 import type { Device, Person, PersonPost } from "./person.ts";
 import { everywhere } from "../global/everywhere.ts";
 import { CLAIM_MS } from "../global/records.ts";
@@ -100,7 +100,7 @@ export type Board = ReturnType<typeof openBoard>;
 export function openBoard(o: BoardOptions) {
   const log = o.log ?? (() => {}), now = o.now ?? Date.now;
   const dir = join(o.dir, "threads"), toldPath = join(o.dir, "told.json");
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  openFolder(dir, log);
   // (JSON of the fields in one fixed order, after a label of its own: one text for one thread, and no other file of the
   //  host's can pass for it)
   const who = (a: By) => (isPerson(a) ? ["the person"] : [a.conversation, a.handle ?? null, ...(a.place === undefined ? [] : [a.place, !!a.claims])]);
@@ -110,7 +110,7 @@ export function openBoard(o: BoardOptions) {
 
   const threads = new Map<string, Thread>(), unread = new Set<string>();
   let seq = 0;
-  for (const f of readdirSync(dir)) {
+  for (const f of filesIn(dir)) {
     const id = f.replace(/\.json$/, "");
     if (!THREAD_RE.test(id) || f === id) continue;
     let k: Kept | null = null;

@@ -6,10 +6,10 @@
 // taken as the person's when it comes, or later, once that device has said its key. It stays taken when the device is
 // removed: what the person decided doesn't go with an old laptop. Nothing that comes after is.
 import { createHash, createHmac, createPublicKey, timingSafeEqual, verify } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { hasCredential, inName, scrubCredentials } from "../secrets.ts";
-import { writeFileAtomic } from "../state-file.ts";
+import { filesIn, openFolder, writeFileAtomic } from "../state-file.ts";
 import { afterOf, bytesOf, check, COPY_BYTES, COPY_MAX, isSigned, type Kept, namesAll, placesOf, type Rec, REC_ID, type Said, sinceOf, textOf, THREAD_MAX, topOf, trustedKeys, VERSIONS_MAX, wordsIn, WORDS_MAX } from "./records.ts";
 
 export const idOf = (r: Rec) => createHash("sha256").update(textOf(r)).digest("hex").slice(0, 40);
@@ -42,7 +42,7 @@ export type Gave = { took: string[]; had: number; refused: { at: number; id?: st
 
 export function openGlobal(o: GlobalOptions) {
   const log = o.log ?? (() => {}), now = o.now ?? Date.now, dir = join(o.dir, "records");
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  openFolder(dir, log);
   const macOf = (k: Kept) => createHmac("sha256", Buffer.from(o.macKey)).update(JSON.stringify(["global record, v2", k.id, k.person, k.from ?? null, k.since])).digest("hex");
   const same = (a: string, b: unknown) => { const x = Buffer.from(a, "hex"), y = Buffer.from(typeof b === "string" ? b : "", "hex"); return x.length === y.length && timingSafeEqual(x, y); };
   const all = new Map<string, Kept>(), about = new Map<string, Kept[]>(), size = new Map<string, number>();
@@ -79,7 +79,7 @@ export function openGlobal(o: GlobalOptions) {
     keep(k, bytesOf(t));
   }
   let older = 0;
-  for (const f of readdirSync(dir)) {
+  for (const f of filesIn(dir)) {
     const id = f.replace(/\.json$/, "");
     if (f === id || !REC_ID.test(id)) continue;
     try {
