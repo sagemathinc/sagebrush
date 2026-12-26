@@ -419,6 +419,13 @@ _AlgebraicRelation.__name__ = "Expression"
 class _IntervalRelation(_AlgebraicRelation):
     """A symbolic comparison with both endpoints available for certification."""
 
+    def _side(self, index):
+        expr, box = self._sides
+        return _ObjectExpression(box) if index else expr
+
+    def operands(self):
+        return [self.lhs(), self.rhs()]
+
     def negation(self):
         return _IntervalRelation(*self._sides, _REL_NEG[self._symbol], self._reverse)
 

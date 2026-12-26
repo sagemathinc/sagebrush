@@ -1654,8 +1654,10 @@ class Expression:
         def value(v):
             if isinstance(v, Expression):
                 return v._h[2] if v._h[2] is not None else v
-            if isinstance(v, (int, _Fraction)) or _algebraic(v):
+            if isinstance(v, (int, _Fraction)):
                 return v
+            if _algebraic(v):
+                return v._q() if v._is_rational() else v  # (a Fraction equals no element of AA)
             if isinstance(v, complex) or type(v).__name__ in ("ComplexDoubleElement", "ComplexNumberMP"):
                 # Only reached after the SR operand's own log certificate
                 # was checked. Ordinary algebraic comparisons keep their
