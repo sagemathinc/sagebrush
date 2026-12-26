@@ -394,7 +394,7 @@ for (const typed of [false, true]) {
   ok(t.state === "idle" && !t.conflicts.length && r.state === "idle" && !r.conflicts.length && b.files.size === 2, "…said once, and at rest", [t, r]);
 }
 // ---- …and one cut short as it met Cloud's files for the first time: nothing is noted then of what it put together
-const firstCut = async (then, { closed = false } = {}) => {
+const firstCut = async (then, { closed = false, gone = false } = {}) => {
   const base = memClient(), vid = await VolumeSync.create(base, mockCore, "pass"), two = [];
   let broken = false, lost = false;
   for (const name of ["a", "b"]) {
@@ -413,13 +413,14 @@ const firstCut = async (then, { closed = false } = {}) => {
   const [a, b] = two;
   a.put("t.txt", "old\n"); a.put("z.txt", "z\n");
   await a.sync.sync();
+  if (gone) { a.put("t.txt", null); await a.sync.sync(); }
   a.put("n.ipynb", book([cell("p", "1"), cell("q", "2", { out: "two", n: 2 })])); a.put("t.txt", "new\n");
   await a.sync.sync();
   b.put("n.ipynb", book([cell("p", "1", { out: "one", n: 1 }), cell("q", "2")])); b.put("t.txt", "old\n");
   broken = true;
   const s = await b.sync.sync(), was = b.all();
   broken = lost = false;
-  if (s.state !== "error" || was !== "n.ipynb: p:1:one / q:2:two; t.txt: new") return "not as this test needs it: " + s.state + " " + was;
+  if (s.state !== "error" || was !== (gone ? "copy: old; " : "") + "n.ipynb: p:1:one / q:2:two; t.txt: new") return "not as this test needs it: " + s.state + " " + was;
   if (closed) b.sync = await b.open();
   await then(a, b);
   for (let i = 0; i < 2; i++) for (const x of [b, a]) { const r = await x.sync.sync(); if (r.state !== "idle") return "not at rest: " + J(r); }
@@ -443,6 +444,8 @@ const firstCut = async (then, { closed = false } = {}) => {
   ok(r === `${N}; ${Z}`, "…both deleted in the other browser: the notebook with this one's own result stays", r);
   r = await firstCut((_a, b) => { b.put("t.txt", null); b.put("n.ipynb", null); });
   ok(r === Z, "…both deleted here: they stay deleted", r);
+  r = await firstCut(() => {}, { gone: true });
+  ok(r === `copy: old; ${N}; t.txt: new; ${Z}`, "a text Cloud had there before that file was deleted, and another made: another file, so both", r);
 }
 // ---- what both were made from is no longer in the volume: two files, and the sync comes to rest. And what is kept of a file
 //      put together goes with the record of the volume (forget)
