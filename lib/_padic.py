@@ -382,58 +382,78 @@ class Padic:
                 total = (total + p ** e * pow(wx, k, m) * pow(fu, -1, m)) % m
         return Padic.from_abs(p, total, 0, A, cap)
 
+    # rewritten from public sources: Serre, A Course in Arithmetic, II §3.3,
+    # Newton's iteration for inverse square roots, Sage 10.10 printed answers
     def sqrt(self, cap):
-        """The square root whose reduction mod p lies in [0, p/2) (for
-        p = 2: congruent to 1 mod 4), as Sage chooses.  p odd: relative
-        precision r (Hensel); p = 2: r - 1 for r >= 4, and for r = 3 one
-        digit, as Sage reports (r < 3 cannot decide).  Raises NotASquare,
-        or PrecisionError when the precision cannot decide."""
-        p = self.p
-        if self.r is None:
+        """The root of smaller first differing digit, to at most cap
+        relative digits. Raise NotASquare if there is no root and
+        PrecisionError if the known digits do not decide.
+
+        EXAMPLES::
+
+            sage: Zp(7, 4)(2).sqrt()
+            3 + 7 + 2*7^2 + 6*7^3 + O(7^4)
+        """
+        if not self.is_square():
+            raise NotASquare("element is not a square")
+        if self.is_exact_zero():
             return self
-        if self.r == 0:
-            raise PrecisionError("not enough precision to be sure that this element has a square root")
-        if self.v % 2:
-            raise NotASquare("element is not a square")
-        u, r = self.u, self.r
+
+        p, u, h = self.p, self.u, self.v // 2
+        # For roots x, y of two completions with the same sign, x+y
+        # (on units) has valuation 1 at 2 and 0 elsewhere. Thus x-y
+        # loses that many digits from (x-y)(x+y).
+        d = min(cap, self.r - (p == 2))
+        if not d:
+            return Padic.inexact_zero(p, h)
+
+        # Lift b with e = 1 - u*b^2 divisible by p^k (2^(k+1) at 2).
+        # Multiplying b by 1 + e/2 changes e to e^2*(3+e)/4.
         if p == 2:
-            if r < 3:
-                raise PrecisionError("not enough precision to be sure that this element has a square root")
-            if u % 8 != 1:
-                raise NotASquare("element is not a square")
-            rr = 1 if r == 3 else r - 1
-            # x^2 = u mod 2^k (k >= 3) lifts to x or x + 2^(k-1) mod 2^(k+1)
-            x = 1
-            for k in range(3, r):
-                if (x * x - u) % 2 ** (k + 1):
-                    x += 2 ** (k - 1)
-            # x is determined mod 2^(r-1) up to sign: the one = 1 mod 4
-            if x % 4 != 1:
-                x = -x
-            rr = min(rr, cap)
-            return Padic(p, self.v // 2, x % 2 ** rr, rr)
-        if pow(u % p, (p - 1) // 2, p) != 1:
-            raise NotASquare("element is not a square")
-        x0 = next(a for a in range(1, (p + 1) // 2) if a * a % p == u % p)
-        # Hensel: x <- x - (x^2 - u)/(2x), doubling the precision
-        x, k = x0, 1
-        while k < r:
-            k = min(2 * k, r)
+            b, k = 1, 2
+            while k < d:
+                k = min(2*k - 1, d)
+                # Keep one extra bit through division by 2.
+                mask = (1 << (k + 1)) - 1
+                t = (3 - (u & mask) * (b*b)) & mask
+                b = (b * (t >> 1)) & (mask >> 1)
+            return Padic(p, h, (u * b) & ((1 << d) - 1), d)
+
+        from _sage_ff import _sqrt_mod_prime
+        s = _sqrt_mod_prime(u, p)[0]
+        b, k, m = pow(s, -1, p), 1, p
+        while k < d:
+            k = min(2*k, d)
             m = p ** k
-            x = (x - (x * x - u) * pow(2 * x, -1, m)) % m
-        rr = min(r, cap)
-        return Padic(p, self.v // 2, x % p ** rr, rr)
+            t = (3 - (u % m) * (b*b)) % m
+            if t % 2:
+                t += m
+            b = b * (t // 2) % m
+        return Padic(p, h, u * b % m, d)
 
     def is_square(self):
-        # (p = 2: a unit = 3 mod 4 is no square, known from two digits;
-        # sqrt() still needs three, as Sage's does, B25-F6)
-        if self.p == 2 and self.r is not None and self.r >= 2 and self.v % 2 == 0 and self.u % 4 == 3:
-            return False
-        try:
-            self.sqrt(1 << 30)
+        """Whether self is a square, or raise PrecisionError when both
+        squares and nonsquares have the given digits.
+
+        EXAMPLES::
+
+            sage: Zp(2, 2)(3).is_square()
+            False
+        """
+        if self.is_exact_zero():
             return True
-        except NotASquare:
-            return False
+        if self.u:
+            if self.v % 2:
+                return False
+            p = self.p
+            if p != 2:
+                return pow(self.u, (p - 1) // 2, p) == 1
+            # A known bit can already exclude 1 mod 8.
+            if self.u % 8 != 1:
+                return False
+            if self.r >= 3:
+                return True
+        raise PrecisionError("not enough precision to be sure that this element has a square root")
 
 
 def _log_floor(k, p):

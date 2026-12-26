@@ -1,0 +1,289 @@
+(0, 0) e^1.414213562373095? Symbolic Ring
+(0, 1) sin(1.414213562373095?) Symbolic Ring
+(0, 2) cos(1.414213562373095?) Symbolic Ring
+(0, 3) tan(1.414213562373095?) Symbolic Ring
+(0, 4) cot(1.414213562373095?) Symbolic Ring
+(0, 5) sec(1.414213562373095?) Symbolic Ring
+(0, 6) csc(1.414213562373095?) Symbolic Ring
+(0, 7) log(1.414213562373095?) Symbolic Ring
+(0, 8) arctan(1.414213562373095?) Symbolic Ring
+(0, 9) arcsin(1.414213562373095?) Symbolic Ring
+(0, 10) arccos(1.414213562373095?) Symbolic Ring
+(0, 11) sinh(1.414213562373095?) Symbolic Ring
+(0, 12) cosh(1.414213562373095?) Symbolic Ring
+(0, 13) tanh(1.414213562373095?) Symbolic Ring
+(0, 14) coth(1.414213562373095?) Symbolic Ring
+(0, 15) arcsinh(1.414213562373095?) Symbolic Ring
+(0, 16) arccosh(1.414213562373095?) Symbolic Ring
+(0, 17) arctanh(1.414213562373095?) Symbolic Ring
+(0, 18) arccot(1.414213562373095?) Symbolic Ring
+(0, 19) gamma(1.414213562373095?) Symbolic Ring
+(0, 20) log_gamma(1.414213562373095?) Symbolic Ring
+(0, 21) psi(1.414213562373095?) Symbolic Ring
+(0, 22) erf(1.414213562373095?) Symbolic Ring
+(0, 23) zeta(1.414213562373095?) Symbolic Ring
+(0, 24) dilog(1.414213562373095?) Symbolic Ring
+(0, 25) lambert_w(1.414213562373095?) Symbolic Ring
+(0, 26) Ei(1.414213562373095?) Symbolic Ring
+(0, 27) elliptic_kc(1.414213562373095?) Symbolic Ring
+(0, 'max') max(x, 1.414213562373095?) Symbolic Ring
+(0, 'max of three') max(x, 7) Symbolic Ring
+(0, 'log to base 2') log(1.414213562373095?)/log(2) Symbolic Ring
+(0, 'log to the base') log(x)/log(1.414213562373095?) Symbolic Ring
+(0, 'psi') psi(1, 1.414213562373095?) Symbolic Ring
+(0, 'arctan2') arctan2(x, 1.414213562373095?) Symbolic Ring
+(0, 'polylog') polylog(3, 1.414213562373095?) Symbolic Ring
+(0, 'formal') D[1](f)(1.414213562373095?, x) Symbolic Ring
+(0, 'hold') e^1.414213562373095? Symbolic Ring
+(0, 'sum') x*e^1.414213562373095? - sin(1.414213562373095?)^2 Symbolic Ring
+(0, 'n') 4.1132503787829275171735818151 Real Field with 100 bits of precision
+(0, 'sgn') 1 Integer Ring
+(0, 'heaviside') 1 Integer Ring
+(0, 'dirac_delta') 0 Integer Ring
+(0, 'own') (1.414213562373095?, 1.189207115002722?, 1.414213562373095?, 1.414213562373095?) <class 'tuple'>
+(1, 0) e^(-1.732050807568878?) Symbolic Ring
+(1, 1) log(-1.732050807568878?) Symbolic Ring
+(1, 2) gamma(-1.732050807568878?) Symbolic Ring
+(1, 3) log_gamma(-1.732050807568878?) Symbolic Ring
+(1, 4) psi(-1.732050807568878?) Symbolic Ring
+(1, 5) erf(-1.732050807568878?) Symbolic Ring
+(1, 6) zeta(-1.732050807568878?) Symbolic Ring
+(1, 7) dilog(-1.732050807568878?) Symbolic Ring
+(1, 8) lambert_w(-1.732050807568878?) Symbolic Ring
+(1, 9) Ei(-1.732050807568878?) Symbolic Ring
+(1, 10) elliptic_kc(-1.732050807568878?) Symbolic Ring
+(1, 'max') max(x, -1.732050807568878?) Symbolic Ring
+(1, 'max of three') max(x, 7) Symbolic Ring
+(1, 'log to base 2') log(-1.732050807568878?)/log(2) Symbolic Ring
+(1, 'log to the base') log(x)/log(-1.732050807568878?) Symbolic Ring
+(1, 'psi') psi(1, -1.732050807568878?) Symbolic Ring
+(1, 'arctan2') arctan2(x, -1.732050807568878?) Symbolic Ring
+(1, 'polylog') polylog(3, -1.732050807568878?) Symbolic Ring
+(1, 'formal') D[1](f)(-1.732050807568878?, x) Symbolic Ring
+(1, 'hold') e^(-1.732050807568878?) Symbolic Ring
+(1, 'sum') x*e^(-1.732050807568878?) - sin(1.732050807568878?)^2 Symbolic Ring
+(1, 'n') 0.17692120631776420458692239860 Real Field with 100 bits of precision
+(1, 'sgn') -1 Integer Ring
+(1, 'heaviside') 0 Integer Ring
+(1, 'dirac_delta') 0 Integer Ring
+(1, 'own') (1.732050807568878?, 1.316074012952493?*I, -1.732050807568878?, -1.732050807568878?) <class 'tuple'>
+(2, 0) e^1.167303978261419? Symbolic Ring
+(2, 1) sin(1.167303978261419?) Symbolic Ring
+(2, 2) cos(1.167303978261419?) Symbolic Ring
+(2, 3) tan(1.167303978261419?) Symbolic Ring
+(2, 4) cot(1.167303978261419?) Symbolic Ring
+(2, 5) sec(1.167303978261419?) Symbolic Ring
+(2, 6) csc(1.167303978261419?) Symbolic Ring
+(2, 7) log(1.167303978261419?) Symbolic Ring
+(2, 8) arctan(1.167303978261419?) Symbolic Ring
+(2, 9) arcsin(1.167303978261419?) Symbolic Ring
+(2, 10) arccos(1.167303978261419?) Symbolic Ring
+(2, 11) sinh(1.167303978261419?) Symbolic Ring
+(2, 12) cosh(1.167303978261419?) Symbolic Ring
+(2, 13) tanh(1.167303978261419?) Symbolic Ring
+(2, 14) coth(1.167303978261419?) Symbolic Ring
+(2, 15) arcsinh(1.167303978261419?) Symbolic Ring
+(2, 16) arccosh(1.167303978261419?) Symbolic Ring
+(2, 17) arctanh(1.167303978261419?) Symbolic Ring
+(2, 18) arccot(1.167303978261419?) Symbolic Ring
+(2, 19) gamma(1.167303978261419?) Symbolic Ring
+(2, 20) log_gamma(1.167303978261419?) Symbolic Ring
+(2, 21) psi(1.167303978261419?) Symbolic Ring
+(2, 22) erf(1.167303978261419?) Symbolic Ring
+(2, 23) zeta(1.167303978261419?) Symbolic Ring
+(2, 24) dilog(1.167303978261419?) Symbolic Ring
+(2, 25) lambert_w(1.167303978261419?) Symbolic Ring
+(2, 26) Ei(1.167303978261419?) Symbolic Ring
+(2, 27) elliptic_kc(1.167303978261419?) Symbolic Ring
+(2, 'max') max(x, 1.167303978261419?) Symbolic Ring
+(2, 'max of three') max(x, 7) Symbolic Ring
+(2, 'log to base 2') log(1.167303978261419?)/log(2) Symbolic Ring
+(2, 'log to the base') log(x)/log(1.167303978261419?) Symbolic Ring
+(2, 'psi') psi(1, 1.167303978261419?) Symbolic Ring
+(2, 'arctan2') arctan2(x, 1.167303978261419?) Symbolic Ring
+(2, 'polylog') polylog(3, 1.167303978261419?) Symbolic Ring
+(2, 'formal') D[1](f)(1.167303978261419?, x) Symbolic Ring
+(2, 'hold') e^1.167303978261419? Symbolic Ring
+(2, 'sum') x*e^1.167303978261419? - sin(1.167303978261419?)^2 Symbolic Ring
+(2, 'n') 3.2133177753977282728674611078 Real Field with 100 bits of precision
+(2, 'sgn') 1 Integer Ring
+(2, 'heaviside') 1 Integer Ring
+(2, 'dirac_delta') 0 Integer Ring
+(2, 'own') (1.167303978261419?, 1.080418427398117?, 1.167303978261419?, 1.167303978261419?) <class 'tuple'>
+(3, 0) e^(-0.7648844336005847? - 0.3524715460317263?*I) Symbolic Ring
+(3, 1) sin(-0.7648844336005847? - 0.3524715460317263?*I) Symbolic Ring
+(3, 2) cos(-0.7648844336005847? - 0.3524715460317263?*I) Symbolic Ring
+(3, 3) tan(-0.7648844336005847? - 0.3524715460317263?*I) Symbolic Ring
+(3, 4) cot(-0.7648844336005847? - 0.3524715460317263?*I) Symbolic Ring
+(3, 5) sec(-0.7648844336005847? - 0.3524715460317263?*I) Symbolic Ring
+(3, 6) csc(-0.7648844336005847? - 0.3524715460317263?*I) Symbolic Ring
+(3, 7) log(-0.7648844336005847? - 0.3524715460317263?*I) Symbolic Ring
+(3, 8) arctan(-0.7648844336005847? - 0.3524715460317263?*I) Symbolic Ring
+(3, 9) arcsin(-0.7648844336005847? - 0.3524715460317263?*I) Symbolic Ring
+(3, 10) arccos(-0.7648844336005847? - 0.3524715460317263?*I) Symbolic Ring
+(3, 11) sinh(-0.7648844336005847? - 0.3524715460317263?*I) Symbolic Ring
+(3, 12) cosh(-0.7648844336005847? - 0.3524715460317263?*I) Symbolic Ring
+(3, 13) tanh(-0.7648844336005847? - 0.3524715460317263?*I) Symbolic Ring
+(3, 14) coth(-0.7648844336005847? - 0.3524715460317263?*I) Symbolic Ring
+(3, 15) arcsinh(-0.7648844336005847? - 0.3524715460317263?*I) Symbolic Ring
+(3, 16) arccosh(-0.7648844336005847? - 0.3524715460317263?*I) Symbolic Ring
+(3, 17) arctanh(-0.7648844336005847? - 0.3524715460317263?*I) Symbolic Ring
+(3, 18) arccot(-0.7648844336005847? - 0.3524715460317263?*I) Symbolic Ring
+(3, 19) gamma(-0.7648844336005847? - 0.3524715460317263?*I) Symbolic Ring
+(3, 20) log_gamma(-0.7648844336005847? - 0.3524715460317263?*I) Symbolic Ring
+(3, 21) psi(-0.7648844336005847? - 0.3524715460317263?*I) Symbolic Ring
+(3, 22) erf(-0.7648844336005847? - 0.3524715460317263?*I) Symbolic Ring
+(3, 23) zeta(-0.7648844336005847? - 0.3524715460317263?*I) Symbolic Ring
+(3, 24) dilog(-0.7648844336005847? - 0.3524715460317263?*I) Symbolic Ring
+(3, 25) lambert_w(-0.7648844336005847? - 0.3524715460317263?*I) Symbolic Ring
+(3, 26) Ei(-0.7648844336005847? - 0.3524715460317263?*I) Symbolic Ring
+(3, 27) elliptic_kc(-0.7648844336005847? - 0.3524715460317263?*I) Symbolic Ring
+(3, 'max') max(x, -0.7648844336005847? - 0.3524715460317263?*I) Symbolic Ring
+(3, 'max of three') max(x, 7) Symbolic Ring
+(3, 'log to base 2') log(-0.7648844336005847? - 0.3524715460317263?*I)/log(2) Symbolic Ring
+(3, 'log to the base') log(x)/log(-0.7648844336005847? - 0.3524715460317263?*I) Symbolic Ring
+(3, 'psi') psi(1, -0.7648844336005847? - 0.3524715460317263?*I) Symbolic Ring
+(3, 'arctan2') arctan2(x, -0.7648844336005847? - 0.3524715460317263?*I) Symbolic Ring
+(3, 'polylog') polylog(3, -0.7648844336005847? - 0.3524715460317263?*I) Symbolic Ring
+(3, 'formal') D[1](f)(-0.7648844336005847? - 0.3524715460317263?*I, x) Symbolic Ring
+(3, 'hold') e^(-0.7648844336005847? - 0.3524715460317263?*I) Symbolic Ring
+(3, 'sum') x*e^(-0.7648844336005847? - 0.3524715460317263?*I) - sin(-0.7648844336005847? - 0.3524715460317263?*I)^2 Symbolic Ring
+(3, 'n') 0.43677677144511374478080387360 - 0.16066042923256899288155859265*I Complex Field with 100 bits of precision
+(3, 'sgn') sgn(-0.7648844336005847? - 0.3524715460317263?*I) Symbolic Ring
+(3, 'heaviside') heaviside(-0.7648844336005847? - 0.3524715460317263?*I) Symbolic Ring
+(3, 'dirac_delta') dirac_delta(-0.7648844336005847? - 0.3524715460317263?*I) Symbolic Ring
+(3, 'own') (0.8421902323860581?, 0.1966034063609701? - 0.8964024391942055?*I, -0.7648844336005847? + 0.3524715460317263?*I, -0.7648844336005847?) <class 'tuple'>
+(4, 0) e^(-0.8326960217385813?) Symbolic Ring
+(4, 1) log(-0.8326960217385813?) Symbolic Ring
+(4, 2) gamma(-0.8326960217385813?) Symbolic Ring
+(4, 3) log_gamma(-0.8326960217385813?) Symbolic Ring
+(4, 4) psi(-0.8326960217385813?) Symbolic Ring
+(4, 5) erf(-0.8326960217385813?) Symbolic Ring
+(4, 6) zeta(-0.8326960217385813?) Symbolic Ring
+(4, 7) dilog(-0.8326960217385813?) Symbolic Ring
+(4, 8) lambert_w(-0.8326960217385813?) Symbolic Ring
+(4, 9) Ei(-0.8326960217385813?) Symbolic Ring
+(4, 10) elliptic_kc(-0.8326960217385813?) Symbolic Ring
+(4, 'max') max(x, -0.8326960217385813?) Symbolic Ring
+(4, 'max of three') max(x, 7) Symbolic Ring
+(4, 'log to base 2') log(-0.8326960217385813?)/log(2) Symbolic Ring
+(4, 'log to the base') log(x)/log(-0.8326960217385813?) Symbolic Ring
+(4, 'psi') psi(1, -0.8326960217385813?) Symbolic Ring
+(4, 'arctan2') arctan2(x, -0.8326960217385813?) Symbolic Ring
+(4, 'polylog') polylog(3, -0.8326960217385813?) Symbolic Ring
+(4, 'formal') D[1](f)(-0.8326960217385813?, x) Symbolic Ring
+(4, 'hold') e^(-0.8326960217385813?) Symbolic Ring
+(4, 'sum') x*e^(-0.8326960217385813?) - sin(0.8326960217385813?)^2 Symbolic Ring
+(4, 'n') 0.43487527126269376211331362084 Real Field with 100 bits of precision
+(4, 'sgn') -1 Integer Ring
+(4, 'heaviside') 0 Integer Ring
+(4, 'dirac_delta') 0 Integer Ring
+(4, 'own') (0.8326960217385813?, 0.912521792473244?*I, -0.8326960217385813?, -0.8326960217385813?) <class 'tuple'>
+(5, 0) e^(1.732050807568878?*I) Symbolic Ring
+(5, 1) log(1.732050807568878?*I) Symbolic Ring
+(5, 2) gamma(1.732050807568878?*I) Symbolic Ring
+(5, 3) log_gamma(1.732050807568878?*I) Symbolic Ring
+(5, 4) psi(1.732050807568878?*I) Symbolic Ring
+(5, 5) erf(1.732050807568878?*I) Symbolic Ring
+(5, 6) zeta(1.732050807568878?*I) Symbolic Ring
+(5, 7) dilog(1.732050807568878?*I) Symbolic Ring
+(5, 8) lambert_w(1.732050807568878?*I) Symbolic Ring
+(5, 9) Ei(1.732050807568878?*I) Symbolic Ring
+(5, 10) elliptic_kc(1.732050807568878?*I) Symbolic Ring
+(5, 'max') max(x, 1.732050807568878?*I) Symbolic Ring
+(5, 'max of three') max(x, 7) Symbolic Ring
+(5, 'log to base 2') log(1.732050807568878?*I)/log(2) Symbolic Ring
+(5, 'log to the base') log(x)/log(1.732050807568878?*I) Symbolic Ring
+(5, 'psi') psi(1, 1.732050807568878?*I) Symbolic Ring
+(5, 'arctan2') arctan2(x, 1.732050807568878?*I) Symbolic Ring
+(5, 'polylog') polylog(3, 1.732050807568878?*I) Symbolic Ring
+(5, 'formal') D[1](f)(1.732050807568878?*I, x) Symbolic Ring
+(5, 'hold') e^(1.732050807568878?*I) Symbolic Ring
+(5, 'sum') x*e^(1.732050807568878?*I) + sinh(1.732050807568878?)^2 Symbolic Ring
+(5, 'n') -0.16055653857469062740274792908 + 0.98702664499035378399332439244*I Complex Field with 100 bits of precision
+(5, 'sgn') sgn(1.732050807568878?*I) Symbolic Ring
+(5, 'heaviside') heaviside(1.732050807568878?*I) Symbolic Ring
+(5, 'dirac_delta') dirac_delta(1.732050807568878?*I) Symbolic Ring
+(5, 'own') (1.732050807568878?, 0.9306048591020996? + 0.9306048591020996?*I, -1.732050807568878?*I, 0) <class 'tuple'>
+[(sin(1/2), Symbolic Ring), (arctan(1/2), Symbolic Ring)]
+[(sin(4), Symbolic Ring), (arctan(4), Symbolic Ring)]
+[(-sin(3), Symbolic Ring), (-arctan(3), Symbolic Ring)]
+[(0, Integer Ring), (0, Integer Ring)]
+True True 1 -1
+cos(0.866025403784439?) cos(0.866025403784439?) cos(0.866025403784439?)
+sec(0.866025403784439?) sec(0.866025403784439?) sec(0.866025403784439?)
+cosh(0.866025403784439?) cosh(0.866025403784439?) cosh(0.866025403784439?)
+sech(0.866025403784439?) sech(0.866025403784439?) sech(0.866025403784439?)
+-sin(0.866025403784439?) -sin(0.866025403784439?) -sin(0.866025403784439?)
+-tan(0.866025403784439?) -tan(0.866025403784439?) -tan(0.866025403784439?)
+-csc(0.866025403784439?) -csc(0.866025403784439?) -csc(0.866025403784439?)
+-arctan(0.866025403784439?) -arctan(0.866025403784439?) -arctan(0.866025403784439?)
+-arcsin(0.866025403784439?) -arcsin(0.866025403784439?) -arcsin(0.866025403784439?)
+pi - arccos(0.866025403784439?) pi - arccos(0.866025403784439?) pi - arccos(0.866025403784439?)
+-arccot(0.866025403784439?) -arccot(0.866025403784439?) -arccot(0.866025403784439?)
+-sinh(0.866025403784439?) -sinh(0.866025403784439?) -sinh(0.866025403784439?)
+-tanh(0.866025403784439?) -tanh(0.866025403784439?) -tanh(0.866025403784439?)
+-coth(0.866025403784439?) -coth(0.866025403784439?) -coth(0.866025403784439?)
+-csch(0.866025403784439?) -csch(0.866025403784439?) -csch(0.866025403784439?)
+-arcsinh(0.866025403784439?) -arcsinh(0.866025403784439?) -arcsinh(0.866025403784439?)
+-arctanh(0.866025403784439?) -arctanh(0.866025403784439?) -arctanh(0.866025403784439?)
+True
+True
+True 0.000000000000000 0 cos(-3.464101615137755?*x)
+-sin(1.732050807568878?) arctan(0.866025403784439?)^2 - 0.866025403784439?*cos(0.866025403784439?) e^(-1.732050807568878?) log(-1.732050807568878?) cot(-1.732050807568878?)
+[True, True, True, True, True, True, True, True, True, True, True]
+[True, True, True, True, True, True, True, True]
+[True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+False False False tan(-0.4714045207910317? - 0.4330127018922193?*I) arctanh(-0.4714045207910317? - 0.4330127018922193?*I)
+[sin(1.732050807568878?), -sin(1.732050807568878?), sin(1.414213562373095?), cos(1.732050807568878?), cos(1.732050807568878?), cos(1.414213562373095?), tan(1.732050807568878?), -tan(1.732050807568878?), tan(1.414213562373095?), e^1.732050807568878?, e^(-1.732050807568878?), e^1.414213562373095?, log(1.732050807568878?), log(-1.732050807568878?), log(1.414213562373095?), arctan(1.732050807568878?), -arctan(1.732050807568878?), arctan(1.414213562373095?), gamma(1.732050807568878?), gamma(-1.732050807568878?), gamma(1.414213562373095?)] 0 0
+2*I 2*I max(x, 2*I) 1.414213562373095?*I I + 1 I + 2
+D[0](f)(2) True D[0](f)(1.732050807568878?) 0 D[0](f)(1.414213562373095?*I) D[1](f)(1.732050807568878?, x) D[1](f)(1, 1.732050807568878?) [1.732050807568878?]
+cos(-1.732050807568878?) [-1.732050807568878?] sin(-1.732050807568878?) True
+False False False True True
+0 0.000000000000000 False False 0
+3 6 x + sin(1.414213562373095?) + 1 == x + sin(1.414213562373095?) + 1 5 x
+True True 1 7 True 0 x^2 + x + 1 0
+3 6 x + sin(1.414213562373095?) + 1 == x + sin(1.414213562373095?) + 1 5 x
+True True 1 7 True 0 x^2 + x + 1 0
+3 6 x + sin(1.414213562373095?) + 1 == x + sin(1.414213562373095?) + 1 5 x
+True True 1 7 True 0 x^2 + x + 1 0
+3 6 x + sin(1.414213562373095?) + 1 == x + sin(1.414213562373095?) + 1 5 x
+True True 1 7 True 0 x^2 + x + 1 0
+3 True
+3 6 x + sin(1.414213562373095?) + 1 == x + sin(1.414213562373095?) + 1 5 x
+True True 1 7 True 0 x^2 + x + 1 0
+3 6 x + sin(1.414213562373095?) + 1 == x + sin(1.414213562373095?) + 1 5 x
+True True 1 7 True 0 x^2 + x + 1 0
+3 6 x + sin(1.414213562373095?) + 1 == x + sin(1.414213562373095?) + 1 5 x
+True True 1 7 True 0 x^2 + x + 1 0
+3 6 x + sin(1.414213562373095?) + 1 == x + sin(1.414213562373095?) + 1 5 x
+True True 1 7 True 0 x^2 + x + 1 0
+3 True
+3 6 x + sin(1.414213562373095?) + 1 == x + sin(1.414213562373095?) + 1 5 x
+True True 1 7 True 0 x^2 + x + 1 0
+3 6 x + sin(1.414213562373095?) + 1 == x + sin(1.414213562373095?) + 1 5 x
+True True 1 7 True 0 x^2 + x + 1 0
+3 6 x + sin(1.414213562373095?) + 1 == x + sin(1.414213562373095?) + 1 5 x
+True True 1 7 True 0 x^2 + x + 1 0
+3 6 x + sin(1.414213562373095?) + 1 == x + sin(1.414213562373095?) + 1 5 x
+True True 1 7 True 0 x^2 + x + 1 0
+3 True
+3 6 x + I*sinh(1.414213562373095?) + 1 == x + I*sinh(1.414213562373095?) + 1 5 x
+True True 1 7 True 0 x^2 + x + 1 0
+3 6 x + I*sinh(1.414213562373095?) + 1 == x + I*sinh(1.414213562373095?) + 1 5 x
+True True 1 7 True 0 x^2 + x + 1 0
+3 6 x + I*sinh(1.414213562373095?) + 1 == x + I*sinh(1.414213562373095?) + 1 5 x
+True True 1 7 True 0 x^2 + x + 1 0
+3 6 x + I*sinh(1.414213562373095?) + 1 == x + I*sinh(1.414213562373095?) + 1 5 x
+True True 1 7 True 0 x^2 + x + 1 0
+3 True
+3 6 x + sin(2.732050807568878?) + 1 == x + sin(2.732050807568878?) + 1 5 x
+True True 1 7 True 0 x^2 + x + 1 0
+3 6 x + sin(2.732050807568878?) + 1 == x + sin(2.732050807568878?) + 1 5 x
+True True 1 7 True 0 x^2 + x + 1 0
+3 6 x + sin(2.732050807568878?) + 1 == x + sin(2.732050807568878?) + 1 5 x
+True True 1 7 True 0 x^2 + x + 1 0
+3 6 x + sin(2.732050807568878?) + 1 == x + sin(2.732050807568878?) + 1 5 x
+True True 1 7 True 0 x^2 + x + 1 0
+3 True
+(0.09553510515778465? - 1.231976847577246?*I)*y 0 True

@@ -57,22 +57,32 @@ const sageItem = inv.items.find((it) => it.id === "sage"), modulesItem = inv.ite
 ok(["mod-sage-ffmat", "mod-sage-ec-ff", "mod-sage-ffsub"].every((g) => sageItem?.groups.includes(g)), "the Sage item holds mod-sage-ffmat, mod-sage-ec-ff and mod-sage-ffsub: " + JSON.stringify(sageItem?.groups));
 ok(!(modulesItem?.groups ?? []).some((g) => g.startsWith("mod-sage-")), "the modules item holds no mod-sage- group");
 
-// Hidden items (the coordinator's ruling on #847, Nov 8; the agents UI agent's three points): the Rill and Sprig items are in the
-// inventory, so every control above counts them, but each is hidden until the page can run its mode (Sprig's S7;
-// Rill's, R, is shown now), and the service worker drops a hidden item where it loads the inventory, so it is never listed, in
-// "download all", or named as a new item
+// Sprig, which no page can run (src/modes.ts), is online only (web/build.ts, ONLINE_ONLY): its files are built and
+// fetchable, but nothing of it is in LAZY or DIGESTS, and the inventory has no item for it
+const modes = /^export const MODE_NAMES = (\[.*\]) as const;$/m.exec(readFileSync(join(here, "..", "src", "modes.ts"), "utf8"))?.[1];
+ok(broker.files.some((p) => /^lib\/sprig[.-]/.test(p)) && JSON.parse(modes).includes("r") && !JSON.parse(modes).includes("sprig"), "Sprig: its files are built, and it is no mode of a page (else it belongs in LAZY again): " + modes);
+ok(![...LAZY, ...SHELL, ...Object.keys(DIGESTS)].some((p) => /^lib\/sprig[.-]/.test(p)) && !inv.items.some((it) => it.id === "sprig"), "Sprig: nothing of it is in the offline download, nor an item of the inventory");
+
+// Hidden items (the coordinator's ruling on #847, Nov 8; the agents UI agent's three points): an item of a mode the page can't run is in
+// the inventory, so every control above counts it, but hidden, and the service worker drops a hidden item where it
+// loads the inventory, so it is never listed, in "download all", or named as a new item.  None is built now
 const hidden = inv.items.filter((it) => it.hidden === true);
-ok(JSON.stringify(hidden.map((it) => it.id).sort()) === JSON.stringify(["sprig"]) && hidden.every((it) => it.groups.length > 0 && it.groups.every((g) => new RegExp(`^${it.id}(-|$)`).test(g))), "hidden: only the Sprig item, still owning its own groups: " + JSON.stringify(hidden.map((it) => [it.id, it.groups])));
+ok(hidden.length === 0, "hidden: no item of the built inventory: " + JSON.stringify(hidden.map((it) => it.id)));
+{
+  const ps = ["lib/sprig.src.0123456789abcdef.json", "lib/sprig-plot.src.0123456789abcdef.json", "lib/core.src.0123456789abcdef.json"];
+  const one = offlineInventory(ps, new Map(ps.map((p) => [p, 5])), new Map(ps.map((p) => [p, 2])));
+  const it = one.items.find((x) => x.hidden === true);
+  ok(it?.id === "sprig" && JSON.stringify(it.groups) === '["sprig","sprig-plot"]' && one.items.filter((x) => x.hidden).length === 1 && one.totals.files === 3, "hidden: a mode's item marked so owns its groups, and the totals (and so the caps) count it: " + JSON.stringify(one.items));
+}
 // (R's item is shown, the page runs R, and owns every rill-* group)
 const rItem = inv.items.find((it) => it.id === "rill");
 ok(rItem && rItem.hidden !== true && rItem.groups.length > 0 && rItem.groups.every((g) => /^rill(-|$)/.test(g)), "R's item: shown, owning the rill groups: " + JSON.stringify(rItem));
-ok(inv.totals.files === inv.items.reduce((t, it) => t + it.files, 0), "hidden: the totals (and so the caps) still count the hidden item");
+ok(inv.totals.files === inv.items.reduce((t, it) => t + it.files, 0), "the totals (and so the caps) count every item");
 ok(/const inventory = \(\) => \(invP \?\?= invGet\(\)[\s\S]{0,400}inv\.items = inv\.items\.filter\(\(it\) => it\.hidden !== true\);/.test(sw), "hidden: sw.js's inventory() drops hidden items as it loads the inventory");
 ok((sw.match(/\binvGet\(\)\./g) ?? []).length === 1 && (sw.match(/\binvGet\(/g) ?? []).length === 2, "hidden: inventory() is the one reader of the inventory in sw.js (ids(\"all\"), the keep record's new list, fetch and remove all go through it)");
 const visible = inv.items.filter((it) => it.hidden !== true);
 const allPaths = LAZY.filter((_, i) => visible.some((it) => it.id === owners[i][0]));
-ok(allPaths.length > 0 && !allPaths.some((p) => /^lib\/sprig/.test(p)) && allPaths.some((p) => /^lib\/_?rill/.test(p)), `hidden: "download all" over the visible items fetches no sprig path, and R's (${allPaths.length} paths)`);
-ok(!visible.some((it) => it.id === "sprig") && visible.some((it) => it.id === "rill"), "hidden: a new-items list over the visible items can't name Sprig, and names R");
+ok(allPaths.length === LAZY.length && allPaths.some((p) => /^lib\/_?rill/.test(p)), `"download all" over the visible items fetches every LAZY path, R's among them (${allPaths.length} paths)`);
 
 // K2: a group no rule places, and each cap exceeded, are refused by the build
 ok(refuses(() => itemOfGroup("brand-new-group"), /belongs to no item/), "K2: a library group no rule places is refused");
