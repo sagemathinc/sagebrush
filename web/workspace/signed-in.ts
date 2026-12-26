@@ -23,6 +23,8 @@ export const UNREAD_KEY = "sagebrush-signed-in-unread";
  *  what counts; this is for what must know before it's open) */
 const BOUND_KEY = "sagebrush-myfiles-bound";
 const TURNS_KEY = "sagebrush-signed-in-turns", MAX_TURNS = 50;
+/** when the newest answer that counted was asked for, the same account's again included (olderThanKnown) */
+const ASKED_KEY = "sagebrush-signed-in-asked";
 /** One account's (or nobody's, "") time here: `read`, when a page read it; `from`, since when it may have been signed in
  *  (the first page that asked and had no answer yet, before `read`); `to`, when another took over (null: still). */
 type Turn = { who: string; read: number; from: number; to: number | null };
@@ -74,8 +76,13 @@ export async function setSignedInHere(account: string | null, asked = Date.now()
     put(SIGNED_IN_KEY, who);
     if (typeof dispatchEvent === "function") dispatchEvent(new Event(SIGNED_IN_EVENT));
   }
+  if (asked > lastAsked(now)) put(ASKED_KEY, String(asked));
   answered(asked);
 }
+/** (one later than now is from before the clock was set back: it counts for nothing) */
+const lastAsked = (now = Date.now()): number => { const t = Number(get(ASKED_KEY)); return t <= now ? t : 0; };
+/** Whether who is signed in here has been read anew since `asked`: an answer to what was asked then is out of date. */
+export const olderThanKnown = (asked: number): boolean => Math.max(turns().at(-1)?.read ?? 0, lastAsked()) > asked;
 /** Cloud answered as the account `who` to what was asked at `asked`: it is still the one signed in. Whether that decided
  *  anything. */
 export function accountStill(who: string, asked: number): boolean {

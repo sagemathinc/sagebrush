@@ -6,7 +6,9 @@
 //   call:<name>             a host builtin Rill calls by name (open, exec, eval, __import__, getattr, ...)
 //   builtin:<name>          an R function Rill provides (base.py's BUILTINS)
 //   value:<name>            an R value Rill provides (base.py's VALUES)
+//   method:<generic.class>  an S3 method of one of Rill's parts
 //   gate:<what>             a refusal or gate the code marks with "# gate: <what> refused|gated"
+// A part's functions, values and methods are read from its names file, lib/_rill/parts/names/<part>.py.
 // The census fails closed (the correctness review's R3): a spelling it can't read as one of these routes is a problem, never
 // silently skipped: an import with `as`, an absolute `from … import`, a host module used as a value (not
 // `module.attr`), a BUILTINS, VALUES or PREFLIGHT change in any form but `NAME["x"] = f` (or the operator loops),
@@ -36,6 +38,20 @@ function pyFiles(dir) {
 const TABLES = ["BUILTINS", "VALUES", "PREFLIGHT"];
 const TABLE_ROUTE = { BUILTINS: "builtin", VALUES: "value", PREFLIGHT: "preflight" };
 const DUNDERS = ["__dict__", "__class__", "__globals__", "__subclasses__", "__builtins__"];
+
+/** The [route, name] pairs of a part's names file (lib/_rill/parts/__init__.py add()), or null if it has any other
+ * form than one call of plain strings. */
+export function partNames(text) {
+  const calls = [...text.matchAll(/(?<![\w.])add\(/g)];
+  const S = '(?:"[^"\\\\\\n]*"\\s*)+';
+  const m = new RegExp(`^add\\(\\s*"[a-z][a-z0-9-]*",\\s*load(?:,\\s*(${S}))?((?:,\\s*(?:functions|methods|values)=${S})*),?\\s*\\)[ \\t]*$`, "m").exec(text);
+  if (calls.length !== 1 || m === null) return null;
+  const ROUTE = { functions: "builtin", methods: "method", values: "value" };
+  const words = (strings) => [...strings.matchAll(/"([^"]*)"/g)].map((s) => s[1]).join("").split(/\s+/).filter(Boolean);
+  const out = words(m[1] ?? "").map((n) => ["builtin", n]);
+  for (const k of m[2].matchAll(new RegExp(`(functions|methods|values)=(${S})`, "g"))) for (const n of words(k[2])) out.push([ROUTE[k[1]], n]);
+  return out;
+}
 
 /** The routes in lib/_rill (route -> the files it appears in), and the problems: spellings it can't read. */
 export function census(root = ROOT) {
@@ -85,6 +101,11 @@ export function census(root = ROOT) {
       for (const h of HOST) for (const a of code.matchAll(new RegExp(`(?<![\\w.])${h}\\.(\\w+(?:\\.\\w+)?)`, "g"))) add(`host:${h}.${a[1]}`, file);
       for (const c of CALLS) if (new RegExp(`(?<![\\w.])${c}\\s*\\(`).test(code)) add("call:" + c, file);
       if ((m = /#\s*gate:\s*(.+?)\s+(refused|gated)\b/.exec(line))) add("gate:" + m[1], file);
+    }
+    if (/[\\/]parts[\\/]names[\\/](?!__init__\.py$)/.test(file)) {
+      const names = partNames(lines.join("\n"));
+      if (names === null) problem(file, 1, "a part's names in a form the census can't read (one add(\"part\", load, \"names\", methods=\"…\", values=\"…\"))");
+      else for (const [route, name] of names) add(`${route}:${name}`, file);
     }
     if (file.endsWith(join("_rill", "base.py"))) {
       const text = lines.join("\n");
