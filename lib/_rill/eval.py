@@ -266,8 +266,8 @@ class NotSupported(Exception):
 
 
 class _LoopJump(Jump):
-    """A break or next on its way to `loop`, its loop's continuation; None while it crosses a builtin's nested
-    evaluation of a lazy argument."""
+    """A break or next on its way to `loop`, its loop's continuation, here or in an outer evaluation; None while it
+    crosses a builtin's nested evaluation of a lazy argument."""
 
     def __init__(self, call, scope, state=None, loop=None):
         Jump.__init__(self, None)
@@ -304,7 +304,7 @@ class Session:
         from . import base, parts
         self.globals = {}
         self.builtins = base.BUILTINS
-        self.values = parts.values(base.VALUES)
+        self.values = parts.table(base.VALUES, parts.OBJECTS)
         self.preflight = base.PREFLIGHT
         self.formals = base.FORMALS
         # (packages.py: the packages library() attached, newest first; the loaded ones' exports; their S3 methods and
@@ -312,6 +312,7 @@ class Session:
         self.attached = []
         self.namespaces = {}
         self.s3_methods = dict(parts.METHODS)
+        self.s3_generics = parts.generics(self.s3_methods)  # (the functions one of them may be for)
         self.suppress_startup = 0       # (suppressPackageStartupMessages() running: packages.py)
         # (the search path as a list, envs.SearchPath, once a part has asked for it; and the bindings of its entries
         # between the global environment and R's own packages, in order: values' maps but the last)
@@ -337,6 +338,8 @@ class Session:
         # (each running evaluate()'s continuation stack, outermost first: the calls whose arguments are being
         # evaluated, which with() reads for R's frames)
         self.stacks = []
+        # (the levels of `stacks` that adapt.py began)
+        self.asked = set()
         # (the evaluator depth, len(stacks), at which each closure-in-R builtin's body began, innermost last)
         self._bodies = []
         # (the SYNTAX_CALLS names ever bound outside base, in any frame, with() environment or the global one)
@@ -534,7 +537,8 @@ class Session:
                                 raise NotSupported("a function's formal arguments as a value (a pairlist)")
                             val, self.visible, mode = NULL, True, "return"
                         elif isinstance(e, Callback):
-                            # (what leaves a frame, _leave)
+                            # (a part's generator, as a method of `$` or as a step of a replacement; what leaves a frame,
+                            # _leave)
                             mode, expr, val = self._resume(e, None, konts)
                         elif isinstance(e, (RError, Jump)):
                             # (what a part's generator made of a jump or an error, _transfer)
@@ -653,6 +657,9 @@ class Session:
                         # (x$name: only x is evaluated; the name is the field's, never a variable)
                         _, e, f = k
                         val = self._apply(f, e, [(None, val)])
+                        if isinstance(val, Callback):
+                            expr, mode = val, "eval"
+                            continue
                     elif kind == "repl":
                         _, e, st = k
                         step, st = self._replace(e, st, val, konts)
@@ -709,20 +716,20 @@ class Session:
                         else:
                             raise
                 except Jump as jump:
-                    stop = 0
+                    stop, handler = 0, None
                     if isinstance(jump, _LoopJump):
-                        stop = next((i for i, k in enumerate(konts) if k is jump.loop), None)
-                        if stop is None:
-                            if self._eval_level == 1:
-                                raise NotSupported("%s in this argument" % jump.call.fn.name)
-                            if not konts:
-                                raise
-                            stop = 0
+                        i = next((i for i, k in enumerate(konts) if k is jump.loop), None)
+                        if i is not None:
+                            stop, handler = i, jump.loop
+                        elif self._eval_level == 1:
+                            raise NotSupported("%s in this argument" % jump.call.fn.name)
+                        elif not konts:
+                            raise
                     elif jump.target.ended:
                         raise NotSupported("a jump to a call that has ended")
                     elif not konts:
                         raise
-                    mode, expr, val = self._transfer(jump, stop, getattr(jump, "loop", None), konts)
+                    mode, expr, val = self._transfer(jump, stop, handler, konts)
                 except RError as err:
                     if self.scopes and getattr(err, "passed", None) is not konts:
                         # (once in each evaluation: a part's generator may raise again an error it caught)
@@ -831,7 +838,7 @@ class Session:
         with reserve(len(formals) + len(actuals), "list", extra_bytes=160 * (len(formals) + len(actuals))):
             matching_call = Lang(call.fn, [(tag, a.expr if isinstance(a, _Promise) else a) for tag, a in actuals])
             try:
-                plan = match(matching_call, closure.signature, None, multiline=True)
+                plan = match(matching_call, closure.signature, None)
             except RError as err:
                 err.call = call
                 raise
@@ -1286,7 +1293,10 @@ class Session:
                   "steps": steps, "cur": None, "pending": [], "args": [], "at": None}
         else:
             k, j = st["at"]
-            st["args"].append((st["levels"][k].args[j][0], val))
+            if j is None:
+                self._replaced(st, val)
+            else:
+                st["args"].append((st["levels"][k].args[j][0], val))
         while True:
             nxt = self._repl_next(st)
             if nxt is not None:
@@ -1296,12 +1306,14 @@ class Session:
                 what, k = st["cur"]
                 lv, objs = st["levels"][k], st["objs"]
                 if what == "get":
-                    objs[k - 1] = self._replacing(self.function(lv.fn.name, e), lv.fn.name, e,
-                                                  [(None, objs[k])] + st["args"])
+                    new = self._replacing(self.function(lv.fn.name, e), lv, e, [(None, objs[k])] + st["args"])
                 else:
-                    st["new"] = self._replacing(st["setters"][k], lv.fn.name + "<-", e,
-                                                [(None, objs[k])] + st["args"] + [("value", st["new"])])
-                st["cur"] = None
+                    new = self._replacing(st["setters"][k], lv, e, [(None, objs[k])] + st["args"] + [("value", st["new"])])
+                if isinstance(new, Callback):
+                    st["at"] = (k, None)
+                    konts.append(("repl", e, st))
+                    return new, st
+                self._replaced(st, new)
             if not st["steps"]:
                 self._bind(st["frame"], st["var"], st["new"])
                 return None, st
@@ -1317,15 +1329,22 @@ class Session:
             st["pending"] = list(range(1, len(st["levels"][k].args)))
             st["args"] = []
 
-    def _replacing(self, f, name, e, args):
-        """One step of a replacement: f, the function `name`, applied to the arguments as they are written.  A part's
-        function or method (parts/) matches them to its formals itself."""
-        method = None
-        if self.s3_methods:
-            from .dispatch import part_method
-            method = part_method(self, name, args[0][1])
-        if method is not None or getattr(f, "joined", False):
-            return (method or f).matched(self, e, args)
+    def _replaced(self, st, new):
+        """Keep what the current step of a replacement gave."""
+        what, k = st["cur"]
+        if what == "get":
+            st["objs"][k - 1] = new
+        else:
+            st["new"] = new
+        st["cur"] = None
+
+    def _replacing(self, f, target, e, args):
+        """One step of a replacement: f, the function that reads or sets target, applied to the arguments as they are
+        written."""
+        if getattr(f, "joined", False) or self.s3_generics and "class" in (getattr(args[0][1], "attrs", None) or ()) and \
+                target.fn.name + "<-" * (len(args) > len(target.args)) in self.s3_generics:
+            from .dispatch import replacing
+            return replacing(self, f, target, e, args)
         return self._apply(f, e, args)
 
     def _repl_next(self, st):
@@ -1384,7 +1403,8 @@ class Session:
         if name == "return":
             if len(args) > 1:
                 raise RError("multi-argument returns are not permitted", e)
-            if self.frame is None:
+            if self.frame is None and not any(k[0] == "environment" and k[4] is None for ks in self.stacks for k in ks):
+                # (an evaluation in the global environment that a return() ends, _InEnvironment.returns, is one)
                 raise RError("no function to return from, jumping to top level")
             konts.append(("return_value",))
             return "eval", _control_arg(e, 0) if args else NULL, None
@@ -1474,7 +1494,8 @@ class Session:
             e = _AliasCall(name, args, e.alias, e.shown) if isinstance(e, _AliasCall) else Lang(e.fn, args)
         f = self.function(name, e)
         if getattr(f, "joined", False):
-            return self._enter_joined(name, written, e, f, konts)
+            from .adapt import enter
+            return enter(self, name, written, e, f, konts)
         if name == "$":
             if len(args) != 2:
                 raise NotSupported("$ with these arguments")
@@ -1524,38 +1545,6 @@ class Session:
         konts.append(("args", e, f, [], 1, plan, order))
         return "eval", self._arg(e, order[0]), None
 
-    def _enter_joined(self, name, written, e, f, konts):
-        """Start a call of a part's function (parts/): its own registration, joined.py, says what base's sets of names
-        above say for the others."""
-        from .args import Closure, check_required, match
-        spec = f.spec
-        sig = spec.signature
-        try:
-            plan = match(e, sig, name)
-            if isinstance(sig, Closure) and not spec.empty:
-                # (an empty argument is a missing one, R Language Definition, 4.3.3; one for `...` is refused)
-                if any(v is MISSING and plan[j] is None for j, (_, v) in enumerate(e.args)):
-                    raise NotSupported("an empty argument")
-                given = [j for j, (_, v) in enumerate(e.args) if v is not MISSING]
-                if len(given) < len(plan):
-                    e = Lang(e.fn, [e.args[j] for j in given]) if not isinstance(e, _AliasCall) else \
-                        _AliasCall(name, [e.args[j] for j in given], e.alias, e.shown, e.formal)
-                    plan = [plan[j] for j in given]
-            elif not spec.empty and any(v is MISSING for _, v in e.args):
-                raise NotSupported("an empty argument")
-            check_required(e, sig, plan)
-        except RError as err:
-            _as_method(e, err)
-            _alias_frames(e, err)
-            raise
-        if not e.args:
-            return self._apply_now(f, e, [], konts)
-        if not spec.evaluated:
-            return self._apply_now(f, written, _named([(tag, LazyArg(v)) for tag, v in e.args], plan), konts)
-        order = list(range(len(e.args)))
-        konts.append(("args", e, f, [], 1, plan, order))
-        return "eval", self._arg(e, 0), None
-
     def _loop_step(self, frame, konts):
         kind, e = frame[:2]
         if kind == "for_body":
@@ -1573,16 +1562,21 @@ class Session:
             konts.append(frame)
         return "eval", _control_arg(e, 0), None
 
-    def _loop_jump(self, call, konts, scope=UNFORCED, state=None):
+    def _loop_jump(self, call, konts, scope=UNFORCED, state=None, level=0, current=None):
         # Preserve the lexical loop owner while carrying the sequence/call barriers across lazy builtins.
+        # (level: an outer one of `stacks`, and the frame that ran there)
         closure, sequence, opaque, uncalled = state or (None, False, False, False)
-        current = self.frame
+        if not level:
+            level, current = len(self.stacks), self.frame
         if scope is UNFORCED:
             scope = current
         for i in range(len(konts) - 1, -1, -1):
             frame = konts[i]
             if frame[0] in LOOP_FRAMES and current is scope and not (sequence and opaque):
-                return self._transfer(_LoopJump(call, scope, loop=frame), i, frame, konts)
+                jump = _LoopJump(call, scope, loop=frame)
+                if level < len(self.stacks):
+                    raise jump
+                return self._transfer(jump, i, frame, konts)
             if frame[0] in ("closure", "closure_exit", "promise"):
                 current = frame[2]
                 if frame[0] != "promise" and current is scope:
@@ -1597,6 +1591,8 @@ class Session:
                 continue
             if frame[0] == "for_sequence":
                 sequence = True
+            elif frame[0] == "callback" and frame[1].frame_call:
+                opaque, closure = True, closure or frame[1].frame_call
             elif frame[0] in ("andand", "dollar") or frame[0] == "repl" and frame[2] is not None:
                 # (a replacement's value runs as the assignment's, transparent: x[1] <- break; its index
                 # arguments, which run after it, are a call's: x[break] <- 1 finds no loop)
@@ -1609,8 +1605,11 @@ class Session:
                     closure = frame[1]
                 elif kind == "uncalled" and not sequence:
                     uncalled = True
-        if self._eval_level > 1:
-            raise _LoopJump(call, scope, (closure, sequence, opaque, uncalled))
+        if level > 1:
+            state = closure, sequence, opaque, uncalled
+            if level not in self.asked:
+                raise _LoopJump(call, scope, state)
+            return self._loop_jump(call, self.stacks[level - 2], scope, state, level - 1, current)
         error_call = closure or (call if sequence and not uncalled else None)
         raise RError("no loop for break/next, jumping to top level", error_call)
 
@@ -1688,7 +1687,7 @@ class Session:
     def _apply(self, f, e, args):
         self.visible = True
         name = f.name if isinstance(f, RBuiltin) else e.fn.name if isinstance(e.fn, Sym) else None
-        if self.s3_methods:
+        if name in self.s3_generics and _any_class(args):
             # (a loaded package's method for [, [[, $ or an operator on a value of its class first: dispatch.py)
             from .dispatch import apply_method
             v = apply_method(self, name, e, args)
@@ -1750,6 +1749,14 @@ class Session:
         if which == "x":
             raise RError("invalid 'x' type in 'x %s y'" % op, call)
         raise NotSupported("this type as the second operand of %s" % op)
+
+
+def _any_class(args):
+    for _, v in args:
+        attrs = getattr(v, "attrs", None)
+        if attrs and "class" in attrs:
+            return True
+    return False
 
 
 def _control_arg(call, index):

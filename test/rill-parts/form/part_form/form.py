@@ -1,6 +1,6 @@
 """form: the code of a small part."""
-from ...adapt import (EMPTY, Eval, Force, NotSupported, RError, Run, RVector, chr_, dbl, deparse, has_class, int_,
-                      invisible, reserve, to_strings)
+from ...adapt import (EMPTY, NULL, Eval, Force, NotSupported, RError, Run, RVector, Visible, attr, chr_, dbl, deparse,
+                      has_class, int_, invisible, lgl, reserve, to_strings)
 
 
 def clamp(sess, call, args):
@@ -8,7 +8,7 @@ def clamp(sess, call, args):
     x = given["x"]
     if has_class(x, "factor"):
         raise NotSupported("clamp() of a factor")
-    if x.type not in ("integer", "double"):
+    if not isinstance(x, RVector) or x.type not in ("integer", "double"):
         raise RError("'x' must be numeric", call)
     lo = given["lo"].data[0] if "lo" in given else float("-inf")
     hi = given["hi"].data[0] if "hi" in given else float("inf")
@@ -38,12 +38,14 @@ def twice(sess, call, args):
 
 
 def mark(sess, call, args):
-    return (args[0][1].attrs or {}).get("mark") or chr_([None])
+    return attr(args[0][1], "mark") or chr_([None])
 
 
 def set_mark(sess, call, args):
     given = dict(args)
     x = given["x"]
+    if not isinstance(x, RVector):
+        raise NotSupported("mark<- on this kind of value")
     return RVector(x.type, x.data, {**(x.attrs or {}), "mark": given["value"], "class": chr_(["marked"])})
 
 
@@ -65,6 +67,35 @@ def cell(sess, call, args):
     return int_([sum(1 for _, v in args if v is EMPTY)])
 
 
+def forces(sess, call, args):
+    """Each argument forced twice, and whether it was evaluated before and after each time."""
+    value = NULL
+    with reserve(1000, "double"):
+        for name, p in args * 2:
+            before = p.done
+            value = yield Force(p)
+            sess.out("%s %s %s %s\n" % (name, before, p.done, deparse(value) if isinstance(value, RVector) else "-"))
+    return value
+
+
+def shows(sess, call, args):
+    """Whether R would print each argument, asked twice."""
+    out = []
+    for _, p in args:
+        for _ in range(2):
+            _, shown = yield Visible(p)
+            out.append(shown)
+    return lgl(out)
+
+
+def idle(sess, call, args):
+    """Forces its argument until Stop."""
+    sess.err("started\n")
+    with reserve(1000, "double"):
+        while True:
+            yield Force(args[0][1])
+
+
 def print_marked(sess, call, args):
     x = dict(args)["x"]
     sess.out("<%s: %s>\n" % (", ".join(to_strings(x.attrs["mark"])), " ".join(to_strings(RVector(x.type, x.data)))))
@@ -77,5 +108,6 @@ def summary_marked(sess, call, args):
 
 FUNCTIONS = {"clamp": clamp, "written": written, "twice": twice, "mark": mark, "mark<-": set_mark,
              "mark<-.marked": set_mark_again, "settings": settings, "hidden": hidden, "cell": cell,
+             "forces": forces, "shows": shows, "idle": idle,
              "print.marked": print_marked, "summary.marked": summary_marked}
 OBJECTS = {"golden": dbl([1.618033988749895])}

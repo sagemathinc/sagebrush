@@ -912,7 +912,7 @@ def _print_control_order(args):
 
 def print_(sess, call, args):
     # (a loaded package's print method for x's class takes the call's arguments: print.tbl_df's width; dispatch.py)
-    if sess.s3_methods:
+    if "print" in sess.s3_generics and any("class" in (getattr(v, "attrs", None) or ()) for _, v in args):
         from .dispatch import print_call
         done = print_call(sess, call, args)
         if done:
@@ -1043,7 +1043,7 @@ def _digits_option(a, call, sess=None):
 def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=True):
     from .eval import is_language
     # (a loaded package's print method for v's class first: print.tbl_df, print.ggplot; dispatch.py)
-    if sess.s3_methods:
+    if "print" in sess.s3_generics and "class" in (getattr(v, "attrs", None) or ()):
         from .dispatch import print_method
         if print_method(sess, v):
             return
@@ -2544,6 +2544,6 @@ VALUES[".GlobalEnv"] = GLOBAL_ENV
 from . import parts
 from .parts import names
 
-FORMALS = parts.signatures(FORMALS)
+FORMALS = parts.table(FORMALS, parts.FUNCTIONS)
 for _op, _f in parts.FUNCTIONS.items():
     BUILTINS[_op] = _f

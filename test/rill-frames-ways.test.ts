@@ -72,7 +72,7 @@ test("frame(sess) and .caller lead to the place where a function was called, one
 test("what a part's function gets: its arguments' order, a method's arguments, return() of its own, sess.path, a promise", { timeout: 240000 }, () => {
   check([
     ["in_order(b = 1, 3, a = 2, z = 4)", "[1] \"a=2\"    \"None=3\" \"z=4\"    \"b=1\"   \n"],
-    ["summary(probed(), how = 3); summary(probed())", "[1] \"object=2\" \"how=1\"   \nError in summary(probed()) : argument \"how\" is missing, with no default\n"],
+    ["summary(probed(), how = 3); summary(probed())", "[1] \"object=2\" \"how=1\"   \nError in summary.probed(probed()) : \n  argument \"how\" is missing, with no default\nCalls: summary -> summary.probed\n"],
     ["f <- function() { a <- with_return({ return(2); 3 }, TRUE); cat(a, ''); with_return({ return(4); 3 }, FALSE); 5 }; f()", "2 [1] 4\n"],
     ["keep_target(); escape(1); keep_target(); leap_late(1)", "[1] 1\n" + refused("a jump to a call that has ended")],
     ["put_on(list(x = 1), 'A'); put_on(list(x = 2), 'B'); x; path_renewed(); x; search()[2]", "[1] 2\n[1] 1\n[1] \"A\"\n"],

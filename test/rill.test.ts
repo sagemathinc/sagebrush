@@ -1,4 +1,4 @@
-import test from "node:test";
+import test, { before } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
@@ -14,6 +14,9 @@ import { requestCtrlC } from "../src/runtime/interrupt";
 // Stop never swallowed.
 const ROOT = join(__dirname, "..", "..");
 const CLI = join(__dirname, "..", "src", "cli.js");
+// A module's first import compiles it, up to 4.7 MB beside what a memory test measures: compiled before the tests, for a
+// fresh checkout.
+before(() => { spawnSync("python3", ["-I", "-m", "compileall", "-q", "lib/_rill"], { cwd: ROOT }); });
 // (the names R exports, catalog/rill/upstream.txt)
 const R_NAMES = new Set(readFileSync(join(ROOT, "catalog", "rill", "upstream.txt"), "utf8").split("\n").filter((l) => !l.startsWith("#") && l.includes("::")).map((l) => l.slice(l.indexOf("::") + 2).trim()));
 
@@ -806,6 +809,105 @@ r["open"] = mem.open_bytes()
 print(json.dumps(r))
   `);
   assert.deepEqual(got, { small: 1 << 20, alone: 16, at: 256 * 1024 * 1024, past: "refused", open: 0 });
+});
+
+// A loop that holds more than SMALL_BYTES makes a small reservation for each element: one reading of the host's memory
+// serves many of them, 1 MiB together at most, and only a reading just taken refuses.
+test("§8.5: small reservations share a reading of the host's memory, and a refusal rests on a new one", () => {
+  const got = py(`
+import json
+import _capacity, _memguard
+from _rill import mem
+readings, free, now = [0], [1 << 40], [1000.0]
+_capacity.capacity = lambda: readings.__setitem__(0, readings[0] + 1)
+_capacity.effective_guard_bytes = lambda rec: free[0]
+class Clock:
+    monotonic = staticmethod(lambda: now[0])
+mem.time = Clock
+r, S = {}, mem.SMALL_BYTES
+def read(n, size=1024):
+    before = readings[0]
+    for _ in range(n):
+        with mem.Reservation(size, 0, "small"):
+            pass
+    return readings[0] - before
+def refused(need):
+    # [refused, readings taken]
+    before = readings[0]
+    try:
+        with mem.Reservation(need, 0, "one"):
+            return [False, readings[0] - before]
+    except _memguard.SagebrushMemoryError:
+        return [True, readings[0] - before]
+with mem.Reservation(2 * S, 0, "held"):
+    r["ten"] = read(10)
+    r["4 MiB of them"] = read(4096)
+    now[0] += 1
+    r["after a while"] = read(1)
+    # (0.047 seconds later, then 0.055 after the first; and by a clock that went back)
+    r["by its age"] = []
+    for after in (0.03125, 0.015625, 0.0078125, -500.0):
+        now[0] += after
+        r["by its age"].append(read(1))
+    # (what is large is always measured anew, and so is the next one after it)
+    free[0] = 5 * S
+    r["large"] = [refused(3 * S + 1), refused(3 * S), refused(1)]
+    # (1 MiB on one reading, to the byte: 1024 of 1 KiB, and the next takes a new one)
+    now[0] += 1
+    r["to the byte"] = [read(1024), read(1)]
+    now[0] += 1
+    read(1024)
+    free[0] = 0
+    r["1 MiB after 1 MiB"] = refused(S)
+    # (memory goes, unseen by the reading: what was given back since still counts against it)
+    free[0], now[0] = 2 * S + 64 * 1024, now[0] + 1
+    read(1)
+    free[0] = 0
+    r["on the old reading"] = next(i for i in range(1000) if refused(1024)[0])
+    # (it stays free: nothing is refused for what was given back)
+    free[0], now[0] = 2 * S + 64 * 1024, now[0] + 1
+    r["it stays free"] = read(1000)
+    # (no figure: read as rarely, and the cap for one operation still holds)
+    free[0], now[0] = None, now[0] + 1
+    r["no figure"] = [read(1000), refused(mem.UNMEASURED_OPERATION_BYTES)[0]]
+# (a part within an open one is taken off once: what is needed in all is enough, a byte less isn't)
+def nested(n):
+    now[0] += 1
+    free[0] = n
+    with mem.Reservation(1040000, 0, "outer"):
+        return [refused(104000)[0] for _ in range(3)]
+r["nested"] = [nested(1144000), nested(1143999)]
+# (alone, a small one isn't measured)
+r["alone"] = refused(S)
+# (many small values: hold() counts what is a quarter of what one operation takes unchecked, and no less)
+def held(*reservations):
+    before = mem.open_bytes()
+    with mem.Held() as many:
+        for one in reservations:
+            many.add(one)
+        inside = mem.open_bytes() - before
+    return inside, mem.open_bytes() - before
+now[0] += 1
+free[0] = 5 * S
+r["hold"] = [held(mem.hold(n)) for n in (S // 4 - 1, S // 4, S)] + [held(mem.hold(S // 2, 1000))]
+r["Held"] = held(mem.hold(S), mem.hold(S // 2), mem.reserve(10, "integer"), mem.hold(8))
+def past():
+    with mem.Held() as many:
+        many.add(mem.hold(3 * S))
+        many.add(mem.hold(2 * S + 1, 1000))
+try:
+    past()
+except _memguard.SagebrushMemoryError as e:
+    r["past"] = [e.r_bytes, mem.open_bytes()]
+r["text"] = [mem.text_bytes(t) for t in ("", "abc", "ab\u00e9", "\u{1f431}")]
+r["open"] = mem.open_bytes()
+print(json.dumps(r))
+`);
+  // (it stays free: a new reading whenever 64 KiB have been given back, 1000 / 64)
+  assert.deepEqual(got, { ten: 1, "4 MiB of them": 4, "after a while": 1, "by its age": [0, 0, 1, 1], large: [[true, 1], [false, 1], [false, 1]],
+    "to the byte": [1, 1], "1 MiB after 1 MiB": [true, 1], "on the old reading": 63, "it stays free": 16,
+    "no figure": [1, true], nested: [[false, false, false], [true, true, true]], alone: [false, 0],
+    hold: [[0, 0], [262144, 0], [1048576, 0], [524288, 0]], Held: [1048576 + 524288 + 320, 0], past: [8000, 0], text: [0, 3, 12, 4], open: 0 });
 });
 
 // print(max =) of a matrix, with or without element names, that max doesn't shorten prints as without it
@@ -2574,6 +2676,8 @@ test("§9: the gate census catches every planted route spelling (mutants)", asyn
     ["base.py", 'PREFLIGHT = {"cat": print_}\n', /PREFLIGHT assigned more than once/],
     ["base.py", 'PREFLIGHT["probe"] = cat\n', /^preflight:probe$/],
     ["base.py", 'VALUES["probe"] = cat\n', /^value:probe$/],
+    ["parts/names/probe.py", 'add("probe", load, NAMES)\n', /probe\.py:1: a part's names in a form the census can't read/],
+    ["parts/names/probe.py", 'add("probe", load, "evil")\n', /^builtin:evil$/],
   ];
   for (const [file, code, want] of MUTANTS) {
     const dir = mkdtempSync(join(tmpdir(), "rill-census-"));
