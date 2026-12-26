@@ -6737,14 +6737,10 @@ class RealIntervalField_:
             sage: RIF.has_coerce_map_from(QQ), RIF.has_coerce_map_from(RR), RIF.has_coerce_map_from(AA)
             (True, False, True)
 
-        A number field is refused for now (Sage: True for QuadraticField(2) and for a real
-        field without an embedding, False for CyclotomicField(1) and (2))::
+        A number field by its embedding, a quadratic one also without::
 
-            sage: try:  # sagebrush only
-            ....:     RIF.has_coerce_map_from(QuadraticField(2, 'a'))
-            ....: except NotImplementedError:
-            ....:     print("refused")
-            refused
+            sage: RIF.has_coerce_map_from(QuadraticField(2, 'a')), RIF.has_coerce_map_from(CyclotomicField(3))
+            (True, False)
         """
         sa = _sa()
         if isinstance(S, RealIntervalField_):

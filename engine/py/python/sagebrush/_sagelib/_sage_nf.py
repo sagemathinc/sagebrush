@@ -325,6 +325,8 @@ class NumberField_absolute(_ParentMethods):
         self._latex = self._embedding_key = self._root_cache = None
         self._residue_fields = {}
         self.__dict__.update(state)
+        if self._emb is None and "_cyclotomic_order" in state:
+            self._emb = True  # (saved before a cyclotomic field named its standard embedding)
         # Older QuadraticField stored only the printed embedding.
         if "_embedding_key" not in state and self._emb and self._n == 2 and self._uf[1:] == (0, 1):
             Q = QuadraticField(-self._uf[0], self._name)

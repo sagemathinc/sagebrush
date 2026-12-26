@@ -95,11 +95,6 @@
   "owner": "ordinary error or text",
   "reason": "names a mathematical precondition or describes a value; refuses no size"
  },
- "lib/_sage_real.py :: RealIntervalField_.has_coerce_map_from :: ....: except NotImplementedError: #0": {
-  "class": "none",
-  "owner": "coercion model",
-  "reason": "a doctest catching the refusal above: no cap"
- },
  "lib/_sage_real.py :: RealIntervalField_.has_coerce_map_from :: raise NotImplementedError(\"whether %s coerces into %s is not known in sagebrush yet\" % (S, self)) #0": {
   "class": "coverage",
   "owner": "coercion model",

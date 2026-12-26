@@ -21,7 +21,8 @@ f = (1 + a*R.gen())(z + z^2); print(f, '|', f.parent())
 `), ["1 + a*z + a*z^2 | Power Series Ring in z over Univariate Polynomial Ring in a over Rational Field"]);
 });
 
-test("values under an embedding that Sagebrush does not have are refused, not converted", () => {
+// (sqrt(2) is the nearest number of RR and CC here: ...310, where Sage prints ...309 and == is False over RR)
+test("values under a real embedding are converted, others refused", () => {
   assert.deepEqual(sage(`
 K = QuadraticField(2, 's')
 for A, B in ((K, RR), (K, CC), (K, AA), (QQ['a'].fraction_field(), RR)):
@@ -34,7 +35,8 @@ for f in (lambda: x*QQ['x,y'].gen(1), lambda: x + QQ['x,y'].gen(0)):
     try: print(f())
     except NotImplementedError: pass
 print("done")
-`), ["done"]);
+`), ["2.41421356237309*x", "2.41421356237309*x", "1.41421356237310*x^2", "True",
+  "2.41421356237309*x", "2.41421356237309*x", "1.41421356237310*x^2", "True", "done"]);
 });
 
 test("a constant with a precision composes into the argument's ring", () => {
