@@ -1,0 +1,31 @@
+# Bookmarks and Recent
+
+Finding again what you were looking at: a message, a chat, a file, a notebook cell, a whiteboard. A first look to click: [bookmarks/look.html](bookmarks/look.html).
+
+**The icon.** One, the same everywhere. A click sets it, another removes it. It asks nothing. It goes in rows that exist: under a message with Copy, in a chat's header, a file's or whiteboard's head, a cell's toolbar. On messages and cells it shows as their other buttons do (pointer, keyboard focus, always by touch), and stays shown, filled, on what is bookmarked.
+
+**The page.** A row "Bookmarks" in the left panel below Memory, with no count. Newest first; search; narrowed by kind or project. An entry shows a few lines of the thing itself (a cell's code, a small picture of a plot or a board) and where it is. A click goes there and marks it for a moment. One you take off stays in view until you leave, so a slip is undone by a second click.
+
+**Recent.** The second tab: what you opened, by itself, one line each, by day. Something opened again moves up. Opened for less than about 5 seconds, or by an agent, doesn't count. The icon is on each line. A search in one tab says how many it finds in the other, for what you forgot to bookmark. It can be cleared, and turned off.
+
+| Thing | Its address | If it moves or goes |
+|---|---|---|
+| Message | `message:<chat>/<entry>/<part>`, as Copy link has it | the ids stay as the chat is renamed |
+| Chat | its id | same |
+| Cell | the file's address and the cell's id | found by id wherever it is in the notebook |
+| File, whiteboard | place and path (`lite:~/x`) | followed when renamed in Sagebrush; renamed outside it, it's said not to be there |
+
+Whatever is gone, or on a computer that's off, still shows its lines and says so. The lines are those from when you bookmarked it, at most 600 characters. A picture is kept only if it is small (8 KB).
+
+**Where it's kept.** With your notes: signed records, in this browser and on your computers (`host/src/global/records.ts`), carried between them end to end encrypted. Sagebrush's servers have no copy. Signed out, it's hidden as notes are.
+- A new kind, `mark`: one per thing, its id a hash of the address, so two browsers that bookmark one thing make one. Removing is a version of it, without the lines.
+- **Recent isn't a record per visit**: records are never changed and there's room for 50,000. Each browser keeps one record of its own, `seen`, its last 300 things, written anew at most every 10 minutes. The page merges them.
+- A host from before this refuses the new kinds. It must be updated to carry them.
+
+**Agents.** They're told nothing of either: no tool, nothing in what they start with, and `memory_search` doesn't look there. **That is not a lock.** On your computers these records are plain files, as your notes are, and an agent that runs commands as you could read them.
+
+**Not in the first version:** notes on a bookmark, folders, sharing, places inside a PDF or a text file, the classic page.
+
+**Built in this order:** the record kinds; messages and chats, and the page; files and whiteboards; cells; Recent.
+
+**For the person to decide:** (1) Recent from all your devices, or only the one you're on; (2) one list, or folders too; (3) whether an agent you ask may search your bookmarks.

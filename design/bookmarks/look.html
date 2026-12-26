@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bookmarks: a first look (made-up entries)</title>
+<!-- A picture to click, for design/bookmarks.md: nothing here is the page's code, and nothing is kept. -->
+<style>
+:root { --ink: #24231f; --muted: #5f5e57; --line: #e3e0d6; --bg: #faf9f5; --side: #f2f0e8; --card: #fff; --accent2: #4a6b49; --code: #f4f2ec; }
+* { box-sizing: border-box; } [hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; } body { font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); display: flex; }
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; text-align: left; padding: 0; }
+:focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; border-radius: 6px; }
+code, pre { font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; margin: 0; }
+svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+/* the left panel */
+nav { width: 272px; flex: none; background: var(--side); border-right: 1px solid var(--line); padding: 10px; display: flex; flex-direction: column; gap: 2px; }
+nav .brand { font-weight: 650; font-size: 18px; color: var(--accent2); padding: 4px 8px 10px; }
+nav .h { font-size: 12px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); padding: 8px; }
+nav .new { border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 7px 10px; margin-bottom: 6px; }
+nav .t { padding: 6px 9px; border-radius: 7px; } nav .t.on, nav .p.on { background: #e4e0d3; } nav .t:hover, nav .p:hover { background: #e8e5db; }
+nav .p { display: flex; gap: 9px; align-items: center; padding: 8px; border-radius: 7px; font-size: 12px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+nav .gap { flex: 1; } nav small { color: var(--muted); padding: 8px; }
+main { flex: 1; min-width: 0; display: flex; }
+/* the one icon */
+.bm { width: 28px; height: 28px; display: inline-grid; place-items: center; border-radius: 6px; color: var(--muted); flex: none; }
+.bm:hover { background: #0000000d; color: var(--ink); } .bm[aria-pressed=true] { color: var(--accent2); } .bm[aria-pressed=true] svg { fill: currentColor; }
+/* a chat */
+.chat { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; } .top { display: flex; align-items: center; gap: 6px; min-height: 45px; padding: 6px 14px; border-bottom: 1px solid var(--line); font-weight: 600; } .top .sp { flex: 1; }
+.log { flex: 1; overflow: auto; padding: 22px max(18px, calc(50% - 350px)); }
+.m { margin-bottom: 8px; border-radius: 10px; } .m.u { display: flex; flex-direction: column; align-items: flex-end; } .m.u .b { background: #ece9e0; border-radius: 14px; padding: 8px 14px; max-width: 85%; } .m p { margin: 0 0 8px; }
+.acts { display: flex; gap: 2px; min-height: 28px; font-size: 13px; color: var(--muted); align-items: center; } .acts button:not(.bm) { padding: 3px 7px; border-radius: 6px; } .acts button:hover { background: #0000000d; }
+.acts > * { opacity: 0; } .m:hover .acts > *, .m:focus-within .acts > *, .acts > .bm[aria-pressed=true] { opacity: 1; }
+/* beside it: a notebook, a file, a whiteboard */
+.pane { flex: 1 1 0; min-width: 0; border-left: 1px solid var(--line); display: flex; flex-direction: column; background: var(--card); } .tab { padding: 4px 10px; border-radius: 7px; font-weight: 500; font-size: 14px; } .tab.on { background: var(--side); }
+.doc { flex: 1; overflow: auto; padding: 16px; } .cell { position: relative; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 12px; } .cell pre { background: var(--code); padding: 9px 40px 9px 12px; border-radius: 8px 8px 0 0; white-space: pre-wrap; } .cell .out { padding: 9px 12px; }
+.cell .tb { position: absolute; top: 3px; right: 4px; display: flex; gap: 1px; color: var(--muted); font-size: 13px; border-radius: 6px; align-items: center; pointer-events: none; } .cell .tb > * { background: var(--code); pointer-events: auto; } .cell .tb > * { opacity: 0; } .cell .tb button:not(.bm) { padding: 2px 6px; } .cell:hover .tb > *, .cell:focus-within .tb > *, .cell .tb > .bm[aria-pressed=true] { opacity: 1; }
+.here { animation: here 2.2s; } @keyframes here { 0%, 60% { box-shadow: 0 0 0 3px #4a6b4966; } 100% { box-shadow: 0 0 0 3px transparent; } }
+/* Bookmarks */
+.page { flex: 1; min-width: 0; overflow: auto; padding: 16px max(16px, calc(50% - 380px)) 60px; } .page h1 { font-size: 18px; margin: 0 0 12px; }
+.tabs { display: flex; gap: 18px; border-bottom: 1px solid var(--line); margin-bottom: 12px; } .tabs button { padding: 5px 1px 8px; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; } .tabs button[aria-selected=true] { color: var(--ink); font-weight: 600; border-color: var(--accent2); }
+.find { display: flex; gap: 8px; flex-wrap: wrap; } .find input { flex: 1 1 220px; min-width: 0; font: inherit; font-size: 14px; padding: 7px 12px; border: 1px solid #d5d1c4; border-radius: 10px; background: var(--card); } .find select { font: inherit; font-size: 13px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); padding: 6px 8px; color: inherit; }
+.day { font-size: 12px; font-weight: 600; color: var(--muted); padding: 16px 10px 4px; }
+.e { display: flex; gap: 6px; border-radius: 10px; padding: 9px 6px 9px 10px; } .e:hover, .e:focus-within { background: #0000000a; } .e .go { flex: 1; min-width: 0; display: flex; gap: 11px; } .e .go > svg { margin-top: 3px; color: var(--muted); } .e .x { flex: 1; min-width: 0; }
+.e .w { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; } .e pre.w { background: var(--code); border: solid var(--code); border-width: 6px 9px; border-radius: 6px; white-space: pre-wrap; } .e .s { font-size: 12.5px; color: var(--muted); margin-top: 3px; } .e .s b { font-weight: 600; color: var(--ink); } .e .th { width: 104px; height: 62px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); flex: none; }
+.e.off .w, .e.off .th { opacity: .55; } .e.one .w { -webkit-line-clamp: 1; } .e.one { padding-top: 6px; padding-bottom: 6px; } .e.one .bm:not([aria-pressed=true]) { opacity: 0; } .e.one:hover .bm, .e.one:focus-within .bm { opacity: 1; }
+.none { color: var(--muted); padding: 26px 10px; } .more { color: var(--accent2); padding: 12px 10px; text-decoration: underline; text-underline-offset: 2px; }
+#say { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff; border-radius: 9px; padding: 8px 14px; font-size: 14px; max-width: 90vw; }
+#nav { display: none; }
+@media (hover: none) { .acts > *, .cell .tb > *, .e.one .bm:not([aria-pressed=true]) { opacity: 1; } .bm { width: 36px; height: 36px; } }
+@media (max-width: 760px) { nav { position: fixed; inset: 0 auto 0 0; z-index: 5; transform: translateX(-100%); } body.open nav { transform: none; box-shadow: 0 0 40px #0003; } #nav { display: grid; place-items: center; position: fixed; right: 12px; bottom: 14px; z-index: 6; width: 46px; height: 46px; border-radius: 23px; background: var(--ink); color: #fff; } .chat:has(+ .pane:not([hidden])) { display: none; } .pane { border: 0; } .e .th { width: 76px; height: 50px; } }
+</style>
+<nav aria-label="Left panel">
+  <div class="brand">Sagebrush</div><div class="h">Agents</div><button class="new">＋ New chat</button>
+  <button class="t" data-go="chat">Partial sums, and why they overshoot</button><button class="t" data-go="no">Relay tests</button><button class="t" data-go="no">Homework 7 solutions</button>
+  <div class="gap"></div>
+  <button class="p" data-go="no"><svg class="i" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM8 9h8M8 14h6"/></svg>Board</button>
+  <button class="p" data-go="no"><svg class="i" viewBox="0 0 24 24"><path d="M8 8h8v8H8zM5 5h14v14H5z"/></svg>Memory</button>
+  <button class="p" data-go="page"><svg class="i" viewBox="0 0 24 24"><path d="M7 3.5h10v17l-5-4-5 4z"/></svg>Bookmarks</button>
+  <small>A first look. Every entry is made up, and nothing is kept.</small>
+</nav>
+<main></main><div id="say" role="status" hidden></div><button id="nav" aria-label="Left panel">☰</button>
+<script>
+const $ = (s, e = document) => e.querySelector(s), esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+const P = { mark: "M7 3.5h10v17l-5-4-5 4z", chat: "M4 5h16v11H9l-5 4z", message: "M4 5h16v11H9l-5 4zM8 9h8M8 12h5", file: "M6.5 3H14l5 5v13H5V3zM14 3v5h5", cell: "M8 7.5 3.5 12 8 16.5M16 7.5l4.5 4.5-4.5 4.5", notebook: "M7 3h12v18H7zM4 7.5h3M4 12h3M4 16.5h3M11 8h5", board: "M4 4.5h16v15H4zM12 4.5v15M4 12h16" };
+const ic = (k) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[k]}"/></svg>`;
+const plot = `<svg class="th" viewBox="0 0 104 62" preserveAspectRatio="none"><path d="M4 50H28C31 50 32 5 35 8S41 15 45 12s6 3 10 0 7 3 11-1 4-2 5 5 2 34 5 36 8-5 12-2h12" fill="none" stroke="#4a6b49" stroke-width="1.6"/></svg>`;
+const draw = `<svg class="th" viewBox="0 0 104 62"><g fill="none" stroke="#24231f"><rect x="8" y="10" width="28" height="15" rx="3"/><rect x="66" y="10" width="28" height="15" rx="3"/><rect x="36" y="40" width="30" height="15" rx="3"/><path d="M36 17h30M24 25l18 15M80 25 60 40"/></g></svg>`;
+const KIND = { message: "Messages", chat: "Chats", file: "Files", cell: "Cells", board: "Whiteboards" };
+// (id: what it is of; at: hours ago; go: where a click goes)
+const T = {
+  m2: { k: "message", w: "The overshoot doesn't go away: near a jump the partial sums always exceed it by about 9% of the jump, however many terms you take. It only gets narrower. That is the Gibbs phenomenon.", s: "<b>Claude</b> in Partial sums, and why they overshoot · lite", p: "Teaching", go: "chat" },
+  c2: { k: "cell", code: "N = 25\nplot(sum(sin((2*k+1)*x)/(2*k+1) for k in range(N)), (x, -pi, pi))", th: plot, s: "<b>fourier.ipynb</b> · lite:~/teaching", p: "Teaching", go: "nb" },
+  chat: { k: "chat", w: "Partial sums, and why they overshoot", s: "Chat with Claude · lite", p: "Teaching", go: "chat" },
+  m1: { k: "message", w: "Why do the partial sums overshoot near the jump? I expected it to go away with more terms.", s: "<b>You</b> in Partial sums, and why they overshoot · lite", p: "Teaching", go: "chat" },
+  c1: { k: "cell", code: "x = var('x')", s: "<b>fourier.ipynb</b> · lite:~/teaching", p: "Teaching", go: "nb" },
+  nb: { k: "file", i: "notebook", w: "fourier.ipynb", s: "Notebook · lite:~/teaching", p: "Teaching", go: "nb" },
+  wb: { k: "board", w: "How the relay passes messages", th: draw, s: "relay.board.json · lite:~/design", p: "Sagebrush", go: "wb" },
+  off: { k: "file", w: "Backup plan: nightly to the second disk, weekly off site. Restore tested on the first of each month.", s: "<b>backups.md</b> · big-server:~/admin · big-server is off", p: "", off: "big-server is off. This is what the file said when you bookmarked it." },
+  gone: { k: "message", w: "Use a queue with one writer. Two writers and a lock is what lost the messages last time.", s: "<b>Claude</b> in Relay rewrite · the chat was deleted", p: "Sagebrush", off: "That chat was deleted. Its words stay here until you remove the bookmark." },
+  hw: { k: "chat", w: "Homework 7 solutions", s: "Chat with Codex · lite", p: "Teaching" }, rt: { k: "chat", w: "Relay tests", s: "Chat with Claude · big-server", p: "Sagebrush" },
+  syl: { k: "file", w: "syllabus.tex", s: "lite:~/teaching", p: "Teaching" }, stats: { k: "file", w: "stats.py", s: "lite:~/src", p: "" },
+};
+let marks = [["m2", 0], ["c2", 3], ["wb", 26], ["off", 50], ["gone", 200]];
+const recent = [["nb", 0, "4 min"], ["chat", 0, "11 min"], ["wb", 0, "1 h"], ["syl", 0, "2 h"], ["rt", 1, "yesterday"], ["stats", 1, "yesterday"], ["hw", 1, "yesterday"]];
+let view = "page", tab = "marks", q = "", kind = "", proj = "", kept = null; // (kept: the list as it was when shown, so one taken off can be put back)
+const has = (id) => marks.some((m) => m[0] === id);
+const bm = (id) => `<button class="bm" data-mark="${id}" aria-pressed="${has(id)}" aria-label="Bookmark" title="${has(id) ? "Remove the bookmark" : "Bookmark"}">${ic("mark")}</button>`;
+const ago = (h) => (h < 1 ? "now" : h < 24 ? `${h} h` : h < 168 ? `${Math.round(h / 24)} d` : "Dec 18");
+const words = (t) => `${t.w ?? ""} ${t.code ?? ""} ${t.s.replace(/<[^>]*>/g, "")} ${t.p}`.toLowerCase();
+const fits = (id) => { const t = T[id]; return (!kind || t.k === kind) && (!proj || t.p === proj) && q.toLowerCase().split(/\s+/).every((w) => words(t).includes(w)); };
+function entry(id, when, one) { const t = T[id]; return `<div class="e${t.off ? " off" : ""}${one ? " one" : ""}"><button class="go" data-open="${id}">${ic(t.i ?? t.k)}<span class="x">${t.code && !one ? `<pre class="w">${esc(t.code)}</pre>` : `<span class="w">${esc(t.w ?? t.code)}</span>`}<div class="s">${t.s}${t.p ? ` · ${t.p}` : ""} · ${when}</div></span>${t.th && !one ? t.th : ""}</button>${bm(id)}</div>`; }
+function list() {
+  const l = kept.filter(([id]) => fits(id)), r = recent.filter(([id]) => fits(id)), other = tab === "marks" ? r.length : l.length;
+  let out = "", day = -1;
+  if (tab === "marks") out = l.map(([id, h]) => entry(id, ago(h))).join(""); else for (const [id, d, w] of r) { if (d !== day) out += `<div class="day">${d ? "Yesterday" : "Today"}</div>`; day = d; out += entry(id, w, true); }
+  if (!out) out = `<div class="none">${q || kind || proj ? "Nothing here fits that." : "Nothing yet. The bookmark icon is on every message, chat, file, cell and whiteboard."}</div>`;
+  if (q && other) out += `<button class="more" data-tab="${tab === "marks" ? "recent" : "marks"}">${other} more in ${tab === "marks" ? "Recent" : "Bookmarks"}</button>`;
+  $("#list").innerHTML = out;
+}
+const opts = (all, l, v) => `<option value="">${all}</option>` + l.map(([k, w]) => `<option value="${k}"${k === v ? " selected" : ""}>${w}</option>`).join("");
+const chat = () => `<section class="chat"><div class="top">Partial sums, and why they overshoot${bm("chat")}<span class="sp"></span></div><div class="log">
+  <div class="m u" id="m1"><div class="b">Why do the partial sums overshoot near the jump? I expected it to go away with more terms.</div><div class="acts">${bm("m1")}<button>Copy link</button><button>Remember</button><button>Copy</button></div></div>
+  <div class="m" id="m2"><p><b>Claude</b></p><p>The overshoot doesn't go away: near a jump the partial sums always exceed it by about 9% of the jump, however many terms you take. It only gets narrower. That is the <b>Gibbs phenomenon</b>.</p><p>Change <code>N</code> in the notebook beside this and watch the peak: it moves toward the jump, and its height stays.</p><div class="acts">${bm("m2")}<button>Copy link</button><button>Remember</button><button>Copy</button></div></div></div></section>`;
+const pane = (what) => `<section class="pane"><div class="top"><button class="tab${what === "nb" ? " on" : ""}" data-go="nb">fourier.ipynb</button><button class="tab${what === "wb" ? " on" : ""}" data-go="wb">relay.board.json</button><span class="sp"></span>${bm(what)}</div><div class="doc">${what === "nb" ? `
+  <div class="cell" id="c1"><pre>x = var('x')</pre><div class="tb"><button>↑</button><button>↓</button><button>⋯</button>${bm("c1")}</div></div>
+  <div class="cell" id="c2"><pre>${esc(T.c2.code)}</pre><div class="out">${plot.replace('class="th"', 'style="width:100%;height:220px"')}</div><div class="tb"><button>↑</button><button>↓</button><button>⋯</button>${bm("c2")}</div></div>` : draw.replace('class="th"', 'style="width:100%"')}</div></section>`;
+function show(v = view) {
+  if (v === "page" && view !== "page" || !kept) kept = [...marks];
+  view = v; document.body.classList.remove("open");
+  for (const b of document.querySelectorAll("nav [data-go]")) b.classList.toggle("on", b.dataset.go === (v === "nb" || v === "wb" ? "chat" : v));
+  if (v !== "page") { $("main").innerHTML = chat() + (v === "chat" ? "" : pane(v)); return; }
+  $("main").innerHTML = `<section class="page"><h1>Bookmarks</h1><div class="tabs" role="tablist"><button role="tab" data-tab="marks" aria-selected="${tab === "marks"}">Bookmarks</button><button role="tab" data-tab="recent" aria-selected="${tab === "recent"}">Recent</button></div>
+    <div class="find"><input type="search" placeholder="Search" aria-label="Search" value="${esc(q)}"><select aria-label="Kind" id="kind">${opts("Everything", Object.entries(KIND), kind)}</select><select aria-label="Project" id="proj">${opts("All projects", [["Sagebrush", "Sagebrush"], ["Teaching", "Teaching"]], proj)}</select></div><div id="list"></div></section>`;
+  list();
+}
+let timer; const say = (t) => { $("#say").textContent = t; $("#say").hidden = false; clearTimeout(timer); timer = setTimeout(() => ($("#say").hidden = true), 4500); };
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.id === "nav") return void document.body.classList.toggle("open");
+  const { mark, tab: to, go, open } = b.dataset;
+  if (mark) { if (has(mark)) marks = marks.filter((m) => m[0] !== mark); else { marks = [kept?.find((m) => m[0] === mark && view === "page") ?? [mark, 0], ...marks].sort((a, c) => a[1] - c[1]); if (view !== "page" || tab === "recent") kept = null; }
+    kept ??= [...marks]; for (const x of document.querySelectorAll(`[data-mark="${mark}"]`)) { x.setAttribute("aria-pressed", has(mark)); x.title = has(mark) ? "Remove the bookmark" : "Bookmark"; } return; }
+  if (to) { tab = to; kept = [...marks]; return void show("page"); }
+  if (go) return go === "no" ? say("Not part of this look.") : void show(go);
+  if (open) { const t = T[open]; if (t.off) return say(t.off); if (!t.go) return say("Here it would open. This one isn't part of the look."); show(t.go); const at = document.getElementById(open); at?.scrollIntoView({ block: "center" }); at?.classList.add("here"); }
+});
+document.addEventListener("input", (e) => { if (e.target.type === "search") q = e.target.value; else if (e.target.id === "kind") kind = e.target.value; else if (e.target.id === "proj") proj = e.target.value; list(); });
+show();
+</script></html>
