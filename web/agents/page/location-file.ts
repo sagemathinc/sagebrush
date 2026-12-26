@@ -37,7 +37,9 @@ import { addTab, type OpenInto, placeFor, type TabHow, pinTab, threadOfKey } fro
 import { uiNext } from "./ui-flag";
 import { over } from "./left";
 import { boardFrame, mergeBoards } from "./place-board";
-import { drawTooLarge, mountPlaceTexFrame, mountShownFile, placeAddress, placeHead, tooLargeOver } from "./place-views";
+import { drawTooLarge, mountPlaceTexFrame, mountShownFile, placeAddress, placeDownload, placeHead, tooLargeOver } from "./place-views";
+import { mountSpaceView, spaceFilesOf } from "./space-view";
+import { spaceOffered } from "../../workspace/space-gate";
 import { saveBlob } from "../../workspace/place-download";
 import { cameFrom, fileUnkept, flush, forgetTyped, keepFile, keepNow, leave, leftFor, leftUnder, mayBeLeft, moveLeft, onUnkept, ownNow, settling, stamp, takeLeft, typedOn } from "./kept-files";
 import { hostRecords } from "../../workspace/hostlink/hosts";
@@ -48,6 +50,8 @@ import type { Workspace } from "../../workspace/api";
 
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
 declare const __SB_LATEX__: boolean | undefined;
+// (the 3D view, likewise)
+declare const __SB_SPACE__: boolean | undefined;
 
 /** The next UI: ?cloud= loads the Cloud chunk as the notebook page does (?cloud=mock: the mock Cloud's volumes as Files
  *  locations), so the Files tree beside the chat shows them. */
@@ -213,12 +217,14 @@ function letWait(k: string): Kept | null {
   writeKept(k, null);
   return v;
 }
+/** A space, where the 3D view is offered. */
+const isSpace = (p: string) => !!__SB_SPACE__ && /\.space\.json$/i.test(p) && spaceOffered();
 /** The view a file has in a tab (mount below): "text", "notebook", or null, one that takes no text kept from another. */
 const viewOf = (a: Artifact): "text" | "notebook" | null => {
   const p = a.path!, other = a.location !== "browser";
   if (!a.location) return null;
   if (extOf(p) === "ipynb" && other) return "notebook";
-  return (extOf(p) === "tex" && other && __SB_LATEX__) || SHOWN.test(extOf(p)) ? null : "text";
+  return (extOf(p) === "tex" && other && __SB_LATEX__) || isSpace(p) || SHOWN.test(extOf(p)) ? null : "text";
 };
 /** What a closed file's text was kept as, said, with the way there. */
 const sayKept = (loc: FileLocation, as: string, text: string) => toastKept(text, () => openLocationFile(locations().find((l) => l.id === loc.id) ?? loc, { path: as, kind: "file", size: 0, mtime_ms: 0, version: "" }));
@@ -565,6 +571,13 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     use(tex);
     h.settle = tex.settle;
     h.stay = tex.stay;
+    return;
+  }
+  // (a space: the 3D view, as this browser's)
+  if (isSpace(path)) {
+    const at = following(loc), dl = placeDownload(at, path);
+    if (dl) head.head.append(" ", dl);
+    mountSpaceView(h, spaceFilesOf(at), path, head);
     return;
   }
   // (a picture, a PDF: shown as it is, read only, with Download)

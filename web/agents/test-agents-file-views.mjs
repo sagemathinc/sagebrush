@@ -456,6 +456,21 @@ try {
   await until(`!!${row("Mine.space.json", "browser")}`, 10000);
   await press(row("Mine.space.json", "browser"));
   ok("FV-3d-head", await until(`${shown}?.querySelector('.space-frame') && ${shown}.querySelector('.place-head .place-name')?.textContent === "Mine.space.json" && !!${shown}.querySelector('.place-head .place-copy') && !${shown}.querySelector('.file-path:not(.place-head)')`, 15000).catch(() => false), "a 3D view: its name, place and Copy address over it, as any file's", await ev(`${shown}?.innerHTML.slice(0, 300)`));
+  // (…and one of another place: the same view, over that place's file)
+  const space = (more = {}, ids = ["a", "b"]) => JSON.stringify({ format: "sagebrush-space", version: 1, title: "Room", nodes: ids.map((id, i) => ({ id, kind: "note", title: "Note " + id, text: "Words.", position: [3 * i, 0, 0] })), edges: [], ...more });
+  const V = `${shown}?.querySelector('.space-frame')?.contentWindow?.space3d`, spaceSaid = `${shown}?.querySelector('.place-head .saved')?.textContent`;
+  await ev(`(window.__testLoc.files.set("/Room.space.json", { b: new Uint8Array(), v: 1 }), window.__testLoc.theirs("/Room.space.json", ${JSON.stringify(space())}), true)`);
+  await until(`!!${row("Room.space.json")}`, 10000);
+  await press(row("Room.space.json"));
+  ok("FV-3d-place", await until(`${V}?.space?.nodes?.length === 2 && /Test machine/.test(${shown}.querySelector('.place-head')?.textContent)`, 30000).catch(() => false), "a space of another place: the 3D view too, not its text", await ev(`${shown}?.textContent.slice(0, 200)`));
+  await ev(`(${V}.select("b"), true)`);
+  ok("FV-3d-place-selected", await until(`JSON.parse(window.__testLoc.text("/Room.space.json")).selected === "b"`, 10000).catch(() => false), "…the object selected is written to its file there", await ev(`window.__testLoc.text("/Room.space.json").slice(-60)`));
+  await ev(`(window.__testLoc.theirs("/Room.space.json", ${JSON.stringify(space({ selected: "b" }, ["a", "b", "c"]))}), true)`);
+  ok("FV-3d-place-theirs", await until(`${V}?.space?.nodes?.length === 3 && ${V}.selection?.id === "b"`, 10000).catch(() => false), "…written there again: shown, the selection kept");
+  await ev(`(window.__gone = window.__testLoc.files.get("/Room.space.json"), window.__testLoc.files.delete("/Room.space.json"), window.__testLoc.theirs("/code.py", "1"), true)`);
+  const away = await until(`${spaceSaid} === "(deleted or moved)"`, 5000).catch(() => false);
+  await ev(`(window.__testLoc.files.set("/Room.space.json", window.__gone), window.__testLoc.theirs("/Room.space.json", ${JSON.stringify(space({}, ["a"]))}), true)`);
+  ok("FV-3d-place-back", away && (await until(`${V}?.space?.nodes?.length === 1 && !${spaceSaid}`, 10000).catch(() => false)), "…deleted there: said; there again: shown", { away, said: await ev(spaceSaid) });
 
   // (a whiteboard of this browser's: the pane has the site's name and the file's, its own bar neither again)
   await ev(`(async () => { const R = globalThis[Symbol.for("sagebrush.file-locations.v1")]; await R.registered.get("browser").createByPerson("/Mine.board.json", new TextEncoder().encode(JSON.stringify({ format: "sagebrush-board", version: 1, title: "Untitled board", nodes: [], edges: [] }))); return true; })()`);

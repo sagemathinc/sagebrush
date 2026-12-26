@@ -3,12 +3,12 @@ import { spaceOffered } from "../../workspace/space-gate";
 import { filesLocked, signedInHere } from "../../workspace/signed-in";
 import type { Artifact } from "../../workspace/agent-chat/events";
 import { diffHtml } from "../../workspace/agent-chat/view";
-import type { SpaceHost } from "../../workspace/space3d";
 import { mountNotebook, type NotebookExtras, type NotebookUi } from "../notebook-artifact";
 import { notebookChrome, type NotebookChrome } from "../notebook-chrome";
 import { locations } from "../../workspace/locations";
 import { openingOver } from "./place-board";
 import { mountPlaceTexFrame, placeAddress, placeHead } from "./place-views";
+import { mountSpaceView } from "./space-view";
 import { uiNext } from "./ui-flag";
 import { openAddress } from "./addresses";
 import { $, esc, toast, toastKept } from "./dom";
@@ -44,7 +44,7 @@ import { agentCellsByPath, hosts, pairing, workspace } from "./state";
 declare const __SB_LATEX__: boolean | undefined;
 
 // (the 3D view, in builds that have it and where ../workspace/space-gate.ts offers it (web/build.ts's SPACE_DEFINE and
-//  SPACE_HOSTS, never the desktop app); its code is a chunk of its own, fetched when a .space.json is shown)
+//  SPACE_HOSTS, never the desktop app): page/space-view.ts)
 declare const __SB_SPACE__: boolean | undefined;
 
 // What an artifact's host holds: a notebook, a workspace file (Markdown, LaTeX, code), or the artifact's own text.
@@ -188,30 +188,13 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     keepFocus();
     return;
   }
-  // (a .space.json, where this build and host offer the 3D view: the viewer in a frame, following the file as the agent
-  //  writes it, and the person's selection written back to it; web/workspace/space3d.ts's mountSpace)
+  // (a .space.json, where this build and host offer the 3D view)
   if (__SB_SPACE__ && a.path && workspace && spaceOffered() && /\.space\.json$/i.test(a.path)) {
-    const ws = workspace, path = a.path;
-    let m: SpaceHost | null = null, gone = false;
-    h.copy = () => m?.copy() ?? "";
-    // (the object last selected is written a moment after; and edits in the view that aren't saved)
-    h.leave = async () => !m || (await m.leave());
-    h.unsaved = () => !!m?.unsaved();
-    h.dispose = async () => { gone = true; await m?.dispose(); };
-    h.release = async () => {
-      // (the selection written, 3 s at most, and looked at again after: another object selected or an edit made meanwhile
-      //  isn't in the file)
-      for (const until = Date.now() + 3000; m && !m.dirty() && m.unsaved(); ) {
-        if (!(await Promise.race([m.leave(), new Promise<boolean>((r) => setTimeout(r, Math.max(0, until - Date.now()), false))]))) break;
-      }
-      if (m?.dirty()) return { ok: false, why: "Unsaved changes in the 3D view. Save the space before closing." };
-      if (m?.unsaved()) return { ok: false, why: "The object selected last in the 3D view isn't saved in the file yet." };
-      await h.dispose!();
-      return { ok: true };
-    };
-    void (import(new URL("../sagebrush-space3d.js", import.meta.url).href) as Promise<typeof import("../../workspace/space3d")>).then(
-      (mod) => { if (!gone) m = mod.mountSpace(ws, path, h.el, browserHead(path)); },
-      (e) => { if (!gone) h.el.replaceChildren(`Couldn't load the 3D view: ${String(e?.message ?? e)}`); });
+    const ws = workspace;
+    mountSpaceView(h, {
+      readUpTo: (p, max) => ws.readUpTo(p, max), write: (p, text, o) => ws.write(p, text, o),
+      watch: (p, changed) => ws.watch((c) => { if (c.ops.some((o) => o.path === p || o.to === p)) changed(); }),
+    }, a.path, browserHead(a.path));
     keepFocus();
     return;
   }
