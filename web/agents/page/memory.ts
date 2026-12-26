@@ -7,7 +7,7 @@ import { HOSTS_FORGOTTEN, HOSTS_KEY, NOTE_DRAFTS } from "../../workspace/hostlin
 import { type Memory, openMemory, waiting } from "../memory/data";
 import type { UserEntry } from "../../workspace/agent-chat/events";
 import { $, toast } from "./dom";
-import { GLOBAL, heldHere, withGlobal } from "./global";
+import { GLOBAL, heldHere, knownHere, onShut, withGlobal } from "./global";
 import { ownCode, strangers } from "./global-trust";
 import { hooks, type HostButton, saysWaits } from "./hooks";
 import { onOurs, openLink } from "./host-live";
@@ -47,6 +47,7 @@ function begin() {
   window.addEventListener("storage", (e) => { if (e.key === null || e.key === HOSTS_KEY) sync(); });
   // (signed out, here or in another tab: nothing of it stays on the page, words being typed neither)
   window.addEventListener(HOSTS_FORGOTTEN, () => { view?.gone(); sync(); });
+  onShut.add(() => { view?.gone(); sync(); });
   sync();
 }
 async function load(): Promise<View | null> {
@@ -65,7 +66,8 @@ async function load(): Promise<View | null> {
 let forgotten = 0;
 export async function openMemoryWindow(where?: Parameters<View["open"]>[0]) {
   const at = forgotten, v = await load();
-  if (at !== forgotten) return;
+  // (what was typed in this tab before is the last person's till it's known who is here)
+  if (!(await knownHere(!!where)) || (where && at !== forgotten)) return;
   if (v) v.open(where); else toast("This couldn't be loaded. Check your connection, then try again.", 5000);
 }
 

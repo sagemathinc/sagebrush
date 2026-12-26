@@ -9,11 +9,6 @@
   "owner": "polynomial coercion",
   "row": "inv-14"
  },
- "lib/_sage_poly.py :: Polynomial._order :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % (_parents.SIGNS[op], self._ring, other._ring)) #0": {
-  "class": "none",
-  "owner": "univariate polynomials",
-  "reason": "Sage's own refusal text (unsupported operand parent(s)) for polynomials in two different variables: no cap"
- },
  "lib/_sage_poly.py :: Polynomial.gcd :: raise TypeError(\"unsupported operand for gcd\") #0": {
   "class": "none",
   "owner": "univariate polynomials (Sage mode)",

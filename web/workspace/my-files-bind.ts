@@ -58,6 +58,12 @@ export function readMyFiles(w: Pick<Workspace, "ws">): Promise<MyFilesBinding | 
   });
 }
 
+/** …in the transaction `meta` is of. */
+export async function myFilesIn(meta: IDBObjectStore): Promise<MyFilesBinding | "unreadable" | null> {
+  const v = await req(meta.get(MY_FILES_KEY));
+  return v === undefined ? null : valid(v) ? v : "unreadable";
+}
+
 /** The files noted as made (noteMade) given to their accounts in the binding, and the notes dropped, in one transaction. */
 export function takeMade(w: Pick<Workspace, "ws">): Promise<void> {
   const range = IDBKeyRange.bound(MADE, MADE + "\uffff");

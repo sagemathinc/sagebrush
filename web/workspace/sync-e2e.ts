@@ -9,6 +9,8 @@
 //   and notebooks' patches (doc-keys.ts) alike (CONTENT_SEALED; while it was false, no sync, with the reason);
 // - a chain, and no device here (another browser turned it on, or this one was reset): no sync here, and a reason to
 //   show. Never plain sync into an account whose index is sealed.
+// - in with the recovery code, and which of the account's other browsers stay isn't said yet (My files asks): no sync here
+//   until it is, the reason, and a retry: a lost browser that isn't removed could still open what is sent;
 // - a chain, and this browser's setup from another device past its last step but not yet on the chain: no sync here
 //   yet, the reason, and a retry (each load reconciles it, H2);
 // - the chain or this browser's E2E state unreadable (offline, a 5xx), or this device's chain refused (forked): no sync here either,
@@ -16,11 +18,13 @@
 import type { ClientOptions, SyncClient } from "./sync-client";
 import type { Workspace } from "./api";
 import { e2eAccountOf, here as idbHere, type Here } from "./e2e-here";
+import { onOthersUnsaid, othersUnsaid } from "./e2e/others-stay";
 
 export type E2EStart =
   | { kind: "setup" }
   | { kind: "sealed"; e2e: NonNullable<ClientOptions["e2e"]>; recoveryUnconfirmed: boolean }
-  | { kind: "blocked"; reason: string; retry: boolean };
+  /** `until`: calls back once what it waits for may be over, sooner than the next try, if there is one; returns how to stop */
+  | { kind: "blocked"; reason: string; retry: boolean; until?: (f: () => void) => () => void };
 
 /** What the page's E2E chunk gives (e2e-start.ts). */
 export type E2EChunk = typeof import("./e2e-start");
@@ -35,6 +39,8 @@ export const CONTENTS_PENDING = "This account is end-to-end encrypted, and this 
 export const CONTENT_SEALED = true;
 /** This browser's setup from another device reached its last step, and the other device's add isn't on the chain yet. */
 export const SETUP_PENDING = "This browser is finishing its setup from your other device. Keep Sagebrush open there, or choose Start over in the Storage panel.";
+/** In with the recovery code: My files asks which of the other browsers stay. */
+export const OTHERS_UNSAID = "Sync starts here once you've said which of your other browsers stay.";
 export const WRONG_ACCOUNT = "The server answered with another account's encryption keys, so this browser stopped syncing to keep your files safe.";
 export const DOWNGRADED = "The server has no encryption keys for this account, but this browser does, so it stopped syncing to keep your files safe. Your files stay in this browser.";
 /** The server offers no encrypted sync (its routes answer 404), so none at all: as the foot says it, "Sync off: …". */
@@ -56,6 +62,8 @@ export type StartDeps = {
   chunk?: () => Promise<E2EChunk>;
   /** this browser's E2E state */
   here?: Here;
+  /** which other browsers stay, still to be said or not (e2e/others-stay.ts) */
+  others?: { unsaid: (account: string) => Promise<boolean>; on: typeof onOthersUnsaid };
   /** (tests) whether file contents are sealed: CONTENT_SEALED */
   contentSealed?: boolean;
 };
@@ -69,6 +77,7 @@ export async function e2eStart({
   get = (p) => fetch(p, { credentials: "same-origin" }),
   chunk = () => import(/* @vite-ignore */ chunkUrl()) as Promise<E2EChunk>,
   here = idbHere,
+  others = { unsaid: othersUnsaid, on: onOthersUnsaid },
   contentSealed = CONTENT_SEALED,
 }: StartDeps): Promise<E2EStart> {
   const unreadable = { kind: "blocked", reason: UNREADABLE, retry: true } as const;
@@ -106,9 +115,23 @@ export async function e2eStart({
   } catch {
     return unreadable;
   }
+  // (approved, or in with the recovery code, later: said once My files is done asking; or since the keys were looked for, so
+  //  they are once more, now that it's heard)
+  const noDevice = { kind: "blocked", reason: NO_DEVICE, retry: false, until: (f: () => void) => {
+    const stop = others.on(expect, (unsaid) => { if (!unsaid) f(); });
+    m.DeviceKeys.load(expect).then((k) => { if (k) f(); }, () => {});
+    return stop;
+  } } as const;
   try {
     const keys = await m.DeviceKeys.load(expect);
-    if (!keys) return { kind: "blocked", reason: NO_DEVICE, retry: false };
+    if (!keys) return noDevice;
+    // (looked for once the keys are there: the mark is older than they are)
+    if (await others.unsaid(expect)) return { kind: "blocked", reason: OTHERS_UNSAID, retry: true, until: (f) => {
+      const said = (unsaid: boolean) => { if (!unsaid) f(); }, stop = others.on(expect, said);
+      // (it may have been said since it was looked for)
+      others.unsaid(expect).then(said, () => {});
+      return stop;
+    } };
     if (!contentSealed) return { kind: "blocked", reason: CONTENTS_PENDING, retry: false };
     const kit = { sealOps: m.sealOps, sopsItem: m.sopsItem, envHashOf: m.envHashOf, verifyRow: m.verifyRow, PULL_START: m.PULL_START, SealedHalt: m.SealedHalt, sealFile: m.sealFile, openFile: m.openFile, sealedSize: m.sealedSize };
     // (this device's approvals of new browsers that reached their append before a reload: finished in the background)
@@ -119,7 +142,8 @@ export async function e2eStart({
     if (code === "wrong_account") return { kind: "blocked", reason: WRONG_ACCOUNT, retry: false };
     if (code === "enroll_pending") return { kind: "blocked", reason: SETUP_PENDING, retry: true };
     if (code === "unsupported_op") return { kind: "blocked", reason: UPDATE_NEEDED, retry: false };
-    if (code === "forked" || code === "chain_fork" || code === "chain_reset" || code === "chain_unanchored" || code === "no_device") return { kind: "blocked", reason: code === "no_device" ? NO_DEVICE : FORKED, retry: false };
+    if (code === "no_device") return noDevice;
+    if (code === "forked" || code === "chain_fork" || code === "chain_reset" || code === "chain_unanchored") return { kind: "blocked", reason: FORKED, retry: false };
     return unreadable;
   }
 }
