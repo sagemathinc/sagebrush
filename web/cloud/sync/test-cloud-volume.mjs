@@ -14,7 +14,7 @@
 //   SEED=<n> ROUNDS=1 node web/cloud/sync/test-cloud-volume.mjs    (one random round again; the first seed is printed)
 import { createHash } from "node:crypto";
 import { buildEntry, startCloud } from "./test-harness.mjs";
-import { fakeIndexedDB, KeyRange } from "./fake-idb.mjs";
+import { fakeIndexedDB, KeyRange } from "../../workspace/fake-idb.mjs";
 
 const M = await import("data:text/javascript," + encodeURIComponent(buildEntry("test-cloud-volume-entry.ts")));
 const { VolumeSync, CloudClient, CloudError, CoreError, mockCore, conflictName, inOrder, sha256, mountCloud, cloudParam, passphraseProblem, PASSPHRASE_COPY, INDEX, small, RecordStore, IndexStore, INDEX_STORE } = M;
