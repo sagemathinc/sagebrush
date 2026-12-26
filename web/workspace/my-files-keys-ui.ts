@@ -706,15 +706,21 @@ export class KeysUI {
   }
   private async checkCode(b: Box, d: Device): Promise<void> {
     b.name("Check your recovery code");
-    for (let bad = ""; ; ) {
-      const input = h("input", { type: "text", autocomplete: "off", spellcheck: false }) as HTMLInputElement;
+    for (let bad = "", again = ""; ; ) {
+      const input = h("input", { type: "text", autocomplete: "off", spellcheck: false, value: again }) as HTMLInputElement;
       input.setAttribute("aria-label", "Recovery code");
       if ((await b.ask([p("Type or paste all of it. It's compared here, and neither sent nor kept."), input, ...(bad ? [p(bad, "mfk-bad")] : [])],
         [{ label: "Cancel" }, { label: "Check", primary: true }], { focus: input, enter: "Check" })) === "Cancel") return;
       const typed = input.value;
       input.value = "";
       b.say([p("Checking…")]);
-      const is = await d.checkCode(typed);
+      let is: "ok" | "old" | "wrong";
+      // (it couldn't be looked up: said there, with what was typed)
+      try { is = await d.checkCode(typed); again = ""; } catch (e) {
+        if (codeOf(e) === "cancelled") throw e;
+        [bad, again] = [wrong(e), typed];
+        continue;
+      }
       if (is === "ok") return this.keys.codeSaved(d);
       bad = is === "old" ? "That's an older code. It opens nothing any more." : "That isn't your recovery code.";
     }

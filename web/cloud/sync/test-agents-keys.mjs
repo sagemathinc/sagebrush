@@ -218,7 +218,14 @@ try {
     await has(a, "These can open your files");
     await press(a, "Check it");
     await title(a, "Check your recovery code");
+    // (no answer: said there, and what was typed is still in its place)
+    await a.ev(`(() => { window.answers = window.fetch; window.fetch = (u, o) => (/e2e\\/chain/.test(String(u?.url ?? u)) ? Promise.reject(new TypeError("no answer (test)")) : answers(u, o)); return true; })()`);
     await type(a, code);
+    await press(a, "Check");
+    await has(a, "Check your connection and try again");
+    const typed = await a.ev(`${DLG}.querySelector("input").value`);
+    await a.ev(`((window.fetch = answers), true)`);
+    ok(typed === code, "a: Check it with no answer from the server: said there, and the code needn't be typed again", typed.length);
     await press(a, "Check");
     await has(a, `last checked ${today}`);
     const now = await safe(a), after = await dot(a), sent = await a.ev(`asked`), bare = code.replace(/-/g, "");
@@ -233,7 +240,15 @@ try {
     const all = (await kept(a)).join("\n").toLowerCase();
     ok(!all.replace(/[^a-z0-9]/g, "").includes(bare.slice(0, 16)) && !/[^a-z0-9]${code.slice(-4)}[^a-z0-9]/.test(all), "a: …and neither the code nor its last characters are kept here", all.slice(-400));
 
-    // (set up here, its code put off with Later, and another browser has replaced that code since)
+    // (set up here, its code put off with Later: worth a look at once)
+    await record(a, 0, `(v) => { v.recoveryShown = false; delete v.savedCode; delete v.savedAt; v.created = Date.now(); }`);
+    const none = await dot(a);
+    await browsersIn(a);
+    const s0 = await safe(a);
+    ok(none.button && none.item && none.said && s0.marks[1] === "look" && /You haven't saved a recovery code\. Get a new one\./.test(s0.text) && !s0.buttons, "a: no code saved: the dot, and it says so", { none, s0 });
+    await press(a, "Close");
+    await gone(a);
+    // (…and another browser has replaced that code since)
     await record(a, 0, `(v) => { v.recoveryShown = false; v.newCode = "another"; delete v.savedCode; delete v.savedAt; v.created = Date.now(); }`);
     const later = await dot(a), beside2 = await a.ev(NOTE);
     await browsersIn(a);

@@ -445,6 +445,10 @@ try {
       const { sign: codeNow } = (await k2.chain()) && { sign: next.recovery.signKey }, was = await deviceOf(ctx.account), put = (r) => idb((d) => d.put(r, ctx.account));
       const as = async (more) => { const { savedCode, savedAt, ...r } = was; await put({ ...r, recoveryShown: false, ...more }); const k = await K.DeviceKeys.load(ctx.account); return [k.recoveryUnconfirmed, k.recoverySaved, await k.checkCode(${J(made.code)}), k.recoverySaved]; };
       const elsewhere = { first: await as({ newCode: state.recovery.signKey }), mine: await as({ newCode: codeNow }), earlier: await as({}) };
+      await put({ ...was, recoveryShown: true, savedCode: state.recovery.signKey, savedAt: 1000 });
+      const savedBefore = await K.DeviceKeys.load(ctx.account).then((k) => [k.recoverySaved, k.recoveryCheckedAt]);
+      const alone = (...others) => Object.getOwnPropertyDescriptor(K.DeviceKeys.prototype, "alone").get.call({ rec: { id: "me" }, state: { devices: new Map([{ id: "me", kind: "browser", removed: null }, ...others].map((d) => [d.id, d])) } });
+      const only = [alone(), alone({ id: "b", kind: "browser", removed: 3 }), alone({ id: "c", kind: "cli", removed: null }), alone({ id: "b", kind: "browser", removed: null })];
       await put({ ...was, savedCode: codeNow });
       const reloaded = await K.DeviceKeys.load(ctx.account), replacedHere = [reloaded.recoverySaved, await reloaded.checkCode(${J(made.code)}), await reloaded.checkCode(E.showCode(E.codeOfSeed(E.newRecoverySeed())))];
       await put(was);
@@ -453,7 +457,7 @@ try {
       old.serve = (entries) => entries.slice(0, 1);
       const refresh = await code(async () => k1.chain(true));
       const after = await pinOf(${acct});
-      return { posted, k2: k2head === next.head, moved: moved.seq, refresh, after: after.seq, old: old2, elsewhere, replacedHere };
+      return { posted, k2: k2head === next.head, moved: moved.seq, refresh, after: after.seq, old: old2, elsewhere, replacedHere, savedBefore, only };
     })()`);
     ok(r.posted === 201 && r.k2 && r.moved === 1 && r.refresh.code === "chain_fork" && r.after === 1,
       "another object pins seq 1; this object's refresh, served the older chain, is refused (chain_fork) and the stored pin stays at 1", r);
@@ -461,6 +465,8 @@ try {
     ok(old.before === true && old.is === "old" && old.after === false && old.at === null, "a code replaced elsewhere since: the chain is read again first, and the old code is said to be old", old);
     ok(J(r.elsewhere.first) === J([false, false, "old", false]), "the code that nobody here saved, replaced elsewhere since: whether the new one was saved isn't known, and the first is an older one", r.elsewhere);
     ok([r.elsewhere.mine, r.elsewhere.earlier].every((x) => x[0] === true && x[1] === false), "…while the account's code is the one made here, and nobody saved it: said so", r.elsewhere);
+    ok(J(r.savedBefore) === J([false, null]), "a code saved here and replaced elsewhere since: neither saved, nor when", r.savedBefore);
+    ok(J(r.only) === J([true, true, true, false]), "another browser can open the files: not one that was removed, nor a device that isn't a browser", r.only);
     ok(J(r.replacedHere) === J([true, "old", "wrong"]), "a code replaced here, and the page opened again: the first is an older one, and any other isn't one of the account's", r.replacedHere);
   }
 
