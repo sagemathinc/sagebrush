@@ -406,8 +406,8 @@ def join(d1, z1, d2, z2, b, ends):
             for i, (ua, ub) in zip(heads, mixed):
                 q[i] = [dot(r, ua) for r in above_rows] + [dot(r, ub) for r in below_rows]
         else:
-            tops = matmul(turned(above_rows, len(above)), [ua for ua, _ in mixed])
-            lows = matmul(turned(below_rows, len(below)), [ub for _, ub in mixed])
+            tops = matmul(turned(above_rows, len(above)), [ua for ua, _ in mixed], True)
+            lows = matmul(turned(below_rows, len(below)), [ub for _, ub in mixed], True)
             for i, top, low_ in zip(heads, tops, lows):
                 q[i] = top + low_
     order = sorted(range(len(d)), key=d.__getitem__)
@@ -545,7 +545,7 @@ def orthogonal_columns(x, z):
         moved = False
         if big:
             unitx = [[t / s for t in c] if s else c for c, s in zip(x, size)]
-            cosines = matmul(turned(unitx, len(x[0])), unitx)
+            cosines = matmul(turned(unitx, len(x[0])), unitx, True)
             pairs = [(i, j) for i in range(n - 1) for j in range(i + 1, n) if abs(cosines[i][j]) > limit]
         else:
             pairs = [(i, j) for i in range(n - 1) for j in range(i + 1, n)]
@@ -587,9 +587,9 @@ def svd_values_vectors(cols, m):
     f = factor(a, m)
     x = [[f.cols[j][i] if j >= i else 0.0 for j in range(n)] for i in range(n)]  # R'
     if n >= LARGE:                              # row 17
-        gram = matmul(turned(x, n), x)
+        gram = matmul(turned(x, n), x, True)
         _, z = sym_eigen(gram)
-        x = matmul(x, z)
+        x = matmul(x, z, True)
     else:
         z = unit(n)
     size = orthogonal_columns(x, z)

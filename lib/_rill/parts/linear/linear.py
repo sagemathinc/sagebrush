@@ -370,12 +370,12 @@ def _halves(t, b, lower):
                 e = 1.0 if i == j else 0.0
                 x[i] = _over(_minus_products(e, t[i], x), t[i][i])
             inv.append(x)
-        return matmul(inv, b)
+        return matmul(inv, b, True)
     h = n // 2
     first, second = (slice(0, h), slice(h, n)) if lower else (slice(h, n), slice(0, h))
     x1 = _halves([r[first] for r in t[first]], [c[first] for c in b], lower)
     link = _transpose([r[first] for r in t[second]])
-    done = matmul(link, x1)
+    done = matmul(link, x1, True)
     rest = [[e - d for e, d in zip(c[second], dc)] for c, dc in zip(b, done)]
     x2 = _halves([r[second] for r in t[second]], rest, lower)
     return [p + q if lower else q + p for p, q in zip(x1, x2)]
@@ -687,7 +687,7 @@ def _singular_modulo(parts, least, prime):
                     for i in range(k + 1, width):
                         head[i] = (head[i] - f * low[i]) % prime
             heads.append([float(e) for e in head])
-        done = matmul([[float(e) for e in c[width:]] for c in block], heads)
+        done = matmul([[float(e) for e in c[width:]] for c in block], heads, True)
         a = [[(e - int(d)) % prime for e, d in zip(c[width:], dc)] for c, dc in zip(rest, done)]
     return False
 
@@ -1075,7 +1075,7 @@ def _upper_inverse_wide(u):
     h = n // 2
     w1 = _upper_inverse_wide([c[:h] for c in u[:h]])
     w2 = _upper_inverse_wide([c[h:] for c in u[h:]])
-    corner = matmul(matmul(w1, [c[:h] for c in u[h:]]), w2)
+    corner = matmul(matmul(w1, [c[:h] for c in u[h:]], True), w2, True)
     return [c + [0.0] * (n - h) for c in w1] + \
         [[-e for e in top] + low for top, low in zip(corner, w2)]
 
@@ -1176,7 +1176,7 @@ def chol2inv(sess, call, args):
                     out[i][j] = out[j][i] = _sum(list(map(mul, w[i][j - i:], w[j])))
         else:
             w = _upper_inverse_wide([c + [0.0] * (size - len(c)) for c in u])
-            out = matmul(w, _transpose(w))
+            out = matmul(w, _transpose(w), True)
             if not all(map(math.isfinite, (e for c in out for e in c))):
                 raise NotSupported(OUT_OF_RANGE)
             for j in range(size):                  # exactly symmetric

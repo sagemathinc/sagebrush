@@ -283,8 +283,10 @@ def r_t(sess, call, args):
             raise NotSupported("t() of a time series with a further class")
         kept.pop("tsp"), kept.pop("class", None)
     labels = _labels(x, 2)
-    grown = len(x.data) // 8 + (shape[1] if shape is not None and len(shape) == 2 else 0)     # (the list as it grows, a row)
-    with reserve(len(x.data), "list" if isinstance(x, RList) else x.type, (grown, "list")):
+    kind, spare = "list" if isinstance(x, RList) else x.type, 0
+    if kind in ("logical", "list") and shape is not None and len(shape) == 2:
+        spare = len(x.data) // 8 + shape[1]             # (the list as it grows, a row; a number's own bytes cover them)
+    with reserve(len(x.data), kind, (spare, "list")):
         if shape is not None and len(shape) == 2:
             data, turned = _turned(x.data, shape[0]), [shape[1], shape[0]]
             if labels:
@@ -426,7 +428,7 @@ def _engine(ldata, rdata, r, n, c, is_complex, wanted=lambda i, k: True):
     """The product of finite operands. Only the wanted entries are looked after when the range is too small."""
     def call(a, da, b, db):
         (rows, inner), cols = da, db[1]
-        m = matmul([a[j * rows:(j + 1) * rows] for j in range(inner)], [b[k * inner:(k + 1) * inner] for k in range(cols)])
+        m = matmul([a[j * rows:(j + 1) * rows] for j in range(inner)], [b[k * inner:(k + 1) * inner] for k in range(cols)], True)
         out = [v + 0.0 for column in m for v in column]                               # [D11]
         if max(map(abs, a)) * max(map(abs, b)) * inner > 1e307:
             lines = [a[i::rows] for i in range(rows)]

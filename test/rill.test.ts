@@ -702,7 +702,7 @@ test("aggregate() knows of each function of the parts whether R finds a global o
   }
   const r = spawnSync("python3", ["-I", "-c", `import sys, json; sys.path.append(${JSON.stringify(join(ROOT, "lib"))})
 from _rill import aggregate, base, parts
-print(json.dumps([sorted(parts.FUNCTIONS), sorted(aggregate._GLOBAL_FIRST), [p for p in parts.PARTS if parts.PARTS[p].module]]))`], { encoding: "utf8" });
+print(json.dumps([sorted(parts.FUNCTIONS), sorted(aggregate._GLOBAL_FIRST), [m for m in sys.modules if m.startswith("_rill.parts.") and not m.startswith("_rill.parts.names")]]))`], { encoding: "utf8" });
   const [functions, globalFirst, loaded] = JSON.parse(r.stdout) as string[][];
   assert.ok(functions.includes("eigen"), r.stderr);
   assert.deepEqual(loaded, []);

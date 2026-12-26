@@ -1413,8 +1413,8 @@ def tail_chisq(x, df):
     return _distribution("pchisq", [("q", x), ("df", df)], True)
 
 
-def matmul(a, b):
-    """The product of two matrices of doubles, lists of columns, in the engine."""
+def matmul(a, b, reserved=False):
+    """The product of two matrices of doubles, lists of columns, in the engine.  reserved: the caller has reserved it."""
     import array
     import _numpy
     rows, inner = len(a[0]) if a else 0, len(a)
@@ -1428,7 +1428,7 @@ def matmul(a, b):
     def held(columns, height):
         flat = array.array("d", [e for c in columns for e in c])
         return _numpy.frombuffer(flat.tobytes(), "float64").reshape((len(columns), height))
-    with reserve(rows * len(b), "double", (rows * inner + inner * len(b), "list")):
+    with reserve(0 if reserved else rows * len(b), "double", (0 if reserved else rows * inner + inner * len(b), "list")):
         # (rows of the transposes: the product of the columns of b, as rows, and those of a)
         return _numpy.matmul(held(b, inner), held(a, rows)).tolist()
 
