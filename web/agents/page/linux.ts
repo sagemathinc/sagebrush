@@ -11,7 +11,7 @@ import type { FrameCall, ToolResult } from "../../workspace/agent-frame-host";
 import { linuxOrigin } from "../../workspace/linux-origin";
 import { messagePictures, type MessagePictures } from "../../workspace/message-pictures";
 import { modelPicture } from "../../workspace/model-picture";
-import { fileTools, FILE_TOOLS, type FileToolsDeps } from "../om/file-tools";
+import { fileTools, FILE_TOOLS, missedNotice, type FileToolsDeps } from "../om/file-tools";
 import { PAGE_READ_MAX } from "../om/read-format";
 import { frameRunSide, linuxGrant, RUN_NAMES, runArgs } from "./linux-grant";
 import { ask, mayUse, MINE, mountOf, onMayUse, openMounts, placesFor } from "./may-use";
@@ -64,6 +64,8 @@ function filesFor(c: FrameCall): FileToolsDeps {
     katex,
     author: () => authorOf({ kind: "agent", actor: c.actor, label: NAMES[c.actor] ?? "An agent in your browser", place: "this browser", person: personName() || null }),
     seen: seenOf(`${c.chat}\u0000${c.actor}`),
+    // (told to the person themselves, on the turn, as with an open model: the agent may not pass it on)
+    missed: (shown) => { const t = missedNotice(shown); if (!linuxClaude?.tell(c.chat, t)) toast(t, 12000); },
     // (Claude and Codex see pictures: read gives them one as an image)
     sees: true,
     // (notebook_check's code cells, run on a copy in a fresh interpreter, as an open model's are)
