@@ -29,35 +29,41 @@ test("a solve whose answer's exponent is past 2^53 returns it exactly", () => {
   assert.equal(cli(src), "True True False\n");
 });
 
-test("numpy-only methods over RealField(p) and ComplexField(p), p > 53, are refused, not computed in doubles", () => {
+test("over RealField(p) and ComplexField(p), p > 53, eigenvalues have p bits, and numpy-only methods are refused, not computed in doubles", () => {
   const src = "R = RealField(200); A = matrix(R, 4, 4, [R(i + j + 1).sqrt() for i in range(4) for j in range(4)])\n" +
     "C = ComplexField(100); B = matrix(C, 2, 2, [1, C(0, 1), 2, 3])\n" +
-    "for M in (A, B):\n for m in ('eigenvalues', 'eigenvectors_right', 'eigenmatrix_right', 'SVD', 'singular_values', 'QR', 'norm', 'numpy'):\n" +
+    "for M in (A, B):\n for m in ('SVD', 'singular_values', 'QR', 'norm', 'numpy'):\n" +
     "  try:\n   getattr(M, m)(); print(m, 'computed')\n  except NotImplementedError:\n   print(m, 'refused')\n" +
+    // (mpmath's eig at 400 bits gives the same numbers, rounded)
+    "print(A.eigenvalues()[1], B.eigenvalues()[0])\n" +
+    "print([max(abs(t) for t in (M*v - l*v)) < 2^(20 - M.base_ring().precision()) for M in (A, B) for l, vs, _ in M.eigenvectors_right() for v in vs])\n" +
     "print(A.is_symmetric(), matrix(R, [[1, R(2).sqrt()], [R(2).sqrt() + R(2)^-150, 1]]).is_symmetric())\n" +
     // (53 bits stay on numpy, as before)
     "print(matrix(RDF, [[1, 2], [3, 4]]).det(), matrix(RR, 4, 4, [i + (i % 5 == 0) for i in range(16)]).det(), len(matrix(RDF, [[2, 1], [1, 2]]).eigenvalues()))\n";
   const lines = cli(src).trim().split("\n");
-  assert.equal(lines.length, 18);
-  for (const l of lines.slice(0, 16)) assert.match(l, / refused$/, l);
-  assert.equal(lines[16], "True False");
-  assert.equal(lines[17], "-2.0 -49.0000000000000 2");
+  assert.equal(lines.length, 14);
+  for (const l of lines.slice(0, 10)) assert.match(l, / refused$/, l);
+  assert.equal(lines[10], "-0.0066612201777993044087751988755349299505203539416490170514299 0.72798035048593103574757753826 - 0.78615137775742328606955858584*I");
+  assert.equal(lines[11], "[True, True, True, True, True, True]");
+  assert.equal(lines[12], "True False");
+  assert.equal(lines[13], "-2.0 -49.0000000000000 2");
 });
 
 test("solve_right and solve_left read a right-hand side boundedly and check the entries actually read", () => {
   // (the correctness review's CORR-476-1: a list subclass whose len() says 2 but which
   // iterates ten entries, or one, was solved with the extra entries dropped
   // or the missing equation ignored; Sage refuses any list with TypeError,
-  // sagebrush refuses these with the ValueError of a wrong-sized vector)
+  // so does sagebrush over RealField(p), unless solve_left finds the wrong length first; over the other fields it refuses these with the ValueError of a wrong-sized vector)
   const src = "class L(list):\n def __init__(self, n): list.__init__(self, [1, 2]); self.n = n\n def __iter__(self): return iter(range(self.n))\n" +
     "for F in (RealField(100), GF(7), QQbar):\n A = identity_matrix(F, 2)\n" +
     " for n in (10, 1, 3, 2):\n  for how in ('right', 'left'):\n" +
     "   try: print(F, n, how, list(getattr(A, 'solve_' + how)(L(n))))\n" +
-    "   except ValueError as e: print(F, n, how, 'ValueError:', e)\n";
+    "   except ValueError as e: print(F, n, how, 'ValueError:', e)\n   except TypeError: print(F, n, how, 'TypeError')\n";
   const lines = cli(src).trim().split("\n");
   assert.equal(lines.length, 24);
   for (const l of lines) {
-    if (/ 2 (right|left) /.test(l)) assert.match(l, / \[0, 1\]$|\[0\.0+, 1\.0+\]$/, l);
+    if (/^Real/.test(l)) assert.match(l, / 2 .* TypeError$| right TypeError$| left ValueError: number of columns/, l);
+    else if (/ 2 (right|left) /.test(l)) assert.match(l, / \[0, 1\]$|\[0\.0+, 1\.0+\]$/, l);
     else assert.match(l, /ValueError: number of (rows|columns) of self must equal degree of right-hand side$/, l);
   }
 });

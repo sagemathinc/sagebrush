@@ -22,7 +22,7 @@ category column's values are not readable as an array (CatColumn).
 import numpy as np
 
 from ._pd_column import Column, column_from
-from ._pd_dtypes import STR, SMALL_INTS, INTS, FLOATS, is_missing
+from ._pd_dtypes import STR, SMALL_INTS, INTS, FLOATS, is_missing, tuple_key
 
 
 def refuse(what):
@@ -153,14 +153,14 @@ class CatColumn(Column):
 
     def value(self, i):
         k = int(self._pd_codes[i])
-        return float("nan") if k < 0 else self._pd_dtype.categories._pd_column().value(k)
+        return np.nan if k < 0 else self._pd_dtype.categories._pd_column().value(k)
 
     def isna(self):
         return self._pd_codes < 0
 
     def tolist(self):
         cats = self._pd_dtype.categories.tolist()
-        return [float("nan") if k < 0 else cats[k] for k in self._pd_codes.tolist()]
+        return [np.nan if k < 0 else cats[k] for k in self._pd_codes.tolist()]
 
     def decoded(self):
         """The values as a column of the categories' dtype (missing values as
@@ -177,9 +177,10 @@ def sorted_unique(values):
     seen = []
     known = set()
     for v in values:
-        if is_missing(v) or v in known:
+        k = tuple_key(v)
+        if is_missing(v) or k in known:
             continue
-        known.add(v)
+        known.add(k)
         seen.append(v)
     try:
         return sorted(seen)
@@ -203,8 +204,8 @@ def encode(values, dtype=None):
         cats = Index(sorted_unique(values)) if values else Index([], dtype=object)
         if cats.dtype == "object" and not len(cats):
             cats = Index([], dtype=object)
-    lookup = dict((v, i) for i, v in enumerate(cats.tolist()))
-    codes = np.array([-1 if is_missing(v) else lookup.get(v, -1) for v in values], dtype=_codes_dtype(len(cats)))
+    lookup = dict((tuple_key(v), i) for i, v in enumerate(cats.tolist()))
+    codes = np.array([-1 if is_missing(v) else lookup.get(tuple_key(v), -1) for v in values], dtype=_codes_dtype(len(cats)))
     return CatColumn(CategoricalDtype(cats, ordered), codes)
 
 
@@ -533,6 +534,6 @@ def reduce(col, op, skipna):
         codes = col._pd_codes.tolist()
         present = [k for k in codes if k >= 0]
         if not present or (not skipna and len(present) < len(codes)):
-            return float("nan")
+            return np.nan
         return col.dtype.categories.tolist()[min(present) if op == "min" else max(present)]
     raise TypeError("'Categorical' with dtype category does not support operation '%s'" % op)
