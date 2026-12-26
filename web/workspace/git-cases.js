@@ -144,6 +144,8 @@ const CASES = {
     const store = await W.openBranchStore(w.dbName);
     W.HISTORY_CAP.bytes = (await store.usage()) + 100;
     await edit(w, B("keep/intro.txt"), () => enc("n".repeat(20_000)));
+    const held = await navigator.locks.request(W.BRANCH_LOCK, () => caught(commit(w, "keep", "new")));
+    check(held?.message === G.busy && held.code === "limit", `refused while other work on the branches goes on: to try again (${held?.message})`);
     const e = await caught(commit(w, "keep", "new"));
     check(e?.message === G.freed(50_000) && e.code === "limit", `refused, and room made (${e?.message})`);
     const c = await commit(w, "keep", "new");
@@ -186,6 +188,12 @@ const CASES = {
       const { w } = await start();
       await poke(w, "refs", await W.refOf(await fidOf(w, "keep")), undefined);
       await nothing(w, "a living branch's pointer missing");
+    }
+    for (const field of ["head", "base"]) {
+      const { w } = await start(), key = W.BRANCH_REVIEW_KEY + (await fidOf(w, "keep")), st = () => w.ws.transaction("meta", "readwrite").objectStore("meta");
+      const r = await stateOf(w, "keep");
+      await new Promise((ok, no) => { const q = st().put({ ...r, [field]: "" }, key); q.onsuccess = ok; q.onerror = () => no(q.error); });
+      await nothing(w, `a living branch's review without its ${field}`);
     }
     {
       // (a branch being committed to in this tab: not even tried)
@@ -531,7 +539,7 @@ const CASES = {
     W.GIT_HOOK.step = async (s) => { if (s === "fits") { if (++arrived === 2) release(); await gate; } };
     const both = await Promise.all([caught(commit(w, "p", "p")), caught(commit(w, "q", "q"))]);
     check(arrived === 2, "both commits passed the advisory check before either wrote");
-    const refused = both.filter((e) => e?.message === G.history).length, ok = both.filter((e) => e === null).length;
+    const refused = both.filter((e) => e?.message === G.history || e?.message === G.busy).length, ok = both.filter((e) => e === null).length;
     check(ok === 1 && refused === 1, `near the cap, two branches at once: one commits, one is refused with its text (${ok} ok, ${refused} refused)`);
     check((await store.usage()) <= W.HISTORY_CAP.bytes, `the bound holds: ${await store.usage()} of ${W.HISTORY_CAP.bytes}`);
   },

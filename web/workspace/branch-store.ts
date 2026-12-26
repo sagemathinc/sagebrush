@@ -249,7 +249,9 @@ export class BranchStore {
         if (!head && b.whole) return null;
         heads.set(b.ref, head);
         const next = [...b.commits, ...(head ? [head] : [])];
-        for (let oid = next.pop(); oid; oid = next.pop()) {
+        while (next.length) {
+          const oid = next.pop();
+          if (!oid) return null;
           if (commits.has(oid)) continue;
           await whole(oid, "commit");
           commits.add(oid);
