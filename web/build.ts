@@ -1157,7 +1157,7 @@ const { agentsPagePolicy, machinePagePolicy, pagePolicy, frameOptions } = await 
 // page, by its first script.
 // (not the open models' two chunks: they are of use only with a model, gigabytes the browser keeps by itself or not)
 const PAGES: Record<string, string[]> = {
-  "agents/": [...readdirSync(join(DIST, "agents")).filter((f) => /^agents-[0-9a-f]{16}\.js$|^(activity|board|md-editor|memory)\.js$/.test(f)).sort().map((f) => "agents/" + f), "sagebrush-notebook.js"],
+  "agents/": [...readdirSync(join(DIST, "agents")).filter((f) => /^agents-[0-9a-f]{16}\.js$|^(activity|board|global|md-editor|memory)\.js$/.test(f)).sort().map((f) => "agents/" + f), "sagebrush-notebook.js"],
   "board/": ["board/board.js"],
   ...(existsSync(join(DIST, "sagebrush-latex.js")) ? { "sagebrush-latex.js": readdirSync(DIST).filter((f) => /^sagebrush-latex-[a-z-]+\.js$/.test(f)).sort() } : {}),
 };
