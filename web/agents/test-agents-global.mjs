@@ -12,6 +12,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { browserCall, notYet } from "../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
 import { textOf } from "../../host/src/global/records.ts";
@@ -47,9 +48,9 @@ try {
     if (m.method === "Page.javascriptDialogOpening") cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } }));
     else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
   };
-  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+  const send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r?.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r?.result?.value; };
-  const until = async (expr, ms = 30000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
+  const until = async (expr, ms = 30000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(notYet)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
   const say = async (text) => {
     // (a page just loaded has no chat yet, and sends nothing till it has)
     await until(`/[?&]chat=[^&]/.test(location.search)`);
@@ -70,7 +71,7 @@ try {
   await send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false });
   const text = (q) => ev(`(document.querySelector(${JSON.stringify(q)})?.innerText ?? "")`);
   // (30 s: a host flushes each record to its disk, and a busy machine's takes seconds)
-  const seen = async (expr, ms = 30000) => { try { await until(expr, ms); return true; } catch { return false; } };
+  const seen = async (expr, ms = 30000) => { try { await until(expr, ms); return true; } catch (e) { return notYet(e); } };
   const soon = async (f, ms = 30000) => { const t = Date.now(); for (;;) { if (await f()) return true; if (Date.now() - t > ms) return false; await sleep(100); } };
   /** the person's own click on what `q` finds */
   const mouse = async (q) => { for (let i = 0; i < 100; i++) { const p = await ev(`(() => { const e = document.querySelector(${JSON.stringify(q)}); if (!e || e.disabled) return null; e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`); if (p) { for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: p[0], y: p[1], button: "left", clickCount: 1 }); return true; } await sleep(50); } return false; };

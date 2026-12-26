@@ -3293,12 +3293,18 @@ class Panel:
         # margins around the plot area, for tick labels, axis labels and title
         sub = o.get("subtitle") if title else None
         sub_h = tts + 4 if sub else 0  # (the subtitle's line, under the title)
-        top = 10 + (tts + 8 if title else 0) + sub_h
+        top = 10 + (tts + 8 + self._label_far("title") if title else 0) + sub_h
         if o.get("frame_hidden"):
             # (frameless, its ticks drawn (a pie's): room only for an axis with a tick in view, _axes_room)
             show_axes = self._axes_room("x", self.ranges(max(w - 70, 50), max(h - top - 8, 50)))
         bottom = (ts * 1.75 + (ls * 1.3 + 4 + self._label_far("x") if xlabel else 6)) if show_axes else 8
         right = 14
+        for tw in o.get("twin_room") or ():
+            # (a twin's title, drawn over this panel)
+            if tw.options.get("title"):
+                top = max(top, 18 + float(tw.options.get("title_size", 14)) + tw._text_far("title"))
+        top, bottom = self._text_yields(h, top, bottom, max(p._text_far("title") for p in (self, *(o.get("twin_room") or ()))),
+                                        self._text_far("x") if xlabel and show_axes else 0)
         guess = self.ranges(max(w - 70, 50), max(h - top - bottom, 50))
         if show_axes and not xlabel and o.get("tick_format") == "matplotlib":
             # (an x offset text ('1e-10', '+1e9') is drawn below the tick labels: room for it as for an x label)
@@ -3344,12 +3350,28 @@ class Panel:
             if self._axes_room("y", guess) else 8
         right = self._twin_right(w, h, top, bottom)
         if self._axes_room(None, guess):
-            left, right = self._sides(x, w, h, top, bottom, guess, yt, left, right)
+            left, right = self._sides_yield(w, *self._sides(x, w, h, top, bottom, guess, yt, left, right))
         return left, max(top, room), right, self._turned_bottom(w, h, max(top, room), bottom, guess, yt)
 
     def _label_far(self, a):
-        # (the room an axis label placed farther than usual (labelpad=, points) takes beyond the usual one's)
-        return max(0.0, (self.options.get("label_far") or {}).get(a, 0.0))
+        # (the room an axis label placed farther than usual (labelpad=, points) takes beyond the usual one's, and _text_far)
+        return max(0.0, (self.options.get("label_far") or {}).get(a, 0.0)) + self._text_far(a)
+
+    def _text_far(self, a):
+        # (the room a title or axis label of several lines, turned or larger takes beyond a usual one's: matplotlib._titles)
+        return (self.options.get("text_far") or {}).get(a, 0.0)
+
+    def _text_yields(self, size, a, b, fa, fb):
+        # (the margins a and b of a box this size, fa and fb of them _text_far's: that room is given up before the plot
+        # has less than a third of the box)
+        least = max(21, size / 3)
+        a -= min(fa, max(0, least - (size - a - b)))
+        return a, b - min(fb, max(0, least - (size - a - b)))
+
+    def _sides_yield(self, w, left, right):
+        # (_text_yields of the y labels, this panel's and its twins')
+        return self._text_yields(w, left, right, self._text_far("y") if self.options.get("ylabel") else 0,
+                                 max([t._text_far("y") for t in self.options.get("twin_room") or ()], default=0))
 
     def _axes_room(self, a, guess):
         # (whether axis a's ticks (either's, a None) take room around the plot area: not when hidden; when frameless
@@ -3615,7 +3637,7 @@ class Panel:
                 right = max(right, tw._upright_reach(yt, g[2], g[3], g[5], within))
                 continue
             r = (tw._yroom(yt, g[2], g[3], g[5])[1] if tw._ylabels_shown(False) else 4) if upright else tw._right_room(yt, g[2], g[3], g[5])
-            right = max(right, r + (tw._font("y", "label") + 6 + float(t.get("ylabel_pad", 0))
+            right = max(right, r + (tw._font("y", "label") + 6 + float(t.get("ylabel_pad", 0)) + tw._text_far("y")
                                     if t.get("ylabel") and not tw._ylabel_lost(yt, g[2], g[3], g[5]) else 0))
         return right
 
@@ -3643,7 +3665,7 @@ class Panel:
             ylabel = None
         left = (lw + (yls + 6 + self._label_far("y") if ylabel else 0)) if self._axes_room("y", guess) else 8
         if self._axes_room(None, guess):
-            left, right = self._sides(x, w, h, top, bottom, guess, yt, left, right)
+            left, right = self._sides_yield(w, *self._sides(x, w, h, top, bottom, guess, yt, left, right))
         if o.get("exact"):
             # (matplotlib's axes: the box is the plot area; labels and the
             # title go outside it)

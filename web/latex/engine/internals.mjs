@@ -1,11 +1,12 @@
 // LaTeX's own programming commands, those a package's file or a preamble between \makeatletter and \makeatother uses, a lazy
 // chunk (dist/sagebrush-latex-internals.js): \@startsection, \@for, \g@addto@macro, a package's options (\DeclareOption,
-// \ProcessOptions), \@setfontsize, and the short verbatim characters (\MakeShortVerb). The main group has their names only
+// \ProcessOptions), \@setfontsize, the short verbatim characters (\MakeShortVerb), \@addtoreset and \counterwithin, and a book's
+// \mainmatter and its kind. The main group has their names only
 // (demo-machine.mjs INTERNALS): one that is run asks for this chunk (render.mjs needInternals; pipeline.mjs declaresInternals
 // preloads it); the CLI and the tests install it at once. Each is what demo-machine.mjs had: from LaTeX's documentation and
 // pdflatex's output only.
 /** The commands by name, each run on the machine. */
-export function install({ CAT, mkChar, isCs, catOf, isB, isE, meaning, strip, commaParts, BoundError, LEVELS, SHORTVERB_CLASSES }) {
+export function install({ CAT, mkChar, isCs, catOf, isB, isE, meaning, strip, commaParts, BoundError, LEVELS, SHORTVERB_CLASSES, lineCounted }) {
   const T = Object.create(null), opts = (m, k) => m.getS("opt:" + k)?.data ?? [];
   // (a package's own size commands, \renewcommand\normalsize{\@setfontsize\normalsize\@xpt\@xipt}, and LaTeX 2.09's
   //  \@setsize\small{11pt}\ixpt\@ixpt: their arguments read, as LaTeX reads them, and the size passed on to the
@@ -207,6 +208,35 @@ export function install({ CAT, mkChar, isCs, catOf, isB, isE, meaning, strip, co
       out.push(u); this.charge(1);
     }
     this.mark({ k: "verb", text: this.toks2str(out) });
+  };
+  // (the matter switches, \sb@frontmatter...: \frontmatter and the others defined as them by the classes that have them
+  //  only (documentclass), so a document's own \frontmatter elsewhere is its own. scrbook's sections have no chapter's
+  //  number outside the main matter; memoir's front and back matter number no heading (secnumdepth -10), its main matter
+  //  to \maxsecnumdepth, and its \backmatter counts figures and tables from 1)
+  ["mainmatter", "frontmatter", "backmatter"].forEach((nm, v) => { T["sb@" + nm] = function () {
+    const cls = this.getS("sb:cls");
+    this.setS("sb:matter", v, true); this.mark({ k: "ctr", name: "sb@matter", v });
+    if (cls === "scrbook") this.defThe("sbpre", v ? "" : "\\thechapter.");
+    if (cls === "memoir") {
+      if (v < 2) { const s = this.skipSpacesRaw(); if (s !== mkChar(CAT.OTHER, 42) && s !== null) this.back(s); }
+      this.setDepth(v ? -10 : this.getS("sb:maxnum") ?? 1);
+      for (const c of ["figure", "table"]) { const d = this.getS("fmtbase:the" + c); if (d) { this.setS("m:the" + c, d, true); this.mark({ k: "fmt", name: "the" + c, tpl: null }); } }
+      if (v > 1) this.pushList(this.tokenizeString("\\setcounter{figure}{0}\\setcounter{table}{0}"));
+    }
+  }; });
+  // memoir's \setsecnumdepth{subsection} and \maxsecnumdepth: secnumdepth now, and (the first in the preamble only) what
+  //  \mainmatter sets it to
+  for (const nm of ["setsecnumdepth", "maxsecnumdepth"]) T["sb@" + nm] = function () {
+    const a = this.readArgString().trim(), d = a === "all" ? 5 : LEVELS.indexOf(a) - 1;
+    if (nm[0] === "m" || !this.getS("sb:indoc")) this.setS("sb:maxnum", d, true);
+    this.setDepth(d);
+  };
+  // (one a lazy renderer counts, an algorithm's: not numbered within another yet, and said)
+  for (const nm of ["counterwithin", "counterwithout", "@addtoreset"]) T[nm] = function () {
+    const s = this.skipSpacesRaw(), star = s === mkChar(CAT.OTHER, 42); if (!star && s !== null) this.back(s);
+    const f = this.readOptRaw(), c = this.readCounterName(), p = this.readCounterName(), off = nm === "counterwithout";
+    if (lineCounted(c)) { this.mark({ k: "own", kind: "command", name: nm }); return; }
+    if (star || nm[0] === "@") this.resetWithin(c, p, off); else this.formatWithin(f, c, p, off);
   };
   // (the classes that have some from \begin{document} on)
   T["sb@svclass"] = function () { for (const ch of SHORTVERB_CLASSES.get(this.getS("sb:cls")) ?? "") shortVerb(this, ch.codePointAt(0)); };
