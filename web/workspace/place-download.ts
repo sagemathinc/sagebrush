@@ -49,13 +49,7 @@ class Kept {
 }
 const tooLarge = () => Object.assign(new Error(`more than ${DOWNLOAD_MAX.bytes / 2 ** 30} GB, too large to download here`), { code: "too_large" });
 
-<<<<<<< HEAD
-async function file(loc: FileLocation, path: string, o: { signal?: AbortSignal; saved?: boolean; part?: (n: number, size: number) => void }): Promise<Kept> {
-||||||| 7e6bfe98db0
-async function file(loc: FileLocation, path: string, o: { signal?: AbortSignal; part?: (n: number, size: number) => void }): Promise<Kept> {
-=======
-async function file(loc: Pick<FileLocation, "readInParts">, path: string, o: { signal?: AbortSignal; part?: (n: number, size: number) => void }): Promise<Kept> {
->>>>>>> refs/f2sim/keysafter-now2
+async function file(loc: Pick<FileLocation, "readInParts">, path: string, o: { signal?: AbortSignal; saved?: boolean; part?: (n: number, size: number) => void }): Promise<Kept> {
   const k = new Kept();
   await loc.readInParts!(path, (b, size) => { if (size > DOWNLOAD_MAX.bytes) throw tooLarge(); k.add(b); o.part?.(b.length, size); }, { signal: o.signal, saved: o.saved });
   return k.flush();

@@ -56,16 +56,8 @@
 // through a collection: /c/<collection>/<sha256>, for files of its versions.
 
 import { purgeRemotes, remoteDeletes } from "../remote/server.ts";
-<<<<<<< HEAD
 import { endHostRelay, purgeHostRelay } from "../hostrelay/server.ts";
 import { endReading, purgeHostDrives, readingEnded, type HostDriveEnv } from "../hostdrive/server.ts";
-||||||| 270228c2eba
-import { purgeHostRelay } from "../hostrelay/server.ts";
-import { purgeHostDrives, type HostDriveEnv } from "../hostdrive/server.ts";
-=======
-import { endHostRelay, purgeHostRelay } from "../hostrelay/server.ts";
-import { purgeHostDrives, type HostDriveEnv } from "../hostdrive/server.ts";
->>>>>>> refs/f2sim/mnow
 import { relaySelf, type HostRelayEnv } from "../hostrelay/tokens.ts";
 import { FREE_STORAGE_BYTES, grantTotals, handleGrantsAdmin } from "./grants.ts";
 import { CLASS_RETENTION_S, handleClassesAdmin } from "./classes.ts";
@@ -1072,17 +1064,9 @@ export async function disableAccount(env: ShareEnv, account: string): Promise<vo
   } catch {
     // (the hook's own failure, never a reason to leave an account enabled)
   }
-<<<<<<< HEAD
   await sessionsEnded(env, account, await endAllSessions(env, account, "disabled", true), before);
   // (and its hosts' own links: a disabled account's relay tokens admit nothing)
   await endHostRelay(env, account, "this account was disabled");
-||||||| 270228c2eba
-  await sessionsEnded(env, account, await endAllSessions(env.SHARE_DB!, account, "disabled", true), before);
-=======
-  await sessionsEnded(env, account, await endAllSessions(env.SHARE_DB!, account, "disabled", true), before);
-  // (and its hosts' own links: a disabled account's relay tokens admit nothing)
-  await endHostRelay(env, account, "this account was disabled");
->>>>>>> refs/f2sim/mnow
 }
 
 async function workosCallback(req: Request, env: ShareEnv, ctx: Ctx, given?: SignerContext): Promise<Response> {
