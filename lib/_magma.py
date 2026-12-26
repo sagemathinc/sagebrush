@@ -135,6 +135,10 @@ class _UserErrorAt(MagmaError):
 _pos = [0, 0]
 
 
+_LOST = set()  # the top-level variables that had a value in the running statement and lost it (_forget): a read of one is
+# Magma's runtime error, which catch takes, not that of an undeclared name
+
+
 def _here(line, col):
     global _cat_credit
     _pos[0], _pos[1] = line, col
@@ -142,6 +146,7 @@ def _here(line, col):
     # Exception, so not _report's) left during the last statement doesn't make a later bare (1, 2) a cycle)
     del _CYCLE_CTX[:]
     del _UNIVS[:]
+    _LOST.clear()
     _cat_credit = None
 
 
@@ -280,12 +285,13 @@ def _frame(e, f, loc, pos):
     loc = _refs_back(e, params, loc)
     if isinstance(e, _UserError) and e.at is None:
         return
-    _frame_put(e, label, line, lines, [(m, loc.get(py, _UNASSIGNED)) for m, py, _ in params], pos)
+    values = [(m, loc.get(py, _UNASSIGNED)) for m, py, _ in params]
+    _frame_put(e, label, line, lines, [(m, _UNASSIGNED if v is _NOVAL else v) for m, v in values], pos)
 
 
 def _refs_back(e, params, loc):
     """e leaving a call whose references are among params: their values then, by position (_refcall gives them to the
-    variables passed, which keep what was done before the error, as Magma's do); a deleted one gives none.  loc,
+    variables passed, which keep what was done before the error, as Magma's do); a deleted one gives _NOVAL.  loc,
     with what a call inside it left in the variables passed to it."""
     pend = getattr(e, "_mpend", None)
     if pend:
@@ -296,13 +302,19 @@ def _refs_back(e, params, loc):
             for j, py in enumerate(refs):
                 if py in pend:
                     loc.update((q, pend[py]) for i, q in enumerate(refs) if mal[i] == mal[j])
-    back = {k: loc[py] for k, (_, py, ref) in enumerate(params) if ref and py in loc}
+    # (one without a value now: the caller's variable has none either)
+    back = {k: loc.get(py, _NOVAL) for k, (_, py, ref) in enumerate(params) if ref}
     if back or pend or hasattr(e, "_mback"):
         try:
             e._mback, e._mpend = back, {}
         except AttributeError:
             pass  # (an exception that takes no attributes)
     return loc
+
+
+def _ref_delete(name):
+    """delete a, for a reference a of the procedure: Magma's error, and the variable keeps its value."""
+    raise MagmaError('Variable "%s" has already been deleted' % name, "delete", False)
 
 
 def _refs_given(e, refs, to):
@@ -515,6 +527,12 @@ def _report(e, line, col):
     del _CYCLE_CTX[:]
     del _UNIVS[:]
     m = _re.match(r"name '([A-Za-z_][A-Za-z0-9_]*)' is not defined", str(e)) if isinstance(e, NameError) else None
+    if m and m.group(1) in _LOST:
+        line, col = getattr(e, "_mpos", None) or _undeclared(_spelled(m.group(1)), line, col)
+        _sys.stdout.write("%sRuntime error: Variable '%s' has not been initialized\n\n" % (_where(line, col), _spelled(m.group(1))))
+        if _src[2] != "session":
+            raise SystemExit(1)
+        return
     if m:
         # Magma rejects a statement that uses an undeclared identifier
         # (before running it) and goes on, in a file too
@@ -3854,6 +3872,7 @@ def _forget(g, name):
     s = g.get("_magma_session")
     if isinstance(s, dict):
         s.pop(name, None)
+    _LOST.add(name)
     if name in _LIB_NAMES():
         g[name] = globals()[name]
 
@@ -3928,6 +3947,7 @@ def _wread(v, name, pos, local):
     if v is _NOVAL:
         if local:
             raise UnboundLocalError("cannot access local variable '%s' where it is not associated with a value" % name)
+        _LOST.add(name)  # (a quantifier of this statement took its value)
         e = NameError("name '%s' is not defined" % name)
         e._mpos = pos
         raise e

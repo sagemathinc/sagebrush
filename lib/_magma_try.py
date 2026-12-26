@@ -101,6 +101,9 @@ def _words(e):
     if isinstance(e, UnboundLocalError):
         m = _re.search(r"local variable '([A-Za-z_][A-Za-z0-9_]*)'", str(e))
         return None if m is None else "Runtime error: Variable '%s' has not been initialized\n" % _m._spelled(m.group(1))
+    if type(e) is NameError:
+        m = _re.match(r"name '([A-Za-z_][A-Za-z0-9_]*)' is not defined", str(e))
+        return "Runtime error: Variable '%s' has not been initialized\n" % _m._spelled(m.group(1)) if m and m.group(1) in _m._LOST else None
     if type(e) is not _m.MagmaError or getattr(e, "_memory_refusal", False) or _own(str(e)):
         return None
     return "Runtime error%s: %s%s" % (" in " + e.where if e.where else "", e, "\n" if e.blank else "")
@@ -118,7 +121,7 @@ def caught(e, pos, f, values):
     if f is not None:
         _m._frame(e, f, values, pos)
     frames, body, lines = _m._frames(e)
-    line, col = e.at if raised else getattr(e, "pos", None) or body or pos
+    line, col = e.at if raised else getattr(e, "pos", None) or getattr(e, "_mpos", None) or body or pos
     position = _m._where(line, col, "", lines if frames else None)[1:]
     calls = _m._frames_text(frames)
     return MErr(e.obj if raised else words, e.kind if raised else "Err", position, calls if raised else "\n" + calls, raised)
