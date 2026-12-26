@@ -8,10 +8,16 @@ import { wasmCore } from "./cloud-core-wasm";
 const CACHE_MAX = 48 << 20;
 export type SavedNode = Pick<Node, "name" | "type" | "size" | "mtime_ms">;
 export type CopyReader = {
-  /** a version of the copy (HEAD's): what follows reads that one */
-  at(v: { snapshot: string; index: string[] }): Promise<void>;
-  list(path: string): Promise<SavedNode[]>;
-  read(path: string): Promise<Uint8Array>;
+  /** a version of the copy (HEAD's): what follows reads that one. Its own time, written inside it by the host */
+  at(v: { snapshot: string; index: string[] }): Promise<number>;
+  /** (`of`: in this version instead, one that past() gave) */
+  list(path: string, of?: string): Promise<SavedNode[]>;
+  read(path: string, of?: string): Promise<Uint8Array>;
+  /** what a version says of itself: its time, and the one it was made from. HEAD's index files list what the older ones
+   *  need too: nothing that's stored is taken out of them */
+  past(of: string): Promise<{ time_ms: number; parent?: string }>;
+  /** whether a file is the same, by its bytes, in two versions that past() gave: its size and time don't say so */
+  same(path: string, a: string, b: string): Promise<boolean>;
 };
 
 export async function openCopy(o: { password: string; keys(): Promise<string[]>; object(key: string): Promise<Uint8Array> }): Promise<CopyReader> {
@@ -33,10 +39,19 @@ export async function openCopy(o: { password: string; keys(): Promise<string[]>;
     catch (e) { if (!(e instanceof CoreError) || e.kind !== "BadKey") throw e; bad = e; }
   }
   if (!repo) throw bad ?? new Error("the saved copy has no key file");
-  let snap: Awaited<ReturnType<typeof repo.snapshot>> | null = null;
+  type Snap = Awaited<ReturnType<typeof repo.snapshot>>;
+  let snap: Snap | null = null;
+  const past = new Map<string, Snap>(), at = (of?: string) => (of === undefined ? snap! : past.get(of)!);
   return {
-    async at(v) { await repo.loadIndex(v.index, fetch); snap = await repo.snapshot(v.snapshot, fetch); },
-    list: (path) => repo.list(snap!, path, fetch),
-    read: (path) => repo.read(snap!, path, fetch),
+    async at(v) { await repo.loadIndex(v.index, fetch); snap = await repo.snapshot(v.snapshot, fetch); return snap.time_ms; },
+    list: (path, of) => repo.list(at(of), path, fetch),
+    read: (path, of) => repo.read(at(of), path, fetch),
+    async same(path, a, b) {
+      const [x, y] = await Promise.all([a, b].map((v) => past.get(v) ?? repo.snapshot(v, fetch)));
+      if (!(await repo.diff(x, y, fetch)).some((d) => d.path === path)) return true;
+      // (it differs in something: perhaps only in its permissions)
+      return repo.holds(x, path, await repo.read(y, path, fetch), fetch);
+    },
+    async past(of) { const s = past.get(of) ?? (await repo.snapshot(of, fetch)); past.set(of, s); return s; },
   };
 }

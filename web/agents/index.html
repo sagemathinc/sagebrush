@@ -159,9 +159,17 @@
   .host-ver-more { margin-top: 2px; overflow-wrap: anywhere; } .host-ver details { margin-top: 4px; } .host-ver summary { cursor: pointer; color: var(--muted); } .host-ver details p { margin: 6px 0; }
   .arts-item .host-ver { margin-top: 3px; }
   dialog.host-page-dlg .row, dialog.host-chat-dlg .row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; } dialog.host-page-dlg .row { justify-content: flex-start; }
-  dialog.host-page-dlg .row button, dialog.host-chat-dlg .row button { border: 1px solid var(--line); background: var(--card); color: inherit; border-radius: 8px; padding: 6px 12px; font: inherit; cursor: pointer; }
-  dialog.host-page-dlg .row button.primary, dialog.host-chat-dlg .row button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  dialog.host-page-dlg .row button, dialog.host-chat-dlg .row button, dialog.sb-drive-dlg .row button { border: 1px solid var(--line); background: var(--card); color: inherit; border-radius: 8px; padding: 6px 12px; font: inherit; cursor: pointer; }
+  dialog.host-page-dlg .row button.primary, dialog.host-chat-dlg .row button.primary, dialog.sb-drive-dlg .row button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   dialog.host-chat-dlg .hcs[inert] { opacity: .6; } dialog.host-chat-dlg .hcs-may { display: flex; gap: 10px; align-items: baseline; margin: 8px 0; } dialog.host-chat-dlg .hcs-may small { display: block; } dialog.host-chat-dlg .hcs-acts { justify-content: flex-start; } dialog.host-chat-dlg .hcs-warn { border-left: 3px solid var(--line); padding-left: 10px; }
+  /* (a host's folder saved in Cloud, page/host-drive.ts; the line and what's left out have their place before they're known) */
+  dialog.sb-drive-dlg .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; } dialog.sb-drive-dlg .row button:disabled { opacity: .5; cursor: default; }
+  dialog.sb-drive-dlg select { font: inherit; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; max-width: 100%; }
+  dialog.sb-drive-dlg p { margin: 8px 0; overflow-wrap: anywhere; } dialog.sb-drive-dlg .sb-drive-size, dialog.sb-drive-dlg .sb-drive-left, dialog.sb-drive-dlg .sb-hosts-msg { min-height: 1.4em; }
+  /* (the versions of a file, or one of them: a box of one size, so nothing moves as they come) */
+  dialog.sb-drive-dlg.sb-past { width: min(680px, 92vw); max-width: none; box-sizing: border-box; } dialog.sb-drive-dlg.sb-past .sb-hosts-msg { line-height: 1.6; min-height: 1.6em; }
+  dialog.sb-drive-dlg .sb-versions { height: 40vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; box-sizing: border-box; }
+  dialog.sb-drive-dlg .sb-versions .row { align-items: center; margin: 0 0 6px; } dialog.sb-drive-dlg .sb-versions .row span { flex: 1; } dialog.sb-drive-dlg .sb-versions pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
   dialog.host-chat-dlg .hcs-row { display: grid; grid-template-columns: 90px 1fr; align-items: center; gap: 10px; margin: 8px 0; } dialog.host-chat-dlg select, dialog.host-chat-dlg .hcs-row input { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; min-width: 0; }
   #threads .trename { flex: 1; font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; }
   .tmenu { position: fixed; z-index: 60; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px #0000002a; padding: 4px; display: flex; flex-direction: column; min-width: 140px; }
