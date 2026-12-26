@@ -2145,8 +2145,8 @@ export class VolumeSync {
    *  wrote over doesn't any more. Returns the marks as they were whose entry stands for another path now.
    *  `sure`: the marks are those the record follows, none of them of a snapshot later than `sent`. Where they may be, the
    *  volume is listed again, which finds those that stand for nothing. */
-  private async stamp(sent: Sent, marks?: Marked[], sure = true): Promise<Mark[]> {
-    const left: Mark[] = [];
+  private async stamp(sent: Sent, marks?: Marked[], sure = true): Promise<Pick<Mark, "at" | "v">[]> {
+    const left: Pick<Mark, "at" | "v">[] = [];
     // (one whose contents were fetched, or that was moved, in between: looked at anew)
     for (let tries = 0; tries < FILE_TRIES && this.files.mark; tries++) {
       const all = (tries === 0 && marks) || (await this.marks()), changes = this.stamps(sent, all, sure, left);
@@ -2161,18 +2161,18 @@ export class VolumeSync {
   /** Those of them that the volume still has where they were (another took their name here while they were sent under a new
    *  one, say) are listed by nothing here now: this sync's doing, not a loss. What has the name here is what the person put
    *  there in its place. Said once the record is kept. */
-  private apartFrom(left: Mark[], agreed: Record<string, string>) {
+  private apartFrom(left: Pick<Mark, "at" | "v">[], agreed: Record<string, string>) {
     for (const m of left) if (agreed[m.at] === tokenOf(m)) this.moved(m.at, tokenOf(m), null, true);
   }
-  private stamps(sent: Sent, marks: Marked[], sure: boolean, left: Mark[]) {
+  private stamps(sent: Sent, marks: Marked[], sure: boolean, left: Pick<Mark, "at" | "v">[]) {
     const changes: { was: Marked; mark: Mark | null }[] = [], done = new Set<Marked>();
     for (const [p, sha] of Object.entries(sent.files)) {
       if (!isToken(sha)) continue;
       const same = marks.filter((m) => !done.has(m) && tokenOf(m.mark) === sha), was = same.find((m) => !m.trashed && m.path === p) ?? same.find((m) => !m.trashed) ?? same[0];
       if (!was) {
         // (renamed while it was sent, one went to its old path and to its new one: it stands for the first of them alone)
-        const twin = marks.find((m) => done.has(m) && tokenOf(m.mark) === sha);
-        if (twin) left.push({ at: p, v: sent.snapshot, size: twin.mark.size });
+        const twin = marks.some((m) => done.has(m) && tokenOf(m.mark) === sha);
+        if (twin) left.push({ at: p, v: sent.snapshot });
         continue;
       }
       done.add(was);
