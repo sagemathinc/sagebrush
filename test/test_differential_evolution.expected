@@ -1,0 +1,74 @@
+best1binimmediate ['0x1.84ada37c8455ap+0', '-0x1.5fc204c47cb9ap-2'] -0x1.cbb124882f150p-5 17 216 True Optimization terminated successfully. -0x1.57a853134e987p-1 0x1.c5c4971f8a9f7p+3
+best1bindeferred ['0x1.83f596faef5b8p+0', '-0x1.69297438d09b8p-2'] -0x1.caf86fbd79286p-5 14 180 True Optimization terminated successfully. -0x1.54161d7ddaed2p-1 0x1.c41537dd09d0cp+3
+best1expimmediate ['0x1.84e5fc7da3d87p+0', '-0x1.608ebbfbbdd4cp-2'] -0x1.cbbe86f9973a5p-5 16 204 True Optimization terminated successfully. -0x1.5678d4f036d5bp-1 0x1.c31a3666a0050p+3
+best1expdeferred ['0x1.86d7837995bd0p+0', '-0x1.597fcc55e6fc4p-2'] -0x1.cb0d625628b70p-5 18 228 True Optimization terminated successfully. -0x1.560f7e19b506cp-1 0x1.caa0fbbbe9f24p+3
+best2binimmediate ['0x1.86f5fe8f2e7afp+0', '-0x1.6514507e7a8b4p-2'] -0x1.cb7375e477990p-5 23 288 True Optimization terminated successfully. -0x1.567e19b3afc6bp-1 0x1.c30ca2221d2bap+3
+best2bindeferred ['0x1.86fca8aaf0690p+0', '-0x1.614e8574c9090p-2'] -0x1.cb86f6622ab09p-5 28 348 True Optimization terminated successfully. -0x1.561949916ff11p-1 0x1.c7ed4cb747090p+3
+best2expimmediate ['0x1.866e679b10d17p+0', '-0x1.65d048c986d98p-2'] -0x1.cb8e0a5813777p-5 18 228 True Optimization terminated successfully. -0x1.55fd6762a4c3bp-1 0x1.c40938fbc4b57p+3
+best2expdeferred ['0x1.871e3fe0e25cep+0', '-0x1.5ce7902e5bd98p-2'] -0x1.cb4b0310e0bd1p-5 27 336 True Optimization terminated successfully. -0x1.5585e4e4fa713p-1 0x1.c1bdaffbf6dd0p+3
+rand1binimmediate ['0x1.85d0d1956512bp+0', '-0x1.61abd2deaaa0ap-2'] -0x1.cbc8f1b08f857p-5 23 288 True Optimization terminated successfully. -0x1.5574b5c8087dcp-1 0x1.c2300b8e4ff6ap+3
+rand1bindeferred ['0x1.84193365c3dcfp+0', '-0x1.5f5cab8b85ae4p-2'] -0x1.cb85b61476c9ap-5 26 324 True Optimization terminated successfully. -0x1.56eabee47a4dcp-1 0x1.c4cb1dd810babp+3
+rand1expimmediate ['0x1.8542991683766p+0', '-0x1.5f0fe48b6302ap-2'] -0x1.cbbf77527fa02p-5 22 276 True Optimization terminated successfully. -0x1.55b8d9d48264fp-1 0x1.c31f3133546d2p+3
+rand1expdeferred ['0x1.862be31fd8512p+0', '-0x1.6b1dd018a4c48p-2'] -0x1.cb0706e2be2b2p-5 25 312 True Optimization terminated successfully. -0x1.55ccc5749e4e9p-1 0x1.c1d286c539c10p+3
+rand2binimmediate ['0x1.82c7fe127f3d0p+0', '-0x1.5c698699a0b6ep-2'] -0x1.cab7bda01056ap-5 31 384 True Optimization terminated successfully. -0x1.552782824f328p-1 0x1.c6a326227477dp+3
+rand2bindeferred ['0x1.85bec70f3833ap+0', '-0x1.5d4a9ed2e34c8p-2'] -0x1.cba7d7b18bf4ap-5 35 432 True Optimization terminated successfully. -0x1.559b395269790p-1 0x1.c1b3fcbe546afp+3
+rand2expimmediate ['0x1.84f46896393d6p+0', '-0x1.5a06a461fad2cp-2'] -0x1.cb5981cd8c63fp-5 29 360 True Optimization terminated successfully. -0x1.549eb1f4f285cp-1 0x1.c426a791a1d84p+3
+rand2expdeferred ['0x1.870269883f369p+0', '-0x1.5f690f4a4c0eap-2'] -0x1.cb7a43b3b31b8p-5 40 492 False Maximum number of iterations has been exceeded. -0x1.513eb0a5d260dp-1 0x1.c7c1ef0d9763bp+3
+currenttobest1binimmediate ['0x1.8594be9483ab8p+0', '-0x1.62b51b447dc68p-2'] -0x1.cbc83d5c2c463p-5 19 240 True Optimization terminated successfully. -0x1.5744affa8bf52p-1 0x1.c1d63b432b15ap+3
+currenttobest1bindeferred ['0x1.8646d0a4ff639p+0', '-0x1.5dc637bc5abd4p-2'] -0x1.cb9cd26c69fdep-5 19 240 True Optimization terminated successfully. -0x1.54d9fbeaa15f7p-1 0x1.c02d16055cd50p+3
+currenttobest1expimmediate ['0x1.847f3bf0a8bd4p+0', '-0x1.5cf2cdb620fe2p-2'] -0x1.cb877625a0ed7p-5 15 192 True Optimization terminated successfully. -0x1.5599da52afbd7p-1 0x1.c4a44dd3e35d4p+3
+currenttobest1expdeferred ['0x1.86c9729be49f3p+0', '-0x1.60a79bc018f90p-2'] -0x1.cb969718acf58p-5 19 240 True Optimization terminated successfully. -0x1.55be6d59f57f2p-1 0x1.c8d02e7b7a6e7p+3
+randtobest1binimmediate ['0x1.85d5e0b91f99ap+0', '-0x1.6078bfbe0ac3cp-2'] -0x1.cbc6b4d7946efp-5 17 216 True Optimization terminated successfully. -0x1.56cb3afc4d06cp-1 0x1.c6853a2121336p+3
+randtobest1bindeferred ['0x1.8590b4f605f38p+0', '-0x1.62876a6d1831cp-2'] -0x1.cbc9258f8f088p-5 20 252 True Optimization terminated successfully. -0x1.56d93c8545a9ep-1 0x1.c112325120bcdp+3
+randtobest1expimmediate ['0x1.85b32b9f9b253p+0', '-0x1.61f9983caae64p-2'] -0x1.cbca2d73b4ed2p-5 14 180 True Optimization terminated successfully. -0x1.556774deed7e6p-1 0x1.c444fc37d3daep+3
+randtobest1expdeferred ['0x1.8424bf68727e1p+0', '-0x1.630661aacb060p-2'] -0x1.cb875ac48d3c2p-5 17 216 True Optimization terminated successfully. -0x1.54c3ae5caee39p-1 0x1.c5c7b75bc43fbp+3
+rng ['0x1.8555350f60ae8p+0', '-0x1.6125d125c96e4p-2'] -0x1.cbca97894315ep-5 13 420 True Optimization terminated successfully. -0x1.acf8d9b8c4495p+0 0x1.1af25c7f18d85p+5
+seed ['0x1.84fbe65f8cd2bp+0', '-0x1.603332c7a1436p-2'] -0x1.cbc065636ed19p-5 16 510 True Optimization terminated successfully. -0x1.ac9df472c82efp+0 0x1.1b2dfcf2f2d41p+5
+seed ['0x1.85a975425f595p+0', '-0x1.5e327cae6b024p-2'] -0x1.cbb6741345287p-5 13 420 True Optimization terminated successfully. -0x1.acb95c10334a9p+0 0x1.1b14b6a1589ecp+5
+rng ['0x1.84ab765b7a2c6p+0', '-0x1.5e6fd3bd31ce4p-2'] -0x1.cba5c1ab60064p-5 16 510 True Optimization terminated successfully. -0x1.aa7158027c29ep+0 0x1.187ddcb4707dep+5
+pos ['0x1.85894eb6ea1d1p+0', '-0x1.628a330c56f64p-2'] -0x1.cbc91e19cfb11p-5 15 480 True Optimization terminated successfully. -0x1.ad233785b36a7p+0 0x1.19f4b99bc764ep+5
+glob ['0x1.84d12b2ad58bbp+0', '-0x1.5e9859fbba518p-2'] -0x1.cbae5c465223cp-5 13 420 True Optimization terminated successfully. -0x1.aaf5e8e012d3cp+0 0x1.1a65aeb1f8154p+5
+rand ['0x1.85e0967f8ee9fp+0', '-0x1.62a040677fed2p-2'] -0x1.cbc5163a30ff1p-5 14 450 True Optimization terminated successfully. -0x1.ab87feaae87cbp+0 0x1.18b586dd31fa4p+5
+arr ['0x1.84c296ed09868p+0', '-0x1.613530178e9a0p-2'] -0x1.cbb95060b0ad4p-5 13 140 True Optimization terminated successfully. -0x1.1e320f1ac893dp-1 0x1.7990087c18830p+3
+x0 ['0x1.85005bea0cc8ep+0', '-0x1.60e2654c5f8acp-2'] -0x1.cbc2e756e2917p-5 14 450 True Optimization terminated successfully. -0x1.ace5a43b3e602p+0 0x1.1ac54c431a18ep+5
+const ['0x1.854f386d9d74ep+0', '-0x1.629e83abe4e14p-2'] -0x1.cbc7063783399p-5 15 480 True Optimization terminated successfully. -0x1.abd958b75d29cp+0 0x1.194a4c9373adep+5
+dith ['0x1.858edcbbb45a2p+0', '-0x1.631914b1fc92ap-2'] -0x1.cbc5ea7dfbe07p-5 11 360 True Optimization terminated successfully. -0x1.ab7d2b28937c0p+0 0x1.19d502c51c95bp+5
+same ['0x1.85d68986fbb40p+0', '-0x1.63489ae83a3c2p-2'] -0x1.cbc1f2f3a7954p-5 8 270 True Optimization terminated successfully. -0x1.ab0279b5f1782p+0 0x1.1bea04007bfaep+5
+int ['0x1.0000000000000p+1', '-0x1.803ab3e30eab0p-2'] 0x1.600006bb00a50p-3 15 480 True Optimization terminated successfully. 0x1.4bf0626978ac3p+2 0x1.856fd41f8e559p+5
+intall ['0x1.0000000000000p+0', '-0x0.0p+0'] 0x1.4000000000000p-2 10 330 True Optimization terminated successfully. 0x1.2c00000000000p+3 0x1.0000000000000p+5
+fix ['0x1.6155ea2269257p+0', '0x1.0000000000000p+1'] 0x1.5b00722a6573cp+2 5 90 True Optimization terminated successfully. 0x1.46c6406018444p+6 0x1.90c0e7b5465a4p+5
+bounds ['0x1.85bd563f69670p+0', '-0x1.6202f575d2230p-2'] -0x1.cbc99da3e9491p-5 15 480 True Optimization terminated successfully. -0x1.ac9f63b68c23fp+0 0x1.18dff4f634746p+5
+rev ['0x1.85bd563f69670p+0', '-0x1.6202f575d2230p-2'] -0x1.cbc99da3e9491p-5 15 480 True Optimization terminated successfully. -0x1.ac9f63b68c23fp+0 0x1.18dff4f634746p+5
+con ['0x1.fffe6d2b0d0e6p-1', '0x1.bd31cdc41e000p-15'] 0x1.400bd7d469b70p-2 37 409 True Optimization terminated successfully. 0x1.2da8da76f47bep+3 0x1.e05ccd2ba4734p+4
+vec ['0x1.8000000000001p+0', '-0x1.0000000000000p-2'] 0x1.0000000000000p-104 144 145 True Optimization terminated successfully. 0x1.e000000000000p-100 0x1.2c00000000001p+5
+args ['0x1.fcfd5f37580b7p-1'] 0x1.000121f97381cp+1 4 75 True Optimization terminated successfully. 0x1.e18bd461a5755p+4 0x1.da3bc93ff28dap+3
+max ['0x1.236baa0ddc063p+0', '-0x1.a9c2e38a9792cp-2'] 0x1.95ec546c00d6cp-4 3 120 False Maximum number of iterations has been exceeded. 0x1.38efeed600ef4p+6 0x1.bc0e986d510e5p+5
+zero ['0x1.9ee6968cd2eacp+0', '0x1.69a9898046b80p-1'] 0x1.128381d68c29fp+0 0 30 False Maximum number of iterations has been exceeded. 0x1.c9f176a7a3f85p+8 0x1.ec68d3caf4b38p+3
+map ['0x1.865e225d950e6p+0', '-0x1.62fd4a687d788p-2'] -0x1.cbb111a70f452p-5 18 570 True Optimization terminated successfully. -0x1.ad1ee673d74c3p+0 0x1.1a05ae89b1e50p+5
+cb ['0x1.6f218eef63429p+0', '-0x1.1d0f76f71be40p-1'] -0x1.656be934e23c0p-10 4 150 False callback function requested stop early 0x1.2662d6a78774ap+5 0x1.6560571006615p+5
+[('0x1.98ce71cff7db4p-4', 1, 60, '0x1.158628f7cf3eap-7'), ('0x1.98ce71cff7db4p-4', 2, 90, '0x1.314cb9e3ffa7bp-7'), ('0x1.95ec546c00d6cp-4', 3, 120, '0x1.32b692c73740ap-7'), ('-0x1.656be934e23c0p-10', 4, 150, '0x1.f991887a362e4p-8')]
+cb2 ['0x1.236baa0ddc063p+0', '-0x1.a9c2e38a9792cp-2'] 0x1.95ec546c00d6cp-4 3 120 False callback function requested stop early 0x1.38efeed600ef4p+6 0x1.bc0e986d510e5p+5
+['0x1.158628f7cf3eap-7', '0x1.314cb9e3ffa7bp-7', '0x1.32b692c73740ap-7']
+polish [1.0, 1.0, 1.0, 1.0] True True 394 False 0x1.e000000000000p+7
+differential_evolution step 1: f(x)= 0.09980625589331887
+differential_evolution step 2: f(x)= 0.09980625589331887
+after 0x1.dfb4c662e8e44p-1
+after 0x1.759d20724a85ep-1
+KeyError 'mine'
+RuntimeError func(x, *args) must return a scalar value
+ValueError Please select a valid mutation strategy
+ValueError The mutation constant must be a float in U[0, 2), or specified as a tuple(min, max) where min < max and min, max are in U[0, 2).
+ValueError bounds should be a sequence containing finite real valued (min, max) pairs for each value in x
+ValueError Some entries in x0 lay outside the specified bounds
+ValueError The population supplied needs to have shape (S, len(x)), where S > 4.
+ValueError One of the integrality constraints does not have any possible integer values between the lower/upper bounds.
+TypeError differential_evolution() got multiple values for argument now known as `rng`. Specify one of `rng` or `seed`.
+ValueError The population initialization method must be one of 'latinhypercube' or 'random', or an array of shape (S, N) where N is the number of param
+ValueError 'a' cannot be used to seed a numpy.random.RandomState instance
+KeyError 'late'
+OSError cb
+nested ['-0x1.325549985dac0p-4'] 0x1.72acbf879ede2p-8 3 20 False Maximum number of iterations has been exceeded. 0x1.14560698d1274p-3 -0x1.2d22df12b2db4p-1
+cpol ['0x1.0000000000000p+0', '0x0.0p+0'] -0x1.6000000000000p-1 37 410 True Optimization terminated successfully. 0x1.0da87bb8512e3p+3 0x1.e05ccd2ba4734p+4
+[[0.0, 0.0]] 0.0
+infeasible ['0x1.d99999999999ap+1', '0x1.f333333333333p+1'] 0x1.6ddc28f5c28f7p+4 2 1 False The solution does not satisfy the constraints, MAXCV = 4.3 inf 0x1.fc37cee04079fp+6
+4.3 [('UserWarning', "differential evolution didn't find a solution satisfying the constraints, attempting to polish from the least infeasible solution")]

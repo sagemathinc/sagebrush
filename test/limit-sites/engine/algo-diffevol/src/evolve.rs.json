@@ -1,0 +1,65 @@
+{
+ "engine/algo-diffevol/src/evolve.rs ::  :: use crate::{Crossover, Error, Factor, Init, Minimum, Mutation, Options, Problem, Progress, Source, Status, Updating, MAX_CELLS}; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-diffevol/src/evolve.rs :: deferred :: if self.options.maxfun.is_some_and(|limit| self.nfev >= limit) { #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-diffevol/src/evolve.rs :: energies_of :: count = usize::try_from(limit.saturating_sub(self.nfev)).unwrap_or(usize::MAX).min(count); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-diffevol/src/evolve.rs :: energies_of :: if let Some(limit) = self.options.maxfun { #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-diffevol/src/evolve.rs :: immediate :: if self.options.maxfun.is_some_and(|limit| self.nfev >= limit) { #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-diffevol/src/evolve.rs :: minimize :: let (points, limits) = (cells(n)?, cells(m)?); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-diffevol/src/evolve.rs :: minimize :: let cells = |k: usize| size.checked_mul(k).filter(|&c| c <= MAX_CELLS).ok_or(Error::TooLarge); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "clustering and minimization kernels",
+  "reason": "what the address space can index (products of sizes in a usize, ids in 32 bits); the host refuses for memory, explained, long before (src/runtime/algos.ts)"
+ },
+ "engine/algo-diffevol/src/evolve.rs :: minimize :: violations: filled(limits, 0.0)?, #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-diffevol/src/evolve.rs :: run :: if nit == 0 || status == Status::MaxEvaluations { #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-diffevol/src/evolve.rs :: run :: let (mut nit, mut status) = (0, Status::MaxIterations); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-diffevol/src/evolve.rs :: run :: status = Status::MaxEvaluations; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-diffevol/src/evolve.rs :: run :: while nit < self.options.maxiter { #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}
