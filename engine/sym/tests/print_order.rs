@@ -1,7 +1,8 @@
 //! The written order of sums and products. tests/data/print_order.jsonl holds random expressions as
 //! trees, each with the text that Sage 10.10 prints for it.
 use sagebrush_sym::expr::{raw, Const, Expr, Fun, Kind, Rel};
-use sagebrush_sym::mpnum::{Mp, Mpc};
+use sagebrush_sym::mpc::Mpc;
+use sagebrush_sym::mpnum::Mp;
 use sagebrush_sym::num::{Fk, Num, Q};
 use sagebrush_sym::order::{cmp_factors, cmp_terms, sort_factors, sort_terms, OrderCache};
 use sagebrush_sym::print::{to_latex, to_string};

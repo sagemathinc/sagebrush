@@ -1,0 +1,12 @@
+{
+ "lib/_sage_cc.py :: Element.__pow__ :: raise TypeError(\"unsupported operand type(s) for ** or pow(): 'ComplexNumber' and 'str'\") #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a wrong operand type, refused as in Sage; not a cap"
+ },
+ "lib/_sage_cc.py :: Element._operate :: raise NotImplementedError(\"%s, an element of CC past the double range, has no symbolic form in sagebrush yet\" % (self,)) #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "the engine's complex numbers of 53 bits are pairs of doubles: refused, never an infinity"
+ }
+}

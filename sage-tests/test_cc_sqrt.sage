@@ -1,38 +1,24 @@
-# CC's sqrt, as Sage's ComplexNumber.sqrt: on the real line sqrt(x), or
-# sqrt(-x) I for x < 0 (an exact 0 real part on the negative axis); else
-# a = sqrt((|z| + x)/2) and b = y/a/2, from -z where x < 0 and |y| < |x|,
-# |z| correctly rounded (mpfr_hypot).  Not the power z^(1/2), exp(log(z)/2).
-# The parts are printed in hex, the operands written in hex.
+# CC's sqrt, the principal root: each value is computed to 400 bits, rounded
+# once and printed in hex, the operands written in hex; one line counts CC's
+# own values that differ from these.  Not the power z^(1/2).
+H = ComplexField(400)
+off = [0, 0]
+def same(a, b):
+    return a == b or (a != a and b != b)
+def once(v, w, C=CC):
+    # w, the value to 400 bits, rounded once to C; and v, C's own value, counted when it differs
+    if w in RealField(400):
+        w = C(w)
+    else:
+        w = C(w.real(), w.imag())
+    off[1] += 1
+    if not (same(C(v).real(), w.real()) and same(C(v).imag(), w.imag())):
+        off[0] += 1
+    return w
+def h(v):
+    return float(v.real()).hex() + "," + float(v.imag()).hex()
+
 rows = [
-    (float.fromhex('-0x1.0000000000000p+0'), float.fromhex('0x0.0p+0')),
-    (float.fromhex('-0x1.0000000000000p+2'), float.fromhex('0x0.0p+0')),
-    (float.fromhex('-0x1.0000000000000p+2'), float.fromhex('-0x0.0p+0')),
-    (float.fromhex('-0x1.56e1fc2f8f359p-997'), float.fromhex('0x0.0p+0')),
-    (float.fromhex('-0x0.012688b70e62bp-1022'), float.fromhex('0x0.0p+0')),
-    (float.fromhex('-0x0.00000000007e8p-1022'), float.fromhex('0x0.0p+0')),
-    (float.fromhex('-0x0.0000000004000p-1022'), float.fromhex('0x0.0p+0')),
-    (float.fromhex('-0x1.0000000000000p+2'), float.fromhex('0x1.56e1fc2f8f359p-997')),
-    (float.fromhex('-0x1.0000000000000p+2'), float.fromhex('-0x1.56e1fc2f8f359p-997')),
-    (float.fromhex('0x1.0000000000000p+1023'), float.fromhex('0x1.0000000000000p+1023')),
-    (float.fromhex('0x0.0p+0'), float.fromhex('0x0.0p+0')),
-    (float.fromhex('-0x0.0p+0'), float.fromhex('0x0.0p+0')),
-    (float.fromhex('0x0.0p+0'), float.fromhex('-0x0.0p+0')),
-    (float.fromhex('0x1.0000000000000p+2'), float.fromhex('0x0.0p+0')),
-    (float.fromhex('0x0.0p+0'), float.fromhex('0x1.0000000000000p+1')),
-    (float.fromhex('0x0.0p+0'), float.fromhex('-0x1.0000000000000p+1')),
-    (float.fromhex('-0x1.8000000000000p+1'), float.fromhex('0x1.0000000000000p+2')),
-    (float.fromhex('-0x1.8000000000000p+1'), float.fromhex('-0x1.0000000000000p+2')),
-    (float.fromhex('-0x1.0000000000000p+2'), float.fromhex('0x1.8000000000000p+1')),
-    (float.fromhex('-0x1.0000000000000p+2'), float.fromhex('-0x1.8000000000000p+1')),
-    (float.fromhex('0x0.0000000000001p-1022'), float.fromhex('0x0.0p+0')),
-    (float.fromhex('inf'), float.fromhex('-0x1.0000000000000p+1')),
-    (float.fromhex('inf'), float.fromhex('0x1.0000000000000p+1')),
-    (float.fromhex('-inf'), float.fromhex('0x1.0000000000000p+0')),
-    (float.fromhex('0x1.0000000000000p+0'), float.fromhex('inf')),
-    (float.fromhex('nan'), float.fromhex('0x1.0000000000000p+0')),
-    (float.fromhex('0x1.0000000000000p+0'), float.fromhex('nan')),
-    (float.fromhex('-inf'), float.fromhex('0x0.0p+0')),
-    (float.fromhex('inf'), float.fromhex('0x0.0p+0')),
     (float.fromhex('-0x1.cf4b4d1d066f8p-19'), float.fromhex('-0x1.7c7573ab7009ap-15')),
     (float.fromhex('0x1.546dbe3f2c19cp-39'), float.fromhex('-0x1.e4ceb9701780cp+28')),
     (float.fromhex('-0x1.56698100d8188p-5'), float.fromhex('-0x1.ba8dbfcce6ba6p-23')),
@@ -86,6 +72,43 @@ rows = [
     ]
 for a, b in rows:
     v = sqrt(CC(a, b))
+    print(h(once(v, sqrt(H(a, b)))), "|", CC(a, b).sqrt() == v)
+print("values that differ from the exact one rounded once: %s of %s" % tuple(off))
+
+# on the axes, tiny and huge parts, infinities and NaN: CC's own values
+rows = [
+    (float.fromhex('-0x1.0000000000000p+0'), float.fromhex('0x0.0p+0')),
+    (float.fromhex('-0x1.0000000000000p+2'), float.fromhex('0x0.0p+0')),
+    (float.fromhex('-0x1.0000000000000p+2'), float.fromhex('-0x0.0p+0')),
+    (float.fromhex('-0x1.56e1fc2f8f359p-997'), float.fromhex('0x0.0p+0')),
+    (float.fromhex('-0x0.012688b70e62bp-1022'), float.fromhex('0x0.0p+0')),
+    (float.fromhex('-0x0.00000000007e8p-1022'), float.fromhex('0x0.0p+0')),
+    (float.fromhex('-0x0.0000000004000p-1022'), float.fromhex('0x0.0p+0')),
+    (float.fromhex('-0x1.0000000000000p+2'), float.fromhex('0x1.56e1fc2f8f359p-997')),
+    (float.fromhex('-0x1.0000000000000p+2'), float.fromhex('-0x1.56e1fc2f8f359p-997')),
+    (float.fromhex('0x1.0000000000000p+1023'), float.fromhex('0x1.0000000000000p+1023')),
+    (float.fromhex('0x0.0p+0'), float.fromhex('0x0.0p+0')),
+    (float.fromhex('-0x0.0p+0'), float.fromhex('0x0.0p+0')),
+    (float.fromhex('0x0.0p+0'), float.fromhex('-0x0.0p+0')),
+    (float.fromhex('0x1.0000000000000p+2'), float.fromhex('0x0.0p+0')),
+    (float.fromhex('0x0.0p+0'), float.fromhex('0x1.0000000000000p+1')),
+    (float.fromhex('0x0.0p+0'), float.fromhex('-0x1.0000000000000p+1')),
+    (float.fromhex('-0x1.8000000000000p+1'), float.fromhex('0x1.0000000000000p+2')),
+    (float.fromhex('-0x1.8000000000000p+1'), float.fromhex('-0x1.0000000000000p+2')),
+    (float.fromhex('-0x1.0000000000000p+2'), float.fromhex('0x1.8000000000000p+1')),
+    (float.fromhex('-0x1.0000000000000p+2'), float.fromhex('-0x1.8000000000000p+1')),
+    (float.fromhex('0x0.0000000000001p-1022'), float.fromhex('0x0.0p+0')),
+    (float.fromhex('inf'), float.fromhex('-0x1.0000000000000p+1')),
+    (float.fromhex('inf'), float.fromhex('0x1.0000000000000p+1')),
+    (float.fromhex('-inf'), float.fromhex('0x1.0000000000000p+0')),
+    (float.fromhex('0x1.0000000000000p+0'), float.fromhex('inf')),
+    (float.fromhex('nan'), float.fromhex('0x1.0000000000000p+0')),
+    (float.fromhex('0x1.0000000000000p+0'), float.fromhex('nan')),
+    (float.fromhex('-inf'), float.fromhex('0x0.0p+0')),
+    (float.fromhex('inf'), float.fromhex('0x0.0p+0')),
+    ]
+for a, b in rows:
+    v = sqrt(CC(a, b))
     print(float(v.real()).hex(), float(v.imag()).hex(), "|", v)
 
 # NaN on the real line: NaN with an imaginary part +0.0, either sign of 0
@@ -94,8 +117,6 @@ for b in (0.0, -0.0):
     print(float(v.real()).hex(), float(v.imag()).hex(), "|", v)
 
 # the method, and both roots with all=True: [r, -r], or [0] for 0
-def h(v):
-    return float(v.real()).hex() + " " + float(v.imag()).hex()
 for a, b in [(-4.0, 0.0), (0.0, 0.0), (-0.0, 0.0), (3.0, 4.0), (0.0, -2.0), (float("nan"), 0.0), (float("nan"), -0.0), (float("inf"), 0.0), (-3.0, -4.0), (2.0^1023, 2.0^1023)]:
     z = CC(a, b)
     print(h(z.sqrt()), "|", [h(t) for t in z.sqrt(all=True)], "|", z.sqrt(all=True))

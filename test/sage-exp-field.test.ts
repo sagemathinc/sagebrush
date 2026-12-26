@@ -6,8 +6,8 @@ import { spawnSync } from "node:child_process";
 // 53-bit MP evaluation (lib/_sage_expr.py Expression.n).  These two answers are
 // Sagebrush's own, not Sage's, so they are pinned here rather than in
 // sage-tests/test_exp_field.sage, whose output must equal Sage's:
-// - a complex value past CC's doubles is refused, not given as NaN + NaN*I
-//   (Sage, whose CC has MPFR's exponent range, gives 3.14159265358979e400*I);
+// - a complex value past the doubles is CC's, with MPFR's exponent range,
+//   3.14159265358979e400*I as in Sage, not NaN + NaN*I;
 // - an MP value that is NaN too never stands in for the doubles' answer: the
 //   doubles' NaN + NaN*I is kept (Sage raises RuntimeError for sin(Infinity)).
 const CLI = __dirname + "/../src/cli.js";
@@ -17,10 +17,9 @@ function sage(code: string): { out: string; err: string } {
   return { out: (r.stdout ?? "").trim(), err: (r.stderr ?? "").trim() };
 }
 
-test("n(): a complex value past CC's doubles is refused, not NaN", () => {
-  const r = sage("print(N(10^400*I*pi))");
-  assert.equal(r.out, "");
-  assert.match(r.err.split("\n").pop() ?? "", /^NotImplementedError: the value 3\.14159265358979e400\*I is past the range of CC's numbers, which are doubles in Sagebrush$/);
+test("n(): a complex value past the doubles is CC's number, not NaN", () => {
+  const r = sage("x = N(10^400*I*pi); print(x, '|', x.parent())");
+  assert.equal(r.out, "3.14159265358979e400*I | Complex Field with 53 bits of precision", r.err);
 });
 
 test("n(): an MP NaN never replaces the doubles' answer", () => {

@@ -77,7 +77,7 @@ class _Field:
             return RealNumberMP(self.base, *re)
         if self.p == 53:
             C = _cc_mp()
-            return _cc_from_mp(ComplexNumberMP(C, RealNumberMP(C._R, *re), RealNumberMP(C._R, *im)), allow_wide=True)
+            return _cc_from_mp(ComplexNumberMP(C, RealNumberMP(C._R, *re), RealNumberMP(C._R, *im)))
         R = RealField(self.p)
         return ComplexNumberMP(self.base, RealNumberMP(R, *re), RealNumberMP(R, *im))
 

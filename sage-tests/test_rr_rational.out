@@ -240,7 +240,7 @@ RDF ^ RR2 -> 12.250000000000002 Real Double Field
 R100 ^ RDF2 -> 12.250000000000002 Real Double Field
 R100 ^ RDF3 -> -42.87500000000001 Real Double Field
 R100 ^ RDF.5 !! ValueError negative number cannot be raised to a fractional power
-R100 ^ 1/2 -> 1.5861685741823899444274166416e-31 + 1.8708286933869706927918743662*I Complex Field with 100 bits of precision
+R100 ^ 1/2 -> 1.8708286933869706927918743662*I Complex Field with 100 bits of precision
 R100 ^ QQ3 -> -42.875000000000000000000000000 Real Field with 100 bits of precision
 R100 ^ float2 -> 12.25 float
 R100 ^ RDFinf !! ValueError negative number cannot be raised to a fractional power
@@ -252,8 +252,8 @@ R100 ^ R100 2 -> 12.250000000000000000000000000 Real Field with 100 bits of prec
 R100 ^ RR2 -> 12.250000000000000000000000000 Real Field with 100 bits of precision
 RR ^ RDF2 -> 12.2500000000000 Real Field with 53 bits of precision
 RR ^ RDF3 -> -42.8750000000000 Real Field with 53 bits of precision
-RR ^ RDF.5 -> 1.14555218555469e-16 + 1.87082869338697*I Complex Field with 53 bits of precision
-RR ^ 1/2 -> 1.14555218555469e-16 + 1.87082869338697*I Complex Field with 53 bits of precision
+RR ^ RDF.5 -> 1.87082869338697*I Complex Field with 53 bits of precision
+RR ^ 1/2 -> 1.87082869338697*I Complex Field with 53 bits of precision
 RR ^ QQ3 -> -42.8750000000000 Real Field with 53 bits of precision
 RR ^ float2 -> 12.2500000000000 Real Field with 53 bits of precision
 RR ^ RDFinf -> +infinity Real Field with 53 bits of precision
@@ -318,12 +318,12 @@ RDF-1 ^ RR2 -> 1.0 Real Double Field
 -7/2 ^ RDF2 -> 12.250000000000002 Real Double Field
 -7/2 ^ RDF.5 !! ValueError negative number cannot be raised to a fractional power
 -7/2 ^ R100 2 -> 12.250000000000000000000000000 Real Field with 100 bits of precision
--7/2 ^ R100 .5 -> 1.5861685741823899444274166416e-31 + 1.8708286933869706927918743662*I Complex Field with 100 bits of precision
+-7/2 ^ R100 .5 -> 1.8708286933869706927918743662*I Complex Field with 100 bits of precision
 -7/2 ^ RR2 -> 12.2500000000000 Real Field with 53 bits of precision
 -2 ^ RDF2 -> 4.0 Real Double Field
 -2 ^ RDF.5 !! ValueError negative number cannot be raised to a fractional power
 -2 ^ R100 2 -> 4.0000000000000000000000000000 Real Field with 100 bits of precision
--2 ^ R100 .5 -> 1.1990307384892887181210289151e-31 + 1.4142135623730950488016887242*I Complex Field with 100 bits of precision
+-2 ^ R100 .5 -> 1.4142135623730950488016887242*I Complex Field with 100 bits of precision
 -2 ^ RR2 -> 4.00000000000000 Real Field with 53 bits of precision
 0 ^ RDF0 -> 1.0 Real Double Field
 0 ^ RDF-0 -> 1.0 Real Double Field
@@ -425,9 +425,9 @@ R100(-3.5) ^ float.5 -> (1.1455521855546893e-16+1.8708286933869707j) complex
 R100(-3.5) ^ float2 -> 12.25 float
 R100(-3.5) ^ RDF.5 !! ValueError negative number cannot be raised to a fractional power
 R100(-3.5) ^ R100 2 -> 12.250000000000000000000000000 Real Field with 100 bits of precision
-R100(-3.5) ^ R100 .5 -> 1.5861685741823899444274166416e-31 + 1.8708286933869706927918743662*I Complex Field with 100 bits of precision
+R100(-3.5) ^ R100 .5 -> 1.8708286933869706927918743662*I Complex Field with 100 bits of precision
 R100(-3.5) ^ RR2 -> 12.250000000000000000000000000 Real Field with 100 bits of precision
-R100(-3.5) ^ RR .5 -> 1.14555218555469e-16 + 1.87082869338697*I Complex Field with 53 bits of precision
+R100(-3.5) ^ RR .5 -> 1.87082869338697*I Complex Field with 53 bits of precision
 R100(2) ^ float.5 -> 1.4142135623730951 float
 R100(2) ^ float2 -> 4.0 float
 R100(2) ^ RDF.5 -> 1.414213562373095 Real Double Field
@@ -442,13 +442,13 @@ RR(2) ^ R100 2 -> 4.00000000000000 Real Field with 53 bits of precision
 RR(2) ^ R100 .5 -> 1.41421356237310 Real Field with 53 bits of precision
 RR(2) ^ RR2 -> 4.00000000000000 Real Field with 53 bits of precision
 RR(2) ^ RR .5 -> 1.41421356237310 Real Field with 53 bits of precision
-RR(-3.5) ^ float.5 -> 1.14555218555469e-16 + 1.87082869338697*I Complex Field with 53 bits of precision
+RR(-3.5) ^ float.5 -> 1.87082869338697*I Complex Field with 53 bits of precision
 RR(-3.5) ^ float2 -> 12.2500000000000 Real Field with 53 bits of precision
-RR(-3.5) ^ RDF.5 -> 1.14555218555469e-16 + 1.87082869338697*I Complex Field with 53 bits of precision
+RR(-3.5) ^ RDF.5 -> 1.87082869338697*I Complex Field with 53 bits of precision
 RR(-3.5) ^ R100 2 -> 12.2500000000000 Real Field with 53 bits of precision
-RR(-3.5) ^ R100 .5 -> 1.14555218555469e-16 + 1.87082869338697*I Complex Field with 53 bits of precision
+RR(-3.5) ^ R100 .5 -> 1.87082869338697*I Complex Field with 53 bits of precision
 RR(-3.5) ^ RR2 -> 12.2500000000000 Real Field with 53 bits of precision
-RR(-3.5) ^ RR .5 -> 1.14555218555469e-16 + 1.87082869338697*I Complex Field with 53 bits of precision
+RR(-3.5) ^ RR .5 -> 1.87082869338697*I Complex Field with 53 bits of precision
 RR(-3.5) ^ inf -> +infinity Real Field with 53 bits of precision
 RR(-0.5) ^ inf -> 0.000000000000000 Real Field with 53 bits of precision
 RR(-1) ^ inf -> 1.00000000000000 Real Field with 53 bits of precision
