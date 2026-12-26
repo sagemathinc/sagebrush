@@ -13,7 +13,7 @@
 // It's written when a host is installed, never by an upgrade: what guards a new version isn't new itself. So the lines of
 // upgrade-pending.json it reads ("from", "to", "waits", each on its own) have to stay as they are.
 import { randomBytes } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { writeFileAtomic } from "../state-file.ts";
 
@@ -80,8 +80,16 @@ exec "$bin/current" "$@"
 
 /** How any version's begins (one half written may have nothing yet). */
 export const STARTER_RE = /^(#!\/bin\/sh\n# sagebrush-host start: |$)/;
+/** Is <dir>/bin/start something of the person's own? It's never written over then, nor run: the service runs bin/current,
+ *  and a new version counts its own starts (upgrade.ts). */
+export function startIsTheirs(dir: string): boolean {
+  const f = join(dir, "bin", "start");
+  try { const s = lstatSync(f); return !s.isFile() || s.size > 1 << 16 || !STARTER_RE.test(readFileSync(f, "utf8")); }
+  catch (e) { return (e as NodeJS.ErrnoException).code !== "ENOENT"; }
+}
 /** <dir>/bin/start, as this version has it (`again`: also over another version's). */
 export function placeStarter(dir: string, again: boolean) {
+  if (startIsTheirs(dir)) return;
   const f = join(dir, "bin", "start"), had = existsSync(f);
   if (had && (!again || readFileSync(f, "utf8") === STARTER)) return;
   mkdirSync(join(dir, "bin"), { recursive: true, mode: 0o700 });

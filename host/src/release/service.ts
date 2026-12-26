@@ -41,7 +41,7 @@ import { awayFrom, command, inContainer, lines, lingerText, lingering, linkText,
 import { adminCall, beforeBoot, oldHost, plain, type HostStatus } from "./ask.ts";
 import { folderProblem, isHostFolder, LOCK_TEXT, lockText, ownEntries } from "./own.ts";
 import { DEFAULT_CHANNEL, isChannel, type Channel } from "./key.ts";
-import { STARTER_ENV, placeStarter } from "./starter.ts";
+import { STARTER_ENV, placeStarter, startIsTheirs } from "./starter.ts";
 import { beginTrial, compareVersions, defaultDir, DOWNLOAD_MS, exeOf, isInstalled, layout, linkVersion, restoreOlder, switchTo } from "./upgrade.ts";
 import { VERSION } from "./version.ts";
 
@@ -455,7 +455,8 @@ async function installLocked(dir: string, got: Record<string, string | true>, mu
   // (the PATH and LANG of the first install stay, whatever shell this one is run from; a program named in the environment
   //  now is a choice made now)
   for (const k of PASS_ENV) { const v = /^(PATH|LANG)$/.test(k) && cfg.service && Object.keys(had).length && !got["--new-path"] ? had[k] : process.env[k] || had[k]; if (v) env[k] = v; }
-  const spec: ServiceSpec = { exec: L.start, args, env, dir, name, log: svc.log }, text = linux ? systemdUnit(spec) : launchdPlist(spec);
+  const theirs = startIsTheirs(dir);
+  const spec: ServiceSpec = { exec: theirs ? L.current : L.start, args, env, dir, name, log: svc.log }, text = linux ? systemdUnit(spec) : launchdPlist(spec);
 
   // (the host running on this folder now, if any: one that can't be asked to restart is never restarted unasked, since
   //  nobody could say whether a turn is running)
@@ -537,6 +538,7 @@ async function installLocked(dir: string, got: Record<string, string | true>, mu
     throw new Error(`couldn't put the host in place: ${e?.message ?? e}. ${left}`);
   }
   say(`sagebrush-host ${VERSION} is in ${dir}, its service in ${f}`);
+  if (theirs) say(`${L.start} isn't sagebrush-host's, so it was left as it is, and the service runs ${L.current} itself.`);
   if (kept.length) say(`Options kept from the last install: ${kept.map(shellWord).join(" ")} (give one again to change it; an empty one, like --relay=, drops it)`);
   if (!got["--new-path"] && process.env.PATH && had.PATH && had.PATH !== process.env.PATH) say(`The host keeps the PATH of its first install, which isn't this shell's. To give it this shell's:${lines(command(dir, "install", "--new-path"))}`);
   if (cfg.update_url) say(`New versions download from ${cfg.update_url} (the ${cfg.channel ?? DEFAULT_CHANNEL} channel, checked hourly; each signature checked against the key built in). To install one:${lines(command(dir, "upgrade"))}`);
@@ -658,7 +660,7 @@ async function installLocked(dir: string, got: Record<string, string | true>, mu
 export function useStarter(dir: string): boolean {
   if (process.env[STARTER_ENV] || !isInstalled(dir)) return false;
   const name = readConfig(dir).service?.name, L = layout(dir);
-  if (!name || !NAME_RE.test(name)) return false;
+  if (!name || !NAME_RE.test(name) || startIsTheirs(dir)) return false;
   const linux = platform === "linux", f = linux ? unitPath(name) : plistPath(name), had = textOf(f), owner = had === null ? null : serviceOwner(had);
   if (had === null || owner === null || !sameFolder(owner, dir)) return false;
   // (by the folder's name as it's written there)

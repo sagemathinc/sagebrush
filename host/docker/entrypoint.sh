@@ -9,9 +9,12 @@ dir=${SB_HOST_DIR:-$HOME/.sagebrush-host}
 img=${SB_IMAGE_HOST:-/opt/sagebrush-host/sagebrush-host}
 "$img" adopt --if-newer --dir "$dir"
 export SB_HOST_SERVICE=1
+# (a bin/start that isn't the host's is left alone: bin/current then, which counts its own starts)
+run=$dir/bin/start
+head -n 2 "$run" 2>/dev/null | grep -q '^# sagebrush-host start: ' || run=$dir/bin/current
 while :; do
   code=0
-  "$dir/bin/start" run --dir "$dir" "$@" || code=$?
+  "$run" run --dir "$dir" "$@" || code=$?
   [ "$code" = 75 ] || exit "$code"
   echo "sagebrush-host: restarting (upgrade)" >&2
 done

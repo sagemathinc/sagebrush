@@ -25,12 +25,14 @@
 //   <dir>/state/before-<from> first (keepOlder), and they're put back, with the newer ones kept in <dir>/state/newer-<to>
 //   (restoreOlder): by the new version itself before it switches back, since `from` may be a version from before there were
 //   copies, and by `from` at its start, for what's left. Once the trial is over the copies go: a rollback after that is
-//   the person's.
+//   the person's. Each file kept there is written down in <dir>/state/kept-files before it's made: only those are ever put
+//   back or deleted, and none is written over, nor anything else that has such a name (it goes in a folder with +2 to its
+//   name then).
 import { createHash, createPublicKey, randomBytes, sign, verify, type KeyObject } from "node:crypto";
-import { chmodSync, closeSync, constants, existsSync, fstatSync, fsyncSync, ftruncateSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
+import { chmodSync, closeSync, constants, existsSync, fstatSync, fsyncSync, ftruncateSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { readState, writeFileAtomic, writeState, type StateFormat } from "../state-file.ts";
+import { isThere, readState, writeFileAtomic, writeState, type StateFormat } from "../state-file.ts";
 import { isChannel, isKey, type Channel } from "./key.ts";
 import { MAX_ATTEMPTS, PUT_BACK_STARTS, STARTER_ENV } from "./starter.ts";
 
@@ -264,6 +266,7 @@ export type Pending = {
   why?: string;
 };
 export type Note = { kind: "upgraded" | "rolled-back" | "failed"; from: string; to: string; at: number; text: string };
+const textOf = (f: string): string | null => { try { return readFileSync(f, "utf8"); } catch { return null; } };
 const readJson = <T>(f: string): T | null => { try { return JSON.parse(readFileSync(f, "utf8")) as T; } catch { return null; } };
 const text = (v: unknown) => JSON.stringify(v, null, 1) + "\n";
 /** A small file of this host's own, whole or as it was (0600). Where no new file can be made (a full disk: an upgrade may be
@@ -307,13 +310,51 @@ export function beginTrial(dir: string, from: string, to: string) {
 export function endTrial(dir: string) {
   try { rmSync(layout(dir).pending, { force: true }); } catch { const p = readPending(dir); if (p) { count(dir, { ...p, attempts: 0 }); try { setStarts(dir, p.to, 0); } catch {} } return; }
   rmSync(layout(dir).starts, { force: true });
-  for (const n of copiesIn(dir)) rmSync(join(dir, "state", n), { recursive: true, force: true });
+  dropKept(dir, copiesIn(dir));
 }
 /** Is `running` still on trial here? */
 export const onTrial = (dir: string, running: string) => readPending(dir)?.to === running;
 
 // ---- the state files a version on trial brings up to its own formats
-const copiesIn = (dir: string) => { try { return readdirSync(join(dir, "state")).filter((n) => n.startsWith("before-") && VERSION_RE.test(n.slice(7))); } catch { return []; } };
+/** The record of what's kept in state/ (paths in there, one a line; a line cut short by a power cut says nothing). */
+export const KEPT = "kept-files";
+const KEPT_RE = /^(before|newer)-([^/+]+)(?:\+\d+)?\/(.+)$/;
+export function keptFiles(dir: string): Set<string> {
+  let t = "";
+  try { t = readFileSync(join(dir, "state", KEPT), "utf8"); } catch {}
+  return new Set(t.split("\n").filter((l) => VERSION_RE.test(KEPT_RE.exec(l)?.[2] ?? "") && !l.split("/").includes("..")));
+}
+/** A place for `text`, a copy of the state file `rel`, in state/<folder>, where there's nothing yet; written down, and then
+ *  written. The folder it's in. */
+function keep(dir: string, folder: string, rel: string, text: string): string {
+  const at = (i: number) => (i > 1 ? `${folder}+${i}` : folder), state = join(dir, "state");
+  let i = 1;
+  while (isThere(join(state, at(i), rel))) i++;
+  const name = `${at(i)}/${rel}`, to = join(state, name);
+  mkdirSync(dirname(to), { recursive: true, mode: 0o700 });
+  if (!keptFiles(dir).has(name)) {
+    const fd = openSync(join(state, KEPT), "a", 0o600);
+    try { writeSync(fd, `\n${name}\n`); fsyncSync(fd); } finally { closeSync(fd); }
+  }
+  writeFileAtomic(to, text);
+  return join(state, at(i));
+}
+/** Those files deleted, with what a write of one cut short left, and the folders that are empty then. */
+function dropKept(dir: string, names: string[]) {
+  if (!names.length) return;
+  const state = join(dir, "state"), left = keptFiles(dir);
+  for (const n of names) {
+    const f = join(state, n), tmp = `.${basename(f)}.`;
+    if (isFile(f)) rmSync(f);
+    try { for (const x of readdirSync(dirname(f))) if (x.startsWith(tmp) && /^[0-9a-f]{12}\.tmp$/.test(x.slice(tmp.length))) rmSync(join(dirname(f), x)); } catch {}
+    try { for (let d = dirname(f); d !== state; d = dirname(d)) rmdirSync(d); } catch {}
+    left.delete(n);
+  }
+  if (left.size) put(join(state, KEPT), [...left].map((n) => `${n}\n`).join("")); else rmSync(join(state, KEPT), { force: true });
+}
+const isFile = (f: string) => { try { return lstatSync(f).isFile(); } catch { return false; } };
+/** The copies kept for the version before (of: for that one). */
+const copiesIn = (dir: string, of?: string) => [...keptFiles(dir)].filter((n) => { const m = KEPT_RE.exec(n)!; return m[1] === "before" && (of === undefined || m[2] === of); });
 /** The format version a state file has (0: from before they had one), or null: it can't be told. */
 const formatOf = (f: string): number | null => { try { const d = JSON.parse(readFileSync(f, "utf8")); return d && typeof d === "object" && Object.hasOwn(d, "v") ? (Number.isSafeInteger(d.v) ? d.v : null) : 0; } catch { return null; } };
 /** `path`, at format version `v`, is about to be brought up by `running`: while that's on trial, a copy is kept for the
@@ -321,35 +362,37 @@ const formatOf = (f: string): number | null => { try { const d = JSON.parse(read
 export function keepOlder(dir: string, running: string, path: string, v: number) {
   const p = readPending(dir), rel = relative(dir, path);
   if (p?.to !== running || typeof p.from !== "string" || !VERSION_RE.test(p.from) || !rel || rel.startsWith("..") || isAbsolute(rel)) return;
-  const to = join(dir, "state", `before-${p.from}`, rel), had = existsSync(to) ? formatOf(to) : null;
+  const kept = copiesIn(dir, p.from).find((n) => KEPT_RE.exec(n)![3] === rel && isFile(join(dir, "state", n))), to = kept && join(dir, "state", kept), had = to ? formatOf(to) : null;
   // (one from a version in between, itself never known to work: the oldest is the one `from` can read)
   if (had !== null && had < v) return;
-  mkdirSync(dirname(to), { recursive: true, mode: 0o700 });
-  writeFileAtomic(to, readFileSync(path, "utf8"));
+  const text = readFileSync(path, "utf8");
+  if (to) writeFileAtomic(to, text); else keep(dir, `before-${p.from}`, rel, text);
 }
 /** `running` runs again after another version's trial, or is about to: each state file that one brought up is put back as
  *  `running` had it, the newer one kept beside it, never lost. How many can't be now: each is said, and tried again at the
  *  next start. */
 export function restoreOlder(dir: string, running: string, log?: (s: string) => void): number {
-  const at = join(dir, "state", `before-${running}`);
-  if (!existsSync(at)) return 0;
-  const p = readPending(dir), of = p && p.to !== running ? p.to : p?.from, aside = join(dir, "state", `newer-${typeof of === "string" && VERSION_RE.test(of) ? of : "unknown"}`);
+  const copies = copiesIn(dir, running), state = join(dir, "state");
+  if (!copies.length) return 0;
+  const p = readPending(dir), v = p && p.to !== running ? p.to : p?.from, of = typeof v === "string" && VERSION_RE.test(v) ? v : "0.0.0-unknown", aside = new Set<string>(), over: string[] = [];
   let n = 0, left = 0;
-  for (const e of readdirSync(at, { recursive: true, withFileTypes: true })) {
-    if (!e.isFile() || e.name.endsWith(".tmp")) continue;
-    const old = join(e.parentPath, e.name), rel = relative(at, old), path = join(dir, rel);
+  for (const c of copies) {
+    const old = join(state, c), rel = KEPT_RE.exec(c)![3], path = join(dir, rel);
     try {
+      if (!isFile(old)) { over.push(c); continue; }
       // (gone since: what the person deleted stays deleted. Never brought up after all: it's the same, or newer)
       const now = existsSync(path) ? formatOf(path) : -1, was = formatOf(old);
-      if (was === null || (now !== null && now <= was)) { rmSync(old); continue; }
-      mkdirSync(dirname(join(aside, rel)), { recursive: true, mode: 0o700 });
-      writeFileAtomic(join(aside, rel), readFileSync(path, "utf8"));
+      if (was === null || (now !== null && now <= was)) { over.push(c); continue; }
+      // (kept already, if this was cut short; what another trial left there stays beside it)
+      const text = readFileSync(path, "utf8"), had = [...keptFiles(dir)].find((x) => { const m = KEPT_RE.exec(x)!; return m[1] === "newer" && m[2] === of && m[3] === rel && textOf(join(state, x)) === text; });
+      aside.add(had ? join(state, had.split("/")[0]) : keep(dir, `newer-${of}`, rel, text));
       renameSync(old, path);
+      over.push(c);
       n++;
     } catch (err: any) { left++; log?.(`[upgrade] ${path} couldn't be put back as ${running} had it: ${err?.message ?? err}`); }
   }
-  if (!left) rmSync(at, { recursive: true, force: true });
-  if (n) log?.(`[upgrade] ${n} file(s) put back as ${running} had them; the newer ones are in ${aside}`);
+  dropKept(dir, over);
+  if (n) log?.(`[upgrade] ${n} file(s) put back as ${running} had them; the newer ones are in ${[...aside].join(" and ")}`);
   return left;
 }
 export const readNote = (dir: string) => readJson<Note>(layout(dir).note);
@@ -403,7 +446,8 @@ export function startupCheck(dir: string, running: string, log?: (s: string) => 
   const over = () => { try { unlinkSync(layout(dir).pending); } catch {} try { unlinkSync(layout(dir).starts); } catch {} };
   if (!p) {
     // (a trial that was over just before a power cut: its copies are of no use any more)
-    for (const n of copiesIn(dir)) if (n !== `before-${running}`) rmSync(join(dir, "state", n), { recursive: true, force: true });
+    const here = new Set(copiesIn(dir, running));
+    dropKept(dir, copiesIn(dir).filter((n) => !here.has(n)));
     return { action: "none" };
   }
   if (p.to !== running) {

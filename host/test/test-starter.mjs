@@ -5,7 +5,7 @@
 // Run with every sh there is here (dash, bash, busybox), as systems have different ones.
 //   bun host/test/test-starter.mjs
 // ci: checks.1 order=71 runner=bun
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { check, tempHome, until } from "./kit.mjs";
 import { startAdmin } from "../src/release/admin.ts";
@@ -230,11 +230,53 @@ for (const sh of shells) {
   const [mine, theirs] = ["A", "B"].map((c) => c.repeat(42) + "E");
   for (const k of [mine, theirs]) S.hello(k, { code: S.newCode().code, kind: "browser" });
   const copy = join(D, "state", "before-0.1.1", "sessions.json");
-  mkdirSync(dirname(copy), { recursive: true }); writeFileSync(copy, readFileSync(join(D, "sessions.json")));
+  keepOlder(D, "0.1.2", join(D, "sessions.json"), 1);
+  const had = existsSync(copy);
   S.remove(mine, theirs);
   switchTo(D, "0.1.1"); asHost(D, "0.1.1");
   const again = new Sessions({ path: join(D, "sessions.json") }).hello(theirs, { kind: "browser" });
-  ok(!existsSync(copy) && again.reason === "removed", "a device removed while a new version is on trial: no older copy can bring it back", again);
+  ok(had && !existsSync(copy) && again.reason === "removed", "a device removed while a new version is on trial: no older copy can bring it back", again);
+  // (what only has such a name isn't the updater's: never deleted, put back or written over)
+  const mineIn = (D, ...fs) => { for (const f of fs) { mkdirSync(dirname(join(D, "state", f)), { recursive: true }); writeFileSync(join(D, "state", f), `mine: ${f}`); } };
+  const whole = (D, ...fs) => fs.every((f) => { try { return readFileSync(join(D, "state", f), "utf8") === `mine: ${f}`; } catch { return false; } });
+  const backups = ["before-0.1.1/sessions.json", "before-0.1.1/notes/a.txt", "before-0.1.0/letter.txt", "newer-0.1.2/sessions.json"];
+  D = host(); mineIn(D, ...backups);
+  for (let i = 0; i < 2; i++) startupCheck(D, "0.1.1");
+  ok(whole(D, ...backups), "a person's own files in state/before-<version> are still there after a start, with no upgrade");
+  ok(ownEntries(D).other.filter((p) => /before-|newer-/.test(p)).length === 3 && !ownEntries(D).own.some((p) => /before-|newer-/.test(p) || p === join(D, "state")), "…and aren't among what uninstalling names for deleting", ownEntries(D));
+  D = set(); mineIn(D, ...backups); migrate(D);
+  const during = whole(D, ...backups);
+  switchTo(D, "0.1.1"); appendFileSync(layout(D).starts, "0.1.2\n0.1.2\n"); asHost(D, "0.1.1");
+  ok(during && whole(D, ...backups) && texts(D) === "sessions.json,chats/abc/meta.json,gone.json,same.json" && JSON.parse(readFileSync(join(D, "state", "newer-0.1.2+2", "sessions.json"), "utf8")).v === 2, "…nor touched by a trial that's gone back from: the updater's own copies go beside them", [during, whole(D, ...backups), texts(D), readdirSync(join(D, "state"))]);
+  D = set(); mineIn(D, ...backups); migrate(D); endTrial(D);
+  ok(whole(D, ...backups) && !existsSync(join(D, "state", "before-0.1.1", "chats")) && !existsSync(join(D, "state", "before-0.1.1+2")) && !existsSync(join(D, "state", "kept-files")), "…nor by one that's over, whose own copies all go", readdirSync(join(D, "state"), { recursive: true }));
+  // (the same version fails twice: what each trial wrote is kept)
+  D = set();
+  const fails = (word) => {
+    readState(join(D, "sessions.json"), F2); if (word) writeState(join(D, "sessions.json"), F2, { words: [word] });
+    appendFileSync(layout(D).starts, "0.1.2\n0.1.2\n"); switchTo(D, "0.1.1"); asHost(D, "0.1.1");
+    return readState(join(D, "sessions.json"), F1).text;
+  };
+  const once = fails("written in the first trial"), was2 = ["0.1.1", "0.1.2"]; beginTrial(D, ...was2); switchTo(D, "0.1.2");
+  const twice = fails(null); beginTrial(D, ...was2); switchTo(D, "0.1.2"); const thrice = fails("written in the third");
+  const newer = readdirSync(join(D, "state")).filter((n) => n.startsWith("newer-")).sort().map((n) => JSON.parse(readFileSync(join(D, "state", n, "sessions.json"), "utf8")).data.words.join());
+  ok([once, twice, thrice].join() === "sessions.json,sessions.json,sessions.json" && newer.join("|") === "written in the first trial|sessions.json|written in the third", "a version tried again that fails again: the file is as it was before, and what was written in each trial is kept", { once, twice, thrice, newer });
+  ok(!ownEntries(D).other.some((p) => p.startsWith(join(D, "state"))), "…all of it known as the host's own", ownEntries(D).other);
   beforeMigration(null);
+  // (a bin/start that isn't the host's: a script of the person's, a link, a folder)
+  for (const [what, make, same] of [
+    ["a script", (f) => writeFileSync(f, "#!/bin/sh\n# mine\nexec ./current\n", { mode: 0o700 }), (f) => readFileSync(f, "utf8").includes("# mine")],
+    ["a link", (f) => symlinkSync("../mine.sh", f), (f) => readlinkSync(f) === "../mine.sh"],
+    ["a folder", (f) => mkdirSync(f), (f) => lstatSync(f).isDirectory()],
+  ]) {
+    const D = host(), f = layout(D).start; rmSync(f); make(f);
+    let e = ""; for (const again of [true, false]) try { placeStarter(D, again); } catch (x) { e += x.message; }
+    ok(same(f) && !e, `a bin/start that's ${what} of the person's own is left as it is`, e);
+  }
+  {
+    const D = host(), f = layout(D).start, now = readFileSync(f, "utf8"); writeFileSync(f, now.replace("exec ", "# (an older one)\nexec "));
+    placeStarter(D, true); const newer = readFileSync(f, "utf8") === now; writeFileSync(f, ""); placeStarter(D, true);
+    ok(newer && readFileSync(f, "utf8") === now, "…the host's own, of another version or half written, is written again");
+  }
 }
 done();
