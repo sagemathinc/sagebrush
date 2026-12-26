@@ -167,7 +167,7 @@ test("graph validation preserves a conversion refusal", () => {
     "    def _magma_coerce(self, x):",
     "        raise NotImplementedError('budget exceeded')",
     "try:",
-    "    m._validate_map_graph([(1, 2)], 'map', m.MSeq([1]), RefusingSpace(), 'map< ... >')",
+    "    m._validate_map_graph([(1, 2)], [1], 'map', m.MSeq([1]), RefusingSpace(), 'map< ... >')",
     "except NotImplementedError as e:",
     "    print(e)",
   ].join("\n");
