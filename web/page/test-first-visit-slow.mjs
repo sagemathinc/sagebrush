@@ -237,7 +237,8 @@ const back = async () => {
 };
 const several = async () => {
   const c = await visit(), t = await Tab.open(c), refuse = await t.send("Page.addScriptToEvaluateOnNewDocument", { source: REFUSED });
-  const up = `document.querySelector("#cells .cell textarea")?.readOnly === false && !!window.sagebrush && /couldn't be opened|refusal/.test(document.body.innerText)`;
+  // (and the page shown: hidden, its title takes no focus and its cells no mouse)
+  const up = `document.querySelector("#cells .cell textarea")?.readOnly === false && getComputedStyle(document.querySelector("#nbname")).visibility === "visible" && !!window.sagebrush && /couldn't be opened|refusal/.test(document.body.innerText)`;
   const shows = async (text, what) => check(await t.until(`JSON.stringify([${NB}.snapshot().cells.map((c) => c.code), document.querySelector("#nbname").value]).includes(${J(text)})`, 5000), `4. (typed ${what})`);
   const next = async () => { await t.go(); check(await t.until(up, 30000), "4. (the files can't be opened)"); };
   await next();
@@ -278,7 +279,7 @@ const several = async () => {
   await t.until(`window.__let && !!window.sagebrush?.workspace`, 20000);
   let h = await t.settled((h) => J(all(h)) === want, 25000);
   check(early && J(all(h)) === want, "4. …and each is a notebook of its own, though the workspace came after the page was up", { early, all: all(h), names: h.stored.map((d) => d.name) });
-  check((await t.ev(`sessionStorage.getItem("sagebrush-typed")`)) === null, "4. …and none waits any more");
+  check(await t.until(`sessionStorage.getItem("sagebrush-typed") === null`, 10000), "4. …and none waits any more");
   const u = await Tab.open(c);
   await u.go();
   await u.until(editable);
@@ -296,7 +297,8 @@ const several = async () => {
   await u.go();
   await u.until(editable);
   h = await u.settled(has("good"));
-  check(has("good")(h) && !has("bad")(h) && JSON.parse(await u.ev(`sessionStorage.getItem("sagebrush-typed")`))?.map((k) => k.id).join() === "bad", "4. one that can't be made waits, and the next one is made", h.stored.map((d) => d.id));
+  const left = await u.until(`JSON.parse(sessionStorage.getItem("sagebrush-typed") ?? "[]").map((k) => k.id).join() === "bad"`, 10000);
+  check(has("good")(h) && !has("bad")(h) && left, "4. one that can't be made waits, and the next one is made", h.stored.map((d) => d.id));
   await u.send("Page.removeScriptToEvaluateOnNewDocument", no);
   await u.go();
   await u.until(editable);
