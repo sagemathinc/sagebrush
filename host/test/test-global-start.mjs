@@ -9,6 +9,7 @@ import { bridgeMemory } from "../src/global/memory.ts";
 import { openGlobal } from "../src/global/store.ts";
 import { startHost } from "../src/main.ts";
 import { openMemory } from "../src/memory/store.ts";
+import { ownEntries } from "../src/release/own.ts";
 import { check, tempHome } from "./kit.mjs";
 
 const { ok, done } = check("global-start");
@@ -58,6 +59,14 @@ const one = start(copied(base, "one")), want = state(one), s = new Set(["global"
     if (state(start(d)) !== want) differs.push(stop);
   }
   ok(!differs.length, "stopped at any note of them: the next start ends the same", differs);
+}
+
+// ================= what it keeps of a clock put back is a file of its own
+{
+  let t = Date.UTC(2026, 11, 26);
+  const dir = join(home, "put-back"), G = openGlobal({ dir: join(dir, "global"), macKey, signers: () => [], now: () => t });
+  G.make("note", "mfqz1234-00000001", { kind: "fact", description: "d", body: "" }, { host: "hosth000", name: "lite" }); t -= 86_400_000; G.count(); G.rev();
+  ok(readdirSync(join(dir, "global")).includes("clock.json") && !ownEntries(dir).other.length, "a host whose clock was put back: every file in its folder is one uninstall knows for its own", ownEntries(dir));
 }
 
 // ================= a disk that takes no more
