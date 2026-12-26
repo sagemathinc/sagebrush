@@ -425,8 +425,15 @@ def _binop(name, rev=False, py=None):
             raise TypeError(f"unsupported operand type(s) for {op}: '{a}' and '{b}'")
         if not isinstance(other, (int, float, complex, ndarray, generic, _np.flatiter)):
             if not rev and _np.is_rational(other):
-                # (a Sage Rational: as the scalar's array of no dimensions takes it)
-                return getattr(array(self), py or "__mul__")(other)
+                # (a Sage Rational: as the NumPy scalar its array of no dimensions holds)
+                r = _np.scalar_rational(name, self, other)
+                if r is not None:
+                    return r
+                if isinstance(self, (float, complex)):
+                    return getattr(array(self), py or "__mul__")(_np.rational_operand(other))
+                # (an integer past int64: an object, its own operator beside Python's int)
+                r = pyop(_plain(self), other)
+                return bool_(r) if compares else r
             # (a complex scalar's // and %: NumPy declines them, so Python's TypeError names the scalar's own type,
             # np.complex64(0) // None)
             no_loop = name in _NO_COMPLEX_LOOP and isinstance(self, complex)
@@ -464,7 +471,7 @@ def _arith(cls):
     def divmod_(f, g, rev=False):
         def h(self, o):
             if not rev and type(o) not in _NO_HOOK and _np.is_rational(o):
-                return array(self).__divmod__(o)
+                return _np.scalar_rational("divmod", self, o)
             r = _np.binary("divmod", o, self, True) if rev else _np.binary("divmod", self, o, True)
             if r is not NotImplemented:
                 return r

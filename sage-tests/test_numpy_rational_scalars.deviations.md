@@ -4,92 +4,9 @@ Names of the NumPy numbers: `i8` = `np.int64(2)`, `i4` = `np.int32(3)`, `i1` = `
 
 ## A NumPy number on the left
 
-It is taken as NumPy's array of no dimensions, the rule for arrays (O2). 87 of 984 rows differ.
+The Rational is taken as the NumPy scalar its array of no dimensions holds (O2), a 64-bit integer exactly; an integer past int64 keeps its own operator. 9 of 984 rows differ.
 
-**1. An int64 value past 2^53 that no double holds (78 rows, not supported yet).** The arrays here do not hold it; it is refused, never rounded.
-
-| Input | Sage 10.10 | Sagebrush |
-|---|---|---|
-| `i8 + w` | np.int64(9007199254740995) int64 | NotImplementedError |
-| `i8 - w` | np.int64(-9007199254740991) int64 | NotImplementedError |
-| `i8 * w` | np.int64(18014398509481986) int64 | NotImplementedError |
-| `i8 / w` | np.float64(2.220446049250313e-16) float64 | NotImplementedError |
-| `i8 // w` | np.int64(0) int64 | NotImplementedError |
-| `i8 % w` | np.int64(2) int64 | NotImplementedError |
-| `i8 divmod w` | (np.int64(0) int64, np.int64(2) int64) | NotImplementedError |
-| `i4 + w` | np.int64(9007199254740996) int64 | NotImplementedError |
-| `i4 - w` | np.int64(-9007199254740990) int64 | NotImplementedError |
-| `i4 * w` | np.int64(27021597764222979) int64 | NotImplementedError |
-| `i4 / w` | np.float64(3.3306690738754696e-16) float64 | NotImplementedError |
-| `i4 // w` | np.int64(0) int64 | NotImplementedError |
-| `i4 % w` | np.int64(3) int64 | NotImplementedError |
-| `i4 divmod w` | (np.int64(0) int64, np.int64(3) int64) | NotImplementedError |
-| `i1 + w` | np.int64(9007199254741000) int64 | NotImplementedError |
-| `i1 - w` | np.int64(-9007199254740986) int64 | NotImplementedError |
-| `i1 * w` | np.int64(63050394783186951) int64 | NotImplementedError |
-| `i1 / w` | np.float64(7.771561172376096e-16) float64 | NotImplementedError |
-| `i1 // w` | np.int64(0) int64 | NotImplementedError |
-| `i1 % w` | np.int64(7) int64 | NotImplementedError |
-| `i1 divmod w` | (np.int64(0) int64, np.int64(7) int64) | NotImplementedError |
-| `u1 + w` | np.int64(9007199254740996) int64 | NotImplementedError |
-| `u1 - w` | np.int64(-9007199254740990) int64 | NotImplementedError |
-| `u1 * w` | np.int64(27021597764222979) int64 | NotImplementedError |
-| `u1 / w` | np.float64(3.3306690738754696e-16) float64 | NotImplementedError |
-| `u1 // w` | np.int64(0) int64 | NotImplementedError |
-| `u1 % w` | np.int64(3) int64 | NotImplementedError |
-| `u1 divmod w` | (np.int64(0) int64, np.int64(3) int64) | NotImplementedError |
-| `u8 + w` | np.float64(9007199254740996.0) float64 | NotImplementedError |
-| `u8 - w` | np.float64(-9007199254740987.0) float64 | NotImplementedError |
-| `u8 * w` | np.float64(4.503599627370496e+16) float64 | NotImplementedError |
-| `u8 / w` | np.float64(5.551115123125783e-16) float64 | NotImplementedError |
-| `u8 // w` | np.float64(0.0) float64 | NotImplementedError |
-| `u8 % w` | np.float64(5.0) float64 | NotImplementedError |
-| `u8 divmod w` | (np.float64(0.0) float64, np.float64(5.0) float64) | NotImplementedError |
-| `f8 + w` | np.float64(9007199254740994.0) float64 | NotImplementedError |
-| `f8 - w` | np.float64(-9007199254740990.0) float64 | NotImplementedError |
-| `f8 * w` | np.float64(1.3510798882111488e+16) float64 | NotImplementedError |
-| `f8 / w` | np.float64(1.6653345369377348e-16) float64 | NotImplementedError |
-| `f8 // w` | np.float64(0.0) float64 | NotImplementedError |
-| `f8 % w` | np.float64(1.5) float64 | NotImplementedError |
-| `f8 divmod w` | (np.float64(0.0) float64, np.float64(1.5) float64) | NotImplementedError |
-| `f4 + w` | np.float64(9007199254740992.0) float64 | NotImplementedError |
-| `f4 - w` | np.float64(-9007199254740992.0) float64 | NotImplementedError |
-| `f4 * w` | np.float64(900719938895872.0) float64 | NotImplementedError |
-| `f4 / w` | np.float64(1.1102230411687688e-17) float64 | NotImplementedError |
-| `f4 // w` | np.float64(0.0) float64 | NotImplementedError |
-| `f4 % w` | np.float64(0.10000000149011612) float64 | NotImplementedError |
-| `f4 divmod w` | (np.float64(0.0) float64, np.float64(0.10000000149011612) float64) | NotImplementedError |
-| `c16 + w` | np.complex128(9007199254740992+2j) complex128 | NotImplementedError |
-| `c16 - w` | np.complex128(-9007199254740991+2j) complex128 | NotImplementedError |
-| `c16 * w` | np.complex128(9007199254740992+1.8014398509481984e+16j) complex128 | NotImplementedError |
-| `c16 / w` | np.complex128(1.1102230246251565e-16+2.220446049250313e-16j) complex128 | NotImplementedError |
-| `c8 + w` | np.complex128(9007199254740992+2j) complex128 | NotImplementedError |
-| `c8 - w` | np.complex128(-9007199254740992+2j) complex128 | NotImplementedError |
-| `c8 * w` | np.complex128(1.8014398509481984e+16j) complex128 | NotImplementedError |
-| `c8 / w` | np.complex128(2.220446049250313e-16j) complex128 | NotImplementedError |
-| `b1 + w` | np.int64(9007199254740994) int64 | NotImplementedError |
-| `b1 - w` | np.int64(-9007199254740992) int64 | NotImplementedError |
-| `b1 * w` | np.int64(9007199254740993) int64 | NotImplementedError |
-| `b1 / w` | np.float64(1.1102230246251565e-16) float64 | NotImplementedError |
-| `b1 // w` | np.int64(0) int64 | NotImplementedError |
-| `b1 % w` | np.int64(1) int64 | NotImplementedError |
-| `b1 divmod w` | (np.int64(0) int64, np.int64(1) int64) | NotImplementedError |
-| `i80 + w` | np.int64(9007199254740993) int64 | NotImplementedError |
-| `i80 - w` | np.int64(-9007199254740993) int64 | NotImplementedError |
-| `i80 * w` | np.int64(0) int64 | NotImplementedError |
-| `i80 / w` | np.float64(0.0) float64 | NotImplementedError |
-| `i80 // w` | np.int64(0) int64 | NotImplementedError |
-| `i80 % w` | np.int64(0) int64 | NotImplementedError |
-| `i80 divmod w` | (np.int64(0) int64, np.int64(0) int64) | NotImplementedError |
-| `nan + w` | np.float64(nan) float64 | NotImplementedError |
-| `nan - w` | np.float64(nan) float64 | NotImplementedError |
-| `nan * w` | np.float64(nan) float64 | NotImplementedError |
-| `nan / w` | np.float64(nan) float64 | NotImplementedError |
-| `nan // w` | np.float64(nan) float64 | NotImplementedError |
-| `nan % w` | np.float64(nan) float64 | NotImplementedError |
-| `nan divmod w` | (np.float64(nan) float64, np.float64(nan) float64) | NotImplementedError |
-
-**2. `%` with an integer past int64 (7 rows, by choice).** The element is Python's int, not Sage's Integer.
+**1. `%` with an integer past int64 (7 rows, by choice).** The element is Python's int, not Sage's Integer.
 
 | Input | Sage 10.10 | Sagebrush |
 |---|---|---|
@@ -101,25 +18,29 @@ It is taken as NumPy's array of no dimensions, the rule for arrays (O2). 87 of 9
 | `b1 % big` | 1 Integer | 1 int |
 | `i80 % big` | 0 Integer | 0 int |
 
-**3. The last digit of a complex power (2 rows).**
+**2. The last digit of a complex power (2 rows).**
 
 | Input | Sage 10.10 | Sagebrush |
 |---|---|---|
 | `c16 ** -7/3` | np.complex128(-0.12972567493363332-0.08101475895610762j) complex128 | np.complex128(-0.12972567493363335-0.08101475895610763j) complex128 |
 | `c8 ** -7/3` | np.complex128(-0.1718412046248253+0.09921256574801249j) complex128 | np.complex128(-0.17184120462482533+0.09921256574801249j) complex128 |
 
+**3. `np.errstate` and complex division by zero (not reported yet).** Real numbers report their floating-point errors.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `np.complex128(1) / QQ(0)` under `np.errstate(all='raise')` | FloatingPointError | inf+nanj complex128 |
+
 ## A NumPy number on the right
 
-**4. `np.bool` on the right of `+ - * / // % ** divmod`, and `np.float32` on the right of `divmod`, are refused with a TypeError (52 rows, by choice, O2).** In 12 of them Sage refuses too.
+**4. `np.bool` on the right of `+ - * / // % ** divmod`, and `np.float32` on the right of `divmod`, are refused with a TypeError where the Rational's own operator would give another number or type (by choice, O2).** Answered as in Sage are an integer past int64 with a bool, but for `%` and `divmod`, which Sage refuses; and `divmod` of 0, by 0, or by a float32 whose shortest decimal is its value (3.25, not 0.1: Sage reads the decimal, 1/10). With `np.False_` as with `b1`.
 
 | Input | Sage 10.10 | Sagebrush |
 |---|---|---|
 | `1/2 divmod f4` | (5 Rational, 0 int) | TypeError |
 | `-7/3 divmod f4` | (-70/3 Rational, 0 int) | TypeError |
 | `4 divmod f4` | (40 Rational, 0 int) | TypeError |
-| `0 divmod f4` | (0 Rational, 0 int) | TypeError |
 | `w divmod f4` | (90071992547409930 Rational, 0 int) | TypeError |
-| `big divmod f4` | (11805916207174113034240 Rational, 0 int) | TypeError |
 | `1/2 + b1` | np.float64(1.5) float64 | TypeError |
 | `1/2 - b1` | np.float64(-0.5) float64 | TypeError |
 | `1/2 * b1` | np.float64(0.5) float64 | TypeError |
@@ -149,18 +70,20 @@ It is taken as NumPy's array of no dimensions, the rule for arrays (O2). 87 of 9
 | `w * b1` | np.int64(9007199254740993) int64 | TypeError |
 | `w / b1` | np.float64(9007199254740992.0) float64 | TypeError |
 | `w // b1` | np.int64(9007199254740993) int64 | TypeError |
-| `big + b1` | 1180591620717411303425 Rational | TypeError |
-| `big - b1` | 1180591620717411303423 Rational | TypeError |
-| `big * b1` | 1180591620717411303424 Rational | TypeError |
-| `big / b1` | 1180591620717411303424 Rational | TypeError |
-| `big // b1` | 1180591620717411303424 Rational | TypeError |
+| `big divmod f4` | (11805916207174113034240 Rational, 0 int) | TypeError |
 
-**5. Every other operation keeps the Rational's own operator (174 of 928 rows differ, open: a task of its own).** 144 are comparisons with a real NumPy number, a NumPy bool in Sage and a Python bool here; 27 are `%` beside a NumPy integer, a Sage Integer there, NumPy's integer or an OverflowError here; 3 are the last digit of a complex power. (72 comparisons with a complex number are answered by the NumPy number, as in Sage.)
+**5. Every other operation keeps the Rational's own operator (open: a task of its own).** Of the 928 rows with the numbers above 206 differ: 144 comparisons with a real number and 24 `==` and `!=` with a complex number, a NumPy bool in Sage and a Python bool here; 8 of `big` with `<`, `<=`, `>`, `>=` and a complex number; 27 `%` beside a NumPy integer; 3 last digits of a complex power. `%` beside a float32 with an integral value is a TypeError in Sage only.
 
 | Input | Sage 10.10 | Sagebrush |
 |---|---|---|
+| `1/2 < f8` | np.True_ bool | True bool |
+| `1/2 == c16` | np.False_ bool | False bool |
+| `big > c16`, `big >= c16`, `big > c8`, `big >= c8` | np.True_ bool | TypeError |
+| `big < c16`, `big <= c16`, `big < c8`, `big <= c8` | np.False_ bool | TypeError |
 | `4 % i8` | 0 Integer | np.int64(0) int64 |
 | `big % i8` | 0 Integer | OverflowError |
+| `w % np.float32(2)` | TypeError | 1 int |
+| `1/2 % np.float32(2)` | TypeError | ZeroDivisionError |
 
 ## `np.full`, stores and object arrays
 
@@ -169,21 +92,35 @@ It is taken as NumPy's array of no dimensions, the rule for arrays (O2). 87 of 9
 | Input | Sage 10.10 | Sagebrush |
 |---|---|---|
 | `np.full(2, 1/2, dtype='S3')` | [b'0.5', b'0.5'], \|S3 | NotImplementedError |
+| `np.zeros(0, dtype='S3').fill(1/2)` | ValueError | NotImplementedError |
 
-**7. A list with an integer past 2^53 that no double holds, into a text dtype (not supported yet).** The list is first an int64 array, as in group 1.
+**7. An integer past 2^53 that no double holds, stored into an int64 or uint64 array, or in a list for a text dtype (not supported yet).** The arrays here do not hold it; it is refused, never rounded.
 
 | Input | Sage 10.10 | Sagebrush |
 |---|---|---|
 | `np.full(2, [w, 1], dtype='U')` | ['9', '1'], <U1 | NotImplementedError |
+| `np.zeros(1, dtype=np.int64).fill(w)` | None, the array [9007199254740993] | NotImplementedError |
+| `np.zeros(1, dtype=np.uint64).fill(QQ(2^65)/3)` | None, the array [12297829382473034410] | NotImplementedError |
 
-**8. `s % a` with an object array on the right (by choice).** Both sides are treated alike, as for other arrays.
-
-| Input | Sage 10.10 | Sagebrush |
-|---|---|---|
-| `QQ(4) % np.array([1, 5], dtype=object)` | TypeError | [0, 4], object |
-
-**9. `a % b` with an object array and an integer past int64 (by choice).** The elements are Python's int, not Sage's Integer, as in group 2.
+**8. A Python int and Sage's Integer are one type here, so the elements of an object array that are one or the other cannot be told apart (by choice).** An int beside an integral Rational is divided exactly, as Sage divides an Integer: no value is rounded without a sign. Where the elements are Python's ints Sage gives a float. `obj` is the object array of Python's ints [1, 5], `ints` that of [2^53+1, 1, 5]. In every other operation the elements are Python's int where Sage has an Integer.
 
 | Input | Sage 10.10 | Sagebrush |
 |---|---|---|
-| `np.array([1, 5], dtype=object) % b` | [1, 5], object, elements Integer | [1, 5], object, elements int |
+| `obj / QQ(4)`, `np.divide(obj, QQ(4))` | [0.25, 1.25], float | [1/4, 5/4], Rational |
+| `obj / w` | [1.1102230246251564e-16, 5.551115123125782e-16], float | [1/9007199254740993, 5/9007199254740993], Rational |
+| `QQ(4) / obj` | [4.0, 0.8], float | [4, 4/5], Rational |
+| `QQ(0) / obj` | [0.0, 0.0], float | [0, 0], Rational |
+| `w / obj` | [9007199254740992.0, 1801439850948198.5], float | [9007199254740993, 9007199254740993/5], Rational |
+| `obj ^ QQ(-1)` | [1.0, 0.2], float | [1, 1/5], Rational |
+| `ints / QQ(1)` | [9007199254740992.0, 1.0, 5.0], float | [9007199254740993, 1, 5], Rational |
+| `np.array(2^53+1, dtype=object) / QQ(1)` | 9007199254740992.0 float | 9007199254740993 Rational |
+| `obj % b` | [1, 5], Integer | [1, 5], int |
+| `np.array([1, 5], dtype=object) + QQ(1)` | [2, 6], Integer | [2, 6], int |
+| `np.array([1, 5], dtype=object) % (1/2)` | TypeError | [0.0, 0.0], float |
+
+**9. An integral Rational to the power of a Rational in an object array.** It is Python's int there: the value is the same.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `QQ(1) ^ np.array([1/3], dtype=object)` | [1], Rational | [1], int |
+| `QQ(0) ^ np.array([1/3], dtype=object)` | [0], Rational | [0], int |
