@@ -484,7 +484,7 @@ try {
   ok("OM-wording", omView.err.join() === "Your OpenRouter key is out of credit.", "a key's used-up credit in its own words, no \"Error:\"", omView.err);
   await click("#threads .thread-more");
   await until(`!!document.querySelector('.tmenu')`, 3000);
-  ok("CC-menu", (await menuItems()).join() === "Rename,Pin,Clone…,Clear context…,Project…,Delete", "an open model's chat: Clone… and Clear context…", await menuItems());
+  ok("CC-menu", (await menuItems()).join() === "Rename,Pin,Agent and model…,Clone…,Clear context…,Project…,Delete", "an open model's chat: Agent and model…, Clone… and Clear context…", await menuItems());
   await click(`([...document.querySelectorAll('.tmenu button')].find((b) => b.textContent === 'Clear context…'))`);
   await until(`!!document.querySelector('.cl-dlg')`, 3000);
   const cd = await ev(`({ h: document.querySelector('.cl-dlg h2')?.textContent, go: document.querySelector('.cl-dlg .cl-clear-go')?.textContent, p: document.querySelector('.cl-dlg p')?.textContent })`);
