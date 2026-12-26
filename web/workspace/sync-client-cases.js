@@ -7545,6 +7545,8 @@ async function offThenOnMove(phase) {
       if (p !== phase) return;
       W.REPLAY.before = null;
       await W.syncOffIf(b);
+      // (a page's client doesn't take sync up again once it is off (renewLease); one made here by itself would)
+      cb.stop().catch(() => {});
       const e = (await b.list("/", { recursive: true })).find((x) => x.path.endsWith("/3.txt"));
       // (refused while the move is being planned: another file, then)
       try { await b.write(e.path, "mine"); at = e.path; return; } catch (err) { if (err?.code !== "busy") throw err; }
