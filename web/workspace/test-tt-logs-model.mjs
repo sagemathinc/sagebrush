@@ -31,6 +31,11 @@ const outOf = (text) => JSON.parse(text).out;
 const shas = new Map();
 const shaOf = async (text) => { let s = shas.get(text); if (!s) shas.set(text, (s = await sha256(text))); return s; };
 
+/** The words typed that are in a text (whole ones: w1_1 isn't in "w1_10"; before one there may be the n of a line's end in JSON). */
+const wordsOf = (text) => new Set(text.match(/w\d+_\d+/g));
+
+if (wordsOf("w1_10").has("w1_1") || !wordsOf('"a\\nw1_1 b"').has("w1_1")) throw new Error("words aren't told apart");
+
 const stats = { syncs: 0, merges: 0, conflicts: 0, outside: 0, moves: 0, versions: 0, words: 0, gaps: 0, aside: 0, runs: 0, packed: 0, bigs: 0, newLogs: 0, healed: 0 };
 
 async function run(seed) {
@@ -57,13 +62,14 @@ async function run(seed) {
   const foldersOf = (files) => [...new Set([...files.keys()].map((p) => placeOf(p)?.folder).filter(Boolean))].sort();
   const isDoc = (dir) => dir.startsWith(HISTORY_FOLDER + "/doc/"), idOf = (dir) => dir.slice(-32);
 
-  // `lines`: what it has of each folder of logs; `say`: what it says of names, not sent yet
-  const browser = (i) => ({ i, log: newId(), skew: (i - 1) * 9 * DAY, tabs: ["tabA" + i + newId().slice(0, 8), "tabB" + i + newId().slice(0, 8)], files: new Map(), base: new Map(), baseAt: new Map(), lines: new Map(), say: [], mine: new Map(), since: new Map(), seen: 0 });
+  // `lines`: what it has of each folder of logs; `say`: what it says of names, not sent yet; `head`: the drive's commit it has
+  // read; `at`: the one it last had the files of
+  const browser = (i) => ({ i, log: newId(), skew: (i - 1) * 9 * DAY, tabs: ["tabA" + i + newId().slice(0, 8), "tabB" + i + newId().slice(0, 8)], files: new Map(), base: new Map(), baseAt: new Map(), lines: new Map(), say: [], mine: new Map(), since: new Map(), head: 0, at: 0 });
   let bs = [0, 1, 2].map(browser);
   const linesAt = (b, dir) => { let m = b.lines.get(dir); if (!m) b.lines.set(dir, (m = new Map())); return m; };
   const doc = (b, h) => linesAt(b, docFolder(h));
   const add = (m, ls) => { for (const l of ls) if (!m.has(l.id)) m.set(l.id, l); };
-  const namesOf = (b) => new Names(async (dir) => b.lines.get(dir)?.values() ?? [], b.say);
+  const namesOf = (b) => new Names(async (dir) => b.lines.get(dir)?.values() ?? [], b.head, b.say);
   const holder = (b, path) => namesOf(b).at(path);
   const say = async (b, h, path, from) => void b.say.push(await give(namesOf(b), b.say, b.log, h, path, from));
   const histories = async (b) => { const out = [], n = namesOf(b); for (const dir of new Set([...b.lines.keys()].filter((d) => d.includes("/names/h/")))) for (const e of await n.page(dir.slice(-4).replace("/", ""))) out.push(e); return out.sort((x, y) => (x.h < y.h ? -1 : 1)); };
@@ -119,8 +125,9 @@ async function run(seed) {
     // (whose history each file here had, before the drive's names are heard; and what isn't sent of names is said again after)
     const mineOf = new Map(), before = namesOf(b), known0 = new Set();
     for (const p of b.files.keys()) mineOf.set(p, await before.at(p));
+    b.head = drive.gen;
     for (const dir of foldersOf(head)) add(linesAt(b, dir), (await read(head, dir)).lines.values());
-    const inHead = new Names(async (dir) => (await read(head, dir)).lines.values());
+    const inHead = new Names(async (dir) => (await read(head, dir)).lines.values(), drive.gen);
     // (forgotten: here too, and never sent)
     for (const e of await histories(b)) {
       if (!b.say.some((x) => x.h === e.h && x.path) || (await inHead.entry(e.h))) known0.add(e.h);
@@ -132,11 +139,11 @@ async function run(seed) {
     const has = (p) => theirs.has(p), lines0 = [];
     for (const [p, t] of b.base) if (!has(p)) {
       const h = await inHead.at(p);
-      if (h) for (const { folder, line } of await placed({ lost: await shaOf(t), h })) { add(linesAt(b, folder), [line]); lines0.push(folder); }
+      if (h) for (const { folder, line } of await placed({ lost: await shaOf(t), h, at: b.at })) { add(linesAt(b, folder), [line]); lines0.push(folder); }
     }
     const added = new Map();
     for (const [p, t] of theirs) if (!b.base.has(p) && !(await inHead.at(p))) added.set(p, await shaOf(t));
-    const withLost = new Names(async (dir) => (dir.includes("/names/s/") ? b.lines.get(dir)?.values() ?? [] : (await read(head, dir)).lines.values()));
+    const withLost = new Names(async (dir) => [...(await read(head, dir)).lines.values(), ...[...(b.lines.get(dir)?.values() ?? [])].filter((l) => l.id.startsWith("l "))], drive.gen);
     for (const f of await foundAgain(withLost, added, has)) {
       if ((await holder(b, f.path)) || (b.files.has(f.path) && b.files.get(f.path) !== theirs.get(f.path))) continue;
       const e = await namesOf(b).entry(f.h);
@@ -166,16 +173,19 @@ async function run(seed) {
       let merged = null, lines = [], tookOut = "", why = !was ? "new on both sides" : mh && !at ? "base not known" : !mh ? "no history here" : !one ? "another history" : "";
       if (one && at) {
         // (the drive's versions of it; a file with none there was changed from what both sides had)
-        const own0 = historyOf(doc(b, mh).values(), codec), d = dh ? historyOf((await read(head, docFolder(dh))).lines.values(), codec) : await upTo(own0, at, codec), step = await stepTo(d, docOf(there), codec, 1000, { outside: true });
+        const own0 = historyOf(doc(b, mh).values(), codec), d = dh ? historyOf((await read(head, docFolder(dh))).lines.values(), codec) : upTo(own0, at), step = await stepTo(d, docOf(there), codec, 1000, { outside: true });
         lines = [...(dh ? doc(b, dh).values() : []), ...doc(b, mh).values(), ...(step ? [envLine(step)] : [])];
         // (what is here since: the versions no log there has)
-        const u = historyOf(new Map(lines.map((l) => [l.id, l])).values(), codec), s = await openHistory(u, codec), all = u.envs.map((e) => e.time);
+        const u = historyOf({ damaged: [], unread: [], ...(dh ? await read(head, docFolder(dh)) : {}), lines: new Map(lines.map((l) => [l.id, l])) }, codec), s = await openHistory(u, codec), all = u.envs.map((e) => e.time);
         const dt = new Set(d.envs.map((e) => e.time)), own = all.filter((t) => !dt.has(t) && t !== step?.time);
         const m = headsOf(s, own), th = step ? [step.time] : headsOf(s, all.filter((t) => dt.has(t)));
+        // (a word that both sides had by their histories, and one of them then took out, isn't lost)
+        const had = new Set(upTo(u, m).envs.map((e) => e.time)), from = valueAt(s, headsOf(s, upTo(u, th).envs.map((e) => e.time).filter((t) => had.has(t))));
+        if (from) tookOut += canon(recordsOf(from));
         for (const e of u.envs) if (e.meta?.outside && e.parents.length) tookOut += canon(recordsOf(valueAt(s, e.parents)));
         s.close();
-        if (own.length) merged = await mergeEdits(u, at, m, th, codec);
-        if (!merged) why = !u.whole ? "not whole" : !own.length ? "no version of it here" : "nothing in common";
+        if (own.length) merged = await mergeEdits(u, at, { at: m, doc: docOf(mine) }, { at: th, doc: docOf(there) }, codec);
+        if (!merged) why = !u.whole ? "not whole" : !own.length ? "no version of it here" : "one place, or nothing in common";
       }
       if (merged) {
         stats.merges++;
@@ -185,7 +195,8 @@ async function run(seed) {
         const text = fileOf(merged.doc, outOf(there));
         // (all that either typed since is in the file, whatever the other did to it; but what the drive had already, and
         //  another program then took out of its file, is out)
-        for (const side of [mine, there]) for (const [w] of side.matchAll(/\bw\d+_\d+\b/g)) if (!was.includes(w) && !text.includes(w) && !tookOut.includes(w)) lostInMerge.push(w);
+        const [w0, w1, w2] = [was, text, tookOut].map(wordsOf);
+        for (const side of [mine, there]) for (const w of wordsOf(side)) if (!w0.has(w) && !w1.has(w) && !w2.has(w)) lostInMerge.push(w);
         b.files.set(p, text);
         out.set(p, text);
       } else {
@@ -200,7 +211,7 @@ async function run(seed) {
         b.files.set(p, there);
       }
     }
-    if (!out.size && !all) { b.base = theirs; await agreed(b, theirs); return false; }
+    if (!out.size && !all) { b.base = theirs; b.at = drive.gen; await agreed(b, theirs); return false; }
     for (const [p, t] of out) if (t === null) theirs.delete(p); else theirs.set(p, t);
     // each file sent says which versions it is
     for (const [p, t] of theirs) {
@@ -213,16 +224,19 @@ async function run(seed) {
     // (what is said of names, with this commit's number)
     const keep = b.lines, told = [];
     b.lines = new Map([...keep].map(([d, m]) => [d, new Map(m)]));
-    for (const x of numbered(b.say, (b.seen = Math.max(b.seen, drive.gen) + 1), b.log)) for (const { folder, line } of await placed(x)) { add(linesAt(b, folder), [line]); told.push(folder); }
+    b.head = drive.gen + 1;
+    for (const x of numbered(b.say, b.head, b.log)) for (const { folder, line } of await placed(x)) { add(linesAt(b, folder), [line]); told.push(folder); }
     const w = new Map(), rm = new Set(gone), owns = new Map();
     for (const [dir, m] of b.lines) {
-      const fs = logsOf(head, dir), fresh = unsent(m.values(), (await read(head, dir)).lines);
-      if (!fresh.length) continue;
+      // (a damaged part of its own log it writes anew: it has every line it ever wrote)
+      const fs = logsOf(head, dir), got0 = await read(head, dir), fresh = unsent(m.values(), got0.lines), torn = got0.damaged.filter((n) => n.startsWith(b.log + "."));
+      if (!fresh.length && !torn.length) continue;
       const again = fresh.filter((l) => b.sent?.has(dir + " " + l.id));
       stats.healed += again.length;
       if (again.length && !trouble) throw new Error(`sent again: ${again[0].id} in ${dir}`);
-      if (!(await stillMine(fs, b.log, b.mine.get(dir) ?? new Map()))) { b.lines = keep; return void anew(b); }
-        let ls = fresh;
+      if (!(await stillMine(fs, b.log, b.mine.get(dir) ?? new Map(), torn))) { b.lines = keep; b.head = drive.gen; return void anew(b); }
+      stats.mended = (stats.mended ?? 0) + torn.length;
+      let ls = fresh;
       if (isDoc(dir)) {
         const envs = fresh.filter((l) => l.id.startsWith("e ")).map((l) => l.at), rest = fresh.filter((l) => !l.id.startsWith("e "));
         const got = await linesFor(historyOf(m.values(), codec), envs, codec, b.since.has(dir) ? b.since.get(dir) : null);
@@ -230,7 +244,7 @@ async function run(seed) {
         ls = [...rest.filter((l) => !got.lines.some((x) => x.id === l.id)), ...got.lines];
         add(m, ls);
       }
-      const plan = await addTo(fs, b.log, ls);
+      const plan = await addTo(fs, b.log, ls, torn);
       if (plan.tooLong.length) throw new Error("too long");
       const now1 = new Map(fs);
       for (const [n, x] of plan.write) { w.set(dir + "/" + n, x); now1.set(n, x); if (n.includes(".big.")) stats.bigs++; }
@@ -243,7 +257,7 @@ async function run(seed) {
     }
     for (const [d, own] of owns) b.mine.set(d, own);
     b.say = [];
-    if (!out.size && !w.size && !rm.size) { b.base = theirs; await agreed(b, theirs); return false; }
+    if (!out.size && !w.size && !rm.size) { b.base = theirs; b.at = drive.gen; await agreed(b, theirs); return false; }
     // (no log of this browser's is another's file)
     for (const p of w.keys()) if (!p.includes(".big.") && !p.includes("/" + b.log + ".")) throw new Error("wrote another's log");
     drive.gen++;
@@ -251,6 +265,7 @@ async function run(seed) {
     for (const [p, x] of w) drive.files.set(p, x);
     for (const [p, t] of out) if (t === null) drive.files.delete(p); else drive.files.set(p, t);
     b.base = theirs;
+    b.at = drive.gen;
     await agreed(b, theirs);
     return true;
   }
@@ -267,12 +282,12 @@ async function run(seed) {
   // ---- the model's troubles: what is nowhere any more isn't asked for
   const everywhere = async () => {
     const all = [];
-    for (const b of bs) { for (const m of b.lines.values()) for (const l of m.values()) all.push(JSON.stringify(l.at)); for (const t of b.files.values()) all.push(t); }
-    for (const [p, t] of drive.files) if (!isLog(p)) all.push(t);
+    for (const b of bs) for (const m of b.lines.values()) for (const l of m.values()) all.push(JSON.stringify(l.at));
     for (const d of foldersOf(drive.files)) for (const l of (await read(drive.files, d)).lines.values()) all.push(JSON.stringify(l.at));
-    return all.join("\n");
+    return wordsOf(all.join("\n"));
   };
-  const forgive = async () => { const t = await everywhere(); for (const w of [...expected]) if (!t.includes(w)) expected.delete(w); };
+  // (nor what is left in a file alone, its line lost: another program may delete that file)
+  const forgive = async () => { const t = await everywhere(); for (const w of [...expected]) if (!t.has(w)) expected.delete(w); };
 
   const other = (t) => { const d = docOf(t), c = pick(d.get({ type: "cell" }) ?? []); return fileOf(c ? d.set({ type: "cell", id: c.id, input: c.input + "\nout" + ++words }) : d.set({ type: "cell", id: "o" + ++words, pos: 1, input: "out", cell_type: "code" }), int(1e6)); };
   const fresh = () => fileOf(codec.fromString("").set({ type: "settings", kernel: "python3" }).set({ type: "cell", id: "c0", pos: 0, input: "first" + ++words, cell_type: "code" }), 0);
@@ -364,14 +379,14 @@ async function run(seed) {
   for (const b of bs) shown.push(await show(b));
   no(shown.every((s) => s.out === shown[0].out), "the browsers don't show the same");
   // (the words that were only in histories the person forgot)
-  const aside = trouble ? await everywhere() : "";
+  const aside = trouble ? await everywhere() : new Set(), inShown = wordsOf(shown[0].text);
   for (const w of expected) {
     stats.words++;
-    if (new RegExp(w + "\\b").test(shown[0].text)) continue;
+    if (inShown.has(w)) continue;
     let h = typedIn.get(w);
     while (into.has(h)) h = into.get(h);
     if (bs.dead?.has(h)) { stats.forgotten = (stats.forgotten ?? 0) + 1; continue; }
-    no(trouble && aside.includes(w), `"${w}" was typed and is in no version`);
+    no(trouble && aside.has(w), `"${w}" was typed and is in no version`);
   }
   stats.runs++;
   return fails;

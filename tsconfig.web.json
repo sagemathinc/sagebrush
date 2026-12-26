@@ -10,7 +10,8 @@
     "allowImportingTsExtensions": true,
     "skipLibCheck": true,
     "strict": false,
-    "types": ["node"]
+    "types": ["node"],
+    "paths": { "patchflow": ["./web/patchflow.d.ts"] }
   },
   "files": [
     "web/test-port.mjs",
@@ -53,6 +54,10 @@
     "web/workspace/browser.ts",
     "web/workspace/project-files.ts",
     "web/workspace/files-tree.ts",
-    "web/workspace/place-io.ts"
+    "web/workspace/place-io.ts",
+    "web/workspace/tt-logs.ts",
+    "web/workspace/tt-names.ts",
+    "web/workspace/tt-history.ts",
+    "web/workspace/tt-board.ts"
   ]
 }

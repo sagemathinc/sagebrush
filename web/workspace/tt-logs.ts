@@ -16,8 +16,12 @@
 // is read is every log's lines together, once each: the order the logs are read in, a line there twice, and parts packed
 // again into larger ones never matter. A browser adds to its own log the lines it has that no log in the drive has
 // (`unsent`): what it made, and what was lost there. A log it finds other than it left it (this browser's storage copied to
-// another machine) it writes no more: it takes a new name.
-const enc = new TextEncoder(), dec = new TextDecoder("utf-8", { fatal: true });
+// another machine) it writes no more: it takes a new name. A damaged part of its own log it writes anew.
+//
+// A line is [id, what it says, a sum of both]. Of a part cut short or changed, only the lines that fit their sum are read.
+// What a reader can't read, or doesn't know, it says (`damaged`, `unread`): then the history isn't whole (tt-history.ts).
+// (the byte order mark is a character of the text like any other: a cell may begin with one)
+const enc = new TextEncoder(), dec = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 /** The histories' place in the drive: no file of the person's; never listed, pulled or removed as one. */
 export const HISTORY_FOLDER = ".sagebrush/history";
@@ -31,14 +35,16 @@ export const TT = {
   /** a log's last part is written again with each push until it is this long (its text, not packed): short, for the
    *  drive keeps what was written before for as long as it keeps older states */
   tail: 16 * 1024,
-  /** this many parts of about one size become one */
+  /** this many parts of about one size become one; and twice as many of any sizes */
   fan: 16,
   /** …up to this size: a part this long is never written again */
   most: 4 * 1024 * 1024,
   /** a text in a line at least this long lies in a file of its own */
   big: 32 * 1024,
-  /** a line longer than this isn't sent, nor a long text of one (in characters, each at most 3 bytes) */
+  /** a line longer than this isn't sent: all it says, its long texts too, as JSON (in characters, each at most 3 bytes) */
   line: 16 * 1024 * 1024,
+  /** nor one with lists and objects nested deeper than this; none is read */
+  deep: 200,
   /** a file is unpacked to at most this many bytes, which no part or long text written here reaches; the drive's files are at
    *  most as long */
   unpacked: 64 * 1024 * 1024,
@@ -70,7 +76,7 @@ export function parseName(name: string): { log: string; k: number } | { big: str
   return b ? { big: b[1] } : null;
 }
 
-async function through(bytes: Uint8Array, t: { readable: ReadableStream; writable: WritableStream }, limit: number): Promise<{ bytes: Uint8Array; whole: boolean }> {
+async function through(bytes: Uint8Array, t: { readable: ReadableStream; writable: WritableStream }, limit: number): Promise<{ bytes: Uint8Array; whole: boolean; size: number }> {
   const w = t.writable.getWriter(), got: Uint8Array[] = [];
   const wrote = w.write(bytes as unknown as BufferSource).then(() => w.close()).catch(() => {});
   let n = 0, whole = true;
@@ -88,16 +94,16 @@ async function through(bytes: Uint8Array, t: { readable: ReadableStream; writabl
   const out = new Uint8Array(got.reduce((a, b) => a + b.length, 0));
   let at = 0;
   for (const g of got) { out.set(g, at); at += g.length; }
-  return { bytes: out, whole };
+  return { bytes: out, whole, size: n };
 }
 export const pack = async (text: string): Promise<Uint8Array> => (await through(enc.encode(text), new CompressionStream("gzip"), Infinity)).bytes;
-/** A packed text, as far as it can be read: `whole` false if it was cut short or changed. */
-export async function unpack(bytes: Uint8Array): Promise<{ text: string; whole: boolean }> {
-  // (a file cut short gives what came before the cut; what follows its last whole line isn't one)
-  const r = await through(bytes, new DecompressionStream("gzip"), TT.unpacked);
-  try { return { text: dec.decode(r.bytes), whole: r.whole }; } catch {}
-  const nl = r.bytes.lastIndexOf(10);
-  try { return { text: dec.decode(r.bytes.subarray(0, nl + 1)), whole: false }; } catch { return { text: "", whole: false }; }
+/** A packed text: null if it was cut short or changed (`raw`: what came out of it all the same;
+ *  `size`: how long it was, or more than `limit`, where it stopped). */
+export async function unpack(bytes: Uint8Array, limit = TT.unpacked): Promise<{ text: string | null; raw: Uint8Array; size: number }> {
+  const r = await through(bytes, new DecompressionStream("gzip"), limit);
+  let text: string | null = null;
+  if (r.whole) try { text = dec.decode(r.bytes); } catch {}
+  return { text, raw: r.bytes, size: r.size };
 }
 
 /** `x` as JSON with its keys in order: the same for equal values, whoever wrote them. */
@@ -107,32 +113,38 @@ export function canon(x: unknown): string {
 
 // ---- long texts, in files of their own: {"$big": sha256} in their place
 const BIG = "$big";
-async function lift(x: any, out: Map<string, string>): Promise<any> {
+/** Why a line can't be read or written: it's nested too deep, or in another form. */
+class NotALine extends Error {}
+class NoText extends Error {}
+const deeper = (d: number) => { if (d >= TT.deep) throw new NotALine(); return d + 1; };
+async function lift(x: any, out: Map<string, string>, d = 0): Promise<any> {
   if (typeof x === "string") {
-    if (x.length < TT.big) return x;
+    // (a text with half a character, as JavaScript allows, has no bytes in UTF-8: it stays in the line, where JSON escapes it)
+    if (x.length < TT.big || /\p{Cs}/u.test(x)) return x;
     const s = await sha256(x);
     out.set(s, x);
     return { [BIG]: s };
   }
-  if (Array.isArray(x)) { const a: any[] = []; for (const y of x) a.push(await lift(y, out)); return a; }
   if (!x || typeof x !== "object") return x;
+  d = deeper(d);
+  if (Array.isArray(x)) { const a: any[] = []; for (const y of x) a.push(await lift(y, out, d)); return a; }
   const o: any = {};
   // (an object of the document's own with that key is wrapped, so it reads back as it was)
-  if (Object.hasOwn(x, BIG)) return { [BIG]: null, of: Object.fromEntries(await Promise.all(Object.entries(x).map(async ([k, v]) => ["_" + k, await lift(v, out)]))) };
-  for (const [k, v] of Object.entries(x)) Object.defineProperty(o, k, { value: await lift(v, out), enumerable: true, writable: true, configurable: true });
+  if (Object.hasOwn(x, BIG)) return { [BIG]: null, of: Object.fromEntries(await Promise.all(Object.entries(x).map(async ([k, v]) => ["_" + k, await lift(v, out, deeper(d))]))) };
+  for (const [k, v] of Object.entries(x)) Object.defineProperty(o, k, { value: await lift(v, out, d), enumerable: true, writable: true, configurable: true });
   return o;
 }
-class NoText extends Error {}
-function lower(x: any, bigs: Map<string, string>): any {
-  if (Array.isArray(x)) return x.map((y) => lower(y, bigs));
+function lower(x: any, bigs: Map<string, string>, d = 0): any {
   if (!x || typeof x !== "object") return x;
+  d = deeper(d);
+  if (Array.isArray(x)) return x.map((y) => lower(y, bigs, d));
   const o: any = {};
   if (Object.hasOwn(x, BIG)) {
     if (x[BIG] !== null) { const t = bigs.get(x[BIG]); if (t === undefined) throw new NoText(); return t; }
-    for (const [k, v] of Object.entries(x.of ?? {})) Object.defineProperty(o, k.slice(1), { value: lower(v, bigs), enumerable: true, writable: true, configurable: true });
+    for (const [k, v] of Object.entries(x.of ?? {})) Object.defineProperty(o, k.slice(1), { value: lower(v, bigs, d), enumerable: true, writable: true, configurable: true });
     return o;
   }
-  for (const [k, v] of Object.entries(x)) Object.defineProperty(o, k, { value: lower(v, bigs), enumerable: true, writable: true, configurable: true });
+  for (const [k, v] of Object.entries(x)) Object.defineProperty(o, k, { value: lower(v, bigs, d), enumerable: true, writable: true, configurable: true });
   return o;
 }
 
@@ -140,51 +152,64 @@ function lower(x: any, bigs: Map<string, string>): any {
 export type Read = {
   /** every line there is, once each, by its id */
   lines: Map<string, Line>;
-  /** files cut short or changed, by name, and lines whose long text is missing: what is in `lines` may not be all */
+  /** what was lost: files cut short or changed, by name, and lines whose long text is ("<name> <line>") */
   damaged: string[];
+  /** what this app can't read, or doesn't know: files by their name, lines by "<name> <line>". A newer app's, most likely */
+  unread: string[];
 };
 const textOf = (l: Line) => canon([l.id, l.at]);
-/** One part's lines, and whether it is whole. */
-async function linesOf(bytes: Uint8Array): Promise<{ lines: Line[]; whole: boolean }> {
-  const { text, whole } = await unpack(bytes);
-  const out: Line[] = [];
-  let ok = whole && (text === "" || text.endsWith("\n"));
-  const rows = text.split("\n");
-  // (the last row has no line end: cut short, or empty)
-  rows.pop();
-  for (const row of rows) {
-    try {
-      const x = JSON.parse(row);
-      if (!Array.isArray(x) || x.length !== 2 || typeof x[0] !== "string") throw new Error();
-      out.push({ id: x[0], at: x[1] });
-    } catch { ok = false; }
+/** A line as it is written: ["<id>",…,"<sum>"], the sum that of the row without it. */
+const rowOf = async (id: string, at: unknown) => { const t = JSON.stringify([id, at]); return `${t.slice(0, -1)},"${(await sha256(t)).slice(0, 16)}"]`; };
+const SUM = /^,"([0-9a-f]{16})"\]$/;
+const fits = async (row: string) => { const m = SUM.exec(row.slice(-20)); return !!m && (await sha256(row.slice(0, -20) + "]")).startsWith(m[1]); };
+/** One part's rows. Of one cut short or changed (`whole` false), those that are as they were written. */
+async function rowsOf(bytes: Uint8Array, limit?: number): Promise<{ rows: string[]; whole: boolean; size: number }> {
+  const { text, raw, size } = await unpack(bytes, limit);
+  if (text !== null && (text === "" || text.endsWith("\n"))) return { rows: text.split("\n").slice(0, -1), whole: true, size };
+  const rows: string[] = [];
+  for (let at = 0, nl; (nl = raw.indexOf(10, at)) >= 0; at = nl + 1) {
+    let row = "";
+    try { row = dec.decode(raw.subarray(at, nl)); } catch {}
+    if (await fits(row)) rows.push(row);
   }
-  return { lines: out, whole: ok };
+  return { rows, whole: false, size };
 }
-/** All the logs of one folder together. The same files give the same lines, in any order. */
-export async function readLogs(files: LogFiles): Promise<Read> {
-  const lines = new Map<string, Line>(), damaged: string[] = [], bigs = new Map<string, string>();
+/** All the logs of one folder together. The same files give the same lines, in any order. `unpacked`: the most bytes the
+ *  folder's files may be together, unpacked; one longer is an error. */
+export async function readLogs(files: LogFiles, o: { unpacked?: number } = {}): Promise<Read> {
+  const lines = new Map<string, Line>(), damaged = new Map<string, string | null>(), unread: string[] = [], bigs = new Map<string, string>();
+  let left = o.unpacked ?? Infinity;
+  const room = () => Math.min(TT.unpacked, left);
+  const took = (size: number) => { if ((left -= size) < 0) throw new Error("this history is too long to be read here"); };
   for (const [name, bytes] of files) {
     const n = parseName(name);
+    if (!n) unread.push(name);
     if (!n || !("big" in n)) continue;
-    const { text, whole } = await unpack(bytes);
-    if (whole && (await sha256(text)) === n.big) bigs.set(n.big, text); else damaged.push(name);
+    const { text, size } = await unpack(bytes, room());
+    took(size);
+    if (text !== null && (await sha256(text)) === n.big) bigs.set(n.big, text); else damaged.set(name, null);
   }
   for (const [name, bytes] of files) {
     const n = parseName(name);
     if (!n || "big" in n) continue;
-    const { lines: got, whole } = await linesOf(bytes);
-    if (!whole) damaged.push(name);
-    for (const raw of got) {
-      let l: Line;
-      try { l = { id: raw.id, at: lower(raw.at, bigs) }; } catch (e) { if (!(e instanceof NoText)) throw e; damaged.push(name + " " + raw.id); continue; }
+    const { rows, whole, size } = await rowsOf(bytes, room());
+    took(size);
+    if (!whole) damaged.set(name, null);
+    for (const [i, row] of rows.entries()) {
+      let l: Line, id = "";
+      try {
+        const x = JSON.parse(row);
+        if (!Array.isArray(x) || x.length !== 3 || typeof x[0] !== "string") throw new NotALine();
+        l = { id: (id = x[0]), at: lower(x[1], bigs) };
+      } catch (e) { if (e instanceof NoText) damaged.set(`${name} ${i}`, id); else unread.push(`${name} ${i}`); continue; }
       // (one id, two texts: two versions of the app may write one step differently. Both say the same; every browser takes
       //  the same one)
       const was = lines.get(l.id);
       if (!was || textOf(l) < textOf(was)) lines.set(l.id, l);
     }
   }
-  return { lines, damaged: damaged.sort() };
+  // (a line that another log has isn't lost)
+  return { lines, damaged: [...damaged].filter(([, id]) => id === null || !lines.has(id)).map(([name]) => name).sort(), unread: unread.sort() };
 }
 /** The lines of `have` that no log in the drive has. */
 export const unsent = (have: Iterable<Line>, drive: ReadonlyMap<string, Line>): Line[] => [...have].filter((l) => !drive.has(l.id));
@@ -193,71 +218,100 @@ export const unsent = (have: Iterable<Line>, drive: ReadonlyMap<string, Line>): 
 export type Plan = {
   write: LogFiles;
   remove: string[];
-  /** lines too long for the drive: they stay in this browser */
+  /** lines too long, or nested too deep, for the drive: they stay in this browser */
   tooLong: string[];
 };
-type Part = { k: number; size: number; name: string; rows?: string[] };
-const rowsOf = async (b: Uint8Array) => { const rows = (await unpack(b)).text.split("\n"); rows.pop(); return rows; };
+type Part = { k: number; size: number; name: string; rows?: string[]; stuck?: boolean };
 // (a packed text's length, as its file ends with)
 const lengthOf = (b: Uint8Array) => (b.length < 18 ? 0 : new DataView(b.buffer, b.byteOffset + b.length - 4, 4).getUint32(0, true));
 // (which size a part is of: 0 the smallest)
 const levelOf = (size: number) => { let l = 0; for (let s = TT.tail; size >= s * TT.fan && s < TT.most; s *= TT.fan) l++; return l; };
+const lengthsOf = (rows: string[]) => rows.reduce((n, r) => n + r.length + 1, 0);
 
-const holdsText = async (b: Uint8Array | undefined, sha: string) => { if (!b) return false; const { text, whole } = await unpack(b); return whole && (await sha256(text)) === sha; };
+const holdsText = async (b: Uint8Array | undefined, sha: string) => { const t = b && (await unpack(b)).text; return typeof t === "string" && (await sha256(t)) === sha; };
 /** What this browser writes to add `fresh` to its log: the last part again, longer, or a new one; and small parts packed
  *  into larger. `files`: the folder's files as they are in the drive. Only files of `log` are written or removed (and
- *  long texts added, whose names are what they hold). */
-export async function addTo(files: LogFiles, log: string, fresh: Line[]): Promise<Plan> {
-  const write: LogFiles = new Map(), remove = new Set<string>(), tooLong: string[] = [];
+ *  long texts added, whose names are what they hold).
+ *  `damaged`: what `readLogs` said of these files. Those of `log` are written anew with the lines still in them, and the
+ *  others are in `fresh`, as the drive doesn't have them. So this is only for a browser that keeps every line it wrote
+ *  here; one that doesn't gives none: they're left as they are, and are said to be damaged. */
+export async function addTo(files: LogFiles, log: string, fresh: Line[], damaged: readonly string[] = []): Promise<Plan> {
+  const write: LogFiles = new Map(), remove = new Set<string>(), tooLong: string[] = [], dirty = new Set<Part>();
   const parts: Part[] = [];
+  // (only the last part is unpacked, the damaged ones, and those that become one)
+  const rows = async (p: Part): Promise<string[]> => {
+    if (!p.rows) { const r = await rowsOf(files.get(p.name)!); p.rows = r.rows; p.stuck = !r.whole; }
+    return p.rows;
+  };
   for (const [name, bytes] of files) {
     const n = parseName(name);
-    if (n && "log" in n && n.log === log) parts.push({ k: n.k, size: lengthOf(bytes), name });
+    if (!n || !("log" in n) || n.log !== log) continue;
+    const p: Part = { k: n.k, size: lengthOf(bytes), name };
+    if (damaged.includes(name)) {
+      p.size = lengthsOf(await rows(p));
+      p.stuck = false;
+      if (!p.rows!.length) { remove.add(name); continue; }
+      dirty.add(p);
+    }
+    parts.push(p);
   }
   parts.sort((a, b) => a.k - b.k);
-  // (only the last part is unpacked, and those that become one)
-  const rows = async (p: Part) => (p.rows ??= await rowsOf(files.get(p.name)!));
-  const end = parts.at(-1);
+  let last = parts.at(-1);
   // (numbers go up by the lines written, and past a part cut short: a number is never used for other lines)
-  let next = end ? end.k + Math.max(1, (await rows(end)).length) : 0;
-  const dirty = new Set<Part>();
-  let last: Part | undefined = parts.at(-1);
+  let next = last ? last.k + Math.max(1, (await rows(last)).length) : 0;
+  // (the last parts of about one size, `fan` of them: one part, under the first one's number. A larger one among them would
+  //  keep small ones apart for good: twice as many are made one whatever their sizes)
+  const packed = async () => {
+    for (;;) {
+      const to = parts.length - (parts.length && parts.at(-1)!.size < TT.tail ? 1 : 0);
+      let run: Part[] = [];
+      for (let lv = 0; !run.length && lv <= levelOf(TT.most); lv++) {
+        let i = to, most = 0;
+        for (; i > 0 && !parts[i - 1].stuck && parts[i - 1].size < TT.most && levelOf(parts[i - 1].size) <= lv; i--) if (levelOf(parts[i - 1].size) === lv) most++;
+        if (most >= TT.fan || to - i >= 2 * TT.fan) run = parts.slice(i, to);
+      }
+      // (no longer than it needs to be never to be written again)
+      let n = 0, size = 0;
+      while (n < run.length && size < TT.most) size += run[n++].size;
+      if (n < 2) return;
+      run = run.slice(0, n);
+      for (const p of run) await rows(p);
+      // (one can't be read whole: it stays as it is)
+      if (run.some((p) => p.stuck)) continue;
+      const one: Part = { k: run[0].k, size, name: run[0].name, rows: run.flatMap((p) => p.rows!) };
+      for (const p of run) { dirty.delete(p); if (files.has(p.name)) remove.add(p.name); }
+      parts.splice(parts.indexOf(run[0]), n, one);
+      dirty.add(one);
+    }
+  };
   for (const l of fresh) {
-    const bigs = new Map<string, string>(), row = JSON.stringify([l.id, await lift(l.at, bigs)]);
-    if (row.length > TT.line || [...bigs.values()].some((t) => t.length > TT.line)) { tooLong.push(l.id); continue; }
+    const bigs = new Map<string, string>();
+    let row: string;
+    try {
+      const at = await lift(l.at, bigs);
+      if (JSON.stringify([l.id, l.at]).length > TT.line) throw new NotALine();
+      row = await rowOf(l.id, at);
+    } catch (e) { if (!(e instanceof NotALine)) throw e; tooLong.push(l.id); continue; }
     // (one there already is only left alone if it's whole)
     for (const [s, t] of bigs) if (!write.has(bigName(s)) && !(await holdsText(files.get(bigName(s)), s))) write.set(bigName(s), await pack(t));
-    if (!last || last.size >= TT.tail) { last = { k: next, size: 0, name: partName(log, next), rows: [] }; parts.push(last); }
+    if (!last || last.stuck || last.size >= TT.tail) { last = { k: next, size: 0, name: partName(log, next), rows: [] }; parts.push(last); }
     last.rows!.push(row);
     last.size += row.length + 1;
     next = Math.max(next + 1, last.k + last.rows!.length);
     dirty.add(last);
   }
-  if (!dirty.size) return { write, remove: [], tooLong };
-  // (the last `fan` full parts of one size: one part, under the first one's number)
-  for (let packed = true; packed; ) {
-    packed = false;
-    const full = parts.filter((p) => p.size >= TT.tail && p.size < TT.most), at = full.length - TT.fan;
-    if (at < 0) break;
-    const run = full.slice(at), lv = levelOf(run[TT.fan - 1].size), i = parts.indexOf(run[0]);
-    if (run.reduce((x, p) => x + p.size, 0) > 2 * TT.most || run.some((p, j) => levelOf(p.size) !== lv || parts[i + j] !== p)) break;
-    const one: Part = { k: run[0].k, size: run.reduce((x, p) => x + p.size, 0), name: run[0].name, rows: [] };
-    for (const p of run) one.rows!.push(...(await rows(p)));
-    for (const p of run) { dirty.delete(p); if (files.has(p.name)) remove.add(p.name); }
-    parts.splice(i, TT.fan, one);
-    dirty.add(one);
-    packed = true;
-  }
+  if (dirty.size) await packed();
   for (const p of dirty) { write.set(p.name, await pack(p.rows!.join("\n") + "\n")); remove.delete(p.name); }
   return { write, remove: [...remove], tooLong };
 }
 
 /** Whether `log` in the drive is as this browser left it: `mine`, the SHA-256 of each of its files as this browser last
  *  wrote them. False: something else writes as this browser (its storage was copied), or a file of it was changed or lost:
- *  the browser takes a new name (`newId`) and never writes under this one again. */
-export async function stillMine(files: LogFiles, log: string, mine: ReadonlyMap<string, string>): Promise<boolean> {
+ *  the browser takes a new name (`newId`) and never writes under this one again. A file of `damaged` (`readLogs`) is still
+ *  its own, for a browser that will write it anew (`addTo`). */
+export async function stillMine(files: LogFiles, log: string, mine: ReadonlyMap<string, string>, damaged: readonly string[] = []): Promise<boolean> {
   const own = [...files].filter(([name]) => { const n = parseName(name); return !!n && "log" in n && n.log === log; });
   if (own.length !== mine.size) return false;
-  for (const [name, bytes] of own) if (mine.get(name) !== (await sha256(bytes))) return false;
+  for (const [name, bytes] of own) if (!mine.has(name) || (!damaged.includes(name) && mine.get(name) !== (await sha256(bytes)))) return false;
   return true;
 }
