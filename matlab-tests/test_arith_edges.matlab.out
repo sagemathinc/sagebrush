@@ -1,0 +1,130 @@
+double 2x2 [0.76923890139999995+0.63896127629999999i 0+0i;0+0i 0.45483242280000002+0.89057704169999996i]
+double 2x2 [-1.251952645-0.28072150759999998i -1.8250293377-0.41006222580000001i;-2.7375440065999999-0.61509333870000005i -3.9894966516000001-0.89581484629999997i]
+double 2x2 [10.482739389600001 14.151878828299999;21.2278182425 31.710557632099999]
+double 2x2 [0.76923890139999995 0.63896127629999999;-0.63896127629999999 0.76923890139999995]
+double 2x2 [-4.25 -3.75;-3.75 -4.25]
+double 2x2 [0.55368856710000003+0.46439416280000001i 0.80696072699999999-0.21242647880000001i;1.2104410905-0.31863971810000002i 1.7641296577000001+0.14575444470000001i]
+double 2x2 [7 10;15 22]
+double 1x9 [0 0 0 Inf Inf 0 Inf 1 NaN]
+double 1x2 [0.5 0]
+double 1x3 [1 1.7724538509000001 3.1415926536000001]
+logical 1x1 true
+double 1x3 [10 100 1000]
+double 1x1 5
+double 1x2 [13 1.4142135624000001]
+double 0x3 []
+double 0x0 []
+double 1x1 2
+double 1x1 NaN+NaNi
+double 1x1 -Inf+Infi
+double 1x1 Inf-Infi
+double 1x1 1
+double 1x1 -1
+double 1x1 Inf-Infi
+double 1x1 11
+double 1x1 41
+single 1x5 [0 0.25 0.5 0.75 1]
+single 1x1 4.76837158203125e-07
+refused: MATLAB:nologicalnan
+refused: MATLAB:nologicalnan
+refused: MATLAB:nologicalnan
+refused: MATLAB:UndefinedFunction
+refused: MATLAB:UndefinedFunction
+refused: MATLAB:UndefinedFunction
+refused: MATLAB:isprime:InputNotPosInt
+refused: MATLAB:isprime:InputNotPosInt
+double 2x2 [1 0.5;0 1]
+double 2x2 [1.25 0.25;-0.25 0.75]
+double 2x2 [1 -1.5;0 1]
+double 2x6 [1 0 2 0 0 0;0 1 0 2 0 0]
+double 3x3 [1.4142135624000001 0 0;0 1.4142135624000001 0;0 0 2.2360679774999999]
+double 3x3 [1 1 1;1 1 1;1 1 1]
+double 3x3 [1.3333333332999999 0.33333333329999998 0.33333333329999998;0.33333333329999998 1.3333333332999999 0.33333333329999998;0.33333333329999998 0.33333333329999998 1.3333333332999999]
+refused: This power of a matrix without a full set of independent eigenvectors can't be computed accurately in Sagebrush.
+double 1x4 [-Inf Inf Inf Inf]
+refused: MATLAB:sizeDimensionsMustMatch
+refused
+double 2x2 [1 41421356;0 1]
+double 2x2 [1 4999;0 1]
+double 2x2 [2 200000000;0 4]
+double 2x2 [0.1834569747+0.98302774039999996i 0+0i;0+0i -0.58625493429999997+0.81012662719999995i]
+double 1x3 [7 35 10]
+logical 1x1 true
+double 2x2 [1 0.29999999999999999;0 1]
+double 2x2 [1 -1.7;0 1]
+double 2x2 [1 1.0000000005;0 1]
+double 2x2 [1000000000 0.29999999999999999;0 1000000000]
+double 2x2 [1+0i 0+1i;0+0i 1+0i]
+double 2x2 [2 1.3862943611;0 2]
+double 2x2 [-2+0i -1.3862943611-6.2831853072000001i;0+0i -2+0i]
+double 3x3 [1.6245047927 0.56857667739999995 -0.042643250799999997;0 1.6245047927 0.56857667739999995;0 0 1.6245047927]
+double 2x2 [0.58778525230000001+0.80901699439999997i -0.1763355757-0.24270509830000001i;0+0i 0.58778525230000001+0.80901699439999997i]
+double 3x3 [0 0 0;0 1 2.5;0 0 1]
+single 2x2 [1 0.5;0 1]
+logical 1x1 true
+refused: This power of a matrix without a full set of independent eigenvectors can't be computed accurately in Sagebrush.
+refused: This power of a singular matrix without a full set of independent eigenvectors is not supported in Sagebrush.
+refused: 0 to the power of a matrix without a full set of independent eigenvectors is not supported in Sagebrush.
+double 3x3 [1000 23114441334 0;0 1231 0;0 0 1000]
+double 2x2 [0.20787957639999999 0;0 1]
+double 2x2 [0.76923890139999995+0.63896127629999999i 0+0i;0+0i 2+0i]
+double 2x2 [0.70710678120000003+0.70710678120000003i 0.35355339060000002-0.35355339060000002i;0+0i 0.70710678120000003+0.70710678120000003i]
+logical 1x1 true
+logical 1x1 true
+logical 1x1 true
+logical 1x1 true
+logical 1x1 true
+logical 1x1 true
+logical 1x1 true
+logical 1x2 [true true]
+logical 1x2 [true true]
+logical 1x1 true
+single 1x1 1
+single 1x1 1000000
+double 1x1 1
+double 1x4 [2 9 24 101]
+double 1x1 Inf+2.2302733027705558e+307i
+double 1x2 [Inf+3.0312556957092698e+307i -Inf+3.0312556957092698e+307i]
+double 1x2 [Inf+3.0312556957092698e+307i Inf-3.0312556957092698e+307i]
+double 1x1 Inf+2.2657891019514381e+307i
+double 1x1 Inf+1.5001382836657024e-15i
+double 1x1 0+NaNi
+double 1x1 Inf+NaNi
+double 1x1 Inf+NaNi
+double 1x3 [0 NaN 2.7182818284590451]
+double 1x1 0+Infi
+double 1x1 Inf
+double 1x1 NaN
+double 1x1 NaN
+double 1x1 NaN+NaNi
+char 1x6 ['single']
+logical 1x1 true
+double 1x1 NaN
+double 1x2 [1 0]
+refused: MATLAB:UndefinedFunction
+refused: MATLAB:UndefinedFunction
+double 1x2 [2.2204460492503131e-16 2.2204460492503131e-16]
+char 1x6 ['single']
+refused: MATLAB:nologicalnan
+refused: MATLAB:nologicalnan
+logical 1x3 [true false true]
+double 1x2 [0 3]
+double 1x2 [0 3]
+double 1x2 [0 3]
+double 1x1 NaN
+refused: MATLAB:isprime:InputNotPosInt
+refused: MATLAB:isprime:InputNotPosInt
+refused: MATLAB:UndefinedFunction
+refused: MATLAB:UndefinedFunction
+double 1x2 [1249 -40020]
+logical 1x1 true
+double 1x2 [0 0]
+logical 1x1 true
+double 1x2 [500 20000]
+logical 1x1 true
+logical 1x3 [true true true]
+double 1x3 [30039 30039 94248]
+logical 1x3 [true true true]
+double 1x3 [10000 10000 31416]
+logical 1x3 [true true true]
+double 1x3 [10000 10000 31416]

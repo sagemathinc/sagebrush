@@ -17,6 +17,7 @@ check bun $P/disk-gate.ts "$out/disk-gate"
 check bun $P/leavers.ts "$out/leavers"
 check bun $P/files-limits.ts
 check bun $P/sync-e2e.ts "$out/sync-e2e"
+check bun $P/sync-off.ts "$out/sync-off"
 check bun $P/alarms.ts "$out/alarms"
 check bun $P/alarm-index.ts "$out/alarm-index"
 check bun $P/r2-contract.ts "$out/r2-contract"
@@ -29,6 +30,7 @@ check bun $P/auth-signup.ts "$out/auth-signup"
 check bun $P/auth-machine.ts "$out/auth-machine"
 check bun $P/auth-e2e.ts "$out/auth-e2e"
 check bun $P/auth-cli.ts "$out/auth-cli"
+check bun $P/account-delete.ts "$out/account-delete"
 # (sign-in in a real browser: its own forms, its own Origin and cookies)
 check env CHROME=google-chrome bun $P/auth-browser.ts "$out/auth-browser"
 # (the whole site on the portable server: ASSETS against the Miniflare asset worker, the site and files listeners, the
@@ -40,6 +42,9 @@ check env CHROME=google-chrome bun $P/site-browser.ts "$out/site-browser"
 # (the site's own relay: the hosted relay's suite on the portable server's objects, then the whole server with it on)
 check bun $P/relay-suite.ts "$out/relay-suite"
 check bun $P/relay.ts "$out/relay"
+# (the place for people's hosts' folders, with a host that saves there)
+check bun $P/host-drives.ts "$out/host-drives"
+check bun $P/drive-feed.ts "$out/drive-feed"
 check bun $P/daily.ts "$out/daily"
 check bun $P/r2-readonly.ts "$out/r2-readonly"
 check bun $P/size-packet.ts "$out/size-packet"

@@ -61,6 +61,20 @@ try {
   const push0 = await cloud(cA1, t0.token, "POST", `volumes/${vid}/pushes`, { json: { base_generation: 0 } });
   ok(push0.status === 201, "a push opened by the session");
 
+  // (a feed (feed.ts): what it was told, and how it was closed)
+  const feed = async (cookie, token) => {
+    const r = await h.fetchAt(h.url, "/api/cloud/v1/feed", { headers: { cookie, origin: h.url, upgrade: "websocket", "sec-websocket-protocol": `sagebrush-drive-feed, token.${token}, account.${hashOf(A)}` } });
+    if (r.status !== 101) return { status: r.status };
+    const s = { status: 101, told: [], closed: null };
+    r.webSocket.addEventListener("message", (e) => s.told.push(JSON.parse(e.data)));
+    r.webSocket.addEventListener("close", (e) => (s.closed = e.code));
+    r.webSocket.accept();
+    return s;
+  };
+  const until = async (f) => { for (let i = 0; i < 300 && !f(); i++) await new Promise((r) => setTimeout(r, 50)); return f(); };
+  const bySession = await feed(cA1, t0.token);
+  ok(bySession.status === 101, "no key chain: a feed by the session's own token");
+
   // ---- the chain begins: a session's token, given before or not, is nothing now
   await genesis(lap);
   await add(lap, phone);
@@ -117,7 +131,11 @@ try {
   };
   const commit = (cookie, token, json) => cloud(cookie, token, "POST", `volumes/${vid}/commit`, { json });
 
+  const byLap = await feed(cA1, p1.token), byPhone = await feed(cA2, tPhone);
+  ok(byLap.status === 101 && byPhone.status === 101 && (await feed(cA2, p1.token)).status === 401 && (await feed(cA1, t0.token)).status === 401, "a feed by a device's token, in its own session only; none by a session's");
   const c1 = await commit(cA1, p1.token, await stage(cA1, p1.token, 0, "one"));
+  const movedTo = (s, generation) => s.told.some((m) => m.t === "volume" && m.vid === vid && m.generation === generation);
+  ok((await until(() => movedTo(byLap, 1) && movedTo(byPhone, 1))) && (await until(() => bySession.closed === 4411)) && !movedTo(bySession, 1), "a commit: both devices are told; the feed from before the chain is closed to connect again, told nothing: " + JSON.stringify([byLap, byPhone, bySession]));
   ok(c1.status === 200 && (await head()).device === lap.id, "a commit: HEAD names the device by its id in the chain: " + JSON.stringify(c1));
   // (the push the session opened before the chain began isn't the device's: nothing of it is committed)
   ok((await cloud(cA1, p1.token, "POST", `volumes/${vid}/pushes/${push0.push_id}/renew`, { json: {} })).status === 410, "a push opened by a session isn't a device's");
@@ -156,6 +174,8 @@ try {
     ok(unsaid.status === 503 && (await head()).generation === 1, "the account can't say at the swap: 503, HEAD where it was: " + JSON.stringify(unsaid));
     const r = await commit(cA1, p1.token, again);
     ok(r.status === 200 && r.generation === 2, "and commits: " + JSON.stringify(r));
+    ok((await until(() => movedTo(byLap, 2) && byPhone.closed === 4403)) && !movedTo(byPhone, 2), "the device that stayed is told; the removed one's feed is closed, told nothing: " + JSON.stringify([byLap, byPhone]));
+    ok((await feed(cA2, tPhone)).status === 403, "and a removed device gets no feed");
     // (a compaction asks at its swap as well)
     const { push_id: p } = await cloud(cA1, p1.token, "POST", `volumes/${vid}/pushes`, { json: { base_generation: 2 } }), set = "set-" + "a".repeat(32);
     await cloud(cA1, p1.token, "PUT", `volumes/${vid}/pushes/${p}/objects/${sha("shard")}`, { body: "shard" });
@@ -237,14 +257,15 @@ try {
   await remove(lap, tablet);
   const cutOff = await cloud(cA2, tTablet, "GET", `volumes/${vid}/head`);
   ok(cutOff.status === 403 && cutOff.code === "removed", `and removed with sync off, no longer: ${cutOff.status} ${cutOff.code}`);
-  // (another account at this object, and an account with no chain: nothing)
+  // (another account at this object, and an account with no chain)
   const accounts = await h.mf.getDurableObjectNamespace("SYNC_ACCOUNT", "sync"), account = accounts.get(accounts.idFromName("acct:" + hashOf(A)));
   ok((await account.e2eChain({ account: B, from: 0 })).error?.code === "forbidden" && (await account.cloudProof({ account: B, device: lap.id, challenge: t1.challenge, sig: "A".repeat(86) })).error?.code === "forbidden", "with sync off, another account's id at this account's object: refused");
   const genB = (await req(cB, "GET", "/api/sync/v1/status")).generation;
   await req(cB, "POST", "/api/sync/v1/delete", { json: { confirm: "delete", generation: genB } });
   let stB;
   for (let i = 0; i < 100 && (stB = (await req(cB, "GET", "/api/sync/v1/status")).state) !== "off"; i++) await new Promise((r) => setTimeout(r, 100));
-  ok(stB === "off" && (await req(cB, "GET", "/api/sync/v1/e2e/chain?from=0")).status === 403 && "token" in (await ask(cB)), "an account with no chain, sync off: no chain is begun or read, and its session is the device");
+  const none = await req(cB, "GET", "/api/sync/v1/e2e/chain?from=0");
+  ok(stB === "off" && none.status === 200 && none.entries.length === 0 && "token" in (await ask(cB)), `an account with no chain, sync off: it is told that there is none (it may begin one, for its cloud volumes: test-my-files-chain.mjs), and its session is the device: ${none.status}`);
 } finally {
   await h.stop();
 }

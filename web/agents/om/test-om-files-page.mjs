@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../../test-port.mjs";
+import { plainBox } from "../plain-box.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const KEY = "sk-or-v1-" + "fedcba9876543210".repeat(4);
@@ -115,7 +116,7 @@ try {
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result.value; };
   const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
   await send("Runtime.enable");
-  await send("Page.enable");
+  await send("Page.enable"); await plainBox(send);
   await send("DOM.enable");
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
 
@@ -273,7 +274,7 @@ try {
   }
   const tex = join(upDir, "paper.tex");
   writeFileSync(tex, "\\documentclass{article}\n");
-  await ev(`(document.getElementById('attach-add').click(), true)`);
+  await ev(`(document.getElementById('attach-add').click(), document.querySelector('#plus-menu [role=menuitem]').click(), true)`);
   const accept = await ev(`[...document.querySelectorAll('input[type=file]')].at(-1).accept`);
   ok("F-pick-any", accept === "", "the + takes any file for an open model's chat", accept);
   const doc = await send("DOM.getDocument", { depth: -1 });
@@ -292,7 +293,7 @@ try {
   // (an attached .ipynb: saved as a notebook document, as the Files section's upload makes it, and read as Markdown)
   const nbFile = join(upDir, "nb.ipynb");
   writeFileSync(nbFile, JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [{ id: "a", cell_type: "code", metadata: {}, source: "print(42)", outputs: [], execution_count: null }] }));
-  await ev(`(document.getElementById('attach-add').click(), true)`);
+  await ev(`(document.getElementById('attach-add').click(), document.querySelector('#plus-menu [role=menuitem]').click(), true)`);
   {
     const d2 = await send("DOM.getDocument", { depth: -1 });
     const q2 = await send("DOM.querySelectorAll", { nodeId: d2.root.nodeId, selector: "input[type=file]" });
@@ -309,15 +310,10 @@ try {
   await say("READNB the notebook", `/done READNB after 1 tool calls/.test(${TEXT}(document.getElementById('log'))) && document.querySelector('#stop').hidden`);
   ok("F-upload-nb-read", /```\{code-cell\} python/.test(results.at(-1) ?? "") && /print\(42\)/.test(results.at(-1) ?? ""), "…and the agent reads it as Markdown with its code cell", results.at(-1));
 
-  // ---- Model settings: "Let it change files outside this browser", off by default, with its warning; kept per model
+  // ---- what it may do with files is the message box's + (test-agents-plus.mjs), not Model settings'
   await ev(`(document.querySelector('.om-line').click(), true)`);
-  await until(`!!document.querySelector('dialog.om-set-dlg .om-write-hosts')`);
-  const setting = await ev(`(() => { const c = document.querySelector('dialog.om-set-dlg .om-write-hosts'); const w = c.closest('section, div')?.querySelector('.om-warn')?.textContent ?? ''; return { on: c.checked, label: c.parentElement.textContent, warn: w }; })()`);
-  ok("F-write-hosts-off", setting.on === false && /outside this browser/.test(setting.label) && /never hidden ones/.test(setting.warn) && /trust/.test(setting.warn), "Model settings: changing files outside this browser is off by default, with a warning", setting);
-  await ev(`(() => { const c = document.querySelector('dialog.om-set-dlg .om-write-hosts'); c.checked = true; c.dispatchEvent(new Event('change')); document.querySelector('dialog.om-set-dlg').close(); return true; })()`);
-  await ev(`(document.querySelector('.om-line').click(), true)`);
-  await until(`!!document.querySelector('dialog.om-set-dlg .om-write-hosts')`);
-  ok("F-write-hosts-kept", (await ev(`document.querySelector('dialog.om-set-dlg .om-write-hosts').checked`)) === true, "…turned on, it's kept for this chat's model");
+  await until(`!!document.querySelector('dialog.om-set-dlg')`);
+  ok("F-settings-no-files", await ev(`!/files/i.test(document.querySelector('dialog.om-set-dlg').textContent)`), "Model settings says nothing of files");
   await ev(`(document.querySelector('dialog.om-set-dlg').close(), true)`);
 
   // ---- a chat named by a note, its first turn failed before it had a working folder (no key), its context cleared, then

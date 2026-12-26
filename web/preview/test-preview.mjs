@@ -251,9 +251,9 @@ test('mock switches require a preview host; explicit query overrides build defau
     globalThis.__SAGEBRUSH_PREVIEW__ = { host: 'latex.sagebrush.cloud', mocks: ['sagetex'] };
     globalThis.location = new URL('https://latex.sagebrush.cloud/');
     assert.equal(mockEnabled('sagetex'), true);
-    globalThis.location = new URL('https://latex.sagebrush.cloud/?mock=remote-kernel');
+    globalThis.location = new URL('https://latex.sagebrush.cloud/?mock=agent-feed');
     assert.equal(mockEnabled('sagetex'), false);
-    assert.equal(mockEnabled('remote-kernel'), true);
+    assert.equal(mockEnabled('agent-feed'), true);
     globalThis.location = new URL('https://sagebrush.space/?mock=sagetex');
     assert.equal(mockEnabled('sagetex'), false);
   } finally {

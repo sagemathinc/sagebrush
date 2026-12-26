@@ -7,6 +7,9 @@
 // markup makes no element; a computer that stops is shown as it was, with nothing to press; one forgotten leaves nothing.
 // What it says is what the computer does: the budget with what was raised, the next runs, a paused version, a wake kept.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-activity.mjs
+import "../own-home.mjs";
+import { nextAllowed } from "../../host/src/sensors/schedule.ts";
+import { when } from "./window/window.ts";
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -41,8 +44,8 @@ process.env.STUB_REQUESTS = join(home, "requests.jsonl");
 process.env.STUB_HOLD = join(home, "hold");
 const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
 // (what the test does before one of the page's calls is answered)
-const before = {}, call0 = VerbTable.prototype.call;
-VerbTable.prototype.call = async function (name, raw, ctx) { await before[name]?.(raw); return call0.call(this, name, raw, ctx); };
+const before = {}, after = {}, gone = new Set(), call0 = VerbTable.prototype.call;
+VerbTable.prototype.call = async function (name, raw, ctx) { await before[name]?.(raw); const a = await call0.call(this, gone.has(name) ? "none.such" : name, raw, ctx); return after[name]?.(a) ?? a; };
 let H = startHost({ ...hostOpts, port: 0 });
 const home2 = mkdtempSync(join(tmpdir(), "sb-agents-acthome2-"));
 const H2 = startHost({ ...hostOpts, dir: join(home2, ".sagebrush-host"), name: "workshop", home: home2, work: join(home2, "work"), port: 0 });
@@ -74,7 +77,7 @@ try {
   await send("Runtime.enable");
   await send("Page.enable");
   // (window.lag: so many ms for each message from a computer to come in, in their order)
-  await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const W = WebSocket; let left = 0; window.lag = 0; window.WebSocket = class extends W { constructor(...a) { super(...a); this.addEventListener("message", (e) => { if (e.late || (!window.lag && !left)) return; e.stopImmediatePropagation(); left++; setTimeout(() => { left--; const x = new MessageEvent("message", { data: e.data, origin: e.origin }); x.late = true; this.dispatchEvent(x); }, Math.max(window.lag, 1)); }); } }; })()` });
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const W = WebSocket; let left = 0; window.lag = 0; window.WebSocket = class extends W { constructor(...a) { super(...a); (window.socks ??= []).push(this); this.addEventListener("message", (e) => { if (e.late || (!window.lag && !left)) return; e.stopImmediatePropagation(); left++; setTimeout(() => { left--; const x = new MessageEvent("message", { data: e.data, origin: e.origin }); x.late = true; this.dispatchEvent(x); }, Math.max(window.lag, 1)); }); } }; })()` });
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
   const go = async (url) => {
     await send("Page.navigate", { url });
@@ -113,7 +116,19 @@ try {
   const D = "dialog.win ", has = (q, re, ms) => seen(`${re}.test(document.querySelector(${JSON.stringify(q)})?.innerText ?? "")`, ms);
   /** the person's own click (what a script's click isn't), on the button whose key starts so */
   const at = (q) => ev(`(() => { const e = document.querySelector(${JSON.stringify(q)}); if (!e || e.disabled) return null; e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
-  const mouse = async (q) => { const p = await at(q); if (!p) return false; for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: p[0], y: p[1], button: "left", clickCount: 1 }); return true; };
+  //  (a list drawn anew between the look and the click can put something else there: such a click is caught before it does
+  //   anything, and made again)
+  const mouse = async (q) => {
+    for (let i = 0; i < 20; i++) {
+      const p = await at(q);
+      if (!p) return false;
+      await ev(`(window.aim?.abort(), window.aim = new AbortController(), window.hit = null, window.addEventListener("click", (e) => { window.aim.abort(); window.hit = !!document.querySelector(${JSON.stringify(q)})?.contains(e.target); if (!window.hit) { e.stopImmediatePropagation(); e.preventDefault(); } }, { capture: true, signal: window.aim.signal }), true)`);
+      for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: p[0], y: p[1], button: "left", clickCount: 1 });
+      if (await ev(`(window.aim.abort(), window.hit)`)) return true;
+      await sleep(50);
+    }
+    return false;
+  };
   const key = (k) => `${D}[data-key^="${k}"]`;
   const press = async (k) => (await seen(`!!document.querySelector(${JSON.stringify(key(k))}) && !document.querySelector(${JSON.stringify(key(k))}).disabled`, 5000)) && mouse(key(k));
   const said = (re, ms) => has(D + ".win-said", re, ms), body = () => text(D + ".win-body");
@@ -141,6 +156,7 @@ try {
   ok("A-other", await seen(`document.querySelector("#threads .thread.on")?.dataset.thread === ${JSON.stringify(docs.id)}`) && await ev(`document.querySelector("#activity-strip").hidden && document.querySelector("#chat-activity").hidden`), "another chat says nothing of it");
   await ev(`document.querySelector('#threads [data-thread="${nightly.id}"]').click()`);
   ok("A-strip", await has("#activity-strip", /wants “<b>Night<\/b> report” to run by itself/) && await ev(`!document.querySelector("#activity-strip b") && !document.querySelector("#chat-activity").hidden`), "its own chat says so over the message box, as text", await text("#activity-strip"));
+  ok("A-not-yet", await ev(`/: 0, 1 waits for you$/.test(document.querySelector("#chat-activity").title)`), "what isn't approved can't wake it yet", await ev(`document.querySelector("#chat-activity").title`));
   await shot("strip");
 
   // ---- read whole, then approved, by the person only
@@ -158,19 +174,90 @@ try {
   await propose(nightly, { kind: "script", title: "Night report", purpose: "Says how the night went.", language: "sh", script: "touch \"$HOME/../changed\"\necho '{\"wake\": true, \"summary\": \"fine\"}'" }, ping);
   ok("A-changed", await said(/has changed\. Review it again/) && await ev(`!document.querySelector(${JSON.stringify(key("yes"))})`), "it changed while it was read: folded, to be read again", await body());
   await press("read"); await has(D + ".act-ask.open", /The whole script, 2 lines/);
+  // (read, and taken back by its agent)
+  const back = await propose(nightly, { kind: "script", title: "Second try", purpose: "", language: "sh", script: "echo 1\necho 2\n", schedule: { kind: "daily", times: ["09:00", "17:30"], timezone: "Asia/Kathmandu" } });
+  await press(`read ${ID}/${back}`); await has(D + ".act-ask.open", /Second try/);
+  ok("A-lines", /The whole script, 2 lines/.test(await body()), "a line's end at the end of a script isn't one more line", await body());
+  const times = await text(D + "[data-runs]");
+  ok("A-zone", /^daily at 09:00, 17:30 \(Asia\/Kathmandu\); next, in your time: [^;]*\b\d\d:\d\d; [^;]*\d\d:\d\d; [^;]*\d\d:\d\d$/.test(times) && !/[AP]M/.test(times), "a schedule in another time zone: its next runs are said to be in the person's own, on the same clock", times);
+  await nightly.call("sensor_delete", { id: back });
+  ok("A-back", await said(/“Second try” doesn't wait any more: its agent took it back[^]*Nothing was approved here/), "taken back while it's read: said", await text(D));
+  await press("read"); await has(D + ".act-ask.open", /The whole script, 2 lines/);
   await press("yes");
   ok("A-approved", await said(/Approved “Night report”/) && (await verb(c1, "sensor.pending")).proposals.length === 0, "Approve approves what was shown", await text(D));
   ok("A-gone", await seen(`document.querySelector("#activity-btn .bcount").hidden && document.querySelector("#activity-strip").hidden`), "nothing waits any more: the count and the line go");
   ok("A-list", await has(D + ".win-body", /Night report", every hour/), "it's in the chat's list", await body());
+
+  await press(`row ${ID}/${ping}`); await has(D + ".act-more", /Next/);
+  ok("A-own-zone", !/your time/.test(await body()), "an hourly one has no zone to speak of", await body());
+  // (one paused by the person, and a file that isn't there yet)
+  const watching = await nightly.call("watch", { kind: "file", path: "~/work/app.log", regex: "ERROR.*" });
+  await verb(c1, "sensor.suspend", { id: ping });
+  ok("A-by-you", await has(D + ".act-more", /State\s+paused by you/), "paused by the person: said to them", await text(D + ".act-more"));
+  ok("A-awaits", await has(D + ".win-body", /app\.log[^]*waiting for the file/, 30000) && !/failing/.test(await body()), "a watched file that isn't there yet is waited for, not failing", [watching, await body()]);
+  await press("all");
+  const line = `${D}[data-key="chat ${ID}/${nightly.id}"] .act-when`;
+  ok("A-can", await has(line, /1 paused · 1 can wake it/) && !(await ev(`!!document.querySelector(${JSON.stringify(line + " .bad")})`)) && await ev(`document.querySelector("#chat-activity span").textContent === "1" && /: 1, 1 paused$/.test(document.querySelector("#chat-activity").title)`), "the paused one isn't counted as able to wake it", [await text(line), await ev(`document.querySelector("#chat-activity").title`)]);
+  await verb(c1, "sensor.resume", { id: ping }); await press(`chat ${ID}/${nightly.id}`);
+  for (const i of (await verb(c1, "sensor.list")).items.filter((i) => i.source === "watch" && i.conversation === nightly.id)) await verb(c1, "sensor.end", { id: i.id });
 
   // ---- one of the list
   await press(`row ${ID}/${ping}`);
   ok("A-facts", await has(D + ".act-more", /Wakes\s+0 in the last 24 hours/), "a line opens in place, with its facts", await text(D + ".act-more"));
   await press(`run ${ID}/${ping}`);
   ok("A-run", await said(/Started|as soon as it can/) && await has(D + ".act-more", /Last\s+woke, just now/, 15000), "Run now runs it, and the list says what came of it", await text(D + ".act-more"));
+  await press(`runs ${ID}/${ping}`);
+  ok("A-runs-list", await seen(`/you ran it/.test(document.querySelector("dialog.win .act-runs li")?.innerText ?? "") && /woke its agent: fine/.test(document.querySelector("dialog.win .act-runs li").innerText)`), "its last runs, and what each said", await body());
+  const ran = await ev(`document.querySelectorAll("dialog.win .act-runs li").length`);
+  await verb(c1, "sensor.run", { id: ping });
+  ok("A-runs-more", await seen(`document.querySelectorAll("dialog.win .act-runs li").length === ${ran + 1}`), "it ran again: the runs shown say so");
+  await press(`spec ${ID}/${ping}`);
+  ok("A-script", await has(D + ".act-more pre", /touch "\$HOME\/\.\.\/changed"/) && /As you approved it/.test(await text(D + ".act-more")) && !(await ev(`!!document.querySelector("dialog.win .act-runs")`)), "the script as it was approved, whole, in the runs' place", await text(D + ".act-more"));
   await shot("chat-list");
+  await press(`spec ${ID}/${ping}`);
+  await press(`suspend ${ID}/${ping}`);
+  ok("A-suspend", await said(/Paused until you resume it/) && (await verb(c1, "sensor.list")).items.find((i) => i.id === ping).state === "paused: by the person" && await has(D + ".act-more", /State\s+paused by you/), "one of them paused, alone", await text(D + ".act-more"));
+  await press(`resume ${ID}/${ping}`);
+  ok("A-on-again", await said(/It runs again/) && (await verb(c1, "sensor.list")).items.find((i) => i.id === ping).state === "active", "and on again");
+  gone.add("sensor.suspend"); await press(`suspend ${ID}/${ping}`);
+  ok("A-older", await said(/lab box runs an older host program, which can't do this\. Update it there/), "a computer that can't yet: said, nothing else"); gone.clear();
+  ok("A-woken", await seen(`[...document.querySelectorAll("#log .marker")].some((e) => /^Woken by “Night report”: "fine"(, and \\d more)?$/.test(e.textContent))`, 15000), "the chat says what woke its agent", await ev(`[...document.querySelectorAll("#log .marker")].map((e) => e.textContent)`));
   const v2 = await propose(nightly, { kind: "script", title: "Night report", purpose: "", language: "sh", script: "echo two" }, ping);
   ok("A-version", v2 === ping && await has(D + ".act-ask", /proposed a new version of this/), "a new version says it's one", await body());
+  await press(`read ${ID}/${ping}`);
+  ok("A-changes", await has(D + ".act-ask.open", /What changes, against the version you approved[^]*What for\s+Says how the night went\. → nothing[^]*The whole script, 1 line/) && await ev(`document.querySelectorAll("dialog.win .act-diff del").length === 2 && document.querySelector("dialog.win .act-diff ins")?.textContent === "+ echo two\\n"`), "what it changes, its fields and its lines, over the whole of it", await body());
+  await shot("changes");
+  // (its line opened under it: what was approved, beside what changes; and once the new one is approved, that one)
+  const pre = D + ".act-more pre", sums = `document.querySelectorAll("dialog.win .act-ask.open .act-diff del").length`;
+  if (!(await ev(`!!document.querySelector(${JSON.stringify(D + ".act-more")})`))) await press(`row ${ID}/${ping}`);
+  ok("A-changes-stay", await ev(`${sums} === 2`), "a line opened: the review keeps its comparison", await body());
+  await press(`spec ${ID}/${ping}`); await has(pre, /touch/);
+  ok("A-changes-both", await ev(`${sums} === 2`) && /touch/.test(await text(pre)), "the script shown too: both", await body());
+  gone.add("sensor.approved"); await press("shut"); await press(`read ${ID}/${ping}`); await has(D + ".act-ask.open", /The whole script, 1 line/); await sleep(300);
+  ok("A-changes-older", await ev(`![...document.querySelector("dialog.win .act-ask.open").childNodes].some((x) => x.nodeType === 3) && !/What changes/.test(document.querySelector("dialog.win .act-ask.open").innerText)`), "a computer that can't say what was approved: the proposal alone", await body()); gone.clear();
+  // (what one that's paused, or a prompt, changes: in words only, never an empty part)
+  const loose = `[...document.querySelector("dialog.win .act-ask.open").childNodes].some((x) => x.nodeType === 3)`, OLD = { kind: "script", title: "Night report", purpose: "Says how the night went.", language: "sh", script: "touch \"$HOME/../changed\"\necho '{\"wake\": true, \"summary\": \"fine\"}'" };
+  const review = async (x, re) => { await propose(nightly, x, ping); await said(/Review it again/, 3000); await press(`read ${ID}/${ping}`); return (await has(D + ".act-ask.open", re)) && !(await ev(loose)); };
+  await press("shut");
+  ok("A-only-script", await review({ ...OLD, script: "echo three" }, /What changes, against/) && await ev(`!document.querySelector("dialog.win .act-ask.open .act-cap + dl")`), "only its lines change: only they are said to", await body());
+  await press("shut");
+  ok("A-only-title", await review({ ...OLD, title: "Night words" }, /What changes, against[^]*Title\s+Night report → Night words/) && await ev(`!document.querySelector("dialog.win .act-ask.open .act-diff")`), "only its title", await body());
+  await press("shut");
+  ok("A-nothing", await review(OLD, /It's the same as the version you approved\./), "nothing", await body());
+  await press("shut");
+  ok("A-kind", await review({ kind: "prompt", title: "Night report", prompt: OLD.script }, /Kind\s+script → prompt\s+What for\s+Says how the night went\. → nothing\s+Language\s+sh → nothing\s+Time limit\s+\d+ s → nothing/), "a script that becomes a prompt: what goes with it is said", await body());
+  // (approved on another device while the approved one is being read)
+  await press("shut"); await review({ ...OLD, script: "echo four" }, /What changes/);
+  if (!/touch/.test(await text(pre))) await press(`spec ${ID}/${ping}`);
+  const four = (await verb(c1, "sensor.pending")).proposals.find((x) => x.id === ping).sha;
+  await verb(c1, "sensor.approve", { id: ping, sha: four });
+  ok("A-script-new", await has(pre, /^echo four\s*$/), "another version approved elsewhere: the script shown is that one", await text(D));
+  // (another version approved elsewhere before this page asked: nothing it lists has changed, as after it was away)
+  { const x = await propose(nightly, { ...OLD, script: "echo five" }, ping); await verb(c1, "sensor.approve", { id: x, sha: (await verb(c1, "sensor.pending")).proposals.find((y) => y.id === x).sha }); }
+  ok("A-script-quiet", await has(pre, /^echo five\s*$/, 8000), "…though nothing else about it changed: that one", await text(D));
+  await propose(nightly, OLD, ping); await press(`read ${ID}/${ping}`); await has(D + ".act-ask.open", /What changes/); await press("yes");
+  ok("A-script-again", await said(/Approved “Night report”/) && await has(pre, /touch/), "and approved here", await text(D));
+  await propose(nightly, { ...OLD, script: "echo two" }, ping);
   await press("no");
   ok("A-declined", await said(/The version you approved before stays\./) && (await verb(c1, "sensor.list")).items.some((i) => i.id === ping && i.state === "active"), "declined: the approved one runs on", await text(D));
   await press(`ask ${ID}/${ping}`);
@@ -224,6 +311,16 @@ try {
   const runs = (await text(D + "[data-runs]")).split("next")[1] ?? "", RT = `document.querySelector("dialog.win [data-runs]")?.textContent`;
   ok("A-runs", (runs.match(/:59/g) ?? []).length === 3 && !/:00/.test(runs), "the next runs are those the computer makes: none within 5 minutes of the one before", runs);
   await press("no"); await said(/Declined/); await until(`!document.querySelector('dialog.win [data-proposal="${day}"]')`);
+  // (the one it replaces ran just now: the first run keeps its distance from that, as the computer will)
+  const slot = Date.now(), soon = { kind: "daily", times: [new Date(slot + 120_000).toISOString().slice(11, 16)], timezone: "UTC" };
+  after["sensor.pending"] = (a) => ({ ...a, result: { proposals: a.result.proposals.map((x) => ({ ...x, slot })) } });
+  const near = await propose(docs, { kind: "prompt", title: "Soon", prompt: "Look.", schedule: soon });
+  await press(`read ${ID}/${near}`); await has(D + "[data-runs]", /next/);
+  const clock = (at) => new Date(at).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const want = nextAllowed({ kind: "prompt", schedule: soon }, slot, slot), plain = (s) => s.replace(/\s+/g, " ");
+  ok("A-runs-slot", want - slot > 80_000_000 && plain((await text(D + "[data-runs]")).split("; next ")[1] ?? "").startsWith(plain(clock(want))), "a new version's next run is said by the computer's rule: not within 5 minutes of the last one", [await text(D + "[data-runs]"), clock(want)]);
+  delete after["sensor.pending"];
+  await press("no"); await said(/Declined/); await until(`!document.querySelector('dialog.win [data-proposal="${near}"]')`);
   const often = await propose(docs, { kind: "script", title: "a".repeat(100), purpose: "", language: "sh", script: "exit 1", schedule: { kind: "interval", minutes: 1 } });
   await press(`read ${ID}/${often}`);
   if (!(await seen(`!!document.querySelector("dialog.win pre") && !!${RT}`, 5000))) throw new Error("the proposal isn't open");
@@ -237,7 +334,7 @@ try {
   ok("A-fails", /^paused: 10 failed/.test(await state()), "a script that fails ten times is paused", await state());
   await propose(docs, { kind: "script", title: "a".repeat(100), purpose: "", language: "sh", script: "exit 0" }, often);
   await press(`read ${ID}/${often}`);
-  ok("A-old-paused", await has(D + ".act-ask.open", /which is paused: 10 failed runs in a row\. If you approve this one, it runs/), "a new version of a paused one says the old one doesn't run", await body());
+  ok("A-old-paused", await has(D + ".act-ask.open", /which is paused: 10 failed runs in a row\. Approving this one starts it again/), "a new version of a paused one says the old one doesn't run", await body());
   await press("no");
   ok("A-old-stays", await said(/The version you approved before stays, paused/) && /^paused/.test(await state()), "nor after it's declined");
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 780, deviceScaleFactor: 1, mobile: true });
@@ -245,13 +342,40 @@ try {
   await wide();
   await verb(c1, "sensor.end", { id: often });
 
+  // ---- approved, and the answer to that never comes; a time zone given as an offset; what counts as able to wake
+  {
+    const lost = await propose(docs, { kind: "script", title: "Lost answer", purpose: "", language: "sh", script: "echo 1", schedule: { kind: "daily", times: ["09:00"], timezone: "+05:30" } });
+    await press(`read ${ID}/${lost}`);
+    ok("A-offset", await has(D + "[data-runs]", /\(\+05:30\); next, in your time: /), "a zone given as an offset: its runs are said to be in the person's time", await text(D + "[data-runs]"));
+    await ev(`(window.lag = 1e6, true)`);
+    await press("yes");
+    for (let i = 0; i < 100 && (await verb(c1, "sensor.pending")).proposals.length; i++) await sleep(50);
+    await ev(`(window.lag = 0, window.socks.forEach((w) => w.url.includes(":${H.transport.loopbackPort}/") && w.close()), window.dispatchEvent(new Event("online")), true)`);
+    ok("A-lost", await said(/“Lost answer” doesn't wait any more\. No answer came when you pressed Approve, so it may be approved/, 20000) && !/Nothing was approved/.test(await text(D)), "the answer to Approve lost: it's said that it may be approved", await text(D + ".win-said"));
+    // (another version of it proposed, read, and declined elsewhere: Approve was never pressed for that one)
+    const next = await propose(docs, { kind: "script", title: "Lost answer", purpose: "", language: "sh", script: "echo 2", schedule: { kind: "daily", times: ["09:00"], timezone: "+05:30" } }, lost);
+    await press(`read ${ID}/${next}`); await has(D + ".act-ask.open", /echo 2/); await verb(c1, "sensor.reject", { id: next });
+    ok("A-lost-other", next === lost && await said(/“Lost answer” doesn't wait any more: .*Nothing was approved here/) && !/may be approved/.test(await text(D + ".win-said")), "another version of it declined elsewhere: not said that it may be approved", [next, lost, await text(D + ".win-said")]);
+    await press(`chat ${ID}/${docs.id}`);
+    ok("A-offset-row", await has(D + ".win-body", /\(\+05:30\)[^]*your time/), "and in the list", await body());
+    await press("all");
+    await verb(c1, "sensor.pause", { paused: true });
+    const chatLine = `${D}[data-key="chat ${ID}/${docs.id}"] .act-when`;
+    ok("A-all-paused", await has(chatLine, /2 paused/) && !/can wake/.test(await text(chatLine)) && await seen(`document.querySelector("#chat-activity span").textContent === "0" && /: 0, 1 paused/.test(document.querySelector("#chat-activity").title)`), "all of them paused: none can wake an agent", [await text(chatLine), await ev(`[document.querySelector("#chat-activity").title, document.querySelector("#activity-btn").title]`)]);
+    await verb(c1, "sensor.pause", { paused: false });
+    ok("A-all-back", await has(chatLine, /2 can wake it/) && await seen(`document.querySelector("#chat-activity span").textContent === "1"`), "and on again: both", await text(chatLine));
+    await verb(c1, "sensor.end", { id: lost });
+  }
+
   // ---- what runs now
   writeFileSync(process.env.STUB_HOLD, "a long one");
   await verb(c1, "chat.send", { conversation: docs.id, id: "m-long-0000001", text: "echo a long one" });
   if (await seen(`/Running now[^]*docs/.test(document.querySelector("dialog.win .win-body").innerText)`, 8000)) {
     ok("A-running", await ev(`document.querySelector("#activity-btn").classList.contains("on")`), "a turn that runs is listed, and the button is lit");
+    let asked = null; before["chat.interrupt"] = (p) => { asked = p; }; const runs = H.chats.list().find((c) => c.id === docs.id).turn;
     await press(`stop ${docs.id}`);
     ok("A-stop", await seen(`!/Running now/.test(document.querySelector("dialog.win .win-body").innerText)`, 15000), "Stop stops it", await body());
+    ok("A-stop-turn", !!runs && asked?.turn === runs, "…naming the turn that was shown: a later one isn't ended by it", { asked, runs }); delete before["chat.interrupt"];
   } else ok("A-running", false, "a turn that runs is listed", await body());
   rmSync(process.env.STUB_HOLD, { force: true });
 
@@ -286,6 +410,38 @@ try {
   ok("A-folded", await seen(`!document.querySelector("dialog.win") && new URLSearchParams(location.search).get("chat") === ${JSON.stringify(own)}`), "Open shows it all the same", await ev("location.search"));
   await mouse("#activity-btn"); await press(`stop ${own}`);
   await seen(`!/Running now/.test(document.querySelector("dialog.win .win-body").innerText)`);
+
+  // ---- an idle agent whose turn was cut off: what can start it by itself, and the person's Stop for that turn
+  await shut();
+  // (a chat of its own: nothing else wakes it meanwhile)
+  const idle = await agent(H, c1, "idle", []);
+  const cutId = await propose(idle, { kind: "prompt", title: "Tidy the notes", prompt: "Tidy." }), cutSha = (await verb(c1, "sensor.pending")).proposals.find((p) => p.id === cutId).sha;
+  await verb(c1, "sensor.approve", { id: cutId, sha: cutSha });
+  await go(`${origin}/agents/?speed=20&chat=${idle.id}`);
+  ok("A-wakes", await has("#activity-wakes", /^Can start by itself: "Tidy the notes", /), "an idle agent: one line over the message box says what can start it", await text("#activity-wakes"));
+  const stopsOf = () => H.chats.get(idle.id).after(0, 1e9).filter((e) => e.method === "chat.stop").map((e) => e.params.turn_id);
+  ok("A-dont-none", !(await ev(`!!document.querySelector("#log [data-dont]")`)), "its last turn completed: nothing to stop");
+  await verb(c1, "chat.send", { conversation: idle.id, id: "m-idle-cut-1", text: "hold it" });
+  ok("A-wakes-busy", await seen(`document.querySelector("#activity-wakes").hidden`), "while it works, the line is gone");
+  for (let i = 0; i < 200 && H.chats.isRunning(idle.id); i++) await sleep(50);
+  await verb(c1, "chat.send", { conversation: idle.id, id: "m-idle-cut-2", text: "exits 3" });
+  ok("A-dont", await seen(`document.querySelectorAll("#log [data-dont]").length === 1`) && await has("#activity-wakes", /Tidy the notes/) && await has("#log", /Cut off: /), "its program ended under a turn: that turn says so, and offers “Don't go on”, and the line is back", [H.chats.list().find((c) => c.id === idle.id)?.cut, await text("#activity-wakes"), (await text("#log")).slice(-200)]);
+  const stopped0 = stopsOf().length;
+  await shot("cut-off"); await shot("cut-off-phone", 390, 844, true); await wide();
+  await ev(`(document.querySelector("#log [data-dont]").click(), true)`); await sleep(300);
+  ok("A-dont-script", stopsOf().length === stopped0, "a script's click does nothing");
+  const last = H.chats.list().find((c) => c.id === idle.id).cut;
+  await mouse("#log [data-dont]");
+  ok("A-dont-done", await seen(`!document.querySelector("#log [data-dont]") && /You stopped this turn/.test(document.querySelector("#log").innerText)`) && stopsOf().slice(stopped0).join() === last.turn && !H.chats.isRunning(idle.id), "pressed: the host has the person's Stop for that turn, and the turn says so", { stops: stopsOf(), last, log: await text("#log") });
+  await shot("cut-stopped"); await wide();
+  await go(`${origin}/agents/?speed=20&again=1&chat=${idle.id}`);
+  ok("A-dont-kept", await seen(`/You stopped this turn/.test(document.querySelector("#log").innerText)`) && !(await ev(`!!document.querySelector("#log [data-dont]")`)), "after a reload too");
+  H.chats.wake(idle.id, { id: "w-idle-cut-1", text: "a wake" });
+  let told = ""; for (let i = 0; i < 100 && !(told = readFileSync(process.env.STUB_REQUESTS, "utf8").trim().split("\n").map((l) => JSON.parse(l).text).find((t) => t.endsWith("a wake")) ?? ""); i++) await sleep(50);
+  ok("A-dont-told", /the person stopped your last turn, and hasn't written since/.test(told), "a wake after that: its agent is told that the person stopped it", told);
+  await verb(c1, "sensor.end", { id: cutId });
+  ok("A-wakes-gone", await seen(`!/Tidy the notes/.test(document.querySelector("#activity-wakes").innerText)`), "the schedule deleted: the line no longer says it");
+  await mouse("#activity-btn");
 
   // ---- a computer that stops
   await H2.stop();

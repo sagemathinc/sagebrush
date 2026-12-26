@@ -102,7 +102,7 @@ def cumtrapz_(*args):
         raise _err("Dimension argument must be a positive integer scalar within indexing range.", "MATLAB:getdimarg:invalidDim")
     single = _m.class_(y) == "single" or (x is not None and _m.class_(x) == "single")
     Y = _mat(y)
-    cplx = Y.dtype.kind == "c"
+    cplx = Y.dtype.kind == "c" or x is not None and _arr(x).dtype.kind == "c"
     Y = Y.astype((np.complex64 if cplx else np.float32) if single else (np.complex128 if cplx else np.float64))
     if dim > 2:
         Q = np.zeros(Y.shape, dtype=Y.dtype)
@@ -120,7 +120,7 @@ def cumtrapz_(*args):
             pair = dx * pair
         Q[1:] = np.cumsum(pair, axis=0, dtype=A.dtype)
         if x is not None and _m._numel(x) == 1:
-            Q = (A.dtype.type(_scalar(x)) * Q).astype(A.dtype)
+            Q = (A.dtype.type(_arr(x).reshape(-1)[0]) * Q).astype(A.dtype)
     Q = Q if dim == 1 else Q.T
     return _m._finish(_m._contig(Q.T), "single") if single else _unmat(Q)
 
@@ -135,7 +135,7 @@ def unwrap_(p, tol=None, dim=None):
     if len(d) > 2:
         raise _err("unwrap: Sagebrush unwraps arrays of at most 2 dimensions.")
     t = _math.pi if tol is None or _m._numel(tol) == 0 else max(float(_scalar(tol)), _math.pi)
-    dim = _m._default_dim(d) if dim is None else _m._int_arg(dim, "dimension")
+    dim = _m._default_dim(d) if dim is None else _m._positive_dim(dim)
     P = _mat(p)
     if P.dtype.kind == "c":
         raise _err("unwrap: the angles must be real.")
@@ -161,21 +161,30 @@ def unwrap_(p, tol=None, dim=None):
 def rref_(nargout, a, tol=None):
     """R = rref(A), R = rref(A, tol), [R, p] = rref(A): the reduced row echelon form by Gauss-Jordan
     elimination with partial pivoting; a column whose largest remaining magnitude is at most tol (by default
-    max(size(A))*eps*norm(A, inf)) is taken as zero. p: the pivot columns, a row vector."""
+    max(size(A))*eps*norm(A, inf)) is taken as zero. p: the pivot columns, a row vector. The page doesn't say what
+    a NaN gives; here it is never taken for a zero: the largest number is the pivot, a column that has a NaN and no
+    number above tol has the NaN as its pivot, and NaNs stay out of the default tol."""
     cls = _floating(a, "rref")
     A = _mat(a).astype(np.complex128 if _arr(a).dtype.kind == "c" else np.float64)
     m, n = A.shape
+    # (values near the ends of the range: over a power of two, which leaves the reduced form as it is)
+    s = _m._extreme(A, -900, 900)
+    A = _m._scale2(A, s) if s else A
     if tol is None:
         eps = 2.0 ** -23 if cls == "single" else 2.0 ** -52
-        tol = max(m, n) * eps * (float(np.max(np.sum(np.abs(A), axis=1))) if A.size else 0.0)
+        tol = max(m, n) * eps * (float(np.max(np.sum(np.where(np.isnan(A), 0, np.abs(A)), axis=1))) if A.size else 0.0)
     else:
-        tol = float(_scalar(tol))
+        tol = float(_m._scale2(np.array([float(_scalar(tol))]), s)[0])
     piv = []
     i = j = 0
     while i < m and j < n:
         col = np.abs(A[i:, j])
         k = int(np.argmax(col))
-        if not col[k] > tol:
+        if col[k] != col[k]:
+            # (argmax finds a NaN first: the largest number instead, if one is above tol)
+            q = int(np.argmax(np.where(np.isnan(col), -1.0, col)))
+            k = q if col[q] > tol else k
+        elif not col[k] > tol:
             A[i:, j] = 0
             j += 1
             continue
@@ -183,10 +192,23 @@ def rref_(nargout, a, tol=None):
         k += i
         if k != i:
             A[[i, k], j:] = A[[k, i], j:]
-        A[i, j:] = A[i, j:] / A[i, j]
-        for r in range(m):
-            if r != i:
-                A[r, j:] = A[r, j:] - A[r, j] * A[i, j:]
+        row = A[i, j:]
+        if A.dtype.kind == "c":
+            # (a complex quotient squares the pivot: a tiny one brought near 1 first)
+            row = _m._scale2(row, _m._extreme(row[:1], -400, 1024))
+        row = row / row[0]
+        f = A[:, j].copy()
+        f[i] = 0
+        A[:, j:] -= np.outer(f, row)
+        A[i, j:] = row
+        if A.dtype.kind == "c":
+            # (the pivot column is a column of the identity, exactly, as p/p = 1 makes a real one: a complex p/p may
+            # round; a NaN stays)
+            c = A[:, j]
+            nan = np.isnan(c)
+            c = np.where(nan, c, 0)
+            c[i] = c[i] if nan[i] else 1
+            A[:, j] = c
         i += 1
         j += 1
     R = _m._finish(_m._contig(A.T), cls)
