@@ -45,6 +45,8 @@ p = precision of the field (p >= 1). A finite field number is an exact dyadic nu
 CDF deviates from the last two rows: see D5, D6 in section 8; CDF is outside the scope.
 
 ### 2.2 log to a base
+The function log(z, b) with b an element of another field is the logarithm of the two values themselves, rounded once to the coarser field: a number near 1 rounded into it first would lose its logarithm (z = 1 + 2^-60 against a base of 24 bits), or make the quotient infinite. The rest of this section is the method z.log(b), as in Sage.
+
 log(z, b) = log z / log b (4.2.8). b is first converted to z's field, but for the base 10 of a real z >= 0, which is taken exactly (it matters in fields of 1 and 2 bits; Sage 10.10: RealField(2)(1/2).log10() is -0.25) (Sage 10.10: R100(3).log(RR(2)) is right to 100 bits; RR(3).log(pi) uses pi rounded). No base, "e", or the constant e: natural logarithm. Special quotients seen in RR: b = 1 gives +infinity for x > 1 and NaN for x = 1; b = 0 gives -0; x = 0 gives -infinity for b > 1 and +infinity for 0 < b < 1; b = +infinity gives +0. A negative x or b gives the complex quotient. Which base types are refused: section 7, decision 4.
 
 ## 3. log: algorithm

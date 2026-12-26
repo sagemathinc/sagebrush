@@ -4194,6 +4194,26 @@ def _log_base(C, R, base):
     return _log_number(R(base))
 
 
+def _log_of_two_fields(v, b):
+    """log(v, b) in the coarser of the fields of v and b, from the values
+    themselves: neither is rounded into the other's field first, where a
+    number near 1 would lose its logarithm. (A negative number has the
+    logarithm above the cut, whatever the sign of its imaginary zero.)"""
+    import _sage_log
+    p = min(v.prec(), b.prec())
+    if not any(type(x).__name__ in ("ComplexNumber", "_WideComplex", "ComplexNumberMP") for x in (v, b)):
+        x, y = getattr(v, "_mp", v), getattr(b, "_mp", b)
+        R = x._R if isinstance(x, RealNumberMP) and x._R._prec == p else RealField_(p, "RNDN")
+        return R(_log_result(R, _sage_log.real_log_base(*(_log_number(RealField_(t.prec(), "RNDN")(t)) for t in (v, b)), p, _LOG_MODES[R._rnd])))
+
+    def number(x):
+        x = _complex_mp_field(x.prec())(x)
+        return _log_number(x._re), _log_number(x._im) if x._im._special or x._im._m else _sage_log.PZERO
+    re, im = _sage_log.complex_log_base(number(v), number(b), p)
+    N = _complex_mp_field(p)._R
+    return _complex_result(p, _log_element(N, re), _log_element(N, im))
+
+
 def _below_cut(b):
     """Whether the number b of a complex field has the imaginary part -0."""
     if not isinstance(b, (_Element, ComplexNumberMP)):

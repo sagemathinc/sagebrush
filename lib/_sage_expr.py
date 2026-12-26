@@ -7624,6 +7624,9 @@ def log(v, b=None, base=None):
     if _exp_in_own_field(v) and _is_real_element(v) and v > 0 and _numeric_base(b):
         # log(x, b) for a positive element x of RR, RDF or RealField(p) is
         # x.log(b), in x's field as Sage: log(RR(2), 10) is 0.301029995663981
+        if _is_mp_real(v) and _is_mp_real(b) and b.prec() > v.prec():
+            from _sage_real import _log_of_two_fields
+            return _log_of_two_fields(v, b)
         return v.log(b)
     if _is_mp_real(v) and _zero_base(b):
         # log(x, 0) for x in RR or RealField(p) is log(x)/log(0) =
@@ -7670,17 +7673,23 @@ def _complex_log_quotient(v, b):
     elif type(b).__name__ in ("ComplexNumber", "_WideComplex", "ComplexNumberMP", "ComplexDoubleElement") and b.imag() == 0 and b.real() > 0:
         b = b.real()
     if not isinstance(b, (Expression, complex)) and _is_real_element(b) and b > 0:
+        if _is_mp_real(b) and b.prec() > v.prec():
+            from _sage_real import _log_of_two_fields
+            return _log_of_two_fields(v, b)
         return v.log(b)
     if not isinstance(b, (Expression, complex)) and _exp_in_own_field(b) and _is_real_element(b) and b < 0:
         from sage_all import CC, CDF, ComplexField
         if type(b).__name__ == "RealDoubleElement" and v.prec() > 53:
             # (more bits meet RDF in CDF)
-            return CDF(_complex_log_quotient(CC(v), b))
+            return CDF(_complex_log_quotient(v, CC(b)))
         b = ComplexField(b.parent().precision())(b)
     if type(b).__name__ in ("ComplexNumber", "_WideComplex", "ComplexNumberMP") and b and v:
+        if v.prec() != b.prec():
+            from _sage_real import _log_of_two_fields
+            return _log_of_two_fields(v, b)
         # (a negative number of either sign of zero has the logarithm above the cut)
         v, b = (z.parent()(z.real()) if z.imag() == 0 else z for z in (v, b))
-        return v.log(b) if v.prec() <= b.prec() else b.parent()(v).log(b)
+        return v.log(b)
     r = _upper_log(v)
     return (_expr(r) if isinstance(b, (int, _Fraction, Expression)) else r) / _upper_log(b)
 
