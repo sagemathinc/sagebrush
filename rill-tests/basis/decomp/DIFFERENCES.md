@@ -26,6 +26,8 @@
 **How often rcond() differs.** The second reader's count: 3 of 163 ordinary calls, and one `kappa(method = "direct")`. In the stored ordinary calls 46 of 696 differ: 45 of them have a singular matrix or one that is singular but for rounding, 1 is a true second estimate (0.2069193 here, 0.2115010 there, exact 0.1482807). In the reader's 2,000 random matrices ours was never below the exact number, and in 10 more than twice as high.
 
 ## Other differences on ordinary input
+- **No "assign" from a fitted model.** The decomposition that Rill's `lm()` keeps has no attribute "assign", so `qr.X(qr(fit))`, `qr(fit)$qr`, `fit$qr$qr` and `qr.R(qr(fit), complete = TRUE)` print the matrix without R's last lines, `attr(,"assign")` and `[1] 0 1` (`fit <- lm(mpg ~ wt, mtcars)`). The numbers agree. With it Rill would refuse `fit$qr$qr > 0` or `fit$qr$qr[1, 2]`, which it answers. A matrix from `model.matrix()` keeps it.
+- **`rcond()` of a data frame that isn't square** is refused: `rcond(data.frame(a = 1:3, b = c(2.5, 1, 0)))` is 0.4872367 in R. The same numbers as a matrix are answered.
 - **`kappa()` of a "qr" object or a fitted model with `norm` by place**: `kappa(qr(m), FALSE, "1")` is an error in R ("argument is not interpretable as logical"); here "1" is `norm`, as in `kappa(m, FALSE, "1")` and by the page's usage. With `norm = "1"` both give the same.
 - **`norm(x, "2")` of a data frame with a column of a class** (a date) is refused.
 - **Texts of errors are our own**, but for `solve()` of a "qr" object, whose three texts programs have printed. Cases 2, 9, 11, 16, 17, 19, 22 and 26 to 28 record R's words.
