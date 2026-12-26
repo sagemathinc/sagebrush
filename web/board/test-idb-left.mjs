@@ -9,6 +9,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { browserCall, socketOpen, TestTimeout } from "../test-deadline.mjs";
 import { devtoolsPort, launchChrome } from "../test-port.mjs";
 
 const here = new URL(".", import.meta.url).pathname, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -95,16 +96,17 @@ try {
   const port = await devtoolsPort(c.profile);
   const tab = async () => {
     const t = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: "PUT" })).json(), ws = new WebSocket(t.webSocketDebuggerUrl);
-    await new Promise((r) => (ws.onopen = r));
+    await socketOpen(ws);
     let n = 0, why = "";
     const waiting = new Map();
     ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.method === "Page.backForwardCacheNotUsed") why = (m.params.notRestoredExplanations ?? []).map((x) => x.reason).join(); waiting.get(m.id)?.(m.result ?? m); waiting.delete(m.id); };
-    const send = (method, params = {}) => new Promise((r) => { waiting.set(++n, r); ws.send(JSON.stringify({ id: n, method, params })); });
+    const send = (method, params = {}, ms) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); return () => waiting.delete(id); }, ms);
     const ev = async (expression, ms = 15000) => {
-      const r = await Promise.race([send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }), sleep(ms).then(() => null)]);
+      const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, ms);
       return r?.exceptionDetails ? "threw: " + (r.exceptionDetails.exception?.description ?? r.exceptionDetails.text) : r?.result?.value;
     };
-    const until = async (x, ms = 10000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(20)) if ((await ev(x, 1000)) === true) return true; return false; };
+    // (a look may be lost with the page it was asked of, going at that moment: it has a second, and the next one asks again)
+    const until = async (x, ms = 10000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(20)) if ((await ev(x, 1000).catch((e) => { if (!(e instanceof TestTimeout)) throw e; })) === true) return true; return false; };
     const go = async (path) => { await send("Page.navigate", { url: `http://127.0.0.1:${server.port}${path}` }); if (!(await until(`location.pathname === "${path}" && !!window.openWorkspaceDb`))) throw new Error(`${path} didn't load`); };
     const back = async (path) => { await ev("history.back(); 1"); return until(`location.pathname === "${path}" && window.shown === 1`); };
     await send("Page.enable");
