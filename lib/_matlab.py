@@ -15320,7 +15320,7 @@ _FRESH_FORMAT = dict(_format)
 def fresh_session():
     """a new session's state, for a catalog example (lib/_matlab_examples.py run): no
     globals or persistent variables, the display format, generator and warnings a
-    session starts with, and no failed cell"""
+    session starts with, no figures and no failed cell"""
     _clear_globals()
     _persistents.clear()
     _format.clear()
@@ -15330,6 +15330,8 @@ def fresh_session():
         globals()["_rng_seed"][0] = 0.0
     _lastwarn[:] = ["", ""]
     _warn_last_shown[0] = None
+    if "_matlab_plot" in _sys.modules:
+        _plot_module().call("close", 0, [Char("all"), Char("force")])
     _warn_all[0] = "on"
     _warn_ids.clear()
     _warn_once.clear()
