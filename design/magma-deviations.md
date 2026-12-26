@@ -67,3 +67,14 @@ Sagebrush prints them in one order: sets by their number of elements and then by
 | `Subsets({1,2});` | an order of its own | `{ {}, { 1 }, { 2 }, { 1, 2 } }` |
 
 Sets of numbers print in increasing order in both.
+
+## The quadratic twist and the generators that Magma chooses at random
+
+`QuadraticTwist(E)` twists by a non-square, and `Generators(E)` gives points that generate the group of `E`. Magma 2.18-5 chooses both at random: two calls can give different answers. Sagebrush gives the same answer on every call. Both are right answers.
+
+| Input, with `E := EllipticCurve([GF(7) \| 1, 3])` | Magma 2.18-5 | Sagebrush |
+|---|---|---|
+| `Generators(E);` | `[ (4 : 1 : 1) ]` or `[ (4 : 6 : 1) ]` | `[ (4 : 6 : 1) ]` |
+| `#QuadraticTwist(E); IsIsomorphic(E, QuadraticTwist(E));` | `10`, `false` | the same |
+
+`QuadraticTwist(E, d)`, with `d` given, and `AbelianGroup(E)` print the same in both.

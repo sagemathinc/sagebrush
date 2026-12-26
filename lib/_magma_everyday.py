@@ -828,6 +828,8 @@ def IsScalar(*args):
 
 
 def IsIdentity(*args):
+    if len(args) == 1 and isinstance(args[0], _m._ECPointQ):
+        return not args[0]
     if len(args) != 1 or not _KINDS["M"](args[0]) or args[0].nrows() != args[0].ncols():
         raise _bad_types("IsIdentity", args)
     return all(x == 1 if i == j else not x for i, r in enumerate(_square("IsIdentity", args)) for j, x in enumerate(r))

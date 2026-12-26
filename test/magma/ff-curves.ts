@@ -51,8 +51,10 @@ test("a private quadratic modulus never supplies Magma's generator or a curve tr
     assert.ok(out.includes("Runtime error in '" + name + "': the choice of generator for this field is not supported yet"), out);
   }
   assert.ok(out.includes("Runtime error in 'Log': Log in this finite field is not supported yet"), out);
-  assert.equal(out.match(/EllipticCurve with coefficients outside the prime field is not supported yet/g)?.length, 2, out);
-  assert.ok(out.includes("EllipticCurve of a singular model is not supported yet"), out);
+  // (the curve with the coefficient x is made, but shown only in words that name no generator)
+  assert.ok(out.includes(">> EllipticCurve([F|1,x]); ^ Runtime error in 'Sprint': the choice of generator for this field is not supported yet"), out);
+  assert.ok(out.includes(">> EllipticCurve([F|0,0]); ^ Runtime error in 'EllipticCurve': Curve is singular"), out);
+  assert.ok(out.endsWith("Elliptic Curve defined by y^2 = x^3 + u*x + 1 over GF(5^2) "), out);
 });
 
 test("private quadratic coordinates cannot reveal the modulus through either coefficient intrinsic", () => {

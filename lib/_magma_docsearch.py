@@ -218,7 +218,26 @@ TABLE = {
     "Newforms": (["modular forms"], "The newforms of a space of cusp forms, by Galois orbit."),
     "qExpansion": (["modular forms"], "The q-expansion of a modular form to a precision."),
     # elliptic curves
-    "EllipticCurve": (["elliptic curves"], "An elliptic curve from its a-invariants or a Cremona label."),
+    "EllipticCurve": (["elliptic curves"], "An elliptic curve over the rationals or a finite field from its coefficients, or from a Cremona label."),
+    "Points": (["elliptic curves"], "The points of an elliptic curve over a finite field, the point at infinity first."),
+    "RationalPoints": (["elliptic curves"], "The points of an elliptic curve over a finite field; the same as Points."),
+    "IsPoint": (["elliptic curves"], "Whether an elliptic curve over a finite field has a point with first coordinate x, and such a point."),
+    "IsSupersingular": (["elliptic curves"], "Whether an elliptic curve over a finite field is supersingular: its trace is divisible by the characteristic."),
+    "IsOrdinary": (["elliptic curves"], "Whether an elliptic curve over a finite field is ordinary, that is, not supersingular."),
+    "IsOrder": (["elliptic curves"], "Whether the point P on an elliptic curve has order exactly m."),
+    "QuadraticTwist": (["elliptic curves"], "The quadratic twist of an elliptic curve over a finite field by d, or by a non-square if d is not given."),
+    "IsIsogenous": (["elliptic curves"], "Whether two elliptic curves over a finite field are isogenous: they have as many points."),
+    "IsEllipticCurve": (["elliptic curves"], "Whether the coefficients in S are those of an elliptic curve, and the curve if so."),
+    "EllipticCurveFromjInvariant": (["elliptic curves"], "An elliptic curve whose j-invariant is j."),
+    "EllipticCurveWithjInvariant": (["elliptic curves"], "An elliptic curve whose j-invariant is j; the same as EllipticCurveFromjInvariant."),
+    "bInvariants": (["elliptic curves"], "The invariants [b2, b4, b6, b8] of an elliptic curve."),
+    "cInvariants": (["elliptic curves"], "The invariants [c4, c6] of an elliptic curve."),
+    "Curve": (["elliptic curves"], "The elliptic curve over a finite field on which the point P lies."),
+    "Scheme": (["elliptic curves"], "The elliptic curve over a finite field on which the point P lies; the same as Curve."),
+    "BaseChange": (["elliptic curves"], "An elliptic curve over a finite field taken to a larger field, or to the extension of degree n."),
+    "BaseExtend": (["elliptic curves"], "An elliptic curve over a finite field taken to a larger field; the same as BaseChange."),
+    "IsId": (["elliptic curves"], "Whether the point P is the identity of its elliptic curve; the same as IsIdentity."),
+    "WeilPairing": (["elliptic curves"], "The Weil pairing of two points whose orders divide n, an n-th root of unity."),
     "TraceOfFrobenius": (["elliptic curves"], "a_p: p + 1 minus the number of points modulo p."),
     "Conductor": (["elliptic curves"], "The conductor of an elliptic curve over Q."),
     "aInvariants": (["elliptic curves"], "The a-invariants [a1, a2, a3, a4, a6] of an elliptic curve."),
@@ -1235,6 +1254,74 @@ x^2 + x - 1""",
 > f := Newforms(CuspForms(11, 2))[1][1];
 > qExpansion(f, 6);
 q - 2*q^2 - q^3 + 2*q^4 + q^5 + O(q^6)""",
+    "Points": """\
+> E := EllipticCurve([GF(7) | 1, 3]); Points(E);
+{@ (0 : 1 : 0), (4 : 1 : 1), (4 : 6 : 1), (5 : 0 : 1), (6 : 1 : 1), (6 : 6 : 1) 
+@}""",
+    "RationalPoints": """\
+> E := EllipticCurve([GF(7) | 1, 3]); RationalPoints(E);
+{@ (0 : 1 : 0), (4 : 1 : 1), (4 : 6 : 1), (5 : 0 : 1), (6 : 1 : 1), (6 : 6 : 1) 
+@}""",
+    "IsPoint": """\
+> E := EllipticCurve([GF(7) | 1, 3]); IsPoint(E, 4); IsPoint(E, 0);
+true (4 : 1 : 1)
+false""",
+    "IsSupersingular": """\
+> IsSupersingular(EllipticCurve([GF(7) | 1, 0])); IsSupersingular(EllipticCurve([GF(7) | 1, 3]));
+true
+false""",
+    "IsOrdinary": """\
+> IsOrdinary(EllipticCurve([GF(7) | 1, 0])); IsOrdinary(EllipticCurve([GF(7) | 1, 3]));
+false
+true""",
+    "IsOrder": """\
+> E := EllipticCurve([GF(7) | 1, 3]); P := E![4, 1]; Order(P); IsOrder(P, 6); IsOrder(P, 3);
+6
+true
+false""",
+    "QuadraticTwist": """\
+> QuadraticTwist(EllipticCurve([GF(7) | 1, 3]), 3);
+Elliptic Curve defined by y^2 = x^3 + 2*x + 4 over GF(7)""",
+    "IsIsogenous": """\
+> E := EllipticCurve([GF(11) | 1, 0]); IsIsogenous(E, EllipticCurve([GF(11) | 0, 1]));
+true""",
+    "IsEllipticCurve": """\
+> IsEllipticCurve([GF(7) | 1, 3]); IsEllipticCurve([GF(7) | 0, 0]);
+true Elliptic Curve defined by y^2 = x^3 + x + 3 over GF(7)
+false""",
+    "EllipticCurveFromjInvariant": """\
+> E := EllipticCurveFromjInvariant(GF(7)!3); jInvariant(E);
+3""",
+    "EllipticCurveWithjInvariant": """\
+> E := EllipticCurveWithjInvariant(GF(7)!3); jInvariant(E);
+3""",
+    "bInvariants": """\
+> bInvariants(EllipticCurve([1, 3]));
+[ 0, 2, 12, -1 ]""",
+    "cInvariants": """\
+> cInvariants(EllipticCurve([1, 3]));
+[ -48, -2592 ]""",
+    "Curve": """\
+> E := EllipticCurve([GF(7) | 1, 3]); P := E![4, 1]; Curve(P);
+Elliptic Curve defined by y^2 = x^3 + x + 3 over GF(7)""",
+    "Scheme": """\
+> E := EllipticCurve([GF(7) | 1, 3]); P := E![4, 1]; Scheme(P);
+Elliptic Curve defined by y^2 = x^3 + x + 3 over GF(7)""",
+    "BaseChange": """\
+> E := EllipticCurve([GF(7) | 1, 3]); #BaseChange(E, 2); #BaseChange(E, GF(7^3));
+60
+378""",
+    "BaseExtend": """\
+> E := EllipticCurve([GF(7) | 1, 3]); #BaseExtend(E, 2); #BaseExtend(E, GF(7^3));
+60
+378""",
+    "IsId": """\
+> E := EllipticCurve([GF(7) | 1, 3]); IsId(E!0); IsId(E![4, 1]);
+true
+false""",
+    "WeilPairing": """\
+> E := EllipticCurve([GF(7) | 0, 2]); WeilPairing(E![0, 3], E![3, 1], 3);
+4""",
     "EllipticCurve": """\
 > E := EllipticCurve([0, 0, 1, -1, 0]);
 > Conductor(E);
@@ -2222,6 +2309,26 @@ SIGNATURES = {
         "GrpAb": ("The number of the generators an abelian group is defined on.", "> Ngens(AbelianGroup([4, 6]));\n2"),
         "ModTupRng": ("The number of the generators of a vector space.", "> Ngens(VectorSpace(Rationals(), 3));\n3"),
     },
+    "AbelianGroup": {
+        "CrvEll": ("The group of points of an elliptic curve over a finite field, as an abstract abelian group; the second value is the map to the curve.",
+            "> E := EllipticCurve([GF(7) | 0, 2]); A := AbelianGroup(E); Invariants(A);\n[ 3, 3 ]"),
+    },
+    "Generators": {
+        "CrvEll": ("Points that generate the group of points of an elliptic curve over a finite field.",
+            "> E := EllipticCurve([GF(7) | 0, 2]); #Generators(E);\n2"),
+    },
+    "IsIsomorphic": {
+        "CrvEll, CrvEll": ("Whether two elliptic curves over a finite field are isomorphic over it.",
+            "> E := EllipticCurve([GF(7) | 1, 3]); #E; IsIsomorphic(E, QuadraticTwist(E));\n6\nfalse"),
+    },
+    "Order": {
+        "PtEll": ("The order of a point on an elliptic curve over a finite field.",
+            "> E := EllipticCurve([GF(101) | 2, 3]); Order(E![3, 6]);\n12"),
+    },
+    "Log": {
+        "PtEll, PtEll": ("The least k >= 0 with Q = k*P, for two points of an elliptic curve over a finite field; -1 if there is none.",
+            "> E := EllipticCurve([GF(101) | 2, 3]); P := E![3, 6]; 5*P; Log(P, 5*P);\n(76 : 65 : 1)\n5"),
+    },
     "ConjugacyClasses": {
         "GrpPerm": ("A symmetric group's conjugacy classes, one for each cycle type, by the order of their elements, then their length.",
                     "> #ConjugacyClasses(Sym(5));\n7"),
@@ -2243,6 +2350,8 @@ SIGNATURES = {
                            "> E := EllipticCurve([0, -1, 1, -10, -10]);\n> #ChangeRing(E, GF(101));\n111"),
     },
     "Trace": {
+        "CrvEll": ("The trace of Frobenius of an elliptic curve over the field of q elements: q + 1 minus the number of points.",
+            "> E := EllipticCurve([GF(101) | 2, 3]); #E; Trace(E);\n96\n6"),
         "RngIntElt": ("An integer is its own trace.", "> Trace(-7);\n-7"),
         "FldRatElt": ("A rational number is its own trace.", "> Trace(3/4);\n3/4"),
         "FldFinElt": ("The absolute trace of a finite field element: the sum of its conjugates, in the prime field.",
