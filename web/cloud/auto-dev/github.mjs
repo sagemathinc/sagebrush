@@ -25,11 +25,14 @@ export function makeGitHub({ token, fetch = globalThis.fetch, api = "https://api
     if (status !== 200) throw new Error(`GET ${path.split("?")[0]}: ${status}${data?.message ? ` (${data.message})` : ""}`);
     return data;
   }
-  async function list(path, key, { maxPages = 10, stop, toEmpty = false } = {}) {
+  // pageSize defaults to 100; a smaller size is for paths GitHub answers with a 502 at 100 (the jobs of a re-run ci run:
+  // see where this is called), the same reason scripts/flake-quarantine.mjs reads 30 at a time. The end-of-pages test
+  // goes by pageSize, so a last page shorter than it ends the walk.
+  async function list(path, key, { maxPages = 10, stop, toEmpty = false, pageSize = 100 } = {}) {
     const items = [];
     let total = null;
     for (let page = 1; page <= maxPages; page++) {
-      const data = await get(`${path}${path.includes("?") ? "&" : "?"}per_page=100&page=${page}`);
+      const data = await get(`${path}${path.includes("?") ? "&" : "?"}per_page=${pageSize}&page=${page}`);
       const got = key ? data?.[key] : data;
       if (!Array.isArray(got)) throw new Error(`GET ${path.split("?")[0]}: no ${key ?? "array"} in the answer`);
       if (key && Number.isSafeInteger(data.total_count)) total = data.total_count;
@@ -37,7 +40,7 @@ export function makeGitHub({ token, fetch = globalThis.fetch, api = "https://api
         items.push(x);
         if (stop?.(x)) return { items, complete: true };
       }
-      if (toEmpty ? !got.length : got.length < 100 || (total !== null && items.length >= total)) return { items, complete: total === null || items.length >= total };
+      if (toEmpty ? !got.length : got.length < pageSize || (total !== null && items.length >= total)) return { items, complete: total === null || items.length >= total };
     }
     return { items, complete: false };
   }
