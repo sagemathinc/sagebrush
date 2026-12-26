@@ -246,3 +246,18 @@ test("the CLI decodes no package at startup: a corrupted package fails only its 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// The CLI's bundle is ASCII (scripts/ascii-source.mjs): one character above U+00FF would make V8 keep all of it as a
+// two-byte string, about 95 ms of every start.
+test("asciiSource: the same strings, templates, regular expressions and names, in ASCII; what would change is refused", async () => {
+  const { asciiSource } = await import(join(ROOT, "scripts", "ascii-source.mjs"));
+  const text = 'const \u02b9 = "xʹé\\\\ü\\n😀", t = `a${"→"}ß`, r = /^[ʹ-ʻ]+$/, u = /^[🙂-🙆é]$/u; return [\u02b9, t, r.test("ʹʺ"), r.test("x"), u.test("🙃"), u.test("é"), u.test("e"), "\u2028".length];';
+  const ascii = asciiSource(text);
+  assert.match(ascii, /^[\x00-\x7f]*$/);
+  const want = ["xʹé\\ü\n😀", "a→ß", true, false, true, true, false, 1];
+  assert.deepEqual(new Function(text)(), want);
+  assert.deepEqual(new Function(ascii)(), want);
+  assert.equal(asciiSource("plain \\u00e9"), "plain \\u00e9");
+  assert.throws(() => asciiSource('"\\é"'), /a backslash before/);
+  assert.throws(() => asciiSource("String.raw`a\\`é`"), /String\.raw/);
+});
