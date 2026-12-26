@@ -6,54 +6,33 @@
 //   - Removed, a thing leaves every record here, and a note stays that it was (a hash of its address, and when): so a
 //     browser that was away, whose own record still has it, doesn't bring it back, and takes it out as it writes next.
 //     All of it cleared is the same for everything.
-import { bytesOf, isSigned, type Kept, PROJECT_ID, SEEN_ITEMS, tips } from "../../../host/src/global/records";
+import { ALL, type Device, GONE, type Item, once, removed, seenIn, seenRecords } from "../../../host/src/global/marks";
+import { bytesOf, PROJECT_ID, SEEN_ITEMS } from "../../../host/src/global/records";
 import { hashOf, type Copy } from "./copy";
 import { shown, type Thing } from "./marks";
 
-type Item = Thing & { at: number };
-export type Seen = Item & { device: { id: string; name: string }; /** it was opened in this browser */ here: boolean };
+export type Seen = Item & { device: Device; /** it was opened in this browser */ here: boolean };
 /** One record's data stays under this: there is room for its frame and signature under what a record may have (48 KB). */
-const FULL = 44 * 1024, TITLE = 120, GONE = "gone", ALL = "*";
+const FULL = 44 * 1024, TITLE = 120;
 
 /** "2026w53": the week a time is in (ISO 8601's, in UTC: the same in every browser). */
 export function weekOf(at: number): string {
   const d = new Date(at), day = (d.getUTCDay() + 6) % 7, thursday = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day + 3)), year = thursday.getUTCFullYear();
   return `${year}w${String(1 + Math.floor((thursday.getTime() - Date.UTC(year, 0, 1)) / (7 * 86_400_000))).padStart(2, "0")}`;
 }
-const dayOf = (at: number) => new Date(at).toDateString(), keyOf = (to: string) => hashOf(to).slice(0, 32);
-/** The last of each thing on each day, the newest first. */
-function once(l: Item[]): Item[] {
-  const by = new Map<string, Item>();
-  for (const x of [...l].sort((a, b) => b.at - a.at)) { const k = x.kind === GONE ? x.to : `${dayOf(x.at)} ${x.to}`; if (!by.has(k)) by.set(k, x); }
-  return [...by.values()];
-}
+export const keyOf = (to: string) => hashOf(to).slice(0, 32);
 
 export function openHistory(copy: Copy, o: { name: string; now?: () => number }) {
   const now = o.now ?? Date.now, me = { id: hashOf(copy.me).slice(0, 16), name: o.name };
   let wait: Item[] = [], l: Seen[] | null = null;
   copy.onChange(() => { l = null; });
-  /** The records there are: each one's id, device, and what it has. Two versions that didn't see each other: both. */
-  function records(): { of: string; device: { id: string; name: string }; items: Item[] }[] {
-    const by = new Map<string, Kept[]>(), out: ReturnType<typeof records> = [];
-    for (const k of copy.all()) if (k.rec.kind === "seen" && k.person && isSigned(k.rec.by)) { const x = by.get(k.rec.of); if (x) x.push(k); else by.set(k.rec.of, [k]); }
-    for (const [of, x] of by) { const t = tips(x).map((k) => k.rec.data as { device: { id: string; name: string }; items: Item[] }); out.push({ of, device: t.at(-1)!.device, items: once(t.flatMap((d) => d.items)) }); }
-    return out;
-  }
-  /** Whether a thing was removed after it was opened. */
-  function removed(items: Item[]): (x: Item) => boolean {
-    const at = new Map<string, number>();
-    for (const x of items) if (x.kind === GONE) at.set(x.to, Math.max(at.get(x.to) ?? 0, x.at));
-    if (!at.size) return () => false;
-    const all = at.get(ALL) ?? -1;
-    return (x) => x.kind !== GONE && (x.at <= all || x.at <= (at.get(keyOf(x.to)) ?? -1));
-  }
   const small = (t: Thing): Thing => { const { pic: _p, lines: _l, ...rest } = t, s = shown({ ...rest, title: rest.title?.slice(0, TITLE) }); return { ...s, project: s.project && PROJECT_ID.test(s.project) ? s.project : undefined }; };
   const same = (a: Item[], b: Item[]) => JSON.stringify(a) === JSON.stringify(b);
 
   /** Everything waiting written into this browser's records, and what was removed taken out of `all` the records or its own.
    *  Null, or why it couldn't be. */
   const write = (more: Item[], all = false): Promise<string | null> => copy.turn(async () => {
-    const taken = [...wait], recs = records(), gone = removed([...recs.flatMap((r) => r.items), ...more, ...taken]), make: { of: string; data: object }[] = [];
+    const taken = [...wait], recs = seenRecords(copy.all()), gone = removed([...recs.flatMap((r) => r.items), ...more, ...taken], keyOf), make: { of: string; data: object }[] = [];
     const mine = recs.filter((r) => r.of.startsWith(`sn-${me.id}-`));
     for (const r of all ? recs.filter((r) => !mine.includes(r)) : []) { const left = r.items.filter((x) => !gone(x)); if (left.length !== r.items.length) make.push({ of: r.of, data: { device: r.device, items: left } }); }
     // (by week, each week's in as many parts as it takes, the oldest first, so only the last part changes as more comes)
@@ -86,14 +65,7 @@ export function openHistory(copy: Copy, o: { name: string; now?: () => number })
     waits: () => wait.length > 0,
     flush: (): Promise<string | null> => write([]),
     /** What was opened on all their devices, the newest first: a thing once a day for each device. */
-    all(): Seen[] {
-      if (l) return l;
-      const recs = records(), gone = removed([...recs.flatMap((r) => r.items), ...wait]), out: Seen[] = [], by = new Map<string, { device: { id: string; name: string }; items: Item[] }>();
-      for (const r of recs) { const d = by.get(r.device.id); if (d) d.items.push(...r.items); else by.set(r.device.id, { device: r.device, items: [...r.items] }); }
-      if (wait.length) { const d = by.get(me.id); if (d) d.items.push(...wait); else by.set(me.id, { device: me, items: [...wait] }); }
-      for (const { device, items } of by.values()) for (const x of once(items)) if (x.kind !== GONE && !gone(x)) out.push({ ...x, at: Math.min(now(), x.at), device, here: device.id === me.id });
-      return (l = out.sort((a, b) => b.at - a.at));
-    },
+    all: (): Seen[] => (l ??= seenIn(copy.all(), now(), keyOf, { device: me, items: wait }).map((x) => ({ ...x, here: x.device.id === me.id }))),
     /** One thing taken out, on every device; or all of it. */
     remove: (to: string) => write([{ kind: GONE, to: keyOf(to), at: now() }], true),
     clear: () => write([{ kind: GONE, to: ALL, at: now() }], true),

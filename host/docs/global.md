@@ -77,9 +77,11 @@ Notes and threads of a project stay on the host they were written on, as every t
 
 Two kinds, only ever signed by a browser of the person's ([design/bookmarks.md](../../design/bookmarks.md)). `mark`: a bookmark, one for each thing (`of`: a hash of its address), with a few lines of it; taken off, a version with `gone` and none of its words. `seen`: what was opened in one browser in one week. A copy from before these kinds refuses them, so a host has to be updated to carry them.
 
+Reading them is one piece of code for the page and for hosts (`src/global/marks.ts`). Agents have one tool for both, `find_bookmark` (`src/tools/find-bookmark.ts`), for when the person asks for something of theirs: at most 20 of each, with their addresses, quoted. Nothing else tells an agent of them. An open model has the tool only by a switch of its own, off at first: on a host `readMarks` ([openmodels.md](openmodels.md)), in the page in the chat's model settings. That's a rule about tools, not a wall: the records are plain files on the host, as notes are, and an agent that runs commands as the person can read them.
+
 ## Agents in the page
 
-They have the host agents' tools, by the same names: `memory_index`, `memory_search`, `memory_read`, `memory_brief`, `memory_write`, `memory_archive`; `board_post`, `board_reply`, `board_read`, `board_search`, `board_claim`, `board_done`. The page answers from its copy.
+They have the host agents' tools, by the same names: `memory_index`, `memory_search`, `memory_read`, `memory_brief`, `memory_write`, `memory_archive`; `board_post`, `board_reply`, `board_read`, `board_search`, `board_claim`, `board_done`, `find_bookmark`. The page answers from its copy.
 
 A conversation starts with the person's decisions and pinned notes, the index, the person's posts that hold, and the open threads. Later messages bring what's new. These come with the message, not in the agent's instructions: the frame has one set of instructions for all chats, and memory can be turned off for one chat. When a decision changes, the next message says so. `memory_index` gives all of it again, the board's part too, for an agent whose context was compacted. The first time an agent in a browser is given the person's decisions, a line on the page says so, and where to turn it off for a chat.
 

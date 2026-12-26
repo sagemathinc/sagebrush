@@ -38,6 +38,8 @@ export type OpenModel = {
    *  zero-data-retention endpoints only */
   allowCollection?: boolean;
   zdr?: boolean;
+  /** it may search the person's bookmarks and history (find_bookmark): off unless they turned it on for this chat */
+  marks?: boolean;
   /** OpenRouter's web search (the openrouter:web_search server tool): unset, the browser's last choice (on at first);
    *  false off (to save money, for privacy, or to benchmark) */
   web?: boolean;

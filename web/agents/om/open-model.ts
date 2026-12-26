@@ -265,7 +265,7 @@ export function tidyReply(t: string, address: (a: string) => boolean = isAddress
 const LOST = /^(TypeError: )?(network error|Failed to fetch|Load failed|NetworkError\b.*|The network connection was lost)\.?$/i;
 /** A tool call's row in the turn: its words ("Read", "Edited") and what it was about (the address). */
 const TOOL_WORDS: Record<string, string> = { volumes: "Listed places", ls: "Listed", read: "Read", write: "Wrote", edit: "Edited", open: "Opened", notebook_check: "Checked", run_python: "Ran Python", search: "Looked up", turn_meta: "Set the turn's subject", find_message: "Looked in this chat",
-  memory_index: "Looked through memory", memory_search: "Searched memory", memory_read: "Read a note", memory_brief: "Read a brief", memory_write: "Kept a note", memory_archive: "Archived a note",
+  memory_index: "Looked through memory", memory_search: "Searched memory", memory_read: "Read a note", memory_brief: "Read a brief", memory_write: "Kept a note", memory_archive: "Archived a note", find_bookmark: "Searched your bookmarks",
   board_read: "Read the message board", board_search: "Searched the message board", board_post: "Posted on the message board", board_reply: "Replied on the message board", board_claim: "Took a task", board_done: "Ended a thread" };
 /** A Python call's first line of code, for its row (the whole code goes with the row, shown when it's opened). */
 const codeLine = (c: unknown) => { const l = String(c ?? "").split("\n").map((x) => x.trim()).filter((x) => x && !x.startsWith("#") && !/^(import|from) /.test(x)); return (l[0] ?? "").slice(0, 120) + (l.length > 1 ? " …" : ""); };
@@ -275,7 +275,7 @@ export function toolRow(tool: string, args: Record<string, unknown> | undefined)
   if (tool === "search") return { name: TOOL_WORDS[tool], summary: String(args?.query ?? "").slice(0, 120) };
   if (tool === "find_message") return { name: TOOL_WORDS[tool], summary: [args?.words, args?.at, args?.link].filter((x) => typeof x === "string").join(" · ").slice(0, 120) };
   if (tool === "turn_meta") return { name: TOOL_WORDS[tool], summary: [typeof args?.subject === "string" ? args.subject : "", typeof args?.priority === "string" ? `(${args.priority})` : ""].filter(Boolean).join(" ").slice(0, 120) };
-  if (/^(memory|board)_/.test(tool) && TOOL_WORDS[tool]) return { name: TOOL_WORDS[tool], summary: [args?.title, args?.description, args?.query, args?.name, args?.id, args?.thread].find((x): x is string => typeof x === "string")?.slice(0, 120) ?? "" };
+  if (/^(memory_|board_|find_bookmark$)/.test(tool) && TOOL_WORDS[tool]) return { name: TOOL_WORDS[tool], summary: [args?.title, args?.description, args?.query, args?.name, args?.id, args?.thread].find((x): x is string => typeof x === "string")?.slice(0, 120) ?? "" };
   // (a tool it doesn't have: the call wasn't valid)
   return { name: TOOL_WORDS[tool] ?? "Invalid call", summary: TOOL_WORDS[tool] ? p : tool.slice(0, 80) };
 }
@@ -450,6 +450,7 @@ export function openModels(d: OMDeps) {
       //  with a message once, and again to a model that starts afresh; not by themselves to a provider that may store or
       //  train on prompts: there only what the model asks for)
       const mem = withTools && !local && d.memory?.on(chat) ? d.memory : null;
+      const memTools = (mem?.tools() ?? []).filter((x) => x.name !== "find_bookmark" || m.marks === true);
       if (mem && !own) mem.forget(chat);
       const kept = mem && !(m.provider === "openrouter" && m.allowCollection) ? await orStop(mem.context(chat, prompt)).catch(() => "") : "";
       if (ac.signal.aborted) return finish("interrupted");
@@ -579,7 +580,7 @@ export function openModels(d: OMDeps) {
         if (!ft) return { text: `no tool ${name}`, isError: true };
         if (name === "run_python") return runPython(pyFolder, String(args.code ?? ""), signal);
         if (name === "search") return search(args.query, { memory: !!mem });
-        if (mem && mem.tools().some((x) => x.name === name)) return mem.call(chat, name, args);
+        if (mem && memTools.some((x) => x.name === name)) return mem.call(chat, name, args);
         if (name === "find_message") return findMessage(d.thread(chat), args);
         if (name === "turn_meta") {
           if (args.priority !== undefined && !["high", "normal", "low"].includes(String(args.priority))) return { text: "priority is high, normal or low", isError: true };
@@ -602,7 +603,7 @@ export function openModels(d: OMDeps) {
           return late ?? { text: changes ? "Stopped before it answered: its change may still be made." : "Stopped before it answered.", isError: true };
         }
       };
-      const specs = files ? (cloudOn ? withCloud : (x: ToolSpec[]) => x)(local ? OM_TOOLS_LEAN : [...OM_TOOLS, ...(mem?.tools() ?? [])]) : [];
+      const specs = files ? (cloudOn ? withCloud : (x: ToolSpec[]) => x)(local ? OM_TOOLS_LEAN : [...OM_TOOLS, ...memTools]) : [];
       const tools: Tools = { async call(name, args, signal) { const r = await orStopped(name, call(name, args, signal)); return { ...r, text: scrubKeys(r.text) }; } };
       const rowOf = new WeakMap<Step, string>(), startOf = new WeakMap<Step, number>();
       // (each failing call, by what it was: how many times, its last error; a turn that ends without an answer names
@@ -775,6 +776,10 @@ export function openModels(d: OMDeps) {
           note(`OpenRouter's search (about $0.007 a search, from your key), at most ${WEB_TURN_MAX} a turn; each shown in the chat with its pages. Off: to save money, for privacy, or to benchmark the model alone.`)]
         : [(() => { const l = tick("om-web", "Let the model search the web", false, () => {}); l.querySelector("input")!.disabled = true; return l; })(), note("Needs an OpenRouter model with tool calling.")] },
     ];
+    if (d.memory && m.tools !== false && m.provider !== "webllm") sections.push({ title: "Bookmarks", cls: "om-set-marks", body: [
+      tick("om-marks", "Let the model look through my bookmarks and history", m.marks === true, (v) => { if (v) m.marks = true; else delete m.marks; kept(); }),
+      note(`For when you ask for something you had open. What it finds goes to ${or ? "OpenRouter" : "where the model runs"}.`),
+    ] });
     // (a model on this browser's GPU: how much conversation it holds; "auto" picks from the device (contextFor): 4,096
     //  tokens for a 4B-class model on a laptop's GPU, where the KV cache's memory is what pushes it over)
     const pin = m.provider === "webllm" ? pinned(m.model) : null;

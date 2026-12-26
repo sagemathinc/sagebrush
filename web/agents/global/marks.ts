@@ -3,15 +3,10 @@
 // what a browser of the person's signed counts.
 import { scrubCredentials } from "../../../host/src/secrets";
 import { cutLine } from "../../../host/src/memory/read";
-import { isSigned, type Kept, tips } from "../../../host/src/global/records";
+import { type Mark, marksIn, type Thing } from "../../../host/src/global/marks";
 import { hashOf, type Copy } from "./copy";
 
-/** A thing that can be bookmarked: `to` is where it is (a message:… address, a chat's id, a file's address), the rest what
- *  is shown of it, also when it's gone or its computer is off. title: a message's is its chat's; who: whose words a message
- *  has, or a chat's agent; where: its host's name, host: its id. */
-export type Thing = { kind: string; to: string; title?: string; lines?: string; where?: string; project?: string; pic?: string; who?: string; host?: string };
-/** at: when it was bookmarked, by the clock of the browser it was done in. */
-export type Mark = Thing & { at: number };
+export type { Mark, Thing };
 type Done = { id: string } | { why: string };
 
 /** Some text's first lines: with no key in it, no line empty twice over, at most so many characters. */
@@ -28,18 +23,7 @@ export function openMarks(copy: Copy, now: () => number = Date.now) {
   const idOf = (to: string) => `mk-${hashOf(to).slice(0, 32)}`;
   let l: Map<string, Mark> | null = null;
   copy.onChange(() => { l = null; });
-  const last = (of: Kept[]) => tips(of.filter((k) => k.person && isSigned(k.rec.by))).at(-1);
-  function each(): Map<string, Mark> {
-    if (l) return l;
-    const by = new Map<string, Kept[]>(), out: Mark[] = [];
-    for (const k of copy.all()) if (k.rec.kind === "mark") { const x = by.get(k.rec.of); if (x) x.push(k); else by.set(k.rec.of, [k]); }
-    for (const of of by.values()) {
-      const k = last(of), d = k?.rec.data as (Mark & { gone?: boolean }) | undefined;
-      // (one from a clock that is ahead isn't newer than now)
-      if (d && !d.gone) out.push({ ...d, ...Object.fromEntries(("title lines where who host project pic".split(" ") as (keyof Mark)[]).map((f) => [f, typeof d[f] === "string" ? d[f] : undefined])), at: Math.min(now(), Number.isFinite(d.at) ? d.at : now() - copy.age(k!)) });
-    }
-    return (l = new Map(out.sort((a, b) => b.at - a.at || (a.to < b.to ? -1 : 1)).map((m) => [m.to, m])));
-  }
+  const each = (): Map<string, Mark> => (l ??= new Map(marksIn(copy.all(), now(), copy.age).map((m) => [m.to, m])));
   const make = async (to: string, data: object): Promise<Done> => {
     try { await copy.make("mark", idOf(to), data, "person"); return { id: idOf(to) }; }
     catch (e) { return { why: String((e as Error)?.message ?? e) }; }

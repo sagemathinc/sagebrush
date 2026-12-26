@@ -10,7 +10,7 @@ import { pickForHost } from "./open-models";
 
 export type HostModel = {
   id: string; provider: "openrouter" | "endpoint"; model: string; name: string; label: string; where: string; key: string | null;
-  web: boolean; run: boolean; readChats: boolean; ghReads: boolean; useNotes?: boolean; warnings: string[]; allowCollection?: boolean;
+  web: boolean; run: boolean; readChats: boolean; ghReads: boolean; useNotes?: boolean; /** (not said by a host from before it) */ readMarks?: boolean; warnings: string[]; allowCollection?: boolean;
   keyInfo?: { limit: number | null; remaining: number | null; expires: string | null } | null;
 };
 /** `maxSteps`: the most steps a turn takes in a chat with no limit of its own; none: a host from before a chat had one. */
@@ -42,7 +42,7 @@ function keyWords(m: HostModel, host: string): string {
   const i = m.keyInfo;
   return [`${m.key === "set" ? "Kept" : m.key} on ${host}`, i && i.limit !== null && i.remaining !== null ? `${usd(i.remaining)} left of ${usd(i.limit)}` : i && i.limit === null ? "no credit limit" : "", i?.expires ? `expires ${new Date(i.expires).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : ""].filter(Boolean).join(", ");
 }
-type Switch = "web" | "run" | "readChats" | "ghReads" | "useNotes";
+type Switch = "web" | "run" | "readChats" | "ghReads" | "useNotes" | "readMarks";
 /** What the person ticked or cleared of the model shown, and hasn't saved. */
 export type May = Partial<Record<Switch, boolean>>;
 const MAY: Record<Switch, (host: string) => string> = {
@@ -50,6 +50,7 @@ const MAY: Record<Switch, (host: string) => string> = {
   run: (host) => `run commands as you, which can read your keys on ${host}`,
   readChats: (host) => `read the other chats on ${host}, but for private ones`,
   useNotes: () => "read and write your notes and use the board",
+  readMarks: () => "look through your bookmarks and history",
   ghReads: (host) => `read GitHub as ${host} is signed in there`,
 };
 /** What of `may` is another choice than the host has: what Save changes there. */
@@ -96,6 +97,7 @@ export function modelPart(o: { host: string; on: boolean; open: OpenModels; id: 
       m.provider === "endpoint" ? "Off by default. Your endpoint may keep what it reads." :
       m.allowCollection ? "Off by default. Providers may store or train on what they read." :
       "read and write shared notes and board posts, excluding private notes")] : []),
+    ...(m.readMarks === undefined ? [] : [sw("readMarks", "Look through your bookmarks and history", "from all your devices, when you ask for something")]),
     sw("ghReads", "Read GitHub", `as ${host} is signed in there, private repositories too`),
     ...(open.strict ? [el("p", { className: "muted small", textContent: `${host} was started so that no open model may do more than work in its chat's folder.` })] : m.warnings.map((w) => el("p", { className: "small hcs-warn", textContent: w }))),
     ...(list(true) ? [el("p", { className: "small hcs-warn hcs-new", textContent: `Not saved yet. With Save, it may ${list(true)}: in ${every}, not only this one.` })] : []),

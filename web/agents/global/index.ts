@@ -6,13 +6,15 @@ import { openBoard } from "./board";
 import { openCarry } from "../../../host/src/global/carry";
 import { openCopy } from "./copy";
 import { browserDb } from "./db";
-import { type History, openHistory } from "./history";
+import { type History, keyOf, openHistory } from "./history";
 import { openMarks } from "./marks";
 import { openNotes } from "./notes";
 import { openProjects } from "./projects";
 import { openServe } from "./serve";
 import { openTogether } from "./together";
 import { openTools } from "./tools";
+import { findBookmark } from "../../../host/src/tools/find-bookmark";
+import { seenIn } from "../../../host/src/global/marks";
 
 export async function openGlobal() {
   const db = browserDb(), chan = typeof BroadcastChannel === "function" ? new BroadcastChannel("sagebrush-global") : null;
@@ -27,7 +29,7 @@ export async function openGlobal() {
   const marks = openMarks(copy);
   let history: History | null = null;
   return {
-    copy, notes, board, carry, projects: openProjects(copy), marks, /** what they opened; `name`: what this browser is called there */ historyOf: (name: string) => (history ??= openHistory(copy, { name })), together: openTogether(copy), call: openServe(notes, board), tools: openTools(notes, board),
+    copy, notes, board, carry, projects: openProjects(copy), marks, /** what they opened; `name`: what this browser is called there */ historyOf: (name: string) => (history ??= openHistory(copy, { name })), together: openTogether(copy), call: openServe(notes, board), tools: openTools(notes, board, (a) => findBookmark(a, { marks: marks.all(), seen: history?.all() ?? seenIn(copy.all(), Date.now(), keyOf) })),
     /** whether something here was written in this browser (not what it says of its hosts by itself) */
     writtenHere: () => [...copy.rows()].some((r) => !r.from && r.rec.kind !== "host"),
     /** …how many notes, posts and bookmarks, and the words of each: what's signed as the person's first (their yes makes that their

@@ -69,6 +69,7 @@ person turns run on for a model.
   | `chats` | `readChats` | the host's other conversations (not private ones): what it reads there could steer it |
   | `memory` | `useNotes` | shared notes and board posts, including writing and archiving notes |
   | `gh` | `ghReads` | GitHub as the host's sign-in sees it, private repositories included |
+  | `marks` | `readMarks` | the person's bookmarks and history (`find_bookmark`), from all their devices |
   | `run` | `run` | running a program (a script sensor, as `run` itself) |
 
   **Use your notes and the board** starts on for OpenRouter when collection is denied.

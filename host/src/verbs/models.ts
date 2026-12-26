@@ -7,12 +7,12 @@
 //                                                                         a turn's limit in a conversation with none of
 //                                                                         its own (chat.set maxSteps, temperature))
 //   models.add {provider: "openrouter"|"endpoint", model, base?, name?, key?, allowCollection?, zdr?, web?, run?,
-//               readChats?, ghReads?, useNotes?}
+//               readChats?, ghReads?, useNotes?, readMarks?}
 //                                                                        -> {model: view}
-//   models.set {id, name?, allowCollection?, zdr?, web?, run?, readChats?, ghReads?, useNotes?}
+//   models.set {id, name?, allowCollection?, zdr?, web?, run?, readChats?, ghReads?, useNotes?, readMarks?}
 //                                                                        -> {model: view}   (all of it, or none)
-// Run, other chats and GitHub are opt-in. Notes and the board default on only for OpenRouter with
-// collection denied. A host started with --open-models-strict overrides all four switches.
+// Run, other chats, GitHub and the person's bookmarks and history (`readMarks`) are opt-in. Notes and the board default on only for OpenRouter with
+// collection denied. A host started with --open-models-strict overrides every switch.
 //   models.remove {id}                                                   -> {removed}
 import type { ModelStore } from "../agents/openmodel/models.ts";
 import { OPEN_MODEL_ID_RE } from "../agents/openmodel/models.ts";
@@ -43,7 +43,7 @@ export function registerModelVerbs(t: VerbTable, d: { models: ModelStore; strict
         provider: provider as "openrouter" | "endpoint", model: str(o, "model", { max: 128 }),
         base: o.base === undefined ? undefined : str(o, "base", { max: 500 }), name: o.name === undefined ? undefined : str(o, "name", { max: 60 }),
         key: o.key === undefined ? undefined : str(o, "key", { max: 400 }),
-        allowCollection: bool(o, "allowCollection"), zdr: bool(o, "zdr"), web: bool(o, "web"), run: bool(o, "run"), readChats: bool(o, "readChats"), ghReads: bool(o, "ghReads"), useNotes: bool(o, "useNotes"),
+        allowCollection: bool(o, "allowCollection"), zdr: bool(o, "zdr"), web: bool(o, "web"), run: bool(o, "run"), readChats: bool(o, "readChats"), ghReads: bool(o, "ghReads"), useNotes: bool(o, "useNotes"), readMarks: bool(o, "readMarks"),
       };
     },
     handler: (p) => {
@@ -55,7 +55,7 @@ export function registerModelVerbs(t: VerbTable, d: { models: ModelStore; strict
   });
   t.register({
     name: "models.set",
-    params: (raw) => { const o = obj(raw); return { id: idOf(o), name: o.name === undefined ? undefined : str(o, "name", { max: 60 }), allowCollection: bool(o, "allowCollection"), zdr: bool(o, "zdr"), web: bool(o, "web"), run: bool(o, "run"), readChats: bool(o, "readChats"), ghReads: bool(o, "ghReads"), useNotes: bool(o, "useNotes") }; },
+    params: (raw) => { const o = obj(raw); return { id: idOf(o), name: o.name === undefined ? undefined : str(o, "name", { max: 60 }), allowCollection: bool(o, "allowCollection"), zdr: bool(o, "zdr"), web: bool(o, "web"), run: bool(o, "run"), readChats: bool(o, "readChats"), ghReads: bool(o, "ghReads"), useNotes: bool(o, "useNotes"), readMarks: bool(o, "readMarks") }; },
     handler: (p) => ({ model: plain(() => d.models.set(p.id, p)) }),
   });
   t.register({ name: "models.remove", params: (raw) => ({ id: idOf(obj(raw)) }), handler: (p) => ({ removed: plain(() => d.models.remove(p.id)) }) });
