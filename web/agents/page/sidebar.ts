@@ -15,6 +15,7 @@ import { uiNext } from "./ui-flag";
 import { agoNode } from "./questions";
 import { SIDE_FOLDED_KEY, SIDE_ORDER_KEY } from "../../workspace/hostlink/sign-out";
 import { untilLetGo } from "../../workspace/agent-chat/held-key";
+import { focusBack } from "../../workspace/focus-back";
 
 /** A chat's ⋯ menu: Rename (in place), Pin or Unpin, Delete (asked first; not while it runs). */
 /** A line across the chat (C7, C8): a note entry, never sent, never in what's sent to an agent. */
@@ -138,7 +139,7 @@ const buttonLike = (was: string) => [...document.querySelectorAll<HTMLElement>("
 /** Where in the list the keyboard is now: puts it there again, if by then it's nowhere (a window over the page closed). */
 export function listPlace(): () => void {
   const on = document.activeElement as HTMLElement | null, was = on?.closest("#threads") ? buttonOf(on) : "";
-  return () => { if (was && document.activeElement === document.body) buttonLike(was)?.focus({ preventScroll: true }); };
+  return () => { if (was) focusBack(() => buttonLike(was), { preventScroll: true }); };
 }
 const inSight = (e: HTMLElement, list: HTMLElement) => { const r = e.getBoundingClientRect(), l = list.getBoundingClientRect(); return r.bottom > l.top && r.top < l.bottom; };
 /** A chat of this browser's own whose agent asked for the person's Allow and still waits for it, in this tab or another
