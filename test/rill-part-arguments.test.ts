@@ -5,8 +5,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 // How the functions of the parts linear, means, matrices and decomp take their arguments: by place, by part of a name,
-// one too many; which are read and which never; one that the caller left out.  And what apply(), qr() of a fitted model
-// and matrices without rows give.  test/rill-parts/arguments.json has for each call what R 4.5.3 printed (the output;
+// one too many; which are read and which never; one that the caller left out.  And what apply(), qr() of a fitted model,
+// matrices without rows, means of dates, t() of a summary and a wide b of solve() give.  test/rill-parts/arguments.json has for each call what R 4.5.3 printed (the output;
 // Rill's is the same) and Rill's own message, which in R has other words.
 
 const ROOT = join(__dirname, "..", "..");
@@ -34,7 +34,7 @@ function outputs(about: string): Promise<[string, string][]> {
 }
 
 test("the parts' functions take their arguments as R's do", { timeout: 240000, concurrency: 2 }, async (t) => {
-  assert.equal(GROUPS.reduce((n, g) => n + g.calls.length, 0), 730);
+  assert.equal(GROUPS.reduce((n, g) => n + g.calls.length, 0), 874);
   await Promise.all(TOPICS.map((about) => t.test(about, { timeout: 220000 }, async () => {
     const got = await outputs(about);
     const calls = GROUPS.filter((g) => g.about === about).flatMap((g) => g.calls.map((c) => [g.setup, ...c]));
