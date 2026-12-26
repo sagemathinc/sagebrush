@@ -19,6 +19,8 @@ import { IMAGE_NAME } from "../../workspace/image-store";
 import { claim, fates, readSent, shareFate, writeSent, type KeptSent } from "../../workspace/hostlink/sent-record";
 import { forgetKept, HOST_CHAT_CHOICE, HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_DRAFT, HOST_NEW, HOST_SENT, HOSTS_FORGOTTEN, hostsHidden, ownerSettled, isHostChat, isNewHostChat, linkEpoch, newHostChat } from "../../workspace/hostlink/sign-out";
 import { $, esc, toast } from "./dom";
+import { finish } from "../moves";
+import { following } from "./files";
 import { locations } from "../../workspace/locations";
 import { NOT_SENT, unsentShown } from "./first-paint";
 import { hooks, saysWaits } from "./hooks";
@@ -65,6 +67,8 @@ type Draft = { host: string; thread: Thread; choice: Choice; making: boolean; ke
 const live = new Map<string, Live>();
 const drafts = new Map<string, Draft>();
 const cache = chatCache();
+// (the files moved that a page before didn't get to in every kept chat)
+if (typeof window !== "undefined") cache.first((change) => finish("chats", (from, to) => change(from.path, (t) => following(from, to)(t, true))));
 const searcher = hostSearch(cache);
 const placesChanged = new Set<() => void>();
 const toSearch = (): HostToSearch[] => [...live.values()].sort((a, b) => a.record.name.localeCompare(b.record.name)).map((l) => ({
@@ -423,7 +427,8 @@ async function ensure(l: Live): Promise<boolean> {
 }
 /** the page has drawn its first chat: before that (it still opens its files) only the list is drawn here */
 let up = false;
-const redraw = () => { for (const f of panels) f(); renderSidebar(); if (!up) return; const its = hostAgents.label(state.current); if (its) { renderHeader(); renderComposer(); } syncQuestions(); syncApprovals(); syncUse(); if (its) askBar(current()); };
+// (nothing at all while the page's modules still load (left.ts ran): what draws isn't there yet, and the start draws it)
+const redraw = () => { if (!ran) return; for (const f of panels) f(); renderSidebar(); if (!up) return; const its = hostAgents.label(state.current); if (its) { renderHeader(); renderComposer(); } syncQuestions(); syncApprovals(); syncUse(); if (its) askBar(current()); };
 
 function listed(l: Live) {
   const first = !l.listed;
@@ -1112,7 +1117,7 @@ const hostAgents: import("./state").HostAgents = {
     for (const d of drafts.values()) if (f(d.thread)) begun = true;
     if (begun) keepDrafts();
     // (an open chat's copy too, at once: the page may be loaded again before it's kept, and it isn't while its host is away)
-    void cache.change(path, (t) => f(t, true));
+    return cache.change(path, (t) => f(t, true));
   },
   thread(id) {
     if (opening?.id === id) return opening;
@@ -1147,6 +1152,8 @@ const hostAgents: import("./state").HostAgents = {
     return { agent: AGENT_NAMES[c.agent] ?? "The host's agent", model: modelsOf(l, c.agent).find((m) => m.slug === (c.model || defaultModel(l, c.agent)))?.name ?? "", host: l.record.name, state: at === "off" ? "" : at, words: words(l) };
   },
   about(id) { const l = hostOf(id), c = summaryOf(id); return l && c ? { host: l.record.id, title: titleOf(c), agent: AGENT_NAMES[c.agent] ?? "its agent" } : null; },
+  here: (id) => drafts.get(id)?.thread ?? hostOf(id)?.chats.thread(id) ?? null,
+  ids: () => [...drafts.keys(), ...[...live.values()].flatMap((l) => l.chats.chats).sort((a, b) => b.updated - a.updated).map((c) => c.id)],
   running: () => [...live.values()].flatMap((l) => (l.link.client ? l.chats.chats.filter((c) => c.running).map((c) => ({ id: c.id, title: titleOf(c), agent: AGENT_NAMES[c.agent] ?? "The agent", host: l.record.name, ...(c.turn ? { turn: c.turn } : {}) })) : [])),
   async retry(id, turn) {
     const l = hostOf(id);
@@ -1457,23 +1464,27 @@ if (typeof window !== "undefined" && uiNext()) {
     for (const e of ["pointerdown", "keydown", "popstate"]) window.addEventListener(e, (x) => { if (!(x instanceof KeyboardEvent && ["Shift", "Control", "Alt", "Meta"].includes(x.key))) wanted = null; }, { capture: true, once: false });
   });
   onOurs.add(() => {
+    // (while the page's modules still load: the start does it, by whose the hosts are then)
+    if (!ran) return;
     // (signed out: hidden, all that's kept left as it is)
     if (hostsHidden()) { if (begun) putAway(); return; }
     if (begun) changed();
     else if (opening) opened();
     else if (ownerSettled()) { begin(); earlyDrafts(isHere); }
   });
-  // (while the page's modules still load no chat is shown yet)
-  const changed = () => { sync(); if (ran) settle(); };
+  // (while the page's modules still load no chat is here yet, and none of the hosts: the start reads them)
+  const changed = () => { if (!ran) return; sync(); settle(); };
   window.addEventListener(HOSTS_CHANGED, changed);
   // (a sign-out, here or in another tab: the hosts' section, their chats shown and the copies of them go)
   window.addEventListener(HOSTS_FORGOTTEN, (e) => {
     signedOut = sends;
     if ((e as CustomEvent).detail === "other") dropOwnEarly();
     wanted = null; sought = soughtSaid = ""; setOpening(null);
-    out = true;
-    try { sync(); } finally { out = false; }
-    if (ran) settle(false);
+    if (ran) {
+      out = true;
+      try { sync(); } finally { out = false; }
+      settle(false);
+    }
     // (words shown a moment before, as the records went: not left on the screen either)
     for (const d of document.querySelectorAll("dialog.host-gone-dlg, dialog.host-page-dlg, dialog.host-chat-dlg, dialog.new-where, .tmenu")) d.remove();
   });

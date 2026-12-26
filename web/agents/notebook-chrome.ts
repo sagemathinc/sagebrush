@@ -15,6 +15,7 @@ import { shellTerminal } from "../shell/open-shell";
 import { TAB } from "../shell/presence";
 import type { Whole } from "./notebook-whole";
 import { openHistoryDb, renameHistories } from "../notebook/stores.js";
+import { type At, finish } from "./moves";
 
 const SITE = new URL("../", import.meta.url);
 
@@ -45,15 +46,20 @@ export function notebookModule(): Promise<any> {
 
 /** A place's file or folder has another name now: the TimeTravel histories kept under the old one go on under the new.
  *  `open`: those of notebooks that go on as they are, which take theirs along (renamed). One opened meanwhile waits. */
-let histories: Promise<void> = Promise.resolve();
-export function movedHistories(from: string, to: string, open: Set<string>) {
-  histories = histories.then(async () => {
-    const db = await openHistoryDb();
-    if (db) try { await renameHistories(db, from, to, open); } finally { db.close(); }
-  }).catch((e) => console.warn("history:", e));
+export function movedHistories(from: At, to: At, open: Set<string>): Promise<unknown> {
+  histories = histories.then(() => renamedIn(from, to, open)).catch((e) => console.warn("history:", e));
+  return Promise.all([histories, ...taking]);
+}
+async function renamedIn(from: At, to: At, open: Set<string>) {
+  const db = await openHistoryDb();
+  if (db) try { await renameHistories(db, historyOf(from.place, from.path), historyOf(to.place, to.path), open); } finally { db.close(); }
 }
 /** Where a place's notebook has its history in this browser. */
 export const historyOf = (place: string, path: string) => `place:${place}:${path}`;
+// (first, those that a page before didn't get to)
+let histories: Promise<void> = finish("histories", (from, to) => renamedIn(from, to, new Set())).catch(() => {});
+/** the open notebooks that are taking theirs along */
+const taking = new Set<Promise<void>>();
 
 export type NotebookChrome = {
   /** the toolbar, the line, the kernel's details and the panels: put above the notebook */
@@ -501,7 +507,8 @@ export function notebookChrome(o: {
       /** its file has another name now: its history goes on under that */
       renamed(now: string) {
         key = now;
-        void begun?.then(() => store?.renameTo(now)).catch((e: unknown) => console.warn("history:", e));
+        const p: Promise<void> = Promise.resolve(begun).then(() => store?.renameTo(now)).catch((e: unknown) => console.warn("history:", e)).finally(() => taking.delete(p));
+        taking.add(p);
       },
       record(doc: any, base: any) { if (!base) return; if (h) h.record(doc, base); else queue.push({ doc, base }); },
       close() { try { h?.close(); } catch {} try { view?.destroy?.(); } catch {} },
@@ -520,7 +527,7 @@ export function notebookChrome(o: {
   return {
     top,
     warning: warnEl,
-    saved: (t) => { saved.textContent = t; },
+    saved: (t) => { saved.textContent = saved.title = t; },
     warn,
     unwarn: () => { warnEl.hidden = true; },
     mode: () => showMode(o.comp()?.mode ?? "python"),

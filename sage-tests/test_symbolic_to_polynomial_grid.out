@@ -770,8 +770,8 @@ e | Finite Field in c of size 3^ | TypeError
 e | Ring of integers modulo 6 | TypeError
 e | Number Field in a with defin | TypeError
 e | Cyclotomic Field of order 4  | TypeError
-e | Algebraic Real Field | TypeError
-e | Algebraic Field | TypeError
+e | Algebraic Real Field | ValueError
+e | Algebraic Field | ValueError
 e | Real Field with 53 bits of p | 2.71828182845905
 e | Real Double Field | 2.718281828459045
 e | Complex Field with 53 bits o | 2.71828182845905
@@ -785,8 +785,8 @@ e*x | Finite Field in c of size 3^ | TypeError
 e*x | Ring of integers modulo 6 | TypeError
 e*x | Number Field in a with defin | TypeError
 e*x | Cyclotomic Field of order 4  | TypeError
-e*x | Algebraic Real Field | TypeError
-e*x | Algebraic Field | TypeError
+e*x | Algebraic Real Field | ValueError
+e*x | Algebraic Field | ValueError
 e*x | Real Field with 53 bits of p | 2.71828182845905*x
 e*x | Real Double Field | 2.718281828459045*x
 e*x | Complex Field with 53 bits o | 2.71828182845905*x

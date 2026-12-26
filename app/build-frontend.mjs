@@ -38,6 +38,7 @@ if (!checkOnly) {
     "sagebrush-nd.wasm",
     "sagebrush-mp.wasm",
     "sagebrush-skltree.wasm",
+    "sagebrush-algos.wasm",
     "sagebrush-console.js",
     "sagebrush-math.js",
     "output-shell-math.js",
