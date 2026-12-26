@@ -818,3 +818,43 @@ print((M^2).eigenvectors_right()[0][1][0].parent())
 M = matrix(ZZ, 3, 3, [2, 1, 0, 0, 2, 0, 0, 0, 3])
 print(M.eigenspaces_right()); print(M.eigenmatrix_right()); print(M.eigenmatrix_left())
 
+
+# ---- fields with an embedding that isn't real; entries and names of number fields
+def told(name, f):
+    try: r = f()
+    except Exception as e: r = "%s: %s" % (type(e).__name__, e)
+    print("%s: %s" % (name, str(r).replace("\n", " / ")))
+G = QuadraticField(-1, 'i'); i = G.gen(); M = matrix(G, 2, 2, [0, 1, -1, 0])
+told("roots I and -I", lambda: [M.is_diagonalizable(F) for F in (None, AA, QQbar)])
+told("over AA", lambda: [matrix(G, 2, 2, r).is_diagonalizable(AA) for r in ([1, 0, 0, 2], [0, i, -i, 0], [1, 0, 0, i])] + [fails(lambda: M.diagonalization(AA))])
+for F in (QQbar, AA):
+    told("no embedding, rational entries, %s" % F, lambda: matrix(N, 2, 2, [0, 2, 1, 0]).diagonalization(F)[0].diagonal())
+    told("a field with generator t, %s" % F, lambda: matrix(QuadraticField(2, 't'), 2, 2, [0, 1, 3, 0]).diagonalization(F)[0].diagonal())
+told("a field with generator t", lambda: matrix(QuadraticField(2, 't'), 2, 2, [0, 1, 3, 0]).eigenvectors_right())
+told("algorithm", lambda: [diagonal_matrix(G, [1, 2]).eigenvalues(algorithm=t) for t in ('sage', None)] + [matrix(RR, 1, 1, [1]).eigenvalues(algorithm=t) for t in ('sage', 'flint', 'mpmath', 'pari', None)])
+told("no such algorithm", lambda: matrix(RR, 1, 1, [1]).eigenvalues(algorithm='x'))
+s = K2.gen(); y = polygen(K2, 'y'); E4 = K2.extension(y^2 - s, 'u')
+told("order over a relative field", lambda: [diagonal_matrix(E4, r).diagonalization()[0].diagonal() for r in ([1, 2, -s, s], [s, 3, 0, s - 1, 1], [-s, -2, 2*s, 2, 1/2])])
+for F in (QQbar, AA):
+    told("order over %s" % F, lambda: [diagonal_matrix(F, r).eigenvalues() for r in ([1, 2], [-1, 0, 3], [1, 1, 2], [1, 2, 2])])
+    told("the same for eigenvectors", lambda: [[l for l, _, _ in f()] for D in [diagonal_matrix(F, [1, 2, 0, 0])] for f in (D.eigenvectors_left, D.eigenvectors_right)])
+told("complex ones", lambda: [diagonal_matrix(QQbar, [QQbar(i), 1, -QQbar(i), 2]).eigenvalues(), matrix(AA, 3, 3, [0, -1, 0, 1, 0, 0, 0, 0, 5]).eigenvalues()])
+told("universe of an empty sequence", lambda: [matrix(F, 2, 2, [0, 3, 1, 0]).eigenvalues(extend=False).universe() for F in (QQ, ZZ, G, K2)])
+
+# ---- a cubic field: each entry is one polynomial in one root (ours: the eigenvalues for the field's embedding)
+F6 = NumberField(x^3 - 2, 'c', embedding=1.26); c = F6.gen(); cc = AA(2)^(1/3)
+into_AA = lambda e: sum(QQ(k) * cc^j for j, k in enumerate(F6(e).list()))
+for n, rows in ((3, [1, c, 2, c^2, 0, 1, 1, c, 3]), (6, [((k*j + k) % 3) * c^((k + j) % 3) + (k - j) % 4 for k in range(6) for j in range(6)])):
+    M = matrix(F6, n, n, rows); ps = M.eigenvectors_right(); C = ComplexField(300); R = [[C(into_AA(e)) for e in r] for r in M.rows()]
+    small = lambda l, w: all(abs(sum(p * q for p, q in zip(r, w)) - l * w[k]) < C(2).real()^-200 for k, r in enumerate(R))
+    print("cubic field:", len(ps), [str(l)[:12] for l, _, _ in ps][:3], all(small(C(l), [C(e) for e in v]) for l, vs, _ in ps for v in vs))
+
+# ---- parts of eigenvectors that are tiny, or next to a tie
+for k in (100, 300, 600, 1000):
+    v = [vs[0] for l, vs, _ in matrix(CC, 2, 2, [0, 0, CC(1, 2^-k), 1]).eigenvectors_right() if l == 0][0]
+    print("a tiny part, 2^-%d:" % k, (v[1] / v[0]).imag() * 2^k)
+for k in (20, 80, 500, 2000):
+    # (the kernel is spanned by (7, 3, 2, 1 + s, 1); 7/|v| is below 7/8, a tie, for s > 0)
+    s = 2^-k
+    f = lambda s: matrix(RealField(2), 5, 5, [1,-1,-2,0,0, 0,2,0,0,-6, 0,0,4,0,-8, 0,0,-4*s,8,-8, 0,0,0,0,0]).eigenvectors_right()[0][1][0][0]
+    print("next to a tie, 2^-%d:" % k, f(s), f(-s), f(0), RealField(2)(7/RealField(4200)(64 + 2*s + s^2).sqrt()))

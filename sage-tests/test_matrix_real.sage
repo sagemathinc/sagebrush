@@ -168,3 +168,45 @@ print("exactly imaginary:", S.eigenvalues())
 print("a tie:", matrix(RR, 2, 2, [1, 2^-64, 2^-64, 1]).eigenvalues(), matrix(RealField(64), 2, 2, [1 + 2^-63, 2^-64, 2^-64, 1 + 2^-63]).eigenvalues())
 print("repeated:", matrix(RR, 3, 3, [2, 1, 0, 0, 2, 0, 0, 0, 5]).eigenvalues(), fails(matrix(RR, 3, 3, [2, 0, 0, 0, 2, 0, 0, 0, 5]).eigenvectors_right))
 print("tiny entries:", matrix(RR, 2, 2, [1, 1e-200, 0, 2]).eigenvectors_right())
+
+# ---- fields of the right-hand side
+def told(name, f):
+    try: r = f()
+    except Exception as e: r = type(e).__name__
+    print("%s: %s" % (name, str(r).replace("\n", " / ")))
+C5 = CyclotomicField(5); K2 = QuadraticField(2, 'a')
+told("sage: over Q(I)", lambda: (matrix(RR, 1, 1, [1]).solve_right(vector(Qi, [Qi.gen()])), matrix(RealField(100), 1, 1, [4]).solve_right(vector(Qi, [Qi.gen()]))))
+told("sage: over Q(z5)", lambda: (matrix(RR, 1, 1, [1]).solve_right(vector(C5, [C5.gen()])), matrix(RR, 1, 1, [1]).solve_right(matrix(C5, 1, 2, [C5.gen(), 1]))))
+told("sage: over Q(sqrt(2))", lambda: matrix(RealField(30), 1, 1, [1]).solve_right(vector(K2, [K2.gen()])))
+told("sage: no embedding", lambda: matrix(RR, 1, 1, [1]).solve_right(vector(NumberField(polygen(QQ)^2 - 2, 'b'), [polygen(QQ).parent()(0)])))
+
+# ---- no unknowns
+told("sage: size", lambda: matrix(RR, 0, 900).solve_right(matrix(RR, 0, 900)).dimensions())
+told("sage: 0 = 0", lambda: (matrix(RR, 2, 0).solve_right(vector(RR, [0, 0])), matrix(RR, 2, 0).solve_right(vector(RR, [1, 0]), check=False)))
+told("1 = 0", lambda: matrix(RR, 2, 0).solve_right(vector(RR, [1, 0])))
+told("a column 1 = 0", lambda: matrix(CC, 2, 0).solve_right(matrix(CC, 2, 2, [0, 1, 0, 0])))
+
+# ---- infinities
+for r in ([oo,1,1,1], [1,1,1,oo], [-oo,1,1,1], [1,oo,1,1], [oo,oo,1,1], [oo,1,1,0], [oo,1,1,oo], [NaN,1,1,1]):
+    told("sage: det %s" % r, lambda: [matrix(F, 2, 2, r).det() for F in (RR, RealField(100))])
+
+# ---- the real eigenmatrix has the rounding mode of its field, eigenvalues are rounded to nearest
+for m in ('RNDN', 'RNDU', 'RNDD', 'RNDZ'):
+    F = RealField(8, rnd=m); D, P = matrix(F, 2, 2, [0, 1, 2, 0]).eigenmatrix_right(); w = RealField(100)(2).sqrt()
+    print("eigenmatrix,", m, [t.exact_rational() for t in D.diagonal()] == [F(t).exact_rational() for t in (-w, w)], D.base_ring() is F, P.base_ring() is F)
+print("eigenvalues, two modes:", *[matrix(RealField(60, rnd=m), 2, 2, [1, 1, 1, 0]).eigenvalues() for m in ('RNDD', 'RNDU')])
+
+# ---- exponents far apart
+R = RealField(64); d, e = R(2)^(2^53 - 1), R(2)^(-(2^53 - 2)); v = matrix(R, 2, 2, [1, d, d, d]).solve_right(vector(R, [e, e]))
+print("exponents beyond 2^53:", v[0] == 0, v[1] == R(2)^(-(2^54 - 3)))
+# (the exact inverse of [[1, 3], [2^k, 5]] is [[5, -3], [-2^k, 1]]/(5 - 3 2^k))
+for F in (RealField(64), ComplexField(64)):
+    for k in (100000, 300000, 10^12):
+        t = R(2)^k; M = matrix(F, 2, 2, [1, 3, t, 5]); B = M.inverse()
+        print("2^%d:" % k, B[0, 0] == F(R(-5)/3/t), B[0, 1] == F(1/t), B[1, 0] == F(R(1)/3), B[1, 1] == F(R(-1)/3/t), M.det() == -3*t,
+              M.solve_right(vector(F, [3, 5])).list() == [0, 1])
+
+# ---- entries of very different sizes, of size 2^(-6(i + j)); the least eigenvalues are checked by their sum and product
+rnd = random.Random(int(5)); A = matrix(RR, 20, 20, [RR(rnd.random()) * RR(2)^(-6*(i + j)) for i in range(20) for j in range(20)])
+C = ComplexField(64); z = A.eigenvalues(); p = prod(z) / C(exact(A).det())
+print("graded:", len(z), abs(sum(z) - C(exact(A).trace())) < 2^-55, abs(p - 1) < 2^-55)

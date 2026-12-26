@@ -68,7 +68,8 @@ def element_key(x):
     """The key of our own order of a field's elements: rational numbers by
     value, GF(p) by the representative from 0 to p - 1, and in an extension
     by the degree in the generator, then the coefficients from the highest
-    power down.  Number fields that _by_value names: by value.
+    power down.  Number fields that _by_value names: by value; a relative
+    number field by the powers of one generator over QQ.
 
     EXAMPLES::
 
@@ -85,6 +86,9 @@ def element_key(x):
         return int(x)
     if _by_value(x.parent()):
         return _VALUE_KEY(x)
+    if _relative(x.parent()):
+        cs = _absolute_coordinates(x)
+        return max(len(cs) - 1, 0), tuple(reversed(cs)) or (0,)
     cs = _coordinates(x)
     if cs is None:
         return ()
@@ -95,6 +99,92 @@ def element_key(x):
 
 # (`<` of the elements compares the values under the field's embedding)
 _VALUE_KEY = _ft.cmp_to_key(lambda x, y: 0 if x == y else -1 if x < y else 1)
+
+
+def _powers(K, cs, m):
+    """The powers 0 to D of t + m a in K[t]/(f), f monic with the coefficients
+    cs over the absolute number field K = QQ(a), D the degree over QQ: each as
+    its rational coordinates on the products a^i t^j."""
+    k, d, a = int(K.degree()), len(cs) - 1, K.gen()
+    v, out = [K.one()] + [K.zero()] * (d - 1), []
+    for _ in range(k * d + 1):
+        out.append(_flat(v, k))
+        top = v[-1]
+        v = [(v[j - 1] if j else 0) - top * cs[j] + (m * a * v[j] if m else 0) for j in range(d)]
+    return out
+
+
+def _flat(v, k):
+    """The coordinates over QQ of a list of elements of a number field of degree k."""
+    out = []
+    for c in v:
+        t = [_plain(y) for y in c.list()]
+        out += t + [0] * (k - len(t))
+    return out
+
+
+def _generator(K, cs):
+    """(m, inverse, p): t + m a (see _powers) generates K[t]/(f) over QQ, m
+    the first such of 0, -1, 1, -2, 2, ...; coordinates times the inverse
+    are the coefficients on its powers, and p, constant first, is its minimal
+    polynomial."""
+    from _sagebrush_lib import linalg
+    n = 0
+    while True:
+        m = (n + 1) // 2 * (-1 if n % 2 else 1)
+        rows = _powers(K, cs, m)
+        M = rows[:-1]
+        if linalg.rank(M) == len(M):
+            inverse = linalg.inverse(M)
+            return m, inverse, [-c for c in _times(rows[-1], inverse)] + [1]
+        n += 1
+
+
+def _times(v, M):
+    """The row v times the matrix M, leaving zero entries of v out."""
+    out = [0] * len(M[0])
+    for x, r in zip(v, M):
+        if x:
+            out = [y + x * z for y, z in zip(out, r)]
+    return out
+
+
+# (the relative number field asked for last, its _generator())
+_LAST_RELATIVE = [None, None]
+
+
+def _absolute_coordinates(x):
+    """The coefficients, constant first, of an element of a relative number
+    field L = K(u) on the powers of u, or if that doesn't generate L over QQ
+    of u - a, ..., a the generator of K.  By the printed answers this decides
+    Sage 10.10's order."""
+    L = x.parent()
+    K = L.base_field()
+    if _LAST_RELATIVE[0] is not L:
+        f = [K(c) for c in L.relative_polynomial().list()]
+        _LAST_RELATIVE[:] = L, _generator(K, [c / f[-1] for c in f])
+    v = [K(c) for c in x.lift().list()]
+    d = int(L.relative_degree())
+    out = _times(_flat(v + [K.zero()] * (d - len(v)), int(K.degree())), _LAST_RELATIVE[1][1])
+    while out and not out[-1]:
+        out.pop()
+    return [_F(c) for c in out]
+
+
+def _closed_order(s, t):
+    """The order of the linear factors x - z over QQbar and AA, of pairs (z,
+    multiplicity): by multiplicity, then -z by real and imaginary part."""
+    from _sage_qqbar import _root_cmp
+    (x, d), (y, e) = s, t
+    if d != e:
+        return -1 if d < e else 1
+    a, b = x._is_real(), y._is_real()
+    if a == b:
+        return -_root_cmp(x, y)
+    u, v = x.real(), y.real()
+    if u != v:
+        return 1 if u < v else -1
+    return 1 if (y if a else x).imag() > 0 and a or b and x.imag() < 0 else -1
 
 
 def _by_value(K):
@@ -120,7 +210,10 @@ class _Factor:
         self.cs = cs if lead == 1 else [c / lead for c in cs]
         self.degree, self.e = len(cs) - 1, int(e)
         self.root = -self.cs[0] if self.degree == 1 else None
-        self.key = self.degree, self.e, tuple(element_key(c) for c in reversed(self.cs))
+
+    @property
+    def key(self):
+        return self.degree, self.e, tuple(element_key(c) for c in reversed(self.cs))
 
 
 def _plain(x):
@@ -142,7 +235,7 @@ def _factors(A):
     if _is_closed(K):
         # (its polynomials have no factorization here, only roots)
         # (over AA the real ones only)
-        roots = f.roots()
+        roots = sorted(((r, int(e)) for r, e in f.roots()), key=_ft.cmp_to_key(_closed_order))
         return [_Factor(K, [-K(r), K.one()], e) for r, e in roots]
     try:
         factorization = f.factor()
@@ -400,26 +493,76 @@ def _outside(A, f):
         basis = _module_basis(A, f)
         # (c(z) for the generator z itself: no arithmetic in QQbar)
         return [(_shown(z), [[_shown(AlgebraicNumber(z._gen, list(c) or [0])) for c in v] for v in basis]) for z in roots]
+    if _all_rational(f) and all(_is_rational_element(x) for r in A._rows for x in r):
+        g = _Factor(_sa().QQ, [_plain(c) for c in f.cs], f.e)
+        basis = _module_basis(_rational(A), g)
+        return [(_shown(z), [[_shown(AlgebraicNumber(z._gen, list(c) or [0])) for c in v] for v in basis]) for z in roots]
     from _sage_ffmat import FFMatrix
-    L = K.extension(A.charpoly().parent()(f.cs), "t")
+    name = "t"
+    while name == str(K.variable_name()):
+        name += "t"
+    L = K.extension(A.charpoly().parent()(f.cs), name)
     t, n = L.gen(), A.nrows()
     basis = FFMatrix(L, [[L(x) - t if i == j else L(x) for j, x in enumerate(r)] for i, r in enumerate(A._rows)], n)._kernel_basis()
-    parts = [[[QQbar(c) for c in x.list()] for x in v] for v in basis]
+    # Each entry as a polynomial over QQ in a generator t + m a of L, whose
+    # value at a root z of f is z + m a: no arithmetic in QQbar.
+    # (Rational coefficients need no generator, and no embedding of K.)
+    basis = [[[K(c) for c in x.lift().list()] for x in v] for v in basis]
+    if _all_rational(f) and all(_is_rational_element(c) for v in basis for cs in v for c in cs):
+        return [(_shown(z), [[_shown(AlgebraicNumber(z._gen, [_plain(c) for c in cs] or [0])) for cs in v] for v in basis]) for z in roots]
+    m, inverse, p = _generator(K, f.cs)
+    k, d = int(K.degree()), f.degree
+    parts = []
+    for v in basis:
+        entries = []
+        for cs in v:
+            entries.append(_times(_flat(cs + [K.zero()] * (d - len(cs)), k), inverse))
+        parts.append(entries)
+    if m:
+        a = QQbar(K.gen())
+        gens = _nearest(p, [(z, m, a) for z in roots])
+    else:
+        gens = roots
+    return [(_shown(z), [[_shown(AlgebraicNumber(g._gen, c)) for c in v] for v in parts]) for z, g in zip(roots, gens)]
 
-    def at(cs, z):
-        s = QQbar(0)
-        for c in reversed(cs):
-            s = s * z + c
-        return s
-    return [(_shown(z), [[_shown(at(x, z)) for x in v] for v in parts]) for z in roots]
+
+def _rational(A):
+    """A matrix with rational entries over a number field, over QQ."""
+    from _sage_matrix import Matrix
+    return Matrix(_sa().QQ, [[_plain(x) for x in r] for r in A._rows], A.ncols())
+
+
+def _nearest(p, sums):
+    """For each (z, m, a) the root z + m a, in QQbar, of the irreducible
+    polynomial p over QQ, found by enclosures."""
+    from _sage_qqbar import _primitive, _roots_of
+    roots, out = _roots_of(_primitive(p), digits=60), []
+    for z, m, a in sums:
+        left, digits = roots, 40
+        while len(left) > 1:
+            (x, y, r), (u, v, s) = z._ball(digits), a._ball(digits)
+            x, y, r = x + m * u, y + m * v, r + abs(m) * s
+            kept = []
+            for g in left:
+                u, v, s = g._ball(digits)
+                if max(abs(u - x), abs(v - y)) <= r + s:
+                    kept.append(g)
+            left, digits = kept, 2 * digits
+        out.append(left[0])
+    return out
 
 
 # ------------------------------------------------------------------ eigenvalues
 
-def eigenvalues(A, extend=True):
+def eigenvalues(A, extend=True, algorithm=None):
     """The eigenvalues with multiplicity; with extend=False only those in the
     base field.  Over QQ and ZZ they are ordered by the degree of their
     minimal polynomial, then their multiplicity, then its coefficients.
+
+    Over RealField(p) and ComplexField(p) they are the eigenvalues of the
+    stored numbers, rounded to nearest in ComplexField(max(p, 64)), whatever
+    the rounding mode of the field.  The algorithm, one of Sage's names,
+    changes nothing there; over other fields it can only be "sage".
 
     EXAMPLES::
 
@@ -431,6 +574,11 @@ def eigenvalues(A, extend=True):
         [1.3819660112501051517954132, 3.6180339887498948482045868]
     """
     K, sa = A._base, _sa()
+    if algorithm not in (None, "sage"):
+        if algorithm not in ("flint", "mpmath", "pari", "pari_charpoly"):
+            raise ValueError("algorithm value not recognized")
+        if not _is_float(K):
+            raise NotImplementedError("eigenvalue algorithm '%s' is not available over %r" % (algorithm, K))
     if _is_float(K):
         return _float_eigenvalues(A, extend)
     if A.nrows() != A.ncols():
@@ -439,8 +587,14 @@ def eigenvalues(A, extend=True):
         raise _pari_error(A)
     factors = _factors(A)
     if extend and _roots_missing(A, factors):
+        # (AA: the pairs of conjugates by multiplicity and the coefficients
+        # of x^2 + b x + c, which is the order of the lower ones)
         from _sage_qqbar import QQbar
-        return eigenvalues(A.change_ring(QQbar))
+        low = [f for f in _factors(A.change_ring(QQbar)) if not f.root._is_real() and f.root.imag() < 0]
+        out = [QQbar(f.root) for f in factors for _ in range(f.e)]
+        for f in low:
+            out += [_shown(f.root)] * f.e + [_shown(f.root.conjugate())] * f.e
+        return sa.Sequence(out, QQbar)
     split = all(f.degree == 1 for f in factors)
     if not split:
         if not (_is_rational_field(K) or _is_number_field(K)):
@@ -449,11 +603,12 @@ def eigenvalues(A, extend=True):
             return sa.Sequence([f.root for f in factors if f.degree == 1 for _ in range(f.e)])
     if not extend:
         F = A.base_ring()
-        return sa.Sequence([F(f.root) for f in factors if f.degree == 1 for _ in range(f.e)], F)
+        out = [F(f.root) for f in factors if f.degree == 1 for _ in range(f.e)]
+        return sa.Sequence(out, F) if out else sa.Sequence([])
     out = []
     for f in factors:
         if f.degree == 1:
-            out += [f.root] * f.e
+            out += [_shown(f.root) if _is_closed(K) else f.root] * f.e
         else:
             for z in _closure_roots(K, f):
                 out += [_shown(z)] * f.e
@@ -580,6 +735,8 @@ def _target(A, base_field):
     if A._base is _sa().SR:
         raise NotImplementedError("the diagonalization of a symbolic matrix over %s is not available in sagebrush yet" % (F,))
     if _is_closed(F) and (_is_rational_field(K) or _is_number_field(K)):
+        if all(_is_rational_element(x) for r in A._rows for x in r):
+            return A if _is_rational_field(K) else _rational(A)
         for r in A._rows:
             for x in r:
                 F(x)
@@ -620,8 +777,8 @@ def is_diagonalizable(A, base_field=None):
         return False
     if closed:
         if not _is_whole(base_field):
-            if any(not z._is_real() for f in factors for z in ([f.root] if f.degree == 1 and _is_closed(B._base) else
-                                                               _closure_roots(B._base, f) if f.degree > 1 else [])):
+            from _sage_qqbar import QQbar
+            if any(not z._is_real() for f in factors for z in ([QQbar(f.root)] if f.degree == 1 else _closure_roots(B._base, f))):
                 return False
     elif any(f.degree > 1 for f in factors):
         return False
@@ -744,14 +901,17 @@ def _float_eigenvalues(A, extend):
     return _sa().Sequence(out, F.base) if out else _sa().Sequence([])
 
 
-def _float_eigenvectors(A, side, extend):
+def _float_eigenvectors(A, side, extend, own=False):
+    """The pairs over the complex field, rounded to nearest; with own those of
+    a real matrix whose eigenvalues are all real over its own field, in its
+    rounding mode."""
     from _sage_ffmat import FFVector
     from _sage_realmat import _Field
     E = _float_problem(A, ValueError(_not_square(A, side)))
     if any(e > 1 for _, e in E.roots):
         raise ValueError("a repeated eigenvalue: its eigenvectors over %s are not determined by rounding" % (A._base,))
     order = _eigenvalue_field(A)
-    F = _Field(_sa().ComplexField(int(A._base.precision())))
+    F = _Field(A._base if own and all(r.real for r, _ in E.roots) else _sa().ComplexField(int(A._base.precision())))
     out = []
     for (r, _), v in zip(E.roots, E.vectors(side == "left", F)):
         if extend or _is_complex(A._base) or r.real:
@@ -764,6 +924,9 @@ def _float_eigenvectors(A, side, extend):
 def eigenmatrix(A, side, other=None):
     """(D, P) from the eigenvectors of a matrix over RealField(p) or
     ComplexField(p): A P = P D (right) or P A = D P (left), up to rounding.
+    For a real matrix with real eigenvalues both are over its own field, each
+    entry rounded once in that field's rounding mode; otherwise over
+    ComplexField(p), rounded to nearest.
 
     EXAMPLES::
 
@@ -774,13 +937,9 @@ def eigenmatrix(A, side, other=None):
     from _sage_ffmat import FFMatrix
     if other is not None:
         raise NotImplementedError("generalized eigenvector decomposition is implemented for RDF and CDF, but not for %s" % (A.base_ring(),))
-    pairs = [(z, vs[0]) for z, vs, _ in _float_eigenvectors(A, side, True)]
+    pairs = [(z, vs[0]) for z, vs, _ in _float_eigenvectors(A, side, True, not _is_complex(A._base))]
     n = len(pairs)
-    F = A._base
-    if not _is_complex(F) and any(z.imag() for z, _ in pairs):
-        F = _sa().ComplexField(int(F.precision()))
-    if not _is_complex(F):
-        pairs = [(z.real(), [x.real() for x in v]) for z, v in pairs]
+    F = pairs[0][0].parent() if pairs else A._base
     D = [[pairs[i][0] if i == j else F(0) for j in range(n)] for i in range(n)]
     P = [list(v) for _, v in pairs]
     if side == "right":

@@ -75,7 +75,7 @@ k/10: 4.16333634234434e-18 []
 2 bits: [0.50, -0.19, -0.19, 0.38]
 RNDZ: [0.37500000000000000000000000000, -0.12500000000000000000000000000, -0.12500000000000000000000000000, 0.37500000000000000000000000000] 8.0000000000000000000000000000
 no negative zero: [1.00000000000000, 0.000000000000000, 0.000000000000000, -1.00000000000000]
-infinity: NaN ValueError
+infinity: +infinity ValueError
 ValueError True
 sage: (1.00000000000000, 0.000000000000000)
 sage: [Real Field with 100 bits of precision, Real Field with 100 bits of precision, Real Field with 100 bits of precision, Real Field with 20 bits of precision, Real Field with 53 bits of precision, Complex Field with 60 bits of precision, Complex Field with 53 bits of precision, Real Double Field, Complex Double Field]
@@ -105,3 +105,32 @@ exactly imaginary: [-0.333333333333333315*I, 0.333333333333333315*I, -3.00000000
 a tie: [1.00000000000000000, 1.00000000000000000] [1.00000000000000000, 1.00000000000000000]
 repeated: [2.00000000000000000, 2.00000000000000000, 5.00000000000000000] ValueError
 tiny entries: [(1.00000000000000, [(1.00000000000000, 0.000000000000000)], 1), (2.00000000000000, [(1.00000000000000e-200, 1.00000000000000)], 1)]
+sage: over Q(I): ((1.00000000000000*I), (0.25000000000000000000000000000*I))
+sage: over Q(z5): ((0.309016994374947 + 0.951056516295154*I), [0.309016994374947 + 0.951056516295154*I                        1.00000000000000])
+sage: over Q(sqrt(2)): (1.4142136)
+sage: no embedding: TypeError
+sage: size: (900, 900)
+sage: 0 = 0: ((), ())
+1 = 0: ValueError
+a column 1 = 0: ValueError
+sage: det [+Infinity, 1, 1, 1]: [+infinity, +infinity]
+sage: det [1, 1, 1, +Infinity]: [+infinity, +infinity]
+sage: det [-Infinity, 1, 1, 1]: [-infinity, -infinity]
+sage: det [1, +Infinity, 1, 1]: [-infinity, -infinity]
+sage: det [+Infinity, +Infinity, 1, 1]: [NaN, NaN]
+sage: det [+Infinity, 1, 1, 0]: [NaN, NaN]
+sage: det [+Infinity, 1, 1, +Infinity]: [+infinity, +infinity]
+sage: det [NaN, 1, 1, 1]: [NaN, NaN]
+eigenmatrix, RNDN True True True
+eigenmatrix, RNDU True True True
+eigenmatrix, RNDD True True True
+eigenmatrix, RNDZ True True True
+eigenvalues, two modes: [-0.618033988749894848, 1.61803398874989485] [-0.618033988749894848, 1.61803398874989485]
+exponents beyond 2^53: True True
+2^100000: True True True True True True
+2^300000: True True True True True True
+2^1000000000000: True True True True True True
+2^100000: True True True True True True
+2^300000: True True True True True True
+2^1000000000000: True True True True True True
+graded: 20 True True

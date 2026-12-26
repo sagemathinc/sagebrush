@@ -1291,11 +1291,17 @@ arithmetic, so its last digits differ, and for some singular matrices it returns
 | `matrix(RR,2,2,[NaN,1,1,1]).inverse()` | a matrix with NaN | `ValueError` |
 | `matrix(RR,3,3,[1,2,3,4,5,6,7,8,9]).eigenvalues()[1]` | `2.40933816107889874e-20` | `0.000000000000000000` |
 | `matrix(RealField(100),2,2,[3,1,0,3]).eigenvalues()` | in 64 bits, for every field | in the field's 100 bits |
+| `matrix(RR,2,0).solve_right(vector(RR,[1,0]))` | `()`, though the system says 1 = 0 | `ValueError`, as Sage over `QQ` |
 | `matrix(RR,2,2,[1,2,2,4]).solve_right(vector(RR,[1,3]))` | `(1.00000000000000, 0.000000000000000)`, no solution | `ValueError`; with `check=False` as Sage |
 
 An eigenvector has 2-norm 1 and a positive first nonzero entry; the vectors come in the order of `eigenvalues()`. A
 repeated eigenvalue is a `ValueError` for the eigenvectors. With `extend=False` real eigenvalues are kept, where Sage
-gives none.
+gives none. `eigenvalues()` rounds to nearest in every rounding mode, as Sage; a real eigenmatrix is rounded in the matrix's
+own field and mode.
+
+One exception to "rounded once": whether a part of an eigenvector is 0, or a tie of the rounding, is decided exactly only
+while the proof needs at most 8192 bits. That covers small matrices with entries of ordinary size, and parts down to
+$2^{-1000}$ in a 2 x 2 matrix. Past it a part is rounded from an approximation with a relative error below $2^{-(4p+64)}$.
 
 Ruling: December 25, 2026 (we round correctly; where Sage's last digit differs, that is a difference to list). All cases:
 `sage-tests/test_matrix_eigen.deviations.md`; pinned by `test_matrix_real`, `test_matrix_eigen` and

@@ -25,6 +25,8 @@ from operator import mul as _mul
 _FAR = 1 << 21
 # Up to this size the exact elimination is tried first, not the intervals.
 _SMALL = 8
+# A tie or an exact 0 in an eigenvector is proved up to this precision, in bits.
+_PROOF_BITS = 1 << 13
 # From this size on the eigenvalues are first enclosed around numpy's.
 _REFINED = 13
 
@@ -388,11 +390,316 @@ def _rational(F, x, shift):
     return F.round(q.numerator, q.denominator, shift)
 
 
+# ------------------------------------------------------------------ entries of very different size
+#
+# When the powers of 2 in a row lie far apart, integers over one power would be
+# long and mostly zeros.  Then the elimination runs in floating point with
+# error bounds, whose exponents are integers of any size, and what this doesn't
+# decide (a tie, an exact 0, a singular matrix) is decided by determinants in
+# sums of separated terms m 2^e, which are exact.
+
+class _Undecided(ArithmeticError):
+    pass
+
+
+class _Float:
+    """A real number between (m - r) 2^e and (m + r) 2^e, m of about w bits."""
+
+    def __init__(self, m, e, r, w):
+        k = max(abs(m), r).bit_length() - w
+        if k > 0:
+            m, e, r = m >> k, e + k, (r >> k) + 2 if r or m & ((1 << k) - 1) else 0
+        self.m, self.e, self.r, self.w = m, e, r, w
+
+    def __bool__(self):
+        return bool(self.m or self.r)
+
+    def __add__(self, o, sign=1):
+        if not o:
+            return self
+        if not self:
+            return o if sign > 0 else -o
+        d = self.e - o.e
+        if d >= 0:
+            x, y, k = self, o, 1
+        else:
+            x, y, k, d = o, self, sign, -d
+            sign = 1
+        # x k + y sign, x with the higher power
+        size = abs(y.m) + y.r
+        if d > size.bit_length() + 2 * self.w:
+            # (y is below 2^-w units of x's last place)
+            s = x.w - abs(x.m).bit_length() + 2
+            return _Float(k * x.m << s, x.e - s, (x.r << s) + 1, x.w)
+        return _Float((k * x.m << d) + sign * y.m, y.e, (x.r << d) + y.r, x.w)
+
+    def __sub__(self, o):
+        return self.__add__(o, -1)
+
+    def __neg__(self):
+        return _Float(-self.m, self.e, self.r, self.w)
+
+    def __mul__(self, o):
+        return _Float(self.m * o.m, self.e + o.e, abs(self.m) * o.r + self.r * abs(o.m) + self.r * o.r, self.w)
+
+    def __truediv__(self, o):
+        low = abs(o.m) - o.r
+        if low <= 0:
+            raise _Undecided
+        if not self:
+            return self
+        s = max(0, self.w + 2 + o.m.bit_length() - self.m.bit_length())
+        # |a/b - m/n| <= (r + |m/n| rad b)/|b|
+        q = (self.m << s) // o.m
+        return _Float(q, self.e - o.e - s, ((self.r << s) + (abs(q) + 1) * o.r) // low + 2, self.w)
+
+    def top(self):
+        """The power of 2 next above the least absolute value, None when 0 is possible."""
+        low = abs(self.m) - self.r
+        return low.bit_length() + self.e if low > 0 else None
+
+    def rounded(self, F, shift=0):
+        return (0, 0) if not self else F.ball(self.m, self.r, self.e + shift)
+
+
+class _Terms:
+    """An exact sum of terms m 2^e, the highest first, each at least 2^64
+    times what follows it: the first one has the sign of the sum."""
+
+    def __init__(self, terms):
+        out = []
+        for m, e in sorted((t for t in terms if t[0]), key=lambda t: -t[1]):
+            while out and out[-1][1] - e - m.bit_length() < 64:
+                k, f = out.pop()
+                m += k << (f - e)
+                if not m:
+                    break
+            if m:
+                out.append((m, e))
+        self.terms = out
+
+    def __bool__(self):
+        return bool(self.terms)
+
+    def __add__(self, o):
+        return _Terms(self.terms + o.terms)
+
+    def __sub__(self, o):
+        return _Terms(self.terms + [(-m, e) for m, e in o.terms])
+
+    def __neg__(self):
+        return _Terms([(-m, e) for m, e in self.terms])
+
+    def __mul__(self, o):
+        return _Terms([(m * n, e + f) for m, e in self.terms for n, f in o.terms])
+
+    def sign(self):
+        return 0 if not self.terms else 1 if self.terms[0][0] > 0 else -1
+
+    def float(self, w):
+        s = _Float(0, 0, 0, w)
+        for m, e in self.terms:
+            s = s + _Float(m, e, 0, w)
+        return s
+
+
+class _Pair:
+    """x + y I with parts of either kind."""
+
+    def __init__(self, x, y):
+        self.x, self.y = x, y
+
+    def __bool__(self):
+        return bool(self.x) or bool(self.y)
+
+    def __add__(self, o):
+        return _Pair(self.x + o.x, self.y + o.y)
+
+    def __sub__(self, o):
+        return _Pair(self.x - o.x, self.y - o.y)
+
+    def __neg__(self):
+        return _Pair(-self.x, -self.y)
+
+    def __mul__(self, o):
+        return _Pair(self.x * o.x - self.y * o.y, self.x * o.y + self.y * o.x)
+
+    def __truediv__(self, o):
+        d = o.x * o.x + o.y * o.y
+        t = self * _Pair(o.x, -o.y)
+        return _Pair(t.x / d, t.y / d)
+
+    def top(self):
+        return max((t for t in (self.x.top(), self.y.top()) if t is not None), default=None)
+
+    def float(self, w):
+        return _Pair(self.x.float(w), self.y.float(w))
+
+
+def _edge(F, c, r, e):
+    """(m, k): m 2^k is the only number of [c - r, c + r] 2^e, a small
+    interval without 0, where the rounding of F changes."""
+    (m, k), (o, l) = sorted((F.ball(c - r, 0, e), F.ball(c + r, 0, e)), key=lambda t: (t[0] > 0, t[1] if t[0] > 0 else -t[1], t[0]))
+    low = min(k, l)
+    m, o = m << (k - low), o << (l - low)
+    if F.rnd == "RNDN":
+        return m + o, low - 1
+    # (rounded down the upper one is that number, rounded up the lower one)
+    up = {"RNDU": True, "RNDD": False, "RNDZ": c < 0, "RNDA": c > 0}[F.rnd]
+    return (m if up else o), low
+
+
+def _quotient_rounded(F, n, d, shift=0):
+    """n/d 2^shift for exact sums, d not 0, rounded."""
+    if not n:
+        return 0, 0
+    for w in (F.p + 64, 4 * F.p + 256):
+        q = n.float(w) / d.float(w)
+        t = q.rounded(F, shift)
+        if t is not None:
+            return t
+    m, e = _edge(F, q.m, q.r, q.e + shift)
+    side = (n - _Terms([(m, e - shift)]) * d).sign() * d.sign()
+    return F.ball(4 * m + side, 0, e - 2)
+
+
+def _expansion(rows):
+    """The determinant as the sum over sets of columns, row by row (Laplace),
+    without a division; None for no rows."""
+    table = {0: None}
+    for r in rows:
+        new = {}
+        for used, v in table.items():
+            for j, x in enumerate(r):
+                if x and not used >> j & 1:
+                    t = x if v is None else v * x
+                    if (used >> j).bit_count() & 1:
+                        t = -t
+                    key = used | 1 << j
+                    new[key] = new[key] + t if key in new else t
+        table = {k: v for k, v in new.items() if v}
+    return table.get((1 << len(rows)) - 1)
+
+
+# Up to this size the expansion is used.
+_EXPANDED = 10
+
+
+class _Far:
+    """A square matrix with columns to its right, given by the parts of the
+    entries, some rows of which have very different powers of 2."""
+
+    def __init__(self, F, re, im):
+        self.F, self.n, self.complex = F, len(re), im is not None
+        real = [[_Terms([t]) for t in r] for r in re]
+        self.rows = real if im is None else [[_Pair(x, _Terms([t])) for x, t in zip(r, s)] for r, s in zip(real, im)]
+
+    def _eliminate(self, w):
+        """(rows, product of the pivots with sign) by partial pivoting."""
+        n, A, det = self.n, [[x.float(w) for x in r] for r in self.rows], None
+        for c in range(n):
+            tops = [(A[i][c].top(), -i) for i in range(c, n)]
+            best = max((t for t in tops if t[0] is not None), default=None)
+            if best is None:
+                raise _Undecided
+            k = -best[1]
+            A[c], A[k] = A[k], A[c]
+            p = A[c][c]
+            det = p if det is None else det * p
+            if k != c:
+                det = -det
+            for i in range(c + 1, n):
+                if A[i][c]:
+                    q = A[i][c] / p
+                    A[i] = A[i][:c + 1] + [x - q * y if y else x for x, y in zip(A[i][c + 1:], A[c][c + 1:])]
+        return A, det
+
+    def _precisions(self):
+        w = self.F.p + 64 + 2 * self.n
+        return w, 4 * w, 16 * w
+
+    def _parts(self, x, shift=0):
+        """The rounded parts of a floating point number, None where undecided."""
+        if self.complex:
+            return x.x.rounded(self.F, shift), x.y.rounded(self.F, shift)
+        return x.rounded(self.F, shift), (0, 0)
+
+    def _exact_parts(self, x, d):
+        """The rounded parts of x/d for exact numbers."""
+        F = self.F
+        if not x:
+            return (0, 0), (0, 0)
+        if self.complex:
+            size, t = d.x * d.x + d.y * d.y, x * _Pair(d.x, -d.y)
+            return _quotient_rounded(F, t.x, size), _quotient_rounded(F, t.y, size)
+        return _quotient_rounded(F, x, d), (0, 0)
+
+    def determinant(self):
+        """The rounded parts, or None."""
+        for w in self._precisions():
+            try:
+                t = self._parts(self._eliminate(w)[1])
+            except _Undecided:
+                continue
+            if None not in t:
+                return t
+        if self.n > _EXPANDED:
+            return None
+        one = _Terms([(1, 0)])
+        return self._exact_parts(_expansion([r[:self.n] for r in self.rows]), _Pair(one, _Terms([])) if self.complex else one)
+
+    def solution(self):
+        """The rounded parts of the solutions, rows of pairs; None when the
+        matrix is singular or this isn't decided here."""
+        n, done = self.n, {}
+        k = len(self.rows[0]) - n
+        for w in self._precisions():
+            try:
+                A, _ = self._eliminate(w)
+            except _Undecided:
+                continue
+            X = [None] * n
+            try:
+                for i in reversed(range(n)):
+                    r = A[i][n:]
+                    for j in range(i + 1, n):
+                        if A[i][j]:
+                            r = [x - A[i][j] * y if y else x for x, y in zip(r, X[j])]
+                    X[i] = [x / A[i][i] for x in r]
+            except _Undecided:
+                continue
+            done = {(i, j): self._parts(x) for i, r in enumerate(X) for j, x in enumerate(r)}
+            if not any(None in t for t in done.values()):
+                break
+        else:
+            if n > _EXPANDED:
+                return None
+            # (Cramer's rule)
+            d = _expansion([r[:n] for r in self.rows])
+            if d is None or not d:
+                return None
+            for i in range(n):
+                for j in range(k):
+                    if None in done.get((i, j), (None,)):
+                        done[i, j] = self._exact_parts(_expansion([r[:i] + [r[n + j]] + r[i + 1:n] for r in self.rows]), d)
+        return [[done[i, j] for j in range(k)] for i in range(n)]
+
+
+def _is_far(F, re, im):
+    """Whether the powers of 2 of a row lie so far apart that _Far is used."""
+    for i, r in enumerate(re):
+        t = [(m, e) for m, e in (r if im is None else r + im[i]) if m]
+        if t and max(m.bit_length() + e for m, e in t) - min(e for _, e in t) > max(4096, 8 * F.p):
+            return True
+    return False
+
+
 # ------------------------------------------------------------------ the methods
 
 def determinant(M):
-    """The determinant of the stored entries, rounded once; NaN when an entry
-    is NaN or infinite.
+    """The determinant of the stored entries, rounded once.  With NaN or
+    infinite entries: up to size 3 the expansion along the first column in the
+    field's arithmetic, else NaN.
 
     EXAMPLES::
 
@@ -410,7 +717,11 @@ def determinant(M):
         return M._base.one()
     t = _entries(F, M._rows)
     if t is None:
-        return F.nan()
+        return _expanded(M._rows) if n <= 3 else F.nan()
+    if _is_far(F, *t):
+        d = _Far(F, *t).determinant()
+        if d is not None:
+            return F.element(*d)
     es, a, b = _integer_rows(*t)
     shift, bits = sum(es), _bits(a, b)
     if n > _SMALL:
@@ -425,7 +736,7 @@ def determinant(M):
                 r = (abs(x) + abs(y)) * rad[i] + r * (abs(p) + abs(q)) + r * rad[i]
                 x, y, e = x * p - y * q, x * q + y * p, e - w
                 cut = max(0, max(abs(x), abs(y)).bit_length() - w)
-                x, y, r, e = x >> cut, y >> cut, (r >> cut) + 2, e + cut
+                x, y, r, e = x >> cut, y >> cut, (r >> cut) + 3, e + cut
             u, v = F.ball(x, r, e), (0, 0) if B is None else F.ball(y, r, e)
             if u is not None and v is not None:
                 return F.element(u, v)
@@ -435,6 +746,17 @@ def determinant(M):
         return F.element(F.round(int(linalg.det(a)), 1, shift))
     x, y = _gaussian_det(a, b)
     return F.element(F.round(x, 1, shift), F.round(y, 1, shift))
+
+
+def _expanded(rows):
+    """The determinant up to size 3, along the first column."""
+    if len(rows) == 1:
+        return rows[0][0]
+    if len(rows) == 2:
+        (a, b), (c, d) = rows
+        return a * d - b * c
+    (a, b, c), (d, e, f), (g, h, i) = rows
+    return a * (e * i - f * h) - d * (b * i - c * h) + g * (b * f - c * e)
 
 
 def inverse(M):
@@ -457,7 +779,14 @@ def inverse(M):
     if not n:
         return FFMatrix(M._base, [], 0)
     F = _Field(M._base)
-    es, a, b = _integer_rows(*_finite(F, M._rows, "the inverse"))
+    re, im = _finite(F, M._rows, "the inverse")
+    if _is_far(F, re, im):
+        right = lambda one: [[one if i == j else (0, 0) for j in range(n)] for i in range(n)]
+        join = lambda s, t: [r + q for r, q in zip(s, t)]
+        out = _Far(F, join(re, right((1, 0))), None if im is None else join(im, right((0, 0)))).solution()
+        if out is not None:
+            return FFMatrix(M._base, [[F.element(*t) for t in r] for r in out], n)
+    es, a, b = _integer_rows(re, im)
     # (A = diag(2^e) N, so the j-th column of N^-1 is divided by 2^e_j: here
     # the right-hand side has 2^(low - e_j) in place of 1/2^e_j)
     low, k = max(es), max(es) - min(es)
@@ -500,6 +829,12 @@ def _common_field(R, S):
         return R
     if name == "ComplexDoubleField_" and p < 53:
         return R if complex_ else _sa().ComplexField(p)
+    if hasattr(S, "gen_embedding"):
+        # (a number field goes into the real or complex numbers by its embedding)
+        z = S.gen_embedding()
+        if z is None:
+            raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (R, S))
+        return R if complex_ or z._is_real() else _sa().ComplexField(p)
     return _solve_ring(R, S)
 
 
@@ -539,7 +874,11 @@ def solve_right(M, B, check=True):
     left = M._rows if M._base is P else [[P(x) for x in r] for r in M._rows]
     right = [[P(x) for x in r] for r in B._rows] if is_mat else [[P(x)] for x in B]
     k = B.ncols() if is_mat else 1
+    from _sage_ffmat import _admit_size
+    _admit_size(P, n, k)
     if not m or not n or not k:
+        if check and not n and any(x != 0 for r in right for x in r):
+            raise ValueError("matrix equation has no solutions")
         out = [[((0, 0), (0, 0))] * k for _ in range(n)]
     else:
         re, im = _finite(F, left, "the solution")
@@ -547,8 +886,11 @@ def solve_right(M, B, check=True):
         if im is not None or d is not None:
             nothing = lambda cols: [[(0, 0)] * cols for _ in range(m)]
             im, d = im or nothing(n), d or nothing(k)
-        _, a, b = _integer_rows([r + s for r, s in zip(re, c)], None if im is None else [r + s for r, s in zip(im, d)])
-        out = _interval_solution(F, a, b, n) if m == n > _SMALL else None
+        re, im = [r + s for r, s in zip(re, c)], None if im is None else [r + s for r, s in zip(im, d)]
+        out = _Far(F, re, im).solution() if m == n and _is_far(F, re, im) else None
+        if out is None:
+            _, a, b = _integer_rows(re, im)
+            out = _interval_solution(F, a, b, n) if m == n > _SMALL else None
         if out is None:
             cols = lambda t, i, j: None if t is None else [r[i:j] for r in t]
             out = _exact_solution(F, cols(a, 0, n), cols(b, 0, n), cols(a, n, n + k), cols(b, n, n + k), k, check)
@@ -654,7 +996,7 @@ class _Poly:
 
     def __init__(self, re, im, b):
         self.re, self.im, self.b, self.n = re, im, b, len(re) - 1
-        self._fixed, self._lines = {}, {}
+        self._fixed, self._lines, self._factors = {}, {}, None
 
     def fixed(self, w):
         if w not in self._fixed:
@@ -678,6 +1020,20 @@ class _Poly:
             u, v = ((u * x - v * y) >> w) + p, ((u * y + v * x) >> w) + q
             p, q = ((p * x - q * y) >> w) + re[i], ((p * y + q * x) >> w) + (im[i] if im else 0)
         return p, q, u, v
+
+    def may_vanish(self, x, y, r, w):
+        """Whether the disc of radius r at x + y I can have a root."""
+        p, q, _, _ = self.values(x, y, w)
+        re, im = self.fixed(w)
+        slope = sum(i * (abs(c) + (abs(im[i]) if im else 0) + 2) for i, c in enumerate(re))
+        return _size(p, q) <= 4 * (self.n + 1) + (r * slope >> w) + 1
+
+    def factors(self):
+        """The irreducible factors over QQ of a polynomial over Z."""
+        if self._factors is None:
+            fs = [f for f, _ in _polynomial(self.re, None).factor() if f.degree() > 0]
+            self._factors = [_Poly(*_coefficients(f), self.b) for f in fs]
+        return self._factors
 
     def newton(self, x, y, w):
         """Newton's iteration from x + y I until it no longer moves."""
@@ -748,12 +1104,36 @@ class _Poly:
                 break
         return zs
 
+    def spread(self):
+        """Starting points (x, y, e) for Aberth's iteration, x 2^e + y 2^e I, and
+        a precision that suits the smallest root.  The slopes of the Newton
+        polygon of the sizes of the coefficients are about the sizes of the
+        roots (Bini, Numerical Algorithms 13, 1996)."""
+        n, hull = self.n, []
+        for i, c in enumerate(self.re):
+            c = max(abs(c), abs(self.im[i]) if self.im else 0)
+            if c:
+                k = c.bit_length()
+                q = i, k + _math.log2(c >> k - 53 if k > 53 else c << 53 - k) - 53 - self.b * (n - i)
+                while len(hull) > 1 and (hull[-1][1] - hull[-2][1]) * (i - hull[-2][0]) <= (q[1] - hull[-2][1]) * (hull[-1][0] - hull[-2][0]):
+                    hull.pop()
+                hull.append(q)
+        out = []
+        for (i, a), (j, c) in zip(hull, hull[1:]):
+            s = min((a - c) / (j - i), -1.0)
+            e = _math.floor(s)
+            for k in range(j - i):
+                t = 0.7 + i + 2 * _math.pi * k / (j - i)
+                out.append((2 ** (s - e) * _math.cos(t), 2 ** (s - e) * _math.sin(t), e))
+        return out, int(-hull[0][1]) + 64
+
     def isolate(self, starts, w):
         """The roots, as _Root: discs of which each contains exactly one."""
         n = self.n
         if n == 1:
             return [_Root(self, None, 0, 0, 0, self.im is None)]
         shift = lambda t: int(_math.ldexp(t, 60)) << w >> 60
+        cut = lambda t, s: int(_math.ldexp(t, 60)) << s >> 60 if s >= 0 else 0
         zs = [(shift(z.real), shift(z.imag)) for z in starts]
         tries = 0
         while True:
@@ -767,7 +1147,9 @@ class _Poly:
             if len(found) == n and not any(_meet(d, o, 2) for i, d in enumerate(found) for o in found[:i]):
                 return [_Root(self, w, x, y, r, self.im is None and not y) for x, y, r in found]
             if len(zs) != n or not tries:
-                zs = [(shift(0.35 * _math.cos(0.7 + 2 * _math.pi * k / n)), shift(0.35 * _math.sin(0.7 + 2 * _math.pi * k / n))) for k in range(n)]
+                zs, need = self.spread()
+                w = max(w, need)
+                zs = [(cut(x, w + e), cut(y, w + e)) for x, y, e in zs]
             zs = self.aberth(zs, w)
             if tries:
                 zs = [(x << w, y << w) for x, y in zs]
@@ -827,13 +1209,38 @@ class _Root:
             x, y, r = self.x << k, self.y << k, self.r << k
             z = g.newton(x, y, w)
             d = None if z is None else g.disc(z[0], 0 if self.real else z[1], w)
-            # (inside the disc of twice the radius there is no other root)
-            if d is not None and d[2] < r and _size(d[0] - x, d[1] - y) + 1 + d[2] <= 2 * r:
+            # (inside the disc of twice the radius there is no other root; the new
+            # one has to lie in it with twice its radius, too)
+            if d is not None and d[2] < r and _size(d[0] - x, d[1] - y) + 1 + 2 * d[2] <= 2 * r:
                 self.w, self.x, self.y, self.r = w, d[0], d[1], d[2]
             else:
                 self.w, self.x, self.y, self.r = w, x, y, r
         k = self.w - w
         return self.x >> k, self.y >> k, (self.r >> k) + (2 if k else 0)
+
+    def conjugates(self, gaussian):
+        """A bound for the degree over QQ of the field of the root, its
+        complex conjugate and, for a matrix over Z[I], I."""
+        return self._pairs(self._degree(), gaussian)
+
+    def _pairs(self, n, gaussian):
+        d = n if self.real else n * n if gaussian else n * (n - 1)
+        return 2 * d if gaussian else d
+
+    def _degree(self):
+        return self.g.n
+
+    def fewer_conjugates(self, gaussian):
+        """The same bound from the irreducible factor over QQ that has the root."""
+        g = self.g
+        if g.im is not None:
+            return self.conjugates(gaussian)
+        left, w = g.factors(), max(self.w or 0, 2 * g.b)
+        while len(left) > 1:
+            x, y, r = self.at(w)
+            left = [f for f in left if f.may_vanish(x, y, r, w)]
+            w *= 2
+        return self._pairs(left[0].n, gaussian)
 
     def _on_line(self, part, q):
         """Whether the real part (part 0) or imaginary part is exactly q (a
@@ -848,7 +1255,8 @@ class _Root:
         if f is None:
             return False
         c, r, scale = (self.x, self.y)[1 - part], self.r, _F(2, 1) * _F(2) ** (g.b - self.w)
-        lo, hi = _value(f, (c - 2 * r) * scale), _value(f, (c + 2 * r) * scale)
+        # (this part of the line lies within 2^(1/2) r of the centre)
+        lo, hi = _value(f, (c - r) * scale), _value(f, (c + r) * scale)
         return lo * hi <= 0
 
     def rounded(self, F, e):
@@ -883,6 +1291,11 @@ class _Root:
 class _Zero:
     """The root 0."""
     real = True
+
+    def conjugates(self, gaussian):
+        return 2 if gaussian else 1
+
+    fewer_conjugates = conjugates
 
     def __init__(self, b):
         self.g, self.w = _Poly([0, 1], None, b), None
@@ -1303,6 +1716,9 @@ class _Disc(_Root):
     def g(self):
         return self.block.poly()
 
+    def _degree(self):
+        return len(self.block.a)
+
     def at(self, w):
         if w > self.w:
             return _Root.at(self, w)
@@ -1424,7 +1840,8 @@ class Eigen:
         # (an entry outside the blocks that lead to that of the eigenvalue is 0)
         reach = self.reach
         zeros = [{i: True for i in range(n) if not (reach[k] >> i if left else reach[i] >> k) & 1} for k in self.where]
-        need, last = F.p + 2 * n.bit_length() + 24, 4 * F.p + 2 * n.bit_length() + 80
+        need, last = F.p + 2 * n.bit_length() + 24, 4 * F.p + 2 * self.size + 2 * n.bit_length() + 80
+        proof = [_Proof(n, self.size, r, self.b is not None) for r, _ in self.roots]
         todo, more = list(range(n)), 0
         for _ in range(8):
             rest = []
@@ -1437,9 +1854,10 @@ class Eigen:
                     del zero[i]
                 first = next(i for i in range(n) if not zero.get(i))
                 if first in zero and _size(*v[first]) > 16 * err[first] and not small:
-                    out[order[j]] = _normalized(n, root.real and self.b is None, v, err, first, zero, F, state.w)
+                    v = _normalized(n, root.real and self.b is None, v, err, first, zero, F, state.w, proof[order[j]])
+                    out[order[j]] = v if type(v) is list else None
                 # (what is still so near 0 is likely 0, which no refinement decides)
-                if out[order[j]] is None and not (small and state.digits() > 2 * need):
+                if out[order[j]] is None and not ((small or proof[order[j]].bits(0) <= _PROOF_BITS) and state.digits() > 2 * need):
                     rest.append(j)
             todo, have = rest, state.digits()
             if not todo or have > last:
@@ -1470,9 +1888,12 @@ class Eigen:
         2-norm 1 whose first nonzero entry is positive, as parts rounded in F.
         All roots must be simple.
 
-        A rounded part is the exact one correctly rounded, or, when that
-        isn't decided with an error below 2^-(4p+64) of the entry's modulus,
-        the value of its approximation (0 when 0 is within the error)."""
+        Each part is the exact one, rounded once.  An exact 0 or a tie of the
+        rounding is proved with B bits (see _Proof) while B is at most 8192 (_PROOF_BITS),
+        so always for small matrices.  Beyond that, a part not decided with
+        an error below 2^-(4p + 64 + 2h) of the entry's modulus, h the bits of
+        the matrix's integer entries' row sums, is the value of its
+        approximation, 0 when 0 is within the error."""
         a, b, n = self.a, self.b, self.n
         done = [None] * n if self.blocks is None else self._refined(left, F)
         if left:
@@ -1571,17 +1992,14 @@ class _Family:
             _admit("Telling an entry of an eigenvector from 0", 4 * self.n, w)
             x, y, r = root.at(w)
             for g, answer in zip(t, (False, True)):
-                p, q, _, _ = g.values(x, y, w)
-                re, im = g.fixed(w)
-                slope = sum(i * (abs(c) + (abs(im[i]) if im else 0) + 2) for i, c in enumerate(re))
-                if _size(p, q) > 4 * (g.n + 1) + (r * slope >> w) + 1:
+                if not g.may_vanish(x, y, r, w):
                     return answer
             w *= 2
 
     def vector(self, root, F):
         """The normalized eigenvector at the root, or None when v is 0 there."""
         n, p = self.n, F.p
-        w, zero, tries = p + 64 + 4 * n, {}, 0
+        w, zero, tries, proof = p + 64 + 4 * n, {}, 0, _Proof(n, self.size, root, self.gaussian)
         while True:
             _admit("Enclosing an eigenvector of this matrix", 4 * self.n ** 2, w)
             vs, err = self.values(root, w)
@@ -1598,9 +2016,12 @@ class _Family:
                 return None
             size = _size(*vs[first])
             if size > 16 * (n + 2) * err:
-                t = _normalized(n, root.real and not self.gaussian, vs, [err] * n, first, zero, F, w)
-                if t is not None:
+                t = _normalized(n, root.real and not self.gaussian, vs, [err] * n, first, zero, F, w, proof)
+                if type(t) is list:
                     return t
+                if t is not None:
+                    w = t
+                    continue
             w *= 2
 
 
@@ -1646,8 +2067,36 @@ def _matched(state, roots):
     return out if len(set(out)) == len(out) else None
 
 
-def _normalized(n, real, vs, err, first, zero, F, w):
-    """v conj(f)/(|f| |v|) for its first nonzero entry f, rounded, or None.  The
+class _Proof:
+    """How near a part t of an entry of a normalized eigenvector can come to a
+    dyadic number q = m/2^a, |q| <= 1, without being equal.
+
+    The matrix has entries in Z or Z[I] and row sums below 2^(size-1).  The
+    eigenvector is v = adj(z - A) s, s of integers with sum at most 31 n, f its
+    first nonzero entry.  With x = v_j conj(f), t = (x + conj(x))/(2 |f| |v|),
+    or the difference over 2 I |f| |v|.  Then
+        e = 2^(2a) (x +- conj(x))^2 -+ 4 m^2 |f|^2 |v|^2 = 4^(a+1) |f|^2 |v|^2 (t^2 - q^2)
+    (up to sign) is an algebraic integer.  All conjugates of the v_i are at most V = 31 n
+    2^(size (n-1)), so those of e at most (4 + 4n) 4^a V^4.  There are at most d
+    of them and their product is an integer: t^2 = q^2, or |t - q| >
+    2^-(d (2a + 6 + log2(n) + 4 log2(V)))."""
+
+    def __init__(self, n, size, root, gaussian):
+        self.root, self.gaussian, d = root, gaussian, root.conjugates(gaussian)
+        self.v, self.n, self.d, self.size = size * (n - 1) + (31 * n).bit_length(), n.bit_length(), d, size
+
+    def bits(self, a):
+        return self.d * (2 * a + 6 + self.n + 4 * self.v)
+
+    def sharpen(self):
+        """Fewer conjugates, by factoring the characteristic polynomial."""
+        if self.root is not None:
+            self.d, self.root = self.root.fewer_conjugates(self.gaussian), None
+
+
+def _normalized(n, real, vs, err, first, zero, F, w, proof):
+    """v conj(f)/(|f| |v|) for its first nonzero entry f, rounded; None or a
+    precision to try when it isn't decided.  The
     entries of v are over 2^w with errors up to err[j]; zero[j] is True for an
     entry that is exactly 0, False for one that certainly isn't."""
     a, b = vs[first]
@@ -1669,12 +2118,23 @@ def _normalized(n, real, vs, err, first, zero, F, w):
         u, v = ((x * a + y * b) << w) // d, ((y * a - x * b) << w) // d
         size = _size(u, v)
         r = 2 * ((err[j] << w) // norm + ((size + 2) * turn >> w)) + 8
-        fine = r << (4 * F.p + 64) <= size
+        fine = r << (4 * F.p + 64 + 2 * proof.size) <= size
         pair = []
         for t, known in ((u, False), (v, real or j == first)):
             m = (0, 0) if known else F.ball(t, r, -w)
-            if m is None and fine and zero.get(j) is False:
-                m = (0, 0) if abs(t) <= 2 * r else F.ball(t, 0, -w)
+            if m is None and zero.get(j) is False and (abs(t) <= r or r << (F.p + 4) <= abs(t)):
+                q = (0, 0) if abs(t) <= r else _edge(F, t, r, -w)
+                need = proof.bits(max(0, -q[1]))
+                if 4096 < need <= 16 * _PROOF_BITS:
+                    proof.sharpen()
+                    need = proof.bits(max(0, -q[1]))
+                if need <= _PROOF_BITS:
+                    if r.bit_length() + 1 + need > w:
+                        # (as many bits more as the error has to shrink)
+                        return w + max(64, r.bit_length() + need + 32 - w)
+                    m = F.ball(q[0], 0, q[1])
+                elif fine:
+                    m = (0, 0) if abs(t) <= 2 * r else F.ball(t, 0, -w)
             if m is None:
                 return None
             pair.append(m)

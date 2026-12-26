@@ -929,7 +929,7 @@ True True False
 ['NotImplementedError', 'NotImplementedError', 'NotImplementedError', 'NotImplementedError'] [] [-1.414213562373095?, 1.414213562373095?]
 [1, 1/10] NotImplementedError
 [Rational Field, Rational Field, Complex Field with 64 bits of precision]
-[Algebraic Field, Rational Field, Rational Field]
+[Algebraic Field, Category of objects, Rational Field]
 Vector space of degree 2 and dimension 2 over Rational Field
 User basis matrix:
 [1 0]
@@ -952,3 +952,29 @@ User basis matrix:
 [0 0 2], [0 0 1]
 [0 1 0]
 [0 0 0])
+roots I and -I: [True, False, True]
+over AA: ValueError: Cannot coerce algebraic number with non-zero imaginary part to algebraic real
+no embedding, rational entries, Algebraic Field: [-1.414213562373095?, 1.414213562373095?]
+a field with generator t, Algebraic Field: [-1.732050807568878?, 1.732050807568878?]
+no embedding, rational entries, Algebraic Real Field: [-1.414213562373095?, 1.414213562373095?]
+a field with generator t, Algebraic Real Field: [-1.732050807568878?, 1.732050807568878?]
+a field with generator t: [(-1.732050807568878?, [(1, -1.732050807568878?)], 1), (1.732050807568878?, [(1, 1.732050807568878?)], 1)]
+algorithm: [[2, 1], [2, 1], [1.00000000000000000], [1.00000000000000000], [1.00000000000000000], [1.00000000000000000], [1.00000000000000000]]
+no such algorithm: ValueError: algorithm value not recognized
+order over a relative field: [[2, 1, a, -a], [3, 1, 0, a, a - 1], [2, 1/2, -2, 2*a, -a]]
+order over Algebraic Field: [[2, 1], [3, 0, -1], [2, 1, 1], [1, 2, 2]]
+the same for eigenvectors: [[2, 1, 0], [2, 1, 0]]
+order over Algebraic Real Field: [[2, 1], [3, 0, -1], [2, 1, 1], [1, 2, 2]]
+the same for eigenvectors: [[2, 1, 0], [2, 1, 0]]
+complex ones: [[2, 1, 1*I, -1*I], [5, -1*I, 1*I]]
+universe of an empty sequence: [Category of objects, Category of objects, Category of objects, Category of objects]
+cubic field: 3 ['-0.908740265', '0.4990993421', '4.4096409236'] True
+cubic field: 6 ['-2.916834248', '-0.381652169', '2.7957068053'] True
+a tiny part, 2^-100: -1.00000000000000
+a tiny part, 2^-300: -1.00000000000000
+a tiny part, 2^-600: -1.00000000000000
+a tiny part, 2^-1000: -1.00000000000000
+next to a tie, 2^-20: 0.75 1.0 1.0 0.75
+next to a tie, 2^-80: 0.75 1.0 1.0 0.75
+next to a tie, 2^-500: 0.75 1.0 1.0 0.75
+next to a tie, 2^-2000: 0.75 1.0 1.0 0.75
