@@ -1207,5 +1207,15 @@ The rest:
   nor its starting vector, so the iterations, and an estimate stopped
   early by a loose tolerance, can differ from MATLAB's. The method stays
   at a smaller singular value when the starting vector is in its space, as
-  ones is for [1 -.999;-.999 1], so a second start without a pattern is
-  tried and the larger estimate returned.
+  ones is for [1 -.999;-.999 1], so a second start without a pattern and
+  the unit vector of the largest column are tried too, and the largest
+  estimate is returned.
+- Data far from 1, or of very different sizes: where a square, a sum, a
+  slope or a pivot leaves the range of doubles on the way to a result
+  inside it, the step is done again in numbers whose exponents have no
+  bounds: _Wide in lib/_matlab_numeric.py (spline, pchip, makima, interp1,
+  integers of up to 2200 bits times a power of 2) and the pairs (m, e) of
+  lib/_matlab_matfun._wnorm (expm, rref). Statistics scale the deviations
+  from the mean, not the data. Ordinary data take the usual arithmetic, with
+  the same digits as before. Equal values have deviations of exactly 0 in
+  zscore (whose page asks for zeros) and corrcoef (NaN beside them).

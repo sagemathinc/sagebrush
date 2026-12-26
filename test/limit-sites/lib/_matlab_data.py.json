@@ -4,6 +4,11 @@
   "owner": "matlab",
   "reason": "refuses nothing: the census matches 'max' in the name maxk; the line names or documents maxk and mink, which take the k largest or smallest elements, not a limit on a computation"
  },
+ "lib/_matlab_data.py :: _centred :: top = np.maximum(np.abs(hi), np.abs(lo)) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing for size: the larger of two magnitudes, exponents or divisors, and wide-exponent arithmetic"
+ },
  "lib/_matlab_data.py :: _col_median :: hi = _m._take_along(S, np.maximum(n // 2, 0).reshape(1, -1), 0)[0] #0": {
   "class": "none",
   "owner": "matlab",
@@ -19,15 +24,10 @@
   "owner": "matlab",
   "reason": "refuses nothing: the census matches 'maximum' in np.maximum, which keeps a sorted column's median or quantile index at least 0 or 1 (an empty column's); not a limit"
  },
- "lib/_matlab_data.py :: _col_shifts :: top = np.maximum(np.abs(F.real), np.abs(F.imag)) if np.iscomplexobj(F) else np.abs(F) #0": {
+ "lib/_matlab_data.py :: _col_std :: v = np.sqrt(ss / np.maximum(n - 1, 1).astype(ss.dtype)) #0": {
   "class": "none",
   "owner": "matlab",
-  "reason": "refuses nothing: the census matches 'maximum' or '.max' in np.maximum, the larger part of a complex value; not a limit"
- },
- "lib/_matlab_data.py :: _col_std :: v = ss / np.maximum(n - 1, 1).astype(ss.dtype) #0": {
-  "class": "none",
-  "owner": "matlab",
-  "reason": "refuses nothing: np.maximum(n - 1, 1) is the standard deviation's divisor, n - 1 and at least 1 (one value gives 0); not a limit"
+  "reason": "refuses nothing for size: the larger of two magnitudes, exponents or divisors, and wide-exponent arithmetic"
  },
  "lib/_matlab_data.py :: _del2_1.half :: back = np.maximum(np.abs(a), np.abs(b)) > 4 * np.abs(d) #0": {
   "class": "none",
@@ -148,6 +148,11 @@
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing: the census matches 'max' in np.maximum; the line counts each window's positions outside the data, whose fill values a moving sum takes in at once, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: _moving_std :: top = _moving(np.abs(A), kb, kf, \"max\", 0, True, ends if ends in (\"shrink\", \"discard\") else 0.0 if isinstance(ends, str) or np.isnan(ends) else abs(ends)) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing for size: the larger of two magnitudes, exponents or divisors, and wide-exponent arithmetic"
  },
  "lib/_matlab_data.py :: _topk.f :: \"\"\"[B, I] = maxk(A, k, dim, 'ComparisonMethod', c): the k largest (mink: smallest) elements along dim, in order, #0": {
   "class": "none",
@@ -273,6 +278,11 @@
   "class": "none",
   "owner": "MATLAB front end",
   "reason": "The string and missing-value functions check their inputs and options as the pages give them; the memory needed for padding is admitted before it is made"
+ },
+ "lib/_matlab_data.py :: normalize_ :: big = np.maximum(np.abs(F.real), np.abs(F.imag)) if np.iscomplexobj(F) else np.abs(F) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing for size: the larger of two magnitudes, exponents or divisors, and wide-exponent arithmetic"
  },
  "lib/_matlab_data.py :: normalize_ :: far &= ~((q < np.finfo(q.dtype).max) & (q > np.finfo(q.dtype).tiny * 2.0 ** 60)) #0": {
   "class": "none",

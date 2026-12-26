@@ -916,12 +916,13 @@ def interp1_n(*args):
         # (cubic convolution, since R2020b, for evenly spaced points; for others the page's fallback, spline)
         if len(X) < 3:
             raise _err("interp1: the 'cubic' method needs at least three sample points.")
-        h = (X[-1] - X[0]) / (len(X) - 1)
+        h = X[-1] / (len(X) - 1) - X[0] / (len(X) - 1) if _math.isinf(X[-1] - X[0]) else (X[-1] - X[0]) / (len(X) - 1)
         tol = 64 * 2.220446049250313e-16 * h + 4 * 2.220446049250313e-16 * max(abs(X[0]), abs(X[-1]))
         if any(abs(X[t + 1] - X[t] - h) > tol for t in range(len(X) - 1)):
             method = "spline"
     cubic = nofill or method in ("cubic", "spline")
     if cubic:
+        from _matlab_numeric import _cubic_values
         # (the slopes are set up one sample at a time, a complex column as two real ones; a
         # spline's tridiagonal system is solved in its band, but densely when an entry is not
         # finite: n^2 entries and about n^3 steps for n samples, admitted by dense() below)
@@ -938,9 +939,6 @@ def interp1_n(*args):
         if len(X) ** 3 * cols > _INTERP1_SPLINE_WORK:
             raise _err("interp1's 'spline' method with %d sample points for %d column%s of values is not "
                        "supported in Sagebrush: its dense solve would be too much work." % (len(X), V.shape[1], "s" * (V.shape[1] != 1)))
-    if cubic:
-        from _matlab_numeric import _near_one
-        X, qs = _near_one(X, qs)
     out = np.zeros((qs.size, V.shape[1]), dtype=V.dtype if V.dtype.kind == "c" else np.float64)
     lo, hi = X[0], X[-1]
     Xa = np.array(X)
@@ -961,16 +959,27 @@ def interp1_n(*args):
             # start value; each step single when an operand is. Of the usual forms, this one
             # alone matched Octave's results on queries chosen so that the forms all differ)
             R = lambda z, on: _m._single_values(z) if on else z
-            sl = R(R(y1 - y0, v_single) / R(xk1 - xk, x_single), v_single or x_single)
-            dq = R(qs - xk, q_single or x_single)
-            return np.where(qs == xk, y0, np.where(qs == xk1, y1, R(R(sl * dq, True) + y0, True)))
-        w = xk1 - xk
-        t = np.where(np.isinf(w), (qs / 2 - xk / 2) / (xk1 / 2 - xk / 2), (qs - xk) / w)
+            dy, w, dq = R(y1 - y0, v_single), R(xk1 - xk, x_single), R(qs - xk, q_single or x_single)
+            sl = R(dy / w, v_single or x_single)
+            up = R(sl * dq, True)
+            r = R(up + y0, True)
+            # (a step that leaves single's range, or its full precision at the small end: in double)
+            out_ = np.zeros(qs.shape, dtype=bool)
+            for a, b in ((dy, y1 - y0), (w, xk1 - xk), (dq, qs - xk), (sl, (y1 - y0) / (xk1 - xk)), (up, (y1 - y0) / (xk1 - xk) * (qs - xk))):
+                out_ |= np.isfinite(b) & (np.isinf(a) | (b != 0) & (np.abs(b) < 2.0 ** -126))
+            r = np.where(out_, _m._single_values(line(y0, y1)), r) if np.any(out_) else r
+            return np.where(qs == xk, y0, np.where(qs == xk1, y1, r))
+        # (at a sample point, the sample, whatever its neighbour: y0 + (y1 - y0) may round, or be NaN)
+        return np.where(qs == xk, y0, np.where(qs == xk1, y1, line(y0, y1)))
+
+    def line(y0, y1):
+        w, dq = xk1 - xk, qs - xk
+        # (points, or a query and a point, so far apart that their difference overflows: halves)
+        t = np.where(np.isinf(w) | np.isinf(dq), (qs / 2 - xk / 2) / (xk1 / 2 - xk / 2), dq / w)
         dy = y1 - y0
         # (finite values so far apart that their difference overflows: each times its own weight)
         far = np.isinf(dy) & np.isfinite(y0) & np.isfinite(y1) & (t >= 0) & (t <= 1)
-        # (at a sample point, the sample, whatever its neighbour: y0 + (y1 - y0) may round, or be NaN)
-        return np.where(qs == xk, y0, np.where(qs == xk1, y1, np.where(far, y0 * (1 - t) + y1 * t, y0 + t * dy)))
+        return np.where(far, y0 * (1 - t) + y1 * t, y0 + t * dy)
 
     # (every query is computed, and the filled ones replaced afterwards)
     with np.errstate(all="ignore"):
@@ -978,18 +987,17 @@ def interp1_n(*args):
             col = V[:, j]
             if cubic:
                 def piecewise(y):
-                    d = _m._pchip_slopes(X, y) if method == "pchip" else _m._spline_slopes(X, y, dense) if method == "spline" else \
-                        _makima_slopes(X, y) if method == "makima" else _keys_slopes(X, y)
-                    vals = np.zeros(qs.size)
-                    for i in np.flatnonzero(live):
-                        vals[i] = _hermite(X, y, d, float(qs[i]), int(k[i]))
+                    def usual():
+                        d = _m._pchip_slopes(X, y) if method == "pchip" else _m._spline_slopes(X, y, dense) if method == "spline" else \
+                            _makima_slopes(X, y) if method == "makima" else _keys_slopes(X, y)
+                        return np.array([_hermite(X, y, d, float(qs[i]), int(k[i])) for i in on.tolist()], dtype=np.float64)
+                    vals, on = np.zeros(qs.size), np.flatnonzero(live)
+                    if on.size:
+                        vals[on] = _cubic_values(method, X, y, qs[on], usual)
                     if method in ("cubic", "makima"):
                         # (at a sample point the sample, beside a NaN too)
                         ya = np.array(y)
                         vals = np.where(qs == xk, ya[k], np.where(qs == xk1, ya[k + 1], vals))
-                    if not np.all(np.isfinite(vals)) and np.all(np.isfinite(y)) and max(abs(t) for t in y) > 2.0 ** 900:
-                        # (a slope or a sum overflowed on the way: those again from the values over 2^8)
-                        vals = np.where(np.isfinite(vals), vals, _m._scale2(piecewise([t / 256 for t in y]), 8))
                     return vals
                 if V.dtype.kind == "c":
                     # (the real and imaginary parts apart: a NaN in one leaves the other)

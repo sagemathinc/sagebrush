@@ -9887,6 +9887,7 @@ def expm_(x):
     with the diagonal and first superdiagonal of each square recomputed exactly (lib/_matlab_matfun._expm_tri)"""
     M = _mat(x)
     n = M.shape[0]
+    given = M
     if M.ndim != 2 or M.shape[1] != n:
         raise _err("Input must be a square matrix.", "MATLAB:expm:inputMustBeSquare")
     if class_(x) == "single":
@@ -9927,7 +9928,13 @@ def expm_(x):
     if d is not None:
         e = d.reshape((-1, 1)) - d.reshape((1, -1))
         half = np.floor(e / 2)
-        E = E * 2.0 ** half * 2.0 ** (e - half)
+        with np.errstate(all="ignore"):
+            F = E * 2.0 ** half * 2.0 ** (e - half)
+            back = M * 2.0 ** half * 2.0 ** (e - half)
+        if np.max(np.abs(e)) > 500 or not np.all(np.isfinite(F)) or not np.array_equal(back, given):
+            # (an entry has left the range of doubles, before the evening out was undone or in it)
+            F = mn._expm_wide(given, d, s)
+        E = F
     return _unmat(E)
 
 # ---- polynomials, sets, interpolation
@@ -14162,13 +14169,13 @@ def _pchip_slopes(x, y):
 def _even_steps(h):
     """the steps h between sample points, for equations of slopes, which only their ratios enter: over a power of two
     when they are all so small that a product of two would underflow"""
-    e = _math.frexp(max(h))[1]
+    e = _math.frexp(max(h))[1] if isinstance(h[0], float) else 0
     return [_math.ldexp(v, -e) for v in h] if e < -300 else h
 
 
 def _spline_slopes(x, y, dense=None):
     """the not-a-knot cubic spline's first derivatives (dense(), when given, is called before a
-    dense solve, to admit its work)"""
+    dense solve, to admit its work; True for lib/_matlab_numeric._Wide numbers, which never need one)"""
     n = len(x)
     if n == 2:
         s = (y[1] - y[0]) / (x[1] - x[0])
@@ -14195,7 +14202,7 @@ def _spline_slopes(x, y, dense=None):
     r[n - 1] = (h[-1] ** 2 * delta[-2] + (2 * (h[-2] + h[-1]) + h[-1]) * h[-2] * delta[-1]) / (h[-2] + h[-1])
     # (the system is tridiagonal: solved in its band, with numpy.linalg.solve's values, unless
     # an entry is not finite, whose dense results are kept)
-    if all(_math.isfinite(v) for band in (sub, diag, sup) for v in band):
+    if dense is True or all(_math.isfinite(v) for band in (sub, diag, sup) for v in band):
         import _matlab_numeric
         return _matlab_numeric._tridiag_solve(sub, diag, sup, r)
     if dense is not None:

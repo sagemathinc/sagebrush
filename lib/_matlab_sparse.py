@@ -2197,8 +2197,9 @@ def _normest_b(nargout, S, tol=None):
     tolerance tol (1e-6), the first being compared with 0.  The start is
     the unit vector along ones; MATLAB documents no start, so the count can
     differ from MATLAB's.  As S may annihilate that vector, or take it to a
-    smaller singular value for good, a second start, without any pattern,
-    is tried too, and the larger estimate is returned with its count"""
+    smaller singular value for good, two more starts are tried, one without
+    any pattern and the unit vector of S's largest column, and the largest
+    estimate is returned with its count"""
     if _m.class_(S) == "single":
         # (computed in double, the estimate then single)
         r = _normest_b(2, _m._box(_m._farr(S)), tol)
@@ -2253,6 +2254,15 @@ def _normest_b(nargout, S, tol=None):
         t = np.arange(1.0, n + 1) * 0.6180339887498949
         other = power((2 * (t - np.floor(t)) - 1).reshape((n, 1)))
         if other[0] > gamma * (1 + tol) or gamma == 0:
+            gamma, count = other
+        # (S may annihilate both; not the unit vector of its largest column)
+        a = _m._B["abs"].call(1, [S])
+        top = float(np.max(_fvals(a) if type(a) is Sparse else _m._farr(a)))
+        a = _m.times(a, 1 / top) if top > 0 else a
+        other = np.zeros((n, 1))
+        other[int(np.argmax(mul(_m.ctranspose(_m.times(a, a)), np.ones((d[0], 1))).reshape(-1)))] = 1
+        other = power(other)
+        if other[0] > gamma * (1 + tol):
             gamma, count = other
     return [gamma, float(count)] if nargout > 1 else gamma
 

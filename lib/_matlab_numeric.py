@@ -647,20 +647,200 @@ def _pchip_pp(x, y, name="pchip"):
     return X, C, dim, vec
 
 
-def _near_one(X, qs):
-    """the sample points, a sorted list, and the queries, both times one power of 2 when the points are very large or very
-    small: the cubic through the samples stays the same, and its slopes and their products stay in range"""
-    a = np.array(X, dtype=np.float64)
-    s = -_math.frexp(max(abs(X[0]), abs(X[-1])))[1] if X and np.all(np.isfinite(a)) else 0
-    if abs(s) <= 200:
-        return X, qs
-    b = _m._scale2(a, s)
-    r = _m._scale2(qs, s)
-    # (not when it rounds a point, the smallest ones leaving the range at the other end, or when a far query overflows)
-    return (b.tolist(), r) if np.array_equal(_m._scale2(b, -s), a) and np.array_equal(np.isfinite(r), np.isfinite(qs)) else (X, qs)
+class _Wide:
+    """a real number n * 2^e, n an integer of up to 2200 bits: arithmetic that can't leave the range of doubles on the way
+    to a result inside it, nor lose a small number beside a large one"""
+    __slots__ = ("n", "e")
+
+    def __init__(self, x, e=0):
+        if type(x) is float:
+            m, k = _math.frexp(x)
+            x, e = int(_math.ldexp(m, 53)), k - 53
+        k = x.bit_length() - 2200
+        self.n, self.e = (x >> k, e + k) if k > 0 else (x, e)
+
+    def over(self, e):
+        """this number over 2^e, as a double"""
+        n, e = abs(self.n), self.e - e
+        k = n.bit_length() - 64
+        if k > 0:
+            # (64 bits, the last one set when any after it is: rounded once)
+            n, e = n >> k | (n & (1 << k) - 1 != 0), e + k
+        try:
+            r = _math.ldexp(float(n), e)
+        except OverflowError:
+            r = _math.inf
+        return -r if self.n < 0 else r
+
+    def top(self):
+        """e with 2^(e-1) <= |this number| < 2^e"""
+        return self.n.bit_length() + self.e
+
+    def __float__(self):
+        return self.over(0)
+
+    def __add__(self, o):
+        o = o if type(o) is _Wide else _Wide(o)
+        a, b = (self, o) if self.e >= o.e else (o, self)
+        if a.n == 0 or a.top() - b.top() > 2300 and b.n:
+            return b if a.n == 0 else a
+        return _Wide((a.n << a.e - b.e) + b.n, b.e) if b.n else a
+
+    def __mul__(self, o):
+        o = o if type(o) is _Wide else _Wide(o)
+        return _Wide(self.n * o.n, self.e + o.e)
+
+    def __truediv__(self, o):
+        o = o if type(o) is _Wide else _Wide(o)
+        k = max(2200 + o.n.bit_length() - self.n.bit_length(), 0)
+        return _Wide((self.n << k) // o.n, self.e - k - o.e)
+
+    __radd__, __rmul__ = __add__, __mul__
+
+    def __rtruediv__(self, o):
+        return _Wide(o) / self
+
+    def __pow__(self, n):
+        return self if n == 1 else self * self ** (n - 1)
+
+    def __neg__(self):
+        return _Wide(-self.n, self.e)
+
+    def __abs__(self):
+        return _Wide(abs(self.n), self.e)
+
+    def __sub__(self, o):
+        return self + -o
+
+    def __rsub__(self, o):
+        return -self + o
+
+    def _sign(self, o):
+        return (self + -o).n
+
+    def __eq__(self, o):
+        return self._sign(o) == 0
+
+    def __ne__(self, o):
+        return self._sign(o) != 0
+
+    def __lt__(self, o):
+        return self._sign(o) < 0
+
+    def __le__(self, o):
+        return self._sign(o) <= 0
+
+    def __gt__(self, o):
+        return self._sign(o) > 0
+
+    def __ge__(self, o):
+        return self._sign(o) >= 0
 
 
-def _pp_or_values(builder, x, y, xq):
+def _ordinary(X, y, spline=False):
+    """whether a cubic through the values y (real) at the sorted points X has its slopes, and their products with the
+    steps, well inside the range of doubles. (With an infinity or NaN nothing is to be gained: True)"""
+    X, y = np.asarray(X, dtype=np.float64), np.asarray(y, dtype=np.float64)
+    if not (np.all(np.isfinite(X)) and np.all(np.isfinite(y))):
+        return True
+    top, h = float(np.max(np.abs(y))), np.diff(X)
+    if spline and h.size > 1 and max(float(np.max(h[1:] / h[:-1])), float(np.max(h[:-1] / h[1:]))) > 2.0 ** 20:
+        # (a step far smaller than the next: a spline's equations lose the digits of their ratio)
+        return False
+    return max(abs(float(X[0])), abs(float(X[-1]))) < 2.0 ** 200 and float(np.min(h)) > 2.0 ** -200 \
+        and (top == 0 or 2.0 ** -300 < top < 2.0 ** 300)
+
+
+def _wide_cubic(kind, X, y, qs, slopes=None):
+    """the values at qs (extrapolating with the end pieces) of the cubic interpolant kind ("pchip", "makima", "spline" or
+    "cubic") through the finite values y at the sorted finite points X, with the end slopes slopes for a clamped spline:
+    its coefficients as _Wide numbers, for data that are not _ordinary"""
+    n = len(X)
+    x, v = [_Wide(t) for t in X], [_Wide(t) for t in y]
+    h = [b - a for a, b in zip(x, x[1:])]
+    # (each piece in powers of t = (q - x(k)) / h(k))
+    if kind == "spline" and n == 3 and slopes is None:
+        # (the parabola through the points)
+        a, b = (v[1] - v[0]) / h[0], (v[2] - v[1]) / h[1]
+        c = (b - a) / (h[0] + h[1]) if abs(b - a) > 2.0 ** -49 * abs(a) else _Wide(0.0)
+        rows = [(v[k], v[k + 1] - v[k] - c * h[k] * h[k], c * h[k] * h[k], _Wide(0.0)) for k in (0, 1)]
+    else:
+        if slopes is not None:
+            d = _wide_clamped(h, v, *slopes)
+        elif kind == "pchip":
+            d = _m._pchip_slopes(x, v)
+        elif kind == "spline":
+            d = _m._spline_slopes(x, v, True)
+        else:
+            import _matlab_poly as mp  # (loaded here: it isn't in MATLAB's start)
+            d = (mp._makima_slopes if kind == "makima" else mp._keys_slopes)(x, v)
+        rows = []
+        for k in range(n - 1):
+            s = (v[k + 1] - v[k]) / h[k]
+            a, b = d[k] - s, d[k + 1] - s
+            if max(abs(a), abs(b)) <= 2.0 ** -49 * abs(s):
+                # (slopes within the chord's rounding: the line, as _cubic_coefs has it)
+                rows.append((v[k], v[k + 1] - v[k], _Wide(0.0), _Wide(0.0)))
+            else:
+                rows.append((v[k], h[k] * d[k], -(2 * a + b) * h[k], (a + b) * h[k]))
+
+    pieces = len(rows)
+    q = np.asarray(qs, dtype=np.float64)
+    k = np.clip(np.searchsorted(np.array(X), q, side="right") - 1, 0, pieces - 1)
+    unit = [_math.frexp(max(abs(X[i]), abs(X[i + 1])))[1] for i in range(pieces)]
+    size = [max([c.top() for c in r if c.n] or [0]) for r in rows]
+    C = np.array([[c.over(e) for c in r] for r, e in zip(rows, size)])[k]
+    two = lambda e: np.array([_math.ldexp(1.0, max(-1000, min(1000, t))) for t in e])[k]
+    a, b = two([-(e // 2) for e in unit]), two([-(e - e // 2) for e in unit])
+    with np.errstate(all="ignore"):
+        away = q * a * b - np.array(X)[k] * a * b
+        t = away / np.array([w.over(e) for w, e in zip(h, unit)])[k]
+        part = [C[:, g] * t ** g for g in range(4)]
+        r = C[:, 0] + t * (C[:, 1] + t * (C[:, 2] + t * C[:, 3]))
+        # (one by one: queries whose t is itself out of range, and where the terms cancel)
+        far = np.abs(r) < 2.0 ** -20 * np.maximum(np.maximum(np.abs(part[0]), np.abs(part[1])), np.maximum(np.abs(part[2]), np.abs(part[3])))
+        far |= (q != np.array(X)[k]) & ~((np.abs(t) > 2.0 ** -900) & (np.abs(t) < 2.0 ** 60)) | (np.abs(np.array(size)[k]) > 1900)
+        far &= ~np.isnan(q)
+        r = r * two([e // 2 for e in size]) * two([e - e // 2 for e in size])
+    for i in np.flatnonzero(far).tolist():
+        c, p = rows[int(k[i])], float(q[i])
+        if _math.isinf(p):
+            lead = [g for g in (3, 2, 1) if c[g].n]
+            r[i] = (_math.inf if (c[lead[0]].n > 0) == (p > 0 or lead[0] % 2 == 0) else -_math.inf) if lead else float(c[0])
+        else:
+            w = (_Wide(p) - x[int(k[i])]) / h[int(k[i])]
+            r[i] = float(c[0] + w * (c[1] + w * (c[2] + w * c[3])))
+    return r
+
+
+def _wide_clamped(h, v, s0, s1):
+    """_clamped_slopes for wide steps h and values v"""
+    n = len(v)
+    s0, s1 = _Wide(s0), _Wide(s1)
+    delta = [(b - a) / w for a, b, w in zip(v, v[1:], h)]
+    if s0 == s1 and all([t == s0 for t in delta]):
+        return [s0] * n
+    r, sub, diag, sup = [s0] + [0.0] * (n - 2) + [s1], [0.0] * n, [1.0] * n, [0.0] * n
+    for k in range(1, n - 1):
+        sub[k], diag[k], sup[k] = h[k], 2 * (h[k - 1] + h[k]), h[k - 1]
+        r[k] = 3 * (h[k] * delta[k - 1] + h[k - 1] * delta[k])
+    return _tridiag_solve(sub, diag, sup, r)
+
+
+def _cubic_values(kind, X, y, qs, usual, slopes=None):
+    """the values at qs of the cubic interpolant kind through the real values y at the sorted points X: usual() in the
+    arithmetic of doubles, and _wide_cubic's where that leaves their range"""
+    if not _ordinary(X, y, kind == "spline") or slopes is not None and not _ordinary([0.0, 1.0], slopes):
+        return _wide_cubic(kind, X, y, qs, slopes)
+    r = usual()
+    if np.all(np.isfinite(X)) and np.all(np.isfinite(y)):
+        redo = (np.abs(qs) > 2.0 ** 200) & np.isfinite(qs)
+        if np.any(redo):
+            r[redo] = _wide_cubic(kind, X, y, qs[redo], slopes)
+    return r
+
+
+def _pp_or_values(kind, x, y, xq):
     # (single data give a single result, computed in double and rounded)
     # (the samples with a NaN value left out, for all the values at that site: the pages say that only generated code
     # keeps them)
@@ -677,22 +857,28 @@ def _pp_or_values(builder, x, y, xq):
             if S.size < 2:
                 raise _err("There must be at least two data sites whose values are not NaN.")
             sites = (_box(np.array(S.reshape((-1, 1)))), _unmat(Y))
-    qs = None
-    if xq is not None:
-        qs = _arr(xq).astype(np.float64).reshape(-1)
-        near, qs = _near_one(S.tolist(), qs)
-        if near[0] != S[0] or near[-1] != S[-1]:
-            if ends:
-                # (the end slopes are in the points' unit)
-                near = S.tolist()
-                qs = _arr(xq).astype(np.float64).reshape(-1)
-            else:
-                S = np.array(near)
-                sites = (_box(np.array(S.reshape((-1, 1)))), _unmat(Y))
-    X, C, dim, _ = builder(*sites)
+    builder = _spline_pp if kind == "spline" else lambda a, b: _pchip_pp(a, b, kind)
     if xq is None:
+        X, C, dim, _ = builder(*sites)
         return _pp(X, C, X.size - 1, C.shape[1], dims if len(dims) > 1 else dim, _m._float_class(x), _m._float_class(x, y))
-    vals = _ppval(X, C, dim, qs)
+    qs = _arr(xq).astype(np.float64).reshape(-1)
+    parts = [Y.real, Y.imag] if np.iscomplexobj(Y) else [Y]
+    far = S.size > 1 and Y.shape[1] == S.size + 2 * ends and np.all(np.isfinite(S)) and np.all(np.isfinite(Y))
+    if far and not all([_ordinary(S, r[ends:r.size - ends], kind == "spline") and (not ends or _ordinary([0.0, 1.0], [r[0], r[-1]])) for P in parts for r in P]):
+        # (points, values or slopes far from 1)
+        _cubic_admit(kind, S.size, Y.shape[0], Y.shape[0] * len(parts), 0)
+        vals = [np.array([_wide_cubic(kind, S.tolist(), r[ends:r.size - ends].tolist(), qs, [float(r[0]), float(r[-1])] if ends else None)
+                          for r in P]) for P in parts]
+        vals = vals[0] if len(parts) == 1 else _m._cplx(*vals)
+    else:
+        X, C, dim, _ = builder(*sites)
+        vals = _ppval(X, C, dim, qs)
+        redo = (np.abs(qs) > 2.0 ** 200) & np.isfinite(qs)
+        if far and np.any(redo):
+            for i in range(dim):
+                v = [_wide_cubic(kind, S.tolist(), P[i, ends:P.shape[1] - ends].tolist(), qs[redo], [float(P[i, 0]), float(P[i, -1])] if ends else None)
+                     for P in parts]
+                vals[i, redo] = v[0] if len(v) == 1 else _m._cplx(*v)
     # (at a data site its value, which the piece that ends there only rounds to)
     k = np.minimum(np.searchsorted(S, qs), S.size - 1)
     at = S[k] == qs
@@ -707,12 +893,12 @@ def _single_of(r, *xs):
 
 @_bs("spline")
 def spline_(x, y, xq=None):
-    return _pp_or_values(_spline_pp, x, y, xq)
+    return _pp_or_values("spline", x, y, xq)
 
 
 @_bs("pchip")
 def pchip_(x, y, xq=None):
-    return _pp_or_values(_pchip_pp, x, y, xq)
+    return _pp_or_values("pchip", x, y, xq)
 
 
 @_bs("makima")
@@ -726,7 +912,7 @@ def makima_(x, y, xq=None):
             raise _err("makima: %s must be real%s." % (("x", ", without NaN") if a is x else ("xq", "")))
     if _m._numel(x) < 2:
         raise _err("makima: at least two data sites are needed.")
-    return _pp_or_values(lambda a, b: _pchip_pp(a, b, "makima"), x, y, xq)
+    return _pp_or_values("makima", x, y, xq)
 
 
 @_bs("ppval")
