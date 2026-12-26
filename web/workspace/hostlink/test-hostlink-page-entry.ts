@@ -226,6 +226,23 @@ const later = (name: string, p: Promise<unknown>) => { results[name] = null; voi
     await cache.change("/proj/a.txt", (x) => { for (const a of x.artifacts) if (a.path === "/proj/a.txt") { a.path = "/proj/new.txt"; return true; } return false; });
     return { paths: await Promise.all(["with", "without"].map(async (id) => (await cache.get("host-1", id))?.thread.artifacts[0].path)), before, after: await at() };
   },
+  /** two files of a kept chat moved at once, in two tabs; then a chat taken out, and one written anew, as another tab's
+   *  change to them is being made: what's kept of each after */
+  async movedAtOnce() {
+    const one = chatCache(), two = chatCache(), pause = () => new Promise((r) => setTimeout(r, 300));
+    const keep = (id: string, last = 1) => one.put("host-1", id, { thread: { id, entries: [], artifacts: ["/a.ipynb", "/b.ipynb"].map((path) => ({ id: path, path })) } as any, last, turnSeq: 0 });
+    const move = (path: string, meanwhile = () => {}) => (t: any) => { meanwhile(); for (const a of t.artifacts) if (a.path === path) { a.path = `/sub${path}`; return true; } return false; };
+    const paths = async (id: string) => (await one.get("host-1", id))?.thread.artifacts.map((a) => a.path).join() ?? null;
+    keep("both"); await pause();
+    await Promise.all([one.change("/a.ipynb", move("/a.ipynb")), two.change("/b.ipynb", move("/b.ipynb"))]);
+    const both = await paths("both");
+    await one.change("/a.ipynb", move("/sub/a.ipynb", () => two.drop("host-1", "both"))); await pause();
+    keep("newer"); await pause();
+    await one.change("/a.ipynb", move("/a.ipynb", () => keep("newer", 2))); await pause();
+    const r = { both, dropped: await paths("both"), last: (await one.get("host-1", "newer"))?.last };
+    one.drop("host-1", "newer");
+    return r;
+  },
   chatLast: async () => (await chatCache().get("host-1", "late"))?.last ?? null,
   /** the word of another tab's sign-out, alone, heard by this tab only */
   hear: () => { window.dispatchEvent(new StorageEvent("storage", { key: FORGET_MARK, newValue: "1" })); },

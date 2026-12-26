@@ -950,6 +950,23 @@ try {
   await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
   ok("HF-rename-reload", await seen(`/second third fourth/.test(${artText}) && /plan\\.txt/.test(${tabs})`, 20000), "…a reload: open still, by its new name", await ev(artText));
 
+  // (renamed once more, and the page loaded again at once, before its host is reached: what it shows first)
+  await until(`!!${row("plan.txt")}`, 15000);
+  await ev(`(${row("plan.txt")}.focus(), true)`);
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "F2", code: "F2", windowsVirtualKeyCode: 113 });
+  await until(`!!document.querySelector('#side-files-body input.ft-input')`, 5000);
+  await sleep(80);
+  await ev(`(() => { const i = document.querySelector('#side-files-body input.ft-input'); i.focus(); i.select(); return true; })()`);
+  await send("Input.insertText", { text: "last.txt" });
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...(type === "keyDown" ? { text: "\r" } : {}) });
+  await until(`/last\\.txt/.test(${tabs})`, 10000);
+  await sleep(150);
+  const keptTabs = await ev(`new Promise((done) => { const r = indexedDB.open("sagebrush-host-chats-v1"); r.onsuccess = () => { const q = r.result.transaction("chats").objectStore("chats").getAll(); q.onsuccess = () => { r.result.close(); done(q.result.filter((x) => x.chat === ${JSON.stringify(made().id)}).flatMap((x) => JSON.parse(x.json).artifacts.map((a) => a.path)).join()); }; }; })`);
+  await send("Page.reload");
+  await sleep(500);
+  await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
+  ok("HF-rename-at-once", /last\.txt/.test(keptTabs) && !/plan\.txt/.test(keptTabs) && await seen(`/second third fourth/.test(${artText}) && /last\\.txt/.test(${tabs})`, 20000), "renamed, and the page loaded again at once: open still, by its new name", [keptTabs, await ev(tabs)]);
+
   // ---- the host's Trash: an item restored from the tree (its Restore button, by the mouse or the keyboard), beside a newer
   //      file of the same name
   const onHost = new Place({ home, dir: hostOpts.dir });
