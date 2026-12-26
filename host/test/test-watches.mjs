@@ -682,6 +682,8 @@ await part("a file watch's reach", async () => {
   const within = (root, p) => p === root || p.startsWith(root + "/");
   const realHost = realpathSync(hostDir), paths = (p) => { const abs = underWork(real, p, [realHost]); if (!abs) return null; try { return realpathSync(abs); } catch { return abs; } };
   const inside = (p) => within(real, p) && !within(realHost, p);
+  // (the host's own file, there for what's refused below to be refused for its place, not for want of a file)
+  writeFileSync(join(hostDir, "host-keys.json"), "SECRET of the host\n");
   // (the conversation's model: strict, or with run on; with or without the watch tool's switch; or Claude Code)
   const strict = { cwd: box, strict: true, hostDir, allow: new Set(["gh"]) }, open = { ...strict, cwd: real, strict: false, allow: new Set(["gh", "run"]) };
   const setup = (name, first, extra = {}) => {
@@ -738,9 +740,10 @@ await part("a file watch's reach", async () => {
       point("two.log"); writeFileSync(join(box, "two.log"), "from two\n"); appendFileSync(join(box, "one.log"), "from one\n"); ws.tick(); await settle();
       ok(armed.ok && /"from two"/.test(all(delivered)) && !/from one/.test(all(delivered)) && ws.list("c1")[0].spec.path === "/box/current.log", `a watch on a link${model.strict ? " (a strict model)" : ""}: pointed at another file in the folder, that file's lines are said and the old one's aren't`, { armed, d: all(delivered) });
       if (model.strict) {
-        point(to ? join(real, to) : join(hostDir, "host-keys.json")); if (to) appendFileSync(join(real, to), "SECRET again\n"); ws.tick(); await settle(); ws.tick(); await settle();
+        const own = to ? join(real, to) : join(hostDir, "host-keys.json");
+        point(own); appendFileSync(own, "SECRET again\n"); const there = /^SECRET.*\nSECRET again\n$/.test(readFileSync(link, "utf8")); ws.tick(); await settle(); ws.tick(); await settle();
         const w = ws.list("c1")[0];
-        ok(!/SECRET/.test(all(delivered) + JSON.stringify(ws.list("c1")) + JSON.stringify(ws.overview())) && (w.state === "ended" || ws.overview()[0].checked?.ok === false), `…then pointed ${to ? "out of its folder" : "at the host's own file"}: refused, nothing of it said`, { w, o: ws.overview(), d: all(delivered) });
+        ok(there && !/SECRET/.test(all(delivered) + JSON.stringify(ws.list("c1")) + JSON.stringify(ws.overview())) && (w.state === "ended" || ws.overview()[0].checked?.ok === false), `…then pointed ${to ? "out of its folder" : "at the host's own file"}: refused, nothing of it said`, { there, w, o: ws.overview(), d: all(delivered) });
       }
       ws.stop(); rmSync(link, { force: true });
     }

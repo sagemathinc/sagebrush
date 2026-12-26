@@ -491,8 +491,9 @@ esac`);
   });
   await service("a newer version, an older one, a turn, a port", async () => {
   const { link, port: P1 } = await begin(v1, "https://one.example"), pidU = s.pid, first = await pairWith(link);
-  if (first.reply?.result?.paired !== "new") throw new Error("not paired");
-  first.client?.close();
+  // (and others after it: the one that comes back below isn't the last one saved)
+  const later = []; for (let i = 0; i < 2; i++) later.push(await pairWith(linkOf((await inst(H, ["pair"])).out)));
+  for (const c of [first, ...later]) { if (c.reply?.result?.paired !== "new") throw new Error("not paired"); c.client?.close(); }
 
   // (what can't work is found before anything is touched)
   const F0 = files(), c0 = C0(), busyPort = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });

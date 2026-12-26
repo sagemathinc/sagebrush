@@ -7,11 +7,14 @@
 //   - spawnTracked(): a child process in a process group of its own, which the kit kills (by its id) at exit, even
 //     after the child itself has exited, so a failed or killed suite leaves nothing running; children also get SB_EXIT_WITH_PARENT=1, the host's own "exit when my
 //     parent dies".
+//     What a part starts, and its folders, are also noted for the suite's own process, which ends and removes them if the
+//     part can't (it hangs, or is killed).
 //   - until(fn, ms): wait for a condition, polling.
 // Later slices add: a host started from source in a temp HOME, the stub agents (Claude, Codex), a fake gh and a fake
 // model API, and the page through web/test-port.mjs and a headless browser.
-import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { appendFileSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -26,31 +29,35 @@ export function check(name, { atOnce = 8, limitMs = 300_000 } = {}) {
     return !!cond;
   };
   const names = new Set(), all = [];
-  let running = 0;
+  let running = 0, inside = false;
   const waiting = [];
   const run = (part, k) => new Promise((resolve) => {
-    const file = join(shareDir(), `part-${k}.json`), t0 = Date.now(), out = [];
+    const file = join(shareDir(), `part-${k}.json`), notes = join(shareDir(), `part-${k}.notes`), mark = randomUUID(), t0 = Date.now(), out = [];
     // (a process group of its own, as spawnTracked's; asked to end, it ends what it started itself)
-    const p = spawn(process.execPath, [process.argv[1]], { stdio: ["ignore", "pipe", "pipe"], detached: true, env: { ...process.env, SB_SUITE_PART: JSON.stringify({ part, file, shared }) } });
-    if (p.pid) partGroups.add(p.pid);
+    const p = spawn(process.execPath, [process.argv[1]], { stdio: ["ignore", "pipe", "pipe"], detached: true, env: { ...process.env, [MARK]: mark, SB_SUITE_PART: JSON.stringify({ part, file, notes, shared }) } });
+    const me = { group: [p.pid, processes(p.pid).get(p.pid)?.start], notes, mark, seen: new Map() };
+    if (p.pid) live.add(me);
     p.stdout.on("data", (d) => out.push(d)); p.stderr.on("data", (d) => out.push(d));
-    let over = false;
-    // (one that hangs: asked to end, so what it started ends too; then made to)
-    const late = setTimeout(() => {
-      try { process.kill(-p.pid, "SIGTERM"); } catch {}
-      setTimeout(() => { try { process.kill(-p.pid, "SIGKILL"); } catch {} end(""); }, 3000);
+    let over = false, late = false;
+    // (one that hangs: asked to end, with all it started; then made to)
+    let timer = setTimeout(() => {
+      late = true;
+      signal([me], "SIGTERM");
+      timer = setTimeout(() => end(""), GRACE_MS);
     }, limitMs);
     const end = (how) => {
       if (over) return;
       over = true;
-      clearTimeout(late);
-      if (Date.now() - t0 >= limitMs) how = `stopped after ${limitMs / 1000} s`;
-      if (p.pid) { partGroups.delete(p.pid); try { process.kill(-p.pid, "SIGKILL"); } catch {} }
+      clearTimeout(timer);
+      if (late) how = `stopped after ${limitMs / 1000} s`;
+      const kept = p.pid ? endParts([me]) : [];
+      // (its own result only: another part's isn't one)
       let r = null; try { r = JSON.parse(readFileSync(file, "utf8")); } catch {}
-      if (r && r.part !== part) throw new Error(`"${part}" was given the result of "${r.part}"`);
+      if (r?.part !== part) r = null;
       const text = Buffer.concat(out).toString();
       process.stdout.write(`---- ${part} (${((Date.now() - t0) / 1000).toFixed(1)} s)\n${text}${text && !text.endsWith("\n") ? "\n" : ""}`);
       if (r) { n += r.n; failed += r.failed; }
+      if (kept.length) ok(false, `the part "${part}": a folder of its own can't be removed`, kept);
       // (a part that ended before its end, or did nothing, is a failure, whatever it said)
       if (!r || !r.n || (how !== 0) !== (r.failed > 0)) ok(false, `the part "${part}" didn't run to its end (${how})`);
       resolve(r?.value);
@@ -62,8 +69,10 @@ export function check(name, { atOnce = 8, limitMs = 300_000 } = {}) {
   /** An independent section of a suite, in a process of its own (its own home folder, environment and limits), beside the
    *  suite's other parts. `await part(...)`: in that process, the section, to its end; in the suite's own, it's only
    *  begun: `(await part(...)).value` is a promise of what it returned (as JSON). What's outside the parts runs in every
-   *  one of these processes: definitions and quick set-up only. */
+   *  one of these processes: definitions and quick set-up only. A part has no parts of its own. */
   const part = async (what, fn) => {
+    // (said as a row too: the error may be caught, or waited for by nobody)
+    if (inside) { ok(false, `a part inside a part: "${what}"`); throw new Error(`"${what}" is a part inside the part "${PART.part}"`); }
     if (names.has(what)) throw new Error(`two parts named "${what}"`);
     names.add(what);
     if (PART === null) {
@@ -73,9 +82,11 @@ export function check(name, { atOnce = 8, limitMs = 300_000 } = {}) {
       return { value };
     }
     if (PART.part !== what) return { value: undefined };
-    quiet = false;
+    quiet = false; inside = true;
+    // (an error nobody waits for, in a timer or a promise: Bun says it and goes on)
+    for (const kind of ["uncaughtException", "unhandledRejection"]) process.on(kind, (e) => ok(false, `${what}: an error nobody waited for`, e?.stack ?? String(e)));
     let value;
-    try { value = await fn(); } catch (e) { ok(false, `${what}: threw`, e?.stack ?? String(e)); }
+    try { value = await fn(); await new Promise((r) => setTimeout(r, 0)); } catch (e) { ok(false, `${what}: threw`, e?.stack ?? String(e)); }
     writeFileSync(PART.file, JSON.stringify({ part: what, n, failed, value }));
     cleanup();
     process.exit(failed ? 1 : 0);
@@ -96,7 +107,7 @@ export function check(name, { atOnce = 8, limitMs = 300_000 } = {}) {
 // (which part this process is, if any: not for what it starts to see)
 const PART = process.env.SB_SUITE_PART ? JSON.parse(process.env.SB_SUITE_PART) : null;
 delete process.env.SB_SUITE_PART;
-const shared = PART?.shared ?? {}, partGroups = new Set();
+const shared = PART?.shared ?? {};
 let share = null;
 const shareDir = () => (share ??= tempHome("sbparts-"));
 /** What every part needs and takes long to make (a build): made once, by the suite's own process, before its parts;
@@ -107,10 +118,13 @@ export async function once(name, fn) {
   return shared[name];
 }
 
+// (what a part starts and its folders, a line each, for the suite's own process: see left())
+const note = (x) => { if (PART) appendFileSync(PART.notes, JSON.stringify(x) + "\n"); };
 const homes = [];
 export function tempHome(prefix = "sbhost-") {
   const d = mkdtempSync(join(tmpdir(), prefix));
   homes.push(d);
+  note({ home: d });
   return d;
 }
 
@@ -126,9 +140,62 @@ export function freePort() {
 //  left running in it (a daemon, "sleep &") is killed at cleanup even after the child itself has exited)
 const groups = new Set();
 export function spawnTracked(cmd, args, opts = {}) {
-  const p = spawn(cmd, args, { ...opts, detached: true, env: { ...(opts.env ?? process.env), SB_EXIT_WITH_PARENT: "1" } });
-  if (p.pid) groups.add(p.pid);
+  const p = spawn(cmd, args, { ...opts, detached: true, env: { ...(opts.env ?? process.env), SB_EXIT_WITH_PARENT: "1", ...(PART ? { [MARK]: process.env[MARK] } : {}) } });
+  if (p.pid) { groups.add(p.pid); if (PART) note({ group: [p.pid, processes(p.pid).get(p.pid)?.start] }); }
   return p;
+}
+
+// ---- what a part leaves when it can't clean up itself. Its processes are found by the groups noted, by their parents,
+//      and by the mark in their environment; each is signalled by its own number, and only if it's surely the part's: a
+//      number is used again once its process has gone, so a process is told by its number and its start.
+const MARK = "SB_SUITE_PART_MARK", GRACE_MS = 3000;
+const live = new Set();
+/** The processes there are, or only `one`: its parent, its group, its start, and whether it has ended (and waits to be
+ *  noticed). Linux: from /proc, the start in clock ticks since boot; elsewhere (macOS): ps's, to the second. */
+function processes(one) {
+  const all = new Map();
+  if (process.platform === "linux") {
+    for (const d of one ? [one] : readdirSync("/proc")) {
+      if (!/^\d+$/.test(d)) continue;
+      try { const s = readFileSync(`/proc/${d}/stat`, "utf8"), f = s.slice(s.lastIndexOf(")") + 2).split(" "); all.set(Number(d), { ended: f[0] === "Z", parent: Number(f[1]), group: Number(f[2]), start: f[19] }); } catch {}
+    }
+    return all;
+  }
+  const r = spawnSync("ps", [...(one ? ["-p", String(one)] : ["-ax"]), "-o", "pid=,ppid=,pgid=,stat=,lstart="], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
+  for (const l of (r.stdout ?? "").split("\n")) { const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(.*?)\s*$/.exec(l); if (m) all.set(Number(m[1]), { ended: m[4].startsWith("Z"), parent: Number(m[2]), group: Number(m[3]), start: m[5] }); }
+  return all;
+}
+const noted = (p) => { let t = ""; try { t = readFileSync(p.notes, "utf8"); } catch {} return t.split("\n").flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } }); };
+/** The part's processes still running, of `now`'s. */
+function left(p, now) {
+  const mine = new Set(), same = ([pid, start]) => !!start && now.get(pid)?.start === start;
+  // (a group whose first process is still that one, if only as ended, is the part's, all of it)
+  const own = new Set([p.group, ...noted(p).map((x) => x.group)].filter((g) => g && same(g)).map(([pid]) => pid));
+  for (const [pid, x] of now) {
+    if (own.has(x.group) || (p.seen.has(pid) && same([pid, p.seen.get(pid)]))) mine.add(pid);
+    // (one whose group's first process has gone, or left the group; macOS doesn't show it: there, such a one is left alone)
+    else if (process.platform === "linux") try { if (readFileSync(`/proc/${pid}/environ`, "utf8").includes(`${MARK}=${p.mark}\0`)) mine.add(pid); } catch {}
+  }
+  for (let n = -1; n !== mine.size;) { n = mine.size; for (const [pid, x] of now) if (mine.has(x.parent)) mine.add(pid); }
+  // (kept: once its parent has gone it's known by nothing else)
+  for (const pid of mine) p.seen.set(pid, now.get(pid).start);
+  return [...mine].filter((pid) => !now.get(pid).ended);
+}
+const signal = (parts, sig) => { const now = processes(), pids = parts.flatMap((p) => left(p, now)); if (sig) for (const pid of pids) { try { process.kill(pid, sig); } catch {} } return pids.length; };
+const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+/** Nothing of these parts runs on, and their folders are gone (but those it returns). */
+function endParts(parts) {
+  for (const end = Date.now() + GRACE_MS; signal(parts, "SIGKILL") && Date.now() < end;) pause(10);
+  for (const p of parts) live.delete(p);
+  return process.env.KEEP === "1" ? [] : parts.flatMap(noted).flatMap((x) => (x.home && !remove(x.home) ? [x.home] : []));
+}
+// (one a test had made read-only as it was stopped, too)
+function remove(d) {
+  for (const again of [true, false]) {
+    try { rmSync(d, { recursive: true, force: true }); return true; }
+    catch (e) { if (again) spawnSync("chmod", ["-R", "u+rwx", d]); else console.log(`(not removed: ${d}: ${e.message})`); }
+  }
+  return false;
 }
 
 export async function until(fn, ms = 10_000, every = 50) {
@@ -147,8 +214,13 @@ export function cleanup() {
   cleaned = true;
   // (every group, by its id, never by a name pattern; ESRCH: that group is already gone)
   for (const pgid of groups) { try { process.kill(-pgid, "SIGKILL"); } catch {} }
-  for (const pgid of partGroups) { try { process.kill(-pgid, "SIGTERM"); } catch {} }
-  if (process.env.KEEP !== "1") for (const d of homes) rmSync(d, { recursive: true, force: true });
+  // (parts still running: asked to end, then made to; waited for here, as the process ends after this)
+  if (live.size) {
+    signal([...live], "SIGTERM");
+    for (const end = Date.now() + GRACE_MS; Date.now() < end && signal([...live]);) pause(50);
+    endParts([...live]);
+  }
+  if (process.env.KEEP !== "1") for (const d of homes) remove(d);
 }
 process.on("exit", cleanup);
 process.on("SIGINT", () => { cleanup(); process.exit(130); });
