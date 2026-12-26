@@ -70,7 +70,8 @@ try {
   const title = (P, t, ms = 30000) => P.until(`${DLG}?.querySelector("h3")?.textContent === ${J(t)} && !!${DLG}.querySelector("h3 + div")?.childElementCount`, ms).catch(async (e) => { throw new Error(`no dialog ${J(t)}: ${J([await line(P), await text(P), await P.ev(NOTE), await P.ev("location.href"), P.errors.slice(-3)])}: ${e.message}`); });
   const text = (P) => P.ev(`${DLG}?.innerText ?? null`);
   const has = (P, t, ms = 30000) => P.until(`(${DLG}?.innerText ?? "").includes(${J(t)})`, ms).catch(async (e) => { throw new Error(`the dialog doesn't say ${J(t)}: ${J([await line(P), await text(P), await P.ev(NOTE), P.errors.slice(-3)])}: ${e.message}`); });
-  const press = (P, label) => P.ev(`(() => { const b = [...${DLG}.querySelectorAll("button")].find((b) => b.textContent === ${J(label)}); if (!b) throw new Error("no button ${label} in " + ${DLG}.innerText); b.click(); return true; })()`);
+  // (once it's there: a window may show its title and first words before its buttons)
+  const press = (P, label) => P.until(`(() => { const b = [...(${DLG}?.querySelectorAll("button") ?? [])].find((b) => b.textContent === ${J(label)}); b?.click(); return !!b; })()`, 30000).catch(async (e) => { throw new Error(`no button ${label} in ${J(await text(P))}: ${e.message}`); });
   const type = async (P, value) => { await P.until(`!!${DLG}?.querySelector("input:not([type=checkbox])")`, 30000); return P.ev(`(() => { const i = ${DLG}.querySelector("input:not([type=checkbox])"); i.value = ${J(value)}; return true; })()`); };
   const line = (P) => P.ev(`(${PLACE})?.text ?? null`);
   const saved = (P, ms = 40000) => P.until(`/saved/.test((${PLACE})?.text ?? "") && (${PLACE}).label === "My files"`, ms).catch(async (e) => { throw new Error(`not saved: ${J([await line(P), await text(P), await P.ev(NOTE)])}: ${e.message}`); });
