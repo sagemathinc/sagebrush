@@ -6290,14 +6290,15 @@ def srange(start, end=None, step=1, universe=None, *, coerce=True, include_endpo
 
 
 def _progression(start, end, step, universe, coerce, endpoint, room, tolerance):
-    from _sage_lang import _common, _counted, progression
+    from _sage_lang import _common, progression
     if end is None:
         start, end = 0, start
     if coerce and universe is not None:
         start, end, step = universe(start), universe(end), universe(step)
     elif not step:
         step = 0  # (progression refuses it)
-    elif coerce:
+    elif coerce and not type(start) is type(end) is type(step) is int:
+        from _sage_ranges import _counted
         together = _counted((start, end, step))
         if together is None:
             together = map(_common([start, end, step]), (start, end, step))
