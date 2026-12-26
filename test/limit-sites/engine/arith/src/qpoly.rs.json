@@ -94,11 +94,6 @@
   "owner": "qpoly_clear",
   "reason": "qpoly_clear's derived bounds, plumbing (the meter's limit, the plan's sizes), an internal invariant or a test assertion: refuses nothing itself"
  },
- "engine/arith/src/qpoly.rs :: clear_metered_lent :: let (lam, d) = (plan.lam as usize, plan.d_max as usize); #0": {
-  "class": "none",
-  "owner": "qpoly ops",
-  "reason": "a figure of the admitted plan or its fault text: the ops pass NO_CAPS, so only a call within fixed caps (the tests) meets it"
- },
  "engine/arith/src/qpoly.rs :: clear_reply_lent :: ClearError::Fault(Fault::Overrun, true) => format!(\"the denominators' lcm needs more than {} word operations (fewer or simpler denominators per call)\", plan.limit), #0": {
   "class": "none",
   "owner": "qpoly ops",

@@ -44,10 +44,10 @@
   "owner": "qpoly ops",
   "reason": "a figure of the admitted plan or its fault text: the ops pass NO_CAPS, so only a call within fixed caps (the tests) meets it"
  },
- "engine/arith/src/peval.rs :: reply_lent :: let led = Words::lent(limit, d.len() as u64 + OVERHEAD_WORDS, &lender); #0": {
+ "engine/arith/src/peval.rs :: reply_lent :: let led = Words::lent(limit, d.capacity() as u64 + OVERHEAD_WORDS, &lender); #0": {
   "class": "none",
-  "owner": "qpoly ops",
-  "reason": "a figure of the admitted plan or its fault text: the ops pass NO_CAPS, so only a call within fixed caps (the tests) meets it"
+  "owner": "zpoly_divrem",
+  "reason": "the word ledger's and the meter's own fields and the memory lent to a call, moved by an edit beside them: refuses nothing itself"
  },
  "engine/arith/src/peval.rs :: reply_lent :: let text = |f: DivFault, work, fixed, limit| if is_lent && f == DivFault::Memory { REFUSED.to_string() } else { fault_text(f, work, fixed, limit) }; #0": {
   "class": "none",
