@@ -21,11 +21,11 @@ class Joined:
         self.name, self.part, self.method, self.function = name, part, method, None
 
     def __call__(self, sess, call, args):
-        from ..adapt import run, run_method, settled, view
+        from ..adapt import as_called, run, run_method, settled, view
         if not self.method:
             return run(self, sess, call, args)
         # (by hand, outside the evaluator's loop: its value)
-        return settled(view(sess).rill, run_method(self, sess, call, args), call)
+        return settled(view(sess).rill, run_method(self, sess, call, as_called(call, args)), call)
 
 
 def add(part, load, functions="", methods="", values=""):
