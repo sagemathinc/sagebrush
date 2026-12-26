@@ -223,8 +223,8 @@ test("what Sagebrush lacks is refused in words, never a Python exception, class 
     "Runtime error in 'HeckePolynomial': HeckePolynomial of a",
     "Runtime error in 'EllipticCurve': EllipticCurve with a coefficient in a FldNumElt is not supported yet",
     "Runtime error: not supported yet: this curve is not in sagebrush's table",
-    "Runtime error in 'Normalize': Normalize of this argument is not supported yet (only of a polynomial over the integers or the rationals)",
-    "Runtime error in 'Integral': Integral of this argument is not supported yet (only of a polynomial over the integers or the rationals)",
+    "Runtime error in 'Normalize': Bad argument types Argument types given: FldNumElt[FldRat]",
+    "Runtime error in 'Integral': Bad argument types Argument types given: FldNumElt[FldRat]",
     "Runtime error in 'SquarefreeFactorization': SquarefreeFactorization of a polynomial over a finite field (or its ring) is not supported yet",
     "User error: 'SetSeed' is a Magma intrinsic not implemented in Sagebrush",
     "Runtime error in 'Random': Random after SetSeed or GetSeed is not supported yet",
@@ -271,7 +271,6 @@ test("Magma syntax Sagebrush doesn't have is named, not called bad syntax (cover
   const cases: [string, string][] = [
     ["M := {* 1^^4, 2^^5 *};", "a^^n (a multiplicity in a multiset)"],
     ["x := 255; x: Hex;", "x: Hex (a printing level)"],
-    ["y := x where x is 10;", "where x is ... (a definition after an expression)"],
     ["x := eval \"1+1\";", "eval"],
     ["try x := 1; catch e x := 2; end try;", "try ... catch"],
     ["f := function(x, ...) return x; end function;", "... (a function with a variable number of arguments)"],
@@ -292,7 +291,33 @@ test("Magma syntax Sagebrush doesn't have is named, not called bad syntax (cover
   assert.match(next, /a\^\^n \(a multiplicity in a multiset\) is not supported yet\n7\n$/);
   // a cell (no recovery: the kernel's) says it too
   const { magmaToPython, MagmaSyntaxError } = require("../src/magma");
-  assert.throws(() => magmaToPython("y := x where x is 10;\n", "<cell>"), (e: any) => e instanceof MagmaSyntaxError && /where x is \.\.\. \(a definition after an expression\) is not supported yet/.test(e.message));
+  assert.throws(() => magmaToPython("y := eval \"1\";\n", "<cell>"), (e: any) => e instanceof MagmaSyntaxError && /eval is not supported yet/.test(e.message));
+});
+
+test("E where x is V: its scope, one evaluation, and what is refused in words (magma-tests/test_stdin_where)", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const cli = join(__dirname, "..", "src", "cli.js");
+  const run = (input: string) => spawnSync(process.execPath, [cli, "--magma"], { input, encoding: "utf8" }).stdout as string;
+  // V evaluated once, before E, however many items read x; x is outside again after the statement
+  assert.equal(run('f := function(n) print "f"; return n; end function;\nx := 7;\n[x, x^2, x + 1 where x is f(3), x];\nx;\n'), "f\n[ 3, 9, 4, 7 ]\n7\n");
+  // in a comprehension's condition: once for each element, bound in the head and not in the set
+  assert.equal(run('f := function(n) print n; return n^2; end function;\ny := 3;\n[y : z in [1..y] | IsOdd(y) where y is f(z)];\n'), "1\n2\n3\n[ 1, 9 ]\n");
+  // the parameters of a procedure called with one variable twice (its references keep their own values)
+  // a value the call doesn't return: the name has none, and only reading it is an error
+  assert.match(run("y := 9;\ny where t, y is IsSquare(2);\n[y : i in [1..5] | t where t, y is IsSquare(i)];\ny;\n"), /Variable 'y' has not been initialized[^]*\[ 1, 2 \]\n9\n$/);
+  // (Magma: [ true, true ])
+  assert.match(run("[exists(w){z : z in [1..3] | z gt 1}, true where w is 5];\n"), /witness w inside where w is[^]*not\s+supported\s+yet\n/);
+  // a variable the statement changes is never the where's
+  assert.match(run("x := 7;\nx +:= 1 where x is 5;\nx;\n"), /not\s+supported\s+yet[^]*\n7\n$/);
+  assert.match(run("procedure p(~a, b) a := b; end procedure;\nz := 1;\np(~z, z where z is 4);\nz;\n"), /not\s+supported\s+yet[^]*\n1\n$/);
+  assert.equal(run("procedure p(~a, ~b) c := a + b where a is 10; b := c; end procedure;\nu := 1; v := 2;\np(~u, ~v); u, v;\np(~u, ~u); u;\n"), "1 12\n11\n");
+  // many of them, and an undeclared name after
+  assert.equal(run(`x${" where x is x + 1".repeat(30)} where x is 0;\n`), "30\n");
+  assert.match(run("m where m is 2;\nm;\n"), /^2\n\n>> m;\n {3}\^\nUser error: Identifier 'm' has not been declared or assigned\n$/);
+  // a function ... end function reading the name; one that doesn't is a value as any other
+  assert.equal(run("f(1) where f is function(a) return a + x; end function where x is 2;\n5;\n"), "3\n5\n");
+  assert.equal(run("f(1) where f is function(x) return x + 1; end function;\n"), "2\n");
 });
 
 test("finite fields: GF(p, n)'s arguments and Log's base, in Magma's words (CORR-581-1, CORR-581-5)", () => {
@@ -682,8 +707,8 @@ test("constructors name< ... > parse; those not implemented yet raise at run tim
 test("maps: rules, graphs, arrow pairs and preimages", () => {
   assert.match(py("f := map< A -> B | x :-> x^2 >;"), /_m\._map\("map", A, B, rule=lambda x: _m\._pow\(x, 2, \(1, 27\)\), inv=None, pos=\(1, 9\)\)/);
   assert.match(py("f := map< A -> B | x :-> x + 1, y :-> y - 1 >;"), /inv=lambda y: _m\._sub\(y, 1, \(1, 41\)\)/);
-  assert.match(py("f := pmap< A -> B | [ <1, 2> ] >;"), /_m\._map\("pmap", A, B, graph=_m\._seq\(\[_m\.MTuple\(\[1, 2\]\)\]/);
-  assert.match(py("f := map< A -> B | [ 1 -> 2, 3 -> 4 ] >;"), /graph=_m\._seq\(\[_m\.MTuple\(\[1, 2\]\), _m\.MTuple\(\[3, 4\]\)\]/);
+  assert.match(py("f := pmap< A -> B | [ <1, 2> ] >;"), /_m\._map\("pmap", A, B, pairs=\[_m\._seq\(\[_m\.MTuple\(\[1, 2\]\)\]/);
+  assert.match(py("f := map< A -> B | [ 1 -> 2, 3 -> 4 ] >;"), /pairs=\[_m\._seq\(\[_m\.MTuple\(\[1, 2\]\), _m\.MTuple\(\[3, 4\]\)\]/);
   assert.match(py("f := map< A -> B | 1 -> 2, 3 -> 4 >;"), /pairs=\[\(1, 2\), \(3, 4\)\]/);
   // hom< > by images of generators dispatches on the domain at run time.
   assert.match(py("h := hom< A -> B | [ 1, 2 ] >;"), /_m\._hom_images\(A, B, \[_m\._seq/);
@@ -1005,6 +1030,15 @@ test("integer intrinsics refuse arguments as Magma does, in its words, not with 
     ["Modinv(3, -7);", "Modinv", "Argument 2 (-7) should be >= 1"],
     ["Modinv(2, 4);", "Modinv", "Argument 1 is not a unit mod argument 2"],
     ["Factorial(-1);", "Factorial", "Argument 1 (-1) should be >= 0"],
+    ["Factorial(2^30);", "Factorial", "Argument 1 (1073741824) is too large"],
+    ["Factorial(2^64);", "Factorial", "Argument 1 (18446744073709551616) is too large"],
+    ["Factorial(5/2);", "Factorial", "Bad argument types\nArgument types given: FldRatElt"],
+    ["Factorial(2.5);", "Factorial", "Bad argument types\nArgument types given: FldReElt"],
+    ["NextPrime(5/2);", "NextPrime", "Bad argument types\nArgument types given: FldRatElt"],
+    ["NextPrime(2.5);", "NextPrime", "Bad argument types\nArgument types given: FldReElt"],
+    ["PreviousPrime(12.7);", "PreviousPrime", "Bad argument types\nArgument types given: FldReElt"],
+    ["Valuation(2.5, 2);", "Valuation", "Bad argument types\nArgument types given: FldReElt, RngIntElt"],
+    ["Valuation(12, 5/1);", "Valuation", "Bad argument types\nArgument types given: RngIntElt, FldRatElt"],
     ["EulerPhi(0);", "EulerPhi", "Argument 1 is not positive"],
     ["Isqrt(-1);", "Isqrt", "Argument 1 is not non-negative"],
     ["Seqint([1, -1]);", "Seqint", "Sequence digit 2 should be >= 0 and < 10"],
@@ -1333,22 +1367,22 @@ test("polynomials over a finite field refuse what Magma refuses, in its words, a
     ["Min({a, F9!1});", "ordering of polynomials and matrices is not supported yet"],
     ["Minimum([a, F9!1]);", "ordering of polynomials and matrices is not supported yet"],
     ["Sort([<2, a>, <1, a>, <2, F9!1>]);", "ordering of polynomials and matrices is not supported yet"],
-    ["x/(x+1);", "dividing polynomials over a finite field (rational functions) is not supported yet"],
+    ["T<u> := PolynomialRing(GF(49)); u/(u+1);", "dividing polynomials over a finite field that isn't a prime field (rational functions) is not supported yet"],
     ["x + z;", "arithmetic of a polynomial over a finite field and a RngUPolElt is not supported yet"],
     ["Discriminant(f);", "Discriminant of a polynomial over a finite field (or its ring) is not supported yet"],
     ["{x};", "a set of polynomials over a finite field (or of their rings) is not supported yet"],
     ["T<u> := PolynomialRing(GF(49)); x + u;", "arithmetic of polynomials over two finite fields of one characteristic is not supported yet"],
-    ["IsSquare([x]);", "IsSquare of a polynomial over a finite field (or its ring) is not supported yet"],
+    ["IsSquare([x]);", "'IsSquare': Bad argument types Argument types given: SeqEnum[RngUPolElt[FldFin]]"],
     ["Sort([x, x^2]);", "Sort of a polynomial over a finite field (or its ring) is not supported yet"],
     // (wherever they are in the arguments: CORR-53E-2)
-    ["IsSquare([[], [x]]);", "IsSquare of a polynomial over a finite field (or its ring) is not supported yet"],
-    ["IsSquare([<1>, <x>]);", "IsSquare of a polynomial over a finite field (or its ring) is not supported yet"],
-    ["IsSquare([[[[[[[[[[x]]]]]]]]]]);", "IsSquare of a polynomial over a finite field (or its ring) is not supported yet"],
+    ["IsSquare([[], [x]]);", "'IsSquare': Bad argument types Argument types given: SeqEnum[SeqEnum[RngUPolElt[FldFin]]]"],
+    ["IsSquare([<1>, <x>]);", "'IsSquare': Bad argument types Argument types given: SeqEnum[Tup]"],
+    ["IsSquare([[[[[[[[[[x]]]]]]]]]]);", "'IsSquare': Bad argument types Argument types given: SeqEnum[SeqEnum[SeqEnum[SeqEnum["],
     ["RF := recformat<v>; r := rec<RF | v := x>; IsSquare(r);", "IsSquare of a polynomial over a finite field (or its ring) is not supported yet"],
     ["Gcd([[], [x]]);", "Gcd of a polynomial over a finite field (or its ring) is not supported yet"],
-    ["d := x; for i in [1..40] do d := [d]; end for; IsSquare(d);", "IsSquare of a value too large or too deep for Sagebrush to check"],
-    ["Evaluate(x, d);", "Evaluate of a value too large or too deep for Sagebrush to check"],
-    ["Gcd(x, d);", "Gcd of a value too large or too deep for Sagebrush to check"],
+    ["d := x; for i in [1..40] do d := [d]; end for; IsSquare(d);", "'IsSquare': Bad argument types Argument types given: SeqEnum[SeqEnum[SeqEnum[SeqEnum["],
+    ["Evaluate(x, d);", "'Evaluate': Bad argument types Argument types given: RngUPolElt[FldFin], SeqEnum[SeqEnum["],
+    ["Gcd(x, d);", "'Gcd': Bad argument types Argument types given: RngUPolElt[FldFin], SeqEnum[SeqEnum["],
   ];
   const src = "R<x> := PolynomialRing(GF(7)); S<y> := PolynomialRing(GF(5)); Z<z> := PolynomialRing(Integers()); f := x^2 + 1;\n" +
     [...cases.map((c) => c[0]), ...own.map((c) => c[0])].join("\n") + "\nType(names); x;\n\"end\";\n";
@@ -1400,7 +1434,7 @@ test("matrices over a finite field refuse what Magma refuses, in its words, and 
     ["Parent(A) eq Parent(Matrix(GF(7), 2, 2, [1, 2, 3, 4]));", "'eq'", "Arguments are not compatible\nArgument types given: AlgMat[FldFin], AlgMat[FldFin]"],
   ];
   const own = [
-    ["A + Matrix(Integers(), 2, 2, [1, 2, 3, 4]);", "arithmetic of a matrix over a finite field and a AlgMatElt is not supported yet"],
+    ["A / Matrix(Integers(), 2, 2, [1, 2, 3, 4]);", "arithmetic of a matrix over a finite field and a AlgMatElt is not supported yet"],
     ["Matrix(F, 0, 0, []);", "a matrix with no rows or no columns is not supported yet"],
     ["ElementaryDivisors(A);", "ElementaryDivisors of a matrix or vector over a finite field is not supported yet"],
     ["E, T := EchelonForm(Matrix(GF(7), 2, 2, [1, 2, 2, 4]));", "EchelonForm's transformation of a matrix whose rows are dependent is not supported yet"],
@@ -1415,7 +1449,7 @@ test("matrices over a finite field refuse what Magma refuses, in its words, and 
     ["[Parent(A) | 1, 2];", "a collection over a matrix or vector space over a finite field is not supported yet"],
     ["<A, 1>;", "printing a tuple or record holding a matrix over a finite field is not supported yet"],
     ["RF := recformat<v>; r := rec<RF | v := A>; r;", "printing a tuple or record holding a matrix over a finite field is not supported yet"],
-    ["IsSquare([[], [A]]);", "IsSquare of a matrix or vector over a finite field is not supported yet"],
+    ["IsSquare([[], [A]]);", "'IsSquare': Bad argument types Argument types given: SeqEnum[SeqEnum[AlgMatElt[FldFin]]]"],
   ];
   const src = "F := GF(5); A := Matrix(F, 2, 2, [1, 2, 3, 4]); B := Matrix(F, 2, 3, [1, 2, 3, 4, 5, 6]); S := Matrix(F, 2, 2, [1, 2, 2, 4]);\n" +
     [...cases.map((c) => c[0]), ...own.map((c) => c[0])].join("\n") + "\nA;\n\"end\";\n";
@@ -2337,9 +2371,8 @@ test("a square product of matrices not square is of a module of matrices, as Mag
   const run = (src: string) => spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src + "\n\"end\";\n", encoding: "utf8" }).stdout as string;
   const ok = run(["A:=Matrix(Integers(),2,3,[1..6]); B:=A*Transpose(A); Type(B); Parent(B); B; Type(Transpose(A)*A);", "A:=Matrix(Rationals(),2,3,[1..6]); B:=A*Transpose(A); Type(B); Parent(B); Type(B^-1);", "A:=Matrix(Integers(),2,3,[1..6]); B:=A*Transpose(A); I:=Matrix(Integers(),2,2,[1,0,0,1]); Type(B*B); Type(B+B); Type(B-B); Type(B^2); Type(B^0); Type(-B); Type(2*B); Type(B*2);", "A:=Matrix(Integers(),2,3,[1..6]); B:=A*Transpose(A); I:=Matrix(Integers(),2,2,[1,0,0,1]); Type(Transpose(B)); Type(B*I); Type(I*B); Type(B+I); Type(I-B); Determinant(B); B eq Matrix(Integers(),2,2,[14,32,32,77]);", "A:=Matrix(Integers(),2,3,[1..6]); B:=A*Transpose(A); Type(HermiteForm(B)); Type(EchelonForm(B)); Type(Matrix(Integers(),3,3,[1..9])*Transpose(A)*A);", "Type(Matrix(Integers(),2,2,[1..4])*Matrix(Integers(),2,2,[1..4])); B:=Matrix(Integers(),1,2,[1,2]); Type(B*Transpose(B)); Type(Matrix(Integers(),1,1,[2]));"].join("\n"));
   assert.equal(ok, "ModMatRngElt\nFull RMatrixSpace of 2 by 2 matrices over Integer Ring\n[14 32]\n[32 77]\nModMatRngElt\nModMatFldElt\nFull KMatrixSpace of 2 by 2 matrices over Rational Field\nModMatFldElt\nModMatRngElt\nModMatRngElt\nModMatRngElt\nModMatRngElt\nModMatRngElt\nModMatRngElt\nModMatRngElt\nModMatRngElt\nModMatRngElt\nModMatRngElt\nModMatRngElt\nAlgMatElt\nAlgMatElt\n54\ntrue\nModMatRngElt\nModMatRngElt\nModMatRngElt\nAlgMatElt\nModMatRngElt\nAlgMatElt\nend\n", ok);
-  // (over a finite field, and SmithForm and LLL of one: refused)
-  for (const [e, m] of [["A:=Matrix(GF(5),2,3,[1..6]); B:=A*Transpose(A);", "a square product of matrices over a finite field not square is not supported yet"],
-    ["A:=Matrix(Integers(),2,3,[1..6]); B:=A*Transpose(A); X:=SmithForm(B);", "SmithForm of a matrix of a module of matrices (a product of matrices not square) is not supported yet"]]) {
+  // (SmithForm of one: refused; over a finite field: magma/matrix-entries.ts)
+  for (const [e, m] of [["A:=Matrix(Integers(),2,3,[1..6]); B:=A*Transpose(A); X:=SmithForm(B);", "SmithForm of a matrix of a module of matrices (a product of matrices not square) is not supported yet"]]) {
     const o = run(e).replace(/\s+/g, " ");
     assert.ok(o.includes(m) && o.endsWith("end "), e + o);
   }
@@ -2618,7 +2651,7 @@ test("IsIsomorphic as Magma's for number fields of any degree and the symmetric 
     ["P<x> := PolynomialRing(Rationals()); y := IsIsomorphic(NumberField(x-1), QuadraticField(2));", "IsIsomorphic of a number field of degree 1 (Magma's rational field) is not supported yet"],
     ["P<x> := PolynomialRing(Rationals()); y := IsIsomorphic(QuadraticField(2), NumberField(x-1));", "IsIsomorphic of a number field of degree 1 (Magma's rational field) is not supported yet"],
     ["P<x> := PolynomialRing(Rationals()); y := IsIsomorphic(NumberField(x-1), NumberField(x-1));", "IsIsomorphic of a number field of degree 1 (Magma's rational field) is not supported yet"],
-    ["P<x> := PolynomialRing(Rationals()); y := IsIsomorphic(NumberField(x-1), Sym(3));", "IsIsomorphic of a number field of degree 1 (Magma's rational field) is not supported yet"]
+    ["P<x> := PolynomialRing(Rationals()); y := IsIsomorphic(NumberField(x-1), Sym(3));", "Runtime error in 'IsIsomorphic': Bad argument types"]
   ];
   for (const [e, m] of errs) {
     const o = run(e).replace(/\s+/g, " ");
@@ -3127,7 +3160,7 @@ test("Gcd, Xgcd and Modinv of large integers take the engine's half-gcd, with th
     "print Gcd([3^5000 * 2^10, 6^4130, 12^2000]) eq 2^10 * 3^2000;",
     "Modinv(2^1200, 3 * 2^1100);",
     "Modinv(2^16384, 2^16385);",
-    "x := Modinv(GF(5)!2, 7); print x, Type(x);",
+    "Modinv(GF(5)!2, 7);",
     "Modinv(GF(5)!2, 4);",
   ].join("\n") + "\n";
   const out = spawnSync(process.execPath, [cli, "--magma"], { input: src, encoding: "utf8" }).stdout;
@@ -3135,11 +3168,10 @@ test("Gcd, Xgcd and Modinv of large integers take the engine's half-gcd, with th
   assert.deepEqual(lines.slice(0, 7), [
     "443480982", "592780395", "1", "443480982", "105071947", "true", "true",
   ], out);
-  // (three non-units: a large one, a huge one, never printed in decimal, and a finite-field element's, whose
-  // route is Magma's own, unchanged)
-  assert.equal((out.match(/Runtime error in 'Modinv': Argument 1 is not a unit mod argument 2/g) ?? []).length, 3, out);
-  // (a finite-field element keeps its own route and type)
-  assert.match(out, /^3 FldFinElt$/m, out);
+  // (two non-units: a large one, and a huge one, never printed in decimal)
+  assert.equal((out.match(/Runtime error in 'Modinv': Argument 1 is not a unit mod argument 2/g) ?? []).length, 2, out);
+  // (a finite field element is no argument, as in Magma 2.18-5)
+  assert.equal((out.match(/Runtime error in 'Modinv': Bad argument types\nArgument types given: FldFinElt, FldFinElt/g) ?? []).length, 2, out);
 });
 
 test("a tuple holding a maximal order is refused past the printing depth as any other value is: 101 levels refused, 100 printed (review of #6584)", () => {

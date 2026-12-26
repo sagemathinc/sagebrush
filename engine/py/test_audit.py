@@ -750,7 +750,7 @@ _R2 = PolynomialRing(QQ, "x,y"); _X, _Y = _R2.gens(); _f2 = _X**4 * _Y**3
 assert _f2.derivative(_X, 2, 0) == 12 * _X**2 * _Y**3; raises(ValueError, _f2.derivative, _X, 2, 3)
 print("queued batches follow-up ok")
 _x = polygen(QQ, "x"); _K = NumberField(_x**2 - 2, "a"); _M = QuadraticField(2, "a"); _L = NumberField(_x**3 - 2, "b")
-assert _K != _M and not (_K.gen() == _M.gen()) and _K(1) == _L(1) and _K(QQ(2) / 3) == _L(QQ(2) / 3) and len({_K(1), _L(1), 1}) == 1  # R2-NFD-F3
+assert _K != _M and not (_K.gen() == _M.gen()) and not (_K(1) == _L(1)) and not (_K(QQ(2) / 3) == _L(QQ(2) / 3)) and _K(1) == 1 and len({_K(1), _L(1), 1}) == 2  # R2-NFD-F3 (as Sage 10.10: elements of two fields without a common one are unequal)
 print("nf parents ok")
 _R, _S = PolynomialRing(QQ, "x,y"), PolynomialRing(QQ, "y,x"); _x, _y = _R.gens(); _sy, _sx = _S.gens(); _f = 2 * _x * _x * _y + 3 * _x * _x + _x * _y
 assert _f.coefficient(_sx**2) == 2 * _y + 3; raises(TypeError, _f.monomial_coefficient, _sx**2 * _sy)  # R2-MUL-F6; monomial_coefficient as Sage

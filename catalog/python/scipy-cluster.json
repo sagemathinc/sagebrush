@@ -1,0 +1,596 @@
+[
+  {
+    "name": "scipy.cluster.hierarchy.average",
+    "kind": "function",
+    "signature": "(y)",
+    "summary": "Hierarchical clustering where two clusters are as far apart as the mean distance between their points.",
+    "examples": [
+      {
+        "code": "from scipy.cluster import hierarchy as h\nh.average([[0], [1], [5], [6.5]])",
+        "expected": "array([[0.  , 1.  , 1.  , 2.  ],\n       [2.  , 3.  , 1.5 , 2.  ],\n       [4.  , 5.  , 5.25, 4.  ]])\n"
+      }
+    ],
+    "differs": [
+      "A negative distance is refused with a ValueError."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.cluster.hierarchy.linkage"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "clustering"
+    ]
+  },
+  {
+    "name": "scipy.cluster.hierarchy.centroid",
+    "kind": "function",
+    "signature": "(y)",
+    "summary": "Hierarchical clustering where two clusters are as far apart as the distance of their centroids.",
+    "examples": [
+      {
+        "code": "from scipy.cluster import hierarchy as h\nh.centroid([[0], [1], [5], [6.5]])",
+        "expected": "array([[0.  , 1.  , 1.  , 2.  ],\n       [2.  , 3.  , 1.5 , 2.  ],\n       [4.  , 5.  , 5.25, 4.  ]])\n"
+      }
+    ],
+    "differs": [
+      "A negative distance is refused with a ValueError."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.cluster.hierarchy.linkage"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "clustering"
+    ]
+  },
+  {
+    "name": "scipy.cluster.hierarchy.ClusterNode",
+    "kind": "class",
+    "signature": "(id, left=None, right=None, dist=0, count=1)",
+    "summary": "A node of a cluster tree: its id, height, children and number of observations.",
+    "examples": [
+      {
+        "code": "from scipy.cluster import hierarchy as h\nn = h.ClusterNode(4, h.ClusterNode(0), h.ClusterNode(1), 2.5, 2)\n(n.is_leaf(), n.get_left().get_id(), n.pre_order())",
+        "expected": "(False, 0, [0, 1])\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "scipy.cluster.hierarchy.to_tree"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "clustering"
+    ]
+  },
+  {
+    "name": "scipy.cluster.hierarchy.ClusterWarning",
+    "kind": "class",
+    "signature": "(*args)",
+    "summary": "The warning that a matrix given as observations looks like a square distance matrix.",
+    "examples": [
+      {
+        "code": "from scipy.cluster import hierarchy as h\nissubclass(h.ClusterWarning, UserWarning)",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "clustering"
+    ]
+  },
+  {
+    "name": "scipy.cluster.hierarchy.complete",
+    "kind": "function",
+    "signature": "(y)",
+    "summary": "Hierarchical clustering where two clusters are as far apart as the greatest distance between their points.",
+    "examples": [
+      {
+        "code": "from scipy.cluster import hierarchy as h\nh.complete([[0], [1], [5], [6.5]])",
+        "expected": "array([[0. , 1. , 1. , 2. ],\n       [2. , 3. , 1.5, 2. ],\n       [4. , 5. , 6.5, 4. ]])\n"
+      }
+    ],
+    "differs": [
+      "A negative distance is refused with a ValueError."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.cluster.hierarchy.linkage"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "clustering"
+    ]
+  },
+  {
+    "name": "scipy.cluster.hierarchy.cophenet",
+    "kind": "function",
+    "signature": "(Z, Y=None)",
+    "summary": "The heights at which each two observations are first joined; with distances, also their correlation with these.",
+    "examples": [
+      {
+        "code": "from scipy.cluster import hierarchy as h\nZ = h.linkage([[0], [1], [5], [6.5]], 'average')\nh.cophenet(Z)",
+        "expected": "array([1.  , 5.25, 5.25, 5.25, 5.25, 1.5 ])\n"
+      },
+      {
+        "code": "from scipy.cluster import hierarchy as h\nfrom scipy.spatial.distance import pdist\nY = pdist([[0], [1], [5], [6.5]])\nround(float(h.cophenet(h.linkage(Y), Y)[0]), 10)",
+        "expected": "0.9313608197\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "scipy.cluster.hierarchy.linkage"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "clustering"
+    ]
+  },
+  {
+    "name": "scipy.cluster.hierarchy.correspond",
+    "kind": "function",
+    "signature": "(Z, Y)",
+    "summary": "Whether a linkage matrix and a condensed distance vector have the same number of observations.",
+    "examples": [
+      {
+        "code": "from scipy.cluster import hierarchy as h\nZ = h.linkage([[0], [1], [5], [6.5]], 'average')\nh.correspond(Z, [1.0, 2.0, 3.0])",
+        "expected": "False\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "clustering"
+    ]
+  },
+  {
+    "name": "scipy.cluster.hierarchy.fcluster",
+    "kind": "function",
+    "signature": "(Z, t, criterion='inconsistent', depth=2, R=None, monocrit=None)",
+    "summary": "Flat clusters from a tree: the cluster number of each observation, from 1.",
+    "examples": [
+      {
+        "code": "from scipy.cluster import hierarchy as h\nZ = h.linkage([[0], [1], [5], [6.5]], 'average')\nh.fcluster(Z, 2, 'maxclust')",
+        "expected": "array([1, 1, 2, 2], dtype=int32)\n"
+      },
+      {
+        "code": "from scipy.cluster import hierarchy as h\nZ = h.linkage([[0], [1], [5], [6.5]], 'average')\nh.fcluster(Z, 1.2, 'distance')",
+        "expected": "array([1, 1, 2, 3], dtype=int32)\n"
+      }
+    ],
+    "differs": [
+      "The criteria 'monocrit' and 'maxclust_monocrit' raise NotImplementedError."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.cluster.hierarchy.linkage",
+      "scipy.cluster.hierarchy.fclusterdata"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "clustering"
+    ]
+  },
+  {
+    "name": "scipy.cluster.hierarchy.fclusterdata",
+    "kind": "function",
+    "signature": "(X, t, criterion='inconsistent', metric='euclidean', depth=2, method='single', R=None)",
+    "summary": "Flat clusters of observations: the distances, the tree and its cut in one call.",
+    "examples": [
+      {
+        "code": "from scipy.cluster import hierarchy as h\nh.fclusterdata([[0], [1], [5], [6.5]], 2, 'maxclust')",
+        "expected": "array([1, 1, 2, 2], dtype=int32)\n"
+      }
+    ],
+    "differs": [
+      "The criteria 'monocrit' and 'maxclust_monocrit' raise NotImplementedError."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.cluster.hierarchy.fcluster"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "clustering"
+    ]
+  },
+  {
+    "name": "scipy.cluster.hierarchy.from_mlab_linkage",
+    "kind": "function",
+    "signature": "(Z)",
+    "summary": "A linkage matrix from MATLAB's, whose clusters are numbered from 1 and without counts.",
+    "examples": [
+      {
+        "code": "from scipy.cluster import hierarchy as h\nh.from_mlab_linkage([[1, 2, 1.0], [3, 4, 2.0]])",
+        "expected": "array([[0., 1., 1., 2.],\n       [2., 3., 2., 3.]])\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "clustering"
+    ]
+  },
+  {
+    "name": "scipy.cluster.hierarchy.inconsistent",
+    "kind": "function",
+    "signature": "(Z, d=2)",
+    "summary": "For each merge, the mean and deviation of the heights below it, their count, and the inconsistency coefficient.",
+    "examples": [
+      {
+        "code": "from scipy.cluster import hierarchy as h\nZ = h.linkage([[0], [1], [5], [6.5]], 'average')\nh.inconsistent(Z)",
+        "expected": "array([[1.        , 0.        , 1.        , 0.        ],\n       [1.5       , 0.        , 1.        , 0.        ],\n       [2.58333333, 2.32289331, 3.        , 1.14799361]])\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "scipy.cluster.hierarchy.fcluster"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "clustering"
+    ]
+  },
+  {
+    "name": "scipy.cluster.hierarchy.is_isomorphic",
+    "kind": "function",
+    "signature": "(T1, T2)",
+    "summary": "Whether two flat clusterings are the same up to the clusters' numbers.",
+    "examples": [
+      {
+        "code": "from scipy.cluster import hierarchy as h\nh.is_isomorphic([1, 1, 2], [2, 2, 1])",
+        "expected": "np.True_\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "clustering"
+    ]
+  },
+  {
+    "name": "scipy.cluster.hierarchy.is_monotonic",
+    "kind": "function",
+    "signature": "(Z)",
+    "summary": "Whether the heights of a tree never decrease.",
+    "examples": [
+      {
+        "code": "from scipy.cluster import hierarchy as h\nZ = h.linkage([[0], [1], [5], [6.5]], 'average')\nh.is_monotonic(Z)",
+        "expected": "np.True_\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "clustering"
+    ]
+  },
+  {
+    "name": "scipy.cluster.hierarchy.is_valid_im",
+    "kind": "function",
+    "signature": "(R, warning=False, throw=False, name=None)",
+    "summary": "Whether an array is an inconsistency matrix; it can warn or raise with the reason.",
+    "examples": [
+      {
+        "code": "from scipy.cluster import hierarchy as h\nZ = h.linkage([[0], [1], [5], [6.5]], 'average')\nh.is_valid_im(h.inconsistent(Z))",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "clustering"
+    ]
+  },
+  {
+    "name": "scipy.cluster.hierarchy.is_valid_linkage",
+    "kind": "function",
+    "signature": "(Z, warning=False, throw=False, name=None)",
+    "summary": "Whether an array is a linkage matrix; it can warn or raise with the reason.",
+    "examples": [
+      {
+        "code": "from scipy.cluster import hierarchy as h\nZ = h.linkage([[0], [1], [5], [6.5]], 'average')\nh.is_valid_linkage(Z)",
+        "expected": "True\n"
+      },
+      {
+        "code": "from scipy.cluster import hierarchy as h\nh.is_valid_linkage([[0, 1, 2.0]], throw=True)",
+        "expected": "ValueError: Linkage matrix must have 4 columns.\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "clustering"
+    ]
+  },
+  {
+    "name": "scipy.cluster.hierarchy.leaves_list",
+    "kind": "function",
+    "signature": "(Z)",
+    "summary": "The observations in the order of the tree's leaves, from left to right.",
+    "examples": [
+      {
+        "code": "from scipy.cluster import hierarchy as h\nZ = h.linkage([[0], [1], [5], [6.5]], 'average')\nh.leaves_list(Z)",
+        "expected": "array([0, 1, 2, 3], dtype=int32)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "scipy.cluster.hierarchy.optimal_leaf_ordering"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "clustering"
+    ]
+  },
+  {
+    "name": "scipy.cluster.hierarchy.linkage",
+    "kind": "function",
+    "signature": "(y, method='single', metric='euclidean', optimal_ordering=False)",
+    "summary": "The tree of merges of agglomerative hierarchical clustering, as SciPy's linkage matrix.",
+    "doc": "`y` is a condensed distance vector (as `scipy.spatial.distance.pdist` gives) or a 2-D array of observations, one a row. `method` is 'single', 'complete', 'average', 'weighted', 'centroid', 'median' or 'ward'; the last three need the Euclidean metric. Each row of the result merges the clusters of its first two entries, at the height of the third; the fourth counts the observations.",
+    "examples": [
+      {
+        "code": "from scipy.cluster import hierarchy as h\nh.linkage([[0], [1], [5], [6.5]], 'average')",
+        "expected": "array([[0.  , 1.  , 1.  , 2.  ],\n       [2.  , 3.  , 1.5 , 2.  ],\n       [4.  , 5.  , 5.25, 4.  ]])\n"
+      },
+      {
+        "code": "from scipy.cluster import hierarchy as h\nh.linkage([1.0, 4.0, 2.5])",
+        "expected": "array([[0. , 1. , 1. , 2. ],\n       [2. , 3. , 2.5, 3. ]])\n"
+      }
+    ],
+    "differs": [
+      "A negative distance is refused with a ValueError."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.cluster.hierarchy.fcluster",
+      "scipy.cluster.hierarchy.cophenet",
+      "scipy.cluster.hierarchy.to_tree"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "clustering"
+    ]
+  },
+  {
+    "name": "scipy.cluster.hierarchy.maxdists",
+    "kind": "function",
+    "signature": "(Z)",
+    "summary": "For each merge, the greatest height at or below it.",
+    "examples": [
+      {
+        "code": "from scipy.cluster import hierarchy as h\nZ = h.linkage([[0], [1], [5], [6.5]], 'average')\nh.maxdists(Z)",
+        "expected": "array([1.  , 1.5 , 5.25])\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "clustering"
+    ]
+  },
+  {
+    "name": "scipy.cluster.hierarchy.maxinconsts",
+    "kind": "function",
+    "signature": "(Z, R)",
+    "summary": "For each merge, the greatest inconsistency coefficient at or below it.",
+    "examples": [
+      {
+        "code": "from scipy.cluster import hierarchy as h\nZ = h.linkage([[0], [1], [5], [6.5]], 'average')\nh.maxinconsts(Z, h.inconsistent(Z))",
+        "expected": "array([0.        , 0.        , 1.14799361])\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "clustering"
+    ]
+  },
+  {
+    "name": "scipy.cluster.hierarchy.maxRstat",
+    "kind": "function",
+    "signature": "(Z, R, i)",
+    "summary": "For each merge, the greatest value of a column of the inconsistency matrix at or below it.",
+    "examples": [
+      {
+        "code": "from scipy.cluster import hierarchy as h\nZ = h.linkage([[0], [1], [5], [6.5]], 'average')\nh.maxRstat(Z, h.inconsistent(Z), 0)",
+        "expected": "array([1.        , 1.5       , 2.58333333])\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "clustering"
+    ]
+  },
+  {
+    "name": "scipy.cluster.hierarchy.median",
+    "kind": "function",
+    "signature": "(y)",
+    "summary": "Hierarchical clustering where two clusters are as far apart as the distance of centroids that weigh merged parts equally.",
+    "examples": [
+      {
+        "code": "from scipy.cluster import hierarchy as h\nh.median([[0], [1], [5], [6.5]])",
+        "expected": "array([[0.  , 1.  , 1.  , 2.  ],\n       [2.  , 3.  , 1.5 , 2.  ],\n       [4.  , 5.  , 5.25, 4.  ]])\n"
+      }
+    ],
+    "differs": [
+      "A negative distance is refused with a ValueError."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.cluster.hierarchy.linkage"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "clustering"
+    ]
+  },
+  {
+    "name": "scipy.cluster.hierarchy.num_obs_linkage",
+    "kind": "function",
+    "signature": "(Z)",
+    "summary": "The number of observations of a linkage matrix.",
+    "examples": [
+      {
+        "code": "from scipy.cluster import hierarchy as h\nZ = h.linkage([[0], [1], [5], [6.5]], 'average')\nh.num_obs_linkage(Z)",
+        "expected": "4\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "clustering"
+    ]
+  },
+  {
+    "name": "scipy.cluster.hierarchy.optimal_leaf_ordering",
+    "kind": "function",
+    "signature": "(Z, y, metric='euclidean')",
+    "summary": "The same tree with its branches turned so that neighbouring leaves are as near as possible.",
+    "examples": [
+      {
+        "code": "from scipy.cluster import hierarchy as h\nimport numpy as np\nfrom scipy.spatial.distance import pdist\nX = np.array([[0.0], [4], [1], [9]])\nh.leaves_list(h.optimal_leaf_ordering(h.ward(X), pdist(X)))",
+        "expected": "array([3, 1, 2, 0], dtype=int32)\n"
+      }
+    ],
+    "differs": [
+      "The order found has the least sum of distances of neighbouring leaves; SciPy's often has a larger one."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.cluster.hierarchy.leaves_list"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "clustering"
+    ]
+  },
+  {
+    "name": "scipy.cluster.hierarchy.single",
+    "kind": "function",
+    "signature": "(y)",
+    "summary": "Hierarchical clustering where two clusters are as far apart as the least distance between their points.",
+    "examples": [
+      {
+        "code": "from scipy.cluster import hierarchy as h\nh.single([[0], [1], [5], [6.5]])",
+        "expected": "array([[0. , 1. , 1. , 2. ],\n       [2. , 3. , 1.5, 2. ],\n       [4. , 5. , 4. , 4. ]])\n"
+      }
+    ],
+    "differs": [
+      "A negative distance is refused with a ValueError."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.cluster.hierarchy.linkage"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "clustering"
+    ]
+  },
+  {
+    "name": "scipy.cluster.hierarchy.to_mlab_linkage",
+    "kind": "function",
+    "signature": "(Z)",
+    "summary": "MATLAB's linkage matrix from SciPy's: clusters numbered from 1, no counts.",
+    "examples": [
+      {
+        "code": "from scipy.cluster import hierarchy as h\nZ = h.linkage([[0], [1], [5], [6.5]], 'average')\nh.to_mlab_linkage(Z)",
+        "expected": "array([[1.  , 2.  , 1.  ],\n       [3.  , 4.  , 1.5 ],\n       [5.  , 6.  , 5.25]])\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "clustering"
+    ]
+  },
+  {
+    "name": "scipy.cluster.hierarchy.to_tree",
+    "kind": "function",
+    "signature": "(Z, rd=False)",
+    "summary": "The tree as nodes (ClusterNode): the root, or with rd=True the root and all nodes.",
+    "examples": [
+      {
+        "code": "from scipy.cluster import hierarchy as h\nZ = h.linkage([[0], [1], [5], [6.5]], 'average')\nroot = h.to_tree(Z)\n(root.count, root.pre_order(), root.dist)",
+        "expected": "(4, [0, 1, 2, 3], np.float64(5.25))\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "scipy.cluster.hierarchy.ClusterNode"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "clustering"
+    ]
+  },
+  {
+    "name": "scipy.cluster.hierarchy.ward",
+    "kind": "function",
+    "signature": "(y)",
+    "summary": "Hierarchical clustering where two clusters are as far apart as the growth of the sum of squares.",
+    "examples": [
+      {
+        "code": "from scipy.cluster import hierarchy as h\nh.ward([[0], [1], [5], [6.5]])",
+        "expected": "array([[0.       , 1.       , 1.       , 2.       ],\n       [2.       , 3.       , 1.5      , 2.       ],\n       [4.       , 5.       , 7.4246212, 4.       ]])\n"
+      }
+    ],
+    "differs": [
+      "A negative distance is refused with a ValueError."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.cluster.hierarchy.linkage"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "clustering"
+    ]
+  },
+  {
+    "name": "scipy.cluster.hierarchy.weighted",
+    "kind": "function",
+    "signature": "(y)",
+    "summary": "Hierarchical clustering where two clusters are as far apart as the mean of the distances of their two parts.",
+    "examples": [
+      {
+        "code": "from scipy.cluster import hierarchy as h\nh.weighted([[0], [1], [5], [6.5]])",
+        "expected": "array([[0.  , 1.  , 1.  , 2.  ],\n       [2.  , 3.  , 1.5 , 2.  ],\n       [4.  , 5.  , 5.25, 4.  ]])\n"
+      }
+    ],
+    "differs": [
+      "A negative distance is refused with a ValueError."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.cluster.hierarchy.linkage"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "clustering"
+    ]
+  }
+]

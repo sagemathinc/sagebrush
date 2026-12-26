@@ -1,0 +1,24 @@
+plain | labels True marks True
+labelright=False | labels False marks True
+labelleft=False | labels True marks True
+right=False | labels True marks False
+left=False | labels True marks True
+labelright=False right=False | labels False marks False
+axis=y labelright=False | labels False marks True
+axis=x labelright=False | labels True marks True
+which=minor labelright=False | labels True marks True
+axis=both which=both labelright=False | labels False marks True
+off, on | labels True marks True
+off, reset | labels False marks True
+off, set_ticks | labels False marks True
+own | labels True marks True
+own, before labelleft | labels True marks True
+own, before left | labels True marks True
+own, before labelleft left | labels True marks True
+own, before labelright | labels True marks True
+own, off after | labels False marks True
+own, before right | labels True marks True
+left, off | labels False marks True
+left, labelright | labels True marks True
+0
+read back off | labels False marks True

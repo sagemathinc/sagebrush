@@ -46,10 +46,10 @@ ValueError argument must be a linear function or constraint, got {0: x_0}
 [[0], [], [1], [2]]
 ValueError min() iterable argument is empty
 3
-2.9999999999999996
+3.0
 1.0
 MIPSolverException HiGHS: Problem is infeasible
-2.9999999999999996
+3.0
 1.0
 MIPSolverException HiGHS: Problem is infeasible
 1.0 5.0

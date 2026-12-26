@@ -17,13 +17,13 @@ function sessions(inputs: string[], prompt = false) {
   return text.split(/^-- \d+\n/m).slice(0, -1);
 }
 
-test("a refused where drops the whole if and the session reads the old value", () => {
-  const start = "if false then x where x is 1;";
+test("a refused coercion drops the whole if and the session reads the old value", () => {
+  const start = "if false then x !! 1;";
   const block = start + "\nx := 1; end if;";
   assert.ok(magmaIsIncomplete(start));
   assert.ok(!magmaIsIncomplete(block));
   assert.equal(session("x := 0;\n" + block + "\nx;"),
-    "\n>> " + start + "\n                   ^\nUser error: where x is ... (a definition after an expression) is not supported yet\n0\n");
+    "\n>> " + start + "\n                   ^\nUser error: !! (a coercion that may change the structure) is not supported yet\n0\n");
 });
 
 test("a statement only Sagebrush refuses drops every enclosing block through its terminator", () => {
@@ -39,10 +39,10 @@ test("a statement only Sagebrush refuses drops every enclosing block through its
   const refused = [
     // (only forms no open change implements: $1, P<[X]>, two loop variables and case< > are being added elsewhere)
     "for i in S, j in T do i; end for;", "y := 1; x: Hex;",
-    "load galpols;", "G.-1;", "G.<1,2>;", "x = 1;", "{* 1^^2 *};", "x: Hex;", "x where x is 1;",
+    "load galpols;", "G.-1;", "G.<1,2>;", "x = 1;", "{* 1^^2 *};", "x: Hex;", "x !! 1;",
     'eval "1";', "try (1); catch e x := 2; end try;", "f := function(x, ...) return x; end function;",
     "random{1,2};", "G.i = 1;", "Z!!1;",
-    "error if false, 1; x where x is 1;", "'bad name';", "(".repeat(110) + "1" + ")".repeat(110) + ";", "1+".repeat(2001) + "1;",
+    "error if false, 1; x !! 1;", "'bad name';", "(".repeat(110) + "1" + ")".repeat(110) + ";", "1+".repeat(2001) + "1;",
     'fprintf "a", "b";', "assert2 true;", "vprintf User1, 2: 3;", "vtime User1: x := 2;", "y := 2 adj 3;", "y := a notadj b;",
     // (and one Magma reads and then rejects whole)
     "print 1: Bogus;",
@@ -96,7 +96,7 @@ test("a syntax error in a block, a wrong terminator among them, ends the stateme
 
 test("a statement's start and a refused block's end are found in one walk, however many statements they hold", () => {
   const time = (n: number) => {
-    const src = "if false then\n" + "print 1: Magma;\n".repeat(n) + "y := z where z is 2;\n" + "if true then print 1; end if;\n".repeat(n) + "end if;";
+    const src = "if false then\n" + "print 1: Magma;\n".repeat(n) + "y := z !! 2;\n" + "if true then print 1; end if;\n".repeat(n) + "end if;";
     const t = process.cpuUsage().user;
     magmaToPython(src, "<stdin>", { recover: "session" });
     return process.cpuUsage(({ user: t, system: 0 })).user;
@@ -114,11 +114,11 @@ test("the prompt reports a wrong terminator at once and takes the next line", ()
   assert.deepEqual(sessions(SYNTAX.map(([src]) => src), true), SYNTAX.map(([, out]) => out.replace(/^\n(?=>> )/gm, "")));
 });
 
-const REFUSED = "y := z where z is 2;";
-const refusal = `\n>> ${REFUSED}\n          ^\nUser error: where x is ... (a definition after an expression) is not supported yet\n`;
+const REFUSED = "y := z !! 2;";
+const refusal = `\n>> ${REFUSED}\n          ^\nUser error: !! (a coercion that may change the structure) is not supported yet\n`;
 
 test("a syntax error after a refused statement ends the block there, and the session goes on", () => {
-  // the lines after the refused one, and Magma's output for the input (its own where works, so it reports the rest)
+  // the lines after the refused one, and Magma's output for the input (recorded with `y := z where z is 2;` as the refused line, which works in Magma, so it reports the rest)
   const rows: [string, string][] = [
     ["end;\nx;", "\n>> end;\n      ^\nUser error: bad syntax\n0\n"],
     ["end;\nprint 3; x;", "\n>> end;\n      ^\nUser error: bad syntax\n3\n0\n"],
@@ -175,14 +175,14 @@ test("a keyword in a print level does not open a block or swallow the next line"
 });
 
 test("case expressions in until keep the refused repeat intact", () => {
-  const bad = "if false then x where x is 1;";
+  const bad = "if false then x !! 1;";
   const cond = "case< 1 | 1: true, default: false >";
   const start = `repeat\n${bad}\nx := 1;\nend if;`;
   assert.ok(magmaIsIncomplete(start));
   const block = start + `\nuntil ${cond};`;
   assert.ok(!magmaIsIncomplete(block));
   assert.equal(session("x := 0;\n" + block + "\nx;"),
-    `\n>> ${bad}\n                   ^\nUser error: where x is ... (a definition after an expression) is not supported yet\n0\n`);
+    `\n>> ${bad}\n                   ^\nUser error: !! (a coercion that may change the structure) is not supported yet\n0\n`);
   for (const expr of [cond, `(${cond})`, `f(${cond})`, `case< ${cond} | true: true >`]) {
     const py = magmaToPython(`${start}\nuntil ${expr}; after := 4;`, "<stdin>", { recover: "session" });
     assert.match(py, /after = /, expr);
@@ -191,12 +191,12 @@ test("case expressions in until keep the refused repeat intact", () => {
 });
 
 test("the prompt and stdin both finish a second block after a refused one on the same line", () => {
-  const line = "if false then x where x is 1; end if; if false then x := 1;";
+  const line = "if false then x !! 1; end if; if false then x := 1;";
   const block = line + "\nx := 2;\nend if;";
   assert.ok(magmaIsIncomplete(line));
   assert.ok(!magmaIsIncomplete(block));
   const input = "x := 0;\n" + block + "\nx;";
-  const error = `\n>> ${line}\n                   ^\nUser error: where x is ... (a definition after an expression) is not supported yet\n`;
+  const error = `\n>> ${line}\n                   ^\nUser error: !! (a coercion that may change the structure) is not supported yet\n`;
   assert.equal(session(input), error + "0\n");
   assert.equal(session(input, true), "> > " + error + "> 0\n> ");
 });

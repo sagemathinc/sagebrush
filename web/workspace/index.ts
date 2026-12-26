@@ -19,14 +19,14 @@ export { applyOps, applyConfirmed, confirmedIndex, cursorOf, confirmedEntry, gen
 export { OVERLAY } from "./sync-overlay";
 export { makeNoCopies, copyFolders } from "./sync-nocopy";
 export { applyView, VIEW_STORES, listedSummary, type ListedWhy, type JournalRecord } from "./sync-view";
-export { REBUILD, passOf, obligationOf, cleanKey, journalKey, floorKey, journalPrefix, cleanStep, stage, stageEchoes, logDone, captureStep, done as rebuildDone, viewStep, retireStep, acked as rebuiltAcked, type Pass } from "./sync-rebuild";
+export { REBUILD, passOf, obligationOf, cleanKey, journalKey, floorKey, journalPrefix, cleanStep, stage, stageEchoes, stageSkipped, logDone, captureStep, done as rebuildDone, viewStep, retireStep, acked as rebuiltAcked, type Pass } from "./sync-rebuild";
 export { obligate, rebuildKey, type Obligation } from "./sync-outbox";
 export { REFS } from "./sync-refs";
 export { ADOPT, adoptPrefix, capture as captureAdoption } from "./sync-adopt";
 // (D11: large moves in chunks, for tests)
 export { D11, D11_CEILING, configureD11, RW, MAPS, STAGE, FENCE_READ, entriesOf, rewriting, MapSet, type ERecord, type Mapping } from "./sync-rewrite";
 export { REPLAY, PLAN_STATE, runReplay, replayOf, markerKey, lateKey, SENDER_HOLD, ReplayHalted, type Marker } from "./sync-replay";
-export { crecordKey, setConfirmedCut, drainConfirmed, LARGE_LOG, type CRecord } from "./sync-confirmed";
+export { emptiedEnd, goneSince, placeAgain, crecordKey, setConfirmedCut, drainConfirmed, LARGE_LOG, type CRecord } from "./sync-confirmed";
 export { reduceAll, SyncIndex } from "./sync-reduce";
 export { SYNC_E2E_HOOK } from "./sync-e2e";
 export { STARTED_OVER, SyncOwner, startSync, STATUS_PUB, OWNER, statusMessage, type Snapshot, type StatusMsg } from "./sync-owner";

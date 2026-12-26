@@ -15,6 +15,7 @@ import type { LocalTurn } from "../../workspace/agent-chat/session";
 import type { MessagePictures } from "../../workspace/message-pictures";
 import { pinPlaces, readsOthers, setOthers } from "./may-use";
 import { locations } from "../../workspace/locations";
+import { hostsOffered, openHostsDialog } from "./hosts";
 import { uiNext } from "./ui-flag";
 
 export type LinuxAgents = {
@@ -40,6 +41,11 @@ export type LinuxFrameDeps = {
   call(c: FrameCall, signal: AbortSignal): Promise<ToolResult>;
   /** the pictures a message of the person's shows, being read (null: it shows none), to go with it */
   pictures?(message: string): Promise<MessagePictures> | null;
+  /** what goes to the agent after a message of the person's (their memory: page/global.ts); given: whether it did; afresh:
+   *  the chat's agent starts again with nothing */
+  more?(chat: string, message: string): Promise<string>;
+  given?(chat: string, ok: boolean): void;
+  afresh?(chat: string): void;
   /** a chat on one of the person's hosts has its own terminal: true if the page opened it instead */
   terminal?(): boolean;
   /** a short notice to the person */
@@ -106,7 +112,7 @@ const WAYS_HELP = [
   ["In your browser", "Nothing to install: the agent runs inside this tab, sandboxed from your computer. It starts by itself the first time (about half a minute; you sign in once), then in seconds. It works on your Sagebrush files."],
   ["On your computer", "You install Claude Code or Codex and run Sagebrush's agent in a terminal each time you want it. It starts at once and can use your computer's files and programs, so it is less sandboxed. Harder to set up."],
 ];
-const ON_COMPUTER: Record<AgentId, string> = { claude: "/agents/connect/#chat", codex: "/remote/connect" };
+const ON_COMPUTER: Record<AgentId, string> = { claude: "/agents/connect/#chat", codex: "/agents/" };
 const PREAMBLE_MAX = 24000;
 
 /** The in-browser agents, their frame made at the first turn (or >_) that needs it. */
@@ -116,7 +122,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   let shownChat: string | null = null;
   // (a chat's agent told to forget: at once while the frame is connected; otherwise marked in the chat's settings (the
   //  caller saves them) and told before its next turn, so a reload meanwhile loses nothing)
-  const forget = (id: string, c: Chat) => { if (host?.connected()) host.clear(id); else c.forget = Date.now() + Math.random(); };
+  const forget = (id: string, c: Chat) => { d.afresh?.(id); if (host?.connected()) host.clear(id); else c.forget = Date.now() + Math.random(); };
   let codexModels: CodexModel[] = (() => { try { const v = JSON.parse(localStorage.getItem("lp-codex-models") ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; } })();
   const termBtn = el("button", { id: "lp-term-btn", type: "button", textContent: ">_", title: "Linux in this tab: show the terminal" });
   termBtn.setAttribute("aria-pressed", "false");
@@ -222,7 +228,9 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
         const switching = !!opts.history && !!was && was !== aid;
         const carryBox = switching ? el("input", { type: "checkbox", checked: true }) : null;
         here.onclick = () => { setAgent(id, aid); if (switching) opts.carry?.(!!carryBox?.checked); close(aid); };
-        const there = el("a", { className: "lp-opt lp-link", href: ON_COMPUTER[aid] }, el("b", { textContent: `${a.short} on your computer` }), el("span", { textContent: aid === "claude" ? "Run Sagebrush's agent with Claude Code on your computer, and chat here." : "Run Sagebrush's agent with Codex on a computer you connect, and chat here." }));
+        const there = el("a", { className: "lp-opt lp-link", href: ON_COMPUTER[aid] }, el("b", { textContent: `${a.short} on your computer` }), el("span", { textContent: aid === "claude" ? "Run Sagebrush's agent with Claude Code on your computer, and chat here." : "Add your computer as a host on the Agents page, and use Codex there." }));
+        // (this page has the way itself: its hosts' window, where it's offered)
+        there.onclick = (e: MouseEvent) => { if (aid !== "codex" || !hostsOffered()) return; e.preventDefault(); close(null); openHostsDialog(); };
         const why = el("details", { className: "lp-why" }, el("summary", { textContent: "Which should I choose?" }), ...WAYS_HELP.map(([t, x]) => el("p", {}, el("b", { textContent: t + ": " }), x)));
         const back = el("button", { type: "button", textContent: "← Back" });
         back.onclick = step1;
@@ -296,7 +304,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       //  interrupted, and Retry)
       emit({ type: "turn_started" });
       // (its pictures: those of the person's own message, never of a conversation given before it, below)
-      const pictures = d.pictures?.(prompt) ?? null;
+      const pictures = d.pictures?.(prompt) ?? null, more = d.more?.(id, prompt);
       // (a clear the frame hasn't had: first, on the same port as the turn)
       const forgot = c.forget;
       if (forgot !== undefined) h.clear(id);
@@ -304,14 +312,15 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       //  taken a turn's prompt, so a turn that failed before that (its agent didn't start) and its Retry give it again)
       const preamble = typeof c.preamble === "string" && c.preamble ? c.preamble : null;
       if (preamble) prompt = `${preamble}\n\n---\n\nThe person's new message:\n\n${prompt}`;
-      const accepted = forgot === undefined && !preamble ? undefined : () => {
+      const accepted = forgot === undefined && !preamble && !more ? undefined : (sent: boolean) => {
+        if (more) d.given?.(id, sent);
         const k = chatOf(id);
         if (forgot !== undefined && k.forget === forgot) delete k.forget;
         if (preamble && k.preamble === preamble) delete k.preamble;
         putChat(id, k);
       };
       const model = c.agent === "claude" ? claudeModel(c.model) : okArg(c.model) && codexModels.some((m) => m.slug === c.model) ? c.model! : "";
-      const t = h.turn({ chat: id, agent: c.agent, model, effort: okArg(c.effort) ? c.effort! : "", prompt, pictures }, emit as (d: Record<string, unknown> & { type: string }) => void, accepted);
+      const t = h.turn({ chat: id, agent: c.agent, model, effort: okArg(c.effort) ? c.effort! : "", prompt, pictures, ...(more ? { more } : {}) }, emit as (d: Record<string, unknown> & { type: string }) => void, accepted);
       const mine = { emit }, over = () => { if (telling.get(id) === mine) telling.delete(id); };
       telling.set(id, mine);
       void t.done.then(over, over);

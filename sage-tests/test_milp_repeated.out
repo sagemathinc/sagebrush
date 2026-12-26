@@ -1,0 +1,1780 @@
+0 three GLPK 0 int 82
+0 three GLPK 1 int 82
+0 three HiGHS 0 int 82
+0 three HiGHS 1 int 82
+1 le_ge GLPK 0 real 47.2657596
+1 le_ge GLPK 1 real 47.2657596
+1 le_ge HiGHS 0 real 47.2657596
+1 le_ge HiGHS 1 real 47.2657596
+2 eq GLPK 0 real 1
+2 eq GLPK 1 real 1
+2 eq HiGHS 0 real 1
+2 eq HiGHS 1 real 1
+3 eqsum GLPK 0 real 1.95318274
+3 eqsum GLPK 1 real 1.95318274
+3 eqsum HiGHS 0 real 1.95318274
+3 eqsum HiGHS 1 real 1.95318274
+4 eqsum GLPK 0 real 15.54
+4 eqsum GLPK 1 real 15.54
+4 eqsum HiGHS 0 real 15.54
+4 eqsum HiGHS 1 real 15.54
+5 le_ge GLPK 0 real 3.53553391
+5 le_ge GLPK 1 real 3.53553391
+5 le_ge HiGHS 0 real 3.53553391
+5 le_ge HiGHS 1 real 3.53553391
+6 le_ge GLPK 0 int 33
+6 le_ge GLPK 1 int 33
+6 le_ge HiGHS 0 int 33
+6 le_ge HiGHS 1 int 33
+7 eqsum GLPK 0 real 9
+7 eqsum GLPK 1 real 9
+7 eqsum HiGHS 0 real 9
+7 eqsum HiGHS 1 real 9
+8 le_ge GLPK 0 real 0.367879441
+8 le_ge GLPK 1 real 0.367879441
+8 le_ge HiGHS 0 real 0.367879441
+8 le_ge HiGHS 1 real 0.367879441
+9 eq_le GLPK 0 real 8.10000007
+9 eq_le GLPK 1 real 8.10000007
+9 eq_le HiGHS 0 real 8.10000007
+9 eq_le HiGHS 1 real 8.10000007
+10 three GLPK 0 real 50
+10 three GLPK 1 real 50
+10 three HiGHS 0 real 50
+10 three HiGHS 1 real 50
+11 eq_le GLPK 0 real 9.42477796
+11 eq_le GLPK 1 real 9.42477796
+11 eq_le HiGHS 0 real 9.42477796
+11 eq_le HiGHS 1 real 9.42477796
+12 three GLPK 0 real 0.574582618
+12 three GLPK 1 real 0.574582618
+12 three HiGHS 0 real 0.574582618
+12 three HiGHS 1 real 0.574582618
+13 three GLPK 0 real 11.655
+13 three GLPK 1 real 11.655
+13 three HiGHS 0 real 11.655
+13 three HiGHS 1 real 11.655
+14 eqsum GLPK 0 real 0
+14 eqsum GLPK 1 real 0
+14 eqsum HiGHS 0 real 0
+14 eqsum HiGHS 1 real 0
+15 eqsum GLPK 0 real MIPSolverException
+15 eqsum GLPK 1 real MIPSolverException
+15 eqsum HiGHS 0 real MIPSolverException
+15 eqsum HiGHS 1 real MIPSolverException
+16 three GLPK 0 real 6.28318531
+16 three GLPK 1 real 6.28318531
+16 three HiGHS 0 real 6.28318531
+16 three HiGHS 1 real 6.28318531
+17 eq_le GLPK 0 real 22.9513175
+17 eq_le GLPK 1 real 22.9513175
+17 eq_le HiGHS 0 real 22.9513175
+17 eq_le HiGHS 1 real 22.9513175
+18 le_ge GLPK 0 real 30
+18 le_ge GLPK 1 real 30
+18 le_ge HiGHS 0 real 30
+18 le_ge HiGHS 1 real 30
+19 eqsum GLPK 0 real 12.0046597
+19 eqsum GLPK 1 real 12.0046597
+19 eqsum HiGHS 0 real 12.0046597
+19 eqsum HiGHS 1 real 12.0046597
+20 le_ge GLPK 0 real 12.441614
+20 le_ge GLPK 1 real 12.441614
+20 le_ge HiGHS 0 real 12.441614
+20 le_ge HiGHS 1 real 12.441614
+21 le_ge GLPK 0 real 1.47576446
+21 le_ge GLPK 1 real 1.47576446
+21 le_ge HiGHS 0 real 1.47576446
+21 le_ge HiGHS 1 real 1.47576446
+22 three GLPK 0 int 63
+22 three GLPK 1 int 63
+22 three HiGHS 0 int 63
+22 three HiGHS 1 int 63
+23 le_ge GLPK 0 int -6
+23 le_ge GLPK 1 int -6
+23 le_ge HiGHS 0 int -6
+23 le_ge HiGHS 1 int -6
+24 eq_le GLPK 0 real 6.92820323
+24 eq_le GLPK 1 real 6.92820323
+24 eq_le HiGHS 0 real 6.92820323
+24 eq_le HiGHS 1 real 6.92820323
+25 three GLPK 0 real 62.8318531
+25 three GLPK 1 real 62.8318531
+25 three HiGHS 0 real 62.8318531
+25 three HiGHS 1 real 62.8318531
+26 three GLPK 0 real 108.156091
+26 three GLPK 1 real 108.156091
+26 three HiGHS 0 real 108.156091
+26 three HiGHS 1 real 108.156091
+27 eqsum GLPK 0 int MIPSolverException
+27 eqsum GLPK 1 int MIPSolverException
+27 eqsum HiGHS 0 int MIPSolverException
+27 eqsum HiGHS 1 int MIPSolverException
+28 eqsum GLPK 0 int MIPSolverException
+28 eqsum GLPK 1 int MIPSolverException
+28 eqsum HiGHS 0 int MIPSolverException
+28 eqsum HiGHS 1 int MIPSolverException
+29 le_ge GLPK 0 int 8
+29 le_ge GLPK 1 int 8
+29 le_ge HiGHS 0 int 8
+29 le_ge HiGHS 1 int 8
+30 three GLPK 0 real -1.15470054
+30 three GLPK 1 real -1.15470054
+30 three HiGHS 0 real -1.15470054
+30 three HiGHS 1 real -1.15470054
+31 three GLPK 0 int 75
+31 three GLPK 1 int 75
+31 three HiGHS 0 int 75
+31 three HiGHS 1 int 75
+32 three GLPK 0 int 27
+32 three GLPK 1 int 27
+32 three HiGHS 0 int 27
+32 three HiGHS 1 int 27
+33 eq_le GLPK 0 real 1.10363832
+33 eq_le GLPK 1 real 1.10363832
+33 eq_le HiGHS 0 real 1.10363832
+33 eq_le HiGHS 1 real 1.10363832
+34 le_ge GLPK 0 real 1.46444187
+34 le_ge GLPK 1 real 1.46444187
+34 le_ge HiGHS 0 real 1.46444187
+34 le_ge HiGHS 1 real 1.46444187
+35 eqsum GLPK 0 real 10.4535089
+35 eqsum GLPK 1 real 10.4535089
+35 eqsum HiGHS 0 real 10.4535089
+35 eqsum HiGHS 1 real 10.4535089
+36 eq_le GLPK 0 int 15
+36 eq_le GLPK 1 int 15
+36 eq_le HiGHS 0 int 15
+36 eq_le HiGHS 1 int 15
+37 eq_le GLPK 0 real 25.4469007
+37 eq_le GLPK 1 real 25.4469007
+37 eq_le HiGHS 0 real 25.4469007
+37 eq_le HiGHS 1 real 25.4469007
+38 three GLPK 0 int 0
+38 three GLPK 1 int 0
+38 three HiGHS 0 int 0
+38 three HiGHS 1 int 0
+39 le_ge GLPK 0 real 11.0363832
+39 le_ge GLPK 1 real 11.0363832
+39 le_ge HiGHS 0 real 11.0363832
+39 le_ge HiGHS 1 real 11.0363832
+40 three GLPK 0 real 2.5
+40 three GLPK 1 real 2.5
+40 three HiGHS 0 real 2.5
+40 three HiGHS 1 real 2.5
+41 eq GLPK 0 real 2.98809535
+41 eq GLPK 1 real 2.98809535
+41 eq HiGHS 0 real 2.98809535
+41 eq HiGHS 1 real 2.98809535
+42 le_ge GLPK 0 int 0
+42 le_ge GLPK 1 int 0
+42 le_ge HiGHS 0 int 0
+42 le_ge HiGHS 1 int 0
+43 le_ge GLPK 0 real 23.31
+43 le_ge GLPK 1 real 23.31
+43 le_ge HiGHS 0 real 23.31
+43 le_ge HiGHS 1 real 23.31
+44 eqsum GLPK 0 int MIPSolverException
+44 eqsum GLPK 1 int MIPSolverException
+44 eqsum HiGHS 0 int MIPSolverException
+44 eqsum HiGHS 1 int MIPSolverException
+45 eq_le GLPK 0 real 6.06803083
+45 eq_le GLPK 1 real 6.06803083
+45 eq_le HiGHS 0 real 6.06803083
+45 eq_le HiGHS 1 real 6.06803083
+46 eqsum GLPK 0 int 12
+46 eqsum GLPK 1 int 12
+46 eqsum HiGHS 0 int 12
+46 eqsum HiGHS 1 int 12
+47 eqsum GLPK 0 real 5.51095399
+47 eqsum GLPK 1 real 5.51095399
+47 eqsum HiGHS 0 real 5.51095399
+47 eqsum HiGHS 1 real 5.51095399
+48 le_ge GLPK 0 int 24
+48 le_ge GLPK 1 int 24
+48 le_ge HiGHS 0 int 24
+48 le_ge HiGHS 1 int 24
+49 eqsum GLPK 0 real 10.8161335
+49 eqsum GLPK 1 real 10.8161335
+49 eqsum HiGHS 0 real 10.8161335
+49 eqsum HiGHS 1 real 10.8161335
+50 le_ge GLPK 0 real 54
+50 le_ge GLPK 1 real 54
+50 le_ge HiGHS 0 real 54
+50 le_ge HiGHS 1 real 54
+51 eqsum GLPK 0 real 8.56524255
+51 eqsum GLPK 1 real 8.56524255
+51 eqsum HiGHS 0 real 8.56524255
+51 eqsum HiGHS 1 real 8.56524255
+52 three GLPK 0 real 2.3114547
+52 three GLPK 1 real 2.3114547
+52 three HiGHS 0 real 2.3114547
+52 three HiGHS 1 real 2.3114547
+53 le_ge GLPK 0 real 5.49421969
+53 le_ge GLPK 1 real 5.49421969
+53 le_ge HiGHS 0 real 5.49421969
+53 le_ge HiGHS 1 real 5.49421969
+54 eq_le GLPK 0 int 66
+54 eq_le GLPK 1 int 66
+54 eq_le HiGHS 0 int 66
+54 eq_le HiGHS 1 int 66
+55 eqsum GLPK 0 real 1.83939721
+55 eqsum GLPK 1 real 1.83939721
+55 eqsum HiGHS 0 real 1.83939721
+55 eqsum HiGHS 1 real 1.83939721
+56 eq_le GLPK 0 real 6.05148684
+56 eq_le GLPK 1 real 6.05148684
+56 eq_le HiGHS 0 real 6.05148684
+56 eq_le HiGHS 1 real 6.05148684
+57 eq GLPK 0 real 1.9585324
+57 eq GLPK 1 real 1.9585324
+57 eq HiGHS 0 real 1.9585324
+57 eq HiGHS 1 real 1.9585324
+58 eq_le GLPK 0 real 20
+58 eq_le GLPK 1 real 20
+58 eq_le HiGHS 0 real 20
+58 eq_le HiGHS 1 real 20
+59 eqsum GLPK 0 real 15.9098735
+59 eqsum GLPK 1 real 15.9098735
+59 eqsum HiGHS 0 real 15.9098735
+59 eqsum HiGHS 1 real 15.9098735
+60 three GLPK 0 real 6.62182994
+60 three GLPK 1 real 6.62182994
+60 three HiGHS 0 real 6.62182994
+60 three HiGHS 1 real 6.62182994
+61 eq_le GLPK 0 real 194.400002
+61 eq_le GLPK 1 real 194.400002
+61 eq_le HiGHS 0 real 194.400002
+61 eq_le HiGHS 1 real 194.400002
+62 eqsum GLPK 0 real -0.50208521
+62 eqsum GLPK 1 real -0.50208521
+62 eqsum HiGHS 0 real -0.50208521
+62 eqsum HiGHS 1 real -0.50208521
+63 eq_le GLPK 0 real 42.3864951
+63 eq_le GLPK 1 real 42.3864951
+63 eq_le HiGHS 0 real 42.3864951
+63 eq_le HiGHS 1 real 42.3864951
+64 three GLPK 0 real 17.3205081
+64 three GLPK 1 real 17.3205081
+64 three HiGHS 0 real 17.3205081
+64 three HiGHS 1 real 17.3205081
+65 eq GLPK 0 int 40
+65 eq GLPK 1 int 40
+65 eq HiGHS 0 int 40
+65 eq HiGHS 1 int 40
+66 eq GLPK 0 real 10.6401018
+66 eq GLPK 1 real 10.6401018
+66 eq HiGHS 0 real 10.6401018
+66 eq HiGHS 1 real 10.6401018
+67 eq GLPK 0 real 23.31
+67 eq GLPK 1 real 23.31
+67 eq HiGHS 0 real 23.31
+67 eq HiGHS 1 real 23.31
+68 le_ge GLPK 0 real -0.360121407
+68 le_ge GLPK 1 real -0.360121407
+68 le_ge HiGHS 0 real -0.360121407
+68 le_ge HiGHS 1 real -0.360121407
+69 le_ge GLPK 0 real 50.8938014
+69 le_ge GLPK 1 real 50.8938014
+69 le_ge HiGHS 0 real 50.8938014
+69 le_ge HiGHS 1 real 50.8938014
+70 eq GLPK 0 real 5.68372654
+70 eq GLPK 1 real 5.68372654
+70 eq HiGHS 0 real 5.68372654
+70 eq HiGHS 1 real 5.68372654
+71 le_ge GLPK 0 real 12.3928494
+71 le_ge GLPK 1 real 12.3928494
+71 le_ge HiGHS 0 real 12.3928494
+71 le_ge HiGHS 1 real 12.3928494
+72 eq_le GLPK 0 real 14.9640082
+72 eq_le GLPK 1 real 14.9640082
+72 eq_le HiGHS 0 real 14.9640082
+72 eq_le HiGHS 1 real 14.9640082
+73 le_ge GLPK 0 real 1.27323954
+73 le_ge GLPK 1 real 1.27323954
+73 le_ge HiGHS 0 real 1.27323954
+73 le_ge HiGHS 1 real 1.27323954
+74 three GLPK 0 real 1
+74 three GLPK 1 real 1
+74 three HiGHS 0 real 1
+74 three HiGHS 1 real 1
+75 le_ge GLPK 0 int 36
+75 le_ge GLPK 1 int 36
+75 le_ge HiGHS 0 int 36
+75 le_ge HiGHS 1 int 36
+76 three GLPK 0 real 179.952881
+76 three GLPK 1 real 179.952881
+76 three HiGHS 0 real 179.952881
+76 three HiGHS 1 real 179.952881
+77 eq_le GLPK 0 real 2
+77 eq_le GLPK 1 real 2
+77 eq_le HiGHS 0 real 2
+77 eq_le HiGHS 1 real 2
+78 eq_le GLPK 0 int 0
+78 eq_le GLPK 1 int 0
+78 eq_le HiGHS 0 int 0
+78 eq_le HiGHS 1 int 0
+79 eq_le GLPK 0 real 15
+79 eq_le GLPK 1 real 15
+79 eq_le HiGHS 0 real 15
+79 eq_le HiGHS 1 real 15
+80 eq GLPK 0 real -44.8740004
+80 eq GLPK 1 real -44.8740004
+80 eq HiGHS 0 real -44.8740004
+80 eq HiGHS 1 real -44.8740004
+81 eqsum GLPK 0 real 5.9869934
+81 eqsum GLPK 1 real 5.9869934
+81 eqsum HiGHS 0 real 5.9869934
+81 eqsum HiGHS 1 real 5.9869934
+82 eq_le GLPK 0 real 3.10532274
+82 eq_le GLPK 1 real 3.10532274
+82 eq_le HiGHS 0 real 3.10532274
+82 eq_le HiGHS 1 real 3.10532274
+83 eqsum GLPK 0 real 21.0066298
+83 eqsum GLPK 1 real 21.0066298
+83 eqsum HiGHS 0 real 21.0066298
+83 eqsum HiGHS 1 real 21.0066298
+84 eqsum GLPK 0 real 5.52797797
+84 eqsum GLPK 1 real 5.52797797
+84 eqsum HiGHS 0 real 5.52797797
+84 eqsum HiGHS 1 real 5.52797797
+85 three GLPK 0 real 3.04204727
+85 three GLPK 1 real 3.04204727
+85 three HiGHS 0 real 3.04204727
+85 three HiGHS 1 real 3.04204727
+86 eqsum GLPK 0 real 2.5048855
+86 eqsum GLPK 1 real 2.5048855
+86 eqsum HiGHS 0 real 2.5048855
+86 eqsum HiGHS 1 real 2.5048855
+87 eq GLPK 0 real 37.6991118
+87 eq GLPK 1 real 37.6991118
+87 eq HiGHS 0 real 37.6991118
+87 eq HiGHS 1 real 37.6991118
+88 three GLPK 0 real 54
+88 three GLPK 1 real 54
+88 three HiGHS 0 real 54
+88 three HiGHS 1 real 54
+89 three GLPK 0 real 10.21038
+89 three GLPK 1 real 10.21038
+89 three HiGHS 0 real 10.21038
+89 three HiGHS 1 real 10.21038
+90 three GLPK 0 real 7.99510661
+90 three GLPK 1 real 7.99510661
+90 three HiGHS 0 real 7.99510661
+90 three HiGHS 1 real 7.99510661
+91 eqsum GLPK 0 real 13.4580348
+91 eqsum GLPK 1 real 13.4580348
+91 eqsum HiGHS 0 real 13.4580348
+91 eqsum HiGHS 1 real 13.4580348
+92 le_ge GLPK 0 real 125.5412
+92 le_ge GLPK 1 real 125.5412
+92 le_ge HiGHS 0 real 125.5412
+92 le_ge HiGHS 1 real 125.5412
+93 eq_le GLPK 0 real 17.9440464
+93 eq_le GLPK 1 real 17.9440464
+93 eq_le HiGHS 0 real 17.9440464
+93 eq_le HiGHS 1 real 17.9440464
+94 three GLPK 0 int 24
+94 three GLPK 1 int 24
+94 three HiGHS 0 int 24
+94 three HiGHS 1 int 24
+95 eq GLPK 0 real 1.28400012
+95 eq GLPK 1 real 1.28400012
+95 eq HiGHS 0 real 1.28400012
+95 eq HiGHS 1 real 1.28400012
+96 three GLPK 0 real 14.2921163
+96 three GLPK 1 real 14.2921163
+96 three HiGHS 0 real 14.2921163
+96 three HiGHS 1 real 14.2921163
+97 le_ge GLPK 0 real 123.427378
+97 le_ge GLPK 1 real 123.427378
+97 le_ge HiGHS 0 real 123.427378
+97 le_ge HiGHS 1 real 123.427378
+98 le_ge GLPK 0 int 290
+98 le_ge GLPK 1 int 290
+98 le_ge HiGHS 0 int 290
+98 le_ge HiGHS 1 int 290
+99 eq GLPK 0 int 60
+99 eq GLPK 1 int 60
+99 eq HiGHS 0 int 60
+99 eq HiGHS 1 int 60
+100 eq GLPK 0 real 50.8938014
+100 eq GLPK 1 real 50.8938014
+100 eq HiGHS 0 real 50.8938014
+100 eq HiGHS 1 real 50.8938014
+101 le_ge GLPK 0 int 0
+101 le_ge GLPK 1 int 0
+101 le_ge HiGHS 0 int 0
+101 le_ge HiGHS 1 int 0
+102 eq_le GLPK 0 real 3.62759873
+102 eq_le GLPK 1 real 3.62759873
+102 eq_le HiGHS 0 real 3.62759873
+102 eq_le HiGHS 1 real 3.62759873
+103 eq GLPK 0 real 12.3663391
+103 eq GLPK 1 real 12.3663391
+103 eq HiGHS 0 real 12.3663391
+103 eq HiGHS 1 real 12.3663391
+104 le_ge GLPK 0 real 0.22281419
+104 le_ge GLPK 1 real 0.22281419
+104 le_ge HiGHS 0 real 0.22281419
+104 le_ge HiGHS 1 real 0.22281419
+105 eq GLPK 0 int 24
+105 eq GLPK 1 int 24
+105 eq HiGHS 0 int 24
+105 eq HiGHS 1 int 24
+106 three GLPK 0 real 0.735758882
+106 three GLPK 1 real 0.735758882
+106 three HiGHS 0 real 0.735758882
+106 three HiGHS 1 real 0.735758882
+107 eq GLPK 0 real 18.9657711
+107 eq GLPK 1 real 18.9657711
+107 eq HiGHS 0 real 18.9657711
+107 eq HiGHS 1 real 18.9657711
+108 eq GLPK 0 int 55
+108 eq GLPK 1 int 55
+108 eq HiGHS 0 int 55
+108 eq HiGHS 1 int 55
+109 three GLPK 0 real 48.4291582
+109 three GLPK 1 real 48.4291582
+109 three HiGHS 0 real 48.4291582
+109 three HiGHS 1 real 48.4291582
+110 three GLPK 0 real 20
+110 three GLPK 1 real 20
+110 three HiGHS 0 real 20
+110 three HiGHS 1 real 20
+111 eqsum GLPK 0 real 1.31262813
+111 eqsum GLPK 1 real 1.31262813
+111 eqsum HiGHS 0 real 1.31262813
+111 eqsum HiGHS 1 real 1.31262813
+112 le_ge GLPK 0 real 2.32370706
+112 le_ge GLPK 1 real 2.32370706
+112 le_ge HiGHS 0 real 2.32370706
+112 le_ge HiGHS 1 real 2.32370706
+113 le_ge GLPK 0 real 0
+113 le_ge GLPK 1 real 0
+113 le_ge HiGHS 0 real 0
+113 le_ge HiGHS 1 real 0
+114 eqsum GLPK 0 real -4.91294117
+114 eqsum GLPK 1 real -4.91294117
+114 eqsum HiGHS 0 real -4.91294117
+114 eqsum HiGHS 1 real -4.91294117
+115 eq GLPK 0 real 4.7249028
+115 eq GLPK 1 real 4.7249028
+115 eq HiGHS 0 real 4.7249028
+115 eq HiGHS 1 real 4.7249028
+116 eq_le GLPK 0 real 0
+116 eq_le GLPK 1 real 0
+116 eq_le HiGHS 0 real 0
+116 eq_le HiGHS 1 real 0
+117 eqsum GLPK 0 real 12.2370054
+117 eqsum GLPK 1 real 12.2370054
+117 eqsum HiGHS 0 real 12.2370054
+117 eqsum HiGHS 1 real 12.2370054
+118 eq GLPK 0 int 10
+118 eq GLPK 1 int 10
+118 eq HiGHS 0 int 10
+118 eq HiGHS 1 int 10
+119 eqsum GLPK 0 real 6.66432441
+119 eqsum GLPK 1 real 6.66432441
+119 eqsum HiGHS 0 real 6.66432441
+119 eqsum HiGHS 1 real 6.66432441
+a 2
+b MIPSolverException
+c MIPSolverException
+d 2
+r0 MIPSolverException
+r1 4
+r2 MIPSolverException
+r3 1/3
+r4 19/10
+r5 0
+r6 6
+r7 4/7
+r8 2
+r9 MIPSolverException
+r10 2
+r11 7
+r12 MIPSolverException
+r13 1
+r14 60
+r15 10/7
+r16 831433777360709/346430740566962
+r17 0
+r18 MIPSolverException
+r19 9
+r20 1385722962267853/415716888680356
+r21 27854196014661308/2270722501195215
+r22 41
+r23 0
+r24 7417693503904368/794752875418325
+r25 32
+r26 MIPSolverException
+r27 0
+r28 MIPSolverException
+r29 0
+r30 MIPSolverException
+r31 0
+r32 0
+r33 MIPSolverException
+r34 12186210756414377/529835250278886
+r35 3/5
+r36 80/33
+r37 5
+r38 15
+r39 0
+r40 23523089322053169234639922959337429673747/14342144351702955840856766737327770255280
+r41 1458901762214661858292471/1449022379781697618291218
+r42 MIPSolverException
+r43 132/97
+r44 17
+r45 9
+r46 MIPSolverException
+r47 MIPSolverException
+r48 1
+r49 7
+r50 3179011501673301/1589505750836650
+r51 4
+r52 2
+r53 5/2
+r54 0
+r55 MIPSolverException
+r56 1
+r57 25/3
+r58 2356631929608065693536783913567820442141/1246297661404306678276450970351754572752
+r59 34969126518406305/7417693503904369
+r60 MIPSolverException
+r61 MIPSolverException
+r62 8
+r63 245850922/26085593
+r64 160829698/359911203
+r65 0
+r66 1
+r67 1
+r68 21/4
+r69 4157168886803559/2078584443401780
+r70 MIPSolverException
+r71 MIPSolverException
+r72 15/4
+r73 9/5
+r74 MIPSolverException
+r75 MIPSolverException
+r76 31
+r77 1059670500557767/953703450501990
+r78 9
+r79 4
+r80 4
+r81 3179011501673301/6358023003346600
+r82 10392922217008900/4157168886803559
+r83 1982353155832045415010895305619/734204872530387195273282451758
+r84 28
+r85 3475847347/2223738883
+r86 35/4
+r87 1/5
+r88 3
+r89 30
+r90 MIPSolverException
+r91 43/2
+r92 MIPSolverException
+r93 3/2
+r94 6
+r95 MIPSolverException
+r96 MIPSolverException
+r97 673/221
+r98 1235191726727589005942267422267/140362696219044177123388328650
+r99 317/21
+r100 0
+r101 14
+r102 4005/794
+r103 116351820961242795/83713969544063593
+r104 17
+r105 5
+r106 12
+r107 MIPSolverException
+r108 0
+r109 5
+r110 10/9
+r111 0
+r112 MIPSolverException
+r113 MIPSolverException
+r114 0
+r115 6
+r116 21
+r117 11
+r118 74888896998098880694707448841329/11013073087955712762536975146000
+r119 43
+r120 MIPSolverException
+r121 35
+r122 0
+r123 4273503867/845588345
+r124 0
+r125 3179011501673301/1589505750836650
+r126 MIPSolverException
+r127 4
+r128 50/33
+r129 0
+r130 MIPSolverException
+r131 44
+r132 1059670500557767/794752875418325
+r133 179/5
+r134 830048054398443749/374145199812320295
+r135 41
+r136 8
+r137 15
+r138 65
+r139 12471506660410635/4850030367937468
+r140 44
+r141 100/33
+r142 0
+r143 80/21
+r144 12
+r145 6/5
+r146 MIPSolverException
+r147 542/153
+r148 MIPSolverException
+r149 MIPSolverException
+r150 8
+r151 MIPSolverException
+r152 MIPSolverException
+r153 MIPSolverException
+r154 3
+r155 86/45
+r156 5
+r157 0
+r158 MIPSolverException
+r159 14
+r160 MIPSolverException
+r161 23
+r162 332717193/291020300
+r163 4157168886803559/4157168886803560
+r164 1247150666041068/1385722962267853
+r165 0
+r166 MIPSolverException
+r167 20
+r168 507538150/280268757
+r169 5
+r170 100/21
+r171 MIPSolverException
+r172 144732526577112697565593/25168591427348584200395
+r173 13
+r174 0
+r175 MIPSolverException
+r176 5
+r177 MIPSolverException
+r178 8
+r179 6
+r180 25/11
+r181 5
+r182 1
+r183 794752875418325/3179011501673301
+r184 2
+r185 MIPSolverException
+r186 1046903048747758173/393154508830891820
+r187 MIPSolverException
+r188 0
+r189 11/2
+r190 1870725999061602/1385722962267853
+r191 0
+r192 16
+r193 MIPSolverException
+r194 0
+r195 0
+r196 453131408661587877/20231555249110652
+r197 1/4
+r198 MIPSolverException
+r199 MIPSolverException
+r200 35/6
+r201 MIPSolverException
+r202 MIPSolverException
+r203 3/10
+r204 0
+r205 0
+r206 0
+r207 33/5
+r208 1455009110381246/1385722962267853
+r209 4
+r210 614627305/78256779
+r211 8
+r212 4
+r213 MIPSolverException
+r214 3
+r215 MIPSolverException
+r216 5
+r217 5196461108504450/1385722962267853
+r218 MIPSolverException
+r219 31790115016733000/3179011501673301
+r220 0
+r221 43/10
+r222 MIPSolverException
+r223 129/7
+r224 6
+r225 4/7
+r226 0
+r227 18226332609593587/1907406901003980
+r228 MIPSolverException
+r229 4/11
+r230 MIPSolverException
+r231 MIPSolverException
+r232 0
+r233 13054857601/1721649138
+r234 20
+r235 2
+r236 288230376151712570/43446490522868447
+r237 48/5
+r238 1620538505/234770337
+r239 MIPSolverException
+r240 1154886985/186086654
+r241 0
+r242 MIPSolverException
+r243 100/33
+r244 583958597/204061597
+r245 1059670500557767/476851725250995
+r246 34226435662246060977755/53617428060406743373166
+r247 MIPSolverException
+r248 MIPSolverException
+r249 MIPSolverException
+r250 0
+r251 3
+r252 10/7
+r253 0
+r254 MIPSolverException
+r255 35
+r256 1
+r257 3
+r258 194/5
+r259 0
+r260 7
+r261 492168716391181434142659815410310841680/554638725801012823648460818469365975131
+r262 13
+r263 20
+r264 33/5
+r265 4157168886803559/2078584443401780
+r266 2
+r267 0
+r268 5
+r269 11
+r270 4157168886803559/4157168886803560
+r271 MIPSolverException
+r272 MIPSolverException
+r273 14
+r274 MIPSolverException
+r275 4/3
+r276 MIPSolverException
+r277 0
+r278 29
+r279 0
+r280 3
+r281 MIPSolverException
+r282 1385722962267853/207858444340178
+r283 0
+r284 13857229622678481/3464307405669620
+r285 12
+r286 3383527908280949893/1038477090546611660
+r287 15
+r288 MIPSolverException
+r289 0
+r290 0
+r291 MIPSolverException
+r292 5
+r293 18
+r294 MIPSolverException
+r295 5
+r296 MIPSolverException
+r297 MIPSolverException
+r298 3/20
+r299 0
+one HiGHS 1000.00000000000 True 0 min 0.0
+one HiGHS 1000.00000000000 True 2 min 2.0
+one HiGHS 1000.00000000000 True 0.500000000000000 min 1.0
+one HiGHS 1000.00000000000 True -7 min -7.0
+two HiGHS 1000.00000000000 True (3.0, 0.0, 3.0)
+one HiGHS 1000.00000000000 False 0 min 0.0
+one HiGHS 1000.00000000000 False 2 min 2.0
+one HiGHS 1000.00000000000 False 0.500000000000000 min 0.5
+one HiGHS 1000.00000000000 False -7 min -7.0
+two HiGHS 1000.00000000000 False (3.0, 0.0, 3.0)
+bigm HiGHS 1000.00000000000 (3.5, 2.5, 1.0)
+one HiGHS 1.00000000000000e6 True 0 min 0.0
+one HiGHS 1.00000000000000e6 True 2 min 2.0
+one HiGHS 1.00000000000000e6 True 0.500000000000000 min 1.0
+one HiGHS 1.00000000000000e6 True -7 min -7.0
+two HiGHS 1.00000000000000e6 True (3.0, 0.0, 3.0)
+one HiGHS 1.00000000000000e6 False 0 min 0.0
+one HiGHS 1.00000000000000e6 False 2 min 2.0
+one HiGHS 1.00000000000000e6 False 0.500000000000000 min 0.5
+one HiGHS 1.00000000000000e6 False -7 min -7.0
+two HiGHS 1.00000000000000e6 False (3.0, 0.0, 3.0)
+bigm HiGHS 1.00000000000000e6 (3.5, 2.5, 1.0)
+one HiGHS 1.00000000000000e9 True 0 min 0.0
+one HiGHS 1.00000000000000e9 True 2 min 2.0
+one HiGHS 1.00000000000000e9 True 0.500000000000000 min 1.0
+one HiGHS 1.00000000000000e9 True -7 min -7.0
+two HiGHS 1.00000000000000e9 True (3.0, 0.0, 3.0)
+one HiGHS 1.00000000000000e9 False 0 min 0.0
+one HiGHS 1.00000000000000e9 False 2 min 2.0
+one HiGHS 1.00000000000000e9 False 0.500000000000000 min 0.5
+one HiGHS 1.00000000000000e9 False -7 min -7.0
+two HiGHS 1.00000000000000e9 False (3.0, 0.0, 3.0)
+one HiGHS 1.00000000000000e12 True 0 min 0.0
+one HiGHS 1.00000000000000e12 True 2 min 2.0
+one HiGHS 1.00000000000000e12 True 0.500000000000000 min 1.0
+one HiGHS 1.00000000000000e12 True -7 min -7.0
+two HiGHS 1.00000000000000e12 True (3.0, 0.0, 3.0)
+one HiGHS 1.00000000000000e12 False 0 min 0.0
+one HiGHS 1.00000000000000e12 False 2 min 2.0
+one HiGHS 1.00000000000000e12 False 0.500000000000000 min 0.5
+one HiGHS 1.00000000000000e12 False -7 min -7.0
+two HiGHS 1.00000000000000e12 False (3.0, 0.0, 3.0)
+one HiGHS 1.00000000000000e14 True 0 min 0.0
+one HiGHS 1.00000000000000e14 True 2 min 2.0
+one HiGHS 1.00000000000000e14 True 0.500000000000000 min 1.0
+one HiGHS 1.00000000000000e14 True -7 min -7.0
+two HiGHS 1.00000000000000e14 True (3.0, 0.0, 3.0)
+one HiGHS 1.00000000000000e14 False 0 min 0.0
+one HiGHS 1.00000000000000e14 False 2 min 2.0
+one HiGHS 1.00000000000000e14 False 0.500000000000000 min 0.5
+one HiGHS 1.00000000000000e14 False -7 min -7.0
+two HiGHS 1.00000000000000e14 False (3.0, 0.0, 3.0)
+one HiGHS 1.00000000000000e15 True 0 min 0.0
+one HiGHS 1.00000000000000e15 True 2 min 2.0
+one HiGHS 1.00000000000000e15 True 0.500000000000000 min 1.0
+one HiGHS 1.00000000000000e15 True -7 min -7.0
+two HiGHS 1.00000000000000e15 True (3.0, 0.0, 3.0)
+one HiGHS 1.00000000000000e15 False 0 min 0.0
+one HiGHS 1.00000000000000e15 False 2 min 2.0
+one HiGHS 1.00000000000000e15 False 0.500000000000000 min 0.5
+one HiGHS 1.00000000000000e15 False -7 min -7.0
+two HiGHS 1.00000000000000e15 False (3.0, 0.0, 3.0)
+one HiGHS 3.70000000000000e15 True 0 min 0.0
+one HiGHS 3.70000000000000e15 True 2 min 2.0
+one HiGHS 3.70000000000000e15 True 0.500000000000000 min 1.0
+one HiGHS 3.70000000000000e15 True -7 min -7.0
+two HiGHS 3.70000000000000e15 True (3.0, 0.0, 3.0)
+one HiGHS 3.70000000000000e15 False 0 min 0.0
+one HiGHS 3.70000000000000e15 False 2 min 2.0
+one HiGHS 3.70000000000000e15 False 0.500000000000000 min 0.5
+one HiGHS 3.70000000000000e15 False -7 min -7.0
+two HiGHS 3.70000000000000e15 False (3.0, 0.0, 3.0)
+one PPL 1000.00000000000 True 0 min 0
+one PPL 1000.00000000000 True 2 min 2
+one PPL 1000.00000000000 True 0.500000000000000 min 1
+one PPL 1000.00000000000 True -7 min -7
+two PPL 1000.00000000000 True (3, 0, 3)
+one PPL 1000.00000000000 False 0 min 0
+one PPL 1000.00000000000 False 2 min 2
+one PPL 1000.00000000000 False 0.500000000000000 min 1/2
+one PPL 1000.00000000000 False -7 min -7
+two PPL 1000.00000000000 False (3, 0, 3)
+bigm PPL 1000.00000000000 (7/2, 5/2, 1)
+one PPL 1.00000000000000e6 True 0 min 0
+one PPL 1.00000000000000e6 True 2 min 2
+one PPL 1.00000000000000e6 True 0.500000000000000 min 1
+one PPL 1.00000000000000e6 True -7 min -7
+two PPL 1.00000000000000e6 True (3, 0, 3)
+one PPL 1.00000000000000e6 False 0 min 0
+one PPL 1.00000000000000e6 False 2 min 2
+one PPL 1.00000000000000e6 False 0.500000000000000 min 1/2
+one PPL 1.00000000000000e6 False -7 min -7
+two PPL 1.00000000000000e6 False (3, 0, 3)
+bigm PPL 1.00000000000000e6 (7/2, 5/2, 1)
+one PPL 1.00000000000000e9 True 0 min 0
+one PPL 1.00000000000000e9 True 2 min 2
+one PPL 1.00000000000000e9 True 0.500000000000000 min 1
+one PPL 1.00000000000000e9 True -7 min -7
+two PPL 1.00000000000000e9 True (3, 0, 3)
+one PPL 1.00000000000000e9 False 0 min 0
+one PPL 1.00000000000000e9 False 2 min 2
+one PPL 1.00000000000000e9 False 0.500000000000000 min 1/2
+one PPL 1.00000000000000e9 False -7 min -7
+two PPL 1.00000000000000e9 False (3, 0, 3)
+one PPL 1.00000000000000e12 True 0 min 0
+one PPL 1.00000000000000e12 True 2 min 2
+one PPL 1.00000000000000e12 True 0.500000000000000 min 1
+one PPL 1.00000000000000e12 True -7 min -7
+two PPL 1.00000000000000e12 True (3, 0, 3)
+one PPL 1.00000000000000e12 False 0 min 0
+one PPL 1.00000000000000e12 False 2 min 2
+one PPL 1.00000000000000e12 False 0.500000000000000 min 1/2
+one PPL 1.00000000000000e12 False -7 min -7
+two PPL 1.00000000000000e12 False (3, 0, 3)
+one PPL 1.00000000000000e14 True 0 min 0
+one PPL 1.00000000000000e14 True 2 min 2
+one PPL 1.00000000000000e14 True 0.500000000000000 min 1
+one PPL 1.00000000000000e14 True -7 min -7
+two PPL 1.00000000000000e14 True (3, 0, 3)
+one PPL 1.00000000000000e14 False 0 min 0
+one PPL 1.00000000000000e14 False 2 min 2
+one PPL 1.00000000000000e14 False 0.500000000000000 min 1/2
+one PPL 1.00000000000000e14 False -7 min -7
+two PPL 1.00000000000000e14 False (3, 0, 3)
+one PPL 1.00000000000000e15 True 0 min 0
+one PPL 1.00000000000000e15 True 2 min 2
+one PPL 1.00000000000000e15 True 0.500000000000000 min 1
+one PPL 1.00000000000000e15 True -7 min -7
+two PPL 1.00000000000000e15 True (3, 0, 3)
+one PPL 1.00000000000000e15 False 0 min 0
+one PPL 1.00000000000000e15 False 2 min 2
+one PPL 1.00000000000000e15 False 0.500000000000000 min 1/2
+one PPL 1.00000000000000e15 False -7 min -7
+two PPL 1.00000000000000e15 False (3, 0, 3)
+one PPL 3.70000000000000e15 True 0 min 0
+one PPL 3.70000000000000e15 True 2 min 2
+one PPL 3.70000000000000e15 True 0.500000000000000 min 1
+one PPL 3.70000000000000e15 True -7 min -7
+two PPL 3.70000000000000e15 True (3, 0, 3)
+one PPL 3.70000000000000e15 False 0 min 0
+one PPL 3.70000000000000e15 False 2 min 2
+one PPL 3.70000000000000e15 False 0.500000000000000 min 1/2
+one PPL 3.70000000000000e15 False -7 min -7
+two PPL 3.70000000000000e15 False (3, 0, 3)
+grid 1 3300.00000000000 1000.00000000000 1 i <> 1|1|1|1
+grid 2 3300.00000000000 1000.00000000000 1 i >< 1|1|1|1
+grid 3 3300.00000000000 1000.00000000000 1 i <= 1|1|1|1
+grid 4 3300.00000000000 1000.00000000000 1 b <> 1|1|1|1
+grid 5 3300.00000000000 1000.00000000000 1 b >< 1|1|1|1
+grid 6 3300.00000000000 1000.00000000000 1 b <= 1|1|1|1
+grid 7 3300.00000000000 1000.00000000000 3 i <> 3|3|3|3
+grid 8 3300.00000000000 1000.00000000000 3 i >< 3|3|3|3
+grid 9 3300.00000000000 1000.00000000000 3 i <= 3|3|3|3
+grid 10 3300.00000000000 1000.00000000000 3 b <> MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 11 3300.00000000000 1000.00000000000 3 b >< MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 12 3300.00000000000 1000.00000000000 3 b <= MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 13 3300.00000000000 10.0000000000000 1 i <> 1|1|1|1
+grid 14 3300.00000000000 10.0000000000000 1 i >< 1|1|1|1
+grid 15 3300.00000000000 10.0000000000000 1 i <= 1|1|1|1
+grid 16 3300.00000000000 10.0000000000000 1 b <> 1|1|1|1
+grid 17 3300.00000000000 10.0000000000000 1 b >< 1|1|1|1
+grid 18 3300.00000000000 10.0000000000000 1 b <= 1|1|1|1
+grid 19 3300.00000000000 10.0000000000000 3 i <> 3|3|3|3
+grid 20 3300.00000000000 10.0000000000000 3 i >< 3|3|3|3
+grid 21 3300.00000000000 10.0000000000000 3 i <= 3|3|3|3
+grid 22 3300.00000000000 10.0000000000000 3 b <> MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 23 3300.00000000000 10.0000000000000 3 b >< MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 24 3300.00000000000 10.0000000000000 3 b <= MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 25 3300.00000000000 0.100000000000000 1 i <> 1|1|1|1
+grid 26 3300.00000000000 0.100000000000000 1 i >< 1|1|1|1
+grid 27 3300.00000000000 0.100000000000000 1 i <= 1|1|1|1
+grid 28 3300.00000000000 0.100000000000000 1 b <> 1|1|1|1
+grid 29 3300.00000000000 0.100000000000000 1 b >< 1|1|1|1
+grid 30 3300.00000000000 0.100000000000000 1 b <= 1|1|1|1
+grid 31 3300.00000000000 0.100000000000000 3 i <> 3|3|3|3
+grid 32 3300.00000000000 0.100000000000000 3 i >< 3|3|3|3
+grid 33 3300.00000000000 0.100000000000000 3 i <= 3|3|3|3
+grid 34 3300.00000000000 0.100000000000000 3 b <> MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 35 3300.00000000000 0.100000000000000 3 b >< MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 36 3300.00000000000 0.100000000000000 3 b <= MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 37 3300.00000000000 3.00000000000000 1 i <> 1|1|1|1
+grid 38 3300.00000000000 3.00000000000000 1 i >< 1|1|1|1
+grid 39 3300.00000000000 3.00000000000000 1 i <= 1|1|1|1
+grid 40 3300.00000000000 3.00000000000000 1 b <> 1|1|1|1
+grid 41 3300.00000000000 3.00000000000000 1 b >< 1|1|1|1
+grid 42 3300.00000000000 3.00000000000000 1 b <= 1|1|1|1
+grid 43 3300.00000000000 3.00000000000000 3 i <> 3|3|3|3
+grid 44 3300.00000000000 3.00000000000000 3 i >< 3|3|3|3
+grid 45 3300.00000000000 3.00000000000000 3 i <= 3|3|3|3
+grid 46 3300.00000000000 3.00000000000000 3 b <> MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 47 3300.00000000000 3.00000000000000 3 b >< MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 48 3300.00000000000 3.00000000000000 3 b <= MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 49 3300.00000000000 0.700000000000000 1 i <> 1|1|1|1
+grid 50 3300.00000000000 0.700000000000000 1 i >< 1|1|1|1
+grid 51 3300.00000000000 0.700000000000000 1 i <= 1|1|1|1
+grid 52 3300.00000000000 0.700000000000000 1 b <> 1|1|1|1
+grid 53 3300.00000000000 0.700000000000000 1 b >< 1|1|1|1
+grid 54 3300.00000000000 0.700000000000000 1 b <= 1|1|1|1
+grid 55 3300.00000000000 0.700000000000000 3 i <> 3|3|3|3
+grid 56 3300.00000000000 0.700000000000000 3 i >< 3|3|3|3
+grid 57 3300.00000000000 0.700000000000000 3 i <= 3|3|3|3
+grid 58 3300.00000000000 0.700000000000000 3 b <> MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 59 3300.00000000000 0.700000000000000 3 b >< MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 60 3300.00000000000 0.700000000000000 3 b <= MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 61 0.100000000000000 1000.00000000000 1 i <> 1|1|1|1
+grid 62 0.100000000000000 1000.00000000000 1 i >< 1|1|1|1
+grid 63 0.100000000000000 1000.00000000000 1 i <= 1|1|1|1
+grid 64 0.100000000000000 1000.00000000000 1 b <> 1|1|1|1
+grid 65 0.100000000000000 1000.00000000000 1 b >< 1|1|1|1
+grid 66 0.100000000000000 1000.00000000000 1 b <= 1|1|1|1
+grid 67 0.100000000000000 1000.00000000000 3 i <> 3|3|3|3
+grid 68 0.100000000000000 1000.00000000000 3 i >< 3|3|3|3
+grid 69 0.100000000000000 1000.00000000000 3 i <= 3|3|3|3
+grid 70 0.100000000000000 1000.00000000000 3 b <> MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 71 0.100000000000000 1000.00000000000 3 b >< MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 72 0.100000000000000 1000.00000000000 3 b <= MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 73 0.100000000000000 10.0000000000000 1 i <> 1|1|1|1
+grid 74 0.100000000000000 10.0000000000000 1 i >< 1|1|1|1
+grid 75 0.100000000000000 10.0000000000000 1 i <= 1|1|1|1
+grid 76 0.100000000000000 10.0000000000000 1 b <> 1|1|1|1
+grid 77 0.100000000000000 10.0000000000000 1 b >< 1|1|1|1
+grid 78 0.100000000000000 10.0000000000000 1 b <= 1|1|1|1
+grid 79 0.100000000000000 10.0000000000000 3 i <> 3|3|3|3
+grid 80 0.100000000000000 10.0000000000000 3 i >< 3|3|3|3
+grid 81 0.100000000000000 10.0000000000000 3 i <= 3|3|3|3
+grid 82 0.100000000000000 10.0000000000000 3 b <> MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 83 0.100000000000000 10.0000000000000 3 b >< MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 84 0.100000000000000 10.0000000000000 3 b <= MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 85 0.100000000000000 0.100000000000000 1 i <> 1|1|1|1
+grid 86 0.100000000000000 0.100000000000000 1 i >< 1|1|1|1
+grid 87 0.100000000000000 0.100000000000000 1 i <= 1|1|1|1
+grid 88 0.100000000000000 0.100000000000000 1 b <> 1|1|1|1
+grid 89 0.100000000000000 0.100000000000000 1 b >< 1|1|1|1
+grid 90 0.100000000000000 0.100000000000000 1 b <= 1|1|1|1
+grid 91 0.100000000000000 0.100000000000000 3 i <> 3|3|3|3
+grid 92 0.100000000000000 0.100000000000000 3 i >< 3|3|3|3
+grid 93 0.100000000000000 0.100000000000000 3 i <= 3|3|3|3
+grid 94 0.100000000000000 0.100000000000000 3 b <> MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 95 0.100000000000000 0.100000000000000 3 b >< MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 96 0.100000000000000 0.100000000000000 3 b <= MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 97 0.100000000000000 3.00000000000000 1 i <> 1|1|1|1
+grid 98 0.100000000000000 3.00000000000000 1 i >< 1|1|1|1
+grid 99 0.100000000000000 3.00000000000000 1 i <= 1|1|1|1
+grid 100 0.100000000000000 3.00000000000000 1 b <> 1|1|1|1
+grid 101 0.100000000000000 3.00000000000000 1 b >< 1|1|1|1
+grid 102 0.100000000000000 3.00000000000000 1 b <= 1|1|1|1
+grid 103 0.100000000000000 3.00000000000000 3 i <> 3|3|3|3
+grid 104 0.100000000000000 3.00000000000000 3 i >< 3|3|3|3
+grid 105 0.100000000000000 3.00000000000000 3 i <= 3|3|3|3
+grid 106 0.100000000000000 3.00000000000000 3 b <> MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 107 0.100000000000000 3.00000000000000 3 b >< MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 108 0.100000000000000 3.00000000000000 3 b <= MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 109 0.100000000000000 0.700000000000000 1 i <> 1|1|1|1
+grid 110 0.100000000000000 0.700000000000000 1 i >< 1|1|1|1
+grid 111 0.100000000000000 0.700000000000000 1 i <= 1|1|1|1
+grid 112 0.100000000000000 0.700000000000000 1 b <> 1|1|1|1
+grid 113 0.100000000000000 0.700000000000000 1 b >< 1|1|1|1
+grid 114 0.100000000000000 0.700000000000000 1 b <= 1|1|1|1
+grid 115 0.100000000000000 0.700000000000000 3 i <> 3|3|3|3
+grid 116 0.100000000000000 0.700000000000000 3 i >< 3|3|3|3
+grid 117 0.100000000000000 0.700000000000000 3 i <= 3|3|3|3
+grid 118 0.100000000000000 0.700000000000000 3 b <> MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 119 0.100000000000000 0.700000000000000 3 b >< MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 120 0.100000000000000 0.700000000000000 3 b <= MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 121 0.700000000000000 1000.00000000000 1 i <> 1|1|1|1
+grid 122 0.700000000000000 1000.00000000000 1 i >< 1|1|1|1
+grid 123 0.700000000000000 1000.00000000000 1 i <= 1|1|1|1
+grid 124 0.700000000000000 1000.00000000000 1 b <> 1|1|1|1
+grid 125 0.700000000000000 1000.00000000000 1 b >< 1|1|1|1
+grid 126 0.700000000000000 1000.00000000000 1 b <= 1|1|1|1
+grid 127 0.700000000000000 1000.00000000000 3 i <> 3|3|3|3
+grid 128 0.700000000000000 1000.00000000000 3 i >< 3|3|3|3
+grid 129 0.700000000000000 1000.00000000000 3 i <= 3|3|3|3
+grid 130 0.700000000000000 1000.00000000000 3 b <> MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 131 0.700000000000000 1000.00000000000 3 b >< MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 132 0.700000000000000 1000.00000000000 3 b <= MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 133 0.700000000000000 10.0000000000000 1 i <> 1|1|1|1
+grid 134 0.700000000000000 10.0000000000000 1 i >< 1|1|1|1
+grid 135 0.700000000000000 10.0000000000000 1 i <= 1|1|1|1
+grid 136 0.700000000000000 10.0000000000000 1 b <> 1|1|1|1
+grid 137 0.700000000000000 10.0000000000000 1 b >< 1|1|1|1
+grid 138 0.700000000000000 10.0000000000000 1 b <= 1|1|1|1
+grid 139 0.700000000000000 10.0000000000000 3 i <> 3|3|3|3
+grid 140 0.700000000000000 10.0000000000000 3 i >< 3|3|3|3
+grid 141 0.700000000000000 10.0000000000000 3 i <= 3|3|3|3
+grid 142 0.700000000000000 10.0000000000000 3 b <> MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 143 0.700000000000000 10.0000000000000 3 b >< MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 144 0.700000000000000 10.0000000000000 3 b <= MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 145 0.700000000000000 0.100000000000000 1 i <> 1|1|1|1
+grid 146 0.700000000000000 0.100000000000000 1 i >< 1|1|1|1
+grid 147 0.700000000000000 0.100000000000000 1 i <= 1|1|1|1
+grid 148 0.700000000000000 0.100000000000000 1 b <> 1|1|1|1
+grid 149 0.700000000000000 0.100000000000000 1 b >< 1|1|1|1
+grid 150 0.700000000000000 0.100000000000000 1 b <= 1|1|1|1
+grid 151 0.700000000000000 0.100000000000000 3 i <> 3|3|3|3
+grid 152 0.700000000000000 0.100000000000000 3 i >< 3|3|3|3
+grid 153 0.700000000000000 0.100000000000000 3 i <= 3|3|3|3
+grid 154 0.700000000000000 0.100000000000000 3 b <> MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 155 0.700000000000000 0.100000000000000 3 b >< MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 156 0.700000000000000 0.100000000000000 3 b <= MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 157 0.700000000000000 3.00000000000000 1 i <> 1|1|1|1
+grid 158 0.700000000000000 3.00000000000000 1 i >< 1|1|1|1
+grid 159 0.700000000000000 3.00000000000000 1 i <= 1|1|1|1
+grid 160 0.700000000000000 3.00000000000000 1 b <> 1|1|1|1
+grid 161 0.700000000000000 3.00000000000000 1 b >< 1|1|1|1
+grid 162 0.700000000000000 3.00000000000000 1 b <= 1|1|1|1
+grid 163 0.700000000000000 3.00000000000000 3 i <> 3|3|3|3
+grid 164 0.700000000000000 3.00000000000000 3 i >< 3|3|3|3
+grid 165 0.700000000000000 3.00000000000000 3 i <= 3|3|3|3
+grid 166 0.700000000000000 3.00000000000000 3 b <> MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 167 0.700000000000000 3.00000000000000 3 b >< MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 168 0.700000000000000 3.00000000000000 3 b <= MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 169 0.700000000000000 0.700000000000000 1 i <> 1|1|1|1
+grid 170 0.700000000000000 0.700000000000000 1 i >< 1|1|1|1
+grid 171 0.700000000000000 0.700000000000000 1 i <= 1|1|1|1
+grid 172 0.700000000000000 0.700000000000000 1 b <> 1|1|1|1
+grid 173 0.700000000000000 0.700000000000000 1 b >< 1|1|1|1
+grid 174 0.700000000000000 0.700000000000000 1 b <= 1|1|1|1
+grid 175 0.700000000000000 0.700000000000000 3 i <> 3|3|3|3
+grid 176 0.700000000000000 0.700000000000000 3 i >< 3|3|3|3
+grid 177 0.700000000000000 0.700000000000000 3 i <= 3|3|3|3
+grid 178 0.700000000000000 0.700000000000000 3 b <> MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 179 0.700000000000000 0.700000000000000 3 b >< MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 180 0.700000000000000 0.700000000000000 3 b <= MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 181 0.333333333333333 1000.00000000000 1 i <> 1|1|1|1
+grid 182 0.333333333333333 1000.00000000000 1 i >< 1|1|1|1
+grid 183 0.333333333333333 1000.00000000000 1 i <= 1|1|1|1
+grid 184 0.333333333333333 1000.00000000000 1 b <> 1|1|1|1
+grid 185 0.333333333333333 1000.00000000000 1 b >< 1|1|1|1
+grid 186 0.333333333333333 1000.00000000000 1 b <= 1|1|1|1
+grid 187 0.333333333333333 1000.00000000000 3 i <> 3|3|3|3
+grid 188 0.333333333333333 1000.00000000000 3 i >< 3|3|3|3
+grid 189 0.333333333333333 1000.00000000000 3 i <= 3|3|3|3
+grid 190 0.333333333333333 1000.00000000000 3 b <> MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 191 0.333333333333333 1000.00000000000 3 b >< MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 192 0.333333333333333 1000.00000000000 3 b <= MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 193 0.333333333333333 10.0000000000000 1 i <> 1|1|1|1
+grid 194 0.333333333333333 10.0000000000000 1 i >< 1|1|1|1
+grid 195 0.333333333333333 10.0000000000000 1 i <= 1|1|1|1
+grid 196 0.333333333333333 10.0000000000000 1 b <> 1|1|1|1
+grid 197 0.333333333333333 10.0000000000000 1 b >< 1|1|1|1
+grid 198 0.333333333333333 10.0000000000000 1 b <= 1|1|1|1
+grid 199 0.333333333333333 10.0000000000000 3 i <> 3|3|3|3
+grid 200 0.333333333333333 10.0000000000000 3 i >< 3|3|3|3
+grid 201 0.333333333333333 10.0000000000000 3 i <= 3|3|3|3
+grid 202 0.333333333333333 10.0000000000000 3 b <> MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 203 0.333333333333333 10.0000000000000 3 b >< MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 204 0.333333333333333 10.0000000000000 3 b <= MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 205 0.333333333333333 0.100000000000000 1 i <> 1|1|1|1
+grid 206 0.333333333333333 0.100000000000000 1 i >< 1|1|1|1
+grid 207 0.333333333333333 0.100000000000000 1 i <= 1|1|1|1
+grid 208 0.333333333333333 0.100000000000000 1 b <> 1|1|1|1
+grid 209 0.333333333333333 0.100000000000000 1 b >< 1|1|1|1
+grid 210 0.333333333333333 0.100000000000000 1 b <= 1|1|1|1
+grid 211 0.333333333333333 0.100000000000000 3 i <> 3|3|3|3
+grid 212 0.333333333333333 0.100000000000000 3 i >< 3|3|3|3
+grid 213 0.333333333333333 0.100000000000000 3 i <= 3|3|3|3
+grid 214 0.333333333333333 0.100000000000000 3 b <> MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 215 0.333333333333333 0.100000000000000 3 b >< MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 216 0.333333333333333 0.100000000000000 3 b <= MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 217 0.333333333333333 3.00000000000000 1 i <> 1|1|1|1
+grid 218 0.333333333333333 3.00000000000000 1 i >< 1|1|1|1
+grid 219 0.333333333333333 3.00000000000000 1 i <= 1|1|1|1
+grid 220 0.333333333333333 3.00000000000000 1 b <> 1|1|1|1
+grid 221 0.333333333333333 3.00000000000000 1 b >< 1|1|1|1
+grid 222 0.333333333333333 3.00000000000000 1 b <= 1|1|1|1
+grid 223 0.333333333333333 3.00000000000000 3 i <> 3|3|3|3
+grid 224 0.333333333333333 3.00000000000000 3 i >< 3|3|3|3
+grid 225 0.333333333333333 3.00000000000000 3 i <= 3|3|3|3
+grid 226 0.333333333333333 3.00000000000000 3 b <> MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 227 0.333333333333333 3.00000000000000 3 b >< MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 228 0.333333333333333 3.00000000000000 3 b <= MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 229 0.333333333333333 0.700000000000000 1 i <> 1|1|1|1
+grid 230 0.333333333333333 0.700000000000000 1 i >< 1|1|1|1
+grid 231 0.333333333333333 0.700000000000000 1 i <= 1|1|1|1
+grid 232 0.333333333333333 0.700000000000000 1 b <> 1|1|1|1
+grid 233 0.333333333333333 0.700000000000000 1 b >< 1|1|1|1
+grid 234 0.333333333333333 0.700000000000000 1 b <= 1|1|1|1
+grid 235 0.333333333333333 0.700000000000000 3 i <> 3|3|3|3
+grid 236 0.333333333333333 0.700000000000000 3 i >< 3|3|3|3
+grid 237 0.333333333333333 0.700000000000000 3 i <= 3|3|3|3
+grid 238 0.333333333333333 0.700000000000000 3 b <> MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 239 0.333333333333333 0.700000000000000 3 b >< MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 240 0.333333333333333 0.700000000000000 3 b <= MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 241 110.000000000000 1000.00000000000 1 i <> 1|1|1|1
+grid 242 110.000000000000 1000.00000000000 1 i >< 1|1|1|1
+grid 243 110.000000000000 1000.00000000000 1 i <= 1|1|1|1
+grid 244 110.000000000000 1000.00000000000 1 b <> 1|1|1|1
+grid 245 110.000000000000 1000.00000000000 1 b >< 1|1|1|1
+grid 246 110.000000000000 1000.00000000000 1 b <= 1|1|1|1
+grid 247 110.000000000000 1000.00000000000 3 i <> 3|3|3|3
+grid 248 110.000000000000 1000.00000000000 3 i >< 3|3|3|3
+grid 249 110.000000000000 1000.00000000000 3 i <= 3|3|3|3
+grid 250 110.000000000000 1000.00000000000 3 b <> MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 251 110.000000000000 1000.00000000000 3 b >< MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 252 110.000000000000 1000.00000000000 3 b <= MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 253 110.000000000000 10.0000000000000 1 i <> 1|1|1|1
+grid 254 110.000000000000 10.0000000000000 1 i >< 1|1|1|1
+grid 255 110.000000000000 10.0000000000000 1 i <= 1|1|1|1
+grid 256 110.000000000000 10.0000000000000 1 b <> 1|1|1|1
+grid 257 110.000000000000 10.0000000000000 1 b >< 1|1|1|1
+grid 258 110.000000000000 10.0000000000000 1 b <= 1|1|1|1
+grid 259 110.000000000000 10.0000000000000 3 i <> 3|3|3|3
+grid 260 110.000000000000 10.0000000000000 3 i >< 3|3|3|3
+grid 261 110.000000000000 10.0000000000000 3 i <= 3|3|3|3
+grid 262 110.000000000000 10.0000000000000 3 b <> MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 263 110.000000000000 10.0000000000000 3 b >< MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 264 110.000000000000 10.0000000000000 3 b <= MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 265 110.000000000000 0.100000000000000 1 i <> 1|1|1|1
+grid 266 110.000000000000 0.100000000000000 1 i >< 1|1|1|1
+grid 267 110.000000000000 0.100000000000000 1 i <= 1|1|1|1
+grid 268 110.000000000000 0.100000000000000 1 b <> 1|1|1|1
+grid 269 110.000000000000 0.100000000000000 1 b >< 1|1|1|1
+grid 270 110.000000000000 0.100000000000000 1 b <= 1|1|1|1
+grid 271 110.000000000000 0.100000000000000 3 i <> 3|3|3|3
+grid 272 110.000000000000 0.100000000000000 3 i >< 3|3|3|3
+grid 273 110.000000000000 0.100000000000000 3 i <= 3|3|3|3
+grid 274 110.000000000000 0.100000000000000 3 b <> MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 275 110.000000000000 0.100000000000000 3 b >< MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 276 110.000000000000 0.100000000000000 3 b <= MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 277 110.000000000000 3.00000000000000 1 i <> 1|1|1|1
+grid 278 110.000000000000 3.00000000000000 1 i >< 1|1|1|1
+grid 279 110.000000000000 3.00000000000000 1 i <= 1|1|1|1
+grid 280 110.000000000000 3.00000000000000 1 b <> 1|1|1|1
+grid 281 110.000000000000 3.00000000000000 1 b >< 1|1|1|1
+grid 282 110.000000000000 3.00000000000000 1 b <= 1|1|1|1
+grid 283 110.000000000000 3.00000000000000 3 i <> 3|3|3|3
+grid 284 110.000000000000 3.00000000000000 3 i >< 3|3|3|3
+grid 285 110.000000000000 3.00000000000000 3 i <= 3|3|3|3
+grid 286 110.000000000000 3.00000000000000 3 b <> MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 287 110.000000000000 3.00000000000000 3 b >< MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 288 110.000000000000 3.00000000000000 3 b <= MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 289 110.000000000000 0.700000000000000 1 i <> 1|1|1|1
+grid 290 110.000000000000 0.700000000000000 1 i >< 1|1|1|1
+grid 291 110.000000000000 0.700000000000000 1 i <= 1|1|1|1
+grid 292 110.000000000000 0.700000000000000 1 b <> 1|1|1|1
+grid 293 110.000000000000 0.700000000000000 1 b >< 1|1|1|1
+grid 294 110.000000000000 0.700000000000000 1 b <= 1|1|1|1
+grid 295 110.000000000000 0.700000000000000 3 i <> 3|3|3|3
+grid 296 110.000000000000 0.700000000000000 3 i >< 3|3|3|3
+grid 297 110.000000000000 0.700000000000000 3 i <= 3|3|3|3
+grid 298 110.000000000000 0.700000000000000 3 b <> MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 299 110.000000000000 0.700000000000000 3 b >< MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+grid 300 110.000000000000 0.700000000000000 3 b <= MIPSolverException HiGHS: Problem is infeasible|MIPSolverException HiGHS: Problem is infeasible|MIPSolverException GLPK: Problem has no feasible solution|MIPSolverException GLPK: Problem has no feasible solution
+quotient 1.00000000000000e-8 1.00000000000000e305 7
+quotient 0.0000100000000000000 1.00000000000000e14 7
+HiGHS sum<=v float 6|0|6|0
+HiGHS sum<=v oo 6|0|6|0
+HiGHS sum<=v RR 6|0|6|0
+HiGHS sum<=v -float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS sum<=v -oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS sum<=v -RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS sum<=v nan MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS sum<=v NaN MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS sum>=v float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS sum>=v oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS sum>=v RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS sum>=v -float 6|0|6|0
+HiGHS sum>=v -oo 6|0|6|0
+HiGHS sum>=v -RR 6|0|6|0
+HiGHS sum>=v nan MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS sum>=v NaN MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS sum==v float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS sum==v oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS sum==v RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS sum==v -float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS sum==v -oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS sum==v -RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS sum==v nan MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS sum==v NaN MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS v>=sum float 6|0|6|0
+HiGHS v>=sum oo 6|0|6|0
+HiGHS v>=sum RR 6|0|6|0
+HiGHS v>=sum -float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS v>=sum -oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS v>=sum -RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS v>=sum nan MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS v>=sum NaN MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS one<=v float 6|0|6|0
+HiGHS one<=v oo 6|0|6|0
+HiGHS one<=v RR 6|0|6|0
+HiGHS one<=v -float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS one<=v -oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS one<=v -RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS one<=v nan MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS one<=v NaN MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS one>=v float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS one>=v oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS one>=v RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS one>=v -float 6|0|6|0
+HiGHS one>=v -oo 6|0|6|0
+HiGHS one>=v -RR 6|0|6|0
+HiGHS one>=v nan MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS one>=v NaN MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS .1one<=v float 6|0|6|0
+HiGHS .1one<=v oo 6|0|6|0
+HiGHS .1one<=v RR 6|0|6|0
+HiGHS .1one<=v -float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS .1one<=v -oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS .1one<=v -RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS .1one<=v nan MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS .1one<=v NaN MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS -one<=v float 6|0|6|0
+HiGHS -one<=v oo 6|0|6|0
+HiGHS -one<=v RR 6|0|6|0
+HiGHS -one<=v -float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS -one<=v -oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS -one<=v -RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS -one<=v nan MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS -one<=v NaN MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS 0<=sum<=v float 6|0|6|0
+HiGHS 0<=sum<=v oo 6|0|6|0
+HiGHS 0<=sum<=v RR 6|0|6|0
+HiGHS 0<=sum<=v -float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS 0<=sum<=v -oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS 0<=sum<=v -RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS 0<=sum<=v nan MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS 0<=sum<=v NaN MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS v<=sum<=3 float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS v<=sum<=3 oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS v<=sum<=3 RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS v<=sum<=3 -float 3|0|3|0
+HiGHS v<=sum<=3 -oo 3|0|3|0
+HiGHS v<=sum<=3 -RR 3|0|3|0
+HiGHS v<=sum<=3 nan MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS v<=sum<=3 NaN MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS max=v float 6|0|6|0
+HiGHS max=v oo 6|0|6|0
+HiGHS max=v RR 6|0|6|0
+HiGHS max=v -float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS max=v -oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS max=v -RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS max=v nan MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS max=v NaN MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS min=v float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS min=v oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS min=v RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS min=v -float 6|0|6|0
+HiGHS min=v -oo 6|0|6|0
+HiGHS min=v -RR 6|0|6|0
+HiGHS min=v nan MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS min=v NaN MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS min0max=v float 6|0.3|6|1
+HiGHS min0max=v oo 6|0.3|6|1
+HiGHS min0max=v RR 6|0.3|6|1
+HiGHS min0max=v -float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS min0max=v -oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS min0max=v -RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS min0max=v nan MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS min0max=v NaN MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS set_max float 6|0|6|0
+HiGHS set_max oo 6|0|6|0
+HiGHS set_max RR 6|0|6|0
+HiGHS set_max -float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS set_max -oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS set_max -RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS set_max nan MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS set_max NaN MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS set_min float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS set_min oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS set_min RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS set_min -float 6|MIPSolverException|6|MIPSolverException
+HiGHS set_min -oo 6|MIPSolverException|6|MIPSolverException
+HiGHS set_min -RR 6|MIPSolverException|6|MIPSolverException
+HiGHS set_min nan MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS set_min NaN MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS fam_max float 6|0|6|0
+HiGHS fam_max oo 6|0|6|0
+HiGHS fam_max RR 6|0|6|0
+HiGHS fam_max -float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS fam_max -oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS fam_max -RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS fam_max nan MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS fam_max NaN MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS fam_min float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS fam_min oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS fam_min RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS fam_min -float 6|MIPSolverException|6|MIPSolverException
+HiGHS fam_min -oo 6|MIPSolverException|6|MIPSolverException
+HiGHS fam_min -RR 6|MIPSolverException|6|MIPSolverException
+HiGHS fam_min nan MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS fam_min NaN MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS sum+1<=v float 6|0|6|0
+HiGHS sum+1<=v oo 6|0|6|0
+HiGHS sum+1<=v RR 6|0|6|0
+HiGHS sum+1<=v -float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS sum+1<=v -oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS sum+1<=v -RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS sum+1<=v nan MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS sum+1<=v NaN MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS .1sum+.5>=v float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS .1sum+.5>=v oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS .1sum+.5>=v RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS .1sum+.5>=v -float 6|0|6|0
+HiGHS .1sum+.5>=v -oo 6|0|6|0
+HiGHS .1sum+.5>=v -RR 6|0|6|0
+HiGHS .1sum+.5>=v nan MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS .1sum+.5>=v NaN MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS v==sum float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS v==sum oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS v==sum RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS v==sum -float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS v==sum -oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS v==sum -RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS v==sum nan MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS v==sum NaN MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS 0<=.1sum+1<=v float 6|0|6|0
+HiGHS 0<=.1sum+1<=v oo 6|0|6|0
+HiGHS 0<=.1sum+1<=v RR 6|0|6|0
+HiGHS 0<=.1sum+1<=v -float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS 0<=.1sum+1<=v -oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS 0<=.1sum+1<=v -RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS 0<=.1sum+1<=v nan MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS 0<=.1sum+1<=v NaN MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS v>=sum>=1 float 6|1|6|1
+HiGHS v>=sum>=1 oo 6|1|6|1
+HiGHS v>=sum>=1 RR 6|1|6|1
+HiGHS v>=sum>=1 -float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS v>=sum>=1 -oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS v>=sum>=1 -RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS v>=sum>=1 nan MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS v>=sum>=1 NaN MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS sum-v<=0 float 6|0|6|0
+HiGHS sum-v<=0 RR 6|0|6|0
+HiGHS sum-v<=0 -float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS sum-v<=0 -RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS sum-v<=0 nan MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS sum-v<=0 NaN MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS v*x<=1 float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS v*x<=1 oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS v*x<=1 RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS v*x<=1 -float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS v*x<=1 -oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS v*x<=1 -RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS pi sum<=v float 6|0|6|0
+HiGHS pi sum<=v oo 6|0|6|0
+HiGHS pi sum<=v RR 6|0|6|0
+HiGHS pi sum<=v -float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS pi sum<=v -oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS pi sum<=v -RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS pi sum<=v nan MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS pi sum<=v NaN MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS twice float 6|0|6|0
+HiGHS twice oo 6|0|6|0
+HiGHS twice RR 6|0|6|0
+HiGHS twice -float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS twice -oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS twice -RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS twice nan MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+HiGHS twice NaN MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK sum<=v float 6|0|6|0
+GLPK sum<=v oo 6|0|6|0
+GLPK sum<=v RR 6|0|6|0
+GLPK sum<=v -float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK sum<=v -oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK sum<=v -RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK sum>=v float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK sum>=v oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK sum>=v RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK sum>=v -float 6|0|6|0
+GLPK sum>=v -oo 6|0|6|0
+GLPK sum>=v -RR 6|0|6|0
+GLPK sum==v float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK sum==v oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK sum==v RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK sum==v -float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK sum==v -oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK sum==v -RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK v>=sum float 6|0|6|0
+GLPK v>=sum oo 6|0|6|0
+GLPK v>=sum RR 6|0|6|0
+GLPK v>=sum -float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK v>=sum -oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK v>=sum -RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK one<=v float 6|0|6|0
+GLPK one<=v oo 6|0|6|0
+GLPK one<=v RR 6|0|6|0
+GLPK one<=v -float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK one<=v -oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK one<=v -RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK one>=v float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK one>=v oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK one>=v RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK one>=v -float 6|0|6|0
+GLPK one>=v -oo 6|0|6|0
+GLPK one>=v -RR 6|0|6|0
+GLPK .1one<=v float 6|0|6|0
+GLPK .1one<=v oo 6|0|6|0
+GLPK .1one<=v RR 6|0|6|0
+GLPK .1one<=v -float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK .1one<=v -oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK .1one<=v -RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK -one<=v float 6|0|6|0
+GLPK -one<=v oo 6|0|6|0
+GLPK -one<=v RR 6|0|6|0
+GLPK -one<=v -float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK -one<=v -oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK -one<=v -RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK 0<=sum<=v float 6|0|6|0
+GLPK 0<=sum<=v oo 6|0|6|0
+GLPK 0<=sum<=v RR 6|0|6|0
+GLPK 0<=sum<=v -float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK 0<=sum<=v -oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK 0<=sum<=v -RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK v<=sum<=3 float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK v<=sum<=3 oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK v<=sum<=3 RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK v<=sum<=3 -float 3|0|3|0
+GLPK v<=sum<=3 -oo 3|0|3|0
+GLPK v<=sum<=3 -RR 3|0|3|0
+GLPK max=v float 6|0|6|0
+GLPK max=v oo 6|0|6|0
+GLPK max=v RR 6|0|6|0
+GLPK max=v -float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK max=v -oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK max=v -RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK min=v float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK min=v oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK min=v RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK min=v -float 6|0|6|0
+GLPK min=v -oo 6|0|6|0
+GLPK min=v -RR 6|0|6|0
+GLPK min0max=v float 6|0.3|6|1
+GLPK min0max=v oo 6|0.3|6|1
+GLPK min0max=v RR 6|0.3|6|1
+GLPK min0max=v -float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK min0max=v -oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK min0max=v -RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK set_max float 6|0|6|0
+GLPK set_max oo 6|0|6|0
+GLPK set_max RR 6|0|6|0
+GLPK set_max -float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK set_max -oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK set_max -RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK set_min float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK set_min oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK set_min RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK fam_max float 6|0|6|0
+GLPK fam_max oo 6|0|6|0
+GLPK fam_max RR 6|0|6|0
+GLPK fam_max -float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK fam_max -oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK fam_max -RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK fam_min float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK fam_min oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK fam_min RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK sum+1<=v float 6|0|6|0
+GLPK sum+1<=v oo 6|0|6|0
+GLPK sum+1<=v RR 6|0|6|0
+GLPK sum+1<=v -float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK sum+1<=v -oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK sum+1<=v -RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK .1sum+.5>=v float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK .1sum+.5>=v oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK .1sum+.5>=v RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK .1sum+.5>=v -float 6|0|6|0
+GLPK .1sum+.5>=v -oo 6|0|6|0
+GLPK .1sum+.5>=v -RR 6|0|6|0
+GLPK v==sum float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK v==sum oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK v==sum RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK v==sum -float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK v==sum -oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK v==sum -RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK 0<=.1sum+1<=v float 6|0|6|0
+GLPK 0<=.1sum+1<=v oo 6|0|6|0
+GLPK 0<=.1sum+1<=v RR 6|0|6|0
+GLPK 0<=.1sum+1<=v -float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK 0<=.1sum+1<=v -oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK 0<=.1sum+1<=v -RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK v>=sum>=1 float 6|1|6|1
+GLPK v>=sum>=1 oo 6|1|6|1
+GLPK v>=sum>=1 RR 6|1|6|1
+GLPK v>=sum>=1 -float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK v>=sum>=1 -oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK v>=sum>=1 -RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK sum-v<=0 float 6|0|6|0
+GLPK sum-v<=0 RR 6|0|6|0
+GLPK sum-v<=0 -float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK sum-v<=0 -RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK pi sum<=v float 6|0|6|0
+GLPK pi sum<=v oo 6|0|6|0
+GLPK pi sum<=v RR 6|0|6|0
+GLPK pi sum<=v -float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK pi sum<=v -oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK pi sum<=v -RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK twice float 6|0|6|0
+GLPK twice oo 6|0|6|0
+GLPK twice RR 6|0|6|0
+GLPK twice -float MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK twice -oo MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+GLPK twice -RR MIPSolverException|MIPSolverException|MIPSolverException|MIPSolverException
+PPL sum<=v float ValueError|ValueError|ValueError|ValueError
+PPL sum<=v oo TypeError|TypeError|TypeError|TypeError
+PPL sum<=v RR ValueError|ValueError|ValueError|ValueError
+PPL sum<=v -float ValueError|ValueError|ValueError|ValueError
+PPL sum<=v -oo TypeError|TypeError|TypeError|TypeError
+PPL sum<=v -RR ValueError|ValueError|ValueError|ValueError
+PPL sum<=v nan ValueError|ValueError|ValueError|ValueError
+PPL sum<=v NaN ValueError|ValueError|ValueError|ValueError
+PPL sum>=v float ValueError|ValueError|ValueError|ValueError
+PPL sum>=v oo TypeError|TypeError|TypeError|TypeError
+PPL sum>=v RR ValueError|ValueError|ValueError|ValueError
+PPL sum>=v -float ValueError|ValueError|ValueError|ValueError
+PPL sum>=v -oo TypeError|TypeError|TypeError|TypeError
+PPL sum>=v -RR ValueError|ValueError|ValueError|ValueError
+PPL sum>=v nan ValueError|ValueError|ValueError|ValueError
+PPL sum>=v NaN ValueError|ValueError|ValueError|ValueError
+PPL sum==v float ValueError|ValueError|ValueError|ValueError
+PPL sum==v oo TypeError|TypeError|TypeError|TypeError
+PPL sum==v RR ValueError|ValueError|ValueError|ValueError
+PPL sum==v -float ValueError|ValueError|ValueError|ValueError
+PPL sum==v -oo TypeError|TypeError|TypeError|TypeError
+PPL sum==v -RR ValueError|ValueError|ValueError|ValueError
+PPL sum==v nan ValueError|ValueError|ValueError|ValueError
+PPL sum==v NaN ValueError|ValueError|ValueError|ValueError
+PPL v>=sum float ValueError|ValueError|ValueError|ValueError
+PPL v>=sum oo TypeError|TypeError|TypeError|TypeError
+PPL v>=sum RR ValueError|ValueError|ValueError|ValueError
+PPL v>=sum -float ValueError|ValueError|ValueError|ValueError
+PPL v>=sum -oo TypeError|TypeError|TypeError|TypeError
+PPL v>=sum -RR ValueError|ValueError|ValueError|ValueError
+PPL v>=sum nan ValueError|ValueError|ValueError|ValueError
+PPL v>=sum NaN ValueError|ValueError|ValueError|ValueError
+PPL one<=v float ValueError|ValueError|ValueError|ValueError
+PPL one<=v oo TypeError|TypeError|TypeError|TypeError
+PPL one<=v RR ValueError|ValueError|ValueError|ValueError
+PPL one<=v -float ValueError|ValueError|ValueError|ValueError
+PPL one<=v -oo TypeError|TypeError|TypeError|TypeError
+PPL one<=v -RR ValueError|ValueError|ValueError|ValueError
+PPL one<=v nan ValueError|ValueError|ValueError|ValueError
+PPL one<=v NaN ValueError|ValueError|ValueError|ValueError
+PPL one>=v float ValueError|ValueError|ValueError|ValueError
+PPL one>=v oo TypeError|TypeError|TypeError|TypeError
+PPL one>=v RR ValueError|ValueError|ValueError|ValueError
+PPL one>=v -float ValueError|ValueError|ValueError|ValueError
+PPL one>=v -oo TypeError|TypeError|TypeError|TypeError
+PPL one>=v -RR ValueError|ValueError|ValueError|ValueError
+PPL one>=v nan ValueError|ValueError|ValueError|ValueError
+PPL one>=v NaN ValueError|ValueError|ValueError|ValueError
+PPL .1one<=v float ValueError|ValueError|ValueError|ValueError
+PPL .1one<=v oo TypeError|TypeError|TypeError|TypeError
+PPL .1one<=v RR ValueError|ValueError|ValueError|ValueError
+PPL .1one<=v -float ValueError|ValueError|ValueError|ValueError
+PPL .1one<=v -oo TypeError|TypeError|TypeError|TypeError
+PPL .1one<=v -RR ValueError|ValueError|ValueError|ValueError
+PPL .1one<=v nan ValueError|ValueError|ValueError|ValueError
+PPL .1one<=v NaN ValueError|ValueError|ValueError|ValueError
+PPL -one<=v float ValueError|ValueError|ValueError|ValueError
+PPL -one<=v oo TypeError|TypeError|TypeError|TypeError
+PPL -one<=v RR ValueError|ValueError|ValueError|ValueError
+PPL -one<=v -float ValueError|ValueError|ValueError|ValueError
+PPL -one<=v -oo TypeError|TypeError|TypeError|TypeError
+PPL -one<=v -RR ValueError|ValueError|ValueError|ValueError
+PPL -one<=v nan ValueError|ValueError|ValueError|ValueError
+PPL -one<=v NaN ValueError|ValueError|ValueError|ValueError
+PPL 0<=sum<=v float ValueError|ValueError|ValueError|ValueError
+PPL 0<=sum<=v oo TypeError|TypeError|TypeError|TypeError
+PPL 0<=sum<=v RR ValueError|ValueError|ValueError|ValueError
+PPL 0<=sum<=v -float ValueError|ValueError|ValueError|ValueError
+PPL 0<=sum<=v -oo TypeError|TypeError|TypeError|TypeError
+PPL 0<=sum<=v -RR ValueError|ValueError|ValueError|ValueError
+PPL 0<=sum<=v nan ValueError|ValueError|ValueError|ValueError
+PPL 0<=sum<=v NaN ValueError|ValueError|ValueError|ValueError
+PPL v<=sum<=3 float ValueError|ValueError|ValueError|ValueError
+PPL v<=sum<=3 oo TypeError|TypeError|TypeError|TypeError
+PPL v<=sum<=3 RR ValueError|ValueError|ValueError|ValueError
+PPL v<=sum<=3 -float ValueError|ValueError|ValueError|ValueError
+PPL v<=sum<=3 -oo TypeError|TypeError|TypeError|TypeError
+PPL v<=sum<=3 -RR ValueError|ValueError|ValueError|ValueError
+PPL v<=sum<=3 nan ValueError|ValueError|ValueError|ValueError
+PPL v<=sum<=3 NaN ValueError|ValueError|ValueError|ValueError
+PPL max=v float ValueError|ValueError|ValueError|ValueError
+PPL max=v oo ValueError|ValueError|ValueError|ValueError
+PPL max=v RR ValueError|ValueError|ValueError|ValueError
+PPL max=v -float ValueError|ValueError|ValueError|ValueError
+PPL max=v -oo ValueError|ValueError|ValueError|ValueError
+PPL max=v -RR ValueError|ValueError|ValueError|ValueError
+PPL max=v nan ValueError|ValueError|ValueError|ValueError
+PPL max=v NaN ValueError|ValueError|ValueError|ValueError
+PPL min=v float ValueError|ValueError|ValueError|ValueError
+PPL min=v oo ValueError|ValueError|ValueError|ValueError
+PPL min=v RR ValueError|ValueError|ValueError|ValueError
+PPL min=v -float ValueError|ValueError|ValueError|ValueError
+PPL min=v -oo ValueError|ValueError|ValueError|ValueError
+PPL min=v -RR ValueError|ValueError|ValueError|ValueError
+PPL min=v nan ValueError|ValueError|ValueError|ValueError
+PPL min=v NaN ValueError|ValueError|ValueError|ValueError
+PPL min0max=v float ValueError|ValueError|ValueError|ValueError
+PPL min0max=v oo ValueError|ValueError|ValueError|ValueError
+PPL min0max=v RR ValueError|ValueError|ValueError|ValueError
+PPL min0max=v -float ValueError|ValueError|ValueError|ValueError
+PPL min0max=v -oo ValueError|ValueError|ValueError|ValueError
+PPL min0max=v -RR ValueError|ValueError|ValueError|ValueError
+PPL min0max=v nan ValueError|ValueError|ValueError|ValueError
+PPL min0max=v NaN ValueError|ValueError|ValueError|ValueError
+PPL set_max float ValueError|ValueError|ValueError|ValueError
+PPL set_max oo TypeError|TypeError|TypeError|TypeError
+PPL set_max RR ValueError|ValueError|ValueError|ValueError
+PPL set_max -float ValueError|ValueError|ValueError|ValueError
+PPL set_max -oo TypeError|TypeError|TypeError|TypeError
+PPL set_max -RR ValueError|ValueError|ValueError|ValueError
+PPL set_max nan ValueError|ValueError|ValueError|ValueError
+PPL set_max NaN ValueError|ValueError|ValueError|ValueError
+PPL set_min float ValueError|ValueError|ValueError|ValueError
+PPL set_min oo TypeError|TypeError|TypeError|TypeError
+PPL set_min RR ValueError|ValueError|ValueError|ValueError
+PPL set_min -float ValueError|ValueError|ValueError|ValueError
+PPL set_min -oo TypeError|TypeError|TypeError|TypeError
+PPL set_min -RR ValueError|ValueError|ValueError|ValueError
+PPL set_min nan ValueError|ValueError|ValueError|ValueError
+PPL set_min NaN ValueError|ValueError|ValueError|ValueError
+PPL fam_max float ValueError|ValueError|ValueError|ValueError
+PPL fam_max oo TypeError|TypeError|TypeError|TypeError
+PPL fam_max RR ValueError|ValueError|ValueError|ValueError
+PPL fam_max -float ValueError|ValueError|ValueError|ValueError
+PPL fam_max -oo TypeError|TypeError|TypeError|TypeError
+PPL fam_max -RR ValueError|ValueError|ValueError|ValueError
+PPL fam_max nan ValueError|ValueError|ValueError|ValueError
+PPL fam_max NaN ValueError|ValueError|ValueError|ValueError
+PPL fam_min float ValueError|ValueError|ValueError|ValueError
+PPL fam_min oo TypeError|TypeError|TypeError|TypeError
+PPL fam_min RR ValueError|ValueError|ValueError|ValueError
+PPL fam_min -float ValueError|ValueError|ValueError|ValueError
+PPL fam_min -oo TypeError|TypeError|TypeError|TypeError
+PPL fam_min -RR ValueError|ValueError|ValueError|ValueError
+PPL fam_min nan ValueError|ValueError|ValueError|ValueError
+PPL fam_min NaN ValueError|ValueError|ValueError|ValueError
+PPL sum+1<=v float ValueError|ValueError|ValueError|ValueError
+PPL sum+1<=v oo TypeError|TypeError|TypeError|TypeError
+PPL sum+1<=v RR ValueError|ValueError|ValueError|ValueError
+PPL sum+1<=v -float ValueError|ValueError|ValueError|ValueError
+PPL sum+1<=v -oo TypeError|TypeError|TypeError|TypeError
+PPL sum+1<=v -RR ValueError|ValueError|ValueError|ValueError
+PPL sum+1<=v nan ValueError|ValueError|ValueError|ValueError
+PPL sum+1<=v NaN ValueError|ValueError|ValueError|ValueError
+PPL .1sum+.5>=v float ValueError|ValueError|ValueError|ValueError
+PPL .1sum+.5>=v oo TypeError|TypeError|TypeError|TypeError
+PPL .1sum+.5>=v RR ValueError|ValueError|ValueError|ValueError
+PPL .1sum+.5>=v -float ValueError|ValueError|ValueError|ValueError
+PPL .1sum+.5>=v -oo TypeError|TypeError|TypeError|TypeError
+PPL .1sum+.5>=v -RR ValueError|ValueError|ValueError|ValueError
+PPL .1sum+.5>=v nan ValueError|ValueError|ValueError|ValueError
+PPL .1sum+.5>=v NaN ValueError|ValueError|ValueError|ValueError
+PPL v==sum float ValueError|ValueError|ValueError|ValueError
+PPL v==sum oo TypeError|TypeError|TypeError|TypeError
+PPL v==sum RR ValueError|ValueError|ValueError|ValueError
+PPL v==sum -float ValueError|ValueError|ValueError|ValueError
+PPL v==sum -oo TypeError|TypeError|TypeError|TypeError
+PPL v==sum -RR ValueError|ValueError|ValueError|ValueError
+PPL v==sum nan ValueError|ValueError|ValueError|ValueError
+PPL v==sum NaN ValueError|ValueError|ValueError|ValueError
+PPL 0<=.1sum+1<=v float ValueError|ValueError|ValueError|ValueError
+PPL 0<=.1sum+1<=v oo TypeError|TypeError|TypeError|TypeError
+PPL 0<=.1sum+1<=v RR ValueError|ValueError|ValueError|ValueError
+PPL 0<=.1sum+1<=v -float ValueError|ValueError|ValueError|ValueError
+PPL 0<=.1sum+1<=v -oo TypeError|TypeError|TypeError|TypeError
+PPL 0<=.1sum+1<=v -RR ValueError|ValueError|ValueError|ValueError
+PPL 0<=.1sum+1<=v nan ValueError|ValueError|ValueError|ValueError
+PPL 0<=.1sum+1<=v NaN ValueError|ValueError|ValueError|ValueError
+PPL v>=sum>=1 float ValueError|ValueError|ValueError|ValueError
+PPL v>=sum>=1 oo TypeError|TypeError|TypeError|TypeError
+PPL v>=sum>=1 RR ValueError|ValueError|ValueError|ValueError
+PPL v>=sum>=1 -float ValueError|ValueError|ValueError|ValueError
+PPL v>=sum>=1 -oo TypeError|TypeError|TypeError|TypeError
+PPL v>=sum>=1 -RR ValueError|ValueError|ValueError|ValueError
+PPL v>=sum>=1 nan ValueError|ValueError|ValueError|ValueError
+PPL v>=sum>=1 NaN ValueError|ValueError|ValueError|ValueError
+PPL sum-v<=0 float ValueError|ValueError|ValueError|ValueError
+PPL sum-v<=0 RR ValueError|ValueError|ValueError|ValueError
+PPL sum-v<=0 -float ValueError|ValueError|ValueError|ValueError
+PPL sum-v<=0 -RR ValueError|ValueError|ValueError|ValueError
+PPL sum-v<=0 nan ValueError|ValueError|ValueError|ValueError
+PPL sum-v<=0 NaN ValueError|ValueError|ValueError|ValueError
+PPL v*x<=1 float ValueError|ValueError|ValueError|ValueError
+PPL v*x<=1 oo TypeError|TypeError|TypeError|TypeError
+PPL v*x<=1 RR ValueError|ValueError|ValueError|ValueError
+PPL v*x<=1 -float ValueError|ValueError|ValueError|ValueError
+PPL v*x<=1 -oo TypeError|TypeError|TypeError|TypeError
+PPL v*x<=1 -RR ValueError|ValueError|ValueError|ValueError
+PPL pi sum<=v float ValueError|ValueError|ValueError|ValueError
+PPL pi sum<=v oo TypeError|TypeError|TypeError|TypeError
+PPL pi sum<=v RR ValueError|ValueError|ValueError|ValueError
+PPL pi sum<=v -float ValueError|ValueError|ValueError|ValueError
+PPL pi sum<=v -oo TypeError|TypeError|TypeError|TypeError
+PPL pi sum<=v -RR ValueError|ValueError|ValueError|ValueError
+PPL pi sum<=v nan ValueError|ValueError|ValueError|ValueError
+PPL pi sum<=v NaN ValueError|ValueError|ValueError|ValueError
+PPL twice float ValueError|ValueError|ValueError|ValueError
+PPL twice oo TypeError|TypeError|TypeError|TypeError
+PPL twice RR ValueError|ValueError|ValueError|ValueError
+PPL twice -float ValueError|ValueError|ValueError|ValueError
+PPL twice -oo TypeError|TypeError|TypeError|TypeError
+PPL twice -RR ValueError|ValueError|ValueError|ValueError
+PPL twice nan ValueError|ValueError|ValueError|ValueError
+PPL twice NaN ValueError|ValueError|ValueError|ValueError

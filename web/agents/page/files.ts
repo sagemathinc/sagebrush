@@ -5,15 +5,18 @@ import { blockLang } from "../code-color";
 import { drawTokens, tokensOf } from "../../code/tokens";
 import { langOf } from "../../code/langs";
 import { modeKey, modeOf, rememberMode, type DocMode } from "../../doc-mode";
-import type { Artifact } from "../../workspace/agent-chat/events";
+import type { Artifact, Thread } from "../../workspace/agent-chat/events";
 import { guardGestures, type Guard } from "../notebook-artifact";
 import { toast, toastKept } from "./dom";
 import { md, typeset } from "./render";
 import { picturesOf } from "./pictures";
 import { fileLinks, inPlace, mdButtons, mdComing, mdFile, turned, type MdFile } from "./md-file";
-import { hosts, openArtifact, workspace } from "./state";
-import { FILES, paneOf, saveHome } from "./home";
-import { hostKey, renderArtifacts, type Host } from "./pane";
+import { hostAgents, hosts, openArtifact, workspace } from "./state";
+import { FILES, homeRenamed, paneOf, saveHome } from "./home";
+import { closedOf, fileOf as fileOfHost, goesOn, hostKey, renderArtifacts, type Host } from "./pane";
+import { movedKernels } from "./host-kernel";
+import { noted } from "../moves";
+import { historyOf, movedHistories } from "../notebook-chrome";
 import { movedKept, placeArtifact } from "./location-file";
 import { save, state } from "./session";
 import { setHeadKey, setOpenArtifact } from "./state";
@@ -497,6 +500,58 @@ export async function open3d(path: string, kind: "folder" | "notebook") {
   } catch (e) { toast(`Couldn't open the 3D view: ${String((e as Error)?.message ?? e)}`, 6000); }
 }
 
+/** A moved file's view: what it hasn't written goes to the one opened for it now; this browser's own Markdown and code view
+ *  keeps what a refused save left as a copy, as its close does. */
+const letGo = async (h: Host, a: Artifact, place: string, path: string) => {
+  if (h.handOver) return h.handOver(place, path);
+  if (!a.location && (a.kind === "markdown" || a.kind === "code") && h.release) { const r = await h.release(); if (!r.ok) treeToast(r.why, { ms: 8000 }); }
+  await h.dispose?.();
+};
+/** What has a file or folder open that was moved, in a chat (or Home): its tabs go with it. True: one did. `shut`: a copy
+ *  of the chat that nothing is open of. `went` is given the histories of the notebooks that go on, which take them along. */
+export function following(from: TreeAddr, to: TreeAddr, went = new Set<string>()): (t: Thread, shut?: true) => boolean {
+  const under = (p: string) => p === from.path || p.startsWith(from.path === "/" ? "/" : from.path + "/");
+  return (t: Thread, shut?: true) => {
+    let changed = false;
+    for (const art of [...t.artifacts]) {
+      if (!t.artifacts.includes(art) || !art.path || (art.location ?? "browser") !== from.place || !under(art.path)) continue;
+      const now = to.path + art.path.slice(from.path.length), was = art.id;
+      // (in another place, or named as another kind of file (.txt to .md): the tab that file has there)
+      const next = placeArtifact(to.place, now);
+      const there = from.place !== to.place || next.kind !== art.kind || !next.location !== !art.location ? next : null;
+      // (an agent's artifact renamed where it is stays that artifact: its id, by which its card finds it, and its text)
+      const its = from.place === to.place && (art.location ? !art.id.startsWith("loc:") : art.id !== art.path);
+      const id = its ? art.id : there ? there.id : art.location ? `loc:${art.location}:${now}` : now;
+      const k = hostKey(t.id, was), h = shut ? undefined : hosts.get(k);
+      // (a tab of an earlier file of that name)
+      const old = t.artifacts.find((x) => x.id === id && x !== art), shutTab = (x: string) => closedOf(t).has(x);
+      if (old) {
+        const o = shut ? undefined : hosts.get(hostKey(t.id, id));
+        // (something of the person's is in it: both stay as they are)
+        if (o && (o.unsaved?.() || goesOn(o))) { if (h) { h.el.inert = false; h.stay?.(); } continue; }
+        // (one tab for the file: the moved one, unless it's closed and the other isn't)
+        const out = shutTab(was) && !shutTab(id) && !h ? art : old;
+        t.artifacts = t.artifacts.filter((x) => x !== out);
+        if (t.closed) t.closed = [...closedOf(t)].filter((x) => x !== out.id);
+        changed = true;
+        if (out === art) continue;
+        if (o) { hosts.delete(o.key); o.el.remove(); void o.dispose?.(); }
+      }
+      // (a notebook with a kernel goes on as it is, under its new name)
+      if (h && from.place === to.place && !there && h.moved?.(now)) { went.add(historyOf(from.place, art.path)); hosts.delete(k); h.key = hostKey(t.id, id); hosts.set(h.key, h); h.el.inert = false; }
+      else if (h) { hosts.delete(k); h.el.remove(); void letGo(h, art, to.place, now); }
+      if (there) { delete art.location; delete art.lang; Object.assign(art, there, { turn_id: art.turn_id, ...(its ? { body: art.body } : {}) }); }
+      else if (next.lang && next.path!.split(".").pop() !== art.path.split(".").pop()) art.lang = next.lang;
+      art.id = id; art.path = now; art.title = now.split("/").pop() || now;
+      if (Array.isArray(t.closed)) t.closed = t.closed.map((x) => (x === was ? id : x));
+      if (!shut && openArtifact === was && paneOf() === t) setOpenArtifact(id);
+      if (t === FILES) homeRenamed(was, id);
+      changed = true;
+    }
+    return changed;
+  };
+}
+
 /** The Files tree in `container`, over this browser's workspace and the other registered locations. */
 export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   if (tree || !workspace) return;
@@ -513,13 +568,6 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
     return { place: loc.id, label: mine ? "My files" : loc.label, io: ioOf(loc), state: mine ? "connected" : loc.status() === "online" ? "connected" : "offline", slow: silentHost(loc), line: mine ? mine.line : placeLine(loc), icon: mine ? "☁" : placeIcon(loc), writable: loc.writable(), kind: loc.kind, draws: loc.kind === "browser" };
   });
   // (an artifact's file as the tree names it: a place's own, or this browser's)
-  // (a moved file's view: what it hasn't written goes to the one opened for it now; this browser's own Markdown and code
-  //  view keeps what a refused save left as a copy, as its close does)
-  const letGo = async (h: Host, a: Artifact, place: string, path: string) => {
-    if (h.handOver) return h.handOver(place, path);
-    if (!a.location && (a.kind === "markdown" || a.kind === "code") && h.release) { const r = await h.release(); if (!r.ok) treeToast(r.why, { ms: 8000 }); }
-    await h.dispose?.();
-  };
   const fileOf = (a: Artifact | null | undefined): TreeAddr | null => (a?.path ? { place: a.location ?? "browser", path: a.path } : null);
   tree = createFiles({
     places,
@@ -538,8 +586,7 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
     // (a file or folder about to move: what's open of it beside the chat saved first)
     moving: async (a) => {
       const under = (p: string | null) => p !== null && (p === a.path || p.startsWith(a.path === "/" ? "/" : a.path + "/"));
-      const pathOfId = (id: string) => (id.startsWith(`loc:${a.place}:`) ? id.slice(`loc:${a.place}:`.length) : a.place === "browser" && id.startsWith("/") ? id : null);
-      const open = [...hosts.entries()].filter(([key]) => under(pathOfId(key.slice(key.indexOf("\u0000") + 1)))).map(([, h]) => h);
+      const open = [...hosts.entries()].filter(([key]) => { const f = fileOfHost(key); return f?.place === a.place && under(f.path); }).map(([, h]) => h);
       // (nothing typed in it from here till it's moved: it would go to the file as it was, left behind)
       const back = () => { for (const h of open) { h.el.inert = false; h.stay?.(); } };
       for (const h of open) h.el.inert = true;
@@ -549,32 +596,16 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
     // (a file or folder moved or renamed, within a place or to another one: each tab of it, or of what's in it, follows it:
     //  its new place, path, title and view (read again from where it is now), what wasn't written yet with it)
     moved: (from, to) => {
-      const under = (p: string) => p === from.path || p.startsWith(from.path === "/" ? "/" : from.path + "/");
       movedKept(from, to);
+      movedKernels(from.place, from.path, from.place === to.place ? to.path : null);
       for (const f of hooks.fileMoved) f(from, to);
-      for (const t of [FILES, ...state.threads]) {
-        let changed = false;
-        for (const art of t.artifacts) {
-          if (!art.path || (art.location ?? "browser") !== from.place || !under(art.path)) continue;
-          const now = to.path + art.path.slice(from.path.length), was = art.id;
-          // (in another place, or named as another kind of file (.txt to .md): the tab that file has there)
-          const next = placeArtifact(to.place, now);
-          const there = from.place !== to.place || next.kind !== art.kind || !next.location !== !art.location ? next : null;
-          // (an agent's artifact renamed where it is stays that artifact: its id, by which its card finds it, and its text)
-          const its = from.place === to.place && !art.location && art.id !== art.path;
-          const id = there && !its ? there.id : art.location ? `loc:${art.location}:${now}` : art.id === art.path ? now : art.id;
-          if (t.artifacts.some((x) => x.id === id && x !== art)) { const h = hosts.get(hostKey(t.id, was)); if (h) h.el.inert = false; continue; }
-          const k = hostKey(t.id, was), h = hosts.get(k);
-          if (h) { hosts.delete(k); h.el.remove(); void letGo(h, art, to.place, now); }
-          if (there) { delete art.location; delete art.lang; Object.assign(art, there, { turn_id: art.turn_id, ...(its ? { body: art.body } : {}) }); }
-          else if (next.lang && next.path!.split(".").pop() !== art.path.split(".").pop()) art.lang = next.lang;
-          art.id = id; art.path = now; art.title = now.split("/").pop() || now;
-          if (Array.isArray(t.closed)) t.closed = t.closed.map((x) => (x === was ? id : x));
-          if (openArtifact === was && paneOf() === t) setOpenArtifact(id);
-          changed = true;
-        }
-        if (changed) (t === FILES ? saveHome() : save());
-      }
+      const went = new Set<string>(), follow = following(from, to, went);
+      if (follow(FILES)) saveHome();
+      if (state.threads.map((t) => follow(t)).some(Boolean)) save();
+      noted(from, to, () => ({
+        ...(hostAgents ? { chats: hostAgents.follow(from.path, follow) } : {}),
+        ...(from.place !== "browser" && to.place !== "browser" ? { histories: movedHistories(from, to, went) } : {}),
+      }));
       setHeadKey("");
       renderArtifacts();
     },

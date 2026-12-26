@@ -7,7 +7,7 @@ import {
   raiseNameError, unexpectedKeyword,
 } from "./object";
 import * as O from "./ops";
-import { takeCtrlC } from "./interrupt";
+import { raiseCtrlC } from "./ctrlc";
 import { repr, reprValue, asciiValue, str, format, formatFixed, roundToDecimalMultiple } from "./format";
 import * as Ty from "./types";
 import { documentBuiltin } from "./builtin-docs";
@@ -391,7 +391,7 @@ function sum(it: any, start: any = 0): any {
       else for (let j = 0; j < c; j++, x += step) acc += BigInt(x);
       acc += BigInt(small);
       k -= c;
-      if (takeCtrlC()) raise(T.KeyboardInterrupt);
+      raiseCtrlC();
     }
     return O.normBig(acc);
   }
@@ -582,6 +582,7 @@ function roundImpl(x: any, nd: any = null): any {
       return Number.isSafeInteger(r) ? r + 0 : O.normBig(BigInt(r));
     }
     const n = Number(O.index(nd));
+    if (v !== v) return O.floatFromBits(O.floatBits(x, v));
     if (!Number.isFinite(v) || v === 0) return x;
     if (n >= 0) return O.mkfloat(n > 330 ? v : parseFloat(formatFixed(v, n)));
     // Half of 10**309 exceeds the largest finite double.

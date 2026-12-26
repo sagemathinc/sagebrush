@@ -37,6 +37,8 @@ export const FILES = { id: "\u0001files", title: "Files", entries: [], artifacts
 export const paneOf = (): Thread => (fileMode ? FILES : current());
 const HOME_KEY = "sb-home-tabs-v1";
 let homeOpen: string | null = null; // (Home's tab shown, kept while a chat is shown)
+/** Its file was renamed: the same tab, by its new id. */
+export const homeRenamed = (was: string, id: string) => { if (homeOpen === was) homeOpen = id; };
 let placePushed = ""; // (the place the address last said: a different one is a new history entry)
 let placeReady = false; // (the address is the page's own once the start has read it: startPlace)
 

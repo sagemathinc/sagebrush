@@ -1932,15 +1932,12 @@ def _is_number_beside(x):
 
 
 def _is_polynomial(x):
-    """Whether x is a polynomial in one variable over the rationals or a number field."""
-    m = _sys.modules.get("_sage_poly")
-    return _is_nf_polynomial(x) or m is not None and isinstance(x, m.Polynomial)
+    return _is_a(x, _POLYNOMIALS)
 
 
 def _real_order(K):
-    """Whether the elements of the absolute field K have the order of real numbers: a real quadratic field, or
-    one with a real embedding chosen."""
-    return bool(K._f[1] ** 2 > 4 * K._f[0] if K._n == 2 else K._n == 1 or K._real_embedding())
+    """Whether the chosen root certifies a real embedding."""
+    return getattr(K, "_embedding_key", None) is not None and K._real_embedding()
 
 
 def _nf_embedded(K):
@@ -2040,8 +2037,6 @@ class NumberFieldElement(_RationalValue):
     norm. This is the value at both embeddings, so none has to be chosen::
 
         sage: K.<a> = NumberField(x^2 + 5); L.<r> = NumberField(x^3 - 2)
-        sage: abs(a + 1)  # sagebrush only (Sage: ValueError)
-        sqrt(6)
         sage: abs(QuadraticField(-5).gen() + 1)
         sqrt(6)
         sage: abs(r + 1), abs(NumberField(x^3 - 2, 's', embedding=1.26).gen())
@@ -2156,7 +2151,12 @@ class NumberFieldElement(_RationalValue):
 
     def __hash__(self):
         if all(x == 0 for x in self._c[1:]):
-            return hash(self._c[0])
+            c = self._c[0]
+            if c.denominator != 1:
+                # (as the equal rational number, whose hash is Sage's)
+                from sage_all import Rational
+                return hash(Rational(c))
+            return hash(c)
         if _nf_embedded(self._K) or _cyclo_order(self._K) is not None:
             # (equal elements of QuadraticField(2), QuadraticField(8) and CyclotomicField(8) hash alike; Sage's
             # zeta9^3 and zeta3 are equal with different hashes, audit B1356)
@@ -2200,24 +2200,18 @@ class NumberFieldElement(_RationalValue):
         if isinstance(other, NumberFieldElement):
             if other._K is self._K or other._K == self._K:
                 return other._c == self._c
-            # Cyclotomic generators have compatible standard embeddings.
-            if hasattr(self._K, "_cyclotomic_order") and hasattr(other._K, "_cyclotomic_order"):
-                return _cyclotomic_coordinates(self) == _cyclotomic_coordinates(other)
-            # Otherwise only rationals compare across different fields.
-            if all(c == 0 for c in self._c[1:]) and all(c == 0 for c in other._c[1:]):
-                return self._c[0] == other._c[0]
-            return _nf_embedded(self._K) and _nf_embedded(other._K) and _more()._same_number(self, other)
+            from _sage_order import field_order, operator
+            return field_order(self, other, operator.eq)
         from _sage_poly import Polynomial
         if isinstance(other, Polynomial):
             if other.degree() > 0:
                 return False
             other = other[0]
-        if type(other).__name__ == "FractionFieldElement":
+        if type(other).__name__ in ("FractionFieldElement", "RealIntervalElement"):
             return NotImplemented  # (N(3) == 3*x/x in Frac(N[x]))
-        if _is_expression(other) and not _nf_embedded(self._K):
-            return False  # (no common parent, as Sage: also N(3) == SR(3))
-        if _inexact_number(other) or _nf_embedded(self._K) and (_is_expression(other) or _is_algebraic(other)):
-            return _more()._embedded_value_eq(self, other)
+        if _is_expression(other) or _inexact_number(other):
+            from _sage_order import field_order, operator
+            return field_order(self, other, operator.eq)
         try:
             o = self._coerce(other)
         except TypeError:
@@ -2225,20 +2219,17 @@ class NumberFieldElement(_RationalValue):
         return o._c == self._c
 
     def _cmp_scalar_left(self, scalar):
-        # With no real place selected, ordering need not be antisymmetric.
         return self._K(scalar)._compare(self)
 
     def _compare(self, other):
         if not isinstance(other, (int, NumberFieldElement, _sa().Rational)):
             raise TypeError("cannot order these elements")
-        mixed = isinstance(other, NumberFieldElement) and other._K is not self._K and other._K != self._K
         try:
             other = self._coerce(other)
         except TypeError:
             return _more()._compare_numbers(self, other)
         if self._c[1:] == other._c[1:]:
-            # (two elements whose difference is rational: by it, in every field; Sage answers False
-            # to both N(1) < 5 and N(1) > 5 in N = NumberField(x^3 - 2))
+            # Every embedding preserves rational differences.
             return (self._c[0] > other._c[0]) - (self._c[0] < other._c[0])
         if self._K._n == 2:
             from _sage_nfpoly import _element_key
@@ -2248,57 +2239,37 @@ class NumberFieldElement(_RationalValue):
             diff = self - other
             c = self._K._to_user(diff._c)
             return q._embed_nf(c, self._K._chosen_root())._cmp(0)
-        if self._c == other._c:
-            return 0
         if _nf_embedded(self._K):
-            # (the embedded numbers' difference is real: by its sign.  1/2*(z + 1/z) < 1 for z = zeta8, while Sage says
-            # that each is greater than the other)
-            s = _more()._real_sign(self - other)
-            if s:
-                return s
-            if mixed:
-                # (z < QuadraticField(2).gen(): by real part, then imaginary part, from both sides)
-                return _more()._algebraic(self)._cmp(_more()._algebraic(other))
-        # Otherwise general absolute elements have no strict less-than
-        # relation. Distinct values compare greater in both directions,
-        # so sorting preserves the input order.
-        return 1
+            return _more()._algebraic(self)._cmp(_more()._algebraic(other))
+        from _sage_nf_embed import _ordered_roots
+        from _sage_qqbar import _embed_nf
+        root = _ordered_roots(self._K)[0]
+        return _embed_nf(self._K._to_user((self - other)._c), root)._cmp(0)
 
     def __lt__(self, other):
-        if _is_number_beside(other):
-            return self._order(other, "<")
-        if _is_polynomial(other):
-            return NotImplemented  # (its class compares them)
-        return self._compare(other) < 0
+        import operator
+        from _sage_order import field_order
+        return field_order(self, other, operator.lt)
 
     def __le__(self, other):
-        if _is_number_beside(other):
-            return self._order(other, "<=")
-        if _is_polynomial(other):
-            return NotImplemented  # (its class compares them)
-        return self._compare(other) <= 0
+        import operator
+        from _sage_order import field_order
+        return field_order(self, other, operator.le)
 
     def __gt__(self, other):
-        if _is_number_beside(other):
-            return self._order(other, ">")
-        if _is_polynomial(other):
-            return NotImplemented  # (its class compares them)
-        return self._compare(other) > 0
+        import operator
+        from _sage_order import field_order
+        return field_order(self, other, operator.gt)
 
     def __ge__(self, other):
-        if _is_number_beside(other):
-            return self._order(other, ">=")
-        if _is_polynomial(other):
-            return NotImplemented  # (its class compares them)
-        return self._compare(other) >= 0
+        import operator
+        from _sage_order import field_order
+        return field_order(self, other, operator.ge)
 
     def __ne__(self, other):
-        if _nf_embedded(self._K) and _symbolic_side(other, self._K):
-            # (K(-1) != y was the bool True)
-            try:
-                return _more()._sa().SR(self) != other
-            except NotImplementedError:
-                pass  # (no form in radicals: by the value, as ==)
+        if _is_expression(other):
+            from _sage_order import field_order, operator
+            return field_order(self, other, operator.ne)
         r = self.__eq__(other)
         return r if r is NotImplemented else not r
 
@@ -2319,7 +2290,7 @@ class NumberFieldElement(_RationalValue):
             return other
         if _is_tower_element(other):
             raise TypeError("arithmetic belongs to the extension")
-        if _is_a(other, _POLYNOMIALS) or _is_a(other, _FRACTIONS):
+        if _is_polynomial(other) or _is_a(other, _FRACTIONS):
             # (K(f) converts a constant f, but arithmetic with f is in f's ring)
             raise TypeError("cannot coerce %r into %r" % (other, self._K))
         if _is_expression(other) or _is_algebraic(other):
@@ -2650,13 +2621,11 @@ class NumberFieldElement(_RationalValue):
             (sqrt5, sqrt(6))
             sage: x = polygen(QQ, 'x'); M.<b> = NumberField(x^2 + 5); abs(b), abs(b).parent()
             (sqrt5, Number Field in sqrt5 with defining polynomial x^2 - 5)
-            sage: abs(b + 1)  # sagebrush only (Sage: ValueError)
-            sqrt(6)
             sage: N.<c> = NumberField(x^2 + 4); abs(N(2)), abs(c + 1)  # sagebrush only (Sage: ValueError)
             (2, sqrt(5))
         """
         K = self._K
-        if K._n == 2 and not _real_order(K):
+        if K._n == 2 and K._f[1] ** 2 < 4 * K._f[0]:
             # Q(sqrt(-d)) has the same positive radicand d for every
             # choice of generator. An order uses the positive embedding.
             d = _sa().squarefree_part(4 * K._f[0] - K._f[1] ** 2)
@@ -2666,7 +2635,9 @@ class NumberFieldElement(_RationalValue):
             # Both embeddings give the same value, so none has to be chosen:
             # a root outside Q(sqrt(d)) is the exact positive radical.
             N = _sa().QQ(self.norm())
-            F = QuadraticField(d, "sqrt%s" % d, embedding=embedded or not (N.is_square() or (N * d).is_square()))
+            if not embedded and not (N.is_square() or (N * d).is_square()):
+                raise ValueError("the norm has no square root in this real quadratic field")
+            F = QuadraticField(d, "sqrt%s" % d, embedding=embedded)
             return F(N).sqrt()
         if K._n == 2 or K._real_embedding():
             return -self if self._compare(0) < 0 else self
@@ -2779,15 +2750,26 @@ class NumberFieldElement(_RationalValue):
         return _q(sum(m[i][i] for i in range(len(m))))
 
     def valuation(self, P):
-        """The normalized valuation at a prime ideal.
+        """The normalized valuation at a prime ideal P of the field, or at an
+        element that generates one.
 
         EXAMPLES::
 
             sage: x = polygen(QQ, 'x')
             sage: K.<a> = NumberField(x^2 + 5)
-            sage: (a/2).valuation(K.prime_above(2))
-            -2
+            sage: (a/2).valuation(K.prime_above(2)), K(50).valuation(a)
+            (-2, 4)
+            sage: K(1/2).valuation(2)
+            Traceback (most recent call last):
+            ...
+            TypeError: P must be an ideal
         """
+        from _sage_nf_ideal import NumberFieldIdeal
+        if not isinstance(P, (NumberFieldIdeal, NumberFieldElement)):
+            # (an integer too: the prime 2 need not generate a prime ideal)
+            raise TypeError("P must be an ideal")
+        if P._K != self._K:
+            raise ValueError("P must be an ideal in the same number field")
         return self._K.ideal(self).valuation(P)
 
     def multiplicative_order(self):
@@ -2877,6 +2859,9 @@ def _named_field(K, latex_name, embedding):
     if embedding is not None:
         from _sage_nf_embed import _set_embedding
         _set_embedding(K, embedding)
+        # Keep the declared exact target alongside the certified root index.
+        if _is_algebraic(embedding) and embedding.parent() is _sa().AA:
+            K._embedding_key = ("AlgebraicReal", K._embedding_key[1])
     return _unique(K)
 
 

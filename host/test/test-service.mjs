@@ -5,7 +5,7 @@
 // ci: checks.1 order=67 runner=bun
 import { DEFAULT_NAME, PASS_ENV, expand, launchdLabel, launchdPlist, plistPath, serviceOwner, systemdQuote, systemdUnit, takeOpts, unitPath } from "../src/release/service.ts";
 import * as svc from "../src/release/service.ts";
-import { awayFrom, command, containerId, lingerText, lingering, linkText, noBusText, noUserBus, shellWord } from "../src/release/advice.ts";
+import { awayFrom, command, containerId, lingerText, lingering, linkText, noBusText, noUserBus, shellWord, siteText } from "../src/release/advice.ts";
 import { choosePort, keepPort, keptPort, portFile, portHelp, portTaken, portWhy } from "../src/link/port.ts";
 import { originOf, runOptions, siteNotAllowed } from "../src/options.ts";
 import { folderProblem, ownEntries } from "../src/release/own.ts";
@@ -104,6 +104,7 @@ if (was === undefined) delete process.env.SB_CALLER_CWD; else process.env.SB_CAL
   ok(j(svc.serviceArgs("/h", {}, a.args).args) === j(a.args), "…from either spelling");
   a = svc.serviceArgs("/h", { "--port": ["5000"], "--origin": ["https://c.example"], "--relay": [""] }, before);
   ok(j(a.args) === j(["--dir=/h", "--origin=https://c.example", "--port=5000", "--work=/w", "--name=desk"]) && j(a.kept) === j(["--work=/w", "--name-host=desk"]), "a new value replaces the old (all the old origins too); an empty one drops the option", a);
+  ok(j(svc.serviceArgs("/h", {}, svc.serviceArgs("/h", { "--direct": ["off"] }, []).args).args) === j(["--dir=/h", "--direct=off"]), "direct connections off: still off as it's installed again");
   ok(j(svc.serviceArgs("/h", { "--port": ["1", "2"] }, []).args) === j(["--dir=/h", "--port=2"]), "an option given twice: the last one");
   a = svc.serviceArgs("/h", { "--name-host": ["-x"], "--origin": ["https://Site.example/", "https://site.example:443"] }, []);
   const o = runOptions(a.args);
@@ -115,6 +116,7 @@ if (was === undefined) delete process.env.SB_CALLER_CWD; else process.env.SB_CAL
   ok(runOptions(["--site=https://bücher.example/"]).site === "https://xn--bcher-kva.example" && runOptions(["--site=https://a.example/course/x"]).site === "https://a.example", "the site is its origin, as a browser writes it");
   ok(runOptions(["--site=http://[::1]:8787"]).site === "http://[::1]:8787" && runOptions(["--site=http://127.0.0.1:8787"]).site === "http://127.0.0.1:8787" && /--site/.test(no(() => runOptions(["--site=http://[fe80::1]:8787"])) ?? ""), "a site on this computer's loopback, IPv6's too; http: to any other address is refused");
   ok(siteNotAllowed(runOptions(["--site=https://a.example"])) === "https://a.example" && siteNotAllowed(runOptions(["--site=https://a.example/", "--origin=https://a.example/"])) === null && siteNotAllowed(runOptions([])) === null, "a --site whose page couldn't connect over loopback (no --origin for it) is noticed");
+  { const odd = siteNotAllowed(runOptions(["--site=https://a$(b)'c.example"])); ok(siteText("https://a.example", ["https://b.example"]).endsWith("give --origin=https://a.example too") && siteText(odd, []).includes(shellWord(`--origin=${odd}`)) && shellWord(`--origin=${odd}`).startsWith("'"), "…and the option that lets it in is given as one word for a shell", siteText(odd, [])); }
 }
 // (the end of a log that install shows: never a link, never the same line twice, nothing a terminal would act on)
 {
