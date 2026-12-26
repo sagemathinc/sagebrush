@@ -524,7 +524,7 @@ check("a native call still runs", P.factor([-1, 0, 1]), (1, [([-1, 1], 1), ([1, 
 
 # what the process itself holds is in the room under a limit, not in the
 # engine's share (#25443: 300 MB of the person's own data refused every call
-# under a 3 GB limit): a limit on the process's data, measured for real
+# that reserves memory under a 3 GB limit): a limit on the process's data, measured for real
 if sys.platform == "linux":
     from sagebrush import _native as _n25443
 
@@ -533,14 +533,15 @@ if sys.platform == "linux":
         _t2.sleep(0.15)
         _s = _n25443.ledger_snapshot()
         try:
-            _r = P.factor([-1, 0, 1])
+            _r = S.bernoulli(20000).numerator() % 1000003
         except MemoryError:
             _r = "MemoryError"
         return _s["total"], _s["certified"], _r
 
+    _b = S.bernoulli(20000).numerator() % 1000003
     _own = bytearray(400 * 1000**2)
     for _gb in (3, 4):
-        check("a session holding 400 MB, limited to %d GB" % _gb, _limited(_gb * 1000**3), (_gb * 1000**3, True, (1, [([-1, 1], 1), ([1, 1], 1)])))
+        check("a session holding 400 MB, limited to %d GB" % _gb, _limited(_gb * 1000**3), (_gb * 1000**3, True, _b))
     check("under a limit it is already past, a call is refused", _limited(200 * 1000**2), (200 * 1000**2, True, "MemoryError"))
     del _own
 C._set_sources()
