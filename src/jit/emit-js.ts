@@ -11,7 +11,7 @@ import { isFloat } from "./contract-python";
 import { type Contract, atLine, plain, refuse } from "./infer";
 import { type Ctx, Deopt, H, INTR, box, genNow, newCtx, rollback, unbox, unboxValue, whole } from "./rt";
 import { structured } from "./structured";
-import { always, type Spec } from "./state";
+import { always, fast as flexible, type Spec } from "./state";
 import { repeats } from "./wide";
 import { type Callee, type Shares, exactObjects, sharing } from "./identity";
 import { type Direct, drawPlan, gather, median, reduce32, sample } from "./python-ops";
@@ -277,6 +277,9 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
             if (i.op === "pow") return y && [2, 3].includes((y as Inst).imm as number) && (y as Inst).op === "const" ? `${Array((y as Inst).imm).fill(l).join(" * ")} + 0` : `Math.pow(${l}, ${r}) + 0`;
           }
           const f = ARITH[i.op]?.[rk] ?? refuse(`${i.op} giving ${rk} in the JS backend`);
+          if (flexible.on && !slow && i.op === "pow" && (rk === "f64:py" || rk === "f64:np")) return `H.${rk === "f64:py" ? "fpow" : "Fpow"}(${l}, ${r}, Math.pow)`;
+          // (a Python int that is no int64 raises beside an np.int64, also where the result would be small)
+          if (slow && rk === "i64:np" && (i.op === "fdiv" || i.op === "mod")) return f(`H.narrow(${l})`, `H.narrow(${r})`);
           if (slow && rk === "f64:py") {
             // The result tag alone cannot distinguish int/int from float division.
             if (i.op === "div") {
