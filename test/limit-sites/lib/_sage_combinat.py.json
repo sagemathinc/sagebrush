@@ -64,17 +64,7 @@
   "owner": "Sage kernel",
   "reason": "The user-specified bounds define which integer lists belong to the family."
  },
- "lib/_sage_combinat.py :: Compositions._key :: return (self._n, given(\"length\", given(\"min_length\", 0)), given(\"length\", given(\"max_length\")), #0": {
-  "class": "none",
-  "owner": "Sage kernel",
-  "reason": "The user-specified bounds define which integer lists belong to the family."
- },
- "lib/_sage_combinat.py :: Compositions._key :: self._min, given(\"max_part\"), self._slope) #0": {
-  "class": "none",
-  "owner": "Sage kernel",
-  "reason": "The user-specified bounds define which integer lists belong to the family."
- },
- "lib/_sage_combinat.py :: Compositions._parts :: return _integer_lists(self._n, self._min, self._max, self._lo, self._hi, self._slope) #0": {
+ "lib/_sage_combinat.py :: Compositions._parts :: return _integer_lists(self._n, self._min, self._max, self._lo, self._hi, self._slope, reverse=reverse) #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "The user-specified bounds define which integer lists belong to the family."
@@ -94,17 +84,22 @@
   "owner": "Sage kernel",
   "reason": "The user-specified bounds define which integer lists belong to the family."
  },
- "lib/_sage_combinat.py :: Partitions.__init__ :: and min_length is None and max_length is None) #0": {
+ "lib/_sage_combinat.py :: Partitions.__init__ :: def __init__(self, n, length=None, max_part=None, min_part=None, max_slope=None, parts_in=_unspecified, *, #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "The user-specified bounds define which integer lists belong to the family."
  },
- "lib/_sage_combinat.py :: Partitions.__init__ :: def __init__(self, n, length=None, max_part=None, min_part=None, max_slope=None, *, #0": {
+ "lib/_sage_combinat.py :: Partitions.__init__ :: del self._bounds[\"max_slope\"] #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "The user-specified bounds define which integer lists belong to the family."
  },
  "lib/_sage_combinat.py :: Partitions.__init__ :: if length is not None and (min_length is not None or max_length is not None): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "The user-specified bounds define which integer lists belong to the family."
+ },
+ "lib/_sage_combinat.py :: Partitions.__init__ :: if self._bounds.get(\"max_slope\") == 0: #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "The user-specified bounds define which integer lists belong to the family."
@@ -134,55 +129,70 @@
   "owner": "Sage kernel",
   "reason": "the max_part keyword of Partitions and its stored value: a parameter name, it refuses nothing"
  },
+ "lib/_sage_combinat.py :: Partitions.__init__ :: self._min, self._max, self._slope = 1, -1, 0 #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "The user-specified bounds define which integer lists belong to the family."
+ },
  "lib/_sage_combinat.py :: Partitions.__init__ :: self._part_bounds = max_part is not None or min_part != 1 #0": {
   "class": "none",
   "owner": "sage",
   "reason": "The user-specified bounds define which partitions belong to the parent."
+ },
+ "lib/_sage_combinat.py :: Partitions.__init__ :: self._range = min_length is not None or max_length is not None #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "The user-specified bounds define which integer lists belong to the family."
  },
  "lib/_sage_combinat.py :: Partitions.__init__ :: self._slope = min(0, self._bounds.get(\"max_slope\", 0)) #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "The user-specified bounds define which integer lists belong to the family."
  },
- "lib/_sage_combinat.py :: Partitions.__init__ :: self._slope_bounds = min_slope is not None or max_slope is not None #0": {
+ "lib/_sage_combinat.py :: Partitions.__init__ :: self._slope_bounds = self._min_slope is not None or \"max_slope\" in self._bounds #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "The user-specified bounds define which integer lists belong to the family."
  },
- "lib/_sage_combinat.py :: Partitions.__repr__ :: b, hi = min(self._max, max(n, a)), min(self._hi, max(n, lo)) #0": {
+ "lib/_sage_combinat.py :: Partitions.__repr__ :: largest = min(self._max, self._n) #0": {
   "class": "none",
   "owner": "Sage kernel",
-  "reason": "the max_part keyword of Partitions and its stored value: a parameter name, it refuses nothing"
+  "reason": "The user-specified bounds define which integer lists belong to the family."
  },
  "lib/_sage_combinat.py :: Partitions._accepts :: and all(self._min <= v <= self._max for v in parts) #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "The user-specified bounds define which integer lists belong to the family."
  },
- "lib/_sage_combinat.py :: Partitions._key :: if (key, v) not in ((\"min_part\", 1), (\"max_slope\", 0)))) #0": {
+ "lib/_sage_combinat.py :: Partitions._incompatible_bounds :: (self._n > 0 and self._min > min(self._n, self._max)) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "The user-specified bounds define which partitions belong to the parent."
+ },
+ "lib/_sage_combinat.py :: Partitions._parts :: raise NotImplementedError(\"enumerating partitions with negative allowed parts\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Enumeration with negative allowed parts is not supported."
+ },
+ "lib/_sage_combinat.py :: Partitions._parts :: return _integer_lists(self._n, self._min, self._max, self._lo, self._hi, self._slope, #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "The user-specified bounds define which integer lists belong to the family."
- },
- "lib/_sage_combinat.py :: Partitions._parts :: return _integer_lists(self._n, self._min, self._max, self._lo, self._hi, self._slope, min_slope=self._min_slope) #0": {
-  "class": "none",
-  "owner": "Sage kernel",
-  "reason": "constraint parameters of integer-list families and their structural equality key; they bound which lists belong, refusing nothing"
- },
- "lib/_sage_combinat.py :: Partitions.cardinality :: return _Z(_bounded_partitions(self._n, self._min, self._max, self._lo, self._hi)) #0": {
-  "class": "none",
-  "owner": "Sage kernel",
-  "reason": "the max_part keyword of Partitions and its stored value: a parameter name, it refuses nothing"
  },
  "lib/_sage_combinat.py :: Partitions.cardinality :: c = _count_partitions(self._n, self._min, self._max, self._lo, self._hi, self._slope, self._min_slope) #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "The user-specified bounds define which integer lists belong to the family."
  },
- "lib/_sage_combinat.py :: Partitions.first :: (self._n > 0 and self._min > min(self._n, self._max)) #0": {
+ "lib/_sage_combinat.py :: Partitions.cardinality :: raise NotImplementedError(\"counting partitions with negative allowed parts\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Enumeration with negative allowed parts is not supported."
+ },
+ "lib/_sage_combinat.py :: Partitions.cardinality :: return _Z(_bounded_partitions(self._n, self._min, self._max, self._lo, self._hi)) #0": {
   "class": "none",
-  "owner": "sage",
-  "reason": "The user-specified bounds define which partitions belong to the parent."
+  "owner": "Sage kernel",
+  "reason": "the max_part keyword of Partitions and its stored value: a parameter name, it refuses nothing"
  },
  "lib/_sage_combinat.py :: Poset :: sage: P.cardinality(), sorted(P.minimal_elements()), P.maximal_elements() #0": {
   "class": "none",
@@ -213,6 +223,16 @@
   "class": "none",
   "owner": "Sage kernel",
   "reason": "The family is infinite: there is no list and no uniform random element, in Sage too."
+ },
+ "lib/_sage_combinat.py :: _CompositionImage.__contains__ :: raise NotImplementedError() #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Matches the exception for this operation on the corresponding Sage enumerated set."
+ },
+ "lib/_sage_combinat.py :: _IntegerListsParent._key :: bounds[\"min_length\"] = bounds[\"max_length\"] = bounds.pop(\"length\") #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "The user-specified bounds define which integer lists belong to the family."
  },
  "lib/_sage_combinat.py :: _admit_depth :: if need > limit: #0": {
   "class": "2",
@@ -304,10 +324,10 @@
   "owner": "Sage kernel",
   "reason": "Detect the CLI to reproduce frozenset iteration order for integer and nested sets."
  },
- "lib/_sage_combinat.py :: _integer_lists :: def _integer_lists(n, minp, maxp, lo, hi, slope, floor=(), ceiling=(), min_slope=None): #0": {
+ "lib/_sage_combinat.py :: _integer_lists :: def _integer_lists(n, minp, maxp, lo, hi, slope, floor=(), ceiling=(), #0": {
   "class": "none",
   "owner": "Sage kernel",
-  "reason": "constraint parameters of integer-list families and their structural equality key; they bound which lists belong, refusing nothing"
+  "reason": "The user-specified bounds define which integer lists belong to the family."
  },
  "lib/_sage_combinat.py :: _integer_lists :: slope <= 0. A composition can start afresh at maxp after each part. #0": {
   "class": "none",

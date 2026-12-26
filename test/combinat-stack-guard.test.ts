@@ -83,3 +83,32 @@ test("external sequence lookup and LaTeX viewing refuse explicitly", () => {
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout, "OEIS lookup requires network access\nview requires an external LaTeX installation and viewer\n");
 });
+
+test("refinement and coarsening lists check the budget before iteration", () => {
+  const r = run(
+    "import _capacity\n" +
+    "_capacity.heap_figure = lambda: 84 * 1024**2\n" +
+    "for P in (Composition([17]).finer(), Composition([1]*17).fatter()):\n" +
+    "    print(P.cardinality(), P.first() == [1]*17)\n" +
+    "    try:\n" +
+    "        P.list()\n" +
+    "    except MemoryError as e:\n" +
+    "        print(type(e).__name__, e.allowance_for, e.limit_bytes)\n");
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "65536 True\nSagebrushMemoryError one list 22020096\n".repeat(2));
+});
+
+test("families made in a loop are freed, and one made again soon is the same object", () => {
+  const r = run(`
+import _sage_enumerated as e
+P = Partitions(5)
+for i in range(3000):
+    Permutations(i)
+for i in range(300):
+    Permutations([i, i + 1, i + 2, i + 3, i + 4, i + 5]).list()
+c = e._families
+print(c._total <= e._LIVE_SIZE, c._total == sum(c._sizes.values()), len(c._kept) == len(c._sizes) < 2000)
+print(P == Partitions(5), Permutations(4) is Permutations(4), Partitions(6)([3, 3]).parent() is Partitions(6))
+`);
+  assert.equal(r.stdout.trim(), "True True True\nTrue True True", r.stderr);
+});

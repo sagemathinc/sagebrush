@@ -13,11 +13,19 @@ accepted and ignored).
 """
 
 from . import modsym, ap, mf, poly, nf, linalg
-# (how figures are shown, in every language: "auto", "svg", "png" or "both"; MATLAB's and Magma's sagebrush_figures)
-from _graphics import figures
 
 __all__ = ["modsym", "ap", "mf", "poly", "nf", "linalg", "capabilities", "limit", "stop_points", "progress_snapshot",
            "figures", "engine_info"]
+
+
+def figures(mode=None):
+    """How figures are shown, in every language: "auto" (an SVG, unless it would be over 1 MiB: then a sharp PNG, said
+    under it), "svg", "png" (drawn at twice the size, sharp on a high-density screen) or "both"; "reset": the default
+    again.  Without an argument, the current one.  (MATLAB's and Magma's sagebrush_figures.)"""
+    # (imported here, not above: Sage mode's and Magma mode's starts import this package, and _graphics is about 5 MB
+    # of heap that a session without a figure never needs; test/start-modules.test.ts)
+    from _graphics import figures as _figures
+    return _figures(mode)
 
 
 def engine_info():

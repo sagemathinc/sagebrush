@@ -1,25 +1,27 @@
 // The Agents page (web/agents/page.ts): the memory of the person's computers (the next UI only). A window (memory/view.ts),
 // a file fetched when it's first opened: from the sidebar's Memory row, below Board's, from a host's own page (Memory…) and from Remember on one of the person's
 // messages in a chat there, or on the part of it they selected. How many notes of agents wait for the person is said on the
-// way to it: beside the computer's name in the chat list, and on its page's button.
+// way to it: on that row, beside the computer's name in the chat list, and on its page's button.
 import { HOSTS_CHANGED } from "../../workspace/hostlink/hosts";
 import { HOSTS_FORGOTTEN, HOSTS_KEY, NOTE_DRAFTS } from "../../workspace/hostlink/sign-out";
-import { openMemory, waiting } from "../memory/data";
+import { type Memory, openMemory, waiting } from "../memory/data";
 import type { UserEntry } from "../../workspace/agent-chat/events";
 import { $, toast } from "./dom";
-import { memoryWaits } from "./first-paint";
+import { GLOBAL, heldHere, withGlobal } from "./global";
+import { ownCode, strangers } from "./global-trust";
 import { hooks, type HostButton, saysWaits } from "./hooks";
-import { linkOf, onOurs, openLink, ourHosts } from "./host-live";
+import { onOurs, openLink } from "./host-live";
+import { openUploads } from "./memory-uploads";
 import { md, typeset } from "./render";
 import { renderSidebar } from "./sidebar";
-import { hostAgents } from "./state";
 import { uiNext } from "./ui-flag";
 
 type Mod = typeof import("../memory/view");
 type View = import("../memory/view").View;
 let view: View | null = null, opening: Promise<View | null> | null = null;
 
-const memory = openMemory({ hosts: ourHosts, link: linkOf, open: (r) => openLink(r), changed: () => changed(), shown: () => !!view?.shown() });
+const uploads = openUploads(() => memory, () => view?.changed());
+const memory: Memory = openMemory({ hosts: withGlobal.hosts, link: withGlobal.link, open: (r) => withGlobal.open(r, openLink), changed: () => changed(), shown: () => !!view?.shown(), hide: heldHere, extra: () => [...strangers(), ...uploads()], foot: ownCode });
 /** how many notes wait on each computer (counted as they change: the chat list asks at each word of an answer) */
 let counts = new Map<string, number>(), begun = false;
 function changed() {
@@ -28,6 +30,8 @@ function changed() {
   counts = new Map(memory.all().map((h) => [h.id, waiting(h)]));
   if (counts.size !== was.size || [...counts].some(([id, n]) => was.get(id) !== n)) {
     renderSidebar();
+    const all = [...counts.values()].reduce((a, n) => a + n, 0), b = $("#side-memory .bcount");
+    b.textContent = all ? String(all) : ""; b.hidden = !all; b.title = `${all} ${all === 1 ? "note waits" : "notes wait"} for you`;
     // (a computer's page that is open: its button says it too)
     for (const b of document.querySelectorAll<HTMLButtonElement>("dialog.host-page-dlg button[name]")) if (b.name === entry.label) b.textContent = saysWaits(entry, b.value);
   }
@@ -67,8 +71,8 @@ export async function openMemoryWindow(where?: Parameters<View["open"]>[0]) {
 
 if (typeof window !== "undefined" && uiNext()) {
   window.addEventListener(HOSTS_FORGOTTEN, () => { forgotten++; });
-  // (there while a host is paired: every host's notes in one list)
-  const row = () => { $("#side-memory").hidden = !ourHosts()?.length && !memoryWaits(); };
+  // (there with no host paired too: this browser has the notes for every agent itself)
+  const row = () => { $("#side-memory").hidden = !withGlobal.hosts()?.length; };
   $("#side-memory").onclick = () => { document.body.classList.remove("nav-open"); void openMemoryWindow(); };
   onOurs.add(row); hooks.start.push(row);
   for (const e of [HOSTS_CHANGED, HOSTS_FORGOTTEN]) window.addEventListener(e, row);
@@ -77,8 +81,7 @@ if (typeof window !== "undefined" && uiNext()) {
   // (a moment after the chats, which come first)
   hooks.start.push(() => { setTimeout(begin, 2000); });
   hooks.entryNode.push((node, thread, e) => {
-    const host = hostAgents?.about(thread.id)?.host;
-    if (!host) return;
+    const host = GLOBAL;
     if (e.kind === "user") { if (node.matches(".user")) remember(node, host, e); return; }
     // (what they said while a turn ran is shown inside it)
     for (const el of node.querySelectorAll<HTMLElement>(".inline-steer[data-steer]")) {
@@ -88,7 +91,7 @@ if (typeof window !== "undefined" && uiNext()) {
   });
   const remember = (node: HTMLElement, host: string, e: UserEntry) => {
     if (e.marker || e.mode === "note") return;
-    const b = Object.assign(document.createElement("button"), { type: "button", className: "copy-msg remember-msg", textContent: "Remember", title: "Keep this, or the part of it you selected, for the agents there" });
+    const b = Object.assign(document.createElement("button"), { type: "button", className: "copy-msg remember-msg", textContent: "Remember", title: "Keep this, or the part of it you selected, for your agents" });
     const selected = () => { const s = getSelection(), r = s?.rangeCount ? s.getRangeAt(0) : null; return r && node.contains(r.commonAncestorContainer) ? s!.toString().trim() : ""; };
     // (a pointer's press takes the selection away: read before; pressed from the keyboard, it's there still)
     let part: string | null = null;

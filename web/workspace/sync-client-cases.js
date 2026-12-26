@@ -3109,8 +3109,15 @@ async function readoptedWhose() {
       if (e.fid > dir.fid) break;
       await d.a.rename(p, `/older${n++}.txt`);
     }
+    // (none of those left on either: a file B never changed goes up only once B has read the log, which some of these hold until
+    // B has sent)
+    for (let i = 0; i < n; i++) await d.a.remove(`/older${i}.txt`);
+    await d.a.emptyTrash();
     await until(() => settled(d.a, d.ca));
-    for (const p of paths) { await seen(d.b, d.cb, p); await until(async () => { const e = await d.b.stat(p); return e && !e.remote; }); }
+    // (B has these very files, not the ones that had their names before)
+    const has = async (w) => J((await w.list("/", { recursive: true })).map((e) => [e.path, e.ident]).sort());
+    const same = async () => { await ctl("notice", { head: (await serverOps(d.b)).all.at(-1)?.seq ?? 0 }); await sleep(100); return (await has(d.a)) === (await has(d.b)) && (await Promise.all(paths.map((p) => d.b.stat(p)))).every((e) => e && !e.remote); };
+    check(await until(same, 20_000), "readopted, whose removal: (the same on both before)");
     await stop(d.ca);
     await stop(d.cb);
     await account();
@@ -3142,16 +3149,21 @@ async function readoptedWhose() {
   for (const first of ["sent", "read"]) for (const file of [true, false]) {
     let { a, b, ca, cb } = await start(["/d/f.txt"]);
     const was = W.Outbox.prototype.scanPage, drains = W.Outbox.prototype.drainJournal;
-    let open, held = false;
-    const gate = new Promise((ok) => (open = ok));
+    // (B's looks at what it has to send are held from before the page that says its file is to go once more: none begun
+    // earlier is still going as that page is kept, which could send it before A's removal)
+    let open, held = false, closing = false;
+    const looks = new Set(), gate = new Promise((ok) => (open = ok));
     try {
       await a.write("/d/f.txt", "A's own");
       await b.write("/d/f.txt", "B's own");
       ca = viewClient(a);
       await until(() => settled(a, ca), 20_000);
       W.Outbox.prototype.scanPage = async function (...x) {
-        if (this.w.device === b.device && !held && ((await metaGet(b.ws, `sync:${this.ns}:successors`)) ?? []).length) { held = true; await gate; }
-        return was.apply(this, x);
+        if (this.w.device !== b.device) return was.apply(this, x);
+        if (closing && !held) { held = true; await gate; }
+        const run = was.apply(this, x);
+        looks.add(run);
+        try { return await run; } finally { looks.delete(run); }
       };
       const head = (await serverOps(a)).all.at(-1).seq, sent = async () => (await serverOps(b)).mine.some((o) => o.path === "/d/f.txt");
       if (first === "read") W.Outbox.prototype.drainJournal = async function (...x) {
@@ -3159,8 +3171,8 @@ async function readoptedWhose() {
         return drains.apply(this, x);
       };
       const index = W.confirmedIndex(b);
-      cb = viewClient(b, first === "sent" ? { onIndex: async (page) => { await until(sent, 20_000); return index(page); } } : {});
-      const got = await until(first === "sent" ? () => held : async () => (await sent()) && (await settled(b, cb)), 20_000);
+      cb = viewClient(b, first === "sent" ? { onIndex: async (page) => { await until(sent, 20_000); closing = true; await Promise.allSettled([...looks]); return index(page); } } : {});
+      const got = await until(first === "sent" ? async () => held && ((await metaGet(b.ws, `sync:${nsOf(cb)}:successors`)) ?? []).length > 0 : async () => (await sent()) && (await settled(b, cb)), 20_000);
       await a.remove(file ? "/d/f.txt" : "/d");
       await until(() => settled(a, ca), 10_000);
       const gone = await until(async () => { await ctl("notice", { head: (await serverOps(b)).all.at(-1).seq }); await sleep(100); return !(await b.stat("/d/f.txt")); }, 6_000);
@@ -10936,6 +10948,53 @@ async function sealedOtherAnswers() {
   }
 }
 
+async function sealedOtherLog() {
+  // (this browser as an older copy of it left the account: the log has another change under the number of the one waiting here.
+  // Found in a page read after the sender's last run, with nothing changed here and no new connection: the rebuild starts by
+  // itself, and what waited goes up as new)
+  const t = "sealed, another change in the log under this device's number", f = await sealedFixture(await account()), w = await fresh(), nm = names();
+  let c = viewClient(w, sealedWith(f)), c2, w2;
+  await ctl("set", { set: { serverNotices: true } });
+  try {
+    check(await until(() => settled(w, c)), `${t}: synced`);
+    await ctl("set", { set: { fakeHttp: [{ method: "PUT", path: "/api/sync/v1/blob/", status: 503, body: { error: "busy", retry_after: 1000 }, times: 1000 }] } });
+    await w.create("/mine.txt", { content: "mine" });
+    check(await until(async () => (await outbox(w)) === 1 && c.stats.puts > 0, 10_000), `${t}: (a change waits here)`);
+    await stop(c);
+    await ctl("set", { set: { fakeHttp: [] } });
+    // (the copy: a second browser with this one's device)
+    (await W.Workspace.open(nm)).close();
+    await new Promise((ok, no) => { const q = indexedDB.open(nm.name); q.onsuccess = () => { const db = q.result, tx = db.transaction("meta", "readwrite"); tx.objectStore("meta").put(w.device, "device"); tx.oncomplete = () => { db.close(); ok(); }; tx.onerror = () => no(tx.error); }; q.onerror = () => no(q.error); });
+    w2 = await W.Workspace.open(nm);
+    c2 = viewClient(w2, sealedWith(f));
+    await w2.mkdir("/other");
+    check(await until(async () => (await settled(w2, c2)) && (await outbox(w2)) === 0, 15_000), `${t}: (the copy's change is up)`);
+    await stop(c2);
+    // (the server takes bytes again: the wait it asked for is over)
+    await rawDelRetries(w, (await metaGet(w.ws, "sync:current")).ns);
+    // (the log's first page comes a second after the welcome, the sender's run and what the welcome began long over; what
+    // follows it as late, in its order)
+    let late = false;
+    c = viewClient(w, { ...sealedWith(f), WebSocket: class extends WebSocket {
+      set onmessage(g) {
+        super.onmessage = (e) => {
+          late ||= typeof e.data === "string" && JSON.parse(e.data).t === "index";
+          if (late) setTimeout(() => g(e), 1000);
+          else g(e);
+        };
+      }
+    } });
+    check(await until(() => c.stats.rebuildPasses > 0, 10_000), `${t}: rebuilt by itself: ` + J([c.status, c.debug()]));
+    check(await until(async () => (await settled(w, c)) && (await outbox(w)) === 0, 20_000), `${t}: synced after it: ` + J(c.status));
+    check((await contentOf(w, "/mine.txt")) === "mine" && !!(await w.stat("/other")), `${t}: both changes here: ` + J((await w.list("/")).map((e) => e.path)));
+  } finally {
+    await ctl("set", { set: { fakeHttp: [], serverNotices: false } });
+    await stop(c);
+    if (c2) await stop(c2);
+    w2?.close();
+  }
+}
+
 async function sealedFollowsNewest() {
   // (the first change after a rebuild follows this device's newest accepted envelope, whatever that was: a folder, a release
   // or a key declaration; named so where the change names it, and another device's own check of the log agrees)
@@ -12217,6 +12276,10 @@ async function editInReusedFolder(kitOf) {
     try {
       const b = viewClient(w, e2e(keysB));
       check(await until(() => b.stats.rebuildPasses > 0 && b.stats.rebuildDoneAt > 0, 20_000), `${t0}: (rebuilt, nothing looked at before) ` + J(b.status));
+      // (it may have looked by now, and found no room with nothing in the queue: no answer is to come that would make it look
+      // again.  A full queue always has some)
+      W.OUTBOX.maxRecords = max;
+      b.kick();
       return b;
     } finally { W.OUTBOX.maxRecords = max; }
   };
@@ -12611,6 +12674,7 @@ const CASES = {
   sealedOldAddresses,
   sealedLargeSaved,
   sealedPutAnswers, sealedRefusedEach, sealedRefusedEachNew, sealedAgainBefore,
+  sealedOtherLog,
   sealedOtherAnswers,
   sealedFollowsNewest,
   sealedNothingDecided, sealedGoesOnFromAll, sealedOnlySealed, sealedOneCopy,

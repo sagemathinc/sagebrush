@@ -1,7 +1,8 @@
 // The runtime object handed to compiled modules, plus function creation and
 // tracebacks.
 
-import { INTR, consumeCtrlC, takeCtrlC, takeFlush } from "./interrupt";
+import { INTR, consumeCtrlC, takeFlush } from "./interrupt";
+import { raiseCtrlC } from "./ctrlc";
 import * as Obj from "./object";
 import * as O from "./ops";
 import * as F from "./format";
@@ -2110,7 +2111,7 @@ function interrupted(): void {
     B.stdout.flush();
     B.stderr.flush();
   }
-  if (takeCtrlC()) raise(T.KeyboardInterrupt);
+  raiseCtrlC();
 }
 
 export const R: any = {

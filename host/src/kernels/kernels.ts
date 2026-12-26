@@ -361,6 +361,8 @@ export function openKernels(o: KernelsOptions) {
     /** The person's running notebooks, whichever of their browsers started them: what's listed, and stopped from any of
      *  them (`any`, said by the person). What they ran and wrote stays with the browser that has them. */
     list(page: Page) { return { kernels: [...kernels.values()].map((k) => ({ id: k.id, path: k.path, running: k.busy.size > 0, started: k.at, mine: k.device === page.device, open: k.pages.size > 0 })) }; },
+    /** A file or folder was renamed or moved by one of the person's browsers: a notebook's kernel is that notebook's still. */
+    moved(from: string, to: string) { for (const k of kernels.values()) if (k.path === from || k.path.startsWith(`${from}/`)) k.path = to + k.path.slice(from.length); },
     /** By any connection of its device: one whose own had dropped is on another by now. */
     stop(page: Page, id: string, any = false) {
       const k = kernels.get(id);

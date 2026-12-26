@@ -8,7 +8,7 @@
 import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import http from "node:http";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { badOverride, openKernels, sagebrushCommand } from "../src/kernels/kernels.ts";
 import { startedAt } from "../src/kernels/started.ts";
 import { Place } from "../src/files/place.ts";
@@ -188,6 +188,19 @@ ok(/couldn't be run \(ENOENT\)/.test((await until(() => exit(A2, "k5"))) ?? ""),
 command = null;
 ok(reason(await A2.call("kernel.start", { id: "k6", path: nb })) === "no_program", "no sagebrush on the host: no_program");
 command = stub;
+
+// its notebook renamed, or its folder: the kernel is the file's there, and goes on
+{
+  const at = (id) => H.kernels.list({ device: "" }).kernels.find((k) => k.id === id)?.path, base = join(dirname(nb), "r");
+  mkdirSync(join(base, "one"), { recursive: true });
+  for (const n of ["one/a.ipynb", "one-b.ipynb"]) writeFileSync(join(base, n), "{}");
+  await A2.call("kernel.start", { id: "r1", path: join(base, "one/a.ipynb") }); await A2.call("kernel.start", { id: "r2", path: join(base, "one-b.ipynb") });
+  const pid = JSON.parse(await run(A2, "r1", 1, "where")).pid;
+  await B.call("fs.rename", { from: join(base, "one/a.ipynb"), to: join(base, "one/b.ipynb") });
+  const first = at("r1"), r = await B.call("fs.rename", { from: join(base, "one"), to: join(base, "two") });
+  ok(first === join(base, "one/b.ipynb") && at("r1") === join(base, "two/b.ipynb") && at("r2") === join(base, "one-b.ipynb") && JSON.parse(await run(A2, "r1", 2, "where")).pid === pid, "a notebook renamed, then its folder: listed where it is, its kernel the same; one beside it isn't touched", [first, at("r1"), at("r2"), r]);
+  for (const id of ["r1", "r2"]) await A2.call("kernel.stop", { id });
+}
 
 // limits; a page that doesn't come back
 for (let i = 0; i < 4; i++) await A2.call("kernel.start", { id: `m${i}`, path: nb });

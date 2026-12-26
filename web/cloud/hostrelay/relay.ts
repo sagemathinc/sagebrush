@@ -84,6 +84,8 @@ const waits = (ws: WebSocket) => (ws as { bufferedAmount?: number }).bufferedAmo
 const says = (ws: WebSocket) => (ws as { bufferedAmount?: number }).bufferedAmount !== undefined;
 /** what one way of a pipe has sent that its reader, if it takes part, hasn't said it read */
 const unproven = (a: ConnAtt, dir: "up" | "down") => (a.reads?.[dir === "up" ? "host" : "client"] ? (a[dir] ?? 0) - (a.flow?.[dir].read ?? 0) : 0);
+/** the browser's sign-in is due to be checked again: it connects again, and that request asks (server.ts signedIn) */
+const DUE = "checking your sign-in again: connect again";
 const SLOW = "too much waiting for a reader";
 /** how often one that still gets the rest of an ended pipe is looked at */
 const REST_MS = 500;
@@ -181,15 +183,16 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
   }
   /** Every open pipe's admission is looked at again when recheckMs have passed since it last was (the alarm calls this, so
    *  an object asleep, or a pipe that only receives, makes no difference): the exact session or token that admitted it, and
-   *  the host's token; a host's registration with it, or by itself every hostRecheckMs. One that's gone ends it; a pipe
-   *  that can't be looked at ends after unsureMs */
+   *  the host's token; a host's registration with it, or by itself every hostRecheckMs. One that's gone ends it; a session
+   *  whose sign-in is due to be checked ends its pipes with 4408, and the browser comes again; a pipe that can't be looked
+   *  at ends after unsureMs */
   async recheck() {
     const t = Date.now(), all = () => [...this.live("connect"), ...this.live("host")], at = (w: WebSocket) => this.lookAt(this.att(w)) ?? Infinity;
     if (!all().some((w) => at(w) <= t)) return;
     // (all that are at least half way there at once, each session and token asked about once)
-    const asked = new Map<string, Promise<boolean | null>>();
-    const ask = (key: string, f: () => Promise<unknown>) => { let p = asked.get(key); if (!p) asked.set(key, (p = f().then((x) => !!x, () => null))); return p; };
-    const token = (id?: string) => ask(`t ${id}`, () => tokenById(this.env, id));
+    const asked = new Map<string, Promise<boolean | "due" | null>>();
+    const ask = (key: string, f: () => Promise<boolean | "due">) => { let p = asked.get(key); if (!p) asked.set(key, (p = f().catch(() => null))); return p; };
+    const token = (id?: string) => ask(`t ${id}`, async () => !!(await tokenById(this.env, id)));
     await Promise.all(all().filter((w) => at(w) <= t + this.L.recheckMs / 2).map(async (w) => {
       const a = this.att(w) as HostAtt | ConnAtt;
       if (a.k === "host") {
@@ -205,6 +208,7 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
       const now = this.att(w) as ConnAtt;
       if (now.state !== "open") return;
       if (who === false) await this.endPipe(now.pipe!, 4403, a.session ? "not admitted: sign in" : "not admitted: the token was revoked");
+      else if (who === "due") await this.endPipe(now.pipe!, 4408, DUE);
       else if (who && host) this.set(w, { ...now, seen: t });
       else if (t - (now.seen ?? 0) >= this.L.unsureMs) await this.endPipe(now.pipe!, 4408, UNSURE);
       else this.set(w, { ...now, tried: t });
@@ -422,7 +426,7 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
     // this object: either it finds the socket, or it came before this look, which then sees it)
     let live = true;
     // (a socket the Worker opened without saying which session, during a deploy: it comes again)
-    if (a.session && !this.env.HOST_RELAY_SELF) { try { if (a.sid === undefined) unsure = true; else live = await sessionLive(this.env, a.sid, a.session); } catch { unsure = true; } }
+    if (a.session && !this.env.HOST_RELAY_SELF) { try { if (a.sid === undefined) unsure = true; else live = !!(await sessionLive(this.env, a.sid, a.session)); } catch { unsure = true; } }
     if (who.id) { try { live = !!(await tokenById(this.env, who.id)); } catch { unsure = true; } }
     now = this.att(ws) as ConnAtt;
     if (now.state !== "checking") { this.pre.delete(ws); return; }

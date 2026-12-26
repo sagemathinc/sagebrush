@@ -97,6 +97,8 @@ ok(r.state === "failed" && /doesn't run here/.test(r.error) && !r.left.length, "
     ok(left && r.state === "failed" && readFileSync(join(at2(d), "notes.txt"), "utf8") === "mine", "a folder there that can't be read isn't uninstall's to remove, nor the installer's", r);
     d = fresh(); writeFileSync(join(d, "agents", "notes.txt"), "mine"); chmodSync(join(d, "agents"), 0o300); const o = ownEntries(d); chmodSync(join(d, "agents"), 0o700);
     ok(o.other.join() === join(d, "agents") && !o.own.length, "…nor is a folder of the host's own that can't be read", o);
+    d = fresh(); const recs = join(d, "global", "records"); mkdirSync(recs, { recursive: true }); chmodSync(recs, 0o300); const g = ownEntries(d); chmodSync(recs, 0o700);
+    ok(g.other.join() === recs && !g.own.some((p) => p.includes("global")), "…nor its records for every host", g);
   }
   // (the person's own program, put there while it's being downloaded)
   let go; const slow = () => { const wait = new Promise((ok) => { go = ok; }); R.hold(wait); };
