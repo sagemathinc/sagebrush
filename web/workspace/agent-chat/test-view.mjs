@@ -499,6 +499,8 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(liveWords(tp) === " · 6.1 tok/s · 54 tokens" && /Working…\s·\s6\.1 tok\/s/.test(turnNode(th, tp, next).innerHTML), "the Working line: a streaming model's speed and tokens so far", liveWords(tp));
   e3({ type: "turn_speed", phase: "generating", ms: 12000 });
   check(liveWords(tp) === " · generating · 12 s", "…a model that answers all at once: generating and for how long", liveWords(tp));
+  // (a turn of many steps: what it has cost so far, where its agent says)
+  { const was = tp.usage; tp.usage = { input_tokens: 1, output_tokens: 1, cost_usd: 0.031 }; check(liveWords(tp) === " · generating · 12 s · $0.03 so far" && liveWords({ ...tp, live: undefined }) === " · $0.03 so far" && liveWords({ ...tp, live: undefined, usage: { input_tokens: 1, output_tokens: 1 } }) === "", "…and what the turn has cost so far, if it's said", liveWords(tp)); tp.usage = was; }
   e3({ type: "turn_speed", phase: "nonsense", ms: 1 });
   check(tp.live.phase === "generating", "an unknown phase is ignored");
   // (the turn's speeds and cost; its time without the model's preparation)

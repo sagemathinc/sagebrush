@@ -117,7 +117,7 @@ export type HostAgents = {
   clear(id: string): Promise<void>;
   clearable(id: string): boolean;
   /** its agent, model and thinking level, chosen in a dialog */
-  settings(id: string): void;
+  settings(id: string, at?: "steps"): void;
   /** the hosts to search with Search chats (host-search.ts), and that its box closed */
   places(): import("../chat-search-ui").SearchPlace[];
   searched(): void;

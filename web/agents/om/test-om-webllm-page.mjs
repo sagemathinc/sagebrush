@@ -238,7 +238,7 @@ try {
   ok("W-too-big", /smaller model|smaller context|close other tabs/.test(await ev(`${TEXT}(${lastTurn})`)), "dropped twice: a plain error saying what to do");
 
   // ---- the Context setting: auto said with its value here; a choice kept and said on the line
-  await ev(`(document.querySelector('#agent-opts .om-line').click(), true)`);
+  await ev(`(document.querySelector('#agent-opts .om-line').click(), document.querySelector('.om-menu [role=group]:last-of-type button').click(), true)`);
   await until(`!!document.querySelector('select.om-ctx') && /Auto \\(4,096 tokens here\\)/.test(document.querySelector('select.om-ctx').options[0].textContent)`);
   ok("W-ctx-auto", true, "Model settings: Context, auto said as 4,096 tokens here");
   await ev(`(() => { const s = document.querySelector('select.om-ctx'); s.value = '2048'; s.dispatchEvent(new Event('change')); return true; })()`);

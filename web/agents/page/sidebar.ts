@@ -20,6 +20,7 @@ import { SIDE_FOLDED_KEY } from "../../workspace/hostlink/sign-out";
 import { bySideOrder, moveSection, onSideOrder, sideOrder } from "./side-order";
 import { listedIn, projectNames } from "../project-names";
 import { newChatMenu } from "./host-agents";
+import { hasOpenModel, openModelSettings } from "./open-models";
 import { openProjectPage } from "./project-page";
 import { coordinatorOf } from "./project-who";
 import { moveTo, projectMenu, projectWindow } from "./projects";
@@ -45,6 +46,7 @@ function threadMenu(t: Thread, at: HTMLElement, rowBtn: HTMLButtonElement, pos?:
   item(t.pinned ? "Unpin" : "Pin", () => { if (host) { hostAgents?.pin(t.id); return; } t.pinned = !t.pinned; save(); renderSidebar(); });
   if (host) { item("Agent and model…", () => hostAgents?.settings(t.id)); if (hostAgents?.clearable(t.id)) item("Clear context…", () => void hostAgents?.clear(t.id)); }
   else {
+  if (hasOpenModel(t.id)) item("Agent and model…", () => void openModelSettings(t));
   // (C8: the agent starts over at the next message; what was said stays visible, above a "Context cleared" line)
   // (the next UI: Clone…, a new chat with this chat's agent and configuration, and Clear context…, its agent fresh after
   //  a confirm (page/chat-polish.ts))

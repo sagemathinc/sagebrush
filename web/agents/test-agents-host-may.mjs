@@ -409,8 +409,8 @@ try {
   // (the picker for a model opened and closed, then its tab closed: another tab has the chat as it was left)
   await fresh(); await agent("claude"); await sheet(); await pick("plan"); await shut();
   await click("#who"); await until(`!!document.querySelector("dialog.host-chat-dlg[open] select")`, 8000); await ev(`(() => { const s = document.querySelector("dialog.host-chat-dlg select"); s.value = "open"; s.dispatchEvent(new Event("change")); return true; })()`);
-  await until(`[...document.querySelectorAll("dialog.host-chat-dlg button")].some((b) => /^Add another/.test(b.textContent) && !b.disabled)`, 8000);
-  await ev(`([...document.querySelectorAll("dialog.host-chat-dlg button")].find((b) => /^Add another/.test(b.textContent)).click(), true)`); await until(`!document.querySelector("dialog.host-chat-dlg") && !!document.querySelector(".om-dlg")`, 8000);
+  await until(`[...document.querySelectorAll('dialog.host-chat-dlg [data-k="Model"] option')].some((o) => o.textContent === "Add another model…")`, 8000);
+  await ev(`(() => { const s = document.querySelector('dialog.host-chat-dlg [data-k="Model"]'); s.value = "+"; s.onchange(); return true; })()`); await until(`!document.querySelector("dialog.host-chat-dlg") && !!document.querySelector(".om-dlg")`, 8000);
   await ev(`(document.querySelector(".om-dlg").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), true)`); await until(`!!document.querySelector("dialog.host-chat-dlg[open] select")`, 8000);
   await click("dialog.host-chat-dlg .row .primary"); await until(`!document.querySelector("dialog.host-chat-dlg")`, 8000);
   await type("from a closed tab"); await sleep(600);

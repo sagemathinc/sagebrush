@@ -48,7 +48,7 @@ export type Approval = ShortApproval & { what: string; cwd?: string; why?: strin
 export type Modes = { parts: { label: string; choices: { id: string; label: string; about: string }[] }[]; careful: string };
 export type ChatSummary = {
   id: string; title: string; agent: AgentKind; created: number; updated: number;
-  model?: string; effort?: string; asking?: string; questions?: ShortQuestion[];
+  model?: string; effort?: string; /** an open model's, if the person chose them: its temperature, and the most steps a turn (0: no limit) */ temperature?: number; maxSteps?: number; asking?: string; questions?: ShortQuestion[];
   /** its mode, if not its agent's default, and the folder the person chose for it; what its agent waits to be allowed */
   mode?: string; folder?: string; approvals?: ShortApproval[];
   /** its agent's name, and the projects and groups it's in, the first project being the one it's listed in */
@@ -798,12 +798,12 @@ export class HostChats {
 
   /** `from`: the mode the person changed it from: not changed if it's another by now. `folder`: "" the usual one. A message
    *  sent before this runs under what was set then, also if it was lost and goes again. */
-  async set(conversation: string, change: { title?: string; model?: string; effort?: string; mode?: string; from?: string; folder?: string; agent?: AgentKind }): Promise<string | null> {
+  async set(conversation: string, change: { title?: string; model?: string; effort?: string; mode?: string; from?: string; folder?: string; temperature?: number; maxSteps?: number; agent?: AgentKind }): Promise<string | null> {
     const r = await this.change(conversation, "chat.set", change, { till: Object.keys(change).join() === "title" ? "gone" : "kept" });
     if (!r.result) { if (change.from !== undefined) await this.refresh(); return why(r); }
     // (as the host has it now, though the list doesn't come)
     const now = (r.result as { conversation?: ChatSummary }).conversation;
-    if (now) this.chats = this.chats.map((c) => (c.id === conversation ? { ...c, agent: now.agent ?? c.agent, model: now.model, effort: now.effort, mode: now.mode, folder: now.folder } : c));
+    if (now) this.chats = this.chats.map((c) => (c.id === conversation ? { ...c, agent: now.agent ?? c.agent, model: now.model, effort: now.effort, mode: now.mode, folder: now.folder, temperature: now.temperature, maxSteps: now.maxSteps } : c));
     await this.refresh();
     // (a host from before modes takes no notice of one: never taken for done)
     if (change.mode !== undefined && ((r.result as { conversation?: { mode?: unknown } }).conversation?.mode ?? "") !== change.mode) return "this host is too old for that: update it first";

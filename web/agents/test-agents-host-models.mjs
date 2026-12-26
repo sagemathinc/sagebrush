@@ -158,6 +158,8 @@ try {
   const S = "dialog.host-chat-dlg ", box = (k) => `${S}[data-k="${k}"]`;
   const row = (label, v) => ev(`(() => { const s = [...document.querySelectorAll("dialog.host-chat-dlg .hcs-row")].find((r) => r.firstChild.textContent === ${JSON.stringify(label)})?.querySelector("select"); if (!s) return null; const v = ${JSON.stringify(v ?? null)}; if (v !== null) { s.value = v; s.onchange(); } return { value: s.value, all: [...s.options].map((o) => o.textContent) }; })()`);
   const pick = async (q) => { await until(`(() => { const e = document.querySelector(${JSON.stringify(q)}); return e && !e.disabled; })()`, 8000); return mouse(q); };
+  /** the picker: from the Model list's last entry, or with no model there yet its button */
+  const another = async () => { if (await ev(`!!document.querySelector(${JSON.stringify(box("add"))})`)) return pick(box("add")); await until(`[...document.querySelectorAll("dialog.host-chat-dlg option")].some((o) => o.textContent === "Add another model…")`, 8000); return row("Model", "+"); };
   const button = (t) => ev(`[...document.querySelectorAll("dialog.host-chat-dlg button")].find((b) => b.textContent === ${JSON.stringify(t)}).click()`);
   const settings = async () => { await mouse("#who"); await until(`!!document.querySelector("dialog.host-chat-dlg")`, 5000); };
   const models = () => H.models.list(), models2 = () => H2.models.list(), at0 = async (id) => { await ev(`document.querySelector('#threads [data-thread="${id}"]').click()`); await until(`document.querySelector('#threads [data-thread="${id}"]').classList.contains("on")`, 10000); };
@@ -174,7 +176,7 @@ try {
   ok("O-needs-one", await ev(`!!document.querySelector("dialog.host-chat-dlg")`) && H.chats.get(chat).meta.agent === "claude", "Save without one changes nothing");
   const told = await seen(`/Choose an open model first/.test(document.querySelector(".hcs-no")?.innerText ?? "")`); await row("Agent", "claude");
   ok("O-needs-past", told && await ev(`!document.querySelector(".hcs-no")`), "it says to choose one, until another choice is made"); await row("Agent", "open");
-  await pick(box("add"));
+  await another();
   await until(`document.querySelectorAll(".om-dlg .om-item").length > 0`, 15000);
   ok("O-picker", await ev(`!/WebLLM|this browser\\b/i.test(document.querySelector(".om-dlg .om-tabs").innerText) && /Open model on lab box/.test(document.querySelector(".om-dlg h2").innerText) && !document.querySelector("dialog.host-chat-dlg")`), "the picker, for that host: OpenRouter and an endpoint, not this browser's own", await text(".om-dlg"));
   await shot("models-picker"); await wide();
@@ -183,7 +185,7 @@ try {
   await pick(".om-dlg .om-use");
   ok("O-added", await seen(`/^Tiny|^Agent/.test([...document.querySelectorAll("dialog.host-chat-dlg .hcs-row")].find((r) => r.firstChild.textContent === "Model")?.querySelector("select")?.selectedOptions[0]?.textContent ?? "")`) && models().length === 1 && models()[0].model === "tiny/agent-1b", "added there, and chosen in the chat's settings, which are back", [await text(S), models()]);
   const om = models()[0]?.id;
-  ok("O-key", await has(S, /key …c3d4 on lab box, \$1\.50 left of \$2/, 8000), "its key's last four characters, and what is left on it once that is known", await text(S));
+  ok("O-key", await has(S, /…c3d4 on lab box, \$1\.50 left of \$2/, 8000), "its key's last four characters, and what is left on it once that is known", await text(S));
   ok("O-key-let-go", await ev(`window.keyBox.value === "" && !window.keyBox.isConnected`), "the picker closed: no key left in its field");
   await shot("models-settings"); await wide();
   await button("Save");
@@ -200,7 +202,7 @@ try {
   // (ticked: nothing there is changed, and it's said what Save would do; Cancel leaves it all as it was)
   const checked = (k) => ev(`document.querySelector(${JSON.stringify(box(k))})?.checked`), save = async () => { await button("Save"); return seen(`!document.querySelector("dialog.host-chat-dlg")`); };
   const again0 = async () => { await settings(); await seen(`!!document.querySelector(${JSON.stringify(box("run"))})`); };
-  ok("O-every", await has(S, /What it may do, in every chat on lab box that uses this model:/), "it's said that the switches are for every chat there with that model", await text(S));
+  ok("O-every", await has(S, /What Agent 1B may do on lab box\s+In every chat on lab box that uses this model, not only this one\./), "it's said that the switches are for every chat there with that model", await text(S));
   await pick(box("run")); await sleep(400);
   ok("O-run-waits", await has(S, /Not saved yet\. With Save, it may run commands as you, which can read your keys on lab box: in every chat on lab box that uses this model, not only this one\./) && models()[0].run === false && await ev(`document.activeElement?.dataset.k === "run" && document.activeElement.checked`), "a switch ticked: said what Save would do and for which chats, nothing changed there", [await text(S), models()[0]]);
   await shot("models-may"); await shot("models-phone", 390, 780, true); await wide();
@@ -242,7 +244,7 @@ try {
   // (this browser has a key of its own, and allows that model always: neither is the host's)
   const OWN = { "sb-open-model-keys-v1": JSON.stringify({ openrouter: "sk-or-v1-" + "9f8e7d6c".repeat(8) }), "sb-open-model-allow-always": JSON.stringify(["tiny/agent-1b:free"]) };
   await ev(`(Object.entries(${JSON.stringify(OWN)}).forEach(([k, v]) => localStorage.setItem(k, v)), true)`);
-  await pick(box("add")); await until(`document.querySelectorAll(".om-dlg .om-item").length > 0`, 15000);
+  await another(); await until(`document.querySelectorAll(".om-dlg .om-item").length > 0`, 15000);
   ok("O-own-key", await ev(`document.querySelector(".om-dlg .om-key").getClientRects().length > 0 && !document.querySelector(".om-dlg .om-key").value && !document.querySelector(".om-dlg .om-key-saved").getClientRects().length`), "this browser's own key isn't offered to the host", await text(".om-dlg"));
   await ev(`document.querySelector(".om-dlg .om-free-only").click()`); await typeKey(".om-dlg .om-key", KEY);
   await ev(`document.querySelector('.om-dlg .om-item[data-id="tiny/agent-1b:free"]').click()`);
@@ -261,7 +263,7 @@ try {
   ok("O-removed", await seen(`!/may train on what/.test(document.querySelector("dialog.host-chat-dlg").innerText)`) && /with its key/.test(confirmed) && models().length === 2 && models()[0].id === zero && (await row("Model")).value === om, "removed after a question; the chat's own is shown again, not the first there is", [confirmed, models().length]);
   H.models.remove(zero);
   before["models.add"] = () => ({ error: { code: -32000, message: "the disk is full" } });
-  await pick(box("add")); await until(`document.querySelectorAll(".om-dlg .om-item").length > 0`, 15000); await typeKey(".om-dlg .om-key", KEY);
+  await another(); await until(`document.querySelectorAll(".om-dlg .om-item").length > 0`, 15000); await typeKey(".om-dlg .om-key", KEY);
   await ev(`document.querySelector('.om-dlg .om-item[data-id="tiny/agent-1b"]').click()`); await pick(".om-dlg .om-use");
   ok("O-not-added", await has(S + ".hcs-no", /^Not added: the disk is full/), "one it couldn't add: said in the settings, which are back", await text(S)); delete before["models.add"];
   before["models.set"] = () => ({ error: { code: -32602, message: "the disk is full" } });
@@ -289,9 +291,9 @@ try {
 
   // ---- an endpoint, on a host started strict; an older one
   await at0(far.id); await settings(); await seen(`[...document.querySelectorAll("dialog.host-chat-dlg option")].some((o) => o.textContent === "Open model")`); await row("Agent", "open");
-  await pick(box("add")); await until(`!!document.querySelector('.om-dlg [data-tab="endpoint"]')`, 15000); await ev(`document.querySelector('.om-dlg [data-tab="endpoint"]').click()`);
+  await another(); await until(`!!document.querySelector('.om-dlg [data-tab="endpoint"]')`, 15000); await ev(`document.querySelector('.om-dlg [data-tab="endpoint"]').click()`);
   await typeKey(".om-dlg .om-url", OR0); await typeKey(".om-dlg .om-model", "local-7b"); await pick(".om-dlg .om-use");
-  ok("O-strict", await has(S, /local-7b at 127\.0\.0\.1:\d+; no key/) && await has(S, /started so that no open model may do more/) && await ev(`["run", "readChats", "ghReads"].every((k) => document.querySelector('dialog.host-chat-dlg [data-k="' + k + '"]').disabled) && !document.querySelector(${JSON.stringify(box("web"))})`), "an endpoint without a key; a strict host's switches stay off", await text(S));
+  ok("O-strict", await has(S, /local-7b at 127\.0\.0\.1:\d+[^]*Its key\s+None\./) && await has(S, /started so that no open model may do more/) && await ev(`["run", "readChats", "ghReads"].every((k) => document.querySelector('dialog.host-chat-dlg [data-k="' + k + '"]').disabled) && !document.querySelector(${JSON.stringify(box("web"))})`), "an endpoint without a key; a strict host's switches stay off", await text(S));
   H2.models.set(H2.models.list()[0].id, { run: true, readChats: true, ghReads: true }); await button("Cancel"); await settings(); await seen(`[...document.querySelectorAll("dialog.host-chat-dlg option")].some((o) => o.textContent === "Open model")`); await row("Agent", "open");
   ok("O-strict-off", await has(S, /started so that no open model may do more/) && await ev(`["run", "readChats", "ghReads"].every((k) => { const e = document.querySelector('dialog.host-chat-dlg [data-k="' + k + '"]'); return e.disabled && !e.checked; })`) && models2()[0].run, "allowed before the host was started so: shown off, as they are", await text(S));
   await button("Cancel");
@@ -328,7 +330,7 @@ try {
   delete before["models.list"]; await ev(`(sessionStorage.removeItem("lag0"), true)`); await button("Cancel");
 
   // ---- forgotten while the picker is open
-  await go(`${origin}/agents/?speed=20&n=gone`); await until(`!!document.querySelector('#threads [data-thread="${chat}"]')`, 15000); await at0(chat); await settings(); await pick(box("add")); await until(`!!document.querySelector(".om-dlg .om-key")`, 15000);
+  await go(`${origin}/agents/?speed=20&n=gone`); await until(`!!document.querySelector('#threads [data-thread="${chat}"]')`, 15000); await at0(chat); await settings(); await another(); await until(`!!document.querySelector(".om-dlg .om-key")`, 15000);
   await typeKey(".om-dlg .om-key", KEY); const count = models().length;
   ok("O-page", exceptions.length === 0, "nothing of it threw on the page", exceptions);
   await ev(`(localStorage.removeItem("sb-hosts-v1"), window.dispatchEvent(new CustomEvent("sb-hosts-forgotten")), window.dispatchEvent(new StorageEvent("storage", { key: "sb-hosts-v1" })), true)`);

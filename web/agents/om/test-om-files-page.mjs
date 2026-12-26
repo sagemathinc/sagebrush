@@ -317,7 +317,7 @@ try {
   ok("F-upload-nb-read", /```\{code-cell\} python/.test(results.at(-1) ?? "") && /print\(42\)/.test(results.at(-1) ?? ""), "…and the agent reads it as Markdown with its code cell", results.at(-1));
 
   // ---- what it may do with files is the message box's + (test-agents-plus.mjs), not Model settings'
-  await ev(`(document.querySelector('.om-line').click(), true)`);
+  await ev(`(document.querySelector('.om-line').click(), document.querySelector('.om-menu [role=group]:last-of-type button').click(), true)`);
   await until(`!!document.querySelector('dialog.om-set-dlg')`);
   ok("F-settings-no-files", await ev(`!/files/i.test(document.querySelector('dialog.om-set-dlg').textContent)`), "Model settings says nothing of files");
   await ev(`(document.querySelector('dialog.om-set-dlg').close(), true)`);
