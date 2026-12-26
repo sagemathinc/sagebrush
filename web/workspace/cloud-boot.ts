@@ -1,5 +1,5 @@
 // The DEV drive on the notebook page, loaded only for ?cloud=. (?cloud=mock: the mock Cloud in the Files section.)
-import type { Workspace } from "./api.ts";
+import type { Entry, Workspace } from "./api.ts";
 import { mockCore } from "./cloud-core-mock.ts";
 import { wasmCore } from "./cloud-core-wasm.ts";
 import { MAX_FILE_BYTES, type Core } from "./cloud-core.ts";
@@ -14,6 +14,7 @@ import { bootMockCloud } from "../cloud-volume/mock-demo.ts";
 import { MyFiles, timedFetch, type MyFilesHost } from "./my-files.ts";
 import { DriveKeys } from "./my-files-keys.ts";
 import { KeysUI } from "./my-files-keys-ui.ts";
+import { bringFrom, ownSource } from "./bring-from.ts";
 
 export const CORE: Core = wasmCore;
 /** the stand-in core (tests only now) stores files unencrypted: the dialog would say so if it were the one in use */
@@ -275,3 +276,7 @@ export function bootMyFiles(ws: Workspace, o: { account: string; email?: string;
   void mf.start().catch((e) => console.warn("my files:", e));
   return { mf, ui };
 }
+
+const own = ownSource(CORE);
+/** The contents of a file of My files that is listed here without them, fetched (bring.ts asks, on any page). */
+export const bringFile = (ws: Workspace, e: Entry, progress: (bytes: number) => void): Promise<void> => bringFrom(ws, e, own, progress);

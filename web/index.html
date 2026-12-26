@@ -3297,7 +3297,16 @@ const openNew = (name, mode, codes, here = false, guard = null, intent = null) =
 // (one of Sagebrush's own notebooks, made here from its bundled examples: permissions.js's "host")
 const openHostMade = (name, mode, codes) => openDocument({ name, mode, cells: codes.map(asCell) }, false, "host");
 /** `intent`: an automatic open's (awaitArrival), given to open() through either branch. */
+let askedFor = 0;
 async function openId(id, guard = null, intent = null) {
+  // (listed here without its contents: they are fetched first, and until its entry says that they are here, no record of it
+  // is opened: one could be of a fetch cut short. Nothing waits for that: another notebook asked for meanwhile is the one)
+  const n = ++askedFor, w = ws ?? (await wsNow().catch(() => null)), at = w && !w.closed ? await w.pathOf("notebook", id).catch(() => undefined) : undefined;
+  const e = at ? await w.stat(at).catch(() => undefined) : undefined;
+  if (e?.remote && e.cloud) {
+    try { await w.fetched(e); } catch (err) { sayNotLeft(err); return false; }
+    if (n !== askedFor) return true;
+  }
   const end = await navLease();
   try {
     // (it waited while what it asks for went to Trash: not opened, said, with Restore and open)

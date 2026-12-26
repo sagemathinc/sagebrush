@@ -6,20 +6,27 @@ import { round } from "./marks-model.mjs";
 const enc = new TextEncoder(), dec = new TextDecoder(), VID = "a".repeat(26);
 let opened = 0;
 
-/** A real workspace, as marks-model.mjs uses one (memWorkspace). */
-async function make() {
-  const n = ++opened, ws = await M.Workspace.open({ name: "marks-" + n, mainName: "marks-main-" + n }), C = await ws.cloudFiles();
+/** A real workspace, as marks-model.mjs uses one (memWorkspace); `max`: what a folder of it holds at most (0: as always). */
+async function make(_name, max = 0) {
+  const n = ++opened, ws = await M.Workspace.open({ name: "marks-" + n, mainName: "marks-main-" + n }), C = await ws.cloudFiles(), limits = ws.limits;
+  // (…but Trash, which is there from the start: what a few entries at most would do to it no real limit does)
+  if (max) {
+    await ws.create("/x", { content: enc.encode("x") }), await ws.remove("/x"), await ws.emptyTrash(["/Trash/x"]);
+    const { folderRoom } = ws;
+    ws.folderRoom = function (st, folder, ...rest) { return folder === "/Trash" || folder.startsWith("/Trash/") ? undefined : folderRoom.call(this, st, folder, ...rest); };
+    ws.limits = { ...limits, maxFolderEntries: max };
+  }
   const list = () => ws.list("/", { recursive: true, trash: true });
   const raw = (f) => new Promise((ok, no) => { const tx = ws.ws.transaction("entries", "readwrite"); f(tx.objectStore("entries")); tx.oncomplete = () => ok(); tx.onabort = () => no(tx.error); });
   const all = async () => Promise.all((await list()).map(async (e) => { const c = e.kind === "file" && !e.remote ? await ws.contents(e) : undefined; return c ? { ...e, bytes: c } : e; }));
   const own = "stat list contents mkdir write create read remove rename restore emptyTrash".split(" ");
   const verbs = Object.fromEntries(own.map((m) => [m, (...args) => ws[m](...args)]));
   return {
-    real: ws, C, ...verbs, all,
-    view: () => ({ ...verbs, identity: ws.identity, watch: () => () => {}, cloudFiles: async () => ({ place: (_, ...args) => C.place(ws, ...args), mark: (_, ...args) => C.mark(ws, ...args), unlist: (_, ...args) => C.unlist(ws, ...args) }) }),
+    real: ws, C, ...verbs, all, room: () => { ws.limits = limits; },
+    view: () => ({ ...verbs, identity: ws.identity, watch: () => () => {}, cloudFiles: async () => ({ place: (_, ...args) => C.place(ws, ...args), mark: (_, ...args) => C.mark(ws, ...args), unlist: (_, ...args) => C.unlist(ws, ...args), isFull: (_, ...args) => C.isFull(ws, ...args) }) }),
     files: async () => (await all()).filter((e) => e.kind === "file" && !e.path.startsWith("/Trash/")),
     trash: async () => (await all()).filter((e) => e.trashed),
-    cloudFiles: async () => ({ place: (_, ...args) => C.place(ws, ...args), mark: (_, ...args) => C.mark(ws, ...args), unlist: (_, ...args) => C.unlist(ws, ...args) }),
+    cloudFiles: async () => ({ place: (_, ...args) => C.place(ws, ...args), mark: (_, ...args) => C.mark(ws, ...args), unlist: (_, ...args) => C.unlist(ws, ...args), isFull: (_, ...args) => C.isFull(ws, ...args) }),
     letGo: async (path, sha, { vid, at, v }) => (await C.letGo(ws, vid, [{ path, sha, mark: { at, v } }]))[0],
     install: (id, was, bytes) => C.install(ws, id, was, bytes),
     save: async () => new Map((await list()).map((e) => [e.path, e])),

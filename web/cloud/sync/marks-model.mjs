@@ -39,20 +39,28 @@ function memClient(CloudError) {
   };
 }
 
-/** A workspace in memory: as api.ts refuses, with Trash, and marks as contents.ts changes them. Each change is one step. */
-export function memWorkspace(M) {
+/** A workspace in memory: as api.ts refuses, with Trash, and marks as contents.ts changes them. Each change is one step.
+ *  `max`: what a folder holds at most (0: any number); one less is listed in it. */
+export function memWorkspace(M, _name, most = 0) {
   const { shaOf } = M;
   let entries = new Map(), ids = 0, times = 0;
-  const refuse = (code, message) => { throw Object.assign(new Error(message), { code }); };
+  const refuse = (code, message, current) => { throw Object.assign(new Error(message), { code, current }); };
   const TRASH = "/Trash", inTrash = (p) => p === TRASH || p.startsWith(TRASH + "/"), up = (p) => p.slice(0, p.lastIndexOf("/")) || "/";
   const under = (p) => [...entries.values()].filter((e) => e.path.startsWith(p + "/"));
   const folders = (p) => {
     for (let i = p.indexOf("/", 1); i > 0; i = p.indexOf("/", i + 1)) {
       const at = p.slice(0, i), e = entries.get(at);
       if (e && e.kind !== "folder") refuse("exists", at + " is a file");
-      if (!e) entries.set(at, { path: at, kind: "folder", ident: "d" + ++ids, fid: "d" + ids, created: ++times });
+      if (e) continue;
+      fits(at);
+      entries.set(at, { path: at, kind: "folder", ident: "d" + ++ids, fid: "d" + ids, created: ++times });
     }
   };
+  let max = most;
+  const full = (d, spare = 0) => max > 0 && !inTrash(d) && [...entries.values()].filter((e) => up(e.path) === d).length >= max - spare; // (Trash is an entry of the top folder's)
+  const fits = (p) => { if (!inTrash(p) && full(up(p))) refuse("limit", up(p) + " is full", { folderFull: up(p) }); };
+  const room = () => { max = 0; };
+  const near = (d) => { while (d !== "/" && !entries.has(d)) d = up(d); return d; }; // (…or the folder it would be made in)
   const same = (p, x) => {
     const e = entries.get(p) ?? refuse("missing", p + " isn't here");
     if (x && (e.kind !== x.kind || e.fid !== x.fid || e.created !== x.created)) refuse("conflict", p + " is another now");
@@ -76,6 +84,8 @@ export function memWorkspace(M) {
   const ws = {
     view,
     identity: { workspace: "one", generation: 1 },
+    /** The person makes room: from now on a folder holds any number. */
+    room,
     get entries() { return entries; },
     all: () => [...entries.values()],
     files: () => [...entries.values()].filter((e) => e.kind === "file" && !inTrash(e.path)),
@@ -85,6 +95,7 @@ export function memWorkspace(M) {
     async mkdir(p) { folders(p + "/x"); return entries.get(p); },
     async create(p, { content, ident } = {}) {
       if (entries.has(p)) refuse("exists", p + " is there already");
+      fits(p);
       folders(p);
       const fid = ident ?? "f" + ++ids;
       const e = { path: p, kind: "file", fid, ident: fid, created: ++times, rev: 0, bytes: content, sha256: shaOf(content) };
@@ -108,10 +119,12 @@ export function memWorkspace(M) {
     async rename(from, to, { expect } = {}) {
       same(from, expect);
       if (entries.has(to) || (to + "/").startsWith(from + "/")) refuse("exists", to + " is there already");
+      if (up(to) !== up(from)) fits(to);
       return move(from, to);
     },
     async restore(p) {
       const e = same(p), from = e.trashed.from, folder = up(from);
+      fits(from);
       return move(p, free(folder, from.slice(from.lastIndexOf("/") + 1)));
     },
     async emptyTrash(paths) { for (const p of paths ?? [TRASH]) for (const e of [entries.get(p), ...under(p)]) if (e) entries.delete(e.path); },
@@ -141,12 +154,14 @@ export function memWorkspace(M) {
         const e = entries.get(p), cloud = { vid, ...mark };
         if (now === null ? e : !e?.remote || token(e) !== now) return false;
         if (e) { entries.set(p, { ...e, cloud }); return true; }
+        if (full(near(up(p)), 1)) return "full"; // (one place is left to the person: contents.ts listMost)
         try { folders(p); } catch { return false; }
         const fid = "f" + ++ids;
         entries.set(p, { path: p, kind: "file", fid, ident: fid, created: ++times, rev: 0, remote: true, cloud });
         return true;
       });
     },
+    async isFull(_ws, folder) { return folder !== null && full(near(folder), 1); },
     async mark(_ws, changes) {
       return changes.map(({ was, mark }) => {
         const e = [...entries.values()].find((x) => x.ident === was.id);
@@ -164,20 +179,22 @@ export function memWorkspace(M) {
 }
 
 /** One random run; null, or what went wrong. `make`: a browser's workspace, as memWorkspace has it (an answer may take time). */
-export async function round(M, seed, count, make = () => memWorkspace(M)) {
+export async function round(M, seed, count, make = (name, max) => memWorkspace(M, name, max)) {
   const { VolumeSync, CloudError, CoreError, mockCore, myFilesFiles, tokenOf } = M;
   let a = seed >>> 0;
   const random = () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32; };
   const chance = (p) => random() < p, pick = (l) => l[Math.floor(random() * l.length)];
   const PATHS = ["a", "b", "c", "d/a", "d/b", "d/e/a", "f/a", "f/g/a", "d", "f"];
   const busy = pick([0.02, 0.08, 0.2]), others = pick([0, 0.03, 0.08]), faults = pick([0, 0, 0.02]), closes = pick([0, 0, 0.02]), lates = pick([0, 0, 0.15]), most = pick([0, 0, 1, 2]), losses = pick([0, 0, 0, 0.01]);
+  // (which browsers only list what they haven't got, and how many entries a folder of the first holds)
+  const only = pick(["", "", "b", "ab"]), max = only === "ab" ? pick([0, 3, 4, 5]) : 0;
   const log = [], drops = new Map(), told = new Set(), unsure = new Set(), flying = [];
   let quiet = true, texts = 0, clock = 1e12, left = 60, depth = 0, lost = false;
   const base = memClient(CloudError), vid = await VolumeSync.create(base, mockCore, PASS);
   // (in which browsers a text was replaced or deleted, and how often, for it may be in several files: one put back in one
   //  browser, it may still be the other's doing, or that of the other file, that it is gone)
   const dropped = { add: (t, b) => drops.set(b + t, (drops.get(b + t) ?? 0) + 1), undo: (t, b) => drops.set(b + t, Math.max(0, (drops.get(b + t) ?? 0) - 1)), has: (t) => !!(drops.get("a" + t) || drops.get("b" + t)) };
-  const fail = (what) => ({ what, seed, log, settings: { busy, others, faults, closes, lates, most, losses } });
+  const fail = (what) => ({ what, seed, log, settings: { busy, others, faults, closes, lates, most, losses, only, max } });
   /** the text a mark stands for, read from the volume by its own repository */
   const seen = new Map();
   const volume = async (v, at) => {
@@ -193,7 +210,7 @@ export async function round(M, seed, count, make = () => memWorkspace(M)) {
 
   const browsers = await Promise.all(["a", "b"].map(async (name) => {
     const m = new Map();
-    return { name, ws: await make(name), store: { get: (k) => m.get(k) ?? null, set: (k, v) => void m.set(k, v) }, running: false, fetching: [], old: new Map(), back: new Set() };
+    return { name, ws: await make(name, name === "a" ? max : 0), store: { get: (k) => m.get(k) ?? null, set: (k, v) => void m.set(k, v) }, running: false, fetching: [], old: new Map(), back: new Set() };
   }));
 
   /** something a person, or this browser for itself, does in `b` */
@@ -303,7 +320,7 @@ export async function round(M, seed, count, make = () => memWorkspace(M)) {
       throw new CloudError(503, "unavailable", "timed out");
     };
     const client = waits(b, t, { ...base, commit }, ["head", "push", "commit", "read"], true);
-    const C = await b.ws.cloudFiles(), own = waits(b, t, b.ws.view(), ["stat", "list", "contents", "mkdir", "write", "create", "remove", "rename"], false), inner = waits(b, t, { ...C }, ["place", "mark", "unlist"], false);
+    const C = await b.ws.cloudFiles(), own = waits(b, t, b.ws.view(), ["stat", "list", "contents", "mkdir", "write", "create", "remove", "rename"], false), inner = waits(b, t, { ...C }, ["place", "mark", "unlist", "isFull"], false);
     own.cloudFiles = async () => inner;
     const files = myFilesFiles(own, { scope: vid, store: b.store }), { rename } = files;
     files.rename = async (from, to, sha) => { const r = await rename(from, to, sha); if (r === "done") { count.conflicts = (count.conflicts ?? 0) + 1; log.push(`${b.name} keeps ${from} as ${to}`); } return r; };
@@ -315,7 +332,7 @@ export async function round(M, seed, count, make = () => memWorkspace(M)) {
       count.moves = (count.moves ?? 0) + changes.filter((c) => c.from !== undefined).length;
       return edit(from, changes, ...rest);
     };
-    t.sync = new VolumeSync(files, { vid, client, repo, device: "dev-" + b.name, store: b.store, now: () => ++clock });
+    t.sync = new VolumeSync(files, { vid, client, repo, listOnly: only.includes(b.name), device: "dev-" + b.name, store: b.store, now: () => ++clock });
     return (b.tab = t);
   };
   const sync = async (b) => {
@@ -336,10 +353,12 @@ export async function round(M, seed, count, make = () => memWorkspace(M)) {
   }
   quiet = true;
   while (flying.length) await flying.shift()();
-  let last = -1;
+  let last = -1, over = new Map();
   for (let i = 0; ; i++) {
     const s = [];
-    for (const b of browsers) s.push(await sync(b));
+    for (const b of browsers) { const x = await sync(b); s.push(x); over.set(b, x.over ?? []); }
+    // (a full folder has no room for what is in a file's way to be beside it: said, and the person makes room)
+    if (max && s[0].state === "idle" && s[0].name_taken && !s[0].too_long) { count["made room"] = (count["made room"] ?? 0) + 1; browsers[0].ws.room(); continue; }
     if (s.some((x) => x.state !== "idle" || x.name_taken || x.unread || x.lost)) return fail("at rest, a sync isn't in sync: " + JSON.stringify(s));
     if (s.every((x) => x.generation === last)) break;
     if (i > 10) return fail("the browsers never come to rest");
@@ -358,6 +377,10 @@ export async function round(M, seed, count, make = () => memWorkspace(M)) {
       if (e.remote) count["not here at rest"] = (count["not here at rest"] ?? 0) + 1;
       here.push(`${e.path} = ${await textOf(e)}`);
     }
+    // (what a full folder has no room for, and only that, isn't listed: said by the sync)
+    const beyond = all.filter((x) => !here.includes(x) && over.get(b).includes(x.slice(1, Math.max(1, x.slice(0, x.indexOf(" = ")).lastIndexOf("/")))));
+    if (beyond.length) { count["not listed at rest"] = (count["not listed at rest"] ?? 0) + beyond.length; here.push(...beyond); }
+    else if (over.get(b).length && !(await Promise.all(over.get(b).map(async (d) => (await b.ws.cloudFiles()).isFull(null, d ? "/" + d : "/")))).every(Boolean)) return fail(`${b.name} says that ${over.get(b)} has more`);
     if (here.sort().join("\n") !== all.join("\n")) return fail(`${b.name} and the volume differ:\n${here.join("\n")}\n---\n${all.join("\n")}`);
     const p = await b.tab.sync.pending();
     if (p.count) return fail(`${b.name}, at rest, counts changes waiting: ${p.paths}`);
@@ -420,6 +443,17 @@ const CASES = {
     await a.ws.remove("/x"), await a.sync(), await b.sync();
     return state({});
   },
+  "a page is closed as soon as what a file is elsewhere is listed, and the file deleted as that": async ({ a, b, state }) => {
+    await a.make("x", "one"), await a.sync(), await b.sync(), await a.letGo("x");
+    await b.ws.write("/x", enc.encode("two")), await b.sync();
+    const { place } = a.files;
+    a.files.place = async (l) => { await place(l); throw new Error("closed"); };
+    const s = await a.vs.sync();
+    a.files.place = place;
+    if (s.state !== "error") return "the page wasn't closed there";
+    await a.ws.remove("/x"), await b.make("z", "three"), await b.sync(), await a.sync(), await b.sync();
+    return state({ z: "three" });
+  },
   "a file is made here where a folder is to be listed, as it is listed": async ({ a, b, state }) => {
     await a.make("f/x", "one"), await a.sync(), await b.sync(), await a.letGo("f/x");
     await b.ws.write("/f/x", enc.encode("two")), await b.sync(), await a.ws.remove("/f");
@@ -439,17 +473,76 @@ const CASES = {
     await a.sync(), await b.sync(), await a.sync();
     return state({ y: "one", "x (conflict, dev-a)": "two", x: "three" });
   },
+  // (d holds only so many entries in a folder: of the others it knows that there are more, and asks the volume)
+  "a folder made at the name of a file that isn't listed, and one with nothing in it has the copy's name": async ({ a, b, state, browser }) => {
+    const d = await browser("d", { listOnly: true }, 5);
+    for (const p of ["p", "q", "r", "s", "x"]) await a.make(p, p);
+    await a.sync(), await d.sync();
+    for (const p of ["/p", "/q", "/r", "/s"]) await d.ws.remove(p, d.ws.entries.get(p));
+    await d.ws.mkdir("/x (conflict, dev-d)/f"), await d.make("x/f", "mine");
+    await d.sync(), await a.sync(), await b.sync();
+    return state({ x: "x", "x (conflict, dev-d 2)/f": "mine" });
+  },
+  "…and its folder has no room for a copy: it waits, and is said, until one is renamed": async ({ a, b, state, browser }) => {
+    const d = await browser("d", { listOnly: true }, 3);
+    for (const p of ["g/a", "p", "x"]) await a.make(p, p);
+    await a.sync(), await d.sync(), await d.ws.rename("/g", "/x");
+    const s = await d.vs.sync();
+    if (s.state !== "idle" || s.name_taken?.join() !== "x,x/a" || !d.ws.entries.has("/x/a")) return `the sync says ${JSON.stringify(s)}`;
+    await a.sync(), await b.sync();
+    const bad = await state({ "g/a": "g/a", p: "p", x: "x" });
+    if (bad) return bad;
+    await d.ws.rename("/x", "/y");
+    const t = await d.vs.sync();
+    if (t.state !== "idle" || t.name_taken) return `the sync says ${JSON.stringify(t)}`;
+    await a.sync(), await b.sync();
+    return state({ p: "p", x: "x", "y/a": "g/a" });
+  },
+  "…or the file comes to where the folder is": async ({ a, b, state, browser }) => {
+    const d = await browser("d", { listOnly: true }, 3);
+    await a.make("p", "p"), await a.sync(), await d.sync(), await d.make("x/f", "mine");
+    await a.make("x", "x"), await a.sync();
+    const s = await d.vs.sync();
+    if (s.state !== "idle" || !s.name_taken?.includes("x") || !d.ws.entries.has("/x/f")) return `the sync says ${JSON.stringify(s)}`;
+    await d.ws.rename("/x", "/y"), await d.sync(), await a.sync(), await b.sync();
+    return state({ p: "p", x: "x", "y/f": "mine" });
+  },
+  "a move that has to wait, with a folder made at the file's old name": async ({ a, b, state, browser }) => {
+    const d = await browser("d", { listOnly: true }, 3);
+    for (const p of ["f/a", "g/c", "x"]) await a.make(p, p);
+    await a.sync(), await d.sync();
+    await d.ws.rename("/g", "/x"), await d.ws.rename("/f/a", "/x/a"), await d.make("f/a/b", "two");
+    const s = await d.vs.sync();
+    if (s.state !== "idle" || !["x/a", "x/c", "f/a/b"].every((p) => s.name_taken?.includes(p))) return `the sync says ${JSON.stringify(s)}`;
+    await a.sync(), await b.sync();
+    const bad = await state({ "f/a": "f/a", "g/c": "g/c", x: "x" });
+    if (bad) return bad;
+    await d.ws.rename("/x", "/y"), await d.sync(), await a.sync(), await b.sync();
+    return state({ "f/a/b": "two", x: "x", "y/a": "f/a", "y/c": "g/c" });
+  },
+  "a file deleted here, and a folder made at its name, where not everything is listed": async ({ a, b, state, browser }) => {
+    const d = await browser("d", { listOnly: true }, 4);
+    for (const p of ["p", "s", "x"]) await a.make(p, p);
+    await a.sync(), await d.sync();
+    await a.make("q", "q"), await a.sync(), await d.sync();
+    for (const p of ["/p", "/x"]) await d.ws.remove(p, d.ws.entries.get(p));
+    await d.make("x/f", "new");
+    const s = await d.vs.sync();
+    if (s.state !== "idle" || s.name_taken) return `the sync says ${JSON.stringify(s)}`;
+    await a.sync(), await b.sync();
+    return state({ s: "s", q: "q", "x/f": "new" });
+  },
 };
 async function one(M, f) {
   const { VolumeSync, CloudError, CoreError, mockCore, myFilesFiles } = M;
   const client = memClient(CloudError), vid = await VolumeSync.create(client, mockCore, PASS);
   let clock = 1e12;
-  const browser = async (name) => {
-    const m = new Map(), store = { get: (k) => m.get(k) ?? null, set: (k, v) => void m.set(k, v) }, ws = memWorkspace(M), files = myFilesFiles(ws, { scope: vid, store });
+  const browser = async (name, o = {}, max = 0) => {
+    const m = new Map(), store = { get: (k) => m.get(k) ?? null, set: (k, v) => void m.set(k, v) }, ws = memWorkspace(M, name, max), files = myFilesFiles(ws, { scope: vid, store });
     files.letGo = async (l) => l.map(({ path, sha, mark }) => ws.letGo("/" + path, sha, { vid, ...mark }));
     const repo = await VolumeSync.open(client, mockCore, vid, PASS), edit = repo.edit.bind(repo), b = { ws, files, most: Infinity };
     repo.edit = (from, changes, ...rest) => (changes.length > b.most ? Promise.reject(new CoreError("TooLarge", "split")) : edit(from, changes, ...rest));
-    b.vs = new VolumeSync(files, { vid, client, repo, device: "dev-" + name, store, now: () => ++clock });
+    b.vs = new VolumeSync(files, { ...o, vid, client, repo, device: "dev-" + name, store, now: () => ++clock });
     b.make = (p, text) => ws.create("/" + p, { content: enc.encode(text) });
     b.letGo = async (p) => { if ((await b.vs.letGo(new Map([[p, ws.entries.get("/" + p).sha256]])))[0] !== p) throw new Error(p + " stays"); };
     b.sync = async () => { const s = await b.vs.sync(); if (s.state !== "idle") throw new Error(JSON.stringify(s)); };
@@ -463,7 +556,7 @@ async function one(M, f) {
     for (const x of [a, b]) { const l = x.ws.files().map((e) => e.path.slice(1)).sort(); if (l.join() !== Object.keys(want).sort().join()) return `a browser lists ${l}`; }
     return null;
   };
-  return f({ a, b, state });
+  return f({ a, b, state, browser });
 }
 export const cases = async (M) => {
   for (const [what, f] of Object.entries(CASES)) {

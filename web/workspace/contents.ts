@@ -5,78 +5,90 @@
 // Workspace.contents(), what saves them through write(); so contents kept encrypted later are this module's and theirs to
 // know of, nobody else's.
 import type { Entry, Op, Workspace } from "./api";
+import type { Placed } from "./cloud-volume";
 import { tokenOf, type Mark, type Marked } from "./cloud-marks";
 import { inTx, req } from "./db";
-import { newIdent } from "./ident";
+import { FIRST_REV, newIdent } from "./ident";
 import { kindOf, parentOf, within, TRASH } from "./paths";
 import { pinOfCurrent } from "./sync-pins";
 import { entriesOf, fenceCheck } from "./sync-rewrite";
-import { WorkspaceError, nkeyOf, subtree, withSync } from "./api";
+import { WorkspaceError, boardRowWrite, nkeyOf, subtree, withBoard, withSync, type PlainBoardRecord } from "./api";
 import { sha256Hex } from "./sha256-hex";
 
 /** `here`; `away`: in the account's Cloud, listed here without its contents; `lost`: this browser should have them, and
- *  hasn't. Never asked by reading contents and finding none: that says only that they can't be read now. */
+ *  hasn't. (Whether there may be files that aren't listed here at all is the sync's to say: Base.over.) Never asked by reading contents and finding none: that says only that they can't be read now. */
 export type Where = "here" | "away" | "lost";
 export const whereIs = (e: Pick<Entry, "remote" | "cloud" | "missing">): Where => (e.remote && e.cloud ? "away" : e.missing || e.remote ? "lost" : "here");
 
 /** Entries changed in one transaction: some hundreds take no longer than a few of their own. */
 const AT_ONCE = 200;
-const same = (e: Entry | undefined, m: Mark) => !!e?.cloud && e.cloud.vid === m.vid && tokenOf(e.cloud) === tokenOf(m) && e.cloud.sha === m.sha && e.cloud.out === m.out;
+const same = (e: Entry | undefined, m: Mark) => !!e?.cloud && e.cloud.vid === m.vid && tokenOf(e.cloud) === tokenOf(m) && e.cloud.sha === m.sha && e.cloud.as === m.as && e.cloud.out === m.out;
 const changed = (e: Entry, op: string): Op => ({ t: e.updated, device: "", by: "my files", op, path: e.path, kind: e.kind });
 
+/** When the file was last changed, as the volume says; no later than now. */
+const when = (m: Pick<Mark, "mtime">, now: number) => Math.min(m.mtime ?? now, now);
+
 /** Each of `files` listed at its path without its contents, where what is there is still what the caller saw: nothing
- *  (`now` null), or such a file with the mark `now` (its token). Whether each was. */
-export async function place(ws: Workspace, vid: string, files: { path: string; mark: Omit<Mark, "vid">; now: string | null }[]): Promise<boolean[]> {
-  const out: boolean[] = [];
+ *  (`now` null), or such a file with the mark `now` (its token). Whether each was, or that there is no room. */
+export async function place(ws: Workspace, vid: string, files: { path: string; mark: Omit<Mark, "vid">; now: string | null }[]): Promise<Placed[]> {
+  const out: Placed[] = [];
   for (let i = 0; i < files.length; i += AT_ONCE) {
     const some = files.slice(i, i + AT_ONCE);
     out.push(...(await placeSome(ws, vid, some).catch(async (e) => {
       if (!(e instanceof WorkspaceError && e.code === "exists")) throw e;
       // (a name that is taken, or looks the same as one that is: that one alone isn't placed)
       if (some.length === 1) return [false];
-      const each: boolean[] = [];
+      const each: Placed[] = [];
       for (const f of some) each.push(...(await place(ws, vid, [f])));
       return each;
     })));
   }
   return out;
 }
-async function placeSome(ws: Workspace, vid: string, files: { path: string; mark: Omit<Mark, "vid">; now: string | null }[]): Promise<boolean[]> {
+/** How many entries are only listed where `most` fit: some places are left to the person, for new files, and Trash. */
+const listMost = (most: number) => most - Math.max(1, Math.floor(most / 100));
+async function placeSome(ws: Workspace, vid: string, files: { path: string; mark: Omit<Mark, "vid">; now: string | null }[]): Promise<Placed[]> {
   return ws.locked(async () => {
     const told: Op[] = [];
     const done = await inTx(ws.ws, withSync("entries", "ops"), "readwrite", async (tx) => {
       const ev = await fenceCheck(tx, files.map((f) => f.path)), st = tx.objectStore("entries"), t = Date.now();
-      const folders = new Set<string>(["/"]), full = new Map<string, number>(), { maxEntries, maxFolderEntries } = ws.limits;
+      const folders = new Set<string>(["/"]), full = new Map<string, number>(), maxEntries = listMost(ws.limits.maxEntries), maxFolderEntries = listMost(ws.limits.maxFolderEntries);
       let total: number | null = null;
-      const room = async (folder: string) => {
+      const room = async (folder: string): Promise<"full" | "all" | null> => {
         total ??= await ev.count();
-        if (++total > maxEntries) throw new WorkspaceError("limit", `a workspace holds at most ${maxEntries} entries`);
+        if (total + 1 > maxEntries) return "all";
         if (!full.has(folder)) {
           let n = folder === "/" ? total : await req(st.count(subtree(folder)));
           if (n + files.length > maxFolderEntries) n = ((await req(st.getAllKeys(subtree(folder)))) as string[]).filter((k) => k.indexOf("/", folder === "/" ? 1 : folder.length + 1) === -1).length;
           full.set(folder, n);
         }
+        if (full.get(folder)! + 1 > maxFolderEntries) return "full";
         full.set(folder, full.get(folder)! + 1);
-        if (full.get(folder)! > maxFolderEntries) throw new WorkspaceError("limit", `a folder holds at most ${maxFolderEntries} entries: ${folder} is full`, { folderFull: folder });
+        total++;
+        return null;
       };
-      const done: boolean[] = [];
+      const done: Placed[] = [];
       for (const { path, mark, now } of files) {
         const e: Entry | undefined = await req(st.get(path)), cloud: Mark = { vid, ...mark };
         if (now !== null) {
           if (!e?.remote || !e.cloud || e.cloud.vid !== vid || tokenOf(e.cloud) !== now) { done.push(false); continue; }
-          const next: Entry = { ...e, size: mark.size, updated: t, cloud };
+          const next: Entry = { ...e, size: mark.size, updated: when(mark, t), cloud };
           st.put(next);
           told.push(changed(next, "write"));
           done.push(true);
           continue;
         }
         if (e) { done.push(false); continue; }
+        // (a folder of its path that isn't there takes a place too: the first of them, in the one above it)
         const folder = parentOf(path);
+        let first = "";
+        for (let f = folder; !folders.has(f) && !(await req(st.get(f))); f = parentOf(f)) first = f;
+        const no = (first && (await room(parentOf(first)))) || (await room(folder));
+        if (no) { done.push(no); continue; }
         if (!folders.has(folder)) { await ws.folders(tx, folder, told); folders.add(folder); }
         await ws.lookalike(st, path);
-        await room(folder);
         const kind = kindOf(path), id = newIdent(kind);
-        const next: Entry = { path, kind, created: t, updated: t, size: mark.size, ...(kind === "file" ? { ref: path, fid: id, rev: 0, migrated: true } : { ref: id }), ident: id, nkey: nkeyOf(path), remote: true, cloud };
+        const next: Entry = { path, kind, created: when(mark, t), updated: when(mark, t), size: mark.size, ...(kind === "file" ? { ref: path, fid: id, rev: 0, migrated: true } : { ref: id }), ident: id, nkey: nkeyOf(path), remote: true, cloud };
         st.put(next);
         told.push(changed(next, "adopt"));
         done.push(true);
@@ -87,6 +99,20 @@ async function placeSome(ws: Workspace, vid: string, files: { path: string; mark
     return done;
   });
 }
+
+/** Whether `folder` (null: the workspace) holds about as many entries as are listed in one: so near to it that a look for
+ *  more isn't worth it (one in a hundred).
+ *  One that isn't there: whether the folder it would be made in does. */
+export async function isFull(ws: Workspace, folder: string | null): Promise<boolean> {
+  const { maxEntries, maxFolderEntries } = ws.limits;
+  while (folder !== null && folder !== "/" && !(await ws.stat(folder))) folder = parentOf(folder);
+  const n = folder === null ? await inTx(ws.ws, ["entries", "meta"], "readonly", async (tx) => (await entriesOf(tx)).count()) : (await ws.list(folder, { trash: true }).catch(() => [])).length;
+  const most = folder === null ? maxEntries : maxFolderEntries;
+  return n >= listMost(most) - Math.floor(most / 100);
+}
+
+/** The entry `id` is now, in Trash too. */
+export const byIdent = (ws: Workspace, id: string): Promise<Entry | undefined> => inTx(ws.ws, ["entries", "meta"], "readonly", async (tx) => (await entriesOf(tx)).byIdent(id));
 
 /** The mark of each of these entries, wherever it is by now, if it is still the one given: another, or (null) none any
  *  more, which only one whose contents are here can have. Whether each was changed. */
@@ -162,19 +188,45 @@ export async function letGo(ws: Workspace, vid: string, files: { path: string; s
   return out;
 }
 
-/** `bytes`, read from the volume for the data file `id` when it had the mark `was`, are its contents here from now on, if it
+/** A document's contents as this browser keeps them: `content`, and the text it writes of a record of them (what a sync
+ *  would send). */
+export type Doc = { content: unknown; text: (record: unknown) => Uint8Array };
+
+/** `bytes`, read from the volume for the file `id` when it had the mark `was`, are its contents here from now on, if it
  *  still has that mark, wherever it is by now, in Trash too. Whether they are. The mark stays, with what they are, until the
- *  sync has them in its record. */
-export async function install(ws: Workspace, id: string, was: Mark, bytes: Uint8Array): Promise<boolean> {
-  const sha256 = await sha256Hex(bytes);
+ *  sync has them in its record. `doc`: a notebook's or a board's, read from those bytes. */
+export async function install(ws: Workspace, id: string, was: Mark, bytes: Uint8Array, doc?: Doc): Promise<boolean> {
+  const sha = await sha256Hex(bytes);
   return ws.locked(async () => {
-    const next = await inTx(ws.ws, ["entries", "fileBytes", "meta"], "readwrite", async (tx): Promise<Entry | null> => {
+    const find = async (tx: IDBTransaction): Promise<Entry | null> => {
       const e = await (await entriesOf(tx)).byIdent(id);
-      if (!e || e.kind !== "file" || !e.remote || !e.fid || !e.cloud || e.cloud.vid !== was.vid || tokenOf(e.cloud) !== tokenOf(was)) return null;
+      if (!e?.remote || !e.cloud || e.cloud.vid !== was.vid || tokenOf(e.cloud) !== tokenOf(was) || (e.kind === "file" ? !e.fid || doc : !e.ref || !doc)) return null;
       await fenceCheck(tx, [e.path]);
-      const { remote: _, ...rest } = e, next: Entry = { ...rest, sha256, size: bytes.length, rev: (e.rev ?? 0) + 1, cloud: { ...e.cloud, sha: sha256 } };
-      tx.objectStore("fileBytes").put(bytes, e.fid);
+      return e;
+    };
+    const { remote: _r, cloud: _c, size: _s, ...found } = (await inTx(ws.ws, ["entries", "meta"], "readonly", find)) ?? {} as Entry;
+    if (!found.path) return false;
+    // (a document's record first, then its entry: a page closed in between leaves a record that nothing reads, for the entry
+    //  still says that the contents aren't here, and the next fetch writes it again)
+    let mode: string | undefined, as: string | undefined;
+    const text = async (record: unknown) => { const x = await sha256Hex(doc!.text(record)); if (x !== sha) as = x; };
+    if (found.kind === "notebook") {
+      if ((await ws.contents(found)) !== undefined) await ws.deleteNotebook(found.ref!);
+      mode = await ws.keepNotebook(found.ref!, found.path, doc!.content);
+      await text(await ws.contents(found));
+    } else if (found.kind === "board") {
+      ws.checkBoard(doc!.content);
+      mode = (doc!.content as { mode?: string }).mode ?? "python";
+      await text({ doc: doc!.content });
+    }
+    const next = await inTx(ws.ws, found.kind === "board" ? withBoard("meta") : ["entries", "fileBytes", "meta"], "readwrite", async (tx) => {
+      const e = await find(tx);
+      if (!e) return null;
+      const { remote: _, size: __, ...rest } = e, cloud: Mark = { ...e.cloud!, sha, ...(as ? { as } : {}) };
+      const next: Entry = e.kind === "file" ? { ...rest, sha256: sha, size: bytes.length, rev: (e.rev ?? 0) + 1, cloud } : { ...rest, mode, cloud };
       tx.objectStore("entries").put(next);
+      if (e.kind === "file") tx.objectStore("fileBytes").put(bytes, e.fid);
+      if (e.kind === "board") await boardRowWrite(tx, e.ref!, { id: e.ref!, doc: doc!.content, rev: FIRST_REV, updated: e.updated } satisfies PlainBoardRecord, FIRST_REV);
       return next;
     });
     if (next) ws.tell({ ops: [changed(next, "write")] });

@@ -12,8 +12,9 @@
 // listed again. So a file that is just gone from here is never taken for one the person deleted.
 
 /** `sha`: its contents have been fetched since, and had this SHA-256: the entry has them (as they are now), and the next
- *  sync takes it into its record like any file that is here, and the mark off. */
-export type Mark = { vid: string; at: string; v: string; size: number; mtime?: number; out?: true; sha?: string };
+ *  sync takes it into its record like any file that is here, and the mark off. `as`: a document's, whose text as this
+ *  browser writes it has another SHA-256: with that text it is still the contents fetched, not a change made here. */
+export type Mark = { vid: string; at: string; v: string; size: number; mtime?: number; out?: true; sha?: string; as?: string };
 
 /** An entry with a mark, by its identity; `path` where it is, or was before it was put in Trash. */
 export type Marked = { id: string; path: string; trashed: boolean; mark: Mark };

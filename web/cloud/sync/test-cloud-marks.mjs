@@ -47,6 +47,17 @@ const PLANTS = [
   ["a move takes what is at the old path by now", "...there ? {} : { of: v }", "...{}", 1],
   ["contents are let go of before the record says so", "this.saveBase({ ...base, files: next }, () => {});\n    const gone", "const gone", 1],
   ["…with the journal still knowing them", "this.journal.leave(base, sure.map(([p]) => p));", "", 1],
+  // (where not all is listed)
+  ["a new file isn't looked up in the volume", "const f = sha === null ? null : await meets(p);", "const f = null;", 1],
+  ["…nor where a folder has just room again", " || of(wasOver, f) ?", " ?", 60000000],
+  ["…or is taken to meet what was deleted here", "if (f in agreed)\n          continue;", "", 1],
+  ["a full folder is given one more for a copy", "if (f !== p && await packed(as(f)))", "if (false)", 1],
+  ["a copy's name that is taken is tried for ever", "if (await this.files.sha(p) !== sha)\n          break;", "break;", 1],
+  ["what is at the old name of a move that waits is sent", "staying.add(p);", "", 1],
+  ["a file not listed for want of room isn't said", 'isOver(how === "all" ? EVERY : dirOf(p));', "", 1],
+  ["two that stand for one file are not told apart", "if (was)\n              await this.outdated(", "if (false)\n              await this.outdated(", 1],
+  ["what was moved or deleted here is told anew by a list read whole", "diff = diff.filter((d) => !still.has(d.path));", ";", 1],
+  ["a file made here as another was to be listed isn't seen", "if (now === null)\n                await again();\n              continue;", "continue;", 1],
 ];
 const span = Number(process.env.SPAN ?? 3000);
 let missed = 0;

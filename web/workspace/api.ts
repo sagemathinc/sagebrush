@@ -145,7 +145,7 @@ export type Op = {
 };
 /** Why a file listed here without its contents can't be read or written. */
 export const notHere = (path: string) => `${path} is in Cloud, not on this device: open it first`;
-const elsewhere = (e: Entry) => (e.cloud ? new WorkspaceError("missing", notHere(e.path)) : new WorkspaceError("invalid", `${e.path}'s content is synced in the next step: open it on the device that made it`));
+const elsewhere = (e: Entry) => (e.cloud ? new NotHere(e) : new WorkspaceError("invalid", `${e.path}'s content is synced in the next step: open it on the device that made it`));
 /** An entry's identity (design/sync-client.md §3): a data file's or folder's fid, a document's ref; undefined
  * where it has none yet (a folder or file from before ids were kept, until the migrator gives it one). */
 export const identOf = (e: Pick<Entry, "kind" | "fid" | "ref">): string | undefined => ((e.kind === "file" || e.kind === "folder" ? e.fid : e.ref) ?? undefined);
@@ -248,6 +248,12 @@ export function registerJournalWriter(kind: (typeof JOURNAL_KINDS)[number]): voi
 export class WorkspaceError extends Error {
   constructor(public code: WorkspaceErrorCode, message: string, public current?: unknown) { super(message); }
 }
+/** `entry` is in Cloud, not on this device. */
+export class NotHere extends WorkspaceError {
+  constructor(public entry: Entry) { super("missing", notHere(entry.path)); }
+}
+/** `here`: only what is on this device is read; else what is in Cloud is fetched first (bring.ts). */
+type Fetched = { here?: boolean };
 
 /** What the board page keeps of a board of this browser's in localStorage, by its id (web/board/page.ts). */
 export const BOARD_KEYS = {
@@ -293,11 +299,11 @@ const VERSION_STORES = ["versions", "versionBytes", "prunable", "meta"];
 // (a change's stores with sync's: its pending note and pins in its own transaction (design/sync-client.md C2))
 export const withSync = (...stores: string[]) => [...new Set([...stores, ...SYNC_STORES])];
 /** A transaction that writes a board's row: its stores, with the index (the board's place) and history's. */
-const withBoard = (...stores: string[]) => [...new Set([...stores, "boards", "entries", ...HIST_STORES])];
+export const withBoard = (...stores: string[]) => [...new Set([...stores, "boards", "entries", ...HIST_STORES])];
 /** Every write of a board's row, with its history token in the same transaction (web/history/tokens.ts; inert until
  * history is turned on): `row` put (or added), or the row of `id` deleted (`row` null).  `rev`, the row's revision
  * after the write (a delete's: the revision it removed, or 0). */
-async function boardRowWrite(tx: IDBTransaction, id: string, row: object | null, rev: number, add = false): Promise<void> {
+export async function boardRowWrite(tx: IDBTransaction, id: string, row: object | null, rev: number, add = false): Promise<void> {
   const st = tx.objectStore("boards");
   if (row === null) st.delete(id);
   else if (add) st.add(row);
@@ -1595,28 +1601,43 @@ export class Workspace {
    * read), and by the bytes read; else a WorkspaceError("limit"), with
    * nothing more read than the check needs (a preview, LIMIT-F85-1). */
   /** `opts.admit` (the host's, AdmitCheck): asked holding the lock, before anything is read. */
-  async readUpTo(p: string, max: number, opts: Admitted = {}): Promise<{ entry: Entry; content: Uint8Array }> {
+  async readUpTo(p: string, max: number, opts: Admitted & Fetched = {}): Promise<{ entry: Entry; content: Uint8Array }> {
     const admit = admitOf(opts.admit);
-    return this.locked(async () => {
+    return this.brought(opts, () => this.locked(async () => {
       await this.admitAt(admit, "read", "target", path(p));
       const e = await this.mustStat(p);
       if (e.kind !== "file") throw new WorkspaceError("invalid", `${e.path} isn't a data file`);
       if ((e.size ?? 0) > max) throw new WorkspaceError("limit", `${e.path} is larger than ${max} bytes`);
       const c = await this.contents(e);
-      if (c === undefined) throw e.remote && e.cloud ? elsewhere(e) : new WorkspaceError("missing", `the contents of ${e.path} are not in this browser`);
+      if (c === undefined) throw e.remote && e.cloud ? new NotHere(e) : new WorkspaceError("missing", `the contents of ${e.path} are not in this browser`);
       if (c.byteLength > max) throw new WorkspaceError("limit", `${e.path} is larger than ${max} bytes`);
       return { entry: e, content: c };
-    });
+    }));
+  }
+  /** The contents of `e` fetched, if they are in Cloud and not on this device (a page that opens a document by its record). */
+  async fetched(e: Entry | undefined): Promise<void> {
+    if (e?.remote && e.cloud) await (await import("./bring.ts")).bring(this, e);
+  }
+  /** `f`; if what it needs is in Cloud, not on this device, that is fetched, and `f` run again. Never called holding the
+   *  lock: a fetch takes as long as it takes. */
+  private async brought<T>(o: Fetched, f: () => Promise<T>): Promise<T> {
+    for (let i = 0; ; i++) {
+      try { return await f(); } catch (e) {
+        // (…let go of again before it was read, or changed elsewhere)
+        if (!(e instanceof NotHere) || o.here || i === 5) throw e;
+        await this.fetched(e.entry);
+      }
+    }
   }
   /** `opts.admit` (the host's, AdmitCheck): asked holding the lock, then the entry and its contents read in the
    * same hold, so what is returned is what was admitted (a document read is one checked operation). */
-  async read(p: string, opts: Admitted = {}): Promise<{ entry: Entry; content: any; rev: number; tag?: string }> {
+  async read(p: string, opts: Admitted & Fetched = {}): Promise<{ entry: Entry; content: any; rev: number; tag?: string }> {
     const admit = admitOf(opts.admit);
-    if (!admit) return this.readNow(p);
-    return this.locked(async () => {
+    if (!admit) return this.brought(opts, () => this.readNow(p));
+    return this.brought(opts, () => this.locked(async () => {
       await this.admitAt(admit, "read", "target", path(p));
       return this.readNow(p, admit);
-    });
+    }));
   }
   /** An entry's revision as readNow gives it (a notebook's record's, a board's record's, a data file's), its contents
    * not there: undefined. */
@@ -1631,7 +1652,7 @@ export class Workspace {
     const e = await this.mustStat(p);
     if (e.kind === "folder") return { entry: e, content: await this.list(e.path, admit ? { admit } : {}), rev: 0 };
     const c = await this.contents(e);
-    if (c === undefined) throw e.remote && e.cloud ? elsewhere(e) : new WorkspaceError("missing", `the contents of ${e.path} are not in this browser`);
+    if (c === undefined) throw e.remote && e.cloud ? new NotHere(e) : new WorkspaceError("missing", `the contents of ${e.path} are not in this browser`);
     if (e.kind === "notebook") return { entry: e, content: c, rev: c.rev ?? 0 };
     if (e.kind === "board") return { entry: e, content: (c as BoardRecord).doc, rev: (c as BoardRecord).rev, ...((c as BoardRecord).tag ? { tag: (c as BoardRecord).tag } : {}) };
     return { entry: e, content: c, rev: e.rev ?? 0 };
@@ -1727,17 +1748,16 @@ export class Workspace {
     // sync's journal there is written through the journal instead (writeJournaled), which checks the path again under
     // the lock before anything is written.  Refused, when NB_WRITES_MAX are already under way, before it is read as a
     // notebook or anything is made or sent for it (its copy above, taken at the call, is let go with it))
-    let out: { entry: Entry; rev: number; late?: string };
-    try {
+    const out = await this.brought({}, async (): Promise<{ entry: Entry; rev: number; late?: string }> => { try {
       // (an agent's write of a notebook kept by this browser's TimeTravel: the version before it and its result, each
       // with its author, around the write (authoredNotebook); a data file's are kept in the write's own transaction)
       const nb = opts.author ? await this.authoredNotebook(p, opts.author, opts.base, admitOf(opts.admit)) : null;
-      out = nb ? await nb.around(() => this.writeLocked(p, c, opts)) : await this.writeLocked(p, c, opts);
+      return nb ? await nb.around(() => this.writeLocked(p, c, opts)) : await this.writeLocked(p, c, opts);
     } catch (e) {
       if (!(e instanceof ToJournal)) throw e;
       this.nbWriteRoom();
-      out = await this.writeJournaled(p, c, opts, e.ref);
-    }
+      return this.writeJournaled(p, c, opts, e.ref);
+    } });
     this.askToKeep();
     return out;
   }
@@ -2143,7 +2163,7 @@ export class Workspace {
    * happen). */
   private async writeFile(e: Entry, content: unknown, opts: { base?: number; keepEmpty?: boolean; fid?: string; over?: boolean } & Authored, guard?: SaveGuard): Promise<{ entry: Entry; rev: number }> {
     // (in Cloud, and nobody here has seen what it says: fetched first, then written)
-    if (e.remote && e.cloud) throw new WorkspaceError("missing", notHere(e.path));
+    if (e.remote && e.cloud) throw new NotHere(e);
     const b = bytesOf(content);
     if (b.length > this.limits.maxFileBytes) throw new WorkspaceError("limit", `a file is at most ${this.limits.maxFileBytes} bytes`);
     if (opts.fid !== undefined && e.fid !== opts.fid) throw new WorkspaceError("conflict", `${e.path} is another file now`);
@@ -2310,13 +2330,13 @@ export class Workspace {
       const st = await this.stat(f.path);
       if (!st || st.kind !== "file" || (st.size ?? 0) !== f.size || (f.fid !== undefined && st.fid !== f.fid) || (f.rev !== undefined && st.rev !== f.rev)) throw new WorkspaceError("conflict", `${f.path} was changed since it was measured`);
     }
-    const made = await this.locked(async () => {
+    const made = await this.brought({}, () => this.locked(async () => {
       await this.admitAt(admit, "duplicate", "source", path(p));
       const e = await this.mustStat(p);
       if (e.kind === "folder") throw new WorkspaceError("invalid", "a folder can't be duplicated yet");
       if (e.unmoved) throw new WorkspaceError("limit", tooLarge(e));
       const c = await this.contents(e);
-      if (c === undefined) throw e.remote && e.cloud ? elsewhere(e) : new WorkspaceError("missing", `the contents of ${e.path} are not in this browser`);
+      if (c === undefined) throw e.remote && e.cloud ? new NotHere(e) : new WorkspaceError("missing", `the contents of ${e.path} are not in this browser`);
       if (opts.expect) {
         const x = opts.expect;
         // (the revision is the record's own, the one this call clones: a notebook's, a board's, or a file's entry's)
@@ -2354,7 +2374,7 @@ export class Workspace {
         return this.make(dest, "board", structuredClone((c as BoardRecord).doc), e.mode, (c as BoardRecord).origin, e.made);
       }
       return this.make(dest, "file", c);
-    }, undefined, { collect });
+    }, undefined, { collect }));
     if (!pictures || !pictures.names.length || !pictures.from.ref || !made.ref) return made;
     const src = pictures.from;
     const pa = opts.pictures?.admit;
@@ -3034,7 +3054,7 @@ export class Workspace {
   private async putFileGuarded(p: string, bytes: unknown, admit: (c: AdmitCheck) => void, guard: SaveGuard): Promise<Entry> {
     if (!guardOk(guard)) throw new WorkspaceError("conflict", "the condition of this save isn't complete");
     const q = path(p);
-    const over = async () => (await this.writeLocked(q, owned(bytes, this.limits.maxFileBytes), { admit }, guard).then((out) => { this.askToKeep(); return out; })).entry;
+    const over = async () => (await this.brought({}, () => this.writeLocked(q, owned(bytes, this.limits.maxFileBytes), { admit }, guard)).then((out) => { this.askToKeep(); return out; })).entry;
     const e = await this.stat(q);
     if (!e) return this.createAs(q, { content: bytes, admit }, "elsewhere", guard).catch(async (err) => {
       if (err instanceof WorkspaceError && err.code === "exists" && (await this.stat(q))) return over();
@@ -3270,7 +3290,7 @@ export class Workspace {
       write: (p: string, content: unknown, opts: { base: number; expect: Pick<Entry, "kind" | "fid" | "created" | "ref"> }) => this.write(p, content, { base: opts.base, expect: opts.expect }),
       create: (p: string, opts: { content: unknown; mode?: string }) => this.createByPerson(p, opts),
       // (a WorkspaceError("conflict") either way: another entry there now, or this one at another revision)
-      remove: (p: string, expect: { entry: Entry; base: number }) => this.remove(p, expect.entry, undefined, { still: async () => (await this.read(p)).rev === expect.base }),
+      remove: (p: string, expect: { entry: Entry; base: number }) => this.remove(p, expect.entry, undefined, { still: async () => (await this.readNow(p)).rev === expect.base }),
     });
   }
 
@@ -4200,7 +4220,7 @@ export class Workspace {
 
   /** A notebook's record deleted, with its history token (notebook/stores.js deleteNotebookRecord), or a
    * WorkspaceError("storage") where there is no notebooks' database, as mainTx. */
-  private deleteNotebook(id: string): Promise<void> {
+  deleteNotebook(id: string): Promise<void> {
     if (!this.main) throw new WorkspaceError("storage", "this browser has no storage for notebooks and files");
     return deleteNotebookRecord(this.main, id);
   }
@@ -4211,9 +4231,27 @@ export class Workspace {
     return inTx(this.main, store, mode, (tx) => req(f(tx.objectStore(store))));
   }
 
-  private checkBoard(doc: unknown) {
+  checkBoard(doc: unknown) {
     if (!isBoard(doc)) throw new WorkspaceError("invalid", "not a board");
     if (JSON.stringify(doc).length > this.limits.maxBoardBytes) throw new WorkspaceError("limit", `a board is at most ${this.limits.maxBoardBytes} characters of JSON`);
+  }
+
+  /** The record of the new notebook `ref`, of the entry at `q`, with this document: the language it is in. Holding the lock. */
+  async keepNotebook(ref: string, q: string, content: unknown, mode?: string): Promise<string> {
+    if (!this.main) throw new WorkspaceError("storage", "this browser has no storage for notebooks");
+    // (made as Jupyter's nbformat, as agents do: its cells made Sagebrush's, its mode its kernel's)
+    const given = nbDoc(content ?? {}) as any;
+    if (typeof given !== "object" || (given.cells !== undefined && !Array.isArray(given.cells))) throw new WorkspaceError("invalid", "a notebook is {cells: [...]}");
+    const { id: _i, rev: _r, updated: _u, baseRev: _b, ...doc } = given;
+    mode = mode ?? (doc.mode as string | undefined) ?? kernelMode(doc) ?? "python";
+    // (with the journal active (the notebooks' fence says "journal": plan-sync-slice2-client r4 §1a), the record is
+    // written as the journal's own store leaves a save whose T1 isn't made yet: marked unjournaled, with no j, so the
+    // notebook's first writer load takes it into the journal (recovery's catch-up, 2c-1d-iii §3); a plain store's
+    // save is refused there, and so was every notebook made here: the Files' New, create, duplicate, an upload)
+    const journaled = (await this.mainTx("notebooks", "readonly", (st) => st.get(FENCE)))?.phase === "journal";
+    const out = await new IdbStore(this.main, ref, null, { journal: journaled }).save({ ...doc, cells: withCellIds(ref, doc.cells ?? []), mode, name: splitExt(nameOf(q))[0], id: ref }, { lockHeld: true, ...(journaled ? { journal: { keep: true, hash: "", unjournaled: true } } : {}) });
+    if (typeof out === "string") throw new WorkspaceError("storage", out);
+    return mode;
   }
 
   /** The contents written, then the entry; the contents taken back if the entry can't be. */
@@ -4227,20 +4265,8 @@ export class Workspace {
     const t = this.now(), synced = ident !== undefined;
     let ref: string, size: number | undefined, undo: () => Promise<unknown>, fileBytes: Uint8Array | undefined, sha256: string | undefined;
     if (kind === "notebook") {
-      if (!this.main) throw new WorkspaceError("storage", "this browser has no storage for notebooks");
-      // (made as Jupyter's nbformat, as agents do: its cells made Sagebrush's, its mode its kernel's)
-      const given = nbDoc(content ?? {}) as any;
-      if (typeof given !== "object" || (given.cells !== undefined && !Array.isArray(given.cells))) throw new WorkspaceError("invalid", "a notebook is {cells: [...]}");
-      const { id: _i, rev: _r, updated: _u, baseRev: _b, ...doc } = given;
       ref = ident ?? newIdent(kind);
-      mode = mode ?? doc.mode ?? kernelMode(doc) ?? "python";
-      // (with the journal active (the notebooks' fence says "journal": plan-sync-slice2-client r4 §1a), the record is
-      // written as the journal's own store leaves a save whose T1 isn't made yet: marked unjournaled, with no j, so the
-      // notebook's first writer load takes it into the journal (recovery's catch-up, 2c-1d-iii §3); a plain store's
-      // save is refused there, and so was every notebook made here: the Files' New, create, duplicate, an upload)
-      const journaled = (await this.mainTx("notebooks", "readonly", (st) => st.get(FENCE)))?.phase === "journal";
-      const out = await new IdbStore(this.main, ref, null, { journal: journaled }).save({ ...doc, cells: withCellIds(ref, doc.cells ?? []), mode, name: splitExt(nameOf(q))[0], id: ref }, { lockHeld: true, ...(journaled ? { journal: { keep: true, hash: "", unjournaled: true } } : {}) });
-      if (typeof out === "string") throw new WorkspaceError("storage", out);
+      mode = await this.keepNotebook(ref, q, content, mode);
       undo = () => this.deleteNotebook(ref);
     } else if (kind === "board") {
       const doc = content ?? { title: splitExt(nameOf(q))[0], ...(mode && mode !== "python" ? { mode } : {}), nodes: [] };
