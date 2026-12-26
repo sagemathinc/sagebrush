@@ -24,7 +24,7 @@ export type Db = {
   /** what went to make room (shares.ts): not taken again. drop: these go now, and are in it */
   gone?(): Promise<unknown>; drop?(ids: string[], gone: [string, string[]][]): Promise<void>;
 };
-export type Gave = { took: string[]; had: number; refused: { at: number; id?: string; why: string; /** later, it may be taken */ later?: true }[] };
+export type Gave = { took: string[]; had: number; refused: { at: number; id?: string; why: string; /** later, it may be taken */ later?: true }[]; /** what went from here is wanted again: something new is said of the same */ again?: true };
 
 /** (less than this isn't looked at: setBack) */
 const BACK_MS = 60_000;
@@ -117,11 +117,12 @@ export async function openCopy(o: CopyOptions) {
     return true;
   }
   /** Something new is said of what went from here: the rest of it may come again. */
-  async function wanted(ids: string[], write = true) {
+  async function wanted(ids: string[], write = true): Promise<boolean> {
     const ofs = whatWent(ids.flatMap((id) => all.get(id) ?? []), about, gone);
-    if (!ofs.length) return;
+    if (!ofs.length) return false;
     for (const of of ofs) gone.back(of);
     if (write) try { await o.db.drop?.([], gone.list()); } catch (e) { console.warn("global:", e); }
+    return true;
   }
   /** One thing after another; nothing more once this copy is over (signed out). */
   function turn<T>(run: () => Promise<T>): Promise<T> {
@@ -150,12 +151,14 @@ export async function openCopy(o: CopyOptions) {
       const got1 = tick(), since = sinceOf(got1, ages[at]), r: Row = { id, rec: c.rec, got: got1, ...(since < got1 ? { since } : {}), from, there: true };
       // (held at once, so the limits count it; kept together, below)
       hold(r); add.push(r); got.took.push(id);
+      // (each as it comes: what goes for a later one of these stays gone)
+      if (await wanted([id])) got.again = true;
     }
     if (over) throw new Error("signed out");
     // (what couldn't be kept isn't here: it's asked for again)
     if (add.length) try { await o.db.put(add.filter((r) => rows.has(r.id))); } catch (e) { drops(add.map((r) => r.id)); settle(); tell([], false); throw e; }
     settle();
-    if (add.length) { await wanted(got.took); tell(got.took); }
+    if (add.length) tell(got.took);
     return got;
   }
   type Make = { kind: Rec["kind"]; of: string; data: object; by: "person" | Omit<Said, "host" | "name"> };

@@ -357,13 +357,12 @@ export function openMessages(o: MessagesOptions) {
     handleFree: (h: string) => !convOf(h) && !st.retired.includes(h),
     /** whether a conversation's agent may hand off to a handle (memory's handoffs: the same rule as a message) */
     mayHandOff: (conversation: string, to: string) => { const c = convOf(to); return !!c && mayWrite(conversation, c); },
-    /** A conversation is about to be removed: which of other hosts' messages its agents had, kept from before it goes. */
+    /** A conversation is about to be removed: which of other hosts' messages its agents had, kept from before it goes. If
+     *  that can't be written it isn't removed (this throws): nothing else says that they came. */
     keepHad(conversation: string, had: Iterable<string>) {
-      const its = [...had].filter((x) => x.startsWith(AWAY_ID));
+      const known = new Set(st.had), its = [...had].filter((x) => x.startsWith(AWAY_ID) && !known.has(x));
       if (!st.agents[conversation] || !its.length) return;
-      const next = { ...st, had: [...new Set([...(st.had ?? []), ...its])].slice(-HAD_MAX) };
-      // (not on disk: known at least while this host runs, and written with what's written next)
-      try { commit(next); } catch (e) { st = next; log(`[messages] which messages a removed conversation had isn't written yet: ${(e as Error).message}`); }
+      try { commit({ ...st, had: [...known, ...its].slice(-HAD_MAX) }); } catch (e) { throw new Error(`it can't be removed now: which messages from other hosts it had couldn't be written down (${(e as Error).message}); try again once this host can write`); }
     },
     /** a conversation removed: its handle retired (never given again), and what's held to or from it discarded */
     forget(conversation: string) {

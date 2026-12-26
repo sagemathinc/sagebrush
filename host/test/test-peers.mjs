@@ -388,6 +388,21 @@ const hello = (c) => c.hello({ kind: "host" });
   const old = one("note", "oldnotea-00000001", note(3), 1), inst = one("note", "newnotea-00000001", note(4, { replaces: old.of }), 2), put1 = one("note", inst.of, note(4, { replaces: old.of, archived: true }), 3, inst), kept = (l) => l.map((rec) => ({ id: idOf(rec), rec, person: false, since: 0, from: "hostF" }));
   ok(!spent(kept([old, inst, put1]), "hostF", t).length && !spent(kept([inst, put1]), "hostF", t).length, "a note put away that replaced another stays, or that one would count again");
 }
+// ---- what goes as something else of the same call comes stays gone; and all of it comes again on the same connection once it's wanted
+for (const kind of ["note", "thread"]) {
+  let t = Date.now(); const by = { host: "hostF", name: "F", conversation: "x" }, one = (kind, of, data, n, ...after) => ({ v: 2, kind, of, after: after.map(idOf), n, by, data }), fact = (i, more = {}) => ({ kind: "fact", description: `g${i}`, body: "", ...more });
+  const open = () => openGlobal({ dir: join(home, `samecall${kind}`), macKey: new Uint8Array(32).fill(7), signers: () => [P.key], now: () => t, share: 40 });
+  const of = kind === "note" ? "samecall-00000001" : "t00000f0001", first = kind === "note" ? one("note", of, fact(0), 1) : one("post", of, { post: "p00000f0001", title: "o", kind: "note", text: "x" }, 1), end = kind === "note" ? one("note", of, fact(0, { archived: true }), 90, first) : one("done", of, {}, 90, first);
+  const rest = Array.from({ length: 39 }, (_, i) => one("note", `samerest-${(i + 1).toString(16).padStart(8, "0")}`, fact(i + 1), 2 + i));
+  const G = open(); G.add([first, ...rest.slice(0, 38)], "hostF"); G.add([end, rest[38]], "hostF"); const H = open();
+  ok(!H.of(of).length && H.gone(idOf(first)) && H.gone(idOf(end)) && !H.add([first], "hostF").took.length, `a ${kind} that's over goes for what comes with its end: it stays gone, after a restart too`, [H.of(of).length, H.gone(idOf(first))]);
+  // (the person has it again)
+  const word = kind === "note" ? await P.sign("note", of, fact(0), [end]) : await P.sign("done", of, { open: true }, [end]), all = new Map([first, end, ...rest].map((r) => [idOf(r), r])), Y = openCarry({ digest: H.digest, get: H.get, gone: H.gone, add: (l, from, ages) => H.addAll(l, from, ages), onChange: () => () => {} }, 60_000, () => {});
+  await Y.met({ id: "hostF", call: async (m, p) => ({ result: m === "global.hello" ? { digest: "x" } : m === "global.have" ? { ids: [...all.keys()].sort(), more: false } : { records: p.ids.map((x) => all.get(x)).filter(Boolean), left: 0 } }) });
+  const before = H.of(of).length; t += 25 * 3_600_000; all.set(idOf(word), word); Y.news("hostF", [idOf(word)]); await Y.settled(); await Y.settled();
+  ok(!before && H.get(idOf(word)) && H.get(idOf(first)) && (kind === "note" || boardOf(H.all(), t).get(of)?.done === undefined), `…the person has it again: all of the ${kind} is here, on the same connection`, [before, H.of(of).length, boardOf(H.all(), t).get(of)]);
+  Y.stop();
+}
 // ---- the host's clock is put back: what came stays as old, for what more may come and for how much it takes
 {
   let t = Date.now(), n = 0;

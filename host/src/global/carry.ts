@@ -8,7 +8,7 @@ import { bytesOf, CALL_BYTES, CALL_MAX, isSigned, type Rec, REC_ID } from "./rec
 export type Reply = { result?: any; error?: { code: number; message: string }; closed?: unknown; timeout?: unknown };
 /** One record of a copy; from: the host it came from; there: some host has it. */
 type Row = { id: string; rec: Rec; from?: string; there?: true };
-type Gave = { took: string[]; refused: { id?: string; /** it may be taken in a while */ later?: true }[] };
+type Gave = { took: string[]; refused: { id?: string; /** it may be taken in a while */ later?: true }[]; /** what went from here is wanted again */ again?: true };
 /** A copy of the records. What it has to be given (rows, the age of each, and mark: some host has these now): the page's only. */
 export type Carried = { key?: string; digest(): string; get(id: string): unknown; /** it had that one, and let it go */ gone?(id: string): boolean; /** ages: how long it has had each */ add(l: unknown[], from: string, ages: unknown[]): Gave | Promise<Gave>; rows?(): Iterable<Row>; age?(r: Row): number; mark?(l: Row[]): Promise<unknown>; onChange(f: (ids: string[]) => void): () => void };
 export type Peer = { id: string; call: (method: string, params: unknown) => Promise<Reply> };
@@ -33,7 +33,8 @@ export function openCarry(copy: Carried, laterMs = LATER_MS, log: (s: string) =>
   /** Those of a host's records that aren't here. False: some come later. */
   async function take(w: With, ids: Iterable<string>): Promise<boolean> {
     const ask = asker(w), lacks = (id: string) => !copy.get(id) && !copy.gone?.(id) && !w.refused.has(id);
-    let want = inTurn([...new Set(ids)].filter(lacks), (id) => id, w.waits), none = 0, some = false;
+    const named = [...new Set(ids)];
+    let want = inTurn(named.filter(lacks), (id) => id, w.waits), none = 0, some = false, more = false;
     // (it named more that it doesn't have, or that nobody takes, than any copy holds: not asked again on this connection)
     while (want.length && w.refused.size <= NAMED_MAX && none < IDLE) {
       const ids = want.slice(0, CALL_MAX), r = await ask("global.take", { ids }), l: unknown[] = Array.isArray(r.records) ? r.records.slice(0, CALL_MAX) : [];
@@ -42,16 +43,19 @@ export function openCarry(copy: Carried, laterMs = LATER_MS, log: (s: string) =>
       try { got = await copy.add(l, w.peer.id, Array.isArray(r.ages) ? r.ages : []); } catch (e) { later(w); throw e; }
       // (what a limit keeps out: later, and the others now)
       const wait = new Set(got.refused.flatMap((x) => (x.later && x.id ? [x.id] : [])));
-      for (const x of got.refused) if (x.id && !x.later) w.refused.add(x.id);
+      for (const x of got.refused) if (x.id && !x.later && !copy.gone?.(x.id)) w.refused.add(x.id);
       for (const id of ids) tried(w.waits, id, wait.has(id));
       if (wait.size) some = true;
       none = got.took.length ? 0 : none + Number(wait.size > 0);
       if (got.took.length) anew(w, l);
       // (one it said it has and didn't give, or gave as another: not asked for again on this connection)
       const left = Number.isSafeInteger(r.left) && r.left > 0 && l.length > 0 ? ids.slice(-Math.min(r.left, ids.length - 1)) : [];
-      for (const id of ids) if (!left.includes(id) && !wait.has(id) && !copy.get(id)) w.refused.add(id);
+      for (const id of ids) if (!left.includes(id) && !wait.has(id) && !copy.get(id) && !copy.gone?.(id)) w.refused.add(id);
       want = [...left, ...want.slice(CALL_MAX)];
+      // (something new in what went from here: all of that is wanted, and it may have more of it than it named)
+      if (got.again) { more = true; const has = new Set(want); want = [...named.filter((id) => !has.has(id) && !wait.has(id) && !w.waits.has(id) && lacks(id)), ...want]; }
     }
+    if (more && w.news) void go(w);
     if (some) later(w);
     return !want.length && !some;
   }

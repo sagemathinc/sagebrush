@@ -47,7 +47,7 @@ export type GlobalOptions = {
   share?: number; most?: number;
 };
 export type Global = ReturnType<typeof openGlobal>;
-export type Gave = { took: string[]; had: number; refused: { at: number; id?: string; why: string; /** it may be taken in a while */ later?: true }[] };
+export type Gave = { took: string[]; had: number; refused: { at: number; id?: string; why: string; /** it may be taken in a while */ later?: true }[]; /** what went from here is wanted again: something new is said of the same */ again?: true };
 
 export function openGlobal(o: GlobalOptions) {
   const log = o.log ?? (() => {}), now = o.now ?? Date.now, most = o.most ?? COPY_MAX, dir = join(o.dir, "records");
@@ -104,11 +104,12 @@ export function openGlobal(o: GlobalOptions) {
     return true;
   }
   /** Something new is said of what went from here: the rest of it may come again. */
-  function wanted(l: Kept[]) {
+  function wanted(l: Kept[]): boolean {
     const ofs = whatWent(l, about, gone);
-    if (!ofs.length) return;
+    if (!ofs.length) return false;
     for (const of of ofs) gone.back(of);
     try { writeState(goneAt, GONE, gone.list()); } catch (e) { log(`[global] ${(e as Error).message}`); }
+    return true;
   }
   /** This host's clock was put back: everything stays as old as it was, or a claim would hold for as long as the clock was
    *  ahead. Told by the latest this host has seen it at; after a start, by the newest there is. */
@@ -191,8 +192,9 @@ export function openGlobal(o: GlobalOptions) {
       try { save(k); } catch (e) { return no(`it couldn't be saved: ${(e as Error).message}`, true); }
       got.took.push(id);
       came.push(k);
+      // (each as it comes: what goes for a later one of these stays gone)
+      if (wanted([k])) got.again = true;
     });
-    wanted(came);
     const turned = came.length ? settle() : [];
     tell([...came.flatMap((k) => all.get(k.id) ?? []), ...turned.filter((k) => !got.took.includes(k.id))]);
     return got;
@@ -204,7 +206,7 @@ export function openGlobal(o: GlobalOptions) {
     const got: Gave = { took: [], had: 0, refused: [] };
     for (let part = [...first, ...rest.splice(0, PART)]; part.length && !over(); part = rest.splice(0, PART)) {
       const g = add(part.map((r) => r.x), from, part.map((r) => ages[r.at]));
-      got.took.push(...g.took); got.had += g.had; got.refused.push(...g.refused.map((r) => ({ ...r, at: part[r.at].at })));
+      got.took.push(...g.took); got.had += g.had; if (g.again) got.again = true; got.refused.push(...g.refused.map((r) => ({ ...r, at: part[r.at].at })));
       if (rest.length) await new Promise<void>((r) => setImmediate(r));
     }
     return got;
