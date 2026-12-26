@@ -294,7 +294,8 @@ def _refs_back(e, params, loc):
             for j, py in enumerate(refs):
                 if py in pend:
                     loc.update((q, pend[py]) for i, q in enumerate(refs) if mal[i] == mal[j])
-    back = {k: loc[py] for k, (_, py, ref) in enumerate(params) if ref and py in loc}
+    # (_mlost_x: a quantifier in a call took x's value, and a catch here went on without it)
+    back = {k: loc[py] if py in loc else _NOVAL for k, (_, py, ref) in enumerate(params) if ref and (py in loc or "_mlost_" + py in loc)}
     if back or pend or hasattr(e, "_mback"):
         try:
             e._mback, e._mpend = back, {}

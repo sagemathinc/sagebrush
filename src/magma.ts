@@ -1679,7 +1679,10 @@ class Parser {
       this.sharedSets--;
       if (top) this.compRead--;
     }
+    // (in a catch, `assigned e` of its error's variable is recorded under that one's Python name: enterBody)
+    const names = vars.map((v) => this.errorVar(v) ?? v);
     for (const u of this.uses.slice(u0)) {
+      if (u.kind === "a" && u.name === names[k] && !u.bound && !u.done) u.name = vars[k];
       if (u.bound || u.done || !["r", "a", "s"].includes(u.kind) || vars.indexOf(u.name, k) < 0) continue;
       // (whether a later one is assigned is asked of the name outside)
       if (u.kind === "a" && u.name !== vars[k]) continue;
@@ -1887,7 +1890,14 @@ class Parser {
           this.block(() => {
             this.emit(`${r} = ${err}[1][${JSON.stringify(r)}]`);
             this.wrote(r);
-            this.emit(`if ${r} is _m._NOVAL: del ${r}`); // (a quantifier there found no witness)
+            // (a quantifier there found no witness: the variable and those that are one with it have no value now, which
+            // _mlost_ says to the caller if an error leaves this procedure too: _m._refs_back)
+            this.emit(`if ${r} is _m._NOVAL:`);
+            this.block(() => {
+              const all = this.aliasedRefs(), k = all.indexOf(r);
+              if (k >= 0) all.forEach((q, j) => { if (j !== k) this.emit(`if _mal is not None and _mal[${j}] == _mal[${k}]: del ${q}; _mlost_${q} = 1`); });
+              this.emit(`del ${r}; _mlost_${r} = 1`);
+            });
           });
           saveRefs?.add(r);
         }
