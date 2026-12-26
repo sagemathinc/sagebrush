@@ -369,7 +369,7 @@ export async function round(M, seed, count, make = () => memWorkspace(M)) {
       count.moves = (count.moves ?? 0) + changes.filter((c) => c.from !== undefined).length;
       return edit(from, changes, ...rest);
     };
-    t.sync = new VolumeSync(files, { vid, client, repo, device: "dev-" + b.name, merge: mergeBoth, store: b.store, now: () => ++clock });
+    t.sync = new VolumeSync(files, { vid, client, repo, device: "dev-" + b.name, merge: M.apart ? undefined : mergeBoth, store: b.store, now: () => ++clock });
     return (b.tab = t);
   };
   const sync = async (b) => {
