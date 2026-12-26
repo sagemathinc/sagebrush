@@ -14,7 +14,7 @@ try:
     print((x<3)*(-2),(x<=3)/(-2),2-(x>=3))
     # A zero root has infinite valuation even in the expanded list.
     print((QQ['t'].gen()**2).newton_slopes(3))
-    # Denominator associates are fixed independently of input scaling.
+    # Constants and signs of numerator and denominator stay as written.
     for K in [ZZ,QQ,GF(7)]:
         u,v=PolynomialRing(K,'u,v').gens()
         q=(4*u)/(-6*v)

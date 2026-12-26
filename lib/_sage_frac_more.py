@@ -114,20 +114,27 @@ def mfraction_reduce(num, den):
     if den == 1:
         return num, den
     common = _gcd(num, den)
+    exact = ring._base is _sa().ZZ
+    if not exact and common.is_constant():
+        common = ring.one()
     if common != 1:
+        if not exact:
+            common = _times_constant(common, ring._dom._inv(common._leading()[1]))
         num, den = _exact_div(num, common), _exact_div(den, common)
         if num is None or den is None:
             raise ArithmeticError("polynomial gcd did not divide both terms")
-    lead = den._leading()[1]
-    if ring._base is _sa().ZZ:
-        return (-num, -den) if lead < 0 else (num, den)
-    dom = ring._dom
-    if lead != dom.one:
-        unit = dom._inv(lead)
-        def scale(f):
-            return f._new({e: dom._mul(c, unit) for e, c in f._d.items()})
-        return scale(num), scale(den)
+    # rewritten from public sources: Sage 10.10 printed answers. Signs and,
+    # over a field, constants stay as written: u/(-v), 2*u/(4*v). There a
+    # common factor is taken out monic, and only a constant denominator is
+    # made 1.
+    if not exact and den.is_constant():
+        return _times_constant(num, ring._dom._inv(den._leading()[1])), ring.one()
     return num, den
+
+
+def _times_constant(f, c):
+    mul = f._ring._dom._mul
+    return f._new({e: mul(x, c) for e, x in f._d.items()})
 
 
 def _inverse_mod_composite(self, m):
