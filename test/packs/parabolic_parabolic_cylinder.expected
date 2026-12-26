@@ -1,0 +1,145 @@
+pbdv arrays ndarray float64 (5,) ['0.8023785468', '0.6953587093', '1.301739868', '0.8861476772', '0.001462834414']
+pbdv arrays ndarray float64 (5,) ['-0.2779357871', '-0.8209725688', '0.8181082743', '6.056512293', '-0.003413694529']
+pbdv scalars float64 float64 () ['0.9465184452']
+pbdv scalars float64 float64 () ['-0.1454975261']
+pbdv integers float64 float64 () ['0.8431937965']
+pbdv integers float64 float64 () ['-0.6323953474']
+pbdv a column and a row ndarray float64 (2, 3) ['0.8023785468', '0.8707688208', '0.3846627726', '0.2904948047', '0.6953587093', '0.05677317835']
+pbdv a column and a row ndarray float64 (2, 3) ['-0.2779357871', '0.113859529', '-0.3760942933', '-0.3848025698', '-0.8209725688', '-0.09433202551']
+pbdv every second, read-only ndarray float64 (5,) ['0.8023785468', '0.6953587093', '1.301739868', '0.8861476772', '0.001462834414']
+pbdv every second, read-only ndarray float64 (5,) ['-0.2779357871', '-0.8209725688', '0.8181082743', '6.056512293', '-0.003413694529']
+pbdv lists ndarray float64 (2, 2) ['0.8422032441', '0.9465184452', '0.18488179', '0.1431280587']
+pbdv lists ndarray float64 (2, 2) ['-0.09456560869', '-0.1454975261', '-0.2479444111', '-0.2309017968']
+pbdv float32 ndarray float32 (2,) ['0.7279', '0.2315']
+pbdv float32 ndarray float32 (2,) ['-0.3363', '2.032']
+pbdv int8 and a Python float ndarray float64 (2,) ['0', '-1.557601566']
+pbdv int8 and a Python float ndarray float64 (2,) ['1.557601566', '0.7788007831']
+pbdv nan ndarray float64 (2,) ['nan', 'nan']
+pbdv nan ndarray float64 (2,) ['nan', 'nan']
+pbdv empty ndarray float64 (0, 3) []
+pbdv empty ndarray float64 (0, 3) []
+pbdv TypeError pbdv() takes from 2 to 4 positional arguments but 1 was given
+pbdv TypeError ufunc 'pbdv' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+pbdv TypeError ufunc 'pbdv' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+pbdv ValueError operands could not be broadcast together with shapes (2,) (3,)
+pbvv arrays ndarray float64 (5,) ['0.5249844541', '0.3815787493', '-0.1418404321', '-0.1200673406', '120.7756606']
+pbvv arrays ndarray float64 (5,) ['0.8125498818', '0.6969336377', '0.5237941517', '0.07977816578', '263.5932989']
+pbvv scalars float64 float64 () ['0.2105272973']
+pbvv scalars float64 float64 () ['0.8106058195']
+pbvv integers float64 float64 () ['0.5501016716']
+pbvv integers float64 float64 () ['0.5336884889']
+pbvv a column and a row ndarray float64 (2, 3) ['0.5249844541', '-0.08979985406', '1.322527806', '1.053925128', '0.3815787493', '4.522346573']
+pbvv a column and a row ndarray float64 (2, 3) ['0.8125498818', '0.9045569535', '0.7811761924', '1.350562753', '0.6969336377', '6.539750976']
+pbvv every second, read-only ndarray float64 (5,) ['0.5249844541', '0.3815787493', '-0.1418404321', '-0.1200673406', '120.7756606']
+pbvv every second, read-only ndarray float64 (5,) ['0.8125498818', '0.6969336377', '0.5237941517', '0.07977816578', '263.5932989']
+pbvv lists ndarray float64 (2, 2) ['0.2200350865', '0.2105272973', '1.994811205', '2.051315351']
+pbvv lists ndarray float64 (2, 2) ['0.9226713556', '0.8106058195', '1.640411808', '2.265329128']
+pbvv float32 ndarray float32 (2,) ['0.652', '-0.3832']
+pbvv float32 ndarray float32 (2,) ['0.7949', '0.08341']
+pbvv int8 and a Python float ndarray float64 (2,) ['-0.5122520278', '-0.07676214763']
+pbvv int8 and a Python float ndarray float64 (2,) ['-0.02583957104', '-0.473870954']
+pbvv nan ndarray float64 (2,) ['nan', 'nan']
+pbvv nan ndarray float64 (2,) ['nan', 'nan']
+pbvv empty ndarray float64 (0, 3) []
+pbvv empty ndarray float64 (0, 3) []
+pbvv TypeError pbvv() takes from 2 to 4 positional arguments but 1 was given
+pbvv TypeError ufunc 'pbvv' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+pbvv TypeError ufunc 'pbvv' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+pbvv ValueError operands could not be broadcast together with shapes (2,) (3,)
+pbwa arrays ndarray float64 (5,) ['0.500101272', '0.2396790101', '0.03043298643', '1.657403879', '0.5124563932']
+pbwa arrays ndarray float64 (5,) ['-0.3559236742', '-1.100211817', '-0.02785919327', '-3.295571414', '-0.9819016572']
+pbwa scalars float64 float64 () ['0.09769589233']
+pbwa scalars float64 float64 () ['-0.06815359749']
+pbwa integers float64 float64 () ['0.02666419604']
+pbwa integers float64 float64 () ['-0.02742428795']
+pbwa a column and a row ndarray float64 (2, 3) ['0.500101272', '0.765358189', '0.06450255846', '-0.5178381261', '0.2396790101', '-0.5365825933']
+pbwa a column and a row ndarray float64 (2, 3) ['-0.3559236742', '-0.4255909343', '-0.4500922643', '-0.8927440973', '-1.100211817', '0.9787754752']
+pbwa every second, read-only ndarray float64 (5,) ['0.500101272', '0.2396790101', '0.03043298643', '1.657403879', '0.5124563932']
+pbwa every second, read-only ndarray float64 (5,) ['-0.3559236742', '-1.100211817', '-0.02785919327', '-3.295571414', '-0.9819016572']
+pbwa lists ndarray float64 (2, 2) ['0.4741398572', '0.09769589233', '-0.132023442', '-0.0354837523']
+pbwa lists ndarray float64 (2, 2) ['-0.2901243887', '-0.06815359749', '-0.3030086483', '-0.05651468091']
+pbwa float32 ndarray float32 (2,) ['0.3377', '0.0648']
+pbwa float32 ndarray float32 (2,) ['-0.2673', '-0.08017']
+pbwa int8 and a Python float ndarray float64 (2,) ['0.1615052835', '0.1016822265']
+pbwa int8 and a Python float ndarray float64 (2,) ['-0.1934158612', '-0.1614247474']
+pbwa nan ndarray float64 (2,) ['nan', 'nan']
+pbwa nan ndarray float64 (2,) ['nan', 'nan']
+pbwa empty ndarray float64 (0, 3) []
+pbwa empty ndarray float64 (0, 3) []
+pbwa TypeError pbwa() takes from 2 to 4 positional arguments but 1 was given
+pbwa TypeError ufunc 'pbwa' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+pbwa TypeError ufunc 'pbwa' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+pbwa ValueError operands could not be broadcast together with shapes (2,) (3,)
+small integers ndarray float32 (2,) ['0.7788', '0']
+small integers ndarray float32 (2,) ['0.3894', '1.558']
+booleans and a Python integer ndarray float64 (2,) ['0.7788007831', '0.7788007831']
+booleans and a Python integer ndarray float64 (2,) ['0.3894003915', '-0.3894003915']
+pbdv_seq (3.3, 2.1) ndarray float64 (4,) ['0.4230135586', '0.8345898261', '1.202721009', '0.6061575181']
+pbdv_seq (3.3, 2.1) ndarray float64 (4,) ['-0.3904255896', '-0.3264016912', '0.6566995409', '3.332513934']
+pbdv_seq (0.0, 1.5) ndarray float64 (2,) ['0.5697828247', '0.8546742371']
+pbdv_seq (0.0, 1.5) ndarray float64 (2,) ['-0.4273371185', '-0.07122285309']
+pbdv_seq (0.25, 1.5) ndarray float64 (2,) ['0.6497195127', '0.8863413868']
+pbdv_seq (0.25, 1.5) ndarray float64 (2,) ['-0.3990517522', '0.1473933508']
+pbdv_seq (4.0, -0.5) ndarray float64 (5,) ['0.9394130628', '-0.4697065314', '-0.7045597971', '1.291692961', '1.467832911']
+pbdv_seq (4.0, -0.5) ndarray float64 (5,) ['0.2348532657', '0.82198643', '-1.115553012', '-1.790756151', '5.533730073']
+pbdv_seq (2.5, 1.0) ndarray float64 (3,) ['0.8422032441', '0.5156672307', '-0.7476376354']
+pbdv_seq (2.5, 1.0) ndarray float64 (3,) ['-0.09456560869', '1.005471251', '1.662986894']
+pbdv_seq (2.0, nan) ndarray float64 (3,) ['nan', 'nan', 'nan']
+pbdv_seq (2.0, nan) ndarray float64 (3,) ['nan', 'nan', 'nan']
+pbdv_seq ValueError cannot convert float NaN to integer
+pbdv_seq OverflowError cannot convert float infinity to integer
+pbdv_seq ValueError arguments must be scalars.
+pbdv_seq ValueError arguments must be scalars.
+pbdv_seq ValueError invalid literal for int() with base 10: 'a'
+pbdv_seq TypeError must be real number, not str
+pbdv_seq TypeError must be real number, not complex
+pbvv_seq (3.3, 2.1) ndarray float64 (4,) ['1.246836074', '0.4413609061', '-0.1391209442', '-0.2222772391']
+pbvv_seq (3.3, 2.1) ndarray float64 (4,) ['0.7354087003', '0.7834071231', '0.5874378975', '0.0942701568']
+pbvv_seq (0.0, 1.5) ndarray float64 (2,) ['1.053239662', '0.1795284785']
+pbvv_seq (0.0, 1.5) ndarray float64 (2,) ['0.6104012678', '0.9185933029']
+pbvv_seq (0.25, 1.5) ndarray float64 (2,) ['0.8706198351', '-0.03228244594']
+pbvv_seq (0.25, 1.5) ndarray float64 (2,) ['0.6933179337', '0.8948316695']
+pbvv_seq (4.0, -0.5) ndarray float64 (5,) ['-0.3909905134', '-0.6538484371', '0.358957366', '0.1581232514', '-0.1095047479']
+pbvv_seq (4.0, -0.5) ndarray float64 (5,) ['0.7515960655', '-0.5544526227', '-0.5641090956', '0.3984881788', '0.1307470644']
+pbvv_seq (2.5, 1.0) ndarray float64 (3,) ['0.2200350865', '-0.5417692082', '-0.3047217179']
+pbvv_seq (2.5, 1.0) ndarray float64 (3,) ['0.9226713556', '0.4909196906', '-0.3894083493']
+pbvv_seq (2.0, nan) ndarray float64 (3,) ['nan', 'nan', 'nan']
+pbvv_seq (2.0, nan) ndarray float64 (3,) ['nan', 'nan', 'nan']
+pbvv_seq ValueError cannot convert float NaN to integer
+pbvv_seq OverflowError cannot convert float infinity to integer
+pbvv_seq ValueError arguments must be scalars.
+pbvv_seq ValueError arguments must be scalars.
+pbvv_seq ValueError invalid literal for int() with base 10: 'a'
+pbvv_seq TypeError must be real number, not str
+pbvv_seq TypeError must be real number, not complex
+pbdn_seq ndarray complex128 (5,) [('0.3320399453', '0'), ('0.6972838852', '0'), ('1.132256214', '0'), ('0.9831702782', '0'), ('-1.332111057', '0')]
+pbdn_seq ndarray complex128 (5,) [('-0.3486419426', '0'), ('-0.4001081341', '0'), ('0.2056987461', '0'), ('2.364439849', '0'), ('5.331397722', '0')]
+pbdn_seq ndarray complex128 (2,) [('0.5697828247', '0'), ('0.8546742371', '0')]
+pbdn_seq ndarray complex128 (2,) [('-0.4273371185', '0'), ('-0.07122285309', '0')]
+pbdn_seq ndarray complex128 (4,) [('nan', 'nan'), ('nan', 'nan'), ('nan', 'nan'), ('nan', 'nan')]
+pbdn_seq ndarray complex128 (4,) [('nan', 'nan'), ('nan', 'nan'), ('nan', 'nan'), ('nan', 'nan')]
+pbdn_seq ValueError n must be an integer.
+pbdn_seq OverflowError cannot convert float infinity to integer
+pbdn_seq ValueError arguments must be scalars.
+pbdn_seq TypeError must be real number, not str
+beyond SciPy
+pbdv where SciPy is wrong True
+pbvv where SciPy is wrong True
+pbwa where SciPy is wrong True
+pbdv_seq down to a negative order True
+pbvv_seq down to a negative order True
+pbdn_seq off the real axis True
+pbdn_seq to a negative order True
+D_2(1) = 0 True
+infinite x True
+W at infinity (np.float64(0.0), np.float64(nan))
+from 0 to 1 the next order too, exactly True
+on the real axis the complex sequence is the real one True
+negative orders [4, 4] 1 4
+an order out of range NotImplementedError scipy.special.pbdv(2000000000000000.0, 1.0): a value for these arguments is not in Sagebrush yet
+an argument out of range NotImplementedError scipy.special.pbwa(1.0, 1e+200): a value for these arguments is not in Sagebrush yet
+a negative order at a complex argument NotImplementedError scipy.special.pbdn_seq: a negative order with a complex argument is not in Sagebrush yet
+a complex argument out of range NotImplementedError scipy.special.pbdn_seq(3, (10000000000+1j)): a value for these arguments is not in Sagebrush yet
+keywords NotImplementedError scipy.special.pbdv: keyword arguments (out) are not supported in Sagebrush
+refused after the start: 0 of 44 calls, some of each kind: True
+no limit on the orders 1200001 10002

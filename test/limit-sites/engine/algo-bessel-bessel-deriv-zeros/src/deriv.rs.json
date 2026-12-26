@@ -1,0 +1,17 @@
+{
+ "engine/algo-bessel-bessel-deriv-zeros/src/deriv.rs ::  :: use crate::{finish, Complex, Error, Status, Value, MAX_DERIVATIVE, MAX_ORDER}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bessel-bessel-deriv-zeros/src/deriv.rs :: hankel :: if !(x < 0.0) || !nu.is_finite() || nu.abs() > MAX_ORDER || k > MAX_DERIVATIVE { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bessel-bessel-deriv-zeros/src/deriv.rs :: value :: if nu.abs() > MAX_ORDER || k > MAX_DERIVATIVE { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

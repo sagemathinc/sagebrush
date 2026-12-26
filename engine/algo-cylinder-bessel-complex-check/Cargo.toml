@@ -1,0 +1,18 @@
+[package]
+name = "sagebrush-algos-cylinder-bessel-complex-check"
+version = "0.1.0"
+license = "MIT OR Apache-2.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "bessel_complex_check"
+
+[dependencies]
+sagebrush-ball = { path = "../ball" }
+
+[dev-dependencies]
+spf_bessel_complex = { path = "../algo-cylinder-bessel-complex", package = "sagebrush-algos-cylinder-bessel-complex" }
+
+[lints]
+workspace = true

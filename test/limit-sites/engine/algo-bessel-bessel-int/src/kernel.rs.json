@@ -1,0 +1,22 @@
+{
+ "engine/algo-bessel-bessel-int/src/kernel.rs ::  :: const PHASE_MAX: f64 = 70368744177664.0; // (2^46) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bessel-bessel-int/src/kernel.rs :: ik_debye :: let fine = c == 0.0 || e.0.abs() < PHASE_MAX * q || arg.0.abs() > 2000.0 * q + pow2(-90) * e.0.abs(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bessel-bessel-int/src/kernel.rs :: jy_large :: if !(b.0 < PHASE_MAX) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bessel-bessel-int/src/kernel.rs :: jy_large :: if !(phase.0 < PHASE_MAX) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

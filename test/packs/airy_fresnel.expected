@@ -1,0 +1,72 @@
+refused after the start: 0
+fresnel complex128 complex128 () 0x1.25cf89747a358p-6 0x1.713c96bd39d7fp-4
+fresnel complex128 complex128 () 0x1.04a5eb59b1a46p-1 0x1.eb80f47ddfebdp-3
+fresnel complex128 complex128 () -0x1.c749ed126b3eap+0 0x1.a049aaa1e07e2p+0
+fresnel complex128 complex128 () -0x1.118899d5f465cp+1 -0x1.47f2014224689p+0
+fresnel complex128 complex128 () -0x1.62f96a696939fp+22 0x1.ce6a2599f97d6p+21
+fresnel complex128 complex128 () -0x1.ce6a2199f97d7p+21 -0x1.62f96c696939fp+22
+fresnel complex128 complex128 () -0x1.6da6757371eb3p-2 -0x1.a636d6bca2ccdp-5
+fresnel complex128 complex128 () -0x1.1d5095ecfe6b1p-1 -0x1.038580ca2f978p-3
+fresnel complex128 complex128 () 0x1.fc39798c9406ep-2 0x1.19799812dea11p-40
+fresnel complex128 complex128 () 0x1.3621090914ec7p-1 0x1.6457c5c302bd5p-121
+fresnel complex128 complex128 () 0x1.aecac62156d20p-201 0x1.5fa85c0e05e06p-2
+fresnel complex128 complex128 () 0x1.79ca10c924223p-67 -0x1.f3f8b36d044c0p-2
+fresnel complex128 complex128 () 0x1.056bfe01853b3p-1 -0x1.e0dd7005e2461p-2
+fresnel complex128 complex128 () 0x1.3c69fe8b3edb5p-34 0x1.d24149f4d383ep-35
+fresnel complex128 complex128 () 0x1.ffb29cc147b51p-2 0x1.062a45f201430p-10
+fresnel complex128 complex128 () 0x1.1748e76e2328fp-1 0x1.1fe4ab067ed86p-31
+fresnel complex128 complex128 () 0x1.f10dde7b01698p+338 -0x1.4627e8ac1074dp+340
+fresnel complex128 complex128 () 0x1.4627e8ac1074dp+340 0x1.f10dde7b01698p+338
+fresnel complex128 complex128 () 0x0.0p+0 0x0.0p+0
+fresnel complex128 complex128 () 0x0.0p+0 0x0.0p+0
+fresnel complex128 complex128 () 0x1.81534347ea478p+0 0x1.0633132eb3091p+3
+fresnel complex128 complex128 () 0x1.163aafddd19efp+3 -0x1.01d940e21aee2p+0
+fresnel complex128 complex128 () inf inf
+fresnel complex128 complex128 () inf -inf
+modfresnelp ndarray complex128 (9,) 0x1.40d931ff62706p-1 0x1.40d931ff62706p-1 0x1.4ebede228ecb0p-2 0x1.3c3e3ac98bfcap-1 -0x1.1c8936121d6b2p-2 0x1.43fb6abb3832cp-2 0x1.5dc928ab9d4d5p-6 0x1.91b17e8ee7783p-3 -0x1.d566b92a61f66p-5 0x1.988abf5999df7p-6 0x1.1fa063af13137p+0 0x1.56163234a9177p-1 0x1.545b76b9b1a86p+0 0x1.6674ca9a1cb40p+0 0x1.410d69d37e44cp+0 0x1.4fe7708cd17b1p+0 0x1.1e6975fcfae06p-9 0x1.0782fdebb0a17p-7
+modfresnelp ndarray complex128 (9,) 0x1.0000000000000p-1 0x0.0p+0 0x1.8afbdb2937f5dp-2 0x1.4e7a071f3c16cp-4 0x1.a98fed021fde5p-3 0x1.d7b1e6995c2dbp-4 0x1.59b7fdb7c725ap-4 0x1.2940cf84fa59cp-4 0x1.9ba181559319bp-6 0x1.9540ed8ee986cp-6 0x1.4b933bcd912d4p-1 -0x1.6956c71f07047p-2 -0x1.f611e080beba2p-1 -0x1.e5e30a97fa1c3p-2 -0x1.060aeb8e35f82p+0 -0x1.ea6a1b6d659eap-6 0x1.b3cfd570c3d40p-9 0x1.b3b0d8d4da1ecp-9
+modfresnelm ndarray complex128 (9,) 0x1.40d931ff62706p-1 -0x1.40d931ff62706p-1 0x1.4ebede228ecb0p-2 -0x1.3c3e3ac98bfcap-1 -0x1.1c8936121d6b2p-2 -0x1.43fb6abb3832cp-2 0x1.5dc928ab9d4d5p-6 -0x1.91b17e8ee7783p-3 -0x1.d566b92a61f66p-5 -0x1.988abf5999df7p-6 0x1.1fa063af13137p+0 -0x1.56163234a9177p-1 0x1.545b76b9b1a86p+0 -0x1.6674ca9a1cb40p+0 0x1.410d69d37e44cp+0 -0x1.4fe7708cd17b1p+0 0x1.1e6975fcfae06p-9 -0x1.0782fdebb0a17p-7
+modfresnelm ndarray complex128 (9,) 0x1.0000000000000p-1 0x0.0p+0 0x1.8afbdb2937f5dp-2 -0x1.4e7a071f3c16cp-4 0x1.a98fed021fde5p-3 -0x1.d7b1e6995c2dbp-4 0x1.59b7fdb7c725ap-4 -0x1.2940cf84fa59cp-4 0x1.9ba181559319bp-6 -0x1.9540ed8ee986cp-6 0x1.4b933bcd912d4p-1 0x1.6956c71f07047p-2 -0x1.f611e080beba2p-1 0x1.e5e30a97fa1c3p-2 -0x1.060aeb8e35f82p+0 0x1.ea6a1b6d659eap-6 0x1.b3cfd570c3d40p-9 -0x1.b3b0d8d4da1ecp-9
+limits ndarray complex128 (2,) 0x0.0p+0 0x0.0p+0 0x1.dabda9d9e5d5fp-668 -0x1.7581e5dfa58fap-666
+limits ndarray complex128 (2,) 0x0.0p+0 0x0.0p+0 0x1.38b31061767fbp-667 0x1.38b31061767fbp-667
+limits complex128 complex128 () 0x1.40d931ff62706p+0 0x1.40d931ff62706p+0
+nan [True, True] [True, True]
+real 0.00052358954761221 0.69750496008209 -0.3434156783637 0.49827047184688 0.49769794712765 0.5002204267843 0.500000676988 0.49999997475441 0.5 0.5 -0.5 0.099997532627085 0.44526117603982 -0.48825340607534 0.5098912494585 0.50223070033533 0.5001337492888 0.50000410308994 0.50000002003399 0.5 0.5 -0.5
+zeros ndarray complex128 (12,) 0x1.012f55718460ep+1 0x1.2779199981bacp-2 0x1.6aaf61c7c0cf7p+1 0x1.f44bd1fffa75cp-3 0x1.bbd81fc3d0565p+1 0x1.bf791728d7b24p-3 0x1.002a3defacc8cp+2 0x1.9b57c840057fdp-3 0x1.1e591e0ec43b9p+2 0x1.8062e001a5f36p-3 0x1.39a4b6f92c7f1p+2 0x1.6b26eff12289ap-3 0x1.52bfa3ab8274bp+2 0x1.59caf9d914900p-3 0x1.6a1e6bcf9b7dep+2 0x1.4b366eb8f02d2p-3 0x1.80121418e5da4p+2 0x1.3eb64468ed2f8p-3 0x1.94d5a412b8f10p+2 0x1.33d1c6cf620d9p-3 0x1.a895b1a4f6cbep+2 0x1.2a34073247f43p-3 0x1.bb74e3d994714p+2 0x1.219f2c4fb85b9p-3
+zeros ndarray complex128 (12,) 0x1.be60fe0c400f6p+0 0x1.39129cce1e89fp-2 0x1.536307309839dp+1 0x1.02f94126eb8c5p-2 0x1.a90188e4483fcp+1 0x1.caa81c52a3221p-3 0x1.f0181155ee6cbp+1 0x1.a352a44f9c6d3p-3 0x1.171baa275a9d6p+2 0x1.867dda4633fd3p-3 0x1.330c0150a2a42p+2 0x1.700ac1344fa44p-3 0x1.4ca659ca6cfe0p+2 0x1.5dd6826592533p-3 0x1.646b7b4b2ae8ap+2 0x1.4ea3e50d7eb8bp-3 0x1.7ab3b016f6a57p+2 0x1.41abbcf29de73p-3 0x1.8fbe9fb7849a8p+2 0x1.36696b183f5ffp-3 0x1.a3bbf9d15e646p+2 0x1.2c8086bec0e1cp-3 0x1.b6d0901a7a0cap+2 0x1.23ae4cd657e7ap-3
+zero 335 ndarray complex128 (4,) 0x1.2388b43a52ba0p+5 0x1.5332a1108f6cap-5 0x1.23f9049abfaf9p+5 0x1.52cba865287c8p-5 0x1.246929d785e41p+5 0x1.52651ba9af34cp-5 0x1.24d9242234b45p+5 0x1.51fefa1bd9af8p-5
+1
+complex64 complex64 complex64 () -0x1.6f17da0000000p-1 -0x1.5b73a00000000p-2
+complex64 complex64 complex64 () 0x1.eb55de0000000p-4 0x1.3f32160000000p+0
+float32 complex64 complex64 () 0x1.09c6720000000p-3 0x1.2b9c320000000p-1
+float32 complex64 complex64 () 0x1.49041c0000000p-2 0x1.affd420000000p-4
+int ndarray complex128 (2, 1) -0x1.1c8936121d6b2p-2 0x1.43fb6abb3832cp-2 0x1.525212f16b0abp-3 -0x1.6cc9dff507e89p-3
+int ndarray complex128 (2, 1) 0x1.a98fed021fde5p-3 0x1.d7b1e6995c2dbp-4 0x1.b65ebc8cbdf8cp-4 0x1.5eb62b12bf7c2p-4
+bool complex64 complex64 () -0x1.1c89360000000p-2 -0x1.43fb6a0000000p-2
+bool complex64 complex64 () 0x1.a98fee0000000p-3 -0x1.d7b1e60000000p-4
+strided ndarray complex128 (2, 2) -0x1.07ebf402b989ep+1 0x1.07ebf402b989ep+1 0x0.0p+0 -0x1.5fa85c0e05e06p-2 0x1.c9b014f06e782p-2 0x0.0p+0 0x1.ffb29cc16db0cp-2 0x0.0p+0
+strided ndarray complex128 (2, 2) 0x1.472440222297cp+1 0x1.472440222297cp+1 0x0.0p+0 0x1.f3f8b36d044c0p-2 0x1.ff852d570c8bfp-2 0x0.0p+0 0x1.17477677111f2p-1 0x0.0p+0
+strided ndarray complex128 (3, 2) -0x1.07ebf402b989ep+1 0x1.07ebf402b989ep+1 0x1.c9b014f06e782p-2 0x0.0p+0 0x1.ff2c068f1dc2ap-2 0x0.0p+0 -0x1.6f17d9e7f9064p-1 0x1.5b739f5d080a3p-2 0x0.0p+0 -0x1.5fa85c0e05e06p-2 0x1.ffb29cc16db0cp-2 0x0.0p+0
+strided ndarray complex128 (3, 2) 0x1.472440222297cp+1 0x1.472440222297cp+1 0x1.ff852d570c8bfp-2 0x0.0p+0 0x1.20944464fa8a6p-1 0x0.0p+0 0x1.eb55de0b4ea0fp-4 -0x1.3f3215aaddebdp+0 0x0.0p+0 0x1.f3f8b36d044c0p-2 0x1.17477677111f2p-1 0x0.0p+0
+empty ndarray complex128 (0, 2)
+empty ndarray complex128 (0, 2)
+empty ndarray complex128 (0,)
+empty ndarray complex128 (0,)
+blocks ndarray complex128 (5,) 0x0.0p+0 0x0.0p+0 0x1.c0c70184db904p-2 0x0.0p+0 0x0.0p+0 -0x1.c0c70184db904p-2 -0x1.c0c70184db904p-2 0x0.0p+0 0x1.5fa85c0e05e06p-2 0x0.0p+0
+blocks ndarray complex128 (5,) 0x0.0p+0 0x0.0p+0 0x1.8f4e3011f8291p-1 0x0.0p+0 0x0.0p+0 0x1.8f4e3011f8291p-1 -0x1.8f4e3011f8291p-1 0x0.0p+0 0x1.f3f8b36d044c0p-2 0x0.0p+0
+fresnel TypeError ufunc 'fresnel' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+fresnel TypeError ufunc 'fresnel' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+modfresnelp TypeError ufunc 'modfresnelp' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+modfresnelp TypeError ufunc 'modfresnelp' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+modfresnelp TypeError ufunc 'modfresnelp' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+fresnelc_zeros ValueError Argument must be positive scalar integer.
+fresnelc_zeros ValueError Argument must be positive scalar integer.
+fresnelc_zeros ValueError Argument must be positive scalar integer.
+fresnelc_zeros TypeError ufunc 'floor' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+fresnelc_zeros TypeError must be real number, not NoneType
+fresnelc_zeros TypeError ufunc 'floor' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+fresnelc_zeros ValueError Argument must be positive scalar integer.
+fresnelc_zeros OverflowError cannot convert float infinity to integer
+fresnelc_zeros ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+fresnelc_zeros ValueError Argument must be positive scalar integer.
+in blocks: True True

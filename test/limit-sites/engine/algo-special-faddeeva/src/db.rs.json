@@ -1,0 +1,12 @@
+{
+ "engine/algo-special-faddeeva/src/db.rs :: norm :: if !(a <= f64::MAX) || !(self.m.r <= f64::MAX) || self.e.abs() > 1 << 40 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-special-faddeeva/src/db.rs :: norm :: return S::NOTHING; // (0 times unknown; `max` below would drop the NaN and leave an exact 0) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

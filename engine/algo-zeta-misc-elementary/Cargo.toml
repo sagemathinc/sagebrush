@@ -1,0 +1,24 @@
+[package]
+name = "sagebrush-algos-zeta-misc-elementary"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Elementary helper functions (exprel, powm1, cosm1, log1pmx, boxcox, sindg, sinc, diric, owens_t, ...) accurate next to their cancellation points"
+
+[lib]
+name = "misc_elementary"
+
+[dependencies]
+sagebrush-glibm = { path = "../glibm" }
+sagebrush-interrupt = { path = "../interrupt" }
+
+[dev-dependencies]
+misc_check = { path = "../algo-zeta-misc-elementary-check", package = "sagebrush-algos-zeta-misc-elementary-check" }
+
+[features]
+# (for src/dd.rs: the standard square root, and a fused multiply-add where the target has one)
+default = ["std"]
+std = []
+
+[lints]
+workspace = true

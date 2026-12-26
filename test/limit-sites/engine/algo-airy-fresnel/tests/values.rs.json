@@ -1,0 +1,52 @@
+{
+ "engine/algo-airy-fresnel/tests/values.rs :: hard_points :: (max, tiny), (max, max), (max, 1.0), (1e200, 1e-200), (1e154, 1e-154), (1.0, 1.0), (5.0, 5.0), (15.0, 15.0), (1e5, 1e5), (1e150, 1e150), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-airy-fresnel/tests/values.rs :: hard_points :: let max = f64::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-airy-fresnel/tests/values.rs :: many_zeros_and_limits :: assert_eq!((zero(Kind::C, 0), zero(Kind::S, MAX_INDEX + 1)), (Err(Error::Index), Err(Error::Index))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-airy-fresnel/tests/values.rs :: many_zeros_and_limits :: assert_eq!(zeros(Kind::C, MAX_INDEX, 1, never).unwrap().len(), 1); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-airy-fresnel/tests/values.rs :: many_zeros_and_limits :: assert_eq!(zeros(Kind::C, MAX_INDEX, 2, &mut || panic!(\"asked before the range was looked at\")), Err(Error::Index)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-airy-fresnel/tests/values.rs :: many_zeros_and_limits :: assert_eq!(zeros(Kind::C, u64::MAX, 2, never), Err(Error::Index)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-airy-fresnel/tests/values.rs :: many_zeros_and_limits :: fn many_zeros_and_limits() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-airy-fresnel/tests/values.rs :: on_the_axes :: let mut list = vec![1.0, 2.0, 3.0, 4.0, 1e9 + 1.0, 1e300, f64::from_bits(1), 1e-200, 1.7320508075688772, 1.4142135623730951, f64::MAX]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-airy-fresnel/tests/values.rs :: real_functions :: let mut list = vec![0.0, 1.0, 2.0, 3.0, 1e8, 1e8 + 1.0, 1e80, 1e-80, 1e-300, f64::from_bits(1), 1e154, 1e300, f64::MAX, 6.0, 7.0, 7.3, 7.5, 8.0, 9.0]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-airy-fresnel/tests/values.rs :: zeros_are_zeros :: let list: &[u64] = if full() { &[1, 2, 3, 4, 5, 6, 7, 8, 50, 333, 1_000_000_007, MAX_INDEX] } else { &[1, 2, 50] }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

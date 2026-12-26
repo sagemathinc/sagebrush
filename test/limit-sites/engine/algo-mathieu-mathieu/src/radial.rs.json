@@ -1,0 +1,27 @@
+{
+ "engine/algo-mathieu-mathieu/src/radial.rs ::  :: pub const MAX_ARG: f64 = 1e13; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mathieu-mathieu/src/radial.rs :: at :: if y > 700.0 || self.h.mul(exp(f(y)).to_dw()).hi > MAX_ARG { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mathieu-mathieu/src/radial.rs :: fill :: pub const LOSS_MAX: f64 = 42.0; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mathieu-mathieu/src/radial.rs :: product :: if r.loss > LOSS_MAX { Err(Error::NoConvergence) } else { Ok((r.w, r.d)) } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mathieu-mathieu/src/radial.rs :: sum :: let (n, most) = (c.len() - 1 + s + off, if self.modified { usize::MAX } else { 4 * self.sol.c.len() + 128 }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -12,6 +12,7 @@ crate-type = ["cdylib", "rlib"]
 # (wasm32 only: elsewhere the crate is empty)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 algohost = { path = "../algo-host" }
+misc_elementary = { path = "../algo-zeta-misc-elementary", package = "sagebrush-algos-zeta-misc-elementary" }
 
 [lints]
 workspace = true

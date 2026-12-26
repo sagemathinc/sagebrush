@@ -4,7 +4,7 @@ name = "sagebrush-algos-cylinder"
 version = "0.1.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
-description = "Sagebrush's kernels for complex Bessel, Coulomb, Mathieu, parabolic cylinder functions: a wasm32 module of its own, loaded at the first call"
+description = "Sagebrush's kernels for complex Bessel, Hankel, Kelvin and Struve functions: a wasm32 module of its own, loaded at the first call"
 
 [lib]
 crate-type = ["cdylib", "rlib"]
@@ -12,6 +12,8 @@ crate-type = ["cdylib", "rlib"]
 # (wasm32 only: elsewhere the crate is empty)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 algohost = { path = "../algo-host" }
+spf_bessel_complex = { path = "../algo-cylinder-bessel-complex", package = "sagebrush-algos-cylinder-bessel-complex" }
+spf_kelvin_struve = { path = "../algo-cylinder-kelvin-struve", package = "sagebrush-algos-cylinder-kelvin-struve" }
 
 [lints]
 workspace = true

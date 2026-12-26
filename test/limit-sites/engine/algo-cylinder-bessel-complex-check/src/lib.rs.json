@@ -1,0 +1,27 @@
+{
+ "engine/algo-cylinder-bessel-complex-check/src/lib.rs ::  :: use sagebrush_ball::{euler_gamma, lgamma, pi, Ball, CBall, Mag, GAMMA_PREC_MAX}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cylinder-bessel-complex-check/src/lib.rs :: enclose :: if p == GAMMA_PREC_MAX { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cylinder-bessel-complex-check/src/lib.rs :: enclose :: let mut p = bits.min(GAMMA_PREC_MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cylinder-bessel-complex-check/src/lib.rs :: enclose :: p = (p + p / 4 + 32).min(GAMMA_PREC_MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cylinder-bessel-complex-check/src/lib.rs :: ulp :: if v == f64::MAX { v - f64::from_bits(v.to_bits() - 1) } else { f64::from_bits(v.to_bits() + 1) - v } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

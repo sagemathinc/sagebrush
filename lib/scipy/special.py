@@ -11,15 +11,22 @@ For the SciPy 1.18 ufuncs:
   broadcast shape.
 - At a pole or outside the function's domain it returns SciPy's value
   (inf, -inf or nan) without a warning, never raising.
-- Where SciPy has a value that Sagebrush doesn't compute (a complex Bessel
+- Where SciPy has a value that Sagebrush doesn't compute (a complex Airy
   argument, say), it raises NotImplementedError, never a guess.
 
-Real zeta uses a native loop. Other scalar values come from
-lib/_special.py and scipy/_special_kernels.py.
+Real zeta uses a native loop, and the real Bessel functions J, Y, I and K the
+kernel of engine/algo-bessel-bessel-int (lib/_packs/bessel_bessel_int.py): at
+most 1.5 units in the last place off, next to zeros of J, Y and I 2**-58 of the
+function's size.  Where SciPy 1.18.1 has a wrong value they have the right one
+or the limit.  Other scalar values come from lib/_special.py and
+scipy/_special_kernels.py.
 The latter ports real kernels from SciPy 1.18.1's xsf (see NOTICE.md).
-The comparison convention is in scipy-tests/_special_check.py. In
-particular the oscillatory Airy functions lose relative precision near
-zeros, and endpoint quadrature weights depend on the eigensolver.
+The comparison convention is in scipy-tests/_special_check.py; endpoint
+quadrature weights depend on the eigensolver.
+
+The Airy functions come from a kernel (lib/_packs/airy_airy.py), right to
+the last digit where SciPy loses some.  Without its files (no connection)
+real arguments take the port, with SciPy's errors.
 
 Ported from SciPy 1.18 (BSD 3-Clause, see NOTICE.md): comb, perm and
 factorial's argument handling and polygamma's formula
@@ -65,8 +72,18 @@ __all__ = [
     "xlogy", "xlog1py", "expit", "logit", "log_expit", "entr", "rel_entr", "kl_div",
     "exp10", "exp2", "expm1", "log1p", "cbrt",
     "logsumexp", "softmax", "log_softmax",
-    "hyp1f1", "hyperu",
-]
+    "hyp1f1", "hyperu", "jve", "yve", "yn", "kn", "i0", "i0e", "i1", "i1e", "k0", "k0e", "k1", "k1e", "hankel1e",
+           "hankel2e", "spherical_in", "spherical_kn", "ynp_zeros", "jnyn_zeros", "jvp", "yvp", "ivp", "kvp", "h1vp",
+           "h2vp", "riccati_jn", "riccati_yn", "modstruve", "itstruve0", "it2struve0", "itmodstruve0", "kelvin",
+           "ber", "bei", "ker", "kei", "berp", "beip", "kerp", "keip", "kelvin_zeros", "ber_zeros", "bei_zeros",
+           "ker_zeros", "kei_zeros", "berp_zeros", "beip_zeros", "kerp_zeros", "keip_zeros", "itairy", "ai_zeros",
+           "bi_zeros", "modfresnelp", "modfresnelm", "fresnel_zeros", "fresnelc_zeros", "fresnels_zeros", "pbdv",
+           "pbvv", "pbwa", "pbdv_seq", "pbvv_seq", "pbdn_seq", "exprel", "powm1", "cosm1", "softplus", "boxcox",
+           "boxcox1p", "inv_boxcox", "inv_boxcox1p", "huber", "pseudo_huber", "radian", "round", "gammasgn", "sindg",
+           "cosdg", "tandg", "cotdg", "sinc", "diric", "owens_t", "sph_harm_y_all", "sph_legendre_p",
+           "sph_legendre_p_all", "mathieu_a", "mathieu_b", "mathieu_cem", "mathieu_sem", "mathieu_even_coef",
+           "mathieu_odd_coef", "mathieu_modcem1", "mathieu_modcem2", "mathieu_modsem1", "mathieu_modsem2",
+           "wrightomega", "wright_bessel", "log_wright_bessel"]
 
 _NAN = float("nan")
 # (the most terms a variable-work path sums for one value: the Hurwitz zeta's
@@ -93,6 +110,8 @@ def _unsupported(name):
 
 def _loop(name, args, complex_ok):
     """SciPy's loop for these arguments: 'f', 'd', 'F' or 'D'."""
+    if all(type(a) is float or type(a) is np.float64 for a in args):
+        return "d", [np.asarray(a) for a in args]
     if any(isinstance(a, (str, bytes)) for a in args):
         raise _unsupported(name)
     arrs = [np.asarray(a) for a in args]
@@ -143,10 +162,14 @@ def _admit(name, work, cols):
 
 
 def _ufunc(name, nin, real, cplx=None, work=None, nout=1, integer=False, complex_output=False,
-           finish=None, label=None):
+           finish=None, label=None, bessel=False, pack=None, whole=None):
     """A SciPy-like ufunc from scalar functions real(*floats) and cplx(*complexes);
     work(*floats) -> (terms, reason) declares a real loop's variable work.
-    label, when given, is the public name its errors use (the ufunc's own name is SciPy's internal one)."""
+    bessel: the order is real, and the complex loop takes the whole arrays, cplx(order, z); with real None it is the only loop.
+    label, when given, is the public name its errors use (the ufunc's own name is SciPy's internal one).
+    pack(c, *arrays), when given, is the whole real loop c by a kernel, or None to leave it to real, which also stands in
+    where the kernels' code can't be had (a page without a connection); real is None where there is no such substitute.
+    whole(*columns), when given, takes the flat float64 or complex128 columns and gives the nout results so, or None."""
     shown = label or name
 
     def f(*args, **kw):
@@ -156,7 +179,8 @@ def _ufunc(name, nin, real, cplx=None, work=None, nout=1, integer=False, complex
         if nin < len(args) <= nin + nout:
             raise NotImplementedError("scipy.special.%s: positional out is not supported in Sagebrush" % shown)
         if len(args) != nin:
-            raise TypeError("%s() takes from %d to %d positional arguments but %d were given" % (shown, nin, nin + nout, len(args)))
+            raise TypeError("%s() takes from %d to %d positional arguments but %d %s given"
+                            % (shown, nin, nin + nout, len(args), "was" if len(args) == 1 else "were"))
         if integer and name != "expn":
             if name != "eval_hermite" and np.asarray(args[-1]).dtype.kind == "c":
                 raise NotImplementedError("scipy.special.%s: complex polynomial argument" % shown)
@@ -164,6 +188,8 @@ def _ufunc(name, nin, real, cplx=None, work=None, nout=1, integer=False, complex
                 if name == "eval_hermite" or np.asarray(args[0]).dtype.kind not in "fu":
                     raise _unsupported(name)
                 raise NotImplementedError("scipy.special.%s: non-integer degree dtype" % shown)
+        if bessel and np.asarray(args[0]).dtype.kind == "c":
+            raise _unsupported(shown)
         confluent = shown in ("hyp1f1", "hyperu")
         c, arrs = _loop(shown, args, confluent or cplx is not None)
         if confluent:
@@ -180,13 +206,28 @@ def _ufunc(name, nin, real, cplx=None, work=None, nout=1, integer=False, complex
                 and all(a.dtype.kind == "b" for x, a in zip(args, arrs) if not _weak(x))):
             c = "d"
         # An ld->d (or lddd->d) loop precedes the all-floating loops.
-        if (integer or name == "eval_legendre") and np.can_cast(arrs[0].dtype, "l", "safe") and c in "fd":
+        if (integer or name in ("eval_legendre", "yn", "kn")) and np.can_cast(arrs[0].dtype, "l", "safe") and c in "fd":
             c = "d"
+        kernel = pack is not None and c in "fd"
+        # (shapes that broadcast whatever they are: a kernel's call needs no more of them)
+        plain = kernel and (nin == 1 or nin == 2 and (arrs[0].shape == arrs[1].shape or not arrs[0].shape or not arrs[1].shape))
         try:
-            b = np.broadcast_arrays(*arrs)
+            b = arrs if plain else np.broadcast_arrays(*arrs)
         except ValueError:
-            shapes = " ".join(str(a.shape) for a in arrs)
+            shapes = " ".join(str(a.shape).replace(", ", ",") for a in arrs)
             raise ValueError("operands could not be broadcast together with shapes %s " % shapes) from None
+        if kernel:
+            size = max(a.size for a in b)
+            if size > 1:
+                _admit_work(size * (nin + 2) * 8, "scipy.special." + shown)
+            try:
+                got = pack(c, *arrs)
+                if got is not None:
+                    return np._ufunc_result(f, args, got, subok, index=0)
+            except (ImportError, RuntimeError):
+                if real is None:
+                    raise
+            b = np.broadcast_arrays(*arrs)
         shape = b[0].shape
         # Account for broadcast columns and tuple outputs before flattening.
         if nout > 1 or integer or complex_output or work is not None:
@@ -204,6 +245,15 @@ def _ufunc(name, nin, real, cplx=None, work=None, nout=1, integer=False, complex
                                           % (shown, *(float(v[result]) for v in cols)))
             return np._ufunc_result(f, args, result.reshape(shape), subok, index=0)
         is_c = c in "FD"
+        if bessel and (is_c or real is None):
+            return np._ufunc_result(f, args, cplx(*arrs).astype("F" if c in "fF" else "D"), subok, index=0)
+        if whole is not None:
+            got = whole(*[x.astype("D" if is_c else "d").ravel() for x in b])
+            if got is not None:
+                if c in "fF":
+                    with np.errstate(all="ignore"):  # (a value beyond float32's range is an infinity, without a word)
+                        got = [v.astype("F" if v.dtype.kind == "c" else "f") for v in got]
+                return tuple(np._ufunc_result(f, args, v.reshape(shape), subok, index=j) for j, v in enumerate(got))
         one = cplx if is_c else real
         conv = complex if is_c else float
         cols = [x.astype(c).ravel().tolist() for x in b]
@@ -823,6 +873,25 @@ def lambertw(z, k=0, tol=1e-8):
     return res[()] if zs.shape == () else res
 
 
+def wrightomega(*args, **kw):
+    """wrightomega(z, out=None): the Wright omega function, the solution w of w + log(w) = z, for real or complex z."""
+    from _packs import mathieu_wright as _w
+    return _w.omega(wrightomega, args, kw)
+
+
+def wright_bessel(*args, **kw):
+    """wright_bessel(a, b, x, out=None): Wright's generalized Bessel function, the sum of x**k / (k! gamma(a*k + b)) over
+    k >= 0, for real a, b, x >= 0 (nan elsewhere)."""
+    from _packs import mathieu_wright as _w
+    return _w.bessel(wright_bessel, args, kw, False)
+
+
+def log_wright_bessel(*args, **kw):
+    """log_wright_bessel(a, b, x, out=None): the logarithm of wright_bessel(a, b, x), also where that overflows."""
+    from _packs import mathieu_wright as _w
+    return _w.bessel(log_wright_bessel, args, kw, True)
+
+
 def _spence_real(x):
     # (SciPy's spence(z) = Li2(1 - z), real z >= 0)
     if x < 0:
@@ -860,185 +929,41 @@ ellipk = _ufunc("ellipk", 1, _guard("ellipk", _ellipk, pole=lambda m: _INF))
 ellipe = _ufunc("ellipe", 1, _guard("ellipe", _ellipe))
 
 
-# SciPy 1.18.1, xsf/amos/amos.h (BSD-3-Clause, see NOTICE.md). Specialize
-# AMOS besj to J_v(x) = exp(i*pi*v/2) I_v(-ix) for positive half-integer
-# orders. Keep the two rotations separate: their rounding is visible in
-# quadrature, particularly in the difference between Gauss and Kronrod sums.
-_AMOS_TOL = 2.220446049250313e-16
-_AMOS_DIG = 52 * 0.3010299956639812
-_AMOS_RL = 1.2 * _AMOS_DIG + 3.0
-_AMOS_FNUL = 10.0 + 6.0 * (_AMOS_DIG - 3.0)
-_AMOS_ALIM = 2.303 * (1021 * 0.3010299956639812 - 3.0) - 2.303 * _AMOS_DIG
-_AMOS_CF = (8.33333333333333333e-02, -2.77777777777777778e-03, 7.93650793650793651e-04,
-            -5.95238095238095238e-04, 8.41750841750841751e-04, -1.91752691752691753e-03,
-            6.41025641025641026e-03, -2.95506535947712418e-02, 1.79644372368830573e-01,
-            -1.39243221690590112e+00, 1.34028640441683920e+01, -1.56848284626002017e+02,
-            2.19310333333333333e+03, -3.61087712537249894e+04, 6.91472268851313067e+05,
-            -1.52382215394074162e+07, 3.82900751391414141e+08, -1.08822660357843911e+10,
-            3.47320283765002252e+11, -1.23696021422692745e+13, 4.88788064793079335e+14,
-            -2.13203339609193739e+16)
+def _pack(name, plain=None):
+    """name's complex loop: the kernel of engine/algo-cylinder-bessel-complex, for the whole arrays.  Where its code can't be
+    had (no connection), plain(order, z), which has fewer values."""
+    def whole(order, z):
+        try:
+            from _packs.cylinder_bessel_complex import scipy
+            return scipy(name, order, z)
+        except (ImportError, RuntimeError) as e:
+            if plain is None or isinstance(e, NotImplementedError):
+                raise
+            try:
+                return plain(order, z)
+            except (NotImplementedError, TypeError):  # (a value it doesn't have, or a complex z for a loop of real ones)
+                raise e from None
+    return whole
 
 
-def _amos_gamln(z):
-    # Shift to AMOS's binary64 zmin = 7 before the Stirling expansion.
-    shift = max(0, 7 - int(z))
-    x = z + shift
-    p = 1.0 / x
-    p2 = p * p
-    s = _AMOS_CF[0] * p
-    tol = s * _AMOS_TOL
-    for c in _AMOS_CF[1:]:
-        p *= p2
-        term = c * p
-        if abs(term) < tol:
-            break
-        s += term
-    prod = 1.0
-    for i in range(shift):
-        prod *= z + i
-    t = _math.log(x)
-    return x * (t - 1) - _math.log(prod) + 0.5 * (1.83787706640934548 - t) + s
-
-
-def _amos_log(x):
-    # Real part of the complex logarithm on the imaginary axis.
-    return 0.5 * _math.log1p((x - 1) * (x + 1)) if 0.5 <= x < 2 else _math.log(x)
-
-
-def _amos_norm(q):
-    # Match the binary64 complex modulus used to normalize Miller's sum.
-    # Borges's differential correction, as in glibcHypot in libm.ts. The
-    # recurrence starts near underflow, so scale before squaring.
-    a, b = abs(q.real), abs(q.imag)
-    if a < b:
-        a, b = b, a
-    if b <= a * 2.0**-54:
-        return a
-    scale = 2.0**600 if b < 2.0**-459 else 1.0
-    a, b = a * scale, b * scale
-    h = _math.sqrt(a * a + b * b)
-    if h <= 2 * b:
-        d = h - b
-        residual = a * (2 * d - a) + (d - 2 * (a - b)) * d
-    else:
-        d = h - a
-        residual = 2 * d * (a - 2 * b) + ((4 * d - b) * b + d * d)
-    return (h - residual / (2 * h)) / scale
-
-
-def _amos_mlri(n, x):
-    # Miller backward recurrence with Neumann normalization for v = n + 1/2,
-    # using the forward recurrence to determine the starting order.
-    rz = 2.0 / x
-    k = int(x) + 1
-    ck = k / x
-    ack = (k + 1) / x
-    rho = ack + _math.sqrt(ack * ack - 1)
-    r2 = rho * rho
-    tst = (r2 + r2) / ((r2 - 1) * (rho - 1)) / _AMOS_TOL
-    p, q = 0j, 1.0
-    while True:
-        p, q = q, p - (ck * 1j) * q
-        ck += rz
-        if abs(q) > tst * k * k:
-            break
-        k += 1
-    k += 1
-    if n >= int(x):
-        # Also bound the relative error of the ratio at the requested order.
-        j = n + 1
-        ck = j / x
-        tst = _math.sqrt(ck / _AMOS_TOL)
-        p, q = 0j, 1.0
-        refined = False
-        while True:
-            p, q = q, p - (ck * 1j) * q
-            j += 1
-            ck += rz
-            if abs(q) >= tst:
-                if refined:
+def _j0_plain(v, z):
+    if v == 0:
+        if z.imag == 0:
+            return complex(_jv(0, z.real))
+        # J0's entire series (DLMF 10.2.2). Refuse cancellation outside
+        # the region where the sum of absolute terms is well conditioned.
+        if abs(z) - abs(z.imag) <= 4 and _math.isfinite(abs(z)):
+            term = total = 1 + 0j
+            k = 1
+            while True:
+                term *= -(z / (2 * k)) ** 2
+                prev, total = total, total + term
+                if total == prev:
+                    return total
+                if not _math.isfinite(abs(total)):
                     break
-                rho = min(ck + _math.sqrt(ck * ck - 1), abs(q) / abs(p))
-                tst *= _math.sqrt(rho / (rho * rho - 1))
-                refined = True
-        k = max(k, j)
-    # For half orders the integer gamln table is log(k!) and log((k+1)!).
-    def logfact(j):
-        if j < 100:
-            return _math.log(float(_math.factorial(j)))
-        return _amos_gamln(j + 1.0)
-
-    bk = _math.exp(logfact(k + 1) - logfact(k))
-    p, q = 0j, 2.2250738585072014e-308 / _AMOS_TOL
-    total = 0j
-    for j in range(k, 0, -1):
-        p, q = q, p + ((j + 0.5) * rz * 1j) * q
-        ak = bk * (1 - 1.0 / (j + 1))
-        total += (ak + bk) * p
-        bk = ak
-        if j == n + 1:
-            y = q
-    q += total
-    scale = 1.0 / _amos_norm(q)
-    phase = -_math.pi / 4 - x
-    mag = _math.exp(-0.5 * _amos_log(rz) - _amos_gamln(1.5))
-    ck = complex(mag * _math.cos(phase), mag * _math.sin(phase)) * scale
-    return y * (ck * (q.conjugate() * scale))
-
-
-def _amos_jv_half(v, x):
-    n = int(v)
-    if x * x * 0.25 <= v + 1:
-        # seri, unscaled, one term of the sequence
-        z = 0.5 * x
-        logmag = _amos_log(z) * v - _amos_gamln(v + 1)
-        if logmag <= -_AMOS_ALIM:
-            return float(_S.besselj(v, x))
-        mag = _math.exp(logmag)
-        arg = -_math.pi / 2 * v
-        coef = complex(mag * _math.cos(arg), mag * _math.sin(arg))
-        cz = -z * z
-        s = v + 1
-        step = s + 2
-        term = total = 1.0
-        bound = 2.0
-        tol = _AMOS_TOL * abs(cz) / s
-        if abs(cz) >= _AMOS_TOL * s:
-            while bound > tol:
-                inv = 1.0 / s
-                term = term * cz * inv
-                total += term
-                s += step
-                step += 2
-                bound = bound * abs(cz) * inv
-        y = total * coef
-    else:
-        y = _amos_mlri(n, x)
-    angle = (v - 2 * (n // 2)) * (_math.pi / 2)
-    phase = complex(_math.cos(angle), _math.sin(angle))
-    return (y * (-phase if n // 2 % 2 else phase)).real
-
-
-def _complex_bessel(name):
-    def g(v, z):
-        if name == "jv" and v == 0:
-            if z.imag == 0:
-                return complex(_jv(0, z.real))
-            # J0's entire series (DLMF 10.2.2). Refuse cancellation outside
-            # the region where the sum of absolute terms is well conditioned.
-            if abs(z) - abs(z.imag) <= 4 and _math.isfinite(abs(z)):
-                term = total = 1 + 0j
-                k = 1
-                while True:
-                    term *= -(z / (2 * k)) ** 2
-                    prev, total = total, total + term
-                    if total == prev:
-                        return total
-                    if not _math.isfinite(abs(total)):
-                        break
-                    k += 1
-        raise NotImplementedError("scipy.special.%s: a complex argument is not supported in Sagebrush" % name)
-    return g
+                k += 1
+    raise NotImplementedError("scipy.special.jv: only order 0 and a small argument without the kernel")
 
 
 def _complex_argument(name):
@@ -1047,9 +972,81 @@ def _complex_argument(name):
     return refuse
 
 
-airy = _ufunc("airy", 1, _K.airy, _complex_argument("airy"), nout=4)
-airye = _ufunc("airye", 1, lambda x: _K.airy(x, True), _complex_argument("airye"), nout=4)
-fresnel = _ufunc("fresnel", 1, _K.fresnel, _complex_argument("fresnel"), nout=2)
+def _airy_whole(scaled):
+    def whole(z):
+        try:
+            from _packs import airy_airy as _side
+            return _side.airy(z, scaled)
+        except (ImportError, RuntimeError):
+            if z.dtype.kind == "c":
+                raise
+            return None  # (no kernel here: real values from the port)
+    return whole
+
+
+def _itairy_whole(x):
+    from _packs import airy_airy as _side
+    return _side.itairy(x)
+
+
+def _airy_zeros(nt, bi):
+    if isinstance(nt, (str, bytes, complex, np.complexfloating)):
+        raise _unsupported("floor")
+    # (a Python int isn't rounded: it may be too large for NumPy, and then what refuses it is the memory)
+    if not np.isscalar(nt) or type(nt) is not int and np.floor(nt) != nt or nt <= 0:
+        raise ValueError("nt must be a positive integer scalar.")
+    nt = int(nt)
+    from _packs import airy_airy as _side
+    return _side.zeros(nt, bi)
+
+
+airy = _ufunc("airy", 1, _K.airy, _complex_argument("airy"), nout=4, whole=_airy_whole(False))
+airye = _ufunc("airye", 1, lambda x: _K.airy(x, True), _complex_argument("airye"), nout=4, whole=_airy_whole(True))
+itairy = _ufunc("itairy", 1, None, nout=4, whole=_itairy_whole)
+
+
+def ai_zeros(nt):
+    """ai_zeros(nt): the first nt zeros a of Ai and a' of Ai', and the values Ai(a') and Ai'(a)"""
+    return _airy_zeros(nt, False)
+
+
+def bi_zeros(nt):
+    """bi_zeros(nt): the first nt real zeros b of Bi and b' of Bi', and the values Bi(b') and Bi'(b)"""
+    return _airy_zeros(nt, True)
+
+
+
+
+def _fresnel_pack(name, real=True):
+    # (imported at the call: lib/_packs isn't there without a connection.  real=False: real x is left to the plain loop)
+    def f(x):
+        if not real and x.dtype.kind != "c":
+            return None
+        from _packs import airy_fresnel
+        return getattr(airy_fresnel, name)(x)
+    return f
+
+
+fresnel = _ufunc("fresnel", 1, _K.fresnel, _complex_argument("fresnel"), nout=2, whole=_fresnel_pack("fresnel", real=False))
+modfresnelp = _ufunc("modfresnelp", 1, None, nout=2, whole=_fresnel_pack("modfresnelp"))
+modfresnelm = _ufunc("modfresnelm", 1, None, nout=2, whole=_fresnel_pack("modfresnelm"))
+
+
+def fresnel_zeros(nt):
+    """(zeros of S, zeros of C): the first nt of each with 0 < y < x, in order of the modulus"""
+    return _fresnel_pack("fresnel_zeros")(nt)
+
+
+def fresnelc_zeros(nt):
+    """The first nt zeros of C with 0 < y < x, in order of the modulus"""
+    return _fresnel_pack("fresnelc_zeros")(nt)
+
+
+def fresnels_zeros(nt):
+    """The first nt zeros of S with 0 < y < x, in order of the modulus"""
+    return _fresnel_pack("fresnels_zeros")(nt)
+
+
 ellipj = _ufunc("ellipj", 2, _K.ellipj, nout=4)
 expn = _ufunc("expn", 2, _K.expn, integer=True)
 
@@ -1058,17 +1055,53 @@ def _bessel_work(v, x):
     return (int(abs(v) + 0.5) if _math.isfinite(v) else 0), "order exceeds recurrence work budget"
 
 
+def _bessel(which, order=None):
+    """the real loops of a Bessel function by the kernel of engine/algo-bessel-bessel-int; order: a fixed one"""
+    def loop(c, *arrays):
+        from _packs.bessel_bessel_int import values
+        # (SciPy's float32 loop: float32 arguments, computed in double precision, the result rounded once)
+        if c == "f":
+            arrays = [a.astype(c) for a in arrays]
+        r = values(which, *arrays) if order is None else values(which, order, *arrays)
+        return r.astype(c) if c == "f" else r
+    return loop
+
+
+def _integer_order(name, which):
+    """yn and kn: an order that is a float is cut to an integer, with NumPy's warning, as SciPy does"""
+    loop = _bessel(which)
+
+    def cut(c, n, x):
+        if n.dtype.kind == "f":
+            m = np.trunc(n)
+            if ((m != n) & (n == n)).any():
+                import warnings
+                warnings.warn("floating point number truncated to an integer", RuntimeWarning, stacklevel=3)
+            return loop(c, m, x)
+        return loop(c, n, x)
+    return _ufunc(name, 2, None, pack=cut)
+
+
 def _modified(name, second, scaled):
     def real(v, x):
         return _K.modified_bessel(v, x, second, scaled)
     return _ufunc(name, 2, _guard(name, real, nan_pole=(lambda v, x: x == 0) if second else None),
-                  _complex_bessel(name), work=_bessel_work)
+                  _pack(name), work=_bessel_work, bessel=True, pack=_bessel(name))
 
 
 iv = _modified("iv", False, False)
 ive = _modified("ive", False, True)
 kv = _modified("kv", True, False)
 kve = _modified("kve", True, True)
+kn = _integer_order("kn", "kv")
+i0 = _ufunc("i0", 1, None, pack=_bessel("iv", 0.0))
+i1 = _ufunc("i1", 1, None, pack=_bessel("iv", 1.0))
+k0 = _ufunc("k0", 1, None, pack=_bessel("kv", 0.0))
+k1 = _ufunc("k1", 1, None, pack=_bessel("kv", 1.0))
+i0e = _ufunc("i0e", 1, None, pack=_bessel("i_limit", 0.0))
+i1e = _ufunc("i1e", 1, None, pack=_bessel("i_limit", 1.0))
+k0e = _ufunc("k0e", 1, None, pack=_bessel("k_limit", 0.0))
+k1e = _ufunc("k1e", 1, None, pack=_bessel("k_limit", 1.0))
 
 
 def _hankel(name, second):
@@ -1092,11 +1125,14 @@ def _hankel(name, second):
         first = -phase.conjugate() * complex(j, -y)
         return 2 * phase * j - first if second else first
 
-    return _ufunc(name, 2, real, _complex_bessel(name), work=_bessel_work, complex_output=True)
+    plain = _ufunc(name, 2, real, work=_bessel_work, complex_output=True)
+    return _ufunc(name, 2, None, _pack(name, plain), bessel=True)
 
 
 hankel1 = _hankel("hankel1", False)
 hankel2 = _hankel("hankel2", True)
+hankel1e = _ufunc("hankel1e", 2, None, _pack("hankel1e"), bessel=True)
+hankel2e = _ufunc("hankel2e", 2, None, _pack("hankel2e"), bessel=True)
 
 
 _struve_real = _guard("struve", _K.struve)
@@ -1108,7 +1144,52 @@ def _struve(v, x):
     return _struve_real(v, x)
 
 
-struve = _ufunc("struve", 2, _struve, work=_bessel_work)
+_struve_series = _ufunc("struve", 2, _struve, work=_bessel_work)
+
+
+def struve(*args, **kw):
+    try:
+        from _packs import cylinder_kelvin_struve as side
+    except ImportError:
+        # (the kernels' code isn't there without a connection: small x, by the power series)
+        try:
+            return _struve_series(*args, **kw)
+        except NotImplementedError:
+            pass
+        raise
+    return side.ufunc(struve, "struve", 2, args, kw)
+
+
+def _cylinder(name, nin=1):
+    # (the kernel and its Python side, lib/_packs/cylinder_kelvin_struve.py, are loaded at the first call)
+    def f(*args, **kw):
+        from _packs import cylinder_kelvin_struve as side
+        return side.ufunc(f, name, nin, args, kw)
+    f.__name__ = f.__qualname__ = name
+    return f
+
+
+modstruve = _cylinder("modstruve", 2)
+itstruve0, it2struve0, itmodstruve0 = map(_cylinder, ("itstruve0", "it2struve0", "itmodstruve0"))
+ber, bei, ker, kei, berp, beip, kerp, keip = map(_cylinder, ("ber", "bei", "ker", "kei", "berp", "beip", "kerp", "keip"))
+
+
+def kelvin(*args, **kw):
+    from _packs import cylinder_kelvin_struve as side
+    return side.kelvin(kelvin, args, kw)
+
+
+def _kelvin_zeros(name):
+    def zeros(nt):
+        from _packs import cylinder_kelvin_struve as side
+        return side.zeros(name, nt)
+    zeros.__name__ = zeros.__qualname__ = name
+    return zeros
+
+
+ber_zeros, bei_zeros, ker_zeros, kei_zeros = map(_kelvin_zeros, ("ber_zeros", "bei_zeros", "ker_zeros", "kei_zeros"))
+berp_zeros, beip_zeros, kerp_zeros, keip_zeros = map(_kelvin_zeros, ("berp_zeros", "beip_zeros", "kerp_zeros", "keip_zeros"))
+kelvin_zeros = _kelvin_zeros("kelvin_zeros")
 ellipkinc = _ufunc("ellipkinc", 2, _guard("ellipkinc", lambda phi, m: _K.incomplete(phi, m, False)))
 ellipeinc = _ufunc("ellipeinc", 2, _guard("ellipeinc", lambda phi, m: _K.incomplete(phi, m, True)))
 
@@ -1118,9 +1199,6 @@ def _jv(v, x):
         return _NAN
     if _math.isinf(x):
         return _NAN
-    # Below AMOS's asymptotic threshold rl, away from scaled underflow.
-    if 2.2250738585072014e-305 < x < _AMOS_RL and 0 < v <= _AMOS_FNUL and v % 1 == 0.5:
-        return _amos_jv_half(v, x)
     return float(_S.besselj(v, x))
 
 
@@ -1128,34 +1206,34 @@ def _yv(v, x):
     if x < 0:
         return _NAN
     if x == 0:
-        if v >= 0 or v == -_INF:
+        if v >= 0:
             return -_INF
+        if v == -_INF:
+            return _NAN
         # Y_-a = cos(pi a) Y_a + sin(pi a) J_a. Reduce the order exactly
         # for the sign, including odd integers beyond 2**31.
         r = -v % 2
         if r == 0.5 or r == 1.5:
-            # At negative half-integers the limit is zero. SciPy 1.18.1
-            # instead gives the sign from the rounded angle, reversing it
-            # for even integer parts below -2**31, then NaN past 1e10.
-            if v < -1e10:
-                return _NAN
-            c = _math.cos(_math.pi * v)
-            if r == 0.5 and v < -(2 ** 31 + 1):
-                c = -c
-            return _INF if c < 0 else -_INF
+            return 0.0
         return _INF if 0.5 < r < 1.5 else -_INF
     if x == _INF:
         return _NAN
     return float(_S.bessely(v, x))
 
 
-jv = _ufunc("jv", 2, _guard("jv", _jv), _complex_bessel("jv"))
+jv = _ufunc("jv", 2, _guard("jv", _jv), _pack("jv", _ufunc("jv", 2, None, _j0_plain)), bessel=True,
+            pack=_bessel("jv"))
 jn = jv  # SciPy alias used with jn_zeros in the drumhead tutorial
-yv = _ufunc("yv", 2, _guard("yv", _yv, pole=lambda v, x: -_INF), _complex_bessel("yv"))
-j0 = _ufunc("j0", 1, _guard("j0", lambda x: _jv(0.0, abs(x))))
-j1 = _ufunc("j1", 1, _guard("j1", lambda x: _math.copysign(1.0, x) * _jv(1.0, abs(x)) if x != 0 else x))
-y0 = _ufunc("y0", 1, _guard("y0", lambda x: _yv(0.0, x), pole=lambda x: -_INF))
-y1 = _ufunc("y1", 1, _guard("y1", lambda x: _yv(1.0, x), pole=lambda x: -_INF))
+yv = _ufunc("yv", 2, _guard("yv", _yv, pole=lambda v, x: -_INF), _pack("yv"), bessel=True,
+            pack=_bessel("yv"))
+# (times exp(-abs(z.imag)), which is 1 for real z)
+jve = _ufunc("jve", 2, None, _pack("jve"), bessel=True, pack=_bessel("jv"))
+yve = _ufunc("yve", 2, None, _pack("yve"), bessel=True, pack=_bessel("yv"))
+yn = _integer_order("yn", "yv")
+j0 = _ufunc("j0", 1, _guard("j0", lambda x: _jv(0.0, abs(x))), pack=_bessel("jv", 0.0))
+j1 = _ufunc("j1", 1, _guard("j1", lambda x: _math.copysign(1.0, x) * _jv(1.0, abs(x)) if x != 0 else x), pack=_bessel("jv", 1.0))
+y0 = _ufunc("y0", 1, _guard("y0", lambda x: _yv(0.0, x), pole=lambda x: -_INF), pack=_bessel("yv", 0.0))
+y1 = _ufunc("y1", 1, _guard("y1", lambda x: _yv(1.0, x), pole=lambda x: -_INF), pack=_bessel("yv", 1.0))
 
 
 def _spherical_complex(name, z, derivative, second, single):
@@ -1303,12 +1381,61 @@ def _spherical(name, n, z, derivative, second):
     return out[()] if x.shape == () else out
 
 
+def _from_kernel(name, otherwise, *args):
+    """`name`'s value from the Bessel kernels; `otherwise()` where they can't be had (no connection, a downloaded board)"""
+    try:
+        from _packs import bessel_bessel_deriv_zeros as side
+        return getattr(side, name)(*args)
+    except NotImplementedError:
+        raise
+    except (ImportError, RuntimeError):
+        return otherwise()
+
+
 def spherical_jn(n, z, derivative=False):
-    return _spherical("spherical_jn", n, z, derivative, False)
+    return _spherical_real("spherical_jn", n, z, derivative, False)
 
 
 def spherical_yn(n, z, derivative=False):
-    return _spherical("spherical_yn", n, z, derivative, True)
+    return _spherical_real("spherical_yn", n, z, derivative, True)
+
+
+def _spherical_real(name, n, z, derivative, second):
+    # (the kernel's are real)
+    if np.asarray(z).dtype.kind == "c":
+        return _spherical(name, n, z, derivative, second)
+    return _from_kernel("spherical", lambda: _spherical(name, n, z, derivative, second), name, n, z, derivative)
+
+
+def spherical_in(n, z, derivative=False):
+    from _packs import bessel_bessel_deriv_zeros as side
+    return side.spherical("spherical_in", n, z, derivative)
+
+
+def spherical_kn(n, z, derivative=False):
+    from _packs import bessel_bessel_deriv_zeros as side
+    return side.spherical("spherical_kn", n, z, derivative)
+
+
+def _derivative(name):
+    def f(v, z, n=1):
+        from _packs import bessel_bessel_deriv_zeros as side
+        return side.derivative(name, v, z, n)
+    f.__name__ = f.__qualname__ = name
+    return f
+
+
+jvp, yvp, ivp, kvp, h1vp, h2vp = map(_derivative, ("jvp", "yvp", "ivp", "kvp", "h1vp", "h2vp"))
+
+
+def riccati_jn(n, x):
+    from _packs import bessel_bessel_deriv_zeros as side
+    return side.riccati("riccati_jn", n, x)
+
+
+def riccati_yn(n, x):
+    from _packs import bessel_bessel_deriv_zeros as side
+    return side.riccati("riccati_yn", n, x)
 
 
 def _bessel_zeros(name, n, nt):
@@ -1323,6 +1450,13 @@ def _bessel_zeros(name, n, nt):
     if nt <= 0:
         raise ValueError("nt > 0")
     n, nt = abs(int(n)), int(nt)
+    if name == "ynp_zeros":
+        from _packs import bessel_bessel_deriv_zeros as side
+        return side.zeros(name, n, nt)
+    return _from_kernel("zeros", lambda: _bracketed_zeros(name, n, nt), name, n, nt)
+
+
+def _bracketed_zeros(name, n, nt):
     derivative = name == "jnp_zeros"
     if derivative and n == 0:
         n, derivative = 1, False  # J'_0 = -J_1
@@ -1384,6 +1518,14 @@ def jnp_zeros(n, nt):
 
 def yn_zeros(n, nt):
     return _bessel_zeros("yn_zeros", n, nt)
+
+
+def ynp_zeros(n, nt):
+    return _bessel_zeros("ynp_zeros", n, nt)
+
+
+def jnyn_zeros(n, nt):
+    return jn_zeros(n, nt), jnp_zeros(n, nt), yn_zeros(n, nt), ynp_zeros(n, nt)
 
 
 def _legendre(n, x):
@@ -1604,6 +1746,9 @@ def _associated(n, m, arg, norm, spherical):
         a = (c * sine * sine if spherical else c * factor) * a
         if spherical:
             a = 0.0 + a
+    if spherical and n > 50 and sine and abs(a) < 1e-290:
+        # (the function can grow from here to an ordinary size: the kernel's scaled recurrence has it)
+        raise NotImplementedError("scipy.special.sph_harm_y: a degree and order where the first term of the recurrence underflows")
     if n == l:
         return a
     c = _math.sqrt(2 * l + 3) if norm else (2 * l + 1) / (l + 1 - m)
@@ -1686,8 +1831,55 @@ def assoc_legendre_p(n, m, z, *, branch_cut=2, norm=False, diff_n=0):
     return _legendre_family("assoc_legendre_p", (n, m, z), diff_n, norm)
 
 
+def _harmonics_kernel(name):
+    from _packs import scattered_spherical_harmonics
+    return getattr(scattered_spherical_harmonics, name)
+
+
+def _few_harmonics(n, m, theta, phi, diff_n):
+    # (a degree of 50 is far from where the recurrence below loses a value; loading the kernel costs more than 2000 terms)
+    if type(n) is type(m) is int and type(theta) is type(phi) is float and type(diff_n) is int and diff_n == 0:
+        return n <= 50
+    if type(diff_n) not in (int, float) or diff_n != 0 or not all(type(x) in (int, float, list, np.ndarray) for x in (n, m, theta, phi)):
+        return False
+    try:
+        arrays = [np.asarray(x) for x in (n, m, theta, phi)]
+    except ValueError:
+        return False
+    if arrays[0].dtype.kind != "i" or arrays[1].dtype.kind != "i" or any(a.dtype != np.float64 for a in arrays[2:]):
+        return False
+    try:
+        size = _math.prod(np.broadcast_shapes(*(a.shape for a in arrays)))
+    except ValueError:
+        return False
+    return size == 0 or size <= 2000 and int(arrays[0].max()) <= 50 and size * int(arrays[0].max()) <= 2000
+
+
 def sph_harm_y(n, m, theta, phi, *, diff_n=0):
+    if _few_harmonics(n, m, theta, phi, diff_n):
+        diff_n = 0
+    else:
+        try:
+            kernel = _harmonics_kernel("sph_harm_y")
+        except ImportError:
+            # (without a connection: what the recurrence below covers)
+            if diff_n:
+                raise
+        else:
+            return kernel(n, m, theta, phi, diff_n)
     return _legendre_family("sph_harm_y", (n, m, theta, phi), diff_n, True)
+
+
+def sph_harm_y_all(n, m, theta, phi, *, diff_n=0):
+    return _harmonics_kernel("sph_harm_y_all")(n, m, theta, phi, diff_n)
+
+
+def sph_legendre_p(n, m, theta, *, diff_n=0):
+    return _harmonics_kernel("sph_legendre_p")(n, m, theta, diff_n)
+
+
+def sph_legendre_p_all(n, m, theta, *, diff_n=0):
+    return _harmonics_kernel("sph_legendre_p_all")(n, m, theta, diff_n)
 
 
 # Gaussian quadrature. SciPy's validation, transformations and mu types.
@@ -2430,8 +2622,30 @@ def _cmul_plain(x, w):
     return complex(x.real * w.real - x.imag * w.imag, x.real * w.imag + x.imag * w.real)
 
 
-xlogy = _ufunc("xlogy", 2, _xlogy, lambda x, y: 0j if (x == 0 and y == y) else _cmul_plain(x, _c99_log(y)))
-xlog1py = _ufunc("xlog1py", 2, _xlog1py, lambda x, y: 0j if (x == 0 and y == y) else _cmul_plain(x, _clog1p(y)))
+def _misc(name):
+    # (a kernel's: engine/algo-zeta-misc-elementary, loaded at the first call)
+    def loop(c, *arrays):
+        from _packs import zeta_misc_elementary as side
+        return side.values(name, arrays, np.broadcast_shapes(*[a.shape for a in arrays]), c)
+    return loop
+
+
+# (from this many values on the kernel is quicker than the loop here, its loading included)
+_MISC_FROM = 100000
+
+
+def _misc_large(name):
+    loop = _misc(name)
+
+    def large(c, *arrays):
+        return loop(c, *arrays) if _math.prod(np.broadcast_shapes(*[a.shape for a in arrays])) >= _MISC_FROM else None
+    return large
+
+
+xlogy = _ufunc("xlogy", 2, _xlogy, lambda x, y: 0j if (x == 0 and y == y) else _cmul_plain(x, _c99_log(y)),
+               pack=_misc_large("xlogy"))
+xlog1py = _ufunc("xlog1py", 2, _xlog1py, lambda x, y: 0j if (x == 0 and y == y) else _cmul_plain(x, _clog1p(y)),
+                 pack=_misc_large("xlog1py"))
 
 
 def _expit(x):
@@ -2658,6 +2872,30 @@ expm1 = _ufunc("expm1", 1, _guard("expm1", _math.expm1, pole=lambda x: _INF), _g
 log1p = _ufunc("log1p", 1, _guard("log1p", lambda x: -_INF if x == -1 else (_NAN if x < -1 else _math.log1p(x))),
                _guard("log1p", _clog1p))
 cbrt = _ufunc("cbrt", 1, _guard("cbrt", _math.cbrt))
+
+
+# ------------------------------------------------------------------ elementary functions that keep their digits next to a cancellation
+
+exprel, cosm1, round, gammasgn, sindg, cosdg, tandg, cotdg = (
+    _ufunc(name, 1, None, pack=_misc(name))
+    for name in ("exprel", "cosm1", "round", "gammasgn", "sindg", "cosdg", "tandg", "cotdg"))
+powm1, boxcox, boxcox1p, inv_boxcox, inv_boxcox1p, huber, pseudo_huber, owens_t = (
+    _ufunc(name, 2, None, pack=_misc(name))
+    for name in ("powm1", "boxcox", "boxcox1p", "inv_boxcox", "inv_boxcox1p", "huber", "pseudo_huber", "owens_t"))
+radian = _ufunc("radian", 3, None, pack=_misc("radian"))
+sinc = np.sinc
+
+
+def softplus(x, **kwargs):
+    """log(1 + exp(x)) without overflow, as SciPy's: numpy.logaddexp(0, x) with its keyword arguments."""
+    return np.logaddexp(0, x, **kwargs)
+
+
+def diric(x, n):
+    """Dirichlet's kernel sin(n x / 2) / (n sin(x / 2)), nan unless n is a positive integer.  Beside the multiples of
+    2 pi and for a large x too it is the value, where SciPy gives +-1, nan or few digits."""
+    from _packs import zeta_misc_elementary as _side
+    return _side.diric(x, n)
 
 
 # ------------------------------------------------------------------ logsumexp, softmax (SciPy's _logsumexp.py)
@@ -3015,6 +3253,92 @@ def hyp2f1(*args, **kw):
     cols = [a.astype(dtype).ravel() for a in cols]
     y = _hyp2f1_values(cols).reshape(shape)
     return np._ufunc_result(hyp2f1, args, y, True, index=0)
+
+
+# ------------------------------------------------------------------ parabolic cylinder functions
+
+def pbdv(*args, **kw):
+    """pbdv(v, x): the parabolic cylinder function D_v(x) and its derivative in x.
+
+    Values are within 0.51 units in the last place, also where SciPy's have no right digit (many x well below 0) or are
+    nan (infinite x).  An order beyond 1e15 raises NotImplementedError."""
+    from _packs import parabolic_parabolic_cylinder as _side
+    return _side.pair(pbdv, args, kw)
+
+
+def pbvv(*args, **kw):
+    """pbvv(v, x): the parabolic cylinder function V_v(x) = V(-v - 1/2, x) and its derivative in x, as accurate as pbdv."""
+    from _packs import parabolic_parabolic_cylinder as _side
+    return _side.pair(pbvv, args, kw)
+
+
+def pbwa(*args, **kw):
+    """pbwa(a, x): the parabolic cylinder function W(a, x) and its derivative in x, as accurate as pbdv, for abs(a) up to
+    1e15 and abs(x) up to 1e150.  SciPy gives nan where abs(a) or abs(x) is above 5."""
+    from _packs import parabolic_parabolic_cylinder as _side
+    return _side.pair(pbwa, args, kw)
+
+
+def pbdv_seq(v, x):
+    """D and its derivative at the orders v - int(v), ..., v, one apart: two arrays.
+
+    For v below 0 these are abs(int(v)) + 1 orders, down to v; SciPy gives two there, not those it documents.  For
+    0 <= v < 1 the order v + 1 is there too, as in SciPy."""
+    from _packs import parabolic_parabolic_cylinder as _side
+    return _side.sequence("pbdv_seq", v, x)
+
+
+def pbvv_seq(v, x):
+    """V and its derivative at the orders v - int(v), ..., v, as pbdv_seq gives D."""
+    from _packs import parabolic_parabolic_cylinder as _side
+    return _side.sequence("pbvv_seq", v, x)
+
+
+def pbdn_seq(n, z):
+    """D and its derivative at the orders 0, ..., n for complex z: two complex arrays.
+
+    For n = 0 the order 1 is there too, as in SciPy.  A negative n gives the orders 0, -1, ..., n, for real z only."""
+    from _packs import parabolic_parabolic_cylinder as _side
+    return _side.integer_sequence(n, z)
+
+
+# ------------------------------------------------------------------ Mathieu functions (lib/_packs/mathieu_mathieu.py)
+
+def _mathieu(name, args, doc, nout=2):
+    def f(*args, **kw):
+        from _packs import mathieu_mathieu as _side  # (which a page fetches)
+        return _side.call(f, args, kw)
+    f.__name__ = f.__qualname__ = name
+    f.__doc__ = "%s(%s, out=None)\n\n%s" % (name, args, doc)
+    f.nin, f.nout = args.count(",") + 1, nout
+    return f
+
+
+_RADIAL = """ for q > 0, and its derivative by x.
+
+At q = 0 both are the limits: (1, 0) for order 0 and (0, 0) for the others, and for the second kind -inf with a slope of
+2/pi or inf.  A value with sqrt(q)*exp(|x|) above 1e13 raises NotImplementedError (SciPy: 0)."""
+mathieu_a = _mathieu("mathieu_a", "m, q", "The characteristic value a_m(q) of the even Mathieu function ce_m.", 1)
+mathieu_b = _mathieu("mathieu_b", "m, q", "The characteristic value b_m(q) of the odd Mathieu function se_m.", 1)
+mathieu_cem = _mathieu("mathieu_cem", "m, q, x", "The even Mathieu function ce_m(x, q), x in degrees, and its derivative by the angle in radians.")
+mathieu_sem = _mathieu("mathieu_sem", "m, q, x", "The odd Mathieu function se_m(x, q), x in degrees, and its derivative by the angle in radians.")
+mathieu_modcem1 = _mathieu("mathieu_modcem1", "m, q, x", "The even modified Mathieu function of the first kind, Mc1_m(x, q)" + _RADIAL)
+mathieu_modcem2 = _mathieu("mathieu_modcem2", "m, q, x", "The even modified Mathieu function of the second kind, Mc2_m(x, q)" + _RADIAL)
+mathieu_modsem1 = _mathieu("mathieu_modsem1", "m, q, x", "The odd modified Mathieu function of the first kind, Ms1_m(x, q)" + _RADIAL)
+mathieu_modsem2 = _mathieu("mathieu_modsem2", "m, q, x", "The odd modified Mathieu function of the second kind, Ms2_m(x, q)" + _RADIAL)
+
+
+def mathieu_even_coef(m, q):
+    """The Fourier coefficients of ce_m(x, q), of cos 0x, cos 2x, .. or cos x, cos 3x, ..: as many as SciPy gives, and
+    where those would be more than 251 (SciPy: NaN) all down to 2**-125 of the largest."""
+    from _packs import mathieu_mathieu as _side
+    return _side.coefficients("mathieu_even_coef", m, q)
+
+
+def mathieu_odd_coef(m, q):
+    """The Fourier coefficients of se_m(x, q), of sin 2x, sin 4x, .. or sin x, sin 3x, ..: as many as mathieu_even_coef's."""
+    from _packs import mathieu_mathieu as _side
+    return _side.coefficients("mathieu_odd_coef", m, q)
 
 
 try:

@@ -1,0 +1,22 @@
+{
+ "engine/algo-cylinder-kelvin-struve/src/struve.rs :: descending :: if old.0.abs() > limit * size { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cylinder-kelvin-struve/src/struve.rs :: descending :: if t.0.abs() <= 1e-22 * size && t.0.abs() <= limit * 1e-3 * size { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cylinder-kelvin-struve/src/struve.rs :: descending :: let limit = if proved { 8.7e-19 } else { 8.7e-19 / (1.0 + nu.abs()) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cylinder-kelvin-struve/src/struve.rs :: descending :: let o = if other == 0.0 { X::ZERO } else { X::of(other.min(f64::MAX), D::ONE) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

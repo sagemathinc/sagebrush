@@ -1,0 +1,27 @@
+{
+ "engine/algo-zeta-misc-elementary/tests/special.rs :: awkward :: let v = [0.0, 5e-324, 1e-310, 2.2250738585072014e-308, 1e-160, 1e-20, 1e-9, 0.5, 0.7, 1.0, 1.0000000000000002, 1.5, 2.0, 3.0, 45.0, 90.0, 709.7, 710.0, 745.0, 746.0, 1e5, 9007199254740992.0, 1e155, 1e300, f64::MAX, INF, NAN]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-zeta-misc-elementary/tests/special.rs :: box_cox :: assert!(inv_boxcox(f64::MAX, 1e300) == 1.0 && inv_boxcox(709.0, 5e-324).is_finite()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-zeta-misc-elementary/tests/special.rs :: radians :: assert!(radian(f64::MAX, f64::MAX, f64::MAX).is_finite() && radian(f64::MAX, -f64::MAX, f64::MAX).is_finite()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-zeta-misc-elementary/tests/special.rs :: sinc_and_diric :: assert!(diric(1e308, 1.0) == 1.0 && diric(1e308, f64::MAX).abs() < 1e-300); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-zeta-misc-elementary/tests/special.rs :: sinc_and_diric :: for n in [1.0, 2.0, 3.0, 4.0, 1e15, 1e300, f64::MAX] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

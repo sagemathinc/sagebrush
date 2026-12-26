@@ -651,7 +651,7 @@ try:
     print("half orders", [float(special.jv(v, x)) for v, x in [(1.5, 1.6125698183954031), (2.5, 4.5), (10.5, 7.2)]])
 except Exception as exc:
     print(type(exc).__name__, str(exc))
-`), `31 (1.1178179380783253, 7.866317216380692e-09)
+`), `31 (1.117817938078325, 7.866317182537226e-09)
 127 (0.33333333325010883, 2.8604069921197956e-09)
 150 (1.7724538509055159, 1.4202636780944923e-08)
 166 (1.772453850905516, 8.47652117767772e-11)
@@ -706,7 +706,7 @@ neval 135 lst 1
 complex ((0.4353977749799916+0.3086854225496264j), (4.833886346533496e-15+3.427096634807407e-15j))
 ValueError Parameter 'wvar' must not equal integration limits 'a' or 'b'.
 ValueError Infinity inputs cannot be used with break points.
-half orders [0.4155384329347903, 0.3660617636318584, 0.017834536686258166]
+half orders [0.41553843293478987, 0.36606176363185705, 0.017834536686258305]
 `);
 });
 
@@ -724,8 +724,8 @@ original reuse (0.01723208378880283, 0.0)
 no full_output True
 converted False 0.0 True
 converted False 0.0 True
-half order 0.44867797200534043
-Bessel integral (0.8871608212456349, 1.4255834213929552e-08) float float
+half order 0.44867797200534365
+Bessel integral (0.8871608212456304, 1.4255834463297322e-08) float float
 range (0.5, 4.163336342344337e-15) float float
 index (0.8414709848078964, 9.342204618877319e-15) float float
 float maxp1 TypeError 'float' object cannot be interpreted as an integer

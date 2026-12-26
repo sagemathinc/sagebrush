@@ -34,8 +34,6 @@ bandwidth
 bar
 barh
 beep
-besselj
-bessely
 beta
 betaln
 bin2dec

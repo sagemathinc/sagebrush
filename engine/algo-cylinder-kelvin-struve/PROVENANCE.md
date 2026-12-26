@@ -1,0 +1,19 @@
+# Provenance
+
+**Formulas.** NIST Digital Library of Mathematical Functions (dlmf.nist.gov), pages opened on 2026-12-25: 5.5 (5.5.3), 5.11 (5.11.1 and the error bound in 5.11(ii)), 10.17 (10.17.1, 10.17.5), 10.22 (10.22.42), 10.40 (10.40.2, 10.40.5), 10.6 (10.6.1), 10.41 (10.41.3, 10.41.7-10; the coefficients of U_3 were computed again from the recurrence 10.41.9), 10.61 (10.61.1-3), 10.65 (10.65.2, 10.65.5), 10.67 (10.67.1-8), 10.70, 11.2 (11.2.1-2, 11.2.5-6), 11.4 (11.4.3-4, 11.4.5, 11.4.7, 11.4.16-17), 11.5 (11.5.1, 11.5.2, 11.5.4), 11.6 (11.6.1 with the remark on its remainder, 11.6.2, 11.6.3), 11.7 (11.7.8). The derivations in SPEC.md are ours, from these. In particular the expansions of int Y_0 and int Y_0/t come from Derivation 3, not from a table.
+
+**Named in the entry, not read**: R. Piessens, M. Branders, "Chebyshev series expansions for Struve functions" (1983). Nothing here uses Chebyshev series.
+
+**Code of our own project, taken along**
+- `src/dd.rs`, `src/elem.rs`: unchanged copies from the pack spf.bessel-complex. Its PROVENANCE.md says: dd.rs from Ogita, Rump, Oishi, "Accurate sum and dot product", 2005; Joldes, Muller, Popescu, "Tight and rigorous error bounds for basic building blocks of double-word arithmetic", 2017; Muller, Rideau, "Formalization of double-word arithmetic", 2022; Lefevre, Louvet, Muller, Picot, Rideau, "Accurate calculation of Euclidean norms using double-word arithmetic", 2023; no library source was read. Those papers were not read again here.
+- `src/complex.rs`: a part of that pack's file.
+- `src/kelvin.rs`: `middle` is that pack's function of this name in src/kernel.rs, for the order 0 and the argument x e^(i pi/4); `hankel_sums` follows its function of this name. The rest is new.
+- `tools/gen_tables.py`: that pack's generator up to INV_FACT; the last constants and STIRLING are new. `src/tables.rs` is its output (mpmath, exact rationals); no table is copied from anywhere. This holds for the 1408 bits of 2/pi (`TWO_OVER_PI`) too: the generator computes them with mpmath. They serve the reduction of large arguments in src/elem.rs, the method of M. Payne, R. Hanek, "Radian Reduction for Trigonometric Functions", ACM SIGNUM Newsletter 18 (1983), 19-24. That paper was not read; the method was read in round 4 in K. C. Ng and the FP group of SunPro, "Argument Reduction for Huge Arguments: Good to the Last Bit" (1992), sections 2.2 to 2.5 (it names the paper); no code of it was used.
+- The bits of pi in `src/wide.rs`: mpmath, compared in a test with `engine/ball`'s own pi.
+- Used as dependencies: the pack spf.bessel-complex (J, Y, I at real points) and `engine/ball`.
+
+**Point generators**: `xorshift` in tests/robust.rs and examples/speed.rs: G. Marsaglia, "Xorshift RNGs", J. Stat. Software 8 (2003), issue 14, section 3: the triple (13, 7, 17) is in its table for 64 bits and in its procedure `xor64` (opened in round 4, jstatsoft.org). As in spf.bessel-complex. They only make test points.
+
+**Black boxes run**: mpmath 1.3.0 (elementary functions, gamma, Bessel functions, quadrature; its hyp1f2 only until it was found wrong), SciPy 1.18.1 (its values, errors and times; `struve` to bracket zeros in check/near_zeros.py; `jv`, `yv`, `iv` for the size S in check/reference.py), NumPy 2.5.1. Three tracebacks through mpmath (a failed `besselj`, an mpc given to mpf, a division by 0, the last two by mistakes in our scripts) were printed in the author's terminal and showed single source lines of mpmath, which is under a BSD licence; nothing was taken from them. No other system was run. For MERGE.md, MATLAB's documentation was searched for a Struve or a Kelvin function (search results only; nothing taken).
+
+**Third-party source code read**: none beyond those lines, so there is no licence file. Our own `lib/scipy/_special_kernels.py` (`struve`) was read to see what exists.

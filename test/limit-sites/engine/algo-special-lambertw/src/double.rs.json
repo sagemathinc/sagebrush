@@ -1,0 +1,7 @@
+{
+ "engine/algo-special-lambertw/src/double.rs :: lambertw_f64 :: Err(Error::PrecisionLimit) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

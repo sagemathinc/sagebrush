@@ -1,0 +1,22 @@
+{
+ "engine/algo-airy-airy/tests/values.rs :: scaled_forms :: for x in [1e20, 1e100, 1e300, f64::MAX] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-airy-airy/tests/values.rs :: zeros_by_index :: assert_eq!(zero(of, MAX_INDEX + 1), Err(Error::Range)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-airy-airy/tests/values.rs :: zeros_by_index :: assert_eq!(zeros(of, MAX_INDEX as usize + 1, &GO), Err(Error::Range)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-airy-airy/tests/values.rs :: zeros_by_index :: let k = if i == 0 { MAX_INDEX } else { 2f64.powf(r.range(6.0, 39.0)) as u64 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

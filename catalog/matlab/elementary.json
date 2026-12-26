@@ -577,5 +577,188 @@
       "elementary math",
       "coordinates"
     ]
+  },
+  {
+    "name": "besselj",
+    "kind": "function",
+    "signature": "J = besselj(nu, Z)\nJ = besselj(nu, Z, scale)",
+    "summary": "The Bessel function of the first kind, J_nu(Z), for real or complex Z.",
+    "doc": "`scale` 1 multiplies by `exp(-abs(imag(Z)))`. nu is real; nu and Z have the same size, or one is a scalar. Negative Z gives the value above the cut.",
+    "examples": [
+      {
+        "code": "besselj(0, 1)",
+        "expected": "\nans =\n\n    0.7652\n\n"
+      },
+      {
+        "code": "besselj(1, [1+2i 3])",
+        "expected": "\nans =\n\n   1.2918 + 1.0105i   0.3391 + 0.0000i\n\n"
+      },
+      {
+        "code": "besselj(0.5, -2)",
+        "expected": "\nans =\n\n   0.0000 + 0.5130i\n\n"
+      }
+    ],
+    "differs": [
+      "Orders beyond 2^44 are refused for complex Z, and NaN for real Z where no digit is left.",
+      "A row nu with a column Z is refused: give a grid.",
+      "besselj and bessely are NaN at an infinite real Z, as in GNU Octave."
+    ],
+    "status": "partial",
+    "see_also": [
+      "bessely",
+      "besselh",
+      "besseli",
+      "besselk"
+    ],
+    "tags": [
+      "special functions"
+    ]
+  },
+  {
+    "name": "bessely",
+    "kind": "function",
+    "signature": "Y = bessely(nu, Z)\nY = bessely(nu, Z, scale)",
+    "summary": "The Bessel function of the second kind, Y_nu(Z), for real or complex Z.",
+    "doc": "`scale` 1 multiplies by `exp(-abs(imag(Z)))`. nu is real; nu and Z have the same size, or one is a scalar. Negative Z gives the value above the cut.",
+    "examples": [
+      {
+        "code": "bessely(0, 1)",
+        "expected": "\nans =\n\n    0.0883\n\n"
+      },
+      {
+        "code": "bessely(1, 1+2i)",
+        "expected": "\nans =\n\n  -1.0895 + 1.3150i\n\n"
+      },
+      {
+        "code": "bessely(1, [1 2 3])",
+        "expected": "\nans =\n\n   -0.7812   -0.1070    0.3247\n\n"
+      }
+    ],
+    "differs": [
+      "Orders beyond 2^44 are refused for complex Z, and NaN for real Z where no digit is left.",
+      "A row nu with a column Z is refused: give a grid.",
+      "besselj and bessely are NaN at an infinite real Z, as in GNU Octave."
+    ],
+    "status": "partial",
+    "see_also": [
+      "besselj",
+      "besselh",
+      "besseli",
+      "besselk"
+    ],
+    "tags": [
+      "special functions"
+    ]
+  },
+  {
+    "name": "besseli",
+    "kind": "function",
+    "signature": "I = besseli(nu, Z)\nI = besseli(nu, Z, scale)",
+    "summary": "The modified Bessel function of the first kind, I_nu(Z), for real or complex Z.",
+    "doc": "`scale` 1 multiplies by `exp(-abs(real(Z)))`. nu is real; nu and Z have the same size, or one is a scalar. Negative Z gives the value above the cut.",
+    "examples": [
+      {
+        "code": "besseli(0, 1)",
+        "expected": "\nans =\n\n    1.2661\n\n"
+      },
+      {
+        "code": "besseli(1, 1+2i)",
+        "expected": "\nans =\n\n  -0.0799 + 0.7906i\n\n"
+      },
+      {
+        "code": "besseli(1, [1 2 3])",
+        "expected": "\nans =\n\n    0.5652    1.5906    3.9534\n\n"
+      },
+      {
+        "code": "besseli(1, 1000, 1)",
+        "expected": "\nans =\n\n    0.0126\n\n"
+      }
+    ],
+    "differs": [
+      "Orders beyond 2^44 are refused for complex Z, and NaN for real Z where no digit is left.",
+      "A row nu with a column Z is refused: give a grid.",
+      "At an infinite real Z the value is the limit."
+    ],
+    "status": "partial",
+    "see_also": [
+      "besselk",
+      "besselj",
+      "bessely",
+      "besselh"
+    ],
+    "tags": [
+      "special functions"
+    ]
+  },
+  {
+    "name": "besselk",
+    "kind": "function",
+    "signature": "K = besselk(nu, Z)\nK = besselk(nu, Z, scale)",
+    "summary": "The modified Bessel function of the second kind, K_nu(Z), for real or complex Z.",
+    "doc": "`scale` 1 multiplies by `exp(Z)`. nu is real; nu and Z have the same size, or one is a scalar. Negative Z gives the value above the cut.",
+    "examples": [
+      {
+        "code": "besselk(0, 1)",
+        "expected": "\nans =\n\n    0.4210\n\n"
+      },
+      {
+        "code": "besselk(1, 1+2i)",
+        "expected": "\nans =\n\n  -0.3004 - 0.1512i\n\n"
+      },
+      {
+        "code": "besselk(1, [1 2 3])",
+        "expected": "\nans =\n\n    0.6019    0.1399    0.0402\n\n"
+      },
+      {
+        "code": "besselk(1, 1000, 1)",
+        "expected": "\nans =\n\n    0.0396\n\n"
+      }
+    ],
+    "differs": [
+      "Orders beyond 2^44 are refused for complex Z, and NaN for real Z where no digit is left.",
+      "A row nu with a column Z is refused: give a grid.",
+      "At an infinite real Z the value is the limit."
+    ],
+    "status": "partial",
+    "see_also": [
+      "besseli",
+      "besselj",
+      "bessely",
+      "besselh"
+    ],
+    "tags": [
+      "special functions"
+    ]
+  },
+  {
+    "name": "besselh",
+    "kind": "function",
+    "signature": "H = besselh(nu, Z)\nH = besselh(nu, K, Z)\nH = besselh(nu, K, Z, scale)",
+    "summary": "The Hankel functions: J_nu(Z) + iY_nu(Z) for K = 1, the default, and J_nu(Z) - iY_nu(Z) for K = 2.",
+    "doc": "`scale` 1 multiplies by `exp(-i*Z)` for K = 1 and by `exp(i*Z)` for K = 2. nu is real; nu and Z have the same size, or one is a scalar. Negative Z gives the value above the cut.",
+    "examples": [
+      {
+        "code": "besselh(0, 1)",
+        "expected": "\nans =\n\n   0.7652 + 0.0883i\n\n"
+      },
+      {
+        "code": "besselh(1, 2, 1+2i)",
+        "expected": "\nans =\n\n   2.6068 + 2.1000i\n\n"
+      }
+    ],
+    "differs": [
+      "Orders beyond 2^44 are refused.",
+      "A row nu with a column Z is refused: give a grid."
+    ],
+    "status": "partial",
+    "see_also": [
+      "besselj",
+      "bessely",
+      "besseli",
+      "besselk"
+    ],
+    "tags": [
+      "special functions"
+    ]
   }
 ]

@@ -578,5 +578,33 @@
     "tags": [
       "integration"
     ]
+  },
+  {
+    "name": "airy",
+    "kind": "function",
+    "signature": "W = airy(Z)\nW = airy(k, Z)\nW = airy(k, Z, scale)",
+    "summary": "The Airy functions Ai, Ai', Bi and Bi' (k = 0, 1, 2, 3) of a real or complex array.",
+    "doc": "k is 0 by default. With scale 1, Ai and Ai' are multiplied by exp(2/3 Z^(3/2)), Bi and Bi' by exp(-abs(real(2/3 Z^(3/2)))). Z is double or single. Every real and imaginary part is right to its last digit.",
+    "examples": [
+      {
+        "code": "airy(1)",
+        "expected": "\nans =\n\n    0.1353\n\n"
+      },
+      {
+        "code": "airy(2, [0 1; -1 2])",
+        "expected": "\nans =\n\n    0.6149    1.2074\n    0.1040    3.2981\n\n"
+      }
+    ],
+    "differs": [
+      "At infinite Z it gives the limit, or NaN where there is none; MATLAB's documentation says nothing about them."
+    ],
+    "status": "full",
+    "see_also": [
+      "besselj",
+      "bessely"
+    ],
+    "tags": [
+      "special functions"
+    ]
   }
 ]

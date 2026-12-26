@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-algos-parabolic-parabolic-cylinder-check"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Independent checks of values of U, V, W and D: identities and power series in integers. Shares no code with the pack."
+
+[lib]
+name = "parabolic_cylinder_check"
+
+[dependencies]
+sagebrush-bigint = { path = "../bigint" }
+
+[lints]
+workspace = true

@@ -1,6 +1,7 @@
-"""MATLAB's special functions psi, beta, betaln, gammainc, erfcx, erfinv, erfcinv, besselj,
-bessely, expint, ellipke, ellipj and legendre, for lib/_matlab.py: thin wrappers
-that give the numerics in lib/_special.py (shared with Sagebrush's scipy.special and Sage) MATLAB's
+"""MATLAB's special functions psi, beta, betaln, gammainc, erfcx, erfinv, erfcinv, airy, besselj,
+bessely, besseli, besselk, besselh, expint, ellipke, ellipj and legendre, for lib/_matlab.py: thin wrappers
+that give the numerics in lib/_special.py (shared with Sagebrush's scipy.special and Sage), and the Bessel
+functions' kernel, MATLAB's
 argument rules, classes and values at the poles, as the functions'
 documentation pages describe them.
 """
@@ -341,26 +342,60 @@ def _expint_value(v):
 _unary("expint", _expint_value, allow_complex=True)
 
 
-# ------------------------------------------------------------------ besselj, bessely
+# ------------------------------------------------------------------ besselj, bessely, besseli, besselk, besselh
 
-def _bessel_jy(name, f, args):
-    """besselj and bessely's shared argument rules: nu real, nu and Z the
-    same size or one of them a scalar, scale 0 or 1 (exp(-abs(imag(Z))) is 1
-    for the real Z Sagebrush covers); f the scalar function from
-    lib/_special.py, its refusals becoming MATLAB errors; the value at
-    +-Inf is NaN, as Octave gives it (the pages say nothing)"""
+def _bessel_args(name, args):
+    """the Bessel functions' shared argument rules: nu real, nu and Z the
+    same size or one of them a scalar, scale 0 or 1; nu, Z, whether scale is 1, and the result's class"""
     if not 2 <= len(args) <= 3:
         raise _err("Too many input arguments." if len(args) > 3 else "Not enough input arguments.")
+    scaled = False
     if len(args) == 3:
         sv = _m._farr(args[2], name) if _m._isnumlike(args[2]) else None
         if sv is None or sv.size != 1 or float(sv.reshape(-1)[0].real) not in (0.0, 1.0) or sv.dtype.kind == "c":
             raise _err("%s: scale must be 0 or 1." % name)
+        scaled = float(sv.reshape(-1)[0]) == 1.0
     (N, cn), (Z, cz) = _values(name, args[0]), _values(name, args[1])
     _real(name, N, "nu")
-    if Z.dtype.kind == "c":
-        raise _err("%s: Sagebrush does not compute %s of complex Z yet." % (name, name))
     if N.size != 1 and Z.size != 1 and N.shape != Z.shape:
         raise _err("%s: nu and Z must be the same size, or one of them a scalar." % name)
+    return N, Z, scaled, "single" if "single" in (cn, cz) else "double"
+
+
+def _bessel_complex(name, function, N, Z, scaled, cls):
+    """the values by the kernel of engine/algo-cylinder-bessel-complex, for complex Z and for the Hankel functions"""
+    from _packs.cylinder_bessel_complex import matlab
+    # (a scalar given as 1-by-1 takes the other's shape, which may have no elements)
+    N, Z = np.broadcast_arrays(N, Z)
+    try:
+        r = matlab(function, scaled, N, Z)
+    except ValueError as e:
+        raise _err("%s: %s." % (name, e))
+    return _m._finish(r, cls)
+
+
+def _bessel(name, args, f=None):
+    """besselj, bessely, besseli and besselk.  Real Z: the kernel of
+    engine/algo-bessel-bessel-int, above the cut for Z < 0 (the scale factor
+    of J and Y, exp(-abs(imag(Z))), is 1 there).  f, J's and Y's scalar
+    function from lib/_special.py, stands in where the kernels' code can't be
+    had (a page without a connection), its refusals becoming MATLAB errors.
+    J and Y at +-Inf are NaN, as Octave gives them (the pages say nothing);
+    I and K have their limits there"""
+    N, Z, scaled, cls = _bessel_args(name, args)
+    if Z.dtype.kind == "c":
+        return _bessel_complex(name, name[-1], N, Z, scaled, cls)
+    try:
+        from _packs.bessel_bessel_int import matlab
+        r = matlab(name, N, Z, scaled)
+    except (ImportError, RuntimeError):
+        if f is None:
+            raise
+    else:
+        far = np.isinf(Z)
+        if name in ("besselj", "bessely") and far.any():
+            r[np.broadcast_to(far, r.shape)] = _math.nan
+        return _m._finish(r, cls)
     Nb, Zb = np.broadcast_arrays(N, Z)
     out = []
     for nu, z in zip(Nb.reshape(-1), Zb.reshape(-1)):
@@ -375,37 +410,93 @@ def _bessel_jy(name, f, args):
             raise _err("%s: %s." % (name, msg))
     cplx = any(isinstance(v, complex) for v in out)
     r = np.array(out if out else [], dtype=complex if cplx else float).reshape(Nb.shape)
-    return _m._finish(r, "single" if "single" in (cn, cz) else "double")
+    return _m._finish(r, cls)
 
 
 @_bi("besselj")
 def besselj_(nargout, *args):
     """J = besselj(nu, Z), besselj(nu, Z, scale): the Bessel function of the
-    first kind J_nu(Z), as the documentation page describes it (_bessel_jy's
-    argument rules).  lib/_special.py's besselj (DLMF chapter 10: the power
-    series, Hankel's expansion, Miller's backward recurrence; negative
-    non-integer orders through Y_nu, J_-a = cos(a pi) J_a - sin(a pi) Y_a,
-    refused where the two terms cancel).  Negative Z gives the value above
-    the cut, e^(i nu pi) J_nu(-Z), complex for non-integer nu.  Sagebrush
-    does not compute complex Z"""
-    return _bessel_jy("besselj", _sf._besselj1, args)
+    first kind J_nu(Z), as the documentation page describes it (_bessel's
+    argument rules).  Negative Z gives the value above the cut,
+    e^(i nu pi) J_nu(-Z), complex for non-integer nu"""
+    return _bessel("besselj", args, _sf._besselj1)
 
 
 @_bi("bessely")
 def bessely_(nargout, *args):
     """Y = bessely(nu, Z), bessely(nu, Z, scale): the Bessel function of the
-    second kind Y_nu(Z), as the documentation page describes it (_bessel_jy's
-    argument rules), real where Z is positive.  lib/_special.py's bessely
-    (DLMF chapter 10: Temme's series, Steed's method and Hankel's expansion
-    at the low orders, then the recurrence upward; the connection formula
-    for negative orders, refused where its two terms cancel).  Negative Z
-    gives the value above the cut, e^(-i nu pi) Y_nu(-Z) + 2i cos(nu pi)
-    J_nu(-Z), complex.  bessely(nu, 0) is -Inf for nu >= 0, with the parity
-    sign for negative integers, 0 at negative half-integers, and the sign
-    of -cos(nu pi) otherwise; results beyond the doubles are -Inf or Inf
-    (Octave gives Inf+Infi for some of them).  Sagebrush does not compute
-    complex Z"""
-    return _bessel_jy("bessely", _sf._bessely1, args)
+    second kind Y_nu(Z), as the documentation page describes it (_bessel's
+    argument rules), real where Z is positive.  Negative Z gives the value
+    above the cut, e^(-i nu pi) Y_nu(-Z) + 2i cos(nu pi) J_nu(-Z), complex.
+    bessely(nu, 0) is -Inf for nu >= 0, with the parity sign for negative
+    integers, 0 at negative half-integers, and the sign of -cos(nu pi)
+    otherwise; results beyond the doubles are -Inf or Inf (Octave gives
+    Inf+Infi for some of them)"""
+    return _bessel("bessely", args, _sf._bessely1)
+
+
+@_bi("besseli")
+def besseli_(nargout, *args):
+    """I = besseli(nu, Z), besseli(nu, Z, scale): the modified Bessel
+    function of the first kind I_nu(Z), times exp(-abs(real(Z))) for
+    scale 1, as the documentation page describes it (_bessel's argument
+    rules).  Negative Z gives the value above the cut, e^(i nu pi) I_nu(-Z),
+    complex for non-integer nu"""
+    return _bessel("besseli", args)
+
+
+@_bi("besselk")
+def besselk_(nargout, *args):
+    """K = besselk(nu, Z), besselk(nu, Z, scale): the modified Bessel
+    function of the second kind K_nu(Z), times exp(Z) for scale 1, as the
+    documentation page describes it (_bessel's argument rules), real where Z
+    is positive.  Negative Z gives the value above the cut,
+    e^(-i nu pi) K_nu(-Z) - i pi I_nu(-Z), complex.  besselk(nu, 0) is Inf"""
+    return _bessel("besselk", args)
+
+
+@_bi("besselh")
+def besselh_(nargout, *args):
+    """H = besselh(nu, Z), besselh(nu, K, Z), besselh(nu, K, Z, scale): the
+    Hankel function J_nu(Z) + iY_nu(Z) for K = 1 (the default), J_nu(Z) -
+    iY_nu(Z) for K = 2, times exp(-iZ) or exp(iZ) if scale is 1"""
+    if len(args) > 4:
+        raise _err("Too many input arguments.")
+    kind = 1.0
+    if len(args) > 2:
+        k = _m._farr(args[1], "besselh") if _m._isnumlike(args[1]) else None
+        if k is None or k.size != 1 or k.dtype.kind == "c" or float(k.reshape(-1)[0]) not in (1.0, 2.0):
+            raise _err("besselh: K must be 1 or 2.")
+        kind, args = float(k.reshape(-1)[0]), (args[0], *args[2:])
+    return _bessel_complex("besselh", "h%d" % kind, *_bessel_args("besselh", args))
+
+
+# ------------------------------------------------------------------ airy
+
+@_bi("airy")
+def airy_(nargout, *args):
+    """W = airy(Z), airy(k, Z), airy(k, Z, scale): Ai, Ai', Bi or Bi' for
+    k = 0, 1, 2, 3 at real or complex Z, as the documentation page describes
+    them; scale 1 multiplies Ai and Ai' by exp(2/3 Z^(3/2)), Bi and Bi' by
+    exp(-abs(real(2/3 Z^(3/2)))).  The values are the kernel's
+    (lib/_packs/airy_airy.py), right to the last digit; at +-Inf the
+    limits, NaN where there is none (the page says nothing)"""
+    if not 1 <= len(args) <= 3:
+        raise _err("Too many input arguments." if args else "Not enough input arguments.")
+    if nargout > 1:
+        raise _err("Too many output arguments.")
+
+    def option(x, what, allowed):
+        v = _m._farr(x, "airy") if _m._isnumlike(x) else None
+        if v is None or v.size != 1 or v.dtype.kind == "c" or float(v.reshape(-1)[0]) not in allowed:
+            raise _err("airy: %s must be %s." % (what, " or ".join([", ".join(map(str, allowed[:-1])), str(allowed[-1])])))
+        return int(v.reshape(-1)[0])
+
+    Z, cls = _values("airy", args[-1] if len(args) < 3 else args[1])
+    k = option(args[0], "k", (0, 1, 2, 3)) if len(args) > 1 else 0
+    scaled = option(args[2], "scale", (0, 1)) if len(args) == 3 else 0
+    from _packs import airy_airy as _side
+    return _m._finish(_side.one(k, Z.reshape(-1), scaled).reshape(Z.shape), cls)
 
 
 # ------------------------------------------------------------------ ellipke, ellipj

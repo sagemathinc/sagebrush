@@ -4,6 +4,12 @@ members = [
     "interrupt", "ledger", "par", "bigint", "ball", "arith", "mpoly", "group", "galois", "sym", "modsym", "hmf", "ap", "poly", "classgroup", "flint", "oracle", "cli", "py", "node", "web", "raster", "wasmheap", "growth-probe", "nd", "mp", "glibm", "primes", "lfun", "wire", "skltree",
     # the packs' kernels and their modules, a block for each area (written by scripts/packs.mjs sync)
     "algo-host",
+    # airy
+    "algos-airy",
+    "algo-airy-airy",
+    "algo-airy-airy-check",
+    "algo-airy-fresnel",
+    "algo-airy-fresnel-check",
     # approx
     "algos-approx",
     "algo-approx-taylor-diff",
@@ -16,6 +22,9 @@ members = [
     "algos-bayes",
     # bessel
     "algos-bessel",
+    "algo-bessel-bessel-deriv-zeros",
+    "algo-bessel-bessel-int",
+    "algo-bessel-bessel-int-check",
     # biology
     "algos-biology",
     # boundary
@@ -57,6 +66,9 @@ members = [
     "algos-curves",
     # cylinder
     "algos-cylinder",
+    "algo-cylinder-bessel-complex",
+    "algo-cylinder-bessel-complex-check",
+    "algo-cylinder-kelvin-struve",
     # dates
     "algos-dates",
     # density
@@ -138,6 +150,11 @@ members = [
     "algos-mateq",
     # matfun
     "algos-matfun",
+    # mathieu
+    "algos-mathieu",
+    "algo-mathieu-mathieu",
+    "algo-mathieu-wright",
+    "algo-mathieu-wright-check",
     # mesh
     "algos-mesh",
     # metrics
@@ -184,6 +201,10 @@ members = [
     "algo-orthogonal-golub-welsch-check",
     # panel
     "algos-panel",
+    # parabolic
+    "algos-parabolic",
+    "algo-parabolic-parabolic-cylinder",
+    "algo-parabolic-parabolic-cylinder-check",
     # partition
     "algos-partition",
     "algo-partition-birch",
@@ -248,6 +269,7 @@ members = [
     "algo-scattered-rbf",
     "algo-scattered-scattered",
     "algo-scattered-sphere-lebedev",
+    "algo-scattered-spherical-harmonics",
     # season
     "algos-season",
     # segment
@@ -268,6 +290,10 @@ members = [
     "algos-spatial",
     # special
     "algos-special",
+    "algo-special-faddeeva",
+    "algo-special-faddeeva-check",
+    "algo-special-lambertw",
+    "algo-special-lambertw-check",
     "algo-special-tails",
     "algo-special-tails-check",
     # spectra
@@ -309,6 +335,8 @@ members = [
     "algo-windows-roll-order-check",
     # zeta
     "algos-zeta",
+    "algo-zeta-misc-elementary",
+    "algo-zeta-misc-elementary-check",
 ]
 
 # Unsafe code is the trusted boundary of the engine ledger's safe-Rust proof

@@ -1,0 +1,12 @@
+{
+ "engine/algo-mathieu-wright/src/series.rs :: products_are_exact :: let d = f(p.hi).add(&f(p.lo), u64::MAX).sub(&f(a).mul(&f(k), u64::MAX), u64::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mathieu-wright/src/series.rs :: series :: return if l.hi.abs() > 2f64.powi(61) { Ok((l, Dd::from(0.0), m)) } else { Err(Error::Limit) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

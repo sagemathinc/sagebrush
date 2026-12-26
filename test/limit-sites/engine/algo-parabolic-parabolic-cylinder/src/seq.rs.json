@@ -1,0 +1,27 @@
+{
+ "engine/algo-parabolic-parabolic-cylinder/src/seq.rs :: last :: (v.abs() <= MAX_ORDER && v.abs() < (usize::MAX / 2) as f64).then_some(v.abs() as usize) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-parabolic-parabolic-cylinder/src/seq.rs :: pcfd_int_c_into :: if !(x.abs() <= MAX_Z && y.abs() <= MAX_Z) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-parabolic-parabolic-cylinder/src/seq.rs :: seq :: const MAX_Z: f64 = 2147483648.0; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-parabolic-parabolic-cylinder/src/seq.rs :: seq :: if !(v.is_finite() && n as f64 <= MAX_ORDER) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-parabolic-parabolic-cylinder/src/seq.rs :: seq :: let mut w = Work { max: o.max_steps.min(100_000_000), used: 0 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

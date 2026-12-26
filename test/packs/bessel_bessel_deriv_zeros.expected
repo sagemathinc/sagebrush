@@ -1,0 +1,238 @@
+jvp float64 float64() -0.06447162474
+jvp float64(2, 3) -0.4832301923 -0.2872139294 -0.04847718553 0.1551189096 -0.08863599595 6.51038179e-15
+jvp float64(2, 2) -0.3002781411 -0.1845720403 -0.1542633042 24063.877
+jvp float32(2,) 0.2403 0.49129
+jvp float32(2,) 0.32515 -0.064472
+jvp float64 float64() -0.06447162474
+jvp float64(1,) 0.4400505857
+jvp float64(0,)
+jvp ValueError n must be a non-negative integer
+jvp TypeError n must be a non-negative integer
+jvp TypeError ufunc 'subtract' did not contain a loop with signature matching types (dtype('<U1'), dtype('int64')) -> None
+jvp TypeError ufunc 'jv' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+jvp TypeError ufunc 'jv' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+jvp ValueError operands could not be broadcast together with shapes (2,) (3,)
+jvp float64(3,) nan nan nan
+yvp float64 float64() 0.5638918884
+yvp float64(2, 3) -6.836410217 -0.09266640012 0.01205585751 0.1837296455 0.08957864485 -1.642788257e+24
+yvp float64(2, 2) -104560.1227 -0.1854599226 0.1458464989 5.532137004e+17
+yvp float32(2,) -1.1025 -0.39562
+yvp float32(2,) 0.86947 0.56389
+yvp float64 float64() 0.5638918884
+yvp float64(1,) -0.7812128213
+yvp float64(0,)
+yvp ValueError n must be a non-negative integer
+yvp TypeError n must be a non-negative integer
+yvp TypeError ufunc 'subtract' did not contain a loop with signature matching types (dtype('<U1'), dtype('int64')) -> None
+yvp TypeError ufunc 'yv' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+yvp TypeError ufunc 'yv' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+yvp ValueError operands could not be broadcast together with shapes (2,) (3,)
+yvp float64(3,) nan nan nan
+ivp float64 float64() 1.484266875
+ivp float64(2, 3) 0.516980746 1.107110871 17.65467245 6656.774916 1.41392496e+16 6.510451544e-15
+ivp float64(2, 2) 0.3248879729 195.5333688 5098.472552 24067.77337
+ivp float32(2,) 0.29353 1.0995
+ivp float32(2,) 0.70091 1.4843
+ivp float64 float64() 1.484266875
+ivp float64(1,) 0.565159104
+ivp float64(0,)
+ivp ValueError n must be a non-negative integer
+ivp TypeError n must be a non-negative integer
+ivp TypeError ufunc 'subtract' did not contain a loop with signature matching types (dtype('<U1'), dtype('int64')) -> None
+ivp TypeError ufunc 'iv' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+ivp TypeError ufunc 'iv' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+ivp ValueError operands could not be broadcast together with shapes (2,) (3,)
+ivp float64(3,) nan nan nan
+kvp float64 float64() -0.1838268137
+kvp float64(2, 3) 11.55910017 0.4085380358 0.009613833215 6.835826064e-06 8.859974528e-19 2.58047424e+24
+kvp float64(2, 2) -164983.8374 -0.0004219838416 -1.143672703e-05 -8.689857174e+17
+kvp float32(2,) 0.92214 0.17991
+kvp float32(2,) -1.0229 -0.18383
+kvp float64 float64() -0.1838268137
+kvp float64(1,) 0.6019072302
+kvp float64(0,)
+kvp ValueError n must be a non-negative integer
+kvp TypeError n must be a non-negative integer
+kvp TypeError ufunc 'subtract' did not contain a loop with signature matching types (dtype('<U1'), dtype('int64')) -> None
+kvp TypeError ufunc 'kv' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+kvp TypeError ufunc 'kv' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+kvp ValueError operands could not be broadcast together with shapes (2,) (3,)
+kvp float64(3,) -0 nan nan
+h1vp complex128 complex128() -0.06447162474,0.5638918884
+h1vp complex128(2, 3) 0.4111639734,-0.1515608038 0.2126372072,-0.2533922347 -0.04934869408,-0.1484784203 -0.1615466793,-0.1390957716 0.07210965952,-0.09786357414 0.009629184312,-98.92235008
+h1vp complex128(2, 2) 0.2995809902,-0.06748027019 0.1981431571,0.1226812837 0.1101435211,-0.1637439587 0.1272402996,0.7927157156
+h1vp complex64(2,) 0.2403,-1.1025 0.49129,-0.39562
+h1vp complex64(2,) 0.32515,0.86947 -0.064472,0.56389
+h1vp complex128 complex128() -0.06447162474,0.5638918884
+h1vp complex128(1,) 0.4400505857,-0.7812128213
+h1vp complex128(0,)
+h1vp ValueError n must be a non-negative integer
+h1vp TypeError n must be a non-negative integer
+h1vp TypeError ufunc 'subtract' did not contain a loop with signature matching types (dtype('<U1'), dtype('int64')) -> None
+h1vp TypeError ufunc 'hankel1' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+h1vp TypeError ufunc 'hankel1' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+h1vp ValueError operands could not be broadcast together with shapes (2,) (3,)
+h1vp complex128(3,) nan,nan nan,nan nan,nan
+h2vp complex128 complex128() -0.06447162474,-0.5638918884
+h2vp complex128(2, 3) 0.4111639734,0.1515608038 0.2126372072,0.2533922347 -0.04934869408,0.1484784203 -0.1615466793,0.1390957716 0.07210965952,0.09786357414 0.009629184312,98.92235008
+h2vp complex128(2, 2) 0.2995809902,0.06748027019 0.1981431571,-0.1226812837 0.1101435211,0.1637439587 0.1272402996,-0.7927157156
+h2vp complex64(2,) 0.2403,1.1025 0.49129,0.39562
+h2vp complex64(2,) 0.32515,-0.86947 -0.064472,-0.56389
+h2vp complex128 complex128() -0.06447162474,-0.5638918884
+h2vp complex128(1,) 0.4400505857,0.7812128213
+h2vp complex128(0,)
+h2vp ValueError n must be a non-negative integer
+h2vp TypeError n must be a non-negative integer
+h2vp TypeError ufunc 'subtract' did not contain a loop with signature matching types (dtype('<U1'), dtype('int64')) -> None
+h2vp TypeError ufunc 'hankel2' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+h2vp TypeError ufunc 'hankel2' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+h2vp ValueError operands could not be broadcast together with shapes (2,) (3,)
+h2vp complex128(3,) nan,nan nan,nan nan,nan
+jvp float64(2,) 0.1594191544 0.2051590716
+ivp float64(2,) 0.3698385088 648.9314633
+h1vp complex128(2,) -0.1594191544,1.074267561 -0.2051590716,-0.1583907222
+h2vp complex128(2,) 0.4782574632,-1.074267561 0.6154772149,0.1583907222
+spherical_jn float64 float64() 0.1984479491
+spherical_jn float64(2, 3) 0.9850673555 0.06072209766 0.001356711423 -0.0909082006 -0.01930694639 1.264883213e-37
+spherical_jn float64(3, 3) 0.6649966577 1 0 -0.3961729707 0 0 0.00483237703 0 0
+spherical_jn float64(3,) nan nan 0.435397775
+spherical_jn float64 float64() 0.1377258514
+spherical_jn float64(2, 3) -0.09910288804 0.07700375373 0.00176245676 0.008666718053 -0.01541169833 1.517859388e-34
+spherical_jn float64(3, 3) 0.3961729707 -0 -0 0.1367660301 0.3333333333 0 -0.01221671815 0 0
+spherical_jn float64(3,) nan nan 0.01925093843
+spherical_jn float64(0,)
+spherical_jn TypeError '>=' not supported between instances of 'NoneType' and 'int'
+spherical_jn ValueError invalid literal for int() with base 10: np.str_('a')
+spherical_jn ValueError shape mismatch: objects cannot be broadcast to a single shape.  Mismatch is between arg 0 with shape (3,) and arg 1 with shape (2,).
+spherical_yn float64 float64() -0.7339914247
+spherical_yn float64(2, 3) -3.184454964 -1.484366557 -4.941440949 -0.0004023361807 0.01595608322 -3.162348307e+37
+spherical_yn float64(3, 3) 0.04715813445 -inf 0 -0.696435414 -inf 0 16.33756394 -inf 0
+spherical_yn float64(3,) nan nan -0.3506120043
+spherical_yn float64 float64() 0.7503751328
+spherical_yn float64(2, 3) 11.59991723 2.23474169 6.684326247 -0.09087162458 -0.01963488432 4.111051424e+40
+spherical_yn float64(3, 1) 0.696435414 -0.8814224176 50.66927291
+spherical_yn float64(3,) nan nan 0.5586854225
+spherical_yn float64(0,)
+spherical_yn TypeError '>=' not supported between instances of 'NoneType' and 'int'
+spherical_yn ValueError invalid literal for int() with base 10: np.str_('a')
+spherical_yn ValueError shape mismatch: objects cannot be broadcast to a single shape.  Mismatch is between arg 0 with shape (3,) and arg 1 with shape (2,).
+spherical_in float64 float64() 0.3518560886
+spherical_in float64(2, 3) 1.015067645 0.0947425222 0.01097056921 2721.551895 2.527863066e+15 1.264887898e-37
+spherical_in float64(3, 1) 1.419519637 -0.6219266523 0.005929341821
+spherical_in float64(3,) nan nan 0.9743827436
+spherical_in float64 float64() 0.4465986107
+spherical_in float64(2, 3) 0.1009028977 0.1623710442 0.02040677589 2474.138088 2.474372683e+15 1.517865946e-34
+spherical_in float64(3, 1) -0.6219266523 0.5902841003 -0.01660773945
+spherical_in float64(3,) nan nan 0.8390474603
+spherical_in float64(0,)
+spherical_in TypeError '>=' not supported between instances of 'NoneType' and 'int'
+spherical_in ValueError invalid literal for int() with base 10: np.str_('a')
+spherical_in ValueError shape mismatch: objects cannot be broadcast to a single shape.  Mismatch is between arg 0 with shape (3,) and arg 1 with shape (2,).
+spherical_kn float64 float64() 0.3454492694
+spherical_kn float64(2, 3) 3.878915133 1.023061298 0.6545452204 2.384997296e-06 1.934605096e-19 4.967383507e+37
+spherical_kn float64(3, 1) -4.69321382 -1.564404607 -18.59903254
+spherical_kn float64(3,) nan nan 0.1594381243
+spherical_kn float64 float64() -0.6776120285
+spherical_kn float64(2, 3) -16.80863224 -2.391571865 -1.327926576 -2.601815232e-06 -1.990037794e-19 -6.457600719e+40
+spherical_kn float64(3, 1) 1.564404607 2.607341011 -65.64705256
+spherical_kn float64(3,) nan nan -0.2657302072
+spherical_kn float64(0,)
+spherical_kn TypeError '>=' not supported between instances of 'NoneType' and 'int'
+spherical_kn ValueError invalid literal for int() with base 10: np.str_('a')
+spherical_kn ValueError shape mismatch: objects cannot be broadcast to a single shape.  Mismatch is between arg 0 with shape (3,) and arg 1 with shape (2,).
+spherical_kn float32 float32() 0.15944
+spherical_yn float64(2,) nan -inf
+['-0.0', '0.0', '0.0'] ['0.0', '0.0']
+jn_zeros float64(4,) 2.404825558 5.52007811 8.653727913 11.79153444
+jn_zeros float64(4,) 3.83170597 7.01558667 10.17346814 13.32369194
+jn_zeros float64(4,) 7.588342435 11.06470949 14.37253667 17.61596605
+jn_zeros float64(4,) 36.09833696 41.09277866 45.45266629 49.50617706
+jn_zeros ValueError Arguments must be integers.
+jn_zeros ValueError Arguments must be scalars.
+jn_zeros ValueError nt > 0
+jn_zeros OverflowError cannot convert float infinity to integer
+jn_zeros ValueError Arguments must be integers.
+jn_zeros TypeError ufunc 'floor' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+jn_zeros ValueError Arguments must be integers.
+jnp_zeros float64(4,) 3.83170597 7.01558667 10.17346814 13.32369194
+jnp_zeros float64(4,) 1.841183781 5.331442774 8.536316366 11.7060049
+jnp_zeros float64(4,) 5.317553126 9.282396285 12.68190844 15.96410704
+jnp_zeros float64(4,) 32.53422356 38.6360927 43.2807057 47.47899456
+jnp_zeros ValueError Arguments must be integers.
+jnp_zeros ValueError Arguments must be scalars.
+jnp_zeros ValueError nt > 0
+jnp_zeros OverflowError cannot convert float infinity to integer
+jnp_zeros ValueError Arguments must be integers.
+jnp_zeros TypeError ufunc 'floor' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+jnp_zeros ValueError Arguments must be integers.
+yn_zeros float64(4,) 0.8935769663 3.957678419 7.08605106 10.22234504
+yn_zeros float64(4,) 2.197141326 5.429681041 8.596005868 11.74915483
+yn_zeros float64(4,) 5.645147894 9.361620615 12.73014447 15.99962709
+yn_zeros float64(4,) 32.97879227 38.71571835 43.32309876 47.50804328
+yn_zeros ValueError Arguments must be integers.
+yn_zeros ValueError Arguments must be scalars.
+yn_zeros ValueError nt > 0
+yn_zeros OverflowError cannot convert float infinity to integer
+yn_zeros ValueError Arguments must be integers.
+yn_zeros TypeError ufunc 'floor' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+yn_zeros ValueError Arguments must be integers.
+ynp_zeros float64(4,) 2.197141326 5.429681041 8.596005868 11.74915483
+ynp_zeros float64(4,) 3.683022857 6.941499954 10.12340466 13.28575816
+ynp_zeros float64(4,) 7.464921737 11.00516915 14.33172352 17.58443602
+ynp_zeros float64(4,) 35.95899392 41.03744947 45.41823992 49.48099506
+ynp_zeros ValueError Arguments must be integers.
+ynp_zeros ValueError Arguments must be scalars.
+ynp_zeros ValueError nt > 0
+ynp_zeros OverflowError cannot convert float infinity to integer
+ynp_zeros ValueError Arguments must be integers.
+ynp_zeros TypeError ufunc 'floor' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+ynp_zeros ValueError Arguments must be integers.
+jnyn_zeros float64(3,) 5.135622302 8.41724414 11.61984117 | float64(3,) 3.054236928 6.706133194 9.969467823 | float64(3,) 3.384241767 6.793807513 10.02347798 | float64(3,) 5.002582931 8.350724701 11.57419547
+jnyn_zeros ValueError nt > 0
+riccati_jn float64(5,) 0.9974949866 0.5942594561 0.1910239255 0.04248696237 0.007248565545 | float64(5,) 0.07073720167 0.6013220159 0.3395608887 0.1060500008 0.02315745425
+riccati_jn float64(1,) 0.1411200081 | float64(1,) -0.9899924966
+riccati_jn ValueError n must be a non-negative integer
+riccati_jn ValueError n must be a non-negative integer
+riccati_jn ValueError arguments must be scalars.
+riccati_jn ValueError arguments must be scalars.
+riccati_jn TypeError n must be a non-negative integer
+riccati_jn TypeError ufunc '_rctj' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+riccati_jn OverflowError cannot convert float infinity to integer
+riccati_jn TypeError ufunc '_rctj' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+riccati_yn float64(5,) -0.07073720167 -1.044653121 -2.01856904 -5.683910347 -24.50634591 | float64(5,) 0.9974949866 0.6256982124 1.646772266 9.349251654 59.66634542
+riccati_yn float64(1,) 0.9899924966 | float64(1,) 0.1411200081
+riccati_yn ValueError n must be a non-negative integer
+riccati_yn ValueError n must be a non-negative integer
+riccati_yn ValueError arguments must be scalars.
+riccati_yn ValueError arguments must be scalars.
+riccati_yn TypeError n must be a non-negative integer
+riccati_yn TypeError ufunc '_rcty' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+riccati_yn OverflowError cannot convert float infinity to integer
+riccati_yn TypeError ufunc '_rcty' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+riccati_jn float64(4,) -0.5984721441 1.040532473 -0.6501668237 0.2598011743 | float64(4,) -0.8011436155 -0.1822591548 0.5203990142 -0.3384054146
+ours
+refused after the start: 0
+order 1e-17 True
+real part True
+small k True
+i_1'(1e-200) True
+j_1'(1e-205) True
+j_500'(100) True
+y_2(3.96) True
+single argument True
+y_n for x < 0 True
+limits True
+order 1e7 True
+a list beyond 2**20 True
+no digit: scipy.special.jvp: at (200, 190.0) no digit of the value is certain
+no digit: scipy.special.h1vp: at (200, 190.0) no digit of the value is certain
+next to a zero: True True
+order: scipy.special.jvp: at (2199023255552.0, 1.0) the order is beyond 2**40 in absolute value, where the digits are lost
+k: scipy.special.kvp: derivatives beyond the 1000th are not supported in Sagebrush
+degree: scipy.special.spherical_in: at (1099511627776, 1.0) the degree is beyond 2**39, where the digits are lost
+complex: scipy.special.jvp: a complex argument is not supported in Sagebrush
+complex: scipy.special.spherical_kn: a complex argument is not supported in Sagebrush
+count: MemoryError a list of zeros of a Bessel function
+layouts True 300.0
+without the kernel True True
+ImportError

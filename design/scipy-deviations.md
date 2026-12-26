@@ -139,3 +139,19 @@ With `x = np.linspace(0, 1, 10)[:, None]` and `d = np.sin(7*x[:, 0])`:
 Proof. An interpolant without smoothing equals `d` at `x`, by its definition. The refusal is from a bound, so it also comes for some data where SciPy's result is good.
 
 Pinned by `test/packs/scattered_rbf.py`.
+
+## Fresnel integrals
+
+`fresnel` of a real argument, `fresnel` of a complex one, `modfresnelp` and `modfresnelm` give the right value where SciPy 1.18.1 does not:
+
+| Input | SciPy 1.18.1 | Sagebrush | why |
+|---|---|---|---|
+| `modfresnelp(-0.5)[0].imag` | `0.12977303944295548` | `0.6681380929262976` | wrong for every x < 0 there, and so is `modfresnelm`'s |
+| `fresnel(1.3334270183966663+1.0362951416682376j)` | 1e5 units in the last place off | each part right to 0.51 units | |
+| `fresnel(0.5+1e10j)` | `(-inf-infj, -inf+infj)` | `(inf+infj, inf-infj)` | the signs follow the phase, whose cosine and sine are known exactly |
+| `fresnel(1e155)`, `modfresnelp(1e200)` | `nan` | `0.5`; about 1e-201 | x*x overflows |
+| `fresnel(x)` for a real x of 1e6 | 3e5 units off | 1 unit | the phase is taken from x*x rounded |
+| `modfresnelp(inf)`, `fresnel(inf+0j)` | `nan` | 0; 0.5 | the limits |
+| `fresnel_zeros(332)`, the last | `nan` | the zero | |
+
+The proof is mpmath's `erf` and `fresnels` at 60 digits or more, and quadrature (`engine/algo-airy-fresnel/SPEC.md`, "Differences"). Pinned by `test/packs/airy_fresnel.py`.

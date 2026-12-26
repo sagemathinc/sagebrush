@@ -1,0 +1,37 @@
+{
+ "engine/algo-mathieu-mathieu/src/lib.rs ::  :: pub const MAX_COEFFICIENTS: usize = 1 << 25; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mathieu-mathieu/src/lib.rs ::  :: pub const MAX_ORDER: u32 = 1 << 26; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mathieu-mathieu/src/lib.rs ::  :: pub const MAX_Q: f64 = (1u64 << 49) as f64; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mathieu-mathieu/src/lib.rs :: check :: if n > MAX_ORDER || n == 0 && parity == Parity::Odd { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mathieu-mathieu/src/lib.rs :: check :: if q.abs() > MAX_Q { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mathieu-mathieu/src/lib.rs :: coefficients :: if n > MAX_COEFFICIENTS { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mathieu-mathieu/src/lib.rs :: order :: (m >= 0.0 && m == m.trunc() && m <= super::MAX_ORDER as f64).then_some(m as u32) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -1,0 +1,12 @@
+{
+ "engine/algo-bessel-bessel-int/src/tests.rs :: rounding_to_f64 :: assert_eq!(X::new(D(f64::MAX, 0.0), 0).to_f64(), f64::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bessel-bessel-int/src/tests.rs :: rounding_to_f64 :: assert_eq!(X::new(m, i64::MAX / 4).to_f64(), f64::INFINITY); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

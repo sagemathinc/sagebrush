@@ -1,0 +1,47 @@
+{
+ "engine/algo-mathieu-wright/tests/values.rs :: any_bits :: Err(Error::Limit) => limits += 1, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mathieu-wright/tests/values.rs :: any_bits :: assert!(limits < 20, \"{limits}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mathieu-wright/tests/values.rs :: any_bits :: let mut limits = 0; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mathieu-wright/tests/values.rs :: any_bits :: println!(\"Limit or Range returned: {limits} of {} calls\", 2 * n); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mathieu-wright/tests/values.rs :: balls :: assert_eq!(wright_bessel_ball(1.0, 1.0, 1e40, 60, never).unwrap_err(), Error::Limit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mathieu-wright/tests/values.rs :: many_bits :: assert!(u.overlaps(&v) && u.rel_accuracy_bits() >= MAX_PREC as i64 - 1); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mathieu-wright/tests/values.rs :: many_bits :: let (u, v) = (f(0.5, 1.5, 3.0, MAX_PREC, never).unwrap(), f(0.5, 1.5, 3.0, 300, never).unwrap()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mathieu-wright/tests/values.rs :: omega_special_values :: assert_eq!(wright_omega(-f64::MAX, -f64::MAX), Ok((-f64::MAX, -f64::MAX))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mathieu-wright/tests/values.rs :: omega_special_values :: assert_eq!(wright_omega(f64::MAX, f64::MAX), Ok((f64::MAX, f64::MAX))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -1,0 +1,12 @@
+[package]
+name = "sagebrush-algos-scattered-spherical-harmonics"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Spherical harmonic analysis and synthesis on grids and scattered points, rotation, spectra and smoothing on the sphere"
+
+[lib]
+name = "spherical_harmonics"
+
+[lints]
+workspace = true

@@ -1,0 +1,25 @@
+[package]
+name = "sagebrush-algos-special-faddeeva"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Faddeeva function w(z), complex error functions, Dawson's integral, Voigt profile and Fresnel integrals with error bounds"
+
+[lib]
+name = "sf_faddeeva"
+
+[features]
+default = ["std"]
+std = []
+
+[dependencies]
+sagebrush-ball = { path = "../ball" }
+sagebrush-interrupt = { path = "../interrupt" }
+sagebrush-bigint = { path = "../bigint" }
+num-traits = "0.2"
+
+[dev-dependencies]
+faddeeva_check = { path = "../algo-special-faddeeva-check", package = "sagebrush-algos-special-faddeeva-check" }
+
+[lints]
+workspace = true

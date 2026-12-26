@@ -193,5 +193,56 @@
     "tags": [
       "signal processing"
     ]
+  },
+  {
+    "name": "sinc",
+    "kind": "function",
+    "signature": "y = sinc(x)",
+    "summary": "The normalized sinc function sin(pi x)/(pi x), 1 at 0.",
+    "doc": "Exactly 0 at the nonzero integers, and right to a few units in the last place beside them; NaN at the infinities. The result has x's size and is single for a single x.",
+    "examples": [
+      {
+        "code": "sinc([0 0.5 1 1.5])",
+        "expected": "\nans =\n\n    1.0000    0.6366         0   -0.2122\n\n"
+      }
+    ],
+    "differs": [
+      "Complex input is refused.",
+      "The first call loads a kernel: without a connection a page raises ImportError."
+    ],
+    "status": "partial",
+    "see_also": [
+      "diric",
+      "sinpi"
+    ],
+    "upstream": "Signal Processing Toolbox",
+    "tags": [
+      "signal processing"
+    ]
+  },
+  {
+    "name": "diric",
+    "kind": "function",
+    "signature": "y = diric(x, n)",
+    "summary": "The Dirichlet function sin(n x/2)/(n sin(x/2)) of a positive integer n.",
+    "doc": "At the multiples $2 \\pi k$ of $2 \\pi$ the value is $(-1)^{k(n-1)}$. The result has x's size and is single for a single x. An n that isn't a positive integer scalar is an error.",
+    "examples": [
+      {
+        "code": "diric([0 1 2 3], 4)",
+        "expected": "\nans =\n\n    1.0000    0.4742   -0.2248   -0.0700\n\n"
+      }
+    ],
+    "differs": [
+      "The first call loads a kernel: without a connection a page raises ImportError.",
+      "The wording of the errors is Sagebrush's."
+    ],
+    "status": "partial",
+    "see_also": [
+      "sinc"
+    ],
+    "upstream": "Signal Processing Toolbox",
+    "tags": [
+      "signal processing"
+    ]
   }
 ]

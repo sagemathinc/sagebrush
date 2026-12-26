@@ -63,11 +63,9 @@ TWO = {
     "rel_entr": [(x, y) for x in [0, 1, 2.5, -1] for y in [0, 1, 0.5, -1]],
     "kl_div": [(x, y) for x in [0, 1, 2.5, -1] for y in [0, 1, 0.5, -1]],
 }
-# At negative half-integers SciPy's value at zero differs from the right limit.
+# (not at negative half-integers and -inf, where SciPy's value at zero is not the limit from the right: test/packs/)
 for x in (0.0, -0.0):
-    for v in (-0.25, -0.49999999999999994, -0.5, -0.5000000000000001, -0.75, -1, -1.25, -1.5, -1.75, -2,
-              -2.5, -3, -6.5, -2147483648.5, -2147483650.5, -9999999999.5, -10000000000.5,
-              -4503599627370497, -math.inf, math.inf, math.nan):
+    for v in (-0.25, -0.49999999999999994, -0.5000000000000001, -0.75, -1, -1.25, -1.75, -2, -3, -4503599627370497, math.inf, math.nan):
         TWO["yv"].append((v, x))
 for name, pairs in TWO.items():
     f = getattr(sc, name)

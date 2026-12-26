@@ -820,9 +820,7 @@ dqawoe, dqawfe, dqawse, dqawce and their auxiliary rules from SciPy
 1.18.1's C translation, `scipy/integrate/__quadpack.c`. The argument
 handling and messages follow SciPy's `_quadpack_py.py`.
 
-The following license covers the C translation and the AMOS routines
-used for half-integer `jv` in `lib/scipy/special.py` (besj, seri, mlri
-and gamln from SciPy 1.18.1's `xsf/amos/amos.h`).
+The following license covers the C translation.
 
 ```
 Copyright (C) 2024 SciPy developers
@@ -1120,6 +1118,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 What each kernel in `engine/algo-*` adapts, by area. Its PROVENANCE.md names the functions; the licenses are in its folder
 and, for the projects named, in their sections here. (Written by `scripts/packs.mjs sync` from the packs' NOTICE.txt.)
 
+airy: nothing.
+
 approx:
 - `engine/algo-approx-taylor-diff`: SciPy 1.18.1's `scipy.differentiate` (`scipy/differentiate/_differentiate.py` and
   `scipy/_lib/_elementwise_iterative_method.py`; BSD 3-Clause): `src/scipy.rs` follows `derivative`, and
@@ -1264,6 +1264,9 @@ mateq: nothing.
 
 matfun: nothing.
 
+mathieu:
+- `engine/algo-mathieu-mathieu`: SciPy's rule for how many coefficients `mathieu_even_coef` and `mathieu_odd_coef` return (in `lib/_packs/mathieu_mathieu.py`): see the section SciPy.
+
 mesh: nothing.
 
 metrics:
@@ -1311,6 +1314,8 @@ optimize:
 orthogonal: nothing.
 
 panel: nothing.
+
+parabolic: nothing.
 
 partition:
 - `engine/algo-partition-birch`: `_CFNode.insert_cf_subcluster`, `_split_node`, `_CFSubcluster` and `Birch._fit` of scikit-learn 1.9.1's

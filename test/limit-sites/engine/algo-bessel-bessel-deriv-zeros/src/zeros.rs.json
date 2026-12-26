@@ -1,0 +1,17 @@
+{
+ "engine/algo-bessel-bessel-deriv-zeros/src/zeros.rs ::  :: use crate::{Error, MAX_INDEX, MAX_ORDER}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bessel-bessel-deriv-zeros/src/zeros.rs :: zero :: if nu > MAX_ORDER || m > MAX_INDEX { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bessel-bessel-deriv-zeros/src/zeros.rs :: zeros :: if count as u64 > MAX_INDEX { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

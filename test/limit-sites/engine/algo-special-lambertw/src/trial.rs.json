@@ -1,0 +1,7 @@
+{
+ "engine/algo-special-lambertw/src/trial.rs :: both_starts_are_near_the_value :: (70_000, 1.0, 1.0), (1 << 40, 1.0, 1.0), (-(1 << 50), -2.0, 0.0), (i64::MAX, 1e-10, 0.0), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}
