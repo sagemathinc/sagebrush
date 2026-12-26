@@ -1289,7 +1289,7 @@ try {
     await offline(p, true); await p.until(`navigator.onLine === false`);
     await p.ev(`put("/l55/outgoing.txt", "not sent")`);
     await a.ev(`put("/l55/incoming.txt", "came")`); await trySend(a);
-    origins[1].rewrite((url) => (/\/commit$/.test(url) ? 503 : null));
+    origins[1].refuse((method, url) => /\/commit$/.test(url));
     await offline(p, false);
     await quiet(p.until(`get("/l55/incoming.txt").then((t) => t === "came" && view().state === "error")`, 20000));
     const refused = await p.ev(`view().state`);
@@ -1297,7 +1297,7 @@ try {
     p = await devices[1].tab(); await open(p, origins[1].origin + "/"); await p.ev(start);
     const kept55 = await p.ev(`mf.clear({ hold: true }).then(async (r) => [r.done, await get("/l55/incoming.txt"), await get("/l55/outgoing.txt")])`);
     ok(refused === "error" && J(kept55) === J([true, null, "not sent"]), "55: a pull, then an upload that's refused, and a reload: what the pull brought is deleted, what wasn't sent stays", { refused, kept55 });
-    origins[1].rewrite(null);
+    origins[1].refuse(null);
     await p.send("Page.close").catch(() => {});
     // (another tab deletes while this one writes the last file of a pull)
     p = await devices[1].tab(); await open(p, origins[1].origin + "/"); await p.ev(start); await trySend(p); await p.ev(`mf.read.check()`);

@@ -623,10 +623,12 @@ export class MyFiles {
       });
       this.post({ t: "clear" });
       // (the lock of the tab that syncs is this one's from here to the end: no other syncs without it)
-      if (this.releaseLock || !this.locks()) this.clearing!.alone();
+      const mine = !!this.releaseLock || !this.locks();
+      if (mine) this.clearing!.alone();
       if (!(await alone)) return await none();
       if (this.settle) clearTimeout(this.settle);
       await sync.ended();
+      if (!mine) await read.caughtUp();
       if (o.read && this.online()) await Promise.race([read.check(), new Promise<void>((r) => setTimeout(r, MY_FILES.aloneMs))]).catch((e) => console.warn("my files: read back", e));
       const files = read.files();
       const stay = open.filter((p) => files.delete(p.slice(1).normalize("NFC")));
