@@ -11,6 +11,8 @@ Every line of test_matrix_groups.out is Sage 10.10's output and Sagebrush's. The
 | `diagonal_matrix(GF(3),[1,2,2,1]) in Sp(4,3)` | False | True | diag(a,b,c,d) preserves the form e1∧e4 + e2∧e3 exactly when ad = bc = 1. Here 1·1 = 1 and 2·2 = 1 modulo 3. |
 | `AbelianGroup([6]).is_isomorphic(GL(1,7))` | False | True | GL(1,7) is the multiplicative group of a field with 7 elements, which is cyclic of order 6. The same holds for `AbelianGroup([10^9+6])` and GL(1,10^9+7). |
 | `MatrixGroup(SL(2,3).gens()[0])` | TypeError | the group of order 3 it generates | One group element is accepted like one matrix. |
+| `SL(2,4).one() in MatrixGroup(matrix(GF(4,"a"),[[1,1],[0,1]]))` | False | True | Every group contains the identity. In characteristic 2, Sage 10.10 often doesn't find elements of other groups in a `MatrixGroup` or a subgroup, for GF(2), GF(4), GF(8) and GF(16) alike, though it converts them. |
+| `S(SymmetricGroup(3).one())`, `S("1")`, `S(1,2)`, `S({(0,0):1, (1,1):1})`, with S a matrix group; `GL(2,4)("a")` | an element, or ValueError | TypeError | Texts, dictionaries and second arguments are not read as matrices. |
 
 ## Order and choices, where Sage has more than one answer
 
@@ -19,15 +21,23 @@ Every line of test_matrix_groups.out is Sage 10.10's output and Sagebrush's. The
 - **Degree 4, and MatrixGroup.** For `Sp(4,2)`, `SL(4,2)` and `MatrixGroup(matrix(GF(7),[[1,2],[3,4]]))` the elements are the same as Sage's, but the order first differs at index 30, 1260 and 1.
 - **Generators of the center of GL(n,q).** Sagebrush gives one generator, a power of the field's generator. Sage's choice varies: two generators for GL(2,5) and GL(2,9), and `a + 1` for GL(2,4) but `a` for GL(3,4).
 
+- **An element and a matrix group with equal generators.** `MatrixGroup(g) == SL(2,3).subgroup([g])` in both. In Sage `MatrixGroup(g).gen(0) == g` is False in a new session, but True when that subgroup was made before; products change in the same way. Sagebrush always gives the answer of the new session: False, and a TypeError for the product.
+- **`<=` between groups.** Sage's answers are not containment: `Sp(4,3) <= SL(4,3)` is False, `SL(4,3) <= Sp(4,3)` and `GL(2,4) <= SL(2,4)` are True, and with a `MatrixGroup` it ends in a RecursionError. Here `<`, `<=`, `>` and `>=` of groups are TypeErrors. `is_subgroup` is not available, and a TypeError in Sage for every pair tried.
+
 ## Not here
 
 - `v*g` and `M*g`, for a vector or matrix over ZZ and an element g of a group over GF(3), are TypeErrors. Sage reduces v and M modulo 3. Over GF(3) both work, and so do `g*v` and `g*M`.
-- `g+M` for M over ZZ is a matrix over GF(3), and a TypeError in Sage. Over GF(3) both give the sum.
 - Groups over ZZ, QQ and other infinite rings are refused.
+- `GL(2,Zmod(4))`, `GL(2,Zmod(6))` and `MatrixGroup(matrix(Zmod(9),[[1,1],[0,1]]))` are refused. Beside a matrix over GF(3), one over Z/6 or Z/9 is reduced, as in Sage.
+- `is_nilpotent`, `centralizer`, `intersection`, `conjugacy_classes`, `structure_description`, `as_permutation_group`, `as_matrix_group`, `word_problem`, `gap`, `category` and `hom`; the keywords `check=`, `sparse=` and `invariant_form=`; `+g` and `pow(g, 2, 3)`.
+- `G.is_isomorphic(X)` wants a matrix or permutation group X, else it is a TypeError; Sage's is an AttributeError. `is_isomorphic` of groups with the same order above 5040 and different generators is refused.
+- `g < h` is refused for prime fields with p > 2^31, where Sage has another order than the residues', and for a row of more than 64 bits in characteristic 2, where Sage's order was not compared. For more than 2^16 elements over a proper extension it is a TypeError in Sage and a NotImplementedError here.
+- `x in G` for x from a group over GF(q) and a `MatrixGroup` G over another extension is refused if x has entries outside the prime field, unless GF(q) lies in the other field and both are given by their Conway polynomials.
 - `SL(2,3).conjugacy_classes_representatives()` is not available. The method of MatrixGroup is.
 
 ## Limits
 
+- `exponent` goes through all elements, 7 s for SL(2,43), and is refused for more than 100000. `is_solvable`, `is_perfect`, `is_isomorphic`, and `is_simple` of a `MatrixGroup`, use the action on at most 5000 rows. `MatrixGroup(SL(2,4).gens()).is_simple()` is a NotImplementedError; `SL(2,4).is_simple()` is True.
 - `SL(2,3) is SL(2,3)`, and the same for GL and Sp, holds for recently used groups: at least the last 2000. A group made again after more than that is equal to the first one but not identical to it.
 - Keeping every element of a group that is too large stops with a MemoryError when three quarters of the memory is in use.
 - `list(SL(2,503))`, with 127 million elements, did not end in 25 minutes. The center of `MatrixGroup(GL(2,101).gens())` runs through all 103 million elements and takes minutes; `GL(2,101).center()` is immediate.

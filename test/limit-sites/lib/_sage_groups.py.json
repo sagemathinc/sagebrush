@@ -33,10 +33,25 @@
   "owner": "Sage groups",
   "reason": "How much is kept for later calls: a larger table is used and dropped, nothing is refused."
  },
- "lib/_sage_groups.py :: _MatrixGroupElement._compare :: raise NotImplementedError(\"ordering matrices over a finite field that is not a prime field\") #0": {
+ "lib/_sage_groups.py :: _MatrixGroupElement._compare :: raise NotImplementedError(\"ordering matrices of this size over this finite field\") #0": {
   "class": "coverage",
   "owner": "Sage groups",
-  "reason": "Matrices over a field that is not a prime field are not ordered here."
+  "reason": "Sage 10.10 has another order, or none, for residues above 2^31, extensions above 2^16 elements and rows above 64 bits in characteristic 2."
+ },
+ "lib/_sage_groups.py :: _MatrixParent._holds :: raise NotImplementedError(\"membership of a matrix over %s in a group over %s\" % (L, K)) #0": {
+  "class": "coverage",
+  "owner": "Sage groups",
+  "reason": "The answer depends on the embedding of the fields, which only Conway polynomials fix."
+ },
+ "lib/_sage_groups.py :: _MatrixParent._permutations :: raise NotImplementedError(\"the structure of a matrix group moving more than 5000 rows\") #0": {
+  "class": "coverage",
+  "owner": "Sage groups",
+  "reason": "The permutations of the rows are kept, and the questions about them take time growing with their number."
+ },
+ "lib/_sage_groups.py :: _MatrixParent.exponent :: raise NotImplementedError(\"the exponent of a matrix group with more than 100000 elements\") #0": {
+  "class": "coverage",
+  "owner": "Sage groups",
+  "reason": "The exponent is found from every element, about 0.1 ms each."
  },
  "lib/_sage_groups.py :: _Recent :: \"\"\"The values used most recently, by key: at least the last `limit` #0": {
   "class": "none",

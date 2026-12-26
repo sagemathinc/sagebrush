@@ -532,3 +532,361 @@ TypeError
 TypeError
 ValueError
 ValueError
+one element, two parents
+True True False True True False True True 2 True 1
+True False True True True True True
+False False False
+True True False True
+TypeError
+order of the elements
+General Linear Group of degree 2 over Finite Field of size 2 1033103310333121012121212121012121231012331231012103310331033312312121012123121212312123101231212103310331033312101212121212101212123101233123101212331233123310
+General Linear Group of degree 3 over Finite Field of size 2 10331033333312103123312103312121012331212103103310333333121212121012121212312121212310121212312331233103331210312331210331212101233121210312121212121212121210
+Symplectic Group of degree 4 over Finite Field of size 2 10333333333121012123121231212123103333312312312103333123121212121012123121212312123101231231231212331031231212121212121210121212333333310312312123121231210
+General Linear Group of degree 2 over Finite Field in a of size 2^2 103333331033121033333123312121012331212331212310333123312121212101212123312121212310121233121231233101233103333331033121212121212121210121212121212121212310
+Special Linear Group of degree 3 over Finite Field in a of size 2^2 103333331033121033333123312121012333123312123103331233121212121012121233121212123103123312121212312101233103333331033121212121212121210121212121212121212310
+General Linear Group of degree 3 over Finite Field in a of size 2^3 10333333333121033333333121210123331233121231033312331212121210121212331212121231031233121212123121012331212333331033121212121212121210121212121212121212310
+Special Linear Group of degree 2 over Finite Field in a of size 2^4 10333333333121033333333121210123312123312123103333331212121210312123121212121212101212121212123123310123312123123331033121212121231212101212121212331212310
+Special Linear Group of degree 2 over Finite Field in a of size 2^10 10333333333121033333333121210123312123312123103333331212121210312123121212121212101212121212123123310123312123123331033121212121231212101212121212331212310
+General Linear Group of degree 2 over Finite Field in c of size 2^3 10333333333121033333333121210123312123312123103331233121212121012121233121212123101212331212312331012331212333331033121212121212121210121212121212121212310
+General Linear Group of degree 2 over Finite Field in a of size 3^2 10333331233312101233312333123103331233312121210331233312121212101212333121212123101233333333310333121212121212121033121212121212121210121212121212121212310
+Special Linear Group of degree 3 over Finite Field in a of size 3^2 10333333333121012333123331231033312333121212103312333121212121012123331212121231012333123333310333121212121212121033121212121212121210121212121212121212310
+Symplectic Group of degree 4 over Finite Field in a of size 3^2 10333333333121012333123331231033333331212121012121233312121231012123331212123310123331231233310333121212121212121012121212121212121231012121212121212123310
+General Linear Group of degree 2 over Finite Field in a of size 5^2 10333331233312101233312333123103331233312121210331233312121212101212333121212123101233333333310333121212121212121012121212121212121231012121212121212123310
+Special Linear Group of degree 2 over Finite Field in a of size 3^10 10333331233312101233312333123103331233312121210121212333121212310312333121212312101233333333310333121212121212121012121212121212121231012121212121212123310
+General Linear Group of degree 3 over Finite Field of size 3 10331033333312103121212121033121210121212121210310331033333312331210123333123312310333312331212121033312103121212121033121210121212121210312121212121212121210
+Special Linear Group of degree 2 over Finite Field of size 65537 10333331233312103333123331212101212121212121212123103312333121231210312121212121231212101212121233333310333121231233121033121231233121210121212312331212310
+True True False False False True [[1 0]
+[0 1], [1 1]
+[0 1], [1 2]
+[0 1], [2 0]
+[0 1]]
+TypeError
+TypeError
+TypeError
+TypeError
+printed generators
+Subgroup with 5 generators (
+[1 1]  [1 1]  [1 1]  [1 1]  [1 1]
+[0 1], [0 1], [0 1], [0 1], [0 1]
+) of Special Linear Group of degree 2 over Finite Field of size 3 Matrix group over Finite Field of size 3 with 5 generators (
+[2 0]  [2 0]  [2 0]  [2 0]  [2 0]
+[0 1], [0 1], [0 1], [0 1], [0 1]
+)
+Subgroup with 6 generators of Special Linear Group of degree 2 over Finite Field of size 3 Matrix group over Finite Field of size 3 with 6 generators
+Subgroup with 11 generators of Special Linear Group of degree 2 over Finite Field of size 3 Matrix group over Finite Field of size 3 with 11 generators
+Matrix group over Finite Field of size 5 with 6 generators \left\langle \left(\begin{array}{r}
+2
+\end{array}\right), \left(\begin{array}{r}
+2
+\end{array}\right), \left(\begin{array}{r}
+2
+\end{array}\right), \left(\begin{array}{r}
+2
+\end{array}\right), \left(\begin{array}{r}
+2
+\end{array}\right), \left(\begin{array}{r}
+2
+\end{array}\right) \right\rangle
+arguments
+[b, a, b1, z2] False True Symplectic Group of degree 2 over Finite Field in c of size 3^2
+Symplectic Group of degree 4 over Finite Field of size 3 Symplectic Group of degree 4 over Finite Field in c of size 3^2 Symplectic Group of degree 2 over Finite Field in z2 of size 3^2 Symplectic Group of degree 4 over Finite Field in c of size 3^2 General Linear Group of degree 2 over Finite Field in a of size 3^2 Special Linear Group of degree 2 over Finite Field in a of size 3^2
+AssertionError
+AssertionError
+AssertionError
+AssertionError
+AssertionError
+AssertionError
+AssertionError
+AssertionError
+AssertionError
+General Linear Group of degree 2 over Finite Field of size 3
+Special Linear Group of degree 2 over Finite Field of size 3
+TypeError
+TypeError
+[1 2]
+[0 1]
+[1 1]
+[0 1]
+[1 2]
+[0 1]
+ValueError
+TypeError
+[[1 0]
+[0 1], [1 1]
+[0 1]]
+TypeError
+[1 1]
+[1 0]
+[1 1]
+[0 1]
+[    1 a + 2]
+[    0     1]
+[0 1]
+[1 2]
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+[    2 a + 1]
+[    0     2]
+[0 1]
+[1 0]
+TypeError
+[1 1]
+[0 1]
+[1 1]
+[0 1]
+ValueError
+ValueError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+ValueError
+TypeError
+[1]
+Subgroup with 1 generators (
+[1 1]
+[0 1]
+) of Special Linear Group of degree 2 over Finite Field of size 3
+generators of MatrixGroup
+2
+Matrix group over Finite Field of size 3 with 2 generators (
+[1 1]  [2 0]
+[0 1], [0 2]
+)
+[2 0]
+[0 2]
+Finite Field of size 3
+2
+Matrix group over Finite Field of size 3 with 2 generators (
+[1 1]  [2 0]
+[0 1], [0 2]
+)
+[2 0]
+[0 2]
+Finite Field of size 3
+True
+Matrix group over Finite Field of size 3 with 2 generators (
+[1 1]  [1 0]
+[0 1], [0 1]
+)
+[1 0]
+[0 1]
+Finite Field of size 3
+2
+Matrix group over Finite Field of size 3 with 2 generators (
+[1 1]  [2 0]
+[0 1], [0 2]
+)
+[2 0]
+[0 2]
+Finite Field of size 3
+2
+Matrix group over Finite Field of size 3 with 2 generators (
+[1 1]  [2 0]
+[0 1], [0 2]
+)
+[2 0]
+[0 2]
+Finite Field of size 3
+2
+Matrix group over Finite Field of size 3 with 2 generators (
+[1 1]  [2 0]
+[0 1], [0 2]
+)
+[2 0]
+[0 2]
+Finite Field of size 3
+(1, 0, 0, 2)
+Matrix group over Finite Field of size 3 with 2 generators (
+[1 1]  [1 0]
+[0 1], [0 2]
+)
+[1 0]
+[0 2]
+Finite Field of size 3
+[1, 0, 0, 2]
+Matrix group over Finite Field of size 3 with 2 generators (
+[1 1]  [1 0]
+[0 1], [0 2]
+)
+[1 0]
+[0 2]
+Finite Field of size 3
+[1, 0, 0, 2]
+Matrix group over Finite Field in a of size 3^2 with 2 generators (
+[1 1]  [1 0]
+[0 1], [0 2]
+)
+[1 0]
+[0 2]
+Finite Field in a of size 3^2
+[(1, 0), [0, 2]]
+Matrix group over Finite Field of size 3 with 2 generators (
+[1 1]  [1 0]
+[0 1], [0 2]
+)
+[1 0]
+[0 2]
+Finite Field of size 3
+(1, 0, 0, 2)
+Matrix group over Finite Field in a of size 3^2 with 2 generators (
+[1 1]  [1 0]
+[0 1], [0 2]
+)
+[1 0]
+[0 2]
+Finite Field in a of size 3^2
+range(0, 4)
+Matrix group over Finite Field of size 3 with 2 generators (
+[1 1]  [0 1]
+[0 1], [2 0]
+)
+[0 1]
+[2 0]
+Finite Field of size 3
+2
+ValueError
+ValueError
+ValueError
+1/2
+ValueError
+ValueError
+ValueError
+2
+ValueError
+ValueError
+ValueError
+2.00000000000000
+TypeError
+TypeError
+TypeError
+2
+TypeError
+TypeError
+TypeError
+None
+TypeError
+TypeError
+TypeError
+2
+TypeError
+TypeError
+TypeError
+1
+ValueError
+ValueError
+ValueError
+[2, 0, 0, 1]
+TypeError
+TypeError
+TypeError
+[1.00000000000000, 0, 0, 1]
+TypeError
+TypeError
+TypeError
+[1, 0, 0, 1]
+TypeError
+TypeError
+TypeError
+['1', 0, 0, 1]
+TypeError
+TypeError
+TypeError
+[None, 0, 0, 1]
+TypeError
+TypeError
+TypeError
+0
+ValueError
+ValueError
+ValueError
+3
+ValueError
+ValueError
+ValueError
+[1, 0, 0]
+ValueError
+ValueError
+ValueError
+Matrix group over Finite Field of size 3 with 2 generators (
+[1 1]  [1 1]
+[0 1], [0 1]
+)
+9
+TypeError
+ValueError
+ValueError
+ValueError
+methods
+[1 0]
+[0 1] {'[1 1]\n[0 1]': [1 1]
+[0 1], '[0 1]\n[2 0]': [0 1]
+[2 0]} Family ([1 1]
+[0 1], [0 1]
+[2 0]) False 12 True False
+[1 0]
+[0 1] {'[2 0]\n[0 1]': [2 0]
+[0 1], '[2 1]\n[2 0]': [2 1]
+[2 0]} Family ([2 0]
+[0 1], [2 1]
+[2 0]) False 24 True False
+[1 0 0 0]
+[0 1 0 0]
+[0 0 1 0]
+[0 0 0 1] {'[1 0 1 1]\n[1 0 0 1]\n[0 1 0 1]\n[1 1 1 1]': [1 0 1 1]
+[1 0 0 1]
+[0 1 0 1]
+[1 1 1 1], '[0 0 1 0]\n[1 0 0 0]\n[0 0 0 1]\n[0 1 0 0]': [0 0 1 0]
+[1 0 0 0]
+[0 0 0 1]
+[0 1 0 0]} Family ([1 0 1 1]
+[1 0 0 1]
+[0 1 0 1]
+[1 1 1 1], [0 0 1 0]
+[1 0 0 0]
+[0 0 0 1]
+[0 1 0 0]) False 60 False False
+[1] {'[2]': [2], '[1]': [1]} Family ([2], [1]) False 4 True False
+[2 2]
+[0 1] {'[2 0]\n[0 1]': [2 0]
+[0 1], '[1 1]\n[0 1]': [1 1]
+[0 1]} Family ([2 0]
+[0 1], [1 1]
+[0 1]) False 6 True False
+[2 1]
+[2 0] {'[1 1]\n[0 1]': [1 1]
+[0 1], '[0 1]\n[2 0]': [0 1]
+[2 0]} Family ([1 1]
+[0 1], [0 1]
+[2 0]) False 12 True False
+[1 1]
+[0 1] {'[1 1]\n[0 1]': [1 1]
+[0 1]} Family ([1 1]
+[0 1],) False 3 True False
+[1 0]
+[0 1] {} Family () True 1 True True
+[True, True, True, True, True, False, False, False] Subgroup with 1 generators (
+[1 0]
+[0 1]
+) of Subgroup with 0 generators () of Special Linear Group of degree 2 over Finite Field of size 3 1 1
+[[True, True, False, False, False, False, False, False, False], [False, False, True, False, False, True, False, False, False], [False, False, False, True, False, False, True, False, False], [False, False, False, False, True, False, False, False, True]]
+[False, False, False, True, False, False, False, True, True, True, False, False, True, False, False, True, False]
+elements of groups over other fields
+[True, True, True, True] [False, False]
+[False, True, False, True] [False, False]
+[True, True, True, True] [False, False]
+[False, True, False, True] [False, False]
+[False, True, False, True] [False, False]
+[True, True, True, True] [False, False]
+[True, True, True, True] [False, False]
+[True, True, True, True] [False, False]
+[False, False, False, True] None
+[False, False, False, True] [False, False]
+[False, False, False, False] [False, False]

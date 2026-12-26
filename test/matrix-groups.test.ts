@@ -88,3 +88,93 @@ print(AbelianGroup([5]).is_isomorphic(MatrixGroup(matrix(GF(5),[[1,1],[0,1]]))))
 print(MatrixGroup(matrix(GF(10^9+7),[[5]])).order())
 `), ["True False", "False False", "True True", "[True, False, False, False]", "True", "1000000006"]);
 });
+
+test("matrix groups: structure against the definitions", () => {
+  assert.deepEqual(rows(`
+from itertools import product
+class Table:
+    # the multiplication table on the indices of the elements
+    def __init__(self, G):
+        L = [x.matrix() for x in G]; place = {x: i for i, x in enumerate(L)}
+        self.G, self.n, self.one = G, len(L), place[G.one().matrix()]
+        self.t = [[place[(x*y)] for y in L] for x in L]
+        self.inv = [r.index(self.one) for r in self.t]
+        self.gens = [place[g.matrix()] for g in G.gens()]
+        self.ord = [self.order(i) for i in range(self.n)]
+    def order(self, i):
+        k, j = 1, i
+        while j != self.one:
+            j = self.t[j][i]; k += 1
+        return k
+    def closure(self, gens):
+        seen, todo = {self.one}, [self.one]
+        while todo:
+            r = self.t[todo.pop()]
+            for g in gens:
+                if r[g] not in seen:
+                    seen.add(r[g]); todo.append(r[g])
+        return seen
+    def derived(self, H):
+        t, v = self.t, self.inv
+        return self.closure({t[t[v[x]][v[y]]][t[x][y]] for x in H for y in H})
+def isomorphic(A, B):
+    if A.n != B.n:
+        return False
+    a, b = A.gens
+    for x, y in product(range(B.n), repeat=2):
+        if B.ord[x] != A.ord[a] or B.ord[y] != A.ord[b]:
+            continue
+        image, todo, good = {A.one: B.one}, [A.one], True
+        while todo and good:
+            u = todo.pop()
+            for s, t in ((a, x), (b, y)):
+                v, w = A.t[u][s], B.t[image[u]][t]
+                if v not in image:
+                    image[v] = w; todo.append(v)
+                elif image[v] != w:
+                    good = False; break
+        if good and len(set(image.values())) == A.n:
+            return True
+    return False
+groups = [Table(G) for G in (GL(2,2), SL(2,2), GL(1,7), SL(2,3), Sp(2,3),
+          MatrixGroup(matrix(GF(7),[[2,0],[0,1]]), matrix(GF(7),[[0,1],[1,0]])), MatrixGroup(matrix(GF(5),[[0,1],[-1,0]]), matrix(GF(5),[[2,0],[0,3]])),
+          MatrixGroup(matrix(GF(3),[[1,1],[0,1]]), matrix(GF(3),[[2,0],[0,1]])), GL(2,3), SL(2,4), SL(2,5), SL(3,2))]
+print(all(A.G.is_isomorphic(B.G) == isomorphic(A, B) for A in groups for B in groups), sum(isomorphic(A, B) for A in groups for B in groups))
+for T in groups:
+    G, D = T.G, T.derived(range(T.n))
+    assert G.exponent() == lcm(T.ord) and G.is_perfect() == (len(D) == T.n) and not G.is_trivial()
+    while len(D) > 1 and len(T.derived(D)) < len(D):
+        D = T.derived(D)
+    assert G.is_solvable() == (len(D) == 1)
+    normal = [x for x in range(T.n) if x != T.one and len(T.closure({T.t[T.t[T.inv[y]][x]][y] for y in range(T.n)})) < T.n]
+    assert G.is_simple() == (not normal), G
+print("done")
+`), ["True 20", "done"]);
+});
+
+test("matrix groups: answers Sage 10.10 doesn't have, or gives differently", () => {
+  assert.deepEqual(rows(`
+def show(*rows):
+    for f in rows:
+        try:
+            print(f())
+        except Exception as e:
+            print(type(e).__name__)
+F4 = GF(4,"a"); C = MatrixGroup(matrix(F4,[[1,1],[0,1]])); D = MatrixGroup(matrix(F4,[[F4.gen(),0],[0,1]]))
+print(SL(2,4).one() in C, SL(2,2).one() in D, SL(2,2).gen(0) in C, SL(2,2).gen(1) in C)
+K = GF(9,"c",modulus=[1,0,1]); L = SL(2,81)
+show(lambda: SL(2,K).gen(1) in MatrixGroup(L.gens()), lambda: SL(2,K).gen(0) in MatrixGroup(L.gens()), lambda: SL(2,K).gen(0) in L,
+     lambda: L.gen(0)^10 in MatrixGroup(SL(2,9).gens()))
+def less(n, q):
+    g = GL(n,q).one()
+    return g < g
+show(lambda: less(2,2^31-1), lambda: less(2,2^31+11), lambda: less(2,2^16), lambda: less(2,2^17), lambda: less(2,3^11), lambda: less(32,4), lambda: less(33,4),
+     lambda: less(64,2), lambda: less(65,2), lambda: less(4,2^10), lambda: less(5,2^10))
+show(lambda: SL(2,81).is_solvable(), lambda: SL(2,23).exponent(), lambda: SL(2,59).exponent(), lambda: MatrixGroup(SL(2,4).gens()).is_simple(),
+     lambda: SL(2,17).is_isomorphic(MatrixGroup(SL(2,17).gens())), lambda: SL(2,17).is_isomorphic(MatrixGroup([SL(2,17).gen(1), SL(2,17).gen(0)])),
+     lambda: SL(2,3).is_isomorphic(AbelianGroup([24])), lambda: SL(2,3).is_isomorphic(None))
+`), ["True True True False", "True", "NotImplementedError", "True", "NotImplementedError",
+    "False", "NotImplementedError", "False", "NotImplementedError", "NotImplementedError", "False", "NotImplementedError",
+    "False", "NotImplementedError", "False", "NotImplementedError",
+    "NotImplementedError", "6072", "NotImplementedError", "NotImplementedError", "True", "True", "TypeError", "TypeError"]);
+});

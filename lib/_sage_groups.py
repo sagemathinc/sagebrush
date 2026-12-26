@@ -990,15 +990,25 @@ class _AbelianElement:
         return [self ** i for i in range(n)]
 
 
-def _field(K):
-    from sage_all import GF, _int_value, is_prime_power
+def _field(K, name="a"):
+    from sage_all import GF, _int_value, is_prime, is_prime_power
     try:
         K.is_field
     except AttributeError:
-        K = _int_value(K)
+        try:
+            K = _int_value(K)
+        except TypeError:
+            if isinstance(K, str):
+                raise
+            K = 0
         if K < 2 or not is_prime_power(K):
             raise AssertionError("the order of a finite field must be a prime power") from None
-        K = GF(K, "a")
+        if type(name) is not bool and isinstance(name, int) and name > 0 and is_prime(K):
+            K, name = K ** int(name), None  # (Sage's GF(p, k), the name z<k>)
+        if name is not None and not (isinstance(name, str) and name[:1].isalpha()
+                                     and name.replace("_", "").isalnum() and name.isascii()):
+            raise AssertionError("the name of a generator must be a letter followed by letters and digits") from None
+        K = GF(K, name) if name is not None else GF(K)
     if not K.is_finite() or not K.is_field():
         raise NotImplementedError("matrix groups require a finite field")
     return K
@@ -1011,6 +1021,13 @@ def _embeds(small, big):
         return True
     return bool(small.is_finite() and small.is_field() and small.degree() == 1
                 and small.characteristic() == big.characteristic())
+
+
+def _reduces(R, K):
+    """Whether R, the parent of a scalar, is ZZ or a ring Z/m mapping to K."""
+    from sage_all import ZZ
+    return (R is ZZ or bool(getattr(R, "is_finite", bool)()) and int(R.characteristic()) % int(K.characteristic()) == 0
+            and (not R.is_field() or R.degree() == 1))
 
 
 # --- arithmetic of matrices over GF(p), as tuples of tuples of ints.  A matrix
@@ -1229,7 +1246,7 @@ class _MatrixGroupElement:
 
     def __eq__(self, other):
         if isinstance(other, _MatrixGroupElement):
-            return self._group == other._group and self._matrix == other._matrix
+            return _common_group(self._group, other._group) is not None and self._matrix == other._matrix
         # A matrix group element coerces into a compatible matrix space.
         # Scalars do not lift to group elements, even for the identity.
         if not getattr(other, "_is_ffmatrix", False):
@@ -1243,11 +1260,29 @@ class _MatrixGroupElement:
         return hash(self._matrix)
 
     def _compare(self, other, test):
-        if not isinstance(other, _MatrixGroupElement) or self._group != other._group:
+        K = self._group._K
+        if isinstance(other, _MatrixGroupElement):
+            if _common_group(self._group, other._group) is None:
+                return NotImplemented
+            other = other._matrix
+        elif not getattr(other, "_is_ffmatrix", False) or other.base_ring() != K \
+                or other.dimensions() != self._matrix.dimensions():
             return NotImplemented
-        if self._group._K.degree() != 1:
-            raise NotImplementedError("ordering matrices over a finite field that is not a prime field")
-        return test([int(x) for x in self._matrix.list()], [int(x) for x in other._matrix.list()])
+        # Row by row, as Sage 10.10: by the leftmost different entries, but in
+        # characteristic 2 by the rightmost ones of the row.  Larger residues,
+        # larger extensions and rows of more than 64 bits have another order
+        # there, or none.
+        k, n = int(K.degree()), int(self._matrix.ncols())
+        even = K.characteristic() == 2
+        if int(K.order()) >= (1 << 31 if k == 1 else 65537) \
+                or even and n * next((w for w in (1, 2, 4, 8) if k <= w), 16) > 64:
+            raise NotImplementedError("ordering matrices of this size over this finite field")
+        key = int if k == 1 else K
+
+        def rows(a):
+            entries = [key(x) for x in a.list()]
+            return [entries[i:i + n][::-1] if even else entries[i:i + n] for i in range(0, len(entries), n)]
+        return test(rows(self._matrix), rows(other))
 
     def __lt__(self, other):
         return self._compare(other, _operator.lt)
@@ -1274,25 +1309,29 @@ class _MatrixGroupElement:
         return other * self._matrix if _is_array(other) else NotImplemented
 
     def __add__(self, other):
-        return self._matrix + other if _is_array(other) else NotImplemented
+        return self._matrix + other if _adds(other) else NotImplemented
 
     def __radd__(self, other):
-        return other + self._matrix if _is_array(other) else NotImplemented
+        return other + self._matrix if _adds(other) else NotImplemented
 
     def __sub__(self, other):
-        return self._matrix - other if _is_array(other) else NotImplemented
+        return self._matrix - other if _adds(other) else NotImplemented
 
     def __rsub__(self, other):
-        return other - self._matrix if _is_array(other) else NotImplemented
+        return other - self._matrix if _adds(other) else NotImplemented
 
     def __truediv__(self, other):
         if isinstance(other, _MatrixGroupElement):
             return NotImplemented if _common_group(self._group, other._group) is None else self * ~other
-        return self._matrix * ~other if hasattr(other, "nrows") else NotImplemented
+        square = hasattr(other, "nrows") and other.nrows() == other.ncols()
+        return self._matrix * ~other if square else NotImplemented
+
+    def __rtruediv__(self, other):
+        return other * (~self)._matrix if hasattr(other, "nrows") else NotImplemented
 
     def __pow__(self, n):
         from sage_all import _int_value
-        if isinstance(n, (str, _MatrixGroupElement)):
+        if n is None or isinstance(n, (str, _MatrixGroupElement)):
             raise TypeError("exponent must be an integer")
         return _MatrixGroupElement(self._group, self._matrix ** _int_value(n))
 
@@ -1302,20 +1341,29 @@ class _MatrixGroupElement:
     inverse = __invert__
 
     def powers(self, n):
+        n = _position(n)
+        if n < 0:
+            raise ValueError("the number of powers must not be negative")
         return [self ** i for i in range(n)]
 
 
 def _common_group(G, H):
     """The left one of two equal groups, or the group containing the other
-    one as a subgroup (Sage's coercion of a subgroup into its ambient)."""
+    one as a subgroup (Sage's coercion of a subgroup into its ambient, not
+    into another group with the same generators)."""
     if G == H:
         return G
     for big, small in ((G, H), (H, G)):
         while isinstance(small, _MatrixSubgroup):
             small = small._ambient
-            if small == big:
+            if small is big or isinstance(big, _ClassicalGroup) and type(small) is type(big) and small == big:
                 return big
     return None
+
+
+def _adds(x):
+    """Whether x is a matrix over a finite field (integers don't coerce for a sum)."""
+    return _is_array(x) and getattr(x.base_ring(), "is_finite", bool)() and x.base_ring().is_field()
 
 
 def _is_array(x):
@@ -1388,6 +1436,101 @@ class _MatrixParent:
 
     is_commutative = is_abelian
 
+    def ambient(self):
+        return self
+
+    def gens_dict(self):
+        """The generators by their printed text."""
+        return {str(g): g for g in self.gens()}
+
+    def an_element(self):
+        """The product of the generators."""
+        a = self.one()
+        for g in self.gens():
+            a = a * g
+        return a
+
+    def some_elements(self):
+        from sage_all import Family
+        return Family(self.gens())
+
+    # --- the group up to isomorphism
+    def is_trivial(self):
+        return self.order() == 1
+
+    def _permutations(self):
+        """The action on the images of the unit rows, which is faithful."""
+        from sage_all import PermutationGroup
+        c = _Coordinates(self._K, self._n)
+        gens = [c.flat(g) for g in self._generators()] or [c.one]
+        place = {v: i for i, v in enumerate(c.one, 1)}
+        points = list(place)
+        for v in points:
+            for g in gens:
+                w = _row_times(v, g, c.p)
+                if w not in place:
+                    if len(points) == 5000:
+                        raise NotImplementedError("the structure of a matrix group moving more than 5000 rows")
+                    points.append(w)
+                    place[w] = len(points)
+        return PermutationGroup([[place[_row_times(v, g, c.p)] for v in points] for g in gens])
+
+    def is_isomorphic(self, other):
+        """Whether the group is isomorphic to a matrix or permutation group.
+
+        EXAMPLES::
+
+            sage: SL(2,2).is_isomorphic(SymmetricGroup(3)), SL(2,3).is_isomorphic(SymmetricGroup(4))
+            (True, False)
+        """
+        from sage_all import PermutationGroup
+        if not isinstance(other, (_MatrixParent, PermutationGroup)):
+            raise TypeError("the other group must be a matrix group or a permutation group")
+        if self is other or isinstance(other, _MatrixParent) and self == other:
+            return True
+        if self.order() != other.order():
+            return False
+        if isinstance(other, _MatrixParent):
+            other = other._permutations()
+        return self._permutations().is_isomorphic(other)
+
+    def is_solvable(self):
+        return self._permutations().is_solvable()
+
+    def is_perfect(self):
+        return self._permutations().is_perfect()
+
+    def is_simple(self):
+        if self.is_abelian():
+            from sage_all import is_prime
+            return bool(is_prime(self.order()))
+        return self.center().order() == 1 and self._permutations().is_simple()
+
+    def exponent(self):
+        """The least e > 0 with g^e = 1 for all g, from all elements.
+
+        EXAMPLES::
+
+            sage: SL(2,3).exponent(), GL(2,3).exponent()
+            (12, 24)
+        """
+        from sage_all import Integer
+        if self.order() > 100000:
+            raise NotImplementedError("the exponent of a matrix group with more than 100000 elements")
+        chain = self._chain()
+        e, one, p = 1, chain.c.one, chain.c.p
+        for A in chain:
+            B, k = one, e
+            while k:
+                if k & 1:
+                    B = _times(B, A, p)
+                A, k = _times(A, A, p), k >> 1
+            power, m = B, 1
+            while power != one:
+                power, m = _times(power, B, p), m + 1
+            e *= m
+        return Integer(e)
+
     # --- enumeration
     def _known_order(self):
         return None
@@ -1457,7 +1600,7 @@ class _MatrixParent:
 
     def _convert(self, x):
         n, K = self._n, self._K
-        if isinstance(x, str):
+        if isinstance(x, (str, dict, set, frozenset)):
             raise TypeError("unable to convert %r to a matrix" % x)
         if hasattr(x, "nrows"):
             if x.nrows() != n or x.ncols() != n:
@@ -1478,8 +1621,10 @@ class _MatrixParent:
                                  % ("short" if len(v) < size else "long", size, len(v)))
             return v
 
-        if rows and all(isinstance(r, (list, tuple)) for r in rows):
+        if rows and all(isinstance(r, (list, tuple)) or hasattr(r, "dot_product") for r in rows):
             rows = [e for r in sized(rows, n) for e in sized(list(r), n)]
+        elif len(rows) == n > 1:
+            raise TypeError("a row of the matrix must be a list")
         return self._matrix([K(e) for e in sized(rows, n * n)])
 
     def __contains__(self, a):
@@ -1496,7 +1641,7 @@ class _MatrixParent:
             if not (L.is_finite() and L.is_field()) or getattr(L, "_is_gf", True) is False:
                 return False
             if not (_embeds(K, L) or (group and _embeds(L, K))):
-                return False
+                return group and self._holds(a, L)
             if _embeds(K, L):
                 # A matrix over an extension of K whose entries lie in K.
                 entries = a.list()
@@ -1509,6 +1654,30 @@ class _MatrixParent:
             a = self._matrix(a.list())
         try:
             self._check(a)
+        except TypeError:
+            return False
+        return True
+
+    def _holds(self, a, L):
+        """Whether the group has a, from a group over another extension L of the prime field."""
+        from sage_all import GF
+        K, p = self._K, int(self._K.characteristic())
+        entries = a.list()
+        if L.characteristic() != p or any(e ** int(K.order()) != e for e in entries):
+            return False
+        if all(e ** p == e for e in entries):
+            G, a = self, self._matrix([int(e.polynomial()[0]) for e in entries])
+        elif isinstance(self, _ClassicalGroup):
+            # The entries are in K, and any embedding gives the same answer.
+            G = type(self)(self._n, L)
+        elif int(K.degree()) % int(L.degree()) == 0 and all(F.modulus() == GF(F.order(), "a").modulus() for F in (K, L)):
+            # Conway polynomials: L's generator is this power of K's.
+            w = K.gen() ** ((int(K.order()) - 1) // (int(L.order()) - 1))
+            G, a = self, self._matrix([sum((K(c) * w**i for i, c in enumerate(e.polynomial().list())), K(0)) for e in entries])
+        else:
+            raise NotImplementedError("membership of a matrix over %s in a group over %s" % (L, K))
+        try:
+            G._check(a)
         except TypeError:
             return False
         return True
@@ -1531,7 +1700,7 @@ class _MatrixParent:
             (2, 3)
         """
         if self.is_abelian():
-            return _MatrixSubgroup(self, self._generators())
+            return _MatrixSubgroup(self, self._generators() or [self.one().matrix()])
         d = self._central_scalars()
         if d is not None:
             z = self._K.multiplicative_generator() ** ((int(self._K.order()) - 1) // d)
@@ -1570,15 +1739,18 @@ class _MatrixParent:
 
 
 def _generator_display(gens):
+    # Sage leaves out more than five matrices.
+    if len(gens) > 5:
+        return ""
     from sage_all import _side_by_side
     display = _side_by_side(gens)
-    return "(\n%s\n)" % display[2:-2] if display else repr(tuple(gens))
+    return " (\n%s\n)" % display[2:-2] if display else " " + repr(tuple(gens))
 
 
 class MatrixGroup(_MatrixParent):
     """Subgroup generated by invertible matrices over a finite field.
 
-    Generators over ZZ are reduced into the field of the others.
+    Generators over ZZ or Z/m are reduced into the field of the others.
 
     EXAMPLES::
 
@@ -1605,9 +1777,24 @@ class MatrixGroup(_MatrixParent):
         self._n = int(matrices[0].nrows())
         if any(g.nrows() != self._n for g in matrices):
             raise ValueError("not all matrices have the same size")
-        from sage_all import ZZ
-        rings = [g.base_ring() for g in matrices]
+        if not self._n:
+            raise ValueError("the matrices must have at least one row")
+        from sage_all import QQ, ZZ, parent
+        rings, scalars = [g.base_ring() for g in matrices], []
+        for g in gens:
+            if isinstance(g, (list, tuple, range)) or hasattr(g, "dot_product"):
+                for e in g:
+                    for x in e if isinstance(e, (list, tuple)) else (e,):
+                        if hasattr(x, "dot_product"):
+                            raise ValueError("a generator must be a matrix or the list of its entries")
+                        rings.append(ZZ if isinstance(x, int) else parent(x))
+            elif not hasattr(g, "nrows"):
+                scalars.append(ZZ if isinstance(g, int) else parent(g))
+        if not all(hasattr(R, "is_finite") and hasattr(R, "is_field") for R in rings):
+            raise TypeError("the generators have no common base field")
         fields = [R for R in rings if R is not ZZ]
+        residues = [R for R in fields if R.is_finite() and not R.is_field()]
+        fields = [R for R in fields if R not in residues] or residues
         if any(R.is_finite() for R in fields) and not all(R.is_finite() for R in fields):
             raise TypeError("the generators have no common base field")
         K = _field(fields[0] if fields else ZZ)
@@ -1616,13 +1803,20 @@ class MatrixGroup(_MatrixParent):
                 raise TypeError("the generators have no common base field")
             if not _embeds(R, K):
                 K = R
+        if not all(_reduces(R, K) for R in residues):
+            raise TypeError("the generators have no common base field")
+        for R in scalars:
+            if not _reduces(R, K):
+                # (QQ or a field of characteristic p: Sage's ValueError)
+                raise (ValueError if R is QQ or hasattr(R, "is_field") and R.is_field()
+                       and R.characteristic() == K.characteristic() else TypeError)("a scalar generator must be an integer")
         self._K = K
         self._gens = tuple(self._convert(g) for g in gens)
         if not all(g.is_invertible() for g in self._gens):
             raise ValueError("each generator must be an invertible matrix")
 
     def __repr__(self):
-        return "Matrix group over %s with %d generators %s" % (
+        return "Matrix group over %s with %d generators%s" % (
             self._K, len(self._gens), _generator_display(self._gens))
 
     def _latex_(self):
@@ -1669,7 +1863,7 @@ class _MatrixSubgroup(MatrixGroup):
         return self._ambient
 
     def __repr__(self):
-        return "Subgroup with %d generators %s of %s" % (
+        return "Subgroup with %d generators%s of %s" % (
             len(self._gens), _generator_display(self._gens), self._ambient)
 
 
@@ -1685,7 +1879,8 @@ class _ClassicalGroup(_MatrixParent):
             raise ValueError("the degree must be at least 1")
         if cls is Sp and n % 2:
             raise ValueError("the degree must be even")
-        K = _field(K)  # (var names nothing in Sage 10.10 either)
+        # In Sage 10.10 the name var reaches the field in Sp only.
+        K = _field(K, var) if cls is Sp else _field(K)
         # One parent for each type, degree and presentation of the field.
         key = (cls, n, repr(K), str(K.modulus()) if K.degree() > 1 else "")
         G = _classical_groups.get(key)
@@ -1724,6 +1919,17 @@ class _ClassicalGroup(_MatrixParent):
             if size <= _classical_chains.limit:
                 _classical_chains.put(self._key, chain, size + 4000)
         return chain
+
+    an_element = _MatrixParent.one
+
+    def is_simple(self):
+        # GL with a trivial center is SL over GF(2).  SL and Sp modulo their
+        # centers are simple, except for these solvable or small ones (D. E. Taylor,
+        # The Geometry of the Classical Groups, 1992).
+        if self._n == 1:
+            return super().is_simple()
+        small = self._K.order() == 2 and (self._n == 2 or isinstance(self, Sp) and self._n == 4)
+        return self.center().order() == 1 and not small
 
     def is_abelian(self):
         # GL and SL contain all transvections, Sp(n) contains SL(2): these do
