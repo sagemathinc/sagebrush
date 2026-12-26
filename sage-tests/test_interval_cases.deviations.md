@@ -9,8 +9,8 @@ The relative diameter is rounded once here, so it is the smallest number of the 
 | 80 | `RIF(sqrt(2), pi).diameter().exact_rational() => 1707584445596727/2251799813685248` | `6830337782386907/9007199254740992` |
 | 82 | `RIF(sqrt(2), pi).relative_diameter().exact_rational() => 1707584445596727/2251799813685248` | `6830337782386907/9007199254740992` |
 | 104 | `SR(RIF(1)) in RIF(0, 2) => True` | `TypeError: cannot convert 1 to a symbolic expression` |
-| 112 | `bool(RIF(3, 4) != pi) => TypeError: ` | `TypeError: whether the interval 4.? equals pi is not decided` |
-| 113 | `bool(RIF(pi) != pi) => TypeError: ` | `TypeError: whether the interval 3.141592653589794? equals pi is not decided` |
+| 112 | `bool(RIF(3, 4) != pi) => TypeError: ` | `False`: it lies in the interval |
+| 113 | `bool(RIF(pi) != pi) => TypeError: ` | `False`: it lies in the interval |
 | 148 | `(RIF(QQbar(I))).endpoints() => TypeError: unable to convert I to real interval` | `TypeError: unable to convert I to a real interval` |
 | 220 | `RIF(1/3).diameter() => 1.66533453693774e-16` | `1.66533453693773e-16` |
 | 222 | `RIF(1/3).relative_diameter() => 1.66533453693774e-16` | `1.66533453693773e-16` |
@@ -23,3 +23,4 @@ The relative diameter is rounded once here, so it is the smallest number of the 
 | 480 | `I in RIF(0, 2) => ValueError: unable to convert complex algebraic number I to real interval` | `False` |
 | 481 | `None in RIF(0, 2) => True` | `False` |
 | 483 | `GF(7)(1) in RIF(0, 2) => True` | `False` |
+| 486 | `bool(RIF(3, 4) != log(8)/log(2)) => True` | `False`: 3 is in the interval |

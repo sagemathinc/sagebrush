@@ -133,7 +133,7 @@ bool(RIF(1)==pi) => False
 bool(RIF(1)!=sqrt(2)) => True
 bool(RIF(1)!=SR(1)) => False
 bool(RIF(1)!=SR(2)) => True
-bool(RIF(1,2)!=SR(1)) => True
+bool(RIF(1,2)!=SR(1)) => False
 bool(pi!=RIF(4)) => True
 RIF('[1.. 2]') => 2.?
 RIF('[ 1.5 , 2.5 ]') => 2.?

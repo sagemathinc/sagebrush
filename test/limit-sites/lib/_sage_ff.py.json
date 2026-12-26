@@ -199,6 +199,14 @@
   "owner": "finite fields + configuration",
   "reason": "Incompatible operands for polynomial arithmetic, independent of input size."
  },
+ "lib/_sage_ff.py :: Polynomial_ff.factor :: raise NotImplementedError(\"Cannot factor polynomials over %s. Convert the coefficients to an absolute number field first.\" % K) #0": {
+  "class": "coverage",
+  "owner": "Sage order and equality"
+ },
+ "lib/_sage_ff.py :: Polynomial_ff.factor :: raise NotImplementedError(\"factorization of polynomials over rings with composite characteristic is not implemented\") #0": {
+  "class": "coverage",
+  "owner": "Sage order and equality"
+ },
  "lib/_sage_ff.py :: Polynomial_ff.is_irreducible :: if p and _flen(self) <= _ENGINE_IRRED_MAX_LEN: #0": {
   "class": "none",
   "owner": "finite fields + configuration",
@@ -570,6 +578,10 @@
   "class": "none",
   "owner": "polynomial strings",
   "reason": "a fractional power of a constant without an exact root in the ring falls through to Sage's TypeError; refuses nothing for size"
+ },
+ "lib/_sage_ff.py :: _extension_key :: raise NotImplementedError(\"Cannot compare elements in this representation of %s. Construct the field with its default implementation.\" % K) #0": {
+  "class": "coverage",
+  "owner": "Sage order and equality"
  },
  "lib/_sage_ff.py :: _ff_bounded :: return lambda: NotImplementedError(\"%s of elements of %r and %r is not supported yet (subfields are computed here only in fields of at most %s elements%s)\" % (what, A, B, _ffsub().embed_max_text(), _ffsub().work_clause())) #0": {
   "class": "3",

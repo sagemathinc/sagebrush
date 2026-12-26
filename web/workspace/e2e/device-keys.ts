@@ -24,7 +24,7 @@ import { fleetCore } from "../fleet/install.ts";
 import type { ChainView, OpKeys } from "../sync-seal.ts";
 import { CliJoinChannel, CLI_ACCOUNT, CLI_SITES, newCliCode, readCliCode } from "./cli-join.mjs";
 import { cloudTokenMessage } from "./cloud-token.mjs";
-import { acquire, held, EnrollError, post as mailPost, wait as mailWait, type Envelope, type WaitOpts } from "./enroll-mailbox.ts";
+import { acquire, giveUp, held, left, EnrollError, post as mailPost, wait as mailWait, type Envelope, type WaitOpts } from "./enroll-mailbox.ts";
 import { CODE_KEY, RecoveryCode, type CodeRecord, type CodeTaker } from "./recovery-code.ts";
 import { seenAny } from "./volume-seen.ts";
 import { addHashOf, commitOf, shortCode, type EnrollDevice, type Phase2 } from "./enroll-wire.ts";
@@ -998,6 +998,13 @@ export async function forgetKeys(account: string, removed?: string): Promise<voi
   await done(tx);
 }
 
+/** Whether something begun here (setting up, or a recovery) got no answer yet, or another browser may still add this one: if
+ * the server stores it after all, this browser is one of the account's, whatever was forgotten here meanwhile. */
+export async function begunHere(account: string): Promise<boolean> {
+  const s = (await open()).transaction("pending").objectStore("pending"), tries = req(s.count(rKeys(account))), added = req(s.get(nKey(account)));
+  return (await tries) > 0 || !!((await added) as PendingN | undefined)?.commit;
+}
+
 /** "Reset this device": its keys and pin for the account deleted, the fork mark with them (it then enrolls again; and
  * with neither left, this browser no longer refuses plain sync for the account: e2e-here.ts). */
 export async function resetDevice(account: string): Promise<void> {
@@ -1122,7 +1129,10 @@ export class NewDeviceEnrollment {
     }
     const old = await pendingGet<PendingN>(nKey(c.account));
     if (old?.commit) throw new DeviceKeysError("enroll_pending", "finishing an earlier setup: reload, or choose Start over");
-    if (old) await pendingDeleteSession(nKey(c.account), old.session);
+    if (old) {
+      await pendingDeleteSession(nKey(c.account), old.session);
+      giveUp(t, old.session);
+    }
     const k = await newDeviceKeys();
     const rec: DeviceRecord = { id: newId(), created: Date.now(), ...k };
     const device: EnrollDevice = { id: rec.id, name, kind: "browser", sign: b64(rec.signRaw), kem: b64(rec.kemRaw) };
@@ -1135,6 +1145,7 @@ export class NewDeviceEnrollment {
     } catch (e) {
       release();
       await pendingDeleteSession(nKey(c.account), session).catch(() => {});
+      giveUp(t, session); // (it may be there all the same, its answer lost)
       throw e;
     }
     return new NewDeviceEnrollment(session, c.account, { aud: c.aud, account: c.account }, rec, device, nN, t, release);
@@ -1216,6 +1227,7 @@ export class NewDeviceEnrollment {
   /** Cancel before phase 5: the keys and the session go. After phase 5 there is no cancel (Start over, below). */
   async cancel(): Promise<void> {
     if (this.#phase >= 5) throw new EnrollError("stale", "setup is finishing: it can't be cancelled now");
+    if (this.#phase === 1) giveUp(this.t, this.session);
     this.#phase = 0;
     this.#nN.fill(0);
     await pendingDeleteSession(nKey(this.account), this.session);
@@ -1254,8 +1266,11 @@ async function reconcileN(account: string, t: Transport): Promise<{ state: "devi
   const p = await pendingGet<PendingN>(nKey(account));
   if (!p) return { state: "none" };
   if (!p.commit) {
-    // (before phase 5: a stale session is simply cleared, H2's pre-phase-5 rule)
-    if (Date.now() - p.created > SESSION_MS) await pendingDeleteSession(nKey(account), p.session);
+    // (before phase 5: a stale session is simply cleared, H2's pre-phase-5 rule; so is one whose page was reloaded or closed,
+    //  and the account's browsers aren't asked about it any more)
+    const over = await left(p.session);
+    if (over && p.phase === 1) giveUp(t, p.session);
+    if (over || Date.now() - p.created > SESSION_MS) await pendingDeleteSession(nKey(account), p.session);
     return { state: "none" };
   }
   const E = e2eCore();

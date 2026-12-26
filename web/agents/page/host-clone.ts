@@ -52,10 +52,23 @@ const CALL_MS = 30_000, UNKNOWN_METHOD = -32601;
 const FACT_MAX = 4000;
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\p{C}+/gu, " ").trim().slice(0, max) : "");
 /** What shows as nothing, or as a plain space, and isn't one: other white space, controls and the like, what Unicode says
- *  to draw as nothing (Hangul's fillers, variation selectors), and braille's empty pattern */
-const UNSEEN = String.raw`[^\S ]|[\p{C}\p{Default_Ignorable_Code_Point}\u2800]`, HARD = new RegExp(`^ | $| {2}|"|${UNSEEN}`, "u"), EACH = new RegExp(UNSEEN, "gu");
-/** A folder's name so that no two look the same: with anything in it that can't be seen as it is, in quotes and escaped */
-const folderName = (v: unknown) => { const f = typeof v === "string" ? v : ""; return HARD.test(f) ? `"${f.replace(/["\\]/g, "\\$&").replace(EACH, (c) => `\\u{${c.codePointAt(0)!.toString(16)}}`)}"` : f; };
+ *  to draw as nothing (Hangul's fillers, variation selectors), and the blanks, fillers and joiners of single scripts */
+const UNSEEN = /[^\S ]|[\p{C}\p{Default_Ignorable_Code_Point}\u2800\u2D7F\u{1107F}\u{13441}\u{13442}\u{16FE4}\u{1D159}]/u, HARD = new RegExp(`^ | $| {2}|"|${UNSEEN.source}`, "u");
+/** A folder's name so that no two look the same for what can't be seen in them: with anything like that in it, in quotes
+ *  and escaped. So is an accent of its own where the letter has it built in too (two folders on Linux): what's shown is
+ *  always in the composed form (NFC), and what isn't in the name is escaped. (Different letters that look alike, a Latin
+ *  and a Cyrillic a, are shown as they are. Cut past FACT_MAX: such a request isn't shown) */
+const folderName = (v: unknown) => {
+  const f = typeof v === "string" ? v : "";
+  if (!HARD.test(f) && f.normalize() === f) return f;
+  let s = '"';
+  for (const c of f) {
+    if (s.length > FACT_MAX) break;
+    const as = s + (/["\\]/.test(c) ? `\\${c}` : c);
+    s = UNSEEN.test(c) || as.normalize() !== as ? `${s}\\u{${c.codePointAt(0)!.toString(16)}}` : as;
+  }
+  return `${s}"`;
+};
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === "object" && !Array.isArray(v);
 const list = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 const left = (o: Record<string, unknown>, known: string[], under = ""): [string, string][] => Object.keys(o).filter((k) => !known.includes(k)).map((k) => [text(under + k, 200), text(JSON.stringify(o[k]), FACT_MAX + 1)]);

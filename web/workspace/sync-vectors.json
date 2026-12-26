@@ -224,6 +224,19 @@
   {"path": "/o.txt", "id": "f000000000000002", "kind": "file", "sha256": "1111111111111111111111111111111111111111111111111111111111111111"}
 ],
 "skipped": []},
+{"name": "a restore of what another device has restored",
+"about": "it stays where that put it, and the op isn't skipped: it says that this device has it in place too",
+"ops": [
+  {"seq": 1, "device": "aaaaaaaaaaaaaaaa", "dseq": 1, "t": 1000, "by": "person", "op": "create", "path": "/o.txt", "kind": "file", "fid": "f000000000000001", "sha256": "1111111111111111111111111111111111111111111111111111111111111111", "size": 1},
+  {"seq": 2, "device": "aaaaaaaaaaaaaaaa", "dseq": 2, "t": 2000, "by": "person", "op": "remove", "path": "/o.txt", "to": "/Trash/o.txt", "kind": "file", "fid": "f000000000000001"},
+  {"seq": 3, "device": "bbbbbbbbbbbbbbbb", "dseq": 1, "t": 3000, "by": "person", "op": "restore", "path": "/Trash/o.txt", "to": "/o.txt", "kind": "file", "fid": "f000000000000001"},
+  {"seq": 4, "device": "bbbbbbbbbbbbbbbb", "dseq": 2, "t": 4000, "by": "person", "op": "rename", "path": "/o.txt", "to": "/p.txt", "kind": "file", "fid": "f000000000000001"},
+  {"seq": 5, "device": "aaaaaaaaaaaaaaaa", "dseq": 3, "t": 5000, "by": "person", "op": "restore", "path": "/Trash/o.txt", "to": "/o.txt", "kind": "file", "fid": "f000000000000001"}
+],
+"expect": [
+  {"path": "/p.txt", "id": "f000000000000001", "kind": "file", "sha256": "1111111111111111111111111111111111111111111111111111111111111111"}
+],
+"skipped": []},
 {"name": "restore into a folder gone meanwhile",
 "about": "the folder is made again",
 "ops": [

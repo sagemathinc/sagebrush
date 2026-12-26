@@ -101,7 +101,7 @@ try {
   const ADD = "Add a command-line device…", MATCH = "They match: add this device";
   const W = await P.ev(`({ SIGN_IN: Panel.CLI_SIGN_IN, MISMATCH: Panel.MISMATCH_LINE, LIST: Panel.DEVICE_LIST, INTRO: Panel.CLI_INTRO, CARE: Panel.CLI_CARE })`);
   // (the button to add one comes when the site has said that it offers it, after the rest is shown)
-  const look = async () => { await P.until(`buttons().includes(${J(ADD)})`, lie.off || lie.account ? 500 : 5000).catch(() => {}); return P.ev(`({ text: text(), buttons: buttons(), dialog: !!dlg() })`); };
+  const look = async () => { await P.until(`buttons().includes(${J(ADD)})`, lie.off || lie.account ? 500 : 20000).catch(() => {}); return P.ev(`({ text: text(), buttons: buttons(), dialog: !!dlg() })`); };
   const draw = async () => { await P.ev(`section().refresh().then(() => true)`); await look(); };
   /** the button clicked, once it is there */
   const add = async () => {
@@ -255,7 +255,7 @@ try {
     await h.fetchAt(h.url, "/api/sync/v1/e2e/enroll-cli/" + s + "/cancel", { method: "POST", headers: { cookie, origin: h.url, "content-type": "application/json" }, body: "{}" });
     // (made at the server, the answer lost: six in a row, more than the four an account may have at once)
     lie.after = (m, p) => (m === "POST" && p.endsWith("/enroll-cli") ? 502 : null);
-    for (let i = 0; i < 6; i++) { await draw(); await P.ev(`click(${J(ADD)})`); await P.until(`idle() && !!document.querySelector("#box .error")`, 15000); }
+    for (let i = 0; i < 6; i++) { await draw(); await add(); await P.until(`idle() && !!document.querySelector("#box .error")`, 15000); }
     lie.after = null;
     ok(!(await codes()).includes("open"), "a code whose making got no answer is ended, so none keeps its place", await codes());
   }
@@ -321,7 +321,7 @@ try {
     const open = [];
     for (let i = 0; i < 5; i++) { const s = newId(), r = await post("", { session: s, access_hash: b64u(random(32)) }); if (r.status === 201) open.push(s); }
     await draw();
-    await P.ev(`click(${J(ADD)})`);
+    await add();
     await P.until(`idle() && document.querySelector("#box .error")`, 15000);
     ok((await look()).text.includes("Too many device setups"), "too many codes at once: said so", await look());
     for (const s of open) await post(`/${s}/cancel`, {});

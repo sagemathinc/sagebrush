@@ -176,6 +176,7 @@ _PROPS = frozenset("""agg_filter animated antialiased clip_box clip_on clip_path
 # (the values of those that change the picture with which it is as drawn here, None beside them; for the others, their
 # caller reads them or nothing is drawn differently)
 _SANS = ("sans-serif", "sans serif", "sans", "DejaVu Sans")
+_DATA = object()  # (a Text given no transform: the data of the Axes it is added to; None is the figure's pixels)
 _USUAL = {"agg_filter": (), "antialiased": (True,), "clip_box": (), "clip_on": (False,), "clip_path": (), "family": _SANS,
           "fontfamily": _SANS, "fontname": _SANS, "name": _SANS, "fontfeatures": (), "fontstretch": ("normal", 500),
           "stretch": ("normal", 500), "fontvariant": ("normal",), "variant": ("normal",), "in_layout": (True,), "language": (),
@@ -396,9 +397,9 @@ class Text(_Boxed):
         self._rotation = _rotation(kwargs.pop("rotation", 0))
         box = kwargs.pop("bbox", None)
         self._zorder = kwargs.pop("zorder", 3)
-        self._clip_on = kwargs.pop("clip_on", False)
+        self._clip_on = kwargs.pop("clip_on", True)
         self._alpha = _alpha(kwargs.pop("alpha", None))
-        self._transform = kwargs.pop("transform", None)
+        self._transform = kwargs.pop("transform", _DATA)
         # (its style, and rotation_mode as given)
         self._slant, self._mode = _font_style(kwargs.pop("style", kwargs.pop("fontstyle", None))), None
         self._va_given = False  # (an axis label's va given, not the one of its side)
@@ -547,9 +548,15 @@ class Text(_Boxed):
             self._prim.options["zorder"] = z
 
     def get_transform(self):
-        return self._transform if self._transform is not None or self.axes is None else self.axes.transData
+        if self._transform is _DATA:
+            return None if self.axes is None else self.axes.transData
+        from matplotlib.transforms import IdentityTransform
+        return IdentityTransform() if self._transform is None else self._transform
 
     def set_transform(self, t):
+        if self._prim is not None and self.axes is not None:
+            self.axes._moved([self._prim], t)
+            self._prim.options.pop("coords", None)  # (the place moved to says it)
         self._transform = t
 
     def draw(self, renderer):

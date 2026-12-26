@@ -155,6 +155,9 @@ class Element:
         if type(n).__name__ == "Expression" and _gaussian(n) is None:
             # (a symbolic exponent, as Sage: CC(1, 2)^x is e^(log(CC(1, 2))*x))
             import sage_all
+            from _sage_expr import _atom
+            if self.is_zero() and _atom(n._s) is not None:
+                return sage_all.SR(self) ** n  # (0^pi: no logarithm)
             return sage_all.exp(self.log() * n)
         if isinstance(n, _F):
             return self._call("power_ratio", int(n.numerator), int(n.denominator))

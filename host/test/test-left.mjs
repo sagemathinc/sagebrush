@@ -4,7 +4,7 @@
 //   bun host/test/test-left.mjs
 // ci: checks.1 order=91 runner=bun
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ClaudeDriver } from "../src/agents/claude.ts";
 import { runningPrograms } from "../src/agents/left.ts";
@@ -71,7 +71,7 @@ const alive = (p) => startedAt(p) !== null;
 // ================= Stop, on a computer where the list of processes can't always be read (here: no more files can be opened)
 if (linux) {
   const code = join(home, "full.mjs"), left = JSON.stringify(new URL("../src/agents/left.ts", import.meta.url).pathname);
-  writeFileSync(code, `import { spawn } from "node:child_process"; import { closeSync, openSync, readFileSync } from "node:fs"; import { commandsNow, holdCommands } from ${left};
+  writeFileSync(code, `import { spawn } from "node:child_process"; import { closeSync, openSync, readFileSync } from "node:fs"; import { commandsNow, holdCommands, programNow } from ${left};
     const wait = (ms) => new Promise((r) => setTimeout(r, ms)), open = [], fill = () => { try { for (;;) open.push(openSync("/dev/null", "r")); } catch {} }, free = () => { for (const f of open.splice(0)) closeSync(f); };
     const state = (p) => { try { const s = readFileSync("/proc/" + p + "/stat", "utf8"); return s.slice(s.lastIndexOf(")") + 2)[0]; } catch { return "gone"; } };
     // (a program with one command, in a session of its own)
@@ -83,12 +83,50 @@ if (linux) {
       // (the list can be read once more, till the command is held)
       process.kill = (p, s) => { const r = kill(p, s); if (s === "SIGSTOP") fill(); return r; };
       const end = holdCommands(program.pid, new Map()); end(); free(); process.kill = kill; await wait(100);
-      console.log(JSON.stringify({ knew: before?.has(command), n, full, early, late: state(command) }));
+      const late = state(command);
+      // (nothing could be read as Stop was pressed; it can by the end)
+      const other = spawn("sh", ["-c", "setsid sleep 60 & echo $!; wait"], { stdio: ["ignore", "pipe", "inherit"] }), its = Number(await new Promise((r) => other.stdout.once("data", (b) => r(String(b))))); await wait(200);
+      const begun = programNow(other.pid); fill(); const then = holdCommands(other.pid, begun); free(); then(); await wait(100);
+      const after = state(its); for (const p of [its, other.pid]) try { process.kill(p, "SIGKILL"); } catch {}
+      console.log(JSON.stringify({ knew: before?.has(command), n, full, early, late, after }));
     } finally { free(); for (const p of [command, program.pid]) if (p > 1) try { process.kill(p, "SIGKILL"); } catch {} }`);
   const r = spawnSync("sh", ["-c", `ulimit -n 200; exec "$0" "$1"`, process.execPath, code], { encoding: "utf8", timeout: 30_000 });
   let x = {}; try { x = JSON.parse(r.stdout); } catch {}
   ok(x.knew && x.n > 0 && x.full === null && x.early === "S", "what ran as a turn began couldn't be read: it isn't taken for nothing, and its Stop ends no command", x.early ? x : r.stderr);
   ok(["gone", "Z"].includes(x.late), "the list can't be read again after a command was held: it's ended all the same, never left standing", x.late);
+  ok(["gone", "Z"].includes(x.after), "nothing could be read as Stop was pressed: its command is ended once it can be", x.after);
+}
+// (…and where it doesn't tell about one process, as the next turn begins)
+if (linux) {
+  const at = join(home, "untold"), src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8"); for (const d of ["agents", "kernels"]) mkdirSync(join(at, d), { recursive: true });
+  writeFileSync(join(at, "agents/left.ts"), src("agents/left.ts"));
+  writeFileSync(join(at, "kernels/fs.mjs"), `import * as fs from "node:fs"; export const readFileSync = (f, ...a) => { if (f === "/proc/" + globalThis.untold + "/stat") throw Object.assign(new Error("not permitted"), { code: "EACCES" }); if (globalThis.full) throw Object.assign(new Error("too many open files"), { code: "EMFILE" });
+    const s = fs.readFileSync(f, ...a); if (f !== "/proc/" + globalThis.later + "/stat") return s; const at = s.lastIndexOf(")") + 2, l = s.slice(at).split(" "); l[19] = String(Number(l[19]) + 30); return s.slice(0, at) + l.join(" "); };`);
+  writeFileSync(join(at, "kernels/started.ts"), src("kernels/started.ts").replace('from "node:fs"', 'from "./fs.mjs"'));
+  const { commandsNow, holdCommands, programNow } = await import(join(at, "agents/left.ts"));
+  const two = "setsid sleep 60 & echo $!; read x; setsid sleep 60 & echo $!; wait", from = (cmd) => spawn("sh", ["-c", cmd], { stdio: ["pipe", "pipe", "inherit"] }), said = async (c) => { while (!/\n/.test((c.text ??= ""))) c.text += await new Promise((r) => c.stdout.once("data", (b) => r(String(b)))); const n = Number(c.text.slice(0, c.text.indexOf("\n"))); c.text = c.text.slice(c.text.indexOf("\n") + 1); return n; };
+  const c = from(two), line = () => said(c);
+  const first = await line(); await sleep(200);
+  globalThis.untold = first; const before = commandsNow(c.pid); globalThis.untold = 0;
+  c.stdin.write("\n"); const second = await line(); await sleep(200);
+  holdCommands(c.pid, before)(); await sleep(100);
+  const on = (p) => { try { return !/\) Z/.test(readFileSync(`/proc/${p}/stat`, "utf8")); } catch { return false; } };
+  ok(first > 1 && second > 1 && on(first) && !on(second), "one command couldn't be told about as the turn began: it goes on, and the turn's own is ended", { first: on(first), second: on(second), before: [...before ?? []] });
+  for (const p of [first, second, c.pid]) if (p > 1) try { process.kill(p, "SIGKILL"); } catch {}
+  // (a helper of the program's, in no session of its own, that isn't told about as the turn begins)
+  const h = from(`exec 3<&0; sh -c 'echo $$; ${two}' <&3 & wait`), helper = await said(h), was = await said(h); await sleep(200);
+  globalThis.untold = helper; const then = commandsNow(h.pid); globalThis.untold = 0;
+  h.stdin.write("\n"); const its = await said(h); await sleep(200);
+  holdCommands(h.pid, then)(); await sleep(100);
+  ok([helper, was, its].every((p) => p > 1) && on(helper) && on(was) && !on(its), "a helper couldn't be told about as the turn began: what it starts for this turn is ended, and it goes on, with what it had started before", { helper: on(helper), was: on(was), its: on(its) });
+  for (const p of [was, its, helper, h.pid]) if (p > 1) try { process.kill(p, "SIGKILL"); } catch {}
+  // (nothing can be read as Stop is pressed; then the program is gone, and another has its number)
+  const g = from("setsid sleep 60 & echo $!; wait"), began = programNow(g.pid), theirs = await said(g); await sleep(200);
+  globalThis.full = true; const end = holdCommands(g.pid, began); globalThis.full = false; globalThis.later = g.pid; end(); await sleep(100); globalThis.later = 0;
+  const state = (p) => { try { return readFileSync(`/proc/${p}/stat`, "utf8").split(") ")[1][0]; } catch { return "gone"; } };
+  ok(theirs > 1 && state(theirs) === "S", "another program was given the number of the one that was stopped: what it runs is never touched", state(theirs));
+  holdCommands(g.pid, began)(); await sleep(100); ok(!on(theirs), "…and the stopped one's own command is ended");
+  for (const p of [theirs, g.pid]) if (p > 1) try { process.kill(p, "SIGKILL"); } catch {}
 }
 {
   // (the host's own start, by a command of an agent that was left: it ends that agent, not itself)
@@ -121,8 +159,8 @@ runningPrograms(${JSON.stringify(dir)}).endLeft(); setTimeout(() => { writeFileS
 {
   const log = join(home, "claude-runs"), was = process.env.STUB_LOG, work = join(home, "work-s");
   const make = (id, bin, o) => new ClaudeDriver({ cwd: work, bin: () => bin, privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "x", session: () => ({ id, started: false }), started() {}, ...o });
-  process.env.STUB_LOG = log;
-  const folder = (c) => { const at = join(c, "projects", work.replace(/[^A-Za-z0-9]/g, "-")); mkdirSync(at, { recursive: true }); return at; };
+  process.env.STUB_LOG = log; mkdirSync(work, { recursive: true });
+  const folder = (c) => { const at = join(c, "projects", realpathSync(work).replace(/[^A-Za-z0-9]/g, "-")); mkdirSync(at, { recursive: true }); return at; };
   const how = async (id, line, o = {}, account = { id: "default", configDir: join(home, "claude-s") }) => {
     const at = line === null || line ? folder(account.configDir) : "";
     if (line) writeFileSync(join(at, `${id}.jsonl`), JSON.stringify(line) + "\n");
@@ -184,14 +222,26 @@ runningPrograms(${JSON.stringify(dir)}).endLeft(); setTimeout(() => { writeFileS
 
 // ================= the whole host, killed while its agents work
 {
-  const dir = join(home, "state"), port = await freePort(), pids = join(home, "pids");
+  const dir = join(home, "state"), pids = join(home, "pids");
   // (stand-ins that start a command, wait for it, and never answer)
   // (one of them ends as the host does, its command staying)
   const agent = script("busy-agent", `case "$*" in *--version*) echo "9.9.9"; exit 0;; esac\nsleep 300 </dev/null &\necho "$$ $!" >> ${pids}\ncase "$*" in *app-server*) wait;; *) cat >/dev/null;; esac`);
+  let port = 0;
+  // (what it says is kept, and said if it doesn't come up. Its port was free a moment ago; taken since by something else on
+  //  this computer, another is tried)
   const start = async () => {
-    const p = spawnTracked(process.execPath, [new URL("../src/cli.ts", import.meta.url).pathname, "run", "--dir", dir, "--work", join(home, "w"), "--port", String(port), "--name", "left"], { env: { ...process.env, HOME: home, SB_CLAUDE: agent, SB_CODEX: agent }, stdio: "ignore" });
-    ok(await until(() => adminCall(dir, "status").then((s) => s?.pid === p.pid, () => false), 30_000), "(the host is up)");
-    return p;
+    for (let i = 0; ; i++) {
+      port = await freePort();
+      const t0 = Date.now(), p = spawnTracked(process.execPath, [new URL("../src/cli.ts", import.meta.url).pathname, "run", "--dir", dir, "--work", join(home, "w"), "--port", String(port), "--name", "left"], { env: { ...process.env, HOME: home, SB_CLAUDE: agent, SB_CODEX: agent }, stdio: ["ignore", "pipe", "pipe"] });
+      let out = "", last = null;
+      for (const f of [p.stdout, p.stderr]) f.on("data", (d) => { out += d; });
+      const over = () => p.exitCode !== null || p.signalCode !== null;
+      const up = await until(async () => { last = await adminCall(dir, "status").catch((e) => String(e?.message ?? e)); return last?.pid === p.pid || over(); }, 30_000);
+      if (over() && /^sagebrush-host: port \d+ .* is taken/m.test(out) && i < 8) continue;
+      ok(up && !over(), "(the host is up)", { ms: Date.now() - t0, exit: p.exitCode ?? p.signalCode, last, out: out.slice(-1500) });
+      if (!up || over()) throw new Error("the host didn't come up");
+      return p;
+    }
   };
   const H = await start(), q = new URLSearchParams((await adminCall(dir, "pair")).link.split("#")[1]);
   const { client: c } = await pairedClient({ url: `ws://127.0.0.1:${port}/sagebrush`, hostId: q.get("host"), hostKey: new Uint8Array(Buffer.from(q.get("key"), "base64url")), device: newDevice() }, { code: q.get("pair") });

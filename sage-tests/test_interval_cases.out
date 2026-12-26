@@ -109,8 +109,8 @@ RIF(1, infinity) != RIF(-infinity, 0) => True
 RIF(1) != '1' => True
 RIF(1) != RDF(1) => True
 RIF(0) != -0.0 => True
-bool(RIF(3, 4) != pi) => TypeError: whether the interval 4.? equals pi is not decided
-bool(RIF(pi) != pi) => TypeError: whether the interval 3.141592653589794? equals pi is not decided
+bool(RIF(3, 4) != pi) => False
+bool(RIF(pi) != pi) => False
 bool(RIF(0, infinity)) => True
 bool(RIF(infinity)) => True
 bool(RIF(-infinity, infinity)) => True
@@ -483,3 +483,5 @@ None in RIF(0, 2) => False
 GF(7)(1) in RIF(0, 2) => False
 RIF(infinity) != infinity => False
 RIF(1, infinity) != infinity => False
+bool(RIF(3, 4) != log(8)/log(2)) => False
+bool(RIF(5, 6) != log(8)/log(2)) => True

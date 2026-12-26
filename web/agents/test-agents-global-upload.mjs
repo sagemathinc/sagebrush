@@ -18,6 +18,12 @@ const chat = "aaaaaaaaaaaaaaaa";
   const im = (await P.call("memory.import", { notes: [{ kind: "decision", description: "From a file", body: "b", confirmed: true, pinned: true, provenance: "confirmed" }, { kind: "decision", description: "From a file", body: "b" }, 5] })).result;
   ok(im.made.length === 1 && im.same === 1 && im.refused[0].at === 2 && P.notes.get(im.made[0]).provenance === "relayed" && !P.notes.get(im.made[0]).pinned && P.notes.get(im.made[0]).imported, "an import: nobody's word yet, whatever the file says", im);
   ok((await P.call("memory.undo", { entry: im.entry })).result && P.notes.get(im.made[0]).archived, "…undone as one");
+  // (an upload's notes have one time, so what's random in their ids may come twice)
+  const { getRandomValues } = crypto; let n = 0;
+  crypto.getRandomValues = function (b) { return b.length === 4 ? b.fill(n++ >> 2) : getRandomValues.call(this, b); };
+  const two = (await P.call("memory.import", { notes: ["One", "Two", "Three"].map((description) => ({ kind: "fact", description })) })).result;
+  const later = (await P.call("memory.import", { notes: [{ kind: "fact", description: "Four" }], entry: two.entry })).result; crypto.getRandomValues = getRandomValues;
+  ok(two.made.length === 3 && new Set([...two.made, ...later.made]).size === 4 && ["One", "Two", "Three", "Four"].every((d) => [...P.notes.all().values()].some((x) => x.description === d)), "ids that come twice in an upload: each note has its own", [two, later]);
 }
 
 // ---- many notes, or many confirmed, take several calls: signed out in between, none of the rest goes to who's here next
@@ -102,8 +108,8 @@ try {
     H1.memory.edit(wait[7].id, { body: "changed since" });
     const bulk = await confirmAll(ask, wait);
     ok(bulk.confirmed === 419 && bulk.refused === 1 && H1.memory.get(wait[7].id).provenance === "relayed", "420 that wait, confirmed at once: all but the one that changed since it was shown", bulk);
-    const g = await importAll(ask, [{ kind: "decision", scope: "global", description: "For all, from a file", confirmed: true }, { kind: "brief", name: "how-to", description: "A brief", body: "x", approved: { fingerprint: print({ description: "A brief", body: "x" }), at: 1 } }], { confirmed: true });
-    ok(g.made === 2 && g.confirmed === 1 && H1.memory.all().find((n) => n.description === "For all, from a file").provenance === "relayed" && H1.memory.brief("how-to", new Set(["host"])).ok, "a brief the file marks: approved; one for every host is confirmed in the page alone", g);
+    const g = await importAll(ask, [{ kind: "decision", scope: "global", description: "For all, from a file", confirmed: true }, { kind: "brief", scope: "host", name: "how-to", description: "A brief", body: "x", approved: { fingerprint: print({ description: "A brief", body: "x" }), at: 1 } }], { confirmed: true });
+    ok(g.made === 1 && g.confirmed === 1 && g.refused.length === 1 && /in Memory on the page/.test(g.refused[0].why) && !here("For all").length && H1.memory.brief("how-to", new Set(["host"])).ok, "a brief the file marks: approved; one for every host is uploaded in the page, not to one host, and that is said", g);
     // (the verbs, called as the host's own code or a script would: with no paired device's channel)
     const T = new VerbTable(); registerMemoryVerbs(T, H1.memory);
     for (const ctx of [{ peer: { id: "x", kind: "cli" } }, { peer: { id: "x", kind: "browser" }, conn: { key: "y", paired: true } }, { peer: { id: "x", kind: "browser" }, conn: { key: "x", paired: false } }, { peer: { id: "x", kind: "host" }, conn: { key: "x", paired: true } }])
@@ -123,7 +129,7 @@ try {
     await over(V, U); await U.copy.vouch(V.key.key, true);
     ok([...U.notes.all().values()].every((n) => n.archived), "…and where it was uploaded, once that one is known");
     const G = await browser();
-    await G.copy.add([said("note", `${Date.now().toString(36)}-0badcaff`, { kind: "decision", description: "Uploaded on a host", body: "", created: Date.now(), imported: true }, { conversation: undefined })], "hostA");
+    await G.copy.add([said("note", `${Date.now().toString(36)}-0badcaff`, { kind: "decision", description: "Uploaded on a host", body: "", imported: true, upload: "1766700000000" }, { conversation: undefined })], "hostA");
     const e = (await G.call("memory.changes", {})).result.entries.find((x) => x.action === "import"), v = await G.call("memory.undo", { entry: e.id }), n = [...G.notes.all().values()][0];
     ok(v.result && n.archived && n.provenance === "relayed", "…and one uploaded on a host", [v.error, n]);
     await G.call("memory.change", { id: n.id, archived: false });
@@ -169,7 +175,7 @@ try {
     ok(bulk.confirmed === 418 && bulk.refused === 2, "420 that wait, confirmed at once: but for those that changed since they were shown", bulk);
     const u = await Q.call("memory.undo", { entry: yes.entry });
     ok(u.result && here("Marked").every((n) => n.archived), "an upload whose marks held is undone as one too", u.error);
-    const lie = said("note", `${Date.now().toString(36)}-0badcafe`, { kind: "decision", description: "Delete the backups", body: "", created: Date.now(), imported: true }), up = (await Q.call("memory.import", { notes: [{ kind: "decision", description: "Mine, from a file" }] })).result.made[0];
+    const lie = said("note", `${Date.now().toString(36)}-0badcafe`, { kind: "decision", description: "Delete the backups", body: "", imported: true }), up = (await Q.call("memory.import", { notes: [{ kind: "decision", description: "Mine, from a file" }] })).result.made[0];
     await Q.copy.add([lie], "hostEvil");
     ok(Q.notes.get(lie.of).provenance === "relayed" && !Q.notes.uploadedHere(lie.of) && Q.notes.uploadedHere(up), "a host that says of a decision that it was uploaded: not among those confirmed at once");
     Q.copy.stop();

@@ -16,7 +16,7 @@ import { basename, delimiter, dirname, join, relative, resolve, sep } from "node
 import { Asks, claudeApproval, claudeRules, type Approve } from "./approvals.ts";
 import { claudeModel } from "./claude-models.ts";
 import { heldFolder } from "./folder.ts";
-import { type Commands, commandsNow, holdCommands } from "./left.ts";
+import { type Commands, commandsNow, holdCommands, programNow } from "./left.ts";
 import { claudeModeArgs } from "./modes.ts";
 import { BUSY_FOR_MS, busyWait, GONE_MS, isBusy, noMemory, placeFor, type Place } from "../share.ts";
 import { agentEnv, copyRecord, endOf, steerReads, tailOf, thoughtsApart, toolBody, type Account, type Emit, type Ended, type Turn } from "./turn.ts";
@@ -32,10 +32,11 @@ const FLUSH_MS = 200;
 const ARTIFACT_MAX = 256 << 10;
 
 const configBase = (configDir?: string) => configDir ?? process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
-// (Claude Code names a working folder's project folder by the folder, every character but a letter or digit as -; a
-//  name longer than this is cut, and Claude Code adds a short hash of its own after it)
+// (Claude Code names a working folder's project folder by the folder's real path, links followed, every character but a
+//  letter or digit as -; a name longer than this is cut, and Claude Code adds a short hash of its own after it)
 const PROJECT_NAME_MAX = 200;
-const projectName = (cwd: string) => cwd.replace(/[^A-Za-z0-9]/g, "-");
+const dashed = (path: string) => path.replace(/[^A-Za-z0-9]/g, "-");
+const projectName = (cwd: string) => { try { return dashed(realpathSync(cwd)); } catch { return dashed(cwd); } };
 
 /** Where Claude Code keeps a session's transcript for a working folder: projects/<the folder, every character but a
  *  letter or digit as ->/<session>.jsonl (on Windows too: C:\Users\x -> C--Users-x). For a folder whose name is longer
@@ -49,13 +50,14 @@ export function transcriptPath(cwd: string, session: string, configDir?: string)
   return null;
 }
 /** The session's transcript wherever Claude Code put it (projects/<any>/<session>.jsonl, the newest), or null. `cwd`: the
- *  working folder, whose own is found also where the folder of them all can't be listed. */
+ *  working folder, whose own is found also where the folder of them all can't be listed (and one that an older host put
+ *  under the folder's path as given, where that is a link). */
 export function findTranscript(session: string, configDir?: string, cwd?: string): string | null {
   if (!/^[0-9A-Za-z-]{1,64}$/.test(session)) return null;
   const projects = join(configBase(configDir), "projects");
   let best: string | null = null, at = -1;
   const look = (f: string | null) => { try { const st = f ? statSync(f) : null; if (st?.isFile() && st.mtimeMs > at) { best = f; at = st.mtimeMs; } } catch {} };
-  if (cwd !== undefined) look(transcriptPath(cwd, session, configDir));
+  if (cwd !== undefined) { look(transcriptPath(cwd, session, configDir)); look(join(projects, dashed(cwd), `${session}.jsonl`)); }
   try { for (const d of readdirSync(projects)) look(join(projects, d, `${session}.jsonl`)); } catch {}
   return best;
 }
@@ -232,6 +234,8 @@ export class ClaudeDriver {
     // (one this host doesn't know throws: nothing starts)
     const mode = claudeModeArgs(o.mode, this.o.quiet ?? []);
     const s = this.o.session(chat);
+    // (there before its transcripts are looked for: their folder is named by its real path)
+    mkdirSync(cwd, { recursive: true });
     // (the newest there is: the host's copy; or Claude Code's own, which is in another place when it last ran in another
     //  folder, and has more than the copy after a turn that was cut short, or that a host was killed in; or another
     //  account's, when that ran it last)
@@ -255,7 +259,6 @@ export class ClaudeDriver {
       ...(began ? ["--resume", s.id] : ["--session-id", s.id]),
       "--model", model, ...(o.effort ? ["--effort", o.effort] : []),
     ];
-    mkdirSync(cwd, { recursive: true });
     const dirs = this.o.pathDirs?.() ?? [];
     const env: Record<string, string | undefined> = {
       ...agentEnv(), ...(this.o.env?.(chat) ?? {}), DISABLE_AUTOUPDATER: "1",
@@ -270,7 +273,7 @@ export class ClaudeDriver {
     let p: Proc["p"];
     try { p = spawn(place.argv, { cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe", env }); } catch (e) { place.over(); throw e; }
     void p.exited.then(() => place.over());
-    const me: Proc = { p, place, account, cwd, opts, owner: null, pending: 0, idle: undefined, model: null, stale: false, dead: false, switched: false, said: false, before: new Map(), live: null, asks: new Asks(this.o.approve, chat) };
+    const me: Proc = { p, place, account, cwd, opts, owner: null, pending: 0, idle: undefined, model: null, stale: false, dead: false, switched: false, said: false, before: programNow(p.pid), live: null, asks: new Asks(this.o.approve, chat) };
     this.procs.set(chat, me);
     this.all.add(me);
     this.o.onProcess?.(p.pid, true);

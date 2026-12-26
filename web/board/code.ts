@@ -727,6 +727,8 @@ export class BoardCode {
     await this.last;
     if (await this.ready && !this.closed) await this.nb.runCells([]);
   }
+  /** Whether its interpreter was given code to run. */
+  get live() { return this.started && !!this.kernel?.worker; }
   interrupt() {
     this.nb?.interrupt();
   }
