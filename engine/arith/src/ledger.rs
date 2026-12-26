@@ -11,6 +11,7 @@ use crate::qpoly::bits;
 use crate::qpoly::{norm, parse_hex};
 use std::cell::Cell;
 use std::cmp::Ordering;
+use std::rc::Rc;
 
 /// Why a division stopped: its work passed the meter's limit, its memory
 /// the ledger's, or an invariant failed (internal).
@@ -30,6 +31,37 @@ impl From<Fault> for DivFault {
     }
 }
 
+/// The bytes a call may hold before it asks its [`Lender`]: small calls are
+/// the most frequent ones, and ask for nothing.
+pub const UNASKED: u64 = crate::zmul::PEAK_MAX;
+
+/// Who lends a call its memory: the engine's memory ledger, for the ops with
+/// no limit of their own (sagebrush-web's `series_ops`).
+pub trait Lender {
+    /// Memory for a call that needs `need` bytes in all beside its request,
+    /// `live` of them allocated already: the bytes it may hold from now on (at
+    /// least `need`), or None, the refusal recorded with the lender.
+    fn lend(&self, need: u64, live: u64) -> Option<u64>;
+    /// The call stops because an allocation it had the memory lent for
+    /// failed, holding at most `bytes`.
+    fn failed(&self, bytes: u64);
+}
+
+/// The call's lender; None for a call within fixed caps ([`crate::qpoly::CAPS`]).
+pub type Lent = Option<Rc<dyn Lender>>;
+
+/// A phase of `bytes` in all beside the request, not on a word ledger (its
+/// peak a closed form), asked for before it allocates anything.
+pub(crate) fn ask(lender: &Lent, bytes: u64) -> Result<(), String> {
+    match lender {
+        Some(l) if bytes > UNASKED && l.lend(bytes, 0).is_none() => Err(REFUSED.to_string()),
+        _ => Ok(()),
+    }
+}
+
+/// A refused call's text where the lender's own refusal isn't shown.
+pub(crate) const REFUSED: &str = "the call's memory was refused";
+
 /// The live word ledger: the words reserved by the buffers alive now
 /// (`live`, never above `limit`), and their high-water mark.  A reservation
 /// is made before each allocation and released when that memory is freed;
@@ -42,6 +74,12 @@ pub struct Words {
     /// them: the least starting limit the call's reservations need
     pub(crate) credited: Cell<u64>,
     pub(crate) required: Cell<u64>,
+    /// who lends the call its memory past [`UNASKED`], and the words lent so
+    /// far (u64::MAX with no lender); `beside` are the fixed rows' words, the
+    /// request's apart, which count against them
+    lender: Lent,
+    lent: Cell<u64>,
+    beside: u64,
     /// (tests) each reservation's owner tag and its requirement: the least
     /// starting limit at which it succeeds (live + the words it reserves,
     /// less the fixed rows' words credited before it)
@@ -51,7 +89,16 @@ pub struct Words {
 
 impl Words {
     pub fn new(limit: u64) -> Words {
+        Words::lent(limit, 0, &None)
+    }
+    /// A ledger whose words past [`UNASKED`] are asked of `lender` as they
+    /// are needed, with `beside` words of fixed rows (the request's not among
+    /// them): ask for those first ([`Words::open`]).
+    pub(crate) fn lent(limit: u64, beside: u64, lender: &Lent) -> Words {
         Words {
+            lent: Cell::new(if lender.is_some() { UNASKED / 8 } else { u64::MAX }),
+            lender: lender.as_ref().map(Rc::clone),
+            beside,
             live: Cell::new(0),
             limit: Cell::new(limit),
             high: Cell::new(0),
@@ -60,6 +107,30 @@ impl Words {
             #[cfg(test)]
             log: std::cell::RefCell::new(Vec::new()),
         }
+    }
+    /// The fixed rows asked for, before they are allocated.
+    pub(crate) fn open(&self) -> Result<(), DivFault> {
+        self.borrow_to(0)
+    }
+    /// Have `l` live words and the fixed rows lent.
+    fn borrow_to(&self, l: u64) -> Result<(), DivFault> {
+        // (a freed fixed row's words went to the limit, not to new memory)
+        let all = l.checked_add(self.beside.saturating_sub(self.credited.get())).ok_or(DivFault::Memory)?;
+        if all <= self.lent.get() {
+            return Ok(());
+        }
+        let Some(lender) = &self.lender else { return Ok(()) };
+        let bytes = lender.lend(all.checked_mul(8).ok_or(DivFault::Memory)?, 8 * self.live.get()).ok_or(DivFault::Memory)?;
+        self.lent.set(bytes / 8);
+        Ok(())
+    }
+    /// The call ends in the fault `f`: a memory one is told to the lender,
+    /// which already has it if it refused.
+    pub(crate) fn end(&self, f: DivFault) -> DivFault {
+        if let (DivFault::Memory, Some(l)) = (f, &self.lender) {
+            l.failed(self.high.get().saturating_add(self.beside).saturating_mul(8));
+        }
+        f
     }
     pub fn live(&self) -> u64 {
         self.live.get()
@@ -85,6 +156,9 @@ impl Words {
         let l = self.live.get().checked_add(n).ok_or(DivFault::Memory)?;
         if l > self.limit.get() {
             return Err(DivFault::Memory);
+        }
+        if l > self.lent.get().saturating_sub(self.beside) {
+            self.borrow_to(l)?;
         }
         self.live.set(l);
         self.high.set(self.high.get().max(l));
@@ -456,6 +530,63 @@ mod tests {
         }
         assert_eq!(token_end_polled("", 1), 0);
         assert_eq!(token_end_polled("ab", 1), 2);
+    }
+}
+
+#[cfg(test)]
+mod lender_tests {
+    use super::*;
+
+    /// Lends exactly what is asked, up to `most` bytes; what it was asked,
+    /// and what it was told of a failure.
+    #[derive(Default)]
+    struct Book {
+        most: u64,
+        asked: std::cell::RefCell<Vec<(u64, u64)>>,
+        failed: Cell<u64>,
+    }
+    impl Lender for Book {
+        fn lend(&self, need: u64, live: u64) -> Option<u64> {
+            self.asked.borrow_mut().push((need, live));
+            (need <= self.most).then_some(need)
+        }
+        fn failed(&self, bytes: u64) {
+            self.failed.set(bytes);
+        }
+    }
+
+    /// Nothing is asked up to UNASKED, the fixed rows included; past it every
+    /// word is lent before it is reserved, with the words live then; a
+    /// refusal reserves nothing; a freed fixed row's words are not asked for
+    /// again.
+    #[test]
+    fn words_past_the_unasked_are_lent_first() {
+        let free = UNASKED / 8;
+        let book = Rc::new(Book { most: UNASKED + 800, ..Book::default() });
+        let lender: Lent = Some(Rc::<Book>::clone(&book));
+        let led = Words::lent(u64::MAX / 8, 10, &lender);
+        led.open().unwrap();
+        led.reserve(free - 10).unwrap();
+        assert!(book.asked.borrow().is_empty(), "a small call asks for nothing");
+        led.reserve(1).unwrap();
+        assert_eq!(*book.asked.borrow(), [(UNASKED + 8, UNASKED - 80)]);
+        led.release(1);
+        led.reserve(1).unwrap();
+        assert_eq!(book.asked.borrow().len(), 1, "what was lent stays lent");
+        led.credit(10).unwrap();
+        led.reserve(10).unwrap();
+        assert_eq!(book.asked.borrow().len(), 1, "the freed row's words are the ledger's");
+        led.reserve(99).unwrap();
+        let live = led.live();
+        assert_eq!(led.reserve(1), Err(DivFault::Memory));
+        assert_eq!(led.live(), live, "a refusal reserves nothing");
+        assert_eq!(led.end(DivFault::Work), DivFault::Work);
+        assert_eq!(book.failed.get(), 0);
+        led.end(DivFault::Memory);
+        assert_eq!(book.failed.get(), 8 * (live + 10));
+        // (fixed rows past it are asked for before anything is reserved)
+        let led = Words::lent(u64::MAX / 8, free + 101, &lender);
+        assert_eq!(led.open(), Err(DivFault::Memory));
     }
 }
 

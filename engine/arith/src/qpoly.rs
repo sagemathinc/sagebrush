@@ -26,6 +26,7 @@
 
 use crate::coprime::{self, divexact_in_place, gcd_in_place, Fault, Meter};
 use crate::counted;
+use crate::ledger::{ask, Lent};
 use crate::zmul::{self, hex, mul_words_schoolbook, schoolbook_work, schoolbook_work64, unpack_digits, SCHOOLBOOK_WORDS};
 use crate::zseries::{bl, preview, INTERNAL_PREFIX};
 use crate::zpoly::{self, compose_charge, ZPoly, COMPOSE_WORK};
@@ -46,7 +47,7 @@ pub struct Caps {
 
 pub const CAPS: Caps = Caps { int: zmul::CAPS, reply: REPLY_MAX };
 
-/// No caps ([`zmul::NO_CAPS`]): qpoly_mul's, whose peak is reserved instead.
+/// No caps ([`zmul::NO_CAPS`]): the ops', whose memory is reserved instead.
 pub const NO_CAPS: Caps = Caps { int: zmul::NO_CAPS, reply: u64::MAX };
 
 const HOW: &str = "a smaller product per call";
@@ -179,6 +180,11 @@ pub fn scan_any(text: &str) -> Result<Factor<'_>, String> {
 /// grammar, poly_mul's).
 pub fn scan_ints(text: &str) -> Result<Factor<'_>, String> {
     scan_with(text, true, zmul::REQUEST_MAX, zmul::TOKEN_DIGITS_MAX)
+}
+
+/// [`scan_ints`] with any number of tokens of any length ([`NO_CAPS`]).
+pub fn scan_ints_any(text: &str) -> Result<Factor<'_>, String> {
+    scan_with(text, true, u64::MAX, usize::MAX)
 }
 
 fn scan_with(text: &str, ints: bool, max_tokens: u64, max_digits: usize) -> Result<Factor<'_>, String> {
@@ -851,13 +857,22 @@ pub fn clear_work(f: &Factor, lam: u64) -> Option<u64> {
     ])
 }
 
-/// qpoly_clear's reply, exactly: `{"ok":{"d":"` (12 bytes), L's
+/// qpoly_clear's reply, at most: `{"ok":{"d":"` (12 bytes), L's
 /// ceil(bits(L) / 4) digits, `","c":"` (7), then per token a sign and at most
 /// ceil((B_n + bits(L)) / 4) digits (|n_i (L / d_i)| <= |n_i| L < 2^(B_n +
 /// bits(L))), l - 1 commas, and `"}}` (3).  For l >= 1; None on overflow.
+/// The tokens' digits are also at most 16 per limb of their numerators, and a
+/// sign and ceil(bits(L) / 4) + 1 for each nonzero one, with one for each zero
+/// (its `0`): the smaller of the two, for a polynomial of mostly zeros or one
+/// with a single long numerator.
 pub fn clear_reply_bound(f: &Factor, bits_l: u64) -> Option<u64> {
     let per = f.num_bits.checked_add(bits_l)?.div_ceil(4).checked_add(1)?;
-    sum(&[Some(22), Some(bits_l.div_ceil(4)), f.tokens.checked_mul(per), Some(f.tokens - 1)])
+    let each = sum(&[f.n_sum.checked_mul(16), f.nz_tokens.checked_mul(bits_l.div_ceil(4).checked_add(2)?), Some(f.tokens - f.nz_tokens)]);
+    let body = match (f.tokens.checked_mul(per), each) {
+        (Some(x), Some(y)) => x.min(y),
+        (x, y) => x.or(y)?,
+    };
+    sum(&[Some(22), Some(bits_l.div_ceil(4)), Some(body), Some(f.tokens - 1)])
 }
 
 /// The scaling's buffers for qpoly_clear (qpoly_mul's ScaleScratch).
@@ -891,11 +906,18 @@ pub fn admit_clear_b(f: &Factor, l: &[u64], plan: &PlanClear, used: u64, r: u64,
 /// The whole qpoly_clear call on a scanned factor: `{"ok":{"d":...,"c":...}}`
 /// or the refusal (no partial reply).  `r` is the request's bytes.
 pub fn clear_reply(f: &Factor, r: u64, caps: &Caps) -> Result<String, String> {
+    clear_reply_lent(f, r, caps, None)
+}
+
+/// [`clear_reply`], each phase's peak past [`crate::ledger::UNASKED`] asked of
+/// `lender` before anything of that phase is allocated.
+pub fn clear_reply_lent(f: &Factor, r: u64, caps: &Caps, lender: Lent) -> Result<String, String> {
     let Some(plan) = admit_clear(f, r, caps)? else {
         return Ok("{\"ok\":{\"d\":\"1\",\"c\":\"\"}}".to_string());
     };
     let mut m = Meter::new(plan.limit);
-    clear_metered(f, r, caps, &plan, &mut m).map_err(|e| match e {
+    ask(&lender, plan.peak - r)?;
+    clear_metered_lent(f, r, caps, &plan, &mut m, &lender).map_err(|e| match e {
         ClearError::Refused(s) => s,
         ClearError::Fault(Fault::Overrun, true) => format!("the denominators' lcm needs more than {} word operations (fewer or simpler denominators per call)", plan.limit),
         ClearError::Fault(f, _) => internal("the cleared denominators", f),
@@ -923,6 +945,10 @@ pub fn clear_lcm(f: &Factor, plan: &PlanClear, m: &mut Meter) -> Result<Vec<u64>
 
 /// [`clear_reply`] on the caller's meter (tests read it after a refusal).
 pub fn clear_metered(f: &Factor, r: u64, caps: &Caps, plan: &PlanClear, m: &mut Meter) -> Result<String, ClearError> {
+    clear_metered_lent(f, r, caps, plan, m, &None)
+}
+
+fn clear_metered_lent(f: &Factor, r: u64, caps: &Caps, plan: &PlanClear, m: &mut Meter, lender: &Lent) -> Result<String, ClearError> {
     let (lam, d) = (plan.lam as usize, plan.d_max as usize);
     let mut l = vec![0u64; lam + 1];
     let nl = {
@@ -930,7 +956,8 @@ pub fn clear_metered(f: &Factor, r: u64, caps: &Caps, plan: &PlanClear, m: &mut 
         let mut s = LcmScratch { ws: vec![0u64; ws], q: vec![0u64; d + 1], kx: vec![0u64; d + 1], ky: vec![0u64; d], prod: vec![0u64; lam + 1] };
         lcm(f, &mut l, &mut s, m, true).map_err(|e| ClearError::Fault(e, true))?
     };
-    let (bound, _) = admit_clear_b(f, &l[..nl], plan, m.used(), r, caps).map_err(ClearError::Refused)?;
+    let (bound, peak) = admit_clear_b(f, &l[..nl], plan, m.used(), r, caps).map_err(ClearError::Refused)?;
+    ask(lender, peak - r).map_err(ClearError::Refused)?;
     let fault = |e| ClearError::Fault(e, false);
     let mut out = String::with_capacity(bound as usize);
     out.push_str("{\"ok\":{\"d\":\"");
@@ -1051,7 +1078,7 @@ pub fn compose_reply<R>(
     }
     let nb = if na == 1 { 0 } else { crate::pdivrem::norm_len(b) };
     let constant = if nb == 0 {
-        Some(scan(a.text.split(',').next().unwrap())?)
+        Some(scan_any(a.text.split(',').next().unwrap())?)
     } else {
         None
     };
@@ -1059,13 +1086,12 @@ pub fn compose_reply<R>(
     if a.all_zero {
         return Ok("{\"ok\":\"\"}".to_string());
     }
-    let caps = Caps { int: zmul::Caps { peak: u64::MAX, ..zmul::CAPS }, ..CAPS };
+    let caps = NO_CAPS;
     let plan_a = admit_clear(a, request, &caps)?.unwrap();
     let plan_b = if nb == 0 { None } else { admit_clear(b, request, &caps)? };
-    // The denominators' lcms run within the clearing admission's own work
-    // bound. The composition itself has no work cap (the engine cost
-    // policy): an accounting meter counts its work and polls Stop, and its
-    // memory is reserved on the ledger first.
+    // Neither the denominators' lcms nor the composition has a work cap (the
+    // engine cost policy): their meters count the work and poll Stop, and
+    // their memory is reserved on the ledger first.
     let mut clear_meter = Meter::new(plan_a.limit);
     let _clear = reserve(plan_a.row + plan_b.map_or(0, |plan| plan.row))?;
     let da = if a.sd == a.tokens { vec![1] } else { clear_lcm(a, &plan_a, &mut clear_meter).map_err(compose_fault)? };

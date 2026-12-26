@@ -25,8 +25,8 @@ const DEADLINE_MS = 200;
 // (a Stop at a fraction f of the calibration call is tested only when the
 // call's rest after the flag, ms (1 - f), is at least twice the deadline: a
 // call that ignored the flag would then run visibly past it. A fixed shape
-// gets faster with the hardware, and these shapes are already at the
-// engine's caps, so a fraction too late for this runner is skipped, never
+// gets faster with the hardware, and these shapes keep a call
+// short, so a fraction too late for this runner is skipped, never
 // failed; the native Stop tests pin the poll cadence on any hardware)
 const MIN_REST_MS = 2 * DEADLINE_MS;
 
@@ -87,11 +87,9 @@ const rnd = (limbs: number) => {
 const rpairs = (n: number, sign: string) => range(n, () => `${sign}${rnd(4).toString(16)}/${(P * rnd(48)).toString(16)}`);
 
 // (shapes long enough that a Stop at a quarter or
-// half of the call is tested, not outrun by the call's own end, within the
-// request's 16 MiB and the reply's and memory's caps; the integral's work is
-// too little per request byte to reach it, and an evaluation's whole cap is
-// about 1.2 s here, too near the floor: their Stops are pinned by the native
-// tests)
+// half of the call is tested, not outrun by the call's own end, of a few
+// MB of request at most; the integral's and an evaluation's Stops are pinned
+// by the native tests)
 const shapes: [string, string, string, string][] = [
   ["product-heavy: the 1500th derivative of 6000 10,000-bit integers", "qpoly_derivative", range(6000, (i) => `${hx(i + 1)}${"a".repeat(2560)}`), "5dc"],
   ["gcd-heavy: 44,000 rationals by a 500/1600-bit rational", "qpoly_scale", range(44000, (i) => `${hx(i * 7 + 1)}${"d".repeat(150)}/${hx((i % 97) + 3)}${"b".repeat(100)}`), `-${"e7".repeat(62)}/${"9".repeat(400)}`],

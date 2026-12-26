@@ -1,14 +1,8 @@
 {
  "engine/arith/src/qpoly.rs ::  :: pub const CAPS: Caps = Caps { int: zmul::CAPS, reply: REPLY_MAX }; #0": {
-  "class": "1+3",
-  "disposition": {
-   "1": "shared",
-   "3": {
-    "followup": "FU-B18-3"
-   }
-  },
+  "class": "none",
   "owner": "qpoly_mul",
-  "reason": "qpoly_mul's fixed caps (zmul's five, and the reply's bytes <= 64 MiB) and phase A's metered lcm work within them, admitted before what they size; each refusal names the cap and the way around it"
+  "reason": "checks the caps it is given; the ops give none (NO_CAPS, #25226 and #25247: the memory ledger decides), only a call within fixed caps (the tests) does"
  },
  "engine/arith/src/qpoly.rs ::  :: pub const NO_CAPS: Caps = Caps { int: zmul::NO_CAPS, reply: u64::MAX }; #0": {
   "class": "none",
@@ -16,15 +10,9 @@
   "reason": "no cap: a product of polynomials is admitted by the memory ledger alone (#25226)"
  },
  "engine/arith/src/qpoly.rs ::  :: pub const REPLY_MAX: u64 = zmul::PEAK_MAX; #0": {
-  "class": "1+3",
-  "disposition": {
-   "1": "shared",
-   "3": {
-    "followup": "FU-B18-3"
-   }
-  },
+  "class": "none",
   "owner": "qpoly_mul",
-  "reason": "qpoly_mul's fixed caps (zmul's five, and the reply's bytes <= 64 MiB) and phase A's metered lcm work within them, admitted before what they size; each refusal names the cap and the way around it"
+  "reason": "checks the caps it is given; the ops give none (NO_CAPS, #25226 and #25247: the memory ledger decides), only a call within fixed caps (the tests) does"
  },
  "engine/arith/src/qpoly.rs :: admit_a :: Ok(Some(PlanA { lam_a, lam_b, lam, d_max: d, row, peak, limit })) #0": {
   "class": "none",
@@ -37,26 +25,14 @@
   "reason": "qpoly_mul's derived bounds, plumbing (the meter's limit, the plan's sizes) or a test assertion: refuses nothing itself"
  },
  "engine/arith/src/qpoly.rs :: admit_a :: let limit = caps.int.work.checked_sub(r).ok_or_else(|| format!(\"the request's bytes = {} leave no work within {} ({})\", r, caps.int.work, HOW))?; #0": {
-  "class": "1+3",
-  "disposition": {
-   "1": "shared",
-   "3": {
-    "followup": "FU-B18-3"
-   }
-  },
+  "class": "none",
   "owner": "qpoly_mul",
-  "reason": "qpoly_mul's fixed caps (zmul's five, and the reply's bytes <= 64 MiB) and phase A's metered lcm work within them, admitted before what they size; each refusal names the cap and the way around it"
+  "reason": "checks the caps it is given; the ops give none (NO_CAPS, #25226 and #25247: the memory ledger decides), only a call within fixed caps (the tests) does"
  },
  "engine/arith/src/qpoly.rs :: admit_b :: if fixed > budget { #0": {
-  "class": "1+3",
-  "disposition": {
-   "1": "shared",
-   "3": {
-    "followup": "FU-B18-3"
-   }
-  },
+  "class": "none",
   "owner": "qpoly_mul",
-  "reason": "qpoly_mul's fixed caps (zmul's five, and the reply's bytes <= 64 MiB) and phase A's metered lcm work within them, admitted before what they size; each refusal names the cap and the way around it"
+  "reason": "checks the caps it is given; the ops give none (NO_CAPS, #25226 and #25247: the memory ledger decides), only a call within fixed caps (the tests) does"
  },
  "engine/arith/src/qpoly.rs :: admit_b :: let (lam, ns, ds) = (lam_a.max(lam_b), a.n_max.max(b.n_max), a.d_max.max(b.d_max)); #0": {
   "class": "none",
@@ -89,26 +65,14 @@
   "reason": "qpoly_clear's derived bounds, plumbing (the meter's limit, the plan's sizes), an internal invariant or a test assertion: refuses nothing itself"
  },
  "engine/arith/src/qpoly.rs :: admit_clear :: let limit = caps.int.work.checked_sub(r).ok_or_else(|| format!(\"the request's bytes = {} leave no work within {} ({})\", r, caps.int.work, HOW))?; #0": {
-  "class": "1+3",
-  "disposition": {
-   "1": "shared",
-   "3": {
-    "followup": "FU-B18-3"
-   }
-  },
+  "class": "none",
   "owner": "qpoly_clear",
-  "reason": "qpoly_clear's fixed caps (zmul's five, and the reply's bytes <= 64 MiB, those of qpoly_mul) and its metered lcm work within them, admitted before what they size; each refusal names the cap and the way around it"
+  "reason": "checks the caps it is given; the ops give none (NO_CAPS, #25226 and #25247: the memory ledger decides), only a call within fixed caps (the tests) does"
  },
  "engine/arith/src/qpoly.rs :: admit_clear_b :: if work > budget { #0": {
-  "class": "1+3",
-  "disposition": {
-   "1": "shared",
-   "3": {
-    "followup": "FU-B18-3"
-   }
-  },
+  "class": "none",
   "owner": "qpoly_clear",
-  "reason": "qpoly_clear's fixed caps (zmul's five, and the reply's bytes <= 64 MiB, those of qpoly_mul) and its metered lcm work within them, admitted before what they size; each refusal names the cap and the way around it"
+  "reason": "checks the caps it is given; the ops give none (NO_CAPS, #25226 and #25247: the memory ledger decides), only a call within fixed caps (the tests) does"
  },
  "engine/arith/src/qpoly.rs :: admit_clear_b :: let budget = caps.int.work.checked_sub(spent).ok_or_else(|| format!(\"{}: phase A's count passed its limit\", INTERNAL_PREFIX))?; #0": {
   "class": "none",
@@ -130,26 +94,20 @@
   "owner": "qpoly_clear",
   "reason": "qpoly_clear's derived bounds, plumbing (the meter's limit, the plan's sizes), an internal invariant or a test assertion: refuses nothing itself"
  },
- "engine/arith/src/qpoly.rs :: clear_metered :: let (lam, d) = (plan.lam as usize, plan.d_max as usize); #0": {
+ "engine/arith/src/qpoly.rs :: clear_metered_lent :: let (lam, d) = (plan.lam as usize, plan.d_max as usize); #0": {
   "class": "none",
-  "owner": "qpoly_clear",
-  "reason": "qpoly_clear's derived bounds, plumbing (the meter's limit, the plan's sizes), an internal invariant or a test assertion: refuses nothing itself"
+  "owner": "qpoly ops",
+  "reason": "a figure of the admitted plan or its fault text: the ops pass NO_CAPS, so only a call within fixed caps (the tests) meets it"
  },
- "engine/arith/src/qpoly.rs :: clear_reply :: ClearError::Fault(Fault::Overrun, true) => format!(\"the denominators' lcm needs more than {} word operations (fewer or simpler denominators per call)\", plan.limit), #0": {
-  "class": "1+3",
-  "disposition": {
-   "1": "shared",
-   "3": {
-    "followup": "FU-B18-3"
-   }
-  },
-  "owner": "qpoly_clear",
-  "reason": "qpoly_clear's fixed caps (zmul's five, and the reply's bytes <= 64 MiB, those of qpoly_mul) and its metered lcm work within them, admitted before what they size; each refusal names the cap and the way around it"
- },
- "engine/arith/src/qpoly.rs :: clear_reply :: let mut m = Meter::new(plan.limit); #0": {
+ "engine/arith/src/qpoly.rs :: clear_reply_lent :: ClearError::Fault(Fault::Overrun, true) => format!(\"the denominators' lcm needs more than {} word operations (fewer or simpler denominators per call)\", plan.limit), #0": {
   "class": "none",
-  "owner": "qpoly_clear",
-  "reason": "qpoly_clear's derived bounds, plumbing (the meter's limit, the plan's sizes), an internal invariant or a test assertion: refuses nothing itself"
+  "owner": "qpoly ops",
+  "reason": "a figure of the admitted plan or its fault text: the ops pass NO_CAPS, so only a call within fixed caps (the tests) meets it"
+ },
+ "engine/arith/src/qpoly.rs :: clear_reply_lent :: let mut m = Meter::new(plan.limit); #0": {
+  "class": "none",
+  "owner": "qpoly ops",
+  "reason": "a figure of the admitted plan or its fault text: the ops pass NO_CAPS, so only a call within fixed caps (the tests) meets it"
  },
  "engine/arith/src/qpoly.rs :: clear_scratch :: let (ns, ds) = (f.n_max as usize, f.d_max as usize); #0": {
   "class": "none",
@@ -166,25 +124,10 @@
   "owner": "poly_compose",
   "reason": "A derived size, or the text of a refusal emitted by the composition meter."
  },
- "engine/arith/src/qpoly.rs :: compose_reply :: let caps = Caps { int: zmul::Caps { peak: u64::MAX, ..zmul::CAPS }, ..CAPS }; #0": {
-  "class": "3",
-  "disposition": {
-   "3": {
-    "followup": "FU-B18-3"
-   }
-  },
-  "owner": "poly_compose",
-  "reason": "Composition uses one meter with the existing polynomial work budget. Its peak is reserved on the memory ledger."
- },
  "engine/arith/src/qpoly.rs :: compose_reply :: let mut clear_meter = Meter::new(plan_a.limit); #0": {
-  "class": "3",
-  "disposition": {
-   "3": {
-    "followup": "FU-B18-3"
-   }
-  },
+  "class": "none",
   "owner": "poly_compose",
-  "reason": "The denominators' lcms before a composition run within the clearing admission's work bound, as qpoly_clear's do. The composition itself has no work cap."
+  "reason": "checks the caps it is given; the ops give none (NO_CAPS, #25226 and #25247: the memory ledger decides), only a call within fixed caps (the tests) does"
  },
  "engine/arith/src/qpoly.rs :: compose_reply :: let mut meter = Meter::accounting(u64::MAX); #0": {
   "class": "none",
@@ -202,15 +145,9 @@
   "reason": "A derived size, or the text of a refusal emitted by the composition meter."
  },
  "engine/arith/src/qpoly.rs :: lcms :: Fault::Overrun => format!(\"the denominators' lcm needs more than {} word operations (fewer or simpler denominators per call)\", plan.limit), #0": {
-  "class": "1+3",
-  "disposition": {
-   "1": "shared",
-   "3": {
-    "followup": "FU-B18-3"
-   }
-  },
+  "class": "none",
   "owner": "qpoly_mul",
-  "reason": "qpoly_mul's fixed caps (zmul's five, and the reply's bytes <= 64 MiB) and phase A's metered lcm work within them, admitted before what they size; each refusal names the cap and the way around it"
+  "reason": "checks the caps it is given; the ops give none (NO_CAPS, #25226 and #25247: the memory ledger decides), only a call within fixed caps (the tests) does"
  },
  "engine/arith/src/qpoly.rs :: lcms :: let mut m = Meter::new(plan.limit); #0": {
   "class": "none",
@@ -238,37 +175,19 @@
   "reason": "qpoly_mul's derived bounds, plumbing (the meter's limit, the plan's sizes) or a test assertion: refuses nothing itself"
  },
  "engine/arith/src/qpoly.rs :: over :: fn over(what: &str, value: u64, max: u64) -> Result<(), String> { #0": {
-  "class": "1+3",
-  "disposition": {
-   "1": "shared",
-   "3": {
-    "followup": "FU-B18-3"
-   }
-  },
+  "class": "none",
   "owner": "qpoly_mul",
-  "reason": "qpoly_mul's fixed caps (zmul's five, and the reply's bytes <= 64 MiB) and phase A's metered lcm work within them, admitted before what they size; each refusal names the cap and the way around it"
+  "reason": "checks the caps it is given; the ops give none (NO_CAPS, #25226 and #25247: the memory ledger decides), only a call within fixed caps (the tests) does"
  },
  "engine/arith/src/qpoly.rs :: over :: if value > max { #0": {
-  "class": "1+3",
-  "disposition": {
-   "1": "shared",
-   "3": {
-    "followup": "FU-B18-3"
-   }
-  },
+  "class": "none",
   "owner": "qpoly_mul",
-  "reason": "qpoly_mul's fixed caps (zmul's five, and the reply's bytes <= 64 MiB) and phase A's metered lcm work within them, admitted before what they size; each refusal names the cap and the way around it"
+  "reason": "checks the caps it is given; the ops give none (NO_CAPS, #25226 and #25247: the memory ledger decides), only a call within fixed caps (the tests) does"
  },
  "engine/arith/src/qpoly.rs :: over :: return Err(format!(\"{} = {} is more than {} ({})\", what, value, max, HOW)); #0": {
-  "class": "1+3",
-  "disposition": {
-   "1": "shared",
-   "3": {
-    "followup": "FU-B18-3"
-   }
-  },
+  "class": "none",
   "owner": "qpoly_mul",
-  "reason": "qpoly_mul's fixed caps (zmul's five, and the reply's bytes <= 64 MiB) and phase A's metered lcm work within them, admitted before what they size; each refusal names the cap and the way around it"
+  "reason": "checks the caps it is given; the ops give none (NO_CAPS, #25226 and #25247: the memory ledger decides), only a call within fixed caps (the tests) does"
  },
  "engine/arith/src/qpoly.rs :: product :: let (lam, ns, ds) = (l.na.max(l.nb), a.n_max.max(b.n_max) as usize, a.d_max.max(b.d_max) as usize); #0": {
   "class": "none",
@@ -291,15 +210,9 @@
   "reason": "a field of the admitted plan, a figure derived from the operands: refuses nothing itself"
  },
  "engine/arith/src/qpoly.rs :: scan :: scan_with(text, false, zmul::REQUEST_MAX, zmul::TOKEN_DIGITS_MAX) #0": {
-  "class": "1+3",
-  "disposition": {
-   "1": "shared",
-   "3": {
-    "followup": "FU-B18-3"
-   }
-  },
+  "class": "none",
   "owner": "qpoly_mul",
-  "reason": "the fixed caps of the Q[x] calls but qpoly_mul (zmul's five, and the reply's bytes <= 64 MiB) and phase A's metered lcm work within them, admitted before what they size; each refusal names the cap and the way around it"
+  "reason": "checks the caps it is given; the ops give none (NO_CAPS, #25226 and #25247: the memory ledger decides), only a call within fixed caps (the tests) does"
  },
  "engine/arith/src/qpoly.rs :: scan_any :: scan_with(text, false, u64::MAX, usize::MAX) #0": {
   "class": "none",
@@ -307,15 +220,14 @@
   "reason": "no cap: a product of polynomials is admitted by the memory ledger alone (#25226)"
  },
  "engine/arith/src/qpoly.rs :: scan_ints :: scan_with(text, true, zmul::REQUEST_MAX, zmul::TOKEN_DIGITS_MAX) #0": {
-  "class": "1+3",
-  "disposition": {
-   "1": "shared",
-   "3": {
-    "followup": "FU-B18-3"
-   }
-  },
+  "class": "none",
   "owner": "qpoly_mul",
-  "reason": "the fixed caps of the Q[x] calls but qpoly_mul (zmul's five, and the reply's bytes <= 64 MiB) and phase A's metered lcm work within them, admitted before what they size; each refusal names the cap and the way around it"
+  "reason": "checks the caps it is given; the ops give none (NO_CAPS, #25226 and #25247: the memory ledger decides), only a call within fixed caps (the tests) does"
+ },
+ "engine/arith/src/qpoly.rs :: scan_ints_any :: scan_with(text, true, u64::MAX, usize::MAX) #0": {
+  "class": "none",
+  "owner": "qpoly ops",
+  "reason": "no cap: these operations on polynomials ask the memory ledger alone (#25247)"
  },
  "engine/arith/src/qpoly.rs :: scan_with :: f.d_max = f.d_max.max(ld); #0": {
   "class": "none",
@@ -328,37 +240,19 @@
   "reason": "qpoly_mul's derived bounds, plumbing (the meter's limit, the plan's sizes) or a test assertion: refuses nothing itself"
  },
  "engine/arith/src/qpoly.rs :: scan_with :: fn scan_with(text: &str, ints: bool, max_tokens: u64, max_digits: usize) -> Result<Factor<'_>, String> { #0": {
-  "class": "1+3",
-  "disposition": {
-   "1": "shared",
-   "3": {
-    "followup": "FU-B18-3"
-   }
-  },
+  "class": "none",
   "owner": "qpoly_mul",
-  "reason": "the fixed caps of the Q[x] calls but qpoly_mul (zmul's five, and the reply's bytes <= 64 MiB) and phase A's metered lcm work within them, admitted before what they size; each refusal names the cap and the way around it"
+  "reason": "checks the caps it is given; the ops give none (NO_CAPS, #25226 and #25247: the memory ledger decides), only a call within fixed caps (the tests) does"
  },
  "engine/arith/src/qpoly.rs :: scan_with :: if i as u64 >= max_tokens { #0": {
-  "class": "1+3",
-  "disposition": {
-   "1": "shared",
-   "3": {
-    "followup": "FU-B18-3"
-   }
-  },
+  "class": "none",
   "owner": "qpoly_mul",
-  "reason": "the fixed caps of the Q[x] calls but qpoly_mul (zmul's five, and the reply's bytes <= 64 MiB) and phase A's metered lcm work within them, admitted before what they size; each refusal names the cap and the way around it"
+  "reason": "checks the caps it is given; the ops give none (NO_CAPS, #25226 and #25247: the memory ledger decides), only a call within fixed caps (the tests) does"
  },
  "engine/arith/src/qpoly.rs :: scan_with :: if n.len() > max_digits || d.len() > max_digits { #0": {
-  "class": "1+3",
-  "disposition": {
-   "1": "shared",
-   "3": {
-    "followup": "FU-B18-3"
-   }
-  },
+  "class": "none",
   "owner": "qpoly_mul",
-  "reason": "the fixed caps of the Q[x] calls but qpoly_mul (zmul's five, and the reply's bytes <= 64 MiB) and phase A's metered lcm work within them, admitted before what they size; each refusal names the cap and the way around it"
+  "reason": "checks the caps it is given; the ops give none (NO_CAPS, #25226 and #25247: the memory ledger decides), only a call within fixed caps (the tests) does"
  },
  "engine/arith/src/qpoly.rs :: scan_with :: let mut f = Factor { text, tokens: 0, all_zero: true, num_bits: 0, n_max: 0, d_max: 0, sd: 0, n_sum: 0, d_sum: 0, a1: 0, a2: 0, nz_tokens: 0, nz_d_sum: 0, nz_a1: 0, nz_a2: 0 }; #0": {
   "class": "none",
@@ -376,25 +270,13 @@
   "reason": "qpoly_mul's derived bounds, plumbing (the meter's limit, the plan's sizes) or a test assertion: refuses nothing itself"
  },
  "engine/arith/src/qpoly.rs :: scan_with :: return Err(format!(\"a coefficient of more than {} hex digits\", max_digits)); #0": {
-  "class": "1+3",
-  "disposition": {
-   "1": "shared",
-   "3": {
-    "followup": "FU-B18-3"
-   }
-  },
+  "class": "none",
   "owner": "qpoly_mul",
-  "reason": "the fixed caps of the Q[x] calls but qpoly_mul (zmul's five, and the reply's bytes <= 64 MiB) and phase A's metered lcm work within them, admitted before what they size; each refusal names the cap and the way around it"
+  "reason": "checks the caps it is given; the ops give none (NO_CAPS, #25226 and #25247: the memory ledger decides), only a call within fixed caps (the tests) does"
  },
  "engine/arith/src/qpoly.rs :: scan_with :: return Err(format!(\"more than {} coefficients\", max_tokens)); #0": {
-  "class": "1+3",
-  "disposition": {
-   "1": "shared",
-   "3": {
-    "followup": "FU-B18-3"
-   }
-  },
+  "class": "none",
   "owner": "qpoly_mul",
-  "reason": "the fixed caps of the Q[x] calls but qpoly_mul (zmul's five, and the reply's bytes <= 64 MiB) and phase A's metered lcm work within them, admitted before what they size; each refusal names the cap and the way around it"
+  "reason": "checks the caps it is given; the ops give none (NO_CAPS, #25226 and #25247: the memory ledger decides), only a call within fixed caps (the tests) does"
  }
 }
