@@ -27,7 +27,7 @@ import itertools
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import NULL, RList, RVector
+from .values import NULL, RList, RVector, taken
 
 MAX_PRINT = 100000
 
@@ -86,6 +86,7 @@ def _extents(sess, call, v, what):
 def _atomic_data(v, what):
     if v is NULL:
         return "logical", []
+    v = taken(v)
     if not isinstance(v, RVector) or (v.attrs and "class" in v.attrs):
         raise NotSupported("%s of this kind of value" % what)
     return v.type, v.data

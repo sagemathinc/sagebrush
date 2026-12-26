@@ -434,6 +434,8 @@ def type_sum(col):
         return "ord" if has_class(col, "ordered") else "fct"
     if has_class(col, "Date"):
         return "date"
+    if has_class(col, "difftime"):
+        return None
     return {"double": "dbl", "integer": "int", "character": "chr", "logical": "lgl", "complex": "cpl"}.get(col.type)
 
 

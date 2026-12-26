@@ -12,7 +12,7 @@ NA).  Every result's size is reserved before it is built (§8.5).
 
 from . import fmt, mem
 from .eval import LazyArg, NotSupported, RError, _argument_order, _named, force_arg
-from .values import MISSING, NULL, Lang, RBuiltin, RList, RVector, Sym, cplx_of, cplx_parts, sym
+from .values import MISSING, NULL, Lang, RBuiltin, RList, RVector, Sym, cplx_of, cplx_parts, sym, taken
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 
@@ -100,7 +100,7 @@ def _dimnames_arg(v, nr, nc, call):
 def matrix(sess, call, args):
     """matrix(data, nrow, ncol, byrow, dimnames): data recycled in column order (row order with byrow)."""
     a = dict(args)
-    data = a.get("data", RVector("logical", [None]))
+    data = taken(a.get("data", RVector("logical", [None])))
     _atomic(data, "matrix()")
     vals = data.data
     n = len(vals)
@@ -165,6 +165,7 @@ def _operand(v, call):
         if isinstance(v, RVector) and v.type == "complex":
             raise NotSupported("complex matrix products")
         raise RError("requires numeric/complex matrix/vector arguments", call)
+    v = taken(v)
     _atomic(v, "%*%")
     return v
 
@@ -306,6 +307,7 @@ def bind(sess, call, args, cols):
         if isinstance(v, RList):
             raise NotSupported("cbind/rbind of lists")
         if v is not NULL:
+            v = taken(v)
             _atomic(v, "cbind/rbind")
         if tag is None:
             e = call.args[i][1]
@@ -1275,6 +1277,7 @@ def diag(sess, call, args):
     else:
         if not isinstance(x, RVector):
             raise NotSupported("diag() of this kind of value")
+        x = taken(x)
         _atomic(x, "diag()")
         if len(x.data) == 1 and "nrow" not in a and "ncol" not in a:
             if x.type == "complex":
@@ -1346,7 +1349,8 @@ def outer(sess, call, args):
     nx, ny = len(xs.data), len(ys.data)
     xn, yn = _names_of(xs), _names_of(ys)
     if star:
-        return _outer_product(sess, x, y, xs, ys, nx, ny, xn, yn)
+        # (as.vector() takes a date's or a time difference's numbers, R 4.5.3)
+        return _outer_product(sess, taken(x), taken(y), xs, ys, nx, ny, xn, yn)
     name = _match_fun(sess, fun)
     f = sess.function(name, call)
     fun_call = Lang(sym("FUN"), [(None, sym("X")), (None, sym("Y")), (None, sym("..."))])

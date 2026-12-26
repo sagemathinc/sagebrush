@@ -15,7 +15,7 @@ import re
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, sym
+from .values import MISSING, NULL, Lang, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, sym, taken
 
 INT_MAX = 2147483647
 TYPES = ("logical", "integer", "double", "complex", "character")
@@ -570,8 +570,8 @@ def _coercion(to):
                 # such as form= is not: R 4.5.3)
                 sess.warn("as.character(td, ..) no longer obeys a 'format' argument; use format(td, ..) ?", method)
             return RVector("character", text_of(v))
-        if to == "character" and has_class(v, "difftime"):
-            raise NotSupported("as.character() of a difftime value")
+        if to == "character":
+            v = taken(v)
         from .factors import is_factor, labels_of
         if is_factor(v):
             # (a factor's labels to character and logical, its codes to numbers: R 4.5.3)

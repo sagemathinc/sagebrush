@@ -36,7 +36,7 @@ import math
 
 from . import fmt, mem
 from .eval import NotSupported, RError
-from .values import NULL, RList, RVector
+from .values import NULL, RList, RVector, taken
 
 TOLERANCE = math.sqrt(2.220446049250313e-16)
 
@@ -69,6 +69,36 @@ def _mode(v):
         if v.type in ("logical", "character"):
             return v.type
     return None
+
+
+def _class_messages(target, current):
+    """What all.equal() says of the attributes where one of the two is a Date or a time difference, and whether it goes
+    on to compare the numbers (R 4.5.3, each pair measured; None: neither is one).  With names on a time difference R
+    writes more lines, on its units: refused."""
+    pair = [target, current]
+    if all(taken(v) is v for v in pair):
+        return None
+    if any(set(taken(v).attrs or ()) - {"names"} if isinstance(v, RVector) else True for v in pair):
+        return None
+    what = [_mode(v) if taken(v) is v else v.attrs["class"].data[0] for v in pair]
+    names = [_names(taken(v)) for v in pair]
+    lengths = [] if len(target.data) == len(current.data) else ["Lengths: %d, %d" % (len(target.data), len(current.data))]
+    if names != [None, None] and what != ["Date", "Date"] and (what[0] != what[1] or names[0] != names[1]) or not all(w in ("numeric", "Date", "difftime") for w in what):
+        raise NotSupported("all.equal() of a date or time difference with this value")
+    last = "target is %s, current is %s" % tuple(what)
+    if what[0] == "numeric":
+        return lengths + ["Attributes: < target is NULL, current is list >", last], False
+    if what[1] == "numeric":
+        return lengths + ["Attributes: < Modes: list, NULL >", "Attributes: < Lengths: %d, 0 >" % (1 if what[0] == "Date" else 2),
+                "Attributes: < names for target but not for current >", "Attributes: < current is not list-like >", last], False
+    if what[0] != what[1]:
+        return lengths + ["Attributes: < Length mismatch: comparison on first 1 components >",
+                "Attributes: < Component “class”: 1 string mismatch >", last], False
+    if what[0] == "difftime" and list(target.attrs["units"].data) != list(current.attrs["units"].data):
+        if lengths:
+            raise NotSupported("all.equal() of time differences of different units and lengths")
+        return ["Attributes: < Component “units”: 1 string mismatch >"], True
+    return [], True
 
 
 def _checked(v, what):
@@ -206,13 +236,18 @@ def all_equal(sess, call, args):
     current = _arg(args, "current")
     if target is None or current is None:
         raise NotSupported("all.equal() without both a target and a current")
+    classes = _class_messages(target, current)
+    if classes is not None:
+        target, current = taken(target), taken(current)
     target, current = _checked(target, "target"), _checked(current, "current")
     tol, scale = _options(call, args, _mode(target) == "numeric")
     mt, mc = _mode(target), _mode(current)
     nt = 0 if target is NULL else len(target.data)
     nc = 0 if current is NULL else len(current.data)
-    msgs = []
-    if mt != mc:
+    msgs, compared = classes or ([], True)
+    if not compared:
+        pass
+    elif mt != mc:
         if _names(target) is not None or _names(current) is not None:
             raise NotSupported("all.equal() of values of different modes with names")
         msgs.append("Modes: %s, %s" % (mt, mc))

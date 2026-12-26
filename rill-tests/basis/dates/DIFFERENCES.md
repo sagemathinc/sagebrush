@@ -46,8 +46,16 @@ About 9,900 ordinary programs were run in Rill and in R 4.5.3. Beside the wanted
 - `quarters()` of a missing date is NA, in R "QNA"; of no dates character(0), in R "Q".
 - `cut(d, n)` without `labels =` is refused where R and its help page name the intervals differently (BASIS.md, J4), as in `cut(as.Date("2024-01-01") + 0:9, 4)`.
 - What needs today's date is refused: `Sys.Date()`, `as.Date("15", "%d")`, `as.Date("2024", "%Y")`.
-- `seq()` with a date that isn't its first argument is refused: `seq("week", from = d, to = d + 9)`. R gives an error or bare numbers.
+- `seq()` with a date or a time difference that doesn't reach its method: with a step, `seq("week", from = d, to = d + 9)` or `seq(0, 9, by = as.difftime(1, units = "days"))`, between differences of two units, and from a number to a date with three values or more, it is refused. R gives an error, bare numbers or a time difference. Without a step it is answered (BASIS.md, J12).
+- `as.Date("2024 11 Sun", "%Y %W %a")` is "2024-03-17", in R "2024-03-10". The weeks of `%W` begin on Monday (?strptime), so the Sunday of week 11 is the 17th; both programs also write 2024-03-17 as "2024 11 Sun".
+- `mean(as.difftime(NaN, units = "days"), trim = 0.1)` is NaN, in R NA; the same for any difference with a NaN and a `trim` above 0. Without `trim` both give NaN.
+- `summary(d, NULL)` and `summary(s, NULL)` give the summary; in R they are errors ("invalid second argument of length 0").
+- `round.Date(d)` called by its full name gives the rounded dates; R stops with "generic function not specified". `round(d)` is the same in both.
+- `diff(d, na.rm = stop("x"))` is an error; R never evaluates an argument that diff() passes over.
+- formatC() of a time difference gives R's text without the attribute `units` that R prints under it.
+- all.equal() of a date or a time difference with a text, a factor, a matrix or NULL is refused, and so is one with names beside another class; R lists what differs.
+- A tibble with a column of time differences isn't printed (R heads it `<drtn>`), and `factor(as.Date(Inf))` is refused.
 - `print(d, na.print = )` and `print(d, print.gap = )` are refused, as for every vector in Rill.
 - Order of evaluation. seq(), cut(), diff(), sort(), format(), mean(), trunc() and summary() evaluate their arguments as they are written; R looks at the date first and then at the others in the order of BASIS.md, J2. It shows only where arguments have effects on each other: after `set.seed(1)`, `seq(as.Date(sample(20000, 1)), by = sample(c("day", "week", "month"), 1), length.out = sample(5, 1))` gives four dates in R, here one. Called as `seq.Date()`, `cut.Date()` and `format.Date()` they follow R.
 - `c(recursive = NULL, as.difftime(3, units = "days"))` is refused; R gives 3.
-- Rill's own gaps that show with dates, outside this part: head() and tail(), data.frame(), str(), lapply(), pretty(), plot() of dates; match() and %in% of a date with a text; levels of a factor that don't fit on one line; `format(NA_real_, nsmall = 2)`, which has a blank too many, so also `format(as.difftime(NA_real_, units = "days"), nsmall = 2)`.
+- Rill's own gaps that show with dates, outside this part: head() and tail(), str(), pretty(), plot() of dates; summary(), merge() and rbind() of a data frame that has a column of them; printing a list that holds them; match() and %in% of a date with a text; levels of a factor that don't fit on one line; `format(NA_real_, nsmall = 2)`, which has a blank too many, so also `format(as.difftime(NA_real_, units = "days"), nsmall = 2)`.

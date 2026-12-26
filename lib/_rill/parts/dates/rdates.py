@@ -1022,7 +1022,8 @@ def format_span(sess, call, args):
     x = need(got, "x")
     if kind(x) != "span":
         raise RError("format() needs a time difference here", None)
-    more = further(rest, FORMAT_TABLE, ("trim", "digits"))
+    more = further([(n, RVector("logical", [flag(v, "trim")])) if not i and not n and isinstance(v, RVector) and v.type in ("integer", "double") else (n, v)
+                    for i, (n, v) in enumerate(rest)], FORMAT_TABLE, ("trim", "digits"))
     names = names_of(x)
     texts = own("format.default", [("x", RVector(x.type, x.data, None))] + list(more.items())).data
     if x.data and ("with.units" not in got or yes(got["with.units"], "with.units")):
@@ -1438,6 +1439,7 @@ def sort_values(sess, call, args):
             raise RError("'decreasing' must be TRUE or FALSE", None)
         down = flag(down, "decreasing")
     last = got.get("na.last", RVector("logical", [None], None))
+    last = RVector("logical", [flag(last, "na.last")]) if isinstance(last, RVector) and last.type in ("integer", "double") and last.data != [None] else last
     if not isinstance(last, RVector) or last.type != "logical" or len(last.data) != 1:
         raise RError("'na.last' must be TRUE, FALSE or NA", None)
     data = x.data
@@ -1477,10 +1479,11 @@ def lagged(sess, call, args):
 
 
 def unit_of_steps(rest):
-    """M9: what diff() of dates hands on is the units (and the time zone) of difftime(); without units, or with "auto", days."""
+    """M9: what diff() of dates hands on is the units (and the time zone) of difftime(); without units, or with "auto", days.
+    Any other name is passed over, a shortened one too (R 4.5.3: diff(d, na.rm = TRUE) and diff(d, unit = "weeks") are diff(d))."""
     if any(not n for n, _ in rest):
         raise NotSupported("a further argument of diff() without a name")
-    unit = unit_named(fit(rest, "tz", "units")[0].get("units", NULL))
+    unit = unit_named(fit([(n, v) for n, v in rest if n in ("tz", "units")], "tz", "units")[0].get("units", NULL))
     return "days" if unit == "auto" else unit
 
 

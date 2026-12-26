@@ -5,8 +5,8 @@ import math
 from . import mem
 from .args import Closure, match
 from .eval import Callback, NotSupported, RError, _Promise, _aliased, _condition
-from .lists import RANK, _element, names_of
-from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, chr_, has_class, lgl, sym
+from .lists import RANK, _element as _bare_element, names_of
+from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, chr_, has_class, lgl, sym, taken
 
 # (the call lapply, sapply and vapply make of FUN, which names it in an error's header and on the "Calls:" line,
 # R 4.5.3: "Error in FUN(X[[i]], ...) : x", "Calls: lapply -> FUN")
@@ -20,9 +20,17 @@ FRAMES = {"lapply": ("lapply",), "sapply": ("sapply", "lapply"), "vapply": ("vap
 def _data(value, caller):
     if value is NULL:
         return RList([])
-    if not isinstance(value, (RVector, RList)) or value.attrs and set(value.attrs) - {"names"}:
+    if not isinstance(value, (RVector, RList)) or value.attrs and set(taken(value).attrs or ()) - {"names"}:
         raise NotSupported("%s on this kind of input" % caller)
     return value
+
+
+def _element(x, i):
+    """x's element i, of a date or a time difference with its class, as as.list() gives it (R 4.5.3)."""
+    v = _bare_element(x, i)
+    if isinstance(x, RVector) and x.attrs and "class" in x.attrs:
+        v.attrs = {k: x.attrs[k] for k in ("class", "units") if k in x.attrs}
+    return v
 
 
 def _names(names):
@@ -143,7 +151,7 @@ def _simplify(result, scalar_names=True):
     width = len(first)
     if not width or any(not isinstance(v, (RVector, RList)) or len(v) != width for v in result.data):
         return result
-    if any(v.attrs and set(v.attrs) != {"names"} for v in result.data):
+    if any(v.attrs and set(v.attrs) != {"names"} and set(taken(v).attrs or ()) - {"names"} for v in result.data):
         raise NotSupported("simplifying callback results with attributes other than names")
     names = names_of(result)
     if any(isinstance(v, RList) for v in result.data):
@@ -179,7 +187,8 @@ def _iterate(sess, call, args, name, callback=None):
         elif names is None and isinstance(x, RVector) and x.type == "character":
             names = x
         return (yield from _typed(sess, call, template, target, x, names, extra, use_names))
-    with mem.reserve(n, "list"):
+    # (the elements of a date or a time difference may stay, each with a class of its own)
+    with mem.reserve(n, "list", extra_bytes=mem.PART_BYTES * n if isinstance(x, RVector) and x.attrs and "class" in x.attrs else 0):
         data = []
         for i in range(n):
             data.append((yield _invoke(target, [(None, _element(x, i))], extra, FUN_CALL)))
@@ -206,6 +215,7 @@ def _simplify_flag(vals, key, call):
 
 def _typed(sess, call, template, target, x, names, extra, use_names):
     from .base import coerce_elt
+    template = taken(template)
     if not isinstance(template, RVector) or template.attrs and set(template.attrs) != {"names"}:
         raise NotSupported("vapply with this kind of FUN.VALUE")
     n, width, kind = len(x), len(template), template.type
@@ -252,7 +262,9 @@ def _multi(sess, call, args, map_only, callback=None):
     target = yield from _target(sess, vals["f" if map_only else "FUN"], call)
     vectors = []
     for tag, v in rest:
-        vectors.append((tag, _data((yield from _force(v, call)), name)))
+        v = yield from _force(v, call)
+        # (mapply() takes the numbers of a time difference and the elements of a Date as dates, R 4.5.3)
+        vectors.append((tag, _data(taken(v) if has_class(v, "difftime") else v, name)))
     sizes = [len(v) for _, v in vectors]
     more = _data((yield from _force(vals.get("MoreArgs", NULL), call)), name)
     if not isinstance(more, RList):
@@ -419,6 +431,9 @@ def _filter(sess, call, vals):
                 if names is not None:
                     kept_names.append(names.data[i])
         attrs = _names(chr_(kept_names) if names is not None else None)
+        if taken(x) is not x:
+            from .dates import restore
+            return restore(RVector(x.type, selected, attrs), x)
         return RList(selected, attrs) if isinstance(values, RList) else RVector(kind, selected, attrs)
 
 

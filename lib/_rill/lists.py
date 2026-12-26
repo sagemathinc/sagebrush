@@ -13,7 +13,7 @@ import math
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, taken
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 
@@ -296,6 +296,8 @@ def _leaves(x):
         if not isinstance(v, RVector):
             raise NotSupported("unlist() of this kind of value")
         if v.attrs and set(v.attrs) != {"names"}:
+            v = taken(v)
+        if v.attrs and set(v.attrs) != {"names"}:
             raise NotSupported("unlist() of a vector with attributes other than names")
         if v.attrs:
             any_name = True
@@ -335,6 +337,7 @@ def _unlist_names(x):
             if isinstance(v, RList):
                 stack.append([v, 0, [], t])
                 continue
+            v = taken(v)
             if t is not None:
                 acc.extend((nm, False) for nm in _c_names(t, v))
             else:

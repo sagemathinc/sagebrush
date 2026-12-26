@@ -50,6 +50,16 @@ def has_class(v, name):
     return cls is not None and name in cls.data
 
 
+def taken(v):
+    """What R's functions without a method for them take from a Date or a time difference: its numbers with their names,
+    dim and dimnames, without class and units (rill-tests/basis/dates/BASIS.md, J12).  Any other value as it is; a
+    function that refuses attributes asks this first."""
+    if not isinstance(v, RVector) or not v.attrs or "class" not in v.attrs or v.type not in ("logical", "integer", "double") \
+            or list(v.attrs["class"].data) not in (["Date"], ["difftime"]):
+        return v
+    return RVector(v.type, v.data, {k: a for k, a in v.attrs.items() if k not in ("class", "units")} or None)
+
+
 class RList:
     """A list (R's generic vector): its elements, each a value (an RVector, an RList or NULL), and its attributes
     (A3's lists: names only).  A class of its own, not an RVector type, so every builtin written for atomic
