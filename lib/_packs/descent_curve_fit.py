@@ -185,7 +185,10 @@ def _kernel(f, xdata, ydata, p0, sigma, transform, absolute, lb, ub, bounded, ja
     import _algos
     start = np.array(p0, dtype=np.float64)
     box = (np.array(lb, dtype=np.float64), np.array(ub, dtype=np.float64)) if bounded else (None, None)
-    # (a short first step: a long one can go past a pole of the model, k < 0 in v x / (k + x), and end in a worse minimum behind it)
+    weighted = y if sy is None else y / sy
+    # (a long first step can go past a pole of the model, k < 0 in v x / (k + x), and end in a worse minimum behind it; so can a
+    # short one, where the x begin close to 0.  So the best of three)
+    best, least = None, np.inf
     for radius in (0.1, 0.01, 1.0):
         try:
             # (its long difference steps may overflow in the model where nothing is wrong with the fit)
@@ -193,17 +196,33 @@ def _kernel(f, xdata, ydata, p0, sigma, transform, absolute, lb, ub, bounded, ja
                 # arrays, numbers, functions and results: FIT in engine/algos-descent/src/curve_fit.rs
                 got = _algos.call("descent", "curve-fit", (np.ascontiguousarray(y), sy, start, *box),
                                   (callable(jac), bool(absolute), _LOSSES[loss], scale, radius), (values, derivatives))
+                if type(got) is int:
+                    break
+                popt, pcov, numbers = got
+                status, rank, free = numbers[:3].tolist()
+                # (status 1: as many rows as parameters; rank below free: some direction has no effect here, and this may be no
+                # minimum)
+                if status > 1 or rank != free or not np.all(np.isfinite(popt)):
+                    continue
+                cost = numbers[3]
+                if loss != "linear":
+                    # (that is the sum of squares; what a loss makes least is another sum)
+                    from scipy._lsq import construct_loss_function
+                    r = values([popt]) - y
+                    cost = construct_loss_function(m, loss, scale)(r if sy is None else r / sy, cost_only=True)
         except _Leave:
-            return "limit" if calls > limit else None
-        if type(got) is int:
-            return None
-        popt, pcov, numbers = got
-        status, rank, free = numbers[:3].tolist()
-        # (status 1: as many rows as parameters; rank below free: some direction has no effect here, and this may be no minimum)
-        if status <= 1 and rank == free and np.all(np.isfinite(popt)):
+            if best is None:
+                return "limit" if calls > limit else None
             break
-    else:
+        if best is None or cost < least:
+            best, least = got, cost
+        # (an exact fit: none is better)
+        if loss == "linear" and cost <= 1e-20 * np.sum(weighted**2):
+            break
+    if best is None:
         return None
+    popt, pcov, numbers = best
+    free = numbers[2]
     # (with a loss, or a parameter at its bound, SciPy's covariance is another one)
     return popt, pcov if free == n and loss == "linear" and np.all(np.isfinite(pcov)) else None, numbers
 
