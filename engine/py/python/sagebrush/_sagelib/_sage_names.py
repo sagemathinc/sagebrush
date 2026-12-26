@@ -12,6 +12,7 @@ runs --check (see that script for what it verifies).
 NAMES = {
     'AA': '_sage_qqbar',
     'AbelianGroup': '_sage_groups',
+    'AdditiveAbelianGroup': '_sage_groups',
     'AffineSpace': '_sage_mpoly',
     'AlphabeticStrings': '_sage_coding',
     'AlternatingGroup': 'sage_permgroup',
@@ -401,6 +402,7 @@ ALIASES = {
 ALL = (
     'AA',
     'AbelianGroup',
+    'AdditiveAbelianGroup',
     'AffineSpace',
     'AlphabeticStrings',
     'AlternatingGroup',
