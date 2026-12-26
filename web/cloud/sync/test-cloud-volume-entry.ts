@@ -1,6 +1,7 @@
 // (test-cloud-volume.mjs's bundle: the browser's sync adapter, its client and the core's stand-in, as one module so
 // their classes are shared)
 export { VolumeSync, conflictName, inOrder, sha256, INDEX, small } from "../../workspace/cloud-volume.ts";
+export { RecordStore, MARK } from "../../workspace/record-store.ts";
 export { CloudClient, CloudError } from "../../workspace/cloud-client.ts";
 export { mockCore } from "../../workspace/cloud-core-mock.ts";
 export { CoreError } from "../../workspace/cloud-core.ts";

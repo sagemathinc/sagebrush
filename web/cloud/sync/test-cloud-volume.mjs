@@ -14,9 +14,11 @@
 //   SEED=<n> ROUNDS=1 node web/cloud/sync/test-cloud-volume.mjs    (one random round again; the first seed is printed)
 import { createHash } from "node:crypto";
 import { buildEntry, startCloud } from "./test-harness.mjs";
+import { fakeIndexedDB, KeyRange } from "./fake-idb.mjs";
 
 const M = await import("data:text/javascript," + encodeURIComponent(buildEntry("test-cloud-volume-entry.ts")));
-const { VolumeSync, CloudClient, CloudError, CoreError, mockCore, conflictName, inOrder, sha256, mountCloud, cloudParam, passphraseProblem, PASSPHRASE_COPY, INDEX, small } = M;
+const { VolumeSync, CloudClient, CloudError, CoreError, mockCore, conflictName, inOrder, sha256, mountCloud, cloudParam, passphraseProblem, PASSPHRASE_COPY, INDEX, small, RecordStore, MARK } = M;
+globalThis.IDBKeyRange = KeyRange;
 
 const { myFilesFiles, Given, claimFor } = M;
 const { workspaceFiles } = await import("data:text/javascript," + encodeURIComponent(buildEntry("../../workspace/cloud-volume-ws.ts")));
@@ -540,6 +542,7 @@ async function races(seed, count, mine = false) {
       interrupted(d);
       // (what it had to report, the next one does; but for a store that may have refused to keep it)
       if (!fulls) for (const c of t.made) if (!d.said.has(c)) d.closed.made.add(c);
+      if (d.moves) { d.moves = false; d.rows = true; count.moved++; }
       d.tabs[d.tabs.indexOf(t)] = await tab(d);
       t.close();
       await new Promise(() => {});
@@ -572,6 +575,7 @@ async function races(seed, count, mine = false) {
   /** a tab opened on `d`: its own sync and its own requests, on the device's folder and store */
   const tab = async (d) => {
     const t = { d, n: ++d.opened, made: new Set(), running: false, held: false };
+    let gone = false;
     t.closed = new Promise((r) => (t.close = r));
     const commit = async (...args) => {
       if (quiet || !chance(lates)) return base.commit(...args);
@@ -608,7 +612,8 @@ async function races(seed, count, mine = false) {
       return edit(from, changes, ...rest);
     };
     // (My files unlocks its volume once it is there: setRepo)
-    t.sync = new VolumeSync(files, { vid, client, ...(mine ? {} : { repo }), device: "dev-" + d.name, store: d.store, now: () => ++clock });
+    t.sync = new VolumeSync(files, { vid, client, ...(mine ? {} : { repo }), device: "dev-" + d.name, store: d.store, ...(d.rows ? { record: (key) => new RecordStore(key, d.store, d.idb.page({ gone: () => gone })) } : {}), now: () => ++clock });
+    void t.closed.then(() => { gone = true; });
     if (mine) t.sync.setRepo(repo);
     // (another account's turn is forgotten once a sync that began after it is done, and none that began before it runs on:
     // one tab of My files syncs at a time)
@@ -633,6 +638,23 @@ async function races(seed, count, mine = false) {
   for (const name of ["a", "b"]) {
     const d = { name, f: mine ? FOLDERS.mine(`later ${name}`) : FOLDERS[chance(0.5) ? "memory" : "workspace"](), base: "", store: memStore(), journal: "", tabs: [], closed: { made: new Set() }, said: new Set(), opened: 0, recent: new Map(), came: new Map(), unsure: false }, set = d.store.set;
     if (mine && chance(0.3)) d.f.sync.most = 1 + Math.floor(random() * 5);
+    // (its record a row a file: from the start, or from the next page on, which moves it over)
+    if (mine && seed % 3) {
+      d.rows = chance(0.5);
+      d.moves = !d.rows;
+      d.idb = fakeIndexedDB({ full: () => {
+        if (quiet || !chance(fulls)) return false;
+        count.full++;
+        interrupted(d);
+        for (const p of names(d)) unsure.add(d.f.text(p));
+        return true;
+      } });
+      const at = (s) => [...(d.idb.dbs.get("sagebrush-my-files-record")?.get(s)?.values() ?? [])];
+      let text = "", pull = "";
+      const here = () => !text || text === MARK;
+      Object.defineProperty(d, "base", { get: () => { const m = at("meta")[0]?.value.base; return !here() ? text : m && text ? JSON.stringify({ ...m, files: Object.fromEntries(at("files").map((e) => [e.key[1], e.value])) }) : ""; }, set: (v) => { text = v; } });
+      Object.defineProperty(d, "journal", { get: () => (here() ? at("texts").filter((e) => e.key[0].endsWith(":pull")).sort((x, y) => x.key[1] - y.key[1]).map((e) => e.value).join("") : pull), set: (v) => { pull = v; } });
+    }
     d.store.set = (k, v) => {
       if (!quiet && chance(fulls)) {
         count.full++;
@@ -646,7 +668,7 @@ async function races(seed, count, mine = false) {
       else if (!k.endsWith(":copies")) d.base = v;
       set(k, v);
     };
-    for (let n = chance(0.3) ? 2 : 1; n > 0; n--) d.tabs.push(await tab(d));
+    for (let n = !d.moves && chance(0.3) ? 2 : 1; n > 0; n--) d.tabs.push(await tab(d));
     devices.push(d);
   }
 
@@ -680,7 +702,7 @@ async function races(seed, count, mine = false) {
   for (const d of devices) {
     const names_taken = taken.get(d), absent = unread.get(d), but = (f) => f.paths().filter((p) => !names_taken.has(p) && !absent.has(p) && !d.f.held?.has(p)).map((p) => p + " = " + f.text(p)).join(", ");
     if (but(d.f) !== but(third)) return fail(`${d.name} and the volume differ:\n  ${d.name}: ${but(d.f)}\n  the volume: ${but(third)}\n  taken: ${[...names_taken]}`);
-    count.noRoom += [...absent].filter((p) => d.f.files.size >= d.f.sync?.most).length;
+    if (mine) count.noRoom += [...absent].filter((p) => d.f.files.size >= d.f.sync?.most).length;
     for (const p of absent) if (p !== "refused" && !(d.f.files.size >= d.f.sync?.most) && !third.text(p)?.startsWith(`later ${d.name}`)) return fail(`${d.name} says it can't read ${p}, which it can: ${third.text(p)}`);
     if (mine) {
       const p = await d.tabs[0].sync.pending();
@@ -3261,7 +3283,8 @@ try {
     const both = await s.sync(), p = await s.pending();
     await o.sync();
     ok(both.state === "idle" && both.no_room.length === n - room && p.count === 0 && there.text(mine) === "changed here" && there.files.size === n && there.text(left[0]) === "changed there", "…a change here goes up beside them, and none of them is taken for deleted: " + JSON.stringify({ state: both.state, n: both.no_room?.length, pending: p.count, there: there.files.size }));
-    // (again and again: nothing of them is asked for)
+    // (again and again: nothing of them is asked for. The first of these reads what it sent itself)
+    await s.sync();
     reads = 0;
     const again = await s.sync();
     ok(again.no_room.length === n - room && reads === 0, `…a look that finds nothing new asks for none of them (${reads}; the first asked ${asked} times)`);
@@ -3608,7 +3631,7 @@ try {
   // ---- two devices at random (races)
   {
     const first = Number(process.env.SEED ?? 16136), rounds = Number(process.env.ROUNDS ?? 1000), started = Date.now();
-    const count = { edits: 0, copies: 0, splits: 0, faults: 0, replies: 0, disk: 0, closes: 0, tabs: 0, pending: 0, notebooks: 0, taken: 0, back: 0, gaveUp: 0, late: 0, full: 0, noRoom: 0, renames: 0 }, wrong = [];
+    const count = { edits: 0, copies: 0, splits: 0, faults: 0, replies: 0, disk: 0, closes: 0, tabs: 0, pending: 0, notebooks: 0, taken: 0, back: 0, gaveUp: 0, late: 0, full: 0, renames: 0 }, wrong = [];
     for (let i = 0; i < rounds; i++) {
       const w = await races(first + i, count);
       if (w) wrong.push(w);
@@ -3624,7 +3647,7 @@ try {
   // device can't read or won't have
   {
     const first = Number(process.env.SEED ?? 22037), rounds = Number(process.env.ROUNDS ?? 1000), started = Date.now();
-    const count = { edits: 0, copies: 0, splits: 0, faults: 0, replies: 0, disk: 0, closes: 0, tabs: 0, pending: 0, notebooks: 0, taken: 0, back: 0, gaveUp: 0, late: 0, full: 0, noRoom: 0, renames: 0, held: 0, twins: 0, reheld: 0, inPlace: 0, theirs: 0, taken_out: 0, later: 0, between: 0, apart: 0 }, wrong = [];
+    const count = { edits: 0, copies: 0, splits: 0, faults: 0, replies: 0, disk: 0, closes: 0, tabs: 0, pending: 0, notebooks: 0, taken: 0, back: 0, gaveUp: 0, late: 0, full: 0, noRoom: 0, moved: 0, renames: 0, held: 0, twins: 0, reheld: 0, inPlace: 0, theirs: 0, taken_out: 0, later: 0, between: 0, apart: 0 }, wrong = [];
     for (let i = 0; i < rounds; i++) {
       const w = await races(first + i, count, true);
       if (w) wrong.push(w);

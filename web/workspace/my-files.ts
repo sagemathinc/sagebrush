@@ -29,6 +29,7 @@ import type { Workspace, Entry } from "./api";
 import { CloudClient, CloudError } from "./cloud-client";
 import type { Repo } from "./cloud-core";
 import { VolumeSync, type BaseStore, type SyncState } from "./cloud-volume";
+import { RecordStore } from "./record-store";
 import { Feed } from "./my-files-feed";
 import { ReadBack } from "./my-files-read";
 import { myFilesFiles, identOf, DRIVE_FOLDER, type Copy } from "./my-files-ws";
@@ -628,7 +629,7 @@ export class MyFiles {
       if (this.settle) clearTimeout(this.settle);
       await sync.ended();
       if (o.read && this.online()) await Promise.race([read.check(), new Promise<void>((r) => setTimeout(r, MY_FILES.aloneMs))]).catch((e) => console.warn("my files: read back", e));
-      const files = read.files();
+      const files = await read.files();
       const stay = open.filter((p) => files.delete(p.slice(1).normalize("NFC")));
       this.quiet();
       // (first: a file missing here is no removal from then on)
@@ -730,8 +731,8 @@ export class MyFiles {
       if (r === true) await this.read?.pulled(path, bytes);
       return r;
     };
-    // (without a store of its own given, VolumeSync's: the page's, and what it agreed in memory where storage is denied)
-    const sync = new VolumeSync(files, { vid, client: this.client, device: this.h.device, ...(repo ? { repo } : {}), ...(this.h.store ? { store: this.h.store } : {}), ...(this.h.hooks ? { hooks: this.h.hooks } : {}) });
+    // (what is agreed with Cloud, a row a file, in IndexedDB; with a store of its own given, there)
+    const sync = new VolumeSync(files, { vid, client: this.client, device: this.h.device, ...(repo ? { repo } : {}), ...(this.h.store ? { store: this.h.store } : { record: (key: string) => new RecordStore(key, this.store) }), ...(this.h.hooks ? { hooks: this.h.hooks } : {}) });
     return { sync, files };
   }
   private attach(vid: string, repo: Repo | null) {
@@ -742,7 +743,7 @@ export class MyFiles {
     this.set({ vid, state: repo ? "syncing" : "locked", ...(repo ? { need: undefined } : {}) });
     sync.onState((s) => { this.syncState = s; this.onSyncState(s); });
     const unwatch = ws.watch(() => { this.recount(); if (this.view.holder) this.kick(MY_FILES.settleMs); });
-    this.timers.push(unwatch);
+    this.timers.push(unwatch, RecordStore.onOther(sync.baseKey(), () => this.recount()));
     // (other tabs: the holder's state, and flush requests)
     this.post({ t: "view?" });
     // (a tab that doesn't sync, visible: the one that does looks for others' changes, though it may be hidden itself)

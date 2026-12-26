@@ -8,7 +8,7 @@
 // - Kept between page loads as the generation everything was checked at, and what wasn't in it.
 import type { CloudClient } from "./cloud-client";
 import type { Bytes, Repo } from "./cloud-core";
-import { sha256, volumeFetch, type BaseStore, type VolumeSync } from "./cloud-volume";
+import { keepParts, sha256, volumeFetch, type BaseStore, type VolumeSync } from "./cloud-volume";
 import type { Copy } from "./my-files-ws";
 
 type Kept = { generation: number; not: string[] };
@@ -18,7 +18,7 @@ export class ReadBack {
   private readonly seen = new Map<string, string>();
   private running: Promise<void> | null = null;
 
-  constructor(private readonly o: { sync: VolumeSync; files: Copy; client: CloudClient; store: BaseStore | null; open(): Promise<Repo> }) { this.known(); }
+  constructor(private readonly o: { sync: VolumeSync; files: Copy; client: CloudClient; store: BaseStore | null; open(): Promise<Repo> }) {}
   /** What this browser has read back so far, whichever tab did, as it's kept. */
   private known() {
     const base = this.o.sync.agreed(), kept = this.kept();
@@ -40,7 +40,8 @@ export class ReadBack {
   async pulled(path: string, bytes: Bytes) { this.seen.set(path, await sha256(bytes)); }
 
   /** The files here that are in the volume: path -> SHA-256, as this browser and the volume agreed on. */
-  files(): Map<string, string> {
+  async files(): Promise<Map<string, string>> {
+    await this.o.sync.fresh();
     this.known();
     return new Map(Object.entries(this.o.sync.agreed()?.files ?? {}).filter(([p, sha]) => this.seen.get(p) === sha));
   }
@@ -50,14 +51,16 @@ export class ReadBack {
     return (this.running ??= this.look().finally(() => { this.running = null; }));
   }
   private async look(): Promise<void> {
-    const { sync, files, client, open } = this.o, base = sync.agreed();
+    const { sync, files, client, open } = this.o;
+    await sync.fresh();
+    this.known();
+    const base = sync.agreed();
     if (!base) return;
     const todo = Object.entries(base.files).filter(([p, sha]) => this.seen.get(p) !== sha);
     if (todo.length) {
       const head = await client.head(sync.vid);
       if (!head.snapshot) return;
-      const repo = await open(), read = volumeFetch(client, sync.vid), got = new Map<string, Bytes>();
-      const fetch = async (key: string) => { const b = got.get(key) ?? (await read(key)); got.set(key, b); return b.slice(); };
+      const repo = await open(), fetch = keepParts(volumeFetch(client, sync.vid));
       await repo.loadIndex(head.index, fetch);
       const snap = await repo.snapshot(head.snapshot, fetch);
       for (const [p, sha] of todo) {

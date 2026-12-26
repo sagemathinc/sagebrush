@@ -194,7 +194,7 @@ window.sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 window.afterSyncList = (f) => { const files = mf.sync.files, l0 = files.list; files.list = async (...sets) => { const st = new Error().stack ?? ""; const r = await l0.call(files, ...sets); if (/attempt/.test(st)) { files.list = l0; await f(); } return r; }; return true; };
 window.ls = async () => (await ws.list("/", { recursive: true })).filter((e) => e.kind !== "folder").map((e) => e.path + ":" + e.kind).sort();
 window.kinds = async () => Object.fromEntries((await ws.list("/", { recursive: true })).filter((e) => e.kind !== "folder").map((e) => [e.path, e.kind]));
-window.baseGen = () => { const k = Object.keys(localStorage).find((x) => x.startsWith("sagebrush-cloud-folder:") && x.endsWith("]")); return k ? JSON.parse(localStorage.getItem(k)).generation : null; };
+window.baseGen = () => mf.sync.fresh().then(() => mf.sync.agreed()?.generation ?? null);
 window.head = async () => (await new m.CloudClient("").head(mf.view.vid)).generation;
 // (another tool on the same volume, with files of its own: no workspace, any bytes)
 window.tool = async (pass, o = {}) => {
@@ -1284,7 +1284,7 @@ try {
     await trySend(p); await trySend(a);
     await a.ev(`tool(${J(PASS)}).then(async (t) => { window.t = t; await t.sync(); t.put("l55/doc.ipynb", ${J(ipynb("x = 1"))}); return (await t.sync()).state; })`);
     await p.ev(`Promise.all(["same", "theirs", "mine"].map((n) => put("/l55/" + n + ".txt", n + " one")))`); await trySend(p); await trySend(a);
-    const back = `(mf.read.forget(), mf.read.check().then(() => [...mf.read.files().keys()].filter((x) => /^l55\\/(same|theirs|mine|doc)/.test(x)).sort()))`;
+    const back = `(mf.read.forget(), mf.read.check().then(() => mf.read.files()).then((f) => [...f.keys()].filter((x) => /^l55\\/(same|theirs|mine|doc)/.test(x)).sort()))`;
     const all = await p.ev(back), pairs = `Object.keys(localStorage).filter((k) => k.startsWith("sagebrush-myfiles-aliases:")).map((k) => [k, localStorage.getItem(k)])`, was = await p.ev(pairs);
     await p.ev(`(mf.sync.sync = async () => mf.sync.state, true)`);
     await a.ev(`put("/l55/theirs.txt", "theirs two")`); await trySend(a);
