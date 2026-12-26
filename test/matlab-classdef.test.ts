@@ -464,7 +464,7 @@ test("a class's own subsref and subsasgn: refused where MATLAB would call them, 
     "Rd.m": lines("classdef Rd", "  properties", "    v = 1", "    q = [1 2 3]", "  end", "  properties (Access = private)", "    h = 9", "  end", "  methods", "    function o = Rd(x)", "      if nargin, o.v = x; end", "    end", "    function r = subsref(o, s)", "      r = 55;", "    end", "    function r = twice(o), r = 2 * o(1).v; end", "    function r = priv(o), n = 'h'; r = o.(n); end", "    function r = other(o, p), r = p.v; end", "    function r = lastq(o), r = o(end).q(end); end", "    function o = two(o), o(2) = Rd(7); end", "    function r = sumv(o), r = 0; for k = 1:numel(o), r = r + o(k).v; end, end", "  end", "  methods (Static)", "    function r = st(), r = 3; end", "  end", "end"),
     "Wr.m": lines("classdef Wr", "  properties", "    v = 1", "    q = [1 2 3]", "  end", "  methods", "    function o = Wr(x)", "      if nargin, o.v = x; end", "    end", "    function o = subsasgn(o, s, x)", "      o = 77;", "    end", "    function o = in(o)", "      o(1).v = 5; o.q(end + 1) = 8; o(3) = Wr(6); o(2) = []; o(1, 1) = Wr(4);", "    end", "    function b = other(o, b), b = b.v; end", "  end", "end"),
   });
-  const reads = ["o.v", "o(1)", "o(1).v", "s.o.v", "s.o(1)", "c{1}.v", "o.twice()", "o.('v')", "o(end)", "a(2).v", "[a.v]", "a([1 2])", "arrayfun(@(x) 1, o)", "repmat(o, 1, 2)", "h(a)", "num2cell(a)", "w.other(o)"];
+  const reads = ["o.v", "o(1)", "o(1).v", "s.o.v", "s.o(1)", "c{1}.v", "o.twice()", "a.twice()", "a.twice", "o.('v')", "o(end)", "a(2).v", "[a.v]", "a([1 2])", "arrayfun(@(x) 1, o)", "repmat(o, 1, 2)", "h(a)", "num2cell(a)", "w.other(o)"];
   const writes = ["w.v = 3;", "w(1) = w;", "w(2) = w;", "w(1).v = 4;", "w(2).v = 4;", "w.q(end + 1) = 4;", "w(1) = [];", "t.w.v = 4;", "t.w(2) = w;", "[w.v, z] = deal(1, 2);", "n1(1) = w;", "n2 = []; n2(2) = w;"];
   const r = run(dir, lines(
     "h = @flip; o = Rd(4); w = Wr(2); s.o = o; c = {o}; t.w = w; a = two(o);",
@@ -481,4 +481,38 @@ test("a class's own subsref and subsasgn: refused where MATLAB would call them, 
   assert.equal(r.out, lines("     8", "     9", "     3", "     3", "     3", "     1     2", "    11", "Rd",
     "     1     2", "Wr", "     1     4", "     2     1", "   1", "     2", "     3", "    18", "     6", "     1     2",
     ...reads.map(() => no("Rd", "subsref")), no("Rd", "subsref"), ...writes.map(() => no("Wr", "subsasgn"))));
+});
+
+test("overloaded indexing, the ways around the refusal: callbacks, empty arrays, helpers of a method's file, braces, compound indexing", () => {
+  const trap = (name: string, ...methods: string[]) => lines(`classdef ${name}`, "  properties", "    v = 7", "  end", "  methods",
+    "    function r = subsref(o, s), error('read trap'); end", "    function o = subsasgn(o, s, x), error('write trap'); end", ...methods, "  end", "end");
+  const dir = tree({
+    "Trap.m": trap("Trap", "    function r = loopSum(o), r = 0; for x = o, r = r + x.v; end, end"),
+    "Grow.m": lines("classdef Grow", "  properties", "    v = 0", "  end", "  methods",
+      "    function o = Grow(x), if nargin, o.v = x; else, o = outside(o); end, end",
+      "    function o = subsasgn(o, s, x), error('write trap'); end", "    function a = growIt(o), a = o; a(2) = o; a(4) = o; end", "  end", "end"),
+    // (a private property, written by a function the constructor calls while a method's assignment fills a gap)
+    "Sec.m": lines("classdef Sec", "  properties (Access = private)", "    h = 0", "  end", "  methods",
+      "    function o = Sec(x), if nargin, o.h = x; else, o = setsec(o); end, end", "    function a = grow1(o), a = o; a(3) = o; end",
+      "    function s = grow2(o), s.k = o; s.k(3) = o; end", "    function c = grow3(o), c = {o}; c{1}(3) = o; end", "  end", "end"),
+    "setsec.m": lines("function o = setsec(o)", "  o.h = 11;", "end"),
+    "outside.m": lines("function o = outside(o)", "  o.v = 11;", "end"),
+    "@Fold/Fold.m": trap("Fold", "    function r = see(o), r = o(1).v; end"),
+    "@Fold/rd.m": lines("function r = rd(o)", "  r = [o(1).v, o.v];", "end"),
+    "@Fold/rh.m": lines("function r = rh(o)", "  r = help1(o);", "end", "function r = help1(o)", "  r = o(1).v;", "end"),
+    "@Fold/wr.m": lines("function o = wr(o)", "  o(1).v = 12; o(1) = o;", "end"),
+    "@Fold/wh.m": lines("function o = wh(o)", "  o = help2(o);", "end", "function o = help2(o)", "  o.v = 12;", "end"),
+    "@Priv/Priv.m": lines("classdef Priv", "  properties (Access = private)", "    h = 9", "  end", "end"),
+    "@Priv/hid.m": lines("function r = hid(o)", "  r = help3(o);", "end", "function r = help3(o)", "  n = 'h'; r = [o.h o.(n)];", "end"),
+  });
+  const tries = ["a = growIt(Grow(4));", "t = Trap.empty; x = [t.v];", "s.e = Trap.empty; x = [s.e.v];", "grow1(Sec(1));", "grow2(Sec(1));", "grow3(Sec(1));", "for x = Trap.empty(1, 0), end;", "x = rh(Fold());", "x = wh(Fold());",
+    "x = o{1};", "o{1} = 1;", "o{1}.v = 1;", "x = a.v(1);", "a.v = 1;", "a(1).v = 1;", "a.v(2) = 1;", "x = a(1).v;", "[a.v] = deal(1, 2);"];
+  const r = run(dir, lines("o = Trap(); a = [o o]; disp(loopSum(a)), f = Fold(); disp(rd(f)), disp(see(wr(f))), disp(hid(Priv()))",
+    ...tries.map((e) => `try, ${e} disp('no refusal'), catch e, disp(e.message), end`)));
+  assert.equal(r.err, "");
+  const no = (c: string, m: string) => `${c}: overloaded indexing (the method ${m}) is not supported in Sagebrush yet.`;
+  const S = "Unable to set the 'h' property of class 'Sec' because it is read-only.";
+  const R = no("Trap", "subsref"), W = no("Trap", "subsasgn");
+  assert.equal(r.out, lines("    14", "     7     7", "    12", "     9     9",
+    no("Grow", "subsasgn"), R, R, S, S, S, R, no("Fold", "subsref"), no("Fold", "subsasgn"), R, W, W, R, W, W, W, R, W));
 });

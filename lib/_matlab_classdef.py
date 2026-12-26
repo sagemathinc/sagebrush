@@ -123,7 +123,8 @@ def _note_indexing(cd, mname):
 
 def guard(cd, mname, ctx=None):
     """refuses indexing an object of class cd where MATLAB would call the class's own subsref or subsasgn (mname). In
-    the class's own methods (ctx, the class whose method the code is in) indexing is the built-in one"""
+    the class's own methods (ctx, the class whose method the code is in) indexing is the built-in one; a helper
+    function in a method's file (ctx "Name>", src/matlab.ts) is no method"""
     if mname in cd.indexing and ctx != cd.name:
         _refuse(cd.name, "overloaded indexing (the method %s)" % mname)
 
@@ -147,6 +148,17 @@ def _watch(b):
                 guard(a.cls, "subsref")
         return f(nargout, *args)
     b.f = checked
+
+
+def _outside(ctx, cd):
+    """whether code of context ctx is outside class cd, without its access: neither a method nor a helper in its file"""
+    return ctx != cd.name and ctx != cd.name + ">"
+
+
+def one_base(arr, ctx=None):
+    """refuses arr.name as the base of a further index, for an array of other than one object"""
+    guard(arr.cls, "subsref", ctx)
+    _m._one_base(len(arr.a), "f")
 
 
 def paren(obj, args, nargout, ctx):
@@ -265,12 +277,12 @@ def _bound(fn, obj, name):
 
 
 def _check_get(cd, name, ctx):
-    if _get_access(cd, name) != "public" and ctx != cd.name:
+    if _get_access(cd, name) != "public" and _outside(ctx, cd):
         raise _err("No public property '%s' for class '%s'." % (name, cd.name), "MATLAB:class:GetProhibited")
 
 
 def _check_method(cd, name, attrs, ctx):
-    if (_attr(attrs, "Access") or "public") != "public" and ctx != cd.name:
+    if (_attr(attrs, "Access") or "public") != "public" and _outside(ctx, cd):
         raise _err("Cannot access method '%s' in class '%s'." % (name, cd.name), "MATLAB:class:MethodRestricted")
 
 
@@ -296,8 +308,14 @@ def get(obj, name, ctx, call):
 
 
 def default_object(cd):
-    """an object the class's constructor makes with no arguments: a grown array's gap, as MATLAB fills it"""
-    return _construct(cd, ())
+    """an object the class's constructor makes with no arguments: a grown array's gap, as MATLAB fills it. What it
+    runs is not in the class whose method assigns"""
+    old = _m._CD_CTX[:]
+    _m._CD_CTX[:] = [None, False]
+    try:
+        return _construct(cd, ())
+    finally:
+        _m._CD_CTX[:] = old
 
 
 def get_array(arr, name, ctx, call):
@@ -357,7 +375,7 @@ def set_member(obj, name, path, i, v, ctx, making=False):
         raise _err("Unrecognized property '%s' for class '%s'." % (name, cd.name), "MATLAB:noPublicFieldForClass")
     acc = _set_access(cd, name)
     # (SetAccess = immutable: set by the constructor's own statements alone, not by a method it calls)
-    if acc != "public" and ctx != cd.name or acc == "immutable" and not making:
+    if acc != "public" and _outside(ctx, cd) or acc == "immutable" and not making:
         raise _err("Unable to set the '%s' property of class '%s' because it is read-only." % (name, cd.name),
                    "MATLAB:class:SetProhibited")
     if i == len(path) - 1:

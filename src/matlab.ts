@@ -1498,6 +1498,8 @@ class Emitter {
   /** whether that class has, or in a file of an @-folder may have, its own subsref or subsasgn: its methods index its
    * objects the built-in way, and say so to the runtime */
   ownIndex = false;
+  /** in a helper function of a method's file: with the class's access, but not a method, so the runtime is told Name> */
+  helper = false;
   // (in a class's constructor, whose statements alone set immutable properties)
   private making = false;
   // (while a chain on a top-level variable clear may have removed is emitted twice: as the variable's, or the name's)
@@ -1529,7 +1531,10 @@ class Emitter {
   /** a file of functions found on the path: its definitions only */
   functionFile(): string {
     this.emit("import _matlab as _m");
-    for (const f of this.funcs) this.funcDef(f);
+    this.funcs.forEach((f, k) => {
+      this.helper = k > 0;
+      this.funcDef(f);
+    });
     return this.out.join("\n") + "\n";
   }
 
@@ -1954,7 +1959,7 @@ class Emitter {
     if (e.k === "range") {
       return e.step ? `_m.frange3(${this.expr(e.a, scope)}, ${this.expr(e.step, scope)}, ${this.expr(e.b, scope)})` : `_m.frange(${this.expr(e.a, scope)}, ${this.expr(e.b, scope)})`;
     }
-    return `_m.columns(${this.valueExpr(e, scope)})`;
+    return `_m.columns(${this.valueExpr(e, scope)}${this.ctxArg()})`;
   }
 
   exprStmt(e: Expr, print: boolean, scope: Scope) {
@@ -2038,7 +2043,7 @@ class Emitter {
     const made: (Made | undefined)[] = [];
     const paths: string[] = [];
     const poss: string[] = [];
-    const ctx = this.classCtx ? `, ${JSON.stringify(this.classCtx)}` : "";
+    const ctx = this.classCtx ? `, ${this.ctxLit()}` : "";
     const counts: string[] = s.lhs.map((lv, k) => {
       if (!list(lv)) {
         if (lv) made[k] = this.makeSubs(lv, changed, scope);
@@ -2063,7 +2068,7 @@ class Emitter {
     else if (r.k === "field" || r.k === "dynfield") {
       // (a method is called for all n)
       const name = r.k === "field" ? JSON.stringify(r.name) : `_m.fieldname(${this.expr(r.name, scope)})`;
-      code = `_m.field_n(${this.fieldBase(r.e, scope)}, ${name}, ${n}${this.classCtx ? `, ${JSON.stringify(this.classCtx)}` : ""})`;
+      code = `_m.field_n(${this.fieldBase(r.e, scope)}, ${name}, ${n}${this.classCtx ? `, ${this.ctxLit()}` : ""})`;
     }
     else code = this.expr(r, scope);
     this.emit(`${t} = _m.nout(${code}, ${n})`);
@@ -2223,17 +2228,21 @@ class Emitter {
 
   /** the value at a path, for its `end`s: in a class's methods, with the class for its access checks */
   peekCall(base: string, path: string): string {
-    return `_m.peek(${base}, ${path}${this.classCtx ? `, ${JSON.stringify(this.classCtx)}` : ""})`;
+    return `_m.peek(${base}, ${path}${this.classCtx ? `, ${this.ctxLit()}` : ""})`;
+  }
+
+  private ctxLit(): string {
+    return JSON.stringify(this.classCtx + (this.helper ? ">" : ""));
   }
 
   /** the class whose methods this is in, as a last argument, for access to its private methods */
   ctxArg(key = ""): string {
-    return this.classCtx ? `, ${key}${JSON.stringify(this.classCtx)}` : "";
+    return this.classCtx ? `, ${key}${this.ctxLit()}` : "";
   }
 
   /** an assignment's call: in a class's methods, with the class for its access checks */
   assignCall(base: string, path: string, value: string): string {
-    return this.classCtx ? `_m.cassign(${base}, ${path}, ${value}, ${JSON.stringify(this.classCtx)}${this.making ? ", True" : ""})` : `_m.assign(${base}, ${path}, ${value})`;
+    return this.classCtx ? `_m.cassign(${base}, ${path}, ${value}, ${this.ctxLit()}${this.making ? ", True" : ""})` : `_m.assign(${base}, ${path}, ${value})`;
   }
 
   isVar(name: string, scope: Scope) {
@@ -2302,7 +2311,7 @@ class Emitter {
     const k = args[0]?.k;
     if (!TAKES_NAME.has(name) || !args.length || k === "handle" || k === "anon" || !(this.fileFns || this.pv || scope.imports || this.ownTop)) return `_m.paren_r(${list}, ${base}, ${nargout})`;
     // (_m.handle's arguments, in order; one constant, so a call given a handle pays almost nothing for them)
-    const scoped = `${this.classCtx ? JSON.stringify(this.classCtx) : "None"}, ${this.pv ?? "None"}, ${this.impLit(scope)}, ${!scope.imports && !scope.fn && this.ownTop ? "True" : "False"}, ${this.fileFns ? "True" : "False"}`;
+    const scoped = `${this.classCtx ? this.ctxLit() : "None"}, ${this.pv ?? "None"}, ${this.impLit(scope)}, ${!scope.imports && !scope.fn && this.ownTop ? "True" : "False"}, ${this.fileFns ? "True" : "False"}`;
     const own = this.fnNames.size ? `(${[...this.fnNames].map((n) => JSON.stringify(n)).join(", ")},)` : "()";
     return `_m.paren_n(${list}, ${base}, ${nargout}, (${scoped}, ${own}))`;
   }
@@ -2330,7 +2339,7 @@ class Emitter {
     const counts = (f: string) => scope.fn && /^narg(in|out)(chk)?$/.test(name) ? `_m.counted(${f}, _a, _nargout)` : f;
     if (scope.fn && this.classCtx && !found) {
       const imps = this.impLit(scope);
-      return counts(`_m.${this.fileFns ? "fnf" : "fn"}(${JSON.stringify(name)}, False, ${imps}, ${JSON.stringify(this.classCtx)}${this.pvArg()})`);
+      return counts(`_m.${this.fileFns ? "fnf" : "fn"}(${JSON.stringify(name)}, False, ${imps}, ${this.ctxLit()}${this.pvArg()})`);
     }
     if (scope.fn) return found ?? counts(`_m.${this.fileFns ? "fnf" : "fn"}(${JSON.stringify(name)}${imp}${this.pvArg()})`);
     const py = pyName(name);
@@ -2432,7 +2441,7 @@ class Emitter {
           return `(${asVar} if ${this.inWs(py, root.name, scope)} else ${asName})`;
         }
         const b = isBase ? "_b" : "";
-        const f = this.classCtx ? `_m.cfield${b}(${this.fieldBase(e.e, scope)}, ${JSON.stringify(e.name)}, ${JSON.stringify(this.classCtx)})` : `_m.field${b}(${this.fieldBase(e.e, scope)}, ${JSON.stringify(e.name)})`;
+        const f = this.classCtx ? `_m.cfield${b}(${this.fieldBase(e.e, scope)}, ${JSON.stringify(e.name)}, ${this.ctxLit()})` : `_m.field${b}(${this.fieldBase(e.e, scope)}, ${JSON.stringify(e.name)})`;
         // (a class's static method named alone is called: uint8.empty; and a namespace's function or class, at any depth:
         // aa.bb.Name constructs, as aa.bb.Name() does)
         return this.clearRoot !== "var" && this.chainOnName(e, scope) ? `_m.val(${f})` : f;
@@ -2447,7 +2456,7 @@ class Emitter {
         // (a handle made in a class's methods resolves with the class's access)
         // (beside a private folder, with the code's imports, which come before the private folder's functions)
         const himp = this.capImp(scope);
-        return this.classCtx ? `_m.handle(${JSON.stringify(e.name)}, ${JSON.stringify(this.classCtx)}${this.pvArg()}${himp})` : `_m.handle(${JSON.stringify(e.name)}${this.pvArg()}${himp})`;
+        return this.classCtx ? `_m.handle(${JSON.stringify(e.name)}, ${this.ctxLit()}${this.pvArg()}${himp})` : `_m.handle(${JSON.stringify(e.name)}${this.pvArg()}${himp})`;
       }
     }
   }
@@ -2603,8 +2612,8 @@ class Emitter {
       e.frame.fn = true;
     }
     // (x.name(args): the member itself, a method uncalled, which the arguments then call; a property indexed)
-    else if (f.k === "dynfield") base = `_m.mfield(${this.fieldBase(f.e, scope)}, _m.fieldname(${this.expr(f.name, scope)}), ${this.classCtx ? JSON.stringify(this.classCtx) : "None"})`;
-    else if (f.k === "field") base = `_m.mfield(${this.fieldBase(f.e, scope)}, ${JSON.stringify(f.name)}, ${this.classCtx ? JSON.stringify(this.classCtx) : "None"})`;
+    else if (f.k === "dynfield") base = `_m.mfield(${this.fieldBase(f.e, scope)}, _m.fieldname(${this.expr(f.name, scope)}), ${this.classCtx ? this.ctxLit() : "None"})`;
+    else if (f.k === "field") base = `_m.mfield(${this.fieldBase(f.e, scope)}, ${JSON.stringify(f.name)}, ${this.classCtx ? this.ctxLit() : "None"})`;
     else base = this.expr(f, scope, true);
     base = this.onceBase(e.frame, base);
     if (this.classCtx && this.ownIndex) return `_m._cd().paren(${base}, ${this.argList(e.args, scope)}, ${nargout}${this.ctxArg()})`;
@@ -2647,7 +2656,7 @@ class Emitter {
     if (a.k === "index" && a.brace) return `_m.cs_one(${this.csList(a, scope)}, "brace")`;
     if (a.k === "field" || a.k === "dynfield") {
       // (a method of an object array is called once with the array, one value: _m.field_one)
-      const ctx = this.classCtx ? `, ${JSON.stringify(this.classCtx)}` : "";
+      const ctx = this.classCtx ? `, ${this.ctxLit()}` : "";
       const name = a.k === "field" ? JSON.stringify(a.name) : `_m.fieldname(${this.expr(a.name, scope)})`;
       return `_m.field_one(${this.fieldBase(a.e, scope)}, ${name}${ctx})`;
     }
@@ -2661,7 +2670,7 @@ class Emitter {
       return `_m.brace_cs(${base}, ${this.argList(a.args, scope)})`;
     }
     // (in a class's methods, with its access)
-    const ctx = this.classCtx ? `, ${JSON.stringify(this.classCtx)}` : "";
+    const ctx = this.classCtx ? `, ${this.ctxLit()}` : "";
     if (a.k === "field") return `_m.field_cs(${this.fieldBase(a.e, scope)}, ${JSON.stringify(a.name)}${ctx})`;
     if (a.k === "dynfield") return `_m.field_cs(${this.fieldBase(a.e, scope)}, _m.fieldname(${this.expr(a.name, scope)})${ctx})`;
     return `[${this.expr(a, scope)}]`;
