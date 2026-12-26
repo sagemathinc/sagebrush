@@ -57,11 +57,13 @@ declare const __SB_RASTER_HASH__: string;
 declare const __SB_ND_HASH__: string;
 declare const __SB_MP_HASH__: string;
 declare const __SB_SKLTREE_HASH__: string;
+declare const __SB_ALGOS_HASH__: string;
 wasmAsset("ENGINE", __SB_ENGINE_HASH__);
 wasmAsset("RASTER", __SB_RASTER_HASH__);
 wasmAsset("ND", __SB_ND_HASH__);
 wasmAsset("MP", __SB_MP_HASH__);
 wasmAsset("SKLTREE", __SB_SKLTREE_HASH__);
+wasmAsset("ALGOS", __SB_ALGOS_HASH__);
 // (the build's id, version and notices; the library itself is fetched in
 // chunks, web/lib-lazy.ts, which must come before src/compile)
 import "../build/cli/lib-meta.gen.js";
