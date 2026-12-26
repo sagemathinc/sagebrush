@@ -98,11 +98,11 @@ fn operations_past_the_old_caps() {
     assert_eq!(call("qpoly_eval", "1,1", "1/2")["ok"], "3/2");
 
     // the memory decides: with less of it, the ledger's typed refusal of
-    // five million coefficients, and small calls still work (none of the
+    // 2.5 million coefficients, and small calls still work (none of the
     // process's own memory counted, so that the request's text fits)
-    let a = vec!["1"; 5_000_000].join(",");
+    let a = vec!["1"; 2_500_000].join(",");
     ledger_hooks::set_fake_usage(Some((0, None)));
-    total(900 << 20);
+    total(700 << 20);
     for (f, a, b, what) in [
         ("qpoly_scale", &a, "2", "this multiple of a polynomial"),
         ("qpoly_add", &a, &a[..], "this sum of polynomials"),
@@ -122,17 +122,22 @@ fn operations_past_the_old_caps() {
 
     // a phase before the word ledger (the lcm of the denominators) is asked
     // for at its closed form, before it runs
-    let den = format!("1/3{}", "0".repeat(22_000_000));
-    let peak = |f: &str| {
-        let (fa, r) = (qpoly::scan_any(&den).unwrap(), request(f, &den, "1,1").len() as u64);
-        match f {
-            "qpoly_mul" => qpoly::admit_a(&fa, &qpoly::scan_any("1,1").unwrap(), r, &qpoly::NO_CAPS).unwrap().unwrap().peak,
+    let den = format!("1/3{}", "0".repeat(16_000_000));
+    for (f, b, what) in [
+        ("qpoly_mul", "1,1", "this product of polynomials"),
+        ("qpoly_clear", "", "clearing a polynomial's denominators"),
+        ("qpoly_eval", "1/2", "this value of a polynomial"),
+        ("qpoly_divrem", "1", "this division of polynomials"),
+    ] {
+        let (fa, r) = (qpoly::scan_any(&den).unwrap(), request(f, &den, b).len() as u64);
+        let pair = || qpoly::admit_a(&fa, &qpoly::scan_any(b).unwrap(), r, &qpoly::NO_CAPS).unwrap().unwrap().peak;
+        let need = match f {
+            "qpoly_mul" => pair(),
+            "qpoly_divrem" => pair() - r,
             _ => qpoly::admit_clear(&fa, r, &qpoly::NO_CAPS).unwrap().unwrap().peak - r,
-        }
-    };
-    for (f, b, what) in [("qpoly_mul", "1,1", "this product of polynomials"), ("qpoly_clear", "", "clearing a polynomial's denominators")] {
+        };
         let r = call(f, &den, b);
-        assert_eq!((r["memory"]["what"].as_str(), r["memory"]["need"].as_u64()), (Some(what), Some(peak(f))), "{}: {:.300}", f, r.to_string());
+        assert_eq!((r["memory"]["what"].as_str(), r["memory"]["need"].as_u64()), (Some(what), Some(need)), "{}: {:.300}", f, r.to_string());
     }
     ledger_hooks::set_fake_usage(None);
 }
