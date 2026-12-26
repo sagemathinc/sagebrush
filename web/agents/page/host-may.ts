@@ -49,8 +49,8 @@ export function useOf(o: { modes: Modes; agent: string; mode(): string | undefin
       const jobs: (() => Promise<string | null>)[] = [];
       const drain = async (after?: Promise<unknown>) => {
         busy = true;
-        // (as high as it was, so nothing moves while it's kept)
-        said.style.minHeight = `${said.offsetHeight}px`;
+        // (as high as it was, to the fraction, so nothing moves while it's kept)
+        said.style.minHeight = `${said.getBoundingClientRect().height}px`;
         said.textContent = "Saving…";
         const p = (async () => {
           let no: string | null = null;
