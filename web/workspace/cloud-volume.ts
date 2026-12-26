@@ -678,10 +678,10 @@ export function conflictName(path: string, device: string, taken: (p: string) =>
  *  core keeps nothing from one file to the next, and the next file's folders and pack are mostly the same ones. An object of
  *  more than half of `max` isn't kept: it holds one large file. */
 export function keepParts(fetch: Fetch, max = 64 << 20): Fetch & { clear(): void } {
-  const kept = new Map<string, Bytes>();
+  const kept = new Map<string, Bytes>(), parts = new Map<string, number>(), block = max >> 6;
   let held = 0;
   const drop = (k: string) => { held -= kept.get(k)?.length ?? 0; kept.delete(k); };
-  const get = async (key: string, range?: { start: number; end: number }) => {
+  const one = async (key: string, range?: { start: number; end: number }) => {
     const k = range ? `${key}#${range.start}-${range.end}` : key, b = kept.get(k) ?? (await fetch(key, range));
     if (b.length > max / 2) return b;
     drop(k);
@@ -691,8 +691,17 @@ export function keepParts(fetch: Fetch, max = 64 << 20): Fetch & { clear(): void
     for (const x of kept.keys()) { if (held <= max) break; drop(x); }
     return b;
   };
-  return Object.assign(get, { clear() { kept.clear(); held = 0; } });
+  // (of a pack of which many small parts were asked for, the others are likely to be too: from then on it comes in blocks,
+  //  each once, so many small files aren't as many requests, and in whatever order they are read, hardly more than the pack)
+  const get = async (key: string, range?: { start: number; end: number }) => {
+    if (!range || kept.has(`${key}#${range.start}-${range.end}`)) return one(key, range);
+    const start = range.start - (range.start % block), end = start + block - 1, n = parts.get(key) ?? 0;
+    if (range.end > end || (n < MANY_PARTS && !kept.has(`${key}#${start}-${end}`))) { parts.set(key, n + 1); return one(key, range); }
+    return new Uint8Array((await one(key, { start, end })).subarray(range.start - start, range.end + 1 - start));
+  };
+  return Object.assign(get, { clear() { kept.clear(); parts.clear(); held = 0; } });
 }
+const MANY_PARTS = 8;
 
 /** A Fetch for the core over one volume's objects (keys relative to v/<vid>/). CloudError keeps its status, so a 404
  *  reaches the core as MissingBlob. A pack may be named in restic's layout, data/<first two hex digits>/<id>: the
