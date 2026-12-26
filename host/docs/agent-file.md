@@ -9,13 +9,36 @@
 `--name NAME` gives it another name. For now a host takes in only a file the person made for themselves (`--mine`): in
 another person's file, their words would count as this person's.
 
+## From CoCalc
+
+In the CoCalc project where the chat is:
+
+    sagebrush-host agent from-cocalc CHAT                  the chat's threads, with their ids
+    sagebrush-host agent from-cocalc CHAT --thread ID      that one, as TITLE.sbagent
+
+`--name` gives the agent its name, `--out` the file its own, `--no-pictures` leaves pictures out. With no host in that
+project, the same is one script for its Node (22 or later):
+
+    bun build host/src/agentfile/cocalc-to-sagebrush.ts --target node --outfile cocalc-to-sagebrush.mjs
+    node cocalc-to-sagebrush.mjs CHAT --thread ID
+
+It takes the messages from `cocalc export chat`, with Codex's context; Claude Code's comes from the one session file the
+thread names. It opens no sign-in, key or settings file. Pictures come only from CoCalc's own address: a picture anywhere
+else stays a link, and a redirect isn't followed. What looks like a key becomes `[key]`, but a password in ordinary words
+can't be recognised. At the end it says what was left out: tool calls and thinking as the chat showed them, sensors, watches
+and schedules, networks, notes, approvals, running commands and the project's files.
+
+Stop the old agent before making the file if the new one is to go on in its place (`--moved`).
+
+## Taking one in
+
 **What a person gets.** The chat as it was, with its times and files, and an agent that goes on from its last summary. It
 does nothing until it's written to. It's in no project, and may do what any new chat here may. With the first message it's
 told what it is now, where, and that things mentioned earlier may not be here.
 
 **The file** is a zip (`src/agentfile/format.ts`): `manifest.json`, `log.jsonl`, `context/claude.jsonl` or
 `context/codex.jsonl`, `files/…` and, for people, `transcript.md`. It has a version: a host refuses one newer than it knows,
-in words. `src/agentfile/write.ts` makes one.
+in words. `src/agentfile/write.ts` makes one, for `src/agentfile/from-cocalc.ts`.
 
 **It's read as a stranger's**, whoever made it:
 - only those names, no hidden file, nothing outside its folder; each part must have the size and SHA-256 the manifest says;

@@ -1,0 +1,165 @@
+// An agent's file (format.ts) from a thread of a CoCalc chat, made where the chat is: in its CoCalc project.
+//   sagebrush-host agent from-cocalc CHAT                  the chat's threads
+//   sagebrush-host agent from-cocalc CHAT --thread ID      that one, as TITLE.sbagent
+// or, with nothing to install there, the same as one script for Node (cocalc-to-sagebrush.ts).
+//   - The messages come from CoCalc's own `cocalc export chat`, run without pictures and without any token in its
+//     environment: it needs only the chat's file here. Codex's context comes with it. Claude Code's doesn't, and is read
+//     from the one session file whose id the thread names. No other file is opened: no sign-in, key or settings.
+//   - Pictures are fetched here, and only from CoCalc's own address (COCALC_API_URL, or --site). The project's token goes to
+//     COCALC_API_URL alone, no redirect is followed, and a link anywhere else stays a link.
+//   - What looks like a key becomes [key], everywhere. What was left out is said, here and in the file.
+import { execFileSync } from "node:child_process";
+import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { basename, join, resolve } from "node:path";
+import { open } from "../../../web/zip/read.ts";
+import { scrubCredentials } from "../secrets.ts";
+import { contextOf, linesOf } from "./context.ts";
+import { FILE_REF, fileName, LIMITS, line, type Event, type Program } from "./format.ts";
+import { AgentFile } from "./write.ts";
+
+type Obj = Record<string, any>;
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i, MB = 1_000_000, PICTURE = 50 * MB, PICTURES = 500 * MB;
+export type Options = { chat: string; thread?: string; out?: string; name?: string; site?: string; pictures?: boolean; env?: Record<string, string | undefined>; home?: string; say?: (s: string) => void };
+
+/** CoCalc's own export of the chat, read. Nothing of the environment that could be a secret goes to it: it needs none. */
+async function exported(o: Options, env: Record<string, string | undefined>) {
+  const dir = mkdtempSync(join(tmpdir(), "cocalc-to-sagebrush-")), out = join(dir, "chat.zip"), chat = resolve(o.chat);
+  if (!existsSync(chat)) throw new Error(`there's no ${o.chat}`);
+  try {
+    const clean = Object.fromEntries(Object.entries(env).filter(([k]) => !/TOKEN|SECRET|PASSWORD|BEARER|COOKIE|_KEY|CREDENTIAL|_AUTH/i.test(k)));
+    try { execFileSync("cocalc", ["export", "chat", chat, "--out", out, ...(o.thread ? ["--scope", "current-thread", "--thread-id", o.thread, "--include-codex-context"] : ["--scope", "all-threads"])], { env: clean as NodeJS.ProcessEnv, stdio: ["ignore", "pipe", "pipe"], maxBuffer: 50 * MB }); }
+    catch (e: any) { throw new Error(e?.code === "ENOENT" ? "there's no cocalc command here: run this inside the chat's CoCalc project" : `cocalc export chat didn't work: ${line(String(e?.stderr || e?.message), 400)}`); }
+    const zip = open(new Uint8Array(readFileSync(out)), { accept: () => true, directories: true, caps: { entries: 100_000, perEntry: LIMITS.one, total: LIMITS.unpacked } });
+    const root = zip.entries.find((e) => /^[^/]+\/manifest\.json$/.test(e.name))?.name.split("/")[0] ?? "", dec = new TextDecoder();
+    const text = async (n: string) => (zip.has(`${root}/${n}`) ? dec.decode(await zip.read(`${root}/${n}`)) : null);
+    const m = JSON.parse((await text("manifest.json")) ?? "null");
+    if (m?.format !== "cocalc-export" || m.kind !== "chat" || m.version !== 1) throw new Error(`this CoCalc exports chats in a way this doesn't know (${line(`${m?.format} ${m?.kind} ${m?.version}`, 60)}): get a newer version of this`);
+    return { text, threads: JSON.parse((await text("threads/index.json")) ?? "[]") as Obj[] };
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+/** Claude Code's session with that id: its own file name, in the folders where CoCalc has Claude Code keep them; the newest. */
+export function claudeSession(id: string, home: string): string | null {
+  if (!UUID.test(id)) return null;
+  const sub = (d: string) => { try { return readdirSync(d, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => join(d, e.name)); } catch { return []; } };
+  const dirs = [...sub(join(home, ".claude/projects")), ...sub(join(home, ".local/share/cocalc/claude-sessions")).flatMap(sub).flatMap(sub)], found: { f: string; at: number }[] = [];
+  for (const d of dirs) { const f = join(d, `${id}.jsonl`); try { const s = lstatSync(f); if (s.isFile()) found.push({ f, at: s.mtimeMs }); } catch {} }
+  return found.sort((a, b) => b.at - a.at)[0]?.f ?? null;
+}
+
+/** What a text's pictures and attachments on CoCalc are: where each stands, and its address there. (A link elsewhere, which
+ *  may only look like one, isn't among them.) */
+export function blobsIn(text: string, site: URL | null): { ref: string; url: URL }[] {
+  const out = new Map<string, { ref: string; url: URL }>();
+  for (const [ref] of text.matchAll(/(?:https?:\/\/[^\s"'()<>\]\\/]+)?\/blobs\/[^\s"'()<>\]\\]+/g)) {
+    let url: URL; try { url = new URL(ref.replaceAll("&amp;", "&"), site ?? "http://none.invalid"); } catch { continue; }
+    if (site && url.origin === site.origin && url.pathname.startsWith("/blobs/") && UUID.test(url.searchParams.get("uuid") ?? "") && !url.username) out.set(ref, { ref, url });
+  }
+  return [...out.values()].sort((a, b) => b.ref.length - a.ref.length);
+}
+async function fetchBlob(url: URL, site: URL, token: string | undefined): Promise<Uint8Array> {
+  if (url.origin !== site.origin) throw new Error("not CoCalc's own address");
+  const r = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(60_000), headers: token ? { authorization: `Bearer ${token}` } : {} });
+  if (r.status !== 200) { await r.body?.cancel(); throw new Error(`answer ${r.status}`); }
+  const parts: Uint8Array[] = []; let n = 0;
+  for await (const c of r.body as unknown as AsyncIterable<Uint8Array>) { n += c.length; if (n > PICTURE) throw new Error("too large"); parts.push(c); }
+  return Buffer.concat(parts);
+}
+
+export type Made = { path: string; title: string; program: Program; messages: number; files: number; context: number | null; keys: number; left_out: string[] };
+export async function fromCocalc(o: Options): Promise<Made | { threads: Obj[] }> {
+  const env = o.env ?? process.env, home = o.home ?? homedir(), say = o.say ?? (() => {});
+  const x = await exported(o, env);
+  if (!o.thread) return { threads: x.threads };
+  const at = `threads/${o.thread}/`, info = JSON.parse((await x.text(at + "thread.json")) ?? "null") as Obj | null, rows = [...linesOf((await x.text(at + "messages.jsonl")) ?? "")];
+  if (!info || !rows.length) throw new Error("there's no such thread in this chat, or it has no messages");
+  const agents = new Set(rows.filter((r) => r.sender_type === "agent").map((r) => String(r.sender_id))), session = line(rows.findLast((r) => r.acp_thread_id)?.acp_thread_id ?? "", 100);
+  const rollout = await x.text(at + "codex/session.jsonl"), theirs = claudeSession(session, home);
+  const program: Program | null = rollout || info.acp_config || agents.has("codex-agent") ? "codex" : theirs || agents.has("claude-code") || /^claude/.test(String(info.agent_model)) ? "claude" : null;
+  if (!program) throw new Error("this thread's agent is neither Claude Code nor Codex: a Sagebrush host can't go on with it");
+
+  const left: string[] = [], counts = { keys: 0, away: 0, lost: 0 }, title = line(info.title) || "An agent from CoCalc";
+  const mask = (s: string) => { const t = scrubCredentials(s); if (t !== s) counts.keys += Math.max(1, t.split("[key]").length - s.split("[key]").length); return t; };
+  // (a sealed part, or a picture's data, isn't words: changed, the program would refuse it)
+  const sealed = (k: string, of: Obj) => k === "signature" || k === "encrypted_content" || (k === "data" && (of.type === "base64" || of.type === "redacted_thinking"));
+  const masked = (v: any): any => (typeof v === "string" ? (/^data:[\w/+.-]+;base64,/.test(v) ? v : mask(v)) : Array.isArray(v) ? v.map(masked) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, b]) => [k, typeof b === "string" && sealed(k, v) ? b : masked(b)])) : v);
+  const file = resolve(o.out ?? `${title.replace(/[^\p{L}\p{N}_]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "agent"}.sbagent`);
+  if (existsSync(file)) throw new Error(`there's a ${basename(file)} already: --out names another`);
+  const address = (s: string | undefined) => { try { const u = new URL(s ?? ""); return /^https?:$/.test(u.protocol) ? u : null; } catch { return null; } };
+  const own = address(env.COCALC_API_URL)?.origin, site = address(o.site ?? env.COCALC_API_URL);
+  if (o.site && !site) throw new Error("--site: CoCalc's address, as https://…");
+
+  const f = new AgentFile(file);
+  try {
+    // ---- the pictures, each once
+    const names = new Map<string, string | null>(); let bytes = 0;
+    const picture = async (url: URL): Promise<string | null> => {
+      const id = url.searchParams.get("uuid")!.toLowerCase(), had = names.get(id);
+      if (had !== undefined) return had;
+      let name: string | null = null;
+      try {
+        if (o.pictures === false) throw new Error("not asked for");
+        if (bytes >= PICTURES) throw new Error("too many");
+        const b = await fetchBlob(url, site!, site!.origin === own ? env.COCALC_BEARER_TOKEN : undefined); bytes += b.length;
+        let base = "picture"; try { base = decodeURIComponent(basename(url.pathname)); } catch {}
+        name = `files/${id.slice(0, 8)}-${base.replace(/[^\p{L}\p{N}._-]+/gu, "-").slice(-80)}`; if (!fileName(name)) name = `files/${id.slice(0, 8)}-picture`;
+        f.add(name, b); say(`  ${name} (${Math.max(1, Math.round(b.length / 1000))} kB)`);
+      } catch (e) { counts.lost++; name = null; if (o.pictures !== false) say(`  a picture didn't come: ${line((e as Error).message, 100)}`); }
+      names.set(id, name);
+      return name;
+    };
+    const words = async (s: unknown) => {
+      let t = mask(typeof s === "string" ? s : "");
+      for (const { ref, url } of blobsIn(t, site)) { const n = await picture(url); if (n) t = t.replaceAll(ref, FILE_REF + encodeURIComponent(n.slice(6))); }
+      return t;
+    };
+    // ---- the chat: a person's message, and each answer a turn of its own that names what it's for
+    const owner = info.created_by ?? rows.find((r) => r.sender_type === "user")?.sender_id, log: Event[] = []; let waiting: string[] = [], messages = 0, others = 0, empty = 0;
+    for (const r of rows) {
+      const t = Date.parse(r.timestamp) || 0, id = line(r.message_id, 100) || `m${log.length}`;
+      if (!String(r.content ?? "").trim()) { empty++; continue; }
+      const text = await words(r.content);
+      if (r.sender_type === "user") {
+        messages++;
+        const else_ = r.sender_id !== owner; if (else_) others++;
+        log.push({ t, method: "chat.message", params: { id, author: "person", text: else_ ? `[Written by another person in the CoCalc chat, ${line(r.sender_label, 40) || "unnamed"}:]\n${text}` : text } });
+        waiting.push(id); continue;
+      }
+      const turn = (event: Obj, more: Obj = {}) => log.push({ t: Math.max(t, Date.parse(r.edited_at) || 0), method: "turn.event", params: { turn_id: `t-${id}`, agent: program, event, ...more } });
+      turn({ type: "turn_started" }, { messages: waiting }); waiting = [];
+      turn({ type: "message_revised", message: id, revision: 1 }); turn({ type: "text_delta", message: id, revision: 1, text });
+      turn({ type: "turn_finished", outcome: r.generating ? "interrupted" : "completed" });
+    }
+    f.add("log.jsonl", log.map((e) => JSON.stringify(e)).join("\n") + "\n");
+    const md = await x.text(at + "transcript.md"); if (md) f.add("transcript.md", mask(md));
+
+    // ---- its context: made ready here, so that nothing of the old place's instructions is in the file at all
+    const raw = program === "codex" ? rollout : theirs && readFileSync(theirs, "utf8"), c = raw ? contextOf(program, raw, { id: "00000000-0000-4000-8000-000000000000", cwd: "/", now: Date.now() }) : null;
+    if (c) f.add(`context/${program}.jsonl`, [...linesOf(c.text)].map((l) => JSON.stringify(masked(l))).join("\n") + "\n");
+    else left.push(`What the agent had in its context: ${session ? "its session isn't in this project" : "the chat names no session"}. The new agent gets the end of the chat instead`);
+    if (c?.compacted) left.push("What the agent did before its last summary, but for the chat's own messages: it doesn't have that here either");
+    left.push("Tool calls and thinking as the chat showed them: CoCalc's export hasn't them");
+    if (counts.lost) left.push(`${counts.lost} ${counts.lost === 1 ? "picture or attachment that wasn't" : "pictures or attachments that weren't"} fetched${site ? "" : " (CoCalc's address isn't known here: --site names it)"}`);
+    const away = new Set(rows.flatMap((r) => [...String(r.content ?? "").matchAll(/!\[[^\]]*\]\((https?:\/\/[^\s)]+)|<img[^>]+src="(https?:\/\/[^"]+)"/g)].map((m) => m[1] ?? m[2])).filter((u) => { try { return !site || new URL(u).origin !== site.origin; } catch { return false; } }));
+    if (away.size) left.push(`${away.size} ${away.size === 1 ? "picture" : "pictures"} from other sites: still links to them`);
+    if (empty) left.push(`${empty} empty ${empty === 1 ? "message" : "messages"}`);
+    if (others) left.push(`Who wrote ${others === 1 ? "one message" : `${others} messages`}: by other people in the chat, marked in the text as theirs`);
+    if (counts.keys) left.push(`What looks like a key, in ${counts.keys} ${counts.keys === 1 ? "place" : "places"}: it says [key] there now. A password in ordinary words can't be recognised: look for those yourself`);
+    left.push("Sensors, watches and schedules, networks, notes, approvals, running commands and the project's files: ask the old agent for a list, and copy what the new one needs", "Sign-ins, keys and tokens: none was read");
+    const model = typeof info.agent_model === "string" ? info.agent_model : undefined;
+    f.finish({ made: Date.now(), by: "cocalc-to-sagebrush 1", from: { kind: "cocalc", name: line(basename(o.chat), 80) }, agent: { program, title, ...(o.name ? { name: line(o.name, 40).replace(/^@/, "") } : {}), ...(model ? { model } : {}) }, counts: { messages, events: log.length }, left_out: left });
+    return { path: file, title, program, messages, files: [...names.values()].filter(Boolean).length, context: c?.messages ?? null, keys: counts.keys, left_out: left };
+  } catch (e) { f.abort(); throw e; }
+}
+
+const HELP = "from-cocalc CHAT [--thread ID] [--name NAME] [--out FILE] [--site URL] [--no-pictures]";
+export async function fromCocalcCli(argv: string[]): Promise<void> {
+  const got: Record<string, string> = {}, rest: string[] = [];
+  for (let i = 0; i < argv.length; i++) { const a = argv[i]; if (["--thread", "--name", "--out", "--site"].includes(a)) { if (argv[++i] === undefined) throw new Error(`${a} needs a value`); got[a.slice(2)] = argv[i]; } else if (a === "--no-pictures") got.no = "1"; else rest.push(a); }
+  if (rest.length !== 1 || rest[0].startsWith("-")) throw new Error(HELP);
+  const r = await fromCocalc({ chat: rest[0], ...got, pictures: !got.no, say: (s) => console.log(s) });
+  if ("threads" in r) { console.log(r.threads.map((t) => `${line(t.thread_id, 40)}  ${String(t.message_count).padStart(6)} messages  ${line(t.last_message_at, 10)}  ${line(t.title, 80)}${t.archived ? " (archived)" : ""}`).join("\n") || "No thread in it."); console.log("\nOne of them, as a file: the same with --thread and its id."); return; }
+  const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
+  console.log(`\n${r.path}\n"${r.title}" (${r.program === "claude" ? "Claude Code" : "Codex"}): ${many(r.messages, "message", "messages")} to the agent, with its answers, ${many(r.files, "picture or attachment", "pictures or attachments")}, ${r.context === null ? "no context" : `${many(r.context, "message", "messages")} of its context`}.\nLeft out:\n${r.left_out.map((s) => `  - ${s}`).join("\n")}\n\nThe file holds the whole chat, readable by anyone who has it. On the computer with your Sagebrush host:\n  sagebrush-host agent import ${/^[\w.-]+$/.test(basename(r.path)) ? basename(r.path) : JSON.stringify(basename(r.path))}`);
+}

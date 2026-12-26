@@ -28,6 +28,7 @@ function said(l: Look): string {
 }
 
 export async function agentCli(argv: string[]): Promise<void> {
+  if (argv[0] === "from-cocalc") { const { fromCocalcCli } = await import("./from-cocalc.ts"); return fromCocalcCli(argv.slice(1)); }
   const { got, rest: [what, ...rest] } = takeOpts(argv, ["--dir", "--name"], ["--mine", "--copy", "--moved"]);
   if (what !== "import" || rest.length !== 1) throw new Error("agent import FILE [--mine (--copy | --moved)] [--name NAME]");
   const dir = expand(String(got["--dir"] ?? defaultDir())), file = expand(rest[0]);
