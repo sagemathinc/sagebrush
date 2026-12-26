@@ -144,7 +144,9 @@ def _simplify(result, scalar_names=True, agreed=False):
     width = len(first)
     if not width or any(not isinstance(v, (RVector, RList)) or len(v) != width for v in result.data):
         return result
-    if any(v.attrs and set(v.attrs) != {"names"} for v in result.data):
+    # (a Date's days, R 4.5.3)
+    if any(v.attrs and set(v.attrs) != {"names"} and not (set(v.attrs) == {"class"} and v.attrs["class"].data == ["Date"])
+           for v in result.data):
         raise NotSupported("simplifying callback results with attributes other than names")
     names = names_of(result)
     if any(isinstance(v, RList) for v in result.data):

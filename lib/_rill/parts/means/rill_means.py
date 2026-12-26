@@ -8,7 +8,7 @@ import itertools
 import math
 import operator
 
-from ...adapt import NULL, NotSupported, RError, RList, RVector, dbl, force, is_df, is_factor, listed, reserve
+from ...adapt import NULL, Held, NotSupported, RError, RList, RVector, dbl, force, is_df, is_factor, listed, reserve
 from ...values import cplx_of, cplx_parts
 from .results import signif, summary_counts, summary_value
 
@@ -209,7 +209,16 @@ def _plain_true(flag):
 def r_mean(sess, call, args):
     given, _ = _split(args, ("x", "trim", "na.rm"))                         # [B16]
     x = _first(given, "x", call)
-    _refuse_class(x, "mean()", complex_too=False)
+    of_class = _attribute(x, "class")
+    if of_class == ["Date"] and _is_numbers(x):                             # [B60]
+        middle = _mean(sess, call, x, given)
+        return RVector(middle.type, middle.data, {"class": x.attrs["class"]})
+    if of_class != ["difftime"]:                                            # [B61]
+        _refuse_class(x, "mean()", complex_too=False)
+    return _mean(sess, call, x, given)
+
+
+def _mean(sess, call, x, given):
     pairs = isinstance(x, RVector) and x.type == "complex"
     if not (pairs or _is_numbers(x)) or (is_factor(x) and x.type == "integer"):     # [B5]
         sess.warn("mean() needs numbers or logical values, so the result is NA", call)
@@ -281,16 +290,25 @@ def _length(v):
 
 
 def r_weighted_mean(sess, call, args):
+    with Held() as held:
+        return _weighted_mean(sess, call, args, held)
+
+
+def _weighted_mean(sess, call, args, held):
+    """held: the reservation of a list made of a long w, which is read late."""
     who = "weighted.mean()"
     given, _ = _split(args, ("x", "w", "na.rm"))                            # [B32]
     x = _first(given, "x", call)                                            # [B30]
     _refuse_class(x, who)
     if "w" in given:
-        w = given["w"]
+        w = force(dict.__getitem__(given, "w"))
+        if isinstance(w, RVector) and not isinstance(w.data, list):
+            held.add(reserve(len(w.data), w.type))
+            w = listed(w)
         if _length(x) != _length(w):                                        # [B26]
             raise RError("'x' and 'w' must have the same length", call)
         _refuse_class(w, who)
-    if is_df(x) or is_df(given.get("w")):
+    if is_df(x) or "w" in given and is_df(w):
         raise NotSupported("%s with a data frame" % who)
     strip = "na.rm" in given and _yes(given["na.rm"], call)
     if "w" not in given:

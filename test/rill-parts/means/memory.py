@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from peaks import V, done, doubles, measure  # noqa: E402
+from peaks import Late, V, done, doubles, measure, packed  # noqa: E402
 
 from _rill.parts.means import joined  # noqa: E402
 
@@ -20,6 +20,7 @@ for kind, x in data.items():
     measure("mean, trim, " + kind, mean, [("x", x), ("trim", V.dbl([.1])), ("na.rm", yes)])
     for w in (rnd.random, wide):
         measure("weighted.mean " + kind, weighted, [("x", x), ("w", doubles(w, N)), ("na.rm", yes)])
+    measure("weighted.mean, packed, " + kind, weighted, [("x", x), ("w", Late(packed(doubles(rnd.random, N)))), ("na.rm", yes)])
     measure("fivenum " + kind, five, [("x", x)])
     measure("fivenum, names, " + kind, five, [("x", named)])
     measure("summary " + kind, joined.summary_of_numbers, [("object", x)])

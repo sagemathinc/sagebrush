@@ -13,18 +13,20 @@ By TASK.md and the coordinator's note (ANSWERS.md, "For the round with R"). Coun
 | **fivenum() of a one-dimensional array**: always one again (row 46) | `fivenum(table(5))` (b:t10) | a plain vector with names | an array of 5 with the same names in its dimnames | only for whole numbers in order already, or if one value is left; else R gives an array too |
 | **Warnings before an error**: we give the error alone (rows 49, 51) | `fivenum(sum)` | a warning and an error | the error | functions, names, environments; a factor as w; quantile.type a function |
 
+**`mean()` of a time difference** is the number alone (row 61): `mean(diff(as.Date(c("2024-01-05", "2024-01-09", "2024-01-10"))))` prints 2.5, and `Time difference of 2.5 days` in R. `as.numeric()`, `paste()`, `sprintf()`, `cat()` and comparisons give R's text. `class()` is "numeric" and `format()` writes no unit.
+
 ## Refusals of things a course may use (round 11)
 The ordinary refusals are gone: `summary(x, na.rm = TRUE)`, `trim = 1/3`, na.rm as a number or text, `digits` beside many missing values, `I(x)`, `fivenum(table(x))`.
 Still refused (round 14; the reader's list of common refused inputs is looked through below):
 1. `summary()` of text, factors, data frames, matrices, tables, complex values and NULL: not this part. If the rest of Rill has them, it must send only plain vectors here. Case 72 has three of them.
-2. `mean()` and the others of dates and time differences; `weighted.mean()`, `fivenum()` and `summary()` of complex values: other jobs.
+2. `weighted.mean()`, `fivenum()` and `summary()` of dates and time differences, `mean()` of dates with a time of day; `weighted.mean()`, `fivenum()` and `summary()` of complex values: other jobs.
 3. `weighted.mean()` and `fivenum()` of a data frame: R counts column by column, or stops. Mostly a mistake for one column.
 4. `weighted.mean()` with time series, without `na.rm = TRUE` (row 50): two series over different times (R cuts them to the common time, or stops); two over the same times with several columns, unless both are matrices of the same extents; a series beside something with other extents, also a series without extents beside an n by 1 matrix (R often takes the numbers); numbers with a tsp but not of class ts. Two series over the same times, and a series beside a plain vector, work.
    A factor beside a series is refused with any na.rm (row 49; R weights the codes, or gives NA).
 5. `summary(x, digits = )` with more than six digits: R adds numbers without a name.
 6. Objects of class roman, octmode, hexmode, simple.list, numeric_version, integer64: they have rules of their own.
 
-The reader's list of refused common inputs, and why nothing else was added in rounds 12 to 14: summary() of data frames, factors, text, matrices and tables belongs to other parts (ANSWERS.md, 6); dates, time differences and, but for `mean()`, complex values are to be refused (TASK.md, "Not known" 2); data frames in weighted.mean() and fivenum(), two series over different times, more than six digits and the six classes are in no case and in no example of our pages.
+The reader's list of refused common inputs, and why nothing else was added in rounds 12 to 14: summary() of data frames, factors, text, matrices and tables belongs to other parts (ANSWERS.md, 6); dates, time differences and complex values are to be refused, but for `mean()` (TASK.md, "Not known" 2); data frames in weighted.mean() and fivenum(), two series over different times, more than six digits and the six classes are in no case and in no example of our pages.
 
 ## Known differences
 - **User's own methods**: a class of the user with methods for `[`, `*`, `+` or sum() would be asked by R inside mean(), weighted.mean() or fivenum(); ours takes the numbers.
