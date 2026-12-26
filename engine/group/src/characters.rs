@@ -258,6 +258,68 @@ fn central(g: &Group, x: &Perm) -> Result<Vec<Perm>, String> {
     transport(g, x, x, false)
 }
 
+fn natural_action(g: &Group, order: &BigInt) -> Option<(bool, BigInt)> {
+    let twice = order + order;
+    let mut factorial = BigInt::one();
+    for i in 2..=g.n {
+        check();
+        factorial *= BigInt::from(i as u64);
+        if factorial > twice {
+            return None;
+        }
+    }
+    let alt = factorial == twice && g.gens.iter().all(|s| s.sign() == 1);
+    (alt || factorial == *order).then_some((alt, factorial))
+}
+
+// rewritten from public sources: Sage 10.10 printed answers, Holt, Eick and O'Brien, §§4.6–4.7.
+// The moving orbit rotates independently. The fixed points carry a full
+// symmetric or alternating action, subject to the sign of inversion.
+fn cycle_stabilizer(x: &Perm, c: &[u32], alt: bool, normalize: bool) -> Result<Vec<Perm>, String> {
+    let n = x.degree();
+    let fixed: Vec<_> = (0..n as u32).filter(|&i| x.image(i) == i).collect();
+    let m = fixed.len();
+    let cycle = |v: &[u32]| Perm::from_cycles(n, &[v.to_vec()]);
+    let mut out = vec![];
+    if !normalize {
+        out.push(x.clone());
+        for i in usize::from(alt)..m.saturating_sub(1) {
+            check();
+            out.push(if alt {
+                cycle(&[fixed[0], fixed[i], fixed[m - 1]])?
+            } else {
+                cycle(&[fixed[i], fixed[m - 1]])?
+            });
+        }
+        out.sort_by_key(Perm::first_moved);
+        return Ok(out);
+    }
+    let mut reverse = cycle(&c[1..])?;
+    if m >= 2 {
+        let full = cycle(&fixed)?;
+        let swap = cycle(&fixed[..2])?;
+        if alt && m % 2 == 0 {
+            if m > 2 {
+                out.push(full.mul(&full));
+                out.push(cycle(&fixed[1..])?);
+            }
+            reverse = reverse.mul(&full);
+        } else {
+            out.push(full);
+            if alt {
+                reverse = reverse.mul(&swap);
+            } else if m > 2 {
+                out.push(swap);
+            }
+        }
+    }
+    out.push(x.clone());
+    if c.len() == 3 && (!alt || m >= 2) {
+        out.push(reverse);
+    }
+    Ok(out)
+}
+
 pub fn stabilizing(g: &Group, h: &Group, normalize: bool) -> Result<Vec<Perm>, String> {
     if g.n != h.n {
         return Err("different permutation degrees".into());
@@ -266,6 +328,69 @@ pub fn stabilizing(g: &Group, h: &Group, normalize: bool) -> Result<Vec<Perm>, S
         "centralizer or normalizer search",
         (g.n as u64 + 1) * (g.chain.levels.len() as u64 + 1) * 64,
     )?;
+    let [x] = h.gens.as_slice() else {
+        return stabilizer_gens(g, h, normalize);
+    };
+    if g.gens.iter().all(|s| s.mul(x) == x.mul(s)) {
+        return Ok(g.gens.clone());
+    }
+    if !g.contains(x) {
+        return stabilizer_gens(g, h, normalize);
+    }
+    let cycles = x.cycles();
+    let order = g.order();
+    if let Some((alt, _)) = natural_action(g, &order) {
+        match cycles.as_slice() {
+            [c] if !normalize || c.len() <= 3 => return cycle_stabilizer(x, c, alt, normalize),
+            [a, b] if alt && !normalize && a.len() == 2 && b.len() == 2 && g.n - 4 <= 1 => {
+                let swap = Perm::from_cycles(g.n, &[vec![a[0], b[0]], vec![a[1], b[1]]])?;
+                return Ok(vec![swap, x.clone()]);
+            }
+            _ => (),
+        }
+    }
+    let mut out = vec![x.clone()];
+    let mut m = cycles[0].len();
+    if cycles.iter().all(|c| c.len() == m)
+        && (normalize
+            || order == BigInt::from(2 * m as u64)
+            || g.chain
+                .levels
+                .iter()
+                .all(|l| l.orbit.len().is_power_of_two()))
+    {
+        let mut p = 2;
+        while p <= m / p {
+            check();
+            if m % p == 0 {
+                out.push(out.last().unwrap().pow(p as i64));
+                m /= p;
+            } else {
+                p += 1;
+            }
+        }
+    }
+    let gens = stabilizer_gens(g, h, normalize)?;
+    if gens.iter().all(|t| h.contains(t)) {
+        return Ok(out);
+    }
+    // Once the deeper stabilizer has been generated, only the least
+    // representative for each possible next image can enlarge it.
+    let target = Group::new(g.n, gens)?;
+    let mut known = h.clone();
+    for (_, row) in canonical_transversals(&target)?.into_iter().rev() {
+        for t in row {
+            check();
+            if !known.contains(&t) {
+                out.push(t);
+                known = Group::new(g.n, out.clone())?;
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn stabilizer_gens(g: &Group, h: &Group, normalize: bool) -> Result<Vec<Perm>, String> {
     if normalize && g.is_normal(h) {
         return Ok(g.gens.clone());
     }
@@ -435,18 +560,7 @@ impl<'a> Classes<'a> {
             remaining: order.clone(),
             charges: vec![],
         };
-        let twice = &order + &order;
-        let mut factorial = BigInt::one();
-        for i in 2..=g.n {
-            check();
-            factorial *= BigInt::from(i as u64);
-            if factorial > twice {
-                break;
-            }
-        }
-        let sym = factorial == order;
-        let alt = factorial == twice && g.gens.iter().all(|s| s.sign() == 1);
-        if sym || alt {
+        if let Some((alt, factorial)) = natural_action(g, &order) {
             c.natural = true;
             c.partitions(g.n, g.n, &mut vec![], alt, &factorial, named)?;
             if !named {

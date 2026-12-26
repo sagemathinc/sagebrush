@@ -1857,6 +1857,137 @@ class _MatrixParent:
                 break
         return _MatrixSubgroup(self, kept or [self.one().matrix()])
 
+    def conjugacy_classes_representatives(self):
+        return tuple(c.representative() for c in self.conjugacy_classes())
+
+    def conjugacy_classes(self):
+        """The conjugacy classes with their representatives and sizes."""
+        if self._n == 2:
+            K = self._K
+            gens = self._generators()
+            p = int(K.characteristic())
+            if K.degree() > 1 and all(a**p == a for g in gens for a in g.list()):
+                from sage_all import GF
+                K = GF(p)
+            q = int(K.order())
+            size = int(self.order())
+            sl = q * (q*q - 1)
+            if size == sl * (q-1):
+                return self._linear_classes(K, q, False)
+            if size == sl and all(g.det() == 1 for g in gens):
+                return self._linear_classes(K, q, True)
+            if size == q*(q-1) and all(g[1,0] == 0 and g[1,1] == 1 for g in gens):
+                z = K.multiplicative_generator()
+                _admit("Affine conjugacy classes", (q+1)*1024)
+                return (self._class([1,0,0,1], 1), self._class([1,1,0,1], q-1)) + tuple(
+                    self._class([z**i,0,0,1], q) for i in range(1, q-1))
+            if len(gens) == 2 and size % 4 == 2 and size > 2:
+                x, y = gens
+                if x*x == y*y == self.one().matrix():
+                    m = size // 2
+                    h = m // 2
+                    _admit("Dihedral conjugacy classes", (h+2)*1024)
+                    r = (x*y)**h
+                    return (self._class([1,0,0,1], 1), self._class(r, 2), self._class(r*x, m)) + tuple(
+                        self._class(r**i, 2) for i in range(2, h+1))
+        return self._action_classes()
+
+    def _class(self, entries, size):
+        a = entries if hasattr(entries, "nrows") else self._matrix(entries)
+        return _MatrixClass(_MatrixGroupElement(self, a), size)
+
+    # rewritten from public sources: Dummit and Foote, Abstract Algebra, 3rd ed.,
+    # §§4.3, 12.2 and 14.3, Sage 10.10 printed answers.
+    def _linear_classes(self, K, q, special):
+        """Degree two, by the factorization of the characteristic polynomial."""
+        _admit("Linear conjugacy classes", (q+4 if special else q*q-1)*1024)
+        z = K.multiplicative_generator()
+        units = [z**i for i in range(q-1)]
+        classes = []
+        split = special and q % 2
+        for a in units:
+            d = a*a
+            if special and d != 1:
+                continue
+            # The identity leads the scalars. A repeated root -a gives
+            # one companion orbit per square class in the special group.
+            b = a if d == 1 else -a
+            classes.append(self._class([b,0,0,b], 1))
+            size = (q*q-1) // (2 if split else 1)
+            classes.append(self._class([0,-d,1,-a-a], size))
+            if split:
+                classes.append(self._class([0,-d*z,1/z,-a-a], size))
+
+        for d in units[:1] if special else units:
+            # T^2 + c*T + d has a root iff c = -x-d/x.
+            reducible = {-x-d/x for x in units}
+            for c in [K(0)] + units:
+                if c not in reducible:
+                    classes.append(self._class([0,-d,1,-c], q*(q-1)))
+
+        for i, x in enumerate(units):
+            # In SL the second factor has exponent -i modulo q-1.
+            partners = [(-i) % (q-1)] if special else range(i+1, q-1)
+            for j in partners:
+                if i < j:
+                    classes.append(self._class([-x,0,0,-units[j]], q*(q+1)))
+        return tuple(classes)
+
+    def _action_classes(self):
+        # rewritten from public sources: Holt, Eick and O'Brien, ch. 4, Sage 10.10 printed answers.
+        from sage_permgroup import PermutationGroup, PermutationGroupElement
+        # The orbit union of a basis is faithful. Row vectors act on
+        # the right, so products have the permutation convention too.
+        n, zero = self._n, self._K(0)
+        gens = self._generators()
+
+        def act(v, g):
+            return tuple(sum((v[i] * g[i, j] for i in range(n)), zero) for j in range(n))
+
+        def charge(count):
+            _admit("MatrixGroup action", count * (256 + 128*n + 80*len(gens)))
+
+        charge(n)
+        basis = [tuple(self._K(int(i == j)) for j in range(n)) for i in range(n)]
+        vectors = set(basis)
+        todo = list(basis)
+        while todo:
+            v = todo.pop()
+            for g in gens:
+                w = act(v, g)
+                if w not in vectors:
+                    charge(len(vectors) + 1)
+                    vectors.add(w)
+                    todo.append(w)
+        points = sorted(vectors, key=lambda v: tuple(map(str, v)))
+        index = {v: i for i, v in enumerate(points)}
+        generators = [PermutationGroupElement._make([index[act(v, g)] for v in points])
+                      for g in gens]
+        group = PermutationGroup(generators, domain=range(1, len(points)+1))
+        classes = group._classes()
+        _admit("MatrixGroup conjugacy classes", len(classes) * (512 + 128*n*n))
+        return tuple(self._class([a for v in basis for a in points[r._im[index[v]]]], size)
+                     for r, size in classes)
+
+
+class _MatrixClass:
+    def __init__(self, representative, size):
+        self._rep = representative
+        self._size = size
+
+    def __repr__(self):
+        return "Conjugacy class of %s in %s" % (self._rep, self._rep.parent())
+
+    def representative(self):
+        return self._rep
+
+    def cardinality(self):
+        from sage_all import Integer
+        return Integer(self._size)
+
+    def __len__(self):
+        return int(self._size)
+
 
 def _generator_display(gens):
     from sage_all import _side_by_side
@@ -1917,41 +2048,6 @@ class MatrixGroup(_MatrixParent):
     def _latex_(self):
         from sage_all import latex
         return "\\left\\langle %s \\right\\rangle" % ", ".join(str(latex(g)) for g in self._gens)
-
-    def conjugacy_classes_representatives(self):
-        # rewritten from public sources: Holt, Eick and O'Brien, ch. 4, Sage 10.10 printed answers.
-        from sage_permgroup import PermutationGroup, PermutationGroupElement
-        # The orbit union of a basis is faithful. Row vectors act on
-        # the right, so products have the permutation convention too.
-        n, zero = self._n, self._K(0)
-
-        def act(v, g):
-            return tuple(sum((v[i] * g[i, j] for i in range(n)), zero) for j in range(n))
-
-        def charge(count):
-            _admit("MatrixGroup action", count * (256 + 128*n + 80*len(self._gens)))
-
-        charge(n)
-        basis = [tuple(self._K(int(i == j)) for j in range(n)) for i in range(n)]
-        vectors = set(basis)
-        todo = list(basis)
-        while todo:
-            v = todo.pop()
-            for g in self._gens:
-                w = act(v, g)
-                if w not in vectors:
-                    charge(len(vectors) + 1)
-                    vectors.add(w)
-                    todo.append(w)
-        points = sorted(vectors, key=lambda v: tuple(map(str, v)))
-        index = {v: i for i, v in enumerate(points)}
-        generators = [PermutationGroupElement._make([index[act(v, g)] for v in points])
-                      for g in self._gens]
-        group = PermutationGroup(generators, domain=range(1, len(points)+1))
-        reps = group.conjugacy_classes_representatives()
-        _admit("MatrixGroup conjugacy classes", len(reps) * (512 + 128*n*n))
-        return tuple(_MatrixGroupElement(self, self._matrix(
-            [a for v in basis for a in points[r._im[index[v]]]])) for r in reps)
 
 
 class _MatrixSubgroup(MatrixGroup):

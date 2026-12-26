@@ -106,35 +106,84 @@ def _values(rows, n):
     return field, [tuple(convert(c) for c in row) for row in rows]
 
 
-def _linear_order(m):
+# rewritten from public sources: Sage 10.10 printed answers
+def _linear_order(m, rotation=None):
     """Counter digits, one for each prime power dividing m."""
     digits = []
     a = 1
-    for p in _prime_divisors(m):
+    primes = _prime_divisors(m)
+    mixed = rotation and len(primes) == 2 and primes[0] == 2
+    for p in primes:
         q = p
         j = 1
         while m % q == 0:
-            digits.append((j, p, m // q * pow(a, -1, q)))
+            unit = pow(a, -1, q)
+            if mixed and rotation == "polygon":
+                unit = (2*q+1)//3 if p == 2 else pow(2*a, -1, q)
+            digits.append((0 if mixed and p == 2 else j, p, q, m // q * unit))
             q *= p
             j += 1
         a *= q // p
     order = [0]
-    for _, p, step in sorted(digits):
+    for _, p, _, step in sorted(digits):
         order = [(i + j*step) % m for j in range(p) for i in order]
     return order
 
 
+def _product_order(group, orders, spectra):
+    """Independent cyclic factors with prime-power orders."""
+    columns = {g._im: i for i, (g, _) in enumerate(group._classes())}
+    digits = []
+    size = 1
+    for position, g in enumerate(group._gens):
+        j = columns[g]
+        m = orders[j]
+        if m == 1:
+            continue
+        primes = _prime_divisors(m)
+        if len(primes) != 1:
+            return None
+        p = primes[0]
+        size *= m
+        if size > len(spectra):
+            return None
+        place = m
+        depth = 0
+        while place > 1:
+            place //= p
+            digits.append((depth, p, -position, j, place))
+            depth += 1
+    if size != len(spectra):
+        return None
+    digits.sort(reverse=True)
+    return sorted(range(size), key=lambda i: tuple(
+        (spectra[i][j].index(1)//place) % p for _, p, _, j, place in digits))
+
+
 def _row_order(group, orders, spectra, rows, coords):
+    from sage_permgroup import _Generated
     n = group._n
     size = int(group.order())
-    if len(orders) > 1 and orders[1] == size:
+    generator = 1
+    if isinstance(group, _Generated) and len(rows) == size:
+        if len(group._gens) == 1:
+            generator = group._class_index(group.gen(0))
+        else:
+            product = _product_order(group, orders, spectra)
+            if product is not None:
+                return product
+    if len(orders) > 1 and orders[generator] == size:
         ranks = {e: i for i, e in enumerate(_linear_order(size))}
-        return sorted(range(len(rows)), key=lambda i: ranks[spectra[i][1].index(1)])
+        return sorted(range(len(rows)), key=lambda i: ranks[spectra[i][generator].index(1)])
 
     linear = [i for i, row in enumerate(spectra) if row[0][0] == 1]
+    m = len(linear)
+    index_two = m == 2 and all(row[0][0] != 2 for row in spectra)
 
     def fallback(i):
-        if len(linear) == 1:
+        if index_two:
+            return tuple((len(c), c) for c in coords[i])
+        if m == 1:
             return spectra[i][0][0], tuple((len(c), c if len(c) > 1 else (-c[0],)) for c in coords[i])
         return spectra[i][0][0], tuple(tuple(-x for x in s) for s in spectra[i])
 
@@ -145,11 +194,16 @@ def _row_order(group, orders, spectra, rows, coords):
         types = [tuple(map(int, g.cycle_type())) for g, _ in classes]
         restricted = _symmetric_rows(n, types)
 
+        def split_value(c):
+            if len(c) == 1:
+                return c[0]
+            return -c[1] if len(c) % 4 == 3 else c[1]
+
         def occurrence(i):
             coeffs = [x._c[0] * int(s) for x, (_, s) in zip(rows[i], classes)]
             for k, r in enumerate(restricted):
                 if sum(a*b for a, b in zip(coeffs, r)):
-                    return k, fallback(i)
+                    return k, tuple(map(split_value, coords[i])), coords[i]
             raise ArithmeticError("missing constituent of symmetric restrictions")
 
         return sorted(range(len(rows)), key=occurrence)
@@ -158,7 +212,7 @@ def _row_order(group, orders, spectra, rows, coords):
     rotation = 2 + int(n % 2 == 0)
     if (size == 2*n and n >= 4 and len(rows) == rotation + n//2
             and orders[1:rotation] == [2]*(rotation-1) and orders[rotation] == n):
-        ranks = {e: i for i, e in enumerate(_linear_order(n))}
+        ranks = {e: i for i, e in enumerate(_linear_order(n, "polygon"))}
 
         def signs(i):
             s = spectra[i]
@@ -169,11 +223,21 @@ def _row_order(group, orders, spectra, rows, coords):
         return sorted(range(len(rows)), key=signs)
 
     result = sorted(range(len(rows)), key=fallback)
+    # In odd affine groups with two nonlinear characters the generator
+    # order distinguishes otherwise identical column and degree lists.
+    candidates = range(len(orders))
+    if (isinstance(group, _Generated) and len(group._gens) == 2 and m > 1 and m % 2
+            and len(rows) == m+2 and size == m*(2*m+1)):
+        a, b = (group._class_index(g) for g in group.gens())
+        if {orders[a], orders[b]} == {m, 2*m+1}:
+            kernel, complement, sign = (a, b, 1) if orders[b] == m else (b, a, -1)
+            candidates = (complement,)
+            result[m:] = sorted(result[m:], key=lambda i: -spectra[i][kernel][sign])
     # Linear characters separate points of the abelianization. Distinct
     # values on a single class certify a cyclic quotient and a generator.
-    m = len(linear)
     if m > 1:
-        for j, order in enumerate(orders):
+        for j in candidates:
+            order = orders[j]
             if order % m:
                 continue
             exponents = [spectra[i][j].index(1) for i in linear]
@@ -181,6 +245,12 @@ def _row_order(group, orders, spectra, rows, coords):
                 ranks = {e*(order//m): k for k, e in enumerate(_linear_order(m))}
                 result[:m] = sorted(linear, key=lambda i: ranks[spectra[i][j].index(1)])
                 break
+    r = max(orders)
+    if 2*r == size and m == 4 and orders.count(2) == 1 and r >= 4:
+        j = orders.index(r)
+        ranks = {e: i for i, e in enumerate(_linear_order(r, "dicyclic"))}
+        result[m:] = sorted(result[m:], key=lambda i: min(
+            ranks[e] for e, x in enumerate(spectra[i][j]) if x))
     return result
 
 
@@ -246,6 +316,8 @@ def _placed(g, G):
 
 
 class ClassFunction:
+    _known_irreducible = False
+
     def __init__(self, group, values):
         self._group = group
         count = len(group._classes())
@@ -533,18 +605,26 @@ class ClassFunction:
         return self._power(n, True)
 
     def determinant_character(self):
-        return ClassFunction(self._group, (self._cyclic_determinant(g)
-                                          for g, _ in self._group._classes()))
+        from sage_all import GAPError
+        result = ClassFunction(self._group, (self._cyclic_determinant(g)
+                                              for g, _ in self._group._classes()))
+        # Integral restrictions to cyclic subgroups alone do not certify
+        # a virtual character. Check the coefficients in the full basis.
+        if not self._known_irreducible and any(
+                not isinstance(self.scalar_product(f), int) for f in self._group.irreducible_characters()):
+            raise GAPError("determinant requires integral irreducible multiplicities")
+        return result
 
     def _cyclic_determinant(self, g):
         """Fourier inversion on <g> also works for virtual characters."""
+        from sage_all import GAPError
         d = int(g.order())
         admit("Determinant of a character", d * (512+64*d))
         powers = []
         for j in range(d):
             c = _cyclotomic_coordinates(self(g**j))
             if d % len(c):
-                raise ValueError("character value outside the cyclic splitting field")
+                raise GAPError("character value outside the cyclic splitting field")
             powers.append([(i*(d//len(c)), a) for i, a in enumerate(c) if a])
         exponent = 0
         for i in range(d):
@@ -554,7 +634,7 @@ class ClassFunction:
                     total[(k-i*j) % d] += a
             c = _trace(d, total)
             if len(c) != 1 or c[0] % d:
-                raise ValueError("nonintegral cyclic character multiplicity")
+                raise GAPError("nonintegral cyclic character multiplicity")
             exponent += i * (int(c[0])//d)
         from _sage_nf import CyclotomicField
         return CyclotomicField(d).gen() ** (exponent % d)

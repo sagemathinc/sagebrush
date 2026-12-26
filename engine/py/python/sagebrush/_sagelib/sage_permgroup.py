@@ -1805,11 +1805,21 @@ class PermutationGroup:
                 except ValueError:
                     pass
             raise ValueError("%s is not an element of %s" % (g, partitions))
+        if _is_combinatorial_permutation(g):
+            from sage_all import GAPError
+            raise GAPError("a conjugacy orbit requires a permutation group element")
         if not isinstance(g, PermutationGroupElement):
             raise TypeError("the group %s cannot be defined as a GAP group" % self)
         if not _same_positions(g, self):
             raise NotImplementedError("Conjugation requires the same ordering of labelled points")
         return _ConjugacyClass(self, g, None)
+
+    # rewritten from public sources: Sage 10.10 printed answers.
+    def _stabilizer_subgroup(self, generators):
+        # Catalogue presentations can use the opposite cycle orientation.
+        if isinstance(self, TransitiveGroup):
+            generators = [min(g, g.inverse(), key=lambda x: x._im) for g in generators]
+        return _Subgroup(self, generators)
 
     def center(self):
         """The subgroup commuting with every generator."""
@@ -1821,7 +1831,7 @@ class PermutationGroup:
             for i in reversed(range(len(generators))):
                 if self._sub(generators[:i] + generators[i+1:])._contains_images(generators[i]):
                     generators.pop(i)
-            return _Subgroup(self, [self._elt(g) for g in generators])
+            return self._stabilizer_subgroup([self._elt(g) for g in generators])
         if self._natural_action() or getattr(self, "_simple", False) or self.order() == factorial(self._n):
             return _Subgroup(self, [])
         return self.centralizer(self)
@@ -1865,7 +1875,7 @@ class PermutationGroup:
             return out or [list(range(n))]
 
         result = _call("perm_group", n=n, gens=pad(self._gens), sub=pad(generators, places), what=[name])[name]
-        return _Subgroup(self, [self._elt(g[:self._n]) for g in result])
+        return self._stabilizer_subgroup([self._elt(g[:self._n]) for g in result])
 
     def centralizer(self, other):
         return self._stabilizing(other, "centralizer")
@@ -1885,7 +1895,10 @@ class PermutationGroup:
         return matrix(field, [list(row) for row in rows])
 
     def irreducible_characters(self):
-        return [self.character(row) for row in self._character_data()[1]]
+        characters = [self.character(row) for row in self._character_data()[1]]
+        for f in characters:
+            f._known_irreducible = True
+        return characters
 
     def character(self, values):
         from _sage_characters import ClassFunction
