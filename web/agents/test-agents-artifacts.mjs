@@ -139,6 +139,25 @@ await suite(async () => {
     await sleep(500);
     const late = await ev(`({ in: document.activeElement === ${cell3}, at: document.activeElement?.className })`);
     ok(early.in && !early.over && late.in, "a cell the person clicked into while its notebook was still opening keeps the focus", { early, late });
+    // (two notebooks opened one after the other, each read of this browser's files slow: the first is ready while the second,
+    //  whose cell the person is in, is still opening)
+    for (const [n, code] of [["a", "a = 4"], ["b", "b = 5"]]) {
+      await call("workspace.create", { path: `/notes/click-${n}.ipynb`, content: docFor(`/notes/click-${n}.ipynb`, [{ code }]), mode: "python" });
+      await openNotebook(`/notes/click-${n}.ipynb`);
+      await ev(`document.querySelector('${HEAD} #close').click()`);
+      await until(`document.querySelectorAll('#artifacts .nb-root .cell').length === 0`);
+    }
+    const cellB = `[...document.querySelectorAll('${PANE} .nb-root .cell textarea')].find((t) => t.value === "b = 5")`;
+    await ev(`(() => { const w = window.__pageFiles.w; for (const m of ["stat", "read"]) { const f = w[m]; w[m] = async (...x) => { await new Promise((r) => setTimeout(r, 400)); return f.apply(w, x); }; } return true; })()`);
+    await press(`document.querySelector('[data-artifact="/notes/click-a.ipynb"]')`);
+    await sleep(220);
+    await press(`document.querySelector('[data-artifact="/notes/click-b.ipynb"]')`);
+    await until(`!!${cellB}`, 30000);
+    await press(cellB);
+    const first = await ev(`document.activeElement === ${cellB}`), lost = [];
+    for (let i = 0; i < 30; i++) { await sleep(100); if (!(await ev(`document.activeElement === ${cellB}`))) { lost.push(await ev(`document.activeElement?.outerHTML.slice(0, 160)`)); break; } }
+    await ev(`(() => { const w = window.__pageFiles.w; for (const m of ["stat", "read"]) delete w[m]; return true; })()`);
+    ok(first && !lost.length, "…also while a notebook opened just before it is still opening behind it", { first, lost });
   }
 
   // ======================================================================== saved, with its base; reopened
