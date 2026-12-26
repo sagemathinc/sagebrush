@@ -624,12 +624,13 @@ class Session:
                         k = konts[i]
                         if (k[0] in ("closure", "closure_exit") and k[1] is jump.frame
                                 or k[0] == "environment" and k[4] is jump.frame):
-                            mode, expr, val = self._transfer(jump, i, None, konts)
+                            k = None
                             break
                     else:
                         if self._eval_level == 1:
                             raise RError("no function to return from, jumping to top level")
-                        mode, expr, val = self._transfer(jump, 0, False, konts)
+                        i, k = 0, False
+                    mode, expr, val = self._transfer(jump, i, k, konts)
                 except RError as err:
                     if self.scopes:
                         err.pending = tuple(k[1] for k in konts if k[0] == "args") + (getattr(err, "pending", None) or ())
@@ -737,7 +738,8 @@ class Session:
             matching_call = Lang(call.fn, [(tag, a.expr if isinstance(a, _Promise) else a) for tag, a in actuals])
             for tag, a in actuals:
                 if a is MISSING and tag:
-                    from .adapt import match_empty as match
+                    from .adapt import match_empty
+                    match = match_empty
             try:
                 plan = match(matching_call, closure.signature, None, self.options)
             except RError as err:
@@ -962,7 +964,7 @@ class Session:
         self.depth -= 1
 
     def _call_context(self, err, konts):
-        # (one that comes from an evaluation inside this one had its call, or none, found there)
+        # (one from an evaluation inside this one had its call, or none, found there)
         fresh = err.scipen is None
         err.contextualized = True
         if fresh:
