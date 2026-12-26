@@ -144,7 +144,7 @@ def _trials(k):
 
 
 def _seeds(X, k, random_state):
-    from sagebrush import kmeans
+    from _sagebrush_lib import kmeans
     # (scikit-learn's draws: random_state.choice(n, p=...) takes one, each further centre one a trial)
     trials = _trials(k)
     return kmeans.seeds(X, k, random_state.uniform(size=1 + trials * (k - 1)), trials=trials)
@@ -152,7 +152,7 @@ def _seeds(X, k, random_state):
 
 def _clusters(X, k, random_state, warn):
     """the labels of KMeans(k, n_init=1, random_state=random_state).fit(X)"""
-    from sagebrush import kmeans
+    from _sagebrush_lib import kmeans
     X = X - X.mean(axis=0)
     labels = kmeans.fit(X, X[_seeds(X, k, random_state)])[0]
     found = len(np.unique(labels))
