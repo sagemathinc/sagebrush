@@ -2,6 +2,7 @@
 
     python3 sage-tests/run.py               # every sage-tests/test_*.sage
     python3 sage-tests/run.py modsym -v     # those whose name contains "modsym", with diffs
+    python3 sage-tests/run.py --shard 1/2   # the first of 2 halves (CI runs each on a machine of its own)
     python3 sage-tests/run.py --regen       # rewrite the expected outputs with Sage
 
 Each test_*.sage runs under `sagebrush --sage`; its stdout must equal
@@ -14,14 +15,32 @@ it ran and the last lines of its stderr, with or without -v.
 
 Each line ends with the file's seconds, and the 20 slowest files come once
 more at the end (wall time, with several files running at once).
+
+--shard K/N takes every Nth file from the Kth on, in the files' sorted order:
+each file is in exactly one of the N shards.
 """
-import difflib, os, signal, subprocess, sys, time, concurrent.futures as cf
+import difflib, os, re, signal, subprocess, sys, time, concurrent.futures as cf
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CLI = os.path.join(os.path.dirname(HERE), "dist", "src", "cli.js")
-args = [a for a in sys.argv[1:] if not a.startswith("-")]
-verbose = "-v" in sys.argv
+given = sys.argv[1:]
+shard = None
+if "--shard" in given:
+    at = given.index("--shard")
+    m = re.fullmatch(r"([1-9][0-9]*)/([1-9][0-9]*)", (given[at + 1:at + 2] or [""])[0])
+    if not m or int(m[1]) > int(m[2]) or "--regen" in given or "--shard" in given[at + 2:]:
+        sys.exit("--shard takes K/N, with K from 1 to N, once and without --regen")
+    shard = int(m[1]), int(m[2])
+    del given[at:at + 2]
+elif any(a.startswith("--shard") for a in given):
+    sys.exit("--shard takes K/N, as an argument of its own")
+args = [a for a in given if not a.startswith("-")]
+verbose = "-v" in given
 files = sorted(f for f in os.listdir(HERE) if f.startswith("test_") and f.endswith(".sage") and (not args or any(a in f for a in args)))
+if shard:
+    total = len(files)
+    files = files[shard[0] - 1::shard[1]]
+    print("shard %d/%d: %d of %d files" % (*shard, len(files), total))
 workers = min(4, max(1, int(os.environ.get("SAGEBRUSH_CPUS", "4"))))
 TIMEOUT = float(os.environ.get("SAGEBRUSH_SAGE_TEST_TIMEOUT", "600"))  # seconds per file
 
@@ -63,7 +82,7 @@ def report_death(code, out, err, seconds):
         print("  | " + line[-500:])
 
 
-if "--regen" in sys.argv:
+if "--regen" in given:
     for f in files:
         code, out, err, _ = run(["sage", f])
         if code != 0:

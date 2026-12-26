@@ -10,7 +10,7 @@ import { join } from "node:path";
 // beside a stand-in for dist/src/cli.js that runs each .sage file as JavaScript.
 const RUN = join(__dirname, "..", "..", "sage-tests", "run.py");
 
-function harness(programs: Record<string, [string, string]>, env: Record<string, string> = {}) {
+function harness(programs: Record<string, [string, string]>, env: Record<string, string> = {}, args = ["test_"]) {
   const dir = mkdtempSync(join(tmpdir(), "sage-run-"));
   try {
     mkdirSync(join(dir, "sage-tests"));
@@ -22,7 +22,7 @@ function harness(programs: Record<string, [string, string]>, env: Record<string,
       writeFileSync(join(dir, "sage-tests", `${name}.out`), expected);
     }
     // no -v: what ended a run is printed without it
-    return spawnSync("python3", [join(dir, "sage-tests", "run.py"), "test_"], { encoding: "utf8", env: { ...process.env, ...env } });
+    return spawnSync("python3", [join(dir, "sage-tests", "run.py"), ...args], { encoding: "utf8", env: { ...process.env, ...env } });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -67,4 +67,25 @@ test("sage-tests/run.py: each file's seconds, and at the end the slowest first, 
   assert.deepEqual(seconds, [...seconds].sort((a, b) => b - a));
   assert.equal(lines.at(-1), "22/23 identical");
   assert.equal(r.status, 1);
+});
+
+test("sage-tests/run.py --shard K/N: each file in exactly one shard, a filter first, anything else refused", () => {
+  const programs: Record<string, [string, string]> = {};
+  for (let i = 10; i < 17; i++) programs[`test_${i}`] = ["console.log(1)", "1\n"];
+  programs.other_1 = programs.test_other = ["console.log(1)", "1\n"];
+  const ran = (args: string[]) => {
+    const r = harness(programs, {}, args);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    return r.stdout.split("\n").filter((l) => / ok /.test(l)).map((l) => l.split(".sage")[0]);
+  };
+  assert.deepEqual(ran(["--shard", "1/2"]), ["test_10", "test_12", "test_14", "test_16"]);
+  assert.deepEqual(ran(["-v", "--shard", "2/2"]), ["test_11", "test_13", "test_15", "test_other"]);
+  assert.deepEqual([1, 2, 3].flatMap((k) => ran(["--shard", `${k}/3`])).sort(), ran([]));
+  assert.deepEqual(ran(["--shard", "2/2", "test_1"]), ["test_11", "test_13", "test_15"]);
+  for (const bad of [["--shard"], ["--shard", "0/2"], ["--shard", "3/2"], ["--shard", "1"], ["--shard", "-v"], ["--shard=1/2"], ["--shard", "1/2", "--shard", "2/2"], ["--shard", "1/2", "--regen"]]) {
+    const r = harness(programs, {}, bad);
+    assert.equal(r.status, 1, bad.join(" "));
+    assert.match(r.stderr, /--shard takes K\/N/, bad.join(" "));
+    assert.equal(r.stdout, "", bad.join(" "));
+  }
 });
