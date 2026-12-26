@@ -524,24 +524,39 @@ def _plain_warnings(code, text):
     return "".join(out) + text[at:]
 
 
+# a statement that does nothing but ask for help, without its spaces, so that the page is all it prints: ?topic, ??topic,
+# or help() of names and values (no call among them but c()'s); print() of it is taken off first
+_ATOM = r"""[^()\[\]{}"'`]|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`[^`]*`"""
+ASKS_HELP = re.compile(r"""(?:[\w.]+)?\?{1,2}(?:[\w.]+:::?)?(?:[\w.]+|"[^"]*"|'[^']*'|`[^`]*`)"""
+                       r"|(?:utils::)?(?:help|help\.search|example|demo)\((?:%s|(?<=[(,=])c\((?:%s)*\))*\)" % (_ATOM, _ATOM))
+
+
+def _asks_help(tokens):
+    if tokens[:2] == ["print", "("] and tokens[-1] == ")":
+        tokens = tokens[2:-1]
+    return ASKS_HELP.fullmatch("".join(tokens)) is not None
+
+
 def _help_last(code):
-    """Whether the program's last expression is what asks for help."""
+    """Whether nothing the program prints can stand after or between its help pages: from the first statement that names a
+    help function on, each does nothing but ask for help."""
     depth, statements = 0, [[]]
     for m in TOKEN.finditer(_code_of(code)):
         t = m.group(0)
         depth += (t in ("(", "[", "{")) - (t in (")", "]", "}"))
         if depth == 0 and t in ("\n", ";"):
             statements.append([])
-        else:
+        elif t.strip():
             statements[-1].append(t)
-    last = [x for x in statements if any(t.strip() for t in x)][-1:]
-    return bool(last) and any(t in HELP_CALLS for t in last[0])
+    statements = [x for x in statements if x]
+    first = next((k for k, x in enumerate(statements) if any(t in HELP_CALLS for t in x)), None)
+    return first is not None and all(_asks_help(x) for x in statements[first:])
 
 
 def plain_pages(output):
     """output with each help page it shows as one line, its topic and package, and the list ??topic finds as one line
-    too.  Their end can't be told from what the program prints next, so each runs to the next one or to the end: help()
-    comes last in a case (_help_last).  A search finds vignettes, demos and pages: one line for all."""
+    too.  Their end can't be told from what the program prints next, so each runs to the next one or to the end: nothing
+    but help may be asked for after the first in a case (_help_last).  A search finds vignettes, demos and pages: one line for all."""
     heads = list(HELP_PAGE.finditer(output))
     if not heads:
         return output
@@ -601,9 +616,34 @@ def foreign_warnings(code, text):
     return [m for m in found if not _own_header(code, m)]
 
 
+# what a program writes to stderr with, by name
+WRITES = re.compile(r"\b(?:message|packageStartupMessage|warning|stop|stderr|sink|simpleError|simpleWarning|simpleCondition|signalCondition"
+                    r"|errorCondition|warningCondition)\b")
+
+
+def _foreign_stderr(code, text):
+    """Whether text, the stderr to be recorded of a program that writes there itself, has a call that isn't the
+    program's.  (R's own messages name functions too: without such writing the headers are all there is to look at.)  Of
+    a program that takes a condition's call as a value every line has to be the program's, or a header with its text."""
+    if not WRITES.search(code):
+        return False
+    if any(not own_call(code, c, False) and not _notation(code, c) for c in shown_calls(text)):
+        return True
+    if not re.search(r"\bconditionCall\b|\blast\.warning\b", code):
+        return False
+    strings = _strings(code)
+    for line in text.split("\n"):
+        line = re.sub(r"^(?:Error|Warning)(?: in .*?)? ?: |^ ?\d+: ", "", line).strip()
+        if line and not re.match(r"Calls: |Execution halted$|In addition: |Warning messages?:$|In .* :", line) and not own_call(
+                code, line) and not any(line in s for s in strings):
+            return True
+    return False
+
+
 def shows_r_source(code, stdout, stderr=""):
     """Whether a recorded case still may show source of one of R's own functions: a printed function's marks, a header or
-    a printed condition with a call that isn't the program's, or such a call anywhere in its printed output."""
+    a printed condition with a call that isn't the program's, or such a call anywhere in its printed output or in what
+    it writes to stderr."""
     both = stdout + "\n" + stderr
     if re.search(r"\bconditionCall\(|\blast\.warning\b|(?<!names\()\bwarnings\(", code) and not all(
             own_call(code, x) for x in stdout.split("\n") if not re.match(r"\s*$|NULL$|\[\[|\$|Warning message", x)):
@@ -615,7 +655,7 @@ def shows_r_source(code, stdout, stderr=""):
         re.search(r"(?m)^Backtrace:$", both) is not None and not any(re.search(r"(?m)^Backtrace:$", x) for x in _strings(code)) or \
         _writes_header(code, "Backtrace") and BACKTRACE.search(stderr) is not None or \
         bool(foreign_warnings(code, stdout) or foreign_warnings(code, stderr)) or \
-        any(not own_call(code, c, False) and not _notation(code, c) for c in shown_calls(stdout))
+        any(not own_call(code, c, False) and not _notation(code, c) for c in shown_calls(stdout)) or _foreign_stderr(code, stderr)
 
 
 def record_results(prov, paths, cases, results, everything):

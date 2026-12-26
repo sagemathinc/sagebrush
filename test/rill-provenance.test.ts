@@ -340,6 +340,10 @@ for c,o,w,l in (('??"a b"','Help files with alias or title matching \\u2018a\\nb
   ('??plot','Vignettes with name or title matching \\u2018plot\\u2019 u\\nq\\nDemos with name matching \\u2018plot\\u2019\\nz\\nHelp files with t matching \\u2018plot\\u2019\\n','[help search: plot]\\n',True),
   ('?solve; 42','solve   package:base   R Documentation\\n\\nx\\n[1] 42\\n','[help page: solve, package base]\\n',False),('x <- 1\\nhelp(solve)\\n# end\\n','solve   package:base   R Documentation\\n','[help page: solve, package base]\\n',True)):
     if P(o)!=w or run._help_last(c)!=l: bad+=1; print('BAD',c,repr(P(o)),run._help_last(c))
+# (a page runs to the next or to the end: whatever prints beside help would be lost, so such a case is refused)
+for c,l in (('{ print(help(foo)); print(42) }',False),('print(help(foo)); print(42); help(foo)',False),('help(foo, print(42))',False),('f <- function() { help(foo); 42 }; f()',False),
+  ('x <- help(foo); print(42)',False),('print(help(foo))',True),('x <- 1; print(x); help("a", package = c("u", "v")); ?u::b',True),('??"a b"',True)):
+    if run._help_last(c)!=l: bad+=1; print('BAD help',c)
 if not run.shows_page('\\t\\tInformation on package \\u2018u\\u2019\\n'): bad+=1; print('BAD info')
 # (calls R writes from the program's: a pipe's, a method's beside a call of the method, and values in another spelling)
 t('x |> foo()','Warning message:\\nIn foo(x) : m\\n','Warning message:\\nIn foo(x) : m\\n',False)
@@ -354,6 +358,12 @@ for c,o,e in (('message("Warning message:"); foo()','','Warning message:\\nWarni
   ('foo()','','checkingWarning in inner(zz) : m\\n'),('foo(1); w <- warnings; print(w())','Warning message:\\nIn foo(numeric(0), a = FALSE) : m\\n',''),
   ('cat("Back", "trace:")','Backtrace:\\n  step\\n',''),('foo(1); print(last.warning[[1]])','foo(numeric(0), a = FALSE)\\n','')):
     if not run.shows_r_source(c,o,e): bad+=1; print('BAD accepted',c)
+# (what a program writes to stderr itself is looked at as its printed output is; R's own messages name functions too)
+E = 'e <- tryCatch(foo(), error = identity); '
+for c,e,no in ((E+'message(deparse(conditionCall(e)))','inner(zz)\\n',True),(E+'message(deparse(conditionCall(e)))','foo()\\n',False),
+  (E+'write(format(conditionCall(e)), stderr())','if (zz) y\\n',True),(E+'stop(deparse(conditionCall(e)))','Error: zz$y\\nExecution halted\\n',True),
+  ('message(deparse(sys.calls()))','inner(zz)\\n',True),('message("see inner(zz)")','see inner(zz)\\n',False),('foo()','Error: use inner(zz) first\\n',False)):
+    if run.shows_r_source(c,'',e) != no: bad+=1; print('BAD stderr',c,repr(e))
 print('bad',bad)
 `;
   const r = spawnSync("python3", ["-I", "-B", "-c", src, root], { encoding: "utf8", timeout: 60000 });
