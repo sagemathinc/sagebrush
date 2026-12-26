@@ -288,6 +288,23 @@ async function attach(B, targetId, { clock = false, retry = false } = {}) {
     await waitFor("A14.load", "page load event", () => P.loads !== before);
     await P.until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`, 20000);
   };
+  /** To `url`. A page may load itself again in the moment this is sent (who is signed in changed): its own load then takes
+   *  this one's place, and Chrome never answers this call. Then it is sent again, once that load is there. */
+  P.open = async (url) => {
+    for (;;) {
+      let hear = () => {}, answered = false;
+      const own = new Promise((r) => { hear = (m) => { if (m.sessionId === sessionId && m.method === "Page.frameRequestedNavigation") r(P.loads); }; B.handlers.add(hear); });
+      const asked = P.send("Page.navigate", { url }).then(() => { answered = true; });
+      try {
+        const loads = await Promise.race([asked, own]);
+        if (answered) return;
+        asked.catch(() => {});
+        await waitFor("A14.open", "the page's own load", () => answered || P.loads !== loads);
+        await Promise.race([asked, new Promise((r) => setTimeout(r, 1000))]);
+        if (answered) return;
+      } finally { B.handlers.delete(hear); }
+    }
+  };
   P.navigate = (url) => P.load(() => P.send("Page.navigate", { url }));
   P.reload = () => P.load(() => P.send("Page.reload", {}));
   P.key = async (key, extra = {}) => {
