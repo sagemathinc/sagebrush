@@ -491,12 +491,12 @@ try {
       ok(back && await seen(N, `document.querySelector("#board-page .b-main textarea")?.value === "Feed the zebras at noon"`, 5000) && N.loads === n6, "…the same account signed in again has both back", said);
       continue;
     }
-    await R.go("&home"); await R.ev(`new Promise((r) => { void navigator.locks.request("sb-hosts-owner", () => { r(true); return new Promise((f) => { window.__free = f; }); }); })`);
+    await L.ev(`new Promise((r) => { void navigator.locks.request("sb-hosts-owner", () => { r(true); return new Promise((f) => { window.__free = f; }); }); })`);
     await N.ev(WATCH);
     who = "acct-2"; await P.go("&home"); await seen(P, `!!localStorage.getItem("sagebrush-signed-in")`, 3000); await N.send("Page.bringToFront");
     for (let i = 0; i < 3; i++) { await shutMem(N); await N.ev(`(document.querySelector("#side-memory").click(), true)`); await sleep(500); await N.ev(`(document.querySelector("#side-board").click(), true)`); await sleep(500); await N.ev(`(document.body.classList.contains("board-on") && document.querySelector("#board-page .b-post")?.click(), true)`); await sleep(200); }
     const held2 = await N.ev(KEPT2);
-    await R.ev(`(window.__free(), true)`); await seen(N, `!(${KEPT2})`, 10_000);
+    await L.ev(`(window.__free(), true)`); await seen(N, `!(${KEPT2})`, 10_000);
     const opens2 = await memory(N, 10_000); await sleep(500); await board(N); await newPost(N); await sleep(500);
     ok(held2 && opens2 && await N.ev("window.__saw") === 0 && !(await N.ev(`/zebras/.test(JSON.stringify({ ...sessionStorage, ...localStorage }))`)) && N.loads === n6, "…another account signs in, and its turn comes late: never shown to it, in Memory or on the board, and deleted", { held2, opens2, saw: await N.ev("window.__saw"), loads: N.loads - n6 });
   }
