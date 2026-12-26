@@ -1259,6 +1259,31 @@ try {
     await closeTab(p); await closeTab(q);
   }
 
+  // ---- 62. a folder renamed or deleted in one browser, in the other: one folder there too, in Trash as here, and none left empty
+  {
+    const g = await devices[1].tab(); await open(g, origins[1].origin + "/");
+    await g.ev(`open_("mf-w").then(() => (giveKey(${J(PASS)}), boot({ device: "dev-w" })))`); await trySend(g);
+    await a.ev(`(async () => { await put("/w62/x.txt", "x"); await nb("/w62/in/n.ipynb", ["1 + 1"]); await put("/w62/in/z.txt", "z"); })()`); await trySend(a); await trySend(g);
+    const at62 = (P) => P.ev(`(async () => ({ here: (await ws.list("/", { recursive: true })).filter((e) => /^\\/w62/.test(e.path)).map((e) => e.path + (e.kind === "folder" ? "/" : "")).sort(), trash: (await ws.list("/Trash")).filter((e) => /^\\/w62/.test(e.trashed?.from ?? "")).map((e) => e.trashed.from + (e.kind === "folder" ? "/" : "")).sort() }))()`);
+    const under = (d) => [d + "/", d + "/in/", d + "/in/n.ipynb", d + "/in/z.txt", d + "/x.txt"], was62 = await at62(g);
+    await a.ev(`ws.rename("/w62", "/w62b").then(() => true)`); await trySend(a); await trySend(g);
+    const named = await at62(g);
+    ok(J(was62) === J({ here: under("/w62"), trash: [] }) && J(named) === J({ here: under("/w62b"), trash: ["/w62/"] }), "62: a folder renamed in one browser: in the other under its new name alone, the old one whole in Trash", { was62, named });
+    await a.ev(`ws.remove("/w62b").then(() => true)`); await trySend(a); await trySend(g);
+    const gone62 = await at62(g);
+    ok(J(gone62) === J({ here: [], trash: ["/w62/", "/w62b/"] }), "62: …deleted there: in Trash here as one folder, as there", gone62);
+    await g.ev(`ws.list("/Trash").then((l) => ws.restore(l.find((e) => e.trashed?.from === "/w62b").path)).then(() => true)`); await trySend(g); await trySend(a);
+    const back62 = [await at62(g), await at62(a)];
+    ok(back62.every((x) => J(x.here) === J(under("/w62b"))) && (await a.ev(`get("/w62b/in/n.ipynb")`))?.cells?.join() === "1 + 1" && (await a.ev(`get("/w62b/x.txt")`)) === "x", "62: …put back here: there again too, with all that was in it", back62);
+    // (a file typed in as the folder goes, and a file somebody made in it here: both stay, with their folder)
+    await a.ev(`ws.rename("/w62b", "/w62c").then(() => true)`); await trySend(a);
+    await g.ev(`put("/w62b/mine.txt", "made here").then(() => true)`); await trySend(g); await trySend(a);
+    const kept62 = [await at62(g), await at62(a)];
+    ok(kept62.every((x) => J(x.here) === J(["/w62b/", "/w62b/mine.txt", ...under("/w62c")].sort())), "62: …renamed there as a file is made in it here: that file stays, the others are at the new name", kept62);
+    await a.ev(`Promise.all([ws.remove("/w62b"), ws.remove("/w62c")]).then(() => true)`); await trySend(a); await trySend(g);
+    await g.send("Page.close").catch(() => {});
+  }
+
   // ---- 41. paths that leave no room for a conflict copy's name
   {
     const deep = "/" + Array(4).fill("d".repeat(252)).join("/"), wide = "/a." + "x".repeat(250), way = "/way-41", inside = `${way}/${Array(3).fill("d".repeat(252)).join("/")}/${"e".repeat(244)}/n.txt`;

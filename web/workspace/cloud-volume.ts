@@ -73,6 +73,9 @@ export interface Files {
   write(path: string, bytes: Bytes, expect?: string | null, ident?: string): Promise<boolean | "unread">;
   /** to Trash: recoverable; false if what's there isn't `expect` */
   remove(path: string, expect?: string): Promise<boolean>;
+  /** a folder to Trash as one thing, to be put back as one: only if the files in it, at any depth, are `files` and no
+   *  others, each with that SHA-256. False: nothing was done. Without it: each file by itself */
+  removeFolder?(folder: string, files: ReadonlyMap<string, string>): Promise<boolean>;
   /** "changed" if `from` isn't `expect` (without it: whatever file is there that isn't the volume's), "taken" if something
    *  is at `to` */
   rename(from: string, to: string, expect?: string): Promise<"done" | "changed" | "taken">;
@@ -1123,6 +1126,24 @@ export class VolumeSync {
       return false;
     };
 
+    /** The folders in which every file, here or in the volume, is one of `ps`: the outermost, each with those in it. */
+    const wholeFolders = (ps: string[]): [string, string[]][] => {
+      const count = (files: Iterable<string>) => {
+        const n = new Map<string, number>();
+        for (const p of files) for (let i = p.lastIndexOf("/"); i > 0; i = p.lastIndexOf("/", i - 1)) n.set(p.slice(0, i), (n.get(p.slice(0, i)) ?? 0) + 1);
+        return n;
+      };
+      const go = count(ps), all = go.size ? count(new Set([...local.keys(), ...skipped, ...apart, ...Object.keys(agreed)])) : go, out = new Map<string, string[]>();
+      for (const p of ps) for (let i = p.indexOf("/"); i > 0; i = p.indexOf("/", i + 1)) {
+        const d = p.slice(0, i);
+        if (go.get(d) !== all.get(d)) continue;
+        const l = out.get(d);
+        if (l) l.push(p); else out.set(d, [p]);
+        break;
+      }
+      return [...out];
+    };
+
     // (names no conflict copy may take: any here, any the volume has or is sending, any found taken as one was moved)
     const used = new Set<string>();
     // (every name here, folders too, by how it looks: read once something is to be moved or written)
@@ -1433,7 +1454,13 @@ export class VolumeSync {
       const were = new Map(due.map((p) => [p, known(p)]));
       keep();
       journal.expect(due.map((p) => ({ p, from: were.get(p)!, next: null })));
+      // (a folder with nothing else in it goes whole: none is left here empty, and Trash has the folder, not its files)
+      for (const [d, ps] of this.files.removeFolder ? wholeFolders(due) : []) {
+        if (!(await this.files.removeFolder!(d, new Map(ps.map((p) => [p, local.get(p)!]))).catch((e) => { throw new Failed(e); }))) continue;
+        for (const p of ps) { journal.settle(p, [null]); delete owed[p]; }
+      }
       for (const p of due) {
+        if (!(p in owed)) continue;
         const gone = await trash(p).catch((e) => { throw new Failed(e); });
         journal.settle(p, gone ? [null] : were.get(p)!);
         delete owed[p];

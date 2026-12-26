@@ -330,6 +330,31 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       const was = await still(rel, e, expect);
       return !!was && unless(ws.remove(at(rel), was));
     },
+    async removeFolder(folder, files) {
+      here();
+      const f = await ws.stat(at(folder));
+      if (f?.kind !== "folder") return false;
+      // (each as it is now, if its contents are those: that revision is what may go)
+      const inIt = async () => (await ws.list(f.path, { recursive: true })).filter((e) => e.kind !== "folder"), l = await inIt(), ours = await owned(l);
+      if (l.length !== files.size) return false;
+      const was = new Map<string, ReturnType<typeof asRead> & { rev: number }>();
+      for (const e of l) {
+        const rel = relOf(e.path), sha = rel === null ? undefined : files.get(rel), r = sha === undefined || e.remote || e.missing || !ours(e) ? null : await still(rel!, e, sha);
+        if (!r) return false;
+        was.set(e.path, r);
+      }
+      // (asked again as it goes, holding the lock that every change of them waits for)
+      const same = async () => {
+        const now = await inIt();
+        if (now.length !== was.size) return false;
+        for (const e of now) {
+          const w = was.get(e.path);
+          if (!w || e.kind !== w.kind || e.ref !== w.ref || e.fid !== w.fid || e.created !== w.created || (e.kind === "file" ? e.rev ?? 0 : ((await ws.contents(e)) as { rev?: number } | undefined)?.rev ?? 0) !== w.rev) return false;
+        }
+        return true;
+      };
+      return unless(ws.remove(f.path, asRead(f), undefined, { still: same }));
+    },
     async rename(from, to, expect) {
       here();
       const e = await statFile(from);
