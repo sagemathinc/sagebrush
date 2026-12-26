@@ -312,13 +312,20 @@ def product(a, b):
 def assigned(v, i, x, pos):
     """The vector v with x at place i (v[i] := x), in the full space."""
     xs = entries(v)
-    if not _int(i) or not 1 <= i <= len(xs):
-        raise MagmaError("Vector index %s should be in the range [1 .. %d]" % (_m._inline(i), len(xs)), ":=", True, pos)
+    if not _int(i):
+        raise MagmaError("Bad vector index type", ":=", False, pos)
+    if not 1 <= i <= len(xs):
+        raise MagmaError("Vector index is not in the range [1 .. %d]" % len(xs), ":=", False, pos)
     V = full(_m.Parent(v))
     try:
-        xs[i - 1] = V.F._magma_coerce(x) if isinstance(v, _MFFVec) else _m._coerce_struct(x, _m._ZZ if _over_z(V) else _m._QQ)
-    except MagmaError:
-        xs[i - 1] = None
-    if xs[i - 1] is None or xs[i - 1] is _m._NOCOERCE:
-        raise MagmaError("assigning this entry of a vector is not supported yet", ":=", True, pos)
+        y = V.F._magma_coerce(x) if isinstance(v, _MFFVec) else _m._coerce_struct(x, _m._ZZ if _over_z(V) else _m._QQ)
+    except MagmaError as e:
+        y = None if "not supported yet" in str(e) else _m._NOCOERCE
+    if isinstance(x, MSeq) and y is _m._NOCOERCE:
+        y = None  # (Magma takes [1] for 1)
+    if y is _m._NOCOERCE or y is None and (isinstance(x, (str, bool)) or _m._is_ff(x)):
+        raise MagmaError("RHS cannot be coerced into the coefficient ring", ":=", False, pos)
+    if y is None:
+        raise MagmaError("assigning this entry of a vector is not supported yet", ":=", False, pos)
+    xs[i - 1] = y
     return _MFFVec(v.F, xs) if isinstance(v, _MFFVec) else _MVector(xs, v._base)
