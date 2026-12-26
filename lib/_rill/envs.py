@@ -496,7 +496,7 @@ def _forced_value(sess, v, call):
     try:
         v = _value(sess, v)
     except RError as err:
-        if call is not None and err.call is None:
+        if call is not None and err.call is None and not err.bare:
             err.call = call
         raise
     sess.visible = True
@@ -775,7 +775,7 @@ def _forced_member(sess, bindings, k, call, frames, what):
     try:
         return _value(sess, bindings[k])
     except RError as err:
-        if call is not None and err.call is None:
+        if call is not None and err.call is None and not err.bare:
             err.call = call
             err.frames = frames
         raise

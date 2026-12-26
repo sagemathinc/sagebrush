@@ -10,4 +10,4 @@ add("probe", load, "given force_given call_shown caller_call by_program note run
     "caught caught_other caught_then caught_again closing seen<- "
     "running calls_running defaults run_named run_named_plain run_named_simple solve_for "
     "start_checked keep_target path_renewed beyond_base plain at_once lose lose_closing lose_at_once other_way_out called_from "
-    "in_order with_return is_done its_env sizes kept_frame probed", methods="summary.probed")
+    "in_order with_return is_done its_env sizes kept_frame probed hand_on handed keep_checking leap_kept", methods="summary.probed")

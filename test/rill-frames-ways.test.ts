@@ -29,6 +29,37 @@ test("return(), break and next leave every frame and generator on the way, also 
   ]);
 });
 
+test("return() whose function has ended is R's error where it stands, with and without on.exit()", { timeout: 240000 }, () => {
+  const NONE = "no function to return from, jumping to top level", error = `Error: ${NONE}\n`;
+  const made = 'make <- function() { delay <- function(v) function() v; delay(return("late")) }; g <- make(); ';
+  const forms = ["g()", "g() + 1", "x <- 1; x[g()] <- 2", "while (g()) 1", "if (g()) 1", "for (i in g()) 1", "repeat g()", "switch(g(), 1)", "do.call(g, list())",
+    "f <- function() g(); f()", "f <- function(a = g()) a; f()", "Reduce(function(a, b) g(), 1:3)", "sapply(1:2, function(i) g())", "lapply(1:2, function(i) g())",
+    "local(g())", "mean(g())", "c(1, g())", "f <- function(v) get('v'); f(g())", "f <- function(v) mget('v'); f(g())", "delayedAssign('q', g()); q"];
+  check([
+    ...forms.map((use): [string, string] => [made + use, error]),
+    // (the frame is left with its exit code; a tryCatch() around it, near or far, has the error: observed, R 4.5.3)
+    ...forms.map((use): [string, string] => [made + `h <- function() { on.exit(cat("exit\\n")); ${use} }; h()`, "exit\n" + error]),
+    ...forms.map((use): [string, string] => [made + `h <- function() { on.exit(cat("exit\\n")); ${use} }; tryCatch(h(), error = function(e) conditionMessage(e))`, `exit\n[1] "${NONE}"\n`]),
+    [made + "tryCatch(g(), error = function(e) 'caught')", '[1] "caught"\n'],
+    [made + "f <- function() tryCatch(g(), error = function(e) 'inner'); f(); 3", '[1] "inner"\n[1] 3\n'],
+    [made + "h <- function() { on.exit(return(4)); g() }; h(); cat('on\\n')", "[1] 4\non\n"],
+    [made + "caught(g())", `[1] "caught ${NONE}"\n`],
+    ["d <- function(x) function() x; g <- function() d(return(1)); x <- g(); x()", error],
+    ["delayedAssign('z', return(1), assign.env = globalenv()); z", error],
+    ["f <- function() delayedAssign('z', return(1), assign.env = globalenv()); f(); z", error],
+    ["check <- function(ok, otherwise) { function() if (!ok) otherwise }; f <- function(x) check(x > 0, return('bad')); g <- f(-1); g()", error],
+    // (one that still runs, reached from an evaluation inside another)
+    ["f <- function() { h <- function(v) get('v'); sapply(1:2, function(i) h(return(i))); 5 }; f(); f <- function() { h <- function(v) mget('v'); h(return(9)); 5 }; f()", "[1] 5\n[1] 9\n"],
+  ]);
+  beside((run) => {
+    // (a cell of a shared session, which goes on)
+    const out = run(`from _rill import mem
+print(_rill.run_cell(${JSON.stringify(made + "g()")}), _rill.run_cell("k <- 2"), len(_rill.session().stacks), mem.open_bytes())
+`);
+    assert.equal(out.split("\n").slice(-2)[0], "1 0 0 0");
+  });
+});
+
 test("a part passes return(), break and next on, with and without finally; one it loses is the part's error", { timeout: 240000 }, () => {
   const f = (name: string) => `f <- function() { ${name}(return(1)); 2 }; f()`;
   const loop = (name: string, what: string) => `for (i in 1:3) { ${name}(${what}); cat('on ') }; i`;
@@ -118,6 +149,7 @@ def stopped(src):
 go("start_quiet()")
 stopped("f <- function() { leaving(open_file('a', 'r')); sum(1) }; g <- function() { leaving(cat('g')); f() }; g()")
 stopped("f <- function() { leaving(cat(running())); sum(1) }; g <- function() f(); g()")
+stopped("f <- function(x, y) { leaving(cat(given())); sum(1) }; f(3 + 4, y = 5)")
 # (sess.running: 208 bytes reserved for each call)
 sizes, reserve = [], adapt.reserve
 def noted(*args, **more):
@@ -128,8 +160,27 @@ adapt.reserve = noted
 go("f <- function(n) if (n == 0) calls_running() else f(n - 1); f(499)")
 print(sizes)
 `);
-    assert.equal(out, "stopped g\nstopped g() f()\n[104000]\n");
+    assert.equal(out, "stopped g\nstopped g() f()\nstopped =3 + 4 y=5\n[104000]\n");
   });
+});
+
+test("a part with methods only, and one with functions only, can ask for a call's arguments", { timeout: 240000 }, () => {
+  check([["f <- function(x) summary(data.frame(u = 1)); f(3 + 4)", '[1] "=3 + 4"\n']], 'methods="summary.data.frame"');
+  check([
+    ["f <- function(x) given(); f(3 + 4)", '[1] "=3 + 4"\n'],
+    ["in_order(b = 1, 3, a = 2)", '[1] "a=2"    "None=3" "b=1"   \n'],
+  ], 'functions="given in_order"');
+});
+
+test("a function with an order of evaluation: what isn't evaluated is handed on as the one promise it is", { timeout: 240000 }, () => {
+  const f = "f <- function(x, late) { cat(given(), handed(), ''); late; cat(given()) }; ";
+  check([
+    [f + "word <- function(w, v) { cat(w, ''); v }; hand_on(late = word('late', 1), f = word('f', f), x = word('x', 2))",
+      'x f x=2! late=word("late", 1) TRUE late x=2! late=word("late", 1)!NULL\n'],
+    ["g <- function() { hand_on(function(x, late) { late; 3 }, 1, return(2)); 4 }; g(); g <- function() { hand_on(cat('no'), return(5), cat('no')); 4 }; g()", "[1] 2\n[1] 5\n"],
+    ["for (i in 1:3) hand_on(function(x, late) late, 1, break); i", "[1] 1\n"],
+    ["keep_checking(1); leap_kept()", "[1] 1\n" + refused("a jump to a call that has ended")],
+  ]);
 });
 
 // ---- what a call has kept for the parts
@@ -149,6 +200,7 @@ test("a call's arguments and note are let go when it ends, however it ends, and 
     "exit code": "start_quiet(); " + f("leaving(1); 1") + "f(3)", "error in exit code": "start_quiet(); " + f("leaving(stop('u')); 1") + "f(3)",
     Stop: f("sum(1)") + "f(3)", "Stop and exit code": "start_quiet(); " + f("leaving(1); sum(1)") + "f(3)",
     "a generator closed": f("open_file('a', 'r')") + "closing(f(3))", "a call by Rill": f("1") + "sapply(1, f)", noted: f("1") + "run_noted(f, 3)",
+    "noted, an error": f("note(); stop('e')") + "f(3)", "noted, Stop": f("note(); sum(1)") + "f(3)",
   };
   beside((run) => {
     const out = run(`import json
@@ -231,6 +283,54 @@ while len(src) > 0.97 * room():
     src = make(int(len(src) * 0.95))
 print(json.dumps([over, told(src)]))
 `;
+
+test("what is kept for the part of a program still to be read is met by a large operation and given back at its end", { timeout: 240000 }, async () => {
+  const out = await own(`import json, _capacity, _rill
+from _rill import mem
+rest = "a=1;\\n" * 5000
+def ran(src, allowed, cell):
+    """The status of a program where this much memory is free, and what stays reserved after it."""
+    _capacity.effective_guard_bytes = lambda record: allowed
+    mem._reading[1] = None
+    if not cell:
+        return [_rill.run(src, lambda t: None, lambda t: None), mem.open_bytes()]
+    _rill.session().write_out = _rill.session().write_err = lambda t: None
+    return [_rill.run_cell(src), mem.open_bytes()]
+# (what the operation reserves)
+sizes, enter = [], mem.Reservation.__enter__
+def noted(self):
+    enter(self)
+    sizes.append(mem._open[0])
+    return self
+mem.Reservation.__enter__ = noted
+first = "x <- numeric(300000);\\n"
+ran(first, 1 << 40, False)
+mem.Reservation.__enter__ = enter
+need = max(sizes) + mem.UNREAD_BYTES_PER_CHAR * len(rest)
+r = {}
+for cell in (False, True):
+    r[str(cell)] = {"room": ran(first + rest, need, cell), "none": ran(first + rest, need - 1, cell),
+                    "alone": ran(first, need - 1, cell), "error": ran("stop('e')\\n" + rest, 1 << 40, cell), "syntax": ran("1\\n)" + rest, 1 << 40, cell)}
+print(json.dumps(r))
+`, 600);
+  const want = { room: [0, 0], none: [1, 0], alone: [0, 0], error: [1, 0], syntax: [1, 0] };
+  assert.deepEqual(JSON.parse(out.split("\n")[0]), { False: want, True: want });
+});
+
+test("where the memory can't be measured, a program of up to 1,048,576 characters is read", { timeout: 240000 }, async () => {
+  const out = await own(`import json, _capacity, _rill
+from _rill import mem
+_capacity.effective_guard_bytes = lambda record: None
+def told(n):
+    out = []
+    src = "cat('ran\\\\n')\\n"
+    return [_rill.run(src + "#" * (n - len(src)), out.append, out.append), "".join(out).split("\\n")[:3], mem.open_bytes()]
+print(json.dumps([told(1048576), told(1048577)]))
+`, 900);
+  assert.deepEqual(JSON.parse(out.split("\n")[0]), [[0, ["ran", ""], 0],
+    [1, ["Error: this program, 1.0 MB of source, is too long to be read here", "Not enough memory for this computation.",
+      "Reading 1.0 MB of source needs about 269 MB, but Sagebrush can't measure the memory available here (no memory figure), so it doesn't start it."], 0]]);
+});
 
 test("a long program is refused before anything runs, in words of its own, or runs as a short one does", { timeout: 240000 }, async () => {
   const want = { lines: "defined", numbers: "TRUE 54.5208 ", sum: "read", statements: "ran 100000 " };

@@ -189,6 +189,7 @@ def _order(sess, joined, how, call, plan, generic=None):
                 err.call, err.frames = _named_by_r(joined, generic, call)
             raise
         finally:
+            now.ended = True
             _RUNNING.pop()
 
     order = asked(how.order, call, plan)

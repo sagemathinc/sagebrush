@@ -1,10 +1,19 @@
 """probe: functions that show what the evaluator gives a part about the running call, jumps and the search path."""
-from ...adapt import DOTS, Closure, Function, Primitive
+from ...adapt import DOTS, Closure, Function, Primitive, in_order, jump_target
+
+# (the targets that keep_checking()'s check has made, before the function runs)
+KEPT = []
+
+
+def _keep(call, plan):
+    KEPT.append(jump_target())
+
 
 NONE = Function(Closure())
 JOINED = {name: NONE for name in ("given", "force_given", "call_shown", "caller_call", "by_program", "note", "path_labels",
                                   "start_leaving", "start_quiet", "stop_leaving", "parents", "read_clock", "same_args", "running",
-                                  "calls_running", "defaults", "start_checked", "keep_target", "path_renewed", "beyond_base", "probed")}
+                                  "calls_running", "defaults", "start_checked", "keep_target", "path_renewed", "beyond_base", "probed",
+                                  "handed", "leap_kept")}
 JOINED.update({
     "run_noted": Function(Closure("f", DOTS, required=("f",)), evaluated=False),
     "run_plain": Function(Closure("f", DOTS, required=("f",))),
@@ -38,6 +47,9 @@ JOINED.update({
     "sizes": Function(Closure("x", required=("x",))),
     "kept_frame": Function(Closure("what", required=("what",))),
     "summary.probed": Function(Closure("object", "how", required=("object", "how"))),
+    "summary.data.frame": Function(Closure("object", required=("object",))),
+    "hand_on": Function(Closure("f", "x", "late"), order=in_order("x f")),
+    "keep_checking": Function(Closure("x"), order=in_order("x", check=_keep)),
     "seen<-": Function(Closure("x", "value", required=("x", "value"))),
     "put_on": Function(Closure("what", "name", "pos", required=("what", "name"))),
     "take_off": Function(Closure("name", required=("name",))),

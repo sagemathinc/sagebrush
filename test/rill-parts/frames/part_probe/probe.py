@@ -323,6 +323,31 @@ def summary_probed(sess, call, args):
     return chr_(["%s=%d" % (name, len(v.data)) for name, v in args])
 
 
+# (a method that asks for the arguments of the function it is called in; not in names.py, but in one test's own)
+summary_data_frame = given
+
+
+def hand_on(sess, call, args):
+    """f called with x's value and with `late`, which hasn't been evaluated."""
+    held = dict(args)
+    sess.late_one = held["late"]
+    return (yield Run(held["f"], [("x", held["x"]), ("late", held["late"])]))
+
+
+def handed(sess, call, args):
+    """Whether hand_on()'s own Promise is among the arguments kept for the running function."""
+    return lgl([any(v is sess.late_one for _, v in _mine(sess).args)])
+
+
+def keep_checking(sess, call, args):
+    return args[0][1]
+
+
+def leap_kept(sess, call, args):
+    from .joined import KEPT
+    raise Jump(KEPT[-1], NULL)
+
+
 # ---- errors at a yield
 
 def caught(sess, call, args):

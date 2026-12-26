@@ -33,6 +33,9 @@ PARSE_BYTES_PER_CHAR = 700
 # what of it stays reserved while a statement runs, for each character still to be read (the tokens and the tree that
 # there are already count as memory in use: reserved as well, they would count twice)
 UNREAD_BYTES_PER_CHAR = 256
+# a character's share of the cap where the host's memory can't be observed: programs up to 1,048,576 characters are read,
+# which takes at most 0.7 GB
+UNMEASURED_BYTES_PER_CHAR = 256
 # a vector's element as a value of its own, an argument or a list's element: its RVector, its list, its pair, and
 # their places in the result and in a call built of them (360 bytes measured in the CLI's engine)
 PART_BYTES = 400
@@ -138,7 +141,15 @@ class _Program(Reservation):
         try:
             return Reservation.__enter__(self)
         except _memguard.SagebrushMemoryError as e:
-            e.first = "%s is too long to be read with the memory there is" % self.program
+            if e.unmeasured is None:
+                e.first = "%s is too long to be read with the memory there is" % self.program
+                raise
+        # (no memory figure: UNMEASURED_BYTES_PER_CHAR against the fixed cap)
+        self.nbytes = self.chars * UNMEASURED_BYTES_PER_CHAR
+        try:
+            return Reservation.__enter__(self)
+        except _memguard.SagebrushMemoryError as e:
+            e.first = "%s is too long to be read here" % self.program
             raise
 
     def unread(self, chars):
@@ -160,6 +171,7 @@ def reserve_program(src):
     size = sum(len(src[i:i + 65536].encode("utf-8", "surrogatepass")) for i in range(0, len(src), 65536))
     shown = "%.1f MB" % max(0.1, size / 1e6)
     held = _Program(len(src) * PARSE_BYTES_PER_CHAR, None, "Reading %s of source" % shown)
+    held.chars = len(src)
     held.program = "this program, %s of source," % shown
     return held
 

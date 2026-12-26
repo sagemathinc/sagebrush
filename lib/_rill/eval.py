@@ -241,6 +241,8 @@ def force_arg(sess, arg):
 class RError(Exception):
     """An R error: its message and the call R names in "Error in <call> :", or None."""
 
+    bare = False    # (its header names no call, whatever ran)
+
     def __init__(self, message, call=None):
         Exception.__init__(self, message)
         self.message = message
@@ -711,11 +713,14 @@ class Session:
                             mode, expr, val = self._transfer(jump, i, k, konts)
                             break
                     else:
-                        if konts:
+                        if not self._runs_outside(jump.frame):
+                            # (its function has ended: an R error where the return() stands, whose header names no call)
+                            err = RError("no function to return from, jumping to top level")
+                            err.contextualized = err.bare = True
+                            mode, expr, val = self._failed(err, konts)
+                        elif konts:
                             # (its function runs further out: what is here is left first)
                             mode, expr, val = self._transfer(jump, 0, None, konts)
-                        elif self._eval_level == 1:
-                            raise RError("no function to return from, jumping to top level")
                         else:
                             raise
                 except Jump as jump:
@@ -734,19 +739,7 @@ class Session:
                         raise
                     mode, expr, val = self._transfer(jump, stop, handler, konts)
                 except RError as err:
-                    if self.scopes and getattr(err, "passed", None) is not konts:
-                        # (once in each evaluation: a part's generator may raise again an error it caught)
-                        err.passed = konts
-                        err.pending = tuple(k[1] for k in konts if k[0] == "args") + (getattr(err, "pending", None) or ())
-                    if not err.contextualized:
-                        self._call_context(err, konts)
-                    stop, handler = 0, None
-                    for i in range(len(konts) - 1, -1, -1):
-                        k = konts[i]
-                        if k[0] == "catch_error":
-                            stop, handler = i, k[1]
-                            break
-                    mode, expr, val = self._transfer(err, stop, handler, konts)
+                    mode, expr, val = self._failed(err, konts)
         except KeyboardInterrupt:
             if self.leave_frame is not None:
                 self._leave_stopped(konts)
@@ -757,6 +750,27 @@ class Session:
             self.depth = depth0
             self._eval_level -= 1
             self.stacks.pop()
+
+    def _failed(self, err, konts):
+        """An R error in this evaluation: on to its tryCatch(), or out."""
+        if self.scopes and getattr(err, "passed", None) is not konts:
+            # (once in each evaluation: a part's generator may raise again an error it caught)
+            err.passed = konts
+            err.pending = tuple(k[1] for k in konts if k[0] == "args") + (getattr(err, "pending", None) or ())
+        if not err.contextualized:
+            self._call_context(err, konts)
+        stop, handler = 0, None
+        for i in range(len(konts) - 1, -1, -1):
+            k = konts[i]
+            if k[0] == "catch_error":
+                stop, handler = i, k[1]
+                break
+        return self._transfer(err, stop, handler, konts)
+
+    def _runs_outside(self, frame):
+        """Whether an evaluation around this one runs the function of this frame, or what a return() to it ends."""
+        return any(k[0] in ("closure", "closure_exit") and k[1] is frame or k[0] == "environment" and k[4] is frame
+                   for konts in self.stacks[:-1] for k in konts)
 
     def _arg(self, e, i):
         return e.args[i][1]
