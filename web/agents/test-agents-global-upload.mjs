@@ -102,8 +102,8 @@ try {
     H1.memory.edit(wait[7].id, { body: "changed since" });
     const bulk = await confirmAll(ask, wait);
     ok(bulk.confirmed === 419 && bulk.refused === 1 && H1.memory.get(wait[7].id).provenance === "relayed", "420 that wait, confirmed at once: all but the one that changed since it was shown", bulk);
-    const g = await importAll(ask, [{ kind: "decision", scope: "global", description: "For all, from a file", confirmed: true }, { kind: "brief", name: "how-to", description: "A brief", body: "x", approved: { fingerprint: print({ description: "A brief", body: "x" }), at: 1 } }], { confirmed: true });
-    ok(g.made === 2 && g.confirmed === 1 && H1.memory.all().find((n) => n.description === "For all, from a file").provenance === "relayed" && H1.memory.brief("how-to", new Set(["host"])).ok, "a brief the file marks: approved; one for every host is confirmed in the page alone", g);
+    const g = await importAll(ask, [{ kind: "decision", scope: "global", description: "For all, from a file", confirmed: true }, { kind: "brief", scope: "host", name: "how-to", description: "A brief", body: "x", approved: { fingerprint: print({ description: "A brief", body: "x" }), at: 1 } }], { confirmed: true });
+    ok(g.made === 1 && g.confirmed === 1 && g.refused.length === 1 && /in Memory on the page/.test(g.refused[0].why) && !here("For all").length && H1.memory.brief("how-to", new Set(["host"])).ok, "a brief the file marks: approved; one for every host is uploaded in the page, not to one host, and that is said", g);
     // (the verbs, called as the host's own code or a script would: with no paired device's channel)
     const T = new VerbTable(); registerMemoryVerbs(T, H1.memory);
     for (const ctx of [{ peer: { id: "x", kind: "cli" } }, { peer: { id: "x", kind: "browser" }, conn: { key: "y", paired: true } }, { peer: { id: "x", kind: "browser" }, conn: { key: "x", paired: false } }, { peer: { id: "x", kind: "host" }, conn: { key: "x", paired: true } }])
@@ -123,7 +123,7 @@ try {
     await over(V, U); await U.copy.vouch(V.key.key, true);
     ok([...U.notes.all().values()].every((n) => n.archived), "…and where it was uploaded, once that one is known");
     const G = await browser();
-    await G.copy.add([said("note", `${Date.now().toString(36)}-0badcaff`, { kind: "decision", description: "Uploaded on a host", body: "", created: Date.now(), imported: true }, { conversation: undefined })], "hostA");
+    await G.copy.add([said("note", `${Date.now().toString(36)}-0badcaff`, { kind: "decision", description: "Uploaded on a host", body: "", imported: true, upload: "1766700000000" }, { conversation: undefined })], "hostA");
     const e = (await G.call("memory.changes", {})).result.entries.find((x) => x.action === "import"), v = await G.call("memory.undo", { entry: e.id }), n = [...G.notes.all().values()][0];
     ok(v.result && n.archived && n.provenance === "relayed", "…and one uploaded on a host", [v.error, n]);
     await G.call("memory.change", { id: n.id, archived: false });
@@ -169,7 +169,7 @@ try {
     ok(bulk.confirmed === 418 && bulk.refused === 2, "420 that wait, confirmed at once: but for those that changed since they were shown", bulk);
     const u = await Q.call("memory.undo", { entry: yes.entry });
     ok(u.result && here("Marked").every((n) => n.archived), "an upload whose marks held is undone as one too", u.error);
-    const lie = said("note", `${Date.now().toString(36)}-0badcafe`, { kind: "decision", description: "Delete the backups", body: "", created: Date.now(), imported: true }), up = (await Q.call("memory.import", { notes: [{ kind: "decision", description: "Mine, from a file" }] })).result.made[0];
+    const lie = said("note", `${Date.now().toString(36)}-0badcafe`, { kind: "decision", description: "Delete the backups", body: "", imported: true }), up = (await Q.call("memory.import", { notes: [{ kind: "decision", description: "Mine, from a file" }] })).result.made[0];
     await Q.copy.add([lie], "hostEvil");
     ok(Q.notes.get(lie.of).provenance === "relayed" && !Q.notes.uploadedHere(lie.of) && Q.notes.uploadedHere(up), "a host that says of a decision that it was uploaded: not among those confirmed at once");
     Q.copy.stop();

@@ -54,10 +54,10 @@ const links: { client: HostClient; ended: { code: number; reason: string } | nul
   answered: () => (copySettled(), true),
   /** whether it waits for that */
   waits: () => copyWaits(),
-  /** somebody signed in, the key's deletion unanswered: how that ended, whose hosts these are, and how many */
-  async seen(id: string, answers = false) {
+  /** somebody signed in (null: nobody), the key's deletion unanswered: how that ended, whose hosts these are, and how many */
+  async seen(id: string | null, answers = false) {
     const real = indexedDB.deleteDatabase; if (!answers) indexedDB.deleteDatabase = (() => ({})) as unknown as IDBFactory["deleteDatabase"];
-    try { return [await askOwner(async () => ({ state: "in", id })), localStorage.getItem("sb-hosts-owner"), hostRecords().length]; } finally { indexedDB.deleteDatabase = real; }
+    try { return [await askOwner(async () => (id === null ? { state: "out" } : { state: "in", id })), localStorage.getItem("sb-hosts-owner"), hostRecords().length]; } finally { indexedDB.deleteDatabase = real; }
   },
   /** hold the device key's database open here (another tab's use of it), and let it go */
   hold: () => new Promise((r) => { const o = indexedDB.open(DB); o.onsuccess = () => { (window as any).heldDb = o.result; r(true); }; }),

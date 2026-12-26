@@ -10,8 +10,9 @@
 //   and is tried again by whichever of the account's browsers sees it isn't done.
 import { accountHash } from "../sync-protocol/protocol";
 import type { CloudClient, CloudDevice } from "./cloud-client";
-import { b64, sha256 } from "./cloud-volume";
+import { b64, keepParts, sha256, volumeFetch } from "./cloud-volume";
 import type { Bytes, Core, Repo } from "./cloud-core";
+import type { FileLocation, FolderWalk } from "./locations";
 import { e2eAccountOf } from "./e2e-here";
 import { othersUnsaid, setOthersUnsaid } from "./e2e/others-stay";
 import { NeedsKeys, NoKeys, type MyFilesKeys, type Need } from "./my-files";
@@ -20,6 +21,8 @@ export type Chunk = typeof import("./e2e-start");
 type Device = NonNullable<Awaited<ReturnType<Chunk["DeviceKeys"]["load"]>>>;
 export type { Device };
 export type Unfinished = "sign_in" | "unseen" | "failed";
+/** My files to look at and copy, nothing else: what a download takes (place-download.ts). */
+export type OlderFiles = Pick<FileLocation, "label"> & Required<Pick<FileLocation, "readInParts" | "walk">>;
 
 const REFUSED = new Set(["forked", "chain_fork", "chain_reset", "chain_unanchored", "unsupported_op"]);
 const codeOf = (e: unknown) => (e as { code?: string } | null)?.code;
@@ -126,8 +129,11 @@ export class DriveKeys implements MyFilesKeys {
       } finally { mk.fill(0); key.fill(0); this.made = null; }
     }
     let got: { mk: Uint8Array; current: boolean };
+    // (`own` is the server's word: whose it is, its key says, which has to be sealed under this account's own chain. Another's
+    //  isn't, so it is never opened here, nor made this browser's My files)
     try { got = await keys.open(own); } catch (e) {
       if (whyOf(e) === "no_row_for_epoch" || whyOf(e) === "older_epoch_unseen") throw new NeedsKeys("unseen");
+      if (whyOf(e) === "wont_open" || whyOf(e) === "wrong_key") throw new Error("what Cloud calls your My files isn't sealed with your account's keys, so it wasn't opened");
       throw e;
     }
     try {
@@ -135,6 +141,49 @@ export class DriveKeys implements MyFilesKeys {
       if (!got.current) void this.finish();
       return { vid: own, repo };
     } finally { got.mk.fill(0); }
+  }
+  /**
+   * My files while a removal isn't finished, in a browser that never opened them (volume-keys.ts openOlder): as they are in
+   * Cloud now, to look at and copy. It is no drive: nothing here is bound to it, and nothing goes up.
+   */
+  async older(): Promise<OlderFiles> {
+    const need = this.device_ ? null : await this.need();
+    if (need) throw new NeedsKeys(need);
+    const { core, client } = this.o, vid = await client.ownVolume();
+    if (!vid) throw new Error("the account has no My files");
+    const mk = await new (await this.chunk()).VolumeKeys(this.device_!).openOlder(vid);
+    let repo: Repo;
+    try { repo = await core.openWithKey(await client.read(vid, "config"), mk); } finally { mk.fill(0); }
+    const head = await client.head(vid), fetch = keepParts(volumeFetch(client, vid));
+    await repo.loadIndex(head.index, fetch);
+    const snap = head.snapshot ? await repo.snapshot(head.snapshot, fetch) : null;
+    // (each file's size as it is listed: told before any of it is read, so one that is too large isn't read at all)
+    const sizes = new Map<string, number>();
+    return {
+      label: "My files",
+      // (stopped: nothing more is read, and what comes of a read under way is dropped)
+      async readInParts(path, part, o = {}) {
+        const on = <T>(x: T): T => { if (o.signal?.aborted) throw Object.assign(new Error("stopped"), { code: "stopped" }); return x; };
+        part(on(new Uint8Array(0)), sizes.get(path) ?? 0);
+        const b = await repo.read(snap!, path.slice(1), async (key, range) => on(await fetch(on(key), range))).catch((e) => { fetch.clear(); throw e; });
+        part(on(b), b.length);
+      },
+      async walk(dir, max, o = {}) {
+        const out: FolderWalk = { files: [], folders: [], bytes: 0, left: { links: 0, others: 0, first: [] } }, todo = [dir === "/" ? "" : dir.slice(1)];
+        for (let d; snap && (d = todo.shift()) !== undefined; ) {
+          o.signal?.throwIfAborted();
+          for (const n of await repo.list(snap, d, fetch).catch((e) => { fetch.clear(); throw e; })) {
+            const path = d ? `${d}/${n.name}` : n.name;
+            if (n.type === "symlink") out.left.links++;
+            else if (n.type === "dir") { out.folders.push("/" + path); todo.push(path); }
+            else { sizes.set("/" + path, n.size); out.files.push({ path: "/" + path, size: n.size, mtime_ms: n.mtime_ms }); out.bytes += n.size; }
+            if (out.files.length > max.files || out.folders.length > max.folders || out.bytes > max.bytes) throw Object.assign(new Error("too much to download at once"), { code: "too_large" });
+          }
+          o.found?.(out.files.length);
+        }
+        return out;
+      },
+    };
   }
   /** A new volume, one for all the tries to store its key. */
   private async make() {
@@ -158,6 +207,9 @@ export class DriveKeys implements MyFilesKeys {
       if (was !== this.unfinished) this.tell();
     })().finally(() => { this.finishing = null; }));
   }
+
+  /** Whether something begun here may still make this browser one of the account's (device-keys.ts begunHere). */
+  async begun(): Promise<boolean> { return (await this.chunk()).begunHere(await this.id()); }
 
   close() {
     if (this.timer) clearTimeout(this.timer);
