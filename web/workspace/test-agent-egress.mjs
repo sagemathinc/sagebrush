@@ -5,7 +5,7 @@
 //   bun web/workspace/test-agent-egress.mjs
 import { egressOf, hostOk, turnInputOf, visible, webSummary, WEB_FETCH, WEB_SEARCH } from "./agent-egress.ts";
 import { PermissionCards } from "./agent-cards.ts";
-import { digestGate, DIGEST_CHARGE } from "./agent-relay.ts";
+import { digestGate, DIGEST_CHARGE } from "./agent-gate.ts";
 import { permissionDigest } from "./agent-canon.ts";
 import { newThread, apply } from "./agent-chat/events.ts";
 import { turnNode } from "./agent-chat/view.ts";
@@ -91,7 +91,7 @@ const searchIn = (o = {}) => ({ provider: "Anthropic", reason: "", ...o });
 }
 
 // ---- (3) the cards: three answers, each with its own action and digest
-const mk = (features = ["permission.digest", "egress.turn"]) => ({ state: "granted", link: {}, hello: { child: "ch", features }, sent: [], notify(m, p) { this.sent.push({ m, ...p }); return true; } });
+const mk = (features = ["permission.digest", "egress.turn"]) => ({ state: "granted", hello: { child: "ch", features }, sent: [], notify(m, p) { this.sent.push({ m, ...p }); return true; } });
 const card = (id, action, turn_action) => ({ type: "attention", id, kind: "permission", state: "open", title: "?", child: "ch", conversation: "conv", request_id: id, action, ...(turn_action ? { turn_action } : {}) });
 const FETCH = { tool: WEB_FETCH, input: fetchIn() };
 const TURN = { tool: "egress.turn", input: { origin: "https://github.com" } };

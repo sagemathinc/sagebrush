@@ -27,7 +27,7 @@ export class TaskClient {
   private next = 1;
   private pending = new Map<string, { resolve: (r: unknown) => void; reject: (e: AgentError) => void; timer: ReturnType<typeof setTimeout> }>();
   private waiting: (() => void)[] = []; // (requests sent as soon as one of the pending ends: `wait`)
-  private out: { send(m: unknown): "ok" | "closed" | "over" | "link" };
+  private out: { send(m: unknown): "ok" | "closed" | "over" };
   private unwatch: () => void;
 
   /** The pairing's client (made on first use). */
@@ -46,13 +46,12 @@ export class TaskClient {
   offered(): boolean { return !!this.p.hello?.features?.includes(DELEGATE_FEATURE); }
 
   /** One request: its result, or an AgentError whose code is the agent's (data.code), or the page's own:
-   * "unavailable" (over a runner: M1 is loopback only), "closed" (not granted, or the pairing ended), "forbidden" (the
+   * "closed" (not granted, or the pairing ended), "forbidden" (the
    * agent doesn't offer delegate.1), "bad_request" (not one of TASK_METHODS, nor chat.brief to an agent that lists it), "busy" (TASK_REQUESTS.pending already),
    * "too_large" (the message over TASK_REQUESTS.frameBytes or the connection's bound), "timeout". `wait`: with
    * TASK_REQUESTS.pending already, it isn't refused but sent, before any other, as soon as one of them ends. */
   request(method: string, params: Record<string, unknown>, o: { timeoutMs?: number; wait?: boolean } = {}): Promise<unknown> {
     const no = (code: string, why: string) => Promise.reject(new AgentError(code, why));
-    if (this.p.link) return no("unavailable", "Tasks work only with an agent on this computer for now");
     if (this.p.state !== "granted") return no("closed", "the agent isn't connected");
     if (!this.offered()) return no("forbidden", "this agent doesn't offer tasks");
     if (this.p.grant?.delegate !== true) return no("forbidden", "Tasks aren't turned on for this agent");
@@ -64,7 +63,7 @@ export class TaskClient {
     const text = JSON.stringify(m);
     if (text.length > TASK_REQUESTS.frameBytes || enc.encode(text).length > TASK_REQUESTS.frameBytes) return no("too_large", "the request is over the connection's limit");
     const sent = this.out.send(m);
-    if (sent !== "ok") return sent === "over" ? no("too_large", "the request is over the connection's limit") : sent === "link" ? no("unavailable", "Tasks work only with an agent on this computer for now") : no("closed", "the agent isn't connected");
+    if (sent !== "ok") return sent === "over" ? no("too_large", "the request is over the connection's limit") : no("closed", "the agent isn't connected");
     const ms = o.timeoutMs ?? (TASK_REQUESTS.long.includes(method) ? TASK_REQUESTS.longMs : TASK_REQUESTS.timeoutMs);
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => { if (this.pending.delete(id)) reject(new AgentError("timeout", "the agent didn't answer in time")); this.waiting.shift()?.(); }, ms);

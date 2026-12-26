@@ -31,8 +31,8 @@ function host(over = {}) {
 }
 const tick = () => new Promise((r) => setTimeout(r, 0));
 /** A granted pairing that records what it's sent; `answer` says what notifyWhy returns. */
-const pairing = (answer = "ok", link = null) => {
-  const p = { state: "granted", link, hello: { agent: { name: "Claude" } }, sent: [], notifyWhy(m, params) { p.sent.push([m, params]); return answer; }, notify(m, params) { return p.notifyWhy(m, params) === "ok"; } };
+const pairing = (answer = "ok") => {
+  const p = { state: "granted", hello: { agent: { name: "Claude" } }, sent: [], notifyWhy(m, params) { p.sent.push([m, params]); return answer; }, notify(m, params) { return p.notifyWhy(m, params) === "ok"; } };
   return p;
 };
 
@@ -155,12 +155,12 @@ const pairing = (answer = "ok", link = null) => {
 
 // a message that couldn't go
 {
-  for (const [answer, link, want] of [["full", {}, "full"], ["over", {}, "over"], ["full", null, "disconnected"], ["closed", {}, "disconnected"]]) {
+  for (const [answer, want] of [["over", "over"], ["closed", "disconnected"]]) {
     const { h, host: hs } = host();
     const s = new ChatSession(hs);
-    h.pairing = pairing(answer, link);
+    h.pairing = pairing(answer);
     s.submit("m", "sent");
-    check(h.notSent.join() === want && !s.isRunning(s.current()), `notifyWhy ${answer}${link ? " over a runner" : ""}: the host says "${want}", and nothing runs`, h.notSent);
+    check(h.notSent.join() === want && !s.isRunning(s.current()), `notifyWhy ${answer}: the host says "${want}", and nothing runs`, h.notSent);
   }
 }
 
@@ -228,7 +228,7 @@ const pairing = (answer = "ok", link = null) => {
     const { h, host: hs } = host();
     const s = new ChatSession(hs);
     const sent = [];
-    h.pairing = { state: "granted", link: null, hello: { agent: { name: "Claude" } }, notifyWhy(m, p) { sent.push([m, p]); return "ok"; }, notify(m, p) { sent.push([m, p]); return true; } };
+    h.pairing = { state: "granted", hello: { agent: { name: "Claude" } }, notifyWhy(m, p) { sent.push([m, p]); return "ok"; }, notify(m, p) { sent.push([m, p]); return true; } };
     const t = s.current();
     s.submit("ask me", "sent");
     s.onAgent("turn.event", { conversation: t.id, turn_id: "T1", event: { type: "turn_started" } });
@@ -246,7 +246,7 @@ const pairing = (answer = "ok", link = null) => {
 }
 
 // step 1, chat.resume: an agent that keeps each conversation's log (its hello says chat.resume and names its run)
-const resumable = (instance = "aaaaaaaaaaaaaaaa", sent = []) => ({ state: "granted", link: null, hello: { agent: { name: "Claude" }, features: ["chat.resume"], log: { instance } }, sent, notifyWhy(m, p) { sent.push([m, p]); return "ok"; }, notify(m, p) { sent.push([m, p]); return true; } });
+const resumable = (instance = "aaaaaaaaaaaaaaaa", sent = []) => ({ state: "granted", hello: { agent: { name: "Claude" }, features: ["chat.resume"], log: { instance } }, sent, notifyWhy(m, p) { sent.push([m, p]); return "ok"; }, notify(m, p) { sent.push([m, p]); return true; } });
 const ev = (t, seq, turn_id, event) => ["turn.event", { conversation: t.id, turn_id, seq, event }];
 const turnOf = (t, id) => t.entries.find((e) => e.kind === "turn" && e.turn_id === id);
 /** The timers from here on, run by hand: by(ms) passes that long. */
@@ -1091,7 +1091,7 @@ const clock = () => {
   const messages = (sent) => sent.filter(([m]) => m === "chat.message").map(([, p]) => p.text).join();
   const asks = (sent) => sent.filter(([m]) => m === "chat.resume").length;
   /** A pairing whose notifyWhy says why(method). */
-  const answering = (sent, why) => ({ ...resumable(RUN, sent), link: {}, notifyWhy(m, p) { const a = why(m); if (a === "ok") sent.push([m, p]); return a; } });
+  const answering = (sent, why) => ({ ...resumable(RUN, sent), notifyWhy(m, p) { const a = why(m); if (a === "ok") sent.push([m, p]); return a; } });
   /** A chat with "A" shown of a running turn T1 (numbers up to 4), its connection lost, then connected again. */
   const setup = ({ why, queued = [] } = {}) => {
     const { h, host: hs } = host();
@@ -1348,7 +1348,7 @@ const clock = () => {
     check(messages(sent) === "after it", "a turn the log has ended doesn't hold the queue", sent);
   }
   // an ask the connection refuses: live text shows at once, but the queue waits for the log, asked for from before it
-  const busyAsks = (sent) => { const p = { ...resumable(RUN, sent), link: {}, full: true, notifyWhy(m, x) { if (p.full && m === "chat.resume") return "full"; sent.push([m, x]); return "ok"; } }; return p; };
+  const busyAsks = (sent) => { const p = { ...resumable(RUN, sent), full: true, notifyWhy(m, x) { if (p.full && m === "chat.resume") return "full"; sent.push([m, x]); return "ok"; } }; return p; };
   {
     const c = clock();
     try {
@@ -1418,7 +1418,7 @@ const clock = () => {
       h.kept.threads[90].queue = ["u90"];
       const s = new ChatSession(hs), line = [], asked = [];
       let refused = 0, most = 0, others = 0;
-      h.pairing = { ...resumable(), link: {}, notifyWhy(m, p) { if (line.length + others >= 64) { refused++; return "full"; } line.push([m, p]); most = Math.max(most, line.length); if (m === "chat.resume") asked.push(p.conversation); return "ok"; } };
+      h.pairing = { ...resumable(), notifyWhy(m, p) { if (line.length + others >= 64) { refused++; return "full"; } line.push([m, p]); most = Math.max(most, line.length); if (m === "chat.resume") asked.push(p.conversation); return "ok"; } };
       s.resume();
       check(asked[0] === "c70" && asked[1] === "c90" && asked.length === ASKS && refused === 0, "100 chats: some asked at a time, the one shown first, then one with a message waiting", { asked: asked.slice(0, 3), n: asked.length, refused });
       const answer = () => { const [m, p] = line.shift(); if (m === "chat.resume") s.onAgent("chat.replay", { conversation: p.conversation, instance: RUN, last: 1, done: true, running: [], events: [] }); return m === "chat.message" ? p.text : null; };
@@ -1444,7 +1444,7 @@ const clock = () => {
       const { h, host: hs } = host();
       h.kept = { threads: Array.from({ length: 70 }, (_, i) => ({ id: "c" + i, title: "", entries: [], artifacts: [], applied_seq: 0, agent: true, agent_instance: RUN, agent_seq: 1 })), current: "c0" };
       const s = new ChatSession(hs), asked = [];
-      h.pairing = { ...resumable(), link: {}, notifyWhy(m, p) { asked.push(p.conversation); return "ok"; } };
+      h.pairing = { ...resumable(), notifyWhy(m, p) { asked.push(p.conversation); return "ok"; } };
       s.resume();
       const of = (i) => s.state.threads[i], start = (i) => s.onAgent(...ev(of(i), 5, "T1", { type: "turn_started" })), reply = (i) => s.onAgent("chat.replay", { conversation: "c" + i, instance: RUN, last: 5, done: true, running: ["T1"], events: [entry(of(i), 3, "T0", { type: "turn_started" }), entry(of(i), 4, "T0", { type: "turn_finished", outcome: "completed" }), entry(of(i), 5, "T1", { type: "turn_started" })] });
       c.by(HELD_MS - 1000);
@@ -1466,7 +1466,7 @@ const clock = () => {
   const late = (live, log, last, { part = false, sent = [] } = {}) => {
     const c = clock();
     try {
-      const p = { ...busyAsks(sent), link: null }, { h } = setup(), { s, t } = reload(h, p);
+      const p = busyAsks(sent), { h } = setup(), { s, t } = reload(h, p);
       s.resume();
       for (const [seq, turn, event] of live) s.onAgent(...ev(t, seq, turn, event));
       p.full = false;
@@ -1794,9 +1794,9 @@ const clock = () => {
     check(turnOf(t, "T2")?.parts.map((x) => x.text).join() === "new", "live text of a message whose start was missed is shown, its newest revision's", turnOf(t, "T2"));
   }
   {
-    // (over a runner, a card without its digest is refused and never shown; its turn runs all the same)
+    // (a card that names another agent than its own is refused and never shown; its turn runs all the same)
     const { h, s, t, sent } = setup({ queued: ["Q"], why: (m) => (m === "chat.resume" ? "full" : "ok") });
-    s.onAgent(...ev(t, 5, "T1", { type: "attention", id: "q", kind: "approval", state: "open", title: "Allow?", summary: "x", detail: "{}" }));
+    s.onAgent(...ev(t, 5, "T1", { type: "attention", id: "q", kind: "approval", state: "open", title: "Allow?", summary: "x", detail: "{}", child: "another", conversation: t.id, request_id: "q", action: { tool: "WebFetch", input: {} } }));
     check(s.isRunning(t) && !s.isAway(t) && messages(sent) === "" && !h.notSent.length, "a live event the page doesn't show still says its turn runs", { sent, t });
   }
   for (const seen of [true, false]) {

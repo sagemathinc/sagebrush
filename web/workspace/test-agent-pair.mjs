@@ -1038,12 +1038,6 @@ for (const [what, grant] of [["a folder, not Everything", { folders: ["/A"], wri
     delete globalThis.BroadcastChannel;
     ok(typeof globalThis.BroadcastChannel === "undefined" && bad.every((p) => make(p) === "refused"), "without BroadcastChannel: the same ports refused", bad.map(make));
   } finally { globalThis.BroadcastChannel = BC; }
-  // (over a runner's link there is no local port: none is checked, with or without BroadcastChannel)
-  const viaLink = () => { try { const P = new AgentPairing(0, { link: { socket: () => ({ send() {}, close() {}, addEventListener() {}, removeEventListener() {} }), ready: () => undefined, send: () => "ok", owe: () => true, answer() {}, disconnect: async () => {} }, computer: "box" }, { verbsFor: W.verbsFor, store: W.storeApi, trashEntry: W.trashEntry, page }); P.drop?.("test"); return "admitted"; } catch (e) { return "refused: " + e.message; } };
-  const withBc = viaLink();
-  let withoutBc;
-  try { delete globalThis.BroadcastChannel; withoutBc = viaLink(); } finally { globalThis.BroadcastChannel = BC; }
-  ok(withBc === "admitted" && withoutBc === "admitted", "a pairing over a runner's link: no port is checked (port 0 admitted), with or without BroadcastChannel", { withBc, withoutBc });
 }
 // ---- a .tex this agent made runs once by itself in the editor that shows it (decided Nov 19 2026,
 // agent-made-tex.ts): an editor asks over the site's channel whether the file at a revision may; the pairing says

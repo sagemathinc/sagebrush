@@ -6,7 +6,7 @@
 //                                       it), and offers to reconnect a remembered agent.
 
 import { pairLink } from "./pair-link";
-import { AgentPairing, AgentError, takeReloadRecord, reloadDecision, markReloadLeft, RETURN_MS, type AgentLink, type Created, type GrantStore, type Kept, type ReloadRecord, type ReloadScope } from "./agent-pair";
+import { AgentPairing, AgentError, takeReloadRecord, reloadDecision, markReloadLeft, RETURN_MS, type Created, type GrantStore, type Kept, type ReloadRecord, type ReloadScope } from "./agent-pair";
 import { TRASH, nameOf } from "./paths";
 import type { NotebookEdit } from "./notebook-edit";
 import type { RunVerbs } from "./agent-pair";
@@ -189,7 +189,7 @@ async function again(deadline: number, mine: () => boolean): Promise<boolean> {
 /** The page's pairing: a dialog to connect, a bar while connected.  Returns the button's handler. `reload` (A14) turns on
  * the reload record: its scope, and a callback for the restore's states; `quietLoss` leaves an involuntary loss to the
  * page's own bar (no dialog). */
-export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => string | null; button?: HTMLElement | null; onPairing?: (p: AgentPairing) => void; egressTurn?: boolean; notebookEdit?: (edit: NotebookEdit, may: () => boolean, hold?: () => Promise<() => void>, turnId?: string) => Promise<unknown>; branches?: { gitBranch: typeof gitBranch; gitBranchParams: typeof gitBranchParams; gitBranchProblem: typeof gitBranchProblem; watchBranches: typeof watchBranches; gitServe?: typeof gitServe }; reload?: { scope: ReloadScope; storage?: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null; onState?: (s: RestoreState) => void; onRemembered?: (g: Kept["grant"]) => void }; quietLoss?: boolean; program?: string; runVerbs?: RunVerbs; hostLink?: (text: string, close: () => void) => boolean; extra?: (close: () => void) => HTMLElement; open?: (c: Created) => void; onCreated?: (c: Created, p: AgentPairing) => void; grantExtra?: (p: AgentPairing) => { nodes: Node[]; grant(): { delegate?: true } } | null } = {}) {
+export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => string | null; button?: HTMLElement | null; onPairing?: (p: AgentPairing) => void; egressTurn?: boolean; notebookEdit?: (edit: NotebookEdit, may: () => boolean, hold?: () => Promise<() => void>, turnId?: string) => Promise<unknown>; branches?: { gitBranch: typeof gitBranch; gitBranchParams: typeof gitBranchParams; gitBranchProblem: typeof gitBranchProblem; watchBranches: typeof watchBranches; gitServe?: typeof gitServe }; reload?: { scope: ReloadScope; storage?: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null; onState?: (s: RestoreState) => void; onRemembered?: (g: Kept["grant"]) => void }; quietLoss?: boolean; program?: string; runVerbs?: RunVerbs; hostLink?: (text: string, close: () => void) => boolean; open?: (c: Created) => void; onCreated?: (c: Created, p: AgentPairing) => void; grantExtra?: (p: AgentPairing) => { nodes: Node[]; grant(): { delegate?: true } } | null } = {}) {
   style();
   // `program`: the page's own program (the Agents page: sagebrush-agent) named in the dialog instead of sagebrush-mcp
   const named = (s: string) => o.program ? s.replace(/(the agent's |your agent's )?sagebrush-mcp/g, o.program) : s;
@@ -215,7 +215,7 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
   }
   // (an agent's runs of code (chat plan PR 4a): the page's run-holder.ts, only where the page offers them)
   const runVerbs = o.runVerbs;
-  const make = (port: number, how: { code: string } | { session: string; pairingId: string; agent: { name: string; client: string } } | { link: AgentLink; computer: string }, WebSocketImpl?: typeof WebSocket) => {
+  const make = (port: number, how: { code: string } | { session: string; pairingId: string; agent: { name: string; client: string } }, WebSocketImpl?: typeof WebSocket) => {
     // (every way to connect comes through here: none begins in a document that is over, such as an attempt that was
     //  waiting when it was cached and goes on when it is shown again, before its reload)
     if (over) throw new AgentError("closed", PAGE_LEFT);
@@ -231,7 +231,7 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
   const retried = new WeakSet<AgentPairing>();
   // (the pairings let go because another tab asked: never tried again or restored here, SEC move-connection r1 A)
   const released = new WeakSet<AgentPairing>();
-  // (the retries' fence: a release, and every newer connection the person starts (Connect, a runner's, "Use
+  // (the retries' fence: a release, and every newer connection the person starts (Connect, "Use
   //  remembered access"), moves it on; a retry already queued from an older loss checks it after each wait and stops
   //  once it moved, so it never takes back a connection let go meanwhile, nor replaces a newer one: #1706)
   let retryGen = 0;
@@ -284,11 +284,11 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
     const where = g.folders.includes("/") ? "everywhere" : "in " + g.folders.join(", ");
     const changes = `${p.changes} change${p.changes === 1 ? "" : "s"}`;
     // (the whole of it, as the menu's description and the chip's title; the chip says it short: W4)
-    const full = `${p.hello!.agent.name} on ${p.link ? p.computer : "your computer"}: ${g.write ? "can read and write" : "can only read"} ${where}${g.run ? " · may run code" : ""} · ${changes}`;
+    const full = `${p.hello!.agent.name} on your computer: ${g.write ? "can read and write" : "can only read"} ${where}${g.run ? " · may run code" : ""} · ${changes}`;
     const short = `${p.hello!.agent.name} · ${g.write ? "can edit" : "read only"}${g.folders.includes("/") ? "" : " · some folders"}${g.run ? " · can run code" : ""} · ${changes}`;
     const made = o.open && p.created ? p.created : null;
     // (the controls the chip holds: the same, it is updated in place (its words, and Open), never redrawn)
-    const key = JSON.stringify([p.hello!.agent.name, !!p.link, p.computer ?? "", g.run]);
+    const key = JSON.stringify([p.hello!.agent.name, g.run]);
     if (bar && key === barKey && barText && barMade && p === shownP) { barText(short, full); barMade(made); return; }
     // (drawn again: an open menu stays open, and the focus goes back to the same kind of control: the chip, the same
     //  place in the menu (or its first, where that control is gone), or Open)
@@ -296,8 +296,7 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
     const act = bar && bar.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
     const had = !act ? null : act.classList.contains("chip") ? { kind: "chip" } : act.getAttribute("role") === "menuitem" ? { kind: "item", i: [...act.parentElement!.children].indexOf(act) } : { kind: "open" };
     bar?.remove();
-    // (over a runner, Revoke is a Disconnect that also stops the agent there: the runner ends its process group)
-    const revoke = p.link ? h("button", { textContent: "Disconnect", title: `Disconnect and stop the agent on ${p.computer}` }) : h("button", { textContent: "Revoke" });
+    const revoke = h("button", { textContent: "Revoke" });
     revoke.className = "danger";
     // (only the pairing this chip was drawn for, while the chip still shows it and it is still the page's and granted: a
     //  chip left from another, even one pressed after a newer pairing is granted, acts on nothing)
@@ -425,14 +424,13 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
       //  its code; board's C4 line under it)
       const run = h("input", { type: "checkbox" });
       run.checked = true;
-      // (over a runner nothing is kept in B: no reload record, no remembered grant)
-      const how = h("select", {}, h("option", { value: "3600000", textContent: "for 1 hour" }), h("option", { value: "page", textContent: o.reload && !p.link ? "while this page is open (a reload, or coming back within 10 minutes, keeps it)" : "until I close this page" }), h("option", { value: "86400000", textContent: "for 1 day" }));
+      const how = h("select", {}, h("option", { value: "3600000", textContent: "for 1 hour" }), h("option", { value: "page", textContent: o.reload ? "while this page is open (a reload, or coming back within 10 minutes, keeps it)" : "until I close this page" }), h("option", { value: "86400000", textContent: "for 1 day" }));
       const remember = h("input", { type: "checkbox" });
       const syncRemember = () => { remember.disabled = how.value === "page"; if (remember.disabled) remember.checked = false; };
       how.onchange = syncRemember;
       syncRemember();
       // (what the page asks for besides: the Agents page's Delegate tasks, delegate-ui.ts grantField, which offers it
-      //  only for an agent on this computer; AgentPairing.allow refuses delegate over a relay again)
+      //  only for an agent that offers delegate.1)
       const x = o.grantExtra?.(p);
       const err = h("div", { className: "err" });
       const allow = h("button", { className: "primary", textContent: "Allow" });
@@ -447,7 +445,7 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
           showBar();
         } catch (e) { err.textContent = String((e as Error).message ?? e); }
       };
-      body.append(h("div", { textContent: "Folders it may use:" }), folders, h("label", {}, write, "may change files (else read only)"), h("label", {}, run, "May run code"), h("div", { className: "note", textContent: "Runs notebooks and .py and .sage files in Sagebrush's sandbox, using only the files it may read and write." }), ...(x?.nodes || []), h("label", {}, "Allow\u00a0it ", how), ...(p.link ? [] : [h("label", {}, remember, "Remember this agent (reconnect without a new code)")]), err);
+      body.append(h("div", { textContent: "Folders it may use:" }), folders, h("label", {}, write, "may change files (else read only)"), h("label", {}, run, "May run code"), h("div", { className: "note", textContent: "Runs notebooks and .py and .sage files in Sagebrush's sandbox, using only the files it may read and write." }), ...(x?.nodes || []), h("label", {}, "Allow\u00a0it ", how), h("label", {}, remember, "Remember this agent (reconnect without a new code)"), err);
       box.append(body, h("div", { className: "row" }, cancel, allow));
       // (focus on its first control when it opens, as the code dialog does: a keyboard path lands in it; board's B-A14-2)
       setTimeout(() => all.focus());
@@ -495,12 +493,6 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
   /** The Connect dialog. `back` (A14 §3): where focus returns if it closes without connecting (the page's bar button). */
   function connect(code = "", port = "", back?: HTMLElement) {
     if (pairing?.cleanup) { showBar(); return; }
-    if (isSafari() && o.extra) {
-      // (Safari can't reach a program on this computer; the page's other way to connect (Chat here) it can use)
-      if (pairing && pairing.state !== "closed") { showBar(); return; }
-      dialog("Connect an agent", (box, close) => { const okb = h("button", { textContent: "Cancel" }); okb.onclick = close; box.append(o.extra!(close), h("div", { className: "note" }, SAFARI, " ", learnMore()), h("div", { className: "row" }, okb)); }, () => { if (back?.isConnected && !pairingLive()) back.focus(); });
-      return;
-    }
     if (isSafari()) {
       dialog("Connect an agent", (box, close) => { const okb = h("button", { className: "primary", textContent: "OK" }); okb.onclick = close; box.append(h("div", { textContent: SAFARI }, " ", learnMore()), h("div", { className: "row" }, okb)); }, () => { if (back?.isConnected && !pairingLive()) back.focus(); });
       return;
@@ -590,17 +582,17 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
         });
       }
       box.append(earlier, h("div", { className: "note", textContent: o.program ? `Start ${o.program} in a terminal on this computer: it prints a link. Open it, or paste it here.` : "Ask your agent (Claude Code, Codex, …, with sagebrush-mcp) to connect to Sagebrush: it gives a link. Open it, or paste it here." }),
-        h("label", {}, "Link ", c), err, h("div", { className: "row" }, cancel, go), ...(o.extra ? [o.extra(close)] : []));
+        h("label", {}, "Link ", c), err, h("div", { className: "row" }, cancel, go));
       setTimeout(() => c.focus());
     }, () => { if (back?.isConnected && !pairingLive()) back.focus(); });
   }
   const pairingLive = () => !!pairing && (pairing.state !== "closed" || !!pairing.cleanup);
-  /** Whether this page's connection is one another tab may take over: granted, local (not over a runner) and
+  /** Whether this page's connection is one another tab may take over: granted and
    * remembered in this browser. */
-  const releasable = () => !!pairing && pairing.state === "granted" && !pairing.link && pairing.remembers;
+  const releasable = () => !!pairing && pairing.state === "granted" && pairing.remembers;
   /** Another tab asked for the agent (#1550, SEC move-connection r1 option A): a releasable connection lets go, its
    * socket closed and nothing else (never Revoke: the remembered grant and the chats stay), marked first so its loss is
-   * never tried again or restored here. Anything else (no connection, one over a runner, an unremembered one) is left
+   * never tried again or restored here. Anything else (no connection, an unremembered one) is left
    * as it is. Whether it let go. */
   function release(): boolean {
     const p = pairing;
@@ -612,8 +604,8 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
   }
   /** The page went into the back/forward cache, and will load afresh if it is shown again (the page's part: only one
    * that does so may call this, on its pagehide; the Agents page). The agent serves one page at a time, so a cached
-   * page must not keep its socket: closed, whatever the pairing's state (connecting, the Allow dialog open, granted;
-   * over a runner, its leg), as the browser closes it when it discards a page: no Revoke, no loss said, nothing tried
+   * page must not keep its socket: closed, whatever the pairing's state (connecting, the Allow dialog open, granted),
+   * as the browser closes it when it discards a page: no Revoke, no loss said, nothing tried
    * again. What a return may use is the reload record, marked as any departure marks it; nothing in memory is. */
   function cached() {
     if (over) return;
@@ -839,7 +831,6 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
     return p;
   }
   return { connect, connectVia, reconnectKept, remembered, release, releasable, cached, useRemembered: () => { retryGen++; return reconnect(); }, get canReconnect() { return !!(kept ?? pairing?.lostRecord); }, get pairing() { return pairing; },
-    // (another way to connect, the page's own (the Agents page's Chat here): a pairing over its link, watched as any,
-    //  and the grant dialog for it)
-    adopt: (link: AgentLink, computer: string) => { if (pairing?.cleanup) throw new AgentError("busy", "Revoked; local cleanup pending."); retryGen++; const p = make(0, { link, computer }); watch(p); return p; }, grant: (p: AgentPairing) => { if (pairing?.cleanup) showBar(); else grantDialog(p); }, live: () => !pairing?.cleanup && pairingLive() };
+// (the grant dialog for a pairing)
+    grant: (p: AgentPairing) => { if (pairing?.cleanup) showBar(); else grantDialog(p); }, live: () => !pairing?.cleanup && pairingLive() };
 }

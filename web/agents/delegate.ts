@@ -82,14 +82,12 @@ export async function currentOf(files: readonly { path: string; change: string }
  * where the agent says (`code`, else its entry's reason_code; an unknown code or none: Interrupted). */
 export const chipOf = (e: TaskEntry, code = e.reason_code) => (e.status === "interrupted" && code && Object.hasOwn(DELEGATE_TEXT.stopped, code) ? DELEGATE_TEXT.stopped[code] : DELEGATE_TEXT.chip[e.status === "working" && e.question ? "question" : e.status]);
 
-/** Why Delegate isn't offered to an agent this page is connected to and granted, said instead of the switch: over a
- * relay (Chat here, a runner, the desktop app), where Delegate isn't offered yet; or an agent that doesn't offer it
- * (Codex, opencode, an older sagebrush-agent). Null when it is offered, or nothing is connected. */
-export type DelegateMissing = "relay" | "agent" | "update" | null;
+/** Why Delegate isn't offered to an agent this page is connected to and granted, said instead of the switch: it
+ * doesn't offer it (Codex, opencode, an older sagebrush-agent). Null when it is offered, or nothing is connected. */
+export type DelegateMissing = "agent" | "update" | null;
 export const DELEGATE_MISSING_TEXT = {
   label: "Tasks: unavailable",
   title: "Why aren't tasks available?",
-  relay: "Tasks need the agent running on this computer, connected directly: start sagebrush-agent in a terminal here and open the link it prints. Over Chat here, a remote computer or the desktop app, tasks aren't available yet.",
   update: "This version of sagebrush-agent doesn't offer tasks: start the latest sagebrush-agent and connect again.",
   agent: (name: string) => `Tasks work with Claude for now: ${name.trim().slice(0, 40) || "this agent"} can chat here, but can't take tasks yet.`,
 } as const;
@@ -460,7 +458,7 @@ export class DelegateTasks {
 
   state(): DelegateState {
     const p = this.p;
-    if (!p || p.state !== "granted" || p.link || !p.hello?.features?.includes(DELEGATE_FEATURE)) return "unoffered";
+    if (!p || p.state !== "granted" || !p.hello?.features?.includes(DELEGATE_FEATURE)) return "unoffered";
     if (this.off) return "turning-off";
     return p.grant?.delegate === true ? "on" : "off";
   }
@@ -469,7 +467,6 @@ export class DelegateTasks {
   missing(): DelegateMissing {
     const p = this.p;
     if (!p || p.state !== "granted" || this.state() !== "unoffered") return null;
-    if (p.link) return "relay";
     return /^claude\b/i.test(p.hello?.agent.client ?? "") ? "update" : "agent";
   }
 

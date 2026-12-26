@@ -1,6 +1,6 @@
 {
   "//": "The Agents page as the bundler takes it: every script of its own (web/build.ts) with all it imports. scripts/page-names.mjs runs this: a name, an export or a module that isn't there fails, and knownErrors, the count of the other type errors, may only go down. (tsconfig.web.json's files have no error at all.)",
-  "knownErrors": 37,
+  "knownErrors": 35,
   "compilerOptions": {
     "noEmit": true,
     "target": "es2023",

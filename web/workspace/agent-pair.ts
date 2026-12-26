@@ -21,8 +21,8 @@ import { entryUrl } from "./entry-url";
 import { IMAGE_BYTES_MAX, isRaster } from "./image-store";
 import { MADE_CHANNEL, type TexMade, type TexMayRun, type TexMayRunYes } from "./agent-made-tex";
 
-/** What the hello's result says (the agent's own claims, shown as such). Over a runner (`link`), the agent's
- * agent.ready says it, with `child`: this agent process's identity, bound into every permission digest. */
+/** What the hello's result says (the agent's own claims, shown as such). `child`: this agent process's
+ * identity, bound into every permission digest. */
 export type Hello = { protocol: 1; agent: { name: string; client: string; version?: string }; wants: { folders?: string[]; write?: boolean; run?: boolean }; session?: string; features?: string[]; child?: string; log?: { instance: string } };
 /** What a page may offer beyond the workspace's verbs, said in its hello and in the agent's: "notebook.edit", an
  * agent's edit of an open notebook by cell (web/workspace/notebook-edit.ts, A12 step 1); "permission.digest", an Allow
@@ -38,24 +38,10 @@ export type Hello = { protocol: 1; agent: { name: string; client: string; versio
  * tasks-client.ts); "chat.brief", an agent that drafts a Delegate task's brief from a Pair chat (Delegate briefs);
  * "workspace.image", an agent that takes a raster image's read as `{entry, rev, image: {base64}}` (imageOut). */
 export const FEATURES = ["notebook.edit", "permission.digest", "run.context", "chat.resume", "edit.turn", "chat.steer", "egress.turn", "delegate.1", "chat.brief", "delegate.run", "workspace.image"] as const;
-/** The `log` an agent's hello or agent.ready names: its run, as the agent's random hex id; anything else, none. */
+/** The `log` an agent's hello names: its run, as the agent's random hex id; anything else, none. */
 export const logOf = (v: unknown): { instance: string } | undefined => {
   const i = (v as { instance?: unknown } | null)?.instance;
   return typeof i === "string" && /^[0-9a-f]{8,64}$/.test(i) ? { instance: i } : undefined;
-};
-/** The pairing's other end on one of the person's computers (agent-relay.ts's AgentLeg), in place of the loopback
- * socket, with its own frame bound, queue and reply slots: what the pairing asks of it. */
-export type AgentLink = {
-  /** the leg as the pairing's socket; `ended` hears why it ended first */
-  socket(ended: (e: { kind: string; why: string }) => void): WebSocket;
-  /** an agent.ready: who the agent is (undefined: not one; false: one in an unknown form) */
-  ready(msg: any): { agent: Hello["agent"]; features: string[]; child: string; log?: { instance: string } } | false | undefined;
-  send(text: string): "ok" | "full" | "over" | "closed";
-  /** a reply's place, taken as a call arrives (false: too many owed, the leg ends) */
-  owe(): boolean;
-  /** an owed reply: the first of `tries` within the leg's bound, else its limit error */
-  answer(id: string, tries: unknown[]): void;
-  disconnect(): Promise<void>;
 };
 /** The verbs, as Workspace.forAgent gives them. */
 export type AgentVerbs = {
@@ -270,29 +256,22 @@ export class AgentPairing {
   // (the page's own requests (Delegate's, tasks-client.ts): who hears their answers)
   private ownAnswers: ((msg: any, bytes: number) => boolean) | null = null;
 
-  /** Over a runner: the leg, the computer's name, and why the leg ended (for the page's words). */
-  readonly link: AgentLink | null = null;
-  readonly computer: string = "";
-  linkEnd: { kind: string; why: string } | null = null;
-
   constructor(
     readonly port: number,
-    how: { code: string } | { session: string; pairingId: string; agent: { name: string; client: string } } | { link: AgentLink; computer: string },
+    how: { code: string } | { session: string; pairingId: string; agent: { name: string; client: string } },
     private opts: { verbsFor: (actor: string, host: { owner: () => string | null }) => AgentVerbs; gitBranch?: GitBranch; gitVerbs?: RunVerbs; store: GrantStore; trashEntry: (p: string) => Promise<TrashEntry | null | undefined>; page: { origin: string; path: string }; now?: () => number; WebSocketImpl?: typeof WebSocket; runVerbs?: RunVerbs; notebookEdit?: (edit: NotebookEdit, may: () => boolean, hold?: () => Promise<() => void>, turnId?: string) => Promise<unknown>; onCreated?: (c: Created, p: AgentPairing) => void; egressTurn?: boolean; reload?: { storage: ReloadStorage | null; scope: ReloadScope; leaving: () => boolean } },
   ) {
-    if ("link" in how) { this.link = how.link; this.computer = how.computer; }
-    else if (!Number.isInteger(port) || port < 1 || port > 65535) throw new AgentError("invalid", "a port is 1 to 65535");
+    if (!Number.isInteger(port) || port < 1 || port > 65535) throw new AgentError("invalid", "a port is 1 to 65535");
     // (the editors' channel, once the pairing is admitted: agent-made-tex.ts)
     if (typeof BroadcastChannel === "function") { this.texChan = new BroadcastChannel(MADE_CHANNEL); this.texChan.onmessage = (e) => this.texAsked(e.data); }
     const now = this.now();
     this.tokens = AGENT_LIMITS.burst;
     this.refill = now;
-    if (this.link) this.sock = this.link.socket((e) => { this.linkEnd = e; });
-    else { const WS = opts.WebSocketImpl ?? WebSocket; this.sock = new WS(`ws://127.0.0.1:${port}/sagebrush`); }
+    const WS = opts.WebSocketImpl ?? WebSocket;
+    this.sock = new WS(`ws://127.0.0.1:${port}/sagebrush`);
     if ("pairingId" in how) { this.pairingId = how.pairingId; this.sessionSecret = how.session; }
     this.helloSent = new Promise<Hello>((resolve, reject) => {
       this.sock.onopen = () => {
-        if ("link" in how) return; // (the leg made its own hello; the agent's agent.ready answers here)
         const params: Record<string, unknown> = { protocol: 1, page: opts.page };
         if ("code" in how) params.code = String(how.code).trim().replace(/[\s-]+/g, "");
         else params.session = how.session;
@@ -313,20 +292,7 @@ export class AgentPairing {
         let msg: any;
         try { msg = parseStrict(e.data); } catch (err) { return this.close(1007, "not strict JSON: " + (err as Error).message); }
         if (!msg || typeof msg !== "object" || Array.isArray(msg) || msg.jsonrpc !== "2.0") return this.close(1002, "not JSON-RPC 2.0");
-        // (over a runner: the agent's agent.ready, on each attach, says who it is and its child, the identity its
-        //  permission digests bind; the first one pairs)
-        const ready = this.link?.ready(msg);
-        if (ready === false) return this.close(1002, "an agent.ready in an unknown form");
-        if (ready) {
-          if (this.state !== "connecting") { this.hello = { ...this.hello!, log: undefined, ...ready }; this.emit(); return; }
-          this.hello = { protocol: 1, wants: { folders: ["/"], write: true }, ...ready };
-          this.pairingId = newGrantId(12);
-          this.state = "paired";
-          this.emit();
-          return resolve(this.hello);
-        }
         if (this.state === "connecting") {
-          if (this.link) return this.close(1002, "a message before the agent was ready");
           if (msg.id !== "p1") return this.close(1002, "the first answer must be the hello's");
           if (msg.error) {
             const m = String(msg.error?.data?.message ?? msg.error?.message ?? "refused").slice(0, 300);
@@ -374,21 +340,19 @@ export class AgentPairing {
   notify(method: string, params: unknown): boolean {
     return this.notifyWhy(method, params) === "ok";
   }
-  /** The same, saying why one wasn't sent: "full" (over a runner: the queue has no room now), "over" (its message
-   * alone is over the connection's bound), "closed" (not granted). */
-  notifyWhy(method: string, params: unknown): "ok" | "full" | "over" | "closed" {
+  /** The same, saying why one wasn't sent: "over" (its message alone is over the connection's bound),
+   * "closed" (not granted). */
+  notifyWhy(method: string, params: unknown): "ok" | "over" | "closed" {
     if (this.state !== "granted") return "closed";
-    const text = JSON.stringify({ jsonrpc: "2.0", method, params });
-    if (this.link) return this.link.send(text);
     return this.sendBounded({ jsonrpc: "2.0", method, params }) ? "ok" : "over";
   }
   private emit() { for (const cb of this.listeners) cb(); }
-  /** For the page's own requests (tasks-client.ts, its only user): send one message, while granted and on the loopback
-   * pairing only, within the frame bound; and hear the answers, each with its frame's UTF-8 bytes as received (`hear`
+  /** For the page's own requests (tasks-client.ts, its only user): send one message, while granted, within the
+   * frame bound; and hear the answers, each with its frame's UTF-8 bytes as received (`hear`
    * returns true for an id it knows). */
-  own(hear: (msg: any, bytes: number) => boolean): { send(m: unknown): "ok" | "closed" | "over" | "link" } {
+  own(hear: (msg: any, bytes: number) => boolean): { send(m: unknown): "ok" | "closed" | "over" } {
     this.ownAnswers = hear;
-    return { send: (m) => (this.link ? "link" : this.state !== "granted" ? "closed" : this.sendBounded(m) ? "ok" : "over") };
+    return { send: (m) => (this.state !== "granted" ? "closed" : this.sendBounded(m) ? "ok" : "over") };
   }
 
   /** The person's grant: sent to the server, kept (with the session secret if `remember`), and in force from now.
@@ -401,7 +365,7 @@ export class AgentPairing {
     const h = this.hello!, now = this.now();
     const id = typeof g.id === "string" && GRANT_ID.test(g.id) ? g.id : this.grant?.id ?? newGrantId();
     // (the Delegate switch is apart from Pair's grant (§6.2): a new grant from the person keeps it as it was)
-    const grant: Grant = { id, agent: h.agent.name, client: h.agent.client, folders: grantFolders(g.folders), write: !!g.write, run: g.run === true, expires: g.expires, ...(this.grant?.delegate || (g.delegate === true && !this.link && h.features?.includes("delegate.1")) ? { delegate: true as const } : {}), created: this.grant?.created ?? now, lastUsed: now };
+    const grant: Grant = { id, agent: h.agent.name, client: h.agent.client, folders: grantFolders(g.folders), write: !!g.write, run: g.run === true, expires: g.expires, ...(this.grant?.delegate || (g.delegate === true && h.features?.includes("delegate.1")) ? { delegate: true as const } : {}), created: this.grant?.created ?? now, lastUsed: now };
     this.grant = grant;
     this.remember = remember;
     this.verbs = this.opts.verbsFor(actorOf(h.agent.name, h.agent.client), { owner: () => grant.id });
@@ -465,7 +429,7 @@ export class AgentPairing {
    * turns there). On only for an agent on this computer whose hello offers delegate.1. False if nothing was sent. */
   setDelegate(on: boolean): boolean {
     const g = this.grant;
-    if (this.state !== "granted" || !g || !!g.delegate === on || (on && (this.link || !this.hello?.features?.includes("delegate.1")))) return false;
+    if (this.state !== "granted" || !g || !!g.delegate === on || (on && !this.hello?.features?.includes("delegate.1"))) return false;
     const { delegate: _, ...rest } = g;
     this.regrant(on ? { ...rest, delegate: true } : rest);
     // (in this page's reload record too, so a return to the page turns it on again (#1622); a remembered grant never
@@ -499,15 +463,6 @@ export class AgentPairing {
     if (this.hello) delete this.hello.session;
     this.remember = false;
     if (this.timer) { clearTimeout(this.timer); this.timer = null; }
-    if (this.link) {
-      // (over a runner: the leg's drain says grant.changed {} and {"unpair":true}, in order, then closes; the pairing
-      //  is over at once, so nothing new is sent or applied meanwhile)
-      this.closeReason ||= why;
-      const drained = this.link.disconnect();
-      this.end(why);
-      await drained;
-      return true;
-    }
     this.cleanup = "revoking";
     if (this.sock.readyState === 1) this.send({ jsonrpc: "2.0", method: "grant.changed", params: {} });
     this.close(1000, why);
@@ -547,7 +502,7 @@ export class AgentPairing {
     return job;
   }
 
-  private send(m: unknown) { if (this.link) { this.link.send(JSON.stringify(m)); return; } if (this.sock.readyState === 1) this.sock.send(JSON.stringify(m)); }
+  private send(m: unknown) { if (this.sock.readyState === 1) this.sock.send(JSON.stringify(m)); }
   /** Close the socket for `why`, with the protocol's code `code` (1002 framing, 1003 not text, 1007 not strict JSON,
    * 1009 too big).  A page's WebSocket may send only 1000 or 3000-4999, with a reason of at most 123 UTF-8 bytes, so
    * the code goes as 4000 + code (1000 stays 1000); if the browser refuses even that, a plain close(), so the socket
@@ -595,7 +550,6 @@ export class AgentPairing {
   }
   /** An answer, never over the frame bound: one that would be is replaced by a limit error (nothing cut). */
   private reply(id: string, result: unknown) {
-    if (this.link) return this.link.answer(id, [{ jsonrpc: "2.0", id, result }]);
     if (!this.sendBounded({ jsonrpc: "2.0", id, result })) this.tooBigFrame(id);
   }
   /** An error, never over the frame bound either: a conflict's current contents are dropped first (said why),
@@ -603,7 +557,6 @@ export class AgentPairing {
   private fail(id: string, code: string, message: string, extra: Record<string, unknown> = {}) {
     const msg = (x: Record<string, unknown>) => ({ jsonrpc: "2.0", id, error: { code: -32000, message, data: { code, message, ...x } } });
     const smaller = () => { const { current: _c, ...rest } = extra; return msg({ ...rest, currentOmitted: `its current contents would make the answer over ${AGENT_LIMITS.maxFrameBytes} bytes as a message: read it` }); };
-    if (this.link) return this.link.answer(id, "current" in extra ? [msg(extra), smaller()] : [msg(extra)]);
     if (this.sendBounded(msg(extra))) return;
     if ("current" in extra && this.sendBounded(smaller())) return;
     this.tooBigFrame(id);
@@ -617,9 +570,6 @@ export class AgentPairing {
   /** One call from the server: checked, then done, then answered (never thrown). */
   private async call(id: string, method: string, params: unknown) {
     if (!/^s[0-9]{1,15}$/.test(id)) return this.close(1002, "a request id the server doesn't make");
-    // (over a runner: its reply's place, taken as it arrives, accepted or refused; past the leg's REPLY_SLOTS the leg
-    //  ends, failing closed)
-    if (this.link && !this.link.owe()) return;
     // (the limits first: a flood is refused before any work)
     const now = this.now();
     this.tokens = Math.min(AGENT_LIMITS.burst, this.tokens + ((now - this.refill) * AGENT_LIMITS.perSecond) / 1000);

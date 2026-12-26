@@ -6,7 +6,7 @@ import { apply, awayTurn, chatAgent, dropWithheldInputs, newThread, type Draft, 
 import { putRuns, runsOf } from "./thread-merge";
 import type { AgentPairing } from "../agent-pair";
 import { PermissionCards } from "../agent-cards";
-import { digestGate, DIGEST_CHARGE } from "../agent-relay";
+import { digestGate, DIGEST_CHARGE } from "../agent-gate";
 
 // The rules for a conversation with an agent that keeps a log:
 //  1. What comes is of one run of the agent, over one connection (`run`). As soon as either changes, all that waits is
@@ -79,8 +79,8 @@ export interface SessionHost {
   emitted(thread: Thread, d: Draft, replayed?: boolean): void;
   /** what the composer shows changed (running, queued); `all`: the thread and its list too */
   changed(all: boolean): void;
-  /** a message didn't go to the agent: its queue is full, it's over the connection's limit, or the agent is gone */
-  notSent(why: "full" | "over" | "disconnected"): void;
+  /** a message didn't go to the agent: it's over the connection's limit, or the agent is gone */
+  notSent(why: "over" | "disconnected"): void;
   /** What to tell the agent in front of the person's next message, taken once (the Agents page: task updates since
    *  its last message); none: null */
   preface?(thread: Thread): { text: string; /** it went, with the message of this key (preface.ts) */ sent?(key: string): void; done(ok: boolean): void } | null;
@@ -103,8 +103,7 @@ const bound = (e: UserEntry) => JSON.stringify([e.v ?? 0, e.to?.agent, e.to?.run
 const agentName = (p: AgentPairing) => p.hello?.agent?.name ?? "agent";
 const id = () => Math.random().toString(36).slice(2, 10);
 /** Live messages kept back for one thread while its log is asked for, at most; how long they wait for it (ms); how long
- *  before what a full queue refused is tried again (ms); and how many logs are asked for at once (over a runner the
- *  send queue holds 64 messages, the person's among them). */
+ *  before what didn't go is tried again (ms); and how many logs are asked for at once. */
 export const HELD_MAX = 1000, HELD_MS = 30_000, AGAIN_MS = 1000, ASKS = 32;
 /** How long till a chat another tab runs a turn in is looked at again (ms): a tab that is gone without a word is said to
  *  run it for LIVE_MS (thread-store.ts). */
@@ -1127,13 +1126,12 @@ export class ChatSession {
     this.host.changed(true);
   }
 
-  /** Why a message didn't go, in the page's words: over a runner its queue may be full; over any connection it may be
-   *  too big; else the agent is gone. */
-  private why(sent: "full" | "over" | "closed"): "full" | "over" | "disconnected" {
-    return sent === "over" ? "over" : sent === "full" && this.host.pairing()?.link ? "full" : "disconnected";
+  /** Why a message didn't go, in the page's words: it may be too big for the connection; else the agent is gone. */
+  private why(sent: "over" | "closed"): "over" | "disconnected" {
+    return sent === "over" ? "over" : "disconnected";
   }
   /** A message that couldn't go: said, and kept as not sent, for the person to send again. */
-  private notGone(entry: UserEntry, why: "full" | "over" | "disconnected") {
+  private notGone(entry: UserEntry, why: "over" | "disconnected") {
     entry.mode = "queued";
     entry.unsent = true;
     entry.unsent_why = why;
