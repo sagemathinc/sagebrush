@@ -3,6 +3,7 @@
 // \begin{enumerate}[(a)], and calc's expressions in \setcounter. The main group asks for it when a document needs it
 // (render.mjs needLists; pipeline.mjs declaresLists preloads it); the CLI and the tests install it at once. Each rule was
 // fitted to TeX Live's output (enumitem is MIT, enumerate and calc LPPL: documentation and output only).
+import { mayLoadAms } from "./packages.mjs";
 export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG_MARK, SEC_LEVEL, CAPS, ARABIC_PART }) {
   // ---- enumitem's key=value options. A part without "=" counts only if it is one of enumitem's own keys (nosep, wide,
   //  ...), or, first, with [shortlabels], a short label; otherwise (a beamer overlay) the argument isn't enumitem's: null
@@ -214,6 +215,8 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
     // (the state of the display the machine is in: e, one number, given; r a row to be numbered at its end, n one that isn't;
     //  q and Q the same for eqnarray, whose first number is taken where it begins; x: no number after all)
     const ON = {
+      pkg(o) { if (mayLoadAms("pkg", o.names)) this.setS("sb:ams", 1, true); },
+      cls(o) { if (mayLoadAms("cls", o.cls, o.opt)) this.setS("sb:ams", 1, true); },
       ctr(o) {
         let v = o.from === undefined ? o.v : this.ctrNow(o.from);
         if (o.add) { const w = this.ctrNow(o.name); v = v === null || w === null ? null : v + w; }
@@ -229,7 +232,8 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
         if (o.user) return;
         // (amsmath sets every counter again, globally, once it has measured a display: a local \advance stays)
         if (/^(?:align|gather|flalign|alignat|multline)$/.test(base)) for (const g of this.groups) { g.ctrBack?.clear(); for (const k of [...g.saved.keys()]) if (k.startsWith("r:") && this.getS("ccreg:" + k.slice(2))) this.setS(k, this.getS(k), true); }
-        if (env === "equation" || env === "multline") { this.ctrStep("equation"); eqState(this, "e"); return; }
+        if (env === "equation") { this.ctrStep("equation"); eqState(this, "e"); return; }
+        if (env === "multline") { eqState(this, "m"); return; }
         if (/^(?:align|gather|flalign|alignat)$/.test(env)) { eqState(this, "r"); return; }
         if (env === "eqnarray") { this.ctrStep("equation"); eqState(this, "q"); return; }
         if (EQ_UNKNOWN.test(env)) { this.ctrPut("equation", null); return; }
@@ -248,14 +252,15 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
         if (!s || !/^(?:equation|multline|align|gather|flalign|alignat|eqnarray)$/.test(o.env)) return;
         eqState(this, undefined);
         const v = this.ctrNow("equation");
-        if (s === "r") this.ctrStep("equation"); else if (s === "Q" && v !== null) this.ctrPut("equation", v - 1);
+        if (s === "r" || s === "m") this.ctrStep("equation"); else if (s === "Q" && v !== null) this.ctrPut("equation", v - 1);
       },
       // (a caption's number is its float's; the caption packages' \caption* has none)
       sec(o) {
         if (o.cmd !== "caption") return;
         let kind = null, g = null;
         for (let k = this.groups.length - 1; k >= 0 && !g; k--) { const e = this.groups[k].env ?? ""; if (e === "longtable" || /^sub(?:figure|table)$|^(?:algorithm|algorithm2e|listing)\*?$/.test(e)) return; g = FLOAT.exec(e); }
-        kind = g?.[1];
+        // (one inside a float after a \captionof: that one's kind, to the end of its group)
+        const of = this.getS("sb:capof"), at = of?.indexOf(","); kind = of && this.groups.findLastIndex((x) => FLOAT.test(x.env ?? "")) < +of.slice(at + 1) ? of.slice(0, at) : g?.[1];
         if (o.star && (/^(?:acmart|achemso|beamer)$/.test(this.getS("sb:cls")) || ["caption", "subcaption", "subfig"].some((p) => this.loaded("pkg", p)))) return;
         if (!kind) { this.ctrPut("figure", null); this.ctrPut("table", null); return; }
         const contd = this.getS("sb:contd"); if (contd) this.setS("sb:contd", undefined, true);
@@ -285,28 +290,30 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
         if (!own) this.ctrStep(c);
       },
       "\\"() {
-        const s = this.getS("sb:eqs"); if (!s || s === "e" || s === "x") return;
+        const s = this.getS("sb:eqs"); if (!s || /[emx]/.test(s)) return;
         if (s === "r" || s === "q") this.ctrStep("equation"); eqState(this, s === "n" ? "r" : s === "Q" ? "q" : s);
       },
       notag() {
         const s = this.getS("sb:eqs"), v = this.ctrNow("equation");
-        if (s === "e") { if (v !== null) this.ctrPut("equation", v - 1); eqState(this, "x"); } else if (s === "r" || s === "q") eqState(this, s === "r" ? "n" : "Q");
+        if (s === "e") { if (v !== null) this.ctrPut("equation", v - 1); eqState(this, "x"); } else if (s === "m") eqState(this, "x"); else if (s === "r" || s === "q") eqState(this, s === "r" ? "n" : "Q");
       },
       mathtoolsset() { this.setS("sb:eqoff", 1, true); },
       ContinuedFloat() { let star = false; peek(this, (next) => { star = next() === OTHER("*"); }); if (!star) this.setS("sb:contd", 1, true); },
       captionof() {
-        const s = this.nextRaw(); if (s === OTHER("*")) { this.back(s); return; } if (s !== null) this.back(s);
-        const [kind, toks] = arg(this); if (/^(?:figure|table)$/.test(kind)) this.ctrStep(kind); this.pushList(toks);
+        const s = this.nextRaw(), star = s === OTHER("*"); if (s !== null && !star) this.back(s);
+        const [kind, toks] = arg(this); if (/^(?:figure|table)$/.test(kind)) { if (!star) this.ctrStep(kind); this.setS("sb:capof", kind + "," + this.groups.length, false); }
+        this.pushList(star ? [s, ...toks] : toks);
       },
       // (\newlist{hyp}{enumerate}{2}: the counters hypi and hypii)
       newlist() {
         const a = arg(this), b = arg(this), c = arg(this), type = b[0].replace(/\*$/, "");
         this.setS("sb:nl:" + a[0], type, true);
-        if (type === "enumerate") for (const r of ROM) { this.setS("kv:" + a[0] + r, 0, true); this.setS("own:" + a[0] + r, 1, true); }
+        // (\thehypi: the item's label, told by the space as \theenumi is)
+        if (type === "enumerate") for (const r of ROM) { const c = a[0] + r; this.setS("kv:" + c, 0, true); this.setS("own:" + c, 1, true); this.setS("m:the" + c, meaning("macro", { pre: [], delims: [], body: [this.csTok("arabic"), ...group(this.str2toks(" " + c))], long: false, prot: false }), true); }
         this.pushList([...a[1], ...b[1], ...c[1]]);
       },
     };
-    CMD.tag = CMD.nonumber = CMD.notag; const SPACE = mkChar(CAT.SPACE, 32), ROWS = /^(?:align|gather|flalign|alignat|eqnarray)$/;
+    CMD.tag = CMD.notag; CMD.nonumber = function () { if (this.getS("sb:eqs") !== "e" || this.getS("sb:ams")) CMD.notag.call(this); }; const SPACE = mkChar(CAT.SPACE, 32), ROWS = /^(?:align|gather|flalign|alignat|eqnarray)$/;
     wrap("emit", function (g, t) {
       const nm = isCs(t) ? this.nameOf(t) : null, f = nm !== null && Object.hasOwn(CMD, nm) ? CMD[nm] : null;
       // (a row's end is the display's own, not one of a matrix or an argument in it)
@@ -511,8 +518,13 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
   };
   // (\p@section's text before a number a \ref gives; \edef\x{\theenumi} of an item with enumitem's label: that label)
   if (!R.pRef) {
-    const set = R.setTarget, text = R.counterText, ct = R.counterTarget;
+    const set = R.setTarget, text = R.counterText, ct = R.counterTarget, item = R.itemText;
     R.pRef = true;
+    // (\p@enumii, the document's: before the item's own number, in the place of the levels around it)
+    R.itemText = function (L) {
+      const c = "p@enum" + ["i", "ii", "iii", "iv"][L.depth - 1], p = L.fam === "enum" && !(L.ref && !L.within) && Object.hasOwn(this.fmt, c) ? this.evalFmt(c, this.enumVals(), true) : null;
+      return p === null ? item.call(this, L) : p + this.theOf(L);
+    };
     // (one the machine gives with its number has it already)
     R.counterTarget = function (n) { this.pHas = n.num !== undefined; try { ct.call(this, n); } finally { this.pHas = false; } };
     R.setTarget = function (t, id, kind, ...a) {
@@ -527,9 +539,9 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
   // ---- lines added to the contents and the lists of figures and tables, and captions outside a float
   Object.assign(CMDS, {
     captionof: function (nodes, i, ctx, flow) {
-      const [star, j0] = this.star(nodes, i), [k, j1] = this.arg(nodes, j0), [o, j2] = this.opt(nodes, j1), [t, j3] = this.arg(nodes, o ? j2 : j1), save = this.floatKind, kind = this.str(k).trim();
+      const [star, j0] = this.star(nodes, i), [k, j1] = this.arg(nodes, j0), [o, j2] = this.opt(nodes, j1), [t, j3] = this.arg(nodes, o ? j2 : j1), kind = this.str(k).trim();
       this.floatKind = Object.hasOwn(CAPS, kind) ? kind : "figure";
-      this.caption({ star, kids: o ? [{ t: "s", cmd: "short", kids: o }, ...t] : t }, ctx, flow); this.floatKind = save; return j3;
+      this.caption({ star, kids: o ? [{ t: "s", cmd: "short", kids: o }, ...t] : t }, ctx, flow); return j3;
     },
     // (the caption package's: the float goes on with the number before)
     ContinuedFloat: function (nodes, i) { const [star, j] = this.star(nodes, i); this.contd = !star; return j; },
