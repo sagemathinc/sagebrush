@@ -448,7 +448,7 @@
       }
     ],
     "differs": [],
-    "status": "done",
+    "status": "full",
     "upstream_version": "Magma 2.18",
     "tags": [
       "sequences and sets"
