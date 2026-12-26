@@ -64,6 +64,29 @@ const finished = (L) => L.after(0, 1e9).filter((e) => e.params.event?.type === "
 const ranOn = () => readFileSync(process.env.STUB_LOG, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((x) => x.argv?.includes("-p")).map((x) => x.env.CLAUDE_CONFIG_DIR);
 const OWN = join(defaults, "claude");
 
+// ---- all of a host's window at once (host.facts), the programs asked behind it
+{
+  const facts = async () => { const t = Date.now(), r = (await call("host.facts", {})).result; return { ms: Date.now() - t, claude: r?.agents?.find((a) => a.agent === "claude"), r }; }, told = () => client.notes.filter((n) => n.method === "accounts.changed").length;
+  writeFileSync(join(home, "hold-status"), "");
+  const f0 = await facts();
+  ok(f0.ms < 1000 && f0.r?.agents.length === 2 && f0.claude.asking === true && f0.r.devices.length === 1 && f0.r.devices[0].current === true, "a host just started: answers at once, saying what it hasn't heard yet; with the paired browsers, the caller's own marked", f0);
+  rmSync(join(home, "hold-status"));
+  ok(await until(() => told() > 0), "…the clients are told once the programs have said");
+  await until(() => told() > 1, 1000);
+  const f1 = await facts(), own = f1.claude.accounts[0];
+  ok(f1.claude.installed && !f1.claude.asking && own.signedIn && own.who === "person@example.com, max" && !own.asking && own.key.length === 16, "…and then it has them", f1.claude);
+  const n1 = told();
+  rmSync(join(defaults, "claude", "secret")); writeFileSync(join(home, "hold-status"), "");
+  await new Promise((r) => setTimeout(r, 5200));
+  const f2 = await facts();
+  ok(f2.ms < 1000 && f2.claude.accounts[0].signedIn && told() === n1, "signed out behind its back, the programs slow: as last heard, at once", f2);
+  rmSync(join(home, "hold-status"));
+  ok(await until(() => told() > n1) && (await facts()).claude.accounts[0].signedIn === false, "…asked again behind that: the clients are told, and it's put right");
+  writeFileSync(join(defaults, "claude", "secret"), SECRET); await H.accounts.refresh("claude", "default");
+  await new Promise((r) => setTimeout(r, 300)); const n2 = told(); await new Promise((r) => setTimeout(r, 5200)); await facts(); await new Promise((r) => setTimeout(r, 1000));
+  ok(told() === n2, "asked again and nothing is otherwise: no one is told", [n2, told()]);
+}
+
 // ---- as it is on a new host
 let l = await call("accounts.list", {});
 ok(JSON.stringify(l.result?.agents, (k, v) => (k === "key" ? undefined : v)) === JSON.stringify([
@@ -163,7 +186,7 @@ ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
   const t = new VerbTable(), { registerAccountVerbs } = await import("../src/verbs/accounts.ts");
   registerAccountVerbs(t, H.accounts);
   const replies = await Promise.all(t.names().map((n) => t.call(n, {}, { peer: { kind: "host", id: "x" }, protocol: 1, signal: new AbortController().signal })));
-  ok(t.names().length === 4 && replies.every((x) => x.error?.code === ERR.NOT_ALLOWED), "a peer host can call none of them");
+  ok(t.names().length === 5 && replies.every((x) => x.error?.code === ERR.NOT_ALLOWED), "a peer host can call none of them");
   ok(!H.tools.names().some((n) => /account|sign/.test(n)), "no agent has a tool for them");
   ok(ownEntries(dir).other.length === 0, "uninstalling knows the folders as the host's own", ownEntries(dir).other);
 }
@@ -279,6 +302,7 @@ ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
 // ---- the computer's own, the only one: signing it out while a chat works on it
 {
   const K = start({ dir: join(home, "own") }), x = K.chats.create("claude", "own");
+  await K.programs.findAsync("claude");
   K.chats.send(x.id, { id: "m", text: "slow work" });
   let m = ""; try { await K.accounts.signOut("claude", "default"); } catch (e) { m = e.message; }
   ok(/in use/.test(m) && existsSync(join(defaults, "claude", "secret")), "the computer's own sign-in is in use too while a chat works on it", m);

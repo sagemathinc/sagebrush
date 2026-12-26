@@ -127,6 +127,11 @@ The gardener runs hourly, through the change log, so each of its rewrites can be
 
 **Reading other chats.** An agent may list, read and search the host's other conversations (`chat_list`, `chat_read`, `chat_search`). That way it can see what another agent did or found, without the person carrying it between them. `chat_read` gives messages; `tools: true` adds the tool calls.
 
+**Links to messages.** `find_message` finds messages by words or time (or gives the latest) with a link to each, and with `link`, the message a link names. The agent writes one as `[my 10:00 message](message:<chat>/<entry>)`, and the page goes to it when the person clicks.
+- The address is the chat's id and the log's own id of the message or turn (`web/workspace/message-link.ts`), so it outlives a new title, a compacted context and a reload.
+- Every agent has it for its own chat. Another chat's messages follow the rule below for reading one.
+- An open model without the chat tools finds only what was said since the chat was given to an open model.
+
 **The host is the isolation boundary.**
 - Every agent on a host can read that host's conversations and its cloud volume. There's no per-chat hiding.
 - To keep one agent's work from another, use a separate host.

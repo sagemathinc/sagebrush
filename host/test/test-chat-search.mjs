@@ -15,6 +15,7 @@ import { startHost } from "../src/main.ts";
 import { openXchat } from "../src/xchat/xchat.ts";
 import { VerbTable } from "../src/verbs.ts";
 import { ownEntries } from "../src/release/own.ts";
+import { partKey } from "../../web/workspace/message-link.ts";
 import { check, spawnTracked, tempHome, until } from "./kit.mjs";
 import { newDevice, pairedClient } from "./client.mjs";
 import { chatId, synthChat } from "./synth-chats.mjs";
@@ -142,6 +143,23 @@ await w.start();
   const [r1, r2] = await Promise.all([x.I.search({ query: "zz" }, "conn"), x.I.search({ query: "otter" }, "conn")]);
   ok(r1.hits.length === 0 && r2.hits.length === MAX_HITS, "a newer search of the same connection's isn't held up by the last");
   x.I.stop();
+}
+
+// ---- where a message is: just said, and once its texts are in the file; one sent again, where it is now
+{
+  const p = blank(), log = () => p.logs.get(A), say = (id, text) => log().append("chat.message", { id, author: "person", text });
+  await p.start();
+  say("p1", "first"); say("p2", "taken back"); say("p2", "sent again"); p.turn(A, "t1", { type: "turn_started" });
+  for (const m of ["a", "b"]) for (const text of [`said ${m}`, " and more"]) p.turn(A, "t1", { type: "text_delta", message: m, revision: 0, text });
+  const last = log().last, seqs = [1, last - 5, last - 4, last - 3, last - 1], places = () => [p.I.seqOf(A, "p1"), p.I.seqOf(A, "p2"), p.I.seqOf(A, "t1"), ...["a", "b"].map((m) => p.I.seqOf(A, "t1", partKey(m)))];
+  const now = places();
+  p.turn(A, "t1", { type: "turn_finished", outcome: "completed" });
+  await p.quiet(); p.I.stop(); await p.start(); await p.quiet();
+  const kept = places();
+  ok(JSON.stringify(now) === JSON.stringify(seqs) && JSON.stringify(kept) === JSON.stringify(seqs), "where a message is, as it's said and after a start: one sent again is where it was sent last", { seqs, now, kept });
+  p.I.removed(A);
+  ok(p.I.seqOf(A, "p1") === null, "…and nowhere once its conversation is removed");
+  p.I.stop();
 }
 
 // ---- killed half way, and started again
@@ -442,6 +460,13 @@ w.I.stop();
   const search = async (p) => { for (let i = 0; i < 100; i++) { const r = await client.call("chat.search", p); if (r.error || !r.result.reading) return r; await new Promise((f) => setTimeout(f, 50)); } };
   const r = await search({ query: "quokka" });
   ok(r.result?.hits.length === 1 && r.result.hits[0].conversation === C && r.result.hits[0].entry === "p3", "chat.search: a message far back in a conversation", r);
+  const place = async (p) => (await client.call("chat.place", { conversation: C, ...p })), first = (await client.call("chat.events", { conversation: C, after: 0, max: 200 })).result.events;
+  const began = (f) => first.find(f)?.seq, said = began((e) => e.method === "chat.message" && e.params.id === "p3"), told = began((e) => e.params.turn_id === "t3" && e.params.event?.type === "message_revised");
+  const got = [await place({ entry: "p3" }), await place({ entry: "t3", part: partKey("m3") }), await place({ entry: "t3" })].map((x) => x.result?.seq);
+  ok(said > 0 && got[0] === said && got[1] === told && got[2] > said && got[2] <= told, "chat.place: where the person's message, one of an agent's, and a turn began", { got, said, told });
+  const nowhere = [await place({ entry: "p999" }), await place({ entry: "t3", part: "zzzzzzz" }), await place({ entry: "p3' OR 1=1 --" })];
+  ok(nowhere.every((x) => x.result?.seq === null), "…null for one that isn't there, whatever the id is", nowhere);
+  ok((await place({ entry: 5 })).error?.code === -32602 && (await place({ conversation: chatId(999), entry: "p3" })).error?.code === -32602, "…and refused for no id, or no conversation");
   const id = (await client.call("chat.create", { agent: "claude" })).result.conversation.id;
   await client.call("chat.send", { conversation: id, id: "q1", text: "tell me of the axolotl" });
   ok(await until(async () => (await client.call("chat.search", { query: "axolotl" })).result?.hits.length === 2, 10_000), "what's said now, and the agent's answer to it");

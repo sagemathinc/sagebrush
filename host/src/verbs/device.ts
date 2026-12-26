@@ -33,6 +33,9 @@ const by = (ctx: CallContext) => {
 };
 const asVerbError = <T>(f: () => T): T => { try { return f(); } catch (e) { if (e instanceof DeviceError) throw new VerbError(ERR.NOT_ALLOWED, e.message); throw e; } };
 
+/** The paired devices, the caller's own marked. */
+export const devicesFor = (sessions: Sessions, ctx: CallContext) => { const me = by(ctx); return sessions.list().devices.map((x) => ({ ...x, current: x.key === me })); };
+
 export function registerDeviceVerbs(t: VerbTable, d: { sessions: Sessions; host: { id: string; name: string }; beats: Beats; /** the port it listens on for this device, and the pages it takes there */ loopback?: () => { port: number; takes(page: string): boolean } | null; /** it takes direct connections, and how */ direct?: DirectMode }) {
   t.register({
     name: "hello",
@@ -75,10 +78,6 @@ export function registerDeviceVerbs(t: VerbTable, d: { sessions: Sessions; host:
   t.register({
     name: "device.list",
     params: (raw) => (obj(raw ?? {}), {}),
-    handler: (_p, ctx) => {
-      const me = by(ctx);
-      const l = d.sessions.list();
-      return { devices: l.devices.map((x) => ({ ...x, current: x.key === me })), waiting: l.waiting, ends: true };
-    },
+    handler: (_p, ctx) => ({ devices: devicesFor(d.sessions, ctx), waiting: d.sessions.list().waiting, ends: true }),
   });
 }

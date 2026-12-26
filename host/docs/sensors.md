@@ -62,6 +62,7 @@ A watch is data, never a command. An agent sets one with the `watch` tool. It be
 A sensor is the agent on a schedule. Things that execute are written only through attributed verbs.
 
 - **The agent proposes** with `sensor_propose`, for the calling conversation. The tool is tagged `uses: ["run"]`: an open model is offered it only where the person allows that model to run things. The person's approval of a sensor doesn't stand in for that allowance.
+- **The agent tests** a script with `sensor_test {language, script, timeout_seconds?}` before it proposes it: run once at once, just as the schedule would run it, in one of the same slots, with a state file kept for its conversation's tests. It hears what the script printed and whether it would have woken it; nothing is recorded and nobody is woken. It's the agent's own command, so it isn't approved, it ends with its turn, and it's refused to an agent on any mode but the default. Tagged `uses: ["run"]`, as proposing is.
 - **The person approves** the exact proposal they were shown, by its sha256 (`sensor.pending` gives the whole spec and its sha; `sensor.approve {id, sha}` refuses any other).
   - A title or purpose with a control or invisible character (bidi controls, zero-width characters) is refused.
   - A script or prompt with them is proposed, but they're counted and marked by line and column in `sensor.pending`, and the agent is told so.
@@ -76,6 +77,11 @@ A sensor is the agent on a schedule. Things that execute are written only throug
 | `script {title, purpose, language: sh \| python \| node, script, schedule, timeout_seconds?}` | the program, by the system's interpreter, in a folder of its own (see the run details below) |
 | `prompt {title, prompt, schedule}` | the prompt, sent as the host's message on its schedule (a paid turn each time, so at most every 5 minutes) |
 
+- **Fresh runs (`src/agents/fresh.ts`):** either kind may have `fresh {instructions}` (4,000 characters at most, shown to the person whole and approved with the rest). Its wakes then start a new session of the conversation's agent instead of waking the conversation's own: the same program, model, folder, mode and tools, with only the instructions and what woke it.
+  - The run is a turn of its own in the conversation's log, and its session ends with it. The conversation's own session is neither read nor changed: its agent knows nothing of the run, and a clone's summary leaves it out.
+  - It's a wake like any other: held, paused, counted against the budget and sent once by the same rules. One conversation's wakes for the same sensor go together; it never runs beside another turn of its conversation, and what the person sends meanwhile waits for its end.
+  - `notify_agent {text, later?}`, for a fresh run only, tells the conversation's agent something: a wake of its own once the run ends, or, with `later: true`, a note with its next turn (`chat.note` in the log until then). It's quoted as another session's words. `ask_person` works as ever, and the answer goes to the conversation's agent.
+  - The sensor's own trouble (3 failed runs, a pause) still wakes the conversation's agent.
 - **What a script can do:** a script runs as this host's user, with that user's access to files; the environment carries no secrets. The approved-copy check keeps agents' file tools from changing what runs, and isolation profiles (later) are what confine a script.
 - **A script's run:**
   - the interpreter is `sh`, `python3` or `node` from the system's folders (`/usr/local/bin:/usr/bin:/bin`), never one found earlier on a PATH or in the agents' folder; with no `node` there, a node script fails and says so (no other runtime stands in: bun would load `.env` and `bunfig.toml` files);
@@ -94,10 +100,11 @@ A sensor is the agent on a schedule. Things that execute are written only throug
 - **Missed runs:** a run missed while the host was down, or while wakes were paused, runs once when it's back.
 - **Owed runs:** a run whose time came is marked owed, with its next time, on disk before it waits for a slot (if that can't be written, it waits for the next tick: a run never happens twice). Nothing starts while the person pauses; owed runs start on resume, and after a restart. A run owed under a version since replaced is dropped: the new version runs on its own schedule.
 - **Never silent:** 3 failed runs in a row wake once with the error; 10 pause it and wake again.
+- **The agent** pauses one of its own conversation's with `sensor_pause {id}`. Only the person resumes it.
 - **The person** pauses one of them (`sensor.suspend`: its schedule stops, and a run owed is let go, one waiting for a slot too; one under way ends as it would, and one they asked for still runs) and resumes it (`sensor.resume`; approving a new version of a paused one starts it too), its next run as far from its last as any other, reads its last runs (`sensor.runs`) and what they approved (`sensor.approved`: from the copy that runs, checked as before a run, so one that changed is never shown as theirs), runs it now (`sensor.run`: `started`, or `queued` when it waits for the sensor's run under way, a free slot or the end of a pause; it then runs the version approved by then, never two runs of one sensor at once), turns a proposal down (`sensor.reject`) or ends it (`sensor.end`).
 - **Limits:** at most 4 scripts run at once, and the rest wait their turn. Each sensor keeps its last 50 runs (`sensor_log`). A conversation may have 50 proposals waiting, and propose at most 100 a day (turned-down ones count; kept with the sensors, so a restart doesn't reset it). Ended sensors are kept a week from when they ended, at most 200, still named.
 - **The overview:** sensors (scripts) and schedules (prompts) join `sensor.list` beside the watches, and their wakes go through the same delivery, pause and budget.
-- **Not built yet:** fresh runs, where a wake starts a short fresh session of the agent instead of waking the conversation's.
+- **Not built yet:** a watch whose wakes start fresh runs.
 
 ## Kept
 

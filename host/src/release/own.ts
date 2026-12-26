@@ -5,13 +5,14 @@ import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { isAccountFolder } from "../agents/accounts.ts";
 import { placeOf, TMP_FILES, TMP_RE } from "../kernels/copy.ts";
+import { STARTER_RE } from "./starter.ts";
 import { EXE, FORMAT, MANIFEST_MAX, SIG_MAX, VERSION_RE, isLink, isSignature, layout, linkVersion } from "./upgrade.ts";
 
 // (a file being written when its host was killed: state-file.ts, admin.ts, upgrade.ts, service.ts)
 const TMP = /^\.[a-z-]+(\.json)?\.[0-9a-f]{12}\.tmp$|^[a-z-]+\.(json|sig)\.tmp-[0-9a-f]{8}$/;
 const files = (...names: string[]) => { const s = new Set(names); return (n: string, p: string) => s.has(n) && isFile(p); };
 /** Written by the host itself, at the top of its folder. */
-const TOP_FILES = /^(config\.json|upgrade-note\.json|upgrade-pending\.json|host-keys\.json|sessions\.json|accounts\.json|open-models\.json|kernels\.json|pool-[A-Za-z0-9_-]+\.json)$/;
+const TOP_FILES = /^(config\.json|upgrade-note\.json|upgrade-pending\.json|upgrade-starts|host-keys\.json|sessions\.json|accounts\.json|open-models\.json|models\.json|kernels\.json|pool-[A-Za-z0-9_-]+\.json)$/;
 /** In versions/<version>: the executable (also as it's being copied or downloaded, or put aside for the one replacing it)
  *  and its signed manifest. */
 const VERSION_FILE = new RegExp(`^${EXE}(\\.part(-[0-9a-f]{8})?)?$|^manifest\\.(json|sig)(\\.tmp-[0-9a-f]{8})?$`);
@@ -24,8 +25,8 @@ const RECORD_FILE = /^\.?[0-9a-f]{40}\.json(\.[0-9a-f]{12}\.tmp)?$/;
 /** Its folders, and what of theirs is the host's. */
 const FOLDERS: Record<string, (name: string, path: string) => boolean> = {
   versions: (n, p) => VERSION_RE.test(n) && isFolder(p) && every(p, (c) => VERSION_FILE.test(c) && isFile(join(p, c))) && manifestIsOurs(p, n),
-  bin: (n, p) => /^(current|previous)(\.tmp-[0-9a-f]+)?$/.test(n) && linkVersion(p) !== null,
-  state: (n, p) => (LOCK.test(n) && lockIsOurs(p)) || files("admin.json", "loopback-port.json", "relay-token", "failed-versions.json", "board-seq.json", "release-keys.json", "release-keys.sig")(n, p) || (/^admin-[0-9a-f]{8}\.sock$/.test(n) && isSocket(p)),
+  bin: (n, p) => (/^(current|previous)(\.tmp-[0-9a-f]+)?$/.test(n) && linkVersion(p) !== null) || (/^start(\.tmp-[0-9a-f]{8})?$|^\.start\.tmp-[0-9a-f]{8}\.[0-9a-f]{12}\.tmp$/.test(n) && starterIsOurs(p)),
+  state: (n, p) => (LOCK.test(n) && lockIsOurs(p)) || files("admin.json", "loopback-port.json", "relay-token", "failed-versions.json", "board-seq.json", "release-keys.json", "release-keys.sig")(n, p) || (/^admin-[0-9a-f]{8}\.sock$/.test(n) && isSocket(p)) || (/^(before|newer)-/.test(n) && isRealFolder(p) && VERSION_RE.test(n.slice(n.indexOf("-") + 1))),
   chats: (n, p) => (/^[a-z2-7]{16}$/.test(n) && existsSync(join(p, "meta.json"))) || (n === ".removed" && isFolder(p)),
   global: (n, p) => files("clock.json")(n, p) || (n === "records" && isFolder(p) && every(p, (c) => RECORD_FILE.test(c) && isFile(join(p, c)))),
   memory: (n, p) => files("changes.json", "undone.json")(n, p) || (n === "notes" && isFolder(p)),
@@ -33,6 +34,7 @@ const FOLDERS: Record<string, (name: string, path: string) => boolean> = {
   board: (n, p) => files("told.json", "person.json")(n, p) || (/^(threads|old)$/.test(n) && isFolder(p) && every(p, (c) => THREAD_FILE.test(c) && isFile(join(p, c)))),
   xchat: files("settings.json"),
   search: files("index.db", "index.db-wal", "index.db-shm", "index.db-journal"),
+  usage: files("usage.db", "usage.db-wal", "usage.db-shm", "usage.db-journal"),
   watches: files("watches.json", "budget.json"),
   sensors: (n, p) => files("sensors.json")(n, p) || (/^(approved|state)$/.test(n) && isFolder(p) && every(p, (c) => SENSOR_FILE.test(c) && isFile(join(p, c)))),
   agents: (n, p) => (TMP_RE.test(n) ? isRealFolder(p) && every(p, (c) => TMP_FILES.includes(c) && isFile(join(p, c))) : /^(claude|codex)-\d|^\.install-/.test(n) ? isFolder(p) : /^sagebrush-\d+\.\d+\.\d+$/.test(n) && placeOf(p) === "own"),
@@ -54,6 +56,8 @@ const LOCK = /^install\.lock(\.tmp-[0-9a-f]{8}|\.over)?$/;
 export const LOCK_TEXT = /^(?:sagebrush-host (\d{1,10})\n)?$/;
 export const lockText = (pid: number) => `sagebrush-host ${pid}\n`;
 const lockIsOurs = (p: string) => { try { return LOCK_TEXT.test(readSmall(p, 100)); } catch { return false; } };
+/** What the service runs (starter.ts), of any version, also half written. */
+const starterIsOurs = (p: string) => { try { return STARTER_RE.test(readSmall(p, 1 << 16)); } catch { return false; } };
 /** A manifest is kept only beside the executable it came with, and names that version; its signature has a signature's form. */
 function manifestIsOurs(dir: string, version: string): boolean {
   const there = list(dir).filter((c) => c.startsWith("manifest."));
@@ -102,13 +106,13 @@ function onlyUnfinished(dir: string): boolean {
   const V = join(dir, "versions"), placed = list(V).some((v) => VERSION_RE.test(v) && isFile(join(V, v, EXE)));
   const may: Record<string, RegExp> = {
     state: placed ? /^relay-token$/ : /^$/,
-    ...(placed ? { logs: /^$/, bin: /^(current|previous)\.tmp-[0-9a-f]+$/ } : {}),
+    ...(placed ? { logs: /^$/, bin: /^(current|previous)\.tmp-[0-9a-f]+$|^\.?start\b/ } : {}),
   };
   return every(dir, (n) => {
     const p = join(dir, n);
     if (NOTHING.test(n)) return true;
     if (n === "versions" && isFolder(p)) return every(p, (v) => FOLDERS.versions(v, join(p, v)));
-    if (Object.hasOwn(may, n) && isFolder(p)) return every(p, (c) => (LOCK.test(c) ? n === "state" && lockIsOurs(join(p, c)) : (may[n].test(c) && (n === "bin" ? linkVersion(join(p, c)) !== null : isFile(join(p, c)))) || (placed && TMP.test(c) && isFile(join(p, c)))));
+    if (Object.hasOwn(may, n) && isFolder(p)) return every(p, (c) => (LOCK.test(c) ? n === "state" && lockIsOurs(join(p, c)) : (may[n].test(c) && (n === "bin" ? linkVersion(join(p, c)) !== null || starterIsOurs(join(p, c)) : isFile(join(p, c)))) || (placed && TMP.test(c) && isFile(join(p, c)))));
     return placed && isFile(p) && (n === "config.json" || TMP.test(n));
   });
 }

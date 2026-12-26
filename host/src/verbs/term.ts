@@ -1,6 +1,6 @@
 // The term.* verbs: the person's terminals on this host (term/terms.ts), for their paired browsers only: never a peer
 // host, and no agent's tool reaches a verb. Whose terminal it is comes from the connection's device key, never params.
-//   term.open {id, cols, rows} → {id, run, total, cols, rows, joined, me, age, asked, lost?, by?, cwd?, note?}
+//   term.open {id, cols, rows} → {id, run, total, cols, rows, joined, hidden, me, age, asked, lost?, by?, cwd?, note?}   (hidden: as for term.input)
 //       id "main": the shell, started or joined. Any other id is this browser's own: with cwd, a shell in that folder; with
 //       signIn {agent, id}, that sign-in of the host's, whose program the host works out. Its kept output follows.
 //       (asked: what a program asks of its terminal in the output before this byte isn't to be answered any more: a page has,
@@ -8,9 +8,10 @@
 //       since: that page, which was told it is `me` when it joined, answers from the byte it has, but none before `lost`.
 //       age: how long ago this run of it started, in ms)
 //   term.attach {id, have, run?} → the same   (after a reconnect: the output after byte `have` of that run follows)
-//   term.input {id, data (base64), src?, from?} → {typed?}   (64 KiB a call; refused as "busy" when the program doesn't
+//   term.input {id, data (base64), src?, from?} → {typed?, hidden?}   (64 KiB a call; refused as "busy" when the program doesn't
 //       read. src: this page's own name for its typing, from: the byte of it this starts at: sent again after a lost
-//       answer, it's typed once; typed: how much of it has been taken)
+//       answer, it's typed once; typed: how much of it has been taken; hidden: the terminal doesn't show what's typed now, as
+//       when it asks for a password)
 //   term.ack {id, at} → {}                    (this page has taken the output up to byte `at`: more may come)
 //   term.resize {id, cols, rows, use?} → {}   (its size in this page; use: the person is using this page now. The terminal
 //       has the size of the page last used)
@@ -18,10 +19,12 @@
 //   term.end {id, run?, device?} → {ended}    (run: that run of it only, not one started since; device: another
 //       browser's, by the fingerprint term.list gives. Neither: also a sign-in of this browser's still being opened,
 //       which then never starts)
-//   term.list {} → {now, terminals: [{id, kind, since, attached, mine, device}]}
+//   term.list {} → {now, terminals: [{id, run, kind, since, attached, mine, device, folder?}]}   (every one that runs here;
+//       folder: a folder's shell's, to the browser it's of)
 // To the pages attached: term.data {id, run, at, data (base64)}, at its end term.exit {id, run, code, why?},
 // and as it changes term.pages {id, run, yours, attached}: is this page the one in use (the only one that may answer what a
 // program asks of its terminal), and how many show it.
+// And term.hidden {id, run, hidden} as it begins, or ceases, to ask for something it doesn't show (a password).
 // A refusal is NOT_ALLOWED with data.reason: gone, limit, busy, refused or unsupported.
 import { ERR } from "../protocol.ts";
 import { absOf, fsError } from "../files/place.ts";

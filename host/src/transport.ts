@@ -212,7 +212,8 @@ export function startTransport(o: TransportOptions) {
     notify,
     /** connections open now, paired or not */
     connections: () => states.size,
-    stop() { link?.stop(); loop?.stop(); for (const l of [...states.values()]) kill(l, 4410, "the host is stopping"); direct?.stop(); },
+    // (each is told that it stops before its line goes, so its person reads that and not that the connection was lost)
+    stop() { for (const l of [...states.values()]) kill(l, 4410, "the host is stopping"); link?.stop(); loop?.stop(); direct?.stop(); },
   };
 }
 export type Transport = ReturnType<typeof startTransport>;

@@ -85,7 +85,8 @@ export type HostStatus = {
   notebooks?: number;
   ready?: string; draining?: { to: string; when: "idle" | "now"; waiting: number; paused?: boolean }; note?: { text: string };
 };
-export type PairAnswer = { link: string; expires: number; relay: boolean; port?: number };
+/** `off`: the relay the link names, by its address, doesn't bring anyone here now, and why (link/relaylink.ts RelayOff) */
+export type PairAnswer = { link: string; expires: number; relay: boolean; port?: number; off?: { at: string; why: string; token: boolean; down: boolean } };
 /** Text from an answer, or a file, on one line for a terminal: no control characters, and not endless. */
 export const plain = (s: unknown, max = 600) => String(s ?? "").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ").trim().slice(0, max);
 const bad = (what: string): never => { throw new Error(`the host's answer has no usable ${what}`); };
@@ -112,7 +113,8 @@ export function checkPair(x: unknown): PairAnswer {
   if (!m) bad("link");
   const port = a.port === undefined ? undefined : portOf(a.port);
   if ((m![1] === undefined ? undefined : Number(m![1])) !== port) bad("port");
-  return { link, expires: int(a.expires, "expiry"), relay: a.relay === true, ...(port ? { port } : {}) };
+  const off = a.off === undefined ? null : map(a.off);
+  return { link, expires: int(a.expires, "expiry"), relay: a.relay === true, ...(port ? { port } : {}), ...(off ? { off: { at: plain(off.at, 200), why: plain(off.why, 200), token: off.token === true, down: off.down === true } } : {}) };
 }
 export type Done = { ok: true; to?: string; waiting?: number; notebooks?: number } | { ok: false; error: string };
 export function checkDone(x: unknown): Done {

@@ -70,7 +70,8 @@ ok((await B.call("kernel.stop", { id: "k1" })).result?.stopped === false && (awa
 ok(reason(await B.call("kernel.start", { id: "k1", path: nb })) === "exists", "nor start one under its id");
 const cli = await page(newDevice(), "cli");
 ok((await cli.call("kernel.start", { id: "c1", path: nb })).error?.code === ERR.NOT_ALLOWED && H.kernels.count() === 1, "a client that isn't a browser: refused");
-ok(H.tools.names().length > 5 && !H.tools.names().some((n) => /kernel|notebook/.test(n)), "agents have no tool for it");
+// (notebook_check runs a notebook in a program of its own, not in one of these: test-check-tools.mjs)
+ok(H.tools.names().length > 5 && H.tools.names().filter((n) => /kernel|notebook/.test(n)).join() === "notebook_check", "agents have no tool for it", H.tools.names());
 
 // what's refused
 symlinkSync(dir, join(home, "sneaky"));

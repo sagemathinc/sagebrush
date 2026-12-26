@@ -201,7 +201,7 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   ok((await within(t.done)) === "completed", "a Codex turn completes");
   ok([...textOf(a.ev).values()].includes("codex reply to: hello codex"), "its reply as text");
   const u = a.ev.find((e) => e.type === "turn_usage")?.usage;
-  ok(u?.input_tokens === 6 && u.cache_read_tokens === 4 && u.output_tokens === 3, "token use: cached input counted once, as cache reads", u);
+  ok(u?.input_tokens === 5 && u.cache_read_tokens === 4 && u.cache_write_tokens === 1 && u.output_tokens === 3, "token use: cached input counted once, as cache reads or writes", u);
   ok(limits.some(([acc, i]) => acc === "cx" && i.rateLimitType === "five_hour" && i.utilization === 0.42 && i.status === "allowed") && limits.some(([, i]) => i.rateLimitType === "seven_day"), "rate limits: the 5-hour window and the week, as the pool reads Claude's", limits);
   const th = threads.get("k1");
   ok(typeof th === "string" && th.length > 0, "Codex's thread for the conversation: kept by the host");
@@ -421,14 +421,14 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
     await within(D.turn("x9", "s1", "as whom", c0.emit, acc).done);
     const pid = logLines().filter((l) => l.argv).at(-1).pid, th = threads.get("x9");
     writeFileSync(join(h, "stub-signin"), "two");
-    ok(said(c0) === "as one" && (await within(D.turn("x9", "s2", "as whom", c1.emit, acc).done)) === "error" && c1.ev.some((e) => e.type === "turn_error" && /sign in again/.test(e.message)), "Codex: its sign-in is refused: the turn says so", [said(c0), c1.ev]);
+    ok(said(c0) === "as one" && (await within(D.turn("x9", "s2", "as whom", c1.emit, acc).done)) === "error" && c1.ev.some((e) => e.type === "turn_error" && e.code === "host_not_signed_in" && e.account === "a9"), "Codex: its sign-in is refused: the turn says so", [said(c0), c1.ev]);
     ok((await within(D.turn("x9", "s3", "as whom", c2.emit, acc).done)) === "completed" && said(c2) === "as two" && threads.get("x9") === th && !alive(pid), "…and the next one runs on the sign-in there is now, in the same thread", c2.ev);
     const now = logLines().filter((l) => l.argv).length;
     await within(D.turn("x9", "s4", "fail", collect().emit, acc).done); await within(D.turn("x9", "s5", "as whom", c3.emit, acc).done);
     ok(said(c3) === "as two" && logLines().filter((l) => l.argv).length === now, "…a turn that fails for anything else keeps its process");
     writeFileSync(join(h, "stub-signin"), "three");
     const [c4, c5] = [collect(), collect()];
-    ok((await within(D.turn("x9", "s6", "as whom, by note", c4.emit, acc).done)) === "error" && c4.ev.some((e) => e.type === "turn_error" && /sign in again/.test(e.message)) && (await within(D.turn("x9", "s7", "as whom, by note", c5.emit, acc).done)) === "completed" && said(c5) === "as three", "…a refusal said in an error notification alone: the next turn is on the sign-in there is, too", [c4.ev, c5.ev]);
+    ok((await within(D.turn("x9", "s6", "as whom, by note", c4.emit, acc).done)) === "error" && c4.ev.some((e) => e.type === "turn_error" && e.code === "host_not_signed_in" && e.account === "a9") && (await within(D.turn("x9", "s7", "as whom, by note", c5.emit, acc).done)) === "completed" && said(c5) === "as three", "…a refusal said in an error notification alone: the next turn is on the sign-in there is, too", [c4.ev, c5.ev]);
   }
 
   // (Codex's error notification: its words when the turn fails without its own)

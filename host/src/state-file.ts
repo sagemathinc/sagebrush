@@ -4,7 +4,8 @@
 //     looked at now (a disk that fails or isn't mounted, a right taken away) is refused, or a host would start with new
 //     keys and no devices, and write that over what it had;
 //   - older (v < N): brought up to N by the format's migrations, one version at a time, and written back at N before
-//     it's used, so a crash mid-way leaves the old file or the new one, never a mix;
+//     it's used, so a crash mid-way leaves the old file or the new one, never a mix (a new version still on trial keeps
+//     a copy of the old one first: beforeMigration);
 //   - newer (v > N): refused with a plain reason, never read as if it were this version (a rolled-back host must not
 //     quietly drop what a newer one wrote); the file is left as it is;
 //   - not a state file (bad JSON, no "v"): refused the same way; never overwritten.
@@ -40,6 +41,11 @@ export function isThere(path: string): boolean {
   catch (e) { const code = (e as NodeJS.ErrnoException).code; if (code === "ENOENT") return false; throw new StateFileError(path, `couldn't be read (${code ?? "error"}); left as it is`); }
 }
 
+/** Told of a file just before it's brought up to a newer version: its path, and the version it has (a new version of the
+ *  host on trial keeps a copy: release/upgrade.ts keepOlder). If it throws, the file stays as it is. */
+let before: ((path: string, v: number) => void) | null = null;
+export const beforeMigration = (f: typeof before) => { before = f; };
+
 /** Read a state file at the format's current version (see the top of this file). */
 export function readState<T>(path: string, f: StateFormat<T>): T {
   if (!Number.isSafeInteger(f.version) || f.version < 1) throw new Error(`${f.name}: version must be an integer >= 1`);
@@ -67,7 +73,7 @@ export function readState<T>(path: string, f: StateFormat<T>): T {
   }
   let value: T;
   try { value = f.check ? f.check(data) : (data as T); } catch (e) { throw new StateFileError(path, `not a valid ${f.name} (version ${f.version}): ${(e as Error).message}; left as it is`); }
-  if (from < f.version) writeState(path, f, value);
+  if (from < f.version) { before?.(path, from); writeState(path, f, value); }
   return value;
 }
 

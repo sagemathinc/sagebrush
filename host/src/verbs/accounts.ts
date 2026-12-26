@@ -2,19 +2,22 @@
 // can't call them, and no agent has a tool for them.
 //   accounts.list {}                  -> {agents: [{agent, name, installed, managed, accounts: [{id, key, signedIn, unknown?, who?, removable, inUse}]}]}
 //                                       (unknown: the program couldn't say whether it's signed in; never told as signed out)
+//   host.facts {}                     -> {agents: [as accounts.list, each and each sign-in with asking?, unknown?], devices: [as device.list], ends: true}
+//                                       all a host's own window shows, at once: the sign-ins as last heard (asking: not
+//                                       yet), asked again behind the answer. accounts.list waits for the programs
 //   accounts.add {agent, name?}       -> {id}               (not signed in yet: that's done in a terminal on the host)
 //   accounts.signout {agent, id, key} -> {signedOut: true}
 //   accounts.remove {agent, id, key}  -> {removed: true, folderLeft?: true}    (signed out, and its folder deleted; folderLeft: it
 //                                       couldn't be)
 // `key` (of the list): the sign-in the person chose; another one under the same name since is refused, so a call sent
 // again never signs out, or deletes, a newer one.
-// After a change every client is told accounts.changed {} (nothing in it: a client asks for the list again).
+// After a change, or when something is otherwise than last heard, every client is told accounts.changed {} (nothing in it: a client asks for the list again).
 // No answer has a credential, a folder or a program's output. An error that isn't one of the host's own refusals is told
 // without its words (they may name a folder); the log has its code.
 import { AccountError, type AccountChoice } from "../agents/accounts.ts";
 import { AGENT_KINDS, type AgentKind } from "../agents/programs.ts";
 import { ERR } from "../protocol.ts";
-import { obj, str, VerbError, type VerbTable } from "../verbs.ts";
+import { obj, str, VerbError, type CallContext, type VerbTable } from "../verbs.ts";
 
 const only = (raw: unknown, ...fields: string[]) => {
   const o = obj(raw);
@@ -27,7 +30,7 @@ const agentOf = (o: Record<string, unknown>): AgentKind => {
 };
 const one = (raw: unknown) => { const o = only(raw, "agent", "id", "key"); return { agent: agentOf(o), id: str(o, "id", { max: 64 }), key: str(o, "key", { max: 64 }) }; };
 
-export function registerAccountVerbs(t: VerbTable, accounts: Pick<AccountChoice, "list" | "add" | "signOut" | "remove">, log: (s: string) => void = () => {}) {
+export function registerAccountVerbs(t: VerbTable, accounts: Pick<AccountChoice, "list" | "now" | "add" | "signOut" | "remove">, log: (s: string) => void = () => {}, devices: (ctx: CallContext) => { devices: unknown[] } = () => ({ devices: [] })) {
   const told = async <T>(what: string, f: () => Promise<T>): Promise<T> => {
     try { return await f(); } catch (e) {
       if (e instanceof AccountError) throw new VerbError(ERR.NOT_ALLOWED, e.message);
@@ -36,6 +39,7 @@ export function registerAccountVerbs(t: VerbTable, accounts: Pick<AccountChoice,
     }
   };
   t.register({ name: "accounts.list", params: (raw) => (only(raw), {}), handler: () => told("the list", async () => ({ agents: await accounts.list() })) });
+  t.register({ name: "host.facts", params: (raw) => (only(raw), {}), handler: (_p, ctx) => told("the host's facts", async () => ({ agents: accounts.now(), ...devices(ctx), ends: true })) });
   t.register({
     name: "accounts.add",
     params: (raw) => { const o = only(raw, "agent", "name"); return { agent: agentOf(o), name: str(o, "name", { max: 100, def: "" }) }; },

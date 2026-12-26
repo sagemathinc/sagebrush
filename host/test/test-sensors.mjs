@@ -261,7 +261,7 @@ const due = async (ss) => { ss.tick(); await ss.idle(); await settle(); };
     }
     ok((await client.call("sensor.end", { id: pend[0].id })).result.ended === true, "sensor.end: the person ends a sensor too");
     ok(H.tools.using("gh").sort().join() === "memory_read,watch", "the tools that read through the host's GitHub sign-in are tagged (an open model's list leaves them out)", H.tools.using("gh"));
-    ok(H.tools.using("run").join() === "sensor_propose" && ["sensors", "sensor_delete", "sensor_log"].every((n) => H.tools.uses(n)?.length === 0), "sensor_propose is tagged run (an open model gets it only where running is allowed for it); every sensor tool says what it reaches", H.tools.using("run"));
+    ok(H.tools.using("run").join() === "sensor_propose,sensor_test" && ["sensors", "sensor_pause", "sensor_delete", "sensor_log"].every((n) => H.tools.uses(n)?.length === 0), "sensor_propose and sensor_test are tagged run (an open model gets them only where running is allowed for it); every sensor tool says what it reaches", H.tools.using("run"));
   } finally { H.stop(); }
 }
 // ---- hardening
@@ -719,5 +719,68 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   t = old.next + 1_000; ws.setPaused(false); ss.tick(); await ss.idle();
   ok(lines(m2).join() === "new", "a new version approved while the old one's run waited under the pause: at its first time, the new one runs once", { ran: lines(m2), next: new Date(old.next).toISOString(), t: new Date(t).toISOString(), state: old.state, due: old.due, runs: old.runs });
   ss.stop(); ws.stop();
+}
+{
+  // (an agent tries a script before it proposes it: run once as its schedule would, nothing kept or sent; and pauses one
+  //  of its own, which only the person resumes)
+  const procs = [], { ws, ss, delivered, dir } = harness("trial", { onProcess: (pid, on) => procs.push([pid, on]) });
+  const sh = (script, more = {}) => ({ language: "sh", script, ...more }), envs = join(work, "trial.env"), states = () => readdirSync(join(dir, "state"));
+  const a = await ss.test("c1", sh(`env | cut -d= -f1 | sort > "${envs}"; pwd >> "${envs}"; echo '{"n": 1}' > "$SB_SENSOR_STATE"; echo noise; echo oops >&2; echo '{"wake": true, "summary": "2 new", "data": {"k": 5}}'`));
+  const seen = lines(envs);
+  ok(a.ok && /^It would wake you: "2 new", with data .*k.*5/.test(a.text) && /stdout:\nnoise\n/.test(a.text) && /stderr:\noops$/.test(a.text), "a test: what it printed, and that it would wake its agent", a);
+  ok(["HOME", "LANG", "PATH", "SB_SENSOR_ID", "SB_SENSOR_STATE", "SB_WORK"].every((n) => seen.includes(n)) && !seen.some((n) => /TOKEN|STUB|SECRET/.test(n)) && seen.at(-1).startsWith(join(tmpdir(), "sb-sensor-")) && !existsSync(seen.at(-1)), "…in a scheduled run's environment, and a folder of its own, removed after", seen);
+  await sleep(80);
+  ok(!delivered.length && !ss.list("c1").length && !ss.pending().length && procs.length === 2 && procs[1][1] === false, "nothing is proposed or kept, and no one is woken; the host knew of its process while it ran", { delivered, procs });
+  const b = await ss.test("c1", sh('cat "$SB_SENSOR_STATE"')), other = await ss.test("c2", sh('cat "$SB_SENSOR_STATE"'));
+  ok(/^It wouldn't wake you/.test(b.text) && /"n": 1/.test(b.text) && !/"n": 1/.test(other.text) && states().length === 2, "what it kept is there in its conversation's next test, and only there", { b, other });
+  const bad = await ss.test("c1", sh("echo broken >&2; exit 4")), slow = await ss.test("c1", sh("sleep 30", { timeout_seconds: 1 }));
+  ok(/^A failed run \(exited 4: "broken"\)/.test(bad.text) && /^A failed run \(no answer in 1 s\)/.test(slow.text), "one that fails, or takes too long: said", { bad, slow });
+  ok(!(await ss.test("c1", { language: "ruby", script: "x" })).ok && !(await ss.test("c1", sh("x", { timeout_seconds: 1000 }))).ok, "a language or a time that isn't one: refused");
+  const m = join(work, "trial.pid"), t1 = ss.test("c1", sh(`echo $$ > "${m}"; sleep 30`));
+  await until(() => lines(m).length);
+  const again = await ss.test("c1", sh("true")), beside = await ss.test("c2", sh("true"));
+  ok(!again.ok && /still running/.test(again.why) && beside.ok, "one test at a time in a conversation; another's goes on beside it", { again, beside });
+  ss.testOver("c2"); ss.testOver("c1");
+  const cut = await t1; let up = true; try { process.kill(Number(lines(m)[0]), 0); } catch { up = false; }
+  ok(!cut.ok && /the turn it was for ended/.test(cut.why) && !up, "its turn over: it's ended", { cut, up });
+  const gate = join(work, "trial-gate"), fill = Array.from({ length: 4 }, (_, i) => approved(ss, "c1", { kind: "script", title: `f${i}`, ...sh(waitFor(gate)), schedule: { kind: "interval", minutes: 60 } }));
+  for (const f of fill) ss.runNow(f.id);
+  const full = await ss.test("c1", sh("true"));
+  ok(!full.ok && /4 scripts are running/.test(full.why), "every slot taken: not now", full);
+  writeFileSync(gate, ""); await ss.idle();
+  // (its slot given back: a sensor that waited for it runs)
+  const m2 = join(work, "trial-free"), g2 = join(work, "trial-gate2"), t2 = ss.test("c1", sh(waitFor(g2))), late = approved(ss, "c1", { kind: "script", title: "late", ...sh(`echo ran >> "${m2}"`), schedule: { kind: "interval", minutes: 60 } });
+  rmSync(gate); for (const f of fill.slice(0, 3)) ss.runNow(f.id); ss.runNow(late.id);
+  await sleep(150); const waited = !lines(m2).length;
+  writeFileSync(g2, ""); await t2; await until(() => lines(m2).length, 5_000).catch(() => {});
+  ok(waited && lines(m2).length === 1, "a test holds one of the sensors' slots, and gives it back", { waited, ran: lines(m2) });
+  writeFileSync(gate, ""); await ss.idle();
+  ok(!ss.suspend(fill[0].id, "c2") && fill[0].state === "active", "another conversation's agent can't pause it");
+  ok(ss.suspend(fill[0].id, "c1") && ws.overview().find((i) => i.id === fill[0].id).state === "paused: by its agent" && fill[0].next === null, "its own can, and it says so", ws.overview().find((i) => i.id === fill[0].id));
+  ss.forget("c1");
+  ok(states().filter((n) => n.startsWith("test-")).length === 1, "a conversation removed: what its tests kept goes too", states());
+  const m3 = join(work, "trial-stop"), last = ss.test("c2", sh(`echo $$ > "${m3}"; sleep 30`)); await until(() => lines(m3).length);
+  ss.stop(); ws.stop();
+  ok(!(await last).ok && !(await ss.test("c2", sh("true"))).ok, "the host stops: a test ends with it, and none starts");
+}
+{
+  const H = startHost({ dir: join(home, "state-t"), name: "lite", work: join(home, "hw-t"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} });
+  const id = H.chats.create("claude", "t").id, m = join(home, "hw-t", "tried"), call = (n, a) => H.tools.call(id, n, a);
+  ok(/^It wouldn't wake you/.test((await call("sensor_test", { language: "sh", script: `echo x > "${m}"` })).text) && existsSync(m), "sensor_test, on a host");
+  rmSync(m);
+  // (a turn's end is a test's too)
+  const pid = join(home, "hw-t", "pid"), hold = process.env.STUB_HOLD = join(home, "hold-t"); writeFileSync(hold, "wait for it");
+  H.chats.send(id, { id: "m1", text: "wait for it" }); await until(() => H.chats.isRunning(id));
+  const t1 = call("sensor_test", { language: "sh", script: `echo $$ > "${pid}"; sleep 30` }); await until(() => lines(pid).length);
+  rmSync(hold); const r = await t1; delete process.env.STUB_HOLD;
+  ok(r.isError && /the turn it was for ended/.test(r.text), "its turn ends: the test does too", r);
+  await until(() => !H.chats.isRunning(id));
+  const p = H.sensors.propose(id, { kind: "prompt", title: "p", prompt: "look", schedule: { kind: "interval", minutes: 60 } });
+  H.sensors.approve(p.sensor.id, p.sensor.proposal.sha);
+  ok(/^Paused/.test((await call("sensor_pause", { id: p.sensor.id })).text) && /paused \(by its agent\)/.test((await call("sensors", {})).text) && /^No running sensor/.test((await call("sensor_pause", { id: p.sensor.id })).text), "sensor_pause: paused, and its agent's own list says so");
+  H.chats.set(id, { mode: "plan" });
+  const no = await call("sensor_test", { language: "sh", script: `echo x > "${m}"` });
+  ok(no.isError && /holds back/.test(no.text) && !existsSync(m), "an agent that's held back: nothing is run for it here", no);
+  H.stop();
 }
 done();
