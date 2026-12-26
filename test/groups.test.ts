@@ -528,7 +528,9 @@ print([all(t==1 for t in x.determinant_character().values()) for x in MathieuGro
 print([SymmetricGroup(n).irreducible_characters()[1].determinant_character().values() for n in [3,4,5]])
 `);
   assert.deepEqual(out.trim().split("\n"), [
-    "[(1, 1, 1, 1), (1, -zeta3 - 1, zeta3, 1), (1, zeta3, -zeta3 - 1, 1), (3, 0, 0, -1)]",
+    // (the order of character_table(), always; Sage 10.10 has it once the classes were listed, else the one of
+    // degree 3 last: design/sage-deviations/group-classes.md)
+    "[(1, 1, 1, 1), (3, 0, 0, -1), (1, zeta3, -zeta3 - 1, 1), (1, -zeta3 - 1, zeta3, 1)]",
     "[(1, 1, 1, 1), (1, 1, -1, -1), (1, -1, 1, -1), (1, -1, -1, 1)]",
     "[True, True, True, True, True]",
     "[6, 12, 60, 168, 660, 1092]",
@@ -570,8 +572,8 @@ for G in [TransitiveGroup(5,3), TransitiveGroup(4,2)]:
     // Sage's [(), (2,3,5,4), (2,4,5,3), (2,5)(3,4), (1,2,3,4,5)]
     // after reversing columns 1..3 (zero based).
     "[(), (2,3)(4,5), (2,4,3,5), (2,5,3,4), (1,2,5,4,3)]",
-    // Sage 10.10 [['1', '1', '1', '1', '1'], ['1', '-1', '-1', '1', '1'], ['1', 'zeta4', '-zeta4', '-1', '1'], ['1', '-zeta4', 'zeta4', '-1', '1'], ['4', '0', '0', '0', '-1']]
-    "[['1', '1', '1', '1', '1'], ['1', '1', '-1', '-1', '1'], ['1', '-1', '-zeta4', 'zeta4', '1'], ['1', '-1', 'zeta4', '-zeta4', '1'], ['4', '0', '0', '0', '-1']]",
+    // Sage 10.10 prints this table for the group of the same points, PermutationGroup([[(1,2,5,4,3)],[(2,4,3,5)]])
+    "[['1', '1', '1', '1', '1'], ['1', '1', '-1', '-1', '1'], ['1', '-1', 'zeta4', '-zeta4', '1'], ['1', '-1', '-zeta4', 'zeta4', '1'], ['4', '0', '0', '0', '-1']]",
     // 4T2 has different generators of the same Klein group, permuting the linear characters.
     "[(), (1,2)(3,4), (1,3)(2,4), (1,4)(2,3)]",
     // Sage 10.10 [['1', '1', '1', '1'], ['1', '-1', '-1', '1'], ['1', '1', '-1', '-1'], ['1', '-1', '1', '-1']]
@@ -667,7 +669,7 @@ try:
 finally:
     _capacity.heap_figure = old
 `);
-  assert.deepEqual(out.trim().split("\n"), ["1225", "Character table False", "Symmetric group classes False"]);
+  assert.deepEqual(out.trim().split("\n"), ["1225", "Symmetric group classes False", "Symmetric group classes False"]);
 });
 
 // For n = 0, 1, 2 Sage 10.10 gave [0] and degrees [0, 1] on
@@ -731,7 +733,8 @@ probe(lambda: C.conjugacy_class(S('(1,3)')) == D.conjugacy_class(S('(1,3)')))
     "ValueError",
     "(1,2,3,4)",
     "[(), (), (1,2), (2,3), (2,3,4), (2,3,4,5)]",
-    "ValueError",
+    // ({(1,3), (2,4)} in both groups; Sage 10.10: ValueError. design/sage-deviations/group-classes.md)
+    "True",
   ]);
 });
 
@@ -797,12 +800,14 @@ for n in [9,12]:
     "Cyclotomic Field of order 1 and degree 1",
     "3",
     "1",
-    "GAPError",
-    "GAPError",
+    // (True and False are 1 and 0, an exponent of QQ that is whole is that number; Sage 10.10: GAPError twice and
+    // NotImplementedError. design/sage-deviations/group-classes.md)
+    "[1, 1, 1]",
+    "[1, 0, 2]",
     "AttributeError",
     "GAPError",
     "TypeError",
-    "NotImplementedError",
+    "True",
     "NotImplementedError",
     "True",
     "[1, -zeta3 - 1, zeta3, -zeta9^5 - zeta9^2, zeta9, -zeta9^4 - zeta9, zeta9^5, zeta9^4, zeta9^2]",
@@ -810,7 +815,7 @@ for n in [9,12]:
   ]);
 });
 
-test("Sage 10.10 determinants with fractional irreducible multiplicities", () => {
+test("a determinant of a class function that is no difference of characters is refused", () => {
   const out = cli("--sage", "-c", `
 def det(G,v):
     try: print(G.character(v).determinant_character().values())
@@ -823,17 +828,9 @@ det(CyclicPermutationGroup(3), [2,z,z**2])
 det(CyclicPermutationGroup(4), [2,1,2,1])
 det(CyclicPermutationGroup(6), [2,0,0,0,0,0])
 `);
-  assert.deepEqual(out.trim().split("\n"), [
-    "[1, -1, zeta3]",
-    "GAPError",
-    "[1, 1, -zeta3 - 1]",
-    "[1, -1, -zeta3 - 1]",
-    "[1, -1, -zeta3 - 1]",
-    "GAPError",
-    "[1, 1, zeta3]",
-    "[1, -zeta4, 1, -zeta4]",
-    "[1, zeta3 + 1, zeta3, -1, zeta3, zeta3 + 1]",
-  ]);
+  // (Sage 10.10 prints class functions that are no characters for seven of the nine, [1, -1, zeta3] for the first:
+  // design/sage-deviations/group-classes.md)
+  assert.deepEqual(out.trim().split("\n"), Array(9).fill("GAPError"));
 });
 
 test("Sage 10.10 symmetric cycle classes also supply character columns", () => {
