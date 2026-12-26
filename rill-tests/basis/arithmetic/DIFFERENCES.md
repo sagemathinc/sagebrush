@@ -4,7 +4,7 @@
 0. **A named vector with a 1 x 1 matrix as second operand** isn't refused any more, but **R's answer depends on how the operand is written**: `c(a = 1, b = 2) * crossprod(x)` has names, and with `v <- c(a = 1, b = 2)`, `v * crossprod(x)` has none (rows 58, 76). Rill follows this for a variable, in brackets or not, and for what is computed or written on the spot. In R the names also go in some other places where the value is held somewhere: `(+v) * m`, `l$v * m`, `{v} * m`, `(w <- v) * m`, `f(v) * m` if `f` hands its argument on, `do.call("*", list(v, m))`, `Reduce("*", list(v, m))`, `sapply(list(v), "*", m)`, and at times in a loop. Rill keeps them there. The values are the same.
 1. Division and powers of complex numbers: answered by `../rounding/` since the join.
 2. **Comparison with a list** (`list(1, 2) == 1`): lists are another part. With functions, calls and symbols too: they can't be told apart here (QUESTIONS 2).
-3. **Factors, dates, date-times, time differences, data frames, version numbers** as operands, in `abs()`, `sign()` and as first argument of `any()`, `all()`: other parts. At the join: factors and Dates are answered by Rill's own functions as far as those go, `/ ^ %% %/%` of data frames and time differences by `../rounding/`, `abs()` of a time difference here; the rest stays refused.
+3. **Factors, dates, date-times, time differences, data frames, version numbers** as operands, in `abs()`, `sign()` and as first argument of `any()`, `all()`: other parts. At the join: factors and Dates are answered by Rill's own functions as far as those go, `/ ^ %% %/%` of data frames and time differences by `../rounding/`, `abs()` of a time difference here; the rest stays refused. A factor beside a data frame is R's error, beside a time difference a refusal (R warns and mixes the attributes of both, and mostly can't print the result).
 4. **Two time series** with columns (`x + y` of two `mts`), or with only one common time: R names the result after the text of the call, `x.Series 1`. `xor()` of one series and names or extents. Two plain series over different times, `x - lag(x, 1)`, and a series beside a matrix are given since round 2.
 
 ## Rare refusals
@@ -13,6 +13,7 @@
 - Two time series whose times or frequencies are nearly the same (1e-7 to 1e-5 of a step): R's bound isn't known (row 67).
 - `any()`, `all()` that reach a function, call, environment or data frame; lists in them with empty elements. R stops or converts.
 - Raw bytes: `RVector` has no such type.
+- `xor()` of a table of two and more variables, as `>`, `&` and `!` of one are refused: R prints the names of the variables, Rill's `print()` of a matrix can't yet (row 80).
 
 ## Differences that stay visible
 - **Start and end of two series over their common window**: the start is the later of the two, the end `start + (n-1)/frequency`. Their last digits are our own; R's can differ (rows 64, 67). `x <- ts(1:6, start = c(1, 9), frequency = 12); y <- lag(x, -1); cat(sprintf("%.17g", tsp(x + y)))`: R prints 1.75 and 2.0833333333333335, ours has 1.7499999999999998 and 2.083333333333333. With starts 1e-8 apart, `ts(1:4) + ts(4:1, start = 1.00000001)`, R gives 1 and ours 1.00000001. Not seen at 7 digits; `==` and `identical()` on the times see it. The values are the same. In round 3: 63 of 4,000 calls. No rule was fitted.

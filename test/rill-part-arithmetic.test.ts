@@ -37,7 +37,7 @@ for (const where of ["engine", "python3"] as const) {
 
 for (const where of ["engine", "python3"] as const) {
   test(`the shorter ways of the join and the general ones agree (${where})`, { timeout: 300000 }, async () => {
-    assert.equal(await run(where, "test_joined.py"), "the join: 28396 of 28396 pass\n");
+    assert.equal(await run(where, "test_joined.py"), "the join: 28398 of 28398 pass\n");
   });
 }
 

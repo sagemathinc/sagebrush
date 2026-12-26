@@ -46,7 +46,7 @@ and at most two stretched operands of n pointers; shorter operands are stretched
 - Packed vectors: data are Python lists by TASK.md, so the elements are Python objects; no additional object per element is made by us where an operand can be used as it is.
 
 ## At the join
-- `lib/_rill/operators.py` says how a call comes here: Dates and factors go to Rill's own functions, `%%`, `%/%` and the divisions and powers of row 74 to `edges.py`, one pair of plain numbers straight to its operation (row 72).
+- `lib/_rill/operators.py` says how a call comes here: Dates and factors go to Rill's own functions, `%%`, `%/%` and the divisions and powers of row 74 to `edges.py`, one pair of plain numbers straight to its operation (row 72), two short plain vectors straight to its loop (row 77).
 - `&&` and `||` are taken apart by the evaluator (`eval.py`), which works out the second operand only when it is needed; `side()` reads an operand and `both_sides()` joins the two (row 42).
 - Packed vectors are read as lists, and a packed operand's result is packed again.
 - **Memory.** `vector_ops.py` reserves the result. What stands beside it (a packed or shorter operand as a list, numbers of another type as the result's, whole numbers written a second time after an overflow, texts and their keys) is reserved by `lib/_rill/elementwise.py` before anything is built, for 4,096 elements and more. The keys of texts that are put in order are reserved for shorter vectors too; if a text is longer than 256 characters no keys are built, and the texts are compared in place, a piece at a time (`collate.compare`, the same order). `test/rill-parts/peaks.py` measures 462 calls: each stays below its reservation, and one byte less is refused before it runs.

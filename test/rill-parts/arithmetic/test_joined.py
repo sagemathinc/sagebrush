@@ -67,6 +67,9 @@ short = [dbl([1.0, -2.5]), dbl([2.0, math.nan]), dbl([None, 1.0]), dbl([math.inf
 for op, f in general.items():
     for a, b in itertools.product(short, repeat=2):
         ok(outcome(BUILTINS[op], a, b) == outcome(f, a, b), ("short", op, a, b))
+from _rill.operators import SHORT, short_pair
+for n in (SHORT, SHORT + 1):                                 # (longer ones reserve their storage first, on the general way)
+    ok((short_pair("+")(dbl([1.5] * n), dbl([2.0])) is None) == (n > SHORT), ("short", n))
 for a, b in itertools.product((chr_(["a", "b"]), chr_(["b"]), chr_(["a", None]), chr_([]), chr_(["b", "a", "c"])), repeat=2):
     for op in V.COMPARISON:
         ok(outcome(BUILTINS[op], a, b) == outcome(general[op], a, b), ("short texts", op, a, b))
