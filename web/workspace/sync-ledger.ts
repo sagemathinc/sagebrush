@@ -298,6 +298,12 @@ export class LedgerTx {
     const { code: _c, ...base } = was;
     this.write({ ...base, s: "superseded", d: 1, reason, ...(by !== undefined ? { by } : {}) }, was);
   }
+  /** An op's row refused here, never sent (`code`), whoever owned it. */
+  async refuse(lseq: number, code: string) {
+    const was = await this.get(lseq);
+    if (was && isTerminalRow(was)) return;
+    this.write({ ...(was ?? { ns: this.ns, lseq }), s: "refused", d: 1, code }, was);
+  }
   /** The end of the transaction's ledger work: the decided count raised by what it decided, and, past the cap, the
    * oldest decided rows not decided here pruned in it and the floor raised; the revision moved on; the event posted
    * once the transaction commits.  Nothing written: nothing done. */
@@ -867,4 +873,17 @@ export async function driveObsolete(w: Workspace, pause: (ms: number) => Promise
   };
   if (!locks?.request) return go();
   await locks.request("sagebrush-sync-clean", { ifAvailable: true }, (lock: unknown) => (lock ? go() : undefined));
+}
+
+/** The lowest scan watermark of any namespace in `meta`'s transaction: what dropOps may never pass. */
+// (here and not in sync-outbox.ts: api.ts needs it, and the Terminal's chunk carries whatever api.ts imports)
+export async function lowestWatermark(meta: IDBObjectStore): Promise<number | undefined> {
+  const keys = (await req(meta.getAllKeys(IDBKeyRange.bound("sync:", "sync:￿")))) as string[];
+  let low: number | undefined;
+  for (const k of keys) {
+    if (!k.endsWith(":scanned")) continue;
+    const v = (await req(meta.get(k))) as number | undefined;
+    if (typeof v === "number" && (low === undefined || v < low)) low = v;
+  }
+  return low;
 }

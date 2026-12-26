@@ -6,7 +6,10 @@ from fractions import Fraction as _F
 import sys as _sys
 
 from _sage_frac import QuotientRing_, QuotientElement
-from _sage_nf import NumberField_absolute, _ParentMethods, _is_nf_polynomial, _sa
+from _sage_nf import (_NumberFieldMap, NumberField_absolute, NumberFieldElement, _ParentMethods, _RationalValue, _inexact_number, _is_algebraic,
+                      _is_expression,
+                      _is_nf_polynomial, _more, _sa)
+
 
 class NumberField_relative(QuotientRing_, _ParentMethods):
     """A simple extension K[b] of an absolute number field K."""
@@ -17,14 +20,36 @@ class NumberField_relative(QuotientRing_, _ParentMethods):
     def __repr__(self):
         return "Number Field in %s with defining polynomial %s over its base field" % (self._name, self._f)
 
+    def __reduce__(self):
+        return _restore_tower, (self.base_field(), tuple(self._f.list()), self._f.variable_name(), self._name)
+
+    def __contains__(self, x):
+        if isinstance(x, _RelativeElement):
+            return x.parent() == self or _rational_above(x, self)
+        if isinstance(x, str) and x == self._name:
+            return False
+        return x in self.base_field()
+
     def variable_name(self):
         return self._name
 
     __getitem__ = NumberField_absolute.__getitem__
 
     def __call__(self, x=0):
-        if getattr(x, "_is_ffmatrix", False) or type(x).__name__ == "Polynomial_ff":
+        if isinstance(x, _RelativeElement):
+            if x.parent() is self:
+                return x
+            if x.parent() != self:
+                if _rational_above(x, self):
+                    return self(x._rational_())
+                raise TypeError("no natural map between relative fields")
+        if getattr(x, "_is_ffmatrix", False) or type(x).__name__ in ("Polynomial_ff", "Series"):
             raise TypeError("not a scalar in this number field")
+        from _sage_nf import _is_vector
+        if _is_vector(x):
+            # (its entries are coordinates in the base field, residues lifted, as Sage)
+            from _sage_ff import IntegerMod
+            x = [self.base_ring()(int(c) if isinstance(c, IntegerMod) else c) for c in x]
         if isinstance(x, (list, tuple)):
             if len(x) != self.relative_degree():
                 raise ValueError("Length must be equal to the degree of this number field")
@@ -32,7 +57,19 @@ class NumberField_relative(QuotientRing_, _ParentMethods):
                 x = self._R(x)
             except TypeError as e:
                 raise ValueError("coordinates must be in the base field") from e
-        return _RelativeElement(self, super().__call__(x).lift())
+        if _is_expression(x):
+            # (a variable was read as a polynomial in the generator: L(x) was r)
+            x = _sa().QQ(x)
+        if type(x).__name__ == "MPolynomial" and x.is_constant():
+            return self(x.constant_coefficient())
+        if type(x).__name__ == "_TowerPolynomial" and _tower_over(x, self):
+            c = _tower_constant(x)
+            if c is None:
+                raise TypeError("%s is not a constant polynomial" % x)
+            return self(c)
+        if type(x).__name__ == "MPolynomial" and _is_algebraic(x.base_ring()(1)):
+            raise TypeError("no conversion of a polynomial over %s into this field" % x.base_ring())
+        return self._element(self, super().__call__(x).lift())
 
     def gen(self, i=0):
         if i == 0:
@@ -55,6 +92,9 @@ class NumberField_relative(QuotientRing_, _ParentMethods):
 
     def is_exact(self):
         return True
+
+    def is_absolute(self):
+        return False
 
     def is_field(self, proof=True):
         return True
@@ -79,25 +119,84 @@ class NumberField_relative(QuotientRing_, _ParentMethods):
         return [(self(a), m) for a, m in roots]
 
 
+def _tower_over(x, S):
+    """Whether x is in a polynomial ring over a polynomial ring over S."""
+    B = x.parent()
+    while hasattr(B, "variable_name") and B is not S:
+        B = B.base_ring()
+    return B is S
+
+
+def _tower_constant(x):
+    """The coefficient of x, a polynomial over polynomial rings, or None if x has a variable."""
+    while hasattr(x, "degree") and hasattr(x, "variable_name"):
+        if x.degree() > 0:
+            return None
+        x = x[0]
+    return x
+
+
 def _relative_op(method, reflected):
     """In mixed arithmetic extend the coefficient field, keeping the variable."""
     def op(self, other):
         from _sage_poly import Polynomial
-        if isinstance(other, (str, list, tuple, dict)):
+        from _sage_nf import _is_container, _is_vector
+        # (a vector or matrix scales itself; its entries are not coordinates)
+        if isinstance(other, (str, dict)) or _is_container(other) or _is_vector(other) or _is_expression(other):
             return NotImplemented
+        if _inexact_number(other):
+            raise TypeError("no embedding of this relative field into the inexact field")
+        if _is_algebraic(other):
+            # (the base field may be embedded; the extension is not)
+            raise TypeError("no embedding of this relative field into %s" % other.parent())
         if isinstance(other, Polynomial) or _is_nf_polynomial(other):
             f = self._S[other.variable_name()](other.list())
-            return getattr(f, reflected)(self)
+            return getattr(f, reflected)(self) if hasattr(f, reflected) else NotImplemented
         m = _sys.modules.get("_sage_mpoly")
         if m is not None and isinstance(other, m.MPolynomial):
             if other.base_ring() in (_sa().ZZ, _sa().QQ, self._S.base_field()):
                 return getattr(other.change_ring(self._S), reflected)(self)
             return NotImplemented
-        return method(self, other)
+        if isinstance(other, _RelativeElement) and _below(other._S, self._S):
+            # (same element type, so no reflected call: lift self up the tower)
+            return method(other._S(self), other)
+        return method(self, _lifted(self._S, other))
     return op
 
 
-class _RelativeElement(QuotientElement):
+def _below(L, F):
+    """Whether F is a base field of L, at any depth."""
+    while isinstance(L, NumberField_relative) and L is not F:
+        L = L.base_field()
+        if L is F:
+            return True
+    return False
+
+
+def _lifted(S, x):
+    """x in S when it is an element of a base field of S, at any depth; else x itself."""
+    F = x._S if isinstance(x, _RelativeElement) else x._K if type(x) is NumberFieldElement else None
+    return S(x) if F is not None and _below(S, F) else x
+
+
+def _rational_above(x, F):
+    """Whether x is a rational number held in a field above F: only those lie in F, as Sage."""
+    if not _below(x._S, F):
+        return False
+    try:
+        x._rational_()
+    except (TypeError, ValueError):
+        return False
+    return True
+
+
+def _exact_floor(division):
+    # (as in every field, but no approximate operand)
+    from _sage_nf import _inexact_number
+    return lambda self, other: NotImplemented if _inexact_number(other) else division(self, other)
+
+
+class _RelativeElement(_RationalValue, QuotientElement):
     """Use quotient arithmetic, but coerce as a number field element."""
 
     __slots__ = ()
@@ -109,30 +208,82 @@ class _RelativeElement(QuotientElement):
     __truediv__ = _relative_op(QuotientElement.__truediv__, "__rtruediv__")
     __rtruediv__ = _relative_op(QuotientElement.__rtruediv__, "__truediv__")
 
+    __floordiv__ = _relative_op(_exact_floor(QuotientElement.__truediv__), "__rfloordiv__")
+    __rfloordiv__ = _relative_op(_exact_floor(QuotientElement.__rtruediv__), "__floordiv__")
+
+    def __divmod__(self, other):
+        if isinstance(other, _RelativeElement) and _below(other._S, self._S):
+            other = other._rational_()  # (Sage converts other into self's field)
+        return self / self._S(other), self._S(0)
+
+    def __rdivmod__(self, other):
+        if isinstance(other, _F) or type(other) is NumberFieldElement and _below(self._S, other._K):
+            q = self._rational_()
+            if not q:
+                raise ZeroDivisionError("division by zero in %s" % (self._S,))
+            return other / _sa().QQ(q), 0
+        if not isinstance(other, int) or isinstance(other, bool):
+            return NotImplemented
+        return self._S(other) / self, self._S(0)
+
+    def _coerce(self, other):
+        # (v of M['u']['v'] was read as M's generator d, and d*v was d^2)
+        if type(other).__name__ == "_TowerPolynomial" and (_tower_over(other, self._S) or _tower_constant(other) is None):
+            return None
+        return super()._coerce(other)
+
     def __eq__(self, other):
         if getattr(other, "_is_ffmatrix", False) or type(other).__name__ == "Polynomial_ff":
             return NotImplemented
-        if isinstance(other, (str, list, tuple, dict)):
+        # (no common parent, as Sage: L(2) == RR(2) is False)
+        if isinstance(other, (str, list, tuple, dict)) or _is_expression(other) or _inexact_number(other):
+            return False
+        import _sage_ff
+        if _sage_ff._inexact(other) is not None or _sage_ff._inexact_polynomial(other):
             return False
         from _sage_poly import Polynomial
-        if isinstance(other, Polynomial) or _is_nf_polynomial(other):
+        if isinstance(other, Polynomial) or _is_nf_polynomial(other) or type(other).__name__ == "_TowerPolynomial":
             return other.degree() <= 0 and self == other[0]
         m = _sys.modules.get("_sage_mpoly")
         if m is not None and isinstance(other, m.MPolynomial):
             # (a multivariate polynomial equals an element only as a constant, (v + p) - p == v)
             return other.is_constant() and self == other.constant_coefficient()
-        return super().__eq__(other)
+        if isinstance(other, _RelativeElement) and _below(other._S, self._S):
+            return other._S(self) == other
+        return super().__eq__(_lifted(self._S, other))
 
     def __hash__(self):
         # The reduced polynomial hashes a constant as its coefficient.
         return hash(self._p)
+
+    def __reduce__(self):
+        return self._S, (self.list(),)
+
+    def vector(self):
+        return _sa().vector(self._S.base_field(), self.list())
+
+    def matrix(self):
+        # Row i gives the image of the ith basis vector under multiplication.
+        from _sage_ffmat import _admit_size
+        K = self._S.base_field()
+        n = self._S.relative_degree()
+        _admit_size(K, n, n)
+
+        def rows():
+            y = self
+            b = self._S.gen()
+            for _ in range(n):
+                yield y.list()
+                y *= b
+
+        return _sa().matrix(K, rows())
 
     def _rational_(self):
         if self._p.degree() > 0:
             raise TypeError("not a rational number")
         return self._p[0]._rational_()
 
-    def _integer_(self):
+    def _integer_(self, Z=None):
         return _sa().ZZ(self._rational_())
 
     def __pow__(self, n, mod=None):
@@ -152,3 +303,680 @@ class _RelativeElement(QuotientElement):
                 raise TypeError("Cannot coerce element into this number field")
         r = _sa().QQ(q) ** _sa().QQ(e)
         return self._S(r) if isinstance(r, (int, _F)) else r
+
+
+NumberField_relative._element = _RelativeElement
+
+
+def _tower(polynomials, names, embedding=None):
+    from _sage_nf import NumberField, _sa
+    from _sage_poly import ring_names
+    if not polynomials:
+        return _sa().QQ
+    names = ring_names(names, len(polynomials))
+    if len(names) != len(polynomials):
+        raise IndexError("wrong number of generator names")
+    if embedding is not None and not isinstance(embedding, (list, tuple)):
+        raise TypeError("expected one embedding per generator")
+    if len(polynomials) == 1:
+        return NumberField(polynomials[0], names[0], embedding=None if embedding is None else embedding[0])
+    if len(set(names)) != len(names):
+        raise ValueError("the generator names must be distinct")
+    if len(polynomials) > 2:
+        # (each field over the tower of the ones after it)
+        if embedding is not None and any(e is not None for e in embedding):
+            raise NotImplementedError("embedding the generators of a tower of three or more fields")
+        return _tower(polynomials[1:], names[1:]).extension(polynomials[0], names[0])
+    # The last polynomial defines the base. The first must stay
+    # irreducible there, not just over QQ.
+    K = NumberField(polynomials[1], names[1], embedding=None if embedding is None else embedding[1])
+    if embedding is not None and embedding[0] is not None:
+        raise NotImplementedError("embedding the top generator of a relative field")
+    return K.extension(polynomials[0], names[0])
+
+
+def _extension(K, f, name):
+    from _sage_nf import _FIELDS
+    c = tuple(f.list())
+    key = ("tower", K, c, f.variable_name(), name)
+    if key not in _FIELDS:
+        if not f.is_irreducible():
+            raise ValueError("defining polynomial must be irreducible over the base field")
+        # Only a rational top equation admits the independent base
+        # conjugations used by the absolute presentation and its maps.
+        cls = NumberField_relative if any(any(a._c[1:]) for a in c) else _TowerField
+        _FIELDS[key] = cls(f.parent(), f, name)
+    return _FIELDS[key]
+
+
+def _restore_tower(base, coeffs, var, name):
+    return _extension(base, base[var](coeffs), name)
+
+
+class _TowerField(NumberField_relative):
+    """Two rational polynomials, in the order of the tower generators."""
+
+    _basis = None
+    _is_generic_field = True
+
+    def variable_names(self):
+        return (self._name, self.base_field().variable_name())
+
+    def polynomial(self):
+        raise NotImplementedError("specify relative or absolute polynomial")
+
+    def discriminant(self):
+        raise NotImplementedError("specify relative or absolute discriminant")
+
+    def hom(self, im_gens, codomain=None, check=True):
+        return _hom(self, im_gens, codomain, check)
+
+    def embeddings(self, K):
+        from _sage_nf import NumberField_absolute
+        return NumberField_absolute.embeddings(self, K)
+
+    def automorphisms(self):
+        a = self.gen(1)
+        return _MapList(h for h in self.embeddings(self) if h(a) == a)
+
+    def extension(self, polynomial, name=None, names=None):
+        """This field's extension by a root of a rational polynomial."""
+        from _sage_nf import _generator_name, _sa
+        name = _generator_name(name, names)
+        if name == self._name:
+            raise ValueError("base field and extension cannot have the same name '%s'" % name)
+        try:
+            c = [_sa().QQ(t) for t in (polynomial if isinstance(polynomial, list) else polynomial.list())]
+        except (TypeError, AttributeError):
+            raise NotImplementedError("extensions of a tower by a polynomial with irrational coefficients") from None
+        key = ("tower", self, tuple(c), name)
+        from _sage_nf import _FIELDS
+        if key not in _FIELDS:
+            # (irreducible over this field exactly when over its absolute field)
+            if not self.absolute_field("z")["t"](c).is_irreducible():
+                raise ValueError("defining polynomial must be irreducible over the base field")
+            R = self["x"]
+            _FIELDS[key] = _TowerOverTower(R, R(c), name)
+        return _FIELDS[key]
+
+    def relative_discriminant(self):
+        from _sage_nf import NumberField_absolute, _gcd_int
+        from math import isqrt
+        K = self.base_field()
+        if K.degree() == 1:
+            return K.ideal(abs(self.absolute_discriminant()))
+        # For coprime discriminants the products of integral bases
+        # form an integral basis of the compositum.
+        E = NumberField_absolute([c._rational_() for c in self._f.list()], self._name, irreducible=True)
+        D = abs(E.discriminant())
+        if _gcd_int(D, abs(K.discriminant())) == 1:
+            return K.ideal(D)
+        if K.degree() == 2:
+            # Conjugation of K extends by fixing b (its equation is
+            # rational). Thus the relative discriminant is invariant.
+            # At split primes the two exponents agree. At ramified
+            # primes a square norm forces even exponent. Consequently
+            # for square norm N the ideal is exactly (sqrt(N)).
+            N, rem = divmod(abs(self.absolute_discriminant()),
+                            abs(K.discriminant()) ** self.relative_degree())
+            if not rem and isqrt(N) ** 2 == N:
+                return K.ideal(isqrt(N))
+        return _relative_discriminant(self)
+
+    def _primitive(self):
+        from math import lcm
+        b, a = self.gens()
+        K = self.base_field()
+        if K.degree() == 1:
+            return self._top_scale() * b
+        # Clear denominators without dividing out the content. The
+        # signed leading coefficient scales a to the integral generator.
+        scale = K._uf[-1] * lcm(*(c.denominator for c in K._uf))
+        return self._top_scale() * b - int(scale) * a
+
+    def _top_scale(self):
+        """The least k > 0 found from the top equation with k*gen() integral:
+        the leading coefficient of its primitive integral multiple."""
+        from math import gcd, lcm
+        c = [_F(c._rational_()) for c in self._f.list()]
+        d = lcm(*(t.denominator for t in c))
+        c = [int(t * d) for t in c]
+        return abs(c[-1]) // gcd(*c)
+
+    def _absolute_basis(self):
+        if self._basis is None:
+            f, rows = _power_relation(self._primitive(), True)
+            if len(rows) != self.absolute_degree():
+                raise NotImplementedError("the generator difference is not primitive")
+            self._basis = (f, rows)
+        return self._basis
+
+    def absolute_polynomial(self):
+        """The minimal polynomial of the generator of absolute_field.  Where the top equation is not monic,
+        that is another generator than Sage's, so another polynomial of the same field::
+
+            sage: x = polygen(QQ, 'x'); L.<a,b> = NumberField([2*x^2 + 1, x^2 - 5])
+            sage: L.absolute_polynomial()  # sagebrush only (Sage: x^4 + 6*x^2 + 4)
+            x^4 - 6*x^2 + 49
+            sage: NumberField(L.absolute_polynomial(), 'c').is_isomorphic(NumberField(x^4 + 6*x^2 + 4, 'e'))
+            True
+        """
+        from _sage_nf import _sa
+        return _sa().QQ["x"](self._absolute_basis()[0])
+
+    def absolute_field(self, names):
+        return _absolute_copy(self, names)
+
+    def absolute_discriminant(self):
+        return self.absolute_field("z").discriminant()
+
+    def structure(self):
+        return _identities(self)
+
+    def is_isomorphic(self, other):
+        from _sage_nf import NumberField_absolute
+        if self is other:
+            return True
+        if not isinstance(other, (NumberField_absolute, _TowerField)):
+            raise ValueError("expected a number field")
+        if self.absolute_degree() != other.absolute_degree():
+            return False
+        if isinstance(other, _TowerField):
+            other = other.absolute_field("z")
+        return self.absolute_field("z").is_isomorphic(other)
+
+
+def _different(K):
+    """The different of an absolute field: the inverse of the trace dual of
+    its maximal order (Neukirch, Algebraic Number Theory, III.2)."""
+    from _sage_nf_ideal import NumberFieldIdeal
+    from _sage_nf import _sa
+    B = K.integral_basis()
+    T = _sa().matrix(_sa().QQ, [[(b * c).trace() for c in B] for b in B]).inverse()
+    dual = [sum((T[i][j] * B[j] for j in range(len(B))), K(0)) for i in range(len(B))]
+    return ~NumberFieldIdeal._from_basis(K, dual)
+
+
+def _relative_discriminant(T):
+    """d(L/K) = N_{L/K}(D_{L/K}), D_{L/K} = D_L / D_K O_L (the tower formula for
+    differents), the norm taken on each prime P of L as p^f(P/p) for the prime
+    p of K below it. Certified by |d_L| = |d_K|^[L:K] N(d(L/K))."""
+    from _sage_nf import _monic_model
+    K = T.base_field()
+    if not T._f.is_monic() or any(c._rational_().denominator != 1 for c in T._f.list()):
+        # (the same field, by the integral monic model of the top equation)
+        h, _ = _monic_model([c._rational_() for c in T._f.list()])
+        return _extension(K, K[T._f.variable_name()](h), T._name).relative_discriminant()
+    A = T.absolute_field("z")
+    to_A = A.structure()[1]
+    phi = lambda c: to_A(T(c))
+    D = _different(A) / A.ideal([phi(g) for g in _different(K).gens()])
+    d = K.ideal(1)
+    for P, e in D.factor():
+        below = [p for p in K.primes_above(P._p) if all(phi(g) in P for g in p.gens())]
+        if len(below) != 1 or P._f % below[0]._f:
+            raise ArithmeticError("no unique prime below a prime of the relative different")
+        d *= below[0] ** (e * (P._f // below[0]._f))
+    if abs(A.discriminant()) != abs(K.discriminant()) ** T.relative_degree() * d.norm():
+        raise ArithmeticError("the relative discriminant fails the discriminant tower formula")
+    return d
+
+
+def _reduce_coordinates(v, combination, rows):
+    # Each row records both a normalized vector in the tower basis
+    # and the polynomial in the chosen element giving that vector.
+    for pivot, row, coeffs in rows:
+        scale = v[pivot]
+        if scale:
+            v = [a - scale * b for a, b in zip(v, row)]
+            for i, b in enumerate(coeffs):
+                combination[i] -= scale * b
+    return v
+
+
+def _power_relation(u, absolute):
+    """First relation among powers over QQ or the base number field."""
+    from _sage_matrix import _allocation_allowance, _check_allocation
+    T = u.parent()
+    n = T.absolute_degree() if absolute else T.relative_degree()
+    F = _F if absolute else T.base_field()
+    rows = []
+    power = T.one()
+    for k in range(n + 1):
+        # Two work arrays, including the rational coordinates
+        # of every base-field coefficient. Charge only rows actually used.
+        _check_allocation("Number field power basis", 256 * (k + 1) * T.absolute_degree(),
+                          _allocation_allowance(), "one basis")
+        c = [F(0)] * k + [F(1)]
+        v = power._coordinates() if absolute else power.list()
+        v = _reduce_coordinates(v, c, rows)
+        pivot = next((i for i, x in enumerate(v) if x), None)
+        if pivot is None:
+            return c, rows
+        d = v[pivot]
+        rows.append((pivot, [x / d for x in v], [x / d for x in c]))
+        power *= u
+    raise ArithmeticError("dependent powers expected")
+
+
+class _TowerElement(_RelativeElement):
+    __slots__ = ()
+
+    def __hash__(self):
+        # Sage hashes rational constants as rationals, but the image
+        # of a nonrational base element in the tower as a relative element.
+        if self._p.degree() <= 0:
+            try:
+                from sage_all import QQ
+                return hash(QQ(self._p[0]._rational_()))
+            except TypeError:
+                pass
+        return hash((self._S, tuple(self.list())))
+
+    def __abs__(self):
+        """The absolute value at the field's first embedding into CC."""
+        return self.abs()
+
+    def abs(self, prec=None, i=None):
+        A = self._S.absolute_field("z")
+        return A.structure()[1](self).abs(prec, i)
+
+    def _coerce(self, other):
+        from _sage_nf import _is_nf_polynomial
+        from _sage_poly import Polynomial
+        if isinstance(other, (list, tuple, Polynomial)) or _is_nf_polynomial(other):
+            return None
+        if isinstance(other, _RelativeElement) and _below(self._S, other._S):
+            return self._S(other)
+        return super()._coerce(other)
+
+    def lift(self, var="x"):
+        return self._S.base_field()[var](self.list())
+
+    def is_zero(self):
+        return not self
+
+    def _coordinates(self):
+        # (rational coordinates, through every level of the tower)
+        return [q for a in self.list() for q in (a._coordinates() if isinstance(a, _TowerElement) else a._c)]
+
+    def polynomial(self, var="x"):
+        from _sage_nf import _sa
+        # Express this element on powers of the absolute generator.
+        rows = self._S._absolute_basis()[1]
+        c = [_F(0)] * len(rows)
+        if any(_reduce_coordinates(self._coordinates(), c, rows)):
+            raise ArithmeticError("incomplete power basis")
+        return _sa().QQ[var]([-x for x in c])
+
+    def minpoly(self, var="x"):
+        return self._S.base_field()[var](_power_relation(self, False)[0])
+
+    def absolute_minpoly(self, var="x"):
+        from _sage_nf import _sa
+        return _sa().QQ[var](_power_relation(self, True)[0])
+
+    def charpoly(self, var="x"):
+        f = self.minpoly(var)
+        return f ** (self._S.relative_degree() // f.degree())
+
+    def absolute_charpoly(self, var="x"):
+        f = self.absolute_minpoly(var)
+        return f ** (self._S.absolute_degree() // f.degree())
+
+    def relative_norm(self):
+        return (-1) ** self._S.relative_degree() * self.charpoly()[0]
+
+    def absolute_norm(self):
+        return self.relative_norm().norm()
+
+    def norm(self, K=None):
+        from _sage_nf import _sa
+        if K is None or K is _sa().QQ:
+            return self.absolute_norm()
+        if K is self._S:
+            return self
+        if K is self._S.base_field():
+            return self.relative_norm()
+        if isinstance(self._S.base_field(), _TowerField):
+            # (a field further down the tower, one step at a time)
+            return self.relative_norm().norm(K)
+        raise ValueError("expected a base field")
+
+    def trace(self, K=None):
+        from _sage_nf import _sa
+        if K is self._S:
+            return self
+        t = -self.charpoly()[self._S.relative_degree() - 1]
+        if K is self._S.base_field():
+            return t
+        if K is None or K is _sa().QQ:
+            return t.trace()
+        if isinstance(self._S.base_field(), _TowerField):
+            return t.trace(K)
+        raise ValueError("expected a base field")
+
+
+_TowerField._element = _TowerElement
+
+
+class _TowerOverTower(_TowerField):
+    """A rational top equation over a tower: three or more fields."""
+
+    def __call__(self, x=0):
+        from _sage_nf import NumberFieldElement
+        if isinstance(x, (_RelativeElement, NumberFieldElement)) and x.parent() is not self:
+            # (an element lower in the tower: through the base field)
+            x = self._R([self.base_field()(x)])
+        if type(x).__name__ == "Polynomial_ff" and x.parent() is self._R:
+            return self._element(self, super(NumberField_relative, self).__call__(x).lift())
+        return super().__call__(x)
+
+    def variable_names(self):
+        return (self._name,) + tuple(self.base_field().variable_names())
+
+    def gens(self):
+        return (self.gen(),) + tuple(self(g) for g in self.base_field().gens())
+
+    def gen(self, i=0):
+        return super().gen() if i == 0 else self.gens()[i]
+
+    def _first_ngens(self, k):
+        return self.gens()[:k]
+
+    def absolute_degree(self):
+        return self.relative_degree() * self.base_field().absolute_degree()
+
+    def _primitive(self):
+        return self._top_scale() * self.gen() - self(self.base_field()._primitive())
+
+    def __contains__(self, x):
+        if isinstance(x, _RelativeElement) and _below(self, x.parent()):
+            return x in self.base_field()
+        return super().__contains__(x)
+
+    def automorphisms(self):
+        raise NotImplementedError("automorphisms of a tower of three or more fields")
+
+    embeddings = hom = automorphisms
+
+    def relative_discriminant(self):
+        raise NotImplementedError("relative discriminants over a relative base field")
+
+    def __reduce__(self):
+        return _TowerField.extension, (self.base_field(), [c._rational_() for c in self._f.list()], self._name)
+
+
+def _evaluate_user(coeffs, image, target):
+    # Coordinates here are on the user's basis, even on a nonmonic model.
+    y = target(0)
+    for c in reversed(coeffs):
+        y = y * image + c
+    return y
+
+
+def _absolute_copy(K, names):
+    from _sage_nf import NumberField_absolute, _FIELDS
+    from _sage_poly import ring_names
+    names = ring_names(names)
+    if len(names) != 1:
+        raise ValueError("expected one absolute generator")
+    key = ("absolute", K, names[0])
+    if key not in _FIELDS:
+        # A structure map belongs to this presentation only. Do not mutate
+        # the cached NumberField with the same polynomial and name.
+        A = NumberField_absolute(K.absolute_polynomial(), names[0], irreducible=True)
+        A._source = K
+        _FIELDS[key] = A
+    return _FIELDS[key]
+
+
+class _FieldMap(_NumberFieldMap):
+    def __init__(self, K, L, fn, label="Isomorphism"):
+        self._K, self._L, self._fn, self._label = K, L, fn, label
+
+    def domain(self):
+        return self._K
+
+    def codomain(self):
+        return self._L
+
+    def __call__(self, x):
+        return self._fn(self._K(x))
+
+    def __repr__(self):
+        if self._K is self._L:
+            return "%s endomorphism of %s" % (self._label, self._K)
+        return "%s map:\n  From: %s\n  To:   %s" % (self._label, self._K, self._L)
+
+    def is_injective(self):
+        return True
+
+    def is_surjective(self):
+        if not self._K.is_absolute() or not self._L.is_absolute():
+            raise NotImplementedError("surjectivity queries for relative maps")
+        return self._K.degree() == self._L.degree()
+
+
+def _identities(K):
+    f = _FieldMap(K, K, lambda x: x, "Identity")
+    return (f, f)
+
+
+class _Embedding(_FieldMap):
+    def __init__(self, K, L, image):
+        super().__init__(K, L, lambda x: _evaluate_user(x.list(), image, L))
+        self._image = image
+
+    def is_identity(self):
+        return self._K is self._L and self._image == self._K.gen()
+
+    def __repr__(self):
+        if self._K is self._L:
+            head = "Ring endomorphism of %s" % self._K
+        else:
+            head = "Ring morphism:\n  From: %s\n  To:   %s" % (self._K, self._L)
+        return "%s\n  Defn: %s |--> %s" % (head, self._K.gen(), self._image)
+
+    def parent(self):
+        return _NumberFieldHomset(self._K, self._L)
+
+    def im_gens(self):
+        return [self._image]
+
+
+def _images(K, L):
+    from _sage_nf import _gcd_int
+    if isinstance(L, _TowerField):
+        A = L.absolute_field("z")
+        to_L = A.structure()[0]
+        return [to_L(r) for r in _images(K, A)]
+    if L.degree() % K.degree():
+        return []
+    m = getattr(K, "_cyclotomic_order", None)
+    if m and m == getattr(L, "_cyclotomic_order", None):
+        return [L.gen() ** i for i in range(1, m + 1) if _gcd_int(i, m) == 1]
+    return L["x"](K.polynomial()).roots(multiplicities=False)
+
+
+class _RelativeEmbedding(_FieldMap):
+    """Images of the top generator and the base generator, in that order."""
+
+    def __init__(self, K, L, b, a):
+        def apply(x):
+            coeffs = [_evaluate_user(c.list(), a, L) for c in x.list()]
+            return _evaluate_user(coeffs, b, L)
+        super().__init__(K, L, apply)
+        self._images = (b, a)
+
+    def im_gens(self):
+        return list(self._images)
+
+    def parent(self):
+        return _NumberFieldHomset(self._K, self._L)
+
+    def __repr__(self):
+        if self._K is self._L:
+            head = "Relative number field endomorphism of %s" % self._K
+        else:
+            head = "Relative number field morphism:\n  From: %s\n  To:   %s" % (self._K, self._L)
+        b, a = self._K.gens()
+        return "%s\n  Defn: %s |--> %s\n        %s |--> %s" % (head, b, self._images[0], a, self._images[1])
+
+
+class _MapList(list):
+    def __repr__(self):
+        return "[\n" + ",\n".join(map(repr, self)) + "\n]" if self else "[]"
+
+
+class _NumberFieldHomset:
+    def __init__(self, K, L):
+        from _sage_nf import NumberField_absolute
+        if not isinstance(L, (NumberField_absolute, _TowerField)):
+            raise NotImplementedError("only number field targets are supported")
+        self._K, self._L = K, L
+
+    def __repr__(self):
+        if self._K is self._L:
+            return "Automorphism group of %s" % self._K
+        return "Set of field embeddings from %s to %s" % (self._K, self._L)
+
+    def domain(self):
+        return self._K
+
+    def codomain(self):
+        return self._L
+
+    def __eq__(self, other):
+        return isinstance(other, _NumberFieldHomset) and self._K is other._K and self._L is other._L
+
+    def __call__(self, image, check=True):
+        if isinstance(image, (list, tuple)):
+            if len(image) != 1:
+                raise ValueError("expected one generator image")
+            image = image[0]
+        y = self._L(image)
+        if isinstance(self._K, _TowerField):
+            K = self._K.base_field()
+            if self._L.base_field() is K:
+                a = self._L.gen(1)
+            else:
+                roots = _images(K, self._L)
+                if not roots:
+                    raise ValueError("the base field does not embed")
+                a = roots[0]
+            f = self._K.relative_polynomial()
+            if check and _evaluate_user([c._rational_() for c in f.list()], y, self._L):
+                raise ValueError("the image does not satisfy the relative polynomial")
+            return _RelativeEmbedding(self._K, self._L, y, a)
+        if check and _evaluate_user(self._K._uf, y, self._L):
+            raise ValueError("the image does not satisfy the defining polynomial")
+        return _Embedding(self._K, self._L, y)
+
+    def _maps(self, embeddings=False):
+        K, L = self._K, self._L
+        if isinstance(K, _TowerField):
+            A = K.absolute_field("z")
+            to_A = A.structure()[1]
+            b, a = map(to_A, K.gens())
+            return _MapList(_RelativeEmbedding(K, L, h(b), h(a)) for h in _NumberFieldHomset(A, L))
+        roots = _images(K, L)
+        if embeddings and not getattr(K, "_cyclotomic_order", None):
+            if K is L:
+                # Automorphisms start with the identity. The remaining
+                # images are ordered on their coordinate polynomials.
+                roots.sort(key=lambda r: (r != K.gen(), r.lift().degree(), list(reversed(r.list()))))
+            elif isinstance(L, _TowerField):
+                if K is L.base_field():
+                    roots.sort(key=lambda r: r != L.gen(1))
+            elif L.degree() == 2:
+                roots.reverse()
+        return _MapList(self(y) for y in roots)
+
+    def list(self):
+        return self._maps()
+
+    def __iter__(self):
+        return iter(self.list())
+
+    def __getitem__(self, i):
+        return self.list()[i]
+
+    def order(self):
+        from _sage_nf import _sa
+        return _sa().Integer(len(self.list()))
+
+    cardinality = order
+
+
+def _structure(self):
+    if self._source is None:
+        return _identities(self)
+    K = self._source
+    if K.is_absolute():
+        label = "Isomorphism given by variable name change"
+        return (_FieldMap(self, K, lambda x: K(x.list()), label),
+                _FieldMap(K, self, lambda x: self(x.list()), label))
+    # A polynomial can have fewer coefficients than a full coordinate vector.
+    return (_FieldMap(self, K, lambda x: _evaluate_user(x.list(), K._primitive(), K)),
+            _FieldMap(K, self, lambda x: self(x.polynomial())))
+
+
+def _hom(self, im_gens, codomain, check):
+    from _sage_nf import NumberField_absolute
+    if codomain is None:
+        if im_gens is self:
+            return _identities(self)[0]
+        if isinstance(im_gens, _TowerField) and im_gens.base_field() is self:
+            return _FieldMap(self, im_gens, im_gens, "Coercion")
+        if isinstance(im_gens, (NumberField_absolute, _TowerField)):
+            raise TypeError("no canonical map between these fields")
+        if not isinstance(im_gens, (list, tuple)):
+            raise ValueError("specify the image in a list or supply the codomain")
+        if not im_gens:
+            raise TypeError("cannot infer the codomain")
+        codomain = im_gens[0].parent()
+    return _NumberFieldHomset(self, codomain)(im_gens, check=check)
+
+
+def _is_isomorphic(self, other):
+    from _sage_nf import NumberField_absolute
+    if isinstance(other, _TowerField):
+        return other.is_isomorphic(self)
+    if not isinstance(other, NumberField_absolute):
+        raise ValueError("expected a number field")
+    if self.degree() != other.degree():
+        return False
+    return self._uf == other._uf or bool(_images(self, other))
+
+
+def _composite_fields(self, other, names, both_maps, preserve_embedding):
+    from _sage_nf import NumberField, NumberField_absolute
+    if (not isinstance(other, NumberField_absolute) or both_maps or
+            (preserve_embedding and (self._emb or other._emb))):
+        raise NotImplementedError("composita with specified embeddings or maps")
+    # Containment for one embedding is insufficient (e.g. a
+    # non-normal cubic with itself). Require complete splitting.
+    if len(_images(other, self)) == other.degree():
+        return [self]
+    if len(_images(self, other)) == self.degree():
+        return [other]
+    try:
+        T = _tower([other.polynomial(), self.polynomial()], ("b", "a"))
+    except ValueError as e:
+        raise NotImplementedError("composita with partial splitting") from e
+    if names is None:
+        names = self._name + ("0" if self._name == other._name else other._name)
+    return [NumberField(T.absolute_polynomial(), names)]
+
+
+# Keep the original pickle paths. The doctest collector uses _defined_in.
+for _cls in (_TowerField, _TowerElement, _FieldMap, _Embedding, _RelativeEmbedding, _MapList,
+             _NumberFieldHomset):
+    _cls.__module__ = "_sage_nf"
+    _cls._defined_in = __name__
+del _cls
+
+
+# (QuotientElement has methods of its own by some of these names: a relative element has the number field's from the start)
+_more()

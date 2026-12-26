@@ -155,6 +155,24 @@ export async function syncConfirmDocs(origin: string, fetchFn: typeof fetch, all
   } finally { clearTimeout(timer); }
 }
 
+/** Whether notebooks' contents stay on the device that made them, on this origin: true only where its own server says so
+ * (selfHostedAnswer's "no"); DEV's and PROD's, no, with nothing asked.  Asked once a page; while it can't be told, that is
+ * false, and asked again at most every STAY_GAP_MS. */
+export const STAY_GAP_MS = 60_000;
+export function stayAsker(origin: string, fetchFn: typeof fetch, allowed: readonly string[] = DOC_SYNC_ORIGINS, now: () => number = Date.now): () => Promise<boolean> {
+  let last: Promise<string> | null = null, at = 0, unknown = false;
+  return async () => {
+    if (docSyncOrigin(origin, allowed)) return false;
+    // (decided with nothing awaited, so however many ask at once share one request)
+    if (!last || (unknown && now() - at >= STAY_GAP_MS)) {
+      at = now();
+      unknown = false;
+      last = selfHostedAnswer(origin, fetchFn).then((a) => (unknown = a === "unknown", a));
+    }
+    return (await last) === "no";
+  };
+}
+
 /** Said on the notebook page when the journal's activation began (it can't go back) but this page couldn't go on with
  * it: the notebook stays read-only here until a reload, which opens it through the journal. */
 export const DOC_SYNC_RELOAD = "Notebook sync was turned on for this browser, but this page couldn't switch to it: reload this page to edit the notebook.";
@@ -162,7 +180,7 @@ export const DOC_SYNC_RELOAD = "Notebook sync was turned on for this browser, bu
 /** The channel the pages of one workspace use for document sync (a notebook saved here; the switch on here). */
 export const docSyncChannel = (wsName: string) => "sagebrush-docsync:" + wsName;
 type Channel = { postMessage(m: unknown): void; onmessage: ((ev: { data: unknown }) => void) | null };
-type Docs = { kick(id: string, startHere?: boolean): void; kickStarted?(): Promise<void>; stopped?: ReadonlyMap<string, { code: string }> };
+type Docs = { kick(id: string, startHere?: boolean): void; kickStarted?(): Promise<void>; stopped?: ReadonlyMap<string, { code: string }>; absent?: ReadonlySet<string> };
 // (a message on the channel: a notebook saved in some tab (`kick`), one a page asks to have pulled and started here (`pull`:
 // a notebook listed by sync whose history this device hasn't yet), or the switch turned on in some tab (`on`))
 const kickOf = (data: unknown) => { const k = (data as { kick?: unknown } | null)?.kick; return typeof k === "string" ? k : null; };
@@ -196,6 +214,8 @@ export interface EnableDeps {
   reopen(): Promise<boolean>;
   /** document sync on the sync owner's connection (SyncOwner.setDocs) */
   setDocs(docs: Docs): void;
+  /** why a notebook is stopped, by whichever page's document sync holds the connection (SyncOwner.stoppedOf) */
+  stoppedOf?(id: string): { code: string } | null;
   /** DOC_SYNC_RELOAD said (the page's bar) */
   needReload(): void;
   warn(...a: unknown[]): void;
@@ -246,8 +266,15 @@ export async function enableDocSync(d: EnableDeps): Promise<Enabled> {
     // (a notebook listed here by sync with none of its history yet (the page's openArrived): pulled and started on
     // whichever page holds the connection; a pull of one the server doesn't have yet does nothing (unknown_doc))
     mod.DOC_SYNC.pull = (id) => { docs.kick(id, true); try { ch?.postMessage({ pull: id }); } catch {} };
-    // (a notebook this page's DocSync stopped (a snapshot start, a chain, an invalid answer): never "still arriving")
-    mod.DOC_SYNC.stoppedOf = (id) => docs.stopped?.get(id) ?? null;
+    // (a notebook this page's DocSync stopped, or the one of the page that holds the connection (a snapshot start, a chain,
+    // an invalid answer): never "still arriving"; nor one no device has sent since the account was encrypted: said, and
+    // asked for again)
+    mod.DOC_SYNC.stoppedOf = (id) => {
+      const s = docs.stopped?.get(id) ?? d.stoppedOf?.(id);
+      if (s || !docs.absent?.has(id)) return s ?? null;
+      mod.DOC_SYNC.pull?.(id);
+      return { code: "plain_doc" };
+    };
     // (another tab's save kicks this DocSync; another tab's switch turned on kicks every notebook started (its reopened
     // notebook's start was told to no one), whichever tab's connection this is)
     if (ch) ch.onmessage = (ev) => {

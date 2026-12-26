@@ -60,13 +60,13 @@ export function cdpClient(sock, on = () => {}) {
     on(m);
   });
   sock.addEventListener("close", () => { closed = true; failAll("the DevTools socket closed"); });
-  const send = (method, params = {}, ms = CDP_MS) => new Promise((resolve, reject) => {
+  const send = (method, params = {}, ms = CDP_MS, sessionId) => new Promise((resolve, reject) => {
     if (closed) return reject(new Error(`${method}: the DevTools socket is closed`));
     if (refused) return reject(new Error(`${method}: ${refused}`));
     const id = ++n;
     const timer = setTimeout(() => drop(id, new Error(`${method}: no answer in ${ms} ms`)), Math.max(1, ms));
     pending.set(id, { resolve, reject, timer });
-    try { sock.send(JSON.stringify({ id, method, params })); } catch (e) { drop(id, e); }
+    try { sock.send(JSON.stringify({ id, method, params, sessionId })); } catch (e) { drop(id, e); }
   });
   return { send, pending, cancel: (why = "cancelled") => { refused = why; failAll(why); }, resume: () => { refused = null; } };
 }
@@ -195,7 +195,7 @@ function startedPage(sock, cdp, { stop, killSync }) {
    *  refused until resume() (once the case has settled). */
   const cancel = (why = "the case was cancelled") => { refused = why; client.cancel(why); for (const t of tabs) t.cancel(why); };
   const resume = () => { refused = null; client.resume(); };
-  return { send, ev, until, navigate, shot, fresh, errors, close: stop, killSync, click, tab, closeTabs, cancel, resume };
+  return { cdp, send, ev, until, navigate, shot, fresh, errors, close: stop, killSync, click, tab, closeTabs, cancel, resume };
 }
 
 // ---- the grant dialog ("Allow this agent?"), set as the case's grant, then Allow
@@ -308,7 +308,7 @@ export const PANE_CELLS = `(() => {
         for (const f of c.querySelectorAll(".out figure.plot")) if (f.querySelector("svg") && !f.sbBundle && ![...f.querySelectorAll("*")].some((e) => e.sbBundle)) out.push({ output_type: "display_data", data: { "image/svg+xml": "1" } });
         for (const p of c.querySelectorAll("pre.txt")) {
           for (const e of p.querySelectorAll("span.e")) out.push({ output_type: "error", ename: "", evalue: e.textContent.slice(0, 200) });
-          const t = [...p.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("");
+          const t = [...p.childNodes].filter((n) => n.nodeType === 3 || !n.classList.contains("e")).map((n) => n.textContent).join("");
           if (t) out.push({ output_type: "stream", text: t });
         }
         return out;
@@ -426,9 +426,12 @@ async function chatSurface(site, page) {
         const at = await page.ev(`(() => { const r = document.querySelector("#editor .mb-block").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
         for (const type of ["mousePressed", "mouseReleased"]) await page.send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", clickCount: 1 });
       }
-      if (!(await page.until(`document.activeElement?.tagName === "TEXTAREA" && !!document.activeElement.closest("#editor")`, 10000))) throw new Error("the composer's click didn't start writing");
+      // (the plain box's textarea, or the Markdown editor, which takes the box over and draws what is written: there the
+      //  words are compared, not their marks)
+      if (!(await page.until(`!!document.activeElement?.closest("#editor") && (document.activeElement.tagName === "TEXTAREA" || document.activeElement.isContentEditable)`, 10000))) throw new Error("the composer's click didn't start writing");
       await page.send("Input.insertText", { text: prompt });
-      if (!(await page.until(`document.activeElement?.value === ${JSON.stringify(prompt)}`, 5000))) throw new Error("the prompt didn't go into the composer");
+      const words = (t) => t.replace(/[^\p{L}\p{N}]+/gu, "");
+      if (!(await page.until(`(() => { const a = document.activeElement; return a?.tagName === "TEXTAREA" ? a.value === ${JSON.stringify(prompt)} : !!a?.closest("#editor") && a.innerText.replace(/[^\\p{L}\\p{N}]+/gu, "") === ${JSON.stringify(words(prompt))}; })()`, 5000))) throw new Error("the prompt didn't go into the composer: " + (await page.ev(`(document.querySelector("#editor")?.innerText ?? "").slice(0, 200)`)));
       await page.ev(`(document.querySelector("#send").click(), true)`);
       for (let t = Date.now(); A.asked.length === before && Date.now() - t < 10000; ) await sleep(50);
       const m = A.asked.at(-1);

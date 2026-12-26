@@ -19,6 +19,8 @@
 //
 //   node scripts/web-tests.mjs run TARGET [--shard K/N]  run all suites, or one stable shard; stop at the first failure
 //                                             (a target in WORKERS: that many at once, each one's output whole)
+//                                             (run web-runner, in CI on a pull request under PR CI fast: the suites
+//                                             the pull request changes, of any job, instead: scripts/changed-suites.mjs)
 //   node scripts/web-tests.mjs plan [TARGET] [--shard K/N] [--json]   the commands, without running them
 //   node scripts/web-tests.mjs check          every suite has a header; every target is run by a workflow
 //                                             and every workflow target has a suite; inline suites are
@@ -28,6 +30,7 @@ import { readFileSync, readdirSync, realpathSync } from "node:fs";
 import { constants } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { changedForJob, runChanged } from "./changed-suites.mjs";
 import { inForce, read as readQuarantine } from "./quarantine.mjs";
 
 const HEAD_LINES = 40;
@@ -218,7 +221,12 @@ export function check(all, workflows) {
 // pwa's long lists of independent suites, each with its own Miniflare or
 // reference server, port 0 and temporary profiles) run three at a time: one
 // at a time they took 9.4 and 6.8 minutes, the longest of their shards.
-export const WORKERS = { "web-runner": 3, "web-browser/latex": 2, "web-runner-sync.1": 2, "web-sync.1": 3, "web-sync.2": 3 };
+// web-artifacts.1 (the Agents page's suites, each with its own server on
+// port 0 and temporary profile, reading the one web/dist) runs two at a time:
+// one at a time it took 16 minutes of the job's 20.
+// web-artifacts.4 (a host's notebooks, each suite with its own host, site and
+// temporary profile) runs two at a time for the same reason.
+export const WORKERS = { "web-runner": 3, "web-browser/latex": 2, "web-runner-sync.1": 2, "web-hosts.1": 2, "web-artifacts.1": 2, "web-artifacts.4": 2, "web-sync.1": 3, "web-sync.2": 3 };
 
 export function shard(runs, spec) {
   if (spec === undefined) return runs;
@@ -492,6 +500,24 @@ export async function runSuites(runs, label, workers = 1) {
   return ran > 0 && ran === runs.length ? 0 : 1;
 }
 
+// A target's runs, less the quarantined ones: the run's exit code.
+function runTarget(runs, target, label = target) {
+  let skipped, list;
+  try {
+    list = readQuarantine(process.env.SB_QUARANTINE_LIST || undefined);
+    ({ keep: runs, skipped } = quarantined(runs, list));
+  } catch (e) {
+    console.error(`::error::the flake quarantine list is malformed: ${e.message}`);
+    return 1;
+  }
+  for (const { run, entry } of skipped) console.log(`quarantine: skipped (it runs nightly): ${run.target}: ${command(run)} (#${entry.issue}, until ${entry.expires})`);
+  if (runs.length === 0) {
+    console.log(`web-tests: every suite of ${label} is quarantined: nothing to run`);
+    return 0;
+  }
+  return runSuites(reportOnly(runs, list), label, WORKERS[target] ?? 1);
+}
+
 function main(argv) {
   const [cmd, ...rest] = argv;
   if (cmd === "check") {
@@ -537,9 +563,15 @@ function main(argv) {
   }
   if (cmd === "run" && (rest.length === 1 || (rest.length === 3 && rest[1] === "--shard"))) {
     const target = rest[0], spec = rest[1] === "--shard" ? rest[2] : undefined;
-    let runs;
+    let runs, all;
     try {
-      runs = shard(plan(allHeaders(), target), spec);
+      all = allHeaders();
+      const changed = target === "web-runner" && !spec ? changedForJob(headers) : null;
+      if (changed) {
+        const wanted = new Set(changed.map((h) => JSON.stringify(h)));
+        return runChanged(plan(all).filter((h) => wanted.has(JSON.stringify(h))), runTarget);
+      }
+      runs = shard(plan(all, target), spec);
     } catch (e) {
       console.error(e.message);
       return 2;
@@ -548,22 +580,8 @@ function main(argv) {
       console.error(`web-tests: no suite names target ${target}${spec ? ` in shard ${spec}` : ""}`);
       return 1;
     }
-    const label = target + (spec ? ` shard ${spec}` : "");
     // (after the shard: a skip never moves another suite to another shard)
-    let skipped, list;
-    try {
-      list = readQuarantine(process.env.SB_QUARANTINE_LIST || undefined);
-      ({ keep: runs, skipped } = quarantined(runs, list));
-    } catch (e) {
-      console.error(`::error::the flake quarantine list is malformed: ${e.message}`);
-      return 1;
-    }
-    for (const { run, entry } of skipped) console.log(`quarantine: skipped (it runs nightly): ${run.target}: ${command(run)} (#${entry.issue}, until ${entry.expires})`);
-    if (runs.length === 0) {
-      console.log(`web-tests: every suite of ${label} is quarantined: nothing to run`);
-      return 0;
-    }
-    return runSuites(reportOnly(runs, list), label, WORKERS[target] ?? 1);
+    return runTarget(runs, target, target + (spec ? ` shard ${spec}` : ""));
   }
   console.error(
     "usage: node scripts/web-tests.mjs run TARGET [--shard K/N] | plan [TARGET] [--shard K/N] [--json] | check",

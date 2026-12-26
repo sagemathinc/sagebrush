@@ -4,7 +4,8 @@
 // every decision about what to send.
 //
 // The token is the route's own (GET token: the session cookie, same-origin), sent as a Bearer on every other call and
-// fetched again a minute before it lapses.  Errors are CloudError: the HTTP status, the route's code, and on a 409 from
+// fetched again a minute before it lapses.  For an account with a key chain that GET answers with a challenge instead, and
+// this browser's device signs it (POST token).  Errors are CloudError: the HTTP status, the route's code, and on a 409 from
 // commit the volume's current generation and snapshot (ConflictHead), so a caller knows what to pull before it merges.
 
 export type Head = { snapshot: string | null; generation: number; etag: string; index: string[]; locator: unknown; sealed_meta: string };
@@ -45,17 +46,26 @@ const VID = /^[a-z2-7]{26}$/;
 // (fetch the token again this long before it lapses, so a call never carries one that expires in flight)
 const REFRESH_MS = 60_000;
 
+/** This browser's device in the account's key chain (e2e/device-keys.ts DeviceKeys) */
+export type CloudDevice = { cloudProof(challenge: string): Promise<{ device: string; sig: string }> };
+
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
 export class CloudClient {
   private readonly origin: string;
   private readonly fetchFn: Fetch;
   private readonly now: () => number;
+  private readonly device: (() => Promise<CloudDevice | null>) | undefined;
   private token: { value: string; expires: number } | null = null;
   private tokenLoad: Promise<string> | null = null;
+  /** the account this page is for (its hash): said with every request, which the route refuses (403 "account") when
+   *  another one's session is signed in; null: whichever is */
+  account: string | null = null;
 
-  /** origin: "" for this page's own; fetchFn and now: for tests (a test front's headers; a fake clock). */
-  constructor(origin = "", o: { fetch?: Fetch; now?: () => number } = {}) {
+  /** origin: "" for this page's own; device: this browser's device, asked for only when the token needs one;
+   *  fetchFn and now: for tests (a test front's headers; a fake clock). */
+  constructor(origin = "", o: { fetch?: Fetch; now?: () => number; device?: () => Promise<CloudDevice | null> } = {}) {
+    this.device = o.device;
     this.origin = origin.replace(/\/$/, "");
     this.fetchFn = o.fetch ?? ((i, n) => fetch(i, n));
     this.now = o.now ?? Date.now;
@@ -71,10 +81,20 @@ export class CloudClient {
     if (t && t.value !== failed && t.expires - REFRESH_MS > this.now()) return t.value;
     this.tokenLoad = (async () => {
       try {
-        const r = await this.fetchFn(this.origin + PREFIX + "token", { credentials: "same-origin" });
-        let v: { token: string; expires_ms: number };
-        try { v = (await this.parse(r)) as { token: string; expires_ms: number }; }
-        catch (e) { if (e instanceof CloudError) e.fromToken = true; throw e; }
+        const url = this.origin + PREFIX + "token";
+        type Got = { token: string; expires_ms: number };
+        let v: Got | { challenge: string };
+        try {
+          v = (await this.parse(await this.fetchFn(url, { credentials: "same-origin" }))) as typeof v;
+          if ("challenge" in v) {
+            // (no device in this browser, or one the account's key chain no longer has: removed from another of them, or
+            // reset here in another tab. Either way the person sets this browser up)
+            let proof: Awaited<ReturnType<CloudDevice["cloudProof"]>> | undefined;
+            try { proof = await (await this.device?.())?.cloudProof(v.challenge); } catch (e) { if ((e as { code?: unknown } | null)?.code !== "no_device") throw e; }
+            if (!proof) throw new CloudError(403, "device", "this account's drive opens only on its own devices: set up this browser from another of them (Sync panel)");
+            v = (await this.parse(await this.fetchFn(url, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ challenge: v.challenge, ...proof }) }))) as Got;
+          }
+        } catch (e) { if (e instanceof CloudError) e.fromToken = true; throw e; }
         this.token = { value: v.token, expires: v.expires_ms };
         return v.token;
       } finally {
@@ -88,7 +108,7 @@ export class CloudClient {
     if (r.ok) return r.json();
     let e: { error?: { code?: string; message?: string }; head?: Head } = {};
     try {
-      e = await r.json();
+      e = (await r.json()) ?? {};     // (`null` is JSON too: #13440)
     } catch {
       // (not the route's JSON: a proxy's page; the status alone)
     }
@@ -100,7 +120,7 @@ export class CloudClient {
     let used = "";
     const send = async (failed?: string) => {
       used = await this.bearer(failed);
-      const headers: Record<string, string> = { authorization: "Bearer " + used, ...(o.headers ?? {}) };
+      const headers: Record<string, string> = { authorization: "Bearer " + used, ...(this.account ? { "x-sagebrush-account": this.account } : {}), ...(o.headers ?? {}) };
       let body: BodyInit | undefined;
       if (o.json !== undefined) {
         body = JSON.stringify(o.json);
@@ -120,10 +140,43 @@ export class CloudClient {
     return vid;
   }
 
+  // ---- the feed of the account's volumes (web/cloud/sync/feed.ts)
+  private feedToken: string | undefined;
+  /** Where to connect for it, and the subprotocols that say as whom.  fresh: with a token other than the last one given
+   *  here, for a refused upgrade says nothing of why. */
+  async feed(fresh = false): Promise<{ url: string; protocols: string[] }> {
+    if (!this.account) throw new CloudError(0, "invalid", "the feed is an account's: none is said");
+    const token = (this.feedToken = await this.bearer(fresh ? this.feedToken : undefined));
+    const url = new URL(this.origin + PREFIX + "feed", location.href);
+    url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+    return { url: url.href, protocols: ["sagebrush-drive-feed", "token." + token, "account." + this.account] };
+  }
+
   // ---- volumes
   /** A new volume, at generation 0 with no snapshot.  config: the repository's sealed config, base64. */
   async createVolume(v: { sealed_meta: string; config: string; key_commitment: string; key?: string }): Promise<{ vid: string; generation: number; key?: string }> {
     return (await this.parse(await this.call("POST", "volumes", { json: v }))) as { vid: string; generation: number; key?: string };
+  }
+
+  /** The volume an answer of `own` names, which must be this page's account's. */
+  private owned(r: unknown): unknown {
+    const { vid, account } = r as { vid?: unknown; account?: unknown };
+    if (this.account && account !== this.account) throw new CloudError(403, "account", "another account is signed in here now: reload this page");
+    return vid;
+  }
+  /** The account's own volume (its My files), or null if it has none yet (GET own). */
+  async ownVolume(): Promise<string | null> {
+    const v = this.owned(await this.parse(await this.call("GET", "own")));
+    if (v === null) return null;
+    if (typeof v !== "string" || !VID.test(v)) throw new CloudError(0, "invalid", "the account's own volume: not a volume id");
+    return v;
+  }
+  /** Claims `vid` as the account's own volume if it has none: the own volume after (the first claim's, if another browser
+   *  claimed one first). */
+  async claimOwnVolume(vid: string): Promise<string> {
+    const v = this.owned(await this.parse(await this.call("POST", "own", { json: { vid: CloudClient.vid(vid) } })));
+    if (typeof v !== "string" || !VID.test(v)) throw new CloudError(0, "invalid", "the account's own volume: not a volume id");
+    return v;
   }
 
   /** The ids of the volume's key files (one this week, written at creation), for the passphrase to be tried on. */

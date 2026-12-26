@@ -67,7 +67,7 @@ function notebook(codes: string[], manual: number[] = [], scoped = false, outs =
   });
   return {
     r, globals, states, log,
-    set(i: number, code: string) { cells[i] = { ...cells[i], code }; },
+    set(i: number, code: string, manual = cells[i].manual) { cells[i] = { ...cells[i], code, manual }; },
     del(i: number) { const id = cells[i].id; cells = cells.filter((_, j) => j !== i); return id; },
     insert(i: number, cell: CellInfo) { cells.splice(i, 0, cell); },
     move(i: number, j: number) { const c = cells.splice(i, 1)[0]; cells.splice(j, 0, c); },
@@ -220,6 +220,139 @@ test("manual cells never run automatically, nor what is below them", async () =>
   assert.deepEqual((await nb.r.run(["c2"])).ran, ["c1", "c2"]);
 });
 
+test("a manual cell replaced by an unmarked one: the code only to be run by hand never runs, the new code once asked for", async () => {
+  const nb = notebook(["a = 1", "b = a", "c = b"], [1]);
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  nb.set(1, "b = a + 1", false);
+  assert.deepEqual((await nb.r.run(["c0"])).ran, ["c0"]);
+  assert.deepEqual(nb.states.get("c1"), { state: "stale", why: "changed" });
+  // (nor when every cell below runs, nor once what it reads is deleted, nor for a cell that reads it)
+  assert.deepEqual((await nb.r.run(["c0"], { all: true })).ran, ["c0"]);
+  const gone = notebook(["a = 1", "b = a"], [1]);
+  await gone.r.load();
+  gone.del(0);
+  gone.set(0, "print('new')", false);
+  assert.deepEqual((await gone.r.reordered()).ran, []);
+  gone.insert(1, { id: "c2", code: "c = b" });
+  assert.deepEqual((await gone.r.run(["c2"])).ran, ["c2"]);
+  // run (here for a cell that needs its new code), it is a cell like any other
+  assert.deepEqual((await nb.r.run(["c2"])).ran, ["c1", "c2"]);
+  assert.equal(nb.r.submitted("c1"), "b = a + 1");
+  assert.deepEqual((await nb.r.run(["c0"])).ran, ["c0", "c1", "c2"]);
+  // only the mark gone: its code is the page's, and runs
+  const same = notebook(["a = 1", "b = a"], [1]);
+  await same.r.load();
+  same.set(1, "b = a", false);
+  assert.deepEqual((await same.r.run(["c0"])).ran, ["c0", "c1"]);
+});
+
+test("Run stale and a manual cell replaced by an unmarked one: its new code runs when it is among the cells asked for, its old never", async () => {
+  const nb = notebook(["a = 1", "b = a", "c = b"], [1]);
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  nb.set(1, "b = a + 1", false);
+  await nb.r.run(["c0"]);
+  assert.deepEqual(nb.states.get("c1"), { state: "stale", why: "changed" });
+  assert.deepEqual((await nb.r.run([], { stale: true })).ran, []);
+  assert.equal(nb.r.submitted("c1"), "b = a");
+  assert.ok(nb.r.stale.has("c1") && nb.r.stale.has("c2"));
+  assert.deepEqual((await nb.r.run([...nb.r.stale], { stale: true })).ran, ["c1", "c2"]);
+  assert.equal(nb.r.submitted("c1"), "b = a + 1");
+  assert.equal(nb.r.stale.size, 0);
+});
+
+test("Run stale and a current manual cell replaced by an unmarked one: a stale cell never runs without it and shows current", async () => {
+  // its new code defines a name: it runs first
+  const nb = notebook(["a = 1", "b = 1", "c = a + b", "d = b"], [1]);
+  nb.r.budget = Infinity;
+  await nb.r.run(["c0", "c1", "c2", "c3"]);
+  nb.r.budget = 0;
+  await nb.r.run(["c0"]);
+  assert.deepEqual([...nb.r.stale], ["c2"]);
+  nb.set(1, "b = 5", false);
+  const { ran } = await nb.r.run([...nb.r.stale], { stale: true });
+  assert.ok(ran.indexOf("c1") >= 0 && ran.indexOf("c1") < ran.indexOf("c2"), ran.join());
+  assert.equal(nb.r.submitted("c1"), "b = 5");
+  assert.equal(nb.r.errors.size, 0);
+  for (const id of ["c2", "c3"]) assert.ok(ran.includes(id) || nb.r.stale.has(id), id);
+  // it changes a list in place, and the list's own cell is current, so isn't run: both wait, and say so
+  const up = notebook(["v = []", "v.append(2)", "k = 1", "print(v, k)"], [1]);
+  up.r.budget = Infinity;
+  await up.r.run(["c0", "c1", "c2", "c3"]);
+  up.r.budget = 0;
+  await up.r.run(["c2"]);
+  assert.deepEqual([...up.r.stale], ["c3"]);
+  up.set(1, "v.append(3)", false);
+  const ran2 = (await up.r.run([...up.r.stale], { stale: true })).ran;
+  for (const id of ["c1", "c3"]) assert.ok(ran2.includes(id) || up.r.stale.has(id), id + ": " + ran2.join());
+  if (ran2.includes("c3")) assert.ok(ran2.includes("c0") && ran2.includes("c1"), ran2.join());
+  // its old code changed a list in place, its new code doesn't: the list is made again, or shown stale with its readers
+  const old = notebook(["v = []", "v.append(2); w = 1", "k = 1", "print(v, k, w)", "u = v"], [1]);
+  old.r.budget = Infinity;
+  await old.r.run(["c0", "c1", "c2", "c3", "c4"]);
+  old.r.budget = 0;
+  await old.r.run(["c2"]);
+  old.set(1, "w = 5", false);
+  const ran3 = (await old.r.run([...old.r.stale], { stale: true })).ran;
+  for (const id of ["c0", "c1", "c3", "c4"]) assert.ok(ran3.includes(id) || old.r.stale.has(id), id + ": " + ran3.join());
+  if (ran3.includes("c3")) assert.ok(ran3.indexOf("c0") >= 0 && ran3.indexOf("c0") < ran3.indexOf("c3"), ran3.join());
+});
+
+test("a manual cell replaced by an unmarked one runs first for a cell asked for that needs it, whatever way", async () => {
+  // changed in place: the new updater, with the cell it updates, before the reader; never on its own
+  const nb = notebook(["v = []", "v.append(1)", "print(v)"], [1]);
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  nb.set(1, "v.append(2)", false);
+  assert.deepEqual((await nb.r.reordered()).ran, []);
+  assert.deepEqual((await nb.r.run(["c0"])).ran, ["c0"]);
+  assert.deepEqual((await nb.r.run(["c2"])).ran, ["c0", "c1", "c2"]);
+  assert.equal(nb.r.submitted("c1"), "v.append(2)");
+  assert.equal(nb.r.stale.size, 0);
+  // (its new code changes nothing the reader reads, and its old code never ran: the reader runs without it)
+  const none = notebook(["v = []", "v.append(1)", "print(v)"], [1]);
+  await none.r.load();
+  none.set(1, "w = 1", false);
+  assert.deepEqual((await none.r.run(["c2"])).ran, ["c0", "c2"]);
+});
+
+test("a manual cell replaced by an unmarked one runs first for a reader above it, and for one of its output", async () => {
+  // a definition below its reader
+  const below = notebook(["print(y)", "y = 1"], [1]);
+  await below.r.load();
+  below.set(1, "y = 2", false);
+  assert.deepEqual((await below.r.run(["c0"])).ran, ["c1", "c0"]);
+  // the output `_` reads
+  const out = notebook(["1 + 1", "_ + 1"], [0], false, true);
+  await out.r.load();
+  await out.r.run(["c0"]);
+  out.set(0, "2 + 2", false);
+  assert.deepEqual((await out.r.run(["c1"])).ran, ["c0", "c1"]);
+});
+
+test("a manual cell replaced by an unmarked one, not run: a cell that would show what its old code left waits, stale", async () => {
+  // its old code ran, on input that changed since, and its new code defines nothing: what it left isn't shown as current
+  const left = notebook(["a = 1", "b = a", "c = b"], [1]);
+  left.r.budget = Infinity;
+  await left.r.load();
+  await left.r.runAll();
+  left.set(0, "a = 2");
+  await left.r.run(["c0"]);
+  left.set(1, "print('new')", false);
+  const rep = await left.r.run(["c2"]);
+  assert.deepEqual([rep.ran, rep.stale.sort()], [[], ["c1", "c2"]]);
+});
+
+test("a manual cell replaced by an unmarked one, not run: a cell only brought in with the one asked for waits for it", async () => {
+  // (another updater of the same object)
+  const family = notebook(["v = []", "w = 1", "v.append(5)", "v.append(w)"], [1]);
+  await family.r.load();
+  family.set(1, "w = 2", false);
+  assert.deepEqual((await family.r.run(["c2"])).ran, ["c0", "c2"]);
+  assert.ok(family.r.stale.has("c3"));
+});
+
 test("ties follow the page order", async () => {
   const nb = notebook(["a = 1", "print(a, 1)", "print(a, 2)"]);
   nb.r.budget = Infinity;
@@ -228,6 +361,257 @@ test("ties follow the page order", async () => {
   nb.move(2, 1);
   nb.r.reordered();
   assert.deepEqual((await nb.r.run(["c0"])).ran, ["c0", "c2", "c1"]);
+});
+
+test("a change from elsewhere, held: nothing runs, what it affects is stale till a run", async () => {
+  // never run: a cell removed
+  const nb = notebook(["a = 1", "b = a", "print(b)", "c = 1"]);
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  nb.del(0);
+  let rep = await nb.r.reordered({ hold: true });
+  assert.deepEqual([rep.ran, rep.stale], [[], ["c1", "c2"]]);
+  // run, then a definition removed, and one moved: the same, and only what they affect
+  const two = notebook(["x = 1", "x = 2", "print(x)", "y = 1"], [], true);
+  two.r.budget = Infinity;
+  await two.r.load();
+  await two.r.runAll();
+  two.move(1, 2); // x = 1, print(x), x = 2
+  rep = await two.r.reordered({ hold: true });
+  assert.deepEqual(rep.ran, []);
+  assert.ok(two.r.stale.has("c2") && !two.r.stale.has("c0") && !two.r.stale.has("c3"));
+  // (a later change held or not runs none of what waits; the person's run does)
+  assert.deepEqual((await two.r.reordered()).ran, []);
+  assert.deepEqual((await two.r.run(["c2"])).ran, ["c2"]);
+  two.del(0);
+  rep = await two.r.reordered({ hold: true });
+  assert.deepEqual(rep.ran, []);
+  assert.ok(two.r.stale.has("c2"));
+  // an updater removed: its family waits, to be run whole
+  const v = notebook(["v = [1]", "v.append(2)", "print(v)"]);
+  v.r.budget = Infinity;
+  await v.r.load();
+  await v.r.runAll();
+  v.del(1);
+  rep = await v.r.reordered({ hold: true });
+  assert.deepEqual([rep.ran, [...v.r.stale].sort()], [[], ["c0", "c2"]]);
+  assert.deepEqual((await v.r.run(["c2"])).ran, ["c0", "c2"]);
+});
+
+// (a notebook whose cells another program can write: `write`, or with `other` false the person)
+const shared = async (codes: string[]) => {
+  const nb = notebook(codes), theirs = new WeakSet<object>();
+  nb.r.budget = Infinity;
+  nb.r.host.elsewhere = (v) => theirs.has(v);
+  const write = (i: number, code: string, other = true) => { const v = { text: code }; if (other) theirs.add(v); nb.r.host.cells()[i] = { ...nb.r.host.cells()[i], code, version: v }; };
+  codes.forEach((c, i) => write(i, c, false));
+  await nb.r.load();
+  const note = (id: string) => { const s = nb.states.get(id); return s?.state === "stale" ? s.note : undefined; };
+  return { ...nb, write, note };
+};
+
+test("a Run that waited doesn't run a text another program wrote meanwhile, nor what needs it", async () => {
+  const make = shared;
+  // the cell itself: pressed, then changed there
+  const nb = await make(["a = 1", "b = a", "c = 1"]);
+  await nb.r.run(["c0"]);
+  let p = nb.r.run(["c1"]);
+  nb.write(1, "b = a + 666");
+  let rep = await p;
+  assert.deepEqual([rep.ran, rep.notRun, rep.stale], [[], ["c1"], []]); // (it ran with c0 before: still up to date)
+  assert.match(nb.note("c1")!, /changed in the file after you pressed Run/);
+  assert.equal(nb.r.submitted("c1"), "b = a");
+  // (pressed again, with that text shown: it runs; and so does what the person types while a Run waits)
+  assert.deepEqual((await nb.r.run(["c1"])).ran, ["c1"]);
+  assert.equal(nb.r.submitted("c1"), "b = a + 666");
+  p = nb.r.run(["c1"]);
+  nb.write(1, "b = a + 2", false);
+  assert.deepEqual((await p).ran, ["c1"]);
+  assert.equal(nb.r.submitted("c1"), "b = a + 2");
+  // (a cell the Run doesn't cover: no matter)
+  p = nb.r.run(["c1"]);
+  nb.write(2, "c = 666");
+  assert.deepEqual((await p).ran, ["c1"]);
+  assert.equal(nb.r.submitted("c2"), "c = 1");
+  // a cell the Run brings along: neither runs, also when the new text no longer defines what's needed
+  for (const text of ["a = 666", "z = 666"]) {
+    const two = await make(["a = 0", "b = a"]);
+    two.write(0, "a = 1", false); // (edited, not run)
+    p = two.r.run(["c1"], { pending: ["c0"] });
+    two.write(0, text);
+    rep = await p;
+    assert.deepEqual([rep.ran, rep.stale.sort()], [[], ["c0", "c1"]], text);
+    assert.match(two.note("c1")!, /a cell it needs changed/);
+    assert.equal(two.r.submitted("c0"), "a = 0");
+  }
+  // a stale cell above it, registered as it was: brought along by the Run too
+  const old = await make(["a = 1", "b = a", "c = 1"]);
+  p = old.r.run(["c1"]);
+  old.write(0, "a = 666");
+  rep = await p;
+  assert.deepEqual([rep.ran, rep.notRun?.sort()], [[], ["c0", "c1"]]);
+  // (one that ran and is up to date isn't run again: its value is what the person saw)
+  const done = await make(["a = 1", "b = a"]);
+  await done.r.run(["c0"]);
+  p = done.r.run(["c1"]);
+  done.write(0, "a = 666");
+  assert.deepEqual((await p).ran, ["c1"]);
+  assert.equal(done.r.submitted("c0"), "a = 1");
+  // a cell that would run after it, as it needs it: not run either (nor its older text), nor what needs that one; the
+  // others that need it run
+  const down = await make(["a = 1", "b = a", "c = b", "d = a"]);
+  await down.r.runAll();
+  down.log.length = 0;
+  p = down.r.run(["c0"]);
+  down.write(1, "b = a + 666");
+  rep = await p;
+  assert.deepEqual([down.log, rep.notRun?.sort(), rep.stale.sort()], [["c0", "c3"], ["c1", "c2"], ["c1", "c2"]]);
+  assert.match(down.note("c1")!, /not run: changed in the file after you pressed Run/);
+  assert.match(down.note("c2")!, /a cell it needs changed/);
+  assert.deepEqual((await down.r.run(["c2"])).ran, ["c1", "c2"]);
+  assert.equal(down.r.submitted("c1"), "b = a + 666");
+  // (nothing changed meanwhile: all of them)
+  assert.deepEqual((await down.r.run(["c0"])).ran, ["c0", "c1", "c2", "c3"]);
+  // (…nor a cell that changes the same object as it does: `v` would be left with only a part of what is done to it)
+  const one = await make(["a = 1", "v = [a]", "v.append(a)", "v.append(2)", "print(v)", "print(a)"]);
+  await one.r.runAll();
+  one.log.length = 0;
+  p = one.r.run(["c0"]);
+  one.write(3, "v.append(666)");
+  rep = await p;
+  assert.deepEqual([one.log, rep.notRun?.sort(), rep.stale.sort()], [["c0", "c1", "c5"], ["c2", "c3", "c4"], ["c2", "c3", "c4"]]);
+  assert.match(one.note("c3")!, /not run: changed in the file after you pressed Run/);
+  assert.match(one.note("c2")!, /a cell it needs changed/);
+  // Run all: the others run; `seen`: taken before the call
+  const all = await make(["a = 1", "b = a", "c = 1"]);
+  p = all.r.runAll();
+  all.write(0, "a = 666");
+  rep = await p;
+  assert.deepEqual([rep.ran, rep.stale.sort()], [["c2"], ["c0", "c1"]]);
+  const seen = all.r.seenNow();
+  all.write(2, "c = 666");
+  assert.deepEqual((await all.r.run(["c2"], { seen })).ran, []);
+  assert.deepEqual((await all.r.run(["c2"])).ran, ["c2"]);
+});
+
+test("runs an earlier page began, gone on with: nothing they need runs again, and what depends on them runs after them or waits", async () => {
+  // (taken back with c1 running: c0 and c4 ran there before; c1 changes c0's object in place, and c3 does too)
+  const back = async () => {
+    const nb = notebook(["x = [1]", "x.append(2)\ny = 1", "print(y)", "x.append(3)\nprint(y)", "print(x)"]);
+    nb.r.budget = Infinity;
+    nb.globals.set("x", "c0@0");
+    await nb.r.load({ fresh: new Set(["c0", "c4"]) });
+    return nb;
+  };
+  let nb = await back();
+  let rep = await nb.r.run(["c1"], { goesOn: { readers: true } });
+  assert.deepEqual([nb.log.filter((l) => /^c/.test(l))[0], rep.ran.includes("c0"), rep.ran.includes("c2")], ["c1", false, true]);
+  assert.ok(!nb.r.stale.has("c0") && !nb.r.stale.has("c1") && !nb.r.stale.has("c2"));
+  nb = await back();
+  rep = await nb.r.run(["c1"], { goesOn: { readers: false } });
+  assert.deepEqual([rep.ran, nb.log.filter((l) => /^c/.test(l))], [["c1"], ["c1"]]);
+  assert.ok(["c2", "c3"].every((id) => nb.r.stale.has(id) && rep.stale.includes(id)) && !nb.r.stale.has("c0"));
+  // (a cell it needs whose text is another now: not run either)
+  nb = notebook(["a = 1", "b = a", "c = b"]);
+  nb.r.budget = Infinity;
+  nb.globals.set("a", "c0@0");
+  await nb.r.load();
+  rep = await nb.r.run(["c1"], { goesOn: { readers: false } });
+  assert.deepEqual([rep.ran, [...nb.r.stale].sort()], [["c1"], ["c0", "c2"]]);
+  // (and the next Run is as any other)
+  assert.deepEqual((await nb.r.run(["c2"])).ran.sort(), ["c0", "c1", "c2"]);
+});
+
+test("what a waiting Run leaves alone is decided once: no later round runs it, nothing else is touched", async () => {
+  // Run all, Run stale: what runs doesn't bring back a cell below it that was left alone
+  for (const how of ["all", "stale"]) {
+    const nb = await shared(["a = 1", "b = a + 1", "print(b)", "c = 1"]);
+    const p = how === "all" ? nb.r.runAll() : nb.r.run([...nb.r.stale]);
+    nb.write(1, "b = a + 2");
+    const rep = await p;
+    assert.deepEqual([rep.ran.sort(), rep.notRun, rep.stale.sort()], [["c0", "c3"], ["c1", "c2"], ["c1", "c2"]], how);
+    assert.match(nb.note("c1")!, /not run: changed/);
+    assert.match(nb.note("c2")!, /a cell it needs/);
+  }
+  // a need typed while it waits
+  const typed = await shared(["a = 1", "print(0)"]);
+  let p = typed.r.run(["c1"]);
+  typed.write(1, "print(a)", false);
+  typed.write(0, "a = 2");
+  let rep = await p;
+  assert.deepEqual([rep.ran, rep.notRun!.sort()], [[], ["c0", "c1"]]);
+  // an edit the Run doesn't need: as it was (up to date, not submitted)
+  const other = await shared(["a = 1", "print(0)"]);
+  await other.r.run(["c0"]);
+  other.write(0, "a = 2");
+  p = other.r.run(["c1"], { pending: ["c0"] });
+  other.write(0, "a = 3");
+  rep = await p;
+  assert.deepEqual([rep.ran, rep.notRun, other.r.stale.has("c0"), other.r.submitted("c0")], [["c1"], undefined, false, "a = 1"]);
+  // a definition left alone keeps its value for the next Run
+  const kept = await shared(["a = 1", "print(a)"]);
+  await kept.r.run(["c0"]);
+  p = kept.r.run(["c0"]);
+  const q = kept.r.run(["c1"]);
+  kept.write(0, "a = 2");
+  assert.deepEqual([(await p).ran, (await p).notRun, (await q).ran, kept.r.submitted("c0")], [[], ["c0"], ["c1"], "a = 1"]);
+  // and pressed again, the reader runs nothing that is no longer on the page
+  const again = await shared(["a = 1", "print(a)"]);
+  await again.r.run(["c0"]);
+  again.write(0, "a = 2");
+  p = again.r.run(["c1"], { pending: ["c0"] });
+  again.write(0, "z = 3");
+  rep = await p;
+  assert.deepEqual([rep.ran, rep.notRun!.sort()], [[], ["c0", "c1"]]);
+  assert.deepEqual((await again.r.run(["c1"])).ran, ["c1"]);
+  // an object changed in place: its definition, which the Run would run first
+  const list = await shared(["l = []", "l.append(1)", "print(l)"]);
+  await list.r.run(["c0"]);
+  p = list.r.run(["c1"]);
+  list.write(0, "l = [5]");
+  rep = await p;
+  assert.deepEqual([rep.ran, rep.notRun!.sort()], [[], ["c0", "c1"]]);
+});
+
+test("a skipped Run's new text is what a later Run of a cell that needs it runs first; an unchanged one isn't run again", async () => {
+  // an object changed in place: the cell edited here, its Run skipped as the definition changed in the file
+  const list = await shared(["values = []", "values.append(1)", "print(values)"]);
+  await list.r.runAll();
+  list.write(1, "values.append(2)", false);
+  let p = list.r.run(["c1"]);
+  list.write(0, "values = [10]");
+  assert.deepEqual([(await p).ran, (await p).notRun!.sort()], [[], ["c0", "c1"]]);
+  assert.deepEqual((await list.r.run(["c2"])).ran, ["c0", "c1", "c2"]);
+  assert.deepEqual([list.r.submitted("c0"), list.r.submitted("c1")], ["values = [10]", "values.append(2)"]);
+  // (then nothing waits any more)
+  assert.deepEqual((await list.r.run(["c2"])).ran, ["c2"]);
+  // a cell never submitted
+  const fresh = await shared(["values = []", "print(values)"]);
+  await fresh.r.runAll();
+  fresh.r.host.cells().splice(1, 0, { id: "new", code: "values.append(2)", version: {} });
+  p = fresh.r.run(["new"]);
+  fresh.write(0, "values = [10]");
+  assert.deepEqual((await p).ran, []);
+  assert.deepEqual((await fresh.r.run(["c1"])).ran, ["c0", "new", "c1"]);
+  assert.equal(fresh.r.submitted("new"), "values.append(2)");
+  // a name defined
+  const name = await shared(["a = 1", "b = a", "print(b)"]);
+  await name.r.runAll();
+  name.write(0, "a = 2", false);
+  name.write(1, "b = a + 1", false);
+  p = name.r.run(["c1"], { pending: ["c0"] });
+  name.write(0, "a = 10");
+  assert.deepEqual((await p).ran, []);
+  assert.deepEqual((await name.r.run(["c2"])).ran, ["c0", "c1", "c2"]);
+  assert.deepEqual([name.r.submitted("c0"), name.r.submitted("c1")], ["a = 10", "b = a + 1"]);
+  // skipped with the text it ran with: its value is good, and it isn't run again
+  const same = await shared(["a = 1", "b = a", "print(b)"]);
+  await same.r.runAll();
+  same.write(0, "a = 2", false);
+  p = same.r.run(["c1"], { pending: ["c0"] });
+  same.write(0, "z = 3");
+  assert.deepEqual([(await p).ran, (await p).notRun!.sort()], [[], ["c0", "c1"]]);
+  assert.deepEqual((await same.r.run(["c2"])).ran, ["c2"]);
 });
 
 test("cycles and syntax errors", async () => {
@@ -1550,4 +1934,205 @@ test("plan: each name resolves to its nearest definition above; a cell that does
   assert.deepEqual(await nb.r.plan(["c2"], ["c0", "c1", "c2"]), ["c1"]);
   const bad = notebook(["a = (", "print(a)"]);
   assert.deepEqual(await bad.r.plan(["c1"], ["c0", "c1"]), []);
+});
+
+// otherwise(): which outputs would be others were the cells as given.  Checked against running both: small programs of
+// numbers and lists, run in page order, and every cell whose output differs must be named.
+type Item = { id: string; code: string };
+async function otherwise(now: Item[], then: Item[], shows = (code: string, _id: string) => /^(sum\(|\d)/.test(code), sage = false) {
+  const r: Reactive = new Reactive({
+    cells: () => now,
+    analyze: async (code) => {
+      if (/broken/.test(code)) return { error: { kind: "analyzer", message: "no answer" } };
+      try { return analyzeCell(code, "c", sage ? { mode: "sage" } : {}); } catch (e: any) { return { error: { kind: "syntax", message: e.message } }; }
+    },
+    execute: async (id, code) => {
+      const io = (re: RegExp) => [...code.matchAll(re)].map((m) => "/home/" + m[1]);
+      return { ok: true, ms: 1, shown: shows(code, id), files: { reads: io(/open\('(\w+)'\)/g), writes: io(/open\('(\w+)', 'w'\)/g) } };
+    },
+    forget: async () => {},
+    status() {},
+    rename: async ({ name, cells, taken }) => { const m = renameRedefinitions(cells, name, new Set(taken), "python", SCOPE_SEP); return m ? [...m] : null; },
+  });
+  await r.run(now.map((c) => c.id));
+  const before = r.graph.version;
+  const got = await r.otherwise(now, then);
+  assert.equal(r.graph.version, before, "the page's own graph is left as it was");
+  return got;
+}
+const items = (o: Record<string, string>, order: string) => order.split(" ").map((id) => ({ id, code: o[id] }));
+
+test("otherwise: what would read from other cells", async () => {
+  const of = async (o: Record<string, string>, a: string, b: string, edit: Record<string, string> = {}) => [...await otherwise(items(o, a), items({ ...o, ...edit }, b))].join(" ");
+  const v = { a: "v = [1]", u: "v.append(2)", b: "v = [3]", p: "print(v)", y: "y = sum(v)", q: "print(y)", n: "v.append(4)" };
+  assert.equal(await of(v, "a u b p y q", "a b u p y q"), "u p y q");
+  assert.equal(await of(v, "a b p", "a n b p"), "");
+  assert.equal(await of(v, "a b p", "a b n p"), "p");
+  const o = { a: "1 + 1", b: "3 + 4", r: "print(_)", s: "print(__)" };
+  assert.equal(await of(o, "a b r", "b a r"), "r");
+  assert.equal(await of(o, "a b r s", "b a r s"), "r s");
+  assert.equal(await of(o, "a b r", "a b r", { a: "2 + 2" }), "a");
+  assert.equal(await of(o, "a b r", "a b r", { b: "z = 1" }), "b r");
+  assert.equal(await of({ a: "1 + 1", b: "print(1)", s: "print(__)" }, "a b s", "a b s", { b: "3 + 4" }), "b s");
+  const x = { a: "x = 1", b: "x = 5", c: "x += 1", r: "print(x)", m: "import math", k: "import math", t: "print(math.pi)", z: "z = 0" };
+  assert.equal(await of(x, "a b c r", "b a c r"), "c r");
+  assert.equal(await of(x, "a r", "a r b"), "");
+  assert.equal(await of(x, "a b r z", "z a b r"), "");
+  assert.equal(await of(x, "m t", "k m t"), "");
+  // (a new item that may show a value: `__` may be from any of three)
+  const n = { a: "1 + 1", b: "2 + 2", c: "3 + 3", p: "print(9)", s: "print(__)" };
+  assert.equal(await of(n, "a b c s", "a b p s"), "s");
+  // (an item that changes may show a value, or none, now)
+  const d = { a: "d = {}", e: "d = {'k': 5}", b: "10 + 10", g: "d.get('k')", c: "1 + 1", r: "print(_)", s: "print(__)" };
+  const got = (a: string, b: string, shows: RegExp) => otherwise(items(d, a), items({ ...d, a: d.e, e: d.a }, b), (code) => shows.test(code));
+  assert.deepEqual([...await got("a b g r", "a b g r", /^\d/)], ["a", "g", "r"]);
+  assert.deepEqual([...await got("e b c g s", "e b c g s", /^\d|get/)], ["e", "g", "s"]);
+  // (a file a new or an edited item may write)
+  const f = { w: "open('f', 'w').write('one');", p: "print(open('f').read())", n: "open('f', 'w').write('two');", q: "print(len(open('f').read()))", z: "z = 1" };
+  assert.equal(await of(f, "w p z", "w p z n"), "p");
+  assert.equal(await of(f, "w p z", "w p z", { z: f.n }), "p z");
+  assert.equal(await of(f, "w p z", "w p q z"), "");
+  // (several var() cells: a reader has the name from the nearest above)
+  const sv = { a: "var('x')", p: "print(x^2)", b: "var('x y')", c: "f(x) = x^2", z: "z = 0" };
+  for (const then of ["a p b", "a p c", "a p z"]) assert.deepEqual([...await otherwise(items(sv, "a p"), items(sv, then), () => false, true)], [], then);
+  assert.deepEqual([...await otherwise(items(sv, "a p"), items(sv, "a b p"), () => false, true)], ["p"]);
+  await assert.rejects(of({ a: "x = 1", p: "print(x)", b: "x = 7 # broken" }, "a p", "a b p"));
+  const w = { a: "x = 1; w = 1", b: "x = 2; v = 2", r: "print(x, w, v)" };
+  assert.equal(await of(w, "a b r", "b a r"), "r");
+});
+
+test("otherwise: no output that running would change is left out", async () => {
+  let seed = +(process.env.SB_FUZZ_SEED ?? 7);
+  const rnd = (n: number) => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) % n; };
+  // (runs a page anew with the scheduler itself, its cells' code on numbers; null: a cell had an error or raised)
+  const run = async (cells: Item[]): Promise<{ out: Map<string, string>; showed: Set<string> } | null> => {
+    const showed = new Set<string>(), vars = new Map<string, number[]>(), out = new Map<string, string>(), sum = (l: number[]) => l.reduce((a, b) => a + b, 0);
+    const r: Reactive = new Reactive({
+      cells: () => cells,
+      analyze: async (code) => analyzeCell(code),
+      execute: async (id, code) => {
+        const N = "([xyz](?:\u02b9\\d+)?)", at = (re: string) => new RegExp(`^${re}$`).exec(code);
+        const get = (n: string) => { if (!vars.has(n)) throw new RangeError(n); return vars.get(n)!; };
+        let m, o = "", shown = false;
+        try {
+          if ((m = at(`${N} = \\[(\\d+)\\]`))) vars.set(m[1], [+m[2]]);
+          else if ((m = at(`${N}\\.append\\((\\d+)\\)`))) get(m[1]).push(+m[2]);
+          else if ((m = at(`${N} = ${N} \\+ \\[(\\d+)\\]`))) vars.set(m[1], [...get(m[2]), +m[3]]);
+          else if ((m = at(`${N} = \\[sum\\(${N}\\)\\]`))) vars.set(m[1], [sum(get(m[2]))]);
+          else if ((m = at(`print\\(${N}, ${N}\\)`))) o = JSON.stringify([get(m[1]), get(m[2])]);
+          else if ((m = at("print\\((_+)\\)"))) o = out.get(new RegExp(`(?:^| )${m[1]}=(c\\d+)`).exec(r.graph.outputProviders().get(id) ?? "")?.[1] ?? "") ?? "none";
+          else if ((m = at(`even\\(${N}\\)`))) { const n = sum(get(m[1])); if ((shown = n % 2 === 0)) o = String(n); }
+          else if ((m = at(`sum\\(${N}\\)`))) { o = String(sum(get(m[1]))); shown = true; }
+          else throw new Error(code);
+        } catch (e) { if (e instanceof RangeError) return { ok: false, ms: 1 }; throw e; }
+        out.set(id, o);
+        if (shown) showed.add(id);
+        return { ok: true, ms: 1, shown };
+      },
+      forget: async (names) => { for (const n of names) vars.delete(n); },
+      status() {},
+      rename: async ({ name, cells, taken }) => { const m = renameRedefinitions(cells, name, new Set(taken), "python", SCOPE_SEP); return m ? [...m] : null; },
+    });
+    await r.runAll();
+    return r.errors.size || [...r.outcome.values()].some((x) => x !== "ok") ? null : { out, showed };
+  };
+  const name = () => "xyz"[rnd(3)];
+  const code = () => [() => `${name()} = [${rnd(90)}]`, () => `${name()}.append(${rnd(90)})`, () => ((n) => `${n} = ${n} + [${rnd(90)}]`)(name()), () => { const a = name(), b = name(); return a === b ? `${a} = [1]` : `${a} = [sum(${b})]`; }, () => `print(${name()}, ${name()})`, () => `print(${"_".repeat(1 + rnd(2))})`, () => `sum(${name()})`, () => `even(${name()})`][rnd(8)]();
+  let compared = 0, moved = 0, named = 0, all = 0;
+  const rounds = +(process.env.SB_FUZZ_ROUNDS ?? 250);
+  for (let k = 0; k < rounds; k++) {
+    let id = 0;
+    const now: Item[] = ["x", "y", "z"].map((n) => ({ id: `c${id++}`, code: `${n} = [${rnd(90)}]` }));
+    for (let i = 3 + rnd(7); i > 0; i--) now.splice(3 + rnd(now.length - 2), 0, { id: `c${id++}`, code: code() });
+    const then = now.map((c) => ({ ...c }));
+    for (let i = 1 + rnd(2); i > 0; i--) {
+      const at = rnd(then.length), what = rnd(4);
+      if (what === 0) then[at].code = code();
+      else if (what === 1) then.splice(at, 1);
+      else if (what === 2) then.splice(at, 0, { id: `c${id++}`, code: code() });
+      else then.splice(rnd(then.length), 0, ...then.splice(at, 1));
+    }
+    const a = await run(now), b = await run(then);
+    if (!a || !b) continue;
+    compared++;
+    const got = await otherwise(now, then, (_code, id) => a.showed.has(id));
+    all += now.length;
+    named += got.size;
+    for (const [c, o] of a.out) if (b.out.has(c) && b.out.get(c) !== o) {
+      moved++;
+      assert.ok(got.has(c), `${c} (${o} -> ${b.out.get(c)}) of ${JSON.stringify(now)} -> ${JSON.stringify(then)}: ${[...got]}`);
+    }
+  }
+  assert.ok(compared > rounds / 5 && moved > compared / 4 && named < all / 2, `${compared} compared, ${moved} outputs moved, ${named} of ${all} named`);
+});
+
+test("Run stale, waited: a stale cell another program rewrote isn't run, nor its stale reader; the rest are", async () => {
+  // never run: every cell is stale
+  const nb = await shared(["a = 1", "b = a", "c = 1", "print(c)"]);
+  assert.deepEqual([...nb.r.stale].sort(), ["c0", "c1", "c2", "c3"]);
+  let p = nb.r.run([...nb.r.stale], { stale: true });
+  nb.write(0, "a = 666");
+  let rep = await p;
+  assert.deepEqual([rep.ran, rep.notRun?.sort(), rep.stale.sort()], [["c2", "c3"], ["c0", "c1"], ["c0", "c1"]]);
+  assert.deepEqual((await nb.r.run([...nb.r.stale], { stale: true })).ran, ["c0", "c1"]);
+  assert.equal(nb.r.submitted("c0"), "a = 666");
+  // stale through the budget: ran before, then what they need changed
+  const old = await shared(["s = 0", "a = s", "b = a", "c = s", "print(c)"]);
+  await old.r.runAll();
+  old.write(0, "s = 1", false);
+  await old.r.run(["c0"], { budget: 0 });
+  assert.deepEqual([...old.r.stale].sort(), ["c1", "c2", "c3", "c4"]);
+  p = old.r.run([...old.r.stale], { stale: true });
+  old.write(1, "a = s + 666");
+  rep = await p;
+  assert.deepEqual([rep.ran, rep.notRun?.sort(), rep.stale.sort(), old.r.submitted("c1")], [["c3", "c4"], ["c1", "c2"], ["c1", "c2"], "a = s"]);
+  assert.deepEqual((await old.r.run([...old.r.stale], { stale: true })).ran, ["c1", "c2"]);
+});
+
+test("a cell that would run because the Run brings along what it needs: not run with a text another program wrote meanwhile", async () => {
+  // (c1 is pressed; c0, never run, runs before it, and so c2 and c3 after it)
+  const make = () => shared(["x = 1", "print(x)", "y = x + 1", "print(y)", "print(x, 0)"]);
+  const nb = await make();
+  const p = nb.r.run(["c1"]);
+  nb.write(2, "y = x + 20");
+  const rep = await p;
+  assert.deepEqual([rep.ran.sort(), rep.notRun?.sort(), rep.stale.sort()], [["c0", "c1", "c4"], ["c2", "c3"], ["c2", "c3"]]);
+  assert.match(nb.note("c2")!, /changed in the file after you pressed Run/);
+  assert.match(nb.note("c3")!, /a cell it needs changed/);
+  // (pressed with that text shown: it runs)
+  assert.deepEqual((await nb.r.run(["c3"])).ran, ["c2", "c3"]);
+  assert.equal(nb.r.submitted("c2"), "y = x + 20");
+  // (nothing changed: all of them)
+  assert.deepEqual((await (await make()).r.run(["c1"])).ran.sort(), ["c0", "c1", "c2", "c3", "c4"]);
+});
+
+test("a cell another program wrote while a Run waited isn't run with its older text, whichever way the Run comes to it", async () => {
+  // (typed, not run: as it was run it needs the cell that's pressed)
+  const typed = await shared(["b = 1", "a = b + 1", "print(a)"]);
+  await typed.r.runAll();
+  typed.write(1, "a = 5", false);
+  let p = typed.r.run(["c0"]);
+  typed.write(1, "a = b + 20");
+  let rep = await p;
+  assert.deepEqual([rep.ran, rep.notRun?.sort(), typed.r.submitted("c1")], [["c0"], ["c1", "c2"], "a = b + 1"]);
+  assert.match(typed.note("c1")!, /changed in the file after you pressed Run/);
+  assert.deepEqual((await typed.r.run(["c2"])).ran, ["c1", "c2"]);
+  assert.equal(typed.r.submitted("c1"), "a = b + 20");
+  // (what's typed in the pressed cell meanwhile gives another one what it reads)
+  const reads = await shared(["a = 0", "z = 1", "print(a)"]);
+  await reads.r.runAll();
+  reads.write(0, "print(z)", false);
+  await reads.r.run(["c0"]);
+  p = reads.r.run(["c0"]);
+  reads.write(2, "print(a, 666)");
+  reads.write(0, "a = 2", false);
+  rep = await p;
+  assert.deepEqual([rep.ran, rep.notRun, reads.r.submitted("c2")], [["c0"], ["c2"], "print(a)"]);
+  // (one object changed in more than one cell: none of them without the one that was written)
+  const one = await shared(["l = []", "l.append(1)", "l.append(2)", "n = 1", "print(n)"]);
+  await one.r.runAll();
+  p = one.r.run(["c0"]);
+  one.write(2, "l.append(666)");
+  rep = await p;
+  assert.ok(!rep.ran.includes("c2") && one.r.submitted("c2") === "l.append(2)", JSON.stringify(rep));
 });

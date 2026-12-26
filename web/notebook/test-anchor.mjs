@@ -28,7 +28,7 @@ const ok = (cond, what) => { checks++; console.log((cond ? "ok   " : "FAIL ") + 
 // the module's source, as a function returning its exports
 // ANCHOR=<file> tests another version of the module (a negative control).
 const source = readFileSync(process.env.ANCHOR ?? join(here, "anchor.js"), "utf8").replace(/^export /gm, "");
-const MODULE = `window.A = (() => {\n${source}\nreturn { anchorOf, restoreAnchor };\n})(); true`;
+const MODULE = `window.A = (() => {\n${source}\nreturn { anchorOf, restoreAnchor, restoreFraction };\n})(); true`;
 const PAGE = `(() => {
   document.documentElement.innerHTML = '<head><style>body{margin:0} .c{height:120px;border-bottom:1px solid #ccc}</style></head><body><div id="root"></div></body>';
   const root = document.getElementById("root");
@@ -71,16 +71,16 @@ cleanup = async () => {
 };
 process.on("uncaughtException", async (e) => { console.log("FAIL " + (e?.stack ?? e)); await cleanup(); process.exit(1); });
 
-// one case: a fresh page and module, the anchor restored, then `steps` (ms -> js) run at their times
+// one case: a fresh page and module, the anchor (or, for a number, the fraction) restored, then `steps` (ms -> js) run at their times
 const scenario = async (name, at, steps, settle = 900) => {
   phase = name;
   ok(await ev(PAGE), `${name}: the page`);
   ok(await ev(MODULE), `${name}: the module`);
   return ev(`new Promise((done) => {
     const { root, cells, notebook } = T;
-    A.restoreAnchor(notebook, ${JSON.stringify(at)});
+    ${typeof at === "number" ? "A.restoreFraction" : "A.restoreAnchor"}(notebook, ${JSON.stringify(at)});
     ${steps.map(([ms, js]) => `setTimeout(() => { ${js} }, ${ms});`).join("\n    ")}
-    setTimeout(() => done({ scrollY: Math.round(scrollY), tops: cells.map((c) => Math.round(c.el.getBoundingClientRect().top)) }), ${settle});
+    setTimeout(() => done({ scrollY: Math.round(scrollY), max: document.documentElement.scrollHeight - innerHeight, tops: cells.map((c) => Math.round(c.el.getBoundingClientRect().top)) }), ${settle});
   })`);
 };
 
@@ -108,6 +108,30 @@ try {
   r = await scenario("the wheel", { id: "c6", index: 6, top: 100 },
     [[200, `dispatchEvent(new WheelEvent("wheel")); scrollTo(0, 0);`], [400, `cells[3].el.style.height = "160px";`]]);
   ok(r.scrollY === 0, `the wheel lets go: the page stays at the top after a resize (scrollY ${r.scrollY})`);
+
+  // something above the notebook grows (the toolbar wraps): the notebook itself isn't resized
+  const above = `const bar = document.createElement("div"); bar.style.height = "60px"; document.body.prepend(bar);`;
+  r = await scenario("the page above grows", { id: "c6", index: 6, top: 100 }, [[300, above]]);
+  ok(Math.abs(r.tops[6] - 100) <= 1, `the page above grows: the anchor held cell 6 at 100 px (it is at ${r.tops[6]})`);
+
+  // a script's scroll at the moment the page grows: farther than the page grew, so not the browser's
+  r = await scenario("a script scrolls as the page grows", { id: "c6", index: 6, top: 100 },
+    [[200, `scrollTo(0, 0); ${above} void scrollY;`], [400, `cells[3].el.style.height = "160px";`]]);
+  ok(r.scrollY <= 1, `a script scrolls as the page grows: it lets go (scrollY ${r.scrollY})`);
+
+  // a fraction of the page: kept while the cells get their error lines, past the ends clamped, and let go like a cell
+  const grow = `for (const c of cells) { const e = document.createElement("div"); e.style.height = "20px"; c.el.after(e); }`;
+  r = await scenario("the bottom, then error lines", 2, [[300, grow]]);
+  ok(r.max > 800 && Math.abs(r.scrollY - r.max) <= 1, `the bottom, then error lines: still at the bottom (${r.scrollY} of ${r.max})`);
+  // (they come before the scroll's own event, as when a notebook opens: reading scrollY there lays the page out, and the browser's own scroll anchoring moves it before the correction)
+  r = await scenario("the bottom, error lines at once", 2, [[0, grow]]);
+  ok(r.max > 800 && Math.abs(r.scrollY - r.max) <= 1, `the bottom, error lines at once: still at the bottom (${r.scrollY} of ${r.max})`);
+  r = await scenario("0.4 of the page, then error lines", 0.4, [[300, grow]]);
+  ok(Math.abs(r.scrollY - 0.4 * r.max) <= 1, `0.4 of the page, then error lines: still at 0.4 (${r.scrollY} of ${r.max})`);
+  r = await scenario("before the top", -1, [[300, grow]]);
+  ok(r.scrollY === 0, `before the top: at the top (scrollY ${r.scrollY})`);
+  r = await scenario("a fraction, then a script scrolls", 1, [[200, `scrollTo(0, 50);`], [400, `cells[11].el.style.height = "200px";`]]);
+  ok(r.scrollY === 50, `a fraction, then a script scrolls: it lets go (scrollY ${r.scrollY})`);
 } finally {
   clearTimeout(watchdog);
   await cleanup();

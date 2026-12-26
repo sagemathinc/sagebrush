@@ -369,7 +369,7 @@ class IntegerListsLex(_Family):
 
     def __call__(self, c):
         # Construction does not test the constraints. Membership does.
-        return _Element(self, c)
+        return _Element(self, map(_Z, c))
 
     def __repr__(self):
         return "Integer lists of sum %d satisfying certain constraints" % self._n
@@ -477,7 +477,7 @@ class IntegerVectors(IntegerListsLex):
         return self._plain, super()._eq_key()
 
     def __call__(self, c):
-        element = super().__call__(c)
+        element = _Element(self, c)
         if any(v < 0 for v in element):
             raise ValueError("all entries must be nonnegative")
         if self._plain and element not in self:

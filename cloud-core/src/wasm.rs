@@ -21,6 +21,9 @@ enum Command {
         kdf: Kdf,
     },
     Open,
+    // A new volume's config, and its master key, which no key file will hold.
+    Make,
+    OpenMaster,
     LoadIndex {
         ids: Vec<String>,
     },
@@ -32,6 +35,11 @@ enum Command {
         dir: String,
     },
     Read {
+        id: String,
+        path: String,
+    },
+    // Whether that file is exactly the bytes given.
+    Holds {
         id: String,
         path: String,
     },
@@ -110,6 +118,16 @@ impl State {
                 self.repo = Some(Repo::new(Key::open(&next()?, &next()?, &password)?));
                 Value::Null
             }
+            Command::Make => {
+                let (key, config) = Key::create()?;
+                output.extend([config, key.master().to_vec()]);
+                Value::Null
+            }
+            Command::OpenMaster => {
+                let master = Zeroizing::new(next()?);
+                self.repo = Some(Repo::new(Key::from_master(&next()?, &master)?));
+                Value::Null
+            }
             Command::LoadIndex { ids } => {
                 self.repo
                     .as_mut()
@@ -123,6 +141,9 @@ impl State {
             Command::Read { id, path } => {
                 output.push(repo()?.read(&id, &path, &mut fetch).await?);
                 Value::Null
+            }
+            Command::Holds { id, path } => {
+                Value::Bool(repo()?.holds(&id, &path, &next()?, &mut fetch).await?)
             }
             Command::Diff { base, head } => {
                 Value::Array(repo()?.diff(base.as_deref(), &head, &mut fetch).await?)

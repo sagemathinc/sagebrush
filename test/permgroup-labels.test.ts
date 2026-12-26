@@ -48,3 +48,46 @@ print(A.commutator() == PermutationGroup([]))
   const stdout = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
   assert.equal(stdout, "True False 1 False\nTrue\n");
 });
+
+test("products of equal groups on different points, orbits after a stabilizer, and what an element applies to", () => {
+  // Every line: Sage 10.9's.
+  const src = `
+def show(f):
+    try:
+        print(f())
+    except Exception as e:
+        print(type(e).__name__)
+
+A = PermutationGroup([(0,1,2)], domain=range(3)); B = PermutationGroup([(1,2,3)])
+a, b = A.gen(), B.gen()
+show(lambda: (A == B, a * B.identity(), b * A.identity()))
+show(lambda: a * b)
+show(lambda: b * a)
+E = PermutationGroup([(0,1,2),(0,1)], domain=range(3)); S = SymmetricGroup(3)
+show(lambda: (E == S, E((0,1)) * S((1,2))))
+show(lambda: S((1,2)) * E((0,1)))
+show(lambda: PermutationGroup([(0,1)], domain=range(4)).gen() * b)
+show(lambda: (a(0), a(7), a('abcd'), a([5,6,7]), a((5,6,7))))
+show(lambda: a(None))
+G = PermutationGroup([(0,1),(1,2,3)], domain=range(4))
+show(lambda: (G.stabilizer(1).order(), G.orbit(0), G.orbits()))
+S = SymmetricGroup(range(4))
+show(lambda: (S.stabilizer(1).order(), S.orbit(0), S.orbits()))
+H = S.subgroup([S((0,1,2))])
+show(lambda: (H.orbit(1), H.orbits(), H.stabilizer(1).order(), H.orbit(2)))
+`;
+  const stdout = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
+  assert.deepEqual(stdout.trim().split("\n"), [
+    "(True, (0,1,2), (1,2,3))",
+    "KeyError",
+    "KeyError",
+    "(True, (0,2,1))",
+    "KeyError",
+    "(0,2,3,1)",
+    "(1, 7, 'bcad', [6, 7, 5], (6, 7, 5))",
+    "ValueError",
+    "(6, (1, 3, 0, 2), ((0, 1, 2, 3),))",
+    "(6, (0, 1, 2, 3), ((0, 1, 2, 3),))",
+    "((1, 2, 0), ((0, 1, 2), (3,)), 1, (1, 0, 2))",
+  ]);
+});

@@ -1369,6 +1369,22 @@
   "builtin:help.search": {
    "decision": "internal",
    "why": "a soft refusal: writes a note to stderr and returns invisible NULL; its topic is read unevaluated, never run, and no help text, file or network is touched"
+  },
+  "host:sys.float_info.epsilon": {
+   "decision": "internal",
+   "why": "the spacing of doubles at 1, a constant (quantiles.py)"
+  },
+  "import:cmath": {
+   "decision": "internal",
+   "why": "cmath.isfinite(), whether both parts of a complex number are finite: computes on values only, no host effect"
+  },
+  "import:decimal": {
+   "decision": "internal",
+   "why": "decimal arithmetic for quantile()'s percentage names: computes on values only, no host effect"
+  },
+  "import:bisect": {
+   "decision": "internal",
+   "why": "finds places in a sorted list (spread.py): computes on values only, no host effect"
   }
  }
 }

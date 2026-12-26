@@ -1,4 +1,14 @@
 {
+ "lib/_pdf.py ::  :: CMapName currentdict /CMap defineresource pop #0": {
+  "class": "none",
+  "owner": "Sage graphics",
+  "reason": "PostScript text of the PDF font's character map (findresource, defineresource): nothing is refused."
+ },
+ "lib/_pdf.py ::  :: _TO_UNICODE = (\"\"\"/CIDInit /ProcSet findresource begin #0": {
+  "class": "none",
+  "owner": "Sage graphics",
+  "reason": "PostScript text of the PDF font's character map (findresource, defineresource): nothing is refused."
+ },
  "lib/_pdf.py :: _drawing.draw :: raise NotImplementedError(\"PDF: unsupported SVG element %s; use .svg\" % tag) #0": {
   "class": "coverage",
   "owner": "Sage graphics",
@@ -8,6 +18,11 @@
   "class": "coverage",
   "owner": "Sage graphics",
   "reason": "The PDF writer supports a subset of SVG drawing commands and glyphs."
+ },
+ "lib/_pdf.py :: _paint :: raise NotImplementedError(\"PDF: unsupported color %r; use .svg\" % color) #0": {
+  "class": "coverage",
+  "owner": "Sage graphics",
+  "reason": "The PDF writer reads the color forms _graphics writes: names, hex and rgb()/rgba()."
  },
  "lib/_pdf.py :: _path :: raise NotImplementedError(\"PDF: unsupported SVG path command \" + op) #0": {
   "class": "coverage",

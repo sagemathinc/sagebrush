@@ -30,10 +30,11 @@ pub fn page_capability(port: u16) -> String {
     c["local"] = false.into();
     c["remote"] = serde_json::json!({ "urls": [format!("http://127.0.0.1:{port}")] });
     // (a phone's page opens and saves files through the dialog and fs plugins, whose pickers hand over what only the
-    // fs plugin reads; the desktop page has neither, and reaches the person's files by the app's grants, disk.rs)
+    // fs plugin reads, and asks a picked file's name (Android's content: address doesn't say it); the desktop page has
+    // none of these, and reaches the person's files by the app's grants, disk.rs)
     #[cfg(mobile)]
     if let Some(p) = c["permissions"].as_array_mut() {
-        p.extend(serde_json::json!(["dialog:default", "fs:allow-read-text-file", "fs:allow-write-text-file", "fs:allow-read-file", "fs:allow-write-file", "fs:allow-read-dir", "fs:allow-stat", "fs:allow-exists", { "identifier": "fs:scope", "allow": [{ "path": "**" }, { "path": "/**" }] }]).as_array().unwrap().iter().cloned());
+        p.extend(serde_json::json!(["dialog:default", "fs:allow-read-text-file", "fs:allow-write-text-file", "fs:allow-read-file", "fs:allow-write-file", "fs:allow-read-dir", "fs:allow-stat", "fs:allow-exists", "core:path:allow-basename", { "identifier": "fs:scope", "allow": [{ "path": "**" }, { "path": "/**" }] }]).as_array().unwrap().iter().cloned());
     }
     c.as_object_mut().map(|o| o.remove("$schema"));
     c.to_string()

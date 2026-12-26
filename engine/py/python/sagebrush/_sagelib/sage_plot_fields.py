@@ -7,18 +7,17 @@
     plot_vector_field((-y, x), (x, -2, 2), (y, -2, 2))
     plot_slope_field(x - y, (x, -3, 3), (y, -3, 3))
 
-The grid is sampled once; contours come from linear interpolation on
-triangles (each grid cell split in two), so filled bands and their
-boundary lines agree exactly.
+Contours come from linear interpolation on triangles (each grid cell
+split in two), so filled bands and their boundary lines agree exactly.
 """
 
 import math
 
 from collections.abc import Mapping as _Mapping
-from _graphics import Line, Patches, Segments, colormap, nice_ticks, to_color
+from _graphics import Line, Patches, Segments, colormap, mpl_ticks, nice_ticks, to_color
 from sage_plot import Graphics, _split, GRAPHICS_OPTIONS as _GRAPHICS_OPTIONS
 
-__all__ = ["contour_plot", "density_plot", "implicit_plot", "region_plot", "plot_vector_field",
+__all__ = ["complex_plot", "contour_plot", "density_plot", "implicit_plot", "region_plot", "plot_vector_field",
            "plot_slope_field", "colormaps", "matrix_plot"]
 
 
@@ -48,9 +47,10 @@ def _ev(F, x, y):
     return None if v != v or v in (math.inf, -math.inf) else v
 
 
-def _sample(F, xa, xb, ya, yb, n):
+def _sample(F, xa, xb, ya, yb, n, m=None):
+    m = n if m is None else m
     xs = [xa + (xb - xa) * i / n for i in range(n + 1)]
-    ys = [ya + (yb - ya) * j / n for j in range(n + 1)]
+    ys = [ya + (yb - ya) * j / m for j in range(m + 1)]
     vals = [[_ev(F, x, y) for x in xs] for y in ys]   # vals[j][i] = F(xs[i], ys[j])
     return xs, ys, vals
 
@@ -249,7 +249,7 @@ def _isolines(xs, ys, vals, level):
             pts = []
             for k in range(3):
                 p, q = tri[k - 1], tri[k]
-                if (p[2] < level) != (q[2] < level):
+                if (p[2] <= level) != (q[2] <= level):
                     pts.append(_mix(p, q, level))
             if len(pts) == 2:
                 segs.append(((pts[0][0], pts[0][1]), (pts[1][0], pts[1][1])))
@@ -319,8 +319,14 @@ def _levels(lo, hi, contours):
         ticks, _ = nice_ticks(lo, hi, 8)
         return [t for t in ticks if lo < t < hi] or [(lo + hi) / 2]
     if isinstance(contours, (int,)) and not isinstance(contours, bool):
-        k = max(1, int(contours))
-        return [lo + (hi - lo) * (i + 1) / (k + 1) for i in range(k)]
+        from sage_plot import _admit_samples
+        intervals = int(contours) + 1
+        if intervals < 0:
+            raise ValueError("math domain error")
+        if intervals == 0:
+            raise ZeroDivisionError("float division by zero")
+        _admit_samples(intervals + 2)
+        return mpl_ticks(lo, hi, intervals, contour=True)
     return sorted(float(c) for c in contours)
 
 
@@ -432,45 +438,259 @@ def _unknown(cmap, box, gopts):
     return None
 
 
-def contour_plot(f, xrange, yrange, plot_points=100, fill=True, contours=None, cmap="gray",
+def _grid_shape(plot_points, xa, xb, ya, yb):
+    from sage_plot import _admit_samples
+    if xa == xb or ya == yb:
+        raise ValueError("plot start point and end point must be different")
+    if isinstance(plot_points, (list, tuple)):
+        if len(plot_points) != 2:
+            raise ValueError("plot_points must be either an integer or a list of integers, one for each range")
+        nx, ny = plot_points
+    else:
+        nx = ny = plot_points
+    nx, ny = max(2, int(nx)), max(2, int(ny))
+    _admit_samples(nx * ny)
+    return nx, ny
+
+
+class _ContourPlot(Patches):
+    """The bands and all level curves belong to one sampled field."""
+
+    def __init__(self, nx, ny, box, layers):
+        super().__init__([], [], bbox=box)
+        self._shape = (ny, nx)
+        self._layers = layers
+
+    def __repr__(self):
+        return "ContourPlot defined by a %d x %d data grid" % self._shape
+
+    def svg(self, P):
+        cmap = self.options.get("cmap")
+        if isinstance(cmap, (list, tuple)) and any(c is None for c in cmap):
+            raise TypeError("'None' must be a Color, list, tuple, or string")
+        if self.options.get("fill"):
+            # A flat field uses the first entry as a color, even if the
+            # original cmap was the name of a palette.
+            from sage_plot import _plot_colors
+            _plot_colors(cmap)
+        return "".join(layer.svg(P) for layer in self._layers)
+
+    def describe(self):
+        return ", ".join(layer.describe() for layer in self._layers) or "empty contour plot"
+
+
+def _numpy():
+    # The native wheel can run without NumPy.
+    try:
+        import numpy
+    except ModuleNotFoundError as e:
+        if e.name != "numpy":
+            raise
+        return None
+    return numpy
+
+
+class _RGBGrid:
+    """Packed doubles for complex_plot without NumPy. Expose rows, pixels
+    (data[y, x]) and channels (data[y, x, c]) in the same order."""
+
+    def __init__(self, ny, nx, rows):
+        from array import array
+        self.shape = (ny, nx, 3)
+        self._data = memoryview(array("d", (t for row in rows for pixel in row for t in pixel)))
+
+    def __len__(self):
+        return self.shape[0]
+
+    def __getitem__(self, key):
+        ny, nx, _ = self.shape
+        if not isinstance(key, tuple):
+            y = range(ny)[key]
+            return [self[y, x] for x in range(nx)]
+        if len(key) == 3:
+            y, x, c = key
+            return self[y, x][c]
+        y, x = key
+        start = (range(ny)[y] * nx + range(nx)[x]) * 3
+        return self._data[start:start + 3]
+
+    def rgba(self):
+        ny, nx, _ = self.shape
+        raw = bytearray()
+        for i in range(0, len(self._data), 3):
+            raw.extend(int(t * 255 + 0.5) for t in self._data[i:i + 3])
+            raw.append(255)
+        return memoryview(raw).cast("B", (ny, nx, 4))
+
+
+class _ComplexPlot(Patches):
+    def __init__(self, data, box):
+        super().__init__([], [], bbox=box)
+        self.rgb_data = data
+
+    def __repr__(self):
+        return "ComplexPlot defined by a %d x %d data grid" % self.rgb_data.shape[:2]
+
+    def describe(self):
+        return "complex plot colored by phase and magnitude"
+
+    def svg(self, P):
+        from _graphics import Image, png_url
+        if isinstance(self.rgb_data, _RGBGrid):
+            rgba = self.rgb_data.rgba()
+        else:
+            import numpy as np
+            ny, nx, _ = self.rgb_data.shape
+            rgba = np.empty((ny, nx, 4), dtype=np.uint8)
+            rgba[:, :, :3] = self.rgb_data * 255 + 0.5
+            rgba[:, :, 3] = 255
+        box = self.bbox()
+        return Image(png_url(rgba), *box, first_row_y=box[2]).svg(P)
+
+
+def complex_plot(f, x_range, y_range, contoured=False, tiled=False, cmap=None,
+                 contour_type="logarithmic", contour_base=None, dark_rate=0.5, nphases=10, **options):
+    """Color the complex plane by the argument and magnitude of f.
+    Positive real values are red, zeros black, and poles white.
+
+    EXAMPLES::
+
+        sage: z = var('z')
+        sage: complex_plot(z^2, (-2, 2), (-1, 1), plot_points=(40, 20))[0]
+        ComplexPlot defined by a 20 x 40 data grid
+    """
+    from colorsys import hls_to_rgb
+    from _sage_expr import Expression, _is_symbolic_function
+    if contoured or tiled or cmap is not None:
+        raise NotImplementedError("complex_plot supports the standard color wheel without contours or tiles")
+    if len(x_range) != len(y_range):
+        raise ValueError("Some variable ranges specify variables while others do not")
+    xn, xa, xb = _rng(x_range, "x")
+    yn, ya, yb = _rng(y_range, "y")
+    if xn == yn:
+        raise ValueError("range variables should be distinct, but there are duplicates")
+    xa, xb = sorted((xa, xb))
+    ya, yb = sorted((ya, yb))
+    box = (xa, xb, ya, yb)
+    gopts, p = _split(options)
+    nx, ny = _grid_shape(p.pop("plot_points", 100), *box)
+    if _is_symbolic_function(f):
+        f = f._expr
+    from _sage_rdf import CDF
+    symbolic = isinstance(f, Expression)
+    F = f._complex_callable() if symbolic else f
+    rate = float(dark_rate)
+
+    def rgb(x, y):
+        if symbolic:
+            try:
+                w = complex(F(complex(x, y)))
+            except (ArithmeticError, ValueError):
+                return (1.0, 1.0, 1.0)
+        else:
+            # CDF represents poles by nonfinite values. Exceptions raised
+            # by a user callback must reach its caller.
+            w = complex(F(CDF(x, y)))
+        if not math.isfinite(w.real) or not math.isfinite(w.imag):
+            return (1.0, 1.0, 1.0)
+        hue = math.atan2(w.imag, w.real) / (2 * math.pi)
+        light = (2 / math.pi) * math.atan(math.log1p(abs(w) ** rate))
+        return hls_to_rgb(hue, light, 1.0)
+
+    # Row zero is the lower edge. Build one row at a time so only the
+    # packed RGB data, not a Python tuple per pixel, remains on the heap.
+    xs = [xa + (xb - xa) * i / (nx - 1) for i in range(nx)]
+
+    def row(j):
+        y = ya + (yb - ya) * j / (ny - 1)
+        return [rgb(x, y) for x in xs]
+
+    np = _numpy()
+    if np is None:
+        data = _RGBGrid(ny, nx, (row(j) for j in range(ny)))
+    else:
+        data = np.empty((ny, nx, 3), dtype=float)
+        for j in range(ny):
+            data[j] = row(j)
+    gopts.setdefault("aspect_ratio", "automatic")
+    return Graphics([_ComplexPlot(data, box)], **_frame_opts(gopts, box))
+
+
+def contour_plot(f, xrange, yrange, plot_points=100, fill=True, contours=None, cmap=None,
                  linewidths=None, linestyles=None, labels=False, colorbar=False, **options):
     """Level curves of f(x, y), filled between levels by default (Sage's
     gray colormap; cmap='viridis', 'coolwarm', ...)."""
     gopts, p = _split(options)
     xn, xa, xb = _rng(xrange, "x")
     yn, ya, yb = _rng(yrange, "y")
+    xa, xb = sorted((xa, xb))
+    ya, yb = sorted((ya, yb))
     bad = _unknown(cmap, (xa, xb, ya, yb), gopts)
     if bad is not None:
         return bad
     F = _fn(f, [xn, yn])
-    p.pop("plot_points", None)
-    n = int(plot_points if not isinstance(plot_points, (list, tuple)) else plot_points[0])
-    xs, ys, vals = _sample(F, xa, xb, ya, yb, max(4, n))
+    box = (xa, xb, ya, yb)
+    nx, ny = _grid_shape(plot_points, *box)
+    xs, ys, vals = _sample(F, *box, nx - 1, ny - 1)
     fin = [v for row in vals for v in row if v is not None]
     if not fin:
-        return Graphics([], **_frame_opts(gopts, (xa, xb, ya, yb)))
+        return Graphics([_ContourPlot(nx, ny, box, [])], **_frame_opts(gopts, box))
     lo, hi = min(fin), max(fin)
     levels = _levels(lo, hi, contours)
+    # A single level tangent to the sampled surface need not separate
+    # any two vertices. Sage moves it a quarter grid step into the
+    # surface and refines a scalar resolution, keeping explicit grids.
+    if not fill and len(levels) == 1 and isinstance(contours, (tuple, list)):
+        step = max(abs(xs[1] - xs[0]), abs(ys[1] - ys[0])) / 4
+        level = levels[0]
+        # If every sample is within that step, moving the level would
+        # leave no crossings. Sage fills the original grid in one color.
+        if level - step <= lo and hi <= level + step:
+            color = cmap[0] if isinstance(cmap, (list, tuple)) else cmap or "gray"
+            layer = _filled(xs, ys, vals, [], [to_color(color)], "filled contour", box)
+            prim = _ContourPlot(nx, ny, box, [layer])
+            prim.options.update(fill=True, contours=(contours[0] - 1, contours[0]), cmap=["white", color])
+            return Graphics([prim], **_frame_opts(gopts, box))
+        negate = hi <= level
+        near, far = (-hi, -lo) if negate else (lo, hi)
+        if level <= near < level + step < far:
+            levels = [level + step]
+            if not isinstance(plot_points, (list, tuple)):
+                nx, ny = _grid_shape(4 * nx, *box)
+                xs, ys, vals = _sample(F, *box, nx - 1, ny - 1)
+        if negate:
+            for row in vals:
+                for i, v in enumerate(row):
+                    if v is not None:
+                        row[i] = -v
     prims = []
     what = "contour plot of %s with %d levels" % (f, len(levels)) if hasattr(f, "_names") else "contour plot with %d levels" % len(levels)
     nb = len(levels) + 1
     if fill:
-        colors = [colormap(k / max(1, nb - 1), cmap) for k in range(nb)]
+        colors = [colormap(k / max(1, nb - 1), cmap or "gray") for k in range(nb)]
         prims.append(_filled(xs, ys, vals, levels, colors, what, (xa, xb, ya, yb)))
-    for k, lev in enumerate(levels):
+    for lev in levels:
         lx, ly = _isolines(xs, ys, vals, lev)
-        if not lx:
+        if not lx or linewidths == 0:
             continue
         if fill:
             color, th = "#000000", 0.6
         else:
-            color = p.get("color") or colormap((k + 1) / max(1, nb - 1), cmap if cmap != "gray" else "viridis")
+            t = (lev - levels[0]) / (levels[-1] - levels[0]) if levels[-1] > levels[0] else 0.0
+            if cmap is None and contours is not None:
+                # The default palette has one shade per requested level,
+                # even when the locator returns more levels than requested.
+                n = int(contours) if isinstance(contours, int) else len(levels)
+                shade = min(int(t * n), n - 1) / max(1, n)
+                color = p.get("color") or to_color((shade,) * 3)
+            elif isinstance(cmap, (list, tuple)):
+                color = cmap[min(int(t * len(cmap)), len(cmap) - 1)]
+            else:
+                color = p.get("color") or colormap(t, cmap or "gray")
             th = 1.2
-        prims.append(Line(lx, ly, color=color, thickness=float(linewidths or th), alpha=0.6 if fill else None,
+        prims.append(Line(lx, ly, color=color, thickness=float(th if linewidths is None else linewidths), alpha=0.6 if fill else None,
                           linestyle=linestyles or "-"))
-    if not fill and not prims:
-        prims.append(Patches([], [], what=what, bbox=(xa, xb, ya, yb)))
-    return Graphics(prims, **_frame_opts(gopts, (xa, xb, ya, yb)))
+    return Graphics([_ContourPlot(nx, ny, box, prims)], **_frame_opts(gopts, box))
 
 
 def density_plot(f, xrange, yrange, plot_points=25, cmap="gray", **options):
@@ -507,29 +727,37 @@ def density_plot(f, xrange, yrange, plot_points=25, cmap="gray", **options):
     return Graphics([Patches(polys, cols, what=what, bbox=(xa, xb, ya, yb))], **_frame_opts(gopts, (xa, xb, ya, yb)))
 
 
-def implicit_plot(f, xrange, yrange, plot_points=150, contours=(0,), color="blue", linewidth=None, fill=False, **options):
+_DEFAULT_COLOR = object()
+
+
+def implicit_plot(f, xrange, yrange, plot_points=150, contours=(0,), color=_DEFAULT_COLOR, linewidth=None, fill=False, **options):
     """The curve f(x, y) = 0 (or lhs == rhs): implicit_plot(x^2 + y^2 == 1, (x, -2, 2), (y, -2, 2))."""
     gopts, p = _split(options)
+    if isinstance(f, (list, tuple)):
+        raise TypeError("unable to convert %s to a symbolic expression" % (f,))
     if hasattr(f, "is_relational") and f.is_relational():
         f = f.lhs() - f.rhs()
+    width = linewidth if linewidth is not None else p.pop("thickness", 1)
+    style = p.pop("linestyle", "-")
+    # An explicit None takes precedence over cmap and fails at draw time.
+    cmap = p.get("cmap", ["blue"]) if color is _DEFAULT_COLOR else [color]
+    if color is _DEFAULT_COLOR:
+        color = "blue"
+    if not fill:
+        gopts.setdefault("axes", False)
+        g = contour_plot(f, xrange, yrange, plot_points=plot_points, fill=False, contours=contours,
+                         cmap=cmap, linewidths=float(width) * 1.5, linestyles=style, **gopts)
+        g[0].options.setdefault("contours", contours)
+        g[0].options.setdefault("cmap", cmap)
+        g[0].options["linewidths"] = linewidth
+        if p.get("legend_label"):
+            g[0].options.update(legend_label=p["legend_label"], color=color or "blue")
+        return g
     xn, xa, xb = _rng(xrange, "x")
     yn, ya, yb = _rng(yrange, "y")
     F = _fn(f, [xn, yn])
-    n = max(4, int(plot_points if not isinstance(plot_points, (list, tuple)) else plot_points[0]))
-    xs, ys, vals = _sample(F, xa, xb, ya, yb, n)
-    prims = []
-    if fill:
-        polys, cols = _bands(xs, ys, vals, [0.0], [to_color(p.pop("fillcolor", color), "blue"), None])
-        prims.append(Patches(polys, cols, what="region f < 0", bbox=(xa, xb, ya, yb), alpha=0.4))
-    th = float(linewidth if linewidth is not None else p.pop("thickness", 1)) * 1.5
-    for lev in contours if isinstance(contours, (list, tuple)) else (contours,):
-        lx, ly = _isolines(xs, ys, vals, float(lev))
-        if lx:
-            prims.append(Line(lx, ly, color=to_color(color, "blue"), thickness=th,
-                              linestyle=p.pop("linestyle", "-"), legend_label=p.pop("legend_label", None)))
-    if not prims:
-        prims.append(Patches([], [], what="no curve in the range", bbox=(xa, xb, ya, yb)))
-    return Graphics(prims, **_frame_opts(gopts, (xa, xb, ya, yb)))
+    return _region(lambda x, y: -F(x, y), (xa, xb, ya, yb), plot_points, gopts, "region f < 0",
+                   p.get("fillcolor", color or "blue"), None, color or "blue", width, style, p.get("alpha", 1))
 
 
 def _condition(c, names):
@@ -560,15 +788,28 @@ def region_plot(f, xrange, yrange, plot_points=100, incol="blue", outcol=None, b
     xn, xa, xb = _rng(xrange, "x")
     yn, ya, yb = _rng(yrange, "y")
     G = _condition(f, [xn, yn])
-    n = max(4, int(plot_points if not isinstance(plot_points, (list, tuple)) else plot_points[0]))
-    xs, ys, vals = _sample(G, xa, xb, ya, yb, n)
-    prims = [_filled(xs, ys, vals, [0.0], [to_color(outcol) if outcol else None, to_color(incol, "blue")],
-                     "region where %s" % (f,), (xa, xb, ya, yb), alpha if alpha != 1 else None)]
-    if bordercol or borderwidth:
+    return _region(G, (xa, xb, ya, yb), plot_points, gopts, "region where %s" % (f,),
+                   incol, outcol, bordercol, borderwidth, p.get("borderstyle"), alpha)
+
+
+def _region(G, box, plot_points, gopts, what, incol, outcol, bordercol, borderwidth, borderstyle, alpha):
+    # Fill and optional boundary are separate contour primitives on the same grid,
+    # even when the boundary misses the window.
+    nx, ny = _grid_shape(plot_points, *box)
+    xs, ys, vals = _sample(G, *box, nx - 1, ny - 1)
+    layer = _filled(xs, ys, vals, [0.0], [to_color(outcol) if outcol else None, to_color(incol, "blue")],
+                    what, box, alpha if alpha != 1 else None)
+    prims = [_ContourPlot(nx, ny, box, [layer])]
+    if bordercol or borderwidth or borderstyle:
         lx, ly = _isolines(xs, ys, vals, 0.0)
-        if lx:
-            prims.append(Line(lx, ly, color=to_color(bordercol, "black"), thickness=float(borderwidth or 1) * 1.5))
-    return Graphics(prims, **_frame_opts(gopts, (xa, xb, ya, yb)))
+        layers = [Line(lx, ly, color=to_color(bordercol, "black"), thickness=float(borderwidth or 1) * 1.5,
+                       linestyle=borderstyle or "-")] if lx else []
+        border = _ContourPlot(nx, ny, box, layers)
+        border.options["cmap"] = [bordercol]
+        prims.append(border)
+    gopts.setdefault("frame", False)
+    gopts.setdefault("axes", True)
+    return Graphics(prims, **_frame_opts(gopts, box))
 
 
 def plot_vector_field(f_g, xrange, yrange, plot_points=20, color="blue", **options):
@@ -699,6 +940,28 @@ def _int_ticks(lo, hi):
     return [float(k * step) for k in range(int(math.ceil(lo / step)), int(math.floor(hi / step)) + 1)]
 
 
+def _matrix_rgba(rows, cmap, lo, hi):
+    """The named-table case of _graphics.image_rgba without NumPy."""
+    from _graphics import cmap_table
+    if not rows or not rows[0]:
+        return memoryview(bytes(4)).cast("B", (1, 1, 4))
+    if lo > hi:
+        raise ValueError("minvalue must be less than or equal to maxvalue")
+    table = cmap_table(cmap or "viridis")
+    lut = [bytes(int(v * 255) for v in rgb) + b"\xff" for rgb in table]
+    n = len(lut)
+    raw = bytearray()
+    for row in rows:
+        for v in row:
+            if not math.isfinite(v):
+                raw.extend(b"\0\0\0\0")
+                continue
+            t = (v - lo) / (hi - lo) if hi > lo else 0.0
+            i = 0 if not math.isfinite(t) or t <= 0 else n - 1 if t >= 1 else int(t * n)
+            raw.extend(lut[i])
+    return memoryview(raw).cast("B", (len(rows), len(rows[0]), 4))
+
+
 def matrix_plot(mat, xrange=None, yrange=None, **options):
     """A matrix (or a 2D array, or a list of lists) as a picture, each entry a
     cell colored by its value between vmin and vmax (the smallest and largest
@@ -720,7 +983,6 @@ def matrix_plot(mat, xrange=None, yrange=None, **options):
         sage: matrix_plot(M, cmap='jet', colorbar=True)
         Graphics object consisting of 1 graphics primitive
     """
-    import numpy as np
     from _graphics import Image, image_rgba, png_url
     nr, nc, rows = _matrix_rows(mat)
     opts = {"cmap": "Greys", "colorbar": False, "colorbar_options": {"orientation": "vertical", "format": None},
@@ -739,11 +1001,19 @@ def matrix_plot(mat, xrange=None, yrange=None, **options):
     xa, xb = (float(xrange[0]), float(xrange[1])) if xrange is not None else (-0.5, nc - 0.5)
     ya, yb = (float(yrange[0]), float(yrange[1])) if yrange is not None else (-0.5, nr - 0.5)
     flip = bool(opts["flip_y"])
-    F = np.array(rows, dtype=float).reshape(nr, nc)
-    finite = F[np.isfinite(F)]
-    lo = float(opts["vmin"]) if opts["vmin"] is not None else (float(finite.min()) if finite.size else 0.0)
-    hi = float(opts["vmax"]) if opts["vmax"] is not None else (float(finite.max()) if finite.size else 1.0)
-    px = image_rgba(F, cmap, lo, hi) if nr and nc else np.zeros((1, 1, 4), dtype=np.uint8)
+    np = _numpy()
+    if np is None:
+        lo = float(opts["vmin"]) if opts["vmin"] is not None else min(
+            (v for row in rows for v in row if math.isfinite(v)), default=0.0)
+        hi = float(opts["vmax"]) if opts["vmax"] is not None else max(
+            (v for row in rows for v in row if math.isfinite(v)), default=1.0)
+        px = _matrix_rgba(rows, cmap, lo, hi)
+    else:
+        F = np.array(rows, dtype=float).reshape(nr, nc)
+        finite = F[np.isfinite(F)]
+        lo = float(opts["vmin"]) if opts["vmin"] is not None else (float(finite.min()) if finite.size else 0.0)
+        hi = float(opts["vmax"]) if opts["vmax"] is not None else (float(finite.max()) if finite.size else 1.0)
+        px = image_rgba(F, cmap, lo, hi) if nr and nc else np.zeros((1, 1, 4), dtype=np.uint8)
     # (row i at y near i, whichever way the axis runs: flip_y inverts the axis, the rows stay)
     inner = Image(png_url(px), xa, xb, ya, yb, first_row_y=ya, first_col_x=xa,
                   pixelated=True, what="matrix plot of a %d by %d matrix" % (nr, nc))

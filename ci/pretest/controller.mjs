@@ -51,9 +51,30 @@ export const EXCLUDE = ["wasm-pins", "wasm-publish", "core-api-stamp", "nightly-
 //  scripts/pretest-durations.mjs, never edited by hand); a job without one weighs its timeout, capped, since a timeout
 //  is a bound and not a duration)
 const WEIGHT_CAP = 45;
+// (how far above a job's slowest green run its timeout may be raised and still be room for a slow machine, not a longer
+//  job: one GitHub machine can take about twice as long as another for the same job)
+export const ROOM = 1.6;
 export const DURATIONS = (() => {
   try { return JSON.parse(readFileSync(new URL("./durations.json", import.meta.url), "utf8")); } catch { return { minutes: {} }; }
 })();
+// (a job split into parts after durations.json's window: its median there is the whole job's, so each part weighs its
+//  share of it and not all of it again.  Per part, in ci.yml's matrix order: its seconds on the slower machines, Dec 24
+//  2026, the setup included; whole: the job's before the split.  It holds only for medians recorded before `since`, for
+//  as many parts, and for a timeout no longer than the one here: after a refresh, or for a part added or a timeout
+//  raised, each part weighs as any other job's combination does)
+// (none now: engine-modes and modes, split Dec 24 2026, have had medians of their parts since the refresh of Dec 25)
+export const SPLITS = {};
+// (a job newer than durations.json's window: it has no median, so until the next refresh it weighs these minutes, an
+//  estimate, instead of its timeout.  from: what they are.  It holds only without a median of its own, for medians
+//  recorded before `since`, for as many runs, and for a timeout no longer than the one here; else the job weighs its
+//  timeout, as any without a median, and the row can go)
+// (none now: web-hosts has had a median since the refresh of Dec 25)
+export const ESTIMATES = {};
+export function estimated(j, { durations = DURATIONS, estimates = ESTIMATES } = {}) {
+  const x = Object.hasOwn(estimates, j.name) ? estimates[j.name] : null, last = durations?.window?.last;
+  if (!x || Number.isFinite(Number(durations?.minutes?.[j.name]))) return null;
+  return typeof last === "string" && last < x.since && j.runs === x.runs && j.timeout_minutes <= x.timeout_minutes ? x.minutes : null;
+}
 // (worker-run's ENGINE_USERS, the jobs that test the engine engine-wasm builds: with engineBuild, a shard holding any of
 //  them builds M's modules itself first (--engine-build), and engine-wasm's own job runs in a shard with none)
 export { ENGINE_USERS };
@@ -169,8 +190,9 @@ print(json.dumps({n: j["runs-on"] for n, j in jobs.items() if isinstance(j.get("
 // unit per combination, packed apart.  With engineBuild (and at least 2 shards), the engine jobs aren't kept together:
 // each shard holding an ENGINE_USERS unit builds M's modules first (its `engine`, and the build's weight, engine-wasm's),
 // and engine-wasm's own job goes to a shard holding none of them.  Weights: durations' median minutes per run
-// (a job whose timeout grew since its median was recorded: at least its timeout, capped).
-export function planShards(plan, k, { engineTogether = true, units = false, engineBuild = false, durations = DURATIONS } = {}) {
+// (a job whose timeout grew since its median was recorded, past ROOM times its slowest run: at least its timeout, capped; a part of a job split since:
+// its share, SPLITS; a job newer than the medians: its estimate, ESTIMATES).
+export function planShards(plan, k, { engineTogether = true, units = false, engineBuild = false, durations = DURATIONS, splits = SPLITS, estimates = ESTIMATES } = {}) {
   if (!Number.isInteger(k) || k < 1) throw new Error("the shard count must be a positive integer");
   // (a job id outside the form a worker's arguments can carry is refused, never silently left out of the run)
   const odd = plan.jobs.find((j) => !JOB.test(String(j.name)));
@@ -183,15 +205,27 @@ export function planShards(plan, k, { engineTogether = true, units = false, engi
   //  capped, so a guard on the shards' weights sees the growth in review)
   // (an own number only: a job may be named "constructor"; the long tier's plan (masterPlan's long) against the long
   //  tier's timeouts, timeout_minutes_long, so a job the long tier gives a longer timeout isn't a raise there)
+  // (but a raise to at most ROOM times the job's slowest green run (durations' slowest_seconds) is room for a slow machine: the
+  //  job takes no longer, so its median stands.  A job with no slowest run recorded has no such room, and one with no
+  //  median weighs its timeout, below, so a new slow job is never weighed as a fast one)
   const rec = plan.long === true ? durations?.timeout_minutes_long : durations?.timeout_minutes;
   const was = (n) => (rec && Object.hasOwn(rec, n) && typeof rec[n] === "number" ? rec[n] : NaN);
-  const raised = (j) => Number.isFinite(was(j.name)) && j.timeout_minutes > was(j.name);
+  const slow = durations?.slowest_seconds;
+  const slowest = (n) => (slow && Object.hasOwn(slow, n) && typeof slow[n] === "number" ? slow[n] : 0);
+  const raised = (j) => Number.isFinite(was(j.name)) && j.timeout_minutes > was(j.name) && j.timeout_minutes * 60 > ROOM * slowest(j.name);
   const perRun = (j) => {
     const cap = Math.min(j.timeout_minutes, WEIGHT_CAP);
-    if (!(Number.isFinite(med(j.name)) && med(j.name) >= 0)) return cap;
+    if (!(Number.isFinite(med(j.name)) && med(j.name) >= 0)) return Math.min(estimated(j, { durations, estimates }) ?? cap, cap);
     return raised(j) ? Math.max(med(j.name), cap) : med(j.name);
   };
-  const w = (j) => j.runs * perRun(j);
+  // (each combination's weight, in the matrix's order)
+  const last = durations?.window?.last;
+  const perPart = (j) => {
+    const x = Object.hasOwn(splits, j.name) ? splits[j.name] : null, parts = x ? Object.values(x.parts) : [];
+    const holds = x && typeof last === "string" && last < x.since && parts.length === j.runs && j.timeout_minutes <= x.timeout_minutes;
+    return Array.from({ length: j.runs }, (_, i) => perRun(j) * (holds ? parts[i] / x.whole : 1));
+  };
+  const w = (j) => perPart(j).reduce((t, x) => t + x, 0);
   const build = engineBuild && k >= 2 && jobs.some((j) => ENGINE_USERS.includes(j.name));
   const together = (j) => !build && engineTogether && ENGINE_ORDER.includes(j.name);
   const byName = new Map(jobs.map((j) => [j.name, j]));
@@ -200,7 +234,7 @@ export function planShards(plan, k, { engineTogether = true, units = false, engi
   for (const j of jobs.filter((x) => !together(x))) {
     const flags = { user: build && ENGINE_USERS.includes(j.name), wasm: build && j.name === "engine-wasm" };
     if (units && plan.units === true && j.runs > 1) {
-      for (let i = 0; i < j.runs; i++) list.push({ names: [`${j.name}.${i}${i === j.runs - 1 ? "+" : ""}`], weight: perRun(j), ...flags });
+      for (let i = 0; i < j.runs; i++) list.push({ names: [`${j.name}.${i}${i === j.runs - 1 ? "+" : ""}`], weight: perPart(j)[i], ...flags });
     } else list.push({ names: [j.name], weight: w(j), ...flags });
   }
   const engine = jobs.filter(together);

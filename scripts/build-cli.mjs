@@ -16,6 +16,7 @@ import { join, relative, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { gzipSync } from "node:zlib";
 import { withoutPlotlyNotice } from "./plotly-notices.mjs";
+import { withoutAgentsNotices } from "./agents-notices.mjs";
 import { SIDE_FILE, sidecarFrom, writeSidecar } from "./cli-sidecar.mjs";
 import { buildId as computeBuildId, libFiles } from "./build-id.mjs";
 import { mkdtempSync, copyFileSync, existsSync } from "node:fs";
@@ -89,8 +90,9 @@ console.log(`lib.gen.js: eager ${Object.keys(eagerLib).length} files, ${libGz.le
 for (const [k, [gz, names]] of Object.entries(families)) console.log(`lib.gen.js: family ${k}: ${names.length} files, ${gz.length} B base64 (${srcBytes(familyLibs[k])} B of source)`);
 writeFileSync(join(out, "lib.gen.js"), `import { installEmbeddedLib } from "../../src/lib-embed";\nglobalThis.__SAGEBRUSH_BUILD_ID__ = ${JSON.stringify(buildId)};\nglobalThis.__SAGEBRUSH_VERSION__ = ${JSON.stringify(version)};\ninstallEmbeddedLib(globalThis, ${JSON.stringify(libGz)}${lazyArgs});\nglobalThis.__SAGEBRUSH_NOTICES__ = ${JSON.stringify(notices)};\n`);
 // (the same without the library, for the browser's worker, which fetches it
-// in chunks: web/lib-lazy.ts)
-const browserNotices = notices.map(([name, text]) => [name, name === "THIRD-PARTY-NOTICES.txt" ? withoutPlotlyNotice(text, root) : text]);
+// in chunks: web/lib-lazy.ts; and without the notices of Plotly's lazy bundle or the Agents page's chunks, which it
+// doesn't contain: scripts/plotly-notices.mjs, scripts/agents-notices.mjs)
+const browserNotices = notices.map(([name, text]) => [name, name === "THIRD-PARTY-NOTICES.txt" ? withoutAgentsNotices(withoutPlotlyNotice(text, root)) : text]);
 writeFileSync(join(out, "lib-meta.gen.js"), `globalThis.__SAGEBRUSH_BUILD_ID__ = ${JSON.stringify(buildId)};\nglobalThis.__SAGEBRUSH_VERSION__ = ${JSON.stringify(version)};\nglobalThis.__SAGEBRUSH_NOTICES__ = ${JSON.stringify(browserNotices)};\n`);
 // The packages (packages/<name>/, scripts/packages.mjs): the registry and
 // their files, which src/compile.ts imports on a sys.path miss after
@@ -124,7 +126,7 @@ writeFileSync(join(out, "engine.gen.js"), `globalThis.__SAGEBRUSH_ENGINE__ = ${J
 // there, so the page's worker and the wasm engines are not needed.
 const web = {};
 const webDir = join(root, "web", "dist");
-for (const f of ["index.html", "sagebrush-app.js", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-myst.js", "sagebrush-plotly.js", "sagebrush-viewer3d.js", "sagebrush-viewer3d-xr.js", "sagebrush-graphview.js", "sagebrush-history.js", "sagebrush-gradescope.js", "sagebrush-code.js", "sagebrush-analyze.js", "sagebrush-remote.js", "sagebrush-export.js", "sagebrush-export-worker.js", "docs-index.json", "THIRD-PARTY-NOTICES.txt"]) {
+for (const f of ["index.html", "sagebrush-app.js", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-myst.js", "sagebrush-plotly.js", "sagebrush-viewer3d.js", "sagebrush-viewer3d-xr.js", "sagebrush-mdeditor.js", "sagebrush-graphview.js", "sagebrush-history.js", "sagebrush-gradescope.js", "sagebrush-code.js", "sagebrush-analyze.js", "sagebrush-remote.js", "sagebrush-export.js", "sagebrush-export-worker.js", "docs-index.json", "THIRD-PARTY-NOTICES.txt"]) {
   if (existsSync(join(webDir, f))) web[f] = readFileSync(join(webDir, f)).toString("base64");
 }
 // (the site's early-alpha notice is for sagebrush.space, not the page `sagebrush notebook` serves on this
@@ -226,7 +228,7 @@ if (process.argv.includes("--sea")) {
 
 // 3b. Bun single-file executable.
 if (process.argv.includes("--bun")) {
-  run("bun", ["build", join(out, "entry.ts"), "--compile", "--minify", "--bytecode", "--outfile", join(out, "pyjs-bun")]);
+  run("bun", ["build", join(out, "entry.ts"), "--compile", "--no-compile-autoload-bunfig", "--no-compile-autoload-dotenv", "--minify", "--bytecode", "--outfile", join(out, "pyjs-bun")]);
   console.log(`bun executable: ${join(out, "pyjs-bun")} (${(statSync(join(out, "pyjs-bun")).size / 1e6).toFixed(1)} MB)`);
 }
 

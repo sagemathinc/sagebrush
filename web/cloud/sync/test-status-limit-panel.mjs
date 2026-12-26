@@ -62,6 +62,8 @@ const site = mkdtempSync(join(tmpdir(), "sb-sl-panel-"));
 execFileSync("bun", ["build", join(here, "../../workspace/index.ts"), "--outdir", site, "--entry-naming", "ws.js", "--target", "browser", "--format", "esm"], { stdio: "inherit" });
 const cases = `
 import * as W from "./ws.js";
+// (the account taken as set up for encryption in this browser: what is tested here is the plan's storage)
+W.SYNC_E2E_HOOK.client = (w, opts) => new W.SyncClient(w, opts);
 const results = [];
 const check = (ok, what) => results.push([!!ok, what]);
 const J = (x) => JSON.stringify(x);
@@ -180,6 +182,6 @@ try {
   chrome.kill();
   server.close();
   rmSync(site, { recursive: true, force: true });
-  try { rmSync(profile, { recursive: true, force: true }); } catch {}
+  try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch {}
 }
 process.exit(code);

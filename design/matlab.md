@@ -44,7 +44,12 @@ and runs on a runtime library with MATLAB's semantics:
     Hairer, Norsett and Wanner II.4; see NOTICE.md), Sagebrush's choice,
     so steps and Stats counts differ from MATLAB's published ones while
     solutions agree to the tolerances; the error test is odeset's
-    documented one. Also Sagebrush's own: RelTol raised to 100*eps,
+    documented one. ode23's first step is refused where
+    its slopes are those of a decay y' = L (y - c) and its error on
+    that decay is above the tolerance, unless InitialStep is given: the
+    pair's own estimate is 0 at h = 1/L, where the rule for the
+    starting step lands on a fast decay (design/scipy-deviations.md has
+    the proof). Also Sagebrush's own: RelTol raised to 100*eps,
     events located by regula falsi on the interpolant, the smallest step
     (100 spacings of the floating-point numbers at t, so that a step
     cannot straddle a pole where the error estimates of its two sides
@@ -70,6 +75,11 @@ and runs on a runtime library with MATLAB's semantics:
     vectorized adaptive Gauss-Kronrod quadrature (2008), with the (7, 15)
     pair computed for Sagebrush from its definition; integral2 and
     integral3 iterate it;
+  - **lib/_matlab_linalg.py** and **lib/_matlab_poly.py** (lazy, in the chunk
+    matlab-numeric): the matrix factorizations, and the polynomial, interpolation
+    and counting functions
+  - **lib/_matlab_validate.py** (lazy, in the chunk matlab-more): the validation
+    functions, mustBeNumeric to mustBeFolder
   - **lib/_matlab_eigs.py** (lazy, its own chunk matlab-eigs: a stub in lib/_matlab.py
     imports it on the first call): eigs, a direct (thick) Ritz-vector
     restarted Arnoldi method, the Lanczos form for a Hermitian operator,
@@ -86,7 +96,9 @@ and runs on a runtime library with MATLAB's semantics:
     double, the order for a numeric sigma (nearest first), which the page
     leaves open, IsSymmetricDefinite required for a sparse B of more than
     2000 rows, and the messages;
-  - **lib/_matlab_more.py**: split, join and replace, dec2bin, dec2hex, bin2dec
+  - **lib/_matlab_sets.py**, **lib/_matlab_random.py** (lazy, in the chunk matlab-arrays) and **lib/_matlab_str2num.py**
+    (lazy, in matlab-text): the set functions, the random numbers and str2num
+  - **lib/_matlab_more.py** (lazy, in the chunk matlab-text): split, join and replace, dec2bin, dec2hex, bin2dec
     and hex2dec, sub2ind and ind2sub, and mat2cell, from their
     documentation pages. Negative numbers in dec2bin and dec2hex are two's
     complement in the narrowest of 8, 16, 32 and 64 bits holding every
@@ -245,7 +257,8 @@ ones, but not `KeyboardInterrupt` (Ctrl-C) or `SystemExit`.
   - **linear algebra** (`_mat`/`_unmat`): `\`, `/`, `inv`, `eig`, `lu`,
     `qr` and `chol` on non-symmetric input, in test_linalg;
   - **later** `.mat` files and plotting, which are not done yet.
-- **Sparse matrices** (lib/_matlab_sparse.py) are stored as MATLAB stores
+- **Sparse matrices** (lib/_matlab_sparse.py, lazy, its own chunk matlab-sparse: the first call that needs it
+  imports it, and it then registers its built-ins over the start's) are stored as MATLAB stores
   them, in compressed sparse column form: m-by-n, column starts, row indices
   and the nonzeros (double, single or logical, real or complex). They are
   immutable, so never copied.
@@ -295,6 +308,12 @@ ones, but not `KeyboardInterrupt` (Ctrl-C) or `SystemExit`.
     - comparisons always;
     - most elementwise functions, reductions and shape functions.
 - **Other classes:** `Char` stores its character codes the same way.
+  - **A deliberate difference:** a character outside the 16-bit range (an
+    emoji, U+1F600) is one character: it counts once in `length`, `size` and
+    indexing, and `double` gives its one code, 128512. MATLAB stores two
+    UTF-16 codes, 55357 and 56832. Sagebrush's strings hold such a character
+    as one, so the positions that `strfind`, `regexp` and indexing use agree
+    with each other (test/matlab-wide-characters.test.ts).
   `Cell`, `Struct` (one dict per element, fields in order) and `StrArr` keep
   their elements in column-major order. Function handles are `Anon`,
   `Handle`, `Function` and `Builtin`.
@@ -315,11 +334,21 @@ ones, but not `KeyboardInterrupt` (Ctrl-C) or `SystemExit`.
   - an integer combined with a double is the integer class, with values
     rounded half away from zero and saturated;
   - single with double is single;
+  - the numerical functions follow the same rule where their pages state no class for the result:
+    toeplitz, hankel (integers too), vander, polyder, polyvalm, mkpp, ppval, spline, pchip, cond, condest, normest,
+    sqrtm, logm, funm and linsolve compute single input in double and round the result; the nearly singular warning
+    of `\`, `/` and inv takes `eps('single')` for it. The rank of a rectangular single matrix in `\` and `/`: the QR
+    leaves out a column whose distance from the span of the columns chosen before it is at most
+    `eps('single')/2*(norm(a_k) + sum |c_j| norm(a_j))`, with c its combination of them. That is the most by which
+    rounding its entries to single can move a dependent column (entries below `realmin('single')` count half their
+    fixed spacing, `2^-150`), whatever the number of rows, so rounded dependent columns get coefficient 0 and long
+    fits such as `single([ones(10000,1) x])\y` keep their intercept;
   - assigning into an array keeps the array's class, except an empty `[]`,
     which takes the class of the value;
   - concatenation takes the leftmost integer class, then char, then single;
   - `sum` and `prod` of integers are double unless `'native'` is given (as
-    MATLAB's documentation says).
+    MATLAB's documentation says). In the integer class (`'native'`, `cumsum`,
+    `cumprod`) every step saturates: `sum(int8([100 100 -100]), 'native')` is 27.
 - **`colon`** computes `a:d:b` with the second half of the elements
   counted back from the end point, consistent with MATLAB's observed
   output (`0:0.1:0.5` holds exactly 0.3); its tolerance and middle element
@@ -466,7 +495,12 @@ Format":
 - compressed (`-v7`, the default) or not (`-v6`);
 - `S = load(f)`, `load(f, 'x', 'y')`, `save(f, 'x', '-append')` and
   `save(f, '-struct', 's')`;
-- `-ascii` files both ways.
+- `load` and `save` with `-regexp`, `save -fromstruct`, `-nocompression`;
+- `-append` keeps the other variables' bytes as they are, so what Sagebrush
+  does not hold (an object, say) survives, and so do global flags;
+- Level 4 files (`-v4`), read in both byte orders;
+- `-ascii` files both ways, in the columns `save`'s page shows (8 digits, or
+  17 with `-double`).
 
 MAT-files store arrays column-major, which is the C order of Sagebrush's
 reversed-axes arrays, so this boundary needs no transpose. Tests pin it in
@@ -842,7 +876,9 @@ They also settled several function rules:
   the others) and refuses ones it does not know; `'names'` returns a 1×n
   struct array when there are several matches;
 - `[C{:}] = ...` and `[C{i}] = ...` take one output per selected cell, the
-  count admitted as for structs (growing C this way is refused);
+  count admitted as for structs; cells past the end, and a C without a
+  value yet, are made (`[C{1:2}] = deal(1, 2)`, `[varargout{1:nargout}] =
+  f(x)`), but `[C{:}]` of an undefined C is an error;
 - string arrays: `strcat` and `fileparts` work element by element, and
   `cellfun` passes each element as a character vector, as their pages say;
   `strjoin` takes one fewer delimiters than C, as literal text;
@@ -960,6 +996,10 @@ and `str2func` of an anonymous function's text is not supported.
 
 What is not implemented is refused with an error, never answered with
 something plausible. Examples:
+- values outside the domain a function's page gives: complex `X` or `N` in
+  `nthroot`, complex, NaN or `Inf` `N` in `primes` (`-Inf` gives an empty
+  row), all but whole numbers in `gcd` and all but positive ones in `lcm`;
+- complex `'Endpoints'` values of `movmax`, `movmin` and `movmedian`;
 - `linsolve` options other than TRANSA, LT, UT and RECT, and UHESS, SYM or
   POSDEF for a matrix without that property;
 - `funm` of a defective matrix except by exp, cos, sin, cosh, sinh, log and
@@ -1010,7 +1050,8 @@ The rest:
   -0.5772. These functions, `erfcx`, `erfinv`, `erfcinv`, `expint`,
   `gammainc`, `besselj`, `bessely`, `ellipke`, `ellipj` and `legendre` are thin wrappers
   (lib/_matlab_special.py) over the shared numerics in lib/_special.py
-  (design/special.md). `ellipke` and `ellipj` refuse M outside [0, 1], as
+  (design/special.md), except `erfinv` and `erfcinv`, which have rational approximations of
+  their own there, fast on arrays. `ellipke` and `ellipj` refuse M outside [0, 1], as
   their pages require (Octave answers), and accept `tol` but always
   compute to full accuracy; `ellipj` also refuses an infinite U, where
   Octave gives NaN;
@@ -1073,6 +1114,44 @@ The rest:
   evaluations, whatever the integrand. Sagebrush's quad never goes beyond
   10001: a subinterval whose step or halves would is accepted with the
   value it has, and a warning says the tolerance may not be met;
+- quad accepts a subinterval of at least 1/16 of the whole, or a part of one
+  that failed this check, only when the integrand at two more, unequally
+  spaced points is near the quartic through its five, in such a part by its
+  share of the tolerance, but at least 1/16 of it, as the errors of many
+  parts can add up: five equally spaced points alone gave 0 for
+  sin(pi*x).^2 on [0, 4]. Two evaluations for each such subinterval; the
+  value is the same;
+- the ODE solvers stop early only when a step must be smaller than the
+  smallest one. A solution that slides along a jump of the slope, or ends
+  before tspan does, can take tiny steps until the run is interrupted:
+  many tiny steps in a row can also be a fast transient, after which the
+  steps grow again;
+- linprog finds no feasible point (exitflag -2) when a constraint is off by
+  more than 1e-9 of the size of its own terms (or of 1), at most 1e-7
+  (ConstraintTolerance's default) unless rounding needs more, 1e-12 of that
+  size, and a second attempt, each row divided by a power of 2 near its
+  largest coefficient, finds none either. That attempt's point, and its
+  direction when it is unbounded, must satisfy the rows as given to 1e-12 of
+  the size of their terms, after a move into the bounds. A limit on the
+  iterations that the user sets is for both attempts;
+- fminunc's first search starts with a step as long as the gradient. When
+  the step it ends with is at least that long, or it finds none, and
+  max(1, norm(x)) is shorter, the function is evaluated at that distance
+  too, and a second search starts there if it is lower (or the first found
+  no step); the lower of the two results is taken. Exit flag 1 compares
+  the largest gradient component with OptimalityTolerance times that of the
+  first gradient, or 1: MathWorks' fminunc example prints a measure divided
+  by 1 plus the first one. From a very steep start it can so be 1 far from
+  a minimum;
+- lsqcurvefit's damping, a multiple of diag(J'*J), starts at 1e-3 of its
+  largest entry. Where that is more than 1, as for data with large values,
+  the steps are short and the fit can stop near x0. So a second fit goes on
+  from its result with a damping of at most 1 and, if the better of the two
+  stopped at a limit, a third one starts so from x0. The smallest sum of
+  squares is returned, with its exit flag; iterations and funcCount count
+  all the fits. A default limit is for each fit, so funcCount can be up to
+  about three times 100*numberOfVariables; a limit the user sets is for all
+  of them together, and the first fit gets it first;
 - quad's own choices: a subinterval with an Inf or NaN value is not
   subdivided (with a warning), the trace's number format, and a single
   result for single limits or values;

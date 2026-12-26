@@ -68,51 +68,103 @@ def _vec(x):
 @_bi("filter")
 def filter_(nargout, b, a, x, zi=None, dim=None):
     """[y, zf] = filter(b, a, x, zi, dim): the rational transfer function
-    b(z)/a(z), in the transposed direct form II, along the first
-    non-singleton dimension (or dim)"""
-    B, A = _vec(b), _vec(a)
-    if not B.size or not A.size:
-        raise _err("Filter coefficients must be vectors.")
-    if A[0] == 0:
-        raise _err("First denominator filter coefficient must be non-zero.")
-    B, A = B / A[0], A / A[0]
-    n = max(B.size, A.size)
-    B = np.concatenate([B, np.zeros(n - B.size, dtype=B.dtype)])
-    A = np.concatenate([A, np.zeros(n - A.size, dtype=A.dtype)])
+    b(z)/a(z), in the page's transposed direct form II, along the first
+    non-singleton dimension (or dim), in single throughout for a single x. The
+    terms past the end of the shorter of b and a are left out, not products
+    with 0 (which an Inf would make NaN)"""
+    for c in (b, a):
+        if not _m._numel(c) or not (_m._isvec(c) or _m._numel(c) == 1):
+            raise _err("Filter coefficients must be vectors.")
+    single = _m.class_(x) == "single"
     X = _md(x)
     axis = _first_dim(X.shape) if dim is None else _dim_value(dim)
     F, how = _to_front(X, axis)
     L, R = F.shape
-    cplx = F.dtype.kind == "c" or B.dtype.kind == "c" or A.dtype.kind == "c"
-    dt = np.complex128 if cplx else np.float64
-    z = np.zeros((n - 1, R), dtype=dt)
+    B, A = _vec(b), _vec(a)
+    if A[0] == 0:
+        raise _err("First denominator filter coefficient must be non-zero.")
+    n = max(B.size, A.size)
+    Z = None
     if zi is not None and _m._numel(zi):
         Z = _md(zi)
-        if Z.size != (n - 1) * R:
-            raise _err("Initial conditions must be a vector of length max(length(a),length(b))-1, or an array with the "
-                       "leading dimension of size max(length(a),length(b))-1 and with remaining dimensions matching those of x.")
-        z = np.array(Z.reshape((n - 1, R)) if Z.ndim == 2 and Z.shape[0] == n - 1 else Z.reshape(-1).reshape((n - 1, R)), dtype=dt)
-        cplx = cplx or z.dtype.kind == "c"
-    Y = np.zeros((L, R), dtype=dt)
-    if n == 1:
-        Y = B[0] * F
-    elif not np.any(A[1:]) and not np.any(z) and nargout < 2:
-        # (FIR: a sum of the shifted inputs)
-        for j in range(min(n, L)):
-            if B[j] != 0:
-                Y[j:] += B[j] * F[:L - j]
-    else:
-        b1, a1 = B[1:].reshape((-1, 1)), A[1:].reshape((-1, 1))
-        for k in range(L):
-            xk = F[k]
-            yk = B[0] * xk + z[0]
-            Y[k] = yk
-            z = np.concatenate([z[1:], np.zeros((1, R), dtype=dt)]) + b1 * xk - a1 * yk
-    y = _out(_from_front(Y, how), _cls(b, a, x))
+        if Z.size == n - 1 and _m._isvec(zi):
+            # (a vector: the same initial state for every column)
+            Z = np.tile(Z.reshape((-1, 1)), (1, R))
+        else:
+            want = [n - 1] + [int(v) for v in how[1]]
+            got = list(Z.shape)
+            while len(want) > 2 and want[-1] == 1:
+                want.pop()
+            if got + [1] * (len(want) - len(got)) != want:
+                raise _err("Initial conditions must be a vector of length max(length(a),length(b))-1, or an array with the "
+                           "leading dimension of size max(length(a),length(b))-1 and with remaining dimensions matching those of x.")
+            Z = Z.reshape((n - 1, R))
+    cplx = any(v is not None and v.dtype.kind == "c" for v in (F, B, A, Z))
+    dt = (np.complex64 if cplx else np.float32) if single else (np.complex128 if cplx else np.float64)
+    if single and A[0] != 1:
+        c = np.abs(np.concatenate([B, A]))
+        if np.any((c >= 2.0 ** 128) | (c > 0) & (c < 2.0 ** -126)):
+            # (coefficients outside single's range: divided by a(1) before they are made single)
+            with np.errstate(all="ignore"):
+                B, A = B / A[0], A / A[0]
+    B, A, F = B.astype(dt), A.astype(dt), F.astype(dt)
+    z = np.zeros((n - 1, R), dtype=dt) if Z is None else np.array(Z, dtype=dt)
+    with np.errstate(all="ignore"):
+        if A[0] != 1:
+            B, A = B / A[0], A / A[0]
+        if n == 1:
+            Y = B[0] * F
+        elif A.size == 1:
+            # (no feedback: each state's whole history at once, from the last; s holds w_j(m) for every m)
+            s, zf = None, np.zeros((n - 1, R), dtype=dt)
+            for j in range(n - 1, -1, -1):
+                t = B[j] * F
+                if s is not None:
+                    prev = np.concatenate([z[j:j + 1], s])
+                    t = t + prev[:L]
+                    zf[j] = prev[L]
+                s = t
+            Y, z = s, zf
+        elif R <= 4 and not single:
+            # (few columns: Python's numbers are faster than arrays of them, with the same operations)
+            bs, as_, nb, na = B.tolist(), A.tolist(), B.size, A.size
+            cols, ends = [], []
+            for r in range(R):
+                w, out = z[:, r].tolist() + [None], []
+                for xk in F[:, r].tolist():
+                    yk = bs[0] * xk + w[0]
+                    out.append(yk)
+                    for j in range(1, n):
+                        t = w[j]
+                        if j < nb:
+                            t = bs[j] * xk if t is None else t + bs[j] * xk
+                        if j < na:
+                            t = -(as_[j] * yk) if t is None else t - as_[j] * yk
+                        w[j - 1] = t
+                cols.append(out)
+                ends.append(w[:n - 1])
+            Y = np.array(cols, dtype=dt).reshape((R, L)).T
+            z = np.array(ends, dtype=dt).reshape((R, n - 1)).T
+        else:
+            Y = np.zeros((L, R), dtype=dt)
+            nb, na = B.size - 1, A.size - 1
+            b1, a1 = B[1:].reshape((-1, 1)), A[1:].reshape((-1, 1))
+            for k in range(L):
+                xk = F[k]
+                yk = B[0] * xk + z[0]
+                Y[k] = yk
+                w = np.zeros((n - 1, R), dtype=dt)
+                w[:n - 2] = z[1:]
+                w[:nb] += b1 * xk
+                w[:na] -= a1 * yk
+                z = w
+    cls = "single" if single else "double"
+    y = _out(_from_front(Y, how).astype(np.complex128 if cplx else np.float64), cls)
     if nargout < 2:
         return y
     zshape = (n - 1,) + tuple(how[1])
-    return [y, _out(z.reshape(zshape) if len(zshape) > 1 else z.reshape((n - 1, 1)), _cls(b, a, x))]
+    z = z.astype(np.complex128 if cplx else np.float64)
+    return [y, _out(z.reshape(zshape) if len(zshape) > 1 else z.reshape((n - 1, 1)), cls)]
 
 
 # ------------------------------------------------------------------ conv2, filter2
@@ -145,9 +197,15 @@ def _shape_arg(s, default="full"):
 
 def _conv2_shape(C, ma, na, mb, nb, shape):
     if shape == "same":
+        if not mb or not nb:
+            # (an empty kernel: every sum is empty)
+            return np.zeros((ma, na), dtype=C.dtype)
         r0, c0 = mb // 2, nb // 2
         return C[r0:r0 + ma, c0:c0 + na]
     if shape == "valid":
+        if not mb or not nb:
+            # (an empty kernel needs no zero-padded edges: every position is valid, and every sum empty)
+            return np.zeros((ma, na), dtype=C.dtype)
         rows, cols = max(ma - mb + 1, 0), max(na - nb + 1, 0)
         return C[mb - 1:mb - 1 + rows, nb - 1:nb - 1 + cols] if rows and cols else np.zeros((rows, cols), dtype=C.dtype)
     return C
@@ -159,6 +217,9 @@ def conv2_(*args):
     args = list(args)
     shape = _shape_arg(args.pop()) if args and _istext(args[-1]) else "full"
     if len(args) == 3:
+        for w in args[:2]:
+            if _m._numel(w) > 1 and not _m._isvec(w):
+                raise _err("conv2: the first two of three inputs must be vectors.")
         u, v = _vec(args[0]), _vec(args[1])
         A = _m._mat(args[2])
         K = u.reshape((-1, 1)) * v.reshape((1, -1))
@@ -184,22 +245,38 @@ def filter2_(h, X, shape=None):
 
 # ------------------------------------------------------------------ gradient, del2
 
+def _off(x, *parts):
+    """where a step between finite coordinates (each of parts) passed the largest double"""
+    out = False
+    if all(np.isfinite(h).all() for h, *_ in parts):
+        return out
+    for h, *ends in parts:
+        out = out | ~np.isfinite(h)
+        for i in ends:
+            out = out & np.isfinite(x[i])
+    return out
+
+
 def _spacing(args, axes, shape):
-    """each axis's coordinates, from gradient's and del2's spacing arguments:
-    none (1), one for every axis, or one per axis (x's first: dimension 2)"""
+    """each axis's coordinates, with the power of 2 they are scaled by (not 1 for a single spacing next to the largest
+    double), from gradient's and del2's spacing arguments: none (1), one for every axis, or one per axis (x's first:
+    dimension 2)"""
     if len(args) not in (0, 1, len(axes)):
         raise _err("Invalid inputs: the number of spacing values must be 1 or the number of dimensions.")
     out = []
     for k, ax in enumerate(axes):
         n = shape[ax]
         h = args[0] if len(args) == 1 else (args[k] if args else 1.0)
-        H = _vec(h).real if not _istext(h) else None
+        H = _vec(h) if not _istext(h) else None
         if H is None:
             raise _err("Spacing values must be numeric.")
+        if np.iscomplexobj(H) and not np.any(H.imag):
+            H = H.real  # (complex(2, 0) as 2: complex arithmetic would make NaN of an infinite difference)
         if H.size == 1:
-            out.append(np.arange(n, dtype=np.float64) * float(H[0]))
+            s = 2.0 ** -60 if max(abs(H.real[0]), abs(H.imag[0])) > 2.0 ** 940 else 1.0
+            out.append((np.arange(n, dtype=np.float64) * (H[0] * s if s != 1.0 else H[0]), s))
         elif H.size == n:
-            out.append(np.asarray(H, dtype=np.float64))
+            out.append((H, 1.0))
         else:
             raise _err("The length of a spacing vector must match the size of F in its dimension.")
     return out
@@ -213,17 +290,22 @@ def _grad_axes(M):
     return [1, 0] + list(range(2, M.ndim))
 
 
-def _grad1(F, x):
-    """the derivative along axis 0 at coordinates x: central differences inside, one-sided at the ends"""
+def _grad1(F, x, s):
+    """the derivative along axis 0 at coordinates x / s: central differences inside, one-sided at the ends"""
     n = F.shape[0]
-    G = np.zeros(F.shape, dtype=F.dtype)
+    G = np.zeros(F.shape, dtype=np.result_type(F.dtype, x.dtype))
     if n < 2:
         return G
     x = x.reshape((-1,) + (1,) * (F.ndim - 1))
-    G[0] = (F[1] - F[0]) / (x[1] - x[0])
-    G[-1] = (F[-1] - F[-2]) / (x[-1] - x[-2])
-    if n > 2:
-        G[1:-1] = (F[2:] - F[:-2]) / (x[2:] - x[:-2])
+    F = F if s == 1.0 else F * s
+    first, last, after, before = slice(0, 1), slice(n - 1, n), slice(2, n), slice(0, n - 2)
+    for at, i, j in ((first, slice(1, 2), first), (last, last, slice(n - 2, n - 1)), (slice(1, n - 1), after, before)):
+        if i.start < i.stop:
+            h, D = x[i] - x[j], F[i] - F[j]
+            G[at] = _m._div(D, h)
+            off = _off(x, (h, i, j))
+            if np.any(off):
+                G[at] = np.where(off, _m._div(D / 2, x[i] / 2 - x[j] / 2), G[at])
     return G
 
 
@@ -236,29 +318,47 @@ def gradient_(nargout, F, *h):
     coords = _spacing(h, axes, M.shape)
     outs = []
     for ax, x in list(zip(axes, coords))[:max(nargout, 1)]:
-        G = np.moveaxis(_grad1(np.moveaxis(M, ax, 0), x), 0, ax)
+        G = np.moveaxis(_grad1(np.moveaxis(M, ax, 0), *x), 0, ax)
         outs.append(_out(G, _cls(F)))
     return outs if nargout > 1 else outs[0]
 
 
 def _extrapolate(xe, xa, ga, xb, gb):
     """the line through (xa, ga) and (xb, gb), at xe"""
-    return ga + (xe - xa) * (gb - ga) / (xb - xa)
+    r = ga + _m._div((xe - xa) * (gb - ga), xb - xa)
+    if max(abs(t) for x in (xe, xa, xb) for t in (x.real, x.imag)) > 2.0 ** 940:
+        # (a step may have passed the largest double)
+        t = 2.0 ** -60
+        r = np.where(np.isfinite(r), r, ga + _m._div((xe * t - xa * t) * (gb - ga), xb * t - xa * t))
+    return r
 
 
-def _del2_1(F, x):
-    """del2's term along axis 0: half the second derivative, by centered
+def _del2_1(F, x, s):
+    """del2's term along axis 0, at coordinates x / s: half the second derivative, by centered
     differences at the interior points; at the two ends, as MATLAB documents,
     the interior's second differences extrapolated linearly (from the two
     nearest; with one interior point, its value; with none, 0, as Octave's)"""
     n = F.shape[0]
-    G = np.zeros(F.shape, dtype=F.dtype)
+    G = np.zeros(F.shape, dtype=np.result_type(F.dtype, x.dtype))
     if n < 3:
         return G
     shp = (-1,) + (1,) * (F.ndim - 1)
     h = np.diff(x).reshape(shp)
     # (the three-point second derivative, halved: ((F+ - F)/h+ - (F - F-)/h-) / (h- + h+))
-    G[1:-1] = ((F[2:] - F[1:-1]) / h[1:] - (F[1:-1] - F[:-2]) / h[:-1]) / (h[:-1] + h[1:])
+    F = F if s == 1.0 else F * s * s
+    low, mid, high, y = slice(0, n - 2), slice(1, n - 1), slice(2, n), x.reshape(shp)
+
+    def half(y, h):
+        a, b = h[:-1], h[1:]
+        w, d = a + b, y[high] - y[low]
+        # (steps that go back, much longer than their sum: it is taken from the coordinates, or its digits cancel)
+        back = np.maximum(np.abs(a), np.abs(b)) > 4 * np.abs(d)
+        return _m._div(_m._div(F[high] - F[mid], b) - _m._div(F[mid] - F[low], a), np.where(back, d, w) if np.any(back) else w)
+
+    G[1:-1] = half(y, h)
+    off = _off(y, (h[:-1], low, mid), (h[1:], mid, high), (h[:-1] + h[1:], low, high))
+    if np.any(off):
+        G[1:-1] = np.where(off, half(y / 4, np.diff(y / 4, axis=0)) / 16, G[1:-1])
     if n == 3:
         G[0] = G[-1] = G[1]
     else:
@@ -276,7 +376,7 @@ def del2_(U, *h):
     coords = _spacing(h, axes, M.shape)
     L = np.zeros(M.shape, dtype=M.dtype)
     for ax, x in zip(axes, coords):
-        L = L + np.moveaxis(_del2_1(np.moveaxis(M, ax, 0), x), 0, ax)
+        L = L + np.moveaxis(_del2_1(np.moveaxis(M, ax, 0), *x), 0, ax)
     return _out(L / max(M.ndim, 2), _cls(U))
 
 
@@ -295,10 +395,10 @@ def detrend_(x, *args):
                 raise _err("detrend: the option '%s' is not supported in Sagebrush." % _text(a))
             deg = 0 if s == "constant" else 1
         else:
-            v = _scalar(a)
-            if v != _math.floor(v) or v < 0:
+            v = _m._arr(a).reshape(-1)[0] if _m._isnumlike(a) and _m._numel(a) == 1 else -1
+            if v.imag != 0 or not 0 <= v.real < _math.inf or v.real != _math.floor(v.real):
                 raise _err("Polynomial degree must be a nonnegative integer.")
-            deg = int(v)
+            deg = int(v.real)
     if len(args) > 1:
         raise _err("detrend: breakpoints and further options are not supported in Sagebrush.")
     M = _md(x)
@@ -448,13 +548,80 @@ def _missing_admit(A, what, axis, *others, fill=True, slices=False, extra=0):
                     "%s of %d elements" % (what, _m._numel(A)))
 
 
+def _cellstr(A):
+    """whether A is a cell array of character vectors"""
+    return type(A) is _m.Cell and all(type(e) is _m.Char for e in A.a)
+
+
+def _mask(flags, A):
+    """one flag for each of A's elements, column-major, as a logical matrix of A's size (_md's layout)"""
+    return np.transpose(np.array(flags, dtype=bool).reshape(_m._stored(_m._dims(A))))
+
+
 def _standard_missing(A):
-    """where A holds MATLAB's standard missing value: NaN in double and single (a complex value with a NaN part);
-    integer, logical and char data have none"""
+    """where A holds its class's standard missing value: NaN in double and single (a complex value with a NaN part), NaT
+    and NaN in datetimes and durations, <missing> in strings and '' in a cell array of character vectors; other
+    classes have none"""
+    t = type(A)
+    if t is _m.Str or t is _m.StrArr:
+        return _mask([s is None for s in _m._strings_of(A)], A)
+    if t is _m.Cell and _cellstr(A):
+        return _mask([_m._numel(e) == 0 for e in A.a], A)
+    if isinstance(A, _m.ValueObj) and hasattr(A, "missing"):
+        return _mask(np.asarray(A.missing()).reshape(-1), A)
     if _m.class_(A) in ("double", "single"):
         M = _md(A)
         return np.isnan(M.real) | (np.isnan(M.imag) if np.iscomplexobj(M) else False)
-    return np.zeros(_md(A).shape if _m._isnumlike(A) else np.transpose(np.array(_m._arr(A))).shape, dtype=bool)
+    return _mask([False] * _m._numel(A), A)
+
+
+def _is_text(v):
+    return type(v) in (_m.Char, _m.Str, _m.StrArr) or _cellstr(v)
+
+
+def _missing_mask(A, ind, name):
+    """where A holds one of the indicators ind, which replace the standard missing values (missing among them stands for
+    these), as ismissing's page pairs them: numbers with numbers, one of the two double or both of one class, text with
+    text, other classes with their own"""
+    if _m._numel(ind) > 1 and sum(1 for k in _m._dims(ind) if k != 1) > 1:
+        raise _err("%s: the missing-value indicator must be a scalar or a vector." % name)
+    if type(ind) is _m.Missing:
+        return _standard_missing(A)
+    if type(ind) is _m.Cell and not _cellstr(ind):
+        raise _err("%s: a cell array of indicators of several classes applies to tables, which Sagebrush does not have; "
+                   "give an array." % name)
+    t, ci, ca = type(A), _m.class_(ind), _m.class_(A)
+    out = None
+    if t is _m.Str or t is _m.StrArr or (t is _m.Cell and _cellstr(A) and A.a):
+        if _is_text(ind):
+            keys = set(_m._text(e) for e in ind.a) if type(ind) is _m.Cell else set(_m._strings_of(ind))
+            own = [_m._text(e) for e in A.a] if t is _m.Cell else _m._strings_of(A)
+            out = [s in keys for s in own]
+    elif t is _m.Char:
+        if type(ind) is _m.Char:
+            keys = set(ind.text())
+            out = [c in keys for c in A.text()]
+    elif isinstance(A, _m.ValueObj):
+        if type(ind) is type(A) and A.a.ndim == 1:
+            out = np.isin(A.a, ind.a) | (np.isnan(A.a) & bool(np.any(np.isnan(ind.a))))
+        elif type(ind) is type(A):
+            # (calendar durations: rows of months, days and milliseconds, equal in all three; a missing one is NaN)
+            gone = A.missing()
+            out = gone & bool(np.any(ind.missing()))
+            for k in ind.a[~ind.missing()]:
+                out = out | (A.a == k).all(axis=1)
+    elif _m._isnumlike(A) and not _is_text(ind) and _m._isnumlike(ind):
+        if ca == ci or ci == "double" and ca != "logical" or ca == "double":
+            M, K = _md(A), _m._arr(ind).reshape(-1)
+            out = np.zeros(M.shape, dtype=bool)
+            for k in K:
+                out |= np.isnan(M) if k != k else M == k
+            return out
+    elif not _m._numel(A):
+        out = []
+    if out is None:
+        raise _err("%s: indicators of class %s cannot be compared with data of class %s." % (name, ci, ca))
+    return _mask(out, A)
 
 
 def _missing_locations(A, loc):
@@ -473,12 +640,66 @@ def _take_slices(A, keep, axis):
     return _m.index(A, idx)
 
 
+@_bi("missing")
+def missing_(nargout, *args):
+    """missing: a missing value, which becomes NaN, NaT or <missing> where it is assigned or joined"""
+    if args:
+        raise _err("Too many input arguments.", "MATLAB:maxrhs")
+    return _m.Missing((1, 1))
+
+
+@_bi("ismissing")
+def ismissing_(nargout, *args):
+    """TF = ismissing(A), ismissing(A, indicator): where A holds its class's missing value, or an indicator"""
+    if not 1 <= len(args) <= 2:
+        raise _err("Not enough input arguments." if not args else
+                   "ismissing: the arguments are the data and the indicators; options apply to tables, which Sagebrush does not have.")
+    mask = _standard_missing(args[0]) if len(args) == 1 else _missing_mask(args[0], args[1], "ismissing")
+    return _m._box(np.transpose(mask))
+
+
+@_bi("anymissing")
+def anymissing_(nargout, *args):
+    """anymissing(A): whether A holds a missing value of its class"""
+    if len(args) != 1:
+        raise _err("Not enough input arguments." if not args else "Too many input arguments.")
+    return bool(np.any(_standard_missing(args[0])))
+
+
+@_bi("standardizeMissing")
+def standardizeMissing_(nargout, *args):
+    """B = standardizeMissing(A, indicator): A with the elements equal to an indicator replaced by its class's missing
+    value; char data, whose class has none, unchanged"""
+    if len(args) != 2:
+        raise _err("Not enough input arguments." if len(args) < 2 else
+                   "standardizeMissing: options apply to tables, which Sagebrush does not have.")
+    A = args[0]
+    cls = _m.class_(A)
+    if not (cls in ("double", "single", "char", "string") or _cellstr(A) or isinstance(A, _m.ValueObj)):
+        raise _err("standardizeMissing: data of class %s has no missing value." % cls)
+    at = np.transpose(_missing_mask(A, args[1], "standardizeMissing")).reshape(-1)
+    if cls == "char" or not at.any():
+        return _m.cp(A)
+    if cls == "string":
+        return _m._strarr([None if g else s for s, g in zip(_m._strings_of(A), at.tolist())], _m._dims(A))
+    if cls == "cell":
+        return _m.Cell([_m.Char("") if g else _m.cp(e) for e, g in zip(A.a, at.tolist())], A.shape)
+    if isinstance(A, _m.ValueObj):
+        B = A.copy()
+        B.a[at] = A.fill
+        return B
+    B = np.array(_m._arr(A))
+    B[at.reshape(B.shape)] = np.nan
+    return _m._box(B)
+
+
 @_bi("rmmissing")
 def rmmissing_(nargout, A, *args):
     """[R, TF] = rmmissing(A, dim, 'MinNumMissing', n, 'MissingLocations', L): A without the entries (a vector) or the
     slices along dim (the first dimension not 1 by default: a matrix's rows) that hold at least n missing values (1
     by default), as MATLAB's rmmissing page describes; missing is NaN in double and single data (a complex value with
-    a NaN part), or MissingLocations' true entries; TF marks the slices removed"""
+    a NaN part), NaT, a missing string and '' in a cell array of character vectors, or MissingLocations' true entries;
+    TF marks the slices removed"""
     args = list(args)
     dim = None
     if args and not _istext(args[0]):
@@ -500,12 +721,11 @@ def rmmissing_(nargout, A, *args):
                 raise _err("MinNumMissing must be a nonnegative integer scalar.")
         else:
             loc = val
-    if not (_m._isnumlike(A) or _m.class_(A) == "char"):
-        raise _err("rmmissing: the data must be numeric, logical or char in Sagebrush.")
-    if dim is not None:
-        # (a dimension past A's last is 1, as every one after it is: the first of them stands for all, so that a huge
-        # dim costs nothing)
-        dim = min(dim, len(_m._dims(A)))
+    if not (_m._isnumlike(A) or _m.class_(A) in ("char", "string", "cell") or isinstance(A, _m.ValueObj)):
+        raise _err("rmmissing: data of class %s is not supported in Sagebrush." % _m.class_(A))
+    if dim is not None and dim > 1:
+        # (rmmissing's page: dim is 1 or 2)
+        raise _err("rmmissing: the dimension must be 1 or 2.", "MATLAB:getdimarg:invalidDim")
     _missing_admit(A, "rmmissing", dim, fill=False, slices=True)
     miss = _missing_locations(A, loc)
     d = list(_m._dims(A))
@@ -523,8 +743,8 @@ def rmmissing_(nargout, A, *args):
     return [R, _m._box(np.transpose(removed.reshape(tuple(tf_shape))))]
 
 
-_FILL_METHODS = ("constant", "previous", "next", "nearest", "linear", "spline", "pchip", "mean", "median", "mode",
-                 "movmean", "movmedian")
+_FILL_METHODS = ("constant", "previous", "next", "nearest", "linear", "spline", "pchip", "makima", "mean", "median",
+                 "mode", "movmean", "movmedian")
 
 
 def _part(v, k):
@@ -605,7 +825,7 @@ def _fill_vector(x, miss, t, method, param, endv, maxgap):
         vals = next_v
     elif method == "nearest":
         vals = nearest()
-    elif method in ("linear", "spline", "pchip"):
+    elif method in ("linear", "spline", "pchip", "makima"):
         vals = interp(method)
     elif method in ("mean", "median", "mode"):
         kv = x[ki]
@@ -643,7 +863,7 @@ def fillmissing_(nargout, A, *args):
     """[F, TF] = fillmissing(A, method), fillmissing(A, 'constant', v), fillmissing(A, movmethod, window), with dim
     and 'EndValues', 'MaxGap', 'SamplePoints' and 'MissingLocations': A's missing values (NaN in double and single
     data) filled along dim (the first dimension not 1 by default) by the method, as MATLAB's fillmissing page
-    describes: 'previous', 'next', 'nearest', 'linear', 'spline', 'pchip', 'mean', 'median', 'mode', a constant (one
+    describes: 'previous', 'next', 'nearest', 'linear', 'spline', 'pchip', 'makima', 'mean', 'median', 'mode', a constant (one
     for all, or one per vector), or a moving mean or median of the known values; the leading and trailing ones by
     the method ('extrap', the default) or by EndValues ('previous', 'next', 'nearest', 'none' or a value); gaps
     wider than MaxGap left; TF marks the entries filled"""
@@ -651,13 +871,11 @@ def fillmissing_(nargout, A, *args):
     if not args or not _istext(args[0]):
         raise _err("fillmissing: give the fill method, as in fillmissing(A, 'linear').")
     method = _text(args.pop(0)).lower()
-    if method == "makima":
-        raise _err("fillmissing: the 'makima' method is not supported in Sagebrush; 'pchip' and 'spline' are.")
     if method in ("knn",):
         raise _err("fillmissing: the 'knn' method is not supported in Sagebrush.")
     if method not in _FILL_METHODS:
         raise _err("fillmissing: the method must be 'constant', 'previous', 'next', 'nearest', 'linear', 'spline', "
-                   "'pchip', 'mean', 'median', 'mode', 'movmean' or 'movmedian'.")
+                   "'pchip', 'makima', 'mean', 'median', 'mode', 'movmean' or 'movmedian'.")
     param = None
     if method == "constant" or method in ("movmean", "movmedian"):
         if not args or _istext(args[0]):
@@ -757,6 +975,15 @@ def fillmissing_(nargout, A, *args):
         if cv.size not in (1, R):
             raise _err("fillmissing: the constant must be a scalar, or have one value for each vector filled.")
         consts = np.broadcast_to(cv, (R,))
+        if not np.any(cv.imag):
+            consts = consts.real
+    if isinstance(endv, complex) and endv.imag == 0:
+        endv = endv.real
+    if not np.iscomplexobj(F) and np.any(Fm) and (isinstance(endv, complex) or method == "constant" and np.iscomplexobj(consts)):
+        # (a complex fill value makes the result complex, an integer class's aside: it has no complex values)
+        if cls not in ("double", "single"):
+            raise _err("fillmissing: a complex fill value for data of class %s is not supported in Sagebrush." % cls)
+        F = F.astype(np.complex128)
     out = F.copy()
     tf = np.zeros(F.shape, dtype=bool)
     for c in range(R):
@@ -784,7 +1011,12 @@ def _quantiles(S, p):
     t = n * p + 0.5  # (the 1-based position)
     lo = np.clip(np.floor(t).astype(np.int64), 1, n - 1)
     f = np.clip(t - lo, 0.0, 1.0)
-    return S[lo - 1] + f * (S[lo] - S[lo - 1])
+    a, b = S[lo - 1], S[lo]
+    with np.errstate(over="ignore", invalid="ignore"):
+        r = np.minimum(a + f * (b - a), b)
+        r = np.where(np.isfinite(r), r, (1 - f) * a + f * b)
+    # (at a value, that value: the largest is the last quantile, unrounded)
+    return np.where((f == 0) | (a == b), a, np.where(f == 1, b, r))
 
 
 def _quantile_impl(x, p, rest, scale, fname):
@@ -861,10 +1093,22 @@ def _window(k):
     raise _err("Window length must be a finite, positive scalar or a 2-element vector of nonnegative values.")
 
 
+_NAN_FLAGS = ("includenan", "includemissing", "omitnan", "omitmissing")
+
+
+def _fill_value(v):
+    """a numeric scalar to fill with, as a float, or as a complex number when it has an imaginary part"""
+    if _m._isnumlike(v) and _m._numel(v) == 1 and np.iscomplexobj(_m._arr(v)):
+        z = complex(_m._arr(v).reshape(-1)[0])
+        return z if z.imag != 0 else z.real
+    return _scalar(v)
+
+
 def _mov_args(args, fname, takes_w):
-    """(w, axis or None, omitnan, endpoints) from a moving statistic's options"""
+    """(w, axis or None, omitnan, endpoints) from a moving statistic's options; a NaN is left out by default in
+    movmax and movmin and kept in the others, as their pages say"""
     args = list(args)
-    w, axis, omit, ends, pairs = 0, None, False, "shrink", False
+    w, axis, omit, ends, pairs = 0, None, fname in ("movmax", "movmin"), "shrink", False
     if takes_w and args and not _istext(args[0]):
         if _m._numel(args[0]):
             w = _m._int_arg(args[0], "weight")
@@ -875,11 +1119,11 @@ def _mov_args(args, fname, takes_w):
         a = args.pop(0)
         if _istext(a):
             s = _text(a).lower()
-            if s in ("includenan", "omitnan"):
+            if s in _NAN_FLAGS:
                 if pairs:
                     raise _err("NaN condition must come before parameter name and value pairs.",
                                "MATLAB:movfun:nanFlagAfterPairs")
-                omit = s == "omitnan"
+                omit = s in ("omitnan", "omitmissing")
             elif s == "endpoints":
                 pairs = True
                 if not args:
@@ -890,7 +1134,7 @@ def _mov_args(args, fname, takes_w):
                     if ends not in ("shrink", "discard", "fill"):
                         raise _err("Endpoints must be 'shrink', 'discard', 'fill', or a numeric scalar.")
                 else:
-                    ends = _scalar(e)
+                    ends = _fill_value(e)
             else:
                 raise _err("%s: the option '%s' is not supported in Sagebrush." % (fname, _text(a)))
         else:
@@ -904,14 +1148,22 @@ def _moving(A, kb, kf, stat, w, omit, ends):
     if ends == "discard" and kb + kf > L - 1:
         # (no window lies wholly inside the data, however long it is: the result is empty, with no work)
         return np.zeros((0, R), dtype=np.result_type(A.dtype, np.float64))
+    if isinstance(ends, complex) and np.isnan(ends):
+        ends = _math.nan  # (a missing value, whatever its other part)
+    if stat == "prod" and isinstance(ends, complex) and np.isfinite(ends) and A.size and not (np.iscomplexobj(A) and np.any(np.isinf(A))):
+        from _matlab_extremes import moving_prod
+        return moving_prod(A, kb, kf, omit, ends)
+    if stat == "prod" and isinstance(ends, complex) and not np.iscomplexobj(A):
+        return _moving_prod(A, kb, kf, omit, ends)
+    real = not np.iscomplexobj(A)
     fill = ends == "fill" or not isinstance(ends, str)
     if fill:
-        # (Endpoints "fill" or a value: the nonexisting elements are NaN or that value, as
-        # movmean's page says, so they take part in the statistic, its count and its
+        # (Endpoints "fill" or a value: the nonexisting elements are NaN (-Inf for movmax, Inf for
+        # movmin) or that value, as the functions' pages say, so they take part in the statistic, its count and its
         # variance's denominator; with "omitnan" the filled NaNs are left out. Each
         # window's positions outside the data read as the value, so the work is the
         # same as 'shrink''s, L times the window, with no padded copy)
-        v = _math.nan if ends == "fill" else ends
+        v = {"max": -_math.inf, "min": _math.inf}.get(stat, _math.nan) if ends == "fill" else ends
         A = A.astype(np.result_type(A.dtype, np.float64, np.asarray(v).dtype))
     # (an offset of L or more reaches outside the data from every element: with 'shrink' it adds nothing, so the
     # window is cut at the data's length, the same result in time bounded by the data rather than the window; with a
@@ -954,6 +1206,14 @@ def _moving(A, kb, kf, stat, w, omit, ends):
             with np.errstate(over="ignore", invalid="ignore", under="ignore"):
                 if stat != "prod":
                     return acc + float(k) * v
+                if isinstance(v, complex):
+                    # (v^k by repeated squaring, k whole)
+                    p, s, k = np.complex128(1), np.complex128(v), int(k)
+                    while k:
+                        p = p * s if k & 1 else p
+                        k >>= 1
+                        s = s * s if k else s
+                    return acc * p
                 if np.iscomplexobj(acc) and np.isinf(v):
                     # (complex products with an infinite factor have NaN parts after two of them, as one at a time)
                     for _ in range(min(k, 2)):
@@ -982,10 +1242,15 @@ def _moving(A, kb, kf, stat, w, omit, ends):
                 k = kb + kf + 1 - (np.minimum(i + kf, L - 1) - np.maximum(i - kb, 0) + 1)
                 with np.errstate(over="ignore", invalid="ignore"):
                     # (only where the window passes an end: 0 times an infinite v would be NaN)
-                    acc = np.where((k > 0)[:, None], acc + (k.astype(np.float64) * v)[:, None], acc)
+                    acc = np.where((k > 0)[:, None], acc + _times_real(k.astype(np.float64), v)[:, None], acc)
         if stat in ("mean", "var", "std"):
             with np.errstate(invalid="ignore", divide="ignore"):
-                mean = acc / count
+                if np.iscomplexobj(acc):
+                    # (part by part; a window of real data without a value is NaN, not NaN + NaNi)
+                    im = np.where(acc.imag == 0, 0.0, acc.imag / count) if real else acc.imag / count
+                    mean = _m._cplx(acc.real / count, im)
+                else:
+                    mean = acc / count
             if stat == "mean":
                 res = mean
             else:
@@ -998,7 +1263,7 @@ def _moving(A, kb, kf, stat, w, omit, ends):
                 # MATLAB's, though their mean may not round back to that value; equal infinities stay NaN)
                 first = np.full(A.shape, v, dtype=A.dtype) if vnum else np.zeros(A.shape, dtype=A.dtype)
                 seen = np.full(A.shape, bool(vnum))
-                same = np.ones(A.shape, dtype=bool)
+                same = np.full(A.shape, not vnum or bool(np.isfinite(v)))
                 for o in offs:
                     S, ok = shifted(o)
                     use = ok & ~np.isnan(S)
@@ -1011,7 +1276,8 @@ def _moving(A, kb, kf, stat, w, omit, ends):
                         ss = ss + float(kf - cf) * dv
                 den = np.where((w == 0) & (count > 1), count - 1, count)
                 with np.errstate(invalid="ignore", divide="ignore"):
-                    res = np.where((count == 1) | same, 0.0, ss / den)
+                    # (one value, or equal ones: 0 when they are finite, NaN for infinite ones)
+                    res = np.where(same, 0.0, ss / den)
                     res = np.where(count == 0, _math.nan, res)
                 if stat == "std":
                     res = np.sqrt(res)
@@ -1053,6 +1319,35 @@ def _moving(A, kb, kf, stat, w, omit, ends):
     return res
 
 
+def _moving_prod(A, kb, kf, omit, v):
+    """_moving's product for real data and a complex v with an infinite part outside it: each window's product of the data, real (a complex
+    one would make Inf + NaNi of an infinite element), times v's power, a zero part staying zero"""
+    L = A.shape[0]
+    P = _moving(A, kb, kf, "prod", 0, omit, "shrink")
+    i = np.arange(L)
+    out = kb + kf + 1 - (np.minimum(i + kf, L - 1) - np.maximum(i - kb, 0) + 1)
+    re, im = np.ones(L), np.zeros(L)
+    for k in np.unique(out).tolist():
+        # (v^k by repeated squaring, from the first factor: 1 times it would make NaN of a part beside an infinite one)
+        p, s, n = None, v, int(k)
+        while n:
+            if n & 1:
+                p = s if p is None else _m._cmul(p, s, False)
+            n >>= 1
+            s = _m._cmul(s, s, False) if n else s
+        if p is not None:
+            re[out == k], im[out == k] = p.real, p.imag
+    with np.errstate(over="ignore", invalid="ignore", under="ignore"):
+        re, im = (np.where(t[:, None] == 0, 0.0, P * t[:, None]) for t in (re, im))
+    nan = np.isnan(P)
+    return _m._cplx(np.where(nan, _math.nan, re), np.where(nan, 0.0, im))
+
+
+def _times_real(k, v):
+    """the real k times v, a complex v part by part (0 times an infinite part would be NaN)"""
+    return _m._cplx(k * v.real, np.zeros(k.shape) if v.imag == 0 else k * v.imag) if isinstance(v, complex) else k * v
+
+
 def _mov_fill_copies(n, nb):
     """how many of a moving median's nb fill values outside the data to sort with a window's n others"""
     return min(nb, n + 2)
@@ -1080,6 +1375,8 @@ def _mov(stat, fname, takes_w=False):
         dims = list(_m._dims(x))
         # (a dimension past x's last has length 1: no padding out to it)
         axis = _first_dim(tuple(dims)) if axis is None else min(axis, len(dims))
+        if isinstance(ends, complex) and stat in ("max", "min", "median"):
+            raise _err("%s: a complex value for 'Endpoints' is not supported in Sagebrush." % fname)
         _mov_admit(x, fname, dims, axis, kb, kf, ends, stat == "median")
         M = _md(x)
         if stat == "median" and np.iscomplexobj(M):
@@ -1088,6 +1385,8 @@ def _mov(stat, fname, takes_w=False):
             raise _err("%s: complex values are not supported in Sagebrush." % fname)
         F, how = _to_front(M, axis)
         res = _out(_from_front(_moving(F, kb, kf, stat, w, omit, ends), how), _cls(x))
+        if isinstance(ends, complex) and _cls(x) == "single" and np.iscomplexobj(res) and not np.any(np.imag(res)):
+            res = _out(_md(res).real, "single")  # (an imaginary part below single's smallest value)
         if nargout >= 2 and stat in ("var", "std"):
             # ([S, M] = movstd(A, k): M is the moving mean over the same windows, movstd's and movvar's pages)
             mu = _out(_from_front(_moving(F, kb, kf, "mean", 0, omit, ends), how), _cls(x))
@@ -1458,10 +1757,21 @@ def normalize_(nargout, A, *args):
             # an infinity; C and S such that N = (A - C) ./ S, S 1 for constant data)
             flat = hi == lo
             N = a + (F - lo) / (hi - lo) * (b - a)
+            Sc = (hi - lo) / (b - a)
+            C = lo - a * Sc
+            wide = np.isinf(hi - lo) & np.isfinite(lo) & np.isfinite(hi)
+            if np.any(wide) or _math.isinf(b - a) and _math.isfinite(a) and _math.isfinite(b):
+                # (finite extrema, or a and b, so far apart that their difference overflows: halves)
+                t = np.where(wide, (F / 2 - lo / 2) / (hi / 2 - lo / 2), (F - lo) / (hi - lo))
+                N = a * (1 - t) + b * t if _math.isinf(b - a) else a + t * (b - a)
+                Sc = (hi / 2 - lo / 2) / (b / 2 - a / 2)
+                C = 2 * (lo / 2 - a * (Sc / 2))
+                # (both: by C and S, which keep an element far smaller than the extrema)
+                N = np.where(wide & np.isfinite(C) & np.isfinite(Sc) & (F != lo) & (F != hi),
+                             np.minimum(np.maximum((F / 2 - C / 2) / Sc * 2, a), b), N)
             const = _math.nan if _math.isinf(a) or _math.isinf(b) else a
             N = np.where(flat & ~np.isnan(F), const, N)
-            Sc = np.where(flat, 1.0, (hi - lo) / (b - a))
-            C = np.where(flat, lo - const, lo - a * Sc)
+            Sc, C = np.where(flat, 1.0, Sc), np.where(flat, lo - const, C)
         else:
             D = F - C
             if np.iscomplexobj(D) and not np.iscomplexobj(Sc):
@@ -1563,7 +1873,7 @@ def _field(args, fname):
 
 def _dd(F, axis, x):
     """F's derivative along axis at coordinates x: central differences inside, one-sided at the ends (gradient's)"""
-    return np.moveaxis(_grad1(np.moveaxis(F, axis, 0), x), 0, axis)
+    return np.moveaxis(_grad1(np.moveaxis(F, axis, 0), x, 1.0), 0, axis)
 
 
 @_bs("divergence")
@@ -1695,8 +2005,8 @@ def _smooth_args(args):
     axis, method, given, omit, sf, degree = None, "movmean", None, True, None, None
     if args and not _istext(args[0]):
         axis = _dim_value(args.pop(0))
-    if args and _istext(args[0]) and _text(args[0]).lower() not in ("includenan", "omitnan", "smoothingfactor",
-                                                                      "samplepoints", "degree"):
+    if args and _istext(args[0]) and _text(args[0]).lower() not in _NAN_FLAGS + ("smoothingfactor", "samplepoints",
+                                                                                   "degree"):
         method = _text(args.pop(0)).lower()
         if method not in _SMOOTH_METHODS:
             raise _err("Smoothing method must be 'movmean', 'movmedian', 'gaussian', 'lowess', 'loess', 'rlowess', "
@@ -1708,8 +2018,8 @@ def _smooth_args(args):
         if not _istext(a):
             raise _err("smoothdata: the window length comes right after the method.")
         s = _text(a).lower()
-        if s in ("includenan", "omitnan"):
-            omit = s == "omitnan"
+        if s in _NAN_FLAGS:
+            omit = s in ("omitnan", "omitmissing")
             continue
         if s not in ("smoothingfactor", "degree", "samplepoints"):
             raise _err("smoothdata: the option '%s' is not supported in Sagebrush." % _text(a))

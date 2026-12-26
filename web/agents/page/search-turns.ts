@@ -1,0 +1,112 @@
+// The Agents page's next UI (?ui=next): find in this chat (Ctrl/Cmd+F, or the header's search icon), Search chats
+// (Ctrl/Cmd+Shift+F, or the Agents heading's search icon) and the chat's Turns view (the header's Turns | Chat), from
+// chat-search-ui.ts and agent-chat/reader.ts. It registers itself through page/hooks.ts; in the classic UI nothing here
+// runs.
+import { mountChatsSearch, mountFindBar, type ChatsSearch, type FindBar, type OpenHit } from "../chat-search-ui";
+import { mountReader } from "../../workspace/agent-chat/reader";
+import { $, toast } from "./dom";
+import { fileMode, leaveFiles } from "./home";
+import { hooks, type PageSlots } from "./hooks";
+import { setStays } from "./host-past";
+import { lastOpen, mayLeaveThread } from "./pane";
+import { renderAll, renderThread, renderedNode } from "./render";
+import { current, save, state } from "./session";
+import { delegateUi, editor, hostAgents, setOpenArtifact } from "./state";
+import { uiNext } from "./ui-flag";
+
+let findBar: FindBar | null = null;
+let chatsSearch: ChatsSearch | null = null;
+let reader: ReturnType<typeof mountReader> | null = null;
+/** In the Turns view, the turn holding an entry opened, so the page draws it; false: it was, or that view is off. */
+export const revealEntry = (entry: string): boolean => reader?.reveal(entry) ?? false;
+
+// (a task's view over the chat (delegate-ui.ts): neither the find bar nor the Turns view is the chat's then)
+const taskShown = () => document.body.classList.contains("task-shown");
+const shown = () => (taskShown() ? null : hostAgents?.past.thread() ?? current());
+/** the same for the Turns view: never of a part of a chat, far back */
+const inTurns = () => (taskShown() || hostAgents?.past.thread() ? null : current());
+
+/** the results pressed: only the last one opens */
+let pressed = 0;
+/** A result of Search chats: its chat shown (as its row in the chat list shows it), then found in it at its place. One
+ *  far back in a chat on a host: with what's around it read first (host-past.ts). */
+async function openHit(h: OpenHit) {
+  // (a host's results are of its own chats only)
+  const mine = ++pressed, there = async () => (h.source === "browser" ? state.threads.some((x) => x.id === h.chat) : !!(await hostAgents?.isOn(h.source, h.chat)));
+  const lost = () => toast(h.source === "browser" ? "That chat isn't in this browser any more." : "That chat isn't on that host any more.", 4000), was = state.current;
+  if (!(await there())) { lost(); return; }
+  const at = h.source !== "browser" && h.seq !== undefined ? await hostAgents!.past.open(h.chat, h.seq) : null;
+  // (nor once the person has gone to another chat meanwhile)
+  if (mine !== pressed || state.current !== was) return;
+  if (!(await there())) { lost(); return; }
+  if (typeof at === "string") { toast(`Couldn't open it: ${at}`, 5000); return; }
+  if (delegateUi && delegateUi.showing() !== null) delegateUi.close();
+  // (from Home, its files saved first: mayLeaveThread leaves it for another chat; for the chat shown before it, here)
+  if (h.chat === state.current) {
+    if (fileMode && !(await leaveFiles())) return;
+    at?.show();
+    renderAll();
+  } else {
+    if (!(await mayLeaveThread())) return;
+    // (gone meanwhile: its host forgotten, or removed there)
+    if (!(await there())) return;
+    at?.show();
+    state.current = h.chat;
+    setOpenArtifact(lastOpen(current()));
+    save();
+    renderAll();
+  }
+  document.body.classList.remove("nav-open");
+  // (a host's result says which side of a steer it's on, but for the first)
+  const exact = h.source !== "browser" && h.seq !== undefined;
+  findBar?.open(h.query, { matchCase: h.matchCase, wholeWord: h.wholeWord, target: { entry: h.entry, part: h.part, piece: h.piece ?? (exact ? 0 : undefined), field: h.field, key: h.key, exact } });
+}
+
+/** The chat list's section in view, as the person's own clicks would show it: unfolded, its sidebar shown (kept so, as
+ *  those are), and where the sidebar is the narrow window's overlay, that opened. */
+function showChats() {
+  const sec = $("#side-agents"), is = (c: string) => document.body.classList.contains(c);
+  if (!sec.classList.contains("open")) $(".sec-h", sec).click();
+  if (is("side-hidden")) $("#menu").click();
+  if (matchMedia("(max-width: 900px)").matches || is("side-collapsed")) document.body.classList.add("nav-open");
+}
+
+function start({ headerTools }: PageSlots) {
+  // (the header's search icon, then the Turns | Chat toggle)
+  findBar = mountFindBar({
+    header: $(".top"), actions: headerTools, log: $("#log"),
+    thread: shown,
+    whole: () => (taskShown() ? null : hostAgents?.past.whole() ?? null),
+    reading: () => !hostAgents?.past.thread() && !!hostAgents?.reading(current().id),
+    missing: () => toast("That match isn't shown in this chat.", 4000),
+    node: renderedNode,
+    reveal: (entry) => reader?.reveal(entry) ?? false,
+    active(e) {
+      if (taskShown() || !$("main").getClientRects().length) return false;
+      const t = e.target instanceof Element ? e.target : null;
+      if (t && t !== document.body && !t.closest("main")) return false;
+      return !document.querySelector("dialog[open]");
+    },
+    focusBack: () => editor.focus(),
+  });
+  reader = mountReader({ slot: headerTools, thread: inTurns, save: () => save(), redraw: () => renderThread() });
+  chatsSearch = mountChatsSearch({
+    head: $("#side-agents .sec-hrow"), body: $("#side-agents .sec-b"), list: $("#threads"),
+    local: () => state.threads,
+    places: () => hostAgents?.places() ?? [],
+    closed: () => hostAgents?.searched(),
+    show: showChats,
+    open: openHit,
+  });
+  setStays(() => reader!.turns(current()));
+  hostAgents?.placesChanged.add(() => chatsSearch!.placesChanged());
+  // (tests: the find bar's, the search's and the Turns view's state)
+  (window as unknown as { __sbFind: unknown }).__sbFind = { state: () => findBar!.state(), search: () => chatsSearch!.state(), openTurn: () => reader!.openId(), past: () => hostAgents?.past.state() ?? null, kept: () => hostAgents?.keptHere() ?? 0 };
+}
+
+if (uiNext()) {
+  hooks.start.push(start);
+  hooks.threadEntries.push(() => reader?.paint() ?? null);
+  hooks.sent.push(() => reader?.sent());
+  hooks.threadRender.push(() => findBar?.refresh());
+}

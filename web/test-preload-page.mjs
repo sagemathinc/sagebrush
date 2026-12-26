@@ -4,6 +4,7 @@
 // profile) opening a notebook by ?open=:
 // - a notebook importing numpy: exactly sci's two chunk files, each once, at idle, before any Run; nothing runs (no
 //   warm-up message, no execution); its Run then fetches nothing more (no second download of either file);
+// - with preload off, Run fetches the widgets files only at the second cell's import, after numpy;
 // - a Sage notebook: exactly its mode's groups' files (one mode), each once;
 // - Save-Data and the tests' off switch: nothing fetched (a 3G connection, a hidden tab and a plain notebook are
 //   web/test-preload.mjs's rows on the same functions);
@@ -49,6 +50,9 @@ const TABLE = new Function(`return (${html.slice(at, end + 1)})`)();
 ok(at > 0 && TABLE.groups && TABLE.modes && TABLE.tops?.numpy === "sci", "the page carries the build's table, numpy in sci: " + Object.keys(TABLE.groups ?? {}).length + " groups");
 const filesOf = (g) => { const e = TABLE.groups[g]; return [`/lib/${g}.src.${e[1]}.json`, ...(e[2] ? [`/lib/${g}.pre.${e[2]}.json`] : [])]; };
 const SCI = filesOf("sci");
+const WIDGETS = filesOf(TABLE.tops.ipywidgets);
+ok(TABLE.tops.ipywidgets === "mod-ipywidgets" && WIDGETS.length === 2 && !Object.values(TABLE.modes).some((gs) => gs.includes(TABLE.tops.ipywidgets)),
+  "ipywidgets has its own source and precompiled files outside every mode's start: " + JSON.stringify(WIDGETS));
 const SAGE = (TABLE.modes.sage ?? []).flatMap(filesOf);
 // the site's latest package set, and the chunks `import pandas` needs from it: pandas's source, and those of the
 // packages it requires (a set's precompiled chunks are per core build; the notebooks' set has none)
@@ -65,6 +69,7 @@ ok(SCI.every((f) => statSync(join(dist, f)).isFile()) && SAGE.length > 0 && SAGE
 const NB = (mode, cells) => JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: { kernelspec: mode === "sage" ? { name: "sagemath", language: "sage" } : mode === "python" ? { name: "python3", language: "python" } : { name: mode, language: mode } }, cells: cells.map((c) => (typeof c === "object" ? { cell_type: "markdown", source: c.md, metadata: {} } : { cell_type: "code", source: c, metadata: {}, outputs: [], execution_count: null })) });
 const DOCS = {
   "numpy.ipynb": NB("python", ["import numpy as np\nprint(np.arange(3))"]),
+  "widgets.ipynb": NB("python", ["import numpy as np\nprint(np.arange(3))", "import ipywidgets as w\nprint(w.IntSlider(value=7).value)"]),
   "numpy2.ipynb": NB("python", ["import numpy as np\nprint(np.arange(3))", "print(1)"]),
   "markdown.ipynb": NB("python", [{ md: "import numpy\n\nfrom scipy import linalg" }, "print(1)"]),
   "sage.ipynb": NB("sage", ["factor(12)"]),
@@ -202,6 +207,17 @@ try {
     ok(out.includes("[0 1 2]"), "its Run: " + JSON.stringify(out));
     ok(SCI.every((f) => count(s.asked, f) === 1 && s.bytes.get(f) === size(f)), "...fetched neither file again (each asked once, its bytes once): " + JSON.stringify(s.asked));
   });
+
+  // Without idle preload the proxy sees exactly when the worker asks for each group.
+  await kase("widgets.ipynb", async (t, s) => {
+    const numpy = await t.run(0);
+    ok(numpy.includes("[0 1 2]") && SCI.every((f) => s.asked.includes(f)) && !WIDGETS.some((f) => s.asked.includes(f)),
+      "import numpy alone fetches sci without ipywidgets: " + JSON.stringify(s.asked));
+    const before = s.asked.length;
+    const slider = await t.run(1);
+    ok(slider.trim() === "7" && WIDGETS.every((f) => count(s.asked.slice(before), f) === 1 && s.bytes.get(f) === size(f)),
+      "import ipywidgets as w fetches both widget files once and runs the slider: " + JSON.stringify([slider, s.asked]));
+  }, { init: "window.__sbPreloadOff = true;" });
 
   // 3. a Sage notebook: its mode's groups' files, each once, nothing else
   await kase("sage.ipynb", async (t, s) => {

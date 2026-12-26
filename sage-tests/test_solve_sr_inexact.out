@@ -1,0 +1,88 @@
+RDF 1 2 right | (0, 1.0) | Symbolic Ring
+RDF 1 2 left | (1.0/u, -0.5/u + 1.0) | Symbolic Ring
+RDF 1 2 + | (u + 1.0, 3.0) | Symbolic Ring
+RDF .1 2.5 right | (-1.15/u, 1.25) | Symbolic Ring
+RDF .1 2.5 left | (0.1/u, -0.05/u + 1.25) | Symbolic Ring
+RDF .1 2.5 + | (u + 0.1, 3.5) | Symbolic Ring
+CDF right | (-(1.0 - 1.0*I)/u, 1.0) | Symbolic Ring
+CDF left | (1.0*I/u, -0.5*I/u + 1.0) | Symbolic Ring
+CDF + | (u + 1.0*I, 3.0) | Symbolic Ring
+RR right | (-0.250000000000000/u, 1.25000000000000) | Symbolic Ring
+RR left | (1.00000000000000/u, -0.500000000000000/u + 1.25000000000000) | Symbolic Ring
+RR + | (u + 1.00000000000000, 3.50000000000000) | Symbolic Ring
+CC right | (-(1.00000000000000 - 1.00000000000000*I)/u, 1.00000000000000) | Symbolic Ring
+CC left | (1.00000000000000*I/u, -0.500000000000000*I/u + 1.00000000000000) | Symbolic Ring
+CC + | (u + 1.00000000000000*I, 3.00000000000000) | Symbolic Ring
+QQ right | (-1/2/u, 1) | Symbolic Ring
+QQ left | (1/2/u, -1/4/u + 1) | Symbolic Ring
+QQ + | (u + 1/2, 3) | Symbolic Ring
+RDF change_ring | (1.0, 2.0) | Symbolic Ring
+RDF solve_right matrix | (-0.5/u, 0) | Symbolic Ring
+CDF change_ring | (1.0, 2.0) | Symbolic Ring
+CDF solve_right matrix | (-0.5/u, (2.0 - 0.5*I)/u) | Symbolic Ring
+RR change_ring | (1.00000000000000, 2.00000000000000) | Symbolic Ring
+RR solve_right matrix | (-0.500000000000000/u, 0) | Symbolic Ring
+QQ K 1 1 check=True | ValueError
+QQ K 1 1 left check=True | ValueError
+QQ K 1 1 check=False | (1, 0) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+QQ K 1 1 left check=False | (1, 0) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+QQ K a 1 check=True | ValueError
+QQ K a 1 left check=True | ValueError
+QQ K a 1 check=False | (a, 0) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+QQ K a 1 left check=False | (a, 0) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+QQ K a 2a check=True | (a, 0) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+QQ K a 2a left check=True | (a, 0) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+QQ K a 2a check=False | (a, 0) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+QQ K a 2a left check=False | (a, 0) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+QQ L i 2i check=True | (i, 0) | Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+QQ L i 2i left check=True | (i, 0) | Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+QQ L i 2i check=False | (i, 0) | Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+QQ L i 2i left check=False | (i, 0) | Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+ZZ K 1 1 check=True | ValueError
+ZZ K 1 1 left check=True | ValueError
+ZZ K 1 1 check=False | (1, 0) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZZ K 1 1 left check=False | (1, 0) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZZ K a 1 check=True | ValueError
+ZZ K a 1 left check=True | ValueError
+ZZ K a 1 check=False | (a, 0) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZZ K a 1 left check=False | (a, 0) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZZ K a 2a check=True | (a, 0) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZZ K a 2a left check=True | (a, 0) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZZ K a 2a check=False | (a, 0) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZZ K a 2a left check=False | (a, 0) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZZ L i 2i check=True | (i, 0) | Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+ZZ L i 2i left check=True | (i, 0) | Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+ZZ L i 2i check=False | (i, 0) | Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+ZZ L i 2i left check=False | (i, 0) | Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+3x2 K 1 1 check=True | ValueError
+3x2 K 1 1 left check=True | ValueError
+3x2 K 1 1 check=False | (1, 1) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+3x2 K 1 1 left check=False | (1, 1) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+3x2 K a 1 check=True | ValueError
+3x2 K a 1 left check=True | ValueError
+3x2 K a 1 check=False | (a, 1) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+3x2 K a 1 left check=False | (a, 1) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+3x2 K a 2a check=True | (a, 2*a) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+3x2 K a 2a left check=True | (a, 2*a) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+3x2 K a 2a check=False | (a, 2*a) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+3x2 K a 2a left check=False | (a, 2*a) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+3x2 L i 2i check=True | ValueError
+3x2 L i 2i left check=True | ValueError
+3x2 L i 2i check=False | (i, 2*i) | Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+3x2 L i 2i left check=False | (i, 2*i) | Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+zero K 1 1 check=True | ValueError
+zero K 1 1 left check=True | ValueError
+zero K 1 1 check=False | (0, 0) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+zero K 1 1 left check=False | (0, 0) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+zero K a 1 check=True | ValueError
+zero K a 1 left check=True | ValueError
+zero K a 1 check=False | (0, 0) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+zero K a 1 left check=False | (0, 0) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+zero K a 2a check=True | ValueError
+zero K a 2a left check=True | ValueError
+zero K a 2a check=False | (0, 0) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+zero K a 2a left check=False | (0, 0) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+zero L i 2i check=True | ValueError
+zero L i 2i left check=True | ValueError
+zero L i 2i check=False | (0, 0) | Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+zero L i 2i left check=False | (0, 0) | Number Field in i with defining polynomial x^2 + 1 with i = 1*I

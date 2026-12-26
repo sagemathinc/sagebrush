@@ -1,0 +1,4 @@
+[
+  {"id": "uncached", "code": ["print(42)"], "compare": "timing(budget_ms)", "budget_ms": null},
+  {"id": "cached", "code": ["print(42)"], "compare": "timing(budget_ms)", "budget_ms": null}
+]

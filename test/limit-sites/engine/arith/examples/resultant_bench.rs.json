@@ -1,0 +1,7 @@
+{
+ "engine/arith/examples/resultant_bench.rs :: main :: let (r, euclid) = run(usize::MAX); #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "Force Euclidean division at every degree for comparison with half-gcd."
+ }
+}

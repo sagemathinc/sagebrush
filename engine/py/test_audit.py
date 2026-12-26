@@ -283,6 +283,17 @@ _p = 296744956686855105501541746429053327307719917998530433509950755312768387531
 _N = _p * (313 * (_p - 1) + 1) * (353 * (_p - 1) + 1)
 assert not nf.is_prime(_N)
 assert nf.factor_integer(2**64 + 1) == [(274177, 1), (67280421310721, 1)]
+# discrete logarithms in a subgroup of prime order: the scan (2 has order 11
+# modulo 23) and rho (4 has order q modulo the safe prime 2 q + 1), and the
+# refusals as ValueError
+assert nf.dlog(9, 2, 23, 11) == 5
+_q = 1000000000061
+assert nf.dlog(pow(4, 987654321, 2 * _q + 1), 4, 2 * _q + 1, _q) == 987654321
+assert "h is not a power of g" in raises(ValueError, nf.dlog, 5, 2, 23, 11)
+assert "p must be an odd prime" in raises(ValueError, nf.dlog, 9, 2, 25, 11)
+from sagebrush.sage import Mod as _Mod
+_g = _Mod(4, 2 * _q + 1)
+assert (_g**123456789012).log(_g) == 123456789012
 print("arith ok")
 # systematic review G1/G2/ASR: inhomogeneous Groebner bases proven through
 # the homogenized ideal; the cache keeps its proof status; bases immutable
@@ -338,10 +349,8 @@ assert str(_R.ideal(_x*_x - _y, _x*_y - 2147483647).groebner_basis()) == "[x - 1
 _R = PolynomialRing(GF(2), "x,y"); _x, _y = _R.gens()
 assert str(_R.ideal(_x*_x, _y).radical().gens()) in ("[y, x]", "(y, x)")
 _R = PolynomialRing(ZZ, "x,y"); _x, _y = _R.gens()
-try:
-    _x in _R.ideal(2*_x); assert False
-except NotImplementedError:
-    pass
+assert _x not in _R.ideal(2*_x) and 2*_x*_y in _R.ideal(2*_x)
+assert str(_R.ideal(2*_x, 3*_y).groebner_basis()) == "[x*y, 2*x, 3*y]"
 print("groebner2 ok")
 # systematic review ROOT-F1..F3
 from sagebrush.sage import QQbar, AA, RIF, exp, sin, polygen as _pg
@@ -403,7 +412,7 @@ _t = SR("1/10^400")
 assert (bool(_t == 0), bool(_t != 0), bool(_t > 0)) == (False, True, True)
 assert bool(SR(10**20 + 1) > SR(10**20))
 _s = sin(SR(10**20 + 1))
-assert str(floor(_s)).startswith("floor(")  # undecided, not a wrong integer
+assert str(floor(_s)) == "0"  # sin(10^20 + 1) = 0.294..., where a double says -0.645
 raises(ValueError, limit, exp(_s * var("x")), x=oo)
 _x = var("x")
 assert diff(abs(1 + I * _x), _x).subs(x=0) == 0
@@ -761,7 +770,7 @@ _Y = SR.var("y"); _t = SR.var("t")
 assert str(solve(sqrt(_Y) == _Y - 2, _Y)) == "[y == 4]" and str(solve(sqrt(_Y + 1) - sqrt(_Y) == 1, _Y)) == "[y == 0]"
 assert str(solve([sqrt(_xs) == 1, _xs == _Y], _xs, _Y)) == "[[x == 1, y == 1]]" and len(solve(_xs * _Y == 0, [_xs, _Y])) == 2
 assert len(solve([_xs**2 + _Y**2 == 1, _Y == _xs], _xs, _Y)) == 2 and str(solve([_xs**2 == 4, _xs > 0], _xs)) == "[[x == 2]]"
-assert str(solve(tan(_xs) == 1, _xs)) == "[x == pi*n1 + 1/4*pi for integer n1]"
+assert str(solve(tan(_xs) == 1, _xs)) == "[x == 1/4*pi + pi*n1 for integer n1]"
 assert len(solve(diff(exp(_xs * _t) * (_xs - 1)**2, _xs) == 0, _xs)) == 2
 print("solve complaints ok")
 # the correctness review of b644b68 (SOLVE2-F1..F4)
@@ -785,10 +794,10 @@ _zs = list(SR.var(" ".join("z%d" % i for i in range(14))))  # F7: a long chain i
 assert all(str(e.rhs()) == "1" for e in solve([sqrt(_zs[i]) == _zs[i + 1] for i in range(13)] + [_zs[-1] == 1], *_zs)[0])
 print("solve review ok")
 # trigonometric equations (sage-support: sin(x) == cos(x), cos(2 x) == cos(x) unsolved or principal only)
-assert str(solve(sin(_xs) == cos(_xs), _xs)) == "[x == pi*n1 + 1/4*pi for integer n1]"
+assert str(solve(sin(_xs) == cos(_xs), _xs)) == "[x == 1/4*pi + pi*n1 for integer n1]"
 assert str(solve(cos(2 * _xs) == cos(_xs), _xs)) == "[x == 2/3*pi*n1 for integer n1]"
-assert str(solve(sin(_xs) * cos(_xs) == QQ(1) / 4, _xs)) == "[x == pi*n1 + 1/12*pi for integer n1, x == pi*n2 + 5/12*pi for integer n2]"
-assert str(solve(sin(_xs)**2 == QQ(1) / 4, _xs)) == "[x == pi*n1 - 1/6*pi for integer n1, x == pi*n2 + 1/6*pi for integer n2]"
+assert str(solve(sin(_xs) * cos(_xs) == QQ(1) / 4, _xs)) == "[x == 1/12*pi + pi*n1 for integer n1, x == 5/12*pi + pi*n2 for integer n2]"
+assert str(solve(sin(_xs)**2 == QQ(1) / 4, _xs)) == "[x == -1/6*pi + pi*n1 for integer n1, x == 1/6*pi + pi*n2 for integer n2]"
 assert str(solve(tan(_xs) == sin(_xs), _xs)) == "[x == pi*n1 for integer n1]" and len(solve(sin(_xs) + sin(2 * _xs) + sin(3 * _xs) == 0, _xs)) == 3
 assert str(solve(log(_xs)**2 == 2, _xs)) == "[x == e^(-sqrt(2)), x == e^sqrt(2)]"
 print("solve trig ok")
@@ -810,7 +819,7 @@ assume(_xs, "real")
 for _f in (abs(_xs + I) == 1, abs(I*_xs) == 1, abs(sqrt(_xs)) == 1, abs(var("a")*_xs) == 1):
     assert str(solve(_f, _xs)) == "[0 == %s]" % (_f.lhs() - _f.rhs()), _f
 _ss = solve(abs(_xs) == _xs + exp(_xs) - exp(1) - 2, _xs)
-assert str(_ss[-1]) == "0 == -2*x - e^x + e + 2 if x < 0", _ss
+assert str(_ss[-1]) == "0 == -2*x + e - e^x + 2 if x < 0", _ss
 assert str(solve(abs(_xs**2 - 2) == _xs, _xs)) == "[x == 2, x == 1]"
 forget()
 # an inequality mentioning x makes x real only through a side c*x + d

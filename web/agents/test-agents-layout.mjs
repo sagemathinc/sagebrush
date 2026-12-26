@@ -14,7 +14,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { devtoolsPort, startServe } from "../test-port.mjs";
+import { devtoolsPort, pageError, startServe } from "../test-port.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const KEY = "sb-agents-layout-v1";
@@ -41,13 +41,20 @@ try {
   let n = 0;
   const waiting = new Map();
   let exceptions = [];
+  let fetchAnswer = null, fetchAsked = 0;
   cdp.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
     else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+    // (the account's endpoint, answered by the test while a case sets fetchAnswer: {responseCode, body}; null: 404)
+    else if (m.method === "Fetch.requestPaused") {
+      fetchAsked++;
+      const a = fetchAnswer ?? { responseCode: 404, body: "" };
+      cdp.send(JSON.stringify({ id: ++n, method: "Fetch.fulfillRequest", params: { requestId: m.params.requestId, responseCode: a.responseCode, responseHeaders: [{ name: "content-type", value: "application/json" }], body: Buffer.from(a.body).toString("base64") } }));
+    }
   };
   const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
-  const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
+  const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw pageError(r.exceptionDetails, expression); return r.result?.value; };
   const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
   const size = (width, height = 900) => send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
   await send("Runtime.enable");
@@ -58,7 +65,8 @@ try {
   //  running when it looks gives a slower one)
   const fresh = async (width, { stored = null, query = "", speed = 20 } = {}) => {
     await size(width);
-    const url = `${origin}/agents/?speed=${speed}${query}`;
+    // (the old page's layout, but where a case names the new one)
+    const url = `${origin}/agents/?speed=${speed}${/[?&](ui|new-page)\b/.test(query) ? query.replace("&new-page", "") : query + "&ui=old"}`;
     await send("Page.navigate", { url });
     await until(`location.origin === ${JSON.stringify(origin)} && document.readyState === 'complete'`);
     await ev(`(() => { localStorage.clear(); ${stored == null ? "" : `localStorage.setItem(${JSON.stringify(KEY)}, ${JSON.stringify(stored)});`} })()`);
@@ -112,6 +120,273 @@ try {
     ok(id, near(m.side, want), `the chat list dragged to ${x} px is ${want} px wide`, m);
   }
 
+  // ---- the sidebar's two headings keep their height and spacing whichever sections are open (William, Dec 20: with
+  //  Agents folded and a long Files list open, the headings were drawn into each other; "the distance should be the same
+  //  with files opened or closed"): at a desktop and a phone width, a long list in Files
+  for (const width of [1600, 390]) {
+    await fresh(width, { query: "&ui=next" });
+    if (width < 700) await ev(`(document.body.classList.add('nav-open'), true)`);
+    await ev(`(() => { const d = document.createElement('div'); d.id = 'tall-files'; d.style.height = '4000px'; d.style.flex = 'none'; document.getElementById('side-files-body').append(d); return true; })()`);
+    const set = (id, open) => ev(`(() => { const s = document.getElementById('${id}'); if (s.classList.contains('open') !== ${open}) s.querySelector('.sec-h').click(); return s.classList.contains('open'); })()`);
+    const geo = () => ev(`(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); const a = r('#side-agents .sec-hrow'), f = r('#side-files .sec-hrow'), i = [...document.querySelectorAll('#side-agents .sec-hrow button, #side-files .sec-hrow button')].map((b) => b.getBoundingClientRect()); const hit = i.some((p, k) => i.some((q, j) => j > k && p.width && q.width && p.left < q.right - 0.5 && q.left < p.right - 0.5 && p.top < q.bottom - 0.5 && q.top < p.bottom - 0.5)); return { aH: a.height, fH: f.height, gap: f.top - a.bottom, overlap: hit }; })()`);
+    const seen = {};
+    for (const [ao, fo] of [[true, true], [true, false], [false, true], [false, false]]) {
+      await set("side-agents", ao);
+      await set("side-files", fo);
+      await sleep(150);
+      seen[`${ao ? "A" : "a"}${fo ? "F" : "f"}`] = await geo();
+    }
+    const all = Object.values(seen);
+    ok(`S-heads-${width}-height`, all.every((g) => g.aH >= 20 && near(g.aH, all[0].aH) && near(g.fH, all[0].fH)), `at ${width} px the two headings keep their height whichever sections are open`, seen);
+    ok(`S-heads-${width}-overlap`, all.every((g) => !g.overlap && g.gap >= 0), `at ${width} px the headings never overlap`, seen);
+    ok(`S-heads-${width}-same-gap`, near(seen.af.gap, seen.aF.gap), `at ${width} px with Agents folded, the gap between Agents and Files is the same with Files open or folded`, { open: seen.aF.gap, folded: seen.af.gap });
+  }
+
+  // ---- the chat list over a narrow window: closed, nothing in it takes the keyboard or is read out (a touch screen's
+  //  always shown ⋯ neither); opened, all of it does; closed with the keyboard in it, that's on the button that opens it
+  for (const [ui, width] of [["next&chat", 390], ["next&chat", 640], ["classic", 390]]) {
+    await fresh(width, { query: `&ui=${ui}` });
+    // (each button and field in the list that takes the focus)
+    const takes = () => ev(`(() => { const was = document.activeElement, l = [...document.querySelectorAll('nav.side :is(button, input, a[href], [tabindex="0"])')].filter((e) => (e.focus(), document.activeElement === e)).map((e) => e.id || e.className || e.textContent.slice(0, 20)); was?.focus?.(); return l; })()`);
+    const read = async () => (await send("Accessibility.getFullAXTree")).nodes.filter((x) => !x.ignored && x.role?.value === "button" && /New chat|^More for/.test(x.name?.value ?? "")).length;
+    await ev(`(document.activeElement?.blur(), true)`);
+    const shut = await takes(), shutRead = await read();
+    await ev(`(document.querySelector("#menu").focus(), document.querySelector("#menu").click(), true)`);
+    await sleep(400);
+    const open = await takes(), openRead = await read(), x = await ev(`document.querySelector("nav.side").getBoundingClientRect().x`);
+    await ev(`(document.querySelector("#sidetoggle").focus(), document.querySelector("#sidetoggle").click(), true)`);
+    await sleep(400);
+    const on = await ev(`document.activeElement.id`), again = await takes();
+    ok(`S-shut-${ui.slice(0, 7)}-${width}`, shut.length === 0 && shutRead === 0 && again.length === 0, `at ${width} px the closed chat list takes no keyboard and isn't read out`, { shut, shutRead, again });
+    ok(`S-open-${ui.slice(0, 7)}-${width}`, open.length > 4 && openRead >= 2 && x === 0 && on === "menu", "…opened, all of it is there; closed again from in it, the focus is on the button that opens it", { open, openRead, x, on });
+  }
+
+  // ---- closed by Ctrl+B, by a narrower window, while it slides, or by a file that covers the page: the keyboard is never
+  //  left in it, nor on what can't be seen
+  {
+    const key = async (k, vk, modifiers = 0) => { for (const type of ["rawKeyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code: vk === 66 ? "KeyB" : k, windowsVirtualKeyCode: vk, modifiers }); };
+    const on = () => ev(`(() => { const e = document.activeElement; return e.closest("nav.side") ? "in the list: " + (e.id || e.className) : e.id || e.tagName; })()`), openNow = () => ev(`document.body.classList.contains("nav-open")`);
+    // (the page has the person's focus, as a window in front does)
+    await send("Emulation.setFocusEmulationEnabled", { enabled: true });
+    await fresh(390, { query: "&ui=next&chat" });
+    await ev(`(document.querySelector("#menu").focus(), true)`);
+    await key("b", 66, 2); await sleep(250);
+    const o1 = [await openNow(), await on()];
+    await ev(`(document.querySelector("#new").focus(), true)`); await key("b", 66, 2); await sleep(250);
+    ok("S-key-ctrl-b", o1[0] && /^in the list/.test(o1[1]) && !(await openNow()) && (await on()) === "menu", "Ctrl+B opens the narrow window's list, the keyboard in it, and closes it, the keyboard back where it was", { o1, on: await on() });
+    await ev(`(document.querySelector("#menu").focus(), document.querySelector("#menu").click(), true)`); await sleep(250);
+    await ev(`(document.querySelector("#sidetoggle").focus(), document.querySelector("#sidetoggle").click(), true)`); await sleep(60);
+    await key("Tab", 9, 8);
+    const mid = await on(); await sleep(400);
+    ok("S-key-sliding", !/^in the list/.test(mid) && !/^in the list/.test(await on()), "Shift+Tab as it slides out: not into it", { mid, after: await on() });
+    await fresh(901, { query: "&ui=next&chat" });
+    await ev(`(document.querySelector("#new").focus(), true)`);
+    await send("Emulation.setDeviceMetricsOverride", { width: 900, height: 900, deviceScaleFactor: 1, mobile: false }); await sleep(500);
+    ok("S-key-resize", (await on()) === "menu", "a window made narrower, the list gone: the keyboard on the button that opens it", await on());
+    // (a file that covers the page, opened from the list: the pane of one opened before, put away and shown again)
+    await fresh(1400, { query: "&ui=next&chat" });
+    await openPane();
+    await ev(`(document.body.classList.remove("has-artifact"), true)`);
+    await size(390); await sleep(300);
+    await ev(`(document.querySelector("#menu").focus(), document.querySelector("#menu").click(), document.querySelector("#new").focus(), true)`); await sleep(250);
+    await ev(`(document.body.classList.remove("nav-open"), document.body.classList.add("has-artifact"), true)`); await sleep(400);
+    const under = await ev(`(() => { const e = document.activeElement, b = e.getBoundingClientRect(), t = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return [e.id || e.className || e.tagName, !!e.closest("#artifacts"), !!t && (e.contains(t) || t.contains(e))]; })()`);
+    ok("S-key-under-file", under[1] && under[2], "a file over the whole window: the keyboard in it, not on what it covers", under);
+    await send("Emulation.setFocusEmulationEnabled", { enabled: false });
+  }
+
+  // ---- the chat's scrollbar beside an open pane is the chat's, not the divider's (William, Dec 20: "if you click to drag
+  //  the scrollbar you also switch to the move the divider mode"): the separator lies over the pane's side of the
+  //  border, so a press on the chat's right edge reaches the chat's scroller, and a drag there scrolls it
+  {
+    // (a chat shown, not Home, which the next UI opens on (N1, page/home.ts): ?chat, the current chat)
+    await fresh(1600, { query: "&ui=next&chat" });
+    // (the pane shown as the page shows it, its body class: the scripted agent's artifact path isn't what's tested here)
+    await ev(`(document.body.classList.add('has-artifact'), true)`);
+    await sleep(200);
+    const sc = `(() => { let e = document.getElementById('log'); while (e && !(e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY))) e = e.parentElement; return e; })()`;
+    await ev(`(() => { const d = document.createElement('div'); d.id = 'tall-filler'; d.style.height = '4000px'; document.getElementById('log').append(d); return true; })()`);
+    await sleep(200);
+    const g = await ev(`(() => { const e = ${sc}; if (!e) return null; const r = e.getBoundingClientRect(), s = document.getElementById('sep-pane').getBoundingClientRect(); return { right: r.right, y: r.y + 120, bar: e.offsetWidth - e.clientWidth - parseFloat(getComputedStyle(e).borderLeftWidth) - parseFloat(getComputedStyle(e).borderRightWidth), sepLeft: s.left, sepRight: s.right, top: e.scrollTop }; })()`);
+    ok("S-sep-scroll-geometry", g && g.sepLeft >= g.right - 2.5 && g.sepRight - g.sepLeft >= 14, "the pane's separator starts at the chat's right edge (2 px over it) and is still 16 px to grab", g);
+    if (g) {
+      const hit = await ev(`(() => { const t = document.elementFromPoint(${g.right - 5}, ${g.y}); return { sep: !!t?.closest('.sep'), inChat: !!t && !!(${sc})?.contains(t) || t === ${sc} }; })()`);
+      ok("S-sep-scroll-hit", !hit.sep && hit.inChat, "a press 5 px inside the chat's right edge reaches the chat, not the separator", hit);
+      const before = await w();
+      const x = g.right - Math.max(3, Math.min(6, g.bar / 2));
+      await send("Input.dispatchMouseEvent", { type: "mousePressed", x, y: g.y, button: "left", buttons: 1, clickCount: 1 });
+      for (const dy of [60, 120, 200]) { await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y: g.y + dy, button: "left", buttons: 1 }); await sleep(40); }
+      await send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y: g.y + 200, button: "left", buttons: 0, clickCount: 1 });
+      await sleep(200);
+      const after = await w(), top = await ev(`(${sc})?.scrollTop ?? 0`), dragging = await ev(`document.body.classList.contains('sb-dragging')`);
+      ok("S-sep-scroll-drag", near(after.pane, before.pane) && !dragging && (g.bar > 0 ? top > g.top : true), `a drag on the chat's scrollbar ${g.bar > 0 ? "scrolls the chat" : "(overlay scrollbars here: nothing to drag)"} and leaves the pane's width`, { before: before.pane, after: after.pane, top, was: g.top, bar: g.bar });
+      // (and the separator still resizes, grabbed anywhere on it)
+      const s0 = await w();
+      const [sx, sy] = await sepX("sep-pane");
+      await send("Input.dispatchMouseEvent", { type: "mousePressed", x: sx, y: sy, button: "left", buttons: 1, clickCount: 1 });
+      await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: sx - 80, y: sy, button: "left", buttons: 1 });
+      await sleep(100);
+      await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: sx - 80, y: sy, button: "left", buttons: 0, clickCount: 1 });
+      await sleep(200);
+      const s1 = await w();
+      ok("S-sep-still-drags", s1.pane > s0.pane + 60, "the separator, grabbed at its middle, still widens the pane", { before: s0.pane, after: s1.pane });
+    }
+  }
+
+  // ---- the account at the sidebar's foot (William, Dec 19): hidden where the site has no accounts (this test server
+  //  answers 404); "Sign in" when signed out; the initial, its menu opening upward inside the window, when signed in
+  {
+    const account = async (answer, query = "&ui=next") => {
+      await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/share/me*" }] });
+      fetchAnswer = answer;
+      fetchAsked = 0;
+      await fresh(1600, { query });
+      await sleep(300);
+      const r = await ev(`(() => { const s = document.getElementById('acctslot'), n = document.querySelector('nav.side').getBoundingClientRect(), r = s.getBoundingClientRect(), a = s.querySelector('a.sbacct-in'), ar = a?.getBoundingClientRect(); return { hidden: s.hidden, text: s.textContent.trim(), inNav: r.left >= n.left - 0.5 && r.right <= n.right + 0.5, atFoot: n.bottom - r.bottom < 24, wide: ar ? Math.round(ar.width) : 0, slotW: Math.round(r.width), bg: a ? getComputedStyle(a).backgroundColor : null, centred: a ? getComputedStyle(a).justifyContent : null }; })()`);
+      fetchAnswer = null;
+      await send("Fetch.disable");
+      return r;
+    };
+    const none = await account(null);
+    ok("S-acct-none", none.hidden, "the account is hidden where the site answers nothing usable (no accounts)", none);
+    const out = await account({ responseCode: 401, body: "" });
+    ok("S-acct-out", !out.hidden && /Sign in/.test(out.text) && out.inNav && out.atFoot, "signed out: Sign in, at the sidebar's foot", out);
+    // (N1b: as the prototype draws it, a button across the sidebar's foot in the page's accent, its words centred)
+    ok("S-acct-out-wide", out.wide > 200 && Math.abs(out.wide - out.slotW) <= 1 && out.bg === "rgb(194, 65, 12)" && out.centred === "center", "signed out: Sign in across the sidebar's foot, in the accent, as the prototype's", out);
+    // (the page left signed in: its menu, opened, is above the button and inside the window)
+    await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/share/me*" }] });
+    fetchAnswer = { responseCode: 200, body: JSON.stringify({ name: "Ada Lovelace", email: "ada@example.org", account_id: "a1" }) };
+    await fresh(1600, { query: "&ui=next" });
+    await until(`!!document.querySelector('#acctslot .sbacct-btn')`, 5000);
+    fetchAnswer = null;
+    await send("Fetch.disable");
+    const m = await ev(`(() => { const b = document.querySelector('#acctslot .sbacct-btn'); b.click(); const menu = document.querySelector('#acctslot .sbacct-menu'), mr = menu.getBoundingClientRect(), br = b.getBoundingClientRect(); return { initial: b.querySelector('.sbacct-av')?.textContent, name: b.querySelector('.sbacct-nm')?.textContent, open: !menu.hidden, above: mr.bottom <= br.top + 0.5, inside: mr.top >= 0 && mr.left >= 0 && mr.right <= innerWidth && mr.bottom <= innerHeight }; })()`);
+    ok("S-acct-in-menu", m.initial === "A" && m.name === "Ada Lovelace" && m.open && m.above && m.inside, "signed in: the initial and the name, and its menu opens upward, inside the window", m);
+    await ev(`document.querySelector('#acctslot .sbacct-btn').click()`);
+    await ev(`(() => {
+      const stamp = document.getElementById('sbversion');
+      stamp.hidden = false;
+      stamp.textContent = 'Sagebrush v1.2.3';
+      const split = document.getElementById('side-split');
+      for (let i = 0; i < 40; i++) split.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    })()`);
+    await size(1600, 800);
+    const files = await ev(`(() => {
+      const section = document.getElementById('side-files');
+      const h = section.querySelector('.sec-h').getBoundingClientRect();
+      const r = section.getBoundingClientRect();
+      return { height: r.height, heading: h.height, gap: document.getElementById('sbversion').getBoundingClientRect().top - h.bottom,
+        x: h.left + 15, y: h.top + h.height / 2 };
+    })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: files.x, y: files.y, button: "left", clickCount: 1 });
+    ok("S-files-foot", files.height >= files.heading && files.gap >= 0 && await ev(`!document.querySelector('#side-files.open')`), "after shortening the window at maximum split, Files stays clear of the footer and folds on click", files);
+
+    // Sign out and Sign in while the text editor's debounce is pending. Read the file anew after leaving.
+    for (const action of ["out", "in"]) {
+      if (action === "in") await account({ responseCode: 401, body: "" });
+      const name = `sign-${action}.txt`;
+      const row = `[...document.querySelectorAll('#side-files-body .ft-row')].find((r) => r.dataset.place === 'browser' && r.dataset.path === '/${name}') ?? null`;
+      await ev(`(() => {
+        if (!document.querySelector('#side-files.open')) document.querySelector('#side-files .sec-h').click();
+        const dataTransfer = new DataTransfer();
+        dataTransfer.items.add(new File(['old'], '${name}', { type: 'text/plain' }));
+        const place = [...document.querySelectorAll('#side-files-body .ft-row.ft-place')].find((r) => r.dataset.place === 'browser');
+        for (const type of ['dragenter', 'dragover', 'drop']) place.dispatchEvent(new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true }));
+      })()`);
+      await until(`(${row}) !== null`);
+      await ev(`(${row}).click()`);
+      // (this file's own, shown: the tab of the round before may be back, hidden or closing, with an editor and an Edit of
+      //  its own: the page left keeps its tabs as it goes, after `fresh` has emptied the storage)
+      const mine = (sel) => `(document.querySelector('#artifacts [data-tab].on')?.dataset.tab !== '/${name}' ? [] : [...document.querySelectorAll('#artifacts ${sel}')].filter((n) => n.getClientRects().length && !n.closest('[inert]')))`;
+      const edit = `${mine(".mode-toggle")}.find((b) => b.textContent.includes('Edit'))`;
+      // (Edit comes once the file is read; Copy address and Reload, buttons of the same class, are there before it)
+      await until(`!!${edit}`);
+      await send("Fetch.enable", { patterns: [{ urlPattern: "*/auth/*" }] });
+      fetchAnswer = { responseCode: 200, body: "{}" };
+      fetchAsked = 0;
+      // (looked for and pressed in one step, till the editor is open: the pane may be drawn again in between)
+      const field = `${mine(".code-edit")}.find((f) => f.getAttribute('aria-label') === '/${name}')`;
+      await until(`(() => { if (!${field}) ${edit}?.click(); return !!${field}; })()`);
+      const saving = await ev(`(() => {
+        const field = ${field};
+        field.value = 'edited';
+        field.dispatchEvent(new Event('input'));
+        window.leaving = true;
+        const pending = document.getElementById('artifacts').innerText.includes('Saving…');
+        if ('${action}' === 'in') document.querySelector('#acctslot a').click();
+        else {
+          document.querySelector('#acctslot .sbacct-btn').click();
+          [...document.querySelectorAll('#acctslot [role=menuitem]')].find(b => b.textContent === 'Sign out').click();
+        }
+        return pending;
+      })()`);
+      await until(`!window.leaving && document.readyState === 'complete'`);
+      await send("Fetch.disable");
+      fetchAnswer = null;
+      await fresh(1600, { query: "&ui=next" });
+      await until(`(${row}) !== null`);
+      await ev(`(${row}).click()`);
+      await until(`!!${mine(".code-view")}[0]`);
+      const text = await ev(`${mine(".code-view")}[0].textContent`);
+      ok(`S-sign-${action}-save`, saving && fetchAsked > 0 && text === "edited", `Sign ${action} keeps an edit made just before leaving`, { saving, fetchAsked, text });
+    }
+
+    // "Sign out everywhere…", which can stay on the page after all: refused by the server, then Cancel. The open file is
+    // there again, beside a chat and in Home (the dialog's own cases: web/cloud/sync/test-sign-out-everywhere-page.mjs)
+    for (const place of ["chat", "home"]) {
+      await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/share/me*" }, { urlPattern: "*/api/sync/v1/e2e/chain*" }, { urlPattern: "*/auth/logout-everywhere*" }] });
+      fetchAnswer = { responseCode: 200, body: JSON.stringify({ name: "Ada Lovelace", email: "ada@example.org", account_id: "a1", sign_out_everywhere: true }) };
+      await fresh(1600, { query: "&ui=next" + (place === "home" ? "&home" : "&new") });
+      await until(`!!document.querySelector('#acctslot .sbacct-btn')`, 5000);
+      fetchAnswer = null; // (no key chain, and the sign-out refused: 404 for both)
+      const row = `[...document.querySelectorAll('#side-files-body .ft-row')].find((r) => r.dataset.place === 'browser' && r.dataset.path === '/sign-in.txt') ?? null`;
+      await ev(`(document.querySelector('#side-files.open') || document.querySelector('#side-files .sec-h').click(), true)`);
+      await until(`(${row}) !== null`);
+      await ev(`(${row}).click()`);
+      const shown = `(() => { const v = document.querySelector('#artifacts .code-view'); return v && v.getClientRects().length ? v.textContent : null; })()`;
+      await until(`!!${shown}`);
+      const whole = await ev(shown);
+      const where = `({ home: document.body.classList.contains('file-main'), url: location.search })`, before = await ev(where), steps = await ev(`history.length`);
+      await ev(`(document.querySelector('#acctslot .sbacct-btn').click(), [...document.querySelectorAll('#acctslot [role=menuitem]')].find((b) => b.textContent === 'Sign out everywhere…').click(), true)`);
+      const main = `[...document.querySelectorAll('dialog.sbacct-dlg[open] button')].find((b) => b.textContent === 'Sign out everywhere' && !b.disabled)`;
+      await until(`!!${main} && !document.querySelector('dialog.sbacct-dlg').innerText.includes('Checking')`);
+      await ev(main + ".click()");
+      await until(`document.querySelector('dialog.sbacct-dlg')?.innerText.includes("didn't finish")`);
+      await ev(`[...document.querySelectorAll('dialog.sbacct-dlg button')].find((b) => b.textContent === 'Cancel').click()`);
+      await sleep(500);
+      const text = await ev(shown), after = await ev(where), more = (await ev(`history.length`)) - steps;
+      await send("Fetch.disable");
+      ok(`S-everywhere-${place}`, text === whole && before.home === (place === "home") && JSON.stringify(after) === JSON.stringify(before) && more === 0, `Sign out everywhere, refused: the open file is still shown (${place})`, { whole, text, before, after, more });
+    }
+  }
+
+  // ---- which page (page/ui-flag.ts): the new one by default; ?ui=old the one before it, exactly as it was, remembered in
+  //  this browser; ?ui=next the new one again (test-agents-ui-switch.mjs has the rest of it)
+  {
+    // (the old page: the separators as before (24 px, centred on the border), the heading not in a box of its own,
+    //  no account at the foot even when the site says signed out)
+    await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/share/me*" }] });
+    fetchAnswer = { responseCode: 401, body: "" };
+    fetchAsked = 0;
+    await fresh(1600);
+    await sleep(300);
+    const c = await ev(`(() => { const s = document.getElementById('sep-side').getBoundingClientRect(), n = document.querySelector('nav.side').getBoundingClientRect(); return { next: document.body.classList.contains('ui-next'), sepW: s.width, sepMid: s.left + s.width / 2 - n.right, row: getComputedStyle(document.querySelector('#side-agents .sec-hrow')).display, acct: document.getElementById('acctslot').hidden && !document.getElementById('acctslot').childElementCount }; })()`);
+    fetchAnswer = null;
+    await send("Fetch.disable");
+    ok("U-old-as-it-was", !c.next && near(c.sepW, 24) && Math.abs(c.sepMid) < 1.5 && c.row === "contents" && c.acct, "the old page: the separators as before, the headings unboxed, no account at the foot (its slot hidden and empty, though signed out)", c);
+    // (remembered without it)
+    const at = async (q) => { await send("Page.navigate", { url: `${origin}/agents/?speed=20${q}` }); await sleep(800); await until(`document.readyState === 'complete'`); return ev(`({ next: document.body.classList.contains('ui-next'), stored: localStorage.getItem('sb-ui') })`); };
+    const kept = await at("");
+    ok("U-old-remembered", !kept.next && kept.stored === "classic", "?ui=old asks for the old page, and it stays without it", kept);
+    // (?ui=next: the new one again, the choice forgotten; and so without it)
+    const back = await at("&ui=next"), still = await at("");
+    ok("U-next-again", back.next && back.stored === null && still.next, "?ui=next goes back to the new page, for good", [back, still]);
+    // (nobody asked for anything: the new page)
+    await fresh(1600, { query: "&new-page" });
+    const d = await ev(`({ next: document.body.classList.contains('ui-next'), stored: localStorage.getItem('sb-ui') })`);
+    ok("U-new-default", d.next && d.stored === null, "by default the new page", d);
+  }
+
   // ---- the chat keeps 420 px; the pane keeps 320 (1600 px, a code artifact open)
   await fresh(1600);
   await openPane();
@@ -155,7 +430,7 @@ try {
       const con = document.querySelector('#connect'); con.hidden = false; con.textContent = 'Connected';
       let sw = document.querySelector('#delegate-switch');
       if (!sw) { sw = Object.assign(document.createElement('button'), { id: 'delegate-switch', className: 'link', type: 'button' }); con.before(sw); }
-      sw.hidden = false; sw.textContent = 'Delegate: on';
+      sw.hidden = false; sw.textContent = 'Tasks: on';
       const r = (e) => e.getBoundingClientRect(), main = r(document.querySelector('main')), pane = r(document.querySelector('#artifacts'));
       const btns = ['#howto', '#review', '#delegate-switch', '#connect'].map((s) => { const b = r(document.querySelector(s)); return { s, left: b.left, right: b.right, top: b.top, bottom: b.bottom, w: b.width, h: b.height }; });
       return { mainRight: main.right, paneLeft: pane.left, btns };
@@ -697,6 +972,6 @@ try {
   chrome.kill("SIGKILL");
   server?.kill("SIGKILL");
   await sleep(200);
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 process.exit(code);

@@ -58,6 +58,30 @@ export function succeeded(db: Database, email: string) {
   db.query("DELETE FROM selfhost_failures WHERE k = ?").run(keyEmail(email));
 }
 
+/** New accounts asked for by sign-up in one window: from one source address (an institute's many people can share one),
+ * and on the whole site */
+export const SIGNUP_ADDRESS = 30, SIGNUP_GLOBAL = 300;
+/**
+ * One more sign-up from this source address: counted, and true, while its address and the site are both under their
+ * count in this window; else false, and nothing is counted (a refused address can't use up the site's share).  Kept
+ * apart from sign-in's failures: people signing up never lock anyone's sign-in.  False when the table is full.
+ */
+export function admitSignup(db: Database, addr: string): boolean {
+  const t = nowS();
+  return db.transaction(() => {
+    const keys: [string, number][] = [["sa:" + addr, SIGNUP_ADDRESS], ["sg", SIGNUP_GLOBAL]];
+    const rows = keys.map(([k]) => db.query("SELECT window_start, count, locked_until FROM selfhost_failures WHERE k = ?").get(k) as Row | null);
+    const live = rows.map((r) => (r && r.window_start + WINDOW_S > t ? r.count : 0));
+    if (live.some((n, i) => n >= keys[i][1])) return false;
+    for (const [i, [k]] of keys.entries()) {
+      if (!rows[i] && !room(db, t)) return false;
+      db.query("INSERT INTO selfhost_failures (k, window_start, count, locked_until) VALUES (?, ?, 1, NULL) ON CONFLICT (k) DO UPDATE SET window_start = ?, count = ?, locked_until = NULL")
+        .run(k, t, live[i] ? rows[i]!.window_start : t, live[i] + 1);
+    }
+    return true;
+  })();
+}
+
 /** Room for one more key: expired windows (no live lockout) reclaimed first; false if the table is still full */
 function room(db: Database, t: number): boolean {
   const n = () => Number((db.query("SELECT COUNT(*) AS n FROM selfhost_failures").get() as { n: number }).n);

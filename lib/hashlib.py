@@ -39,8 +39,8 @@ def _bytes_of(data):
     # (a hash reads a buffer's bytes; a str must be encoded first)
     if isinstance(data, str):
         raise TypeError("Strings must be encoded before hashing")
-    if isinstance(data, (bytes, bytearray)):
-        return bytes(data)
+    if type(data) is bytes:
+        return data
     if not isinstance(data, memoryview):
         try:
             data = memoryview(data)
