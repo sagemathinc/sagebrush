@@ -101,6 +101,7 @@ test("refused in words: what belongs to other parts, a class with its own way of
     // (the header is Rill's; R's error has none)
     ["round(factor(1), cbind(d = 2)[1, 1])", "Error in Math.factor(1L, c(d = 2)) : ‘round’ not meaningful for factors\n"],
     ["quote('*'('+'(a, b), c))", '"*"(a + b, c)\n'],
+    ["e <- list2env(list(a = 1)); '$<-'(e, e, 4)", no("$<- with this kind of name")],
     // (an operator's own method for a class gets them in R)
     ["\"&\"(factor(1))", no("`&` with 1 argument for a value with a class")],
     ["\"+\"(as.Date(1), 1, 2)", no("`+` with 3 arguments for a value with a class")],

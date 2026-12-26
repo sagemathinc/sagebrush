@@ -1386,5 +1386,25 @@
 [
 "tryCatch(\"*\"(NULL), error = function(e) conditionMessage(e))",
 "[1] \"invalid argument to unary operator\"\n"
+],
+[
+"tryCatch(\"*\"(table(1)), error = function(e) conditionMessage(e))",
+"[1] \"invalid unary operator\"\n"
+],
+[
+"tryCatch(\"[<-\"(summary(c(1, 2))), error = function(e) conditionMessage(e))",
+"[1] \"SubAssignArgs: invalid number of arguments\"\n"
+],
+[
+"\"/\"(summary(c(1, 2)), 2, 3)",
+"Error in `/`(summary(c(1, 2)), 2, 3) : \n  operator needs one or two arguments\n"
+],
+[
+"q <- quote(\"%*%\"(1, d, c(1, 2))); q",
+"`%*%`(1, d, c(1, 2))\n"
+],
+[
+"quote(\"*\"(f(x), 2))",
+"f(x) * 2\n"
 ]
 ]
