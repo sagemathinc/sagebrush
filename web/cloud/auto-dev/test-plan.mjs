@@ -30,11 +30,14 @@ function fakeApi({ routes = {}, lists = {} } = {}) {
     if (method !== "GET") return reply(201, {});
     const path = u.pathname + u.search;
     const page = Number(u.searchParams.get("page") ?? 0);
+    const per = Number(u.searchParams.get("per_page") ?? 100);
     u.searchParams.delete("page"); u.searchParams.delete("per_page");
     const base = u.pathname + (u.searchParams.toString() ? "?" + u.searchParams.toString() : "");
     if (page && base in lists) {
-      const { items, key, total } = lists[base];
-      const got = items.slice((page - 1) * 100, page * 100);
+      const { items, key, total, big502 } = lists[base];
+      // (GitHub's quirk: some runs' jobs answer 502 at 100 a page and 200 at a smaller page)
+      if (big502 && per >= 100) return reply(502, { message: "Server Error" });
+      const got = items.slice((page - 1) * per, page * per);
       return reply(200, key ? { total_count: total ?? items.length, [key]: got } : got);
     }
     if (path in routes) return reply(200, routes[path]);
@@ -84,7 +87,7 @@ function world({ runs = [run({})], jobs = JOBS, records = [SEEDREC], older = {},
   const at = { ...Object.fromEntries(ORDER.map((c) => [c, []])), ...older, [M]: runs };
   for (const [c, rs] of Object.entries(at)) {
     lists[`/repos/${REPO}/actions/runs?head_sha=${c}`] = { items: rs, key: "workflow_runs" };
-    for (const r of rs) lists[`/repos/${REPO}/actions/runs/${r.id}/attempts/1/jobs`] = { items: jobsOf[r.id] ?? jobs, key: "jobs" };
+    for (const r of rs) lists[`/repos/${REPO}/actions/runs/${r.id}/attempts/${r.run_attempt}/jobs`] = { items: jobsOf[r.id] ?? jobs, key: "jobs" };
   }
   for (const r of records) routes[`/repos/${REPO}/deployments/${r.id}/statuses?per_page=1`] = [{ state: r.state }];
   return { routes, lists };
@@ -106,12 +109,60 @@ test("plan: a push run of ci counts only as master's own, read from the API: a p
     assert.match(d.deploy.reason, /no push or merge-queue run of ci/);
   }
 });
-test("plan: a re-run, a run still going, a red run, or a required job missing or red: no deploy", async () => {
-  assert.match((await plan(world({ runs: [run({ run_attempt: 2 })] }))).deploy.reason, /re-run/);
+test("plan: a run repeated more than once, a run still going, a red run, or a required job missing or red: no deploy", async () => {
+  for (const run_attempt of [3, 0, "2", undefined]) assert.match((await plan(world({ runs: [run({ run_attempt })] }))).deploy.reason, /re-run more than once/, String(run_attempt));
   assert.match((await plan(world({ runs: [run({ status: "in_progress", conclusion: null })] }))).deploy.reason, /in_progress/);
   assert.match((await plan(world({ runs: [run({ conclusion: "failure" })] }))).deploy.reason, /concluded failure/);
   assert.match((await plan(world({ jobs: JOBS.slice(1) }))).deploy.reason, new RegExp(`job ${REQUIRED_JOBS[0].replace(/[()]/g, "\\$&")} x0`));
   assert.match((await plan(world({ jobs: JOBS.map((j, i) => (i === 2 ? { ...j, conclusion: "failure" } : j)) }))).deploy.reason, /failure/);
+});
+test("plan: a run repeated once counts by its second attempt: green with every required job deploys; still going, red, or a required job red in it doesn't", async () => {
+  const second = (o) => run({ run_attempt: 2, ...o }), first = `/repos/${REPO}/actions/runs/50/attempts/1/jobs`;
+  const w = world({ runs: [second({})] });
+  // (the first attempt's jobs are never what decides)
+  w.lists[first] = { items: JOBS.map((j) => ({ ...j, conclusion: "failure" })), key: "jobs" };
+  const d = await plan(w);
+  assert.equal(d.deploy.action, "deploy", d.deploy.reason);
+  assert.deepEqual([d.main, d.candidate.behind], [M, 0]);
+  const red = world({ runs: [second({})], jobs: JOBS.map((j, i) => (i === 2 ? { ...j, conclusion: "failure" } : j)) });
+  red.lists[first] = { items: JOBS, key: "jobs" };
+  assert.match((await plan(red)).deploy.reason, /run 50: job .* failure/);
+  assert.match((await plan(world({ runs: [second({ status: "in_progress", conclusion: null })] }))).deploy.reason, /in_progress/);
+  assert.match((await plan(world({ runs: [second({ conclusion: "failure" })] }))).deploy.reason, /concluded failure/);
+});
+test("plan: a second attempt whose jobs answer 502 at 100 a page is read at 30 and still deploys; a 100-a-page job list is refused", async () => {
+  // (GitHub 502s the jobs of this re-run at 100 a page; the plan reads 30, as flake-quarantine does, and deploys)
+  const w = world({ runs: [run({ run_attempt: 2 })] });
+  w.lists[`/repos/${REPO}/actions/runs/50/attempts/2/jobs`] = { items: JOBS, key: "jobs", big502: true };
+  const api = fakeApi(w);
+  const d = await planCycle({ ...api, git: git(), repo: REPO, nOf });
+  assert.equal(d.deploy.action, "deploy", d.deploy.reason);
+  assert.ok(api.calls.some(([m, p]) => m === "GET" && p.includes("/attempts/2/jobs") && p.includes("per_page=30")), "the second attempt's jobs are read at 30 a page");
+  assert.ok(!api.calls.some(([m, p]) => m === "GET" && p.includes("/attempts/2/jobs") && p.includes("per_page=100")), "100 a page isn't used for the second attempt");
+  // a first attempt keeps 100 a page
+  const a1 = fakeApi(world({ runs: [run({})] }));
+  await planCycle({ ...a1, git: git(), repo: REPO, nOf });
+  assert.ok(a1.calls.some(([m, p]) => m === "GET" && p.includes("/attempts/1/jobs") && p.includes("per_page=100")), "the first attempt's jobs are read at 100 a page");
+});
+test("plan: a second attempt with 82 jobs that 502 at 100 is read at 30 a page (three pages: 30+30+22) and deploys", async () => {
+  // (a real re-run can carry far more than one page of jobs; at 30 a page that's pages 1, 2 and 3)
+  const many = [...JOBS, ...Array.from({ length: 82 - JOBS.length }, (_, i) => ({ name: `extra-${i}`, conclusion: "success" }))];
+  assert.equal(many.length, 82);
+  const w = world({ runs: [run({ run_attempt: 2 })] });
+  w.lists[`/repos/${REPO}/actions/runs/50/attempts/2/jobs`] = { items: many, key: "jobs", big502: true };
+  const api = fakeApi(w);
+  const d = await planCycle({ ...api, git: git(), repo: REPO, nOf });
+  assert.equal(d.deploy.action, "deploy", d.deploy.reason);
+  const jobPages = api.calls.filter(([m, p]) => m === "GET" && p.includes("/attempts/2/jobs") && p.includes("per_page=30")).map(([, p]) => new URL("https://x" + p).searchParams.get("page"));
+  assert.deepEqual(jobPages, ["1", "2", "3"], "all three 30-a-page job pages are read");
+});
+test("plan: a GitHub read that fails for one commit makes that commit wait, not the whole plan fail", async () => {
+  // M's runs list 502s at every page; candidateOf falls back to the older green DEP, the plan doesn't throw
+  const w = world({ runs: [], older: { [DEP]: [run({ id: 61, head_sha: DEP, run_attempt: 1 })] } });
+  w.lists[`/repos/${REPO}/actions/runs?head_sha=${M}`] = { items: [], key: "workflow_runs", big502: true };
+  const d = await planCycle({ ...fakeApi(w), git: git(), repo: REPO, nOf });
+  assert.equal(d.main, DEP, "an older green commit is taken when M's read fails");
+  assert.ok(d.candidate.skipped.some((s) => s.commit === M && /couldn't be read/.test(s.reason)), "M is passed over with the read's reason");
 });
 // (the merge queue's run of ci at a commit: GitHub's own branch for the group, in this repository)
 const mq = (o) => run({ id: 70, event: "merge_group", path: ".github/workflows/ci.yml", head_branch: `${QUEUE_PREFIX}pr-4731-${S("9")}`, head_repository: { full_name: REPO }, ...o });
@@ -129,7 +180,7 @@ test("plan: a merge-queue run counts only as GitHub's own group in this reposito
     assert.match(d.deploy.reason, /no push or merge-queue run of ci at 33333333/, JSON.stringify(o));
   }
 });
-test("plan: a merge-queue run cancelled (a superseded group) is no answer; red, re-run or a required job red is red, over a green run too", async () => {
+test("plan: a merge-queue run cancelled (a superseded group) is no answer; red, repeated more than once or a required job red is red, over a green run too", async () => {
   const c = await plan(world({ runs: [mq({ conclusion: "cancelled" })] }));
   assert.equal(c.deploy.action, "skip");
   assert.match(c.deploy.reason, /cancelled \(a superseded merge group\)/);
@@ -144,7 +195,7 @@ test("plan: a merge-queue run cancelled (a superseded group) is no answer; red, 
   assert.equal(q.deploy.action, "skip");
   assert.match(q.deploy.reason, /\(merge queue\) concluded failure: only a green merge-queue run counts/);
   for (const runs of [[run({}), mq({ conclusion: "failure" })], [mq({ conclusion: "failure" }), run({})]]) assert.equal((await plan(world({ runs }))).deploy.action, "deploy", JSON.stringify(runs.map((r) => r.event)));
-  for (const [runs, re] of [[[mq({}), run({ conclusion: "failure" })], /concluded failure/], [[mq({ run_attempt: 2 })], /re-run/]]) {
+  for (const [runs, re] of [[[mq({}), run({ conclusion: "failure" })], /concluded failure/], [[mq({ run_attempt: 3 })], /re-run more than once/]]) {
     const d = await plan(world({ runs }));
     assert.notEqual(d.deploy.action, "deploy", JSON.stringify(runs));
     assert.match(d.deploy.reason, re);
@@ -198,8 +249,10 @@ test("plan, the candidate: past a red run and a commit with no run (its pending 
   assert.equal(d.deploy.action, "deploy", d.deploy.reason);
   assert.deepEqual([d.main, d.deploy.n, d.candidate.behind], [OLD, 70, 2]);
   assert.deepEqual(d.candidate.skipped.map((s) => s.commit), [M, DEP]);
-  // (an older commit's re-run, or a required job missing from it, doesn't make it a candidate either)
-  for (const older of [{ [DEP]: [run({ id: 61, head_sha: DEP, run_attempt: 2 })] }, { [DEP]: [run({ id: 61, head_sha: DEP })] }]) {
+  // (an older commit's run repeated once and green makes it one as well)
+  assert.equal((await plan(world({ runs: [], older: { [DEP]: [run({ id: 61, head_sha: DEP, run_attempt: 2 })] } }))).main, DEP);
+  // (repeated more often, or without a required job, first or second attempt: not)
+  for (const older of [{ [DEP]: [run({ id: 61, head_sha: DEP, run_attempt: 3 })] }, { [DEP]: [run({ id: 61, head_sha: DEP })] }, { [DEP]: [run({ id: 61, head_sha: DEP, run_attempt: 2 })] }]) {
     const e = await plan(world({ runs: [], older, jobsOf: { 61: JOBS.slice(1) } }));
     assert.equal(e.main, M, JSON.stringify(older));
     assert.equal(e.deploy.action, "skip");

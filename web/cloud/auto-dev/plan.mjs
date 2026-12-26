@@ -24,28 +24,33 @@ export const REQUIRED_JOBS = ["web-sync (hosted-sync)", "web-sync (hosted-site)"
 // every `ci` run at a commit, read from the API: master's push runs and the merge queue's runs at that same commit
 // (a merge group's commit is the one the queue then puts on master, so its run tested exactly that tree; at the queue's
 // rate it is often the only run there is: master's push run of the same commit is pending, replaced by a newer push, and
-// a superseded group's run is cancelled).  Each counted run is its first attempt; a red one, or a required job red in a
-// green one, is red; a cancelled run (a superseded group, a replaced push) is no answer, and so is a merge group's run
+// a superseded group's run is cancelled).  A run repeated once counts by that second attempt, whose list of jobs has the
+// first one's green jobs too: a test that fails now and then, green when repeated, doesn't keep a commit from DEV.
+// One repeated more often is red, for green at the third try says little.  A red run, or a required job red in a green
+// one, is red; a cancelled run (a superseded group, a replaced push) is no answer, and so is a merge group's run
 // that isn't green (a red job outside the deploy's still lands the commit) or that left out or skipped a required job
 // (its change didn't affect it); one run green with every required job: { green }; else { wait }.  Nothing here comes from an event payload a pull request could set: a merge group's branch and repository
 // are GitHub's own (gh-readonly-queue/master/..., this repository), and a fork can't add to the queue.
 export const QUEUE_PREFIX = "gh-readonly-queue/master/";
 export const CI_PATH = ".github/workflows/ci.yml";
 const counted = (repo, main) => (r) => r.name === CI_WORKFLOW && r.head_sha === main && ((r.event === "push" && r.head_branch === "master") || (r.event === "merge_group" && r.path === CI_PATH && String(r.head_branch ?? "").startsWith(QUEUE_PREFIX) && r.head_repository?.full_name === repo));
+// GitHub answers the jobs of a re-run ci run's attempt (attempt > 1) with a 502 at 100 a page for some runs; 30 a page
+// answers, as scripts/flake-quarantine.mjs reads them. A first attempt is unaffected, so it keeps the default 100.
+const jobsPageOpt = (attempt) => (attempt > 1 ? { pageSize: 30 } : {});
 export async function ciGreen(gh, repo, runs, main) {
   const mine = runs.filter(counted(repo, main));
   if (!mine.length) return { wait: true, reason: `no push or merge-queue run of ${CI_WORKFLOW} at ${main.slice(0, 8)} yet` };
   let green = false, wait = null;
   for (const r of mine) {
     const what = `${CI_WORKFLOW} run ${r.id}${r.event === "merge_group" ? " (merge queue)" : ""}`;
-    if (r.run_attempt !== 1) return { red: true, reason: `${what} was re-run (attempt ${r.run_attempt})` };
+    if (r.run_attempt !== 1 && r.run_attempt !== 2) return { red: true, reason: `${what} was re-run more than once (attempt ${r.run_attempt})` };
     if (r.status !== "completed") { wait ??= `${what} is ${r.status}`; continue; }
     if (r.conclusion === "cancelled") { wait ??= `${what} was cancelled (${r.event === "merge_group" ? "a superseded merge group" : "replaced by a newer push"})`; continue; }
     // (a merge group's run is evidence only when green: one red on a job outside the deploy's, a Windows smoke, still
     // lands the commit, and master's push run then decides)
     if (r.event === "merge_group" && r.conclusion !== "success") { wait ??= `${what} concluded ${r.conclusion}: only a green merge-queue run counts`; continue; }
     if (r.conclusion !== "success") return { red: true, reason: `${what} concluded ${r.conclusion}` };
-    const { items: jobs, complete } = await gh.list(`/repos/${repo}/actions/runs/${r.id}/attempts/1/jobs`, "jobs");
+    const { items: jobs, complete } = await gh.list(`/repos/${repo}/actions/runs/${r.id}/attempts/${r.run_attempt}/jobs`, "jobs", jobsPageOpt(r.run_attempt));
     if (!complete) return { wait: true, reason: `run ${r.id}'s jobs weren't all read` };
     let all = true;
     for (const j of REQUIRED_JOBS) {
@@ -126,7 +131,7 @@ export async function runVersion(gh, git, repo, run, attempt, head, opts = {}) {
   if (String(r?.id) !== String(run) || r?.path !== WORKFLOW || r?.repository?.full_name !== repo || r?.head_repository?.full_name !== repo || r?.head_branch !== "master") throw new Error(`run ${run} isn't this repository's ${WORKFLOW} on master`);
   if (!RUN_EVENTS.includes(r?.event)) throw new Error(`run ${run} isn't this repository's ${WORKFLOW} on master: its event is ${JSON.stringify(r?.event ?? null)}, not ${RUN_EVENTS.join(" or ")}`);
   if (!SHA.test(r?.head_sha ?? "") || !SHA.test(head ?? "") || !git.has(r.head_sha) || !git.isFirstParentAncestor(r.head_sha, head)) throw new Error(`run ${run} isn't this repository's ${WORKFLOW} on master: its commit ${String(r?.head_sha ?? null).slice(0, 8)} isn't on master's first-parent line`);
-  const { items, complete } = await gh.list(`/repos/${repo}/actions/runs/${run}/attempts/${attempt}/jobs`, "jobs");
+  const { items, complete } = await gh.list(`/repos/${repo}/actions/runs/${run}/attempts/${attempt}/jobs`, "jobs", jobsPageOpt(attempt));
   const jobs = items.filter((j) => j.name === "deploy");
   if (!complete || jobs.length !== 1 || !Number.isSafeInteger(jobs[0].id)) throw new Error(`run ${run} attempt ${attempt} hasn't exactly one deploy job`);
   const log = await gh.get(`/repos/${repo}/actions/jobs/${jobs[0].id}/logs`);
@@ -177,8 +182,15 @@ export const CANDIDATE_DEPTH = 40;
 
 // One commit's readiness: its runs of ci green (ciGreen), and its wasm pins its own source's build.
 async function readyAt(gh, git, repo, c) {
-  const runs = await gh.list(`/repos/${repo}/actions/runs?head_sha=${c}`, "workflow_runs");
-  const ci = runs.complete ? await ciGreen(gh, repo, runs.items, c) : { wait: true, reason: "master's runs weren't all read" };
+  // A GitHub read for this one commit that fails (a 502, a network error) makes the commit wait, not the whole plan
+  // fail: an older green commit is then taken, as when the commit simply isn't ready. planCycle's own reads (the
+  // branch head) are outside this and still throw.
+  let runs;
+  try { runs = await gh.list(`/repos/${repo}/actions/runs?head_sha=${c}`, "workflow_runs"); }
+  catch (e) { return { wait: true, reason: `the runs at ${c.slice(0, 8)} couldn't be read: ${e.message}` }; }
+  let ci;
+  try { ci = runs.complete ? await ciGreen(gh, repo, runs.items, c) : { wait: true, reason: "master's runs weren't all read" }; }
+  catch (e) { return { wait: true, reason: `the runs at ${c.slice(0, 8)} couldn't be read: ${e.message}` }; }
   if (!ci.green) return ci;
   // (an engine whose wasm pins aren't its own source's build is never built: core-wasm.mjs --release refuses it)
   const pins = pinsStateAt(git, c);
