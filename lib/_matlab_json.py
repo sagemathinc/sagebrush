@@ -327,3 +327,6 @@ def jsondecode_(txt):
                       "MATLAB:jsondecode:ParseError")
     except RecursionError:
         raise _m._err("jsondecode: the JSON text is nested too deeply.", "MATLAB:jsondecode:TooDeep")
+
+
+_m._lazy_loaded(__name__)

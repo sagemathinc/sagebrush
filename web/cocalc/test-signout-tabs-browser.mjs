@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort } from "../test-port.mjs";
-import { runChild } from "../test-deadline.mjs";
+import { browserCall, notYet, socketOpen, runChild } from "../test-deadline.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -38,12 +38,12 @@ const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sand
 async function tab(cdp) {
   const t = await (await fetch(`http://127.0.0.1:${cdp}/json/new?${encodeURIComponent(base)}`, { method: "PUT" })).json();
   const ws = new WebSocket(t.webSocketDebuggerUrl);
-  await new Promise((r) => (ws.onopen = r));
+  await socketOpen(ws);
   let n = 0; const waiting = new Map();
   ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); } };
-  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
+  const send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); return () => waiting.delete(id); });
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 400)); return r.result?.value; };
-  for (let i = 0; i < 100 && !(await ev("!!globalThis.T").catch(() => false)); i++) await sleep(100);
+  for (let i = 0; i < 100 && !(await ev("!!globalThis.T").catch(notYet)); i++) await sleep(100);
   // (`gone`: the tab closed, as a person closes it)
   return { ev, close: () => ws.close(), gone: async () => { ws.close(); await fetch(`http://127.0.0.1:${cdp}/json/close/${t.id}`); await sleep(100); } };
 }
