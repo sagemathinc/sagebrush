@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { join } from "node:path";
 
 // The decision-tree kernel's datasets (src/runtime/skltree.ts, the builtin `_skltree` behind sagebrush.skltree;
 // the the decision-tree design note r3 §3 and §6), in process: the module is made only at the first dataset; X, y
@@ -115,6 +117,33 @@ again = skltree.dataset(np.zeros((4, 2), dtype=np.float32), np.zeros((4, 1)))
 assert st()["gen"] == s["gen"]
 again.release()
 `);
+});
+
+test("near the bound: the same dataset again, a slightly smaller and a larger one use the memory the module has", () => {
+  // (a process of its own; the bound is what the first dataset needs with the new instance's memory, over 0.9)
+  const got = execFileSync(process.execPath, [join(DIST, "src/cli.js"), "-c", `
+${SETUP}
+n = 20000
+def data(n): return skltree.dataset(np.ones((n, 50), dtype=np.float32), np.ones((n, 1)))
+data(1).release()
+start = st()["mem"]
+_skltree._test_bound(int((start + 8 * 65536 + 208 * n) / 0.9))
+# (one after another; n // 10: an instance much too large for it is kept, for then n fits again)
+for m in n, n, n * 99 // 100, n * 101 // 100, n // 10, n:
+    data(m).release()
+s = st()
+assert (s["gen"], s["retired"], s["n"], s["live"]) == (1, 0, 0, 0), s
+# (with another dataset live beside it)
+a = data(n // 2)
+for m in n // 3, n // 3, n // 3 + 50:
+    data(m).release()
+assert "20000 samples" in raises(MemoryError, lambda: data(n))
+data(n // 3).release()
+a.release()
+data(n).release()
+print(st()["gen"], st()["n"])
+`], { encoding: "utf8" });
+  assert.equal(got, "1 0\n");
 });
 
 // (the copy's polls, counted from the module's copyIn: a Stop requested at a chosen one; `pending` leaves it

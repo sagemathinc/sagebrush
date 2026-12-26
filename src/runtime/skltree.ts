@@ -21,7 +21,8 @@
 // the growth charged page-rounded (with a page of the allocator's own rounding per buffer), and the heap's
 // page bound (wasmheap, skt_begin) set to exactly the pages charged, so the module can't grow past what was
 // admitted even if the estimate were short: a refusal there is the same explained MemoryError.  Free space
-// inside the committed memory is never credited.  A retired instance's memory stays charged until it is
+// inside the committed memory is credited only where the whole growth doesn't fit the bounds (`admit`, and `plan` in
+// algos.ts).  A retired instance's memory stays charged until it is
 // collected (src/runtime/retired-debt.ts, the engine's mechanism).  A growth within the
 // bounds that the browser or the system refuses is a MemoryError too, and the instance is given up.  The copies in are
 // straight from the arrays' storage into the module's buffers.
@@ -64,7 +65,8 @@ const STRIDE = 4096;
 // The address space of a wasm32 memory: B's own cap.
 const ADDRESS_SPACE = 2n ** 32n;
 // A memory more than this many times a new dataset's need, with no dataset live in it, is retired for a fresh
-// one (E4: one big fit doesn't pin its high-water mark for the session).
+// one (E4: one big fit doesn't pin its high-water mark for the session), unless the bounds then leave no room for a
+// dataset like the last large one: there the memory stays held.
 const FRESH_RATIO = 4;
 const WHO = "the decision-tree kernel";
 
@@ -288,12 +290,42 @@ function retire() {
 // (the bytes the live instance's memory was last let grow to)
 let granted = 0;
 
-/** Admit a growth of `bytes` in the live instance and bound its heap to exactly what was charged. */
+/** Grow the free piece of an instance with no dataset in it (its memory but for the `start` bytes it began with) by
+ * `pages`: datasets that fill it, others behind them, and all given back.  The heap itself grows by a whole buffer when
+ * that doesn't fit into what is left of the piece; near the bounds that is too much. */
+function widen(k: Kernel, pages: number) {
+  const most = 2 ** 30, made: number[] = [];
+  // (one row, one output, and as many columns, 4 bytes each, as fill it)
+  const fill = (bytes: number): boolean => {
+    if (bytes < 4) return true;
+    const h = k.skt_dataset_new(1, Math.floor(bytes / 4), 1, 0);
+    if (h >= 0) made.push(h);
+    return h >= 0;
+  };
+  k.skt_begin(pages);
+  let whole = true;
+  for (let free = k.memory.buffer.byteLength - SKLTREE.start - 256; whole && free > 0; free -= most) whole = fill(Math.min(free, most) - 64);
+  for (let more = pages * PAGE; whole && more > 0; more -= most) whole = fill(Math.min(more, most) - PAGE);
+  for (const h of made) k.skt_dataset_release(h);
+}
+
+/** Admit a dataset of `bytes` in the live instance and bound its heap to what may be charged: all the dataset needs, or,
+ * near the bounds, what they leave, if that is at least what the instance's free memory lacks (with other datasets live
+ * the free memory can be in pieces too small for it: then the heap refuses it). */
 function admit(k: Kernel, what: string, bytes: bigint) {
-  const pages = pagesFor(bytes);
-  check(what, k.memory.buffer.byteLength, pages * BigInt(PAGE));
-  k.skt_begin(Number(pages));
-  granted = k.memory.buffer.byteLength + Number(pages) * PAGE;
+  const size = () => k.memory.buffer.byteLength, whole = pagesFor(bytes) * BigInt(PAGE);
+  let left = algoLeft(SKLTREE, size(), BigInt(held));
+  if (left < whole) {
+    const free = BigInt(size() - SKLTREE.start) - BigInt(k.skt_live_bytes()), missing = bytes > free ? pagesFor(bytes - free) : 0n;
+    check(what, size(), missing * BigInt(PAGE));
+    if (live.size === 0 && missing > 0n) {
+      guarded(k, what, () => widen(k, Number(missing)));
+      left = algoLeft(SKLTREE, size(), BigInt(held));
+    }
+  }
+  const pages = Number((left < whole ? left : whole) / BigInt(PAGE));
+  k.skt_begin(pages);
+  granted = size() + pages * PAGE;
 }
 
 /** A wasm32 address as JS gets it (an i32 result, so SIGNED: from 2 GiB on it is negative), unsigned. */
@@ -380,12 +412,12 @@ function dataset(X: any, y: any, mask: any = null): any {
   const what = `A dataset of ${n} samples by ${f} features and ${o} outputs`;
   const bytes = 4n * BigInt(n) * BigInt(f) + 8n * BigInt(n) * BigInt(o) + (m ? BigInt(f) : 0n);
   // (E4: a memory more than FRESH_RATIO times what a fresh instance would hold for this dataset (its M0 and the
-  // charged growth), with nothing live in it, is retired for a fresh instance, if the invariant allows charging
-  // the old memory as debt meanwhile)
+  // charged growth), with nothing live in it, is retired for a fresh instance, if the bounds allow charging the
+  // old memory as debt meanwhile and also a dataset like the last large one after it)
   const freshSize = BigInt(SKLTREE.start) + pagesFor(bytes) * BigInt(PAGE);
   if (K !== null && live.size === 0 && BigInt(K.memory.buffer.byteLength) > BigInt(FRESH_RATIO) * freshSize) {
-    const d = debt.bytes();
-    if (Number.isFinite(d) && BigInt(K.memory.buffer.byteLength) + BigInt(d) + BigInt(held) + freshSize <= skltreeBound()) retire();
+    // (algoLeft counts the old memory; what a large dataset would take after it is its size again)
+    if (algoLeft(SKLTREE, 0, BigInt(held)) >= freshSize + BigInt(K.memory.buffer.byteLength)) retire();
   }
   const k = kernel();
   admit(k, what, bytes);
