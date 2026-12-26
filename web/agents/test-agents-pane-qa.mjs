@@ -8,6 +8,7 @@
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-pane-qa.mjs
 import { spawn } from "node:child_process";
 import { join } from "node:path";
+import { clearDatabases } from "../test-deadline.mjs";
 import { startServe } from "../test-port.mjs";
 import { browser } from "./a14-cases.mjs";
 import { delegateHost } from "./test-delegate-host.mjs";
@@ -143,7 +144,8 @@ try {
   // (cleared from another page of the site: the Agents page stores its chats as it is left)
   await P.send("Page.navigate", { url: `${site}/agents/connect/` });
   await P.until(`location.pathname === '/agents/connect/' && document.readyState === 'complete'`);
-  await P.ev(`new Promise((r) => { localStorage.clear(); sessionStorage.clear(); const q = indexedDB.deleteDatabase('sagebrush-agents-chats'); q.onsuccess = q.onerror = () => r(true); })`);
+  await clearDatabases(P.send, site);
+  await P.ev(`(localStorage.clear(), sessionStorage.clear())`);
   // (the classic page's record, whichever UI the build has on)
   await P.navigate(`${site}/agents/?ui=classic`);
   await P.until(`document.querySelectorAll('#threads .thread').length === 1`);
@@ -302,7 +304,8 @@ try {
   // ======================================================================== D6 in the next UI, from no chats
   await P.send("Page.navigate", { url: `${site}/agents/connect/` });
   await P.until(`location.pathname === '/agents/connect/' && document.readyState === 'complete'`);
-  await P.ev(`new Promise((r) => { localStorage.clear(); sessionStorage.clear(); const q = indexedDB.deleteDatabase('sagebrush-agents-chats'); q.onsuccess = q.onerror = () => r(true); })`);
+  await clearDatabases(P.send, site);
+  await P.ev(`(localStorage.clear(), sessionStorage.clear())`);
   await P.navigate(`${site}/agents/?ui=next&chat`);
   await P.draft("first");
   await P.until(`!!localStorage.getItem('sagebrush-agents-index-v1')`);

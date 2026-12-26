@@ -1273,8 +1273,11 @@ try {
     ok(J([all, some]) === J([["l55/doc.ipynb", "l55/mine.txt", "l55/same.txt", "l55/theirs.txt"], ["l55/same.txt"]]), "55: read back from Cloud: not one that has other bytes there by now, a document neither, nor one changed here since", { all, some });
     await p.ev(`(delete mf.sync.sync, true)`); await trySend(p); await trySend(a);
     // (a sync in the middle of writing what it pulled)
-    await p.ev(`mf.read.check()`); await a.ev(`put("/l55/slow.txt", "slow")`); await trySend(a);
-    await p.ev(`(() => { const f = mf.sync.files, w = f.write; f.write = async function (...x) { if (x[0] === "l55/slow.txt") { window.writing = true; await new Promise((r) => (window.goOn = r)); } return w.apply(this, x); }; void mf.sync.sync(); return true; })()`);
+    // (held from before it's there: p hears of it by itself)
+    await p.ev(`mf.read.check()`);
+    await p.ev(`(() => { const f = mf.sync.files, w = f.write; f.write = async function (...x) { if (x[0] === "l55/slow.txt") { window.writing = true; await new Promise((r) => (window.goOn = r)); } return w.apply(this, x); }; return true; })()`);
+    await a.ev(`put("/l55/slow.txt", "slow")`); await trySend(a);
+    await p.ev(`(void mf.sync.sync(), true)`);
     await p.until(`window.writing === true`, 20000);
     const midway = await p.ev(`(window.cl = mf.clear({ hold: true }).then((r) => (window.ended = r)), sleep(2500).then(async () => [!!window.ended, await get("/l55/same.txt")]))`);
     await p.ev(`(goOn(), true)`);
