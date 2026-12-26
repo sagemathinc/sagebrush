@@ -9,7 +9,7 @@
 // - A recovery code is shown once, on a sheet to print or save, and is never kept here.
 import { browserName } from "./browser-name";
 import type { MyFiles, MyFilesView } from "./my-files";
-import type { OtherSync } from "./my-files-other";
+import type { Shown } from "./my-files-other";
 import { DriveKeys, wantsSignIn, type Device } from "./my-files-keys";
 import { signedInAgain, signInAgainUrl } from "./sign-in-again";
 
@@ -179,7 +179,7 @@ export class KeysUI {
       case "gone": return say("gone", "The keys of your files are gone from the server, so nothing is synced. Every file here is kept.");
       case "refused": return say("refused", "This browser can't check your keys, so nothing is synced. Every file here is kept.", act("Reload", () => location.reload()));
     }
-    if (v.state === "other-sync") return say("other", v.other?.on ? "This browser's files are synced by the notebook page." : "This browser has files of an earlier sync.", act("Use My files here instead…", () => void this.useHere()));
+    if (v.state === "other-sync") return say("other", !v.other?.on ? "This browser has files of an earlier sync." : v.other.otherAccount ? "This browser's files are synced with another account, and only while it is signed in." : "This browser's files are synced by the notebook page.", act("Use My files here instead…", () => void this.useHere()));
     const d = this.keys.current;
     if (!d) return null;
     if (this.keys.unfinished === "sign_in") return say("unfinished", "Removing a browser isn't finished: sign in again first.", act("Finish", () => void this.finish()));
@@ -245,30 +245,39 @@ export class KeysUI {
   useHere(): Promise<void> {
     return this.flow("Use My files here?", async (b) => {
       const no = "Cancel", yes = "Use My files here", files = (n: number, one: string, many: string) => `${n} file${n === 1 ? ` ${one}` : `s ${many}`}`;
-      // (what is still coming is counted again while this is open; drawn again only when it says something else)
-      let said = "", choose: (what: string) => void = () => {};
-      const chosen = new Promise<string>((r) => { choose = r; }), closed = new Promise<string>((r) => b.stop.signal.addEventListener("abort", () => r(no), { once: true }));
-      const draw = (o: OtherSync | null) => {
-        if (!o || said === JSON.stringify(o)) return;
-        said = JSON.stringify(o);
-        b.say(o.coming ? [
-          p(`${files(o.coming, "isn't", "aren't")} in this browser yet. Open the notebook page until ${o.coming === 1 ? "it is" : "they are"}, then try again.`),
-        ] : [
-          p("Your files here stay in this browser, and only here until you move them to Cloud."),
-          ...(o.on ? [p(`The notebook page stops syncing them in this browser${o.otherAccount ? " (to another account)" : ""}.`)] : []),
-          p("Nothing on the server is deleted."),
-          ...(o.away ? [p(`${files(o.away, "isn't", "aren't")} in this browser: ${o.away === 1 ? "it stays" : "they stay"} on the server.`)] : []),
-        ], o.coming ? [{ label: "Close", run: () => choose(no) }] : [{ label: no, run: () => choose(no) }, { label: yes, primary: true, run: () => choose(yes) }]);
-      };
-      draw(await this.mf.lookOther());
-      if (!said) return void (await this.mf.unlock()); // (none there any more)
-      const again = setInterval(() => void this.mf.lookOther().then(draw, () => {}), KEYS_UI.pollMs);
-      let what = no;
-      try { what = await Promise.race([chosen, closed]); } finally { clearInterval(again); }
-      if (what === no) return;
-      b.say([p("Opening My files…")], [], true);
-      const v = await this.mf.useHere(), next = v.state === "locked" ? { setup: () => this.setUp(), approve: () => this.approve() }[v.need as "setup"] : undefined;
-      if (next) void this.ended.then(next);
+      const closed = new Promise<null>((r) => b.stop.signal.addEventListener("abort", () => r(null), { once: true }));
+      for (;;) {
+        // (what is still coming is counted again while this is open; drawn again only when it isn't as shown any more: a yes is
+        //  for what this shows as it's pressed)
+        let said = "", choose: (shown: Shown | null) => void = () => {};
+        const chosen = new Promise<Shown | null>((r) => { choose = r; });
+        const draw = (shown: Shown | null) => {
+          if (!shown || said === JSON.stringify(shown)) return;
+          said = JSON.stringify(shown);
+          const o = shown.other;
+          b.say(o.coming ? [
+            p(`${files(o.coming, "isn't", "aren't")} in this browser yet. Open the notebook page until ${o.coming === 1 ? "it is" : "they are"}, then try again.`),
+          ] : [
+            p("Your files here stay in this browser, and only here until you move them to Cloud."),
+            ...(o.on ? [p(`The notebook page stops syncing them in this browser${o.otherAccount ? " (to another account)" : ""}.`)] : []),
+            p("Nothing on the server is deleted."),
+            ...(o.away ? [p(`${files(o.away, "isn't", "aren't")} in this browser: ${o.away === 1 ? "it stays" : "they stay"} on the server.`)] : []),
+          ], o.coming ? [{ label: "Close", run: () => choose(null) }] : [{ label: no, run: () => choose(null) }, { label: yes, primary: true, run: () => choose(shown) }]);
+        };
+        draw(await this.mf.lookOther());
+        if (!said) return void (await this.mf.unlock()); // (none there any more)
+        const again = setInterval(() => void this.mf.lookOther().then(draw, () => {}), KEYS_UI.pollMs);
+        let what: Shown | null = null;
+        try { what = await Promise.race([chosen, closed]); } finally { clearInterval(again); }
+        if (!what) return;
+        b.say([p("Opening My files…")], [], true);
+        const v = await this.mf.useHere(what);
+        // (it changed meanwhile: asked again, as it is now)
+        if (v?.state === "other-sync" && !b.closed) continue;
+        const next = v?.state === "locked" ? { setup: () => this.setUp(), approve: () => this.approve() }[v.need as "setup"] : undefined;
+        if (next) void this.ended.then(next);
+        return;
+      }
     });
   }
 

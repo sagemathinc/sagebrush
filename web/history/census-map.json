@@ -425,9 +425,9 @@
    "class": "NOT-SOURCE",
    "why": "this browser's key for signing what the person says to all their agents, kept in the same database as the pairing key: no source store"
   },
-  "workspace/my-files-bind.ts|1|const tx = may ? w.ws.transaction([\"meta\", \"entries\"], \"readwrite\") : w.ws.transaction(\"meta\", \"readwrite\"), st = tx.objectStore(\"meta\");": {
+  "workspace/my-files-other.ts|1|const after = await inTx(w.ws, [\"meta\", \"entries\"], \"readwrite\", async (tx) => {": {
    "class": "READ-ONLY",
-   "why": "this browser made My files' copy: meta's binding written; entries only counted (files still on their way)"
+   "why": "this browser made My files' copy: meta's binding written and sync's lease turned off; entries only read (which files are here, and what is still on its way)"
   }
  }
 }

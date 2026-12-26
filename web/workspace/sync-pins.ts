@@ -472,17 +472,27 @@ export async function syncOffIf(w: Workspace, expect?: LifeMark, why?: OffWhy): 
   const r = await inTx(w.ws, ["meta"], "readwrite", async (tx) => {
     const meta = tx.objectStore("meta");
     if (expect && !sameLife(await lifeMarkOf(meta), expect)) return { applied: false, ended: null };
-    const cur = (await req(meta.get("sync:current"))) as Lease | undefined;
-    if (!cur || cur.off) return { applied: true, ended: null };
-    metaWrite(meta, "sync:current", { ns: cur.ns, gen: cur.gen + 1, off: true, ...(why ? { why } : {}) });
-    const fromEpoch = await epochOf(meta);
-    await newEpoch(meta);
-    return { applied: true, ended: { ns: cur.ns, fromEpoch } };
+    return { applied: true, ended: await syncOffIn(meta, why) };
   });
-  // (the waits of that epoch told it ended (task #14): by type, past their epoch filter)
-  if (r.ended) hubOf(w.ws).post({ t: "lifecycle", ns: r.ended.ns, fromEpoch: r.ended.fromEpoch, toEpoch: r.ended.fromEpoch + 1, kind: "off" });
-  afterReleases(w);
+  syncEnded(w, r.ended);
   return r.applied;
+}
+/** The lease turned off in the transaction `meta` is of: from its commit on, a client still under way is refused by its own
+ *  check, in each transaction that would write. What ended, for syncEnded after the commit; null: nothing was on. */
+export async function syncOffIn(meta: IDBObjectStore, why?: OffWhy): Promise<Ended | null> {
+  const cur = (await req(meta.get("sync:current"))) as Lease | undefined;
+  if (!cur || cur.off) return null;
+  metaWrite(meta, "sync:current", { ns: cur.ns, gen: cur.gen + 1, off: true, ...(why ? { why } : {}) });
+  const fromEpoch = await epochOf(meta);
+  await newEpoch(meta);
+  return { ns: cur.ns, fromEpoch };
+}
+export type Ended = { ns: string; fromEpoch: number };
+/** Once that is committed. */
+export function syncEnded(w: Workspace, ended: Ended | null) {
+  // (the waits of that epoch told it ended (task #14): by type, past their epoch filter)
+  if (ended) hubOf(w.ws).post({ t: "lifecycle", ns: ended.ns, fromEpoch: ended.fromEpoch, toEpoch: ended.fromEpoch + 1, kind: "off" });
+  afterReleases(w);
 }
 /** The lifecycle epoch moved on (off, sign-out, a namespace switch), in `meta`'s transaction, and the purge of
  * every pin of an older one recorded. */

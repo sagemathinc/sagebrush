@@ -3,7 +3,7 @@
 // against the sync server, Cloud and the account in Miniflare (test-harness.mjs startCloud, SYNC_E2E on). One sync has a
 // browser's files, and it changes from the one to the other only when the person says so:
 //   1. the notebook page's sync on: opening the Agents page changes nothing; the top of Files says whose the files are, with
-//      one button; so again after a reload and in a second tab, and nobody asks about keys;
+//      one button; so again after a reload and in a second tab, and a browser without the account's keys isn't asked about them;
 //   2. the question cancelled (its button, Escape): nothing changed, and not asked again by itself;
 //   3. a file that sync lists and hasn't brought: the question can't be answered with yes until it's here;
 //   4. yes: this browser is My files' copy, in both tabs, its files held back until they are moved; the notebook page's sync
@@ -40,7 +40,7 @@ const IS = `(async () => {
   const lease = await get("sync:current"), bound = await get("myfiles-keys");
   return { label: n?.textContent, row: n?.parentElement?.textContent, notice: ${NOTICE}?.textContent ?? null, dialog: ${DLG}?.innerText ?? null, bound: !!bound, held: bound?.held.length ?? 0, lease: lease && { off: !!lease.off, why: lease.why } };
 })()`;
-const SYNCED = "This browser's files are synced by the notebook page.Use My files here instead…", EARLIER = "This browser has files of an earlier sync.Use My files here instead…";
+const SYNCED = "This browser's files are synced by the notebook page.Use My files here instead…", ANOTHER = "This browser's files are synced with another account, and only while it is signed in.Use My files here instead…", EARLIER = "This browser has files of an earlier sync.Use My files here instead…";
 
 const h = await startCloud({ accounts: [1, 2, 3, 4, 5, 6].map(acct), cloud: true, bindings: { SYNC_E2E: "1", R2_ACCOUNT_ID: "f".repeat(32), R2_PARENT_ACCESS_KEY_ID: "e".repeat(32), R2_PARENT_SECRET_ACCESS_KEY: "d".repeat(64) } });
 const open = [];
@@ -120,6 +120,14 @@ try {
     const esc = await stays(g, SYNCED);
     ok(no.ok && esc.ok && !esc.v.lease.off, "2: cancelled, or closed: nothing changed, and nothing is asked by itself", { no: no.v, esc: esc.v });
 
+    // (that sync another account's by the time yes is pressed, before the question says so)
+    await ask(g);
+    await inWs(g, W, `window.lease = await new Promise((r) => { const q = w.ws.transaction("meta").objectStore("meta").get("sync:current"); q.onsuccess = () => r(q.result); }); await change("meta", (s) => s.put({ ...window.lease, ns: "0".repeat(64) + ":1:0123456789abcdef" }, "sync:current")); [...${DLG}.querySelectorAll("button")].find((x) => x.textContent === "Use My files here").click();`);
+    const now = await g.until(`/to another account/.test(${DLG}?.innerText ?? "") && [...${DLG}.querySelectorAll("button")].some((x) => x.textContent === "Use My files here")`, 20000);
+    ok(now && !(await is(g)).bound, "2: yes pressed as that sync became another account's: asked again, saying so");
+    await press(g, DLG, "Cancel");
+    await inWs(g, W, `await change("meta", (s) => s.put(window.lease, "sync:current"));`);
+
     // (the notebook page closed, or it would bring the file at once)
     await p.close();
     await inWs(g, W, `window.own = await w.stat("/own.txt"); await change("entries", (s) => s.put({ ...window.own, remote: true, fetch: window.own.sha256 }));`);
@@ -158,7 +166,7 @@ try {
   const PUT = `await w.create("/own.txt", { content: "own" });`, other = "0".repeat(64) + ":1:0123456789abcdef";
   for (const [n, what, put, notice, says] of [
     [3, "6: what an earlier version left, nothing on", `await change("meta", (s) => s.put(2, "sync:proto"));`, EARLIER, /^(?!.*notebook page).*only here until you move them/s],
-    [4, "6: that sync on as another account", `await change("meta", (s) => { s.put({ ns: ${J(other)}, gen: 1 }, "sync:current"); s.put(1, "sync:epoch"); s.put(3, "sync:proto"); });`, SYNCED, /to another account/],
+    [4, "6: that sync on as another account", `await change("meta", (s) => { s.put({ ns: ${J(other)}, gen: 1 }, "sync:current"); s.put(1, "sync:epoch"); s.put(3, "sync:proto"); });`, ANOTHER, /to another account/],
     [5, "7: that sync turned off here before", `await change("meta", (s) => { s.put({ ns: ${J(other)}, gen: 2, off: true }, "sync:current"); s.put(2, "sync:epoch"); s.put(3, "sync:proto"); });`, null],
   ]) {
     const b = await browserOf(null), g = await b.agents();

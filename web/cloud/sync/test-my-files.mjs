@@ -61,7 +61,8 @@
 //      another tab that doesn't stop, nothing is deleted;
 //  49. a browser whose files another sync has (the notebook page's, on, or one left by an earlier version): never bound
 //      without the person's word, whichever it is; turned off earlier, or never on, bound as any other; turned on, or a file
-//      listed by it, right before the binding: not bound; the word given stands only for the sync that was there;
+//      listed by it, right before the binding: not bound; the word given stands only for what the person was shown, and for
+//      the account signed in then; the binding, the files held and that sync's end are one step;
 //  34. this browser's copy opens only for its account: signed out, or another account in, it doesn't; signed in, it does;
 //  37. a tab closed right after a save made offline: the file is still the account's, and goes up the next time;
 //  38. a sign-out while My files is still opening: waited for, or the changes counted all the same and asked about; where
@@ -121,7 +122,7 @@ const ok = (c, msg, detail) => {
 const dir = mkdtempSync(join(tmpdir(), "sb-my-files-"));
 writeFileSync(join(dir, "entry.ts"), [
   `export { Workspace } from ${J(join(here, "api.ts"))};`,
-  `export { CloudClient } from ${J(join(here, "cloud-client.ts"))};`,
+  `export { CloudClient, CloudError } from ${J(join(here, "cloud-client.ts"))};`,
   `export { MyFiles, MY_FILES, NeedsKeys, lineOf } from ${J(join(here, "my-files.ts"))};`,
   `export { readMyFiles, MY_FILES_REASON } from ${J(join(here, "my-files-bind.ts"))};`,
   `export { DriveKeys } from ${J(join(here, "my-files-keys.ts"))};`,
@@ -238,6 +239,7 @@ try {
   ok(bound.account && bound.vid === vid && bound.held === 2, "1: …this browser bound to it, the two files from before held back (a DEV drive's folder isn't My files')", bound);
   await a.ev(`put("/new.txt", "made after")`);
   await send(a);
+  await a.until(`view().held === 2`, 10000).catch(() => {}); // (counted a moment after)
   const va = await a.ev(`view()`);
   ok(va.state === "saved" && va.pending === 0 && va.held === 2 && va.line === "saved" && va.holder, "1: …a new file synced: the line says saved, the held files counted apart", va);
 
@@ -1224,7 +1226,7 @@ try {
     const q = await newTab("mf-old");
     await q.ev(`(giveKey(${J(PASS)}), boot({ device: "dev-l" }))`);
     ok((await q.ev(`view().state`)) === "other-sync" && !(await q.ev(`m.readMyFiles(ws)`)) && (await p.ev(`!!old.client`)) && !(await lease(p)).off, "39: a workspace sync running here: this browser isn't made My files' copy by itself, and the sync goes on", await q.ev(`view()`));
-    await q.ev(`mf.useHere()`);
+    await q.ev(`mf.lookOther().then((x) => mf.useHere(x))`);
     await quiet(p.until(`!old.client && old.own.reason === m.MY_FILES_REASON`, 5000));
     ok(before.pins === 1 && !(await p.ev(`!!old.client`)) && (await p.ev(`old.own.reason === m.MY_FILES_REASON`)), "39: …the person says so: the workspace sync running in one tab when another makes this browser My files' copy: it stops by itself", { before, own: await p.ev(`old.own`) });
     await quiet(p.until(`new Promise((r) => { const q = ws.ws.transaction("pins").objectStore("pins").count(); q.onsuccess = () => r(q.result === 0); })`, 10000));
@@ -1359,6 +1361,7 @@ try {
   {
     const DB = `const ns = (await m.accountHash(${J(A)})) + ":1:" + ws.device; const change = (store, f) => new Promise((res, rej) => { const tx = ws.ws.transaction(store, "readwrite"); f(tx.objectStore(store)); tx.oncomplete = () => res(true); tx.onerror = () => rej(tx.error); });
       const metaOf = (k) => new Promise((r) => { const q = ws.ws.transaction("meta").objectStore("meta").get(k); q.onsuccess = () => r(q.result ?? null); });
+      const yes = async () => mf.useHere(await mf.lookOther());
       const is = async () => ({ v: view(), other: mf.view.other ?? null, bound: !!(await m.readMyFiles(ws)), held: (await m.readMyFiles(ws))?.held?.length ?? null, lease: await metaOf("sync:current") });`;
     const inPage = (P, code) => P.ev(`(async () => { ${DB} ${code} })()`);
     const rows = [
@@ -1376,7 +1379,7 @@ try {
     let i = 0;
     for (const [what, put, asks, on] of rows) {
       const p = await newTab("mf-49-" + i++);
-      const r = await inPage(p, `giveKey(${J(PASS)}); await window.put("/mine.txt", "here before"); await change("meta", (s) => { ${put} }); const before = await metaOf("sync:current"); await boot({ device: "dev-o" }); const first = await is(); if (!first.bound) await mf.useHere(); const then = await is(); return { before, first, then, text: await get("/mine.txt") };`);
+      const r = await inPage(p, `giveKey(${J(PASS)}); await window.put("/mine.txt", "here before"); await change("meta", (s) => { ${put} }); const before = await metaOf("sync:current"); await boot({ device: "dev-o" }); const first = await is(); if (!first.bound) await yes(); const then = await is(); return { before, first, then, text: await get("/mine.txt") };`);
       const first = asks ? !r.first.bound && r.first.v.state === "other-sync" && r.first.other.on === on && r.first.other.otherAccount === (what === "on as another account") && J(r.first.lease) === J(r.before) : r.first.bound;
       ok(first, `49: ${what}: ${asks ? "not My files' copy, and that sync as it was" : "My files' copy, as any other"}`, r);
       ok(r.then.bound && r.then.held === 1 && r.then.v.state !== "other-sync" && r.then.lease?.off !== undefined === !!r.before && r.text === "here before", `49: …${asks ? "once the person says so, it is" : "and it is"}: the file from before held back, that sync off`, r);
@@ -1388,20 +1391,20 @@ try {
     const r1 = await inPage(p, `giveKey(${J(PASS)}); await put("/mine.txt", "here before"); ${before(`await m.switchToIf(ws, ns);`)} await boot({ device: "dev-o" }); return is();`);
     ok(!r1.bound && r1.v.state === "other-sync" && r1.lease && !r1.lease.off, "49: a sync turned on in another tab right before the binding: this browser isn't My files' copy, and that sync goes on", r1);
     const listed = `const e = await ws.stat("/mine.txt"); await change("entries", (s) => s.put({ ...e, remote: true, fetch: e.sha256 }));`;
-    const r2 = await inPage(p, `const own = await ws.stat("/mine.txt"); ${before(listed)} await mf.useHere(); const r = await is(); await sleep(1500); const later = await is(); await change("entries", (s) => s.put(own)); return { r, later };`);
+    const r2 = await inPage(p, `const own = await ws.stat("/mine.txt"); ${before(listed)} await yes(); const r = await is(); await sleep(1500); const later = await is(); await change("entries", (s) => s.put(own)); return { r, later };`);
     ok(!r2.r.bound && r2.r.v.state === "other-sync" && r2.r.other.coming === 1 && !r2.later.bound && !r2.later.lease.off, "49: the person says so, and that sync lists a file not here yet right before the binding: waited for", r2);
     await quiet(p.until(`m.readMyFiles(ws).then((b) => !!b)`, 10000));
     const r3 = await inPage(p, `return is();`);
     ok(r3.bound && r3.lease.off === true, "49: …the file there: it goes on by itself", r3);
     await closeTab(p);
     const c = await newTab("mf-49-word");
-    const r4 = await inPage(c, `giveKey(${J(PASS)}); await m.switchToIf(ws, ns); await boot({ device: "dev-o" }); ${before(`await change("meta", (s) => { s.put({ ns, gen: 7 }, "sync:current"); s.put(9, "sync:epoch"); });`)} await mf.useHere(); return is();`);
+    const r4 = await inPage(c, `giveKey(${J(PASS)}); await m.switchToIf(ws, ns); await boot({ device: "dev-o" }); ${before(`await change("meta", (s) => { s.put({ ns, gen: 7 }, "sync:current"); s.put(9, "sync:epoch"); });`)} await yes(); return is();`);
     ok(!r4.bound && r4.v.state === "other-sync" && !r4.lease.off, "49: that sync turned off and on again after the person said so: asked again", r4);
-    const r5 = await inPage(c, `const own = mf.view.other; await change("meta", (s) => s.put(11, "sync:epoch")); await mf.useHere(); const stale = await is(); await mf.useHere(); return { stale, r: await is() };`);
+    const r5 = await inPage(c, `const shown = await mf.lookOther(); await change("meta", (s) => s.put(11, "sync:epoch")); await mf.useHere(shown); const stale = await is(); await yes(); return { stale, r: await is() };`);
     ok(!r5.stale.bound && r5.r.bound, "49: …or while the question was open: said for what is there now only", r5);
     await closeTab(c);
     const d = await newTab("mf-49-other"), cookie = await h.signIn(B);
-    const r6 = await inPage(d, `dropKey(); await m.switchToIf(ws, ns); await boot({ device: "dev-o" }); await mf.useHere(); return is();`);
+    const r6 = await inPage(d, `dropKey(); await m.switchToIf(ws, ns); await boot({ device: "dev-o" }); await yes(); return is();`);
     origins[1].session(cookie);
     const r7 = await inPage(d, `mf.stop(); await boot({ device: "dev-o", account: ${J(B)} }); return is();`);
     origins[1].session(cookies[1]);
@@ -1412,6 +1415,62 @@ try {
       await signAs(${J(A)}); await boot({ device: "dev-o" }); await change("meta", (s) => s.delete("myfiles-instead")); const v = await mf.start().then(() => mf.view.other); return v;`);
     ok(r8?.coming === 0 && r8.away === 2, "49: a file that can't be had and a notebook that isn't here are counted, one whose contents are here isn't", r8);
     await closeTab(d);
+    // (each change made exactly between two steps: `F` puts it in a transaction of its own, begun right before the one that
+    //  binds, or right behind it)
+    const at = (where, F) => `{ const db = ws.ws, t0 = db.transaction; db.transaction = function (stores, mode, ...x) { const all = [stores].flat(), is = mode === "readwrite" && all.length === 2 && all.includes("meta") && all.includes("entries"), f = () => { delete db.transaction; ${F} }; if (is && ${J(where)} === "before") f(); const t = t0.call(db, stores, mode, ...x); if (is && ${J(where)} === "behind") f(); return t; }; }`;
+    const YES_IS = `await metaOf("myfiles-instead")`, OTHER = `"0".repeat(64) + ":1:" + ws.device`;
+    {
+      const q = await newTab("mf-49-shown");
+      const a1 = await inPage(q, `giveKey(${J(PASS)}); await m.switchToIf(ws, ns); await boot({ device: "dev-o" }); const shown = await mf.lookOther(); await change("meta", (s) => s.put({ ns: ${OTHER}, gen: 5 }, "sync:current")); await mf.lookOther(); await mf.useHere(shown); return { r: await is(), yes: ${YES_IS} };`);
+      ok(!a1.r.bound && !a1.yes && !a1.r.lease.off && a1.r.other?.otherAccount === true, "49: the question open, that sync put on as another account, and seen here since: the yes stands for what was shown, so nothing is decided", a1);
+      const a2 = await inPage(q, `await change("meta", (s) => { s.put({ ns, gen: 6 }, "sync:current"); s.put(20, "sync:epoch"); }); const shown = await mf.lookOther(); await change("meta", (s) => s.put(22, "sync:epoch")); await mf.lookOther(); await mf.useHere(shown); return { r: await is(), yes: ${YES_IS} };`);
+      ok(!a2.r.bound && !a2.yes && !a2.r.lease.off, "49: …the same where it was turned off and on again meanwhile", a2);
+      const a3 = await inPage(q, `const shown = await mf.lookOther(); await signAs(${J(B)}); const said = await mf.useHere(shown); const word = ${YES_IS}; await signAs(${J(A)}); mf.stop(); await boot({ device: "dev-o" }); return { said, yes: word, r: await is() };`);
+      ok(a3.said === null && !a3.yes && !a3.r.bound && a3.r.v.state === "other-sync" && !a3.r.lease.off, "49: another account signed in while the question was open: no yes is kept, and the first one is asked again once it's back", a3);
+      await closeTab(q);
+    }
+    {
+      // (what a page of that sync does as it applies the server's index: its lease checked in its transaction, as sync-outbox.ts has it)
+      const q = await newTab("mf-49-under-way");
+      const r = await inPage(q, `giveKey(${J(PASS)}); await put("/late.txt", "x"); const e = await ws.stat("/late.txt"); await change("entries", (s) => s.delete("/late.txt")); await m.switchToIf(ws, ns); const lease = await metaOf("sync:current"); await boot({ device: "dev-o" });
+        window.applied = null; ${at("behind", `const t = t0.call(db, ["entries", "meta"], "readwrite"), g = t.objectStore("meta").get("sync:current"); g.onsuccess = () => { window.applied = !g.result.off && g.result.gen === lease.gen; if (applied) t.objectStore("entries").put({ ...e, remote: true, fetch: e.sha256 }); };`)}
+        await yes(); return { r: await is(), applied, late: await ws.stat("/late.txt"), why: (await metaOf("sync:current")).why };`);
+      ok(r.r.bound && r.r.lease.off && r.why === "myfiles" && r.applied === false && !r.late, "49: a page of that sync still at it as this browser is bound: that sync is off with the binding, so it writes nothing after", r);
+      await closeTab(q);
+    }
+    {
+      const q = await newTab("mf-49-saved");
+      const r = await inPage(q, `giveKey(${J(PASS)}); await put("/first.txt", "1"); await m.switchToIf(ws, ns); await boot({ device: "dev-o" }); await put("/fresh49.txt", "x"); const e = await ws.stat("/fresh49.txt"); await change("entries", (s) => s.delete("/fresh49.txt"));
+        window.bound0 = null; ${at("before", `const t = t0.call(db, ["entries", "meta"], "readwrite"), g = t.objectStore("meta").get("myfiles-keys"); g.onsuccess = () => { window.bound0 = !!g.result; }; t.objectStore("entries").put(e);`)}
+        await yes(); return { r: await is(), bound0, held: await mf.heldFiles() };`);
+      await trySend(q); await trySend(a);
+      ok(r.r.bound && r.bound0 === false && J(r.held) === J(["/first.txt", "/fresh49.txt"]) && (await a.ev(`get("/fresh49.txt")`)) === null, "49: a file saved here right before the binding: held back like the others, not in Cloud", r);
+      await q.ev(`put("/after49.txt", "after")`); await trySend(q); await trySend(a);
+      ok((await a.ev(`get("/after49.txt")`)) === "after", "49: …one saved after it goes up");
+      await closeTab(q);
+    }
+    {
+      const q = await newTab("mf-49-more");
+      const listed = `{ ...n, path: "/there49.ipynb", ident: "there49", ref: "there49", remote: true }`;
+      const r = await inPage(q, `giveKey(${J(PASS)}); await nb("/here49.ipynb", ["1"]); window.n = await ws.stat("/here49.ipynb"); await m.switchToIf(ws, ns); await boot({ device: "dev-o" });
+        ${at("before", `t0.call(db, "entries", "readwrite").objectStore("entries").put(${listed});`)}
+        await yes(); const first = await is(); await yes(); return { first, then: await is(), files: await mf.heldFiles(), view: mf.view.held };`);
+      ok(!r.first.bound && r.first.v.state === "other-sync" && r.first.other.away === 1 && !r.first.lease.off, "49: that sync lists a notebook without its contents right before the binding, more than the person was told of: asked again", r.first);
+      ok(r.then.bound && r.then.lease.off, "49: …the person says so again, told of it: bound", r.then);
+      await quiet(q.until(`view().held === 1`, 5000));
+      const count = await inPage(q, `return { files: await mf.heldFiles(), view: view().held, moved: await mf.moveHeld() };`);
+      ok(J(count) === J({ files: ["/here49.ipynb"], view: 1, moved: 1 }), "49: a notebook whose contents aren't here isn't counted among the files stored only here: as many as can be moved", count);
+      await closeTab(q);
+    }
+    {
+      // (what the account's server answers a browser taken off its list)
+      const q = await newTab("mf-49-off-list");
+      const r = await inPage(q, `giveKey(${J(PASS)}); await m.switchToIf(ws, ns); await boot({ device: "dev-o" }); mf.stop(); window.did = []; let there = true;
+        mf.client.ownVolume = async () => { throw new m.CloudError(403, "removed", "removed"); }; mf.h.keys.need = async () => (there ? "removed" : "approve"); mf.h.keys.forget = async (gone) => { did.push([gone, view().state]); there = false; };
+        await mf.unlock(); return { did, r: await is() };`);
+      ok(r.did.length === 1 && r.did[0][0] === true && r.r.v.state === "other-sync" && !r.r.bound && !r.r.lease.off, "49: a browser that isn't among the account's any more, its files another sync's: its keys go at once, and that sync stays as it was", r);
+      await closeTab(q);
+    }
   }
 
   // ---- 45. who is signed in here, and since when (signed-in.ts), on a browser of its own

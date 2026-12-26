@@ -32,13 +32,14 @@ import { VolumeSync, type BaseStore, type SyncState } from "./cloud-volume";
 import { Feed } from "./my-files-feed";
 import { ReadBack } from "./my-files-read";
 import { myFilesFiles, identOf, DRIVE_FOLDER, type Copy } from "./my-files-ws";
+import { isElsewhere } from "./row-meta";
 import { readMyFiles, takeMade, updateMyFiles, ownersOf, claimFor, type MyFilesBinding } from "./my-files-bind";
 import { accountStill, awayFrom, forgetAway, setFilesBound, signedInHere, signedInSince, unreadSince, SIGNED_IN_EVENT, SIGNED_IN_KEY, UNREAD_KEY } from "./signed-in";
 import { WS_DB } from "./db";
 import { TRASH } from "./paths";
 import { gatherPresence } from "../shell/presence";
 import { syncOffIf } from "./sync-pins";
-import { mayBind, otherSync, sayInstead, type OtherSync } from "./my-files-other";
+import { bindHere, contentHere, otherSync, sayInstead, type OtherSync, type Shown, type Was } from "./my-files-other";
 import { accountHash } from "../sync-protocol/protocol";
 
 export const MY_FILES = {
@@ -221,7 +222,7 @@ export function lineOf(v: Pick<MyFilesView, "state" | "need" | "other" | "pendin
     case "starting": s = "opening…"; break;
     case "unavailable": s = "on this device"; break;
     case "other-account": s = "this browser holds another account's My files: nothing is synced for you here"; break;
-    case "other-sync": s = v.other?.on ? "synced by the notebook page" : "not synced"; break;
+    case "other-sync": s = !v.other?.on ? "not synced" : v.other.otherAccount ? "synced with another account" : "synced by the notebook page"; break;
     case "locked": s = `${v.need ? LOCKED[v.need] : "not syncing yet"}${waiting ? ` · ${waiting}` : ""}`; break;
     case "offline": s = `offline · ${waiting || "everything is saved in this browser"}`; break;
     case "syncing": s = v.pending > 0 ? `saving ${plural(v.pending, "change")} to Cloud…` : "checking Cloud…"; break;
@@ -317,8 +318,6 @@ export class MyFiles {
   /** files made here from this time are this account's, while it is the one signed in here */
   private since: number | null = null;
   private observing = false;
-  /** (other-sync) what that sync was when it was last looked at */
-  private seen = "";
   private claiming: ReturnType<typeof setTimeout> | null = null;
   private retrying = false;
   /** the start now running */
@@ -397,9 +396,13 @@ export class MyFiles {
     let vid = bound?.vid ?? own ?? null;
     if (!bound) {
       // (the notebook page's sync is on here, or an earlier version left one: nothing of these files changes, and nothing is
-      //  asked about keys, until the person says that My files takes its place here, and what that one is bringing is here)
+      //  asked about keys in a browser that has none, until the person says that My files takes its place here, and what that
+      //  one is bringing is here)
       const was = await otherSync(ws, me);
-      if (was.other && (!was.yes || was.other.coming)) return this.waitForOther(was);
+      if (was.other && (!was.yes || was.other.coming)) {
+        if (stranger) try { if ((await this.h.keys.need()) === "removed") { await this.h.keys.forget(true); this.client.forget(); } } catch (e) { console.warn("my files: keys", e); }
+        return this.waitForOther(was.other);
+      }
       if (stranger) return await this.waitFor(await this.h.keys.need());
       // (not this account's copy yet: it becomes one only once its volume is open here, so a browser never set up or
       //  approved stays as it was, its workspace sync too)
@@ -443,24 +446,23 @@ export class MyFiles {
 
   /** These files are the notebook page's sync's, looked at again after a while: it may have been turned off, or have brought
    *  all its files by then. */
-  private waitForOther(was: { seen: string; other: OtherSync | null }): MyFilesView {
-    this.seen = was.seen;
-    this.set({ state: "other-sync", need: undefined, message: undefined, other: was.other! });
+  private waitForOther(other: OtherSync): MyFilesView {
+    this.set({ state: "other-sync", need: undefined, message: undefined, other });
     this.retryStart(2 * MY_FILES.retryMs);
     return this.view;
   }
   /** (other-sync) that sync as it is now, for who asks about it; null: there is none any more. */
-  async lookOther(): Promise<OtherSync | null> {
-    const was = await otherSync(this.h.ws, this.me);
-    if (was.other && this.view.state === "other-sync") { this.seen = was.seen; this.set({ other: was.other }); }
-    return was.other;
+  async lookOther(): Promise<Shown | null> {
+    const { seen, other } = await otherSync(this.h.ws, this.me);
+    if (other && this.view.state === "other-sync") this.set({ other });
+    return other && { seen, other };
   }
-  /** The person says that My files takes that sync's place in this browser, as the view shows it: it goes on opening here,
-   *  and that sync ends once this browser is My files' copy (endOldSync), not before. */
-  async useHere(): Promise<MyFilesView> {
+  /** The person says that My files takes that sync's place in this browser, as it was `shown` to them: it goes on opening
+   *  here, and that sync ends as this browser becomes My files' copy (bindHere), not before. Still "other-sync" after: it
+   *  isn't as shown any more, or something is on its way. Null: another account, or nobody, is signed in here by now. */
+  async useHere(shown: Shown): Promise<MyFilesView | null> {
     if (this.view.state !== "other-sync") return this.view;
-    // (it changed since: nothing is said for what is there now)
-    await sayInstead(this.h.ws, this.me, this.seen);
+    if (!(await sayInstead(this.h.ws, this.me, shown, () => this.away()))) return this.away() ? null : this.view;
     await this.unlocking;
     if (!(await this.unlock())) this.post({ t: "keys" });
     return this.view;
@@ -566,15 +568,10 @@ export class MyFiles {
     return [...(await ws.list("/", { recursive: true })), ...(await ws.list(TRASH, { recursive: true }))];
   }
   /** This workspace made the account's copy of `vid`, in one transaction: the files here now held back, those in Trash too
-   *  (one restored later is held, like any other from before). Null: another account, or nobody, is signed in by then;
-   *  "changed": another sync here isn't as `was` any more, read in that transaction. */
-  private async bindNow(account: string, vid: string, was: { seen: string; other: OtherSync | null }): Promise<MyFilesBinding | "unreadable" | "changed" | null> {
-    const { ws } = this.h;
+   *  (one restored later is held, like any other from before), and another sync here off (my-files-other.ts). */
+  private async bindNow(account: string, vid: string, was: Was) {
     await this.withIds();
-    const here = (await this.everything()).filter((e) => e.kind !== "folder" && !DRIVE_FOLDER.test(e.path.slice(1))).map((e) => identOf(e));
-    let as = true;
-    const after = await updateMyFiles(ws, (cur) => (cur === null && !this.away() ? { account, vid, at: Date.now(), held: here } : undefined), async (tx) => (as = await mayBind(tx, was)));
-    return after === null && !as ? "changed" : after;
+    return bindHere(this.h.ws, { account, vid }, was, () => this.away(), (e) => e.kind !== "folder" && !DRIVE_FOLDER.test(e.path.slice(1)));
   }
   /** The workspace's own sync ended here: its lease turned off, so that no save is noted or kept for it any more, what it
    *  kept let go, and its owners, in every tab, told to look again (bound, they stop). At each start: one cut off between
@@ -1073,9 +1070,10 @@ export class MyFiles {
     await takeMade(this.h.ws);
     const b = await readMyFiles(this.h.ws);
     if (!b || b === "unreadable" || b.account !== this.me) return { held, undecided };
-    const kept = new Set(b.held), owners = ownersOf(b);
+    const kept = new Set(b.held), owners = ownersOf(b), here = await contentHere(this.h.ws, entries);
     for (const e of entries) {
-      if (e.kind === "folder" || e.trashed || DRIVE_FOLDER.test(e.path.slice(1))) continue;
+      // (one another sync only lists isn't stored here)
+      if (e.kind === "folder" || isElsewhere(e, here) || e.trashed || DRIVE_FOLDER.test(e.path.slice(1))) continue;
       const id = identOf(e);
       if (kept.has(id)) held.push(e);
       else if (owners.has(id) || this.claimable(e)) continue;
