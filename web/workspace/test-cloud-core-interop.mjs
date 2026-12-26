@@ -47,10 +47,11 @@ if (mode === "write") {
   const head = await repo.snapshot(staged.snapshot, fetch);
   for (const f of files) ok(same(await repo.read(head, f.path, fetch), f.bytes), `the .wasm reads back ${f.bytes.length} bytes`);
   const pack = staged.objects.find((o) => o.role === "data");
-  // (of a large pack only the file's own bytes, or all of it from a server that knows no ranges)
+  // (of a large pack only the file's own bytes; an answer of another length isn't one)
   fetched = 0;
   ok(same(await repo.read(head, "f1", fetch), files[1].bytes) && fetched < M, `a file of one byte, in a pack of ${pack.bytes.length}: ${fetched} bytes fetched`);
-  ok(same(await repo.read(head, "f1", (k) => fetch(k)), files[1].bytes), "…and with whole objects for an answer");
+  ok(await kindOf(repo.read(head, "f1", (k) => fetch(k))) === "CorruptBlob", "…the whole pack in the part's place is CorruptBlob");
+  ok(await kindOf(repo.read(head, "f1", (k, r) => r ? Promise.reject(Object.assign(new Error("416"), { status: 416 })) : fetch(k))) === "CorruptBlob", "…and so is a pack that ends before it");
   const good = pack.bytes;
   const flipped = good.slice(); flipped[flipped.length >> 1] ^= 1;
   for (const [name, bytes] of [["truncated", good.slice(0, good.length >> 1)], ["changed", flipped]]) {
@@ -79,7 +80,12 @@ if (mode === "write") {
     // (what is kept can't be spoilt by who was given it)
     const [k, r] = [packs[0].key, { start: 5, end: 9 }], first = await kept(k, r);
     first.fill(0);
+    (await kept(k, r)).fill(0);
     ok(same(await kept(k, r), objects.get(k).subarray(5, 10)), "a part given out is a copy");
+    let views = 0;
+    const own = keepParts(async () => { views++; return Buffer.from("0123456789").subarray(2, 5); });
+    (await own("x")).fill(0); (await own("x")).fill(0);
+    ok(views === 1 && Buffer.from(await own("x")).toString() === "234", "…also of a view of something larger");
   }
   objects.set(pack.key, good);
   ok(same(await repo.read(head, "f1", fetch), files[1].bytes), "the restored pack reads again");

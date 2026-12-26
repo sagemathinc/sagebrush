@@ -1190,6 +1190,25 @@ fn ranges_of_a_large_pack() {
         // (a file's parts beside each other in one answer)
         assert!(got.len() <= 3, "{path}: {got:?}");
     }
+    // (nor is one of its parts that comes again asked for again)
+    let (a, b, c) = (pattern(1 << 20, 31), pattern(1 << 20, 32), pattern(1 << 20, 33));
+    let turns = [&a[..], &c, &a, &c, &a, &c, &a, &c].concat();
+    let staged = run(core.edit(
+        Some(head),
+        vec![
+            change("abc", Some([&a[..], &b, &c].concat())),
+            change("turns", Some(turns.clone())),
+        ],
+        "",
+        2,
+        &mut fetch,
+    ));
+    save(root, &staged);
+    run(core.load_index(staged.index.clone(), &mut fetch));
+    data(&log);
+    assert!(run(core.read(&staged.snapshot, "turns", &mut fetch)) == turns);
+    let got = data(&log);
+    assert!(got.iter().filter(|(_, n)| *n >= 1 << 20).count() == 2, "{got:?}");
     // (a list read whole doesn't ask for each folder's by itself)
     assert_eq!(run(core.diff(None, head, &mut fetch)).len(), files.len());
     let got = data(&log);
