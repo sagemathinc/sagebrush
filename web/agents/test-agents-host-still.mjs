@@ -31,8 +31,10 @@ await hostPage("host-still page", { ms: 100 }, async (K) => {
   await until(`!!${row("work")}`); await K.press(row("work"));
   await until(`!!${row("notes.txt")}`); await K.press(row("notes.txt"));
   const toggle = `[...document.querySelectorAll("#artifacts .mode-toggle")].find((b) => !b.hidden && b.offsetParent !== null)`;
-  await until(`!!${toggle}`); await K.press(toggle);
   const area = `document.querySelector("#artifacts textarea.lf-edit")`, saved = `(document.querySelector("#artifacts .saved")?.textContent ?? "")`;
+  // (the file may still be on its way as the button is there: pressed once its words are)
+  await until(`!!${toggle} && document.querySelector("#artifacts").innerText.includes("first")`);
+  for (let i = 0; i < 5 && !(await seen(`!!${area}`, 4000)); i++) await K.press(toggle);
   await until(`!!${area}`);
   await ev(`(document.querySelector(".ht-open").click(), true)`);
   const term = `document.querySelector("#host-term .ht-body:not([hidden]) textarea")`;
