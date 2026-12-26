@@ -4427,7 +4427,7 @@ export class Workspace {
   private async room(st: IDBObjectStore, p: string) {
     // (the logical count: every entry once, staged ones too, no control row (D11 r8 N4))
     const total = await (await entriesOf(st.transaction)).count();
-    if (total + 1 > this.limits.maxEntries) throw new WorkspaceError("limit", `a workspace holds at most ${this.limits.maxEntries} entries`);
+    if (total + 1 > this.limits.maxEntries) throw new WorkspaceError("limit", `a workspace holds at most ${this.limits.maxEntries} entries`, { workspaceFull: true });
     await this.folderRoom(st, parentOf(p), total);
   }
 

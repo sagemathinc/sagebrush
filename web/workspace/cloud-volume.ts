@@ -1518,6 +1518,8 @@ export class VolumeSync {
             unread[p] = put === "full" ? "" : sha;
             if (now === null) delete agreed[p];
             else agreed[p] = now;
+            // (the room kept for it is another's)
+            if (put === "unread" && now === null && Object.keys(unread).some(forRoom)) this.again = true;
           }
           if (put) break;
           // (something new here, perhaps in its way: listed again, and ours as any other, but for what this pull wrote)

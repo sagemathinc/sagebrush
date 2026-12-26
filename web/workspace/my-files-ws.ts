@@ -175,6 +175,8 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
     for (const x of [p, ...made]) held.set(up(x), (held.get(up(x)) ?? 0) + 1);
     return true;
   };
+  /** Refused for how many are here, in all or in a folder: not for what it is. */
+  const full = (x: unknown) => { const c = (x as { current?: { folderFull?: unknown; workspaceFull?: unknown } } | null)?.current; return codeOf(x) === "limit" && !!(c?.folderFull || c?.workspaceFull); };
   // (the folders a path needs, made first: a pulled file may be the first in its folder here. False if something else has
   //  the name of one)
   const parents = async (rel: string) => {
@@ -316,7 +318,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
         ({ entry: written, rev } = w);
       } else {
         if (typeof expect === "string") return false;
-        try { if (!(await parents(rel))) return false; } catch (x) { if (codeOf(x) === "limit") return "full"; throw x; }
+        try { if (!(await parents(rel))) return false; } catch (x) { if (full(x)) return "full"; throw x; }
         const folder = await ws.stat(p);
         if (folder && (folder.kind !== "folder" || !(await dropEmpty(ws, folder)))) return false;
         // (new here: made only if nothing is at its path, never over a file another tab made meanwhile; the account's)
@@ -325,7 +327,8 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
           if (!(await makeAt(ws, p, async () => { made = await ws.create(p, { content, ...(ident === undefined ? {} : { ident }) }); }))) return false;
         } catch (x) {
           if (codeOf(x) === "invalid" && kind !== "file") return "unread";
-          if (codeOf(x) === "limit") return "full"; // (as many as this browser may hold)
+          if (full(x)) return "full";
+          if (codeOf(x) === "limit" && kind !== "file") return "unread"; // (itself larger than one may be here)
           throw x;
         }
         written = made!;
