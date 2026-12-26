@@ -1,11 +1,11 @@
 """decomp: qr() and its helpers, svd(), chol(), backsolve(), norm(), rcond() and kappa(), as Rill calls them.  A function
 evaluates its first argument, or none, before it runs, and the others when it reads them (BASIS.md, rows 139, 140)."""
-from ...adapt import DOTS, Closure, Function, on_lists, unless_left_out
+from ...adapt import DOTS, Closure, Function, in_order, on_lists, unless_left_out
 
 
 def _late(*formals, required=("x",), first=1):
     """These formals, those after the first ones late."""
-    return Function(Closure(*formals, required=required), late=tuple(f for f in formals[first:] if f != DOTS))
+    return Function(Closure(*formals, required=required), order=in_order(" ".join(formals[:first])))
 
 
 _SIDE = _late("qr", "y", required=("qr", "y"))

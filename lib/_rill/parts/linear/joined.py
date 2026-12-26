@@ -1,6 +1,6 @@
 """linear: solve(), chol2inv(), det(), determinant(), diag(), diag<- and eigen(), as Rill calls them.  The arguments a
-function evaluates itself, when it reads them, are its late ones (BASIS.md, O1)."""
-from ...adapt import DOTS, Closure, Function, RError, on_lists, unless_left_out, whole_na
+function evaluates itself, when it reads them, aren't in its order (BASIS.md, O1)."""
+from ...adapt import DOTS, Closure, Function, RError, in_order, on_lists, unless_left_out, whole_na
 
 
 def _no_logarithm(call, plan):
@@ -10,14 +10,14 @@ def _no_logarithm(call, plan):
 
 
 JOINED = {
-    "solve": Function(Closure("a", "b", "tol", "LINPACK", DOTS, required=("a",)), late=("b", "tol", "LINPACK")),
-    "chol2inv": Function(Closure("x", "size", "LINPACK", required=("x",)), late=("size", "LINPACK")),
-    "det": Function(Closure("x", DOTS, required=("x",)), late=(), check=_no_logarithm),
-    "determinant": Function(Closure("x", "logarithm", DOTS, required=("x",)), late=("logarithm",)),
-    "diag": Function(Closure("x", "nrow", "ncol", "names"), late=("nrow", "ncol", "names")),
-    "diag<-": Function(Closure("x", "value", required=("x", "value")), late=("value",)),
+    "solve": Function(Closure("a", "b", "tol", "LINPACK", DOTS, required=("a",)), order=in_order("a")),
+    "chol2inv": Function(Closure("x", "size", "LINPACK", required=("x",)), order=in_order("x")),
+    "det": Function(Closure("x", DOTS, required=("x",)), order=in_order("x", check=_no_logarithm)),
+    "determinant": Function(Closure("x", "logarithm", DOTS, required=("x",)), order=in_order("x")),
+    "diag": Function(Closure("x", "nrow", "ncol", "names"), order=in_order("x")),
+    "diag<-": Function(Closure("x", "value", required=("x", "value")), order=in_order("x")),
     "eigen": Function(Closure("x", "symmetric", "only.values", "EISPACK", required=("x",)),
-                      late=("symmetric", "only.values", "EISPACK")),
+                      order=in_order("x")),
 }
 
 
