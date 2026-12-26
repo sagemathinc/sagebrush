@@ -27,7 +27,7 @@ use std::cell::Cell;
 use std::cmp::Ordering;
 
 pub use crate::ledger::{DivFault, Lent, Words};
-pub(crate) use crate::ledger::{ask, cmp_mag, fixed_vec, fixed_words, skip_polled, token_end_polled, track, walk_charge, Arena, Buf, Coef, REFUSED};
+pub(crate) use crate::ledger::{ask, unlent, cmp_mag, fixed_vec, fixed_words, skip_polled, token_end_polled, track, walk_charge, Arena, Buf, Coef, REFUSED};
 #[cfg(test)]
 pub(crate) use crate::ledger::{EXACT, MAX_BITS};
 
