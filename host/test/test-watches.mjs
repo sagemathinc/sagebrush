@@ -181,6 +181,43 @@ await part("validation, PRs, repos, files", async () => {
   }
 
 });
+await part("paid OpenRouter chats", async () => {
+  const notices = [], file = join(home, "paid.json");
+  let paid = true;
+  const open = () => new WakeBudget({ file, now, active: () => ["a", "b"], costs: (chat) => paid && chat !== "free", notice: (chat, text) => notices.push([chat, text]) });
+  const b = open();
+  for (let i = 0; i < 99; i++) b.record("a", "a" + i);
+  ok(b.room("a") && b.view().paidDaily === 100, "the hundredth wake fits");
+  const { ws, delivered } = harness("paid", { budget: b });
+  ws.wake("a", "hundred"); await settle();
+  ws.wake("a", "held"); ws.wake("b", "another chat"); await settle(); ws.tick();
+  ok(delivered.length === 2 && b.used() === 101 && /100.*24 hours/.test(b.why("a")) && notices.length === 1 &&
+    notices[0][0] === "a" && /Activity/.test(notices[0][1]), "at 100 a paid chat waits, told once where to change it, another chat goes", notices);
+  ws.stop();
+  const again = open(), next = harness("paid", { budget: again });
+  again.set({ raise: true }); next.ws.tick();
+  ok(!again.room("a") && notices.length === 1 && !next.delivered.length, "restart and host raise neither repeat the notice nor lift the per-chat limit");
+  again.set({ paidDaily: 101 }); next.ws.tick(); await settle();
+  ok(open().view().paidDaily === 101 && next.delivered.length === 1 && /held/.test(next.delivered[0].text) && !again.room("a"), "raising the paid limit releases the held wake once, saved across restart");
+  paid = false;
+  ok(again.room("a"), "switch away from the paid model releases its limit");
+  paid = true; t += 86_400_001;
+  ok(again.room("a") && !again.used(), "the paid limit rolls over after 24 hours");
+  next.ws.stop();
+  const r = harness("paid-time", { budget: again });
+  const repeat = (c, n) => r.ws.add(c, { kind: "time", every_minutes: n });
+  ok(/5 minutes/.test(repeat("a", 4).why) && repeat("a", 5).ok && repeat("free", 1).ok, "five minutes between repeats for paid models only");
+  paid = false; repeat("b", 1); paid = true;
+  t += 60_000; r.ws.tick(); await settle();
+  r.ws.add("b", { kind: "time", in_minutes: 1 });
+  t += 60_000; r.ws.tick(); await settle();
+  const count = () => r.delivered.filter((d) => d.chat === "b").length;
+  ok(count() === 1, "nearby one-offs and a short repeat set before a model change wait together");
+  t += 240_000; r.ws.tick(); await settle();
+  ok(count() === 2, "the reminders go after five minutes");
+  r.ws.stop();
+});
+
 await part("batching, the budget, hardening", async () => {
   // ---- batching, the pause, the budget, ending mid-poll, persistence
   {
@@ -638,6 +675,16 @@ await part("the assembled host", async () => {
     ok(list.items.length === 1 && list.items[0].source === "watch" && list.items[0].conversation === id && list.paused === false && list.budget.limit === 2000, "sensor.list: one overview of what can wake the agents, with the budget (2,000 a day)", list);
     ok((await client.call("sensor.pause", { paused: true })).result.paused === true && (await client.call("sensor.list", {})).result.items[0].state === "paused", "sensor.pause: the person's pause");
     ok((await client.call("sensor.budget", { daily: 0 })).error?.code === -32602 && (await client.call("sensor.budget", { daily: 7 })).result.budget.limit === 7, "sensor.budget: the person's number (a bad one refused)");
+    ok(list.budget.paidDaily === 100 && (await client.call("sensor.budget", { paidDaily: 99 })).error?.code === -32602 &&
+      (await client.call("sensor.budget", { paidDaily: 123 })).result?.budget.paidDaily === 123, "Activity sets the paid chat budget, at least 100");
+    const minutes = (provider, model) => {
+      const m = H.models.add({ provider, model, key: "test-model-key", base: "http://127.0.0.1:1234/v1" });
+      const c = H.chats.create("open", model); H.chats.set(c.id, { model: m.id });
+      const w = H.watches.add(c.id, { kind: "time", every_minutes: 1 });
+      if (w.ok) H.watches.cancel(c.id, w.watch.id);
+      return w.ok;
+    };
+    ok(!minutes("openrouter", "test/paid") && minutes("openrouter", "test/model:free") && minutes("endpoint", "own"), "paid OpenRouter only, leaving free models and endpoints alone");
     ok(H.tools.using("gh").includes("watch") && H.tools.using("gh").includes("memory_read") && !H.tools.using("gh").includes("unwatch"), "the tools that read through the host's GitHub sign-in are tagged (an open model's list can leave them out)", H.tools.using("gh"));
     ok(["watch", "unwatch", "watches"].every((n) => H.tools.uses(n)?.length === 0), "every watch tool says what it reaches (a tool that doesn't say is never offered to an open model)");
     const wid = list.items[0].id;

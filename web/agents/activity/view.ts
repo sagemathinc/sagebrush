@@ -65,7 +65,7 @@ export function mountActivity(o: ViewOptions): View {
   if (!document.getElementById("activity-css")) document.head.append(el("style", "", { id: "activity-css" }, css));
   let where: Where | null = null, filter = "";
   /** the proposal being read, with its sha; the row opened; what's asked to confirm; the daily budget being typed */
-  let reading: { key: string; sha: string } | null = null, opened = "", sure = "", typing: { host: string; text: string } | null = null, menu = "";
+  let reading: { key: string; sha: string } | null = null, opened = "", sure = "", typing: { host: string; text: string; paid?: boolean } | null = null, menu = "";
   let timer: ReturnType<typeof setInterval> | undefined, clock: ReturnType<typeof setInterval> | undefined;
   /** when the first of the runs shown with the proposal being read is past; the computers last drawn */
   let due = Infinity, drawnHosts: string[] = [];
@@ -190,7 +190,7 @@ export function mountActivity(o: ViewOptions): View {
   const off = (i: Item) => i.state.startsWith("paused");
   const failing = (i: Item) => !!i.checked && !i.checked.ok && !awaits(i);
   const paused = (h: Host, on: boolean) => ask<{ paused: boolean }>(h.id, `pause ${h.id}`, "sensor.pause", { paused: on }, () => (on ? `Nothing on ${h.name} wakes an agent until you resume. What comes up is kept.` : `Wake-ups on ${h.name} are on again.`));
-  const budget = (h: Host, p: { daily?: number | null; raise?: true }, done: (b: Budget) => string) => { typing = null; return ask<{ budget: Budget }>(h.id, `budget ${h.id}`, "sensor.budget", p, (r) => done(r.budget)); };
+  const budget = (h: Host, p: { daily?: number | null; paidDaily?: number; raise?: true }, done: (b: Budget) => string) => { typing = null; return ask<{ budget: Budget }>(h.id, `budget ${h.id}`, "sensor.budget", p, (r) => done(r.budget)); };
   function menuOf(h: Host): HTMLElement {
     const key = `menu ${h.id}`, item = (label: string, run: () => unknown) => button(label, `${key} ${label}`, () => { menu = ""; void run(); draw(); }, "", { role: "menuitem" });
     const b = button("⋯", key, () => { menu = menu === h.id ? "" : h.id; draw(); }, "act-dots", { "aria-label": `Wake-ups on ${h.name}`, "aria-haspopup": "menu", "aria-expanded": String(menu === h.id) });
@@ -199,19 +199,22 @@ export function mountActivity(o: ViewOptions): View {
       item(h.paused ? "Resume wake-ups" : "Pause wake-ups", () => paused(h, !h.paused)),
       item("Allow 1,000 more for 24 hours", () => { const had = h.budget?.limit ?? 0; return budget(h, { raise: true }, (b) => `${plural(b.limit - had, "more wake")} on ${h.name} for 24 hours.`); }),
       item("Wakes a day…", () => { typing = asked(h); }),
+      ...(h.budget?.paidDaily !== undefined ? [item("Paid OpenRouter wakes per chat…", () => { typing = { host: h.id, paid: true, text: String(h.budget!.paidDaily) }; })] : []),
       ...(h.budget?.daily !== null && h.budget ? [item("Set the number by itself again", () => budget(h, { daily: null }, () => `${h.name} sets its number of wakes again.`))] : [])));
   }
   /** The number a day being typed: the person's own, or the host's, without what was allowed for 24 hours. */
   const asked = (h: Host) => ({ host: h.id, text: String(h.budget?.daily ?? (h.budget ? h.budget.limit - (h.budget.raised ?? 0) : "")) });
   const focusDaily = () => { const box = typing && win.find<HTMLInputElement>(`[data-key="daily ${CSS.escape(typing.host)}"]`); if (box) { box.focus(); box.select(); } };
   function daily(h: Host): HTMLElement {
-    const box = el("input", "", { type: "text", inputMode: "numeric", value: typing!.text, "data-key": `daily ${h.id}`, "aria-label": `Wakes a day on ${h.name}` });
-    const set = () => { const n = Number(box.value.trim()); if (!/^\d+$/.test(box.value.trim()) || n < 1 || n > 100_000) return say("Give a whole number of wakes a day, from 1 to 100,000.");
+    const paid = typing!.paid, min = paid ? 100 : 1;
+    const box = el("input", "", { type: "text", inputMode: "numeric", value: typing!.text, "data-key": `daily ${h.id}`, "aria-label": paid ? `Wakes a day per paid OpenRouter chat on ${h.name}` : `Wakes a day on ${h.name}` });
+    const set = () => { const n = Number(box.value.trim()); if (!/^\d+$/.test(box.value.trim()) || n < min || n > 100_000) return say(`Give a whole number of wakes a day, from ${min} to 100,000.`);
+      if (paid) return budget(h, { paidDaily: n }, (b) => `At most ${plural(b.paidDaily!, "wake")} a day per paid OpenRouter chat on ${h.name}, within the host limit.`);
       // (more allowed for 24 hours counts on top of it: the computer says how many it is in all)
       return budget(h, { daily: n }, (b) => `At most ${plural(n, "wake")} a day on ${h.name}${b.limit > n ? `, and ${(b.limit - n).toLocaleString("en")} more you allowed for 24 hours: ${b.limit.toLocaleString("en")} for now` : ""}.`);  };
-    box.oninput = () => { typing = { host: h.id, text: box.value }; };
+    box.oninput = () => { typing = { host: h.id, text: box.value, paid }; };
     box.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); void set(); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); typing = null; draw(); } };
-    return el("div", "act-daily", {}, "At most", box, "wakes a day", button("Set", `set ${h.id}`, set), button("Cancel", `unset ${h.id}`, () => { typing = null; draw(); }));
+    return el("div", "act-daily", {}, "At most", box, paid ? "wakes a day per paid OpenRouter chat" : "wakes a day", button("Set", `set ${h.id}`, set), button("Cancel", `unset ${h.id}`, () => { typing = null; draw(); }));
   }
   /** What a computer says before its list: how much may wake its agents, and what's held. */
   function top(h: Host): Kid[] {
@@ -352,7 +355,7 @@ export function mountActivity(o: ViewOptions): View {
       const shown = (x: Read | null) => x && [x.key, x.what, x.runs, x.approved, x.no];
       const names = hosts.flatMap((h) => [...h.items, ...h.proposals].map((x) => o.chat(h.id, x.conversation)?.title));
       // (times are said anew each minute, but not under a script that's being read)
-      return JSON.stringify([where, filter, reading, opened, sure, typing?.host, menu, said, [...busy], hosts, o.running(), where ? [] : o.things(), [...shownAll], names, shown(read), shown(was), reading ? 0 : Math.floor(Date.now() / 60_000)]);
+      return JSON.stringify([where, filter, reading, opened, sure, typing?.host, typing?.paid, menu, said, [...busy], hosts, o.running(), where ? [] : o.things(), [...shownAll], names, shown(read), shown(was), reading ? 0 : Math.floor(Date.now() / 60_000)]);
     },
     title: () => (where ? [button("‹ All", "all", () => go(null), "win-back", { "aria-label": "All activity" }), el("span", "", {}, titleOf(where.host, where.conversation))] : ["Activity"]),
     body() {

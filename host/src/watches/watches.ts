@@ -31,7 +31,7 @@ import { type Checker, INVISIBLE_SRC, quote, rollup } from "../checks/checks.ts"
 import { safeRegex } from "../safe-regex.ts";
 import { readState, type StateFormat, writeState } from "../state-file.ts";
 import { isFresh, type Fresh } from "../agents/fresh.ts";
-import type { WakeBudget } from "./budget.ts";
+import { BUDGET, type WakeBudget } from "./budget.ts";
 import type { WatchReach } from "./reach.ts";
 
 const MIN = 60_000, HOUR = 3_600_000, DAY = 86_400_000;
@@ -374,7 +374,7 @@ export function openWatches(o: WatchesOptions) {
     const taken = [...(st.taken ?? []).filter((x) => now() - x.at < 2 * DAY), ...lines.filter((h) => h.once).map((h) => ({ key: h.key, at: now() }))].slice(-MAX_TAKEN);
     st = { ...st, held: rest.length ? { ...held, [chat]: rest } : held, lost, sending, taken, sent: o.had && !gone ? { ...sent, [chat]: { id, lines, ...(lostN ? { lost: lostN } : {}) } } : sent };
     failing.delete(chat);
-    if (!gone) o.budget?.record(chat, id, st.goes?.[chat]?.at);
+    if (!gone) o.budget?.record(chat, id, st.goes?.[chat]?.at, lines.some((l) => l.from?.kind === "time"));
   }
   /** What became of the messages on their way, or delivered, as far as their conversations know: one there that was still
    *  held (the host stopped before it noted that) is delivered; one whose agent had it is done with; one that never
@@ -422,7 +422,10 @@ export function openWatches(o: WatchesOptions) {
     else { let n = 0, size = 0; while (n < all.length && all[n].fresh?.sensor === all[0].fresh?.sensor && (n === 0 || size + all[n].line.length + 1 <= MESSAGE_CHARS)) { size += all[n].line.length + 1; n++; } lines = all.slice(0, n); }
     // (one counted already, going again after a stop, isn't held for the budget it was counted in)
     const id = idOf(lines);
-    if (o.budget && !(pend && o.budget.paid(chat, id)) && !o.budget.room(chat)) return false;
+    if (o.budget && !(pend && o.budget.paid(chat, id))) {
+      if (!o.budget.room(chat)) return false;
+      if (lines.some((l) => l.from?.kind === "time") && now() < o.budget.nextReminder(chat)) return false;
+    }
     // (one that ends the host each time its turn begins is given up after MAX_TRIES, said: never a host that can't stay up)
     const before = pend ? st.goes?.[chat] : undefined, went = before?.n ?? 0;
     const goes = (g?: { n: number; at: number }) => { const { [chat]: _, ...all } = st.goes ?? {}; st = { ...st, goes: g ? { ...all, [chat]: g } : all }; };
@@ -667,6 +670,8 @@ export function openWatches(o: WatchesOptions) {
           continue;
         }
         if (w.kind === "time" && w.seen?.next !== undefined && t >= w.seen.next) {
+          const earliest = o.budget?.nextReminder(w.chat) ?? 0;
+          if (t < earliest) { w.seen.next = earliest; saveSoon(); continue; }
           const every = w.spec.every_minutes as number | undefined;
           if (every) { w.seen.next = w.seen.next + Math.ceil((t - w.seen.next + 1) / (every * MIN)) * every * MIN; fire(w, `a reminder${w.spec.note ? `: ${quote(w.spec.note, 500)}` : ""}`); }
           else { w.state = "ended"; w.ended = "fired"; fire(w, `a reminder${w.spec.note ? `: ${quote(w.spec.note, 500)}` : ""}`, [], true); }
@@ -766,6 +771,8 @@ export function openWatches(o: WatchesOptions) {
       }
       const v = validateSpec(given, now());
       if (!v.ok) return v;
+      if (v.kind === "time" && v.spec.every_minutes < BUDGET.reminderMinutes && o.budget?.costs(chat))
+        return { ok: false, why: `reminders for a paid OpenRouter chat must be at least ${BUDGET.reminderMinutes} minutes apart` };
       let missing = false;
       if (v.kind === "file" && o.reach) { try { v.spec.path = o.reach.path(chat, v.spec.path); } catch (e) { return { ok: false, why: (e as Error).message.slice(0, 300) }; } }
       const out = o.reach?.why(chat, v.kind, v.spec.path);
@@ -808,6 +815,7 @@ export function openWatches(o: WatchesOptions) {
     files(chat: string) { return o.reach ? o.reach.files(chat) : ("host" as const); },
     /** Whether a conversation's agent may watch pull requests and repositories (reach.ts). */
     github(chat: string) { return o.reach?.github(chat) ?? true; },
+    reminderMinutes(chat: string) { return o.budget?.costs(chat) ? BUDGET.reminderMinutes : 1; },
     list(chat: string) { return st.watches.filter((w) => w.chat === chat); },
     describe,
     get(id: string) { return st.watches.find((w) => w.id === id) ?? null; },

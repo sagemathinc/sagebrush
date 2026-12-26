@@ -328,6 +328,14 @@ try {
   await menu("Set the number");
   ok("A-formula", await said(/sets its number/) && (await verb(c1, "sensor.list")).budget.daily === null, "and given back");
 
+  const paid = await menu("Paid OpenRouter");
+  if (paid) {
+    await seen(`document.activeElement?.dataset.key === ${JSON.stringify(`daily ${ID}`)}`);
+    await send("Input.insertText", { text: "125" }); await press(`set ${ID}`);
+  } else await press(`menu ${ID}`);
+  ok("A-paid", paid && await said(/125 wakes.*paid OpenRouter chat/) && (await verb(c1, "sensor.list")).budget.paidDaily === 125 &&
+    (await verb(c1, "sensor.list")).budget.limit === was + 1000, "the person changes each paid chat's limit without changing the host's");
+
   // ---- what a proposal says of its runs, and of the version it replaces
   const day = await propose(docs, { kind: "prompt", title: "Once a day", prompt: "Look.", schedule: { kind: "interval", minutes: 1439, timezone: "UTC", window: { start: "00:00", end: "23:59" } } });
   await press(`read ${ID}/${day}`);

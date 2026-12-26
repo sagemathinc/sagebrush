@@ -107,7 +107,7 @@ import { registerSensorTools } from "./tools/sensor-tools.ts";
 import { obj, str, VerbError } from "./verbs.ts";
 import { ERR } from "./protocol.ts";
 import { VerbTable } from "./verbs.ts";
-import { ModelStore, SWITCH_OF } from "./agents/openmodel/models.ts";
+import { isFree, ModelStore, SWITCH_OF } from "./agents/openmodel/models.ts";
 import { openTools, toolSpecs } from "./agents/openmodel/tools.ts";
 import type { PiSpec } from "./agents/openmodel/pi.ts";
 import { MAX_STEPS } from "./agents/openmodel/driver.ts";
@@ -433,7 +433,13 @@ export function startHost(o: HostOptions) {
     //  folder, never the host's own; wakes are the host's messages, held by the person's pause and the wake budget)
     const wdir = join(o.dir, "watches");
     mkdirSync(wdir, { recursive: true, mode: 0o700 });
-    const budget = new WakeBudget({ file: join(wdir, "budget.json"), active: () => [...new Set([...(watches?.liveChats() ?? []), ...(sensors?.liveChats() ?? [])])], log });
+    const budget = new WakeBudget({ file: join(wdir, "budget.json"),
+      costs: (chat) => ch.openModelsOf(chat)?.some((id) => {
+        const m = models.get(id);
+        return m?.provider === "openrouter" && !isFree(m);
+      }) ?? false,
+      notice: (chat, text) => ch.notice(chat, text),
+      active: () => [...new Set([...(watches?.liveChats() ?? []), ...(sensors?.liveChats() ?? [])])], log });
     const hostPath = (p: string) => {
       const abs = underWork(work, p, hidden);
       if (!abs) return null;

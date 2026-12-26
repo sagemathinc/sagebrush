@@ -6,36 +6,39 @@
 //   - Each conversation's fair share: the budget ÷ the conversations with something live. Once half of the budget is
 //     used, one that had 3× its share waits, so a watch gone wild can't take what the others need; the host's budget is
 //     the hard line.
-//   - Past either, the wake is held by the caller (watches.ts), shown as held, and sent once there's room.
+//   - Paid OpenRouter chats each have a second daily limit within this one.
+//   - Past a limit, the wake is held by the caller (watches.ts), shown as held, and sent once there's room.
 // Kept in <host>/watches/budget.json (a versioned state file; a failed write leaves the budget as it was in memory too).
 import { readState, type StateFormat, writeState } from "../state-file.ts";
 
 const DAY = 86_400_000;
-export const BUDGET = { base: 2000, raise: 1000, burst: 3, min: 1, max: 100_000 };
+export const BUDGET = { base: 2000, paidDaily: 100, reminderMinutes: 5, raise: 1000, burst: 3, min: 1, max: 100_000 };
 /** n: wakes counted together (one conversation's within a minute of the first, `from`), so a big budget's count is never
  *  cut; `at`: the last of them, so they count until a day after it (never early; the first at most a minute long) */
-type Wake = { at: number; chat: string; n?: number; from?: number };
+type Wake = { at: number; chat: string; n?: number; from?: number; reminder?: number; warned?: number };
 /** last: each conversation's last wake counted, by its message's id: one counted again after a crash counts once */
-type State = { daily: number | null; raises: { at: number; n: number }[]; wakes: Wake[]; last?: Record<string, string> };
+type State = { paidDaily?: number; daily: number | null; raises: { at: number; n: number }[]; wakes: Wake[]; last?: Record<string, string> };
 /** how many conversations' last wakes are kept */
 const MAX_LAST = 2000;
+const validPaid = (n: number) => Number.isSafeInteger(n) && n >= BUDGET.paidDaily && n <= BUDGET.max;
 const isNum = (x: unknown) => typeof x === "number" && Number.isFinite(x);
 export const BUDGET_STATE: StateFormat<State> = {
   name: "wake budget", version: 1, initial: () => ({ daily: null, raises: [], wakes: [] }),
   check: (d: any) => {
     if (!d || typeof d !== "object") throw new Error("not an object");
     if (d.daily !== null && !(Number.isSafeInteger(d.daily) && d.daily >= BUDGET.min && d.daily <= BUDGET.max)) throw new Error("daily isn't a budget");
+    if (d.paidDaily !== undefined && !validPaid(d.paidDaily)) throw new Error("invalid paid chat budget");
     if (!Array.isArray(d.raises) || !d.raises.every((r: any) => r && isNum(r.at) && isNum(r.n))) throw new Error("raises aren't a list of raises");
-    if (!Array.isArray(d.wakes) || !d.wakes.every((w: any) => w && isNum(w.at) && typeof w.chat === "string" && (w.n === undefined || (Number.isSafeInteger(w.n) && w.n > 0)) && (w.from === undefined || isNum(w.from)))) throw new Error("wakes aren't a list of wakes");
+    if (!Array.isArray(d.wakes) || !d.wakes.every((w: any) => w && isNum(w.at) && typeof w.chat === "string" && (w.n === undefined || (Number.isSafeInteger(w.n) && w.n > 0)) && (w.from === undefined || isNum(w.from)) && (w.reminder === undefined || isNum(w.reminder)) && (w.warned === undefined || isNum(w.warned)))) throw new Error("wakes aren't a list of wakes");
     const last = d.last ?? {};
     if (typeof last !== "object" || Array.isArray(last) || !Object.values(last).every((x) => typeof x === "string")) throw new Error("last isn't wakes' ids");
     // (a count an older host saved says only when its first wake was: its last may have been up to a minute later)
     const wakes = d.wakes.map((w: Wake) => ((w.n ?? 1) > 1 && w.from === undefined ? { ...w, from: w.at, at: w.at + 60_000 } : w));
-    return { daily: d.daily, raises: d.raises, wakes, last };
+    return { paidDaily: d.paidDaily, daily: d.daily, raises: d.raises, wakes, last };
   },
 };
 
-export type BudgetOptions = { file: string; now?: () => number; active: () => string[]; log?: (s: string) => void };
+export type BudgetOptions = { file: string; now?: () => number; active: () => string[]; costs?: (chat: string) => boolean; notice?: (chat: string, text: string) => void; log?: (s: string) => void };
 
 export class WakeBudget {
   private st: State;
@@ -46,7 +49,7 @@ export class WakeBudget {
   }
   private pruned(s: State): State {
     const t = this.now();
-    return { daily: s.daily, raises: s.raises.filter((r) => t - r.at < DAY), wakes: s.wakes.filter((w) => t - w.at < DAY), last: s.last };
+    return { ...s, raises: s.raises.filter((r) => t - r.at < DAY), wakes: s.wakes.filter((w) => t - w.at < DAY) };
   }
   // (on disk first; memory follows only what was written)
   private commit(next: State) { writeState(this.o.file, BUDGET_STATE, next); this.st = next; }
@@ -57,14 +60,38 @@ export class WakeBudget {
     return (s.daily ?? BUDGET.base) + s.raises.reduce((n, r) => n + r.n, 0);
   }
   used(chat?: string) { let n = 0; for (const w of this.pruned(this.st).wakes) if (!chat || w.chat === chat) n += w.n ?? 1; return n; }
+  private paidDaily() { return this.st.paidDaily ?? BUDGET.paidDaily; }
+  costs(chat: string) { return this.o.costs?.(chat) ?? false; }
+  private capped(chat: string) { return this.costs(chat) && this.used(chat) >= this.paidDaily(); }
+  // One-off reminders and repeats set before a model change share this interval.
+  nextReminder(chat: string) {
+    if (!this.costs(chat)) return 0;
+    const last = this.st.wakes.findLast((w) => w.chat === chat && w.reminder !== undefined);
+    return last?.reminder === undefined ? 0 : last.reminder + BUDGET.reminderMinutes * 60_000;
+  }
+  // Remember the notice with the last counted wake, across restarts and retries.
+  // A model switch or a lower limit can also put an existing chat at its limit.
+  private warn(chat: string) {
+    const limit = this.paidDaily(), last = this.st.wakes.findLast((w) => w.chat === chat);
+    if (!this.o.notice || !last || last.warned === limit) return;
+    try {
+      this.o.notice(chat, `This chat reached its limit of ${limit} automatic wakes in 24 hours on a paid OpenRouter model. Further wakes will wait. To change the limit, open Activity and choose “Paid OpenRouter wakes per chat” in this host’s ⋯ menu.`);
+      last.warned = limit;
+      this.commit(this.st);
+    } catch (e) { this.o.log?.(`[budget] couldn't record the wake limit notice: ${(e as Error).message}`); }
+  }
   /** A conversation's fair share (the budget ÷ the conversations with something live, this one counted). */
   share(chat: string) { const a = new Set(this.o.active()); a.add(chat); return this.limit() / a.size; }
   /** Has this conversation had more than its part, now that half of the budget is gone? */
   private over(chat: string) { return 2 * this.used() >= this.limit() && this.used(chat) >= BUDGET.burst * this.share(chat); }
   /** May a wake for this conversation go now? Under the host's budget, and not over its part. */
-  room(chat: string) { return this.used() < this.limit() && !this.over(chat); }
+  room(chat: string) {
+    if (this.capped(chat)) { this.warn(chat); return false; }
+    return this.used() < this.limit() && !this.over(chat);
+  }
   /** Why a conversation's wakes are held, or "". */
   why(chat: string) {
+    if (this.capped(chat)) return `this paid OpenRouter chat reached its limit of ${this.paidDaily()} wakes in 24 hours`;
     if (this.used() >= this.limit()) return `this host's wake budget is used (${this.used()} of ${this.limit()} in 24 hours)`;
     if (this.over(chat)) return `this conversation used ${this.used(chat)} wakes in 24 hours, ${BUDGET.burst}× its share`;
     return "";
@@ -74,9 +101,11 @@ export class WakeBudget {
   /** A wake was sent at `at` (counted, once for its message's `id`: the conversation's last one said again, after a crash
    *  or because it went again, is counted at the time said now). Its count is best effort: a failed write is logged,
    *  never a reason to hold the wake. */
-  record(chat: string, id?: string, at = this.now()) {
+  record(chat: string, id?: string, at = this.now(), reminder = false) {
     const s = this.pruned(this.st), t = this.now(), wakes = [...s.wakes];
-    if (id !== undefined && s.last?.[chat] === id) {
+    const retry = id !== undefined && s.last?.[chat] === id;
+    const warned = retry ? wakes.findLast((w) => w.chat === chat)?.warned : undefined;
+    if (retry) {
       const i = wakes.findLastIndex((w) => w.chat === chat), n = wakes[i]?.n ?? 1;
       if (n > 1) wakes[i] = { ...wakes[i], n: n - 1 }; else if (i >= 0) wakes.splice(i, 1);
     }
@@ -85,22 +114,28 @@ export class WakeBudget {
     if (t - at < DAY) {
       if (last && last.chat === chat && at >= from && at - from < 60_000) wakes[wakes.length - 1] = { ...last, from, at: Math.max(last.at, at), n: (last.n ?? 1) + 1 };
       else wakes.push({ at, chat });
+      const counted = wakes.at(-1)!;
+      counted.warned = warned;
+      if (reminder) counted.reminder = at;
     }
     const { [chat]: _, ...others } = s.last ?? {};
     const next = { ...s, wakes, last: id === undefined ? s.last : Object.fromEntries([...Object.entries(others), [chat, id]].slice(-MAX_LAST)) };
     try { this.commit(next); }
     catch (e) { this.st = next; this.o.log?.(`[budget] a wake couldn't be counted on disk: ${(e as Error).message}`); }
+    if (this.capped(chat)) this.warn(chat);
   }
   /** The person's: a daily number (null: the formula again), or +1,000 for 24 hours. Throws if it can't be written. */
-  set(p: { daily?: number | null; raise?: boolean }) {
+  set(p: { paidDaily?: number; daily?: number | null; raise?: boolean }) {
     const s = this.pruned(this.st);
     let daily = s.daily;
     if (p.daily !== undefined) {
       if (p.daily !== null && !(Number.isSafeInteger(p.daily) && p.daily >= BUDGET.min && p.daily <= BUDGET.max)) throw new Error(`a daily budget is a whole number from ${BUDGET.min} to ${BUDGET.max}, or null`);
       daily = p.daily;
     }
-    this.commit({ daily, raises: p.raise ? [...s.raises, { at: this.now(), n: BUDGET.raise }] : s.raises, wakes: s.wakes, last: s.last });
+    const paidDaily = p.paidDaily ?? s.paidDaily;
+    if (paidDaily !== undefined && !validPaid(paidDaily)) throw new Error(`a paid chat budget is a whole number from ${BUDGET.paidDaily} to ${BUDGET.max}`);
+    this.commit({ paidDaily, daily, raises: p.raise ? [...s.raises, { at: this.now(), n: BUDGET.raise }] : s.raises, wakes: s.wakes, last: s.last });
   }
   /** `raised`: how much of the limit was allowed for 24 hours, on top of the daily number. */
-  view() { const s = this.pruned(this.st), limit = this.limit(); return { limit, used: this.used(), daily: s.daily, raised: limit - (s.daily ?? BUDGET.base), formula: `${BUDGET.base} a day` }; }
+  view() { const s = this.pruned(this.st), limit = this.limit(); return { limit, paidDaily: this.paidDaily(), used: this.used(), daily: s.daily, raised: limit - (s.daily ?? BUDGET.base), formula: `${BUDGET.base} a day` }; }
 }
