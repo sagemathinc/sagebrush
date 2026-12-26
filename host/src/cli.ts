@@ -4,6 +4,7 @@
 //   sagebrush-host browsers [remove CODE]     the browsers paired with it (release/browsers.ts)
 //   sagebrush-host version                    its version
 //   sagebrush-host tools-server               the agents' MCP server (tools/server.ts), as each agent starts it
+//   sagebrush-host direct-link                the process of the direct connections (link/direct-run.ts), as the host starts it
 //   sagebrush-host drive-saver                one save of the host's folder (drive/saver.ts), as the host starts it
 // `sagebrush host ...` runs this program too: the sagebrush command hands its arguments over (packages/sagebrush).
 import { browsersCli } from "./release/browsers.ts";
@@ -12,6 +13,7 @@ import { VERSION } from "./release/version.ts";
 
 const HELP = `sagebrush-host ${VERSION}: the Sagebrush agent host
   sagebrush-host [run] [--dir D] [--name N] [--work W] [--relay URL] [--site URL] [--origin O]... [--port P]
+                       [--direct on|local|off]
   sagebrush-host install [--dir D] [--name N] [--update-url URL] [--channel dev|stable] [--no-start] [--now] [--wait SECONDS]
                          [--allow-downgrade] [--new-path] [host options]
   sagebrush-host pair [--dir D]
@@ -36,6 +38,7 @@ export async function cli(argv: string[]): Promise<void> {
     case "version": case "--version": case "-V": console.log(VERSION); return;
     case "help": case "--help": case "-h": console.log(HELP); return;
     case "tools-server": { const { runToolServer } = await import("./tools/server.ts"); return runToolServer(); }
+    case "direct-link": { const { runDirect } = await import("./link/direct-run.ts"); return runDirect(); }
     // (one save of the host's folder, as the host starts it: drive/saver.ts)
     case "drive-saver": { const { runSaver } = await import("./drive/saver.ts"); return runSaver(); }
     case "run": { const { runHost } = await import("./main.ts"); await runHost(rest); return; }

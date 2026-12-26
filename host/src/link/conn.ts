@@ -9,7 +9,7 @@ import type { HostKeys } from "./keys.ts";
 
 const noise = makeNoise(nobleCrypto);
 
-export type Via = "relay" | "loopback";
+export type Via = "relay" | "loopback" | "direct";
 /** A byte socket under the channel. */
 export type RawSock = { send(b: Uint8Array): void; close(code?: number, reason?: string): void };
 /** A connection with its channel up. */
@@ -24,8 +24,9 @@ export type Conn = {
 };
 export type ConnHandlers = { open(c: Conn): void; text(c: Conn, text: string): void; close(c: Conn): void };
 
-/** The host's side of one raw socket: feed it each message and the close; it calls `h` once the channel is up. */
-export function noiseServer(keys: HostKeys, via: Via, raw: RawSock, h: ConnHandlers, log: (s: string) => void) {
+/** The host's side of one raw socket: feed it each message and the close; it calls `h` once the channel is up. `only`: the one
+ *  device key taken here. */
+export function noiseServer(keys: HostKeys, via: Via, raw: RawSock, h: ConnHandlers, log: (s: string) => void, only?: string) {
   let conn: Conn | null = null, ch: ReturnType<typeof respond>["channel"] | null = null, dead = false;
   const kill = (code: number, reason: string) => { dead = true; try { raw.close(code, reason); } catch {} };
   return {
@@ -36,6 +37,7 @@ export function noiseServer(keys: HostKeys, via: Via, raw: RawSock, h: ConnHandl
         if (!ch) {
           // (message 1: the device key comes out of it, encrypted to this host's key; message 2 goes back)
           const r = respond(noise, { s: keys.noise, hostId: keys.id }, m);
+          if (only !== undefined && b64u(r.rs) !== only) throw new Error("another device than the one it's for");
           ch = r.channel;
           raw.send(r.message);
           const c = ch;
