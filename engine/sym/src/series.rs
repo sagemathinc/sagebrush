@@ -397,10 +397,19 @@ fn positive_side() -> bool {
 /// The series of e in x for x > 0 only (a one-sided expansion, which may
 /// take the branch of a fractional power that holds there).
 pub fn series_right(e: &Expr, x: &str, prec: i64) -> R<Series> {
-    let old = POSITIVE_SIDE.with(|c| c.replace(true));
-    let r = series(e, x, prec);
-    POSITIVE_SIDE.with(|c| c.set(old));
-    r
+    let _restore = SideGuard(POSITIVE_SIDE.with(|c| c.replace(true)));
+    series(e, x, prec)
+}
+
+/// Puts back the side series_right found, on every exit: also when a Stop
+/// or a thrown error unwinds through it, so that later two-sided expansions
+/// don't take a branch that holds for x > 0 only.
+struct SideGuard(bool);
+
+impl Drop for SideGuard {
+    fn drop(&mut self) {
+        POSITIVE_SIDE.with(|c| c.set(self.0));
+    }
 }
 
 impl Series {
