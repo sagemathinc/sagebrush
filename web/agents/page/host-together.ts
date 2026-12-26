@@ -9,7 +9,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLEl
 const names = (l: Said["hosts"]) => l.map((h) => h.name).join(", ");
 
 export function together(link: HostLink): { el: HTMLElement; draw: () => void; told: (method: string) => void } {
-  const host = link.record.name, box = el("input", { type: "checkbox" }), line = el("small"), dd = el("dd", { className: "hp-together" }, el("label", {}, box, " Its agents share notes and the board with your other hosts, with no page open"), line);
+  const host = link.record.name, box = el("input", { type: "checkbox" }), line = el("small"), dd = el("dd", { className: "hp-together" }, el("label", {}, box, " Its agents share notes and the board with your other hosts, and write to agents there that have the same tag, with no page open"), line);
   let said: Said | null = null, gen = -1, busy = false, why = "";
   line.setAttribute("role", "status");
   async function ask() {

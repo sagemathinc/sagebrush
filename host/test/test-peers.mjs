@@ -222,7 +222,7 @@ const hello = (c) => c.hello({ kind: "host" });
   ok(h.result?.host.id === A.transport.keys.id && ["deployment", "loopback", "direct"].every((k) => !(k in h.result)) && names.has("link.offer"), "a linked one's: let in, and told of no other way in", h);
   const open = [], asked = [...names].filter((n) => n !== "hello");
   for (const n of asked) { const a = await c.call(n, {}); if (!(a.error?.code === -32003 && /isn't for a host/.test(a.error.message))) open.push(n); }
-  const may = ["global.have", "global.hello", "global.take", "peer.agents", "peer.message", "ping"];
+  const may = ["global.have", "global.hello", "global.take", "peer.agents", "peer.became", "peer.message", "ping"];
   ok(asked.length > 60 && open.sort().join() === may.join(), `of ${asked.length} verbs it may call ${may.length}`, open);
   ok((await c.call("global.hello", { key: P.key })).error?.code === -32003, "…and may not say that a signing key is its");
   ok((await c.call("global.give", { records: [] })).error, "…nor give records");

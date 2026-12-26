@@ -73,6 +73,7 @@ try {
   ok(said(H1).length === 2 && said(H2).length === 2, "HT-once: the page loaded again says nothing anew", said(H1).map((k) => k.rec.data));
   await open(H1);
   ok(await seen(`${line} === "Connected to dev."`) && await P.ev(`${box}.checked && !${box}.disabled`), "HT-window: its window says so", await P.ev(line));
+  ok(await P.ev(`/share notes and the board with your other hosts, and write to agents there that have the same tag/.test(${D}.querySelector(".hp-together label").textContent)`), "HT-window-what: …and what the switch is for, agents' messages too");
   if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "together.png"), Buffer.from((await P.send("Page.captureScreenshot", { format: "png" })).data, "base64"));
 
   // ---- no page

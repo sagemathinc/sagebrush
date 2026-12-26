@@ -43,7 +43,7 @@ The person's hosts reach each other through the relay they're on, with no page o
 - A no counts from any browser that ever was the person's, and holds until a yes that comes after it. Of a yes and a no that didn't see each other, the no holds.
 - Each host decides this for itself, from its own copy, at every call. One that's no longer among them loses its connections at once, both ways, and what was being asked gets no answer. It keeps the records it has.
 
-**How.** Each host dials every other one, on its own relay with its own token, and only asks: `global.hello`, `global.have`, `global.take`. Nothing is pushed on a host; it's told that there's something new (`global.new`) and asks for it. What it can ask for is that, `ping`, and the two calls for messages (`peer.agents`, `peer.message`). No file, terminal, chat, sign-in or device is reached this way. A record names no address, so hosts on different relays, or on none, aren't linked: a page carries their records.
+**How.** Each host dials every other one, on its own relay with its own token, and only asks: `global.hello`, `global.have`, `global.take`. Nothing is pushed on a host; it's told that there's something new (`global.new`) and asks for it. What it can ask for is that, `ping`, and the three calls for messages (`peer.agents`, `peer.message`, `peer.became`). No file, terminal, chat, sign-in or device is reached this way. A record names no address, so hosts on different relays, or on none, aren't linked: a page carries their records.
 
 A connection that ends is tried again after 1 second, then 2, and so on up to a minute; a host that isn't there, every 5 minutes, and it dials as soon as it's back.
 
@@ -95,7 +95,8 @@ Only the person's later version replaces one of theirs, whatever another record 
 - write records as any agent, under any host's name, say of its own record that it comes after any other, and give it a high number: that places its own records late, and never one of the person's;
 - tell its own agents anything, as it could before;
 - keep back what it has;
-- write to an agent on another host as an agent of its own, where it names a tag that one has, while it's linked.
+- write to an agent on another host as an agent of its own, where it names a tag that one has, while it's linked;
+- guess the tags on another host: tags come to it as hashes, but it has the key to those, so it can try words, and ask which agents have one. How many tags a host asks about it sees anyway. A tag isn't a password: don't put a secret in one.
 
 It can't:
 - make another host or the page take its words as the person's;

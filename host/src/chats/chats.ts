@@ -52,6 +52,8 @@ export const MAX_MESSAGE = 64_000;
 export const MAX_CHATS = 2000;
 /** how far back a restart reads what became of messages (messageState): longer than anything asks about */
 const FATE_MS = 120_000;
+/** A "dropped" receipt with no reason is the person's Stop. */
+const fellAs = (why: unknown) => (why === undefined || why === "withdrawn" ? "stopped" as const : "dropped" as const);
 
 export type ChatsOptions = {
   /** the host's chats folder */
@@ -83,7 +85,7 @@ export type ChatsOptions = {
    *  otherwise): memory counts what it gave as shown only when it did */
   onStarted?: (meta: ChatMeta, ok: boolean) => void;
   /** a conversation was removed */
-  onRemove?: (chat: string) => void;
+  onRemove?: (chat: string, /** the messages its agents had */ had: ReadonlySet<string>) => void;
   log?: (s: string) => void;
 };
 
@@ -132,6 +134,9 @@ export class Chats {
   private seen = new Map<string, Set<string>>();
   private running = new Map<string, Turn>();
   private queued = new Map<string, Msg[]>();
+  /** those that never ran, by conversation: the person stopped or took back the one; the other was dropped for want of a
+   *  disk, a program or a running host */
+  private fell = new Map<string, Map<string, "stopped" | "dropped">>();
   /** each conversation's wake whose turn has only begun, with nothing from its agent yet; given: it's noted (synced) as on
    *  its way to the agent, which may have it, so it's never given again by itself (had) */
   private begun = new Map<string, { id: string; turn: string; given?: true }>();
@@ -290,6 +295,7 @@ export class Chats {
     for (const [, r] of over) { r.s = "dropped"; r.why = undefined; }
     for (const [id, r] of state) if (r.s === "ran" || r.s === "dispatching") seen.add(id);
     this.seen.set(l.meta.id, seen);
+    this.fell.set(l.meta.id, new Map([...state].filter(([id]) => !seen.has(id)).map(([id, r]) => [id, r.s === "dropped" ? fellAs(r.why) : "dropped"])));
     this.gaveUp.set(l.meta.id, new Set([...state].filter(([, r]) => r.host && r.s === "dropped" && r.why !== "restart").map(([id]) => id)));
     delete l.meta.asking; // (an older host's mark: the log says it)
     if (stopped) this.owe(l, { event: { ...stopped as object, event: { type: "turn_finished", outcome: "interrupted", ended: { by: "person", why: "stopped" } } } });
@@ -349,7 +355,7 @@ export class Chats {
   /** Messages that won't run: forgotten as sent (so sending one again runs it), each with a "dropped" receipt. */
   private drop(l: ConversationLog, msgs: { id: string }[], reason?: string) {
     const seen = this.seen.get(l.meta.id);
-    for (const d of msgs) { seen?.delete(d.id); this.fate(l.meta.id, d.id, "dropped"); this.receipt(l, { id: d.id, state: "dropped", ...(reason ? { reason } : {}) }); }
+    for (const d of msgs) { seen?.delete(d.id); this.fell.get(l.meta.id)?.set(d.id, fellAs(reason)); this.fate(l.meta.id, d.id, "dropped"); this.receipt(l, { id: d.id, state: "dropped", ...(reason ? { reason } : {}) }); }
     if (msgs.length) this.tidyWaits(l);
   }
   /** What became of a message (started, when; or dropped): the latest few thousand, in memory (a restart reads the
@@ -366,8 +372,14 @@ export class Chats {
     if (this.queued.get(chat)?.some((m) => m.id === id)) return { state: "queued" };
     return this.fates.get(`${chat}\0${id}`) ?? null;
   }
-  /** Whether a message is in its conversation, whatever became of it. */
-  took(chat: string, id: string): boolean { return !!this.seen.get(chat)?.has(id); }
+  /** …and however long ago, for who must know it for sure: it waits; its agent had it, or may have; the person stopped it
+   *  before that; it was dropped, and can be sent again; null: it never came. undefined: the conversation can't be opened
+   *  now, so nobody can say. */
+  became(chat: string, id: string): "queued" | "had" | "stopped" | "dropped" | null | undefined {
+    if (!this.logs.has(chat)) return this.exists(chat) ? undefined : null;
+    if (this.queued.get(chat)?.some((m) => m.id === id)) return "queued";
+    return this.seen.get(chat)!.has(id) ? "had" : this.fell.get(chat)!.get(id) ?? null;
+  }
   /** Whether a conversation is on this host: open, or its folder there even if it couldn't be opened now (unreadable
    *  meta, a log format this host can't read yet): only a removed one is gone. */
   exists(chat: string) { return this.logs.has(chat) || (CHAT_ID_RE.test(chat) && existsSync(join(this.o.dir, chat))); }
@@ -595,7 +607,7 @@ export class Chats {
     // (a message is only "seen" once it's on disk: one that couldn't be written can be sent again; once it is, it
     //  runs, or waits, or is dropped with its receipt, or (its receipt not written) isn't taken and can be sent again)
     l.append("chat.message", { ...line, ...(turnId ? { turn_id: turnId } : {}) }, true);
-    seen.add(m.id);
+    seen.add(m.id); this.fell.get(chat)!.delete(m.id);
     const r = this.queueOrStart(l, chat, msg, { steer: m.steer && !m.from, turnId });
     if (name) { this.names.set(chat, { id: m.id, line: name }); this.o.onList?.(); }
     return r;
@@ -1008,7 +1020,7 @@ export class Chats {
     const dropped = this.queued.get(chat) ?? [];
     this.queued.delete(chat);
     const l = this.logs.get(chat);
-    if (l) this.drop(l, dropped);
+    if (l) this.drop(l, dropped, by.by === "person" ? undefined : "stopped");
     const t = this.running.get(chat), waited = !!this.waiting(chat);
     if (!t) return false;
     this.cutOff(chat, by);
@@ -1028,8 +1040,10 @@ export class Chats {
     const aside = join(this.o.dir, ".removed");
     mkdirSync(aside, { recursive: true, mode: 0o700 });
     renameSync(l.dir, join(aside, `${chat}-${Date.now()}`));
+    const had = new Set(this.seen.get(chat)); for (const m of this.queued.get(chat) ?? []) had.delete(m.id);
     this.logs.delete(chat);
     this.seen.delete(chat);
+    this.fell.delete(chat);
     this.begun.delete(chat);
     this.gaveUp.delete(chat);
     this.owed.delete(chat);
@@ -1041,7 +1055,7 @@ export class Chats {
     this.queued.delete(chat);
     this.interrupt(chat);
     try { this.driver(l.meta.agent).drop(chat); } catch {}
-    try { this.o.onRemove?.(chat); } catch {}
+    try { this.o.onRemove?.(chat, had); } catch {}
     this.o.onList?.();
     return true;
   }
