@@ -787,7 +787,8 @@ _Z_DEFAULT = {"image": 0, "table": 0, "points": 1, "polygon": 1, "bars": 1, "pat
 
 
 def _z_of(p):
-    # (_z_line: a line's markers alone, or errorbar's data line, at a line's zorder and not its kind's)
+    # (_z_line: a line's markers alone, or errorbar's data line, at a line's zorder and not its kind's; contourf's picture
+    # at a patch's)
     z = p.options.get("zorder")
     return z if z is not None else getattr(p, "_z_line", None) or _Z_DEFAULT.get(p.kind, 2)
 
@@ -3364,6 +3365,12 @@ class Panel:
         # (whether the y label's place is measured, _ylabel_start, rather than estimated)
         return False
 
+    _LEGEND_Z = None  # (the legend's zorder: pyplot's; None, over everything)
+
+    def _out_of_order(self):
+        # (whether what is drawn as it was added is to be drawn by its default zorder all the same: pyplot's)
+        return False
+
     def _title_lift(self, P, xt):
         return 0
 
@@ -3788,7 +3795,10 @@ class Panel:
         self._marks_over = [] if over and show_axes else None
         z_mode = _z_order(self.primitives) is not self.primitives or grid_z is not None or over \
             or any(p.options.get("free") for p in self.primitives)  # (one unclipped keeps its place in the order)
-        if z_mode and grid_z is None and o.get("grid"):
+        # (out of order without that: the grid stays where it is, beside the axes, unless something goes past it)
+        given, above = z_mode, o.get("grid_above")
+        z_mode = given or self._out_of_order()
+        if z_mode and grid_z is None and o.get("grid") and (given or any((_z_of(p) > level) if above else (_z_of(p) < level) for p in self.primitives)):
             # (a zorder given: the grid at its own level, pyplot's 0.5 under everything or 2.5 over the lines)
             grid_z = o.get("grid_level")
         if not z_mode:
@@ -3831,7 +3841,7 @@ class Panel:
                 b = '<g data-nolayout="1">' + b + '<!--/nolayout--></g>'
             return b
 
-        order = _z_order(self.primitives, z_mode)
+        order, legend, legend_at = _z_order(self.primitives, z_mode), None, None
         if not z_mode:
             out.append('<g clip-path="url(#%s)">' % cid)
             free = []  # (what is drawn unclipped: matplotlib's text, unless clip_on=True)
@@ -3851,11 +3861,18 @@ class Panel:
                 marks = _GridAt("".join(self._marks_over), level)
                 marks.options["clip"] = False
                 order = sorted(order + [marks], key=_z_of)
+            if self._LEGEND_Z and o.get("legend") is not False and any(_z_of(p) > self._LEGEND_Z for p in order):
+                # (what was given a higher zorder than the legend's, over it: its place kept here)
+                legend = _GridAt("", self._LEGEND_Z)
+                legend.options["clip"] = False
+                order = sorted(order + [legend], key=_z_of)
             for p in order:
                 c = p.options.get("clip") is not False and not p.options.get("under")
                 if c != clipped:
                     out.append('<g clip-path="url(#%s)">' % cid if c else "</g>")
                     clipped = c
+                if p is legend:
+                    legend_at = len(out)
                 out.append(body(p))
             if clipped:
                 out.append("</g>")
@@ -3903,7 +3920,7 @@ class Panel:
             if sub:
                 out.append('<text x="%s" y="%s" text-anchor="middle" font-size="%s"%s>%s</text>' % (
                     _fmt(P.left + pw / 2), _fmt(ty), _fmt(tts), ' font-weight="bold"' if sub[1] == "bold" else "", rich(sub[0], tts)))
-        out.append(self._legend_svg(P))
+        out.insert(len(out) if legend_at is None else legend_at, self._legend_svg(P))
         out.append("</g>")
         return "".join(out), self.describe(xlo, xhi, ylo, yhi, xlog, ylog)
 

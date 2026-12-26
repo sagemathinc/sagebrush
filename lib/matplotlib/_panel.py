@@ -3,7 +3,7 @@ restyled (tick_params), minor or of several lines, axis labels beside them, axes
 import math
 
 from _graphics import (_BOLD, _esc, _fill, _fmt, _mathdefault_svg, _mpl_log_format, _rich, _strip_tags, _tick_angle,
-                       _ytick_turned, Panel as _Panel)
+                       _ytick_turned, _z_of, Panel as _Panel)
 
 
 class Panel(_Panel):
@@ -19,6 +19,26 @@ class Panel(_Panel):
             return max(text_metrics(line, ts * 0.72, 100, bold)[0] for line in t.split("\n"))
         except Exception:
             return 0.6 * ts * len(t)
+
+    _LEGEND_Z = 5
+
+    def _out_of_order(self):
+        # (matplotlib draws its artists by zorder, given or not, an image under a line whichever was added first; False
+        # where the order without that (what is under the rest, the grid unless it is above, the clipped, the unclipped)
+        # is the same, or for as_added, a figure of MATLAB's)
+        o = self.options
+        if o.get("as_added"):
+            return False
+
+        def turn(k):
+            p = self.primitives[k]
+            return 0 if p.options.get("under") else 3 if p.options.get("clip") is False else 2
+        drawn = [(_z_of(self.primitives[k]), k) for k in sorted(range(len(self.primitives)), key=turn)]
+        if o.get("grid"):
+            z = o.get("grid_level") or 0.5
+            under = sum(1 for p in self.primitives if p.options.get("under"))
+            drawn.insert(len(drawn) if o.get("grid_above") else under, (z, -1))
+        return any(a > b for a, b in zip(drawn, drawn[1:]))
 
     def _tick_reach(self, a, kind="major"):
         # (tick_geo, matplotlib's tick_params length, width, direction and pad: how far out of the plot area axis a's

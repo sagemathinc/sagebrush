@@ -6776,11 +6776,12 @@ class Axes:
         x0_, x1_, y0_, y1_ = box = (x0, x1, y0, y1) if t is None else self._contour_box(t, placed, (x0, x1, y0, y1))
         place = (x0, y0, False, False)
         idx = bands(*place)
-        prim = self._add(Image(url(), x0, x1, y0, y1, first_row_y=y1, first_col_x=x0,
-                        pixelated=True, what="filled contours, %d levels from %s to %s" % (len(L), _short(L[0]), _short(L[-1]))),
+        prim = self._add(_zed(Image(url(), x0, x1, y0, y1, first_row_y=y1, first_col_x=x0,
+                        pixelated=True, what="filled contours, %d levels from %s to %s" % (len(L), _short(L[0]), _short(L[-1]))), kw),
                          request=False)
-        if "clip_on" in kw:
-            _clip([prim], kw["clip_on"])
+        prim._z_line = 1  # (filled regions, as a patch: over the images)
+        if kw.get("zorder") is not None:
+            prim.options["zorder"] = kw["zorder"]  # (as given, for get_zorder)
         prim.options["place"], cs._prim = placed, prim
         prim.options["no_layout"] = True  # (unclipped, matplotlib's tight box doesn't count it)
 
