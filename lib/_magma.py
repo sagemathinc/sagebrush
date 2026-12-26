@@ -17778,6 +17778,9 @@ def _ffmat_check(op, a, b, pos):
                 raise MagmaError("Arguments have incompatible degrees", "'*'", True, pos)
             return
         raise unsupported("%s of matrices over a finite field" % ("division" if o == "/" else o))
+    if o in ("+", "-", "*") and _over_numbers(y):
+        _ffm_beside(o, a, b, pos)
+        return
     c = _ffm_scalar(F, y)
     if c is None:
         if _is_ff(y) or isinstance(y, MReal):
@@ -17796,6 +17799,32 @@ def _ffmat_check(op, a, b, pos):
     if o in ("+", "-"):
         raise _bad_types(op, (a, b), pos)
     raise unsupported("this arithmetic of a matrix over a finite field and a scalar")
+
+
+def _ffm_beside(o, a, b, pos):
+    """The operands a and b of + - * eq ne, one of them a matrix over a finite field and the other one over the integers
+    or the rationals, as two over the field, or Magma's error: square ones meet where no denominator is 0 there, for
+    a product both in a matrix algebra; for the others, rational ones that aren't square with those of their space."""
+    x, y = (a, b) if isinstance(a, _MFFMat) else (b, a)
+    algebras = x.is_algebra() and y.is_square()
+    spaces = o != "*" and not x.is_algebra() and not y.is_square() and y.base_ring() is _sa.QQ
+    z = _ffm_like(x, y) if algebras or spaces or o != "*" and x.is_square() and y.is_square() else None
+    if z is not None:
+        z = _MFFMat(z.F, z.M, spaces)
+        return (x, z) if x is a else (z, x)
+    if algebras or spaces:
+        raise _incompatible("C", o, a, b, pos)
+    if o in ("+", "-") or o != "*" and not x.is_algebra() and not y.is_square():
+        raise _bad_types(o, (a, b), pos)
+    if o != "*" and (x.nrows(), x.ncols()) != (y.nrows(), y.ncols()):
+        raise MagmaError("Arguments have incompatible degrees", "'%s'" % o, True, pos)
+    both = "" if x.is_algebra() or y.is_square() else "1 and 2 "
+    raise MagmaError("Arguments %shave incompatible coefficient rings" % both, "'%s'" % o, True, pos)
+
+
+def _over_numbers(y):
+    """Whether y is a matrix over the integers or the rationals."""
+    return isinstance(y, _smat.Matrix) and not isinstance(y, _MModMat) and (y.base_ring() is _sa.ZZ or y.base_ring() is _sa.QQ)
 
 
 def _ffm_meet(a, b, op, pos):
@@ -17822,6 +17851,8 @@ def _ffmat_op(o, a, b, pos):
         u = a if isinstance(a, _MFFVec) else b
         c = _ffm_scalar(u.F, b if u is a else a)
         return _ffv(u.F, [c * t for t in u.v], _space_of(u))
+    if _over_numbers(a) or _over_numbers(b):
+        a, b = _ffm_beside(o, a, b, pos)
     x = a if isinstance(a, _MFFMat) else b
     F = x.F
     if o == "^":
@@ -17872,6 +17903,8 @@ def _ffmat_eq(a, b, op, pos):
         if len(a.v) != len(b.v):
             raise MagmaError("Arguments are not compatible\nArgument types given: %s, %s" % (_ext_type(a), _ext_type(b)), "'%s'" % op, True, pos)
         return a.v == b.v
+    if isinstance(a, _MFFMat) and _over_numbers(b) or isinstance(b, _MFFMat) and _over_numbers(a):
+        a, b = _ffm_beside(op, a, b, pos)
     if isinstance(a, _MFFMat) and isinstance(b, _MFFMat):
         if a.F is not b.F:
             if a.F.p != b.F.p:

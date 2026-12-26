@@ -345,3 +345,25 @@ test("&+ and &* of matrices over a finite field, and 0 appended to them, as Magm
     ["Append([P], 1);", "Runtime error in 'Append': Cannot coerce element into the universe"],
     ["Append([P], F!0);", "Runtime error in 'Append': Cannot coerce element into the universe"]]);
 });
+
+test("a matrix over a finite field beside one over the integers or the rationals, as Magma 2.18-5", () => {
+  const all = "F := GF(5); A := Matrix([[F!1, 2], [3, 4]]); D := Matrix([[1, 2], [3, 4]]); Q := Matrix([[1/2, 2], [3, 4]]); W := Matrix([[1/5, 2], [3, 4]]); " +
+    "R := Matrix(F, 2, 3, [1, 2, 3, 4, 0, 1]); P := R*Transpose(R); H := Matrix(2, 3, [1, 2, 3, 4, 5, 6]); G := Matrix(2, 3, [1/2, 2, 3, 4, 5, 6]); " +
+    "K<w> := GF(4); B := Matrix(K, 2, 2, [1, w, 0, 1]); I3 := IdentityMatrix(Integers(), 3);";
+  const types = (a: string, b: string) => `Argument types given: ${a}, ${b}`;
+  same([[all, ""],
+    ["A-D; A+D; A*D; D*A;", "[0 0]\n[0 0]\n[2 4]\n[1 3]\n[2 0]\n[0 2]\n[2 0]\n[0 2]"],
+    ["A eq D, A ne D, D eq A, A eq Q, Q ne A;", "true false true false true"],
+    ["Q*A; Q-A; A-Q;", "[4 4]\n[0 2]\n[2 0]\n[0 0]\n[3 0]\n[0 0]"],
+    ["B+D; D*B;", "[  0   w]\n[  1   1]\n[  1   w]\n[  1   w]"],
+    // (in one of a module, a sum is in the algebra, and there is no product)
+    ["P+D; D-P; P eq D; Type(P), Type(P+D);", "[0 4]\n[0 1]\n[2 0]\n[1 2]\nfalse\nModMatFldElt AlgMatElt"],
+    ["R+G; G-R; R eq G, G+R eq R+G; Type(R+G);", "[4 4 1]\n[3 0 2]\n[2 0 0]\n[0 0 0]\nfalse true\nModMatFldElt"],
+    ["P*D;", "Runtime error in '*': Arguments have incompatible coefficient rings"],
+    ["H*Transpose(R);", "Runtime error in '*': Arguments 1 and 2 have incompatible coefficient rings"],
+    ["A+W;", "Runtime error in '+': Arguments are not compatible\n" + types("AlgMatElt[FldFin]", "AlgMatElt[FldRat]")],
+    ["I3*A;", "Runtime error in '*': Arguments are not compatible\n" + types("AlgMatElt[RngInt]", "AlgMatElt[FldFin]")],
+    ["R+H;", "Runtime error in '+': Bad argument types\n" + types("ModMatFldElt[FldFin]", "ModMatRngElt[RngInt]")],
+    ["R eq D;", "Runtime error in 'eq': Arguments have incompatible degrees"],
+    ["A +:= D; A; D *:= A; D;", "[2 4]\n[1 3]\n[4 0]\n[0 4]"]]);
+});
