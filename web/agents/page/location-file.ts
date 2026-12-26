@@ -324,7 +324,7 @@ function writeKeptNow(k: string, v: Kept | null) {
 //  browser on a reload (the paired agent's reconnect after a reload was lost with one always present), so a page with
 //  nothing unwritten has none, exactly as before)
 const unsavedDocs = new Map<() => boolean, string>(); // (each with its file's key)
-const onlyRuns = new WeakMap<() => boolean, () => boolean>(); // (a notebook's: all that's unsaved is what its host's cells write)
+const onlyRuns = new WeakMap<() => boolean, () => boolean>(); // (a notebook's: all that's unsaved is what its cells wrote)
 const onLeave = (ev: BeforeUnloadEvent) => { if (![...unsavedDocs.keys()].some((f) => f() && !onlyRuns.get(f)?.())) return; ev.preventDefault(); ev.returnValue = ""; };
 let guarding = false;
 // (text left waiting with a tab whose chat was left while its place wasn't connected: it still asks first)
@@ -388,7 +388,7 @@ const copyName = (path: string) => copyPath(path.split("/").pop()!);
 
 const askFor = (a: Artifact) => void locations().find((l) => l.id === a.location)?.reach?.();
 function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = null) {
-  const path = a.path!;
+  let path = a.path!; // (this, its name and its key: a notebook that runs is renamed as it is, h.moved)
   h.el.toggleAttribute("data-at-host", atHost(a));
   // (the classic UI: a location's file never opens as the workspace file at the same path; said where it opens)
   if (!uiNext()) {
@@ -397,14 +397,14 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     return;
   }
   const loc = locations().find((l) => l.id === a.location);
-  const name = path.split("/").pop() || path;
+  let name = path.split("/").pop() || path;
   let says: Host["bar"] = null, notice: Host["bar"] = null; // (`notice`: there while the view has nothing to say, `says`)
   const drawBar = () => { if (hosts.get(h.key) !== h) return; h.bar = says ?? notice; if (shownHost() === h) renderBar(h); };
   const setBar = (b: Host["bar"]) => { says = b; drawBar(); };
   // (whose the texts kept are isn't settled yet: a moment)
   const wait = carry ? null : settling();
   if (wait) { const head = placeHead({ name, place: loc?.label ?? "", path, address: null }); head.say("Loading…"); h.el.replaceChildren(head.head); void wait.then(() => { if (hosts.get(h.key) === h) { h.el.replaceChildren(); mount(threadId, a, h); } }); return; }
-  const key = keptKey(a.location!, path);
+  let key = keptKey(a.location!, path);
   // (a view that takes no text (a picture, the LaTeX editor's frame) leaves it waiting, the page still asking)
   const waits = handed.get(key) ?? readKept(key), takes = !loc || (viewOf(a) !== null && (waits?.as ?? viewOf(a)) === viewOf(a));
   const before = carry?.kept ?? (takes ? waits : null);
@@ -495,9 +495,10 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
   if (ext === "ipynb" && other) {
     const g = clicks();
     let letGo = false;
+    let at = loc;
     // (its text for after the page is closed: written out only when it's kept, not at each key)
-    // (what its host's cells write is no loss: it comes again from there)
-    const nbKept = (): Kept | null => { const v = nb.onlyRuns() ? null : nbNow(); return v && { ...v, as: "notebook" }; };
+    // (what its host's cells still write is no loss: it comes again from there. What they wrote is kept till it's saved)
+    const nbKept = (): Kept | null => { const v = nb.comesAgain() ? null : nbNow(); return v && { ...v, as: "notebook" }; };
     const keepNb = () => { if (!nb.unsaved()) put(null); else if (takes || !handed.has(key)) keepFile(key, nbKept); };
     let old = !!before?.old;
     const nbNow = (): Kept | null => (nb.unsaved() ? { text: nb.text(), base: nb.baseSha(), sent: nb.doc.unanswered(), place: loc.label, ...(old ? { old } : {}) } : null);
@@ -518,7 +519,6 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     guardLeave(); // (text put back: leaving while its file is still being read asks too)
     // (the place registered again under its id: its file read and written through that one, the old one never again, its
     //  kernel and cells as they are; gone: said, what's typed kept here till it's back)
-    let at = loc;
     const off = onLocations(() => {
       if (letGo || hosts.get(h.key) !== h) return;
       const now = locations().find((l) => l.id === a.location) ?? awayPlace(loc);
@@ -534,6 +534,22 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
       runCreated: () => false, canRun: () => false, pageRun: () => { throw new Error("not here"); },
     } as unknown as NotebookHost;
     use({ text: nb.text, flush: nb.flush, leave: nb.leave, unsaved, release: async () => { const r = await nb.release(); if (r.ok) gone(); else guardLeave(); return r; }, dispose: async () => { gone(); await nb.dispose(); }, download: nb.download });
+    h.settle = nb.settle;
+    h.stay = nb.stay;
+    h.moved = (to) => {
+      if (letGo || !nb.moved(to)) return false;
+      put(null); // (what's kept for after the page is closed is kept under its new name)
+      path = to;
+      name = to.split("/").pop() || to;
+      key = keptKey(a.location!, to);
+      own = null;
+      drops.get(h)!.key = key;
+      unsavedDocs.set(unsaved, key);
+      head.moved(to, placeAddress(at, to));
+      keepNb();
+      look();
+      return true;
+    };
     h.handOver = async (place, to) => { const v = nbNow(); gone(); const kept = v && handOn(place, to, v, "notebook", key); await nb.dispose(); await kept; };
     return;
   }

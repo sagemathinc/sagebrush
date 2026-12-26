@@ -1,6 +1,7 @@
-// `sagebrush notebook --pair`: this computer's side of "Your computer (paired)", the sagebrush.space page's
-// third runner (design: a review evidence folder, plan-r2 + delta-r3 +
-// delta-r3.1).  Phase 2: the pairing alone; no kernel yet (a request after the hello is refused, "not-yet").
+// Only the older fleet page (/agents/fleet/) still uses this; it goes with that page once the new hosts are on in production, so build nothing on it.
+// No command starts this server any more: the gateway (src/local-gateway.ts, src/gateway-fd.ts) uses its limits and
+// strict parsing, and test/local-gateway.test.ts its sockets.  It was `sagebrush notebook --pair`, the page's
+// third runner (design: a review evidence folder, plan-r2 + delta-r3 + delta-r3.1).
 //
 // The contract is the agent pairing's (design/workspace-agent-protocol.md §2), at its own path:
 //   - a WebSocket on the loopback address only, at GET /sagebrush-kernel (any other path: 400, before any
@@ -537,25 +538,4 @@ export class PairServer {
     this.err("A page is paired.\n");
     c.send({ jsonrpc: "2.0", id, result: { protocol: 1, purpose: "kernel", token: c.token, nonce: this.gateway.currentNonce(), limits: { frame: PAIR_LIMITS.frame }, ...(session ? { session } : {}) } });
   }
-}
-
-/** `sagebrush notebook --pair [--port N]`: the link on stdout, the code on stderr; runs until stopped. */
-export async function runNotebookPair(args: string[], opts: PairOptions = {}) {
-  let port = 0;
-  for (let i = 0; i < args.length; i++) {
-    const a = args[i];
-    if (a === "--port") port = Number(args[++i]);
-    else if (a.startsWith("--port=")) port = Number(a.slice(7));
-    else if (a !== "--pair") throw new Error(`sagebrush notebook --pair: unknown argument ${a}`);
-  }
-  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("--port takes a port number");
-  const out = opts.out ?? ((s: string) => process.stdout.write(s));
-  const err = opts.err ?? ((s: string) => process.stderr.write(s));
-  const devOrigin = opts.devOrigin !== undefined ? opts.devOrigin : (process.env.SAGEBRUSH_KERNEL_DEV_ORIGIN || null);
-  const server = new PairServer({ ...opts, devOrigin, err });
-  await server.listen(port);
-  out(`${server.link()}\n`);
-  err(`Open the link above in Chrome, Edge or Firefox, or paste it in the page's "Your computer (paired)" dialog.\n` +
-    `Pairing code: ${server.code} (single use, for 5 minutes). Code you run there will run on this computer, with your files and permissions.\n`);
-  return server;
 }

@@ -19,11 +19,10 @@
 //     its sender's deadline (within_minutes) passed: then it's discarded, never delivered late.
 // Kept in <host>/messages/agents.json (a versioned state file, written before memory changes).
 import { createHash, randomBytes } from "node:crypto";
-import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Chats } from "../chats/chats.ts";
 import { HANDLE_RE } from "../memory/store.ts";
-import { readState, type StateFormat, writeState } from "../state-file.ts";
+import { openFolder, readState, type StateFormat, writeState } from "../state-file.ts";
 import { hasCredential, inName, scrubCredentials } from "../secrets.ts";
 
 export const TAG_RE = /^[a-z0-9][a-z0-9_-]{0,39}$/;
@@ -79,7 +78,7 @@ export type Messages = ReturnType<typeof openMessages>;
 export function openMessages(o: MessagesOptions) {
   const log = o.log ?? (() => {});
   const now = o.now ?? Date.now;
-  mkdirSync(o.dir, { recursive: true, mode: 0o700 });
+  openFolder(o.dir, log);
   const path = join(o.dir, "agents.json");
   let st: State = readState(path, MESSAGES_STATE);
   const hash = (s: string) => createHash("sha256").update(s).digest("hex");

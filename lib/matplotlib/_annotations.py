@@ -22,8 +22,8 @@ _HALVINGS = 2200
 # coordinates: (for _anchor, pixels per unit, whether an offset from xy)
 _COORDS = {"data": (None, 1, False), "axes fraction": ("axes fraction", 1, False),
            "figure fraction": ("figure fraction", 1, False), "axes pixels": ("axes pixels", 1, False),
-           "figure pixels": ("figure pixels", 1, False), "axes points": ("axes pixels", PT, False),
-           "figure points": ("figure pixels", PT, False), "offset points": (None, PT, True),
+           "figure pixels": ("figure pixels", 1, False), "axes points": ("axes points", PT, False),
+           "figure points": ("figure points", PT, False), "offset points": (None, PT, True),
            "offset pixels": (None, 1, True), "offset fontsize": (None, None, True)}
 # (arrow styles: a head at the begin, at the end; whether they are filled)
 _CURVES = {"-": (False, False, False), "->": (False, True, False), "-|>": (False, True, True), "<-": (True, False, False),
@@ -141,6 +141,7 @@ def annotation(text, xy, xytext, xycoords, textcoords, arrowprops, annotation_cl
     else:
         o = dict(coords=tc, _tk=tk)
         tx, ty = float(xytext[0]) * tk, float(xytext[1]) * tk
+    o["offset_pixels"] = textcoords == "offset pixels"  # (the picture's, at its dpi)
     if textcoords == "offset fontsize":
         o["_tk_size"] = True
     # (as matplotlib's annotation_clip: by default an annotation of data
