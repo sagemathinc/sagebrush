@@ -16,6 +16,7 @@ import { filesTree } from "./files";
 import { paneOf } from "./home";
 import { hooks } from "./hooks";
 import { openLocationFile } from "./location-file";
+import { hereName, onMyFiles } from "./my-files";
 import { mdMine } from "./render";
 import { closedOf } from "./pane";
 import { openFromSide, sideShows } from "./side";
@@ -35,7 +36,7 @@ export const chipPlaces: ChipPlaces = {
     : a.place === CLOUD_PLACE || a.place === BROWSER_PLACE ? null : locsOf(a.place).some((l) => l.status() === "online") ? "live" : "offline"),
   // (a machine's home isn't told to the page by its location: its ~/… addresses are shown as they're written)
   home: () => null,
-  label: (p) => (p === CLOUD_PLACE ? "Cloud" : p === BROWSER_PLACE ? "This browser" : locsOf(p)[0]?.label ?? p),
+  label: (p) => (p === CLOUD_PLACE ? "Cloud" : p === BROWSER_PLACE ? hereName() : locsOf(p)[0]?.label ?? p),
 };
 
 /** The composer's blocks, drawn: Markdown with its addresses as chips. */
@@ -148,6 +149,9 @@ function start() {
     repaint();
   };
   onLocations(watch);
+  // (what Files calls this browser's files changes as My files comes on, or goes)
+  let called = hereName();
+  onMyFiles(() => { if (called !== (called = hereName())) paintChips(document, chipPlaces); });
   watch();
   // (a file or folder renamed or moved here: the @ menu and the recent files have its new address at once)
   hooks.fileMoved.push((from, to) => {

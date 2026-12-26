@@ -1,0 +1,67 @@
+# rewritten from public sources: Sage 10.10 printed answers, DECISIONS
+import sys
+sys.tracebacklimit = 0
+
+def check(label, call):
+    try:
+        r = call()
+        if type(r).__name__ == 'Expression' and r.is_relational():
+            print(label, '|', r, '|', bool(r))
+        else:
+            print(label, '|', r)
+    except Exception as err:
+        print(label, '|', type(err).__name__)
+
+try:
+    R = QQ['x']; x = R.gen()
+    M = matrix(RR,[[1,0],[0,1]])
+    check('I == M', lambda: I == M)
+    check('M == I', lambda: M == I)
+    check('I != M', lambda: I != M)
+    check('I in [M]', lambda: I in [M])
+    check('M in [I]', lambda: M in [I])
+    check('I == matrix(QQ,[[1]])', lambda: I == matrix(QQ,[[1]]))
+    check('I == matrix(CC,[[I]])', lambda: I == matrix(CC,[[I]]))
+    check('I == vector([1,2])', lambda: I == vector([1,2]))
+    check('I == matrix(ZZ,2)', lambda: I == matrix(ZZ,2))
+    check('pi == M', lambda: pi == M)
+    check('I*pi in AA', lambda: I*pi in AA)
+    check('I*pi in QQbar', lambda: I*pi in QQbar)
+    check('I*pi in [QQbar.zeta(3)]', lambda: I*pi in [QQbar.zeta(3)])
+    check('QQbar.zeta(3) in [I*pi]', lambda: QQbar.zeta(3) in [I*pi])
+    check('I*pi in [AA(2).sqrt()+AA(3).sqrt()]', lambda: I*pi in [AA(2).sqrt()+AA(3).sqrt()])
+    check('pi in AA', lambda: pi in AA)
+    check('I*sqrt(2) in AA', lambda: I*sqrt(2) in AA)
+    check('I*sqrt(2) in QQbar', lambda: I*sqrt(2) in QQbar)
+    check('I*e in RR', lambda: I*e in RR)
+    check('pi in [AA(2).sqrt()]', lambda: pi in [AA(2).sqrt()])
+    check('I*pi == QQbar.zeta(3)', lambda: I*pi == QQbar.zeta(3))
+    check('bool(pi == AA(2).sqrt())', lambda: bool(pi == AA(2).sqrt()))
+    check('matrix(CC,[[I]]) != I', lambda: matrix(CC,[[I]]) != I)
+    check('matrix(CC,[[I]]) in [I]', lambda: matrix(CC,[[I]]) in [I])
+    check('I in [matrix(CC,[[I]])]', lambda: I in [matrix(CC,[[I]])])
+    check('I == matrix(CC,[[I,0],[0,I]])', lambda: I == matrix(CC,[[I,0],[0,I]]))
+    check('I == matrix(CC,[[I,0],[1,I]])', lambda: I == matrix(CC,[[I,0],[1,I]]))
+    check('I == matrix(CC,[[I,0]])', lambda: I == matrix(CC,[[I,0]]))
+    check('-I == matrix(CC,[[-I]])', lambda: -I == matrix(CC,[[-I]]))
+    check('2*I == matrix(CC,[[2*I]])', lambda: 2*I == matrix(CC,[[2*I]]))
+    check('I == matrix(SR,[[I]])', lambda: I == matrix(SR,[[I]]))
+    check('I == matrix(GF(5),[[1]])', lambda: I == matrix(GF(5),[[1]]))
+    check('I*e in AA', lambda: I*e in AA)
+    check('I*e in QQbar', lambda: I*e in QQbar)
+    check('-I*pi in QQbar', lambda: -I*pi in QQbar)
+    check('I*pi/3 in AA', lambda: I*pi/3 in AA)
+    check('I*sqrt(3)*pi in QQbar', lambda: I*sqrt(3)*pi in QQbar)
+    check('(1+I)*e in QQbar', lambda: (1+I)*e in QQbar)
+    check('I/pi in QQbar', lambda: I/pi in QQbar)
+    check('I*log(2) in QQbar', lambda: I*log(2) in QQbar)
+    check('pi+I in QQbar', lambda: pi+I in QQbar)
+    check('I*(pi+e) in AA', lambda: I*(pi+e) in AA)
+    check('pi*e in [QQbar.zeta(3)]', lambda: pi*e in [QQbar.zeta(3)])
+    check('I*sqrt(3) in QQbar', lambda: I*sqrt(3) in QQbar)
+    check('(I-I)*pi in QQbar', lambda: (I-I)*pi in QQbar)
+    check('I*sqrt(2) in [QQbar(-2).sqrt()]', lambda: I*sqrt(2) in [QQbar(-2).sqrt()])
+    check('QQbar.zeta(3) != I*pi', lambda: QQbar.zeta(3) != I*pi)
+    check('I*e == QQbar.zeta(6)', lambda: I*e == QQbar.zeta(6))
+except Exception as err:
+    print('setup',type(err).__name__,str(err))

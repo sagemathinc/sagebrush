@@ -233,6 +233,7 @@ class RealDoubleElement(float):
         sage: x = RDF(2); x, x / 3, x.sqrt(), x^0.5
         (2.0, 0.6666666666666666, 1.4142135623730951, 1.414213562373095)
     """
+    _decline_fraction_comparison = True
 
     __slots__ = ()
 
@@ -245,6 +246,23 @@ class RealDoubleElement(float):
             53
         """
         return 53
+
+    def _comparison(name):
+        compare = getattr(float, name)
+
+        def test(self, other):
+            if isinstance(other, int):
+                other = _double(other)
+            return compare(self, other)
+        return test
+
+    __eq__ = _comparison("__eq__")
+    __ne__ = _comparison("__ne__")
+    __lt__ = _comparison("__lt__")
+    __le__ = _comparison("__le__")
+    __gt__ = _comparison("__gt__")
+    __ge__ = _comparison("__ge__")
+    __hash__ = float.__hash__
 
     def __repr__(self):
         return _frepr(self)
@@ -800,7 +818,9 @@ class ComplexDoubleField_(_ParentMethods):
             (0.3333333333333333 - 1.0*I, 1.0*I, 2.0)
         """
         if im is not None:
-            return ComplexDoubleElement(float(re), float(im))
+            return ComplexDoubleElement(_double(re), _double(im))
+        if isinstance(re, (int, _parents._Fraction)):
+            return ComplexDoubleElement(_double(re), 0.0)
         z = complex(re)
         return ComplexDoubleElement(z.real, z.imag)
 
@@ -1112,19 +1132,14 @@ class ComplexDoubleElement:
         return CDF(b) ** self
 
     def _order(self, o, op):
-        """self op o: by the real parts, then by the imaginary parts (no order of the field).
-
-        EXAMPLES::
-
-            sage: CDF(1, 2) < CDF(1, 3), CDF(1, 2) > 1, CDF(0, 9) < CDF(1, -9)
-            (True, True, True)
-        """
-        import _sage_real
-        return _sage_real._complex_compare(self, o, op)
+        return _parents.complex_order(self, o, op)
 
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, o):
+        if (_parents.is_exact_number(o) or isinstance(o, (complex, float))
+                or type(o).__name__ in ("ComplexDoubleElement", "ComplexNumberMP", "RealNumberMP", "_WideComplex")):
+            return _parents.complex_order(self, o, _parents._op.eq)
         if type(o).__name__ == "ndarray":
             return NotImplemented  # (the array answers for each of its values)
         if getattr(o, "_is_ffmatrix", False):
@@ -1133,8 +1148,8 @@ class ComplexDoubleElement:
             return NotImplemented
         if type(o).__name__ == "Expression":
             return NotImplemented  # (a symbolic relation, CDF(1, 2) == x, not False)
-        if type(o).__name__ == "Polynomial":
-            return NotImplemented  # (the polynomial compares: CDF(1) == R(1) as R(1) == CDF(1))
+        if type(o).__name__ in ("Polynomial", "Polynomial_nf"):
+            return NotImplemented  # the polynomial compares its constant
         if type(o).__name__ in ("MPolynomial", "MFraction"):
             from _sage_mpoly import _equals_double
             return _equals_double(o, self)

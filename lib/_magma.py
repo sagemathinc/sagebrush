@@ -648,6 +648,20 @@ def _values(v, n, pos=None, skip=()):
     return [v]
 
 
+def _where_values(v, n, pos, skip=()):
+    """The n values of x, y where x, y is v (those of _ at the indices skip)."""
+    m = len(v) if isinstance(v, Multi) else 1
+    if m < n:
+        raise MagmaError("Expected %d values for 'where' identifiers but only computed %d value(s)" % (n, m), None, True, pos)
+    return _values(v, n, pos, skip)
+
+
+def _where_value(values, k, second):
+    """What binds a where's name k in the first round of its loop (src/magma.ts where): nothing if the call didn't
+    return that value.  The second has run the code already."""
+    return () if values[k] is _NOVAL and not second else (values[k],)
+
+
 class _Rejected(Exception):
     """A definition Magma rejects before running it, found where it is made: reported as Magma's "User error" at
     (line, col) (_report)."""
@@ -794,6 +808,16 @@ def _read_at(f, pos):
         if getattr(e, "_mpos", None) is None:
             e._mpos = pos
         raise
+
+
+def _declared_at(f, pos):
+    """The check that a name read in an arm of a select is declared, whichever arm runs (src/magma.ts selectArms).  One
+    a where around it leaves without a value (_where_value) is: Python's error for it speaks of a free variable."""
+    try:
+        _read_at(f, pos)
+    except NameError as e:
+        if "free variable" not in str(e):
+            raise
 
 
 def _capture(read, name, pos=None):
@@ -4321,16 +4345,26 @@ class MMap:
         return MMap(self.cod, self.dom, inverse_of=self)
 
 
-def _normalize_map_graph(graph, pairs, where):
-    """Normalize the two syntax forms; explicit arrow pairs take precedence."""
-    if pairs is not None:
-        graph = [tuple(pair) for pair in pairs]
-    elif graph is not None:
-        items = graph.ordered() if isinstance(graph, MSet) else list(graph)
-        if not all(isinstance(pair, MTuple) and len(pair) == 2 for pair in items):
-            raise MagmaError("argument 1 does not yield a pair or a set or sequence of pairs in the map's graph", where)
-        graph = [tuple(pair) for pair in items]
-    return graph
+def _bad_map_pair(k, where):
+    return MagmaError("argument %d does not yield a pair or a set or sequence of pairs in the map's graph" % k, where)
+
+
+def _normalize_map_graph(pairs, where):
+    """The pairs of a map's graph, and for each the number of the argument it is from: an argument x -> y is a Python
+    tuple, any other a pair <x, y>, or a set or sequence of pairs."""
+    graph, at = [], []
+    for k, item in enumerate(pairs, 1):
+        if type(item) is tuple or (isinstance(item, MTuple) and len(item) == 2):
+            items = [item]
+        elif isinstance(item, (MSet, MSeq)):
+            items = item.ordered() if isinstance(item, MSet) else list(item)
+            if not all(isinstance(pair, MTuple) and len(pair) == 2 for pair in items):
+                raise _bad_map_pair(k, where)
+        else:
+            raise _bad_map_pair(k, where)
+        graph.extend(tuple(pair) for pair in items)
+        at.extend([k] * len(items))
+    return graph, at
 
 
 def _map_graph_target(target, codomain, where):
@@ -4368,7 +4402,7 @@ def _map_graph_target(target, codomain, where):
     return _map_result(target, space, where)
 
 
-def _validate_map_graph(graph, kind, domain, codomain, where):
+def _validate_map_graph(graph, at, kind, domain, codomain, where):
     """Check duplicates, admit sources and coerce targets, then check coverage.
 
     Even identical repeated pairs are duplicates. Partial graphs skip
@@ -4383,11 +4417,10 @@ def _validate_map_graph(graph, kind, domain, codomain, where):
     distinct()
     coerced = False
     _check_map_codomain(codomain, where)
-    bad_pair = "argument 1 does not yield a pair or a set or sequence of pairs in the map's graph"
     for index, (source, target) in enumerate(graph):
         given, source = source, _map_takes(source, domain)
         if source is _NOCOERCE:
-            raise MagmaError(bad_pair, where)
+            raise _bad_map_pair(at[index], where)
         coerced = coerced or source is not given
         try:
             target = _map_graph_target(target, codomain, where)
@@ -4396,7 +4429,7 @@ def _validate_map_graph(graph, kind, domain, codomain, where):
         except Exception as e:
             if hasattr(e, "need_bytes") or (isinstance(e, MagmaError) and "not supported yet" in str(e)):
                 raise
-            raise MagmaError(bad_pair, where)
+            raise _bad_map_pair(at[index], where)
         graph[index] = (source, target)
     if coerced:
         # (1 and 6 are different integers, and one element of GF(5))
@@ -4415,16 +4448,17 @@ def _validate_map_graph(graph, kind, domain, codomain, where):
             raise MagmaError("Not enough images given to constructor", where)
 
 
-def _map(kind, dom, cod, rule=None, inv=None, graph=None, pairs=None, pos=None):
+def _map(kind, dom, cod, rule=None, inv=None, pairs=None, pos=None):
     """map< A -> B | ... > (kind "map", "pmap" or "hom").  A graph gives at
     most one image for each element, and a map's (not a pmap's) gives one
     for every element of its domain, which must then be finite (Magma's
     errors, checked against Magma)."""
     where = "%s< ... >" % kind
     try:
-        graph = _normalize_map_graph(graph, pairs, where)
-        if graph is not None:
-            _validate_map_graph(graph, kind, dom, cod, where)
+        graph = None
+        if pairs is not None:
+            graph, at = _normalize_map_graph(pairs, where)
+            _validate_map_graph(graph, at, kind, dom, cod, where)
         return MMap(dom, cod, rule, inv, graph, kind == "pmap")
     except MagmaError as e:
         e.pos = e.pos or pos
