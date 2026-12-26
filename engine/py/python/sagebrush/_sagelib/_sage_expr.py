@@ -285,9 +285,11 @@ def _to_s(v):
     if isinstance(v, complex):
         # (an element of CC stays one with imaginary part 0: it meets RDF as CC)
         return "g%s,%s;" % (_bits(v.real), _bits(v.imag))
+    if type(v).__name__ == "_SeriesPolynomial":
+        return None
     if type(v).__name__ == "FractionFieldElement":
         R = v._num.parent()
-        if R.characteristic() or R.base_ring() is SR_parent:
+        if R.characteristic() or R.base_ring() is SR_parent or type(v._num).__name__ == "_SeriesPolynomial":
             return None  # (no symbolic form; over SR the ring's variable is not the symbol)
         return (_expr(v._num) / _expr(v._den))._s
     if _is_poly(v):
@@ -9735,7 +9737,9 @@ def _assumed_real(x):
                 return True
         elif isinstance(r, Expression) and r._op()[0] in ("rel:Lt", "rel:Le", "rel:Gt", "rel:Ge") and x in r._names():
             for side in (r.lhs(), r.rhs()):
-                c = side.diff(v)
+                # (the engine's derivative, not diff: that puts a variable for its conjugate where it is real, and
+                # asked here again, without end, for abs(x), #24668)
+                c = _one("diff", side._s, x, "1")
                 d = side - c * v
                 if x in d._names() or c.variables() or d.variables():
                     continue
