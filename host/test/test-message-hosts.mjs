@@ -1,11 +1,12 @@
 // Messages between agents on the person's hosts (messages/away.ts), its rules one by one and then at random: several hosts'
 // messages, each with its own folder, and stand-ins for the connections and the conversations, so that an answer can be
-// lost, a host started again or a turn stopped at any moment. The clock is the test's own.
+// lost, a host started again, killed as it speaks to the person or out of disk, or a turn stopped, at any moment. The
+// clock is the test's own.
 //   bun host/test/test-message-hosts.mjs            SEED=7 STEPS=20000: another random run
 // ci: checks.1 order=62 runner=bun
 import "../../web/own-home.mjs";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { HOST_MINUTE, openMessages } from "../src/messages/messages.ts";
 import { ERR } from "../src/protocol.ts";
@@ -15,20 +16,23 @@ const { ok, done } = check("message-hosts");
 const home = tempHome(), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let folders = 0;
 
-/** The conversations of a host, as chats.ts has them: one turn at a time each, and a queue. */
-function mkChats(now) {
-  const all = new Map(), began = (x, m) => { x.busy = true; x.had.set(m.id, now()); x.log.push(m); };
-  const next = (x) => { x.busy = false; const m = x.queue.shift(); if (m) began(x, m); };
+/** The conversations of a host, as chats.ts has them: one turn at a time each, and a queue. lazy: whether a turn that begins
+ *  has yet to be given its message. */
+function mkChats(now, lazy = () => false) {
+  const all = new Map(), give = (x) => { const m = x.fresh; x.fresh = null; if (m) { x.had.set(m.id, now()); x.log.push(m); } }, began = (x, m) => { x.busy = true; x.fresh = m; if (!lazy()) give(x); };
+  const next = (x) => { give(x); x.busy = false; const m = x.queue.shift(); if (m) began(x, m); }, isFresh = (x, id) => x.fresh?.id === id;
   return {
-    all, add(c, busy = false) { all.set(c, { busy, had: new Map(), fell: new Map(), queue: [], log: [], notices: [] }); return c; },
+    all, add(c, busy = false) { all.set(c, { busy, had: new Map(), fell: new Map(), fresh: null, queue: [], log: [], notices: [], about: [] }); return c; },
+    /** (chats.ts notice) */
+    notice(c, text, about, again) { const x = all.get(c); if (!x) return true; if (x.full) return false; if (again && x.about.includes(about)) return true; x.notices.push(text); x.about.push(about); return true; },
     get: (c) => (all.has(c) && !all.get(c).shut ? { meta: { title: c } } : null), exists: (c) => all.has(c), titleOf: () => "a title",
-    send(c, m) { const x = all.get(c); if (!x || x.shut) throw new Error("no such conversation"); if (x.had.has(m.id) || x.queue.some((q) => q.id === m.id)) return "duplicate"; x.fell.delete(m.id); if (x.busy) { x.queue.push(m); return "queued"; } began(x, m); return "started"; },
-    became(c, id) { const x = all.get(c); if (x?.shut) return undefined; if (!x) return null; return x.queue.some((q) => q.id === id) ? "queued" : x.had.has(id) ? "had" : x.fell.get(id) ?? null; },
+    send(c, m) { const x = all.get(c); if (!x || x.shut) throw new Error("no such conversation"); if (x.full) throw new Error("the disk is full"); if (x.had.has(m.id) || isFresh(x, m.id) || x.queue.some((q) => q.id === m.id)) return "duplicate"; x.fell.delete(m.id); if (x.busy) { x.queue.push(m); return "queued"; } began(x, m); return "started"; },
+    became(c, id) { const x = all.get(c); if (x?.shut) return undefined; if (!x) return null; return x.queue.some((q) => q.id === id) ? "queued" : isFresh(x, id) ? "starting" : x.had.has(id) ? "had" : x.fell.get(id) ?? null; },
     messageState(c, id) { const x = all.get(c); return !x ? null : x.queue.some((q) => q.id === id) ? { state: "queued" } : x.had.has(id) ? { state: "started", at: x.had.get(id) } : x.fell.has(id) ? { state: "dropped" } : null; },
     /** the person's Stop; a turn's own end; the host starts again */
-    stop(c) { const x = all.get(c); for (const m of x.queue) x.fell.set(m.id, "stopped"); x.queue = []; x.busy = false; },
+    stop(c) { const x = all.get(c); for (const m of [x.fresh ?? [], x.queue].flat()) x.fell.set(m.id, "stopped"); x.fresh = null; x.queue = []; x.busy = false; },
     finish: (c) => next(all.get(c)),
-    restart() { for (const x of all.values()) { for (const m of x.queue) x.fell.set(m.id, "dropped"); x.queue = []; x.busy = false; } },
+    restart() { for (const x of all.values()) { for (const m of [x.fresh ?? [], x.queue].flat()) x.fell.set(m.id, "dropped"); x.fresh = null; x.queue = []; x.busy = false; } },
     remove(c) { const x = all.get(c); all.delete(c); return x.had.keys(); },
     texts: (c) => all.get(c).log.map((m) => m.text), waiting: (c) => all.get(c).queue.map((m) => m.text), notices: (c) => all.get(c).notices,
   };
@@ -40,9 +44,10 @@ function world(names, o = {}) {
   const dir = join(home, `w${++folders}`), now = () => W.t, pair = (a, b) => [a.i, b.i].sort().join();
   const joined = (a, b) => a !== b && !W.apart.has(pair(a, b)), up = (a, b) => joined(a, b) && a.up && b.up && !W.cut.has(pair(a, b));
   const by = (id) => W.hosts.find((h) => h.id === id);
-  const call = (a) => async (id, method, params, within) => {
-    const b = by(id), run = a.run, wire = JSON.stringify(params), closed = { closed: { code: 4404, reason: "" } };
-    if (!up(a, b)) return closed;
+  // (run: of one start of the host; one that was killed makes no more calls)
+  const call = (a, run) => async (id, method, params, within) => {
+    const b = by(id), wire = JSON.stringify(params), closed = { closed: { code: 4404, reason: "" } };
+    if (!up(a, b) || a.run !== run) return closed;
     const its = b.run, begun = W.t;
     W.calls.push({ from: a.i, to: b.i, method, params: JSON.parse(wire), wire });
     if (W.slow) await W.slow(a, b, method); else if (o.wait) await o.wait();
@@ -55,8 +60,8 @@ function world(names, o = {}) {
     if (gone) { W.off(a.i, b.i); setTimeout(() => W.on(a.i, b.i), 0); }
     return gone || !up(a, b) || b.run !== its || a.run !== run ? closed : { result: JSON.parse(JSON.stringify(r)) };
   };
-  const open = (h) => { h.run = {}; h.M = openMessages({ dir: h.dir, chats: h.chats, now, log: (l) => h.lines.push(l), retryMs: o.retryMs ?? 3_600_000, alert: (c, text) => h.chats.all.get(c)?.notices.push(text), others: { place: h.place, list: () => W.hosts.filter((x) => joined(h, x)).map((x) => ({ id: x.id, name: x.name, connected: up(h, x) })), call: call(h), secret: (id, use) => (joined(h, by(id)) ? createHash("sha256").update([h.id, id].sort().join() + use).digest() : null) } }); h.up = true; };
-  names.forEach((n, i) => { const h = { i, name: n, place: n.toLowerCase().replace(/ /g, "-"), id: o.ids?.[i] ?? "abcdefgh"[i].repeat(26), dir: join(dir, String(i)), chats: mkChats(now), lines: [], up: false }; mkdirSync(h.dir, { recursive: true }); W.hosts.push(h); });
+  const open = (h) => { h.run = {}; h.M = openMessages({ dir: h.dir, chats: h.chats, now, log: (l) => h.lines.push(l), retryMs: o.retryMs ?? 3_600_000, alert: (c, text, about, again) => { if (W.dies?.(h, "before")) throw new Error("killed"); const r = h.chats.notice(c, text, about, again); if (W.dies?.(h, "after")) throw new Error("killed"); return r; }, others: { place: h.place, list: () => W.hosts.filter((x) => joined(h, x)).map((x) => ({ id: x.id, name: x.name, connected: up(h, x) })), call: call(h, h.run), secret: (id, use) => (joined(h, by(id)) ? createHash("sha256").update([h.id, id].sort().join() + use).digest() : null) } }); h.up = true; };
+  names.forEach((n, i) => { const h = { i, name: n, place: n.toLowerCase().replace(/ /g, "-"), id: o.ids?.[i] ?? "abcdefgh"[i].repeat(26), dir: join(dir, String(i)), chats: mkChats(now, o.lazy), lines: [], up: false }; mkdirSync(h.dir, { recursive: true }); W.hosts.push(h); });
   for (const h of W.hosts) open(h);
   const both = (i, j, f) => { const [a, b] = [W.hosts[i], W.hosts[j]]; return Promise.all([f(a, b), f(b, a)]); };
   Object.assign(W, {
@@ -67,13 +72,16 @@ function world(names, o = {}) {
     part(i, j) { W.apart.add([i, j].sort().join()); for (const k of [i, j]) if (W.hosts[k].up) W.hosts[k].M.hostsChanged(); },
     join: (i, j) => { W.apart.delete([i, j].sort().join()); return both(i, j, (a, b) => up(a, b) && a.M.met(b.id)); },
     halt(i) { const h = W.hosts[i]; h.up = false; h.run = null; h.M.stop(); h.chats.restart(); },
-    start(i) { const h = W.hosts[i]; open(h); h.M.hostsChanged(); return Promise.all(W.hosts.filter((x) => up(h, x)).flatMap((x) => [h.M.met(x.id), x.M.met(h.id)])); },
+    start(i) { const h = W.hosts[i]; if (h.up) return Promise.resolve(); h.dying = false; open(h); h.M.hostsChanged(); return Promise.all(W.hosts.filter((x) => up(h, x)).flatMap((x) => [h.M.met(x.id), x.M.met(h.id)])); },
     send: (i, c, to, text, mins) => Promise.resolve(W.hosts[i].M.send(c, to, text, mins)),
     messages: (i) => W.calls.filter((x) => x.method === "peer.message" && x.from === i),
     end: () => { for (const h of W.hosts) if (h.up) h.M.stop(); },
   });
   return W;
 }
+const B0 = (W) => W.messages(0).length;
+/** all that a host still has on its disk of messages to others */
+const held = (h) => JSON.parse(readFileSync(join(h.dir, "agents.json"), "utf8")).data.held.length;
 const two = async (names = ["Studio", "Big server"], o) => { const W = world(names, o); await W.on(0, 1); return W; };
 
 // ================= the same text again
@@ -216,15 +224,25 @@ const two = async (names = ["Studio", "Big server"], o) => { const W = world(nam
   W.end();
 }
 // ================= an answer that's lost
+/** the answer to the next message gets lost, and the two aren't connected again by themselves */
+const lose1 = (W, f) => { W.on = () => Promise.resolve(); W.eat = (_a, _b, m) => (m === "peer.message" ? ((W.eat = null), true) : false); return f(); };
 {
   const W = await two(), a = W.agent(0, 0), b = W.agent(1, 0), [A, B] = W.hosts, to = "a-1-0@big-server", on = W.on;
-  const lose = (text) => { W.on = () => Promise.resolve(); W.eat = (_a, _b, m) => (m === "peer.message" ? ((W.eat = null), true) : false); return W.send(0, a, to, text); };
+  const lose = (text) => lose1(W, () => W.send(0, a, to, text));
   const s = await lose("it has this one");
   B.M.setAgent(b, { tags: ["another"] }); W.on = on; await W.on(0, 1);
   ok(/^Held/.test(s) && B.chats.texts(b).join() === "it has this one" && !A.chats.notices(a).length && !A.M.held().length, "an answer got lost, and then the tag there went: it's known as delivered, and nothing else is said", [s, A.chats.notices(a), A.M.held()]);
   B.M.setAgent(b, { tags: ["t"] }); B.chats.finish(b); W.t += 11_000;
-  const s2 = await lose("its conversation is removed"); B.M.forget(b, B.chats.remove(b)); W.on = on; await W.on(0, 1);
+  const s2 = await lose("its conversation is removed"); B.M.keepHad(b, B.chats.all.get(b).had.keys()); B.chats.remove(b); B.M.forget(b); W.on = on; await W.on(0, 1);
   ok(/^Held/.test(s2) && !A.chats.notices(a).length && !A.M.held().length, "…or its conversation was removed after it had it", [s2, A.chats.notices(a)]);
+  // (…and nothing could be written there as it was)
+  for (const [n, again] of [[3, false], [4, true]]) {
+    const b3 = W.agent(1, n), to3 = `a-1-${n}@big-server`; W.t += 11_000; const s = await lose1(W, () => W.send(0, a, to3, "removed with a full disk"));
+    chmodSync(B.dir, 0o500); B.M.keepHad(b3, B.chats.all.get(b3).had.keys()); B.chats.remove(b3); B.M.forget(b3); chmodSync(B.dir, 0o700);
+    if (again) { B.M.setPaused(false); W.halt(1); await W.start(1); }
+    W.on = on; await W.on(0, 1);
+    ok(/^Held/.test(s) && !A.chats.notices(a).length && !A.M.held().length, `…or removed while nothing could be written there${again ? ", and that host started again" : ""}`, [s, A.chats.notices(a)]);
+  }
   W.t += 11_000; const c2 = W.agent(1, 2), s4 = await (W.eat = (_a, _b, m) => (m === "peer.message" ? ((W.eat = null), true) : false), W.on = () => Promise.resolve(), W.send(0, a, "a-1-2@big-server", "had in its time", 1));
   W.off(0, 1); W.t += 120_000; A.M.setPaused(false); await sleep(5);
   const then = A.chats.notices(a).length; W.on = on; await W.on(0, 1);
@@ -244,6 +262,42 @@ const two = async (names = ["Studio", "Big server"], o) => { const W = world(nam
   ok(/^Held/.test(s) && f.held.length === 1 && !f.paused, "one that was stopped writes nothing over what the next one has kept", [s, f.held.length, f.paused]);
   W.end();
 }
+// ================= killed, or its disk full, as something is over
+{
+  const W = await two(), a = W.agent(0, 0), b = W.agent(1, 0), [A] = W.hosts, to = "a-1-0@big-server", said = () => A.chats.notices(a).length;
+  await A.M.met(W.hosts[1].id);
+  for (const when of ["before", "after"]) {
+    const n = said();
+    W.off(0, 1); await W.send(0, a, to, `killed ${when} it's said`, 1); W.t += 120_000;
+    W.dies = (h, at) => h === A && at === when && (h.M.stop(), true);
+    A.M.setPaused(false); await sleep(5); W.dies = null;
+    const then = said() - n; W.halt(0); await W.start(0); await W.on(0, 1);
+    ok(then === (when === "after" ? 1 : 0) && said() === n + 1 && /wasn't delivered: its deadline passed\./.test(A.chats.notices(a).at(-1)) && !A.M.held().length, `one that's over, and this host is killed just ${when} the person is told: they're told, once`, [then, A.chats.notices(a).slice(n)]);
+    W.halt(0); await W.start(0); if (said() !== n + 1) ok(false, "…and not again at the next start", A.chats.notices(a).slice(n));
+  }
+  const n = said(), x = A.chats.all.get(a);
+  W.off(0, 1); await W.send(0, a, to, "its disk is full", 1); W.t += 120_000; x.full = true; A.M.setPaused(false); await sleep(5);
+  const listed = A.M.held().length, then = said() - n, s = await W.send(0, a, to, "its disk is full"); x.full = false; A.M.setPaused(false); await sleep(5);
+  ok(!then && !listed && /^Held: /.test(s) && said() === n + 1, "the disk is full as they're to be told: they are, once there's room; and the same text meanwhile is a new message", [then, listed, s, A.chats.notices(a).slice(n)]);
+  // (what waits for a host that's taken out while nothing can be written)
+  await W.on(0, 1); W.t += 61_000; A.M.setPaused(true); await W.send(0, a, to, "taken out with a full disk"); const m = B0(W);
+  chmodSync(A.dir, 0o500); W.part(0, 1); const kept = A.M.held().length; chmodSync(A.dir, 0o700); A.M.setPaused(false); await sleep(5);
+  const gone = A.M.held().length; await W.join(0, 1); await sleep(5);
+  ok(kept >= 1 && !gone && B0(W) === m && A.chats.notices(a).filter((t) => /that host doesn't work with this one any more\. It began: "taken out/.test(t)).length === 1, "a host is taken out while nothing can be written here: what waits for it is over as soon as that can be, and said", [kept, gone, A.chats.notices(a).slice(n)]);
+  W.end();
+}
+// ================= its turn has begun, and the host is killed before its agent is given it
+{
+  let lazy = true; const W = await two(["Studio", "Big server"], { lazy: () => lazy }), a = W.agent(0, 0), b = W.agent(1, 0), [A, B] = W.hosts, to = "a-1-0@big-server";
+  await W.send(0, a, to, "to begin with"); B.chats.finish(b); const n = held(A);
+  ok(n === 1 && await until(() => !held(A), 4000, 50), "a message whose turn has just begun: that its agent has it is asked soon after", [n, held(A)]);
+  B.chats.all.get(b).log.length = 0;
+  const s = await W.send(0, a, to, "first"), nothing = B.chats.texts(b).length;
+  W.halt(1); lazy = false; await W.start(1); await W.send(0, a, to, "second"); for (let i = 0; i < 3; i++) B.chats.finish(b);
+  ok(s === "Delivered to @a-1-0@big-server." && !nothing && B.chats.texts(b).join() === "first,second", "a host killed as the message's turn began: its agent gets it all the same, once, and before the next", [s, B.chats.texts(b)]);
+  await A.M.met(B.id); ok(!held(A) && !A.chats.notices(a).length, "…and nothing is left waiting, or said", A.chats.notices(a));
+  W.end();
+}
 // ================= limits
 {
   const W = await two(), [A, B] = W.hosts, b = W.agent(1, 0), tags = (await (async () => { const a = W.agent(0, 0); await W.send(0, a, "a-1-0@big-server", "to see a tag"); return W.messages(0)[0].params.tags; })()), n0 = 1;
@@ -261,11 +315,13 @@ const two = async (names = ["Studio", "Big server"], o) => { const W = world(nam
 {
   let x = Number(process.env.SEED ?? 1) >>> 0 || 1; const steps = Number(process.env.STEPS ?? 800);
   const rnd = () => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x / 2 ** 32; }, pick = (l) => l[Math.floor(rnd() * l.length)];
-  const N = 3, K = 2, W = world(["One", "Two", "Three"], { retryMs: 15, wait: () => (rnd() < 0.7 ? Promise.resolve() : sleep(rnd() * 3)) }), agents = [];
+  const N = 3, K = 2, W = world(["One", "Two", "Three"], { retryMs: 15, lazy: () => rnd() < 0.4, wait: () => (rnd() < 0.7 ? Promise.resolve() : sleep(rnd() * 3)) }), agents = [];
   for (let i = 0; i < N; i++) for (let k = 0; k < K; k++) agents.push({ i, k, c: W.agent(i, k) });
   await Promise.all([W.on(0, 1), W.on(0, 2), W.on(1, 2)]);
   const word = (n) => [...String(n)].map((d) => "abcdefghij"[d]).join(""), sent = [], last = new Map(), count = {}; let n = 0;
   W.eat = () => rnd() < 0.02;
+  // (killed as the person is told something, before or after it's written)
+  let kills = 0; W.dies = (h) => { if (h.dying) return true; if (rnd() > 0.05 || !h.up || W.hosts.filter((x) => x.up).length < N) return false; kills++; h.dying = true; h.M.stop(); queueMicrotask(() => { if (h.up) W.halt(h.i); later(rnd() * 20, () => W.start(h.i)); }); return true; };
   const hosts = [0, 1, 2], pair = () => pick([[0, 1], [0, 2], [1, 2]]), waits = [];
   const later = (ms, f) => waits.push(sleep(ms).then(f));
   for (let s = 0; s < steps; s++) {
@@ -284,11 +340,14 @@ const two = async (names = ["Studio", "Big server"], o) => { const W = world(nam
     else if (r < 0.865) { const i = pick(hosts); if (W.hosts[i].up && W.hosts.filter((h) => h.up).length === N) { W.halt(i); later(rnd() * 20, () => W.start(i)); } }
     else if (r < 0.87) { const [i, j] = pair(); W.part(i, j); later(rnd() * 20, () => W.join(i, j)); }
     else if (r < 0.88) { const a = pick(agents), M = () => W.hosts[a.i].up && W.hosts[a.i].M; if (M()) { M().setAgent(a.c, { tags: ["u"] }); later(rnd() * 10, () => M() && M().setAgent(a.c, { tags: ["t"] })); } }
+    // (a disk that's full for a while: a host's, or only a conversation's)
+    else if (r < 0.89) { const h = W.hosts[pick(hosts)]; chmodSync(h.dir, 0o500); later(rnd() * 10, () => chmodSync(h.dir, 0o700)); }
+    else if (r < 0.9) { const a = pick(agents), x = W.hosts[a.i].chats.all.get(a.c); x.full = true; later(rnd() * 10, () => { x.full = false; }); }
     else if (r < 0.96) await sleep(rnd() * 2); else await Promise.resolve();
     if (s % 50 === 0) await sleep(1);
   }
   for (let i; (i = waits.length); ) { await Promise.race([Promise.all(waits.slice()), sleep(10_000)]); if (i === waits.length) break; }
-  W.eat = null;
+  W.eat = W.dies = null;
   for (const h of W.hosts) { h.M.setPaused(false); for (const a of agents) if (a.i === h.i) h.M.setAgent(a.c, { tags: ["t"] }); }
   const left = () => W.hosts.reduce((s, h) => s + JSON.parse(readFileSync(join(h.dir, "agents.json"), "utf8")).data.held.length, 0);
   if (process.env.WHY) console.log("ran", Math.round(performance.now()));
@@ -301,7 +360,7 @@ const two = async (names = ["Studio", "Big server"], o) => { const W = world(nam
   const wrong = [...by].filter(([, g]) => { const said = g.came + g.not; return !(said <= g.made + g.maybe && said + g.unsure >= g.made && g.came <= g.made + g.maybe); });
   const order = [], times = new Map(); for (const m of sent) times.set(m.text, (times.get(m.text) ?? 0) + 1);
   for (const b of agents) { const seen = new Map(); for (const t of W.hosts[b.i].chats.texts(b.c)) if (times.get(t) === 1) { const m = sent.find((y) => y.text === t); if ((seen.get(m.key) ?? -1) > m.n) order.push([m.key, t]); seen.set(m.key, m.n); } }
-  const sum = (k) => [...by.values()].reduce((s, g) => s + g[k], 0), all = `${sum("made")} messages in ${steps} steps, seed ${process.env.SEED ?? 1}: ${sum("came")} came, ${sum("not")} said not to have, ${sum("unsure")} not known`;
+  const sum = (k) => [...by.values()].reduce((s, g) => s + g[k], 0), all = `${sum("made")} messages in ${steps} steps, seed ${process.env.SEED ?? 1}: ${sum("came")} came, ${sum("not")} said not to have, ${sum("unsure")} not known, killed ${kills} times as it was said`;
   if (process.env.WHY) { const c = {}; for (const [, g] of by) for (const s of g.says) { const w = String(s).replace(/@\S+|\d+|"[^"]*"/g, "_").slice(0, 90); c[w] = (c[w] ?? 0) + 1; } for (const a of agents) for (const t of W.hosts[a.i].chats.notices(a.c)) { const w = "notice " + t.replace(/@\S+|\d+|"[^"]*"/g, "_").slice(0, 160); c[w] = (c[w] ?? 0) + 1; } console.log(c, Math.round(performance.now())); }
   ok(!left(), `at random: nothing is left waiting (${all})`, W.hosts.map((h) => h.M.held().length));
   ok(!wrong.length && sum("came") > steps / 20, "…each came once, or it was said that it didn't: never both, neither or twice", [wrong.length, wrong.slice(0, 3)]);

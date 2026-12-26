@@ -7,10 +7,13 @@
 //   - The same text again, while the first still waits, is that one. After that it's a new one.
 //   - How long it's good for counts from the call. What waits for a host that's taken out is over at that moment.
 //   - One that wasn't delivered is said once: as the answer to the call, or, if that's over, in the sender's conversation.
+//     Then it's kept till that's said and on disk, so a host that's killed in between, or a full disk, loses no word of it.
+//   - It's delivered when its agent is given it, not as its turn begins: a host killed between the two gets it again.
 //   - The recipient's host asks its conversations' logs what it has (chats.ts became). It keeps a list only of what a
 //     conversation had that was removed.
 import { createHmac, randomBytes } from "node:crypto";
 import { placeOf } from "../address.ts";
+import { AWAY_ID } from "../chats/log.ts";
 import { HANDLE_RE } from "../memory/store.ts";
 import { ERR } from "../protocol.ts";
 import { hasCredential } from "../secrets.ts";
@@ -26,16 +29,16 @@ const NO = { message: "it isn't one it reads", agent: "no agent of that name the
 /** …doesn't now. The first two hold for all that goes there; "order": it lacks the one that goes before. */
 const LATER = { paused: "the person paused messages between agents", many: "this host's agents have written as many as they may for now", rate: "you have written as many as you may for now", failed: "it couldn't be given to that agent", order: "one you sent before it goes first" };
 const oneOf = (l: Record<string, string>, k: unknown) => (typeof k === "string" && Object.hasOwn(l, k) ? l[k] : undefined);
-/** What became of a message at its recipient's host. ago: how long since its turn began, in ms, if that's known. */
-export type Became = { state: "started" | "queued" | "stopped" | "unknown"; ago?: number };
+/** What became of a message at its recipient's host. starting: its turn has begun, and its agent isn't given it yet. ago: how long since its turn began, in ms, if that's known. */
+export type Became = { state: "started" | "starting" | "queued" | "stopped" | "unknown"; ago?: number };
 export type Received = Became | { no: keyof typeof NO } | { later: keyof typeof LATER };
-/** What became of one here: over (ok, no), there and waiting, or waiting here (why; all: so does all else that goes there). */
+/** What became of one here: over (ok, no), there (and waiting: queued), or waiting here (why; all: so does all else that goes there). */
 type Over = { ok: true; ago?: number } | { no: string; /** nor is that known */ unsure?: true };
-type End = Over | { there: true } | { later: string; all?: true };
+type End = Over | { there: true; queued: boolean } | { later: string; all?: true };
 
 /** agents named in one answer */
 export const PAGE = 200;
-const ASKED_MS = 10_000, CALL_MS = 60_000, ASK_MAX = 100, SAME_MS = 20_000, HOUR = 3_600_000, DAY = 24 * HOUR;
+const ASKED_MS = 10_000, CALL_MS = 60_000, ASK_MAX = 100, SAME_MS = 20_000, SOON_MS = 2000, HOUR = 3_600_000, DAY = 24 * HOUR;
 
 export function openAway(c: Core, others: Others | undefined) {
   const { log, now, chats } = c, list = () => others?.list() ?? [];
@@ -95,7 +98,7 @@ export function openAway(c: Core, others: Others | undefined) {
   }
 
   // ---- what waits
-  const held = (id: string) => c.state().held.filter((m) => m.host === id), still = (m: Held) => c.state().held.find((x) => x.id === m.id), pairOf = (m: Held) => `${m.from}>${m.to}@${m.host}`;
+  const held = (id: string) => c.state().held.filter((m) => m.host === id && !m.over), still = (m: Held) => c.state().held.find((x) => x.id === m.id && !x.over), pairOf = (m: Held) => `${m.from}>${m.to}@${m.host}`;
   /** Those that went and aren't there, by an answer since this host started: known to wait here only. */
   const back = new Set<string>();
   /** It may be there: its answer didn't come. */
@@ -107,24 +110,38 @@ export function openAway(c: Core, others: Others | undefined) {
   /** One is over. False: that can't be written, so it isn't yet. */
   function over(m: Held, r: Over): boolean {
     if (!still(m)) return true;
-    const st = c.state(), at = `@${m.to}@${placeNow(m.host!) ?? m.place ?? "a host that's gone"}`;
-    try { c.commit({ ...st, held: st.held.filter((x) => x.id !== m.id) }); } catch (e) { log(`[messages] what became of ${m.id} couldn't be recorded (${(e as Error).message})`); if ("ok" in r) tell(m.id, r); return false; }
-    back.delete(m.id);
+    const st = c.state(), at = `@${m.to}@${placeNow(m.host!) ?? m.place ?? "a host that's gone"}`, how = "no" in r && r.unsure ? "may not have been delivered" : "wasn't delivered";
+    // (its sender went on: the person is told, in its conversation, and it's kept till they are)
+    const t = c.mask(m).text.replace(/\s+/g, " ").trim(), line = "ok" in r || ends.has(m.id) ? "" : `The message from @${m.from} to ${at} ${how}: ${r.no} It began: ${JSON.stringify(t.length > 80 ? `${t.slice(0, 80)}…` : t)}`;
+    try { c.commit({ ...st, held: line ? st.held.map((x) => (x.id === m.id ? { ...x, over: line } : x)) : st.held.filter((x) => x.id !== m.id) }); } catch (e) { log(`[messages] what became of ${m.id} couldn't be recorded (${(e as Error).message})`); if ("ok" in r) tell(m.id, r); return false; }
+    back.delete(m.id); soon.delete(m.id);
     if ("ok" in r) { if (r.ago !== undefined && r.ago < SAME_MS) { c.sends.set(c.keyOf(m), { id: m.id, at: now() - r.ago, state: "delivered", n: 0 }); c.keepRates(); } tell(m.id, r); return true; }
-    const how = r.unsure ? "may not have been delivered" : "wasn't delivered";
     log(`[messages] ${m.id} from @${m.from} to ${at} ${how}: ${r.no}`);
-    // (its sender went on: the person is told, in its conversation)
-    if (!tell(m.id, r)) { const t = c.mask(m).text.replace(/\s+/g, " ").trim(); try { c.alert(m.fromConversation, `The message from @${m.from} to ${at} ${how}: ${r.no} It began: ${JSON.stringify(t.length > 80 ? `${t.slice(0, 80)}…` : t)}`); } catch {} }
+    if (line) say(m.id, false); else tell(m.id, r);
     return true;
+  }
+  /** The person is told of one that's over, and then it's gone. again: they may have been. */
+  function say(id: string, again: boolean) {
+    const m = c.state().held.find((x) => x.id === id && x.over);
+    if (!m) return;
+    try { if (!c.alert(m.fromConversation, m.over!, m.id, again)) return; const st = c.state(); c.commit({ ...st, held: st.held.filter((x) => x.id !== id) }); } catch (e) { log(`[messages] ${id}: that it's over is told again (${(e as Error).message})`); }
+  }
+  /** One whose turn just began there: whether its agent has it is asked in a moment, once; after that with all the others. */
+  const soon = new Set<string>();
+  function askSoon(m: Held) {
+    if (soon.has(m.id)) return;
+    soon.add(m.id);
+    (setTimeout(() => { if (still(m)) void go(m.host!, true); }, SOON_MS) as any).unref?.();
   }
   /** What its host says became of one that it has, or had. */
   function settle(m: Held, x: any): End | null {
     const st = x?.state;
     if (st === "started") { const r = { ok: true as const, ...(Number.isFinite(x.ago) && x.ago >= 0 ? { ago: x.ago as number } : {}) }; over(m, r); return r; }
     if (st === "stopped") { const r = { no: `the person stopped @${m.to} before it got to it.` }; over(m, r); return r; }
-    if (st !== "queued") return null;
+    if (st !== "queued" && st !== "starting") return null;
+    if (st === "starting") askSoon(m);
     if (!still(m)?.there) try { change(new Set([m.id]), { there: true }); } catch (e) { log(`[messages] ${m.id}: ${(e as Error).message}`); }
-    return { there: true };
+    return { there: true, queued: st === "queued" };
   }
   /** Ask a host what became of these. False: it can't say now. */
   async function ask(id: string, l: Held[]): Promise<boolean> {
@@ -181,7 +198,7 @@ export function openAway(c: Core, others: Others | undefined) {
       if ("later" in r) { if (r.all) all = r.later; else off.set(pairOf(m), r.later); }
       if (!("no" in r) || !still(m)) tell(m.id, r);
     }
-    for (const m of held(id)) if (ends.has(m.id)) tell(m.id, m.there ? { there: true } : { later: all || off.get(pairOf(m)) || "it's on its way" });
+    for (const m of held(id)) if (ends.has(m.id)) tell(m.id, m.there ? { there: true, queued: false } : { later: all || off.get(pairOf(m)) || "it's on its way" });
   }
   /** One go at a time for each host; whatever comes during one has another. */
   const runs = new Map<string, { again: boolean; first: boolean; run: Promise<void> }>();
@@ -193,10 +210,12 @@ export function openAway(c: Core, others: Others | undefined) {
     w.run = (async () => { try { while (w.again) { const f = w.first; w.again = w.first = false; await pass(id, f); } } catch (e) { log(`[messages] ${(e as Error).message}`); for (const m of held(id)) tell(m.id, { later: "it couldn't be sent now" }); } finally { runs.delete(id); } })();
     return w.run;
   }
-  const goAll = (first: boolean) => Promise.all([...new Set(c.state().held.flatMap((m) => m.host ?? []))].filter(isOther).map((id) => go(id, first)));
-  /** Which hosts work with this one may have changed: what waits for one that doesn't is over. */
+  const goAll = (first: boolean) => { if (c.state().held.some((m) => m.over || (m.host && !isOther(m.host)))) hostsChanged(); return Promise.all([...new Set(c.state().held.flatMap((m) => m.host ?? []))].filter(isOther).map((id) => go(id, first))); };
+  /** Which hosts work with this one may have changed: what waits for one that doesn't is over. (And at the start, and now and
+   *  then: what couldn't be written, or said, before.) */
   function hostsChanged() {
-    for (const m of c.state().held) if (m.host && !isOther(m.host)) over(m, { no: "that host doesn't work with this one any more.", ...(m.there || maybe(m) ? { unsure: true as const } : {}) });
+    for (const m of c.state().held) if (m.over) say(m.id, true);
+    for (const m of c.state().held) if (m.host && !m.over && !isOther(m.host)) over(m, { no: "that host doesn't work with this one any more.", ...(m.there || maybe(m) ? { unsure: true as const } : {}) });
     const st = c.state(), gone = Object.keys(st.away ?? {}).filter((id) => !isOther(id));
     if (gone.length) try { c.commit({ ...st, away: Object.fromEntries(Object.entries(st.away!).filter(([id]) => !gone.includes(id))) }); } catch (e) { log(`[messages] ${(e as Error).message}`); }
   }
@@ -224,7 +243,7 @@ export function openAway(c: Core, others: Others | undefined) {
       if (!isOther(id)) return `Not sent: ${place} doesn't work with this host any more.`;
       if (!shared(id, handle, me.tags).length) return `There's no agent @${handle} on ${place} that shares a tag with you${connected(id) ? "" : `, as far as this host knows (${place} isn't connected now)`}. The person decides that (each conversation's tags).`;
       // (a retried send is one message: while it waits, here or there, or within 20 s of its turn)
-      const key = c.sendKey(me.handle, `${handle}@${id}`, text), find = () => c.state().held.find((x) => c.keyOf(x) === key);
+      const key = c.sendKey(me.handle, `${handle}@${id}`, text), find = () => c.state().held.find((x) => !x.over && c.keyOf(x) === key);
       const was = find();
       if (was && (was.there || maybe(was)) && connected(id)) await ask(id, [was]);
       let same = find();
@@ -255,6 +274,7 @@ export function openAway(c: Core, others: Others | undefined) {
     const r = await end, told = m.text === text ? "" : MASKED;
     if ("no" in r) return r.unsure ? `It isn't known whether ${to} had it: ${r.no}` : `Not delivered: ${r.no}`;
     if ("ok" in r) return `Delivered to ${to}.${told}`;
+    if ("there" in r && !r.queued) return `Delivered to ${to}.${told}`;
     if ("there" in r) return `Delivered to ${to}: it waits there till that agent is done with what it's doing.${told}`;
     return `Held: ${r.later}. It goes as soon as it can.${m.expires ? ` If that isn't by ${new Date(m.expires).toISOString().slice(0, 16).replace("T", " ")} UTC, it's discarded.` : ""}${told}`;
   }
@@ -266,8 +286,8 @@ export function openAway(c: Core, others: Others | undefined) {
     return { agents: l.slice(0, PAGE), ...(l.length > PAGE ? { more: true as const } : {}) };
   }
   /** A message is known by its host's own id for it, under that host: no other's can stand in its way. */
-  const idHere = (host: string, id: string) => `ap-${c.hash(`${host}\0${id}`).slice(0, 32)}`;
-  const wasHere = (host: string, id: string, to: string) => { const conv = HANDLE_RE.test(to) ? c.convOf(to) : undefined, its = idHere(host, id); return conv ? chats.became(conv, its) : c.state().had?.includes(its) ? "had" as const : null; };
+  const idHere = (host: string, id: string) => `${AWAY_ID}${c.hash(`${host}\0${id}`).slice(0, 32)}`;
+  const wasHere = (host: string, id: string, to: string) => { const conv = HANDLE_RE.test(to) ? c.convOf(to) : undefined, its = idHere(host, id), x = conv ? chats.became(conv, its) : null; return x === null && c.state().had?.includes(its) ? "had" as const : x; };
   /** What became of one it brought; null: it isn't here, and it may bring it (again). */
   function became(host: string, m: { id: string; to: string }): Became | null {
     const x = wasHere(host, m.id, m.to);
