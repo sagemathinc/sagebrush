@@ -7,9 +7,9 @@
    }
   },
   "owner": "decision-tree kernel",
-  "reason": "the decision-tree kernel's footprint bound B = min(4 GiB, ARRAY_LIMITS.bytes, the engine's E), retired debt included (fails closed on an inexact sum): MemoryError through memoryGuard before anything is made (design note sklearn-trees r3 section 6)"
+  "reason": "a kernel module's two memory bounds, checked before anything is made: an instance by WebAssembly's 4 GiB address space, the module's whole share with the call's arrays by a quarter of the machine's memory (MemoryError)"
  },
- "src/runtime/skltree.ts :: skltreeBound :: const arr = BigInt(ARRAY_LIMITS.bytes), e = moduleAllowance(); #0": {
+ "src/runtime/skltree.ts :: bounds :: return { space: least(ADDRESS_SPACE, e.space, testBound), memory: least(BigInt(ARRAY_LIMITS.bytes), e.memory, testBound) }; #0": {
   "class": "2",
   "disposition": {
    "2": {
@@ -17,6 +17,56 @@
    }
   },
   "owner": "decision-tree kernel",
-  "reason": "the decision-tree kernel's footprint bound B = min(4 GiB, ARRAY_LIMITS.bytes, the engine's E), retired debt included (fails closed on an inexact sum): MemoryError through memoryGuard before anything is made (design note sklearn-trees r3 section 6)"
+  "reason": "a kernel module's two memory bounds, checked before anything is made: an instance by WebAssembly's 4 GiB address space, the module's whole share with the call's arrays by a quarter of the machine's memory (MemoryError)"
+ },
+ "src/runtime/skltree.ts :: over :: function over(m: KernelModule, committed: number, grow: bigint, beside: bigint): { need: bigint; limit: bigint; fixed: boolean } | null { #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "skltree-footprint"
+   }
+  },
+  "owner": "decision-tree kernel",
+  "reason": "a kernel module's two memory bounds, checked before anything is made: an instance by WebAssembly's 4 GiB address space, the module's whole share with the call's arrays by a quarter of the machine's memory (MemoryError)"
+ },
+ "src/runtime/skltree.ts :: over :: if (held === null) return { need: b.memory + 1n, limit: b.memory, fixed: false }; #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "skltree-footprint"
+   }
+  },
+  "owner": "decision-tree kernel",
+  "reason": "a kernel module's two memory bounds, checked before anything is made: an instance by WebAssembly's 4 GiB address space, the module's whole share with the call's arrays by a quarter of the machine's memory (MemoryError)"
+ },
+ "src/runtime/skltree.ts :: over :: if (own > b.space) return { need: own, limit: b.space, fixed: true }; #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "skltree-footprint"
+   }
+  },
+  "owner": "decision-tree kernel",
+  "reason": "a kernel module's two memory bounds, checked before anything is made: an instance by WebAssembly's 4 GiB address space, the module's whole share with the call's arrays by a quarter of the machine's memory (MemoryError)"
+ },
+ "src/runtime/skltree.ts :: over :: return need > b.memory ? { need, limit: b.memory, fixed: false } : null; #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "skltree-footprint"
+   }
+  },
+  "owner": "decision-tree kernel",
+  "reason": "a kernel module's two memory bounds, checked before anything is made: an instance by WebAssembly's 4 GiB address space, the module's whole share with the call's arrays by a quarter of the machine's memory (MemoryError)"
+ },
+ "src/runtime/skltree.ts :: room :: if (r !== null) memoryGuard(what, r.need, r.limit, who, r.fixed); #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "skltree-footprint"
+   }
+  },
+  "owner": "decision-tree kernel",
+  "reason": "a kernel module's two memory bounds, checked before anything is made: an instance by WebAssembly's 4 GiB address space, the module's whole share with the call's arrays by a quarter of the machine's memory (MemoryError)"
  }
 }

@@ -20,7 +20,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failures = 0, count = 0;
 const ok = (cond, name) => { count++; console.log((cond ? "ok   " : "FAIL ") + name); if (!cond) failures++; return cond; };
 const SW = readFileSync(new URL("./sw.js", import.meta.url), "utf8").replace('"__VERSION__"', '"0000000000000000"').replace("__SHELL__", "[]")
-  .replace("__LAZY__", "[]").replace("__DIGESTS__", "{}").replace("__STALL_LIMIT_MS__", "30000");
+  .replace("__LAZY__", "[]").replace("__PAGES__", "{}").replace("__DIGESTS__", "{}").replace("__STALL_LIMIT_MS__", "30000");
 // (relative: at / the scope is /, at DEEP it is DEEP)
 const PAGE = "<!doctype html><title>t</title><script>navigator.serviceWorker.register('sw.js')</script>";
 const DEEP = "/" + "d".repeat(300) + "/";

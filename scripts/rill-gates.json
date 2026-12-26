@@ -518,6 +518,10 @@
    "decision": "internal",
    "why": "the output streams only (host:sys.*)"
   },
+  "import:time": {
+   "decision": "internal",
+   "why": "how old the last reading of the host's free memory is (mem.py); no program sees the clock through it"
+  },
   "preflight:as.raw": {
    "decision": "refused",
    "why": "as.raw() refused before any argument is evaluated (gate:raw vectors)"

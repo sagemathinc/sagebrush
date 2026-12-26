@@ -22,9 +22,9 @@ const POST_MS = 30_000;
 const WHO_MS = 10_000;
 
 export const TITLE = "Sign out everywhere";
-export const INTRO = "This signs you out in every browser, including this one. Files already in a browser stay there.";
+export const INTRO = "This signs you out in every browser, including this one. This browser removes its copies of your computers' chats, and is no longer paired with them. Other browsers keep their copies: to remove them, open the Agents page in that browser and choose “Remove these chats from this browser”. Files already in a browser stay on that computer.";
 /** (the other browsers' pairings aren't this browser's to end, nor known here) */
-export const PAIRED = "If your other browsers are paired with computers of yours, they stay paired. To end that, forget those computers in each of those browsers.";
+export const PAIRED = "If your other browsers are paired with computers of yours, they stay paired. Through this site they can't reach them until you sign in there again. A browser that is connected to a computer directly, on that same computer, stays connected until you choose Remove for it in the computer's window. A program that uses a relay token stays connected until you revoke the token.";
 export const CHECKING = "Command-line devices, if you have any, stay signed in. Checking for them…";
 export const STAY = "These command-line devices stay signed in:";
 export const GO_TOO = "These command-line devices will be signed out too:";
@@ -48,7 +48,7 @@ export const MAYBE_BROWSERS = "Your browsers may still be signed in.";
 export const NO_DEVICES = "No command-line device is signed in.";
 export const STILL_UNREAD = "They still couldn't be checked. Try again later.";
 export const DEVICES_OUT = "Your command-line devices are signed out.";
-export const UNSEALED = "The removal isn't finished yet: until it is, a new browser can't open My files. It's tried again whenever My files opens.";
+export const UNSEALED = "The removal isn't finished yet: until it is, a new browser can't open My files. Keep this page open and finish it now, or it's tried again whenever My files opens here.";
 export const UNSEALED_UNSEEN = "The removal isn't finished yet, and this browser can't finish it, as it never opened My files. Open Sagebrush in one that did, and it finishes by itself.";
 export const UNSEALED_UNREAD = "It couldn't be checked whether the removal is finished. Until it is, a new browser can't open My files.";
 export const SEALED = "The removal is finished.";

@@ -170,6 +170,8 @@ def InsertBlock(A, B, i, j):
 
 def IsSymmetric(A):
     _, M = _matrix_data("IsSymmetric", A)
+    if M.nrows() != M.ncols():
+        raise _arg_error("IsSymmetric", "Argument 1 is not square")
     return M.is_symmetric()
 
 

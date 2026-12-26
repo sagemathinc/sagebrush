@@ -41,6 +41,26 @@ _CLASSES = {}
 _STACK = []   # objects being constructed, innermost last (_m.cd_self)
 
 
+def not_one(vals, kind):
+    """the error of _m.cs_one: no value, or a list of several, which is MATLAB's error, as its comma-separated-lists page
+    words it for a brace list, not the list's first value"""
+    if not vals:
+        raise _err("Expected one output from a curly brace or dot indexing expression, but there were 0 results.")
+    raise _err("A %s indexing expression produced a comma-separated list with %d values where only a single "
+               "value is allowed." % ("brace '{}'" if kind == "brace" else "dot '.'", len(vals)))
+
+
+def field_one(obj, name, ctx):
+    """obj.name where only one value is allowed: a field of a struct array, or a property of an object array, is a
+    comma-separated list, one value an element; a method of an object array is called once, with the array (ctx: the class
+    whose method asks, with that class's access)"""
+    if type(obj) is _m.Struct or type(obj) is _m.HandleArr:
+        return _m.cs_one(_m.field_cs(obj, name), "dot")
+    if type(obj) is ObjArr and (name in obj.cls.props or name in obj.cls.consts):
+        return _m.cs_one(_m.field_cs(obj, name, ctx), "dot")
+    return _m.cfield(obj, name, ctx)
+
+
 def _attr(attrs, *names):
     """an attribute's value (names case-insensitive, the first given that is set), lowercased, or None"""
     low = {k.lower(): v for k, v in attrs.items()}

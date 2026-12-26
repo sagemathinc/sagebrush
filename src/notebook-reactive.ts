@@ -509,17 +509,21 @@ export class Reactive {
    * budget.  `budget` overrides the notebook's for this action (an agent
    * wanting everything up to date: Infinity).
    */
-  run(ids: string[], opts: { remove?: string[]; budget?: number; all?: boolean; consent?: unknown; pending?: string[]; seen?: Seen; stale?: boolean; goesOn?: GoesOn } = {}): Promise<RunReport> {
+  run(ids: string[], opts: { remove?: string[]; budget?: number; all?: boolean; consent?: unknown; pending?: string[]; seen?: Seen; stale?: boolean; goesOn?: GoesOn; first?: (ids: string[]) => void } = {}): Promise<RunReport> {
     const seen = opts.seen ?? this.seenNow();
     return this.serial(async () => {
       this.goesOn = opts.goesOn ? { ids: new Set(ids), ...opts.goesOn } : null;
+      this.first = opts.first ? { asked: ids, tell: opts.first } : null;
       try {
         return await this.mutateAndRun(ids, opts.remove ?? [], opts.budget ?? this.budget, !!opts.all, opts.consent, opts.pending ?? [], { seen, refresh: !!opts.stale });
       } finally {
-        this.goesOn = null;
+        this.goesOn = this.first = null;
       }
     });
   }
+  // (`run`'s `first`: told, as the action starts, the cells it runs before the first one asked for, because that one
+  // needs them)
+  private first: { asked: string[]; tell: (ids: string[]) => void } | null = null;
 
   // (the action in progress only shows runs that were begun by an earlier page: run's `goesOn`)
   private goesOn: ({ ids: Set<string> } & GoesOn) | null = null;
@@ -1518,6 +1522,11 @@ export class Reactive {
       this.markStale(id, byHand.get(id) === "changed" ? "changed" : this.moduleStale.has(id) ? "module" : byHand.get(id) ?? "ancestor", this.leave.get(id));
     }
     for (const id of order) this.host.status(id, { state: "queued" });
+    if (this.first) {
+      const { asked, tell } = this.first, at = order.findIndex((id) => asked.includes(id));
+      this.first = null;
+      tell(order.slice(0, Math.max(0, at)).filter((id) => required.has(id)));
+    }
     // remote approval: the action's plan, before anything runs (the precount; the person's consent)
     let notSent = new Map<string, string>();
     if (this.host.prepare && order.length) {

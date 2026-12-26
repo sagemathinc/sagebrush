@@ -1,0 +1,17 @@
+{
+ "engine/algo-kmeans/tests/memory.rs :: bytes :: (\"k = n, all but one empty\", peak(|| fit(few, 1, &far, &Options { max_iter: 1, ..once })), (8.0 + 32.0 + 24.0 + 16.0 + 36.0) * m as f64), #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans/tests/memory.rs :: bytes :: assert!(seen >= 0.5 * most, \"{name}: {seen} bytes; the promise of {most} is too large to test anything\"); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans/tests/memory.rs :: bytes :: let once = Options { max_iter: size(1, 2) as u32, tol: 0.0, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ }
+}

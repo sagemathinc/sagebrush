@@ -1,5 +1,5 @@
 // The service worker of sagebrush.space: the notebook works offline, and
-// installs as an app.  web/build.ts fills in VERSION, SHELL, LAZY and DIGESTS.
+// installs as an app.  web/build.ts fills in VERSION, SHELL, LAZY, PAGES and DIGESTS.
 //
 // The app's own files (SHELL, kept when this script installs; LAZY, kept the
 // first time they are fetched online through it or by "download all": the
@@ -9,6 +9,10 @@
 // (?h=, or a library chunk's name: lib/<group>.<kind>.<hash>.json) are
 // cache-first.  Everything else (the Atlas, demos, data a notebook fetches) is
 // not cached.
+//
+// PAGES are the site's other pages that work offline, each with its scripts:
+// once one was opened, all of it is kept (keepPage), and offline that is what
+// is served.
 //
 // The cache is the origin's storage, which any script of the origin can
 // write.  So a kept copy is used only if it is under this build's exact
@@ -23,6 +27,7 @@
 const VERSION = "__VERSION__";
 const SHELL = __SHELL__;
 const LAZY = __LAZY__;
+const PAGES = __PAGES__;
 const DIGESTS = __DIGESTS__;
 const CACHE = "sagebrush-" + VERSION;
 // (web/stall-fetch.js's bound, given by the build: a client's chunk fetch is given up after this long without data)
@@ -34,23 +39,34 @@ const READ_STALL_MS = STALL_LIMIT_MS / 2;
 
 self.addEventListener("install", (ev) => {
   ev.waitUntil((async () => {
-    const cache = await caches.open(CACHE);
+    // (one of the same version may be there and in use: it stays, and what is good in it isn't touched)
+    const had = await caches.has(CACHE), cache = await caches.open(CACHE);
     // (each as the HTTP cache has it; one whose bytes aren't this build's (a name kept across builds, held there with
-    // the last build's) asked of the server again, kept as it was if the server doesn't answer)
+    // the last build's) asked of the server again. Without this build's bytes of each it isn't installed, and the build
+    // before stays, whole: the browser tries again at a later visit)
     try {
       await Promise.all(SHELL.map(async (p) => {
-        const r = await fetch(p);
-        if (!r.ok) throw new TypeError(`${p}: HTTP ${r.status}`);
-        const want = wanted.get(new URL(p, scope).pathname)?.sha256;
-        let keep = r;
-        if (want && hex(await crypto.subtle.digest("SHA-256", await r.clone().arrayBuffer())) !== want) {
-          const again = await fetch(new Request(p, { cache: "no-cache" })).catch(() => null);
-          if (again?.ok) keep = again;
+        const path = new URL(p, scope).pathname, want = wanted.get(path)?.sha256;
+        // (not entryVerified: that takes away what isn't this build's, and the worker in charge may still use it)
+        const kept = had && want && (await cache.match(p)), good = kept && kept.status === 200 && !kept.redirected && (await readExact(kept.body, wanted.get(path).size, true).catch(() => null));
+        if (good && hex(await crypto.subtle.digest("SHA-256", good)) === want) return;
+        for (const how of ["default", "no-cache"]) {
+          const r = await fetch(p, { cache: how });
+          if (!r.ok) throw new TypeError(`${p}: HTTP ${r.status}`);
+          const bytes = await r.arrayBuffer();
+          // (a response made here: one that came by way of a redirect is no kept copy, see checkNow)
+          if (!want || hex(await crypto.subtle.digest("SHA-256", bytes)) === want) return void (await cache.put(p, new Response(bytes, { headers: { "Content-Type": r.headers.get("Content-Type") ?? "" } })));
         }
-        await cache.put(p, keep);
+        throw new Error(`${p}: not this build's`);
       }));
+      // (a page kept from an older build: this build's, before it takes over, so there is never a time without one; with
+      //  the Agents page what every Python cell needs of the library, or its notebooks wouldn't run)
+      const older = (await caches.keys()).filter((k) => k.startsWith("sagebrush-") && k !== CACHE);
+      for (const [p, files] of pages) {
+        for (const k of older) if (await (await caches.open(k)).match(pageKey(p))) { await keepAll([...files, ...pythonOf(p)], older); break; }
+      }
     } catch (e) {
-      await caches.delete(CACHE);
+      if (!had) await caches.delete(CACHE);
       throw e;
     }
     await self.skipWaiting();
@@ -64,6 +80,11 @@ const shellPaths = new Set([...SHELL, ...LAZY].map((p) => new URL(p, scope).path
 const TYPES = {"tzif":"application/octet-stream","bin":"application/octet-stream","html":"text/html; charset=utf-8","js":"text/javascript","json":"application/json","wasm":"application/wasm","css":"text/css","woff2":"font/woff2","png":"image/png","svg":"image/svg+xml","webmanifest":"application/manifest+json"};
 const headersOf = (p, d) => d.headers ?? { "Content-Type": TYPES[p.split(".").pop()], "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp" };
 const wanted = new Map(Object.entries(DIGESTS).map(([p, d]) => [new URL(p, scope).pathname, { ...d, headers: headersOf(p, d) }]));
+// a page of PAGES (or the script that starts one), by its path -> its files' paths, itself the last: it is there only
+// once they all are
+const pages = new Map(Object.entries(PAGES).map(([p, files]) => [new URL(p, scope).pathname, [...files, p].map((f) => new URL(f, scope).pathname)]));
+const pageFiles = new Set([...pages.values()].flat());
+const pageKey = (p) => new Request(new URL(p, scope));
 const MiB = 1 << 20;
 // (timers are N * timeScale; the test build's hook alone may change it, or the estimate it reads)
 let timeScale = 1, estimateFn = () => navigator.storage?.estimate?.();
@@ -236,6 +257,8 @@ self.addEventListener("fetch", (ev) => {
   if (req.headers.has("x-sb-preload")) return; // (preload.ts)
   // the page itself (with any ?open=... or #share link): the cached "./" when offline
   const page = req.mode === "navigate" && (url.pathname === scope.pathname || url.pathname === scope.pathname + "index.html");
+  const part = pageFiles.has(url.pathname) ? url.pathname : req.mode === "navigate" ? [url.pathname.replace(/\/index\.html$/, "/"), url.pathname + "/"].find((p) => pages.has(p)) : null;
+  if (part) return ev.respondWith(fromPage(req, part, ev));
   if (!page && !shellPaths.has(url.pathname)) return;
   const key = page ? new Request(new URL("./", scope)) : req, p = page ? scope.pathname : url.pathname;
   if (url.searchParams.has("h") || /\/lib\/[\w.-]+\.[0-9a-f]{16}\.json$/.test(url.pathname)) {
@@ -251,6 +274,71 @@ self.addEventListener("fetch", (ev) => {
       throw e;
     }
   })());
+});
+
+// A file of PAGES: from the network, and offline the kept one, which is this build's and so are all the others.  (A
+// script named by its build, agents-<build>.js, is the kept one always.)  Nothing that comes from the network here is
+// put in its place: while a deploy goes round it may be another build's.
+async function fromPage(req, p, ev) {
+  const cache = await caches.open(CACHE), mine = () => servedFrom(cache, pageKey(p), p);
+  const named = /-[0-9a-f]{16}\.js$/.test(p) && (await mine());
+  if (named) return named;
+  try {
+    const res = await fetch(req);
+    if (res.ok && pages.has(p)) ev.waitUntil(keepPage(p));
+    return res;
+  } catch (e) {
+    const ok = await mine();
+    if (ok) return ok;
+    if (req.mode !== "navigate") throw e;
+    return new Response(NOT_HERE, { status: 503, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'", "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp", "X-Content-Type-Options": "nosniff" } });
+  }
+}
+const NOT_HERE = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light dark"><title>Offline</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:30em;margin:15vh auto;padding:0 1em}</style><h1>You're offline</h1><p>This page isn't on this device yet. Open it once while you're online, and it works offline too.</p>`;
+// (asked for twice, by the request and by the page itself: once)
+const keeping = new Map();
+const keepPage = (p) => {
+  if (!keeping.has(p)) keeping.set(p, offlineSerial(async () => {
+    if (navigator.connection?.saveData) return;
+    await keepAll(pages.get(p));
+    // (the library's: each by itself, the page is whole without them)
+    for (const c of pythonOf(p)) await offlineKeep(c, null).catch(() => {});
+  }).catch(() => {}).finally(() => keeping.delete(p)));
+  return keeping.get(p);
+};
+// what every Python cell needs of the library, for the page that opens notebooks beside a chat
+const pythonOf = (p) => (p === new URL("agents/", scope).pathname ? [...lazyChunks].filter((c) => /\/(?:core|mod-pyjs-pretty|mod-display-budget)\.(?:src|pre)\./.test(c)) : []);
+// (read whole and compared before it is put, so a good copy is never lost to a bad one, in any browser; `older`: the
+//  caches of builds before, whose copy is as good if it is the same file)
+async function keepAll(files, older = []) {
+  const cache = await caches.open(CACHE);
+  for (const f of files) {
+    if (await entryVerified(cache, pageKey(f), f)) continue;
+    const w = wanted.get(f), release = await reserve(2 * w.size, false);
+    try {
+      let bytes = null;
+      for (const k of older) {
+        const had = await (await caches.open(k)).match(pageKey(f));
+        bytes = had && (await readExact(had.body, w.size, true).catch(() => null));
+        if (bytes && hex(await crypto.subtle.digest("SHA-256", bytes)) === w.sha256) break;
+        bytes = null;
+      }
+      for (const how of bytes ? [] : ["default", "reload"]) {
+        const res = await fetch(pageKey(f), { cache: how, redirect: "error", credentials: "same-origin" });
+        if (res.status !== 200) throw new Error(`${f}: HTTP ${res.status}`);
+        bytes = await readExact(res.body, w.size, true);
+        if (bytes && hex(await crypto.subtle.digest("SHA-256", bytes)) === w.sha256) break;
+        bytes = null;
+      }
+      if (!bytes) throw new Error(`${f}: not this build's`);
+      await cache.put(pageKey(f), new Response(bytes, { headers: { "Content-Type": w.headers["Content-Type"] } }));
+    } finally { release(); }
+  }
+}
+// (a page opened before this script controlled it tells it so)
+self.addEventListener("message", (ev) => {
+  const p = ev.data?.keepPage;
+  if (ev.origin === scope.origin && typeof p === "string" && pages.has(p)) ev.waitUntil(keepPage(p));
 });
 
 // The library's chunks a page fetched before this script controlled it (a
@@ -293,7 +381,10 @@ async function fetchAndKeep(req, key, p, ev) {
   const copy = res.ok && res.type === "basic" && !res.redirected && wanted.has(p) && stored(p, res.clone().body);
   if (copy) {
     ev.waitUntil((async () => {
-      const cache = await caches.open(CACHE), release = await reserve(INGEST, false);
+      const cache = await caches.open(CACHE);
+      // (a good copy stays: what came is the same, or another build's while a deploy goes round)
+      if (await entryVerified(cache, key, p)) return (offlineVerified.add(p), copy.body.cancel());
+      const release = await reserve(INGEST, false);
       try { await cache.put(key, copy); skipRead.delete(String(key?.url ?? key)); } finally { release(); }
       await offlineSerial(async () => (await entryVerified(cache, key, p)) && offlineVerified.add(p));
     })().catch(() => {}));
