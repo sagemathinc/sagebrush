@@ -322,6 +322,18 @@ const { updatesOf } = await import("./page/host-update.ts");
       no ? "…the first isn't kept: neither message goes, and the second choice is made" : "a choice made while another is still being kept: the message sent before it runs without it, the one sent after it with it", [early, said, h.came, h.under]);
     dropLink(l.record.id);
   }
+  for (const late of [false, true]) {
+    // (the mode isn't kept; then the model is changed, once that's known or before, and only then a message sent)
+    const { l, h, send, chats } = await page(); let kept;
+    chats.changing(chat, new Promise((r) => { kept = () => r({ no: "the disk is full", said: false }); }));
+    if (!late) { kept(); await sleep(20); }
+    const model = chats.choose(chat, () => chats.set(chat, { model: "two" }));
+    if (late) { await sleep(20); kept(); }
+    const no = await model; await sleep(20);
+    const one = await send("first"), came = h.came.join(), next = await send("second");
+    ok(no === null && h.set.model === "two" && !!one.failed?.includes("the disk is full") && came === "chat.set" && next === "queued", `a mode that wasn't kept, then the model changed ${late ? "while that isn't known yet" : "after that"}: the next message is given back all the same, once`, [no, one, came, next, h.came]);
+    dropLink(l.record.id);
+  }
   {
     // (the message is given back; Stop meanwhile doesn't wait for the setting)
     const { l, h, far, over, send, back, chats } = await page();
