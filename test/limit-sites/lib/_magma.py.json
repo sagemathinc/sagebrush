@@ -358,6 +358,20 @@
   "owner": "Magma compatibility/runtime memory",
   "reason": "a coercion map's (or its preimage's) sequence or set argument whose elements are collections: their sizes added, refused past the collection bound before any element is coerced"
  },
+ "lib/_magma.py :: _MFinField.__init__ :: if self.q <= _ffsub.EMBED_MAX: #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.embed_max"
+   }
+  },
+  "owner": "Magma compatibility"
+ },
+ "lib/_magma.py :: _MFinField.__init__ :: self.print_powers = tower_base is None or (self.explicit and self.q <= _FF_POWERS_MAX #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Selects power notation as Magma does; it refuses nothing."
+ },
  "lib/_magma.py :: _MOrder.__repr__ :: head = \"Maximal Equation Order of \" if self._is_equation_order() else \"Maximal Order of \" #0": {
   "class": "none",
   "owner": "Magma compatibility",
@@ -597,6 +611,16 @@
   "owner": "Magma compatibility",
   "reason": "shares the existing ff.work reservation across a collection of coefficients"
  },
+ "lib/_magma.py :: _ff_down :: return _ffsub.down(x, S.K, budget, refuse, img) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Passes the existing ff.work allowance through the explicit tower embedding or coordinate conversion."
+ },
+ "lib/_magma.py :: _ff_in_sub :: return _ff_down(x, S, budget, refuse) is not None #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Passes the existing ff.work allowance through the explicit tower embedding or coordinate conversion."
+ },
  "lib/_magma.py :: _ff_into :: budget = [] #0": {
   "class": "none",
   "owner": "Magma compatibility",
@@ -617,13 +641,53 @@
   "owner": "Magma compatibility",
   "reason": "the existing ff.work budget, taken from _sage_ffsub when a collection first has a finite field coordinate; not a new cap"
  },
+ "lib/_magma.py :: _ff_promote :: paid = _ff_collection_budget(U, xs, where) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Reserves the existing ff.work allowance across all operands of a tower promotion."
+ },
  "lib/_magma.py :: _ff_refuse :: bounds: fields of more than EMBED_MAX elements (ff.embed_max), or the work.\"\"\" #0": {
   "class": "none",
   "owner": "finite fields + configuration"
  },
- "lib/_magma.py :: _ff_refuse :: return lambda: MagmaError(\"%s of elements of %s and %s is not supported yet (subfields are computed here only in fields of at most %s elements%s)\" % (what, _ff_desc(A), _ff_desc(B), _ffsub.embed_max_text(), _ffsub.work_clause()), where, where != \"'!'\", pos) #0": {
+ "lib/_magma.py :: _ff_refuse :: return lambda: _FFRefusal(\"%s of elements of %s and %s is not supported yet (subfields are computed here only in fields of at most %s elements%s)\" % (what, _ff_desc(A), _ff_desc(B), _ffsub.embed_max_text(), _ffsub.work_clause()), where, where != \"'!'\", pos) #0": {
   "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
   "owner": "finite fields + configuration"
+ },
+ "lib/_magma.py :: _ff_str :: if F.q <= _FF_POWERS_MAX and F.print_powers: #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Selects power notation for compatible generators under the existing display bound."
+ },
+ "lib/_magma.py :: _ff_tower_coordinates :: def _ff_tower_coordinates(x, S, budget, refuse): #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Passes the existing ff.work allowance through the explicit tower embedding or coordinate conversion."
+ },
+ "lib/_magma.py :: _ff_tower_coordinates :: return _ffsub.coordinates(x, S.K, budget, refuse, img, U.tower_gen) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Passes the existing ff.work allowance through the explicit tower embedding or coordinate conversion."
+ },
+ "lib/_magma.py :: _ff_universe_clash :: if nodes > _COLLECT_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility",
+  "reason": "Use the collection walk's existing memory allowance for tuple slots and field witnesses before comparing universes."
+ },
+ "lib/_magma.py :: _ff_up :: return _ffsub.apply(x, U.K, img, budget, refuse) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Passes the existing ff.work allowance through the explicit tower embedding or coordinate conversion."
  },
  "lib/_magma.py :: _ffm_elim :: if _sff._engine_prime(base) and 0 < n <= _sffmat._ENGINE_CHARPOLY_MAX_N: #0": {
   "class": "none",
@@ -635,10 +699,15 @@
   "owner": "Magma compatibility",
   "reason": "one existing ff.work budget shared by all finite-field entries of a matrix"
  },
- "lib/_magma.py :: _ffm_matrix :: y = _ff_into(F, c, budget, \"'Matrix'\") #0": {
+ "lib/_magma.py :: _ffm_matrix.entry :: return F._magma_coerce(c, budget) #0": {
   "class": "none",
   "owner": "Magma compatibility",
-  "reason": "passes the shared ff.work budget to each finite-field entry's coercion"
+  "reason": "Passes the shared ff.work allowance through every matrix entry, including nested and sparse input."
+ },
+ "lib/_magma.py :: _ffm_matrix.entry :: return _ff_into(F, c, budget, \"'Matrix'\") #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Passes the shared ff.work allowance through every matrix entry, including nested and sparse input."
  },
  "lib/_magma.py :: _ffp_engine :: def _ffp_engine(f, cap, *lens): #0": {
   "class": "none",
@@ -684,6 +753,11 @@
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "one budget of the existing ff.work limit (lib/_limits.py) shared by a vector's entries; not a new cap"
+ },
+ "lib/_magma.py :: _ffvec_coerce :: return _MFFVec(F, [F._magma_coerce(e, budget) for e in x]) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Passes the shared ff.work budget to the coercion of each sequence entry."
  },
  "lib/_magma.py :: _ffvec_coerce :: y = _ff_into(F, e, budget) #0": {
   "class": "none",
@@ -900,6 +974,26 @@
    }
   },
   "owner": "Magma compatibility/matrices"
+ },
+ "lib/_magma.py :: _matrix_shape :: if m * n > _COLLECT_MAX or max(m, n) > _COLLECT_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility",
+  "reason": "Matrices and their spaces share the collection allowance for entries, rows and columns."
+ },
+ "lib/_magma.py :: _matrix_shape :: raise MagmaError(\"a matrix of more than %d entries, rows or columns is not supported yet\" % _COLLECT_MAX, \"'%s'\" % name) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility",
+  "reason": "Matrices and their spaces share the collection allowance for entries, rows and columns."
  },
  "lib/_magma.py :: _memory_error :: for k in (\"what\", \"need_bytes\", \"limit_bytes\", \"allowance_for\", \"record\", \"partial\", \"checkpoint\", \"fixed\"): #0": {
   "class": "none",
