@@ -24,9 +24,9 @@
 //! token or coefficient; the peak's rows are the design's ledger (phase A;
 //! phase B's scaling, product and reduction), each a checked closed form.
 
-use crate::coprime::{self, divexact_in_place, gcd_in_place, Fault, Meter};
+use crate::coprime::{self, divexact_in_place, gcd_in_place, zeroed, Fault, Meter};
 use crate::counted;
-use crate::ledger::{ask, Lent};
+use crate::ledger::{ask, unlent, Lent, REFUSED};
 use crate::zmul::{self, hex, mul_words_schoolbook, schoolbook_work, schoolbook_work64, unpack_digits, SCHOOLBOOK_WORDS};
 use crate::zseries::{bl, preview, INTERNAL_PREFIX};
 use crate::zpoly::{self, compose_charge, ZPoly, COMPOSE_WORK};
@@ -429,10 +429,10 @@ pub struct Lcms {
 /// buffers of the admitted row, freed on return but for L_a and L_b.
 pub fn lcms_metered(a: &Factor, b: &Factor, plan: &PlanA, m: &mut Meter) -> Result<Lcms, Fault> {
     let (lam, d) = (plan.lam as usize, plan.d_max as usize);
-    let mut la = vec![0u64; plan.lam_a as usize + 1];
-    let mut lb = vec![0u64; plan.lam_b as usize + 1];
+    let mut la = zeroed(plan.lam_a as usize + 1)?;
+    let mut lb = zeroed(plan.lam_b as usize + 1)?;
     let ws = coprime::workspace_words(plan.lam).ok_or(Fault::Invariant)? as usize;
-    let mut s = LcmScratch { ws: vec![0u64; ws], q: vec![0u64; d + 1], kx: vec![0u64; d + 1], ky: vec![0u64; d], prod: vec![0u64; lam + 1] };
+    let mut s = LcmScratch { ws: zeroed(ws)?, q: zeroed(d + 1)?, kx: zeroed(d + 1)?, ky: zeroed(d)?, prod: zeroed(lam + 1)? };
     let na = lcm(a, &mut la, &mut s, m, false)?;
     let nb = lcm(b, &mut lb, &mut s, m, false)?;
     Ok(Lcms { la, lb, na, nb, used: m.used() })
@@ -445,6 +445,7 @@ pub fn lcms(a: &Factor, b: &Factor, plan: &PlanA) -> Result<Lcms, String> {
     lcms_metered(a, b, plan, &mut m).map_err(|f| match f {
         Fault::Overrun => format!("the denominators' lcm needs more than {} word operations (fewer or simpler denominators per call)", plan.limit),
         Fault::Invariant => internal("the lcm", f),
+        Fault::Memory => REFUSED.to_string(),
     })
 }
 
@@ -747,7 +748,7 @@ pub fn emit(p: &mut Scaled, plan: &PlanB, out: &mut String) -> Result<u64, Strin
         }
         reduce(&t[..nc], neg, &d[..nd], &mut s, out, meter).map_err(|f| match f {
             Fault::Overrun => format!("the coefficients' reduction needs more than {} word operations (fewer or smaller coefficients per call)", left),
-            Fault::Invariant => internal("a coefficient's reduction", f),
+            Fault::Invariant | Fault::Memory => internal("a coefficient's reduction", f),
         })?;
         kept = out.len();
         Ok(())
@@ -875,10 +876,17 @@ pub fn clear_reply_bound(f: &Factor, bits_l: u64) -> Option<u64> {
     sum(&[Some(22), Some(bits_l.div_ceil(4)), Some(body), Some(f.tokens - 1)])
 }
 
+/// An empty reply with room for `bytes`, allocated fallibly.
+fn room(bytes: u64) -> Result<String, Fault> {
+    let mut out = String::new();
+    out.try_reserve_exact(usize::try_from(bytes).map_err(|_| Fault::Memory)?).map_err(|_| Fault::Memory)?;
+    Ok(out)
+}
+
 /// The scaling's buffers for qpoly_clear (qpoly_mul's ScaleScratch).
-fn clear_scratch(f: &Factor, nl: usize) -> ScaleScratch {
+fn clear_scratch(f: &Factor, nl: usize) -> Result<ScaleScratch, Fault> {
     let (ns, ds) = (f.n_max as usize, f.d_max as usize);
-    ScaleScratch { num: vec![0u64; ns], den: vec![0u64; ds], kx: vec![0u64; nl + 1], q: vec![0u64; nl + 1], prod: vec![0u64; nl + ns + 1] }
+    Ok(ScaleScratch { num: zeroed(ns)?, den: zeroed(ds)?, kx: zeroed(nl + 1)?, q: zeroed(nl + 1)?, prod: zeroed(nl + ns + 1)? })
 }
 
 /// Phase B's admission for qpoly_clear, from the actual lcm: the work
@@ -916,10 +924,11 @@ pub fn clear_reply_lent(f: &Factor, r: u64, caps: &Caps, lender: Lent) -> Result
         return Ok("{\"ok\":{\"d\":\"1\",\"c\":\"\"}}".to_string());
     };
     let mut m = Meter::new(plan.limit);
-    ask(&lender, plan.peak - r)?;
+    ask(&lender, plan.peak - r, 0)?;
     clear_metered_lent(f, r, caps, &plan, &mut m, &lender).map_err(|e| match e {
         ClearError::Refused(s) => s,
         ClearError::Fault(Fault::Overrun, true) => format!("the denominators' lcm needs more than {} word operations (fewer or simpler denominators per call)", plan.limit),
+        ClearError::Fault(Fault::Memory, _) => unlent(&lender, plan.peak - r),
         ClearError::Fault(f, _) => internal("the cleared denominators", f),
     })
 }
@@ -935,9 +944,9 @@ pub enum ClearError {
 /// admission needs it).
 pub fn clear_lcm(f: &Factor, plan: &PlanClear, m: &mut Meter) -> Result<Vec<u64>, Fault> {
     let (lam, d) = (plan.lam as usize, plan.d_max as usize);
-    let mut l = vec![0u64; lam + 1];
+    let mut l = zeroed(lam + 1)?;
     let ws = coprime::workspace_words(plan.lam).ok_or(Fault::Invariant)? as usize;
-    let mut s = LcmScratch { ws: vec![0u64; ws], q: vec![0u64; d + 1], kx: vec![0u64; d + 1], ky: vec![0u64; d], prod: vec![0u64; lam + 1] };
+    let mut s = LcmScratch { ws: zeroed(ws)?, q: zeroed(d + 1)?, kx: zeroed(d + 1)?, ky: zeroed(d)?, prod: zeroed(lam + 1)? };
     let nl = lcm(f, &mut l, &mut s, m, true)?;
     l.truncate(nl);
     Ok(l)
@@ -949,22 +958,17 @@ pub fn clear_metered(f: &Factor, r: u64, caps: &Caps, plan: &PlanClear, m: &mut 
 }
 
 fn clear_metered_lent(f: &Factor, r: u64, caps: &Caps, plan: &PlanClear, m: &mut Meter, lender: &Lent) -> Result<String, ClearError> {
-    let (lam, d) = (plan.lam as usize, plan.d_max as usize);
-    let mut l = vec![0u64; lam + 1];
-    let nl = {
-        let ws = coprime::workspace_words(plan.lam).ok_or(ClearError::Fault(Fault::Invariant, false))? as usize;
-        let mut s = LcmScratch { ws: vec![0u64; ws], q: vec![0u64; d + 1], kx: vec![0u64; d + 1], ky: vec![0u64; d], prod: vec![0u64; lam + 1] };
-        lcm(f, &mut l, &mut s, m, true).map_err(|e| ClearError::Fault(e, true))?
-    };
-    let (bound, peak) = admit_clear_b(f, &l[..nl], plan, m.used(), r, caps).map_err(ClearError::Refused)?;
-    ask(lender, peak - r).map_err(ClearError::Refused)?;
+    let l = clear_lcm(f, plan, m).map_err(|e| ClearError::Fault(e, true))?;
+    let nl = l.len();
+    let (bound, peak) = admit_clear_b(f, &l, plan, m.used(), r, caps).map_err(ClearError::Refused)?;
+    ask(lender, peak - r, 8 * l.capacity() as u64).map_err(ClearError::Refused)?;
     let fault = |e| ClearError::Fault(e, false);
-    let mut out = String::with_capacity(bound as usize);
+    let mut out = room(bound).map_err(fault)?;
     out.push_str("{\"ok\":{\"d\":\"");
     m.add(nl + 1).map_err(fault)?;
     hex(&mut out, &l[..nl]);
     out.push_str("\",\"c\":\"");
-    let mut s = clear_scratch(f, nl);
+    let mut s = clear_scratch(f, nl).map_err(fault)?;
     for (i, tok) in f.text.split(',').enumerate() {
         if i > 0 {
             out.push(',');
@@ -997,14 +1001,16 @@ fn compose_fault(fault: Fault) -> String {
     match fault {
         Fault::Overrun => COMPOSE_WORK.to_string(),
         Fault::Invariant => internal("the composition", fault),
+        Fault::Memory => REFUSED.to_string(),
     }
 }
 
 /// Clear the coefficients on the caller's meter, keeping the integers in
 /// memory for composition instead of making and parsing a qpoly_clear reply.
 fn compose_coeffs(f: &Factor, len: usize, d: &[u64], m: &mut Meter) -> Result<ZPoly, String> {
-    let mut scratch = clear_scratch(f, d.len());
-    let mut coeffs = Vec::with_capacity(len);
+    let mut scratch = clear_scratch(f, d.len()).map_err(compose_fault)?;
+    let mut coeffs = Vec::new();
+    coeffs.try_reserve_exact(len).map_err(|_| REFUSED.to_string())?;
     for tok in f.text.split(',').take(len) {
         let (negative, n, den) = parts(tok);
         let nn = parse_hex(n, &mut scratch.num, m).map_err(compose_fault)?;
@@ -1123,14 +1129,15 @@ pub fn compose_reply<R>(
 }
 
 fn emit_composition(f: &[BigInt], d: &BigInt, bound: usize, m: &mut Meter) -> Result<String, String> {
-    let mut out = String::with_capacity(bound);
+    let mut out = room(bound as u64).map_err(compose_fault)?;
     out.push_str("{\"ok\":\"");
     let dw = d.to_u64_digits().1;
     let hi = zpoly::max_bits(f).div_ceil(64).max(dw.len() as u64) as usize;
-    let mut scratch = (!d.is_one()).then(|| ReduceScratch {
-        ws: vec![0; coprime::workspace_words(hi as u64).unwrap() as usize],
-        kx: vec![0; hi + 1], ky: vec![0; hi + 1], q1: vec![0; hi + 1], q2: vec![0; dw.len() + 1],
+    let buffers = || Ok(ReduceScratch {
+        ws: zeroed(coprime::workspace_words(hi as u64).ok_or(Fault::Memory)? as usize)?,
+        kx: zeroed(hi + 1)?, ky: zeroed(hi + 1)?, q1: zeroed(hi + 1)?, q2: zeroed(dw.len() + 1)?,
     });
+    let mut scratch = if d.is_one() { None } else { Some(buffers().map_err(compose_fault)?) };
     let mut words = Vec::with_capacity(hi);
     for (i, c) in f.iter().enumerate() {
         if i != 0 {

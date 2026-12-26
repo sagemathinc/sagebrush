@@ -151,12 +151,12 @@ impl Divisor {
 
 /// Parse the divisor's first m + 1 tokens into its fixed storage (at most
 /// its scan's limb sum).  Charges each parse.
-fn load_divisor(b: &Factor, plan: &Plan, m: &mut Meter) -> Result<Divisor, DivFault> {
+fn load_divisor(b: &Factor, plan: &Plan, led: &Words, m: &mut Meter) -> Result<Divisor, DivFault> {
     let _p = sagebrush_interrupt::enter("divrem load");
     sagebrush_interrupt::check_coarse();
     let w = plan.m as usize + 1;
-    let mut limbs = fixed_words(b.n_sum as usize)?;
-    let mut rows = fixed_vec(w)?;
+    let mut limbs = fixed_words(led, b.n_sum as usize)?;
+    let mut rows = fixed_vec(led, w)?;
     let mut at = 0usize;
     for tok in b.text.split(',').take(w) {
         let (neg, num, _) = parts(tok);
@@ -188,7 +188,7 @@ impl Divided<'_> {
 /// refusal).  Every buffer it makes is ledger-owned and freed on return,
 /// but for the two arenas.
 pub fn divide_z<'l>(a: &Factor, b: &Factor, plan: &Plan, led: &'l Words, m: &mut Meter) -> Result<Divided<'l>, DivFault> {
-    let d = load_divisor(b, plan, m)?;
+    let d = load_divisor(b, plan, led, m)?;
     let _p = sagebrush_interrupt::enter("divrem divide");
     sagebrush_interrupt::check_coarse();
     let (w, k) = (plan.m as usize + 1, plan.k as usize);
@@ -198,7 +198,7 @@ pub fn divide_z<'l>(a: &Factor, b: &Factor, plan: &Plan, led: &'l Words, m: &mut
     let skip = (a.tokens - plan.n - 1) as usize;
     let mut toks = skip_polled(a.text.rsplit(','), skip);
     // the window: slot(l) = ring[(h + l) % w] holds degree (top - m + l)
-    let mut ring: Vec<Coef<'l>> = fixed_vec(w)?;
+    let mut ring: Vec<Coef<'l>> = fixed_vec(led, w)?;
     for _ in 0..w {
         ring.push(Coef::new(led, 0, m)?);
     }
@@ -620,6 +620,12 @@ pub fn fixed_rows_q(b: &Factor, m: u64, r: u64, pa: &qpoly::PlanA, nb_words: u64
         .checked_add(OVERHEAD_WORDS)
 }
 
+/// [`fixed_rows_q`] for a dividend of lower degree, its own remainder: no
+/// divisor is cleared and there is no window.
+fn lower_rows_q(r: u64, pa: &qpoly::PlanA) -> Option<u64> {
+    r.div_ceil(8).checked_add(pa.lam_a.checked_add(1)?)?.checked_add(pa.lam_b.checked_add(1)?)?.checked_add(OVERHEAD_WORDS)
+}
+
 /// Phase A for Q, the `divrem clear` phase: the two lcms (qpoly_mul's, on
 /// the call's meter), polled at its start.
 pub fn clear_q(a: &Factor, b: &Factor, pa: &qpoly::PlanA, m: &mut Meter) -> Result<qpoly::Lcms, Fault> {
@@ -657,17 +663,19 @@ pub fn reply_q_lent(a: &Factor, b: &Factor, r: u64, caps: &qpoly::Caps, lender: 
     let lcm_refusal = |f: Fault| match f {
         Fault::Overrun => format!("the denominators' lcm needs more than {} word operations (fewer or simpler denominators per call)", pa.limit),
         Fault::Invariant => format!("{}: the lcm (Invariant)", INTERNAL_PREFIX),
+        Fault::Memory => unlent(&lender, pa.peak - r),
     };
-    ask(&lender, pa.peak - r)?;
+    ask(&lender, pa.peak - r, 0)?;
     let l = clear_q(a, b, &pa, &mut m).map_err(lcm_refusal)?;
     let (n, mm) = (na - 1, nb - 1);
-    let fixed = fixed_rows_q(b, mm, r, &pa, l.nb as u64).ok_or_else(|| "the division's size overflows".to_string())?;
+    let fixed = if n < mm { lower_rows_q(r, &pa) } else { fixed_rows_q(b, mm, r, &pa, l.nb as u64) }.ok_or_else(|| "the division's size overflows".to_string())?;
     let cap = caps.int.peak / 8;
     if fixed > cap {
         return Err(format!("the memory (bytes) = {} is more than {} ({})", fixed.saturating_mul(8), caps.int.peak, HOW));
     }
     let plan = Plan { n, m: mm, k: if n >= mm { n - mm + 1 } else { 0 }, fixed, limit: cap - fixed, work: pa.limit };
     let led = Words::lent(plan.limit, plan.fixed - r.div_ceil(8), &lender);
+    led.lay(l.la.capacity() + l.lb.capacity());
     led.open().and_then(|()| reply_q_on(a, b, &plan, &pa, l, &led, &mut m)).map_err(|f| lent_text(&led, f, &plan, is_lent))
 }
 
@@ -766,8 +774,8 @@ pub fn divide_q<'l>(a: &Factor, b: &Factor, plan: &Plan, pa: &qpoly::PlanA, l: q
     let (d, beta_n, beta_d) = {
         let _p = sagebrush_interrupt::enter("divrem load");
         sagebrush_interrupt::check_coarse();
-        let mut limbs = fixed_words(b.n_sum as usize + w * nb)?;
-        let mut rows: Vec<(usize, usize, bool)> = fixed_vec(w)?;
+        let mut limbs = fixed_words(led, b.n_sum as usize + w * nb)?;
+        let mut rows: Vec<(usize, usize, bool)> = fixed_vec(led, w)?;
         let mut at = 0usize;
         let mut c = Coef::tagged(led, 0, "q1 scratch", m)?;
         let mut q1 = QScratch::new(led, "q1 scratch", m)?;
@@ -860,7 +868,7 @@ pub fn divide_q<'l>(a: &Factor, b: &Factor, plan: &Plan, pa: &qpoly::PlanA, l: q
     // the window, slot(l) = ring[(h + l) % w], from the dividend's top
     let skip = (a.tokens - plan.n - 1) as usize;
     let mut toks = skip_polled(a.text.rsplit(','), skip);
-    let mut ring: Vec<Coef<'l>> = fixed_vec(w)?;
+    let mut ring: Vec<Coef<'l>> = fixed_vec(led, w)?;
     for _ in 0..w {
         ring.push(Coef::new(led, 0, m)?);
     }

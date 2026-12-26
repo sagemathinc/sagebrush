@@ -437,6 +437,17 @@ impl Lender for Loan {
     }
 }
 
+/// The text `e` of a call with its memory reserved here, `bytes` at most: a
+/// buffer it could not allocate is the ledger's typed memory reply.
+fn unallocated(what: &'static str, bytes: u64, e: String) -> String {
+    if e == sagebrush_arith::ledger::REFUSED {
+        if let Some(l) = Loan::new(what) {
+            l.failed(bytes);
+        }
+    }
+    e
+}
+
 /// A product's peak, reserved while it runs: refused, the ledger's typed
 /// memory reply.  Up to zmul's PEAK_MAX (64 MiB) nothing is asked, as for the
 /// ops with that cap: small products are the most frequent calls.
@@ -481,7 +492,12 @@ fn qpoly_mul(req: &str, op: &SeriesOp) -> Result<String, String> {
     let (a, b) = (need(get_str(a, "a", name)?, "a", name)?, need(get_str(b, "b", name)?, "b", name)?);
     let pre = |e: String| format!("{}: {}", name, e);
     let (ca, cb) = (qpoly::scan_any(a).map_err(pre)?, qpoly::scan_any(b).map_err(pre)?);
-    qpoly::reply_reserved(&ca, &cb, req.len() as u64, &qpoly::NO_CAPS, hold).map_err(pre)
+    let held = std::cell::Cell::new(0);
+    let hold = |bytes| {
+        held.set(bytes);
+        hold(bytes)
+    };
+    qpoly::reply_reserved(&ca, &cb, req.len() as u64, &qpoly::NO_CAPS, hold).map_err(|e| pre(unallocated("this product of polynomials", held.get(), e)))
 }
 
 /// qpoly_clear: {a} -> {"d": the lcm of the nonzero numerators'
@@ -589,7 +605,9 @@ fn poly_compose(req: &str, op: &SeriesOp) -> Result<String, String> {
     let (a, b) = (need(get_str(a, "a", name)?, "a", name)?, need(get_str(b, "b", name)?, "b", name)?);
     let pre = |e: String| format!("{}: {}", name, e);
     let (ca, cb) = (qpoly::scan_any(a).map_err(pre)?, qpoly::scan_any(b).map_err(pre)?);
+    let held = std::cell::Cell::new(0);
     qpoly::compose_reply(&ca, &cb, req.len() as u64, |bytes| {
+        held.set(bytes);
         sagebrush_ledger::reserve("polynomial composition", bytes).map_err(|e| {
             let message = e.to_string();
             if let sagebrush_ledger::EngineError::Memory(r) = e {
@@ -597,5 +615,5 @@ fn poly_compose(req: &str, op: &SeriesOp) -> Result<String, String> {
             }
             message
         })
-    }).map_err(pre)
+    }).map_err(|e| pre(unallocated("polynomial composition", held.get(), e)))
 }

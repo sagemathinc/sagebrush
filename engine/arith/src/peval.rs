@@ -21,7 +21,7 @@
 //! ledger, the reply reserved exactly and written without allocating.
 
 use crate::coprime::{Fault, Meter};
-use crate::ledger::{ask, skip_polled, token_end_polled, Coef, DivFault, Lent, Words, REFUSED};
+use crate::ledger::{ask, skip_polled, token_end_polled, unlent, Coef, DivFault, Lent, Words, REFUSED};
 use crate::pdivrem::{norm_len, token_bytes, OVERHEAD_WORDS};
 use crate::pscale::{load, mul_word, quotient, reserve_reply, token_reply, Ints, FIXED_BYTES};
 use crate::qpoly::{self, bits, parts, Factor};
@@ -369,13 +369,16 @@ pub fn reply_lent(a: &Factor, b: &Factor, r: u64, caps: &qpoly::Caps, lender: Le
         }
     }
     let Ok(plan) = admitted else { return Err(format!("{}: a short answer past its branch", INTERNAL_PREFIX)) };
-    ask(&lender, plan.clear.peak - r)?;
+    ask(&lender, plan.clear.peak - r, 0)?;
     let d = clear(a, &plan, &mut m).map_err(|f| match f {
         Fault::Overrun => format!("the denominators' lcm needs more than {} word operations (fewer or simpler denominators per call)", plan.work),
         Fault::Invariant => format!("{}: the lcm (Invariant)", INTERNAL_PREFIX),
+        Fault::Memory => unlent(&lender, plan.clear.peak - r),
     })?;
     let (bound, fixed, limit) = admit_b(a, b, &d, &plan, r, caps)?;
-    let led = Words::lent(limit, d.len() as u64 + OVERHEAD_WORDS, &lender);
+    // (D in the lcm phase's buffer, longer than D)
+    let led = Words::lent(limit, d.capacity() as u64 + OVERHEAD_WORDS, &lender);
+    led.lay(d.capacity());
     reply_on(a, b, &d, &plan, bound, &led, &mut m).map_err(|f| text(led.end(f), plan.work, fixed, limit))
 }
 

@@ -4,7 +4,7 @@
 //! [`Coef`] and [`Arena`] reserve before they allocate and release when
 //! dropped; `fixed_words` and `fixed_vec` allocate the fixed rows fallibly.
 
-use crate::coprime::{Fault, Meter};
+use crate::coprime::{zeroed, Fault, Meter};
 use crate::cost::Family;
 #[cfg(test)]
 use crate::qpoly::bits;
@@ -27,6 +27,7 @@ impl From<Fault> for DivFault {
         match f {
             Fault::Overrun => DivFault::Work,
             Fault::Invariant => DivFault::Invariant,
+            Fault::Memory => DivFault::Memory,
         }
     }
 }
@@ -51,16 +52,25 @@ pub trait Lender {
 pub type Lent = Option<Rc<dyn Lender>>;
 
 /// A phase of `bytes` in all beside the request, not on a word ledger (its
-/// peak a closed form), asked for before it allocates anything.
-pub(crate) fn ask(lender: &Lent, bytes: u64) -> Result<(), String> {
+/// peak a closed form), `live` of them allocated already, asked for before it
+/// allocates anything more.
+pub(crate) fn ask(lender: &Lent, bytes: u64, live: u64) -> Result<(), String> {
     match lender {
-        Some(l) if bytes > UNASKED && l.lend(bytes, 0).is_none() => Err(REFUSED.to_string()),
+        Some(l) if bytes > UNASKED && l.lend(bytes, live).is_none() => Err(REFUSED.to_string()),
         _ => Ok(()),
     }
 }
 
+/// Such a phase's allocation failed: told to the lender, and the text.
+pub(crate) fn unlent(lender: &Lent, bytes: u64) -> String {
+    if let Some(l) = lender {
+        l.failed(bytes);
+    }
+    REFUSED.to_string()
+}
+
 /// A refused call's text where the lender's own refusal isn't shown.
-pub(crate) const REFUSED: &str = "the call's memory was refused";
+pub const REFUSED: &str = "the call's memory was refused";
 
 /// The live word ledger: the words reserved by the buffers alive now
 /// (`live`, never above `limit`), and their high-water mark.  A reservation
@@ -80,6 +90,8 @@ pub struct Words {
     lender: Lent,
     lent: Cell<u64>,
     beside: u64,
+    /// those of them allocated so far (a measured ledger sees them)
+    laid: Cell<u64>,
     /// (tests) each reservation's owner tag and its requirement: the least
     /// starting limit at which it succeeds (live + the words it reserves,
     /// less the fixed rows' words credited before it)
@@ -99,6 +111,7 @@ impl Words {
             lent: Cell::new(if lender.is_some() { UNASKED / 8 } else { u64::MAX }),
             lender: lender.as_ref().map(Rc::clone),
             beside,
+            laid: Cell::new(0),
             live: Cell::new(0),
             limit: Cell::new(limit),
             high: Cell::new(0),
@@ -112,6 +125,10 @@ impl Words {
     pub(crate) fn open(&self) -> Result<(), DivFault> {
         self.borrow_to(0)
     }
+    /// `n` more words of the fixed rows are allocated.
+    pub(crate) fn lay(&self, n: usize) {
+        self.laid.set(self.laid.get().saturating_add(n as u64).min(self.beside));
+    }
     /// Have `l` live words and the fixed rows lent.
     fn borrow_to(&self, l: u64) -> Result<(), DivFault> {
         // (a freed fixed row's words went to the limit, not to new memory)
@@ -120,7 +137,8 @@ impl Words {
             return Ok(());
         }
         let Some(lender) = &self.lender else { return Ok(()) };
-        let bytes = lender.lend(all.checked_mul(8).ok_or(DivFault::Memory)?, 8 * self.live.get()).ok_or(DivFault::Memory)?;
+        let live = self.live.get() + self.laid.get().saturating_sub(self.credited.get());
+        let bytes = lender.lend(all.checked_mul(8).ok_or(DivFault::Memory)?, 8 * live).ok_or(DivFault::Memory)?;
         self.lent.set(bytes / 8);
         Ok(())
     }
@@ -274,19 +292,19 @@ pub(crate) fn track(_x: &[u64]) {
 
 /// A fixed row of `n` zeroed words, allocated fallibly: an allocation
 /// failure is the memory refusal, never an abort.  Its words are counted in
-/// the fixed rows, not the ledger.
-pub(crate) fn fixed_words(n: usize) -> Result<Vec<u64>, DivFault> {
-    let mut v = Vec::new();
-    v.try_reserve_exact(n).map_err(|_| DivFault::Memory)?;
-    v.resize(n, 0);
+/// the ledger's fixed rows, not its live words.
+pub(crate) fn fixed_words(led: &Words, n: usize) -> Result<Vec<u64>, DivFault> {
+    let v = zeroed(n)?;
+    led.lay(n);
     Ok(v)
 }
 
 /// A fixed row's empty vector with room for `n` items, allocated fallibly
 /// (pushes within it allocate nothing).
-pub(crate) fn fixed_vec<T>(n: usize) -> Result<Vec<T>, DivFault> {
+pub(crate) fn fixed_vec<T>(led: &Words, n: usize) -> Result<Vec<T>, DivFault> {
     let mut v = Vec::new();
     v.try_reserve_exact(n).map_err(|_| DivFault::Memory)?;
+    led.lay(n * std::mem::size_of::<T>() / 8);
     Ok(v)
 }
 
@@ -584,6 +602,16 @@ mod lender_tests {
         assert_eq!(book.failed.get(), 0);
         led.end(DivFault::Memory);
         assert_eq!(book.failed.get(), 8 * (live + 10));
+        // (an allocated fixed row is live, until it is freed)
+        let led = Words::lent(u64::MAX / 8, 30, &lender);
+        let row = fixed_words(&led, 20).unwrap();
+        led.reserve(free - 30).unwrap();
+        led.reserve(1).unwrap();
+        assert_eq!(book.asked.borrow().last(), Some(&(UNASKED + 8, UNASKED - 80)));
+        drop(row);
+        led.credit(20).unwrap();
+        led.reserve(21).unwrap();
+        assert_eq!(book.asked.borrow().last(), Some(&(UNASKED + 16, UNASKED - 232)));
         // (fixed rows past it are asked for before anything is reserved)
         let led = Words::lent(u64::MAX / 8, free + 101, &lender);
         assert_eq!(led.open(), Err(DivFault::Memory));

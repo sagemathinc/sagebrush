@@ -180,11 +180,22 @@ pub const fn row_fixed_work(ld: u64, l: u64) -> Option<u64> {
 }
 
 /// Why a check stopped without an answer: the admitted work ran out (an
-/// error in the bound: internal), or an invariant failed (internal).
+/// error in the bound: internal), an invariant failed (internal), or a
+/// buffer could not be allocated ([`zeroed`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fault {
     Overrun,
     Invariant,
+    Memory,
+}
+
+/// A buffer of `n` zeroed words, allocated fallibly: a failure is
+/// [`Fault::Memory`], never an abort.
+pub(crate) fn zeroed(n: usize) -> Result<Vec<u64>, Fault> {
+    let mut v = Vec::new();
+    v.try_reserve_exact(n).map_err(|_| Fault::Memory)?;
+    v.resize(n, 0);
+    Ok(v)
 }
 
 /// The work meter: units used against a limit, and Stop polls.
