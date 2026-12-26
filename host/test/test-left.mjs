@@ -4,7 +4,7 @@
 //   bun host/test/test-left.mjs
 // ci: checks.1 order=91 runner=bun
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ClaudeDriver } from "../src/agents/claude.ts";
 import { runningPrograms } from "../src/agents/left.ts";
@@ -159,8 +159,8 @@ runningPrograms(${JSON.stringify(dir)}).endLeft(); setTimeout(() => { writeFileS
 {
   const log = join(home, "claude-runs"), was = process.env.STUB_LOG, work = join(home, "work-s");
   const make = (id, bin, o) => new ClaudeDriver({ cwd: work, bin: () => bin, privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "x", session: () => ({ id, started: false }), started() {}, ...o });
-  process.env.STUB_LOG = log;
-  const folder = (c) => { const at = join(c, "projects", work.replace(/[^A-Za-z0-9]/g, "-")); mkdirSync(at, { recursive: true }); return at; };
+  process.env.STUB_LOG = log; mkdirSync(work, { recursive: true });
+  const folder = (c) => { const at = join(c, "projects", realpathSync(work).replace(/[^A-Za-z0-9]/g, "-")); mkdirSync(at, { recursive: true }); return at; };
   const how = async (id, line, o = {}, account = { id: "default", configDir: join(home, "claude-s") }) => {
     const at = line === null || line ? folder(account.configDir) : "";
     if (line) writeFileSync(join(at, `${id}.jsonl`), JSON.stringify(line) + "\n");
