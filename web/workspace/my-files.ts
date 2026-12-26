@@ -155,6 +155,8 @@ export type MyFilesView = {
   tooLarge?: string[];
   /** files in Cloud this browser can't take (a document of a later version, a name not allowed here): only there */
   unread?: string[];
+  /** files in Cloud that this browser has no room for: as many are here, or in their folder, as may be */
+  noRoom?: string[];
   /** names Cloud and this browser can't both have (a file where the other has a folder, say): each stays where it is */
   nameTaken?: string[];
   /** …those of which both versions can't be kept side by side, for the path leaves no room for a copy's name */
@@ -204,6 +206,7 @@ export type MyFilesHost = {
 export type Leaving = { files: string[]; left: Promise<string[]> };
 
 const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+const except = (all: string[] | undefined, those: string[]) => { const not = new Set(those), left = all?.filter((p) => !not.has(p)); return left?.length ? left : undefined; };
 /** `all` without `those` and what is in a folder at one of their names (undefined when none is left). */
 const apartFrom = (all: string[] | undefined, those: string[] | undefined) => { const left = all?.filter((p) => !those?.some((q) => p === q || p.startsWith(q + "/"))); return left?.length ? left : undefined; };
 const nameOf = (p: string) => p.slice(p.lastIndexOf("/") + 1);
@@ -221,7 +224,7 @@ const LOCKED: Record<Need, string> = {
 };
 
 /** The status line: saved, waiting to sync, offline, a conflict; and why it can't sync, when it can't. */
-export function lineOf(v: Pick<MyFilesView, "state" | "need" | "other" | "pending" | "conflicts" | "message" | "quota" | "tooLarge" | "unread" | "nameTaken" | "tooLong">): string {
+export function lineOf(v: Pick<MyFilesView, "state" | "need" | "other" | "pending" | "conflicts" | "message" | "quota" | "tooLarge" | "unread" | "noRoom" | "nameTaken" | "tooLong">): string {
   const waiting = v.pending > 0 ? `${plural(v.pending, "change")} waiting to sync` : "";
   let s: string;
   switch (v.state) {
@@ -241,6 +244,7 @@ export function lineOf(v: Pick<MyFilesView, "state" | "need" | "other" | "pendin
   if (v.conflicts.length) s += ` · conflict: both versions kept (${v.conflicts.length === 1 ? nameOf(v.conflicts[0]) : plural(v.conflicts.length, "copy", "copies")})`;
   if (v.tooLarge?.length) s += ` · kept only here, too large for Cloud (over 64 MiB): ${v.tooLarge.length === 1 ? nameOf(v.tooLarge[0]) : plural(v.tooLarge.length, "file")}`;
   if (v.unread?.length) s += ` · only in Cloud, can't be opened here: ${v.unread.length === 1 ? nameOf(v.unread[0]) : plural(v.unread.length, "file")}`;
+  if (v.noRoom?.length) s += ` · ${v.noRoom.length === 1 ? `${nameOf(v.noRoom[0])} is` : `${plural(v.noRoom.length, "file")} are`} only in Cloud: this browser, or a folder in it, holds as many files as it can. Nothing was lost`;
   if (v.nameTaken?.length) s += ` · not synced, something else has the name (rename one): ${v.nameTaken.length === 1 ? nameOf(v.nameTaken[0]) : plural(v.nameTaken.length, "file")}`;
   if (v.tooLong?.length) s += ` · not synced, Cloud has another version and the path is too long to keep both (rename or move it): ${v.tooLong.length === 1 ? nameOf(v.tooLong[0]) : plural(v.tooLong.length, "file")}`;
   return s;
@@ -1003,7 +1007,7 @@ export class MyFiles {
       const hv = this.holderView;
       // (none has said anything yet, nor may there be one: "saved" is only ever said once Cloud was asked)
       const alone = this.view.state === "locked" ? "locked" : "syncing";
-      this.set({ state: hv && hv.state !== "starting" ? hv.state : this.online() ? alone : "offline", ...(hv?.message ? { message: hv.message } : {}), need: hv ? hv.need : this.view.need, unread: hv?.unread, nameTaken: hv?.nameTaken, tooLong: hv?.tooLong, ...(hv?.quota ? { quota: true } : { quota: undefined }) });
+      this.set({ state: hv && hv.state !== "starting" ? hv.state : this.online() ? alone : "offline", ...(hv?.message ? { message: hv.message } : {}), need: hv ? hv.need : this.view.need, unread: hv?.unread, noRoom: hv?.noRoom, nameTaken: hv?.nameTaken, tooLong: hv?.tooLong, ...(hv?.quota ? { quota: true } : { quota: undefined }) });
       return;
     }
     if (!this.sync.unlocked) return this.set({ state: "locked" });
@@ -1026,7 +1030,7 @@ export class MyFiles {
         else this.told = null;
         if (s.conflicts.length) this.addConflicts(s.conflicts);
         this.tooLarge = new Map(Object.entries(s.too_large_at ?? {}));
-        this.set({ state: "saved", message: undefined, quota: undefined, unread: s.unread, nameTaken: apartFrom(s.name_taken, s.too_long), tooLong: s.too_long });
+        this.set({ state: "saved", message: undefined, quota: undefined, unread: s.no_room ? except(s.unread, s.no_room) : s.unread, noRoom: s.no_room, nameTaken: apartFrom(s.name_taken, s.too_long), tooLong: s.too_long });
         // (Cloud answered as this account: it is the one signed in here, and everything it changed is sent)
         forgetAway(this.me, this.askedAt);
         if (accountStill(this.me, this.askedAt)) this.kick(0);
