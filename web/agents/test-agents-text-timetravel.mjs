@@ -140,6 +140,24 @@ await suite(async ({ ev, seen, until, send, press, rename, go, row, exceptions, 
   const bin = await ev(`${mine}.trash("/own2.md").then((e) => e.path)`), kept1 = (await own()).length;
   await ev(`${mine}.unlink(${JSON.stringify(bin)}).then(() => true)`);
   ok("TT-own-gone", kept1 === 1 && await (async () => { for (const t = Date.now(); Date.now() - t < 5000; await sleep(100)) if (!(await own()).length) return true; return false; })(), "in the Trash its versions stay; deleted for good, they go too", await kept());
+
+  // ---- a sign-out in another tab: the host's files' versions go; this browser's own, and the notebooks', aren't touched
+  await ev(`${mine}.create("/stays.md", "# Stays\\n").then(() => true)`);
+  await until(`!!${ownRow("stays.md")}`, 10000); await press(ownRow("stays.md")); await until(`${q(".place-name")}?.textContent === "stays.md" && !!${q(".doc h1")}`, 10000);
+  await edit(); await typeAtEnd(" here");
+  await ev(`new Promise((ok) => { const r = indexedDB.open("sagebrush-history"); r.onsuccess = () => { const t = r.result.transaction("history", "readwrite"); t.objectStore("history").put({ nb: "place:machine:x:/a.ipynb", time: "1" }); t.oncomplete = () => { r.result.close(); ok(true); }; }; })`);
+  const before = await kept();
+  await ev(`(localStorage.removeItem("sb-hosts-v1"), new BroadcastChannel("sagebrush-hosts-forget").postMessage("forget"), true)`);
+  await sleep(1500);
+  const after = Object.entries(await kept());
+  ok("TT-signed-out", before["host:/proj/ideas.md"] && after.length === 2 && after.some(([k, n]) => k === "host:/a.ipynb" && n === 1) && after.some(([k, n]) => /^file:.*:text$/.test(k) && n === 2), "a sign-out: the versions of a host's text files go, and only those", { before, after });
+  // (one host forgotten: only its own)
+  const js = (await (await Bun.build({ entrypoints: [join(import.meta.dir, "../workspace/hostlink/sign-out.ts")], target: "browser" })).outputs[0].text()).replace(/^export \{[^}]*\};?\s*$/m, "");
+  await ev(`new Promise((ok) => { const r = indexedDB.open("sagebrush-history"); r.onsuccess = () => { const t = r.result.transaction("history", "readwrite"), s = t.objectStore("history"); for (const nb of ["place:machine:x:/b.md", "place:machine:x:/d/c.tex", "place:machine:xy:/b.md"]) for (const time of ["1", "2"]) s.put({ nb, time }); t.oncomplete = () => { r.result.close(); ok(true); }; }; })`);
+  await ev(`(() => { ${js}\n forgetKept("x"); return true; })()`);
+  await sleep(500);
+  const one = await kept(), left = await ev(`new Promise((ok) => { const r = indexedDB.open("sagebrush-history"); r.onsuccess = () => { const a = r.result.transaction("history").objectStore("history").getAllKeys(); a.onsuccess = () => { r.result.close(); ok(a.result.map(String).filter((k) => /machine:/.test(k))); }; }; })`);
+  ok("TT-forgotten", left.join(" ") === "place:machine:x:/a.ipynb,1 place:machine:xy:/b.md,1 place:machine:xy:/b.md,2" && Object.keys(one).some((k) => /^file:/.test(k)), "one host forgotten: its text files' versions go, another host's stay", { left, one });
   ok("TT-quiet", !exceptions.length, "nothing thrown in the page", exceptions);
   void existsSync; void chats; void newChat;
 });
