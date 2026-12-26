@@ -873,13 +873,17 @@ async function sendAgain(l: Live, id: string, mid: string) { const r = await l.c
 const resending = new Set<string>();
 const mayResend = (id: string) => { const l = hostOf(id); return !!l?.link.client && !resending.has(id) && !l.chats.telling(id) && !updatesOf(l.link).holds() && !remote(id)?.running(); };
 /** A message sent again, as a new one: its reply was cut off, or failed. What's in the chat's box stays there. */
-async function resend(id: string, text: string) {
+async function resend(id: string, text: string, cutOff: boolean) {
   const l = hostOf(id);
   if (!l || !mayResend(id)) return;
   resending.add(id);
-  const mid = l.chats.idFor(id, text), free = hold(id, text, mid), context = besideOf(l, l.chats.thread(id));
+  const mid = l.chats.newMessageId(), free = hold(id, text, mid), context = besideOf(l, l.chats.thread(id));
   // (no answer: it stays in the chat, in doubt, like any other)
-  try { const r = await l.chats.send(id, text, { id: mid, context }); if ("failed" in r) toast(`Not sent again: ${r.failed}`, 6000); } finally { free(); resending.delete(id); redraw(); }
+  try {
+    const r = await l.chats.send(id, text, { id: mid, context });
+    if ("failed" in r) toast(`Not sent again: ${r.failed}`, 6000);
+    else if (cutOff && "state" in r && r.state !== "withdrawn") toast("Sent again. The first one may have been read too.", 6000);
+  } finally { free(); resending.delete(id); redraw(); }
 }
 /** chats whose message waits for their host's connection, or for its update: the one last sent there */
 const waits = new Map<string, { text: string; mode: UserEntry["mode"]; /** the turn it's guidance for */ turn?: string }>();

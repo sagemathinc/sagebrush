@@ -108,7 +108,7 @@ export type HostAgents = {
   dontGoOn(id: string, turn: import("../../workspace/agent-chat/events").Turn): (() => Promise<void>) | null;
   /** whether a message there can be sent again now (its host connected, nothing running in the chat); and it sent */
   mayResend(id: string): boolean;
-  resend(id: string, text: string): Promise<void>;
+  resend(id: string, text: string, cutOff: boolean): Promise<void>;
   /** what its agent may do there, to choose from the message box's + (null: its host or its agent has nothing to choose) */
   use(id: string): import("./plus-menu").HostUse | null;
   /** its host's sign-in for its agent, opened in a terminal there; what waited for it runs by itself after */

@@ -72,7 +72,7 @@ export async function retryTurn(t: Thread, turn: Turn, other: boolean) {
   if (hostAgents?.has(t.id) && kept(turn)) return hostAgents.retry(t.id, turn.turn_id);
   const e = messageOf(t, turn);
   if (!e || !retryableOf(t, turn)) return;
-  if (hostAgents?.has(t.id)) return hostAgents.resend(t.id, e.text);
+  if (hostAgents?.has(t.id)) return hostAgents.resend(t.id, e.text, turn.error?.code === "host_stopped");
   if (other) {
     const was = (t as OMThread).openModel;
     await chooseOpenModel(t);

@@ -154,6 +154,7 @@ export function openMessages(o: MessagesOptions) {
     for (const [k, v] of sends) {
       let s = v;
       const ms = v.to ? o.chats.messageState(v.to, v.id) : null;
+      if (ms?.uncertain) continue; // until the sender chooses to repeat it
       if (v.state === "queued" && v.to) {
         // (a conversation that can't be opened for now can't say: kept until it can)
         if (ms?.state === "queued" || (!ms && !o.chats.get(v.to) && o.chats.exists(v.to))) continue;
@@ -316,10 +317,12 @@ export function openMessages(o: MessagesOptions) {
     const same = st.held.find((x) => keyOf(x) === key);
     if (same && !(same.expires && same.expires < t)) return `This same message to @${them.handle} is already held; it goes once.`;
     const prev = sends.get(key);
+    const prior = prev && o.chats.messageState(toConv, prev.id);
+    const again = prior?.uncertain && prior.told;
     // (a queue that can't be asked (its conversation can't be opened for now) never says it already waits)
-    if (prev && (prev.state === "delivered" || o.chats.get(toConv))) {
+    if (prev && !again && (prev.state === "delivered" || o.chats.get(toConv))) {
       prev.n++;
-      if (o.chats.messageState(toConv, prev.id)?.uncertain) return `Your message to @${them.handle} may not have been read. The host stopped during delivery. This retry did not send another copy.`;
+      if (prior?.uncertain) return `Your message to @${them.handle} may not have been read. The host stopped during delivery. This retry did not send another copy.`;
       return prev.state === "queued" ? `This same message to @${them.handle} already waits in its queue; it goes once.`
         : `Delivered to @${them.handle} ${Math.round((t - prev.at) / 1000)} s ago already: the same message isn't sent twice.`;
     }
@@ -337,6 +340,7 @@ export function openMessages(o: MessagesOptions) {
     }
     const r = deliver(m);
     if (r.ok) count();
+    if (r.ok && again) return `Sent again to @${them.handle}. The first one may have been read too.${told}`;
     return r.ok ? `Delivered to @${them.handle}.${told}` : `Not delivered: ${r.why}.`;
   }
 

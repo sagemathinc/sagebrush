@@ -352,6 +352,7 @@ try {
   await box(); await send("Input.insertText", { text: "still typing" });
   const [x, y] = await ev(`(() => { const b = ${retry}; b.scrollIntoView({ block: "center" }); const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
   for (const clickCount of [1, 2]) for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount });
+  ok("HC-retry-told", await seen(`/Sent again.*first one may have been read too/.test(document.querySelector("#toast").textContent)`, 4000), "Retry tells the person the first message may have been read too");
   ok("HC-retry", await seen(`${turns(upTo + 2)} && /slow cut off/.test(${last}.innerText) && !document.querySelector("#log button[data-retry]")`, 15000) && (H.chats.get(id)?.after(0, 1e6) ?? []).filter((e) => e.method === "chat.message" && e.params.text === "slow cut off").length === 2, "Retry sends that message again, once for a double press, and it's answered", await ev(log));
   ok("HC-retry-box", await ev(`/still typing/.test(${text("#editor")})`), "…what's being written stays in the box", await ev(text("#editor")));
   await box(); await send("Input.dispatchKeyEvent", { type: "keyDown", key: "a", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 2 }); await send("Input.dispatchKeyEvent", { type: "keyUp", key: "a", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 2 }); await send("Input.insertText", { text: "" });

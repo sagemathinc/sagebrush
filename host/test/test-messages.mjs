@@ -541,7 +541,7 @@ try {
     }
 
     // The host died after the queued turn began, before the agent showed any work. Older starts
-    // didn't name the messages. Neither form is permission to send the same words again.
+    // didn't name the messages. Only the informed sender can choose to repeat it.
     for (const old of [false, true]) {
       const w = mk("uncertain-" + old);
       w.chats.send(w.to, { id: "busy", text: "slow work" });
@@ -560,15 +560,26 @@ try {
       ok(w.replies("check this once") === 0 && w.log().some((e) => e.params.id === id && e.params.state === "possibly_delivered") &&
         warnings(w.to, "chat.notice").length === 1 && warnings(w.from, "chat.note").length === 1,
         `interrupted queued turn (${old ? "older" : "current"} host): no replay, person and sender told once across two starts`);
+      if (old) {
+        // The sender's next turn itself was cut off before showing any work.
+        w.chats.get(w.from).append("turn.event", { turn_id: "tbefore", agent: "claude", event: { type: "turn_started" }, messages: [] }, true);
+        skew += 121_000; w.restart();
+      }
       const retry = w.send("check this once");
-      ok(/may not have been read/.test(retry) && w.given("check this once") === 1, "an immediate retry tells the sender the delivery is uncertain without duplicating it", retry);
+      ok(/may not have been read/.test(retry) && w.given("check this once") === 1, "a retry before the warning tells the sender the delivery is uncertain without duplicating it", retry);
       w.chats.send(w.from, { id: "next", text: "next turn" });
       await until(() => !w.chats.isRunning(w.from));
       const echoed = () => w.chats.get(w.from).after(0, 1e9).filter((e) => e.params.event?.type === "text_delta" && e.params.event.revision !== 1).map((e) => e.params.event.text).join("");
       const told = echoed().includes("may not have been read");
-      w.restart(); w.chats.send(w.from, { id: "after", text: "another turn" });
+      if (old) w.restart();
+      w.chats.send(w.from, { id: "after", text: "another turn" });
       await until(() => !w.chats.isRunning(w.from));
       ok(told && echoed().split("may not have been read").length === 2, "the sender hears the warning on its next turn only");
+      const again = w.send("check this once"), duplicate = w.send("check this once");
+      await w.idle();
+      ok(/Sent again.*first one may have been read too/.test(again) && /already/.test(duplicate) &&
+        w.given("check this once") === 2 && w.replies("check this once") === 1,
+        "after hearing the warning the sender can repeat the same words once", [again, duplicate]);
       w.close();
     }
 

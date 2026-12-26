@@ -711,6 +711,8 @@ export class HostChats {
   /** The id a message goes with: that of the same text in the box that didn't go (if the host has that one after all, it
    *  says "duplicate"), else a new one. */
   idFor(conversation: string, text: string): string { this.hear(); return this.of(conversation).find((p) => p.text === text && p.at === undefined && !p.taken)?.id ?? newId(); }
+  /** Retry of a cut-off reply starts a new exchange even if the box holds the same words. */
+  newMessageId() { return newId(); }
   /** A message whose fate isn't known, from before the page was loaded again, or sent otherwise (an answer to a question):
    *  in doubt since `at`, or in the box. */
   unanswered(conversation: string, text: string, id: string, at?: number, steer?: boolean, passed?: boolean, turn?: string, mark?: number) {
