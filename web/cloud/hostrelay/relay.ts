@@ -32,7 +32,7 @@
 // It never logs a payload, a token or an address.
 import { DurableObject } from "cloudflare:workers";
 import { DEFAULTS } from "../../../host/src/defaults.ts";
-import { answered, ask, dueAt, QUIET_BYTES, readText, share, told, windowOf, type Flow } from "../../../host/src/relay/marks.ts";
+import { answered, ask, dueAt, QUIET_BYTES, settled, share, told, windowOf, type Flow } from "../../../host/src/relay/marks.ts";
 import { Readers } from "../../../host/src/relay/readers.ts";
 import { acceptText, b64u, ID_RE, idOf, PIPE_RE, registerText, unb64u, verifySig } from "../../../host/src/relay/wire.ts";
 import { accountAllowed, MAX_TOKEN_HOSTS, tokenAccount, tokenById, type Ending, type HostRelayEnv } from "./tokens.ts";
@@ -430,9 +430,8 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
   }
   /** The alarm set for a reader that may have stopped, or that's asked about the little it hasn't said it read once it's quiet */
   watch(a: ConnAtt, dir: Dir, to: WebSocket) {
-    if (this.watched) return;
     const at = this.dueOf(a, dir, to) !== null ? this.look() : this.littleOf(a, dir, to) ? Date.now() + this.L.quietMs : null;
-    if (at !== null) { this.watched = true; void this.arm(at); }
+    if (at !== null && at < this.watched) { this.watched = at; void this.arm(at); }
   }
   /** Whether a little is unproven one way with no mark on its way: it counts for this host, though it was read long ago */
   littleOf(a: ConnAtt, dir: Dir, to: WebSocket) { return !says(to) && !a.flow?.[dir].mark && unproven(a, dir) >= QUIET_BYTES; }
@@ -453,11 +452,15 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
     try { to.send(k.text); } catch {}
     return true;
   }
-  /** A text frame from the reader of one way: whether it's its answer to a mark, and so not for the other side */
+  /** A text frame from the reader of one way: whether it's its answer to a mark, as a reader or as the other way's sender, and so not for the other side */
   proved(client: WebSocket, from: WebSocket, m: string | ArrayBuffer, dir: "up" | "down"): boolean {
     if (typeof m !== "string") return false;
     const a = this.att(client) as ConnAtt, f = a.reads?.[dir === "up" ? "host" : "client"] && a.flow ? answered(a.flow[dir], m) : null;
-    if (!f) return false;
+    if (!f) {
+      const mine = dir === "up" ? "down" : "up", g = a.reads?.[dir === "up" ? "host" : "client"] && a.flow ? settled(a.flow[mine], m) : null;
+      if (g) this.set(client, { ...a, flow: { ...a.flow!, [mine]: g } });
+      return !!g;
+    }
     const now: ConnAtt = { ...a, flow: { ...a.flow!, [dir]: f } };
     if (paces(a)) this.tell(now, dir, dir === "up" ? client : this.hostSideOf(a.pipe!), windowOf(this.ways(a.pipe!, dir), this.pacing().length, this.total(client), this.L));
     this.mark(now, dir, from);
@@ -476,8 +479,9 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
   }
   /** The sender of one way told how much it may have on the way (on `a`, which the caller keeps) */
   tell(a: ConnAtt, dir: Dir, sender: WebSocket | undefined, max: number) {
-    a.flow = { ...a.flow!, [dir]: told(a.flow![dir], max) };
-    try { sender?.send(readText(a.flow[dir].read, max)); } catch {}
+    const k = told(a.flow![dir], max);
+    a.flow = { ...a.flow!, [dir]: k.flow };
+    try { for (const t of k.texts) sender?.send(t); } catch {}
   }
   /** A pipe whose two ends say what they've read opened (`c`, its client's side): the others' windows shrink to what each
    *  gets now, and it gets its own */
@@ -506,8 +510,8 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
   }
   /** when a reader is looked at next: often enough that one that stopped is given up soon after its time */
   look(now = Date.now()) { return now + this.L.stalledMs / 4; }
-  /** an alarm is set for a reader that may have stopped */
-  watched = false;
+  /** the alarm looks at the readers at this time at the latest */
+  watched = Infinity;
   /** the pipes with something waiting for either side */
   pipesWaiting(): { pipe: string; w: number }[] {
     const by = new Map<string, number>();
@@ -607,7 +611,7 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
   async alarm() {
     const now = Date.now();
     let next = Infinity;
-    this.watched = false;
+    this.watched = Infinity;
     for (const w of this.ctx.getWebSockets()) {
       const a = this.att(w);
       if (a.state === "closed") {
@@ -633,7 +637,7 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
         for (const [d, to] of [["down", w], ["up", h]] as const) if (to && this.littleOf(a, d, to) && this.mark(a, d, to, true)) this.set(w, a);
         const stop = Math.min(this.dueOf(a, "down", w, now) ?? Infinity, (h && this.dueOf(a, "up", h, now)) ?? Infinity);
         if (stop <= now) await this.endPipe(a.pipe!, 4413, SLOW);
-        else if (stop !== Infinity) { this.watched = true; next = Math.min(next, stop, this.look(now)); }
+        else if (stop !== Infinity) next = Math.min(next, stop, this.look(now));
         continue;
       }
       if (a.by === undefined) continue;
@@ -641,6 +645,8 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
       if (a.k === "connect" && a.state === "open") await this.endPipe(a.pipe!, 4408, "the host didn't answer");
       else { this.pre.delete(w); this.set(w, { ...a, state: "closed" } as Att); close(w, 4408, a.k === "host" ? "too slow to register" : a.k === "accept" ? "too slow to accept" : "too slow to connect"); }
     }
+    // (a message that came meanwhile may want it sooner)
+    this.watched = next = Math.min(next, this.watched);
     if (next !== Infinity) { await this.ctx.storage.setAlarm(Math.max(next, now + 10)); return; }
     // (nobody is here: nothing stays stored, so an id that was only ever asked for leaves nothing. The pipe-open bucket
     // stays until it would be full again anyway. No await between the look at the sockets and the write: one that opens

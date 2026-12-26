@@ -34,7 +34,7 @@
 import { randomBytes } from "node:crypto";
 import type { Server, ServerWebSocket } from "bun";
 import { DEFAULTS } from "../defaults.ts";
-import { answered, ask, dueAt, readText, share, told, windowOf, type Flow } from "./marks.ts";
+import { answered, ask, dueAt, settled, share, told, windowOf, type Flow } from "./marks.ts";
 import { Readers } from "./readers.ts";
 import { acceptText, ID_RE, idOf, PIPE_RE, registerText, relayOrigin, unb64u, verifySig } from "./wire.ts";
 
@@ -127,11 +127,15 @@ export function startRelay(o: RelayOptions) {
   const SLOW = "too much waiting for a reader";
   /** the time `s`, one side of a pipe, is given up: by what it has said it read, or by what its socket still holds */
   const dueOf = (p: Pipe, s: Sock, now: number) => (p.reads[s === p.client ? "client" : "host"] ? (s === p.client ? dueAt(p.flow.down, p.down, L) : dueAt(p.flow.up, p.up, L)) : readers.due(s, now));
-  /** A text frame from one side: whether it's its answer to a mark, and so not for the other side */
+  /** A text frame from one side: whether it's its answer to a mark, as a reader or as a sender, and so not for the other side */
   function proved(p: Pipe, from: Sock, m: string | Uint8Array): boolean {
     const [me, dir, sent, sender] = from === p.client ? (["client", "down", p.down, p.host] as const) : (["host", "up", p.up, p.client] as const);
     const f = p.reads[me] && typeof m === "string" ? answered(p.flow[dir], m) : null;
-    if (!f) return false;
+    if (!f) {
+      const mine = dir === "up" ? "down" : "up", g = p.reads[me] && typeof m === "string" ? settled(p.flow[mine], m) : null;
+      if (g) p.flow[mine] = g;
+      return !!g;
+    }
     p.flow[dir] = f;
     if (sender && !p.rest && paces(p)) tell(p, dir, windowOf(ways(p.id, p.flow[dir]), paced(p.id).length, L.bufferedBytesPerId, L));
     mark(p, dir, from, sent);
@@ -144,8 +148,9 @@ export function startRelay(o: RelayOptions) {
   /** the directions of a host's pipes whose reader says what it has read, but not `not` */
   const ways = (id: string, not: Flow) => pipesTo(id).flatMap((p) => [...(p.reads.client ? [{ f: p.flow.down, sent: p.down }] : []), ...(p.reads.host ? [{ f: p.flow.up, sent: p.up }] : [])]).filter((w) => w.f !== not);
   function tell(p: Pipe, dir: "up" | "down", max: number) {
-    p.flow[dir] = told(p.flow[dir], max);
-    (dir === "up" ? p.client : p.host!).send(readText(p.flow[dir].read, max));
+    const k = told(p.flow[dir], max);
+    p.flow[dir] = k.flow;
+    for (const t of k.texts) (dir === "up" ? p.client : p.host!).send(t);
   }
   /** A pipe whose two ends say what they've read opened: the others' windows shrink to what each gets now, and it gets its own */
   function shareOut(p: Pipe) {
