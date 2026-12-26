@@ -881,7 +881,25 @@ try {
         ok(got[0] === "unsure" && n === 2, `G-9: …and where the browser takes more than 3 s to say what it has, ${who ? "somebody signed in" : "nobody signed in"}: nothing is deleted, it's asked again`, [got, n]);
         const m10 = A.loads; await A.send("Page.reload", {}); await settle(A, m10); await A.until(`window.ready === true`, 10_000);
       }
-      await A.ev(`h.forget()`);
+      // (another tab writes to the copy, or deletes it, after this page has looked at it)
+      const clean = async () => { const n = A.loads; await A.send("Page.reload", {}); await settle(A, n); await A.until(`window.ready === true && !h.asking()`, 10_000); };
+      const left = async (rows) => { await A.ev(`h.forget()`); await A.ev(`(localStorage.setItem("sb-hosts-leaving", JSON.stringify({ at: Date.now(), of: "acct-1", gone: true })), true)`); if (rows) await put(rows); };
+      for (const who of [null, "acct-1", "acct-2"]) {
+        await clean(); await left([{ id: "b", rec: {}, got: 1, there: true }]); await A.ev(`o.between("writes")`);
+        const got = await A.ev(`h.seen(${JSON.stringify(who)}, true)`), n = await rows(), m = await mark();
+        ok(got[0] === (who ? "in" : "out") && n === 1 && m === (who ? "1" : null), `G-10: a note written as that is settled, ${who ? `${who} signed in` : "nobody signed in"}: it stays${who ? " and waits for their word" : ""}`, [got, n, m]);
+      }
+      for (const who of [null, "acct-1"]) {
+        await clean(); await left([{ id: "a", rec: {}, got: 1 }]); await A.ev(`o.between("deletes")`);
+        const got = await A.ev(`h.seen(${JSON.stringify(who)}, true)`), t = await A.ev(`o.tables()`);
+        ok(got[0] === (who ? "in" : "out") && t !== "", `G-11: the copy deleted by another tab as that is settled, ${who ? "somebody signed in" : "nobody signed in"}: none without its tables is left`, [got, t]);
+      }
+      for (const who of [null, "acct-1"]) {
+        await clean(); await left(null); const was = await A.ev(`o.tables(true)`);
+        const got = await A.ev(`h.seen(${JSON.stringify(who)}, true)`), t = await A.ev(`o.tables()`);
+        ok(was === "" && got[0] === (who ? "in" : "out") && t !== "", `G-11: …one left so before, ${who ? "somebody signed in" : "nobody signed in"}: it's settled, and that one goes`, [was, got, t]);
+      }
+      await clean(); await A.ev(`h.forget()`);
       signedIn = true;
     }
     // (Sign out everywhere: from its dialog, the same question)
