@@ -10,7 +10,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs"
 import { join } from "node:path";
 import { hasCredential, inName, scrubCredentials } from "../secrets.ts";
 import { readState, type StateFormat, writeFileAtomic, writeState } from "../state-file.ts";
-import { everTheirs, wordRoom } from "./hostword.ts";
+import { everTheirs, isWord, wordRoom } from "./hostword.ts";
 import { afterOf, bytesOf, check, COPY_BYTES, COPY_MAX, Gone, isSigned, type Kept, type Lived, livedAt, notGiven, oldVersions, overOf, type Rec, REC_ID, type Said, sinceOf, textOf, THREAD_MAX, trustedKeys, VERSIONS_MAX, wordsIn, WORDS_MAX } from "./records.ts";
 import { openShares, spent } from "./shares.ts";
 
@@ -276,8 +276,8 @@ export function openGlobal(o: GlobalOptions) {
     /** how long this host has had one, for whoever it's given to */
     age: (k: Kept) => Math.max(0, now() - k.since),
     ids: () => [...forOthers()],
-    /** of what's said of browsers and of hosts: the person's first */
-    words: () => [...all.values()].filter((k) => k.rec.kind === "browser" || k.rec.kind === "host").sort((a, b) => Number(b.person) - Number(a.person)).slice(0, 2 * WORDS_MAX).map((k) => k.id),
+    /** of what's said of browsers, hosts and agents outside: the person's first */
+    words: () => [...all.values()].filter((k) => isWord(k.rec)).sort((a, b) => Number(b.person) - Number(a.person)).slice(0, 2 * WORDS_MAX).map((k) => k.id),
     digest: () => { const l = forOthers(); return (digest ??= createHash("sha256").update(l.join("\n")).digest("hex")); },
     /** grows with each change here, whose word one is among them */
     rev: () => { setBack(); return rev; },

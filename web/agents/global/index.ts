@@ -7,6 +7,7 @@ import { openCarry } from "../../../host/src/global/carry";
 import { openCopy } from "./copy";
 import { browserDb } from "./db";
 import { openNotes } from "./notes";
+import { openOutside } from "./outside";
 import { openProjects } from "./projects";
 import { openServe } from "./serve";
 import { openTogether } from "./together";
@@ -23,7 +24,7 @@ export async function openGlobal() {
   if (early.length) heard(early);
   const notes = openNotes(copy), carry = openCarry(copy), board = await openBoard(copy, notes, { peers: carry.peers, flush: carry.flush, told: db.told });
   return {
-    copy, notes, board, carry, projects: openProjects(copy), together: openTogether(copy), call: openServe(notes, board), tools: openTools(notes, board),
+    copy, notes, board, carry, projects: openProjects(copy), together: openTogether(copy), outside: openOutside(copy), call: openServe(notes, board), tools: openTools(notes, board),
     /** whether something here was written in this browser (not what it says of its hosts by itself) */
     writtenHere: () => [...copy.rows()].some((r) => !r.from && r.rec.kind !== "host"),
     /** …how many notes and posts, and the words of each: what's signed as the person's first (their yes makes that their

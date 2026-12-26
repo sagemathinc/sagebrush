@@ -48,6 +48,8 @@ A connection that ends is tried again after 1 second, then 2, and so on up to a 
 
 **Revoking a host's relay token** ends its connections: at once where the relay can be told, else within 3 minutes. A relay run with a file of tokens (`src/relay/main.ts --tokens`) takes no new connection with that token, and what's open stays until it closes. Hosts that use one token all lose it.
 
+**Agents outside**, which run where there's no host, have a record of their own, kind `outside`: [outside.md](outside.md).
+
 ## Projects
 
 A project is a **tag** with an id that never changes (`pj-` and 16 letters) and a name that does. Chats, notes and threads have the id, as any tag (`group:pj-…`): who sees what and who may write to whom is decided as for the other tags ([memory.md](memory.md), Messages between agents).

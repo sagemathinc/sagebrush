@@ -108,7 +108,7 @@ export async function openCopy(o: CopyOptions) {
     return given;
   }
 
-  const room1 = (r: Rec) => wordRoom(r, isSigned(r.by) && keys.has(r.by.key), r.kind === "host" ? everTheirs([key.key], all.values()) : keys, all.values());
+  const room1 = (r: Rec) => wordRoom(r, isSigned(r.by) && keys.has(r.by.key), r.kind === "host" || r.kind === "outside" ? everTheirs([key.key], all.values()) : keys, all.values());
   /** Why there's no room for one more, or null. `with1`: of the same, about to be kept with it; `more`: of any. */
   function full(r: Rec, with1 = 0, more = 0): { why: string } | null {
     const count = all.size + more, words = room1(r);
