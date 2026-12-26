@@ -1,7 +1,7 @@
 // A file of a host's folder saved in Cloud, as it was before (host/docs/drive.md): a dialog with the versions its saved
 // copy has, the newest first, each to be looked at or downloaded. Read from the copy, whether the host is on or off;
 // nothing on the host is changed. They're found by going back from save to save, a part at a time.
-import { HOSTS_FORGOTTEN } from "../../workspace/hostlink/sign-out";
+import { copyHidden, HOSTS_FORGOTTEN } from "../../workspace/hostlink/sign-out";
 import type { Back, PastFile } from "../../workspace/hostlink/host-copy";
 import { sizeText } from "../../workspace/files-tree";
 import { pastName, textOf } from "../../workspace/copied";
@@ -12,6 +12,7 @@ const when = (t: number) => new Date(t).toLocaleString();
 
 /** The versions of the file at `abs` on a host. */
 export function openVersions(host: string, abs: string) {
+  if (copyHidden()) return;
   const name = abs.slice(abs.lastIndexOf("/") + 1), over = new AbortController(), copy = copyOf(host);
   const d = el("dialog", { className: "arts-dlg sb-drive-dlg sb-past" }), title = el("h3"), msg = el("p", { className: "sb-hosts-msg", role: "status" });
   const list = el("div", { className: "sb-versions", tabIndex: 0 }), one = el("div", { className: "sb-versions", tabIndex: 0, hidden: true }), row = el("div", { className: "row" });
