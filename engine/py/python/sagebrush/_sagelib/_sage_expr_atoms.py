@@ -53,9 +53,7 @@ def _numeric_op(op, a, b):
         if other == "n0/1;":
             return "n1/1;"
     if other.startswith("z"):
-        if value.parent() is AA:
-            raise TypeError("Use QQbar to combine a real algebraic number with I.")
-        number = QQbar(Expression(other))
+        value, number = QQbar(value), QQbar(Expression(other))
     else:
         number = _py_number(other)
     return _atom_s(_apply(symbol, value, number, reverse))
@@ -100,9 +98,10 @@ def _split_term(factors):
 
 
 def _function_argument(t):
-    """Expose exact rational coefficients only for symbolic function evaluation."""
+    """Expose exact coefficients, rational or with I, only for symbolic function evaluation."""
     if isinstance(t, _AlgebraicWire):
-        rules = [v for k, a in t.atoms.items() if a._is_rational() for v in (k, _to_s(a._q()))]
+        images = ((k, a._symbolic_()) for k, a in t.atoms.items())
+        rules = [v for k, e in images if e is not None for v in (k, _to_s(e))]
         if rules:
             return _with_atoms(_engine("subs", t, *rules)[0], t.atoms)
     return t
@@ -157,6 +156,8 @@ def _atom_text(s):
                     a = "-(" + str(-_atom(t)) + ")" if a.startswith("-") else "(" + a + ")"
                 if b.startswith("A"):
                     text = "(" + text + ")"
+                elif text.startswith("-"):
+                    a, text = a[1:] if a.startswith("-") else "-" + a, text[1:]
                 return a + (text[1:] if text.startswith("1/") else "*" + text)
     text = _engine("str", s)[0]
     for t in sorted(args, key=len, reverse=True):
@@ -169,9 +170,74 @@ def _atom_text(s):
             if raw.startswith("1/") and raw not in text:
                 raw, v = raw[1:], v[1:]
             text = text.replace(raw, v)
-    if any(_engine("str", key)[0] in text for key in s.atoms):
-        raise NotImplementedError("Cannot display this combination of algebraic coefficients. Simplify it first.")
-    return text.replace(" + -", " - ")
+    return _placed(text, s, "str").replace(" + -", " - ")
+
+
+def _placed(text, s, op):
+    """The text of s from the engine's, with the parts it still names by a private name written as numbers: 1/(x + b)^2 in a
+    product is (x + b)^(-2) by itself, so its part x + b is looked for, and at last each number by its neighbours."""
+    left = [(k, _engine(op, k)[0]) for k in s.atoms]
+    queue = [] if op == "latex" else [s]
+    while queue and any(raw in text for _, raw in left):
+        for t in sorted(_call("operator", queue.pop(0))[1:], key=len, reverse=True):
+            if isinstance(t, _AlgebraicWire) and _atom(t) is None:
+                raw = _engine(op, t)[0]
+                if raw in text:
+                    v = _atom_text(t)
+                    if "(" + raw + ")" not in text and (" " in v) != (" " in raw):
+                        v = "(" + v + ")"
+                    text = text.replace(raw, v)
+                else:
+                    queue.append(t)
+    for key, raw in left:
+        if raw not in text:
+            continue
+        show = latex if op == "latex" else str
+        number = str(show(s.atoms[key]))
+        pieces = text.split(raw)
+        text = pieces[0]
+        for after in pieces[1:]:
+            v, before = number, text.rstrip()
+            alone = not before or before.endswith(("(", "[", "{", ",", "+", "=", "<", ">", "\\neq", "\\leq", "\\geq"))
+            minus = before.endswith("-") and before != text
+            if op == "latex":
+                then = after.lstrip()
+                ends = not then or then.startswith((")", "]", "}", ",", "+", "-", "=", "<", ">", "\\right", "\\neq", "\\leq", "\\geq"))
+                tight = not alone or not ends
+            else:
+                tight = after.startswith(("^", "*", "/")) or before.endswith(("^", "*", "/", "-"))
+            compound = " + " in v or " - " in v
+            if minus and not compound and v.startswith("-") and not after.startswith("^"):
+                text, v, tight = before[:-1] + "+ ", v[1:], False
+            # (in LaTeX a product is written side by side: its number comes first)
+            i = _product_start(before) if op == "latex" and not alone and not before.endswith(("-", "^")) else len(before)
+            if tight and (compound or v.startswith("-") and not (alone and before[-1:] != "+")):
+                if op == "latex" and v.startswith("-") and not after.startswith("^") and before[:i].rstrip()[-1:] not in ("-", "^"):
+                    v = "-\\left(%s\\right)" % latex(-s.atoms[key])
+                else:
+                    v = ("\\left(%s\\right)" if op == "latex" else "(%s)") % v
+            if i < len(before):
+                text, v = before[:i] + v + " \\, " + before[i:], ""
+            if op == "latex" and not ends and not after.startswith("^"):
+                after = " \\, " + then.removeprefix("\\, ")
+            text += v + after
+    return text
+
+
+def _product_start(text):
+    """Where the last product of a LaTeX text begins."""
+    depth = 0
+    for i in range(len(text) - 1, -1, -1):
+        c = text[i]
+        depth += (c in ")}]") - (c in "({[")
+        if depth < 0 or not depth and c in "+-=<>,":
+            break
+        if not depth and text.startswith(("\\neq", "\\leq", "\\geq"), i):
+            i += 3
+            break
+    else:
+        return 0
+    return i + 1 + (text[i + 1:i + 2] == " ")
 
 
 # rewritten from public sources: Sage 10.10 printed answers, DECISIONS-10 §§2–4
@@ -242,6 +308,11 @@ def _rational_powers(s):
 def _algebraic_call(op, args):
     if op in ("degree", "coefficients", "coefficient", "expand", "diff"):
         args = (_rational_powers(args[0]), *args[1:])
+    if op in ("str", "enclose_ball", "n") and _atom(args[0]) is None:
+        # (a rational constant prints and is evaluated as the exact number: x, not 1*x)
+        args = (_function_argument(args[0]), *args[1:])
+        if not isinstance(args[0], _AlgebraicWire):
+            return _engine(op, *args)
     if op == "str":
         return [_atom_text(args[0])]
     if op == "operator" and _atom(args[0]) is not None:
@@ -252,6 +323,8 @@ def _algebraic_call(op, args):
         r = _numeric_op(op, *args)
         if r is not None:
             return [r]
+        if op == "div" and _atom(args[1]) is not None and not _atom(args[1]):
+            raise ZeroDivisionError("Symbolic division by zero")
     if op == "neg" and _atom(args[0]) is not None:
         return [_atom_s(-_atom(args[0]))]
     if op == "fun" and args[0] == "abs" and _atom(args[1]) is not None:
@@ -285,8 +358,17 @@ def _algebraic_call(op, args):
     if op == "n":
         z = complex(Expression(args[0]).n())
         return [repr(z.real), repr(z.imag)]
-    if op in ("const_sign", "is_zero", "simplify_full", "simplify_rational", "latex"):
+    if op in ("const_sign", "is_zero"):
         return _engine(op, *(t.image() if isinstance(t, _AlgebraicWire) else t for t in args))
+    if op in ("simplify_full", "simplify_rational", "latex"):
+        # (a number without radicals keeps its private name in the engine)
+        args = [t.image(True) if isinstance(t, _AlgebraicWire) else t for t in args]
+        result = _engine(op, *args)
+        if not isinstance(args[0], _AlgebraicWire):
+            return result
+        if op == "latex":
+            return [_placed(result[0], args[0], op).replace(" + -", " - ")]
+        return [_reduce_atoms(_with_atoms(result[0], args[0].atoms)), *result[1:]]
     atoms = _atoms_in(args)
     result = [_with_atoms(t, atoms) for t in _engine(op, *args)]
     if op in ("add", "sub", "mul", "div", "pow", "neg", "subs", "expand", "diff", "coefficient"):
@@ -484,6 +566,8 @@ def _quadratic_image(c, m):
 
 def _coefficient_image(c):
     """An exact radical or rational turn for an algebraic coefficient."""
+    if c._is_rational():
+        return _expr(c._q())
     g = c._gen
     from _sage_qqbar import AlgebraicNumber, _rational_sqrt
     z = AlgebraicNumber(g, [0, 1])
@@ -511,6 +595,8 @@ def _coefficient_image(c):
         m = c._minpoly_coeffs()
         if len(m) == 3:
             return _quadratic_image(c, m)
+        if not c._is_real():
+            return _coefficient_image(c.real()) + _coefficient_image(c.imag()) * I
         raise NotImplementedError("Cannot express this algebraic number in radicals. "
                                   "Keep the original algebraic value instead.")
     return sum((_expr(a) * root**k for k, a in enumerate(c._c) if a), _expr(0))
