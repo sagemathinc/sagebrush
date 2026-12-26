@@ -965,17 +965,6 @@ for (const [kind, F] of [["admin", "66666666-6666-4666-8666-666666666666"], ["se
       ok(h.L.closed === null && at.every((d) => d.status === 503 && !d.leg), "while it starts again, nobody new is let in: 503", [h.L.closed, at.map((d) => d.status)]);
       ok((await h.L.closedWith(8000)) !== null, "(then every connection ends)");
     })(),
-    (async () => {
-      // (240,000 bytes: too few for a mark while the window is large, and more than half of what it is once a third pipe opens.
-      // A sender that then waits for the reader would wait for good, were the reader not asked)
-      const total = 4 * MiB, p = await open({ unprovenBytesPerId: total, bufferedBytesPerId: total, windowBytes: total / 8, quietMs: 60_000 }, READS, READS), texts = [];
-      for (let i = 0; i < 4; i++) p.a.send(new Uint8Array(60_000));
-      const q = await p.pipe(); await sleep(300);
-      const early = p.c.got.filter(isMark).length, r = await p.pipe(); reader(p.c, true);
-      for (let m; (m = await p.a.next(3000)) !== null; ) { texts.push(m); if (m.startsWith('{"t":"read","n":240000,')) break; }
-      ok(early === 0 && texts.at(-1)?.startsWith('{"t":"read","n":240000,'), "a window shrinks to where its reader has to be asked: it is, and the sender hears what it has read", [early, texts]);
-      for (const x of [q, r]) x.c.close(); p.h.L.close();
-    })(),
     says ? null : (async () => {
       // (what closed connections still hold: a peer that neither reads nor goes keeps it. Here all of them do read, but the
       // relay can't know)
@@ -1041,6 +1030,43 @@ for (const [kind, F] of [["admin", "66666666-6666-4666-8666-666666666666"], ["se
       ok(r.bytes === 320 * F && s.a.closed === null, "a reader that answers gets far more than that in all", [r.bytes, s.a.closed]);
       p.h.L.close(); s.h.L.close();
     })(),
+  ]);
+  // (with a token of their own: it may have 16 hosts, and those above have most of them)
+  const tokC = (await newToken(ca, "windows that shrink")).body;
+  await Promise.all([
+    ...["down", "up"].map(async (dir) => {
+      // (240,000 bytes: too few for a mark while the window is large, and more than half of what it is once a third pipe opens.
+      // A sender that then waits for the reader would wait for good, were the reader not asked)
+      const total = 4 * MiB, p = await open({ unprovenBytesPerId: total, bufferedBytesPerId: total, windowBytes: total / 8, quietMs: 60_000 }, READS, READS, tokC.token), texts = [];
+      const [from, to] = dir === "down" ? [p.a, p.c] : [p.c, p.a];
+      for (let i = 0; i < 4; i++) from.send(new Uint8Array(60_000));
+      const q = await p.pipe(); await sleep(300);
+      const early = to.got.filter(isMark).length, r = await p.pipe(); reader(to, true);
+      for (let m; (m = await from.next(3000)) !== null; ) { texts.push(m); if (m.startsWith('{"t":"read","n":240000,')) break; }
+      ok(early === 0 && texts.at(-1)?.startsWith('{"t":"read","n":240000,'), `a window shrinks to where its reader has to be asked: it is, and the sender hears what it has read (${dir})`, [early, texts]);
+      for (const x of [q, r]) x.c.close(); p.h.L.close();
+    }),
+    ...["down", "up"].map(async (dir) => {
+      // (the same 240,000, for a reader that answers nothing: with five pipes they fill its window, and nothing else is sent)
+      const total = 4 * MiB, p = await open({ unprovenBytesPerId: total, bufferedBytesPerId: total, windowBytes: total / 8, quietMs: 60_000, stalledMs: 600, slowestBytesPerS: 10 * MiB }, READS, READS, tokC.token), more = [];
+      const [from, to] = dir === "down" ? [p.a, p.c] : [p.c, p.a]; reader(to, false);
+      for (let i = 0; i < 4; i++) from.send(new Uint8Array(60_000));
+      await sleep(1000);
+      const before = from.closed; for (let i = 0; i < 4; i++) more.push(await p.pipe());
+      ok(before === null && (await from.closedWith(8000)) === 4413 && more.every((x) => x.c.closed === null), `a window shrinks to what its reader hasn't answered for: given up if it still doesn't, 4413 (${dir})`, [before, from.closed, more.map((x) => x.c.closed)]);
+      p.h.L.close();
+    }),
+    ...["down", "up"].map(async (dir) => {
+      if (says) return;
+      // (what its reader did say it read doesn't count, however much it was)
+      const p = await open({ closedBytesPerId: MiB, quietMs: 60_000 }, READS, READS, tokC.token), [from, to] = dir === "down" ? [p.a, p.c] : [p.c, p.a], r = reader(to, true), q = await p.pipe();
+      const n = fill(from, 1.5 * MiB);
+      for (let i = 0; i < 250 && r.bytes < n; i++) await sleep(20);
+      await sleep(500); from.close(); await to.closedWith(); await sleep(500);
+      q.a.send(new Uint8Array(7)); let m; do m = await q.c.next(); while (typeof m === "string");
+      ok(r.bytes === n && p.h.L.closed === null && m?.length === 7, `a pipe ends after much that its reader said it read: the host's connections stay (${dir})`, [r.bytes, n, p.h.L.closed, m]);
+      p.h.L.close();
+    }),
   ]);
 }
 
