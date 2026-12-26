@@ -88,6 +88,7 @@ if (!checkOnly) {
     "sagebrush-latex-refnames.js",
     "sagebrush-latex-sageshow.js",
     "sagebrush-latex-present.js",
+    "sagebrush-latex-programming.js",
     "sagebrush-latex-pythontex.js",
     "sagebrush-latex-run.js",
     "sagebrush-latex-share.js",

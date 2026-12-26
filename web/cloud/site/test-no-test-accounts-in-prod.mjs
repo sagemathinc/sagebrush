@@ -394,7 +394,7 @@ const config = (await import(join(here, "cloudflare.config.ts"))).default;
 // (production has sharing (Oct 25), sync (Nov 1), active users' ACTIVE_LIMIT (phase 1), connected computers and the host relay: exactly these bindings, and none of dev's, the probe's or the tests')
 const PROD_BINDINGS = ["ACTIVE_LIMIT", "ADMIN_ACCOUNTS", "ASSETS", "AUTH_ENV", "AUTH_ORIGIN", "AUTH_PROVIDER", "ENGINES", "FILES_ORIGIN", "HOST_RELAY", "HOST_RELAY_ACCOUNTS", "HOST_RELAY_PREAUTH", "HOST_RELAY_REG", "REFRESH_KEYS", "REMOTE_ACCOUNT", "REMOTE_ACCOUNTS", "REMOTE_CHAL_KEY", "REMOTE_PREAUTH", "REMOTE_RELAY", "SESSION_KEY", "SHARE_BUCKET", "SHARE_DB", "SIGNER_ORIGIN", "SITE_ORIGIN", "SYNC_ACCOUNT", "SYNC_ACCOUNTS", "SYNC_ACCOUNT_INGRESS", "SYNC_ADMIT", "SYNC_DOC", "SYNC_EMAILS", "SYNC_INGRESS_IP", "SYNC_PREAUTH", "SYNC_URL_KEY", "WORKOS_API_KEY", "WORKOS_CLIENT_ID", "WORKOS_ISSUER"];
 const FORBIDDEN = /^(SYNC_TEST_|SYNC_DOC_PROBE$|SHARE_DEV$|DEV_AUTH_TOKEN$|CF_VERSION_METADATA$|REMOTE_TIERS$|REMOTE_CHAL_DERIVE$)/;
-const DEV_NAMESPACES = ["4101", "4102", "4103", "4104", "4105", "4106", "4107", "4108", "4109", "4110", "4111"];
+const DEV_NAMESPACES = ["4101", "4102", "4103", "4104", "4105", "4106", "4107", "4108", "4109", "4110", "4111", "4112", "4113"];
 const PROD_D1 = "45ab1876-8005-4aeb-a6bb-dce86856eb2f";
 const val = (b) => JSON.stringify(b ?? null);
 // (the reviewed production allow-list's hash: see its row below)

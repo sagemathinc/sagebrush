@@ -3920,7 +3920,7 @@ class PolyFactorization(_parents.FactorizationOrder, list):
     """
     def __init__(self, items, unit, field=False, by_exponent=False, constant=None, constant_value=None):
         scalar = constant_value is not None or constant is not None
-        self._set_powers(items, unit, scalar)
+        self._set_powers(items, unit, scalar, sort=not by_exponent)
 
 
 class _FractionFactorization(PolyFactorization):

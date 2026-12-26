@@ -267,6 +267,7 @@ __all__ = [
     "NonNegativeIntegers",
     "Partition",
     "Partitions",
+    "Composition",
     "Compositions",
     "DisjointUnionEnumeratedSets",
     "Set",

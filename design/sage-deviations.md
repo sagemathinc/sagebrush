@@ -1017,16 +1017,13 @@ Sagebrush gives the answer that can be proved, and Sage 10.10 gives an error, an
 | `f = AA['t'].gen()^2 - 2; g = f.change_ring(QQbar); f == g, g in {f}, len({f, g})` | `(True, False, 2)` | `(True, True, 1)` | Equal objects must have equal hashes, so a set holds one of them |
 | `t = AA['t'].gen(); pow(t, -2, t^2 + 1)` | `1/t^2` | `-1` | $t^2 \equiv -1$ modulo $t^2+1$, so $t^{-2} \equiv -1$; Sage's value isn't reduced |
 | `AA(1/10) < 0.1, AA(1/10) == 0.1` | `(False, True)` | `(True, False)` | The double 0.1 is a little more than 1/10. Sage rounds 1/10 first; here order, `==` and `hash` all use the exact values, so sorting is consistent |
-| `AA(2) < oo, AA(2).sqrt() < pi` | `(True, 1.414213562373095? < pi)` | `(True, True)` | An irrational algebraic number isn't written in SR here, so the comparison is decided at once; `AA(2) < pi` stays the relation `2 < pi` |
+| `AA(2) < oo, AA(2).sqrt() < pi` | `(True, 1.414213562373095? < pi)` | `(True, sqrt(2) < pi)` | The same relation, true in both; a square root is written as a root |
 | `QQbar(0)^RR(1.5)` | `NaN + NaN*I` | `0.000000000000000` | $0^{3/2} = 0$; Sage gives 0 too for `AA(0)^RR(1.5)` |
 | `(SR(1+I) + QQbar(3)).parent()` | `Symbolic Ring` | `Algebraic Field` | The same number, 4 + I, exact; `I` is in the Symbolic Ring here, and `I + QQbar(3)` is in the Algebraic Field in both |
 | `AA(2)^I, QQbar(2)^(1+I)` | `TypeError` | `(2^I, 2^(I + 1))` | `I` is in the Symbolic Ring here, where these powers have a value: Sage gives the same ones for `AA(2)^SR(I)` and `2^I` |
 | `(RR['t'].gen()/AA(1/49))[1] == 49, (RealField(5)['t'].gen()/AA(1/11))[1]` | `(False, 10.)` | `(True, 11.)` | The quotient is exact and rounded once; Sage rounds the divisor, inverts and rounds again, and $t/(1/49)$ is $49t$ |
-| `bool(QQbar(2).sqrt() < pi + I)` | `False` | `True` | By real part, then imaginary part, as Sage orders `QQbar(1+I)` and `pi + I`; in Sage neither `<` nor `>` holds for an irrational number |
 | `bool((-1)^(1/3) < QQbar(2))` | `True` | `False` | A nonreal constant that isn't such a sum has no order here, as `sqrt(-2)` and `sqrt(2) + sqrt(3)*I` in both |
 | `EllipticCurve('960d1').rank_bounds()` | `(0, 2)` | `(0, 0)` | The rank is 0 in both; ours is the tighter true bound |
-| `Partitions(1, min_length=2).first()` | `[-1]` | `StopIteration` | The set is empty in both (`cardinality()` is 0) |
-| `Partitions(1, min_length=2).an_element()` | `[-2, 1]` | `EmptySetError` | The same set |
 | `IntegerListsLex(3, min_part=1, length=2)([3/2, 3/2])` | `[3/2, 3/2]` | `TypeError` | The elements are lists of integers |
 | `A = matrix(SR, 1, 1); A[:,:] = [['2asin(x)']]; A[0,0].subs(x=1)` | `2*asin(1)` | `pi` | $\arcsin 1 = \pi/2$ |
 | `numerical_integral(math.sqrt, 0, 1)[0]` | `0.0`, after printed error messages | `0.66666666972...` | $\int_0^1 \sqrt{t}\,dt = 2/3$; Sage gives this too for `lambda t: math.sqrt(t)` |
@@ -1281,6 +1278,45 @@ An expression that nothing is assumed of counts as positive in both: `sqrt(x^2)`
 
 Pinned by `test/sage-deviations.test.ts`.
 
+## Matrices over RealField(p) and ComplexField(p) are computed for the stored numbers, and rounded once
+
+`det()`, `inverse()`, `solve_right()`, `eigenvalues()`, `eigenvectors_left()` and `eigenvectors_right()` give the exact
+answer for the entries as stored, each number rounded once to the field. Sage 10.10 eliminates in the field's own
+arithmetic, so its last digits differ, and for some singular matrices it returns rounding noise.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `matrix(RR,4,4,[1/(i+j+1) for i in range(4) for j in range(4)]).det()` | `1.65343915337068e-7` | `1.65343915343937e-7` |
+| `matrix(RR,2,2,[0.1,0.3,0.2,0.6]).inverse()` | entries of size $10^{16}$ | `ZeroDivisionError`: the stored rows are proportional |
+| `matrix(RR,2,2,[NaN,1,1,1]).inverse()` | a matrix with NaN | `ValueError` |
+| `matrix(RR,3,3,[1,2,3,4,5,6,7,8,9]).eigenvalues()[1]` | `2.40933816107889874e-20` | `0.000000000000000000` |
+| `matrix(RealField(100),2,2,[3,1,0,3]).eigenvalues()` | in 64 bits, for every field | in the field's 100 bits |
+| `matrix(RR,2,0).solve_right(vector(RR,[1,0]))` | `()`, though the system says 1 = 0 | `ValueError`, as Sage over `QQ` |
+| `matrix(RR,2,2,[1,2,2,4]).solve_right(vector(RR,[1,3]))` | `(1.00000000000000, 0.000000000000000)`, no solution | `ValueError`; with `check=False` as Sage |
+
+An eigenvector has 2-norm 1 and a positive first nonzero entry; the vectors come in the order of `eigenvalues()`. A
+repeated eigenvalue is a `ValueError` for the eigenvectors. With `extend=False` real eigenvalues are kept, where Sage
+gives none. `eigenvalues()` rounds to nearest in every rounding mode, as Sage; a real eigenmatrix is rounded in the matrix's
+own field and mode.
+
+One exception to "rounded once": whether a part of an eigenvector is 0, or a tie of the rounding, is decided exactly only
+while the proof needs at most 8192 bits. That covers small matrices with entries of ordinary size, and parts down to
+$2^{-1000}$ in a 2 x 2 matrix. Past it a part is rounded from an approximation with a relative error below $2^{-(4p+64)}$.
+
+Ruling: December 25, 2026 (we round correctly; where Sage's last digit differs, that is a difference to list). All cases:
+`sage-tests/test_matrix_eigen.deviations.md`; pinned by `test_matrix_real`, `test_matrix_eigen` and
+`test_numeric_lu_solve` in `sage-tests/`.
+
+## Eigenvalues over number fields: which are given
+
+The order is Sage's. Two differences:
+
+- `eigenvectors_right()` of a matrix over `QuadraticField(2,'a')` with eigenvalues $\pm\sqrt[4]{2}$ gives these two in
+  Sagebrush. Sage also lists $\pm i\sqrt[4]{2}$, which are not eigenvalues; its own `eigenvalues()` has two.
+- Over a relative number field Sagebrush refuses eigenvalues for which it can't factor the characteristic polynomial.
+
+Pinned by `sage-tests/test_matrix_eigen.sage`.
+
 ## The order of the elements of an abelian permutation group in its group algebra
 
 `PermutationGroup([...]).algebra(R).basis()` lists an abelian group with the group of the earlier generators varying
@@ -1363,3 +1399,21 @@ domain=['b','c','a'])`, and the same for the automorphism groups of the paths `a
 
 Pinned by "a permutation of labelled points is in a group only if the group has that permutation" in
 `test/groups.test.ts`.
+
+## Intervals, relations and algebraic coefficients in the symbolic ring
+
+| Input | Sage 10.10 | Sagebrush | Reason |
+|---|---|---|---|
+| `bool(sqrt(2) < RIF(1,2))`, also with `==`, `!=` | `TypeError` | `False` | The constant lies inside the interval, so none of the three is certain; the same as between two intervals |
+| `bool(x < RIF(1,2))` | `False` | `TypeError` | Nothing is known of the variable |
+| `bool(SR['y'](0) < 1/w^2)`, w the generator of `QQ['x']['y']` | `True` | `TypeError` | A symbolic variable may be I, and the quotient is negative then |
+| `SR(I) == 1` | `I == 1` | `False` | `I` is one number, in the Symbolic Ring or not: `I == 1` is False in both. Beside a constant such as pi the relation stays |
+| `(sqrt(2) < pi)*(-1)`, `2 - (sqrt(2) < pi)` | `-sqrt(2) < -pi`, `-sqrt(2) + 2 < -pi + 2` | `-sqrt(2) > -pi`, `-sqrt(2) + 2 > -pi + 2` | A negative factor turns the relation round |
+| `(SR(AA(2).sqrt())*x)^2` | `2.000000000000000?*x^2` | `2*x^2` | The square is exactly 2 |
+| `(x^SR(AA(2))*(x+1)).coefficient(x, 2)` | `x + 1` | `1` | The product is x^3 + x^2 |
+| `CyclotomicField(5).gen() < 1` | `False` | `True` | By real part, then imaginary part, under the embedding, as `QQbar`; Sage answers False to every `<` there |
+
+A constant whose value the certified logarithms give, such as `log(27)/log(3)`, equals `AA(3)` and has its hash, so both are one key
+of a dictionary; in Sage they are equal with different hashes. Pinned by `sage-tests/test_element_order_*` and
+`test/sage_logforms.sage`. For factorizations with matrices as factors: `(F^2).value()` is `F.value()^2` in Sagebrush also when the unit
+doesn't commute with the factors; Sage 10.10 moves the unit to the front.

@@ -1139,12 +1139,36 @@ class FractionFieldElement:
         d, b = self._den._clear_denominators()
         return F.fraction_field()(F(n) * F(b), F(d) * F(a))
 
+    def _symbolic_products(self, o):
+        """Compare a polynomial over SR with a polynomial or fraction that maps into SR."""
+        from _sage_mpoly import _over_symbols
+        left = _over_symbols(self)
+        if left == _over_symbols(o):
+            return None
+        f, g = (self, o) if left else (o, self)
+        if not (_tower(g) or type(g).__name__ in ("Polynomial", "MPolynomial", "MFraction", "FractionFieldElement")):
+            return None
+        n = getattr(g, "_num", g)
+        if type(n).__name__ == "_SeriesPolynomial" or n.parent().characteristic():
+            return None
+        SR = _sa().SR
+        c = SR(n) / SR(g._den) if n is not g else SR(g)
+        a, b = (f._num, f._den) if isinstance(f, FractionFieldElement) else (f, f.parent()(1))
+        right = b * b.parent()([c])
+        return (a, right) if left else (right, a)
+
     def __eq__(self, o):
         if type(o).__name__ == "ndarray":
             return NotImplemented  # (the array answers for each of its values)
         if type(o).__name__ == "MFraction" and type(self._num).__name__ == "_TowerPolynomial" and self._num.parent()._symbolic:
             import _sage_frac_more
             return _sage_frac_more._symbolic_compared(o, self, True)
+        if type(o).__name__ == "_SeriesPolynomial":
+            return NotImplemented
+        if _tower(self) and _tower(o):
+            products = self._symbolic_products(o)
+            if products is not None:
+                return products[0] == products[1]
         x = o
         if "_SeriesPolynomial" in (type(self._num).__name__, type(getattr(o, "_num", o)).__name__):
             import _sage_series_poly
@@ -1223,7 +1247,37 @@ class FractionFieldElement:
 
     def _order(self, o, op):
         r = self._relation(o, op)
-        return NotImplemented if r is None else r
+        if r is not None:
+            return r
+        import _parents
+        if type(o).__name__ == "_SeriesPolynomial" or type(o).__name__ == "Series" and not _tower(self):
+            return NotImplemented
+        if not (_parents._is_a(o, _parents._OF_POLYNOMIALS) or type(o).__name__ == "Series"
+                or isinstance(o, (int, _F)) or _parents._is_a(o, _parents._ALGEBRAIC)):
+            return NotImplemented
+        from _sage_order import _relations
+        test = _relations[op]
+        if _over_series(self, o):
+            from _sage_series_poly import fractions
+            a, b = fractions(self, o, op)
+        elif _tower(self) or _tower(o):
+            products = self._symbolic_products(o)
+            if products is not None:
+                if not o and not getattr(self._num.parent(), "_symbolic", False) and self._den.degree() > 0:
+                    raise TypeError("Give the variable a real value before testing the sign of a symbolic quotient.")
+                return test(*products)
+            if (_parents._is_a(o, _parents._ALGEBRAIC) and not self._num.parent()._symbolic
+                    and self._num.base_ring().base_ring() in (_sa().QQ, _sa().ZZ)):
+                R = self._num.parent().change_ring(self._num.base_ring().change_ring(o.parent()))
+                return test(R(self._num), R(self._den) * o)
+            if _parents._is_a(o, _parents._FRACTIONS):
+                return test(self._num * o._den, o._num * self._den)
+            return test(self._num, o * self._den)
+        else:
+            a, b = _pair(self, o, op)
+            if b is None:
+                return NotImplemented
+        return test(a._num * b._den, b._num * a._den)
 
     def __lt__(self, o): return self._order(o, "<")
     def __le__(self, o): return self._order(o, "<=")

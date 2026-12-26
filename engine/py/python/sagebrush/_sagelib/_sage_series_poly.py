@@ -550,6 +550,8 @@ class _SeriesPolynomial(_TowerPolynomial):
     def __eq__(self, other):
         if _several(other):
             return NotImplemented if hasattr(other, "nrows") else False
+        if _series._reject_pole(self._ring._base, other):
+            return False
         try:
             a, b = pair(self, other, "==")
         except (TypeError, ValueError, ArithmeticError, NotImplementedError):
@@ -583,12 +585,14 @@ class _SeriesPolynomial(_TowerPolynomial):
             sage: t = LaurentSeriesRing(QQ, 'x').gen(); y = LaurentSeriesRing(QQ, 'x')['y'].gen(); y - t < y, y < y + 1/t
             (True, True)
         """
+        if _series._reject_pole(self._ring._base, other):
+            raise TypeError("Cannot compare this fraction with a polynomial over series at its pole.")
         try:
             a, b = pair(self, other, "<")
         except TypeError:
             return NotImplemented
         if not isinstance(a, _SeriesPolynomial):
-            return NotImplemented
+            return op(a, b)
         if max(a._n, 1) != max(b._n, 1):
             return op(a._n, b._n)
         zero = a._ring._base(0)

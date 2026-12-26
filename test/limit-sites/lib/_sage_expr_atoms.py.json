@@ -1,0 +1,38 @@
+{
+ "lib/_sage_expr_atoms.py :: _AlgebraicRelation.__bool__ :: raise NotImplementedError(\"Cannot establish the order of these real constants exactly.\") #0": {
+  "class": "coverage",
+  "owner": "Sage order and equality"
+ },
+ "lib/_sage_expr_atoms.py :: _AlgebraicRelation._side :: except (TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage order and equality"
+ },
+ "lib/_sage_expr_atoms.py :: _IntervalRelation.__bool__ :: except (NotImplementedError, ValueError, ArithmeticError): #0": {
+  "class": "none",
+  "owner": "Sage order and equality"
+ },
+ "lib/_sage_expr_atoms.py :: _algebraic_call :: except NotImplementedError as err: #0": {
+  "class": "none",
+  "owner": "Sage order and equality"
+ },
+ "lib/_sage_expr_atoms.py :: _algebraic_call :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage order and equality"
+ },
+ "lib/_sage_expr_atoms.py :: _atom_text :: raise NotImplementedError(\"Cannot display this combination of algebraic coefficients. Simplify it first.\") #0": {
+  "class": "coverage",
+  "owner": "Sage order and equality"
+ },
+ "lib/_sage_expr_atoms.py :: _coefficient_image :: raise NotImplementedError(\"Cannot express this algebraic number in radicals. \" #0": {
+  "class": "coverage",
+  "owner": "Sage order and equality"
+ },
+ "lib/_sage_expr_atoms.py :: _numeric_op :: raise NotImplementedError(\"Cannot combine these numeric fields. Choose a common precision first.\") #0": {
+  "class": "coverage",
+  "owner": "Sage order and equality"
+ },
+ "lib/_sage_expr_atoms.py :: _with_atoms :: raise NotImplementedError(\"Cannot preserve this algebraic constant. Simplify the expression first.\") #0": {
+  "class": "coverage",
+  "owner": "Sage order and equality"
+ }
+}

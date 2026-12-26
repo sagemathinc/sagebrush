@@ -50,6 +50,12 @@ class _UserSubspace(FFSubspace):
         return s + repr(FFMatrix(self._base, self._basis, self._n))
 
 
+def _own_eigen(K):
+    # (RealField(p), ComplexField(p), number fields and QQbar: _sage_eigen; RDF and CDF: numpy)
+    import _sage_eigen
+    return _sage_eigen._is_float(K) or _sage_eigen._is_number_field(K) or _sage_eigen._is_closed(K)
+
+
 class FFMatrixMethods:
     """FFMatrix's methods loaded on first use (copied onto FFMatrix by
     _sage_ffmat._load_more; not instantiated)."""
@@ -787,8 +793,11 @@ class FFMatrixMethods:
             sage: matrix(GF(101), [[0, 1], [3, 0]]).eigenvalues()
             [31*z2 + 39, 70*z2 + 62]
         """
-        if getattr(self._base, "_numeric", False):
+        if getattr(self._base, "_numeric", False) and not _own_eigen(self._base):
             return self._numeric_route("eigenvalues", args, kwds)
+        if _own_eigen(self._base):
+            import _sage_eigen
+            return _sage_eigen.eigenvalues(self, *args, **kwds)
         extend = kwds.get("extend", args[0] if args else True)
         algorithm = kwds.get("algorithm", args[1] if len(args) > 1 else None)
         if algorithm not in (None, "sage"):
@@ -806,17 +815,8 @@ class FFMatrixMethods:
             raise TypeError("matrix must be square, not %d x %d" % (r, c))
 
     def _eigenvectors(self, side):
-        from _sage_ffmat import _frozen
-        self._square_for(side)
-        ev = self._split_eigenvalues("eigenvectors are not implemented for matrices with eigenvalues that are not in the fraction field of the base ring or in QQbar")
-        n = self.nrows()
-        out = []
-        for lam, e in ev:
-            M = self - lam * identity_matrix(self._base, n)
-            if side == "left":
-                M = M.transpose()
-            out.append((lam, _Sequence(_frozen(FFVector(self._base, r)) for r in M._kernel_basis()), _sa().Integer(e)))
-        return out
+        import _sage_eigen
+        return _sage_eigen.eigenvectors(self, side)
 
     def eigenvectors_right(self, *args, **kwds):
         """[(eigenvalue, basis of the right eigenspace, multiplicity)].
@@ -832,9 +832,10 @@ class FFMatrixMethods:
             (1, 1)
             ], 1)]
         """
-        if getattr(self._base, "_numeric", False):
+        if getattr(self._base, "_numeric", False) and not _own_eigen(self._base):
             return self._numeric_route("eigenvectors_right", args, kwds)
-        return self._eigenvectors("right")
+        import _sage_eigen
+        return _sage_eigen.eigenvectors(self, "right", *args, **kwds)
 
     def eigenvectors_left(self, *args, **kwds):
         """[(eigenvalue, basis of the left eigenspace, multiplicity)].
@@ -844,9 +845,10 @@ class FFMatrixMethods:
             sage: matrix(GF(101), [[2, 1], [0, 2]]).eigenvectors_left()
             [(2, [(0, 1)], 2)]
         """
-        if getattr(self._base, "_numeric", False):
+        if getattr(self._base, "_numeric", False) and not _own_eigen(self._base):
             return self._numeric_route("eigenvectors_left", args, kwds)
-        return self._eigenvectors("left")
+        import _sage_eigen
+        return _sage_eigen.eigenvectors(self, "left", *args, **kwds)
 
     def _eigenspaces(self, side, format, multiplicity):
         if format not in (None, "all", "galois"):
@@ -1182,6 +1184,9 @@ class FFMatrixMethods:
             ...
             ValueError: base field must be exact, but Real Field with 53 bits of precision is not
         """
+        import _sage_eigen
+        if _own_eigen(self._base) or not _sage_eigen._is_finite_field(self._base) or base_field is not None and _sage_eigen._is_closed(base_field):
+            return _sage_eigen.is_diagonalizable(self, base_field)
         A, evals = self._eigen_roots(base_field)
         if sum(m for _, m in evals) < self.nrows():
             return False
@@ -1203,6 +1208,9 @@ class FFMatrixMethods:
             [1 1]
             [1 4]
         """
+        import _sage_eigen
+        if _own_eigen(self._base) or not _sage_eigen._is_finite_field(self._base) or base_field is not None and _sage_eigen._is_closed(base_field):
+            return _sage_eigen.diagonalization(self, base_field)
         A, evals = self._eigen_roots(base_field)
         if sum(m for _, m in evals) < self.nrows():
             raise ValueError("not diagonalizable over {}".format(A.base_ring()))
