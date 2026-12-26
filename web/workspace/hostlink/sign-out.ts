@@ -36,7 +36,7 @@
 // - Nothing paired: the same steps, each doing nothing. Twice: the same.
 
 import { within } from "../../board/idb-open";
-import { doubted, doubtOver, signedInHere } from "../signed-in";
+import { doubted, signedInHere } from "../signed-in";
 
 /** The host records' localStorage key (hosts.ts). */
 export const HOSTS_KEY = "sb-hosts-v1";
@@ -453,8 +453,8 @@ const settled = (at: string, from?: number) => inTurn(async (): Promise<boolean 
 /** The id of the account this browser's hosts are of, as last known. */
 export const ownerNow = (): string | null => { try { return localStorage.getItem(OWNER_KEY); } catch { return null; } };
 /** Whether this browser's hosts, and what's kept of their chats, are out of sight: they're an account's, and nobody is
- *  signed in here, as this browser last heard, or it isn't certain that they still are (../signed-in.ts; no answer isn't that). Read from the storage, so a page
- *  knows it as it starts, and every tab alike. */
+ *  signed in here, as this browser last heard, or it isn't certain that it's still them (../signed-in.ts; no answer isn't
+ *  that). Read from the storage, so a page knows it as it starts, and every tab alike. */
 export const hostsHidden = (): boolean => copyHidden() && !/^(\[\])?$/.test(hostsHere());
 /** Whether this browser's copy of what all the person's agents share (GLOBAL_DB) is out of sight: it's an account's, and
  *  nobody is signed in here. Also with no host paired. */
@@ -528,7 +528,6 @@ const ownerSeen = (id: string, at: string) => inTurn(async (): Promise<boolean |
   // (a full storage: the last one's id goes all the same, and the hosts are the first account's seen after)
   if (kept !== id && !(nobodys && links.unmarked?.waits)) try { localStorage.removeItem(OWNER_KEY); localStorage.setItem(OWNER_KEY, id); } catch {}
   if (of === id) try { if (typeof window !== "undefined") window.dispatchEvent(new Event(COPY_ASK)); } catch {}
-  if (ownerNow() === id) doubtOver(id);
   tabNow();
   if (p && (other || Date.now() - p.at > LEAVING_MS)) stay();
   links.kept = { id, at: Date.now() };

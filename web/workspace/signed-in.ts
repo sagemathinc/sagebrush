@@ -25,9 +25,9 @@ const BOUND_KEY = "sagebrush-myfiles-bound";
 const TURNS_KEY = "sagebrush-signed-in-turns", MAX_TURNS = 50;
 /** when the newest answer that counted was asked for, the same account's again included (olderThanKnown) */
 const ASKED_KEY = "sagebrush-signed-in-asked";
-/** Another account than the one this browser's computers are of was read here once, and a second answer doesn't say so yet
- *  (askedTwice in account.ts): "{id, who, asked}", that account, its hash, and when it was asked. Till one does, or says
- *  otherwise, what is that one's is out of sight in every tab, and none of it is deleted (doubted; hostlink/sign-out.ts). */
+/** Another account than the one this browser's computers are of was read here once, and no second answer has said so yet
+ *  (askedTwice in account.ts): "{id, asked}", that account and when it was asked. Till there is an answer, what is that
+ *  one's is out of sight in every tab, and none of it is deleted (doubted; hostlink/sign-out.ts). */
 export const DOUBT_KEY = "sagebrush-signed-in-doubt";
 /** said in the tab in which that begins or ends (the others have the storage's event) */
 export const DOUBT_EVENT = "sagebrush:signed-in-doubt";
@@ -86,30 +86,24 @@ export async function setSignedInHere(account: string | null, asked = Date.now()
   // (the same one's, read before the clock was set back: read now)
   else if (cur.read > now) { cur.read = now; cur.from = Math.min(cur.from, now); put(TURNS_KEY, JSON.stringify(all)); }
   if (asked <= now && asked > lastAsked(now)) put(ASKED_KEY, String(asked));
-  const d = doubt();
-  if (d && d.who !== who) setDoubt(null);
+  if (get(DOUBT_KEY) !== null) setDoubt(null);
   answered(asked);
 }
-type Doubt = { id: string; who: string; asked: number };
+type Doubt = { id: string; asked: number };
 function doubt(): Doubt | null {
   const v = get(DOUBT_KEY);
   if (v === null) return null;
-  try { const d = JSON.parse(v); return d && typeof d.id === "string" && typeof d.who === "string" && typeof d.asked === "number" ? d : null; } catch { return null; }
+  try { const d = JSON.parse(v); return d && typeof d.id === "string" && typeof d.asked === "number" ? d : null; } catch { return null; }
 }
 const setDoubt = (d: Doubt | null) => { put(DOUBT_KEY, d && JSON.stringify(d)); if (typeof dispatchEvent === "function") dispatchEvent(new Event(DOUBT_EVENT)); };
 /** `id` was the answer to what was asked at `asked`, and the site is asked once more. (One that is out of date by what is
  *  known here says nothing.) */
 export async function doubtHere(id: string, asked: number): Promise<void> {
-  const who = await accountHash(id);
-  if (!olderThanKnown(asked) || signedInHere() === who) setDoubt({ id, who, asked });
+  if (!olderThanKnown(asked) || signedInHere() === (await accountHash(id))) setDoubt({ id, asked });
 }
-/** The computers here are `id`'s now: nothing is in doubt that was for want of that. */
-export const doubtOver = (id: string) => { if (doubt()?.id === id) setDoubt(null); };
-/** Whether it is that no second answer has agreed yet. */
-export const namedOnce = (): boolean => { const d = doubt(); return !!d && signedInHere() !== d.who; };
 /** Whether what is `owner`'s here is out of sight for that: another account was read, and no answer to what was asked later
- *  says otherwise. (Also once a second one agrees, till what is `owner`'s is gone.) */
-export const doubted = (owner: string): boolean => { const d = doubt(); return !!d && d.id !== owner && (signedInHere() === d.who || Math.max(lastRead(), lastAsked()) <= d.asked); };
+ *  says anything else, or the same. */
+export const doubted = (owner: string): boolean => { const d = doubt(); return !!d && d.id !== owner && Math.max(lastRead(), lastAsked()) <= d.asked; };
 /** A time kept here that is later than now is from before the clock was set back: it makes no answer out of date. */
 const past = (t: number, now: number): number => (t <= now ? t : 0);
 const lastRead = (now = Date.now()): number => past(turns().at(-1)?.read ?? 0, now);
