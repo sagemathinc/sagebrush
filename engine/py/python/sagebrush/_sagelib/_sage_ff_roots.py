@@ -652,35 +652,6 @@ def _ff_one_root(x, k):
     return y
 
 
-# (Polynomial_ff.nth_root, moved from _sage_ff: its docstring is there)
-def _Polynomial_ff_nth_root(self, n):
-    self._need_field("nth_root")
-    n = int(n)
-    if n <= 0:
-        raise ValueError("n (=%d) must be positive" % n)
-    if n == 1 or not self._c:
-        return self
-    q = self._finite_order()
-    g = _m.gcd(n, q - 1)
-    # (Sage's checks, in its order: the power of x, the constant term
-    # left after it, then the rest)
-    v = self.valuation()
-    if v % n:
-        raise ValueError("not a %s power" % _ordinal(n))
-    c0 = self._c[v]
-    if g != 1 and c0 ** ((q - 1) // g) != 1:
-        raise ValueError("no nth root")
-    F = self.factor()
-    u = F.unit()
-    if any(e % n for _, e in F) or (g != 1 and u ** ((q - 1) // g) != 1):
-        raise ValueError("not a %s power" % _ordinal(n))
-    r = self._ring(u.nth_root(n) if g == 1 else 1)
-    for h, e in F:
-        r = r * h ** (e // n)
-    if g != 1:
-        # (the root's term of least degree has the degree v/n)
-        r = r * ((c0 if c0 == 1 else c0.nth_root(n)) / r._c[v // n])
-    return r
 
 # (Polynomial_ff.factor, moved from _sage_ff: its docstring is there)
 def _Polynomial_ff_factor(self, **kwds):
