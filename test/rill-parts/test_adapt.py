@@ -224,6 +224,15 @@ for name, use in {"exact_decimal": lambda n: A.exact_decimal(1.1, n), "significa
     check("more digits than a text can have: " + name, lambda: [too_long(use, n) for n in (2 ** 29, 2 ** 31, 10 ** 20)], ["refused"] * 3)
     check("what many digits reserve: " + name, lambda: reserved(lambda: use(100000)) >= 400000, True)
 check("few digits reserve nothing", lambda: reserved(lambda: (A.exact_decimal(1.1, 1000), A.fixed_digits(1.1, 1000))), 0)
+# (each part of what they reserve, exactly: the places a subscript takes from all; the text and what is kept of each of
+# many; the 309 digits a number can have before the point)
+check("what the places of a subscript reserve", lambda: reserved(lambda: A.array_part(Tall, [b([False]), i([])])), 32 * 2000001)
+# (32 bytes a place, beside the 64 of `[` itself)
+check("what places() reserves", lambda: [reserved(lambda: A.places(i([]), n)) for n in (1000, 2000000)], [96 * 1000, 96 * 2000000])
+check("what texts of 23, 300 and 5000 digits reserve", lambda: [reserved(lambda: use([1.1] * k, n)) - reserved(lambda: use([1.1] * k, 22))
+      for use in (A.numbers_as_text, A.format_numbers) for k, n in ((1, 23), (1, 300), (1000, 300), (1000, 5000))],
+      [4 * n + k * min(n, 800) for k, n in ((1, 23), (1, 300), (1000, 300), (1000, 5000))] * 2)
+check("what fixed_digits() reserves", lambda: reserved(lambda: A.fixed_digits(1.1, 1001)), 4 * (1001 + 309))
 none = RVector("integer", [], {"dim": i([100000, 0])})
 check("array_part of a matrix with an extent of 0", lambda: (refused(lambda: A.array_part(none, [MISSING, MISSING])), refused(lambda: A.array_part(none, [i([-1]), MISSING])),
       A.array_part(none, [MISSING, MISSING]).attrs["dim"], reserved(lambda: A.array_part(none, [MISSING, MISSING])) >= 100000 * 32),
@@ -255,6 +264,10 @@ INF, NAN = float("inf"), float("nan")
 check("mean_and_var of infinite and missing values", lambda: [str(A.mean_and_var(v)) for v in (
       [1.0, INF], [INF, -INF], [1.0, NAN], [1.0, None], [None, INF], [-INF, -INF], (v for v in (1.0, INF)))],
       ["(inf, nan)", "(nan, nan)", "(nan, None)", "(None, None)", "(None, None)", "(-inf, nan)", "(inf, nan)"])
+check("mean_and_var of one infinite or missing value", lambda: [str(A.mean_and_var([v])) for v in (INF, -INF, NAN, None)],
+      ["(inf, None)", "(-inf, None)", "(nan, None)", "(None, None)"])
+for values in ([1.0], [], (v for v in [2.5])):
+    check("mean_and_var of one number, and of none", lambda: A.mean_and_var(values), "NotSupported: the variance of fewer than two numbers here")
 check("median, quantiles, five numbers", lambda: (A.median_values([4.0, 1.0, 2.0, 9.0]),
       A.quantile_values([1.0, 2.0, 5.0], [0.25, 0.5]), A.fivenum_values([1.0, 2.0, 5.0, 9.0])),
       (3.0, [1.5, 2.0], [1.0, 1.5, 3.5, 7.0, 9.0]))

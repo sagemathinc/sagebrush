@@ -15,8 +15,8 @@ import math
 from . import mem
 from .args import DOTS, Closure, Primitive, check_required, match
 from .eval import (EMPTY_DOT, NESTED_TOO_DEEPLY, UNFORCED, Callback, EnvFrame, LazyArg, NotSupported, RError,
-                   _alias_frames, _AliasCall, _aliased, _as_method, _dollar_name, _ErrorCondition, _Literal, _named,
-                   _Promise)
+                   _alias_frames, _AliasCall, _aliased, _any_class, _as_method, _dollar_name, _ErrorCondition, _Literal,
+                   _named, _Promise)
 from .mem import reserve
 from .statjoin import QUANTILE_BYTES, as_double, has_class
 from .parts import FUNCTIONS, OPS, PARTS
@@ -88,8 +88,11 @@ def _with(e, args):
 
 
 def is_empty(v):
-    """Whether an argument was written empty, in the call or in the `...` it came through."""
-    return v is MISSING or v is EMPTY_DOT
+    """Whether an argument was written empty: in the call, in the `...` it came through, or for a generic's `...`,
+    which hands it to a method (_Lacking)."""
+    while isinstance(v, (LazyArg, _Promise)):
+        v = v.expr
+    return v is MISSING or v is EMPTY_DOT or isinstance(v, _Lacking)
 
 
 def match_empty(call, sig, name, options=None):
@@ -112,14 +115,21 @@ def match_empty(call, sig, name, options=None):
 
 
 class _Lacking(Callback):
-    """An empty argument that `...` took: R's error, in this call, whenever it is evaluated."""
-    __slots__ = ()
+    """An empty argument that `...` took: R's error, in this call, whenever its value is asked for.  waits: whether the
+    evaluator, which has the arguments' values before it looks for a method, is to hand it on as it is."""
+    __slots__ = ("waits",)
 
     def __init__(self, call):
-        self.frame_call = call
+        self.frame_call, self.waits, self.preserve_visibility = call, None, True
+
+    def send(self, value):
+        self.waits = None
+        raise StopIteration(self)
 
     @property
     def steps(self):
+        if self.waits is not None and self.waits():
+            return self
         call = self.frame_call
         err = RError("argument is missing, with no default", getattr(call, "written", call))
         err.frames = _aliased(call, (getattr(call.fn, "name", "<Anonymous>"),))
@@ -133,10 +143,14 @@ def _emptied(args, plan, how, call):
 
 
 def _given_alone(args, how, keep):
-    """Matched arguments without the empty ones; keep: without those whose formal has a value too."""
+    """Matched arguments without the empty ones; keep: with those, but one for a formal, and none if it has a value."""
     held = {name for name, v in args if v is not MISSING}
-    formals = getattr(how.signature, "formals", ())
-    return [(name, v) for name, v in args if v is not MISSING or keep and not (name in held and name in formals)]
+    formals, out = getattr(how.signature, "formals", ()), []
+    for name, v in args:
+        if v is not MISSING or keep and not (name in held and name in formals):
+            out.append((name, v))
+            held.add(name)
+    return out
 
 
 def enter(sess, name, written, e, f, konts):
@@ -176,8 +190,14 @@ def enter(sess, name, written, e, f, konts):
         return sess._apply_now(f, e, [], konts)
     if not how.evaluated:
         return sess._apply_now(f, written, _named([(tag, _TaggedArg(v, tag)) for tag, v in e.args], plan), konts)
-    order = list(range(len(e.args)))
-    konts.append(("args", e, f, [], 1, plan, order))
+    order, done = list(range(len(e.args))), []
+    if some and name in sess.s3_generics and isinstance(sig, Closure):
+        # (a method may have a formal for it, if there is one: once the first formal has its value, that has a class)
+        first = next((k for k, j in enumerate(order) if plan[j] == sig.formals[0]), 0)
+        for _, v in e.args:
+            if isinstance(v, _Lacking):
+                v.waits = lambda: len(done) <= first or _any_class(done)
+    konts.append(("args", e, f, done, 1, plan, order))
     return "eval", sess._arg(e, 0), None
 
 
@@ -366,7 +386,8 @@ def run(joined, sess, call, args, generic=None, tags=None, empty=False):
     _RUNNING.append(now)
     try:
         if how.evaluated:
-            args = [(name, _evaluated(seen.rill, v.expr) if isinstance(v, LazyArg) else v) for name, v in args]
+            args = [(name, _evaluated(seen.rill, v.expr) if isinstance(v, LazyArg) else
+                     _evaluated(seen.rill, v) if isinstance(v, _Lacking) else v) for name, v in args]
         result = function(seen, call, args, *extra)
     finally:
         _RUNNING.pop()
@@ -445,7 +466,7 @@ class _Unwritten(_Literal):
 
 def _each(call, args):
     """Whether the call's arguments, as written, are these one by one: none was empty and left out."""
-    return len(call.args) == len(args) and all(w is not MISSING or v is MISSING
+    return len(call.args) == len(args) and all(not is_empty(w) or is_empty(v)
                                                for (_, w), (_, v) in zip(call.args, args))
 
 
@@ -476,9 +497,12 @@ def run_matched(joined, sess, call, args, generic=None):
     how, tags, empty = spec(joined), None, None
     args = [(name, LazyArg(v.inner) if isinstance(v, Promise) else v) for name, v in args]
     for _, v in args:
-        if v is MISSING or v is EMPTY_DOT:
+        if is_empty(v):
             # (a method of `[` and the like is given x[1, ]'s empty subscript, and one whose generic is given empty
             # arguments)
+            args = [(name, MISSING if is_empty(v) else v) for name, v in args]
+            if any(isinstance(w, _Lacking) for _, w in call.args):
+                call = _with(call, [(tag, MISSING if is_empty(w) else w) for tag, w in call.args])
             own = FUNCTIONS.get(generic)
             empty = own is None or generic in _SUBSCRIPTS or spec(own).empty
             some = True
@@ -490,7 +514,7 @@ def run_matched(joined, sess, call, args, generic=None):
             plan = (match_empty if some else match)(Lang(call.fn, args), how.signature, joined.name, sess.options)
         except RError as err:
             err.call = call
-            raise err if generic is None else _unmatched(sess, joined, generic, call, args)
+            raise err if generic is None else _unmatched(sess, joined, generic, call, args, err)
         held = plan
         if some and not empty:
             held = [f for f, (_, v) in zip(plan, args) if v is not MISSING]
@@ -528,18 +552,37 @@ def _named_by_r(joined, generic, call):
     return Lang(sym(joined.name), spelled(args)), (joined.name,) if alone else _aliased(call, (generic, joined.name))
 
 
-def _unmatched(sess, joined, generic, call, args):
-    """The error of matching these arguments, which names them as R does: as the caller wrote them, and by its value
-    what `...` or a function brought, and the name in x$name."""
-    asked = [(tag, Lang(sym("alist"), []) if w is MISSING else
-              w if isinstance(w, (Sym, Lang)) and generic not in ("$", "@") else _expression(v))
-             for (tag, v), (_, w) in zip(args, call.args)]
-    try:
-        match_empty(Lang(call.fn, asked), spec(joined).signature, joined.name, sess.options)
-    except RError as err:
-        err.call, frames = _named_by_r(joined, generic, call)
-        err.frames = frames[:-1]
-        return err
+def _unmatched(sess, joined, generic, call, args, err):
+    """The error `err` of matching these arguments, with those nothing takes named as R does: as the caller wrote them,
+    and by its value what `...` or a function brought, and the name in x$name."""
+    if err.message.startswith("unused "):
+        plan = match_empty(Lang(call.fn, args), Closure(*spec(joined).signature.formals, DOTS), joined.name)
+        shown = [(tag, _shown(v, w, generic)) for (tag, v), w in zip(args, _arrived(call.args, len(args)))]
+        err = RError("unused " + unused_args([a for a, f in zip(shown, plan) if f is None], sess.options))
+    err.call, frames = _named_by_r(joined, generic, call)
+    err.frames = frames[:-1]
+    return err
+
+
+def _arrived(written, count):
+    """What a call has for each of the `count` arguments it brought, `...` for each that came through one; None where
+    that can't be told."""
+    dots = sum(w is sym(DOTS) for _, w in written)
+    each, left = divmod(count - len(written) + dots, dots or 1)
+    if left or each < 0 or not dots and count != len(written):
+        return [None] * count
+    return [w for _, w in written for _ in range(each if w is sym(DOTS) else 1)]
+
+
+def _shown(v, w, generic):
+    """An argument in "unused argument (...)", which the call has as w (_arrived)."""
+    if v is MISSING:
+        return Lang(sym("alist"), [])
+    if isinstance(v, LazyArg):
+        p = v.expr
+        held = isinstance(p, _Promise) and p.value is not UNFORCED and (w is sym(DOTS) or isinstance(p.expr, _Unwritten))
+        return p.value if held else _expression(v)
+    return w if isinstance(w, (Sym, Lang)) and w is not sym(DOTS) and generic not in ("$", "@") else _expression(v)
 
 
 def _field(arg):
@@ -1430,7 +1473,7 @@ def rounded(x, digits=0):
 def mean_and_var(values):
     """(mean, variance) of plain numbers, each rounded once."""
     values = _sized(values, "double")
-    if len(values) > 1 and any(v is None or v != v or v in (INF, -INF) for v in values):
+    if any(v is None or v != v or v in (INF, -INF) for v in values):
         # (no fraction: what mean() and var() give for them)
         x = dbl(values)
         return _builtin("mean", [("x", x)]).data[0], _builtin("var", [("x", x)]).data[0]

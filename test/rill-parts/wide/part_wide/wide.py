@@ -190,6 +190,27 @@ def trio_both(sess, call, args):
     return method_for(sess, "trio", RVector(value.type, value.data, {"class": chr_(["money"])}))(sess, call, args)
 
 
+def trio_moved(sess, call, args):
+    """Hands on to trio.rest: the arguments from the last to the first, the last with the value 10, and zeta = 9 after the
+    second of them."""
+    args = args[::-1]
+    args[0] = args[0][0], dbl([10.0])
+    args.insert(2, ("zeta", dbl([9.0])))
+    return method_for(sess, "trio", RVector("double", [1.0], {"class": chr_(["rest"])}))(sess, call, args)
+
+
+def lets(sess, call, args):
+    """The usual generic, whose arguments aren't evaluated, but for x: its method gets them as they came."""
+    value = yield Force(dict(args)["x"])
+    method = method_for(sess, "lets", value)
+    if method is not None:
+        return method(sess, call, args)
+    values = []
+    for name, p in args:
+        values.append((name, (yield Force(p))))
+    return says("lets own")(sess, call, values)
+
+
 def closes(sess, call, args):
     """Asks for what the evaluator refuses, and says when it is closed."""
     try:
@@ -210,7 +231,8 @@ def of_class(name):
     return lambda sess, call, args: RVector(args[0][1].type, args[0][1].data, {"class": chr_([name])} if name else None)
 
 
-FUNCTIONS = {"money": of_class("money"), "coin": of_class("coin"), "both": of_class("both"), "rest": of_class("rest"), "trio": trio, "sends": sends, "pair": says("pair own"),
+FUNCTIONS = {"money": of_class("money"), "coin": of_class("coin"), "both": of_class("both"), "rest": of_class("rest"), "moved": of_class("moved"), "trio.moved": trio_moved,
+             "lets": lets, "gives": says("gives own"), **{f + "." + k: says(k) for f in ("lets", "gives") for k in ("money", "coin", "both", "rest")}, "trio": trio, "sends": sends, "pair": says("pair own"),
              "trio<-": says("trio<- own"), "trio.money": says("money"), "trio.coin": says("coin"), "trio.both": trio_both, "trio.rest": says("rest"),
              "pair.money": says("money"), "pair.coin": says("coin"), "trio<-.money": says("money"), "trio<-.coin": says("coin"), "plain": of_class(None), "gen": gen, "gen.money": gen_method, "gen<-": set_gen, "gen<-.money": set_gen,
              "$.money": called("$"), "[.money": called("["), "[[.money": called("[["), "@.money": called("@"),
