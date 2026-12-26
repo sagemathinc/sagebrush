@@ -52,7 +52,7 @@ try {
   const wantedKeys = () => P.ev(`Object.keys(localStorage).filter((k) => k.startsWith('sb-delegate-wanted'))`);
 
   // ---- paired: the switch shown, off; nothing of the tasks
-  await P.navigate(`${site}/agents/?pair=123-456&port=${H.port}`);
+  await P.navigate(`${site}/agents/?ui=old&pair=123-456&port=${H.port}`);
   await P.until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Connect')`, 30000);
   ok((await ui()).sw === null && !(await ui()).btn, "before the grant: no Tasks switch, no Task…");
   await P.ev(`[...document.querySelectorAll('.sbag-dlg button')].find((b) => b.textContent === 'Connect').click()`);
@@ -1010,7 +1010,7 @@ try {
     };
     try {
       const T0 = 1_800_000_000_000, R = await B3.tab({ clock: true });
-      await R.navigate(`${site}/agents/`);
+      await R.navigate(`${site}/agents/?ui=old`);
       await R.ev(`localStorage.setItem('__sbclock', '${T0}')`);
       await R.navigate(`${site}/agents/?pair=123-456&port=${H3.port}`);
       await toAllow(R);

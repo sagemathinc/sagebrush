@@ -258,6 +258,18 @@ try {
   // (the change is the agent's in the file's history (S6))
   const by = await ev(`${REG}.history ? ${REG}.history("/notes.md").then((h) => JSON.stringify(h.slice(-1)[0]?.author ?? h.slice(-1)[0]?.by ?? null), () => null) : null`);
   if (by !== null) ok("LF-author", /claude-in-browser|Claude in your browser/.test(by), "the edit is credited to Claude in your browser in the file's history", by);
+  // (a notebook changed, and TimeTravel's version of the result refused as it is stored: the person is told in this turn)
+  const NB = { cells: [{ cell_type: "code", id: "m1", execution_count: null, metadata: {}, outputs: [], source: "m = 1" }], metadata: {}, nbformat: 4, nbformat_minor: 5 };
+  await ev(`${REG}.create("/late.ipynb", new TextEncoder().encode(${JSON.stringify(JSON.stringify(NB))})).then(() => true)`);
+  r = await call({ chat, actor: "agent:claude-in-browser", name: "read", args: { path: "browser:/late.ipynb" } });
+  await ev(`(() => { const P = IDBObjectStore.prototype; window.__put = [P.put, P.add]; window.__no = 0;
+    for (const k of ["put", "add"]) { const was = P[k]; P[k] = function (v, ...a) { if (/"step":"after"/.test(JSON.stringify(v) ?? "")) { window.__no++; const q = was.call(this, v, ...a); this.transaction.abort(); return q; } return was.call(this, v, ...a); }; } return true; })()`);
+  r = await call({ chat, actor: "agent:claude-in-browser", name: "edit", args: { path: "browser:/late.ipynb", old_string: "m = 1", new_string: "m = 2", expected_revision: /revision (sha256:[0-9a-f]+)/.exec(r.content?.[0]?.text ?? "")?.[1] } });
+  const refused = await ev(`(() => { const P = IDBObjectStore.prototype; [P.put, P.add] = window.__put; return window.__no; })()`);
+  const TOLD = `document.querySelector("#log").innerText.split("TimeTravel didn't keep a version of its result").length - 1`;
+  await until(`${TOLD} > 0`, 5000).catch(() => {});
+  const told = await ev(TOLD);
+  ok("LF-missed", refused > 0 && !r.isError && /Edited/.test(r.content[0].text) && told === 1, "a change whose result TimeTravel didn't keep: made, and the person is told in that turn, once", { refused, told, r });
 
   // ---- a message while the turn can't take a steer: queued, sent as the next turn; once it can, a steer
   await say("queued one");
