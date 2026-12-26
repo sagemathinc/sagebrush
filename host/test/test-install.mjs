@@ -36,6 +36,23 @@ for (const total of [4_000_000, 0]) {
     `fast Codex download: first and last amounts before installation, ${total ? "with fractions" : "without a made-up fraction"}`, heard);
 }
 
+// More than a reporting interval per piece. Advance the clock without making the suite wait.
+{
+  const heard = [], now = Date.now;
+  let time = now();
+  const start = installs({ known: () => false, findAsync: async () => null, async install(_, report) {
+    const total = 200_000_000;
+    try {
+      Date.now = () => time;
+      for (let got = 0; got <= total; got += 100_000) { time += 600; report({ step: "download", got, total }); }
+      report({ step: "unpack", got: total, total });
+    } finally { Date.now = now; }
+  } }, "codex");
+  await start((p) => { if (p.step === "download") heard.push(p.done); });
+  ok(heard.length >= 100 && heard.length <= 203 && heard[1] === 100_000 && heard.at(-1) === 200_000_000,
+    "slow 200 MB download: first and last amounts, with at most one update per MB in between", heard.length);
+}
+
 // ---- the download
 {
   const make = (name, more = {}) => agentPrograms({ dir: join(home, name), log: () => {}, ...R.programs, ...more });

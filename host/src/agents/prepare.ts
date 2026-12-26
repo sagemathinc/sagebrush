@@ -22,12 +22,14 @@ export function installs(programs: Pick<AgentPrograms, "known" | "findAsync" | "
   const program = agentName(k);
   return async (say) => {
     if (await programs.findAsync(k)) return;
-    let last = "", said = 0, at: Progress | null = null, later: ReturnType<typeof setTimeout> | undefined;
-    const tell = () => {
+    let bytes = -1, last = "", said = 0, at: Progress | null = null, later: ReturnType<typeof setTimeout> | undefined;
+    const tell = (edge = false) => {
       clearTimeout(later); later = undefined;
-      // Repeated reports of the same bytes need only one entry in the conversation log.
-      const p = at!, now = `${p.step} ${p.got} ${p.total}`;
-      if (now === last) return;
+      // One log entry per percent or MB, whichever is finer. Keep exact first and final counts too.
+      const p = at!, unit = p.total ? Math.min(1e6, p.total / 100) : 1e6;
+      const now = `${p.step} ${Math.floor(p.got / unit)} ${p.total}`;
+      if (now === last && (!edge || bytes === p.got)) return;
+      bytes = p.got;
       last = now; said = Date.now();
       say({
         type: "model_prep", state: "load", program, step: p.step,
@@ -38,11 +40,11 @@ export function installs(programs: Pick<AgentPrograms, "known" | "findAsync" | "
     return programs.install(k, (p) => {
       // Even a download faster than SAY_MS should show bytes. Send the first immediately and
       // flush the last before installation, including when the registry gave no total.
-      if (later && at?.step !== p.step) tell();
+      if (at && at.step !== p.step) tell(true);
       const first = p.step === "download" && p.got > 0 && !at?.got;
       at = p;
       const wait = !first && last.startsWith(p.step) ? said + SAY_MS - Date.now() : 0;
-      if (wait <= 0) tell(); else later ??= setTimeout(tell, wait);
+      if (wait <= 0) tell(first); else later ??= setTimeout(() => tell(), wait);
     }).finally(() => clearTimeout(later)).catch((e: InstallError) => { throw new Error(`Couldn't install ${program}: ${e.brief ?? e.message}`); });
   };
 }
