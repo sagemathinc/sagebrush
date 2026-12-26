@@ -84,6 +84,17 @@ const nid = (i) => `${Date.now().toString(36)}-${i.toString(16).padStart(8, "0")
     ok([D, E].every((x) => !x.copy.of(of).length && x.copy.gone(idOf(first))), "…also where what it goes for comes with its end: it stays gone, in one opened later too", [D, E].map((x) => x.copy.of(of).length));
     D.carry.stop(); E.carry.stop();
   }
+  // (each of two tabs makes room, the second before it has heard of the first's: it doesn't know all of that list then)
+  {
+    const t0 = clock.ahead, l = tabsOf(), D = await l.open({ share: 40 }), E = await l.open({ share: 40 }), of = (h, i) => nid((h === "hostA" ? 1000 : 1100) + i), full = (h) => { const a = said("note", of(h, 0), note({ description: `${h} away` }), { host: h }); return [a, said("note", a.of, note({ description: `${h} away`, archived: true }), { host: h }, a), ...Array.from({ length: 38 }, (_, i) => said("note", of(h, i + 1), note({ description: `${h} ${i}` }), { host: h }))]; };
+    const all = { hostA: full("hostA"), hostB: full("hostB") }; for (const h of ["hostA", "hostB"]) await D.copy.add(all[h], h); await l.heard(); clock.ahead += 25 * 3_600_000;
+    // (what the second is told waits its turn, behind what it does itself)
+    let go; const wait = new Promise((r) => { go = r; }), first = E.copy.turn(() => wait), one = (h) => [[said("note", of(h, 90), note({ description: "one more" }), { host: h })], h], mine = E.copy.add(...one("hostB"));
+    await D.copy.add(...one("hostA")); go(); await first; await mine; await l.heard();
+    const N = await browser({ db: D.db, key: D.key, share: 40 }), knows = [D, E, N].map((x) => ["hostA", "hostB"].map((h) => all[h].slice(0, 2).filter((r) => x.copy.gone(idOf(r))).length).join());
+    ok(knows.every((x) => x === "2,2"), "two tabs make room at once, one before it has heard of the other's: each knows all that went, as one opened later does", knows);
+    for (const x of [D, E]) l.shut(x); N.carry.stop(); N.copy.stop(); clock.ahead = t0;
+  }
   // (the host has three more: two fit, and the third once room may be looked for again)
   let asked = 0;
   const all = new Map([...pairs.flat(), ...more, said("note", nid(804), note({ description: "more 4" }))].map((r) => [idOf(r), r])), carry = openCarry(A.copy, 60_000_000, () => {}), peer = { id: "hostA", call: async (m, p) => { asked++; return { result: m === "global.hello" ? { digest: "x" } : m === "global.have" ? { ids: [...all.keys()].sort(), more: false } : m === "global.take" ? { records: p.ids.map((i) => all.get(i)), left: 0 } : { took: [], refused: [] } }; } };
