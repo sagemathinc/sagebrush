@@ -547,15 +547,23 @@ def _incomparable_keys(inc, t):
 
 
 def _labels(v):
-    """match's view of an operand: a factor is its labels (match(factor("a"), 1L) is NA, R 4.5.3)."""
+    """match's view of an operand: a factor is its labels (match(factor("a"), 1L) is NA, R 4.5.3), a Date and a time
+    difference are their texts (as.Date(0) %in% "1970-01-01" is TRUE, as.Date(0) %in% 0 is FALSE, R 4.5.3)."""
     from .factors import is_factor, labels_of
+    if has_class(v, "Date"):
+        from .dates import as_character
+        return as_character(v)
+    if has_class(v, "difftime"):
+        from .base import coerce
+        return RVector("character", coerce(v, "character"))
     return RVector("character", labels_of(v)) if is_factor(v) else v
 
 
 def _label_extra(*vs):
-    """The reservation for factor operands' labels (each a character vector as long as the factor)."""
+    """The reservation for the labels of factors and the texts of dates and time differences (each a character vector
+    as long as the operand)."""
     from .factors import is_factor
-    return [(len(v.data), "character") for v in vs if is_factor(v)]
+    return [(len(v.data), "character") for v in vs if is_factor(v) or has_class(v, "Date") or has_class(v, "difftime")]
 
 
 def match(sess, call, args):
