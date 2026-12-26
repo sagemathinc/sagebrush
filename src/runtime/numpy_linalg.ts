@@ -3142,9 +3142,20 @@ newBuiltinModule("_nplinalg", (m) => {
     }
     // (LAPACK's refuses every matrix with a NaN; a column that begins with one passed for a zero column here.  NumPy
     // takes hermitian=True to the eigenvalues instead: [nan] for [[nan]], and a NaN above the diagonal isn't read)
-    if (!hermitian && A.some(Number.isNaN)) linalgError("SVD did not converge");
-    const [U, S, V] = svd(A, r, c);
     const k = Math.min(r, c);
+    const hasNaN = A.some(Number.isNaN);
+    if (hasNaN && (!hermitian || k > 2)) linalgError("SVD did not converge");
+    let U: Float64Array, S: Float64Array, V: Float64Array;
+    if (k > 1 && (hasNaN || A.some((x) => x === Infinity || x === -Infinity))) {
+      // (an Inf, or a NaN with hermitian=True: NaN singular values and no error, as NumPy's; the iteration stopped with an
+      // error on some, and gave finite values for a NaN on the diagonal of a hermitian 2 x 2.  No vectors belong to
+      // them, so U and V are NaN, where LAPACK leaves columns of the identity and NumPy's pinv reads 0 from them)
+      [U, S, V] = [r * k, k, c * k].map((size) => new Float64Array(size).fill(NaN));
+      if (computeUV && fullMatrices) {
+        const nan = (n: number) => out(new Float64Array(n * n).fill(NaN), [n, n]);
+        return tuple([nan(r), out(S, [k]), nan(c)]);
+      }
+    } else [U, S, V] = svd(A, r, c);
     const s = out(S.subarray(0, k), [k]);
     if (!computeUV) return s;
     // U is r x k, V is c x k
