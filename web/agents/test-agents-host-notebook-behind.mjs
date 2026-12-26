@@ -53,7 +53,7 @@ writeFileSync(join(home, "proj", "walk.ipynb"), JSON.stringify({ ...JSON.parse(n
 const mark = (name, what) => `open("${name}.txt", "a").write(str(${what}) + " ")`;
 Object.assign(CODE, { l1: `y = [1]\n${mark("made", "y[0]")}`, l2: mark("used", "len(y)"), l3: mark("other", 3), l4: `import os, time as t4\ny.append(2)\nprint("on", flush=True)\nwhile not os.path.exists("go"):\n    t4.sleep(0.1)\nprint("over")` });
 CODE.l1theirs = CODE.l1.replace("[1]", "[7]"); CODE.l2theirs = `${CODE.l2} # theirs`; CODE.l4theirs = `${CODE.l4} # theirs`;
-Object.assign(CODE, { s1: `import os, time as t5\n${mark("s", 1)}\nprint("s on", flush=True)\nwhile not os.path.exists("go"):\n    t5.sleep(0.1)\nprint("s over")`, s1theirs: `print(123)`, s2: `print("s2 ran")` });
+Object.assign(CODE, { s1: `import os, time as t5\n${mark("s", 1)}\nprint("s on", flush=True)\nwhile not os.path.exists("go"):\n    t5.sleep(0.1)\nprint("s over")`, s1never: `import os, time as t5\n${mark("s", 1)}\nprint("s on", flush=True)\nwhile not os.path.exists("go"):\n    try:\n        t5.sleep(0.1)\n    except KeyboardInterrupt:\n        print("s no", flush=True)`, s1theirs: `print(123)`, s2: `print("s2 ran")` });
 const late = (...ids) => writeFileSync(join(home, "proj", "late.ipynb"), JSON.stringify({ ...JSON.parse(notebook), cells: ids.map((k) => ({ cell_type: "code", id: k.slice(0, 2), metadata: {}, source: CODE[k], execution_count: null, outputs: [] })) }));
 late("l1", "l2", "l3");
 // (three more, of one short cell)
@@ -475,6 +475,32 @@ try {
       late("s1", "s2");
       await written("s1");
     }
+    // …and one that goes on all the same is ended with its kernel, two seconds after the host's answer, its cell back or not
+    {
+      rmSync(go2, { force: true });
+      late("s1never", "s2");
+      await written("s1never");
+      await until(idle("s1never"), 20000);
+      await run("s1never");
+      await until(`/s on/.test(${out("s1never")})`, 40000);
+      const id = kernels()[0].id, ran = wrote("s");
+      await ev(`(sessionStorage.setItem("slow-analyzer", "1"), true)`);
+      await away();
+      late("s1never", "s2");
+      await slowly("s1never");
+      await act();
+      const row = `[...document.querySelectorAll(".act-books .act-run")].find((r) => /late\\.ipynb/.test(r.innerText))`, button = `[...(${row}?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Stop")`;
+      await until(`/Running on lab box/.test(${row}?.innerText) && !!${button}`, 10000);
+      const t0 = Date.now();
+      await press(button);
+      const ended = await onHost(() => !kernels().some((x) => x.id === id), 10000), ms = Date.now() - t0;
+      ok("NB-slow-never", ended && ms >= 1900 && wrote("s") === ran, "Stop in Activity on a run that catches it and goes on, its cell not there yet: ended with its kernel, two seconds later", { ms, kernels: [kernels(), id], s: [ran, wrote("s")] });
+      await shut();
+      await ev(`__analyze()`);
+      await until(idle("s1never"), 20000);
+      late("s1", "s2");
+      await written("s1");
+    }
     // a Run the host never got, the page gone with it: said, and the next one runs
     const deliver = H.kernels.send;
     let lost = 0;
@@ -484,10 +510,11 @@ try {
     await send("Page.navigate", { url: "about:blank" });
     await onHost(() => kernels()[0]?.open === false);
     H.kernels.send = deliver;
+    const same = kernels()[0]?.id;
     await again("s2");
     ok("NB-never", await seen(`/Not run: it never reached lab box/.test(${cell("s2")}?.innerText) && ${idle("s2")}`, 20000), "a Run that never reached the host, the page loaded again: said, and its cell doesn't wait", await ev(`[${cell("s2")}?.className, ${cell("s2")}?.innerText]`));
     await run("s2");
-    ok("NB-never-again", await seen(`${out("s2")}.trim() === "s2 ran" && ${idle("s2")}`, 20000) && kernels()[0]?.id === was, "…and runs when Run is pressed again", await ev(out("s2")));
+    ok("NB-never-again", await seen(`${out("s2")}.trim() === "s2 ran" && ${idle("s2")}`, 20000) && kernels()[0]?.id === same, "…and runs when Run is pressed again", await ev(out("s2")));
   }
   // ---- the page reloaded while a cell runs, its chat left, and other notebooks run and left: what's closed to make room
   //      is one that waits, never the one that runs, though it was left first

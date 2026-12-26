@@ -376,8 +376,8 @@ export function mountPlaceNotebook(o: {
       return execute(code, opts, sink);
     };
     const there = () => (k.worker instanceof HostKernelWorker && !k.worker.dead && !k.worker.asleep ? k.worker : null);
-    // (what runs there is the page before's, and its cell here only waits for it: that alone is stopped)
-    stopsThere(k, there, () => !!resumed && resumed.w === k.worker && !k.pending.size, host?.label ?? "", (t) => o.toast(t, 5000));
+    // (what runs there is the page before's, its cell here not there yet, or none: that alone is stopped)
+    stopsThere(k, there, () => !k.pending.size && ((!!resumed && resumed.w === k.worker) || !!there()?.earlier), host?.label ?? "", (t) => o.toast(t, 5000));
     const interrupt = k.interrupt.bind(k);
     k.interrupt = (message?: string) => { early?.clear(); interrupt(message); };
     const store = {
@@ -543,7 +543,7 @@ export function mountPlaceNotebook(o: {
     isRunning: () => running > 0 || !!left(),
     kernel: () => (alive && kernel?.worker && !kernel.worker.dead && !kernel.worker.asleep ? { running: me.isRunning(), ...(onHost ? { host: host!.label, id: kernel.worker.id as string } : {}) } : null),
     stopKernel() { if (alive && kernel?.worker) { kernel.close("\nStopped.\n"); kernel.emit("restart"); chrome.kernelStatus("ended"); o.kernelChanged?.(); } },
-    interrupt: () => { if (running || !left()) comp?.interrupt(); else kernel.worker.interrupt(0); },
+    interrupt: () => { if (running || !left()) comp?.interrupt(); else kernel.interrupt(); },
     baseSha: () => doc.baseSha(),
     // (while it closes too: until the close has written or copied it, the edit is only here)
     unsaved: () => alive && (doc.unsaved() || doc.state().kind === "conflict" || doc.state().kind === "failed" || dirty),
