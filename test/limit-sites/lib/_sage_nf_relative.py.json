@@ -1,9 +1,4 @@
 {
- "lib/_sage_nf_relative.py :: NumberField_relative.__contains__ :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
-  "class": "none",
-  "owner": "Sage number fields",
-  "reason": "catches the refusal of a conversion: the answer is False or a named ValueError; refuses no size"
- },
  "lib/_sage_nf_relative.py :: NumberField_relative._split_eigenvalues :: raise NotImplementedError(\"eigenvalues over a relative number field outside the base field\") #0": {
   "class": "coverage",
   "owner": "number fields",
@@ -69,10 +64,6 @@
   "class": "coverage",
   "owner": "number fields",
   "reason": "The relative different is computed only over an absolute base; ideals of a relative base field are not available."
- },
- "lib/_sage_nf_relative.py :: _absolute_section :: raise NotImplementedError(\"no section through an intermediate relative field\") from None #0": {
-  "class": "coverage",
-  "owner": "Sage kernel"
  },
  "lib/_sage_nf_relative.py :: _composite_fields :: raise NotImplementedError(\"composita with partial splitting\") from e #0": {
   "class": "coverage",

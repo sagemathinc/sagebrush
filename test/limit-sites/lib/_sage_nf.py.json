@@ -63,11 +63,6 @@
   "owner": "Sage number fields",
   "reason": "catches the refusal of a conversion: the answer is False or a named ValueError; refuses no size"
  },
- "lib/_sage_nf.py :: NumberField_absolute.__contains__ :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #1": {
-  "class": "none",
-  "owner": "Sage number fields",
-  "reason": "catches the refusal of a conversion: the answer is False or a named ValueError; refuses no size"
- },
  "lib/_sage_nf.py :: NumberField_absolute._bnf_checked :: raise NotImplementedError(\"%s with proof=True needs more than ERH.\\nThe maximal order assumes %s\" % (what, \"; \".join(order))) #0": {
   "class": "coverage",
   "owner": "number fields",
