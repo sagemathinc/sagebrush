@@ -21,6 +21,7 @@
 // __SAGEBRUSH_PACKAGES__ when it is loaded.
 import { sha256Hex } from "../src/runtime/sha256";
 import { retrySync } from "./fetch-retry";
+import { needsOnce } from "./needs-once.js";
 import type { ChunkRef, LibManifest } from "./lib-chunks.mts";
 
 declare const __SB_LIB__: LibManifest;
@@ -93,7 +94,8 @@ export async function digestHex(bytes: ArrayBuffer | Uint8Array): Promise<string
 
 // Told each chunk fetched from the site and installed (its file, lib/...):
 // the page has the service worker keep it, which a chunk fetched before the
-// service worker controlled the page (a first visit) went past (web/sw.js)
+// service worker controlled the page (a first visit) went past (web/sw.js).
+// Not told one that is online only: it is never kept
 let onInstalled: ((file: string) => void) | null = null;
 export function onChunkInstalled(f: (file: string) => void) {
   onInstalled = f;
@@ -125,7 +127,7 @@ function install(group: string, kind: Kind, bytes: Uint8Array) {
   }
   installed.add(group + "." + kind);
   // (not a downloaded file's own copy: web/runner, files mode)
-  if (!g.__SB_FILES__) {
+  if (!g.__SB_FILES__ && !M.onlineOnly?.includes(group)) {
     try {
       onInstalled?.(M.chunks[group][kind]!.file);
     } catch {}
@@ -200,7 +202,9 @@ function checkedBytes(ref: ChunkRef): Uint8Array {
 // name for "This function" (lib/_rill/parts/__init__.py).
 function missing(group: string, file: string, e: any, item = M.items?.[group] ?? (group.startsWith("rill-") ? "rill" : group)) {
   const offline = navigator.onLine === false;
-  if (offline && M.onlineOnly?.includes(group)) return "This function needs a connection: this part of R isn't kept for offline use.";
+  if (offline && group.startsWith("rill-") && M.onlineOnly?.includes(group)) return "This function needs a connection: this part of R isn't kept for offline use.";
+  // (kept only once used: in no offline item either)
+  if (offline && M.keptOnce?.includes(group)) return needsOnce(`The Python package ${group.replace(/^(?:mod|pkg(?:-pypi)?)-/, "")}`);
   const what = item.startsWith("pkg-") ? `The package ${item.slice(4)}` : `The ${ITEM_NAMES[item] ?? item} (${group})`;
   try {
     onMissing?.({ code: offline ? "SB_OFFLINE_MISSING" : "SB_FETCH_FAILED", item, group, offline, ...(typeof e?.status === "number" ? { status: e.status } : {}) });
