@@ -28,18 +28,37 @@ function marked(mark) {
   let all; try { all = readdirSync("/proc").filter((d) => /^\d+$/.test(d)); } catch { return []; }
   return all.filter((d) => { try { return readFileSync(`/proc/${d}/environ`, "utf8").split("\0").includes(mark); } catch { return false; } }).map(Number);
 }
-/** Kills all that's left of a part: `known`, and what carries its mark, with what those started (a browser's own
- *  processes have no mark to read). Again until there's none: one may be starting another. */
-function clear(mark, known = []) {
-  for (let i = 0, left = [...known, ...marked(mark)]; left.length && i < 20; i++, left = marked(mark))
-    for (const p of new Set(left.flatMap((p) => [p, ...descendants(p)]))) try { process.kill(p, "SIGKILL"); } catch {}
+/** When process `p` began, which with its number is that process and no later one; undefined: it's gone (or dead, and
+ *  only not collected yet). */
+function began(p) {
+  try { const s = readFileSync(`/proc/${p}/stat`, "utf8"), f = s.slice(s.lastIndexOf(")") + 2).split(" "); return f[0] === "Z" ? undefined : f[19]; } catch { return undefined; }
+}
+/** What a part has started, as far as it's seen: looked at every now and then, for when the part is gone its children are
+ *  no one's, and a browser's mark can't be read (Chrome 159 clears its own environment). */
+function look({ kid, seen }) {
+  for (const p of [kid.pid, ...seen.keys()]) for (const c of p && (p === kid.pid ? alive(kid) : began(p) === seen.get(p)) ? descendants(p) : []) if (!seen.has(c)) { const b = began(c); if (b) seen.set(c, b); }
+}
+const alive = (kid) => !!kid.pid && kid.exitCode === null && kid.signalCode === null;
+/** Kills all that's left of a part: itself, what it was seen to start and what carries its mark, with what those started.
+ *  Again until there's none: one may be starting another. */
+function clear(part) {
+  const { kid, mark, seen } = part;
+  look(part);
+  if (alive(kid)) kid.kill("SIGKILL");
+  for (let i = 0; i < 20; i++) {
+    const left = new Set([...[...seen].filter(([p, b]) => began(p) === b).map(([p]) => p), ...marked(mark)].flatMap((p) => [p, ...descendants(p)]));
+    if (!left.size) return;
+    for (const p of left) try { process.kill(p, "SIGKILL"); } catch {}
+  }
 }
 /** Stops a part: asked first, so that it can tidy up; then it, if it can't hear, and all it had started are killed. */
-async function stop({ kid, mark, ended }) {
-  const all = [kid.pid, ...descendants(kid.pid)].filter(Boolean);
-  kid.kill("SIGTERM");
-  await Promise.race([ended, new Promise((r) => setTimeout(r, GRACE_MS))]);
-  clear(mark, all);
+async function stop(part) {
+  look(part);
+  if (alive(part.kid)) {
+    part.kid.kill("SIGTERM");
+    await Promise.race([part.ended, new Promise((r) => setTimeout(r, GRACE_MS))]);
+  }
+  clear(part);
 }
 
 /** In the process started: starts the parts, prints what they print, ends with their result, and never comes back. In
@@ -50,7 +69,7 @@ export async function inParts(url, n, expected) {
   if (one !== undefined && !(one.trim() && Number.isInteger(+one) && +one >= 0 && +one < n)) throw new Error(`PART=${one}: this suite has the parts 0 to ${n - 1}`);
   if (one !== undefined) return (k) => k % n === +one;
   if (process.env.PARTS === "1" || args.length) return () => true;
-  const began = Date.now(), parts = [], run = randomUUID(), seconds = () => Math.round((Date.now() - began) / 1000);
+  const since = Date.now(), parts = [], run = randomUUID(), seconds = () => Math.round((Date.now() - since) / 1000);
   let good = 0, bad = 0, stopping = false;
   // (stopped from outside: the parts are too, with all they started; a second signal changes nothing)
   for (const s of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(s, async () => {
@@ -64,7 +83,7 @@ export async function inParts(url, n, expected) {
     const id = `${run}-${i}`, mark = `SB_TEST_PART=${id}`;
     const kid = spawn(process.execPath, [fileURLToPath(url)], { env: { ...process.env, PART: String(i), SB_TEST_PART: id }, stdio: ["ignore", "pipe", "pipe"] });
     let checks = 0, last = "", hung = false, gone;
-    const ended = new Promise((r) => { gone = r; }), part = { kid, mark, ended };
+    const ended = new Promise((r) => { gone = r; }), part = { kid, mark, ended, seen: new Map() }, looks = setInterval(() => look(part), 500);
     parts.push(part);
     const readers = [kid.stdout, kid.stderr].map((input) => createInterface({ input }));
     for (const from of readers) from.on("line", (l) => { if (/^ok\b/.test(l)) good++, checks++; else if (/^FAIL\b/.test(l)) bad++, checks++; last = l; console.log(l); });
@@ -81,7 +100,8 @@ export async function inParts(url, n, expected) {
       }, LIMIT_S * 1000);
     });
     if (stopping) await new Promise(() => {}); // (the signal's own end, above)
-    clear(mark);
+    clearInterval(looks);
+    clear(part);
     for (const from of readers) from.close();
     if (hung) console.log(`FAIL (parts): part ${i} was still running after ${LIMIT_S} s, and was stopped; the last it said: ${last || "nothing"}`);
     console.log(`  (part ${i} of ${n}: ${checks} checks, ${seconds()} s${code ? `, ended with ${code}` : ""})`);
