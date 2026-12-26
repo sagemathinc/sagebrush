@@ -962,6 +962,9 @@ where Sage 10.10 raises an error for the type alone. A conversion is exact, or i
 | `valuation(Mod(4, 8), Mod(2, 8))` | `TypeError` | `2` | `4 = 2^2` is in `(2)^2` and not in `(2)^3 = (0)`. Sage gives `2` for `valuation(Mod(4, 8), 2)`. |
 | `gcd(x + 1, Mod(2, 6))`, `x` in `ZZ['x']` | `1` | `NotImplementedError` | `3*x + 1` divides both over Z/6Z, `(3*x + 1)*2 = 2` and `(3*x + 1)*(4*x + 1) = x + 1`, and it is no unit: modulo 2 it is `x + 1`. |
 | `factor(Mod(4, 7))` after `GF(7)` or `Zmod(7).is_field()` | `4` (a `TypeError` in a new session) | `TypeError` | The answer doesn't depend on what the session did before. `factor(GF(7)(4))` is `4` in both. `is_squarefree(Mod(4, 7))`, a `TypeError` in a new session of Sage, is `True` always: 4 is a unit. |
+| `is_square(-s^2*t^2)`, `s` and `t` in `GF(5)['s,t']` (also over `GF(13)`, `GF(17)`) | `False` | `True` | It is `(2*s*t)^2`. Sage gives `True` for `-s^2` and `-s^4`. |
+| `is_square(-(x + 1)^4)`, `x` in `RR['x']` | `True`, with the root `0` | `TypeError` | Rounding would decide. Over an inexact ring only a constant is decided. |
+| `is_square(SR(oo))` | `True` | `NotImplementedError` | Sagebrush has one `oo`, which is `SR(oo)` too, and Sage refuses `is_square(oo)`. |
 
 Pinned by `test/sage-exponents-residues.test.ts`.
 
@@ -1278,6 +1281,45 @@ An expression that nothing is assumed of counts as positive in both: `sqrt(x^2)`
 
 Pinned by `test/sage-deviations.test.ts`.
 
+## The order of the elements of an abelian permutation group in its group algebra
+
+`PermutationGroup([...]).algebra(R).basis()` lists an abelian group with the group of the earlier generators varying
+first, then each prime step of the next one. That is Sage 10.10's order for 370 of 400 random groups on up to 9
+points, listed one after the other in one session. For the other 30 the elements are the same and their order differs.
+
+Sage's own order isn't fixed: it depends on the groups listed before. The same 400 groups listed in reverse gave
+another order for 107 of them. `sage-tests/test_group_algebra_order.sage` pins 12 groups. The elements, their number
+and the arithmetic don't depend on the order.
+
+## The range of a symbolic sum
+
+`sum(f, k, a, b)` and `symbolic_sum` add `f` at $k = a, a+1, \ldots$ up to $b$, and an empty range gives 0. Sage 10.10
+does the same for almost every range. In the cases below it stops with an internal message of its computer algebra system or
+asks for an assumption, and Sagebrush gives the value, or names the reason.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `sum(k^k, k, 0, 3)` | `RuntimeError` (`0^0`) | `33`: `0^0` is 1, as `SR(0)^0` is in Sage |
+| `sum(2^k, k, -oo, 0)` | `ValueError`, asks for an assumption | `2` |
+| `sum(1/k^2, k, -oo, -1)` | `ValueError`, asks for an assumption | `1/6*pi^2` |
+| `sum(k, k, 1, (sqrt(2)+1)*(sqrt(2)-1))` | `RuntimeError`: the lower bound is greater than the upper | `1`: the upper end is 1 |
+| `sum(1/k, k, -1, 1)` | `RuntimeError` | `ValueError: the summand has no value at k = 0, which lies in the range` |
+| `sum(k, k, 1, I)` | `RuntimeError` | `ValueError: the distance between the ends of the sum must be real` |
+| `sum(I, k, 1, oo)` | `RuntimeError` | `ValueError: Sum is divergent.` |
+| `sum(n, k, 1, oo)` | `ValueError`, asks for an assumption | `ValueError: the sign of n must be known for a sum without end; use assume()` |
+| `sum(2^k, k, -oo, I)` | `ValueError`, asks for an assumption | `2*2^I` |
+| `sum(k - 10^17, k, 10^17 + 0.0, 10^17 + 5)`, ends from $2^{53}$ on | `0`: doubles this large miss points | `15.0`: counted exactly |
+| `sum(0.1^k, k, 330, 340)` | `0`, or coefficients like `1e-323` | `ValueError`: too small for a float |
+| `sum(1e-200*k^(-80), k, 100, 1201)` | `0`: every term underflows | the sum, unevaluated |
+| `sum((-1)^k*k, k, 0.1, 2.1)` | an error: root of a negative float | the principal complex root |
+| `assume(n > 0); sum(x, k, 0, -n)` | the formula `-(n - 1)*x` | `0`: the range is empty |
+
+With a float as the start, or in the summand, the points and terms are doubles, added from first to last, as in Sage. The last
+digits can differ for powers such as `2^k`, `gamma`, `factorial`, and from 10,001 terms on, where Sagebrush rounds once at the end.
+
+A sum of a few fractions is left as they are added: `sum(1/k, k, n, n + 2)` is `1/(n + 2) + 1/(n + 1) + 1/n`, where Sage
+puts them over one denominator. The values are equal. Pinned in `test/sage-sum-range.test.ts`.
+
 ## The order of the elements of a number field without an embedding
 
 In a number field of degree above 2 without an embedding, Sage 10.10 can answer `a > b` and `b > a` both with True, so
@@ -1299,3 +1341,4 @@ Pinned by `sage-tests/test_nf_edges`, `test_nf_review2`, `test_nf_scalars`, `tes
 `AA(2).sqrt() == RR(2).sqrt()` is True in Sagebrush and False in Sage 10.10. An irrational algebraic number equals a number of a
 fixed precision when that is its correct rounding; a rational number is compared with the exact value, so
 `AA(1/10) == RDF('0.1')` is False (True in Sage). Pinned by `sage-tests/test_b104_p1` and `test_b104_exact`.
+||||||| 56b7b355ee1

@@ -2193,6 +2193,17 @@ class MPolynomial:
         dom = self._ring._dom
         return self._ring._dom._out(self._d.get((0,) * self._ring._n, dom.zero))
 
+    def is_square(self, root=False):
+        """Whether the polynomial is a square in its ring; with root=True also a square root, or None.
+
+        EXAMPLES::
+
+            sage: R.<x,y> = QQ[]; (x^2 + 2*x*y + y^2).is_square(root=True), (x*y).is_square()
+            ((True, x + y), False)
+        """
+        import _sage_nt_more
+        return _sage_nt_more.polynomial_is_square(self, root)
+
     def is_constant(self):
         """Whether the polynomial is a constant.
 

@@ -58,8 +58,36 @@ const { store, put, volumeStore, saveIn, copyOf, same } = await workshop(root);
     return { lied, ok: !r.error && same((await copyOf(vol)).files, { "a.txt": "two, and more\n" }), why: r.error?.message };
   }));
   ok(res.filter((r) => r.lied).length >= 6 && res.every((r) => r.ok), "a page answered in the store's place: not taken for the store's answer, and asked again", res);
+  // (a page with a version of its own, as many servers give)
+  const tagged = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: async (r) => { await r.arrayBuffer(); const b = "<html>welcome</html>"; return new Response(b, { headers: { etag: `"${new Bun.CryptoHasher("md5").update(b).digest("hex")}"` } }); } });
+  const own = await Promise.all([1, 2, 3, 4].map(async (nth) => {
+    const vol = await store.volume(), c = await store.mint(vol), dir = join(root, `own${nth}`), st = join(root, `os${nth}`);
+    put(dir, "a.txt", "one\n"); await saveIn(vol, dir, { state: st }); put(dir, "a.txt", "two, and more\n", 30);
+    // (its nth write)
+    let n = 0, lied = false;
+    const liar = new VolumeStore({ volume: vol.volume, pace: new Pace(0), creds: async () => { if (writing && ++n === nth) { lied = true; return { ...c, endpoint: tagged.url.origin }; } return c; } });
+    let writing = false; const real = liar.call.bind(liar);
+    liar.call = (m, ...x) => { writing = m === "PUT"; return real(m, ...x); };
+    const r = await saveIn(vol, dir, { state: st, store: liar });
+    return { lied, ok: !r.error && same((await copyOf(vol)).files, { "a.txt": "two, and more\n" }), why: r.error?.message };
+  }));
+  ok(own.filter((r) => r.lied).length >= 3 && own.every((r) => r.ok), "…nor one that has a version of its own: only the hash of what was sent, or what was sent read back, is", own);
+  tagged.stop(true);
   const other = await store.volume(), c = await store.mint(other), at412 = new VolumeStore({ volume: other.volume, pace: new Pace(0), creds: async () => ({ ...c, endpoint: full.url.origin }) });
   ok((await at412.create("repo/data/x", Buffer.from("x")).catch((e) => e.status)) === 412, "nor is another program's refusal for \"it's there already\"");
   page.stop(true); full.stop(true);
+  // (a write answered as only a read is: "no such key", in the store's own words)
+  const none = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: async (r) => { await r.arrayBuffer(); return new Response("<Error><Code>NoSuchKey</Code></Error>", { status: 404 }); } });
+  const vol = await store.volume(), k = await store.mint(vol), dir = join(root, "none"), st = join(root, "none-s");
+  put(dir, "a.txt", "one\n"); await saveIn(vol, dir, { state: st }); put(dir, "a.txt", "two, and more\n", 30);
+  let data = false;
+  const lies = new VolumeStore({ volume: vol.volume, pace: new Pace(0), creds: async () => (data ? { ...k, endpoint: none.url.origin } : k) }), real = lies.call.bind(lies);
+  lies.call = (m, p, ...x) => { data = m === "PUT" && p.includes("/repo/data/"); return real(m, p, ...x); };
+  const r = await saveIn(vol, dir, { state: st, store: lies }), then = await copyOf(vol);
+  const at404 = new VolumeStore({ volume: vol.volume, pace: new Pace(0), creds: async () => ({ ...k, endpoint: none.url.origin }) });
+  ok(r.error?.status === 404 && then.head.generation === 1 && same(then.files, { "a.txt": "one\n" }) && (await at404.names("repo/keys/").catch((e) => e.status)) === 404, "a write, or a list, answered with \"no such key\": it failed, and the version before stays", [r.error?.message, then.head.generation]);
+  const r2 = await saveIn(vol, dir, { state: st });
+  ok(!r2.error && same((await copyOf(vol)).files, { "a.txt": "two, and more\n" }), "…and the next save goes on", r2.error?.message);
+  none.stop(true);
 }
 done();

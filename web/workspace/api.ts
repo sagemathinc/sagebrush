@@ -114,7 +114,7 @@ export type Entry = {
   had?: number;
   /** a data file whose bytes couldn't be downloaded yet (B5): why, and when; `final` when it is set apart for good
    * (sync-fetch.ts finalize), else it is tried again; gone once they are installed or the server lists new bytes */
-  fetchFailed?: { why: string; at: number; final?: boolean; /** (#23025) it waits for room to keep what this device has too: how often there was none, and when it is asked for next */ room?: { n: number; next: number } };
+  fetchFailed?: { why: string; at: number; final?: boolean; /** no device has sent it: it is fetched once one does */ away?: true; /** (#23025) it waits for room to keep what this device has too: how often there was none, and when it is asked for next */ room?: { n: number; next: number } };
 };
 /** An op's identity as the op left it (design/sync-client.md §3): its identity, the folder it is in (that
  * folder's fid; null for the root, or for something put in Trash itself), its name, its kind, a data file's
@@ -869,6 +869,9 @@ export class Workspace {
       this.channel = new BroadcastChannel(CHANNEL);
       this.channel.onmessage = (ev) => {
         if (ev.data?.from === this.tab) return;
+        // (another workspace's, by its database's name: its paths aren't this one's.  A page from before the name was
+        // sent says none, and is heard)
+        if (typeof ev.data?.db === "string" && ev.data.db !== this.ws.name) return;
         if (Array.isArray(ev.data?.ops)) this.tell({ ops: ev.data.ops, ...(typeof ev.data.installed === "string" ? { installed: ev.data.installed } : {}), ...(Array.isArray(ev.data.renamed) ? { renamed: ev.data.renamed } : {}) }, false);
         if (ev.data?.quarantine) this.adoptQuarantine(ev.data.quarantine);
         // (reset in another tab: this page's workspace is no longer the workspace; reload, as after an upgrade)
@@ -1019,7 +1022,7 @@ export class Workspace {
       const id = identity ?? (w ? { workspace: w.workspace, generation: w.generation } : { workspace: hex(8), generation: 1 });
       await this.setIdentity(id, state);
       this.durability = state;
-      this.channel?.postMessage({ from: this.tab, quarantine: state });
+      this.channel?.postMessage({ from: this.tab, db: this.ws.name, quarantine: state });
       return;
     }
     await this.setIdentity(identity ?? { workspace: hex(8), generation: best(reads).witness?.generation ?? 1 }, null);
@@ -1173,7 +1176,7 @@ export class Workspace {
       await this.writeWitnesses(after, true, { local: true });
       RESET_HOOK.afterFirstCommit?.();
       await this.writeWitnesses(after, true, { opfs: true });
-      this.channel?.postMessage({ from: this.tab, reset: id });
+      this.channel?.postMessage({ from: this.tab, db: this.ws.name, reset: id });
       this.watchHidden();
       this.durabilityChanged();
       return id;
@@ -2811,16 +2814,26 @@ export class Workspace {
    * browser after confirming: refused for an agent's workspace, and not
    * offered to agents.  The entries go first, so a failure part way leaves
    * contents without entries (listed again by reconcile), never entries
-   * without contents.  Logged.  Returns how many entries went. */
-  async emptyTrash(paths?: string[]): Promise<number> {
+   * without contents.  Logged.  Returns how many entries went.
+   * `only`: these entries of `paths`, as `remove` returned each, with its contents' revision then: one goes only if
+   * it is still there from that very time, not written since (and a folder only with nothing in it); whatever else
+   * has its name by now stays. */
+  async emptyTrash(paths?: string[], only?: (Entry & { rev?: number })[]): Promise<number> {
     if (this.actor !== "person") throw new WorkspaceError("invalid", "only a person can empty Trash");
     const tops = paths?.map((p) => path(p)) ?? [TRASH];
     for (const t of tops) if (!within(t, TRASH) || (paths && t === TRASH)) throw new WorkspaceError("invalid", `${t} isn't in Trash`);
     // (sync on: a file's present bytes, if pinned, stay until their pin is decided, charged as its own, within the
     // cap read now (design/sync-client.md C2))
-    const cap = await capNow();
+    const cap = await capNow(), were = only && new Map(only.map((e) => [e.path, e]));
     return this.locked(async () => {
       const ops: Op[] = [];
+      // (a document's revision is its record's, in the other database: read holding the lock, which every save of it waits for)
+      const revs = new Map<string, number | undefined>();
+      for (const e of only ?? []) if (e.kind !== "file" && e.kind !== "folder") { const cur = await this.stat(e.path); if (cur) revs.set(e.path, await this.revNow(cur)); }
+      const asPut = (e: Entry, under: Entry[]) => {
+        const was = were!.get(e.path);
+        return !!was && sameTrashed(e, was) && under.length === 0 && (e.kind === "folder" || (e.kind === "file" ? (e.rev ?? 0) === (was.rev ?? 0) && e.sha256 === was.sha256 : was.rev !== undefined && revs.get(e.path) === was.rev));
+      };
       const gone: Entry[] = await inTx(this.ws, withSync(...RELEASE_STORES, "entries", "ops", "fileBytes", "trash"), "readwrite", async (tx) => {
         await fenceCheck(tx, tops);
         const st = tx.objectStore("entries"), out: Entry[] = [];
@@ -2829,6 +2842,7 @@ export class Workspace {
           const top: Entry | undefined = t === TRASH ? undefined : await req(st.get(t));
           if (t !== TRASH && !top) continue;
           const under: Entry[] = await req(st.getAll(subtree(t)));
+          if (were && !(top && asPut(top, under))) continue;
           for (const e of [...(top ? [top] : []), ...under]) {
             st.delete(e.path);
             // (its versions to go too, said durably with the entry's going: a reload part way through deleting them
@@ -4883,7 +4897,7 @@ export class Workspace {
     if (!c.ops.length && !c.renamed?.length && !c.installed) return;
     // (this page's own commits, during a call that collects: each local op's seq, once, before the call returns)
     if (broadcast && this.sink) for (const o of c.ops) if (o.origin !== "server" && o.seq !== undefined) this.sink.push(o.seq);
-    if (broadcast) try { this.channel?.postMessage({ from: this.tab, ops: c.ops, ...(c.installed ? { installed: c.installed } : {}), ...(c.renamed?.length ? { renamed: c.renamed } : {}) }); } catch {}
+    if (broadcast) try { this.channel?.postMessage({ from: this.tab, db: this.ws.name, ops: c.ops, ...(c.installed ? { installed: c.installed } : {}), ...(c.renamed?.length ? { renamed: c.renamed } : {}) }); } catch {}
     for (const f of this.subs) try { f(c); } catch (e) { console.warn("workspace watcher:", e); }
   }
 }

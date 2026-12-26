@@ -746,22 +746,28 @@ class _FiniteFamily(_Family):
         return self.unrank(random.randrange(int(self.cardinality())))
 
 
-def _integer_lists(n, minp, maxp, lo, hi, slope, min_slope=None):
-    """Positive parts in decreasing lexicographic order. A partition has
+def _integer_lists(n, minp, maxp, lo, hi, slope, floor=(), ceiling=(), min_slope=None):
+    """Nonnegative parts in decreasing lexicographic order. A partition has
     slope <= 0. A composition can start afresh at maxp after each part.
     Bound the next part using the number of slots still available. Keep
     one iterator per part on an explicit stack (B71-F20)."""
-    if not n:
-        if lo <= 0 <= hi:
+    if not n and lo <= 0:
+        if hi >= 0:
             yield []
         return
 
     def options(remaining, top, depth):
-        slots = hi - depth
-        if slots <= 0:
+        # With no length bound, nonnegative vectors may be extended
+        # by arbitrarily many zeros before the next positive entry.
+        slots = None if hi is None else hi - depth
+        if slots is not None and slots <= 0:
             return iter(())
         top = min(top, remaining - minp * max(0, lo - depth - 1))
-        bottom = max(minp, remaining - maxp * (slots - 1))
+        bottom = minp if slots is None else max(minp, remaining - maxp * (slots - 1))
+        if depth < len(floor):
+            bottom = max(bottom, floor[depth])
+        if depth < len(ceiling):
+            top = min(top, ceiling[depth])
         if depth and min_slope is not None:
             bottom = max(bottom, parts[-1] + min_slope)
         if slope is not None and slope <= 0:
@@ -777,7 +783,7 @@ def _integer_lists(n, minp, maxp, lo, hi, slope, min_slope=None):
             stack.pop()
             if parts:
                 parts.pop()
-        elif remaining == k:
+        elif remaining == k and len(stack) >= lo:
             yield parts + [k]
         else:
             parts.append(k)
@@ -1187,7 +1193,7 @@ class Partitions(_FiniteFamily):
         return ("Partitions of %d %s" % (n, " and ".join(conds))).rstrip()
 
     def _parts(self):
-        return _integer_lists(self._n, self._min, self._max, self._lo, self._hi, self._slope, self._min_slope)
+        return _integer_lists(self._n, self._min, self._max, self._lo, self._hi, self._slope, min_slope=self._min_slope)
 
     def __iter__(self):
         for p in self._parts():
@@ -1263,6 +1269,10 @@ class Partitions(_FiniteFamily):
 
 class _ListElement(_Element):
     """Immutable sequence with list display, as for Sage's combinatorial elements."""
+
+    # (subclasses that set _entries themselves, such as BinaryTree, compare
+    # by entries within their own type)
+    _parent_key = None
 
     def __init__(self, entries, parent_key=None):
         self._entries = tuple(entries)
@@ -1482,25 +1492,6 @@ class Compositions(_FiniteFamily):
             return all(v >= 0 for v in parts)
         return (self._lo <= len(parts) <= self._hi and all(self._min <= v <= self._max for v in parts)
                 and (self._slope is None or all(b - a <= self._slope for a, b in zip(parts, parts[1:]))))
-
-
-class IntegerListsLex(Compositions):
-    """Integer lists of a fixed sum with positive parts in decreasing lex order."""
-
-    def __init__(self, n, *, min_part=0, **bounds):
-        if min_part < 1:
-            raise NotImplementedError("IntegerListsLex requires positive parts in Sagebrush")
-        super().__init__(n, min_part=min_part, **bounds)
-
-    def _element(self, parts):
-        key = (self._n, self._min, self._max, self._lo, self._hi, self._slope)
-        return self._own(_ListElement((_Z(v) for v in parts), key))
-
-    def __call__(self, c):
-        return self._element(c)
-
-    def __repr__(self):
-        return "Integer lists of sum %d satisfying certain constraints" % self._n
 
 
 class _AttrCall:

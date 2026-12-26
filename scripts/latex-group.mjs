@@ -25,6 +25,8 @@ export const LATEX_LAZY = {
   FRONTMATTER: "dist/sagebrush-latex-frontmatter.js",
   GEOMETRY: "dist/sagebrush-latex-geometry.js",
   JOURNALS: "dist/sagebrush-latex-journals.js",
+  LISTS: "dist/sagebrush-latex-lists.js",
+  INTERNALS: "dist/sagebrush-latex-internals.js",
   DOCNAMES: "dist/sagebrush-latex-docnames.js",
   NATBIB: "dist/sagebrush-latex-natbib.js",
   REFNAMES: "dist/sagebrush-latex-refnames.js",
@@ -228,11 +230,14 @@ export const LATEX_LAZY_CAPS = {
   //  Dec 19, theorem and proof blocks with overlays (13,335 / 5,548 measured, + 64 each)
   // Dec 20, theorem templates, overlay normalization and labels; one step per relative specification (14,508 / 6,038
   //  measured, + 64 each)
+  // Dec 22, enumerate's numbers and labels by level, theme and template (#17912; 16,915 / 6,982 measured, + 64 each)
   //  Dec 23, \subtitle's notes, no \thanks mark in the furniture, and each frame's title page and footer with the date of
   //  its own place (14,713 / 6,135 measured, + 64 each)
   //  Dec 23: a box says how wide it is, for the lengths inside (14,785 / 6,162 measured + 64)
   //  Dec 24, a row of columns' overlay and width, with the document's own lengths (17,523 / 7,482 measured, + 64 each)
-  BEAMER: { label: "the LaTeX beamer chunk", raw: 17587, gzip: 7546 },
+  //  Dec 25, templates with the counters of the document (20,202 / 8,524 measured + 64); a [template]'s \theenumi
+  //  (20,273 / 8,550 measured + 64)
+  BEAMER: { label: "the LaTeX beamer chunk", raw: 20337, gzip: 8614 },
   // (The exam class, fetched on first use. Measured 5,823 raw, 2,718 gzip, plus 64 bytes each.)
   EXAM: { label: "the LaTeX exam chunk", raw: 5887, gzip: 2782 },
   // (TikZ's drawing: engine/figures.mjs with tikz.mjs and tikz-plot.mjs, the worker's, fetched when a document has a
@@ -260,7 +265,8 @@ export const LATEX_LAZY_CAPS = {
   //  77,331 / 29,962: Dec 25, every arrow tip drawn from pdflatex's measurements, the approximate shapes gone (77,267 / 29,898
   //  measured + 64)
   //  91,600 / 35,476: Dec 25, both together (91,536 / 35,412 measured + 64)
-  FIGURES: { label: "the LaTeX figures chunk", raw: 91600, gzip: 35476 },
+  //  91,820 / 35,574: Dec 25, with natbib's aliases in a picture (91,756 / 35,510 measured + 64)
+  FIGURES: { label: "the LaTeX figures chunk", raw: 91820, gzip: 35574 },
   // Framed and tcolorbox, fetched on first use. Measured 4,856 / 2,220 bytes, plus 64.
   // Dec 20, brackets inside declared values (braced values kept as they are) and \tcbox in math (5,131 / 2,333 measured,
   //  + 64 each)
@@ -331,11 +337,22 @@ export const LATEX_LAZY_CAPS = {
   //  17,269 / 7,312: Dec 23, a title's names as they are where \maketitle prints it, \autoref's own next choice of a name,
   //  run only for its label's kind (17,205 / 7,248 measured + 64)
   //  Dec 23, as the final build measures it (17,159 / 7,251 measured + 64)
-  DOCNAMES: { label: "the LaTeX document names chunk", raw: 17223, gzip: 7315 },
+  //  Dec 23, with the counters (17,257 / 7,295 measured + 64)
+  DOCNAMES: { label: "the LaTeX document names chunk", raw: 17321, gzip: 7359 },
+  // (the lists' options, engine/lists.mjs, the worker's: enumitem's and the enumerate package's labels, resume and
+  //  series, \setlist and \newlist, and calc's expressions; fetched when a document loads one of them: 5,655 / 2,581
+  //  measured + 64 each)
+  //  Dec 25, with the classes that number their own way (12,430 / 5,340 measured + 64)
+  //  and with the counters' values followed, for the numbers TeX reads (24,507 / 9,526 measured + 64; lazy, so not in the main group)
+  //  Dec 25, start= in \setlist worked out, labels by the document's own macros (26,149 / 10,112 measured + 64)
+  LISTS: { label: "the LaTeX lists chunk", raw: 26213, gzip: 10176 },
+  // (LaTeX's own programming commands, engine/internals.mjs, the worker's: \@startsection, \@for, a package's options, short
+  //  verbatim characters; moved out of the main group Dec 25 2026: 7,843 / 3,004 measured + 64)
+  INTERNALS: { label: "the LaTeX programming commands chunk", raw: 7907, gzip: 3068 },
   // (natbib's citations: engine/natbib.mjs, the worker's, fetched when a document loads natbib (#22269, its numeric ones
-  //  moved out of the main group). Dec 24 2026: 12,616 B / 5,478 B (Node v26's zlib,
+  //  moved out of the main group). Dec 25 2026: 14,099 B / 6,044 B (Node v26's zlib,
   //  level 9) measured + 64)
-  NATBIB: { label: "the LaTeX natbib chunk", raw: 12680, gzip: 5542 },
+  NATBIB: { label: "the LaTeX natbib chunk", raw: 14163, gzip: 6108 },
   // (cleveref's and \nameref's texts, engine/refnames.mjs, and how code items are shown, engine/sageshow.mjs, moved out of the
   //  main group; TikZ's node text and the picture environment moved to the figures' chunk. Dec 22 2026: measured + 64)
   // (reference names: Dec 25 2026: 4,655 / 2,209 measured + 64, with footnotes' own formats and formulas kept in a title \nameref copies)
@@ -377,9 +394,9 @@ export const LATEX_LAZY_CAPS = {
   //  14,749 / 5,987 measured (bun 1.4.4, Node v24's zlib), + 64)
   // (21,861 / 9,063: Dec 24 2026, the list as cited for the styles that do so, REVTeX's and ACM's labels: 21,797 / 8,999
   //  measured, + 64)
-  // (22,635 / 9,348: Dec 25 2026, the labels' commas, years and letters as each style writes them: 22,571 / 9,284
+  // (22,643 / 9,352: Dec 25 2026, the labels' commas, years and letters as each style writes them: 22,579 / 9,288
   //  measured, + 64)
-  BIB: { label: "the LaTeX .bib chunk", raw: 22635, gzip: 9348 },
+  BIB: { label: "the LaTeX .bib chunk", raw: 22643, gzip: 9352 },
   // (TeX Live's package and class names and LaTeX's documented command names, web/latex/tex-names.ts: the worker's,
   //  fetched when a document loads a package the preview doesn't list or uses a command it doesn't know; names only,
   //  with engine/classify.mjs. 96,791 / 36,027: Dec 7 2026, 96,727 / 35,963 measured, + 64)
