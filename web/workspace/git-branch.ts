@@ -38,7 +38,7 @@ export const BRANCH_TEXT = {
   branches: `this workspace has ${BRANCH_LIMITS.branches} branches, the most it holds: ask the person to remove one, or work in the folders you have`,
   entries: "main has more than 2,000 entries, the most git_branch copies: work in the folders you have",
   bytes: (n: number) => `main's files come to ${mib(n)}, and git_branch copies at most ${mib(BRANCH_LIMITS.bytes)}: work in the folders you have`,
-  room: (need: number, left: number) => `a branch of main needs ${mib(need)} of this workspace's branch history, which has ${Math.floor((left / 2 ** 20) * 10) / 10} MiB left of ${mib(HISTORY_CAP.bytes)} (removing branches frees none of it): work in the folders you have`,
+  room: (need: number, left: number) => `a branch of main needs ${mib(need)} of this workspace's branch history, which has ${Math.floor((left / 2 ** 20) * 10) / 10} MiB left of ${mib(HISTORY_CAP.bytes)} (removing branches frees none of it): work in the folders you have, where files, saving and TimeTravel work as before`,
   hashBytes: "main's paths are too long in total for git_branch to copy: work in the folders you have",
   failed: (reason: string, name: string) => `the branch couldn't be made (${reason}): what was copied stays in ${BRANCHES}/${name} until the person removes it; try another name, or work in the folders you have`,
   moved: "the branch couldn't be made: its folder in /Branches was moved, removed or replaced during the copy; make a new one with git_branch",

@@ -52,7 +52,7 @@ export const GIT_TEXT = {
   message: `a commit message is 1 to ${STORE_LIMITS.message.toLocaleString("en-US")} characters`,
   commits: `this branch has ${STORE_LIMITS.commits} commits, the most it keeps: make a new branch with git_branch for further work`,
   // (removing a branch gives nothing back: the store's bound is on all it has taken)
-  history: `this workspace's branch history is full (${STORE_LIMITS.historyBytes / 2 ** 20} MiB in all, and removing branches frees none of it): tell the person`,
+  history: `this workspace's branch history is full (${STORE_LIMITS.historyBytes / 2 ** 20} MiB in all, and removing branches frees none of it): the files themselves, saving and TimeTravel still work; tell the person`,
   changed: "the branch changed while it was being committed (another tab or run is still writing to it): commit again when it's done",
   raced: "another commit on this branch came first: call git_status, then commit again",
   grantChanged: "your grant changed: ask the person to connect you again",
