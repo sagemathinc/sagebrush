@@ -59,7 +59,8 @@ const tops = (sel) => ev(`(() => { const c = ${C(1)}.el, top = c.getBoundingClie
 
 try {
   for (const m of ["Page.enable", "Runtime.enable"]) await send(m);
-  await send("Page.navigate", { url });
+  // (Markdown is written in the plain box here; the Markdown editor has a suite of its own, notebook/test-md-editor.mjs)
+  await send("Page.navigate", { url: `${url}?editor=plain` });
   await until("document.querySelector('#status')?.textContent.startsWith('ready')", 60000);
   await until("document.querySelectorAll('.cell').length > 0", 20000);
   // a notebook of three cells: code, Markdown (rendered), code
