@@ -23,3 +23,16 @@ c = DirichletGroup(5).0
 for a in ((11, 1), (11, 1, 7), (11, 2, 2), (11, 5/2), (11, 2, 5/2), (0, 2), (0, 1), (-3, 2), (5/2, 2), (11.0, 2), ('11', 2), (None, 2), (11, 2.0, 1.0), (Gamma0(11), 2), (Gamma1(1), 4), (Gamma1(2), 2), (DirichletGroup(11)[0], 2), (c, 3), (c^2, 2, 0, QQ), (c, 3, 0, QQ), (c, 3, 0, CyclotomicField(4)), (11, 2, 0, QQ), (11, 2, 0, ZZ), (11, 2, 0, Integers(6)), (11, 2, 0, 3), (11, 2, 0, 'x'), (Gamma1(5), 2, 0, ZZ)):
     show(lambda: ModularSymbols(*a))
 show(lambda: ModularForms(c, 3, QQ)); show(lambda: CuspForms(c, 3, QQ)); show(lambda: ModularForms(c, 3))
+print('equality, parents, names of variables')
+for M in (CuspForms(11), CuspForms(23), ModularSymbols(11), CuspForms(1, 2), ModularForms(11), CuspForms(33).new_subspace()):
+    print([(m, n) for m in (1..12) for n in (1..m) if M.T(m) == M.T(n)], [(m, c) for m in (1..12) for c in (-2..12) if M.T(m) == c], [m for m in (1..12) if M.T(m) != 1])
+    print(M.T(2).parent() == M.T(3).parent(), M.T(2).parent() is M.T(2).parent(), len({M.T(2).parent(), M.T(3).parent()}), M.T(2) == None, M.T(2) == 1/2)
+    M.T(2); print(M.T(2.0) is M.T(2), M.T(4/2) is M.T(2))
+    for v in (('u',), ['u'], '2x', ''): show(lambda: M.hecke_polynomial(1, v))
+    for n in (2, 4):
+        try: print(M.hecke_polynomial(n, ('u', 'v')))
+        except (AttributeError, TypeError): print('one variable only')
+print(CuspForms(11).T(2) == ModularForms(11).T(2), CuspForms(11).T(2) == CuspForms(Gamma0(11), 2).T(9), CuspForms(11).T(2).parent() == ModularForms(11).T(2).parent())
+C = ModularSymbols(DirichletGroup(13).0^2, 2); print(C.T(2) == C.T(3), C.T(1) == 1, C.T(1) == 2, C.T(1) == C.T(2), C.T(2) == C.T(2), C.T(2) == 1, C.T(2).parent() is C.T(3).parent())
+try: print(ModularSymbols(17).hecke_polynomial(1, ('u', 'v')))
+except (AttributeError, TypeError): print('one variable only')

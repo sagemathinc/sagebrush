@@ -1104,11 +1104,11 @@ class ModularSymbols:
             ...
             IndexError: n must be positive.
         """
-        from sage_all import PolynomialRing, ZZ
+        from sage_all import PolynomialRing, ZZ, identity_matrix
         n = _positive_index(self.hecke_operator(n)._n)
         K = self.base_ring()
         if n == 1:
-            return (PolynomialRing(K, var).gen() - 1) ** self.dimension()
+            return identity_matrix(K, self.dimension()).charpoly(var)
         if not ZZ(n).is_prime():
             if self._gamma1 or self._chi is not None:
                 raise NotImplementedError("hecke_polynomial with a character or for Gamma1 is available for primes n")
@@ -1123,8 +1123,9 @@ class ModularSymbols:
         return PolynomialRing(K, var)([sum((a * w for a, w in zip(row, powers) if a), K(0)) for row in coeffs])
 
     def hecke_operator(self, n):
-        """The Hecke operator T_n on the space.  The index is an integer;
-        anything else is refused, never truncated.
+        """The Hecke operator T_n on the space.  The index is an integer; a
+        fraction is refused, never truncated.  (As in Sage, 2.0 stands for 2
+        only once T_2 has been made.  Sage then takes 5/2 for 2 as well.)
 
         EXAMPLES::
 
@@ -1143,12 +1144,13 @@ class ModularSymbols:
             ...
             TypeError: n must be an int
         """
+        made = self.__dict__.setdefault("_hecke_ops", {})
+        if n in made:
+            return made[n]
         if not isinstance(n, int):
             raise TypeError("n must be an int")
         n = int(n)
-        made = self.__dict__.setdefault("_hecke_ops", {})
-        if n not in made:
-            made[n] = HeckeOperator(self, n)
+        made[n] = HeckeOperator(self, n)
         return made[n]
 
     T = hecke_operator
@@ -1195,10 +1197,17 @@ class _Printed(str):
 
 
 class _HeckeAlgebra:
-    """The full Hecke algebra acting on a space (Sage's repr only)."""
+    """The full Hecke algebra acting on a space (its text, its space and
+    equality only)."""
 
     def __init__(self, M):
         self._M = M
+
+    def __eq__(self, other):
+        return isinstance(other, _HeckeAlgebra) and self._M == other._M
+
+    def __hash__(self):
+        return hash(("HeckeAlgebra", self._M))
 
     def __repr__(self):
         return "Full Hecke algebra acting on %r" % (self._M,)
@@ -1246,7 +1255,7 @@ class HeckeOperator:
             sage: ModularSymbols(23).T(5).parent()
             Full Hecke algebra acting on Modular Symbols space of dimension 5 for Gamma_0(23) of weight 2 with sign 0 over Rational Field
         """
-        return _HeckeAlgebra(self._M)
+        return self._M.__dict__.setdefault("_hecke_algebra", _HeckeAlgebra(self._M))
 
     def matrix(self):
         """The matrix of T_n on the space's basis; its rows are the images of
@@ -1275,9 +1284,41 @@ class HeckeOperator:
     characteristic_polynomial = charpoly
 
     def __eq__(self, other):
-        return isinstance(other, HeckeOperator) and (self._n, self._M) == (other._n, other._M)
+        """Whether two operators on one space act alike; a number stands for
+        its multiple of the identity.
+
+        EXAMPLES::
+
+            sage: M = CuspForms(11)
+            sage: M.T(2) == M.T(9), M.T(2) == -2, M.T(2) == M.T(3)
+            (True, True, False)
+        """
+        from sage_all import QQ, identity_matrix, parent
+        K, d = self._M.base_ring(), self._M.dimension()
+        if isinstance(other, HeckeOperator):
+            if self._M != other._M:
+                return False
+            if self._n == other._n:
+                return True
+            matrix, charpoly = other._action, other.charpoly
+        elif isinstance(other, int) or parent(other) in (QQ, K):
+            c = K(other)
+            matrix, charpoly = lambda: c * identity_matrix(K, d), lambda: (self._M.hecke_polynomial(1).parent().gen() - c) ** d
+        else:
+            return False
+        try:
+            return self._action() == matrix()
+        except NotImplementedError:  # (no matrix with a character: the polynomials can still tell them apart)
+            if self.charpoly() != charpoly():
+                return False
+            raise
 
     __hash__ = None  # (as in Sage)
+
+    def _action(self):
+        from sage_all import identity_matrix
+        # (T_1 is the identity on spaces whose other matrices are not available, too)
+        return identity_matrix(self._M.base_ring(), self._M.dimension()) if self._n == 1 else self.matrix()
 
     def __repr__(self):
         return "Hecke operator T_%d on %s" % (self._n, self._M)
