@@ -373,7 +373,7 @@ def format_days(data, writers):
                 out.append(odd_text(x))
             else:
                 day = math.floor(x)
-                if day < daycount.FIRST_DAY or day > daycount.LAST_DAY:
+                if day < daycount.FIRST_DAY or day > LAST_YEARS_END:
                     out.append(None)
                     continue
                 if day < daycount.FIRST_DAY + 366:
@@ -2138,7 +2138,8 @@ for _class in ("Date", "difftime"):
 
 
 def _holding(name, f):
-    """J5: f with the bytes reserved that it holds beside each value of its arguments, the result with them (measured)."""
+    """J5: f with the bytes reserved that it holds beside each value of its arguments, the result with them (measured).
+    J11: an error inside with() names the call; Rill's with() asks for it."""
     each = 400 if name.startswith("as.list") else 80
 
     def run(sess, call, args):
@@ -2148,10 +2149,15 @@ def _holding(name, f):
                 n = len(v.data)
                 many += n
                 held += n * (328 if v.type == "character" or is_factor(v) else each)
-        if held < 1 << 18:
-            return f(sess, call, args)
-        with reserve(many, "logical", extra_bytes=held - 8 * many):
-            return f(sess, call, args)
+        try:
+            if held < 1 << 18:
+                return f(sess, call, args)
+            with reserve(many, "logical", extra_bytes=held - 8 * many):
+                return f(sess, call, args)
+        except RError as err:
+            if err.call is None and sess.scopes:
+                err.call = call
+            raise
     return run
 
 

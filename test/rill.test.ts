@@ -128,6 +128,7 @@ test("a long Calls: line is shortened as R shortens it, inside with() too (#3531
   for (const [source, calls] of [
     ['with(list(x = ""), read.csv(text = x))', "with ... with.default -> eval -> eval -> read.csv -> read.table"],
     ['with(list(), outer(1:2, 1, "rank"))', "with ... with.default -> eval -> eval -> outer -> FUN -> stopifnot"],
+    ['with(list(), as.Date(1, origin = "bad"))', "with -> with.default -> eval -> eval -> as.Date"],
     ['with(list(), aggregate(data.frame(x=1), list(g=1), FUN = "nosuch"))',
       "with ... aggregate -> aggregate.data.frame -> match.fun -> get"],
     ["with(list(x=1:3), seq(1, 2, by = -1))", "with -> with.default -> eval -> eval -> seq -> seq.default"],

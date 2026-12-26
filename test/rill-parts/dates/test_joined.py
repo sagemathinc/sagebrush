@@ -73,13 +73,17 @@ ok("along.with = NULL", shows(SAY + "length(seq(d, by = 1, along.with = NULL))")
 
 # J8: beyond the integer years R has a missing or another date, so it is refused; just inside, R's value
 for x in ('seq(d, by = "2147481628 years", length.out = 2)', 'seq(d, by = "2147483647 months", length.out = 3)', 'seq(to = d, by = "715827883 quarters", length.out = 2)',
-          'seq(as.Date(784351576776), by = "month", length.out = 2)', "format(as.Date(784351576777))", "months(as.Date(784351576777))",
+          'seq(as.Date(784351576776), by = "month", length.out = 2)', "as.character(as.Date(784351576777))", "quarters(as.Date(784351576777))",
           'trunc(as.Date(784351576777), "month")', 'cut(as.Date(784351576776), "month")'):
     ok(x, shows(D + x).startswith("REFUSED"), True)
 D = 'd <- as.Date("2020-01-31"); '
 ok("the longest step", shows(D + 'print(as.numeric(seq(d, by = "2147483647 months", length.out = 2)), digits = 15)'), "[1]       18292 65362709620")
 ok("the last day", shows(D + "c(format(as.Date(784351576776)), weekdays(as.Date(784351576776)))"), '[1] "2147483647-12-31" "Tuesday"         ')
 ok("a day later", shows(D + 'print(as.numeric(seq(as.Date(784351576776), by = "day", length.out = 2)), digits = 15)'), "[1] 784351576776 784351576777")
+
+ok("after the last year", shows("x <- as.Date(c(0, 784351576777)); x; weekdays(x); format(x, '%d')"), '[1] "1970-01-01" NA          \n[1] "Thursday" NA        \n[1] "01" NA  ')
+# J11: inside with() an error names its call
+ok("with()", shows('with(list(x = "q"), as.Date(x))').startswith("Error"), True)
 
 # J9: rev() is Rill's own
 ok("rev", shows(D + 'x <- rev(c(a = d, b = NA)); x; rev(as.difftime(c(1, 3), units = "hours"))'), '           b            a \n          NA "2020-01-31" \nTime differences in hours\n[1] 3 1')

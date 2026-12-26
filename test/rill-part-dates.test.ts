@@ -44,7 +44,7 @@ for (const [where, own, odd] of [["engine", GROUPS, []], ["engine", [], ["extrem
 
 for (const where of ["engine", "python3"] as const) {
   test(`the join: the order of evaluation, today's date, the first argument of seq(), labels (${where})`, { timeout: 300000 }, async () => {
-    assert.equal(await run(where, "test_joined.py"), "the join: 283 of 283 pass\n");
+    assert.equal(await run(where, "test_joined.py"), "the join: 285 of 285 pass\n");
   });
 }
 
