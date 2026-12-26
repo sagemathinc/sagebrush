@@ -6063,13 +6063,39 @@ def _factor_ff(f):
             else:
                 raise NotImplementedError("Cannot split this multivariate polynomial over %s. Use a number field containing its coefficients." % K)
         else:
-            extra, unit = _split_finite(g, axes)
+            extra, unit = _split_prime(g, axes) or _split_finite(g, axes)
             # In a comparison cycle the starting order affects the result.
             if items:
                 extra.sort(key=lambda t: tuple(_deg(t[0], i) for i in reversed(axes)), reverse=True)
             items = extra + items
     items.sort(key=lambda t: (t[0].degree(), t[1], t[0]))
     return MPolyFactorization(items, R(unit), R)
+
+
+def _split_prime(g, axes):
+    """The factors over a prime field from the engine, or None where it can't pack or split g."""
+    R = g._ring
+    if R._engine != "p":
+        return None
+    try:
+        parts = _mp("factor", g._bytes())
+    except ValueError as e:
+        if "not in the engine" in str(e) or "too large to pack" in str(e):
+            return None
+        raise
+    dom = R._dom
+
+    def place(e):
+        return tuple(e[i] for i in reversed(axes))
+
+    # Each factor is monic at its last term in the order of the substitution, and so the unit is g's coefficient there.
+    found = []
+    for i in range(1, len(parts), 2):
+        h = _from_bytes(R, parts[i])
+        inverse = dom._inv(h._d[max(h._d, key=place)])
+        found.append((h._new({e: dom._mul(c, inverse) for e, c in h._d.items()}), int(parts[i + 1])))
+    found.sort(key=lambda t: sorted(map(place, t[0]._d), reverse=True))
+    return found, dom._out(g._d[max(g._d, key=place)])
 
 
 def _split_finite(g, axes):
