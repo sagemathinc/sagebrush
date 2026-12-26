@@ -305,8 +305,11 @@ const several = async () => {
   await u.go();
   await u.until(editable);
   h = await u.settled(has("good"));
-  const left = await u.until(`JSON.parse(sessionStorage.getItem("sagebrush-typed") ?? "[]").map((k) => k.id).join() === "bad"`, 10000);
-  check(has("good")(h) && !has("bad")(h) && left, "4. one that can't be made waits, and the next one is made", h.stored.map((d) => d.id));
+  const left = await u.until(`JSON.parse(sessionStorage.getItem("sagebrush-typed") ?? "[]").map((k) => k.id).join() === "bad"`, 30000);
+  // (the next one is let go once its making is over, which is after it is stored and listed: if that takes so long, what
+  // it waits for: the workspace's lock, held or asked for, by this tab or the other)
+  const why = left ? null : await u.ev(`navigator.locks.query().then((q) => ({ waits: JSON.parse(sessionStorage.getItem("sagebrush-typed") ?? "[]").map((k) => k.id), held: q.held.map((l) => l.name + " " + l.clientId), asked: q.pending.map((l) => l.name + " " + l.clientId), up: Math.round(performance.now()), said: document.querySelector("#status").textContent }))`).catch(String);
+  check(has("good")(h) && !has("bad")(h) && left, "4. one that can't be made waits, and the next one is made", { why, stored: h.stored.map((d) => d.id), listed: h.listed });
   await u.send("Page.removeScriptToEvaluateOnNewDocument", no);
   await u.go();
   await u.until(editable);

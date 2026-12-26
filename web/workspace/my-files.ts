@@ -29,6 +29,7 @@ import type { Workspace, Entry } from "./api";
 import { CloudClient, CloudError } from "./cloud-client";
 import type { Repo } from "./cloud-core";
 import { VolumeSync, type BaseStore, type SyncState } from "./cloud-volume";
+import { mergeBoth } from "./merge-both";
 import { Feed } from "./my-files-feed";
 import { ReadBack } from "./my-files-read";
 import { myFilesFiles, identOf, DRIVE_FOLDER, type Copy } from "./my-files-ws";
@@ -770,15 +771,17 @@ export class MyFiles {
   private volume(vid: string, repo: Repo | null): { sync: VolumeSync; files: Copy; read: ReadBack } {
     const { ws } = this.h;
     const files = myFilesFiles(ws, { scope: vid, owned: (entries) => this.owned(entries), adopt: (e) => this.adopt(e), away: (at) => awayFrom(this.me, at), disown: (e) => this.disown(e), ...(this.store ? { store: this.store } : {}) });
-    // (what a pull wrote here was read from Cloud; told to this sync's own record, also as the page has let go of it)
+    // (what a pull wrote here was read from Cloud; what it put together wasn't: that counts once it is read back. Told to this
+    //  sync's own record, also as the page has let go of it)
     const write = files.write;
+    files.put = write;
     files.write = async (path, bytes, ...how) => {
       const r = await write(path, bytes, ...how);
       if (r === true) await read.pulled(path, bytes);
       return r;
     };
     // (without a store of its own given, VolumeSync's: the page's, and what it agreed in memory where storage is denied)
-    const sync = new VolumeSync(files, { vid, client: this.client, device: this.h.device, ...(repo ? { repo } : {}), ...(this.h.store ? { store: this.h.store } : {}), ...(this.h.hooks ? { hooks: this.h.hooks } : {}) });
+    const sync = new VolumeSync(files, { vid, client: this.client, device: this.h.device, merge: mergeBoth, ...(repo ? { repo } : {}), ...(this.h.store ? { store: this.h.store } : {}), ...(this.h.hooks ? { hooks: this.h.hooks } : {}) });
     const read = new ReadBack({ sync, files, client: this.client, store: this.store, open: async () => (await this.h.keys.open(vid)).repo });
     return { sync, files, read };
   }
