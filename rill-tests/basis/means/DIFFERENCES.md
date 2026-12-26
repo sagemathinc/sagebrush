@@ -15,6 +15,11 @@ By TASK.md and the coordinator's note (ANSWERS.md, "For the round with R"). Coun
 
 **`mean()` of a time difference** is the number alone (row 61): `mean(diff(as.Date(c("2024-01-05", "2024-01-09", "2024-01-10"))))` prints 2.5, and `Time difference of 2.5 days` in R. `as.numeric()`, `paste()`, `sprintf()`, `cat()` and comparisons give R's text. `class()` is "numeric" and `format()` writes no unit.
 
+**`mean()` of dates** is a date (row 62). What Rill's other functions make of it, `d <- as.Date(c("2024-01-05", "2024-01-09"))`:
+- As in R: `as.vector()`, `cbind()`, `rbind()`, `do.call(rbind, ...)`, `array()`, `matrix()`, `unlist()`, `rank()`, `outer()`, `all.equal()` of two dates, `sapply()`, `vapply()`, `mapply()` and `apply()` with a result that holds it, also with names; `[[`, `head()`, `tail()`, `table()`, `factor()`, `as.list()`, `lapply()`, and printing it inside a list.
+- Refused, where the mean was a number before it was a date, and complete for the functions called with it alone: `round()`, `trunc()`, `signif()`, `floor()`, `ceiling()`, `sqrt()`, `exp()`, `expm1()`, `log()`, `log2()`, `log10()`, `log1p()`, `!` (R has an error for all of these but `round()` and `trunc()`), `summary()`, `str()`, `data.frame()`, `pretty()`, `prettyNum()`, `plot()`, `cut()`, `sample.int()`, `fivenum()`, `weighted.mean()`, `prop.table()`, `proportions()`, `aggregate()`, `` `[<-`() `` called by name without a value. With further arguments: `format()` with `nsmall`, `digits`, `width` or `big.mark`; `df$m <- mean(d)`; `all.equal(mean(d), 19729)`; `Reduce()` and `Filter()` over it; `format.pval()` if the mean isn't a whole day. `as.numeric(mean(d))` works in all of them.
+- An answer here, an error in R: `abs(mean(d))` prints a date; `sum()`, `cumsum()`, `cumprod()`, `cummax()`, `cummin()`, `prod()`, `any()`, `all()` and `La.svd()` take its number. The other way round, `Re()` and `Im()` give a date in R and an error here. They are Rill's functions, and any other date does the same.
+
 ## Refusals of things a course may use (round 11)
 The ordinary refusals are gone: `summary(x, na.rm = TRUE)`, `trim = 1/3`, na.rm as a number or text, `digits` beside many missing values, `I(x)`, `fivenum(table(x))`.
 Still refused (round 14; the reader's list of common refused inputs is looked through below):

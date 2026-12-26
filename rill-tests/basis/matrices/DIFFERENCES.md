@@ -4,6 +4,7 @@ None is known among the ordinary calls: matrix(), t(), products, sums and means,
 `t()`, `rowSums()`, `colSums()`, `rowMeans()` and `colMeans()` of a **data frame** are refused until Rill has as.matrix(): `colMeans(iris[, 1:4])`.
 Nearest to it otherwise: `lower.tri()` and `slice.index()` of an object with a class of the user's own, and `slice.index(x, TRUE)`.
 `t()` of a list with a class is refused: `t(lm(mpg ~ wt, mtcars))`, which R prints without its numbers; `t(eigen(diag(2)))`.
+`t()` takes dates and time differences. `sum()` of the result is Rill's own: `sum(t(as.Date("2024-01-05")))` is 19727, an error in R, and `sum()` of a turned time difference of 4 days is 4, without R's "Time difference of 4 days". Without `t()` it is the same.
 What goes with these functions and isn't theirs is refused elsewhere: `m[lower.tri(m)]` (a matrix as the subscript of a matrix), `m[1, ]`, printing a matrix that is a list.
 
 ## Other refusals (NotSupported)
