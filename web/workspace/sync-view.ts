@@ -18,7 +18,7 @@ import { PartialIndex, entryIn, runOp, Halt, type Store } from "./sync-overlay";
 import { breather } from "./sync-confirmed";
 import { entriesOf, fenceCheck, busyError, type EntriesView } from "./sync-rewrite";
 import type { SyncEntry, SyncOp } from "./sync-reduce";
-import type { OutboxRecord } from "./sync-outbox";
+import { unnoteRefused, type OutboxRecord } from "./sync-outbox";
 import type { Pending } from "./sync-pins";
 import { pinOfCurrent, charge, liveLease } from "./sync-pins";
 import { GONE, pendingOf, putPending, stateOf } from "./sync-pins";
@@ -135,10 +135,10 @@ async function intentsOf(tx: IDBTransaction, ns: string, scanned: number | undef
   const st = p?.byNs?.[ns];
   const unscanned = p?.latest && (scanned === undefined || p.latest.seq > scanned) ? p.latest : undefined;
   const journal = j && !j.sent ? j : undefined;
-  const own = out.length > 0 || !!st?.held || !!st?.successor || !!st?.again || !!unscanned, any = own || !!journal;
+  const sent = out.length > 0 || !!st?.held || !!st?.successor || !!st?.again || !!unscanned, own = sent || !!st?.stays, any = own || !!journal;
   // (`content`: its bytes here stay until they are decided; a journal's file that wasn't edited here (#22836), or is in
   // Trash with bytes not known to be an edit (#22868: never sent), takes the confirmed ones)
-  return { out: out.sort((a, b) => a.dseq - b.dseq), record: j, journal, unscanned, any, own, content: own || (!!journal && journal.bases?.length !== 0 && !(journal.trashed && !journal.bases)), unsent: st?.unsent?.sha256 };
+  return { out: out.sort((a, b) => a.dseq - b.dseq), record: j, journal, unscanned, any, own, content: own || (!!journal && journal.bases?.length !== 0 && !(journal.trashed && !journal.bases)), unsent: st?.unsent?.sha256, stays: !!st?.stays && !sent && !journal };
 }
 
 /** Folders' views by identity, each with what it was reduced from. */
@@ -302,7 +302,7 @@ export async function viewer(c: ViewContext) {
 
   /** The view of `id`: its confirmed state, or (with local intents) its placement with them reduced on top.  `place`: only
    * where a folder goes, from the replay's kept views if that was reduced from the same. */
-  const viewOf = async (id: string, local: Entry | undefined, place = false): Promise<{ v: View; intent: boolean; content: boolean; unsent?: string }> => {
+  const viewOf = async (id: string, local: Entry | undefined, place = false): Promise<{ v: View; intent: boolean; content: boolean; unsent?: string; stays?: boolean }> => {
     let mine = await intents(tx, ns, scanned, id, journalNs, pre, c.replacedBelow);
     if (!mine.any) {
       const v = await confirmedOf(id);
@@ -336,7 +336,7 @@ export async function viewer(c: ViewContext) {
       }
       from = c.views && local?.kind === "folder" ? JSON.stringify([scanned, chain.map(([x, e]) => [x, e?.path, e?.trashed]), each.map(([x, , m]) => [x, m])]) : undefined;
       const had = place && from !== undefined ? c.views!.get(id) : undefined;
-      if (had && had.from === from) return { v: had.v, intent: true, content, unsent: mine.unsent };
+      if (had && had.from === from) return { v: had.v, intent: true, content, unsent: mine.unsent, stays: mine.stays };
       // (nor are the bytes of one in a folder in Trash here kept, unless known to be an edit: as one in Trash itself.  By the
       // journal's own folders: one that another device moved in there since isn't meant)
       if (content && !mine.own && !mine.journal?.bases) {
@@ -361,7 +361,7 @@ export async function viewer(c: ViewContext) {
     const e = await entryIn(base, store, id);
     if (e) {
       if (from !== undefined) c.views!.set(id, { from, v: { kind: "entry", e } });
-      return { v: { kind: "entry", e }, intent: true, content, unsent: mine.unsent };
+      return { v: { kind: "entry", e }, intent: true, content, unsent: mine.unsent, stays: mine.stays };
     }
     return { v: (await store.gone(id)) !== undefined ? { kind: "gone" } : { kind: "none" }, intent: true, content };
   };
@@ -379,7 +379,7 @@ export type ViewOf = Awaited<ReturnType<Viewer["viewOf"]>>;
 export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<{ ops: Op[]; gone: Entry[]; listed: [string, ListedWhy][]; renamed: SyncRenamed[] }> {
   const { w, tx, ns, st, meta, ev, guard, breathe, now, ops, gone, listed, entryOf, folders, folderAt, viewOf } = await viewer(c);
   // ---- the views, computed before anything changes
-  type Item = { id: string; e?: Entry; v: View; intent: boolean; content: boolean; unsent?: string };
+  type Item = { id: string; e?: Entry; v: View; intent: boolean; content: boolean; unsent?: string; stays?: boolean };
   const items = new Map<string, Item>();
   for (const id of ids) {
     if (items.has(id) || c.large?.deferred?.(id)) continue;
@@ -601,10 +601,11 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
   const rest = [...items.values()].sort((a, b) => depth(b.e?.path ?? "/") - depth(a.e?.path ?? "/"));
   for (const it of rest) {
     // (#22836: a write that never went up, refused here, whose bytes the server has all the same: what is made from them
-    // is made from the server's version)
-    if (it.unsent && !it.content && it.v.kind === "entry" && it.v.e.sha256 === it.unsent) {
-      const p = await pendingOf(tx, it.id), { unsent: _u, ...state } = stateOf(p, ns);
+    // is made from the server's version.  Nor does one that couldn't be sent stay apart from it then)
+    if (it.unsent && (!it.content || it.stays) && it.v.kind === "entry" && it.v.e.sha256 === it.unsent) {
+      const p = await pendingOf(tx, it.id), { unsent: _u, stays: _s, ...state } = stateOf(p, ns);
       putPending(tx, p, ns, state, (await req(meta.get(`sync:${ns}:scanned`))) as number | undefined);
+      if (_s) await unnoteRefused(meta, ns, it.id);
     }
     if (!it.e || (it.intent && (it.content || it.v.kind !== "entry")) || deferred.has(it.id)) continue;
     // (by identity: a moved or carried one's path has changed; one not moved is as read)
@@ -649,7 +650,14 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
 /** A data file's confirmed content on `n` (no local intent): its new SHA-256 listed, `remote` until fetched, the
  * fetch queued (L1: `fetch`, the index byFetch).  Returns whether it changed. */
 function contentOf(n: Entry, v: SyncEntry): boolean {
-  if (n.kind !== "file" || !v.sha256 || v.sha256 === n.sha256) return false;
+  if (n.kind !== "file" || !v.sha256) return false;
+  if (v.sha256 === n.sha256) {
+    // (its bytes weren't to be had from anywhere, and a device that has them has sent them now)
+    if (!n.remote || n.fetch || !n.fetchFailed?.away) return false;
+    n.fetch = v.sha256;
+    delete n.fetchFailed;
+    return true;
+  }
   // (the size of what is here until then, for the download's reservation: a value's length isn't known without reading it)
   if (!n.remote) n.had = n.size ?? 0;
   n.sha256 = v.sha256;

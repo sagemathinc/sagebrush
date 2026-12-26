@@ -521,7 +521,8 @@ The coordinator approved deltas D1 to D4 before the code (Oct 23).
   - This device's echoes confirm their records (`Outbox.confirmed`), but only if each echo is the very op of its record.
   - Tests assert, after every case, that there is no `sync:*:cursor` key, `syncIndex` is empty, and no op of the server's is applied.
 - **D3. The rebuild is asked for, not done.**
-  - A per-op refusal removes its record (`Outbox.acked`). It is listed in `sync:<ns>:refused` (the last 100: dseq, code, path, time) and sets `sync:<ns>:rebuild` `{why: "refused"}`. Sending goes on, because the server applied the ops after it as if it were absent (sync-server §5.2).
+  - A per-op refusal removes its record (`Outbox.acked`). It is listed in `sync:<ns>:refused` (the last 100: dseq, code, path, time; written in the same transaction) and sets `sync:<ns>:rebuild` `{why: "refused"}`. Sending goes on, because the server applied the ops after it as if it were absent (sync-server §5.2).
+  - End-to-end encrypted, a refused edit of a file stays in the file (`NsState.stays`), whatever it was refused for. Its entry carries the file's identity: one a file, however many there are, shown under the file's present name, and gone once a later version goes up, the server has this one, or the file is deleted for good. A later edit still in the outbox takes the refused one's `base`.
   - Two cases halt sending until step 4's rebuild, the flag saying which:
     - the server's top-level `invalid` "rebuild" (`why: "invalid"`);
     - **a diverged log** (`why: "diverged"`): `welcome.next_dseq` above this namespace's next dseq, an echo that isn't its record's op, or an `order` naming a dseq this device has already decided. This is the case of a workspace restored, or reset with its device kept: step 4's rebuild must also take the server's `next_dseq` as the namespace's next dseq.

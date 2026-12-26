@@ -361,6 +361,11 @@ class PermutationGroupElement:
             left = SymmetricGroup(len(self._im)) if left is None else left
             right = SymmetricGroup(len(other._im)) if right is None else right
             if left._labels != right._labels:
+                if set(left.domain()) != set(right.domain()) and left == right:
+                    # The product stays in the left one of two equal groups. As in
+                    # Sage, a KeyError if the right factor moves another point.
+                    b = left._images(other)
+                    return left._elt(b[x] for x in self._im)
                 domain = list(dict.fromkeys(list(left.domain()) + list(right.domain())))
                 if len(domain) == left._n and right.is_subgroup(left):
                     parent = left
@@ -446,8 +451,16 @@ class PermutationGroupElement:
             [2, 3, 1, 5, 4]
         """
         if self._parent is not None and self._parent._labels is not None:
-            pos = self._parent._positions.get(i)
-            return i if pos is None else self._parent._point(self._im[pos])
+            try:
+                return self._parent._point(self._im[self._parent._positions[i]])
+            except (KeyError, TypeError):
+                pass
+            if isinstance(i, int):
+                return i
+            if isinstance(i, (list, tuple, str)):
+                values = [i[j] for j in self._im] + list(i[len(self._im):])
+                return "".join(values) if isinstance(i, str) else type(i)(values)
+            raise ValueError("must be in the domain or a list, tuple or string")
         i = _pt(i)
         return _Int(self._im[i - 1] + 1) if 1 <= i <= len(self._im) else _Int(i)
 
@@ -775,6 +788,10 @@ class PermutationGroup:
             ims = [_images(g) for g in gens]
             n = max(1, max(map(len, ims), default=0))
         else:
+            combinat = _sys.modules.get("_sage_combinat")
+            if combinat is not None and isinstance(domain, combinat.Subsets):
+                from _sage_enumerated import _admit_list
+                _admit_list(int(domain.cardinality()), domain._k or domain._n)
             dom = list(domain)
             n = len(dom)
             if dom != list(range(1, n + 1)):
@@ -1130,6 +1147,12 @@ class PermutationGroup:
             sage: G('(1,2)'), G([(1,2,3)]), G([2, 3, 1])
             ((1,2), (1,2,3), (1,2,3))
         """
+        if check and isinstance(g, PermutationGroupElement) and g.parent() is not self:
+            # Coercing a generator from another labelled group establishes the
+            # source's stabilizer chain at its first moved point.
+            source = g.parent()
+            if source is not None and source._labels is not None and "orbit_base" not in source._cache:
+                source._cache["orbit_base"] = (source._first_moved(), True)
         return PermutationGroupElement(g, self, check=check)
 
     def order(self):
@@ -1612,6 +1635,38 @@ class PermutationGroup:
         return iter(self.list())
 
     # --- orbits and blocks
+    def _first_moved(self):
+        return next((i for i in range(self._n) if any(g[i] != i for g in self._gens)), None)
+
+    def _label_orbit(self, start, inverse=False):
+        # Visit images in generator order. A stabilizer chain records a
+        # transversal in the reverse direction from its base.
+        gens = [(g.inverse() if inverse else g)._im for g in self.gens()]
+        seen = {start}
+        orbit = [start]
+        for i in orbit:
+            for g in gens:
+                if g[i] not in seen:
+                    seen.add(g[i])
+                    orbit.append(g[i])
+        return orbit
+
+    @staticmethod
+    def _cyclic_transversal(orbit):
+        # Coercion builds a cyclic group's transversal by prime-index
+        # subgroups. Visit each coset before taking the next power.
+        n, step, prime = len(orbit), 1, 2
+        indices = [0]
+        while n > 1:
+            while n % prime:
+                prime += 1
+                if prime * prime > n:
+                    prime = n
+            indices = [i + k * step for i in indices for k in range(prime)]
+            step *= prime
+            n //= prime
+        return [orbit[i] for i in indices]
+
     def orbits(self):
         """The orbits on the points.
 
@@ -1620,6 +1675,14 @@ class PermutationGroup:
             sage: PermutationGroup(['(1,2)(3,4)', '(5,6)']).orbits()
             [(1, 2), (3, 4), (5, 6)]
         """
+        if self._labels is not None:
+            seen, result = set(), []
+            for i in range(self._n):
+                if i not in seen:
+                    orbit = self._label_orbit(i)
+                    seen.update(orbit)
+                    result.append(tuple(self._point(x) for x in orbit))
+            return tuple(result)
         return [tuple(self._point(x) for x in o) for o in self._cached("orbits", "orbits")]
 
     def orbit(self, point):
@@ -1634,16 +1697,17 @@ class PermutationGroup:
         if self._labels is None:
             return tuple(self._point(x) for x in self._q("orbit", point=pos))
         # The engine sorts the orbit. For labelled actions visit images in
-        # generator order, starting with the requested point.
-        todo, seen = [pos], {pos}
-        gens = [g._im for g in self.gens()]
-        for x in todo:
-            for g in gens:
-                y = g[x]
-                if y not in seen:
-                    seen.add(y)
-                    todo.append(y)
-        return tuple(self._point(x) for x in todo)
+        # generator order, starting with the requested point, or with the base
+        # of the group's stabilizer chain once it has one. A previously
+        # queried point keeps its traversal order.
+        base, coerced = self._cache.setdefault(("orbit", pos), self._cache.get("orbit_base", (None, False)))
+        if base is not None:
+            orbit = self._label_orbit(base, inverse=True)
+            if pos in orbit:
+                if coerced and len(self._gens) == 1:
+                    orbit = self._cyclic_transversal(orbit)
+                return tuple(self._point(x) for x in orbit)
+        return tuple(self._point(x) for x in self._label_orbit(pos))
 
     def is_transitive(self, domain=None):
         """Whether the group is transitive.
@@ -1743,6 +1807,8 @@ class PermutationGroup:
                 gens.append(im)
             return _Subgroup(self, [self._elt(g) for g in gens])
         r = self._q("stabilizer", point=pos)
+        if self._labels is not None and self._cache.get("orbit_base", (None, False))[0] != pos:
+            self._cache["orbit_base"] = (pos, False)
         H = _Subgroup(self, [self._elt(g) for g in r["gens"]])
         H._cache["order"] = r["order"]
         return H
@@ -1756,8 +1822,11 @@ class PermutationGroup:
             (12, 12)
         """
         r = self._q("derived_subgroup")
-        # (without an ambient group, as Sage's commutator())
+        # (without an ambient group, as Sage's commutator(), even if a
+        # subclass's _sub attached one)
         H = self._sub(r["gens"])
+        if hasattr(H, "_ambient"):
+            del H._ambient
         H._cache["order"] = r["order"]
         return H
 
