@@ -176,6 +176,8 @@ class Categorical(ValueObj):
         return bool(np.all((a == b) | (np.isnan(a) & np.isnan(b) if nan_equal else False)))
 
     def operator(self, name, a, b):
+        # (missing is an undefined element)
+        a, b = (_m._missing_as(x, self) if type(x) is _m.Missing else x for x in (a, b))
         if name == "times" and type(a) is Categorical and type(b) is Categorical:
             return _product(a, b)
         if name not in ("eq", "ne", "lt", "le", "gt", "ge"):

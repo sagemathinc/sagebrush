@@ -1087,7 +1087,6 @@ something plausible. Examples:
   - `sub2ind` with fewer subscripts than sz has elements;
   - `sub2ind` and `ind2sub` results above 2^53 that are not exactly
     doubles (their arithmetic is exact; the result would be rounded);
-  - `split`'s and `replace`'s pattern objects, which Sagebrush lacks;
   - `join` of an array with no elements along the joined dimension.
 
 The rest:

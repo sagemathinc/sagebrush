@@ -12,7 +12,6 @@
       }
     ],
     "differs": [
-      "getenv() without a name returns a dictionary, which Sagebrush doesn't have: it is refused.",
       "In a nonscalar string array of names, one that doesn't exist is refused."
     ],
     "status": "partial",
@@ -116,7 +115,6 @@
       }
     ],
     "differs": [
-      "D = loadenv(filename) returns a dictionary, which Sagebrush doesn't have: it is refused.",
       "Remote files are refused.",
       "A line that isn't key=value is an error, and so is what the format leaves open: an escaped quote, a quote inside a value without quotes, ${VAR} in single quotes, or a variable set only on that line or a later one.",
       "The variables are the program's own copy: a change ends with the program, and nothing outside it sees it."

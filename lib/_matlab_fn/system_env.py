@@ -40,13 +40,10 @@ def _names(f, v):
     return names, shape
 
 
-def _dictionary(f, pairs):
-    """a dictionary of strings: made by dictionary itself, once Sagebrush has one"""
-    d = _m._B.get("dictionary")
-    if d is None:
-        raise _err("%s: returning a dictionary is not supported in Sagebrush, which has no dictionary type yet." % f)
+def _dictionary(pairs):
+    """a dictionary of strings"""
     n = (len(pairs), 1)
-    return d.call(1, [_strarr(list(pairs), n), _strarr(list(pairs.values()), n)])
+    return _m._B["dictionary"].call(1, [_strarr(list(pairs), n), _strarr(list(pairs.values()), n)])
 
 
 def _check_pair(f, name, value):
@@ -62,7 +59,7 @@ def _check_pair(f, name, value):
 def getenv_(*names):
     """the values of environment variables; a character vector for one name"""
     if not names:
-        return _dictionary("getenv", dict(os.environ))
+        return _dictionary(dict(os.environ))
     if len(names) > 1:
         raise _err("Too many input arguments.", "MATLAB:maxrhs")
     v = names[0]
@@ -263,7 +260,7 @@ def loadenv_(nargout, filename, *args):
         data = fh.read()
     env = _parse_env(_decode(data, _word(pairs, "Encoding", "UTF-8")), expand)
     if nargout:
-        return _dictionary("loadenv", env)
+        return _dictionary(env)
     for k, v in env.items():
         _check_pair("loadenv", k, v)
     for k, v in env.items():

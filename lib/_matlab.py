@@ -1980,6 +1980,10 @@ def or_(a, b):
         return _vo_op("or", a, b)
     if type(a) is Sparse or type(b) is Sparse:
         return _sp.binop("or", a, b)
+    if type(a) in (Str, StrArr) or type(b) in (Str, StrArr):
+        # ("a" | "b" is a pattern)
+        import _matlab_fn.text_pattern as p
+        return p.or_(a, b)
     return _box(_broadcast(lambda x, y: x | y, _logical_arr(a, "or"), _logical_arr(b, "or")))
 
 
@@ -10080,6 +10084,11 @@ def display_as(f, name):
             return f
         return Builtin(lambda nargout, x: f.call(nargout, [x]) if type(x) is Obj or type(x) is ObjArr else (display(name, x), NOVAL)[1], "display")
     return Builtin(lambda nargout, x: (display(name, x), NOVAL)[1], "display")
+
+
+def name_as(f, name):
+    """the function of maskedPattern(X) or namedPattern(X), X the variable called name, which the pattern gets"""
+    return Builtin(lambda nargout, x: f.call(nargout, [x, Str(name)]), f.name) if type(f) is Builtin else f
 
 
 _ESC = {"n": "\n", "t": "\t", "\\": "\\", "a": "\a", "r": "\r", "f": "\f", "v": "\v", "b": "\b", "'": "'", '"': '"'}

@@ -531,7 +531,7 @@
       }
     ],
     "differs": [
-      "Patterns are literal text: MATLAB's pattern objects are not in Sagebrush.",
+      "Where the order of the alternatives of a pattern's | changes the match, it refuses.",
       "A missing string is refused."
     ],
     "status": "partial",
@@ -557,7 +557,7 @@
       }
     ],
     "differs": [
-      "Patterns are literal text: MATLAB's pattern objects are not in Sagebrush."
+      "Where the order of the alternatives of a pattern's | changes the match, it refuses."
     ],
     "status": "partial",
     "see_also": [
@@ -582,7 +582,7 @@
       }
     ],
     "differs": [
-      "Patterns are literal text: MATLAB's pattern objects are not in Sagebrush."
+      "Where the order of the alternatives of a pattern's | changes the match, it refuses."
     ],
     "status": "partial",
     "see_also": [
@@ -611,7 +611,7 @@
       }
     ],
     "differs": [
-      "Patterns are literal text: MATLAB's pattern objects are not in Sagebrush."
+      "Where the order of the alternatives of a pattern's | changes the match, it refuses."
     ],
     "status": "partial",
     "see_also": [
@@ -636,7 +636,7 @@
       }
     ],
     "differs": [
-      "Patterns are literal text: MATLAB's pattern objects are not in Sagebrush."
+      "Where the order of the alternatives of a pattern's | changes the match, it refuses."
     ],
     "status": "partial",
     "see_also": [
@@ -665,7 +665,7 @@
       }
     ],
     "differs": [
-      "Patterns are literal text: MATLAB's pattern objects are not in Sagebrush."
+      "Where the order of the alternatives of a pattern's | changes the match, it refuses."
     ],
     "status": "partial",
     "see_also": [
@@ -690,7 +690,7 @@
       }
     ],
     "differs": [
-      "Patterns are literal text: MATLAB's pattern objects are not in Sagebrush."
+      "Where the order of the alternatives of a pattern's | changes the match, it refuses."
     ],
     "status": "partial",
     "see_also": [
@@ -715,7 +715,7 @@
       }
     ],
     "differs": [
-      "Patterns are literal text: MATLAB's pattern objects are not in Sagebrush."
+      "Where the order of the alternatives of a pattern's | changes the match, it refuses."
     ],
     "status": "partial",
     "see_also": [
@@ -767,7 +767,7 @@
       }
     ],
     "differs": [
-      "Patterns are literal text: MATLAB's pattern objects are not in Sagebrush."
+      "Where the order of the alternatives of a pattern's | changes the match, it refuses."
     ],
     "status": "partial",
     "see_also": [

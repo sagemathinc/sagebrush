@@ -1,0 +1,609 @@
+[
+  {
+    "name": "digitsPattern",
+    "kind": "function",
+    "signature": "pat = digitsPattern\npat = digitsPattern(N)\npat = digitsPattern(min, max)",
+    "summary": "A pattern that matches digits, as many as there are.",
+    "doc": "Without inputs it matches one or more; with one number exactly that many; with two at least the first and at most the second, which may be Inf. Letters and digits are Unicode's.",
+    "examples": [
+      {
+        "code": "extract(\"room 214, floor 2\", digitsPattern)",
+        "expected": "\nans = \n\n  2×1 string array\n\n    \"214\"\n    \"2\"  \n\n"
+      },
+      {
+        "code": "p = \"v\" + digitsPattern(1,2)",
+        "expected": "\np = \n\n  pattern\n\n  Matching:\n\n    \"v\" + digitsPattern(1,2)\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "lettersPattern",
+      "digitBoundary",
+      "extract"
+    ],
+    "tags": [
+      "text",
+      "strings"
+    ]
+  },
+  {
+    "name": "lettersPattern",
+    "kind": "function",
+    "signature": "pat = lettersPattern\npat = lettersPattern(N)\npat = lettersPattern(min, max)",
+    "summary": "A pattern that matches letters, as many as there are.",
+    "doc": "Without inputs it matches one or more; with one number exactly that many; with two at least the first and at most the second, which may be Inf. Letters and digits are Unicode's.",
+    "examples": [
+      {
+        "code": "extract(\"4 red, 7 blue\", lettersPattern)",
+        "expected": "\nans = \n\n  2×1 string array\n\n    \"red\" \n    \"blue\"\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "digitsPattern",
+      "alphanumericsPattern",
+      "letterBoundary"
+    ],
+    "tags": [
+      "text",
+      "strings"
+    ]
+  },
+  {
+    "name": "alphanumericsPattern",
+    "kind": "function",
+    "signature": "pat = alphanumericsPattern\npat = alphanumericsPattern(N)\npat = alphanumericsPattern(min, max)",
+    "summary": "A pattern that matches letters and digits, as many as there are.",
+    "doc": "Without inputs it matches one or more; with one number exactly that many; with two at least the first and at most the second, which may be Inf. Letters and digits are Unicode's.",
+    "examples": [
+      {
+        "code": "extract(\"k9-x27\", alphanumericsPattern)",
+        "expected": "\nans = \n\n  2×1 string array\n\n    \"k9\" \n    \"x27\"\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "lettersPattern",
+      "digitsPattern",
+      "alphanumericBoundary"
+    ],
+    "tags": [
+      "text",
+      "strings"
+    ]
+  },
+  {
+    "name": "whitespacePattern",
+    "kind": "function",
+    "signature": "pat = whitespacePattern\npat = whitespacePattern(N)\npat = whitespacePattern(min, max)",
+    "summary": "A pattern that matches white space, as many as there are.",
+    "doc": "Without inputs it matches one or more; with one number exactly that many; with two at least the first and at most the second, which may be Inf. Letters and digits are Unicode's.",
+    "examples": [
+      {
+        "code": "replace(\"a   b  c\", whitespacePattern, \"_\")",
+        "expected": "\nans = \n\n    \"a_b_c\"\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "whitespaceBoundary",
+      "strip"
+    ],
+    "tags": [
+      "text",
+      "strings"
+    ]
+  },
+  {
+    "name": "wildcardPattern",
+    "kind": "function",
+    "signature": "pat = wildcardPattern\npat = wildcardPattern(N)\npat = wildcardPattern(min, max)\npat = wildcardPattern(___, Except=exceptPat)",
+    "summary": "A pattern that matches any characters, as few as possible, also none.",
+    "doc": "With one number it matches exactly that many characters, with two at least the first and at most the second. Except is a pattern of the characters it must not match.",
+    "examples": [
+      {
+        "code": "extract(\"(ab) (c)\", \"(\" + wildcardPattern + \")\")",
+        "expected": "\nans = \n\n  2×1 string array\n\n    \"(ab)\"\n    \"(c)\" \n\n"
+      }
+    ],
+    "differs": [
+      "Except must be a pattern of single characters."
+    ],
+    "status": "partial",
+    "see_also": [
+      "asFewOfPattern",
+      "characterListPattern"
+    ],
+    "tags": [
+      "text",
+      "strings"
+    ]
+  },
+  {
+    "name": "characterListPattern",
+    "kind": "function",
+    "signature": "pat = characterListPattern(characters)\npat = characterListPattern(first, last)",
+    "summary": "A pattern that matches one character of a list or a range.",
+    "doc": "The characters are given as text, or as the first and the last of a range in Unicode's order.",
+    "examples": [
+      {
+        "code": "extract(\"b4c9\", characterListPattern(\"a\",\"b\") | characterListPattern(\"89\"))",
+        "expected": "\nans = \n\n  2×1 string array\n\n    \"b\"\n    \"9\"\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "lettersPattern",
+      "caseInsensitivePattern"
+    ],
+    "tags": [
+      "text",
+      "strings"
+    ]
+  },
+  {
+    "name": "digitBoundary",
+    "kind": "function",
+    "signature": "pat = digitBoundary\npat = digitBoundary(type)",
+    "summary": "A pattern that matches the place where a run of digits begins or ends.",
+    "doc": "It matches no characters. The type is 'start', 'end' or 'either' (the default). ~pat matches every other place.",
+    "examples": [
+      {
+        "code": "replace(\"ab12c\", digitBoundary, \"|\")",
+        "expected": "\nans = \n\n    \"ab|12|c\"\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "digitsPattern",
+      "letterBoundary"
+    ],
+    "tags": [
+      "text",
+      "strings"
+    ]
+  },
+  {
+    "name": "letterBoundary",
+    "kind": "function",
+    "signature": "pat = letterBoundary\npat = letterBoundary(type)",
+    "summary": "A pattern that matches the place where a run of letters begins or ends.",
+    "doc": "It matches no characters. The type is 'start', 'end' or 'either' (the default). ~pat matches every other place.",
+    "examples": [
+      {
+        "code": "replace(\"12 ab\", letterBoundary(\"start\"), \"|\")",
+        "expected": "\nans = \n\n    \"12 |ab\"\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "lettersPattern",
+      "alphanumericBoundary"
+    ],
+    "tags": [
+      "text",
+      "strings"
+    ]
+  },
+  {
+    "name": "alphanumericBoundary",
+    "kind": "function",
+    "signature": "pat = alphanumericBoundary\npat = alphanumericBoundary(type)",
+    "summary": "A pattern that matches the place where a run of letters and digits begins or ends.",
+    "doc": "It matches no characters. The type is 'start', 'end' or 'either' (the default). ~pat matches every other place.",
+    "examples": [
+      {
+        "code": "replace(\"a1, b\", alphanumericBoundary, \"|\")",
+        "expected": "\nans = \n\n    \"|a1|, |b|\"\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "alphanumericsPattern",
+      "letterBoundary"
+    ],
+    "tags": [
+      "text",
+      "strings"
+    ]
+  },
+  {
+    "name": "whitespaceBoundary",
+    "kind": "function",
+    "signature": "pat = whitespaceBoundary\npat = whitespaceBoundary(type)",
+    "summary": "A pattern that matches the place where a run of white space begins or ends.",
+    "doc": "It matches no characters. The type is 'start', 'end' or 'either' (the default). ~pat matches every other place.",
+    "examples": [
+      {
+        "code": "replace(\"a  b\", whitespaceBoundary, \"|\")",
+        "expected": "\nans = \n\n    \"a|  |b\"\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "whitespacePattern",
+      "textBoundary"
+    ],
+    "tags": [
+      "text",
+      "strings"
+    ]
+  },
+  {
+    "name": "lineBoundary",
+    "kind": "function",
+    "signature": "pat = lineBoundary\npat = lineBoundary(type)",
+    "summary": "A pattern that matches the place where a line begins or ends.",
+    "doc": "It matches no characters. The type is 'start', 'end' or 'either' (the default). ~pat matches every other place.",
+    "examples": [
+      {
+        "code": "count(\"a\" + newline + \"b\", lineBoundary(\"start\"))",
+        "expected": "\nans =\n\n     2\n\n"
+      }
+    ],
+    "differs": [
+      "Lines are divided at newline characters, char(10), only."
+    ],
+    "status": "partial",
+    "see_also": [
+      "textBoundary",
+      "splitlines"
+    ],
+    "tags": [
+      "text",
+      "strings"
+    ]
+  },
+  {
+    "name": "textBoundary",
+    "kind": "function",
+    "signature": "pat = textBoundary\npat = textBoundary(type)",
+    "summary": "A pattern that matches the place where the text begins or ends.",
+    "doc": "It matches no characters. The type is 'start', 'end' or 'either' (the default). ~pat matches every other place.",
+    "examples": [
+      {
+        "code": "extract(\"12 ab 34\", digitsPattern + textBoundary(\"end\"))",
+        "expected": "\nans = \n\n    \"34\"\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "lineBoundary",
+      "matches"
+    ],
+    "tags": [
+      "text",
+      "strings"
+    ]
+  },
+  {
+    "name": "lookAheadBoundary",
+    "kind": "function",
+    "signature": "newpat = lookAheadBoundary(pat)",
+    "summary": "A pattern that matches the place where another pattern begins.",
+    "doc": "It matches no characters. ~newpat matches every other place.",
+    "examples": [
+      {
+        "code": "extract(\"3kg 4m\", digitsPattern + lookAheadBoundary(\"m\"))",
+        "expected": "\nans = \n\n    \"4\"\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "lookBehindBoundary"
+    ],
+    "tags": [
+      "text",
+      "strings"
+    ]
+  },
+  {
+    "name": "lookBehindBoundary",
+    "kind": "function",
+    "signature": "newpat = lookBehindBoundary(pat)",
+    "summary": "A pattern that matches the place where another pattern ends.",
+    "doc": "It matches no characters. ~newpat matches every other place.",
+    "examples": [
+      {
+        "code": "extract(\"x=3 y=4\", lookBehindBoundary(\"y=\") + digitsPattern)",
+        "expected": "\nans = \n\n    \"4\"\n\n"
+      }
+    ],
+    "differs": [
+      "A pattern with a repetition of any length after its beginning, \"a\" + digitsPattern, is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "lookAheadBoundary"
+    ],
+    "tags": [
+      "text",
+      "strings"
+    ]
+  },
+  {
+    "name": "asManyOfPattern",
+    "kind": "function",
+    "signature": "newpat = asManyOfPattern(pat)\nnewpat = asManyOfPattern(pat, min)\nnewpat = asManyOfPattern(pat, min, max)",
+    "summary": "A pattern that matches another one repeated as many times as possible.",
+    "doc": "Without numbers it may also match nothing.",
+    "examples": [
+      {
+        "code": "extract(\"abab ab\", asManyOfPattern(\"ab\", 1))",
+        "expected": "\nans = \n\n  2×1 string array\n\n    \"abab\"\n    \"ab\"  \n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "asFewOfPattern",
+      "optionalPattern"
+    ],
+    "tags": [
+      "text",
+      "strings"
+    ]
+  },
+  {
+    "name": "asFewOfPattern",
+    "kind": "function",
+    "signature": "newpat = asFewOfPattern(pat)\nnewpat = asFewOfPattern(pat, min)\nnewpat = asFewOfPattern(pat, min, max)",
+    "summary": "A pattern that matches another one repeated as few times as possible.",
+    "doc": "Without numbers it may also match nothing.",
+    "examples": [
+      {
+        "code": "extract(\"x11x1x\", \"x\" + asFewOfPattern(\"1\", 1) + \"x\")",
+        "expected": "\nans = \n\n    \"x11x\"\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "asManyOfPattern",
+      "wildcardPattern"
+    ],
+    "tags": [
+      "text",
+      "strings"
+    ]
+  },
+  {
+    "name": "optionalPattern",
+    "kind": "function",
+    "signature": "newpat = optionalPattern(pat)",
+    "summary": "A pattern that matches another one where it can, else nothing.",
+    "doc": "",
+    "examples": [
+      {
+        "code": "extract(\"-5 and 6\", optionalPattern(\"-\") + digitsPattern)",
+        "expected": "\nans = \n\n  2×1 string array\n\n    \"-5\"\n    \"6\" \n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "asManyOfPattern"
+    ],
+    "tags": [
+      "text",
+      "strings"
+    ]
+  },
+  {
+    "name": "possessivePattern",
+    "kind": "function",
+    "signature": "newpat = possessivePattern(pat)",
+    "summary": "A pattern that gives back nothing of what it has matched.",
+    "doc": "What follows it can't match by making it shorter.",
+    "examples": [
+      {
+        "code": "contains(\"aab\", possessivePattern(lettersPattern) + \"b\")",
+        "expected": "\nans =\n\n  logical\n\n   0\n\n"
+      }
+    ],
+    "differs": [
+      "One of variable length other than a run of letters, digits or white space, repeated in another pattern, may be refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "optionalPattern"
+    ],
+    "tags": [
+      "text",
+      "strings"
+    ]
+  },
+  {
+    "name": "caseInsensitivePattern",
+    "kind": "function",
+    "signature": "newpat = caseInsensitivePattern(pat)",
+    "summary": "A pattern that matches another one in upper or lower case.",
+    "doc": "A caseSensitivePattern in it keeps its case.",
+    "examples": [
+      {
+        "code": "extract(\"No NO\", caseInsensitivePattern(\"no\"))",
+        "expected": "\nans = \n\n  2×1 string array\n\n    \"No\"\n    \"NO\"\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "caseSensitivePattern"
+    ],
+    "tags": [
+      "text",
+      "strings"
+    ]
+  },
+  {
+    "name": "caseSensitivePattern",
+    "kind": "function",
+    "signature": "newpat = caseSensitivePattern(pat)",
+    "summary": "A pattern that matches another one in its own case, whatever the function's IgnoreCase.",
+    "doc": "A caseInsensitivePattern in it still ignores case.",
+    "examples": [
+      {
+        "code": "contains(\"NO\", caseSensitivePattern(\"no\"), IgnoreCase=true)",
+        "expected": "\nans =\n\n  logical\n\n   0\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "caseInsensitivePattern"
+    ],
+    "tags": [
+      "text",
+      "strings"
+    ]
+  },
+  {
+    "name": "regexpPattern",
+    "kind": "function",
+    "signature": "pat = regexpPattern(expression)\npat = regexpPattern(expression, Name=Value)",
+    "summary": "A pattern that matches what a regular expression matches.",
+    "doc": "The options are IgnoreCase, DotExceptNewline and FreeSpacing (true or false), and Anchors (\"text\" or \"line\").",
+    "examples": [
+      {
+        "code": "extract(\"a1 b22\", regexpPattern(\"[a-z]\\d+\"))",
+        "expected": "\nans = \n\n  2×1 string array\n\n    \"a1\" \n    \"b22\"\n\n"
+      }
+    ],
+    "differs": [
+      "Expressions that Sagebrush's regexp doesn't have, conditions, and flags such as (?i) after the beginning are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "regexp",
+      "pattern"
+    ],
+    "tags": [
+      "text",
+      "strings"
+    ]
+  },
+  {
+    "name": "maskedPattern",
+    "kind": "function",
+    "signature": "newpat = maskedPattern(pat)\nnewpat = maskedPattern(pat, mask)",
+    "summary": "A pattern displayed as a short text instead of its expression.",
+    "doc": "The text is mask, or the name of the variable pat. What it matches doesn't change.",
+    "examples": [
+      {
+        "code": "w = maskedPattern(lettersPattern | \"_\", \"word\") + digitsPattern",
+        "expected": "\nw = \n\n  pattern\n\n  Matching:\n\n    word + digitsPattern\n\n  Show all details\n\n"
+      }
+    ],
+    "differs": [
+      "Without mask, pat must be a variable, and not one of an anonymous function.",
+      "Where MATLAB's documentation doesn't show it, the display's exact form isn't confirmed (Inf, an option of a function, one name within another)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "namedPattern"
+    ],
+    "tags": [
+      "text",
+      "strings"
+    ]
+  },
+  {
+    "name": "namedPattern",
+    "kind": "function",
+    "signature": "newpat = namedPattern(pat)\nnewpat = namedPattern(pat, name)\nnewpat = namedPattern(pat, name, description)",
+    "summary": "A pattern displayed as a name, which the display then lists.",
+    "doc": "The name is that of the variable pat unless given. p.name is the part of the pattern p with that name, and p.name = q replaces it.",
+    "examples": [
+      {
+        "code": "num = namedPattern(digitsPattern, \"num\"); d = num + \":\" + num",
+        "expected": "\nd = \n\n  pattern\n\n  Matching:\n\n    num + \":\" + num\n\n  Using named patterns:\n\n    num: digitsPattern\n\n"
+      }
+    ],
+    "differs": [
+      "Without name, pat must be a variable, and not one of an anonymous function.",
+      "Where MATLAB's documentation doesn't show it, the display's exact form isn't confirmed (Inf, an option of a function, one name within another)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "maskedPattern"
+    ],
+    "tags": [
+      "text",
+      "strings"
+    ]
+  },
+  {
+    "name": "pattern",
+    "kind": "function",
+    "signature": "pat = pattern(txt)",
+    "summary": "A pattern that matches text; the class of all patterns.",
+    "doc": "+ joins patterns and text one after another, | matches either of two, and ~ negates a boundary. Text is accepted wherever a pattern is.",
+    "examples": [
+      {
+        "code": "p = (\"a\" | \"b\") + digitsPattern",
+        "expected": "\np = \n\n  pattern\n\n  Matching:\n\n    (\"a\" | \"b\") + digitsPattern\n\n"
+      },
+      {
+        "code": "contains([\"b2\" \"c3\"], (\"a\" | \"b\") + digitsPattern)",
+        "expected": "\nans =\n\n  1×2 logical array\n\n   1   0\n\n"
+      }
+    ],
+    "differs": [
+      "Where the order of the alternatives of | changes which text matches, the functions that use the match refuse.",
+      "A match of no characters directly after another match, before the end of the text, is refused.",
+      "An array of patterns isn't displayed, and patterns aren't compared.",
+      "Where MATLAB's documentation doesn't show it, the display's exact form isn't confirmed (Inf, an option of a function, one name within another)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "digitsPattern",
+      "lettersPattern",
+      "extract"
+    ],
+    "tags": [
+      "text",
+      "strings"
+    ]
+  },
+  {
+    "name": "extract",
+    "kind": "function",
+    "signature": "newStr = extract(str, pat)\nnewStr = extract(str, pos)",
+    "summary": "The parts of text that a pattern matches, or the character at a position.",
+    "doc": "The matches in one text make a column; those of an array's elements go along its first trailing dimension of size 1, and every element must have as many. The result is a string array for strings, else a cell array.",
+    "examples": [
+      {
+        "code": "extract(\"7 of 12\", digitsPattern)",
+        "expected": "\nans = \n\n  2×1 string array\n\n    \"7\" \n    \"12\"\n\n"
+      },
+      {
+        "code": "extract(\"chart\", 2)",
+        "expected": "\nans = \n\n    \"h\"\n\n"
+      }
+    ],
+    "differs": [
+      "Where the order of the alternatives of | changes which text matches, it refuses."
+    ],
+    "status": "partial",
+    "see_also": [
+      "extractBetween",
+      "contains",
+      "pattern"
+    ],
+    "tags": [
+      "text",
+      "strings"
+    ]
+  }
+]

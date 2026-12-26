@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -39,13 +39,12 @@ test("setenv and getenv: what is refused, and nothing is set when one of the nam
   assert.deepEqual(errors([
     "setenv('A=B', '1')", "setenv('', '1')", "setenv('SB_X', char(0))", "setenv(repmat('x', 1, 32767), '1')", "setenv('SB_X', 7)",
     "setenv([\"SB_X\" \"SB_Y\"], \"1\")", "setenv(string(missing), '1')", "setenv(['ab'; 'cd'], '1')", "setenv([\"SB_X\" \"B=\"], [\"1\" \"2\"])",
-    "getenv(3)", "getenv([\"SB_OUTER\" \"SB_NONE\"])", "x = getenv()", "if isenv('SB_X'), error('it is set'), end",
+    "getenv(3)", "getenv([\"SB_OUTER\" \"SB_NONE\"])", "if isenv('SB_X'), error('it is set'), end",
   ]), ["setenv: " + name, "setenv: " + name, "setenv: a value can't contain a null character.", "setenv: a variable name can have at most 32766 characters.",
     "setenv: a numeric value is not supported in Sagebrush. Convert it to text first, for example with string.",
     "setenv: the names and the values must have the same size.", "setenv: a variable name is a missing string.", "setenv: the variable names " + text, "setenv: " + name,
     "getenv: the variable names " + text,
-    "getenv: the variable 'SB_NONE' does not exist, and its value in a string array is not supported in Sagebrush. Test the names with isenv first, or use a cell array of character vectors.",
-    "getenv: returning a dictionary is not supported in Sagebrush, which has no dictionary type yet.", "no error"]);
+    "getenv: the variable 'SB_NONE' does not exist, and its value in a string array is not supported in Sagebrush. Test the names with isenv first, or use a cell array of character vectors.", "no error"]);
 });
 
 const WRITE = (text: string, file = "t.env") => `f = fopen('${file}', 'w'); fwrite(f, ${text}); fclose(f);`;
@@ -81,19 +80,16 @@ test("loadenv: the options", () => inFolder((d) => {
     "loadenv: detecting the encoding is not supported in Sagebrush for a file that isn't plain ASCII. Name it with Encoding.",
     "loadenv: the type of a file whose name doesn't end in .env is not detected in Sagebrush, which is not supported yet. Use FileType=\"env\".",
     "Unable to find file or directory 'none.env'.", "loadenv: reading a remote file is not supported in Sagebrush.",
-    "loadenv: returning a dictionary is not supported in Sagebrush, which has no dictionary type yet.", "no error",
+    "no error", "no error",
   ]);
 }));
 
-test("getenv() and D = loadenv(...) hand the names and values to dictionary once there is one", () => inFolder((d) => {
-  assert.equal(run(["-c", [
-    "import _matlab as m",
-    "open('t.env', 'w').write('D1=x\\nD2=${D1}y\\n')",
-    "m._B['dictionary'] = m.Builtin(lambda nargout, k, v: (k.a, v.a, k.shape), 'dictionary')",
-    "print(m._B['loadenv'].call(1, [m.Char('t.env')]), m._B['isenv'].call(1, [m.Char('D1')]))",
-    "k, v, _ = m._B['getenv'].call(1, [])",
-    "print(v[k.index('SB_OUTER')])",
-  ].join("\n")], "", d), "(['D1', 'D2'], ['x', 'xy'], (2, 1)) False\nfrom outside\n");
+test("getenv() and D = loadenv(...) give dictionaries of names and values; loadenv with an output sets nothing", () => inFolder((d) => {
+  writeFileSync(join(d, "t.env"), "D1=x\nD2=${D1}y\n");
+  assert.deepEqual(matlab([
+    "D = loadenv('t.env'); disp(class(D)), disp(numEntries(D)), disp(D(\"D1\")), disp(D(\"D2\")), disp(isenv('D1'))",
+    "E = getenv(); disp(class(E)), disp(E(\"SB_OUTER\"))",
+  ], d), ["dictionary", "2", "x", "xy", "0", "dictionary", "from outside"]);
 }));
 
 test("matlabRelease and isMATLABReleaseOlderThan agree with version", () => {
