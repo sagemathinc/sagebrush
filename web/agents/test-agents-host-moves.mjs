@@ -4,8 +4,8 @@
 // answered, and calls made as a better way breaks wait for the relay and come back unsent when there is none. A better way
 // that only doesn't answer is given as long as the relay's, and closed after that. An update of the host asked for as the
 // link changes its way (page/host-update.ts) never holds the messages back for good. Calls whose order counts (a chat's
-// messages, a file's changes: hostlink/in-turn.ts) arrive in it, whichever ways they went. A connection that has closed is
-// never the link's, or not for long; and a link forgotten isn't kept.
+// messages and settings, a file's changes: hostlink/in-turn.ts) arrive in it, whichever ways they went, also when one is lost
+// and goes again. A connection that has closed is never the link's, or not for long; and a link forgotten isn't kept.
 //   bun web/agents/test-agents-host-moves.mjs
 import { check } from "../../host/test/kit.mjs";
 
@@ -147,17 +147,18 @@ const { updatesOf } = await import("./page/host-update.ts");
   /** a host, `came` what arrived there in the order it did; way(name, ms): a way to it that takes so long each way, `lose`:
    *  nothing that's still on its way arrives any more */
   const host = () => {
-    const came = [], log = [];
+    const came = [], log = [], set = { folder: "~/a", model: "one", mode: "plan" }, under = {};
     let runs = null;
     const put = (method, params) => log.push({ seq: log.length + 1, t: 1, method, params: { conversation: chat, ...params } });
     /** a turn begins there, or the one that runs ends (none: null) */
     const turn = (id) => { put("turn.event", id ? { turn_id: id, event: { type: "turn_started" } } : { turn_id: runs, event: { type: "turn_finished", outcome: "completed" } }); runs = id; };
     const does = (m, p) => {
-      if (m === "chat.list") return { chats: [{ id: chat, agent: "claude", title: "x", updated: 0 }] };
+      if (m === "chat.list") return { chats: [{ id: chat, agent: "claude", title: "x", updated: 0, ...set }] };
       if (m === "chat.events") return { events: log.slice(p.after), last: log.length };
       if (p.turn && p.turn !== runs) throw new Error("the turn it was for has ended");
       came.push(p.text ?? p.data ?? p.to ?? p.m ?? m);
-      if (m === "chat.send") { if (log.some((e) => e.params.id === p.id)) return { state: "duplicate" }; log.push({ seq: log.length + 1, t: 1, method: "chat.message", params: { conversation: chat, id: p.id, text: p.text, author: "person" } }); return { state: "queued" }; }
+      if (m === "chat.set") { const { conversation: _, from: __, ...to } = p; Object.assign(set, to); return { conversation: { id: chat, agent: "claude", title: "x", updated: 0, ...set } }; }
+      if (m === "chat.send") { under[p.text] ??= { ...set }; if (log.some((e) => e.params.id === p.id)) return { state: "duplicate" }; log.push({ seq: log.length + 1, t: 1, method: "chat.message", params: { conversation: chat, id: p.id, text: p.text, author: "person" } }); return { state: "queued" }; }
       return {};
     };
     const answers = (m, p) => { try { return { result: does(m, p) }; } catch (e) { return { error: { code: -32000, message: e.message } }; } };
@@ -172,7 +173,7 @@ const { updatesOf } = await import("./page/host-update.ts");
       } });
       return c;
     };
-    return { came, way, turn };
+    return { came, way, turn, set, under };
   };
   let n = 0;
   const page = async () => {
@@ -264,6 +265,89 @@ const { updatesOf } = await import("./page/host-update.ts");
     const guide = chats.send(chat, "guide", { steer: true }); await heard;
     const two = send("second"), three = send("third"), said = [await guide, await two, await three];
     ok(!h.came.length && /has ended/.test(said[0].failed) && said.slice(1).every((x) => /the message before it wasn't sent/.test(x.failed)), "guidance the host is about to refuse: what was written after it waits for that, and doesn't go without it", [h.came, said]);
+    dropLink(l.record.id);
+  }
+  {
+    // (three sent, all lost; as two of them go again, the first still has no answer on another way, and the second's turn ends)
+    const { l, h, far, over, back, near, send, chats } = await page(), call = far.call, next = near.call, third = h.way("third", 1);
+    h.turn("t1"); await chats.catchUp(chat);
+    far.lose();
+    far.call = (m, p) => (p.text === "first" ? sleep(20).then(() => ({ timeout: true })) : call(m, p));
+    near.call = async (m, p) => { if (p.text === "first") await sleep(400); return next(m, p); };
+    const said = [send("first"), chats.send(chat, "guidance", { steer: true, turn: "t1" }), send("after it")];
+    await sleep(50); over(); await sleep(50); // (the first goes again, and takes long)
+    connection(l).take(third, "near", hello); await sleep(20);
+    far.close(4408, "it stopped answering"); await Promise.all(said); await chats.catchUp(chat); await sleep(20);
+    const waits = h.came.join(), n = chats.unansweredAll().length;
+    h.turn(null); await chats.catchUp(chat); await sleep(600);
+    ok(waits === "" && n === 3 && h.came.filter((x) => x !== "chat.cancel").join() === "first" && back.join() === "guidance,after it" && !chats.unansweredAll().length, "…also one that goes again: when the one before it, going again too, is given back instead, it doesn't go without it, and comes back as well", [waits, n, h.came, back, chats.unansweredAll().map((x) => x.text)]);
+    dropLink(l.record.id);
+  }
+  // (a setting changed while the page falls back from a silent way: what was sent before it is lost, and goes again)
+  for (const [key, was, to] of [["folder", "~/a", "~/b"], ["model", "one", "two"], ["mode", "plan", ""]]) {
+    const { l, h, far, over, send, chats } = await page();
+    far.lose();
+    const one = send("first");
+    await sleep(15); over(); await sleep(50);
+    far.close(4408, "it stopped answering");
+    // (as the page's sheet does: no message goes till it's known whether the choice was kept)
+    const t = performance.now(), changed = chats.set(chat, { [key]: to, ...(key === "mode" ? { from: was } : {}) });
+    if (key !== "model") chats.changing(chat, changed.then((no) => ({ no, said: true })));
+    const two = send("second"), said = [!!(await one).unsure, await changed, await two], ms = performance.now() - t;
+    ok(said.join() === "true,,queued" && h.under.first?.[key] === was && h.under.second?.[key] === to && h.set[key] === to && !chats.unansweredAll().length && ms < 3000, `the ${key} changed while the page falls back from a silent way: the message sent before it, which goes again, runs under the old one, the next under the new`, [said, h.came, h.under, Math.round(ms)]);
+    dropLink(l.record.id);
+  }
+  {
+    // (changed after a second message, which waits for the first: neither waits for the other in a circle)
+    const { l, h, far, over, send, chats } = await page();
+    far.lose();
+    const one = send("first");
+    await sleep(15); over(); await sleep(50);
+    const two = send("second"); await sleep(20);
+    const t = performance.now(), changed = chats.set(chat, { folder: "~/b" });
+    chats.changing(chat, changed.then((no) => ({ no, said: true })));
+    far.close(4408, "it stopped answering");
+    const said = [!!(await one).unsure, await two, await changed], ms = performance.now() - t;
+    ok(said.join() === "true,queued," && h.came.join() === "first,second,chat.set" && h.under.first.folder === "~/a" && h.under.second.folder === "~/a" && h.set.folder === "~/b" && ms < 3000, "…two messages before it, the second waiting for the first: all three arrive in their order, and at once", [said, h.came, h.under, Math.round(ms)]);
+    dropLink(l.record.id);
+  }
+  for (const no of [null, "the disk is full"]) {
+    // (the first is still being kept as the second is made, and a message sent)
+    const { l, h, send, chats } = await page(); let kept;
+    chats.changing(chat, new Promise((r) => { kept = () => r({ no, said: false }); }));
+    const zero = send("before"), two = chats.choose(chat, () => chats.set(chat, { model: "two" })), one = send("after");
+    await sleep(450); const early = h.came.join(); kept();
+    const said = [await zero, await two, await one].map((x) => x?.failed ?? x);
+    ok(early === "" && said[1] === null && h.set.model === "two" && (no ? said[0].includes(no) && said[2].includes(no) && h.came.join() === "chat.set" : h.came.join() === "before,chat.set,after" && h.under.before.model === "one" && h.under.after.model === "two"),
+      no ? "…the first isn't kept: neither message goes, and the second choice is made" : "a choice made while another is still being kept: the message sent before it runs without it, the one sent after it with it", [early, said, h.came, h.under]);
+    dropLink(l.record.id);
+  }
+  {
+    // (the message is given back; Stop meanwhile doesn't wait for the setting)
+    const { l, h, far, over, send, back, chats } = await page();
+    h.turn("t1");
+    let claim; chats.on.shared = { claim: () => new Promise((r) => { claim = r; }), share() {}, fates: () => new Map() };
+    far.lose();
+    const one = send("first");
+    await sleep(15); over(); await sleep(50);
+    for (const p of chats.sent.values()) p.at -= 1e9; // (long ago: it doesn't go by itself any more)
+    far.close(4408, "it stopped answering"); await one;
+    const changed = ["folder", "model", "mode"].map((k) => chats.set(chat, { [k]: "new" })); await sleep(100);
+    const before = h.came.join(), stop = await chats.interrupt(chat, "t1"), stopped = h.came.join();
+    claim(undefined);
+    const said = await Promise.all(changed);
+    ok(before === "" && back.join() === "first" && said.every((x) => x === null) && !h.under.first && ["folder", "model", "mode"].every((k) => h.set[k] === "new"), "…and when that message is given back to the person instead: folder, model and mode arrive after that", [before, back, said, h.came, h.set]);
+    ok(stop === null && stopped === "chat.interrupt", "…Stop pressed while they wait goes at once", [stop, stopped]);
+    dropLink(l.record.id);
+  }
+  {
+    // (the first is still held up by something else as the second is sent; the first arrives, the second is lost)
+    const { l, h, far, over, back, send, chats } = await page(), call = far.call, place = chats.place(chat), two = send("second");
+    far.call = (m, p) => (p.text === "second" ? far.closed.then((x) => ({ closed: x })) : call(m, p));
+    await sleep(50);
+    const one = await chats.send(chat, "first", { place }); over(); await sleep(50); far.close(4408, "it stopped answering");
+    const said = [one.state, !!(await two).unsure]; await sleep(100);
+    ok(said.join() === "queued,true" && h.came.join() === "first,second" && !back.length, "a message lost after the one before it arrived goes again, also when that one was held up as it was sent", [said, h.came, back]);
     dropLink(l.record.id);
   }
   {
