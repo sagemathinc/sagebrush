@@ -94,8 +94,10 @@ pass, and CI runs them.
 - **Floating-point errors:** `np.errstate` and `np.seterr` with 'raise' or 'print' are obeyed by array operations,
   reductions, casts, matrix products and NumPy's numbers, in NumPy's words. 'call' and 'log' raise NumPy's `NameError`
   (`np.seterrcall` isn't there). By default NumPy warns; Sagebrush does so for sums, for casts to
-  integers and for int64 and uint64 numbers, but `np.array([1.0]) / 0` and `np.float64(1) / 0` give `inf` in silence. Some underflows inside a function (float32's `sin`, `cos`
-  and `exp`, a complex power or logarithm) aren't noticed.
+  integers and for int64 and uint64 numbers, but `np.array([1.0]) / 0` and `np.float64(1) / 0` give `inf` in silence. An error is raised after
+  `out=` is written, as in NumPy. An underflow inside a complex power, one that NumPy reports only on some processors
+  (`log1p`, `tan` and their like of a subnormal number), and one in `linalg.norm` or `linspace` aren't noticed;
+  `linalg.norm([1e308, 1e308])` is finite here and overflows in NumPy.
 
 ## What is there
 

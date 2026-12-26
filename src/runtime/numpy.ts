@@ -1688,7 +1688,7 @@ function assign(out: NDArray, src: NDArray) {
   if (!fpWatch) return assignRaw(out, src);
   if (src.data.buffer === out.data.buffer) src = copy(src);
   assignRaw(out, src);
-  fpCast(src, out);
+  if (out.size > 0) fpCast(src, out);
 }
 function assignRaw(out: NDArray, src: NDArray) {
   writable(out);
@@ -2241,11 +2241,10 @@ function nestedBuffer(x: any): NDArray | null {
 // Write nested Python data into a fresh array.
 function floatCastOverflow(dt: DType, v: number): boolean {
   if (dt.name !== "float32" || !Number.isFinite(v) || Number.isFinite(Math.fround(v))) return false;
-  castSeen = true;
+  fpWeaks++;
   scalarStatus("over", "cast");
   return true;
 }
-let castSeen = false; // (since the operation of numbers began: fpWeak doesn't report it again)
 function fill(out: NDArray, x: any) {
   const d = out.data, cplx = out.dt.cplx, dt = out.dt;
   let k = 0;
@@ -2266,8 +2265,9 @@ function fill(out: NDArray, x: any) {
     }
     v = nestedBuffer(v) ?? v;
     if (v instanceof StrArray || v instanceof NDArray || v instanceof ObjArray) {
-      const c = v instanceof NDArray ? copy(v, dt) :
+      const before = fpCasts, c = v instanceof NDArray ? copy(v, dt) :
         (v instanceof StrArray ? strAstype(v, dt) : objAstype(v, dt, "C")) as NDArray;
+      if (fpWatch && fpCasts === before) fpCast(v, c);
       const w = cplx ? 2 : 1;
       d.set(c.data.subarray(0, c.size * w), k * w);
       k += c.size;
@@ -2299,12 +2299,12 @@ function fill(out: NDArray, x: any) {
       const c = toC(v);
       d[2 * k] = c[0];
       d[2 * k + 1] = c[1];
-      if (fpWatch && dt === D.complex64 && !floatCastOverflow(D.float32, c[0])) floatCastOverflow(D.float32, c[1]);
+      if (fpWatch && dt === D.complex64) fpItem(v, c);
     } else if (v !== null && typeof v === "object" && v.$f32 !== undefined && f32Bits(d) !== d) f32Bits(d)[k] = v.$f32; // (a float32 NaN scalar's bits, pyScalarOf's)
     else {
       const n = toNum(v, dt);
       d[k] = castNum(dt, n);
-      if (fpWatch) floatCastOverflow(dt, n);
+      if (fpWatch && dt.name === "float32") fpItem(v, [n]);
     }
     k++;
   };
@@ -4400,6 +4400,7 @@ function setitem(a: NDArray, key: any, value: any) {
     if (flat instanceof FlatIter) return assign(r.view, fillValue(a.dt, flat));
     value = elementValue(a.dt, value);
   }
+  const put = fpWatch && fpStored(a.dt, value) ? assignRaw : assign;
   if (skip) return;
   // (an object or string array is cast to the target dtype only for a nonempty assignment, after the index
   // and the original shape have been checked: an object's truth, int() or float(), a string parsed or its truth)
@@ -4413,19 +4414,19 @@ function setitem(a: NDArray, key: any, value: any) {
   if ("view" in r) {
     const part = r.view;
     // (a number or an array holds no lists to look into)
-    if (typeof value === "number" || value instanceof Obj.FloatBox || value instanceof NDArray) return assign(part, viewValueCheck(part.shape, conv(true)));
+    if (typeof value === "number" || value instanceof Obj.FloatBox || value instanceof NDArray) return put(part, viewValueCheck(part.shape, conv(true)));
     // (nor does a list of plain numbers, into floats)
     const plain = part.ndim > 0 && a.dt.kind === "f" && Array.isArray(value) ? flatFromPy(value, null) : null;
-    if (plain !== null) return assign(part, viewValueCheck(part.shape, plain));
+    if (plain !== null) return put(part, viewValueCheck(part.shape, plain));
     return intoPart(part.shape, value, a.dt, (v) => {
       value = v;
-      return assign(part, viewValueCheck(part.shape, conv(true)));
+      return put(part, viewValueCheck(part.shape, conv(true)));
     });
   }
   const from = conv(false);
   const store = () => {
     const tmp = empty(r.shape, a.dt);
-    assign(tmp, from);
+    put(tmp, from);
     // (float32 by its bits, as assign's)
     const ad = f32Bits(a.data), td = f32Bits(tmp.data);
     if (a.dt.cplx) r.offsets.forEach((p, k) => ((ad[2 * p] = td[2 * k]), (ad[2 * p + 1] = td[2 * k + 1])));
@@ -5504,6 +5505,7 @@ function operand(x: any): { arr: NDArray; weak: Weak | null } {
       a.data[0] = w.v;
     } else if (w.f32 !== undefined && a.data instanceof Float32Array) f32Bits(a.data)[0] = w.f32;
     else a.data[0] = castNum(a.dt, w.v);
+    if (fpWatch && w.dt === null) fpSoft.add(a);
     return { arr: a, weak: w.dt ? null : w };
   }
   return { arr: fromPy(x), weak: null };
@@ -6010,8 +6012,14 @@ let printing = false; // (whether one of them is "print")
 const scalarStatusText = { divide: "divide by zero", over: "overflow", under: "underflow", invalid: "invalid value" };
 function scalarStatus(flag: keyof typeof scalarModes, label: string): void {
   const mode = scalarModes[flag], kind = scalarStatusText[flag];
-  const msg = `${kind} encountered in ${label}`;
   if (mode === "ignore") return;
+  let held = fpHeld;
+  while (held !== null && held.casts && label === "cast") held = held.outer;
+  if (held !== null) {
+    if (!held.found.some((e) => e[0] === flag && e[1] === label)) held.found.push([flag, label]);
+    return;
+  }
+  const msg = `${kind} encountered in ${label}`;
   if (mode === "raise") raise(T.FloatingPointError, msg);
   if (mode === "call") raise(T.NameError, `python callback specified for ${kind} (in  ${label}) but no function found.`);
   if (mode === "log") raise(T.NameError, `log specified for ${kind} (in ${label}) but no object with write method found.`);
@@ -6023,9 +6031,37 @@ function scalarStatus(flag: keyof typeof scalarModes, label: string): void {
 
 // Whether np.errstate asks for anything but NumPy's default warnings: then an operation's floating-point errors are
 // found from its operands and result (fpCheck), after it, and reported as the error state says.
+// (a number stored as one element: too large for float32, or a NumPy number, not Python's own, too small for it)
+function fpItem(v: any, parts: number[]): void {
+  if (parts.some((n) => floatCastOverflow(D.float32, n))) return;
+  if (parts.some((n) => Math.abs(f32(n)) < FP_TINY32 && f32(n) !== n) && pyScalar(v, true)?.dt) scalarStatus("under", "cast");
+}
 let fpWatch = false;
-// (the operands' and the result's own reports, wideScalarBinary's: not found again)
-let fpReported = false;
+// The errors found while an operation works: it reports them once its result is stored. Each operation has a list of its
+// own (fpCatch), put away with it however it ends, so that none sees another's; null, an error is reported at once.
+type FpKind = keyof typeof scalarModes;
+type FpFound = [FpKind, string][];
+// (casts: errors "in cast" are not kept, as a reduction casts its start before it works)
+type FpHeld = { found: FpFound; outer: FpHeld | null; casts: boolean };
+let fpHeld: FpHeld | null = null;
+function fpCatch(f: () => any, casts = false): [any, FpFound] {
+  const outer = fpHeld, found: FpFound = [];
+  fpHeld = { found, outer, casts };
+  try {
+    return [f(), found];
+  } finally {
+    fpHeld = outer;
+  }
+}
+// (each once, in NumPy's order: a label's division by zero, overflow, underflow, then invalid value)
+function fpSay(found: FpFound): void {
+  for (const label of new Set(found.map((e) => e[1])))
+    for (const kind of ["divide", "over", "under", "invalid"] as const) if (found.some((e) => e[0] === kind && e[1] === label)) scalarStatus(kind, label);
+}
+// (how many operations on 64-bit integers, wideScalarBinary, have reported for themselves, and how many Python numbers
+// too large for float32: an operation compares the counts before and after it, and finds neither again)
+let fpWides = 0, fpWeaks = 0;
+const fpMark = (): [number, number] => [fpWides, fpWeaks + fpCasts];
 const FP_TINY = 2 ** -1022, FP_TINY32 = 2 ** -126;
 // a finite nonzero double as [m, e], m * 2**e exactly
 function bigParts(x: number): [bigint, number] {
@@ -6040,11 +6076,24 @@ const bigTimes = (x: number, y: number): [bigint, number] => {
   const [a, i] = bigParts(x), [b, j] = bigParts(y);
   return [a * b, i + j];
 };
-const FP_SMALL = new Set(["arctan2", "sin", "tan", "arcsin", "arctanh", "sinh", "expm1", "log1p", "power", "float_power", "exp", "exp2"]);
+const bigPlus = ([a, i]: [bigint, number], [b, j]: [bigint, number]): [bigint, number] => (i >= j ? [(a << BigInt(i - j)) + b, j] : [a + (b << BigInt(j - i)), i]);
+const FP_SMALL = new Set(["arctan2", "sin", "exp"]);
+// (x itself for a tiny x: NumPy reports an underflow or not by the processor's instructions; here none)
+const FP_SAME = new Set(["tan", "arcsin", "arctan", "arctanh", "sinh", "expm1", "log1p"]);
 type FpFlags = { divide: boolean; over: boolean; under: boolean; invalid: boolean };
 // (x op y = r in a loop whose smallest normal number is tiny: the flags the operation raises, as IEEE 754 has them; a
 // quiet NaN operand raises none)
 function fpFlags(op: string, x: number, y: number, r: number, tiny: number, f: FpFlags): void {
+  if (op === "logaddexp") {
+    // (the larger plus log1p(exp(-|x - y|)), after an ordered comparison)
+    const d = Math.abs(tiny === FP_TINY ? x - y : f32(x - y));
+    if (x !== x || y !== y) f.invalid = true;
+    else if (Number.isFinite(x) && Number.isFinite(y)) {
+      if (d === Infinity || !Number.isFinite(r)) f.over = true;
+      else if (d > (tiny === FP_TINY ? 708.3964185322641 : 87.33654475055310)) f.under = true;
+    }
+    return;
+  }
   if (x !== x || y !== y) return;
   if (r !== r) {
     f.invalid = true;
@@ -6054,21 +6103,27 @@ function fpFlags(op: string, x: number, y: number, r: number, tiny: number, f: F
   if (!finite) return;
   if (r === Infinity || r === -Infinity) {
     const pole = op === "true_divide" || op === "floor_divide" ? y === 0 : op === "power" || op === "float_power" || op === "reciprocal" || op.startsWith("log") ? x === 0 || op === "log1p" : op === "arctanh";
+    if (op === "deg2rad") return; // (x * (pi / 180), which no finite x overflows)
     if (pole) f.divide = true;
     else f.over = true;
     return;
   }
-  if (op === "logaddexp") {
-    // (log1p(exp(-|x - y|)): the exponential's)
-    if (Math.abs(x - y) > (tiny === FP_TINY ? 708.3964185322641 : 87.33654475055310)) f.under = true;
-    return;
-  }
+  // (float32's sine and cosine square x, and its exponential reads a subnormal x as an underflow)
+  if (tiny === FP_TINY32 && x !== 0 && (op === "exp" ? Math.abs(x) < tiny : (op === "sin" || op === "cos") && x * x < tiny)) f.under = true;
   if (Math.abs(r) >= tiny || x === 0) return;
-  // (a function of the C library reports a result below the normal numbers, exact or not)
-  if (FP_SMALL.has(op)) f.under ||= tiny === FP_TINY || r !== x || !op.endsWith("power");
+  // (tiny and rounded; a function of the C library reports it exact or not)
+  if (FP_SMALL.has(op)) f.under = true;
+  else if (FP_SAME.has(op)) f.under ||= r !== x;
+  else if (op === "exp2") f.under ||= r === 0 || !Number.isInteger(x);
+  else if (op === "power" || op === "float_power") {
+    if (y === 2) fpFlags("square", x, 0, r, tiny, f);
+    else if (y === 1) f.under ||= op === "float_power"; // (power's: fpFind)
+    else f.under ||= r === 0 || tiny === FP_TINY || Math.pow(x, y) !== r;
+  }
   else if (op === "hypot") f.under ||= y !== 0;
-  else if (op === "deg2rad") {
-    if (r === 0 || !sameBig(bigTimes(x, Math.PI / 180), bigParts(r))) f.under = true;
+  else if (op === "deg2rad" || op === "rad2deg") {
+    const by = op === "deg2rad" ? Math.PI / 180 : 180 / Math.PI;
+    if (r === 0 || !sameBig(bigTimes(x, tiny === FP_TINY ? by : f32(by)), bigParts(r))) f.under = true;
   } else if (op === "multiply" || op === "square") {
     if ((op === "square" || y !== 0) && (r === 0 || !sameBig(bigTimes(x, op === "square" ? x : y), bigParts(r)))) f.under = true;
   } else if (op === "true_divide") {
@@ -6086,6 +6141,15 @@ function fpArith(single: boolean, f: FpFlags) {
     add: (u: number, v: number) => note("add", u, v, cast(u + v)),
     mul: (u: number, v: number) => note("multiply", u, v, cast(u * v)),
     div: (u: number, v: number) => note("true_divide", u, v, cast(u / v)),
+    // (u v + w rounded once)
+    fused: (u: number, v: number, w: number) => {
+      if (u !== u || v !== v || w !== w) return;
+      const t = (single ? fma32 : fma64)(u, v, w);
+      if (t !== t) f.invalid = true;
+      else if (![u, v, w].every(Number.isFinite)) return;
+      else if (!Number.isFinite(t)) f.over = true;
+      else if (Math.abs(t) < tiny && u !== 0 && v !== 0 && !sameBig(bigPlus(bigTimes(u, v), bigParts(w)), bigParts(t))) f.under = true;
+    },
     // (whether |u| >= |v|: an ordered comparison, invalid of a NaN)
     ge: (u: number, v: number) => {
       if (u !== u || v !== v) f.invalid = true;
@@ -6119,20 +6183,18 @@ function fpReport(f: FpFlags, label: string): void {
   if (f.under) scalarStatus("under", label);
   if (f.invalid) scalarStatus("invalid", label);
 }
-// Report the floating-point errors of op of x (and y) with result r, only where the mask is true.
-function fpCheck(op: string, label: string, x: any, y: any, r: any, mask: any = null): void {
-  if (fpReported) return;
-  fpWeak(x, y, r);
+// Report the floating-point errors of op of x (and y) with result r, only where the mask is true; since: fpMark, before it.
+function fpCheck(op: string, label: string, x: any, y: any, r: any, mask: any, since: [number, number]): void {
+  if (fpWides !== since[0]) return;
+  if (fpWeaks + fpCasts === since[1]) fpWeak(x, y, r);
   const f = fpFresh();
-  fpFind(op, x, y, r, mask, f);
+  fpFind(op, x, y, r, mask, f, label.startsWith("scalar ") || (op === "power" && label === "accumulate"));
   fpReport(f, label);
 }
 // (a Python number cast to the float32 or complex64 of the operation: too large for it, it is reported first. An array's
 // float or complex partner was reported as it was cast)
 function fpWeak(x: any, y: any, r: any): void {
-  const arrays = x instanceof NDArray || y instanceof NDArray, seen = castSeen;
-  castSeen = false;
-  if (seen) return;
+  const arrays = x instanceof NDArray || y instanceof NDArray;
   let dt: DType | null | undefined;
   for (const v of [x, y]) {
     if (v instanceof NDArray || (arrays && typeof v !== "bigint") || (typeof v === "number" && Math.abs(v) < 2 ** 127)) continue;
@@ -6142,20 +6204,25 @@ function fpWeak(x: any, y: any, r: any): void {
     if (dt !== D.float32 && dt !== D.complex64) return;
     if (!floatCastOverflow(D.float32, w.v) && w.im !== undefined) floatCastOverflow(D.float32, w.im);
   }
-  castSeen = false;
 }
-function fpFind(op: string, x: any, y: any, r: any, mask: any, f: FpFlags): void {
-  if ( [x, y, r].some((v) => v instanceof StrArray || v instanceof ObjArray)) return;
+// (scalar: of the operators of NumPy's numbers, which compute apart from its loops)
+function fpFind(op: string, x: any, y: any, r: any, mask: any, f: FpFlags, scalar = false): void {
+  if ([x, y, r].some((v) => v instanceof StrArray || v instanceof ObjArray)) return;
   const one = y === undefined || y === null;
   const A = operand(x).arr, B = one ? A : operand(y).arr, R = operand(r).arr, M = mask === null ? null : asarray(mask);
   if (!("bifcu".includes(A.dt.kind) && "bifcu".includes(B.dt.kind))) return;
   const shape = M ? broadcastShapes(R.shape, M.shape) : R.shape;
   const sa = bstrides(A, shape), sb = bstrides(B, shape), sr = bstrides(R, shape), sm = M ? bstrides(M, shape) : sa;
-  const single = R.dt === D.float32 || R.dt === D.complex64, tiny = single ? FP_TINY32 : FP_TINY;
+  // (an operand of double precision computes in it, though an in-place result is stored in single)
+  const wide = (v: any): boolean => {
+    const d = v instanceof NDArray ? v.dt : pyScalar(v, true)?.dt;
+    return !!d && (d === D.float64 || d === D.complex128 || (d.isInt && d.itemsize >= 4));
+  };
+  const single = (R.dt === D.float32 || R.dt === D.complex64) && !wide(x) && (one || !wide(y)), tiny = single ? FP_TINY32 : FP_TINY;
   const cast = single ? f32 : (v: number) => v;
   const ints = R.dt.isInt || R.dt.kind === "b";
   const lowest = R.dt.isInt && R.dt.kind === "i" ? -(2 ** (8 * R.dt.itemsize - 1)) : NaN;
-  const ad = A.data, bd = B.data, rd = R.data, { add, mul, div } = fpArith(single, f);
+  const ad = A.data, bd = B.data, rd = R.data, { add, mul, div, fused } = fpArith(single, f);
   const each = (p: number, q: number, k: number) => {
     if (ints) {
       const u = ad[p], v = bd[q];
@@ -6170,6 +6237,8 @@ function fpFind(op: string, x: any, y: any, r: any, mask: any, f: FpFlags): void
     if (!R.dt.cplx) {
       if (A.dt.cplx || B.dt.cplx) return;
       fpFlags(op, x0, one ? 0 : y0, rd[k], tiny, f);
+      // (x ** 1.0 copies x where one exponent serves the whole loop; else pow computes it, and reports a subnormal x)
+      if (op === "power" && y0 === 1 && x0 !== 0 && Math.abs(x0) < tiny && (scalar ? !single || !Number.isInteger(Math.log2(Math.abs(x0))) : !(B.size === 1 || sb[shape.length - 1] === 0))) f.under = true;
       if (op === "floor_divide" && Number.isFinite(x0) && Number.isFinite(y0) && y0 !== 0) {
         // (NumPy's: (x - x % y) / y, and x / y for the zero's sign)
         const m = x0 % y0, q = div(cast(x0 - m), y0);
@@ -6183,6 +6252,12 @@ function fpFind(op: string, x: any, y: any, r: any, mask: any, f: FpFlags): void
     if (op === "true_divide" || op === "reciprocal") return fpComplexDivide(op, [x0, x1], [y0, y1], single, f);
     if (op === "multiply" || op === "square") {
       const [u, v] = op === "square" ? [x0, x1] : [y0, y1];
+      if (!scalar) {
+        // (the loop multiplies by x's imaginary part, then fuses the other product and the sum)
+        fused(x0, u, -mul(x1, v));
+        fused(x0, v, mul(x1, u));
+        return;
+      }
       add(mul(x0, u), -mul(x1, v));
       add(mul(x0, v), mul(x1, u));
       return;
@@ -6192,14 +6267,20 @@ function fpFind(op: string, x: any, y: any, r: any, mask: any, f: FpFlags): void
       // (cpow, exp(y log x): a NaN exponent, or an infinite one whose product with log x has a NaN)
       // (a NaN only in its imaginary part raises none for a finite number. |x| is taken as 1 only for 1, -1, 1j and -1j:
       // log keeps the digits a rounded |x| loses)
-      if (y0 !== y0 || (y1 !== y1 && !(Number.isFinite(x0) && Number.isFinite(x1)))) f.invalid = true;
-      else if (y1 === y1 && (x0 !== 0 || x1 !== 0) && (Math.abs(y0) === Infinity || Math.abs(y1) === Infinity)) {
+      if ((y0 !== y0 && (y1 === 0 || (x0 === 0 && x1 === 0) || Math.abs(x0) === Infinity || Math.abs(x1) === Infinity)) || (y0 === y0 && y1 !== y1 && !(Number.isFinite(x0) && Number.isFinite(x1)))) f.invalid = true;
+      else if (y0 === y0 && y1 === y1 && (x0 !== 0 || x1 !== 0) && (Math.abs(y0) === Infinity || Math.abs(y1) === Infinity)) {
         const u = Math.log(Math.hypot(x0, x1)) || (x0 !== 0 && x1 !== 0 ? 1e-17 : 0), v = Math.atan2(x1, x0);
         if (nan(y0 * u - y1 * v, y0 * v + y1 * u)) f.invalid = true;
       }
     }
+    // (the C library's exponential and sine of a NaN and a finite imaginary part)
+    if ((op === "exp" || op === "sin") && x0 !== x0 && Number.isFinite(x1) && x1 !== 0) f.invalid = true;
     if (nan(x0, x1) || (!one && nan(y0, y1))) return;
     if (nan(r0, r1)) f.invalid = true;
+    // (exp(x) (cos y + i sin y): the exponential too small, or a part of the result)
+    if (op === "exp" && Number.isFinite(x0) && Number.isFinite(x1) && (Math.abs(r0) < tiny || (Math.abs(r1) < tiny && x1 !== 0))) f.under = true;
+    const low = (v: number) => v !== 0 && Math.abs(v) < tiny;
+    if ((op === "log" || op === "sin" || op === "cos") && (low(r0) || low(r1) || (op === "log" && r0 === 0 && x0 !== 0 && x1 !== 0))) f.under = true;
     if (![x0, x1, one ? 0 : y0, y1].every(Number.isFinite)) return;
     const zero = op.startsWith("log") || op === "power" || op === "float_power" ? x0 === 0 && x1 === 0 : false;
     if (zero && (Math.abs(r0) === Infinity || Math.abs(r1) === Infinity)) f.divide = true;
@@ -6217,28 +6298,49 @@ function fpAt(shape: number[], st: number[], offset: number, k: number): number 
   }
   return offset;
 }
-// (a cast's: a finite number infinite in float32, or below its normal numbers and rounded)
-let castReports = 0; // (how many it has made: an operation's own look is left out where its copy reported already)
-function fpCast(x: any, r: any): void {
-  if (!(x instanceof NDArray) || !(r instanceof NDArray) || !(x.dt === D.float64 || x.dt === D.complex128) || !(r.dt === D.float32 || r.dt === D.complex64)) return;
-  const f = fpFresh(), w = x.dt.cplx ? 2 : 1;
-  loop1(x.shape, x.strides, x.offset, (p) => {
-    for (let i = 0; i < (r.dt.cplx ? w : 1); i++) {
-      const v = x.data[w * p + i], c = f32(v);
-      if (Number.isFinite(v)) {
-        if (!Number.isFinite(c)) f.over = true;
-        else if (x.ndim > 0 && Math.abs(c) < FP_TINY32 && c !== v) f.under = true;
-      }
-    }
-  });
-  if (f.over || f.under) {
-    castReports++;
-    castSeen ||= f.over;
+// (a cast's errors: a finite number infinite in float32, or below its normal numbers and rounded)
+// (the arrays operand() made of a Python number, whose conversion reports an overflow but no underflow, as NumPy's)
+const fpSoft = new WeakSet<NDArray>();
+let fpCasts = 0; // (how many casts have reported: an operation's own look is left out where its copy reported already)
+function fpNarrowed(v: number, f: FpFlags): number {
+  const c = f32(v);
+  if (c !== v && Number.isFinite(v)) {
+    if (!Number.isFinite(c)) f.over = true;
+    else if (Math.abs(c) < FP_TINY32) f.under = true;
   }
-  fpReport(f, castLabel);
+  return c;
 }
-// (a reduction's or a matrix product's: an infinite result of operands without one overflowed, a NaN of operands
-// without one is invalid)
+const fpNarrows = (from: DType, to: DType): boolean => (from === D.float64 || from === D.complex128) && (to === D.float32 || to === D.complex64);
+function fpCast(x: any, r: any, label = castLabel): void {
+  if (!(x instanceof NDArray) || !(r instanceof NDArray) || !fpNarrows(x.dt, r.dt)) return;
+  // (an operator reports its Python number itself: fpWeak)
+  const soft = fpSoft.has(x);
+  if (soft && label !== "cast") return;
+  const f = fpFresh(), w = x.dt.cplx ? 2 : 1, parts = r.dt.cplx ? w : 1;
+  loop1(x.shape, x.strides, x.offset, (p) => {
+    for (let i = 0; i < parts; i++) fpNarrowed(x.data[w * p + i], f);
+  });
+  if (soft) f.under = false;
+  if (f.over || f.under) fpCasts++;
+  fpReport(f, label);
+}
+// (value stored in a float32 or complex64 array: its numbers' errors, reported before any is stored, as NumPy converts a
+// number or a list first. False for a value holding anything else, whose array's cast reports)
+function fpStored(dt: DType, value: any): boolean {
+  if (dt !== D.float32 && dt !== D.complex64) return false;
+  const items: [any, number[]][] = [];
+  const walk = (v: any): boolean => {
+    if (Array.isArray(v)) return v.every(walk);
+    const w = typeof v === "bigint" || v instanceof NDArray || v instanceof PyComplex && !dt.cplx ? null : pyScalar(v);
+    if (w === null) return false;
+    return items.push([v, w.im === undefined ? [w.v] : [w.v, w.im]]) > 0;
+  };
+  if (!walk(value)) return false;
+  for (const [v, parts] of items) fpItem(v, parts);
+  return true;
+}
+// (a determinant's, a length's: an infinite result of operands without one overflowed, a NaN of operands without one is
+// invalid)
 function fpFold(label: string, r: any, xs: any[]): void {
   if ([r, ...xs].some((v) => v instanceof StrArray || v instanceof ObjArray)) return;
   const seen = (v: any): [boolean, boolean] => {
@@ -6259,44 +6361,281 @@ function fpFold(label: string, r: any, xs: any[]): void {
   const noInf = !ins.some((v) => v[1]), noNan = !ins.some((v) => v[0]);
   fpReport({ divide: false, over: noInf && (inf || (nan && noNan)), under: false, invalid: nan && noNan }, label);
 }
-function foldedMatmul(a: any, b: any): any {
+// (a run's sum by NumPy's pairwise order, its errors noted in f)
+function fpPairwise(v: number[], o: number, n: number, add: (u: number, v: number) => number): number {
+  if (n < 8) {
+    let t = 0;
+    for (let i = 0; i < n; i++) t = add(t, v[o + i]);
+    return t;
+  }
+  if (n <= 128) {
+    const r = v.slice(o, o + 8);
+    let i = 8;
+    for (; i < n - (n % 8); i += 8) for (let j = 0; j < 8; j++) r[j] = add(r[j], v[o + i + j]);
+    let t = add(add(add(r[0], r[1]), add(r[2], r[3])), add(add(r[4], r[5]), add(r[6], r[7])));
+    for (; i < n; i++) t = add(t, v[o + i]);
+    return t;
+  }
+  let h = n >> 1;
+  h -= h % 8;
+  return add(fpPairwise(v, o, h, add), fpPairwise(v, o + h, n - h, add));
+}
+// A sum's or product's errors: op, add or multiply, over x's axes (null, all) from start (a complex number's parts, or
+// null), where the mask (of x's shape, or null) is true, with result r. A product is taken again step by step; a sum
+// only where its result is no finite number, as an infinity met on the way stays
+function fpReduce(op: "add" | "multiply", x: NDArray, axes: number[] | null, r: any, start: number[] | null, mask: NDArray | null): void {
+  const out = operand(r).arr, rt = out.dt, cplx = rt.cplx, single = rt === D.float32 || rt === D.complex64;
+  if (rt.kind !== "f" && !cplx) return;
+  const f = fpFresh(), nd = x.ndim, w = x.dt.cplx ? 2 : 1, d = x.data, { add, mul } = fpArith(single, f);
+  // (every element is cast, those the mask leaves out too)
+  if (fpNarrows(x.dt, rt)) loop1(x.shape, x.strides, x.offset, (p) => {
+    for (let i = 0; i < w; i++) fpNarrowed(d[w * p + i], f);
+  });
+  const cast = single ? f32 : (v: number) => v;
+  const re = (p: number) => cast(d[w * p]), im = (p: number) => (w === 2 ? cast(d[2 * p + 1]) : 0);
+  const ax = axes === null ? x.shape.map((_, i) => i) : [...axes].sort((u, v) => u - v), keep = x.shape.map((_, i) => i).filter((i) => !ax.includes(i));
+  // (the reduced elements in memory order)
+  const order = [...ax].sort((u, v) => Math.abs(x.strides[v]) - Math.abs(x.strides[u]) || u - v);
+  const shape = order.map((i) => x.shape[i]), st = order.map((i) => x.strides[i]), kshape = keep.map((i) => x.shape[i]), kst = keep.map((i) => x.strides[i]);
+  const ms = mask === null ? st : order.map((i) => mask.strides[i]), kms = mask === null ? kst : keep.map((i) => mask.strides[i]), md = mask === null ? null : mask.data;
+  const results: number[] = [];
+  if (op === "add") {
+    let bad = false;
+    loop1(out.shape, out.strides, out.offset, (p) => {
+      for (let i = 0; i < (cplx ? 2 : 1); i++) {
+        const v = out.data[cplx ? 2 * p + i : p];
+        results.push(v);
+        if (!Number.isFinite(v)) bad = true;
+      }
+    });
+    if (!bad) return fpReport(f, "reduce");
+  }
+  const note = (v: number, vs: number[], t: number) => {
+    // (v, the sum of vs, taken again as t: an infinity from finite numbers overflowed, a NaN from none is invalid)
+    if (Number.isFinite(v)) return;
+    const g = fpFresh(), arith = fpArith(single, g);
+    let s = t;
+    if (inner) s = arith.add(s, fpPairwise(vs, 0, vs.length, arith.add));
+    else for (const e of vs) s = arith.add(s, e);
+    if (g.over || ([t, ...vs].every(Number.isFinite))) f.over = true;
+    if (v !== v && (g.invalid || ![t, ...vs].some((e) => e !== e))) f.invalid = true;
+  };
+  const inner = md === null && (ax.length === nd || (ax.length === 1 && ax[0] === nd - 1));
+  loop2(kshape, kst, x.offset, kms, mask === null ? 0 : mask.offset, (p0, m0, k) => {
+    const [s0, s1] = start ?? [NaN, NaN];
+    if (op === "add") {
+      const parts = cplx ? 2 : 1;
+      for (let i = 0; i < parts; i++) {
+        if (Number.isFinite(results[parts * k + i])) continue;
+        const vs: number[] = [];
+        loop2(shape, st, p0, ms, m0, (p, q) => {
+          if (md === null || md[q]) vs.push(i ? im(p) : re(p));
+        });
+        note(results[parts * k + i], vs, start === null ? 0 : i ? s1 : s0);
+      }
+      return;
+    }
+    let first = start === null, a = first ? 1 : s0, b = first ? 0 : s1;
+    loop2(shape, st, p0, ms, m0, (p, q) => {
+      if (md !== null && !md[q]) return;
+      const u = re(p), v = im(p);
+      if (first) [a, b, first] = [u, v, false];
+      else if (cplx) [a, b] = [add(mul(a, u), -mul(b, v)), add(mul(a, v), mul(b, u))];
+      else a = mul(a, u);
+    });
+  });
+  fpReport(f, "reduce");
+}
+// (a running sum's or product's: each partial result from the one before it. Its elements are cast first)
+function fpAccumulate(op: "add" | "multiply", x: NDArray, axis: any, r: any): void {
+  const out = asarray(r);
+  if (out.dt.kind !== "f" && !out.dt.cplx) return;
+  if (axis === null) x = ravel(x);
+  const ax = axis === null ? 0 : axisInt(axis);
+  fpCast(x, out, "cast");
+  if (x.ndim === 0) x = ravel(x);
+  const t = moveAxisToEnd(x, normAxis(ax, x.ndim)), o = moveAxisToEnd(out, normAxis(ax, out.ndim)), n = o.shape[o.ndim - 1];
+  if (n < 2) return;
+  const part = (a: NDArray, from: number): NDArray => new NDArray(a.dt, a.data, [...a.shape.slice(0, -1), n - 1], a.strides, a.offset + from * a.strides[a.ndim - 1]);
+  const f = fpFresh();
+  fpFind(op, part(o, 0), part(t, 1), part(o, 1), null, f);
+  fpReport(f, "accumulate");
+}
+// The errors of a matrix product of a and b (dot: of np.dot's), as OpenBLAS computes it: a fused multiply-add rounds
+// once, so that a product too small for a normal number is an underflow only where its sum is too. In a matrix times a
+// vector the order of the sum depends on the shape: there an underflow is reported only if any order has one
+function fpProducts(label: string, a: NDArray, b: NDArray, dot = false): void {
+  const dt = promote(a.dt, b.dt), cplx = dt.cplx;
+  if ((dt.kind !== "f" && !cplx) || a.size === 0 || b.size === 0 || a.ndim === 0 || b.ndim === 0) return;
+  const single = dt === D.float32 || dt === D.complex64, tiny = single ? FP_TINY32 : FP_TINY, cast = single ? f32 : (v: number) => v;
+  const look = (x: NDArray): [number, number] => {
+    let hi = 0, lo = Infinity;
+    const w = x.dt.cplx ? 2 : 1;
+    loop1(x.shape, x.strides, x.offset, (p) => {
+      for (let i = 0; i < w; i++) {
+        const v = Math.abs(x.data[w * p + i]);
+        if (!(v <= hi)) hi = v !== v || v === Infinity ? Infinity : v;
+        if (v < lo && v !== 0) lo = v;
+      }
+    });
+    return [hi, lo];
+  };
+  const A = a.ndim === 1 ? reshape(a, [1, a.shape[0]]) : a, B = b.ndim === 1 ? reshape(b, [b.shape[0], 1]) : b;
+  const n = A.shape[A.ndim - 2], m = A.shape[A.ndim - 1], p = B.shape[B.ndim - 1], c = cplx ? 2 : 1;
+  const [ha, la] = look(A), [hb, lb] = look(B);
+  // (most products can't leave the normal numbers: nothing to look for)
+  const large = !(ha * hb * m * c < (single ? 2 ** 127 : 2 ** 1022)), small = scalarModes.under !== "ignore" && la * lb < tiny;
+  if (!large && !small) return;
+  const f = fpFresh(), fma = single ? fma32 : fma64;
+  const exact = (x: number, y: number, r: number): boolean => (r === 0 ? x === 0 || y === 0 : sameBig(bigTimes(x, y), bigParts(r)));
+  const plain = (x: number, y: number, s: number): number => {
+    const q = cast(x * y);
+    fpFlags("multiply", x, y, q, tiny, f);
+    const t = cast(s + q);
+    fpFlags("add", s, q, t, tiny, f);
+    return t;
+  };
+  const fused = (x: number, y: number, s: number, any: boolean): number => {
+    let t = cast(s + x * y);
+    if (!Number.isFinite(t)) {
+      t = Number.isFinite(s) && Number.isFinite(x) && Number.isFinite(y) ? fma(x, y, s) : t;
+      if (x === x && y === y && s === s) {
+        if (t !== t) f.invalid = true;
+        else if (!Number.isFinite(t) && Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(s)) f.over = true;
+      }
+    } else if (any && s === 0 && Math.abs(t) < tiny && !exact(x, y, t)) f.under = true;
+    return t;
+  };
+  const w0 = A.dt.cplx ? 2 : 1, w1 = B.dt.cplx ? 2 : 1, ad = A.data, bd = B.data;
+  const batch = broadcastShapes(A.shape.slice(0, -2), B.shape.slice(0, -2));
+  const Ab = bstrides(new NDArray(A.dt, ad, A.shape.slice(0, -2), A.strides.slice(0, -2), A.offset), batch), Bb = bstrides(new NDArray(B.dt, bd, B.shape.slice(0, -2), B.strides.slice(0, -2), B.offset), batch);
+  const si = A.strides[A.ndim - 2], sk = A.strides[A.ndim - 1], tk = B.strides[B.ndim - 2], tj = B.strides[B.ndim - 1];
+  const lone = n === 1 && p === 1, vector = (n === 1) !== (p === 1);
+  // (a dot product of unit-strided vectors: whole blocks fused into 16 sums (32 of float32), the rest a product, then
+  // a sum; any other stride, the latter alone)
+  const unit = (!dot && (a.dt !== dt || sk === 1) && (b.dt !== dt || tk === 1)) || (dot && (a.dt !== dt || sk === 1) && (b.dt !== dt || tk === 1));
+  const width = single ? 32 : 16;
+  loop2(batch, Ab, A.offset, Bb, B.offset, (p0, q0) => {
+    for (let i = 0; i < n; i++) for (let j = 0; j < p; j++) {
+      const x = p0 + i * si, y = q0 + j * tj;
+      for (let e = 0; e < c; e++) {
+        // (the real part, then the imaginary part: two products to each term)
+        const term = (k: number, g: number): [number, number] => {
+          const u = x + k * sk, v = y + k * tk;
+          if (!cplx) return [cast(ad[u]), cast(bd[v])];
+          const x0 = cast(ad[w0 * u]), x1 = w0 === 2 ? cast(ad[2 * u + 1]) : 0, y0 = cast(bd[w1 * v]), y1 = w1 === 2 ? cast(bd[2 * v + 1]) : 0;
+          return e === 0 ? (g === 0 ? [x0, y0] : [-x1, y1]) : g === 0 ? [x0, y1] : [x1, y0];
+        };
+        if (lone && !cplx) {
+          const whole = unit ? m - (m % width) : 0, sums = new Array(whole ? width : 1).fill(0);
+          for (let k = 0; k < whole; k++) sums[k % width] = fused(...term(k, 0), sums[k % width], true);
+          const plus = (s: number, t: number): number => {
+            const r = cast(s + t);
+            fpFlags("add", s, t, r, tiny, f);
+            return r;
+          };
+          // (the sums added four registers together, then the parts of one)
+          if (whole) {
+            const h = width / 8;
+            const reg = [0, 1, 2, 3].map((g) => Array.from({ length: h }, (_, l) => plus(sums[g * 2 * h + l], sums[g * 2 * h + l + h])));
+            let v = reg[0].map((_, l) => plus(plus(reg[0][l], reg[1][l]), plus(reg[2][l], reg[3][l])));
+            while (v.length > 1) v = Array.from({ length: v.length / 2 }, (_, l) => plus(v[2 * l], v[2 * l + 1]));
+            sums[0] = v[0];
+          }
+          let s = whole ? sums[0] : 0;
+          if (single) {
+            // (float32's remaining products are added in double precision, the sum rounded last)
+            for (let k = whole; k < m; k++) {
+              const [u, v] = term(k, 0), q = cast(u * v);
+              fpFlags("multiply", u, v, q, tiny, f);
+              if (q === q && s === s && s + q !== s + q) f.invalid = true;
+              s += q;
+            }
+            fpNarrowed(s, f);
+          } else for (let k = whole; k < m; k++) s = plain(...term(k, 0), s);
+          continue;
+        }
+        if (large) for (let k = 0, s = 0; k < m && s === s; k++) for (let g = 0; g < c; g++) s = fused(...term(k, g), s, false);
+        if (small && !f.under) {
+          let hit = false, s = 0;
+          for (let k = 0; k < m && Math.abs(s) < tiny; k++) for (let g = 0; g < c && Math.abs(s) < tiny; g++) {
+            const [u, v] = term(k, g), t = cast(u * v);
+            if (u !== 0 && v !== 0 && Math.abs(t) < tiny && !exact(u, v, t)) hit = true;
+            if (!(Math.abs(t) < tiny)) s = Infinity;
+            else s = cast(s + t);
+            if (hit && !vector) s = Infinity;
+          }
+          // (a vector's: every product was looked at, and none was a normal number)
+          if (hit && (!vector || Math.abs(s) < tiny)) f.under = true;
+        }
+      }
+    }
+  });
+  fpReport(f, label);
+}
+function matmulWatched(a: any, b: any): any {
   const r = matmul(a, b);
-  if (fpWatch) fpFold("matmul", r, [a, b]);
+  if (fpWatch) fpProducts("matmul", operand(a).arr, operand(b).arr);
   return r;
 }
 // (fpCheck, a divmod's two results together)
-function fpPairs(op: string, label: string, x: any, y: any, r: any): void {
-  if (op !== "divmod") return fpCheck(op, label, x, y, r);
-  if (fpReported) return;
+function fpPairs(op: string, label: string, x: any, y: any, r: any, since: [number, number]): void {
+  if (op !== "divmod") return fpCheck(op, label, x, y, r, null, since);
+  if (fpWides !== since[0]) return;
   const f = fpFresh();
   fpFind("floor_divide", x, y, r[0], null, f);
   fpFind("remainder", x, y, r[1], null, f);
   fpReport(f, label);
 }
-// (an array operator, its errors reported; in place, from the operands as they were)
-function fpOperator(op: string, reflected: boolean, inplace: boolean, plain: (o: any) => boolean, f: (a: NDArray, o: any) => any): (a: NDArray, o: any) => any {
+// (whether o is another view of a's memory than a itself: NumPy computes into a copy of a then, given back only where no
+// error is raised)
+// (same: a itself counts too)
+function fpOverlaps(a: any, o: any, same = false): boolean {
+  if (!(o instanceof NDArray) || !(a instanceof NDArray) || o.data.buffer !== a.data.buffer || (!same && o === a) || !a.size || !o.size) return false;
+  const span = (x: NDArray): [number, number] => {
+    let lo = x.offset, hi = x.offset;
+    x.strides.forEach((s, i) => (s < 0 ? (lo += s * (x.shape[i] - 1)) : (hi += s * (x.shape[i] - 1))));
+    const w = x.dt.cplx ? 2 : 1, B = x.data.BYTES_PER_ELEMENT;
+    return [x.data.byteOffset + lo * w * B, x.data.byteOffset + (hi + 1) * w * B];
+  };
+  const [p, q] = span(a), [u, v] = span(o);
+  return u < q && p < v && (same || !(u === p && o.dt === a.dt && o.shape.length === a.shape.length && o.shape.every((n, i) => n === a.shape[i] && (n === 1 || o.strides[i] === a.strides[i]))));
+}
+// (an array operator, its errors reported; in place, from the operands as they were, once the array is written. own:
+// the operand the array's own loop takes, converted once; undefined for any other, whose own operation answers)
+function fpOperator(op: string, reflected: boolean, inplace: boolean, own: (o: any) => any, f: (a: NDArray, o: any) => any): (a: NDArray, o: any) => any {
   const name = op === "true_divide" ? "divide" : op;
   return (a: NDArray, o: any) => {
-    if (!fpWatch || !(a instanceof NDArray) || a instanceof StrArray || a instanceof ObjArray || !plain(o)) return f(a, o);
-    // (x ** 2, x ** -1 and x ** 0.5 by a Python number are square, reciprocal and sqrt)
-    const label = op === "power" && !reflected && typeof o === "number" ? (o === 2 ? "square" : o === -1 ? "reciprocal" : o === 0.5 ? "sqrt" : name) : name;
-    let x = a, y = o;
-    if (inplace) {
-      x = copy(a);
-      if (o instanceof NDArray) y = copy(o);
-      else if (o !== null && typeof o === "object") {
-        // (an array-like may give the array written itself, or another one at each asking)
-        try {
-          y = copy(operand(o).arr);
-        } catch {
-          return f(a, o); // (the operation's own refusal, or nothing to look at)
-        }
-      }
+    if (!fpWatch || !(a instanceof NDArray) || a instanceof StrArray || a instanceof ObjArray) return f(a, o);
+    const v = own(o);
+    if (v === undefined) return f(a, o);
+    // (x ** 2 and x ** -1 by a Python int are square and reciprocal, x ** 0.5 sqrt of a float or complex array)
+    const label = op === "power" && !reflected && typeof v === "number" ? (v === 2 ? "square" : v === -1 ? "reciprocal" : v === 0.5 && !a.dt.isInt && a.dt.kind !== "b" ? "sqrt" : name) : name;
+    if (!inplace) {
+      const since = fpMark(), r = f(a, v);
+      if (r !== NotImplemented) fpPairs(op, label, reflected ? v : a, reflected ? a : v, r, since);
+      return r;
     }
-    fpReported = castSeen = false;
-    const r = f(a, o);
-    if (r === NotImplemented) return r;
-    fpPairs(op, label, reflected ? y : x, reflected ? x : y, r);
+    const weak = v instanceof NDArray ? null : pyScalar(v, true);
+    const over = weak !== null && weak.dt === null && (a.dt === D.float32 || a.dt === D.complex64) && (floatCastOverflow(D.float32, weak.v) || (weak.im !== undefined && floatCastOverflow(D.float32, weak.im)));
+    const x = copy(a), y = v instanceof NDArray ? copy(v) : v, back = fpOverlaps(a, v), since = fpMark(), old = castLabel;
+    castLabel = name;
+    let r: any, found: FpFound;
+    try {
+      [r, found] = fpCatch(() => {
+        const s = f(a, v);
+        if (s !== NotImplemented) fpPairs(op, label, x, y, s, since);
+        return s;
+      });
+    } finally {
+      castLabel = old;
+    }
+    try {
+      fpSay(found.filter((e) => !(over && e[1] === "cast")));
+    } catch (e) {
+      if (back) assignRaw(a, x);
+      throw e;
+    }
     return r;
   };
 }
@@ -6325,7 +6664,7 @@ function wideScalarFloat(op: string, left: Weak, right: Weak, label: string): an
 const integralScalar = (w: Weak): boolean => w.kind === "i" || w.kind === "b";
 const scalarBig = (w: Weak): bigint => w.big ?? BigInt(w.v);
 function wideScalarBinary(op: string, a: Weak, b: Weak, operator: boolean): any {
-  fpReported = true;
+  fpWides++;
   const ct = a.dt === null ? weakType(b.dt!, a) : b.dt === null ? weakType(a.dt, b) : promote(a.dt, b.dt);
   const x = scalarBig(a), y = scalarBig(b);
   if (CMP_OPS[op]) return pyScalarOf(D.bool, [+CMP_OPS[op](x, y)], 0);
@@ -7502,7 +7841,7 @@ function sum(a: NDArray, axis: any, keepdims: boolean, dtype: any = null, first 
       const ax = axs === null ? a.shape.map((_, i) => i) : [...new Set(axs)];
       r = iterReduce(a, ax, keepdims, rt, { out: null, mask: md, first, start: maskedStart, hasStart: sumHasStart, inner, fold, cast });
     }
-    if (!part) reduceFpErrors(r, a, sumHasStart ? maskedStart : 0, rt);
+    if (!part && !fpWatch) reduceFpErrors(r, a, sumHasStart ? maskedStart : 0, rt);
     return finish(r, axis, keepdims);
   }
   if (mask === null && sumHasStart) mask = new NDArray(D.bool, [1], a.shape.slice(), a.shape.map(() => 0));
@@ -11261,6 +11600,7 @@ function objAstype(a: ObjArray, dtype: any, order = "K"): ObjArray | StrArray | 
       const c = v === null ? new PyComplex(NaN, NaN) : (Obj.callObj(T.complex, [v]) as PyComplex);
       od[2 * k] = c.re;
       od[2 * k + 1] = c.im;
+      if (fpWatch && dt === D.complex64) fpItem(v, [c.re, c.im]);
     } else {
       let value = NaN;
       try {
@@ -11269,7 +11609,8 @@ function objAstype(a: ObjArray, dtype: any, order = "K"): ObjArray | StrArray | 
         if (Obj.isinstance(e, T.Exception) && itemsOnly(v)) raise(T.ValueError, "setting an array element with a sequence.");
         throw e;
       }
-      if (strLike(v) || v instanceof Obj.PyBytes) floatCastOverflow(dt, value);
+      if (fpWatch && dt === D.float32) fpItem(v, [value]);
+      else if (strLike(v) || v instanceof Obj.PyBytes) floatCastOverflow(dt, value);
       od[k] = castNum(dt, value);
     }
   });
@@ -12066,18 +12407,41 @@ newBuiltinModule("_numpy", (m) => {
     O.fpWatching.on = fpWatch;
     return null;
   });
-  // (a ufunc call's errors: its operation, its name, its operands, its result and its where= mask)
-  fn("_fp_check", (op: string, name: string, xs: any[], r: any, mask: any = null) => {
-    if (op === "divmod") fpPairs(op, name, xs[0], xs[1], r);
-    else fpCheck(op, name, unflat(xs[0]), xs.length > 1 ? unflat(xs[1]) : null, r, mask);
+  // (a ufunc call's errors: its operation, its name, its operands, its result, its where= mask, and _fp_mark before it)
+  fn("_fp_check", (op: string, name: string, xs: any[], r: any, mask: any = null, since: any = null) => {
+    const from: [number, number] = since ?? fpMark();
+    if (op === "divmod") fpPairs(op, name, xs[0], xs[1], r, from);
+    else fpCheck(op, name, unflat(xs[0]), xs.length > 1 ? unflat(xs[1]) : null, r, mask, from);
     return null;
   });
+  fn("_fp_mark", () => tuple(fpMark()));
   fn("_fp_fold", (name: string, r: any, xs: any[]) => {
     fpFold(name, r, xs.map(unflat));
     return null;
   });
-  fn("_fp_begin", () => {
-    fpReported = false;
+  // (f() and the errors found while it ran, for _fp_say: (kind, name) pairs, kind of name's if kind is given)
+  // (casts: those "in cast" are reported at once)
+  fn("_fp_catch", (f: any, casts: any = false) => {
+    const [r, found] = fpCatch(() => Obj.callObj(f, []), O.truth(casts));
+    return tuple([r, found.map((e) => tuple(e))]);
+  });
+  fn("_fp_say", (found: any[]) => {
+    fpSay(found.map((e) => [e[0], e[1]]));
+    return null;
+  });
+  // (an error found by lib/numpy: true, it is kept with those of the operation at work; false, there is none)
+  fn("_fp_note", (kind: any, name: string) => {
+    if (fpHeld === null) return false;
+    scalarStatus(kind, name);
+    return true;
+  });
+  fn("_fp_cast", (x: any, r: any, name: string) => {
+    fpCast(x, r, name);
+    return null;
+  });
+  fn("_fp_overlaps", (a: any, o: any, same = false) => fpOverlaps(a, o, same));
+  fn("_fp_products", (name: string, a: any, b: any, dot: any = false) => {
+    fpProducts(name, asarray(a), asarray(b), O.truth(dot));
     return null;
   });
   // (the name a cast's warning gives its operation; returns the one it replaces)
@@ -12835,8 +13199,17 @@ newBuiltinModule("_numpy", (m) => {
     if (a.ndim === 0) return out.data[0];
     return p === null ? out : new ObjArray(OBJ_DT, out.data, a.shape.slice(), stridesInOrder(a.shape, p), 0, null);
   };
-  // (an operand the array's own loop takes: no hook of its own)
-  const ownOperand = (o: any): boolean => overrideOf(o, true) === undefined && isOperand(unflat(o)) && !isO(o) && !isS(o);
+  // (the operand an array's own loop takes, an array-like converted here, once; undefined for one with a hook of its own,
+  // strings, objects, and what is no operand)
+  const ownOperand = (o: any): any => {
+    if (overrideOf(o, true) !== undefined || priorityDefers(o)) return undefined;
+    let v = unflat(o);
+    if (!(v instanceof NDArray) && pyScalar(v) === null) {
+      v = arithOperand(bufferArray(v));
+      if (!anyArray(v) && pyScalar(v) === null && (Array.isArray(v) || hasArrayProtocol(v))) v = operand(v).arr;
+    }
+    return isOperand(v) && !isO(v) && !isS(v) ? v : undefined;
+  };
   for (const [py, op] of BINOPS) {
     // (o read once: beside a bool array its dtype is wanted before the operation)
     const pick = (a: NDArray, o: any) => (a.dt.kind === "b" && operand(o).arr.dt.kind === "b" ? boolOp(op) : op);
@@ -12954,13 +13327,13 @@ newBuiltinModule("_numpy", (m) => {
     if (au !== undefined) return au === null || au === DEFER ? NotImplemented : viaUfunc("matmul", [a, o]);
     if (matmulDefers(o)) return NotImplemented;
     const b = matmulSeq(o);
-    return isO(b) && !isO(o) && !isO(a) && !isS(a) ? objMatmul(a, b) : foldedMatmul(a, b);
+    return isO(b) && !isO(o) && !isO(a) && !isS(a) ? objMatmul(a, b) : matmulWatched(a, b);
   });
   M("__rmatmul__", (a: NDArray, o: any) => {
     const au = overrideOf(o);
     if (au !== undefined) return au === null ? auRefuse(o) : viaUfunc("matmul", [o, a]);
     const b = matmulSeq(o);
-    return isO(b) && !isO(o) && !isO(a) && !isS(a) ? objMatmul(b, a) : foldedMatmul(b, a);
+    return isO(b) && !isO(o) && !isO(a) && !isS(a) ? objMatmul(b, a) : matmulWatched(b, a);
   });
   M("__divmod__", fpOperator("divmod", false, false, ownOperand, (a: NDArray, o: any) => {
     if (a instanceof NDArray) o = readRational(o);
@@ -13011,7 +13384,7 @@ newBuiltinModule("_numpy", (m) => {
   const REUSE: Record<string, string> = { add: "add", sub: "subtract", mul: "multiply", truediv: "true_divide" };
   const plainOperand = (o: any) => (o instanceof NDArray ? Obj.typeOf(o) === A : typeof o === "number" || typeof o === "boolean" || o instanceof Obj.FloatBox);
   O.FRESH.inplace = (op: string, t: any, o: any, tLeft: boolean) => {
-    if (!(t instanceof NDArray) || t.dt.kind === "b" || !plainOperand(o)) return undefined;
+    if (!(t instanceof NDArray) || fpWatch || t.dt.kind === "b" || !plainOperand(o)) return undefined; // (watched: the operator's own way, which reports)
     const r = tLeft ? binary(REUSE[op], t, o, t, true) : binary(REUSE[op], o, t, t, true);
     if (r === undefined) return undefined;
     O.FRESH.v = r;
@@ -13096,7 +13469,9 @@ newBuiltinModule("_numpy", (m) => {
         const npFloat = typeName(v) === "float64" || typeName(v) === "float32";
         if (npFloat ? a.dt.kind !== "u" : (typeof v === "number" && !Number.isInteger(v)) || v instanceof Obj.FloatBox) v = toNum(v, a.dt);
       }
-      assign(a, fillValue(a.dt, v));
+      const one = fillValue(a.dt, v);
+      if (fpWatch && fpStored(a.dt, v)) assignRaw(a, one);
+      else assign(a, one);
     }
     return null;
   });
@@ -13245,8 +13620,8 @@ newBuiltinModule("_numpy", (m) => {
     // (ndmin checked first, as NumPy's: before any conversion or protocol call)
     // (the default skips the checks)
     if (ndmin === 0) {
-      const before = castReports, r = construct(obj, dtype, copyFlag, order);
-      if (fpWatch && castReports === before) fpCast(obj, r);
+      const before = fpCasts, r = construct(obj, dtype, copyFlag, order);
+      if (fpWatch && fpCasts === before) fpCast(obj, r);
       return r;
     }
     if (typeof ndmin !== "number" || ndmin !== (ndmin | 0)) {
@@ -13256,7 +13631,8 @@ newBuiltinModule("_numpy", (m) => {
     }
     const rank = Number(ndmin);
     if (rank > MAX_DIMS) raise(T.ValueError, `ndmin must be <= ndmax (${MAX_DIMS})`);
-    const r: any = construct(obj, dtype, copyFlag, order);
+    const before = fpCasts, r: any = construct(obj, dtype, copyFlag, order);
+    if (fpWatch && fpCasts === before) fpCast(obj, r);
     if (r.ndim >= rank) return r;
     // ndmin only inserts singleton axes. Preserve the offset, strides and
     // writeability of the existing view, even for a reversed or sliced input.
@@ -13274,8 +13650,8 @@ newBuiltinModule("_numpy", (m) => {
   fn("_object_array", (obj: any, limit: number, discovered = false) => objFromPy(obj, discovered, undefined, limit));
   fn("asarray", (obj: any, dtype: any = null, copyKw: any = null, order = "K") =>
     dtypeScope(() => {
-      const before = castReports, r = construct(obj, dtype, copyKw, order);
-      if (fpWatch && castReports === before) fpCast(obj, r);
+      const before = fpCasts, r = construct(obj, dtype, copyKw, order);
+      if (fpWatch && fpCasts === before) fpCast(obj, r);
       return r;
     }));
   // Prove overlap by byte intervals for contiguous storage, including
@@ -13636,20 +14012,19 @@ newBuiltinModule("_numpy", (m) => {
     return w !== null && w.dt !== null && isWide(w.dt) && w.inexact === true;
   };
   fn("binary", (op: string, x: any, y: any, operator: boolean = false, ufunc: boolean = false, order: any = null, target: any = null, where: NDArray | true | null = null) => {
-    castSeen = false;
     if (!fpWatch || !operator || CMP_OPS[op]) return binaryFn(op, x, y, operator, ufunc, order, target, where);
-    fpReported = false;
+    const since = fpMark();
     const r = binaryFn(op, x, y, operator, ufunc, order, target, where);
     if (r !== NotImplemented && op !== "divmod" && !op.startsWith("logical")) {
       const scalars = !(x instanceof NDArray) && !(y instanceof NDArray), name = op === "true_divide" ? "divide" : op;
-      fpCheck(op, (scalars ? "scalar " : "") + name, x, y, r);
-      if (scalars) scalarWraps(op, x, y, r);
+      fpCheck(op, (scalars ? "scalar " : "") + name, x, y, r, null, since);
+      if (scalars && fpWides === since[0]) scalarWraps(op, x, y, r);
     }
     return r;
   });
   // (a scalar operator whose integer result wrapped: an overflow, as no array's is)
   const scalarWraps = (op: string, x: any, y: any, r: any) => {
-    if (fpReported || (op !== "add" && op !== "subtract" && op !== "multiply")) return;
+    if (op !== "add" && op !== "subtract" && op !== "multiply") return;
     const a = pyScalar(x, true), b = pyScalar(y, true), c = pyScalar(r, true);
     if (!a || !b || !c || !integralScalar(a) || !integralScalar(b) || !c.dt?.isInt || a.dt?.kind === "b") return;
     const u = scalarBig(a), v = scalarBig(b);
@@ -13764,7 +14139,9 @@ newBuiltinModule("_numpy", (m) => {
     // broadcast, so the masked sum adds each run to it)
     const md = opt(mask) !== null ? loopArray(asarray(mask)) : null;
     try {
-      return sum(x, opt(axis), !!keepdims, opt(dtype), !!first, md);
+      const r = sum(x, opt(axis), !!keepdims, opt(dtype), !!first, md);
+      if (fpWatch) fpReduce("add", x, axesArg(opt(axis), x.ndim), r, sumHasStart ? [maskedStart, maskedStartIm] : null, md);
+      return r;
     } finally {
       maskedStart = maskedStartIm = 0;
       sumHasStart = false;
@@ -13786,7 +14163,7 @@ newBuiltinModule("_numpy", (m) => {
     const fold = rt === D.float32 ? (u: number, v: number) => f32(u + v) : (u: number, v: number) => u + v;
     const s0 = hasStart ? toNum(start) : 0;
     // (its floating-point errors read from the sums before they go into out, which may overlap the operand)
-    return iterReduce(x, ax, !!keepdims, rt, { out, mask: md, first: !!first, start: s0, hasStart, inner, fold, cast: false, check: (r) => reduceFpErrors(r, x, s0, rt) });
+    return iterReduce(x, ax, !!keepdims, rt, { out, mask: md, first: !!first, start: s0, hasStart, inner, fold, cast: false, check: (r) => (fpWatch ? fpReduce("add", x, axs, r, hasStart ? [s0, 0] : null, md) : reduceFpErrors(r, x, s0, rt)) });
   });
   // np.count_nonzero(a) of a whole real numeric array (a bool mask's count, say), as sum(a != 0) gives it: an
   // np.int64, the stored values tested directly, without the mask; None for any other operand
@@ -13852,13 +14229,18 @@ newBuiltinModule("_numpy", (m) => {
 
     // (complex: real and imaginary parts multiplied together; a real fold
     // read only the real parts)
-    if (x.dt.cplx || rt.cplx) return finish(complexProd(x, axesArg(axis, x.ndim), !!keepdims, rt, initial === null ? null : toC(initial), m), axis, !!keepdims);
+    if (x.dt.cplx || rt.cplx) {
+      const r = complexProd(x, axesArg(axis, x.ndim), !!keepdims, rt, initial === null ? null : toC(initial), m);
+      if (fpWatch) fpReduce("multiply", x, axesArg(axis, x.ndim), r, initial === null ? null : toC(initial), m);
+      return finish(r, axis, !!keepdims);
+    }
     // (in rt, as NumPy's multiply loop: each element cast to rt, each product
     // rounded to it or wrapped to its integer width; from initial, in the
     // reduced elements' memory order: prodReduce)
     const init = initial === null ? 1 : rt.isInt ? toNum(initial, rt) : castNum(rt, toNum(initial));
     const r = prodReduce(x, axesArg(axis, x.ndim), !!keepdims, rt, init, initial !== null, m);
     warnInvalidReduce();
+    if (fpWatch) fpReduce("multiply", x, axesArg(axis, x.ndim), r, initial === null ? null : [init, 0], m);
     return finish(r, axis, !!keepdims);
   });
   // (whether two arrays are views of one buffer: a reduction's out= over its operand, B74)
@@ -13950,8 +14332,8 @@ newBuiltinModule("_numpy", (m) => {
     return finish(reduceAxes(x.dt.cplx ? unary("logical_not", unary("logical_not", x)) : x, axesArg(axis, x.ndim), !!keepdims, D.bool, 0, (p, v) => +(p !== 0 || v !== 0)), axis, !!keepdims);
   });
   for (const [name, product] of [["cumsum", false], ["cumprod", true]] as const) fn(name, (a: any, axis: any = null, dtype: any = null) => {
-    const r = cumulative(loopArray(asarray(a)), opt(axis), product, opt(dtype));
-    if (fpWatch) fpFold("accumulate", r, [asarray(a)]);
+    const x = loopArray(asarray(a)), r = cumulative(x, opt(axis), product, opt(dtype));
+    if (fpWatch) fpAccumulate(product ? "multiply" : "add", x, opt(axis), r);
     return r;
   });
   fn("reshape", (a: any, shape: any, order: any = "C", copyMode: any = 0) => {
@@ -14048,8 +14430,8 @@ newBuiltinModule("_numpy", (m) => {
     const x = anyArray(a) ? a : asarray(a), dt = anySpec(dtype);
     if (same && dt !== x.dt) return NotImplemented;
     if (!O.truth(copyFlag) && sameDtype(x, dt) && fitsOrder(x, order, true) && !isComputed(x)) return x;
-    const before = castReports, out = orderedCopy(x, dt, order);
-    if (fpWatch && castReports === before) fpCast(x, out);
+    const before = fpCasts, out = orderedCopy(x, dt, order);
+    if (fpWatch && fpCasts === before) fpCast(x, out);
     return out instanceof NDArray ? scalarMethod(a, out) : out;
   }));
   fn("nonzero", (a: any) => tuple(nonzero(loopArray(asarray(a)))));
