@@ -881,8 +881,10 @@ class PolynomialInexact:
         if hasattr(other, "_c") and hasattr(other, "_ring") and hasattr(other, "variable_name") and type(other).__name__ == "Polynomial":
             if other.variable_name() != R._name:
                 self._refuse_parents(other, rev, sym)
-            o = R(other)
-            return (o, self) if rev else (self, o)
+            from _sage_poly import _dense_beside
+            S = _dense_beside(R, other)
+            a, o = self._in(S), S(other)
+            return (o, a) if rev else (a, o)
         _refuse_foreign(self, other, rev, sym)
         s = _scalar(other)
         if s is None:

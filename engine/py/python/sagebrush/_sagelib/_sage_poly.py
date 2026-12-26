@@ -1608,6 +1608,12 @@ def _univariate_subs(f, args, kwds, strict=False):
     return f(v)
 
 
+def _dense_beside(R, p):
+    """The ring R in which the polynomial p over another base ring meets R's: its dense one when R is sparse and p's ring
+    is not (dense wins, as in Sage)."""
+    return PolynomialRing(R._base, R._name, _internal=True) if R.is_sparse() and not p.parent().is_sparse() else R
+
+
 def _preferred_parent(a, b):
     """Same base and variable. Prefer dense, then the default implementation."""
     if a._sparse != b._sparse:

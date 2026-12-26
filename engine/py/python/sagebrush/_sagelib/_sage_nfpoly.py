@@ -831,11 +831,11 @@ class Polynomial_nf:
             if b._ring._base is R._base and b._ring._name == R._name:
                 return b
             raise TypeError("unsupported operand parent(s) for polynomials: '%r' and '%r'" % (R, b._ring))
-        from _sage_poly import Polynomial
+        from _sage_poly import Polynomial, _dense_beside
         if isinstance(b, Polynomial) and b.parent() is not R._base:
             if b.degree() > 0 and b.variable_name() != R._name:
                 return None
-            return Polynomial_nf(R, b.list())
+            return Polynomial_nf(R if b.variable_name() != R._name or isinstance(R, _PolynomialRingOverRing) else _dense_beside(R, b), b.list())
         # (an element of another number field doesn't coerce, though K(x)
         # converts a rational one: mixed arithmetic is coercion, as Sage;
         # an element of a cyclotomic field inside R's does)

@@ -442,7 +442,8 @@ def _meet_fraction(a, b):
         if C is None or not C.is_integral_domain() or C is not B and C != B and _foreign_nf_operand(b, R):
             return False
         n, d = b, None
-    T = R if C is B or C == B else PolynomialRing(C, str(R.variable_name()))
+    sparse = R.is_sparse() and (S is None or S.is_sparse())
+    T = R if (C is B or C == B) and sparse == R.is_sparse() else PolynomialRing(C, str(R.variable_name()), sparse=sparse)
     if T is not R:
         a = FractionFieldElement(_over(a._num, T), _over(a._den, T))
     n = _over(n, T) if S is not None else T(C(n))

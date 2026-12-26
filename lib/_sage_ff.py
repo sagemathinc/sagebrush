@@ -5594,7 +5594,7 @@ class Polynomial_ff:
             import _sage_poly
             if not R._base.characteristic() or _sage_poly._is_polynomial(b) and b.base_ring() is _sage_poly.ZZ:
                 # (over a number field, one over QQ too)
-                return R(b)
+                return _sage_poly._dense_beside(R, b)(b)
             return None
         try:
             return Polynomial_ff(R, [R._base(b)])
@@ -5730,7 +5730,7 @@ class Polynomial_ff:
                     raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, left, right))
                 return self, (self._coerce(b) if _acts_on_residues(b, B, op, self._ring._name) else None)
             if b.base_ring() is _sage_poly.ZZ and b.parent().variable_name() == self._ring._name:
-                return self, self._ring(b)
+                return self, _sage_poly._dense_beside(self._ring, b)(b)
             A = None
         C = None
         if A is B:
