@@ -109,7 +109,7 @@ try {
   // ---- this browser's own chats: one of a model here, one with a cost
   await go(`${origin}/agents/?speed=20&setup=1`);
   const own = (id, title, agent, models, more) => ({ id, title, entries: [{ kind: "user", id: `u-${id}`, text: "hello", time: START - 1000 }, { kind: "turn", turn_id: `t-${id}`, state: "completed", outcome: "completed", parts: [], tools: {}, attention: {}, started: START - 900, finished: START, agent, usage: { input_tokens: 5, output_tokens: 5 }, models, ...more }], artifacts: [], applied_seq: 0 });
-  const threads = [own("t-free", "Here and free", "Open model", [{ model: "qwen3-4b", from: "browser", input_tokens: 2000, output_tokens: 300 }]), own("t-odd", "An odd model", "Codex", [{ model: "made-up-9", input_tokens: 700, output_tokens: 77 }]),
+  const threads = [own("t-free", "Here and free", "Open model", [{ model: "qwen3-4b", from: "browser", input_tokens: 2000, output_tokens: 300 }], { usage: { input_tokens: 5, output_tokens: 5, prefill_tps: 800, decode_tps: 40 } }), own("t-odd", "An odd model", "Codex", [{ model: "made-up-9", input_tokens: 700, output_tokens: 77 }]),
     own("t-open", "On OpenRouter", "Open model", [{ model: "tiny/one", from: "openrouter", input_tokens: 1e6, output_tokens: 1e5, cost_usd: 0.31 }]), own("t-before", "From before", "Open model", [{ model: "tiny/one", from: "openrouter", input_tokens: 2e6, cache_read_tokens: 1e6, output_tokens: 1e6 }]), { id: "t-none", title: "Nothing in it", entries: [], artifacts: [], applied_seq: 0 }];
   await ev(`(localStorage.clear(), sessionStorage.clear(), localStorage.setItem("sb-ui", "next"), true)`);
   await go(`${origin}/agents/?speed=20&next=1`);
@@ -129,6 +129,29 @@ try {
   ok("US-own-models", models0.some((r) => /qwen3-4b in this browser/.test(r[0]) && r[4] === "free") && models0.some((r) => r[0] === "made-up-9" && r[4] === "–" && r[5] === "not known") && models0.some((r) => /^tiny\/one OpenRouter/.test(r[0]) && r[4] === "$0.92" && r[5] === "–") && /777 tokens aren't in the cost/.test(await text(D)), "a model in the browser is free; one with no price is said to have none, with its tokens", [models0, await text(`${D} .use-note`)]);
   await press("chat /t-free");
   ok("US-own-open", await seen(`!document.querySelector("${D}") && /Here and free/.test(document.querySelector("header")?.innerText + document.querySelector("#threads .on, #threads [aria-current]")?.innerText)`), "a chat's title opens it", await text("header"));
+  // (what the time and the tokens open lies over the page: every piece of the line, and what's under it, stays where it was)
+  const pieces = `[...document.querySelectorAll("#log .status.done > *, #log .status.done summary")].map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 10) / 10).join(); }).concat(document.querySelector("#log").scrollHeight)`;
+  const opened = async (k) => {
+    const was = await ev(pieces);
+    await ev(`(document.querySelector("#log details[data-k='${k}'] > summary").click(), true)`); await sleep(150);
+    const now = await ev(pieces), box = await ev(`(() => { const r = document.querySelector("#log details[data-k='${k}']").lastElementChild.getBoundingClientRect(), l = document.querySelector("#log").getBoundingClientRect(), s = document.querySelector("#log details[data-k='${k}'] summary").getBoundingClientRect(); return { inside: r.left >= l.left && r.right <= l.right && r.top >= l.top && r.bottom <= l.bottom, clear: r.top >= s.bottom - 1 || r.bottom <= s.top + 1, high: r.height > 20 }; })()`);
+    return { same: J(was) === J(now), count: was.length, was, now, ...box };
+  };
+  const over = [];
+  for (const height of [900, 600]) {
+    await send("Emulation.setDeviceMetricsOverride", { width: 1200, height, deviceScaleFactor: 1, mobile: false }); await sleep(200);
+    // (the low window: the line at the end of a long chat, no room under it)
+    await ev(`(document.querySelector("#log .turn").style.paddingTop = "${height < 900 ? 700 : 0}px", document.querySelector("#log").scrollTop = 1e6, true)`); await sleep(100);
+    for (const k of ["meta:time", "meta:tokens"]) {
+      const o = await opened(k); await shot(`box-${height}-${k.slice(5)}`);
+      const at = await ev(`(() => { const r = document.querySelector("#log").getBoundingClientRect(); return [r.x + 30, r.y + r.height / 2]; })()`);
+      for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: at[0], y: at[1], button: "left", clickCount: 1 });
+      over.push({ height, k, ...o, up: await ev(`!!document.querySelector("#log details.meta.over")`), shut: await seen(`!document.querySelector("#log details[data-k='${k}'][open]")`, 2000) });
+    }
+  }
+  ok("US-box-over", over.every((o) => o.same && o.count > 5 && o.inside && o.clear && o.high && o.shut && o.up === o.height < 900), "the time's and the tokens' boxes lie over the page, in sight, over their line where there's no room under it, and the line where it was; a press elsewhere shuts them", over.map(({ was, now, ...o }) => (o.same ? o : { ...o, was, now })));
+  await ev(`(document.querySelector("#log .turn").style.paddingTop = "", true)`);
+  await send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
   // (from a message's box)
   await ev(`(document.querySelector("#log details[data-k='meta:tokens'] > summary").click(), true)`);
   await ev(`(document.querySelector("#log .use-box .use-all").click(), true)`);

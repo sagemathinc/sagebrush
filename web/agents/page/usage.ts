@@ -75,4 +75,28 @@ if (typeof window !== "undefined" && uiNext()) {
   // (the box a click on a turn's tokens opens: a turn of before with no cost gets its estimate)
   document.addEventListener("toggle", (e) => { const d = e.target as HTMLDetailsElement; if (d.open && d.dataset?.k === "meta:tokens") priceOld([current()], drawAnew); }, true);
   document.addEventListener("click", (e) => { if ((e.target as Element | null)?.closest?.("[data-use-all]")) void show(); });
+  boxesOver();
+}
+
+/** What a click on a turn's time or tokens opens lies over the page (index.html): over its line where there's no room under
+ *  it, and within the messages' width; shut by a press anywhere else, and by Escape. */
+function boxesOver() {
+  const OPEN = 'details.meta[open][data-k^="meta:"]', log = $("#log");
+  // (before the messages' own listener, which looks where their end is: render.ts mountToEnd)
+  document.addEventListener("toggle", (e) => {
+    const d = e.target as HTMLElement;
+    if (!d.matches?.(OPEN) || !log.contains(d)) return;
+    const box = d.lastElementChild as HTMLElement, line = d.parentElement!.getBoundingClientRect(), all = log.getBoundingClientRect();
+    d.classList.remove("over"); box.style.marginLeft = "";
+    const r = box.getBoundingClientRect(), at = d.getBoundingClientRect();
+    d.classList.toggle("over", r.bottom > all.bottom - 4 && at.top - r.height - 10 > all.top);
+    if (r.right > line.right) box.style.marginLeft = `${Math.max(line.left - r.left, line.right - r.right)}px`;
+  }, true);
+  document.addEventListener("pointerdown", (e) => { for (const d of log.querySelectorAll<HTMLDetailsElement>(OPEN)) if (!d.contains(e.target as Node)) d.open = false; }, true);
+  document.addEventListener("keydown", (e) => {
+    const d = e.key === "Escape" ? document.activeElement?.closest<HTMLDetailsElement>(OPEN) : null;
+    if (!d) return;
+    e.preventDefault(); e.stopPropagation();
+    d.open = false; d.querySelector("summary")!.focus();
+  }, true);
 }
