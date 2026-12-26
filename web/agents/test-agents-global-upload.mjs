@@ -18,6 +18,12 @@ const chat = "aaaaaaaaaaaaaaaa";
   const im = (await P.call("memory.import", { notes: [{ kind: "decision", description: "From a file", body: "b", confirmed: true, pinned: true, provenance: "confirmed" }, { kind: "decision", description: "From a file", body: "b" }, 5] })).result;
   ok(im.made.length === 1 && im.same === 1 && im.refused[0].at === 2 && P.notes.get(im.made[0]).provenance === "relayed" && !P.notes.get(im.made[0]).pinned && P.notes.get(im.made[0]).imported, "an import: nobody's word yet, whatever the file says", im);
   ok((await P.call("memory.undo", { entry: im.entry })).result && P.notes.get(im.made[0]).archived, "…undone as one");
+  // (an upload's notes have one time, so what's random in their ids may come twice)
+  const { getRandomValues } = crypto; let n = 0;
+  crypto.getRandomValues = function (b) { return b.length === 4 ? b.fill(n++ >> 2) : getRandomValues.call(this, b); };
+  const two = (await P.call("memory.import", { notes: ["One", "Two", "Three"].map((description) => ({ kind: "fact", description })) })).result;
+  const later = (await P.call("memory.import", { notes: [{ kind: "fact", description: "Four" }], entry: two.entry })).result; crypto.getRandomValues = getRandomValues;
+  ok(two.made.length === 3 && new Set([...two.made, ...later.made]).size === 4 && ["One", "Two", "Three", "Four"].every((d) => [...P.notes.all().values()].some((x) => x.description === d)), "ids that come twice in an upload: each note has its own", [two, later]);
 }
 
 // ---- many notes, or many confirmed, take several calls: signed out in between, none of the rest goes to who's here next
