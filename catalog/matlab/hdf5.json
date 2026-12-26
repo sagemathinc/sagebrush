@@ -1,0 +1,947 @@
+[
+ {
+  "name": "h5create",
+  "kind": "function",
+  "signature": "h5create(filename, ds, sz)\nh5create(filename, ds, sz, Name, Value)",
+  "summary": "Creates a dataset in an HDF5 file.",
+  "doc": "The file and the groups on the way are created when they are missing. `Inf` in `sz` is a dimension that can grow; it needs a `ChunkSize`. Options: `Datatype` (a numeric class or `\"string\"`), `ChunkSize`, `Deflate`, `Shuffle`, `Fletcher32`, `FillValue` and `TextEncoding`.",
+  "examples": [
+   {
+    "code": "h5create('t.h5', '/run/temp', [2 Inf], 'ChunkSize', [2 5], 'Datatype', 'int16', 'FillValue', int16(-9))\nh5write('t.h5', '/run/temp', int16([4 5; 6 7]), [1 2], [2 2])\nh5read('t.h5', '/run/temp')",
+    "expected": "\nans =\n\n  2×3 int16 matrix\n\n   -9    4    5\n   -9    6    7\n\n"
+   }
+  ],
+  "differs": [
+   "SZIP and custom filters (SZIPEncodingMethod, CustomFilterID) are refused.",
+   "Several compression options are applied in the order shuffle, deflate, fletcher32."
+  ],
+  "status": "partial",
+  "see_also": [
+   "h5write",
+   "h5read",
+   "h5info"
+  ],
+  "tags": [
+   "files"
+  ]
+ },
+ {
+  "name": "h5write",
+  "kind": "function",
+  "signature": "h5write(filename, ds, data)\nh5write(filename, ds, data, start, count)\nh5write(filename, ds, data, start, count, stride)",
+  "summary": "Writes data to a dataset of an HDF5 file.",
+  "doc": "Without `start`, the data must have the size of the dataset; with it, a part is written, and a dataset with an unlimited dimension grows as needed. Numbers are converted to the stored type: cut towards zero and clipped at the range of an integer type.",
+  "examples": [
+   {
+    "code": "h5create('w.h5', '/m', [3 4])\nh5write('w.h5', '/m', [10 20; 30 40], [1 1], [2 2], [2 3])\nh5read('w.h5', '/m')",
+    "expected": "\nans =\n\n    10     0     0    20\n     0     0     0     0\n    30     0     0    40\n\n"
+   }
+  ],
+  "differs": [
+   "NaN for an integer dataset, logical and complex data are refused.",
+   "The space of compressed chunks that are written again is not used again: the file grows."
+  ],
+  "status": "partial",
+  "see_also": [
+   "h5create",
+   "h5read"
+  ],
+  "tags": [
+   "files"
+  ]
+ },
+ {
+  "name": "h5read",
+  "kind": "function",
+  "signature": "h5read(filename, ds)\nh5read(filename, ds, start, count)\nh5read(filename, ds, start, count, stride)",
+  "summary": "Reads a dataset, or a part of it, from an HDF5 file.",
+  "doc": "`start` counts from 1, and `Inf` in `count` reads to the end. Strings become a string array, a compound type a structure with a field for each member, an enumeration the names in a cell array; variable-length and opaque data and references become cell arrays.",
+  "examples": [
+   {
+    "code": "h5create('r.h5', '/v', [1 6])\nh5write('r.h5', '/v', [3 1 4 1 5 9])\nh5read('r.h5', '/v', [1 2], [1 Inf], [1 2])",
+    "expected": "\nans =\n\n     1     1     9\n\n"
+   },
+   {
+    "code": "h5create('n.h5', '/names', [1 2], 'Datatype', 'string')\nh5write('n.h5', '/names', [\"iron\" \"tin\"])\nh5read('n.h5', '/names')",
+    "expected": "\nans = \n\n  1×2 string array\n\n    \"iron\"    \"tin\"\n\n"
+   }
+  ],
+  "differs": [
+   "Data stored with a filter other than deflate, shuffle and fletcher32, and virtual or external data, is refused.",
+   "Stored strings are given back without their padding.",
+   "int64 and uint64 are refused where Sagebrush's 64-bit integers are not exact.",
+   "Files are not read over the network: a URL is refused.",
+   "Links to other files are not followed."
+  ],
+  "status": "partial",
+  "see_also": [
+   "h5write",
+   "h5info",
+   "h5readatt"
+  ],
+  "tags": [
+   "files"
+  ]
+ },
+ {
+  "name": "h5info",
+  "kind": "function",
+  "signature": "h5info(filename)\nh5info(filename, loc)\nh5info(filename, loc, \"TextEncoding\", enc)",
+  "summary": "Describes the contents of an HDF5 file, or of one group, dataset or named datatype of it.",
+  "doc": "The result is a structure: for a group with `Name`, `Groups`, `Datasets`, `Datatypes`, `Links` and `Attributes`; for a dataset with `Name`, `Datatype`, `Dataspace`, `ChunkSize`, `FillValue`, `Filters` and `Attributes`.",
+  "examples": [
+   {
+    "code": "h5create('i.h5', '/g/x', [4 7], 'ChunkSize', [2 7], 'Deflate', 3)\ns = h5info('i.h5', '/g/x');\ns.Dataspace.Size\ns.Filters.Name",
+    "expected": "\nans =\n\n     4     7\n\n\nans =\n\n    'deflate'\n\n"
+   }
+  ],
+  "differs": [
+   "Files are not read over the network: a URL is refused.",
+   "The fields that describe the members of enumeration and compound types are not all documented, and can have other names than in MATLAB."
+  ],
+  "status": "partial",
+  "see_also": [
+   "h5disp",
+   "h5read"
+  ],
+  "tags": [
+   "files"
+  ]
+ },
+ {
+  "name": "h5disp",
+  "kind": "function",
+  "signature": "h5disp(filename)\nh5disp(filename, loc)\nh5disp(filename, loc, \"min\")",
+  "summary": "Displays the contents of an HDF5 file.",
+  "doc": "The groups, datasets and attributes are listed with their sizes, types and filters; with `\"min\"`, only the names.",
+  "examples": [
+   {
+    "code": "h5create('d.h5', '/x', [2 3], 'Datatype', 'single')\nh5writeatt('d.h5', '/x', 'unit', 'mm')\nh5disp('d.h5')",
+    "expected": "HDF5 d.h5 \nGroup '/' \n    Dataset 'x' \n        Size:  2x3\n        MaxSize:  2x3\n        Datatype:   H5T_IEEE_F32LE (single)\n        ChunkSize:  []\n        Filters:  none\n        FillValue:  0.000000\n        Attributes:\n            'unit':  'mm'\n"
+   }
+  ],
+  "differs": [
+   "Files are not read over the network: a URL is refused.",
+   "The layout for rarer types can differ from MATLAB's in spaces and in how a long attribute is cut."
+  ],
+  "status": "partial",
+  "see_also": [
+   "h5info"
+  ],
+  "tags": [
+   "files"
+  ]
+ },
+ {
+  "name": "h5readatt",
+  "kind": "function",
+  "signature": "h5readatt(filename, loc, attr)",
+  "summary": "Reads an attribute of a group, dataset or named datatype of an HDF5 file.",
+  "doc": "A single string is a character vector, several a string array; numbers have the class of the stored type.",
+  "examples": [
+   {
+    "code": "h5create('a.h5', '/x', 3)\nh5writeatt('a.h5', '/x', 'limits', [0.5 8])\nh5readatt('a.h5', '/x', 'limits')",
+    "expected": "\nans =\n\n    0.5000\n    8.0000\n\n"
+   }
+  ],
+  "differs": [
+   "Stored strings are given back without their padding.",
+   "int64 and uint64 are refused where Sagebrush's 64-bit integers are not exact."
+  ],
+  "status": "partial",
+  "see_also": [
+   "h5writeatt",
+   "h5read"
+  ],
+  "tags": [
+   "files"
+  ]
+ },
+ {
+  "name": "h5writeatt",
+  "kind": "function",
+  "signature": "h5writeatt(filename, loc, attr, value)\nh5writeatt(filename, loc, attr, value, \"TextEncoding\", enc)",
+  "summary": "Writes an attribute of a group, dataset or named datatype of an HDF5 file.",
+  "doc": "An attribute of the same name is replaced. The value is a numeric array or text.",
+  "examples": [
+   {
+    "code": "h5create('b.h5', '/x', 3)\nh5writeatt('b.h5', '/', 'title', 'Second run')\nh5readatt('b.h5', '/', 'title')",
+    "expected": "\nans =\n\n    'Second run'\n\n"
+   }
+  ],
+  "differs": [
+   "An empty array, logical and complex values are refused.",
+   "A vector is written with one dimension, so it is read back as a column.",
+   "An attribute of more than 64 KB is refused."
+  ],
+  "status": "partial",
+  "see_also": [
+   "h5readatt",
+   "h5create"
+  ],
+  "tags": [
+   "files"
+  ]
+ },
+ {
+  "name": "H5F.create",
+  "kind": "function",
+  "signature": "fid = H5F.create(filename, flags, fcplID, faplID)\nfid = H5F.open(filename, flags, faplID)\nH5F.close(fid)",
+  "summary": "Low-level HDF5 functions for files (H5F).",
+  "doc": "Create, open, flush and close a file, and ask for its name, size and access. The flags are `\"H5F_ACC_TRUNC\"` or `\"H5F_ACC_EXCL\"` for `H5F.create`, and `\"H5F_ACC_RDONLY\"` or `\"H5F_ACC_RDWR\"` for `H5F.open`.",
+  "examples": [
+   {
+    "code": "f = H5F.create('f.h5');\nH5F.get_intent(f)\nH5F.close(f)\nH5F.is_hdf5('f.h5')",
+    "expected": "\nans =\n\n     1\n\n\nans =\n\n     1\n\n"
+   }
+  ],
+  "differs": [
+   "An identifier closes itself when no variable holds it any more, as in MATLAB; its display differs.",
+   "Files are always written in the format of HDF5 1.8 and later.",
+   "Access by several writers and readers at once (SWMR) is refused.",
+   "Refused: H5F.get_freespace, H5F.get_info, H5F.get_mdc_config, H5F.get_mdc_hit_rate, H5F.get_mdc_size, H5F.get_metadata_read_retry_info, H5F.get_obj_count, H5F.get_obj_ids, H5F.mount, H5F.set_mdc_config, H5F.start_swmr_write, H5F.unmount."
+  ],
+  "status": "partial",
+  "see_also": [
+   "h5read",
+   "h5info"
+  ],
+  "tags": [
+   "files"
+  ],
+  "aliases": [
+   "H5F.open",
+   "H5F.close",
+   "H5F.flush",
+   "H5F.get_filesize",
+   "H5F.get_name",
+   "H5F.get_intent",
+   "H5F.get_access_plist",
+   "H5F.get_create_plist",
+   "H5F.is_hdf5",
+   "H5F.reopen"
+  ]
+ },
+ {
+  "name": "H5G.create",
+  "kind": "function",
+  "signature": "gid = H5G.create(locID, name, lcplID, gcplID, gaplID)\ngid = H5G.open(locID, name)\nH5G.close(gid)",
+  "summary": "Low-level HDF5 functions for groups (H5G).",
+  "doc": "Create and open groups. `H5G.get_info` gives the number of links in a group.",
+  "examples": [
+   {
+    "code": "p = 'H5P_DEFAULT';\nf = H5F.create('g.h5');\ng = H5G.create(f, 'north', p, p, p);\nH5G.create(g, 'east', p, p, p);\nH5G.get_info(g).nlinks\nH5I.get_name(H5G.open(f, 'north/east'))",
+    "expected": "\nans =\n\n     1\n\n\nans =\n\n    '/north/east'\n\n"
+   }
+  ],
+  "differs": [
+   "An index of the creation order of links is refused; the order itself can be recorded."
+  ],
+  "status": "partial",
+  "see_also": [
+   "h5read",
+   "h5info"
+  ],
+  "tags": [
+   "files"
+  ],
+  "aliases": [
+   "H5G.open",
+   "H5G.close",
+   "H5G.get_info",
+   "H5G.get_create_plist",
+   "H5G.refresh",
+   "H5G.flush"
+  ]
+ },
+ {
+  "name": "H5D.create",
+  "kind": "function",
+  "signature": "did = H5D.create(locID, name, typeID, spaceID, dcplID)\ndata = H5D.read(did, memtypeID, memspaceID, filespaceID, dxplID)\nH5D.write(did, memtypeID, memspaceID, filespaceID, dxplID, data)",
+  "summary": "Low-level HDF5 functions for datasets (H5D).",
+  "doc": "Create, read, write and resize datasets. Dimensions are in HDF5's order, the reverse of MATLAB's. A part of a dataset is read with a memory dataspace of its size and a selection in the file dataspace.",
+  "examples": [
+   {
+    "code": "p = 'H5P_DEFAULT'; all = 'H5S_ALL';\nf = H5F.create('d1.h5');\nd = H5D.create(f, 'x', 'H5T_STD_I16BE', H5S.create_simple(2, [2 5], []), p);\nH5D.write(d, 'H5ML_DEFAULT', all, all, p, int16(reshape(1:10, 5, 2)));\ns = H5D.get_space(d);\nH5S.select_hyperslab(s, 'H5S_SELECT_SET', [0 1], [], [], [2 3]);\nH5D.read(d, 'H5ML_DEFAULT', H5S.create_simple(2, [2 3], []), s, p)",
+    "expected": "\nans =\n\n  3×2 int16 matrix\n\n   2   7\n   3   8\n   4   9\n\n"
+   }
+  ],
+  "differs": [
+   "Strings are written, and refused by H5D.read: h5read reads them.",
+   "A memory datatype converts numbers only.",
+   "A selection in the memory dataspace is refused for reading.",
+   "Data stored with a filter other than deflate, shuffle and fletcher32, and virtual or external data, is refused.",
+   "int64 and uint64 are refused where Sagebrush's 64-bit integers are not exact.",
+   "Refused: H5D.vlen_get_buf_size."
+  ],
+  "status": "partial",
+  "see_also": [
+   "h5read",
+   "h5info"
+  ],
+  "tags": [
+   "files"
+  ],
+  "aliases": [
+   "H5D.open",
+   "H5D.close",
+   "H5D.read",
+   "H5D.write",
+   "H5D.get_space",
+   "H5D.get_type",
+   "H5D.get_create_plist",
+   "H5D.get_access_plist",
+   "H5D.set_extent",
+   "H5D.get_storage_size",
+   "H5D.get_offset",
+   "H5D.get_space_status",
+   "H5D.refresh",
+   "H5D.flush"
+  ]
+ },
+ {
+  "name": "H5S.create_simple",
+  "kind": "function",
+  "signature": "sid = H5S.create_simple(rank, dims, maxdims)\nH5S.select_hyperslab(sid, op, start, stride, count, block)",
+  "summary": "Low-level HDF5 functions for dataspaces (H5S).",
+  "doc": "A dataspace is the size of a dataset, with a selection in it: a hyperslab (regular blocks), points, everything or nothing. Selections count from 0. An unlimited dimension is `\"H5S_UNLIMITED\"`, and is returned as -1.",
+  "examples": [
+   {
+    "code": "s = H5S.create_simple(2, [6 9], [6 -1]);\n[rank, dims, maxdims] = H5S.get_simple_extent_dims(s)\nH5S.select_hyperslab(s, 'H5S_SELECT_SET', [1 0], [2 4], [2 2], [1 3]);\nH5S.get_select_npoints(s)\n[first, last] = H5S.get_select_bounds(s)",
+    "expected": "\nrank =\n\n     2\n\n\ndims =\n\n     6     9\n\n\nmaxdims =\n\n     6    -1\n\n\nans =\n\n    12\n\n\nfirst =\n\n     1     0\n\n\nlast =\n\n     3     6\n\n"
+   }
+  ],
+  "differs": [
+   "Refused: H5S.get_select_hyper_blocklist."
+  ],
+  "status": "partial",
+  "see_also": [
+   "h5read",
+   "h5info"
+  ],
+  "tags": [
+   "files"
+  ],
+  "aliases": [
+   "H5S.create",
+   "H5S.set_extent_simple",
+   "H5S.set_extent_none",
+   "H5S.copy",
+   "H5S.extent_copy",
+   "H5S.close",
+   "H5S.get_simple_extent_dims",
+   "H5S.get_simple_extent_ndims",
+   "H5S.get_simple_extent_npoints",
+   "H5S.get_simple_extent_type",
+   "H5S.is_simple"
+  ]
+ },
+ {
+  "name": "H5S.select_hyperslab",
+  "kind": "function",
+  "signature": "H5S.select_hyperslab(sid, op, start, stride, count, block)\nH5S.select_elements(sid, op, coord)",
+  "summary": "Low-level HDF5 functions for selections in a dataspace (H5S).",
+  "doc": "Select regular blocks, single points, everything or nothing, combine hyperslabs, and ask what is selected. Coordinates count from 0, in HDF5's order of dimensions; `[]` stands for ones.",
+  "examples": [
+   {
+    "code": "s = H5S.create_simple(1, 20, []);\nH5S.select_hyperslab(s, 'H5S_SELECT_SET', 2, 5, 3, 2);\nH5S.select_hyperslab(s, 'H5S_SELECT_OR', 3, [], 6, []);\nH5S.get_select_npoints(s)",
+    "expected": "\nans =\n\n     9\n\n"
+   }
+  ],
+  "differs": [
+   "See H5S.create_simple for what is refused of this package."
+  ],
+  "status": "partial",
+  "see_also": [
+   "H5S.create_simple"
+  ],
+  "tags": [
+   "files"
+  ],
+  "aliases": [
+   "H5S.select_all",
+   "H5S.select_none",
+   "H5S.offset_simple",
+   "H5S.select_elements",
+   "H5S.get_select_bounds",
+   "H5S.get_select_npoints",
+   "H5S.get_select_elem_npoints",
+   "H5S.get_select_elem_pointlist",
+   "H5S.get_select_hyper_nblocks",
+   "H5S.get_select_type",
+   "H5S.is_regular_hyperslab",
+   "H5S.get_regular_hyperslab",
+   "H5S.select_valid"
+  ]
+ },
+ {
+  "name": "H5T.copy",
+  "kind": "function",
+  "signature": "tid = H5T.copy(typeID)\ntid = H5T.create(classID, size)\nH5T.insert(tid, name, offset, memberID)",
+  "summary": "Low-level HDF5 functions for datatypes (H5T).",
+  "doc": "Make, change and describe datatypes: numbers, strings, compound types, enumerations, arrays, opaque and variable-length types. A predefined type is given by its name, such as `\"H5T_NATIVE_DOUBLE\"`.",
+  "examples": [
+   {
+    "code": "t = H5T.create('H5T_COMPOUND', 12);\nH5T.insert(t, 'id', 0, 'H5T_STD_I32LE');\nH5T.insert(t, 'mass', 4, 'H5T_IEEE_F64LE');\nH5T.get_nmembers(t)\nH5T.get_member_name(t, 1)\nH5T.get_member_offset(t, 1)",
+    "expected": "\nans =\n\n     2\n\n\nans =\n\n    'mass'\n\n\nans =\n\n     4\n\n"
+   }
+  ],
+  "differs": [
+   "Variable-length types of anything but numbers are refused.",
+   "Refused: H5T.get_create_plist."
+  ],
+  "status": "partial",
+  "see_also": [
+   "h5read",
+   "h5info"
+  ],
+  "tags": [
+   "files"
+  ],
+  "aliases": [
+   "H5T.refresh",
+   "H5T.flush",
+   "H5T.create",
+   "H5T.close",
+   "H5T.lock",
+   "H5T.equal",
+   "H5T.commit",
+   "H5T.committed",
+   "H5T.open",
+   "H5T.get_class",
+   "H5T.detect_class",
+   "H5T.get_super",
+   "H5T.get_native_type",
+   "H5T.array_create",
+   "H5T.get_array_ndims",
+   "H5T.get_array_dims",
+   "H5T.vlen_create",
+   "H5T.get_tag",
+   "H5T.set_tag"
+  ]
+ },
+ {
+  "name": "H5T.set_size",
+  "kind": "function",
+  "signature": "H5T.set_size(tid, size)\nH5T.set_strpad(tid, storage)",
+  "summary": "Low-level HDF5 functions for the size of a datatype, and for string types (H5T).",
+  "doc": "A string type has a length in bytes or is `\"H5T_VARIABLE\"`, with a character set and a padding.",
+  "examples": [
+   {
+    "code": "t = H5T.copy('H5T_C_S1');\nH5T.set_size(t, 'H5T_VARIABLE');\nH5T.is_variable_str(t)\nH5T.set_cset(t, 'H5T_CSET_UTF8');\nH5T.get_cset(t)",
+    "expected": "\nans =\n\n     1\n\n\nans =\n\n     1\n\n"
+   }
+  ],
+  "differs": [
+   "See H5T.copy for what is refused of this package."
+  ],
+  "status": "partial",
+  "see_also": [
+   "H5T.copy"
+  ],
+  "tags": [
+   "files"
+  ],
+  "aliases": [
+   "H5T.get_size",
+   "H5T.get_cset",
+   "H5T.set_cset",
+   "H5T.get_strpad",
+   "H5T.set_strpad",
+   "H5T.is_variable_str"
+  ]
+ },
+ {
+  "name": "H5T.get_precision",
+  "kind": "function",
+  "signature": "n = H5T.get_precision(tid)\nH5T.set_order(tid, order)",
+  "summary": "Low-level HDF5 functions for the bits of number types (H5T).",
+  "doc": "The byte order, sign, precision, offset and padding of integers, and the fields, bias and normalization of floating-point types.",
+  "examples": [
+   {
+    "code": "t = H5T.copy('H5T_IEEE_F32BE');\nH5T.get_precision(t)\nH5T.get_order(t)\nH5T.get_ebias(t)",
+    "expected": "\nans =\n\n    32\n\n\nans =\n\n     1\n\n\nans =\n\n   127\n\n"
+   }
+  ],
+  "differs": [
+   "See H5T.copy for what is refused of this package."
+  ],
+  "status": "partial",
+  "see_also": [
+   "H5T.copy"
+  ],
+  "tags": [
+   "files"
+  ],
+  "aliases": [
+   "H5T.get_order",
+   "H5T.set_order",
+   "H5T.get_sign",
+   "H5T.set_sign",
+   "H5T.set_precision",
+   "H5T.get_offset",
+   "H5T.set_offset",
+   "H5T.get_pad",
+   "H5T.set_pad",
+   "H5T.get_fields",
+   "H5T.get_ebias",
+   "H5T.get_norm",
+   "H5T.get_inpad",
+   "H5T.set_fields",
+   "H5T.set_ebias",
+   "H5T.set_norm",
+   "H5T.set_inpad"
+  ]
+ },
+ {
+  "name": "H5T.get_member_name",
+  "kind": "function",
+  "signature": "name = H5T.get_member_name(tid, n)\nH5T.enum_insert(tid, name, value)",
+  "summary": "Low-level HDF5 functions for datatypes with members: compound types and enumerations (H5T).",
+  "doc": "Members count from 0. The value of an enumeration's name, and the name of a value, are found with `H5T.enum_valueof` and `H5T.enum_nameof`.",
+  "examples": [
+   {
+    "code": "t = H5T.enum_create('H5T_STD_I16LE');\nH5T.enum_insert(t, 'OPEN', 4);\nH5T.enum_insert(t, 'SHUT', 8);\nH5T.get_member_name(t, 1)\nH5T.enum_nameof(t, 4)",
+    "expected": "\nans =\n\n    'SHUT'\n\n\nans =\n\n    'OPEN'\n\n"
+   }
+  ],
+  "differs": [
+   "See H5T.copy for what is refused of this package."
+  ],
+  "status": "partial",
+  "see_also": [
+   "H5T.copy"
+  ],
+  "tags": [
+   "files"
+  ],
+  "aliases": [
+   "H5T.insert",
+   "H5T.pack",
+   "H5T.get_nmembers",
+   "H5T.get_member_index",
+   "H5T.get_member_class",
+   "H5T.get_member_type",
+   "H5T.get_member_offset",
+   "H5T.enum_create",
+   "H5T.enum_insert",
+   "H5T.enum_valueof",
+   "H5T.get_member_value",
+   "H5T.enum_nameof"
+  ]
+ },
+ {
+  "name": "H5A.create",
+  "kind": "function",
+  "signature": "aid = H5A.create(locID, name, typeID, spaceID, acplID)\nvalue = H5A.read(aid)\nH5A.write(aid, memtypeID, value)",
+  "summary": "Low-level HDF5 functions for attributes (H5A).",
+  "doc": "Create, open, read, write, delete and visit the attributes of an object.",
+  "examples": [
+   {
+    "code": "f = H5F.create('a1.h5');\na = H5A.create(f, 'version', 'H5T_NATIVE_INT', H5S.create('H5S_SCALAR'), 'H5P_DEFAULT');\nH5A.write(a, 'H5ML_DEFAULT', int32(12));\nH5A.read(H5A.open(f, 'version'))",
+    "expected": "\nans =\n\n  int32\n\n   12\n\n"
+   }
+  ],
+  "differs": [
+   "Strings are written, and refused by H5A.read: h5readatt reads them."
+  ],
+  "status": "partial",
+  "see_also": [
+   "h5read",
+   "h5info"
+  ],
+  "tags": [
+   "files"
+  ],
+  "aliases": [
+   "H5A.open",
+   "H5A.open_by_name",
+   "H5A.open_by_idx",
+   "H5A.close",
+   "H5A.read",
+   "H5A.write",
+   "H5A.delete",
+   "H5A.get_name",
+   "H5A.get_space",
+   "H5A.get_type",
+   "H5A.get_info",
+   "H5A.iterate"
+  ]
+ },
+ {
+  "name": "H5L.create_soft",
+  "kind": "function",
+  "signature": "H5L.create_soft(target, locID, name, lcplID, laplID)\nH5L.create_hard(objID, objname, locID, name, lcplID, laplID)\nH5L.delete(locID, name, laplID)",
+  "summary": "Low-level HDF5 functions for links (H5L).",
+  "doc": "Create, delete, describe and visit links: hard, soft and external ones.",
+  "examples": [
+   {
+    "code": "p = 'H5P_DEFAULT';\nf = H5F.create('l.h5');\nH5G.create(f, 'data', p, p, p);\nH5L.create_soft('/data', f, 'latest', p, p);\nH5L.exists(f, 'latest', p)\nH5L.get_val(f, 'latest', p)",
+    "expected": "\nans =\n\n     1\n\n\nans =\n\n  1×1 cell array\n\n    {'/data'}\n\n"
+   }
+  ],
+  "differs": [
+   "Refused: H5L.move, H5L.copy.",
+   "An external link can be made and described; it is not followed."
+  ],
+  "status": "partial",
+  "see_also": [
+   "h5read",
+   "h5info"
+  ],
+  "tags": [
+   "files"
+  ],
+  "aliases": [
+   "H5L.exists",
+   "H5L.create_hard",
+   "H5L.create_external",
+   "H5L.delete",
+   "H5L.get_info",
+   "H5L.get_val",
+   "H5L.get_name_by_idx",
+   "H5L.iterate",
+   "H5L.iterate_by_name",
+   "H5L.visit",
+   "H5L.visit_by_name"
+  ]
+ },
+ {
+  "name": "H5O.open",
+  "kind": "function",
+  "signature": "oid = H5O.open(locID, name, laplID)\ninfo = H5O.get_info(oid)\n[status, data] = H5O.visit(oid, idxType, order, fcn, data)",
+  "summary": "Low-level HDF5 functions for objects (H5O).",
+  "doc": "Open an object of any kind, describe it, link it, comment it, and visit everything below it.",
+  "examples": [
+   {
+    "code": "p = 'H5P_DEFAULT';\nf = H5F.create('o.h5');\nH5G.create(f, 'one', p, p, p);\no = H5O.open(f, 'one', p);\nH5O.set_comment(o, 'first group');\nH5O.get_comment(o)\nH5O.get_info(o).rc",
+    "expected": "\nans =\n\n    'first group'\n\n\nans =\n\n     1\n\n"
+   }
+  ],
+  "differs": [
+   "H5O.get_info gives the fields addr, type, rc and num_attrs only.",
+   "Refused: H5O.are_mdc_flushes_disabled, H5O.copy, H5O.disable_mdc_flushes, H5O.enable_mdc_flushes, H5O.get_info2, H5O.visit2, H5O.visit_by_name2."
+  ],
+  "status": "partial",
+  "see_also": [
+   "h5read",
+   "h5info"
+  ],
+  "tags": [
+   "files"
+  ],
+  "aliases": [
+   "H5O.refresh",
+   "H5O.flush",
+   "H5O.open_by_idx",
+   "H5O.close",
+   "H5O.get_info",
+   "H5O.link",
+   "H5O.get_comment",
+   "H5O.get_comment_by_name",
+   "H5O.set_comment",
+   "H5O.set_comment_by_name",
+   "H5O.visit",
+   "H5O.visit_by_name"
+  ]
+ },
+ {
+  "name": "H5P.create",
+  "kind": "function",
+  "signature": "pid = H5P.create(classID)\nH5P.set_chunk(pid, dims)\nH5P.set_deflate(pid, level)",
+  "summary": "Low-level HDF5 functions for property lists (H5P).",
+  "doc": "Set and get how files, groups, datasets and links are created: chunks, filters, fill values, layout, character set and missing groups.",
+  "examples": [
+   {
+    "code": "p = H5P.create('H5P_DATASET_CREATE');\nH5P.set_chunk(p, [8 16]);\nH5P.set_shuffle(p);\nH5P.set_deflate(p, 4);\nH5P.get_nfilters(p)\n[rank, dims] = H5P.get_chunk(p)",
+    "expected": "\nans =\n\n     2\n\n\nrank =\n\n     2\n\n\ndims =\n\n     8    16\n\n"
+   }
+  ],
+  "differs": [
+   "A dataset with the n-bit filter can't be created.",
+   "The bounds of H5P.set_libver_bounds are kept, and don't change the format written.",
+   "Refused: H5P.exist, H5P.get, H5P.get_alignment, H5P.get_attr_creation_order, H5P.get_attr_phase_change, H5P.get_btree_ratios, H5P.get_chunk_cache, H5P.get_chunk_opts, H5P.get_class_parent, H5P.get_copy_object, H5P.get_driver, H5P.get_edc_check, H5P.get_external, H5P.get_external_count, H5P.get_family_offset, H5P.get_fapl_core, H5P.get_fapl_family, H5P.get_fapl_multi, H5P.get_file_space_page_size, H5P.get_file_space_strategy, H5P.get_gc_references.",
+   "Refused: H5P.get_hyper_vector_size, H5P.get_istore_k, H5P.get_link_phase_change, H5P.get_mdc_config, H5P.get_meta_block_size, H5P.get_metadata_read_attempts, H5P.get_multi_type, H5P.get_nprops, H5P.get_page_buffer_size, H5P.get_sieve_buf_size, H5P.get_size, H5P.get_small_data_block_size, H5P.get_sym_k, H5P.get_version, H5P.get_virtual_count, H5P.get_virtual_dsetname, H5P.get_virtual_filename, H5P.get_virtual_printf_gap, H5P.get_virtual_srcspace.",
+   "Refused: H5P.get_virtual_view, H5P.get_virtual_vspace, H5P.iterate, H5P.modify_filter, H5P.set, H5P.set_alignment, H5P.set_attr_creation_order, H5P.set_attr_phase_change, H5P.set_btree_ratios, H5P.set_chunk_cache, H5P.set_chunk_opts, H5P.set_copy_object, H5P.set_edc_check, H5P.set_external, H5P.set_family_offset, H5P.set_fapl_core, H5P.set_fapl_family, H5P.set_fapl_log, H5P.set_fapl_multi, H5P.set_fapl_sec2, H5P.set_fapl_split, H5P.set_fapl_stdio.",
+   "Refused: H5P.set_file_space_page_size, H5P.set_file_space_strategy, H5P.set_filter, H5P.set_gc_references, H5P.set_hyper_vector_size, H5P.set_istore_k, H5P.set_link_phase_change, H5P.set_mdc_config, H5P.set_meta_block_size, H5P.set_metadata_read_attempts, H5P.set_multi_type, H5P.set_page_buffer_size, H5P.set_relax_file_integrity_checks, H5P.set_scaleoffset, H5P.set_sieve_buf_size, H5P.set_sizes, H5P.set_small_data_block_size, H5P.set_sym_k, H5P.set_szip.",
+   "Refused: H5P.set_userblock, H5P.set_virtual, H5P.set_virtual_printf_gap, H5P.set_virtual_view."
+  ],
+  "status": "partial",
+  "see_also": [
+   "h5read",
+   "h5info"
+  ],
+  "tags": [
+   "files"
+  ],
+  "aliases": [
+   "H5P.copy",
+   "H5P.close",
+   "H5P.get_class",
+   "H5P.close_class",
+   "H5P.get_class_name",
+   "H5P.equal",
+   "H5P.set_libver_bounds",
+   "H5P.get_libver_bounds",
+   "H5P.get_relax_file_integrity_checks",
+   "H5P.set_fclose_degree",
+   "H5P.get_fclose_degree",
+   "H5P.get_sizes",
+   "H5P.get_userblock",
+   "H5P.isa_class",
+   "H5P.set_char_encoding",
+   "H5P.get_char_encoding",
+   "H5P.set_create_intermediate_group",
+   "H5P.get_create_intermediate_group",
+   "H5P.set_link_creation_order",
+   "H5P.get_link_creation_order"
+  ]
+ },
+ {
+  "name": "H5P.set_fill_value",
+  "kind": "function",
+  "signature": "H5P.set_fill_value(dcplID, typeID, value)\nvalue = H5P.get_fill_value(dcplID, typeID)",
+  "summary": "Low-level HDF5 functions for fill values, and when they and the space are written (H5P).",
+  "doc": "What elements that were never written read as.",
+  "examples": [
+   {
+    "code": "p = H5P.create('H5P_DATASET_CREATE');\nH5P.set_fill_value(p, 'H5T_NATIVE_DOUBLE', -99.5);\nH5P.get_fill_value(p, 'H5T_NATIVE_DOUBLE')",
+    "expected": "\nans =\n\n  -99.5000\n\n"
+   }
+  ],
+  "differs": [
+   "See H5P.create for what is refused of this package."
+  ],
+  "status": "partial",
+  "see_also": [
+   "H5P.create"
+  ],
+  "tags": [
+   "files"
+  ],
+  "aliases": [
+   "H5P.get_fill_value",
+   "H5P.fill_value_defined",
+   "H5P.set_fill_time",
+   "H5P.get_fill_time",
+   "H5P.set_alloc_time",
+   "H5P.get_alloc_time"
+  ]
+ },
+ {
+  "name": "H5P.set_chunk",
+  "kind": "function",
+  "signature": "H5P.set_chunk(dcplID, dims)\nH5P.set_deflate(dcplID, level)\nH5P.set_shuffle(dcplID)",
+  "summary": "Low-level HDF5 functions for the chunks and filters of a new dataset (H5P).",
+  "doc": "The chunk's dimensions are in HDF5's order. Filters run in the order they are set.",
+  "examples": [
+   {
+    "code": "p = H5P.create('H5P_DATASET_CREATE');\nH5P.set_chunk(p, [6 2]);\nH5P.set_fletcher32(p);\n[rank, dims] = H5P.get_chunk(p)\nH5P.get_layout(p)",
+    "expected": "\nrank =\n\n     2\n\n\ndims =\n\n     6     2\n\n\nans =\n\n     2\n\n"
+   }
+  ],
+  "differs": [
+   "See H5P.create for what is refused of this package."
+  ],
+  "status": "partial",
+  "see_also": [
+   "H5P.create"
+  ],
+  "tags": [
+   "files"
+  ],
+  "aliases": [
+   "H5P.get_chunk",
+   "H5P.set_layout",
+   "H5P.get_layout",
+   "H5P.set_deflate",
+   "H5P.set_shuffle",
+   "H5P.set_fletcher32",
+   "H5P.set_nbit",
+   "H5P.get_nfilters",
+   "H5P.get_filter",
+   "H5P.get_filter_by_id",
+   "H5P.remove_filter",
+   "H5P.all_filters_avail"
+  ]
+ },
+ {
+  "name": "H5R.create",
+  "kind": "function",
+  "signature": "ref = H5R.create(locID, name, \"H5R_OBJECT\", -1)\nid = H5R.dereference(locID, \"H5R_OBJECT\", ref)",
+  "summary": "Low-level HDF5 functions for references (H5R).",
+  "doc": "A reference to an object is 8 uint8 values, which a dataset can store.",
+  "examples": [
+   {
+    "code": "f = H5F.create('ref.h5');\nH5G.create(f, 'target', 'H5P_DEFAULT', 'H5P_DEFAULT', 'H5P_DEFAULT');\nr = H5R.create(f, 'target', 'H5R_OBJECT', -1);\nH5R.get_name(f, 'H5R_OBJECT', r)",
+    "expected": "\nans =\n\n    '/target'\n\n"
+   }
+  ],
+  "differs": [
+   "References to regions of a dataset are refused.",
+   "Refused: H5R.get_region."
+  ],
+  "status": "partial",
+  "see_also": [
+   "h5read",
+   "h5info"
+  ],
+  "tags": [
+   "files"
+  ],
+  "aliases": [
+   "H5R.dereference",
+   "H5R.get_name",
+   "H5R.get_obj_type"
+  ]
+ },
+ {
+  "name": "H5I.get_name",
+  "kind": "function",
+  "signature": "name = H5I.get_name(id)\ntype = H5I.get_type(id)",
+  "summary": "Low-level HDF5 functions for identifiers (H5I).",
+  "doc": "The name, the kind, the file and the reference count of an identifier.",
+  "examples": [
+   {
+    "code": "t = H5T.copy('H5T_NATIVE_INT');\nH5I.get_type(t)\nH5T.close(t)\nH5I.is_valid(t)",
+    "expected": "\nans =\n\n     3\n\n\nans =\n\n     0\n\n"
+   }
+  ],
+  "differs": [
+   "H5I.get_type of an attribute or a property list is refused."
+  ],
+  "status": "partial",
+  "see_also": [
+   "h5read",
+   "h5info"
+  ],
+  "tags": [
+   "files"
+  ],
+  "aliases": [
+   "H5I.get_type",
+   "H5I.is_valid",
+   "H5I.get_ref",
+   "H5I.inc_ref",
+   "H5I.dec_ref",
+   "H5I.get_file_id"
+  ]
+ },
+ {
+  "name": "H5DS.set_label",
+  "kind": "function",
+  "signature": "H5DS.set_scale(did, name)\nH5DS.set_label(did, dim, label)",
+  "summary": "Low-level HDF5 functions for dimension scales (H5DS).",
+  "doc": "Make a dataset a dimension scale, and label the dimensions of a dataset, which count from 0.",
+  "examples": [
+   {
+    "code": "h5create('s.h5', '/x', [3 2])\nf = H5F.open('s.h5', 'H5F_ACC_RDWR', 'H5P_DEFAULT');\nd = H5D.open(f, 'x');\nH5DS.set_label(d, 0, 'depth');\nH5DS.get_label(d, 0)",
+    "expected": "\nans =\n\n    'depth'\n\n"
+   }
+  ],
+  "differs": [
+   "Refused: H5DS.attach_scale, H5DS.detach_scale, H5DS.iterate_scales."
+  ],
+  "status": "partial",
+  "see_also": [
+   "h5read",
+   "h5info"
+  ],
+  "tags": [
+   "files"
+  ],
+  "aliases": [
+   "H5DS.is_scale",
+   "H5DS.set_scale",
+   "H5DS.get_scale_name",
+   "H5DS.get_label",
+   "H5DS.get_num_scales"
+  ]
+ },
+ {
+  "name": "H5Z.filter_avail",
+  "kind": "function",
+  "signature": "avail = H5Z.filter_avail(filterID)\nconfig = H5Z.get_filter_info(filterID)",
+  "summary": "Low-level HDF5 functions for filters (H5Z).",
+  "doc": "Whether a filter can be used: deflate, shuffle and fletcher32 can.",
+  "examples": [
+   {
+    "code": "H5Z.filter_avail('H5Z_FILTER_FLETCHER32')",
+    "expected": "\nans =\n\n     1\n\n"
+   }
+  ],
+  "differs": [
+   "SZIP, n-bit and scale-offset are not available, as they can be in MATLAB."
+  ],
+  "status": "partial",
+  "see_also": [
+   "h5read",
+   "h5info"
+  ],
+  "tags": [
+   "files"
+  ],
+  "aliases": [
+   "H5Z.get_filter_info"
+  ]
+ },
+ {
+  "name": "H5ML.get_constant_value",
+  "kind": "function",
+  "signature": "value = H5ML.get_constant_value(name)\nnames = H5ML.get_constant_names()",
+  "summary": "Helpers for MATLAB's low-level HDF5 functions (H5ML).",
+  "doc": "The numbers behind the names of the HDF5 library's constants, and the memory datatype of a dataset or attribute.",
+  "examples": [
+   {
+    "code": "H5ML.get_constant_value('H5T_ORDER_BE')",
+    "expected": "\nans =\n\n     1\n\n"
+   }
+  ],
+  "differs": [
+   "A predefined datatype is an H5ML.id object, not an int64 number.",
+   "H5ML.get_constant_names lists the constants that Sagebrush has.",
+   "Refused: H5ML.get_function_names."
+  ],
+  "status": "partial",
+  "see_also": [
+   "h5read",
+   "h5info"
+  ],
+  "tags": [
+   "files"
+  ],
+  "aliases": [
+   "H5ML.compare_values",
+   "H5ML.get_constant_names",
+   "H5ML.get_mem_datatype"
+  ]
+ },
+ {
+  "name": "H5.open",
+  "kind": "function",
+  "signature": "H5.open()\nH5.close()",
+  "summary": "Low-level HDF5 functions for the library as a whole (H5).",
+  "doc": "They are accepted and do nothing, as no library is started.",
+  "examples": [
+   {
+    "code": "H5.open()\nH5.garbage_collect()\ndisp('ready')",
+    "expected": "ready\n"
+   }
+  ],
+  "differs": [
+   "Refused: H5.get_libversion, H5.set_free_list_limits."
+  ],
+  "status": "partial",
+  "see_also": [
+   "h5read",
+   "h5info"
+  ],
+  "tags": [
+   "files"
+  ],
+  "aliases": [
+   "H5.close",
+   "H5.garbage_collect"
+  ]
+ }
+]

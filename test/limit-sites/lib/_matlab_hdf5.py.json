@@ -1,0 +1,77 @@
+{
+ "lib/_matlab_hdf5.py :: Object._save_chunks :: nd, cap = len(chunk), 2 * f.chunk_k #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing of ours: maxdims are the largest dimensions a dataset states, cap is the format's fixed number of entries in a B-tree node, and a chunk's inflated size is the one the file gives"
+ },
+ "lib/_matlab_hdf5.py :: Object._save_chunks :: parts = [level[i:i + cap] for i in range(0, len(level), cap)] #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing of ours: maxdims are the largest dimensions a dataset states, cap is the format's fixed number of entries in a B-tree node, and a chunk's inflated size is the one the file gives"
+ },
+ "lib/_matlab_hdf5.py :: Object._save_chunks :: size = 8 + 2 * f.so + cap * f.so + (cap + 1) * (16 + 8 * nd) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing of ours: maxdims are the largest dimensions a dataset states, cap is the format's fixed number of entries in a B-tree node, and a chunk's inflated size is the one the file gives"
+ },
+ "lib/_matlab_hdf5.py :: Object.chunks :: top = [-(-(m if m is not None else d) // c) for m, d, c in zip(sp.maxdims, sp.dims, chunk)] #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing of ours: maxdims are the largest dimensions a dataset states, cap is the format's fixed number of entries in a B-tree node, and a chunk's inflated size is the one the file gives"
+ },
+ "lib/_matlab_hdf5.py :: Object.set_extent :: if any(m is not None and d > m for d, m in zip(dims, sp.maxdims)): #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing of ours: maxdims are the largest dimensions a dataset states, cap is the format's fixed number of entries in a B-tree node, and a chunk's inflated size is the one the file gives"
+ },
+ "lib/_matlab_hdf5.py :: Object.set_extent :: self.put(M_SPACE, encode_space(Space(dims, sp.maxdims), f.sl)) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing of ours: maxdims are the largest dimensions a dataset states, cap is the format's fixed number of entries in a B-tree node, and a chunk's inflated size is the one the file gives"
+ },
+ "lib/_matlab_hdf5.py :: Object.set_extent :: self.put(M_SPACE, encode_space(Space(dims, sp.maxdims), f.sl)) #1": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing of ours: maxdims are the largest dimensions a dataset states, cap is the format's fixed number of entries in a B-tree node, and a chunk's inflated size is the one the file gives"
+ },
+ "lib/_matlab_hdf5.py :: Space :: \"\"\"an extent: dims () for a scalar, None for a null dataspace; maxdims with None for unlimited (or None: dims)\"\"\" #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing of ours: maxdims are the largest dimensions a dataset states, cap is the format's fixed number of entries in a B-tree node, and a chunk's inflated size is the one the file gives"
+ },
+ "lib/_matlab_hdf5.py :: Space :: __slots__ = (\"dims\", \"maxdims\") #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing of ours: maxdims are the largest dimensions a dataset states, cap is the format's fixed number of entries in a B-tree node, and a chunk's inflated size is the one the file gives"
+ },
+ "lib/_matlab_hdf5.py :: Space.__init__ :: def __init__(self, dims, maxdims=None): #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing of ours: maxdims are the largest dimensions a dataset states, cap is the format's fixed number of entries in a B-tree node, and a chunk's inflated size is the one the file gives"
+ },
+ "lib/_matlab_hdf5.py :: Space.__init__ :: self.maxdims = self.dims if maxdims is None else tuple(maxdims) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing of ours: maxdims are the largest dimensions a dataset states, cap is the format's fixed number of entries in a B-tree node, and a chunk's inflated size is the one the file gives"
+ },
+ "lib/_matlab_hdf5.py :: encode_space :: more = s.maxdims != s.dims #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing of ours: maxdims are the largest dimensions a dataset states, cap is the format's fixed number of entries in a B-tree node, and a chunk's inflated size is the one the file gives"
+ },
+ "lib/_matlab_hdf5.py :: encode_space :: out += b\"\".join([((1 << 8 * sl) - 1 if x is None else x).to_bytes(sl, \"little\") for x in s.maxdims]) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing of ours: maxdims are the largest dimensions a dataset states, cap is the format's fixed number of entries in a B-tree node, and a chunk's inflated size is the one the file gives"
+ },
+ "lib/_matlab_hdf5.py :: inflate :: if hasattr(zlib, \"_decompress_limited\"): #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing of ours: maxdims are the largest dimensions a dataset states, cap is the format's fixed number of entries in a B-tree node, and a chunk's inflated size is the one the file gives"
+ },
+ "lib/_matlab_hdf5.py :: inflate :: out = zlib._decompress_limited(bytes(data), size)[0] #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing of ours: maxdims are the largest dimensions a dataset states, cap is the format's fixed number of entries in a B-tree node, and a chunk's inflated size is the one the file gives"
+ }
+}
