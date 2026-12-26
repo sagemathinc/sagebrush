@@ -61,4 +61,20 @@ await rig("agents-project-coordinator", async (K) => {
   // ---- deleted
   await K.press(`${K.row(relay)} ~ .thread-more`); await K.item("Delete");
   ok(await both(null) && await seen(`/Sagebrush 2 has no coordinator now/.test(document.querySelector("#toast").textContent)`), "PC-deleted: its chat deleted: there's none, and that is said", [on(H1), await K.said()]);
+
+  // ---- nobody is signed in any more: the names are out of sight with the rest, and kept. (At a chat of this browser's own
+  //      in the project, which stays on the screen: its header has the name)
+  await K.press('#threads .thost[data-key="browser"] .tnew-host'); await P.until(`!!document.querySelector("#threads .thread.on")`);
+  await P.until(`!!document.querySelector("#editor textarea, #editor .mb-block")`);
+  if (await P.ev(`!document.querySelector("#editor textarea")`)) { const [x, y] = await P.ev(`(() => { const r = document.querySelector("#editor .mb-block").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`); for (const type of ["mousePressed", "mouseReleased"]) await P.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 }); await P.until(`!!document.querySelector("#editor textarea")`); }
+  await P.ev(`(document.querySelector("#editor textarea").focus(), true)`); await P.send("Input.insertText", { text: "say hello" }); await K.press("#send");
+  await P.until(`!!document.querySelector("#log .user")`);
+  const mine = await P.ev(`document.querySelector("#threads .thread.on").dataset.thread`), PLACE = `document.querySelector("#in-project:not([hidden])")?.textContent`;
+  d = await K.drag(K.row(mine)); await d.over(K.sec(S)); await d.drop();
+  ok(await seen(`${PLACE} === "Sagebrush 2"`), "PC-own: (a chat of this browser's own in it)", await K.said());
+  const NAMED = `/Sagebrush 2/.test(document.body.innerText)`, OUT = `document.querySelector("#signed-out")`;
+  await K.signed(null);
+  ok(await seen(`!!${OUT} && !!document.querySelector("#log .user") && !${NAMED} && document.readyState === "complete"`, 15_000) && await P.ev(`/Sagebrush 2/.test(localStorage.getItem("sb-projects-v1"))`), "PC-hidden: signed out elsewhere: no project's name is shown, and they're still kept here", await P.ev(`[${PLACE}, document.querySelector("#threads").innerText.slice(0, 300)]`));
+  await K.signed("acct-1");
+  ok(await seen(`!${OUT} && ${PLACE} === "Sagebrush 2" && ${NAMED}`, 15_000), "…signed in again: they're back", await P.ev(PLACE));
 });

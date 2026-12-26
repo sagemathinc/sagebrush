@@ -19,11 +19,11 @@ export { until };
 /** `run(K)`, then everything is stopped. */
 export async function rig(suite, run) {
   const { ok, done } = check(suite);
-  let dist;
+  let dist, who = "acct-1";
   const port = await startServe(() => (dist = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
   const site = Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 60, fetch: async (r) => {
     const u = new URL(r.url);
-    if (u.pathname === "/api/share/me") return Response.json({ account_id: "acct-1", name: "Ada", email: "ada@example.com", usage: 0, limits: null });
+    if (u.pathname === "/api/share/me") return !who ? new Response("", { status: 401 }) : Response.json({ account_id: who, name: "Ada", email: "ada@example.com", usage: 0, limits: null });
     const a = await fetch(`http://127.0.0.1:${port}${u.pathname}${u.search}`), headers = new Headers(a.headers);
     for (const h of ["content-encoding", "content-length", "transfer-encoding"]) headers.delete(h);
     return new Response(a.body, { status: a.status, headers });
@@ -43,6 +43,8 @@ export async function rig(suite, run) {
       names: (H) => [...projectsOf(H.global.all()).values()],
       chat: (H, title) => H.chats.create("claude", title).id,
       shot: async (name) => { if (process.env.SHOTS) { await sleep(250); writeFileSync(join(process.env.SHOTS, `${name}.png`), Buffer.from((await P.send("Page.captureScreenshot", { format: "png" })).data, "base64")); } },
+      /** the site says from now on that `id` is signed in here (null: nobody), and the page is looked at again */
+      async signed(id) { who = id; await sleep(5100); await P.ev(`(window.dispatchEvent(new Event("focus")), true)`); },
       dark: (on) => P.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: on ? "dark" : "light" }] }),
       size: (width, height, mobile = false) => P.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: mobile ? 2 : 1, mobile }),
       async pair(H) {

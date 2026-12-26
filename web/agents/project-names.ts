@@ -1,12 +1,14 @@
 // What the person's projects are called, as this page last knew (page/projects.ts writes it, from the page's copy of the
 // global records): for the list as the page starts, and for the windows that are files of their own. A host's word is
 // never in it.
-import { PROJECTS_KEY } from "../workspace/hostlink/sign-out";
+import { copyHidden, PROJECTS_KEY } from "../workspace/hostlink/sign-out";
 
 export type Named = { id: string; name: string; gone?: true; /** which chat coordinates it, on which host, and its name there; null: none any more */ coordinator?: { host: string; chat: string; name: string } | null };
 let was: string | null = null, l: Named[] = [];
-/** All of them, by name. */
+/** All of them, by name. (None while an account's notes and board are out of sight here, as nobody, or not certainly that
+ *  one, is signed in: the names are kept with them.) */
 export function projectNames(): Named[] {
+  if (copyHidden()) return [];
   let s: string | null = null;
   try { s = localStorage.getItem(PROJECTS_KEY); } catch {}
   if (s === was) return l;
