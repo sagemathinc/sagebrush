@@ -48,6 +48,8 @@ export const MY_FILES = {
   pullUpMs: 5 * 60_000,
   /** a local change is synced this long after it (a burst of saves goes up as one) */
   settleMs: 800,
+  /** a notebook's save counted and synced this long after the first of a run of them (they are saved as they are typed) */
+  docMs: 2000,
   /** the pending count read again at most this often */
   countMs: 250,
   /** one request to Cloud at most (its body read included): a connection that hangs fails the sync, which is tried
@@ -273,6 +275,8 @@ export class MyFiles {
   private turn: object | null = null;
   private timers: (() => void)[] = [];
   private settle: ReturnType<typeof setTimeout> | null = null;
+  /** a notebook was saved: the look that is to follow (watchNotebooks) */
+  private docs: ReturnType<typeof setTimeout> | null = null;
   private counting: ReturnType<typeof setTimeout> | null = null;
   /** something changed while the count was read: read again */
   private countAgain = false;
@@ -619,10 +623,12 @@ export class MyFiles {
       });
       this.post({ t: "clear" });
       // (the lock of the tab that syncs is this one's from here to the end: no other syncs without it)
-      if (this.releaseLock || !this.locks()) this.clearing!.alone();
+      const mine = !!this.releaseLock || !this.locks();
+      if (mine) this.clearing!.alone();
       if (!(await alone)) return await none();
       if (this.settle) clearTimeout(this.settle);
       await sync.ended();
+      if (!mine) await read.caughtUp();
       if (o.read && this.online()) await Promise.race([read.check(), new Promise<void>((r) => setTimeout(r, MY_FILES.aloneMs))]).catch((e) => console.warn("my files: read back", e));
       const files = read.files();
       const stay = open.filter((p) => files.delete(p.slice(1).normalize("NFC")));
@@ -716,29 +722,30 @@ export class MyFiles {
   }
 
   // ---- the sync, this tab's or another's
-  private volume(vid: string, repo: Repo | null): { sync: VolumeSync; files: Copy } {
+  private volume(vid: string, repo: Repo | null): { sync: VolumeSync; files: Copy; read: ReadBack } {
     const { ws } = this.h;
     const files = myFilesFiles(ws, { scope: vid, owned: (entries) => this.owned(entries), adopt: (e) => this.adopt(e), away: (at) => awayFrom(this.me, at), disown: (e) => this.disown(e), ...(this.store ? { store: this.store } : {}) });
-    // (what a pull wrote here was read from Cloud)
+    // (what a pull wrote here was read from Cloud; told to this sync's own record, also as the page has let go of it)
     const write = files.write;
     files.write = async (path, bytes, ...how) => {
       const r = await write(path, bytes, ...how);
-      if (r === true) await this.read?.pulled(path, bytes);
+      if (r === true) await read.pulled(path, bytes);
       return r;
     };
     // (without a store of its own given, VolumeSync's: the page's, and what it agreed in memory where storage is denied)
     const sync = new VolumeSync(files, { vid, client: this.client, device: this.h.device, ...(repo ? { repo } : {}), ...(this.h.store ? { store: this.h.store } : {}), ...(this.h.hooks ? { hooks: this.h.hooks } : {}) });
-    return { sync, files };
+    const read = new ReadBack({ sync, files, client: this.client, store: this.store, open: async () => (await this.h.keys.open(vid)).repo });
+    return { sync, files, read };
   }
   private attach(vid: string, repo: Repo | null) {
-    const { ws } = this.h, { sync, files } = this.volume(vid, repo);
+    const { ws } = this.h, { sync, files, read } = this.volume(vid, repo);
     this.sync = sync;
     this.copy = files;
-    this.read = new ReadBack({ sync, files, client: this.client, store: this.store, open: async () => (await this.h.keys.open(vid)).repo });
+    this.read = read;
     this.set({ vid, state: repo ? "syncing" : "locked", ...(repo ? { need: undefined } : {}) });
     sync.onState((s) => { this.syncState = s; this.onSyncState(s); });
     const unwatch = ws.watch(() => { this.recount(); if (this.view.holder) this.kick(MY_FILES.settleMs); });
-    this.timers.push(unwatch);
+    this.timers.push(unwatch, this.watchNotebooks());
     // (other tabs: the holder's state, and flush requests)
     this.post({ t: "view?" });
     // (a tab that doesn't sync, visible: the one that does looks for others' changes, though it may be hidden itself)
@@ -764,9 +771,25 @@ export class MyFiles {
     void navigator.storage?.persist?.().catch(() => {});
   }
 
+  /** A notebook's saves (its page's, in this tab or another) aren't changes of the workspace's list, which `watch` tells
+   *  of: the notebooks' own channel (web/notebook/stores.js) does. */
+  private watchNotebooks(): () => void {
+    if (typeof BroadcastChannel !== "function") return () => {};
+    const ch = new BroadcastChannel("sagebrush-notebooks");
+    ch.onmessage = (ev) => {
+      const id = (ev.data as { id?: unknown } | null)?.id;
+      if (typeof id !== "string") return;
+      this.sync?.files.saved?.(id);
+      this.docs ??= setTimeout(() => { this.docs = null; this.recount(); if (this.view.holder) this.kick(0); }, MY_FILES.docMs);
+    };
+    return () => { ch.close(); if (this.docs) clearTimeout(this.docs); this.docs = null; };
+  }
+
   private async becomeHolder() {
     if (this.stopped) return;
     if (this.clearing) return this.clearing.alone();
+    // (what that one read back is known here before this one's first sync moves on from there)
+    this.read?.known();
     // (taken over from another tab: what that one last said stands until this one finds otherwise)
     const said = this.view.state === "saved" || this.view.state === "waiting";
     this.set({ holder: true, ...(this.online() ? (said ? {} : { state: "syncing" as const }) : { state: "offline" as const }) });
@@ -790,7 +813,7 @@ export class MyFiles {
     //  asks for others' itself ("look"))
     const t = setInterval(() => {
       const seen = document.visibilityState === "visible";
-      if (!seen) this.recount();
+      this.recount();
       if ((seen || this.view.pending > 0 || this.told) && !this.sync?.busy && !quiet()) this.kick(0);
     }, MY_FILES.pullMs);
     this.timers.push(() => { feed.stop(); removeEventListener("online", online); removeEventListener("offline", offline); document.removeEventListener("visibilitychange", visible); clearInterval(t); });
@@ -916,6 +939,8 @@ export class MyFiles {
 
   // ---- the view
   private onSyncState(s: SyncState | null) {
+    // (what a pull brought counts as read back once it's done, whatever comes of what is sent after it)
+    if (s && s.state !== "pulling") this.read?.keep();
     if (!this.sync || this.clearing) return;
     if (!this.view.holder) {
       // (another tab syncs: its state, this tab's own count)
@@ -1077,7 +1102,9 @@ export class MyFiles {
     // (another tab syncs only once no sync of this one's runs)
     const release = this.releaseLock;
     this.releaseLock = null;
-    if (release) void (this.sync?.ended() ?? Promise.resolve()).then(release);
+    // (…and once what it brought until then is kept as read back: that tab may be about to delete these files' copies)
+    const read = this.read, over = this.sync?.ended() ?? Promise.resolve();
+    if (release) void over.then(() => { try { read?.keep(); } catch (e) { console.warn("my files: read back", e); } }).then(release);
     try { this.ch?.close(); } catch {}
     this.ch = null;
     this.sync?.stop();

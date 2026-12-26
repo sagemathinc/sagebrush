@@ -912,6 +912,24 @@ try {
     await offline(g, false);
     await quiet(g.until(`mf.sync?.unlocked`, 20000)); await trySend(g); await trySend(a);
     ok((await hasText(a, "two, not sent")) && (await hasText(a, "never sent")) && (await a.ev(`get("/wipe/sent.txt")`)) === "sent", "36: …online again, they go up, and what was deleted here is still in Cloud", await a.ev(names));
+    // (a page closed right after a sync, before anything was looked up in Cloud, and by the next page removed)
+    await g.ev(`put("/wipe/late.txt", "sent, not looked up")`); await trySend(g);
+    const again = async () => { await open(g, origins[1].origin + "/"); await g.ev(`open_("mf-g").then(() => (m.MY_FILES.readMs = 1e9, boot({ device: "dev-g" })))`); await g.until(`!!mf.sync`, 20000); };
+    await again();
+    const r4 = await g.ev(`mf.clear()`), l4 = await g.ev(names);
+    ok(r4.done && !l4.includes("/new.txt:file") && !l4.includes("/wipe/sent.txt:file") && l4.includes("/wipe/late.txt:file"), "36: a page closed right after a sync: in the next one, what a pull brought is deleted still, and what was only sent is kept", { r4, l4 });
+    // (another tab takes the sync over, and there is more to pull)
+    await quiet(g.until(`mf.sync?.unlocked`, 20000)); await trySend(g);
+    const w = await devices[1].tab(); await open(w, origins[1].origin + "/"); await w.ev(`open_("mf-g").then(() => (m.MY_FILES.readMs = 1e9, boot({ device: "dev-g" })))`);
+    await a.ev(`put("/wipe/more.txt", "one more")`); await trySend(a); await trySend(g);
+    await g.ev(`(mf.stop(), true)`);
+    await w.until(`view().holder`, 20000);
+    await a.ev(`put("/wipe/more2.txt", "two more")`); await trySend(a); await trySend(w);
+    const r5 = await w.ev(`mf.clear()`), l5 = await w.ev(names);
+    ok(r5.done && !["/new.txt", "/wipe/sent.txt", "/wipe/more.txt", "/wipe/more2.txt"].some((x) => l5.includes(x + ":file")) && l5.includes("/wipe/late.txt:file"), "36: …and in a tab that takes the sync over", { r5, l5 });
+    await quiet(w.until(`mf.sync?.unlocked`, 20000)); await trySend(w);
+    await w.send("Page.close").catch(() => {});
+    await again(); await quiet(g.until(`mf.sync?.unlocked`, 20000)); await trySend(g);
     // (three tabs: the one that syncs, one that waits to, and the one that deletes, which asked for its turn last)
     const more = [];
     for (let i = 0; i < 2; i++) { const t = await devices[1].tab(); await open(t, origins[1].origin + "/"); await t.ev(`open_("mf-g").then(() => boot({ device: "dev-g" }))`); more.push(t); }
@@ -1266,6 +1284,34 @@ try {
     const after = await p.ev(`cl.then(async (r) => [r.done, await get("/l55/same.txt"), await get("/l55/slow.txt")])`);
     ok(J([midway, after]) === J([[false, "same one"], [true, null, null]]), "55: while a sync runs nothing is deleted yet; once it has ended, what it brought is too", { midway, after });
     await p.send("Page.close").catch(() => {});
+    // (what a pull brought, and then nothing could be sent: known after a reload all the same)
+    p = await devices[1].tab(); await open(p, origins[1].origin + "/"); await p.ev(start); await trySend(p); await p.ev(`mf.read.check()`);
+    await offline(p, true); await p.until(`navigator.onLine === false`);
+    await p.ev(`put("/l55/outgoing.txt", "not sent")`);
+    await a.ev(`put("/l55/incoming.txt", "came")`); await trySend(a);
+    origins[1].refuse((method, url) => /\/commit$/.test(url));
+    await offline(p, false);
+    await quiet(p.until(`get("/l55/incoming.txt").then((t) => t === "came" && view().state === "error")`, 20000));
+    const refused = await p.ev(`view().state`);
+    await p.send("Page.close").catch(() => {});
+    p = await devices[1].tab(); await open(p, origins[1].origin + "/"); await p.ev(start);
+    const kept55 = await p.ev(`mf.clear({ hold: true }).then(async (r) => [r.done, await get("/l55/incoming.txt"), await get("/l55/outgoing.txt")])`);
+    ok(refused === "error" && J(kept55) === J([true, null, "not sent"]), "55: a pull, then an upload that's refused, and a reload: what the pull brought is deleted, what wasn't sent stays", { refused, kept55 });
+    origins[1].refuse(null);
+    await p.send("Page.close").catch(() => {});
+    // (another tab deletes while this one writes the last file of a pull)
+    p = await devices[1].tab(); await open(p, origins[1].origin + "/"); await p.ev(start); await trySend(p); await p.ev(`mf.read.check()`);
+    const o55 = await devices[1].tab(); await open(o55, origins[1].origin + "/"); await o55.ev(start);
+    await p.ev(`(() => { const f = mf.sync.files, w = f.write; f.write = async function (...x) { if (x[0] === "l55/last.txt") { window.writing = true; await new Promise((r) => (window.goOn = r)); } return w.apply(this, x); }; return true; })()`);
+    await a.ev(`put("/l55/last.txt", "the last one")`); await trySend(a);
+    await p.ev(`(void mf.sync.sync(), true)`);
+    await p.until(`window.writing === true`, 20000);
+    await o55.ev(`(m.MY_FILES.aloneMs = 15000, window.cl = mf.clear({ hold: true }), true)`);
+    await new Promise((r) => setTimeout(r, 1500));
+    await p.ev(`(goOn(), true)`);
+    const last = await o55.ev(`cl.then(async (r) => [r.done, await get("/l55/last.txt"), await get("/l55/same.txt")])`);
+    ok(J(last) === J([true, null, null]), "55: another tab deletes while this one writes the last file it pulled: once that's written it goes too", last);
+    for (const t of [p, o55]) await t.send("Page.close").catch(() => {});
     // (a tab that lets go of its files, but goes on syncing)
     p = await devices[1].tab(); await open(p, origins[1].origin + "/"); await p.ev(start); await trySend(p); await p.ev(`mf.read.check()`);
     const q = await devices[1].tab(); await open(q, origins[1].origin + "/"); await q.ev(start);
@@ -1432,8 +1478,9 @@ try {
     await trySend(p);
     await quiet(p.until(`mf.feed?.up`, 10000));
     // (a look that has read where the volume is, and goes on only when told)
-    // (from rest: one asked for while another runs is followed by a second in any case)
-    await p.ev(`(async () => { await sleep(500); while (mf.sync.busy || mf.settle) await sleep(20); const c = mf.client, h0 = c.head; c.head = async function (...x) { c.head = h0; const r = await h0.apply(this, x); window.atHead = true; await new Promise((go) => (window.goOn = go)); return r; }; void mf.sync.sync(); return true; })()`);
+    // (from rest: one asked for while another runs is followed by a second in any case; and the notebooks just pulled are
+    //  followed by a look of their own)
+    await p.ev(`(async () => { await sleep(500); while (mf.sync.busy || mf.settle || mf.docs) await sleep(20); const c = mf.client, h0 = c.head; c.head = async function (...x) { c.head = h0; const r = await h0.apply(this, x); window.atHead = true; await new Promise((go) => (window.goOn = go)); return r; }; void mf.sync.sync(); return true; })()`);
     await p.until(`window.atHead === true`);
     await a.ev(`put("/told-43.txt", "sent while the other looked")`); await send(a);
     await quiet(p.until(`!!mf.told`, 10000));
