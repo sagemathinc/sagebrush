@@ -7462,7 +7462,7 @@ def _logic(op, a, b, pos):
 def _reduce(op, s, pos=None):
     if isinstance(s, MSeq) and any(x is _UNDEF for x in s):
         raise MagmaError("All of the sequence elements must be defined" if op in ("+", "*") else "Undefined sequence element", "'&%s'" % op, True, pos)
-    items = list(_iter(s))
+    items = _matalg().unordered(s, op) if op in ("+", "*") and isinstance(s, MSet) and _ff_lin_in(s) else list(_iter(s))
     if op in ("and", "or") and not all(isinstance(x, bool) for x in items):
         raise _bad_types("&" + op, (s,), pos)
     if not items:
@@ -7477,7 +7477,10 @@ def _reduce(op, s, pos=None):
         raise MagmaError("Illegal null sequence")
     r = items[0]
     for x in items[1:]:
-        if op in ("+", "*"):
+        if isinstance(r, _FFLIN) and op in ("+", "*"):
+            # (as r + x and r * x, a number of the matrices' universe as its scalar matrix)
+            r = _add(r, x, pos) if op == "+" else _mul(r, x, pos)
+        elif op in ("+", "*"):
             for y in (r, x):
                 if isinstance(y, _NOARITH):
                     raise MagmaError("Operation not defined on elements of type %s" % _type(y), "'&%s'" % op, True, pos)
@@ -14456,6 +14459,10 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
         if isinstance(x, _MFFMat) and isinstance(e, _smat.Matrix):
             y = _matalg()._by_value(x, Parent(e))
             y = y if isinstance(y, _smat.Matrix) else _NOCOERCE
+        elif isinstance(e, _MFFMat) and not e.is_algebra() and (_num(x) or _is_ff(x)):
+            # (the integer 0 alone goes into a module of matrices, as Magma's)
+            y = _ffm_new(e.F, [[e.F.K(0)] * e.ncols() for _ in range(e.nrows())]) if type(x) is int and not x else _NOCOERCE
+            y = y if y is _NOCOERCE else _ffm_like(e, y)
         elif _is_ff(e) or isinstance(e, (_MOrderElt, _MOrderFraction, _MFFPoly, _MFunRatElt, _MResElt, _AbElt, _sfrac.QuotientElement) + _FFLIN) or (_is_ff(x) and de in (("Z",), ("Q",))):
             # Coerce to the sample element's parent, as for a declared universe.
             y = _elt_into(x, e)

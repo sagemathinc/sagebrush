@@ -324,3 +324,24 @@ test("a range in a tuple stays a sequence beside a set, in the search for a tupl
   for (const s of ["{1, 2}", "{1..2}", "{F!2, F!1}"]) cases.push([`<I, ${s}> in {<I, {F!1, F!2}>};`, "true"]);
   same(cases);
 });
+
+test("&+ and &* of matrices over a finite field, and 0 appended to them, as Magma 2.18-5", () => {
+  const all = "F := GF(5); A := Matrix([[F!1, 2], [3, 4]]); R := Matrix(F, 2, 3, [1, 2, 3, 4, 0, 1]); P := R*Transpose(R); C := KMatrixSpace(F, 2, 2)![1, 2, 3, 4]; " +
+    "K<b> := GF(25); B := Matrix(K, 2, 2, [b, 1, 0, b]); D := Matrix(F, 2, 2, [0, 1, 0, 0]); J := Matrix(F, 2, 2, [0, 0, 1, 0]);";
+  same([[all, ""],
+    // (the fold by + and * from the left, of matrices of the algebra, of a module and of both)
+    ["&+[A, A] eq A+A, &*[A, A, A] eq A*A*A, &+[P, P] eq P+P, &*[P, P] eq P*P, &+[R, R] eq R+R, &+[C, C] eq C+C, &+[P, A, C] eq P+A+C;", "true true true true true true true"],
+    ["&+[A, A]; &*[A, A, A]; &+[P, P]; &*[P, P];", "[2 4]\n[1 3]\n[2 4]\n[1 3]\n[3 4]\n[4 4]\n[0 2]\n[2 3]"],
+    ["&*[D, J]; &+[A, B] eq A+B, &*[A, B] eq A*B;", "[1 0]\n[0 0]\ntrue true"],
+    ["Type(&+[P, P]), Type(&*[P, P]), Type(&+[A, A]), Type(&+[P, A]), Type(&+[P]);", "ModMatFldElt ModMatFldElt AlgMatElt AlgMatElt ModMatFldElt"],
+    ["&+[A, 2], &*[A, 2]; &*[A, b] eq b*Matrix(K, 2, 2, [1, 2, 3, 4]);", "[3 2]\n[3 1]\n[2 4]\n[1 3]\ntrue"],
+    // (sets: a sum in any order, a product of matrices that commute)
+    ["&+{A, 2*A}; &*{A, A^2, A^3}; &+{* D, D, J *}; &*{* A, A, A *}; &+{@ A, 2*A @}; &*{@ D, J @}; &+{P, 2*P};",
+      "[3 1]\n[4 2]\n[3 0]\n[0 3]\n[0 2]\n[1 0]\n[2 4]\n[1 3]\n[3 1]\n[4 2]\n[1 0]\n[0 0]\n[2 1]\n[1 1]"],
+    ["&+[i*A : i in [1..4]]; &*[A : i in [1..5]];", "[0 0]\n[0 0]\n[4 3]\n[2 1]"],
+    ["#Append([P], 0), Append([P], 0)[2] eq P-P, Append([R], 0)[2] eq R-R, Include([P], 0)[2] eq P-P, Insert([R], 1, 0)[1] eq R-R, Index([P, P-P], 0);", "2 true true true true 2"],
+    // (their product depends on Magma's order of the set, which isn't known here)
+    ["&*{D, J};", "Runtime error: the order of a set of matrices over a finite field is not \nsupported yet"],
+    ["Append([P], 1);", "Runtime error in 'Append': Cannot coerce element into the universe"],
+    ["Append([P], F!0);", "Runtime error in 'Append': Cannot coerce element into the universe"]]);
+});

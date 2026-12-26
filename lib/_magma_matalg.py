@@ -179,6 +179,17 @@ def ff_made_like(y, x):
     return x
 
 
+def unordered(s, op):
+    """The elements of the set s, matrices over a finite field, for &+ or &*, a multiset's as often as it has them.
+    Magma's order of them isn't known: a sum has the same value in each, a product where they commute."""
+    if s.kind == "indexed":
+        return list(s.items)
+    items = list(s.items)
+    if op == "*" and any(x.is_square() and x.M * y.M != y.M * x.M for i, x in enumerate(items) for y in items[:i]):
+        s._check_order()
+    return [x for x in items for _ in range(s.keys[s._item_key(x)][1] if s.kind == "multi" else 1)]
+
+
 def range_items(x, y):
     """The integers of the range x, which become matrices or a field's elements beside y's, admitted for that."""
     v = _stands(y)
