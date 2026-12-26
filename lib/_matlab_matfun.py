@@ -149,7 +149,7 @@ def _schur(A):
     far = max(_m._extreme(H, -300, 1100), 0)
     try:
         with np.errstate(all="ignore"):
-            Q, T = _schur_of(_m._scale2(H, far) if far else H)
+            Q, T = _schur_of(_m._scale2(H, far) if far else np.array(H))
     except ArithmeticError:
         far = _m._extreme(H, -300, 480)
         if far >= 0:

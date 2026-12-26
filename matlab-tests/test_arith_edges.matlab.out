@@ -142,3 +142,16 @@ double 1x3 [9101797211 6931471806 9101797211]
 double 1x3 [9101797211 6931471806 9101797211]
 logical 1x3 [true true true]
 logical 1x2 [true true]
+logical 1x1 true
+logical 1x1 true
+logical 1x2 [true true]
+logical 1x1 true
+logical 1x1 true
+logical 1x1 true
+logical 1x1 true
+logical 1x1 true
+logical 1x1 true
+logical 1x1 true
+logical 1x1 true
+logical 1x1 true
+double 1x2 [0 62832]
