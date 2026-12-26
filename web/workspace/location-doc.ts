@@ -725,5 +725,5 @@ export class LocationDoc {
   }
 
   /** Let go without writing (the page already closed it). */
-  dispose() { this.alive = false; this.off(); this.go?.(); }
+  dispose() { this.alive = false; this.off(); const f = this.go; this.held = this.go = null; f?.(); }
 }
