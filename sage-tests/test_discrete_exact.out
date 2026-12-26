@@ -1,0 +1,33 @@
+1 [1/3, 1/3, 1/3, 1/3]
+2 [9, 9, 9, 9, 9]
+3 [11/3, 11/3, 11/3, 11/3, 14/3, 14/3]
+4 TypeError
+5 TypeError
+6 [[1, 2], [2, 1]]
+7 [(2, 2), (2, 2)]
+8 (6, 8, [[0, 1], [0, 2], [1, 2]], [[3], [2, 1], [1, 1, 1]], 4)
+12 TypeError
+13 TypeError
+14 TypeError
+15 ValueError
+16 ValueError
+17 ValueError
+18 ValueError
+19 ValueError
+20 [True, True]
+21 True
+22 True
+23 True
+24 TypeError
+25 SagebrushMemoryError
+26 SagebrushMemoryError
+27 SagebrushMemoryError
+28 SagebrushMemoryError
+29 SagebrushMemoryError
+30 SagebrushMemoryError
+31 SagebrushMemoryError
+32 [True, True, True, True, True, True, True, True]
+33 True
+34 True
+35 [1, 1, 1]
+36 [True, True, 1, 1]

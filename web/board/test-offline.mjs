@@ -113,7 +113,11 @@ try {
   unpublished = true;
   const fromOwn = await ev("window.sagebrush.board.exportHtml({ python: true }).catch((e) => 'failed: ' + e.message)");
   unpublished = false;
-  check(fromOwn === withPy, "with its engine not published (a dev site), the file with Python is made all the same: " + String(fromOwn).slice(0, 80));
+  // (each says the day it was made: another one, if midnight UTC came between them)
+  const made = (f) => String(f).replace(/, exported \d{4}-\d\d-\d\d">/, ', exported">'), [a, b] = [made(withPy), made(fromOwn)];
+  let differ = 0;
+  while (differ < a.length && a[differ] === b[differ]) differ++;
+  check(a === b && a.includes(', exported">'), "with its engine not published (a dev site), the file with Python is made all the same" + (a === b ? "" : `: ${a.length} and ${b.length} characters, another from ${differ}: ${JSON.stringify([a, b].map((f) => f.slice(Math.max(0, differ - 60), differ + 60)))}`));
   const fa = join(dir, "with-python.html"), fb = join(dir, "without-python.html");
   writeFileSync(fa, withPy); writeFileSync(fb, withoutPy);
   check(libSrc.length > 5 && libSage.length === 3 && parts(withPy).sort().join() === [...libSage, ...libSrc, ...runtimeParts].sort().join(), "the file in offline mode carries every part, the whole Python library and Sage's compiled modules too (a Python board may become a Sage one): " + parts(withPy).join());

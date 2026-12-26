@@ -1,0 +1,22 @@
+== assign-callable-merge
+[True]
+== method-collisions
+[True, True, True]
+== column-values
+[[7], [8], [9], [10]]
+== ordinary-column
+[11]
+== assigned-collisions
+[[True], [7], [8], [9], [10], ['k']]
+== empty-merge
+True
+== duplicate-merge
+[True, (1, 2)]
+== empty-to_csv
+True
+== duplicate-to_csv
+[True, (1, 2)]
+== empty-assign
+True
+== duplicate-assign
+[True, (1, 2)]

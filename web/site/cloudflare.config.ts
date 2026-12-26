@@ -20,6 +20,8 @@ import * as devEntrypoint from "./src/dev.ts" with { type: "cf-worker" };
 export default defineConfig({
   worker: ({ mode }) => {
     const dev = mode === "dev";
+    // (this folder's production config has the live site's name but not all its parts: deployed, it would replace the site)
+    if (!dev) throw new Error("web/site builds only with --mode dev: the hosted site is deployed only by its GitHub workflows (cloud-dev, cloud-prod)");
     return {
       name: dev ? "sagebrush-site-dev" : "sagebrush-site",
       compatibilityDate: "2026-10-01",

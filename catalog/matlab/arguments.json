@@ -1,0 +1,66 @@
+[
+  {
+    "name": "nargin",
+    "kind": "function",
+    "signature": "nargin\nnargin(fun)",
+    "summary": "Counts inputs in the current call or in a function definition.",
+    "doc": "Pass a name or handle to inspect the declaration. A final `varargin` makes the count negative.",
+    "examples": [
+      {
+        "code": "disp(nargin(@(x)x))",
+        "expected": "     1\n"
+      }
+    ],
+    "differs": [
+      "Built-in function declarations are unavailable."
+    ],
+    "status": "partial"
+  },
+  {
+    "name": "narginchk",
+    "kind": "function",
+    "signature": "narginchk(minArgs, maxArgs)",
+    "summary": "Checks how many inputs the caller supplied.",
+    "doc": "Raises an error if the number of inputs falls outside the inclusive bounds. Use `Inf` for an unbounded upper end.",
+    "examples": [
+      {
+        "code": "disp(identity(3))\nfunction y = identity(x)\nnarginchk(1,1)\ny=x;\nend",
+        "expected": "     3\n"
+      }
+    ],
+    "differs": [],
+    "status": "full"
+  },
+  {
+    "name": "nargout",
+    "kind": "function",
+    "signature": "nargout\nnargout(fun)",
+    "summary": "Counts outputs in the current call or in a function definition.",
+    "doc": "Pass a name or handle to inspect the declaration. A final `varargout` makes the count negative.",
+    "examples": [
+      {
+        "code": "disp(nargout(@pair))\nfunction [a,b] = pair(x)\na=x; b=-x;\nend",
+        "expected": "     2\n"
+      }
+    ],
+    "differs": [
+      "Built-in and anonymous function declarations are unavailable."
+    ],
+    "status": "partial"
+  },
+  {
+    "name": "nargoutchk",
+    "kind": "function",
+    "signature": "nargoutchk(minArgs, maxArgs)\nmsg = nargoutchk(minArgs, maxArgs, numArgs)\ns = nargoutchk(minArgs, maxArgs, numArgs, 'struct')",
+    "summary": "Checks how many outputs the caller requested.",
+    "doc": "Raises an error if the number of outputs falls outside the inclusive bounds. Use `Inf` for an unbounded upper end.",
+    "examples": [
+      {
+        "code": "disp(identity(3))\nfunction y = identity(x)\nnargoutchk(1,1)\ny=x;\nend",
+        "expected": "     3\n"
+      }
+    ],
+    "differs": [],
+    "status": "full"
+  }
+]

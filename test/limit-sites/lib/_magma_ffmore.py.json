@@ -1,0 +1,17 @@
+{
+ "lib/_magma_ffmore.py :: _ffm_from_sequence :: budget = [_ffsub.WORK] # (one allowance for all entries) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "one existing ff.work budget shared by all entries of a sequence coerced into a KMatrixSpace"
+ },
+ "lib/_magma_ffmore.py :: _ffm_from_sequence.entry :: return F._magma_coerce(x, budget) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "passes the shared ff.work allowance through every entry"
+ },
+ "lib/_magma_ffmore.py :: _ffm_from_sequence.entry :: return _ff_into(F, x, budget, \"'!'\") #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "passes the shared ff.work allowance through every entry"
+ }
+}

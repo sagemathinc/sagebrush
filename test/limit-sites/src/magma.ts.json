@@ -64,6 +64,11 @@
   "owner": "Magma translator",
   "reason": "the Magma translator's parser protection: a statement past the parser's budget, past what the engine compiles (brackets with indentation, indentation alone), or with an operator chain past its cap is refused in words, never a host stack overflow or Python error"
  },
+ "src/magma.ts :: skipCtor :: return `_m._unsupported(${JSON.stringify(kind)}, ${pos})`; #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "Defer a constructor without an implementation to a runtime refusal."
+ },
  "src/magma.ts :: tooDeep :: const room = MAX_PY_NEST - Math.ceil(level / 5); #0": {
   "class": "1",
   "disposition": {

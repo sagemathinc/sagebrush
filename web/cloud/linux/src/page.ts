@@ -23,13 +23,13 @@ export const PAGE = `<!doctype html>
 `;
 
 // The page owns its framing policy. It never applies to scripts or assets.
-export function pageHeaders(ancestors: string): Record<string, string> {
+export function pageHeaders(ancestors: string, relay: string): Record<string, string> {
   return {
     "content-security-policy": [
       "default-src 'none'",
       "script-src 'self' 'wasm-unsafe-eval'",
       "worker-src 'self'",
-      "connect-src 'self' https://dev.sagebrush.space wss://relay-dev.sagebrush.cloud",
+      `connect-src 'self' https://dev.sagebrush.space ${relay}`,
       "img-src 'self' data:",
       "style-src 'self'",
       `frame-ancestors ${ancestors}`,

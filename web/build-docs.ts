@@ -8,6 +8,7 @@ import { Marked, type Tokens } from "marked";
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { textRenderer } from "./markdown-text";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SITE = "https://sagebrush.space";
@@ -29,6 +30,8 @@ h2:hover a.self, h2:target a.self { visibility: visible; }
 :target { scroll-margin-top: 1rem; } h2:target { background: var(--hit); }
 a { color: var(--link); }
 input[type=search] { width: 100%; font: inherit; padding: 0.5rem 0.7rem; border: 1px solid var(--rule); border-radius: 6px; background: var(--bg); color: var(--fg); }
+table { border-collapse: collapse; } th, td { padding: 0.25rem 0.9rem 0.25rem 0; border-bottom: 1px solid var(--rule); text-align: left; } th[align=right], td[align=right] { text-align: right; }
+pre { overflow-x: auto; padding: 0.7rem 0.9rem; border: 1px solid var(--rule); border-radius: 6px; font-size: 0.85rem; line-height: 1.45; }
 ul.toc { list-style: none; padding: 0; } ul.toc li { margin: 0.35rem 0; } ul.toc .snip { color: var(--muted); font-size: 0.9rem; display: block; }
 `;
 
@@ -41,9 +44,12 @@ export function renderTopic(topic: string, md: string): { title: string; descrip
   const description = md.match(/^<!--\s*description:\s*([\s\S]*?)-->/)?.[1].replace(/\s+/g, " ").trim() ?? "";
   const title = src.match(/^# (.+)$/m)?.[1].trim() ?? topic;
   const ids = new Set<string>();
+  // (raw HTML stays as written: this build reads only web/docs/, files reviewed in this repository, never a person's or
+  //  imported text)
   const m = new Marked({ gfm: true });
   m.use({
     renderer: {
+      ...textRenderer,
       heading({ tokens, depth, text }: Tokens.Heading) {
         if (depth !== 2) return `<h${depth}>${this.parser.parseInline(tokens)}</h${depth}>\n`;
         const hit = /\s*\{#([a-z0-9-]+)\}\s*$/.exec(text);

@@ -1,0 +1,151 @@
+# A host's folder in the person's cloud
+
+One folder of a host is saved to the person's account on a Sagebrush site, encrypted on the host, so the browser can
+list it and open its files while the host is off. Off until the person turns it on. The host is the only writer: the
+copy follows the folder, never the other way round.
+
+The parts: `host/src/drive/` (the host), `web/cloud/hostdrive/` (the site's account side, the same code on the hosted
+site and on a self-hosted one), `web/cloud/store/` (the store, sb-store), and the page's part, which isn't there yet:
+until it is, nothing turns this on.
+
+## Who makes the volume, who holds its key
+
+1. In the browser, on the site the person is signed in to, they choose a folder. The host is asked first whether it
+   reaches that site (`drive.reach`): an address such as `http://localhost:8080` is the browser's own machine, and may
+   be nothing, or something else, to the host. If it doesn't, the page says so and nothing more happens. Then the host
+   measures the folder (`drive.look`) and the page says how many files and how much; nothing is sent before they press
+   "Save in Cloud".
+2. The browser asks the site for a place for this host (`POST /api/drive/v1/hosts`, by the session). The site makes one
+   volume per account and host, with a storage limit, and answers its name and a **grant**: a random secret that lets
+   its holder ask for short-lived write access to that one volume. The site keeps the grant's SHA-256 only.
+3. The browser hands the site's address, the volume and the grant to the host over their paired, end to end encrypted
+   channel (`drive.on`). The host asks for its first credentials before it keeps anything: refused, or the site not
+   reached, nothing is on, and the page has the site take the grant back.
+4. The host makes the volume's password (32 random bytes), and keeps it and the grant in `drive/drive.json` in its state
+   folder (0600). The password never goes to the site.
+
+## Credentials
+
+- **The host writes** with credentials the site mints for its grant (`POST /api/drive/v1/token`): this volume only,
+  short-lived, no deleting. They're in memory only: given to the saving process on its standard input, never in a file,
+  an argument, an environment variable or a log line. An agent's process and tools are never given any of it.
+- **The browser reads** through the site, by the person's session (`GET /api/drive/v1/object?host=…&key=…`): the
+  site has the read access, and the browser never holds a store credential. The bytes are ciphertext.
+- **The browser's key**: a paired browser asks the host for the password (`drive.access`) while the host is on, and keeps
+  it on this device, sealed with a key that can't be exported. It's forgotten with the host, and at sign-out. A browser
+  that never met the host can't open its folder; passing the key on through the account's key chain is for later.
+
+## What the server can see
+
+That this account has a host with this id, when it saves, from which address, how many objects of which size, and which
+objects a browser reads. Not the folder's name, any file's name, size or bytes: everything stored is encrypted and
+authenticated (the restic v2 format) with keys made on the host. A server that lies can withhold the newest version or
+show an older one; it can't change a file. The browser refuses a version older than one it has seen.
+
+## When something is lost
+
+- **A stolen host**: "Turn off" in the page (it needs only the site) ends the host's access.
+- **A removed host** (forgotten in the browser): the page asks whether to delete the saved copy too. Kept, it still takes
+  its place at the site, and opens only in another browser paired with that host.
+- **The host and every paired browser** (or a sign-out in each): the password was only there, so nobody can open the
+  copy, the site's owner included.
+- **A signed-out browser** has no session, so it reads nothing from the site, and the kept password is gone from it.
+- **A removed device** (unpaired at the host): to be sure it can't open the copy, turn off, delete the saved copy, and
+  turn on again (a new volume, a new password).
+- **Agents on the host** run as the person's own user (files/place.ts says what that means): isolation from the host's
+  state folder is the isolation profiles' work, not this one's.
+
+## What is saved
+
+The files of one folder: names, bytes, modification times and permission bits. Left out, and said:
+
+- folders that programs make again: `node_modules`, `__pycache__`, virtual environments, `.cache`, tool caches and any
+  folder marked with a `CACHEDIR.TAG`; what the person adds to the list: a name, a pattern of names (`*.iso`), or a path,
+  where a star stands for a part of one name (`runs/*/*.tmp`).
+- a home folder's own settings, where sign-ins and keys are: the names right in it that start with a dot, and `Library`
+  (macOS) or `AppData` (Windows), also when the folder that's saved is one above the home folder. None of them can be
+  chosen as the folder itself. Putting a copy back goes by the same rule (`host/src/drive/settings.ts`).
+- `.git`: the person's choice, off at first: a repository's packs are rewritten often, are often big, and are usually
+  somewhere else already. What isn't pushed anywhere else is only on the host then; the page says so where it asks.
+- links, sockets and devices; files over 64 MB (the browser's own reading limit). Each is counted, and the first of
+  them named.
+- always, whatever the list says: the host's own state folder, and the one it hands its agents' files in.
+- what can't be read now: counted, and the version that was saved before stays. A folder or file that has another name by
+  now stays under the old one until it can be read, unless something new has that name. (It's known by its inode and when
+  that was made. When the host's list of what it saved is lost these aren't known: then what's gone from the folder stays
+  when it may be a folder or file that can't be read, or one that grew past 64 MB since the last save, as long as that's
+  there.) A file that was moved into such a folder since the last save
+  isn't seen there: it leaves the current version, and stays in the ones before.
+
+The folder is read by a process of its own, at low priority, one save at a time, in steps of 32 MB (a file bigger than
+that is a step of its own; very many small files are about ten steps), so memory stays bounded and a stop loses at most one step. A save starts a minute after the
+last change, at least five minutes after the save before it, and once every six hours in any case, since a watch can miss
+changes. Only changed files are read; when the host's list of what it saved is lost, each file is read once more, and what
+is stored already isn't sent again. What's gone from the folder is taken out of the copy last, after what's new is in it,
+and a file isn't written over in the copy before what was in it is saved under the name it has now, so a file that was
+moved is in every version there is on the way, also when a new file took its old name. Files whose names were exchanged
+go in one step, with nothing else when they're more than a step. (A move is known by which file it is, as above, or else
+by the file's size and time. Not covered: names exchanged among files of more than 128 MB together, a copy made without its time over a
+file that was saved, and files of one size and time that were exchanged by copying.) Sending is held to 1 MB/s unless the person chooses otherwise. On a line that
+fails, it waits longer each time, up to half an hour.
+
+A folder that is gone or empty, when it had files, isn't taken as "everything was deleted": the save stops and says so
+(a disk that isn't mounted looks like this).
+
+## At the storage limit
+
+The site gives each host's volume a limit (20 GB unless the site's owner sets another), and the store refuses a write
+past it. When the site's owner changes it, it holds for each host from the next time that asks for access. An account has
+copies of at most 20 hosts, and 40 with the ones still being deleted. Saving stops at the limit,
+the page says so, and what is saved stays readable. Nothing is ever deleted to make room. Older versions of files count:
+nothing prunes them yet. Until then, room is made by deleting the saved copy and saving again.
+
+## Turning it off, deleting
+
+Pause stops saving and keeps everything. Turn off ends the host's access as well; the saved copy stays, readable from
+the browsers that have its key. Delete removes the copy from the store; a write that was on its way then is waited for, by
+the site's daily job, before the copy counts as gone. When the store can't be told, the site says so and keeps note of it:
+the same asked again, the host's next access or the daily job tells it. Deleting the account deletes every host's copy,
+also while this is turned off for the site. Deleting everything one has shared doesn't: the account goes on, and so do they.
+
+## The saving program
+
+The files are written in the format the sb-cloud program reads (a restic v2 repository under `vols/<volume>/repo/`, and
+`HEAD`, moved by compare-and-swap), by the same WebAssembly core the page reads and writes the cloud drive with
+(`cloud-core/`), which is part of the host's executable. sb-cloud isn't needed: it can't leave a folder out, and no
+build of it is published. It does open these volumes (`web/cloud/hostdrive/test-drive.mjs` checks it where it's given
+one), so nobody needs this host to get their files back.
+
+A HEAD lists the repository's index files, one more at each step. Past 200 the host writes them again as few.
+
+## What a site needs
+
+- **Self-hosted**: `sagebrush-server drive --data DIR on`. The store runs in the site's own process, its objects in the
+  data folder; its two keys are made then, and kept in `config.json` (0600) with the site's others.
+- **Hosted** (nothing is bound yet, and the routes answer 404 until it is):
+  - the store Worker (`web/cloud/store`) deployed with an `ADMIN_KEYS` entry for the site, and a `CREATE_PER_MIN` that's
+    enough for all its people together (10 unless it's set);
+  - `DRIVE_STORE`: a service binding from the site to that Worker;
+  - `DRIVE_STORE_URL`: that Worker's public address, which hosts send to (its own `PUBLIC_URL`);
+  - `DRIVE_STORE_ADMIN`: a secret of the site, `<id>:<base64url key>`, the same entry (32 random bytes, a new one);
+  - `DRIVE_ACCOUNTS`: `*`, or the accounts that may use it (taken away, this is off, and what was being deleted still
+    goes; without the others above that waits till they're back); and, if 20 GB a host isn't right, `DRIVE_BYTES`;
+  - migration `0025_host_drives.sql` on the share database.
+
+## The host's verbs
+
+For the person's own paired clients only (a browser, the `sagebrush-host` program, an app), never another host, never an
+agent.
+
+| | |
+|---|---|
+| `drive.status {}` | on or off, the folder, the state, the last save, what was left out |
+| `drive.reach {site}` | whether the host reaches that site, and it's one that takes hosts' folders; 5 s at most |
+| `drive.look {folder, git?, skip?}` | how many files and bytes would be saved; reads no file, sends nothing |
+| `drive.on {folder, site, volume, grant, …}` | start saving this folder there |
+| `drive.set {paused?, git?, skip?, rate?}` | pause or go on; what is left out; how fast |
+| `drive.save {emptied?}` | save now; `emptied`: the folder is empty on purpose |
+| `drive.access {}` | the site, the volume and its password, the folder and the home folder, and the number of the last save, for a browser to read it |
+| `drive.off {}` | stop, and forget the grant (the password stays, so the same copy can go on later) |
+
+The host sends its clients `drive.changed` with the status, at most twice a second.

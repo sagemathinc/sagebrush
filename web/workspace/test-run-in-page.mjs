@@ -40,7 +40,7 @@ function setup(o = {}) {
     list: async () => { log.fallback++; if (o.todayDelay) await new Promise((r) => setTimeout(r, o.todayDelay)); throw new Error("today's run"); },
   };
   const host = {
-    ws: { runHost: () => ws }, WorkerKernel: class { constructor() { log.fallback++; throw new Error("today's run"); } }, RunnerWorker: class {}, runnerSrc: "runner/", sandbox: "ok",
+    ws: { runHost: () => ws }, WorkerKernel: class { static cantRun = () => null; constructor() { log.fallback++; throw new Error("today's run"); } }, RunnerWorker: class {}, runnerSrc: "runner/", sandbox: "ok",
     docTrees: () => [],
     inPage: (ref, path, g) => {
       log.asked++;

@@ -99,9 +99,8 @@ def _solve(solver, nargout, args):
     opts = args[3] if len(args) == 4 and not _ode._is_empty(args[3]) else None
     if opts is not None and (type(opts) is not _m.Struct or _m._numel(opts) != 1):
         raise _err("%s: options must be a structure made by odeset." % solver)
-    if opts is not None:
-        for k in opts.a[0]:
-            _ode._field(_m.Char(k))
+    _ode._checked_options(solver, opts)
+    _ode._finite_start(solver, y0)
     o = lambda name: _ode._opt(opts, name)  # noqa: E731
     for name in ("NonNegative", "MvPattern", "InitialSlope", "OutputFcn", "Vectorized", "JPattern"):
         if o(name) is not None:
@@ -187,8 +186,10 @@ def _solve(solver, nargout, args):
     h = min(maxstep, span, (rtol ** (1.0 / 3.0)) / rate if rate > 0 else span * 0.01)
     if o("InitialStep") is not None:
         h = min(h, float(_m._scalar(o("InitialStep"))))
-    h = max(h, 16 * _EPS * max(abs(t0), 1.0))
+    unit = min(1.0, max(abs(t0), abs(tf)))
+    h = max(h, _smallest(t0, unit))
     stepper = _Rosenbrock(fun, jac, M, wnorm) if solver == "ode23s" else _NDF(fun, jac, M, wnorm, maxorder, bdf, n)
+    stepper.unit = unit
     stepper.start(t0, y0, fy0, yp0, h * direction)
 
     tout, yout = [t0], [y0.copy()]
@@ -219,13 +220,14 @@ def _solve(solver, nargout, args):
                     found.append((ts, j))
             found.sort()
             for ts, j in found:
+                if stop_at is not None and ts > stop_at[0] + 8 * _EPS:
+                    break  # (events at the time of the terminal one are reported with it)
                 yv = interp(solver, data, [ts])[0][:, 0]
                 te.append(t + ts * hs)
                 ye.append(yv)
                 ie.append(j + 1)
-                if term[j] and len(steps_data) > 1:
+                if term[j] and len(steps_data) > 1 and stop_at is None:
                     stop_at = (ts, yv)
-                    break
             ev_prev = ev_new
         s_end, y_end, t_end = (stop_at[0], stop_at[1], t + stop_at[0] * hs) if stop_at else (1.0, ynew, tn)
         if k_out is not None:
@@ -283,6 +285,22 @@ def _solve(solver, nargout, args):
     return out[:nargout]
 
 
+def _to_end(t, h, tf, direction, maxstep, unit):
+    """(the step, whether it ends at tf) for a step h from t: it ends there when it would pass tf, or leave less than
+    the smallest step before it. Where that step would be longer than maxstep, half the way instead"""
+    left = direction * (tf - (t + h))
+    if left > 0 and left >= max(1e-12 * abs(h), min(_smallest(tf, unit), 0.5 * abs(h))):
+        return h, False
+    if left > 0 and abs(tf - t) > maxstep * (1 + 1e-9):
+        return (tf - t) / 2, True
+    return tf - t, True
+
+
+def _smallest(t, unit):
+    """the smallest step at t. unit is 1, or less for a solution whose whole interval is nearer to 0 than 1"""
+    return 16 * _EPS * max(abs(t), unit)
+
+
 class _Rosenbrock:
     """ode23s's steps: the modified Rosenbrock triple, the Jacobian at the start of each step and the time derivative
     by a forward difference"""
@@ -297,14 +315,13 @@ class _Rosenbrock:
     def step(self, tf, maxstep, direction):
         t, y, F0, M = self.t, self.y, self.fy, self.M
         J = self.jac(t, y, F0)
-        dt = _math.sqrt(_EPS) * max(abs(t), 1.0)
+        dt = _math.sqrt(_EPS) * max(abs(t), self.unit)
         T = (self.fun(t + dt, y) - F0) / dt
         rejected = False
         while True:
             h = self.h
-            if direction * (t + h - tf) > 0 or abs(tf - t - h) < 1e-12 * abs(h):
-                h = tf - t
-            if abs(h) < 16 * _EPS * max(abs(t), 1.0):
+            h, last = _to_end(t, h, tf, direction, maxstep, self.unit)
+            if abs(h) < _smallest(t, self.unit) and not last:
                 return None
             W = M - h * _D * J
             self.nlu += 1
@@ -331,8 +348,8 @@ class _Rosenbrock:
                 self.h = direction * min(abs(h) * fac, maxstep)
                 self.nsteps += 1
                 data = (t, h, y.copy(), ynew.copy(), k1.copy(), k2.copy())
-                self.t, self.y, self.fy = t + h, ynew, F2
-                return t + h, ynew, data
+                self.t, self.y, self.fy = tf if h == tf - t else t + h, ynew, F2
+                return self.t, ynew, data
             self.nfailed += 1
             rejected = True
             self.h = h * max(0.1, 0.8 * err ** (-1.0 / 3.0))
@@ -385,14 +402,14 @@ class _NDF:
                 _rescale(D, k, hmax / h)
                 self.h = h = hmax
                 self.LU = None
-            if direction * (t + h - tf) > 0:
-                r = (tf - t) / h
-                _rescale(D, k, r)
-                self.h = h = tf - t
+            to, last = _to_end(t, h, tf, direction, maxstep, self.unit)
+            if to != h:
+                _rescale(D, k, to / h)
+                self.h = h = to
                 self.LU = None
-            if abs(h) < 16 * _EPS * max(abs(t), 1.0):
+            if abs(h) < _smallest(t, self.unit) and not last:
                 return None
-            tn = t + h
+            tn = tf if h == tf - t else t + h
             kap = self.kappa[k]
             alpha = (1.0 - kap) * _GAMMA[k]
             c = h / alpha

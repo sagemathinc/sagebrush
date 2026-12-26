@@ -1,8 +1,8 @@
 // Admission for the relay (relay.ts's `admit` hook): which account a sign-in token belongs to, a host's registering or
 // a client's connecting (the same accounts, here).
 //   - tokensAdmission(file): a self-hosted relay's list, a versioned state file of {sha256 (hex), account} pairs, so the
-//     file holds no token itself. Read again when it changes (its mtime), so an account is added or revoked without a
-//     restart.
+//     file holds no token itself. Read again when it changes (its times, size or permissions), so an account is added or
+//     revoked without a restart.
 //   - openAdmission: every host and client admitted, as the account "open" (a self-hosted test relay, or one on one's
 //     own network, said explicitly).
 // The hosted relay's hook checks the token with the sign-in service instead; it's passed in the same way.
@@ -26,9 +26,9 @@ export const TOKENS: StateFormat<TokenList> = {
 export const tokenHash = (token: string) => createHash("sha256").update(token).digest("hex");
 
 export function tokensAdmission(path: string): Admit {
-  let at = -1, map = new Map<string, string>();
+  let at = "", map = new Map<string, string>();
   const load = () => {
-    const m = statSync(path).mtimeMs;
+    const s = statSync(path), m = [s.mtimeMs, s.ctimeMs, s.size, s.ino].join();
     if (m === at) return;
     map = new Map(readState(path, TOKENS).tokens.map((x) => [x.sha256, x.account]));
     at = m;
@@ -36,7 +36,7 @@ export function tokensAdmission(path: string): Admit {
   load(); // (a bad file stops the relay at start, saying why)
   return ({ token }) => {
     if (typeof token !== "string" || token.length < 16) return null;
-    try { load(); } catch { /* (a bad edit: the last good list stays) */ }
+    load(); // (one that can't be read now says nothing of any token: thrown, and whoever comes is told to come again)
     const account = map.get(tokenHash(token));
     return account ? { account } : null;
   };

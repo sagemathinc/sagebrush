@@ -12,11 +12,12 @@
 //   Recovery, on every load, before the notebook is shown: the intents above the record's j replayed in increasing j,
 //       from the record's revision r: one whose srev is r (or null) is the save whose T2 would have won next (chosen,
 //       r + 1), any other was refused.  The outcome is written by T2 alone, under the record's compare and swap:
-//         consistent  the record's own value, its j the history's J, its hash right: nothing;
+//         consistent  the record's own value, its j the history's J, its hash right, a version in the history (or the
+//                     history synced): nothing;
 //         stamped     the record's own value, its j or hash wrong: written again with j and the hash;
 //         rewritten   an interrupted save's value: the whole document, its hash and j;
-//       first, when the history's head isn't the chosen value, one version patching it there (best effort: never an
-//       intent, never authority), its committed j the record's.  Then the intents at or below are pruned.
+//       first, when the history's head isn't the chosen value, or a history not synced has no version, one version
+//       patching it there (best effort: never an intent, never authority), its committed j the record's.  Then the intents at or below are pruned.
 //   An edit counts as saved only once both T1 and T2 have completed; the catch-up version is never a saved one.
 //
 // The journal's rows are sync's reserved rows (journal-rows.js; sync-rows.js, F1, F2), each charged (F8).  Recovery
@@ -42,12 +43,12 @@ export { writeIntent, prune, neverFits, replay } from "../journal/core.js";
 export { pageControls, switchJournal, hashOf, writerLock } from "../journal/store.js";
 
 /** The part of a notebook document the history keeps (history.js toRecords: its kind and each cell's id, type,
- * code and a Markdown cell's attachments, in order): what the store's hash is of. */
+ * code and a Markdown or raw cell's attachments, in order): what the store's hash is of. */
 export function versionedOf(doc) {
   const type = (c) => (c.type === "markdown" || c.type === "raw" ? c.type : "code");
   return {
     mode: doc?.mode ?? "python",
-    cells: (doc?.cells ?? []).map((c) => ({ id: c.id, type: type(c), code: c.code ?? "", ...(type(c) === "markdown" && c.attachments ? { attachments: c.attachments } : {}) })),
+    cells: (doc?.cells ?? []).map((c) => ({ id: c.id, type: type(c), code: c.code ?? "", ...(type(c) !== "code" && c.attachments ? { attachments: c.attachments } : {}) })),
   };
 }
 /** The hash of what the history keeps of `doc` (SHA-256 of its canonical JSON). */
@@ -60,9 +61,11 @@ export const DOC_SYNC = { on: false, saved: null, pull: null, stoppedOf: null };
  * why, if this page's doc sync stopped it (it won't arrive); that this page's notebook sync isn't on, if there is no
  * pull to ask (the switch decided off, or failed); else that it is still arriving. */
 export const STILL_ARRIVING = "This notebook is still arriving from sync: try again in a moment";
+export const NOT_SYNCED_SEALED = "This notebook's contents aren't synced yet: they are still on the device it was made on";
 export const SYNC_NOT_ON = "Notebook sync isn't on in this page: reload it";
 export function arrivingSay(id, ds = DOC_SYNC) {
   const stopped = ds.stoppedOf?.(id) ?? null;
+  if (stopped?.code === "plain_doc") return NOT_SYNCED_SEALED;
   if (stopped) return `This notebook can't sync here: ${stopped.code}`;
   if (typeof ds.pull !== "function") return SYNC_NOT_ON;
   try { ds.pull(id); } catch {}
@@ -97,6 +100,7 @@ export function notebookKind(mod) {
     noun: "notebook",
     lockPrefix: "sagebrush-nb-writer:",
     sync: DOC_SYNC,
+    needsVersion: true,
     versionedOf,
     history: (patchStore) => new mod.NotebookHistory(patchStore),
     toRecords: (doc) => mod.toRecords(doc),

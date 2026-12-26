@@ -84,7 +84,7 @@ Press **I** or choose **Edit** to work on the ground. This releases mouse look a
 
 A run stores `ranAt` with the object's output, in milliseconds since the Unix epoch (a finite number from 0 through 8,640,000,000,000,000). For the same code and language, the viewer shows the browser's result if it is newer than the saved one. A missing `ranAt` counts as zero. A tie shows the saved result and keeps the local copy.
 
-Changing code or its language clears the previous output and `ranAt`. Each Run has a 30-second wall-clock limit including setup and preview. At the limit the interpreter restarts and loses its variables. Leaving the space interrupts a running program.
+Changing code or its language clears the previous output and `ranAt`. Your own Run and Run all last until they finish or you press Stop. A program that ignores Stop for two seconds is ended by restarting the interpreter, which loses its variables. Code that runs by itself (patterns, previews), an agent's runs and runs started in a headset, whose panel has no Stop, have a 30-second wall-clock limit including setup and preview, and the interpreter restarts at that limit too. Leaving the space interrupts a running program.
 
 ## What each object is for: `summary`
 

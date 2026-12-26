@@ -22,6 +22,8 @@ import { decrypt, encrypt, newKey, readKey, sealRecord, type BackupRecord } from
 import type { BackupManifest } from "../backup/backup.ts";
 import { END, header, padding, type TarEntry } from "../backup/tar.ts";
 import { restoreLeftovers } from "../backup/markers.ts";
+import { DiskBackend } from "../../store/backend-disk.ts";
+import { FileLedgers } from "../../store/ledger-disk.ts";
 
 const root = process.argv[2];
 if (!root) throw new Error("usage: backup-e2e.ts <run-dir>");
@@ -125,6 +127,14 @@ writer.close();
   const b = new PortableDiskBucket(join(site, "bucket"));
   await b.put("users/x/file.bin", new Uint8Array(randomBytes(300_000)));
 }
+// (a saved host's folder: an object of the longest name there is, and the store's own database)
+const DRIVE_KEY = `vols/v_${"a".repeat(26)}/repo/data/${"ab".repeat(33).replace(/^(..)/, "$1/")}`, DRIVE_BYTES = new Uint8Array(randomBytes(70_000));
+const driveBytes = async (dir: string) => { const g = await new DiskBackend(join(dir, "data", "host-drives")).get("sb", DRIVE_KEY); return g?.body ? new Uint8Array(await new Response(g.body as BodyInit).arrayBuffer()) : null; };
+{
+  const dir = join(site, "data", "host-drives");
+  await new DiskBackend(dir).put("sb", DRIVE_KEY, DRIVE_BYTES, { size: DRIVE_BYTES.length });
+  new FileLedgers(dir);
+}
 ok(walBefore > 0, `the object had WAL frames (${walBefore} bytes)`);
 
 // ---- backup: its refusals, then one archive
@@ -165,6 +175,7 @@ let manifest1: BackupManifest;
   manifest1 = JSON.parse(String(x.stdout));
   ok(tv.status === 0 && JSON.stringify(listed.slice(1)) === JSON.stringify(manifest1.files.map((f) => `${f.path} ${f.size}`)) && listed[0].startsWith("MANIFEST.json "), "GNU tar lists the decrypted plaintext exactly as its manifest (MANIFEST.json first)");
   ok(manifest1.files.some((f) => f.path === "data/objects/TestObject/" + "a".repeat(64) + ".sqlite") && manifest1.files.some((f) => f.path.startsWith("bucket/")) && !manifest1.files.some((f) => /lock|control\.sock|-shm$/.test(f.path)), "it has the object and the bucket, and no lock, socket or -shm");
+  ok(manifest1.files.some((f) => f.path === "data/host-drives/ledger.sqlite") && manifest1.files.filter((f) => f.path.startsWith("data/host-drives/buckets/")).length >= 1, "and the saved hosts' folders, with their store's database");
   rmSync(priv, { recursive: true });
 }
 {
@@ -214,6 +225,35 @@ const into = join(root, "restored");
   chmodSync(keyFile, 0o600);
   mkdirSync(join(root, "full"), { mode: 0o700 });
   writeFileSync(join(root, "full", "x"), "x");
+  // (as in another person's home folder: a message, not a stack trace; root may read it anyway)
+  if (process.getuid!() !== 0) {
+    const shut = join(root, "shut");
+    mkdirSync(shut);
+    writeFileSync(join(shut, "k"), readFileSync(keyFile), { mode: 0o600 });
+    // (and a newer backup only another user can read, copied here as root say: never passed over for the older one)
+    const mixed = join(root, "mixed"), newer = join(mixed, "20991231T000000Z-00000000");
+    cpSync(bk, mixed, { recursive: true });
+    mkdirSync(newer);
+    chmodSync(newer, 0);
+    chmodSync(shut, 0);
+    const restore = (from: string, k: string) => run(["restore", "--from", from, "--latest", "--into", into, "--key", k]);
+    const k = restore(bk, join(shut, "k")), f = restore(join(shut, "b"), keyFile), n = restore(mixed, keyFile);
+    chmodSync(newer, 0o700);
+    // (that one unfinished now, a plain file with a backup's name, and an older backup that can't be read: none is in
+    // the way of the newest finished one)
+    const older = join(mixed, "20200101T000000Z-00000000");
+    writeFileSync(join(mixed, "20991231T000001Z-00000000"), "");
+    mkdirSync(older);
+    chmodSync(older, 0);
+    const past = restore(mixed, keyFile), pastDone = existsSync(into);
+    rmSync(into, { recursive: true, force: true });
+    chmodSync(older, 0o700);
+    chmodSync(shut, 0o700);
+    ok(k.status !== 0 && /^sagebrush-server: the key at .* can't be read by this user \(EACCES\): .*--key -$/.test(k.stderr.trim()) && !existsSync(into), `a key this user can't read: said in one line, with the way round it (${k.stderr.slice(0, 200)})`);
+    ok(f.status !== 0 && /^sagebrush-server: [^\n]*EACCES[^\n]*$/.test(f.stderr.trim()) && !existsSync(into), `backups this user can't read: said in one line (${f.stderr.slice(0, 200)})`);
+    ok(n.status !== 0 && /^sagebrush-server: [^\n]*EACCES[^\n]*20991231T000000Z/.test(n.stderr.trim()) && !existsSync(into), `--latest with a newer backup this user can't read: refused, not an older one restored (${n.status} ${n.stderr.slice(0, 200)})`);
+    ok(past.status === 0 && pastDone, `…but an older one it can't read, an unfinished one and a plain file with a backup's name aren't in the way of the newest finished one (${past.status} ${past.stderr.slice(0, 200)})`);
+  }
   ok(/isn't empty/.test(run(["restore", "--from", bk, "--latest", "--into", join(root, "full"), "--key", keyFile]).stderr), "a non-empty target is refused");
   ok(run(["restore", "--from", bk, "--into", into, "--key", keyFile]).status !== 0, "restore needs --id or --latest");
   // (the key is read to its 4 KiB limit and no further: a huge stdin or key file is refused, nothing written)
@@ -241,6 +281,7 @@ ok(!readdirSync(root).some((n) => n.includes("RESTORE-INCOMPLETE") || n.startsWi
   ok(["session_key", "control_secret", "url_key"].every((k) => c[k] !== cfg0[k] && c[k].length >= 40) && c.public_url === cfg0.public_url && c.backup_recipient === cfg0.backup_recipient, "the three keys are new; everything else in the config is the same");
   const o = new Database(join(into, "data", "objects", "TestObject", "a".repeat(64) + ".sqlite"), { readonly: true });
   ok((o.query("SELECT COUNT(*) AS n FROM t").get() as { n: number }).n === 3, "the object's rows, WAL frames included, are all there");
+  ok(Buffer.compare((await driveBytes(into)) ?? new Uint8Array(), DRIVE_BYTES) === 0, "and what a host saved is read there");
   o.close();
   const db = new Database(join(into, "data", "share.sqlite"), { readonly: true });
   const old = new Database(join(site, "data", "share.sqlite"), { readonly: true });

@@ -49,6 +49,26 @@
     ]
   },
   {
+    "name": "AbelianGroup",
+    "kind": "function",
+    "signature": "(<SeqEnum> orders) -> GrpAb",
+    "summary": "The direct sum of cyclic groups with the given orders. A.i is the generator of summand i.",
+    "examples": [
+      {
+        "code": "A := AbelianGroup([4, 6]); B, g := quo<A | A.1*2>; #B;",
+        "expected": "12\n"
+      }
+    ],
+    "differs": [
+      "Only finite cyclic orders greater than one are supported. The generators of computed subgroups and quotients use Sagebrush's Smith form."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
     "name": "Sym",
     "aliases": [
       "SymmetricGroup"

@@ -6,7 +6,8 @@
 #   - a package set built from them, with precompiled code for this build
 #   - each package's tests under that set (tests/test_*.py against their .out,
 #     or the oracle under CPython for packages that have one)
-#   - nightly against master, so a core change that breaks a package shows here
+#   - nightly against master, and there after each change to lib/ or src/runtime, so a core change that breaks a package
+#     shows here
 name: optional
 
 on:
@@ -21,6 +22,14 @@ on:
       - "src/pkgset.ts"
       - "src/pkgcache.ts"
       - ".github/workflows/optional.yml"
+  # (and what these packages run on, once it is on master: a change to NumPy or the runtime can break pandas without
+  #  touching optional/, and showed only at night or in the next pull request that did)
+  push:
+    branches: [master]
+    paths:
+      - "optional/**"
+      - "lib/**"
+      - "src/runtime/**"
   schedule:
     - cron: "41 6 * * *"
   workflow_dispatch:
@@ -32,7 +41,8 @@ permissions:
 
 concurrency:
   group: optional-${{ github.ref }}
-  cancel-in-progress: true
+  # (on master a run ends before the next starts, and only the newest waits: landings come faster than a run takes)
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   packages:

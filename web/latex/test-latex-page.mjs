@@ -238,21 +238,31 @@ try {
     hd.writeUInt32LE(0x04034b50, 0); hd.writeUInt16LE(20, 4); hd.writeUInt32LE(tex.length, 18); hd.writeUInt32LE(tex.length, 22); hd.writeUInt16LE(name.length, 26);
     const zip64 = Buffer.concat([hd, name, tex]).toString("base64");
     const catalog = JSON.stringify({ examples: [{ id: "latex/stub", kind: "latex", title: "Stub LaTeX", summary: "", main: "stub.tex", files_sha256: sha(fj) }] });
-    await go(base); await until(`!!${W} && !!document.querySelector("#filemenu [data-item=examples]")`, 60000);
-    await ev(`(() => { const f0 = window.fetch, at = { "/examples/index.json": ${JSON.stringify(catalog)}, "/examples/latex/stub/files.json": ${JSON.stringify(fj)} };
-      window.fetch = (u, o) => { const p = new URL(String(u?.url ?? u), location.href).pathname;
-        if (p === "/examples/latex/stub/stub.zip") return Promise.resolve(new Response(Uint8Array.from(atob(${JSON.stringify(zip64)}), (c) => c.charCodeAt(0))));
-        return p in at ? Promise.resolve(new Response(at[p], { headers: { "content-type": "application/json" } })) : f0(u, o); };
-      document.querySelector("#filemenu [data-item=examples]").click(); return 1; })()`);
-    const listed = await until(`!!document.querySelector("dialog.sb-examples[open] button[data-kind=latex]")`, 20000);
-    await ev(`(() => { document.querySelector("dialog.sb-examples button[data-kind=latex]").click(); return 1; })()`);
-    await until(`[...document.querySelectorAll("dialog.sb-examples [role=option]")].some((b) => b.textContent.includes("Stub LaTeX"))`, 10000);
-    await ev(`(() => { [...document.querySelectorAll("dialog.sb-examples [role=option]")].find((b) => b.textContent.includes("Stub LaTeX")).click(); return 1; })()`);
-    await sleep(300);
-    await ev(`(() => { [...document.querySelectorAll("dialog.sb-examples button")].find((b) => b.textContent === "Open a copy").click(); return 1; })()`);
-    const opened = await until(`/^\\?tex=[0-9a-f]+$/.test(location.search) && /A copied stub/.test(document.querySelector(".tex-preview")?.textContent ?? "")`, 30000);
-    const at = await ev(`(async () => { const fid = new URLSearchParams(location.search).get("tex"); return { url: location.pathname + location.search, path: (await ${W}.list("/", { recursive: true })).find((e) => e.fid === fid)?.path ?? null }; })()`).catch((e) => String(e));
-    check(listed && opened && at?.path === "/Examples/Stub LaTeX/stub.tex", "the notebook page's File ▸ Examples…, a LaTeX example's Open a copy: the copy opens in the LaTeX editor", at);
+    // (from a page, its gallery opened by its own File menu's item (`item`), once the page is up (`ready`); the copy made
+    //  in Examples/Stub LaTeX, or a free name beside it for a later copy)
+    const copyFrom = async (what, url, ready, item) => {
+      await go(url); await until(ready, 60000);
+      await ev(`(() => { const f0 = window.fetch, at = { "/examples/index.json": ${JSON.stringify(catalog)}, "/examples/latex/stub/files.json": ${JSON.stringify(fj)} };
+        window.fetch = (u, o) => { const p = new URL(String(u?.url ?? u), location.href).pathname;
+          if (p === "/examples/latex/stub/stub.zip") return Promise.resolve(new Response(Uint8Array.from(atob(${JSON.stringify(zip64)}), (c) => c.charCodeAt(0))));
+          return p in at ? Promise.resolve(new Response(at[p], { headers: { "content-type": "application/json" } })) : f0(u, o); };
+        document.querySelector(${JSON.stringify(item)}).click(); return 1; })()`);
+      const listed = await until(`!!document.querySelector("dialog.sb-examples[open] button[data-kind=latex]")`, 20000);
+      await ev(`(() => { document.querySelector("dialog.sb-examples button[data-kind=latex]").click(); return 1; })()`);
+      await until(`[...document.querySelectorAll("dialog.sb-examples [role=option]")].some((b) => b.textContent.includes("Stub LaTeX"))`, 10000);
+      await ev(`(() => { [...document.querySelectorAll("dialog.sb-examples [role=option]")].find((b) => b.textContent.includes("Stub LaTeX")).click(); return 1; })()`);
+      await sleep(300);
+      await ev(`(() => { [...document.querySelectorAll("dialog.sb-examples button")].find((b) => b.textContent === "Open a copy").click(); return 1; })()`);
+      const opened = await until(`/^\\?tex=[0-9a-f]+$/.test(location.search) && /A copied stub/.test(document.querySelector(".tex-preview")?.textContent ?? "")`, 30000);
+      const at = await ev(`(async () => { const fid = new URLSearchParams(location.search).get("tex"); return { url: location.pathname + location.search, path: (await ${W}.list("/", { recursive: true })).find((e) => e.fid === fid)?.path ?? null }; })()`).catch((e) => String(e));
+      check(listed && opened && /^\/Examples\/Stub LaTeX( \(\d+\))?\/stub\.tex$/.test(at?.path ?? ""), `the ${what}'s File ▸ Examples…, a LaTeX example's Open a copy: the copy opens in the LaTeX editor`, { at, url: await ev("location.href").catch(() => null) });
+    };
+    await copyFrom("notebook page", base, `!!${W} && !!document.querySelector("#filemenu [data-item=examples]")`, "#filemenu [data-item=examples]");
+    // (from a board, #18167: the copy went to a notebook's address; from a code file's page, #18168: nothing opened)
+    await copyFrom("board page", base + "board/?new=python", `!!document.querySelector('[data-sbb="filemenu"] [data-sbb="examples"]:not([disabled])')`, '[data-sbb="filemenu"] [data-sbb="examples"]');
+    await go(base); await until(`!!${W}`, 60000);
+    const pyFid = await mk("/gallery-from.py", Array.from(new TextEncoder().encode("x = 1\n")));
+    await copyFrom("code page", base + "?code=" + pyFid, `!!document.querySelector('[data-f="c-examples"]:not([disabled])')`, '[data-f="c-examples"]');
   }
   // ---- every LaTeX example of the corpus opened in the editor (its files made in a folder of its own, as a copy from the
   // gallery is: scripts/latex-examples.mjs reads them): each renders in the preview,
@@ -1314,6 +1324,28 @@ try {
     const d5 = await sideDoc(), texts = d5.threads.filter((t) => !t.deleted.value).map((t) => t.messages[0].text.value);
     const racedOnce = await ev(`window.__raced`);
     check(racedOnce === 1 && texts.includes("Agent: which Lemma 2?") && texts.includes("Which definitions?") && d5.threads.length === 5, "comments: a page comment racing an agent's write: one conflict, merged, both kept", { racedOnce, texts });
+    // (…and racing another file put at its path, as a sync does, at the same revision: that one isn't written over)
+    const other = C.addThread(d5, { anchor: C.makeAnchor(TEX2, TEX2.indexOf("Lemma 2"), TEX2.indexOf("Lemma 2") + 7, undefined), text: "From another device", author: "agent:claude" });
+    await ev(`(() => { window.__raced = 0; window.__sbTexCommentsWrite = async () => { if (window.__raced) return; window.__raced = 1;
+      const w = ${W}, bytes = new TextEncoder().encode(${J(C.serialize(other.doc))}), was = await w.stat(${J(SIDE)});
+      await w.remove(${J(SIDE)}); let e = await w.create(${J(SIDE)}, { content: bytes });
+      const real = (e) => e.realRev ?? e.rev ?? 0; // (a second file at a revision already given has a number of its own)
+      while (real(e) < real(was)) e = (await w.write(${J(SIDE)}, bytes, { base: e.rev ?? 0 })).entry;
+      window.__replaced = { rev: [real(was), real(e)], other: was.fid !== e.fid }; }; return true; })()`);
+    await ev(`(() => { const t = document.querySelector(".tex-src"), i = t.value.indexOf("definitions"); t.focus(); t.setSelectionRange(i, i + "definitions".length); return true; })()`);
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key: "m", code: "KeyM", modifiers: 1 | 2, windowsVirtualKeyCode: 77 });
+    await post("Written over another file?");
+    await sleep(2000);
+    const replaced = await ev(`window.__replaced`), both = (await sideDoc()).threads.map((t) => t.messages[0].text.value);
+    check(replaced?.other && replaced.rev[0] === replaced.rev[1] && both.includes("From another device") && both.includes("Written over another file?"), "comments: a page comment racing another file put at the comments' path, at the same revision: both kept", { replaced, both });
+    // (the page shown again with nothing changed in the file: nothing is drawn again, a reply being typed least of all)
+    await ev(`(delete window.__sbTexCommentsWrite, window.dispatchEvent(new Event("focus")), true)`);
+    await sleep(1000);
+    const drawn = `performance.getEntriesByName("tex-comments-drawn").length`, drawnBefore = await ev(drawn);
+    await ev(`(window.dispatchEvent(new Event("focus")), true)`);
+    await sleep(1000);
+    const drawnAfter = await ev(drawn);
+    check(drawnBefore > 0 && drawnAfter === drawnBefore, "comments: the page shown again, its comments file unchanged: not drawn again", { drawnBefore, drawnAfter });
     // (5) the person's edits: anchors follow them, and Save writes them back for the saved text
     const before = C.list(d5, TEX2, { all: true }).threads.find((t) => t.id === t3.id);
     await ev(`(() => { const t = document.querySelector(".tex-src"), i = t.value.indexOf("\\\\begin{document}") + 17; t.setRangeText("Inserted line.\\n\\n", i, i, "end"); t.dispatchEvent(new Event("input")); return true; })()`);
@@ -4273,9 +4305,9 @@ The end.
         const m = await import(u);
         const box = document.createElement("div"); box.className = "tex-page"; document.body.appendChild(box);
         const html = (v) => m.interactsHtml([{ id: 901, name: "f", controls: [{ kind: "slider", name: "k", label: "k", min: 0, max: 9, step: 1, value: v }], out: "", shows: [] }]);
-        const calls = [], vals = [], held = [], tick = () => new Promise((r) => setTimeout(r, 0));
+        const calls = [], vals = [], unkept = [], held = [], tick = () => new Promise((r) => setTimeout(r, 0));
         const readyFns = [];
-        const k = { generation: 1, targetSink: () => null, on(e, f) { if (e === "ready") readyFns.push(f); }, interact(iid, values, sink) { calls.push(iid + ":" + (values.k ?? values.t)); vals.push(JSON.stringify(values)); held.push(sink); } };
+        const k = { generation: 1, targetSink: () => null, on(e, f) { if (e === "ready") readyFns.push(f); }, interact(iid, values, sink, opts) { unkept.push(JSON.stringify(opts?.unkept ?? null)); calls.push(iid + ":" + (values.k ?? values.t)); vals.push(JSON.stringify(values)); held.push(sink); } };
         let gate = null;
         const s = { kernel: k, serial: (fn) => (gate ?? Promise.resolve()).then(fn) };
         const w = () => box.querySelector(".sageinteract"), slider = () => w().querySelector("input[type=range]");
@@ -4317,6 +4349,21 @@ The end.
         r.typed = calls.length - n0;
         tb.value = "sin"; tb.dispatchEvent(new Event("change", { bubbles: true })); await tick(); await tick();
         r.entered = calls.slice(n0).join();
+        // (a Password: masked and empty. Another control moved before it is typed into leaves it out, so its function
+        //  gets the default from Python; typed, it is sent, named as never kept in the history; drawn again, still there)
+        held.splice(0).forEach((h) => h.done()); await tick(); await tick();
+        const secret = () => { box.innerHTML = m.interactsHtml([{ id: 901, name: "h", controls: [{ kind: "input", name: "p", label: "p", value: "from-a-file", password: true }, { kind: "slider", name: "k", label: "k", min: 0, max: 9, step: 1, value: 2 }], out: "", shows: [] }]); };
+        const P = runOf(2), v0 = vals.length, pwBox = () => box.querySelector("input[type=password]");
+        secret(); lv(P);
+        r.secret = { masked: !!pwBox() && pwBox().value === "" && !box.querySelector("input[type=text]") && !box.innerHTML.includes("from-a-file") };
+        await change(3); held.splice(0).forEach((h) => h.done()); await tick(); await tick();
+        pwBox().value = "typed"; pwBox().dispatchEvent(new Event("input", { bubbles: true })); await tick();
+        r.secret.early = vals.length - v0;
+        pwBox().dispatchEvent(new Event("change", { bubbles: true })); await tick(); held.splice(0).forEach((h) => h.done()); await tick(); await tick();
+        secret(); lv(P); r.secret.again = pwBox().value; r.secret.html = pwBox().getAttribute("value") !== "";
+        await change(4); held.splice(0).forEach((h) => h.done()); await tick(); await tick();
+        pwBox().value = ""; pwBox().dispatchEvent(new Event("change", { bubbles: true })); await tick(); held.splice(0).forEach((h) => h.done()); await tick(); await tick();
+        r.secret.sent = vals.slice(v0); r.secret.unkept = unkept.slice(v0).join();
         // (agents-ui's n2: the interpreter started again (its "ready"): every live widget shown dead at once, untouched)
         box.innerHTML = html(2); const F = runOf(2); lv(F);
         r.liveF = !slider().disabled; k.generation = 3; readyFns.forEach((f) => f());
@@ -4389,6 +4436,8 @@ The end.
       check(own?.sinkOver && own?.left === "901:5,901:3,901:7", "@interact live: the document left while a request runs: its output dropped, its waiting change never sent", own);
       check(own?.waiting === "901:5,901:3,901:7" && own.turned === "901:5,901:3,901:7,901:1" && own.overWait === own.turned,
         "@interact live: a request waits for the session's turn (as a Run does), and isn't sent if its Run ended meanwhile", own);
+      check(own?.secret?.masked && own.secret.early === 1 && own.secret.again === "typed" && own.secret.html === false && JSON.stringify(own.secret.sent) === JSON.stringify(['{"k":3}', '{"p":"typed","k":3}', '{"p":"typed","k":4}', '{"p":"","k":4}']) && own.secret.unkept === Array(4).fill('{"p":"password"}').join(),
+        "@interact live: a Password is masked and drawn empty; its default stays Python's until it is typed into, then what is typed is sent, and never kept in the history", own?.secret);
       check(own?.typed === 0 && own.entered === "901:sin", "@interact live: a text control runs its function on change (Enter or leaving it), not on each key", own);
       check(own?.liveF && own.readyDead?.dis && own.readyDead.title === "Run the code (Shift+Enter) to use these controls" && own.readyDead.hooks === 1,
         "@interact live: the interpreter started again (its ready): every live widget shown dead at once, before any touch", own?.readyDead);
@@ -4603,7 +4652,7 @@ open('made.txt', 'w').write('x')
   fails.push("threw: " + (e?.stack ?? e));
 } finally {
   ws.close(); chrome.kill(); server.kill();
-  await sleep(300); rmSync(profile, { recursive: true, force: true });
+  await sleep(300); rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 // (a part that ran less than it should fails: a wrong ci header, a skipped block or a moved cut can't go green. The
 //  floors are under today's counts (part 1 114, part 2 255 with the page-errors check); a section moved across the cut
