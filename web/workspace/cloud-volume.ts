@@ -26,6 +26,7 @@
 import { CloudClient, CloudError } from "./cloud-client.ts";
 import { MAX_NAME, PathError } from "./paths.ts";
 import { CoreError, MAX_FILE_BYTES, MAX_INDEX_FILES, type Bytes, type Change, type Core, type Fetch, type Repo, type Snapshot, type Staged } from "./cloud-core.ts";
+import type { IndexKeep } from "./index-store.ts";
 
 /** The folder being synced, by paths relative to it ("a/b.txt", no leading "/"). */
 export interface Files {
@@ -811,6 +812,8 @@ export type VolumeOptions = {
   store?: BaseStore;
   /** …or what it is kept in instead, under this name (baseKey) */
   record?: (key: string) => BaseRecord;
+  /** where the index files read are kept from page to page (index-store.ts); none: they are asked of Cloud by each page */
+  index?: IndexKeep;
   now?: () => number;
   /** for tests: called after every staged object is uploaded, before the commit (a crash point) */
   hooks?: { beforeCommit?: (staged: number) => Promise<void> };
@@ -873,9 +876,14 @@ export class VolumeSync {
     const fetch = (this.parts = keepParts(volumeFetch(o.client, o.vid)));
     this.fetch = async (key, range) => {
       if (range || !/^(index|snapshots)\//.test(key)) return fetch(key, range);
-      const had = this.kept.get(key), b = had ?? (await fetch(key));
+      const had = this.kept.get(key);
+      if (had) return had.slice();
+      const id = key.slice(key.indexOf("/") + 1), index = key.startsWith("index/") ? o.index : undefined, whole = async (b: Bytes) => (await sha256(b)) === id;
+      const here = await index?.get(id);
+      if (here && (await whole(here))) { this.kept.set(key, here); return here.slice(); }
+      const b = await fetch(key);
       // (one that came broken isn't: it is asked for again at the next look)
-      if (!had && (await sha256(b)) === key.slice(key.indexOf("/") + 1)) this.kept.set(key, b);
+      if (await whole(b)) { this.kept.set(key, b); index?.put(id, b); }
       return b.slice();
     };
     this.record = o.record?.(this.baseKey()) ?? new TextRecord(o.store ?? defaultBaseStore(), this.baseKey());
@@ -1150,6 +1158,7 @@ export class VolumeSync {
     const headSnap: Snapshot | null = head.snapshot ? await repo.snapshot(head.snapshot, this.fetch) : null;
     const headNames = new Set([...head.index.map((id) => `index/${id}`), `snapshots/${head.snapshot}`]);
     for (const k of this.kept.keys()) if (!headNames.has(k)) this.kept.delete(k);
+    this.o.index?.only(head.index);
     const journal = this.journal;
     await this.record.fresh();
     let base = this.loadBase();
@@ -1829,6 +1838,8 @@ export class VolumeSync {
     if (this.most === 0) this.most = INDEX.slow;
     if (generation === "moved") return "moved";
     this.merged = null;
+    // (what this push added to the index needn't come back from Cloud)
+    for (const x of staged.objects) if (x.role === "index") { this.kept.set(x.key, x.bytes); this.o.index?.put(x.sha256, x.bytes); }
     const deferred = new Set(changes.filter((c) => !inBatch.has(c.path)).map((c) => c.path));
     for (const [p, sha] of Object.entries(pushed)) {
       if (deferred.has(p)) continue;

@@ -17,7 +17,7 @@ import { buildEntry, startCloud } from "./test-harness.mjs";
 import { fakeIndexedDB, KeyRange } from "../../workspace/fake-idb.mjs";
 
 const M = await import("data:text/javascript," + encodeURIComponent(buildEntry("test-cloud-volume-entry.ts")));
-const { VolumeSync, CloudClient, CloudError, CoreError, mockCore, conflictName, inOrder, sha256, mountCloud, cloudParam, passphraseProblem, PASSPHRASE_COPY, INDEX, small, RecordStore } = M;
+const { VolumeSync, CloudClient, CloudError, CoreError, mockCore, conflictName, inOrder, sha256, mountCloud, cloudParam, passphraseProblem, PASSPHRASE_COPY, INDEX, small, RecordStore, IndexStore, INDEX_STORE } = M;
 globalThis.IDBKeyRange = KeyRange;
 
 const { myFilesFiles, Given, claimFor } = M;
@@ -3823,6 +3823,139 @@ try {
       await x.other.sync();
       // (each write of the other's begins a sync anew: one of them may put it off until the next. In My files only one tab syncs)
       ok(both.some((r) => r.state === "idle") && both.every((r) => r.state === "idle" || /will be tried again/.test(r.message)) && last.state === "idle" && p.every((y) => y.paths.join() === "e") && r.state === "idle" && q.count === 0 && x.there.names() === all && x.there.text("a") === "a by the first" && x.there.text("e") === "e by the second", "two tabs that sync at once: each goes by what the other wrote, nothing is there twice: " + JSON.stringify([both.map((r) => r.message ?? r.state), x.there.names(), q]));
+    }
+  }
+
+  // ---- the index files kept in the browser from page to page (index-store.ts)
+  {
+    const DB = "sagebrush-my-files-index", rows = (idb, s = "parts") => [...(idb.dbs.get(DB)?.get(s)?.values() ?? [])], warn = console.warn;
+    const setUp = async (idb = fakeIndexedDB(), other = "") => {
+      const base = memClient(), pass = "correct horse battery staple", vid = await VolumeSync.create(base, mockCore, pass), of = vid + other, there = memFiles(), d = memFiles(), store = memStore(), asked = [];
+      const client = { ...base, read: (v, kind, ...a) => { if (kind === "index") asked.push(a[0]); return base.read(v, kind, ...a); } };
+      const open = async (files, device, c, o) => new VolumeSync(files, { vid, client: c, repo: await VolumeSync.open(base, mockCore, vid, pass), device, ...o });
+      const x = { base, vid, there, d, idb, asked, other: await open(there, "dev-b", base, { store: memStore() }), head: async () => (await base.head(vid)).index,
+        // (a page of this browser: opened, and synced once. What it asked Cloud for, of the index)
+        async page(more = {}, room = {}, now) {
+          x.index = new IndexStore(of, more.open ? more : idb.page(more), async () => room, now);
+          x.sync = await open(d, "dev-a", client, { store, index: x.index });
+          return x.look();
+        },
+        async look() { asked.length = 0; const s = await x.sync.sync(); await x.index.done(); return { state: s.state, asked: asked.length }; },
+        kept: () => rows(idb).filter((e) => e.key[0] === of).map((e) => e.key[1]).sort().join(), named: async () => (await x.head()).slice().sort().join() };
+      for (const n of ["a", "b", "c"]) { there.put(n, n + " one"); await x.other.sync(); }
+      return x;
+    };
+    const same = (x) => x.d.names() === x.there.names() && x.there.paths().every((p) => x.d.text(p) === x.there.text(p));
+    {
+      const x = await setUp(), first = await x.page(), again = await x.page();
+      ok(first.asked === 3 && again.asked === 0 && again.state === "idle" && x.kept() === (await x.named()), "the index, kept here: a page opened again asks Cloud for none of it: " + JSON.stringify([first, again]));
+      x.there.put("d", "d one"); await x.other.sync();
+      const one = await x.page();
+      ok(one.asked === 1 && same(x) && x.kept() === (await x.named()), "…and for the one that is new, after a change elsewhere: " + JSON.stringify(one));
+      x.d.put("e", "e one");
+      const sent = await x.look(), after = await x.look(), later = await x.page();
+      ok(sent.asked + after.asked + later.asked === 0 && x.kept() === (await x.named()), "…nor for what it sent itself: " + JSON.stringify([sent, after, later]));
+      // (many made one: those HEAD doesn't name any more go)
+      for (let i = 0; i < 12; i++) { x.d.put("f" + i, "f"); await x.look(); }
+      const n = (await x.head()).length;
+      ok(n < 12 && x.kept() === (await x.named()) && (await x.page()).asked === 0, `…kept are those HEAD names, no others: ${n}`);
+      await x.other.sync();
+      ok(same(x), "…and the files are right: " + x.d.names());
+    }
+    // (one that isn't what its name says: asked of Cloud, and put right)
+    {
+      const x = await setUp();
+      await x.page();
+      const [r1, r2] = rows(x.idb), was = r1.value;
+      r1.value = was.slice(); r1.value[r1.value.length >> 1] ^= 1; r2.value = "no bytes";
+      const s = await x.page(), again = await x.page();
+      ok(s.state === "idle" && s.asked === 2 && again.asked === 0 && rows(x.idb).every((e) => e.value instanceof Uint8Array), "the index, broken in this browser: those are asked of Cloud again, and kept right: " + JSON.stringify([s, again]));
+    }
+    // (a browser that refuses, doesn't answer, is full, or has little room)
+    {
+      const said = [];
+      console.warn = (...a) => said.push(a.map(String).join(" "));
+      INDEX_STORE.wait = 50;
+      const refuses = { open() { const r = {}; setTimeout(() => { r.error = new Error("denied"); r.onerror(); }); return r; } }, silent = { open: () => ({}) };
+      for (const [what, more, room] of [["that refuses IndexedDB", refuses], ["whose IndexedDB doesn't answer", silent], ["that is full", { full: () => true }], ["with little room", {}, { quota: 1000, usage: 990 }]]) {
+        said.length = 0;
+        const x = await setUp(), t = Date.now(), s = await x.page(more, room), ms = Date.now() - t, again = await x.page(more, room);
+        ok(s.state === "idle" && s.asked === 3 && again.asked === 3 && same(x) && rows(x.idb).length === 0 && ms < 2000 && said.length <= 4, `a browser ${what}: every page asks Cloud, as before: ` + JSON.stringify([s, again, ms, said]));
+      }
+      // (kept, and then little room: they go)
+      const x = await setUp();
+      await x.page(); x.there.put("d", "d one"); await x.other.sync();
+      const had = rows(x.idb).length, s = await x.page({}, { quota: 1000, usage: 990 });
+      ok(had === 3 && s.state === "idle" && rows(x.idb).length === 0 && same(x), "the index kept, and then little room: it goes: " + JSON.stringify([had, s]));
+      // (…also when nothing is new, and in a page that has been open a while)
+      const same3 = await setUp();
+      await same3.page();
+      const n3 = rows(same3.idb).length, un = await same3.page({}, { quota: 1000, usage: 990 });
+      ok(n3 === 3 && un.state === "idle" && rows(same3.idb).length === 0, "…also when the page finds nothing new in Cloud: " + JSON.stringify([n3, un, rows(same3.idb).length]));
+      const long = await setUp(), space = { quota: 1e12, usage: 0 }; let clock = 0;
+      await long.page({}, space, () => clock);
+      space.usage = 1e12 - 1; clock = 61_000; long.d.put("mine", "mine"); await long.look();
+      ok(rows(long.idb).length === 0 && long.d.names() === "a,b,c,mine", "…and when the room went while the page was open: " + rows(long.idb).length);
+      const idle = await setUp(), room = { quota: 1e12, usage: 0 }; let at = 0;
+      await idle.page({}, room, () => at);
+      room.usage = 1e12 - 1; at = 59_000; await idle.look();
+      const early = rows(idle.idb).length; at = 61_000; const quiet = await idle.look();
+      ok(early === 3 && quiet.state === "idle" && quiet.asked === 0 && rows(idle.idb).length === 0, "…also with nothing new since: looked at once a minute: " + JSON.stringify([early, quiet, rows(idle.idb).length]));
+      // (opening it failed once: it is tried anew, so what is kept can still be deleted)
+      {
+        const z = await setUp(); await z.page();
+        let bad = true;
+        const ok1 = z.idb.page({}), once = { open: (...a) => { if (!bad) return ok1.open(...a); bad = false; return refuses.open(); } };
+        await z.page(once);
+        await z.index.drop();
+        ok(!bad && rows(z.idb).length === 0, "IndexedDB refused once, and this browser's copies deleted after that: the index is gone too: " + rows(z.idb).length);
+      }
+      // (it doesn't answer any more: deleting it is given up in time)
+      for (const [what, hang] of [["the deletion", "tx"], ["the look at the room", "room"]]) {
+        const z = await setUp(); await z.page();
+        const real = z.idb.page({}), dead = { objectStore: () => new Proxy({}, { get: () => () => ({}) }), abort() {} };
+        const stuck = { open: (...a) => { const w = {}, q = real.open(...a); q.onsuccess = () => { w.result = hang === "tx" ? { transaction: () => dead } : q.result; w.onsuccess(); }; return w; } };
+        let looks = 0;
+        const i = new IndexStore(z.vid, stuck, hang === "room" ? () => { looks++; return new Promise(() => {}); } : async () => ({}));
+        i.put("x", new Uint8Array(1));
+        await new Promise((r) => setTimeout(r)); // (it is under way)
+        const t = Date.now(), e = await i.drop().then(() => null, (e) => e), ms = Date.now() - t;
+        ok(ms > 20 && ms < 400 && (hang === "room" ? looks === 1 && !e && rows(z.idb).length === 0 : !!e), `the index's end when ${what} never answers: given up in time: ` + JSON.stringify([ms, e?.message]));
+      }
+      INDEX_STORE.wait = 3000;
+      console.warn = warn;
+    }
+    // (this browser's copies deleted; and a volume nobody opens any more)
+    {
+      const idb = fakeIndexedDB(), x = await setUp(idb), y = await setUp(idb, "2"), day = 864e5;
+      await x.page({}, {}, () => 0); await y.page({}, {}, () => 29 * day);
+      const both = rows(idb).length;
+      y.there.put("d", "d"); await y.other.sync(); await y.page({}, {}, () => 31 * day);
+      ok(both === 6 && x.kept() === "" && y.kept() === (await y.named()), "the index of a volume not opened for 30 days goes, another's stays");
+      await x.page({}, {}, () => 31 * day);
+      const n = rows(idb).length;
+      y.there.put("e", "e"); await y.other.sync(); await y.page({}, {}, () => 31 * day);
+      // (first pushes and pulls that were cut short, by pages that never came back: they go as well)
+      const w = new IndexStore("w-first", idb.page({}), async () => ({}), () => 0);
+      w.put("one", new Uint8Array(1)); w.only(["one"]); await w.done();
+      const w2 = new IndexStore("w-cut", idb.page({}), async () => ({}), () => 0);
+      w2.put("two", new Uint8Array(1)); await w2.done();
+      const theirs = () => rows(idb).filter((e) => e.key[0].startsWith("w-")).length, before = theirs();
+      y.there.put("e2", "e2"); await y.other.sync(); await y.page({}, {}, () => 31 * day);
+      ok(before === 2 && theirs() === 0, "…also of one whose first sync was all there was, or was cut short: " + JSON.stringify([before, theirs()]));
+      // (a tab that stops writes nothing more, however much it had still to write)
+      let n120 = 0, stopped = null;
+      const many = new IndexStore("w-many", idb.page({ full: () => { if (++n120 === 5) stopped = many.stop(); return false; } }), async () => ({}), () => 31 * day);
+      for (let i = 0; i < 120; i++) many.put("p" + i, new Uint8Array(1));
+      await many.done(); await stopped;
+      const at = theirs(); await new Promise((r) => setTimeout(r, 50));
+      const other = new IndexStore("w-many", idb.page({}), async () => ({})); await other.drop();
+      await new Promise((r) => setTimeout(r, 50));
+      ok(at > 0 && at < 10 && theirs() === 0, "a tab that stops writes no more of it, so another can delete it: " + JSON.stringify([at, theirs()]));
+      const dropped = y.index.drop();
+      y.index.put("late", new Uint8Array(1));
+      await dropped; await y.index.done();
+      ok(n > 3 && y.kept() === "" && x.kept() === (await x.named()) && rows(idb, "used").length === 1, "…and one's own, when this browser's copies are deleted, also what was still to be written");
     }
   }
 
