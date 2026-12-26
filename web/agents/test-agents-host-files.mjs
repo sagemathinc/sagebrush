@@ -721,9 +721,12 @@ try {
           saw = { back, both: [/new edit/, /eighteen draft/].map((r) => r.test(both)), after: await kept() };
         } finally { chmodSync(at(""), 0o755); }
         await X.ev(`([...document.querySelectorAll(".pane-bar button")].find((b) => b.textContent === "Try again")?.click(), true)`);
-        const offered = await X.until(`/can't be shown/.test(${ask})`, 10000).catch(notYet), saved = read(to).startsWith("new edit");
+        const offered = await X.until(`/can't be shown/.test(${ask})`, 10000).catch(notYet);
+        // (the bar goes as the write begins: the file has the text a moment later)
+        let saved = false;
+        for (const end = Date.now() + 10000; !(saved = read(to).startsWith("new edit")) && Date.now() < end; ) await sleep(100);
         await X.die();
-        ok("HF-moved-both", saw.back && saw.both.every(Boolean) && /new edit/.test(saw.after) && /eighteen draft/.test(saw.after) && offered && saved, "typed in a renamed file while an older text waits beside it, the host's disk refusing it: both stored, and there after a reload", { ...saw, after: saw.after.slice(0, 300), offered, saved, ask: "" });
+        ok("HF-moved-both", saw.back && saw.both.every(Boolean) && /new edit/.test(saw.after) && /eighteen draft/.test(saw.after) && offered && saved, "typed in a renamed file while an older text waits beside it, the host's disk refusing it: both stored, and there after a reload", { offered, saved, ...saw, after: saw.after.match(/new edit|eighteen draft/g) });
         await forget("base18");
       }
 
@@ -935,7 +938,8 @@ try {
 
   // ---- the file open beside this host chat renamed in the tree: its tab goes with it, what's typed is saved to it, and it
   //      opens again after a reload
-  if (!(await ev(`!!${row("notes.txt")}`))) await press(row("proj/"));
+  // (the tree may be read again just now: its folder is pressed only if the row stays away, for a press on an open one shuts it)
+  for (let i = 0; i < 3 && !(await seen(`!!${row("notes.txt")}`, 4000)); i++) await press(row("proj/"));
   await until(`!!${row("notes.txt")}`, 10000);
   await ev(`(${row("notes.txt")}.focus(), true)`);
   for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "F2", code: "F2", windowsVirtualKeyCode: 113 });
