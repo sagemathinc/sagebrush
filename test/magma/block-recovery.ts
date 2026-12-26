@@ -38,7 +38,7 @@ test("a statement only Sagebrush refuses drops every enclosing block through its
   ];
   const refused = [
     // (only forms no open change implements: $1, P<[X]>, two loop variables and case< > are being added elsewhere)
-    "for i in S, j in T do i; end for;", "y := 1; x: Hex;",
+    "y := 1; x: Hex;",
     "load galpols;", "G.-1;", "G.<1,2>;", "x = 1;", "{* 1^^2 *};", "x: Hex;", "x !! 1;",
     'eval "1";', "try (1); catch e x := 2; end try;", "f := function(x, ...) return x; end function;",
     "random{1,2};", "G.i = 1;", "Z!!1;",
@@ -252,4 +252,15 @@ test("the prompt's completeness check never throws: a failure that isn't a recov
   for (const src of ["print \"abc;", "x := 1 $$$ 2;", "(".repeat(20000) + "1" + ")".repeat(20000) + ";", "@@@;", "print 1: if;"]) {
     assert.doesNotThrow(() => magmaIsIncomplete(src), JSON.stringify(src.slice(0, 20)));
   }
+});
+
+test("for x, y in S inside S's own functions: a few levels are translated, more refused in words, never an exponential translation", () => {
+  const nested = (n: number) => {
+    let set = "[1]";
+    for (let k = 1; k <= n; k++) set = `(function() for a${k}, b${k} in ${set} do ; end for; return [1]; end function)()`;
+    return `print ${set};`;
+  };
+  assert.equal(session(nested(4)), "[ 1 ]\n");
+  assert.ok(magmaToPython(nested(4)).length < 40000);
+  assert.throws(() => magmaToPython(nested(40)), /so many loops for x, y in S inside one another's sets are not supported yet/);
 });
