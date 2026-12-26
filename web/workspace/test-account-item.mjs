@@ -163,6 +163,13 @@ try {
   await until(`!!document.querySelector("dialog.sbacct-dlg[open]")`, 5000);
   await ev(`[...document.querySelectorAll("dialog.sbacct-dlg button")].find((b) => b.textContent === "Done").click()`);
   check(await until(`!document.querySelector("dialog.sbacct-dlg")`, 3000) && await ev(`document.activeElement === document.querySelector("${SLOT} .sbacct-btn")`), "…Done closes it, focus back on the account's button");
+  // (the browser says that a dialog closed a moment after it did: whoever is at something else by then stays there)
+  await ev(`document.querySelector("${SLOT} .sbacct-btn").click()`);
+  await ev(`[...document.querySelectorAll("${SLOT} .sbacct-menu button")].find((b) => b.textContent === "Account…").click()`);
+  await until(`!!document.querySelector("dialog.sbacct-dlg[open]")`, 5000);
+  await ev(`([...document.querySelectorAll("dialog.sbacct-dlg button")].find((b) => b.textContent === "Done").click(), document.getElementById("nbname").focus(), 1)`);
+  await until(`!document.querySelector("dialog.sbacct-dlg")`, 3000); await sleep(200);
+  check(await ev(`document.activeElement?.id === "nbname"`), "…closed, and the notebook's name pressed in the same moment: the focus stays in the name", await ev(`document.activeElement?.className`).catch(() => null));
   await ev(`document.querySelector("${SLOT} .sbacct-btn").click()`);
   await ev(`[...document.querySelectorAll("${SLOT} .sbacct-menu button")].find((b) => b.textContent === "Sync and storage…").click()`);
   check(await until(`[...document.querySelectorAll(".sbfprev h4")].some((h) => h.textContent === "Sync")`, 8000), "Sync and storage… opens the Storage panel, with its sync section");
