@@ -1,5 +1,5 @@
 # minimize(method="SLSQP"), fmin_slsqp and the constraints over the kernel engine/algo-nonlinear-sqp-filter, against SciPy 1.18.1, whose
-# output is nonlinear_sqp_filter.expected.  The method is another one than SciPy's, so the number of its steps isn't printed.
+# output is nonlinear_sqp_filter.expected, but for "farther".  The method is another one than SciPy's, so the number of its steps isn't printed.
 # (LAPACK's complaints that SciPy prints about NaN are left out of the output.)
 import warnings
 import numpy as np
@@ -53,6 +53,14 @@ cons = ({"type": "ineq", "fun": lambda x: x[0] - 2 * x[1] + 2}, {"type": "ineq",
         {"type": "ineq", "fun": lambda x: -x[0] + 2 * x[1] + 2})
 f = lambda x: (x[0] - 1) ** 2 + (x[1] - 2.5) ** 2
 show("tutorial", lambda: minimize(f, (2, 0), bounds=((0, None), (0, None)), constraints=cons))
+# where the step of 1.5e-8 is less than the rounding of x.  At the second and third SciPy says success at 1e8 100000078.4 and at
+# 1e8 100000008.1, where it reads the gradient 0
+show("far away", lambda: minimize(lambda x: -(x[0] + x[1]), [1, 1], bounds=[(0, 1e8)] * 2, **S))
+for eps in {}, {"eps": np.array([1.5e-8, 1e-8])}:
+    show("farther", lambda: minimize(lambda x: -(x[0] + x[1]), [1, 1], bounds=[(0, 1e8), (0, 3e8)], options=eps, **S))
+# (SciPy refuses this too, with another message and x)
+s = minimize(lambda x: -x[0] - x[1], [3, 1], constraints={"type": "ineq", "fun": lambda x: x[0] - 2})
+print("no minimum", s.success)
 show("rosen", lambda: minimize(rosen, [-1.2, 1.0], jac=rosen_der, tol=1e-12, **S))
 show("circle", lambda: minimize(lambda x: x[0] + x[1], [1.0, 0.2], constraints=NonlinearConstraint(lambda x: x[0] ** 2 + x[1] ** 2, 2, 2), tol=1e-12, **S))
 show("two sides", lambda: minimize(f, [0.0, 0.0], constraints=LinearConstraint([[1, 1], [1, -1]], [-1, 0], [2, 0]), **S))

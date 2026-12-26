@@ -17,6 +17,10 @@
 16 2 float64 bool int (4,) 0.1294 [0.045, -0.46]
 17 3 float64 bool int (3,) 0.1405 [-0.082, -1.017, 0.329]
 tutorial True 0 Optimization terminated successfully 0.8 [1.4, 1.7] [0.8, 0.0, 0.0]
+far away True 0 Optimization terminated successfully -200000000.0 [100000000.0, 100000000.0] []
+farther True 0 Optimization terminated successfully -400000000.0 [100000000.0, 300000000.0] []
+farther True 0 Optimization terminated successfully -400000000.0 [100000000.0, 300000000.0] []
+no minimum False
 rosen True 0 Optimization terminated successfully 0.0 [1.0, 1.0] []
 circle True 0 Optimization terminated successfully -2.0 [-1.0, -1.0] [-0.5]
 two sides True 0 Optimization terminated successfully 2.25 [1.0, 1.0] [1.5, 0.0, 1.5]
