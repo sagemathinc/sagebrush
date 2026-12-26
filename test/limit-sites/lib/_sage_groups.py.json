@@ -1,19 +1,72 @@
 {
- "lib/_sage_groups.py :: GL.gens :: raise NotImplementedError(\"GL.gens outside GL(2,2)\") #0": {
+ "lib/_sage_groups.py :: AbelianGroup.__len__ :: raise NotImplementedError(\"group must be finite\") #0": {
   "class": "coverage",
-  "owner": "Sage groups"
+  "owner": "Sage groups",
+  "reason": "An infinite group has no list or length: Sage's error too, no size is limited."
+ },
+ "lib/_sage_groups.py :: AbelianGroup.list :: raise NotImplementedError(\"group must be finite\") #0": {
+  "class": "coverage",
+  "owner": "Sage groups",
+  "reason": "An infinite group has no list or length: Sage's error too, no size is limited."
+ },
+ "lib/_sage_groups.py :: AbelianGroup.quotient :: raise NotImplementedError(\"quotients of an AbelianGroup\") #0": {
+  "class": "coverage",
+  "owner": "Sage groups",
+  "reason": "Quotients of an AbelianGroup are refused as not available."
+ },
+ "lib/_sage_groups.py :: AdditiveAbelianGroup.__iter__ :: raise NotImplementedError(\"the group must be finite to iterate over it\") #0": {
+  "class": "coverage",
+  "owner": "Sage groups",
+  "reason": "An infinite group has no list or length: Sage's error too, no size is limited."
+ },
+ "lib/_sage_groups.py :: AdditiveAbelianGroup.list :: raise NotImplementedError(\"the group must be finite to iterate over it\") #0": {
+  "class": "coverage",
+  "owner": "Sage groups",
+  "reason": "An infinite group has no list or length: Sage's error too, no size is limited."
  },
  "lib/_sage_groups.py :: MatrixGroup.conjugacy_classes_representatives :: raise NotImplementedError(\"MatrixGroup.conjugacy_classes_representatives for these generators\") #0": {
   "class": "coverage",
   "owner": "Sage groups"
  },
- "lib/_sage_groups.py :: Sp.gens :: raise NotImplementedError(\"Sp.gens outside Sp(2,2)\") #0": {
+ "lib/_sage_groups.py :: _AbelianSubgroup.subgroups :: raise NotImplementedError(\"subgroups of a finite subgroup of an infinite group\") #0": {
   "class": "coverage",
-  "owner": "Sage groups"
+  "owner": "Sage groups",
+  "reason": "The subgroups of a finite subgroup of an infinite group are refused as not available."
  },
- "lib/_sage_groups.py :: _MatrixParent.__eq__ :: raise NotImplementedError(\"comparison with classical matrix group generators\") #0": {
+ "lib/_sage_groups.py :: _AbelianSubgroup.torsion_subgroup :: raise NotImplementedError(\"torsion_subgroup of a proper subgroup\") #0": {
   "class": "coverage",
-  "owner": "Sage groups"
+  "owner": "Sage groups",
+  "reason": "The torsion subgroup of a proper subgroup is refused as not available."
+ },
+ "lib/_sage_groups.py :: _ClassicalGroup._chain :: if size <= _classical_chains.limit: #0": {
+  "class": "none",
+  "owner": "Sage groups",
+  "reason": "How much is kept for later calls: a larger table is used and dropped, nothing is refused."
+ },
+ "lib/_sage_groups.py :: _MatrixGroupElement._compare :: raise NotImplementedError(\"ordering matrices over a finite field that is not a prime field\") #0": {
+  "class": "coverage",
+  "owner": "Sage groups",
+  "reason": "Matrices over a field that is not a prime field are not ordered here."
+ },
+ "lib/_sage_groups.py :: _Recent :: \"\"\"The values used most recently, by key: at least the last `limit` #0": {
+  "class": "none",
+  "owner": "Sage groups",
+  "reason": "How many recent groups are kept for reuse: older ones are dropped, nothing is refused."
+ },
+ "lib/_sage_groups.py :: _Recent.__init__ :: def __init__(self, limit): #0": {
+  "class": "none",
+  "owner": "Sage groups",
+  "reason": "How many recent groups are kept for reuse: older ones are dropped, nothing is refused."
+ },
+ "lib/_sage_groups.py :: _Recent.__init__ :: self.limit, self.total, self.new, self.old = limit, 0, {}, {} #0": {
+  "class": "none",
+  "owner": "Sage groups",
+  "reason": "How many recent groups are kept for reuse: older ones are dropped, nothing is refused."
+ },
+ "lib/_sage_groups.py :: _Recent.put :: if self.total > self.limit: #0": {
+  "class": "none",
+  "owner": "Sage groups",
+  "reason": "How many recent groups are kept for reuse: older ones are dropped, nothing is refused."
  },
  "lib/_sage_groups.py :: _admit :: budget = heap_figure() // 4 #0": {
   "class": "2",
@@ -48,5 +101,38 @@
  "lib/_sage_groups.py :: _field :: raise NotImplementedError(\"matrix groups require a finite field\") #0": {
   "class": "coverage",
   "owner": "Sage groups"
+ },
+ "lib/_sage_groups.py :: _watched :: limit = total // 4 * 3 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage groups",
+  "reason": "The share of the memory in use at which keeping every element of a group ends in a MemoryError; a loop that drops them runs on."
+ },
+ "lib/_sage_groups.py :: _watched :: raise memory_guard(what, max((count or 0) * size, used + step * size, limit + 1), limit, \"one group\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage groups",
+  "reason": "The share of the memory in use at which keeping every element of a group ends in a MemoryError; a loop that drops them runs on."
+ },
+ "lib/_sage_groups.py :: _watched :: the memory left, the memory in use must not go on growing. Near the limit #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage groups",
+  "reason": "The share of the memory in use at which keeping every element of a group ends in a MemoryError; a loop that drops them runs on."
  }
 }
