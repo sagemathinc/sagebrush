@@ -6,6 +6,7 @@ from math import isqrt
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, sys.argv[1]))
 import _sage_complex as C, _sage_log as L
+del sys.path[0]                                                # (the folder has modules named as Python's own: decimal)
 
 BIG = C.EMAX
 PREC = 2, 3, 5, 24, 53, 100
