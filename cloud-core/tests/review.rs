@@ -960,6 +960,14 @@ fn from_moves_without_the_contents() {
     save(root, &fourth);
     run(core.load_index(fourth.index.clone(), &mut fetch));
     assert!(run(core.read(&fourth.snapshot, "c", &mut fetch)) == pattern(3 << 20, 5));
+    // (its folder can be read, and only an index file that isn't loaded names its contents)
+    let own: Vec<String> = fourth.index.iter().filter(|i| !third.index.contains(i)).cloned().collect();
+    run(core.load_index(own, &mut fetch));
+    let refused = std::pin::pin!(core.edit(Some(&fourth.snapshot), vec![moved("d", "c")], "", 4, &mut fetch))
+        .poll(&mut Context::from_waker(Waker::noop()));
+    assert!(matches!(refused, Poll::Ready(Err(Error::MissingBlob))));
+    run(core.load_index(fourth.index.clone(), &mut fetch));
+    run(core.edit(Some(&fourth.snapshot), vec![moved("d", "c")], "", 4, &mut fetch));
     let both = Change { bytes: Some(vec![]), ..moved("c", "a") };
     for (base, bad) in [
         (Some(second.snapshot.as_str()), moved("c", "missing")),
