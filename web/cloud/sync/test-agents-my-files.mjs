@@ -308,6 +308,10 @@ try {
     const file = await says("stale.txt");
     const places = await a.ev(`[...document.querySelectorAll('#artifacts .pane-host .place-where')].map((x) => x.textContent)`);
     ok(nb === true && file === true && places.length === 2 && places.every((x) => /My files/.test(x)), "a: …and the notebook that was open, and the file, say that they open again once signed in, and are in My files", { nb, file, places });
+    await quiet(a.until(`document.readyState === "complete"`, 20000));
+    const out = await quiet(a.ev(`(async () => { for (let i = 0; i < 100 && !document.querySelector("#side-files-body .files-locked"); i++) await new Promise((r) => setTimeout(r, 100));
+      const l = document.querySelector("#side-files-body .files-locked"), bar = document.querySelector("#ws-error"); return { says: l?.textContent, to: l?.querySelector("a")?.getAttribute("href")?.startsWith("/auth/login?return="), bar: !bar.hidden, alert: bar.textContent.trim() }; })()`));
+    ok(out?.says === "Sign in to see your files." && out.to && !out.bar, "a: signed out: Files says to sign in, with its link; there's no bar as if something had failed", out);
   }
 } catch (e) {
   console.error(e);
