@@ -53,9 +53,7 @@ def _numeric_op(op, a, b):
         if other == "n0/1;":
             return "n1/1;"
     if other.startswith("z"):
-        if value.parent() is AA:
-            raise TypeError("Use QQbar to combine a real algebraic number with I.")
-        number = QQbar(Expression(other))
+        value, number = QQbar(value), QQbar(Expression(other))
     else:
         number = _py_number(other)
     return _atom_s(_apply(symbol, value, number, reverse))
