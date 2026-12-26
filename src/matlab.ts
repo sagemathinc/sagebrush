@@ -36,6 +36,7 @@ interface Tok {
   sp: boolean; // whitespace (or a continuation) right before it
   update?: boolean; // Octave read-modify-write target (analysis only)
   args?: string[]; // a command's words (format long)
+  operand?: boolean; // a command only if its name is no variable (ls ./q)
   cont?: boolean; // (the end of input) the input ended in a continuation, `...`
   jit?: boolean; // a %#jit comment follows it
 }
@@ -53,6 +54,40 @@ const OPS = ["==", "~=", "!=", "<=", ">=", "&&", "||", ".*", "./", ".\\", ".^", 
 // Commands written without parentheses whose first argument starts with '-'
 // (save f -ascii); for any other name `x -1` is an expression.
 const DASH_COMMANDS = new Set(["save", "load", "format", "warning", "pkg", "close", "clear", "clearvars", "hold", "print", "graphics_toolkit", "addpath"]);
+
+// Commands whose arguments are paths, patterns or options: `ls ./q`, `delete *.tmp`, `who -file f`.  By MATLAB's rule
+// ("Choose Command Syntax or Function Syntax"), a name with a space before an operator and none after it is a command,
+// unless it is a variable.  For names outside this list that stays an expression, `x -1`: a variable of an earlier
+// cell is not known here.  (`..` is no operator, so it makes any name a command.)
+const PATH_COMMANDS = new Set(("addpath cd chdir clear clearvars copyfile delete diary dir doc edit fileattrib help load ls mex mkdir " +
+  "movefile open rmdir rmpath run save type what which who whos").split(" "));
+
+/** whether the text at k, after `name` and a space, is a command's first word and not an operator and its operand */
+function pathOperand(src: string, k: number, name: string): boolean {
+  if (src.startsWith("...", k)) return false;
+  if (src.startsWith("..", k)) return true;
+  if (!PATH_COMMANDS.has(name)) return false;
+  if (/[_$]/.test(src[k] ?? "")) return true;
+  const op = /^(?:&&|\|\||\.[*/\\^']|[-+*/\\^~<>&|@.])/.exec(src.slice(k, k + 2))?.[0];
+  // (an `=` is never a word here: ls =d and ls ==d are no commands)
+  return !!op && op !== ".'" && !/[ \t=]/.test(src[k + op.length] ?? "");
+}
+
+/** whether the tokens so far, cut into statements, make `name` a variable: left of an `=`, or in a function's, for's,
+ * global's or persistent's line */
+function madeVariable(toks: Tok[], name: string): boolean {
+  let depth = 0, seen = false, kw = false;
+  for (let k = 0; k < toks.length; k++) {
+    const t = toks[k];
+    if (t.t === "nl" || (!depth && t.t === "op" && (t.v === ";" || t.v === ","))) { seen = kw = false; if (t.t === "nl") depth = 0; continue; }
+    if (t.t === "kw") kw = ["function", "for", "parfor", "global", "persistent"].includes(t.v);
+    else if (t.t === "id" && t.v === name && !(toks[k - 1]?.t === "op" && toks[k - 1].v === ".")) seen = true;
+    else if (t.t === "op" && "([{".includes(t.v)) depth++;
+    else if (t.t === "op" && ")]}".includes(t.v)) depth--;
+    if (seen && (kw || (!depth && t.t === "op" && t.v === "="))) return true;
+  }
+  return false;
+}
 
 // The runtime spelling of a page-order identifier. The renamer checks
 // this same spelling against names taken anywhere in the notebook.
@@ -247,14 +282,20 @@ export function lex(src: string, octave = false): Tok[] {
         while (src[k] === " " || src[k] === "\t") k++;
         const d = src[k] ?? "";
         // (`x abc`, `x 1` and `x 'abc'` cannot be expressions)
+        let operand = false; // (a command by its spaces alone, `ls ./q`: with a variable ls it is ls./q)
         const isCmd = /[A-Za-z0-9']/.test(d) || (octave && d === '"') || (d === "-" && /[A-Za-z]/.test(src[k + 1] ?? "") && DASH_COMMANDS.has(w))
+          || (operand = pathOperand(src, k, w) && !madeVariable(out, w))
           || (d === "+" && w === "format" && /^\+[ \t]*(\r?\n|[;,%]|$)/.test(src.slice(k, k + 200)));
         if (isCmd) {
           const args: string[] = [];
           let a = k;
           let depth = 0; // (unquoted brackets open in the words)
           while (a < n && src[a] !== "\n" && src[a] !== ";" && src[a] !== "," && src[a] !== "%" && !(octave && src[a] === "#")) {
-            if (src[a] === " " || src[a] === "\t" || src[a] === "\r") { a++; continue; }
+            if (src[a] === " " || src[a] === "\t" || src[a] === "\r" || src[a] === "\f") { a++; continue; }
+            // (a no-break space or another of \s ends a word below and is none of MATLAB's spaces)
+            if (/\s/.test(src[a])) throw new MatlabSyntaxError(`invalid character '${src[a]}'`, L, C);
+            if (src.startsWith("...", a))
+              throw new MatlabSyntaxError(`'...' after a command's words (${w} ...) is not supported; use function syntax, e.g. ${w}('...')`, L, C);
             let word = "";
             while (a < n && !/[\s;,%]/.test(src[a]) && !(octave && src[a] === "#")) {
               if ("([{".includes(src[a])) depth++;
@@ -282,7 +323,7 @@ export function lex(src: string, octave = false): Tok[] {
           // ends the command is not settled here, so refused rather than split)
           if (depth > 0 && (src[a] === "," || src[a] === ";"))
             throw new MatlabSyntaxError(`a '${src[a]}' inside brackets in command syntax (${w} ...) is not supported; use function syntax, e.g. ${w}('...')`, L, C);
-          push("cmd", w, L, C, { args });
+          push("cmd", w, L, C, operand ? { args, operand } : { args });
           i = a;
           continue;
         }
@@ -291,6 +332,8 @@ export function lex(src: string, octave = false): Tok[] {
       i = j;
       continue;
     }
+    if (c === "!" && stmtStart && !octave && !argBlock && !stack.length)
+      throw new MatlabSyntaxError("'!' at the start of a statement gives the line to the operating system, which is not supported in Sagebrush", L, C);
     let op = ops.find((o) => src.startsWith(o, i));
     if (!op) throw new MatlabSyntaxError(`invalid character '${c}'`, L, C);
     if (op === "!=") op = "~=";
@@ -349,7 +392,7 @@ export type Stmt = { line: number; col: number } & (
   | { k: "break" } | { k: "continue" } | { k: "return" }
   | { k: "global"; names: string[] }
   | { k: "persistent"; names: string[] }
-  | { k: "cmd"; name: string; args: string[]; print: boolean }
+  | { k: "cmd"; name: string; args: string[]; print: boolean; operand?: boolean }
 );
 
 // (nested: the functions defined in its body, in a file whose functions end with `end`; jit: marked %#jit)
@@ -501,7 +544,7 @@ class Parser {
   statement(): Stmt {
     const t = this.peek();
     const pos = { line: t.line, col: t.col };
-    if (t.t === "cmd") { this.next(); return { ...pos, k: "cmd", name: t.v, args: t.args!, print: true }; }
+    if (t.t === "cmd") { this.next(); return { ...pos, k: "cmd", name: t.v, args: t.args!, print: true, operand: t.operand }; }
     if (t.t === "kw") {
       switch (t.v) {
         case "if": return { ...pos, ...this.ifStmt() };
@@ -1820,6 +1863,12 @@ class Emitter {
     switch (s.k) {
       case "expr": return this.exprStmt(s.e, s.print, scope);
       case "cmd": {
+        // (ls ./q where ls is a variable, of an earlier cell or made further down: an expression by MATLAB's rule)
+        if (s.operand) {
+          const msg = `${s.name} is a variable here, so this line is not a command: Sagebrush does not read it as an expression. Write ${s.name}('...') after clear ${s.name}, or put spaces on both sides of the operator.`;
+          if (scope.fn && this.isVar(s.name, scope)) throw new MatlabSyntaxError(msg, s.line, s.col);
+          if (!scope.fn) this.emit(`if ${this.inWs(pyName(s.name), s.name, scope)}: raise _m._err(${JSON.stringify(msg)})`);
+        }
         const call: Expr = { k: "index", e: { k: "id", name: s.name, line: s.line, col: s.col }, brace: false, args: s.args.map((a) => ({ k: "str", v: a, dq: false })), frame: { code: "", n: s.args.length, cur: 0 } };
         return this.exprStmt(call, s.print, scope);
       }
