@@ -72,56 +72,82 @@ def _shifted_solver(a):
     if not np.isfinite(a).all():
         raise ValueError("array must not contain infs or NaNs")
     if dtype.kind == "c":
-        factors = linalg._lu_packed(a.astype(np.complex128))
+        a = a.astype(np.complex128)
+        factors = linalg._lu_packed(a)
         if not np.diag(factors[0]).all():
             return None
-        return lambda x: linalg.lu_solve(factors, x, check_finite=False).astype(dtype)
-    import _nplinalg
-    lu, perm, _sign, info, _blocked = _nplinalg.lu_factors(np.ascontiguousarray(a, dtype=np.float64), False, True)
-    if info:
-        return None
-    return lambda x: _nplinalg.lu_solve(lu, perm, x.astype(np.float64).reshape(-1, 1)).reshape(-1).astype(dtype)
+        solve = lambda x: linalg.lu_solve(factors, x, check_finite=False)
+    else:
+        import _nplinalg
+        a = np.ascontiguousarray(a, dtype=np.float64)
+        lu, perm, _sign, info, _blocked = _nplinalg.lu_factors(a, False, True)
+        if info:
+            return None
+        solve = lambda x: _nplinalg.lu_solve(lu, perm, x.reshape(-1, 1)).reshape(-1)
+
+    def refined(b):
+        b = b.astype(a.dtype)
+        x = solve(b)
+        y = x + solve(b - a @ x)
+        return (y if np.isfinite(y).all() else x).astype(dtype)
+
+    # (a matrix with entries of very different size needs the refinement)
+    b = np.random.default_rng(0).uniform(-1., 1., len(a)).astype(a.dtype)
+    x = solve(b)
+    if abs(refined(b) - x).max() > 1e-10 * abs(x).max():
+        return refined
+    return lambda b: solve(b.astype(a.dtype)).astype(dtype)
 
 
-def _disturbed(v0, dtype, eps):
-    v0 = np.asarray(v0, dtype=dtype).reshape(-1)
-    return (v0 + eps * abs(v0).max() * np.random.default_rng(0).uniform(-1., 1., len(v0))).astype(dtype)
-
-
-def _near(a, solve, dtype):
-    """Whether the shift is so close to an eigenvalue that rounding in the products spoils the other eigenvalues."""
-    size = np.abs(a).max()
-    x = np.random.default_rng(0).uniform(-1., 1., len(a)).astype(a.dtype)
-    for _ in range(2):
-        x = solve(x / np.abs(x).max())
-        if not np.isfinite(x).all():
-            return True
-    return bool(np.abs(x).max() * size > (1e3 if dtype.char in "fF" else 1e6))
-
-
-def _all_pairs(a, k, sigma, which, mode, symmetric):
-    """The k eigenpairs the iteration would look for, from all those of the symmetric matrix a.
-
-    With a shift at an eigenvalue the iteration finds repeated eigenvalues, and those whose eigenvectors the start is
-    orthogonal to, by the luck of rounding only."""
-    if which in ("LI", "SI"):
-        return None  # (all are real: any pairs will do)
-    w, v = np.linalg.eigh(a.astype(np.float64))
+def _wanted(w, k, sigma, which, mode, symmetric):
+    """Which k of all the eigenvalues w of a symmetric matrix the iteration should find, the best first."""
     with np.errstate(all="ignore"):
         t = _transform(w, sigma, mode)
     order = np.argsort(t if which in ("LA", "SA", "LR", "SR", "BE") else abs(t), kind="stable")
     if which == "BE":
-        idx = np.concatenate([order[:k // 2], order[len(order) - (k - k // 2):]])
+        order = np.concatenate([order[:k // 2], order[len(order) - (k - k // 2):]])
     else:
-        idx = order[::-1][:k] if which[0] == "L" else order[:k]
-    if symmetric:
-        idx = np.sort(idx)
-    w, v = w[idx], v[:, idx]
-    if mode == "buckling":  # (v^T a v = 1)
-        if not (w > 0).all():
-            return None
-        v = v / np.sqrt(w)
-    return w, v
+        order = order[::-1][:k] if which[0] == "L" else order[:k]
+    return np.sort(order) if symmetric else order
+
+
+class _Checked:
+    """The iteration's answer for a shifted symmetric matrix, compared with all the eigenvalues.
+
+    The iteration finds a repeated eigenvalue, or one whose vector the start is orthogonal to, by the luck of rounding
+    only; and with a shift at an eigenvalue, rounding in the huge products spoils the others. If anything is wrong, the
+    pairs are those of eigh. The iteration's own are better where the matrix has much larger eigenvalues elsewhere."""
+
+    def __init__(self, a, k, sigma, which, mode, symmetric, dtype, complex_result):
+        self.a, self.symmetric, self.dtype, self.mode = a.astype(np.float64), symmetric, dtype, mode
+        self.complex_result = complex_result
+        self.w, self.v = np.linalg.eigh(self.a)
+        self.idx = _wanted(self.w, k, sigma, which, mode, symmetric)
+
+    def right(self, w, v):
+        exact = self.w[self.idx]
+        near = 1e3 * np.finfo(self.dtype).eps * abs(self.a).max()
+        w = w.real.astype(np.float64)
+        if len(w) != len(exact) or not abs(np.sort(w) - np.sort(exact)).max() <= near:
+            return False
+        if v is None:
+            return True
+        parts = (v.real, v.imag) if v.dtype.kind == "c" else (v,)
+        # (buckling's vectors have another length than 1)
+        size = max(abs(x).max() for x in parts)
+        return bool(all(abs(self.a @ x - x * w).max() <= near * size for x in (x.astype(np.float64) for x in parts)))
+
+    def pairs(self, vectors):
+        w, v = self.w[self.idx], self.v[:, self.idx]
+        if self.mode == "buckling":  # (v^T a v = 1)
+            if not (w > 0).all():
+                return None
+            v = v / np.sqrt(w)
+        w, v = w.astype(self.dtype), v.astype(self.dtype)
+        if self.complex_result:
+            kind = np.complex64 if self.dtype == np.float32 else np.complex128
+            w, v = w if self.complex_result == "vectors" else w.astype(kind), v.astype(kind)
+        return (w, v) if vectors else w if self.symmetric else w[::-1]
 
 
 def _original(z, sigma, mode):
@@ -184,7 +210,8 @@ def _eigen(A, k, M, sigma, which, v0, ncv, maxiter, tol, vectors, Minv, OPinv, m
             _unsupported("degenerate shift transformation")
         if real and np.iscomplexobj(sigma):
             _unsupported("complex shift for real A")
-    if maxiter is None:
+    limited = maxiter is not None
+    if not limited:
         maxiter = n * 10
     if maxiter <= 0:
         raise ValueError(f"maxiter must be positive, maxiter={maxiter}")
@@ -208,7 +235,7 @@ def _eigen(A, k, M, sigma, which, v0, ncv, maxiter, tol, vectors, Minv, OPinv, m
     result, eps = dtype, np.finfo(dtype).eps
     if dtype == np.float32 and not symmetric:
         dtype = np.dtype(float)
-    metric = full = None
+    metric = check = None
     if sigma is None:
         if isinstance(A, LinearOperator):
             op = A.matvec if dtype == result else lambda x: A.matvec(x.astype(result))
@@ -229,21 +256,10 @@ def _eigen(A, k, M, sigma, which, v0, ncv, maxiter, tol, vectors, Minv, OPinv, m
             solve = _shifted_solver(a - sigma * np.eye(n, dtype=dtype))
             if solve is None:
                 _singular_shift(A)
-        if np.imag(sigma) == 0 and not a.imag.any() and (symmetric or (a == a.T).all()):
-            def full():
-                found = _all_pairs(a.real, k, np.real(sigma), which, mode, symmetric)
-                if found is None:
-                    return None
-                kind = result if result.kind == "c" or symmetric else np.complex64 if result.char == "f" else np.complex128
-                w, v = (x.astype(kind) for x in found)
-                if hermitian:
-                    w = w.real
-                return (w, v) if vectors else w if symmetric else w[::-1]
-
-            if _near(a, solve, result):
-                found = full()
-                if found is not None:
-                    return found
+        if np.imag(sigma) == 0 and which not in ("LI", "SI") and not a.imag.any() and (symmetric or (a == a.T).all()):
+            check = _Checked(a.real, k, np.real(sigma), which, mode, symmetric,
+                             np.dtype(np.float32 if result.char in "fF" else np.float64),
+                             None if symmetric else "vectors" if hermitian else "both")
         if mode == "buckling":
             metric = lambda x: a @ x
             op = lambda x: solve(a @ x)
@@ -252,20 +268,19 @@ def _eigen(A, k, M, sigma, which, v0, ncv, maxiter, tol, vectors, Minv, OPinv, m
         else:
             op = solve
 
-    if dtype == np.float32 and sigma is not None and v0 is not None:
-        v0 = _disturbed(v0, dtype, eps)  # (for the same reason: the solves are more accurate than single precision)
     if dtype != result:
         if v0 is None:
             rng = np.random.default_rng(rng)
             v0 = _start_vector(rng, n, dtype)
         # An eigenvector that the start is exactly orthogonal to (a graph's, by its symmetry) is found through the
         # rounding of single precision only: so the start gets an error of that size.
-        v0 = _disturbed(v0, dtype, eps)
+        v0 = np.asarray(v0, dtype=dtype).reshape(n)
+        v0 = v0 + eps * abs(v0).max() * np.random.default_rng(0).uniform(-1., 1., n)
     try:
         Q, z, v, r, it, done = iterate(op, n, dtype, k, which, ncv, int(maxiter), tol, v0,
                                        symmetric, rng, vectors, eps, metric)
     except NotImplementedError:  # (a projected problem that rounding decides: no question for a symmetric matrix)
-        found = full() if full else None
+        found = check.pairs(vectors) if check else None
         if found is None:
             raise
         return found
@@ -276,6 +291,10 @@ def _eigen(A, k, M, sigma, which, v0, ncv, maxiter, tol, vectors, Minv, OPinv, m
     # (a conjugate pair at the cut makes k+1 wanted: k of them alone are not enough, as in ARPACK)
     count = len(z)
     done = done and count >= k
+    if check and not done and not limited:
+        found = check.pairs(vectors)
+        if found is not None:
+            return found
     w = _original(z, sigma, mode)
     # SEUPD sorts transformed results back into algebraic order. NEUPD
     # with vectors retains Schur block order, without them it uses the
@@ -318,6 +337,10 @@ def _eigen(A, k, M, sigma, which, v0, ncv, maxiter, tol, vectors, Minv, OPinv, m
             f"No convergence ({it} iterations, {count}/{k} eigenvectors converged)", w, v)
     if hermitian and not real:
         w = w.real
+    if check and not check.right(w, v if vectors else None):
+        found = check.pairs(vectors)
+        if found is not None:
+            return found
     return (w, v) if vectors else w
 
 

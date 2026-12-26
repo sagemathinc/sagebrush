@@ -65,6 +65,13 @@ print("tiny cayley", abs(p @ v - v * w).max() < 1e-12)
 # single precision away from an eigenvalue: as before, and a start orthogonal to the wanted vector
 chain = np.diag(np.ones(39), 1) + np.diag(np.ones(39), -1)
 check("chain32", eigsh, chain.astype(np.float32), .1, 1e-4, k=2, v0=np.ones(40), ncv=6, tol=1e-5)
+second = 2 * np.eye(40) + chain  # (the eigenvalues are those of the matrix with -1 beside its diagonal)
+for ncv in (6, 8, 10):
+    check("difference32", eigsh, (4 * np.eye(40) - second).astype(np.float32), 0, 1e-4, k=2, v0=np.ones(40), ncv=ncv)
+# a stiff chain: its small eigenvalues to more digits than the size of the matrix allows eigh
+s = 10.0 ** np.linspace(0, 12, 30)
+stiff = np.diag(s) + np.diag(np.r_[s[1:], 0]) - np.diag(s[1:], 1) - np.diag(s[1:], -1)
+print("stiff", abs(eigsh(csc_array(stiff), 3, sigma=0)[0] / [0.0212235419, 2.14698548, 6.92786595] - 1).max() < 1e-3)
 d = csc_array(np.diag(np.arange(1, 17, dtype=np.float32)))
 print(np.round(eigsh(d, 2, sigma=.1, which="SM", ncv=5, v0=1 + np.arange(16) % 5)[0]))
 try:
