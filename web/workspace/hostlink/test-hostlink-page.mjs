@@ -651,6 +651,15 @@ try {
         ok(await seen(O, `h.records().length === 2`, 10_000) && (await owner(O)) === "acct-1", "E-9b: …pressed again, it names another one and then that person: both are theirs", [await O.ev(text), await O.ev(`h.records().length`), await owner(O)]);
         meAnswer = null; await O.ev(`h.forget()`);
       }
+      // (the clock is set back while it isn't certain: the next answer ends it, though it was asked for "before")
+      {
+        const D = "sagebrush-signed-in-doubt", O = await fresh(); signedIn = true; acct = "acct-1"; await reload(O); await pairIn(O);
+        says("acct-2", null); await reload(O); await O.until(`!h.asking()`, 15_000);
+        const was = await O.ev(`(() => { const d = JSON.parse(localStorage.getItem("${D}")); if (!d) return null; localStorage.setItem("${D}", JSON.stringify({ ...d, asked: Date.now() + 3600e3 })); return d.id; })()`);
+        says("acct-1"); await reload(O);
+        ok(was === "acct-2" && await seen(O, `localStorage.getItem("${D}") === null`, 10_000) && (await O.ev(`h.records().length`)) === 1, "E-9b: …the clock is set back while that isn't certain: the next answer settles it", [was, await O.ev(`localStorage.getItem("${D}")`), await O.ev(`h.records().length`)]);
+        meAnswer = null; await O.ev(`h.forget()`);
+      }
       const Q = await ranOut(ROWS); await pairIn(Q); const had = await has(Q); signedIn = true; acct = "acct-2"; await reload(Q);
       ok(had === "a" && await seen(Q, `localStorage.getItem("sb-hosts-owner") === "acct-2"`, 5000) && (await has(Q)) === "gone" && !(await mark(Q))?.startsWith("of:"), "E-9c: …another account signed in: it's gone from this browser", [had, await has(Q), await mark(Q)]);
       await Q.ev(`h.forget()`); await Q.ev(`(localStorage.removeItem("sb-global-whose"), true)`);
