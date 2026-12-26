@@ -3628,6 +3628,130 @@ try {
     ok(g.at("/a", n) === undefined && g.at("/a", m) === undefined && g.at("/o5", 0) !== undefined, "…and only the latest given are remembered");
   }
 
+  // ---- My files' record as rows in IndexedDB (record-store.ts)
+  {
+    const DB = "sagebrush-my-files-record", rowsOf = (idb, s) => [...(idb.dbs.get(DB)?.get(s)?.values() ?? [])];
+    // (what is kept: the record, as it is there)
+    const recordIn = (idb) => { const m = rowsOf(idb, "meta")[0]?.value.base; return m && { ...m, files: Object.fromEntries(rowsOf(idb, "files").map((e) => [e.key[1], e.value]).sort()) }; };
+    const setUp = async (idb = fakeIndexedDB()) => {
+      const base = memClient(), pass = "correct horse battery staple", vid = await VolumeSync.create(base, mockCore, pass), there = memFiles(), d = FOLDERS.mine("later"), store = memStore(), sets = [];
+      const old = { get: store.get, set: (k, v) => { sets.push(v); x.onset?.(k, v); store.set(k, v); } };
+      const open = async (files, device, o) => new VolumeSync(files, { vid, client: base, repo: await VolumeSync.open(base, mockCore, vid, pass), device, ...o });
+      const o = await open(there, "dev-b", { store: memStore() });
+      const x = { base, there, d, idb, old, sets, other: o, before: () => open(d.sync, "dev-a", { store: old }), page: (more = {}, s = old) => open(d.sync, "dev-a", { record: (key) => new RecordStore(key, s, idb.page(more)) }), key: "", text: () => store.get(x.key) };
+      x.key = (await x.before()).baseKey();
+      return x;
+    };
+    /** a record of before with something to lose: a file removed in Cloud, one removed here, one changed here */
+    const older = async (idb) => {
+      const x = await setUp(idb);
+      for (const n of ["a", "b", "c", "e"]) x.there.put(n, n + " one");
+      await x.other.sync();
+      const was = await (await x.before()).sync();
+      x.there.del("b");
+      await x.other.sync();
+      x.d.del("c"); x.d.edit("e", "e two");
+      return { ...x, was, text: x.text };
+    };
+    const right = async (x) => { await x.other.sync(); return x.d.names() === "a,e" && x.there.names() === "a,e" && x.there.text("e") === "e two"; };
+    {
+      const x = await older(), had = JSON.parse(x.text());
+      x.sets.length = 0;
+      const s = await x.page(), look = await s.pending();
+      ok(look.paths.join() === "c,e" && x.sets.length === 0 && recordIn(x.idb) === undefined, "a record of before: read where it is, by a look that writes nothing: " + look.paths);
+      // (the old one goes only once the new one is there, whole)
+      const seen = [];
+      const real = x.old.set;
+      x.old.set = (k, v) => { if (v === MARK) seen.push(recordIn(x.idb)); real(k, v); };
+      const r = await s.sync();
+      ok(r.state === "idle" && seen.length === 1 && Object.keys(had.files).every((p) => [seen[0].files[p], seen[0].owed?.[p]].includes(had.files[p])) && seen[0].generation >= had.generation && x.text() === MARK, "…at the next sync it is in IndexedDB, and only then a mark is in its place: " + JSON.stringify(seen));
+      ok(await right(x), "…and nothing was lost by it: removed in Cloud, removed here, changed here, each as it should be: " + [x.d.names(), x.there.names()]);
+      const n = x.sets.length, r2 = await (await x.page()).sync();
+      ok(r2.state === "idle" && x.sets.slice(n).length === 0 && Object.keys(recordIn(x.idb).files).join() === "a,e", "…once: the next page finds it there: " + JSON.stringify(recordIn(x.idb)));
+      // (one file changed: one row)
+      x.idb.count.put = 0;
+      const p = await x.page();
+      x.d.edit("a", "a two");
+      const files = () => rowsOf(x.idb, "files").length;
+      await p.sync();
+      ok(files() === 2 && recordIn(x.idb).files.a !== had.files.a, "…a row a file");
+      // a build from before beside it, or opened later: it changes nothing, here or in Cloud, and the record is as it was
+      const gen = (await x.base.head()).generation, rows = JSON.stringify(recordIn(x.idb)), o = await x.before(), r3 = await o.sync();
+      ok(r3.state === "error" && x.d.names() === "a,e" && (await x.base.head()).generation === gen && x.text() === MARK && JSON.stringify(recordIn(x.idb)) === rows, "a build from before, opened beside it: it finds a record later than any it knows, and changes nothing: " + JSON.stringify(r3));
+      x.d.del("a");
+      const r4 = await (await x.before()).sync(), r5 = await (await x.page()).sync();
+      await x.other.sync();
+      ok(r4.state === "error" && r5.state === "idle" && x.there.names() === "e" && x.d.names() === "e", "…what is deleted meanwhile goes up with the next build of today");
+      // …one that let go of its copies has written a record of its own: that one counts
+      await (await x.before()).forget(new Map());
+      const r6 = await (await x.page()).sync();
+      await x.other.sync();
+      ok(x.text() === MARK && r6.state === "idle" && x.d.names() === "e" && x.there.names() === "e", "…and what such a build wrote since is the record from then on: " + JSON.stringify(r6));
+      x.old.set(x.key, "");
+      x.there.put("new", "new"); await x.other.sync();
+      const r7 = await (await x.page()).sync();
+      ok(r7.state === "idle" && x.d.names() === "e,new" && x.d.trash.length <= 2, "the site's storage cleared, IndexedDB not: as a browser that never synced, and nothing is taken for deleted: " + x.d.names());
+    }
+    // closed after each step, and opened again
+    let cuts = 0;
+    for (let at = 1; at < 60; at++) {
+      const x = await older();
+      let gone = false, n = 0;
+      const step = () => { if (++n === at) gone = true; };
+      x.onset = step;
+      const idb = x.idb.page({ gone: () => gone, full: () => { step(); return false; } });
+      const files = { ...x.d.sync };
+      for (const m of ["write", "remove", "rename", "sha", "read"]) if (files[m]) files[m] = async (...a) => { step(); if (gone) return new Promise(() => {}); return x.d.sync[m](...a); };
+      const s = new VolumeSync(files, { vid: "a".repeat(26), client: { ...x.base, commit: async (...a) => { if (gone) return new Promise(() => {}); return x.base.commit(...a); } }, repo: await VolumeSync.open(x.base, mockCore, "a".repeat(26), "correct horse battery staple"), device: "dev-a", record: (key) => new RecordStore(key, { get: x.old.get, set: (k, v) => { step(); if (gone) throw new Error("closed (test)"); x.old.set(k, v); } }, idb) });
+      const done = await Promise.race([s.sync(), new Promise((r) => setTimeout(r, 60))]);
+      if (!gone) break;
+      cuts++;
+      const r = await (await x.page()).sync();
+      if (r.state !== "idle" || !(await right(x)) || x.text() !== MARK) { ok(false, `closed after step ${at} of moving it over: ` + JSON.stringify([r, done, x.d.names(), x.there.names(), x.text()?.slice(0, 80)])); break; }
+    }
+    ok(cuts > 8, `closed after each of ${cuts} steps of moving over and syncing, and opened again: everything is there`);
+    // a browser that doesn't keep it as given, is full, or has no IndexedDB
+    {
+      const x = await older(), idb = x.idb.page(), open = idb.open, was = x.text();
+      idb.open = (n) => { const r = open(n); const t = setInterval(() => { if (!r.result || r.result.odd) return; clearInterval(t); }, 1); const tx = () => { const f = r.result.transaction; r.result.odd = true; r.result.transaction = (...a) => { const y = f(...a), os = y.objectStore; y.objectStore = (s) => { const st = os(s), all = st.getAll; return s === "files" ? { ...st, getAll: (k) => { const q = all(k); const g = { onsuccess: null, onerror: null }; q.onsuccess = () => { g.result = q.result.slice(1); g.onsuccess?.(); }; return g; } } : st; }; return y; }; }; const set = r; let done = null; Object.defineProperty(set, "onsuccess", { get: () => (done ? () => { tx(); done(); } : null), set: (f) => { done = f; } }); return r; };
+      const s = new VolumeSync(x.d.sync, { vid: "a".repeat(26), client: x.base, repo: await VolumeSync.open(x.base, mockCore, "a".repeat(26), "correct horse battery staple"), device: "dev-a", record: (key) => new RecordStore(key, x.old, idb) }), names = x.d.names(), r = await s.sync();
+      ok(r.state === "error" && /didn't keep the record/.test(r.message) && x.text() === was && x.d.names() === names, "read back other than it was written: said, and the record of before stays: " + JSON.stringify(r));
+      ok((await (await x.page()).sync()).state === "idle" && (await right(x)), "…and the next page goes on from that");
+    }
+    {
+      let full = true;
+      const x = await older(fakeIndexedDB({ full: () => full })), was = x.text(), names = x.d.names(), s = await x.page(), r = await s.sync(), r2 = await s.sync();
+      ok(r.state === "error" && r.quota && r2.state === "error" && x.text() === was && x.d.names() === names, "a browser that is full: said, the record of before stays, and nothing is removed here: " + JSON.stringify([r, x.d.names()]));
+      full = false;
+      ok((await s.sync()).state === "idle" && (await right(x)), "…and once there is room it goes on, in the same page");
+      full = true;
+      x.d.edit("a", "a three"); x.there.put("more", "more"); await x.other.sync();
+      const r3 = await s.sync();
+      full = false;
+      const r4 = await (await x.page()).sync();
+      await x.other.sync();
+      ok(r3.state === "error" && r4.state === "idle" && x.d.names() === "a,e,more" && x.there.names() === "a,e,more" && x.there.text("a") === "a three" && x.d.text("a") === "a three", "…full again later, and then another page: everything is there, once: " + JSON.stringify([r3, x.d.names()]));
+    }
+    {
+      const x = await older(), was = x.text(), names = x.d.names(), none = { open: () => { const r = { onerror: null, error: Object.assign(new Error("denied by the user"), { name: "SecurityError" }) }; setTimeout(() => r.onerror?.()); return r; } };
+      const s = new VolumeSync(x.d.sync, { vid: "a".repeat(26), client: x.base, repo: await VolumeSync.open(x.base, mockCore, "a".repeat(26), "correct horse battery staple"), device: "dev-a", record: (key) => new RecordStore(key, x.old, none) }), r = await s.sync();
+      ok(r.state === "error" && /didn't open its storage for My files \(denied by the user\)/.test(r.message) && x.text() === was && x.d.names() === names, "a browser that refuses IndexedDB: said, and nothing is changed: " + JSON.stringify(r));
+    }
+    // two tabs: one that has read it, and another that syncs meanwhile
+    {
+      const x = await older(), s = await x.page(), t = await x.page();
+      await s.sync();
+      await t.sync();
+      x.d.edit("a", "a by the first");
+      const both = await Promise.all([s.sync(), t.sync()]), last = await s.sync();
+      x.d.edit("e", "e by the second");
+      const p = [await s.pending(), await t.pending()], r = await t.sync(), q = await s.pending();
+      await x.other.sync();
+      // (each write of the other's begins a sync anew: one of them may put it off until the next. In My files only one tab syncs)
+      ok(both.some((r) => r.state === "idle") && both.every((r) => r.state === "idle" || /will be tried again/.test(r.message)) && last.state === "idle" && last.conflicts.length === 0 && p.every((y) => y.paths.join() === "e") && r.state === "idle" && q.count === 0 && x.there.names() === "a,e" && x.there.text("a") === "a by the first" && x.there.text("e") === "e by the second", "two tabs that sync at once: each goes by what the other wrote, nothing is there twice: " + JSON.stringify([both.map((r) => r.message ?? r.state), x.there.names(), q]));
+    }
+  }
+
   // ---- two devices at random (races)
   {
     const first = Number(process.env.SEED ?? 16136), rounds = Number(process.env.ROUNDS ?? 1000), started = Date.now();

@@ -14,6 +14,8 @@ import { copyOf, Moved, readBase, type Base, type BaseRecord, type BaseStore } f
 
 /** What an old build finds in the place of the record. */
 export const MARK = JSON.stringify({ generation: Number.MAX_SAFE_INTEGER, snapshot: null, files: {}, moved: "indexeddb" });
+/** Rows asked for at once. */
+const AT_ONCE = 1000;
 const TEXTS = [":pull", ":copies"] as const;
 type What = (typeof TEXTS)[number];
 /** `rev`: one more at each write. `base`: the record but for its files. `n`: the next piece of a text */
@@ -53,7 +55,10 @@ export class RecordStore implements BaseRecord {
         r.result.onclose = () => { this.db = null; };
         ok(r.result);
       };
-    }).catch((e) => { this.db = null; throw e; }));
+    }).catch((e) => {
+      this.db = null;
+      throw Object.assign(new Error(`this browser didn't open its storage for My files (${e?.message || e?.name || "refused"})`), { name: e?.name });
+    }));
   }
   /** `f` in one transaction: done once it is all kept. */
   private async tx<T>(mode: IDBTransactionMode, f: (s: (name: string) => IDBObjectStore) => Promise<T>): Promise<T> {
@@ -173,7 +178,7 @@ export class RecordStore implements BaseRecord {
         const had = (await asked(s("meta").get(this.key))) as Meta | undefined;
         if ((had?.rev ?? 0) !== this.meta.rev) throw new Moved();
         const next: Meta = { rev: this.meta.rev + 1, base: t.base === undefined ? had?.base ?? null : t.base, n: had?.n ?? 0 };
-        this.put(s, t, next);
+        await this.put(s, t, next);
         return next;
       });
       this.meta = { ...this.meta, rev: rev.rev, n: rev.n };
@@ -184,8 +189,12 @@ export class RecordStore implements BaseRecord {
       throw e;
     }
   }
-  private put(s: (name: string) => IDBObjectStore, t: Todo, next: Meta) {
-    for (const [p, sha] of t.files) if (sha === null) s("files").delete([this.key, p]); else s("files").put(sha, [this.key, p]);
+  private async put(s: (name: string) => IDBObjectStore, t: Todo, next: Meta) {
+    let n = 0;
+    for (const [p, sha] of t.files) {
+      const r = sha === null ? s("files").delete([this.key, p]) : s("files").put(sha, [this.key, p]);
+      if (++n % AT_ONCE === 0) await asked(r as IDBRequest<unknown>); // (all in one transaction, but the page isn't held up)
+    }
     for (const [w, { all, more }] of t.texts) {
       if (all) s("texts").delete(rows(this.key + w));
       if (more.length) s("texts").put(more.join(""), [this.key + w, next.n++]);
@@ -201,7 +210,7 @@ export class RecordStore implements BaseRecord {
     const next = await this.tx("readwrite", async (s) => {
       const had = (await asked(s("meta").get(this.key))) as Meta | undefined, next: Meta = { rev: (had?.rev ?? 0) + 1, base, n: had?.n ?? 0 };
       s("files").delete(rows(this.key));
-      this.put(s, all, next);
+      await this.put(s, all, next);
       return next;
     });
     const got = await this.tx("readonly", (s) => this.read(s));

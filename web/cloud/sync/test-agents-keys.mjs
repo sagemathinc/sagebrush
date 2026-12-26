@@ -196,10 +196,14 @@ try {
 
   // ---- b removed from a; its last step fails at first
   // (what b sent is read back a few seconds after: only those copies are deleted)
-  await b.until(`(() => {
-    const at = (p) => { for (const [k, v] of Object.entries(localStorage)) if (k.startsWith(p) && !/:(pull|copies)$/.test(k)) try { return JSON.parse(v); } catch {} return null; };
-    const base = at("sagebrush-cloud-folder:"), read = at("sagebrush-myfiles-read:");
-    return !!base?.files?.["second.txt"] && !!base.files["typing.txt"] && read?.generation === base.generation && read.not.length === 0;
+  await b.until(`(async () => {
+    const read = Object.entries(localStorage).filter(([k]) => k.startsWith("sagebrush-myfiles-read:")).map(([, v]) => JSON.parse(v || "null"))[0];
+    const db = await new Promise((ok) => { const r = indexedDB.open("sagebrush-my-files-record"); r.onsuccess = () => ok(r.result); r.onupgradeneeded = () => r.transaction.abort(); r.onerror = () => ok(null); });
+    if (!db) return false;
+    const all = (s, f) => new Promise((ok) => { const r = db.transaction(s).objectStore(s)[f](); r.onsuccess = () => ok(r.result); });
+    const names = (await all("files", "getAllKeys")).map((k) => k[1]), base = (await all("meta", "getAll"))[0]?.base;
+    db.close();
+    return names.includes("second.txt") && names.includes("typing.txt") && read?.generation === base?.generation && read.not.length === 0;
   })()`, 60000);
   ok((await get(b, "/open.txt")) === "changed elsewhere", "(b: a file open with an edit that isn't saved, its file in Cloud)");
   await offline(b, true);
