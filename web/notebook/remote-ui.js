@@ -1,70 +1,27 @@
-// The remote kernel's UI, as a preview (sagebrush-remote.js, loaded only by
-// a page opened with ?remote=1; web/build.ts builds it, and it is served
-// wherever the page is: the site, `sagebrush notebook`, the app).  It joins what P1a and P1b built: a RemoteKernel
-// (remote-kernel.js) on a RemoteClient (remote-client.js, DPoP), with every
-// run approved by a RemoteGate (remote-gate.js), to a gateway.
+// A notebook's kernel on one of your hosts, in the notebook page (sagebrush-remote.js, web/build.ts; loaded when a host
+// is chosen): a RemoteKernel (remote-kernel.js) on a RemoteClient (remote-client.js, DPoP) over the host's channel
+// (stream-tunnel.js), every run approved by a RemoteGate (remote-gate.js).
 //
-// There is no gateway yet, so the preview's is simulated, in this page: the
-// in-memory gateway of the tests (remote-fake.js), whose runs execute on a
-// second interpreter in this browser, apart from the notebook's own (as a
-// remote kernel's variables are apart).  Everything up to the gateway is the
-// real path: the Connect sheet, the person's consent at each Run, each run
-// checked and admitted right before it is sent, DPoP-signed requests, the
-// event stream and the notes.  Nothing leaves the page, and nothing is billed.
-//
-// The network between the page and the gateway is simulated too, from the
-// address (parseNetwork): &latency=MS (the round trip; each way gets half),
-// &jitter=MS (each one-way delay varies by up to +-half of it) and
-// &loss=PERCENT (0..50: each reply, and each streamed event, is lost with that
-// chance; a lost reply was processed, a lost event breaks its stream).
-// Every request and every answer is delayed, interrupts and restarts too,
-// and a stream's events stay in order, as on one connection.
+// ONLY the older fleet page uses this (/agents/fleet/'s "Open notebook", the notebook page's ?host=).  It goes with that
+// page once the new hosts of the Agents page are on in production: build nothing on it.
 //
 //   const remote = await import("sagebrush-remote.js");
-//   const sw = remote.remoteSwitch(page);    // the page: see remoteSwitch
-//   await sw.connect(notebookId);            // the Connect sheet, then the kernel, installed on that notebook
+//   const sw = remote.remoteSwitch(page, deps);  // the page and the choice: see remoteSwitch
+//   await sw.connect(notebookId);            // the kernel, installed on that notebook
 //   sw.leave();                              // on any switch: whatever is pending or installed ends
 //   (createNotebook({remoteGate: remote.gateFor}) gives each remote kernel the page's gate)
 
 import { RemoteClient } from "./remote-client.js";
 import { RemoteKernel } from "./remote-kernel.js";
 import { RemoteGate } from "./remote-gate.js";
-import { FakeGateway } from "./remote-fake.js";
-import { pairTunnel, parsePairLink, SYNTHETIC_BASE, TunnelNotSent, PairError } from "./pair-tunnel.js";
+import { SYNTHETIC_BASE, TunnelNotSent, PairError } from "./pair-tunnel.js";
 import { streamTunnel } from "./stream-tunnel.js";
 import { canonicalPath, sessionKey, sessionTitle } from "./kernel-session.js";
 
-// (the simulated gateway's address: https, as the client requires; never fetched, its fetch is the fake's)
-const PREVIEW_BASE = "https://compute.preview.invalid/api/compute/v1";
-const NO_NETWORK = Object.freeze({ latency: 0, jitter: 0, loss: 0 });
-const BIND_TRIES = 4;
+/** How many times a bind whose answer was lost, or refused, is asked in one connect. */
+export const BIND_TRIES = 4;
 /** A remote kernel whose connect failed: what a Run is told (the shared NOTES constant is not changed). */
 export const NOT_CONNECTED = "\nNot run: remote compute isn't connected. Retry, or switch to This browser.\n";
-const abortError = () => Object.assign(new Error("The operation was aborted."), { name: "AbortError" });
-
-/**
- * The simulated network, from the page's address: {latency, jitter} in ms (latency is the round trip) and
- * loss, a probability (the address gives it in percent: &loss=10 is 0.1).  Missing, empty or malformed
- * values are 0; each is clamped to its range (loss to 0..50%).
- */
-export function parseNetwork(search) {
-  const q = new URLSearchParams(search ?? "");
-  const num = (k, hi) => {
-    const v = q.get(k);
-    if (v === null || v.trim() === "") return 0;
-    const n = Number(v);
-    return Number.isFinite(n) ? Math.min(hi, Math.max(0, n)) : 0;
-  };
-  return Object.freeze({ latency: num("latency", 10000), jitter: num("jitter", 5000), loss: num("loss", 50) / 100 });
-}
-
-/** The network's description for the status line: "", or " · 200 ms" (+ jitter, loss). */
-export function networkText(net) {
-  if (!net || !(net.latency || net.jitter || net.loss)) return "";
-  return ` · ${net.latency} ms` + (net.jitter ? ` ±${net.jitter / 2}` : "") + (net.loss ? ` · ${+(net.loss * 100).toFixed(1)}% loss` : "");
-}
-const INTERACT_NOTE = "(interactive controls aren't shown from a remote kernel yet)\n";
-
 /** SHA-256, hex: the approvals' hash (remote-approval.ts). */
 export async function sha256Hex(text) {
   const d = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
@@ -79,346 +36,14 @@ export function gateFor(kernel, page) {
 }
 
 /**
- * The simulated gateway: the tests' fake, whose kernel is `local` (a
- * Kernel, web/notebook/types.ts), each run executed there with exactly the
- * options the run's payload carries, its output streamed as the gateway's
- * events while it runs.  Stop and Restart reach the local interpreter too.
- */
-export class PreviewGateway extends FakeGateway {
-  /** (tests) how many binds the next gateway made refuses */
-  static failNextBinds = 0;
-
-  constructor(local, { network = NO_NETWORK, random = Math.random, ...opts } = {}) {
-    super({ base: PREVIEW_BASE, ...opts });
-    this.local = local;
-    this.payloads = new Map(); // request -> its payload, until its run starts
-    this.kernel = (code, run, entry, k) => this.runLocal(code, run, entry, k);
-    // (a wave's forgets: the names deleted in the interpreter, as a forget request does)
-    this.forget = (names, run) => new Promise((resolve) => {
-      const done = () => resolve();
-      this.local.execute("", { mode: typeof run?.wave?.mode === "string" ? run.wave.mode : "python", forget: [...names] }, { start() {}, out() {}, display() {}, interact() {}, clear() {}, done, stopped: done, skipped: done });
-    });
-    this.net = network;
-    this.random = random;
-    this.lost = 0; // (replies and stream events the simulated network lost)
-    // (the page's tests: the next gateway made refuses its first N binds, as an unavailable gateway would)
-    this.failBinds = PreviewGateway.failNextBinds;
-    PreviewGateway.failNextBinds = 0;
-    if (network.latency || network.jitter || network.loss) this.fetch = (url, init) => this.netFetch(String(url), init ?? {});
-  }
-
-  // ---- the simulated network
-
-  // one way's delay, in ms
-  oneWay() {
-    const { latency, jitter } = this.net;
-    return Math.max(0, latency / 2 + (jitter ? (this.random() * 2 - 1) * (jitter / 2) : 0));
-  }
-  lose() {
-    if (!(this.net.loss > 0 && this.random() < this.net.loss)) return false;
-    this.lost++;
-    return true;
-  }
-  // (a wait that an abort ends at once, as a real request's would)
-  wait(ms, signal) {
-    return new Promise((resolve, reject) => {
-      if (signal?.aborted) return reject(abortError());
-      const t = setTimeout(() => { signal?.removeEventListener?.("abort", onAbort); resolve(); }, ms);
-      const onAbort = () => { clearTimeout(t); reject(abortError()); };
-      signal?.addEventListener?.("abort", onAbort, { once: true });
-    });
-  }
-  async netFetch(url, init) {
-    await this.wait(this.oneWay(), init.signal); // (the request, on its way)
-    const res = await this.handle(url, init);
-    const stream = (res.headers.get("Content-Type") ?? "").startsWith("text/event-stream");
-    // (a lost reply: the gateway did the work; the page never hears of it)
-    if (!stream && this.lose()) {
-      await this.wait(this.oneWay(), init.signal);
-      throw new TypeError("network error (the simulated network lost this reply)");
-    }
-    await this.wait(this.oneWay(), init.signal); // (the answer's head, on its way back)
-    if (!stream || !res.body) return res;
-    return new Response(this.delayed(res.body, init.signal), { status: res.status, headers: res.headers });
-  }
-  // A stream's chunks, each delayed by its own one-way delay, delivered in order (one connection): a chunk
-  // is due at the later of its own arrival and the one before it.  A lost chunk breaks the stream.
-  delayed(body, signal) {
-    const net = this;
-    const reader = body.getReader();
-    let last = 0, chain = Promise.resolve(), stopped = false;
-    return new ReadableStream({
-      start(controller) {
-        const fail = (e) => { if (!stopped) { stopped = true; reader.cancel().catch(() => {}); controller.error(e); } };
-        signal?.addEventListener?.("abort", () => fail(abortError()), { once: true });
-        (async () => {
-          for (;;) {
-            const { value, done } = await reader.read();
-            const due = (last = Math.max(last, performance.now() + net.oneWay()));
-            chain = chain.then(async () => {
-              if (stopped) return;
-              await net.wait(Math.max(0, due - performance.now()), signal);
-              if (stopped) return;
-              if (done) { stopped = true; return controller.close(); }
-              if (net.lose()) return fail(new TypeError("network error (the simulated network broke this stream)"));
-              controller.enqueue(value);
-            }).catch(fail);
-            if (done) return;
-          }
-        })().catch((e) => { chain = chain.then(() => fail(e)); });
-      },
-      cancel(reason) { stopped = true; return reader.cancel(reason); },
-    });
-  }
-
-  bind(body) {
-    if (this.failBinds > 0) {
-      this.failBinds--;
-      return this.json(503, { error: "unavailable" });
-    }
-    return super.bind(body);
-  }
-
-  post_runs(b, body) {
-    if (body && typeof body.request === "string" && !this.runs.has(body.request) && body.payload) this.payloads.set(body.request, body.payload);
-    const res = super.post_runs(b, body);
-    // (a run the fake refused never starts: its payload isn't kept)
-    if (!this.runs.has(body?.request)) this.payloads.delete(body?.request);
-    return res;
-  }
-
-  // (`entry`, `k`: a wave's entry and its index: its own options; its output goes to it, and nowhere once it ended)
-  runLocal(code, run, entry, k) {
-    const p = entry ?? this.payloads.get(run.request) ?? {};
-    if (!entry) this.payloads.delete(run.request);
-    const opts = {
-      mode: typeof p.mode === "string" ? p.mode : "python",
-      ...(p.cell ? { cell: String(p.cell) } : {}),
-      ...(Array.isArray(p.forget) && p.forget.length ? { forget: [...p.forget] } : {}),
-      ...(p.mangle ? { mangle: true } : {}),
-      ...(p.seed ? { seed: p.seed } : {}),
-      ...(p.scoped && typeof p.scoped === "object" ? { scoped: { ...p.scoped } } : {}),
-    };
-    // (output after the run's terminal, e.g. once a restart settled it, goes nowhere)
-    const emit = (ev) => {
-      if (run.outcome) return;
-      if (entry) {
-        if (!run.ends[k]) this.emitEvent(run, { ...ev, entry: k });
-      } else this.emitEvent(run, ev);
-    };
-    return new Promise((resolve) => {
-      let ended = false;
-      const end = (outcome) => { if (!ended) { ended = true; resolve({ events: [], outcome }); } };
-      this.local.execute(code, opts, {
-        start() {},
-        out: (text, isError) => emit({ type: "stream", name: isError ? "stderr" : "stdout", text: String(text) }),
-        display: (data) => emit({ type: "display", data }),
-        interact: () => emit({ type: "stream", name: "stderr", text: INTERACT_NOTE }),
-        clear: () => emit({ type: "clear" }),
-        done: (ms, info) => end(info?.error ? { status: "error", ms, ...(info.interrupted ? { ename: "KeyboardInterrupt" } : {}) } : { status: "ok", ms }),
-        stopped: () => end({ status: "error", ename: "KeyboardInterrupt", ms: 0 }),
-        skipped: () => end({ status: "refused", reason: "cancelled" }),
-      });
-    });
-  }
-
-  post_interrupt(b, body) {
-    // (the interpreter is interrupted only while it runs something: a run delivered and not ended, or a wave's
-    // entry; a Stop latched with nothing running leaves no interrupt pending for whatever runs next)
-    const run = b.busy && this.runs.get(b.busy);
-    const running = !!run && !run.outcome && (run.wave ? run.current >= 0 : run.delivered);
-    // (a run, not a wave: it ends when the interpreter says it stopped, from runLocal, as a real kernel's run does;
-    // ended here, at the Stop, the binding would take the next Run while this one still stops, and the
-    // interpreter's fallback (a restart: every run pending told stopped) would stop that one too)
-    if (running && !run.wave && body?.epoch === b.epoch) {
-      this.acknowledge(b, body);
-      this.local.interrupt();
-      return this.json(200, { ok: true });
-    }
-    const res = super.post_interrupt(b, body);
-    if (body?.epoch === b.epoch && running) this.local.interrupt();
-    return res;
-  }
-
-  post_restart(b, body) {
-    const before = b.incarnation;
-    const res = super.post_restart(b, body);
-    if (b.incarnation !== before) this.local.restart();
-    return res;
-  }
-}
-
-/**
- * Start a remote kernel on the simulated gateway, for the notebook `notebook`
- * (its id), running on `local` (a fresh interpreter: its variables are the
- * remote kernel's).  Resolves to {kernel, gateway, close(), retry(), failed}:
- * `failed` is null once it is bound, or why it could not bind (a few binds
- * asked); then the kernel stays unbound, runs nothing (a Run is told
- * NOT_CONNECTED), and retry() asks again.  Rejects only if it could not be
- * made at all (the caller closes `local` then).
- */
-export async function startPreview({ notebook, local, onStatus = () => {}, network = NO_NETWORK }) {
-  const gateway = new PreviewGateway(local, { network });
-  let token = null;
-  const client = await RemoteClient.create({ base: gateway.base, token: () => token, fetch: gateway.fetch });
-  token = gateway.issueToken(client.jkt);
-  local.start?.();
-  const kernel = new RemoteKernel({ client, notebook: String(notebook ?? "notebook"), requireGate: true });
-  kernel.preview = true;
-  kernel.gateway = gateway; // (the simulated gateway, for the page's tests: what it was asked and ran)
-  let why = "";
-  const off = kernel.on("status", (text) => {
-    const m = /^error: the remote kernel did not start: (.*)$/.exec(String(text));
-    if (m) why = m[1];
-    onStatus(statusText(text, network));
-  });
-  // (a bind whose answer was lost, or refused, is asked again a few times)
-  const bind = async () => {
-    for (let i = 0; i < BIND_TRIES && !kernel.ready && !kernel.closed; i++) await kernel.start();
-    kernel.notReadyNote = kernel.ready ? null : NOT_CONNECTED;
-    r.failed = kernel.ready ? null : why || "the remote kernel did not start";
-    return kernel.ready;
-  };
-  const r = {
-    kernel,
-    gateway,
-    failed: null,
-    retry: bind,
-    close() {
-      off();
-      kernel.close();
-      local.close?.();
-    },
-  };
-  await bind();
-  return r;
-}
-
-/**
- * A remote kernel that could not be made at all (the preview's client, gateway or interpreter failed): installed
+ * A remote kernel that could not be made at all: installed
  * so that the person's choice stands and nothing runs anywhere else; every Run is told NOT_CONNECTED.
  */
-export function unboundPreview(notebook, why) {
+export function unbound(notebook, why) {
   const fail = () => Promise.reject(new Error(why));
   const kernel = new RemoteKernel({ client: { request: fail, async *events() { await fail(); } }, notebook: String(notebook ?? "notebook"), requireGate: true });
-  kernel.preview = true;
   kernel.notReadyNote = NOT_CONNECTED;
   return { kernel, gateway: null, failed: why, retry: null, close() { kernel.close(); } };
-}
-
-/** The status line's text for a remote kernel's status (the preview says so, and what network it simulates). */
-export function statusText(text, network = NO_NETWORK) {
-  const t = String(text ?? "");
-  return /^ready \(remote\)/.test(t)
-    ? `Remote compute (preview, simulated${networkText(network)}) · ${t.replace(/^ready \(remote\)/, "ready")}`
-    : `Remote compute (preview): ${t}`;
-}
-
-// ------------------------------------------------------------- your computer (paired)
-
-/** The status line's words for the paired runner (local-kernel plan r2 §6). */
-export const PAIRED = {
-  label: "Your computer",
-  ready: "Your computer · ready",
-  sessionGone: "this page needs a new link from your computer: run uvx sagebrush@latest remote --loopback again, then choose Your computer and paste it",
-  upgrade: "Run the newest version: uvx sagebrush@latest remote --loopback (it always fetches the latest).",
-  config: "Use This browser for now, and please let us know.",
-  blocked: "If you blocked this site's access to apps on this device, allow it in the site settings (the icon left of the address), then Retry.",
-};
-
-/** The status line's text for a paired kernel's status. */
-export function pairedStatusText(text) {
-  const t = String(text ?? "");
-  return /^ready \(remote\)/.test(t) ? `${PAIRED.ready}${t.replace(/^ready \(remote\)/, "")}` : `${PAIRED.label}: ${t}`;
-}
-
-/**
- * The paired runner's start, for remoteSwitch (deps.start): one per page, holding the pairing it made (its port and
- * remembered session, in memory only; never stored).  `answer` is the pairing sheet's {code, port} (a code is used
- * once); without one (Retry, Reconnect), it pairs again by the remembered session.  Resolves as startPreview does:
- * {kernel, failed, retry(), close()}; `onLost(why)` is told when the socket goes.  `WebSocket`: tests.
- */
-export function pairedStarter({ WebSocket, helloMs, min } = {}) {
-  let remembered = null; // {port, session, incarnation}
-  return async function startPaired({ notebook, answer, onStatus = () => {}, onLost = () => {} }) {
-    let tunnel = null;
-    let closed = false;
-    const client = await RemoteClient.create({
-      base: SYNTHETIC_BASE,
-      token: () => (tunnel ? tunnel.tokenSource() : Promise.reject(new Error("your computer isn't connected"))),
-      fetch: (url, init) => {
-        if (!tunnel) throw new TunnelNotSent("your computer isn't connected");
-        return tunnel.fetch(url, init);
-      },
-    });
-    const kernel = new RemoteKernel({ client, notebook: String(notebook ?? "notebook"), requireGate: true });
-    kernel.paired = true;
-    let why = "";
-    const off = kernel.on("status", (text) => {
-      const m = /^error: the remote kernel did not start: (.*)$/.exec(String(text));
-      if (m) why = m[1];
-      onStatus(pairedStatusText(text));
-    });
-    let pending = answer ? { code: answer.code, port: answer.port } : null;
-    const pair = async () => {
-      const how = pending ? { code: pending.code, remember: true } : remembered ? { session: remembered.session } : null;
-      const port = pending?.port ?? remembered?.port;
-      if (!how) return PAIRED.sessionGone;
-      r.hint = null;
-      try {
-        tunnel = await pairTunnel({ port, jwk: client.jwk, jkt: client.jkt, WebSocket, timeoutMs: helloMs, ...(min !== undefined ? { min } : {}), ...how, onClose: (w) => { tunnel = null; if (!closed) onLost(w); } });
-        pending = null; // (a code pairs once)
-      } catch (e) {
-        // (a code that may have reached the runner is never sent again (the correctness review's RETRY-2): only one whose hello was
-        // never handed to a socket (nothing listening, blocked, or no answer before it opened) is kept for Retry)
-        if (e?.sent !== false) pending = null;
-        r.hint = e?.kind === "unreachable" ? PAIRED.blocked : e?.kind === "old" ? PAIRED.upgrade : e?.kind === "config" ? PAIRED.config : null;
-        r.noRetry = e?.kind === "config"; // (board's V-1: nothing the person can retry; This browser only)
-        if (how.session && e?.kind === "refused") remembered = null; // (the runner forgot it: a new code is needed)
-        return how.session && e?.kind === "refused" ? PAIRED.sessionGone : e?.message ?? String(e);
-      }
-      if (closed) {
-        tunnel.close();
-        return "closed";
-      }
-      client.nonce = tunnel.nonce;
-      remembered = { port, session: tunnel.session ?? remembered?.session ?? null, incarnation: tunnel.incarnation };
-      if (!remembered.session) remembered = null;
-      return null;
-    };
-    const bind = async () => {
-      if (!tunnel) {
-        const failed = await pair();
-        if (failed) {
-          kernel.notReadyNote = NOT_CONNECTED;
-          r.failed = failed;
-          return false;
-        }
-      }
-      for (let i = 0; i < BIND_TRIES && !kernel.ready && !kernel.closed; i++) await kernel.start();
-      kernel.notReadyNote = kernel.ready ? null : NOT_CONNECTED;
-      r.failed = kernel.ready ? null : why || "the kernel on your computer did not start";
-      return kernel.ready;
-    };
-    const r = {
-      kernel,
-      gateway: null,
-      failed: null,
-      hint: null, // (a way forward said after the failure, outside its parentheses)
-      noRetry: false,
-      retry: bind,
-      get tunnel() { return tunnel; },
-      close() {
-        closed = true;
-        off();
-        kernel.close();
-        tunnel?.close();
-        tunnel = null;
-      },
-    };
-    await bind();
-    return r;
-  };
 }
 
 // ------------------------------------------------------------- one of your hosts
@@ -437,7 +62,7 @@ export function hostStatusText(name, text) {
  * with PairError (kind "config": no Retry).  `sessionOf(shared)`, when
  * given, turns the page's {path, name} for a notebook into the stream's {session, title} (or null: a private kernel);
  * with one the kernel is a shared session's (RemoteKernel's shared mode) and openTunnel gets it as `session`.
- * Resolves as pairedStarter does: {kernel, failed, retry(), close()}.
+ * Resolves to {kernel, failed, retry(), close()}: failed is why it isn't bound, or null.
  */
 function tunnelStarter({ openTunnel, sessionOf = null }) {
   let last = null; // {host, name}: the host this page last chose
@@ -552,110 +177,6 @@ export function hostStarter({ openKernelSocket, helloMs } = {}) {
   });
 }
 
-/** The pairing sheet's text (local-kernel plan r2 §6). */
-export const PAIR_SHEET = {
-  title: "Run on your computer",
-  consent: "Code you run will run on your computer, with your files and permissions.",
-  how: "Run this in a terminal on this computer. It prints a link: open it, or paste it here.",
-  // (one way to run the runner: uvx, which always fetches the newest; every message that names the command names this
-  // one, since uvx installs no `sagebrush` command (board's #782 B-1))
-  // (one command, uvx: William, Nov 6)
-  quickLabel: "This fetches the newest Sagebrush and runs it in its own Python:",
-  getUv: "No uv? Install it first: curl -LsSf https://astral.sh/uv/install.sh | sh (or see docs.astral.sh/uv).",
-  command: "uvx sagebrush@latest remote --loopback",
-  windows: "On Windows, run it in WSL (Windows Subsystem for Linux); this browser pairs with it as usual.",
-  paste: "The link (or its pairing code and port)",
-  lna: "Your browser may ask to let this site access apps on this device: click Allow.",
-  safari: "Safari doesn't let a website connect to programs on your computer. On a Mac, open this page in Chrome, Edge or Firefox. (On an iPhone or iPad every browser is Safari underneath, and running on your computer needs a Mac or PC.)",
-  bad: "That isn't the link uvx sagebrush@latest remote --loopback printed.",
-  copied: "Copied",
-  copy: "Copy",
-  allow: "Connect",
-  cancel: "Cancel",
-};
-
-/**
- * Show the pairing sheet (a real dialog, never connecting by itself: Connect is the person's); resolves to
- * {code, port} or null (Cancel, Escape, closeSheet()).  `prefill`: a link's {code, port}, from ?kpair= .
- */
-export function pairSheet(doc = document, prefill = null, userAgent = globalThis.navigator?.userAgent ?? "") {
-  closeSheet();
-  if (!doc.getElementById("remotedlgcss")) {
-    const st = doc.createElement("style");
-    st.id = "remotedlgcss";
-    st.textContent = CSS;
-    doc.head.append(st);
-  }
-  const el = (tag, text, props = {}) => Object.assign(doc.createElement(tag), text == null ? {} : { textContent: text }, props);
-  const dlg = el("dialog", null, { id: "remotedlg" });
-  dlg.setAttribute("aria-labelledby", "pairtitle");
-  const row = (label, command, copyLabel, note) => {
-    const copy = el("button", PAIR_SHEET.copy, { type: "button" });
-    copy.setAttribute("aria-label", copyLabel);
-    copy.addEventListener("click", () => {
-      const cb = globalThis.navigator?.clipboard;
-      if (typeof cb?.writeText !== "function") return; // (no clipboard here: nothing is said to have been copied)
-      cb.writeText(command).then(() => { said.textContent = PAIR_SHEET.copied; }, () => {});
-    });
-    const p = el("p", null, { className: "cap" });
-    p.append(el("code", command), copy);
-    const box = el("div", null, { className: "cmd" });
-    box.append(el("div", label, { className: "note" }), p);
-    if (note) box.append(el("div", note, { className: "note" }));
-    return box;
-  };
-  const windows = /Windows/.test(userAgent);
-  const field = el("input", null, { type: "text", id: "pairlink", autocomplete: "off", spellcheck: false });
-  field.setAttribute("aria-label", PAIR_SHEET.paste);
-  field.placeholder = PAIR_SHEET.paste;
-  if (prefill) field.value = `?kpair=${prefill.code}&kport=${prefill.port}`;
-  const said = el("p", "", { className: "note", id: "pairstatus" });
-  said.setAttribute("role", "status");
-  const safari = /Safari\//.test(userAgent) && !/Chrome\/|Chromium\/|Edg\/|Firefox\//.test(userAgent);
-  const ok = el("button", PAIR_SHEET.allow, { className: "primary", id: "pairallow", disabled: safari });
-  const no = el("button", PAIR_SHEET.cancel, { id: "paircancel" });
-  const acts = el("div", null, { className: "acts" });
-  acts.append(no, ok);
-  dlg.append(el("h2", PAIR_SHEET.title, { id: "pairtitle" }), el("p", PAIR_SHEET.consent, { className: "preview" }), el("p", PAIR_SHEET.how),
-    row(PAIR_SHEET.quickLabel, PAIR_SHEET.command, "Copy the command", PAIR_SHEET.getUv),
-    ...(windows ? [el("p", PAIR_SHEET.windows, { className: "note" })] : []), field,
-    el("p", safari ? PAIR_SHEET.safari : PAIR_SHEET.lna, { className: "note" }), said, acts);
-  doc.body.append(dlg);
-  return new Promise((resolve) => {
-    let settled = false;
-    const sheet = {
-      settle(answer) {
-        if (settled) return;
-        settled = true;
-        if (openSheet === sheet) openSheet = null;
-        if (dlg.open) dlg.close();
-        dlg.remove();
-        resolve(answer);
-      },
-    };
-    openSheet = sheet;
-    ok.addEventListener("click", () => {
-      const v = field.value.trim();
-      // (the whole link, or "CODE PORT" as pasted from the runner's two lines)
-      const m = /^([A-Za-z2-7]{26})[\s:]+(\d{1,5})$/.exec(v);
-      const got = parsePairLink(m ? `?kpair=${m[1]}&kport=${m[2]}` : v);
-      if (!got) {
-        said.textContent = PAIR_SHEET.bad;
-        return;
-      }
-      sheet.settle(got);
-    });
-    no.addEventListener("click", () => sheet.settle(null));
-    dlg.addEventListener("close", () => sheet.settle(null));
-    if (typeof dlg.showModal === "function") dlg.showModal();
-    else dlg.setAttribute("open", "");
-    dlg.tabIndex = -1;
-    dlg.focus?.();
-  });
-}
-
-// ------------------------------------------------------------- the switch
-
 /**
  * The page's switch to and from remote compute: at most one connection
  * attempt is current, and only the current one may change anything.  Every
@@ -679,36 +200,34 @@ export function pairSheet(doc = document, prefill = null, userAgent = globalThis
  *
  *   page: {
  *     currentId()       the notebook shown
- *     picked()          the picker's value ("local" | "gpu")
+ *     picked()          the choice's kind now ("local" or deps.kind)
  *     pickLocal()       set the picker to This browser (nothing else)
  *     status(text)      the status line
  *     actions(list)     (optional) the status line's actions: [{label, run, disabled}], [] for none
  *     switchLocal()     (optional) the person's choice of This browser, as the picker does it
  *     reactive()        whether the notebook is reactive (a remote kernel runs only there)
- *     makeLocal()       a fresh interpreter for the simulated gateway
- *     network()         (optional) the simulated network, parseNetwork's
  *     setKernel(k)      make k the shown notebook's kernel
  *     sessionOf(id)     (optional) {path, name} for a notebook a host may share: its project-relative path and its
  *                       name; null (or absent) for a private kernel
  *   }
- * `deps` replaces the sheet, its cancellation, startPreview and unboundPreview (tests).
+ *   deps: {
+ *     kind, label, sep  the choice's kind; what each status begins with, and what follows it
+ *     sheet()           what the person chose, for start (null: nothing)
+ *     start(o)          the kernel (hostStarter's)
+ *     cancelSheet(), unbound(id, why)  (optional; tests)
+ *   }
  */
-export function remoteSwitch(page, deps = {}) {
-  // (the paired runner is the same switch: its own picker value, sheet, start and words; no preview interpreter)
-  const kind = deps.kind ?? "gpu";
+export function remoteSwitch(page, deps) {
+  const { kind, label, sheet, start } = deps;
   // (the label before each status: a string, or for a host an object naming the one chosen now;
   // `sep` between it and the message: ": ", or " · " for a host)
-  const label = deps.label ?? "Remote compute (preview)";
   const sep = deps.sep ?? ": ";
-  const sheet = deps.sheet ?? (() => connectSheet());
-  const cancelSheet = deps.cancelSheet ?? closeSheet;
-  const start = deps.start ?? startPreview;
-  const unbound = deps.unbound ?? unboundPreview;
+  const cancelSheet = deps.cancelSheet ?? (() => {});
+  const noKernel = deps.unbound ?? unbound;
   let attempt = 0; // (the current attempt's token; every leave and every new attempt changes it)
   let on = null; // {id, r}: the kernel installed now
   let offerGen = 0; // (the current offer of actions; every offer and every clear changes it)
   const connected = new Set(); // (notebooks the person connected in this page, by the sheet: memory only)
-  const network = () => page.network?.() ?? NO_NETWORK;
   const clearActions = () => {
     offerGen++;
     page.actions?.([]);
@@ -808,8 +327,8 @@ export function remoteSwitch(page, deps = {}) {
         if (!answer || !live()) return back();
         connected.add(id); // (the person's Connect, for this notebook, in this page)
       } else if (!live()) return back();
-      let r, local = null;
-      // (the paired runner: a lost socket offers Retry (pairing again by the remembered session) and This browser)
+      let r;
+      // (a lost stream offers Retry and This browser)
       let owner = null;
       const onLost = (why) => {
         if (!owner || !current()) return;
@@ -817,13 +336,11 @@ export function remoteSwitch(page, deps = {}) {
         offer(owner, ["retry", "switch"]);
       };
       try {
-        local = deps.noLocal ? null : page.makeLocal();
-        r = await start({ notebook: id, shared: page.sessionOf?.(id) ?? null, local, network: network(), answer: skipSheet ? null : answer, onLost, onStatus: (t) => { if (current()) page.status(t); } });
+        r = await start({ notebook: id, shared: page.sessionOf?.(id) ?? null, answer: skipSheet ? null : answer, onLost, onStatus: (t) => { if (current()) page.status(t); } });
       } catch (e) {
-        local?.close?.(); // (the preview interpreter made for it is not leaked)
         if (!live()) return back();
         // (it could not be made at all: installed unbound, so the choice stands and nothing runs elsewhere)
-        r = unbound(id, String(e?.message ?? e));
+        r = noKernel(id, String(e?.message ?? e));
       }
       if (!live()) {
         r.close(); // (a stale bind: closed, never installed)
@@ -838,112 +355,10 @@ export function remoteSwitch(page, deps = {}) {
         page.status(`${label}${sep}couldn't connect (${r.failed}).${r.hint ? " " + r.hint : ""}`);
         offer(owner, r.noRetry ? ["switch"] : ["retry", "switch"]);
       } else if (skipSheet) {
-        page.status(`${deps.readyText ?? statusText("ready (remote)", network())} · a fresh kernel: earlier variables are gone`);
+        page.status(`${label}${sep}ready · a fresh kernel: earlier variables are gone`);
       }
       return r;
     },
   };
   return sw;
-}
-
-// ------------------------------------------------------------- the Connect sheet
-
-const CSS = `
-#remotedlg { border: 1px solid var(--line); border-radius: 10px; background: var(--cell); color: var(--fg); padding: 16px 18px; width: min(560px, 92vw); }
-#remotedlg::backdrop { background: rgba(0,0,0,.35); }
-#remotedlg h2 { margin: 0 0 8px; font-size: 17px; }
-#remotedlg .preview { margin: 0 0 10px; padding: 8px 10px; border-radius: 6px; background: var(--code); font-size: 13px; }
-#remotedlg ul { margin: 6px 0 10px; padding-left: 20px; font-size: 14px; }
-#remotedlg li { margin: 3px 0; }
-#remotedlg .cap { display: flex; gap: 8px; align-items: center; font-size: 14px; }
-#remotedlg .cap input { width: 5em; font: inherit; }
-#remotedlg .note { color: var(--muted); font-size: 12px; margin: 4px 0 12px; }
-#remotedlg .acts { display: flex; gap: 8px; justify-content: flex-end; }
-#remotedlg #pairlink { width: 100%; box-sizing: border-box; font: inherit; margin: 4px 0; }
-#remotedlg .cmd { margin: 4px 0 6px; }
-#remotedlg .cmd .note { margin: 0; }
-#remotedlg .cmd .cap { align-items: flex-start; }
-#remotedlg .cmd code { white-space: pre; overflow-x: auto; min-width: 0; flex: 1; padding-bottom: 2px; }
-`;
-
-/** The Connect sheet's text (the plan's §5 consent copy and §9.1 cap field, marked as a preview). */
-export const SHEET = {
-  title: "Connect remote compute",
-  backend: "Backend: simulated, in this browser (later: RunPod (GPU), an SSH host, a cluster)",
-  preview: "Preview: this connects to a simulated gateway in this page. Your cells run through the remote kernel's path, approvals included, but execute in this browser. Nothing is sent anywhere, and nothing is billed.",
-  intro: "When it is real, connecting gives Sagebrush:",
-  points: [
-    "full control of the Sagebrush compute space, which all of your account's notebooks share;",
-    "code that runs there can read the sandbox's keys;",
-    "you can revoke access in CoCalc at any time; new code stops within a few seconds.",
-  ],
-  approve: "Only the cells you run are sent, each exactly as it is on screen when you run it. A cell that changes before it is sent isn't run.",
-  cap: "Proposed spending cap: $",
-  capNote: "You'll confirm the cap on CoCalc's page; that's the one that counts.",
-  allow: "Connect",
-  cancel: "Cancel",
-};
-
-// (the sheet shown now: {settle}; a newer sheet, or closeSheet, settles it with null)
-let openSheet = null;
-
-/** Settle the Connect sheet shown now, if any, as cancelled (it closes, and its promise resolves to null). */
-export function closeSheet() {
-  openSheet?.settle(null);
-}
-
-/**
- * Show the Connect sheet; resolves to {cap} if the person connects, or null
- * (Cancel, Escape, or a newer sheet or closeSheet() settled it).
- * `doc` is the page's document (tests give their own).
- */
-export function connectSheet(doc = document) {
-  closeSheet();
-  if (!doc.getElementById("remotedlgcss")) {
-    const st = doc.createElement("style");
-    st.id = "remotedlgcss";
-    st.textContent = CSS;
-    doc.head.append(st);
-  }
-  const el = (tag, text, props = {}) => Object.assign(doc.createElement(tag), text == null ? {} : { textContent: text }, props);
-  const dlg = el("dialog", null, { id: "remotedlg" });
-  dlg.setAttribute("aria-labelledby", "remotetitle");
-  const ul = el("ul");
-  for (const p of SHEET.points) ul.append(el("li", p));
-  const capIn = el("input", null, { type: "number", min: "1", max: "1000", step: "1", value: "10", id: "remotecap" });
-  capIn.setAttribute("aria-label", "Proposed spending cap in dollars");
-  const cap = el("label", null, { className: "cap" });
-  cap.append(SHEET.cap, capIn);
-  const ok = el("button", SHEET.allow, { className: "primary", id: "remoteallow" });
-  const no = el("button", SHEET.cancel, { id: "remotecancel" });
-  const acts = el("div", null, { className: "acts" });
-  acts.append(no, ok);
-  dlg.append(el("h2", SHEET.title, { id: "remotetitle" }), el("p", SHEET.backend, { className: "note" }), el("p", SHEET.preview, { className: "preview" }), el("div", SHEET.intro), ul, el("p", SHEET.approve), cap, el("p", SHEET.capNote, { className: "note" }), acts);
-  doc.body.append(dlg);
-  return new Promise((resolve) => {
-    // (exactly once: the dialog goes, and the answer is given; a later click or close does nothing)
-    let settled = false;
-    const sheet = {
-      settle(answer) {
-        if (settled) return;
-        settled = true;
-        if (openSheet === sheet) openSheet = null;
-        if (dlg.open) dlg.close();
-        dlg.remove();
-        resolve(answer);
-      },
-    };
-    openSheet = sheet;
-    ok.addEventListener("click", () => {
-      const n = Number(capIn.value);
-      sheet.settle({ cap: Number.isFinite(n) && n >= 1 ? Math.min(1000, Math.floor(n)) : 10 });
-    });
-    no.addEventListener("click", () => sheet.settle(null));
-    dlg.addEventListener("close", () => sheet.settle(null));
-    if (typeof dlg.showModal === "function") dlg.showModal();
-    else dlg.setAttribute("open", "");
-    // (focus on the text first, not on Connect: Enter doesn't connect)
-    dlg.tabIndex = -1;
-    dlg.focus?.();
-  });
 }
