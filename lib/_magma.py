@@ -13767,8 +13767,8 @@ def sagebrush_figures(mode=None):
     default: an SVG, unless it would be over 1 MiB, then a PNG drawn at twice the size, said under it), "svg", "png"
     (drawn at twice the size, sharp on a high-density screen) or "both"; "reset", the default again.  Without an
     argument, the current one."""
-    import _graphics
-    return _graphics.figures(None if mode is None else str(mode))
+    import _figures
+    return _figures.figures(None if mode is None else str(mode))
 
 
 def Sprint(x):
