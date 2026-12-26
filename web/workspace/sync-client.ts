@@ -34,7 +34,7 @@ import { inTx, req } from "./db";
 import { Outbox, Fenced, switchTo, renewLease, sender, obligate, REFUSALS_KEPT, rebuildKey, wireOf, ownedSeq, SealedMismatch, type Stays, type Unsent, type Lease, type OutboxRecord, type ReleaseResend, type WireOp } from "./sync-outbox";
 import type * as SealMod from "./sync-seal";
 import { seedLedger, hubOf, driveObsolete, ledgerKeys } from "./sync-ledger";
-import { bytesFor } from "./sync-pins";
+import { underLease, bytesFor } from "./sync-pins";
 import { cursorOf, applyOps, genPrefix, genKey, idbStore, drainConfirmed, sealedPullKey, sealedPage, addrKey, emptiedEnd, goneSince, placeAgain } from "./sync-confirmed";
 import { unplaced } from "./sync-view";
 import { capture as captureAdoption } from "./sync-adopt";
@@ -804,7 +804,10 @@ export class SyncClient {
     // (with the confirmed index: the first sync's adoption captured (the tree as of W1) before the socket opens (C3);
     // without it (step 3): the scan starts at the latest op)
     if (this.opts.onIndex) {
-      await captureAdoption(this.w, ns);
+      try { await captureAdoption(this.w, ns, lease.gen); } catch (e) {
+        if (e instanceof Fenced) return "fenced";
+        throw e;
+      }
       // (a first visit's notebook it left out: every tab's owner watches it from now on)
       tellKept(this.w);
     } else if ((await ob.status()).scanned === undefined) await ob.begin(await this.w.lastSeq());
@@ -1290,7 +1293,9 @@ export class SyncClient {
     if (this.opts.e2e) {
       const found = addressesOf(ops);
       if (found.length) await inTx(this.w.ws, META, "readwrite", async (tx) => {
-        const meta = tx.objectStore(META), gen = genPrefix(c.ns, ((await req(meta.get(genKey(c.ns)))) as number | undefined) ?? 0);
+        const meta = tx.objectStore(META);
+        await underLease(meta, c.ns, c.ob.lease.gen);
+        const gen = genPrefix(c.ns, ((await req(meta.get(genKey(c.ns)))) as number | undefined) ?? 0);
         for (const [sha, at] of found) meta.put(at, addrKey(gen, sha));
       });
     }
@@ -1600,7 +1605,7 @@ export class SyncClient {
         return this.haltUnsupported(c);
       }
       if (code === "invalid") {
-        await announceInvalid(this.w, c.ns, p.gen);
+        await announceInvalid(this.w, c.ns, p.gen, c.ob.lease.gen);
         return c.end("closed");
       }
       const at = await this.timerFail(c.ns, "rebuilt", ra);
@@ -2147,6 +2152,7 @@ export class SyncClient {
     const low = (await c.ob.records(1, 1))[0]?.dseq ?? dseq;
     await inTx(this.w.ws, META, "readwrite", async (tx) => {
       const meta = tx.objectStore(META);
+      await underLease(meta, c.ns, c.ob.lease.gen);
       meta.put(1, mismatchKey(c.ns, dseq));
       if (low > 1) meta.delete(IDBKeyRange.bound(mismatchKey(c.ns, 0), mismatchKey(c.ns, low), false, true));
     });
@@ -2317,7 +2323,7 @@ export class SyncClient {
       if (this.conn !== c) return "wait";
       if (token.n < need) throw new Error("sync: a reservation that doesn't cover a download");
       if (it.room) {
-        await makeRoom(this.w, it);
+        await makeRoom(this.w, c.ns, it);
         if (this.conn !== c) return "wait";
       }
       this.stats.fetches++;
@@ -2497,7 +2503,7 @@ export class SyncClient {
         while (await cleanStep(this.w, c.ns)) await yieldNow();
         // (`stage` records what this connection's welcome said)
         if (gone()) return;
-        const r = await stage(this.w, c.ns, c.serverNext ?? 1);
+        const r = await stage(this.w, c.ns, c.serverNext ?? 1, c.ob.lease.gen);
         if (r === "clean") continue;
         if (r === "none") {
           c.rebuilding = false;
@@ -2539,11 +2545,11 @@ export class SyncClient {
         continue;
       }
       if (p.phase === "capture") {
-        while (!gone() && !(await captureStep(this.w, c.ns, p.gen))) await yieldNow();
+        while (!gone() && !(await captureStep(this.w, c.ns, p.gen, c.ob.lease.gen))) await yieldNow();
         continue;
       }
       if (p.phase === "done") {
-        const r = await done(this.w, c.ns, p.gen);
+        const r = await done(this.w, c.ns, p.gen, c.ob.lease.gen);
         if (r === "committed") this.stats.rebuildDoneAt = this.clock.now();
         // (an entries record pending (a local large move): waited for, then the compare-and-swap again (D11 r4 §4))
         if (r === "wait") await new Promise((ok) => setTimeout(ok, 500));
@@ -2553,7 +2559,7 @@ export class SyncClient {
         for (;;) {
           if (REBUILD.before) await REBUILD.before("view-page", c.ns);
           if (gone()) return;
-          const v = await viewStep(this.w, c.ns, p.gen);
+          const v = await viewStep(this.w, c.ns, p.gen, c.ob.lease.gen);
           this.w.tell({ ops: v.ops });
           if (v.done) break;
           await yieldNow();
@@ -2564,7 +2570,7 @@ export class SyncClient {
         for (;;) {
           if (REBUILD.before) await REBUILD.before("retire-page", c.ns);
           if (gone()) return;
-          if (await retireStep(this.w, c.ns, p.gen)) break;
+          if (await retireStep(this.w, c.ns, p.gen, c.ob.lease.gen)) break;
           await yieldNow();
         }
         continue;
@@ -2642,7 +2648,7 @@ export class SyncClient {
         // aren't the server's) confirms nothing: the record is in the replaced prefix, its identity reissued (D6))
         if (sameOp(r.op, o as unknown as Record<string, unknown>)) staged.push({ dseq: o.dseq, seq: o.seq });
       }
-      await stageEchoes(this.w, c.ns, p, staged);
+      await stageEchoes(this.w, c.ns, p, staged, c.ob.lease.gen);
     }
     if (v) for (let i = 0; i < ops.length; i++) {
       const op = v.opened.get(ops[i].seq);
@@ -2651,7 +2657,7 @@ export class SyncClient {
     const held: number[] = [];
     try {
       if (ops.length) await applyOps(this.w, c.ns, ops as unknown as SyncOp[], {
-        after: this.cursor, still: readsLog(c.ns, p.gen), prefix: genPrefix(c.ns, p.gen), cursorAt: `sync:${c.ns}:pass:cursor`,
+        after: this.cursor, lease: c.ob.lease.gen, still: readsLog(c.ns, p.gen), prefix: genPrefix(c.ns, p.gen), cursorAt: `sync:${c.ns}:pass:cursor`,
         // (a page of another device's deletions for good by itself, as the pull has it: what each deleted is judged as it was)
         over: true, end: (at) => emptiedEnd(ops as unknown as SyncOp[], at, this.w.device),
         // (sealed: the references, declarations and blob addresses of the pass's own generation, and how far it verified,
@@ -2666,7 +2672,7 @@ export class SyncClient {
           }
         },
       });
-      await stageHeld(this.w, c.ns, p, held);
+      await stageHeld(this.w, c.ns, p, held, c.ob.lease.gen);
     } catch (e) {
       if (e instanceof ReleaseHalt) return this.sealedHalt(c, e.message);
       throw e;
@@ -2677,7 +2683,7 @@ export class SyncClient {
       c.logMode = undefined;
       c.discover = false;
       c.unread = undefined;
-      await logDone(this.w, c.ns, p.gen);
+      await logDone(this.w, c.ns, p.gen, c.ob.lease.gen);
       this.rebuildRun(c);
       return;
     }
@@ -2696,7 +2702,7 @@ export class SyncClient {
       this.showWaiting(c, (await c.ob.status()).count);
       return;
     }
-    const r = await rebuiltAcked(this.w, c.ns, gen, rb.floor);
+    const r = await rebuiltAcked(this.w, c.ns, gen, rb.floor, c.ob.lease.gen);
     this.stats.rebuildResumedAt = this.clock.now();
     if (r === "resumed") {
       c.rebuilding = false;

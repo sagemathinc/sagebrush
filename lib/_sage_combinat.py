@@ -549,6 +549,10 @@ class Partition(_Element):
     def __repr__(self):
         return repr(self._p)
 
+    def _latex_(self):
+        # (the list it prints as; Sage draws a Young diagram)
+        return r"\left[" + ", ".join(map(str, self._p)) + r"\right]"
+
     def __eq__(self, other):
         # (a list of the same parts, as in Sage; a tuple never, B71-F7)
         if isinstance(other, Partition):
@@ -701,12 +705,37 @@ class Partition(_Element):
         return arms, legs
 
     def to_exp(self, k=0):
-        n = max(_int(k), self._p[0] if self._p else 0)
+        top = self._p[0] if self._p else 0
+        n = max(k if type(k) is int else self._exp_length(k, top), top)
         _admit_parts(n)
         counts = [_Z(0)] * n
         for part in self._p:
             counts[part - 1] += 1
         return counts
+
+    def _exp_length(self, k, top):
+        """The length k asks of to_exp. As in Sage, a k below the largest part need not be an integer, and an empty
+        partition has no largest part."""
+        from fractions import Fraction
+        from sage_all import _Expr, _index_value
+        error = TypeError("%s is not an integer" % (k,))
+        if k is None and self._p:
+            return top
+        if type(k) is Fraction:
+            raise error
+        if isinstance(k, _Expr):
+            try:
+                return _index_value(k)
+            except (TypeError, ValueError):
+                # (a constant: of an expression in x nothing is known; not >= holds for I, as Sage compares it)
+                if self._p and not k.variables() and str(k) != "NaN" and not bool(k >= top):
+                    return top
+                raise error from None
+        if bool(k < top) and self._p:
+            return top
+        if isinstance(k, Fraction):
+            raise error
+        return _op.index(k)
 
     def dominates(self, p2):
         excess = 0
