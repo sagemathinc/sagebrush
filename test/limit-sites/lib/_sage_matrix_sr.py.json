@@ -1,4 +1,14 @@
 {
+ "lib/_sage_matrix_sr.py ::  :: (_SR_MAX_CHARS). Matrices of polynomials take the same paths over their ring #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matrices over SR",
+  "reason": "the length of the expressions of one elimination (_SR_MAX_CHARS), raised as the memory guard's error"
+ },
  "lib/_sage_matrix_sr.py ::  :: _SR_MAX = 16 #0": {
   "class": "2",
   "disposition": {
@@ -19,17 +29,17 @@
   "owner": "matrices over SR",
   "reason": "lane 4b's symbolic workspace and expression-size guards (plan r3 R1/T5), raised as the memory guard's error"
  },
- "lib/_sage_matrix_sr.py ::  :: checked after each row operation (_SR_MAX_CHARS). #0": {
-  "class": "2",
-  "disposition": {
-   "2": {
-    "route": "memguard"
-   }
-  },
-  "owner": "matrices over SR",
-  "reason": "lane 4b's symbolic workspace and expression-size guards (plan r3 R1/T5), raised as the memory guard's error"
+ "lib/_sage_matrix_sr.py :: _Entries :: NotImplementedError: cannot decide whether an entry in column 0 is zero; the rank is at least 0 #0": {
+  "class": "none",
+  "owner": "symbolic linear algebra",
+  "reason": "a pivot that can't be proved nonzero, or a zero test without an answer: refused or passed on, no cap; the size itself is refused by the context (_Entries.grew)"
  },
- "lib/_sage_matrix_sr.py ::  :: entry cap) for each, then _sr_guard (at most _SR_MAX rows and columns in a #0": {
+ "lib/_sage_matrix_sr.py :: _Entries._nonzero_at :: except (NotImplementedError, ValueError, ArithmeticError, TypeError): #0": {
+  "class": "none",
+  "owner": "symbolic linear algebra",
+  "reason": "a pivot that can't be proved nonzero, or a zero test without an answer: refused or passed on, no cap; the size itself is refused by the context (_Entries.grew)"
+ },
+ "lib/_sage_matrix_sr.py :: _Entries.grew :: if total > _SR_MAX_CHARS: #0": {
   "class": "2",
   "disposition": {
    "2": {
@@ -37,7 +47,22 @@
    }
   },
   "owner": "matrices over SR",
-  "reason": "lane 4b's symbolic workspace and expression-size guards (plan r3 R1/T5), raised as the memory guard's error"
+  "reason": "the length of the expressions of one elimination (_SR_MAX_CHARS), raised as the memory guard's error"
+ },
+ "lib/_sage_matrix_sr.py :: _Entries.grew :: raise _memory_error(\"The entries of a symbolic elimination\", total, _SR_MAX_CHARS) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matrices over SR",
+  "reason": "the length of the expressions of one elimination (_SR_MAX_CHARS), raised as the memory guard's error"
+ },
+ "lib/_sage_matrix_sr.py :: _Entries.is_zero :: except (NotImplementedError, ValueError, ArithmeticError): #0": {
+  "class": "none",
+  "owner": "symbolic linear algebra",
+  "reason": "a pivot that can't be proved nonzero, or a zero test without an answer: refused or passed on, no cap; the size itself is refused by the context (_Entries.grew)"
  },
  "lib/_sage_matrix_sr.py :: _eigen :: raise NotImplementedError(\"the eigenvalues of this symbolic matrix are not available in sagebrush yet\") #0": {
   "class": "coverage",
@@ -65,101 +90,6 @@
   "reason": "lane 4b's symbolic workspace and expression-size guards (plan r3 R1/T5), raised as the memory guard's error"
  },
  "lib/_sage_matrix_sr.py :: _memory_error :: return _memguard.memory_guard(what, need, limit, \"one symbolic matrix\", fixed=True) #0": {
-  "class": "2",
-  "disposition": {
-   "2": {
-    "route": "memguard"
-   }
-  },
-  "owner": "matrices over SR",
-  "reason": "lane 4b's symbolic workspace and expression-size guards (plan r3 R1/T5), raised as the memory guard's error"
- },
- "lib/_sage_matrix_sr.py :: _nonzero :: checked against _SR_MAX_CHARS before it is tested. The entry itself is #0": {
-  "class": "2",
-  "disposition": {
-   "2": {
-    "route": "memguard"
-   }
-  },
-  "owner": "matrices over SR",
-  "reason": "lane 4b's zero-proof stage: its input admitted and its reduced result checked against _SR_MAX_CHARS (the COPY review's A3 ruling), raised as the memory guard's error"
- },
- "lib/_sage_matrix_sr.py :: _nonzero :: except NotImplementedError: #0": {
-  "class": "none",
-  "owner": "matrices over SR",
-  "reason": "the zero-proof stage's fallback and its docstring: they refuse nothing (the reducer's NotImplementedError makes an entry undecided, so nonzero)"
- },
- "lib/_sage_matrix_sr.py :: _nonzero :: if len(s) > _SR_MAX_CHARS: #0": {
-  "class": "2",
-  "disposition": {
-   "2": {
-    "route": "memguard"
-   }
-  },
-  "owner": "matrices over SR",
-  "reason": "lane 4b's zero-proof stage: its input admitted and its reduced result checked against _SR_MAX_CHARS (the COPY review's A3 ruling), raised as the memory guard's error"
- },
- "lib/_sage_matrix_sr.py :: _nonzero :: if n > _SR_MAX_CHARS: #0": {
-  "class": "2",
-  "disposition": {
-   "2": {
-    "route": "memguard"
-   }
-  },
-  "owner": "matrices over SR",
-  "reason": "lane 4b's zero-proof stage: its input admitted and its reduced result checked against _SR_MAX_CHARS (the COPY review's A3 ruling), raised as the memory guard's error"
- },
- "lib/_sage_matrix_sr.py :: _nonzero :: never changed. Only the reducer's NotImplementedError is undecided, #0": {
-  "class": "none",
-  "owner": "matrices over SR",
-  "reason": "the zero-proof stage's fallback and its docstring: they refuse nothing (the reducer's NotImplementedError makes an entry undecided, so nonzero)"
- },
- "lib/_sage_matrix_sr.py :: _nonzero :: raise _memory_error(\"A reduced entry\", n, _SR_MAX_CHARS) #0": {
-  "class": "2",
-  "disposition": {
-   "2": {
-    "route": "memguard"
-   }
-  },
-  "owner": "matrices over SR",
-  "reason": "lane 4b's zero-proof stage: its input admitted and its reduced result checked against _SR_MAX_CHARS (the COPY review's A3 ruling), raised as the memory guard's error"
- },
- "lib/_sage_matrix_sr.py :: _nonzero :: raise _memory_error(\"An entry to reduce\", len(s), _SR_MAX_CHARS) #0": {
-  "class": "2",
-  "disposition": {
-   "2": {
-    "route": "memguard"
-   }
-  },
-  "owner": "matrices over SR",
-  "reason": "lane 4b's zero-proof stage: its input admitted and its reduced result checked against _SR_MAX_CHARS (the COPY review's A3 ruling), raised as the memory guard's error"
- },
- "lib/_sage_matrix_sr.py :: _reduce_trig :: NotImplementedError, before expanding).\"\"\" #0": {
-  "class": "none",
-  "owner": "matrices over SR",
-  "reason": "the zero-proof stage's fallback and its docstring: they refuse nothing (the reducer's NotImplementedError makes an entry undecided, so nonzero)"
- },
- "lib/_sage_matrix_sr.py :: _size_check :: \"\"\"The working rows after a row operation: refused past _SR_MAX_CHARS.\"\"\" #0": {
-  "class": "2",
-  "disposition": {
-   "2": {
-    "route": "memguard"
-   }
-  },
-  "owner": "matrices over SR",
-  "reason": "lane 4b's symbolic workspace and expression-size guards (plan r3 R1/T5), raised as the memory guard's error"
- },
- "lib/_sage_matrix_sr.py :: _size_check :: if n > _SR_MAX_CHARS: #0": {
-  "class": "2",
-  "disposition": {
-   "2": {
-    "route": "memguard"
-   }
-  },
-  "owner": "matrices over SR",
-  "reason": "lane 4b's symbolic workspace and expression-size guards (plan r3 R1/T5), raised as the memory guard's error"
- },
- "lib/_sage_matrix_sr.py :: _size_check :: raise _memory_error(\"The entries of a symbolic elimination\", n, _SR_MAX_CHARS) #0": {
   "class": "2",
   "disposition": {
    "2": {
@@ -203,16 +133,6 @@
   "class": "coverage",
   "owner": "Sage arithmetic",
   "reason": "The symbolic engine combines the quotient of symbolic powers that the matrix denominator needs to preserve."
- },
- "lib/_sage_matrix_sr.py :: adjugate :: raise NotImplementedError(\"the adjugate of a symbolic matrix larger than 4 x 4 is not available in sagebrush yet\") #0": {
-  "class": "coverage",
-  "owner": "matrices over SR",
-  "reason": "a symbolic determinant larger than 3 x 3 / adjugate larger than 4 x 4: Sage's division-free path, lane 4b-2"
- },
- "lib/_sage_matrix_sr.py :: det :: raise NotImplementedError(\"the determinant of a symbolic matrix larger than 3 x 3 is not available in sagebrush yet\") #0": {
-  "class": "coverage",
-  "owner": "matrices over SR",
-  "reason": "a symbolic determinant larger than 3 x 3 / adjugate larger than 4 x 4: Sage's division-free path, lane 4b-2"
  },
  "lib/_sage_matrix_sr.py :: echelon_form :: raise NotImplementedError(\"the echelon form of a matrix over %r is not available in sagebrush yet; rref() gives the one over its field of fractions\" % (P,)) #0": {
   "class": "coverage",
