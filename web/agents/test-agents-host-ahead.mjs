@@ -7,7 +7,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { VerbTable } from "../../host/src/verbs.ts";
-import { hostPage } from "./host-page-kit.mjs";
+import { hostPage } from "./host-term-kit.mjs";
 
 // (a host from before it could say that typing isn't shown: with `mute`)
 let mute = false;

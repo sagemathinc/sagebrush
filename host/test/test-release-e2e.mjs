@@ -10,8 +10,11 @@
 // ci: checks.1 order=70 runner=bun
 import { createHash, createPrivateKey, generateKeyPairSync } from "node:crypto";
 import { appendFileSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildHost } from "../build.ts";
+import { readSide } from "../src/link/direct-offer.ts";
+import { frame, Frames, KIND } from "../src/link/direct-pipe.ts";
 import { installScript } from "../release/install-sh.ts";
 import { unsignedManifest } from "../release/manifest.ts";
 import { promote } from "../release/promote.mjs";
@@ -36,6 +39,16 @@ const { pem, keys, v1, v2, v2b, mac } = await once("builds", () => {
 const privateKey = createPrivateKey(pem);
 const iso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
 const home = tempHome("sbrel-"), out = join(home, "build"), dir = join(home, "host");
+await part("the program's own direct connections", async () => {
+  // (the process of the direct connections is this same program: it has the WebRTC library in it, and needs nothing else)
+  const got = [], p = Bun.spawn([v1, "direct-link"], { env: {}, cwd: tmpdir(), stdin: "pipe", stdout: "pipe", stderr: "ignore" });
+  const frames = new Frames([KIND.answer, KIND.ended], (f) => got.push(f));
+  void (async () => { for await (const b of p.stdout) frames.take(b); })().catch((e) => got.push(String(e)));
+  p.stdin.write(frame(KIND.offer, 1, JSON.stringify({ stun: false, side: { ufrag: "abcd", pwd: "x".repeat(24), fingerprint: Array(32).fill("AB").join(":"), candidates: [] } }))); p.stdin.flush();
+  ok(await until(() => got.length > 0, 10_000) && got[0].kind === KIND.answer && readSide(JSON.parse(new TextDecoder().decode(got[0].body))).candidates.length > 0, "the packaged host answers an offer of a direct connection", got);
+  p.stdin.end();
+  ok(await until(() => p.exitCode !== null, 3000), "…and that process ends with the one that started it", p.exitCode);
+});
 const linkOf = (out) => { const l = /https:\/\/\S+\/agents\/#\S+/g; return [...out.matchAll(l)].at(-1)?.[0]; };
 let basePath = process.env.PATH;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

@@ -1,8 +1,9 @@
 // (tests) A TCP way to a port of this machine that takes `ms` each way, keeps the order, and can be held (what comes is
-// refused) or cut (what's open is dropped, as a network that goes away does).
+// refused), cut (what's open is dropped) or frozen (what's open says nothing more and isn't closed, as when a network goes
+// away).
 export function slowWay(to, ms) {
   const state = { ms, held: false, open: new Set() };
-  const flush = (s) => { if (!s.up || !s.q?.length) return; const n = s.write(s.q); s.q = s.q.subarray(Math.max(0, n)); };
+  const flush = (s) => { if (!s.up || s.dead || !s.q?.length) return; const n = s.write(s.q); s.q = s.q.subarray(Math.max(0, n)); };
   // (each piece this long after it came, in the order they came: a timer takes the oldest)
   const later = (s, d) => {
     (s.wait ??= []).push(Buffer.from(d));
@@ -21,8 +22,10 @@ export function slowWay(to, ms) {
   return {
     port: server.port,
     get ms() { return state.ms; }, set ms(v) { state.ms = v; },
+    get size() { return [...state.open].filter((s) => !s.dead).length; },
     hold(on) { state.held = on; },
     cut() { for (const s of state.open) { s.peer?.terminate?.(); s.terminate?.(); } },
+    freeze() { for (const s of state.open) { s.dead = true; if (s.peer) s.peer.dead = true; } },
     stop() { server.stop(true); },
   };
 }

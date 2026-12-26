@@ -1,7 +1,7 @@
 // How long a key takes to be seen in a host's terminal in the Agents page: from the key to the frame that shows it, at a
 // prompt, through a relay 0, 30 and 100 ms away each way, in headless Chromium. Not a test: it prints a table.
 //   bun web/build.ts && CHROME=google-chrome bun web/agents/bench-host-term.mjs
-import { hostPage } from "./host-page-kit.mjs";
+import { hostPage } from "./host-term-kit.mjs";
 
 await hostPage("bench", { ms: 0 }, async (K) => {
   const { ev, sleep, far } = K, H = K.host("lab box", { origins: [] });

@@ -2,7 +2,7 @@
 // command line. Nothing here needs root: everything goes in the user's own folders.
 //   sagebrush-host install [--dir D] [--name N] [--update-url URL] [--channel dev|stable] [--no-start]
 //                          [--now] [--wait SECONDS] [--allow-downgrade] [--new-path]
-//                          [host options: --relay URL, --site URL, --origin O..., --port P, --work W, --name-host N]
+//                          [host options: --relay URL, --site URL, --origin O..., --port P, --work W, --name-host N, --direct on|local|off]
 //       This executable copied to <dir>/versions/<version>/sagebrush-host, <dir>/bin/current pointing at it, <dir>/bin/start
 //       (what the service runs: starter.ts, which starts bin/current and goes back from a new one that fails), the update
 //       URL, the release channel (install.sh gives the one its signed manifest names; only an install changes it) and the
@@ -250,7 +250,7 @@ function placeSelf(dir: string, old?: Replaced): boolean {
   } catch (e) { rmSync(tmp, { force: true }); if (keep) { rmSync(keep, { force: true }); old!.keep = undefined; } try { rmdirSync(dirname(dest)); } catch {} throw e; }
   return true;
 }
-const HOST_VALUE_OPTS = ["--relay", "--site", "--origin", "--port", "--work", "--name-host"];
+const HOST_VALUE_OPTS = ["--relay", "--site", "--origin", "--port", "--work", "--name-host", "--direct"];
 const runName = (k: string) => (k === "--name-host" ? "--name" : k);
 /** The host's options under the service, each one word (--name=VALUE: a value may start with a dash): its folder, then
  *  each option as given now (an empty value drops it; a --work path made absolute from where this was run), or as it was

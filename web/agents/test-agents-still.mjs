@@ -8,7 +8,7 @@ import "../own-home.mjs";
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { hostPage, sleep } from "./host-page-kit.mjs";
+import { hostPage, sleep } from "./host-term-kit.mjs";
 import { RECORDER } from "./still-kit.mjs";
 
 process.env.SB_SAGEBRUSH ??= JSON.stringify(["bun", join(dirname(fileURLToPath(import.meta.url)), "..", "..", "build", "cli", "pyjs.cjs")]);

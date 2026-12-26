@@ -15,6 +15,7 @@ import { factsOf } from "./host-facts";
 import { together } from "./host-together";
 import { updatesOf, versionLine } from "./host-update";
 import { hooks, saysWaits } from "./hooks";
+import { watchWay, wayOf } from "./host-way";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 export type HostView = "main" | "signins" | "updates";
@@ -53,7 +54,17 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostView = "m
     none.textContent = words ? "" : link.client ? "Asking…" : `Shown when ${r.name} is connected.`;
   }
 
-  const id = el("dd", { textContent: r.id }), reached = el("dd", { textContent: r.relay ? `through the relay ${r.relay.replace(/^wss?:\/\//, "")}, encrypted end to end` : `on this device, port ${r.port}` }), paired = pairedBrowsers(link, facts), others = together(link), down = el("p", { className: "muted" });
+  const id = el("dd", { textContent: r.id }), reached = el("dd"), paired = pairedBrowsers(link, facts), others = together(link), down = el("p", { className: "muted" });
+  // (the way it is now, and how far: asked only while Details is open. Two lines are kept for it, whatever it says)
+  reached.style.minHeight = "2lh";
+  const drawReached = () => {
+    const w = wayOf(r), ms = w?.ms === undefined ? "" : `, ${/[^·]*$/.exec(w.text)![0].trim()} there and back`;
+    const t = (w?.way === "direct" ? "straight over the network, encrypted end to end" : r.relay && w?.way !== "near" ? `through the relay ${r.relay.replace(/^wss?:\/\//, "")}, encrypted end to end` : `on this device, port ${link.port?.port ?? r.port}`) + ms;
+    if (reached.textContent !== t) reached.textContent = t;
+    reached.title = w?.title ?? "";
+  };
+  let unwatch: (() => void) | undefined;
+  const watch = (on: boolean) => { unwatch?.(); unwatch = on ? watchWay(r, drawReached) : undefined; };
   const details = el("details", { className: "hp-details" }, el("summary", { textContent: "Details" }),
     el("dl", {}, el("dt", { textContent: "Host id" }), id, el("dt", { textContent: "Reached" }), reached, el("dt", { textContent: "Paired with" }), paired.el, el("dt", { textContent: "Other hosts" }), others.el), paired.note,
     el("div", { className: "row" }, button("Forget this host", () => h.forget(d))), down);
@@ -69,6 +80,7 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostView = "m
     el("div", { className: "hp-reach" }, plain, other),
     el("div", { className: "row" }, Object.assign(button("New chat", () => { d.close(); h.create(); }, "primary"), { autofocus: true, title: `A new chat on ${r.name}` }), Object.assign(button("Terminal", () => { d.close(); h.terminal(); }), { title: `Your shell on ${r.name}` }), ...hooks.hostPanel.map((b) => Object.assign(button(saysWaits(b, r.id), () => { d.close(); b.run(r.id); }), { name: b.label, value: r.id }))),
     details);
+  details.addEventListener("toggle", () => watch(details.open));
   views.signins = el("section", { className: "hp-over" }, si.view);
   views.updates = el("section", { className: "hp-over" }, whole, none);
   const x = Object.assign(button("✕", () => d.close(), "hp-x"), { title: "Close" });
@@ -88,10 +100,10 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostView = "m
     plain.classList.toggle("on", facts.deployment === "account");
     other.classList.toggle("on", !!facts.deployment && facts.deployment !== "account");
     down.textContent = why ? `Not connected: ${why}` : "";
-    paired.draw(); others.draw(); si.draw(); drawVersion();
+    paired.draw(); others.draw(); si.draw(); drawVersion(); drawReached();
   }
   link.state.add(draw); link.notify.add(others.told); link.tried.add(draw); facts.told.add(draw); panels.add(draw);
-  d.addEventListener("close", () => { link.state.delete(draw); link.notify.delete(others.told); link.tried.delete(draw); facts.told.delete(draw); panels.delete(draw); });
+  d.addEventListener("close", () => { watch(false); link.state.delete(draw); link.notify.delete(others.told); link.tried.delete(draw); facts.told.delete(draw); panels.delete(draw); });
   show(first); draw();
   d.showModal();
   if (link.client) void facts.afresh(); else { void openLink(r, link); draw(); }
