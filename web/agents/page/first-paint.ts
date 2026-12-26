@@ -36,7 +36,7 @@ type First = {
   /** New chat was clicked, maybe before the last click */
   news?: boolean;
   send: { chat: string; text: string } | null;
-  board?: boolean; memory?: boolean; hosts: { key: string; n: number; shut: boolean }[]; asks: number | null;
+  hosts: { key: string; n: number; shut: boolean }[]; asks: number | null;
   rows(n: number, shut: boolean): HTMLElement[]; askRows(n: number | null): HTMLElement[];
 };
 const F: First | null = typeof window === "undefined" ? null : ((window as unknown as { __sbFirst?: First }).__sbFirst ?? null);
@@ -49,10 +49,8 @@ export const blankHosts = () => (F && is("hosts-ask") ? F.hosts : []);
 export const blankRows = (n: number, shut: boolean) => F!.rows(n, shut);
 export const blankAsks = () => (F && is("hosts-ask") && F.hosts.length ? F.askRows(F.asks) : []);
 
-/** Board stays in the side panel as it was, while a board isn't read yet (page/board.ts asks). */
-export const boardWaits = (unread: boolean) => !!F?.board && (unread || is("hosts-ask"));
-/** …and Memory, while it isn't known whose the hosts are (page/memory.ts asks). */
-export const memoryWaits = () => !!F?.memory && is("hosts-ask");
+/** Board is in the side panel from the start, while a board isn't read yet (page/board.ts asks). */
+export const boardWaits = (unread: boolean) => !!F?.next && (unread || is("hosts-ask"));
 
 let held = !!F?.log; // (the chat of the record is shown, till the page can draw it as it will be)
 /** Whether the chat stays as the first paint has it: its formulas' script is on its way (page/render.ts asks). */
@@ -187,6 +185,7 @@ export function firstDraw() {
   if (!F?.next || !uiNext()) {
     // (the classic page after all: nothing of the first paint stays in it)
     if (F) { F.over = true; held = false; F.box?.remove(); for (const n of document.querySelectorAll("#log > .first-was")) n.remove(); }
+    if (F?.next) for (const id of ["side-board", "side-memory"]) $(`#${id}`).hidden = true;
     return;
   }
   ids = state.threads.map((t) => t.id); // (those the record may name: one deleted from here on is at once in none)
@@ -346,7 +345,7 @@ function write() {
     // (whose the hosts are isn't known yet: the record stays as it was)
     if (!rows) return;
     const id = state.current, theirs = !!hostAgents?.has(id) || isHostChat(id) || isNewHostChat(id), chat = !fileMode && !is("board-on");
-    const rec: Record<string, unknown> = { v: 1, w: innerWidth, ...rows, board: !$("#side-board").hidden, memory: !$("#side-memory").hidden, listTop: Math.round($("#side-agents .sec-b").scrollTop), ...(space3dHere() ? {} : { flat: true }) };
+    const rec: Record<string, unknown> = { v: 1, w: innerWidth, ...rows, listTop: Math.round($("#side-agents .sec-b").scrollTop), ...(space3dHere() ? {} : { flat: true }) };
     if (chat) {
       const h = (e: HTMLElement) => round(e.getBoundingClientRect().height);
       Object.assign(rec, { chat: id, pane: is("has-artifact"), full: is("fullscreen"), topH: h($("main > .top")), wrapH: h($(".composer-wrap")), boxH: h($("#editor")) });
