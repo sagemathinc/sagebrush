@@ -221,7 +221,7 @@ pub fn hnf_mod_bytes(r: usize, m: usize, d: &BigInt, in_bits: u64) -> u64 {
 /// every step.  The result's measured bytes are charged to `keep` before the last
 /// step's reservation is released.
 pub fn inverse_charged(m: &QMat, keep: &mut super::mem::Held) -> Result<QMat, super::factor::FactorError> {
-    use super::mem::{rat, rats, scratch, vec};
+    use super::mem::{gcd, rat, rats, scratch, vec};
     let n = m.len();
     let rb = |x: &BigRational| (x.numer().bits(), x.denom().bits());
     // (the augmented matrix itself, bounded by its entries)
@@ -255,11 +255,13 @@ pub fn inverse_charged(m: &QMat, keep: &mut super::mem::Held) -> Result<QMat, su
                 let (yn, yd) = scaled[k];
                 let (nb, db) = if i == c { (yn, yd) } else { ((xn + fd + yd).max(fn_ + yn + xd) + 1, xd + fd + yd) };
                 bound += rat(nb, db);
-                // (one entry's unreduced intermediates live at a time)
-                worst = worst.max(3 * rat(nb, db));
+                // (one entry's unreduced intermediates live at a time, and
+                // one gcd reducing them: the product's, the difference's lcm
+                // and its reduction, of operands within these bits)
+                worst = worst.max((3 * rat(nb, db)).saturating_add(gcd(nb, db)));
             }
         }
-        let next = scratch(extra + bound + worst + vec(2 * n as u64, std::mem::size_of::<BigRational>() as u64))?;
+        let next = scratch((extra + bound + vec(2 * n as u64, std::mem::size_of::<BigRational>() as u64)).saturating_add(worst))?;
         {
             let _s = next.scope();
             let inv = a[c][c].recip();
