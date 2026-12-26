@@ -47,3 +47,12 @@ SagebrushMemoryError shape SagebrushMemoryError shape SagebrushMemoryError shape
 [True, True, True, True] 6 NotImplementedError
 ['NotImplementedError', 'NotImplementedError', '1', 'NotImplementedError', '1']
 [None, None, True, False, False, False, True]
+SagebrushMemoryError symbolic (4, 1)
+SagebrushMemoryError symbolic
+True True True True True
+True True True True True
+True -7.84000000000000e6 7.84000000000001e6
+-5.94900000000000e7*x + 5.16500000000000e7 True
+True True True
+True
+t^2 + (-0.33333333333333333333333333333*x - 1)*t + 0.33333333333333333333333333333*x - 1.50000000000000*y t^2 + (-0.100000000000000*x - 2*y - 3.00000000000000 - 0.500000000000000*I)*t + (0.300000000000000 + 0.0500000000000000*I)*x + (6.00000000000000 + 1.00000000000000*I)*y - 1.50000000000000*I

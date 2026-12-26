@@ -143,6 +143,22 @@ def _point(name, turn):
     return 507 + h % 1009
 
 
+class _Number:
+    """A real number: a fraction, and the kinds of floats it came from."""
+
+    def __init__(self, v, kinds=frozenset()):
+        self.v, self.kinds = v, kinds if v else frozenset()
+
+    def __add__(self, o):
+        return _Number(self.v + o.v, self.kinds | o.kinds)
+
+    def __mul__(self, o):
+        return _Number(self.v * o.v, self.kinds | o.kinds)
+
+    def __neg__(self):
+        return _Number(-self.v, self.kinds)
+
+
 class _Entries:
     """Entries in SR.  is_zero(e) is False when e has a nonzero value at a
     point, certified by an enclosure, so that e isn't zero identically; with
@@ -208,6 +224,80 @@ class _Entries:
 
     def inexact(self, e):
         return _is_expression(e) and self.x._FLOAT_TOKEN.search(e._s) is not None
+
+    def unrounded(self, rows):
+        """The expanded rows with v*s for each floating-point coefficient, v
+        the exact number it stores and s a symbol; their context; and the
+        function that makes floats of the coefficients with an s again.
+        Real numbers alone become _Numbers."""
+        def one(c, v):
+            c = c.real_part() if v[0] else c.imag_part()
+            return c / c   # (1.0 with the precision of c)
+
+        values = [[self.value(_sr(e)) for e in r] for r in rows]
+        if all(v is not None and v[1] == 0 for r in values for v in r):
+            kinds = {}
+
+            def number(e, v):
+                if not v[0] or not self.inexact(e):
+                    return _Number(v[0])
+                o = one(e, v)
+                kinds[o._s] = o
+                return _Number(v[0], frozenset((o._s,)))
+
+            def back(e):
+                return _math.prod((kinds[s] for s in sorted(e.kinds)), start=self._number((e.v, 0)))
+            return [[number(e, v) for e, v in zip(r, w)] for r, w in zip(rows, values)], _RingEntries(_Number), back
+
+        names, symbols = {n for r in rows for e in r if _is_expression(e) for n in e._names()}, {}
+
+        def terms(e):
+            e = _sr(e).expand()
+            return [t.operands() if t._op()[0] == "mul" else [t] for t in (e.operands() if e._op()[0] == "add" else [e])]
+
+        def exact(c):
+            v = self.value(c) if self.inexact(c) else None
+            if v is None:
+                return c
+            if v == (0, 0):
+                return self.zero
+            o = one(c, v)
+            if o._s not in symbols:
+                name = "sbFloat%d" % len(symbols)
+                while name in names:
+                    name += "_"
+                symbols[o._s] = _sa().SR.var(name), o
+            return self._number(v) * symbols[o._s][0]
+
+        def rounded(e):
+            ones, parts = {s._s: o for s, o in symbols.values()}, {}
+            for t in terms(e):
+                c, rest, used = self.one, self.one, set()
+                for f in t:
+                    base = f.operands()[0] if f._op()[0] == "pow" else f
+                    if base._s in ones:
+                        used.add(base._s)
+                    elif f.is_numeric():
+                        c = c * f
+                    else:
+                        rest = rest * f
+                p = parts.setdefault(rest._s, [rest, self.zero, set()])
+                p[1] = p[1] + c
+                p[2] |= used
+            total = self.zero
+            for rest, c, used in parts.values():
+                if not c.is_trivial_zero():
+                    for s in sorted(used):
+                        c = c * ones[s]
+                    total = total + c * rest
+            return total
+
+        return [[sum((_math.prod(map(exact, t), start=self.one) for t in terms(e)), self.zero) for e in r] for r in rows], self, rounded
+
+    @staticmethod
+    def _number(v):
+        QQ = _sa().QQ
+        return _sr(QQ(v[0])) + (_sr(QQ(v[1])) * _sa().I if v[1] else 0)
 
     def value(self, e):
         """The real and the imaginary part of a plain number, floats as the
@@ -308,8 +398,7 @@ class _Entries:
                 for i in (0, 1):
                     count[0] += 1
                     v = v[:i] + (v[i] * (1 + _F(self._waves(count[0])[t]) / 10 ** 13),) + v[i + 1:]
-            QQ = _sa().QQ
-            return _sr(QQ(v[0])) + (_sr(QQ(v[1])) * _sa().I if v[1] else 0)
+            return self._number(v)
         parts = [self._exact(p, t, count) for p in e.operands()]
         if not parts or any(p is None for p in parts):
             return None
@@ -625,8 +714,15 @@ def _user_space():
                     rows, ctx = _symbolic_rows(self._basis)
                     self._echelon = [[_norm(x) for x in r] for r in _la().Elimination(rows, self._degree, ctx).run().M]
                 return self._echelon
+
+            def __reduce__(self):
+                return _new_user_space, (self._degree, self._basis)
         _UserSpace.__name__ = _UserSpace.__qualname__ = "FreeModule_"
     return _UserSpace
+
+
+def _new_user_space(degree, basis):
+    return _user_space()(_sa().SR, degree, basis)
 
 
 def left_kernel(a, basis="echelon"):

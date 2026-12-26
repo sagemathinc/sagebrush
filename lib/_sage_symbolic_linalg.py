@@ -313,7 +313,17 @@ def determinant(A, n, ctx):
         return ctx.one
     if n * 2 ** (n - 1) <= _MINOR_PRODUCTS:
         return _minors(A, n, ctx, n > 3)
-    return ctx.expand(_signed(_berkowitz(A, n, ctx, True)[n], n))
+    return _signed(_characteristic(A, n, ctx, True)[n], n)
+
+
+def _characteristic(A, n, ctx, expanded=False):
+    """The coefficients of det(x*I - A), the highest power first, expanded.
+    Large products cancel in them: floats are taken as the exact numbers they
+    are, and the results are rounded once."""
+    if any(ctx.inexact(e) for r in A for e in r):
+        A, other, rounded = ctx.unrounded(A)
+        return [rounded(e) for e in _berkowitz(A, n, other, True)]
+    return [ctx.expand(e) for e in _berkowitz(A, n, ctx, expanded)]
 
 
 def _berkowitz(A, n, ctx, expanded=False):
@@ -357,7 +367,7 @@ def _cleaned(c, ctx):
 def charpoly(A, n, ctx):
     """The coefficients of det(x*I - A), the constant term first."""
     A = [[ctx.expand(e) for e in r] for r in A]
-    return _cleaned(_berkowitz(A, n, ctx), ctx)[::-1]
+    return _cleaned(_characteristic(A, n, ctx), ctx)[::-1]
 
 
 def adjugate(A, n, ctx):
@@ -369,8 +379,13 @@ def adjugate(A, n, ctx):
         # (no cancellation but that of the cofactors themselves)
         if n * n * (n - 1) * 2 ** n > 4 * _MINOR_PRODUCTS:
             raise NotImplementedError("the adjugate of a %d x %d matrix with floating-point numbers is not available in sagebrush yet" % (n, n))
-        return [[_signed(determinant([[e for l, e in enumerate(r) if l != i] for k, r in enumerate(A) if k != j], n - 1, ctx), i + j)
-                 for j in range(n)] for i in range(n)]
+        H, work = [], _Work(ctx)
+        for i in range(n):
+            H.append([])
+            for j in range(n):
+                H[i].append(_signed(determinant([[e for l, e in enumerate(r) if l != i] for k, r in enumerate(A) if k != j], n - 1, ctx), i + j))
+                work.add(H[i][-1:])
+        return H
     c, work = _cleaned(_berkowitz(A, n, ctx)[:n], ctx), _Work(ctx)
     H, size = _unit(n, ctx), 0
     for k in range(1, n):
@@ -403,12 +418,13 @@ def _by_determinant(A, n, B, k, ctx, doubt):
     if z:
         return None
     H, q = adjugate(A, n, ctx), ctx.one / d
-    X = [[ctx.zero] * k for _ in range(n)]
+    X, work = [[ctx.zero] * k for _ in range(n)], _Work(ctx)
     for i in range(n):
         for j in range(k):
             for l in range(n):
                 X[i][j] = X[i][j] + H[i][l] * B[l][j]
             X[i][j] = X[i][j] * q
+            work.add([X[i][j]])
     return X
 
 

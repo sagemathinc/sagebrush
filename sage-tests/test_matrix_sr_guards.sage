@@ -150,3 +150,26 @@ c, s = SR.var('c'), [SR.var('s%d' % i) for i in range(12)]
 print([val(lambda: matrix(SR, [[e]]).rank()) for e in (abs(a) + abs(b) + abs(c) + abs(x) + abs(y) + a + b - c - x - y, sum(abs(v) for v in s[:10]) - sum(s[:9]) + s[9], sum(sqrt(v) for v in s), abs(u(x)) + u(x), abs(u(x)) + 1)])
 # floats whose digits decide: neither a pivot nor zero
 print([zero(e) for e in [sin(0.1*x) - sin(x/10), exp(0.3*x) - exp(0.1*x)^3, sin(1.0*x) - sin(x), x*1.0000000000001 - x, x - 0.1, sqrt(x) - 1.5, abs(1.0*x) - abs(x)]])
+# the answer by determinants and the cofactors of floats are charged together; a space with a user basis is pickled
+Q = matrix(SR, 4, 4, lambda i, j: abs(a) + (-1)^i*a if j == 0 else SR.var('m%d%d' % (i, j)))
+R40 = matrix(SR, 4, 40, lambda i, j: i + j + 1)
+_limit, S._SR_MAX_CHARS = S._SR_MAX_CHARS, 40000
+print(which(lambda: Q.solve_right(R40)), Q.solve_right(R40[:, :1]).dimensions())
+S._SR_MAX_CHARS = 108
+print(which(lambda: matrix(SR, 3, 3, lambda i, j: x + 1.5 if i == j else y).adjugate()))
+S._SR_MAX_CHARS = _limit
+import pickle, copy
+for K in (matrix(SR, [[1, 2, 3]]).right_kernel(basis='pivot'), matrix(SR, [[x, y, 1]]).right_kernel(basis='pivot')):
+    L = pickle.loads(pickle.dumps(K)); print(L == K, hash(L) == hash(K), repr(L) == repr(K), copy.copy(K) == K, copy.deepcopy(K) == K)
+# floats whose rows have different units: the coefficients are those of the exact matrix, rounded once
+def coefficients(L):
+    p = matrix(SR, L).charpoly('t').list(); q = matrix(QQ, [[QQ(RR(e).exact_rational()) for e in r] for r in L]).charpoly('t').list()
+    return all(abs(RR(u) - RR(v)) <= 1e-15*abs(RR(v)) for u, v in zip(p, q)) and len(p) == len(q)
+U = [[900.0, 900.0, 400.0, 800.0, 500.0], [0.7, 0.9, 0.6, 0.5, 0.9], [500000.0, 800000.0, 900000.0, 300000.0, 600000.0], [0.8, 0.7, 0.9, 0.9, 0.5], [0.4, 0.1, 0.1, 0.5, 0.4]]
+A = matrix(SR, U); print(coefficients(U), A.charpoly('t')[0], A.det())
+A[0, 0] = 900.0*x; print(A.charpoly('t')[0], bool(abs(A.charpoly('t')[0].subs(x=1) + 7840000) < 1e-6))
+U = [[(i + 2)^(j + 1) % 13 * [10.0^5, 1.0, 10.0^-3, 100.0][i % 4] for j in range(11)] for i in range(11)]
+d = matrix(SR, U).det(); q = matrix(QQ, [[QQ(RR(e).exact_rational()) for e in r] for r in U]).det()
+print(coefficients(U), q != 0, bool(abs(RR(d) - RR(q)) <= 1e-15*abs(RR(q))))
+A = matrix(SR, U); A[0, 0] += y; print(bool(abs(RR(A.det().subs(y=0)) - RR(q)) <= 1e-15*abs(RR(q))))
+print(matrix(SR, 2, 2, [RealField(100)(1/3)*x, 1.5, y, 1]).charpoly('t'), matrix(SR, 2, 2, [0.1*x + 2*y, 1.5, 1.0*I, 3 + 0.5*I]).charpoly('t'))
