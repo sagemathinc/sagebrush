@@ -6,7 +6,5 @@ export * from "../node_modules/patchflow/dist/types/session.js";
 export * from "../node_modules/patchflow/dist/types/patch-graph.js";
 export * from "../node_modules/patchflow/dist/types/patch-id.js";
 export * from "../node_modules/patchflow/dist/types/value-hash.js";
-export * from "../node_modules/patchflow/dist/types/merge3.js";
-export declare function diffMain(a: string, b: string, checklines?: boolean, deadline?: number): [number, string][];
 export * from "../node_modules/patchflow/dist/types/adapters/memory-patch-store.js";
 export { createImmerDbCodec } from "../node_modules/patchflow/dist/types/db-document-immer.js";

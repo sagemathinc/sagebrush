@@ -9,6 +9,8 @@ import { SCHEMA as BOARD, toRecords, fromRecords } from "../board/history";
 import { boardMerge3 } from "../board/merge";
 import { boardCodec } from "./tt-board";
 import { mergeLines } from "./tt-lines";
+import { byLines, fields } from "./tt-records";
+import { readdirSync, readFileSync } from "node:fs";
 import * as L from "./tt-logs";
 import * as N from "./tt-names";
 import * as H from "./tt-history";
@@ -166,12 +168,33 @@ const ids = (read) => [...read.lines.keys()].sort();
   // what isn't a line of this app's, and lines nested as deep as no document is
   const log = L.newId(), good = new Map();
   apply(good, await L.addTo(good, log, [row(1)]));
+  const sum = async (row) => `${row.slice(0, -1)},"${(await L.sha256(row)).slice(0, 16)}"]`;
   const nest = (n) => "[".repeat(n) + "]".repeat(n), pack = async (...rows) => new Map([...good, [L.partName(L.newId(), 0), await L.pack(rows.join("\n") + "\n")]]);
-  for (const [what, rows] of [["another form", ['["x 2",2]', '["x 3",3,"",4]', "{}", "null", "no JSON"]], ["nested too deep", [`["x 2",${nest(L.TT.deep + 2)},""]`, `["x 3",${nest(200_000)},""]`]]]) {
+  for (const [what, rows] of [["another form", ['["x 2",2]', '["x 3",3,"",4]', '["x 4",4,"no sum"]', "{}", "null", "no JSON"]], ["nested too deep", [await sum(`["x 2",${nest(L.TT.deep + 2)}]`), await sum(`["x 3",${nest(200_000)}]`)]]]) {
     const r = await L.readLogs(await pack(...rows));
     is([ids(r), r.unread.length, r.damaged], [["x 1"], rows.length, []], `lines in ${what}: said, and the others are read`);
   }
-  is((await L.readLogs(await pack(`["x 2",${nest(L.TT.deep - 1)},""]`))).unread, [], "…one a little less deep is read");
+  is((await L.readLogs(await pack(await sum(`["x 2",${nest(L.TT.deep - 1)}]`)))).unread, [], "…one a little less deep is read");
+  // a row changed and packed again, so that the part itself is in order: its sum says it all the same
+  const at = N.byHistory("ab".repeat(16)), entry = (await N.placed({ at: 1, k: 0, by: "cd".repeat(16), h: "ab".repeat(16), path: "old.ipynb" })).find((x) => x.folder === at).line, f = new Map();
+  apply(f, await L.addTo(f, log, [row(1), entry, row(2)]));
+  const [fn, fb] = [...f][0];
+  f.set(fn, await L.pack((await L.unpack(fb)).text.replace("old.ipynb", "new.ipynb")));
+  const c = await L.readLogs(f), again = L.unsent([entry], c.lines);
+  is([ids(c), c.damaged, c.unread, again.length], [["x 1", "x 2"], [fn], [], 1], "a line changed in a part that is in order: not read, said, and to be sent again");
+  apply(f, await L.addTo(f, log, again, c.damaged));
+  is([(await L.readLogs(f)).lines.get(entry.id)?.at.path, (await L.readLogs(f)).damaged], ["old.ipynb", []], "…and then it is as it was");
+  // …also where nothing is to be sent again, as another browser's log has the line; and where the damaged part isn't the last
+  const g = new Map(), other = L.newId(), many = Array.from({ length: 60 }, (_, i) => row(i, "m".repeat(900) + i)), torn = async (n) => { const [name] = [...g.keys()].filter((x) => x.startsWith(log)).sort((x, y) => L.parseName(x).k - L.parseName(y).k); g.set(name, await L.pack((await L.unpack(g.get(name))).text.replace(`m${n}"`, `m${n}0"`))); return L.readLogs(g); };
+  for (const l of many) apply(g, await L.addTo(g, log, [l]));
+  apply(g, await L.addTo(g, other, many.slice(0, 5)));
+  const t1 = await torn(3);
+  is([g.size > 4, L.unsent(many, t1.lines).length, t1.damaged.length], [true, 0, 1], "(a line of an earlier part changed, that another log has)");
+  apply(g, await L.addTo(g, log, [], t1.damaged));
+  is([(await L.readLogs(g)).damaged, (await L.readLogs(g)).lines.size], [[], 60], "a damaged part is written anew though nothing is to be sent");
+  const t2 = await torn(7);
+  apply(g, await L.addTo(g, log, L.unsent(many, t2.lines), t2.damaged));
+  is([t2.damaged.length, (await L.readLogs(g)).damaged, (await L.readLogs(g)).lines.size], [1, [], 60], "…and so is one that isn't the last");
   let deep = 1;
   for (let i = 0; i < 100_000; i++) deep = [deep];
   is((await L.addTo(good, log, [row(2, deep), row(3)])).tooLong, ["x 2"], "…and none is written that couldn't be read");
@@ -212,6 +235,13 @@ const said = (at, h, path, b = by) => ({ at, k: 0, by: b, h, path });
   is([(await y.entry(hid(20))).path, (await y.entry(hid(21))).path, await y.at("p/q/x.ipynb"), await y.at("r/q/x.ipynb"), await y.at("p/z.ipynb")], ["p/q/x.ipynb", "p/q/x.ipynb", hid(20), undefined, hid(22)], "folders renamed one after another, and back: what came there last holds");
   const z = new N.Names(x.lines, 99, [N.renameFolder([], by, "p/q", "t"), { ...said(N.LATER, hid(20), "one.ipynb"), k: 1 }]);
   is([await z.at("t/x.ipynb"), await z.at("one.ipynb"), await z.at("p/q/x.ipynb")], [hid(21), hid(20), undefined], "…and what isn't sent yet comes last");
+  // two words of one history in one push: the later one holds, before it's sent and after
+  const w2 = [];
+  for (const p of ["first.ipynb", "second.ipynb", "third.ipynb"]) w2.push(await N.give(new N.Names(x.lines, 99, w2), w2, by, hid(40), p));
+  w2.push(N.renameFolder(w2, by, "third.ipynb", "last.ipynb"));
+  const after = index();
+  await after.add(...N.numbered(w2, 50, by));
+  for (const [what, n] of [["not sent", new N.Names(x.lines, 99, w2)], ["sent", new N.Names(after.lines, 50)]]) is([(await n.entry(hid(40))).path, await n.at("last.ipynb"), await n.at("first.ipynb")], ["last.ipynb", hid(40), undefined], `said four times in one push (${what}): the last holds`);
   is(N.numbered([{ ...said(N.LATER, hid(1), "b"), k: 7 }, { ...said(N.LATER, hid(2), "a"), k: 3 }], 40, by2).map((e) => [e.h, e.at, e.k, e.by]), [[hid(2), 40, 0, by2], [hid(1), 40, 1, by2]], "numbered in their order as they're sent");
   // lines that aren't an index's
   const odd = index();
@@ -277,6 +307,13 @@ const said = (at, h, path, b = by) => ({ at, k: 0, by: b, h, path });
   is(await N.foundAgain(new N.Names(x.lines, 9), new Map([["n.ipynb", s], ["m.ipynb", u]]), none), [], "two contents in one commit: not guessed");
   await x.add({ lost: s, h: hid(30), at: 7 }, said(8, hid(30), "else.ipynb"));
   is(await N.foundAgain(new N.Names(x.lines, 9), new Map([["n.ipynb", s]]), none), [], "its file was somewhere else since: what it had there isn't known");
+}
+{
+  // contents seen before the file was given its place say nothing of what it had there; seen there, or before its folder was
+  // renamed with it, they do
+  const s = "ab".repeat(32), none = () => false, found = async (...lines) => { const x = index(); await x.add(...lines); return (await N.foundAgain(new N.Names(x.lines, 9), new Map([["n.ipynb", s]]), none)).length; };
+  const first = said(1, hid(1), "a/f"), then = said(5, hid(1), "b/f");
+  is([await found(first, { lost: s, h: hid(1), at: 4 }), await found(first, then, { lost: s, h: hid(1), at: 4 }), await found(first, then, { lost: s, h: hid(1), at: 5 }), await found(first, { lost: s, h: hid(1), at: 4 }, { at: 6, k: 0, by, move: "a", to: "c" })], [1, 0, 1, 1], "contents count from where the file was said to be last, not from anywhere before");
 }
 {
   // a drive with many: what one file costs
@@ -350,7 +387,12 @@ async function merge(h, base, mine, theirs, c = codec, docs = []) {
   const r = await L.readLogs(files), of = (x) => H.historyOf({ ...r, ...x }, codec);
   is([of({}).whole, of({ damaged: ["x"] }).whole, of({ unread: ["x"] }).whole], [true, false, false], "…nor is one whole if anything in its folder is damaged or unread");
   for (const l of [{ id: "v " + a[0].time.replace("browserA", "browserX"), at: { time: a[0].time.replace("browserA", "browserX"), records: [] } }, H.markLine({ sha: "s", at: [a[0].time.replace("browserA", "browserX")] })]) is(H.historyOf([...all, l], codec).whole, false, `something said of a version that isn't here (${l.id[0]}): not whole`);
-  is(H.historyOf([...linesOf(a), { id: "e " + m[0].time, at: { ...m[0], hash: "q9:1" } }], codec).whole, false, "a hash this app doesn't know: not whole");
+  // a hash of a kind it doesn't know: also where what the version was made on is lost, and its document is written down or not
+  const e = { id: "e " + m[0].time, at: { ...m[0], hash: "q9:1" } }, v = (await H.linesFor(H.historyOf(linesOf([...a, ...m]), codec), m, codec, null)).lines.find((l) => l.id.startsWith("v "));
+  for (const [what, l] of [["", [...linesOf(a), e]], [", its document written down", [e, v]], [", its document lost", [e]]]) {
+    const h = H.historyOf(l, codec);
+    is([h.whole, h.strange, await H.stepTo(h, cells("else"), codec, 1, { outside: true })], [false, true, null], `a hash this app doesn't know${what}: not whole, and no step made`);
+  }
 }
 {
   // a version whose document isn't what its maker saw: as good as lost, until its document is written down
@@ -456,6 +498,27 @@ async function merge(h, base, mine, theirs, c = codec, docs = []) {
   for (const x of [["r = f(7)", "r = f(4) + g(7)", "r = f(4)"], ["r = f(7)", "r = f(4) + g(7)", "r = f(5)"], ["price = 7", "price = 9  # was 7", "price = 9\ntax = 2"], ["x = 7", "x = 4", "x = 4\ny = 7"], ["a\nb", "A\nb", "a\nB"], ["", "one", "two"]]) is([await from(...x), await from(x[0], x[2], x[1])], [null, null], `both files stay: ${JSON.stringify(x)}`);
   const r = await from("a\nb\nc\n", "A\nb\nc\n", "a\nb\nc\nd\n");
   is([r.doc.getOne({ type: "cell", id: "c0" }).input, r.both], ["A\nb\nc\nd\n", [{ type: "cell", id: "c0" }]], "changed apart: both changes, and it's said");
+  // two tabs' versions of one cell, as a history shows them, whichever codec it is given: never a text that neither wrote; also
+  // once somebody has only moved the cell
+  for (const [was, x, y, want] of [["x = 7", "x = 4", "x = 4\ny = 7", "x = 4\nx = 4\ny = 7"], ["r = f(7)", "r = f(4) + g(7)", "r = f(4)", "r = f(4)\nr = f(4) + g(7)"], ["a\nb\nc\n", "A\nb\nc\n", "a\nb\nc\nd\n", "A\nb\nc\nd\n"], ["a\n", "b\n", "c\n", "b\nc\n"], ["a", "", "c", "c"]]) for (const [p, q] of [[x, y], [y, x]]) {
+    const a = await typed([[was]]), m = await typed([[p]], a, "browserA"), t = await typed([[q]], a, "browserB"), both = [m[0].time, t[0].time].sort();
+    const see = async (envs, at) => { const h = H.historyOf(linesOf(envs), codec), s = await H.openHistory(h, codec), r = [s.getCommittedDocument(), H.valueAt(s, at)].map((d) => d.getOne({ type: "cell", id: "c0" })), v = s.versions().every((z) => s.verifyValue(z) === "ok"); s.close(); return [...r.map((c) => c.input), r[0].pos, h.whole && v]; };
+    is(await see([...a, ...m, ...t], both), [want, want, 0, true], `two tabs changed a cell: ${JSON.stringify([was, p, q])}`);
+    const s = await H.openHistory({ envs: [...a, ...m, ...t] }, codec, { clientId: "browserC", clock: () => 1000 }), moved = JSON.parse(JSON.stringify(s.commit(s.getCommittedDocument().set({ type: "cell", id: "c0", pos: 9 }))));
+    s.close();
+    is([await see([...a, ...m, ...t, moved], [moved.time]), moved.parents], [[want, want, 9, true], both], "…and after it was moved");
+    // (an older patchflow's, which didn't write down what it merged)
+    const { mergeParent: _p, mergePatch: _q, ...older } = moved;
+    is(await see([...a, ...m, ...t, older], [moved.time]), [want, want, 9, true], "…also where only its hash says what came out");
+  }
+  // the other records two tabs changed: deleted and only moved, deleted and written in, made in both
+  {
+    const cell = (id, pos, input) => ({ type: "cell", id, pos, input }), of = (...rs) => codec.fromString(rs.map((x) => JSON.stringify(x)).join("\n"));
+    const all = byLines(codec).merge3(of(cell("a", 0, "a"), cell("b", 1, "b"), cell("c", 2, "c")), of(cell("c", 2, "c"), { type: "settings", id: "", x: 1 }), of(cell("a", 5, "a"), cell("b", 1, "bb"), { type: "settings", id: "", y: 2 }));
+    is(codec.toString(all).split("\n").map((l) => JSON.parse(l)).map((x) => [x.type, x.id, x.input, x.x, x.y]).sort(), [["cell", "b", "bb"], ["settings", "", undefined, 1, 2]].map((x) => [...x, ...Array(5 - x.length)]), "two tabs' other records: a cell deleted stays deleted, unless its text was changed; one made in both has both's fields");
+    const odd = JSON.parse('{"a":1,"__proto__":{"x":1}}');
+    is(JSON.stringify(fields(odd, odd, { a: 1 })), '{"a":1}', "…and a field deleted is gone, whatever its name");
+  }
   is((await from("x = 7", "x = 4", "x = 4")).both, [], "changed alike: that, and nothing to say");
   // a cell put in at the top moves those below it, and isn't an edit of them
   const top = await typed([["a", "b"]]), cell = (id, pos, input) => ({ type: "cell", id, pos, input, cell_type: "code" }), put = await (async () => { const s = new Session({ codec, patchStore: new MemoryPatchStore([...top]), clientId: "browserT", clock: () => 1000 }); await s.init(); const d = s.getCommittedDocument(), e = s.commit(d.set(cell("new", 0, "n")).set(cell("c0", 1, "a")).set(cell("c1", 2, "b"))); s.close(); return JSON.parse(JSON.stringify(e)); })(), wrote = await typed([["a", "B"]], top, "browserA");
@@ -496,7 +559,21 @@ async function merge(h, base, mine, theirs, c = codec, docs = []) {
   const shown = async (...docs) => { const a = await from([], "browserA", docs[0]), m = await from([a], "browserA", docs[1]), t = await from([a], "browserB", docs[2]), s = await H.openHistory(H.historyOf(linesOf([a, m, t]), boardCodec), boardCodec), d = fromRecords(s.getCommittedDocument()); s.close(); return d; };
   is((await shown(doc([group("g")]), doc([]), doc([group("g", [note("n")])]))).nodes.map((n) => n.id), ["n"], "two tabs' versions together: the note is there");
   is((await shown(doc(ab), doc([note("a", { text: "uno" }), ab[1]]), doc([note("a", { text: "eins" }), ab[1]]))).nodes[0].text.match(/uno|eins/g).sort(), ["eins", "uno"], "…and both texts of a note");
-  for (const [x, y] of [[doc(ab), paged], [paged, doc(ab)]]) { const d = await shown(x, y, x.pages ? { ...x, pages: [{ ...x.pages[0], nodes: [...ab, note("n")] }] } : doc([...ab, note("n")])); is((d.pages ?? [d]).flatMap((p) => p.nodes.map((n) => n.id)).includes("n"), true, "…and a note added while the other gave the board pages, or took them away"); }
+  // one text changed in both tabs: by lines where that is plain, else both texts as they were written; never a third one. Also
+  // once somebody has only moved the note
+  for (const f of ["code", "text", "title", "detail"]) for (const [was, x, y, want] of [["x = 7", "x = 4", "x = 4\ny = 7", "x = 4\nx = 4\ny = 7"], ["r = f(7)", "r = f(4) + g(7)", "r = f(4)", "r = f(4)\nr = f(4) + g(7)"], ["a\nb\nc\n", "A\nb\nc\n", "a\nb\nc\nd\n", "A\nb\nc\nd\n"]]) for (const [p, q] of [[x, y], [y, x]]) {
+    const one = (t, g = {}) => doc([note("n", { [f]: t, ...g })]), a = await from([], "browserA", one(was)), m = await from([a], "browserA", one(p)), t = await from([a], "browserB", one(q)), see = async (envs, at) => { const h = H.historyOf(linesOf(envs), boardCodec), s = await H.openHistory(h, boardCodec), r = [s.getCommittedDocument(), H.valueAt(s, at)].map((d) => fromRecords(d).nodes[0]); const v = s.versions().every((z) => s.verifyValue(z) === "ok"); s.close(); return [...r.map((n) => n[f]), r[0].x, h.whole && v]; };
+    const both = [m.time, t.time].sort();
+    is(await see([a, m, t], both), [want, want, 0, true], `two tabs changed a note's ${f}: ${JSON.stringify([was, p, q])}`);
+    const moved = await from([a, m, t], "browserC", one(want, { x: 50 }));
+    is([await see([a, m, t, moved], [moved.time]), moved.parents], [[want, want, 50, true], both], "…and after it was moved");
+  }
+  // other fields of a note both changed: a map key by key, a value over none, else the later tab's
+  const fs = await shown(doc([note("n", { data: { k: 1 }, color: "red" })]), doc([note("n", { data: { k: 1, a: 2 }, color: "blue", w: 1 })]), doc([note("n", { data: { k: 1, b: { c: 3 } }, w: 2 })]));
+  is([fs.nodes[0].data, fs.nodes[0].color, fs.nodes[0].w], [{ k: 1, a: 2, b: { c: 3 } }, "blue", 2], "two tabs' other fields");
+  for (const [x, y] of [[doc(ab), paged], [paged, doc(ab)]]) { const d = await shown(x, y, x.pages ? { ...x, pages: [{ ...x.pages[0], nodes: [...ab, note("n")] }] } : doc([...ab, note("n")])); is((d.pages ?? [d]).flatMap((p) => p.nodes.map((n) => n.id)).sort(), ["a", "b", "n"], "…and a note added while the other gave the board pages, or took them away"); }
+  const more = { ...paged, pages: [{ ...paged.pages[0], nodes: [ab[0], note("m")] }] }, each = await shown(doc(ab), more, doc([...ab, note("n")]));
+  is(each.pages?.flatMap((p) => p.nodes.map((n) => n.id)).filter((x) => x !== "a").sort(), ["m", "n"], "…and one added on each side, and one deleted");
   // no rule for merging
   const a = await from([], "browserA", doc(ab)), m = await from([a], "browserA", doc([ab[0]])), p = await from([a, m], "browserA", doc([])), h = H.historyOf(linesOf([a, m, p]), plain);
   is([h.whole, h.envs.length, await merge(h, [a.time], [m.time], [p.time], plain)], [true, 3, null], "a kind of document with no rule for merging isn't merged, even one after another");
@@ -540,6 +617,12 @@ async function merge(h, base, mine, theirs, c = codec, docs = []) {
   const count = async (h, l) => (await H.linesFor(h, l, codec, null)).lines.filter((l) => l.id.startsWith("v ")).length;
   const small = await typed(Array.from({ length: 20 }, (_, i) => [String(i).repeat(500)]));
   is([await count(h1, one), await count(h2, many), await count(H.historyOf(linesOf(small), codec), small)], [0, 1, 0], "…once the steps are both 256 KB and four times the document");
+}
+{
+  // no text in this part goes through patchflow's merge of texts, nor what is made of it: it can write what nobody typed
+  const files = readdirSync(import.meta.dirname).filter((f) => /^tt-.*\.ts$/.test(f)), of = (f) => readFileSync(`${import.meta.dirname}/${f}`, "utf8").replace(/^\s*(\/\/|\/?\*).*$/gm, "");
+  ok(files.length >= 5 && files.includes("tt-board.ts"), `the files of this part (${files})`);
+  is(files.filter((f) => /mergeStrings3|mergeDbStrings|dbMerge3|db-merge3|threeWayMerge|exactRecords3|mergeText|patchMake|StringCodec/.test(of(f))), [], "none of them calls a merge of texts but by lines");
 }
 for (const b of bad) console.log("NOT OK " + b);
 console.log(`${n} checks, ${bad.length} failed`);

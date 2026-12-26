@@ -1,6 +1,7 @@
 // A history's versions from its logs (tt-logs.ts, design/timetravel-logs.md): patchflow's envelopes, given to it so that every
 // browser shows the same versions; the step for a file changed outside; and two edits at once merged. Pure code: the
-// document's codec is the caller's (notebook/history.js notebookCodec: with merge3).
+// document's codec is the caller's (notebook/history.js notebookCodec, tt-board.ts boardCodec). What it says of merging texts
+// isn't used: every history here is merged by lines (tt-records.ts byLines), whichever codec is given.
 //
 // Order is patchflow's own: a version names those it was made on, and its id is later than each it has seen. No clock is
 // compared with another's; the time shown is `wall`, the clock of the browser that made it.
@@ -11,19 +12,14 @@
 //
 // A version has the hash of its document. One whose document comes out otherwise is as good as lost: it isn't shown, nor what
 // was made on it, until the whole document is written down, and nothing is merged by such a history.
-import { Session, MemoryPatchStore, PatchGraph, sameHashFormat, decodePatchId, type PatchEnvelope as Env, type DocCodec, type Document as Doc } from "patchflow";
+import { Session, MemoryPatchStore, PatchGraph, sameHashFormat, decodePatchId, type PatchEnvelope as Env, type Document as Doc } from "patchflow";
 import { canon, sha256, type Line, type Read } from "./tt-logs";
 import { mergeLines } from "./tt-lines";
-
-/** A kind of document: patchflow's codec, with its rule for merging (`merge3`; without one nothing is merged), and, if the
- *  rule can't merge everything, whether it can't merge these two edits of `base` (tt-board.ts). */
-export type Codec = DocCodec & { refuses?(base: Doc, a: Doc, b: Doc): boolean };
+import { byLines, byKey, docOf, recordsOf, textsOf, KEYS, type Codec } from "./tt-records";
 
 export type Mark = { sha: string; at: string[] };
 type Value = { time: string; records: object[] };
 
-/** What names a record, in a notebook (type, id) and in a board (type, page, id). */
-const KEYS = ["type", "page", "id"];
 const PATCH_ID = /^[0-9a-z]{11}_[A-Za-z0-9_-]{1,64}$/;
 // (the last time a date can have)
 const LAST_MS = 8.64e15, LAST = LAST_MS.toString(36).padStart(11, "0");
@@ -33,8 +29,6 @@ export const envLine = (e: Env): Line => ({ id: `e ${e.time}`, at: JSON.parse(JS
 export const markLine = (m: Mark): Line => ({ id: `f ${m.sha} ${[...m.at].sort().join(" ")}`, at: { sha: m.sha, at: [...m.at].sort() } });
 const valueLine = (v: Value): Line => ({ id: `v ${v.time}`, at: v });
 
-const recordsOf = (codec: Codec, d: Doc): object[] => codec.toString(d).split("\n").filter((l) => l !== "").map((l) => JSON.parse(l));
-const docOf = (records: object[], codec: Codec) => codec.fromString(records.map((r) => JSON.stringify(r)).join("\n"));
 /** What a document's records say, whatever their order and their keys'. */
 const saying = (codec: Codec, d: Doc) => JSON.stringify(recordsOf(codec, d).map(canon).sort());
 
@@ -56,9 +50,10 @@ class Values {
   private graph: PatchGraph;
   private waiting: Env[] = [];
   private known = new Map<string, Doc>();
+  private form?: string;
   constructor(private readonly codec: Codec) {
     // (without a rule for merging: each version on one other still has its document)
-    this.graph = new PatchGraph({ codec: codec.merge3 ? codec : { ...codec, merge3() { throw new Error("no rule for merging"); } } });
+    this.graph = new PatchGraph({ codec: codec.merge3 ? byLines(codec) : { ...codec, merge3() { throw new Error("no rule for merging"); } } });
   }
   /** (the last ones are at hand: one after another needs no graph) */
   private of(at: string[]): Doc | undefined {
@@ -73,12 +68,11 @@ class Values {
     if (d) this.known.set(e.time, d);
     if (this.known.size > 32) this.known.delete(this.known.keys().next().value!);
   }
-  /** `e`'s document on those before it; null if it isn't the one its maker saw, or can't be made. `sure` false: its maker
-   *  wrote a hash this app doesn't know. */
-  value(e: Env): { doc?: Doc; sure: boolean } | null {
+  /** `e`'s document on those before it; null if it isn't the one its maker saw, or can't be made. */
+  value(e: Env): { doc?: Doc } | null {
     const parents = e.parents ?? [];
     // (merged by an old patchflow, which said nothing of what came out)
-    if (parents.length > 1 && !e.mergeParent && !e.hash && !e.inexact && !e.isSnapshot) return { sure: true };
+    if (parents.length > 1 && !e.mergeParent && !e.hash && !e.inexact && !e.isSnapshot) return {};
     try {
       let doc: Doc | undefined;
       if (e.isSnapshot && e.snapshot != null) doc = this.codec.fromString(e.snapshot);
@@ -87,16 +81,16 @@ class Values {
         doc = one ? this.codec.applyPatch(one, e.mergePatch) : this.of(parents);
         if (doc && e.patch != null) doc = this.codec.applyPatch(doc, e.patch);
       }
-      if (!doc) return null;
-      const sure = this.fits(e, doc);
-      return sure === false ? null : { doc, sure: sure ?? !e.hash };
+      return doc && this.fits(e, doc) ? { doc } : null;
     } catch { return null; }
   }
-  /** Whether `doc` is what `e`'s maker saw; undefined if that isn't said, or not in a way this app knows. */
-  fits(e: Env, doc: Doc): boolean | undefined {
-    if (!e.hash) return undefined;
-    const h = this.graph.hashOf(doc);
-    return sameHashFormat(e.hash, h) ? e.hash === h : undefined;
+  /** Whether `doc` can be what `e`'s maker saw: false if the hash says otherwise. */
+  fits(e: Env, doc: Doc): boolean {
+    return !e.hash || !this.knows(e) || e.hash === this.graph.hashOf(doc);
+  }
+  /** Whether its hash, if it has one, is of a kind this app knows. */
+  knows(e: Env): boolean {
+    return !e.hash || sameHashFormat(e.hash, (this.form ??= this.graph.hashOf(this.codec.fromString(""))));
   }
 }
 const isEnv = (x: any): x is Env => isTime(x?.time) && isIds(x.parents ?? []) && (x.hash == null || typeof x.hash === "string") && (x.mergeParent == null || (x.parents ?? []).includes(x.mergeParent));
@@ -116,20 +110,21 @@ export function historyOf(from: Iterable<Line> | Pick<Read, "lines" | "damaged" 
   // (by their ids, which are later than those they were made on)
   for (const time of [...all.keys()].sort()) {
     const e = all.get(time)!, parents = e.parents ?? [];
+    // (whether its document is known or not)
+    if (!docs.knows(e)) strange = true;
     let use: Env = { ...e, parents }, is = parents.every((p) => known.has(p)) ? docs.value(use) : null;
     if (!is) {
       const v = values.get(time);
       let doc: Doc | undefined;
       try { doc = v && docOf(v.records, codec); } catch {}
-      if (!doc || docs.fits(e, doc) === false) { aside.push(time); continue; }
+      if (!doc || !docs.fits(e, doc)) { aside.push(time); continue; }
       // (its document is written down: a version by itself, after every one known before it. One of those may have been made
       //  at the same time, not before it: it is in the list all the same, and nothing is merged by such a history)
       const { patch: _p, mergeParent: _m, mergePatch: _q, ...rest } = e;
       use = { ...rest, parents: [...heads].sort(), isSnapshot: true, snapshot: codec.toString(doc) };
-      is = { doc, sure: true };
+      is = { doc };
       gap = true;
     }
-    if (!is.sure) strange = true;
     docs.add(use, is.doc);
     envs.push(use);
     known.add(time);
@@ -144,7 +139,7 @@ export function historyOf(from: Iterable<Line> | Pick<Read, "lines" | "damaged" 
 
 /** A history open in patchflow. */
 export async function openHistory(h: Pick<History, "envs">, codec: Codec, o: { clientId?: string; clock?: () => number } = {}): Promise<Session> {
-  const s = new Session({ codec, patchStore: new MemoryPatchStore(h.envs.map((e) => ({ ...e }))), ...o });
+  const s = new Session({ codec: byLines(codec), patchStore: new MemoryPatchStore(h.envs.map((e) => ({ ...e }))), ...o });
   await s.init();
   return s;
 }
@@ -227,26 +222,32 @@ export async function mergeEdits(h: History, base: string[], mine: Side, theirs:
 }
 /** `a` and `b`, both made from `from`, one document; null if both changed one text in one place. */
 function together(codec: Codec, from: Doc, a: Doc, b: Doc): { doc: Doc; both: object[] } | null {
-  const by = (d: Doc) => new Map<string, any>(recordsOf(codec, d).map((r: any) => [canon(KEYS.map((k) => r[k] ?? null)), r]));
-  const [B, M, T, D] = [from, a, b, codec.merge3!(from, a, b)].map(by), both: object[] = [];
+  const by = (d: Doc) => byKey(recordsOf(codec, d));
+  const [B, M, T] = [from, a, b].map(by), both: object[] = [];
   // (the fields that are text, as the document's kind says; one that doesn't say can't be merged safely)
-  const texts = (from as { stringCols?: Set<string> }).stringCols;
+  const texts = textsOf(from);
   if (!texts) return null;
+  // (a text both changed is settled first, and then the same on both sides: nothing is there twice)
+  const [M1, T1] = [new Map(M), new Map(T)];
+  for (const [k, x] of M) {
+    const was = B.get(k), y = T.get(k);
+    // (two edges added between the same notes: both will be there, each as it was made)
+    if (y && (was || x.type !== "edge")) for (const f of texts) {
+      if (typeof x[f] !== "string" || typeof y[f] !== "string" || x[f] === y[f] || x[f] === was?.[f] || y[f] === was?.[f]) continue;
+      const text = mergeLines(was?.[f] ?? "", x[f], y[f]);
+      if (text === null) return null;
+      for (const side of [M1, T1]) side.set(k, { ...side.get(k), [f]: text });
+    }
+  }
+  const [a1, b1] = [M1, T1].map((m) => docOf([...m.values()], codec)), doc = byLines(codec).merge3!(from, a1, b1), D = by(doc);
   // (a record's place among others doesn't count: a note added moves those after it)
   const but = (r: any) => (r ? canon({ ...r, pos: 0 }) : "");
   for (const [k, r] of new Map([...D, ...M, ...T, ...B])) {
     const was = B.get(k), x = M.get(k), y = T.get(k), d = D.get(k);
-    // (two edges added between the same notes: both are there, each as it was made)
-    if (x && y && d && (was || r.type !== "edge")) for (const f of texts) {
-      if (typeof x[f] !== "string" || typeof y[f] !== "string" || x[f] === y[f] || x[f] === was?.[f] || y[f] === was?.[f]) continue;
-      const text = mergeLines(was?.[f] ?? "", x[f], y[f]);
-      if (text === null) return null;
-      d[f] = text;
-    }
     const [p, q, z] = [was, x, y].map(but), one = p === q ? z : p === z || q === z ? q : null;
     if (one !== but(d)) both.push(Object.fromEntries(KEYS.filter((f) => r[f] !== undefined).map((f) => [f, r[f]])));
   }
-  return { doc: docOf([...D.values()], codec), both };
+  return { doc, both };
 }
 /** Of these versions, those no other of them was made on, once each. */
 export function headsOf(s: Session, at: string[]): string[] {

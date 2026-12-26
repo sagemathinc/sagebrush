@@ -58,6 +58,8 @@
     "web/workspace/tt-logs.ts",
     "web/workspace/tt-names.ts",
     "web/workspace/tt-history.ts",
-    "web/workspace/tt-board.ts"
+    "web/workspace/tt-board.ts",
+    "web/workspace/tt-records.ts",
+    "web/workspace/tt-lines.ts"
   ]
 }

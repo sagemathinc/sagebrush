@@ -2,7 +2,7 @@
 
 TimeTravel is like git or Mercurial, but automatic, at a high resolution, and per file.
 
-**Status:** the format, the index and the merge are built and tested as pure code (`web/workspace/tt-logs.ts`, `tt-names.ts`, `tt-history.ts`, `tt-board.ts`, `tt-lines.ts`). The hook into the sync is designed here and not built. Until it is, a history is only in the browser it was made in.
+**Status:** the format, the index and the merge are built and tested as pure code (`web/workspace/tt-logs.ts`, `tt-names.ts`, `tt-history.ts`, `tt-board.ts`, `tt-records.ts`, `tt-lines.ts`). The hook into the sync is designed here and not built. Until it is, a history is only in the browser it was made in.
 
 ## In short
 
@@ -37,7 +37,7 @@ A notebook or whiteboard, from its **first edit in Sagebrush**. Text files follo
 ```
 
 - **Names say nothing:** random ones, or hashes, and inside the encrypted tree anyway.
-- **A line has an id and a checksum.** Lines are read as a set: their order, duplicates and later repacking don't matter. Of a damaged part only the lines that fit their checksum are read.
+- **A line has an id and a checksum.** Lines are read as a set: their order, duplicates and later repacking don't matter. Each line is checked at every reading, and one that doesn't fit counts as lost.
 - **Parts:** the last one is rewritten until it is 16 KB, then a new one starts. 16 of about one size become one (and 32 of any sizes), up to 4 MB, and those are never rewritten. So a year of work is a few dozen files, and so is one very large paste.
 - **What an app doesn't know, it says.** A line or file it can't read, or of a kind it has never heard of, means the history isn't whole: it is shown, but nothing is merged by it. If it is of an unknown kind, no "outside" step is made either. In the index it is an error, never "no history". So a later format is a new kind of line, and needs no version number.
 - **Large drives:** made for a million histories. The index has 4,096 pieces of each kind, about 250 lines each at that size. Opening a file reads two or three. Renaming a folder of 100,000 files is **one line**; paths said before it are read with it. (Tested with 100,000.)
@@ -81,6 +81,8 @@ What is said last holds. "Last" is the number of the commit it was said in: a br
 
 **Whiteboards** are merged by the board's own rule (`boardMerge3`), so every note stays in reach: one whose group was deleted goes to the top of the page. Where that rule refuses (one side gave the board pages), there is a conflict copy.
 
+**Two tabs of one browser** aren't two files, so there is no copy to keep. Where both changed the text of one cell or note on lines that touch, the history has both texts there, one below the other, each as it was written.
+
 ## When something goes wrong
 
 | | |
@@ -117,10 +119,14 @@ In a terminal, and as buttons in TimeTravel. On a host they work on that host's 
 
 - **When:** a push of files takes along every line that isn't in the drive yet. Lines alone never start a push, so no more is seen than for the files. After a push made of an old state fails, it is planned again.
 - **What is kept here:** versions stay in IndexedDB as today. The pieces read of the index and of open files' histories are kept as a cache, and let go like files. A history that is in the drive no longer has to stay on the device for good.
-- **Reading:** at opening TimeTravel, and at a merge. Opening a file never waits for its history. 10,000 versions of a notebook with 30 cells take 0.7 s to read, check and open, with 300 cells 2.6 s; so not on the page's own thread.
+- **Reading:** at opening TimeTravel, and at a merge. Opening a file never waits for its history. 10,000 versions of a notebook with 30 cells take 0.9 s to read, check and open, with 300 cells 3 s; so not on the page's own thread.
 - **Files here before this:** their local history is sent as it is, with the first push after their next edit.
 - **Errors:** a piece that can't be read is an error, never "no history": then nothing is begun and nothing merged.
-- **Still to decide:** one line per history should say what kind of document it is. Today that follows from the path, which may be gone.
+- **Still to decide or repair:**
+  - One line per history should say what kind of document it is. Today that follows from the path, which may be gone.
+  - Today's notebook page still merges two tabs' edits inside a line (`notebook/history.js`, `db-merge3.ts`). These logs don't, so where both tabs changed one line the page's file can be another text than the history gives. Then the file is one more step, and two such files aren't merged. The page should get the rule of the logs before the two are joined.
+  - Which of several equal marks holds: with versions M, T and U, of which M and T were then merged to P, `[M, T, U]` is now taken before `[P, U]`. The document is the same.
+  - Packing depends on the order of what is sent: 64 small parts and then a very large line stay 65 files, until more comes. The other way round they are two.
 
 **Order:**
 1. Every browser leaves `.sagebrush/history` out: not listed, not pulled as files, never taken as removed. This has to be out before anything writes there. The core's `diff` should skip the folder instead of listing it.

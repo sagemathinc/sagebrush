@@ -18,7 +18,7 @@
 // (`unsent`): what it made, and what was lost there. A log it finds other than it left it (this browser's storage copied to
 // another machine) it writes no more: it takes a new name. A damaged part of its own log it writes anew.
 //
-// A line is [id, what it says, a sum of both]. Of a part cut short or changed, only the lines that fit their sum are read.
+// A line is [id, what it says, a sum of both], and one that doesn't fit its sum is never read, in whatever part it is.
 // What a reader can't read, or doesn't know, it says (`damaged`, `unread`): then the history isn't whole (tt-history.ts).
 // (the byte order mark is a character of the text like any other: a cell may begin with one)
 const enc = new TextEncoder(), dec = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
@@ -162,11 +162,20 @@ const textOf = (l: Line) => canon([l.id, l.at]);
 const rowOf = async (id: string, at: unknown) => { const t = JSON.stringify([id, at]); return `${t.slice(0, -1)},"${(await sha256(t)).slice(0, 16)}"]`; };
 const SUM = /^,"([0-9a-f]{16})"\]$/;
 const fits = async (row: string) => { const m = SUM.exec(row.slice(-20)); return !!m && (await sha256(row.slice(0, -20) + "]")).startsWith(m[1]); };
-/** One part's rows. Of one cut short or changed (`whole` false), those that are as they were written. */
+/** One part's rows, but for those that aren't as they were written: then, or if it was cut short, `whole` is false. (A row
+ *  without a sum is in a form this app doesn't know. It is given all the same, unless the part is cut short or changed.) */
 async function rowsOf(bytes: Uint8Array, limit?: number): Promise<{ rows: string[]; whole: boolean; size: number }> {
   const { text, raw, size } = await unpack(bytes, limit);
-  if (text !== null && (text === "" || text.endsWith("\n"))) return { rows: text.split("\n").slice(0, -1), whole: true, size };
   const rows: string[] = [];
+  if (text !== null && (text === "" || text.endsWith("\n"))) {
+    const all = text.split("\n").slice(0, -1);
+    // (some hundreds at once: one after another takes ten times as long)
+    for (let i = 0; i < all.length; i += 500) {
+      const some = all.slice(i, i + 500), ok = await Promise.all(some.map((row) => !SUM.test(row.slice(-20)) || fits(row)));
+      rows.push(...some.filter((_, j) => ok[j]));
+    }
+    return { rows, whole: rows.length === all.length, size };
+  }
   for (let at = 0, nl; (nl = raw.indexOf(10, at)) >= 0; at = nl + 1) {
     let row = "";
     try { row = dec.decode(raw.subarray(at, nl)); } catch {}
@@ -199,7 +208,7 @@ export async function readLogs(files: LogFiles, o: { unpacked?: number } = {}): 
       let l: Line, id = "";
       try {
         const x = JSON.parse(row);
-        if (!Array.isArray(x) || x.length !== 3 || typeof x[0] !== "string") throw new NotALine();
+        if (!Array.isArray(x) || x.length !== 3 || typeof x[0] !== "string" || !SUM.test(row.slice(-20))) throw new NotALine();
         l = { id: (id = x[0]), at: lower(x[1], bigs) };
       } catch (e) { if (e instanceof NoText) damaged.set(`${name} ${i}`, id); else unread.push(`${name} ${i}`); continue; }
       // (one id, two texts: two versions of the app may write one step differently. Both say the same; every browser takes
