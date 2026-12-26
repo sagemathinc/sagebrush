@@ -13,6 +13,7 @@ A map for finding code, kept short. Every path below exists (`scripts/test-index
   - `engine/nd/`: numerics: dense column-major kernels (the numpy and MATLAB side).
   - `engine/mp/`: multiprecision floats and elementary functions (mpmath's arithmetic).
   - `engine/skltree/`: decision trees for the scikit-learn subset (its own WebAssembly module, reached from Python through `lib/sagebrush/skltree.py`).
+  - `engine/algos/`: hierarchical clustering, k-means and differential evolution (likewise a module of its own, reached through `src/runtime/algos.ts`); `engine/algo-*` are the kernels themselves.
   - `engine/glibm/`: glibc's log and pow, ported bit for bit (shared by the wasm modules that need CPython's float bits).
   - `engine/ball/`: ball arithmetic for certified results.
   - Number theory:

@@ -7,7 +7,7 @@ from _graphics import Rects
 from matplotlib.colors import to_rgba as _to_rgba
 from matplotlib.pyplot import (
     PT, _Artist, _bar_edges, _color_list, _lw_each, _lw_once, _object_elements, _one_float, _opaque,
-    _patch_prim, _patches_mod, _scalar_lw, builtin_range, to_color)
+    _clip, _patch_prim, _patches_mod, _scalar_lw, builtin_range, to_color)
 
 
 def _not_drawn(what, name, level=4):
@@ -18,10 +18,10 @@ def _not_drawn(what, name, level=4):
 
 # (a patch's properties bar and barh take that change nothing drawn here, and those matplotlib draws and this doesn't)
 _BAR_SILENT = {"animated", "antialiased", "capstyle", "figure", "gid", "in_layout", "joinstyle", "mouseover", "picker",
-               "rasterized", "snap", "url"}
+               "rasterized", "snap", "url", "transform", "clip_on"}  # (transform: read by Axes._add)
 
-_BAR_UNDRAWN = {"agg_filter", "clip_box", "clip_on", "clip_path", "hatch", "hatch_linewidth", "hatchcolor",
-                "path_effects", "sketch_params", "transform"}
+_BAR_UNDRAWN = {"agg_filter", "clip_box", "clip_path", "hatch", "hatch_linewidth", "hatchcolor",
+                "path_effects", "sketch_params"}
 
 _BAR_ALIASES = {"aa": "antialiased", "ec": "edgecolor", "fc": "facecolor", "ls": "linestyle", "lw": "linewidth"}
 
@@ -107,7 +107,7 @@ def _bar_check(kw, name, what="Rectangle", level=4):
     an unknown one is matplotlib's AttributeError"""
     for k, v in kw.items():
         if k in _BAR_UNDRAWN:
-            if v is not None and not (k == "clip_on" and v):
+            if v is not None:
                 _not_drawn(name, k, level)
         elif k == "linestyle":
             _patches_mod()._check_ls(v)
@@ -177,7 +177,7 @@ def _bar_style(r):
         turned.options["thickness"] = abs(r.get_linewidth()) * PT
     return {"fill": o["color"] if o["fill"] else "none", "edge": o.get("edgecolor"), "width": r.get_linewidth() * PT,
             "alpha": r._alpha, "hidden": not r._visible, "dash": o.get("dash"), "dash_offset": o.get("dash_offset"),
-            "zorder": r.get_zorder(), "turned": turned}
+            "zorder": r.get_zorder(), "turned": turned, "clip": r._clip_on}
 
 
 def _bar_restyled(r):
@@ -189,6 +189,8 @@ def _bar_restyled(r):
         prim.options["bar_styles"] = [_bar_style(q if q is not None else r) for q in prim._bar_artists]
     else:
         styles[i] = _bar_style(r)
+    # (cut at the Axes' edges as one if they all are; else each that is by itself)
+    _clip([prim], all(s["clip"] for s, q in zip(prim.options["bar_styles"], prim._bar_artists) if q is not None))
 
 
 def _bar_moved(r):
@@ -370,6 +372,8 @@ def bar_draw(self, flat, at, size, thick, base, align, color, label, edgecolor, 
     # (each bar's base a sticky value, as matplotlib's bar sets sticky_edges)
     self._opts.setdefault("_xsticky" if flat else "_ysticky", []).extend(float(b) for b in bases)
     prim._sticky_of = "_xsticky" if flat else "_ysticky", [float(b) for b in bases]
+    if "clip_on" in kw:
+        _clip([prim], kw["clip_on"])
     self._add(prim, kw=kw)
     c = _bar_container(self, prim, boxes, flat, faces, spec, lws if lws else [_scalar_lw(lwv)], alpha, labels, sizes,
                        "_nolegend_" if several else label, kw, angle)

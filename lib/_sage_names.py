@@ -12,6 +12,7 @@ runs --check (see that script for what it verifies).
 NAMES = {
     'AA': '_sage_qqbar',
     'AbelianGroup': '_sage_groups',
+    'AdditiveAbelianGroup': '_sage_additive_groups',
     'AffineSpace': '_sage_mpoly',
     'AlphabeticStrings': '_sage_coding',
     'AlternatingGroup': 'sage_permgroup',
@@ -233,6 +234,7 @@ NAMES = {
     'exp_integral_e1': '_sage_expr',
     'exp_integral_ei': '_sage_expr',
     'expand': '_sage_expr',
+    'fast_callable': '_sage_expr',
     'find_local_maximum': '_sage_expr',
     'find_local_minimum': '_sage_expr',
     'find_root': '_sage_expr',
@@ -364,6 +366,7 @@ NAMES = {
 
 # module -> the Sage-layer modules it imports at module level
 DEPS = {
+    '_sage_additive_groups': ('_sage_groups',),
     '_sage_characters': ('_sage_nf',),
     '_sage_crystals': ('_sage_lie',),
     '_sage_dirichlet': ('_sage_modular',),
@@ -410,6 +413,7 @@ ALIASES = {
 ALL = (
     'AA',
     'AbelianGroup',
+    'AdditiveAbelianGroup',
     'AffineSpace',
     'AlphabeticStrings',
     'AlternatingGroup',
@@ -676,6 +680,7 @@ ALL = (
     'factorial',
     'falling_factorial',
     'false',
+    'fast_callable',
     'fibonacci',
     'find_local_maximum',
     'find_local_minimum',
@@ -1007,6 +1012,7 @@ SHIM_NAMES = {
     'HighestWeight': '_sage_crystals',
     'IdealFactorization': '_sage_nf_ideal',
     'InfinityCrystalOfTableaux': '_sage_crystals',
+    'IntegerFactorization': 'sage_all',
     'IntegerMod': '_sage_ff',
     'IntegerModRing_': '_sage_ff',
     'IntegerMod_gmp': '_sage_ff',

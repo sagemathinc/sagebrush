@@ -46,6 +46,20 @@ print(all(globals()[n] is getattr(E, n) for n in ("x", "sin", "SR", "oo", "Infin
 `]), "False\n2 sqrt(2) -1 True x + 1 6 LatexExpr\nTrue True\n");
 });
 
+test("Python mode: sage_all's functions reach the symbolic names they use, first thing", () => {
+  // (each in a session of its own: the first loads the ring for the rest.  scripts/sage_names.py --check looks for the
+  // names that nothing binds)
+  const rows: [string, string][] = [
+    ["s.Primes().cardinality()", "+Infinity"],
+    ["s.QQ(0).valuation(2)", "+Infinity"],
+    ["s.factorial(s.QQ(5)/2)", "15/8*sqrt(pi)"],
+    ["s.factorial(s.QQ(1)/3)", "gamma(4/3)"],
+    ["s.factorial(5, hold=True)", "factorial(5)"],
+    ["s.valuation(s.RR['x'](0), s.RR['x'].gen())", "+Infinity"],
+  ];
+  for (const [code, want] of rows) assert.equal(run(["-c", `import sage_all as s\nprint(${code})`]), `${want}\n`, code);
+});
+
 test("Sage mode has the symbolic ring from its start, its names bound", () => {
   assert.equal(run(["--sage", "-c", `print(${LOADED}, all(n in globals() for n in ("x", "i", "I", "sin", "oo", "SR", "LatexExpr")), x^2 + i)`]), "True True x^2 + I\n");
 });

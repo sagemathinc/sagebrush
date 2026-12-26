@@ -555,7 +555,7 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
   <div class="title">
     <h1><a id="homelink" href="/?home" title="About Sagebrush, and where to start"><span>Sagebrush</span></a><span class="sr"> · Math ecosystems, rewritten to run anywhere</span></h1>
   </div>
-  <div id="nbline"><input id="nbname" aria-label="Notebook name" value="Untitled" spellcheck="false"><span id="saved" aria-live="polite"></span><span id="tabs" aria-live="polite"></span><span id="status" role="status">loading…</span></div>
+  <div id="nbline"><input id="nbname" aria-label="Notebook name" value="Untitled" spellcheck="false" readonly><span id="saved" aria-live="polite"></span><span id="tabs" aria-live="polite"></span><span id="status" role="status">loading…</span></div>
   <!-- (the phone layout puts the function search and the language here: html.phone) -->
   <div class="tools"></div>
   <!-- (Share, at the top right where ChatGPT and claude.ai have theirs (decided Nov 12, after a person had to ask
@@ -942,6 +942,7 @@ import { openPreview, startGitpushAuto } from "./workspace/preview.ts";
 import { pageSession } from "./page/session.ts";
 import { writerHandover, inputNotApplied } from "./page/handover.ts";
 import { keepTyped, typedKept, written } from "./page/typed-kept.ts";
+import { tellWaiting } from "./keep-offline.ts";
 import { preloadSoon, preloadStop, preloadState, latexExtra, importTops, pkgIntent, pkgIndex, preloadBytes, PKG_LIMITS } from "./preload.ts";
 // The page's session functions (TimeTravel's history start, the takeover, DEV's switch: web/page/session.ts), given the
 // page's own variables, read and set through these
@@ -1564,7 +1565,11 @@ function makeKernel(owner) {
     if (k === kernel) statusEl.textContent = "Restarted so the new permission applies (variables are gone)";
     return true;
   }
-  return { kernel: k, journal: j, used: 0, started: false, stopRunnerInfo, policyChanged, rotateIfWidened, generation: () => gen, raiseEpoch: (x) => { if (Number.isInteger(x) && x > epoch && x <= EPOCH_MAX) epoch = x; return epoch; } };
+  // (for another tab's Activity: something ran in this interpreter, and whether something does now)
+  let ran = false;
+  k.on("execute", (r) => { if (r.kind === "code") ran = true; });
+  k.on("restart", () => { ran = false; });
+  return { kernel: k, ranNow: () => (!ran || !k.worker ? null : [...k.pending.keys()].some((id) => k.runs.has(id)) ? "running" : "idle"), journal: j, used: 0, started: false, stopRunnerInfo, policyChanged, rotateIfWidened, generation: () => gen, raiseEpoch: (x) => { if (Number.isInteger(x) && x > epoch && x <= EPOCH_MAX) epoch = x; return epoch; } };
 }
 // The interpreter of a notebook (made if needed); the least recently used
 // beyond MAX_KERNELS stop (their notebooks' outputs are stale when reopened).
@@ -4789,10 +4794,25 @@ $("#boardbtn").onclick = () => toBoard("/board/?recent=" + encodeURIComponent(nb
     const ed = /[?&](tex|code)=/.exec(location.search)?.[1];
     const procs = [{ tab: TAB, kind: ed ? "other" : "notebook", name: ed ? document.title.replace(/ — Sagebrush$/, "") : nbName.value || "Untitled", path: ed ? window.sagebrush?.code?.path : path, mode: ed === "tex" ? "latex" : ed ?? nb.mode,
       state: busy ? "running" : document.hidden ? "hidden" : "idle", since: Math.round(performance.timeOrigin), heap: performance.memory?.usedJSHeapSize }];
+    // (each notebook of this tab whose interpreter something ran in: the shown one's row, and one for each left with its own)
+    for (const [id, e] of kernels) {
+      const state = e.ranNow();
+      if (!state) continue;
+      const kernel = { state, key: id, end: state === "running" ? "Stop" : "Restart" };
+      if (id === current.id) { procs[0].kernel = kernel; continue; }
+      let at;
+      try { at = await ws?.pathOf("notebook", id); } catch {}
+      procs.push({ tab: TAB, kind: "notebook", name: at?.split("/").pop() ?? "Notebook", path: at, state, since: Math.round(performance.timeOrigin), kernel });
+    }
     if (term) procs.push({ tab: TAB, kind: "terminal", name: "bash", mode: "bash", state: term.busy ? "running" : "idle", since: term.since });
     return procs;
   };
-  answerPresence(here);
+  answerPresence(here, (id, how) => {
+    const e = kernels.get(id), state = e?.ranNow(), shown = id === current.id;
+    if (state === "running" && how === "Stop") { if (shown) nb.interrupt(); else e.kernel.interrupt(); return true; }
+    if (state === "idle" && how === "Restart") { if (shown) nb.restart(); else e.kernel.restart(); return true; }
+    return false;
+  });
   // (open FILE: a notebook or board in a new tab, as the File menu's Open… does; a data file in its preview here)
   const openPath = async (p) => {
     const w = await wsNow();
@@ -5997,7 +6017,7 @@ async function selftest(path) {
 // which serves its own files
 let installPrompt = null;
 if ("serviceWorker" in navigator && !LOCAL && !TAURI && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1"))
-  navigator.serviceWorker.register("sw.js").catch((e) => console.warn("service worker:", e));
+  navigator.serviceWorker.register("sw.js").then(() => tellWaiting(navigator.serviceWorker), (e) => console.warn("service worker:", e));
 addEventListener("beforeinstallprompt", (e) => {
   e.preventDefault();
   installPrompt = e;
@@ -6863,6 +6883,9 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => {
 // else one opened for the write)
 agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => historyDbReady.catch(() => null), IdbPatchStore, IdbStore, shown: (ref) => (current?.id === ref && nbHistory && !nbHistory.store?.journal && typeof nbHistory.keep === "function" ? nbHistory : null) });
 (async () => {
+  // (no title or cell typed in the placeholder, shown after 4 s, which the notebook opened below would replace: till that is
+  // attached (showWriter))
+  nb.setReadOnly(true);
   db = await dbReady;
   // (the workspace opened first, at most a few seconds: its fence in the notebooks' store is there before any
   // notebook is loaded, so each store is bound to it: design/workspace-durability.md A.3)
@@ -6874,11 +6897,11 @@ agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => histor
   if (!ws && !LOCAL && db && !(await idb(db, "notebooks", "readonly", (st) => st.get(FENCE)).catch(() => undefined))) {
     const was = statusEl.textContent, said = "Setting up your files… If this takes long, another tab of Sagebrush may be using them: close it.";
     statusEl.textContent = said;
-    nb.setReadOnly(true); // (no title or cell typed meanwhile, which the notebook opened next would replace)
     await Promise.race([wsReady, new Promise((r) => setTimeout(r, 60000))]);
     if (statusEl.textContent === said) statusEl.textContent = was;
-    nb.setReadOnly(false);
   }
+  // (on CoCalc's page none may open: what is typed there counts as one)
+  if (ENTRY) nb.setReadOnly(false);
   // (an editor's own page, /?code= or /?tex=, shows nothing but its file, so it waits for the workspace however long
   // it takes to open, rather than taking the few seconds above as "your files can't be opened here"; wsReady settles
   // to null only when the workspace really can't be opened; it may never settle while another tab holds the
@@ -7077,17 +7100,23 @@ agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => histor
   else if (shared) await openNew("Shared notebook", linkMode(location.hash), shared);
   else if (!(last && (await openId(last)))) {
     // (the first visit's Welcome: Sagebrush's own, which may change files: permissions.js.  One for the browser: a tab
-    // that started at the same time waits for the one making it, at most 10 s, and opens that)
+    // that started at the same time waits for the one making it, at most 10 s, and opens that.  The one that made it
+    // holds a lock naming it for a minute: localStorage can reach another tab later than this lock's release does)
+    const LOCK = "sagebrush-first-notebook", IS = LOCK + ":";
     const first = async () => {
       let made = null;
       try { made = localStorage.getItem("sagebrush-current"); } catch {}
-      if (made && made !== last && (await openId(made))) return;
+      if (!made || made === last) made = (await navigator.locks?.query().catch(() => null))?.held.find((l) => l.name.startsWith(IS))?.name.slice(IS.length);
+      if (made && (await openId(made))) return;
       await openHostMade(mode === "sage" ? "Sage" : "Welcome", newMode(mode), mode === "sage" ? WELCOME.Sage : WELCOME.Welcome);
+      if (current.kind === "browser") await new Promise((ok) => {
+        navigator.locks?.request(IS + current.id, () => (ok(), new Promise((f) => setTimeout(f, 60000)))).catch(ok) ?? ok();
+      });
     };
     let had = false;
     try {
       if (!navigator.locks) await first();
-      else await navigator.locks.request("sagebrush-first-notebook", { signal: AbortSignal.timeout(10000) }, () => { had = true; return first(); });
+      else await navigator.locks.request(LOCK, { signal: AbortSignal.timeout(10000) }, () => { had = true; return first(); });
     } catch (e) {
       if (had || !navigator.locks) throw e;
       await first();

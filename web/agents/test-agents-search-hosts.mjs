@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=98 runner=bun chrome
+// ci: web-artifacts-hosts.1 order=98 runner=bun chrome
 // Search chats over the chats on the person's hosts (page/host-search.ts), in headless Chromium against two
 // assembled hosts (host/src/main.ts) with stand-ins for their agents: "All chats" asks each host and its results join the
 // list under its name, as text; a click opens the chat at that message; each host is a scope of its own; one that's slow,

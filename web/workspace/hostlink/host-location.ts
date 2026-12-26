@@ -30,6 +30,8 @@ export type HostConn = {
   onNotify(cb: (method: string, params: unknown) => void): () => void;
   /** told when the connection opens or closes */
   onState(cb: () => void): () => void;
+  /** the openings so far: a connection may be followed by another without being closed first */
+  gen?(): number;
   /** it opens again by itself (the page's own link does): nothing is tried from here */
   persists?: true;
 };
@@ -191,11 +193,12 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     if (open.has(dir) && watched.has(dir)) void ask(dir);
     tell();
   });
-  let wasOnline = conn.online();
+  let wasOnline = conn.online(), wasGen = conn.gen?.();
   const offState = conn.onState(() => {
-    const now = conn.online();
-    if (now === wasOnline) return;
-    wasOnline = now;
+    // (another connection counts too, with none missing between them)
+    const now = conn.online(), gen = conn.gen?.();
+    if (now === wasOnline && gen === wasGen) return;
+    wasOnline = now; wasGen = gen;
     if (!now) tryAgain();
     else {
       backoff = RETRY_MIN_MS;
