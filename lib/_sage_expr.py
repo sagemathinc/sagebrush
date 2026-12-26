@@ -1525,6 +1525,8 @@ class Expression:
                 if equal is not None:
                     return equal == (op == "==")
             if type(other).__name__ == "NumberFieldElement" and not self.variables():
+                if self._s.startswith("z"):
+                    return _atoms()._AlgebraicRelation(self, other, op, left)
                 return NotImplemented  # (no form in radicals: compared as real or algebraic numbers there)
             raise
         except TypeError:
@@ -4432,6 +4434,11 @@ class _SymbolicRing:
             terms = (((k,), c) for k, c in enumerate(v._c) if c)
             return _atoms()._algebraic_polynomial([self.var(v.variable_name())], terms)
         if _algebraic(v):
+            # (1 + I from any generator, QQbar(2*I).sqrt(), is written as such)
+            g = v._gaussian_value()
+            if g is not None:
+                K = v.parent()
+                v = K(g[0]) + K(g[1]) * K(I)
             return Expression(_atom_s(v))
         return _expr(v)
 
@@ -9014,7 +9021,10 @@ lim = limit
 
 
 def _decide(c):
-    """True or False when the engine proves the constant relation c, else None."""
+    """True or False when the engine proves the constant relation c, else None.
+    I beside a plain number is compared at once: c is True or False then."""
+    if isinstance(c, bool):
+        return c
     r = _call("decide", c._s)[0]
     return True if r == "1" else False if r == "0" else None
 

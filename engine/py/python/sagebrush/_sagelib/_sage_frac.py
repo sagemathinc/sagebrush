@@ -1232,7 +1232,9 @@ class FractionFieldElement:
         positive characteristic, or over a number field without an embedding, equals an expression."""
         if type(o).__name__ != "Expression" or self._num.parent().base_ring() is _sa().SR:
             return None
-        if op in ("==", "!=") and o._s.startswith("z"):
+        if getattr(o, "_gaussian", False) and self._num.base_ring() in (_sa().ZZ, _sa().QQ):
+            return o._rel(op, self, left=True)
+        if op in ("==", "!=") and getattr(o, "_gaussian", False):
             return None  # (a constant of QQ(i), such as I, gives True or False, no equation)
         if self._num.parent().characteristic():
             return op == "!=" if op in ("==", "!=") else None
