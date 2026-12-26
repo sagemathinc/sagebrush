@@ -28,5 +28,7 @@ test("RealIntervalField(prec)(sqrt(2)) and friends are as tight as prec, and con
     "0.624673903256678 pi 4.24934780651336",
     "300 True",
     "1100 the real and imaginary parts of a constant nested this deeply are not available in sagebrush yet",
+    ...Array(5).fill("an interval beside a symbolic expression with variables is not available in sagebrush yet"),
+    "True False True",
   ]);
 });

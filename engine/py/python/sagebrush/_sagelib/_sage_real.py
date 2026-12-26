@@ -6275,6 +6275,12 @@ def _not_real(x):
     return a > 0 or c < 0
 
 
+def _without_variables(o):
+    """The refusal of a symbolic expression with variables beside an interval."""
+    if getattr(o, "_s", None) is not None and o.variables():
+        raise NotImplementedError("an interval beside a symbolic expression with variables is not available in sagebrush yet")
+
+
 RIF = RealIntervalField(53)
 
 
@@ -6549,8 +6555,7 @@ class RealIntervalElement:
         if isinstance(o, (float, complex, str, bytes, tuple, list, RealNumberMP, _Element, ComplexNumberMP)) or type(o).__name__ == "ComplexDoubleElement":
             # (as in Sage: an interval encloses a number, and these are approximations or no numbers)
             raise TypeError("unsupported operand parent(s): '%s' and '%s'" % (self._F_, _parents.parent_of(o)))
-        if getattr(o, "_s", None) is not None and o.variables():
-            raise NotImplementedError("an interval beside a symbolic expression with variables is not available in sagebrush yet")
+        _without_variables(o)
         return self._F_(o)
 
     def __add__(self, o):
@@ -6661,6 +6666,8 @@ class RealIntervalElement:
             return o
         if not (_parents.is_exact_number(o) or _is_algebraic(o) or getattr(o, "_s", None) is not None or type(o).__name__ == "NumberFieldElement"):
             return None
+        # (Sage gives an equation here, so neither True nor False is right)
+        _without_variables(o)
         try:
             return self._F_(o)
         except (TypeError, ValueError):
