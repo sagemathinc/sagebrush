@@ -52,3 +52,19 @@ test("sage-tests/run.py: the time limit is reported for the file, not raised out
   assert.match(r.stdout, /stopped at the 3 s time limit; run time [\d.]+ s; 1 lines of stdout/);
   assert.match(r.stdout, /0\/1 identical/);
 });
+
+test("sage-tests/run.py: each file's seconds, and at the end the slowest first, at most 20", { skip: process.platform === "win32" }, () => {
+  const programs: Record<string, [string, string]> = { test_slow: ["setTimeout(() => console.log(1), 1500)", "1\n"], test_wrong: ["console.log(2)", "1\n"] };
+  for (let i = 10; i < 31; i++) programs[`test_${i}`] = ["console.log(1)", "1\n"];
+  const r = harness(programs);
+  assert.match(r.stdout, /^test_10\.sage +ok  \(1 lines\)  \d+\.\d s$/m, r.stdout + r.stderr);
+  const lines = r.stdout.trimEnd().split("\n"), at = lines.findIndex((l) => l.startsWith("  the 20 slowest, "));
+  assert.match(lines[at], /^  the 20 slowest, \d+ of \d+ s in all:$/);
+  const rows = lines.slice(at + 1, -1).map((l) => l.match(/^ +(\d+\.\d) s  (test_\w+\.sage)$/)!);
+  assert.equal(rows.length, 20);
+  assert.equal(rows[0][2], "test_slow.sage");
+  const seconds = rows.map((m) => Number(m[1]));
+  assert.deepEqual(seconds, [...seconds].sort((a, b) => b - a));
+  assert.equal(lines.at(-1), "22/23 identical");
+  assert.equal(r.status, 1);
+});

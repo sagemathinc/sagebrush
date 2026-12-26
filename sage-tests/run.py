@@ -11,6 +11,9 @@ the check needs no Sage).  Programs print results rather than assert.
 A file that differs because its run ended badly (a nonzero exit status, a
 signal, the time limit) or printed nothing also gets how it ended, how long
 it ran and the last lines of its stderr, with or without -v.
+
+Each line ends with the file's seconds, and the 20 slowest files come once
+more at the end (wall time, with several files running at once).
 """
 import difflib, os, signal, subprocess, sys, time, concurrent.futures as cf
 
@@ -74,11 +77,13 @@ def one(f):
     return f, open(os.path.join(HERE, f[:-5] + ".out")).read(), run(["node", CLI, "--sage", f])
 
 
-bad = 0
+bad, took = 0, []
 with cf.ThreadPoolExecutor(workers) as ex:
     for f, ref, got in ex.map(one, files):
         ok = got[0] == 0 and ref == got[1]
-        print("%-24s %s  (%d lines)" % (f, "ok" if ok else "DIFF", ref.count("\n")))
+        took.append((got[3], f))
+        # (flushed: a run that CI cuts off shows how far it got)
+        print("%-24s %s  (%d lines)  %.1f s" % (f, "ok" if ok else "DIFF", ref.count("\n"), got[3]), flush=True)
         if not ok:
             bad += 1
             if got[0] != 0 or not got[1]:
@@ -86,5 +91,10 @@ with cf.ThreadPoolExecutor(workers) as ex:
             if verbose or len(files) == 1:
                 for line in list(difflib.unified_diff(ref.splitlines(), got[1].splitlines(), "sage", "sagebrush", lineterm="", n=0))[:80]:
                     print("  " + line[:300])
+if len(took) > 1:
+    slowest = sorted(took, reverse=True)[:20]
+    print("  the %d slowest, %.0f of %.0f s in all:" % (len(slowest), sum(s for s, _ in slowest), sum(s for s, _ in took)))
+    for seconds, f in slowest:
+        print("  %7.1f s  %s" % (seconds, f))
 print("%d/%d identical" % (len(files) - bad, len(files)))
 sys.exit(1 if bad else 0)
