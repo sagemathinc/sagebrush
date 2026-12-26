@@ -1,0 +1,29 @@
+[
+  {
+    "name": "realpow",
+    "kind": "function",
+    "signature": "Z = realpow(X, Y)",
+    "summary": "X.^Y for real arrays; an error where a power would be complex.",
+    "doc": "The sizes of X and Y are equal or compatible, and the class of Z is that of X.^Y. A negative element of X with an exponent that isn't an integer has a complex power: realpow then stops with an error, where X.^Y gives the complex number.",
+    "examples": [
+      {
+        "code": "realpow([1 -2 3], 2)",
+        "expected": "\nans =\n\n     1     4     9\n\n"
+      },
+      {
+        "code": "try, realpow(-8, 0.5), catch e, disp(e.message), end",
+        "expected": "Realpow produced complex result.\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "reallog",
+      "realsqrt",
+      "power"
+    ],
+    "tags": [
+      "elementary math"
+    ]
+  }
+]

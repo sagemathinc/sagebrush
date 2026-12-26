@@ -103,6 +103,17 @@ export function partGroup(folder: string): string {
   return "rill-" + folder.replace(/_/g, "-");
 }
 
+/** the group of a file of lib/_matlab_fn/, matlab-fn-<subject>, by the first word of its name.  The subjects are these
+ * few, so that a new file adds nothing to the manifest every page loads but its own name. */
+const MATLAB_SUBJECTS = ["arrays", "data", "files", "geometry", "graphics", "graphs", "interp", "language", "linalg", "numeric", "sparse", "system", "tables", "text", "time"];
+function matlabFnGroup(path: string): string {
+  const file = path.slice("_matlab_fn/".length);
+  if (file.startsWith("_")) return "matlab-more";
+  const subject = /^([a-z]+)_[a-z0-9_]+\.py$/.exec(file)?.[1];
+  if (subject === undefined || !MATLAB_SUBJECTS.includes(subject)) throw new Error(`library chunks: lib/_matlab_fn/${file}: the name must be <subject>_<area>.py, the subject one of ${MATLAB_SUBJECTS.join(", ")}`);
+  return "matlab-fn-" + subject;
+}
+
 export function groupOf(path: string, sets: Record<string, Set<string>>): string {
   if (sets.py?.has(path) || (sets.sci?.has(path) && sets.sage?.has(path))) return "core";
   const top = path.split("/")[0].replace(/\.py$/, "");
@@ -168,6 +179,7 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   // (the set functions, with the array functions: setxor is one of these; and the random numbers)
   if (/^_matlab_(sets|random)$/.test(top)) return "matlab-arrays";
   if (/^_matlab_(arguments|arrays|text|fileio)$/.test(top)) return "matlab-" + top.slice("_matlab_".length);
+  if (top === "_matlab_fn") return matlabFnGroup(path);
   if (/^_matlab/.test(top)) return "matlab-more";
   if (/^_magma/.test(top)) return "magma-more";
   // (scipy.special, scipy.stats, scipy.optimize, scipy.linalg, scipy.ndimage, scipy.spatial, scipy.signal and scipy.sparse (with sparse.linalg): each a group of its own,

@@ -107,12 +107,18 @@ def _read(mode, base=None):
 def load(mode, base=None):
     """[(group, entry)] for the mode, in file order: from the source tree's
     catalog/, else from the one the CLI bundle carries (a file that is no
-    JSON array has none: check() reports it)"""
+    JSON array has none: check() reports it).  An absent entry whose function
+    another file has is left out, so that a new function's file is the only
+    one to write"""
     out = []
     for group, data, _ in _read(mode, base):
         if isinstance(data, list):
             out.extend((group, e) for e in data)
-    return out
+
+    def absent(e):
+        return isinstance(e, dict) and e.get("status") == "absent"
+    have = set(e.get("name") for _, e in out if isinstance(e, dict) and not absent(e))
+    return [(g, e) for g, e in out if not (absent(e) and e.get("name") in have)]
 
 
 def missing(mode, base=None):
