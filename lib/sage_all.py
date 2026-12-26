@@ -3223,7 +3223,8 @@ def _the_integer(n):
     kind = type(n).__name__
     if type(n).__module__ == "numpy":
         # (its integers have a fixed width: they go on as int; of the others Sage takes float64 and str_)
-        if _parents._numpy_kind(type(n)) == "int":
+        # (np.integer, not the name of the type: longlong is one; timedelta64 has no __index__)
+        if isinstance(n, __import__("numpy").integer) and hasattr(n, "__index__"):
             return int.__index__(n) if isinstance(n, int) else int(n)
         if kind not in ("float64", "str_"):
             raise TypeError("unable to coerce %s to an integer" % type(n))
@@ -4308,8 +4309,14 @@ def valuation(n, p=_NO_P):
         return _residues().residue_valuation(n, p)
     if type(n).__module__ == "numpy":
         n = Integer(_the_integer(n))
-    if type(n).__name__ in ("PolynomialInexact", "_TowerPolynomial"):
-        return _polynomial_valuation(n, None if p is _NO_P else p)
+    if type(n).__name__.startswith(("Polynomial", "_TowerPolynomial")) and type(n).__name__ != "Polynomial_padic":
+        if n and p is not _NO_P and (type(p).__module__ == "numpy" or isinstance(p, (str, list, tuple)) or type(p) is float):
+            # (at a p without a parent a constant counts as its integer; a Python int is in ZZ here)
+            return Integer(_the_integer(n)).valuation(p)
+        if type(n).__name__ in ("PolynomialInexact", "_TowerPolynomial"):
+            return _polynomial_valuation(n, None if p is _NO_P else p)
+        if type(n).__name__ == "Polynomial_ff" and type(p).__name__.startswith("Polynomial") and p.parent() != n.parent() and _coerces_to(p.parent(), n.parent()):
+            p = n.parent()(p)
     if not hasattr(n, "valuation"):
         n = Integer(_the_integer(n))
     return n.valuation() if p is _NO_P else n.valuation(p)
@@ -4318,7 +4325,17 @@ def valuation(n, p=_NO_P):
 def _polynomial_valuation(f, p):
     """valuation(f, p) for f over RR, CC, SR, ..., whose types have no such
     method: the exponent of the lowest term (p None), or how often the
-    polynomial p divides f with a remainder that is exactly 0."""
+    polynomial p divides f.  Over the inexact fields that is decided for the
+    numbers stored, without rounding: the scale of p doesn't matter.  Where
+    they fill their field's precision, as 1/3 does, f is seldom an exact
+    multiple; there divisions in the field with remainder 0 count too.
+
+    EXAMPLES::
+
+        sage: R.<t> = RR[]
+        sage: valuation((t - 1)^4, 9*t - 9), valuation((t - 1/3)^2, t - 1/3), valuation(t^200, 100*t)
+        (4, 2, 200)
+    """
     R = f.parent()
     if not f:
         return oo
@@ -4326,22 +4343,143 @@ def _polynomial_valuation(f, p):
         return Integer(next(i for i, c in enumerate(f.list()) if c))
     if type(p).__name__ == "Expression" and str(p) == "+Infinity":
         return Integer(-f.degree())
-    if type(p) is not type(f) and type(p).__name__ != "Polynomial":
+    if type(p) is not type(f) and not type(p).__name__.startswith(("Polynomial", "_TowerPolynomial")):
         raise TypeError("The polynomial, p, must have the same parent as self.")
     if p.parent() != R:
-        if type(p) is type(f) or p.parent().variable_name() != R.variable_name():
+        if R.base_ring() is SR and type(p).__name__ not in ("_TowerPolynomial", "Polynomial_padic") and p.parent().base_ring().characteristic() == 0:
+            # (SR takes every polynomial, as one number: the constants of SR[t])
+            if p:
+                raise ArithmeticError("The polynomial, p, must be non-constant.")
+            raise ZeroDivisionError("division by zero polynomial")
+        if not _coerces_to(p.parent(), R):
             raise TypeError("no canonical coercion from %s to %s" % (p.parent(), R))
         p = R(p)
     if not p:
         raise ZeroDivisionError("division by zero polynomial")
     if p.degree() == 0:
         raise ArithmeticError("The polynomial, p, must be non-constant.")
-    k = 0
-    while True:
-        q, r = f.quo_rem(p)
-        if r:
+    k, most = 0, f.degree() // p.degree()
+    low = next(i for i, c in enumerate(p.list()) if c)
+    if low:
+        # (t divides p: at most so often as f's lowest term allows)
+        most = min(most, next(i for i, c in enumerate(f.list()) if c) // low)
+    if type(f).__name__ == "PolynomialInexact":
+        exact = _exact_multiplicity(f, p)
+        if exact is None:
+            # (NaN or infinity: no remainder is 0)
+            return Integer(0)
+        k, rounded = exact
+        if not rounded or k == most:
             return Integer(k)
-        f, k = q, k + 1
+    m = 0
+    while m < most:
+        try:
+            q, r = f.quo_rem(p)
+        except (NotImplementedError, OverflowError):
+            # (a quotient beyond the numbers of the field)
+            break
+        if r or q.degree() != f.degree() - p.degree():
+            # (the degree is another one where the leading coefficient underflows: that division says nothing)
+            break
+        f, m = q, m + 1
+    return Integer(max(k, m))
+
+
+def _coerces_to(S, R):
+    """Whether S, another ring of polynomials than R, has Sage's coercion to
+    R, a ring of polynomials over RR, CC, ..., AA or QQbar: in the same
+    variable, from exact real (or, to a complex field, complex) numbers and, to
+    an inexact one, from fields of at least its precision."""
+    from _sage_rpoly import _info, is_inexact_field
+    if len(S.variable_names()) != 1 or S.variable_name() != R.variable_name():
+        return False
+    A, B = S.base_ring(), R.base_ring()
+    if type(B).__name__ in ("_AlgebraicRealField", "_AlgebraicField"):
+        return A is ZZ or A is QQ or type(A).__name__ == "_AlgebraicRealField"
+    if not is_inexact_field(B):
+        return False
+    _, cplx, prec = _info(B)
+    if A is ZZ or A is QQ or type(A).__name__ == "_AlgebraicRealField":
+        return True
+    if type(A).__name__ == "_AlgebraicField":
+        return cplx
+    if not is_inexact_field(A):
+        return False
+    _, c, q = _info(A)
+    return q >= prec and (cplx or not c)
+
+
+def _exact_multiplicity(f, p):
+    """(k, rounded) for polynomials f and p != 0 over an inexact field: p^k is
+    the highest power of p dividing f, taken as the exact numbers they hold;
+    rounded: some of these fill more than half of the precision.  None if one
+    is NaN or infinite."""
+    from _sage_rpoly import _info
+    double, cplx, prec = _info(f.parent().base_ring())
+
+    def exact(t):
+        return QQ((RR(float(t)) if double else t).exact_rational())
+    try:
+        F, P = ([(exact(c.real()), exact(c.imag())) if cplx else (exact(c), 0) for c in g.list()] for g in (f, p))
+    except (ValueError, OverflowError):
+        return None
+    # (powers of t apart: t^a F at t^b P is the lesser of a // b and F at P)
+    a, b = (next(i for i, z in enumerate(g) if z[0] or z[1]) for g in (F, P))
+    F, P = F[a:], P[b:]
+    if len(P) == 1:
+        return a // b, False
+    rounded = any((n // (n & -n)).bit_length() > prec // 2 for g in (F, P) for z in g for n in [abs(int(QQ(t).numerator())) for t in z] if n)
+    if any(y for g in (F, P) for _, y in g):
+        k = _multiplicity_complex(F, P)
+    else:
+        k = _multiplicity_rational([x for x, _ in F], [x for x, _ in P])
+    return min(k, a // b) if b else k, rounded
+
+
+def _multiplicity_rational(F, P):
+    """How often P divides F, lists of rational numbers, P of degree >= 1."""
+    # (over ZZ with P primitive: by Gauss' lemma a quotient is integral, so the numbers don't grow)
+    for g in (F, P):
+        d = _math.lcm(*[int(x.denominator()) for x in g])
+        g[:] = [int(x * d) for x in g]
+        c = _math.gcd(*g)
+        g[:] = [x // c for x in g]
+    k, n = 0, len(P) - 1
+    while len(F) > n:
+        r, q = F[:], [0] * (len(F) - n)
+        for i in range(len(q) - 1, -1, -1):
+            q[i], rest = divmod(r[i + n], P[n])
+            if rest:
+                return k
+            if q[i]:
+                for j in range(n):
+                    r[i + j] -= q[i] * P[j]
+        if any(r[:n]):
+            break
+        F, k = q, k + 1
+    return k
+
+
+def _multiplicity_complex(F, P):
+    """How often P divides F, lists of the pairs (x, y) of x + iy in
+    Q(i), P of degree >= 1."""
+    def times(a, b):
+        return a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]
+    x, y = P[-1]
+    norm = x * x + y * y
+    monic = [times(z, (x / norm, -y / norm)) for z in P[:-1]]
+    k, n = 0, len(monic)
+    while len(F) > n:
+        r = list(F)
+        for i in range(len(F) - n - 1, -1, -1):
+            # (p's leading coefficient is 1 now, so r's upper part is the quotient)
+            for j in range(n):
+                a, b = times(r[i + n], monic[j])
+                r[i + j] = r[i + j][0] - a, r[i + j][1] - b
+        if any(a or b for a, b in r[:n]):
+            break
+        F, k = r[n:], k + 1
+    return k
 
 
 def _padding_index(n):
@@ -6424,6 +6562,53 @@ def _no_factorial(n):
     return TypeError("cannot coerce arguments: no canonical coercion from %s to Symbolic Ring" % (P,))
 
 
+_TOWER = ("_TowerPolynomial", "MPolynomial", "Polynomial", "PolynomialInexact", "Polynomial_ff", "Polynomial_nf")
+
+
+def _tower_constant(n):
+    """The number a constant n of QQ['u']['t'], Frac(QQ['u'])['t'], ... is, in
+    the ring at the bottom, or None for an n that isn't constant."""
+    def value(n):
+        kind = type(n).__name__
+        if kind in _TOWER:
+            return value(n.constant_coefficient()) if n.degree() <= 0 else None
+        if kind in ("FractionFieldElement", "MFraction"):
+            a, b = value(n.numerator()), value(n.denominator())
+            return None if a is None or b is None else a if b == 1 else QQ(a) / QQ(b) if isinstance(a, (int, _Fraction)) else a / b
+        return n
+    c = value(n)
+    if isinstance(c, (int, _Fraction)):
+        # (an integer over ZZ, else a rational number: -1 has no factorial there, and a pole here)
+        B = n.parent()
+        while B is not ZZ and B is not QQ:
+            B = B.base_ring()
+        c = QQ(c)
+        if B is ZZ and c.denominator() == 1:
+            return int(c)
+    return c
+
+
+def _symbolic_tower(n):
+    """n, a polynomial or fraction over polynomials, as an expression, or
+    factorial's TypeError."""
+    def expression(n):
+        kind = type(n).__name__
+        if kind == "_TowerPolynomial":
+            t = SR.var(n.parent().variable_name())
+            return sum((expression(c) * t**i for i, c in enumerate(n.list()) if c), SR(0))
+        if kind == "MFraction":
+            return expression(n.numerator()) / expression(n.denominator())
+        return SR(n)
+    try:
+        return SR(n)
+    except TypeError:
+        pass
+    try:
+        return expression(n)
+    except TypeError:
+        raise _no_factorial(n) from None
+
+
 def _symbolic_polynomial(f):
     """The polynomial f as an expression, or factorial's TypeError."""
     try:
@@ -6479,6 +6664,8 @@ def factorial(n, algorithm=None, hold=False):
             raise OverflowError("argument too large for factorial")
         return _int_factorial(n, "factorial -- must be nonnegative")
     if hold:
+        if type(n).__name__ in ("_TowerPolynomial", "MFraction"):
+            n = _symbolic_tower(n)
         return _held_factorial(n)
     if type(n).__module__ == "numpy":
         # (arrays too)
@@ -6486,6 +6673,11 @@ def factorial(n, algorithm=None, hold=False):
     kind = type(n).__name__
     if kind in ("MPolynomial", "_TowerPolynomial") and n.parent().base_ring() is SR:
         raise _no_factorial(n)
+    if kind in ("_TowerPolynomial", "FractionFieldElement", "MFraction"):
+        c = _tower_constant(n)
+        if c is None:
+            return _symbolic_fun("factorial", _symbolic_tower(n))
+        return factorial(c)
     if kind in ("MPolynomial", "PolynomialInexact", "Polynomial_ff", "Polynomial_nf"):
         if n.degree() > 0:
             n = _symbolic_polynomial(n)
