@@ -937,7 +937,8 @@ try {
       ok(r.first?.answered && r.first.at >= 700, `P-10: …(${with_}) and nothing said before it answered`, r);
       await P.ev(`h.forget()`);
       const n = await P.ev(`o.forgetOne(${args}, null)`);
-      ok(n.told && /^Forgot lab box here\..* The copies of its chats here go when the Agents page is next opened\.$/.test(n.said) && n.left.includes(one.id) && n.first?.at >= 2900, `P-10: …(${with_}) without an answer: said all the same, after 3 s, and when they go`, n);
+      ok(n.told && /^Forgot lab box here\..* The copies of its chats here go when the Agents page is next opened\.( Your other hosts may still work with it: .*)?$/.test(n.said) && / Your other hosts may still/.test(n.said) === !other && n.left.includes(one.id) && n.first?.at >= 2900, `P-10: …(${with_}) without an answer: said all the same, after 3 s, and when they go`, n);
+      // (the other hosts: this page has no copy of their records to say it in. The second time round it's the classic UI, which has none ever)
       // (and so they do, in the classic UI; in the next one the hosts' own page sees to it (test-host-chats))
       await go(P, site + "/agents/?ui=classic");
       ok(await until(async () => (await P.ev(`o.copies()`)).join() === stays, 5000), `P-10: …(${with_}) the classic page opened next: they're gone, and only they`, await P.ev(`o.copies()`));
