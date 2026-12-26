@@ -6,6 +6,7 @@
 // a chat removed from elsewhere with words in its box; a file with text not saved as its host is forgotten; the same
 // host paired again in the same page; Forget in the classic UI.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-more.mjs
+import "../own-home.mjs";
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
 import { VerbTable } from "../../host/src/verbs.ts";
+import { plainBox } from "./plain-box.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -65,7 +67,7 @@ try {
   const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
   const seen = async (expr, ms = 10000) => { try { await until(expr, ms); return true; } catch { return false; } };
   await send("Runtime.enable");
-  await send("Page.enable");
+  await send("Page.enable"); await plainBox(send);
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
   const go = async (url) => {
     await send("Page.navigate", { url });
@@ -454,6 +456,14 @@ try {
   await go(`${origin}/agents/?speed=20&home=1`);
   ok("HM-unsaved-reload", await seen(`/notes\\.txt/.test(${text("#artifacts")}) && /aren.t saved/.test(${text("#artifacts")})`, 8000), "…also after a reload", await ev(text("#artifacts")));
 
+  // (the host is forgotten for good: the text itself is there, to copy or download, under the host's name)
+  const barButton = (label) => `[...document.querySelectorAll("#artifacts .pane-bar button")].find((b) => b.textContent === ${JSON.stringify(label)})`;
+  const copied = `(async () => { let got = ""; Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t) => { got = t; } } }); ${barButton("Copy")}?.click(); await new Promise((r) => setTimeout(r, 200)); return got; })()`;
+  const saved = `(async () => { let got = ""; const f = URL.createObjectURL; URL.createObjectURL = (b) => { got = b; return f.call(URL, b); }; ${barButton("Download a copy")}?.click(); URL.createObjectURL = f; return got ? await got.text() : ""; })()`;
+  const shownText = async () => ({ pane: await ev(text("#artifacts")), copy: await ev(copied), file: await ev(saved) });
+  const s1 = await shownText();
+  ok("HM-unsaved-shown", /typed while away/.test(s1.pane) && /lab box was forgotten/.test(s1.pane) && !/machine:/.test(s1.pane) && s1.copy === "first line\ntyped while away" && s1.file === s1.copy, "…the text itself shown, the host by its name, with Copy and Download", s1);
+
   // ---- the same where this tab's storage is full: the text is only in the file's tab, which goes to Home as it is
   const again = async () => { H = startHost({ ...hostOpts, port: hostPort }); await gone(); await go(`${origin}/agents/?speed=20#${H.transport.pairing().query}`); await pairUp(); };
   const openAway = async (words) => {
@@ -477,6 +487,23 @@ try {
   await until(`!document.querySelector("#threads .thost")`, 10000);
   const copyName = `(async () => { let got = ""; const f = URL.createObjectURL; URL.createObjectURL = (b) => { got = b; return f.call(URL, b); }; [...document.querySelectorAll("#artifacts .pane-bar button")].find((b) => /Download/.test(b.textContent))?.click(); URL.createObjectURL = f; return got ? await got.text() : ""; })()`;
   ok("HM-unsaved-full", await seen(`document.body.classList.contains("file-main") && /notes\.txt/.test(${text("#artifacts")}) && [...document.querySelectorAll("#artifacts .pane-bar button")].some((b) => /Download/.test(b.textContent))`, 8000) && /typed with no room/.test(await ev(copyName)), "text not saved that this tab's storage had no room for, its host forgotten: in Home, to download", { pane: await ev(text("#artifacts")), home: await ev("document.body.className") });
+
+  // ---- a file open in Home with text not saved, the host forgotten in another tab
+  await go(`${origin}/nothing-here`).catch(() => {});
+  await again();
+  await ev(`(document.querySelector("#brand")?.click(), true)`);
+  await openAway("typed as another tab forgets");
+  const question = await ev(`(async () => { const k = "sb-host-file-kept:" + JSON.stringify(["machine:${ID}", "/c.py", "closed"]); localStorage.setItem(k, JSON.stringify({ text: "x", base: null, at: Date.now() })); const f = window.confirm; let q = ""; window.confirm = (t) => { q = t; return false; }; document.querySelector('#threads .thost[data-key="host:${ID}"] .thost-name').click(); await new Promise((r) => setTimeout(r, 300)); [...document.querySelectorAll("dialog.host-page-dlg button")].find((b) => /^Forget/.test(b.textContent)).click(); await new Promise((r) => setTimeout(r, 100)); window.confirm = f; document.querySelector("dialog.host-page-dlg")?.close(); localStorage.removeItem(k); return q; })()`);
+  ok("HM-forget-says", /What you typed in c\.py isn't saved there yet/.test(question), "Forget: its question names the files whose unsaved text goes too", question);
+  {
+    const t = await fetch(`http://127.0.0.1:${cdpPort}/json/new?${encodeURIComponent(`${origin}/nothing-here`)}`, { method: "PUT" }).then((r) => r.json()), w = new WebSocket(t.webSocketDebuggerUrl);
+    await new Promise((r) => (w.onopen = r)); await sleep(500);
+    await new Promise((r) => { w.onmessage = r; w.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression: `localStorage.removeItem("sb-hosts-v1")` } })); });
+    w.close(); await fetch(`http://127.0.0.1:${cdpPort}/json/close/${t.id}`);
+  }
+  await until(`!document.querySelector("#threads .thost")`, 10000); await sleep(300);
+  const s2 = await shownText();
+  ok("HM-unsaved-elsewhere", /typed as another tab forgets/.test(s2.pane) && /lab box was forgotten/.test(s2.pane) && !/machine:/.test(s2.pane) && /typed as another tab forgets/.test(s2.copy) && s2.file === s2.copy, "a host forgotten in another tab: the text of its file open here is shown, to copy or download", s2);
 
   // ---- a file there beside a chat of this browser's, typed in while the host is away, and a sign-out in another tab
   await go(`${origin}/nothing-here`).catch(() => {});
@@ -518,11 +545,20 @@ try {
   await until(`!!document.querySelector("#sb-hosts-btn")`, 8000);
   await click("#sb-hosts-btn");
   await until(`!!document.querySelector("dialog.sb-hosts-dlg .sb-forget")`, 5000);
+  // (text of two files typed in tabs closed since: asked here too, each file told apart, and nothing gone on Cancel)
+  const asks = await ev(`(async () => { const ks = ["/a/report.txt", "/b/report.txt"].map((p) => "sb-host-file-kept:" + JSON.stringify([JSON.parse(localStorage.getItem("sb-hosts-v1"))[0].id, p, "closed"].map((x, i) => (i ? x : "machine:" + x)))); for (const k of ks) localStorage.setItem(k, JSON.stringify({ text: "x", base: null, at: Date.now() })); const f = window.confirm; let q = ""; window.confirm = (t) => { q = t; return false; }; document.querySelector("dialog.sb-hosts-dlg .sb-forget").click(); await new Promise((r) => setTimeout(r, 500)); window.confirm = f; const left = ks.filter((k) => localStorage.getItem(k)).length, hosts = JSON.parse(localStorage.getItem("sb-hosts-v1") ?? "[]").length; for (const k of ks) localStorage.removeItem(k); return { q, left, hosts }; })()`);
+  ok("HM-forget-list", /\/a\/report\.txt, \/b\/report\.txt isn't saved there yet/.test(asks.q) && asks.left === 2 && asks.hosts === 1, "Forget in the hosts' list: asked where text would go with it, and Cancel keeps both", asks);
   await click("dialog.sb-hosts-dlg .sb-forget");
   await until(`JSON.parse(localStorage.getItem("sb-hosts-v1") ?? "[]").length === 0`, 15000);
   await sleep(800);
   const k1 = JSON.parse(await ev(kept));
   ok("HM-classic", k0.dbs.includes("sagebrush-host-chats-v1") && k0.lists?.includes(A) && k0.drafts?.includes("words kept here") && !k1.dbs.includes("sagebrush-host-chats-v1") && !k1.lists?.includes(A) && !k1.drafts?.includes("words kept here"), "Forget in the classic UI: the list, the words and the copies the next UI kept go", { k0: { ...k0, lists: k0.lists?.length }, k1 });
+  // (copies still there when the next UI opens, their host forgotten: they go as it starts)
+  const COPY = `new Promise((ok) => { const o = indexedDB.open("sagebrush-host-chats-v1", 1); o.onupgradeneeded = () => { for (const s of ["chats", "seen"]) o.result.createObjectStore(s, { keyPath: ["host", "chat"] }); }; o.onsuccess = () => { const t = o.result.transaction(["chats", "seen"], "readwrite"); t.objectStore("chats").put({ host: "gone", chat: "c", at: 1, last: 1, turnSeq: 0, json: "{}" }); t.objectStore("seen").put({ host: "gone", chat: "c", at: 1 }); t.oncomplete = () => { o.result.close(); ok(true); }; }; })`;
+  await ev(COPY); const copyThere = JSON.parse(await ev(kept)).dbs.includes("sagebrush-host-chats-v1");
+  await go(`${origin}/agents/?speed=20&ui=next`);
+  let copyLeft = true; for (let i = 0; copyLeft && i < 50; i++) { await sleep(100); copyLeft = JSON.parse(await ev(kept)).dbs.includes("sagebrush-host-chats-v1"); }
+  ok("HM-next-start", copyThere && !copyLeft, "copies of a forgotten host's chats still there as the next UI opens: gone", { copyThere, copyLeft });
   ok("HM-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);

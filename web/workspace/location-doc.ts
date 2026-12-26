@@ -37,6 +37,7 @@
 // - Close: the newest text written first, then what still isn't written kept as a copy beside the file (name
 //   (copy).ext) where the location takes new files, all within bounded time; else handed back to the page (a
 //   download), the doc kept open so a Try again can keep it.
+import { lf, withEnds } from "./line-ends";
 import type { FileLocation } from "./locations";
 import { copyPath } from "./copy-name";
 
@@ -67,7 +68,6 @@ export type DocEvents = {
 
 const enc = new TextEncoder();
 const BOM = "\uFEFF";
-const lf = (t: string) => t.replace(/\r\n?/g, "\n");
 /** A file's text: as shown (text: "\n" endings, no byte-order mark) and as the file has it (raw, and bom). */
 type Form = { text: string; raw: string; bom: boolean };
 const dec = (b: Uint8Array): Form | null => {
@@ -77,23 +77,8 @@ const dec = (b: Uint8Array): Form | null => {
   const bom = t.startsWith(BOM), raw = bom ? t.slice(1) : t;
   return { text: lf(raw), raw, bom };
 };
-/** `text` with the file's own line endings: what wasn't changed keeps each of its endings, what was changed has the
- *  file's most common one. */
-function withEndings(f: Form, text: string): string {
-  if (f.raw === f.text) return text;
-  if (text === f.text) return f.raw;
-  const crlf = f.raw.split("\r\n").length - 1, cr = f.raw.split("\r").length - 1 - crlf, nl = f.raw.split("\n").length - 1 - crlf;
-  const eol = crlf >= cr && crlf >= nl ? "\r\n" : cr > nl ? "\r" : "\n";
-  const most = Math.min(text.length, f.text.length);
-  let a = 0, z = 0;
-  while (a < most && text[a] === f.text[a]) a++;
-  while (z < most - a && text[text.length - 1 - z] === f.text[f.text.length - 1 - z]) z++;
-  // (where the k-th character of the text shown is in raw)
-  const at = (k: number) => { let i = 0; for (; k > 0; k--) i += f.raw[i] === "\r" && f.raw[i + 1] === "\n" ? 2 : 1; return i; };
-  const out = f.raw.slice(0, at(a)) + text.slice(a, text.length - z).replace(/\n/g, eol) + f.raw.slice(at(f.text.length - z));
-  // (a lone "\r" brought next to a "\n" would read as one ending: then one ending throughout)
-  return lf(out) === text ? out : text.replace(/\n/g, eol);
-}
+/** `text` with the file's own line endings: what wasn't changed keeps each of its endings. */
+const withEndings = (f: Form, text: string) => (f.raw === f.text ? text : withEnds(f.raw, text));
 const msg = (e: unknown) => String((e as Error)?.message ?? e);
 const missingErr = (e: unknown) => (e as { code?: string })?.code === "missing" || (e as { code?: string })?.code === "not_found";
 /** p, or a refusal after ms: a location that never answers never holds a close or a write forever */
@@ -139,6 +124,8 @@ export class LocationDoc {
   private disputed: string | null = null; // (the version the view can't show, asked about: the text here didn't come from it)
   private choice = 0; // (each click on the question numbered: the last one counts)
   private asks = 0; // (each time the person is asked numbered)
+  /** Close kept what wasn't in the file as the copy `as` beside it, `text` in words for the person; null: it made none. */
+  keptSay: { as: string; text: string } | null = null;
   private closing: Promise<{ text: string; why: string } | null> | null = null;
 
   constructor(private loc: FileLocation, readonly path: string, private ev: DocEvents) {
@@ -661,8 +648,14 @@ export class LocationDoc {
     let kept: { text: string; why: string } | null = null;
     if (lost) {
       if (this.loc.writable()) {
-        try { await within(this.keepCopy(out), 10_000, "keeping a copy"); }
-        catch (e) { kept = { text: value, why: msg(e) }; }
+        // (a write past the bound may have ended while the copy was made, in the file after all: said as it is once that's
+        //  done. One that never answered may have landed: not said to be lost there)
+        const saved = () => !this.unsaved() && !this.sent.length && this.st.kind !== "conflict" && this.st.kind !== "gone";
+        try {
+          const name = await within(this.keepCopy(out), 10_000, "keeping a copy");
+          this.keptSay = { as: name, text: `${this.path}: ${saved() ? "your last changes are saved; there's a copy of them too," : `your last changes ${this.sent.length ? "may not be" : "weren't"} saved there; they're kept as`} ${name}.` };
+        }
+        catch (e) { if (!saved()) kept = { text: value, why: msg(e) }; }
       } else kept = { text: value, why: "this place takes no new files here" };
     }
     // (kept nowhere: still open, so a Try again can keep it; else let go)

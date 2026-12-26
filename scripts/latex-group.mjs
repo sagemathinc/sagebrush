@@ -25,6 +25,8 @@ export const LATEX_LAZY = {
   FRONTMATTER: "dist/sagebrush-latex-frontmatter.js",
   GEOMETRY: "dist/sagebrush-latex-geometry.js",
   JOURNALS: "dist/sagebrush-latex-journals.js",
+  LISTS: "dist/sagebrush-latex-lists.js",
+  INTERNALS: "dist/sagebrush-latex-internals.js",
   DOCNAMES: "dist/sagebrush-latex-docnames.js",
   NATBIB: "dist/sagebrush-latex-natbib.js",
   REFNAMES: "dist/sagebrush-latex-refnames.js",
@@ -47,7 +49,7 @@ export const LATEX_CAPS = { raw: 400000, gzip: 140000 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's ceiling, raw and gzip in KiB. A chunk is fetched only on its own use, so it is outside the group.
-// The ceilings are long-term limits with headroom, as the group's: what CI measured on master b6b7dd53 (Dec 25 2026) plus
+// The ceilings are long-term limits with headroom, as the group's: what CI measured on master cbac36d5 (Dec 26 2026) plus
 // 10%, rounded up to a KiB; raised only by a ruling. No exact size is kept here: each change's growth is checked by the
 // size gate (scripts/size-measure.mjs: the rows latex/sagebrush-latex-<name> and ….gzip, base against merge; its limit is
 // in design/size-gate.md), so ordinary LaTeX changes don't edit these lines. The history of the exact caps before is in
@@ -63,7 +65,7 @@ export const LATEX_LAZY_CAPS = {
   // (algorithms' and pseudocode's code, the worker's, fetched when a document uses it)
   ALGORITHMS: kib("the LaTeX algorithms chunk", 10, 4),
   // (beamer's frames, blocks and overlays, engine/beamer.mjs: a document without slides never pays for it)
-  BEAMER: kib("the LaTeX beamer chunk", 19, 9),
+  BEAMER: kib("the LaTeX beamer chunk", 22, 10),
   // (a .bib's reading, bib.ts: fetched when a document has a .bib read and no .bbl)
   BIB: kib("the LaTeX .bib chunk", 25, 10),
   // (framed's and tcolorbox's boxes, engine/boxes.mjs: fetched when a document has one. Only this chunk bundles it)
@@ -80,7 +82,7 @@ export const LATEX_LAZY_CAPS = {
   // (the exam class's questions, points and answer space: fetched when a document is of that class)
   EXAM: kib("the LaTeX exam chunk", 7, 3),
   // (TikZ's drawing, engine/figures.mjs with tikz.mjs and tikz-plot.mjs: a document without pictures never pays for it)
-  FIGURES: kib("the LaTeX figures chunk", 84, 33),
+  FIGURES: kib("the LaTeX figures chunk", 99, 39),
   // (journal classes' front matter, engine/frontmatter.mjs: revtex, aastex and elsarticle; an article never pays for it)
   FRONTMATTER: kib("the LaTeX front matter chunk", 17, 7),
   // (geometry's options read into the page, engine/geometry.mjs: fetched when a document loads geometry)
@@ -89,17 +91,23 @@ export const LATEX_LAZY_CAPS = {
   HL: kib("the LaTeX highlighting chunk", 5, 3),
   // (a Run's @interact widgets, interact.ts: fetched only once a Run or a preview has one)
   INTERACT: kib("the LaTeX interact chunk", 11, 5),
+  // (LaTeX's own programming commands, engine/internals.mjs: \@startsection, \@for, a package's options, short verbatim
+  //  characters; the main group has their names only)
+  INTERNALS: kib("the LaTeX programming commands chunk", 9, 4),
   // (the astronomy journal abbreviations' text, engine/journals.mjs: fetched when a document uses one)
   JOURNALS: kib("the LaTeX journal abbreviations chunk", 3, 1),
   // (lengths of the document's own, expressions and \kern's, engine/lengths.mjs: fetched when a document has one)
   LENGTHS: kib("the LaTeX lengths chunk", 10, 5),
+  // (the lists' options, engine/lists.mjs: enumitem's and enumerate's labels, resume and series, calc's expressions:
+  //  fetched when a document loads one of them)
+  LISTS: kib("the LaTeX lists chunk", 29, 11),
   // (macros and column specifications for what KaTeX lacks, engine/mathfix.mjs: a document whose formulas KaTeX draws as
   //  written never pays for it)
   MATH: kib("the LaTeX math fix-ups' chunk", 15, 6),
   // (TeX Live's package, class and command names, tex-names.ts, with engine/classify.mjs: names only)
   NAMES: kib("the LaTeX names chunk", 104, 39),
   // (natbib's citations, engine/natbib.mjs: fetched when a document loads natbib)
-  NATBIB: kib("the LaTeX natbib chunk", 14, 6),
+  NATBIB: kib("the LaTeX natbib chunk", 16, 7),
   // (the presenter, present.ts with overlay.ts: fetched only when Present is pressed)
   PRESENT: kib("the LaTeX presenter's chunk", 7, 3),
   // (PythonTeX's results pass, engine/pythontex.mjs: fetched only when a document has a result to read back, never for

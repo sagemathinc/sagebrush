@@ -23,6 +23,8 @@ const WHO_MS = 10_000;
 
 export const TITLE = "Sign out everywhere";
 export const INTRO = "This signs you out in every browser, including this one. Files already in a browser stay there.";
+/** (the other browsers' pairings aren't this browser's to end, nor known here) */
+export const PAIRED = "If your other browsers are paired with computers of yours, they stay paired. To end that, forget those computers in each of those browsers.";
 export const CHECKING = "Command-line devices, if you have any, stay signed in. Checking for them…";
 export const STAY = "These command-line devices stay signed in:";
 export const GO_TOO = "These command-line devices will be signed out too:";
@@ -91,6 +93,15 @@ type Devices =
 
 const clis = async (keys: Keys, asLoaded = false): Promise<Cli[]> => (await keys.devices({ asLoaded })).filter((d) => d.device.kind === "cli").map((d) => ({ id: d.device.id, name: d.device.name }));
 
+/** Whether the site says that this very account (`hash`) can't have sync at all. Command-line devices it had while it was
+ *  on the site's list get nothing now, but they'd work again if it were put back: whoever puts an account back looks at
+ *  its key chain first (web/cloud/design/sync-server.md §11). */
+async function noSync(hash: string): Promise<boolean> {
+  const r = await fetch("/api/sync/v1/status", { credentials: "same-origin" });
+  const s = r.status === 200 ? ((await r.json().catch(() => null)) as { available?: unknown; reason?: unknown; account?: unknown } | null) : null;
+  return s?.available === false && s.reason === "not_allowlisted" && s.account === hash;
+}
+
 /** The account's command-line devices, as this browser's own check of the key chain lists them. */
 async function readDevices(account: string): Promise<Devices> {
   try {
@@ -98,8 +109,9 @@ async function readDevices(account: string): Promise<Devices> {
     const sealed = await here.sealed(hash);
     const r = await fetch("/api/sync/v1/e2e/chain?from=0", { credentials: "same-origin" });
     const body = (await r.json().catch(() => null)) as { entries?: unknown; error?: unknown } | null;
-    // (404: no encrypted sync on this site; "forbidden": sync was never turned on for this account)
-    const entries = r.status === 200 ? body?.entries : r.status === 404 || (r.status === 403 && body?.error === "forbidden") ? [] : null;
+    // (404: no encrypted sync on this site; "forbidden": sync was never turned on for this account; and an account the
+    // site has no sync for, whatever it answered here, as its status says)
+    const entries = r.status === 200 ? body?.entries : r.status === 404 || (r.status === 403 && (body?.error === "forbidden" || (await noSync(hash)))) ? [] : null;
     if (!Array.isArray(entries)) return { kind: "unread" };
     // (no key chain, so no such devices; but not on the server's word in a browser that has keys for the account)
     if (!entries.length) return { kind: sealed ? "unread" : "none" };
@@ -189,7 +201,7 @@ export function openSignOutEverywhere(host: SignOutHost): HTMLDialogElement {
 
   const draw = (focus?: "cancel" | "main") => {
     if (closed()) return;
-    const kids: Node[] = [p(INTRO)];
+    const kids: Node[] = [p(INTRO), p(PAIRED)];
     if (devices.kind === "checking") kids.push(p(CHECKING));
     if (devices.kind === "elsewhere") kids.push(p(NOT_HERE));
     if (devices.kind === "unread") {
@@ -328,8 +340,9 @@ export function openSignOutEverywhere(host: SignOutHost): HTMLDialogElement {
             say(`${leftSaid(r)} ${why ?? (r.sure && !asked ? NOBODY_YET : MAYBE_BROWSERS)}`, true);
             return false;
           }
-          // (one that this browser can't finish doesn't wait for it)
-          if (unsealed && unsealed !== "unseen") {
+          // (one that this browser can't finish stops here too: signed out, the browser that can may not come back to it. The
+          //  person chooses)
+          if (unsealed) {
             const no = await notSignedIn(host.account);
             stuck = !no;
             say(`${DEVICES_OUT} ${no ?? (asked ? MAYBE_BROWSERS : NOBODY_YET)}`, true);

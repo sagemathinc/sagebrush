@@ -7,6 +7,11 @@ env:
   # cache miss after 2 minutes instead of the default 10: two attempts of one run lost 10 minutes of each job's budget
   # to it while the account's cache egress was over its limit, and jobs hit their timeouts)
   SEGMENT_DOWNLOAD_TIMEOUT_MINS: "2"
+  # (a stalled git transfer, under 1,000 bytes a second for 90 s, fails instead of hanging: actions/checkout then tries
+  #  again, up to three times. On Dec 25 2026, 46 of 11,039 checkouts hung for 4 to 20 minutes; the others took under
+  #  one, but a full-history one may be silent for 49 s, so not less than 90. pre-board.yml has the same)
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "90"
   # (numeric corpora, scripts/numeric-corpus.mjs: on a train's batch/* pull request from this repository, a merge group
   #  and master's push, a passing program that isn't on its expected-pass list is reported ("Unlisted pass (not
   #  failing)") and recorded for the train lander's catch-up PR, instead of failing; a listed program that fails or is
@@ -536,8 +541,9 @@ jobs:
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && github.event_name == 'push' && github.ref == 'refs/heads/master' && vars.SB_CI_RUNNER != '' && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_Q7_SPOT == 'on' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && 'sagebrush-spot-pr' || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_Q7_PR_SPOT == 'on' && vars.SB_CI_RUNNER_PR == 'sagebrush-spot-pr' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && 'sagebrush-spot-pr' || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (25: it ran 661-908 s on GitHub's runners on Dec 3 2026, and at 15 a run whose suites had all passed was cancelled,
     #  failing the size gate closed.  35 since Dec 23 2026: it took 20-21 minutes on master, and one slow hosted machine
-    #  was cut off at 25, run 51199612914)
-    timeout-minutes: 35
+    #  was cut off at 25, run 51199612914.  50 since Dec 25 2026: up to 34.8 min in that day's green runs, by the machine, and
+    #  one on master was cut off at 35, run 51858715807, with nothing failed)
+    timeout-minutes: 50
     steps:
       # (depth 2: the merge commit's base, for core-api-surface.mjs --verify-stamp)
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -1256,7 +1262,8 @@ jobs:
     if: ${{ !contains(needs.changes.outputs.plan_skip, ',web-runner,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.web_runner == 'true')) }}
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && (vars.SB_CI_RUNNER_TRAIN || 'sagebrush-spot-pr') || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (one job, the CI capacity ruling, Nov 22 2026: its three shards were about 4-6 min each, mostly setup)
-    timeout-minutes: 35
+    # (35 until Dec 25 2026: its slowest green run that day took 34.2 min, 5 of them in a stalled checkout; 31.2 without)
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: detect CI CPU quota
@@ -1415,7 +1422,7 @@ jobs:
     # a sync, sharing, security or data-loss path, scripts/ci-paths.mjs fullTierPaths)
     if: ${{ !contains(needs.changes.outputs.plan_skip, ',web-runner-sync,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.web == 'true' && needs.changes.outputs.full == 'true')) }}
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && (vars.SB_CI_RUNNER_TRAIN || 'sagebrush-spot-pr') || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: detect CI CPU quota
@@ -1511,8 +1518,9 @@ jobs:
     # LaTeX group's inputs even under PR CI light, latex_budget: the group's caps are checked only here)
     if: ${{ !contains(needs.changes.outputs.plan_skip, ',web-artifacts,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && ((needs.changes.outputs.web == 'true' && needs.changes.outputs.full == 'true') || needs.changes.outputs.latex_budget == 'true'))) }}
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && (vars.SB_CI_RUNNER_TRAIN || 'sagebrush-spot-pr') || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
-    # (the long tier adds two more builds and test sets, about 13 minutes on a spot runner)
-    timeout-minutes: ${{ needs.changes.outputs.long == 'true' && 40 || 20 }}
+    # (the long tier adds two more builds and test sets, about 13 minutes on a spot runner.  30, not 20, since Dec 25 2026:
+    # with a host's notebooks, web-artifacts.4, the job takes 19)
+    timeout-minutes: ${{ needs.changes.outputs.long == 'true' && 40 || 30 }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: detect CI CPU quota
@@ -1543,6 +1551,9 @@ jobs:
           SAGEBRUSH_AGENTS=1 bun web/build.ts
           # (the agents page's resizable columns, on the same build: web/agents/test-agents-layout.mjs, the layout plan r3 PR 2)
           node scripts/web-tests.mjs run web-artifacts.1
+          # (a host's notebooks, run on it by the CLI, built again now that there's a page for it to hold)
+          node scripts/build-cli.mjs
+          node scripts/web-tests.mjs run web-artifacts.4
       # (the long tier: the page built without the LaTeX editor (SAGEBRUSH_LATEX_PREVIEW=0), where A14's reconnect cases
       # run (AGENTS_LATEX=0 insists on both), then with its test build (SAGEBRUSH_LATEX_PREVIEW=test). Last in this job:
       # each build changes every bundle)
@@ -1953,7 +1964,9 @@ jobs:
     if: ${{ !contains(needs.changes.outputs.plan_skip, ',modes,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.modes == 'true')) }}
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && (vars.SB_CI_RUNNER_TRAIN || 'sagebrush-spot-pr') || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (one job id for its four groups, the CI capacity ruling, Nov 22 2026: each was about 1-5 min, mostly setup)
-    timeout-minutes: 40  # (17 to 20 minutes on most machines; 30 cut off two runs in their last group, Dec 23 2026)
+    # (17 to 20 minutes on most machines; 30 cut off two runs in their last group, Dec 23 2026; 40 until Dec 25: the sage
+    #  part's slowest green run that day took 35.5 min)
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
@@ -2780,8 +2793,9 @@ jobs:
     # (18 until Dec 7: master's runs took 18.0, 17.3, 14.4, 11.7 and 13.9 min, and #5366's passed every step, then hit
     #  the limit in post-job cleanup; 25 until Dec 23: on GitHub's slower machines the Sage programs take about 900 s and
     #  the Magma ones 420 s, where others need 550 to 670 s and 256 to 306 s, and four runs in one night were cut off with
-    #  every test passing so far)
-    timeout-minutes: 35
+    #  every test passing so far; 35 until Dec 25: that day the sage part alone took 18 to 34 min, by the machine, and one
+    #  run was cut off just after its last result, with everything passed)
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
@@ -2969,6 +2983,8 @@ jobs:
           # (QQ of NumPy integers in the native wheel, audit B1404: NumPy only for this check)
           python3 -m pip install numpy==2.5.1
           python3 engine/py/test_qq_numpy.py
+          # (histograms and array arguments: the Sage tests that need NumPy)
+          python3 sage-tests/run_cpython.py -v --numpy
           python3 engine/py/test_multiset_counts.py
           python3 engine/py/test_modular_forms.py
           python3 engine/py/test_cusp_hecke.py

@@ -9,8 +9,10 @@ import { clearDialog } from "../chat-clear";
 import { mountCopyCode } from "../copy-code";
 import { leftWords, tabsOfClone } from "../om/folder";
 import type { OMThread } from "../om/label";
+import { ranHere } from "./connection";
 import { toast } from "./dom";
 import { mountFoldCode } from "./fold-code";
+import { offerLinuxClaude } from "./linux";
 import { chooseOpenModel, hasOpenModel } from "./open-models";
 import { lastOpen, mayLeaveThread } from "./pane";
 import { renderAll } from "./render";
@@ -18,7 +20,7 @@ import { agentName, current, isRunning, save, session, state } from "./session";
 import { addMarker } from "./sidebar";
 import { copyPlaces } from "./may-use";
 import { LINUX_PROTO, editor, hostAgents, linuxClaude, linuxOf, pageAgent, setOpenArtifact } from "./state";
-import { uiNext } from "./ui-flag";
+import { DEMO, uiNext } from "./ui-flag";
 
 /** Once, as the page starts (the next UI): the copy button over code blocks, and long ones folded. */
 export function mountChatPolish() {
@@ -79,6 +81,8 @@ function clearableAgent(t: Thread): string | null {
 export const clearable = (t: Thread) => uiNext() && !!clearableAgent(t) && t.entries.some((e) => e.kind === "turn");
 
 export async function clearContext(t: Thread) {
+  // (typed as the page starts: the agents of this browser are made once its files are open, or here, so the chat's is known)
+  if (LINUX_PROTO && !clearableAgent(t)) await offerLinuxClaude();
   const who = clearableAgent(t);
   if (!who) {
     toast(session.marked(t) ? `${agentName()} on your computer keeps its own session: start a new chat for a fresh one.` : "This chat has no agent of its own yet: nothing to clear.", 5000);
@@ -109,7 +113,7 @@ const settingsWords = (t: Thread): string => {
   return "";
 };
 const agentWords = (t: Thread): string =>
-  pageAgent?.label(t.id) ?? (LINUX_PROTO && linuxOf(t.id) ? `${linuxOf(t.id)!.short} in your browser` : session.marked(t) ? `${agentName()} on your computer` : "The scripted preview");
+  pageAgent?.label(t.id) ?? (LINUX_PROTO && linuxOf(t.id) ? `${linuxOf(t.id)!.short} in your browser` : session.marked(t) ? `${agentName()} on your computer` : ranHere(t) ? `${ranHere(t)} in your browser` : DEMO ? "The scripted preview" : "None yet");
 
 /** A chat's ⋯ ▸ Clone…: the dialog, then the clone shown. */
 export async function cloneChat(t: Thread) {

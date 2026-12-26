@@ -3,16 +3,20 @@
 // the token's revoke, which ends the host.  Everything it makes is its own: a host in a temporary directory, with new
 // keys, serving one verb that echoes; the token is revoked and the directory removed at the end, also when a check fails.
 //
-//   DEV_AUTH_TOKEN=... CHROME=google-chrome bun web/cloud/hostrelay/smoke.mjs         (DEV: signs in as the end-to-end
-//                                                 check's synthetic account, and pairs from the page in headless Chrome)
+//   SMOKE_SESSION=FILE CHROME=google-chrome bun web/cloud/hostrelay/smoke.mjs         (DEV: in the short session of the
+//                                                 end-to-end check's synthetic account that dev-session.mjs left in FILE;
+//                                                 it pairs from the page in headless Chrome)
 //   SMOKE_SITE=https://sagebrush.space SB_RELAY_TOKEN=... bun web/cloud/hostrelay/smoke.mjs --link      (any site: a
 //                                                 token made on the site by a person who is signed in there; they open
-//                                                 the pairing link it prints in the same browser, and press Pair)
+//                                                 the pairing link it prints in a private window, signed in, press
+//                                                 Pair, and close the window: the host it pairs with is gone after)
 //
-// The secrets come from the environment only, and are never printed.  The pairing link of --link is shown as a host
+// The secrets come from FILE or the environment, and are never printed; DEV's sign-in token never comes here.  The pairing link of --link is shown as a host
 // shows its own: it works once, for a few minutes, and only for the token's own account.
-// What it can't read itself is the relay's metering, in the site's database: it prints the one query to run there.
+// What it can't read itself is the relay's metering, in the site's database: README.md has the query to run there before
+// the check, and it prints the same one to run after, with how much more there must be.
 // Exit 0 only when every check passed; what was left out is said ("not checked").
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pairingUrl } from "../../../host/src/link/pair-link.ts";
 import { DEFAULTS } from "../../../host/src/defaults.ts";
@@ -23,14 +27,13 @@ import { deviceKey } from "../../workspace/hostlink/device-key.ts";
 import { openHost, pairFromLink } from "../../workspace/hostlink/hosts.ts";
 import { readPairing } from "../../workspace/hostlink/pair-url.ts";
 
-const SYNTHETIC = "5e5e5e5e-00d5-4e5e-8e5e-5e5e5e5e5ed5";
-const site = new URL(process.env.SMOKE_SITE ?? "https://dev.sagebrush.space").origin;
+// (a session goes only to the site it was made on)
+const session = process.env.SMOKE_SESSION ? JSON.parse(readFileSync(process.env.SMOKE_SESSION, "utf8")) : null;
+const site = new URL(session?.site ?? process.env.SMOKE_SITE ?? "https://dev.sagebrush.space").origin;
 const relay = `${site.replace(/^http/, "ws")}/relay`;
-const devToken = process.env.DEV_AUTH_TOKEN?.trim(), given = process.env.SB_RELAY_TOKEN?.trim();
+const given = process.env.SB_RELAY_TOKEN?.trim();
 const chrome = !!process.env.CHROME, asks = process.argv.includes("--link");
-if (!devToken === !given) { console.error("set DEV_AUTH_TOKEN (DEV), or SB_RELAY_TOKEN (a relay token made on the site): one of them"); process.exit(2); }
-// (a sign-in made for DEV is sent to DEV, or to this computer in the tests, and nowhere else)
-if (devToken && !["dev.sagebrush.space", "127.0.0.1"].includes(new URL(site).hostname)) { console.error(`DEV_AUTH_TOKEN is DEV's: not sent to ${site}`); process.exit(2); }
+if (!session === !given) { console.error("set SMOKE_SESSION (dev-session.mjs's file), or SB_RELAY_TOKEN (a relay token made on the site): one of them"); process.exit(2); }
 
 const { ok, done } = check("hostrelay-smoke");
 const left = (what) => console.log(`not checked: ${what}`);
@@ -49,7 +52,8 @@ const ended = (path, first, most) => new Promise((r) => {
 });
 const nobody = () => [...crypto.getRandomValues(new Uint8Array(26))].map((b) => "abcdefghijklmnopqrstuvwxyz234567"[b & 31]).join("");
 
-let H = null, made = null, cookie = null, B = null, pipes = 0;
+const cookie = session?.cookie ?? null;
+let H = null, made = null, B = null, pipes = 0, account = null;
 try {
   // ---- the routes are there, and closed to who isn't signed in
   const out = await ask("/api/relay/v1/tokens");
@@ -63,10 +67,9 @@ try {
 
   // ---- a relay token
   let token = given;
-  if (devToken) {
-    const r = await post("/auth/dev", { token: devToken, account_id: SYNTHETIC });
-    cookie = (r.headers.getSetCookie?.() ?? []).map((c) => c.split(";")[0]).find((c) => c.startsWith("__Host-sb_session=")) ?? null;
-    if (!ok(!!cookie, "signed in as DEV's synthetic account", r.status)) throw new Error("no session");
+  if (cookie) {
+    account = (await (await ask("/api/share/me", { headers: { cookie } })).json().catch(() => ({}))).account_id ?? null;
+    if (!ok(/^[0-9a-f-]{36}$/.test(account ?? ""), "the session is an account's")) throw new Error("no session");
     const t = await post("/api/relay/v1/tokens", { label: "smoke test" }, cookie), b = await t.json().catch(() => ({}));
     if (t.status === 503) throw new Error(`the site has no relay tables: is migration 0023 applied? (503 ${b.error})`);
     made = b.id ?? null; token = b.token;
@@ -113,10 +116,10 @@ try {
       pipes++;
     }
   } else if (asks) {
-    console.log(`\nOpen this link in a browser signed in on ${site} with the token's account, and press Pair:\n\n  ${link()}\n`);
+    console.log(`\nOpen this link in a private window, signed in on ${site} with the token's account, and press Pair:\n\n  ${link()}\n\nClose that window afterwards. (Paired in your usual browser instead, it keeps a host that is gone after this check:\nunder Hosts on that page, press Forget beside "relay smoke test".)\n`);
     ok(await paired(4 * 60_000), "a browser paired from the page");
     pipes++;
-  } else left("pairing from the page (needs CHROME with DEV_AUTH_TOKEN, or --link and a person)");
+  } else left("pairing from the page (needs CHROME with SMOKE_SESSION, or --link and a person)");
 
   // ---- the sockets that never spoke: closed at the relay's deadline by its alarm, not later (which only the real
   // platform can show: README.md)
@@ -132,9 +135,13 @@ try {
     ok(again?.code === 4403, "…and the token admits no client (4403)", again);
   } else left("revoking the token (yours is as you made it: revoke it on the site when you're done)");
 
-  console.log(`\nthe metering, to read in the site's database: today's row with at least ${pipes} pipes, and bytes both ways\n  SELECT day, pipes, bytes_up, bytes_down FROM relay_usage WHERE day = '${new Date().toISOString().slice(0, 10)}' AND account_id IN (SELECT account_id FROM relay_tokens WHERE last_host = '${H.keys.id}')\n`);
+  // (all the account's days together, so neither an earlier run's count nor midnight UTC matters: what counts is how much
+  // the same query's answer has grown since before the run)
+  const who = account ? `'${account}'` : "(SELECT account_id FROM relay_tokens WHERE id = '<the token\'s id>')";
+  console.log(`\nthe metering, in the site's database: since before this run, pipes has grown by ${pipes} at least, and both byte counts have grown\n  SELECT COALESCE(SUM(pipes), 0) AS pipes, COALESCE(SUM(bytes_up), 0) AS bytes_up, COALESCE(SUM(bytes_down), 0) AS bytes_down FROM relay_usage WHERE account_id = ${who}\n`);
 } catch (e) {
-  ok(false, "the check ran to its end", String(e?.message ?? e));
+  // (a browser's error can name the page's address, which has the pairing link's code)
+  ok(false, "the check ran to its end", String(e?.message ?? e).replace(/#\S*/g, "#…"));
 } finally {
   if (made) { const r = await post("/api/relay/v1/tokens/revoke", { id: made }, cookie).catch(() => null); if (r?.status !== 200) console.log(`LEFT BEHIND: the relay token ${made} (its id) isn't revoked`); }
   await B?.close().catch(() => {});
