@@ -9,9 +9,9 @@
 import { type Block, type Fn, type Inst, type ScalarTy, type Ty, type Value, rpo, tyKey, verify } from "./ir";
 import { isFloat } from "./contract-python";
 import { type Contract, atLine, plain, refuse } from "./infer";
-import { type Ctx, Deopt, H, INTR, box, newCtx, rollback, unbox, unboxValue, whole } from "./rt";
+import { type Ctx, Deopt, H, INTR, box, genNow, newCtx, rollback, unbox, unboxValue, whole } from "./rt";
 import { structured } from "./structured";
-import { always, type Spec } from "./state";
+import { always, fast as flexible, type Spec } from "./state";
 import { repeats } from "./wide";
 import { type Callee, type Shares, exactObjects, sharing } from "./identity";
 import { type Direct, drawPlan, gather, median, reduce32, sample } from "./python-ops";
@@ -47,6 +47,7 @@ const tagName = (v: Value) => `k${v.id}`;
 /** A JS literal for a constant of type `t`. */
 function lit(x: unknown, t: Ty): string {
   if (t.k === "none" && x === null) return "null";
+  if (t.k === "opaque" && typeof x === "string") return JSON.stringify(x);
   if (t.k !== "scalar") return refuse(`a constant of a ${t.k}`);
   if (t.rep === "bool") {
     if (typeof x !== "boolean") return refuse("a bool constant that is not a boolean");
@@ -276,6 +277,9 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
             if (i.op === "pow") return y && [2, 3].includes((y as Inst).imm as number) && (y as Inst).op === "const" ? `${Array((y as Inst).imm).fill(l).join(" * ")} + 0` : `Math.pow(${l}, ${r}) + 0`;
           }
           const f = ARITH[i.op]?.[rk] ?? refuse(`${i.op} giving ${rk} in the JS backend`);
+          if (flexible.on && !slow && i.op === "pow" && (rk === "f64:py" || rk === "f64:np")) return `H.${rk === "f64:py" ? "fpow" : "Fpow"}(${l}, ${r}, Math.pow)`;
+          // (a Python int that is no int64 raises beside an np.int64, also where the result would be small)
+          if (slow && rk === "i64:np" && (i.op === "fdiv" || i.op === "mod")) return f(`H.narrow(${l})`, `H.narrow(${r})`);
           if (slow && rk === "f64:py") {
             // The result tag alone cannot distinguish int/int from float division.
             if (i.op === "div") {
@@ -570,6 +574,8 @@ function exactNaN(fn: Fn, r: any, rk: string, args: any[]): void {
 /** A compiled call that a check undoes, to compare it with the interpreter's (auto.ts). */
 export interface Held {
   ms: number;
+  /** It used no array from outside the call, returned none and drew no random number: it can be run again. */
+  readonly pure: boolean;
   undo(): void;
   /** After the interpreter's call: how its result, its stores or its random numbers differ from the compiled call's. */
   differs(value: any): string | null;
@@ -587,8 +593,7 @@ function holdCall(c: Ctx, given: NDArray[], value: any): Held {
   for (const d of touched) after.set(d, d.slice());
   // (kept before the call is undone: its log can name arrays it made)
   for (const a of arraysIn(value)) if (!touched.has(a.data)) made.set(a, ndCopy(a).data);
-  // (a generator the call replaced is another object in the interpreter's call)
-  const gens = c.undo?.length ? [] : [...(c.gens?.keys() ?? [])].map(g => ({ g, key: Uint32Array.from(g.key), pos: g.pos, hasGauss: g.hasGauss, gauss: g.gauss }));
+  const gens = [...(c.gens ?? [])].map(([g, { spare }]) => ({ g, ...genNow(g, spare) }));
   const list = (a: any, b: any) => {
     for (let i = 0; i < a.length; i++) if (!Object.is(a[i], b[i])) return i;
     return -1;
@@ -609,6 +614,7 @@ function holdCall(c: Ctx, given: NDArray[], value: any): Held {
   };
   return {
     ms: 0,
+    pure: !given.length && !made.size && !gens.length,
     undo: () => rollback(c),
     differs(v) {
       if (!same(value, v)) return value instanceof NDArray || v instanceof NDArray ? "The array it returned differs." :
@@ -618,7 +624,7 @@ function holdCall(c: Ctx, given: NDArray[], value: any): Held {
         if (i >= 0) return `Element ${i} of an array it stores into differs: compiled ${was[i]}, Python ${d[i]}.`;
       }
       for (const s of gens)
-        if (s.pos !== s.g.pos || s.hasGauss !== s.g.hasGauss || !Object.is(s.gauss, s.g.gauss) || list(s.key, s.g.key) >= 0) return "The random numbers it drew differ.";
+        if (s.pos !== s.g.pos || s.hasGauss !== s.spare.hasGauss || !Object.is(s.gauss, s.spare.gauss) || list(s.key, s.g.key) >= 0) return "The random numbers it drew differ.";
       return null;
     },
   };

@@ -159,6 +159,11 @@ const c = C.create("claude", "a").id;
   await mode(v, ""); await on("open");
   const v2 = C.create("claude", "v2").id; await verb("chat.set", { conversation: v2, agent: "open" });
   ok(!(await verb("chat.set", { conversation: v2, agent: "codex" })).conversation.mode, "…and one that never was isn't");
+  // (as the page makes a new chat whose first message goes to an open model: in its mode first, then given the model)
+  const v3 = C.create("claude", "v3").id; await mode(v3, "acceptEdits", { agent: "claude", folder: "" }); await verb("chat.set", { conversation: v3, agent: "open", model: "om_2" });
+  { const m = C.get(v3).meta; ok(m.agent === "open" && !m.mode && m.held === true, "a chat made for an open model: the mode chosen before is noted", m); }
+  wire();
+  ok((await verb("chat.set", { conversation: v3, agent: "claude", model: "" })).conversation.mode === "acceptEdits" && (await verb("chat.set", { conversation: v3, agent: "open" })).conversation.mode === undefined && (await verb("chat.set", { conversation: v3, agent: "codex", model: "" })).conversation.mode === "workspace-write/on-request", "…also over a restart: that agent has it again, and another asks");
   // (two browsers)
   const w = C.create("codex", "w").id; await mode(w, "read-only/on-request");
   const no = await mode(w, "danger-full-access/untrusted", { from: "" });

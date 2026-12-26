@@ -58,3 +58,28 @@ test("binomial's reflection is admitted against the memory figure", () => {
   // product past 2^24 factors from a complement is refused, never looped)
   assert.equal(r.stdout.trim(), "SagebrushMemoryError one number 4000\n1.04405639050952e17806\n1.11815272761397e186341\nNotImplementedError True\nNotImplementedError True");
 });
+
+test("large families allow a prefix and guard list allocation", () => {
+  const r = run(
+    "import _capacity\n" +
+    "_capacity.heap_figure = lambda: 4 * 10**7\n" +
+    "for P in [BinaryTrees(20), IntegerVectors(80, 20), SetPartitions(20), StandardTableaux(20)]:\n" +
+    "    print(P.first() == P.unrank(0))\n" +
+    "    try:\n" +
+    "        P.list()\n" +
+    "    except MemoryError as e:\n" +
+    "        print(type(e).__name__, e.allowance_for)\n");
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "True\nSagebrushMemoryError one list\n".repeat(4));
+});
+
+test("external sequence lookup and LaTeX viewing refuse explicitly", () => {
+  const r = run(
+    "for f in [lambda: oeis([1, 2, 6]), lambda: view(BinaryTree([]))]:\n" +
+    "    try:\n" +
+    "        f()\n" +
+    "    except NotImplementedError as e:\n" +
+    "        print(e)\n");
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "OEIS lookup requires network access\nview requires an external LaTeX installation and viewer\n");
+});

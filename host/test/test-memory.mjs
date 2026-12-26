@@ -137,6 +137,27 @@ for (const key of ["samplexy", "vn3-wt8slr5-hd1"]) {
     ok(plain.ok && plain.warn === undefined && M.change(a.id, { pinned: true }, P).warn === undefined, "…and nothing is said of a key where there is none", plain);
   }
   {
+    // (the log, written again for another note's edit after the key is known, has [key] in the PR)
+    const { M, learn, has } = kit("later-undo-name");
+    const a = M.write({ kind: "task", description: "Ship it" }, P).note, e = M.edit(a.id, { pr: { repo: `a/${K}`, number: 1 } }), b = M.write({ kind: "task", description: "Two", pr: { repo: `b/${K}`, number: 2 } }, P).note, e2 = M.edit(b.id, { pr: null });
+    const c = M.write({ kind: "fact", description: "Other" }, P).note;
+    learn();
+    M.edit(c.id, { body: "x" });
+    const u = M.undo(e.entry.id), u2 = M.undo(e2.entry.id);
+    ok(e.ok && u.ok && u.warn === undefined && M.get(a.id).pr === undefined && M.get(a.id).description === "Ship it" && !has(), "a PR with a key learned later, taken out by undoing the edit that gave it: done, also after another note's edit", u);
+    ok(e2.ok && !u2.ok && /change the note by hand/.test(u2.why) && M.get(b.id).pr === undefined && !has(), "…but an undo that would put such a PR back is refused", u2);
+  }
+  {
+    // (a short key in one text, a long one in another)
+    const { M, learn, has } = kit("later-both"), long = "a-long-known-key-0123456789";
+    const a = M.write({ kind: "lesson", description: `On ${K}`, body: `It was ${long}`, triggers: [`curl ${K}`] }, P).note, b = M.write({ kind: "fact", description: `Of ${K}`, body: long }, P).note;
+    learn(); learn(long);
+    const e = M.edit(a.id, { body: "Plain" }), no = M.edit(b.id, { private: true });
+    ok(e.ok && MASKED.test(e.warn) && e.note.description === "On [key]" && e.note.triggers[0] === "curl [key]" && [...e.note.edits.at(-1).fields].sort().join() === "body,description,triggers", "a note's text with a long key replaced: the short one in its other texts is masked, among what was edited, and the person told", e);
+    ok(!no.ok && /credential/.test(no.why) && M.get(b.id).description === `Of ${K}`, "…while an edit that leaves the long one there is refused", no);
+    M.edit(b.id, { body: "gone" }); ok(!has() && M.get(b.id).description === "Of [key]", "…and nothing of either is left", M.get(b.id));
+  }
+  {
     // (pinned, confirmed, approved or brought back: not with a key in its name, its PR or a check; put away: yes)
     const { M, dir, learn } = kit("later-weight");
     const pr = M.write({ kind: "task", description: "Ship", pr: { repo: `a/${K}`, number: 1 } }, A).note, brief = M.write({ kind: "brief", name: `run-${K}`, description: "How to run", body: "x" }, A).note;

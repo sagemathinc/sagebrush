@@ -136,6 +136,19 @@ ok(n === 2, "matcher stops when its callback says false");
   ok(p.length === 1 && p[0].field === "summary", "a Python call without a summary: found by the line its row shows", p);
 }
 
+// ---- a tool whose output came as a list or a record, not a text: its JSON, in the search as in the chat
+{
+  const { searchLocal } = await import("../../agents/chat-search-ui.ts"), { apply, newThread } = await import("./events.ts"), { toolHtml } = await import("./view.ts");
+  const said = (body) => { const t = newThread("l1", "L"); let seq = 0; for (const e of [{ type: "turn_started" }, { type: "tool_call_started", call: "k", tool: "terminal", name: "Bash", summary: "ls" }, { type: "tool_call_finished", call: "k", status: "ok", body }]) apply(t, { ...e, seq: ++seq, turn_id: "t" }, 1); return t; };
+  for (const [body, shown] of [[["papaya"], '["papaya"]'], [{ fruit: "papaya" }, '{"fruit":"papaya"}']]) {
+    const t = said(body);
+    let got; try { got = searchLocal([t], "papaya").hits.map((h) => [h.field, h.snippet.text]); } catch (e) { got = String(e); }
+    ok(same(got, [["body", shown]]) && searchThread(t, "papaya").hits.length === 1, `a tool's output that is ${shown}: found, its snippet its JSON`, got);
+    let html; try { html = toolHtml(t.entries[0].tools.k, true).replace(/&quot;/g, '"'); } catch (e) { html = String(e); }
+    ok(html.includes(`<pre class="out">${shown}</pre>`), "…and drawn so in the chat", html);
+  }
+}
+
 // ---- a big chat: 3,000 turns, 8 MB of tool output
 const big = { id: "big", title: "big", artifacts: [], applied_seq: 0, entries: [] };
 const chunk = "lorem ipsum dolor sit amet ".repeat(100);

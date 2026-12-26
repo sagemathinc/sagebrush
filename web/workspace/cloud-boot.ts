@@ -11,6 +11,8 @@ export { CloudError, CloudClient };
 import type { SyncState, VolumeSync } from "./cloud-volume.ts";
 import { workspaceFiles } from "./cloud-volume-ws.ts";
 import { bootMockCloud } from "../cloud-volume/mock-demo.ts";
+import { MyFiles } from "./my-files.ts";
+import { driveKeys } from "./my-files-keys.ts";
 
 export const CORE: Core = wasmCore;
 /** the stand-in core (tests only now) stores files unencrypted: the dialog would say so if it were the one in use */
@@ -255,4 +257,18 @@ export async function bootCloud(ws: Workspace, o: { search: string; device?: str
     onState({ state: "error", message: e instanceof Error ? e.message : String(e) });
     throw e;
   }
+}
+
+/** My files for the signed-in account (my-files.ts), on the Agents page's next UI: the account's own volume, this
+ *  browser's workspace as its copy; null where nothing opens it (my-files-keys.ts). Started here, in the Cloud chunk, so
+ *  the core and the sync load only where it's used; the page shows its view (page/my-files.ts). */
+export function bootMyFiles(ws: Workspace, o: { account: string; since?: number; nudgeWorkspaceSync?: () => void; device?: string }): MyFiles | null {
+  const keys = driveKeys({ account: o.account, core: CORE });
+  if (!keys) return null;
+  const m = new MyFiles({
+    ws, account: o.account, keys, device: o.device ?? deviceName(), ...(o.since !== undefined ? { since: o.since } : {}),
+    ...(o.nudgeWorkspaceSync ? { nudgeWorkspaceSync: o.nudgeWorkspaceSync } : {}),
+  });
+  void m.start().catch((e) => console.warn("my files:", e));
+  return m;
 }

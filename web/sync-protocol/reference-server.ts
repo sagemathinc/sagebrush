@@ -36,6 +36,7 @@ import { checkSealedOp, isChainGeneration, isChainHead } from "./protocol.ts";
 import { sealedOpMessage } from "../workspace/e2e/sealed-op.mjs";
 import { e2eCore } from "../workspace/e2e/core-ready.ts";
 import * as prims from "../workspace/e2e/core/sealed-prims.mjs";
+import { SyncIndex, reduce, type SyncOp } from "../workspace/sync-reduce.ts";
 
 /** The cookie a test session rides on: the same name as the site's, so a test front can pass it along. */
 export const SESSION_COOKIE = "__Host-sb_session";
@@ -91,6 +92,10 @@ interface Account {
    * released it, or null while live. A release must name a live add, and ends it once */
   indexRefs: Map<string, number | null>;
   sealed: number;
+  /** what the account synced in the clear before its key chain, as the server marks it at the chain's first entry (web/cloud/
+   * sync/account.ts plainSeq, notPlain): the log's last such seq, and each such document, true if it was deleted for
+   * good by then. Still stored; never served or written again */
+  plain?: { seq: number; docs: Map<string, boolean> };
 }
 
 /** What a test answers instead of the server, for the next messages of a kind. */
@@ -146,6 +151,7 @@ export class ReferenceServer {
   private fakes = new Map<string, Fake[]>();
   private nowMs: number | null = null;
   private sealedCap: number = LIMITS.sealedLog;
+  private plainTaken = false;
   private sealedHold: Promise<void> | null = null;
   private refuseSealedAt: { dseq: number; code: string } | null = null;
   /** The force-reload floors and the release registry (n -> core sha); none by default, so every build may write. */
@@ -218,9 +224,13 @@ export class ReferenceServer {
     setChain: (account: string, chain: RefChain | null) => {
       const a = this.accounts.get(account);
       if (!a) throw new Error("no such account yet");
-      if (chain) a.chain = { ...chain, signers: new Map(chain.signers) };
-      else delete a.chain;
+      if (chain) {
+        if (!a.chain && !a.plain) this.markPlain(a);
+        a.chain = { ...chain, signers: new Map(chain.signers) };
+      } else delete a.chain;
     },
+    /** Changes in the clear taken from an account with a key chain too, as no server does: what a device does with one. */
+    takePlain: (on: boolean) => { this.plainTaken = on; },
     setSealedCap: (n: number) => { this.sealedCap = n; },
     /** The next sealed op at `dseq` (any device) refused with `code`, once, as a server's per-op check would. */
     refuseSealed: (dseq: number, code: string) => { this.refuseSealedAt = { dseq, code }; },
@@ -326,7 +336,7 @@ export class ReferenceServer {
       a.state = "deleting";
       for (const s of [...a.sockets]) { s.deliver({ t: "error", code: "deleting", detail: { message: "this account's synced data is being deleted" } }); s.close(4410, "deleting"); }
       // (the key chain is the account's identity: it survives "Delete my synced data"; the sealed log doesn't)
-      Object.assign(a, { state: "off", ops: [], devices: new Map(), blobs: new Map(), docs: new Map(), refs: new Map(), indexRefs: new Map(), sealed: 0 });
+      Object.assign(a, { state: "off", ops: [], devices: new Map(), blobs: new Map(), docs: new Map(), refs: new Map(), indexRefs: new Map(), sealed: 0, plain: undefined });
       return json({ state: "deleting", request_id: crypto.randomUUID(), generation: b.generation }, 202);
     }
     const bound = bindingRefusal(a, req.headers.get("x-sync-account"), req.headers.get("x-sync-generation"));
@@ -447,8 +457,13 @@ export class ReferenceServer {
       const stale = releaseRefusal(ws.release, this.floors, this.registry);
       if (stale) return this.refuseStale(ws, stale);
     }
+    if (t === "doc_claim" || t === "doc_fence" || t === "batch" || t === "pull" || t === "clear") {
+      this.owner(a, m.owner);
+      this.notPlain(a, m.doc);
+    }
     if (t === "ops") {
       fields(m, ["t", "req", "ops"], "ops");
+      if (a.chain && !this.plainTaken) throw new SyncError("conflict", "this account's sync is end-to-end encrypted: changes in the clear aren't taken", { reason: "sealed_account" });
       const before = a.ops.length ? a.ops[a.ops.length - 1].seq : 0;
       const out = this.ops(a, ws.device, m.ops);
       this.answer(ws, "ops", req, { t: "ack", req, ops: out });
@@ -514,6 +529,27 @@ export class ReferenceServer {
     ws.close(4426, "stale build");
   }
 
+  /** An account's first key chain: what it synced in the clear until now is marked, and from here on not served. */
+  private markPlain(a: Account) {
+    const seq = a.ops.length ? a.ops[a.ops.length - 1].seq : 0;
+    if (seq === 0 && a.docs.size === 0) return;
+    // (as the cloud's server: those the log only names, of which nothing was sent yet, too)
+    const ix = new SyncIndex(), docs = new Set(a.docs.keys());
+    for (const o of a.ops) if (o.env === undefined) {
+      if ((o.kind === "notebook" || o.kind === "board") && isDocId(o.ref)) docs.add(o.ref);
+      reduce(ix, o as unknown as SyncOp);
+    }
+    a.plain = { seq, docs: new Map([...docs].map((d) => [d, ix.gone.has(d) && !ix.byId.has(d)])) };
+  }
+  /** A document synced in the clear before the key chain is refused for good: as a deleted one if it was, else for its
+   * notebook to sync on as a new document (`plain_doc`), with how far it goes: its last seq, 0 for one only listed. */
+  private notPlain(a: Account, doc: unknown) {
+    const gone = a.plain?.docs.get(String(doc));
+    if (gone === undefined) return;
+    if (gone) throw new SyncError("unknown_doc", "this document was deleted");
+    throw new SyncError("unknown_doc", "this document was synced before the account was end-to-end encrypted: sync it as a new one", { reason: "plain_doc", head: a.docs.get(String(doc))?.head ?? 0 });
+  }
+
   /** An account that takes writes and reads: active, not being deleted. */
   private admit(a: Account) {
     if (a.state === "deleting") throw new SyncError("deleting", "this account's synced data is being deleted");
@@ -549,12 +585,12 @@ export class ReferenceServer {
     const head = a.ops.length ? a.ops[a.ops.length - 1].seq : 0;
     // (marks.ts: the log's digest at each entry, read once)
     const digests = new Map<number, string>();
-    if (marks) for (let d = EMPTY_LOG, i = 0; i < a.ops.length; i++) digests.set(a.ops[i].seq, (d = nextDigest(d, a.ops[i] as unknown as Record<string, unknown>)));
+    if (marks) for (let d = EMPTY_LOG, i = 0; i < a.ops.length; i++) if (a.ops[i].seq > (a.plain?.seq ?? 0)) digests.set(a.ops[i].seq, (d = nextDigest(d, a.ops[i] as unknown as Record<string, unknown>)));
     ws.deliver({ t: "welcome", v: VERSION, state: a.state, generation: a.generation, index_head: head, next_dseq: a.devices.get(m.device)!.next_dseq, server_time: this.now(), ...(marks ? { common: commonOf(marks, (seq) => digests.get(seq)), ...(digests.has(m.index_after) ? { place: digests.get(m.index_after) } : {}) } : {}) });
     ws.deliver({ t: "index", ...this.index(a, m.index_after) });
     // (the documents the page names whose head is past its cursor: told as `changed`, as another device's batch would be)
     for (const d of docs) {
-      const doc = d.owner === a.hash ? a.docs.get(d.doc) : undefined;
+      const doc = d.owner === a.hash && !a.plain?.docs.has(d.doc) ? a.docs.get(d.doc) : undefined;
       if (doc && doc.head > d.after) ws.deliver({ t: "changed", owner: a.hash, doc: d.doc, head: { epoch: doc.epoch, seq: doc.head }, by_device: "" });
     }
   }
@@ -605,13 +641,14 @@ export class ReferenceServer {
   /**
    * A device's sealed ops (e2e PR 5b), as the account object decides them (web/sync/account.ts sealedOps):
    * - for the whole message, before anything is decided (no dseq spent): a key chain (no_chain); every new op under the
-   *   current head and generation (stale_head); every new op signed by a current device over its exact place,
+   *   current head and generation (stale_head, with next_dseq: up to where the device's ops are decided); every new op signed by a current device over its exact place,
    *   envelope and references (forbidden); the new ops within the sealed log's cap (limit);
    * - after the checks' awaits, the same sync generation, head and next dseq, or the message is refused;
    * - then each op in dseq order: a resend answered as it was decided (an accepted one with its envelope's hash);
    *   adds must be held and gain a reference; a release must name a live add of its address ({ address, add }) and
    *   ends it once, giving no shared reference back (as the server); a refusal kept with its code,
-   *   and it ends the message: each new op after it is undecided (nothing spent, kept or counted).
+   *   and it ends the message: each new op after it is undecided (nothing spent, kept or counted); so is one that names
+   *   another envelope as the one it follows than this device's newest accepted one, and what comes after it.
    */
   private async sealedOps(a: Account, device: string, list: unknown): Promise<SealedAck[]> {
     const chain = a.chain;
@@ -628,7 +665,7 @@ export class ReferenceServer {
     for (const raw of list) {
       const { head: h, chain_gen: g } = (raw ?? {}) as { head?: unknown; chain_gen?: unknown };
       if (fresh(raw, next0) && ((isChainHead(h) && h !== now.hash) || (isChainGeneration(g) && g !== now.generation))) {
-        throw new SyncError("conflict", "sealed under another key chain head: seal again under the current one", { reason: "stale_head", head: now });
+        throw new SyncError("conflict", "sealed under another key chain head: seal again under the current one", { reason: "stale_head", head: now, next_dseq: next0 });
       }
     }
     e2eCore(); // (the fleet core's backend installed, once, before any signature is checked or hash taken)
@@ -643,7 +680,7 @@ export class ReferenceServer {
         continue;
       }
       const key = chain.signers.get(op.signer);
-      const msg = await sealedOpMessage({ account: chain.account, syncGeneration: gen, chainGeneration: op.chainGen, head: op.head, device, dseq: op.dseq, env: op.env, adds: op.adds, releases: op.releases, signer: op.signer });
+      const msg = await sealedOpMessage({ after: op.after, account: chain.account, syncGeneration: gen, chainGeneration: op.chainGen, head: op.head, device, dseq: op.dseq, env: op.env, adds: op.adds, releases: op.releases, signer: op.signer });
       if (!key || !(await core.verifyStrict(key, msg, core.unb64(op.sig, 64)))) {
         throw new SyncError("forbidden", "a sealed op not signed by a current device of this account's key chain", { dseq: op.dseq, signer: op.signer });
       }
@@ -654,13 +691,16 @@ export class ReferenceServer {
     this.admit(a);
     if (a.generation !== gen) throw new SyncError("conflict", "this account's sync changed meanwhile", { reason: "generation" });
     const cur = a.chain;
-    if (!cur || cur.head !== now.hash || cur.generation !== now.generation) throw new SyncError("conflict", "the key chain moved; seal again under its current head", { reason: "stale_head", head: cur ? { hash: cur.head, generation: cur.generation } : null });
+    if (!cur || cur.head !== now.hash || cur.generation !== now.generation) throw new SyncError("conflict", "the key chain moved; seal again under its current head", { reason: "stale_head", head: cur ? { hash: cur.head, generation: cur.generation } : null, next_dseq: dev.next_dseq });
     if (dev.next_dseq !== next0) throw new SyncError("busy", "this device's ops moved meanwhile; send again", { retry_after: 0 });
-    const added0 = list.filter((raw) => fresh(raw, next0)).length;
+    // (counted once per new dseq, as the server counts them)
+    const added0 = new Set(list.filter((raw) => fresh(raw, next0)).map((raw) => (raw as { dseq: number }).dseq)).size;
     if (added0 > 0 && a.sealed + added0 > this.sealedCap) throw new SyncError("limit", "this account's sealed log is full", { limit: "sealed_log", max: this.sealedCap });
     let next = next0, refused = dev.refused, seq = a.ops.length ? a.ops[a.ops.length - 1].seq : 0, ended = false;
     const out: SealedAck[] = [], rows: IndexOp[] = [], answers = new Map<number, { seq: number; env_sha256?: string } | { code: string }>();
     const refs = new Map(a.refs), indexRefs = new Map(a.indexRefs);
+    const newest = [...dev.answers].reduce<{ d: number; h: string }>((m, [d, v]) => ("seq" in v && d > m.d ? { d, h: v.env_sha256 ?? "" } : m), { d: 0, h: "" });
+    let last = newest.h;
     for (const [at, raw] of list.entries()) {
       const dseq = (raw as { dseq?: unknown })?.dseq;
       if (!isNat(dseq) || dseq < 1) throw new SyncError("invalid", "op: dseq");
@@ -676,6 +716,11 @@ export class ReferenceServer {
       if (dseq > next) throw new SyncError("order", "a gap in this device's ops", { next_dseq: next });
       try {
         const op = checkSealedOp(raw);
+        if (op.after !== last) {
+          out.push({ dseq, undecided: true });
+          ended = true;
+          continue;
+        }
         if (this.refuseSealedAt?.dseq === dseq) {
           const code = this.refuseSealedAt.code;
           this.refuseSealedAt = null;
@@ -685,8 +730,9 @@ export class ReferenceServer {
         for (const r of op.releases) if (indexRefs.get(`${r.address}:${r.add}`) !== null) throw new SyncError("invalid", "a release of an index reference that isn't live", { address: r.address, add: r.add });
         const h = envHash.get(at);
         if (h === undefined) throw new SyncError("invalid", "op: not checked before its decision");
-        const row: IndexOp = { seq: ++seq, device, dseq, size: op.env.length, env: toB64(op.env), head: op.head, chain_gen: op.chainGen, adds: op.adds, releases: op.releases, signer: op.signer, sig: op.sig };
+        const row: IndexOp = { seq: ++seq, device, dseq, size: op.env.length, env: toB64(op.env), head: op.head, chain_gen: op.chainGen, adds: op.adds, releases: op.releases, signer: op.signer, sig: op.sig, after: op.after };
         rows.push(row);
+        last = h;
         for (const x of op.adds) {
           refs.set(x, (refs.get(x) ?? 0) + 1);
           indexRefs.set(`${x}:${row.seq}`, null);
@@ -718,7 +764,8 @@ export class ReferenceServer {
 
   /** The log after `after`, a page at a time (§5.2, §8). */
   private index(a: Account, after: number): { ops: IndexOp[]; more: boolean } {
-    const rows = a.ops.filter((o) => o.seq > after);
+    const from = Math.max(after, a.plain?.seq ?? 0);
+    const rows = a.ops.filter((o) => o.seq > from);
     const ops: IndexOp[] = [];
     let bytes = 0;
     for (const r of rows.slice(0, LIMITS.indexPage)) {

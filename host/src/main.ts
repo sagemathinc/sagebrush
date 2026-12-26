@@ -13,7 +13,7 @@
 // the browser they want to pair. Under its service its output is a log, which others may be able to read: no link is made
 // then, and it names the command that makes one (sagebrush-host pair).
 //   sagebrush-host [run] [--dir <state folder>] [--name <host name>] [--work <agents' folder>] [--port <loopback port>]
-//                        [--origin <page origin>]... [--relay <wss url>] [--site <page url>] [--update-url <release url>]
+//                        [--origin <page origin>]... [--relay <wss url>] [--site <page url>] [--update-url <release url>] [--channel dev|stable]
 //   (without --port, the loopback port is the one this host's folder keeps: link/port.ts)
 //   (from source: bun host/src/cli.ts run ...; installing it as a service, and upgrades: release/service.ts)
 //   (a relay's sign-in token comes from the environment, SB_RELAY_TOKEN, or the file install keeps it in, never the
@@ -52,7 +52,7 @@ import { startTransport } from "./transport.ts";
 import { loadKeys } from "./link/keys.ts";
 import { pairingUrl } from "./link/pair-link.ts";
 import { startAdmin, type Admin } from "./release/admin.ts";
-import { builtInChannel, builtInKeys, type Channel } from "./release/key.ts";
+import { DEFAULT_CHANNEL, builtInKeys, type Channel } from "./release/key.ts";
 import { awayFrom, command, linkText, userName } from "./release/advice.ts";
 import { plain } from "./release/ask.ts";
 import { choosePort, keepPort, keptPort, portHelp, portTaken, portWhy } from "./link/port.ts";
@@ -115,15 +115,15 @@ export type HostOptions = {
   server?: ServerCommand;
   /** upgrades (release/): the admin endpoint, and the updater when there's an update URL (a function: asked at each
    *  check, so a new address is used without a restart) */
-  release?: { version: string; updateUrl?: string | (() => string | undefined); keys: { active: string; recovery: string }; channel: Channel; service?: boolean; exit?: (code: number) => void; checkAfterMs?: number };
+  release?: { version: string; updateUrl?: string | (() => string | undefined); keys: { active: string; recovery: string }; channel: Channel | (() => Channel | null); service?: boolean; exit?: (code: number) => void; checkAfterMs?: number };
   /** open models (agents/openmodel/): strict mode (the person's per-host opt-in), the step cap, and for tests a
    *  stand-in OpenRouter or model */
   openModels?: { strict?: boolean; maxSteps?: number; openRouterBase?: string; spec?: (m: ModelEntry, web: () => boolean) => PiSpec };
-  /** cloning agents (clones/clones.ts): off unless true, and nothing sets it yet: neither a flag nor the config file, until
-   *  who may have what by it has been reviewed. Off, the clone.* verbs refuse and no agent has the clone_agent tool */
+  /** cloning agents (clones/clones.ts): on unless false. Off, the clone.* verbs refuse and no agent has the clone_agent
+   *  tool */
   clone?: boolean;
   /** notebooks on this host (kernels/): for tests, a stand-in sagebrush command, shorter times */
-  kernels?: Pick<KernelsOptions, "command" | "limits">;
+  kernels?: Pick<KernelsOptions, "command" | "limits" | "program">;
   /** the folder saved to the person's cloud (drive/): for tests, shorter times and a stand-in saving process */
   drive?: Pick<DriveOptions, "times" | "saver">;
   /** how programs are found and pinned (tests: a stand-in PATH or registry) */
@@ -377,7 +377,7 @@ export function startHost(o: HostOptions) {
     // (cloning an agent: the person's own clones, and what an agent may ask them for; a file of requests that can't be
     //  read is left as it is, and nothing is cloned)
     let cloneOff = "cloning agents is off on this host";
-    if (o.clone === true) {
+    if (o.clone !== false) {
       try {
         const ws = watches;
         clones = openClones({
@@ -400,7 +400,7 @@ export function startHost(o: HostOptions) {
     registerModelVerbs(verbs, { models, strict: hostStrict, log });
     if (o.release) {
       const r = o.release, ch = chats, from = r.updateUrl;
-      if (from) updater = new Updater({ dir: o.dir, version: r.version, url: typeof from === "function" ? from : () => from, keys: r.keys, channel: r.channel, log, failed: () => readFailed(o.dir, log), onStatus: () => transport?.notify("host.status", admin?.status()) });
+      if (from) updater = new Updater({ dir: o.dir, version: r.version, url: typeof from === "function" ? from : () => from, keys: r.keys, channel: r.channel, log, failed: () => readFailed(o.dir, log), installed: () => { try { return readConfig(o.dir).service?.version; } catch { return undefined; } }, onStatus: () => transport?.notify("host.status", admin?.status()) });
       admin = startAdmin({ dir: o.dir, version: r.version, chats: ch, notebooks: () => ks.holding(), updater, terminals: () => terms?.running() ?? 0, service: r.service, exit: r.exit, log, port: () => transport?.loopbackPort,
         pair: () => { if (!transport) return null; const { link, expires } = pairingLink(transport); return { link, expires, relay: !!o.relay, port: transport.loopbackPort }; },
         browsers: () => transport?.sessions.list().devices ?? null,
@@ -484,6 +484,9 @@ export async function runHost(argv: string[]) {
     try { const u = readConfig(dir).update_url; urlSaid = false; return u; }
     catch (e: any) { if (!urlSaid) console.error(`[upgrade] ${e?.message ?? e}: running without it (no update URL from it)`); urlSaid = true; }
   };
+  // (the channel its install said, or given beside --update-url where nothing is installed: a container. A config that
+  //  can't be read is no channel, never the default)
+  const channel = () => { if (v.channel) return v.channel; try { return readConfig(dir).channel ?? DEFAULT_CHANNEL; } catch { return null; } };
   // (the relay's sign-in token: the environment, else the file install keeps it in; never the command line)
   let token = process.env.SB_RELAY_TOKEN?.trim() || undefined;
   if (!token && existsSync(relayTokenFile(dir))) token = readFileSync(relayTokenFile(dir), "utf8").trim() || undefined;
@@ -496,7 +499,7 @@ export async function runHost(argv: string[]) {
     openModels: { strict: v.strict || process.env.SB_OPEN_MODELS_STRICT === "1" },
     site: v.site,
     given: { ...(process.env.SB_CLAUDE ? { claude: process.env.SB_CLAUDE } : {}), ...(process.env.SB_CODEX ? { codex: process.env.SB_CODEX } : {}) },
-    release: { version: VERSION, updateUrl, keys: builtInKeys(), channel: builtInChannel(), service },
+    release: { version: VERSION, updateUrl, keys: builtInKeys(), channel, service },
   };
   const other = siteNotAllowed(v);
   if (other) console.error(`[loopback] ${other} (--site) isn't one of the pages that may connect over loopback (${v.origins.join(" ")}): over loopback its page is refused. To allow it, give --origin=${other} too`);
