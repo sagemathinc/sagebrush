@@ -120,3 +120,14 @@ ExactQuotient(4*x,2);
 delete a, b;
 a := 1; b := 2; delete a, b; assigned a, assigned b;
 S := [1,2]; delete S[1]; S;
+// a piece of a range
+Partition([1..6],2);
+Partition([2..12 by 2],[3,3]);
+Partition([1..6],[1,5]);
+Type(Partition([1..6],[1,5])[1]);
+Partition([5],[1]);
+Partition([1..4],1);
+Partition([1..2],[1,1]);
+Partition([6..1 by -1],[2,4]);
+Partition([1..6],6);
+P := Partition([1..6],[2,4]); P[1][1] := 7; P; P[2] eq [3,4,5,6]; #P[2];

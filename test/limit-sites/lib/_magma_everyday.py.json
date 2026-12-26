@@ -1,0 +1,27 @@
+{
+ "lib/_magma_everyday.py ::  :: from _magma import (MList, MReal, MRange, MSeq, MSet, MTuple, MagmaError, _COLLECT_MAX, _Fraction, _NOVAL, _UNDEF, _arg_error, #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "the import of the collection bound"
+ },
+ "lib/_magma_everyday.py :: _room :: if n > _COLLECT_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility",
+  "reason": "partitions and subsequences listed: the collection bound, their number known before any is made"
+ },
+ "lib/_magma_everyday.py :: _room :: raise MagmaError(\"a collection of more than %d elements is not supported yet\" % _COLLECT_MAX, \"'%s'\" % name) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility",
+  "reason": "partitions and subsequences listed: the collection bound, their number known before any is made"
+ }
+}

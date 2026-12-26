@@ -475,7 +475,8 @@ def Partition(*args):
     _m._complete(s, "Partition", "Sequence 1 must be complete")
     out, at = [], 0
     for n in lengths:
-        out.append(_like(s, items[at:at + n]))
+        # (a piece of a range is a range, printed as one, but for a single number)
+        out.append(MRange(items[at], items[at + n - 1], s.c) if isinstance(s, MRange) and n > 1 else _like(s, items[at:at + n]))
         at += n
     return _m._seq(out)
 
