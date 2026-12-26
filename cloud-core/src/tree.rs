@@ -362,9 +362,10 @@ impl Repo {
             return Err(TooLarge);
         }
         let mut out = Vec::new();
-        for id in content.iter().flatten() {
+        let ids = content.as_deref().unwrap_or_default();
+        for i in 0..ids.len() {
             let part = cache
-                .get(&self.key, &self.index, fetch, Kind::Data, id)
+                .next(&self.key, &self.index, fetch, Kind::Data, &ids[i..])
                 .await?;
             if out.len() + part.len() > size as usize {
                 return Err(CorruptBlob);

@@ -85,7 +85,11 @@ async function instance() {
         }
         api.clear();
         try {
-          send(await fetch!(text));
+          // ("<key>#<a>-<b>": of that object, the bytes from a to b)
+          const [, key, a, b] = /^(.*?)(?:#(\d+)-(\d+))?$/.exec(text)!;
+          const bytes = a === undefined ? await fetch!(key) : await fetch!(key, { start: Number(a), end: Number(b) });
+          // (whoever answers may give the whole object all the same, as HTTP allows)
+          send(a !== undefined && bytes.length > Number(b) - Number(a) + 1 ? bytes.subarray(Number(a), Number(b) + 1) : bytes);
         } catch (e) {
           api.clear();
           api.step(); // unwind the waiting operation, preserving the loaded index

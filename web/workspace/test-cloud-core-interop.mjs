@@ -28,7 +28,13 @@ if (mode === "write") {
   const key = await wasmCore.createKey(PASS);
   const repo = await wasmCore.open(config, key, PASS);
   const objects = new Map();
-  const fetch = async (k) => { if (!objects.has(k)) throw missing(); return objects.get(k); };
+  let fetched = 0;
+  const fetch = async (k, r) => {
+    if (!objects.has(k)) throw missing();
+    const bytes = r ? objects.get(k).subarray(r.start, r.end + 1) : objects.get(k);
+    fetched += bytes.length;
+    return bytes;
+  };
   const files = [0, 1, M - 1, M, M + 1, 8 * M + 1].map((n, j) => {
     const bytes = new Uint8Array(n);
     for (let i = 0; i < n; i++) bytes[i] = (i * 17 + j * 31) % 251;
@@ -40,11 +46,15 @@ if (mode === "write") {
   const head = await repo.snapshot(staged.snapshot, fetch);
   for (const f of files) ok(same(await repo.read(head, f.path, fetch), f.bytes), `the .wasm reads back ${f.bytes.length} bytes`);
   const pack = staged.objects.find((o) => o.role === "data");
+  // (of a large pack only the file's own bytes, or all of it from a server that knows no ranges)
+  fetched = 0;
+  ok(same(await repo.read(head, "f1", fetch), files[1].bytes) && fetched < M, `a file of one byte, in a pack of ${pack.bytes.length}: ${fetched} bytes fetched`);
+  ok(same(await repo.read(head, "f1", (k) => fetch(k)), files[1].bytes), "…and with whole objects for an answer");
   const good = pack.bytes;
   const flipped = good.slice(); flipped[flipped.length >> 1] ^= 1;
-  for (const [name, bytes] of [["truncated", good.slice(0, -1)], ["changed", flipped]]) {
+  for (const [name, bytes] of [["truncated", good.slice(0, good.length >> 1)], ["changed", flipped]]) {
     objects.set(pack.key, bytes);
-    ok(await kindOf(repo.read(head, "f1", fetch)) === "CorruptBlob", `a ${name} pack is CorruptBlob`);
+    ok(await kindOf(repo.read(head, "f5", fetch)) === "CorruptBlob", `a ${name} pack is CorruptBlob`);
   }
   objects.delete(pack.key);
   ok(await kindOf(repo.read(head, "f1", fetch)) === "MissingBlob", "a missing pack is MissingBlob");
@@ -67,7 +77,7 @@ if (mode === "write") {
     const config = new Uint8Array(readFileSync(join(root, "config")));
     const key = new Uint8Array(readFileSync(join(root, "keys", readdirSync(join(root, "keys"))[0])));
     const repo = await wasmCore.open(config, key, PASS);
-    const fetch = async (k) => { try { return new Uint8Array(readFileSync(join(root, k))); } catch { throw missing(); } };
+    const fetch = async (k, r) => { try { return new Uint8Array(readFileSync(join(root, k))).subarray(r?.start ?? 0, r ? r.end + 1 : undefined); } catch { throw missing(); } };
     await repo.loadIndex(readdirSync(join(root, "index")), fetch);
     const [a, b] = JSON.parse(readFileSync(join(dir, `rustic-${kind}.heads`), "utf8"));
     const first = await repo.snapshot(a, fetch), second = await repo.snapshot(b, fetch);
