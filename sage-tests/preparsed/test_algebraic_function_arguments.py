@@ -33,7 +33,7 @@ for v in (QQbar(_sage_const_1 /_sage_const_2 ), AA(_sage_const_4 ), QQbar(-_sage
     print([(f(v), parent(f(v))) for f in (sin, arctan)])
 print(bool(exp(V[_sage_const_0 ])*exp(-V[_sage_const_0 ]) == _sage_const_1 ), hash(exp(V[_sage_const_0 ])) == hash(exp(SR(V[_sage_const_0 ]))), floor(V[_sage_const_0 ]), ceil(V[_sage_const_1 ]))
 # the sign of a negative number goes out of odd and even functions, also after a substitution
-r = AA(_sage_const_3 ).sqrt(); h = r/_sage_const_2 
+r = AA(_sage_const_3 ).sqrt(); h = (r/_sage_const_2 )
 for f in [cos, sec, cosh, sech, sin, tan, csc, arctan, arcsin, arccos, arccot, sinh, tanh, coth, csch, arcsinh, arctanh]:
     print(f(-h), f(SR(-h)), f(SR.var('x')).subs(x=-h))
 print(all(bool(f(-v) == f(v)) for f in [cos, sec, cosh, sech] for v in (r, h)))
@@ -41,7 +41,7 @@ print(all(bool(f(-v) == -f(v)) for f in [sin, tan, cot, csc, arctan, arcsin, arc
 print(bool(arccos(-h) == pi - arccos(h)), (cos(-r) - cos(r)).n(), cos(r) - cos(AA(_sage_const_3 ).sqrt()), cos(-_sage_const_2 *r*x))
 print(sin(x).subs(x=-r), (x*cos(x) + arctan(x)**_sage_const_2 ).subs(x=-h), exp(-r), log(-r), cot(-r))
 # an imaginary number turns a function into its hyperbolic one, and each parity holds at complex numbers
-i = QQbar(-_sage_const_1 ).sqrt(); w = i*h; c = QQbar(_sage_const_2 ).sqrt()/_sage_const_3  + w/_sage_const_2 
+i = QQbar(-_sage_const_1 ).sqrt(); w = i*h; c = (QQbar(_sage_const_2 ).sqrt()/_sage_const_3  + w/_sage_const_2 )
 print([bool(f(w) == k*g(h)) for f, g, k in [(cos, cosh, _sage_const_1 ), (sin, sinh, I), (tan, tanh, I), (sec, sech, _sage_const_1 ), (csc, csch, -I), (sinh, sin, I), (cosh, cos, _sage_const_1 ), (tanh, tan, I), (coth, cot, -I), (sech, sec, _sage_const_1 ), (csch, csc, -I)]])
 print([bool(f(-v) == f(v)) for f in [cos, sec, cosh, sech] for v in (w, c)])
 print([bool(f(-v) == -f(v)) for f in [sin, tan, cot, csc, arctan, arcsin, arccot, arccsc, sinh, tanh, coth, csch, arcsinh] for v in (w, c)])
