@@ -350,9 +350,9 @@ TABLE = {
     "CartesianPower": (["structures"], "The Cartesian product of k copies of A."),
     "NumberOfComponents": (["structures"], "The number of factors of a Cartesian product."),
     "Component": (["structures"], "The i-th factor of a Cartesian product, as C[i]."),
-    "Rep": (["sets"], "An element of the set, sequence, product or finite field S, which is not empty."),
-    "Representative": (["sets"], "An element of S, as Rep."),
-    "Prune": (["sequences"], "S without its last element; also of a list, a tuple or a string."),
+    "Rep": (["sequences and sets"], "An element of the set, sequence, product or finite field S, which is not empty."),
+    "Representative": (["sequences and sets"], "An element of S, as Rep."),
+    "Prune": (["sequences and sets"], "S without its last element; also of a list, a tuple or a string."),
 }
 
 # name -> an example, written for Sagebrush: Magma input after the prompt
