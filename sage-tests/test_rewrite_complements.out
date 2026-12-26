@@ -1,0 +1,33 @@
+1.0 Real Field with 8 bits of precision
+1.00000000000000 Real Field with 53 bits of precision
+1.62259276829213e32 Real Field with 53 bits of precision
+3.70013809204102 Real Field with 53 bits of precision
+1.00000000000000 Real Field with 53 bits of precision
+NaN Real Field with 53 bits of precision
+4.37500000000000 Real Field with 53 bits of precision
+3 Integer Ring
+TypeError either m or x-m must be an integer
+2.03731649089605 Real Field with 53 bits of precision
+0.000000000000000 Real Field with 53 bits of precision
+1.0 Real Field with 6 bits of precision
+130000. Real Field with 9 bits of precision
+TypeError either m or x-m must be an integer
+0.00 Real Field with 10 bits of precision
+1.0000000000000000000000 Real Field with 80 bits of precision
+0 Rational Field
+1095939/1953125 Rational Field
+257 Integer Ring
+9007199254740993 Integer Ring
+1.00000000000000 Real Field with 53 bits of precision
+1.6225927682921336e+32 Real Double Field
+1.00000000000000 Real Field with 53 bits of precision
+OverflowError m must fit in an unsigned long
+OverflowError m must fit in an unsigned long
+-1.84467440737096e19 Real Field with 53 bits of precision
+0.000000000000000 Real Field with 53 bits of precision
+0.000000000000000 Real Field with 53 bits of precision
+ValueError cannot convert float NaN to integer
+OverflowError cannot convert float infinity to integer
+TypeError either m or x-m must be an integer
+TypeError cannot coerce arguments: no canonical coercion from <class 'bytearray'> to Symbolic Ring
+binomial(7, NaN) Symbolic Ring

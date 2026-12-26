@@ -1,0 +1,38 @@
+t/t t/t t^2/t True True
+((2*(a + 1)*a)*t^4*u^2 + (2*a + 2)*t^4*u + (2*a + 2)*t^3*u^2 + 2*a^2*t^2*u + 2*a*t^2 + 2*a*t*u)/(a^2*t^4*u^2 + 2*a*t^4*u + 2*a*t^3*u^2 + t^4 + 2*t^3*u + t^2*u^2)
+(((a + 1)^2)*t^4*u^2 + (2*(a + 1)*a)*t^2*u + a^2)/(a^2*t^4*u^2 + 2*a*t^4*u + 2*a*t^3*u^2 + t^4 + 2*t^3*u + t^2*u^2)
+0
+(((a + 1)*a)*t^4*u^2 + (a + 1)*t^4*u + (a + 1)*t^3*u^2 + a^2*t^2*u + a*t^2 + a*t*u)/(((a + 1)*a)*t^4*u^2 + (a + 1)*t^4*u + (a + 1)*t^3*u^2 + a^2*t^2*u + a*t^2 + a*t*u)
+((a + 1)*t^3*u + a*t^2*u + t^2 + t*u + a*t)/(a*t^3*u + t^3 + t^2*u)
+((a + 1)*t^3*u + a*t)/(a*t^2*u + t^2 + t*u)
+(((a + 1)^2)*t^4*u^2 + (2*(a + 1)*a)*t^2*u + a^2)/(a^2*t^4*u^2 + 2*a*t^4*u + 2*a*t^3*u^2 + t^4 + 2*t^3*u + t^2*u^2)
+True True False (3*a + 2)/(2*a + 3) ((a + 1)*t^3 + a)/(a*t^3 + 2*t^2)
+u/u^2 (-t)/u^2 1/a*t + 1/a*u
+t^2 - u^2 t - u True True
+a*t + b*u a*t + b*u True True
+t^4 t^3 True True
+t*u + u u True True
+t + u 2 True False
+a*t + b*u 3 True False
+t*u + u^2 t + u True True
+t^2 + 2*t + 1 t + 1 True True
+t*u t^2*u^2 True True
+-t + u t - u True True
+t^3 + u^3 t + u True True
+b*t + a*u t*u + 1 True True
+0 t + 2*u True True
+t 2 True
+0 t False
+t a True
+3*t + 2*u 6 True
+t*u 6 True
+0 u^2 False
+0 1 False
+0 1 False
+0 u False
+2*t + 3*u 12 True
+t + a*u a^2 True
+2*b*t + u 6*a*b True
+r^2 - r*s
+r^2 - r*s
+r^2 - r*s

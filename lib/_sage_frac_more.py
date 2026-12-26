@@ -93,11 +93,13 @@ def _pfd_zz(n, d, R):
 def mfraction_hash(self):
     from _sage_mpoly import MPolynomial, _sa
     n, d = self._num, self._den
-    if d == 1:
+    if not n or d == 1:
         # (as Sage: hash(F(x)) == hash(x))
         return hash(n)
     # equal fractions hash alike: x/(-y) and (-x)/y, 3/(6*y) and 1/(2*y)
     R = n._ring
+    if R._base is _sa().SR:
+        raise TypeError("Cannot hash an unreduced symbolic fraction")
     dom = R._dom
     c = d._leading()[1]
     if R._base is _sa().ZZ:
@@ -109,6 +111,9 @@ def mfraction_hash(self):
 def mfraction_reduce(num, den):
     from _sage_mpoly import _exact_div, _flat_element, _flat_ring, _gcd, _is_poly_ring, _unflat_element
     ring = num._ring
+    # rewritten from public sources: Sage 10.10 printed answers
+    if ring._base is _sa().SR:
+        return num, den
     if not num._d:
         return num, ring.one()
     if den == 1:

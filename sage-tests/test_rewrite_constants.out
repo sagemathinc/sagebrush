@@ -1,0 +1,52 @@
+False
+False
+False
+True
+False
+False
+True
+False
+True
+False
+False
+False
+False
+False
+False
+False
+False
+False
+False
+True
+True
+True
+True
+True
+False
+False
+False False e^(-I) 1 sgn(e^I)
+False False e^I 1 sgn(e^(-I))
+False False e^(-I + 2) e^2 sgn(e^(I + 2))
+False False -1/2*I*pi 1/2*pi sgn(1/2*I*pi)
+False False -I*pi pi sgn(I*pi)
+False False log(-I + 1) abs(log(I + 1)) sgn(log(I + 1))
+False False -3*I 3 sgn(3*I)
+True True 3 3 1
+True False 1.414213562373095? 1.414213562373095? 1
+True True 2 2 1
+True False 3/5 3/5 1
+True False 1/2 1/2 1
+False True -1 1 -1
+True False 2.25000000000000 2.25000000000000 1
+True False 1.00000000000000 1.00000000000000 1
+False False -3.00000000000000*I 3.00000000000000 sgn(3.00000000000000*I)
+False False 2.0 + 1.0*I 2.23606797749979 sgn(2.0 - 1.0*I)
+True False +Infinity +Infinity 1
+False False -Infinity +Infinity -1
+False False -I*sinh(1) sinh(1) sgn(I*sinh(1))
+True False cosh(1) cosh(1) 1
+False False -I*tanh(1) tanh(1) sgn(I*tanh(1))
+cos(log(p)) sin(log(p)) p^(-I)
+cos(log(3)) sin(log(3)) 3^(-I)
+cos(log(7)) -sin(log(7)) 7^I
+cos(5) sin(5) e^(-5*I)

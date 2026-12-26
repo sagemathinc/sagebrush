@@ -1600,7 +1600,7 @@ def ring_names(names, n=None):
         if not name:
             raise ValueError("variable name must be nonempty")
         if not name.replace("_", "").isalnum():
-            raise ValueError("variable name '%s' is not alphanumeric" % name)
+            raise ValueError("variable name %r is not alphanumeric" % name)
         if not name[0].isalpha():
             raise ValueError("variable name '%s' does not start with a letter" % name)
         if name in seen:

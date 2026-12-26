@@ -5477,6 +5477,8 @@ def binomial(n, k):
             pass
     if isinstance(n, str) or isinstance(k, str):
         raise TypeError("cannot coerce arguments: no canonical coercion from <class 'str'> to Symbolic Ring")
+    if isinstance(k, bytearray):
+        raise TypeError("cannot coerce arguments: no canonical coercion from <class 'bytearray'> to Symbolic Ring")
     return _binom_general(n, k)
 
 
@@ -5490,6 +5492,8 @@ def _binomial_order(n, k):
     try:
         order = _int_value(value)
     except (TypeError, ValueError, OverflowError):
+        if _real_kind(value) in ("rr", "float") and value != value and _real_kind(n) != "rdf":
+            return None
         # A real field admits a complement with AA, but not with QQbar.
         if (_algebraic(n) and _real_kind(value)) or (_algebraic(value) and _real_kind(n)):
             from _sage_qqbar import QQbar
@@ -5505,12 +5509,18 @@ def _binomial_order(n, k):
             if not _algebraic(value) and hasattr(value, "_is_rational") and not value._is_rational():
                 raise ValueError("An algebraic binomial order must be an integer.") from None
             raise ValueError("Cannot coerce non-integral Algebraic Real %s to Integer" % value) from None
+        a = _py_number(n._s) if isinstance(n, _Expr) and n.is_numeric() else n
+        real_pair = ((_real_kind(a) and (isinstance(value, _Fraction) or _real_kind(value)))
+                     or (_real_kind(value) and isinstance(a, (int, _Fraction))))
         try:
-            a = _py_number(n._s) if isinstance(n, _Expr) and n.is_numeric() else n
+            if real_pair:
+                return _int_value(a - value)
             a = _real_qq(a) if _real_kind(a) else a
             b = _real_qq(value) if _real_kind(value) else value
             return _int_value(a - b)
-        except (TypeError, ValueError, OverflowError):
+        except (TypeError, ValueError, OverflowError) as err:
+            if real_pair and isinstance(err, (ValueError, OverflowError)):
+                raise
             if (_poly_like(n) or (isinstance(k, _Expr) and not k.is_numeric())
                     or (_real_kind(n) and n != n)
                     or (isinstance(n, _Expr) and not n.is_numeric())):
@@ -5566,6 +5576,8 @@ def _binom_general(n, k):
             if _symbolic(k):
                 raise RuntimeError("indeterminate expression: infinity * f(x) encountered.")
             raise NotImplementedError("nonintegral binomial order at infinity is unavailable")
+        if _real_kind(k) and k != k:
+            return _symbolic_fun("@binomial", RDF(n) if type(n) is float else n, k)
         return _symbolic_fun("binomial", n, k)
     if isinstance(n, int):
         return _int_kind(n, k)(_choose_integer(int(n), order))
@@ -5580,6 +5592,11 @@ def _binom_general(n, k):
             if n != n:
                 return n if order > 0 else field(int(order == 0))
             raise ValueError("cannot convert NaN or infinity to Pari float") from None
+        # rewritten from public sources: Sage 10.10 printed answers (width)
+        if a.denominator == 1 and a >= 0:
+            order = min(order, int(a) - order)
+        if order > 0 and order.bit_length() > 64:
+            raise OverflowError("m must fit in an unsigned long")
         result = _choose_rational(_Fraction(a), order)
         try:
             return field(_q(result))
@@ -6041,7 +6058,7 @@ def sqrt(x, prec=None, extend=None, all=False):
         return x.sqrt()
     # (Expression.sqrt: of a relation it stays sqrt(x == 4), as Sage)
     r = x.sqrt() if isinstance(x, _Expr) else _expr(x) ** _Fraction(1, 2)
-    if not isinstance(x, _Expr):
+    if not isinstance(x, _Expr) and not r._s.startswith("z"):
         v = _py_number(r._s)
         if v is not None:
             return v

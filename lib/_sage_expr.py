@@ -1461,6 +1461,21 @@ class Expression:
         return r
     def __pos__(self): return self
     def __abs__(self):
+        if self._s in ("c+", "c-"):
+            return Expression("c+")
+        if self._s.startswith("M"):
+            factors = self.operands()
+            if any(v._s.startswith("z") for v in factors) and self.is_constant():
+                return _m.prod(abs(v) for v in factors)
+        if self._s.startswith("P"):
+            base, exponent = self.operands()
+            if _positive_base_complex_power(base, exponent):
+                return base ** exponent.real()
+            if base._s.startswith("z") and exponent._s == "n1/2;":
+                return abs(base).sqrt()
+        if self._s.startswith(("P", "M", "F")) and self.is_constant():
+            if self._op()[0] in ("pow", "mul", "fun:cosh", "fun:sinh", "fun:tanh", "fun:log") and self.is_positive():
+                return self
         r = _one("fun", "abs", self._s)
         if _ASSUMPTIONS and r._op()[0] == "fun:abs":
             sg = _sign_of(self)
@@ -2186,6 +2201,8 @@ class Expression:
             (True, True, False)
         """
         v = _py_number(self._s)
+        if _algebraic(v):
+            return v.is_integer()
         if isinstance(v, int) and not isinstance(v, float):
             return True
         # a symbol declared or assumed integer or even (not 'odd', as Sage), a solution family's integer
@@ -2203,6 +2220,15 @@ class Expression:
             k = _py_number(op[2])
             return isinstance(k, int) and k >= 0 and Expression(op[1]).is_integer()
         return op[0] in ("add", "mul", "fun:abs", "fun:factorial") and all(Expression(t).is_integer() for t in op[1:])
+
+    def is_positive(self):
+        """Whether this expression is known to be real and positive."""
+        if self._s.startswith(("f", "d", "m")):
+            return bool(_py_number(self._s) > 0)
+        if self._s.startswith(("g", "h", "w")):
+            z = _py_number(self._s)
+            return bool(z.imag() == 0 and z.real() > 0)
+        return self.is_real() and _is_positive(self, sage=True)
 
     def is_real(self):
         """Whether the expression is known to be real: real constants,
@@ -3644,7 +3670,22 @@ class Expression:
             sage: (1 + I).conjugate(), (2 - 3*I).conjugate()
             (-I + 1, 3*I + 2)
         """
+        value = _atom(self._s)
+        if value is not None:
+            return Expression(_atom_s(value.conjugate()))
+        if self._s.startswith(("g", "h", "w")):
+            return _expr(_py_number(self._s).conjugate())
+        if self._s.startswith("P"):
+            base, exponent = self.operands()
+            if _positive_base_complex_power(base, exponent):
+                return base ** exponent.conjugate()
         if not self.is_numeric() and self.is_constant():
+            op = self._op()
+            if op[0] == "fun:log" and len(op) == 2 and op[1].startswith("z"):
+                return log(Expression(op[1]).conjugate())
+            if self._s.startswith(("A", "M")) and any(s.startswith("z") for s in _leaves(self._s)):
+                parts = [v.conjugate() for v in self.operands()]
+                return sum(parts) if self._s.startswith("A") else _m.prod(parts)
             # Keep the operation symbolic even when the first rectangle
             # straddles a cut. Conjugate the result of each refinement.
             # (a constant that is real by its form is its own)
@@ -3724,9 +3765,23 @@ def _known_sign(b):
     return "*" if _is_real(b) else "?"
 
 
+def _positive_base_complex_power(base, exponent):
+    """A positive finite base raised to a nonreal Gaussian rational."""
+    return exponent._s.startswith("z") and base._s != "c+" and _is_positive(base, sage=True)
+
+
 def _real_imag(e, k):
     """The real part (k = 0) or the imaginary part (k = 1) of the constant e: in closed form where that serves as well
     as a double (lib/_sage_parts.py), else a double."""
+    if e._s in ("c+", "c-"):
+        return _expr(0) if k else e
+    if e._s.startswith("P"):
+        base, exponent = e.operands()
+        if _positive_base_complex_power(base, exponent):
+            y = exponent.imag()
+            angle = abs(y) * log(base)
+            part = (sin if k else cos)(angle)
+            return base ** exponent.real() * (-part if k and _py_number(y._s) < 0 else part)
     if e._names():
         raise NotImplementedError("real and imaginary parts of expressions with variables")
     if _is_directed(e._s):
@@ -3747,7 +3802,7 @@ def _number_parts(e):
         return None
     zero = Expression("n0/1;")
     r = _call("number", e._s)
-    if r[0] in ("q", "m"):
+    if r[0] in ("q", "m") or e._s.startswith("d"):
         # (a rational, or a real of RealField(p): itself and an exact 0, as Sage)
         return e, zero
     if r[0] == "z":
@@ -3762,6 +3817,8 @@ def _number_parts(e):
         return tuple(Expression("m%s;" % q) for q in parts[:2])
     if r[0] == "f" and r[3:4] in (["RDF"], ["CDF"]):
         # (a part of an element of RDF or CDF is one of RDF: SR(CDF(1, 2)).real_part() is 1.0)
+        if not float(r[2]):
+            return e, zero
         return tuple(Expression("d%s;" % _bits(float(q))) for q in r[1:3])
     c = complex(e)
     return _expr(c.real), _expr(c.imag) if c.imag else zero
@@ -6275,7 +6332,7 @@ def _even_root_real(b, x, sage):
     real, k even and k*x an integer (sqrt(u^2) = abs(u), sqrt(p*u^2); not
     (u^2)^(1/3) or sqrt(u^(2*n)))."""
     q = _py_number(x._s) if x.is_numeric() else None
-    if q is None or _inexact(q) or isinstance(q, complex):
+    if not isinstance(q, (int, _Fraction)):
         return False
     for f in (b.operands() if b._op()[0] == "mul" else [b]):
         if _is_positive(f, sage):
@@ -6303,6 +6360,10 @@ def _is_real(e, sage=False):
         return _atom(e._s)._is_real()
     if e.is_numeric():
         q = _py_number(e._s)
+        if e._s.startswith(("g", "h", "w")):
+            return bool(q.imag() == 0)
+        if e._s.startswith("d"):
+            return True
         if q is not None and q != q:
             return False  # NaN
         try:
@@ -6731,6 +6792,11 @@ def _arc_hyp_point(name, x):
     return type(x)(v.real, v.imag)
 
 
+# rewritten from public sources: Sage 10.10 printed answers, Euler's formula
+_IMAGINARY_AXIS = {"sin": "sinh", "cos": "cosh", "tan": "tanh",
+                   "sinh": "sin", "cosh": "cos", "tanh": "tan"}
+
+
 def _function(name, numeric=None, cnumeric=None):
     """A Sage function: numerical on floats, exact or symbolic otherwise
     (sin(0) = 0, sin(pi/6) = 1/2, sin(1) stays sin(1))."""
@@ -6804,6 +6870,23 @@ def _function(name, numeric=None, cnumeric=None):
             if h is not None:
                 return h()
             raise
+        if name in _IMAGINARY_AXIS and ss[0].startswith("z0/1;"):
+            y = Expression(ss[0]).imag()
+            v = _one("fun", _IMAGINARY_AXIS[name], y._s)
+            return v if name in ("cos", "cosh") else I * v
+        if name == "sgn":
+            s = ss[0]
+            if s in ("c+", "c-"):
+                return _expr(1 if s == "c+" else -1)
+            if s.startswith(("f", "d", "m", "g", "h", "w")):
+                q = _py_number(s)
+                if s.startswith(("g", "h", "w")):
+                    if q.imag() != 0:
+                        return _one("fun", "@sgn", s)
+                    q = q.real()
+                if q != q:
+                    raise ValueError("NaN has no sign")
+                return _expr(_sgn(q))
         r = Expression(_call("fun", name, *ss)[0])
         if _ASSUMPTIONS and name in ("sin", "cos", "tan") and len(args) == 1 and r._op()[0] == "fun:" + name:
             k = _integer_multiple_of_pi(_expr(args[0]))
@@ -13116,12 +13199,12 @@ class MathJax:
     def __call__(self, x, combine_all=False):
         return self.eval(x, combine_all=combine_all)
 
-    def eval(self, x, combine_all=False, mode="display"):
+    def eval(self, x, globals=None, locals=None, mode="display", combine_all=False):
         if mode not in _MATHJAX_MODES:
             raise ValueError("mode must be either 'display', 'inline', 'display_left' or 'plain'")
         parts = x if combine_all and isinstance(x, tuple) else (x,)
         body = " ".join(_mathjax_body(item) for item in parts)
-        text = _MATHJAX_MODES[mode] % (_mathjax_macros(body) + body)
+        text = _MATHJAX_MODES[mode] % (_mathjax_macros(body) + body).replace("<", "&lt;")
         return text if mode == "plain" else MathJaxExpr(text)
 
 
