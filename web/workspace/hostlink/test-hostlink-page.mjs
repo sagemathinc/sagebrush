@@ -843,6 +843,32 @@ try {
     ok(left.length === 0, "O-2: …nor signed out 1 to 12 ms in, wherever that falls", left);
     ok(P.errors.length === 0, "O-2: no exceptions", P.errors);
   }
+  // ---- one host forgotten: "Forgot" is said once the copies of its chats are gone, or says when they go
+  {
+    const P = await B.tab(); await go(P, site + "/agents/"); await P.ev(`h.forget()`);
+    const one = { id: H.keys.id, name: "lab box", key: "A".repeat(43), port: 9, paired: 1 }, two = { ...one, id: H2.keys.id, name: "box two" };
+    for (const [other, with_] of [[null, "the only host"], [two, "another host stays"]]) {
+      const args = `${JSON.stringify(one)}, ${JSON.stringify(other)}`, stays = other ? two.id : "";
+      const r = await P.ev(`o.forgetOne(${args}, 700)`);
+      ok(r.told && /^Forgot lab box here\./.test(r.said) && !/copies/.test(r.said) && r.left.join() === stays, `P-10: Forget (${with_}), the copies' database slow to answer: said, and the copies are gone`, r);
+      ok(r.first?.answered && r.first.at >= 700, `P-10: …(${with_}) and nothing said before it answered`, r);
+      await P.ev(`h.forget()`);
+      const n = await P.ev(`o.forgetOne(${args}, null)`);
+      ok(n.told && /^Forgot lab box here\..* The copies of its chats here go when the Agents page is next opened\.$/.test(n.said) && n.left.includes(one.id) && n.first?.at >= 2900, `P-10: …(${with_}) without an answer: said all the same, after 3 s, and when they go`, n);
+      // (and so they do, in the classic UI; in the next one the hosts' own page sees to it (test-host-chats))
+      await go(P, site + "/agents/?ui=classic");
+      ok(await until(async () => (await P.ev(`o.copies()`)).join() === stays, 5000), `P-10: …(${with_}) the classic page opened next: they're gone, and only they`, await P.ev(`o.copies()`));
+      await P.ev(`h.forget()`);
+      const out = await P.ev(`o.forgetOne(${args}, 700, true)`);
+      ok(out.told === false && out.said === "" && out.first === null, `P-10: …(${with_}) another tab's sign-out heard while the copies are deleted: nothing said of that host`, out);
+      await P.ev(`h.forget()`);
+    }
+    const slow = await P.ev(`o.known("slow", 300)`), fails = await P.ev(`o.known("fails")`), held = await P.ev(`o.known("held", 300)`);
+    ok(slow.known === true && slow.gone, "P-10: a copy slow to be deleted: waited for", slow);
+    ok(fails.known === false, "P-10: one that can't be deleted isn't said to be gone", fails);
+    ok(held.known === true && held.gone, "P-10: the copies' database in use in another tab for a moment: waited for", held);
+    ok(P.errors.length === 0, "P-10: no exceptions", P.errors);
+  }
   // ---- another tab's sign-out heard only as this tab writes a key or a chat's copy, the deletion done before: taken back
   {
     const P = await B.tab(); await go(P, site + "/agents/"); await P.ev(`h.forget()`);
