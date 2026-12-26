@@ -122,7 +122,7 @@ fn operations_past_the_old_caps() {
 
     // a phase before the word ledger (the lcm of the denominators) is asked
     // for at its closed form, before it runs
-    let den = format!("1/3{}", "0".repeat(16_000_000));
+    let den = format!("1/3{}", "0".repeat(19_000_000));
     for (f, b, what) in [
         ("qpoly_mul", "1,1", "this product of polynomials"),
         ("qpoly_clear", "", "clearing a polynomial's denominators"),

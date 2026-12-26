@@ -19,6 +19,11 @@
   "owner": "zpoly_divrem",
   "reason": "zpoly_divrem's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes) or a test assertion: refuses nothing itself"
  },
+ "engine/arith/src/ledger.rs :: ask :: pub(crate) limit: Cell<u64>, #0": {
+  "class": "none",
+  "owner": "qpoly ops",
+  "reason": "the bytes from which a call asks the memory ledger, and what it was lent so far: refuses nothing itself"
+ },
  "engine/arith/src/ledger.rs :: cap :: pub(crate) fn cap(&self) -> usize { #0": {
   "class": "none",
   "owner": "zpoly_divrem",
@@ -34,10 +39,10 @@
   "owner": "zpoly_divrem",
   "reason": "zpoly_divrem's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes) or a test assertion: refuses nothing itself"
  },
- "engine/arith/src/ledger.rs :: from :: pub(crate) limit: Cell<u64>, #0": {
+ "engine/arith/src/ledger.rs :: from :: pub const UNASKED: u64 = crate::zmul::PEAK_MAX; #0": {
   "class": "none",
-  "owner": "zpoly_divrem",
-  "reason": "zpoly_divrem's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes) or a test assertion: refuses nothing itself"
+  "owner": "qpoly ops",
+  "reason": "the bytes from which a call asks the memory ledger, and what it was lent so far: refuses nothing itself"
  },
  "engine/arith/src/ledger.rs :: ledger_charges_are_tagged :: let led = Words::new(u64::MAX); #0": {
   "class": "none",
@@ -74,6 +79,21 @@
   "owner": "engine arith (big-integer wire decoder)",
   "reason": "test code: the ledger's charges land in their meter families; refuses nothing itself"
  },
+ "engine/arith/src/ledger.rs :: lent :: lent: Cell::new(if lender.is_some() { UNASKED / 8 } else { u64::MAX }), #0": {
+  "class": "none",
+  "owner": "qpoly ops",
+  "reason": "the bytes from which a call asks the memory ledger, and what it was lent so far: refuses nothing itself"
+ },
+ "engine/arith/src/ledger.rs :: lent :: limit: Cell::new(limit), #0": {
+  "class": "none",
+  "owner": "qpoly ops",
+  "reason": "the bytes from which a call asks the memory ledger, and what it was lent so far: refuses nothing itself"
+ },
+ "engine/arith/src/ledger.rs :: lent :: pub(crate) fn lent(limit: u64, beside: u64, lender: &Lent) -> Words { #0": {
+  "class": "none",
+  "owner": "qpoly ops",
+  "reason": "the bytes from which a call asks the memory ledger, and what it was lent so far: refuses nothing itself"
+ },
  "engine/arith/src/ledger.rs :: limit :: pub fn limit(&self) -> u64 { #0": {
   "class": "none",
   "owner": "zpoly_divrem",
@@ -89,6 +109,11 @@
   "owner": "qpoly_divrem",
   "reason": "qpoly_divrem's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes) or a test assertion: refuses nothing itself"
  },
+ "engine/arith/src/ledger.rs :: new :: Words::lent(limit, 0, &None) #0": {
+  "class": "none",
+  "owner": "qpoly ops",
+  "reason": "the bytes from which a call asks the memory ledger, and what it was lent so far: refuses nothing itself"
+ },
  "engine/arith/src/ledger.rs :: new :: led.note(tag, cap as u64); #0": {
   "class": "none",
   "owner": "zpoly_divrem",
@@ -100,11 +125,6 @@
   "reason": "zpoly_divrem's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes) or a test assertion: refuses nothing itself"
  },
  "engine/arith/src/ledger.rs :: new :: let b = Buf { v: alloc(led, cap)?, led, tag }; #0": {
-  "class": "none",
-  "owner": "zpoly_divrem",
-  "reason": "zpoly_divrem's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes) or a test assertion: refuses nothing itself"
- },
- "engine/arith/src/ledger.rs :: new :: limit: Cell::new(limit), #0": {
   "class": "none",
   "owner": "zpoly_divrem",
   "reason": "zpoly_divrem's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes) or a test assertion: refuses nothing itself"
@@ -159,5 +179,15 @@
   "class": "none",
   "owner": "zpoly_divrem",
   "reason": "zpoly_divrem's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/ledger.rs :: words_past_the_unasked_are_lent_first :: let led = Words::lent(u64::MAX / 8, 10, &lender); #0": {
+  "class": "none",
+  "owner": "qpoly ops",
+  "reason": "the bytes from which a call asks the memory ledger, and what it was lent so far: refuses nothing itself"
+ },
+ "engine/arith/src/ledger.rs :: words_past_the_unasked_are_lent_first :: let led = Words::lent(u64::MAX / 8, free + 101, &lender); #0": {
+  "class": "none",
+  "owner": "qpoly ops",
+  "reason": "the bytes from which a call asks the memory ledger, and what it was lent so far: refuses nothing itself"
  }
 }

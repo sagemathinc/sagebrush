@@ -73,51 +73,39 @@
   "owner": "zpoly_divrem",
   "reason": "zpoly_divrem's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes) or a test assertion: refuses nothing itself"
  },
- "engine/arith/src/pdivrem.rs :: reply_q :: Fault::Overrun => format!(\"the denominators' lcm needs more than {} word operations (fewer or simpler denominators per call)\", pa.limit), #0": {
-  "class": "1+3",
-  "disposition": {
-   "1": "shared",
-   "3": {
-    "followup": "FU-B18-3"
-   }
-  },
-  "owner": "qpoly_divrem",
-  "reason": "qpoly_divrem's fixed caps (zmul's request and peak; its own work cap DIVREM_Q_WORK_MAX = 2^29, calibrated in time) with its lcms and division metered and its memory on the live word ledger; each refusal names the cap and the way around it"
- },
- "engine/arith/src/pdivrem.rs :: reply_q :: if fixed > cap { #0": {
-  "class": "1+3",
-  "disposition": {
-   "1": "shared",
-   "3": {
-    "followup": "FU-B18-3"
-   }
-  },
-  "owner": "qpoly_divrem",
-  "reason": "qpoly_divrem's fixed caps (zmul's request and peak; its own work cap DIVREM_Q_WORK_MAX = 2^29, calibrated in time) with its lcms and division metered and its memory on the live word ledger; each refusal names the cap and the way around it"
- },
- "engine/arith/src/pdivrem.rs :: reply_q :: let cap = caps.int.peak / 8; #0": {
+ "engine/arith/src/pdivrem.rs :: reply_q_lent :: Fault::Overrun => format!(\"the denominators' lcm needs more than {} word operations (fewer or simpler denominators per call)\", pa.limit), #0": {
   "class": "none",
-  "owner": "qpoly_divrem",
-  "reason": "qpoly_divrem's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes) or a test assertion: refuses nothing itself"
+  "owner": "qpoly ops",
+  "reason": "a figure of the admitted plan or its fault text: the ops pass NO_CAPS, so only a call within fixed caps (the tests) meets it"
  },
- "engine/arith/src/pdivrem.rs :: reply_q :: let led = Words::new(plan.limit); #0": {
+ "engine/arith/src/pdivrem.rs :: reply_q_lent :: if fixed > cap { #0": {
   "class": "none",
-  "owner": "qpoly_divrem",
-  "reason": "qpoly_divrem's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes) or a test assertion: refuses nothing itself"
+  "owner": "qpoly ops",
+  "reason": "a figure of the admitted plan or its fault text: the ops pass NO_CAPS, so only a call within fixed caps (the tests) meets it"
  },
- "engine/arith/src/pdivrem.rs :: reply_q :: let mut m = Meter::new(pa.limit); #0": {
+ "engine/arith/src/pdivrem.rs :: reply_q_lent :: let cap = caps.int.peak / 8; #0": {
   "class": "none",
-  "owner": "qpoly_divrem",
-  "reason": "qpoly_divrem's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes) or a test assertion: refuses nothing itself"
+  "owner": "qpoly ops",
+  "reason": "a figure of the admitted plan or its fault text: the ops pass NO_CAPS, so only a call within fixed caps (the tests) meets it"
  },
- "engine/arith/src/pdivrem.rs :: reply_q :: let plan = Plan { n, m: mm, k: if n >= mm { n - mm + 1 } else { 0 }, fixed, limit: cap - fixed, work: pa.limit }; #0": {
+ "engine/arith/src/pdivrem.rs :: reply_q_lent :: let led = Words::lent(plan.limit, plan.fixed - r.div_ceil(8), &lender); #0": {
   "class": "none",
-  "owner": "qpoly_divrem",
-  "reason": "qpoly_divrem's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes) or a test assertion: refuses nothing itself"
+  "owner": "qpoly ops",
+  "reason": "a figure of the admitted plan or its fault text: the ops pass NO_CAPS, so only a call within fixed caps (the tests) meets it"
  },
- "engine/arith/src/pdivrem.rs :: reply_z :: let led = Words::new(plan.limit); #0": {
+ "engine/arith/src/pdivrem.rs :: reply_q_lent :: let mut m = Meter::new(pa.limit); #0": {
   "class": "none",
-  "owner": "zpoly_divrem",
-  "reason": "zpoly_divrem's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes) or a test assertion: refuses nothing itself"
+  "owner": "qpoly ops",
+  "reason": "a figure of the admitted plan or its fault text: the ops pass NO_CAPS, so only a call within fixed caps (the tests) meets it"
+ },
+ "engine/arith/src/pdivrem.rs :: reply_q_lent :: let plan = Plan { n, m: mm, k: if n >= mm { n - mm + 1 } else { 0 }, fixed, limit: cap - fixed, work: pa.limit }; #0": {
+  "class": "none",
+  "owner": "qpoly ops",
+  "reason": "a figure of the admitted plan or its fault text: the ops pass NO_CAPS, so only a call within fixed caps (the tests) meets it"
+ },
+ "engine/arith/src/pdivrem.rs :: reply_z_lent :: let led = Words::lent(plan.limit, plan.fixed - r.div_ceil(8), &lender); #0": {
+  "class": "none",
+  "owner": "qpoly ops",
+  "reason": "a figure of the admitted plan or its fault text: the ops pass NO_CAPS, so only a call within fixed caps (the tests) meets it"
  }
 }

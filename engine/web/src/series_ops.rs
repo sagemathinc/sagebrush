@@ -69,11 +69,6 @@ pub const SERIES_MAX_REQUEST: usize = 1 << 24;
 /// series_euler's and sigma_table's requests: scalars only.
 pub const SMALL_MAX_REQUEST: usize = 256;
 
-/// An op with no cap of its own.
-const fn unlimited(name: &'static str, run: fn(&str, &SeriesOp) -> Result<String, String>) -> SeriesOp {
-    SeriesOp { name, max_request: usize::MAX, peak: u64::MAX, work: u64::MAX, run }
-}
-
 // (the peaks: the largest of the closed forms over the admitted corners, 53.3
 // MiB for the series ops and 29.0 MiB for sigma_table, with room; the
 // corner test in tests/series_ops.rs checks them)
@@ -104,6 +99,11 @@ pub static OPS: [SeriesOp; 17] = [
     unlimited("qpoly_eval", qpoly_eval),
     unlimited("zpoly_fdiv", zpoly_fdiv),
 ];
+
+/// An op with no cap of its own.
+const fn unlimited(name: &'static str, run: fn(&str, &SeriesOp) -> Result<String, String>) -> SeriesOp {
+    SeriesOp { name, max_request: usize::MAX, peak: u64::MAX, work: u64::MAX, run }
+}
 
 /// The admitted request's path: run, then the reply text (an error reply
 /// carries "internal" for a failed proved invariant).
