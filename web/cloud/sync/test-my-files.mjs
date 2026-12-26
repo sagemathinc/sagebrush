@@ -762,6 +762,20 @@ try {
     await trySend(b);
     const v31 = await b.ev(`view()`);
     ok(v31.state === "saved" && (await b.ev(`get("/beside-odd.txt")`)) === "synced all the same" && /only in Cloud, can't be opened here/.test(v31.line), "31: a name this browser doesn't allow: only in Cloud, said, the rest synced", v31);
+    // (what another version of the page keeps in My files, agreed on by that version in this very browser)
+    const kept = ".sagebrush/global/page-000000000000-1.jsonl", line = '{"v":1}\n';
+    await a.ev(`(t.put(${J(kept)}, ${J(line)}), t.sync().then((s) => s.state))`);
+    await trySend(b);
+    const seen = await b.ev(`view()`), agreed = await b.ev(`(async () => {
+      const sha = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(${J(line)})))].map((x) => x.toString(16).padStart(2, "0")).join("");
+      for (const k of Object.keys(localStorage)) { let x; try { x = JSON.parse(localStorage[k]); } catch { continue; } if (!x?.files?.["beside-odd.txt"]) continue; delete x.unread?.[${J(kept)}]; x.files[${J(kept)}] = sha; localStorage[k] = JSON.stringify(x); return true; }
+      return false;
+    })()`);
+    await reload(b, 1); await b.ev(`boot({ device: "dev-b" })`); await quiet(b.until(`view().state === "saved"`, 30000));
+    await b.ev(`put("/after-another-version.txt", "x")`); await trySend(b);
+    await a.ev(`t.sync().then((s) => s.state)`);
+    const there = await a.ev(`[t.text(${J(kept)}), t.text("after-another-version.txt")]`);
+    ok(agreed && J(there) === J([line, "x"]) && !/page-0/.test(seen.line) && (await b.ev(`get("/${kept}")`)) === null, "31: files another version of the page keeps in My files: never taken as removed for not being here, nor fetched, nor said", [agreed, there, seen.line, await b.ev(`view().line`)]);
     const NFC = "caf\u00e9", NFD = "cafe\u0301";
     await offline(a, true); await offline(b, true);
     await a.until(`navigator.onLine === false`); await b.until(`navigator.onLine === false`);

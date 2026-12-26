@@ -207,6 +207,7 @@ try {
 
   // ---- where it was being read, after a reload: also when this browser kept nothing of the chat, and the host sends it
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 360, deviceScaleFactor: 1, mobile: false });
+  await sleep(400); // (as long as the chat was at its end, it goes there as the window changes)
   await ev(`(document.querySelector("#log").dispatchEvent(new WheelEvent("wheel")), document.querySelector("#log").scrollTop = 200, true)`); await sleep(400); // (as the person's wheel moves it)
   const readAt = () => ev(`(() => { const l = document.querySelector("#log"), top = l.getBoundingClientRect().top, all = [...l.querySelectorAll(".user, .turn")], i = all.findIndex((e) => e.getBoundingClientRect().bottom > top); return [i, Math.round(all[i]?.getBoundingClientRect().top - top), l.scrollHeight - l.clientHeight - l.scrollTop > 80]; })()`), readWas = await readAt();
   const backAt = async () => { let r; for (let i = 0; i < 160; i++) { r = await readAt(); if (r[0] === readWas[0] && Math.abs(r[1] - readWas[1]) <= 3) { await sleep(700); r = await readAt(); return r[0] === readWas[0] && Math.abs(r[1] - readWas[1]) <= 3; } await sleep(50); } return r; };

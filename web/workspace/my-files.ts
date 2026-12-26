@@ -31,7 +31,7 @@ import type { Repo } from "./cloud-core";
 import { VolumeSync, type BaseStore, type SyncState } from "./cloud-volume";
 import { Feed } from "./my-files-feed";
 import { ReadBack } from "./my-files-read";
-import { myFilesFiles, identOf, DRIVE_FOLDER, type Copy } from "./my-files-ws";
+import { myFilesFiles, identOf, DRIVE_FOLDER, NOT_OURS, type Copy } from "./my-files-ws";
 import { readMyFiles, takeMade, updateMyFiles, ownersOf, claimFor, type MyFilesBinding } from "./my-files-bind";
 import { accountStill, awayFrom, forgetAway, setFilesBound, signedInHere, signedInSince, unreadSince, SIGNED_IN_EVENT, SIGNED_IN_KEY, UNREAD_KEY } from "./signed-in";
 import { WS_DB } from "./db";
@@ -195,6 +195,7 @@ export type Leaving = { files: string[]; left: Promise<string[]> };
 
 const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 /** `all` without `those` and what is in a folder at one of their names (undefined when none is left). */
+const said = (all: string[] | undefined) => { const left = all?.filter((p) => !NOT_OURS.test(p)); return left?.length ? left : undefined; };
 const apartFrom = (all: string[] | undefined, those: string[] | undefined) => { const left = all?.filter((p) => !those?.some((q) => p === q || p.startsWith(q + "/"))); return left?.length ? left : undefined; };
 const nameOf = (p: string) => p.slice(p.lastIndexOf("/") + 1);
 
@@ -965,7 +966,7 @@ export class MyFiles {
         else this.told = null;
         if (s.conflicts.length) this.addConflicts(s.conflicts);
         this.tooLarge = new Map(Object.entries(s.too_large_at ?? {}));
-        this.set({ state: "saved", message: undefined, quota: undefined, unread: s.unread, nameTaken: apartFrom(s.name_taken, s.too_long), tooLong: s.too_long });
+        this.set({ state: "saved", message: undefined, quota: undefined, unread: said(s.unread), nameTaken: apartFrom(said(s.name_taken), s.too_long), tooLong: s.too_long });
         // (Cloud answered as this account: it is the one signed in here, and everything it changed is sent)
         forgetAway(this.me, this.askedAt);
         if (accountStill(this.me, this.askedAt)) this.kick(0);

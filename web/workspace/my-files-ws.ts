@@ -34,6 +34,9 @@ const abs = (rel: string) => "/" + rel;
 /** A DEV ?cloud= drive's folder (cloud-boot.ts cloudFolder: /Cloud/<volume id>): that drive's own sync carries it, so My
  *  files leaves it out (never sent, never taken as removed): one sync on any file, never two. */
 export const DRIVE_FOLDER = /^Cloud\/[a-z2-7]{26}(\/|$)/;
+/** Where another version of the page keeps what every agent shares, as files that are in the volume and in none of its
+ *  listings: here they are left as they are, neither fetched, nor taken as removed for not being here, nor said. */
+export const NOT_OURS = /^\.sagebrush\/global(\/|$)/;
 const relOf = (p: string) => (p.startsWith("/") && p.length > 1 ? p.slice(1).normalize("NFC") : null);
 /** The identity a held file is kept by: its own (a data file's fid, a document's ref), else its path when it has none. */
 export const identOf = (e: Pick<Entry, "ident" | "fid" | "ref" | "path">) => e.ident ?? e.fid ?? e.ref ?? "path:" + e.path;
@@ -196,7 +199,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       for (const e of entries) {
         const rel = relOf(e.path);
         if (rel === null || e.kind === "folder" || e.trashed) continue;
-        if (DRIVE_FOLDER.test(rel)) { skipped?.add(rel); continue; }
+        if (DRIVE_FOLDER.test(rel) || NOT_OURS.test(rel)) { skipped?.add(rel); continue; }
         // (not the account's (held, another account's), or its contents on another device (the workspace sync's, never
         //  fetched): never sent, never taken as removed, and moved aside where the volume needs its name)
         if (!ours(e) || e.remote) { apart?.add(rel); continue; }
@@ -218,8 +221,9 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
     maxPath: MAX_PATH - 1, // (without its leading "/")
     refuses(rel) {
       const p = abs(rel.normalize("NFC"));
-      try { return normPath(p) !== p || within(p, TRASH) || DRIVE_FOLDER.test(p.slice(1)); } catch { return true; }
+      try { return normPath(p) !== p || within(p, TRASH) || DRIVE_FOLDER.test(p.slice(1)) || NOT_OURS.test(p.slice(1)); } catch { return true; }
     },
+    unsynced: (rel) => NOT_OURS.test(rel),
     async foreign(rel) {
       if (!o.away || !o.away(null)) return false;
       const e = await statFile(rel);

@@ -62,7 +62,9 @@ export function globalPart(pressed = false): Promise<GlobalPart | null> {
     // (the last person here may have been somebody else: nothing of theirs is read. hostlink/sign-out.ts)
     for (let i = 0; anew || !ownerSettled(); i++) {
       if (over()) return null;
-      if ((await knowOwner(anew || i > 0)) === "in") anew = false;
+      // (still nobody, and it's no account's any more, as a host was paired signed out: as in a page that starts so)
+      const who = await knowOwner(anew || i > 0);
+      if (who === "in" || (who === "out" && ownerNow() === null)) anew = false;
       if (over()) return null;
       if (anew || !ownerSettled()) await new Promise((r) => setTimeout(r, Math.min(15_000, 500 * 2 ** i)));
     }

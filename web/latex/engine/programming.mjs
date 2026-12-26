@@ -229,7 +229,7 @@ export function install(M) {
       if (n === "equal") { const a = withValue(this, this.readArgRaw()), b = withValue(this, this.readArgRaw()); return !unknown([...a, ...b]) && same(a, b); }
       if (n === "isundefined") { const x = trim(this.readArgRaw())[0]; return x !== undefined && isCs(x) && !defined(this, x) && !/^(equal|isodd|isundefined|lengthtest|boolean)$/.test(nameOf(this, x)); }
       if (n === "boolean") return isTrue(this, this.nameArg());
-      if (n === "isodd") { 
+      if (n === "isodd") {
         // (ifthen's reads digits, a - before them, off the expanded text: a \value is its digits there, a register, +3 or '3 is even)
         const l = withValue(this, this.readArgRaw());
         return !unknown(l) && (+/^[\s{]*-?(\d+)/.exec(this.toks2str(l))?.[1].slice(-1) & 1) === 1;

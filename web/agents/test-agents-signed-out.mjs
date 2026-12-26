@@ -258,7 +258,8 @@ try {
   who = "acct-1";
   const MEM = `document.querySelector("dialog.win")`, WORDS = `/zebras at noon/.test(${ALL})`, W = (k) => `dialog.win [data-key^="${k}"]`;
   const mouse = async (T, q) => { await seen(T, `!!document.querySelector(${JSON.stringify(q)}) && !document.querySelector(${JSON.stringify(q)}).disabled`); const [x, y] = await T.ev(`(() => { const e = document.querySelector(${JSON.stringify(q)}); e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`); for (const type of ["mousePressed", "mouseReleased"]) await T.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 }); };
-  const count = (T) => T.ev(`(async () => { if (!(await indexedDB.databases()).some((d) => d.name === "sagebrush-global-v1")) return 0; return await new Promise((r) => { const q = indexedDB.open("sagebrush-global-v1"); q.onsuccess = () => { const d = q.result, c = d.transaction("records").objectStore("records").count(); c.onsuccess = () => { d.close(); r(c.result); }; }; q.onerror = () => r(-1); }); })()`);
+  // (never made by looking for it: another tab may delete it at that moment)
+  const count = (T) => T.ev(`new Promise((r) => { const q = indexedDB.open("sagebrush-global-v1"); q.onupgradeneeded = () => q.transaction.abort(); q.onerror = () => r(0); q.onsuccess = () => { const d = q.result, c = d.transaction("records").objectStore("records").count(); c.onsuccess = () => { d.close(); r(c.result); }; }; })`);
   const memory = async (T) => { await T.ev(`(${MEM}?.close(), document.querySelector("#side-memory").click(), true)`); return await seen(T, `!!${MEM}`, 5000); };
   const N = await tab("N");
   const note = async () => {
@@ -269,6 +270,8 @@ try {
     await N.send("Input.insertText", { text: "Feed the zebras at noon" }); await mouse(N, W("keep new"));
   };
   await note();
+  // (a page whose agent still answers wouldn't load again)
+  await seen(N, `document.querySelector("#stop").hidden`, 30_000);
   ok(await seen(N, `/^Kept for every agent/.test(document.querySelector("dialog.win .win-said")?.innerText ?? "")`) && await count(N) > 0 && (await kept(N)).hosts === 0, "(no computer paired, and a note kept for every agent)", said);
   const n3 = N.loads, held = await count(N);
   who = null;
