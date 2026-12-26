@@ -49,7 +49,7 @@ export const isIntMethod = (name: string) => Object.hasOwn(METHODS, name);
 // Lists of integers a for loop can go through. (primes() makes them one at a time, perhaps without an end.)
 const LISTS = new Set(["prime_range", "divisors", "prime_divisors"]);
 const LIST_METHODS = new Set(["divisors", "prime_divisors", "digits", "bits"]);
-const OTHER = new Set(["Integer", "floor", "ceil", "srange", "xsrange", "ellipsis_range", "ellipsis_iter"]);
+const OTHER = new Set(["pow", "Integer", "floor", "ceil", "srange", "xsrange", "ellipsis_range", "ellipsis_iter"]);
 
 // ---- kernels. An argument or a result that one does not take gives NaN: the library's function is called.
 
