@@ -270,10 +270,11 @@ def _power(x, e):
             if root is not None:
                 if not _nf_embedded(x._K):
                     raise TypeError("a complex embedding is required for this root")
+                y = sa.I * sa.QQ(root)
                 try:
-                    return x._K(sa.I * sa.QQ(root)) ** int(e.numerator)
-                except TypeError:
-                    raise ValueError("the principal root is outside this field") from None
+                    return x._K(y) ** int(e.numerator)
+                except (TypeError, ValueError):
+                    return y ** int(e.numerator)  # (outside the field: Sage 10.10 raises ValueError)
         y = sa.QQ(q) ** e
         return x._K(y) if isinstance(y, (int, _F)) else y
     if not _nf_embedded(x._K):
