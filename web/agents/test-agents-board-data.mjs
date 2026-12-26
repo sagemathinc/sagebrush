@@ -4,7 +4,7 @@
 // while it's being read; an older host; one forgotten; what needs the person.
 //   bun web/agents/test-agents-board-data.mjs
 import { needs, openBoards } from "./board/data.ts";
-import { BOARD_DRAFTS, FILE_KEPT_PREFIX, forgetKept, HOST_TERMS, NOTE_DRAFTS, UNSAVED_PREFIX } from "../workspace/hostlink/sign-out.ts";
+import { BOARD_DRAFTS, FILE_KEPT_PREFIX, FILES_MOVED, forgetKept, HOST_TERMS, NOTE_DRAFTS, UNSAVED_PREFIX } from "../workspace/hostlink/sign-out.ts";
 
 let fails = 0, checks = 0;
 const ok = (cond, msg, detail) => { checks++; if (!cond) fails++; console.log(`${cond ? "ok  " : "FAIL"} ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 500) : ""}`); };
@@ -110,6 +110,12 @@ ok(typed({ "a/t1": "x", "new/host": "b", "new/text": "z", "last/host": "b" }) ==
   ok(left("a").map((x) => x.host).join() === "b" && left().length === 0 && left(undefined, true).length === 0, "a computer forgotten: this tab's terminals there go, another's stay; a sign-out, here or in another tab: none is left");
 }
 // (and for their notes)
+{
+  // (the files moved whose other traces haven't all followed yet: agents/moves.ts)
+  const move = (from, to = from) => ({ id: `${from}-${to}`, at: 1, from: { place: from, path: "/a" }, to: { place: to, path: "/b" }, left: ["chats"] }), all = [move("machine:a"), move("machine:b"), move("browser", "machine:a"), move("browser")];
+  const left = (host) => { localStorage.setItem(FILES_MOVED, JSON.stringify(all)); forgetKept(host); return JSON.parse(localStorage.getItem(FILES_MOVED)).map((n) => n.id).join(); };
+  ok(left("a") === "machine:b-machine:b,browser-browser" && left() === "browser-browser", "a file's move noted for the next page: a host's goes with the host, all of them at a sign-out");
+}
 const notes = (host) => { sessionStorage.setItem(NOTE_DRAFTS, JSON.stringify({ "a/n1": { body: "x" }, "new a": { body: "y" }, "ab/n1": { body: "z" }, "new ab": { body: "w" } })); forgetKept(host); return sessionStorage.getItem(NOTE_DRAFTS); };
 ok(notes("a") === '{"ab/n1":{"body":"z"},"new ab":{"body":"w"}}', "a computer forgotten: what was typed for its notes goes, another's stays", sessionStorage.getItem(NOTE_DRAFTS));
 ok(notes() === "{}", "a sign-out: all of it goes", sessionStorage.getItem(NOTE_DRAFTS));
