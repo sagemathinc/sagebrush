@@ -69,6 +69,8 @@ export interface CompileOptions {
   auto?: boolean;
   /** its functions know their script: a person's code, whose cells define a name again and again */
   stamped?: boolean;
+  /** a module of the library or of a package (src/emit.ts Emitter) */
+  library?: boolean;
   /** told the parser's SyntaxWarnings (syntaxWarnings: warnings.warn_explicit's), as they are found */
   warn?: (w: ParseWarning) => void;
 }
@@ -105,7 +107,7 @@ export function compile(source: string, filename: string, moduleName: string, ev
   if (single === "cell") displayLast(mod.body, source, opts, hook);
   else if (single) displayExprs(mod.body, hook);
   try {
-    return new Emitter(analyze(mod), builtinNames, moduleName, opts.auto, opts.stamped).module(mod.body, evalMode);
+    return new Emitter(analyze(mod), builtinNames, moduleName, opts.auto, opts.stamped, opts.library).module(mod.body, evalMode);
   } catch (e) {
     if (e instanceof SyntaxErr) throw new PySyntaxError(e.msg, filename, e.line, mod.lines[e.line - 1] ?? "");
     throw e;
@@ -428,7 +430,7 @@ function compileCached(given: Source, filename: string, name: string, sage: bool
   const pre = kept ? null : precompiled(source, filename, name, sage);
   if (pre !== null) return { compiled: pre, script: new Script(pre.code, { filename: jsName }) };
   if (recording !== null && precompiledPath(filename) !== null) {
-    const compiled = compile(source, filename, name, false, false, strippedDocs(precompiledPath(filename)!) ? { sage, transform: stripDocstrings } : { sage });
+    const compiled = compile(source, filename, name, false, false, strippedDocs(precompiledPath(filename)!) ? { sage, library: true, transform: stripDocstrings } : { sage, library: true });
     recording[precompiledKey(name, sage)] = { code: compiled.code, lineMap: encodeLineMap(compiled.lineMap) as any, path: precompiledPath(filename)! };
     return { compiled, script: new Script(compiled.code, { filename: jsName }) };
   }
@@ -450,7 +452,7 @@ function compileCached(given: Source, filename: string, name: string, sage: bool
     } catch {}
     if (compiled === null) {
       if (kept) source = textOf(given);
-      compiled = compile(source, filename, name, false, false, { sage, warn: syntaxWarnings(filename) });
+      compiled = compile(source, filename, name, false, false, { sage, library: true, warn: syntaxWarnings(filename) });
       writeAtomic(jsonPath, JSON.stringify({ code: compiled.code, lineMap: encodeLineMap(compiled.lineMap), sum: sum(compiled.code) }));
     }
     // V8's data is checked against the SHA-256 written before it: V8 checks its version, flags and source length but
@@ -472,8 +474,8 @@ function compileCached(given: Source, filename: string, name: string, sage: bool
     }
     return { compiled, script };
   }
-  const own = watching(source) && !filename.startsWith(libDir()) && !mounted.has(filename);
-  const compiled = compile(source, filename, name, false, false, { sage, auto: own, stamped: true, warn: syntaxWarnings(filename) });
+  const library = filename.startsWith(libDir()) || mounted.has(filename);
+  const compiled = compile(source, filename, name, false, false, { sage, auto: !library && watching(source), stamped: true, library, warn: syntaxWarnings(filename) });
   return { compiled, script: new Script(compiled.code, { filename: jsName }) };
 }
 
